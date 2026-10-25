@@ -1,0 +1,5 @@
+Lock order, most-outer first. A thread holding a lock may only take
+locks that appear below it in this file. Locks not yet listed may not
+be held together with any other lock.
+
+(empty: no locks exist yet)
