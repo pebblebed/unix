@@ -7,7 +7,7 @@ protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
 Status: milestone 1 done 2026-10-27; plan revised 2026-10-27 (locks,
-printk). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
+printk, CPU control block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
 made in a commit that changes its mark.
 
 
@@ -23,9 +23,11 @@ exception. N and K are harness constants.
 Components
 ----------
 
-Nothing in the MVP allocates memory dynamically: static thread table,
-static stacks, thread ids as indices. The proved C subset stays free
-of pointers for now.
+Nothing in the MVP allocates memory dynamically except the CPU
+control block table (design 2), which a bump allocator carves from
+the multiboot memory map early in boot. Static thread table, static
+stacks, thread ids as indices. The proved C subset stays free of
+pointers for now.
 
   Component                                  Where               Kind
   ------------------------------------------ ------------------- ----------------
@@ -42,8 +44,10 @@ of pointers for now.
   printk and console multiplexer             devices/console     C, trusted
   IDT, exception handlers (print, halt)      arch/x86_64/hal     C, trusted
   x2APIC init, EOI, timer, IPI               arch/x86_64/hal     C, trusted
-  CPU bring-up: SIPI broadcast, per-CPU      arch/x86_64/hal     C, trusted
-    struct, self-registration
+  CPU bring-up: SIPI broadcast, CCB table,   arch/x86_64/hal     C, trusted
+    self-registration
+  Boot bump allocator over the multiboot     memory_management   C, trusted
+    memory map
   Core lock (ticket spin, preempt off)       concurrency         Lean-emitted
   Wake list (push-only, drain-all)           scheduler           Lean-emitted
   Thread table and state transitions         threads             Lean-emitted
@@ -82,13 +86,53 @@ parallel with milestones 1 to 3.
    shape). The language is designed against the core lock and reused
    by everything after.
 
-2. The per-CPU and thread data model. A per-CPU struct reached through
-   the GS base: cpu id, current thread, need-resched, preempt count,
-   idle thread. A thread table indexed by id: stack, saved context,
-   state, priority, run-queue link. A per-CPU run queue of ids. These
-   layouts are shared between asm and emitted C, so either the Lean
-   printer emits the struct definitions or the asm reads offsets from
-   a generated header.
+2. The CPU control block and the thread table. Each CPU has a CPU
+   control block (CCB): one block per CPU, cache-line aligned and
+   padded to whole lines (128 bytes on x86, to defeat the adjacent-
+   line prefetcher), reached through the GS base. The CPU id is a
+   dense logical index assigned at bring-up, never the APIC id, and
+   is used as an array index exactly once, to compute the GS base.
+   Cross-CPU access to another CCB happens only where the design
+   requires it: stealing and remote wake.
+
+   Lines inside a CCB are split by writer, which is what actually
+   prevents false sharing:
+     line 0, owner-written and hot: current thread, preempt count,
+       local need-resched, tick count;
+     line 1, remote-written: the wake list head (remote stubs push
+       with an exchange) and the remote need-resched flag;
+     line 2 onward: the run queue lock and the queue heads.
+
+   The run queue is intrusive. The CCB holds heads only: a FIFO per
+   priority level plus a bitmap of non-empty levels, so select is a
+   find-first-set. Link fields live in the thread's own struct and
+   are written by whichever CPU holds the queue lock the thread is
+   on. The thread table is a table of aligned blocks with the same
+   split: state and wake-list link (remotely written) on a different
+   line from saved context and stack pointer (written only by the
+   running CPU).
+
+   The CCB table is allocated early in boot, before any other CPU
+   runs, from the first physical pages handed over by the boot
+   allocator, sized by the CPU count discovered at bring-up, and
+   published at a globally visible address. This is the first dynamic
+   allocation in the kernel and predates the slab allocator; the boot
+   allocator (memory_management/) is a bump allocator over the
+   multiboot memory map and nothing more. Hence the MVP's "nothing
+   allocates dynamically" rule has exactly one exception, and it is
+   this table. The slab allocator is not an MVP item.
+
+   Cache geometry is a performance property, not a correctness one.
+   The Lean model stays abstract (arrays indexed by cpu id and thread
+   id); alignment and line splits are a printer concern, and the
+   build checks them with static assertions on sizes and offsets. No
+   theorem mentions a cache line, so the layout and the select
+   function can change (an ordered structure for the lag-bound
+   scheduler, later) while the conservation proof stays.
+
+   These layouts are shared between asm and emitted C, so either the
+   Lean printer emits the struct definitions or the asm reads offsets
+   from a generated header.
 
 3. The interrupt return path. The HAL guarantee "honours need-resched"
    is implemented in the ISR exit asm: if need-resched is set and
