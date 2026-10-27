@@ -1,0 +1,169 @@
+Plan: minimal viable boot.
+
+Goal: on x86_64 under QEMU with several CPUs, every CPU reaches the
+scheduler's idle loop and receives APIC timer interrupts. Stretch: a
+per-CPU kernel thread is woken from the tick stub through the handoff
+protocol in concurrency/INVARIANTS.md, exercising the interrupt model
+end to end.
+
+Status: not started. Update this line and the milestone table as work
+lands. Decisions below are marked decided or open; an open decision is
+made in a commit that changes its mark.
+
+
+Success criterion
+-----------------
+
+The boot harness in test/ runs the kernel under QEMU with N CPUs and
+passes when every CPU has reported at least K ticks on the serial
+console within one second of wall time, and no CPU has reported an
+exception. N and K are harness constants.
+
+
+Components
+----------
+
+Nothing in the MVP allocates memory dynamically: static thread table,
+static stacks, thread ids as indices. The proved C subset stays free
+of pointers for now.
+
+  Component                                  Where               Kind
+  ------------------------------------------ ------------------- ----------------
+  Multiboot header, 32-bit entry, long-mode  arch/x86_64/boot    asm, trusted
+    switch, higher-half page tables, bss
+  Linker script, kernel layout               arch/x86_64/boot    text, trusted
+  AP trampoline                              arch/x86_64/boot    asm, trusted
+  ISR entry and exit, need-resched on return arch/x86_64/hal     asm, trusted
+  Context switch                             arch/x86_64/hal     asm, trusted
+  Primitives: port I/O, rdmsr/wrmsr, hlt,    arch/x86_64/hal     inline asm,
+    cpuid, atomics, gs-base                    *_prims.h           trusted
+  Serial console                             arch/x86_64/hal     C, trusted
+  IDT, exception handlers (print, halt)      arch/x86_64/hal     C, trusted
+  x2APIC init, EOI, timer, IPI               arch/x86_64/hal     C, trusted
+  CPU bring-up: SIPI broadcast, per-CPU      arch/x86_64/hal     C, trusted
+    struct, self-registration
+  Spin mutex                                 concurrency         Lean-emitted
+  Thread table and state transitions         threads             Lean-emitted
+  Run queue, select, stub wake, tick, idle,  scheduler           Lean-emitted
+    preempt
+  Tick stub and pending-flag handoff         time                Lean-emitted
+  Shared Lean language: syntax, semantics,   model/              Lean
+    printer
+  QEMU runner, serial-grep harness           tools/, test/       scripts
+
+"Trusted" means: not proved; modelled as primitives whose axioms are
+listed in arch/x86_64/INVARIANTS.md, in the manner of the cli/sti
+entries there. The trusted base of the MVP is roughly a thousand lines
+of asm and C, and each piece is listed there before it is merged.
+
+"Lean-emitted" means: written as terms in the model/ language, proved,
+and printed to C by the same build, as arch/x86_64/hal/intr.lean does.
+See README.md, "Models and proofs".
+
+
+Designs
+-------
+
+Three designs gate the work. The first is the long pole and starts in
+parallel with milestones 1 to 3.
+
+1. The C subset and its concurrent semantics (model/). intr.lean's
+   language has bools and if. The spin mutex, run queue and handoff
+   protocol need fixed-width integers, static arrays indexed by thread
+   or CPU id, bounded while loops, calls between functions, globals,
+   and atomic exchange. They need a semantics with many CPUs: shared
+   globals plus per-CPU locals, a scheduling oracle choosing which CPU
+   steps next, and interrupts modelled as the oracle injecting a stub
+   program onto a CPU, generalising the oracle in intr.lean. Proofs
+   are then invariants preserved by every step (the Owicki-Gries
+   shape). The language is designed against the spin mutex and reused
+   by everything after.
+
+2. The per-CPU and thread data model. A per-CPU struct reached through
+   the GS base: cpu id, current thread, need-resched, preempt count,
+   idle thread. A thread table indexed by id: stack, saved context,
+   state, priority, run-queue link. A per-CPU run queue of ids. These
+   layouts are shared between asm and emitted C, so either the Lean
+   printer emits the struct definitions or the asm reads offsets from
+   a generated header.
+
+3. The interrupt return path. The HAL guarantee "honours need-resched"
+   is implemented in the ISR exit asm: if need-resched is set and
+   preemption is enabled, call the scheduler before iret. The one
+   place asm calls proved C. The scheduler's "interrupt threads
+   preempt" bound depends on this contract being stated precisely.
+
+
+Proofs, in order
+----------------
+
+1. Spin mutex: mutual exclusion and release-only-by-owner under the
+   interleaving semantics, using intr_disable and intr_set as the
+   masking step. First concurrent proof; it validates design 1.
+2. Thread conservation: every thread is in exactly one of running,
+   runnable, blocked (root INVARIANTS.md), over the thread table's
+   transition functions.
+3. Run queue: a thread is on at most one queue; select returns a
+   highest-priority runnable thread; stub wake is bounded and callable
+   masked. Liveness and the fairness lag bound wait for a calibrated T.
+4. Handoff protocol: every stub execution is followed by a handling
+   pass that begins after the stub's store.
+5. Idle is honest: the idle loop halts only with the queue empty and
+   interrupts unmasked, and sti-then-hlt has no window.
+
+Boot, context switch, APIC and IDT are not proved; they are primitives
+with stated axioms, kept small.
+
+
+Decisions
+---------
+
+Boot protocol. DECIDED: multiboot1 loaded directly by QEMU's -kernel,
+with our own long-mode entry and our own AP trampoline. No bootloader
+binary, no ISO. QEMU's loader wants a 32-bit ELF wrapper or the
+a.out-kludge header fields for a 64-bit kernel.
+
+APIC mode. DECIDED: x2APIC through MSRs, with QEMU's max CPU model.
+Primitives are rdmsr and wrmsr only. xAPIC MMIO comes with real
+hardware.
+
+CPU discovery. DECIDED: broadcast INIT and SIPI to all-but-self; APs
+register themselves. No ACPI parsing in the MVP.
+
+Timer calibration. DECIDED: skipped. Fixed divider and count; T stays
+symbolic. No latency claim is made until calibration exists.
+
+Linker. OPEN: macOS needs an ELF linker; ld.lld or x86_64-elf-binutils
+from Homebrew. Settled at milestone 1.
+
+Struct layout sharing (design 2). OPEN: printer emits structs, or asm
+reads a generated offsets header. Settled at milestone 4.
+
+
+Milestones
+----------
+
+Each milestone's completion criterion is serial output checked by the
+harness.
+
+  #  Milestone             Done when                             Status
+  -- --------------------- ------------------------------------- -------
+  1  Boot and print        Kernel prints a banner on serial and  todo
+                           halts; make run and the harness pass.
+  2  Exceptions            A deliberate divide-by-zero prints a   todo
+                           register frame and halts.
+  3  One core ticking      x2APIC timer fires; the tick stub      todo
+                           prints a count; intr_disable/intr_set
+                           are called on the path.
+  4  Scheduling            Idle thread plus one kernel thread on  todo
+                           the boot CPU, preemption via
+                           need-resched on interrupt return.
+                           Requires model/ and proofs 1 to 3.
+  5  All cores             SIPI broadcast, trampoline, per-CPU    todo
+                           GS base, timer and idle thread; the
+                           success criterion above passes.
+  6  Stretch: handoff      Per-CPU kernel thread woken from the   todo
+                           tick stub via the pending flag;
+                           proof 4 lands with it.
+
+Milestones 1 to 3 need no new proofs.

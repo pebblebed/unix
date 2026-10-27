@@ -29,6 +29,8 @@ Map of the source tree:
 ```
    INVARIANTS.md         system-wide guarantees; the form every
                          INVARIANTS.md follows
+   PLAN.md               current goal, decisions, milestone status
+   CLAUDE.md             reading order and rules for agents
    lakefile.toml         the Lean 4 package; see "Models and proofs"
    lean-toolchain
    arch/
