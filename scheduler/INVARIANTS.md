@@ -12,8 +12,14 @@ Running: a thread currently executing on a CPU.
 
 Priority: an integer attached to each thread. A lower numeric value is
 a higher priority. Within a priority, threads are peers. Interrupt
-threads occupy a band of priorities above every other thread; within
-that band, higher interrupt level means higher priority.
+threads are assigned priorities by policy, in this directory, above
+every user thread; the ordering among them (the timer thread above the
+network thread, say) is set here and nowhere else. The hardware's
+interrupt priorities play no part in it.
+
+Stub wake: the operation by which a stub makes an interrupt thread
+runnable. It is the only scheduler operation callable from interrupt
+context.
 
 Timeslice (T): the maximum time a thread runs before the scheduler
 reconsiders, when peers are waiting. A fixed constant.
@@ -58,6 +64,13 @@ bounded number of steps. (concurrency/INVARIANTS.md)
 Wakeups are not lost. Every wakeup results in the thread being inserted
 on some run queue. (concurrency/INVARIANTS.md)
 
+Return from interrupt honours need-resched. If a stub marks the CPU as
+needing to reschedule, the HAL's return from interrupt enters the
+scheduler before resuming the interrupted thread, unless the
+interrupted code had preemption disabled, in which case the scheduler
+is entered when it re-enables preemption. (arch/INVARIANTS.md,
+concurrency/INVARIANTS.md)
+
 
 Guarantees
 ----------
@@ -94,7 +107,15 @@ Conservation. The scheduler never duplicates or drops a thread: a
 thread is on at most one run queue, is running on at most one CPU, and
 is never both.
 
-Interrupt threads come first. If an interrupt thread is runnable on a
-CPU, no non-interrupt thread runs on that CPU until it is not. An
-interrupt thread that blocks releases its pinned thread, which resumes
-on the same CPU subject to the ordinary rules above.
+Stub wake is safe and bounded. The stub wake operation may be called
+with interrupts masked, from a stub, on any CPU; it completes within a
+bounded number of steps, takes only spin locks, and leaves the woken
+thread on a run queue with the appropriate CPU marked as needing to
+reschedule if the thread outranks what that CPU is running.
+
+Interrupt threads preempt. Because interrupt threads outrank user
+threads and the stub wake marks need-resched, a device's interrupt
+thread is running within INTR_OFF_MAX + S instructions of its stub
+completing, if it outranks everything runnable on its CPU. This is the
+"preemption is bounded" guarantee applied to the stub wake, and it is
+the whole of the kernel's interrupt-response latency beyond the stub.

@@ -1,0 +1,31 @@
+/* Generated from arch/x86_64/hal/intr.lean by `lake build intr_gen`.
+ * Do not edit. The Lean file holds the model, the proofs, and the
+ * printer that produced this text.
+ */
+#include "intr_prims.h"
+
+bool intr_disable(void);
+void intr_set(bool prev);
+bool intr_enabled(void);
+
+bool intr_disable(void)
+{
+    bool was = read_IF();
+    cli();
+    return was;
+}
+
+void intr_set(bool prev)
+{
+    if (prev) {
+        sti();
+    } else {
+        cli();
+    }
+}
+
+bool intr_enabled(void)
+{
+    bool f = read_IF();
+    return f;
+}

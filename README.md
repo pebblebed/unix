@@ -13,10 +13,11 @@ Design commitments, each spelled out in the INVARIANTS.md named:
   - Written in C. (root)
   - Preemptible and reentrant by default; no big lock; every shared
     datum names its guard. (concurrency/)
-  - Interrupts are threads, in the Solaris manner. Handlers are
-    ordinary kernel code at high priority. Only a short, enumerated
-    list of high-level handlers runs on the interrupted context.
-    (concurrency/, arch/)
+  - Interrupts are threads. A stub runs in interrupt context and does
+    one of three things: acknowledge, wake a thread, or tick the
+    scheduler. Everything else a device needs is done by its interrupt
+    thread, and all ordering among handlers is scheduler priority, not
+    hardware priority. (root, concurrency/, scheduler/, arch/)
   - clone is the one creation primitive. Threads, address spaces and
     processes are separate entities; fork, vfork and pthread_create
     are clone with flags. (proc/, threads/)
@@ -28,16 +29,21 @@ Map of the source tree:
 ```
    INVARIANTS.md         system-wide guarantees; the form every
                          INVARIANTS.md follows
+   lakefile.toml         the Lean 4 package; see "Models and proofs"
+   lean-toolchain
    arch/
       INVARIANTS.md      the HAL contract every architecture meets
       x86_64/
         INVARIANTS.md    constant bindings and arch-specific facts
         boot/
         hal/
+          intr.lean      model, proofs and printer for intr.c
+          intr.c         generated from intr.lean; do not edit
+          intr_prims.h   the trusted inline-asm primitives
+          Makefile       proves, emits, compiles, in that order
       aarch64/
       riscv/
-   concurrency/          locks, interrupt levels, interrupt threads,
-                         LOCKORDER
+   concurrency/          locks, stub-to-thread handoff, LOCKORDER
    threads/              the schedulable entity
    scheduler/
    proc/                 clone, thread groups, exec and binfmts
@@ -63,3 +69,25 @@ of the modules in that directory, in three parts: Definitions, Relies
 other file's Guarantee), and Guarantees (what it promises to the layers
 above). The tree of Relies and Guarantees is the dependency graph of
 the kernel.
+
+Models and proofs
+-----------------
+
+Verification is in Lean 4. A module's Lean file lives beside its C and
+holds four things: a model of the machine state the module touches, the
+module written as terms of a small C-subset language, theorems about
+those terms, and a printer. The C file in the tree is the printer's
+output, and is checked in so it can be read without tools. The Makefile
+builds the Lean first (which checks the proofs and builds the printer),
+then runs the printer, then compiles the C. A failed theorem therefore
+means no C. `make check` fails if the checked-in C differs from what the
+Lean emits.
+
+The trust boundary of each module is its `*_prims.h`: the inline
+assembly that the model's primitive statements stand for. The hardware
+facts justifying each primitive are listed in the architecture's
+INVARIANTS.md.
+
+arch/x86_64/hal/intr.lean is the worked example. Toolchain: elan, with
+the version pinned in lean-toolchain; the Makefiles look for it in
+~/.elan/bin.

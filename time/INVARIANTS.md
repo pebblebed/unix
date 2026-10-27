@@ -1,19 +1,27 @@
 Time invariants.
 
-The HAL provides one-shot and periodic timer interrupts. This directory
-owns everything above that: the tick, callouts (deadlines), clocks, and
-the scheduler's notion of a timeslice. The architecture-independent
-half of the timer interrupt lives here.
+The HAL provides one-shot and periodic timer interrupt sources. This
+directory owns everything above that: the tick, callouts (deadlines),
+clocks, and the scheduler's notion of a timeslice. The architecture-
+independent half of the timer interrupt lives here, split in two: the
+tick stub, which runs in interrupt context, and the timer thread,
+which runs everything else.
 
 
 Definitions
 -----------
 
-Tick: the periodic timer interrupt, as delivered by the HAL on each CPU
-with period T, and the processing this directory does in it.
+Tick stub: the stub for the periodic source. It acknowledges the
+source, calls the scheduler's tick entry, and wakes the timer thread
+if any callout is due. That is the entire stub. It is the one stub in
+the kernel that does more than acknowledge and wake, because the
+scheduler's tick cannot depend on a thread being scheduled.
+
+Timer thread: the interrupt thread that runs expired callouts. One per
+CPU. Its priority is set in scheduler/.
 
 Callout: a function to be run no earlier than a given time, on a given
-CPU, in an interrupt thread. Callouts are how the kernel implements
+CPU, by that CPU's timer thread. Callouts are how the kernel implements
 timeouts, nanosleep, and timers.
 
 Monotonic clock: a count that never decreases and advances at the rate
@@ -26,7 +34,7 @@ Relies
 ------
 
 The HAL delivers a periodic interrupt on each CPU at period T when
-interrupts are enabled, and a one-shot interrupt at a requested
+interrupts are unmasked, and a one-shot interrupt at a requested
 deadline, no earlier than requested and no later than requested plus
 TIMER_SLOP. (arch/INVARIANTS.md)
 
@@ -34,19 +42,30 @@ The HAL provides a monotonic hardware counter readable on any CPU, and
 the counters on all CPUs agree to within COUNTER_SKEW.
 (arch/INVARIANTS.md)
 
-The tick handler and callouts run as interrupt threads under the
-rules in concurrency/INVARIANTS.md.
+The scheduler's tick entry is safe to call from interrupt context and
+bounded. The stub wake is likewise. (scheduler/INVARIANTS.md)
+
+The timer thread is scheduled under the rules in
+scheduler/INVARIANTS.md, with the priority assigned there, and the
+tick stub hands off to it by the no-lost-interrupts protocol in
+concurrency/INVARIANTS.md.
 
 
 Guarantees
 ----------
 
 The scheduler's tick entry is called on each CPU at least once every T
-whenever interrupts are enabled. This is the scheduler's tick Rely.
+whenever interrupts are unmasked. This is the scheduler's tick Rely.
+
+The tick stub is bounded, and fits within INTR_OFF_MAX together with
+the scheduler's tick entry.
 
 Callouts are late by a bounded amount. A callout set for time t runs no
-earlier than t, and no later than t + TIMER_SLOP + INTR_OFF_MAX + S,
-provided its CPU has interrupts enabled.
+earlier than t, and no later than t + TIMER_SLOP + INTR_OFF_MAX + S +
+(the time the timer thread waits for higher-priority threads on its
+CPU), provided its CPU has interrupts unmasked. The last term is zero
+if the timer thread has the highest priority on the CPU, which is the
+default policy.
 
 Callouts run exactly once, or not at all if cancelled, and
 cancellation is synchronous: when cancel returns, the callout is not

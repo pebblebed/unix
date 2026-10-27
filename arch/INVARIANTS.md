@@ -1,9 +1,8 @@
 Hardware abstraction layer contract.
 
 This file states what every architecture must provide. Each
-arch/<arch>/INVARIANTS.md binds the symbolic constants named here,
-lists the architecture's high-level interrupt handlers, and adds
-whatever hardware facts its own code relies on. Nothing outside arch/
+arch/<arch>/INVARIANTS.md binds the symbolic constants named here and
+lists the hardware facts its own code relies on. Nothing outside arch/
 may depend on a hardware property not stated in one of these files.
 
 
@@ -12,13 +11,18 @@ Definitions
 
 The symbolic constants, each bound per architecture:
 
-  INTR_OFF_MAX   longest run above LOCK_LEVEL, in instructions
-  LOCK_LEVEL     interrupt level above which handlers are high-level
+  INTR_OFF_MAX   longest run with interrupts masked, in instructions
   S              context switch cost, in instructions
   IPI_MAX        inter-processor interrupt delivery bound
   T              periodic timer period
   TIMER_SLOP     one-shot timer lateness bound
   COUNTER_SKEW   maximum disagreement between CPUs' counters
+
+Interrupt source: a hardware line or message that can cause an
+interrupt, identified by a number the HAL assigns.
+
+Stub: the kernel function registered for an interrupt source. See the
+root INVARIANTS.md for what a stub may do.
 
 
 Relies
@@ -32,25 +36,34 @@ Guarantees
 ----------
 
 Boot. The HAL brings the boot CPU into a state with the kernel mapped,
-a stack, interrupts masked, and a known interrupt level, then calls one
-architecture-independent entry point. Secondary CPUs are brought up on
-request into the same state.
+a stack, interrupts masked, then calls one architecture-independent
+entry point. Secondary CPUs are brought up on request into the same
+state.
 
-Interrupt levels. Each CPU has a current interrupt level, which can be
-raised and lowered, and raising it masks all interrupts at or below it.
+Masking. Interrupts on the current CPU can be masked and unmasked, and
+the previous state can be read. The x86_64 realisation is
+arch/x86_64/hal/intr.c, generated from and proved in intr.lean.
 
-Interrupt dispatch. Every interrupt at or below LOCK_LEVEL is dispatched
-onto an interrupt thread from that CPU's pool, pinning the interrupted
-thread. Interrupts above LOCK_LEVEL are dispatched on the interrupted
-context, with the CPU at that level.
+Interrupt delivery. When an interrupt source fires and the CPU it
+targets is unmasked, the HAL saves the interrupted context, masks
+interrupts, calls the source's stub, and on the stub's return either
+restores the interrupted context or, if the stub set need-resched and
+the interrupted code had preemption enabled, enters the scheduler
+first. Stubs never nest: a stub runs to completion masked.
 
-Timers. A periodic interrupt at period T on each CPU, and a one-shot
-interrupt at a requested deadline, late by at most TIMER_SLOP. A
-monotonic counter readable on any CPU, agreeing across CPUs to within
-COUNTER_SKEW.
+Per-source control. Any interrupt source can be acknowledged, masked,
+and unmasked individually, from either context. A source that is
+masked does not fire; a level-triggered source left masked by its stub
+stays quiet until its thread unmasks it.
+
+Timers. A periodic interrupt source at period T on each CPU, and a
+one-shot interrupt source at a requested deadline, late by at most
+TIMER_SLOP. A monotonic counter readable on any CPU, agreeing across
+CPUs to within COUNTER_SKEW.
 
 Inter-processor interrupts. One CPU can interrupt another, delivered
-within IPI_MAX instructions when the target is below the IPI's level.
+within IPI_MAX instructions when the target is unmasked. The
+reschedule IPI's stub does nothing but set need-resched.
 
 Context switch. A primitive that saves the running context and resumes
 another, correctly, in at most S instructions, and a way to create a

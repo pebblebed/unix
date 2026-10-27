@@ -38,27 +38,24 @@ named quantities. "Eventually" and "finitely bounded" are not bounds.
 A statistical statement ("on average", "approximately") is not an
 invariant; it belongs in a design note, not here.
 
-Named constants: INTR_OFF_MAX, S, IPI_MAX, T, LOCK_LEVEL and the like
+Named constants: INTR_OFF_MAX, S, IPI_MAX, T and the like
 are symbolic. Every bound and every proof in this tree is stated in
 terms of them, never in cycles or nanoseconds. Each architecture binds
 them in arch/<arch>/INVARIANTS.md; the proofs do not change when the
 bindings do.
 
-Interrupt thread: a kernel thread, pre-allocated per CPU, on which an
-interrupt handler runs. Interrupt handlers are ordinary kernel code
-that happens to run at a priority above every non-interrupt thread.
-See concurrency/INVARIANTS.md.
+Stub: the code that runs when the hardware takes an interrupt. It runs
+on the interrupted context with interrupts masked, and does one of
+exactly three things: acknowledge the interrupt, make a thread
+runnable, or call the scheduler's tick entry. It never blocks and
+never takes an adaptive lock. Stubs are the only code in the kernel
+that runs in interrupt context.
 
-Pinned: the state of a thread that was running on a CPU when an
-interrupt arrived and whose CPU is now running an interrupt thread. A
-pinned thread is still "running" for the purposes of conservation: it
-is bound to that CPU and resumes there when the interrupt thread
-finishes or blocks.
-
-High-level interrupt: an interrupt at a level above LOCK_LEVEL. These
-are the only interrupts not run on interrupt threads. Their handlers
-run on the interrupted context, may not block, and are enumerated per
-architecture. Everything else is an interrupt thread.
+Interrupt thread: an ordinary kernel thread that a stub wakes. A
+device's handler is the body of its interrupt thread. Its priority is
+a scheduler priority, assigned by policy, and has nothing to do with
+the hardware's interrupt priority. "Timer before network" is a
+statement about two threads' priorities and nothing else.
 
 
 Relies
@@ -97,10 +94,11 @@ module must transiently violate a Guarantee, it does so with preemption
 or interrupts disabled, within a window bounded by the constant in the
 next item.
 
-Interrupt latency. The kernel never runs with interrupts disabled on a
-CPU for longer than INTR_OFF_MAX instructions. This constant is fixed
+Interrupt latency. The kernel never runs with interrupts masked on a
+CPU for longer than INTR_OFF_MAX instructions. This constant is bound
 per architecture in arch/<arch>/INVARIANTS.md. It is the single bound
-from which all responsiveness guarantees in the tree are derived.
+from which all responsiveness guarantees in the tree are derived:
+a stub runs within it, and so does the longest spin-lock section.
 
 Preemptible and reentrant by default. Any kernel code may be preempted
 by a higher-priority thread, and any kernel entry may be entered by
@@ -109,17 +107,19 @@ otherwise. There is no big lock. Each shared datum names the lock or
 discipline that guards it, at its declaration. The rules for doing so
 are in concurrency/INVARIANTS.md.
 
-Interrupts are threads. With the sole exception of high-level
-interrupts, interrupt handlers run on interrupt threads and obey every
-rule that applies to kernel threads: they may take adaptive locks, they
-may block, and if they block the thread they pinned is released to run.
-A high-level handler runs with interrupts at its level masked, in at
-most INTR_OFF_MAX instructions, and takes only spin locks.
+Interrupts are threads. Everything a device needs done in response to
+an interrupt is done by its interrupt thread, scheduled like any other
+thread. The only code that runs in interrupt context is the stub, and
+a stub does nothing beyond the three actions in its definition. Hence
+all ordering among interrupt handlers is scheduler ordering.
+
+Stubs are bounded. A stub runs with interrupts masked and completes
+within INTR_OFF_MAX instructions. This, and spin-lock critical
+sections, are the only ways interrupts are ever masked.
 
 Threads are conserved. Every thread that exists is in exactly one of:
-running on exactly one CPU (which includes being pinned on it),
-runnable on exactly one run queue, or blocked in exactly one named wait
-state. A thread is never in two of these at once, and never in none of
+running on exactly one CPU, runnable on exactly one run queue, or
+blocked in exactly one named wait state. A thread is never in two of these at once, and never in none of
 them.
 
 No lost wakeups. If a thread blocks waiting for a condition, and the
