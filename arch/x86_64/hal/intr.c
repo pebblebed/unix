@@ -2,7 +2,8 @@
  * Do not edit. The Lean file holds the model, the proofs, and the
  * printer that produced this text.
  */
-#include "intr_prims.h"
+#include "arch/x86_64/hal/intr_prims.h"
+#include "arch/x86_64/hal/intr.h"
 
 bool intr_disable(void);
 void intr_set(bool prev);

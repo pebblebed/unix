@@ -1,0 +1,12 @@
+/* Console output. Any number of consoles may be registered; printk
+ * writes each character to all of them, in registration order. */
+#pragma once
+
+typedef void (*console_putc_fn)(char);
+
+/* Register a console. Returns false if the table is full. */
+_Bool console_register(console_putc_fn putc);
+
+/* Minimal formatted output. Conversions: %c %s %d %i %u %x %p %%,
+ * with l, ll and z length modifiers. Returns characters written. */
+int printk(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

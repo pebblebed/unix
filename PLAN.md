@@ -6,8 +6,8 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: not started; plan revised 2026-10-27 (locks, printk). Update
-this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
+Status: milestone 1 done 2026-10-27; plan revised 2026-10-27 (locks,
+printk). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
 made in a commit that changes its mark.
 
 
@@ -168,8 +168,16 @@ Wait queues. OPEN: one turnstile per blocked-on lock, or a wait queue
 embedded in each adaptive lock. Shapes the run queue and lending
 proofs. Settled with the first adaptive lock, after the MVP.
 
-Linker. OPEN: macOS needs an ELF linker; ld.lld or x86_64-elf-binutils
-from Homebrew. Settled at milestone 1.
+Linker. DECIDED (milestone 1): ld.lld and llvm-objcopy from Homebrew
+(formulae lld and llvm), Apple clang as the compiler. mk/flags.mk
+resolves them to full paths because macOS make 3.81 execs simple
+recipe lines with its inherited PATH.
+
+Load format. DECIDED (milestone 1): a flat binary (objcopy -O binary
+of the ELF) with the multiboot a.out-kludge fields, load_end_addr = 0,
+loaded by QEMU's -kernel. The ELF is kept for symbols and
+disassembly. GRUB on real hardware can load the ELF directly; not yet
+exercised.
 
 Struct layout sharing (design 2). OPEN: printer emits structs, or asm
 reads a generated offsets header. Settled at milestone 4.
@@ -183,12 +191,12 @@ harness.
 
   #  Milestone             Done when                             Status
   -- --------------------- ------------------------------------- -------
-  1  Boot and print        printk("Hello from Pebblebed UNIX\n")  todo
+  1  Boot and print        printk("Hello from Pebblebed UNIX\n")  done
                            appears on the text-mode console and
                            on serial, then the kernel halts. The
                            harness checks serial output and reads
                            the VGA text buffer through the QEMU
-                           monitor.
+                           monitor. (make test)
   2  Exceptions            A deliberate divide-by-zero prints a   todo
                            register frame and halts.
   3  One core ticking      x2APIC timer fires; the tick stub      todo

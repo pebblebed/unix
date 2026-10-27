@@ -27,3 +27,29 @@ named. (Intel SDM references are to volume 2 for instructions, volume
   Interrupt entry and exit preserve the
     interrupted code's registers and stack. This
     is a Rely on hal/entry, not a hardware fact.  hal/intr.lean: tick
+
+Trusted code in this directory. Each entry is not proved; what it
+establishes is taken as an axiom by everything that runs after it.
+
+  boot/boot.S. Entered per the multiboot1 handoff (32-bit protected
+    mode, paging off, eax = magic, ebx = info). On calling
+    start_kernel: long mode; CS is a flat 64-bit code segment and the
+    data segments are flat; the first 1GB of physical memory is mapped
+    at 0 and at KERNEL_VMA with 2MB pages, writable, cached; .bss is
+    zero; rsp is in a 16KB boot stack; interrupts are masked; the GDT
+    base is a physical address (valid only while the identity map
+    stays). Arguments are the magic and the info pointer, zero-extended.
+  boot/kernel.ld and boot/layout.h. The kernel is linked at
+    KERNEL_VMA + KERNEL_LMA and loaded at KERNEL_LMA. The multiboot
+    header is the first bytes of the flat image.
+  hal/portio_prims.h. outb writes a byte to an I/O port, inb reads one;
+    both are ordered with respect to surrounding memory accesses
+    (Intel SDM: OUT, IN).
+  hal/cpu_prims.h. hlt stops the CPU until the next unmasked interrupt
+    and, with interrupts masked, forever (HLT). pause has no
+    architectural effect (PAUSE).
+  hal/serial.c. The device at I/O port 0x3F8 is a 16550 UART; a byte
+    written to its data register when LSR bit 5 is set is transmitted.
+  hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
+    attribute) byte pairs that the text-mode display shows; ports
+    0x3D4/0x3D5 are the CRT controller's index and data registers.

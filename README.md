@@ -35,6 +35,8 @@ Map of the source tree:
                          INVARIANTS.md follows
    PLAN.md               current goal, decisions, milestone status
    CLAUDE.md             reading order and rules for agents
+   Makefile              make, make run, make run-gui, make test
+   mk/flags.mk           toolchain and flags shared by all Makefiles
    lakefile.toml         the Lean 4 package; see "Models and proofs"
    lean-toolchain
    arch/
@@ -42,10 +44,17 @@ Map of the source tree:
       x86_64/
         INVARIANTS.md    constant bindings and arch-specific facts
         boot/
+          boot.S         multiboot entry, long mode, boot page tables
+          kernel.ld      link layout; layout.h is its C twin
+          start.c        first C: consoles up, banner, halt
         hal/
           intr.lean      model, proofs and printer for intr.c
           intr.c         generated from intr.lean; do not edit
+          intr.h         its prototypes; intr.c includes it
           intr_prims.h   the trusted inline-asm primitives
+          *_prims.h      other trusted primitives (port I/O, hlt)
+          serial.c       16550 console
+          vga.c          text-mode console
           Makefile       proves, emits, compiles, in that order
       aarch64/
       riscv/
@@ -64,9 +73,14 @@ Map of the source tree:
    files/
    network/
    devices/
+      console/           printk and the console multiplexer
    test/                 QEMU boot tests; differential tests against
                          real Linux
+      boot/run.sh        boots headless, checks serial and the VGA
+                         text buffer for the banner
    tools/                toolchain, QEMU runners
+      qemu.sh            boot an image with serial on the terminal
+   build/                kernel.elf and kernel.bin (not committed)
 ```
 
 Each directory has an INVARIANTS.md that describes *what must be true*
@@ -75,6 +89,20 @@ of the modules in that directory, in three parts: Definitions, Relies
 other file's Guarantee), and Guarantees (what it promises to the layers
 above). The tree of Relies and Guarantees is the dependency graph of
 the kernel.
+
+Building
+--------
+
+Needs: Homebrew's llvm (clang, llvm-objcopy), lld and qemu, plus GNU make
+and elan for Lean (the version in lean-toolchain). Then:
+
+    make            # proves intr.lean, emits intr.c, links build/kernel.bin
+    make test       # boots under QEMU headless and checks the banner
+    make run        # boots with serial on the terminal (Ctrl-A X quits)
+    make run-gui    # the same with the text-mode display shown
+
+x86_64 only for now, under QEMU's TCG; nothing has run on hardware.
+
 
 Models and proofs
 -----------------

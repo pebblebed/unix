@@ -1,0 +1,57 @@
+# Kernel build. `make` builds build/kernel.bin, `make run` boots it
+# under QEMU with serial on the terminal, `make run-gui` adds the
+# text-mode display, `make test` runs the boot harness.
+#
+# Lean-emitted C is regenerated and checked against its model before
+# anything is compiled: see arch/x86_64/hal/Makefile.
+
+ROOT := .
+include mk/flags.mk
+
+ARCH := x86_64
+
+OBJS := arch/$(ARCH)/boot/boot.o \
+        arch/$(ARCH)/boot/start.o \
+        arch/$(ARCH)/hal/intr.o \
+        arch/$(ARCH)/hal/serial.o \
+        arch/$(ARCH)/hal/vga.o \
+        devices/console/printk.o
+
+LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
+
+all: build/kernel.bin
+
+build/kernel.elf: $(OBJS) $(LDSCRIPT)
+	@mkdir -p build
+	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none -o $@ $(OBJS)
+
+build/kernel.bin: build/kernel.elf
+	$(OBJCOPY) -O binary $< $@
+
+# Generated C: prove, emit, and check before compiling.
+arch/$(ARCH)/hal/intr.c: FORCE
+	$(MAKE) -C arch/$(ARCH)/hal intr.c check
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+%.o: %.S
+	$(CC) $(ASFLAGS) $< -o $@
+
+run: build/kernel.bin
+	tools/qemu.sh $< -display none
+
+run-gui: build/kernel.bin
+	tools/qemu.sh $<
+
+test: build/kernel.bin
+	test/boot/run.sh $<
+
+disasm: build/kernel.elf
+	$(OBJDUMP) -d $< | less
+
+clean:
+	rm -rf build $(OBJS)
+
+FORCE:
+.PHONY: all run run-gui test disasm clean FORCE

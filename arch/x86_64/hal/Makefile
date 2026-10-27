@@ -9,18 +9,14 @@
 # intr.c is not byte-for-byte what the Lean emits.
 
 ROOT   := ../../..
-export PATH := $(HOME)/.elan/bin:$(PATH)
+include $(ROOT)/mk/flags.mk
 
-CC     := clang
-CFLAGS := --target=x86_64-unknown-none-elf -std=c11 -ffreestanding \
-          -fno-builtin -nostdlib -mno-red-zone -mgeneral-regs-only \
-          -O2 -Wall -Wextra -Werror
 GEN    := $(ROOT)/.lake/build/bin/intr_gen
 
 all: intr.o
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && lake build intr_gen
+	cd $(ROOT) && $(LAKE) build intr_gen
 
 intr.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

@@ -335,7 +335,8 @@ def header : String :=
  * Do not edit. The Lean file holds the model, the proofs, and the
  * printer that produced this text.
  */
-#include \"intr_prims.h\"
+#include \"arch/x86_64/hal/intr_prims.h\"
+#include \"arch/x86_64/hal/intr.h\"
 "
 
 def emit (fs : List Fn) : String :=
