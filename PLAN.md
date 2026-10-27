@@ -79,7 +79,7 @@ parallel with milestones 1 to 3.
    steps next, and interrupts modelled as the oracle injecting a stub
    program onto a CPU, generalising the oracle in intr.lean. Proofs
    are then invariants preserved by every step (the Owicki-Gries
-   shape). The language is designed against the spin mutex and reused
+   shape). The language is designed against the core lock and reused
    by everything after.
 
 2. The per-CPU and thread data model. A per-CPU struct reached through
