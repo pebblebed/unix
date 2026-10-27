@@ -55,6 +55,9 @@ Map of the source tree:
           *_prims.h      other trusted primitives (port I/O, hlt)
           serial.c       16550 console
           vga.c          text-mode console
+          entry.S        interrupt stubs; builds the trap frame
+          gdt.c, idt.c   descriptor tables
+          trap.c         dispatch; exceptions panic with a dump
           Makefile       proves, emits, compiles, in that order
       aarch64/
       riscv/
@@ -74,6 +77,8 @@ Map of the source tree:
    network/
    devices/
       console/           printk and the console multiplexer
+   lib/                  arch-independent C with no home above:
+                         string.c, panic.c
    test/                 QEMU boot tests; differential tests against
                          real Linux
       boot/run.sh        boots headless, checks serial and the VGA
@@ -100,6 +105,7 @@ and elan for Lean (the version in lean-toolchain). Then:
     make test       # boots under QEMU headless and checks the banner
     make run        # boots with serial on the terminal (Ctrl-A X quits)
     make run-gui    # the same with the text-mode display shown
+    make run APPEND=selftest=div0   # kernel command line, e.g. a self-test
 
 x86_64 only for now, under QEMU's TCG; nothing has run on hardware.
 

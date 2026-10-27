@@ -6,8 +6,8 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: milestone 1 done 2026-10-27; plan revised 2026-10-27 (locks,
-printk, CPU control block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
+Status: milestones 1 and 2 done 2026-10-27; plan revised 2026-10-27
+(locks, printk, CPU control block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
 made in a commit that changes its mark.
 
 
@@ -42,7 +42,8 @@ pointers for now.
   Serial console                             arch/x86_64/hal     C, trusted
   Text-mode (VGA) console                    arch/x86_64/hal     C, trusted
   printk and console multiplexer             devices/console     C, trusted
-  IDT, exception handlers (print, halt)      arch/x86_64/hal     C, trusted
+  IDT, GDT, exception handlers (print, halt) arch/x86_64/hal     C, trusted
+  string and panic                           lib                 C, trusted
   x2APIC init, EOI, timer, IPI               arch/x86_64/hal     C, trusted
   CPU bring-up: SIPI broadcast, CCB table,   arch/x86_64/hal     C, trusted
     self-registration
@@ -241,8 +242,11 @@ harness.
                            harness checks serial output and reads
                            the VGA text buffer through the QEMU
                            monitor. (make test)
-  2  Exceptions            A deliberate divide-by-zero prints a   todo
-                           register frame and halts.
+  2  Exceptions            A deliberate divide-by-zero prints a   done
+                           register frame and halts. Triggered
+                           by the kernel command line
+                           "selftest=div0"; make test boots both
+                           with and without it.
   3  One core ticking      x2APIC timer fires; the tick stub      todo
                            prints a count; intr_disable/intr_set
                            are called on the path.

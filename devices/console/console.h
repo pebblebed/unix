@@ -8,5 +8,7 @@ typedef void (*console_putc_fn)(char);
 _Bool console_register(console_putc_fn putc);
 
 /* Minimal formatted output. Conversions: %c %s %d %i %u %x %p %%,
- * with l, ll and z length modifiers. Returns characters written. */
+ * with l, ll and z length modifiers, an optional 0 flag and a field
+ * width (e.g. %016lx). Returns characters written. */
 int printk(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+int vprintk(const char *fmt, __builtin_va_list ap);

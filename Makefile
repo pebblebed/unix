@@ -12,10 +12,16 @@ ARCH := x86_64
 
 OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/boot/start.o \
+        arch/$(ARCH)/hal/entry.o \
+        arch/$(ARCH)/hal/gdt.o \
+        arch/$(ARCH)/hal/idt.o \
+        arch/$(ARCH)/hal/trap.o \
         arch/$(ARCH)/hal/intr.o \
         arch/$(ARCH)/hal/serial.o \
         arch/$(ARCH)/hal/vga.o \
-        devices/console/printk.o
+        devices/console/printk.o \
+        lib/panic.o \
+        lib/string.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
@@ -38,11 +44,13 @@ arch/$(ARCH)/hal/intr.c: FORCE
 %.o: %.S
 	$(CC) $(ASFLAGS) $< -o $@
 
+APPEND ?=
+
 run: build/kernel.bin
-	tools/qemu.sh $< -display none
+	tools/qemu.sh $< -append "$(APPEND)" -display none
 
 run-gui: build/kernel.bin
-	tools/qemu.sh $<
+	tools/qemu.sh $< -append "$(APPEND)"
 
 test: build/kernel.bin
 	test/boot/run.sh $<

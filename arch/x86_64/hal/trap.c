@@ -1,0 +1,55 @@
+/* Exception and interrupt dispatch. Milestone 2: every CPU exception
+ * is fatal and prints the frame; external vectors are reported and
+ * ignored (no device delivers one yet). Trusted. */
+#include <stdint.h>
+#include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/cpu_prims.h"
+#include "devices/console/console.h"
+#include "lib/panic.h"
+
+static const char *const exception_name[32] = {
+    [0]  = "#DE divide error",
+    [1]  = "#DB debug",
+    [2]  = "NMI",
+    [3]  = "#BP breakpoint",
+    [4]  = "#OF overflow",
+    [5]  = "#BR bound range",
+    [6]  = "#UD invalid opcode",
+    [7]  = "#NM device not available",
+    [8]  = "#DF double fault",
+    [10] = "#TS invalid TSS",
+    [11] = "#NP segment not present",
+    [12] = "#SS stack fault",
+    [13] = "#GP general protection",
+    [14] = "#PF page fault",
+    [16] = "#MF x87 floating point",
+    [17] = "#AC alignment check",
+    [18] = "#MC machine check",
+    [19] = "#XM SIMD floating point",
+    [20] = "#VE virtualization",
+    [21] = "#CP control protection",
+};
+
+void trap_frame_print(const struct trap_frame *f)
+{
+    printk("rip=%016lx cs=%04lx rflags=%08lx\n", f->rip, f->cs, f->rflags);
+    printk("rsp=%016lx ss=%04lx error=%lx\n", f->rsp, f->ss, f->error);
+    printk("rax=%016lx rbx=%016lx rcx=%016lx\n", f->rax, f->rbx, f->rcx);
+    printk("rdx=%016lx rsi=%016lx rdi=%016lx\n", f->rdx, f->rsi, f->rdi);
+    printk("rbp=%016lx r8 =%016lx r9 =%016lx\n", f->rbp, f->r8, f->r9);
+    printk("r10=%016lx r11=%016lx r12=%016lx\n", f->r10, f->r11, f->r12);
+    printk("r13=%016lx r14=%016lx r15=%016lx\n", f->r13, f->r14, f->r15);
+    printk("cr2=%016lx cr3=%016lx\n", read_cr2(), read_cr3());
+}
+
+void intr_dispatch(struct trap_frame *f)
+{
+    if (f->vector < FIRST_EXTERNAL) {
+        const char *name = exception_name[f->vector];
+        printk("\npanic: exception %lu (%s)\n", f->vector,
+               name ? name : "reserved");
+        trap_frame_print(f);
+        panic("unhandled exception");
+    }
+    printk("unexpected interrupt: vector %lu\n", f->vector);
+}

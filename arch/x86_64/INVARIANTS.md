@@ -53,3 +53,19 @@ establishes is taken as an axiom by everything that runs after it.
   hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
     attribute) byte pairs that the text-mode display shows; ports
     0x3D4/0x3D5 are the CRT controller's index and data registers.
+  hal/entry.S. On any interrupt or exception, the CPU pushes ss, rsp,
+    rflags, cs, rip and, for the vectors listed in the file, an error
+    code; the stub completes a struct trap_frame (hal/trap.h) and
+    calls intr_dispatch with interrupts masked and the stack 16-byte
+    aligned at the call. On return every general register is restored
+    to its value in the frame and iretq resumes the interrupted
+    context. This is the realisation of the HAL "entry and exit"
+    guarantee, and is what the model in hal/intr.lean relies on when
+    it says an interrupt changes nothing but a count.
+  hal/gdt.c. After gdt_init, CS is a flat 64-bit code segment and
+    DS/ES/SS a flat data segment, both at a virtual address; FS and GS
+    are null. (LGDT; far return reloads CS.)
+  hal/idt.c. After idt_init, every vector 0..255 is an interrupt gate
+    at DPL 0 to its stub in entry.S, so entry masks interrupts
+    (LIDT; Intel SDM vol. 3, interrupt gates clear IF).
+  hal/cpu_prims.h, read_cr2 and read_cr3 return those registers.

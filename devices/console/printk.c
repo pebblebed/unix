@@ -33,18 +33,30 @@ static int emit_str(const char *s)
     return n;
 }
 
-/* Print v in the given base; digits are emitted most significant first. */
-static int emit_unsigned(unsigned long long v, unsigned base)
+/* Print v in the given base, right-aligned in a field of `width`
+ * characters padded with `pad`; a leading '-' is counted in the width
+ * and precedes zero padding. */
+static int emit_unsigned(unsigned long long v, unsigned base,
+                         bool negative, unsigned width, char pad)
 {
     char buf[sizeof v * 8 + 1];
     unsigned i = sizeof buf;
+    int n = 0;
     buf[--i] = '\0';
     do {
         unsigned d = (unsigned)(v % base);
         buf[--i] = (char)(d < 10 ? '0' + d : 'a' + d - 10);
         v /= base;
     } while (v);
-    return emit_str(&buf[i]);
+    unsigned len = (unsigned)(sizeof buf - 1 - i) + (negative ? 1 : 0);
+    if (negative && pad == '0')
+        n += emit('-');
+    for (; len < width; len++)
+        n += emit(pad);
+    if (negative && pad != '0')
+        n += emit('-');
+    n += emit_str(&buf[i]);
+    return n;
 }
 
 enum length { L_INT, L_LONG, L_LLONG, L_SIZE };
@@ -52,15 +64,30 @@ enum length { L_INT, L_LONG, L_LLONG, L_SIZE };
 int printk(const char *fmt, ...)
 {
     va_list ap;
+    va_start(ap, fmt);
+    int n = vprintk(fmt, ap);
+    va_end(ap);
+    return n;
+}
+
+int vprintk(const char *fmt, va_list ap)
+{
     int n = 0;
 
-    va_start(ap, fmt);
     for (; *fmt; fmt++) {
         if (*fmt != '%') {
             n += emit(*fmt);
             continue;
         }
         fmt++;
+        char pad = ' ';
+        unsigned width = 0;
+        if (*fmt == '0') {
+            pad = '0';
+            fmt++;
+        }
+        while (*fmt >= '0' && *fmt <= '9')
+            width = width * 10 + (unsigned)(*fmt++ - '0');
         enum length len = L_INT;
         for (;;) {
             if (*fmt == 'l')
@@ -86,12 +113,10 @@ int printk(const char *fmt, ...)
                         : len == L_LONG  ? va_arg(ap, long)
                         : len == L_SIZE  ? (long long)va_arg(ap, size_t)
                                          : va_arg(ap, long long);
-            if (v < 0) {
-                n += emit('-');
-                n += emit_unsigned(-(unsigned long long)v, 10);
-            } else {
-                n += emit_unsigned((unsigned long long)v, 10);
-            }
+            if (v < 0)
+                n += emit_unsigned(-(unsigned long long)v, 10, true, width, pad);
+            else
+                n += emit_unsigned((unsigned long long)v, 10, false, width, pad);
             break;
         }
         case 'u':
@@ -100,12 +125,12 @@ int printk(const char *fmt, ...)
                                  : len == L_LONG ? va_arg(ap, unsigned long)
                                  : len == L_SIZE ? va_arg(ap, size_t)
                                                  : va_arg(ap, unsigned long long);
-            n += emit_unsigned(v, *fmt == 'x' ? 16 : 10);
+            n += emit_unsigned(v, *fmt == 'x' ? 16 : 10, false, width, pad);
             break;
         }
         case 'p':
             n += emit_str("0x");
-            n += emit_unsigned((uintptr_t)va_arg(ap, void *), 16);
+            n += emit_unsigned((uintptr_t)va_arg(ap, void *), 16, false, 16, '0');
             break;
         case '%':
             n += emit('%');
@@ -119,6 +144,5 @@ int printk(const char *fmt, ...)
             break;
         }
     }
-    va_end(ap);
     return n;
 }
