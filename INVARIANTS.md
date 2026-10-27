@@ -46,10 +46,14 @@ bindings do.
 
 Stub: the code that runs when the hardware takes an interrupt. It runs
 on the interrupted context with interrupts masked, and does one of
-exactly three things: acknowledge the interrupt, make a thread
-runnable, or call the scheduler's tick entry. It never blocks and
-never takes an adaptive lock. Stubs are the only code in the kernel
-that runs in interrupt context.
+exactly four things: acknowledge the interrupt, make a thread
+runnable, call the scheduler's tick entry, or run a cross-call
+handler. A cross-call handler is one of an enumerated set of bounded,
+lock-free functions that another CPU can ask this one to run in
+interrupt context, listed in arch/<arch>/INVARIANTS.md; the TLB flush
+and the stop-for-panic are the first two. Stubs never block and never
+take a lock. Stubs are the only code in the kernel that runs in
+interrupt context. See concurrency/INVARIANTS.md, "Cross-calls".
 
 Interrupt thread: an ordinary kernel thread that a stub wakes. A
 device's handler is the body of its interrupt thread. Its priority is
@@ -110,12 +114,13 @@ are in concurrency/INVARIANTS.md.
 Interrupts are threads. Everything a device needs done in response to
 an interrupt is done by its interrupt thread, scheduled like any other
 thread. The only code that runs in interrupt context is the stub, and
-a stub does nothing beyond the three actions in its definition. Hence
+a stub does nothing beyond the four actions in its definition. Hence
 all ordering among interrupt handlers is scheduler ordering.
 
 Stubs are bounded. A stub runs with interrupts masked and completes
-within INTR_OFF_MAX instructions. This, and spin-lock critical
-sections, are the only ways interrupts are ever masked.
+within INTR_OFF_MAX instructions, cross-call handlers included. This,
+and masking core-lock sections, are the only ways interrupts are ever
+masked.
 
 Threads are conserved. Every thread that exists is in exactly one of:
 running on exactly one CPU, runnable on exactly one run queue, waking

@@ -16,12 +16,14 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/gdt.o \
         arch/$(ARCH)/hal/idt.o \
         arch/$(ARCH)/hal/trap.o \
+        arch/$(ARCH)/hal/apic.o \
         arch/$(ARCH)/hal/intr.o \
         arch/$(ARCH)/hal/serial.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \
         lib/panic.o \
-        lib/string.o
+        lib/string.o \
+        time/tick.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 

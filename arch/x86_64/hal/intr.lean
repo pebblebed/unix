@@ -31,15 +31,29 @@ namespace Hal.X86_64.Intr
 /-- The part of the machine this module can observe or change.
 
 * `IF` is the interrupt-enable flag.
+* `pending` is whether an interrupt has arrived and not yet been
+  delivered. Hardware latches interrupts that arrive while masked;
+  they are delivered at the first opportunity after unmasking.
+* `shadow` is the STI shadow: `sti` sets `IF` but delivery is
+  suppressed until after the next instruction. This is what makes
+  `sti; hlt` safe.
+* `halted` is set by `hlt` with interrupts masked: nothing can wake
+  the CPU again.
 * `locals` are the bool-valued locals of the running C function.
-* `intrs` counts interrupts taken, so theorems can quantify over any
-  interleaving of interrupts with the code.
+* `intrs` counts interrupts delivered, so theorems can quantify over
+  any interleaving of interrupts with the code.
+* `waits` counts the times `hlt` actually slept waiting for an
+  interrupt, as opposed to being woken by one already pending.
 * `step` counts statements executed, so theorems can bound them. -/
 structure Machine where
-  IF     : Bool
-  locals : String → Bool
-  intrs  : Nat
-  step   : Nat
+  IF      : Bool
+  pending : Bool
+  shadow  : Bool
+  halted  : Bool
+  locals  : String → Bool
+  intrs   : Nat
+  waits   : Nat
+  step    : Nat
 
 /-! ## The language
 
@@ -56,6 +70,8 @@ inductive Stmt where
   | seq (a b : Stmt)
   | cli
   | sti
+  /-- `hlt();` wait for an interrupt, or forever if masked. -/
+  | hlt
   /-- `bool dst = read_IF();` -/
   | readIF (dst : String)
   /-- `if (c) { t } else { e }`; the else is omitted when `e` is `skip`. -/
@@ -76,23 +92,29 @@ def Expr.eval (m : Machine) : Expr → Bool
   | .var x => m.locals x
   | .lit b => b
 
-/-- An interrupt oracle: whether an interrupt arrives before step `n`,
-given that one *can* (IF is set). Theorems quantify over all oracles,
-so they hold for every interleaving.
+/-- An interrupt oracle: whether an interrupt *arrives* before step
+`n`. Arrival is the environment's choice; delivery is not. An arrived
+interrupt is delivered at the first step boundary at which IF is set
+and the STI shadow is not in effect. Theorems quantify over all
+oracles, so they hold for every interleaving.
 
 A handler runs with IF clear and returns by `iret`, which restores the
-RFLAGS image it was given. So from this module's point of view an
-interrupt changes nothing but the count. That `iret` restores IF, and
-that handlers leave the interrupted function's locals alone, are
-Relies on the entry and exit code, stated in
+RFLAGS image it was given. So from this module's point of view a
+delivered interrupt changes nothing but the count. That `iret`
+restores IF, and that handlers leave the interrupted function's locals
+alone, are Relies on the entry and exit code, stated in
 `arch/x86_64/INVARIANTS.md`; they are not proved here. -/
 abbrev Oracle := Nat → Bool
 
-/-- Advance one step, letting the environment interrupt first if it can. -/
+/-- Advance one step: an interrupt may arrive, then is delivered if it
+can be. The shadow lasts exactly one step. -/
 def tick (o : Oracle) (m : Machine) : Machine :=
-  if m.IF && o m.step
-  then { m with intrs := m.intrs + 1, step := m.step + 1 }
-  else { m with step := m.step + 1 }
+  let pending := m.pending || o m.step
+  let deliver := m.IF && pending && !m.shadow
+  { m with step    := m.step + 1
+           shadow  := false
+           pending := if deliver then false else pending
+           intrs   := if deliver then m.intrs + 1 else m.intrs }
 
 /-- Result of running a statement: the machine, and `some v` if it
 returned `v`. -/
@@ -106,10 +128,20 @@ def exec (o : Oracle) : Stmt → Machine → Outcome
       | r          => r
   | .cli, m =>
       let m := tick o m
-      ({ m with IF := false }, none)
+      ({ m with IF := false, shadow := false }, none)
   | .sti, m =>
       let m := tick o m
-      ({ m with IF := true }, none)
+      ({ m with IF := true, shadow := true }, none)
+  | .hlt, m =>
+      let m := tick o m
+      if !m.IF then
+        ({ m with halted := true }, none)
+      else if m.pending then
+        -- an interrupt latched during the shadow wakes the halt at once
+        ({ m with pending := false, intrs := m.intrs + 1 }, none)
+      else
+        -- sleep until the environment's next interrupt arrives
+        ({ m with intrs := m.intrs + 1, waits := m.waits + 1 }, none)
   | .readIF x, m =>
       let m := tick o m
       ({ m with locals := fun y => if y = x then m.IF else m.locals y }, none)
@@ -159,16 +191,34 @@ def intr_enabled : Fn where
   returnsBool := true
   body        := .seq (.readIF "f") (.ret (.var "f"))
 
-def module : List Fn := [intr_disable, intr_set, intr_enabled]
+/-- `void intr_wait(void)`: unmask and halt until an interrupt is
+delivered; return with interrupts unmasked. The idle loop's wait. Its
+correctness is the STI shadow: see `wait_no_window` below. -/
+def intr_wait : Fn where
+  name        := "intr_wait"
+  params      := []
+  returnsBool := false
+  body        := .seq .sti .hlt
+
+def module : List Fn := [intr_disable, intr_set, intr_enabled, intr_wait]
 
 /-! ## Theorems
 
 Each is stated for every starting machine `m` and every oracle `o`, so
 it holds whatever interrupts arrive, whenever they arrive. -/
 
-@[simp] theorem tick_IF     : (tick o m).IF     = m.IF     := by unfold tick; split <;> rfl
-@[simp] theorem tick_locals : (tick o m).locals = m.locals := by unfold tick; split <;> rfl
-@[simp] theorem tick_step   : (tick o m).step   = m.step + 1 := by unfold tick; split <;> rfl
+@[simp] theorem tick_IF     : (tick o m).IF     = m.IF       := by simp [tick]
+@[simp] theorem tick_locals : (tick o m).locals = m.locals   := by simp [tick]
+@[simp] theorem tick_halted : (tick o m).halted = m.halted   := by simp [tick]
+@[simp] theorem tick_waits  : (tick o m).waits  = m.waits    := by simp [tick]
+@[simp] theorem tick_step   : (tick o m).step   = m.step + 1 := by simp [tick]
+@[simp] theorem tick_shadow : (tick o m).shadow = false      := by simp [tick]
+
+/-- While masked, nothing is delivered: pending only accumulates. -/
+@[simp] theorem tick_pending_masked (h : m.IF = false) :
+    (tick o m).pending = (m.pending || o m.step) := by simp [tick, h]
+@[simp] theorem tick_intrs_masked (h : m.IF = false) :
+    (tick o m).intrs = m.intrs := by simp [tick, h]
 
 /-- After `intr_disable`, interrupts are off. -/
 theorem disable_clears (o : Oracle) (m : Machine) :
@@ -201,6 +251,50 @@ theorem disable_when_off (o : Oracle) (m : Machine) (h : m.IF = false) :
     (call o intr_disable [] m).2 = some false
       ∧ (call o intr_set [false] (call o intr_disable [] m).1).1.IF = false := by
   exact ⟨by rw [disable_returns_prev, h], set_exact o _ false⟩
+
+/-! ### Idle is honest: `sti; hlt` has no window
+
+The idle loop masks, checks for work, and if there is none waits with
+`intr_wait`. A wakeup interrupt that arrives during the check is
+latched (masked), and must wake the `hlt`, not be delivered before it
+and leave the CPU asleep. The STI shadow guarantees this; the two
+theorems after the first show that the model knows the difference. -/
+
+/-- Starting masked with an interrupt pending, `intr_wait` is woken by
+that interrupt immediately: it does not sleep, it delivers exactly
+one interrupt, and it returns unmasked. -/
+theorem wait_no_window (o : Oracle) (m : Machine)
+    (hIF : m.IF = false) (hp : m.pending = true) :
+    let r := (call o intr_wait [] m).1
+    r.waits = m.waits ∧ r.intrs = m.intrs + 1 ∧ r.pending = false ∧ r.IF = true := by
+  simp [call, exec, intr_wait, tick, hIF, hp]
+
+/-- The same situation with an unmasking that took effect at once (no
+shadow): the pending interrupt is delivered before the `hlt`, and the
+`hlt` then sleeps waiting for another. That is the lost wakeup. -/
+theorem window_without_shadow (o : Oracle) (m : Machine) (hp : m.pending = true) :
+    (exec o .hlt { m with IF := true, shadow := false }).1.waits = m.waits + 1 := by
+  simp [exec, tick, hp]
+
+/-- `intr_wait` always returns with interrupts unmasked, whatever woke it. -/
+theorem wait_returns_unmasked (o : Oracle) (m : Machine) :
+    (call o intr_wait [] m).1.IF = true := by
+  simp [call, exec, intr_wait] <;> split <;> simp
+
+/-- `intr_wait` never halts the CPU for good. -/
+theorem wait_never_halts (o : Oracle) (m : Machine) :
+    (call o intr_wait [] m).1.halted = m.halted := by
+  simp [call, exec, intr_wait] <;> split <;> simp
+
+/-- `cli; hlt` halts for good. This is what panic and the end of
+start_kernel rely on. -/
+theorem cli_hlt_halts (o : Oracle) (m : Machine) :
+    (exec o (.seq .cli .hlt) m).1.halted = true := by
+  simp [exec, tick]
+
+theorem wait_steps (o : Oracle) (m : Machine) :
+    (call o intr_wait [] m).1.step = m.step + 2 := by
+  simp [call, exec, intr_wait] <;> split <;> simp
 
 /-! ### Nesting, to any depth
 
@@ -299,6 +393,9 @@ standard axioms. -/
 /-- info: 'Hal.X86_64.Intr.Sec.inside_off' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms Sec.inside_off
 
+/-- info: 'Hal.X86_64.Intr.wait_no_window' depends on axioms: [propext] -/
+#guard_msgs in #print axioms wait_no_window
+
 /-! ## Emitting C
 
 The printer is total and structural: one constructor, one construct. -/
@@ -313,6 +410,7 @@ def Stmt.toC (ind : String) : Stmt → List String
   | .seq a b    => a.toC ind ++ b.toC ind
   | .cli        => [ind ++ "cli();"]
   | .sti        => [ind ++ "sti();"]
+  | .hlt        => [ind ++ "hlt();"]
   | .readIF x   => [ind ++ s!"bool {x} = read_IF();"]
   | .ite c t .skip =>
       [ind ++ s!"if ({c.toC}) \{"] ++ t.toC (ind ++ "    ") ++ [ind ++ "}"]

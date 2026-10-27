@@ -18,6 +18,10 @@ struct trap_frame {
 /* Called from entry.S with interrupts masked. */
 void intr_dispatch(struct trap_frame *f);
 
+/* A stub for one vector. Runs masked, on the interrupted context. */
+typedef void (*intr_handler_fn)(struct trap_frame *f);
+void intr_register(unsigned vector, intr_handler_fn fn);
+
 /* Build and load the GDT and IDT on this CPU. */
 void gdt_init(void);
 void idt_init(void);

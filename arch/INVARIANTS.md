@@ -62,9 +62,27 @@ one-shot interrupt source at a requested deadline, late by at most
 TIMER_SLOP. A monotonic counter readable on any CPU, agreeing across
 CPUs to within COUNTER_SKEW.
 
-Inter-processor interrupts. One CPU can interrupt another, delivered
-within IPI_MAX instructions when the target is unmasked. The
-reschedule IPI's stub does nothing but set need-resched.
+Inter-processor interrupts. One CPU can interrupt one other, a set of
+others, or all others, each delivered within IPI_MAX instructions of
+being sent when the target is unmasked. There are three IPI vectors.
+Reschedule: the stub sets need-resched. Cross-call: the stub drains
+this CPU's cross-call mailbox and runs each handler
+(concurrency/INVARIANTS.md). Stop: the stub masks interrupts and
+halts; it is never waited for. The cross-call vector has a higher
+APIC priority than any device vector.
+
+Translation caches. The TLB is a cache of translations that is not
+kept coherent with stores to page table entries; a page walk reads
+page table entries as ordinary memory. The HAL provides: flush one
+translation on this CPU (INVLPG or equivalent); flush all non-global
+translations on this CPU (a CR3 reload or equivalent); flush all
+translations on this CPU including global ones. Each takes effect
+before the next instruction. A translation marked global survives
+the second kind of flush. Flushes act on the issuing CPU only;
+other CPUs are reached by the cross-call. Adding a mapping or
+widening its permissions needs no flush, provided the page fault
+handler tolerates a spurious fault; removing a mapping or narrowing
+its permissions does.
 
 Context switch. A primitive that saves the running context and resumes
 another, correctly, in at most S instructions, and a way to create a

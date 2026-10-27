@@ -1,5 +1,6 @@
-/* Trusted primitives: CPU control. Axioms in arch/x86_64/INVARIANTS.md
- * ("hlt", "pause"). */
+/* Trusted primitives: CPU control, identification, model-specific
+ * registers, descriptor tables. Axioms in arch/x86_64/INVARIANTS.md
+ * ("hal/cpu_prims.h"). */
 #pragma once
 
 /* Halt until the next unmasked interrupt. With interrupts masked, halt
@@ -63,4 +64,28 @@ static inline uint64_t read_cr3(void)
     uint64_t v;
     __asm__ volatile ("movq %%cr3, %0" : "=r"(v));
     return v;
+}
+
+static inline uint64_t rdmsr(uint32_t msr)
+{
+    uint32_t lo, hi;
+    __asm__ volatile ("rdmsr" : "=a"(lo), "=d"(hi) : "c"(msr));
+    return ((uint64_t)hi << 32) | lo;
+}
+
+static inline void wrmsr(uint32_t msr, uint64_t v)
+{
+    __asm__ volatile ("wrmsr" : : "c"(msr), "a"((uint32_t)v),
+                      "d"((uint32_t)(v >> 32)) : "memory");
+}
+
+struct cpuid_regs { uint32_t eax, ebx, ecx, edx; };
+
+static inline struct cpuid_regs cpuid(uint32_t leaf, uint32_t subleaf)
+{
+    struct cpuid_regs r;
+    __asm__ volatile ("cpuid"
+                      : "=a"(r.eax), "=b"(r.ebx), "=c"(r.ecx), "=d"(r.edx)
+                      : "a"(leaf), "c"(subleaf));
+    return r;
 }

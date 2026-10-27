@@ -14,10 +14,12 @@ Design commitments, each spelled out in the INVARIANTS.md named:
   - Preemptible and reentrant by default; no big lock; every shared
     datum names its guard. (concurrency/)
   - Interrupts are threads. A stub runs in interrupt context and does
-    one of three things: acknowledge, wake a thread, or tick the
-    scheduler. Everything else a device needs is done by its interrupt
-    thread, and all ordering among handlers is scheduler priority, not
-    hardware priority. (root, concurrency/, scheduler/, arch/)
+    one of four things: acknowledge, wake a thread, tick the
+    scheduler, or run a cross-call handler. Everything else a device
+    needs is done by its interrupt thread, and all ordering among
+    handlers is scheduler priority, not hardware priority. Cross-calls
+    are synchronous and the initiator polls while it waits. (root,
+    concurrency/, scheduler/, arch/)
   - clone is the one creation primitive. Threads, address spaces and
     processes are separate entities; fork, vfork and pthread_create
     are clone with flags. (proc/, threads/)
@@ -58,6 +60,7 @@ Map of the source tree:
           entry.S        interrupt stubs; builds the trap frame
           gdt.c, idt.c   descriptor tables
           trap.c         dispatch; exceptions panic with a dump
+          apic.c         x2APIC: timer, EOI, spurious vector
           Makefile       proves, emits, compiles, in that order
       aarch64/
       riscv/
@@ -68,6 +71,7 @@ Map of the source tree:
    syscall/              dispatch, argument checking, Linux ABI target
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
+      tick.c             the tick stub: counts, for now
    memory_management/
       page_alloc/
       slab_alloc/
@@ -103,7 +107,7 @@ and elan for Lean (the version in lean-toolchain). Then:
 
     make            # proves intr.lean, emits intr.c, links build/kernel.bin
     make test       # boots under QEMU headless and checks the banner
-    make run        # boots with serial on the terminal (Ctrl-A X quits)
+    make run        # boots and ticks on the terminal (Ctrl-A X quits)
     make run-gui    # the same with the text-mode display shown
     make run APPEND=selftest=div0   # kernel command line, e.g. a self-test
 

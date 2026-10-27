@@ -9,6 +9,7 @@ kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 banner="Hello from Pebblebed UNIX"
 settle=3          # seconds to let the kernel boot before snapshotting
 deadline=20       # seconds before a case is abandoned
+min_ticks=5       # ticks expected within the settle time
 
 # boot <cmdline> -> fills $serial and $vga
 boot() {
@@ -41,6 +42,8 @@ boot() {
         sleep 1
         waited=$((waited + 1))
     done
+    # The UART driver sends CR LF; normalise so $ anchors work.
+    tr -d '\r' < "$serial" > "$serial.txt" && serial=$serial.txt
     return 0
 }
 
@@ -77,8 +80,11 @@ echo "case: plain boot"
 fail=0
 boot "" || fail=1
 expect serial "banner"         grep -q "$banner" "$serial"
-expect serial "halts cleanly"  grep -q "interrupts masked; halting" "$serial"
-expect vga    "banner"         vga_has "$banner"
+expect serial "timer started"  grep -q "^timer: x2APIC" "$serial"
+expect serial "ticks arrive"   grep -qE "^tick [0-9]+$" "$serial"
+expect serial "keeps ticking"  sh -c "[ \$(grep -cE '^tick [0-9]+\$' '$serial') -ge $min_ticks ]"
+expect serial "no exception"   sh -c "! grep -q 'panic:' '$serial'"
+expect vga    "ticks visible"  vga_has "tick "
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
@@ -92,6 +98,7 @@ expect serial "frame printed"    grep -q "^rip=ffffffff80[0-9a-f]* cs=0008 rflag
 expect serial "all registers"    grep -q "^r13=.* r14=.* r15=" "$serial"
 expect serial "halted in panic"  grep -q "panic: unhandled exception" "$serial"
 expect serial "did not return"   sh -c "! grep -q 'selftest: FAILED' '$serial'"
+expect vga    "banner"           vga_has "$banner"
 expect vga    "panic visible"    vga_has "panic: exception 0"
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"

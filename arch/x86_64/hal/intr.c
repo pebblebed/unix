@@ -8,6 +8,7 @@
 bool intr_disable(void);
 void intr_set(bool prev);
 bool intr_enabled(void);
+void intr_wait(void);
 
 bool intr_disable(void)
 {
@@ -29,4 +30,10 @@ bool intr_enabled(void)
 {
     bool f = read_IF();
     return f;
+}
+
+void intr_wait(void)
+{
+    sti();
+    hlt();
 }

@@ -11,3 +11,9 @@ bool intr_disable(void);
 void intr_set(bool prev);
 
 bool intr_enabled(void);
+
+/* Unmask and halt until an interrupt has been delivered; return
+ * unmasked. An interrupt latched while masked wakes it immediately
+ * (the STI shadow), so "mask; check; intr_wait()" has no lost-wakeup
+ * window. Proved in intr.lean. */
+void intr_wait(void);

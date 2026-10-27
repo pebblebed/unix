@@ -1,6 +1,7 @@
 /* First C on x86_64. Called by boot.S in long mode at the high address
- * with interrupts masked. Milestone 2: consoles, GDT and IDT, then a
- * deliberate divide-by-zero if the command line asks for it. */
+ * with interrupts masked. Milestone 3: consoles, GDT and IDT, the
+ * optional self-test, then the x2APIC timer, and an idle loop that
+ * reports ticks. */
 #include <stdint.h>
 #include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/boot/multiboot.h"
@@ -9,8 +10,14 @@
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/cpu_prims.h"
+#include "arch/x86_64/hal/apic.h"
 #include "devices/console/console.h"
 #include "lib/string.h"
+#include "time/tick.h"
+
+/* Divider 16 in apic.c. QEMU's APIC bus clock makes this a few ticks
+ * a second; the real period is unknown until calibration exists. */
+#define TIMER_INITIAL_COUNT 6250000u
 
 void start_kernel(uint32_t magic, uint32_t info_phys);
 
@@ -63,8 +70,25 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     printk("cmdline: \"%s\"\n", cmdline);
     selftest(cmdline);
 
-    printk("interrupts %s; halting\n", intr_enabled() ? "unmasked" : "masked");
-    intr_disable();
-    for (;;)
-        hlt();
+    legacy_pic_mask_all();
+    apic_init();
+    apic_timer_start(TIMER_INITIAL_COUNT);
+    printk("timer: x2APIC id %u, periodic, vector %u, count %u\n",
+           apic_id(), VECTOR_TIMER, TIMER_INITIAL_COUNT);
+
+    /* The idle pattern: mask, check for work, else wait. intr_wait is
+     * sti;hlt; a tick latched during the check wakes it (intr.lean,
+     * wait_no_window). */
+    uint64_t last = 0;
+    for (;;) {
+        intr_disable();
+        uint64_t t = ticks_read();
+        if (t != last) {
+            intr_set(true);
+            printk("tick %lu\n", t);
+            last = t;
+            continue;
+        }
+        intr_wait();
+    }
 }

@@ -1,6 +1,6 @@
-/* Exception and interrupt dispatch. Milestone 2: every CPU exception
- * is fatal and prints the frame; external vectors are reported and
- * ignored (no device delivers one yet). Trusted. */
+/* Exception and interrupt dispatch. Every CPU exception is fatal and
+ * prints the frame. External vectors go to the registered stub, or
+ * are reported if none is registered. Trusted. */
 #include <stdint.h>
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/cpu_prims.h"
@@ -42,8 +42,20 @@ void trap_frame_print(const struct trap_frame *f)
     printk("cr2=%016lx cr3=%016lx\n", read_cr2(), read_cr3());
 }
 
+static intr_handler_fn handlers[NVECTORS];
+
+void intr_register(unsigned vector, intr_handler_fn fn)
+{
+    handlers[vector] = fn;
+}
+
 void intr_dispatch(struct trap_frame *f)
 {
+    intr_handler_fn fn = handlers[f->vector];
+    if (fn) {
+        fn(f);
+        return;
+    }
     if (f->vector < FIRST_EXTERNAL) {
         const char *name = exception_name[f->vector];
         printk("\npanic: exception %lu (%s)\n", f->vector,

@@ -11,6 +11,10 @@ chosen it is recorded here, with how it was obtained.
   TIMER_SLOP     unbound
   COUNTER_SKEW   unbound
 
+Cross-call handlers (may run in a stub; each bounded, lock-free, and
+initiating no cross-call): none yet. The TLB flush and the stop are
+first, when written.
+
 Architecture-specific facts relied on by code in this directory. Each
 is an axiom of some model under arch/x86_64/; the model that uses it is
 named. (Intel SDM references are to volume 2 for instructions, volume
@@ -68,4 +72,20 @@ establishes is taken as an axiom by everything that runs after it.
   hal/idt.c. After idt_init, every vector 0..255 is an interrupt gate
     at DPL 0 to its stub in entry.S, so entry masks interrupts
     (LIDT; Intel SDM vol. 3, interrupt gates clear IF).
-  hal/cpu_prims.h, read_cr2 and read_cr3 return those registers.
+  hal/cpu_prims.h. read_cr2 and read_cr3 return those registers;
+    rdmsr and wrmsr read and write the named model-specific register
+    (RDMSR, WRMSR); cpuid returns the four registers of the named leaf
+    and subleaf (CPUID).
+  hal/apic.c. CPUID.01H:ECX[21] reports x2APIC. Setting bits 10 and 11
+    of IA32_APIC_BASE puts the local APIC in x2APIC mode, in which its
+    registers are MSRs 0x800 + (offset >> 4). Writing the spurious
+    vector register with bit 8 set enables the APIC. With the LVT
+    timer in periodic mode at vector V, divider D and initial count N,
+    the APIC delivers vector V to this CPU every N * D bus cycles
+    while unmasked; the bus frequency is not known to the kernel, so
+    T stays symbolic until calibration. Writing 0 to the EOI register
+    ends the current interrupt. Writing 0xFF to both 8259 data ports
+    masks every legacy IRQ.
+  hal/trap.c. A registered handler for a vector runs on the
+    interrupted context with interrupts masked, exactly once per
+    delivery, with the frame entry.S built.

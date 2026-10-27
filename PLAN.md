@@ -6,7 +6,7 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: milestones 1 and 2 done 2026-10-27; plan revised 2026-10-27
+Status: milestones 1 to 3 done 2026-10-27; plan revised 2026-10-27
 (locks, printk, CPU control block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
 made in a commit that changes its mark.
 
@@ -101,7 +101,8 @@ parallel with milestones 1 to 3.
      line 0, owner-written and hot: current thread, preempt count,
        local need-resched, tick count;
      line 1, remote-written: the wake list head (remote stubs push
-       with an exchange) and the remote need-resched flag;
+       with an exchange), the cross-call mailbox head (initiators
+       push with an exchange), and the remote need-resched flag;
      line 2 onward: the run queue lock and the queue heads.
 
    The run queue is intrusive. The CCB holds heads only: a FIFO per
@@ -160,11 +161,18 @@ Proofs, in order
    pass that begins after the stub's store.
 5. Idle is honest: the idle loop halts only with queue and wake list
    empty and interrupts unmasked, and sti-then-hlt has no window.
+   The sti;hlt half is done (intr.lean, wait_no_window, milestone 3);
+   the queue half waits for the run queue.
 
 After the MVP, which has no blocking: the adaptive lock and the
 priority-lending invariant (effective priority is maintained at every
 step and the scheduler dispatches on it), and the static rank-order
-theorem over program text.
+theorem over program text. Then the cross-call facility (every target
+runs the handler exactly once before the initiator's wait returns,
+within its bound; a two-party protocol like the handoff), and, in
+vm/, TLB coherence: after unmap returns no CPU can reach the old
+frame through that address, which needs a per-CPU TLB in the model
+that fills from current PTEs and empties on the flush primitives.
 
 Boot, context switch, APIC and IDT are not proved; they are primitives
 with stated axioms, kept small.
@@ -213,6 +221,32 @@ Wait queues. OPEN: one turnstile per blocked-on lock, or a wait queue
 embedded in each adaptive lock. Shapes the run queue and lending
 proofs. Settled with the first adaptive lock, after the MVP.
 
+Cross-calls. DECIDED (2026-10-27): synchronous only, request on the
+initiator's stack, per-CPU mailbox on the CCB's remote-written line,
+acknowledgement counter. The initiator polls its own mailbox while
+waiting (Solaris), so mutual cross-calls complete and the wait is
+bounded. Three IPI vectors: reschedule, cross-call (high APIC
+priority), stop (fire-and-forget, for panic). Handlers are an
+enumerated set per architecture, bounded, lock-free, and never
+initiate. The initiator handles its own CPU directly and is never a
+target. Spelled out in concurrency/ and arch/.
+
+TLB shootdown. DECIDED (2026-10-27): no PCID in the MVP, so a CR3
+load is a full non-global flush and an address space's CPU set is
+exactly the CPUs running it. The set is a fixed bitmask of MAX_CPUS
+bits in the address space; a CPU joins before loading CR3 with a
+full fence, and an initiator writes the PTE, fences, then reads the
+set. Kernel threads inherit the CR3 they were switched in on and stay
+in the set. Kernel mappings are global, so kernel-side shootdowns
+flush per page or toggle CR4.PGE and target all CPUs. Shoot down only
+on removal or permission narrowing; the fault handler tolerates
+spurious faults. A frame's ownership passes from the address space
+to the allocator on the last acknowledgement, not when the PTE is
+cleared; batching is the same rule over a list. Per-page versus full
+flush threshold: deferred, default full above a small count. vm/ and
+memory_management/ owe their first INVARIANTS.md for the set, the
+spurious-fault tolerance, and the ownership transfer point.
+
 Linker. DECIDED (milestone 1): ld.lld and llvm-objcopy from Homebrew
 (formulae lld and llvm), Apple clang as the compiler. mk/flags.mk
 resolves them to full paths because macOS make 3.81 execs simple
@@ -247,9 +281,13 @@ harness.
                            by the kernel command line
                            "selftest=div0"; make test boots both
                            with and without it.
-  3  One core ticking      x2APIC timer fires; the tick stub      todo
-                           prints a count; intr_disable/intr_set
-                           are called on the path.
+  3  One core ticking      x2APIC timer fires; the tick stub      done
+                           counts; the idle loop (mask, check,
+                           intr_wait) prints each tick with
+                           intr_disable/intr_set on the path.
+                           intr.lean gained pending interrupts,
+                           the STI shadow and hlt; wait_no_window
+                           is proof item 5, brought forward.
   4  Scheduling            Idle thread plus one kernel thread on  todo
                            the boot CPU, preemption via
                            need-resched on interrupt return.

@@ -55,6 +55,22 @@ Pending flag: a word, written by a stub and read by its interrupt
 thread, that records that an interrupt has arrived and has not yet
 been handled. See the handoff protocol below.
 
+Cross-call: a request by one CPU (the initiator) that a set of other
+CPUs (the targets) each run a given handler, in interrupt context,
+and acknowledge. Synchronous: the initiator waits for every
+acknowledgement before continuing. The request record lives on the
+initiator's stack; there are no asynchronous cross-calls.
+
+Cross-call mailbox: a per-CPU, push-only, drain-all list of pending
+cross-call requests, on the CCB's remote-written line, written by
+initiators with an atomic exchange and drained by the target's
+cross-call stub (or by the target itself while it waits on a
+cross-call of its own) with an atomic exchange.
+
+Cross-call handler: one of the functions enumerated in
+arch/<arch>/INVARIANTS.md. Bounded, takes no lock, blocks nowhere,
+initiates no cross-call.
+
 Base priority: a thread's priority as assigned by policy.
 
 Effective priority: the maximum of a thread's base priority and the
@@ -96,6 +112,10 @@ context, and honours need-resched on return. (arch/INVARIANTS.md)
 The scheduler provides a stub wake that is safe to call from interrupt
 context, dispatches on effective priority, and drains the wake list on
 every entry. (scheduler/INVARIANTS.md)
+
+The HAL can send an IPI to one CPU, to a set, or to all but the
+sender, on each of the reschedule, cross-call and stop vectors, within
+IPI_MAX; the cross-call stub drains the mailbox. (arch/INVARIANTS.md)
 
 
 Guarantees
@@ -160,6 +180,22 @@ stub communicates with a thread.
 
 Wake lists lose nothing. Every push onto a wake list is observed by
 exactly one subsequent drain, and a thread is on at most one wake list.
+
+Cross-calls (the Solaris discipline). The initiator pushes the request
+onto each target's mailbox, sends each target the cross-call IPI,
+flushes or otherwise handles its own CPU directly (it is never a
+target of its own call), and then waits for the acknowledgement count
+to reach the number of targets. While waiting it drains its own
+mailbox and runs any handlers found there. Hence two CPUs that
+cross-call each other at once both complete, whether or not either is
+masked. A cross-call completes within IPI_MAX + INTR_OFF_MAX + the
+handler's bound, since every target is masked for at most
+INTR_OFF_MAX and a target that is itself waiting polls. Every target
+runs the handler exactly once per request, and the initiator's wait
+returns only after the last of those runs has finished, with
+acquire/release ordering so the initiator observes the handlers'
+effects. A cross-call may be issued while holding a core lock; its
+duration then counts against CORE_MAX.
 
 Blocking is honest about its context. Nothing blocks in interrupt
 context, while masked, or while holding a core lock.
