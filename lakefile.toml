@@ -1,14 +1,29 @@
 # Lake package for the Lean side of the tree. Lean modules live next to
 # the C they model: arch/x86_64/hal/intr.lean emits arch/x86_64/hal/intr.c.
 name = "unix"
-defaultTargets = ["intr_gen"]
+defaultTargets = ["intr_gen", "corelock_gen"]
 
 [[lean_lib]]
 name = "arch"
 srcDir = "."
 roots = ["arch.x86_64.hal.intr"]
 
+[[lean_lib]]
+name = "model"
+srcDir = "."
+roots = ["model.Lang", "model.Sem"]
+
+[[lean_lib]]
+name = "concurrency"
+srcDir = "."
+roots = ["concurrency.corelock"]
+
 [[lean_exe]]
 name = "intr_gen"
 srcDir = "."
 root = "arch.x86_64.hal.intr"
+
+[[lean_exe]]
+name = "corelock_gen"
+srcDir = "."
+root = "concurrency.corelock"

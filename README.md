@@ -41,6 +41,9 @@ Map of the source tree:
    mk/flags.mk           toolchain and flags shared by all Makefiles
    lakefile.toml         the Lean 4 package; see "Models and proofs"
    lean-toolchain
+   model/                the shared C subset: Lang.lean (syntax,
+                         flat form, printer), Sem.lean (n-CPU
+                         interleaving semantics, invariant method)
    arch/
       INVARIANTS.md      the HAL contract every architecture meets
       x86_64/
@@ -65,6 +68,9 @@ Map of the source tree:
       aarch64/
       riscv/
    concurrency/          locks, stub-to-thread handoff, LOCKORDER
+      corelock.lean      ticket lock: program, mutual-exclusion
+                         proof, printer for corelock.c
+      corelock.c         generated; corelock.h, corelock_prims.h
    threads/              the schedulable entity
    scheduler/
    proc/                 clone, thread groups, exec and binfmts
@@ -132,6 +138,9 @@ assembly that the model's primitive statements stand for. The hardware
 facts justifying each primitive are listed in the architecture's
 INVARIANTS.md.
 
-arch/x86_64/hal/intr.lean is the worked example. Toolchain: elan, with
-the version pinned in lean-toolchain; the Makefiles look for it in
-~/.elan/bin.
+arch/x86_64/hal/intr.lean is the worked single-CPU example, with its
+own small machine (the interrupt flag). Modules that share memory
+across CPUs are written in model/Lang.lean and proved against
+model/Sem.lean; concurrency/corelock.lean is the first. Toolchain:
+elan, with the version pinned in lean-toolchain; the Makefiles look
+for it in ~/.elan/bin.

@@ -6,8 +6,9 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: milestones 1 to 3 done 2026-10-27; plan revised 2026-10-27
-(locks, printk, CPU control block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
+Status: milestones 1 to 3 done 2026-10-27; proof 1 (core lock) done
+2026-10-27; plan revised 2026-10-27 (locks, printk, CPU control
+block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
 made in a commit that changes its mark.
 
 
@@ -75,17 +76,18 @@ Designs
 Three designs gate the work. The first is the long pole and starts in
 parallel with milestones 1 to 3.
 
-1. The C subset and its concurrent semantics (model/). intr.lean's
-   language has bools and if. The core lock, run queue and handoff
-   protocol need fixed-width integers, static arrays indexed by thread
-   or CPU id, bounded while loops, calls between functions, globals,
-   and atomic exchange. They need a semantics with many CPUs: shared
-   globals plus per-CPU locals, a scheduling oracle choosing which CPU
-   steps next, and interrupts modelled as the oracle injecting a stub
-   program onto a CPU, generalising the oracle in intr.lean. Proofs
-   are then invariants preserved by every step (the Owicki-Gries
-   shape). The language is designed against the core lock and reused
-   by everything after.
+1. The C subset and its concurrent semantics (model/). EXISTS as of
+   2026-10-27: model/Lang.lean (structured statements with explicit
+   atomic load/store/fetch-add/CAS, compiled to a flat instruction
+   list so each CPU has a numeric pc; a printer over the structured
+   form) and model/Sem.lean (n CPUs over shared globals, one atomic
+   instruction per step, an interleaving chosen step by step,
+   reachability, and the invariant-induction lemma). Validated by the
+   core lock proof. Still missing, added as modules need them: arrays
+   indexed by thread or CPU id, calls between functions, and
+   interrupts as the environment injecting a stub program onto a
+   CPU. intr.lean keeps its own bool-only machine for now; folding it
+   into model/ is a later cleanup.
 
 2. The CPU control block and the thread table. Each CPU has a CPU
    control block (CCB): one block per CPU, cache-line aligned and
@@ -149,7 +151,9 @@ Proofs, in order
 1. Core lock: mutual exclusion, release-only-by-owner, FIFO among
    spinners, and a CORE_MAX step bound per critical section, under
    the interleaving semantics. First concurrent proof; it validates
-   design 1.
+   design 1. DONE for mutual exclusion (concurrency/corelock.lean,
+   over model/Lang.lean and model/Sem.lean, any number of CPUs, every
+   interleaving). FIFO and the step bound are not yet stated.
 2. Thread conservation: every thread is in exactly one of running,
    runnable, waking, blocked (root INVARIANTS.md), over the thread
    table's transition functions.

@@ -3,7 +3,8 @@
 # text-mode display, `make test` runs the boot harness.
 #
 # Lean-emitted C is regenerated and checked against its model before
-# anything is compiled: see arch/x86_64/hal/Makefile.
+# anything is compiled: see arch/x86_64/hal/Makefile and
+# concurrency/Makefile.
 
 ROOT := .
 include mk/flags.mk
@@ -21,6 +22,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/serial.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \
+        concurrency/corelock.o \
+        concurrency/preempt.o \
         lib/panic.o \
         lib/string.o \
         time/tick.o
@@ -39,6 +42,9 @@ build/kernel.bin: build/kernel.elf
 # Generated C: prove, emit, and check before compiling.
 arch/$(ARCH)/hal/intr.c: FORCE
 	$(MAKE) -C arch/$(ARCH)/hal intr.c check
+
+concurrency/corelock.c: FORCE
+	$(MAKE) -C concurrency corelock.c check
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
