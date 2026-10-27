@@ -2,9 +2,12 @@ Concurrency invariants.
 
 The kernel is preemptible and reentrant by default, and interrupts run
 as threads woken by stubs. This file is where those decisions become
-rules: adaptive mutexes in threads, spin locks where interrupts must be
-masked, condition variables as the only way to sleep, and one protocol
-for handing an interrupt from a stub to its thread.
+rules. There are two kinds of lock. Adaptive locks guard everything
+above the scheduler core; holders are preemptible and waiters lend
+them priority. Core locks guard the scheduler's own structures, which
+a blocking waiter has to touch and so cannot block on; holders run
+with preemption off for a bounded, provable number of steps. Stubs
+take no locks at all.
 
 
 Definitions
@@ -20,44 +23,67 @@ intr_disable, which masks and returns the previous state, and intr_set,
 which restores it; see arch/x86_64/hal/intr.lean for the model and
 proofs of their nesting.
 
-Adaptive mutex: a mutual-exclusion lock. A thread that finds it held
-spins if the owner is currently running on some CPU, and blocks
-otherwise. Holders are preemptible. May not be taken in interrupt
-context, or while masked.
+Scheduler core: the run queues, the wake lists, the wait queues of
+adaptive locks and condition variables, and per-thread scheduling
+state. The set of structures a thread touches in order to block or to
+be made runnable.
 
-Spin mutex: a mutual-exclusion lock that masks interrupts on the
-acquiring CPU and spins. The only lock usable in interrupt context, and
-the only lock a stub and a thread can share. Never held across a block.
-Its critical section is bounded by INTR_OFF_MAX.
+Core lock: a ticket spin lock. Acquiring it disables preemption on the
+current CPU; releasing it re-enables preemption and enters the
+scheduler if need-resched was set meanwhile. Interrupts stay unmasked
+unless the lock is also declared masking, which is allowed only for a
+structure a stub writes; the goal is that no such lock exists. The
+critical section of any core lock is at most CORE_MAX instructions.
+Core locks guard the scheduler core and nothing else.
 
-Reader-writer lock: an adaptive lock admitting many readers or one
-writer. Same rules as adaptive mutexes.
+Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
+thread that finds it held spins while the holder is running on some
+CPU, and blocks otherwise. Blocking lends the waiter's effective
+priority to the holder (see "Priority is lent"). Never taken in
+interrupt context, while masked, or while holding a core lock.
 
-Condition variable: a wait queue paired, at every use, with one mutex.
-Waiting releases the mutex and blocks atomically with respect to
-signalers holding that mutex.
+Condition variable: a wait queue paired, at every use, with one
+adaptive lock. Waiting releases the lock and blocks atomically with
+respect to signalers holding that lock.
+
+Wake list: a per-CPU, push-only, drain-all list of threads. The only
+structure a stub writes. Pushing is one atomic exchange; draining is
+one atomic exchange by the owning CPU's scheduler. A thread on a wake
+list is in the "waking" state of the root conservation guarantee.
 
 Pending flag: a word, written by a stub and read by its interrupt
 thread, that records that an interrupt has arrived and has not yet
 been handled. See the handoff protocol below.
 
+Base priority: a thread's priority as assigned by policy.
+
+Effective priority: the maximum of a thread's base priority and the
+effective priorities of every thread blocked on an adaptive lock it
+holds. The scheduler dispatches on effective priority, always.
+
+Lock class: a statically declared kind of lock, with a layer, a rank
+within the layer, a kind (core or adaptive), and a section bound. Every
+lock instance belongs to exactly one class. Classes are registered in
+LOCKORDER in this directory, which is the single source of truth.
+
+Layer: a tier of the system, ordered from the system call interface
+down to the hardware. The order of layers is the order of
+directories in LOCKORDER.
+
 Guard: the lock, context, or discipline named at a shared datum's
 declaration as the thing that protects it. Every shared datum has
 exactly one guard. "Discipline" covers the cases where no lock is
 used: per-CPU data guarded by preemption being disabled, immutable
-after publication, owned by a single thread, or a pending flag.
-
-Lock order: a partial order on all locks in the kernel, written down in
-this directory as LOCKORDER. A thread holding lock A may take lock B
-only if A < B in that order.
+after publication, owned by a single thread, a pending flag, or a wake
+list.
 
 
 Relies
 ------
 
-The architecture provides atomic compare-and-swap and load-acquire /
-store-release on naturally aligned words, and a way to mask and
-unmask interrupts on the current CPU. (arch/INVARIANTS.md)
+The architecture provides atomic compare-and-swap, atomic exchange,
+and load-acquire / store-release on naturally aligned words, and a way
+to mask and unmask interrupts on the current CPU. (arch/INVARIANTS.md)
 
 The architecture's memory model is at least as strong as release /
 acquire. Code in this tree assumes nothing stronger, and in particular
@@ -68,7 +94,8 @@ The HAL runs every stub with interrupts masked, on the interrupted
 context, and honours need-resched on return. (arch/INVARIANTS.md)
 
 The scheduler provides a stub wake that is safe to call from interrupt
-context. (scheduler/INVARIANTS.md)
+context, dispatches on effective priority, and drains the wake list on
+every entry. (scheduler/INVARIANTS.md)
 
 
 Guarantees
@@ -78,26 +105,49 @@ Every shared datum has a guard, and every access to it holds the guard.
 This is the whole of the data-race rule. It is checked by reading the
 declaration, not by running the code.
 
-Mutual exclusion. At most one thread owns an adaptive or spin mutex at
-a time, and only the owner releases it.
+Mutual exclusion. At most one thread owns a core or adaptive lock at a
+time, and only the owner releases it.
 
-Adaptive mutexes do not deadlock the CPU. A spinner spins only while
-the owner is on a CPU; the moment the owner is not, the spinner blocks.
-Since holders are preemptible, this is what makes the kernel
-preemptible while holding locks.
+Who holds what. A stub holds nothing. The idle thread holds core locks
+only, and never blocks. Any other thread may hold either kind.
+Holding a core lock, a thread takes no adaptive lock and does not
+block.
 
-Lock order is total enough. Every pair of locks a single thread can
-hold together is ordered in LOCKORDER, and the order is acyclic. Hence
-no deadlock among lock holders.
+Rank order. A thread holding a lock of class A takes a lock of class B
+only if B is in a lower layer than A, or in the same layer with a
+higher rank. For per-CPU instances of one class, the thread takes them
+in ascending CPU id. Hence the held-lock set of any thread is a chain
+in a fixed order, and no cycle of waiting exists. Code in a lower layer
+never calls up into a higher layer while holding a lock; an upward
+callback is made after release. In Lean-emitted code the rank order is
+a theorem over the program text; in trusted C it is a debug-build
+assertion over a per-thread held-lock stack.
 
-Masking is bounded. No code runs masked for longer than INTR_OFF_MAX
-instructions. Stubs and spin-mutex critical sections are the only
-masked code, and both are bounded by construction.
+Core sections are bounded. No core lock is held for more than CORE_MAX
+instructions, proved per critical section by step counting.
 
-No lost wakeups. A thread that tests a condition under mutex M and then
-waits on condition variable C paired with M is woken by any signal of C
-issued by a thread holding M after the test. There is no window between
-the test and the wait during which a signal can be missed.
+Spinning is bounded. A thread spinning on a core lock acquires it
+within (number of CPUs) times CORE_MAX instructions, because the lock
+is a ticket lock and every holder is running.
+
+Priority is lent. At every instant, every thread's effective priority
+is as defined above, and the holder of an adaptive lock with a blocked
+waiter runs at no lower priority than that waiter. Lending is
+transitive through chains of held locks; the rank order bounds a chain
+by the number of layers. Time spent running above base priority is
+charged to the thread's own share for the scheduler's fairness
+guarantee. On release, the releaser's effective priority is recomputed
+from the locks it still holds.
+
+Release wakes one. Releasing a contended adaptive lock clears
+ownership and makes runnable the highest-priority waiter, which then
+contends again. Ownership is not handed off directly.
+
+No lost wakeups. A thread that tests a condition under adaptive lock M
+and then waits on condition variable C paired with M is woken by any
+signal of C issued by a thread holding M after the test. There is no
+window between the test and the wait during which a signal can be
+missed.
 
 No lost interrupts (the handoff protocol). A stub sets the pending
 flag with a release store, then calls stub wake. The interrupt thread
@@ -108,10 +158,12 @@ handling pass that begins after the stub's store. This is the
 interrupt-context analogue of "no lost wakeups", and the only way a
 stub communicates with a thread.
 
-Blocking is honest about its context. Nothing blocks in interrupt
-context, while masked, or while holding a spin mutex.
+Wake lists lose nothing. Every push onto a wake list is observed by
+exactly one subsequent drain, and a thread is on at most one wake list.
 
-Preemption is disabled only locally and briefly. Code that disables
-preemption, for per-CPU data or otherwise, re-enables it within a
-bounded number of instructions, does not block in between, and enters
-the scheduler on re-enabling if need-resched was set meanwhile.
+Blocking is honest about its context. Nothing blocks in interrupt
+context, while masked, or while holding a core lock.
+
+Preemption is disabled only by core locks and per-CPU disciplines,
+both bounded by CORE_MAX, and re-enabling enters the scheduler if
+need-resched was set meanwhile.

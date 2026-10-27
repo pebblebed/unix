@@ -21,6 +21,10 @@ Design commitments, each spelled out in the INVARIANTS.md named:
   - clone is the one creation primitive. Threads, address spaces and
     processes are separate entities; fork, vfork and pthread_create
     are clone with flags. (proc/, threads/)
+  - Two kinds of lock. Adaptive locks, with priority lending, above
+    the scheduler core; bounded core spin locks inside it; stubs take
+    none. Lock order is a global ranking over the layers of the
+    system, registered in concurrency/LOCKORDER. (concurrency/)
   - Bounds are stated in symbolic constants bound per architecture,
     so proofs are parametric in the hardware. (arch/)
 

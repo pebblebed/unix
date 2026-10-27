@@ -6,8 +6,8 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: not started. Update this line and the milestone table as work
-lands. Decisions below are marked decided or open; an open decision is
+Status: not started; plan revised 2026-10-27 (locks, printk). Update
+this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
 made in a commit that changes its mark.
 
 
@@ -38,11 +38,14 @@ of pointers for now.
   Primitives: port I/O, rdmsr/wrmsr, hlt,    arch/x86_64/hal     inline asm,
     cpuid, atomics, gs-base                    *_prims.h           trusted
   Serial console                             arch/x86_64/hal     C, trusted
+  Text-mode (VGA) console                    arch/x86_64/hal     C, trusted
+  printk and console multiplexer             devices/console     C, trusted
   IDT, exception handlers (print, halt)      arch/x86_64/hal     C, trusted
   x2APIC init, EOI, timer, IPI               arch/x86_64/hal     C, trusted
   CPU bring-up: SIPI broadcast, per-CPU      arch/x86_64/hal     C, trusted
     struct, self-registration
-  Spin mutex                                 concurrency         Lean-emitted
+  Core lock (ticket spin, preempt off)       concurrency         Lean-emitted
+  Wake list (push-only, drain-all)           scheduler           Lean-emitted
   Thread table and state transitions         threads             Lean-emitted
   Run queue, select, stub wake, tick, idle,  scheduler           Lean-emitted
     preempt
@@ -68,7 +71,7 @@ Three designs gate the work. The first is the long pole and starts in
 parallel with milestones 1 to 3.
 
 1. The C subset and its concurrent semantics (model/). intr.lean's
-   language has bools and if. The spin mutex, run queue and handoff
+   language has bools and if. The core lock, run queue and handoff
    protocol need fixed-width integers, static arrays indexed by thread
    or CPU id, bounded while loops, calls between functions, globals,
    and atomic exchange. They need a semantics with many CPUs: shared
@@ -97,19 +100,26 @@ parallel with milestones 1 to 3.
 Proofs, in order
 ----------------
 
-1. Spin mutex: mutual exclusion and release-only-by-owner under the
-   interleaving semantics, using intr_disable and intr_set as the
-   masking step. First concurrent proof; it validates design 1.
+1. Core lock: mutual exclusion, release-only-by-owner, FIFO among
+   spinners, and a CORE_MAX step bound per critical section, under
+   the interleaving semantics. First concurrent proof; it validates
+   design 1.
 2. Thread conservation: every thread is in exactly one of running,
-   runnable, blocked (root INVARIANTS.md), over the thread table's
-   transition functions.
-3. Run queue: a thread is on at most one queue; select returns a
-   highest-priority runnable thread; stub wake is bounded and callable
+   runnable, waking, blocked (root INVARIANTS.md), over the thread
+   table's transition functions.
+3. Run queue and wake list: a thread is on at most one queue or list;
+   select returns a highest-priority runnable thread; every push is
+   drained exactly once; stub wake is bounded, lock-free, and callable
    masked. Liveness and the fairness lag bound wait for a calibrated T.
 4. Handoff protocol: every stub execution is followed by a handling
    pass that begins after the stub's store.
-5. Idle is honest: the idle loop halts only with the queue empty and
-   interrupts unmasked, and sti-then-hlt has no window.
+5. Idle is honest: the idle loop halts only with queue and wake list
+   empty and interrupts unmasked, and sti-then-hlt has no window.
+
+After the MVP, which has no blocking: the adaptive lock and the
+priority-lending invariant (effective priority is maintained at every
+step and the scheduler dispatches on it), and the static rank-order
+theorem over program text.
 
 Boot, context switch, APIC and IDT are not proved; they are primitives
 with stated axioms, kept small.
@@ -133,6 +143,31 @@ register themselves. No ACPI parsing in the MVP.
 Timer calibration. DECIDED: skipped. Fixed divider and count; T stays
 symbolic. No latency claim is made until calibration exists.
 
+Locks. DECIDED (2026-10-27): two kinds. Adaptive locks (spin while
+the holder runs, else block; holder preemptible; transitive priority
+lending; barging release) for everything above the scheduler core.
+Core locks (ticket spin, preemption off, interrupts on, section
+bounded by CORE_MAX, proved by step counting) for the scheduler's own
+structures. Stubs take no locks; they push onto per-CPU lock-free
+wake lists. Idle never blocks. A masking core lock is permitted only
+for a structure a stub writes, and the aim is none. Lending is
+charged to the thread's own fairness share. Spelled out in
+concurrency/INVARIANTS.md.
+
+Lock order. DECIDED: a global ranking by layer, then by class rank
+within a layer, then ascending CPU id for per-CPU instances; lower
+layers never call up holding a lock. Registered in
+concurrency/LOCKORDER; proved over program text for Lean-emitted
+code, asserted in debug builds for trusted C.
+
+Layer cycle. OPEN: files and vm call each other (page cache versus
+backing store). The ranking needs the pager interface split so one
+direction holds no lock. Settled before files/ or vm/ take a lock.
+
+Wait queues. OPEN: one turnstile per blocked-on lock, or a wait queue
+embedded in each adaptive lock. Shapes the run queue and lending
+proofs. Settled with the first adaptive lock, after the MVP.
+
 Linker. OPEN: macOS needs an ELF linker; ld.lld or x86_64-elf-binutils
 from Homebrew. Settled at milestone 1.
 
@@ -148,8 +183,12 @@ harness.
 
   #  Milestone             Done when                             Status
   -- --------------------- ------------------------------------- -------
-  1  Boot and print        Kernel prints a banner on serial and  todo
-                           halts; make run and the harness pass.
+  1  Boot and print        printk("Hello from Pebblebed UNIX\n")  todo
+                           appears on the text-mode console and
+                           on serial, then the kernel halts. The
+                           harness checks serial output and reads
+                           the VGA text buffer through the QEMU
+                           monitor.
   2  Exceptions            A deliberate divide-by-zero prints a   todo
                            register frame and halts.
   3  One core ticking      x2APIC timer fires; the tick stub      todo

@@ -38,7 +38,7 @@ named quantities. "Eventually" and "finitely bounded" are not bounds.
 A statistical statement ("on average", "approximately") is not an
 invariant; it belongs in a design note, not here.
 
-Named constants: INTR_OFF_MAX, S, IPI_MAX, T and the like
+Named constants: INTR_OFF_MAX, CORE_MAX, S, IPI_MAX, T and the like
 are symbolic. Every bound and every proof in this tree is stated in
 terms of them, never in cycles or nanoseconds. Each architecture binds
 them in arch/<arch>/INVARIANTS.md; the proofs do not change when the
@@ -118,9 +118,11 @@ within INTR_OFF_MAX instructions. This, and spin-lock critical
 sections, are the only ways interrupts are ever masked.
 
 Threads are conserved. Every thread that exists is in exactly one of:
-running on exactly one CPU, runnable on exactly one run queue, or
-blocked in exactly one named wait state. A thread is never in two of these at once, and never in none of
-them.
+running on exactly one CPU, runnable on exactly one run queue, waking
+on exactly one CPU's wake list, or blocked in exactly one named wait
+state. A thread is never in two of these at once, and never in none of
+them. Waking is the brief state between a stub's wake and the target
+CPU's scheduler draining its wake list; see concurrency/INVARIANTS.md.
 
 No lost wakeups. If a thread blocks waiting for a condition, and the
 condition is later made true, the thread becomes runnable. The

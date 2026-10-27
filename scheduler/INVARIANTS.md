@@ -10,16 +10,24 @@ guarantee in the root INVARIANTS.md).
 
 Running: a thread currently executing on a CPU.
 
-Priority: an integer attached to each thread. A lower numeric value is
-a higher priority. Within a priority, threads are peers. Interrupt
+Priority: a thread's effective priority as defined in
+concurrency/INVARIANTS.md (base priority raised by lending). A lower
+numeric value is a higher priority. Within a priority, threads are
+peers. Interrupt
 threads are assigned priorities by policy, in this directory, above
 every user thread; the ordering among them (the timer thread above the
 network thread, say) is set here and nowhere else. The hardware's
 interrupt priorities play no part in it.
 
 Stub wake: the operation by which a stub makes an interrupt thread
-runnable. It is the only scheduler operation callable from interrupt
-context.
+runnable: push the thread onto the target CPU's wake list, set
+need-resched there if the thread outranks what it is running, and
+send a reschedule IPI if the target is another CPU. It is the only
+scheduler operation callable from interrupt context, and it takes no
+lock.
+
+Run queue lock: the core lock on each CPU's run queue. Taken by that
+CPU's scheduler, and by another CPU's idle thread when stealing.
 
 Timeslice (T): the maximum time a thread runs before the scheduler
 reconsiders, when peers are waiting. A fixed constant.
@@ -58,8 +66,15 @@ the state it had when it was last switched out.
 (arch/<arch>/INVARIANTS.md)
 
 Run queue. The run queue operations -- insert, remove, select -- are
-correct under concurrent use from all CPUs, and each completes in a
-bounded number of steps. (concurrency/INVARIANTS.md)
+correct under the run queue lock, and each completes in a bounded
+number of steps. Core lock sections are bounded by CORE_MAX, and
+spinning on one by (number of CPUs) times CORE_MAX.
+(concurrency/INVARIANTS.md)
+
+Priority is lent. Every thread's effective priority is maintained as
+defined in concurrency/INVARIANTS.md, so a holder of a lock that a
+higher-priority thread is waiting for runs at least at that priority.
+(concurrency/INVARIANTS.md)
 
 Wakeups are not lost. Every wakeup results in the thread being inserted
 on some run queue. (concurrency/INVARIANTS.md)
@@ -75,33 +90,47 @@ concurrency/INVARIANTS.md)
 Guarantees
 ----------
 
-Liveness. If any thread is runnable, then within T + INTR_OFF_MAX + S
-instructions some CPU is running a thread that was runnable. This holds
-regardless of priority.
+Liveness. If any thread is runnable, then within T + INTR_OFF_MAX +
+CORE_MAX + S instructions some CPU is running a thread that was
+runnable. This holds regardless of priority.
 
 Starvation freedom among peers. A runnable thread with N - 1 runnable
-peers on the same CPU runs within N * T + INTR_OFF_MAX + S. Threads of
+peers on the same CPU runs within N * T + INTR_OFF_MAX + CORE_MAX + S.
+Threads of
 lower priority than some runnable thread may be starved by it; that is
 by design, and is the only form of starvation the scheduler permits.
 
 Fairness. Among peers that are continuously runnable or running on one
-CPU, no thread's lag ever exceeds T in magnitude. This is the whole of
-the fairness guarantee. Statements about long-run averages follow from
-it and are not stated separately.
+CPU, no thread's lag ever exceeds T in magnitude. Time a thread spends
+running at a lent priority counts as its own CPU time for this
+purpose. This is the whole of the fairness guarantee. Statements about
+long-run averages follow from it and are not stated separately.
 
 Wakeup latency. If a thread wakes and some CPU is idle, that thread, or
 another of equal or higher priority, is running within IPI_MAX +
-INTR_OFF_MAX + S instructions. If no CPU is idle, the starvation
-freedom bound applies instead.
+INTR_OFF_MAX + CORE_MAX + S instructions. If no CPU is idle, the
+starvation freedom bound applies instead.
 
-Idle is honest. A CPU runs its idle loop only if its run queue is
-empty. A runnable thread does not wait on one CPU's run queue while
-another CPU has been idle for longer than BALANCE_MAX. BALANCE_MAX is a
+Idle is honest. A CPU runs its idle loop only if its run queue and
+wake list are empty, and it halts only with interrupts unmasked. The
+idle thread never blocks and holds core locks only.
+
+Stealing is atomic. An idle CPU, on waking from its tick, may move a
+runnable thread from another CPU's run queue to its own. It does so
+holding both run queue locks, taken in ascending CPU id, so the thread
+is on exactly one run queue at every instant that either lock is free.
+A runnable thread does not wait on one CPU's run queue while another
+CPU has been idle for longer than BALANCE_MAX. BALANCE_MAX is a
 constant chosen in this directory.
+
+Wake lists are drained. Every entry to the scheduler on a CPU drains
+that CPU's wake list onto its run queue before selecting, so a waking
+thread is runnable within one scheduler entry of its wake.
 
 Preemption is bounded. When a thread of higher priority than the
 running thread becomes runnable on a CPU, the running thread is
-preempted within INTR_OFF_MAX + S instructions.
+preempted within INTR_OFF_MAX + CORE_MAX + S instructions. CORE_MAX
+is the longest the running thread can hold preemption off.
 
 Conservation. The scheduler never duplicates or drops a thread: a
 thread is on at most one run queue, is running on at most one CPU, and
@@ -109,13 +138,14 @@ is never both.
 
 Stub wake is safe and bounded. The stub wake operation may be called
 with interrupts masked, from a stub, on any CPU; it completes within a
-bounded number of steps, takes only spin locks, and leaves the woken
-thread on a run queue with the appropriate CPU marked as needing to
-reschedule if the thread outranks what that CPU is running.
+bounded number of steps, takes no lock, and leaves the woken thread
+on the target CPU's wake list with that CPU marked as needing to
+reschedule if the thread outranks what it is running.
 
 Interrupt threads preempt. Because interrupt threads outrank user
 threads and the stub wake marks need-resched, a device's interrupt
-thread is running within INTR_OFF_MAX + S instructions of its stub
-completing, if it outranks everything runnable on its CPU. This is the
-"preemption is bounded" guarantee applied to the stub wake, and it is
-the whole of the kernel's interrupt-response latency beyond the stub.
+thread is running within INTR_OFF_MAX + CORE_MAX + S instructions of
+its stub completing, if it outranks everything runnable on its CPU.
+This is the "preemption is bounded" guarantee applied to the stub
+wake, and it is the whole of the kernel's interrupt-response latency
+beyond the stub.

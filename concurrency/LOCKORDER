@@ -1,5 +1,30 @@
-Lock order, most-outer first. A thread holding a lock may only take
-locks that appear below it in this file. Locks not yet listed may not
-be held together with any other lock.
+Lock class registry. The single source of truth for lock order; read
+by the Lean rank checker and by debug-build assertions.
 
-(empty: no locks exist yet)
+Layers, outermost first. A thread holding a lock in one layer takes
+locks only in later layers, or in the same layer at a higher rank.
+
+  syscall
+  proc
+  files
+  vm
+  memory_management
+  threads
+  scheduler
+  time
+  concurrency
+  arch
+
+Open: files and vm call each other (page cache and backing store).
+The order above is provisional until the pager interface is split so
+one direction holds no lock. See PLAN.md.
+
+Classes, one per line:
+
+  layer  rank  kind      bound     name            guards
+  -----  ----  --------  --------  --------------  ------------------
+
+(none registered yet)
+
+kind is core or adaptive. bound is the class's section bound, a
+symbolic constant; for core classes it is at most CORE_MAX.

@@ -12,6 +12,7 @@ Definitions
 The symbolic constants, each bound per architecture:
 
   INTR_OFF_MAX   longest run with interrupts masked, in instructions
+  CORE_MAX       longest run with preemption disabled, in instructions
   S              context switch cost, in instructions
   IPI_MAX        inter-processor interrupt delivery bound
   T              periodic timer period
@@ -69,8 +70,9 @@ Context switch. A primitive that saves the running context and resumes
 another, correctly, in at most S instructions, and a way to create a
 fresh context that begins at a given entry point on a given stack.
 
-Atomics. Compare-and-swap and load-acquire / store-release on aligned
-words, with a memory model at least as strong as release / acquire.
+Atomics. Compare-and-swap, exchange, and load-acquire / store-release
+on aligned words, with a memory model at least as strong as release /
+acquire.
 
 Address spaces. Create, destroy, map, unmap, and change permissions on
 pages; install an address space on the current CPU; invalidate stale
