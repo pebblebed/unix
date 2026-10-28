@@ -40,22 +40,29 @@ open Model
 
 /-! ## The program -/
 
-/-- `corelock_acquire(l)`: take a ticket, spin until it is served. -/
-def acquire : Stmt :=
+/-- `corelock_acquire(l)`: take a ticket, spin until it is served.
+Parametrised over the lock's two words and the two locals so that a
+module which inlines the lock (scheduler/runqueue.lean) can name the
+instance and keep its own locals apart. -/
+def acquire (next owner : Ref) (tk cur : String) : Stmt :=
   .seq (.prim "preempt_disable")
-  (.seq (.fetchAdd "t" (Ref.scalar "next") (.lit 1))
-  (.seq (.load "cur" (Ref.scalar "owner"))
-        (.«while» (.ne (.var "cur") (.var "t"))
-           (.seq (.prim "pause") (.load "cur" (Ref.scalar "owner"))))))
+  (.seq (.fetchAdd tk next (.lit 1))
+  (.seq (.load cur owner)
+        (.«while» (.ne (.var cur) (.var tk))
+           (.seq (.prim "pause") (.load cur owner)))))
 
 /-- `corelock_release(l)`: serve the next ticket. Only the holder
 writes `owner`, so a fetch-add by one is the same as a store of
 `t + 1` and needs no local. -/
-def release : Stmt :=
-  .seq (.fetchAdd "_" (Ref.scalar "owner") (.lit 1)) (.prim "preempt_enable")
+def release (owner : Ref) : Stmt :=
+  .seq (.fetchAdd "_" owner (.lit 1)) (.prim "preempt_enable")
+
+/-- The instance this file proves and prints: one lock, scalar words. -/
+def acquire1 : Stmt := acquire (Ref.scalar "next") (Ref.scalar "owner") "t" "cur"
+def release1 : Stmt := release (Ref.scalar "owner")
 
 /-- What every CPU in the proof runs, forever. -/
-def test : Stmt := .«while» .tt (.seq acquire (.seq (.label "crit") release))
+def test : Stmt := .«while» .tt (.seq acquire1 (.seq (.label "crit") release1))
 
 def prog : List Instr := compile test 0
 
@@ -331,8 +338,8 @@ def ctx : Ctx where
   global := fun g => s!"l->{g}"
   prim   := fun p => s!"{p}()"
 
-def acquireFn : Fn := { name := "corelock_acquire", params := "struct corelock *l", body := acquire }
-def releaseFn : Fn := { name := "corelock_release", params := "struct corelock *l", body := release }
+def acquireFn : Fn := { name := "corelock_acquire", params := "struct corelock *l", body := acquire1 }
+def releaseFn : Fn := { name := "corelock_release", params := "struct corelock *l", body := release1 }
 
 def header : String :=
 "/* Generated from concurrency/corelock.lean by `lake build corelock_gen`.
@@ -345,7 +352,3 @@ def header : String :=
 "
 
 end Concurrency.CoreLock
-
-def main : IO Unit :=
-  IO.print (Model.emit Concurrency.CoreLock.ctx Concurrency.CoreLock.header
-    [Concurrency.CoreLock.acquireFn, Concurrency.CoreLock.releaseFn])

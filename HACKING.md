@@ -40,7 +40,8 @@ What builds what
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
       concurrency/Makefile      proves corelock.lean, emits+checks corelock.c
       threads/Makefile          proves thread.lean, emits+checks thread.c
-      scheduler/Makefile        proves wakelist.lean, emits+checks wakelist.c
+      scheduler/Makefile        proves wakelist.lean and runqueue.lean,
+                                emits+checks wakelist.c and runqueue.c
       then clang, ld.lld, llvm-objcopy
 
 A theorem that fails stops the build before any C is compiled. A
@@ -58,8 +59,8 @@ Single-CPU, own machine: arch/x86_64/hal/intr.lean. A small machine
 functions as terms, theorems by `simp`, a printer.
 
 Shared-memory, n CPUs: model/Lang.lean + model/Sem.lean, used by
-concurrency/corelock.lean, threads/thread.lean and
-scheduler/wakelist.lean. The recipe:
+concurrency/corelock.lean, threads/thread.lean, scheduler/wakelist.lean
+and scheduler/runqueue.lean. The recipe:
 
 1. Write each C function's body as a `Stmt`. Shared memory only
    through load/store/fetchAdd/cas/xchg on a `Ref`. Opaque calls are
@@ -81,10 +82,19 @@ scheduler/wakelist.lean. The recipe:
 6. `Reach.inv` lifts it to every reachable state. Pin the axioms with
    `#guard_msgs in #print axioms`; a `sorry` shows up as `sorryAx`.
 7. A `Ctx` names the C spelling of each global and primitive; `Fn`
-   records name, params, return; `main` prints `emit ...`. Add a
-   lean_lib root and a lean_exe to lakefile.toml, a Makefile next to
-   the module (copy concurrency/Makefile), and the objects plus a
-   FORCE rule to the root Makefile.
+   records name, params, return (`returns` for a bool, `retVal` for a
+   value), `extraLocals` (assigned by a call's text) and `ghost`
+   (proof-only locals, declared unused); `main` prints `emit ...`.
+   Add a lean_lib root and a lean_exe to lakefile.toml, a Makefile
+   next to the module (copy concurrency/Makefile), and the objects
+   plus a FORCE rule to the root Makefile. A module that other
+   modules import keeps `main` in a `*_gen.lean` beside it
+   (concurrency/corelock_gen.lean), since two `main`s cannot meet.
+8. To take a proved lock inside a proved module, inline its program
+   with `call`: the proof sees the lock's instructions at new pcs and
+   re-proves its invariant for them; the printer emits the C call.
+   The module says in its docstring that the call text names the
+   function whose body is the inlined statement (runqueue.lean).
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C
@@ -126,6 +136,22 @@ Lean
   speak about any chain the reader names. See scheduler/wakelist.lean.
 - `#eval (prog.zipIdx.map fun (ins, i) => s!"{i}: {repr ins}")` prints
   the numbered flat form to copy into `prog_eq`.
+- After `subst hck` (with `hck : c = k`), every hypothesis that
+  mentioned `k` is reverted and reintroduced, after the hypotheses
+  that did not; a later binder with the same name (`fun c hc =>`
+  under an outer `hc`) ends up shadowed. Give outer hypotheses
+  distinct names (`hchain`, `hsucc`).
+- A per-CPU invariant with many clauses (`CpuOK` in runqueue.lean)
+  is a conjunction, so `simp [CpuOK, hp]` evaluates it at a known pc,
+  plus one accessor theorem per clause, generated from the same
+  list, so lemmas can name a clause instead of counting `.2`s.
+- A bound on a lock section is a ranking function over its pcs that
+  every step inside the section decreases (`rank`, `rank_dec`), lifted
+  to runs of one CPU by induction (`section_bounded`). The scan loop's
+  rank counts the levels not yet visited, times the loop's length.
+- A local that exists only for the proof (`lvl`) is listed in the
+  `Fn`'s `ghost` so the C declares it unused; otherwise -Werror
+  rejects the generated file.
 
 Build and boot
 - clang rewrites `1 / x` as a compare-and-select; a deliberate #DE

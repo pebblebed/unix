@@ -133,7 +133,10 @@ This is the whole of the data-race rule. It is checked by reading the
 declaration, not by running the code.
 
 Mutual exclusion. At most one thread owns a core or adaptive lock at a
-time, and only the owner releases it.
+time, and only the owner releases it. For the core lock this is
+corelock.lean; the run queue inlines that lock's program and re-proves
+exclusion for its per-queue instances (runqueue.lean, lock_exclusive),
+which is how a proved module composes with the lock it takes.
 
 Who holds what. A stub holds nothing. The idle thread holds core locks
 only, and never blocks. Any other thread may hold either kind.
@@ -151,7 +154,10 @@ a theorem over the program text; in trusted C it is a debug-build
 assertion over a per-thread held-lock stack.
 
 Core sections are bounded. No core lock is held for more than CORE_MAX
-instructions, proved per critical section by step counting.
+instructions, proved per critical section by step counting. The first
+instance is the run queue lock: a ranking function over the section's
+pcs that every step decreases (scheduler/runqueue.lean,
+section_bounded), giving SECTION_MAX = 26 + 10 * NPRIO model steps.
 
 Spinning is bounded. A thread spinning on a core lock acquires it
 within (number of CPUs) times CORE_MAX instructions, because the lock

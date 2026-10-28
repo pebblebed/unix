@@ -28,6 +28,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         threads/thread_table.o \
         scheduler/wakelist.o \
         scheduler/wakelist_table.o \
+        scheduler/runqueue.o \
+        scheduler/runqueue_table.o \
         lib/panic.o \
         lib/string.o \
         time/tick.o
@@ -55,6 +57,9 @@ threads/thread.c: FORCE
 
 scheduler/wakelist.c: FORCE
 	$(MAKE) -C scheduler wakelist.c check
+
+scheduler/runqueue.c: FORCE
+	$(MAKE) -C scheduler runqueue.c check
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@

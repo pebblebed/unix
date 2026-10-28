@@ -7,9 +7,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define THREAD_RUNNABLE 0
+/* BLOCKED is 0: a zero-initialised table holds threads that have not
+ * been created yet, and RUNNABLE means exactly "on a run queue". */
+#define THREAD_BLOCKED  0
 #define THREAD_RUNNING  1
-#define THREAD_BLOCKED  2
+#define THREAD_RUNNABLE 2
 #define THREAD_WAKING   3
 
 /* Thread ids are 1..MAX_THREADS; 0 means "no thread". NTHREADS in
@@ -29,6 +31,11 @@ extern uint64_t cpu_current[MAX_CPUS];
  * thread_wake for this thread, until the drainer reads it; see
  * scheduler/wakelist.h. On the thread's remotely written line. */
 extern uint64_t thread_wake_next[MAX_THREADS + 1];
+
+/* The run-queue link. Guard: the lock of the queue the thread is on,
+ * or, off every queue, the CPU that owns the thread; see
+ * scheduler/runqueue.h. */
+extern uint64_t thread_qnext[MAX_THREADS + 1];
 
 bool thread_claim(uint64_t t);                    /* RUNNABLE -> RUNNING */
 void thread_set_current(uint64_t t);              /* this CPU runs t */

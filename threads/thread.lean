@@ -42,9 +42,12 @@ open Model
 
 /-! ## States and the program -/
 
-def RUNNABLE : Nat := 0
+/-- BLOCKED is 0 so that a zero-initialised thread table holds threads
+that have not been created yet, and RUNNABLE means exactly "on a run
+queue" (scheduler/runqueue.lean). -/
+def BLOCKED  : Nat := 0
 def RUNNING  : Nat := 1
-def BLOCKED  : Nat := 2
+def RUNNABLE : Nat := 2
 def WAKING   : Nat := 3
 
 /-- Threads are 1..NTHREADS; 0 means "no thread" in `current`. -/

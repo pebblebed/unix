@@ -9,16 +9,18 @@ end to end.
 Status: milestones 1 to 3 done 2026-10-27; proofs 1 (core lock) and
 2 (thread conservation) done 2026-10-27; plan revised 2026-10-27
 (locks, printk, CPU control block); proof 3a (wake list) done
-2026-10-28, with `xchg` added to the model. NEXT: proof 3b (run queue
-under the core lock, scheduler/, in model/Lang.lean: the per-priority
-FIFOs with heads in the CCB and links in the thread; at most one
-queue, select returns a highest-priority runnable thread), then
-milestone 4 (threads, run queue, context switch on the boot CPU). The
-kernel at HEAD boots, ticks, and links the proved intr, corelock,
-thread and wakelist functions; only intr is called yet. Update this
-line and the milestone table as work lands. Decisions below are
-marked decided or open; an open decision is made in a commit that
-changes its mark.
+2026-10-28, with `xchg` added to the model; proof 3b (run queue under
+its core lock) done 2026-10-28, with `call`, `mul`, value returns
+and ghost locals added to the model, the first CORE_MAX instance
+(SECTION_MAX), and the thread states renumbered so BLOCKED is 0.
+NEXT: milestone 4 (threads, run queue, context switch on the boot
+CPU): the CCB and struct layout decision, the context switch
+primitive, and start.c driving sched_pick/sched_enqueue with an idle
+thread and one kernel thread. The kernel at HEAD boots, ticks, and
+links the proved intr, corelock, thread, wakelist and runqueue
+functions; only intr is called yet. Update this line and the
+milestone table as work lands. Decisions below are marked decided or
+open; an open decision is made in a commit that changes its mark.
 
 
 Success criterion
@@ -94,9 +96,12 @@ parallel with milestones 1 to 3.
    reachability, and the invariant-induction lemma). Validated by the
    core lock, thread and wake-list proofs. Added since: indexed
    references (arrays by thread or CPU id), a `choose` for test
-   programs, the CPU's own index as an expression, and `xchg` (atomic
-   exchange, for the wake list). Still missing, added as modules need
-   them: calls between functions, and interrupts as the environment
+   programs, the CPU's own index as an expression, `xchg` (atomic
+   exchange, for the wake list), `mul` (index arithmetic), `call`
+   (a callee's statement, inlined for the proofs and printed as the
+   C call: the run queue inlines the core lock this way), functions
+   returning a value, and ghost locals (declared unused in C). Still
+   missing, added as modules need them: interrupts as the environment
    injecting a stub program onto a CPU. intr.lean keeps its own bool-only machine for now; folding it
    into model/ is a later cleanup.
 
@@ -187,7 +192,25 @@ Proofs, in order
    its own chain (drain_pops_head), and a PENDING link has exactly one
    CPU about to write it (pending_has_linker). The push is exchange
    plus two stores, straight-line; the drainer spins on PENDING for
-   that one store. 3b, the run queue, is next.
+   that one store. 3b, the run queue, DONE (scheduler/runqueue.lean):
+   per-CPU FIFOs per priority level under per-queue ticket locks
+   inlined from corelock.lean, for any number of CPUs each forever
+   arriving a thread (the wake CAS, then sched_enqueue on its own
+   queue) or picking from any queue (own or another's: a steal),
+   running it, and yielding or blocking it. Proved: the FIFOs are
+   duplicate-free and pairwise disjoint (queues_separate); RUNNABLE is
+   exactly on-a-FIFO-and-not-mid-insert or just-popped
+   (runnable_iff), WAKING and RUNNING threads have exactly one owner
+   (active_owned) and are on no FIFO outside the inserting section
+   (owned_off_fifo), BLOCKED threads are nowhere (blocked_nowhere);
+   the pop takes the head of the lowest non-empty level with every
+   level above empty (take_is_best); the claim CAS after a pop always
+   wins (claim_wins); no two CPUs are in one queue's lock section
+   (lock_exclusive); and a CPU in a lock section leaves it within
+   SECTION_MAX = 26 + 10 * NPRIO of its own model steps
+   (section_bounded, by a ranking function). The two halves compose
+   through the state word: 3a ends with the drainer holding a WAKING
+   thread exclusively, which is what 3b's arrive begins with.
 4. Handoff protocol: every stub execution is followed by a handling
    pass that begins after the stub's store.
 5. Idle is honest: the idle loop halts only with queue and wake list
@@ -291,6 +314,22 @@ exercised.
 
 Struct layout sharing (design 2). OPEN: printer emits structs, or asm
 reads a generated offsets header. Settled at milestone 4.
+
+Thread state encoding. DECIDED (2026-10-28): BLOCKED is 0, so a
+zero-initialised thread table holds threads that have not been
+created and RUNNABLE means exactly "on a run queue". RUNNING 1,
+RUNNABLE 2, WAKING 3.
+
+Select. DECIDED (2026-10-28): the model's take scans the levels; the
+bitmap and find-first-set of design 2 are a later refinement with the
+same theorem (take_is_best), once the language has bit operations.
+NPRIO is a symbolic constant bound in arch/x86_64/INVARIANTS.md.
+
+Stealing. DECIDED (2026-10-28), narrowing the "both locks" wording in
+scheduler/INVARIANTS.md: sched_pick(q) takes queue q's lock alone and
+runs the popped thread on the calling CPU, so a steal is a pick from
+another CPU's queue and the proof covers it. Moving a thread between
+queues, which would need two locks, is not an operation.
 
 
 Milestones

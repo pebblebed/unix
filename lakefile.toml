@@ -1,7 +1,7 @@
 # Lake package for the Lean side of the tree. Lean modules live next to
 # the C they model: arch/x86_64/hal/intr.lean emits arch/x86_64/hal/intr.c.
 name = "unix"
-defaultTargets = ["intr_gen", "corelock_gen", "thread_gen", "wakelist_gen"]
+defaultTargets = ["intr_gen", "corelock_gen", "thread_gen", "wakelist_gen", "runqueue_gen"]
 
 [[lean_lib]]
 name = "arch"
@@ -11,12 +11,12 @@ roots = ["arch.x86_64.hal.intr"]
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Sem"]
+roots = ["model.Lang", "model.Sem", "model.Chain"]
 
 [[lean_lib]]
 name = "concurrency"
 srcDir = "."
-roots = ["concurrency.corelock"]
+roots = ["concurrency.corelock", "concurrency.corelock_gen"]
 
 [[lean_lib]]
 name = "threads"
@@ -26,7 +26,7 @@ roots = ["threads.thread"]
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist"]
+roots = ["scheduler.wakelist", "scheduler.runqueue"]
 
 [[lean_exe]]
 name = "intr_gen"
@@ -36,7 +36,7 @@ root = "arch.x86_64.hal.intr"
 [[lean_exe]]
 name = "corelock_gen"
 srcDir = "."
-root = "concurrency.corelock"
+root = "concurrency.corelock_gen"
 
 [[lean_exe]]
 name = "thread_gen"
@@ -47,3 +47,8 @@ root = "threads.thread"
 name = "wakelist_gen"
 srcDir = "."
 root = "scheduler.wakelist"
+
+[[lean_exe]]
+name = "runqueue_gen"
+srcDir = "."
+root = "scheduler.runqueue"

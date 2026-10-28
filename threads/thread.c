@@ -16,9 +16,9 @@ void thread_drained(uint64_t t);
 bool thread_claim(uint64_t t)
 {
     uint64_t old;
-    old = 0;
+    old = 2;
     (void)__atomic_compare_exchange_n(&thread_state[t], &old, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-    return old == 0;
+    return old == 2;
 }
 
 void thread_set_current(uint64_t t)
@@ -35,12 +35,12 @@ void thread_switched_out(uint64_t t, uint64_t st)
 bool thread_wake(uint64_t t)
 {
     uint64_t old;
-    old = 2;
+    old = 0;
     (void)__atomic_compare_exchange_n(&thread_state[t], &old, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-    return old == 2;
+    return old == 0;
 }
 
 void thread_drained(uint64_t t)
 {
-    __atomic_store_n(&thread_state[t], 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&thread_state[t], 2, __ATOMIC_RELEASE);
 }

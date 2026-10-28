@@ -57,6 +57,7 @@ def Expr.eval (c : Cpu) : Expr → Nat
   | .lit n   => n
   | .var x   => c.l x
   | .add a b => a.eval c + b.eval c
+  | .mul a b => a.eval c * b.eval c
   | .cpu     => c.id
 
 def Ref.eval (c : Cpu) (r : Ref) : Nat :=

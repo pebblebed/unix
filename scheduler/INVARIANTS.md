@@ -26,8 +26,13 @@ send a reschedule IPI if the target is another CPU. It is the only
 scheduler operation callable from interrupt context, and it takes no
 lock.
 
-Run queue lock: the core lock on each CPU's run queue. Taken by that
-CPU's scheduler, and by another CPU's idle thread when stealing.
+Run queue lock: the core lock on each CPU's run queue, lock class rq
+in concurrency/LOCKORDER. Taken by that CPU's scheduler, and by
+another CPU's idle thread when stealing.
+
+Run queue: per CPU, a FIFO per priority level, heads and tails in the
+CPU's block (an array indexed by cpu * NPRIO + level until the CCB
+exists) and links in the thread. NPRIO is bound per architecture.
 
 Timeslice (T): the maximum time a thread runs before the scheduler
 reconsiders, when peers are waiting. A fixed constant.
@@ -115,10 +120,10 @@ Idle is honest. A CPU runs its idle loop only if its run queue and
 wake list are empty, and it halts only with interrupts unmasked. The
 idle thread never blocks and holds core locks only.
 
-Stealing is atomic. An idle CPU, on waking from its tick, may move a
-runnable thread from another CPU's run queue to its own. It does so
-holding both run queue locks, taken in ascending CPU id, so the thread
-is on exactly one run queue at every instant that either lock is free.
+Stealing is atomic. An idle CPU, on waking from its tick, may pop a
+runnable thread from another CPU's run queue and run it, holding that
+queue's lock alone (sched_pick on another queue, runqueue.lean); the
+thread is never on two queues because it is on none while running.
 A runnable thread does not wait on one CPU's run queue while another
 CPU has been idle for longer than BALANCE_MAX. BALANCE_MAX is a
 constant chosen in this directory.
@@ -134,7 +139,14 @@ is the longest the running thread can hold preemption off.
 
 Conservation. The scheduler never duplicates or drops a thread: a
 thread is on at most one run queue, is running on at most one CPU, and
-is never both.
+is never both. Proved in runqueue.lean (queues_separate, runnable_iff,
+active_owned, owned_off_fifo, blocked_nowhere) over sched_enqueue and
+sched_pick for any number of CPUs, with threads/thread.lean's state
+word as the spine; the pop is of the oldest thread at the highest
+non-empty level (take_is_best) and its claim never fails
+(claim_wins). The lock sections of the rq class are bounded by
+SECTION_MAX model steps (section_bounded), the first CORE_MAX
+instance.
 
 Stub wake is safe and bounded. The stub wake operation may be called
 with interrupts masked, from a stub, on any CPU; it completes within a

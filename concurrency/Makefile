@@ -6,7 +6,7 @@ GEN := $(ROOT)/.lake/build/bin/corelock_gen
 
 all: corelock.o
 
-$(GEN): corelock.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean \
+$(GEN): corelock.lean corelock_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean \
         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build corelock_gen
 

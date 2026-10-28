@@ -71,7 +71,7 @@ Map of the source tree:
       riscv/
    concurrency/          locks, stub-to-thread handoff, LOCKORDER
       corelock.lean      ticket lock: program, mutual-exclusion
-                         proof, printer for corelock.c
+                         proof; corelock_gen.lean prints corelock.c
       corelock.c         generated; corelock.h, corelock_prims.h   threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c
@@ -83,6 +83,12 @@ Map of the source tree:
                          and every push is drained once; printer
       wakelist.c         generated; wakelist.h, wakelist_prims.h,
                          wakelist_table.c
+      runqueue.lean      per-CPU FIFOs per priority under the core
+                         lock, inlined by `call`; proofs of
+                         separation, RUNNABLE = on a FIFO, best-first
+                         pop, and the section bound; printer
+      runqueue.c         generated; runqueue.h, runqueue_prims.h,
+                         runqueue_table.c
    proc/                 clone, thread groups, exec and binfmts
    syscall/              dispatch, argument checking, Linux ABI target
    time/                 tick, callouts, clocks; arch-independent half
@@ -152,6 +158,8 @@ arch/x86_64/hal/intr.lean is the worked single-CPU example, with its
 own small machine (the interrupt flag). Modules that share memory
 across CPUs are written in model/Lang.lean and proved against
 model/Sem.lean; concurrency/corelock.lean is the first, then
-threads/thread.lean and scheduler/wakelist.lean. Toolchain:
+threads/thread.lean, scheduler/wakelist.lean and
+scheduler/runqueue.lean, which inlines the core lock's program with
+`call` and so composes with it. Toolchain:
 elan, with the version pinned in lean-toolchain; the Makefiles look
 for it in ~/.elan/bin.

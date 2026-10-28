@@ -30,6 +30,9 @@ inductive Expr where
   | lit (n : Nat)
   | var (x : String)
   | add (a b : Expr)
+  /-- `a * b`; for array index arithmetic. Printed without parentheses,
+  so write it only with atomic operands. -/
+  | mul (a b : Expr)
   /-- This CPU's index. -/
   | cpu
   deriving Repr, DecidableEq
@@ -75,6 +78,13 @@ inductive Stmt where
   | label (name : String)
   /-- A call to an opaque primitive with no effect on modelled state. -/
   | prim (name : String)
+  /-- A call to a modelled function: `text` is the C call as written
+  (`"corelock_acquire(&rq_lock[cpu_id()])"`); `body` is the callee's
+  statement, which the proofs see inlined. The module that writes a
+  call is responsible for `text` naming a function whose body is the
+  printer's output of `body`, and for the callee's locals not clashing
+  with the caller's, since the model has one namespace per CPU. -/
+  | call (text : String) (body : Stmt)
   deriving Repr
 
 /-! ## Flat form -/
@@ -117,6 +127,7 @@ def compile : Stmt → Nat → List Instr
       [.br c (base + 1 + cb.length + 1)] ++ cb ++ [.jmp base]
   | .label n, _ => [.label n]
   | .prim n, _ => [.prim n]
+  | .call _ body, base => compile body base
 
 /-! ## Printing
 
@@ -143,6 +154,7 @@ def Expr.toC (cx : Ctx) : Expr → String
   | .lit n   => toString n
   | .var x   => x
   | .add a b => s!"{a.toC cx} + {b.toC cx}"
+  | .mul a b => s!"{a.toC cx} * {b.toC cx}"
   | .cpu     => cx.cpu
 
 def Ref.toC (cx : Ctx) (r : Ref) : String :=
@@ -182,11 +194,15 @@ def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
       [ind ++ s!"while ({c.toC cx}) \{"] ++ body.toC cx (ind ++ "    ") ++ [ind ++ "}"]
   | .label n => [ind ++ s!"/* {n} */"]
   | .prim n => [ind ++ s!"{cx.prim n};"]
+  | .call text _ => [ind ++ s!"{text};"]
 
 /-- Locals written by a statement, in first-write order, without
 duplicates and without the discard name. -/
 def Stmt.locals : Stmt → List String
   | .skip | .store .. | .label _ | .prim _ => []
+  -- the callee's locals are the callee's; a result variable is the
+  -- caller's and must be assigned by the caller's text, see `Fn`.
+  | .call .. => []
   | .seq a b => (a.locals ++ b.locals).eraseDups
   | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .xchg x _ _ | .choose x _ =>
       if x = "_" then [] else [x]
@@ -203,18 +219,28 @@ structure Fn where
   body   : Stmt
   /-- Return type and expression, if the function returns one. The
   expression is printed after the body; the proofs inline bodies and
-  never see it. -/
+  never see it. `returns` is a bool-valued condition, `retVal` a
+  value; at most one is set. -/
   retType : String := "void"
   returns : Option Cond := none
+  retVal  : Option Expr := none
+  /-- Locals the caller supplies in a `call` text (`t = f()` assigns
+  the callee's result local `t`); declared, not collected. -/
+  extraLocals : List String := []
+  /-- Locals that exist for the proof's sake and are never read by the
+  C; declared with the unused attribute so `-Werror` accepts them. -/
+  ghost : List String := []
 
 def Fn.signature (f : Fn) : String := s!"{f.retType} {f.name}({f.params})"
 
 def Fn.toC (cx : Ctx) (f : Fn) : String :=
-  let locals := f.body.locals.filter (fun x => !f.paramNames.contains x)
-  let decls := locals.map (s!"    uint64_t {·};")
-  let ret := match f.returns with
-    | none => []
-    | some c => [s!"    return {c.toC cx};"]
+  let locals := (f.extraLocals ++ f.body.locals).eraseDups.filter (fun x => !f.paramNames.contains x)
+  let decls := locals.map fun x =>
+    if f.ghost.contains x then s!"    uint64_t {x} __attribute__((unused));" else s!"    uint64_t {x};"
+  let ret := match f.returns, f.retVal with
+    | some c, _ => [s!"    return {c.toC cx};"]
+    | none, some e => [s!"    return {e.toC cx};"]
+    | none, none => []
   "\n".intercalate ([f.signature, "{"] ++ decls ++ f.body.toC cx "    " ++ ret ++ ["}"])
 
 def emit (cx : Ctx) (header : String) (fs : List Fn) : String :=

@@ -1,5 +1,6 @@
 import model.Lang
 import model.Sem
+import model.Chain
 
 /-!
 # scheduler/wakelist.lean
@@ -74,9 +75,12 @@ open Model
 
 /-! ## Constants and the program -/
 
-def RUNNABLE : Nat := 0
+/-- BLOCKED is 0 so that a zero-initialised thread table holds threads
+that have not been created yet, and RUNNABLE means exactly "on a run
+queue" (scheduler/runqueue.lean). -/
+def BLOCKED  : Nat := 0
 def RUNNING  : Nat := 1
-def BLOCKED  : Nat := 2
+def RUNNABLE : Nat := 2
 def WAKING   : Nat := 3
 
 /-- Threads are 1..NTHREADS; 0 means "no thread": the empty list. -/
@@ -165,9 +169,10 @@ theorem prog_eq : prog =
 
 /-! ## Chains
 
-A list is the chain from a head through successor links to 0. The
-successor of a node is its link word, except while the link reads
-PENDING, when it is the `prev` of the CPU about to write it. -/
+A list is the chain from a head through successor links to 0
+(model/Chain.lean). The successor of a node is its link word, except
+while the link reads PENDING, when it is the `prev` of the CPU about
+to write it. -/
 
 /-- CPU `c` has won the wake CAS for `τ` and not yet exchanged it in. -/
 def preparing (c : Cpu) (τ : Nat) : Prop :=
@@ -187,54 +192,6 @@ def droot (c : Cpu) : Nat :=
 def Succ (s : Sys n) (a b : Nat) : Prop :=
   (s.g "next" a ≠ PENDING ∧ s.g "next" a = b) ∨
   (s.g "next" a = PENDING ∧ ∃ c, linkTo (s.cpu c) a b)
-
-/-- Following `R` from `h` visits exactly `L` and ends at 0. -/
-inductive Chain (R : Nat → Nat → Prop) : Nat → List Nat → Prop
-  | nil : Chain R 0 []
-  | cons {h h' : Nat} {L : List Nat} : h ≠ 0 → R h h' → Chain R h' L → Chain R h (h :: L)
-
-theorem Chain.zero {R : Nat → Nat → Prop} {L : List Nat} (h : Chain R 0 L) : L = [] := by
-  cases h with
-  | nil => rfl
-  | cons h0 _ _ => exact absurd rfl h0
-
-theorem Chain.head_mem {R : Nat → Nat → Prop} {h : Nat} {L : List Nat}
-    (hc : Chain R h L) (h0 : h ≠ 0) : h ∈ L := by
-  cases hc with
-  | nil => exact absurd rfl h0
-  | cons _ _ _ => exact List.mem_cons_self
-
-theorem Chain.head_cases {R : Nat → Nat → Prop} {h : Nat} {L : List Nat}
-    (hc : Chain R h L) : h = 0 ∨ h ∈ L := by
-  cases hc with
-  | nil => exact Or.inl rfl
-  | cons _ _ _ => exact Or.inr List.mem_cons_self
-
-theorem Chain.uncons {R : Nat → Nat → Prop} {h : Nat} {L : List Nat}
-    (hc : Chain R h L) (h0 : h ≠ 0) : ∃ h' L', L = h :: L' ∧ R h h' ∧ Chain R h' L' := by
-  cases hc with
-  | nil => exact absurd rfl h0
-  | cons _ hr hc' => exact ⟨_, _, rfl, hr, hc'⟩
-
-theorem Chain.congr_on {R R' : Nat → Nat → Prop} {h : Nat} {L : List Nat}
-    (hc : Chain R h L) (he : ∀ a, a ∈ L → ∀ b, R a b ↔ R' a b) : Chain R' h L := by
-  induction hc with
-  | nil => exact .nil
-  | cons h0 hr _ ih =>
-    exact .cons h0 ((he _ List.mem_cons_self _).1 hr)
-      (ih fun a ha b => he a (List.mem_cons_of_mem _ ha) b)
-
-theorem Chain.unique {R : Nat → Nat → Prop} (hf : ∀ a b b', R a b → R a b' → b = b')
-    {h : Nat} {L L' : List Nat} (h1 : Chain R h L) (h2 : Chain R h L') : L = L' := by
-  induction h1 generalizing L' with
-  | nil => exact h2.zero.symm
-  | cons h0 hr _ ih =>
-    cases h2 with
-    | nil => exact absurd rfl h0
-    | cons _ hr' hc' =>
-      have e := hf _ _ _ hr hr'
-      subst e
-      exact congrArg _ (ih hc')
 
 /-! ## The invariant -/
 

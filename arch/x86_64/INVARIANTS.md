@@ -4,7 +4,9 @@ Constants: all symbolic, not yet bound. When a value is measured or
 chosen it is recorded here, with how it was obtained.
 
   INTR_OFF_MAX   unbound
-  CORE_MAX       unbound
+  CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
+                 model steps for the rq lock class (concurrency/LOCKORDER)
+  NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
   S              unbound
   IPI_MAX        unbound
   T              unbound

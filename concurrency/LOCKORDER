@@ -21,10 +21,16 @@ one direction holds no lock. See PLAN.md.
 
 Classes, one per line:
 
-  layer  rank  kind      bound     name            guards
-  -----  ----  --------  --------  --------------  ------------------
+  layer      rank  kind  bound        name  guards
+  ---------  ----  ----  -----------  ----  --------------------------
+  scheduler  0     core  SECTION_MAX  rq    one CPU's run queue: its
+                                            heads, tails and the links
+                                            of the threads on it
+                                            (scheduler/runqueue.lean)
 
-(none registered yet)
+SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
+(section_bounded); CORE_MAX must be at least that, in instructions,
+once bound in arch/x86_64/INVARIANTS.md.
 
 kind is core or adaptive. bound is the class's section bound, a
 symbolic constant; for core classes it is at most CORE_MAX.
