@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Context switch. Trusted; ctx.S. Axiom in arch/x86_64/INVARIANTS.md. */
 #pragma once
 #include <stddef.h>

@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Kernel link layout. KERNEL_VMA and KERNEL_LMA repeat layout.h. */
 ENTRY(_start)
 

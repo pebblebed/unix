@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The scheduler's entry points. scheduler/INVARIANTS.md. The run queue,
  * wake list and thread transitions are the proved modules; this file
  * is the trusted loop that composes them (PLAN.md, proof 3c). */

@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Exception and interrupt dispatch. Every CPU exception is fatal and
  * prints the frame. External vectors go to the registered stub, or
  * are reported if none is registered. Trusted. */

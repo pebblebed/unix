@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The register frame entry.S builds on every interrupt or exception.
  * Field order is the push order in entry.S, reversed; the last five
  * are what the CPU pushed. */

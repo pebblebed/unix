@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Interrupt masking. Implemented by intr.c, which is generated from
  * intr.lean; intr.c includes this header so a mismatch is a compile
  * error. The theorems about these functions are in intr.lean. */

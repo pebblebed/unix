@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Interrupt and exception entry. Trusted; implements the HAL's "entry
  * and exit" guarantee (arch/INVARIANTS.md). Axiom in
  * arch/x86_64/INVARIANTS.md ("hal/entry.S").

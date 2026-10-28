@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The initial frame for ctx_switch, matching ctx.S's pops. Trusted. */
 #include "arch/x86_64/hal/ctx.h"
 

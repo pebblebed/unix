@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* First C on x86_64. Called by boot.S in long mode at the high address
  * with interrupts masked. Milestone 4: consoles, GDT and IDT, the
  * optional self-test, the scheduler with this context as idle, the

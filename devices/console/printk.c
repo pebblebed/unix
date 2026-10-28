@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* printk and the console multiplexer. Trusted; architecture-independent. */
 #include <stdarg.h>
 #include <stdbool.h>

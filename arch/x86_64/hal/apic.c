@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Local APIC in x2APIC mode: everything through MSRs, no MMIO.
  * Trusted; axioms in arch/x86_64/INVARIANTS.md ("hal/apic.c"). */
 #include <stdint.h>

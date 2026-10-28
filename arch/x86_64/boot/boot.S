@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* x86_64 boot: from the multiboot1 handoff to the first C function.
  *
  * Trusted. The state this file establishes is an axiom listed in

@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The kernel GDT: flat 64-bit code and data, at a virtual address so
  * the boot identity map is no longer needed for it. A TSS is added
  * when user mode arrives. Trusted. */

@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The core lock: a ticket spin lock held with preemption disabled.
  * concurrency/INVARIANTS.md, "Core lock". Implemented by corelock.c,
  * generated from corelock.lean, which proves mutual exclusion. */

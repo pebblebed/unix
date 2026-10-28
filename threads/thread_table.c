@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Storage for the thread table and the stacks. Zero-initialised: every
  * thread BLOCKED (not yet created), the initial state the proofs in
  * thread.lean start from. Trusted. */

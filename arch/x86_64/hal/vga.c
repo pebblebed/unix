@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Text-mode (VGA) console: 80x25 cells of (char, attribute) at
  * physical 0xB8000, reached through the kernel's high mapping.
  * Trusted. */

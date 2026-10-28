@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Trusted primitives for arch/x86_64/hal/intr.c.
  *
  * Each function here is one primitive statement of the model in

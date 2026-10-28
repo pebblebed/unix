@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 #pragma once
 
 /* Print a message and stop this CPU for good. */

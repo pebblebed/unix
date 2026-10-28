@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Kernel address layout. Shared by boot.S, kernel.ld (by hand: the
  * linker script cannot include this file, so the two constants are
  * repeated there and must match), and C that needs physical/virtual

@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Trusted primitives: CPU control, identification, model-specific
  * registers, descriptor tables. Axioms in arch/x86_64/INVARIANTS.md
  * ("hal/cpu_prims.h"). */

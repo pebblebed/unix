@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* 16550 UART on COM1. Trusted; polled; used from boot onward. */
 #include "arch/x86_64/hal/serial.h"
 #include "arch/x86_64/hal/portio_prims.h"

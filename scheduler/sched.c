@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The scheduler loop. Trusted; composes the proved primitives.
  *
  * The switch protocol. The thread switched away from is published,

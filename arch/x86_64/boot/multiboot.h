@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Multiboot1 information structure, as handed to start_kernel. Only
  * the fields used so far are named; the rest are reserved space. */
 #pragma once

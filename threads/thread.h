@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The thread table. threads/INVARIANTS.md; root INVARIANTS.md "Threads
  * are conserved". The state transitions are implemented by thread.c,
  * generated from thread.lean, which proves that no two CPUs run the

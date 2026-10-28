@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Freestanding string and memory routines. Trusted. memcpy and memset
  * are also what the compiler emits for struct copies and clears, so
  * they must exist even if nothing calls them by name. */

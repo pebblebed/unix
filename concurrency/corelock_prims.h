@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Trusted primitives for corelock.c. Each is a `prim` of the model in
  * corelock.lean, where it has no effect: the model has one thread per
  * CPU and nothing to preempt. That these really disable and enable

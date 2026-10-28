@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Context switch for x86_64. Trusted; axiom in arch/x86_64/INVARIANTS.md
  * ("hal/ctx.S").
  *

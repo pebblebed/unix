@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Kernel panic: say why, then halt with interrupts masked. Trusted.
  * Single-CPU for now; stopping the other CPUs comes with SMP. */
 #include <stdarg.h>

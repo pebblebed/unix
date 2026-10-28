@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The per-CPU run queue under its core lock: a FIFO per priority
  * level, heads and tails indexed by q * NPRIO + p, links in the thread.
  * scheduler/INVARIANTS.md "Run queue", "Conservation". Implemented by

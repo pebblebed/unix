@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The CPU control block: one per CPU, reached by cpu_id(), cache-line
  * aligned and split by writer (PLAN.md, design 2). Generated code
  * reaches its fields as ccb[i].field; the proofs see a name and an

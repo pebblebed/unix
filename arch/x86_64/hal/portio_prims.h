@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Trusted primitives: x86 port I/O. Axioms in arch/x86_64/INVARIANTS.md
  * ("port I/O"). */
 #pragma once

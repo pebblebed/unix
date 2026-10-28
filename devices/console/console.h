@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Console output. Any number of consoles may be registered; printk
  * writes each character to all of them, in registration order. */
 #pragma once

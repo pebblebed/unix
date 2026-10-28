@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The IDT: 256 interrupt gates, one per stub in entry.S, all DPL0,
  * all masking interrupts on entry (interrupt gates, not trap gates),
  * so a stub always runs masked as the root INVARIANTS.md requires.

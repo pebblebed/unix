@@ -1,3 +1,4 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The per-CPU wake list: push-only, drain-all, intrusive. The only
  * scheduler structure a stub writes. concurrency/INVARIANTS.md "Wake
  * list"; scheduler/INVARIANTS.md "Stub wake is safe and bounded".
