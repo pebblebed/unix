@@ -1,0 +1,6 @@
+Copyright 2026 Pebblebed Management Company, LLC.
+
+This notice covers every file in this tree: the Lean models and
+proofs, the C and assembly, the linker scripts, the build files, the
+documentation, and the C files generated from the Lean models, whose
+generators print the notice into each file they emit.

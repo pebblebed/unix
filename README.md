@@ -33,6 +33,8 @@ Design commitments, each spelled out in the INVARIANTS.md named:
 Map of the source tree:
 
 ```
+   COPYRIGHT             Copyright 2026 Pebblebed Management Company,
+                         LLC; covers every file, generated ones too
    INVARIANTS.md         system-wide guarantees; the form every
                          INVARIANTS.md follows
    PLAN.md               current goal, decisions, milestone status
@@ -171,3 +173,5 @@ scheduler/runqueue.lean, which inlines the core lock's program with
 `call` and so composes with it. Toolchain:
 elan, with the version pinned in lean-toolchain; the Makefiles look
 for it in ~/.elan/bin.
+
+Copyright 2026 Pebblebed Management Company, LLC.
