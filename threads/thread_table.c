@@ -7,3 +7,4 @@
 
 uint64_t thread_state[MAX_THREADS + 1];
 uint64_t cpu_current[MAX_CPUS];
+uint64_t thread_wake_next[MAX_THREADS + 1];

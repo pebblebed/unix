@@ -10,8 +10,8 @@ that each CPU's position is a number, and invariants are indexed by
 that number. The printer and the compiler consume the same term, so
 the C and the proofs never drift.
 
-Shared memory is reached only through four explicit atomic
-statements: `load`, `store`, `fetchAdd`, `cas`. Everything else acts
+Shared memory is reached only through five explicit atomic
+statements: `load`, `store`, `fetchAdd`, `cas`, `xchg`. Everything else acts
 on a CPU's locals. That is the whole of the atomicity story: one
 statement, one atomic action on shared memory.
 
@@ -64,6 +64,8 @@ inductive Stmt where
   | fetchAdd (x : String) (r : Ref) (e : Expr)
   /-- `x = atomic_cas(r, expect, new);` -- x gets the old value. -/
   | cas (x : String) (r : Ref) (expect new : Expr)
+  /-- `x = atomic_exchange(r, e);` -- x gets the old value. -/
+  | xchg (x : String) (r : Ref) (e : Expr)
   /-- `x` := a value below `bound`, chosen by the environment. Test
   programs only; not C. -/
   | choose (x : String) (bound : Expr)
@@ -83,6 +85,7 @@ inductive Instr where
   | store (r : Ref) (e : Expr)
   | fetchAdd (x : String) (r : Ref) (e : Expr)
   | cas (x : String) (r : Ref) (expect new : Expr)
+  | xchg (x : String) (r : Ref) (e : Expr)
   | choose (x : String) (bound : Expr)
   /-- Fall through when `c` holds; otherwise jump to `ifFalse`. -/
   | br (c : Cond) (ifFalse : Nat)
@@ -102,6 +105,7 @@ def compile : Stmt → Nat → List Instr
   | .store g e, _ => [.store g e]
   | .fetchAdd x g e, _ => [.fetchAdd x g e]
   | .cas x g a b, _ => [.cas x g a b]
+  | .xchg x g e, _ => [.xchg x g e]
   | .choose x b, _ => [.choose x b]
   | .ite c t e, base =>
       let ct := compile t (base + 1)
@@ -133,6 +137,7 @@ structure Ctx where
   storeOrder    : String := "__ATOMIC_RELEASE"
   fetchAddOrder : String := "__ATOMIC_ACQ_REL"
   casOrder      : String := "__ATOMIC_ACQ_REL"
+  xchgOrder     : String := "__ATOMIC_ACQ_REL"
 
 def Expr.toC (cx : Ctx) : Expr → String
   | .lit n   => toString n
@@ -165,6 +170,8 @@ def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
   | .cas x r a b =>
       [ind ++ s!"{x} = {a.toC cx};",
        ind ++ s!"(void)__atomic_compare_exchange_n(&{r.toC cx}, &{x}, {b.toC cx}, 0, {cx.casOrder}, {cx.loadOrder});"]
+  | .xchg x r e =>
+      [ind ++ s!"{x} = __atomic_exchange_n(&{r.toC cx}, {e.toC cx}, {cx.xchgOrder});"]
   | .choose x _ => [ind ++ s!"#error \"choose {x}: test programs only, not C\""]
   | .ite c t .skip =>
       [ind ++ s!"if ({c.toC cx}) \{"] ++ t.toC cx (ind ++ "    ") ++ [ind ++ "}"]
@@ -181,7 +188,7 @@ duplicates and without the discard name. -/
 def Stmt.locals : Stmt → List String
   | .skip | .store .. | .label _ | .prim _ => []
   | .seq a b => (a.locals ++ b.locals).eraseDups
-  | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .choose x _ =>
+  | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .xchg x _ _ | .choose x _ =>
       if x = "_" then [] else [x]
   | .ite _ t e => (t.locals ++ e.locals).eraseDups
   | .«while» _ b => b.locals

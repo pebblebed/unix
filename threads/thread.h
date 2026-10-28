@@ -25,6 +25,11 @@ extern uint64_t thread_state[MAX_THREADS + 1];
 /* Guard: owned by the CPU whose slot it is; read by others. */
 extern uint64_t cpu_current[MAX_CPUS];
 
+/* The wake-list link. Guard: written only by the CPU that won
+ * thread_wake for this thread, until the drainer reads it; see
+ * scheduler/wakelist.h. On the thread's remotely written line. */
+extern uint64_t thread_wake_next[MAX_THREADS + 1];
+
 bool thread_claim(uint64_t t);                    /* RUNNABLE -> RUNNING */
 void thread_set_current(uint64_t t);              /* this CPU runs t */
 void thread_switched_out(uint64_t t, uint64_t st); /* -> RUNNABLE or BLOCKED */

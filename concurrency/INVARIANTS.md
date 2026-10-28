@@ -46,10 +46,17 @@ Condition variable: a wait queue paired, at every use, with one
 adaptive lock. Waiting releases the lock and blocks atomically with
 respect to signalers holding that lock.
 
-Wake list: a per-CPU, push-only, drain-all list of threads. The only
-structure a stub writes. Pushing is one atomic exchange; draining is
-one atomic exchange by the owning CPU's scheduler. A thread on a wake
-list is in the "waking" state of the root conservation guarantee.
+Wake list: a per-CPU, push-only, drain-all list of threads, intrusive
+through a link word in the thread. The only structure a stub writes.
+Pushing is one atomic exchange on the head, bracketed by two plain
+stores to the pushed thread's link: PENDING before the exchange, the
+old head after it. Draining is one atomic exchange by the owning
+CPU's scheduler, which then walks the private chain it received,
+waiting on any link that still reads PENDING. That wait is for one
+store by one CPU (scheduler/wakelist.lean, pending_has_linker), so a
+push is made only from a stub or with preemption disabled. A thread
+on a wake list is in the "waking" state of the root conservation
+guarantee.
 
 Pending flag: a word, written by a stub and read by its interrupt
 thread, that records that an interrupt has arrived and has not yet
@@ -180,6 +187,11 @@ stub communicates with a thread.
 
 Wake lists lose nothing. Every push onto a wake list is observed by
 exactly one subsequent drain, and a thread is on at most one wake list.
+Proved in scheduler/wakelist.lean over the exchange protocol above:
+the lists and the drainers' private chains are duplicate-free and
+pairwise disjoint, a thread is WAKING exactly while it is being
+pushed or is on one of them, and the drain's RUNNABLE store is to the
+head of the drainer's own chain.
 
 Cross-calls (the Solaris discipline). The initiator pushes the request
 onto each target's mailbox, sends each target the cross-call IPI,

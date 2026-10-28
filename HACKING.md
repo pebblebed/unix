@@ -8,6 +8,11 @@ shape of a proved module, and the traps already fallen into.
 Environment (macOS; Linux differs only in package names)
 --------------------------------------------------------
 
+On Linux without elan, the pinned toolchain can be unpacked by hand:
+fetch lean-<version>-linux.tar.zst from the lean4 releases, extract it
+to ~/.elan/toolchains/<any name>, and symlink its bin/lean and
+bin/lake into ~/.elan/bin, which is where mk/flags.mk looks.
+
     brew install llvm lld qemu          # clang, llvm-objcopy, ld.lld, qemu
     curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
       | sh -s -- -y --no-modify-path --default-toolchain none
@@ -35,6 +40,7 @@ What builds what
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
       concurrency/Makefile      proves corelock.lean, emits+checks corelock.c
       threads/Makefile          proves thread.lean, emits+checks thread.c
+      scheduler/Makefile        proves wakelist.lean, emits+checks wakelist.c
       then clang, ld.lld, llvm-objcopy
 
 A theorem that fails stops the build before any C is compiled. A
@@ -52,10 +58,11 @@ Single-CPU, own machine: arch/x86_64/hal/intr.lean. A small machine
 functions as terms, theorems by `simp`, a printer.
 
 Shared-memory, n CPUs: model/Lang.lean + model/Sem.lean, used by
-concurrency/corelock.lean and threads/thread.lean. The recipe:
+concurrency/corelock.lean, threads/thread.lean and
+scheduler/wakelist.lean. The recipe:
 
 1. Write each C function's body as a `Stmt`. Shared memory only
-   through load/store/fetchAdd/cas on a `Ref`. Opaque calls are
+   through load/store/fetchAdd/cas/xchg on a `Ref`. Opaque calls are
    `prim`. Test-only nondeterminism is `choose`.
 2. Write a `test` statement: `while tt` around the bodies inlined,
    with `choose` picking what a CPU does. `prog := compile test 0`.
@@ -109,6 +116,16 @@ Lean
   use `simp only [...]`.
 - `Classical.choice` appears in the axiom list whenever `by_cases` is
   used; it is one of the three standard axioms and is fine.
+- `subst hck` with `hck : c = k` eliminates `k`, not `c`; name the
+  survivor `c` afterwards.
+- A linked structure is stated with an explicit list witness
+  (`∃ L, Chain R head L`) and an inductive `Chain`; preservation
+  constructs the new witness. `Chain.congr_on` carries a chain across
+  a step that changes the successor relation only off its nodes, and
+  `Chain.unique` (successor is a function) lets the exported theorems
+  speak about any chain the reader names. See scheduler/wakelist.lean.
+- `#eval (prog.zipIdx.map fun (ins, i) => s!"{i}: {repr ins}")` prints
+  the numbered flat form to copy into `prog_eq`.
 
 Build and boot
 - clang rewrites `1 / x` as a compare-and-select; a deliberate #DE
@@ -121,3 +138,7 @@ Build and boot
 - The UART sends CR LF; the harness strips CR before grepping.
 - Thirteen tick lines a second scroll the VGA banner off in three
   seconds; VGA checks that need the banner use the div0 boot.
+- QEMU emulates x2APIC under TCG only from 9.0. On a Linux box with
+  no /dev/kvm and a distribution QEMU 8.x (Ubuntu 24.04), the plain
+  boot panics "no x2APIC" and only the div0 case of `make test`
+  passes; the proofs and the build are unaffected.

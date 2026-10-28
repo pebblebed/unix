@@ -140,7 +140,12 @@ Stub wake is safe and bounded. The stub wake operation may be called
 with interrupts masked, from a stub, on any CPU; it completes within a
 bounded number of steps, takes no lock, and leaves the woken thread
 on the target CPU's wake list with that CPU marked as needing to
-reschedule if the thread outranks what it is running.
+reschedule if the thread outranks what it is running. The list half
+is wakelist.lean: the push is a wake CAS (threads/thread.lean) and
+then three straight-line instructions, and the drain that observes it
+is exactly one. Stub wake is called only from a stub or with
+preemption disabled; this is what bounds the drainer's wait on a
+pending link (concurrency/INVARIANTS.md, "Wake list").
 
 Interrupt threads preempt. Because interrupt threads outrank user
 threads and the stub wake marks need-resched, a device's interrupt

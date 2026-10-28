@@ -94,6 +94,9 @@ def execInstr (g : Store) (c : Cpu) (v : Nat) : Instr → Store × Cpu
       let old := g r.name i
       let g' := if old = a.eval c then g.set r.name i (b.eval c) else g
       (g', { c with pc := c.pc + 1, l := upd c.l x old })
+  | .xchg x r e =>
+      let i := r.eval c
+      (g.set r.name i (e.eval c), { c with pc := c.pc + 1, l := upd c.l x (g r.name i) })
   | .choose x bound =>
       (g, { c with pc := c.pc + 1, l := upd c.l x (if v < bound.eval c then v else 0) })
   | .br cond ifFalse => (g, { c with pc := if cond.eval c then c.pc + 1 else ifFalse })

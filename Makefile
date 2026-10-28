@@ -3,8 +3,8 @@
 # text-mode display, `make test` runs the boot harness.
 #
 # Lean-emitted C is regenerated and checked against its model before
-# anything is compiled: see arch/x86_64/hal/Makefile and
-# concurrency/Makefile.
+# anything is compiled: see arch/x86_64/hal/Makefile,
+# concurrency/Makefile, threads/Makefile and scheduler/Makefile.
 
 ROOT := .
 include mk/flags.mk
@@ -26,6 +26,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         concurrency/preempt.o \
         threads/thread.o \
         threads/thread_table.o \
+        scheduler/wakelist.o \
+        scheduler/wakelist_table.o \
         lib/panic.o \
         lib/string.o \
         time/tick.o
@@ -50,6 +52,9 @@ concurrency/corelock.c: FORCE
 
 threads/thread.c: FORCE
 	$(MAKE) -C threads thread.c check
+
+scheduler/wakelist.c: FORCE
+	$(MAKE) -C scheduler wakelist.c check
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@

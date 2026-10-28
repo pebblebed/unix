@@ -8,13 +8,17 @@ end to end.
 
 Status: milestones 1 to 3 done 2026-10-27; proofs 1 (core lock) and
 2 (thread conservation) done 2026-10-27; plan revised 2026-10-27
-(locks, printk, CPU control block). NEXT: proof 3 (run queue and wake
-list, scheduler/, in model/Lang.lean; the intrusive queue with heads
-in the CCB and links in the thread, refining thread.lean's state
-machine), then milestone 4 (threads, run queue, context switch on the
-boot CPU). The kernel at HEAD boots, ticks, and links the proved
-intr, corelock and thread functions; only intr is called yet. Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
-made in a commit that changes its mark.
+(locks, printk, CPU control block); proof 3a (wake list) done
+2026-10-28, with `xchg` added to the model. NEXT: proof 3b (run queue
+under the core lock, scheduler/, in model/Lang.lean: the per-priority
+FIFOs with heads in the CCB and links in the thread; at most one
+queue, select returns a highest-priority runnable thread), then
+milestone 4 (threads, run queue, context switch on the boot CPU). The
+kernel at HEAD boots, ticks, and links the proved intr, corelock,
+thread and wakelist functions; only intr is called yet. Update this
+line and the milestone table as work lands. Decisions below are
+marked decided or open; an open decision is made in a commit that
+changes its mark.
 
 
 Success criterion
@@ -88,11 +92,12 @@ parallel with milestones 1 to 3.
    form) and model/Sem.lean (n CPUs over shared globals, one atomic
    instruction per step, an interleaving chosen step by step,
    reachability, and the invariant-induction lemma). Validated by the
-   core lock and thread proofs. Added since: indexed references
-   (arrays by thread or CPU id), a `choose` for test programs, and
-   the CPU's own index as an expression. Still missing, added as
-   modules need them: calls between functions, and interrupts as the
-   environment injecting a stub program onto a CPU. intr.lean keeps its own bool-only machine for now; folding it
+   core lock, thread and wake-list proofs. Added since: indexed
+   references (arrays by thread or CPU id), a `choose` for test
+   programs, the CPU's own index as an expression, and `xchg` (atomic
+   exchange, for the wake list). Still missing, added as modules need
+   them: calls between functions, and interrupts as the environment
+   injecting a stub program onto a CPU. intr.lean keeps its own bool-only machine for now; folding it
    into model/ is a later cleanup.
 
 2. The CPU control block and the thread table. Each CPU has a CPU
@@ -173,6 +178,16 @@ Proofs, in order
    select returns a highest-priority runnable thread; every push is
    drained exactly once; stub wake is bounded, lock-free, and callable
    masked. Liveness and the fairness lag bound wait for a calibrated T.
+   3a, the wake list, DONE (scheduler/wakelist.lean): for any number
+   of CPUs each forever blocking a thread, waking one onto any CPU's
+   list, or draining its own, the lists and the drainers' private
+   chains are duplicate-free and pairwise disjoint (chains_separate),
+   WAKING is exactly "won the wake CAS or on a list or chain"
+   (waking_in_flight), the drain's RUNNABLE store is to the head of
+   its own chain (drain_pops_head), and a PENDING link has exactly one
+   CPU about to write it (pending_has_linker). The push is exchange
+   plus two stores, straight-line; the drainer spins on PENDING for
+   that one store. 3b, the run queue, is next.
 4. Handoff protocol: every stub execution is followed by a handling
    pass that begins after the stub's store.
 5. Idle is honest: the idle loop halts only with queue and wake list

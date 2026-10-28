@@ -78,6 +78,11 @@ Map of the source tree:
       thread.c           generated; thread.h, thread_prims.h,
                          thread_table.c
    scheduler/
+      wakelist.lean      per-CPU wake list: exchange push, drain-all;
+                         proofs that a thread is on at most one list
+                         and every push is drained once; printer
+      wakelist.c         generated; wakelist.h, wakelist_prims.h,
+                         wakelist_table.c
    proc/                 clone, thread groups, exec and binfmts
    syscall/              dispatch, argument checking, Linux ABI target
    time/                 tick, callouts, clocks; arch-independent half
@@ -146,6 +151,7 @@ INVARIANTS.md.
 arch/x86_64/hal/intr.lean is the worked single-CPU example, with its
 own small machine (the interrupt flag). Modules that share memory
 across CPUs are written in model/Lang.lean and proved against
-model/Sem.lean; concurrency/corelock.lean is the first. Toolchain:
+model/Sem.lean; concurrency/corelock.lean is the first, then
+threads/thread.lean and scheduler/wakelist.lean. Toolchain:
 elan, with the version pinned in lean-toolchain; the Makefiles look
 for it in ~/.elan/bin.
