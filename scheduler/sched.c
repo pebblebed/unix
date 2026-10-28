@@ -27,17 +27,34 @@
 #define SLICE_TICKS 5          /* the timeslice, in ticks; T is still symbolic */
 
 extern uint8_t thread_stacks[MAX_THREADS + 1][THREAD_STACK_SIZE];
+
+/* Thread ids are handed out by one atomic fetch-add, so sched_init on
+ * several booting CPUs and thread_create on any of them never collide.
+ * Ids are never reused; a free list comes with thread exit. */
 static uint64_t next_tid;
+
+static uint64_t tid_alloc(void)
+{
+    uint64_t t = __atomic_fetch_add(&next_tid, 1, __ATOMIC_ACQ_REL) + 1;
+    if (t > MAX_THREADS)
+        panic("thread table full");
+    return t;
+}
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
 
+/* Per CPU, once, before this CPU takes interrupts. The boot context
+ * becomes the idle thread. Its state is written directly: it is
+ * already running, was never BLOCKED, RUNNABLE or on a queue, and no
+ * other CPU can name it yet. This is the one state write outside the
+ * proved transitions (scheduler/INVARIANTS.md, "Idle thread"). */
 void sched_init(void)
 {
     struct ccb *c = me();
-    uint64_t t = ++next_tid;
+    uint64_t t = tid_alloc();
     threads[t].name = "idle";
     threads[t].prio = NPRIO - 1;
-    threads[t].state = THREAD_RUNNING;      /* the boot context, already running */
+    threads[t].state = THREAD_RUNNING;
     c->idle = t;
     c->current = t;
     c->slice = SLICE_TICKS;
@@ -75,9 +92,7 @@ void thread_start(void (*entry)(void *), void *arg)
 
 uint64_t thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
-    uint64_t t = ++next_tid;
-    if (t > MAX_THREADS)
-        panic("thread table full");
+    uint64_t t = tid_alloc();
     threads[t].name = name;
     threads[t].prio = prio;
     threads[t].entry = entry;

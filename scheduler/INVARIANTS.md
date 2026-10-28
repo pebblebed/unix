@@ -34,7 +34,10 @@ Idle thread: one per CPU, created from the boot context. Never on a
 run queue or wake list, never blocked; its state word stays RUNNING
 and it is run only when sched_pick finds nothing. The thread-table
 invariants' "RUNNING threads have one owner" hold with its CPU as the
-owner.
+owner. Its initial RUNNING is the one state write outside the proved
+transitions: sched_init stores it on a CPU that is already running
+that context, before the CPU takes interrupts and before any other
+CPU can name the thread.
 
 Run queue: per CPU, a FIFO per priority level, heads and tails in the
 CPU's block (an array indexed by cpu * NPRIO + level until the CCB
