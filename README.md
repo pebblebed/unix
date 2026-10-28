@@ -69,6 +69,7 @@ Map of the source tree:
           gdt.c, idt.c   descriptor tables
           trap.c         dispatch; exceptions panic with a dump
           apic.c         x2APIC: timer, EOI, spurious vector
+          ctx.S          context switch; ctxinit.c lays out a new stack
           Makefile       proves, emits, compiles, in that order
       aarch64/
       riscv/
@@ -81,6 +82,10 @@ Map of the source tree:
       thread.c           generated; thread.h, thread_prims.h,
                          thread_table.c
    scheduler/
+      ccb.h, ccb.c       the CPU control block (design 2)
+      sched.c            the scheduler loop over the proved
+                         primitives; trusted until proof 3c
+      wakelist.lean, runqueue.lean  proved; emit wakelist.c, runqueue.c
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list
                          and every push is drained once; printer

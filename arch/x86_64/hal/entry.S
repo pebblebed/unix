@@ -58,6 +58,7 @@ intr_common:
     cld
     movq %rsp, %rdi
     call intr_dispatch
+    call sched_irq_exit                 /* preempt if asked and allowed */
     popq %r15
     popq %r14
     popq %r13

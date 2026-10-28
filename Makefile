@@ -22,14 +22,15 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/serial.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \
+        arch/$(ARCH)/hal/ctx.o \
+        arch/$(ARCH)/hal/ctxinit.o \
         concurrency/corelock.o \
-        concurrency/preempt.o \
         threads/thread.o \
         threads/thread_table.o \
         scheduler/wakelist.o \
-        scheduler/wakelist_table.o \
         scheduler/runqueue.o \
-        scheduler/runqueue_table.o \
+        scheduler/ccb.o \
+        scheduler/sched.o \
         lib/panic.o \
         lib/string.o \
         time/tick.o
@@ -55,14 +56,15 @@ concurrency/corelock.c: FORCE
 threads/thread.c: FORCE
 	$(MAKE) -C threads thread.c check
 
-scheduler/wakelist.c: FORCE
-	$(MAKE) -C scheduler wakelist.c check
+scheduler/wakelist.c scheduler/runqueue.c: FORCE
+	$(MAKE) -C scheduler wakelist.c runqueue.c check
 
-scheduler/runqueue.c: FORCE
-	$(MAKE) -C scheduler runqueue.c check
+# Header dependencies, so a changed header rebuilds its users.
+-include $(OBJS:.o=.d)
 
 %.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
 
 %.o: %.S
 	$(CC) $(ASFLAGS) $< -o $@
@@ -82,7 +84,7 @@ disasm: build/kernel.elf
 	$(OBJDUMP) -d $< | less
 
 clean:
-	rm -rf build $(OBJS)
+	rm -rf build $(OBJS) $(OBJS:.o=.d)
 
 FORCE:
 .PHONY: all run run-gui test disasm clean FORCE

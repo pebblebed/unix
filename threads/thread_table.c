@@ -1,12 +1,7 @@
-/* Storage for the thread table's state words and the per-CPU current
- * thread. Zero-initialised: every thread BLOCKED (not yet created), no
- * CPU running one, which is the initial state the proofs in
- * thread.lean start from.
- * Moves into the thread table and the CPU control block with
- * milestone 4. Trusted. */
+/* Storage for the thread table and the stacks. Zero-initialised: every
+ * thread BLOCKED (not yet created), the initial state the proofs in
+ * thread.lean start from. Trusted. */
 #include "threads/thread.h"
 
-uint64_t thread_state[MAX_THREADS + 1];
-uint64_t cpu_current[MAX_CPUS];
-uint64_t thread_wake_next[MAX_THREADS + 1];
-uint64_t thread_qnext[MAX_THREADS + 1];
+struct thread threads[MAX_THREADS + 1];
+_Alignas(16) uint8_t thread_stacks[MAX_THREADS + 1][THREAD_STACK_SIZE];

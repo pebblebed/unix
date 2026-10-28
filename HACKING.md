@@ -98,14 +98,15 @@ and scheduler/runqueue.lean. The recipe:
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C
-compiler). On memory ordering in particular: the proof is under SC
-(model/Sem.lean); say in one sentence why the protocol survives
-acquire/release, which so far is always "single-location RMWs,
-coherence, RMW atomicity, no store-then-load reasoning across
-locations". If the protocol does need a store visible before a later
-load elsewhere, it needs `.fence` in the program, and the SC proof is
-not evidence for it; prove it against model/TSO.lean instead, whose
-store-buffering litmus shows what SC misses. List each new trusted primitive as an axiom line in
+compiler). On memory ordering in particular, say which kind of module it is
+(PLAN.md, "Memory model"). No plain store: prove `storeFree prog =
+true` by `decide` and state the TSO theorem via
+`Model.ReachT_storeFree`, as concurrency/corelock.lean does. Plain
+stores read remotely through RMWs: say so; the TSO port is owed.
+Plain stores under a lock: say so; the DRF theorem is owed. If the
+protocol needs a store visible before a later load elsewhere, put
+`.fence` in the program and prove it against model/TSO.lean; the SC
+proof is not evidence for it. List each new trusted primitive as an axiom line in
 arch/x86_64/INVARIANTS.md.
 
 
@@ -161,6 +162,10 @@ Lean
   rejects the generated file.
 
 Build and boot
+- A .c and a .S with the same stem collide on the pattern rules; the
+  C half of the context switch is ctxinit.c for that reason.
+- Objects depend on headers through -MMD; a stale .o after a header
+  change means the .d files were deleted. `make clean` fixes it.
 - clang rewrites `1 / x` as a compare-and-select; a deliberate #DE
   needs both operands volatile.
 - QEMU's multiboot loader reads load_end - load_addr bytes; with a

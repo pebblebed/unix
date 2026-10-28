@@ -143,19 +143,19 @@ def take : Stmt :=
 RUNNABLE, under the lock. -/
 def enqueue : Stmt :=
   .seq (.assign "q" .cpu)
-  (.seq (.call "corelock_acquire(&rq_lock[q])" acquire)
+  (.seq (.call "corelock_acquire(&ccb[q].rq_lock)" acquire)
   (.seq (.call "runqueue_insert(q, t, p)" insert)
   (.seq (.store (stateOf (.var "t")) (.lit RUNNABLE))
-        (.call "corelock_release(&rq_lock[q])" release))))
+        (.call "corelock_release(&ccb[q].rq_lock)" release))))
 
 /-- `sched_pick(q)`: take from queue `q` and claim, under its lock. -/
 def pick : Stmt :=
-  .seq (.call "corelock_acquire(&rq_lock[q])" acquire)
+  .seq (.call "corelock_acquire(&ccb[q].rq_lock)" acquire)
   (.seq (.call "t = runqueue_take(q)" take)
   (.seq (.ite (.ne (.var "t") (.lit 0))
           (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING))
           .skip)
-        (.call "corelock_release(&rq_lock[q])" release)))
+        (.call "corelock_release(&ccb[q].rq_lock)" release)))
 
 /-- What every CPU in the proof runs, forever. -/
 def test : Stmt :=
@@ -2952,15 +2952,14 @@ theorem section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (vs 
 /-! ## Emitting C -/
 
 def ctx : Ctx where
-  global := fun g =>
-    if g = "state" then "thread_state"
-    else if g = "qnext" then "thread_qnext"
-    else if g = "qhead" then "rq_head"
-    else if g = "qtail" then "rq_tail"
-    else if g = "lk_next" then "rq_lock[q].next"
-    else if g = "lk_owner" then "rq_lock[q].owner" else g
-  prim   := fun p => s!"{p}()"
-  cpu    := "cpu_id()"
+  global  := fun g => g
+  indexed := fun g i =>
+    if g = "state" then s!"threads[{i}].state"
+    else if g = "qnext" then s!"threads[{i}].qnext"
+    else if g = "qhead" then s!"RQ_HEAD({i})"
+    else if g = "qtail" then s!"RQ_TAIL({i})" else s!"{g}[{i}]"
+  prim    := fun p => s!"{p}()"
+  cpu     := "cpu_id()"
 
 def insertFn : Fn :=
   { name := "runqueue_insert", params := "uint64_t q, uint64_t t, uint64_t p",

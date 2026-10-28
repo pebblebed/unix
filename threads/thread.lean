@@ -738,9 +738,12 @@ theorem waking_unique {s : Sys n} (h : Reach prog (init n) s) (c c' : Fin n) (τ
 /-! ## Emitting C -/
 
 def ctx : Ctx where
-  global := fun g => if g = "state" then "thread_state" else if g = "current" then "cpu_current" else g
-  prim   := fun p => s!"{p}()"
-  cpu    := "cpu_id()"
+  global  := fun g => g
+  indexed := fun g i =>
+    if g = "state" then s!"threads[{i}].state"
+    else if g = "current" then s!"ccb[{i}].current" else s!"{g}[{i}]"
+  prim    := fun p => s!"{p}()"
+  cpu     := "cpu_id()"
 
 def claimFn : Fn :=
   { name := "thread_claim", params := "uint64_t t", paramNames := ["t"], body := claim,

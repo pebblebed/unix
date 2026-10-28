@@ -98,6 +98,66 @@ inductive ReachT (prog : List Instr) (init : SysT n) : SysT n → Prop
 def initT (n : Nat) : SysT n :=
   { g := fun _ _ => 0, cpu := fun i => { pc := 0, id := i.val, l := fun _ => 0 }, buf := fun _ => [] }
 
+/-! ## The all-RMW reduction
+
+A program with no plain store never buffers anything: every write is
+a read-modify-write, which acts on memory directly. For such a program
+every TSO step is the SC step, so every TSO-reachable state is an
+SC-reachable state, and every theorem proved under SC holds under TSO.
+This is the formal half of the "single-location RMWs" argument the
+modules make; the other half, plain stores whose readers are ordered
+by locks or tolerate staleness, needs a data-race-freedom theorem
+(PLAN.md, "Memory model"). -/
+
+def Instr.isStore : Instr → Bool
+  | .store _ _ => true
+  | _ => false
+
+/-- Every write in the program is a read-modify-write. Decidable, so a
+module proves it of its `prog` by `decide`. -/
+def storeFree (prog : List Instr) : Bool := prog.all fun i => !i.isStore
+
+/-- A TSO state seen as an SC state: memory and CPUs, buffers dropped. -/
+def SysT.toSC (s : SysT n) : Sys n := { g := s.g, cpu := s.cpu }
+
+@[simp] theorem bufRead_nil (g : Store) (name : String) (i : Nat) :
+    bufRead [] g name i = g name i := by simp [bufRead]
+@[simp] theorem bufDrain_nil (g : Store) : bufDrain g [] = g := rfl
+
+theorem execT_nil {ins : Instr} (h : ins.isStore = false) (g : Store) (c : Cpu) (v : Nat) :
+    execT g [] c v ins = ((execInstr g c v ins).1, [], (execInstr g c v ins).2) := by
+  cases ins <;> simp_all [execT, execInstr, Instr.isStore] <;> rfl
+
+theorem stepT_nil {prog : List Instr} (hp : storeFree prog = true) (s : SysT n) (i : Fin n)
+    (v : Nat) (hb : ∀ j, s.buf j = []) :
+    (stepT prog s i v).toSC = step prog s.toSC i v ∧ ∀ j, (stepT prog s i v).buf j = [] := by
+  cases hins : prog[(s.cpu i).pc]? with
+  | none => simp [stepT, step, SysT.toSC, hins, hb]
+  | some ins =>
+    have hst : ins.isStore = false := by
+      have := List.all_eq_true.1 hp ins (List.mem_of_getElem? hins)
+      simpa using this
+    simp only [stepT, step, SysT.toSC, hins, hb i, execT_nil hst]
+    exact ⟨by first | rfl | trivial, fun j => by simp [upd_apply, hb]⟩
+
+theorem flushT_nil (s : SysT n) (i : Fin n) (hb : s.buf i = []) : flushT s i = s := by
+  simp [flushT, hb]
+
+/-- For a store-free program, TSO reachability implies SC reachability
+of the same memory and CPUs, with every buffer empty throughout. -/
+theorem ReachT_storeFree {prog : List Instr} (hp : storeFree prog = true) {s : SysT n}
+    (h : ReachT prog (initT n) s) : Reach prog (init n) s.toSC ∧ ∀ j, s.buf j = [] := by
+  induction h with
+  | refl => exact ⟨Reach.refl, fun _ => rfl⟩
+  | exec i v _ ih =>
+      obtain ⟨hr, hb⟩ := ih
+      obtain ⟨he, hb'⟩ := stepT_nil hp _ i v hb
+      exact ⟨by rw [he]; exact Reach.next i v hr, hb'⟩
+  | @flush s' i _ ih =>
+      obtain ⟨hr, hb⟩ := ih
+      rw [flushT_nil s' i (hb i)]
+      exact ⟨hr, hb⟩
+
 /-! ## Store buffering
 
 CPU 0 stores `x` then loads `y`; CPU 1 stores `y` then loads `x`.

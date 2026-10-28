@@ -1,5 +1,6 @@
 import model.Lang
 import model.Sem
+import model.TSO
 
 /-!
 # concurrency/corelock.lean
@@ -20,14 +21,12 @@ What is assumed beyond the model, stated once here:
   not consider wrap. The emitted code compares tickets for equality
   only, so it is correct under wrap as long as fewer than 2^64
   acquisitions are outstanding, which is every machine.
-* The model is sequentially consistent over atomic actions (see
-  model/Sem.lean, "Memory model"); the step from the SC theorem to
-  the emitted orders is not formalised. It rests on: tickets are
-  taken and served by read-modify-writes on single locations, so
-  per-location coherence and RMW atomicity, which hold on every
-  machine and at every C11 order, give the invariant; no part of the
-  argument needs a store to be visible before a later load of a
-  different location, so no fence is needed. The C
+* The proof is against the sequentially consistent semantics, and
+  also holds under x86 total store order: the program has no plain
+  store (every write is a fetch-add), so model/TSO.lean's
+  `ReachT_storeFree` reduces TSO reachability to SC reachability and
+  `mutual_exclusion_tso` follows. For aarch64 and riscv see those
+  arch INVARIANTS files. The C
   uses acquire on the loads, release on the owner increment and
   acq_rel on the ticket fetch. For a ticket lock this is the standard
   and sufficient choice: the holder's critical-section writes are
@@ -338,6 +337,18 @@ theorem mutual_exclusion (n : Nat) {s : Sys n} (h : Reach prog (init n) s)
 
 /-- info: 'Concurrency.CoreLock.mutual_exclusion' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms mutual_exclusion
+
+/-- Every write in the lock is a read-modify-write. -/
+theorem prog_storeFree : storeFree prog = true := by decide
+
+/-- Mutual exclusion under x86 total store order, by reduction. -/
+theorem mutual_exclusion_tso (n : Nat) {s : SysT n} (h : ReachT prog (initT n) s)
+    (i j : Fin n) (hij : i ≠ j) :
+    ¬ (inCrit (s.cpu i).pc ∧ inCrit (s.cpu j).pc) :=
+  mutual_exclusion n (ReachT_storeFree prog_storeFree h).1 i j hij
+
+/-- info: 'Concurrency.CoreLock.mutual_exclusion_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms mutual_exclusion_tso
 
 /-! ## Emitting C -/
 

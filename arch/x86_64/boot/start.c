@@ -1,7 +1,8 @@
 /* First C on x86_64. Called by boot.S in long mode at the high address
- * with interrupts masked. Milestone 3: consoles, GDT and IDT, the
- * optional self-test, then the x2APIC timer, and an idle loop that
- * reports ticks. */
+ * with interrupts masked. Milestone 4: consoles, GDT and IDT, the
+ * optional self-test, the scheduler with this context as idle, the
+ * x2APIC timer, two kernel threads that are preempted by the tick,
+ * and the idle loop. */
 #include <stdint.h>
 #include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/boot/multiboot.h"
@@ -14,12 +15,26 @@
 #include "devices/console/console.h"
 #include "lib/string.h"
 #include "time/tick.h"
+#include "scheduler/sched.h"
+#include "scheduler/ccb.h"
 
 /* Divider 16 in apic.c. QEMU's APIC bus clock makes this a few ticks
  * a second; the real period is unknown until calibration exists. */
 #define TIMER_INITIAL_COUNT 6250000u
 
 void start_kernel(uint32_t magic, uint32_t info_phys);
+
+/* A kernel thread that never yields: it runs until the tick preempts
+ * it, so two of them at one priority alternate by timeslice. */
+static void kthread_busy(void *arg)
+{
+    const char *name = arg;
+    for (uint64_t round = 1;; round++) {
+        for (volatile uint64_t spin = 0; spin < 10000000; spin++)
+            ;
+        printk("kthread %s: round %lu, tick %lu\n", name, round, ticks_read());
+    }
+}
 
 static const char *boot_cmdline(uint32_t magic, uint32_t info_phys)
 {
@@ -70,25 +85,23 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     printk("cmdline: \"%s\"\n", cmdline);
     selftest(cmdline);
 
+    sched_init();
     legacy_pic_mask_all();
     apic_init();
     apic_timer_start(TIMER_INITIAL_COUNT);
     printk("timer: x2APIC id %u, periodic, vector %u, count %u\n",
            apic_id(), VECTOR_TIMER, TIMER_INITIAL_COUNT);
 
-    /* The idle pattern: mask, check for work, else wait. intr_wait is
-     * sti;hlt; a tick latched during the check wakes it (intr.lean,
-     * wait_no_window). */
-    uint64_t last = 0;
+    thread_create("A", kthread_busy, "A", 1);
+    thread_create("B", kthread_busy, "B", 1);
+
+    /* The idle loop: mask, give the scheduler a chance, else wait.
+     * schedule() returns at once with nothing runnable; intr_wait is
+     * sti;hlt, and a tick latched during schedule wakes it
+     * (intr.lean, wait_no_window). */
     for (;;) {
         intr_disable();
-        uint64_t t = ticks_read();
-        if (t != last) {
-            intr_set(true);
-            printk("tick %lu\n", t);
-            last = t;
-            continue;
-        }
+        schedule(SCHED_YIELD);
         intr_wait();
     }
 }

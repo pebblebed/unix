@@ -6,19 +6,16 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: milestones 1 to 3 done 2026-10-27; proofs 1 (core lock) and
-2 (thread conservation) done 2026-10-27; plan revised 2026-10-27
-(locks, printk, CPU control block); proof 3a (wake list) done
-2026-10-28, with `xchg` added to the model; proof 3b (run queue under
-its core lock) done 2026-10-28, with `call`, `mul`, value returns
-and ghost locals added to the model, the first CORE_MAX instance
-(SECTION_MAX), and the thread states renumbered so BLOCKED is 0.
-NEXT: milestone 4 (threads, run queue, context switch on the boot
-CPU): the CCB and struct layout decision, the context switch
-primitive, and start.c driving sched_pick/sched_enqueue with an idle
-thread and one kernel thread. The kernel at HEAD boots, ticks, and
-links the proved intr, corelock, thread, wakelist and runqueue
-functions; only intr is called yet. Update this line and the
+Status: milestones 1 to 4 done (1 to 3 on 2026-10-27, 4 on
+2026-10-28); proofs 1 (core lock), 2 (thread conservation), 3a (wake
+list) and 3b (run queue) done; the model has SC and x86-TSO semantics
+with the all-RMW reduction applied to the core lock. NEXT: milestone 5
+(all cores): the AP trampoline, SIPI broadcast, per-CPU GS base so
+cpu_id() is real, per-CPU timer and idle thread, printk under the core
+lock, four CPUs in the QEMU runner and harness. The kernel at HEAD
+boots, runs two preempted kernel threads on the boot CPU through the
+proved thread, wake-list and run-queue code, and halts in idle between
+ticks. Update this line and the
 milestone table as work lands. Decisions below are marked decided or
 open; an open decision is made in a commit that changes its mark.
 
@@ -218,11 +215,21 @@ Proofs, in order
    The sti;hlt half is done (intr.lean, wait_no_window, milestone 3);
    the queue half waits for the run queue.
 
-Model: port the existing proofs from SC to model/TSO.lean (store
-buffers), starting with the shootdown protocol since it is the first
-that needs a fence; the RMW-centred proofs should carry over because
-their invariants never read through the buffer. Later: a
-release/acquire model for aarch64 and riscv.
+3c. The scheduler loop (scheduler/sched.c: schedule, sched_finish,
+   thread_start, thread_create) as a program over the proved
+   primitives plus ctx_switch as a primitive, proving that the
+   composition keeps the thread-table and run-queue invariants, that a
+   thread is published only after its stack is dead, and that
+   ccb.current is consistent at every store. Needs calls between
+   functions with results in the model (partly there) and a primitive
+   that swaps the running program's pc and locals.
+
+Model, in this order: (a) DONE 2026-10-28, the all-RMW reduction
+(`ReachT_storeFree`) applied to the core lock; (b) with the
+shootdown: port the thread state machine to TSO, invariant over
+buffered stores; (c) the data-race-freedom theorem for TSO, covering
+the run queue and all locked code; (d) later, a release/acquire
+model for aarch64 and riscv.
 
 After the MVP, which has no blocking: the adaptive lock and the
 priority-lending invariant (effective priority is maintained at every
@@ -283,19 +290,30 @@ proofs. Settled with the first adaptive lock, after the MVP.
 
 Memory model. DECIDED (2026-10-28): the protocol proofs are against
 the sequentially consistent semantics in model/Sem.lean and the C is
-emitted with acquire/release atomics; the step between is argued in
-each module's assumption paragraph, not formalised. The argument is
-the same for every module so far: single-location RMWs, per-location
-coherence, RMW atomicity, no store-then-load reasoning across
-locations. model/TSO.lean is an operational x86 total-store-order
-semantics with store buffers and a `fence`; its store-buffering
-litmus is reachable there and proved unreachable under SC, so the
-models demonstrably differ. NEXT for the model: port the proofs to
-TSO, beginning with the first protocol that needs a fence (the TLB
-shootdown's CPU-set join). aarch64 and riscv: no weak-memory model
-yet; until one exists their builds emit `Ctx.seqCst` (every atomic at
-seq_cst) for every proved module, and no latency bound is claimed
-there. Each arch INVARIANTS.md says so.
+emitted with acquire/release atomics. model/TSO.lean is an
+operational x86 total-store-order semantics with store buffers and a
+`fence`; its store-buffering litmus is reachable there and proved
+unreachable under SC. The bridge from SC to TSO is handled by the
+kind of module:
+
+  All writes are read-modify-writes (no plain store): TSO reduces to
+    SC by `ReachT_storeFree`, and the module states its TSO theorem
+    by reduction. The core lock does (`mutual_exclusion_tso`).
+  Plain stores read by remote CPUs through RMWs (the thread state
+    machine): a per-module port whose invariant mentions buffered
+    stores; scheduled with the shootdown, the first protocol that
+    needs a fence.
+  Plain stores inside lock sections (the run queue, every future
+    locked structure): justified by a data-race-freedom theorem for
+    TSO, to be proved once and applied generically, never by porting
+    a locked module by hand. Until it exists the justification is
+    prose in the module.
+
+Rule: no new lock-free protocol is added without saying which of the
+three it is; a new all-RMW module cites the reduction. aarch64 and
+riscv: no weak-memory model yet; until one exists their builds emit
+`Ctx.seqCst` for every proved module and claim no latency bound; each
+arch INVARIANTS.md says so.
 
 Cross-calls. DECIDED (2026-10-27): synchronous only, request on the
 initiator's stack, per-CPU mailbox on the CCB's remote-written line,
@@ -334,8 +352,13 @@ loaded by QEMU's -kernel. The ELF is kept for symbols and
 disassembly. GRUB on real hardware can load the ELF directly; not yet
 exercised.
 
-Struct layout sharing (design 2). OPEN: printer emits structs, or asm
-reads a generated offsets header. Settled at milestone 4.
+Struct layout sharing (design 2). DECIDED (milestone 4): asm knows no
+layouts; it calls C (sched_irq_exit, thread_start) and takes only
+pointers (ctx_switch). struct ccb and struct thread are hand-written
+C headers with the line split of design 2 and static asserts on the
+offsets; generated code reaches their fields through the printer's
+`Ctx.indexed` hook (ccb[i].field, threads[i].field, RQ_HEAD(i)), so
+the proofs see only names and indices.
 
 Thread state encoding. DECIDED (2026-10-28): BLOCKED is 0, so a
 zero-initialised thread table holds threads that have not been
@@ -380,10 +403,13 @@ harness.
                            intr.lean gained pending interrupts,
                            the STI shadow and hlt; wait_no_window
                            is proof item 5, brought forward.
-  4  Scheduling            Idle thread plus one kernel thread on  todo
+  4  Scheduling            Idle thread plus one kernel thread on  done
                            the boot CPU, preemption via
                            need-resched on interrupt return.
                            Requires model/ and proofs 1 to 3.
+                           Two busy kernel threads at one
+                           priority alternate by timeslice; the
+                           harness checks the alternation.
   5  All cores             SIPI broadcast, trampoline, per-CPU    todo
                            GS base, timer and idle thread; the
                            success criterion above passes.

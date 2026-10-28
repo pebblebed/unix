@@ -154,6 +154,12 @@ structure Ctx where
   prim : String → String
   /-- C expression for this CPU's index. -/
   cpu : String := "cpu_id()"
+  /-- C lvalue for an indexed reference, given the name and the index
+  text. The default is a flat array; a module maps a per-CPU field to
+  `ccb[i].field` or a per-thread field to `threads[i].field` here.
+  Layout is the C header's business (static asserts there); the proofs
+  see only name and index. -/
+  indexed : String → String → String := fun name i => s!"{name}[{i}]"
   /-- Memory orders for the atomics. -/
   loadOrder     : String := "__ATOMIC_ACQUIRE"
   storeOrder    : String := "__ATOMIC_RELEASE"
@@ -180,7 +186,7 @@ def Expr.toC (cx : Ctx) : Expr → String
 def Ref.toC (cx : Ctx) (r : Ref) : String :=
   match r.idx with
   | none   => cx.global r.name
-  | some i => s!"{cx.global r.name}[{i.toC cx}]"
+  | some i => cx.indexed (cx.global r.name) (i.toC cx)
 
 def Cond.toC (cx : Ctx) : Cond → String
   | .tt     => "1"

@@ -9,19 +9,11 @@
 #include <stdint.h>
 #include "threads/thread.h"
 #include "concurrency/corelock.h"
+#include "scheduler/ccb.h"
 
-/* Priority levels; lower is higher priority. NPRIO in runqueue.lean,
- * and arch/x86_64/INVARIANTS.md; the generated code carries the
- * number. */
-#define NPRIO 4
-#define RQ_IDX(q, p) ((q) * NPRIO + (p))
-
-/* Guard: rq_lock[q] for the heads and tails of queue q. Move to the
- * CPU control block at milestone 4. */
-extern uint64_t rq_head[MAX_CPUS * NPRIO];
-extern uint64_t rq_tail[MAX_CPUS * NPRIO];
-/* Lock class rq, concurrency/LOCKORDER. */
-extern struct corelock rq_lock[MAX_CPUS];
+/* Heads, tails and the lock live in ccb[q] (scheduler/ccb.h); the
+ * generated code indexes heads and tails by q*NPRIO+p through RQ_HEAD
+ * and RQ_TAIL. Lock class rq, concurrency/LOCKORDER. */
 
 /* Lock held. Append t at level p of queue q. */
 void runqueue_insert(uint64_t q, uint64_t t, uint64_t p);

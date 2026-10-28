@@ -1348,12 +1348,13 @@ theorem pending_has_linker {s : Sys n} (h : Reach prog (init n) s) {r : Nat} {L 
 /-! ## Emitting C -/
 
 def ctx : Ctx where
-  global := fun g =>
-    if g = "state" then "thread_state"
-    else if g = "next" then "thread_wake_next"
-    else if g = "head" then "wake_head" else g
-  prim   := fun p => s!"{p}()"
-  cpu    := "cpu_id()"
+  global  := fun g => g
+  indexed := fun g i =>
+    if g = "state" then s!"threads[{i}].state"
+    else if g = "next" then s!"threads[{i}].wake_next"
+    else if g = "head" then s!"ccb[{i}].wake_head" else s!"{g}[{i}]"
+  prim    := fun p => s!"{p}()"
+  cpu     := "cpu_id()"
 
 def pushFn : Fn :=
   { name := "wakelist_push", params := "uint64_t t, uint64_t d", paramNames := ["t", "d"], body := push }

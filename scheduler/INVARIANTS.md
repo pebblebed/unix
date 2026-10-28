@@ -30,6 +30,12 @@ Run queue lock: the core lock on each CPU's run queue, lock class rq
 in concurrency/LOCKORDER. Taken by that CPU's scheduler, and by
 another CPU's idle thread when stealing.
 
+Idle thread: one per CPU, created from the boot context. Never on a
+run queue or wake list, never blocked; its state word stays RUNNING
+and it is run only when sched_pick finds nothing. The thread-table
+invariants' "RUNNING threads have one owner" hold with its CPU as the
+owner.
+
 Run queue: per CPU, a FIFO per priority level, heads and tails in the
 CPU's block (an array indexed by cpu * NPRIO + level until the CCB
 exists) and links in the thread. NPRIO is bound per architecture.
@@ -127,6 +133,14 @@ thread is never on two queues because it is on none while running.
 A runnable thread does not wait on one CPU's run queue while another
 CPU has been idle for longer than BALANCE_MAX. BALANCE_MAX is a
 constant chosen in this directory.
+
+Switches publish late. A thread switched away from is made RUNNABLE
+(enqueued) or BLOCKED only after the switch has completed, by the
+thread switched to, so a thread is never claimable while its stack is
+still in use. Between the two, ccb.current is written in the order
+that keeps "current names a thread, so it is RUNNING" true at every
+store (scheduler/sched.c, sched_finish). Proving this composition of
+the proved primitives is PLAN.md's proof 3c.
 
 Wake lists are drained. Every entry to the scheduler on a CPU drains
 that CPU's wake list onto its run queue before selecting, so a waking

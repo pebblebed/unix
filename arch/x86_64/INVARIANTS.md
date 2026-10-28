@@ -98,6 +98,20 @@ establishes is taken as an axiom by everything that runs after it.
     T stays symbolic until calibration. Writing 0 to the EOI register
     ends the current interrupt. Writing 0xFF to both 8259 data ports
     masks every legacy IRQ.
+  hal/ctx.S and hal/ctxinit.c. ctx_switch(save, new) stores the
+    caller's callee-saved registers and stack pointer at *save and
+    resumes the context whose stack pointer is new, which continues
+    after its own ctx_switch (or, for a fresh stack from
+    ctx_stack_init, enters thread_start(entry, arg) with the stack
+    16-byte aligned at the call). Interrupt state is untouched: the
+    scheduler calls it masked. This is the realisation of the HAL
+    "context switch" guarantee; S is its cost.
+  hal/entry.S, return path. After the dispatcher and before restoring
+    registers, entry.S calls sched_irq_exit with interrupts still
+    masked, on the interrupted context's stack; the scheduler may
+    switch away there and the interrupted context resumes later by
+    the same path. This is the realisation of "return from interrupt
+    honours need-resched" (arch/INVARIANTS.md).
   hal/trap.c. A registered handler for a vector runs on the
     interrupted context with interrupts masked, exactly once per
     delivery, with the frame entry.S built.

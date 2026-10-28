@@ -7,15 +7,14 @@
 #pragma once
 #include <stdint.h>
 #include "threads/thread.h"
+#include "scheduler/ccb.h"
 
 /* A link word that has been exchanged in but not yet written. Neither
  * a thread id nor 0. PENDING in wakelist.lean. */
 #define WAKE_LINK_PENDING (MAX_THREADS + 1)
 
-/* Guard: pushed with one atomic exchange by any CPU, drained with one
- * atomic exchange by the owning CPU. Moves to the CCB's remote-written
- * line at milestone 4. */
-extern uint64_t wake_head[MAX_CPUS];
+/* Heads live in ccb[c].wake_head (scheduler/ccb.h): pushed with one
+ * atomic exchange by any CPU, drained with one by the owning CPU. */
 
 /* Publish t, which the caller has just moved BLOCKED -> WAKING with
  * thread_wake, on CPU d's list. Lock-free and straight-line; call it

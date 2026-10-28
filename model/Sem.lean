@@ -44,10 +44,12 @@ join) are exactly the ones this model would wrongly validate; they
 need `fence`, and model/TSO.lean shows the model telling the two
 apart.
 
-The plan: port the proofs to model/TSO.lean (x86 total store order,
-operational, store buffers), starting with the first protocol that
-needs a fence; keep aarch64 and riscv on `Ctx.seqCst` until a weaker
-model exists. See PLAN.md, "Memory model".
+Where the protocol has no plain store, model/TSO.lean's
+`ReachT_storeFree` makes the transfer to x86 TSO a theorem; the core
+lock uses it. The rest is PLAN.md's "Memory model" item: a per-module
+port for lock-free protocols with plain stores, a data-race-freedom
+theorem for locked ones, and `Ctx.seqCst` for aarch64 and riscv until
+a weaker model exists.
 -/
 
 namespace Model

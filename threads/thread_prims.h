@@ -2,6 +2,7 @@
  * CPU control block exists there is one CPU. */
 #pragma once
 #include <stdint.h>
+#include "scheduler/ccb.h"
 
 static inline uint64_t cpu_id(void)
 {

@@ -9,7 +9,7 @@ kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 banner="Hello from Pebblebed UNIX"
 settle=3          # seconds to let the kernel boot before snapshotting
 deadline=20       # seconds before a case is abandoned
-min_ticks=5       # ticks expected within the settle time
+min_rounds=2      # rounds each kernel thread must report in the settle time
 
 # boot <cmdline> -> fills $serial and $vga
 boot() {
@@ -79,12 +79,15 @@ status=0
 echo "case: plain boot"
 fail=0
 boot "" || fail=1
-expect serial "banner"         grep -q "$banner" "$serial"
-expect serial "timer started"  grep -q "^timer: x2APIC" "$serial"
-expect serial "ticks arrive"   grep -qE "^tick [0-9]+$" "$serial"
-expect serial "keeps ticking"  sh -c "[ \$(grep -cE '^tick [0-9]+\$' '$serial') -ge $min_ticks ]"
-expect serial "no exception"   sh -c "! grep -q 'panic:' '$serial'"
-expect vga    "ticks visible"  vga_has "tick "
+expect serial "banner"           grep -q "$banner" "$serial"
+expect serial "scheduler up"     grep -q "^sched: cpu 0 idle is thread 1" "$serial"
+expect serial "timer started"    grep -q "^timer: x2APIC" "$serial"
+expect serial "thread A runs"    sh -c "[ \$(grep -c '^kthread A: round' '$serial') -ge $min_rounds ]"
+expect serial "thread B runs"    sh -c "[ \$(grep -c '^kthread B: round' '$serial') -ge $min_rounds ]"
+expect serial "A and B alternate" sh -c "grep '^kthread' '$serial' | awk '{print \$2}' | uniq | wc -l | awk '{exit !(\$1 >= 4)}'"
+expect serial "preemption, not yield" sh -c "! grep -q 'sched_yield' '$serial'"
+expect serial "no exception"     sh -c "! grep -q 'panic:' '$serial'"
+expect vga    "threads visible"  vga_has "kthread "
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
