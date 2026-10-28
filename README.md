@@ -37,6 +37,8 @@ Map of the source tree:
                          INVARIANTS.md follows
    PLAN.md               current goal, decisions, milestone status
    CLAUDE.md             reading order and rules for agents
+   HACKING.md            environment setup, build, the recipe for a
+                         proved module, traps already found
    Makefile              make, make run, make run-gui, make test
    mk/flags.mk           toolchain and flags shared by all Makefiles
    lakefile.toml         the Lean 4 package; see "Models and proofs"

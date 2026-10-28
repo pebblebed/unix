@@ -8,7 +8,12 @@ end to end.
 
 Status: milestones 1 to 3 done 2026-10-27; proofs 1 (core lock) and
 2 (thread conservation) done 2026-10-27; plan revised 2026-10-27
-(locks, printk, CPU control block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
+(locks, printk, CPU control block). NEXT: proof 3 (run queue and wake
+list, scheduler/, in model/Lang.lean; the intrusive queue with heads
+in the CCB and links in the thread, refining thread.lean's state
+machine), then milestone 4 (threads, run queue, context switch on the
+boot CPU). The kernel at HEAD boots, ticks, and links the proved
+intr, corelock and thread functions; only intr is called yet. Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
 made in a commit that changes its mark.
 
 

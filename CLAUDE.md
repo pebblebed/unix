@@ -1,7 +1,9 @@
 Read first, in this order: README.md (what this is, the tree, how
 proofs and C relate), INVARIANTS.md (system-wide guarantees and the
 form every INVARIANTS.md takes), PLAN.md (current goal, decisions,
-milestone status).
+milestone status, and the Status line that says what is next).
+Resuming on a fresh machine, or adding a proved module: HACKING.md
+(environment, `make test`, the module recipe, known traps).
 
 Before changing a directory, read its INVARIANTS.md. A change that
 weakens a Guarantee another file Relies on is a change to both files.
