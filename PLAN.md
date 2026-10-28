@@ -451,8 +451,9 @@ needs them.
       2026-10-28 in model/Tactics.lean (pc_cases, step_simp,
       step_halted, forall_upd/exists_upd/pair_upd/unique_upd),
       validated on threads/thread.lean (step theorem 203 -> 42 lines).
-      Still needed before 3c: threads as saved contexts and a
-      ctx_switch instruction in model/Sem.lean.
+      Threads as saved contexts and the switch/ctxinit instructions:
+      DONE 2026-10-28 in model/Sem.lean (Sys.ctx, checked by two
+      decide examples; every existing proof unchanged). 3c can start.
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
   9   Virtual memory and shootdown. Address spaces as memory objects

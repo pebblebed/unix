@@ -16,8 +16,19 @@ atomic actions. The emitted C uses acquire/release atomics; that this
 is enough for a given protocol is a per-module argument, stated where
 the module's `Ctx` picks the orders.
 
-What this model does *not* contain: preemption or migration (one
-thread per CPU, forever), interrupts (a stub is modelled as a CPU of
+Threads. A CPU runs one continuation at a time; others are saved
+contexts in `Sys.ctx`, a table by thread id of a pc and locals.
+`switch save load` stores the CPU's continuation as thread `save`'s
+and resumes thread `load`'s; `ctxinit t pc` prepares thread `t` to
+begin at `pc` with the current locals as its arguments. Locals are a
+thread's registers and stack and travel with it; per-CPU state is
+whatever the program keeps in memory indexed by `Expr.cpu`. This is
+what proof 3c (the scheduler loop) is written against; the switch
+instruction's C is `ctx_switch`, whose asm stays an axiom.
+
+What this model does *not* contain: preemption (a CPU runs its
+continuation until the program switches; a preemption point is a
+`choose`-guarded switch), interrupts (a stub is modelled as a CPU of
 its own when needed), and the memory hierarchy. Each module says what
 it relies on beyond the model.
 
@@ -109,9 +120,21 @@ def Cond.eval (c : Cpu) : Cond → Bool
   | .ne a b => a.eval c != b.eval c
   | .lt a b => decide (a.eval c < b.eval c)
 
+/-- A thread's saved continuation: where it resumes and with what
+locals. The locals are its registers and stack; the model keeps them
+whole rather than as memory. -/
+structure Ctxt where
+  pc : Nat
+  l  : String → Nat
+
 structure Sys (n : Nat) where
   g   : Store
   cpu : Fin n → Cpu
+  /-- Saved contexts by thread id. A thread not currently on a CPU
+  lives here; `switch` moves continuations between a CPU and this
+  table. Initially every slot is pc 0 with zero locals; a module's
+  invariant says which slots are prepared. -/
+  ctx : Nat → Ctxt
 
 /-- One instruction on one CPU; `v` is the environment's value for a
 `choose`. -/
@@ -137,15 +160,30 @@ def execInstr (g : Store) (c : Cpu) (v : Nat) : Instr → Store × Cpu
   | .label _    => (g, { c with pc := c.pc + 1 })
   | .prim _     => (g, { c with pc := c.pc + 1 })
   | .fence      => (g, { c with pc := c.pc + 1 })
+  -- switch and ctxinit are handled by `step`, which has the context
+  -- table; here they are no-ops so execInstr stays total.
+  | .switch _ _ => (g, { c with pc := c.pc + 1 })
+  | .ctxinit _ _ => (g, { c with pc := c.pc + 1 })
 
 /-- CPU `i` takes one step with environment value `v`. A CPU whose pc
 is off the end is halted and the system is unchanged. -/
 def step (prog : List Instr) (s : Sys n) (i : Fin n) (v : Nat) : Sys n :=
   match prog[(s.cpu i).pc]? with
   | none => s
+  | some (.switch save load) =>
+      let c := s.cpu i
+      let a := save.eval c
+      let b := load.eval c
+      let saved : Ctxt := { pc := c.pc + 1, l := c.l }
+      let ctx' := upd s.ctx a saved
+      { s with ctx := ctx', cpu := upd s.cpu i { c with pc := (ctx' b).pc, l := (ctx' b).l } }
+  | some (.ctxinit t pc0) =>
+      let c := s.cpu i
+      { s with ctx := upd s.ctx (t.eval c) { pc := pc0, l := c.l },
+               cpu := upd s.cpu i { c with pc := c.pc + 1 } }
   | some ins =>
       let r := execInstr s.g (s.cpu i) v ins
-      { g := r.1, cpu := upd s.cpu i r.2 }
+      { s with g := r.1, cpu := upd s.cpu i r.2 }
 
 /-- Reachable from `init` by any interleaving and any choices. -/
 inductive Reach (prog : List Instr) (init : Sys n) : Sys n → Prop
@@ -166,6 +204,25 @@ theorem Reach.inv {prog : List Instr} {init : Sys n} {P : Sys n → Prop}
 /-- The system in which every CPU starts at pc 0 with all state zero
 and its own index. -/
 def init (n : Nat) : Sys n :=
-  { g := fun _ _ => 0, cpu := fun i => { pc := 0, id := i.val, l := fun _ => 0 } }
+  { g := fun _ _ => 0, cpu := fun i => { pc := 0, id := i.val, l := fun _ => 0 },
+    ctx := fun _ => { pc := 0, l := fun _ => 0 } }
+
+/-! ### Contexts, checked
+
+CPU 0 prepares thread 1 to start at position 3, switches to it saving
+itself as thread 0, and lands at 3; its own continuation, position 2,
+is in slot 0. -/
+namespace CtxCheck
+def prog : List Instr :=
+  [ .ctxinit (.lit 1) 3,              -- 0
+    .switch (.lit 0) (.lit 1),        -- 1
+    .label "after-switch",            -- 2: thread 0 resumes here
+    .label "thread-1-starts",         -- 3
+    .switch (.lit 1) (.lit 0) ]       -- 4: back to thread 0
+def s2 : Sys 1 := step prog (step prog (init 1) 0 0) 0 0
+def s3 : Sys 1 := step prog (step prog s2 0 0) 0 0
+example : (s2.cpu 0).pc = 3 ∧ (s2.ctx 0).pc = 2 := by decide
+example : (s3.cpu 0).pc = 2 ∧ (s3.ctx 1).pc = 5 := by decide
+end CtxCheck
 
 end Model

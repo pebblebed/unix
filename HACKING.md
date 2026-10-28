@@ -131,6 +131,9 @@ Lean
   written `$x:ident`; a bare `$x` is a type error.
 - A macro argument of category `term` must come last: the term parser
   is greedy and swallows the following identifiers.
+- Write post-states and lemma statements as `{ s with ... }`, never as
+  a full `{ g := _, cpu := _ }` literal: a field added to `Sys` (as
+  `ctx` was) breaks every full literal and none of the `with` forms.
 - Imports go before the module docstring.
 - Inside `theorem Reach.inv`, `step` resolves to the constructor
   `Reach.step`; the constructor is `next` and the function is written

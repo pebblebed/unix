@@ -84,6 +84,15 @@ inductive Stmt where
   drains the store buffer in model/TSO.lean. Required wherever a
   protocol's argument needs store-then-load order across locations. -/
   | fence
+  /-- `ctx_switch(save, load)`: store this CPU's continuation (the next
+  pc and the locals) as thread `save`'s context, and continue as
+  thread `load`'s. The locals are the thread's registers and stack;
+  they travel with it. -/
+  | switch (save load : Expr)
+  /-- Prepare thread `t`'s context to begin at program position `pc`
+  with a copy of this CPU's current locals (the arguments). What
+  `ctx_stack_init` does for the stack. -/
+  | ctxinit (t : Expr) (pc : Nat)
   /-- A call to a modelled function: `text` is the C call as written
   (`"corelock_acquire(&rq_lock[cpu_id()])"`); `body` is the callee's
   statement, which the proofs see inlined. The module that writes a
@@ -113,6 +122,8 @@ inductive Instr where
   drains the store buffer in model/TSO.lean. Required wherever a
   protocol's argument needs store-then-load order across locations. -/
   | fence
+  | switch (save load : Expr)
+  | ctxinit (t : Expr) (pc : Nat)
   deriving Repr, DecidableEq
 
 /-- Flatten `s` to instructions starting at address `base`. -/
@@ -139,6 +150,8 @@ def compile : Stmt → Nat → List Instr
   | .label n, _ => [.label n]
   | .prim n, _ => [.prim n]
   | .fence, _ => [.fence]
+  | .switch a b, _ => [.switch a b]
+  | .ctxinit t pc, _ => [.ctxinit t pc]
   | .call _ body, base => compile body base
 
 /-! ## Printing
@@ -161,6 +174,12 @@ structure Ctx where
   Layout is the C header's business (static asserts there); the proofs
   see only name and index. -/
   indexed : String → String → String := fun name i => s!"{name}[{i}]"
+  /-- C for a context switch from thread `a` to thread `b`, and for
+  preparing thread `t`'s context at program position `pc`. The
+  defaults name the scheduler's primitives; a module whose contexts
+  are elsewhere overrides them. -/
+  switchC  : String → String → String := fun a b => s!"ctx_switch(&threads[{a}].rsp, threads[{b}].rsp);"
+  ctxinitC : String → Nat → String := fun t pc => s!"#error \"ctxinit {t} at {pc}: the module must say how a context is prepared\""
   /-- Memory orders for the atomics. -/
   loadOrder     : String := "__ATOMIC_ACQUIRE"
   storeOrder    : String := "__ATOMIC_RELEASE"
@@ -222,12 +241,14 @@ def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
   | .label n => [ind ++ s!"/* {n} */"]
   | .prim n => [ind ++ s!"{cx.prim n};"]
   | .fence => [ind ++ "__atomic_thread_fence(__ATOMIC_SEQ_CST);"]
+  | .switch a b => [ind ++ cx.switchC (a.toC cx) (b.toC cx)]
+  | .ctxinit t pc => [ind ++ cx.ctxinitC (t.toC cx) pc]
   | .call text _ => [ind ++ s!"{text};"]
 
 /-- Locals written by a statement, in first-write order, without
 duplicates and without the discard name. -/
 def Stmt.locals : Stmt → List String
-  | .skip | .store .. | .label _ | .prim _ | .fence => []
+  | .skip | .store .. | .label _ | .prim _ | .fence | .switch .. | .ctxinit .. => []
   -- the callee's locals are the callee's; a result variable is the
   -- caller's and must be assigned by the caller's text, see `Fn`.
   | .call .. => []

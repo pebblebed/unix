@@ -842,7 +842,7 @@ theorem LockInv.local {s : Sys n} (k : Fin n) (c' : Cpu) (g' : Store) (h : LockI
     (hg : ∀ q, g' "lk_owner" q = s.g "lk_owner" q ∧ g' "lk_next" q = s.g "lk_next" q)
     (hlk : LockCpu (s.g "lk_owner" (c'.l "q")) (s.g "lk_next" (c'.l "q")) c')
     (hhold : holding c' → holding (s.cpu k) ∧ c'.l "tk" = (s.cpu k).l "tk" ∧ c'.l "q" = (s.cpu k).l "q") :
-    LockInv { g := g', cpu := upd s.cpu k c' } := by
+    LockInv { s with g := g', cpu := upd s.cpu k c' } := by
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨fun q => ?_, fun c => ?_, fun c c'' hne hc hc'' hq => ?_⟩
   · show g' "lk_owner" q ≤ g' "lk_next" q
@@ -864,7 +864,7 @@ theorem LockInv.local {s : Sys n} (k : Fin n) (c' : Cpu) (g' : Store) (h : LockI
       exact h3 c c'' hne hc hc'' hq
 
 theorem Nxt_cpu {s : Sys n} {f : Fin n → Cpu} (a b : Nat) :
-    Nxt { g := s.g, cpu := f } a b ↔ Nxt s a b := Iff.rfl
+    Nxt { s with g := s.g, cpu := f } a b ↔ Nxt s a b := Iff.rfl
 
 /-- The FIFO facts survive a step that changes only CPU `k`, if `k`'s
 roles are unchanged. -/
@@ -1196,8 +1196,8 @@ theorem Inv.mk' {s : Sys n} (k : Fin n) (c' : Cpu) (g' : Store) (h : Inv s)
     (hroles : ∀ c, RoleOK g' (upd s.cpu k c' c))
     (hactO : ∀ τ, g' "state" τ = WAKING ∨ g' "state" τ = RUNNING → ∃ c, own (upd s.cpu k c' c) τ)
     (hownU : ∀ c c'' τ, own (upd s.cpu k c' c) τ → own (upd s.cpu k c' c'') τ → c = c'')
-    (hQ : ∃ Q, QOK { g := g', cpu := upd s.cpu k c' } Q) :
-    Inv { g := g', cpu := upd s.cpu k c' } :=
+    (hQ : ∃ Q, QOK { s with g := g', cpu := upd s.cpu k c' } Q) :
+    Inv { s with g := g', cpu := upd s.cpu k c' } :=
   ⟨ids_upd k c' h.ids hid, LockInv.local k c' g' h.lock hg hlk hhold, hroles, hactO, hownU, hQ⟩
 
 /-- The FIFO witness survives a step that changes only a state word,
@@ -1211,7 +1211,7 @@ theorem QOK.state_step {s : Sys n} {Q : Nat → List Nat} (k : Fin n) (c' : Cpu)
         (∃ i, τ ∈ Q i) ∨ ∃ c, popped (upd s.cpu k c' c) τ)
     (hownNQ : ∀ τ i, own c' τ → ¬ insDone c' τ → τ ∉ Q i)
     (hcpu : CpuOK s.g Q c') :
-    QOK { g := s.g.set "state" t0 v, cpu := upd s.cpu k c' } Q where
+    QOK { s with g := s.g.set "state" t0 v, cpu := upd s.cpu k c' } Q where
   chain := fun i => by
     show Chain (Nxt _) ((s.g.set "state" t0 v) "qhead" i) (Q i)
     simp only [Store.set_def]; simp

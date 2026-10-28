@@ -202,7 +202,7 @@ theorem J.local {s : Sys n} (k : Fin n) (c' : Cpu) (g' : Store) (h : J s)
     (hown : ∀ τ, owns c' τ ↔ owns (s.cpu k) τ)
     (hwak : ∀ τ, wakes c' τ ↔ wakes (s.cpu k) τ)
     (hc : curOK g' c') (hs : stOK c') :
-    J { g := g', cpu := upd s.cpu k c' } := by
+    J { s with g := g', cpu := upd s.cpu k c' } := by
   have hid' : ∀ c, c ≠ k → (s.cpu c).id ≠ (s.cpu k).id := by
     intro c hck heq; rw [h.ids, h.ids] at heq; exact hck (Fin.ext heq)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

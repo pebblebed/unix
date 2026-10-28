@@ -36,6 +36,7 @@ structure SysT (n : Nat) where
   g   : Store
   cpu : Fin n → Cpu
   buf : Fin n → Buf
+  ctx : Nat → Ctxt
 
 /-- What a CPU with buffer `b` sees at a location: its own newest
 buffered store there, else memory. -/
@@ -70,6 +71,8 @@ def execT (g : Store) (b : Buf) (c : Cpu) (v : Nat) : Instr → Store × Buf × 
       let i := r.eval c
       (g.set r.name i (e.eval c), [], { c with pc := c.pc + 1, l := upd c.l x (g r.name i) })
   | .fence      => (bufDrain g b, [], { c with pc := c.pc + 1 })
+  | .switch _ _ => (g, b, { c with pc := c.pc + 1 })     -- handled by stepT
+  | .ctxinit _ _ => (g, b, { c with pc := c.pc + 1 })
   | .choose x bound =>
       (g, b, { c with pc := c.pc + 1, l := upd c.l x (if v < bound.eval c then v else 0) })
   | .br cond ifFalse => (g, b, { c with pc := if cond.eval c then c.pc + 1 else ifFalse })
@@ -81,9 +84,19 @@ def execT (g : Store) (b : Buf) (c : Cpu) (v : Nat) : Instr → Store × Buf × 
 def stepT (prog : List Instr) (s : SysT n) (i : Fin n) (v : Nat) : SysT n :=
   match prog[(s.cpu i).pc]? with
   | none => s
+  | some (.switch save load) =>
+      let c := s.cpu i
+      let saved : Ctxt := { pc := c.pc + 1, l := c.l }
+      let ctx' := upd s.ctx (save.eval c) saved
+      let b := load.eval c
+      { s with ctx := ctx', cpu := upd s.cpu i { c with pc := (ctx' b).pc, l := (ctx' b).l } }
+  | some (.ctxinit t pc0) =>
+      let c := s.cpu i
+      { s with ctx := upd s.ctx (t.eval c) { pc := pc0, l := c.l },
+               cpu := upd s.cpu i { c with pc := c.pc + 1 } }
   | some ins =>
       let r := execT s.g (s.buf i) (s.cpu i) v ins
-      { g := r.1, buf := upd s.buf i r.2.1, cpu := upd s.cpu i r.2.2 }
+      { s with g := r.1, buf := upd s.buf i r.2.1, cpu := upd s.cpu i r.2.2 }
 
 /-- The oldest entry of CPU `i`'s buffer becomes visible. -/
 def flushT (s : SysT n) (i : Fin n) : SysT n :=
@@ -97,7 +110,8 @@ inductive ReachT (prog : List Instr) (init : SysT n) : SysT n → Prop
   | flush {s : SysT n} (i : Fin n) : ReachT prog init s → ReachT prog init (flushT s i)
 
 def initT (n : Nat) : SysT n :=
-  { g := fun _ _ => 0, cpu := fun i => { pc := 0, id := i.val, l := fun _ => 0 }, buf := fun _ => [] }
+  { g := fun _ _ => 0, cpu := fun i => { pc := 0, id := i.val, l := fun _ => 0 },
+    buf := fun _ => [], ctx := fun _ => { pc := 0, l := fun _ => 0 } }
 
 /-! ## The all-RMW reduction
 
@@ -119,7 +133,7 @@ module proves it of its `prog` by `decide`. -/
 def storeFree (prog : List Instr) : Bool := prog.all fun i => !i.isStore
 
 /-- A TSO state seen as an SC state: memory and CPUs, buffers dropped. -/
-def SysT.toSC (s : SysT n) : Sys n := { g := s.g, cpu := s.cpu }
+def SysT.toSC (s : SysT n) : Sys n := { g := s.g, cpu := s.cpu, ctx := s.ctx }
 
 @[simp] theorem bufRead_nil (g : Store) (name : String) (i : Nat) :
     bufRead [] g name i = g name i := by simp [bufRead]
@@ -138,8 +152,12 @@ theorem stepT_nil {prog : List Instr} (hp : storeFree prog = true) (s : SysT n) 
     have hst : ins.isStore = false := by
       have := List.all_eq_true.1 hp ins (List.mem_of_getElem? hins)
       simpa using this
-    simp only [stepT, step, SysT.toSC, hins, hb i, execT_nil hst]
-    exact ⟨by first | rfl | trivial, fun j => by simp [upd_apply, hb]⟩
+    cases ins with
+    | switch a b => simp [stepT, step, SysT.toSC, hins, hb]
+    | ctxinit t pc0 => simp [stepT, step, SysT.toSC, hins, hb]
+    | _ =>
+      simp only [stepT, step, SysT.toSC, hins, hb i, execT_nil hst]
+      exact ⟨by first | rfl | trivial, fun j => by simp [upd_apply, hb]⟩
 
 theorem flushT_nil (s : SysT n) (i : Fin n) (hb : s.buf i = []) : flushT s i = s := by
   simp [flushT, hb]

@@ -339,7 +339,7 @@ theorem Chain.unique_of_inv {s : Sys n} (h : Inv s) {r : Nat} {L L' : List Nat}
 theorem Succ_congr_at {s : Sys n} {k : Fin n} {c' : Cpu} {g' : Store} (a : Nat)
     (hnext : g' "next" a = s.g "next" a)
     (hlink : ∀ b, linkTo c' a b ↔ linkTo (s.cpu k) a b) (b : Nat) :
-    Succ { g := g', cpu := upd s.cpu k c' } a b ↔ Succ s a b := by
+    Succ { s with g := g', cpu := upd s.cpu k c' } a b ↔ Succ s a b := by
   have hl : (∃ c, linkTo (upd s.cpu k c' c) a b) ↔ (∃ c, linkTo (s.cpu c) a b) := by
     constructor
     · rintro ⟨c, hc⟩; by_cases hck : c = k
@@ -399,13 +399,13 @@ member, keeps `k`'s preparing role, and keeps members WAKING. -/
 theorem ListsOK.local {s : Sys n} {L : Lists n} (k : Fin n) (c' : Cpu) (g' : Store)
     (h : ListsOK s L)
     (hhead : ∀ d, g' "head" d = s.g "head" d)
-    (hsucc : ∀ a, L.mem a → ∀ b, Succ { g := g', cpu := upd s.cpu k c' } a b ↔ Succ s a b)
+    (hsucc : ∀ a, L.mem a → ∀ b, Succ { s with g := g', cpu := upd s.cpu k c' } a b ↔ Succ s a b)
     (hroot : droot c' = droot (s.cpu k))
     (hprepN : ∀ τ, L.mem τ → ¬ preparing c' τ)
     (hprepK : ∀ τ, preparing (s.cpu k) τ → preparing c' τ)
     (hstW : ∀ τ, L.mem τ → g' "state" τ = WAKING)
     (hstI : ∀ τ, g' "state" τ = WAKING → s.g "state" τ = WAKING ∨ preparing c' τ) :
-    ListsOK { g := g', cpu := upd s.cpu k c' } L where
+    ListsOK { s with g := g', cpu := upd s.cpu k c' } L where
   chH := fun d => by
     simp only [hhead]
     exact (h.chH d).congr_on fun a ha b => (hsucc a (Or.inl ⟨d, ha⟩) b).symm
@@ -625,8 +625,8 @@ theorem Inv.xchgPush {s : Sys n} (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 14
       · exact Or.inr ⟨c, hc⟩
   -- Succ is unchanged on members (none is t)
   have hsucc : ∀ a, L.mem a → ∀ b,
-      Succ { g := s.g.set "head" ((s.cpu k).l "d") ((s.cpu k).l "t"),
-             cpu := upd s.cpu k { s.cpu k with pc := 15, l := upd (s.cpu k).l "prev" (s.g "head" ((s.cpu k).l "d")) } } a b
+      Succ { s with g := s.g.set "head" ((s.cpu k).l "d") ((s.cpu k).l "t"),
+                    cpu := upd s.cpu k { s.cpu k with pc := 15, l := upd (s.cpu k).l "prev" (s.g "head" ((s.cpu k).l "d")) } } a b
       ↔ Succ s a b := by
     intro a ha b
     have hne : a ≠ (s.cpu k).l "t" := fun e => hnm (e ▸ ha)
@@ -723,8 +723,8 @@ theorem Inv.link {s : Sys n} (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 15) :
   have hprev : (s.cpu k).l "prev" ≠ PENDING := by have := PENDING_gt; omega
   -- Succ agrees everywhere: at t by the linker being k, elsewhere by inertia
   have hsucc : ∀ a b,
-      Succ { g := s.g.set "next" ((s.cpu k).l "t") ((s.cpu k).l "prev"),
-             cpu := upd s.cpu k { s.cpu k with pc := 16 } } a b ↔ Succ s a b := by
+      Succ { s with g := s.g.set "next" ((s.cpu k).l "t") ((s.cpu k).l "prev"),
+                    cpu := upd s.cpu k { s.cpu k with pc := 16 } } a b ↔ Succ s a b := by
     intro a b
     by_cases hat : a = (s.cpu k).l "t"
     · subst hat
@@ -783,8 +783,8 @@ theorem Inv.xchgDrain {s : Sys n} (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 1
   have hnext : ∀ τ, (s.g.set "head" (s.cpu k).id 0) "next" τ = s.g "next" τ := by
     intro τ; simp [Store.set_def]
   have hsucc : ∀ a b,
-      Succ { g := s.g.set "head" (s.cpu k).id 0,
-             cpu := upd s.cpu k { s.cpu k with pc := 19, l := upd (s.cpu k).l "cur" (s.g "head" (s.cpu k).id) } } a b
+      Succ { s with g := s.g.set "head" (s.cpu k).id 0,
+                    cpu := upd s.cpu k { s.cpu k with pc := 19, l := upd (s.cpu k).l "cur" (s.g "head" (s.cpu k).id) } } a b
       ↔ Succ s a b := by
     intro a b
     refine Succ_congr_at a (hnext a) (fun b => ?_) b
@@ -897,7 +897,7 @@ theorem Inv.drainOne {s : Sys n} (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 24
   have hnext : ∀ τ, (s.g.set "state" ((s.cpu k).l "cur") RUNNABLE) "next" τ = s.g "next" τ := by
     intro τ; simp [Store.set_def]
   have hsucc : ∀ a b,
-      Succ { g := s.g.set "state" ((s.cpu k).l "cur") RUNNABLE, cpu := upd s.cpu k { s.cpu k with pc := 25 } } a b
+      Succ { s with g := s.g.set "state" ((s.cpu k).l "cur") RUNNABLE, cpu := upd s.cpu k { s.cpu k with pc := 25 } } a b
       ↔ Succ s a b := by
     intro a b
     refine Succ_congr_at a (hnext a) (fun b => ?_) b
