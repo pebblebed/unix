@@ -74,11 +74,21 @@ and scheduler/runqueue.lean. The recipe:
    as a consequence of it (`Inv.mutex`, `J.ownU`).
 5. Prove preservation with one lemma per interesting instruction
    (take/serve; claim/release/wake/drain) and one `local` lemma for
-   steps that change only the stepping CPU. The step theorem splits
-   on the pc with `rcases (by omega : pc = 0 ∨ ... ∨ N ≤ pc)` and, in
-   each case, states the post-state explicitly:
-       have e : step prog s k v = { s with ... } := by simp [step, prog_eq, hp, execInstr, ...]
-       rw [e]; exact TheLemma k h hp
+   steps that change only the stepping CPU, built from
+   model/Tactics.lean's `forall_upd`, `exists_upd`, `pair_upd` and
+   `unique_upd` so no `by_cases c = k` is written by hand. The step
+   theorem is then one line per pc:
+       pc_cases (s.cpu k).pc : N with hp
+       · local_case hp            -- changes only this CPU
+       · by_cases hc : ...; · branch_case hp hc; · branch_case hp hc
+       · tstep hp; exact TheLemma k h hp
+       · step_halted prog prog_eq h (s.cpu k).pc
+   where `tstep` is `step_simp hp prog_eq with [the module's Ref
+   abbreviations]`, and `local_case`/`branch_case`/`finish_local` are
+   a dozen lines of module macro (threads/thread.lean is the model;
+   they need `set_option hygiene false in` to see the theorem's
+   variables). thread.lean's step theorem went from 195 lines to 45
+   this way.
 6. `Reach.inv` lifts it to every reachable state. Pin the axioms with
    `#guard_msgs in #print axioms`; a `sorry` shows up as `sorryAx`.
 7. A `Ctx` names the C spelling of each global and primitive; `Fn`
@@ -114,6 +124,13 @@ Traps already fallen into
 -------------------------
 
 Lean
+- A macro that mentions the theorem's own hypotheses (`k`, `h`, ...)
+  must be defined under `set_option hygiene false in`, or Lean renames
+  them to `k✝` and the macro fails with "unknown identifier".
+- In macro bodies, an identifier spliced into a simp list must be
+  written `$x:ident`; a bare `$x` is a type error.
+- A macro argument of category `term` must come last: the term parser
+  is greedy and swallows the following identifiers.
 - Imports go before the module docstring.
 - Inside `theorem Reach.inv`, `step` resolves to the constructor
   `Reach.step`; the constructor is `next` and the function is written

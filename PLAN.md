@@ -432,3 +432,54 @@ harness.
                            proof 4 lands with it.
 
 Milestones 1 to 3 need no new proofs.
+
+
+Beyond the MVP
+--------------
+
+The road to a shell, in the order each step produces something that
+runs. Proofs that change the model arrive at the step that first
+needs them.
+
+  6   Handoff and time. Tick stub wakes a per-CPU thread through the
+      pending flag and wake list; remote stub wake sends the
+      reschedule IPI. Timer calibration binds T; callouts give sleep.
+      Proof 4 (handoff).
+  7   Proof 3c and automation. The scheduler loop becomes a proved
+      program and sched.c is emitted. Preceded by the per-pc and
+      local-step automation every later module will reuse: DONE
+      2026-10-28 in model/Tactics.lean (pc_cases, step_simp,
+      step_halted, forall_upd/exists_upd/pair_upd/unique_upd),
+      validated on threads/thread.lean (step theorem 203 -> 42 lines).
+      Still needed before 3c: threads as saved contexts and a
+      ctx_switch instruction in model/Sem.lean.
+  8   Memory. Boot bump allocator over the multiboot map; page frame
+      allocator (proof: one owner per frame, freed once); slab.
+  9   Virtual memory and shootdown. Address spaces as memory objects
+      and mappings (see "Frame ownership"), page tables, copy-on-
+      write, the cross-call facility with the TLB flush as its first
+      handler. Forces the TSO work: the CPU-set join's fence, the
+      thread machine's TSO port, the cross-call protocol proof.
+  10  User mode. TSS and interrupt stacks, syscall/sysret with
+      copy-in/out as the trusted primitives, the first ring-3
+      instruction. Proof: every user pointer checked before use, over
+      the dispatch program's text.
+  11  Processes. clone as the one primitive, thread groups, exit and
+      wait with the parentage tree, exec via a static ELF loader, the
+      minimum of signals a libc needs.
+  12  The syscall surface for a static shell. ABI target decided
+      (x86_64, a named Linux version, static musl first); about
+      thirty calls, each checked by the differential harness against
+      real Linux.
+  13  Files and the console. A small VFS over a read-only initramfs,
+      devfs, a tty with line discipline over serial and keyboard (the
+      first device interrupt thread). The files/vm layer cycle is
+      settled here.
+  14  Boot to shell. init execs a static shell on the console; the
+      differential harness runs a scripted session on both kernels
+      and matches.
+
+Proof backlog alongside: DRF-for-TSO for locked structures; adaptive
+locks and lending once anything blocks on a lock; page allocator and
+address space invariants; the syscall pointer-check theorem; progress
+properties for the locks.

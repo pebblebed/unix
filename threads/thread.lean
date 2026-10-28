@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
 import model.Sem
+import model.Tactics
 
 /-!
 # threads/thread.lean
@@ -491,214 +492,83 @@ theorem J.drain {s : Sys n} (k : Fin n) (h : J s) (hp : (s.cpu k).pc = 20) :
     · subst hck; simp [upd_apply, stOK]
     · simpa [upd_apply, hck] using h.st c
 
-/-! ## Every step preserves J -/
+/-! ## Every step preserves J
 
-/-- The simp set that evaluates one step of `prog` at a known pc. -/
-macro "step_simp" hp:ident : tactic =>
-  `(tactic| simp [step, prog_eq, $hp:ident, execInstr, Expr.eval, Ref.eval, Cond.eval,
-                  stateOf, currentOf, Ref.at, Ref.scalar])
+Each pc is one line. `local_case` handles an instruction that changes
+only this CPU: it computes the post-state, applies `J.local`, and
+closes its obligations from the per-CPU facts. `branch_case` does the
+same after settling a conditional. The four transitions that change
+`state` name their lemma. The macros refer to the theorem's own `k`,
+`h`, `hcu` and `hsk`, hence `hygiene false`. -/
+
+set_option hygiene false in
+macro "finish_local " hp:ident : tactic =>
+  `(tactic| (refine J.local k _ _ h rfl ?_ ?_ ?_ ?_ ?_ ?_ <;>
+       first
+       | (intro _; rfl)
+       | (intro _ _; rfl)
+       | (intro τ; simp [Store.set_def]; done)
+       | (intro i hi; simp [Store.set_def, hi]; done)
+       | (intro τ; simp [owns, wakes, $hp:ident, upd_apply, *]; done)
+       | (unfold curOK; simp [Store.set_def]; done)
+       | (unfold curOK at hcu ⊢; simp [$hp:ident, Store.set_def] at hcu ⊢; exact hcu)
+       | (unfold stOK at hsk ⊢; simp [$hp:ident, upd_apply] at hsk ⊢; exact hsk)
+       | (simp [stOK, upd_apply]; done)))
+
+set_option hygiene false in
+macro "tstep " hp:ident : tactic =>
+  `(tactic| step_simp $hp prog_eq with [stateOf, currentOf])
+
+set_option hygiene false in
+macro "local_case " hp:ident : tactic =>
+  `(tactic| (tstep $hp; finish_local $hp))
+
+set_option hygiene false in
+macro "branch_case " hp:ident hc:ident : tactic =>
+  `(tactic| (tstep $hp; simp only [$hc:ident, beq_iff_eq, beq_self_eq_true,
+                                               ↓reduceIte, ite_true, ite_false]
+             finish_local $hp))
 
 theorem j_step (s : Sys n) (k : Fin n) (v : Nat) (h : J s) : J (step prog s k v) := by
   have hcu := h.cur k
   have hsk := h.st k
-  rcases (by omega : (s.cpu k).pc = 0 ∨ (s.cpu k).pc = 1 ∨ (s.cpu k).pc = 2 ∨ (s.cpu k).pc = 3 ∨
-      (s.cpu k).pc = 4 ∨ (s.cpu k).pc = 5 ∨ (s.cpu k).pc = 6 ∨ (s.cpu k).pc = 7 ∨ (s.cpu k).pc = 8 ∨
-      (s.cpu k).pc = 9 ∨ (s.cpu k).pc = 10 ∨ (s.cpu k).pc = 11 ∨ (s.cpu k).pc = 12 ∨
-      (s.cpu k).pc = 13 ∨ (s.cpu k).pc = 14 ∨ (s.cpu k).pc = 15 ∨ (s.cpu k).pc = 16 ∨
-      (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 18 ∨ (s.cpu k).pc = 19 ∨ (s.cpu k).pc = 20 ∨
-      (s.cpu k).pc = 21 ∨ (s.cpu k).pc = 22 ∨ 23 ≤ (s.cpu k).pc) with
-    hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp
-  · -- 0: br tt
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 1 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 1: choose t
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 2, l := upd (s.cpu k).l "t" (if v < NTHREADS then v else 0) } } := by step_simp hp <;> rfl
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 2: t = t + 1
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 3, l := upd (s.cpu k).l "t" ((s.cpu k).l "t" + 1) } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 3: choose op
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 4, l := upd (s.cpu k).l "op" (if v < 2 then v else 0) } } := by step_simp hp <;> rfl
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 4: branch on op
-    by_cases hop : (s.cpu k).l "op" = 0
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 5 } } := by step_simp hp; simp [hop]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp]
-      · intro τ; simp [wakes, hp]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 18 } } := by step_simp hp; simp [hop]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp]
-      · intro τ; simp [wakes, hp]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-  · -- 5: claim
-    by_cases h0 : s.g "state" ((s.cpu k).l "t") = RUNNABLE
-    · have e : step prog s k v = { s with g := s.g.set "state" ((s.cpu k).l "t") RUNNING, cpu := upd s.cpu k { s.cpu k with pc := 6, l := upd (s.cpu k).l "old" RUNNABLE } } := by step_simp hp; simp [h0]
-      rw [e]; exact J.claim k h hp h0
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 6, l := upd (s.cpu k).l "old" (s.g "state" ((s.cpu k).l "t")) } } := by step_simp hp; simp [h0]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp, upd_apply, h0]
-      · intro τ; simp [wakes, hp]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-  · -- 6: branch on the claim's result
-    by_cases hold : (s.cpu k).l "old" = RUNNABLE
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 7 } } := by step_simp hp; simp [hold]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp, hold]
-      · intro τ; simp [wakes, hp]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 17 } } := by step_simp hp; simp [hold]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp, hold]
-      · intro τ; simp [wakes, hp]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-  · -- 7: current = t
-    have e : step prog s k v = { s with g := s.g.set "current" (s.cpu k).id ((s.cpu k).l "t"), cpu := upd s.cpu k { s.cpu k with pc := 8 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun τ => by simp [Store.set_def]) (fun i hi => by simp [Store.set_def, hi]) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK; simp [Store.set_def]
-    · simp [stOK]
-  · -- 8: running
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 9 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 9: choose b
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 10, l := upd (s.cpu k).l "b" (if v < 2 then v else 0) } } := by step_simp hp <;> rfl
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 10: branch on b
-    by_cases hb : (s.cpu k).l "b" = 0
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 11 } } := by step_simp hp; simp [hb]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp]
-      · intro τ; simp [wakes, hp]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 13 } } := by step_simp hp; simp [hb]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp]
-      · intro τ; simp [wakes, hp]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-  · -- 11: st = RUNNABLE
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 12, l := upd (s.cpu k).l "st" RUNNABLE } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 12: jmp 14
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 14 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · unfold stOK at hsk ⊢; simp [hp] at hsk ⊢; exact hsk
-  · -- 13: st = BLOCKED
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 14, l := upd (s.cpu k).l "st" BLOCKED } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 14: current = 0
-    have e : step prog s k v = { s with g := s.g.set "current" (s.cpu k).id 0, cpu := upd s.cpu k { s.cpu k with pc := 15 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun τ => by simp [Store.set_def]) (fun i hi => by simp [Store.set_def, hi]) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK; simp [Store.set_def]
-    · unfold stOK at hsk ⊢; simp [hp] at hsk ⊢; exact hsk
-  · -- 15: state[t] = st
-    have e : step prog s k v = { s with g := s.g.set "state" ((s.cpu k).l "t") ((s.cpu k).l "st"), cpu := upd s.cpu k { s.cpu k with pc := 16 } } := by step_simp hp
-    rw [e]; exact J.release k h hp
-  · -- 16: jmp 17
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 17 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 17: jmp 22
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 22 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 18: wake
-    by_cases h2 : s.g "state" ((s.cpu k).l "t") = BLOCKED
-    · have e : step prog s k v = { s with g := s.g.set "state" ((s.cpu k).l "t") WAKING, cpu := upd s.cpu k { s.cpu k with pc := 19, l := upd (s.cpu k).l "old" BLOCKED } } := by step_simp hp; simp [h2]
-      rw [e]; exact J.wake k h hp h2
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 19, l := upd (s.cpu k).l "old" (s.g "state" ((s.cpu k).l "t")) } } := by step_simp hp; simp [h2]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp]
-      · intro τ; simp [wakes, hp, upd_apply, h2]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-  · -- 19: branch on the wake's result
-    by_cases hold : (s.cpu k).l "old" = BLOCKED
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 20 } } := by step_simp hp; simp [hold]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp]
-      · intro τ; simp [wakes, hp, hold]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-    · have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 22 } } := by step_simp hp; simp [hold]
-      rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-      · intro τ; simp [owns, hp]
-      · intro τ; simp [wakes, hp, hold]
-      · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-      · simp [stOK]
-  · -- 20: drained
-    have e : step prog s k v = { s with g := s.g.set "state" ((s.cpu k).l "t") RUNNABLE, cpu := upd s.cpu k { s.cpu k with pc := 21 } } := by step_simp hp
-    rw [e]; exact J.drain k h hp
-  · -- 21: jmp 22
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 22 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- 22: loop
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 0 } } := by step_simp hp
-    rw [e]; refine J.local k _ _ h rfl (fun _ => rfl) (fun _ _ => rfl) ?_ ?_ ?_ ?_
-    · intro τ; simp [owns, hp]
-    · intro τ; simp [wakes, hp]
-    · unfold curOK at hcu ⊢; simp [hp] at hcu ⊢; exact hcu
-    · simp [stOK]
-  · -- off the end
-    have hnone : prog[(s.cpu k).pc]? = none := by
-      rw [prog_eq]; apply List.getElem?_eq_none; simp; omega
-    simp only [step, hnone]; exact h
+  pc_cases (s.cpu k).pc : 23 with hp
+  · local_case hp                                  -- 0  br tt
+  · local_case hp                                  -- 1  choose t
+  · local_case hp                                  -- 2  t = t + 1
+  · local_case hp                                  -- 3  choose op
+  · by_cases hop : (s.cpu k).l "op" = 0             -- 4  branch on op
+    · branch_case hp hop
+    · branch_case hp hop
+  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = RUNNABLE   -- 5  claim
+    · tstep hp; simp only [h0, ite_true]; exact J.claim k h hp h0
+    · tstep hp; simp only [h0, ite_false]; finish_local hp
+  · by_cases hold : (s.cpu k).l "old" = RUNNABLE   -- 6  branch on the claim
+    · branch_case hp hold
+    · branch_case hp hold
+  · local_case hp                                  -- 7  current = t
+  · local_case hp                                  -- 8  running
+  · local_case hp                                  -- 9  choose b
+  · by_cases hb : (s.cpu k).l "b" = 0               -- 10 branch on b
+    · branch_case hp hb
+    · branch_case hp hb
+  · local_case hp                                  -- 11 st = RUNNABLE
+  · local_case hp                                  -- 12 jmp
+  · local_case hp                                  -- 13 st = BLOCKED
+  · local_case hp                                  -- 14 current = 0
+  · tstep hp; exact J.release k h hp   -- 15 state[t] = st
+  · local_case hp                                  -- 16 jmp
+  · local_case hp                                  -- 17 jmp
+  · by_cases h2 : s.g "state" ((s.cpu k).l "t") = BLOCKED    -- 18 wake
+    · tstep hp; simp only [h2, ite_true]; exact J.wake k h hp h2
+    · tstep hp; simp only [h2, ite_false]; finish_local hp
+  · by_cases hold : (s.cpu k).l "old" = BLOCKED    -- 19 branch on the wake
+    · branch_case hp hold
+    · branch_case hp hold
+  · tstep hp; exact J.drain k h hp     -- 20 drained
+  · local_case hp                                  -- 21 jmp
+  · local_case hp                                  -- 22 loop
+  · step_halted prog prog_eq h (s.cpu k).pc        -- off the end
 
 /-! ## The theorems -/
 
