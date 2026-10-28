@@ -18,6 +18,8 @@
 #include "time/tick.h"
 #include "scheduler/sched.h"
 #include "scheduler/ccb.h"
+#include "arch/x86_64/hal/smp.h"
+#include "threads/thread_prims.h"
 
 /* Divider 16 in apic.c. QEMU's APIC bus clock makes this a few ticks
  * a second; the real period is unknown until calibration exists. */
@@ -33,7 +35,8 @@ static void kthread_busy(void *arg)
     for (uint64_t round = 1;; round++) {
         for (volatile uint64_t spin = 0; spin < 10000000; spin++)
             ;
-        printk("kthread %s: round %lu, tick %lu\n", name, round, ticks_read());
+        printk("kthread %s: round %lu, tick %lu, cpu %lu\n",
+               name, round, ticks_read(), cpu_id());
     }
 }
 
@@ -69,6 +72,10 @@ static void selftest(const char *cmdline)
 
 void start_kernel(uint32_t magic, uint32_t info_phys)
 {
+    /* Descriptor tables and the per-CPU base first: everything from
+     * the console lock on reads cpu_id() through %gs. */
+    cpu_init_percpu(0);
+
     serial_init();
     vga_init();
     console_register(serial_putc);
@@ -78,9 +85,6 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     if (magic != MULTIBOOT_BOOTLOADER_MAGIC)
         printk("warning: multiboot magic %x, expected %x\n",
                magic, MULTIBOOT_BOOTLOADER_MAGIC);
-
-    gdt_init();
-    idt_init();
 
     const char *cmdline = boot_cmdline(magic, info_phys);
     printk("cmdline: \"%s\"\n", cmdline);
@@ -93,16 +97,12 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     printk("timer: x2APIC id %u, periodic, vector %u, count %u\n",
            apic_id(), VECTOR_TIMER, TIMER_INITIAL_COUNT);
 
-    thread_create("A", kthread_busy, "A", 1);
-    thread_create("B", kthread_busy, "B", 1);
+    intr_set(true);
+    smp_start();
 
-    /* The idle loop: mask, give the scheduler a chance, else wait.
-     * schedule() returns at once with nothing runnable; intr_wait is
-     * sti;hlt, and a tick latched during schedule wakes it
-     * (intr.lean, wait_no_window). */
-    for (;;) {
-        intr_disable();
-        schedule(SCHED_YIELD);
-        intr_wait();
-    }
+    static const char *const names[] = { "A", "B", "C", "D", "E", "F" };
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
+        thread_create(names[i], kthread_busy, (void *)names[i], 1);
+
+    sched_idle_loop();
 }

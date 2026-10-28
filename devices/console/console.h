@@ -13,3 +13,8 @@ _Bool console_register(console_putc_fn putc);
  * width (e.g. %016lx). Returns characters written. */
 int printk(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 int vprintk(const char *fmt, __builtin_va_list ap);
+
+/* printk without the console lock: for panic and the exception dump,
+ * which may run on a CPU that already holds it. Output may interleave
+ * with other CPUs'. Nowhere else. */
+int printk_nolock(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

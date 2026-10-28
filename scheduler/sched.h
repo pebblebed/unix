@@ -23,6 +23,9 @@ void schedule(uint64_t st);
 /* Give up the CPU to anything runnable; returns when run again. */
 void sched_yield(void);
 
+/* The idle loop: mask, schedule, wait. Never returns. */
+void sched_idle_loop(void) __attribute__((noreturn));
+
 /* The scheduler's share of the tick stub: slice accounting. */
 void sched_tick(void);
 

@@ -146,6 +146,7 @@ halt:
 /* --- Boot page tables and stack ------------------------------------- */
     .section .bss
     .align 4096
+    .globl boot_pml4
 boot_pml4: .skip 4096
 boot_pdpt: .skip 4096
 boot_pd:   .skip 4096

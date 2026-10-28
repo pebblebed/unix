@@ -31,7 +31,13 @@ returns to user mode, blocks in a named wait state, or exits.
 
 Owner: the single module or object responsible, at a given moment, for a
 piece of memory or a resource. Ownership can transfer; the transfer
-point must be written down at the interface where it happens.
+point must be written down at the interface where it happens. For a
+page frame the owner is a memory object (a file's page cache, a
+shared anonymous object, a process's private anonymous object), never
+an address space: a mapping is a counted reference to the object's
+page, as is a pin, and the object frees the frame when its count
+reaches zero. Shared text, MAP_SHARED and copy-on-write are many
+references to one owner. See vm/INVARIANTS.md when it exists.
 
 Bounded: finite, and given either as a constant or as a function of
 named quantities. "Eventually" and "finitely bounded" are not bounds.

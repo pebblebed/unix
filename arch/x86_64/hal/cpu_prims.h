@@ -90,3 +90,13 @@ static inline struct cpuid_regs cpuid(uint32_t leaf, uint32_t subleaf)
                       : "a"(leaf), "c"(subleaf));
     return r;
 }
+
+#define IA32_GS_BASE 0xC0000101u
+
+/* Make `block` this CPU's per-CPU base: %gs:0 reads its first word.
+ * Must follow any reload of the GS selector (gdt_init), which clears
+ * the base. */
+static inline void cpu_set_percpu_base(const void *block)
+{
+    wrmsr(IA32_GS_BASE, (uint64_t)block);
+}

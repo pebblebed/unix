@@ -1,0 +1,15 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+#pragma once
+#include <stdint.h>
+
+/* Bring up every other CPU: copy the trampoline, broadcast INIT and
+ * start-up IPIs, wait for arrivals. Boot CPU, with its timer running
+ * and interrupts unmasked (the waits are in ticks). */
+void smp_start(void);
+
+/* CPUs that have reached ap_start (plus the boot CPU). */
+uint64_t smp_online(void);
+
+/* Per-CPU setup every CPU does before it schedules: per-CPU base,
+ * descriptor tables, local APIC. */
+void cpu_init_percpu(uint64_t idx);

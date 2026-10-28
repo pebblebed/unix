@@ -5,8 +5,14 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "devices/console/console.h"
+#include "concurrency/corelock.h"
 
 #define MAX_CONSOLES 4
+
+/* One message at a time across CPUs. Lock class console,
+ * concurrency/LOCKORDER. Taken for the whole of one printk, so lines
+ * from different CPUs do not interleave characters. */
+static struct corelock console_lock = CORELOCK_INIT;
 
 static console_putc_fn consoles[MAX_CONSOLES];
 static unsigned nconsoles;
@@ -63,6 +69,17 @@ static int emit_unsigned(unsigned long long v, unsigned base,
 enum length { L_INT, L_LONG, L_LLONG, L_SIZE };
 
 int printk(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    corelock_acquire(&console_lock);
+    int n = vprintk(fmt, ap);
+    corelock_release(&console_lock);
+    va_end(ap);
+    return n;
+}
+
+int printk_nolock(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);

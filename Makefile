@@ -13,6 +13,8 @@ ARCH := x86_64
 
 OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/boot/start.o \
+        arch/$(ARCH)/boot/trampoline.o \
+        arch/$(ARCH)/hal/smp.o \
         arch/$(ARCH)/hal/entry.o \
         arch/$(ARCH)/hal/gdt.o \
         arch/$(ARCH)/hal/idt.o \

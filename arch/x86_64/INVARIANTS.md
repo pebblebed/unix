@@ -112,6 +112,20 @@ establishes is taken as an axiom by everything that runs after it.
     switch away there and the interrupted context resumes later by
     the same path. This is the realisation of "return from interrupt
     honours need-resched" (arch/INVARIANTS.md).
+  boot/trampoline.S and hal/smp.c. A start-up IPI with vector V begins
+    execution on the target at physical V << 12 in real mode. The
+    trampoline, copied there, takes the AP through protected and long
+    mode on the boot page tables, assigns it the next dense index by
+    one atomic increment, gives it a 16KB stack, and calls
+    ap_start(index) with interrupts masked. INIT then two start-up
+    IPIs to all-but-self start every other CPU the firmware left in
+    wait-for-SIPI (Intel SDM vol. 3, MP initialization). Delays are
+    in ticks of the boot CPU's timer.
+  Per-CPU base (hal/cpu_prims.h cpu_set_percpu_base,
+    threads/thread_prims.h cpu_id). Writing IA32_GS_BASE makes %gs:0
+    read the first word of the CPU control block; loading the GS
+    selector clears it, so the base is set after gdt_init. cpu_id() is
+    that word, this CPU's index.
   hal/trap.c. A registered handler for a vector runs on the
     interrupted context with interrupts masked, exactly once per
     delivery, with the frame entry.S built.

@@ -11,11 +11,15 @@ void panic(const char *fmt, ...)
 {
     va_list ap;
     intr_disable();
-    printk("panic: ");
+    /* Without the console lock: it may be held by the very context
+     * that faulted, and a panicking CPU must not spin. Lines may
+     * interleave with another CPU's output; acceptable here and in
+     * the exception dump, nowhere else. */
+    printk_nolock("panic: ");
     va_start(ap, fmt);
     vprintk(fmt, ap);
     va_end(ap);
-    printk("\n");
+    printk_nolock("\n");
     for (;;)
         hlt();
 }

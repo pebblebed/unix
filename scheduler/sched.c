@@ -23,6 +23,7 @@
 #include "arch/x86_64/hal/ctx.h"
 #include "devices/console/console.h"
 #include "lib/panic.h"
+#include "arch/x86_64/hal/smp.h"
 
 #define SLICE_TICKS 5          /* the timeslice, in ticks; T is still symbolic */
 
@@ -110,7 +111,16 @@ void schedule(uint64_t st)
     c->preempt_count++;
     uint64_t cur = c->current;
     wakelist_drain();
-    uint64_t next = sched_pick(cpu_id());
+    uint64_t self = cpu_id();
+    uint64_t next = sched_pick(self);
+    /* Steal: an idle CPU pulls from the others' queues, in order from
+     * its neighbour. One lock at a time; sched_pick(q) for q != self
+     * is the proved steal (runqueue.lean). */
+    if (next == 0 && cur == c->idle) {
+        uint64_t n = smp_online();
+        for (uint64_t i = 1; i < n && next == 0; i++)
+            next = sched_pick((self + i) % n);
+    }
     if (next == 0) {
         if (cur == c->idle || st == SCHED_YIELD) {
             c->need_resched = 0;
@@ -129,6 +139,18 @@ void schedule(uint64_t st)
     sched_finish();                          /* back: publish whoever we came from */
     c = me();
     c->preempt_count--;
+}
+
+void sched_idle_loop(void)
+{
+    /* Mask, give the scheduler a chance, else wait. schedule() returns
+     * at once with nothing runnable; intr_wait is sti;hlt, and a tick
+     * latched during schedule wakes it (intr.lean, wait_no_window). */
+    for (;;) {
+        intr_disable();
+        schedule(SCHED_YIELD);
+        intr_wait();
+    }
 }
 
 void sched_yield(void)

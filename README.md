@@ -58,7 +58,9 @@ Map of the source tree:
         boot/
           boot.S         multiboot entry, long mode, boot page tables
           kernel.ld      link layout; layout.h is its C twin
-          start.c        first C: consoles up, banner, halt
+          start.c        first C: per-CPU base, consoles, scheduler,
+                         timer, bring up the other CPUs, idle
+          trampoline.S   where an application processor starts
         hal/
           intr.lean      model, proofs and printer for intr.c
           intr.c         generated from intr.lean; do not edit
@@ -72,6 +74,7 @@ Map of the source tree:
           trap.c         dispatch; exceptions panic with a dump
           apic.c         x2APIC: timer, EOI, spurious vector
           ctx.S          context switch; ctxinit.c lays out a new stack
+          smp.c          secondary CPU bring-up; INIT/SIPI, per-CPU init
           Makefile       proves, emits, compiles, in that order
       aarch64/
       riscv/
@@ -143,7 +146,8 @@ and elan for Lean (the version in lean-toolchain). Then:
     make run-gui    # the same with the text-mode display shown
     make run APPEND=selftest=div0   # kernel command line, e.g. a self-test
 
-x86_64 only for now, under QEMU's TCG; nothing has run on hardware.
+x86_64 only for now, under QEMU's TCG with four CPUs; nothing has run
+on hardware. SMP=1 make run boots one.
 
 
 Models and proofs

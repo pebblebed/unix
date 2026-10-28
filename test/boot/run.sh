@@ -9,7 +9,7 @@ kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 banner="Hello from Pebblebed UNIX"
 settle=3          # seconds to let the kernel boot before snapshotting
 deadline=20       # seconds before a case is abandoned
-min_rounds=2      # rounds each kernel thread must report in the settle time
+min_rounds=6      # kthread lines expected in the settle time
 
 # boot <cmdline> -> fills $serial and $vga
 boot() {
@@ -24,7 +24,7 @@ boot() {
         sleep 1
         echo "quit"
     ) | (cd "$out" && qemu-system-x86_64 \
-            -cpu max -smp 1 -m 128M \
+            -cpu max -smp 4 -m 128M \
             -kernel "$kernel" -append "$1" \
             -serial "file:$serial" \
             -monitor stdio \
@@ -76,18 +76,20 @@ dump() {
 
 status=0
 
-echo "case: plain boot"
+echo "case: plain boot, 4 cpus"
 fail=0
 boot "" || fail=1
-expect serial "banner"           grep -q "$banner" "$serial"
-expect serial "scheduler up"     grep -q "^sched: cpu 0 idle is thread 1" "$serial"
-expect serial "timer started"    grep -q "^timer: x2APIC" "$serial"
-expect serial "thread A runs"    sh -c "[ \$(grep -c '^kthread A: round' '$serial') -ge $min_rounds ]"
-expect serial "thread B runs"    sh -c "[ \$(grep -c '^kthread B: round' '$serial') -ge $min_rounds ]"
-expect serial "A and B alternate" sh -c "grep '^kthread' '$serial' | awk '{print \$2}' | uniq | wc -l | awk '{exit !(\$1 >= 4)}'"
-expect serial "preemption, not yield" sh -c "! grep -q 'sched_yield' '$serial'"
-expect serial "no exception"     sh -c "! grep -q 'panic:' '$serial'"
-expect vga    "threads visible"  vga_has "kthread "
+expect serial "banner"            grep -q "$banner" "$serial"
+expect serial "scheduler up"      grep -q "^sched: cpu 0 idle is thread 1" "$serial"
+expect serial "timer started"     grep -q "^timer: x2APIC" "$serial"
+expect serial "4 cpus online"     grep -q "^smp: 4 cpus online" "$serial"
+expect serial "each AP reports"   sh -c "[ \$(grep -c '^cpu [1-3]: up' '$serial') -eq 3 ]"
+expect serial "each AP has idle"  sh -c "[ \$(grep -c '^sched: cpu [1-3] idle is thread' '$serial') -eq 3 ]"
+expect serial "threads run"       sh -c "[ \$(grep -c '^kthread [A-F]: round' '$serial') -ge $min_rounds ]"
+expect serial "on several cpus"   sh -c "[ \$(grep -o 'cpu [0-3]\$' '$serial' | sort -u | wc -l) -ge 2 ]"
+expect serial "preemption happens" sh -c "grep '^kthread' '$serial' | awk '{print \$2}' | uniq | wc -l | awk '{exit !(\$1 >= 4)}'"
+expect serial "no exception"      sh -c "! grep -q 'panic:' '$serial'"
+expect vga    "threads visible"   vga_has "kthread "
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 

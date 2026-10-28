@@ -12,6 +12,7 @@ locks only in later layers, or in the same layer at a higher rank.
   threads
   scheduler
   time
+  devices
   concurrency
   arch
 
@@ -27,6 +28,14 @@ Classes, one per line:
                                             heads, tails and the links
                                             of the threads on it
                                             (scheduler/runqueue.lean)
+  devices    0     core  CONSOLE_MAX  console  the console multiplexer,
+                                            held for the whole of one
+                                            printk so lines from
+                                            different CPUs do not
+                                            interleave; never taken
+                                            by a stub, and panic
+                                            prints without it
+                                            (devices/console/printk.c)
 
 SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
 (section_bounded); CORE_MAX must be at least that, in instructions,

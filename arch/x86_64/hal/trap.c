@@ -33,14 +33,15 @@ static const char *const exception_name[32] = {
 
 void trap_frame_print(const struct trap_frame *f)
 {
-    printk("rip=%016lx cs=%04lx rflags=%08lx\n", f->rip, f->cs, f->rflags);
-    printk("rsp=%016lx ss=%04lx error=%lx\n", f->rsp, f->ss, f->error);
-    printk("rax=%016lx rbx=%016lx rcx=%016lx\n", f->rax, f->rbx, f->rcx);
-    printk("rdx=%016lx rsi=%016lx rdi=%016lx\n", f->rdx, f->rsi, f->rdi);
-    printk("rbp=%016lx r8 =%016lx r9 =%016lx\n", f->rbp, f->r8, f->r9);
-    printk("r10=%016lx r11=%016lx r12=%016lx\n", f->r10, f->r11, f->r12);
-    printk("r13=%016lx r14=%016lx r15=%016lx\n", f->r13, f->r14, f->r15);
-    printk("cr2=%016lx cr3=%016lx\n", read_cr2(), read_cr3());
+    /* Unlocked: see printk_nolock. */
+    printk_nolock("rip=%016lx cs=%04lx rflags=%08lx\n", f->rip, f->cs, f->rflags);
+    printk_nolock("rsp=%016lx ss=%04lx error=%lx\n", f->rsp, f->ss, f->error);
+    printk_nolock("rax=%016lx rbx=%016lx rcx=%016lx\n", f->rax, f->rbx, f->rcx);
+    printk_nolock("rdx=%016lx rsi=%016lx rdi=%016lx\n", f->rdx, f->rsi, f->rdi);
+    printk_nolock("rbp=%016lx r8 =%016lx r9 =%016lx\n", f->rbp, f->r8, f->r9);
+    printk_nolock("r10=%016lx r11=%016lx r12=%016lx\n", f->r10, f->r11, f->r12);
+    printk_nolock("r13=%016lx r14=%016lx r15=%016lx\n", f->r13, f->r14, f->r15);
+    printk_nolock("cr2=%016lx cr3=%016lx\n", read_cr2(), read_cr3());
 }
 
 static intr_handler_fn handlers[NVECTORS];
@@ -59,7 +60,7 @@ void intr_dispatch(struct trap_frame *f)
     }
     if (f->vector < FIRST_EXTERNAL) {
         const char *name = exception_name[f->vector];
-        printk("\npanic: exception %lu (%s)\n", f->vector,
+        printk_nolock("\npanic: exception %lu (%s)\n", f->vector,
                name ? name : "reserved");
         trap_frame_print(f);
         panic("unhandled exception");

@@ -25,7 +25,8 @@ void intr_register(unsigned vector, intr_handler_fn fn);
 
 /* Build and load the GDT and IDT on this CPU. */
 void gdt_init(void);
-void idt_init(void);
+void idt_init(void);        /* build and load; boot CPU */
+void idt_load(void);        /* load the built table; each CPU */
 
 /* Print a frame, one register per column, via printk. */
 void trap_frame_print(const struct trap_frame *f);

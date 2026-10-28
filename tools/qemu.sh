@@ -4,7 +4,7 @@
 set -eu
 kernel=$1; shift
 exec qemu-system-x86_64 \
-    -cpu max -smp 1 -m 128M \
+    -cpu max -smp "${SMP:-4}" -m 128M \
     -kernel "$kernel" \
     -serial mon:stdio \
     -no-reboot \

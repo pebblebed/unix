@@ -12,13 +12,15 @@
 
 struct ccb {
     /* Line 0: owner-written, hot. */
-    _Alignas(CACHE_LINE) uint64_t current;   /* thread running here; 0 none */
+    _Alignas(CACHE_LINE) uint64_t id;        /* this CPU's index; at offset 0 for cpu_id() */
+    uint64_t current;                        /* thread running here; 0 none */
     uint64_t preempt_count;                  /* > 0: no preemption */
     uint64_t need_resched;                   /* set by the tick; read on irq exit */
     uint64_t ticks;                          /* this CPU's ticks */
     uint64_t slice;                          /* ticks left in current's slice */
     uint64_t idle;                           /* this CPU's idle thread */
     uint64_t prev, prev_state, next;         /* the switch in progress; sched.c */
+    uint64_t apic_id;                        /* hardware id, for IPIs */
 
     /* Line 1: remote-written. */
     _Alignas(CACHE_LINE) uint64_t wake_head; /* wakelist.lean */
@@ -38,5 +40,6 @@ struct ccb {
 extern struct ccb ccb[MAX_CPUS];
 
 _Static_assert(sizeof(struct ccb) % CACHE_LINE == 0, "ccb is whole lines");
+_Static_assert(__builtin_offsetof(struct ccb, id) == 0, "cpu_id reads gs:0");
 _Static_assert(__builtin_offsetof(struct ccb, wake_head) == CACHE_LINE, "remote line");
 _Static_assert(__builtin_offsetof(struct ccb, rq_lock) == 2 * CACHE_LINE, "rq line");

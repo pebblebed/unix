@@ -37,10 +37,15 @@ static void set_gate(unsigned vec, uint64_t handler)
     };
 }
 
+void idt_load(void)
+{
+    struct desc_ptr p = { .limit = sizeof idt - 1, .base = (uint64_t)idt };
+    lidt(&p);
+}
+
 void idt_init(void)
 {
     for (unsigned v = 0; v < NVECTORS; v++)
         set_gate(v, intr_stubs[v]);
-    struct desc_ptr p = { .limit = sizeof idt - 1, .base = (uint64_t)idt };
-    lidt(&p);
+    idt_load();
 }

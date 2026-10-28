@@ -5,15 +5,17 @@
 #include "time/tick.h"
 #include "scheduler/sched.h"
 
-static volatile uint64_t ticks;
+/* One count across all CPUs (each CPU's own is in its CCB). RMW, so
+ * CPUs do not lose each other's increments. */
+static uint64_t ticks;
 
 void tick_stub(void)
 {
-    ticks++;
+    __atomic_fetch_add(&ticks, 1, __ATOMIC_RELAXED);
     sched_tick();
 }
 
 uint64_t ticks_read(void)
 {
-    return ticks;
+    return __atomic_load_n(&ticks, __ATOMIC_RELAXED);
 }

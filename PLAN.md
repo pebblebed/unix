@@ -6,16 +6,16 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: milestones 1 to 4 done (1 to 3 on 2026-10-27, 4 on
-2026-10-28); proofs 1 (core lock), 2 (thread conservation), 3a (wake
-list) and 3b (run queue) done; the model has SC and x86-TSO semantics
-with the all-RMW reduction applied to the core lock. NEXT: milestone 5
-(all cores): the AP trampoline, SIPI broadcast, per-CPU GS base so
-cpu_id() is real, per-CPU timer and idle thread, printk under the core
-lock, four CPUs in the QEMU runner and harness. The kernel at HEAD
-boots, runs two preempted kernel threads on the boot CPU through the
-proved thread, wake-list and run-queue code, and halts in idle between
-ticks. Update this line and the
+Status: milestones 1 to 5 done (1 to 3 on 2026-10-27, 4 and 5 on
+2026-10-28): the MVP boots four CPUs under QEMU, each to the
+scheduler's idle loop with its own APIC timer, and runs preempted
+kernel threads across them through the proved thread, wake-list and
+run-queue code. Proofs 1, 2, 3a, 3b done; the model has SC and
+x86-TSO semantics with the all-RMW reduction applied to the core lock.
+NEXT: milestone 6, the stub-to-thread handoff (a per-CPU thread woken
+from the tick stub through the pending flag and wake list, with the
+remote-wake IPI), timer calibration so T is bound, and callouts; then
+the post-MVP road in "Beyond the MVP". Update this line and the
 milestone table as work lands. Decisions below are marked decided or
 open; an open decision is made in a commit that changes its mark.
 
@@ -315,6 +315,18 @@ riscv: no weak-memory model yet; until one exists their builds emit
 `Ctx.seqCst` for every proved module and claim no latency bound; each
 arch INVARIANTS.md says so.
 
+Frame ownership (vm). DECIDED (2026-10-28): a frame is owned by
+exactly one memory object (file page cache, shared anonymous object,
+or a process's private anonymous object); address spaces hold
+mappings, which are counted references, as are pins; the object
+frees the frame at count zero. A mapping's reference is dropped only
+after its shootdown completes. A frame mapped writable has exactly
+one mapping reference, which is what distinguishes copy-on-write's
+shared-read state from its private-write state by count alone. vm/
+and memory_management/ state this when written: the allocator sees
+frames as free or owned by one object; vm guarantees no PTE or TLB
+reaches a frame without a reference holding it.
+
 Cross-calls. DECIDED (2026-10-27): synchronous only, request on the
 initiator's stack, per-CPU mailbox on the CCB's remote-written line,
 acknowledgement counter. The initiator polls its own mailbox while
@@ -410,9 +422,11 @@ harness.
                            Two busy kernel threads at one
                            priority alternate by timeslice; the
                            harness checks the alternation.
-  5  All cores             SIPI broadcast, trampoline, per-CPU    todo
+  5  All cores             SIPI broadcast, trampoline, per-CPU    done
                            GS base, timer and idle thread; the
-                           success criterion above passes.
+                           success criterion above passes. Six
+                           kernel threads run across four CPUs by
+                           stealing; printk is under the core lock.
   6  Stretch: handoff      Per-CPU kernel thread woken from the   todo
                            tick stub via the pending flag;
                            proof 4 lands with it.
