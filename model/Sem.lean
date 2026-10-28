@@ -19,6 +19,35 @@ What this model does *not* contain: preemption or migration (one
 thread per CPU, forever), interrupts (a stub is modelled as a CPU of
 its own when needed), and the memory hierarchy. Each module says what
 it relies on beyond the model.
+
+## Memory model
+
+This semantics is sequentially consistent. No real multiprocessor is.
+x86 is total store order: a CPU's stores wait in a buffer, and a later
+load from a different address can complete before an earlier store is
+visible to anyone else. aarch64 and riscv are weaker still. The
+emitted C uses acquire loads, release stores and acq_rel
+read-modify-writes, which under C11 are not sequentially consistent
+either.
+
+So a theorem proved here is a theorem about the protocol under SC. It
+transfers to the emitted code only by a further argument, which is
+currently made in prose in each module's assumption paragraph and is
+not formalised. For every module proved so far the argument has one
+shape: the protocol's invariant rests on read-modify-writes to single
+locations, and per-location coherence plus the atomicity of RMWs hold
+on every machine and at every C11 order; the acquire/release
+annotations then carry the data each protocol publishes. Protocols
+whose correctness needs a store to be visible before a later load of
+a *different* location (Dekker, Peterson, the TLB-shootdown CPU-set
+join) are exactly the ones this model would wrongly validate; they
+need `fence`, and model/TSO.lean shows the model telling the two
+apart.
+
+The plan: port the proofs to model/TSO.lean (x86 total store order,
+operational, store buffers), starting with the first protocol that
+needs a fence; keep aarch64 and riscv on `Ctx.seqCst` until a weaker
+model exists. See PLAN.md, "Memory model".
 -/
 
 namespace Model
@@ -104,6 +133,7 @@ def execInstr (g : Store) (c : Cpu) (v : Nat) : Instr → Store × Cpu
   | .jmp t      => (g, { c with pc := t })
   | .label _    => (g, { c with pc := c.pc + 1 })
   | .prim _     => (g, { c with pc := c.pc + 1 })
+  | .fence      => (g, { c with pc := c.pc + 1 })
 
 /-- CPU `i` takes one step with environment value `v`. A CPU whose pc
 is off the end is halted and the system is unchanged. -/

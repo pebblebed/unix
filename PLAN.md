@@ -218,6 +218,12 @@ Proofs, in order
    The sti;hlt half is done (intr.lean, wait_no_window, milestone 3);
    the queue half waits for the run queue.
 
+Model: port the existing proofs from SC to model/TSO.lean (store
+buffers), starting with the shootdown protocol since it is the first
+that needs a fence; the RMW-centred proofs should carry over because
+their invariants never read through the buffer. Later: a
+release/acquire model for aarch64 and riscv.
+
 After the MVP, which has no blocking: the adaptive lock and the
 priority-lending invariant (effective priority is maintained at every
 step and the scheduler dispatches on it), and the static rank-order
@@ -274,6 +280,22 @@ direction holds no lock. Settled before files/ or vm/ take a lock.
 Wait queues. OPEN: one turnstile per blocked-on lock, or a wait queue
 embedded in each adaptive lock. Shapes the run queue and lending
 proofs. Settled with the first adaptive lock, after the MVP.
+
+Memory model. DECIDED (2026-10-28): the protocol proofs are against
+the sequentially consistent semantics in model/Sem.lean and the C is
+emitted with acquire/release atomics; the step between is argued in
+each module's assumption paragraph, not formalised. The argument is
+the same for every module so far: single-location RMWs, per-location
+coherence, RMW atomicity, no store-then-load reasoning across
+locations. model/TSO.lean is an operational x86 total-store-order
+semantics with store buffers and a `fence`; its store-buffering
+litmus is reachable there and proved unreachable under SC, so the
+models demonstrably differ. NEXT for the model: port the proofs to
+TSO, beginning with the first protocol that needs a fence (the TLB
+shootdown's CPU-set join). aarch64 and riscv: no weak-memory model
+yet; until one exists their builds emit `Ctx.seqCst` (every atomic at
+seq_cst) for every proved module, and no latency bound is claimed
+there. Each arch INVARIANTS.md says so.
 
 Cross-calls. DECIDED (2026-10-27): synchronous only, request on the
 initiator's stack, per-CPU mailbox on the CCB's remote-written line,

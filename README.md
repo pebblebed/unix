@@ -44,8 +44,11 @@ Map of the source tree:
    lakefile.toml         the Lean 4 package; see "Models and proofs"
    lean-toolchain
    model/                the shared C subset: Lang.lean (syntax,
-                         flat form, printer), Sem.lean (n-CPU
-                         interleaving semantics, invariant method)
+                         flat form, printer), Sem.lean (n-CPU SC
+                         interleaving semantics, invariant method),
+                         TSO.lean (x86 store-buffer semantics; the
+                         store-buffering litmus), Chain.lean (linked
+                         lists over a link word)
    arch/
       INVARIANTS.md      the HAL contract every architecture meets
       x86_64/

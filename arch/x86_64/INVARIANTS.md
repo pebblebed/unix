@@ -13,6 +13,16 @@ chosen it is recorded here, with how it was obtained.
   TIMER_SLOP     unbound
   COUNTER_SKEW   unbound
 
+Memory model. x86 is total store order: stores may be delayed in a
+per-CPU buffer past later loads of other locations; locked
+instructions and MFENCE drain it. model/TSO.lean is this model,
+operationally. The protocol proofs are currently against the SC
+semantics (model/Sem.lean) with a prose argument per module; the
+emitted acquire/release atomics are free on x86 (plain MOV loads and
+stores, LOCK-prefixed RMWs). Porting the proofs to TSO is PLAN.md's
+"Memory model" item. Any protocol needing store-then-load order
+across locations emits `fence` (MFENCE).
+
 Cross-call handlers (may run in a stub; each bounded, lock-free, and
 initiating no cross-call): none yet. The TLB flush and the stop are
 first, when written.

@@ -78,6 +78,11 @@ inductive Stmt where
   | label (name : String)
   /-- A call to an opaque primitive with no effect on modelled state. -/
   | prim (name : String)
+  /-- `__atomic_thread_fence(__ATOMIC_SEQ_CST)`: orders this CPU's
+  earlier stores before its later loads. A no-op in the SC semantics;
+  drains the store buffer in model/TSO.lean. Required wherever a
+  protocol's argument needs store-then-load order across locations. -/
+  | fence
   /-- A call to a modelled function: `text` is the C call as written
   (`"corelock_acquire(&rq_lock[cpu_id()])"`); `body` is the callee's
   statement, which the proofs see inlined. The module that writes a
@@ -102,6 +107,11 @@ inductive Instr where
   | jmp (target : Nat)
   | label (name : String)
   | prim (name : String)
+  /-- `__atomic_thread_fence(__ATOMIC_SEQ_CST)`: orders this CPU's
+  earlier stores before its later loads. A no-op in the SC semantics;
+  drains the store buffer in model/TSO.lean. Required wherever a
+  protocol's argument needs store-then-load order across locations. -/
+  | fence
   deriving Repr, DecidableEq
 
 /-- Flatten `s` to instructions starting at address `base`. -/
@@ -127,6 +137,7 @@ def compile : Stmt → Nat → List Instr
       [.br c (base + 1 + cb.length + 1)] ++ cb ++ [.jmp base]
   | .label n, _ => [.label n]
   | .prim n, _ => [.prim n]
+  | .fence, _ => [.fence]
   | .call _ body, base => compile body base
 
 /-! ## Printing
@@ -149,6 +160,15 @@ structure Ctx where
   fetchAddOrder : String := "__ATOMIC_ACQ_REL"
   casOrder      : String := "__ATOMIC_ACQ_REL"
   xchgOrder     : String := "__ATOMIC_ACQ_REL"
+
+/-- The same context with every atomic at `__ATOMIC_SEQ_CST`: the
+policy knob for an architecture on which a module's protocol has not
+been argued sound under the weaker orders. See model/Sem.lean,
+"Memory model", and the arch INVARIANTS files. -/
+def Ctx.seqCst (cx : Ctx) : Ctx :=
+  { cx with loadOrder := "__ATOMIC_SEQ_CST", storeOrder := "__ATOMIC_SEQ_CST",
+            fetchAddOrder := "__ATOMIC_SEQ_CST", casOrder := "__ATOMIC_SEQ_CST",
+            xchgOrder := "__ATOMIC_SEQ_CST" }
 
 def Expr.toC (cx : Ctx) : Expr → String
   | .lit n   => toString n
@@ -194,12 +214,13 @@ def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
       [ind ++ s!"while ({c.toC cx}) \{"] ++ body.toC cx (ind ++ "    ") ++ [ind ++ "}"]
   | .label n => [ind ++ s!"/* {n} */"]
   | .prim n => [ind ++ s!"{cx.prim n};"]
+  | .fence => [ind ++ "__atomic_thread_fence(__ATOMIC_SEQ_CST);"]
   | .call text _ => [ind ++ s!"{text};"]
 
 /-- Locals written by a statement, in first-write order, without
 duplicates and without the discard name. -/
 def Stmt.locals : Stmt → List String
-  | .skip | .store .. | .label _ | .prim _ => []
+  | .skip | .store .. | .label _ | .prim _ | .fence => []
   -- the callee's locals are the callee's; a result variable is the
   -- caller's and must be assigned by the caller's text, see `Fn`.
   | .call .. => []

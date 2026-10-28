@@ -11,7 +11,7 @@ roots = ["arch.x86_64.hal.intr"]
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Sem", "model.Chain"]
+roots = ["model.Lang", "model.Sem", "model.Chain", "model.TSO"]
 
 [[lean_lib]]
 name = "concurrency"

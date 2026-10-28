@@ -98,7 +98,14 @@ and scheduler/runqueue.lean. The recipe:
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C
-compiler). List each new trusted primitive as an axiom line in
+compiler). On memory ordering in particular: the proof is under SC
+(model/Sem.lean); say in one sentence why the protocol survives
+acquire/release, which so far is always "single-location RMWs,
+coherence, RMW atomicity, no store-then-load reasoning across
+locations". If the protocol does need a store visible before a later
+load elsewhere, it needs `.fence` in the program, and the SC proof is
+not evidence for it; prove it against model/TSO.lean instead, whose
+store-buffering litmus shows what SC misses. List each new trusted primitive as an axiom line in
 arch/x86_64/INVARIANTS.md.
 
 

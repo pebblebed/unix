@@ -29,7 +29,11 @@ is about the state word and the per-CPU `current`, and about the CAS
 that makes claiming a thread exclusive.
 
 Assumptions beyond the model: as for the core lock (SC model versus
-acquire/release C; one thread per CPU). The C functions here are the
+acquire/release C; one thread per CPU). The SC-to-acq/rel step is unformalised and rests, as for the
+core lock, on every transition being a read-modify-write or a store
+of a single location whose invariant needs only per-location
+coherence and RMW atomicity; nothing here needs store-then-load order
+across locations. See model/Sem.lean, "Memory model". The C functions here are the
 primitive transitions the scheduler composes; the test program is
 their inlined composition.
 -/

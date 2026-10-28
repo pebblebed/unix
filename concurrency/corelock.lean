@@ -20,7 +20,14 @@ What is assumed beyond the model, stated once here:
   not consider wrap. The emitted code compares tickets for equality
   only, so it is correct under wrap as long as fewer than 2^64
   acquisitions are outstanding, which is every machine.
-* The model is sequentially consistent over atomic actions. The C
+* The model is sequentially consistent over atomic actions (see
+  model/Sem.lean, "Memory model"); the step from the SC theorem to
+  the emitted orders is not formalised. It rests on: tickets are
+  taken and served by read-modify-writes on single locations, so
+  per-location coherence and RMW atomicity, which hold on every
+  machine and at every C11 order, give the invariant; no part of the
+  argument needs a store to be visible before a later load of a
+  different location, so no fence is needed. The C
   uses acquire on the loads, release on the owner increment and
   acq_rel on the ticket fetch. For a ticket lock this is the standard
   and sufficient choice: the holder's critical-section writes are

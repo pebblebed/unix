@@ -68,7 +68,11 @@ of threads/thread.lean: a thread is BLOCKED, or WAKING and in flight
 
 Assumptions beyond the model: as for the core lock, the thread table
 and the wake list (SC model versus acq/rel C; one thread per CPU; no
-wrap). A `call`'s text must name the function whose body is the
+wrap). The SC-to-acq/rel step is unformalised and rests, as for the
+core lock, on every transition being a read-modify-write or a store
+of a single location whose invariant needs only per-location
+coherence and RMW atomicity; nothing here needs store-then-load order
+across locations. See model/Sem.lean, "Memory model". A `call`'s text must name the function whose body is the
 inlined statement; see model/Lang.lean.
 -/
 
