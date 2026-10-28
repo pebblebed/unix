@@ -1,3 +1,4 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
 import model.Sem
 import model.TSO
@@ -360,7 +361,8 @@ def acquireFn : Fn := { name := "corelock_acquire", params := "struct corelock *
 def releaseFn : Fn := { name := "corelock_release", params := "struct corelock *l", body := release1 }
 
 def header : String :=
-"/* Generated from concurrency/corelock.lean by `lake build corelock_gen`.
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from concurrency/corelock.lean by `lake build corelock_gen`.
  * Do not edit. The Lean file holds the model, the mutual-exclusion
  * proof, and the printer that produced this text.
  */

@@ -1,3 +1,4 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
 /-!
 # model/Chain.lean
 

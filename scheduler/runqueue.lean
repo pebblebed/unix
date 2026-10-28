@@ -1,3 +1,4 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
 import model.Sem
 import model.Chain
@@ -2975,7 +2976,8 @@ def pickFn : Fn :=
     retType := "uint64_t", retVal := some (.var "t"), extraLocals := ["t"] }
 
 def header : String :=
-"/* Generated from scheduler/runqueue.lean by `lake build runqueue_gen`.
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from scheduler/runqueue.lean by `lake build runqueue_gen`.
  * Do not edit. The Lean file holds the model, the proofs that a thread
  * is on at most one FIFO, that RUNNABLE means on a FIFO, that the pop
  * takes the oldest thread at the highest non-empty priority, and that

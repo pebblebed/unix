@@ -1,4 +1,5 @@
-/* Generated from concurrency/corelock.lean by `lake build corelock_gen`.
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from concurrency/corelock.lean by `lake build corelock_gen`.
  * Do not edit. The Lean file holds the model, the mutual-exclusion
  * proof, and the printer that produced this text.
  */

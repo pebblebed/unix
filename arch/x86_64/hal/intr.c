@@ -1,4 +1,5 @@
-/* Generated from arch/x86_64/hal/intr.lean by `lake build intr_gen`.
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from arch/x86_64/hal/intr.lean by `lake build intr_gen`.
  * Do not edit. The Lean file holds the model, the proofs, and the
  * printer that produced this text.
  */

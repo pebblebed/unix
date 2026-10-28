@@ -1,3 +1,4 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
 import model.Sem
 import model.Chain
@@ -1362,7 +1363,8 @@ def drainFn : Fn :=
   { name := "wakelist_drain", params := "void", body := drain }
 
 def header : String :=
-"/* Generated from scheduler/wakelist.lean by `lake build wakelist_gen`.
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from scheduler/wakelist.lean by `lake build wakelist_gen`.
  * Do not edit. The Lean file holds the model, the proofs that a thread
  * is on at most one list and every push is drained exactly once, and
  * the printer that produced this text.

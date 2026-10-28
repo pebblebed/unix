@@ -1,4 +1,5 @@
-/* Generated from scheduler/runqueue.lean by `lake build runqueue_gen`.
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from scheduler/runqueue.lean by `lake build runqueue_gen`.
  * Do not edit. The Lean file holds the model, the proofs that a thread
  * is on at most one FIFO, that RUNNABLE means on a FIFO, that the pop
  * takes the oldest thread at the highest non-empty priority, and that

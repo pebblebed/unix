@@ -1,3 +1,4 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
 import model.Sem
 
@@ -760,7 +761,8 @@ def drainedFn : Fn :=
   { name := "thread_drained", params := "uint64_t t", paramNames := ["t"], body := drained }
 
 def header : String :=
-"/* Generated from threads/thread.lean by `lake build thread_gen`.
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from threads/thread.lean by `lake build thread_gen`.
  * Do not edit. The Lean file holds the state machine, the conservation
  * proofs, and the printer that produced this text.
  */

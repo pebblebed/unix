@@ -1,3 +1,4 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
 import concurrency.corelock
 
 /-! The printer's entry point, kept apart from the module so that
