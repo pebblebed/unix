@@ -6,9 +6,9 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: milestones 1 to 3 done 2026-10-27; proof 1 (core lock) done
-2026-10-27; plan revised 2026-10-27 (locks, printk, CPU control
-block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
+Status: milestones 1 to 3 done 2026-10-27; proofs 1 (core lock) and
+2 (thread conservation) done 2026-10-27; plan revised 2026-10-27
+(locks, printk, CPU control block). Update this line and the milestone table as work lands. Decisions below are marked decided or open; an open decision is
 made in a commit that changes its mark.
 
 
@@ -83,10 +83,11 @@ parallel with milestones 1 to 3.
    form) and model/Sem.lean (n CPUs over shared globals, one atomic
    instruction per step, an interleaving chosen step by step,
    reachability, and the invariant-induction lemma). Validated by the
-   core lock proof. Still missing, added as modules need them: arrays
-   indexed by thread or CPU id, calls between functions, and
-   interrupts as the environment injecting a stub program onto a
-   CPU. intr.lean keeps its own bool-only machine for now; folding it
+   core lock and thread proofs. Added since: indexed references
+   (arrays by thread or CPU id), a `choose` for test programs, and
+   the CPU's own index as an expression. Still missing, added as
+   modules need them: calls between functions, and interrupts as the
+   environment injecting a stub program onto a CPU. intr.lean keeps its own bool-only machine for now; folding it
    into model/ is a later cleanup.
 
 2. The CPU control block and the thread table. Each CPU has a CPU
@@ -156,7 +157,13 @@ Proofs, in order
    interleaving). FIFO and the step bound are not yet stated.
 2. Thread conservation: every thread is in exactly one of running,
    runnable, waking, blocked (root INVARIANTS.md), over the thread
-   table's transition functions.
+   table's transition functions. DONE (threads/thread.lean): over the
+   state word and per-CPU current, for any number of CPUs each
+   forever picking a thread and trying to run or wake it, no two CPUs
+   run the same thread (running_unique), current agrees with state
+   (current_running), and a WAKING thread has one waker
+   (waking_unique). The claim and wake CASes are what make it true.
+   Membership in a run queue or wake list is proof 3.
 3. Run queue and wake list: a thread is on at most one queue or list;
    select returns a highest-priority runnable thread; every push is
    drained exactly once; stub wake is bounded, lock-free, and callable

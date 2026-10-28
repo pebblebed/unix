@@ -43,16 +43,16 @@ open Model
 /-- `corelock_acquire(l)`: take a ticket, spin until it is served. -/
 def acquire : Stmt :=
   .seq (.prim "preempt_disable")
-  (.seq (.fetchAdd "t" "next" (.lit 1))
-  (.seq (.load "cur" "owner")
+  (.seq (.fetchAdd "t" (Ref.scalar "next") (.lit 1))
+  (.seq (.load "cur" (Ref.scalar "owner"))
         (.«while» (.ne (.var "cur") (.var "t"))
-           (.seq (.prim "pause") (.load "cur" "owner")))))
+           (.seq (.prim "pause") (.load "cur" (Ref.scalar "owner"))))))
 
 /-- `corelock_release(l)`: serve the next ticket. Only the holder
 writes `owner`, so a fetch-add by one is the same as a store of
 `t + 1` and needs no local. -/
 def release : Stmt :=
-  .seq (.fetchAdd "_" "owner" (.lit 1)) (.prim "preempt_enable")
+  .seq (.fetchAdd "_" (Ref.scalar "owner") (.lit 1)) (.prim "preempt_enable")
 
 /-- What every CPU in the proof runs, forever. -/
 def test : Stmt := .«while» .tt (.seq acquire (.seq (.label "crit") release))
@@ -63,14 +63,14 @@ def prog : List Instr := compile test 0
 theorem prog_eq : prog =
     [ .br .tt 12,                               -- 0
       .prim "preempt_disable",                  -- 1
-      .fetchAdd "t" "next" (.lit 1),            -- 2
-      .load "cur" "owner",                      -- 3
+      .fetchAdd "t" (Ref.scalar "next") (.lit 1),   -- 2
+      .load "cur" (Ref.scalar "owner"),             -- 3
       .br (.ne (.var "cur") (.var "t")) 8,      -- 4
       .prim "pause",                            -- 5
-      .load "cur" "owner",                      -- 6
+      .load "cur" (Ref.scalar "owner"),             -- 6
       .jmp 4,                                   -- 7
       .label "crit",                            -- 8
-      .fetchAdd "_" "owner" (.lit 1),           -- 9
+      .fetchAdd "_" (Ref.scalar "owner") (.lit 1),  -- 9
       .prim "preempt_enable",                   -- 10
       .jmp 0 ] := by                            -- 11
   decide
@@ -91,8 +91,8 @@ def InvCpu (owner next : Nat) (c : Cpu) : Prop :=
   (inCrit c.pc → c.l "t" = owner)
 
 def Inv (s : Sys n) : Prop :=
-  s.g "owner" ≤ s.g "next" ∧
-  (∀ i, InvCpu (s.g "owner") (s.g "next") (s.cpu i)) ∧
+  s.g "owner" 0 ≤ s.g "next" 0 ∧
+  (∀ i, InvCpu (s.g "owner" 0) (s.g "next" 0) (s.cpu i)) ∧
   (∀ i j, i ≠ j → holding (s.cpu i).pc → holding (s.cpu j).pc →
      (s.cpu i).l "t" ≠ (s.cpu j).l "t")
 
@@ -147,9 +147,9 @@ theorem InvCpu.owner_succ {c : Cpu} (h : InvCpu owner next c)
 alone, preserves the invariant if `c'` satisfies its own clause and
 keeps (or drops) `k`'s ticket. -/
 theorem Inv.local {s : Sys n} (k : Fin n) (c' : Cpu) (h : Inv s)
-    (hk' : InvCpu (s.g "owner") (s.g "next") c')
+    (hk' : InvCpu (s.g "owner" 0) (s.g "next" 0) c')
     (hold : holding c'.pc → holding (s.cpu k).pc ∧ c'.l "t" = (s.cpu k).l "t") :
-    Inv { g := s.g, cpu := upd s.cpu k c' } := by
+    Inv { s with cpu := upd s.cpu k c' } := by
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨h1, fun i => ?_, fun i j hij hi hj => ?_⟩
   · by_cases hik : i = k
@@ -170,16 +170,16 @@ theorem Inv.local {s : Sys n} (k : Fin n) (c' : Cpu) (h : Inv s)
 
 /-- Taking a ticket (pc 2): `k` gets `next`, which no holder has. -/
 theorem Inv.take {s : Sys n} (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 2) :
-    Inv { g := upd s.g "next" (s.g "next" + 1),
-          cpu := upd s.cpu k { pc := 3, l := upd (s.cpu k).l "t" (s.g "next") } } := by
+    Inv { s with g := s.g.set "next" 0 (s.g "next" 0 + 1),
+                 cpu := upd s.cpu k { s.cpu k with pc := 3, l := upd (s.cpu k).l "t" (s.g "next" 0) } } := by
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨?_, fun i => ?_, fun i j hij hi hj => ?_⟩
-  · simp [upd_apply]; omega
+  · simp [upd_apply, Store.set_def]; omega
   · by_cases hik : i = k
     · subst hik
-      simp [upd_apply, InvCpu, holding, freshCur, inCrit]
+      simp [upd_apply, Store.set_def, InvCpu, holding, freshCur, inCrit]
       omega
-    · simpa [upd_apply, hik] using (h2 i).next_succ
+    · simpa [upd_apply, Store.set_def, hik] using (h2 i).next_succ
   · by_cases hik : i = k <;> by_cases hjk : j = k
     · exact absurd (hik.trans hjk.symm) hij
     · subst hik
@@ -194,18 +194,18 @@ theorem Inv.take {s : Sys n} (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 2) :
 /-- Serving the next ticket (pc 9): `k` held `owner`; every other
 holder's ticket is above it. -/
 theorem Inv.serve {s : Sys n} (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 9) :
-    Inv { g := upd s.g "owner" (s.g "owner" + 1),
-          cpu := upd s.cpu k { pc := 10, l := upd (s.cpu k).l "_" (s.g "owner") } } := by
+    Inv { s with g := s.g.set "owner" 0 (s.g "owner" 0 + 1),
+                 cpu := upd s.cpu k { s.cpu k with pc := 10, l := upd (s.cpu k).l "_" (s.g "owner" 0) } } := by
   obtain ⟨h1, h2, h3⟩ := h
   have hkh : holding (s.cpu k).pc := by unfold holding; omega
-  have hkc : (s.cpu k).l "t" = s.g "owner" := (h2 k).2.2 (by unfold inCrit; omega)
-  have hkn : (s.cpu k).l "t" < s.g "next" := ((h2 k).1 hkh).2
+  have hkc : (s.cpu k).l "t" = s.g "owner" 0 := (h2 k).2.2 (by unfold inCrit; omega)
+  have hkn : (s.cpu k).l "t" < s.g "next" 0 := ((h2 k).1 hkh).2
   refine ⟨?_, fun i => ?_, fun i j hij hi hj => ?_⟩
-  · simp [upd_apply]; omega
+  · simp [upd_apply, Store.set_def]; omega
   · by_cases hik : i = k
     · subst hik
-      simp [upd_apply, InvCpu, holding, freshCur, inCrit]
-    · simp [upd_apply, hik]
+      simp [upd_apply, Store.set_def, InvCpu, holding, freshCur, inCrit]
+    · simp [upd_apply, Store.set_def, hik]
       apply (h2 i).owner_succ
       intro hh heq
       exact h3 i k hik hh hkh (heq.trans hkc.symm)
@@ -216,7 +216,7 @@ theorem Inv.serve {s : Sys n} (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 9) :
     · simp [upd_apply, hik, hjk] at hi hj ⊢
       exact h3 i j hij hi hj
 
-theorem inv_step (s : Sys n) (k : Fin n) (h : Inv s) : Inv (step prog s k) := by
+theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
   obtain ⟨hkH, hkF, hkC⟩ := h.2.1 k
   rcases (by omega : (s.cpu k).pc = 0 ∨ (s.cpu k).pc = 1 ∨ (s.cpu k).pc = 2 ∨
       (s.cpu k).pc = 3 ∨ (s.cpu k).pc = 4 ∨ (s.cpu k).pc = 5 ∨ (s.cpu k).pc = 6 ∨
@@ -224,24 +224,24 @@ theorem inv_step (s : Sys n) (k : Fin n) (h : Inv s) : Inv (step prog s k) := by
       (s.cpu k).pc = 11 ∨ 12 ≤ (s.cpu k).pc) with
     hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp|hp
   · -- 0: br tt 12 (always falls through)
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 1, l := (s.cpu k).l } } := by
-      simp [step, prog_eq, hp, execInstr, Cond.eval]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 1 } } := by
+      simp [step, prog_eq, hp, execInstr, Cond.eval, Ref.eval, Ref.scalar]
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit]
     · simp [holding]
   · -- 1: preempt_disable
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 2, l := (s.cpu k).l } } := by
-      simp [step, prog_eq, hp, execInstr]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 2 } } := by
+      simp [step, prog_eq, hp, execInstr, Ref.eval, Ref.scalar]
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit]
     · simp [holding]
   · -- 2: take a ticket
-    have e : step prog s k = { g := upd s.g "next" (s.g "next" + 1), cpu := upd s.cpu k { pc := 3, l := upd (s.cpu k).l "t" (s.g "next") } } := by
-      simp [step, prog_eq, hp, execInstr, Expr.eval]
+    have e : step prog s k v = { s with g := s.g.set "next" 0 (s.g "next" 0 + 1), cpu := upd s.cpu k { s.cpu k with pc := 3, l := upd (s.cpu k).l "t" (s.g "next" 0) } } := by
+      simp [step, prog_eq, hp, execInstr, Expr.eval, Ref.eval, Ref.scalar]
     rw [e]; exact Inv.take k h hp
   · -- 3: cur = owner
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 4, l := upd (s.cpu k).l "cur" (s.g "owner") } } := by
-      simp [step, prog_eq, hp, execInstr]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 4, l := upd (s.cpu k).l "cur" (s.g "owner" 0) } } := by
+      simp [step, prog_eq, hp, execInstr, Ref.eval, Ref.scalar]
     have hH := hkH (by unfold holding; omega)
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit, upd_apply]; omega
@@ -251,60 +251,60 @@ theorem inv_step (s : Sys n) (k : Fin n) (h : Inv s) : Inv (step prog s k) := by
     have hF := hkF (by unfold freshCur; omega)
     by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "t"
     · -- served: into the critical section
-      have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 8, l := (s.cpu k).l } } := by
-        simp [step, prog_eq, hp, execInstr, Cond.eval, Expr.eval, hc]
+      have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 8 } } := by
+        simp [step, prog_eq, hp, execInstr, Cond.eval, Expr.eval, Ref.eval, Ref.scalar, hc]
       rw [e]; refine Inv.local k _ h ?_ ?_
       · simp [InvCpu, holding, freshCur, inCrit]; omega
       · simp [holding] <;> omega
     · -- keep spinning
-      have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 5, l := (s.cpu k).l } } := by
-        simp [step, prog_eq, hp, execInstr, Cond.eval, Expr.eval, hc]
+      have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 5 } } := by
+        simp [step, prog_eq, hp, execInstr, Cond.eval, Expr.eval, Ref.eval, Ref.scalar, hc]
       rw [e]; refine Inv.local k _ h ?_ ?_
       · simp [InvCpu, holding, freshCur, inCrit]; omega
       · simp [holding] <;> omega
   · -- 5: pause
     have hH := hkH (by unfold holding; omega)
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 6, l := (s.cpu k).l } } := by
-      simp [step, prog_eq, hp, execInstr]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 6 } } := by
+      simp [step, prog_eq, hp, execInstr, Ref.eval, Ref.scalar]
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit]; omega
     · simp [holding] <;> omega
   · -- 6: cur = owner, again
     have hH := hkH (by unfold holding; omega)
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 7, l := upd (s.cpu k).l "cur" (s.g "owner") } } := by
-      simp [step, prog_eq, hp, execInstr]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 7, l := upd (s.cpu k).l "cur" (s.g "owner" 0) } } := by
+      simp [step, prog_eq, hp, execInstr, Ref.eval, Ref.scalar]
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit, upd_apply]; omega
     · simp [holding, upd_apply] <;> omega
   · -- 7: back to the branch
     have hH := hkH (by unfold holding; omega)
     have hF := hkF (by unfold freshCur; omega)
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 4, l := (s.cpu k).l } } := by
-      simp [step, prog_eq, hp, execInstr]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 4 } } := by
+      simp [step, prog_eq, hp, execInstr, Ref.eval, Ref.scalar]
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit]; omega
     · simp [holding] <;> omega
   · -- 8: the critical section label
     have hH := hkH (by unfold holding; omega)
     have hC := hkC (by unfold inCrit; omega)
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 9, l := (s.cpu k).l } } := by
-      simp [step, prog_eq, hp, execInstr]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 9 } } := by
+      simp [step, prog_eq, hp, execInstr, Ref.eval, Ref.scalar]
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit]; omega
     · simp [holding] <;> omega
   · -- 9: serve the next ticket
-    have e : step prog s k = { g := upd s.g "owner" (s.g "owner" + 1), cpu := upd s.cpu k { pc := 10, l := upd (s.cpu k).l "_" (s.g "owner") } } := by
-      simp [step, prog_eq, hp, execInstr, Expr.eval]
+    have e : step prog s k v = { s with g := s.g.set "owner" 0 (s.g "owner" 0 + 1), cpu := upd s.cpu k { s.cpu k with pc := 10, l := upd (s.cpu k).l "_" (s.g "owner" 0) } } := by
+      simp [step, prog_eq, hp, execInstr, Expr.eval, Ref.eval, Ref.scalar]
     rw [e]; exact Inv.serve k h hp
   · -- 10: preempt_enable
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 11, l := (s.cpu k).l } } := by
-      simp [step, prog_eq, hp, execInstr]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 11 } } := by
+      simp [step, prog_eq, hp, execInstr, Ref.eval, Ref.scalar]
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit]
     · simp [holding]
   · -- 11: loop
-    have e : step prog s k = { g := s.g, cpu := upd s.cpu k { pc := 0, l := (s.cpu k).l } } := by
-      simp [step, prog_eq, hp, execInstr]
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 0 } } := by
+      simp [step, prog_eq, hp, execInstr, Ref.eval, Ref.scalar]
     rw [e]; refine Inv.local k _ h ?_ ?_
     · simp [InvCpu, holding, freshCur, inCrit]
     · simp [holding]
@@ -320,7 +320,7 @@ critical section. -/
 theorem mutual_exclusion (n : Nat) {s : Sys n} (h : Reach prog (init n) s)
     (i j : Fin n) (hij : i ≠ j) :
     ¬ (inCrit (s.cpu i).pc ∧ inCrit (s.cpu j).pc) :=
-  (Reach.inv (inv_init n) (fun s k hs => inv_step s k hs) h).mutex i j hij
+  (Reach.inv (inv_init n) (fun s k v hs => inv_step s k v hs) h).mutex i j hij
 
 /-- info: 'Concurrency.CoreLock.mutual_exclusion' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms mutual_exclusion

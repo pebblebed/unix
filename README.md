@@ -70,8 +70,11 @@ Map of the source tree:
    concurrency/          locks, stub-to-thread handoff, LOCKORDER
       corelock.lean      ticket lock: program, mutual-exclusion
                          proof, printer for corelock.c
-      corelock.c         generated; corelock.h, corelock_prims.h
-   threads/              the schedulable entity
+      corelock.c         generated; corelock.h, corelock_prims.h   threads/              the schedulable entity
+      thread.lean        state machine; proofs that no two CPUs run
+                         one thread; printer for thread.c
+      thread.c           generated; thread.h, thread_prims.h,
+                         thread_table.c
    scheduler/
    proc/                 clone, thread groups, exec and binfmts
    syscall/              dispatch, argument checking, Linux ABI target

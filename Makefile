@@ -24,6 +24,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         devices/console/printk.o \
         concurrency/corelock.o \
         concurrency/preempt.o \
+        threads/thread.o \
+        threads/thread_table.o \
         lib/panic.o \
         lib/string.o \
         time/tick.o
@@ -45,6 +47,9 @@ arch/$(ARCH)/hal/intr.c: FORCE
 
 concurrency/corelock.c: FORCE
 	$(MAKE) -C concurrency corelock.c check
+
+threads/thread.c: FORCE
+	$(MAKE) -C threads thread.c check
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@

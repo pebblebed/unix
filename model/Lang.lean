@@ -17,6 +17,11 @@ statement, one atomic action on shared memory.
 
 Values are natural numbers printed as uint64_t. Where a proof relies
 on no wrap-around, the module says so.
+
+Shared memory is addressed by a `Ref`: a name, and optionally an index
+expression. A name without an index is a scalar; with one, an element
+of an array. `choose` draws a value from the environment and exists
+for test programs only; it has no C.
 -/
 
 namespace Model
@@ -25,7 +30,19 @@ inductive Expr where
   | lit (n : Nat)
   | var (x : String)
   | add (a b : Expr)
+  /-- This CPU's index. -/
+  | cpu
   deriving Repr, DecidableEq
+
+/-- A shared location: scalar `name`, or `name[idx]`. -/
+structure Ref where
+  name : String
+  idx  : Option Expr := none
+  deriving Repr, DecidableEq
+
+def Ref.scalar (n : String) : Ref := { name := n }
+def Ref.at (n : String) (i : Expr) : Ref := { name := n, idx := some i }
+instance : Coe String Ref := ⟨Ref.scalar⟩
 
 inductive Cond where
   | tt
@@ -39,14 +56,17 @@ inductive Stmt where
   | seq (a b : Stmt)
   /-- `x = e;` on a local. -/
   | assign (x : String) (e : Expr)
-  /-- `x = atomic_load(g);` -/
-  | load (x g : String)
-  /-- `atomic_store(g, e);` -/
-  | store (g : String) (e : Expr)
-  /-- `x = atomic_fetch_add(g, e);` -- `x` may be `"_"` to discard. -/
-  | fetchAdd (x g : String) (e : Expr)
-  /-- `x = atomic_cas(g, expect, new);` -- x gets the old value. -/
-  | cas (x g : String) (expect new : Expr)
+  /-- `x = atomic_load(r);` -/
+  | load (x : String) (r : Ref)
+  /-- `atomic_store(r, e);` -/
+  | store (r : Ref) (e : Expr)
+  /-- `x = atomic_fetch_add(r, e);` -- `x` may be `"_"` to discard. -/
+  | fetchAdd (x : String) (r : Ref) (e : Expr)
+  /-- `x = atomic_cas(r, expect, new);` -- x gets the old value. -/
+  | cas (x : String) (r : Ref) (expect new : Expr)
+  /-- `x` := a value below `bound`, chosen by the environment. Test
+  programs only; not C. -/
+  | choose (x : String) (bound : Expr)
   | ite (c : Cond) (t e : Stmt)
   | «while» (c : Cond) (body : Stmt)
   /-- A named point in the program; prints as a comment. -/
@@ -59,10 +79,11 @@ inductive Stmt where
 
 inductive Instr where
   | assign (x : String) (e : Expr)
-  | load (x g : String)
-  | store (g : String) (e : Expr)
-  | fetchAdd (x g : String) (e : Expr)
-  | cas (x g : String) (expect new : Expr)
+  | load (x : String) (r : Ref)
+  | store (r : Ref) (e : Expr)
+  | fetchAdd (x : String) (r : Ref) (e : Expr)
+  | cas (x : String) (r : Ref) (expect new : Expr)
+  | choose (x : String) (bound : Expr)
   /-- Fall through when `c` holds; otherwise jump to `ifFalse`. -/
   | br (c : Cond) (ifFalse : Nat)
   | jmp (target : Nat)
@@ -81,6 +102,7 @@ def compile : Stmt → Nat → List Instr
   | .store g e, _ => [.store g e]
   | .fetchAdd x g e, _ => [.fetchAdd x g e]
   | .cas x g a b, _ => [.cas x g a b]
+  | .choose x b, _ => [.choose x b]
   | .ite c t e, base =>
       let ct := compile t (base + 1)
       let elseAt := base + 1 + ct.length + 1
@@ -99,48 +121,58 @@ spelled in C. Locals are collected from the statement and declared at
 the top of the function. -/
 
 structure Ctx where
-  /-- C lvalue for a global, e.g. `"next" ↦ "l->next"`. -/
+  /-- C lvalue for a global, e.g. `"next" ↦ "l->next"`; an indexed
+  reference appends `[idx]`. -/
   global : String → String
   /-- C call for a primitive, e.g. `"pause" ↦ "pause()"`. -/
   prim : String → String
+  /-- C expression for this CPU's index. -/
+  cpu : String := "cpu_id()"
   /-- Memory orders for the atomics. -/
   loadOrder     : String := "__ATOMIC_ACQUIRE"
   storeOrder    : String := "__ATOMIC_RELEASE"
   fetchAddOrder : String := "__ATOMIC_ACQ_REL"
   casOrder      : String := "__ATOMIC_ACQ_REL"
 
-def Expr.toC : Expr → String
+def Expr.toC (cx : Ctx) : Expr → String
   | .lit n   => toString n
   | .var x   => x
-  | .add a b => s!"{a.toC} + {b.toC}"
+  | .add a b => s!"{a.toC cx} + {b.toC cx}"
+  | .cpu     => cx.cpu
 
-def Cond.toC : Cond → String
+def Ref.toC (cx : Ctx) (r : Ref) : String :=
+  match r.idx with
+  | none   => cx.global r.name
+  | some i => s!"{cx.global r.name}[{i.toC cx}]"
+
+def Cond.toC (cx : Ctx) : Cond → String
   | .tt     => "1"
-  | .eq a b => s!"{a.toC} == {b.toC}"
-  | .ne a b => s!"{a.toC} != {b.toC}"
-  | .lt a b => s!"{a.toC} < {b.toC}"
+  | .eq a b => s!"{a.toC cx} == {b.toC cx}"
+  | .ne a b => s!"{a.toC cx} != {b.toC cx}"
+  | .lt a b => s!"{a.toC cx} < {b.toC cx}"
 
 def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
   | .skip => []
   | .seq a b => a.toC cx ind ++ b.toC cx ind
-  | .assign x e => [ind ++ s!"{x} = {e.toC};"]
-  | .load x g =>
-      [ind ++ s!"{x} = __atomic_load_n(&{cx.global g}, {cx.loadOrder});"]
-  | .store g e =>
-      [ind ++ s!"__atomic_store_n(&{cx.global g}, {e.toC}, {cx.storeOrder});"]
-  | .fetchAdd x g e =>
+  | .assign x e => [ind ++ s!"{x} = {e.toC cx};"]
+  | .load x r =>
+      [ind ++ s!"{x} = __atomic_load_n(&{r.toC cx}, {cx.loadOrder});"]
+  | .store r e =>
+      [ind ++ s!"__atomic_store_n(&{r.toC cx}, {e.toC cx}, {cx.storeOrder});"]
+  | .fetchAdd x r e =>
       let lhs := if x = "_" then "(void)" else s!"{x} = "
-      [ind ++ s!"{lhs}__atomic_fetch_add(&{cx.global g}, {e.toC}, {cx.fetchAddOrder});"]
-  | .cas x g a b =>
-      [ind ++ s!"{x} = {a.toC};",
-       ind ++ s!"(void)__atomic_compare_exchange_n(&{cx.global g}, &{x}, {b.toC}, 0, {cx.casOrder}, {cx.loadOrder});"]
+      [ind ++ s!"{lhs}__atomic_fetch_add(&{r.toC cx}, {e.toC cx}, {cx.fetchAddOrder});"]
+  | .cas x r a b =>
+      [ind ++ s!"{x} = {a.toC cx};",
+       ind ++ s!"(void)__atomic_compare_exchange_n(&{r.toC cx}, &{x}, {b.toC cx}, 0, {cx.casOrder}, {cx.loadOrder});"]
+  | .choose x _ => [ind ++ s!"#error \"choose {x}: test programs only, not C\""]
   | .ite c t .skip =>
-      [ind ++ s!"if ({c.toC}) \{"] ++ t.toC cx (ind ++ "    ") ++ [ind ++ "}"]
+      [ind ++ s!"if ({c.toC cx}) \{"] ++ t.toC cx (ind ++ "    ") ++ [ind ++ "}"]
   | .ite c t e =>
-      [ind ++ s!"if ({c.toC}) \{"] ++ t.toC cx (ind ++ "    ")
+      [ind ++ s!"if ({c.toC cx}) \{"] ++ t.toC cx (ind ++ "    ")
         ++ [ind ++ "} else {"] ++ e.toC cx (ind ++ "    ") ++ [ind ++ "}"]
   | .«while» c body =>
-      [ind ++ s!"while ({c.toC}) \{"] ++ body.toC cx (ind ++ "    ") ++ [ind ++ "}"]
+      [ind ++ s!"while ({c.toC cx}) \{"] ++ body.toC cx (ind ++ "    ") ++ [ind ++ "}"]
   | .label n => [ind ++ s!"/* {n} */"]
   | .prim n => [ind ++ s!"{cx.prim n};"]
 
@@ -149,7 +181,8 @@ duplicates and without the discard name. -/
 def Stmt.locals : Stmt → List String
   | .skip | .store .. | .label _ | .prim _ => []
   | .seq a b => (a.locals ++ b.locals).eraseDups
-  | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ => if x = "_" then [] else [x]
+  | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .choose x _ =>
+      if x = "_" then [] else [x]
   | .ite _ t e => (t.locals ++ e.locals).eraseDups
   | .«while» _ b => b.locals
 
@@ -158,13 +191,24 @@ structure Fn where
   name   : String
   /-- Parameter list text, e.g. `"struct corelock *l"`. -/
   params : String
+  /-- Names among the parameters, so they are not redeclared as locals. -/
+  paramNames : List String := []
   body   : Stmt
+  /-- Return type and expression, if the function returns one. The
+  expression is printed after the body; the proofs inline bodies and
+  never see it. -/
+  retType : String := "void"
+  returns : Option Cond := none
 
-def Fn.signature (f : Fn) : String := s!"void {f.name}({f.params})"
+def Fn.signature (f : Fn) : String := s!"{f.retType} {f.name}({f.params})"
 
 def Fn.toC (cx : Ctx) (f : Fn) : String :=
-  let decls := f.body.locals.map (s!"    uint64_t {·};")
-  "\n".intercalate ([f.signature, "{"] ++ decls ++ f.body.toC cx "    " ++ ["}"])
+  let locals := f.body.locals.filter (fun x => !f.paramNames.contains x)
+  let decls := locals.map (s!"    uint64_t {·};")
+  let ret := match f.returns with
+    | none => []
+    | some c => [s!"    return {c.toC cx};"]
+  "\n".intercalate ([f.signature, "{"] ++ decls ++ f.body.toC cx "    " ++ ret ++ ["}"])
 
 def emit (cx : Ctx) (header : String) (fs : List Fn) : String :=
   header ++ "\n"
