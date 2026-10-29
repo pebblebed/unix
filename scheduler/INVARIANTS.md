@@ -158,7 +158,14 @@ store (scheduler/sched.c, sched_finish). Proved over the loop
 program in loop.lean (context_running, owner_unique,
 current_running, preempt_one_at_switch), with the run queue and wake
 list abstracted; emitting sched.c from that program is PLAN.md's
-proof 3c phase 2.
+proof 3c phase 2. A thread that blocks on a sleep queue switches
+holding that queue's core lock, and the thread switched to releases
+it after the BLOCKED store, so the queue stays locked from the
+blocker's test to its publish; the lock's preemption reference is the
+one the switch runs under, so the count is still 1 across every
+switch (concurrency/INVARIANTS.md, "Sleep queue"; PLAN.md, "Blocking
+across CPUs"). Not yet in loop.lean or sched.c: phase 2 models the
+release, the first adaptive lock instantiates the queue.
 
 Wake lists are drained. Every entry to the scheduler on a CPU drains
 that CPU's wake list onto its run queues before selecting, so a waking

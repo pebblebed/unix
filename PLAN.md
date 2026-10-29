@@ -16,8 +16,10 @@ thread created onto another CPU arrives by the reschedule IPI.
 Proofs 1, 2, 3a, 3b, 3c phase 1 and 4 done; the model has SC and
 x86-TSO semantics with the all-RMW reduction applied to the core lock.
 NEXT: item 7 phase 2 (inline the run queue and wake list into the
-loop and emit sched.c) or item 8 (memory), in "Beyond the MVP"; the
-open decision "Blocking across CPUs" is due before adaptive locks.
+loop and emit sched.c) or item 8 (memory), in "Beyond the MVP".
+"Blocking across CPUs" is decided (2026-10-29: a sleep-queue core
+lock held across the switch); phase 2 should model that lock's
+release by the thread switched to, ahead of the first adaptive lock.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -287,16 +289,42 @@ what time/handoff.lean proves. Alternative considered: a permit bit
 in the thread state word (park/unpark), general but a rewrite of
 proofs 2, 3a, 3b and 3c; see the next decision.
 
-Blocking across CPUs. OPEN: a thread on one CPU waking a thread that
-is about to block on another CPU can lose the wake, because
-thread_wake is a CAS from BLOCKED and BLOCKED is published after the
-switch. Milestone 6 avoids it by discipline: arm the wake source and
-block under one mask on the home CPU, with the waker pinned there.
-Adaptive locks and condition variables need a general answer: a
-permit bit in the state word (wake on a non-BLOCKED thread sets it;
-a block with it set becomes a yield), or a sleep-queue core lock
-held across the switch and released by the thread switched to
-(Solaris). Decide before concurrency/ grows an adaptive lock.
+Blocking across CPUs. DECIDED (2026-10-29): a sleep-queue core lock
+held across the switch, the Solaris discipline. The problem: a thread
+on one CPU waking a thread about to block on another can lose the
+wake, because thread_wake is a CAS from BLOCKED and BLOCKED is
+published after the switch. Milestone 6 avoids it for interrupt
+threads by discipline (arm the wake source and block under one mask
+on the home CPU, waker pinned there), which stays as is. The general
+answer: sleep queues are a scheduler structure, hashed by wait
+channel, each under a core lock of class sleepq. A thread blocks by
+taking its channel's sleepq lock, testing its condition, inserting
+itself, and calling schedule still holding the lock; the thread
+switched to publishes BLOCKED and then releases it (sched_finish).
+A waker takes the same lock, so it sees the sleeper either before its
+test or after its publish, never between: "No lost wakeups" in
+concurrency/INVARIANTS.md. Consequences: (1) a core lock is owned by
+a CPU, not a thread, and the sleepq lock is the one lock released by
+a different thread than acquired it, on the same CPU; (2) schedule
+entered holding a sleepq lock takes over its preemption reference
+rather than adding one, so the count stays 1 across every switch;
+(3) the sleepq critical section spans two program texts, the
+blocker's test-and-insert and sched_finish, with the switch between,
+and CORE_MAX covers it (loop.lean already step-counts the switch);
+(4) sleepq ranks before rq in the scheduler layer, because schedule
+takes rq locks under it (concurrency/LOCKORDER); (5) a stub can never
+wake a thread on a sleep queue, so stubs wake only pinned handoff
+threads through wake lists, as now; (6) an uncontended adaptive lock
+release must not take the sleepq lock, so the lock word carries a
+waiters bit; (7) while a thread sleeps, its sleepq lock is its thread
+lock: the stable view of its state and blocked-on chain that
+priority lending walks (turnstiles; see "Wait queues"). Alternative
+rejected: a permit bit in the state word (a wake that finds the
+thread RUNNING sets it; a block with it set becomes a yield). Cheaper
+to prove and keeps the state word the only synchronisation atom, but
+gives lending no stable view of a sleeping thread; rejected because
+priority inheritance and its structures are planned. Implemented with
+the first adaptive lock; loop.lean phase 2 models the release.
 
 Locks. DECIDED (2026-10-27): two kinds. Adaptive locks (spin while
 the holder runs, else block; holder preemptible; transitive priority
@@ -321,7 +349,9 @@ direction holds no lock. Settled before files/ or vm/ take a lock.
 
 Wait queues. OPEN: one turnstile per blocked-on lock, or a wait queue
 embedded in each adaptive lock. Shapes the run queue and lending
-proofs. Settled with the first adaptive lock, after the MVP.
+proofs. Either way the queue is a sleep queue and its lock is the
+sleepq lock held across the switch ("Blocking across CPUs"). Settled
+with the first adaptive lock, after the MVP.
 
 Memory model. DECIDED (2026-10-28): the protocol proofs are against
 the sequentially consistent semantics in model/Sem.lean and the C is

@@ -24,7 +24,24 @@ Classes, one per line:
 
   layer      rank  kind  bound        name  guards
   ---------  ----  ----  -----------  ----  --------------------------
-  scheduler  0     core  SECTION_MAX  rq    one run queue: its heads,
+  scheduler  0     core  SLEEPQ_MAX   sleepq  one sleep queue: the
+                                            threads blocked on its wait
+                                            channel and their links;
+                                            instances hashed by
+                                            channel, never nested.
+                                            Held across the switch:
+                                            acquired by the blocker,
+                                            released by the thread
+                                            switched to after it
+                                            publishes BLOCKED, so the
+                                            section is the blocker's
+                                            test-and-insert, the
+                                            switch and sched_finish,
+                                            and schedule takes rq under
+                                            it (PLAN.md "Blocking
+                                            across CPUs"); not yet
+                                            instantiated
+  scheduler  1     core  SECTION_MAX  rq    one run queue: its heads,
                                             tails and the links of the
                                             threads on it; two
                                             instances per CPU, the

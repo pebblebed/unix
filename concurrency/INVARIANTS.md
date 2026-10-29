@@ -36,6 +36,17 @@ structure a stub writes; the goal is that no such lock exists. The
 critical section of any core lock is at most CORE_MAX instructions.
 Core locks guard the scheduler core and nothing else.
 
+Sleep queue: a queue of blocked threads keyed by wait channel, under a
+core lock of class sleepq. The structure a thread blocks on, for an
+adaptive lock or a condition variable. Its lock is the one lock held
+across a context switch: the blocker acquires it, tests, inserts
+itself and switches without releasing it, and the thread switched to
+releases it after publishing the block (scheduler/INVARIANTS.md,
+"Switches publish late"). While a thread sleeps, its sleep queue's
+lock is its thread lock: whoever holds it sees that thread's state
+and what it is blocked on unchanged. Decided in PLAN.md, "Blocking
+across CPUs"; not yet instantiated.
+
 Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
 thread that finds it held spins while the holder is running on some
 CPU, and blocks otherwise. Blocking lends the waiter's effective
@@ -132,8 +143,12 @@ Every shared datum has a guard, and every access to it holds the guard.
 This is the whole of the data-race rule. It is checked by reading the
 declaration, not by running the code.
 
-Mutual exclusion. At most one thread owns a core or adaptive lock at a
-time, and only the owner releases it. For the core lock this is
+Mutual exclusion. At most one owner holds a core or adaptive lock at
+a time, and only the owner releases it. An adaptive lock is owned by
+a thread. A core lock is owned by the CPU that acquired it, since its
+holder has preemption off; it is released on that CPU, by the same
+thread except for the sleepq lock, which the thread switched to
+releases after the switch. For the core lock this is
 corelock.lean; the run queue inlines that lock's program and re-proves
 exclusion for its per-queue instances (runqueue.lean, lock_exclusive),
 which is how a proved module composes with the lock it takes.
@@ -141,7 +156,9 @@ which is how a proved module composes with the lock it takes.
 Who holds what. A stub holds nothing. The idle thread holds core locks
 only, and never blocks. Any other thread may hold either kind.
 Holding a core lock, a thread takes no adaptive lock and does not
-block.
+block, with one exception: a thread blocks holding exactly its sleep
+queue's lock and no other lock, and the thread switched to releases
+it.
 
 Rank order. A thread holding a lock of class A takes a lock of class B
 only if B is in a lower layer than A, or in the same layer with a
@@ -180,7 +197,15 @@ No lost wakeups. A thread that tests a condition under adaptive lock M
 and then waits on condition variable C paired with M is woken by any
 signal of C issued by a thread holding M after the test. There is no
 window between the test and the wait during which a signal can be
-missed.
+missed. The mechanism is the sleep-queue lock held across the switch:
+the waiter takes it, tests, inserts itself and switches without
+releasing it, and the thread switched to releases it only after
+BLOCKED is published; the signaler takes the same lock to find the
+waiter, so it runs either before the test or after the publish. The
+test-and-block is therefore atomic against signalers on every CPU,
+not only the home CPU, and the thread state word needs no new value.
+Decided in PLAN.md, "Blocking across CPUs"; to be proved with the
+first adaptive lock as a two-party protocol like the handoff.
 
 No lost interrupts (the handoff protocol). A stub sets the pending
 flag with a release store, then calls stub wake. The interrupt thread
@@ -196,9 +221,9 @@ the flag set, blocks only masked with the flag clear, and clears the
 flag only by the exchange that precedes a handling pass), emitted as
 time/handoff.c. This is the interrupt-context analogue of "no lost
 wakeups", and the only way a stub communicates with a thread. A
-waker on another CPU has no such guarantee against a thread that is
-about to block; that is PLAN.md's open decision "Blocking across
-CPUs".
+thread-context waker on another CPU gets the same guarantee from the
+sleep-queue lock ("No lost wakeups"); a stub cannot take that lock,
+so a stub wakes only pinned interrupt threads, by this protocol.
 
 Wake lists lose nothing. Every push onto a wake list is observed by
 exactly one subsequent drain, and a thread is on at most one wake list.
