@@ -6,20 +6,21 @@ per-CPU kernel thread is woken from the tick stub through the handoff
 protocol in concurrency/INVARIANTS.md, exercising the interrupt model
 end to end.
 
-Status: milestones 1 to 5 done (1 to 3 on 2026-10-27, 4 and 5 on
-2026-10-28): the MVP boots four CPUs under QEMU, each to the
-scheduler's idle loop with its own APIC timer, and runs preempted
+Status: milestones 1 to 6 done (1 to 3 on 2026-10-27, 4 and 5 on
+2026-10-28, 6 on 2026-10-29): the MVP boots four CPUs under QEMU,
+each to the scheduler's idle loop with its own calibrated APIC timer
+(T = 10 ms) and its own pinned timer thread, and runs preempted
 kernel threads across them through the proved thread, wake-list and
-run-queue code. Proofs 1, 2, 3a, 3b and 3c phase 1 done (the
-scheduler loop proved as a program over saved contexts, in
-scheduler/loop.lean); the model has SC and x86-TSO semantics with the
-all-RMW reduction applied to the core lock.
-NEXT: milestone 6, the stub-to-thread handoff (a per-CPU thread woken
-from the tick stub through the pending flag and wake list, with the
-remote-wake IPI), timer calibration so T is bound, and callouts; then
-the post-MVP road in "Beyond the MVP". Update this line and the
-milestone table as work lands. Decisions below are marked decided or
-open; an open decision is made in a commit that changes its mark.
+run-queue code; a thread sleeps on a callout and wakes on time; a
+thread created onto another CPU arrives by the reschedule IPI.
+Proofs 1, 2, 3a, 3b, 3c phase 1 and 4 done; the model has SC and
+x86-TSO semantics with the all-RMW reduction applied to the core lock.
+NEXT: item 7 phase 2 (inline the run queue and wake list into the
+loop and emit sched.c) or item 8 (memory), in "Beyond the MVP"; the
+open decision "Blocking across CPUs" is due before adaptive locks.
+Update this line and the milestone table as work lands. Decisions
+below are marked decided or open; an open decision is made in a
+commit that changes its mark.
 
 
 Success criterion
@@ -211,7 +212,13 @@ Proofs, in order
    through the state word: 3a ends with the drainer holding a WAKING
    thread exclusively, which is what 3b's arrive begins with.
 4. Handoff protocol: every stub execution is followed by a handling
-   pass that begins after the stub's store.
+   pass that begins after the stub's store. DONE 2026-10-29
+   (time/handoff.lean, emits time/handoff.c): over one CPU with the
+   thread pinned to it, the thread is never blocked with the flag
+   set (blocked_clean), blocks only under the mask with the flag
+   clear (block_clean, masked_before_block), and the flag is cleared
+   only by the thread's exchange, which then handles. Pinning is what
+   makes the argument go through; see "Pinned interrupt threads".
 5. Idle is honest: the idle loop halts only with queue and wake list
    empty and interrupts unmasked, and sti-then-hlt has no window.
    The sti;hlt half is done (intr.lean, wait_no_window, milestone 3);
@@ -262,8 +269,34 @@ hardware.
 CPU discovery. DECIDED: broadcast INIT and SIPI to all-but-self; APs
 register themselves. No ACPI parsing in the MVP.
 
-Timer calibration. DECIDED: skipped. Fixed divider and count; T stays
-symbolic. No latency claim is made until calibration exists.
+Timer calibration. DECIDED (2026-10-29): the boot CPU measures the
+APIC timer against PIT channel 2 for one period and every CPU
+programs that count; T = 10 ms, recorded in arch/x86_64/INVARIANTS.md.
+Deadlines (callouts, sleep) are in a CPU's own ticks. TIMER_SLOP
+waits for a one-shot source.
+
+Pinned interrupt threads. DECIDED (2026-10-29): an interrupt thread
+is pinned to its stub's CPU. Each CPU has a second run queue, the
+pinned queue (index MAX_CPUS + cpu), served before its stealable
+queue and never read by stealers; the proved run queue code is
+parametric in the queue index, so it is reused unchanged. The
+stub-to-thread handoff is then serialised by the CPU's interrupt
+mask (the thread re-reads the flag and blocks under one mask; the
+switched-to thread publishes the block before unmasking), which is
+what time/handoff.lean proves. Alternative considered: a permit bit
+in the thread state word (park/unpark), general but a rewrite of
+proofs 2, 3a, 3b and 3c; see the next decision.
+
+Blocking across CPUs. OPEN: a thread on one CPU waking a thread that
+is about to block on another CPU can lose the wake, because
+thread_wake is a CAS from BLOCKED and BLOCKED is published after the
+switch. Milestone 6 avoids it by discipline: arm the wake source and
+block under one mask on the home CPU, with the waker pinned there.
+Adaptive locks and condition variables need a general answer: a
+permit bit in the state word (wake on a non-BLOCKED thread sets it;
+a block with it set becomes a yield), or a sleep-queue core lock
+held across the switch and released by the thread switched to
+(Solaris). Decide before concurrency/ grows an adaptive lock.
 
 Locks. DECIDED (2026-10-27): two kinds. Adaptive locks (spin while
 the holder runs, else block; holder preemptible; transitive priority
@@ -429,9 +462,15 @@ harness.
                            success criterion above passes. Six
                            kernel threads run across four CPUs by
                            stealing; printk is under the core lock.
-  6  Stretch: handoff      Per-CPU kernel thread woken from the   todo
-                           tick stub via the pending flag;
-                           proof 4 lands with it.
+  6  Handoff and time      Per-CPU pinned timer thread woken       done
+                           from the tick stub via the pending
+                           flag (proof 4, time/handoff.lean,
+                           emitted); callouts and sleep_ticks;
+                           PIT calibration binds T = 10 ms; a
+                           thread created onto another CPU by the
+                           stub wake and reschedule IPI. The
+                           harness checks a 50-tick sleep wakes
+                           within 3 ticks and the IPI arrived.
 
 Milestones 1 to 3 need no new proofs.
 
@@ -443,10 +482,15 @@ The road to a shell, in the order each step produces something that
 runs. Proofs that change the model arrive at the step that first
 needs them.
 
-  6   Handoff and time. Tick stub wakes a per-CPU thread through the
-      pending flag and wake list; remote stub wake sends the
-      reschedule IPI. Timer calibration binds T; callouts give sleep.
-      Proof 4 (handoff).
+  6   Handoff and time. DONE 2026-10-29: tick stub wakes a per-CPU
+      pinned timer thread through the pending flag and wake list;
+      remote stub wake sends the reschedule IPI; PIT calibration
+      binds T = 10 ms; callouts give sleep_ticks. Proof 4 (handoff)
+      in time/handoff.lean, emitted as time/handoff.c. The wake-list
+      drain now enqueues on the home queue (sched_enqueue_home) so a
+      drained thread is on a queue, which the composition of 3a and
+      3b always said and the code did not do until a stub wake
+      existed.
   7   Proof 3c and automation. The scheduler loop becomes a proved
       program and sched.c is emitted. Preceded by the per-pc and
       local-step automation every later module will reuse: DONE

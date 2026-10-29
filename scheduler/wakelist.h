@@ -23,7 +23,8 @@
  * for the link word is bounded. */
 void wakelist_push(uint64_t t, uint64_t d);
 
-/* Take this CPU's whole list and mark every thread on it RUNNABLE
- * (thread_drained, inlined). Called by the scheduler on entry, with
- * preemption disabled. */
+/* Take this CPU's whole list and make every thread on it RUNNABLE on
+ * its home queue (sched_enqueue_home: the RUNNABLE store under the
+ * queue lock). Called by the scheduler on entry, with preemption
+ * disabled. */
 void wakelist_drain(void);

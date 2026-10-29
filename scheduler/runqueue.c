@@ -13,7 +13,7 @@
 
 void runqueue_insert(uint64_t q, uint64_t t, uint64_t p);
 uint64_t runqueue_take(uint64_t q);
-void sched_enqueue(uint64_t t, uint64_t p);
+void sched_enqueue(uint64_t q, uint64_t t, uint64_t p);
 uint64_t sched_pick(uint64_t q);
 
 void runqueue_insert(uint64_t q, uint64_t t, uint64_t p)
@@ -59,26 +59,24 @@ uint64_t runqueue_take(uint64_t q)
     return t;
 }
 
-void sched_enqueue(uint64_t t, uint64_t p)
+void sched_enqueue(uint64_t q, uint64_t t, uint64_t p)
 {
-    uint64_t q;
-    q = cpu_id();
-    corelock_acquire(&ccb[q].rq_lock);
+    corelock_acquire(RQ_LOCK(q));
     runqueue_insert(q, t, p);
     __atomic_store_n(&threads[t].state, 2, __ATOMIC_RELEASE);
-    corelock_release(&ccb[q].rq_lock);
+    corelock_release(RQ_LOCK(q));
 }
 
 uint64_t sched_pick(uint64_t q)
 {
     uint64_t t;
     uint64_t old;
-    corelock_acquire(&ccb[q].rq_lock);
+    corelock_acquire(RQ_LOCK(q));
     t = runqueue_take(q);
     if (t != 0) {
         old = 2;
         (void)__atomic_compare_exchange_n(&threads[t].state, &old, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     }
-    corelock_release(&ccb[q].rq_lock);
+    corelock_release(RQ_LOCK(q));
     return t;
 }

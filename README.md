@@ -114,7 +114,12 @@ Map of the source tree:
    syscall/              dispatch, argument checking, Linux ABI target
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
-      tick.c             the tick stub: counts, for now
+      tick.c             the tick stub: count, scheduler tick, post
+      handoff.lean       the stub-to-thread handoff (proof 4): the
+                         thread is never blocked with a post
+                         pending; emits handoff.c
+      callout.c          callouts, the pinned timer thread per CPU,
+                         sleep_ticks
    memory_management/
       page_alloc/
       slab_alloc/
@@ -184,6 +189,8 @@ threads/thread.lean, scheduler/wakelist.lean,
 scheduler/runqueue.lean, which inlines the core lock's program with
 `call` and so composes with it, and scheduler/loop.lean, the first
 module with contexts and switches (model/Sem.lean's `Sys.ctx`).
+time/handoff.lean is a second own-machine module like intr.lean: one
+CPU, a mask, and a stub that steps only when the mask is off.
 Toolchain:
 elan, with the version pinned in lean-toolchain; the Makefiles look
 for it in ~/.elan/bin.

@@ -29,7 +29,7 @@ void wakelist_drain(void)
         while (nxt == 65) {
             nxt = __atomic_load_n(&threads[cur].wake_next, __ATOMIC_ACQUIRE);
         }
-        __atomic_store_n(&threads[cur].state, 2, __ATOMIC_RELEASE);
+        sched_enqueue_home(cur);
         cur = nxt;
     }
 }

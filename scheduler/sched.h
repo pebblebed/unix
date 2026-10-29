@@ -3,6 +3,7 @@
  * wake list and thread transitions are the proved modules; this file
  * is the trusted loop that composes them (PLAN.md, proof 3c). */
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 
 /* What the current thread becomes when the scheduler switches away. */
@@ -12,8 +13,39 @@
 /* The boot context becomes this CPU's idle thread. Before the timer. */
 void sched_init(void);
 
-/* Create a kernel thread and make it runnable at priority prio. */
+/* Create a kernel thread and make it runnable at priority prio, on
+ * this CPU's queue. */
 uint64_t thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio);
+
+/* The same, pinned to this CPU: it is enqueued on this CPU's pinned
+ * queue, served before the stealable one and never stolen, so it runs
+ * here and nowhere else (scheduler/INVARIANTS.md, "Pinned threads"). */
+uint64_t thread_create_pinned(const char *name, void (*entry)(void *), void *arg, uint64_t prio);
+
+/* The same, made runnable on CPU cpu through its wake list and the
+ * reschedule IPI: the remote stub wake, exercised. */
+uint64_t thread_create_on(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
+                          uint64_t cpu);
+
+/* The stub wake (scheduler/INVARIANTS.md): BLOCKED -> WAKING, onto
+ * CPU d's wake list, need-resched there (by IPI if d is another
+ * CPU). False if t was not BLOCKED. Lock-free; from a stub or with
+ * preemption disabled. */
+bool sched_stub_wake(uint64_t t, uint64_t d);
+
+/* Wake t onto this CPU's wake list from thread context: the stub wake
+ * with preemption disabled around it. Panics if t is not BLOCKED: the
+ * caller's discipline (arm and block under one mask on the home CPU;
+ * time/INVARIANTS.md) is what makes that impossible. */
+void sched_wake(uint64_t t);
+
+/* Insert t, RUNNING on this CPU or WAKING and held by it, on its home
+ * queue: this CPU's pinned queue if t is pinned, else this CPU's
+ * stealable queue. Called by the generated wake-list drain. */
+void sched_enqueue_home(uint64_t t);
+
+/* The reschedule IPI's stub: set need-resched here. */
+void sched_resched_stub(void);
 
 /* Pick and switch. Interrupts masked on entry; returns, interrupts
  * still masked, when this thread runs again, or at once if nothing

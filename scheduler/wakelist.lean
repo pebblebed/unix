@@ -108,14 +108,20 @@ def push : Stmt :=
         (.store (nextOf (.var "t")) (.var "prev")))
 
 /-- `wakelist_drain()`: take this CPU's whole list and mark each
-thread RUNNABLE (the `thread_drained` transition, inlined). -/
+thread RUNNABLE (the `thread_drained` transition, inlined). The C
+spells that store as `sched_enqueue_home(cur)` (scheduler/sched.c):
+its effect on the state word is exactly this store, under the home
+queue's lock after the insert, and its other effects are on the run
+queue, which runqueue.lean proves from the precondition this proof
+gives it (the drainer holds `cur` WAKING). Inlining the enqueue here
+is PLAN.md's 3c phase 2. -/
 def drain : Stmt :=
   .seq (.xchg "cur" (headOf .cpu) (.lit 0))
        (.«while» (.ne (.var "cur") (.lit 0))
          (.seq (.load "nxt" (nextOf (.var "cur")))
          (.seq (.«while» (.eq (.var "nxt") (.lit PENDING))
                  (.load "nxt" (nextOf (.var "cur"))))
-         (.seq (.store (stateOf (.var "cur")) (.lit RUNNABLE))
+         (.seq (.call "sched_enqueue_home(cur)" (.store (stateOf (.var "cur")) (.lit RUNNABLE)))
                (.assign "cur" (.var "nxt"))))))
 
 /-- What every CPU in the proof runs, forever. -/

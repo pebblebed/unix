@@ -9,8 +9,12 @@ chosen it is recorded here, with how it was obtained.
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
   S              unbound
   IPI_MAX        unbound
-  T              unbound
-  TIMER_SLOP     unbound
+  T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's
+                 initial count is measured against PIT channel 2 for
+                 one period at boot (hal/apic.c, apic_timer_calibrate)
+                 and programmed on every CPU; 625125 counts at
+                 divider 16 under QEMU's 1 GHz bus
+  TIMER_SLOP     unbound (no one-shot source yet)
   COUNTER_SKEW   unbound
 
 Memory model. x86 is total store order: stores may be delayed in a
@@ -95,9 +99,19 @@ establishes is taken as an axiom by everything that runs after it.
     timer in periodic mode at vector V, divider D and initial count N,
     the APIC delivers vector V to this CPU every N * D bus cycles
     while unmasked; the bus frequency is not known to the kernel, so
-    T stays symbolic until calibration. Writing 0 to the EOI register
-    ends the current interrupt. Writing 0xFF to both 8259 data ports
-    masks every legacy IRQ.
+    the count is measured at boot, see T above. Writing 0 to the EOI
+    register ends the current interrupt. Writing 0xFF to both 8259
+    data ports masks every legacy IRQ. Writing the ICR with a
+    destination APIC id in bits 63..32 and a vector in bits 7..0
+    (fixed delivery, physical) delivers that vector to that CPU
+    (apic_ipi_send; the reschedule IPI, whose stub sets need-resched
+    and counts, sched_resched_stub).
+  hal/apic.c, calibration. The 8254 PIT runs at 1193182 Hz; port 0x61
+    bit 0 gates channel 2 and bit 5 reads its output; a channel loaded
+    in mode 0 raises its output when its count reaches zero. The
+    current-count register (MSR 0x839) reads the APIC timer's
+    remaining count. Hence the APIC counts elapsed while the PIT counts
+    down 11931 are the counts per 10 ms.
   hal/ctx.S and hal/ctxinit.c. ctx_switch(save, new) stores the
     caller's callee-saved registers and stack pointer at *save and
     resumes the context whose stack pointer is new, which continues

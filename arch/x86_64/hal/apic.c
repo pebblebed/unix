@@ -8,6 +8,7 @@
 #include "arch/x86_64/hal/portio_prims.h"
 #include "lib/panic.h"
 #include "time/tick.h"
+#include "scheduler/sched.h"
 
 #define IA32_APIC_BASE        0x1B
 #define APIC_BASE_EXTD        (1u << 10)   /* x2APIC mode */
@@ -22,6 +23,7 @@
 #define X2APIC_SVR            0x80F
 #define X2APIC_LVT_TIMER      0x832
 #define X2APIC_TIMER_INIT     0x838
+#define X2APIC_TIMER_CUR      0x839
 #define X2APIC_TIMER_DIV      0x83E
 
 #define SVR_ENABLE            (1u << 8)
@@ -30,10 +32,23 @@
 #define ICR_LEVEL_ASSERT      (1u << 14)
 #define ICR_ALL_BUT_SELF      (3u << 18)
 #define LVT_TIMER_PERIODIC    (1u << 17)
+#define LVT_MASKED            (1u << 16)
 #define TIMER_DIV_16          0x3
 
 #define PIC1_DATA             0x21
 #define PIC2_DATA             0xA1
+
+/* The 8254 PIT: channel 2 is gated and read back through port 0x61. */
+#define PIT_CH2               0x42
+#define PIT_CMD               0x43
+#define PIT_GATE_PORT         0x61
+#define PIT_GATE2             0x01       /* bit 0: channel 2 gate */
+#define PIT_SPEAKER           0x02       /* bit 1: speaker data; keep off */
+#define PIT_OUT2              0x20       /* bit 5: channel 2 output */
+#define PIT_CH2_MODE0_LOHI    0xB0       /* channel 2, lo/hi byte, mode 0, binary */
+#define PIT_HZ                1193182u
+
+uint32_t apic_timer_period_count;
 
 void legacy_pic_mask_all(void)
 {
@@ -55,10 +70,51 @@ static void timer_handler(struct trap_frame *f)
     apic_eoi();
 }
 
+/* The reschedule IPI's stub: the scheduler's need-resched, and ack. */
+static void resched_handler(struct trap_frame *f)
+{
+    (void)f;
+    sched_resched_stub();
+    apic_eoi();
+}
+
 void apic_init(void)
 {
     intr_register(VECTOR_SPURIOUS, spurious_handler);
     intr_register(VECTOR_TIMER, timer_handler);
+    intr_register(VECTOR_RESCHED, resched_handler);
+}
+
+uint32_t apic_timer_calibrate(void)
+{
+    /* PIT channel 2 in mode 0 counts down once the gate goes high and
+     * raises OUT2 at zero; meanwhile the APIC timer, masked and
+     * one-shot, counts down from its maximum. */
+    uint16_t pit = (uint16_t)(PIT_HZ * TICK_MS / 1000);
+    uint8_t gate = inb(PIT_GATE_PORT) & (uint8_t)~(PIT_GATE2 | PIT_SPEAKER);
+    outb(PIT_GATE_PORT, gate);                        /* gate low: hold */
+    outb(PIT_CMD, PIT_CH2_MODE0_LOHI);
+    outb(PIT_CH2, (uint8_t)pit);
+    outb(PIT_CH2, (uint8_t)(pit >> 8));
+    wrmsr(X2APIC_TIMER_DIV, TIMER_DIV_16);
+    wrmsr(X2APIC_LVT_TIMER, LVT_MASKED | VECTOR_TIMER);  /* one-shot, no interrupt */
+    wrmsr(X2APIC_TIMER_INIT, 0xFFFFFFFFu);
+    outb(PIT_GATE_PORT, gate | PIT_GATE2);            /* gate high: count */
+    while (!(inb(PIT_GATE_PORT) & PIT_OUT2))
+        pause();
+    uint32_t left = (uint32_t)rdmsr(X2APIC_TIMER_CUR);
+    wrmsr(X2APIC_TIMER_INIT, 0);                      /* stop */
+    outb(PIT_GATE_PORT, gate);
+    uint32_t count = 0xFFFFFFFFu - left;
+    if (count < 1000 || count == 0xFFFFFFFFu)
+        panic("timer calibration implausible: %u counts in %u ms", count, TICK_MS);
+    apic_timer_period_count = count;
+    return count;
+}
+
+void apic_ipi_send(uint32_t apic_id, uint8_t vector)
+{
+    wrmsr(X2APIC_ICR, ((uint64_t)apic_id << 32) | vector);
 }
 
 void apic_init_cpu(void)

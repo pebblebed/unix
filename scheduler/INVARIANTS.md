@@ -30,6 +30,18 @@ Run queue lock: the core lock on each CPU's run queue, lock class rq
 in concurrency/LOCKORDER. Taken by that CPU's scheduler, and by
 another CPU's idle thread when stealing.
 
+Pinned thread: a thread that runs on one CPU only. Each CPU has two
+run queues of the same proved kind: the stealable queue (index cpu)
+and the pinned queue (index MAX_CPUS + cpu). A pinned thread is
+enqueued on its CPU's pinned queue whenever it is made runnable
+(drained or yielded), the owning CPU serves the pinned queue before
+the stealable one, and stealing reads stealable queues only. Hence a
+pinned thread never runs elsewhere and is never on another CPU's
+wake list. Interrupt threads are pinned: the stub-to-thread handoff
+(time/handoff.lean) relies on the stub and its thread sharing one
+CPU's interrupt mask. Policy keeps only interrupt threads, at the top
+priority, on pinned queues.
+
 Idle thread: one per CPU, created from the boot context. Never on a
 run queue or wake list, never blocked; its state word stays RUNNING
 and it is run only when sched_pick finds nothing. The thread-table
@@ -149,8 +161,11 @@ list abstracted; emitting sched.c from that program is PLAN.md's
 proof 3c phase 2.
 
 Wake lists are drained. Every entry to the scheduler on a CPU drains
-that CPU's wake list onto its run queue before selecting, so a waking
-thread is runnable within one scheduler entry of its wake.
+that CPU's wake list onto its run queues before selecting, so a waking
+thread is runnable within one scheduler entry of its wake. The drain's
+RUNNABLE store is the home enqueue (sched_enqueue_home: pinned or
+stealable queue of this CPU, under its lock), which is where
+wakelist.lean's proof hands over to runqueue.lean's.
 
 Preemption is bounded. When a thread of higher priority than the
 running thread becomes runnable on a CPU, the running thread is

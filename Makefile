@@ -35,7 +35,9 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         scheduler/sched.o \
         lib/panic.o \
         lib/string.o \
-        time/tick.o
+        time/tick.o \
+        time/callout.o \
+        time/handoff.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
@@ -60,6 +62,9 @@ threads/thread.c: FORCE
 
 scheduler/wakelist.c scheduler/runqueue.c: FORCE
 	$(MAKE) -C scheduler wakelist.c runqueue.c check
+
+time/handoff.c: FORCE
+	$(MAKE) -C time handoff.c check
 
 # The scheduler loop is proved (scheduler/loop.lean) but not yet
 # emitted; the hand-written sched.c is compiled only once it holds.

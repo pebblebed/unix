@@ -13,3 +13,7 @@ uint64_t smp_online(void);
 /* Per-CPU setup every CPU does before it schedules: per-CPU base,
  * descriptor tables, local APIC. */
 void cpu_init_percpu(uint64_t idx);
+
+/* Interrupt CPU cpu on the reschedule vector; its stub sets
+ * need-resched. From a stub or with preemption disabled. */
+void smp_send_resched(uint64_t cpu);

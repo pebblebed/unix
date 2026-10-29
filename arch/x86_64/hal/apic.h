@@ -4,6 +4,7 @@
 
 /* Vectors. 32..255 are ours to assign; 0xFF is the spurious vector. */
 #define VECTOR_TIMER     32
+#define VECTOR_RESCHED   33      /* the reschedule IPI: its stub sets need-resched */
 #define VECTOR_SPURIOUS  0xFF
 
 /* Mask the legacy 8259 PICs so nothing arrives on vectors 8..15. */
@@ -24,10 +25,24 @@ void apic_ipi_startup_all(uint8_t vector);
 /* Signal end of interrupt to the local APIC. Called by a stub. */
 void apic_eoi(void);
 
+/* Measure the local APIC timer against PIT channel 2: the number of
+ * timer counts (at the divider configured in apic.c) in one tick
+ * period, TICK_MS. Boot CPU, once, before the timer starts; the APICs
+ * share a bus clock, so every CPU uses the result. Interrupts masked. */
+#define TICK_HZ 100
+#define TICK_MS (1000 / TICK_HZ)             /* T = 10 ms; arch/x86_64/INVARIANTS.md */
+uint32_t apic_timer_calibrate(void);
+
+/* The calibrated count; set by apic_timer_calibrate, read by every
+ * CPU's apic_timer_start caller. */
+extern uint32_t apic_timer_period_count;
+
 /* Start the local APIC timer in periodic mode at the given initial
  * count with the divider configured in apic.c, delivering
- * VECTOR_TIMER to this CPU. The period in seconds is unknown until
- * calibration exists (PLAN.md); T stays symbolic. */
+ * VECTOR_TIMER to this CPU every T = count * divider bus cycles. */
 void apic_timer_start(uint32_t initial_count);
+
+/* Send vector to the CPU with the given APIC id (fixed delivery). */
+void apic_ipi_send(uint32_t apic_id, uint8_t vector);
 
 uint32_t apic_id(void);

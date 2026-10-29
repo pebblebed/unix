@@ -92,8 +92,11 @@ def WAKING   : Nat := 3
 
 /-- Threads are 1..NTHREADS; 0 means "no thread". -/
 def NTHREADS : Nat := 64
-/-- Queues are CPUs, 0..NCPUS-1. -/
-def NCPUS : Nat := 8
+/-- Queues are 0..NQUEUES-1: queue c is CPU c's stealable queue and
+queue MAX_CPUS + c its pinned queue, served by CPU c alone
+(scheduler/INVARIANTS.md, "Pinned threads"). The proofs do not care
+which; the C maps an index to a CCB line (scheduler/ccb.h). -/
+def NQUEUES : Nat := 16
 /-- Priority levels; lower is higher priority. -/
 def NPRIO : Nat := 4
 
@@ -140,23 +143,23 @@ def take : Stmt :=
                 (.store (qheadAt (.var "i")) (.var "nx")))
           .skip)))
 
-/-- `sched_enqueue(t, p)`: insert on this CPU's queue and make
-RUNNABLE, under the lock. -/
+/-- `sched_enqueue(q, t, p)`: insert on queue `q` and make RUNNABLE,
+under that queue's lock. In the test program `q` is any queue: the
+caller's own, or the pinned queue it serves. -/
 def enqueue : Stmt :=
-  .seq (.assign "q" .cpu)
-  (.seq (.call "corelock_acquire(&ccb[q].rq_lock)" acquire)
+  .seq (.call "corelock_acquire(RQ_LOCK(q))" acquire)
   (.seq (.call "runqueue_insert(q, t, p)" insert)
   (.seq (.store (stateOf (.var "t")) (.lit RUNNABLE))
-        (.call "corelock_release(&ccb[q].rq_lock)" release))))
+        (.call "corelock_release(RQ_LOCK(q))" release)))
 
 /-- `sched_pick(q)`: take from queue `q` and claim, under its lock. -/
 def pick : Stmt :=
-  .seq (.call "corelock_acquire(&ccb[q].rq_lock)" acquire)
+  .seq (.call "corelock_acquire(RQ_LOCK(q))" acquire)
   (.seq (.call "t = runqueue_take(q)" take)
   (.seq (.ite (.ne (.var "t") (.lit 0))
           (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING))
           .skip)
-        (.call "corelock_release(&ccb[q].rq_lock)" release)))
+        (.call "corelock_release(RQ_LOCK(q))" release)))
 
 /-- What every CPU in the proof runs, forever. -/
 def test : Stmt :=
@@ -171,7 +174,7 @@ def test : Stmt :=
                 (.assign "mode" (.lit 1))
                 (.assign "mode" (.lit 0))))))
         -- pick from some queue and run
-        (.seq (.choose "q" (.lit NCPUS))
+        (.seq (.choose "q" (.lit NQUEUES))
         (.seq pick
               (.ite (.ne (.var "t") (.lit 0))
                 (.seq (.label "running")
@@ -181,9 +184,9 @@ def test : Stmt :=
                         (.seq (.store (stateOf (.var "t")) (.lit BLOCKED))
                               (.assign "mode" (.lit 0))))))
                 (.assign "mode" (.lit 0))))))
-      -- mode 1: enqueue t on this CPU's queue at a chosen level
+      -- mode 1: enqueue t on some queue at a chosen level
       (.ite (.eq (.var "mode") (.lit 1))
-        (.seq (.choose "p" (.lit NPRIO)) enqueue)
+        (.seq (.choose "p" (.lit NPRIO)) (.seq (.choose "q" (.lit NQUEUES)) enqueue))
         .skip)))
 
 def prog : List Instr := compile test 0
@@ -202,7 +205,7 @@ theorem prog_eq : prog =
       .jmp 10,                                                        -- 8
       .assign "mode" (.lit 0),                                        -- 9
       .jmp 49,                                                        -- 10
-      .choose "q" (.lit NCPUS),                                       -- 11
+      .choose "q" (.lit NQUEUES),                                       -- 11
       .prim "preempt_disable",                                        -- 12
       .fetchAdd "tk" (lkNext (.var "q")) (.lit 1),                    -- 13
       .load "sv" (lkOwner (.var "q")),                                -- 14
@@ -242,7 +245,7 @@ theorem prog_eq : prog =
       .assign "mode" (.lit 0),                                        -- 48
       .br (.eq (.var "mode") (.lit 1)) 72,                            -- 49
       .choose "p" (.lit NPRIO),                                       -- 50
-      .assign "q" .cpu,                                               -- 51
+      .choose "q" (.lit NQUEUES),                                     -- 51
       .prim "preempt_disable",                                        -- 52
       .fetchAdd "tk" (lkNext (.var "q")) (.lit 1),                    -- 53
       .load "sv" (lkOwner (.var "q")),                                -- 54
@@ -2208,7 +2211,7 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
       exact fun hm => Or.inl (hr hm)
     · intro Q hf; simp [CpuOK, hp] at hf ⊢; omega
   · -- 11: choose q
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 12, l := upd (s.cpu k).l "q" (if v < NCPUS then v else 0) } } := by step_simp hp <;> rfl
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 12, l := upd (s.cpu k).l "q" (if v < NQUEUES then v else 0) } } := by step_simp hp <;> rfl
     rw [e]; local_step k h hp
   · -- 12: preempt_disable
     have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 13 } } := by step_simp hp
@@ -2569,8 +2572,8 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
     · intro Q hf; simp [CpuOK, hp, upd_apply] at hf ⊢
       refine ⟨hf, ?_⟩
       by_cases hv : v < NPRIO <;> simp [hv]; exact NPRIO_pos
-  · -- 51: q = cpu
-    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 52, l := upd (s.cpu k).l "q" (s.cpu k).id } } := by step_simp hp
+  · -- 51: choose q
+    have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 52, l := upd (s.cpu k).l "q" (if v < NQUEUES then v else 0) } } := by step_simp hp <;> rfl
     rw [e]; local_step k h hp
   · -- 52: preempt_disable
     have e : step prog s k v = { s with cpu := upd s.cpu k { s.cpu k with pc := 53 } } := by step_simp hp
@@ -2969,8 +2972,8 @@ def takeFn : Fn :=
   { name := "runqueue_take", params := "uint64_t q", paramNames := ["q"], body := take,
     retType := "uint64_t", retVal := some (.var "t"), ghost := ["lvl"] }
 def enqueueFn : Fn :=
-  { name := "sched_enqueue", params := "uint64_t t, uint64_t p", paramNames := ["t", "p"],
-    body := enqueue }
+  { name := "sched_enqueue", params := "uint64_t q, uint64_t t, uint64_t p",
+    paramNames := ["q", "t", "p"], body := enqueue }
 def pickFn : Fn :=
   { name := "sched_pick", params := "uint64_t q", paramNames := ["q"], body := pick,
     retType := "uint64_t", retVal := some (.var "t"), extraLocals := ["t"] }

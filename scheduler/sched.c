@@ -1,5 +1,13 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The scheduler loop. Trusted; composes the proved primitives.
+/* The scheduler loop. Trusted; composes the proved primitives. Its
+ * shape is proved in loop.lean (proof 3c phase 1); this file will be
+ * emitted from it in phase 2.
+ *
+ * Queues. Each CPU has a stealable queue (index cpu) and a pinned
+ * queue (index PINNED_QUEUE(cpu)). sched_pick serves the pinned queue
+ * first; stealing reads other CPUs' stealable queues only, so a pinned
+ * thread runs on its CPU and nowhere else. Interrupt threads are
+ * pinned: their handoff from a stub relies on it (time/handoff.lean).
  *
  * The switch protocol. The thread switched away from is published,
  * as RUNNABLE on the queue or as BLOCKED, only after the switch has
@@ -24,6 +32,7 @@
 #include "devices/console/console.h"
 #include "lib/panic.h"
 #include "arch/x86_64/hal/smp.h"
+#include "concurrency/corelock_prims.h"
 
 #define SLICE_TICKS 5          /* the timeslice, in ticks; T is still symbolic */
 
@@ -43,6 +52,16 @@ static uint64_t tid_alloc(void)
 }
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
+
+static uint64_t home_queue(uint64_t t)
+{
+    return threads[t].pinned ? PINNED_QUEUE(cpu_id()) : cpu_id();
+}
+
+void sched_enqueue_home(uint64_t t)
+{
+    sched_enqueue(home_queue(t), t, threads[t].prio);
+}
 
 /* Per CPU, once, before this CPU takes interrupts. The boot context
  * becomes the idle thread. Its state is written directly: it is
@@ -73,7 +92,7 @@ static void sched_finish(void)
     }
     if (c->prev_state == SCHED_YIELD) {
         thread_set_current(next);
-        sched_enqueue(prev, threads[prev].prio);
+        sched_enqueue_home(prev);
         return;
     }
     thread_switched_out(prev, THREAD_BLOCKED);
@@ -93,18 +112,81 @@ void thread_start(void (*entry)(void *), void *arg)
     panic("exited thread %lu ran again", me()->current);
 }
 
-uint64_t thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
+/* A new thread: BLOCKED (the table is zero), with a stack prepared to
+ * enter thread_start. Not yet runnable. */
+static uint64_t thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
+                           uint64_t pinned)
 {
     uint64_t t = tid_alloc();
     threads[t].name = name;
     threads[t].prio = prio;
     threads[t].entry = entry;
     threads[t].arg = arg;
+    threads[t].pinned = pinned;
     threads[t].rsp = ctx_stack_init(thread_stacks[t], THREAD_STACK_SIZE, entry, arg);
+    return t;
+}
+
+/* Make a new thread runnable here: win the wake CAS as a drainer
+ * would, then enqueue on its home queue. */
+static uint64_t thread_create_here(const char *name, void (*entry)(void *), void *arg,
+                                   uint64_t prio, uint64_t pinned)
+{
+    uint64_t t = thread_new(name, entry, arg, prio, pinned);
+    bool was = intr_disable();               /* home_queue reads cpu_id(): stay put */
     if (!thread_wake(t))                     /* BLOCKED -> WAKING */
         panic("new thread %lu not BLOCKED", t);
-    sched_enqueue(t, prio);                  /* WAKING -> RUNNABLE, on the queue */
+    sched_enqueue_home(t);                   /* WAKING -> RUNNABLE, on the queue */
+    intr_set(was);
     return t;
+}
+
+uint64_t thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
+{
+    return thread_create_here(name, entry, arg, prio, 0);
+}
+
+uint64_t thread_create_pinned(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
+{
+    return thread_create_here(name, entry, arg, prio, 1);
+}
+
+uint64_t thread_create_on(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
+                          uint64_t cpu)
+{
+    uint64_t t = thread_new(name, entry, arg, prio, 0);
+    preempt_disable();
+    if (!sched_stub_wake(t, cpu))
+        panic("new thread %lu not BLOCKED", t);
+    preempt_enable();
+    return t;
+}
+
+bool sched_stub_wake(uint64_t t, uint64_t d)
+{
+    if (!thread_wake(t))                     /* BLOCKED -> WAKING, or nothing */
+        return false;
+    wakelist_push(t, d);                     /* WAKING, on d's list */
+    if (d == cpu_id())
+        me()->need_resched = 1;              /* drained at the next scheduler entry */
+    else
+        smp_send_resched(d);                 /* its stub sets need-resched there */
+    return true;
+}
+
+void sched_wake(uint64_t t)
+{
+    preempt_disable();
+    if (!sched_stub_wake(t, cpu_id()))
+        panic("sched_wake: thread %lu is not BLOCKED", t);
+    preempt_enable();                        /* need-resched is set: schedules */
+}
+
+void sched_resched_stub(void)
+{
+    struct ccb *c = me();
+    c->need_resched = 1;
+    c->resched_ipis++;
 }
 
 void schedule(uint64_t st)
@@ -114,10 +196,12 @@ void schedule(uint64_t st)
     uint64_t cur = c->current;
     wakelist_drain();
     uint64_t self = cpu_id();
-    uint64_t next = sched_pick(self);
-    /* Steal: an idle CPU pulls from the others' queues, in order from
-     * its neighbour. One lock at a time; sched_pick(q) for q != self
-     * is the proved steal (runqueue.lean). */
+    uint64_t next = sched_pick(PINNED_QUEUE(self));  /* this CPU's interrupt threads first */
+    if (next == 0)
+        next = sched_pick(self);
+    /* Steal: an idle CPU pulls from the others' stealable queues, in
+     * order from its neighbour. One lock at a time; sched_pick(q) for
+     * q != self is the proved steal (runqueue.lean). */
     if (next == 0 && cur == c->idle) {
         uint64_t n = smp_online();
         for (uint64_t i = 1; i < n && next == 0; i++)

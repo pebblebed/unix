@@ -184,12 +184,21 @@ missed.
 
 No lost interrupts (the handoff protocol). A stub sets the pending
 flag with a release store, then calls stub wake. The interrupt thread
-clears the flag with an acquire exchange, handles, and before blocking
-re-reads the flag; if it is set, it handles again instead of blocking.
-Under this protocol, every stub execution is followed by at least one
-handling pass that begins after the stub's store. This is the
-interrupt-context analogue of "no lost wakeups", and the only way a
-stub communicates with a thread.
+clears the flag with an acquire exchange, handles, and to block it
+masks interrupts, re-reads the flag, and blocks only if it is still
+clear; the thread switched to publishes the block before unmasking.
+The interrupt thread is pinned to the stub's CPU
+(scheduler/INVARIANTS.md), so the stub cannot run between that
+re-read and the block. Under this protocol, every stub execution is
+followed by at least one handling pass that begins after the stub's
+store: proved in time/handoff.lean (the thread is never blocked with
+the flag set, blocks only masked with the flag clear, and clears the
+flag only by the exchange that precedes a handling pass), emitted as
+time/handoff.c. This is the interrupt-context analogue of "no lost
+wakeups", and the only way a stub communicates with a thread. A
+waker on another CPU has no such guarantee against a thread that is
+about to block; that is PLAN.md's open decision "Blocking across
+CPUs".
 
 Wake lists lose nothing. Every push onto a wake list is observed by
 exactly one subsequent drain, and a thread is on at most one wake list.

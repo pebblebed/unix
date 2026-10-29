@@ -44,6 +44,7 @@ What builds what
                                 emits+checks wakelist.c and runqueue.c;
                                 proves loop.lean (no C yet: sched.c is
                                 hand-written until 3c phase 2)
+      time/Makefile             proves handoff.lean, emits+checks handoff.c
       then clang, ld.lld, llvm-objcopy
 
 A theorem that fails stops the build before any C is compiled. A
@@ -58,7 +59,12 @@ Two kinds exist.
 
 Single-CPU, own machine: arch/x86_64/hal/intr.lean. A small machine
 (the interrupt flag, pending, the STI shadow), a bool-only language,
-functions as terms, theorems by `simp`, a printer.
+functions as terms, theorems by `simp`, a printer. time/handoff.lean
+is the same shape with a flat program and an environment step (the
+stub) that is enabled only when the mask is off: a structured `Stmt`
+for the printer, `compile` to a flat list for the semantics, a
+`Step` relation with the thread's and the environment's moves, an
+invariant by pc.
 
 Shared-memory, n CPUs: model/Lang.lean + model/Sem.lean, used by
 concurrency/corelock.lean, threads/thread.lean, scheduler/wakelist.lean
@@ -209,8 +215,31 @@ Lean
   every local the resumed code reads to be in that predicate, so a
   clause the loop top relies on (`dosw` in {0,1}) is in `prepared`
   too, or the switch cannot re-establish it.
+- No Mathlib: `interval_cases`, `by_contra`, `if_neg` are not there.
+  A pc split is `have : pc = 0 ∨ ... ∨ pc = 10 := by omega` then
+  `rcases`; `if` under a known condition is `simp only [h, ite_false]`.
+- A `cases hs with | thread i hr hi` alternative names only the
+  constructor's non-index arguments; an index already in scope (the
+  `m` of `Step m m'`) is not rebound.
+- The `call` text may name a C function whose effect on the modelled
+  state is the body's and whose other effects are on state the module
+  does not model (wakelist.lean's drain calls sched_enqueue_home for
+  its RUNNABLE store). Say so in the docstring, and name the proof
+  that covers the rest (runqueue.lean). Inlining is the honest end
+  state (3c phase 2).
+- The run queue's queue index is a parameter of the generated
+  functions and a `choose` in the test program; the pinned queues
+  cost no proof change, only RQ_HEAD/RQ_TAIL/RQ_LOCK in ccb.h.
+- A thread that arms its own wakeup and then blocks does both under
+  one mask on one CPU, with the waker pinned there; otherwise the
+  wake CAS can find it RUNNING and be lost (PLAN.md, "Blocking
+  across CPUs").
 
 Build and boot
+- `make test` through the token-saving shell hook writes a truncated
+  log; run `test/boot/run.sh build/kernel.bin` directly (or through
+  `rtk proxy`) to read every check.
+- macOS has no `timeout`; background QEMU and `kill` it.
 - A .c and a .S with the same stem collide on the pattern rules; the
   C half of the context switch is ctxinit.c for that reason.
 - Objects depend on headers through -MMD; a stale .o after a header

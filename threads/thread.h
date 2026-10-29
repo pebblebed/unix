@@ -39,6 +39,8 @@ struct thread {
     void (*entry)(void *);
     void *arg;
     const char *name;
+    uint64_t pinned;                     /* runs on one CPU only: enqueued on its pinned
+                                            queue, never stolen; set at creation */
 };
 
 extern struct thread threads[MAX_THREADS + 1];

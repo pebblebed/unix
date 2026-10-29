@@ -18,11 +18,24 @@ the kernel that does more than acknowledge and wake, because the
 scheduler's tick cannot depend on a thread being scheduled.
 
 Timer thread: the interrupt thread that runs expired callouts. One per
-CPU. Its priority is set in scheduler/.
+CPU, pinned to it (scheduler/INVARIANTS.md, "Pinned threads"). Its
+priority is the top one (time/callout.c, TIMER_PRIO).
 
 Callout: a function to be run no earlier than a given time, on a given
 CPU, by that CPU's timer thread. Callouts are how the kernel implements
-timeouts, nanosleep, and timers.
+timeouts, nanosleep, and timers. Deadlines are in the CPU's own ticks.
+Guard of a CPU's callout list: interrupts masked on that CPU (the
+stub reads it, threads edit it; a masked thread is not preempted, so
+it stays on the CPU for the edit). A callout is cancelled on the CPU
+that armed it; a cross-CPU cancel waits for the cross-call facility.
+
+Arm and block under one mask: a thread that arms a callout to wake
+itself, then blocks, does both with interrupts masked and without
+unmasking between (sleep_ticks). The timer thread is pinned, so it
+runs the callout only after the sleeper has switched out and been
+published BLOCKED (sched_finish runs masked), and its wake finds the
+sleeper BLOCKED. This is the only wake-a-blocked-thread path in the
+kernel today; the general case is PLAN.md's "Blocking across CPUs".
 
 Monotonic clock: a count that never decreases and advances at the rate
 the hardware counter advances, independent of wall-clock adjustments.
@@ -56,9 +69,18 @@ Guarantees
 
 The scheduler's tick entry is called on each CPU at least once every T
 whenever interrupts are unmasked. This is the scheduler's tick Rely.
+T = 10 ms, bound by calibration (arch/x86_64/INVARIANTS.md).
 
 The tick stub is bounded, and fits within INTR_OFF_MAX together with
-the scheduler's tick entry.
+the scheduler's tick entry. It counts, calls the scheduler's tick
+entry, and if this CPU's earliest callout is due posts to the timer
+thread by the handoff protocol (handoff.c, generated from
+handoff.lean, proof 4). Nothing else.
+
+No lost posts. Every post by the tick stub is followed by a handling
+pass of the timer thread that begins after the post: handoff.lean,
+blocked_clean and block_clean, with the thread pinned to the stub's
+CPU.
 
 Callouts are late by a bounded amount. A callout set for time t runs no
 earlier than t, and no later than t + TIMER_SLOP + INTR_OFF_MAX + S +

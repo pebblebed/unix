@@ -24,9 +24,12 @@ Classes, one per line:
 
   layer      rank  kind  bound        name  guards
   ---------  ----  ----  -----------  ----  --------------------------
-  scheduler  0     core  SECTION_MAX  rq    one CPU's run queue: its
-                                            heads, tails and the links
-                                            of the threads on it
+  scheduler  0     core  SECTION_MAX  rq    one run queue: its heads,
+                                            tails and the links of the
+                                            threads on it; two
+                                            instances per CPU, the
+                                            stealable and the pinned
+                                            queue, never nested
                                             (scheduler/runqueue.lean)
   devices    0     core  CONSOLE_MAX  console  the console multiplexer,
                                             held for the whole of one

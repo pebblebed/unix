@@ -21,9 +21,10 @@
 #include "lib/panic.h"
 #include "time/tick.h"
 
+#include "time/callout.h"
+
 #define TRAMPOLINE_BASE 0x7000
 #define AP_STACK_SIZE   (1 << 14)      /* AP_STACK_SHIFT in trampoline.S */
-#define TIMER_INITIAL_COUNT 6250000u   /* as start.c; calibration later */
 
 extern char trampoline_start[], trampoline_end[];
 
@@ -84,8 +85,14 @@ void ap_start(uint64_t idx)
 {
     cpu_init_percpu(idx);
     sched_init();
-    apic_timer_start(TIMER_INITIAL_COUNT);
+    callout_init_cpu();
+    apic_timer_start(apic_timer_period_count);
     __atomic_fetch_add(&online, 1, __ATOMIC_ACQ_REL);
     printk("cpu %lu: up, apic id %lu\n", idx, ccb[idx].apic_id);
     sched_idle_loop();
+}
+
+void smp_send_resched(uint64_t cpu)
+{
+    apic_ipi_send((uint32_t)ccb[cpu].apic_id, VECTOR_RESCHED);
 }

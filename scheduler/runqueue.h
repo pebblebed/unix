@@ -22,9 +22,11 @@ void runqueue_insert(uint64_t q, uint64_t t, uint64_t p);
  * or 0. */
 uint64_t runqueue_take(uint64_t q);
 
-/* Take this CPU's lock, insert t at level p, make it RUNNABLE. t is
- * WAKING (from a wake-list drain) or RUNNING on this CPU (a yield). */
-void sched_enqueue(uint64_t t, uint64_t p);
+/* Take queue q's lock, insert t at level p, make it RUNNABLE. t is
+ * WAKING (from a wake-list drain) or RUNNING on this CPU (a yield). q
+ * is this CPU's stealable or pinned queue (sched_enqueue_home picks). */
+void sched_enqueue(uint64_t q, uint64_t t, uint64_t p);
 /* Take queue q's lock, pop its best thread and claim it (RUNNABLE ->
- * RUNNING); 0 if empty. q is this CPU, or another's when stealing. */
+ * RUNNING); 0 if empty. q is this CPU's pinned or stealable queue, or
+ * another CPU's stealable queue when stealing. */
 uint64_t sched_pick(uint64_t q);
