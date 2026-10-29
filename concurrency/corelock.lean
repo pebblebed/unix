@@ -58,14 +58,23 @@ def acquire (next owner : Ref) (tk cur : String) : Stmt :=
         (.«while» (.ne (.var cur) (.var tk))
            (.seq (.prim "pause") (.load cur owner)))))
 
-/-- `corelock_release(l)`: serve the next ticket. Only the holder
-writes `owner`, so a fetch-add by one is the same as a store of
-`t + 1` and needs no local. -/
+/-- `corelock_serve(l)`: the release's lock half. Serve the next
+ticket and keep the preemption reference. Only the holder writes
+`owner`, so a fetch-add by one is the same as a store of `t + 1` and
+needs no local. On its own it is for the one lock that is released by
+a different thread than took it: the sleep-queue lock a blocker holds
+across the switch, served by the thread switched to, whose preemption
+reference is the scheduler's (PLAN.md, "Blocking across CPUs"). -/
+def serve (owner : Ref) : Stmt := .fetchAdd "_" owner (.lit 1)
+
+/-- `corelock_release(l)`: serve the next ticket, then re-enable
+preemption. -/
 def release (owner : Ref) : Stmt :=
-  .seq (.fetchAdd "_" owner (.lit 1)) (.prim "preempt_enable")
+  .seq (serve owner) (.prim "preempt_enable")
 
 /-- The instance this file proves and prints: one lock, scalar words. -/
 def acquire1 : Stmt := acquire (Ref.scalar "next") (Ref.scalar "owner") "t" "cur"
+def serve1 : Stmt := serve (Ref.scalar "owner")
 def release1 : Stmt := release (Ref.scalar "owner")
 
 /-- What every CPU in the proof runs, forever. -/
@@ -358,6 +367,7 @@ def ctx : Ctx where
   prim   := fun p => s!"{p}()"
 
 def acquireFn : Fn := { name := "corelock_acquire", params := "struct corelock *l", body := acquire1 }
+def serveFn : Fn := { name := "corelock_serve", params := "struct corelock *l", body := serve1 }
 def releaseFn : Fn := { name := "corelock_release", params := "struct corelock *l", body := release1 }
 
 def header : String :=

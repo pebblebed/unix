@@ -7,35 +7,60 @@ import threads.thread
 /-!
 # scheduler/loop.lean
 
-Proof 3c, phase 1: the scheduler loop of scheduler/sched.c as a
-program over the proved thread transitions, with contexts and
+Proof 3c: the scheduler loop as a proved program, emitted as
+scheduler/loop.c (`schedule` and `sched_finish`), with contexts and
 switches in the model (model/Sem.lean, `switch`, `ctxinit`).
 
 What is modelled. Every CPU runs this program; every thread's context
 runs this program too, so a thread is a continuation somewhere in it.
-Per CPU, once: make the boot context the idle thread. Then forever:
-create a worker (win the wake CAS, prepare its context, enqueue it),
-or yield, or block (idle never blocks), where yield and block go
-through `schedule`: preempt off, pick a RUNNABLE thread from any
-queue by the claim CAS (own queue or a steal), fall back to idle when
-blocking with nothing to run, record prev/next in the CCB, switch,
-and, as the thread switched to, publish prev: current := next and
-enqueue prev for a yield; prev := BLOCKED, current := 0, current :=
-next for a block; preempt on. A new thread's context begins right
-after the switch, so its first act is that publication.
+Per CPU, once: make the boot context the idle thread (sched_init is
+trusted C: it allocates the id and prints; the model fixes idle of
+CPU c as c + 1). Then forever: yield, or block (idle never blocks; a
+blocker may record a sleep-queue lock in ccb.block_lock for the thread
+switched to to serve), through `schedule`: preempt off, drain the wake
+list, pick a RUNNABLE thread from the candidate queues (this CPU's
+pinned queue, its own, and, when idle, the others' from its neighbour
+on), fall back to idle when blocking with nothing to run, record
+prev/next in the CCB, switch, and, as the thread switched to, publish
+prev (`finish`): current := next and enqueue prev for a yield; prev :=
+BLOCKED, current := 0, current := next, then serve prev's sleep-queue
+lock if it held one, for a block; preempt on. A new thread's context
+begins right after the switch, so its first act is that publication
+(thread_start calls sched_finish).
 
-The run queue is abstracted to membership: `inq[t] = q + 1` says t is
-on queue q, and the pick is "choose any t on the chosen queue and
-claim it", which is what 3b's FIFO implements (pop returns a RUNNABLE
-member; the claim never fails). The wake list is abstracted away
-(creation enqueues directly). Phase 2 inlines both.
+What is abstracted, and where the rest is proved. Three calls in the
+program have bodies that abstract the functions their text names;
+those functions are proved in their own modules and the two meet
+through the thread state word (HACKING.md, the call-refinement rule):
 
-Two ghost locals carry the proof. `self` is the thread whose context
-this CPU runs; it is set once in each context and travels with it, so
-after a switch it is the resumed thread's. `fresh` is 1 only in a
-context prepared by `ctxinit` and not yet started, so the instruction
-after the switch can tell a new thread (set `self` from the creator's
-`t`) from a resumed one.
+* `sched_pick(q)`: "choose any thread on any queue and claim it by
+  CAS", with queue membership a word `inq[t] = q + 1`. The real pick
+  pops the oldest RUNNABLE member at the best level and its claim
+  never fails (runqueue.lean, take_is_best, claim_wins), one of the
+  behaviours allowed here.
+* `sched_enqueue_home(t)`: membership then RUNNABLE, which the C does
+  under the home queue's lock (runqueue.lean, sched_enqueue).
+* `wakelist_drain()`: "any number of threads arrive on this CPU's
+  queue", each by the wake CAS, a prepared context and the enqueue.
+  The real drain moves threads that another CPU woke onto this CPU's
+  list (wakelist.lean, drain_pops_head); the model collapses the
+  remote CAS, the push and the drain into one local arrival, so the
+  in-flight window is wakelist.lean's to prove, and it does.
+
+Inlining those bodies, so that one proof covers the queue, the list
+and the loop, is the 3c item PLAN.md leaves open. The sleep-queue
+serve is a `prim`: its effect is on the lock words, which this module
+does not model; the lock's protocol is proved with the first adaptive
+lock (PLAN.md, "Blocking across CPUs"). Here only its place in the
+text is fixed: after the BLOCKED store and the current := next store,
+with the slot cleared first.
+
+Two ghost locals carry the proof, in `ghost` statements that have no
+C. `self` is the thread whose context this CPU runs; it is set once in
+each context and travels with it, so after a switch it is the resumed
+thread's. `fresh` is 1 only in a context prepared by `ctxinit` and
+not yet started, so the instruction after the switch can tell a new
+thread (set `self` from the creator's `t`) from a resumed one.
 
 What is proved (the theorems at the end):
 
@@ -54,9 +79,13 @@ What is proved (the theorems at the end):
   queue.
 
 Assumptions beyond the model: as for threads/thread.lean (plain
-stores read remotely through RMWs; the TSO port is owed), and that
+stores read remotely through RMWs; the TSO port is owed); that
 ctx_switch is what `switch` says (an axiom in
-arch/x86_64/INVARIANTS.md).
+arch/x86_64/INVARIANTS.md); that need_resched and slice, which the
+tick stub also writes, are hints no proof reads; and that schedule is
+entered with the preemption count 0, or 1 holding exactly the
+sleep-queue lock recorded in ccb.block_lock, since the count is stored
+rather than incremented (concurrency/INVARIANTS.md, "Sleep queue").
 -/
 
 set_option warningAsError true
@@ -69,11 +98,23 @@ open Threads (BLOCKED RUNNING RUNNABLE WAKING)
 /-! ## Constants and the program -/
 
 def NCPU : Nat := 4
-/-- Workers are NCPU+1 .. NCPU+NWORK; idle of CPU c is c+1. -/
 def NWORK : Nat := 8
 def NTHREADS : Nat := NCPU + NWORK
 def YIELD : Nat := 1
 def BLOCK : Nat := 2
+/-- Sleep-queue lock indices in the test; 0 is none. -/
+def NSQ : Nat := 3
+/-- The C's MAX_CPUS: CPU c's pinned queue has index MAX_CPUS + c. -/
+def MAXCPUS : Nat := 8
+/-- The C's SLICE_TICKS. -/
+def SLICE : Nat := 5
+
+-- Named constants, so the C reads as C; the proofs see the values.
+
+def cYIELD : Expr := .sym "SCHED_YIELD" YIELD
+def cBLOCKED : Expr := .sym "THREAD_BLOCKED" BLOCKED
+def cSLICE : Expr := .sym "SLICE_TICKS" SLICE
+def cMAXCPUS : Expr := .sym "MAX_CPUS" MAXCPUS
 
 def stateOf (t : Expr) : Ref := Ref.at "state" t
 def inqOf (t : Expr) : Ref := Ref.at "inq" t
@@ -83,13 +124,20 @@ def prevOf (c : Expr) : Ref := Ref.at "prev" c
 def pstOf (c : Expr) : Ref := Ref.at "prevst" c
 def nextOf (c : Expr) : Ref := Ref.at "next" c
 def idleOf (c : Expr) : Ref := Ref.at "idle" c
+def nrsOf (c : Expr) : Ref := Ref.at "need_resched" c
+def sliceOf (c : Expr) : Ref := Ref.at "slice" c
+def blkOf (c : Expr) : Ref := Ref.at "blk" c
+def online : Ref := Ref.scalar "online"
 
-/-- sched_enqueue(t, q): membership, then RUNNABLE. -/
+/-- `sched_enqueue_home(t)`, abstracted: membership on this CPU's
+queue, then RUNNABLE. The C does this under the home queue's lock
+(scheduler/runqueue.lean). -/
 def enqueue (t q : String) : Stmt :=
   .seq (.store (inqOf (.var t)) (.add (.var q) (.lit 1)))
        (.store (stateOf (.var t)) (.lit RUNNABLE))
 
-/-- The once-per-CPU prologue: the boot context becomes idle. -/
+/-- The once-per-CPU prologue: the boot context becomes idle. Not
+emitted (sched_init). -/
 def initCpu : Stmt :=
   .seq (.assign "me" .cpu)
   (.seq (.assign "self" (.add .cpu (.lit 1)))
@@ -98,38 +146,66 @@ def initCpu : Stmt :=
   (.seq (.store (curOf (.var "me")) (.var "self"))
         (.store (idleOf (.var "me")) (.var "self"))))))
 
-/-- Create a worker: wake CAS, prepare its context at ENTRY with
+/-- One arrival: win the wake CAS, prepare the context at ENTRY with
 `t` and `fresh = 1` in its locals, enqueue it here. -/
-def create (entry : Nat) : Stmt :=
+def createOne (entry : Nat) : Stmt :=
   .seq (.choose "t" (.lit NWORK))
   (.seq (.assign "t" (.add (.var "t") (.lit (NCPU + 1))))
   (.seq (.cas "old" (stateOf (.var "t")) (.lit BLOCKED) (.lit WAKING))
         (.ite (.eq (.var "old") (.lit BLOCKED))
-          (.seq (.assign "fresh" (.lit 1))
+          (.seq (.ghost (.assign "fresh" (.lit 1)))
           (.seq (.ctxinit (.var "t") entry)
-          (.seq (.assign "fresh" (.lit 0))
-                (enqueue "t" "me"))))
+          (.seq (.ghost (.assign "fresh" (.lit 0)))
+                (.call "sched_enqueue_home(t)" (enqueue "t" "me")))))
           .skip)))
 
-/-- The pick: choose a queue and a thread; if the thread is on that
-queue, claim it. `next` is the claimed thread or 0. -/
+/-- `wakelist_drain()`, abstracted: any number of arrivals. -/
+def drain (entry : Nat) : Stmt :=
+  .seq (.choose "more" (.lit 2))
+       (.«while» (.eq (.var "more") (.lit 1))
+         (.seq (createOne entry) (.choose "more" (.lit 2))))
+
+/-- `sched_pick(q)`, abstracted: choose a queue and a thread; if the
+thread is on that queue, claim it. `next` is the claimed thread or 0.
+The queue chosen here is `pq`, any queue; the C's `q` is the
+candidate the loop in `select` names. -/
 def pick : Stmt :=
   .seq (.assign "next" (.lit 0))
   (.seq (.choose "t" (.lit NTHREADS))
   (.seq (.assign "t" (.add (.var "t") (.lit 1)))
-  (.seq (.choose "q" (.lit NCPU))
+  (.seq (.choose "pq" (.lit NCPU))
   (.seq (.load "mem" (inqOf (.var "t")))
-        (.ite (.eq (.var "mem") (.add (.var "q") (.lit 1)))
+        (.ite (.eq (.var "mem") (.add (.var "pq") (.lit 1)))
           (.seq (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING))
                 (.ite (.eq (.var "old") (.lit RUNNABLE))
                   (.seq (.store (inqOf (.var "t")) (.lit 0)) (.assign "next" (.var "t")))
                   .skip))
           .skip)))))
 
-/-- After the switch: as the thread switched to, publish prev. -/
+/-- The selection: round 0 is this CPU's pinned queue, round 1 its
+stealable queue, and, only when idle, rounds 2.. the other CPUs'
+stealable queues from the neighbour on. One pick per round until one
+yields. -/
+def select : Stmt :=
+  .seq (.call "nc = smp_online()" (.load "nc" online))
+  (.seq (.assign "lim" (.lit 2))
+  (.seq (.ite (.eq (.var "cur") (.var "idl")) (.assign "lim" (.add (.var "nc") (.lit 1))) .skip)
+  (.seq (.assign "next" (.lit 0))
+  (.seq (.assign "q" (.add (.var "me") cMAXCPUS))
+  (.seq (.assign "off" (.lit 1))
+  (.seq (.assign "rnd" (.lit 0))
+        (.«while» (.lt (.var "rnd") (.var "lim"))
+          (.seq (.ite (.eq (.var "next") (.lit 0)) (.call "next = sched_pick(q)" pick) .skip)
+          (.seq (.assign "rnd" (.add (.var "rnd") (.lit 1)))
+                (.ite (.eq (.var "rnd") (.lit 1))
+                  (.assign "q" (.var "me"))
+                  (.seq (.assign "q" (.mod (.add (.var "me") (.var "off")) (.var "nc")))
+                        (.assign "off" (.add (.var "off") (.lit 1))))))))))))))
+
+/-- `sched_finish()`: as the thread switched to, publish prev. -/
 def finish : Stmt :=
-  .seq (.ite (.eq (.var "fresh") (.lit 1))
-          (.seq (.assign "self" (.var "t")) (.assign "fresh" (.lit 0))) .skip)
+  .seq (.ghost (.ite (.eq (.var "fresh") (.lit 1))
+          (.seq (.assign "self" (.var "t")) (.assign "fresh" (.lit 0))) .skip))
   (.seq (.assign "me" .cpu)
   (.seq (.load "p" (prevOf (.var "me")))
   (.seq (.load "pst" (pstOf (.var "me")))
@@ -137,166 +213,212 @@ def finish : Stmt :=
   (.seq (.load "idl" (idleOf (.var "me")))
   (.seq (.ite (.eq (.var "p") (.var "idl"))
           (.store (curOf (.var "me")) (.var "n"))
-          (.ite (.eq (.var "pst") (.lit YIELD))
-            (.seq (.store (curOf (.var "me")) (.var "n")) (enqueue "p" "me"))
+          (.ite (.eq (.var "pst") cYIELD)
+            (.seq (.store (curOf (.var "me")) (.var "n"))
+                  (.call "sched_enqueue_home(p)" (enqueue "p" "me")))
             (.seq (.store (curOf (.var "me")) (.lit 0))
-            (.seq (.store (stateOf (.var "p")) (.lit BLOCKED))
-                  (.store (curOf (.var "me")) (.var "n"))))))
+            (.seq (.store (stateOf (.var "p")) cBLOCKED)
+            (.seq (.store (curOf (.var "me")) (.var "n"))
+            (.seq (.load "lk" (blkOf (.var "me")))
+                  (.ite (.ne (.var "lk") (.lit 0))
+                    (.seq (.store (blkOf (.var "me")) (.lit 0)) (.prim "sq_serve"))
+                    .skip)))))))
         (.store (pcntOf (.var "me")) (.lit 0))))))))
 
-/-- schedule(st): preempt off, pick, decide, switch, finish. -/
-def schedule : Stmt :=
-  .seq (.store (pcntOf (.var "me")) (.lit 1))
+/-- `schedule(st)`: preempt off, drain, select, decide, switch, finish. -/
+def schedule (entry : Nat) : Stmt :=
+  .seq (.assign "me" .cpu)
+  (.seq (.store (pcntOf (.var "me")) (.lit 1))
   (.seq (.load "cur" (curOf (.var "me")))
   (.seq (.load "idl" (idleOf (.var "me")))
-  (.seq pick
+  (.seq (.call "wakelist_drain()" (drain entry))
+  (.seq select
   (.seq (.ite (.eq (.var "next") (.lit 0))
-          -- nothing picked: keep running if idle or yielding, else run idle
           (.seq (.assign "keep" (.lit 0))
           (.seq (.ite (.eq (.var "cur") (.var "idl")) (.assign "keep" (.lit 1)) .skip)
-          (.seq (.ite (.eq (.var "st") (.lit YIELD)) (.assign "keep" (.lit 1)) .skip)
+          (.seq (.ite (.eq (.var "st") cYIELD) (.assign "keep" (.lit 1)) .skip)
                 (.ite (.eq (.var "keep") (.lit 1))
-                  (.seq (.store (pcntOf (.var "me")) (.lit 0)) (.assign "dosw" (.lit 0)))
+                  (.seq (.store (nrsOf (.var "me")) (.lit 0))
+                  (.seq (.store (sliceOf (.var "me")) cSLICE)
+                  (.seq (.store (pcntOf (.var "me")) (.lit 0)) (.assign "dosw" (.lit 0)))))
                   (.seq (.assign "next" (.var "idl")) (.assign "dosw" (.lit 1)))))))
           (.assign "dosw" (.lit 1)))
         (.ite (.eq (.var "dosw") (.lit 1))
           (.seq (.store (prevOf (.var "me")) (.var "cur"))
           (.seq (.store (pstOf (.var "me")) (.var "st"))
           (.seq (.store (nextOf (.var "me")) (.var "next"))
+          (.seq (.store (nrsOf (.var "me")) (.lit 0))
+          (.seq (.store (sliceOf (.var "me")) cSLICE)
           (.seq (.switch (.var "cur") (.var "next"))
-                finish))))
-          .skip)))))
+                (.call "sched_finish()" finish)))))))
+          .skip)))))))
 
-/-- The body of the forever loop: refresh `me`, pick an action. -/
+/-- The body of the forever loop: pick yield or block (idle never
+blocks; a blocker may record a sleep-queue lock), then schedule. -/
 def body (entry : Nat) : Stmt :=
-  .seq (.assign "me" .cpu)
-  (.seq (.choose "op" (.lit 3))
-        (.ite (.eq (.var "op") (.lit 0))
-          (create entry)
-          (.seq (.assign "st" (.lit YIELD))
-          (.seq (.ite (.eq (.var "op") (.lit 2))
-                  (.seq (.load "idl" (idleOf (.var "me")))
-                        (.ite (.eq (.var "self") (.var "idl")) .skip (.assign "st" (.lit BLOCK))))
-                  .skip)
-                schedule))))
+  .seq (.choose "op" (.lit 2))
+  (.seq (.assign "st" (.lit YIELD))
+  (.seq (.ite (.eq (.var "op") (.lit 1))
+          (.seq (.load "idl" (idleOf .cpu))
+                (.ite (.eq (.var "self") (.var "idl")) .skip
+                  (.seq (.assign "st" (.lit BLOCK))
+                  (.seq (.choose "sq" (.lit NSQ))
+                        (.store (blkOf .cpu) (.var "sq"))))))
+          .skip)
+        (schedule entry)))
+
 
 /-- ENTRY: the pc of the instruction after the switch, where a new
 context begins. Fixed by `prog_eq` below. -/
-def ENTRY : Nat := 64
+def ENTRY : Nat := 91
 
 def test : Stmt := .seq initCpu (.«while» .tt (body ENTRY))
 def prog : List Instr := compile test 0
 
-theorem prog_length : prog.length = 87 := by decide
+theorem prog_length : prog.length = 119 := by decide
 
 theorem prog_eq : prog =
     [
-.assign "me" .cpu,   -- 0
+      .assign "me" .cpu,   -- 0
       .assign "self" (.add .cpu (.lit 1)),   -- 1
       .assign "fresh" (.lit 0),   -- 2
       .store (Ref.at "state" (.var "self")) (.lit 1),   -- 3
       .store (Ref.at "current" (.var "me")) (.var "self"),   -- 4
       .store (Ref.at "idle" (.var "me")) (.var "self"),   -- 5
-      .br .tt 87,   -- 6
-      .assign "me" .cpu,   -- 7
-      .choose "op" (.lit 3),   -- 8
-      .br (.eq (.var "op") (.lit 0)) 21,   -- 9
-      .choose "t" (.lit 8),   -- 10
-      .assign "t" (.add (.var "t") (.lit 5)),   -- 11
-      .cas "old" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 12
-      .br (.eq (.var "old") (.lit 0)) 20,   -- 13
-      .assign "fresh" (.lit 1),   -- 14
-      .ctxinit (.var "t") 64,   -- 15
-      .assign "fresh" (.lit 0),   -- 16
-      .store (Ref.at "inq" (.var "t")) (.add (.var "me") (.lit 1)),   -- 17
-      .store (Ref.at "state" (.var "t")) (.lit 2),   -- 18
-      .jmp 20,   -- 19
-      .jmp 86,   -- 20
-      .assign "st" (.lit 1),   -- 21
-      .br (.eq (.var "op") (.lit 2)) 28,   -- 22
-      .load "idl" (Ref.at "idle" (.var "me")),   -- 23
-      .br (.eq (.var "self") (.var "idl")) 26,   -- 24
-      .jmp 27,   -- 25
-      .assign "st" (.lit 2),   -- 26
-      .jmp 28,   -- 27
-      .store (Ref.at "pcount" (.var "me")) (.lit 1),   -- 28
-      .load "cur" (Ref.at "current" (.var "me")),   -- 29
-      .load "idl" (Ref.at "idle" (.var "me")),   -- 30
-      .assign "next" (.lit 0),   -- 31
-      .choose "t" (.lit 12),   -- 32
-      .assign "t" (.add (.var "t") (.lit 1)),   -- 33
-      .choose "q" (.lit 4),   -- 34
-      .load "mem" (Ref.at "inq" (.var "t")),   -- 35
-      .br (.eq (.var "mem") (.add (.var "q") (.lit 1))) 43,   -- 36
-      .cas "old" (Ref.at "state" (.var "t")) (.lit 2) (.lit 1),   -- 37
-      .br (.eq (.var "old") (.lit 2)) 42,   -- 38
-      .store (Ref.at "inq" (.var "t")) (.lit 0),   -- 39
-      .assign "next" (.var "t"),   -- 40
-      .jmp 42,   -- 41
-      .jmp 43,   -- 42
-      .br (.eq (.var "next") (.lit 0)) 58,   -- 43
-      .assign "keep" (.lit 0),   -- 44
-      .br (.eq (.var "cur") (.var "idl")) 48,   -- 45
-      .assign "keep" (.lit 1),   -- 46
-      .jmp 48,   -- 47
-      .br (.eq (.var "st") (.lit 1)) 51,   -- 48
-      .assign "keep" (.lit 1),   -- 49
-      .jmp 51,   -- 50
-      .br (.eq (.var "keep") (.lit 1)) 55,   -- 51
-      .store (Ref.at "pcount" (.var "me")) (.lit 0),   -- 52
-      .assign "dosw" (.lit 0),   -- 53
-      .jmp 57,   -- 54
-      .assign "next" (.var "idl"),   -- 55
-      .assign "dosw" (.lit 1),   -- 56
-      .jmp 59,   -- 57
-      .assign "dosw" (.lit 1),   -- 58
-      .br (.eq (.var "dosw") (.lit 1)) 86,   -- 59
-      .store (Ref.at "prev" (.var "me")) (.var "cur"),   -- 60
-      .store (Ref.at "prevst" (.var "me")) (.var "st"),   -- 61
-      .store (Ref.at "next" (.var "me")) (.var "next"),   -- 62
-      .switch (.var "cur") (.var "next"),   -- 63
-      .br (.eq (.var "fresh") (.lit 1)) 68,   -- 64
-      .assign "self" (.var "t"),   -- 65
-      .assign "fresh" (.lit 0),   -- 66
-      .jmp 68,   -- 67
-      .assign "me" .cpu,   -- 68
-      .load "p" (Ref.at "prev" (.var "me")),   -- 69
-      .load "pst" (Ref.at "prevst" (.var "me")),   -- 70
-      .load "n" (Ref.at "next" (.var "me")),   -- 71
-      .load "idl" (Ref.at "idle" (.var "me")),   -- 72
-      .br (.eq (.var "p") (.var "idl")) 76,   -- 73
-      .store (Ref.at "current" (.var "me")) (.var "n"),   -- 74
-      .jmp 84,   -- 75
-      .br (.eq (.var "pst") (.lit 1)) 81,   -- 76
-      .store (Ref.at "current" (.var "me")) (.var "n"),   -- 77
-      .store (Ref.at "inq" (.var "p")) (.add (.var "me") (.lit 1)),   -- 78
-      .store (Ref.at "state" (.var "p")) (.lit 2),   -- 79
-      .jmp 84,   -- 80
-      .store (Ref.at "current" (.var "me")) (.lit 0),   -- 81
-      .store (Ref.at "state" (.var "p")) (.lit 0),   -- 82
-      .store (Ref.at "current" (.var "me")) (.var "n"),   -- 83
-      .store (Ref.at "pcount" (.var "me")) (.lit 0),   -- 84
-      .jmp 86,   -- 85
-      .jmp 6   -- 86
+      .br .tt 119,   -- 6
+      .choose "op" (.lit 2),   -- 7
+      .assign "st" (.lit 1),   -- 8
+      .br (.eq (.var "op") (.lit 1)) 17,   -- 9
+      .load "idl" (Ref.at "idle" .cpu),   -- 10
+      .br (.eq (.var "self") (.var "idl")) 13,   -- 11
+      .jmp 16,   -- 12
+      .assign "st" (.lit 2),   -- 13
+      .choose "sq" (.lit 3),   -- 14
+      .store (Ref.at "blk" .cpu) (.var "sq"),   -- 15
+      .jmp 17,   -- 16
+      .assign "me" .cpu,   -- 17
+      .store (Ref.at "pcount" (.var "me")) (.lit 1),   -- 18
+      .load "cur" (Ref.at "current" (.var "me")),   -- 19
+      .load "idl" (Ref.at "idle" (.var "me")),   -- 20
+      .choose "more" (.lit 2),   -- 21
+      .br (.eq (.var "more") (.lit 1)) 35,   -- 22
+      .choose "t" (.lit 8),   -- 23
+      .assign "t" (.add (.var "t") (.lit 5)),   -- 24
+      .cas "old" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 25
+      .br (.eq (.var "old") (.lit 0)) 33,   -- 26
+      .assign "fresh" (.lit 1),   -- 27
+      .ctxinit (.var "t") 91,   -- 28
+      .assign "fresh" (.lit 0),   -- 29
+      .store (Ref.at "inq" (.var "t")) (.add (.var "me") (.lit 1)),   -- 30
+      .store (Ref.at "state" (.var "t")) (.lit 2),   -- 31
+      .jmp 33,   -- 32
+      .choose "more" (.lit 2),   -- 33
+      .jmp 22,   -- 34
+      .load "nc" (Ref.scalar "online"),   -- 35
+      .assign "lim" (.lit 2),   -- 36
+      .br (.eq (.var "cur") (.var "idl")) 40,   -- 37
+      .assign "lim" (.add (.var "nc") (.lit 1)),   -- 38
+      .jmp 40,   -- 39
+      .assign "next" (.lit 0),   -- 40
+      .assign "q" (.add (.var "me") (.sym "MAX_CPUS" 8)),   -- 41
+      .assign "off" (.lit 1),   -- 42
+      .assign "rnd" (.lit 0),   -- 43
+      .br (.lt (.var "rnd") (.var "lim")) 66,   -- 44
+      .br (.eq (.var "next") (.lit 0)) 59,   -- 45
+      .assign "next" (.lit 0),   -- 46
+      .choose "t" (.lit 12),   -- 47
+      .assign "t" (.add (.var "t") (.lit 1)),   -- 48
+      .choose "pq" (.lit 4),   -- 49
+      .load "mem" (Ref.at "inq" (.var "t")),   -- 50
+      .br (.eq (.var "mem") (.add (.var "pq") (.lit 1))) 58,   -- 51
+      .cas "old" (Ref.at "state" (.var "t")) (.lit 2) (.lit 1),   -- 52
+      .br (.eq (.var "old") (.lit 2)) 57,   -- 53
+      .store (Ref.at "inq" (.var "t")) (.lit 0),   -- 54
+      .assign "next" (.var "t"),   -- 55
+      .jmp 57,   -- 56
+      .jmp 58,   -- 57
+      .jmp 59,   -- 58
+      .assign "rnd" (.add (.var "rnd") (.lit 1)),   -- 59
+      .br (.eq (.var "rnd") (.lit 1)) 63,   -- 60
+      .assign "q" (.var "me"),   -- 61
+      .jmp 65,   -- 62
+      .assign "q" (.mod (.add (.var "me") (.var "off")) (.var "nc")),   -- 63
+      .assign "off" (.add (.var "off") (.lit 1)),   -- 64
+      .jmp 44,   -- 65
+      .br (.eq (.var "next") (.lit 0)) 83,   -- 66
+      .assign "keep" (.lit 0),   -- 67
+      .br (.eq (.var "cur") (.var "idl")) 71,   -- 68
+      .assign "keep" (.lit 1),   -- 69
+      .jmp 71,   -- 70
+      .br (.eq (.var "st") (.sym "SCHED_YIELD" 1)) 74,   -- 71
+      .assign "keep" (.lit 1),   -- 72
+      .jmp 74,   -- 73
+      .br (.eq (.var "keep") (.lit 1)) 80,   -- 74
+      .store (Ref.at "need_resched" (.var "me")) (.lit 0),   -- 75
+      .store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5),   -- 76
+      .store (Ref.at "pcount" (.var "me")) (.lit 0),   -- 77
+      .assign "dosw" (.lit 0),   -- 78
+      .jmp 82,   -- 79
+      .assign "next" (.var "idl"),   -- 80
+      .assign "dosw" (.lit 1),   -- 81
+      .jmp 84,   -- 82
+      .assign "dosw" (.lit 1),   -- 83
+      .br (.eq (.var "dosw") (.lit 1)) 118,   -- 84
+      .store (Ref.at "prev" (.var "me")) (.var "cur"),   -- 85
+      .store (Ref.at "prevst" (.var "me")) (.var "st"),   -- 86
+      .store (Ref.at "next" (.var "me")) (.var "next"),   -- 87
+      .store (Ref.at "need_resched" (.var "me")) (.lit 0),   -- 88
+      .store (Ref.at "slice" (.var "me")) (.sym "SLICE_TICKS" 5),   -- 89
+      .switch (.var "cur") (.var "next"),   -- 90
+      .br (.eq (.var "fresh") (.lit 1)) 95,   -- 91
+      .assign "self" (.var "t"),   -- 92
+      .assign "fresh" (.lit 0),   -- 93
+      .jmp 95,   -- 94
+      .assign "me" .cpu,   -- 95
+      .load "p" (Ref.at "prev" (.var "me")),   -- 96
+      .load "pst" (Ref.at "prevst" (.var "me")),   -- 97
+      .load "n" (Ref.at "next" (.var "me")),   -- 98
+      .load "idl" (Ref.at "idle" (.var "me")),   -- 99
+      .br (.eq (.var "p") (.var "idl")) 103,   -- 100
+      .store (Ref.at "current" (.var "me")) (.var "n"),   -- 101
+      .jmp 116,   -- 102
+      .br (.eq (.var "pst") (.sym "SCHED_YIELD" 1)) 108,   -- 103
+      .store (Ref.at "current" (.var "me")) (.var "n"),   -- 104
+      .store (Ref.at "inq" (.var "p")) (.add (.var "me") (.lit 1)),   -- 105
+      .store (Ref.at "state" (.var "p")) (.lit 2),   -- 106
+      .jmp 116,   -- 107
+      .store (Ref.at "current" (.var "me")) (.lit 0),   -- 108
+      .store (Ref.at "state" (.var "p")) (.sym "THREAD_BLOCKED" 0),   -- 109
+      .store (Ref.at "current" (.var "me")) (.var "n"),   -- 110
+      .load "lk" (Ref.at "blk" (.var "me")),   -- 111
+      .br (.ne (.var "lk") (.lit 0)) 116,   -- 112
+      .store (Ref.at "blk" (.var "me")) (.lit 0),   -- 113
+      .prim "sq_serve",   -- 114
+      .jmp 116,   -- 115
+      .store (Ref.at "pcount" (.var "me")) (.lit 0),   -- 116
+      .jmp 118,   -- 117
+      .jmp 6   -- 118
     ] := by
   decide
+
 
 /-- The pcs this file names. Checked against `prog`, so a change to
 the program that moves them fails here, not in a proof. -/
 theorem prog_landmarks :
     prog[3]? = some (.store (stateOf (.var "self")) (.lit RUNNING)) ∧
-    prog[12]? = some (.cas "old" (stateOf (.var "t")) (.lit BLOCKED) (.lit WAKING)) ∧
-    prog[15]? = some (.ctxinit (.var "t") ENTRY) ∧
-    prog[18]? = some (.store (stateOf (.var "t")) (.lit RUNNABLE)) ∧
-    prog[28]? = some (.store (pcntOf (.var "me")) (.lit 1)) ∧
-    prog[37]? = some (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING)) ∧
-    prog[39]? = some (.store (inqOf (.var "t")) (.lit 0)) ∧
-    prog[63]? = some (.switch (.var "cur") (.var "next")) ∧
-    prog[64]? = some (.br (.eq (.var "fresh") (.lit 1)) 68) ∧
-    prog[79]? = some (.store (stateOf (.var "p")) (.lit RUNNABLE)) ∧
-    prog[82]? = some (.store (stateOf (.var "p")) (.lit BLOCKED)) ∧
-    prog[84]? = some (.store (pcntOf (.var "me")) (.lit 0)) ∧
-    prog[86]? = some (.jmp 6) := by
+    prog[18]? = some (.store (pcntOf (.var "me")) (.lit 1)) ∧
+    prog[25]? = some (.cas "old" (stateOf (.var "t")) (.lit BLOCKED) (.lit WAKING)) ∧
+    prog[28]? = some (.ctxinit (.var "t") ENTRY) ∧
+    prog[31]? = some (.store (stateOf (.var "t")) (.lit RUNNABLE)) ∧
+    prog[52]? = some (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING)) ∧
+    prog[54]? = some (.store (inqOf (.var "t")) (.lit 0)) ∧
+    prog[90]? = some (.switch (.var "cur") (.var "next")) ∧
+    prog[91]? = some (.br (.eq (.var "fresh") (.lit 1)) 95) ∧
+    prog[106]? = some (.store (stateOf (.var "p")) (.lit RUNNABLE)) ∧
+    prog[109]? = some (.store (stateOf (.var "p")) cBLOCKED) ∧
+    prog[114]? = some (.prim "sq_serve") ∧
+    prog[116]? = some (.store (pcntOf (.var "me")) (.lit 0)) ∧
+    prog[118]? = some (.jmp 6) := by
   decide
 
 /-! ## The invariant
@@ -306,23 +428,23 @@ means a thread id above the idle ids. -/
 
 def isWorker (τ : Nat) : Prop := NCPU < τ
 
-/-- The thread whose context CPU `c` runs. In a fresh context at pc 64
-or 65 the ghost `self` is still the creator's; the thread is `t`. -/
+/-- The thread whose context CPU `c` runs. In a fresh context at pc 91
+or 92 the ghost `self` is still the creator's; the thread is `t`. -/
 def run (c : Cpu) : Nat :=
-  if (c.pc = 64 ∨ c.pc = 65) ∧ c.l "fresh" = 1 then c.l "t" else c.l "self"
+  if (c.pc = 91 ∨ c.pc = 92) ∧ c.l "fresh" = 1 then c.l "t" else c.l "self"
 
 /-- `c` is creating `τ`: from winning the wake CAS to the RUNNABLE store. -/
 def creating (c : Cpu) (τ : Nat) : Prop :=
-  c.l "t" = τ ∧ ((c.pc = 13 ∧ c.l "old" = BLOCKED) ∨ (14 ≤ c.pc ∧ c.pc ≤ 18))
+  c.l "t" = τ ∧ ((c.pc = 26 ∧ c.l "old" = BLOCKED) ∨ (27 ≤ c.pc ∧ c.pc ≤ 31))
 
 /-- `c` has claimed `τ` and not yet switched to it. -/
 def picked (c : Cpu) (τ : Nat) : Prop :=
-  (c.l "t" = τ ∧ ((c.pc = 38 ∧ c.l "old" = RUNNABLE) ∨ c.pc = 39 ∨ c.pc = 40)) ∨
-  (c.l "next" = τ ∧ 41 ≤ c.pc ∧ c.pc ≤ 63)
+  (c.l "t" = τ ∧ ((c.pc = 53 ∧ c.l "old" = RUNNABLE) ∨ c.pc = 54 ∨ c.pc = 55)) ∨
+  (c.l "next" = τ ∧ 41 ≤ c.pc ∧ c.pc ≤ 90)
 
 /-- `c` switched away from `τ` and has not yet published it. -/
 def switched (g : Store) (c : Cpu) (τ : Nat) : Prop :=
-  g "prev" c.id = τ ∧ 64 ≤ c.pc ∧ c.pc ≤ 82 ∧ c.pc ≠ 80
+  g "prev" c.id = τ ∧ 91 ≤ c.pc ∧ c.pc ≤ 109 ∧ c.pc ≠ 107
 
 /-- The three ways a CPU can own a RUNNING worker. -/
 def owns (g : Store) (c : Cpu) (τ : Nat) : Prop :=
@@ -332,8 +454,8 @@ def owns (g : Store) (c : Cpu) (τ : Nat) : Prop :=
 creator between its two stores, the yielder between its two stores,
 the claimer before it clears the word. -/
 def inqWindow (c : Cpu) (τ : Nat) : Prop :=
-  (c.l "t" = τ ∧ (c.pc = 18 ∨ c.pc = 39 ∨ (c.pc = 38 ∧ c.l "old" = RUNNABLE))) ∨
-  (c.l "p" = τ ∧ c.pc = 79)
+  (c.l "t" = τ ∧ (c.pc = 31 ∨ c.pc = 54 ∨ (c.pc = 53 ∧ c.l "old" = RUNNABLE))) ∨
+  (c.l "p" = τ ∧ c.pc = 106)
 
 /-- A saved context that can be switched to: resumes at ENTRY, and
 knows its thread, either as `self` or, fresh, as the creator's `t`. -/
@@ -345,8 +467,9 @@ def prepared (cx : Ctxt) (τ : Nat) : Prop :=
 /-- The per-CPU clauses: what this CPU's locals and its slots in the
 CCB say at each pc. -/
 structure CpuOK (g : Store) (c : Cpu) : Prop where
-  /-- me is the CPU index whenever it is used. -/
-  me : ((1 ≤ c.pc ∧ c.pc ≤ 63) ∨ 69 ≤ c.pc) → c.l "me" = c.id
+  /-- me is the CPU index whenever it is used: set at init, at the top
+  of schedule, and again after the switch. -/
+  me : ((1 ≤ c.pc ∧ c.pc ≤ 90) ∨ 96 ≤ c.pc) → c.l "me" = c.id
   /-- During init, self is this CPU's idle; before that, the zero it started with. -/
   initSelf : (2 ≤ c.pc ∧ c.pc ≤ 5) → c.l "self" = c.id + 1
   self0 : c.pc ≤ 1 → c.l "self" = 0
@@ -356,68 +479,69 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   runKind  : 2 ≤ c.pc → (run c = c.id + 1 ∨ isWorker (run c))
   runState : 4 ≤ c.pc → g "state" (run c) = RUNNING
   /-- fresh is 1 exactly while preparing, or in a not-yet-started context. -/
-  fresh0 : ¬ (c.pc = 15 ∨ c.pc = 16 ∨ c.pc = 64 ∨ c.pc = 65 ∨ c.pc = 66) → c.l "fresh" = 0
-  fresh1 : (c.pc = 15 ∨ c.pc = 16 ∨ c.pc = 65 ∨ c.pc = 66) → c.l "fresh" = 1
+  fresh0 : ¬ (c.pc = 28 ∨ c.pc = 29 ∨ c.pc = 91 ∨ c.pc = 92 ∨ c.pc = 93) → c.l "fresh" = 0
+  fresh1 : (c.pc = 28 ∨ c.pc = 29 ∨ c.pc = 92 ∨ c.pc = 93) → c.l "fresh" = 1
   fresh01 : c.l "fresh" = 0 ∨ c.l "fresh" = 1
   /-- The current slot. -/
   cur0    : c.pc ≤ 4 → g "current" c.id = 0
-  curRun  : ((5 ≤ c.pc ∧ c.pc ≤ 63) ∨ c.pc = 86) → g "current" c.id = run c
-  curPrev : ((64 ≤ c.pc ∧ c.pc ≤ 74) ∨ c.pc = 76 ∨ c.pc = 77 ∨ c.pc = 81) →
+  curRun  : ((5 ≤ c.pc ∧ c.pc ≤ 90) ∨ c.pc = 118) → g "current" c.id = run c
+  curPrev : ((91 ≤ c.pc ∧ c.pc ≤ 101) ∨ c.pc = 103 ∨ c.pc = 104 ∨ c.pc = 108) →
               g "current" c.id = g "prev" c.id
-  curNext : (c.pc = 75 ∨ (78 ≤ c.pc ∧ c.pc ≤ 80) ∨ c.pc = 84 ∨ c.pc = 85) →
+  curNext : (c.pc = 102 ∨ (105 ≤ c.pc ∧ c.pc ≤ 107) ∨ (111 ≤ c.pc ∧ c.pc ≤ 117)) →
               g "current" c.id = g "next" c.id
-  curZero : (c.pc = 82 ∨ c.pc = 83) → g "current" c.id = 0
+  curZero : (c.pc = 109 ∨ c.pc = 110) → g "current" c.id = 0
   /-- After the switch the live thread is the recorded next. -/
-  runNext : (64 ≤ c.pc ∧ c.pc ≤ 85) → run c = g "next" c.id
+  runNext : (91 ≤ c.pc ∧ c.pc ≤ 117) → run c = g "next" c.id
   /-- prev, once stored, is the thread switched from: this idle or a worker. -/
-  prevKind : (61 ≤ c.pc ∧ c.pc ≤ 85) → (g "prev" c.id = c.id + 1 ∨ isWorker (g "prev" c.id))
-  prevIdle : (c.pc = 74 ∨ c.pc = 75) → g "prev" c.id = c.id + 1
+  prevKind : (86 ≤ c.pc ∧ c.pc ≤ 117) → (g "prev" c.id = c.id + 1 ∨ isWorker (g "prev" c.id))
+  prevIdle : (c.pc = 101 ∨ c.pc = 102) → g "prev" c.id = c.id + 1
   /-- cur is the live thread from its load to the switch. -/
-  curLocal : (30 ≤ c.pc ∧ c.pc ≤ 63) → c.l "cur" = run c
-  nextSlot : c.pc = 63 → g "next" c.id = c.l "next"
-  /-- next is 0 until a pick succeeds or idle is chosen. -/
-  next0 : ((32 ≤ c.pc ∧ c.pc ≤ 40) ∨ (44 ≤ c.pc ∧ c.pc ≤ 55) ∨
-           ((c.pc = 57 ∨ c.pc = 59) ∧ c.l "dosw" = 0)) → c.l "next" = 0
-  nextNZ : (c.pc = 56 ∨ c.pc = 58 ∨ (60 ≤ c.pc ∧ c.pc ≤ 63) ∨
-            ((c.pc = 57 ∨ c.pc = 59) ∧ c.l "dosw" = 1)) → c.l "next" ≠ 0
-  /-- t is a worker where it matters: after the create offset, and
+  curLocal : (20 ≤ c.pc ∧ c.pc ≤ 90) → c.l "cur" = run c
+  nextSlot : (88 ≤ c.pc ∧ c.pc ≤ 90) → g "next" c.id = c.l "next"
+  /-- next is 0 inside a pick before its claim, and in the decision
+  until idle is chosen. -/
+  next0 : ((46 ≤ c.pc ∧ c.pc ≤ 55) ∨ (67 ≤ c.pc ∧ c.pc ≤ 80) ∨
+           ((c.pc = 82 ∨ c.pc = 84) ∧ c.l "dosw" = 0)) → c.l "next" = 0
+  nextNZ : (c.pc = 81 ∨ c.pc = 83 ∨ (85 ≤ c.pc ∧ c.pc ≤ 90) ∨
+            ((c.pc = 82 ∨ c.pc = 84) ∧ c.l "dosw" = 1)) → c.l "next" ≠ 0
+  /-- t is a worker where it matters: after the arrival's offset, and
   after the membership check (idle ids are never members). -/
-  tWorkerC : (12 ≤ c.pc ∧ c.pc ≤ 20) → isWorker (c.l "t")
-  tWorkerP : (37 ≤ c.pc ∧ c.pc ≤ 40) → isWorker (c.l "t")
-  memWorker : c.pc = 36 → (c.l "mem" ≠ 0 → isWorker (c.l "t"))
+  tWorkerC : (25 ≤ c.pc ∧ c.pc ≤ 32) → isWorker (c.l "t")
+  tWorkerP : (52 ≤ c.pc ∧ c.pc ≤ 55) → isWorker (c.l "t")
+  memWorker : c.pc = 51 → (c.l "mem" ≠ 0 → isWorker (c.l "t"))
   /-- A just-claimed thread is not the one running here (it was
   RUNNABLE while this one was RUNNING). -/
-  tNeRun : ((c.pc = 38 ∧ c.l "old" = RUNNABLE) ∨ c.pc = 39 ∨ c.pc = 40) → c.l "t" ≠ run c
-  nextNeCur : (41 ≤ c.pc ∧ c.pc ≤ 63) → (c.l "next" = 0 ∨ c.l "next" ≠ c.l "cur")
-  keepCur : (48 ≤ c.pc ∧ c.pc ≤ 55) → (c.l "keep" = 1 ∨ c.l "cur" ≠ c.l "idl")
-  prevNeNext : (63 ≤ c.pc ∧ c.pc ≤ 85) → g "prev" c.id ≠ g "next" c.id
-  /-- Between the creator's two stores the new thread is a member here. -/
-  inqSet18 : c.pc = 18 → g "inq" (c.l "t") = c.id + 1
+  tNeRun : ((c.pc = 53 ∧ c.l "old" = RUNNABLE) ∨ c.pc = 54 ∨ c.pc = 55) → c.l "t" ≠ run c
+  nextNeCur : (41 ≤ c.pc ∧ c.pc ≤ 90) → (c.l "next" = 0 ∨ c.l "next" ≠ c.l "cur")
+  keepCur : (71 ≤ c.pc ∧ c.pc ≤ 80) → (c.l "keep" = 1 ∨ c.l "cur" ≠ c.l "idl")
+  prevNeNext : (88 ≤ c.pc ∧ c.pc ≤ 117) → g "prev" c.id ≠ g "next" c.id
+  /-- Between the arrival's two stores the new thread is a member here. -/
+  inqSetC : c.pc = 31 → g "inq" (c.l "t") = c.id + 1
   /-- Between the yielder's two stores prev is a member here. -/
-  inqSet79 : c.pc = 79 → g "inq" (c.l "p") = c.id + 1
-  pcMax : c.pc ≤ 86
-  prevSlot : (c.pc = 61 ∨ c.pc = 62 ∨ c.pc = 63) → g "prev" c.id = c.l "cur"
-  dosw0 : c.pc = 54 → c.l "dosw" = 0
+  inqSetY : c.pc = 106 → g "inq" (c.l "p") = c.id + 1
+  pcMax : c.pc ≤ 118
+  prevSlot : (86 ≤ c.pc ∧ c.pc ≤ 90) → g "prev" c.id = c.l "cur"
+  dosw0 : c.pc = 79 → c.l "dosw" = 0
   dosw01 : c.l "dosw" = 0 ∨ c.l "dosw" = 1
-  keep1 : (c.pc = 47 ∨ c.pc = 50) → c.l "keep" = 1
-  keep55 : (c.pc = 55 ∨ c.pc = 56) → c.l "keep" ≠ 1
-  dosw1 : (60 ≤ c.pc ∧ c.pc ≤ 63) → c.l "dosw" = 1
+  keep1 : (c.pc = 70 ∨ c.pc = 73) → c.l "keep" = 1
+  keep55 : (c.pc = 80 ∨ c.pc = 81) → c.l "keep" ≠ 1
+  dosw1 : (85 ≤ c.pc ∧ c.pc ≤ 90) → c.l "dosw" = 1
   /-- The preemption count through schedule. -/
   pcnt : g "pcount" c.id = 1 ↔
-           ((29 ≤ c.pc ∧ c.pc ≤ 52) ∨ c.pc = 55 ∨ c.pc = 56 ∨ c.pc = 58 ∨
-            ((c.pc = 57 ∨ c.pc = 59) ∧ c.l "dosw" = 1) ∨ (60 ≤ c.pc ∧ c.pc ≤ 84))
+           ((19 ≤ c.pc ∧ c.pc ≤ 77) ∨ c.pc = 80 ∨ c.pc = 81 ∨ c.pc = 83 ∨
+            ((c.pc = 82 ∨ c.pc = 84) ∧ c.l "dosw" = 1) ∨ (85 ≤ c.pc ∧ c.pc ≤ 116))
   pcnt01 : g "pcount" c.id = 0 ∨ g "pcount" c.id = 1
   /-- The finish's loaded copies. -/
-  pLoc   : (70 ≤ c.pc ∧ c.pc ≤ 85) → c.l "p" = g "prev" c.id
-  pstLoc : (71 ≤ c.pc ∧ c.pc ≤ 85) → c.l "pst" = g "prevst" c.id
-  nLoc   : (72 ≤ c.pc ∧ c.pc ≤ 85) → c.l "n" = g "next" c.id
-  idlLoc : (73 ≤ c.pc ∧ c.pc ≤ 85) → c.l "idl" = g "idle" c.id
-  idlLoc2 : (31 ≤ c.pc ∧ c.pc ≤ 63) → c.l "idl" = g "idle" c.id
+  pLoc   : (97 ≤ c.pc ∧ c.pc ≤ 117) → c.l "p" = g "prev" c.id
+  pstLoc : (98 ≤ c.pc ∧ c.pc ≤ 117) → c.l "pst" = g "prevst" c.id
+  nLoc   : (99 ≤ c.pc ∧ c.pc ≤ 117) → c.l "n" = g "next" c.id
+  idlLoc : (100 ≤ c.pc ∧ c.pc ≤ 117) → c.l "idl" = g "idle" c.id
+  idlLoc2 : (21 ≤ c.pc ∧ c.pc ≤ 90) → c.l "idl" = g "idle" c.id
   /-- On the publishing paths prev is a worker. -/
-  prevWorker : (76 ≤ c.pc ∧ c.pc ≤ 83) → isWorker (g "prev" c.id)
+  prevWorker : (103 ≤ c.pc ∧ c.pc ≤ 115) → isWorker (g "prev" c.id)
   /-- next, once chosen, is a worker or this CPU's idle. -/
-  nextKind  : (41 ≤ c.pc ∧ c.pc ≤ 63) → (c.l "next" = 0 ∨ c.l "next" = c.id + 1 ∨ isWorker (c.l "next"))
-  nextKindG : (64 ≤ c.pc ∧ c.pc ≤ 85) → (g "next" c.id = c.id + 1 ∨ isWorker (g "next" c.id))
+  nextKind  : (41 ≤ c.pc ∧ c.pc ≤ 90) → (c.l "next" = 0 ∨ c.l "next" = c.id + 1 ∨ isWorker (c.l "next"))
+  nextKindG : (91 ≤ c.pc ∧ c.pc ≤ 117) → (g "next" c.id = c.id + 1 ∨ isWorker (g "next" c.id))
 
 structure Inv (s : Sys n) : Prop where
   ids   : ∀ c, (s.cpu c).id = c.val
@@ -441,7 +565,7 @@ structure Inv (s : Sys n) : Prop where
   prep  : ∀ τ, isWorker τ → (s.g "state" τ = RUNNING ∨ s.g "state" τ = RUNNABLE) →
             prepared (s.ctx τ) τ
   -- a context prepared by the creator, until it is published
-  ctxC : ∀ c, (16 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 18) →
+  ctxC : ∀ c, (29 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 31) →
            prepared (s.ctx ((s.cpu c).l "t")) ((s.cpu c).l "t")
   prepIdle : ∀ c : Fin n, 2 ≤ (s.cpu c).pc →
                run (s.cpu c) = c.val + 1 ∨ prepared (s.ctx (c.val + 1)) (c.val + 1)
@@ -468,10 +592,10 @@ theorem Inv.current_running (h : Inv s) (c : Fin n)
   rw [← h.ids c] at hne ⊢
   by_cases h4 : (s.cpu c).pc ≤ 4
   · exact absurd (hc.cur0 h4) hne
-  by_cases h63 : (s.cpu c).pc ≤ 63
-  · rw [hc.curRun (Or.inl ⟨by omega, h63⟩)]; exact hc.runState (by omega)
-  by_cases hprev : (64 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 74) ∨ (s.cpu c).pc = 76 ∨
-                   (s.cpu c).pc = 77 ∨ (s.cpu c).pc = 81
+  by_cases h90 : (s.cpu c).pc ≤ 90
+  · rw [hc.curRun (Or.inl ⟨by omega, h90⟩)]; exact hc.runState (by omega)
+  by_cases hprev : (91 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 101) ∨ (s.cpu c).pc = 103 ∨
+                   (s.cpu c).pc = 104 ∨ (s.cpu c).pc = 108
   · rw [hc.curPrev hprev]
     -- prev is still owned by this CPU (switched) and hence RUNNING, unless it is idle
     by_cases hw : isWorker (s.g "prev" (s.cpu c).id)
@@ -481,13 +605,14 @@ theorem Inv.current_running (h : Inv s) (c : Fin n)
       rcases hc.prevKind ⟨by omega, by omega⟩ with e | e
       · rw [e]; exact hc.idleRun (by omega)
       · exact absurd e hw
-  by_cases hnext : (s.cpu c).pc = 75 ∨ (78 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 80) ∨ (s.cpu c).pc = 84 ∨ (s.cpu c).pc = 85
+  by_cases hnext : (s.cpu c).pc = 102 ∨ (105 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 107) ∨
+                   (111 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 117)
   · rw [hc.curNext hnext, ← hc.runNext (by omega)]; exact hc.runState (by omega)
-  by_cases h86 : (s.cpu c).pc = 86
-  · rw [hc.curRun (Or.inr h86)]; exact hc.runState (by omega)
+  by_cases h118 : (s.cpu c).pc = 118
+  · rw [hc.curRun (Or.inr h118)]; exact hc.runState (by omega)
   · have := hc.pcMax; exact absurd (hc.curZero (by omega)) hne
 
-theorem Inv.preempt_one_at_switch (h : Inv s) (c : Fin n) (hpc : (s.cpu c).pc = 63) :
+theorem Inv.preempt_one_at_switch (h : Inv s) (c : Fin n) (hpc : (s.cpu c).pc = 90) :
     s.g "pcount" c.val = 1 := by
   rw [← h.ids c]
   exact (h.cpu c).pcnt.2 (by omega)
@@ -525,13 +650,13 @@ theorem inv_init (hn : n ≤ NCPU) : Inv (init n) where
 
 /-- CpuOK reads `g` only at this CPU's own CCB slots, at `state` for its
 idle and its running thread once init has stored them, and at `inq`
-for its `t` at pc 18 and its `p` at pc 79. -/
+for its `t` at pc 31 and its `p` at pc 106. -/
 theorem CpuOK.congr {g g' : Store} {c : Cpu}
     (hs : ∀ name, name ≠ "state" → name ≠ "inq" → g' name c.id = g name c.id)
     (hst1 : 4 ≤ c.pc → g' "state" (c.id + 1) = g "state" (c.id + 1))
     (hst2 : 4 ≤ c.pc → g' "state" (run c) = g "state" (run c))
-    (hiq1 : c.pc = 18 → g' "inq" (c.l "t") = g "inq" (c.l "t"))
-    (hiq2 : c.pc = 79 → g' "inq" (c.l "p") = g "inq" (c.l "p"))
+    (hiq1 : c.pc = 31 → g' "inq" (c.l "t") = g "inq" (c.l "t"))
+    (hiq2 : c.pc = 106 → g' "inq" (c.l "p") = g "inq" (c.l "p"))
     (h : CpuOK g c) : CpuOK g' c :=
   have hidle := hs "idle" (by decide) (by decide)
   have hcur := hs "current" (by decide) (by decide)
@@ -569,8 +694,8 @@ theorem CpuOK.congr {g g' : Store} {c : Cpu}
     nextNeCur := fun hh => by first | exact h.nextNeCur hh | (simp only [hidle, hcur, hprev, hnext, hpc, hpst]; exact h.nextNeCur hh)
     keepCur := fun hh => by first | exact h.keepCur hh | (simp only [hidle, hcur, hprev, hnext, hpc, hpst]; exact h.keepCur hh)
     prevNeNext := fun hh => by first | exact h.prevNeNext hh | (simp only [hidle, hcur, hprev, hnext, hpc, hpst]; exact h.prevNeNext hh)
-    inqSet18 := fun hh => by rw [hiq1 (by omega)]; exact h.inqSet18 hh
-    inqSet79 := fun hh => by rw [hiq2 (by omega)]; exact h.inqSet79 hh
+    inqSetC := fun hh => by rw [hiq1 (by omega)]; exact h.inqSetC hh
+    inqSetY := fun hh => by rw [hiq2 (by omega)]; exact h.inqSetY hh
     pcMax := by first | exact h.pcMax | (simp only [hidle, hcur, hprev, hnext, hpc, hpst]; exact h.pcMax)
     prevSlot := fun hh => by first | exact h.prevSlot hh | (simp only [hidle, hcur, hprev, hnext, hpc, hpst]; exact h.prevSlot hh)
     dosw0 := fun hh => by first | exact h.dosw0 hh | (simp only [hidle, hcur, hprev, hnext, hpc, hpst]; exact h.dosw0 hh)
@@ -595,8 +720,8 @@ facts the congruence lemma needs for the other CPUs, in the three
 situations a special step finds `τ0` in. -/
 structure NoOther (s : Sys n) (k : Fin n) (τ0 : Nat) : Prop where
   norun : ∀ c, c ≠ k → 4 ≤ (s.cpu c).pc → run (s.cpu c) ≠ τ0
-  not18 : ∀ c, c ≠ k → (s.cpu c).pc = 18 → (s.cpu c).l "t" ≠ τ0
-  not79 : ∀ c, c ≠ k → (s.cpu c).pc = 79 → (s.cpu c).l "p" ≠ τ0
+  not18 : ∀ c, c ≠ k → (s.cpu c).pc = 31 → (s.cpu c).l "t" ≠ τ0
+  not79 : ∀ c, c ≠ k → (s.cpu c).pc = 106 → (s.cpu c).l "p" ≠ τ0
 
 theorem Inv.noOther_owned (h : Inv s) (k : Fin n) (τ0 : Nat) (hw : isWorker τ0)
     (ho : owns s.g (s.cpu k) τ0) : NoOther s k τ0 where
@@ -676,7 +801,7 @@ theorem Inv.change (k : Fin n) (c' : Cpu) (g' : Store) (ctx' : Nat → Ctxt) (τ
               g' "state" τ0 = RUNNABLE ∨ ∃ c, inqWindow (upd s.cpu k c' c) τ0)
     (hrunnableInq0 : isWorker τ0 → g' "state" τ0 = RUNNABLE → g' "inq" τ0 ≠ 0)
     (hprep0 : isWorker τ0 → (g' "state" τ0 = RUNNING ∨ g' "state" τ0 = RUNNABLE) → prepared (ctx' τ0) τ0)
-    (hctxC : ∀ c, (16 ≤ (upd s.cpu k c' c).pc ∧ (upd s.cpu k c' c).pc ≤ 18) →
+    (hctxC : ∀ c, (29 ≤ (upd s.cpu k c' c).pc ∧ (upd s.cpu k c' c).pc ≤ 31) →
                prepared (ctx' ((upd s.cpu k c' c).l "t")) ((upd s.cpu k c' c).l "t"))
     (hprepIdle0 : ∀ c : Fin n, c.val + 1 = τ0 → 2 ≤ (upd s.cpu k c' c).pc →
                     run (upd s.cpu k c' c) = τ0 ∨ prepared (ctx' τ0) τ0) :
@@ -769,8 +894,8 @@ theorem Inv.local (k : Fin n) (c' : Cpu) (g' : Store) (h : Inv s)
     (hinq : ∀ τ, inqWindow c' τ ↔ inqWindow (s.cpu k) τ)
     (hrun : run c' = run (s.cpu k))
     (hpc2 : 2 ≤ c'.pc → 2 ≤ (s.cpu k).pc)
-    (hctxC : (16 ≤ c'.pc ∧ c'.pc ≤ 18) →
-               c'.l "t" = (s.cpu k).l "t" ∧ 16 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 18) :
+    (hctxC : (29 ≤ c'.pc ∧ c'.pc ≤ 31) →
+               c'.l "t" = (s.cpu k).l "t" ∧ 29 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 31) :
     Inv { s with g := g', cpu := upd s.cpu k c' } := by
   have hid' : ∀ c, c ≠ k → (s.cpu c).id ≠ (s.cpu k).id := by
     intro c hck heq; rw [h.ids, h.ids] at heq; exact hck (Fin.ext heq)
@@ -831,7 +956,7 @@ macro "k_ok " hp:ident : tactic =>
 /-- pc 3: init stores RUNNING for this CPU's idle, `self = id + 1`. Not
 a worker, so the worker clauses are untouched; other CPUs' idle and
 running threads are other ids. -/
-theorem Inv.pc3 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 3) :
+theorem Inv.init3 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 3) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
@@ -898,7 +1023,7 @@ theorem Inv.pc3 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 3) :
 /-- pc 1: init sets `self` to this CPU's idle id. The running thread
 changes from 0 to the idle, which nobody else can run; no worker is
 touched. -/
-theorem Inv.pc1 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 1) :
+theorem Inv.init1 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 1) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
@@ -937,9 +1062,9 @@ theorem Inv.pc1 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 1) :
     · simp [upd_apply, hck] at hpc ⊢; exact h.ctxC c hpc
 
 set_option maxHeartbeats 8000000 in
-/-- pc 12: the wake CAS. If `t` was BLOCKED it becomes WAKING with `k`
+/-- pc 25: the wake CAS. If `t` was BLOCKED it becomes WAKING with `k`
 as its creator; otherwise nothing changes but `old`. -/
-theorem Inv.pc12 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 12) :
+theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 25) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
@@ -1036,9 +1161,9 @@ theorem Inv.pc12 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 12) :
     · intro hh; simp at hh <;> omega
 
 set_option maxHeartbeats 8000000 in
-/-- pc 37: the claim CAS. If `t` was RUNNABLE it becomes RUNNING with
+/-- pc 52: the claim CAS. If `t` was RUNNABLE it becomes RUNNING with
 `k` as its owner (picked); otherwise nothing changes but `old`. -/
-theorem Inv.pc37 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 37) :
+theorem Inv.claimCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 52) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
@@ -1110,16 +1235,16 @@ theorem Inv.pc37 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 37) :
       constructor <;> (try intro hh) <;>
         simp only [hp, run, upd_apply, isWorker, NCPU, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK] at * <;>
         (try simp_all) <;> omega
-    · intro τ _; simp [owns, picked, switched, run, hp, upd_apply, RUNNABLE]; intro _ e; exact absurd e h2'
+    · intro τ _; simp [owns, picked, switched, run, hp, upd_apply, RUNNABLE, h2']
     · intro τ; simp [creating, hp, upd_apply]
-    · intro τ; simp [inqWindow, hp, upd_apply, RUNNABLE]; intro _ e; exact absurd e h2'
+    · intro τ; simp [inqWindow, hp, upd_apply, RUNNABLE, h2']
     · simp [run, hp, upd_apply]
     · intro; omega
     · intro hh; simp at hh <;> omega
 
-/-- pc 15: the creator prepares `t`'s context at ENTRY with `fresh = 1`
+/-- pc 28: the creator prepares `t`'s context at ENTRY with `fresh = 1`
 and `t` in the locals. No state or membership changes. -/
-theorem Inv.pc15 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 15) :
+theorem Inv.ctxinit (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 28) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
@@ -1156,7 +1281,7 @@ theorem Inv.pc15 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 15) :
                  · subst hck; simpa [upd_apply, owns, picked, switched, run, hp] using hc
                  · simpa [upd_apply, hck] using hc⟩
   · intro _ a b ha hb
-    have back : ∀ c, owns s.g (upd s.cpu k { s.cpu k with pc := 16 } c) ((s.cpu k).l "t") →
+    have back : ∀ c, owns s.g (upd s.cpu k { s.cpu k with pc := 29 } c) ((s.cpu k).l "t") →
         owns s.g (s.cpu c) ((s.cpu k).l "t") := by
       intro c hc; by_cases hck : c = k
       · subst hck; simpa [upd_apply, owns, picked, switched, run, hp] using hc
@@ -1168,7 +1293,7 @@ theorem Inv.pc15 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 15) :
       · simpa [upd_apply, hck] using hc)
   · intro _ _; exact ⟨k, by simp [upd_apply, creating, hp]⟩
   · intro a b ha hb
-    have back : ∀ c, creating (upd s.cpu k { s.cpu k with pc := 16 } c) ((s.cpu k).l "t") →
+    have back : ∀ c, creating (upd s.cpu k { s.cpu k with pc := 29 } c) ((s.cpu k).l "t") →
         creating (s.cpu c) ((s.cpu k).l "t") := by
       intro c hc; by_cases hck : c = k
       · subst hck; simp [upd_apply, creating, hp] at hc ⊢ <;> omega
@@ -1200,11 +1325,11 @@ theorem run_prepared {cx : Ctxt} {τ id : Nat} (hp : prepared cx τ) :
   · simp [hf, hs]
 
 set_option maxHeartbeats 8000000 in
-/-- pc 63: the switch. `cur`'s continuation is saved (self = cur,
+/-- pc 90: the switch. `cur`'s continuation is saved (self = cur,
 fresh = 0, dosw = 1: prepared), `next`'s is loaded (prepared, so it
 resumes at ENTRY as next). `k`'s role on cur goes from running to
 switched, on next from picked to running; nothing else moves. -/
-theorem Inv.pc63 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 63) :
+theorem Inv.switch (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 90) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
@@ -1217,8 +1342,8 @@ theorem Inv.pc63 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 63) :
     rcases hk.nextNeCur ⟨by omega, by omega⟩ with e | e
     · exact absurd e hnz
     · exact e
-  have hnextSlot : s.g "next" (s.cpu k).id = (s.cpu k).l "next" := hk.nextSlot hp
-  have hprevSlot : s.g "prev" (s.cpu k).id = (s.cpu k).l "cur" := hk.prevSlot (by omega)
+  have hnextSlot : s.g "next" (s.cpu k).id = (s.cpu k).l "next" := hk.nextSlot ⟨by omega, by omega⟩
+  have hprevSlot : s.g "prev" (s.cpu k).id = (s.cpu k).l "cur" := hk.prevSlot ⟨by omega, by omega⟩
   have hcurRun : s.g "current" (s.cpu k).id = run (s.cpu k) := hk.curRun (Or.inl ⟨by omega, by omega⟩)
   have hrk := hk.runKind (by omega)
   have hrs := hk.runState (by omega)
@@ -1237,16 +1362,16 @@ theorem Inv.pc63 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 63) :
       · exfalso; rw [← hidk, ← e, ← hcurL] at l; exact hnc l.symm
       · rw [e, hidk]; exact r
     · exact h.prep _ hw (Or.inl hnextRun)
-  have hpc64 : (s.ctx ((s.cpu k).l "next")).pc = 64 := hnextPrep.1
+  have hpc91 : (s.ctx ((s.cpu k).l "next")).pc = 91 := hnextPrep.1
   -- the saved context of cur is prepared
-  have hsaved : prepared { pc := 63 + 1, l := (s.cpu k).l } ((s.cpu k).l "cur") := by
+  have hsaved : prepared { pc := 90 + 1, l := (s.cpu k).l } ((s.cpu k).l "cur") := by
     refine ⟨rfl, Or.inr ⟨hf0, ?_⟩, Or.inr hd1⟩
     rw [hcurL, hrunself]
   step_simp hp prog_eq with [stateOf, inqOf, curOf, pcntOf, prevOf, pstOf, nextOf, idleOf]
-  simp only [upd_apply, hnc, ite_false, hpc64]
+  simp only [upd_apply, hnc, ite_false, hpc91]
   -- the new CPU runs next
-  have hrun' : run { pc := 64, id := (s.cpu k).id, l := (s.ctx ((s.cpu k).l "next")).l } = (s.cpu k).l "next" := by
-    have := run_prepared (id := (s.cpu k).id) hnextPrep; rwa [hpc64] at this
+  have hrun' : run { pc := 91, id := (s.cpu k).id, l := (s.ctx ((s.cpu k).l "next")).l } = (s.cpu k).l "next" := by
+    have := run_prepared (id := (s.cpu k).id) hnextPrep; rwa [hpc91] at this
   have hcurW : ∀ τ, isWorker τ → (owns s.g (s.cpu k) τ ↔ (τ = (s.cpu k).l "cur" ∨ τ = (s.cpu k).l "next")) := by
     intro τ _; unfold owns picked switched; simp [hp, hcurL]; omega
   refine Inv.change k _ _ _ ((s.cpu k).l "cur") h rfl (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
@@ -1287,7 +1412,7 @@ theorem Inv.pc63 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 63) :
   · intro hw c _; rw [hcurL]; exact hrs
   · intro hw _; exact ⟨k, Or.inr (Or.inr ⟨by simp [upd_apply, hprevSlot], by simp [upd_apply], by simp [upd_apply], by simp [upd_apply]⟩)⟩
   · intro hw a b ha hb
-    have back : ∀ c, owns s.g (upd s.cpu k { pc := 64, id := (s.cpu k).id, l := (s.ctx ((s.cpu k).l "next")).l } c) ((s.cpu k).l "cur") →
+    have back : ∀ c, owns s.g (upd s.cpu k { pc := 91, id := (s.cpu k).id, l := (s.ctx ((s.cpu k).l "next")).l } c) ((s.cpu k).l "cur") →
         owns s.g (s.cpu c) ((s.cpu k).l "cur") := by
       intro c hc; by_cases hck : c = k
       · subst hck; rw [hcurW _ hw]; left; rfl
@@ -1322,9 +1447,9 @@ theorem Inv.pc63 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 63) :
       simp [hne]; exact h.ctxC c hpc
   · intro c hc _; right; simp [upd_apply, ← hc]; rw [hc]; exact hsaved
 
-/-- pc 17: the creator sets `t`'s membership. `t` is WAKING, created by
+/-- pc 30: the creator sets `t`'s membership. `t` is WAKING, created by
 `k`; the window is `k` at 18. -/
-theorem Inv.pc17 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 17) :
+theorem Inv.createInq (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 30) :
     Inv (step prog s k v) := by
   have hcrk : creating (s.cpu k) ((s.cpu k).l "t") := ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩
   have hwk : s.g "state" ((s.cpu k).l "t") = WAKING := h.crS k _ hcrk
@@ -1380,9 +1505,9 @@ theorem Inv.pc17 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 17) :
     · simp [upd_apply, hck] at hpc ⊢; exact h.ctxC c hpc
   · intro c hc; exfalso; have := h.ids c; have := c.isLt; unfold isWorker NCPU at *; omega
 
-/-- pc 39: the claimer clears `t`'s membership. `t` is RUNNING, owned by
+/-- pc 54: the claimer clears `t`'s membership. `t` is RUNNING, owned by
 `k` as picked; the role carries from 39 to 40. -/
-theorem Inv.pc39 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 39) :
+theorem Inv.claimInq (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 54) :
     Inv (step prog s k v) := by
   have hpk : owns s.g (s.cpu k) ((s.cpu k).l "t") := Or.inr (Or.inl (Or.inl ⟨rfl, Or.inr (Or.inl hp)⟩))
   change_start hp
@@ -1409,7 +1534,7 @@ theorem Inv.pc39 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 39) :
   · intro _ _; exact ⟨k, by simp [upd_apply, owns, picked, hp]⟩
   · intro _ a b ha hb
     -- both own t in the new system; map back to the old and use uniqueness
-    have back : ∀ c, owns s.g (upd s.cpu k { s.cpu k with pc := 40 } c) ((s.cpu k).l "t") →
+    have back : ∀ c, owns s.g (upd s.cpu k { s.cpu k with pc := 55 } c) ((s.cpu k).l "t") →
         owns s.g (s.cpu c) ((s.cpu k).l "t") := by
       intro c hc; by_cases hck : c = k
       · subst hck; simp [upd_apply, owns, picked, switched, run, hp] at hc ⊢ <;> omega
@@ -1438,16 +1563,16 @@ theorem Inv.pc39 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 39) :
   · intro c hc; exfalso; have := h.ids c; have := c.isLt; unfold isWorker NCPU at *; omega
 
 
-/-- pc 18: the creator publishes `t` as RUNNABLE. Its creating role
+/-- pc 31: the creator publishes `t` as RUNNABLE. Its creating role
 ends; `t` is on the queue and nobody owns it. -/
-theorem Inv.pc18 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 18) :
+theorem Inv.createRunnable (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 31) :
     Inv (step prog s k v) := by
   have hk := h.cpu k
   have hw : isWorker ((s.cpu k).l "t") := hk.tWorkerC ⟨by omega, by omega⟩
   have hcrk : creating (s.cpu k) ((s.cpu k).l "t") := ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩
   have hwk : s.g "state" ((s.cpu k).l "t") = WAKING := h.crS k _ hcrk
   have hme : (s.cpu k).l "me" = (s.cpu k).id := hk.me (Or.inl ⟨by omega, by omega⟩)
-  have hinq : s.g "inq" ((s.cpu k).l "t") = (s.cpu k).id + 1 := hk.inqSet18 hp
+  have hinq : s.g "inq" ((s.cpu k).l "t") = (s.cpu k).id + 1 := hk.inqSetC hp
   have hrs : s.g "state" ((s.cpu k).l "self") = RUNNING := by
     have := hk.runState (by omega); unfold run at this; simpa [hp] using this
   have hne : (s.cpu k).l "t" ≠ (s.cpu k).l "self" := fun e => by
@@ -1513,9 +1638,9 @@ theorem Inv.pc18 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 18) :
     · simp [upd_apply, hck] at hpc ⊢; exact h.ctxC c hpc
   · intro c hc; exfalso; have := h.ids c; have := c.isLt; unfold isWorker NCPU at *; omega
 
-/-- pc 78: the yielder sets prev's membership. prev is RUNNING, owned
+/-- pc 105: the yielder sets prev's membership. prev is RUNNING, owned
 by `k` as switched; the window is `k` at 79. -/
-theorem Inv.pc78 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 78) :
+theorem Inv.yieldInq (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 105) :
     Inv (step prog s k v) := by
   change_start hp
   have hw : isWorker (s.g "prev" (s.cpu k).id) := hk.prevWorker ⟨by omega, by omega⟩
@@ -1545,7 +1670,7 @@ theorem Inv.pc78 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 78) :
   · intro _ _; exact ⟨k, by simp [upd_apply, owns, switched, hp]⟩
   · intro _ a b ha hb
     have back : ∀ c, owns (s.g.set "inq" (s.g "prev" (s.cpu k).id) ((s.cpu k).id + 1))
-        (upd s.cpu k { s.cpu k with pc := 79 } c) (s.g "prev" (s.cpu k).id) →
+        (upd s.cpu k { s.cpu k with pc := 106 } c) (s.g "prev" (s.cpu k).id) →
         owns s.g (s.cpu c) (s.g "prev" (s.cpu k).id) := by
       intro c hc; by_cases hck : c = k
       · subst hck; simp [upd_apply, owns, picked, switched, run, hp, Store.set_def] at hc ⊢ <;> omega
@@ -1571,10 +1696,10 @@ theorem Inv.pc78 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 78) :
     · simp [upd_apply, hck] at hpc ⊢; exact h.ctxC c hpc
   · intro c hc; exfalso; have := h.ids c; have := c.isLt; unfold isWorker NCPU at *; omega
 
-/-- pc 79: the yielder publishes prev as RUNNABLE. `k`'s switched role
+/-- pc 106: the yielder publishes prev as RUNNABLE. `k`'s switched role
 ends; prev is on the queue and nobody owns it (the thread now running
 here is next, which is not prev). -/
-theorem Inv.pc79 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 79) :
+theorem Inv.yieldRunnable (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 106) :
     Inv (step prog s k v) := by
   change_start hp
   have hw : isWorker (s.g "prev" (s.cpu k).id) := hk.prevWorker ⟨by omega, by omega⟩
@@ -1582,7 +1707,7 @@ theorem Inv.pc79 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 79) :
   have hsw : owns s.g (s.cpu k) (s.g "prev" (s.cpu k).id) :=
     Or.inr (Or.inr ⟨rfl, by omega, by omega, by omega⟩)
   have hrun : s.g "state" (s.g "prev" (s.cpu k).id) = RUNNING := h.ownS k _ hw hsw
-  have hinq : s.g "inq" ((s.cpu k).l "p") = (s.cpu k).id + 1 := hk.inqSet79 hp
+  have hinq : s.g "inq" ((s.cpu k).l "p") = (s.cpu k).id + 1 := hk.inqSetY hp
   have hne : (s.cpu k).l "self" ≠ s.g "prev" (s.cpu k).id := by
     have := hk.runNext ⟨by omega, by omega⟩; unfold run at this; simp [hp] at this
     rw [this]; exact (hk.prevNeNext ⟨by omega, by omega⟩).symm
@@ -1642,10 +1767,10 @@ theorem Inv.pc79 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 79) :
     · simp [upd_apply, hck] at hpc ⊢; exact h.ctxC c hpc
   · intro c hc; exfalso; have := h.ids c; have := c.isLt; unfold isWorker NCPU at *; omega
 
-/-- pc 82: the blocker publishes prev as BLOCKED. `k`'s switched role
+/-- pc 109: the blocker publishes prev as BLOCKED. `k`'s switched role
 ends; nobody owns prev, and it is on no queue (it was claimed off one
 and has not been enqueued since). -/
-theorem Inv.pc82 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 82) :
+theorem Inv.blockPublish (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 109) :
     Inv (step prog s k v) := by
   change_start hp
   have hw : isWorker (s.g "prev" (s.cpu k).id) := hk.prevWorker ⟨by omega, by omega⟩
@@ -1797,124 +1922,166 @@ macro "loop_branch " hp:ident hc:ident : tactic =>
              | (intro h2; simp [$hp:ident, upd_apply] at h2 ⊢; omega)
              | (intro h2; refine ⟨?_, ?_, ?_⟩ <;> simp [$hp:ident, upd_apply] at h2 ⊢ <;> omega)))
 
-set_option maxHeartbeats 20000000 in
+set_option maxHeartbeats 40000000 in
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 87 with hp
+  pc_cases (s.cpu k).pc : 119 with hp
   · loop_local hp   -- pc 0
-  · exact Inv.pc1 k v h hp   -- pc 1
+  · exact Inv.init1 k v h hp   -- pc 1
   · loop_local hp   -- pc 2
-  · exact Inv.pc3 k v h hp   -- pc 3
+  · exact Inv.init3 k v h hp   -- pc 3
   · loop_local hp   -- pc 4
   · loop_local hp   -- pc 5
   · loop_local hp   -- pc 6
   · loop_local hp   -- pc 7
   · loop_local hp   -- pc 8
-  · by_cases hc : (s.cpu k).l "op" = 0   -- pc 9
+  · by_cases hc : (s.cpu k).l "op" = 1   -- pc 9
     · loop_branch hp hc
     · loop_branch hp hc
   · loop_local hp   -- pc 10
-  · loop_local hp   -- pc 11
-  · exact Inv.pc12 k v h hp   -- pc 12
-  · by_cases hc : (s.cpu k).l "old" = BLOCKED   -- pc 13
+  · by_cases hc : (s.cpu k).l "self" = (s.cpu k).l "idl"   -- pc 11
     · loop_branch hp hc
     · loop_branch hp hc
+  · loop_local hp   -- pc 12
+  · loop_local hp   -- pc 13
   · loop_local hp   -- pc 14
-  · exact Inv.pc15 k v h hp   -- pc 15
+  · loop_local hp   -- pc 15
   · loop_local hp   -- pc 16
-  · exact Inv.pc17 k v h hp   -- pc 17
-  · exact Inv.pc18 k v h hp   -- pc 18
+  · loop_local hp   -- pc 17
+  · loop_local hp   -- pc 18
   · loop_local hp   -- pc 19
   · loop_local hp   -- pc 20
   · loop_local hp   -- pc 21
-  · by_cases hc : (s.cpu k).l "op" = 2   -- pc 22
+  · by_cases hc : (s.cpu k).l "more" = 1   -- pc 22
     · loop_branch hp hc
     · loop_branch hp hc
   · loop_local hp   -- pc 23
-  · by_cases hc : (s.cpu k).l "self" = (s.cpu k).l "idl"   -- pc 24
+  · loop_local hp   -- pc 24
+  · exact Inv.wakeCas k v h hp   -- pc 25
+  · by_cases hc : (s.cpu k).l "old" = BLOCKED   -- pc 26
     · loop_branch hp hc
     · loop_branch hp hc
-  · loop_local hp   -- pc 25
-  · loop_local hp   -- pc 26
   · loop_local hp   -- pc 27
-  · loop_local hp   -- pc 28
+  · exact Inv.ctxinit k v h hp   -- pc 28
   · loop_local hp   -- pc 29
-  · loop_local hp   -- pc 30
-  · loop_local hp   -- pc 31
+  · exact Inv.createInq k v h hp   -- pc 30
+  · exact Inv.createRunnable k v h hp   -- pc 31
   · loop_local hp   -- pc 32
   · loop_local hp   -- pc 33
   · loop_local hp   -- pc 34
   · loop_local hp   -- pc 35
-  · by_cases hc : (s.cpu k).l "mem" = (s.cpu k).l "q" + 1   -- pc 36
+  · loop_local hp   -- pc 36
+  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- pc 37
     · loop_branch hp hc
     · loop_branch hp hc
-  · exact Inv.pc37 k v h hp   -- pc 37
-  · by_cases hc : (s.cpu k).l "old" = RUNNABLE   -- pc 38
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · exact Inv.pc39 k v h hp   -- pc 39
+  · loop_local hp   -- pc 38
+  · loop_local hp   -- pc 39
   · loop_local hp   -- pc 40
   · loop_local hp   -- pc 41
   · loop_local hp   -- pc 42
-  · by_cases hc : (s.cpu k).l "next" = 0   -- pc 43
+  · loop_local hp   -- pc 43
+  · by_cases hc : (s.cpu k).l "rnd" < (s.cpu k).l "lim"   -- pc 44
     · loop_branch hp hc
     · loop_branch hp hc
-  · loop_local hp   -- pc 44
-  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- pc 45
+  · by_cases hc : (s.cpu k).l "next" = 0   -- pc 45
     · loop_branch hp hc
     · loop_branch hp hc
   · loop_local hp   -- pc 46
   · loop_local hp   -- pc 47
-  · by_cases hc : (s.cpu k).l "st" = YIELD   -- pc 48
-    · loop_branch hp hc
-    · loop_branch hp hc
+  · loop_local hp   -- pc 48
   · loop_local hp   -- pc 49
   · loop_local hp   -- pc 50
-  · by_cases hc : (s.cpu k).l "keep" = 1   -- pc 51
+  · by_cases hc : (s.cpu k).l "mem" = (s.cpu k).l "pq" + 1   -- pc 51
     · loop_branch hp hc
     · loop_branch hp hc
-  · loop_local hp   -- pc 52
-  · loop_local hp   -- pc 53
-  · loop_local hp   -- pc 54
+  · exact Inv.claimCas k v h hp   -- pc 52
+  · by_cases hc : (s.cpu k).l "old" = RUNNABLE   -- pc 53
+    · loop_branch hp hc
+    · loop_branch hp hc
+  · exact Inv.claimInq k v h hp   -- pc 54
   · loop_local hp   -- pc 55
   · loop_local hp   -- pc 56
   · loop_local hp   -- pc 57
   · loop_local hp   -- pc 58
-  · by_cases hc : (s.cpu k).l "dosw" = 1   -- pc 59
+  · loop_local hp   -- pc 59
+  · by_cases hc : (s.cpu k).l "rnd" = 1   -- pc 60
     · loop_branch hp hc
     · loop_branch hp hc
-  · loop_local hp   -- pc 60
   · loop_local hp   -- pc 61
   · loop_local hp   -- pc 62
-  · exact Inv.pc63 k v h hp   -- pc 63
-  · by_cases hc : (s.cpu k).l "fresh" = 1   -- pc 64
-    · loop_branch hp hc
-    · loop_branch hp hc
+  · loop_local hp   -- pc 63
+  · loop_local hp   -- pc 64
   · loop_local hp   -- pc 65
-  · loop_local hp   -- pc 66
+  · by_cases hc : (s.cpu k).l "next" = 0   -- pc 66
+    · loop_branch hp hc
+    · loop_branch hp hc
   · loop_local hp   -- pc 67
-  · loop_local hp   -- pc 68
+  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- pc 68
+    · loop_branch hp hc
+    · loop_branch hp hc
   · loop_local hp   -- pc 69
   · loop_local hp   -- pc 70
-  · loop_local hp   -- pc 71
+  · by_cases hc : (s.cpu k).l "st" = YIELD   -- pc 71
+    · loop_branch hp hc
+    · loop_branch hp hc
   · loop_local hp   -- pc 72
-  · by_cases hc : (s.cpu k).l "p" = (s.cpu k).l "idl"   -- pc 73
+  · loop_local hp   -- pc 73
+  · by_cases hc : (s.cpu k).l "keep" = 1   -- pc 74
     · loop_branch hp hc
     · loop_branch hp hc
-  · loop_local hp   -- pc 74
   · loop_local hp   -- pc 75
-  · by_cases hc : (s.cpu k).l "pst" = YIELD   -- pc 76
-    · loop_branch hp hc
-    · loop_branch hp hc
+  · loop_local hp   -- pc 76
   · loop_local hp   -- pc 77
-  · exact Inv.pc78 k v h hp   -- pc 78
-  · exact Inv.pc79 k v h hp   -- pc 79
+  · loop_local hp   -- pc 78
+  · loop_local hp   -- pc 79
   · loop_local hp   -- pc 80
   · loop_local hp   -- pc 81
-  · exact Inv.pc82 k v h hp   -- pc 82
+  · loop_local hp   -- pc 82
   · loop_local hp   -- pc 83
-  · loop_local hp   -- pc 84
+  · by_cases hc : (s.cpu k).l "dosw" = 1   -- pc 84
+    · loop_branch hp hc
+    · loop_branch hp hc
   · loop_local hp   -- pc 85
   · loop_local hp   -- pc 86
+  · loop_local hp   -- pc 87
+  · loop_local hp   -- pc 88
+  · loop_local hp   -- pc 89
+  · exact Inv.switch k v h hp   -- pc 90
+  · by_cases hc : (s.cpu k).l "fresh" = 1   -- pc 91
+    · loop_branch hp hc
+    · loop_branch hp hc
+  · loop_local hp   -- pc 92
+  · loop_local hp   -- pc 93
+  · loop_local hp   -- pc 94
+  · loop_local hp   -- pc 95
+  · loop_local hp   -- pc 96
+  · loop_local hp   -- pc 97
+  · loop_local hp   -- pc 98
+  · loop_local hp   -- pc 99
+  · by_cases hc : (s.cpu k).l "p" = (s.cpu k).l "idl"   -- pc 100
+    · loop_branch hp hc
+    · loop_branch hp hc
+  · loop_local hp   -- pc 101
+  · loop_local hp   -- pc 102
+  · by_cases hc : (s.cpu k).l "pst" = YIELD   -- pc 103
+    · loop_branch hp hc
+    · loop_branch hp hc
+  · loop_local hp   -- pc 104
+  · exact Inv.yieldInq k v h hp   -- pc 105
+  · exact Inv.yieldRunnable k v h hp   -- pc 106
+  · loop_local hp   -- pc 107
+  · loop_local hp   -- pc 108
+  · exact Inv.blockPublish k v h hp   -- pc 109
+  · loop_local hp   -- pc 110
+  · loop_local hp   -- pc 111
+  · by_cases hc : (s.cpu k).l "lk" = 0   -- pc 112
+    · loop_branch hp hc
+    · loop_branch hp hc
+  · loop_local hp   -- pc 113
+  · loop_local hp   -- pc 114
+  · loop_local hp   -- pc 115
+  · loop_local hp   -- pc 116
+  · loop_local hp   -- pc 117
+  · loop_local hp   -- pc 118
   · step_halted prog prog_eq h (s.cpu k).pc
 
 /-! ## The theorems -/
@@ -1941,7 +2108,7 @@ theorem current_running {s : Sys n} (hn : n ≤ NCPU) (h : Reach prog (init n) s
 
 /-- Preemption is off (count exactly 1) at the switch. -/
 theorem preempt_one_at_switch {s : Sys n} (hn : n ≤ NCPU) (h : Reach prog (init n) s) (c : Fin n)
-    (hpc : (s.cpu c).pc = 63) : s.g "pcount" c.val = 1 :=
+    (hpc : (s.cpu c).pc = 90) : s.g "pcount" c.val = 1 :=
   (inv_reach hn h).preempt_one_at_switch c hpc
 
 /-- A CPU's idle thread is RUNNING and on no queue. -/
@@ -1963,5 +2130,51 @@ theorem idle_honest {s : Sys n} (hn : n ≤ NCPU) (h : Reach prog (init n) s) (c
 
 /-- info: 'Scheduler.Loop.idle_honest' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms idle_honest
+
+/-! ## Emitting C
+
+`schedule` and `sched_finish` are printed; `initCpu` and the test
+body are the harness. The three abstract bodies print as the calls
+their text names (module docstring), the ghost statements print
+nothing, and `inq` has no C. The printer's entry point is
+scheduler/loop_gen.lean. -/
+
+def ctx : Ctx where
+  global  := fun g => g
+  indexed := fun g i =>
+    if g = "state" then s!"threads[{i}].state"
+    else if g = "current" then s!"ccb[{i}].current"
+    else if g = "pcount" then s!"ccb[{i}].preempt_count"
+    else if g = "prev" then s!"ccb[{i}].prev"
+    else if g = "prevst" then s!"ccb[{i}].prev_state"
+    else if g = "next" then s!"ccb[{i}].next"
+    else if g = "idle" then s!"ccb[{i}].idle"
+    else if g = "need_resched" then s!"ccb[{i}].need_resched"
+    else if g = "slice" then s!"ccb[{i}].slice"
+    else if g = "blk" then s!"ccb[{i}].block_lock"
+    else s!"{g}[{i}]"   -- inq is never printed: it lives in call bodies
+  prim    := fun p => if p = "sq_serve" then "corelock_serve(SQ_LOCK(lk))" else s!"{p}()"
+  cpu     := "cpu_id()"
+def scheduleFn : Fn :=
+  { name := "schedule", params := "uint64_t st", paramNames := ["st"], body := schedule ENTRY,
+    extraLocals := ["nc"] }
+def finishFn : Fn := { name := "sched_finish", params := "void", body := finish }
+
+def header : String :=
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from scheduler/loop.lean by `lake build loop_gen`.
+ * Do not edit. The Lean file holds the scheduler loop with contexts
+ * and switches in the model, the proofs that publication is late (a
+ * saved continuation is never RUNNING-less), that a RUNNING thread has
+ * one owner, that current names a RUNNING thread, that the preemption
+ * count is 1 at the switch and that idle is honest, and the printer
+ * that produced this text. sched_pick, sched_enqueue_home and
+ * wakelist_drain are the proved modules this loop composes; their
+ * bodies are abstracted in the proofs (see the Lean file).
+ */
+#include <stdint.h>
+#include \"scheduler/sched.h\"
+#include \"scheduler/loop_prims.h\"
+"
 
 end Scheduler.Loop

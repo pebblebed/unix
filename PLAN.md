@@ -13,13 +13,15 @@ each to the scheduler's idle loop with its own calibrated APIC timer
 kernel threads across them through the proved thread, wake-list and
 run-queue code; a thread sleeps on a callout and wakes on time; a
 thread created onto another CPU arrives by the reschedule IPI.
-Proofs 1, 2, 3a, 3b, 3c phase 1 and 4 done; the model has SC and
-x86-TSO semantics with the all-RMW reduction applied to the core lock.
-NEXT: item 7 phase 2 (inline the run queue and wake list into the
-loop and emit sched.c) or item 8 (memory), in "Beyond the MVP".
-"Blocking across CPUs" is decided (2026-10-29: a sleep-queue core
-lock held across the switch); phase 2 should model that lock's
-release by the thread switched to, ahead of the first adaptive lock.
+Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
+(scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
+run queue, the wake list and the sleep-queue serve as call-refined
+abstractions; the model has SC and x86-TSO semantics with the all-RMW
+reduction applied to the core lock. NEXT: item 8 (memory) in "Beyond
+the MVP", or item 7b (inline runqueue.lean and wakelist.lean into the
+loop proof). "Blocking across CPUs" is decided (2026-10-29): the
+blocker records its sleep-queue lock in ccb.block_lock and the thread
+switched to serves it, which loop.c already does.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -323,8 +325,14 @@ rejected: a permit bit in the state word (a wake that finds the
 thread RUNNING sets it; a block with it set becomes a yield). Cheaper
 to prove and keeps the state word the only synchronisation atom, but
 gives lending no stable view of a sleeping thread; rejected because
-priority inheritance and its structures are planned. Implemented with
-the first adaptive lock; loop.lean phase 2 models the release.
+priority inheritance and its structures are planned. The release is
+in the emitted loop (2026-10-29): the blocker records the lock's
+index in ccb.block_lock before schedule(SCHED_BLOCK); sched_finish
+clears the slot and serves the lock (corelock_serve, the release's
+lock half, concurrency/corelock.lean) after the BLOCKED and current
+stores; the lock table is scheduler/sleepq.h. The lock's protocol
+(acquire in the blocker and the waker, serve in the finisher) is
+proved with the first adaptive lock.
 
 Locks. DECIDED (2026-10-27): two kinds. Adaptive locks (spin while
 the holder runs, else block; holder preemptible; transitive priority
@@ -537,9 +545,29 @@ needs them.
       queue abstracted to membership and the wake list to direct
       enqueue. Proved: context_running (a saved continuation is never
       RUNNING-less: publication is late), owner_unique, current_running,
-      preempt_one_at_switch, idle_honest. Phase 2 remains: inline
-      runqueue.lean and wakelist.lean by `call`, add the printer, emit
-      sched.c and retire the hand-written one.
+      preempt_one_at_switch, idle_honest.
+      Phase 2 DONE 2026-10-29: the program is the C. schedule and
+      sched_finish are emitted as scheduler/loop.c from a
+      119-instruction program whose text is the real loop: the wake
+      list drain, the candidate-queue selection (pinned, own, steal
+      when idle), the decision, the switch, the publish, and the
+      sleep-queue serve after a block (ccb.block_lock, corelock_serve).
+      sched_pick, sched_enqueue_home and wakelist_drain are `call`s
+      whose bodies are the phase 1 abstractions (membership word,
+      arrival on this CPU), printed as the calls; the proofs are
+      unchanged in substance and renumbered. sched.c is the trusted
+      glue that remains (ids, idle, creation, stub wake, entry points,
+      tick). model/Lang.lean gained `ghost` (proof-only statements),
+      `sym` (named constants) and `mod` for it.
+  7b  Inline the proved modules into the loop proof: replace the three
+      abstract call bodies by runqueue.lean's and wakelist.lean's
+      programs (and model the wake list as a list, not an arrival), so
+      one invariant covers queue, list and loop, as runqueue.lean
+      inlines the core lock. The generated C does not change. Costly
+      (the run queue's invariant inside the loop's); do it when the
+      composition argument in prose stops being enough, or with the
+      first adaptive lock, which inlines the sleep-queue lock's
+      protocol into the block path anyway.
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
   9   Virtual memory and shootdown. Address spaces as memory objects

@@ -44,8 +44,14 @@ itself and switches without releasing it, and the thread switched to
 releases it after publishing the block (scheduler/INVARIANTS.md,
 "Switches publish late"). While a thread sleeps, its sleep queue's
 lock is its thread lock: whoever holds it sees that thread's state
-and what it is blocked on unchanged. Decided in PLAN.md, "Blocking
-across CPUs"; not yet instantiated.
+and what it is blocked on unchanged. The blocker records the lock's
+index in ccb.block_lock before schedule(SCHED_BLOCK); sched_finish
+(scheduler/loop.c) clears the slot and serves the lock with
+corelock_serve, the release's lock half, after the BLOCKED store. The
+scheduler stores the preemption count 1 on entry rather than counting,
+so the blocker's reference becomes the scheduler's. The locks are the
+table in scheduler/sleepq.h; nothing takes one yet (PLAN.md,
+"Blocking across CPUs" and "Wait queues").
 
 Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
 thread that finds it held spins while the holder is running on some

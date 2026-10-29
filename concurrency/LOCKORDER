@@ -39,8 +39,10 @@ Classes, one per line:
                                             switch and sched_finish,
                                             and schedule takes rq under
                                             it (PLAN.md "Blocking
-                                            across CPUs"); not yet
-                                            instantiated
+                                            across CPUs"); locks in
+                                            scheduler/sleepq.h, served
+                                            by sched_finish (loop.c);
+                                            no queue takes one yet
   scheduler  1     core  SECTION_MAX  rq    one run queue: its heads,
                                             tails and the links of the
                                             threads on it; two

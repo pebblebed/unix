@@ -88,16 +88,21 @@ Map of the source tree:
                          thread_table.c
    scheduler/
       ccb.h, ccb.c       the CPU control block (design 2)
-      sched.c            the scheduler loop over the proved
-                         primitives; hand-written until proof 3c
-                         phase 2 emits it
-      loop.lean          the loop as a program over saved contexts
-                         (proof 3c phase 1): every CPU and every
+      loop.lean          the scheduler loop as a program over saved
+                         contexts (proof 3c): every CPU and every
                          thread context runs it; proofs that a saved
                          continuation's thread is not RUNNING-owned
                          twice, that current names a RUNNING thread,
                          that preemption is off at the switch and
-                         that idle is RUNNING and never queued
+                         that idle is RUNNING and never queued;
+                         printer for loop.c (loop_gen.lean)
+      loop.c             generated: schedule and sched_finish, the
+                         loop as the C; loop_prims.h
+      sched.c            the trusted glue around the loop: ids, the
+                         idle thread, thread creation, the stub wake,
+                         the entry points, the tick; sched.h
+      sleepq.h, sleepq.c the sleep-queue locks (class sleepq), the
+                         lock a blocker holds across the switch
       wakelist.lean, runqueue.lean  proved; emit wakelist.c, runqueue.c
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list
@@ -188,7 +193,8 @@ model/Sem.lean; concurrency/corelock.lean is the first, then
 threads/thread.lean, scheduler/wakelist.lean,
 scheduler/runqueue.lean, which inlines the core lock's program with
 `call` and so composes with it, and scheduler/loop.lean, the first
-module with contexts and switches (model/Sem.lean's `Sys.ctx`).
+module with contexts and switches (model/Sem.lean's `Sys.ctx`), whose
+emitted C calls the other proved modules.
 time/handoff.lean is a second own-machine module like intr.lean: one
 CPU, a mask, and a stub that steps only when the mask is off.
 Toolchain:

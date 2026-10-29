@@ -1,7 +1,9 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The scheduler's entry points. scheduler/INVARIANTS.md. The run queue,
- * wake list and thread transitions are the proved modules; this file
- * is the trusted loop that composes them (PLAN.md, proof 3c). */
+/* The scheduler's entry points. scheduler/INVARIANTS.md. The loop
+ * itself, schedule and sched_finish, is loop.c, generated from
+ * loop.lean (PLAN.md, proof 3c); the run queue, wake list and thread
+ * transitions are the proved modules it composes; sched.c is the
+ * trusted glue around them. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -9,6 +11,9 @@
 /* What the current thread becomes when the scheduler switches away. */
 #define SCHED_YIELD 1     /* RUNNABLE: back on this CPU's queue */
 #define SCHED_BLOCK 2     /* BLOCKED: woken later by thread_wake */
+
+/* The timeslice, in ticks; T is still symbolic. */
+#define SLICE_TICKS 5
 
 /* The boot context becomes this CPU's idle thread. Before the timer. */
 void sched_init(void);
@@ -47,10 +52,21 @@ void sched_enqueue_home(uint64_t t);
 /* The reschedule IPI's stub: set need-resched here. */
 void sched_resched_stub(void);
 
-/* Pick and switch. Interrupts masked on entry; returns, interrupts
- * still masked, when this thread runs again, or at once if nothing
- * else is runnable (then the thread keeps running, whatever `st`). */
+/* Pick and switch (loop.c, from loop.lean). Interrupts masked on
+ * entry; returns, interrupts still masked, when this thread runs
+ * again, or at once if nothing else is runnable (then the thread keeps
+ * running, whatever `st`). Entered with the preemption count 0, or 1
+ * by a thread that holds exactly the sleep-queue lock it recorded in
+ * ccb.block_lock before blocking: the count is stored, not counted,
+ * and the thread switched to drops it to 0 (concurrency/INVARIANTS.md,
+ * "Sleep queue"). */
 void schedule(uint64_t st);
+
+/* After a switch, running as ccb.next: publish ccb.prev (RUNNABLE on
+ * its home queue, or BLOCKED and then its sleep-queue lock served and
+ * ccb.block_lock cleared) and drop the preemption count to 0. Called
+ * by schedule, and by thread_start as a new thread's first act. */
+void sched_finish(void);
 
 /* Give up the CPU to anything runnable; returns when run again. */
 void sched_yield(void);

@@ -1,10 +1,13 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The scheduler loop. Trusted; composes the proved primitives. Its
- * shape is proved in loop.lean (proof 3c phase 1); this file will be
- * emitted from it in phase 2.
+/* The trusted glue around the proved scheduler loop. The loop itself,
+ * schedule() and sched_finish(), is loop.c, emitted from loop.lean
+ * (proof 3c). Here: thread ids and the idle thread (sched_init),
+ * thread creation (a stack, the wake CAS, the home enqueue or the stub
+ * wake), the stub wake and the reschedule IPI's stub, the entry points
+ * that mask and call schedule, and the tick's slice accounting.
  *
  * Queues. Each CPU has a stealable queue (index cpu) and a pinned
- * queue (index PINNED_QUEUE(cpu)). sched_pick serves the pinned queue
+ * queue (index PINNED_QUEUE(cpu)). The loop serves the pinned queue
  * first; stealing reads other CPUs' stealable queues only, so a pinned
  * thread runs on its CPU and nowhere else. Interrupt threads are
  * pinned: their handoff from a stub relies on it (time/handoff.lean).
@@ -12,14 +15,12 @@
  * The switch protocol. The thread switched away from is published,
  * as RUNNABLE on the queue or as BLOCKED, only after the switch has
  * completed, by the thread switched to (sched_finish), so a thread is
- * never claimable while its stack is live. The order of stores keeps
- * ccb.current consistent with thread state at every step: for a
- * yield, current := next, then prev goes RUNNABLE under the queue
- * lock; for a block, prev goes BLOCKED with current := 0, then
- * current := next. Idle is per CPU, never on a queue, always RUNNING.
+ * never claimable while its stack is live; proved in loop.lean. Idle
+ * is per CPU, never on a queue, always RUNNING.
  *
- * Preemption count lives in the CCB and is 1 across every switch, so
- * every thread resumes at the count it switched out at. */
+ * Preemption count lives in the CCB. schedule stores 1 on entry and
+ * sched_finish stores 0, so schedule is entered at 0, or at 1 by a
+ * blocker holding exactly the sleep-queue lock in ccb.block_lock. */
 #include <stddef.h>
 #include "scheduler/sched.h"
 #include "scheduler/ccb.h"
@@ -33,8 +34,6 @@
 #include "lib/panic.h"
 #include "arch/x86_64/hal/smp.h"
 #include "concurrency/corelock_prims.h"
-
-#define SLICE_TICKS 5          /* the timeslice, in ticks; T is still symbolic */
 
 extern uint8_t thread_stacks[MAX_THREADS + 1][THREAD_STACK_SIZE];
 
@@ -81,30 +80,12 @@ void sched_init(void)
     printk("sched: cpu %lu idle is thread %lu\n", cpu_id(), t);
 }
 
-/* After a switch, running as ccb.next: publish ccb.prev. */
-static void sched_finish(void)
-{
-    struct ccb *c = me();
-    uint64_t prev = c->prev, next = c->next;
-    if (prev == c->idle) {
-        thread_set_current(next);
-        return;
-    }
-    if (c->prev_state == SCHED_YIELD) {
-        thread_set_current(next);
-        sched_enqueue_home(prev);
-        return;
-    }
-    thread_switched_out(prev, THREAD_BLOCKED);
-    thread_set_current(next);
-}
-
 /* First code of a new thread, from ctx_entry: finish the switch that
- * brought us here, drop to preemptible, unmask, run, exit. */
+ * brought us here (which drops the preemption count to 0), unmask,
+ * run, exit. */
 void thread_start(void (*entry)(void *), void *arg)
 {
     sched_finish();
-    me()->preempt_count--;
     intr_set(true);
     entry(arg);
     intr_disable();
@@ -187,44 +168,6 @@ void sched_resched_stub(void)
     struct ccb *c = me();
     c->need_resched = 1;
     c->resched_ipis++;
-}
-
-void schedule(uint64_t st)
-{
-    struct ccb *c = me();
-    c->preempt_count++;
-    uint64_t cur = c->current;
-    wakelist_drain();
-    uint64_t self = cpu_id();
-    uint64_t next = sched_pick(PINNED_QUEUE(self));  /* this CPU's interrupt threads first */
-    if (next == 0)
-        next = sched_pick(self);
-    /* Steal: an idle CPU pulls from the others' stealable queues, in
-     * order from its neighbour. One lock at a time; sched_pick(q) for
-     * q != self is the proved steal (runqueue.lean). */
-    if (next == 0 && cur == c->idle) {
-        uint64_t n = smp_online();
-        for (uint64_t i = 1; i < n && next == 0; i++)
-            next = sched_pick((self + i) % n);
-    }
-    if (next == 0) {
-        if (cur == c->idle || st == SCHED_YIELD) {
-            c->need_resched = 0;
-            c->slice = SLICE_TICKS;
-            c->preempt_count--;
-            return;                          /* keep running */
-        }
-        next = c->idle;                      /* block with nothing else to run */
-    }
-    c->prev = cur;
-    c->prev_state = st;
-    c->next = next;
-    c->need_resched = 0;
-    c->slice = SLICE_TICKS;
-    ctx_switch(&threads[cur].rsp, threads[next].rsp);
-    sched_finish();                          /* back: publish whoever we came from */
-    c = me();
-    c->preempt_count--;
 }
 
 void sched_idle_loop(void)

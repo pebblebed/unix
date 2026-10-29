@@ -27,6 +27,9 @@ struct ccb {
     uint64_t timer_pending;                  /* the handoff flag: tick stub -> timer thread (time/handoff.lean) */
     uint64_t resched_ipis;                   /* reschedule IPIs taken here; counted by its stub */
     struct callout *callouts;                /* this CPU's callouts by deadline; edited masked here (time/callout.c) */
+    uint64_t block_lock;                     /* sleep-queue lock index the blocking switch in progress holds, 0 none;
+                                                set by the blocker before schedule(SCHED_BLOCK), served and cleared
+                                                by the thread switched to (loop.lean, finish; scheduler/sleepq.h) */
 
     /* Line 1: remote-written. */
     _Alignas(CACHE_LINE) uint64_t wake_head; /* wakelist.lean */

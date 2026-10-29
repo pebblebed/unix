@@ -36,6 +36,12 @@ inductive Expr where
   | mul (a b : Expr)
   /-- This CPU's index. -/
   | cpu
+  /-- A named constant: `n` in the C, `v` in the model, for a C reader
+  who should see SCHED_YIELD or SLICE_TICKS rather than a number. The
+  proofs see only `v`. -/
+  | sym (n : String) (v : Nat)
+  /-- `a % b`; printed with both operands parenthesised. -/
+  | mod (a b : Expr)
   deriving Repr, DecidableEq
 
 /-- A shared location: scalar `name`, or `name[idx]`. -/
@@ -100,6 +106,11 @@ inductive Stmt where
   printer's output of `body`, and for the callee's locals not clashing
   with the caller's, since the model has one namespace per CPU. -/
   | call (text : String) (body : Stmt)
+  /-- A proof-only statement: compiled, so the proofs see it, and
+  never printed. For the ghost locals a model keeps to name a thread
+  or a context (scheduler/loop.lean's `self` and `fresh`), which have
+  no C. A ghost statement must not write a local the C reads. -/
+  | ghost (body : Stmt)
   deriving Repr
 
 /-! ## Flat form -/
@@ -112,6 +123,8 @@ def Expr.toLean : Expr → String
   | .add a b => s!"(.add {a.toLean} {b.toLean})"
   | .mul a b => s!"(.mul {a.toLean} {b.toLean})"
   | .cpu     => ".cpu"
+  | .sym n v => s!"(.sym {repr n} {v})"
+  | .mod a b => s!"(.mod {a.toLean} {b.toLean})"
 
 def Ref.toLean (r : Ref) : String :=
   match r.idx with
@@ -199,6 +212,7 @@ def compile : Stmt → Nat → List Instr
   | .switch a b, _ => [.switch a b]
   | .ctxinit t pc, _ => [.ctxinit t pc]
   | .call _ body, base => compile body base
+  | .ghost body, base => compile body base
 
 /-! ## Printing
 
@@ -248,6 +262,8 @@ def Expr.toC (cx : Ctx) : Expr → String
   | .add a b => s!"{a.toC cx} + {b.toC cx}"
   | .mul a b => s!"{a.toC cx} * {b.toC cx}"
   | .cpu     => cx.cpu
+  | .sym n _ => n
+  | .mod a b => s!"({a.toC cx}) % ({b.toC cx})"
 
 def Ref.toC (cx : Ctx) (r : Ref) : String :=
   match r.idx with
@@ -290,6 +306,7 @@ def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
   | .switch a b => [ind ++ cx.switchC (a.toC cx) (b.toC cx)]
   | .ctxinit t pc => [ind ++ cx.ctxinitC (t.toC cx) pc]
   | .call text _ => [ind ++ s!"{text};"]
+  | .ghost _ => []
 
 /-- Locals written by a statement, in first-write order, without
 duplicates and without the discard name. -/
@@ -298,6 +315,8 @@ def Stmt.locals : Stmt → List String
   -- the callee's locals are the callee's; a result variable is the
   -- caller's and must be assigned by the caller's text, see `Fn`.
   | .call .. => []
+  -- a ghost statement's locals have no C either
+  | .ghost _ => []
   | .seq a b => (a.locals ++ b.locals).eraseDups
   | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .xchg x _ _ | .choose x _ =>
       if x = "_" then [] else [x]

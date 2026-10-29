@@ -7,4 +7,5 @@ other modules can import `concurrency.corelock` for its `acquire` and
 
 def main : IO Unit :=
   IO.print (Model.emit Concurrency.CoreLock.ctx Concurrency.CoreLock.header
-    [Concurrency.CoreLock.acquireFn, Concurrency.CoreLock.releaseFn])
+    [Concurrency.CoreLock.acquireFn, Concurrency.CoreLock.serveFn,
+     Concurrency.CoreLock.releaseFn])

@@ -643,7 +643,3 @@ def header : String :=
 "
 
 end Threads
-
-def main : IO Unit :=
-  IO.print (Model.emit Threads.ctx Threads.header
-    [Threads.claimFn, Threads.enterFn, Threads.leaveFn, Threads.wakeFn, Threads.drainedFn])

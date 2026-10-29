@@ -100,6 +100,8 @@ def Expr.eval (c : Cpu) : Expr → Nat
   | .add a b => a.eval c + b.eval c
   | .mul a b => a.eval c * b.eval c
   | .cpu     => c.id
+  | .sym _ v => v
+  | .mod a b => a.eval c % b.eval c
 
 def Ref.eval (c : Cpu) (r : Ref) : Nat :=
   match r.idx with

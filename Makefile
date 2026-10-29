@@ -32,6 +32,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         scheduler/wakelist.o \
         scheduler/runqueue.o \
         scheduler/ccb.o \
+        scheduler/sleepq.o \
+        scheduler/loop.o \
         scheduler/sched.o \
         lib/panic.o \
         lib/string.o \
@@ -60,17 +62,11 @@ concurrency/corelock.c: FORCE
 threads/thread.c: FORCE
 	$(MAKE) -C threads thread.c check
 
-scheduler/wakelist.c scheduler/runqueue.c: FORCE
-	$(MAKE) -C scheduler wakelist.c runqueue.c check
+scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c: FORCE
+	$(MAKE) -C scheduler wakelist.c runqueue.c loop.c check
 
 time/handoff.c: FORCE
 	$(MAKE) -C time handoff.c check
-
-# The scheduler loop is proved (scheduler/loop.lean) but not yet
-# emitted; the hand-written sched.c is compiled only once it holds.
-scheduler/.loop.proved: FORCE
-	$(MAKE) -C scheduler .loop.proved
-scheduler/sched.o: scheduler/.loop.proved
 
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d)
@@ -97,7 +93,7 @@ disasm: build/kernel.elf
 	$(OBJDUMP) -d $< | less
 
 clean:
-	rm -rf build $(OBJS) $(OBJS:.o=.d) scheduler/.loop.proved
+	rm -rf build $(OBJS) $(OBJS:.o=.d)
 
 FORCE:
 .PHONY: all run run-gui test disasm clean FORCE

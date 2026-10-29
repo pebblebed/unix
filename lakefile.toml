@@ -1,7 +1,7 @@
 # Lake package for the Lean side of the tree. Lean modules live next to
 # the C they model: arch/x86_64/hal/intr.lean emits arch/x86_64/hal/intr.c.
 name = "unix"
-defaultTargets = ["intr_gen", "corelock_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "handoff_gen"]
+defaultTargets = ["intr_gen", "corelock_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen"]
 
 [[lean_lib]]
 name = "arch"
@@ -21,12 +21,12 @@ roots = ["concurrency.corelock", "concurrency.corelock_gen"]
 [[lean_lib]]
 name = "threads"
 srcDir = "."
-roots = ["threads.thread"]
+roots = ["threads.thread", "threads.thread_gen"]
 
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist", "scheduler.runqueue", "scheduler.loop"]
+roots = ["scheduler.wakelist", "scheduler.runqueue", "scheduler.loop", "scheduler.loop_gen"]
 
 [[lean_lib]]
 name = "time"
@@ -51,7 +51,7 @@ root = "concurrency.corelock_gen"
 [[lean_exe]]
 name = "thread_gen"
 srcDir = "."
-root = "threads.thread"
+root = "threads.thread_gen"
 
 [[lean_exe]]
 name = "wakelist_gen"
@@ -62,3 +62,8 @@ root = "scheduler.wakelist"
 name = "runqueue_gen"
 srcDir = "."
 root = "scheduler.runqueue"
+
+[[lean_exe]]
+name = "loop_gen"
+srcDir = "."
+root = "scheduler.loop_gen"

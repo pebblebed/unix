@@ -8,6 +8,7 @@
 #include "concurrency/corelock_prims.h"
 
 void corelock_acquire(struct corelock *l);
+void corelock_serve(struct corelock *l);
 void corelock_release(struct corelock *l);
 
 void corelock_acquire(struct corelock *l)
@@ -21,6 +22,11 @@ void corelock_acquire(struct corelock *l)
         pause();
         cur = __atomic_load_n(&l->owner, __ATOMIC_ACQUIRE);
     }
+}
+
+void corelock_serve(struct corelock *l)
+{
+    (void)__atomic_fetch_add(&l->owner, 1, __ATOMIC_ACQ_REL);
 }
 
 void corelock_release(struct corelock *l)

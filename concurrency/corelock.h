@@ -14,3 +14,9 @@ struct corelock {
 
 void corelock_acquire(struct corelock *l);
 void corelock_release(struct corelock *l);
+/* The release's lock half: serve the next ticket and keep the
+ * preemption reference. For the sleep-queue lock a blocker holds
+ * across the switch, served by the thread switched to inside the
+ * scheduler, whose own preemption reference covers it (PLAN.md,
+ * "Blocking across CPUs"; scheduler/loop.lean, finish). */
+void corelock_serve(struct corelock *l);

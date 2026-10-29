@@ -6,7 +6,7 @@ GEN := $(ROOT)/.lake/build/bin/thread_gen
 
 all: thread.o
 
-$(GEN): thread.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean \
+$(GEN): thread.lean thread_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean \
         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build thread_gen
 

@@ -40,10 +40,10 @@ What builds what
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
       concurrency/Makefile      proves corelock.lean, emits+checks corelock.c
       threads/Makefile          proves thread.lean, emits+checks thread.c
-      scheduler/Makefile        proves wakelist.lean and runqueue.lean,
-                                emits+checks wakelist.c and runqueue.c;
-                                proves loop.lean (no C yet: sched.c is
-                                hand-written until 3c phase 2)
+      scheduler/Makefile        proves wakelist.lean, runqueue.lean and
+                                loop.lean, emits+checks wakelist.c,
+                                runqueue.c and loop.c (schedule and
+                                sched_finish; sched.c is trusted glue)
       time/Makefile             proves handoff.lean, emits+checks handoff.c
       then clang, ld.lld, llvm-objcopy
 
@@ -72,7 +72,10 @@ and scheduler/runqueue.lean. The recipe:
 
 1. Write each C function's body as a `Stmt`. Shared memory only
    through load/store/fetchAdd/cas/xchg on a `Ref`. Opaque calls are
-   `prim`. Test-only nondeterminism is `choose`.
+   `prim`. Test-only nondeterminism is `choose`. Proof-only locals
+   live in `ghost` statements (compiled, never printed). A constant
+   the C reader should see by name is `.sym "SCHED_YIELD" 1`; the
+   proofs see the value.
 2. Write a `test` statement: `while tt` around the bodies inlined,
    with `choose` picking what a CPU does. `prog := compile test 0`.
 3. State `prog_eq : prog = [ ... ]` by `decide`, numbering each
@@ -107,7 +110,8 @@ and scheduler/runqueue.lean. The recipe:
    next to the module (copy concurrency/Makefile), and the objects
    plus a FORCE rule to the root Makefile. A module that other
    modules import keeps `main` in a `*_gen.lean` beside it
-   (concurrency/corelock_gen.lean), since two `main`s cannot meet.
+   (concurrency/corelock_gen.lean, threads/thread_gen.lean,
+   scheduler/loop_gen.lean), since two `main`s cannot meet.
 8. To take a proved lock inside a proved module, inline its program
    with `call`: the proof sees the lock's instructions at new pcs and
    re-proves its invariant for them; the printer emits the C call.
@@ -209,7 +213,7 @@ Lean
 - Debugging a per-pc theorem with dozens of cases: give every bullet
   `first | closer hp | skip`, run once, map the "unsolved goals"
   errors to pcs with a script, fix those, then remove the `skip`.
-  Each run of loop.lean's step theorem is five minutes.
+  Each run of loop.lean's step theorem is about seven minutes.
 - Contexts: a saved continuation is `prepared` (at ENTRY, with the
   ghost locals that identify its thread); the switch lemma needs
   every local the resumed code reads to be in that predicate, so a
@@ -224,16 +228,33 @@ Lean
 - The `call` text may name a C function whose effect on the modelled
   state is the body's and whose other effects are on state the module
   does not model (wakelist.lean's drain calls sched_enqueue_home for
-  its RUNNABLE store). Say so in the docstring, and name the proof
-  that covers the rest (runqueue.lean). Inlining is the honest end
-  state (3c phase 2).
+  its RUNNABLE store; loop.lean's three calls to sched_pick,
+  sched_enqueue_home and wakelist_drain have the phase 1 abstractions
+  as bodies). Say so in the docstring, and name the proof that covers
+  the rest (runqueue.lean, wakelist.lean). Inlining is the honest end
+  state (PLAN.md item 7b).
+- A `call` body's locals are the callee's and are not declared in the
+  caller's C; a result the caller reads (`next = sched_pick(q)`) must
+  also be assigned by the caller's own text, or listed in the `Fn`'s
+  `extraLocals`. A local read after a `switch` must be set again after
+  it: the thread resumes on whatever CPU picked it, so `me` is reloaded
+  in `finish`, and the store that ends schedule is inside `finish` for
+  that reason.
+- Changing a proved program renumbers every pc in its invariant. Align
+  the old and new listings, map each clause's range by hand once
+  (ranges keep their meaning across inserted instructions), name the
+  special lemmas by role (`Inv.wakeCas`, `Inv.switch`), not by pc, and
+  let `prog_landmarks` catch the rest. loop.lean's phase 2 did this
+  for 87 -> 119 instructions in one scripted pass plus compile errors.
 - The run queue's queue index is a parameter of the generated
   functions and a `choose` in the test program; the pinned queues
   cost no proof change, only RQ_HEAD/RQ_TAIL/RQ_LOCK in ccb.h.
 - A thread that arms its own wakeup and then blocks does both under
-  one mask on one CPU, with the waker pinned there; otherwise the
-  wake CAS can find it RUNNING and be lost (PLAN.md, "Blocking
-  across CPUs").
+  one mask on one CPU, with the waker pinned there (interrupt
+  threads), or holding its sleep-queue lock across the switch, with
+  the lock's index in ccb.block_lock for sched_finish to serve;
+  otherwise the wake CAS can find it RUNNING and be lost (PLAN.md,
+  "Blocking across CPUs").
 
 Build and boot
 - `make test` through the token-saving shell hook writes a truncated

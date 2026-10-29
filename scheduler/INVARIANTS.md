@@ -154,18 +154,22 @@ Switches publish late. A thread switched away from is made RUNNABLE
 thread switched to, so a thread is never claimable while its stack is
 still in use. Between the two, ccb.current is written in the order
 that keeps "current names a thread, so it is RUNNING" true at every
-store (scheduler/sched.c, sched_finish). Proved over the loop
+store (scheduler/loop.c, sched_finish). Proved over the loop
 program in loop.lean (context_running, owner_unique,
-current_running, preempt_one_at_switch), with the run queue and wake
-list abstracted; emitting sched.c from that program is PLAN.md's
-proof 3c phase 2. A thread that blocks on a sleep queue switches
-holding that queue's core lock, and the thread switched to releases
-it after the BLOCKED store, so the queue stays locked from the
+current_running, preempt_one_at_switch) and emitted from it as
+loop.c (schedule, sched_finish); the run queue pick, the home enqueue
+and the wake-list drain are calls whose bodies abstract the proved
+modules (loop.lean's docstring; inlining them is PLAN.md item 7b). A
+thread that blocks on a sleep queue switches holding that queue's
+core lock, having recorded it in ccb.block_lock, and sched_finish
+clears the slot and serves the lock (corelock_serve) after the
+BLOCKED and current stores, so the queue stays locked from the
 blocker's test to its publish; the lock's preemption reference is the
-one the switch runs under, so the count is still 1 across every
-switch (concurrency/INVARIANTS.md, "Sleep queue"; PLAN.md, "Blocking
-across CPUs"). Not yet in loop.lean or sched.c: phase 2 models the
-release, the first adaptive lock instantiates the queue.
+one the switch runs under, and schedule stores the count 1 rather
+than incrementing it, so the count is 1 across every switch
+(concurrency/INVARIANTS.md, "Sleep queue"; PLAN.md, "Blocking across
+CPUs"). The lock's protocol is proved with the first adaptive lock,
+which also instantiates the queue.
 
 Wake lists are drained. Every entry to the scheduler on a CPU drains
 that CPU's wake list onto its run queues before selecting, so a waking
