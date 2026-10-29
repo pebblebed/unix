@@ -26,7 +26,7 @@ roots = ["threads.thread"]
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist", "scheduler.runqueue"]
+roots = ["scheduler.wakelist", "scheduler.runqueue", "scheduler.loop"]
 
 [[lean_exe]]
 name = "intr_gen"

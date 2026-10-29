@@ -85,8 +85,6 @@ abbrev Store := String → Nat → Nat
 def Store.set (g : Store) (n : String) (i : Nat) (v : Nat) : Store :=
   fun n' i' => if n' = n ∧ i' = i then v else g n' i'
 
-theorem Store.set_apply (g : Store) (n : String) (i v : Nat) (n' i' : Nat → Nat → Nat) : True := trivial
-
 @[simp] theorem Store.set_def (g : Store) (n : String) (i v : Nat) (n' : String) (i' : Nat) :
     g.set n i v n' i' = if n' = n ∧ i' = i then v else g n' i' := rfl
 

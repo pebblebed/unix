@@ -89,7 +89,15 @@ Map of the source tree:
    scheduler/
       ccb.h, ccb.c       the CPU control block (design 2)
       sched.c            the scheduler loop over the proved
-                         primitives; trusted until proof 3c
+                         primitives; hand-written until proof 3c
+                         phase 2 emits it
+      loop.lean          the loop as a program over saved contexts
+                         (proof 3c phase 1): every CPU and every
+                         thread context runs it; proofs that a saved
+                         continuation's thread is not RUNNING-owned
+                         twice, that current names a RUNNING thread,
+                         that preemption is off at the switch and
+                         that idle is RUNNING and never queued
       wakelist.lean, runqueue.lean  proved; emit wakelist.c, runqueue.c
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list
@@ -172,9 +180,11 @@ arch/x86_64/hal/intr.lean is the worked single-CPU example, with its
 own small machine (the interrupt flag). Modules that share memory
 across CPUs are written in model/Lang.lean and proved against
 model/Sem.lean; concurrency/corelock.lean is the first, then
-threads/thread.lean, scheduler/wakelist.lean and
+threads/thread.lean, scheduler/wakelist.lean,
 scheduler/runqueue.lean, which inlines the core lock's program with
-`call` and so composes with it. Toolchain:
+`call` and so composes with it, and scheduler/loop.lean, the first
+module with contexts and switches (model/Sem.lean's `Sys.ctx`).
+Toolchain:
 elan, with the version pinned in lean-toolchain; the Makefiles look
 for it in ~/.elan/bin.
 

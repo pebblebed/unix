@@ -10,8 +10,10 @@ Status: milestones 1 to 5 done (1 to 3 on 2026-10-27, 4 and 5 on
 2026-10-28): the MVP boots four CPUs under QEMU, each to the
 scheduler's idle loop with its own APIC timer, and runs preempted
 kernel threads across them through the proved thread, wake-list and
-run-queue code. Proofs 1, 2, 3a, 3b done; the model has SC and
-x86-TSO semantics with the all-RMW reduction applied to the core lock.
+run-queue code. Proofs 1, 2, 3a, 3b and 3c phase 1 done (the
+scheduler loop proved as a program over saved contexts, in
+scheduler/loop.lean); the model has SC and x86-TSO semantics with the
+all-RMW reduction applied to the core lock.
 NEXT: milestone 6, the stub-to-thread handoff (a per-CPU thread woken
 from the tick stub through the pending flag and wake list, with the
 remote-wake IPI), timer calibration so T is bound, and callouts; then
@@ -453,7 +455,17 @@ needs them.
       validated on threads/thread.lean (step theorem 203 -> 42 lines).
       Threads as saved contexts and the switch/ctxinit instructions:
       DONE 2026-10-28 in model/Sem.lean (Sys.ctx, checked by two
-      decide examples; every existing proof unchanged). 3c can start.
+      decide examples; every existing proof unchanged).
+      3c phase 1 DONE 2026-10-28 in scheduler/loop.lean: the loop of
+      sched.c (init, create, yield, block, schedule with pick and
+      steal, switch, publish-late finish) as one 87-instruction
+      program every CPU and every thread context runs, with the run
+      queue abstracted to membership and the wake list to direct
+      enqueue. Proved: context_running (a saved continuation is never
+      RUNNING-less: publication is late), owner_unique, current_running,
+      preempt_one_at_switch, idle_honest. Phase 2 remains: inline
+      runqueue.lean and wakelist.lean by `call`, add the printer, emit
+      sched.c and retire the hand-written one.
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
   9   Virtual memory and shootdown. Address spaces as memory objects

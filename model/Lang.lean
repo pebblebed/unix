@@ -104,6 +104,27 @@ inductive Stmt where
 
 /-! ## Flat form -/
 
+/-- Lean source for a term, so a module can `#eval` the literal for
+its `prog_eq` instead of writing eighty constructors by hand. -/
+def Expr.toLean : Expr → String
+  | .lit n   => s!"(.lit {n})"
+  | .var x   => s!"(.var {repr x})"
+  | .add a b => s!"(.add {a.toLean} {b.toLean})"
+  | .mul a b => s!"(.mul {a.toLean} {b.toLean})"
+  | .cpu     => ".cpu"
+
+def Ref.toLean (r : Ref) : String :=
+  match r.idx with
+  | none   => s!"(Ref.scalar {repr r.name})"
+  | some i => s!"(Ref.at {repr r.name} {i.toLean})"
+
+def Cond.toLean : Cond → String
+  | .tt     => ".tt"
+  | .eq a b => s!"(.eq {a.toLean} {b.toLean})"
+  | .ne a b => s!"(.ne {a.toLean} {b.toLean})"
+  | .lt a b => s!"(.lt {a.toLean} {b.toLean})"
+
+
 inductive Instr where
   | assign (x : String) (e : Expr)
   | load (x : String) (r : Ref)
@@ -125,6 +146,31 @@ inductive Instr where
   | switch (save load : Expr)
   | ctxinit (t : Expr) (pc : Nat)
   deriving Repr, DecidableEq
+
+def Instr.toLean : Instr → String
+  | .assign x e     => s!".assign {repr x} {e.toLean}"
+  | .load x r       => s!".load {repr x} {r.toLean}"
+  | .store r e      => s!".store {r.toLean} {e.toLean}"
+  | .fetchAdd x r e => s!".fetchAdd {repr x} {r.toLean} {e.toLean}"
+  | .cas x r a b    => s!".cas {repr x} {r.toLean} {a.toLean} {b.toLean}"
+  | .xchg x r e     => s!".xchg {repr x} {r.toLean} {e.toLean}"
+  | .choose x b     => s!".choose {repr x} {b.toLean}"
+  | .br c t         => s!".br {c.toLean} {t}"
+  | .jmp t          => s!".jmp {t}"
+  | .label n        => s!".label {repr n}"
+  | .prim n         => s!".prim {repr n}"
+  | .fence          => ".fence"
+  | .switch a b     => s!".switch {a.toLean} {b.toLean}"
+  | .ctxinit t pc   => s!".ctxinit {t.toLean} {pc}"
+
+/-- The text of `theorem prog_eq : prog = [ ... ] := by decide`, one
+instruction per line with its pc. -/
+def progEqSource (prog : List Instr) : String :=
+  let n := prog.length
+  let lines := (List.range n).map fun i =>
+    let ins := (prog[i]?.map Instr.toLean).getD "?"
+    if i + 1 < n then s!"      {ins},   -- {i}" else s!"      {ins}   -- {i}"
+  "theorem prog_eq : prog =\n    [\n" ++ "\n".intercalate lines ++ "\n    ] := by\n  decide"
 
 /-- Flatten `s` to instructions starting at address `base`. -/
 def compile : Stmt → Nat → List Instr

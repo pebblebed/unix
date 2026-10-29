@@ -41,7 +41,9 @@ What builds what
       concurrency/Makefile      proves corelock.lean, emits+checks corelock.c
       threads/Makefile          proves thread.lean, emits+checks thread.c
       scheduler/Makefile        proves wakelist.lean and runqueue.lean,
-                                emits+checks wakelist.c and runqueue.c
+                                emits+checks wakelist.c and runqueue.c;
+                                proves loop.lean (no C yet: sched.c is
+                                hand-written until 3c phase 2)
       then clang, ld.lld, llvm-objcopy
 
 A theorem that fails stops the build before any C is compiled. A
@@ -180,6 +182,33 @@ Lean
 - A local that exists only for the proof (`lvl`) is listed in the
   `Fn`'s `ghost` so the C declares it unused; otherwise -Werror
   rejects the generated file.
+- `#eval IO.println (progEqSource prog)` prints the whole `prog_eq`
+  theorem for a long program (loop.lean's has 87 instructions).
+- A docstring before `set_option ... in theorem` is a parse error
+  that drops the option silently and reports at the docstring's end;
+  put the `set_option` line first.
+- `simp [...] at h; omega` fails with "no goals" when simp already
+  closed the goal from `h`; write `simp [...] at h <;> omega`.
+- `by_contra` is Mathlib; core has `Classical.byContradiction`.
+- `have e : run _ = run (s.cpu k)` cannot infer the placeholder;
+  spell the new record out or prove the fact about the old one and
+  `simpa [run, hp, upd_apply] using it`.
+- A step that changes one thread's state and one CPU (loop.lean's
+  `Inv.change`) is one lemma with a hole per invariant clause; the
+  "nothing else changed" case is its corollary (`Inv.local`), and the
+  specials (CAS success, publish, switch) are `refine Inv.change ...
+  ?_ ...` with each hole a few lines. `CpuOK.congr` (generated, one
+  line per field) carries another CPU's clauses across a step that
+  does not touch what they read.
+- Debugging a per-pc theorem with dozens of cases: give every bullet
+  `first | closer hp | skip`, run once, map the "unsolved goals"
+  errors to pcs with a script, fix those, then remove the `skip`.
+  Each run of loop.lean's step theorem is five minutes.
+- Contexts: a saved continuation is `prepared` (at ENTRY, with the
+  ghost locals that identify its thread); the switch lemma needs
+  every local the resumed code reads to be in that predicate, so a
+  clause the loop top relies on (`dosw` in {0,1}) is in `prepared`
+  too, or the switch cannot re-establish it.
 
 Build and boot
 - A .c and a .S with the same stem collide on the pattern rules; the

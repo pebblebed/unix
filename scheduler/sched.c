@@ -69,13 +69,15 @@ static void sched_finish(void)
     uint64_t prev = c->prev, next = c->next;
     if (prev == c->idle) {
         thread_set_current(next);
-    } else if (c->prev_state == SCHED_YIELD) {
+        return;
+    }
+    if (c->prev_state == SCHED_YIELD) {
         thread_set_current(next);
         sched_enqueue(prev, threads[prev].prio);
-    } else {
-        thread_switched_out(prev, THREAD_BLOCKED);
-        thread_set_current(next);
+        return;
     }
+    thread_switched_out(prev, THREAD_BLOCKED);
+    thread_set_current(next);
 }
 
 /* First code of a new thread, from ctx_entry: finish the switch that

@@ -142,8 +142,11 @@ Switches publish late. A thread switched away from is made RUNNABLE
 thread switched to, so a thread is never claimable while its stack is
 still in use. Between the two, ccb.current is written in the order
 that keeps "current names a thread, so it is RUNNING" true at every
-store (scheduler/sched.c, sched_finish). Proving this composition of
-the proved primitives is PLAN.md's proof 3c.
+store (scheduler/sched.c, sched_finish). Proved over the loop
+program in loop.lean (context_running, owner_unique,
+current_running, preempt_one_at_switch), with the run queue and wake
+list abstracted; emitting sched.c from that program is PLAN.md's
+proof 3c phase 2.
 
 Wake lists are drained. Every entry to the scheduler on a CPU drains
 that CPU's wake list onto its run queue before selecting, so a waking
