@@ -124,6 +124,9 @@ def prevOf (c : Expr) : Ref := Ref.at "prev" c
 def pstOf (c : Expr) : Ref := Ref.at "prevst" c
 def nextOf (c : Expr) : Ref := Ref.at "next" c
 def idleOf (c : Expr) : Ref := Ref.at "idle" c
+/-- No thread (threads/thread.h, THREAD_NONE): nothing picked, a CPU
+with no current thread. -/
+def cNONE : Expr := .sym "THREAD_NONE" 0
 def nrsOf (c : Expr) : Ref := Ref.at "need_resched" c
 def sliceOf (c : Expr) : Ref := Ref.at "slice" c
 def blkOf (c : Expr) : Ref := Ref.at "blk" c
@@ -170,7 +173,7 @@ thread is on that queue, claim it. `next` is the claimed thread or 0.
 The queue chosen here is `pq`, any queue; the C's `q` is the
 candidate the loop in `select` names. -/
 def pick : Stmt :=
-  .seq (.assign "next" (.lit 0))
+  .seq (.assign "next" cNONE)
   (.seq (.choose "t" (.lit NTHREADS))
   (.seq (.assign "t" (.add (.var "t") (.lit 1)))
   (.seq (.choose "pq" (.lit NCPU))
@@ -190,12 +193,12 @@ def select : Stmt :=
   .seq (.call "nc = smp_online()" (.load "nc" online))
   (.seq (.assign "lim" (.lit 2))
   (.seq (.ite (.eq (.var "cur") (.var "idl")) (.assign "lim" (.add (.var "nc") (.lit 1))) .skip)
-  (.seq (.assign "next" (.lit 0))
+  (.seq (.assign "next" cNONE)
   (.seq (.assign "q" (.add (.var "me") cMAXCPUS))
   (.seq (.assign "off" (.lit 1))
   (.seq (.assign "rnd" (.lit 0))
         (.«while» (.lt (.var "rnd") (.var "lim"))
-          (.seq (.ite (.eq (.var "next") (.lit 0)) (.call "next = sched_pick(q)" pick) .skip)
+          (.seq (.ite (.eq (.var "next") cNONE) (.call "next = sched_pick(q)" pick) .skip)
           (.seq (.assign "rnd" (.add (.var "rnd") (.lit 1)))
                 (.ite (.eq (.var "rnd") (.lit 1))
                   (.assign "q" (.var "me"))
@@ -216,7 +219,7 @@ def finish : Stmt :=
           (.ite (.eq (.var "pst") cYIELD)
             (.seq (.store (curOf (.var "me")) (.var "n"))
                   (.call "sched_enqueue_home(p)" (enqueue "p" "me")))
-            (.seq (.store (curOf (.var "me")) (.lit 0))
+            (.seq (.store (curOf (.var "me")) cNONE)
             (.seq (.store (stateOf (.var "p")) cBLOCKED)
             (.seq (.store (curOf (.var "me")) (.var "n"))
             (.seq (.load "lk" (blkOf (.var "me")))
@@ -233,7 +236,7 @@ def schedule (entry : Nat) : Stmt :=
   (.seq (.load "idl" (idleOf (.var "me")))
   (.seq (.call "wakelist_drain()" (drain entry))
   (.seq select
-  (.seq (.ite (.eq (.var "next") (.lit 0))
+  (.seq (.ite (.eq (.var "next") cNONE)
           (.seq (.assign "keep" (.lit 0))
           (.seq (.ite (.eq (.var "cur") (.var "idl")) (.assign "keep" (.lit 1)) .skip)
           (.seq (.ite (.eq (.var "st") cYIELD) (.assign "keep" (.lit 1)) .skip)
@@ -319,13 +322,13 @@ theorem prog_eq : prog =
       .br (.eq (.var "cur") (.var "idl")) 40,   -- 37
       .assign "lim" (.add (.var "nc") (.lit 1)),   -- 38
       .jmp 40,   -- 39
-      .assign "next" (.lit 0),   -- 40
+      .assign "next" (.sym "THREAD_NONE" 0),   -- 40
       .assign "q" (.add (.var "me") (.sym "MAX_CPUS" 8)),   -- 41
       .assign "off" (.lit 1),   -- 42
       .assign "rnd" (.lit 0),   -- 43
       .br (.lt (.var "rnd") (.var "lim")) 66,   -- 44
-      .br (.eq (.var "next") (.lit 0)) 59,   -- 45
-      .assign "next" (.lit 0),   -- 46
+      .br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 59,   -- 45
+      .assign "next" (.sym "THREAD_NONE" 0),   -- 46
       .choose "t" (.lit 12),   -- 47
       .assign "t" (.add (.var "t") (.lit 1)),   -- 48
       .choose "pq" (.lit 4),   -- 49
@@ -345,7 +348,7 @@ theorem prog_eq : prog =
       .assign "q" (.mod (.add (.var "me") (.var "off")) (.var "nc")),   -- 63
       .assign "off" (.add (.var "off") (.lit 1)),   -- 64
       .jmp 44,   -- 65
-      .br (.eq (.var "next") (.lit 0)) 83,   -- 66
+      .br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 83,   -- 66
       .assign "keep" (.lit 0),   -- 67
       .br (.eq (.var "cur") (.var "idl")) 71,   -- 68
       .assign "keep" (.lit 1),   -- 69
@@ -387,7 +390,7 @@ theorem prog_eq : prog =
       .store (Ref.at "inq" (.var "p")) (.add (.var "me") (.lit 1)),   -- 105
       .store (Ref.at "state" (.var "p")) (.lit 2),   -- 106
       .jmp 116,   -- 107
-      .store (Ref.at "current" (.var "me")) (.lit 0),   -- 108
+      .store (Ref.at "current" (.var "me")) (.sym "THREAD_NONE" 0),   -- 108
       .store (Ref.at "state" (.var "p")) (.sym "THREAD_BLOCKED" 0),   -- 109
       .store (Ref.at "current" (.var "me")) (.var "n"),   -- 110
       .load "lk" (Ref.at "blk" (.var "me")),   -- 111

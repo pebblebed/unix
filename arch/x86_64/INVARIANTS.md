@@ -135,6 +135,14 @@ establishes is taken as an axiom by everything that runs after it.
     IPIs to all-but-self start every other CPU the firmware left in
     wait-for-SIPI (Intel SDM vol. 3, MP initialization). Delays are
     in ticks of the boot CPU's timer.
+  concurrency/turnstile.c. turnstile_block enrols the current thread
+    on l's turnstile and blocks with l's chain in ccb.block_lock, so
+    the scheduler publishes BLOCKED and then serves the chain lock;
+    turnstile_wakeone pops the oldest enrolled thread whenever one is
+    enrolled, hands it a turnstile and wakes it; a thread is on at
+    most one turnstile. These are the effects concurrency/adaptive.lean
+    assumes of its two abstract call bodies. turnstile.lean replaces
+    this entry (PLAN.md, item 7c).
   hal/smp.c, smp_online. Returns the number of CPUs that have reached
     ap_start, with an acquire load; it only grows. The scheduler's
     steal rounds (scheduler/loop.c, from loop.lean) are bounded by it

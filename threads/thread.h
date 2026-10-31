@@ -15,8 +15,12 @@
 #define THREAD_RUNNABLE 2
 #define THREAD_WAKING   3
 
-/* Thread ids are 1..MAX_THREADS; 0 means "no thread". NTHREADS in
- * thread.lean. */
+/* Thread ids are 1..MAX_THREADS; THREAD_NONE is no thread: a free
+ * lock's owner word, an empty queue's head, the end of a list, a CPU
+ * with no current thread. Emitted C spells it through
+ * `.sym "THREAD_NONE" 0`, so the proofs see 0 and the C the name.
+ * NTHREADS in thread.lean. */
+#define THREAD_NONE 0
 #define MAX_THREADS 64
 #define THREAD_STACK_SIZE 16384
 
@@ -33,6 +37,13 @@ struct thread {
      * queue, the CPU that owns it; scheduler/runqueue.h. */
     uint64_t qnext;
     uint64_t prio;
+    /* Guard: the chain lock of the turnstile the thread is enrolled
+     * on; concurrency/turnstile.h. */
+    uint64_t tsnext;
+    /* The turnstile this thread owns (0: the one born with it, index
+     * t). Guard: the thread while running; the chain lock while it is
+     * enrolled, when a waker hands it one. */
+    uint64_t ts;
 
     /* Line 1: written only by the CPU that owns the thread. */
     _Alignas(128) uint64_t rsp;          /* saved stack pointer when not running */

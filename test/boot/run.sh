@@ -91,6 +91,7 @@ expect serial "sleeper wakes on time" sh -c "grep -q '^sleeper: round [0-9]*, as
 expect serial "sleeper keeps waking" sh -c "[ \$(grep -c '^sleeper: round' '$serial') -ge 3 ]"
 expect serial "remote wake by ipi" sh -c "grep -q '^remote: created for cpu 2, first ran on cpu [0-3], cpu 2 took [1-9][0-9]* resched ipis' '$serial'"
 expect serial "threads run"       sh -c "[ \$(grep -c '^kthread [A-F]: round' '$serial') -ge $min_rounds ]"
+expect serial "adaptive lock blocks and wakes" sh -c "grep -q '^kthread [A-F]: round [0-9]*, tick [0-9]*, lock [0-9]*/[1-9]' '$serial'"
 expect serial "on several cpus"   sh -c "[ \$(grep -o 'cpu [0-3]\$' '$serial' | sort -u | wc -l) -ge 2 ]"
 expect serial "preemption happens" sh -c "grep '^kthread' '$serial' | awk '{print \$2}' | uniq | wc -l | awk '{exit !(\$1 >= 4)}'"
 expect serial "no exception"      sh -c "! grep -q 'panic:' '$serial'"

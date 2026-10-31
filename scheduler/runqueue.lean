@@ -102,6 +102,9 @@ def NPRIO : Nat := 4
 
 def stateOf (t : Expr) : Ref := Ref.at "state" t
 def qnextOf (t : Expr) : Ref := Ref.at "qnext" t
+/-- No thread (threads/thread.h, THREAD_NONE): an empty queue, the end
+of a list, nothing picked. -/
+def cNONE : Expr := .sym "THREAD_NONE" 0
 def qheadAt (i : Expr) : Ref := Ref.at "qhead" i
 def qtailAt (i : Expr) : Ref := Ref.at "qtail" i
 def lkNext (q : Expr) : Ref := Ref.at "lk_next" q
@@ -119,9 +122,9 @@ def release : Stmt := Concurrency.CoreLock.release (lkOwner (.var "q"))
 Lock held. -/
 def insert : Stmt :=
   .seq (.assign "i" (idx (.var "q") (.var "p")))
-  (.seq (.store (qnextOf (.var "t")) (.lit 0))
+  (.seq (.store (qnextOf (.var "t")) cNONE)
   (.seq (.load "hh" (qheadAt (.var "i")))
-  (.seq (.ite (.eq (.var "hh") (.lit 0))
+  (.seq (.ite (.eq (.var "hh") cNONE)
           (.store (qheadAt (.var "i")) (.var "t"))
           (.seq (.load "tl" (qtailAt (.var "i")))
                 (.store (qnextOf (.var "tl")) (.var "t"))))
@@ -131,14 +134,14 @@ def insert : Stmt :=
 of queue `q` into `t`, or 0. Lock held. -/
 def take : Stmt :=
   .seq (.assign "p" (.lit 0))
-  (.seq (.assign "t" (.lit 0))
+  (.seq (.assign "t" cNONE)
   (.seq (.«while» (.lt (.var "p") (.lit NPRIO))
           (.seq (.assign "i" (idx (.var "q") (.var "p")))
           (.seq (.load "t" (qheadAt (.var "i")))
-                (.ite (.ne (.var "t") (.lit 0))
+                (.ite (.ne (.var "t") cNONE)
                   (.seq (.assign "lvl" (.var "p")) (.assign "p" (.lit NPRIO)))
                   (.assign "p" (.add (.var "p") (.lit 1)))))))
-        (.ite (.ne (.var "t") (.lit 0))
+        (.ite (.ne (.var "t") cNONE)
           (.seq (.load "nx" (qnextOf (.var "t")))
                 (.store (qheadAt (.var "i")) (.var "nx")))
           .skip)))
@@ -156,7 +159,7 @@ def enqueue : Stmt :=
 def pick : Stmt :=
   .seq (.call "corelock_acquire(RQ_LOCK(q))" acquire)
   (.seq (.call "t = runqueue_take(q)" take)
-  (.seq (.ite (.ne (.var "t") (.lit 0))
+  (.seq (.ite (.ne (.var "t") cNONE)
           (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING))
           .skip)
         (.call "corelock_release(RQ_LOCK(q))" release)))
@@ -176,7 +179,7 @@ def test : Stmt :=
         -- pick from some queue and run
         (.seq (.choose "q" (.lit NQUEUES))
         (.seq pick
-              (.ite (.ne (.var "t") (.lit 0))
+              (.ite (.ne (.var "t") cNONE)
                 (.seq (.label "running")
                 (.seq (.choose "b" (.lit 2))
                       (.ite (.eq (.var "b") (.lit 0))
@@ -214,26 +217,26 @@ theorem prog_eq : prog =
       .load "sv" (lkOwner (.var "q")),                                -- 17
       .jmp 15,                                                        -- 18
       .assign "p" (.lit 0),                                           -- 19
-      .assign "t" (.lit 0),                                           -- 20
+      .assign "t" (.sym "THREAD_NONE" 0),                                           -- 20
       .br (.lt (.var "p") (.lit NPRIO)) 30,                           -- 21
       .assign "i" (idx (.var "q") (.var "p")),                        -- 22
       .load "t" (qheadAt (.var "i")),                                 -- 23
-      .br (.ne (.var "t") (.lit 0)) 28,                               -- 24
+      .br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 28,                               -- 24
       .assign "lvl" (.var "p"),                                       -- 25
       .assign "p" (.lit NPRIO),                                       -- 26
       .jmp 29,                                                        -- 27
       .assign "p" (.add (.var "p") (.lit 1)),                         -- 28
       .jmp 21,                                                        -- 29
-      .br (.ne (.var "t") (.lit 0)) 34,                               -- 30
+      .br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 34,                               -- 30
       .load "nx" (qnextOf (.var "t")),                                -- 31
       .store (qheadAt (.var "i")) (.var "nx"),                        -- 32
       .jmp 34,                                                        -- 33
-      .br (.ne (.var "t") (.lit 0)) 37,                               -- 34
+      .br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 37,                               -- 34
       .cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING), -- 35
       .jmp 37,                                                        -- 36
       .fetchAdd "_" (lkOwner (.var "q")) (.lit 1),                    -- 37
       .prim "preempt_enable",                                         -- 38
-      .br (.ne (.var "t") (.lit 0)) 48,                               -- 39
+      .br (.ne (.var "t") (.sym "THREAD_NONE" 0)) 48,                               -- 39
       .label "running",                                               -- 40
       .choose "b" (.lit 2),                                           -- 41
       .br (.eq (.var "b") (.lit 0)) 45,                               -- 42
@@ -254,9 +257,9 @@ theorem prog_eq : prog =
       .load "sv" (lkOwner (.var "q")),                                -- 57
       .jmp 55,                                                        -- 58
       .assign "i" (idx (.var "q") (.var "p")),                        -- 59
-      .store (qnextOf (.var "t")) (.lit 0),                           -- 60
+      .store (qnextOf (.var "t")) (.sym "THREAD_NONE" 0),                           -- 60
       .load "hh" (qheadAt (.var "i")),                                -- 61
-      .br (.eq (.var "hh") (.lit 0)) 65,                              -- 62
+      .br (.eq (.var "hh") (.sym "THREAD_NONE" 0)) 65,                              -- 62
       .store (qheadAt (.var "i")) (.var "t"),                         -- 63
       .jmp 67,                                                        -- 64
       .load "tl" (qtailAt (.var "i")),                                -- 65

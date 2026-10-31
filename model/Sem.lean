@@ -102,6 +102,7 @@ def Expr.eval (c : Cpu) : Expr → Nat
   | .cpu     => c.id
   | .sym _ v => v
   | .mod a b => a.eval c % b.eval c
+  | .sub a b => a.eval c - b.eval c
 
 def Ref.eval (c : Cpu) (r : Ref) : Nat :=
   match r.idx with
@@ -119,6 +120,8 @@ def Cond.eval (c : Cpu) : Cond → Bool
   | .eq a b => a.eval c == b.eval c
   | .ne a b => a.eval c != b.eval c
   | .lt a b => decide (a.eval c < b.eval c)
+  | .and a b => a.eval c && b.eval c
+  | .or a b => a.eval c || b.eval c
 
 /-- A thread's saved continuation: where it resumes and with what
 locals. The locals are its registers and stack; the model keeps them
@@ -224,5 +227,25 @@ def s3 : Sys 1 := step prog (step prog s2 0 0) 0 0
 example : (s2.cpu 0).pc = 3 ∧ (s2.ctx 0).pc = 2 := by decide
 example : (s3.cpu 0).pc = 2 ∧ (s3.ctx 1).pc = 5 := by decide
 end CtxCheck
+
+/-! ### Early return, checked
+
+A `ret` inside a `block` jumps to the block's end, past the rest of
+the block, including out of a loop; a `ret` in the callee's block does
+not leave the caller's. -/
+namespace RetCheck
+def callee : Stmt := .block (.seq (.assign "y" (.lit 1)) (.seq .ret (.assign "y" (.lit 2))))
+def body : Stmt :=
+  .block (.seq (.«while» .tt (.seq (.assign "x" (.lit 1)) .ret))
+         (.assign "x" (.lit 2)))
+def prog : List Instr := compile (.seq (.call "callee()" callee) body) 0
+example : prog = [ .assign "y" (.lit 1), .jmp 3, .assign "y" (.lit 2),      -- callee: 0..2
+                   .br .tt 7, .assign "x" (.lit 1), .jmp 8, .jmp 3,          -- loop: 3..6
+                   .assign "x" (.lit 2) ] := by decide                       -- 7
+def s3 : Sys 1 := step prog (step prog (step prog (init 1) 0 0) 0 0) 0 0
+example : (s3.cpu 0).pc = 4 ∧ (s3.cpu 0).l "y" = 1 := by decide
+def s6 : Sys 1 := step prog (step prog (step prog s3 0 0) 0 0) 0 0
+example : (s6.cpu 0).pc = 8 ∧ (s6.cpu 0).l "x" = 1 := by decide
+end RetCheck
 
 end Model

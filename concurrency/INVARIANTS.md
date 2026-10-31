@@ -38,11 +38,11 @@ Core locks guard the scheduler core and nothing else.
 
 Sleep queue: a queue of blocked threads keyed by wait channel, under a
 core lock of class sleepq. The structure a thread blocks on, for an
-adaptive lock or a condition variable. Its lock is the one lock held
-across a context switch: the blocker acquires it, tests, inserts
-itself and switches without releasing it, and the thread switched to
-releases it after publishing the block (scheduler/INVARIANTS.md,
-"Switches publish late"). While a thread sleeps, its sleep queue's
+adaptive lock or a condition variable; held in a turnstile (below).
+Its lock is the one lock held across a context switch: the blocker
+acquires it, tests, inserts itself and switches without releasing it,
+and the thread switched to releases it after publishing the block
+(scheduler/INVARIANTS.md, "Switches publish late"). While a thread sleeps, its sleep queue's
 lock is its thread lock: whoever holds it sees that thread's state
 and what it is blocked on unchanged. The blocker records the lock's
 index in ccb.block_lock before schedule(SCHED_BLOCK); sched_finish
@@ -53,11 +53,24 @@ so the blocker's reference becomes the scheduler's. The locks are the
 table in scheduler/sleepq.h; nothing takes one yet (PLAN.md,
 "Blocking across CPUs" and "Wait queues").
 
+Turnstile: the sleep queue of one contended lock, plus the lock it
+belongs to, a count of its waiters and, with lending, the inheritor.
+Every thread owns one, allocated with it; a lock has none until a
+thread blocks on it and donates its own, after which later blockers
+chain theirs on the active turnstile's free list and a woken thread
+takes one back. Active turnstiles hang off chains hashed by lock
+address, one sleepq lock per chain (PLAN.md, "Wait queues").
+
 Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
 thread that finds it held spins while the holder is running on some
 CPU, and blocks otherwise. Blocking lends the waiter's effective
 priority to the holder (see "Priority is lent"). Never taken in
-interrupt context, while masked, or while holding a core lock.
+interrupt context, while masked, or while holding a core lock. Taken
+only by a thread: the owner word is the holder's thread id and
+THREAD_NONE is "free" (threads/thread.h: ids are 1..MAX_THREADS), so
+a caller before the scheduler is up, whose ccb.current is still
+THREAD_NONE, would take the lock and leave it looking free. adaptive.lean assumes
+it (every CPU's thread is cpu + 1); the C relies on it.
 
 Condition variable: a wait queue paired, at every use, with one
 adaptive lock. Waiting releases the lock and blocks atomically with
@@ -157,7 +170,10 @@ thread except for the sleepq lock, which the thread switched to
 releases after the switch. For the core lock this is
 corelock.lean; the run queue inlines that lock's program and re-proves
 exclusion for its per-queue instances (runqueue.lean, lock_exclusive),
-which is how a proved module composes with the lock it takes.
+which is how a proved module composes with the lock it takes; the
+adaptive lock does the same for the chain locks (adaptive.lean,
+chain_exclusive) and proves its own exclusion over the owner word
+(mutual_exclusion), under SC and under x86-TSO.
 
 Who holds what. A stub holds nothing. The idle thread holds core locks
 only, and never blocks. Any other thread may hold either kind.
@@ -196,8 +212,13 @@ guarantee. On release, the releaser's effective priority is recomputed
 from the locks it still holds.
 
 Release wakes one. Releasing a contended adaptive lock clears
-ownership and makes runnable the highest-priority waiter, which then
-contends again. Ownership is not handed off directly.
+ownership and makes runnable one waiter, which then contends again:
+the oldest, until priorities and lending arrive and the turnstile
+orders by priority, then the highest-priority. Ownership is not
+handed off directly. The release reads the flag after clearing the
+owner, the blocker re-tests the owner after setting the flag, and
+both writes are read-modify-writes, which is what keeps the pair
+sound under TSO (adaptive.lean, the `_tso` theorems).
 
 No lost wakeups. A thread that tests a condition under adaptive lock M
 and then waits on condition variable C paired with M is woken by any
@@ -210,8 +231,17 @@ BLOCKED is published; the signaler takes the same lock to find the
 waiter, so it runs either before the test or after the publish. The
 test-and-block is therefore atomic against signalers on every CPU,
 not only the home CPU, and the thread state word needs no new value.
-Decided in PLAN.md, "Blocking across CPUs"; to be proved with the
-first adaptive lock as a two-party protocol like the handoff.
+Proved for the adaptive lock in concurrency/adaptive.lean:
+wake_finds_blocked (a waker holding the chain lock finds the thread
+it pops BLOCKED and asleep), waiters_flagged (the flag a releaser's
+fast path reads is set while anyone is enrolled) and blocked_enrolled
+(a BLOCKED thread is on its lock's turnstile or being woken), with
+the turnstile abstracted to an enrolment word per thread and a waiter
+count per lock, the pop to a pick of some enrolled thread, and the
+scheduler's block path to "publish BLOCKED, then serve the chain
+lock". Progress
+follows in prose there and is in the proof backlog. Condition
+variables, when they arrive, wait through the same turnstile.
 
 No lost interrupts (the handoff protocol). A stub sets the pending
 flag with a release store, then calls stub wake. The interrupt thread

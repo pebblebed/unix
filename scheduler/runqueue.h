@@ -27,6 +27,6 @@ uint64_t runqueue_take(uint64_t q);
  * is this CPU's stealable or pinned queue (sched_enqueue_home picks). */
 void sched_enqueue(uint64_t q, uint64_t t, uint64_t p);
 /* Take queue q's lock, pop its best thread and claim it (RUNNABLE ->
- * RUNNING); 0 if empty. q is this CPU's pinned or stealable queue, or
+ * RUNNING); THREAD_NONE if empty. q is this CPU's pinned or stealable queue, or
  * another CPU's stealable queue when stealing. */
 uint64_t sched_pick(uint64_t q);

@@ -40,9 +40,13 @@ Classes, one per line:
                                             and schedule takes rq under
                                             it (PLAN.md "Blocking
                                             across CPUs"); locks in
-                                            scheduler/sleepq.h, served
-                                            by sched_finish (loop.c);
-                                            no queue takes one yet
+                                            scheduler/sleepq.h; the
+                                            chains of the turnstiles
+                                            (concurrency/turnstile.c),
+                                            taken by adaptive_acquire's
+                                            slow path and by
+                                            adaptive_release, served by
+                                            sched_finish (loop.c)
   scheduler  1     core  SECTION_MAX  rq    one run queue: its heads,
                                             tails and the links of the
                                             threads on it; two
@@ -63,5 +67,13 @@ SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
 (section_bounded); CORE_MAX must be at least that, in instructions,
 once bound in arch/x86_64/INVARIANTS.md.
 
+  arch       0     adaptive DEMO_MAX  demo  the boot exercise's lock
+                                            (arch/x86_64/boot/start.c,
+                                            demo_lock): held across a
+                                            spin, nothing taken under
+                                            it; the first adaptive
+                                            instance
+
 kind is core or adaptive. bound is the class's section bound, a
-symbolic constant; for core classes it is at most CORE_MAX.
+symbolic constant; for core classes it is at most CORE_MAX. An
+adaptive class is registered per lock or per kind of object.

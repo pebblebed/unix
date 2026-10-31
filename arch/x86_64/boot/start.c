@@ -22,8 +22,31 @@
 #include "arch/x86_64/hal/smp.h"
 #include "threads/thread_prims.h"
 #include "time/callout.h"
+#include "concurrency/adaptive.h"
+#include "concurrency/turnstile.h"
+#include "lib/panic.h"
 
 void start_kernel(uint32_t magic, uint32_t info_phys);
+
+/* The adaptive lock, exercised: every busy thread takes it each round
+ * and holds it long enough to be preempted while holding, so waiters
+ * see the holder off CPU and block on the turnstile, and the release
+ * wakes them. The inside flag catches two holders. */
+static struct adaptive demo_lock = ADAPTIVE_INIT;
+static volatile uint64_t demo_inside, demo_count;
+
+static void demo_lock_round(void)
+{
+    adaptive_acquire(&demo_lock);
+    if (demo_inside)
+        panic("adaptive lock: two threads inside");
+    demo_inside = 1;
+    for (volatile uint64_t spin = 0; spin < 3000000; spin++)
+        ;
+    demo_count++;
+    demo_inside = 0;
+    adaptive_release(&demo_lock);
+}
 
 /* A kernel thread that never yields: it runs until the tick preempts
  * it, so two of them at one priority alternate by timeslice. */
@@ -31,10 +54,11 @@ static void kthread_busy(void *arg)
 {
     const char *name = arg;
     for (uint64_t round = 1;; round++) {
-        for (volatile uint64_t spin = 0; spin < 10000000; spin++)
+        demo_lock_round();
+        for (volatile uint64_t spin = 0; spin < 7000000; spin++)
             ;
-        printk("kthread %s: round %lu, tick %lu, cpu %lu\n",
-               name, round, ticks_read(), cpu_id());
+        printk("kthread %s: round %lu, tick %lu, lock %lu/%lu, cpu %lu\n",
+               name, round, ticks_read(), demo_count, turnstile_blocks, cpu_id());
     }
 }
 

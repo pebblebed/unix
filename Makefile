@@ -27,6 +27,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
         concurrency/corelock.o \
+        concurrency/adaptive.o \
+        concurrency/turnstile.o \
         threads/thread.o \
         threads/thread_table.o \
         scheduler/wakelist.o \
@@ -56,8 +58,8 @@ build/kernel.bin: build/kernel.elf
 arch/$(ARCH)/hal/intr.c: FORCE
 	$(MAKE) -C arch/$(ARCH)/hal intr.c check
 
-concurrency/corelock.c: FORCE
-	$(MAKE) -C concurrency corelock.c check
+concurrency/corelock.c concurrency/adaptive.c: FORCE
+	$(MAKE) -C concurrency corelock.c adaptive.c check
 
 threads/thread.c: FORCE
 	$(MAKE) -C threads thread.c check

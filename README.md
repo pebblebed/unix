@@ -81,7 +81,18 @@ Map of the source tree:
    concurrency/          locks, stub-to-thread handoff, LOCKORDER
       corelock.lean      ticket lock: program, mutual-exclusion
                          proof; corelock_gen.lean prints corelock.c
-      corelock.c         generated; corelock.h, corelock_prims.h   threads/              the schedulable entity
+      corelock.c         generated; corelock.h, corelock_prims.h
+      adaptive.lean      the adaptive lock's word protocol with the
+                         turnstile abstracted to a membership word and
+                         a count: the invariant and its lemmas
+      adaptive_step.lean the step theorem over it, and the theorems:
+                         mutual exclusion and no lost wakeups, under SC
+                         and x86-TSO; adaptive_gen.lean prints adaptive.c
+      adaptive.c         generated; adaptive.h, adaptive_prims.h
+      turnstile.h, turnstile.c  turnstiles: per-thread, donated to a
+                         contended lock, chained under the sleepq
+                         locks; trusted until turnstile.lean
+   threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c
       thread.c           generated; thread.h, thread_prims.h,

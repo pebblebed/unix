@@ -29,7 +29,7 @@ void thread_set_current(uint64_t t)
 
 void thread_switched_out(uint64_t t, uint64_t st)
 {
-    __atomic_store_n(&ccb[cpu_id()].current, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&ccb[cpu_id()].current, THREAD_NONE, __ATOMIC_RELEASE);
     __atomic_store_n(&threads[t].state, st, __ATOMIC_RELEASE);
 }
 

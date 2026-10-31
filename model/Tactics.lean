@@ -9,6 +9,8 @@ is specific to its protocol.
 
 * `pc_cases e : n with hp` splits the goal into `e = 0`, ..., `e = n-1`
   and `n ≤ e`, each with the fact named `hp`, in that order.
+  `pc_cases e : lo .. hi with hp` does the window `lo ≤ e < hi`, with
+  `e < lo` first and `hi ≤ e` last, for step theorems proved in pieces.
 * `step_simp hp progEq` rewrites `step prog s k v` at the pc named by
   `hp` into the explicit post-state record.
 * `step_halted hp progEq` closes the off-the-end case: `n ≤ pc` means
@@ -65,13 +67,13 @@ theorem unique_upd {n : Nat} {cpu : Fin n → Cpu} {k : Fin n} {c' : Cpu} {Q : C
   intro a b ha hb
   by_cases hak : a = k <;> by_cases hbk : b = k
   · exact hak.trans hbk.symm
-  · subst hak; simp [upd_apply, hbk] at ha hb; exact absurd hb (hk ha b hbk)
-  · subst hbk; simp [upd_apply, hak] at ha hb; exact absurd ha (hk hb a hak)
-  · simp [upd_apply, hak, hbk] at ha hb; exact h a b ha hb
+  · subst hak; simp [hbk] at ha hb; exact absurd hb (hk ha b hbk)
+  · subst hbk; simp [hak] at ha hb; exact absurd ha (hk hb a hak)
+  · simp [hak, hbk] at ha hb; exact h a b ha hb
 
 /-- Any other CPU is untouched. -/
 @[simp] theorem local_other {n : Nat} {cpu : Fin n → Cpu} {k c : Fin n} {c' : Cpu}
-    (h : c ≠ k) : upd cpu k c' c = cpu c := by simp [upd_apply, h]
+    (h : c ≠ k) : upd cpu k c' c = cpu c := by simp [h]
 
 /-- `pc_cases e : n with hp` -/
 macro "pc_cases " e:term " : " n:num " with " h:ident : tactic => do
@@ -81,6 +83,23 @@ macro "pc_cases " e:term " : " n:num " with " h:ident : tactic => do
     disj ← `($e = $(Lean.quote i) ∨ $disj)
   `(tactic| (have pc_disj : $disj := by omega
              iterate $n (all_goals try (rcases pc_disj with $h:ident | pc_disj))
+             all_goals try (have $h := pc_disj; clear pc_disj)))
+
+/-- `pc_cases e : lo .. hi with hp`: the window `lo ≤ e < hi`, one goal
+per pc, after a first goal `e < lo` and before a last goal `hi ≤ e`
+(close them with `omega` from the window's bounds). Lets a step theorem
+be split into windows, each a theorem of its own, so one window's
+proof is what Lean holds in memory at a time. -/
+macro "pc_cases " e:term " : " lo:num " .. " hi:num " with " h:ident : tactic => do
+  let a := lo.getNat
+  let b := hi.getNat
+  let mut disj : Lean.TSyntax `term ← `($hi:num ≤ $e)
+  for i in (List.range (b - a)).reverse do
+    disj ← `($e = $(Lean.quote (a + i)) ∨ $disj)
+  disj ← `($e < $lo:num ∨ $disj)
+  let cnt := Lean.Syntax.mkNumLit (toString (b - a + 1))
+  `(tactic| (have pc_disj : $disj := by omega
+             iterate $cnt (all_goals try (rcases pc_disj with $h:ident | pc_disj))
              all_goals try (have $h := pc_disj; clear pc_disj)))
 
 /-- `step_simp hp progEq [with [extra, ...]]`: rewrite `step prog s k v`

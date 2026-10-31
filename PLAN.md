@@ -17,11 +17,14 @@ Proofs 1, 2, 3a, 3b, 3c and 4 done; the scheduler loop is emitted
 (scheduler/loop.c: schedule and sched_finish, 2026-10-29) with the
 run queue, the wake list and the sleep-queue serve as call-refined
 abstractions; the model has SC and x86-TSO semantics with the all-RMW
-reduction applied to the core lock. NEXT: item 8 (memory) in "Beyond
-the MVP", or item 7b (inline runqueue.lean and wakelist.lean into the
-loop proof). "Blocking across CPUs" is decided (2026-10-29): the
-blocker records its sleep-queue lock in ccb.block_lock and the thread
-switched to serves it, which loop.c already does.
+reduction applied to the core lock and to the adaptive lock. The
+adaptive lock is emitted (concurrency/adaptive.c, 2026-10-31) with
+mutual exclusion and no lost wakeups proved under SC and TSO, the
+turnstile call-refined to a membership word and a count; the
+turnstile itself is trusted C until turnstile.lean. NEXT: item 7c's
+turnstile.lean, then item 8 (memory), whose frame allocator is the
+first user of the adaptive lock; 7b (inline the run queue and wake
+list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -355,11 +358,29 @@ Layer cycle. OPEN: files and vm call each other (page cache versus
 backing store). The ranking needs the pager interface split so one
 direction holds no lock. Settled before files/ or vm/ take a lock.
 
-Wait queues. OPEN: one turnstile per blocked-on lock, or a wait queue
-embedded in each adaptive lock. Shapes the run queue and lending
-proofs. Either way the queue is a sleep queue and its lock is the
-sleepq lock held across the switch ("Blocking across CPUs"). Settled
-with the first adaptive lock, after the MVP.
+Wait queues. DECIDED (2026-10-29): turnstiles (Solaris). Every
+thread owns one turnstile, allocated with it; a lock has no queue
+storage. The first thread to block on a lock donates its turnstile to
+the lock, later blockers chain theirs on the active one's free list,
+and a woken thread takes one back, so the active turnstiles are
+exactly the contended locks. Active turnstiles hang off a table of
+chains hashed by lock address; each chain's lock is a sleepq lock,
+the one held across the switch ("Blocking across CPUs"). A blocker
+takes the chain lock, re-tests the lock word, inserts itself on the
+turnstile's sleep queue, records the chain in ccb.block_lock and
+switches; a waker takes the chain lock, pops, wakes, and hands a
+turnstile back. The turnstile records the lock, a count of waiters
+and, when lending arrives, the inheritor; its sleep queue is FIFO now
+and priority-ordered then. The adaptive lock word is the owner's id
+with a waiters bit: set under the chain lock by a blocker before its
+re-test, read by the releaser's fast path, cleared under the chain
+lock by the waker when the count reaches 0. Rejected: a wait queue
+embedded in each adaptive lock, which costs every lock the queue's
+storage and gives lending no single place per blocked thread to look.
+Proofs: concurrency/adaptive.lean (the word protocol and no lost
+wakeups, with the turnstile call-refined to membership and a count)
+and concurrency/turnstile.lean (the structure under the chain lock),
+both emitted.
 
 Memory model. DECIDED (2026-10-28): the protocol proofs are against
 the sequentially consistent semantics in model/Sem.lean and the C is
@@ -568,6 +589,34 @@ needs them.
       composition argument in prose stops being enough, or with the
       first adaptive lock, which inlines the sleep-queue lock's
       protocol into the block path anyway.
+  7c  Adaptive lock and turnstiles. Lock DONE 2026-10-31:
+      concurrency/adaptive.lean and adaptive_step.lean, emitted as
+      adaptive.c. Owner word by CAS, a waiters flag, spin while the
+      holder is RUNNING, else block on the lock's turnstile under its
+      chain lock (a sleepq lock, held across the switch and served by
+      sched_finish), barging release that clears the owner, reads the
+      flag and, if set, wakes one waiter under the chain lock (the
+      oldest in the C; which one is turnstile.lean's business, the
+      model picks any). Proved for any number of CPUs: mutual_exclusion, chain_exclusive,
+      wake_finds_blocked (a waker finds the thread it pops BLOCKED and
+      asleep: no lost wakeup), waiters_flagged (the flag is set while
+      anyone is enrolled), blocked_enrolled; and the TSO forms by the
+      all-RMW reduction, which this protocol is the first to need
+      (its release-then-read against set-then-retest is the Dekker
+      shape). The turnstile (a membership word per thread and a count
+      per lock, the pop a pick of any member) and the scheduler's block
+      path are call-refined abstractions in adaptive.lean (its
+      docstring); an earlier abstraction of the pop as a scan over
+      thread ids made the step theorem cost 40 GB of heap (HACKING.md,
+      "Lean heap").
+      Progress (every blocked thread is eventually woken) is argued in
+      prose there; the proof backlog has it. Exercised at boot by the
+      busy threads under preemption (harness: "adaptive lock blocks
+      and wakes"). Turnstiles NEXT: concurrency/turnstile.lean, the
+      structure under the chain lock (per-thread turnstiles donated to
+      the lock, chains, the FIFO, a thread on at most one), replacing
+      the trusted turnstile.c. Priority order on the queue and lending
+      come with the first lock that needs them.
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
   9   Virtual memory and shootdown. Address spaces as memory objects
@@ -594,7 +643,8 @@ needs them.
       differential harness runs a scripted session on both kernels
       and matches.
 
-Proof backlog alongside: DRF-for-TSO for locked structures; adaptive
-locks and lending once anything blocks on a lock; page allocator and
-address space invariants; the syscall pointer-check theorem; progress
-properties for the locks.
+Proof backlog alongside: DRF-for-TSO for locked structures; lending
+once a lock needs it; the adaptive lock's progress (every blocked
+thread is woken: the barging chain argued in adaptive.lean's
+docstring); page allocator and address space invariants; the syscall
+pointer-check theorem; progress properties for the locks.

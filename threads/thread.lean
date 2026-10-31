@@ -66,9 +66,12 @@ def currentOf (c : Expr) : Ref := Ref.at "current" c
 def claim : Stmt := .cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING)
 /-- `thread_set_current(t)`: this CPU now runs `t`. -/
 def enter : Stmt := .store (currentOf .cpu) (.var "t")
+/-- No thread (threads/thread.h, THREAD_NONE): a CPU with no current
+thread. -/
+def cNONE : Expr := .sym "THREAD_NONE" 0
 /-- `thread_switched_out(t, st)`: this CPU stops running `t`, which
 becomes `st` (RUNNABLE or BLOCKED). -/
-def leave : Stmt := .seq (.store (currentOf .cpu) (.lit 0)) (.store (stateOf (.var "t")) (.var "st"))
+def leave : Stmt := .seq (.store (currentOf .cpu) cNONE) (.store (stateOf (.var "t")) (.var "st"))
 /-- `thread_wake(t)`: BLOCKED -> WAKING by CAS. Returns whether it won.
 Callable from a stub. -/
 def wake : Stmt := .cas "old" (stateOf (.var "t")) (.lit BLOCKED) (.lit WAKING)
@@ -112,7 +115,7 @@ theorem prog_eq : prog =
       .assign "st" (.lit RUNNABLE),                                    -- 11
       .jmp 14,                                                         -- 12
       .assign "st" (.lit BLOCKED),                                     -- 13
-      .store (currentOf .cpu) (.lit 0),                                -- 14
+      .store (currentOf .cpu) (.sym "THREAD_NONE" 0),                                -- 14
       .store (stateOf (.var "t")) (.var "st"),                         -- 15
       .jmp 17,                                                         -- 16
       .jmp 22,                                                         -- 17

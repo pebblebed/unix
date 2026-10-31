@@ -38,7 +38,10 @@ What builds what
 
     make                      -> build/kernel.bin (and kernel.elf)
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
-      concurrency/Makefile      proves corelock.lean, emits+checks corelock.c
+      concurrency/Makefile      proves corelock.lean and adaptive.lean,
+                                emits+checks corelock.c and adaptive.c
+                                (turnstile.c is trusted until
+                                turnstile.lean)
       threads/Makefile          proves thread.lean, emits+checks thread.c
       scheduler/Makefile        proves wakelist.lean, runqueue.lean and
                                 loop.lean, emits+checks wakelist.c,
@@ -75,7 +78,9 @@ and scheduler/runqueue.lean. The recipe:
    `prim`. Test-only nondeterminism is `choose`. Proof-only locals
    live in `ghost` statements (compiled, never printed). A constant
    the C reader should see by name is `.sym "SCHED_YIELD" 1`; the
-   proofs see the value.
+   proofs see the value. Thread id 0 is no thread everywhere (a free
+   lock's owner, an empty queue, a CPU with no current thread) and is
+   written `.sym "THREAD_NONE" 0`, never `.lit 0`.
 2. Write a `test` statement: `while tt` around the bodies inlined,
    with `choose` picking what a CPU does. `prog := compile test 0`.
 3. State `prog_eq : prog = [ ... ]` by `decide`, numbering each
@@ -240,6 +245,46 @@ Lean
   it: the thread resumes on whatever CPU picked it, so `me` is reloaded
   in `finish`, and the store that ends schedule is inside `finish` for
   that reason.
+- `cases hk` on a structure hypothesis leaves the fields inaccessible
+  (daggered): `simp_all` and `omega` still use them, but a tactic that
+  names one (`found (by omega)`) fails with an unknown identifier.
+  Bind what a closer needs by name first (`have k_found := hk.found`)
+  and `cases` afterwards.
+- An alternative in `first | ... ` that errors is skipped silently, so a
+  closer whose hand-written alternative is wrong falls through to the
+  generic one and the error you see is the generic one's. To find out,
+  run the alternative alone on the failing pc.
+- `simp [...]; omega` fails with "no goals" whenever simp closes the
+  goal; in a closer that serves many goals write `simp [...] <;> omega`.
+  The same for `at h`.
+- `subst hck` with `hck : c = k` eliminates `k`; a macro that names `k`
+  (`k_ok`, `cpuok_closer`) then fails with an unknown identifier. Use
+  `rw [hck]` and keep `k`.
+- A clause about another thread's word is only stable while that
+  thread cannot run: after the wake CAS the popped thread may run and
+  enrol on another lock before the waker's next instruction, so
+  "its word is 0" holds at the CAS and nothing about it after
+  (adaptive.lean, `cleared`).
+- Write a protocol's words with exchanges and CASes even where a store
+  would do: a program with no plain store gets its TSO theorems for
+  free by `ReachT_storeFree`, and the release-then-read against
+  set-then-retest shape of a lock is exactly where plain stores would
+  be wrong (adaptive.lean).
+- Lean heap. adaptive.lean's step theorem once passed 40 GB and
+  swapped the machine. Resident size is not the number to watch: macOS
+  compresses and swaps a growing process, so `ps` showed 5 GB while
+  the compressor and swap held the rest, and lean sat at 0% CPU paging;
+  read `footprint <pid>`. The cause was the model, not the tactics:
+  the turnstile's pop was abstracted to a linear scan over thread ids,
+  which put a dozen clauses about the scan's prefix on every pc, and
+  one four-way branch pc cost 21 GB on its own. Abstracting the pop to
+  what the queue does (`choose` a member, read the count) made the
+  whole step theorem 600 MB and a minute. So when a step theorem is
+  heavy, look for a data structure modelled as a loop before tuning
+  closers. Keep a step theorem in pc windows (`pc_cases e : lo .. hi
+  with hp`, one theorem each) so a window's proof is released when it
+  is done, and leave `Elab.async` on (a window elaborated synchronously
+  used twice the memory of the async task).
 - Changing a proved program renumbers every pc in its invariant. Align
   the old and new listings, map each clause's range by hand once
   (ranges keep their meaning across inserted instructions), name the

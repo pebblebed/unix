@@ -39,12 +39,12 @@ void schedule(uint64_t st)
     if (cur == idl) {
         lim = nc + 1;
     }
-    next = 0;
+    next = THREAD_NONE;
     q = me + MAX_CPUS;
     off = 1;
     rnd = 0;
     while (rnd < lim) {
-        if (next == 0) {
+        if (next == THREAD_NONE) {
             next = sched_pick(q);
         }
         rnd = rnd + 1;
@@ -55,7 +55,7 @@ void schedule(uint64_t st)
             off = off + 1;
         }
     }
-    if (next == 0) {
+    if (next == THREAD_NONE) {
         keep = 0;
         if (cur == idl) {
             keep = 1;
@@ -106,7 +106,7 @@ void sched_finish(void)
             __atomic_store_n(&ccb[me].current, n, __ATOMIC_RELEASE);
             sched_enqueue_home(p);
         } else {
-            __atomic_store_n(&ccb[me].current, 0, __ATOMIC_RELEASE);
+            __atomic_store_n(&ccb[me].current, THREAD_NONE, __ATOMIC_RELEASE);
             __atomic_store_n(&threads[p].state, THREAD_BLOCKED, __ATOMIC_RELEASE);
             __atomic_store_n(&ccb[me].current, n, __ATOMIC_RELEASE);
             lk = __atomic_load_n(&ccb[me].block_lock, __ATOMIC_ACQUIRE);

@@ -42,6 +42,9 @@ inductive Expr where
   | sym (n : String) (v : Nat)
   /-- `a % b`; printed with both operands parenthesised. -/
   | mod (a b : Expr)
+  /-- `a - b`. Natural-number subtraction in the model, wrapping in the
+  C; a module that subtracts says why `b ≤ a` where it does. -/
+  | sub (a b : Expr)
   deriving Repr, DecidableEq
 
 /-- A shared location: scalar `name`, or `name[idx]`. -/
@@ -59,6 +62,11 @@ inductive Cond where
   | eq (a b : Expr)
   | ne (a b : Expr)
   | lt (a b : Expr)
+  /-- `a && b` and `a || b`; the C operators, with an `or` under an
+  `and` parenthesised. Both operands are always evaluated in the
+  model, which is harmless because conditions read only locals. -/
+  | and (a b : Cond)
+  | or (a b : Cond)
   deriving Repr, DecidableEq
 
 inductive Stmt where
@@ -74,7 +82,8 @@ inductive Stmt where
   | fetchAdd (x : String) (r : Ref) (e : Expr)
   /-- `x = atomic_cas(r, expect, new);` -- x gets the old value. -/
   | cas (x : String) (r : Ref) (expect new : Expr)
-  /-- `x = atomic_exchange(r, e);` -- x gets the old value. -/
+  /-- `x = atomic_exchange(r, e);` -- x gets the old value; `x` may be
+  `"_"` to discard. -/
   | xchg (x : String) (r : Ref) (e : Expr)
   /-- `x` := a value below `bound`, chosen by the environment. Test
   programs only; not C. -/
@@ -111,6 +120,13 @@ inductive Stmt where
   or a context (scheduler/loop.lean's `self` and `fresh`), which have
   no C. A ghost statement must not write a local the C reads. -/
   | ghost (body : Stmt)
+  /-- A function body: a `ret` inside it jumps to its end. Every `Fn`
+  body that uses `ret` is a `block`, so that the test program, which
+  inlines bodies, returns to the right place. -/
+  | block (body : Stmt)
+  /-- Early return from the innermost `block`; prints as `return`
+  with the function's value (`Fn.retVal` or `Fn.returns`). -/
+  | ret
   deriving Repr
 
 /-! ## Flat form -/
@@ -125,6 +141,7 @@ def Expr.toLean : Expr → String
   | .cpu     => ".cpu"
   | .sym n v => s!"(.sym {repr n} {v})"
   | .mod a b => s!"(.mod {a.toLean} {b.toLean})"
+  | .sub a b => s!"(.sub {a.toLean} {b.toLean})"
 
 def Ref.toLean (r : Ref) : String :=
   match r.idx with
@@ -136,6 +153,8 @@ def Cond.toLean : Cond → String
   | .eq a b => s!"(.eq {a.toLean} {b.toLean})"
   | .ne a b => s!"(.ne {a.toLean} {b.toLean})"
   | .lt a b => s!"(.lt {a.toLean} {b.toLean})"
+  | .and a b => s!"(.and {a.toLean} {b.toLean})"
+  | .or a b => s!"(.or {a.toLean} {b.toLean})"
 
 
 inductive Instr where
@@ -185,34 +204,50 @@ def progEqSource (prog : List Instr) : String :=
     if i + 1 < n then s!"      {ins},   -- {i}" else s!"      {ins}   -- {i}"
   "theorem prog_eq : prog =\n    [\n" ++ "\n".intercalate lines ++ "\n    ] := by\n  decide"
 
-/-- Flatten `s` to instructions starting at address `base`. -/
-def compile : Stmt → Nat → List Instr
-  | .skip, _ => []
-  | .seq a b, base =>
-      let ca := compile a base
-      ca ++ compile b (base + ca.length)
-  | .assign x e, _ => [.assign x e]
-  | .load x g, _ => [.load x g]
-  | .store g e, _ => [.store g e]
-  | .fetchAdd x g e, _ => [.fetchAdd x g e]
-  | .cas x g a b, _ => [.cas x g a b]
-  | .xchg x g e, _ => [.xchg x g e]
-  | .choose x b, _ => [.choose x b]
-  | .ite c t e, base =>
-      let ct := compile t (base + 1)
+/-- The number of instructions a statement compiles to. -/
+def Stmt.size : Stmt → Nat
+  | .skip => 0
+  | .seq a b => a.size + b.size
+  | .ite _ t e => 1 + t.size + 1 + e.size
+  | .«while» _ b => 1 + b.size + 1
+  | .call _ b | .ghost b | .block b => b.size
+  | _ => 1
+
+/-- Flatten `s` to instructions starting at address `base`; `r` is
+where a `ret` jumps, the end of the innermost `block`. -/
+def compileAt : Stmt → Nat → Nat → List Instr
+  | .skip, _, _ => []
+  | .seq a b, base, r =>
+      let ca := compileAt a base r
+      ca ++ compileAt b (base + ca.length) r
+  | .assign x e, _, _ => [.assign x e]
+  | .load x g, _, _ => [.load x g]
+  | .store g e, _, _ => [.store g e]
+  | .fetchAdd x g e, _, _ => [.fetchAdd x g e]
+  | .cas x g a b, _, _ => [.cas x g a b]
+  | .xchg x g e, _, _ => [.xchg x g e]
+  | .choose x b, _, _ => [.choose x b]
+  | .ite c t e, base, r =>
+      let ct := compileAt t (base + 1) r
       let elseAt := base + 1 + ct.length + 1
-      let ce := compile e elseAt
+      let ce := compileAt e elseAt r
       [.br c elseAt] ++ ct ++ [.jmp (elseAt + ce.length)] ++ ce
-  | .«while» c body, base =>
-      let cb := compile body (base + 1)
+  | .«while» c body, base, r =>
+      let cb := compileAt body (base + 1) r
       [.br c (base + 1 + cb.length + 1)] ++ cb ++ [.jmp base]
-  | .label n, _ => [.label n]
-  | .prim n, _ => [.prim n]
-  | .fence, _ => [.fence]
-  | .switch a b, _ => [.switch a b]
-  | .ctxinit t pc, _ => [.ctxinit t pc]
-  | .call _ body, base => compile body base
-  | .ghost body, base => compile body base
+  | .label n, _, _ => [.label n]
+  | .prim n, _, _ => [.prim n]
+  | .fence, _, _ => [.fence]
+  | .switch a b, _, _ => [.switch a b]
+  | .ctxinit t pc, _, _ => [.ctxinit t pc]
+  | .call _ body, base, r => compileAt body base r
+  | .ghost body, base, r => compileAt body base r
+  | .block body, base, _ => compileAt body base (base + body.size)
+  | .ret, _, r => [.jmp r]
+
+/-- Flatten `s` to instructions starting at address `base`. A `ret`
+outside any `block` jumps to `base`. -/
+def compile (s : Stmt) (base : Nat) : List Instr := compileAt s base base
 
 /-! ## Printing
 
@@ -264,6 +299,7 @@ def Expr.toC (cx : Ctx) : Expr → String
   | .cpu     => cx.cpu
   | .sym n _ => n
   | .mod a b => s!"({a.toC cx}) % ({b.toC cx})"
+  | .sub a b => s!"{a.toC cx} - {b.toC cx}"
 
 def Ref.toC (cx : Ctx) (r : Ref) : String :=
   match r.idx with
@@ -275,10 +311,18 @@ def Cond.toC (cx : Ctx) : Cond → String
   | .eq a b => s!"{a.toC cx} == {b.toC cx}"
   | .ne a b => s!"{a.toC cx} != {b.toC cx}"
   | .lt a b => s!"{a.toC cx} < {b.toC cx}"
+  | .and a b =>
+      let sa := a.toC cx
+      let sb := b.toC cx
+      let pa := match a with | .or .. => s!"({sa})" | _ => sa
+      let pb := match b with | .or .. => s!"({sb})" | _ => sb
+      s!"{pa} && {pb}"
+  | .or a b => s!"{a.toC cx} || {b.toC cx}"
 
-def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
+/-- `ret` is the text of the function's return statement. -/
+def Stmt.toC (cx : Ctx) (ind : String) (ret : String) : Stmt → List String
   | .skip => []
-  | .seq a b => a.toC cx ind ++ b.toC cx ind
+  | .seq a b => a.toC cx ind ret ++ b.toC cx ind ret
   | .assign x e => [ind ++ s!"{x} = {e.toC cx};"]
   | .load x r =>
       [ind ++ s!"{x} = __atomic_load_n(&{r.toC cx}, {cx.loadOrder});"]
@@ -291,15 +335,16 @@ def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
       [ind ++ s!"{x} = {a.toC cx};",
        ind ++ s!"(void)__atomic_compare_exchange_n(&{r.toC cx}, &{x}, {b.toC cx}, 0, {cx.casOrder}, {cx.loadOrder});"]
   | .xchg x r e =>
-      [ind ++ s!"{x} = __atomic_exchange_n(&{r.toC cx}, {e.toC cx}, {cx.xchgOrder});"]
+      let lhs := if x = "_" then "(void)" else s!"{x} = "
+      [ind ++ s!"{lhs}__atomic_exchange_n(&{r.toC cx}, {e.toC cx}, {cx.xchgOrder});"]
   | .choose x _ => [ind ++ s!"#error \"choose {x}: test programs only, not C\""]
   | .ite c t .skip =>
-      [ind ++ s!"if ({c.toC cx}) \{"] ++ t.toC cx (ind ++ "    ") ++ [ind ++ "}"]
+      [ind ++ s!"if ({c.toC cx}) \{"] ++ t.toC cx (ind ++ "    ") ret ++ [ind ++ "}"]
   | .ite c t e =>
-      [ind ++ s!"if ({c.toC cx}) \{"] ++ t.toC cx (ind ++ "    ")
-        ++ [ind ++ "} else {"] ++ e.toC cx (ind ++ "    ") ++ [ind ++ "}"]
+      [ind ++ s!"if ({c.toC cx}) \{"] ++ t.toC cx (ind ++ "    ") ret
+        ++ [ind ++ "} else {"] ++ e.toC cx (ind ++ "    ") ret ++ [ind ++ "}"]
   | .«while» c body =>
-      [ind ++ s!"while ({c.toC cx}) \{"] ++ body.toC cx (ind ++ "    ") ++ [ind ++ "}"]
+      [ind ++ s!"while ({c.toC cx}) \{"] ++ body.toC cx (ind ++ "    ") ret ++ [ind ++ "}"]
   | .label n => [ind ++ s!"/* {n} */"]
   | .prim n => [ind ++ s!"{cx.prim n};"]
   | .fence => [ind ++ "__atomic_thread_fence(__ATOMIC_SEQ_CST);"]
@@ -307,6 +352,8 @@ def Stmt.toC (cx : Ctx) (ind : String) : Stmt → List String
   | .ctxinit t pc => [ind ++ cx.ctxinitC (t.toC cx) pc]
   | .call text _ => [ind ++ s!"{text};"]
   | .ghost _ => []
+  | .block body => body.toC cx ind ret
+  | .ret => [ind ++ ret]
 
 /-- Locals written by a statement, in first-write order, without
 duplicates and without the discard name. -/
@@ -316,7 +363,8 @@ def Stmt.locals : Stmt → List String
   -- caller's and must be assigned by the caller's text, see `Fn`.
   | .call .. => []
   -- a ghost statement's locals have no C either
-  | .ghost _ => []
+  | .ghost _ | .ret => []
+  | .block b => b.locals
   | .seq a b => (a.locals ++ b.locals).eraseDups
   | .assign x _ | .load x _ | .fetchAdd x _ _ | .cas x _ _ _ | .xchg x _ _ | .choose x _ =>
       if x = "_" then [] else [x]
@@ -347,15 +395,25 @@ structure Fn where
 
 def Fn.signature (f : Fn) : String := s!"{f.retType} {f.name}({f.params})"
 
+/-- Whether a statement's last action is a `ret`, so the printer does
+not add a second return after it. -/
+def Stmt.endsWithRet : Stmt → Bool
+  | .ret => true
+  | .seq _ b | .block b => b.endsWithRet
+  | .ite _ t e => t.endsWithRet && e.endsWithRet
+  | _ => false
+
 def Fn.toC (cx : Ctx) (f : Fn) : String :=
   let locals := (f.extraLocals ++ f.body.locals).eraseDups.filter (fun x => !f.paramNames.contains x)
   let decls := locals.map fun x =>
     if f.ghost.contains x then s!"    uint64_t {x} __attribute__((unused));" else s!"    uint64_t {x};"
-  let ret := match f.returns, f.retVal with
-    | some c, _ => [s!"    return {c.toC cx};"]
-    | none, some e => [s!"    return {e.toC cx};"]
-    | none, none => []
-  "\n".intercalate ([f.signature, "{"] ++ decls ++ f.body.toC cx "    " ++ ret ++ ["}"])
+  let retStmt := match f.returns, f.retVal with
+    | some c, _ => s!"return {c.toC cx};"
+    | none, some e => s!"return {e.toC cx};"
+    | none, none => "return;"
+  let tail := if f.body.endsWithRet || (f.returns.isNone && f.retVal.isNone) then []
+              else [s!"    {retStmt}"]
+  "\n".intercalate ([f.signature, "{"] ++ decls ++ f.body.toC cx "    " retStmt ++ tail ++ ["}"])
 
 def emit (cx : Ctx) (header : String) (fs : List Fn) : String :=
   header ++ "\n"
