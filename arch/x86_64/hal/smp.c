@@ -92,7 +92,7 @@ void ap_start(uint64_t idx)
     sched_idle_loop();
 }
 
-void smp_send_resched(uint64_t cpu)
+void smp_send_resched(struct ccb *cpu)
 {
-    apic_ipi_send((uint32_t)ccb[cpu].apic_id, VECTOR_RESCHED);
+    apic_ipi_send((uint32_t)cpu->apic_id, VECTOR_RESCHED);
 }

@@ -614,24 +614,27 @@ theorem waking_unique {s : Sys n} (h : Reach prog (init n) s) (c c' : Fin n) (τ
 def ctx : Ctx where
   global  := fun g => g
   indexed := fun g i =>
-    if g = "state" then s!"threads[{i}].state"
-    else if g = "current" then s!"ccb[{i}].current" else s!"{g}[{i}]"
+    if g = "state" then s!"{i}->state"
+    else if g = "current" then s!"{i}->current" else s!"{g}[{i}]"
   prim    := fun p => s!"{p}()"
   cpu     := "cpu_id()"
+  wordType  := fun x => if x = "current" then "struct thread *" else "uint64_t"
+  indexType := fun x => if x = "state" then "struct thread *"
+                        else if x = "current" then "struct ccb *" else "uint64_t"
 
 def claimFn : Fn :=
-  { name := "thread_claim", params := "uint64_t t", paramNames := ["t"], body := claim,
+  { name := "thread_claim", params := "struct thread *t", paramNames := ["t"], body := claim,
     retType := "bool", returns := some (.eq (.var "old") (.lit RUNNABLE)) }
 def enterFn : Fn :=
-  { name := "thread_set_current", params := "uint64_t t", paramNames := ["t"], body := enter }
+  { name := "thread_set_current", params := "struct thread *t", paramNames := ["t"], body := enter }
 def leaveFn : Fn :=
-  { name := "thread_switched_out", params := "uint64_t t, uint64_t st",
+  { name := "thread_switched_out", params := "struct thread *t, uint64_t st",
     paramNames := ["t", "st"], body := leave }
 def wakeFn : Fn :=
-  { name := "thread_wake", params := "uint64_t t", paramNames := ["t"], body := wake,
+  { name := "thread_wake", params := "struct thread *t", paramNames := ["t"], body := wake,
     retType := "bool", returns := some (.eq (.var "old") (.lit BLOCKED)) }
 def drainedFn : Fn :=
-  { name := "thread_drained", params := "uint64_t t", paramNames := ["t"], body := drained }
+  { name := "thread_drained", params := "struct thread *t", paramNames := ["t"], body := drained }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

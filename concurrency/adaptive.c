@@ -17,19 +17,19 @@ void adaptive_release(struct adaptive *l);
 void adaptive_acquire(struct adaptive *l)
 {
     uint64_t b;
-    uint64_t me;
-    uint64_t self;
-    uint64_t old;
+    struct ccb *me;
+    struct thread *self;
+    struct thread *old;
     uint64_t st;
-    me = cpu_id();
-    self = __atomic_load_n(&ccb[me].current, __ATOMIC_ACQUIRE);
+    me = this_ccb();
+    self = __atomic_load_n(&me->current, __ATOMIC_ACQUIRE);
     while (1) {
         old = THREAD_NONE;
         (void)__atomic_compare_exchange_n(&l->owner, &old, self, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
         if (old == THREAD_NONE) {
             return;
         }
-        st = __atomic_load_n(&threads[old].state, __ATOMIC_ACQUIRE);
+        st = __atomic_load_n(&old->state, __ATOMIC_ACQUIRE);
         if (st == THREAD_RUNNING) {
             pause();
         } else {

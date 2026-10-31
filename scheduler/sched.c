@@ -1,7 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The trusted glue around the proved scheduler loop. The loop itself,
  * schedule() and sched_finish(), is loop.c, emitted from loop.lean
- * (proof 3c). Here: thread ids and the idle thread (sched_init),
+ * (proof 3c). Here: the thread table and the idle thread (sched_init),
  * thread creation (a stack, the wake CAS, the home enqueue or the stub
  * wake), the stub wake and the reschedule IPI's stub, the entry points
  * that mask and call schedule, and the tick's slice accounting.
@@ -42,24 +42,24 @@ extern uint8_t thread_stacks[MAX_THREADS + 1][THREAD_STACK_SIZE];
  * Ids are never reused; a free list comes with thread exit. */
 static uint64_t next_tid;
 
-static uint64_t tid_alloc(void)
+static struct thread *thread_alloc(void)
 {
     uint64_t t = __atomic_fetch_add(&next_tid, 1, __ATOMIC_ACQ_REL) + 1;
     if (t > MAX_THREADS)
         panic("thread table full");
-    return t;
+    return &threads[t];
 }
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
 
-static uint64_t home_queue(uint64_t t)
+static uint64_t home_queue(const struct thread *t)
 {
-    return threads[t].pinned ? PINNED_QUEUE(cpu_id()) : cpu_id();
+    return t->pinned ? PINNED_QUEUE(cpu_id()) : cpu_id();
 }
 
-void sched_enqueue_home(uint64_t t)
+void sched_enqueue_home(struct thread *t)
 {
-    sched_enqueue(home_queue(t), t, threads[t].prio);
+    sched_enqueue(home_queue(t), t, t->prio);
 }
 
 /* Per CPU, once, before this CPU takes interrupts. The boot context
@@ -70,14 +70,14 @@ void sched_enqueue_home(uint64_t t)
 void sched_init(void)
 {
     struct ccb *c = me();
-    uint64_t t = tid_alloc();
-    threads[t].name = "idle";
-    threads[t].prio = NPRIO - 1;
-    threads[t].state = THREAD_RUNNING;
+    struct thread *t = thread_alloc();
+    t->name = "idle";
+    t->prio = NPRIO - 1;
+    t->state = THREAD_RUNNING;
     c->idle = t;
     c->current = t;
     c->slice = SLICE_TICKS;
-    printk("sched: cpu %lu idle is thread %lu\n", cpu_id(), t);
+    printk("sched: cpu %lu idle is thread %lu\n", cpu_id(), thread_index(t));
 }
 
 /* First code of a new thread, from ctx_entry: finish the switch that
@@ -90,76 +90,76 @@ void thread_start(void (*entry)(void *), void *arg)
     entry(arg);
     intr_disable();
     schedule(SCHED_BLOCK);                   /* exit: never woken */
-    panic("exited thread %lu ran again", me()->current);
+    panic("exited thread %lu ran again", thread_index(me()->current));
 }
 
 /* A new thread: BLOCKED (the table is zero), with a stack prepared to
  * enter thread_start. Not yet runnable. */
-static uint64_t thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
+static struct thread *thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
                            uint64_t pinned)
 {
-    uint64_t t = tid_alloc();
-    threads[t].name = name;
-    threads[t].prio = prio;
-    threads[t].entry = entry;
-    threads[t].arg = arg;
-    threads[t].pinned = pinned;
-    threads[t].rsp = ctx_stack_init(thread_stacks[t], THREAD_STACK_SIZE, entry, arg);
+    struct thread *t = thread_alloc();
+    t->name = name;
+    t->prio = prio;
+    t->entry = entry;
+    t->arg = arg;
+    t->pinned = pinned;
+    t->rsp = ctx_stack_init(thread_stacks[thread_index(t)], THREAD_STACK_SIZE, entry, arg);
     return t;
 }
 
 /* Make a new thread runnable here: win the wake CAS as a drainer
  * would, then enqueue on its home queue. */
-static uint64_t thread_create_here(const char *name, void (*entry)(void *), void *arg,
+static struct thread *thread_create_here(const char *name, void (*entry)(void *), void *arg,
                                    uint64_t prio, uint64_t pinned)
 {
-    uint64_t t = thread_new(name, entry, arg, prio, pinned);
+    struct thread *t = thread_new(name, entry, arg, prio, pinned);
     bool was = intr_disable();               /* home_queue reads cpu_id(): stay put */
     if (!thread_wake(t))                     /* BLOCKED -> WAKING */
-        panic("new thread %lu not BLOCKED", t);
+        panic("new thread %lu not BLOCKED", thread_index(t));
     sched_enqueue_home(t);                   /* WAKING -> RUNNABLE, on the queue */
     intr_set(was);
     return t;
 }
 
-uint64_t thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
+struct thread *thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
     return thread_create_here(name, entry, arg, prio, 0);
 }
 
-uint64_t thread_create_pinned(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
+struct thread *thread_create_pinned(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
     return thread_create_here(name, entry, arg, prio, 1);
 }
 
-uint64_t thread_create_on(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
-                          uint64_t cpu)
+struct thread *thread_create_on(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
+                          struct ccb *cpu)
 {
-    uint64_t t = thread_new(name, entry, arg, prio, 0);
+    struct thread *t = thread_new(name, entry, arg, prio, 0);
     preempt_disable();
     if (!sched_stub_wake(t, cpu))
-        panic("new thread %lu not BLOCKED", t);
+        panic("new thread %lu not BLOCKED", thread_index(t));
     preempt_enable();
     return t;
 }
 
-bool sched_stub_wake(uint64_t t, uint64_t d)
+bool sched_stub_wake(struct thread *t, struct ccb *d)
 {
     if (!thread_wake(t))                     /* BLOCKED -> WAKING, or nothing */
         return false;
     wakelist_push(t, d);                     /* WAKING, on d's list */
-    if (d == cpu_id())
+    if (d == me())
         me()->need_resched = 1;              /* drained at the next scheduler entry */
     else
         smp_send_resched(d);                 /* its stub sets need-resched there */
     return true;
 }
 
-void sched_wake(uint64_t t)
+void sched_wake(struct thread *t)
 {
     preempt_disable();
-    if (!sched_stub_wake(t, cpu_id()))
-        panic("sched_wake: thread %lu is not BLOCKED", t);
+    if (!sched_stub_wake(t, me()))
+        panic("sched_wake: thread %lu is not BLOCKED", thread_index(t));
     preempt_enable();                        /* need-resched is set: schedules */
 }
 

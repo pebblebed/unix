@@ -17,16 +17,16 @@
  * and RQ_TAIL. Lock class rq, concurrency/LOCKORDER. */
 
 /* Lock held. Append t at level p of queue q. */
-void runqueue_insert(uint64_t q, uint64_t t, uint64_t p);
+void runqueue_insert(uint64_t q, struct thread *t, uint64_t p);
 /* Lock held. Pop the head of the lowest non-empty level of queue q,
  * or 0. */
-uint64_t runqueue_take(uint64_t q);
+struct thread *runqueue_take(uint64_t q);
 
 /* Take queue q's lock, insert t at level p, make it RUNNABLE. t is
  * WAKING (from a wake-list drain) or RUNNING on this CPU (a yield). q
  * is this CPU's stealable or pinned queue (sched_enqueue_home picks). */
-void sched_enqueue(uint64_t q, uint64_t t, uint64_t p);
+void sched_enqueue(uint64_t q, struct thread *t, uint64_t p);
 /* Take queue q's lock, pop its best thread and claim it (RUNNABLE ->
  * RUNNING); THREAD_NONE if empty. q is this CPU's pinned or stealable queue, or
  * another CPU's stealable queue when stealing. */
-uint64_t sched_pick(uint64_t q);
+struct thread *sched_pick(uint64_t q);

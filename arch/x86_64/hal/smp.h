@@ -16,4 +16,5 @@ void cpu_init_percpu(uint64_t idx);
 
 /* Interrupt CPU cpu on the reschedule vector; its stub sets
  * need-resched. From a stub or with preemption disabled. */
-void smp_send_resched(uint64_t cpu);
+struct ccb;
+void smp_send_resched(struct ccb *cpu);

@@ -1,13 +1,16 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The CPU control block: one per CPU, reached by cpu_id(), cache-line
- * aligned and split by writer (PLAN.md, design 2). Generated code
- * reaches its fields as ccb[i].field; the proofs see a name and an
- * index. Layout is this header's business, checked below. */
+ * aligned and split by writer (PLAN.md, design 2). A CPU is a
+ * `struct ccb *` outside this file; generated code reaches its fields
+ * as me->field and converts to the index (ccb_index) only for queue
+ * numbers and the steal rotation; the proofs see a name and an index.
+ * Layout is this header's business, checked below. */
 #pragma once
 #include <stdint.h>
 #include "concurrency/corelock.h"
 
 struct callout;
+struct thread;
 
 #define CACHE_LINE 128            /* two 64-byte lines: adjacent-line prefetch */
 #define NPRIO 4                   /* priority levels; runqueue.lean */
@@ -15,15 +18,17 @@ struct callout;
 struct ccb {
     /* Line 0: owner-written, hot. */
     _Alignas(CACHE_LINE) uint64_t id;        /* this CPU's index; at offset 0 for cpu_id() */
-    uint64_t current;                        /* thread running here; 0 none */
+    struct thread *current;                  /* thread running here; THREAD_NONE none */
     uint64_t preempt_count;                  /* > 0: no preemption */
     uint64_t need_resched;                   /* set by the tick; read on irq exit */
     uint64_t ticks;                          /* this CPU's ticks */
     uint64_t slice;                          /* ticks left in current's slice */
-    uint64_t idle;                           /* this CPU's idle thread */
-    uint64_t prev, prev_state, next;         /* the switch in progress; sched.c */
+    struct thread *idle;                     /* this CPU's idle thread */
+    struct thread *prev;                     /* the switch in progress; sched.c */
+    uint64_t prev_state;
+    struct thread *next;
     uint64_t apic_id;                        /* hardware id, for IPIs */
-    uint64_t timer_thread;                   /* this CPU's pinned timer thread; 0 until created */
+    struct thread *timer_thread;             /* this CPU's pinned timer thread; THREAD_NONE until created */
     uint64_t timer_pending;                  /* the handoff flag: tick stub -> timer thread (time/handoff.lean) */
     uint64_t resched_ipis;                   /* reschedule IPIs taken here; counted by its stub */
     struct callout *callouts;                /* this CPU's callouts by deadline; edited masked here (time/callout.c) */
@@ -32,20 +37,20 @@ struct ccb {
                                                 by the thread switched to (loop.lean, finish; scheduler/sleepq.h) */
 
     /* Line 1: remote-written. */
-    _Alignas(CACHE_LINE) uint64_t wake_head; /* wakelist.lean */
+    _Alignas(CACHE_LINE) struct thread *wake_head; /* wakelist.lean */
 
     /* Line 2: the stealable run queue (queue index cpu), under rq_lock.
      * runqueue.lean */
     _Alignas(CACHE_LINE) struct corelock rq_lock;
-    uint64_t rq_head[NPRIO];
-    uint64_t rq_tail[NPRIO];
+    struct thread *rq_head[NPRIO];
+    struct thread *rq_tail[NPRIO];
 
     /* Line 3: the pinned run queue (queue index MAX_CPUS + cpu), served
      * by this CPU alone, under pin_lock. Same generated code, same lock
      * class; scheduler/INVARIANTS.md "Pinned threads". */
     _Alignas(CACHE_LINE) struct corelock pin_lock;
-    uint64_t pin_head[NPRIO];
-    uint64_t pin_tail[NPRIO];
+    struct thread *pin_head[NPRIO];
+    struct thread *pin_tail[NPRIO];
 };
 
 #define MAX_CPUS 8
@@ -56,12 +61,12 @@ extern struct ccb ccb[MAX_CPUS];
 /* The generated run queue code indexes heads and tails by q*NPRIO+p and
  * locks by q; queue q < MAX_CPUS is CPU q's stealable queue, queue
  * MAX_CPUS + c is CPU c's pinned queue. */
-static inline uint64_t *rq_head_ptr(uint64_t i)
+static inline struct thread **rq_head_ptr(uint64_t i)
 {
     uint64_t q = i / NPRIO, p = i % NPRIO;
     return q < MAX_CPUS ? &ccb[q].rq_head[p] : &ccb[q - MAX_CPUS].pin_head[p];
 }
-static inline uint64_t *rq_tail_ptr(uint64_t i)
+static inline struct thread **rq_tail_ptr(uint64_t i)
 {
     uint64_t q = i / NPRIO, p = i % NPRIO;
     return q < MAX_CPUS ? &ccb[q].rq_tail[p] : &ccb[q - MAX_CPUS].pin_tail[p];
@@ -70,6 +75,11 @@ static inline struct corelock *RQ_LOCK(uint64_t q)
 {
     return q < MAX_CPUS ? &ccb[q].rq_lock : &ccb[q - MAX_CPUS].pin_lock;
 }
+/* A block by index and back; emitted code holds a `struct ccb *` and
+ * converts only where it needs the index (queue numbers, the steal
+ * rotation). */
+static inline uint64_t ccb_index(const struct ccb *c) { return c->id; }
+static inline struct ccb *ccb_at(uint64_t i) { return &ccb[i]; }
 #define RQ_HEAD(i) (*rq_head_ptr(i))
 #define RQ_TAIL(i) (*rq_tail_ptr(i))
 

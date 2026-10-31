@@ -19,20 +19,20 @@ void sched_finish(void);
 void schedule(uint64_t st)
 {
     uint64_t nc;
-    uint64_t me;
-    uint64_t cur;
-    uint64_t idl;
+    struct ccb *me;
+    struct thread *cur;
+    struct thread *idl;
     uint64_t lim;
-    uint64_t next;
+    struct thread *next;
     uint64_t q;
     uint64_t off;
     uint64_t rnd;
     uint64_t keep;
     uint64_t dosw;
-    me = cpu_id();
-    __atomic_store_n(&ccb[me].preempt_count, 1, __ATOMIC_RELEASE);
-    cur = __atomic_load_n(&ccb[me].current, __ATOMIC_ACQUIRE);
-    idl = __atomic_load_n(&ccb[me].idle, __ATOMIC_ACQUIRE);
+    me = this_ccb();
+    __atomic_store_n(&me->preempt_count, 1, __ATOMIC_RELEASE);
+    cur = __atomic_load_n(&me->current, __ATOMIC_ACQUIRE);
+    idl = __atomic_load_n(&me->idle, __ATOMIC_ACQUIRE);
     wakelist_drain();
     nc = smp_online();
     lim = 2;
@@ -40,7 +40,7 @@ void schedule(uint64_t st)
         lim = nc + 1;
     }
     next = THREAD_NONE;
-    q = me + MAX_CPUS;
+    q = ccb_index(me) + MAX_CPUS;
     off = 1;
     rnd = 0;
     while (rnd < lim) {
@@ -49,9 +49,9 @@ void schedule(uint64_t st)
         }
         rnd = rnd + 1;
         if (rnd == 1) {
-            q = me;
+            q = ccb_index(me);
         } else {
-            q = (me + off) % (nc);
+            q = (ccb_index(me) + off) % (nc);
             off = off + 1;
         }
     }
@@ -64,9 +64,9 @@ void schedule(uint64_t st)
             keep = 1;
         }
         if (keep == 1) {
-            __atomic_store_n(&ccb[me].need_resched, 0, __ATOMIC_RELEASE);
-            __atomic_store_n(&ccb[me].slice, SLICE_TICKS, __ATOMIC_RELEASE);
-            __atomic_store_n(&ccb[me].preempt_count, 0, __ATOMIC_RELEASE);
+            __atomic_store_n(&me->need_resched, 0, __ATOMIC_RELEASE);
+            __atomic_store_n(&me->slice, SLICE_TICKS, __ATOMIC_RELEASE);
+            __atomic_store_n(&me->preempt_count, 0, __ATOMIC_RELEASE);
             dosw = 0;
         } else {
             next = idl;
@@ -76,45 +76,45 @@ void schedule(uint64_t st)
         dosw = 1;
     }
     if (dosw == 1) {
-        __atomic_store_n(&ccb[me].prev, cur, __ATOMIC_RELEASE);
-        __atomic_store_n(&ccb[me].prev_state, st, __ATOMIC_RELEASE);
-        __atomic_store_n(&ccb[me].next, next, __ATOMIC_RELEASE);
-        __atomic_store_n(&ccb[me].need_resched, 0, __ATOMIC_RELEASE);
-        __atomic_store_n(&ccb[me].slice, SLICE_TICKS, __ATOMIC_RELEASE);
-        ctx_switch(&threads[cur].rsp, threads[next].rsp);
+        __atomic_store_n(&me->prev, cur, __ATOMIC_RELEASE);
+        __atomic_store_n(&me->prev_state, st, __ATOMIC_RELEASE);
+        __atomic_store_n(&me->next, next, __ATOMIC_RELEASE);
+        __atomic_store_n(&me->need_resched, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&me->slice, SLICE_TICKS, __ATOMIC_RELEASE);
+        ctx_switch(&cur->rsp, next->rsp);
         sched_finish();
     }
 }
 
 void sched_finish(void)
 {
-    uint64_t me;
-    uint64_t p;
+    struct ccb *me;
+    struct thread *p;
     uint64_t pst;
-    uint64_t n;
-    uint64_t idl;
+    struct thread *n;
+    struct thread *idl;
     uint64_t lk;
-    me = cpu_id();
-    p = __atomic_load_n(&ccb[me].prev, __ATOMIC_ACQUIRE);
-    pst = __atomic_load_n(&ccb[me].prev_state, __ATOMIC_ACQUIRE);
-    n = __atomic_load_n(&ccb[me].next, __ATOMIC_ACQUIRE);
-    idl = __atomic_load_n(&ccb[me].idle, __ATOMIC_ACQUIRE);
+    me = this_ccb();
+    p = __atomic_load_n(&me->prev, __ATOMIC_ACQUIRE);
+    pst = __atomic_load_n(&me->prev_state, __ATOMIC_ACQUIRE);
+    n = __atomic_load_n(&me->next, __ATOMIC_ACQUIRE);
+    idl = __atomic_load_n(&me->idle, __ATOMIC_ACQUIRE);
     if (p == idl) {
-        __atomic_store_n(&ccb[me].current, n, __ATOMIC_RELEASE);
+        __atomic_store_n(&me->current, n, __ATOMIC_RELEASE);
     } else {
         if (pst == SCHED_YIELD) {
-            __atomic_store_n(&ccb[me].current, n, __ATOMIC_RELEASE);
+            __atomic_store_n(&me->current, n, __ATOMIC_RELEASE);
             sched_enqueue_home(p);
         } else {
-            __atomic_store_n(&ccb[me].current, THREAD_NONE, __ATOMIC_RELEASE);
-            __atomic_store_n(&threads[p].state, THREAD_BLOCKED, __ATOMIC_RELEASE);
-            __atomic_store_n(&ccb[me].current, n, __ATOMIC_RELEASE);
-            lk = __atomic_load_n(&ccb[me].block_lock, __ATOMIC_ACQUIRE);
+            __atomic_store_n(&me->current, THREAD_NONE, __ATOMIC_RELEASE);
+            __atomic_store_n(&p->state, THREAD_BLOCKED, __ATOMIC_RELEASE);
+            __atomic_store_n(&me->current, n, __ATOMIC_RELEASE);
+            lk = __atomic_load_n(&me->block_lock, __ATOMIC_ACQUIRE);
             if (lk != 0) {
-                __atomic_store_n(&ccb[me].block_lock, 0, __ATOMIC_RELEASE);
+                __atomic_store_n(&me->block_lock, 0, __ATOMIC_RELEASE);
                 corelock_serve(SQ_LOCK(lk));
             }
         }
     }
-    __atomic_store_n(&ccb[me].preempt_count, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&me->preempt_count, 0, __ATOMIC_RELEASE);
 }

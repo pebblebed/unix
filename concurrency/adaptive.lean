@@ -1743,11 +1743,16 @@ def ctx : Ctx where
   indexed := fun g i =>
     if g = "owner" then s!"{i}->owner"
     else if g = "waiters" then s!"{i}->waiters"
-    else if g = "state" then s!"threads[{i}].state"
-    else if g = "current" then s!"ccb[{i}].current"
+    else if g = "state" then s!"{i}->state"
+    else if g = "current" then s!"{i}->current"
     else s!"{g}[{i}]"   -- onts, blk and the lock words live in call bodies, never printed
   prim    := fun p => s!"{p}()"
   cpu     := "cpu_id()"
+  localType := fun x => if x = "self" ∨ x = "old" then "struct thread *"
+                        else if x = "me" then "struct ccb *" else "uint64_t"
+  wordType  := fun x => if x = "current" ∨ x = "owner" then "struct thread *" else "uint64_t"
+  indexType := fun x => if x = "state" then "struct thread *"
+                        else if x = "current" ∨ x = "blk" then "struct ccb *" else "uint64_t"
 
 def acquireFn : Fn :=
   { name := "adaptive_acquire", params := "struct adaptive *l", paramNames := ["l"], body := acquire,

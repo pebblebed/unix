@@ -2145,19 +2145,26 @@ scheduler/loop_gen.lean. -/
 def ctx : Ctx where
   global  := fun g => g
   indexed := fun g i =>
-    if g = "state" then s!"threads[{i}].state"
-    else if g = "current" then s!"ccb[{i}].current"
-    else if g = "pcount" then s!"ccb[{i}].preempt_count"
-    else if g = "prev" then s!"ccb[{i}].prev"
-    else if g = "prevst" then s!"ccb[{i}].prev_state"
-    else if g = "next" then s!"ccb[{i}].next"
-    else if g = "idle" then s!"ccb[{i}].idle"
-    else if g = "need_resched" then s!"ccb[{i}].need_resched"
-    else if g = "slice" then s!"ccb[{i}].slice"
-    else if g = "blk" then s!"ccb[{i}].block_lock"
+    if g = "state" then s!"{i}->state"
+    else if g = "current" then s!"{i}->current"
+    else if g = "pcount" then s!"{i}->preempt_count"
+    else if g = "prev" then s!"{i}->prev"
+    else if g = "prevst" then s!"{i}->prev_state"
+    else if g = "next" then s!"{i}->next"
+    else if g = "idle" then s!"{i}->idle"
+    else if g = "need_resched" then s!"{i}->need_resched"
+    else if g = "slice" then s!"{i}->slice"
+    else if g = "blk" then s!"{i}->block_lock"
     else s!"{g}[{i}]"   -- inq is never printed: it lives in call bodies
   prim    := fun p => if p = "sq_serve" then "corelock_serve(SQ_LOCK(lk))" else s!"{p}()"
   cpu     := "cpu_id()"
+  localType := fun x => if x = "cur" ∨ x = "idl" ∨ x = "next" ∨ x = "p" ∨ x = "n" then "struct thread *"
+                        else if x = "me" then "struct ccb *" else "uint64_t"
+  wordType  := fun x => if x = "current" ∨ x = "prev" ∨ x = "next" ∨ x = "idle" then "struct thread *" else "uint64_t"
+  indexType := fun x => if x = "state" ∨ x = "inq" then "struct thread *"
+                        else if x = "current" ∨ x = "pcount" ∨ x = "prev" ∨ x = "prevst" ∨ x = "next" ∨
+                                x = "idle" ∨ x = "need_resched" ∨ x = "slice" ∨ x = "blk" then "struct ccb *"
+                        else "uint64_t"
 def scheduleFn : Fn :=
   { name := "schedule", params := "uint64_t st", paramNames := ["st"], body := schedule ENTRY,
     extraLocals := ["nc"] }

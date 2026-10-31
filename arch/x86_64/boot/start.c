@@ -163,7 +163,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         thread_create(names[i], kthread_busy, (void *)names[i], 2);
     thread_create("sleeper", kthread_sleeper, NULL, 1);
     uint64_t target = smp_online() > 1 ? 2 % smp_online() : 0;
-    thread_create_on("remote", kthread_remote, (void *)target, 1, target);
+    thread_create_on("remote", kthread_remote, (void *)target, 1, ccb_at(target));
 
     sched_idle_loop();
 }

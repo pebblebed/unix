@@ -12,15 +12,16 @@
  * per instance in concurrency/LOCKORDER. */
 #pragma once
 #include <stdint.h>
+#include "threads/thread.h"
 
 struct adaptive {
-    uint64_t owner;      /* thread id of the holder, THREAD_NONE free; CAS to take, exchange to release */
+    struct thread *owner; /* the holder, THREAD_NONE free; CAS to take, exchange to release */
     uint64_t waiters;    /* 1 while a thread may be blocked on the turnstile; set under the
                             chain lock before a blocker's re-test, cleared under it by a
                             waker that found nobody left */
 };
 
-#define ADAPTIVE_INIT { 0, 0 }
+#define ADAPTIVE_INIT { THREAD_NONE, 0 }
 
 void adaptive_acquire(struct adaptive *l);
 void adaptive_release(struct adaptive *l);

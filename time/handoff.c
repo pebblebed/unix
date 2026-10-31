@@ -8,10 +8,10 @@
 #include "time/handoff.h"
 #include "time/handoff_prims.h"
 
-void handoff_post(uint64_t *flag, uint64_t t)
+void handoff_post(uint64_t *flag, struct thread *t)
 {
   __atomic_store_n(flag, 1, __ATOMIC_RELEASE);
-  (void)sched_stub_wake(t, cpu_id());
+  (void)sched_stub_wake(t, this_ccb());
 }
 
 void handoff_loop(uint64_t *flag, void (*handle)(void *), void *arg)

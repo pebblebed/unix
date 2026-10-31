@@ -14,3 +14,8 @@ static inline uint64_t cpu_id(void)
     __asm__ volatile ("movq %%gs:0, %0" : "=r"(id));
     return id;
 }
+
+static inline struct ccb *this_ccb(void)
+{
+    return &ccb[cpu_id()];
+}

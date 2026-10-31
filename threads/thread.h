@@ -2,8 +2,10 @@
 /* The thread table. threads/INVARIANTS.md; root INVARIANTS.md "Threads
  * are conserved". The state transitions are implemented by thread.c,
  * generated from thread.lean, which proves that no two CPUs run the
- * same thread and that ccb[c].current agrees with threads[t].state.
- * Generated code reaches fields as threads[i].field. */
+ * same thread and that ccb[c].current agrees with the thread's state.
+ * A thread is a `struct thread *` everywhere outside this file and
+ * the allocator in sched.c; the table is their business. Generated
+ * code reaches fields as t->field; the proofs see an id. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -15,12 +17,14 @@
 #define THREAD_RUNNABLE 2
 #define THREAD_WAKING   3
 
-/* Thread ids are 1..MAX_THREADS; THREAD_NONE is no thread: a free
- * lock's owner word, an empty queue's head, the end of a list, a CPU
- * with no current thread. Emitted C spells it through
- * `.sym "THREAD_NONE" 0`, so the proofs see 0 and the C the name.
+/* THREAD_NONE is no thread: a free lock's owner word, an empty queue's
+ * head, the end of a list, a CPU with no current thread. Emitted C
+ * spells it through `.sym "THREAD_NONE" 0`, so the proofs see id 0
+ * and the C the null pointer. Ids are 1..MAX_THREADS (thread_index);
  * NTHREADS in thread.lean. */
-#define THREAD_NONE 0
+struct thread;
+struct turnstile;
+#define THREAD_NONE ((struct thread *)0)
 #define MAX_THREADS 64
 #define THREAD_STACK_SIZE 16384
 
@@ -32,18 +36,18 @@ struct thread {
     _Alignas(128) uint64_t state;
     /* Guard: written only by the CPU that won thread_wake for this
      * thread, until the drainer reads it; scheduler/wakelist.h. */
-    uint64_t wake_next;
+    struct thread *wake_next;
     /* Guard: the lock of the queue the thread is on, or, off every
      * queue, the CPU that owns it; scheduler/runqueue.h. */
-    uint64_t qnext;
+    struct thread *qnext;
     uint64_t prio;
     /* Guard: the chain lock of the turnstile the thread is enrolled
      * on; concurrency/turnstile.h. */
-    uint64_t tsnext;
-    /* The turnstile this thread owns (0: the one born with it, index
-     * t). Guard: the thread while running; the chain lock while it is
+    struct thread *tsnext;
+    /* The turnstile this thread owns (NULL: the one born with it).
+     * Guard: the thread while running; the chain lock while it is
      * enrolled, when a waker hands it one. */
-    uint64_t ts;
+    struct turnstile *ts;
 
     /* Line 1: written only by the CPU that owns the thread. */
     _Alignas(128) uint64_t rsp;          /* saved stack pointer when not running */
@@ -57,8 +61,15 @@ struct thread {
 extern struct thread threads[MAX_THREADS + 1];
 _Static_assert(sizeof(struct thread) % 128 == 0, "thread is whole lines");
 
-bool thread_claim(uint64_t t);                     /* RUNNABLE -> RUNNING */
-void thread_set_current(uint64_t t);               /* this CPU runs t */
-void thread_switched_out(uint64_t t, uint64_t st); /* -> RUNNABLE or BLOCKED */
-bool thread_wake(uint64_t t);                      /* BLOCKED -> WAKING; stub-safe */
-void thread_drained(uint64_t t);                   /* WAKING -> RUNNABLE */
+/* The id, for messages and for the per-thread tables that are not in
+ * the struct (stacks, turnstiles); 1..MAX_THREADS. */
+static inline uint64_t thread_index(const struct thread *t)
+{
+    return (uint64_t)(t - threads);
+}
+
+bool thread_claim(struct thread *t);                     /* RUNNABLE -> RUNNING */
+void thread_set_current(struct thread *t);               /* this CPU runs t */
+void thread_switched_out(struct thread *t, uint64_t st); /* -> RUNNABLE or BLOCKED */
+bool thread_wake(struct thread *t);                      /* BLOCKED -> WAKING; stub-safe */
+void thread_drained(struct thread *t);                   /* WAKING -> RUNNABLE */

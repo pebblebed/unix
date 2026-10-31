@@ -105,9 +105,9 @@ static void timer_thread_main(void *unused)
 void callout_init_cpu(void)
 {
     struct ccb *c = me();
-    uint64_t t = thread_create_pinned("timer", timer_thread_main, NULL, TIMER_PRIO);
+    struct thread *t = thread_create_pinned("timer", timer_thread_main, NULL, TIMER_PRIO);
     c->timer_thread = t;                     /* the stub posts to it from now on */
-    printk("sched: cpu %lu timer is thread %lu\n", c->id, t);
+    printk("sched: cpu %lu timer is thread %lu\n", c->id, thread_index(t));
 }
 
 /* The tick stub's share: hand off to the timer thread if a callout is
@@ -115,13 +115,13 @@ void callout_init_cpu(void)
 void callout_tick_stub(void)
 {
     struct ccb *c = me();
-    if (c->timer_thread != 0 && callout_due())
+    if (c->timer_thread != THREAD_NONE && callout_due())
         handoff_post(&c->timer_pending, c->timer_thread);
 }
 
 static void sleep_wake(void *arg)
 {
-    sched_wake((uint64_t)arg);
+    sched_wake((struct thread *)arg);
 }
 
 void sleep_ticks(uint64_t ticks)

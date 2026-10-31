@@ -107,7 +107,14 @@ and scheduler/runqueue.lean. The recipe:
    this way.
 6. `Reach.inv` lifts it to every reachable state. Pin the axioms with
    `#guard_msgs in #print axioms`; a `sorry` shows up as `sorryAx`.
-7. A `Ctx` names the C spelling of each global and primitive; `Fn`
+7. A `Ctx` names the C spelling of each global and primitive, and
+   the C type of each local (`localType`): a value is a `Nat` in the
+   model, and a local that holds a thread or a CPU is declared
+   `struct thread *` or `struct ccb *` so the compiler tells them from
+   counts and from each other; a per-thread word is then spelled
+   `t->field`, a per-CPU one `me->field`, and the printer converts
+   with `ccb_index`/`ccb_at` only where an index is computed with
+   (`wordType`, `indexType`, `Ctx.convert`). `Fn`
    records name, params, return (`returns` for a bool, `retVal` for a
    value), `extraLocals` (assigned by a call's text) and `ghost`
    (proof-only locals, declared unused); `main` prints `emit ...`.
@@ -136,6 +143,22 @@ protocol needs a store visible before a later load elsewhere, put
 proof is not evidence for it. List each new trusted primitive as an axiom line in
 arch/x86_64/INVARIANTS.md.
 
+
+C conventions
+-------------
+
+- No semantic integers. A value that names a thing is a pointer to
+  it: `struct thread *`, `struct ccb *`, `struct turnstile *`,
+  `struct adaptive *`, never a `uint64_t` index into the thing's
+  table. Indices survive only where arithmetic is the point (a queue
+  number, the steal rotation, a chain hash) and are converted at the
+  boundary (`ccb_index`, `thread_index`, `ccb_at`). The model keeps
+  ids because its memory is arrays of `Nat`; the printer spells them
+  as pointers (`Ctx.localType`, `wordType`, `indexType`), so a proof
+  never sees the difference and the C compiler checks what the proof
+  cannot: that a thread is not a CPU is not a count. A table indexed
+  by thread id is the business of its allocator alone (sched.c,
+  turnstile.c).
 
 Traps already fallen into
 -------------------------

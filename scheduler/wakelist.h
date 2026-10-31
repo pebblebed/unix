@@ -12,7 +12,7 @@
 
 /* A link word that has been exchanged in but not yet written. Neither
  * a thread id nor 0. PENDING in wakelist.lean. */
-#define WAKE_LINK_PENDING (MAX_THREADS + 1)
+#define WAKE_LINK_PENDING (threads + MAX_THREADS + 1)   /* one past the table: no thread */
 
 /* Heads live in ccb[c].wake_head (scheduler/ccb.h): pushed with one
  * atomic exchange by any CPU, drained with one by the owning CPU. */
@@ -21,7 +21,7 @@
  * thread_wake, on CPU d's list. Lock-free and straight-line; call it
  * only from a stub or with preemption disabled, so the drainer's wait
  * for the link word is bounded. */
-void wakelist_push(uint64_t t, uint64_t d);
+void wakelist_push(struct thread *t, struct ccb *d);
 
 /* Take this CPU's whole list and make every thread on it RUNNABLE on
  * its home queue (sched_enqueue_home: the RUNNABLE store under the

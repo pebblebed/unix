@@ -11,35 +11,35 @@
 #include "scheduler/runqueue.h"
 #include "scheduler/runqueue_prims.h"
 
-void runqueue_insert(uint64_t q, uint64_t t, uint64_t p);
-uint64_t runqueue_take(uint64_t q);
-void sched_enqueue(uint64_t q, uint64_t t, uint64_t p);
-uint64_t sched_pick(uint64_t q);
+void runqueue_insert(uint64_t q, struct thread *t, uint64_t p);
+struct thread * runqueue_take(uint64_t q);
+void sched_enqueue(uint64_t q, struct thread *t, uint64_t p);
+struct thread * sched_pick(uint64_t q);
 
-void runqueue_insert(uint64_t q, uint64_t t, uint64_t p)
+void runqueue_insert(uint64_t q, struct thread *t, uint64_t p)
 {
     uint64_t i;
-    uint64_t hh;
-    uint64_t tl;
+    struct thread *hh;
+    struct thread *tl;
     i = q * 4 + p;
-    __atomic_store_n(&threads[t].qnext, THREAD_NONE, __ATOMIC_RELEASE);
+    __atomic_store_n(&t->qnext, THREAD_NONE, __ATOMIC_RELEASE);
     hh = __atomic_load_n(&RQ_HEAD(i), __ATOMIC_ACQUIRE);
     if (hh == THREAD_NONE) {
         __atomic_store_n(&RQ_HEAD(i), t, __ATOMIC_RELEASE);
     } else {
         tl = __atomic_load_n(&RQ_TAIL(i), __ATOMIC_ACQUIRE);
-        __atomic_store_n(&threads[tl].qnext, t, __ATOMIC_RELEASE);
+        __atomic_store_n(&tl->qnext, t, __ATOMIC_RELEASE);
     }
     __atomic_store_n(&RQ_TAIL(i), t, __ATOMIC_RELEASE);
 }
 
-uint64_t runqueue_take(uint64_t q)
+struct thread * runqueue_take(uint64_t q)
 {
     uint64_t p;
-    uint64_t t;
+    struct thread *t;
     uint64_t i;
     uint64_t lvl __attribute__((unused));
-    uint64_t nx;
+    struct thread *nx;
     p = 0;
     t = THREAD_NONE;
     while (p < 4) {
@@ -53,29 +53,29 @@ uint64_t runqueue_take(uint64_t q)
         }
     }
     if (t != THREAD_NONE) {
-        nx = __atomic_load_n(&threads[t].qnext, __ATOMIC_ACQUIRE);
+        nx = __atomic_load_n(&t->qnext, __ATOMIC_ACQUIRE);
         __atomic_store_n(&RQ_HEAD(i), nx, __ATOMIC_RELEASE);
     }
     return t;
 }
 
-void sched_enqueue(uint64_t q, uint64_t t, uint64_t p)
+void sched_enqueue(uint64_t q, struct thread *t, uint64_t p)
 {
     corelock_acquire(RQ_LOCK(q));
     runqueue_insert(q, t, p);
-    __atomic_store_n(&threads[t].state, 2, __ATOMIC_RELEASE);
+    __atomic_store_n(&t->state, 2, __ATOMIC_RELEASE);
     corelock_release(RQ_LOCK(q));
 }
 
-uint64_t sched_pick(uint64_t q)
+struct thread * sched_pick(uint64_t q)
 {
-    uint64_t t;
+    struct thread *t;
     uint64_t old;
     corelock_acquire(RQ_LOCK(q));
     t = runqueue_take(q);
     if (t != THREAD_NONE) {
         old = 2;
-        (void)__atomic_compare_exchange_n(&threads[t].state, &old, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        (void)__atomic_compare_exchange_n(&t->state, &old, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     }
     corelock_release(RQ_LOCK(q));
     return t;

@@ -5,6 +5,7 @@
  * chain lock in that order (the last two in schedule and sched_finish),
  * and turnstile_wakeone finds an enrolled thread whenever one exists. */
 #include <stdbool.h>
+#include <stddef.h>
 #include "concurrency/turnstile.h"
 #include "concurrency/adaptive.h"
 #include "threads/thread.h"
@@ -16,61 +17,61 @@
 #include "lib/panic.h"
 
 struct turnstile {
-    uint64_t sobj;           /* the lock this turnstile is active for, 0 inactive */
-    uint64_t head, tail;     /* FIFO of enrolled threads through threads[t].tsnext */
-    uint64_t waiters;        /* how many are enrolled */
-    uint64_t next;           /* next active turnstile on the chain, or next free one */
-    uint64_t free;           /* donated spare turnstiles, one per extra waiter */
+    struct adaptive *sobj;      /* the lock this turnstile is active for, NULL inactive */
+    struct thread *head, *tail; /* FIFO of enrolled threads through t->tsnext */
+    uint64_t waiters;           /* how many are enrolled */
+    struct turnstile *next;     /* next active turnstile on the chain, or next free one */
+    struct turnstile *free;     /* donated spare turnstiles, one per extra waiter */
 };
 
-/* Turnstile t starts as thread t's; turnstile ids are thread ids, so
- * THREAD_NONE is no turnstile. */
+/* Thread t's turnstile is turnstiles[thread_index(t)] until it first
+ * blocks and donates it; after that, t->ts. Only this table and the
+ * allocator in sched.c index by thread id. */
 static struct turnstile turnstiles[MAX_THREADS + 1];
-static struct { uint64_t active; } ts_chain[NSLEEPQ + 1];
+static struct { struct turnstile *active; } ts_chain[NSLEEPQ + 1];
 uint64_t turnstile_blocks;
 
-static uint64_t ts_lookup(uint64_t key, uint64_t b)
+static struct turnstile *ts_lookup(struct adaptive *l, uint64_t b)
 {
-    for (uint64_t ts = ts_chain[b].active; ts != THREAD_NONE; ts = turnstiles[ts].next)
-        if (turnstiles[ts].sobj == key)
+    for (struct turnstile *ts = ts_chain[b].active; ts != NULL; ts = ts->next)
+        if (ts->sobj == l)
             return ts;
-    return THREAD_NONE;
+    return NULL;
 }
 
-static uint64_t ts_mine(uint64_t self)
+static struct turnstile *ts_mine(struct thread *self)
 {
-    uint64_t ts = threads[self].ts;
-    if (ts == THREAD_NONE)
-        ts = self;                              /* never blocked before: the one born with it */
+    struct turnstile *ts = self->ts;
+    if (ts == NULL)
+        ts = &turnstiles[thread_index(self)];   /* never blocked before: the one born with it */
     return ts;
 }
 
 void turnstile_block(struct adaptive *l, uint64_t b)
 {
-    uint64_t self = ccb[cpu_id()].current;
-    uint64_t key = (uint64_t)l;
-    uint64_t ts = ts_lookup(key, b);
-    uint64_t mine = ts_mine(self);
-    if (ts == THREAD_NONE) {
+    struct thread *self = ccb[cpu_id()].current;
+    struct turnstile *ts = ts_lookup(l, b);
+    struct turnstile *mine = ts_mine(self);
+    if (ts == NULL) {
         ts = mine;                              /* donate: this turnstile becomes the lock's */
-        turnstiles[ts].sobj = key;
-        turnstiles[ts].head = turnstiles[ts].tail = THREAD_NONE;
-        turnstiles[ts].waiters = 0;
-        turnstiles[ts].free = THREAD_NONE;
-        turnstiles[ts].next = ts_chain[b].active;
+        ts->sobj = l;
+        ts->head = ts->tail = THREAD_NONE;
+        ts->waiters = 0;
+        ts->free = NULL;
+        ts->next = ts_chain[b].active;
         ts_chain[b].active = ts;
     } else {
-        turnstiles[mine].next = turnstiles[ts].free;
-        turnstiles[ts].free = mine;
+        mine->next = ts->free;
+        ts->free = mine;
     }
-    threads[self].ts = THREAD_NONE;
-    threads[self].tsnext = THREAD_NONE;
-    if (turnstiles[ts].head == THREAD_NONE)
-        turnstiles[ts].head = self;
+    self->ts = NULL;
+    self->tsnext = THREAD_NONE;
+    if (ts->head == THREAD_NONE)
+        ts->head = self;
     else
-        threads[turnstiles[ts].tail].tsnext = self;
-    turnstiles[ts].tail = self;
-    turnstiles[ts].waiters++;
+        ts->tail->tsnext = self;
+    ts->tail = self;
+    ts->waiters++;
     __atomic_fetch_add(&turnstile_blocks, 1, __ATOMIC_RELAXED);
     ccb[cpu_id()].block_lock = b;               /* sched_finish serves SQ_LOCK(b) after BLOCKED */
     bool was = intr_disable();
@@ -80,30 +81,29 @@ void turnstile_block(struct adaptive *l, uint64_t b)
 
 uint64_t turnstile_wakeone(struct adaptive *l, uint64_t b)
 {
-    uint64_t key = (uint64_t)l;
-    uint64_t ts = ts_lookup(key, b);
-    if (ts == THREAD_NONE)
+    struct turnstile *ts = ts_lookup(l, b);
+    if (ts == NULL)
         return 0;
-    uint64_t t = turnstiles[ts].head;
+    struct thread *t = ts->head;
     if (t == THREAD_NONE)
         panic("turnstile: active with no waiter");
-    turnstiles[ts].head = threads[t].tsnext;
-    if (turnstiles[ts].head == THREAD_NONE)
-        turnstiles[ts].tail = THREAD_NONE;
-    turnstiles[ts].waiters--;
-    uint64_t more = turnstiles[ts].waiters != 0;
+    ts->head = t->tsnext;
+    if (ts->head == THREAD_NONE)
+        ts->tail = THREAD_NONE;
+    ts->waiters--;
+    uint64_t more = ts->waiters != 0;
     if (!more) {
         /* last waiter: the turnstile leaves the chain and goes with it */
-        uint64_t *pp = &ts_chain[b].active;
+        struct turnstile **pp = &ts_chain[b].active;
         while (*pp != ts)
-            pp = &turnstiles[*pp].next;
-        *pp = turnstiles[ts].next;
-        turnstiles[ts].sobj = 0;
-        threads[t].ts = ts;
+            pp = &(*pp)->next;
+        *pp = ts->next;
+        ts->sobj = NULL;
+        t->ts = ts;
     } else {
-        uint64_t f = turnstiles[ts].free;
-        turnstiles[ts].free = turnstiles[f].next;
-        threads[t].ts = f;
+        struct turnstile *f = ts->free;
+        ts->free = f->next;
+        t->ts = f;
     }
     sched_wake(t);                              /* BLOCKED -> WAKING: wake_finds_blocked */
     return more;

@@ -2961,25 +2961,28 @@ theorem section_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (vs 
 def ctx : Ctx where
   global  := fun g => g
   indexed := fun g i =>
-    if g = "state" then s!"threads[{i}].state"
-    else if g = "qnext" then s!"threads[{i}].qnext"
+    if g = "state" then s!"{i}->state"
+    else if g = "qnext" then s!"{i}->qnext"
     else if g = "qhead" then s!"RQ_HEAD({i})"
     else if g = "qtail" then s!"RQ_TAIL({i})" else s!"{g}[{i}]"
   prim    := fun p => s!"{p}()"
   cpu     := "cpu_id()"
+  localType := fun x => if x = "t" ∨ x = "hh" ∨ x = "tl" ∨ x = "nx" then "struct thread *" else "uint64_t"
+  wordType  := fun x => if x = "qnext" ∨ x = "qhead" ∨ x = "qtail" then "struct thread *" else "uint64_t"
+  indexType := fun x => if x = "state" ∨ x = "qnext" then "struct thread *" else "uint64_t"
 
 def insertFn : Fn :=
-  { name := "runqueue_insert", params := "uint64_t q, uint64_t t, uint64_t p",
+  { name := "runqueue_insert", params := "uint64_t q, struct thread *t, uint64_t p",
     paramNames := ["q", "t", "p"], body := insert }
 def takeFn : Fn :=
   { name := "runqueue_take", params := "uint64_t q", paramNames := ["q"], body := take,
-    retType := "uint64_t", retVal := some (.var "t"), ghost := ["lvl"] }
+    retType := "struct thread *", retVal := some (.var "t"), ghost := ["lvl"] }
 def enqueueFn : Fn :=
-  { name := "sched_enqueue", params := "uint64_t q, uint64_t t, uint64_t p",
+  { name := "sched_enqueue", params := "uint64_t q, struct thread *t, uint64_t p",
     paramNames := ["q", "t", "p"], body := enqueue }
 def pickFn : Fn :=
   { name := "sched_pick", params := "uint64_t q", paramNames := ["q"], body := pick,
-    retType := "uint64_t", retVal := some (.var "t"), extraLocals := ["t"] }
+    retType := "struct thread *", retVal := some (.var "t"), extraLocals := ["t"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

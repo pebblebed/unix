@@ -95,6 +95,8 @@ def NCPUS : Nat := 8
 /-- The link value of a thread that has been exchanged in but not yet
 linked. Neither a thread id nor 0. -/
 def PENDING : Nat := NTHREADS + 1
+/-- No thread (threads/thread.h, THREAD_NONE): an empty list. -/
+def cNONE : Expr := .sym "THREAD_NONE" 0
 
 def stateOf (t : Expr) : Ref := Ref.at "state" t
 def nextOf (t : Expr) : Ref := Ref.at "next" t
@@ -103,7 +105,7 @@ def headOf (d : Expr) : Ref := Ref.at "head" d
 /-- `wakelist_push(t, d)`: publish `t`, already WAKING, on CPU `d`'s
 list. Callable from a stub. -/
 def push : Stmt :=
-  .seq (.store (nextOf (.var "t")) (.lit PENDING))
+  .seq (.store (nextOf (.var "t")) (.sym "WAKE_LINK_PENDING" PENDING))
   (.seq (.xchg "prev" (headOf (.var "d")) (.var "t"))
         (.store (nextOf (.var "t")) (.var "prev")))
 
@@ -116,10 +118,10 @@ queue, which runqueue.lean proves from the precondition this proof
 gives it (the drainer holds `cur` WAKING). Inlining the enqueue here
 is PLAN.md's 3c phase 2. -/
 def drain : Stmt :=
-  .seq (.xchg "cur" (headOf .cpu) (.lit 0))
-       (.«while» (.ne (.var "cur") (.lit 0))
+  .seq (.xchg "cur" (headOf .cpu) cNONE)
+       (.«while» (.ne (.var "cur") cNONE)
          (.seq (.load "nxt" (nextOf (.var "cur")))
-         (.seq (.«while» (.eq (.var "nxt") (.lit PENDING))
+         (.seq (.«while» (.eq (.var "nxt") (.sym "WAKE_LINK_PENDING" PENDING))
                  (.load "nxt" (nextOf (.var "cur"))))
          (.seq (.call "sched_enqueue_home(cur)" (.store (stateOf (.var "cur")) (.lit RUNNABLE)))
                (.assign "cur" (.var "nxt"))))))
@@ -161,15 +163,15 @@ theorem prog_eq : prog =
       .choose "d" (.lit NCPUS),                                        -- 10
       .cas "old" (stateOf (.var "t")) (.lit BLOCKED) (.lit WAKING),    -- 11
       .br (.eq (.var "old") (.lit BLOCKED)) 17,                        -- 12
-      .store (nextOf (.var "t")) (.lit PENDING),                       -- 13
+      .store (nextOf (.var "t")) (.sym "WAKE_LINK_PENDING" PENDING),                       -- 13
       .xchg "prev" (headOf (.var "d")) (.var "t"),                     -- 14
       .store (nextOf (.var "t")) (.var "prev"),                        -- 15
       .jmp 17,                                                         -- 16
       .jmp 27,                                                         -- 17
-      .xchg "cur" (headOf .cpu) (.lit 0),                              -- 18
-      .br (.ne (.var "cur") (.lit 0)) 27,                              -- 19
+      .xchg "cur" (headOf .cpu) (.sym "THREAD_NONE" 0),                              -- 18
+      .br (.ne (.var "cur") (.sym "THREAD_NONE" 0)) 27,                              -- 19
       .load "nxt" (nextOf (.var "cur")),                               -- 20
-      .br (.eq (.var "nxt") (.lit PENDING)) 24,                        -- 21
+      .br (.eq (.var "nxt") (.sym "WAKE_LINK_PENDING" PENDING)) 24,                        -- 21
       .load "nxt" (nextOf (.var "cur")),                               -- 22
       .jmp 21,                                                         -- 23
       .store (stateOf (.var "cur")) (.lit RUNNABLE),                   -- 24
@@ -1357,14 +1359,19 @@ theorem pending_has_linker {s : Sys n} (h : Reach prog (init n) s) {r : Nat} {L 
 def ctx : Ctx where
   global  := fun g => g
   indexed := fun g i =>
-    if g = "state" then s!"threads[{i}].state"
-    else if g = "next" then s!"threads[{i}].wake_next"
-    else if g = "head" then s!"ccb[{i}].wake_head" else s!"{g}[{i}]"
+    if g = "state" then s!"{i}->state"
+    else if g = "next" then s!"{i}->wake_next"
+    else if g = "head" then s!"{i}->wake_head" else s!"{g}[{i}]"
   prim    := fun p => s!"{p}()"
   cpu     := "cpu_id()"
+  localType := fun x => if x = "t" ∨ x = "prev" ∨ x = "cur" ∨ x = "nxt" then "struct thread *"
+                        else if x = "d" then "struct ccb *" else "uint64_t"
+  wordType  := fun x => if x = "next" ∨ x = "head" then "struct thread *" else "uint64_t"
+  indexType := fun x => if x = "state" ∨ x = "next" then "struct thread *"
+                        else if x = "head" then "struct ccb *" else "uint64_t"
 
 def pushFn : Fn :=
-  { name := "wakelist_push", params := "uint64_t t, uint64_t d", paramNames := ["t", "d"], body := push }
+  { name := "wakelist_push", params := "struct thread *t, struct ccb *d", paramNames := ["t", "d"], body := push }
 def drainFn : Fn :=
   { name := "wakelist_drain", params := "void", body := drain }
 

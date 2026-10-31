@@ -343,10 +343,10 @@ def header : String :=
 "
 
 def postC : String :=
-"void handoff_post(uint64_t *flag, uint64_t t)
+"void handoff_post(uint64_t *flag, struct thread *t)
 {
   __atomic_store_n(flag, 1, __ATOMIC_RELEASE);
-  (void)sched_stub_wake(t, cpu_id());
+  (void)sched_stub_wake(t, this_ccb());
 }
 "
 

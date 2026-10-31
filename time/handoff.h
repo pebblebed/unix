@@ -8,9 +8,11 @@
 #pragma once
 #include <stdint.h>
 
+struct thread;
+
 /* The stub side: set the flag, stub-wake thread t onto this CPU.
  * Masked, in a stub. */
-void handoff_post(uint64_t *flag, uint64_t t);
+void handoff_post(uint64_t *flag, struct thread *t);
 
 /* The thread side: forever, handle while posted, then block under the
  * mask if still clear. Never returns. */
