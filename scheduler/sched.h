@@ -18,8 +18,15 @@ struct ccb;
 /* The timeslice, in ticks; T is still symbolic. */
 #define SLICE_TICKS 5
 
-/* The boot context becomes this CPU's idle thread. Before the timer. */
+/* The boot context becomes this CPU's idle thread, the one in its
+ * CCB. Before the timer. */
 void sched_init(void);
+
+/* End the calling thread: it never runs again and the reaper recycles
+ * its record and stack after its final switch-out (threads/
+ * thread_alloc.c). The thread holds no lock and no callout is armed
+ * for it. A thread whose entry returns exits through thread_start. */
+void thread_exit(void) __attribute__((noreturn));
 
 /* Create a kernel thread and make it runnable at priority prio, on
  * this CPU's queue. */

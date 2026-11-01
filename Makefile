@@ -30,7 +30,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         concurrency/adaptive.o \
         concurrency/turnstile.o \
         threads/thread.o \
-        threads/thread_table.o \
+        threads/thread_alloc.o \
         scheduler/wakelist.o \
         scheduler/runqueue.o \
         scheduler/ccb.o \
@@ -41,7 +41,12 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         lib/string.o \
         time/tick.o \
         time/callout.o \
-        time/handoff.o
+        time/handoff.o \
+        memory_management/boot_alloc.o \
+        memory_management/page_alloc/frame.o \
+        memory_management/page_alloc/frame_table.o \
+        memory_management/slab_alloc/slab.o \
+        memory_management/kstack.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
@@ -69,6 +74,9 @@ scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c: FORCE
 
 time/handoff.c: FORCE
 	$(MAKE) -C time handoff.c check
+
+memory_management/page_alloc/frame.c: FORCE
+	$(MAKE) -C memory_management page_alloc/frame.c check
 
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d)

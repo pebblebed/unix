@@ -107,7 +107,7 @@ void callout_init_cpu(void)
     struct ccb *c = me();
     struct thread *t = thread_create_pinned("timer", timer_thread_main, NULL, TIMER_PRIO);
     c->timer_thread = t;                     /* the stub posts to it from now on */
-    printk("sched: cpu %lu timer is thread %lu\n", c->id, thread_index(t));
+    printk("sched: cpu %lu timer is thread %lu\n", c->id, thread_tid(t));
 }
 
 /* The tick stub's share: hand off to the timer thread if a callout is

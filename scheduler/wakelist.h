@@ -11,8 +11,10 @@
 #include "scheduler/ccb.h"
 
 /* A link word that has been exchanged in but not yet written. Neither
- * a thread id nor 0. PENDING in wakelist.lean. */
-#define WAKE_LINK_PENDING (threads + MAX_THREADS + 1)   /* one past the table: no thread */
+ * a thread nor THREAD_NONE: the address of a record that is no thread
+ * (scheduler/ccb.c). PENDING in wakelist.lean. */
+extern struct thread wakelist_pending;
+#define WAKE_LINK_PENDING (&wakelist_pending)
 
 /* Heads live in ccb[c].wake_head (scheduler/ccb.h): pushed with one
  * atomic exchange by any CPU, drained with one by the owning CPU. */

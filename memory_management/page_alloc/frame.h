@@ -1,0 +1,58 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The page frame allocator. memory_management/INVARIANTS.md. frame.c
+ * is generated from frame.lean, which proves that a frame has one
+ * owner and is freed once; this header is the table's layout and the
+ * conversions, and frame_table.c the storage. A frame is a
+ * `struct frame *` everywhere; its number is arithmetic for the
+ * physical address only. */
+#pragma once
+#include <stdint.h>
+#include "arch/x86_64/boot/layout.h"
+
+#define FRAME_SHIFT 12
+#define FRAME_SIZE  (1ul << FRAME_SHIFT)
+
+/* The table entry of one page frame. fnext and owner are the words
+ * the proofs see; aux is the slab allocator's (the size class of the
+ * objects carved from the frame). */
+struct frame {
+    struct frame *fnext;   /* next free frame; valid while on the free list */
+    uint64_t owner;        /* 0 free or unmanaged; else the owner's tag */
+    uint64_t aux;
+    uint64_t pad;
+};
+
+/* No frame: the end of the free list, a failed allocation. Emitted C
+ * spells it `.sym "FRAME_NONE" 0`. */
+#define FRAME_NONE ((struct frame *)0)
+
+/* Owner tags until memory objects exist (PLAN.md, "Frame ownership"). */
+#define FRAME_OWNER_BOOT 1
+#define FRAME_OWNER_SLAB 2
+#define FRAME_OWNER_TEST 3
+
+struct adaptive;
+extern struct adaptive frame_lock;   /* guards the list and the counters */
+extern struct frame *frame_table;    /* entry pfn for every pfn below frame_count */
+extern uint64_t frame_count;
+extern struct frame *frame_head;     /* the free list */
+extern uint64_t frame_nfree;
+
+static inline uint64_t frame_index(const struct frame *f) { return (uint64_t)(f - frame_table); }
+static inline struct frame *frame_at(uint64_t pfn) { return &frame_table[pfn]; }
+static inline uintptr_t frame_phys(const struct frame *f) { return frame_index(f) << FRAME_SHIFT; }
+static inline void *frame_virt(const struct frame *f) { return (void *)phys_to_virt(frame_phys(f)); }
+static inline struct frame *frame_of_virt(const void *p)
+{
+    return frame_at(virt_to_phys((uintptr_t)p) >> FRAME_SHIFT);
+}
+
+/* The table, zeroed by the boot allocator: every frame unmanaged until
+ * boot_mem_release frees it. Before any frame_alloc or frame_free. */
+void frame_init(struct frame *table, uint64_t count);
+
+/* Generated (frame.c). frame_alloc returns FRAME_NONE when the list is
+ * empty; frame_free of an unowned frame panics. Both take frame_lock,
+ * so neither runs before the scheduler is up or in a stub. */
+struct frame *frame_alloc(uint64_t owner);
+void frame_free(struct frame *f);

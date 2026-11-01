@@ -80,7 +80,7 @@ CPU, and blocks otherwise. Blocking lends the waiter's effective
 priority to the holder (see "Priority is lent"). Never taken in
 interrupt context, while masked, or while holding a core lock. Taken
 only by a thread: the owner word is the holder's thread id and
-THREAD_NONE is "free" (threads/thread.h: ids are 1..MAX_THREADS), so
+THREAD_NONE is "free" (threads/thread.h: a thread is never null), so
 a caller before the scheduler is up, whose ccb.current is still
 THREAD_NONE, would take the lock and leave it looking free. adaptive.lean assumes
 it (every CPU's thread is cpu + 1); the C relies on it. To a client's

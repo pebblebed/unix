@@ -24,6 +24,11 @@
 #include "time/callout.h"
 #include "concurrency/adaptive.h"
 #include "concurrency/turnstile.h"
+#include "memory_management/boot_alloc.h"
+#include "memory_management/page_alloc/frame.h"
+#include "memory_management/slab_alloc/slab.h"
+#include "memory_management/kstack.h"
+#include "threads/thread.h"
 #include "lib/panic.h"
 
 void start_kernel(uint32_t magic, uint32_t info_phys);
@@ -48,6 +53,67 @@ static void demo_lock_round(void)
     adaptive_release(&demo_lock);
 }
 
+/* The frame allocator under contention: every busy thread takes a
+ * frame and an object each round, writes them, and gives them back. */
+static volatile uint64_t frame_rounds;
+
+static void frame_round(void)
+{
+    struct frame *f = frame_alloc(FRAME_OWNER_TEST);
+    if (f == FRAME_NONE)
+        panic("frame_alloc: out of frames");
+    uint64_t *w = frame_virt(f);
+    w[0] = frame_phys(f);
+    void *o = kmalloc(200);
+    if (!o)
+        panic("kmalloc: out of memory");
+    memset(o, 0x5a, 200);
+    if (w[0] != frame_phys(f) || ((uint8_t *)o)[199] != 0x5a)
+        panic("memory: frame or object did not hold its value");
+    kfree(o);
+    frame_free(f);
+    frame_rounds++;
+}
+
+/* The allocators, once, on the boot CPU: frames are distinct and come
+ * back, objects are distinct and come back. */
+static void mem_selftest(void)
+{
+    enum { N = 64 };
+    static struct frame *fr[N];
+    static void *ob[N];
+    uint64_t before = frame_nfree;
+    for (int i = 0; i < N; i++) {
+        fr[i] = frame_alloc(FRAME_OWNER_TEST);
+        if (fr[i] == FRAME_NONE || fr[i]->owner != FRAME_OWNER_TEST || frame_phys(fr[i]) < 0x100000)
+            panic("mem selftest: bad frame %d", i);
+        for (int j = 0; j < i; j++)
+            if (fr[j] == fr[i])
+                panic("mem selftest: frame %d handed out twice", i);
+    }
+    if (frame_nfree != before - N)
+        panic("mem selftest: count %lu after %d allocations from %lu", frame_nfree, N, before);
+    for (int i = 0; i < N; i++)
+        frame_free(fr[i]);
+    if (frame_nfree != before)
+        panic("mem selftest: count %lu after the frees, expected %lu", frame_nfree, before);
+    for (int i = 0; i < N; i++) {
+        ob[i] = kmalloc(16 + (40 * (uint64_t)i) % (KMALLOC_MAX - 16));
+        if (!ob[i])
+            panic("mem selftest: kmalloc %d failed", i);
+        memset(ob[i], i, 16);
+        for (int j = 0; j < i; j++)
+            if (ob[j] == ob[i])
+                panic("mem selftest: object %d handed out twice", i);
+    }
+    for (int i = 0; i < N; i++) {
+        if (((uint8_t *)ob[i])[15] != (uint8_t)i)
+            panic("mem selftest: object %d overwritten", i);
+        kfree(ob[i]);
+    }
+    printk("mem: selftest ok, %lu frames free\n", frame_nfree);
+}
+
 /* A kernel thread that never yields: it runs until the tick preempts
  * it, so two of them at one priority alternate by timeslice. */
 static void kthread_busy(void *arg)
@@ -55,10 +121,11 @@ static void kthread_busy(void *arg)
     const char *name = arg;
     for (uint64_t round = 1;; round++) {
         demo_lock_round();
+        frame_round();
         for (volatile uint64_t spin = 0; spin < 7000000; spin++)
             ;
-        printk("kthread %s: round %lu, tick %lu, lock %lu/%lu, cpu %lu\n",
-               name, round, ticks_read(), demo_count, turnstile_blocks, cpu_id());
+        printk("kthread %s: round %lu, tick %lu, lock %lu/%lu, frames %lu, cpu %lu\n",
+               name, round, ticks_read(), demo_count, turnstile_blocks, frame_rounds, cpu_id());
     }
 }
 
@@ -77,6 +144,40 @@ static void kthread_sleeper(void *arg)
         uint64_t t1 = ccb[cpu].ticks;
         printk("sleeper: round %lu, asked %u ticks, slept %lu on cpu %lu, woke on cpu %lu\n",
                round, SLEEP_TICKS, t1 - t0, cpu, cpu_id());
+    }
+}
+
+/* Threads that exit: the spawner creates a batch each round, each
+ * runs once and returns, and the reaper recycles them. The counts show
+ * the cache turning over rather than growing. */
+#define SPAWN_PER_ROUND 8
+#define SPAWN_SLEEP_TICKS 30
+static volatile uint64_t ephemeral_ran;
+
+static void kthread_ephemeral(void *arg)
+{
+    volatile uint64_t *p = arg;
+    uint64_t local[64];
+    for (unsigned i = 0; i < 64; i++)
+        local[i] = i * (*p + 1);
+    if (local[63] != 63 * (*p + 1))
+        panic("ephemeral thread: stack did not hold its value");
+    __atomic_fetch_add(&ephemeral_ran, 1, __ATOMIC_RELAXED);
+}
+
+static void kthread_spawner(void *arg)
+{
+    (void)arg;
+    static volatile uint64_t seed;
+    for (uint64_t round = 1;; round++) {
+        for (unsigned i = 0; i < SPAWN_PER_ROUND; i++) {
+            seed = round * SPAWN_PER_ROUND + i;
+            thread_create("ephemeral", kthread_ephemeral, (void *)&seed, 1);
+        }
+        sleep_ticks(SPAWN_SLEEP_TICKS);
+        printk("spawner: round %lu, spawned %lu, ran %lu, reaped %lu, cache %lu free, stacks %lu free\n",
+               round, round * SPAWN_PER_ROUND, ephemeral_ran, thread_reaped,
+               thread_cache_free, kstack_nfree);
     }
 }
 
@@ -140,8 +241,21 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     const char *cmdline = boot_cmdline(magic, info_phys);
     printk("cmdline: \"%s\"\n", cmdline);
     selftest(cmdline);
+    boot_mem_init(magic, info_phys);
 
     sched_init();
+    /* The frame table is the first dynamic allocation, from the boot
+     * allocator; then every other usable page goes to the frame
+     * allocator, under its lock, which needs the scheduler's idle
+     * thread to be current (concurrency/INVARIANTS.md, "Adaptive lock"). */
+    uint64_t nframes = boot_mem_frames();
+    struct frame *table = boot_alloc_pages((nframes * sizeof(struct frame) + FRAME_SIZE - 1) / FRAME_SIZE);
+    frame_init(table, nframes);
+    kstack_init();                           /* the stack pool, the last boot allocation */
+    uint64_t freed = boot_mem_release();
+    printk("mem: %lu frames freed to the allocator, %lu in the table\n", freed, nframes);
+    mem_selftest();
+    thread_cache_init();                     /* records for the threads made from idle */
     callout_init_cpu();
     legacy_pic_mask_all();
     apic_init();
@@ -154,6 +268,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
 
     intr_set(true);
     smp_start();
+    thread_reaper_start();
 
     static const char *const names[] = { "A", "B", "C", "D", "E", "F" };
     /* Busy threads below the sleepers, so a sleeper's wake is not
@@ -162,6 +277,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
         thread_create(names[i], kthread_busy, (void *)names[i], 2);
     thread_create("sleeper", kthread_sleeper, NULL, 1);
+    thread_create("spawner", kthread_spawner, NULL, 1);
     uint64_t target = smp_online() > 1 ? 2 % smp_online() : 0;
     thread_create_on("remote", kthread_remote, (void *)target, 1, ccb_at(target));
 

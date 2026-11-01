@@ -1,7 +1,7 @@
 # Lake package for the Lean side of the tree. Lean modules live next to
 # the C they model: arch/x86_64/hal/intr.lean emits arch/x86_64/hal/intr.c.
 name = "unix"
-defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen"]
+defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen", "frame_gen"]
 
 [[lean_lib]]
 name = "arch"
@@ -17,6 +17,16 @@ roots = ["model.Lang", "model.Sem", "model.Chain", "model.TSO", "model.Tactics",
 name = "concurrency"
 srcDir = "."
 roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_gen"]
+
+[[lean_lib]]
+name = "memory_management"
+srcDir = "."
+roots = ["memory_management.page_alloc.frame", "memory_management.page_alloc.frame_gen"]
+
+[[lean_exe]]
+name = "frame_gen"
+srcDir = "."
+root = "memory_management.page_alloc.frame_gen"
 
 [[lean_lib]]
 name = "threads"

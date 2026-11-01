@@ -42,9 +42,11 @@ wake list. Interrupt threads are pinned: the stub-to-thread handoff
 CPU's interrupt mask. Policy keeps only interrupt threads, at the top
 priority, on pinned queues.
 
-Idle thread: one per CPU, created from the boot context. Never on a
-run queue or wake list, never blocked; its state word stays RUNNING
-and it is run only when sched_pick finds nothing. The thread-table
+Idle thread: one per CPU, created from the boot context, the record
+embedded in the CPU's CCB (ccb.h, idle_thread) on the boot stack: the
+one thread not from the thread cache, with no turnstile since it never
+blocks. Never on a run queue or wake list, never blocked; its state
+word stays RUNNING and it is run only when sched_pick finds nothing. The thread-table
 invariants' "RUNNING threads have one owner" hold with its CPU as the
 owner. Its initial RUNNING is the one state write outside the proved
 transitions: sched_init stores it on a CPU that is already running

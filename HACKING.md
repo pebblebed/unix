@@ -47,6 +47,10 @@ What builds what
                                 runqueue.c and loop.c (schedule and
                                 sched_finish; sched.c is trusted glue)
       time/Makefile             proves handoff.lean, emits+checks handoff.c
+      memory_management/Makefile proves page_alloc/frame.lean, emits+checks
+                                page_alloc/frame.c; boot_alloc.c, slab.c
+                                and kstack.c are trusted
+      threads/thread_alloc.c    trusted: the thread cache, exit, reaper
       then clang, ld.lld, llvm-objcopy
 
 A theorem that fails stops the build before any C is compiled. A
@@ -170,13 +174,20 @@ C conventions
   `struct adaptive *`, never a `uint64_t` index into the thing's
   table. Indices survive only where arithmetic is the point (a queue
   number, the steal rotation, a chain hash) and are converted at the
-  boundary (`ccb_index`, `thread_index`, `ccb_at`). The model keeps
-  ids because its memory is arrays of `Nat`; the printer spells them
-  as pointers (`Ctx.localType`, `wordType`, `indexType`), so a proof
-  never sees the difference and the C compiler checks what the proof
-  cannot: that a thread is not a CPU is not a count. A table indexed
-  by thread id is the business of its allocator alone (sched.c,
-  turnstile.c).
+  boundary (`ccb_index`, `ccb_at`; `thread_tid` for messages). The
+  model keeps ids because its memory is arrays of `Nat`; the printer
+  spells them as pointers (`Ctx.localType`, `wordType`, `indexType`),
+  so a proof never sees the difference and the C compiler checks what
+  the proof cannot: that a thread is not a CPU is not a count. There
+  is no thread table: records come from the thread cache
+  (threads/thread_alloc.c) and a CPU's idle thread lives in its CCB;
+  the NTHREADS of a test program bounds the program, not the kernel.
+- Creation never blocks. thread_create is called from idle at
+  bring-up, so thread_alloc takes core locks only and refills the
+  cache from the slab (an adaptive lock) only when its caller is a
+  thread with preemption and interrupts on (`may_block`). A thread
+  context that needs an adaptive lock from idle is a bug: idle
+  would block, which the loop proof's `idle_honest` forbids.
 
 Traps already fallen into
 -------------------------

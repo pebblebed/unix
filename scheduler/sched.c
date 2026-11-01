@@ -1,10 +1,12 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The trusted glue around the proved scheduler loop. The loop itself,
  * schedule() and sched_finish(), is loop.c, emitted from loop.lean
- * (proof 3c). Here: the thread table and the idle thread (sched_init),
- * thread creation (a stack, the wake CAS, the home enqueue or the stub
- * wake), the stub wake and the reschedule IPI's stub, the entry points
- * that mask and call schedule, and the tick's slice accounting.
+ * (proof 3c). Here: the idle thread (sched_init), thread creation (a
+ * record from the cache, its stack laid out, the wake CAS, the home
+ * enqueue or the stub wake), the stub wake and the reschedule IPI's
+ * stub, the entry points that mask and call schedule, and the tick's
+ * slice accounting. Records, exit and the reaper are
+ * threads/thread_alloc.c.
  *
  * Queues. Each CPU has a stealable queue (index cpu) and a pinned
  * queue (index PINNED_QUEUE(cpu)). The loop serves the pinned queue
@@ -35,22 +37,7 @@
 #include "lib/panic.h"
 #include "arch/x86_64/hal/smp.h"
 #include "concurrency/corelock_prims.h"
-
-extern uint8_t thread_stacks[MAX_THREADS + 1][THREAD_STACK_SIZE];
-
-/* Thread ids are handed out by one atomic fetch-add, so sched_init on
- * several booting CPUs and thread_create on any of them never collide.
- * Ids are never reused; a free list comes with thread exit. */
-static uint64_t next_tid;
-
-static struct thread *thread_alloc(void)
-{
-    uint64_t t = __atomic_fetch_add(&next_tid, 1, __ATOMIC_ACQ_REL) + 1;
-    if (t > MAX_THREADS)
-        panic("thread table full");
-    threads[t].ts = turnstile_born(&threads[t]);
-    return &threads[t];
-}
+#include "memory_management/kstack.h"
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
 
@@ -65,21 +52,24 @@ void sched_enqueue_home(struct thread *t)
 }
 
 /* Per CPU, once, before this CPU takes interrupts. The boot context
- * becomes the idle thread. Its state is written directly: it is
- * already running, was never BLOCKED, RUNNABLE or on a queue, and no
- * other CPU can name it yet. This is the one state write outside the
- * proved transitions (scheduler/INVARIANTS.md, "Idle thread"). */
+ * becomes the idle thread, the record in the CCB, on the boot stack it
+ * is running on. Its state is written directly: it is already
+ * running, was never BLOCKED, RUNNABLE or on a queue, and no other CPU
+ * can name it yet. This is the one state write outside the proved
+ * transitions (scheduler/INVARIANTS.md, "Idle thread"). Idle never
+ * blocks, so it has no turnstile. */
 void sched_init(void)
 {
     struct ccb *c = me();
-    struct thread *t = thread_alloc();
+    struct thread *t = &c->idle_thread;
+    t->tid = thread_next_tid();
     t->name = "idle";
     t->prio = NPRIO - 1;
     t->state = THREAD_RUNNING;
     c->idle = t;
     c->current = t;
     c->slice = SLICE_TICKS;
-    printk("sched: cpu %lu idle is thread %lu\n", cpu_id(), thread_index(t));
+    printk("sched: cpu %lu idle is thread %lu\n", cpu_id(), thread_tid(t));
 }
 
 /* First code of a new thread, from ctx_entry: finish the switch that
@@ -90,12 +80,10 @@ void thread_start(void (*entry)(void *), void *arg)
     sched_finish();
     intr_set(true);
     entry(arg);
-    intr_disable();
-    schedule(SCHED_BLOCK);                   /* exit: never woken */
-    panic("exited thread %lu ran again", thread_index(me()->current));
+    thread_exit();
 }
 
-/* A new thread: BLOCKED (the table is zero), with a stack prepared to
+/* A new thread: a zeroed record (BLOCKED) with its stack prepared to
  * enter thread_start. Not yet runnable. */
 static struct thread *thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
                            uint64_t pinned)
@@ -106,7 +94,7 @@ static struct thread *thread_new(const char *name, void (*entry)(void *), void *
     t->entry = entry;
     t->arg = arg;
     t->pinned = pinned;
-    t->rsp = ctx_stack_init(thread_stacks[thread_index(t)], THREAD_STACK_SIZE, entry, arg);
+    t->rsp = ctx_stack_init(t->stack, KSTACK_SIZE, entry, arg);
     return t;
 }
 
@@ -118,7 +106,7 @@ static struct thread *thread_create_here(const char *name, void (*entry)(void *)
     struct thread *t = thread_new(name, entry, arg, prio, pinned);
     bool was = intr_disable();               /* home_queue reads cpu_id(): stay put */
     if (!thread_wake(t))                     /* BLOCKED -> WAKING */
-        panic("new thread %lu not BLOCKED", thread_index(t));
+        panic("new thread %lu not BLOCKED", thread_tid(t));
     sched_enqueue_home(t);                   /* WAKING -> RUNNABLE, on the queue */
     intr_set(was);
     return t;
@@ -140,7 +128,7 @@ struct thread *thread_create_on(const char *name, void (*entry)(void *), void *a
     struct thread *t = thread_new(name, entry, arg, prio, 0);
     preempt_disable();
     if (!sched_stub_wake(t, cpu))
-        panic("new thread %lu not BLOCKED", thread_index(t));
+        panic("new thread %lu not BLOCKED", thread_tid(t));
     preempt_enable();
     return t;
 }
@@ -161,7 +149,7 @@ void sched_wake(struct thread *t)
 {
     preempt_disable();
     if (!sched_stub_wake(t, me()))
-        panic("sched_wake: thread %lu is not BLOCKED", thread_index(t));
+        panic("sched_wake: thread %lu is not BLOCKED", thread_tid(t));
     preempt_enable();                        /* need-resched is set: schedules */
 }
 

@@ -67,6 +67,23 @@ SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
 (section_bounded); CORE_MAX must be at least that, in instructions,
 once bound in arch/x86_64/INVARIANTS.md.
 
+  memory_management 0 adaptive FRAME_MAX frame  the frame allocator's free
+                                            list and count
+                                            (memory_management/page_alloc/
+                                            frame.lean); nothing taken
+                                            under it
+  memory_management 1 adaptive SLAB_MAX slab  the slab's class lists
+                                            (slab_alloc/slab.c); takes
+                                            frame under it to grow
+  memory_management 2 core  KSTACK_MAX   kstack  the kernel stack pool's
+                                            free list
+                                            (memory_management/kstack.c);
+                                            nothing taken under it
+  threads    0     core  TCACHE_MAX   tcache  the thread cache's free
+                                            list (threads/thread_alloc.c);
+                                            nothing taken under it; a
+                                            refill takes slab and kstack
+                                            before it, never under it
   arch       0     adaptive DEMO_MAX  demo  the boot exercise's lock
                                             (arch/x86_64/boot/start.c,
                                             demo_lock): held across a

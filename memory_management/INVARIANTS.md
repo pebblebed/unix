@@ -1,0 +1,103 @@
+Memory management: the boot allocator, the page frame allocator, the
+slab and the kernel stacks. Written in the three-part form of the root
+INVARIANTS.md.
+
+
+Definitions
+-----------
+
+Frame: a page of physical memory, FRAME_SIZE bytes at a FRAME_SIZE
+multiple, named by its page frame number (its address shifted by
+FRAME_SHIFT) and represented by its entry in the frame table, a
+`struct frame *`. Frame 0 is no frame (FRAME_NONE, the null pointer).
+
+Managed frame: a frame the boot allocator handed to the frame
+allocator. Every managed frame is at every instant exactly one of
+free (on the free list, owner 0) or owned (off the list, owner the
+nonzero tag of its owner). An unmanaged frame (the kernel image, the
+boot allocations, memory below 1 MB, holes, memory above the boot
+mapping) has owner 0 and is on no list; the allocator never sees it.
+
+Owner tag: a nonzero word naming who holds an owned frame. Until
+memory objects exist (PLAN.md, "Frame ownership"), the tags are
+FRAME_OWNER_BOOT (held by the boot allocator for the instant before it
+frees the frame), FRAME_OWNER_SLAB (carved into objects by the slab)
+and FRAME_OWNER_TEST; in the proof's test program a tag is the thread
+id of the CPU holding the frame.
+
+Boot mapping: the first 1 GB of physical memory, which boot.S maps at
+0 and at KERNEL_VMA (arch/x86_64/boot/layout.h). The only physical
+memory any kernel code can reach until vm builds its own tables.
+
+
+Relies
+------
+
+On the boot loader: a multiboot1 information structure with a memory
+map (or at least mem_upper) at the physical address passed to
+start_kernel; type-1 entries are RAM the kernel may use. The kernel
+image occupies [KERNEL_LMA, _kernel_end) of it (boot/kernel.ld).
+
+On the adaptive lock (concurrency/INVARIANTS.md): mutual exclusion,
+through its specification (concurrency/adaptive_spec.lean): to the
+frame allocator's proof the lock is a CAS loop on the owner word and
+the exchange that frees it. frame_lock is taken only by a thread, so
+the frame allocator and the slab run only after sched_init and never
+in a stub or with interrupts masked.
+
+On the scheduler: a thread that blocks on frame_lock or slab_lock is
+woken (concurrency/INVARIANTS.md, "No lost wakeups").
+
+
+Guarantees
+----------
+
+One owner per frame (frame.lean, one_owner). A frame with a nonzero
+owner tag is on no free list, and the tag names exactly one holder:
+in the test program the CPU whose thread the tag is, which holds the
+frame in its `held` record or is between the owner store of its
+allocation and the return. frame_alloc hands out a frame only from
+the list and marks it before releasing the lock; frame_free takes
+back only a frame whose owner is nonzero and clears the owner before
+pushing it.
+
+Freed once (frame.lean, freed_once). The free list has no repeats and
+its members have owner 0, so a frame on the list cannot be freed
+again until it has been allocated. In the C, frame_free of a frame
+with owner 0 panics (frame_prims.h).
+
+The count is the list (frame.lean, frames, last conjunct). frame_nfree
+is the length of the free list whenever no CPU is between a head store
+and the count store that follows it, two instructions under the lock.
+
+Boot population (boot_alloc.c, trusted). Every usable page of the map
+above 1 MB and below the boot mapping that is not the kernel image or
+a boot allocation is freed exactly once, by the boot CPU, after
+frame_init and sched_init and before smp_start. The frame table is
+the boot allocator's first and last allocation but for what the
+kernel asks before boot_mem_release; after it, boot_alloc_pages
+panics.
+
+Slab (slab.c, trusted). kmalloc returns storage of at least the size
+asked, aligned to its power-of-two class size (objects are carved
+from offset 0 of a frame at class-size strides, so a 256-byte record
+is 256-aligned), from a frame the slab owns, distinct from every
+other outstanding object; kfree returns it to its size class. An
+object is never split across frames; a frame's class is recorded in
+its table entry, so kfree of a pointer outside a slab frame panics.
+Sizes above KMALLOC_MAX return NULL: whole frames come from
+frame_alloc.
+
+Kernel stacks (kstack.c, trusted). kstack_alloc hands out a stack no
+other live thread has, KSTACK_SIZE bytes at a KSTACK_SIZE multiple,
+and kstack_free takes back only a stack base; the pool is KSTACK_POOL
+stacks of physically contiguous frames carved from the boot allocator
+before boot_mem_release, under the core lock kstack, so taking a stack
+never blocks. A stack is never handed to a device and its address is
+never translated to a physical one: PLAN.md item 9 maps stacks from
+arbitrary frames with a guard page below each, keeping this interface
+and this rule.
+
+Memory ordering. The allocator's words are plain stores under
+frame_lock, read only under it; the TSO argument is the lock's
+(PLAN.md, "Memory model", the DRF theorem owed).

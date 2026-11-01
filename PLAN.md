@@ -27,9 +27,16 @@ form open (plain stores under the chain lock, outside the all-RMW
 reduction). Procedure specifications are in (model/Refine.lean,
 2026-10-31): a client proves against a procedure's abstract body and
 reads the result off the program with the real body inlined, the
-link a `decide`. NEXT: item 8 (memory), whose frame allocator is the
-first real client of the adaptive lock's specification; 7b (inline
-the run queue and wake list into the loop proof) stays open.
+link a `decide`. Memory is in (2026-10-31): the boot allocator reads
+the multiboot map and populates a page frame allocator emitted from
+memory_management/page_alloc/frame.lean, proved against the adaptive
+lock's specification (one owner per frame, freed once, the count is
+the list), with a slab over it. Threads are dynamic (8b, 2026-11-01):
+records from the slab through a cache that never blocks, exit and a
+reaper, one static idle thread per CPU in its CCB; stacks come from a
+boot-time pool until vm maps them with guard pages. NEXT: item 9
+(virtual memory and shootdown, now including kernel stacks); 7b
+(inline the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -47,11 +54,14 @@ exception. N and K are harness constants.
 Components
 ----------
 
-Nothing in the MVP allocates memory dynamically except the CPU
-control block table (design 2), which a bump allocator carves from
-the multiboot memory map early in boot. Static thread table, static
-stacks, thread ids as indices. The proved C subset stays free of
-pointers for now.
+The MVP allocated nothing dynamically: a static thread table, static
+stacks, thread ids as indices, the CPU control blocks a static array.
+Item 8 ended that: the frame allocator and the slab are up, thread
+records come from the slab (8b) and only the idle threads, one per
+CPU in its CCB, and the kernel stack pool (until item 9) are
+allocated at boot. In the proofs a thread is still an id; the printer
+spells it as a pointer, and the ids the test programs name are a
+bound on the program, not on the kernel.
 
   Component                                  Where               Kind
   ------------------------------------------ ------------------- ----------------
@@ -72,7 +82,14 @@ pointers for now.
   CPU bring-up: SIPI broadcast, CCB table,   arch/x86_64/hal     C, trusted
     self-registration
   Boot bump allocator over the multiboot     memory_management   C, trusted
-    memory map
+    memory map; hands pages to the frame
+    allocator (item 8)
+  Page frame allocator (free list under the  memory_management   Lean-emitted
+    adaptive lock)
+  Slab (kmalloc, kfree)                      memory_management   C, trusted
+  Kernel stack pool (item 9: mapped stacks   memory_management   C, trusted
+    with guard pages)
+  Thread cache, exit and the reaper          threads             C, trusted
   Core lock (ticket spin, preempt off)       concurrency         Lean-emitted
   Wake list (push-only, drain-all)           scheduler           Lean-emitted
   Thread table and state transitions         threads             Lean-emitted
@@ -139,10 +156,11 @@ parallel with milestones 1 to 3.
    priority level plus a bitmap of non-empty levels, so select is a
    find-first-set. Link fields live in the thread's own struct and
    are written by whichever CPU holds the queue lock the thread is
-   on. The thread table is a table of aligned blocks with the same
-   split: state and wake-list link (remotely written) on a different
-   line from saved context and stack pointer (written only by the
-   running CPU).
+   on. A thread record is whole lines with the same split: state and
+   wake-list link (remotely written) on a different line from saved
+   context and stack pointer (written only by the running CPU).
+   Records come from the slab, class-aligned, through the thread
+   cache (8b); a CPU's idle thread is the last lines of its CCB.
 
    The CCB table is allocated early in boot, before any other CPU
    runs, from the first physical pages handed over by the boot
@@ -472,8 +490,8 @@ layouts; it calls C (sched_irq_exit, thread_start) and takes only
 pointers (ctx_switch). struct ccb and struct thread are hand-written
 C headers with the line split of design 2 and static asserts on the
 offsets; generated code reaches their fields through the printer's
-`Ctx.indexed` hook (ccb[i].field, threads[i].field, RQ_HEAD(i)), so
-the proofs see only names and indices.
+`Ctx.indexed` hook (me->field, t->field, RQ_HEAD(i)), so the proofs
+see only names and indices.
 
 Thread state encoding. DECIDED (2026-10-28): BLOCKED is 0, so a
 zero-initialised thread table holds threads that have not been
@@ -679,11 +697,63 @@ needs them.
       half remains each module's congruence lemma.
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
+      DONE 2026-10-31: memory_management/boot_alloc.c reads the map,
+      carves the frame table and frees every other usable page below
+      the boot mapping; page_alloc/frame.lean is the frame allocator,
+      emitted as frame.c, a free list under the adaptive lock through
+      its specification (the first real client of item 7d: the proof
+      is over the program with the abstract lock, 57 instructions, and
+      read off the one with the real lock, 210). Proved for any number
+      of CPUs: frames (the free list is a tnext chain without repeats
+      whose members have owner 0; a frame with a nonzero owner is off
+      the list and its owner names the one CPU holding it; the count
+      is the list's length outside the two-instruction windows after
+      a head store), one_owner, freed_once. The boot population and
+      the slab (slab_alloc/slab.c, kmalloc and kfree over whole
+      frames) are trusted C. Exercised at boot (mem selftest; the busy
+      threads take and return a frame and an object every round).
+      Memory above 1 GB waits for vm's page tables (item 9). The proof
+      recipe: a per-pc CpuOK, a list witness with roles (pushing,
+      popping, the count windows, ownsF, touches) and a generic
+      `Inv.local` step for the forty pcs that write no shared word,
+      with `range_closer` and hand-proved live clauses where the
+      generic closer's simp_all diverged.
+  8b  Dynamic threads. DONE 2026-11-01. Thread records come from the
+      slab, each with its turnstile and a kernel stack, through a
+      cache under a core lock (threads/thread_alloc.c), so creation
+      never blocks and the idle thread can still create its CPU's
+      timer thread at bring-up; a creator that is a thread refills the
+      cache inline. Exactly one static thread per CPU: idle, the boot
+      context, embedded in its CCB on the boot stack. Exit is a push
+      on a zombie list and a final switch-out; the reaper waits for
+      the thread switched to to publish BLOCKED (loop.lean's late
+      publication is what makes the stack dead at that point) and
+      recycles the record, turnstile and stack; tids are never
+      reused. Stacks are a pool of KSTACK_POOL physically contiguous
+      stacks carved from the boot allocator under a core lock
+      (memory_management/kstack.c), with the interface item 9 keeps.
+      DECIDED (2026-11-01): kernel stacks will be mapped from
+      arbitrary frames into a region of the one kernel address space
+      with a guard page below each, so a stack overrun faults instead
+      of smashing a neighbour; the costs accepted are that a stack
+      buffer is never handed to a device (no physical translation of
+      a stack address) and that unmapping a freed stack is a
+      shootdown, batched. The wake list's pending link is the address
+      of a static record that is no thread. Proof impact: none to the
+      existing theorems (a thread is an id to them, and NTHREADS
+      bounds the test program); the lifetime theorem, that a record
+      is recycled only when it is off every queue, wake list and
+      turnstile chain and its stack is dead, is owed, as a client of
+      the allocator specification in the style of frame.lean (proof
+      backlog).
   9   Virtual memory and shootdown. Address spaces as memory objects
       and mappings (see "Frame ownership"), page tables, copy-on-
       write, the cross-call facility with the TLB flush as its first
-      handler. Forces the TSO work: the CPU-set join's fence, the
-      thread machine's TSO port, the cross-call protocol proof.
+      handler; kernel stacks mapped from arbitrary frames with a
+      guard page below each, replacing the boot-time pool (8b), the
+      reaper's free becoming an unmap and a batched shootdown. Forces
+      the TSO work: the CPU-set join's fence, the thread machine's
+      TSO port, the cross-call protocol proof.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. Proof: every user pointer checked before use, over
@@ -706,5 +776,7 @@ needs them.
 Proof backlog alongside: DRF-for-TSO for locked structures; lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
-docstring); page allocator and address space invariants; the syscall
-pointer-check theorem; progress properties for the locks.
+docstring); address space invariants; the thread lifetime theorem
+(8b: a record is recycled only after its final switch-out is
+published and it is on no queue, wake list or turnstile chain); the
+syscall pointer-check theorem; progress properties for the locks.

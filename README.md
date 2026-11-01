@@ -107,8 +107,10 @@ Map of the source tree:
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c
-      thread.c           generated; thread.h, thread_prims.h,
-                         thread_table.c
+      thread.c           generated; thread.h, thread_prims.h
+      thread_alloc.c     the thread cache (records from the slab, each
+                         with its turnstile and stack, under a core
+                         lock), thread exit and the reaper
    scheduler/
       ccb.h, ccb.c       the CPU control block (design 2)
       loop.lean          the scheduler loop as a program over saved
@@ -121,17 +123,16 @@ Map of the source tree:
                          printer for loop.c (loop_gen.lean)
       loop.c             generated: schedule and sched_finish, the
                          loop as the C; loop_prims.h
-      sched.c            the trusted glue around the loop: ids, the
-                         idle thread, thread creation, the stub wake,
-                         the entry points, the tick; sched.h
+      sched.c            the trusted glue around the loop: the idle
+                         thread (in its CCB), thread creation, the
+                         stub wake, the entry points, the tick; sched.h
       sleepq.h, sleepq.c the sleep-queue locks (class sleepq), the
                          lock a blocker holds across the switch
       wakelist.lean, runqueue.lean  proved; emit wakelist.c, runqueue.c
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list
                          and every push is drained once; printer
-      wakelist.c         generated; wakelist.h, wakelist_prims.h,
-                         wakelist_table.c
+      wakelist.c         generated; wakelist.h, wakelist_prims.h
       runqueue.lean      per-CPU FIFOs per priority under the core
                          lock, inlined by `call`; proofs of
                          separation, RUNNABLE = on a FIFO, best-first
@@ -148,9 +149,20 @@ Map of the source tree:
                          pending; emits handoff.c
       callout.c          callouts, the pinned timer thread per CPU,
                          sleep_ticks
-   memory_management/
+   memory_management/    INVARIANTS.md: one owner per frame, freed once
+      boot_alloc.c       bump allocator over the multiboot map; hands
+                         every other usable page to the frame allocator
       page_alloc/
+         frame.lean      the page frame allocator: a free list under the
+                         adaptive lock, proved against the lock's
+                         specification (model/Refine.lean); frame_gen.lean
+                         prints frame.c
+         frame.c         generated; frame.h, frame_prims.h, frame_table.c
       slab_alloc/
+         slab.c          kmalloc and kfree: power-of-two size classes
+                         carved from frames
+      kstack.c           kernel stacks: a boot-time pool under a core
+                         lock, until vm maps them with guard pages
    vm/                   virtual memory: address spaces, mappings,
                          paging
    files/

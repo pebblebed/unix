@@ -8,9 +8,9 @@
 #pragma once
 #include <stdint.h>
 #include "concurrency/corelock.h"
+#include "threads/thread.h"
 
 struct callout;
-struct thread;
 
 #define CACHE_LINE 128            /* two 64-byte lines: adjacent-line prefetch */
 #define NPRIO 4                   /* priority levels; runqueue.lean */
@@ -51,6 +51,11 @@ struct ccb {
     _Alignas(CACHE_LINE) struct corelock pin_lock;
     struct thread *pin_head[NPRIO];
     struct thread *pin_tail[NPRIO];
+
+    /* Lines 4 and 5: this CPU's idle thread, the boot context, on the
+     * boot stack; the one thread not from the cache. idle points here.
+     * scheduler/INVARIANTS.md, "Idle thread". */
+    struct thread idle_thread;
 };
 
 #define MAX_CPUS 8
@@ -88,3 +93,4 @@ _Static_assert(__builtin_offsetof(struct ccb, id) == 0, "cpu_id reads gs:0");
 _Static_assert(__builtin_offsetof(struct ccb, wake_head) == CACHE_LINE, "remote line");
 _Static_assert(__builtin_offsetof(struct ccb, rq_lock) == 2 * CACHE_LINE, "rq line");
 _Static_assert(__builtin_offsetof(struct ccb, pin_lock) == 3 * CACHE_LINE, "pinned rq line");
+_Static_assert(__builtin_offsetof(struct ccb, idle_thread) == 4 * CACHE_LINE, "idle thread lines");

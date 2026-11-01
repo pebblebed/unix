@@ -23,6 +23,28 @@ Attached address space: the address space installed in the MMU while a
 user thread runs. A thread is attached to at most one address space; an
 address space may have any number of threads attached.
 
+Record: the `struct thread` (thread.h), whole cache lines split by
+writer. Every record but the idle threads' comes from the thread
+cache; a CPU's idle thread is the record embedded in its CCB
+(scheduler/ccb.h), the boot context on the boot stack.
+
+Unit: a record together with the turnstile it was born with and a
+kernel stack (memory_management/kstack.h). Units are made from the
+slab and the stack pool and live, when free, on the thread cache
+(thread_alloc.c), a list under the core lock tcache.
+
+Zombie: a thread that has called thread_exit and not yet been
+recycled. It is on the zombie list, a push-only list taken whole by
+the reaper, and is RUNNING until the thread switched to after its
+final switch-out publishes BLOCKED.
+
+Reaper: the kernel thread that, every REAP_TICKS, takes the zombie
+list, waits for each zombie's state to read BLOCKED, and returns its
+unit to the cache with the record zeroed.
+
+tid: a thread's number for messages, from one counter, never reused.
+The address of a record is reused when its unit is.
+
 
 Relies
 ------
@@ -32,7 +54,14 @@ at a given kernel entry point on a given stack, and can switch between
 contexts. (arch/INVARIANTS.md)
 
 Kernel stacks come from a dedicated allocator that never hands the
-same stack to two live threads. (memory_management/INVARIANTS.md)
+same stack to two live threads, and records from the slab, aligned to
+their size. (memory_management/INVARIANTS.md, "Kernel stacks", "Slab")
+
+A thread switched away from is published RUNNABLE or BLOCKED only
+after the switch has completed, by the thread switched to, so a
+thread whose state reads BLOCKED after it called thread_exit is on no
+CPU and its stack is dead. (scheduler/INVARIANTS.md, "Switches
+publish late"; proved in scheduler/loop.lean)
 
 The scheduler honours thread state and priority as stated in
 scheduler/INVARIANTS.md.
@@ -42,15 +71,30 @@ Guarantees
 ----------
 
 One stack per thread. Every thread has exactly one kernel stack, used
-by that thread alone, for its whole life. The stack is not freed until
-the thread can no longer run, which is after its final switch-out.
+by that thread alone, for its whole life: the unit's stack, laid out
+at creation (sched.c, thread_new) and returned with the unit by the
+reaper, after the final switch-out is published. The idle thread's is
+its CPU's boot stack, never freed.
 
-A thread's kernel stack never overflows into anything else. Stacks
-have a guard region, and the maximum kernel stack depth on any path is
-bounded; recursion on kernel entry paths is forbidden.
+A thread's kernel stack never overflows into anything else. The
+maximum kernel stack depth on any path is bounded; recursion on kernel
+entry paths is forbidden. The guard region below each stack is PLAN.md
+item 9 (mapped stacks); until then stacks are pool slots, KSTACK_SIZE
+apart, with no guard.
 
 Thread identity is stable. A thread's identity does not change for its
-whole life, and is not reused while any reference to it is live.
+whole life, and is not reused while any reference to it is live: a tid
+is never reused, and a record is recycled only by the reaper, after
+the thread's final switch-out has been published, which is after it
+left every run queue, wake list and turnstile chain (it exits running,
+holding no lock, with no callout armed for it: the discipline of
+thread_exit's callers). The lifetime theorem that states this over the
+programs is owed (PLAN.md, proof backlog).
+
+Creation never blocks. thread_alloc takes the core lock tcache only,
+so the idle thread may create threads at bring-up; the cache holds
+THREAD_CACHE_BOOT units from boot and is refilled from the slab only
+by a creator that is a thread with preemption and interrupts on.
 
 Attachment is explicit. A user thread's address space changes only by
 an operation in this directory that also updates the MMU on the CPU
@@ -58,4 +102,9 @@ the thread runs on. No other code switches address spaces.
 
 Exit is terminal. A thread that has exited never runs again, and its
 resources are released exactly once, after its final switch-out, by a
-thread other than itself.
+thread other than itself: thread_exit pushes the thread on the zombie
+list with interrupts masked and switches away with SCHED_BLOCK, which
+always switches (scheduler/loop.c: a non-idle blocker with nothing
+runnable switches to idle); no one wakes it, so it is never claimed
+again; the reaper alone takes the list, and recycles a zombie only
+once its state reads BLOCKED.

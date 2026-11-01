@@ -312,7 +312,7 @@ def Ctx.convert (_ : Ctx) (src dst : String) (s : String) : String :=
   if src = dst then s
   else if src = "struct ccb *" ∧ dst = "uint64_t" then s!"ccb_index({s})"
   else if src = "uint64_t" ∧ dst = "struct ccb *" then s!"ccb_at({s})"
-  else if src = "struct thread *" ∧ dst = "uint64_t" then s!"thread_index({s})"
+  else if src = "struct thread *" ∧ dst = "uint64_t" then s!"thread_tid({s})"
   else s
 
 /-- An expression where a value of C type `ty` is expected. Arithmetic

@@ -138,9 +138,9 @@ establishes is taken as an axiom by everything that runs after it.
   The turnstile's glue, around concurrency/turnstile.c (generated
     from turnstile.lean, proved in turnstile_step.lean): turnstile_prims.h's
     sched_block (mask, schedule(SCHED_BLOCK), unmask) and
-    turnstile_count; threads/thread_table.c's turnstile table and
-    turnstile_born, which gives every thread its own turnstile at
-    birth, the model's init. With them, turnstile_block enrols the
+    turnstile_count; threads/thread_alloc.c, which gives every
+    thread its own zeroed turnstile at birth, the model's init, and
+    recycles it zeroed with the thread. With them, turnstile_block enrols the
     current thread on l's turnstile and blocks with l's chain in
     ccb.block_lock, so the scheduler publishes BLOCKED and then serves
     the chain lock, and turnstile_wakeone pops the oldest enrolled
@@ -148,6 +148,33 @@ establishes is taken as an axiom by everything that runs after it.
     (turnstile_step.lean: fifos, wake_finds_blocked, ownership). These
     are the effects concurrency/adaptive.lean assumes of its two
     abstract call bodies (PLAN.md, item 7c).
+  memory_management/boot_alloc.c. The multiboot memory map's type-1
+    entries are RAM; the kernel image is [KERNEL_LMA, _kernel_end);
+    physical addresses below 1 GB are readable and writable at
+    phys_to_virt (boot/boot.S's tables). boot_mem_release frees each
+    usable page not in the image or a boot allocation exactly once,
+    on the boot CPU, after sched_init and before smp_start. The frame
+    table's storage, lock and counters (page_alloc/frame_table.c) are
+    zero until frame_init; frame_bad_free (page_alloc/frame_prims.h)
+    does not return. slab_alloc/slab.c is trusted C over frame_alloc
+    (memory_management/INVARIANTS.md); its objects are aligned to
+    their class size. memory_management/kstack.c: the stack pool is
+    carved from the boot allocator before boot_mem_release and a
+    stack is handed to at most one live thread at a time, under a
+    core lock.
+  threads/thread_alloc.c. thread_alloc returns a zeroed record (every
+    word 0 but ts, stack and tid: BLOCKED, on no queue, list or chain,
+    the initial state of thread.lean, wakelist.lean, runqueue.lean
+    and turnstile.lean) that no other CPU can name until its creator
+    publishes it, taking core locks only, and panics rather than
+    return nothing. thread_exit pushes the running thread on the
+    zombie list with interrupts masked and calls schedule(SCHED_BLOCK);
+    the reaper recycles a zombie only after loading its state as
+    BLOCKED with acquire, which (scheduler/loop.lean, late
+    publication) is after its final switch completed; the record is
+    then zeroed and cached, and its memory is touched by no one else.
+    The idle thread is the record in the CCB, written by sched_init on
+    the CPU running it before it takes interrupts.
   hal/smp.c, smp_online. Returns the number of CPUs that have reached
     ap_start, with an acquire load; it only grows. The scheduler's
     steal rounds (scheduler/loop.c, from loop.lean) are bounded by it
