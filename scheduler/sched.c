@@ -27,6 +27,7 @@
 #include "scheduler/runqueue.h"
 #include "scheduler/wakelist.h"
 #include "threads/thread.h"
+#include "concurrency/turnstile.h"
 #include "threads/thread_prims.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/ctx.h"
@@ -47,6 +48,7 @@ static struct thread *thread_alloc(void)
     uint64_t t = __atomic_fetch_add(&next_tid, 1, __ATOMIC_ACQ_REL) + 1;
     if (t > MAX_THREADS)
         panic("thread table full");
+    threads[t].ts = turnstile_born(&threads[t]);
     return &threads[t];
 }
 

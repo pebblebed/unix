@@ -58,8 +58,8 @@ build/kernel.bin: build/kernel.elf
 arch/$(ARCH)/hal/intr.c: FORCE
 	$(MAKE) -C arch/$(ARCH)/hal intr.c check
 
-concurrency/corelock.c concurrency/adaptive.c: FORCE
-	$(MAKE) -C concurrency corelock.c adaptive.c check
+concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c: FORCE
+	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c check
 
 threads/thread.c: FORCE
 	$(MAKE) -C threads thread.c check

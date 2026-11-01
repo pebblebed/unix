@@ -89,9 +89,14 @@ Map of the source tree:
                          mutual exclusion and no lost wakeups, under SC
                          and x86-TSO; adaptive_gen.lean prints adaptive.c
       adaptive.c         generated; adaptive.h, adaptive_prims.h
-      turnstile.h, turnstile.c  turnstiles: per-thread, donated to a
-                         contended lock, chained under the sleepq
-                         locks; trusted until turnstile.lean
+      turnstile.lean     turnstiles: per-thread, donated to a
+                         contended lock, swapped at the pop, guarded by
+                         the chain's sleepq lock: the invariant (a FIFO
+                         witness per lock) and its lemmas
+      turnstile_step.lean the step theorem over it, and the theorems:
+                         the FIFO, ownership and no lost wakeups under
+                         SC; turnstile_gen.lean prints turnstile.c
+      turnstile.c        generated; turnstile.h, turnstile_prims.h
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c

@@ -54,12 +54,25 @@ table in scheduler/sleepq.h; nothing takes one yet (PLAN.md,
 "Blocking across CPUs" and "Wait queues").
 
 Turnstile: the sleep queue of one contended lock, plus the lock it
-belongs to, a count of its waiters and, with lending, the inheritor.
-Every thread owns one, allocated with it; a lock has none until a
-thread blocks on it and donates its own, after which later blockers
-chain theirs on the active turnstile's free list and a woken thread
-takes one back. Active turnstiles hang off chains hashed by lock
-address, one sleepq lock per chain (PLAN.md, "Wait queues").
+belongs to, its head and tail, a count of its waiters and, with
+lending, the inheritor. Every thread owns one, allocated with it; a
+lock names its active turnstile in one word and has none until a
+thread blocks on it and donates its own; later blockers keep theirs,
+and a woken head takes the next head's turnstile, whose own becomes
+the lock's. The lock's chain, hashed from its address, names the
+sleepq lock that guards its turnstile (PLAN.md, "Wait queues").
+Proved in concurrency/turnstile.lean and turnstile_step.lean, emitted
+as turnstile.c: fifos (every lock's turnstile holds a `tnext` chain
+from its head, without repeats, of threads blocked on that lock or
+appending themselves under the chain lock; a thread is on at most one
+FIFO; read with no window open, the count is the FIFO's length and the
+tail word names its last member), ownership (turnstile ownership is
+one to one among live threads but for the swap instruction, and a
+thread's turnstile is a live thread's), active_named (a lock's
+turnstile is marked with the lock, and one no lock names is empty and
+unmarked), wake_finds_blocked and chain_exclusive, under SC. The TSO
+form is open: the FIFO's words are plain stores under the chain lock,
+outside the all-RMW reduction.
 
 Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
 thread that finds it held spins while the holder is running on some
@@ -239,7 +252,10 @@ fast path reads is set while anyone is enrolled) and blocked_enrolled
 the turnstile abstracted to an enrolment word per thread and a waiter
 count per lock, the pop to a pick of some enrolled thread, and the
 scheduler's block path to "publish BLOCKED, then serve the chain
-lock". Progress
+lock". turnstile.lean discharges the turnstile side of that
+abstraction: its wake_finds_blocked says the waker at its CAS holds
+the popped thread BLOCKED and asleep on its CPU, and fifos that the
+pop took the FIFO's head. Progress
 follows in prose there and is in the proof backlog. Condition
 variables, when they arrive, wait through the same turnstile.
 

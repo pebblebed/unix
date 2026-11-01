@@ -157,7 +157,7 @@ def tsBlock : Stmt :=
           (.seq (.prim "pause") (.load "st2" (stateOf (.var "self")))))
         (.xchg "_" (stateOf (.var "self")) (.lit RUNNING))))))))
 
-/-- `more = turnstile_wakeone(l, b)`, abstracted: find a thread
+/-- `more = turnstile_wakeone(l)`, abstracted: find a thread
 enrolled on `l`, un-enrol it, wake it (BLOCKED -> WAKING), and report
 whether another remains. -/
 def tsWake : Stmt :=
@@ -200,7 +200,7 @@ def release : Stmt :=
   (.seq (.ite (.eq (.var "w") (.lit 0)) .ret .skip)
   (.seq chainOf
   (.seq chainAcquire
-  (.seq (.call "more = turnstile_wakeone(l, b)" tsWake)
+  (.seq (.call "more = turnstile_wakeone(l)" tsWake)
   (.seq (.ite (.eq (.var "more") (.lit 0)) (.xchg "_" (waitersOf (.var "l")) (.lit 0)) .skip)
         chainRelease)))))))
 

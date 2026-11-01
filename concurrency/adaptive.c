@@ -60,7 +60,7 @@ void adaptive_release(struct adaptive *l)
     }
     b = adaptive_chain(l);
     corelock_acquire(SQ_LOCK(b));
-    more = turnstile_wakeone(l, b);
+    more = turnstile_wakeone(l);
     if (more == 0) {
         (void)__atomic_exchange_n(&l->waiters, 0, __ATOMIC_ACQ_REL);
     }

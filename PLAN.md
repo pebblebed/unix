@@ -21,10 +21,14 @@ reduction applied to the core lock and to the adaptive lock. The
 adaptive lock is emitted (concurrency/adaptive.c, 2026-10-31) with
 mutual exclusion and no lost wakeups proved under SC and TSO, the
 turnstile call-refined to a membership word and a count; the
-turnstile itself is trusted C until turnstile.lean. NEXT: item 7c's
-turnstile.lean, then item 8 (memory), whose frame allocator is the
-first user of the adaptive lock; 7b (inline the run queue and wake
-list into the loop proof) stays open.
+turnstile is emitted too (concurrency/turnstile.c, 2026-10-31) with
+its FIFO, ownership and no-lost-wakeup theorems under SC, its TSO
+form open (plain stores under the chain lock, outside the all-RMW
+reduction). NEXT: 7d (procedure specifications in the model, so a
+client steps over a proved procedure as one instruction), then item 8
+(memory), whose frame allocator is the first user of the adaptive
+lock; 7b (inline the run queue and wake list into the loop proof)
+stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -358,20 +362,24 @@ Layer cycle. OPEN: files and vm call each other (page cache versus
 backing store). The ranking needs the pager interface split so one
 direction holds no lock. Settled before files/ or vm/ take a lock.
 
-Wait queues. DECIDED (2026-10-29): turnstiles (Solaris). Every
-thread owns one turnstile, allocated with it; a lock has no queue
-storage. The first thread to block on a lock donates its turnstile to
-the lock, later blockers chain theirs on the active one's free list,
-and a woken thread takes one back, so the active turnstiles are
-exactly the contended locks. Active turnstiles hang off a table of
-chains hashed by lock address; each chain's lock is a sleepq lock,
-the one held across the switch ("Blocking across CPUs"). A blocker
-takes the chain lock, re-tests the lock word, inserts itself on the
-turnstile's sleep queue, records the chain in ccb.block_lock and
-switches; a waker takes the chain lock, pops, wakes, and hands a
-turnstile back. The turnstile records the lock, a count of waiters
-and, when lending arrives, the inheritor; its sleep queue is FIFO now
-and priority-ordered then. The adaptive lock word is the owner's id
+Wait queues. DECIDED (2026-10-29, amended 2026-10-31): turnstiles
+(Solaris). Every thread owns one turnstile, allocated with it; a lock
+has no queue storage beyond one word naming its active turnstile (0
+uncontended). The first thread to block on a lock donates its
+turnstile to the lock; later blockers keep theirs; a woken head takes
+the next head's turnstile and the next head's becomes the lock's, so
+every thread leaves with one and the active turnstiles are exactly
+the contended locks. The lock's chain, hashed from its address, names
+the sleepq lock that guards its turnstile, the one held across the
+switch ("Blocking across CPUs"); there is no chain list and no free
+list, both of them walks the 2026-10-29 text had and the proof would
+have paid for (block and wakeone are O(1)). A blocker takes the chain
+lock, re-tests the lock word, appends itself to the turnstile's FIFO,
+records the chain in ccb.block_lock and switches; a waker takes the
+chain lock, pops the head, swaps turnstiles and wakes it. The
+turnstile records the lock, head, tail, a count of waiters and, when
+lending arrives, the inheritor; its sleep queue is FIFO now and
+priority-ordered then. The adaptive lock word is the owner's id
 with a waiters bit: set under the chain lock by a blocker before its
 re-test, read by the releaser's fast path, cleared under the chain
 lock by the waker when the count reaches 0. Rejected: a wait queue
@@ -612,11 +620,48 @@ needs them.
       Progress (every blocked thread is eventually woken) is argued in
       prose there; the proof backlog has it. Exercised at boot by the
       busy threads under preemption (harness: "adaptive lock blocks
-      and wakes"). Turnstiles NEXT: concurrency/turnstile.lean, the
-      structure under the chain lock (per-thread turnstiles donated to
-      the lock, chains, the FIFO, a thread on at most one), replacing
-      the trusted turnstile.c. Priority order on the queue and lending
-      come with the first lock that needs them.
+      and wakes"). Turnstiles DONE 2026-10-31: concurrency/turnstile.lean
+      and turnstile_step.lean, emitted as turnstile.c. Per-thread
+      turnstiles donated to a contended lock, swapped at the pop so
+      every thread leaves with one, the FIFO (head, tail, tnext, count)
+      under the chain lock. Proved for any number of CPUs: fifos (every
+      lock's turnstile holds a tnext chain from its head, without
+      repeats, of threads blocked on that lock or appending themselves
+      under the chain lock; a thread is on at most one FIFO; read with
+      no window open, the count is the FIFO's length and the tail word
+      its last member), ownership (one to one among live threads but
+      for the swap instruction; a thread's turnstile is a live
+      thread's), active_named (a lock's turnstile is marked with the
+      lock; one no lock names is empty and unmarked), wake_finds_blocked
+      and chain_exclusive. Under SC only: the FIFO's words are plain
+      stores under the chain lock, outside the all-RMW reduction, and
+      the lemma that a locked RMW (the chain serve, the wake CAS)
+      drains the store buffer is in the proof backlog (model/TSO.lean).
+      The invariant is a per-pc structure (CpuOK) plus an existential
+      FIFO witness per lock (ListsOK) with named windows (tailStale,
+      cntLow, cntHigh, emptyWin, donorWin, sobjWin, swapWin) for the
+      instructions during which a word lags the structure. Priority
+      order on the queue and lending come with the first lock that
+      needs them.
+  7d  Procedure specifications. Today a proof single-steps every
+      instruction of every procedure its program calls, and across
+      CPUs it is compositional only through the per-CPU congruence
+      lemma (CpuOK.congr), a rely/guarantee lemma in disguise. The
+      scheduler loop already uses the client side of something
+      better: sched_pick, sched_enqueue_home and wakelist_drain appear
+      in loop.lean as abstract atomic bodies, with the link to the
+      callees' own proofs argued in prose. Make it a theorem: a
+      procedure gets a specification (precondition, guarantee, the
+      shared-word moves its body may make, postcondition), proved
+      once from its own step theorem; a linking lemma says a program
+      that calls it refines the program with one abstract step,
+      provided the caller's invariant is stable under the guarantee;
+      clients then prove against the abstract step. First client:
+      the frame allocator takes adaptive_acquire as "become the
+      holder" plus mutual_exclusion, not forty pcs of lock protocol.
+      Model work in model/; also a frame rule for the per-pc closer,
+      so a clause whose range excludes the new pc or whose words the
+      instruction leaves alone closes in one step.
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
   9   Virtual memory and shootdown. Address spaces as memory objects

@@ -38,10 +38,9 @@ What builds what
 
     make                      -> build/kernel.bin (and kernel.elf)
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
-      concurrency/Makefile      proves corelock.lean and adaptive.lean,
-                                emits+checks corelock.c and adaptive.c
-                                (turnstile.c is trusted until
-                                turnstile.lean)
+      concurrency/Makefile      proves corelock.lean, adaptive.lean and
+                                turnstile.lean, emits+checks corelock.c,
+                                adaptive.c and turnstile.c
       threads/Makefile          proves thread.lean, emits+checks thread.c
       scheduler/Makefile        proves wakelist.lean, runqueue.lean and
                                 loop.lean, emits+checks wakelist.c,
@@ -283,6 +282,28 @@ Lean
 - `subst hck` with `hck : c = k` eliminates `k`; a macro that names `k`
   (`k_ok`, `cpuok_closer`) then fails with an unknown identifier. Use
   `rw [hck]` and keep `k`.
+- A role or window defined by a pc range must be entered only by
+  falling into it: a jump into the middle of a range (turnstile.lean's
+  18 -> 23 skips the donation but lands in `donating`'s range, 27 -> 30
+  lands at the tail store without a link) or a branch that closes a
+  window (25 -> 28 leaves `emptyWin` on a non-empty FIFO) breaks the
+  iff-shaped `rolesWithin` that the generic step lemma needs, and the
+  pc gets a special lemma (skipDonate, notFirst) or a witness passed
+  to the generic one (`h27`). Check every `br` and `jmp` target against
+  the role table before the step theorem.
+- The generic CpuOK closer ends in `simp_all`, which does not
+  terminate on some pcs (turnstile.lean: 4, 5, 18, 19, 45, 46, 52, 63;
+  the recursion-depth error is the symptom, raising the limit turns it
+  into a heartbeat timeout). For those, `ts_local_man` / `ts_branch_man`
+  discharge every obligation of `Inv.local` but CpuOK, `cpuok_ranges`
+  closes the clauses whose pc range excludes the new pc, and the few
+  live clauses are proved by name (`case wNone => ...`). A clause the
+  range closer also discharges from context makes `case` fail with
+  "tag not found": drop the line.
+- A named synthetic hole (`refine f ?hok ...`) that a later tactic in
+  the same proof fills, rather than a `case hok =>` block, clashes with
+  the next `?hok` in that proof ("synthetic hole has already been
+  defined"). Leave the goal a plain `?_` when the caller will close it.
 - A clause about another thread's word is only stable while that
   thread cannot run: after the wake CAS the popped thread may run and
   enrol on another lock before the waker's next instruction, so
@@ -307,7 +328,9 @@ Lean
   closers. Keep a step theorem in pc windows (`pc_cases e : lo .. hi
   with hp`, one theorem each) so a window's proof is released when it
   is done, and leave `Elab.async` on (a window elaborated synchronously
-  used twice the memory of the async task).
+  used twice the memory of the async task). turnstile.lean, with its
+  FIFO witness and 68 pcs, builds in about 16 s and its step theorem in
+  about 40 s.
 - Changing a proved program renumbers every pc in its invariant. Align
   the old and new listings, map each clause's range by hand once
   (ranges keep their meaning across inserted instructions), name the
