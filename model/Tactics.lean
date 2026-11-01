@@ -18,6 +18,11 @@ is specific to its protocol.
 * `forall_upd`, `exists_upd`, `pair_upd`, `local_other`: the four
   ways a per-CPU clause survives one CPU changing, without the
   `by_cases c = k` that every module used to write by hand.
+* `range_closer [roles, ...]` closes, in a `constructor`ed per-pc
+  structure, every clause whose pc range excludes the new pc: the
+  frame half of a step that the closers used to re-prove clause by
+  clause (PLAN.md, item 7d). What remains are the clauses the
+  instruction can affect, proved by name.
 -/
 
 namespace Model
@@ -124,5 +129,13 @@ macro "step_halted " prog:ident progEq:ident h:ident e:term : tactic =>
   `(tactic| (have hnone : ($prog)[$e]? = none := by
                rw [$progEq:ident]; apply List.getElem?_eq_none; simp; omega
              simp only [step, hnone]; exact $h))
+
+/-- `range_closer [defs, ...]`: after `constructor` on a per-pc
+structure, discharge every clause whose hypothesis is a pc range the
+new pc is outside of. `defs` are the module's role predicates, unfolded
+so that `omega` sees the ranges. A clause that survives is one the pc
+is inside; prove it by `case name => ...`. -/
+macro "range_closer " "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| all_goals (try (intro hh; (try simp only [$ls,*] at hh) <;> omega)))
 
 end Model

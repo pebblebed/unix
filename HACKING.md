@@ -128,6 +128,25 @@ and scheduler/runqueue.lean. The recipe:
    re-proves its invariant for them; the printer emits the C call.
    The module says in its docstring that the call text names the
    function whose body is the inlined statement (runqueue.lean).
+9. Or, for a procedure that has a specification, prove against the
+   specification and transfer (model/Refine.lean; the adaptive lock's
+   is concurrency/adaptive_spec.lean, which is also the worked
+   example). Write the client statement once, parameterised by the
+   bodies it calls; `progC := compile (client realBody) 0` is what
+   the C has, `progA := compile (client absBody) 0` is what you prove
+   against. Give an `RMap`: the kept words (yours plus the interface
+   words the specification names), the kept locals (yours plus the
+   specification's), and the pc map, a table built from the bodies'
+   relative maps (`acquireMap`, `releaseMap`) shifted to where the
+   bodies land; `#eval progEqSource` on both programs to see the
+   pcs. `simOK rmap progC progA = true` and `respects rmap progA =
+   true` are `by decide` (a failing pc is where the table or the kept
+   sets are wrong). Then `Reach_refines` plus `refines_pc`,
+   `refines_local` and `refines_word` turn the abstract theorem into
+   the concrete one. Your locals must not collide with the bodies'
+   private locals (listed in the spec module); what the projection
+   drops, the client cannot see or assume. Safety transfers; liveness
+   does not.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C
@@ -304,6 +323,15 @@ Lean
   the same proof fills, rather than a `case hok =>` block, clashes with
   the next `?hok` in that proof ("synthetic hole has already been
   defined"). Leave the goal a plain `?_` when the caller will close it.
+- After `constructor` on a per-pc structure, model/Tactics.lean's
+  `range_closer [roles...]` closes every clause whose pc range the new
+  pc is outside of; the survivors are proved by `case name => ...`. A
+  survivor the range closer also happens to discharge from context
+  makes its `case` fail with "tag not found": drop the line.
+- A term-mode `by` block inside `exact`/`refine` that fails is
+  recovered with a logged error, not thrown, so `first | exact f (by
+  simp) | ...` does not fall through on it. Write `refine f ?_ <;>
+  (simp; done)` when the alternative must fail cleanly.
 - A clause about another thread's word is only stable while that
   thread cannot run: after the wake CAS the popped thread may run and
   enrol on another lock before the waker's next instruction, so

@@ -83,7 +83,13 @@ only by a thread: the owner word is the holder's thread id and
 THREAD_NONE is "free" (threads/thread.h: ids are 1..MAX_THREADS), so
 a caller before the scheduler is up, whose ccb.current is still
 THREAD_NONE, would take the lock and leave it looking free. adaptive.lean assumes
-it (every CPU's thread is cpu + 1); the C relies on it.
+it (every CPU's thread is cpu + 1); the C relies on it. To a client's
+proof the lock is its specification (concurrency/adaptive_spec.lean):
+acquire is a CAS loop on the owner word, release the exchange to
+THREAD_NONE, and the lock's other words are private to it; a client
+that inlines the real bodies proves against the specification and
+transfers by model/Refine.lean, so mutual exclusion of its critical
+sections is its own eighteen-instruction theorem, not the lock's.
 
 Condition variable: a wait queue paired, at every use, with one
 adaptive lock. Waiting releases the lock and blocks atomically with

@@ -24,11 +24,12 @@ turnstile call-refined to a membership word and a count; the
 turnstile is emitted too (concurrency/turnstile.c, 2026-10-31) with
 its FIFO, ownership and no-lost-wakeup theorems under SC, its TSO
 form open (plain stores under the chain lock, outside the all-RMW
-reduction). NEXT: 7d (procedure specifications in the model, so a
-client steps over a proved procedure as one instruction), then item 8
-(memory), whose frame allocator is the first user of the adaptive
-lock; 7b (inline the run queue and wake list into the loop proof)
-stays open.
+reduction). Procedure specifications are in (model/Refine.lean,
+2026-10-31): a client proves against a procedure's abstract body and
+reads the result off the program with the real body inlined, the
+link a `decide`. NEXT: item 8 (memory), whose frame allocator is the
+first real client of the adaptive lock's specification; 7b (inline
+the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -643,25 +644,39 @@ needs them.
       instructions during which a word lags the structure. Priority
       order on the queue and lending come with the first lock that
       needs them.
-  7d  Procedure specifications. Today a proof single-steps every
-      instruction of every procedure its program calls, and across
-      CPUs it is compositional only through the per-CPU congruence
-      lemma (CpuOK.congr), a rely/guarantee lemma in disguise. The
-      scheduler loop already uses the client side of something
-      better: sched_pick, sched_enqueue_home and wakelist_drain appear
-      in loop.lean as abstract atomic bodies, with the link to the
-      callees' own proofs argued in prose. Make it a theorem: a
-      procedure gets a specification (precondition, guarantee, the
-      shared-word moves its body may make, postcondition), proved
-      once from its own step theorem; a linking lemma says a program
-      that calls it refines the program with one abstract step,
-      provided the caller's invariant is stable under the guarantee;
-      clients then prove against the abstract step. First client:
-      the frame allocator takes adaptive_acquire as "become the
-      holder" plus mutual_exclusion, not forty pcs of lock protocol.
-      Model work in model/; also a frame rule for the per-pc closer,
-      so a clause whose range excludes the new pc or whose words the
-      instruction leaves alone closes in one step.
+  7d  Procedure specifications. DONE 2026-10-31, by a different
+      mechanism than first planned. Planned: a specification as
+      precondition, guarantee and postcondition proved from the
+      procedure's own step theorem, and a linking lemma under
+      stability of the caller's invariant. DECIDED: stutter
+      refinement by projection (model/Refine.lean). A procedure's
+      specification is an abstract body over its interface words
+      (adaptive_acquire: a CAS loop on the owner word;
+      adaptive_release: the exchange to THREAD_NONE), plus the pc map
+      of its real body. A client writes its program once and compiles
+      it twice, with the real bodies (as the C has them) and with the
+      abstract ones; `Reach_refines` says every state of the concrete
+      program projects to a state of the abstract one, where the
+      projection keeps the client's words and locals and the
+      interface words and drops the procedure's private ones. The
+      link is checked instruction by instruction by `decide` (each
+      concrete instruction stutters or matches), not proved per
+      procedure, and needs none of the procedure's own invariant:
+      safety properties of the client transfer because the real body
+      touches the interface words only where the abstract one does.
+      Liveness does not transfer (a stutter may last forever), which
+      is what the procedure's own theorems are for. First client:
+      concurrency/adaptive_spec.lean's counter under the lock, whose
+      mutual exclusion is proved against eighteen abstract
+      instructions and read off seventy-nine concrete ones; the frame
+      allocator (item 8) is the first real one. Why not the planned
+      triples: they need a relocation of the procedure's proof into
+      the client's program and a stability proof per client, where the
+      projection needs neither; the price is that the interface words
+      stay visible in the client's model, which for a lock is what the
+      client wants to reason about anyway. The frame half of the
+      per-pc closer is model/Tactics.lean's `range_closer`; the word
+      half remains each module's congruence lemma.
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
   9   Virtual memory and shootdown. Address spaces as memory objects

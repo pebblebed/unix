@@ -9,14 +9,14 @@ GEN  := $(ROOT)/.lake/build/bin/corelock_gen
 AGEN := $(ROOT)/.lake/build/bin/adaptive_gen
 TGEN := $(ROOT)/.lake/build/bin/turnstile_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \
-         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+         $(ROOT)/model/Refine.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 all: corelock.o adaptive.o turnstile.o
 
 $(GEN): corelock.lean corelock_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build corelock_gen
 
-$(AGEN): adaptive.lean adaptive_gen.lean corelock.lean $(MODEL)
+$(AGEN): adaptive.lean adaptive_step.lean adaptive_spec.lean adaptive_gen.lean corelock.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build adaptive_gen
 
 corelock.c: $(GEN)

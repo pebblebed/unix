@@ -50,7 +50,11 @@ Map of the source tree:
                          interleaving semantics, invariant method),
                          TSO.lean (x86 store-buffer semantics; the
                          store-buffering litmus), Chain.lean (linked
-                         lists over a link word)
+                         lists over a link word), Refine.lean
+                         (procedure specifications: a client proves
+                         against an abstract body and reads the result
+                         off the program with the real body inlined),
+                         Tactics.lean (the step-theorem machinery)
    arch/
       INVARIANTS.md      the HAL contract every architecture meets
       x86_64/
@@ -88,6 +92,9 @@ Map of the source tree:
       adaptive_step.lean the step theorem over it, and the theorems:
                          mutual exclusion and no lost wakeups, under SC
                          and x86-TSO; adaptive_gen.lean prints adaptive.c
+      adaptive_spec.lean the lock to its clients: abstract acquire and
+                         release bodies, the real bodies' pc maps, and
+                         a first client proved by refinement
       adaptive.c         generated; adaptive.h, adaptive_prims.h
       turnstile.lean     turnstiles: per-thread, donated to a
                          contended lock, swapped at the pop, guarded by

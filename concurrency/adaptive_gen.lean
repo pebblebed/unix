@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import concurrency.adaptive_step
+import concurrency.adaptive_spec
 
 /-! The printer's entry point for concurrency/adaptive.c, kept apart
 from the module so that it can be imported. It imports the step module
