@@ -11,7 +11,7 @@ roots = ["arch.x86_64.hal.intr"]
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Sem", "model.Chain", "model.TSO", "model.Tactics", "model.Refine"]
+roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.Tactics", "model.Refine"]
 
 [[lean_lib]]
 name = "concurrency"
@@ -36,7 +36,7 @@ roots = ["threads.thread", "threads.thread_gen"]
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist", "scheduler.runqueue", "scheduler.loop", "scheduler.loop_gen"]
+roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_step", "scheduler.loop_gen"]
 
 [[lean_lib]]
 name = "time"
@@ -76,12 +76,12 @@ root = "threads.thread_gen"
 [[lean_exe]]
 name = "wakelist_gen"
 srcDir = "."
-root = "scheduler.wakelist"
+root = "scheduler.wakelist_gen"
 
 [[lean_exe]]
 name = "runqueue_gen"
 srcDir = "."
-root = "scheduler.runqueue"
+root = "scheduler.runqueue_gen"
 
 [[lean_exe]]
 name = "loop_gen"

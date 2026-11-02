@@ -8,18 +8,18 @@ include $(ROOT)/mk/flags.mk
 WAKE_GEN := $(ROOT)/.lake/build/bin/wakelist_gen
 RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
-MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
+MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
             $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 all: wakelist.o runqueue.o loop.o
 
-$(WAKE_GEN): wakelist.lean $(MODEL)
+$(WAKE_GEN): wakelist.lean wakelist_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build wakelist_gen
 
-$(RQ_GEN): runqueue.lean $(ROOT)/concurrency/corelock.lean $(MODEL)
+$(RQ_GEN): runqueue.lean runqueue_gen.lean $(ROOT)/concurrency/corelock.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build runqueue_gen
 
-$(LOOP_GEN): loop.lean loop_gen.lean $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(MODEL)
+$(LOOP_GEN): loop.lean loop_step.lean loop_gen.lean $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build loop_gen
 
 wakelist.c: $(WAKE_GEN)

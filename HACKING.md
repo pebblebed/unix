@@ -43,7 +43,7 @@ What builds what
                                 adaptive.c and turnstile.c
       threads/Makefile          proves thread.lean, emits+checks thread.c
       scheduler/Makefile        proves wakelist.lean, runqueue.lean and
-                                loop.lean, emits+checks wakelist.c,
+                                loop.lean with loop_step.lean, emits+checks wakelist.c,
                                 runqueue.c and loop.c (schedule and
                                 sched_finish; sched.c is trusted glue)
       time/Makefile             proves handoff.lean, emits+checks handoff.c
@@ -56,6 +56,49 @@ What builds what
 A theorem that fails stops the build before any C is compiled. A
 hand edit to a generated .c fails its `check` target. `lake build`
 alone type-checks all Lean; the lakefile lists every module.
+
+
+Build times
+-----------
+
+Lake caches per module: each .lean becomes an .olean, and a module is
+re-elaborated only when its own text or a module it imports changed.
+Within a module there is no incrementality: one changed line
+re-checks the whole file. So the cost of a change is the sum of the
+modules downstream of it, and the files that matter are the slow
+ones (a full rebuild on 2026-11-01, seconds):
+
+    scheduler/loop_step         361   (inv_step over 119 instructions)
+    concurrency/turnstile_step   38
+    scheduler/loop               17   (model, invariant, lemmas)
+    memory_management/.../frame  35
+    concurrency/turnstile        21
+    concurrency/adaptive_step    14
+    scheduler/runqueue           10
+    everything else together    <15
+
+Rules that follow:
+
+- A proof module imports model.Lang, model.Sem and the proof modules
+  it builds on, never model.Print. The printer's `Ctx`, `Fn`s, header
+  and `main` live in the module's `*_gen.lean`, which imports
+  model.Print and the step module. An edit to the printer then
+  rebuilds the generators alone; an edit to Lang.lean or Sem.lean
+  still rebuilds everything, so change them rarely and deliberately.
+- Keep slow files stable: put new theorems in a new module that
+  imports the slow one (as turnstile_step.lean sits on
+  turnstile.lean and loop_step.lean on loop.lean), so iterating on
+  the new theorem never re-elaborates the old proof. Split a module
+  when its step theorem and its lemmas are both slow, so an edit to
+  one half re-checks that half only; Lake builds independent modules
+  in parallel.
+- While iterating on one module, build it directly from the root:
+
+      ~/.elan/bin/lake build scheduler.loop_step
+
+  `make` is for the end: it runs every directory's `lake build`,
+  the emit-and-check of each generated .c and the C compile. Both
+  use the same cache, so nothing is proved twice.
 
 
 The shape of a proved module
@@ -121,12 +164,15 @@ and scheduler/runqueue.lean. The recipe:
    records name, params, return (`returns` for a bool, `retVal` for a
    value), `extraLocals` (assigned by a call's text) and `ghost`
    (proof-only locals, declared unused); `main` prints `emit ...`.
-   Add a lean_lib root and a lean_exe to lakefile.toml, a Makefile
-   next to the module (copy concurrency/Makefile), and the objects
-   plus a FORCE rule to the root Makefile. A module that other
-   modules import keeps `main` in a `*_gen.lean` beside it
-   (concurrency/corelock_gen.lean, threads/thread_gen.lean,
-   scheduler/loop_gen.lean), since two `main`s cannot meet.
+   The `Ctx`, the `Fn`s, the header and `main` go in the module's
+   `*_gen.lean` (concurrency/corelock_gen.lean, threads/thread_gen.lean,
+   scheduler/loop_gen.lean), which imports model.Print and the proof
+   module, or its step module where there is one, so the C is never
+   emitted from a failed proof; the proof module itself never imports
+   model.Print ("Build times"). Add the module and its _gen to a
+   lean_lib's roots and a lean_exe to lakefile.toml, a Makefile next
+   to the module (copy concurrency/Makefile), and the objects plus a
+   FORCE rule to the root Makefile.
 8. To take a proved lock inside a proved module, inline its program
    with `call`: the proof sees the lock's instructions at new pcs and
    re-proves its invariant for them; the printer emits the C call.

@@ -8,7 +8,7 @@ include $(ROOT)/mk/flags.mk
 GEN  := $(ROOT)/.lake/build/bin/corelock_gen
 AGEN := $(ROOT)/.lake/build/bin/adaptive_gen
 TGEN := $(ROOT)/.lake/build/bin/turnstile_gen
-MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \
+MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 all: corelock.o adaptive.o turnstile.o

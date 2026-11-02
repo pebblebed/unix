@@ -360,25 +360,4 @@ theorem mutual_exclusion_tso (n : Nat) {s : SysT n} (h : ReachT prog (initT n) s
 /-- info: 'Concurrency.CoreLock.mutual_exclusion_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms mutual_exclusion_tso
 
-/-! ## Emitting C -/
-
-def ctx : Ctx where
-  global := fun g => s!"l->{g}"
-  prim   := fun p => s!"{p}()"
-
-def acquireFn : Fn := { name := "corelock_acquire", params := "struct corelock *l", body := acquire1 }
-def serveFn : Fn := { name := "corelock_serve", params := "struct corelock *l", body := serve1 }
-def releaseFn : Fn := { name := "corelock_release", params := "struct corelock *l", body := release1 }
-
-def header : String :=
-"/* Copyright 2026 Pebblebed Management Company, LLC.
- * Generated from concurrency/corelock.lean by `lake build corelock_gen`.
- * Do not edit. The Lean file holds the model, the mutual-exclusion
- * proof, and the printer that produced this text.
- */
-#include <stdint.h>
-#include \"concurrency/corelock.h\"
-#include \"concurrency/corelock_prims.h\"
-"
-
 end Concurrency.CoreLock

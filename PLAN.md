@@ -607,15 +607,46 @@ needs them.
       glue that remains (ids, idle, creation, stub wake, entry points,
       tick). model/Lang.lean gained `ghost` (proof-only statements),
       `sym` (named constants) and `mod` for it.
-  7b  Inline the proved modules into the loop proof: replace the three
-      abstract call bodies by runqueue.lean's and wakelist.lean's
-      programs (and model the wake list as a list, not an arrival), so
-      one invariant covers queue, list and loop, as runqueue.lean
-      inlines the core lock. The generated C does not change. Costly
-      (the run queue's invariant inside the loop's); do it when the
-      composition argument in prose stops being enough, or with the
-      first adaptive lock, which inlines the sleep-queue lock's
-      protocol into the block path anyway.
+  7b  Close the composition gap in the loop proof. OPEN. loop.lean
+      treats sched_pick, sched_enqueue_home and wakelist_drain as
+      calls with abstract bodies and proves the loop against those
+      effects; the real bodies are proved on their own in
+      runqueue.lean and wakelist.lean, and the argument that the two
+      sides agree is prose in scheduler/INVARIANTS.md. 7b replaces
+      the prose by a theorem, so one result covers queue, list and
+      loop; the emitted C does not change.
+      FOUND 2026-11-01, on attempting it: the abstractions are data
+      abstractions, not stutters, so model/Refine.lean does not apply
+      and the "a decide per call" route is not available. The
+      abstract pick chooses a thread and a queue and reads a
+      membership word `inq[t] = q + 1`; the real pick walks FIFO
+      heads and links under a core lock and has no such word. The
+      abstract drain performs each arrival's wake CAS and ctxinit
+      locally; the real one walks a list another CPU pushed. The
+      abstract enqueue writes `inq`; the real one writes heads, tails
+      and links. Refine.lean relates programs by projection (drop
+      private words, keep the rest, match the same instruction), and
+      no projection of a FIFO is a membership word. Two honest
+      routes remain. (a) Inline the real bodies into the loop's
+      program and carry the FIFO and list invariants inside the
+      loop's: one invariant over about 190 instructions, the cost of
+      runqueue.lean and loop.lean together (both are thousands of
+      lines), a milestone, not a sidequest. (b') Extend Refine.lean
+      from projections to abstraction functions (a forward
+      simulation: a concrete step stutters when the abstraction of
+      the store is unchanged, matches when the abstract instruction
+      takes the abstraction of the store to the abstraction of the
+      result, with the choose value existential); the per-instruction
+      obligations are then semantic, discharged against an invariant
+      of the concrete program, and the FIFO half of that invariant is
+      runqueue.lean's, re-established at the loop's pcs. (b') saves
+      re-proving the loop's invariant and keeps runqueue.lean's
+      lemmas, but is a new framework plus a re-instantiation, not a
+      finite check. Decision deferred: schedule 7b as its own item
+      once vm (item 9) shows whether the cross-call protocol needs
+      the same abstraction-function machinery, in which case (b') pays
+      twice. Until then the composition stands on the state word, as
+      the three docstrings argue.
   7c  Adaptive lock and turnstiles. Lock DONE 2026-10-31:
       concurrency/adaptive.lean and adaptive_step.lean, emitted as
       adaptive.c. Owner word by CAS, a waiters flag, spin while the

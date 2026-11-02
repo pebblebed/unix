@@ -46,7 +46,8 @@ Map of the source tree:
    lakefile.toml         the Lean 4 package; see "Models and proofs"
    lean-toolchain
    model/                the shared C subset: Lang.lean (syntax,
-                         flat form, printer), Sem.lean (n-CPU SC
+                         flat form), Print.lean (the printer; only
+                         the *_gen.lean files import it), Sem.lean (n-CPU SC
                          interleaving semantics, invariant method),
                          TSO.lean (x86 store-buffer semantics; the
                          store-buffering litmus), Chain.lean (linked
@@ -119,8 +120,10 @@ Map of the source tree:
                          continuation's thread is not RUNNING-owned
                          twice, that current names a RUNNING thread,
                          that preemption is off at the switch and
-                         that idle is RUNNING and never queued;
-                         printer for loop.c (loop_gen.lean)
+                         that idle is RUNNING and never queued:
+                         the model, the invariant and its lemmas
+      loop_step.lean     the step theorem over it and those theorems;
+                         loop_gen.lean prints loop.c
       loop.c             generated: schedule and sched_finish, the
                          loop as the C; loop_prims.h
       sched.c            the trusted glue around the loop: the idle
@@ -132,13 +135,14 @@ Map of the source tree:
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list
                          and every push is drained once; printer
-      wakelist.c         generated; wakelist.h, wakelist_prims.h
+      wakelist.c         generated (wakelist_gen.lean); wakelist.h,
+                         wakelist_prims.h
       runqueue.lean      per-CPU FIFOs per priority under the core
                          lock, inlined by `call`; proofs of
                          separation, RUNNABLE = on a FIFO, best-first
                          pop, and the section bound; printer
-      runqueue.c         generated; runqueue.h, runqueue_prims.h,
-                         runqueue_table.c
+      runqueue.c         generated (runqueue_gen.lean); runqueue.h,
+                         runqueue_prims.h
    proc/                 clone, thread groups, exec and binfmts
    syscall/              dispatch, argument checking, Linux ABI target
    time/                 tick, callouts, clocks; arch-independent half

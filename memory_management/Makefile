@@ -6,7 +6,7 @@ ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
 FGEN  := $(ROOT)/.lake/build/bin/frame_gen
-MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
+MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
