@@ -34,9 +34,14 @@ lock's specification (one owner per frame, freed once, the count is
 the list), with a slab over it. Threads are dynamic (8b, 2026-11-01):
 records from the slab through a cache that never blocks, exit and a
 reaper, one static idle thread per CPU in its CCB; stacks come from a
-boot-time pool until vm maps them with guard pages. NEXT: item 9
-(virtual memory and shootdown, now including kernel stacks); 7b
-(inline the run queue and wake list into the loop proof) stays open.
+boot-time pool until vm maps them with guard pages. Item 9 has begun,
+theory first (2026-11-02): vm/tlb.lean is the generalized-TLB machine
+(paging-structure caches included) with the shootdown protocol and
+its theorem that a page an unmap frees is in no TLB and no table; the
+HAL's three TLB primitives as trusted x86_64 C, the cross-call
+facility and the proven arch-independent vm code come next, in that
+order. 7b (inline the run queue and wake list into the loop proof)
+stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -89,6 +94,8 @@ bound on the program, not on the kernel.
   Slab (kmalloc, kfree)                      memory_management   C, trusted
   Kernel stack pool (item 9: mapped stacks   memory_management   C, trusted
     with guard pages)
+  Generalized TLB model and the shootdown    vm                  Lean, proof only
+    protocol (tlb.lean)
   Thread cache, exit and the reaper          threads             C, trusted
   Core lock (ticket spin, preempt off)       concurrency         Lean-emitted
   Wake list (push-only, drain-all)           scheduler           Lean-emitted
@@ -473,6 +480,29 @@ cleared; batching is the same rule over a list. Per-page versus full
 flush threshold: deferred, default full above a small count. vm/ and
 memory_management/ owe their first INVARIANTS.md for the set, the
 spurious-fault tolerance, and the ownership transfer point.
+DECIDED (2026-11-02), after the model was written (vm/tlb.lean,
+vm/INVARIANTS.md): (1) the model is of generalized TLBs, leaf and
+paging-structure entries alike, per CPU, as the set of pairs the CPU
+may hold; the hardware rule is that a CPU may derive any pair by
+walking from the root it has loaded or from a pair it already holds,
+so freeing a page-table page is proved by the same protocol as
+freeing a mapped frame. (2) The HAL interface is three primitives
+specified on that set, not on instructions: tlb_flush_local(path),
+space_switch (join the set, then load), and the cross-call of a flush
+to a CPU set; x86 implements them with INVLPG, MOV CR3 and IPIs, and
+another architecture with its own (a broadcast TLBI and DSB, an
+SFENCE.VMA with a remote fence) against the same specification, so
+the vm layer is proved once. (3) A space's CPU set is exactly the
+CPUs whose loaded root is the space's: an idle CPU keeps its root and
+stays in the set, and an unmap in a space sends an IPI to every idle
+CPU that last ran it; accepted, against a root load per idle entry.
+(4) The kernel half's top-level entries are fixed at boot and copied
+into every root, so a kernel mapping change is a write below the top
+level; the kernel half's CPU set is every CPU. (5) Order within the
+item: theory (done), the x86_64 primitives as trusted C, the
+cross-call facility, then the vm code emitted from Lean and related
+to the model's steps. (6) Pages are zeroed before they return to the
+allocator.
 
 Linker. DECIDED (milestone 1): ld.lld and llvm-objcopy from Homebrew
 (formulae lld and llvm), Apple clang as the compiler. mk/flags.mk
@@ -784,7 +814,13 @@ needs them.
       guard page below each, replacing the boot-time pool (8b), the
       reaper's free becoming an unmap and a batched shootdown. Forces
       the TSO work: the CPU-set join's fence, the thread machine's
-      TSO port, the cross-call protocol proof.
+      TSO port, the cross-call protocol proof. In order: the theory
+      (vm/tlb.lean, DONE 2026-11-02: the machine, the protocol, the
+      invariant, and done_clean: a page an unmap frees is in no TLB
+      and no table), the HAL's TLB primitives as trusted x86_64 C,
+      the cross-call facility, the page tables replacing the boot
+      identity map, then the vm code emitted from Lean against the
+      model's steps.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. Proof: every user pointer checked before use, over
@@ -807,7 +843,11 @@ needs them.
 Proof backlog alongside: DRF-for-TSO for locked structures; lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
-docstring); address space invariants; the thread lifetime theorem
+docstring); address space invariants (vm/tlb.lean has the TLB half;
+owed: the emitted vm C related to its steps, address-space creation
+and destruction, permission narrowing as an unmap, copy-on-write, and
+the TSO forms of its two orderings, the join's and the initiator's
+fence); the thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
 published and it is on no queue, wake list or turnstile chain); the
 syscall pointer-check theorem; progress properties for the locks.

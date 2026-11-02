@@ -50,7 +50,11 @@ OBJS := arch/$(ARCH)/boot/boot.o \
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
-all: build/kernel.bin
+all: build/kernel.bin vm/proofs
+
+# Proof-only modules: checked on every build though they emit no C.
+vm/proofs: FORCE
+	$(MAKE) -C vm check
 
 build/kernel.elf: $(OBJS) $(LDSCRIPT)
 	@mkdir -p build

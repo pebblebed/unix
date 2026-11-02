@@ -167,8 +167,11 @@ Map of the source tree:
                          carved from frames
       kstack.c           kernel stacks: a boot-time pool under a core
                          lock, until vm maps them with guard pages
-   vm/                   virtual memory: address spaces, mappings,
-                         paging
+   vm/                   virtual memory. INVARIANTS.md: the generalized
+                         TLB, the CPU set, the shootdown protocol
+      tlb.lean           the TLB machine and the shootdown protocol,
+                         theory first (item 9): a page an unmap frees
+                         is in no TLB and no table; emits nothing yet
    files/
    network/
    devices/

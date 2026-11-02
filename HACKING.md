@@ -75,6 +75,7 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/turnstile        21
     concurrency/adaptive_step    14
     scheduler/runqueue           10
+    vm/tlb                       <1   (abstract machine, no decide)
     everything else together    <15
 
 Rules that follow:
@@ -98,7 +99,9 @@ Rules that follow:
 
   `make` is for the end: it runs every directory's `lake build`,
   the emit-and-check of each generated .c and the C compile. Both
-  use the same cache, so nothing is proved twice.
+  use the same cache, so nothing is proved twice. A proof-only module
+  (vm/tlb.lean) has a directory `make check` that builds it, run by
+  the root `make` through the `vm/proofs` target.
 
 
 The shape of a proved module

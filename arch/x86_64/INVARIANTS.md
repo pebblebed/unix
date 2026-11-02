@@ -29,7 +29,10 @@ across locations emits `fence` (MFENCE).
 
 Cross-call handlers (may run in a stub; each bounded, lock-free, and
 initiating no cross-call): none yet. The TLB flush and the stop are
-first, when written.
+first, when written. The HAL's TLB primitives (tlb_flush_local,
+space_switch; the cross-call over a CPU set) are specified on the
+generalized TLB of vm/tlb.lean and vm/INVARIANTS.md ("Relies"); their
+trusted C gets its entry below when written.
 
 Architecture-specific facts relied on by code in this directory. Each
 is an axiom of some model under arch/x86_64/; the model that uses it is
@@ -47,6 +50,29 @@ named. (Intel SDM references are to volume 2 for instructions, volume
   Interrupt entry and exit preserve the
     interrupted code's registers and stack. This
     is a Rely on hal/entry, not a hardware fact.  hal/intr.lean: tick
+  A CPU may cache, at any time, any translation
+    or paging-structure entry reachable by a walk
+    from the table CR3 names, through entries in
+    memory or already in its caches, and may use
+    a cached entry until it is invalidated (Intel
+    SDM vol. 3, 4.10). The model's per-CPU set is
+    a superset of what the hardware holds.        vm/tlb.lean: fill
+  INVLPG invalidates the TLB entry for its page,
+    global or not, and every paging-structure-
+    cache entry on its path (4.10.4.1). A flush of
+    a range is INVLPG per page or, above a
+    threshold, a CR3 reload plus the global
+    pages' INVLPGs.                               vm/tlb.lean: ack
+  MOV to CR3 invalidates every non-global TLB
+    entry and every paging-structure-cache entry
+    (4.10.4.1; the model keeps global-path
+    structure entries, a superset) and is
+    serializing (9.3): stores before it are
+    visible to every CPU before any walk from the
+    new table.                                    vm/tlb.lean: join, load
+  MFENCE orders a store before a later load of
+    another location (the initiator's PTE write
+    before its read of the CPU set).              vm/tlb.lean: unmap, snapshot
 
 Trusted code in this directory. Each entry is not proved; what it
 establishes is taken as an axiom by everything that runs after it.
