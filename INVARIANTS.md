@@ -67,6 +67,18 @@ a scheduler priority, assigned by policy, and has nothing to do with
 the hardware's interrupt priority. "Timer before network" is a
 statement about two threads' priorities and nothing else.
 
+Fault: a synchronous exception the CPU raises for the instruction it
+is executing: a page fault, a protection fault, an alignment fault. A
+fault in user mode is a kernel entry. A fault in kernel mode is not an
+interrupt: no stub runs for it, and what happens is fixed by the
+Guarantee "Kernel-mode faults" below.
+
+User-access site: an instruction of the kernel, at a known address,
+that reads or writes user memory on behalf of a copy-in or copy-out
+primitive. The architecture enumerates the sites and gives each a
+fix-up address (arch/<arch>/INVARIANTS.md, "User memory access"). No
+other kernel instruction touches user memory.
+
 
 Relies
 ------
@@ -89,9 +101,9 @@ own address space with the corresponding permission. A user thread can
 affect kernel state only through kernel entries.
 
 Privilege. User code never executes at supervisor privilege. The kernel
-never executes instructions fetched from user-mapped memory, and never
-dereferences a user-supplied address without first checking that it
-lies in the user half of the current address space.
+never executes instructions fetched from user-mapped memory, and
+dereferences a user-supplied address only at a user-access site, after
+checking that it lies in the user half of the current address space.
 
 Kernel entries terminate. Every kernel entry ends, in a number of steps
 bounded by a constant plus the sizes of the arguments it was given,
@@ -127,6 +139,29 @@ Stubs are bounded. A stub runs with interrupts masked and completes
 within INTR_OFF_MAX instructions, cross-call handlers included. This,
 and masking core-lock sections, are the only ways interrupts are ever
 masked.
+
+Kernel-mode faults. A fault taken at supervisor privilege is fatal
+unless the faulting instruction is a user-access site. At a
+user-access site the fault is the faulting thread's own: the handler
+runs as that thread, on its stack, in thread context, and either
+resumes at the site's fix-up with the primitive reporting failure, or
+makes the access possible (a demand-paged or copy-on-write page of the
+thread's own address space) and resumes the instruction. The handler
+is not a stub: it may take the address space's locks, allocate,
+initiate a cross-call and block. What makes this sound is the
+precondition every copy primitive carries: it is called in thread
+context, with preemption enabled, holding no core lock and no lock the
+fault handler may take (vm/INVARIANTS.md names them when they exist).
+Hence no lock argument in the tree considers a fault: outside the
+user-access sites a kernel-mode fault resumes nothing, and at them the
+thread holds nothing the handler wants. A fault on the kernel half is
+fatal everywhere: a kernel mapping is removed only by its owner after
+its last use (vm/INVARIANTS.md), so such a fault, an overrun into a
+stack's guard page included, is a broken invariant, not an event.
+Besides stubs, the only things that can enter at an arbitrary kernel
+instruction are such faults, non-maskable interrupts and machine
+checks; the faults are fatal there, and the other two are fatal until
+a handler written to the stub's rule exists for them.
 
 Threads are conserved. Every thread that exists is in exactly one of:
 running on exactly one CPU, runnable on exactly one run queue, waking

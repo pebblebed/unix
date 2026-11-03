@@ -21,13 +21,17 @@ mapping) has owner 0 and is on no list; the allocator never sees it.
 Owner tag: a nonzero word naming who holds an owned frame. Until
 memory objects exist (PLAN.md, "Frame ownership"), the tags are
 FRAME_OWNER_BOOT (held by the boot allocator for the instant before it
-frees the frame), FRAME_OWNER_SLAB (carved into objects by the slab)
-and FRAME_OWNER_TEST; in the proof's test program a tag is the thread
-id of the CPU holding the frame.
+frees the frame), FRAME_OWNER_SLAB (carved into objects by the slab),
+FRAME_OWNER_TEST and FRAME_OWNER_PT (a page table of the kernel
+virtual area, arch/x86_64/hal/mmu.c); in the proof's test program a
+tag is the thread id of the CPU holding the frame.
 
-Boot mapping: the first 1 GB of physical memory, which boot.S maps at
-0 and at KERNEL_VMA (arch/x86_64/boot/layout.h). The only physical
-memory any kernel code can reach until vm builds its own tables.
+Direct map: every physical page below PHYSMAP_MAX at phys_to_virt of
+its address (arch/x86_64/boot/layout.h), built by the HAL
+(arch/x86_64/hal/mmu.c) before the boot allocator reads the memory
+map and extended to the map's top before any page above 1 GB is
+touched. The address every allocator here hands out is a direct-map
+address; frame_of_virt inverts it.
 
 
 Relies
@@ -37,6 +41,11 @@ On the boot loader: a multiboot1 information structure with a memory
 map (or at least mem_upper) at the physical address passed to
 start_kernel; type-1 entries are RAM the kernel may use. The kernel
 image occupies [KERNEL_LMA, _kernel_end) of it (boot/kernel.ld).
+
+On the HAL (arch/INVARIANTS.md, "Kernel address layout"): the direct
+map covers every frame the boot allocator reports, so a frame's
+contents are reachable at frame_virt and no frame needs a mapping
+made for it.
 
 On the adaptive lock (concurrency/INVARIANTS.md): mutual exclusion,
 through its specification (concurrency/adaptive_spec.lean): to the
@@ -71,8 +80,8 @@ is the length of the free list whenever no CPU is between a head store
 and the count store that follows it, two instructions under the lock.
 
 Boot population (boot_alloc.c, trusted). Every usable page of the map
-above 1 MB and below the boot mapping that is not the kernel image or
-a boot allocation is freed exactly once, by the boot CPU, after
+above 1 MB and below PHYSMAP_MAX that is not the kernel image or a
+boot allocation is freed exactly once, by the boot CPU, after
 frame_init and sched_init and before smp_start. The frame table is
 the boot allocator's first and last allocation but for what the
 kernel asks before boot_mem_release; after it, boot_alloc_pages

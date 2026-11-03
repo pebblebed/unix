@@ -1,8 +1,15 @@
 Virtual memory: generalized TLBs and the shootdown protocol; address
 spaces, mappings and page tables when written. In the three-part form
 of the root INVARIANTS.md. Today the directory is one proof-only model,
-tlb.lean (PLAN.md item 9, theory first); the terms below are its
-definitions, and the C that implements them is owed.
+tlb.lean (PLAN.md item 9, theory first), and space.h, the root and CPU
+set of a space as the HAL keeps them; the terms below are the model's
+definitions. The HAL primitives it relies on exist
+(arch/x86_64/hal/mmu.c, concurrency/xcall.c) and the kernel runs on
+tables built to the model's rules; the vm code that performs map and
+unmap against the model's steps is owed, emitted from Lean (PLAN.md,
+item 9). Until then the only client of the primitives is the boot
+exercise in arch/x86_64/boot/start.c, which performs one unmap by the
+protocol on a page of the kernel virtual area.
 
 
 Definitions
@@ -41,7 +48,9 @@ one owner; each owner has at most one in flight.
 CPU set of a space: the CPUs that may hold its non-global pairs. A
 CPU joins before loading the root and leaves after loading another;
 an idle CPU keeps its last root and stays in the set. The kernel
-half's set is every CPU.
+half's set is every CPU that has loaded any root: `kernel_cpus`
+(space.h), a bit per CPU set at its first space_switch and never
+cleared; a space's own set is `struct space::cpus`.
 
 Unmap: the operation on an entry at a path: clear the entry (the
 subtree below it is now detached and owned by the operation), read
@@ -64,15 +73,21 @@ is stated on the generalized TLB, never on instructions:
   tlb_flush_local(path). On return this CPU holds no pair whose path
     is a prefix of, equal to, or extends the given path. tlb.lean:
     `ack`, for the calling CPU. A flush of more is allowed (`evict`).
+    x86_64: INVLPG of the page the path names.
   space_switch(S). tlb.lean's `join` then `load`: the CPU's membership
     in S's set is visible to every CPU before this CPU can derive
     anything from S's root, and the load drops every non-global pair.
+    x86_64: a locked OR into the set, then MOV CR3.
   The initiator's entry write is visible to every CPU before it reads
-    the CPU set (`unmap` before `snapshot`): a fence between them.
+    the CPU set (`unmap` before `snapshot`): a fence between them,
+    tlb_unmap_fence. x86_64: MFENCE.
+  An entry is written whole (pte_write): a walk on any CPU reads the
+    old word or the new one, never a mixture.
 
-On the cross-call facility (concurrency/, item 9): a call to a CPU set
-runs tlb_flush_local on each member and returns after every member
-has acknowledged, each acknowledgement after its flush.
+On the cross-call facility (concurrency/xcall.c): a call to a CPU set
+with XCALL_TLB_FLUSH runs tlb_flush_local on each member and returns
+after every member has acknowledged, each acknowledgement after its
+flush.
 
 On the frame allocator (memory_management/INVARIANTS.md): a page the
 vm layer receives is owned by it alone. The vm layer zeroes it before

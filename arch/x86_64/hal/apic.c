@@ -9,6 +9,7 @@
 #include "lib/panic.h"
 #include "time/tick.h"
 #include "scheduler/sched.h"
+#include "concurrency/xcall.h"
 
 #define IA32_APIC_BASE        0x1B
 #define APIC_BASE_EXTD        (1u << 10)   /* x2APIC mode */
@@ -78,11 +79,30 @@ static void resched_handler(struct trap_frame *f)
     apic_eoi();
 }
 
+/* The cross-call IPI's stub: drain the mailbox, running each handler
+ * (root INVARIANTS.md, the fourth thing a stub may do), and ack. */
+static void xcall_handler(struct trap_frame *f)
+{
+    (void)f;
+    xcall_drain();
+    apic_eoi();
+}
+
+/* The stop IPI's stub: this CPU is done. No EOI: nothing follows. */
+static void stop_handler(struct trap_frame *f)
+{
+    (void)f;
+    for (;;)
+        hlt();                     /* entry masked interrupts; HLT masked is forever */
+}
+
 void apic_init(void)
 {
     intr_register(VECTOR_SPURIOUS, spurious_handler);
     intr_register(VECTOR_TIMER, timer_handler);
     intr_register(VECTOR_RESCHED, resched_handler);
+    intr_register(VECTOR_XCALL, xcall_handler);
+    intr_register(VECTOR_STOP, stop_handler);
 }
 
 uint32_t apic_timer_calibrate(void)
@@ -115,6 +135,11 @@ uint32_t apic_timer_calibrate(void)
 void apic_ipi_send(uint32_t apic_id, uint8_t vector)
 {
     wrmsr(X2APIC_ICR, ((uint64_t)apic_id << 32) | vector);
+}
+
+void apic_ipi_send_others(uint8_t vector)
+{
+    wrmsr(X2APIC_ICR, ICR_ALL_BUT_SELF | vector);
 }
 
 void apic_init_cpu(void)

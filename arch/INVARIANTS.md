@@ -94,10 +94,33 @@ acquire.
 
 Address spaces. Create, destroy, map, unmap, and change permissions on
 pages; install an address space on the current CPU; invalidate stale
-translations on all CPUs that may hold them.
+translations on all CPUs that may hold them. The primitives for the
+last two are specified on vm/tlb.lean's generalized TLB
+(vm/INVARIANTS.md, "Relies"): tlb_flush_local(va) is the model's
+`ack` for the calling CPU, space_switch(S) its `join` then `load` with
+the membership visible before any walk from the new root, and
+tlb_unmap_fence orders an entry write before the read of the CPU set.
+Page-table entries are read and written as whole aligned words.
+
+Kernel address layout. The kernel half of every address space is
+identical and has three windows: the image at its linked address, a
+direct map of every physical page (phys_to_virt, virt_to_phys), and a
+kernel virtual area of 4 KB mappings made at run time. The top-level
+entries that name them are written at boot and never again; a change
+to a kernel mapping is a write below the top level and is visible
+through every root (arch/x86_64/boot/layout.h, hal/mmu.c).
 
 User memory access. Copy-in and copy-out primitives that return failure
 on an unmapped or non-user address, instead of faulting the kernel.
+The instructions of a primitive that touch user memory are its
+user-access sites (root INVARIANTS.md): the architecture keeps a
+table from each site's address to its fix-up address, and its fault
+handler consults the table for every fault taken at supervisor
+privilege, handing a site's fault to the thread as "Kernel-mode
+faults" says and treating any other as fatal. The handler runs on the
+faulting thread's stack; a kernel-mode fault whose frame cannot be
+pushed there (an overrun into a guard page) is reported on a separate
+per-CPU stack the architecture reserves for that case, and is fatal.
 
 Entry and exit. Every kernel entry saves the full user context, every
 return restores it, and the architecture-independent code sees one

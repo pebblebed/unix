@@ -27,12 +27,22 @@ stores, LOCK-prefixed RMWs). Porting the proofs to TSO is PLAN.md's
 "Memory model" item. Any protocol needing store-then-load order
 across locations emits `fence` (MFENCE).
 
-Cross-call handlers (may run in a stub; each bounded, lock-free, and
-initiating no cross-call): none yet. The TLB flush and the stop are
-first, when written. The HAL's TLB primitives (tlb_flush_local,
-space_switch; the cross-call over a CPU set) are specified on the
-generalized TLB of vm/tlb.lean and vm/INVARIANTS.md ("Relies"); their
-trusted C gets its entry below when written.
+Cross-call handlers (run in the cross-call stub or by a waiting
+initiator; each bounded, lock-free, and initiating no cross-call), the
+enumeration in concurrency/xcall.h:
+
+  XCALL_TLB_FLUSH   tlb_flush_local(arg): INVLPG of one page. vm's
+                    shootdown (vm/INVARIANTS.md, "Unmap").
+  XCALL_TEST_COUNT  one atomic increment of this CPU's test word.
+  XCALL_TEST_READ   one load through the address arg into this CPU's
+                    test word: the shootdown exercise's probe.
+
+The stop is its own vector (VECTOR_STOP), not a mailbox request: its
+stub halts with interrupts masked and never acknowledges. The HAL's
+TLB primitives (tlb_flush_local, space_switch, tlb_unmap_fence; the
+cross-call over a CPU set) are specified on the generalized TLB of
+vm/tlb.lean and vm/INVARIANTS.md ("Relies"); their trusted C is
+hal/mmu.c and concurrency/xcall.c, below.
 
 Architecture-specific facts relied on by code in this directory. Each
 is an axiom of some model under arch/x86_64/; the model that uses it is
@@ -73,6 +83,23 @@ named. (Intel SDM references are to volume 2 for instructions, volume
   MFENCE orders a store before a later load of
     another location (the initiator's PTE write
     before its read of the CPU set).              vm/tlb.lean: unmap, snapshot
+  A locked read-modify-write (LOCK OR) is a full
+    barrier: the CPU-set bit it sets is visible
+    to every CPU before any later instruction of
+    this one, the MOV to CR3 included.            vm/tlb.lean: join
+  An aligned 8-byte store is seen whole by a
+    page walk on any CPU: an entry reads as the
+    old word or the new one.                      vm/tlb.lean: map, unmap
+  Clearing CR4.PGE and setting it again
+    invalidates every TLB and paging-structure
+    entry, global ones included (4.10.4.1).       vm/tlb.lean: evict
+  A page-table entry with bit 63 set is
+    non-executable once EFER.NXE is set; before,
+    the bit is reserved and a walk faults.        hal/mmu.c: enable_features
+  With CR4.PGE set, an entry with bit 8 is global
+    and survives a MOV to CR3 (4.10.2.4). The
+    model treats every kernel-half pair as global
+    whether or not the bit is set: a superset.    vm/tlb.lean: load
 
 Trusted code in this directory. Each entry is not proved; what it
 establishes is taken as an axiom by everything that runs after it.
@@ -118,6 +145,47 @@ establishes is taken as an axiom by everything that runs after it.
     rdmsr and wrmsr read and write the named model-specific register
     (RDMSR, WRMSR); cpuid returns the four registers of the named leaf
     and subleaf (CPUID).
+  hal/mmu_prims.h. write_cr3 loads a root (MOV CR3), invlpg
+    invalidates one page (INVLPG), mfence is the fence (MFENCE),
+    read_cr4 and write_cr4 move CR4; each with the semantics listed
+    above.
+  hal/mmu.c. mmu_init_boot builds the kernel root in static pages:
+    top-level entry 511 maps physical 0..1 GB at KERNEL_VMA with
+    2 MB global pages, executable (the image window, as boot.S had it
+    but for the identity copy); entry 256 is the direct map, every
+    physical page at PHYSMAP_BASE + its address with 2 MB global
+    non-executable pages, one GB at boot and the rest from the boot
+    allocator (mmu_physmap_extend, before any page above 1 GB is
+    touched); entry 257 is the kernel virtual area, whose second-level
+    table exists from boot and whose lower tables come from the frame
+    allocator as mmu_kpte needs them (owner FRAME_OWNER_PT, zeroed
+    before they are linked). No other kernel-half top-level entry is
+    ever written, so a root made later by copying entries 256..511
+    sees every kernel mapping change (PLAN.md, decision 4 of
+    2026-11-02). Each CPU sets EFER.NXE and CR4.PGE before loading
+    the root. space_switch is tlb.lean's join then load: the CPU's bit
+    goes into kernel_cpus and the space's set by locked instructions,
+    the root is loaded, and the bit leaves the previous space's set;
+    ccb.space names the loaded space. tlb_flush_local is INVLPG;
+    tlb_flush_local_nonglobal reloads CR3; tlb_flush_local_all toggles
+    CR4.PGE; tlb_unmap_fence is MFENCE. pte_read and pte_write are one
+    aligned load and store. The boot tables of boot.S are used only by
+    the trampoline after mmu_init_boot; the identity map is gone.
+  concurrency/xcall.c, with hal/apic.c's two vectors. VECTOR_XCALL
+    (0xF0, priority class 15, above every device vector) runs
+    xcall_drain and EOIs; VECTOR_STOP (0xF1) halts masked. xcall
+    pushes its stack request onto each online target's mailbox
+    (ccb.xcall_head, the wake list's exchange protocol with a link
+    per CPU), sends each the cross-call IPI, runs the handler itself
+    if it is in the set, and returns when every target has
+    acknowledged with a release decrement it reads with acquire,
+    draining its own mailbox while it waits; a drainer reads a
+    request's link before acknowledging it, because the last
+    acknowledgement frees the request. Preemption is off for the
+    call. The handlers are the enumeration above. smp_stop_others
+    sends VECTOR_STOP to all but self once another CPU is online
+    (before that this CPU's APIC may be off and the ICR write would
+    fault inside panic); panic calls it first.
   hal/apic.c. CPUID.01H:ECX[21] reports x2APIC. Setting bits 10 and 11
     of IA32_APIC_BASE puts the local APIC in x2APIC mode, in which its
     registers are MSRs 0x800 + (offset >> 4). Writing the spurious
@@ -131,7 +199,9 @@ establishes is taken as an axiom by everything that runs after it.
     destination APIC id in bits 63..32 and a vector in bits 7..0
     (fixed delivery, physical) delivers that vector to that CPU
     (apic_ipi_send; the reschedule IPI, whose stub sets need-resched
-    and counts, sched_resched_stub).
+    and counts, sched_resched_stub), and with the all-but-self
+    shorthand (bits 19..18 = 3) to every other CPU (apic_ipi_send_others,
+    the stop).
   hal/apic.c, calibration. The 8254 PIT runs at 1193182 Hz; port 0x61
     bit 0 gates channel 2 and bit 5 reads its output; a channel loaded
     in mode 0 raises its output when its count reaches zero. The

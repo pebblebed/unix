@@ -14,6 +14,9 @@
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "arch/x86_64/hal/apic.h"
+#include "arch/x86_64/hal/mmu.h"
+#include "concurrency/xcall.h"
+#include "vm/space.h"
 #include "devices/console/console.h"
 #include "lib/string.h"
 #include "time/tick.h"
@@ -114,6 +117,17 @@ static void mem_selftest(void)
     printk("mem: selftest ok, %lu frames free\n", frame_nfree);
 }
 
+/* Cross-calls under contention: every busy thread asks every CPU to
+ * count, each round, so CPUs cross-call each other at once and the
+ * waits still return (concurrency/INVARIANTS.md, "Cross-calls"). */
+static volatile uint64_t xcall_rounds;
+
+static void xcall_round(void)
+{
+    xcall(XCALL_TEST_COUNT, 0, kernel_cpus);
+    __atomic_fetch_add(&xcall_rounds, 1, __ATOMIC_RELAXED);
+}
+
 /* A kernel thread that never yields: it runs until the tick preempts
  * it, so two of them at one priority alternate by timeslice. */
 static void kthread_busy(void *arg)
@@ -122,10 +136,88 @@ static void kthread_busy(void *arg)
     for (uint64_t round = 1;; round++) {
         demo_lock_round();
         frame_round();
+        xcall_round();
         for (volatile uint64_t spin = 0; spin < 7000000; spin++)
             ;
-        printk("kthread %s: round %lu, tick %lu, lock %lu/%lu, frames %lu, cpu %lu\n",
-               name, round, ticks_read(), demo_count, turnstile_blocks, frame_rounds, cpu_id());
+        printk("kthread %s: round %lu, tick %lu, lock %lu/%lu, frames %lu, xcalls %lu, cpu %lu\n",
+               name, round, ticks_read(), demo_count, turnstile_blocks, frame_rounds, xcall_rounds,
+               cpu_id());
+    }
+}
+
+static bool stop_requested;
+
+/* The cross-call facility and the shootdown, once every CPU is up, in
+ * a thread (the page tables below come from the frame allocator, whose
+ * lock idle may not take). First the count: every CPU runs the handler
+ * exactly once per call. Then the protocol of vm/tlb.lean on a page of
+ * the kernel virtual area: map frame A, have every CPU translate it
+ * (and so cache the translation), unmap it (clear the entry, fence,
+ * read the kernel set, flush each member by cross-call), map frame B
+ * at the same address, and check that every CPU now reads B. Without
+ * the flush a CPU may still read A through its cached translation. */
+#define VM_TEST_VA (KVA_BASE + 0x1000)
+
+static void kthread_vmtest(void *arg)
+{
+    (void)arg;
+    uint64_t n = smp_online();
+
+    for (uint64_t c = 0; c < n; c++)
+        xcall_test_slot[c] = 0;
+    xcall(XCALL_TEST_COUNT, 0, kernel_cpus);
+    for (uint64_t c = 0; c < n; c++)
+        if (xcall_test_slot[c] != 1)
+            panic("xcall selftest: cpu %lu ran the handler %lu times", c, xcall_test_slot[c]);
+    printk("xcall: selftest ok, %lu cpus each ran the handler once\n", n);
+
+    struct frame *a = frame_alloc(FRAME_OWNER_TEST), *b = frame_alloc(FRAME_OWNER_TEST);
+    if (a == FRAME_NONE || b == FRAME_NONE)
+        panic("vm selftest: out of frames");
+    *(uint64_t *)frame_virt(a) = 0xA110CA7EDull;
+    *(uint64_t *)frame_virt(b) = 0xB16B00B5ull;
+
+    pte_t *e = mmu_kpte(VM_TEST_VA);
+    pte_write(e, frame_phys(a) | PTE_P | PTE_RW | PTE_G | PTE_NX);     /* map A: no flush needed */
+    xcall(XCALL_TEST_READ, VM_TEST_VA, kernel_cpus);
+    for (uint64_t c = 0; c < n; c++)
+        if (xcall_test_slot[c] != 0xA110CA7EDull)
+            panic("vm selftest: cpu %lu read %lx through the new mapping", c, xcall_test_slot[c]);
+
+    /* unmap: write, fence, snapshot, flush each member (acks), done */
+    pte_write(e, 0);
+    tlb_unmap_fence();
+    uint64_t members = __atomic_load_n(&kernel_cpus, __ATOMIC_ACQUIRE);
+    xcall(XCALL_TLB_FLUSH, VM_TEST_VA, members);
+    /* done: A is in no TLB and no table (tlb.lean, done_clean) */
+    memset(frame_virt(a), 0, FRAME_SIZE);
+    frame_free(a);
+
+    pte_write(e, frame_phys(b) | PTE_P | PTE_RW | PTE_G | PTE_NX);     /* map B */
+    xcall(XCALL_TEST_READ, VM_TEST_VA, kernel_cpus);
+    uint64_t saw_b = 0;
+    for (uint64_t c = 0; c < n; c++) {
+        if (xcall_test_slot[c] == 0xB16B00B5ull)
+            saw_b++;
+        else
+            printk("vm selftest: cpu %lu read %lx after the shootdown: stale\n", c, xcall_test_slot[c]);
+    }
+    if (saw_b != n)
+        panic("vm selftest: %lu of %lu cpus saw the new mapping", saw_b, n);
+    printk("vm: shootdown selftest ok, %lu cpus saw the new mapping after the flush\n", n);
+
+    pte_write(e, 0);
+    tlb_unmap_fence();
+    members = __atomic_load_n(&kernel_cpus, __ATOMIC_ACQUIRE);
+    xcall(XCALL_TLB_FLUSH, VM_TEST_VA, members);
+    memset(frame_virt(b), 0, FRAME_SIZE);
+    frame_free(b);
+
+    /* "selftest=stop": panic with every CPU busy, so the stop IPI is
+     * what silences the others. */
+    if (stop_requested) {
+        sleep_ticks(100);
+        panic("selftest: stopping every cpu from cpu %lu", cpu_id());
     }
 }
 
@@ -210,7 +302,9 @@ static void selftest(const char *cmdline)
     if (!p)
         return;
     p += sizeof "selftest=" - 1;
-    if (strncmp(p, "div0", 4) == 0) {
+    if (strncmp(p, "stop", 4) == 0) {
+        stop_requested = true;               /* the vmtest thread panics later */
+    } else if (strncmp(p, "div0", 4) == 0) {
         /* Both operands volatile: with a constant dividend clang
          * rewrites 1 / x as a compare-and-select and emits no idiv. */
         volatile int one = 1, zero = 0;
@@ -238,10 +332,16 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         printk("warning: multiboot magic %x, expected %x\n",
                magic, MULTIBOOT_BOOTLOADER_MAGIC);
 
+    /* The kernel's own tables, before anything reads through the
+     * direct map (the multiboot info is the first thing). */
+    mmu_init_boot();
+    printk("vm: kernel tables loaded, root %lx, cpu set %lx\n", kernel_space.root, kernel_space.cpus);
+
     const char *cmdline = boot_cmdline(magic, info_phys);
     printk("cmdline: \"%s\"\n", cmdline);
     selftest(cmdline);
     boot_mem_init(magic, info_phys);
+    mmu_physmap_extend(boot_mem_frames() << FRAME_SHIFT);
 
     sched_init();
     /* The frame table is the first dynamic allocation, from the boot
@@ -269,6 +369,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     intr_set(true);
     smp_start();
     thread_reaper_start();
+    thread_create("vmtest", kthread_vmtest, NULL, 1);
 
     static const char *const names[] = { "A", "B", "C", "D", "E", "F" };
     /* Busy threads below the sleepers, so a sleeper's wake is not

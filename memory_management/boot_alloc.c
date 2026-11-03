@@ -8,9 +8,10 @@
 #include "lib/panic.h"
 #include "lib/string.h"
 
-/* The boot page tables map physical 0..1 GB; nothing above is reachable
- * until vm builds its own tables (PLAN.md, item 9). */
-#define BOOT_MAP_LIMIT (1ul << 30)
+/* The direct map covers physical memory below PHYSMAP_MAX
+ * (arch/x86_64/boot/layout.h); start_kernel extends it to what the map
+ * reports before any page above the first GB is touched. */
+#define BOOT_MAP_LIMIT PHYSMAP_MAX
 #define LOW_MEMORY     (1ul << 20)
 #define MAX_REGIONS    32
 
@@ -69,7 +70,7 @@ void boot_mem_init(uint32_t magic, uint32_t info_phys)
     }
 
     /* The bump starts after the kernel image, in the region holding it. */
-    uint64_t kend = (virt_to_phys((uintptr_t)_kernel_end) + FRAME_SIZE - 1) & ~(FRAME_SIZE - 1);
+    uint64_t kend = (kernel_virt_to_phys((uintptr_t)_kernel_end) + FRAME_SIZE - 1) & ~(FRAME_SIZE - 1);
     for (unsigned i = 0; i < nregions; i++)
         if (regions[i].start <= KERNEL_LMA && kend <= regions[i].end) {
             bump_next = kend;

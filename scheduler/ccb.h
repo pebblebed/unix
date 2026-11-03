@@ -11,12 +11,14 @@
 #include "threads/thread.h"
 
 struct callout;
+struct space;
+struct xcall;
 
 #define CACHE_LINE 128            /* two 64-byte lines: adjacent-line prefetch */
 #define NPRIO 4                   /* priority levels; runqueue.lean */
 
 struct ccb {
-    /* Line 0: owner-written, hot. */
+    /* Lines 0 and 1: owner-written, hot. */
     _Alignas(CACHE_LINE) uint64_t id;        /* this CPU's index; at offset 0 for cpu_id() */
     struct thread *current;                  /* thread running here; THREAD_NONE none */
     uint64_t preempt_count;                  /* > 0: no preemption */
@@ -35,24 +37,28 @@ struct ccb {
     uint64_t block_lock;                     /* sleep-queue lock index the blocking switch in progress holds, 0 none;
                                                 set by the blocker before schedule(SCHED_BLOCK), served and cleared
                                                 by the thread switched to (loop.lean, finish; scheduler/sleepq.h) */
+    struct space *space;                     /* the space whose root this CPU has loaded; 0 before the first
+                                                space_switch (arch/x86_64/hal/mmu.c, vm/space.h) */
+    uint64_t xcalls;                         /* cross-call handlers run here; counted by xcall_drain */
 
-    /* Line 1: remote-written. */
+    /* Line 2: remote-written. */
     _Alignas(CACHE_LINE) struct thread *wake_head; /* wakelist.lean */
+    struct xcall *xcall_head;                /* the cross-call mailbox (concurrency/xcall.c) */
 
-    /* Line 2: the stealable run queue (queue index cpu), under rq_lock.
+    /* Line 3: the stealable run queue (queue index cpu), under rq_lock.
      * runqueue.lean */
     _Alignas(CACHE_LINE) struct corelock rq_lock;
     struct thread *rq_head[NPRIO];
     struct thread *rq_tail[NPRIO];
 
-    /* Line 3: the pinned run queue (queue index MAX_CPUS + cpu), served
+    /* Line 4: the pinned run queue (queue index MAX_CPUS + cpu), served
      * by this CPU alone, under pin_lock. Same generated code, same lock
      * class; scheduler/INVARIANTS.md "Pinned threads". */
     _Alignas(CACHE_LINE) struct corelock pin_lock;
     struct thread *pin_head[NPRIO];
     struct thread *pin_tail[NPRIO];
 
-    /* Lines 4 and 5: this CPU's idle thread, the boot context, on the
+    /* Lines 5 and 6: this CPU's idle thread, the boot context, on the
      * boot stack; the one thread not from the cache. idle points here.
      * scheduler/INVARIANTS.md, "Idle thread". */
     struct thread idle_thread;
@@ -90,7 +96,7 @@ static inline struct ccb *ccb_at(uint64_t i) { return &ccb[i]; }
 
 _Static_assert(sizeof(struct ccb) % CACHE_LINE == 0, "ccb is whole lines");
 _Static_assert(__builtin_offsetof(struct ccb, id) == 0, "cpu_id reads gs:0");
-_Static_assert(__builtin_offsetof(struct ccb, wake_head) == CACHE_LINE, "remote line");
-_Static_assert(__builtin_offsetof(struct ccb, rq_lock) == 2 * CACHE_LINE, "rq line");
-_Static_assert(__builtin_offsetof(struct ccb, pin_lock) == 3 * CACHE_LINE, "pinned rq line");
-_Static_assert(__builtin_offsetof(struct ccb, idle_thread) == 4 * CACHE_LINE, "idle thread lines");
+_Static_assert(__builtin_offsetof(struct ccb, wake_head) == 2 * CACHE_LINE, "remote line");
+_Static_assert(__builtin_offsetof(struct ccb, rq_lock) == 3 * CACHE_LINE, "rq line");
+_Static_assert(__builtin_offsetof(struct ccb, pin_lock) == 4 * CACHE_LINE, "pinned rq line");
+_Static_assert(__builtin_offsetof(struct ccb, idle_thread) == 5 * CACHE_LINE, "idle thread lines");

@@ -12,6 +12,7 @@
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "arch/x86_64/hal/intr.h"
+#include "arch/x86_64/hal/mmu.h"
 #include "arch/x86_64/boot/layout.h"
 #include "scheduler/ccb.h"
 #include "scheduler/sched.h"
@@ -84,6 +85,7 @@ void ap_start(uint64_t idx);
 void ap_start(uint64_t idx)
 {
     cpu_init_percpu(idx);
+    mmu_init_cpu();                     /* off the boot tables; joins kernel_space */
     sched_init();
     callout_init_cpu();
     apic_timer_start(apic_timer_period_count);
@@ -95,4 +97,17 @@ void ap_start(uint64_t idx)
 void smp_send_resched(struct ccb *cpu)
 {
     apic_ipi_send((uint32_t)cpu->apic_id, VECTOR_RESCHED);
+}
+
+void smp_send_xcall(struct ccb *cpu)
+{
+    apic_ipi_send((uint32_t)cpu->apic_id, VECTOR_XCALL);
+}
+
+void smp_stop_others(void)
+{
+    /* Only once another CPU is up: before that this CPU's APIC may not
+     * be enabled, and a write to the ICR would fault inside a panic. */
+    if (smp_online() > 1)
+        apic_ipi_send_others(VECTOR_STOP);
 }

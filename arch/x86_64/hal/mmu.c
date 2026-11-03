@@ -1,0 +1,178 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The kernel's page tables and the TLB primitives; arch/x86_64/hal/mmu.h.
+ * Trusted; axioms in arch/x86_64/INVARIANTS.md ("hal/mmu.c").
+ *
+ * The kernel half is three windows, one top-level entry each
+ * (boot/layout.h): the image window (entry 511), the direct map
+ * (entry 256) and the kernel virtual area (entry 257). Their
+ * second-level tables are static pages filled here at boot, and the
+ * top-level entries that name them are written once and never again:
+ * a user root, when there is one, copies the kernel half's top-level
+ * entries and so sees every later kernel mapping change, which is a
+ * write below the top level (vm/INVARIANTS.md, "Root"; PLAN.md,
+ * decision 4 of 2026-11-02). The image window and the direct map are
+ * 2 MB global pages; the kernel virtual area is 4 KB pages whose
+ * tables come from the frame allocator as needed. */
+#include <stdbool.h>
+#include <stdint.h>
+#include "arch/x86_64/hal/mmu.h"
+#include "arch/x86_64/hal/mmu_prims.h"
+#include "arch/x86_64/hal/cpu_prims.h"
+#include "arch/x86_64/hal/intr.h"
+#include "memory_management/boot_alloc.h"
+#include "memory_management/page_alloc/frame.h"
+#include "scheduler/ccb.h"
+#include "threads/thread_prims.h"
+#include "vm/space.h"
+#include "lib/panic.h"
+#include "lib/string.h"
+
+#define EFER_MSR  0xC0000080
+#define EFER_NXE  (UINT64_C(1) << 11)
+
+#define PML4_PHYSMAP pt_index(PHYSMAP_BASE, 3)   /* 256 */
+#define PML4_KVA     pt_index(KVA_BASE, 3)       /* 257 */
+#define PML4_IMAGE   pt_index(KERNEL_VMA, 3)     /* 511 */
+
+#define TABLE_FLAGS  (PTE_P | PTE_RW)            /* a non-leaf entry */
+#define LARGE_FLAGS  (PTE_P | PTE_RW | PTE_PS | PTE_G)
+
+struct space kernel_space;
+uint64_t kernel_cpus;
+
+/* The static tables. The direct map's second-level table covers 512
+ * GB; its third-level tables are one per GB of memory present: the
+ * first is static (the boot allocator's pages are in the first GB),
+ * the rest come from the boot allocator (mmu_physmap_extend). */
+static _Alignas(4096) pte_t kernel_pml4[PT_ENTRIES];
+static _Alignas(4096) pte_t image_pdpt[PT_ENTRIES];
+static _Alignas(4096) pte_t image_pd[PT_ENTRIES];
+static _Alignas(4096) pte_t physmap_pdpt[PT_ENTRIES];
+static _Alignas(4096) pte_t physmap_pd0[PT_ENTRIES];
+static _Alignas(4096) pte_t kva_pdpt[PT_ENTRIES];
+
+static uint64_t physmap_end;                     /* physical bytes the direct map covers */
+
+static uint64_t static_phys(const void *table)
+{
+    return kernel_virt_to_phys((uintptr_t)table);
+}
+
+/* 512 large pages from phys, a GB of direct map or image window. */
+static void fill_large(pte_t *pd, uint64_t phys, pte_t extra)
+{
+    for (unsigned i = 0; i < PT_ENTRIES; i++)
+        pd[i] = (phys + (uint64_t)i * LARGE_SIZE) | LARGE_FLAGS | extra;
+}
+
+static void enable_features(void)
+{
+    wrmsr(EFER_MSR, rdmsr(EFER_MSR) | EFER_NXE);  /* before any entry with PTE_NX is walked */
+    write_cr4(read_cr4() | CR4_PGE);
+}
+
+void mmu_init_boot(void)
+{
+    /* The image window: physical 0..1 GB at KERNEL_VMA, as the boot
+     * tables had it, executable: the image is in it. */
+    fill_large(image_pd, 0, 0);
+    image_pdpt[pt_index(KERNEL_VMA, 2)] = static_phys(image_pd) | TABLE_FLAGS;
+    kernel_pml4[PML4_IMAGE] = static_phys(image_pdpt) | TABLE_FLAGS;
+
+    /* The direct map's first GB, data only. */
+    fill_large(physmap_pd0, 0, PTE_NX);
+    physmap_pdpt[0] = static_phys(physmap_pd0) | TABLE_FLAGS;
+    kernel_pml4[PML4_PHYSMAP] = static_phys(physmap_pdpt) | TABLE_FLAGS;
+    physmap_end = UINT64_C(1) << 30;
+
+    /* The kernel virtual area: its second-level table exists from boot
+     * so the top-level entry is fixed; everything below is made on
+     * demand (mmu_kpte). */
+    kernel_pml4[PML4_KVA] = static_phys(kva_pdpt) | TABLE_FLAGS;
+
+    kernel_space.root = static_phys(kernel_pml4);
+    enable_features();
+    bool was = intr_disable();
+    space_switch(&kernel_space);
+    intr_set(was);
+}
+
+void mmu_physmap_extend(uint64_t phys_end)
+{
+    if (phys_end > PHYSMAP_MAX)
+        phys_end = PHYSMAP_MAX;
+    while (physmap_end < phys_end) {
+        pte_t *pd = boot_alloc_pages(1);              /* in the first GB: mapped */
+        fill_large(pd, physmap_end, PTE_NX);
+        physmap_pdpt[pt_index(PHYSMAP_BASE + physmap_end, 2)] =
+            virt_to_phys((uintptr_t)pd) | TABLE_FLAGS;
+        physmap_end += UINT64_C(1) << 30;
+    }
+    /* The entries are new, so no CPU holds a pair for them: no flush
+     * (vm/INVARIANTS.md: a map needs none). */
+}
+
+void mmu_init_cpu(void)
+{
+    enable_features();
+    space_switch(&kernel_space);                      /* interrupts are masked on the AP's boot path */
+}
+
+/* The table below entry e, making it from a zeroed frame if absent. */
+static pte_t *table_below(pte_t *e)
+{
+    pte_t v = pte_read(e);
+    if (v & PTE_P)
+        return (pte_t *)phys_to_virt(v & PTE_ADDR);
+    struct frame *f = frame_alloc(FRAME_OWNER_PT);
+    if (f == FRAME_NONE)
+        panic("mmu: no frame for a page table");
+    pte_t *t = frame_virt(f);
+    memset(t, 0, FRAME_SIZE);                         /* a free page has no entries */
+    pte_write(e, frame_phys(f) | TABLE_FLAGS);
+    return t;
+}
+
+pte_t *mmu_kpte(uintptr_t va)
+{
+    if (va < KVA_BASE || va >= KVA_BASE + KVA_SIZE || (va & (FRAME_SIZE - 1)) != 0)
+        panic("mmu_kpte: %lx is not a page of the kernel virtual area", va);
+    pte_t *pd = table_below(&kva_pdpt[pt_index(va, 2)]);
+    pte_t *pt = table_below(&pd[pt_index(va, 1)]);
+    return &pt[pt_index(va, 0)];
+}
+
+void tlb_flush_local(uintptr_t va)
+{
+    invlpg(va);
+}
+
+void tlb_flush_local_nonglobal(void)
+{
+    write_cr3(this_ccb()->space->root);
+}
+
+void tlb_flush_local_all(void)
+{
+    uint64_t cr4 = read_cr4();
+    write_cr4(cr4 & ~CR4_PGE);
+    write_cr4(cr4);
+}
+
+void space_switch(struct space *S)
+{
+    struct ccb *c = this_ccb();
+    struct space *old = c->space;
+    uint64_t bit = UINT64_C(1) << ccb_index(c);
+    __atomic_fetch_or(&kernel_cpus, bit, __ATOMIC_SEQ_CST);
+    __atomic_fetch_or(&S->cpus, bit, __ATOMIC_SEQ_CST);  /* join: a locked instruction, visible before the load */
+    c->space = S;
+    write_cr3(S->root);                                   /* load: serializing */
+    if (old != 0 && old != S)
+        __atomic_fetch_and(&old->cpus, ~bit, __ATOMIC_SEQ_CST);
+}
+
+void tlb_unmap_fence(void)
+{
+    mfence();
+}

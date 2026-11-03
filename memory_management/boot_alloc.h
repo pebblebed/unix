@@ -7,9 +7,10 @@
 #pragma once
 #include <stdint.h>
 
-/* Read the memory map: usable regions above 1 MB and below the boot
- * mapping (the first 1 GB, arch/x86_64/boot/layout.h), minus the
- * kernel image. Before any allocation; needs no lock. */
+/* Read the memory map: usable regions above 1 MB and below the direct
+ * map's limit (PHYSMAP_MAX, arch/x86_64/boot/layout.h), minus the
+ * kernel image. After mmu_init_boot (the map is read through the
+ * direct map), before any allocation; needs no lock. */
 void boot_mem_init(uint32_t magic, uint32_t info_phys);
 
 /* n zeroed pages from the region the kernel ends in; their virtual

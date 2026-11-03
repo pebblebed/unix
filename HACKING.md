@@ -436,6 +436,17 @@ Lean
   "Blocking across CPUs").
 
 Build and boot
+- The CCB's owner-written part was exactly one 128-byte line; a field
+  added there moves every later line, and the `_Static_assert`s on
+  the line offsets in scheduler/ccb.h say so. Renumber them (the
+  emitted code reaches fields by name, never by offset).
+- phys_to_virt is the direct map and is empty until mmu_init_boot has
+  loaded the kernel tables; before that a read through it faults
+  silently (no IDT, triple fault, QEMU reboots). Static data and
+  linker symbols translate with kernel_virt_to_phys, not virt_to_phys.
+- A cross-call target that has not enabled its APIC never sees the
+  IPI and the initiator waits for ever: an AP joins kernel_cpus
+  (space_switch, in mmu_init_cpu) only after cpu_init_percpu.
 - `make test` through the token-saving shell hook writes a truncated
   log; run `test/boot/run.sh build/kernel.bin` directly (or through
   `rtk proxy`) to read every check.

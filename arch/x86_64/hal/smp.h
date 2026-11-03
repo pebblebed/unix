@@ -18,3 +18,11 @@ void cpu_init_percpu(uint64_t idx);
  * need-resched. From a stub or with preemption disabled. */
 struct ccb;
 void smp_send_resched(struct ccb *cpu);
+
+/* Interrupt CPU cpu on the cross-call vector; its stub drains the
+ * mailbox (concurrency/xcall.c). After the push, from any context. */
+void smp_send_xcall(struct ccb *cpu);
+
+/* Stop every other CPU for good (panic): fire and forget, nothing is
+ * waited for. Safe before the other CPUs exist. */
+void smp_stop_others(void);

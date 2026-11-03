@@ -34,14 +34,19 @@ lock's specification (one owner per frame, freed once, the count is
 the list), with a slab over it. Threads are dynamic (8b, 2026-11-01):
 records from the slab through a cache that never blocks, exit and a
 reaper, one static idle thread per CPU in its CCB; stacks come from a
-boot-time pool until vm maps them with guard pages. Item 9 has begun,
-theory first (2026-11-02): vm/tlb.lean is the generalized-TLB machine
+boot-time pool until vm maps them with guard pages. Item 9 is under
+way (2026-11-02): vm/tlb.lean is the generalized-TLB machine
 (paging-structure caches included) with the shootdown protocol and
 its theorem that a page an unmap frees is in no TLB and no table; the
-HAL's three TLB primitives as trusted x86_64 C, the cross-call
-facility and the proven arch-independent vm code come next, in that
-order. 7b (inline the run queue and wake list into the loop proof)
-stays open.
+HAL's TLB primitives are trusted x86_64 C (arch/x86_64/hal/mmu.c:
+join-then-load, INVLPG, the fence), the cross-call facility is in
+(concurrency/xcall.c, the TLB flush its first handler, the stop IPI
+beside it) and the kernel runs on its own tables with a direct map of
+all memory, so memory above 1 GB is in the allocator; the boot
+exercise performs one unmap by the protocol across four CPUs. Next:
+the vm code emitted from Lean against the model's steps (map, unmap,
+the shootdown), then kernel stacks mapped with guard pages. 7b (inline
+the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -96,6 +101,10 @@ bound on the program, not on the kernel.
     with guard pages)
   Generalized TLB model and the shootdown    vm                  Lean, proof only
     protocol (tlb.lean)
+  Kernel page tables, the direct map, the    arch/x86_64         C, trusted
+    TLB primitives (mmu.c)
+  Cross-calls: mailbox, wait, handlers       concurrency         C, trusted
+    (xcall.c)
   Thread cache, exit and the reaper          threads             C, trusted
   Core lock (ticket spin, preempt off)       concurrency         Lean-emitted
   Wake list (push-only, drain-all)           scheduler           Lean-emitted
@@ -152,12 +161,13 @@ parallel with milestones 1 to 3.
 
    Lines inside a CCB are split by writer, which is what actually
    prevents false sharing:
-     line 0, owner-written and hot: current thread, preempt count,
-       local need-resched, tick count;
-     line 1, remote-written: the wake list head (remote stubs push
-       with an exchange), the cross-call mailbox head (initiators
-       push with an exchange), and the remote need-resched flag;
-     line 2 onward: the run queue lock and the queue heads.
+     lines 0 and 1, owner-written and hot: current thread, preempt
+       count, local need-resched, tick count, the loaded space;
+     line 2, remote-written: the wake list head (remote stubs push
+       with an exchange) and the cross-call mailbox head (initiators
+       push with an exchange);
+     line 3 onward: the run queue locks and the queue heads, then the
+       idle thread.
 
    The run queue is intrusive. The CCB holds heads only: a FIFO per
    priority level plus a bitmap of non-empty levels, so select is a
@@ -287,8 +297,9 @@ vm/, TLB coherence: after unmap returns no CPU can reach the old
 frame through that address, which needs a per-CPU TLB in the model
 that fills from current PTEs and empties on the flush primitives.
 
-Boot, context switch, APIC and IDT are not proved; they are primitives
-with stated axioms, kept small.
+Boot, context switch, APIC, IDT, the kernel page tables and the TLB
+instructions are not proved; they are primitives with stated axioms,
+kept small.
 
 
 Decisions
@@ -503,6 +514,34 @@ item: theory (done), the x86_64 primitives as trusted C, the
 cross-call facility, then the vm code emitted from Lean and related
 to the model's steps. (6) Pages are zeroed before they return to the
 allocator.
+
+Kernel address layout. DECIDED (2026-11-02), with the kernel's own
+tables (arch/x86_64/hal/mmu.c, boot/layout.h): the kernel half is
+three windows, one top-level entry each: the image window at
+KERNEL_VMA (physical 0..1 GB, 2 MB pages, as the boot tables had it,
+so nothing linked or placed at boot moves), the direct map of every
+physical page at PHYSMAP_BASE (entry 256, 2 MB non-executable global
+pages, up to 512 GB; phys_to_virt is this map and the allocators
+hand out its addresses) and the kernel virtual area at KVA_BASE
+(entry 257, 4 KB pages made at run time: the mapped kernel stacks and
+whatever else needs a guard page or a non-contiguous backing). The
+three top-level entries and no others are the kernel half; a user
+root copies entries 256..511. No identity map after boot. Global
+pages and no-execute are on; the image window is executable and the
+other two are not. Not yet: write-protecting the image's text and
+read-only data (it is 2 MB pages today), and a region allocator for
+the kernel virtual area (the boot exercise uses a fixed page).
+
+Cross-calls, realised. DECIDED (2026-11-02): a request carries one
+link per CPU, so the one record on the initiator's stack sits on
+every target's mailbox at once (the alternative, a slot per target
+pair, costs MAX_CPUS squared words). The handlers are an enumeration
+switched on in xcall.c, not function pointers, so the set in
+arch/x86_64/INVARIANTS.md is the code. The target set of a call is
+given by the caller: vm passes the space's set or kernel_cpus, and
+the facility drops CPUs that are not online. The stop is its own
+vector and never a request. Proof of the protocol stays in the
+backlog; the test is in the boot exercise.
 
 Linker. DECIDED (milestone 1): ld.lld and llvm-objcopy from Homebrew
 (formulae lld and llvm), Apple clang as the compiler. mk/flags.mk
@@ -773,7 +812,8 @@ needs them.
       the slab (slab_alloc/slab.c, kmalloc and kfree over whole
       frames) are trusted C. Exercised at boot (mem selftest; the busy
       threads take and return a frame and an object every round).
-      Memory above 1 GB waits for vm's page tables (item 9). The proof
+      Memory above 1 GB arrived with vm's page tables (item 9,
+      2026-11-02): the direct map covers the whole map. The proof
       recipe: a per-pc CpuOK, a list witness with roles (pushing,
       popping, the count windows, ownsF, touches) and a generic
       `Inv.local` step for the forty pcs that write no shared word,
@@ -817,14 +857,32 @@ needs them.
       TSO port, the cross-call protocol proof. In order: the theory
       (vm/tlb.lean, DONE 2026-11-02: the machine, the protocol, the
       invariant, and done_clean: a page an unmap frees is in no TLB
-      and no table), the HAL's TLB primitives as trusted x86_64 C,
-      the cross-call facility, the page tables replacing the boot
-      identity map, then the vm code emitted from Lean against the
-      model's steps.
+      and no table); the HAL's TLB primitives as trusted x86_64 C
+      (DONE 2026-11-02, arch/x86_64/hal/mmu.c: space_switch as
+      join-then-load, tlb_flush_local as INVLPG, tlb_unmap_fence,
+      whole-word entry access); the cross-call facility (DONE
+      2026-11-02, concurrency/xcall.c: the mailbox with a link per
+      CPU, the polling wait, the TLB flush as the first handler, the
+      stop vector for panic); the page tables replacing the boot
+      identity map (DONE 2026-11-02: the three-window kernel half,
+      the direct map of all memory, the kernel virtual area; every
+      CPU switches to them at bring-up and the boot exercise unmaps a
+      page by the protocol across all four CPUs, checking that each
+      reads the new frame after the flush); then the vm code emitted
+      from Lean against the model's steps: map and unmap on the
+      kernel virtual area first, with the status ghost made concrete
+      in the mapping structures, then address spaces.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
-      instruction. Proof: every user pointer checked before use, over
-      the dispatch program's text.
+      instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal
+      except at a user-access site, an instruction of a copy
+      primitive named in a fix-up table, where it is the thread's own
+      and runs in thread context; the primitives' precondition (no
+      core lock, no lock the handler takes) is what keeps every lock
+      argument free of faults (root INVARIANTS.md, "Kernel-mode
+      faults"; arch/INVARIANTS.md, "User memory access"). Proof: every
+      user pointer checked before use, over the dispatch program's
+      text, and every user access at a site in the table.
   11  Processes. clone as the one primitive, thread groups, exit and
       wait with the parentage tree, exec via a static ELF loader, the
       minimum of signals a libc needs.
@@ -847,7 +905,11 @@ docstring); address space invariants (vm/tlb.lean has the TLB half;
 owed: the emitted vm C related to its steps, address-space creation
 and destruction, permission narrowing as an unmap, copy-on-write, and
 the TSO forms of its two orderings, the join's and the initiator's
-fence); the thread lifetime theorem
+fence); the cross-call protocol (concurrency/xcall.c is trusted C:
+every target runs the handler exactly once per request and the wait
+returns after the last run, a two-party protocol like the handoff
+over the mailbox's exchange and the acknowledgement count); the
+thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
 published and it is on no queue, wake list or turnstile chain); the
 syscall pointer-check theorem; progress properties for the locks.

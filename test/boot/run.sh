@@ -95,7 +95,12 @@ expect serial "adaptive lock blocks and wakes" sh -c "grep -q '^kthread [A-F]: r
 expect serial "memory map read"   grep -q "^mem: [0-9]* MB usable in [0-9]* regions" "$serial"
 expect serial "frames freed to the allocator" grep -q "^mem: [1-9][0-9]* frames freed to the allocator" "$serial"
 expect serial "allocators pass selftest" grep -q "^mem: selftest ok" "$serial"
-expect serial "frames under contention" sh -c "grep -q '^kthread [A-F]: round [0-9]*, .* frames [1-9][0-9]*, cpu' '$serial'"
+expect serial "frames under contention" sh -c "grep -q '^kthread [A-F]: round [0-9]*, .* frames [1-9][0-9]*, xcalls' '$serial'"
+expect serial "kernel page tables loaded" grep -q "^vm: kernel tables loaded, root [0-9a-f]*, cpu set 1" "$serial"
+expect serial "cross-calls reach every cpu" grep -q "^xcall: selftest ok, 4 cpus each ran the handler once" "$serial"
+expect serial "shootdown: every cpu sees the new mapping" grep -q "^vm: shootdown selftest ok, 4 cpus saw the new mapping after the flush" "$serial"
+expect serial "no stale translation" sh -c "! grep -q 'stale' '$serial'"
+expect serial "mutual cross-calls complete" sh -c "grep '^kthread' '$serial' | tail -1 | grep -q 'xcalls [1-9][0-9]*, cpu'"
 expect serial "threads exit and are reaped" sh -c "grep -q '^spawner: round [0-9]*, spawned [0-9]*, ran [1-9][0-9]*, reaped [1-9][0-9]*, cache' '$serial'"
 expect serial "the cache turns over"  sh -c "grep '^spawner: round' '$serial' | tail -1 | grep -q 'cache [0-9]* free, stacks [1-9][0-9]* free'"
 expect serial "on several cpus"   sh -c "[ \$(grep -o 'cpu [0-3]\$' '$serial' | sort -u | wc -l) -ge 2 ]"
@@ -117,6 +122,18 @@ expect serial "halted in panic"  grep -q "panic: unhandled exception" "$serial"
 expect serial "did not return"   sh -c "! grep -q 'selftest: FAILED' '$serial'"
 expect vga    "banner"           vga_has "$banner"
 expect vga    "panic visible"    vga_has "panic: exception 0"
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
+echo "case: selftest=stop (panic stops the other cpus)"
+fail=0
+boot "selftest=stop" || fail=1
+expect serial "4 cpus online"    grep -q "^smp: 4 cpus online" "$serial"
+expect serial "threads ran first" sh -c "grep -q '^kthread [A-F]: round' '$serial'"
+expect serial "panic from a thread" grep -q "^panic: selftest: stopping every cpu from cpu [0-3]" "$serial"
+# After the panic line at most one more line may appear: a line another
+# CPU had begun when the stop IPI halted it. Nothing starts after that.
+expect serial "other cpus stopped" sh -c "[ \$(sed -n '/^panic: selftest: stopping/,\$p' '$serial' | wc -l) -le 2 ]"
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 

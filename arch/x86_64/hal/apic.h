@@ -5,6 +5,9 @@
 /* Vectors. 32..255 are ours to assign; 0xFF is the spurious vector. */
 #define VECTOR_TIMER     32
 #define VECTOR_RESCHED   33      /* the reschedule IPI: its stub sets need-resched */
+#define VECTOR_XCALL     0xF0    /* the cross-call IPI: its stub drains the mailbox; priority
+                                    class 15, above every device vector (arch/INVARIANTS.md) */
+#define VECTOR_STOP      0xF1    /* the stop IPI, for panic: mask and halt, never acknowledged */
 #define VECTOR_SPURIOUS  0xFF
 
 /* Mask the legacy 8259 PICs so nothing arrives on vectors 8..15. */
@@ -42,7 +45,9 @@ extern uint32_t apic_timer_period_count;
  * VECTOR_TIMER to this CPU every T = count * divider bus cycles. */
 void apic_timer_start(uint32_t initial_count);
 
-/* Send vector to the CPU with the given APIC id (fixed delivery). */
+/* Send vector to the CPU with the given APIC id (fixed delivery), or
+ * to every CPU but this one. */
 void apic_ipi_send(uint32_t apic_id, uint8_t vector);
+void apic_ipi_send_others(uint8_t vector);
 
 uint32_t apic_id(void);

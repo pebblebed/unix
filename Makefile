@@ -20,6 +20,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/idt.o \
         arch/$(ARCH)/hal/trap.o \
         arch/$(ARCH)/hal/apic.o \
+        arch/$(ARCH)/hal/mmu.o \
         arch/$(ARCH)/hal/intr.o \
         arch/$(ARCH)/hal/serial.o \
         arch/$(ARCH)/hal/vga.o \
@@ -29,6 +30,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         concurrency/corelock.o \
         concurrency/adaptive.o \
         concurrency/turnstile.o \
+        concurrency/xcall.o \
         threads/thread.o \
         threads/thread_alloc.o \
         scheduler/wakelist.o \

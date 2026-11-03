@@ -30,6 +30,7 @@ struct frame {
 #define FRAME_OWNER_BOOT 1
 #define FRAME_OWNER_SLAB 2
 #define FRAME_OWNER_TEST 3
+#define FRAME_OWNER_PT   4     /* a page table of the kernel virtual area (arch/x86_64/hal/mmu.c) */
 
 struct adaptive;
 extern struct adaptive frame_lock;   /* guards the list and the counters */

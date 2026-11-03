@@ -1,0 +1,99 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* Paging on x86_64: the kernel's page tables, and the HAL's TLB
+ * primitives as vm/tlb.lean specifies them (vm/INVARIANTS.md,
+ * "Relies"). Trusted; axioms in arch/x86_64/INVARIANTS.md
+ * ("hal/mmu.c", "hal/mmu_prims.h"). The emitted vm code, when it
+ * arrives, calls these and nothing lower. */
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include "arch/x86_64/boot/layout.h"
+
+/* A page-table entry is a hardware word, not an index. */
+typedef uint64_t pte_t;
+
+#define PTE_P    (UINT64_C(1) << 0)     /* present */
+#define PTE_RW   (UINT64_C(1) << 1)     /* writable */
+#define PTE_US   (UINT64_C(1) << 2)     /* user accessible */
+#define PTE_PWT  (UINT64_C(1) << 3)
+#define PTE_PCD  (UINT64_C(1) << 4)     /* cache disabled */
+#define PTE_A    (UINT64_C(1) << 5)
+#define PTE_D    (UINT64_C(1) << 6)
+#define PTE_PS   (UINT64_C(1) << 7)     /* large page, at the second and third levels */
+#define PTE_G    (UINT64_C(1) << 8)     /* global: survives a root load */
+#define PTE_NX   (UINT64_C(1) << 63)    /* no execute (EFER.NXE is on) */
+#define PTE_ADDR UINT64_C(0x000ffffffffff000)
+
+#define PT_ENTRIES   512
+#define PT_LEVELS    4
+#define PAGE_SHIFT   12
+#define LARGE_SHIFT  21                 /* a 2 MB page */
+#define LARGE_SIZE   (UINT64_C(1) << LARGE_SHIFT)
+
+/* The index of va at level l: 3 is the top level, 0 the leaf table. */
+static inline uint64_t pt_index(uintptr_t va, unsigned l)
+{
+    return (va >> (PAGE_SHIFT + 9 * l)) & (PT_ENTRIES - 1);
+}
+
+/* --- The kernel tables -------------------------------------------- */
+
+/* Boot CPU, once, before anything calls phys_to_virt: build the kernel
+ * root (the image window, the first GB of the direct map, the kernel
+ * virtual area's second-level table) in static pages, turn on global
+ * pages and no-execute, and load it: this CPU joins kernel_space. The
+ * boot tables of boot.S are then used only by the trampoline. */
+void mmu_init_boot(void);
+
+/* Boot CPU, after boot_mem_init and before boot_mem_release: extend
+ * the direct map to cover physical addresses below phys_end with
+ * second-level tables from the boot allocator. */
+void mmu_physmap_extend(uint64_t phys_end);
+
+/* Every other CPU, after cpu_init_percpu (the IPI that will reach it
+ * needs its APIC) and before anything calls phys_to_virt on it: global
+ * pages and no-execute on, then space_switch to kernel_space. */
+void mmu_init_cpu(void);
+
+/* --- Entries ------------------------------------------------------ */
+
+/* The leaf entry for a page of the kernel virtual area, making the
+ * tables down to it from the frame allocator (zeroed before they are
+ * linked; owner FRAME_OWNER_PT) if they do not exist. Thread context,
+ * since frame_alloc may block. va is in [KVA_BASE, KVA_BASE + KVA_SIZE)
+ * and page aligned. */
+pte_t *mmu_kpte(uintptr_t va);
+
+/* Reading and writing an entry: the table word is shared with every
+ * CPU's page walker, which reads it as ordinary memory. A write is one
+ * aligned store, so a walker sees the old or the new word. tlb.lean:
+ * `map` and `unmap` write `mem`. */
+static inline pte_t pte_read(const pte_t *e) { return __atomic_load_n(e, __ATOMIC_RELAXED); }
+static inline void pte_write(pte_t *e, pte_t v) { __atomic_store_n(e, v, __ATOMIC_RELAXED); }
+
+/* --- The HAL's TLB primitives (vm/INVARIANTS.md, "Relies") --------- */
+
+/* On return this CPU holds no cached pair for va's page: not its
+ * translation and not a paging-structure entry on its path.
+ * tlb.lean: `ack` for the calling CPU. Any context. */
+void tlb_flush_local(uintptr_t va);
+
+/* Drop every non-global pair on this CPU (a root reload), or every
+ * pair including global ones (CR4.PGE off and on). tlb.lean: `evict`. */
+void tlb_flush_local_nonglobal(void);
+void tlb_flush_local_all(void);
+
+/* tlb.lean's `join` then `load`: this CPU's bit in S's set is visible
+ * to every CPU before this CPU can derive anything from S's root
+ * (the membership store is a locked instruction and the root load is
+ * serializing), the load drops every non-global pair, and the CPU
+ * then leaves the set of the space it was in. Also sets this CPU's
+ * bit in kernel_cpus. Preemption disabled or interrupts masked: the
+ * CPU must not change under the caller. */
+struct space;
+void space_switch(struct space *S);
+
+/* The fence between an initiator's entry write and its read of the
+ * CPU set (tlb.lean: `unmap` before `snapshot`): the write is visible
+ * to every CPU before the read is made. */
+void tlb_unmap_fence(void);

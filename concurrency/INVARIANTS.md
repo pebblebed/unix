@@ -118,14 +118,17 @@ acknowledgement before continuing. The request record lives on the
 initiator's stack; there are no asynchronous cross-calls.
 
 Cross-call mailbox: a per-CPU, push-only, drain-all list of pending
-cross-call requests, on the CCB's remote-written line, written by
-initiators with an atomic exchange and drained by the target's
-cross-call stub (or by the target itself while it waits on a
-cross-call of its own) with an atomic exchange.
+cross-call requests, on the CCB's remote-written line (ccb.xcall_head),
+written by initiators with an atomic exchange and drained by the
+target's cross-call stub (or by the target itself while it waits on a
+cross-call of its own) with an atomic exchange. A request carries one
+link per CPU, so the same request is on every target's mailbox at
+once; the push and the drain are the wake list's protocol over the
+target's link (concurrency/xcall.c).
 
 Cross-call handler: one of the functions enumerated in
-arch/<arch>/INVARIANTS.md. Bounded, takes no lock, blocks nowhere,
-initiates no cross-call.
+arch/<arch>/INVARIANTS.md (concurrency/xcall.h, `enum xcall_op`).
+Bounded, takes no lock, blocks nowhere, initiates no cross-call.
 
 Base priority: a thread's priority as assigned by policy.
 
@@ -305,7 +308,16 @@ runs the handler exactly once per request, and the initiator's wait
 returns only after the last of those runs has finished, with
 acquire/release ordering so the initiator observes the handlers'
 effects. A cross-call may be issued while holding a core lock; its
-duration then counts against CORE_MAX.
+duration then counts against CORE_MAX. Realised by concurrency/xcall.c,
+trusted C (arch/x86_64/INVARIANTS.md lists what it establishes) until
+the protocol is proved (PLAN.md, proof backlog); a drainer reads a
+request's link before it acknowledges, since the acknowledgement that
+completes the call frees the request with the initiator's frame. The
+first handler is vm's TLB flush; the stop for panic is a vector of its
+own and is never waited for. Exercised at boot (arch/x86_64/boot/
+start.c: every CPU runs the counting handler once per call, and the
+busy threads cross-call every CPU each round, so CPUs call each other
+at once and every wait returns).
 
 Blocking is honest about its context. Nothing blocks in interrupt
 context, while masked, or while holding a core lock.

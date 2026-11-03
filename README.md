@@ -62,7 +62,9 @@ Map of the source tree:
         INVARIANTS.md    constant bindings and arch-specific facts
         boot/
           boot.S         multiboot entry, long mode, boot page tables
-          kernel.ld      link layout; layout.h is its C twin
+          kernel.ld      link layout; layout.h is its C twin and
+                         the kernel half's three windows (image,
+                         direct map, kernel virtual area)
           start.c        first C: per-CPU base, consoles, scheduler,
                          timer, bring up the other CPUs, idle
           trampoline.S   where an application processor starts
@@ -77,7 +79,10 @@ Map of the source tree:
           entry.S        interrupt stubs; builds the trap frame
           gdt.c, idt.c   descriptor tables
           trap.c         dispatch; exceptions panic with a dump
-          apic.c         x2APIC: timer, EOI, spurious vector
+          apic.c         x2APIC: timer, EOI, the IPI vectors
+          mmu.c          the kernel page tables and the HAL's TLB
+                         primitives (tlb.lean's join, load, ack and
+                         the fence); mmu.h, mmu_prims.h
           ctx.S          context switch; ctxinit.c lays out a new stack
           smp.c          secondary CPU bring-up; INIT/SIPI, per-CPU init
           Makefile       proves, emits, compiles, in that order
@@ -105,6 +110,8 @@ Map of the source tree:
                          the FIFO, ownership and no lost wakeups under
                          SC; turnstile_gen.lean prints turnstile.c
       turnstile.c        generated; turnstile.h, turnstile_prims.h
+      xcall.c            cross-calls: the per-CPU mailbox, the wait,
+                         the enumerated handlers; xcall.h
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c
@@ -172,6 +179,8 @@ Map of the source tree:
       tlb.lean           the TLB machine and the shootdown protocol,
                          theory first (item 9): a page an unmap frees
                          is in no TLB and no table; emits nothing yet
+      space.h            a space's root and CPU set, as the HAL keeps
+                         them; the kernel space and kernel_cpus
    files/
    network/
    devices/
