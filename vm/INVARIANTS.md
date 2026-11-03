@@ -69,8 +69,10 @@ in-flight record naming it (below), free is neither.
 Kernel virtual area: the base pages (PAGE_SIZE) at [KVA_BASE, KVA_BASE + KVA_SIZE)
 (arch/x86_64/boot/layout.h), mapped from arbitrary frames one page at
 a time by kva_map and unmapped by kva_unmap (kva.h). A page of the
-area has one owner, the code that mapped it, and that owner alone
-unmaps it. The mappers are serialised by kva_lock, an adaptive lock
+area has one owner: the holder of the run the region allocator handed
+it out in (kva_region.h, below), who alone maps it and unmaps it
+before freeing the run. The mappers are serialised by kva_lock, an
+adaptive lock
 (concurrency/LOCKORDER, class kva), under which mmu_kpte makes the
 area's tables. The in-flight record kva_op.frame (kva_table.c) is the
 frame of the one unmap of the kernel half in flight, FRAME_NONE when
@@ -171,10 +173,25 @@ entry and the record are plain stores under the lock (the DRF theorem
 is owed); the one order the protocol needs, the clear before the
 set's load, is the fence in the program.
 
+Region allocator (kva_region.c, trusted). The area is partitioned at
+every instant into the free extents, a list in address order of
+disjoint, non-adjacent runs, and the outstanding runs, those handed
+out by kva_alloc and not yet returned. kva_alloc returns the lowest
+run of the asked size that is free, so no two outstanding runs
+overlap; kva_free takes back exactly an outstanding run (a run that
+meets a free extent panics) and merges it with its neighbours, so the
+free extents stay non-adjacent and every page of the area is in
+exactly one of free, outstanding. Records are a static pool of
+KVA_EXTENTS; a free that needs one more than the pool has panics,
+the fragmentation bound the MVP accepts. The allocator holds and
+touches addresses only: its caller maps and unmaps. Under the core
+lock kvaregion, so it never blocks and may be called from idle.
+
 Not yet here: address-space creation and destruction (the same
 machine, with roots and sets), permission bits (a narrowing is an
 unmap to the model, and needs the same protocol), copy-on-write, the
 area's paging-structure pages as pages of the model (mmu_kpte makes
-them and nothing frees them, so the model sees one table), a region
-allocator for the area, and the TSO forms of the two orderings relied
-on above (PLAN.md, proof backlog).
+them and nothing frees them, so the model sees one table), the TSO
+forms of the two orderings relied on above, and the region allocator
+proved rather than trusted, an extent list in the style of frame.lean
+(PLAN.md, proof backlog).

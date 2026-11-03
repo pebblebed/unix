@@ -51,8 +51,10 @@ load `snapshot`, the cross-call every CPU's `ack`, the in-flight
 record's clear `done`), so along every trace of the kernel and the
 hardware together the machine's invariant holds and the frame
 kva_unmap returns is in no TLB and no table (unmap_clean_c); the boot
-exercise runs the protocol through them across four CPUs. Next:
-kernel stacks mapped with guard pages, then address spaces. 7b
+exercise runs the protocol through them across four CPUs; the area's
+region allocator (vm/kva_region.c, 2026-11-03) hands out the runs
+those mappings go in. Next: kernel stacks mapped with guard pages,
+then address spaces. 7b
 (inline the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -112,6 +114,8 @@ bound on the program, not on the kernel.
     shootdown (kva.lean -> kva.c); the lock
     and in-flight record (kva_table.c) and
     the entry encodings (kva_prims.h) trusted
+  Kernel virtual area region allocator       vm                  C, trusted
+    (runs of pages, kva_region.c)
   Kernel page tables, the direct map, the    arch/x86_64         C, trusted
     TLB primitives (mmu.c)
   Cross-calls: mailbox, wait, handlers       concurrency         C, trusted
@@ -931,8 +935,10 @@ needs them.
       unmap_clean_c; the boot exercise now unmaps through it); next
       kernel stacks mapped from arbitrary frames with a guard page
       below each, replacing the pool, the reaper's free as an unmap
-      with batched shootdown and a region allocator for the area;
-      then address spaces.
+      with batched shootdown (the region allocator for the area is
+      in, 2026-11-03: vm/kva_region.c, first fit over a sorted extent
+      list under a core lock, trusted, with a boot selftest); then
+      address spaces.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal
@@ -969,7 +975,10 @@ destruction on the same machine, permission narrowing as an unmap,
 copy-on-write, the area's own paging-structure pages as pages of the
 model rather than one table made by the trusted mmu_kpte, and the
 TSO forms of its two orderings, the join's and the initiator's
-fence); the cross-call protocol (concurrency/xcall.c is trusted C:
+fence); the kernel virtual area's region allocator (vm/kva_region.c,
+trusted: no two outstanding runs overlap and a freed run merges with
+its neighbours, an extent list in frame.lean's style); the cross-call
+protocol (concurrency/xcall.c is trusted C:
 every target runs the handler exactly once per request and the wait
 returns after the last run, a two-party protocol like the handoff
 over the mailbox's exchange and the acknowledgement count); the

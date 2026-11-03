@@ -1,7 +1,8 @@
 # Lockstep build for the vm directory: the kernel virtual area's map
 # and unmap (kva.lean -> kva.c) are proved, emitted and checked; the
 # TLB machine (tlb.lean) is proof-only and kva.lean imports it, so a
-# build here checks both; kva_table.c is trusted storage.
+# build here checks both; kva_table.c (storage) and kva_region.c (the
+# region allocator) are trusted.
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
@@ -11,7 +12,7 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: kva.o kva_table.o
+all: kva.o kva_table.o kva_region.o
 
 $(KGEN): kva.lean kva_gen.lean tlb.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build kva_gen
@@ -26,11 +27,15 @@ kva.o: kva.c kva.h kva_prims.h space.h $(ROOT)/concurrency/adaptive.h $(ROOT)/co
 kva_table.o: kva_table.c kva.h $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+kva_region.o: kva_region.c kva_region.h $(ROOT)/arch/x86_64/boot/layout.h $(ROOT)/arch/x86_64/hal/page.h \
+              $(ROOT)/concurrency/corelock.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 check: $(KGEN)
 	$(KGEN) | diff -u kva.c -
 	@echo "kva.c matches kva.lean"
 
 clean:
-	rm -f kva.o kva.c.tmp kva_table.o
+	rm -f kva.o kva.c.tmp kva_table.o kva_region.o
 
 .PHONY: all check clean

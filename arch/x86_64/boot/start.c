@@ -18,6 +18,7 @@
 #include "concurrency/xcall.h"
 #include "vm/space.h"
 #include "vm/kva.h"
+#include "vm/kva_region.h"
 #include "devices/console/console.h"
 #include "lib/string.h"
 #include "time/tick.h"
@@ -157,12 +158,43 @@ static bool stop_requested;
  * read the kernel set, flush each member by cross-call), map frame B
  * at the same address, and check that every CPU now reads B. Without
  * the flush a CPU may still read A through its cached translation. */
-#define VM_TEST_VA (KVA_BASE + 0x1000)
+
+/* The region allocator: runs come back and coalesce. Four runs of
+ * different sizes, freed out of order; every page is free again at the
+ * end and the whole area is one extent, which the next allocation of
+ * the full count shows. */
+static void region_selftest(void)
+{
+    uint64_t total = kva_region_free_pages;
+    uintptr_t r1 = kva_alloc(1), r2 = kva_alloc(3), r3 = kva_alloc(2), r4 = kva_alloc(5);
+    if (r1 == 0 || r2 == 0 || r3 == 0 || r4 == 0)
+        panic("kva region selftest: allocation failed");
+    if (r2 != r1 + PAGE_SIZE || r3 != r2 + 3 * PAGE_SIZE || r4 != r3 + 2 * PAGE_SIZE)
+        panic("kva region selftest: runs are not first fit");
+    kva_free(r2, 3);
+    kva_free(r4, 5);
+    kva_free(r1, 1);
+    if (kva_alloc(4) != r1)                       /* r1 and r2 merged: 4 pages at r1 */
+        panic("kva region selftest: freed runs did not merge");
+    kva_free(r1, 4);
+    kva_free(r3, 2);
+    if (kva_region_free_pages != total)
+        panic("kva region selftest: %lu pages free, expected %lu", kva_region_free_pages, total);
+    uintptr_t all = kva_alloc(total);              /* one extent again */
+    if (all != KVA_BASE)
+        panic("kva region selftest: the area did not coalesce");
+    kva_free(all, total);
+    printk("vm: region selftest ok, %lu pages free in one extent\n", kva_region_free_pages);
+}
 
 static void kthread_vmtest(void *arg)
 {
     (void)arg;
     uint64_t n = smp_online();
+    region_selftest();
+    uintptr_t VM_TEST_VA = kva_alloc(1);
+    if (VM_TEST_VA == 0)
+        panic("vm selftest: no page in the area");
 
     for (uint64_t c = 0; c < n; c++)
         xcall_test_slot[c] = 0;
@@ -209,6 +241,7 @@ static void kthread_vmtest(void *arg)
         panic("vm selftest: kva_unmap returned another frame");
     memset(frame_virt(b), 0, FRAME_SIZE);
     frame_free(b);
+    kva_free(VM_TEST_VA, 1);
 
     /* "selftest=stop": panic with every CPU busy, so the stop IPI is
      * what silences the others. */
@@ -332,6 +365,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     /* The kernel's own tables, before anything reads through the
      * direct map (the multiboot info is the first thing). */
     mmu_init_boot();
+    kva_region_init();
     printk("vm: kernel tables loaded, root %lx, cpu set %lx\n", kernel_space.root, kernel_space.cpus);
 
     const char *cmdline = boot_cmdline(magic, info_phys);

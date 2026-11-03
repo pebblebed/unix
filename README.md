@@ -192,6 +192,9 @@ Map of the source tree:
       kva.c              generated; kva.h, kva_prims.h (the entry
                          encodings, trusted), kva_table.c (the lock and
                          the in-flight record)
+      kva_region.c       the area's region allocator: runs of pages
+                         from a sorted extent list under a core lock,
+                         trusted; kva_region.h
       space.h            a space's root and CPU set, as the HAL keeps
                          them; the kernel space and kernel_cpus
    files/

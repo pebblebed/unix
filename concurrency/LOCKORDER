@@ -75,6 +75,13 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             across the shootdown's
                                             cross-call (no lock in the
                                             targets' handler)
+  vm         1     core  KVAREGION_MAX kvaregion  the kernel virtual
+                                            area's free extents and
+                                            record pool
+                                            (vm/kva_region.c); nothing
+                                            taken under it; a holder of
+                                            kva may take it, never the
+                                            reverse
   memory_management 0 adaptive FRAME_MAX frame  the frame allocator's free
                                             list and count
                                             (memory_management/page_alloc/
