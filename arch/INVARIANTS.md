@@ -105,10 +105,22 @@ Page-table entries are read and written as whole aligned words.
 Kernel address layout. The kernel half of every address space is
 identical and has three windows: the image at its linked address, a
 direct map of every physical page (phys_to_virt, virt_to_phys), and a
-kernel virtual area of 4 KB mappings made at run time. The top-level
+kernel virtual area of base-page mappings made at run time. The top-level
 entries that name them are written at boot and never again; a change
 to a kernel mapping is a write below the top level and is visible
 through every root (arch/x86_64/boot/layout.h, hal/mmu.c).
+
+Pages. The base page is PAGE_SIZE bytes, a power of two, at a
+PAGE_SIZE multiple; it is the frame allocator's unit and the unit of
+every mapping the kernel makes at run time. The architecture may also
+map a leaf at a higher level of its walk, covering PAGE_SIZE shifted
+by the index bits of each level below, aligned to itself:
+PAGE_LEVEL_SHIFT(l) for the levels PAGE_LEAF_LEVELS allows. These
+larger leaves are what the kernel's own windows use (the image, the
+direct map); user mappings are base pages in the MVP (PLAN.md, "Page
+sizes"). Every size is a symbolic constant bound in
+arch/<arch>/INVARIANTS.md; no code outside arch/ writes a page size as
+a number.
 
 User memory access. Copy-in and copy-out primitives that return failure
 on an unmapped or non-user address, instead of faulting the kernel.

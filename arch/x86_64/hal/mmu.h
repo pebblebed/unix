@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "arch/x86_64/boot/layout.h"
+#include "arch/x86_64/hal/page.h"
 
 /* A page-table entry is a hardware word, not an index. */
 typedef uint64_t pte_t;
@@ -24,16 +25,12 @@ typedef uint64_t pte_t;
 #define PTE_NX   (UINT64_C(1) << 63)    /* no execute (EFER.NXE is on) */
 #define PTE_ADDR UINT64_C(0x000ffffffffff000)
 
-#define PT_ENTRIES   512
-#define PT_LEVELS    4
-#define PAGE_SHIFT   12
-#define LARGE_SHIFT  21                 /* a 2 MB page */
-#define LARGE_SIZE   (UINT64_C(1) << LARGE_SHIFT)
-
-/* The index of va at level l: 3 is the top level, 0 the leaf table. */
+/* The index of va at level l: 3 is the top level, 0 the leaf table.
+ * The sizes (PAGE_SHIFT, PT_INDEX_BITS, PT_ENTRIES, LARGE_SIZE) are
+ * page.h's. */
 static inline uint64_t pt_index(uintptr_t va, unsigned l)
 {
-    return (va >> (PAGE_SHIFT + 9 * l)) & (PT_ENTRIES - 1);
+    return (va >> PAGE_LEVEL_SHIFT(l)) & (PT_ENTRIES - 1);
 }
 
 /* --- The kernel tables -------------------------------------------- */
@@ -60,8 +57,9 @@ void mmu_init_cpu(void);
 /* The leaf entry for a page of the kernel virtual area, making the
  * tables down to it from the frame allocator (zeroed before they are
  * linked; owner FRAME_OWNER_PT) if they do not exist. Thread context,
- * since frame_alloc may block. va is in [KVA_BASE, KVA_BASE + KVA_SIZE)
- * and page aligned. */
+ * since frame_alloc may block; callers serialise under kva_lock, since
+ * the creation is read-allocate-link (vm/kva.c is the caller). va is
+ * in [KVA_BASE, KVA_BASE + KVA_SIZE) and page aligned. */
 pte_t *mmu_kpte(uintptr_t va);
 
 /* Reading and writing an entry: the table word is shared with every

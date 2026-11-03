@@ -44,12 +44,12 @@ uint64_t kernel_cpus;
  * GB; its third-level tables are one per GB of memory present: the
  * first is static (the boot allocator's pages are in the first GB),
  * the rest come from the boot allocator (mmu_physmap_extend). */
-static _Alignas(4096) pte_t kernel_pml4[PT_ENTRIES];
-static _Alignas(4096) pte_t image_pdpt[PT_ENTRIES];
-static _Alignas(4096) pte_t image_pd[PT_ENTRIES];
-static _Alignas(4096) pte_t physmap_pdpt[PT_ENTRIES];
-static _Alignas(4096) pte_t physmap_pd0[PT_ENTRIES];
-static _Alignas(4096) pte_t kva_pdpt[PT_ENTRIES];
+static _Alignas(PAGE_SIZE) pte_t kernel_pml4[PT_ENTRIES];
+static _Alignas(PAGE_SIZE) pte_t image_pdpt[PT_ENTRIES];
+static _Alignas(PAGE_SIZE) pte_t image_pd[PT_ENTRIES];
+static _Alignas(PAGE_SIZE) pte_t physmap_pdpt[PT_ENTRIES];
+static _Alignas(PAGE_SIZE) pte_t physmap_pd0[PT_ENTRIES];
+static _Alignas(PAGE_SIZE) pte_t kva_pdpt[PT_ENTRIES];
 
 static uint64_t physmap_end;                     /* physical bytes the direct map covers */
 
@@ -128,14 +128,14 @@ static pte_t *table_below(pte_t *e)
     if (f == FRAME_NONE)
         panic("mmu: no frame for a page table");
     pte_t *t = frame_virt(f);
-    memset(t, 0, FRAME_SIZE);                         /* a free page has no entries */
+    memset(t, 0, PAGE_SIZE);                         /* a free page has no entries */
     pte_write(e, frame_phys(f) | TABLE_FLAGS);
     return t;
 }
 
 pte_t *mmu_kpte(uintptr_t va)
 {
-    if (va < KVA_BASE || va >= KVA_BASE + KVA_SIZE || (va & (FRAME_SIZE - 1)) != 0)
+    if (va < KVA_BASE || va >= KVA_BASE + KVA_SIZE || (va & (PAGE_SIZE - 1)) != 0)
         panic("mmu_kpte: %lx is not a page of the kernel virtual area", va);
     pte_t *pd = table_below(&kva_pdpt[pt_index(va, 2)]);
     pte_t *pt = table_below(&pd[pt_index(va, 1)]);

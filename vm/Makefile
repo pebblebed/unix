@@ -1,14 +1,36 @@
-# Proof-only directory: vm/tlb.lean emits no C yet. `make check`
-# elaborates it; the root Makefile runs this on every build.
+# Lockstep build for the vm directory: the kernel virtual area's map
+# and unmap (kva.lean -> kva.c) are proved, emitted and checked; the
+# TLB machine (tlb.lean) is proof-only and kva.lean imports it, so a
+# build here checks both; kva_table.c is trusted storage.
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
-all: check
+KGEN  := $(ROOT)/.lake/build/bin/kva_gen
+MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
+         $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
+         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
+         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-check:
-	cd $(ROOT) && $(LAKE) build vm.tlb
-	@echo "vm/tlb.lean checked"
+all: kva.o kva_table.o
+
+$(KGEN): kva.lean kva_gen.lean tlb.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build kva_gen
+
+kva.c: $(KGEN)
+	$(KGEN) > $@.tmp && mv $@.tmp $@
+
+kva.o: kva.c kva.h kva_prims.h space.h $(ROOT)/concurrency/adaptive.h $(ROOT)/concurrency/xcall.h \
+       $(ROOT)/arch/x86_64/hal/mmu.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+kva_table.o: kva_table.c kva.h $(ROOT)/concurrency/adaptive.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(KGEN)
+	$(KGEN) | diff -u kva.c -
+	@echo "kva.c matches kva.lean"
 
 clean:
+	rm -f kva.o kva.c.tmp kva_table.o
 
 .PHONY: all check clean

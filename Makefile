@@ -48,15 +48,13 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         memory_management/page_alloc/frame.o \
         memory_management/page_alloc/frame_table.o \
         memory_management/slab_alloc/slab.o \
-        memory_management/kstack.o
+        memory_management/kstack.o \
+        vm/kva.o \
+        vm/kva_table.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
-all: build/kernel.bin vm/proofs
-
-# Proof-only modules: checked on every build though they emit no C.
-vm/proofs: FORCE
-	$(MAKE) -C vm check
+all: build/kernel.bin
 
 build/kernel.elf: $(OBJS) $(LDSCRIPT)
 	@mkdir -p build
@@ -83,6 +81,9 @@ time/handoff.c: FORCE
 
 memory_management/page_alloc/frame.c: FORCE
 	$(MAKE) -C memory_management page_alloc/frame.c check
+
+vm/kva.c: FORCE
+	$(MAKE) -C vm kva.c check
 
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d)

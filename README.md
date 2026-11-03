@@ -83,6 +83,9 @@ Map of the source tree:
           mmu.c          the kernel page tables and the HAL's TLB
                          primitives (tlb.lean's join, load, ack and
                          the fence); mmu.h, mmu_prims.h
+          page.h         the page sizes as three numbers: the base
+                         shift, the index bits per level, the leaf
+                         levels; FRAME_SIZE is PAGE_SIZE
           ctx.S          context switch; ctxinit.c lays out a new stack
           smp.c          secondary CPU bring-up; INIT/SIPI, per-CPU init
           Makefile       proves, emits, compiles, in that order
@@ -175,10 +178,20 @@ Map of the source tree:
       kstack.c           kernel stacks: a boot-time pool under a core
                          lock, until vm maps them with guard pages
    vm/                   virtual memory. INVARIANTS.md: the generalized
-                         TLB, the CPU set, the shootdown protocol
+                         TLB, the CPU set, the shootdown protocol, the
+                         kernel virtual area
       tlb.lean           the TLB machine and the shootdown protocol,
                          theory first (item 9): a page an unmap frees
-                         is in no TLB and no table; emits nothing yet
+                         is in no TLB and no table; the specification
+                         kva.lean's steps are matched against
+      kva.lean           map and unmap on the kernel virtual area under
+                         the adaptive lock's specification; every
+                         program step a step of the TLB machine, so the
+                         frame kva_unmap returns is in no TLB and no
+                         table; kva_gen.lean prints kva.c
+      kva.c              generated; kva.h, kva_prims.h (the entry
+                         encodings, trusted), kva_table.c (the lock and
+                         the in-flight record)
       space.h            a space's root and CPU set, as the HAL keeps
                          them; the kernel space and kernel_cpus
    files/

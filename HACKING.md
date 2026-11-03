@@ -50,6 +50,9 @@ What builds what
       memory_management/Makefile proves page_alloc/frame.lean, emits+checks
                                 page_alloc/frame.c; boot_alloc.c, slab.c
                                 and kstack.c are trusted
+      vm/Makefile               proves kva.lean (which imports tlb.lean, so
+                                the TLB machine is checked too), emits+checks
+                                kva.c; kva_table.c is trusted
       threads/thread_alloc.c    trusted: the thread cache, exit, reaper
       then clang, ld.lld, llvm-objcopy
 
@@ -75,6 +78,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/turnstile        21
     concurrency/adaptive_step    14
     scheduler/runqueue           10
+    vm/kva                       16   (two step theorems: the Lang
+                                       invariant and the simulation)
     vm/tlb                       <1   (abstract machine, no decide)
     everything else together    <15
 
@@ -100,8 +105,8 @@ Rules that follow:
   `make` is for the end: it runs every directory's `lake build`,
   the emit-and-check of each generated .c and the C compile. Both
   use the same cache, so nothing is proved twice. A proof-only module
-  (vm/tlb.lean) has a directory `make check` that builds it, run by
-  the root `make` through the `vm/proofs` target.
+  is checked by being imported from an emitted one (vm/tlb.lean from
+  vm/kva.lean), so the root `make` proves it through the emitter.
 
 
 The shape of a proved module
@@ -358,6 +363,35 @@ Lean
 - `simp [...]; omega` fails with "no goals" whenever simp closes the
   goal; in a closer that serves many goals write `simp [...] <;> omega`.
   The same for `at h`.
+- Relating a program to an abstract machine (vm/kva.lean against
+  vm/tlb.lean): every `if` the lemma statements write must carry the
+  machine's `Decidable` instance, or the post-states are not
+  definitionally the machine's and `refine` reports a type mismatch
+  on two terms that print the same. tlb.lean decides page equality
+  classically, so the page type that instantiates it must not derive
+  `DecidableEq` (and the module opens Classical). Nat equality keeps
+  its own instance on both sides.
+- A lemma with an implicit post-state (`{s' : Sys n}` fixed by a
+  hypothesis `∀ v, s'.g "pte" v = ...`) cannot be applied as
+  `exact (lemma (fun v => by simp ...)).symm`: the tactic block runs
+  before `s'` is unified and simp sees a metavariable ("no
+  progress"). Write `refine (lemma ?_).symm` and prove the hole next.
+- `(if c then f else g) a`, an `if` in function position (a CAS's
+  post-state store applied to a word), is seen by neither `simp
+  [Store.set_def]` nor `split`; rewrite with a one-line lemma
+  `(if P then f else g) a = if P then f a else g a` first, in its own
+  `simp only`, or `by_cases` the condition.
+- `omega` does not accept a goal with a `True ∧` left by
+  `simp only [hp]`; put `true_and` in that simp set.
+- The `if_pos`, `if_neg`, `if_true`, `if_false`, `ite_cond_eq_true`
+  names are deprecated and so errors under warningAsError; `simp only
+  [h, ite_true]` and `[h, ite_false]` with the condition's proof or
+  refutation as `h` are the replacements.
+- A branch instruction's post-state has an `if` in its pc; a closer
+  that reasons about pc windows must `split` it before `omega`.
+- `List.mem_cons_self` and friends changed arity across toolchains;
+  `List.mem_cons.2 (Or.inl rfl)` and `List.mem_cons.2 (Or.inr h)` are
+  stable spellings.
 - `subst hck` with `hck : c = k` eliminates `k`; a macro that names `k`
   (`k_ok`, `cpuok_closer`) then fails with an unknown identifier. Use
   `rw [hck]` and keep `k`.

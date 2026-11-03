@@ -16,6 +16,14 @@ chosen it is recorded here, with how it was obtained.
                  divider 16 under QEMU's 1 GHz bus
   TIMER_SLOP     unbound (no one-shot source yet)
   COUNTER_SKEW   unbound
+  PAGE_SHIFT     12 (hal/page.h): the base page is 4 KB
+  PT_INDEX_BITS  9: 512 entries per table, four levels (no 5-level
+                 paging); a leaf may sit at levels 0, 1, 2
+                 (PAGE_LEAF_LEVELS = 3): 4 KB, 2 MB (LARGE_SHIFT 21),
+                 1 GB (HUGE_SHIFT 30, needs CPUID.80000001H:EDX[26],
+                 pdpe1gb, and is mapped nowhere yet). The image window
+                 and the direct map are 2 MB leaves; the kernel
+                 virtual area and all user memory are 4 KB leaves.
 
 Memory model. x86 is total store order: stores may be delayed in a
 per-CPU buffer past later loads of other locations; locked
@@ -171,6 +179,18 @@ establishes is taken as an axiom by everything that runs after it.
     CR4.PGE; tlb_unmap_fence is MFENCE. pte_read and pte_write are one
     aligned load and store. The boot tables of boot.S are used only by
     the trampoline after mmu_init_boot; the identity map is gone.
+    mmu_kpte's table creation (read the entry, take a frame, link it)
+    is not atomic: its callers serialise under kva_lock (vm/kva.c is
+    the one caller).
+  vm/kva_prims.h and vm/kva_table.c, the trusted parts of the kernel
+    virtual area whose protocol is the emitted vm/kva.c. kva_word(f)
+    is frame_phys(f) | P | RW | G | NX and kva_frame(x) is the frame
+    of (x & PTE_ADDR): inverses on present entries, so the model's
+    identification of a present word with its frame holds. The
+    emitted entry store, `__atomic_store_n(&e[0], word, RELEASE)`,
+    is one aligned 64-bit store (the pte_write fact above). kva_bad_map
+    and kva_bad_unmap panic on paths the model proves dead for a page
+    with one owner. kva_table.c is the lock and the in-flight record.
   concurrency/xcall.c, with hal/apic.c's two vectors. VECTOR_XCALL
     (0xF0, priority class 15, above every device vector) runs
     xcall_drain and EOIs; VECTOR_STOP (0xF1) halts masked. xcall
@@ -186,6 +206,11 @@ establishes is taken as an axiom by everything that runs after it.
     sends VECTOR_STOP to all but self once another CPU is online
     (before that this CPU's APIC may be off and the ICR write would
     fault inside panic); panic calls it first.
+  hal/page.h. A page-table entry at level l with PTE_PS set (levels 1
+    and 2) is a leaf covering PAGE_LEVEL_SHIFT(l) bits of address,
+    aligned to itself; level-2 leaves need pdpe1gb. The base page is
+    4 KB with 9 index bits per level, so arch-independent code's
+    PAGE_SIZE is 4096 on this architecture and nowhere else written.
   hal/apic.c. CPUID.01H:ECX[21] reports x2APIC. Setting bits 10 and 11
     of IA32_APIC_BASE puts the local APIC in x2APIC mode, in which its
     registers are MSRs 0x800 + (offset >> 4). Writing the spurious

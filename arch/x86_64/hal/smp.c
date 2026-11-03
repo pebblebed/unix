@@ -8,6 +8,7 @@
  * (PLAN.md, "CPU discovery"). */
 #include <stdint.h>
 #include "arch/x86_64/hal/smp.h"
+#include "arch/x86_64/hal/page.h"
 #include "arch/x86_64/hal/apic.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/cpu_prims.h"
@@ -65,7 +66,7 @@ static void delay_ticks(uint64_t n)
 void smp_start(void)
 {
     uint64_t len = (uint64_t)(trampoline_end - trampoline_start);
-    if (len > 4096)
+    if (len > PAGE_SIZE)
         panic("trampoline too large: %lu", len);
     memcpy((void *)phys_to_virt(TRAMPOLINE_BASE), trampoline_start, len);
 

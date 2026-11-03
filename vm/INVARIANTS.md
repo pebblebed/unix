@@ -1,15 +1,16 @@
-Virtual memory: generalized TLBs and the shootdown protocol; address
-spaces, mappings and page tables when written. In the three-part form
-of the root INVARIANTS.md. Today the directory is one proof-only model,
-tlb.lean (PLAN.md item 9, theory first), and space.h, the root and CPU
-set of a space as the HAL keeps them; the terms below are the model's
-definitions. The HAL primitives it relies on exist
-(arch/x86_64/hal/mmu.c, concurrency/xcall.c) and the kernel runs on
-tables built to the model's rules; the vm code that performs map and
-unmap against the model's steps is owed, emitted from Lean (PLAN.md,
-item 9). Until then the only client of the primitives is the boot
-exercise in arch/x86_64/boot/start.c, which performs one unmap by the
-protocol on a page of the kernel virtual area.
+Virtual memory: generalized TLBs and the shootdown protocol; the
+kernel virtual area's map and unmap; address spaces when written. In
+the three-part form of the root INVARIANTS.md. The directory is the
+model, tlb.lean (PLAN.md item 9, theory first), whose terms are the
+definitions below; space.h, the root and CPU set of a space as the
+HAL keeps them; and kva.lean, the first emitted vm code: kva_map and
+kva_unmap on the kernel virtual area (kva.c), proved a step-for-step
+refinement of the model (the "Kernel virtual area" guarantee). The
+HAL primitives relied on are arch/x86_64/hal/mmu.c and
+concurrency/xcall.c, and the kernel runs on tables built to the
+model's rules. The one client so far is the boot exercise in
+arch/x86_64/boot/start.c, which maps and unmaps a page of the area
+across four CPUs.
 
 
 Definitions
@@ -61,7 +62,19 @@ return to the allocator.
 
 Status (ghost): a page is reachable (some walk from a root reaches
 it), detached (by an in-flight unmap that still owes flushes) or free.
-The vm layer keeps it in its mapping structures.
+The vm layer keeps it in its mapping structures: for the kernel
+virtual area, reachable is an entry naming the frame, detached is the
+in-flight record naming it (below), free is neither.
+
+Kernel virtual area: the base pages (PAGE_SIZE) at [KVA_BASE, KVA_BASE + KVA_SIZE)
+(arch/x86_64/boot/layout.h), mapped from arbitrary frames one page at
+a time by kva_map and unmapped by kva_unmap (kva.h). A page of the
+area has one owner, the code that mapped it, and that owner alone
+unmaps it. The mappers are serialised by kva_lock, an adaptive lock
+(concurrency/LOCKORDER, class kva), under which mmu_kpte makes the
+area's tables. The in-flight record kva_op.frame (kva_table.c) is the
+frame of the one unmap of the kernel half in flight, FRAME_NONE when
+there is none: the detached status, concrete.
 
 
 Relies
@@ -94,6 +107,18 @@ vm layer receives is owned by it alone. The vm layer zeroes it before
 it is a page of the model (a `free` page has no entries) and zeroes a
 table page again before handing it back.
 
+On the adaptive lock through its specification
+(concurrency/adaptive_spec.lean): kva.lean's proofs are over the
+program with the abstract bodies and read off the program with the
+real ones.
+
+On the HAL's area primitives (arch/x86_64/INVARIANTS.md, "hal/mmu.c",
+"vm/kva_prims.h"): mmu_kpte(va) returns the leaf entry of page va,
+making the tables above it, which are never freed; kva_word and
+kva_frame are an encoding of a present entry and its inverse, so the
+model may name an entry by its page and a present word by its frame;
+the emitted entry store is one aligned store.
+
 
 Guarantees
 ----------
@@ -121,8 +146,35 @@ parent entry; roots have none; a reachable page's children are
 reachable; a detached page's parent and children are detached by the
 same operation; a free page has no parent and no entries.
 
-Not yet here: address-space creation and destruction, permission bits
-(a narrowing is an unmap to the model, and needs the same protocol),
-copy-on-write, the relation of the emitted vm C to these steps, and
-the TSO forms of the two orderings relied on above (PLAN.md, proof
-backlog).
+Kernel virtual area (kva.lean; the C is kva.c). kva_map writes the
+entry of an unmapped page to name the caller's frame, with no flush;
+kva_unmap clears the entry of a mapped page, fences, reads
+kernel_cpus, flushes the page on every member by cross-call, and
+returns the frame; both under kva_lock. Proved: (1) over the program
+with the lock's specification inlined, a page's frame is held by its
+owner or mapped at its page and by no other, the bad paths (mapping a
+mapped page, unmapping an unmapped one) are dead in the test program,
+and at most one unmap is in flight (`Inv`, `inv_step`). (2) The
+program refines the machine: a program state read as a machine state
+(`Abs`: the area's entries as one table below the kernel root, the
+statuses as above, the operation and its phase off the pc of the CPU
+in the unmap's window), every instruction is a stutter or a run of
+tlb.lean's steps (`sim`): the entry write is `map`, the clear `unmap`,
+the set's load `snapshot`, the cross-call every CPU's `ack`, the
+record's clear `done`. (3) Along every trace of the program and the
+hardware's fills and evictions together, the machine's invariant holds
+(`creachC_inv`), the program is never asked for a step the machine
+forbids (`creachC_sim`), and the frame kva_unmap returns is in no
+CPU's TLB and in no table (`unmap_clean_c`, read off the concrete
+program through the lock's refinement map). Memory ordering: the
+entry and the record are plain stores under the lock (the DRF theorem
+is owed); the one order the protocol needs, the clear before the
+set's load, is the fence in the program.
+
+Not yet here: address-space creation and destruction (the same
+machine, with roots and sets), permission bits (a narrowing is an
+unmap to the model, and needs the same protocol), copy-on-write, the
+area's paging-structure pages as pages of the model (mmu_kpte makes
+them and nothing frees them, so the model sees one table), a region
+allocator for the area, and the TSO forms of the two orderings relied
+on above (PLAN.md, proof backlog).

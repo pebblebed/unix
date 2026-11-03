@@ -8,9 +8,12 @@
 #pragma once
 #include <stdint.h>
 #include "arch/x86_64/boot/layout.h"
+#include "arch/x86_64/hal/page.h"
 
-#define FRAME_SHIFT 12
-#define FRAME_SIZE  (1ul << FRAME_SHIFT)
+/* A frame is one base page of the architecture (arch/INVARIANTS.md,
+ * "Pages"); the size is the architecture's, never written here. */
+#define FRAME_SHIFT PAGE_SHIFT
+#define FRAME_SIZE  PAGE_SIZE
 
 /* The table entry of one page frame. fnext and owner are the words
  * the proofs see; aux is the slab allocator's (the size class of the

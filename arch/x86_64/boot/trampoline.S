@@ -13,6 +13,7 @@
  * high addresses. Each AP takes a stack by one atomic increment of
  * ap_next_index and calls ap_start(index), which does not return. */
 #include "arch/x86_64/boot/layout.h"
+#include "arch/x86_64/hal/page.h"
 
 #define TRAMPOLINE_BASE 0x7000
 #define AT(label) (TRAMPOLINE_BASE + ((label) - trampoline_start))
@@ -30,7 +31,7 @@
 #define AP_STACK_SHIFT 14               /* 16KB; must match smp.c */
 
     .section .rodata
-    .align 4096
+    .align PAGE_SIZE
     .globl trampoline_start, trampoline_end
 trampoline_start:
     .code16

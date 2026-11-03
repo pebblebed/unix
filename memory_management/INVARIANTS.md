@@ -6,10 +6,13 @@ INVARIANTS.md.
 Definitions
 -----------
 
-Frame: a page of physical memory, FRAME_SIZE bytes at a FRAME_SIZE
-multiple, named by its page frame number (its address shifted by
-FRAME_SHIFT) and represented by its entry in the frame table, a
-`struct frame *`. Frame 0 is no frame (FRAME_NONE, the null pointer).
+Frame: one base page of physical memory, FRAME_SIZE (the
+architecture's PAGE_SIZE) bytes at a FRAME_SIZE multiple, named by its
+page frame number (its address shifted by FRAME_SHIFT) and
+represented by its entry in the frame table, a `struct frame *`.
+Frame 0 is no frame (FRAME_NONE, the null pointer). The allocator
+deals in base pages only; a larger page is a run of them that a
+client maps as one leaf (arch/INVARIANTS.md, "Pages").
 
 Managed frame: a frame the boot allocator handed to the frame
 allocator. Every managed frame is at every instant exactly one of
@@ -45,7 +48,8 @@ image occupies [KERNEL_LMA, _kernel_end) of it (boot/kernel.ld).
 On the HAL (arch/INVARIANTS.md, "Kernel address layout"): the direct
 map covers every frame the boot allocator reports, so a frame's
 contents are reachable at frame_virt and no frame needs a mapping
-made for it.
+made for it. On the HAL (arch/INVARIANTS.md, "Pages"): the base page
+size, PAGE_SIZE, a power of two.
 
 On the adaptive lock (concurrency/INVARIANTS.md): mutual exclusion,
 through its specification (concurrency/adaptive_spec.lean): to the

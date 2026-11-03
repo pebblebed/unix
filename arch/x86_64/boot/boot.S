@@ -12,6 +12,7 @@
  * calls start_kernel(magic, info_phys).
  */
 #include "arch/x86_64/boot/layout.h"
+#include "arch/x86_64/hal/page.h"
 
 #define MB_MAGIC     0x1BADB002
 #define MB_PAGEALIGN 0x00000001
@@ -145,11 +146,11 @@ halt:
 
 /* --- Boot page tables and stack ------------------------------------- */
     .section .bss
-    .align 4096
+    .align PAGE_SIZE
     .globl boot_pml4
-boot_pml4: .skip 4096
-boot_pdpt: .skip 4096
-boot_pd:   .skip 4096
+boot_pml4: .skip PAGE_SIZE
+boot_pdpt: .skip PAGE_SIZE
+boot_pd:   .skip PAGE_SIZE
     .align 16
 boot_stack: .skip 16384
 boot_stack_top:

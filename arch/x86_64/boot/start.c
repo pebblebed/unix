@@ -17,6 +17,7 @@
 #include "arch/x86_64/hal/mmu.h"
 #include "concurrency/xcall.h"
 #include "vm/space.h"
+#include "vm/kva.h"
 #include "devices/console/console.h"
 #include "lib/string.h"
 #include "time/tick.h"
@@ -177,23 +178,21 @@ static void kthread_vmtest(void *arg)
     *(uint64_t *)frame_virt(a) = 0xA110CA7EDull;
     *(uint64_t *)frame_virt(b) = 0xB16B00B5ull;
 
-    pte_t *e = mmu_kpte(VM_TEST_VA);
-    pte_write(e, frame_phys(a) | PTE_P | PTE_RW | PTE_G | PTE_NX);     /* map A: no flush needed */
+    kva_map(VM_TEST_VA, a);                                   /* map A: no flush needed */
     xcall(XCALL_TEST_READ, VM_TEST_VA, kernel_cpus);
     for (uint64_t c = 0; c < n; c++)
         if (xcall_test_slot[c] != 0xA110CA7EDull)
             panic("vm selftest: cpu %lu read %lx through the new mapping", c, xcall_test_slot[c]);
 
-    /* unmap: write, fence, snapshot, flush each member (acks), done */
-    pte_write(e, 0);
-    tlb_unmap_fence();
-    uint64_t members = __atomic_load_n(&kernel_cpus, __ATOMIC_ACQUIRE);
-    xcall(XCALL_TLB_FLUSH, VM_TEST_VA, members);
-    /* done: A is in no TLB and no table (tlb.lean, done_clean) */
+    /* unmap by the protocol (vm/kva.c): write, fence, snapshot, flush
+     * each member (acks), done; A comes back in no TLB and no table
+     * (kva.lean, unmap_clean) */
+    if (kva_unmap(VM_TEST_VA) != a)
+        panic("vm selftest: kva_unmap returned another frame");
     memset(frame_virt(a), 0, FRAME_SIZE);
     frame_free(a);
 
-    pte_write(e, frame_phys(b) | PTE_P | PTE_RW | PTE_G | PTE_NX);     /* map B */
+    kva_map(VM_TEST_VA, b);                                   /* map B */
     xcall(XCALL_TEST_READ, VM_TEST_VA, kernel_cpus);
     uint64_t saw_b = 0;
     for (uint64_t c = 0; c < n; c++) {
@@ -206,10 +205,8 @@ static void kthread_vmtest(void *arg)
         panic("vm selftest: %lu of %lu cpus saw the new mapping", saw_b, n);
     printk("vm: shootdown selftest ok, %lu cpus saw the new mapping after the flush\n", n);
 
-    pte_write(e, 0);
-    tlb_unmap_fence();
-    members = __atomic_load_n(&kernel_cpus, __ATOMIC_ACQUIRE);
-    xcall(XCALL_TLB_FLUSH, VM_TEST_VA, members);
+    if (kva_unmap(VM_TEST_VA) != b)
+        panic("vm selftest: kva_unmap returned another frame");
     memset(frame_virt(b), 0, FRAME_SIZE);
     frame_free(b);
 

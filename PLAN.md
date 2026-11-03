@@ -42,11 +42,18 @@ HAL's TLB primitives are trusted x86_64 C (arch/x86_64/hal/mmu.c:
 join-then-load, INVLPG, the fence), the cross-call facility is in
 (concurrency/xcall.c, the TLB flush its first handler, the stop IPI
 beside it) and the kernel runs on its own tables with a direct map of
-all memory, so memory above 1 GB is in the allocator; the boot
-exercise performs one unmap by the protocol across four CPUs. Next:
-the vm code emitted from Lean against the model's steps (map, unmap,
-the shootdown), then kernel stacks mapped with guard pages. 7b (inline
-the run queue and wake list into the loop proof) stays open.
+all memory, so memory above 1 GB is in the allocator. The first vm
+code is emitted (vm/kva.lean -> vm/kva.c, 2026-11-02): map and unmap
+on the kernel virtual area under the adaptive lock through its
+specification, with every step of the program proved a step of the
+TLB machine (the entry write is `map`, the clear `unmap`, the set's
+load `snapshot`, the cross-call every CPU's `ack`, the in-flight
+record's clear `done`), so along every trace of the kernel and the
+hardware together the machine's invariant holds and the frame
+kva_unmap returns is in no TLB and no table (unmap_clean_c); the boot
+exercise runs the protocol through them across four CPUs. Next:
+kernel stacks mapped with guard pages, then address spaces. 7b
+(inline the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -101,6 +108,10 @@ bound on the program, not on the kernel.
     with guard pages)
   Generalized TLB model and the shootdown    vm                  Lean, proof only
     protocol (tlb.lean)
+  Kernel virtual area: map, unmap, the       vm                  Lean-emitted
+    shootdown (kva.lean -> kva.c); the lock
+    and in-flight record (kva_table.c) and
+    the entry encodings (kva_prims.h) trusted
   Kernel page tables, the direct map, the    arch/x86_64         C, trusted
     TLB primitives (mmu.c)
   Cross-calls: mailbox, wait, handlers       concurrency         C, trusted
@@ -512,8 +523,51 @@ into every root, so a kernel mapping change is a write below the top
 level; the kernel half's CPU set is every CPU. (5) Order within the
 item: theory (done), the x86_64 primitives as trusted C, the
 cross-call facility, then the vm code emitted from Lean and related
-to the model's steps. (6) Pages are zeroed before they return to the
-allocator.
+to the model's steps (all done 2026-11-02). (6) Pages are zeroed
+before they return to the allocator. (7) DECIDED (2026-11-02), with
+the first emitted vm code (vm/kva.lean): the link from an emitted vm
+program to the machine is a simulation. The program's state is read
+as a machine state (`Abs`): the area's leaf entries are the entries
+of one table page below the kernel root, a frame's status is
+reachable when an entry names it, detached when the in-flight record
+`kva_op.frame` names it (the status ghost made concrete) and free
+otherwise, and the kernel owner's operation and phase are read off
+the pc of the CPU inside the unmap's window. Every instruction of the
+program is then a stutter or a run of the machine's steps (`sim`),
+the hardware's fills and evictions are interleaved freely
+(`CReachC`), and tlb.lean's invariant holds along every combined
+trace (`creachC_inv`), from which the clean-frame theorem is read off
+(`unmap_clean_c`). The area is one level to the model: its
+paging-structure pages are made by the HAL (mmu_kpte, under the
+area's lock) and never freed, so they are the one table page the
+model sees; a page of the area has one owner, the mapper, which is
+why the test program gives each CPU its own page. Address spaces
+will instantiate the same machine with their roots and sets.
+
+Page sizes. DECIDED (2026-11-03): the page sizes are the
+architecture's and are three numbers in arch/<arch>/hal/page.h: the
+base page's shift, the index bits per level of the walk, and the
+levels at which a leaf may sit; every size is PAGE_SHIFT plus a
+multiple of the index bits (x86_64: 4 KB, 2 MB, 1 GB; RISC-V Sv48 adds
+512 GB; ARM's base page is a configuration choice of 4, 16 or 64 KB
+with its block sizes following from it, so nothing outside arch/ may
+assume 4 KB). The frame allocator's unit is one base page. The kernel
+half uses the larger leaves where it helps (2 MB today for the image
+window and the direct map; 1 GB for the direct map when the CPU has
+it is a small change in hal/mmu.c and no change to the proofs, whose
+paths just get shorter). User mappings are base pages in the MVP.
+Explicit fixed-size large user mappings (MAP_HUGETLB style) are a
+later item the TLB model already covers, since a mapping of a fixed
+size is a leaf one level up, unmapped by the same protocol; they need
+a contiguous allocation from the frame allocator (a buddy or a boot
+reservation). Transparent promotion and demotion are out of scope
+until the model has a split step (a leaf replaced by a table in
+place) and its staleness argument, and copy-on-write, the reaper's
+accounting and the page cache are size-aware; the differential
+harness cannot see it, so nothing in the milestone plan needs it.
+The contiguous-bit and NAPOT hints of ARM and RISC-V are TLB
+coalescing, not table structure, and fit the generalized TLB as pairs
+a CPU may derive.
 
 Kernel address layout. DECIDED (2026-11-02), with the kernel's own
 tables (arch/x86_64/hal/mmu.c, boot/layout.h): the kernel half is
@@ -868,10 +922,17 @@ needs them.
       the direct map of all memory, the kernel virtual area; every
       CPU switches to them at bring-up and the boot exercise unmaps a
       page by the protocol across all four CPUs, checking that each
-      reads the new frame after the flush); then the vm code emitted
-      from Lean against the model's steps: map and unmap on the
-      kernel virtual area first, with the status ghost made concrete
-      in the mapping structures, then address spaces.
+      reads the new frame after the flush); the vm code emitted from
+      Lean against the model's steps, map and unmap on the kernel
+      virtual area first (DONE 2026-11-02, vm/kva.lean -> vm/kva.c:
+      kva_map and kva_unmap under kva_lock through the adaptive
+      lock's specification, the status ghost concrete in kva_op, the
+      Lang-level invariant and the simulation into tlb.lean's steps,
+      unmap_clean_c; the boot exercise now unmaps through it); next
+      kernel stacks mapped from arbitrary frames with a guard page
+      below each, replacing the pool, the reaper's free as an unmap
+      with batched shootdown and a region allocator for the area;
+      then address spaces.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal
@@ -902,9 +963,12 @@ Proof backlog alongside: DRF-for-TSO for locked structures; lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;
-owed: the emitted vm C related to its steps, address-space creation
-and destruction, permission narrowing as an unmap, copy-on-write, and
-the TSO forms of its two orderings, the join's and the initiator's
+the kernel virtual area's map and unmap are related to its steps by
+vm/kva.lean's simulation; owed: address-space creation and
+destruction on the same machine, permission narrowing as an unmap,
+copy-on-write, the area's own paging-structure pages as pages of the
+model rather than one table made by the trusted mmu_kpte, and the
+TSO forms of its two orderings, the join's and the initiator's
 fence); the cross-call protocol (concurrency/xcall.c is trusted C:
 every target runs the handler exactly once per request and the wait
 returns after the last run, a two-party protocol like the handoff
