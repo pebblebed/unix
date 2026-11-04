@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Threads, cores, adaptive locks, turnstiles</title>
+<style>
+:root{--dur:.6s;--ink:#1c1c1a;--mut:#77756d;--line:#d9d6cc;--bg:#f6f5f1;--card:#fff;--amber:#d9770a;--red:#c0261f;--green:#1d8a4b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;min-width:1200px}
+header{display:flex;align-items:baseline;gap:20px;padding:16px 24px 6px}
+h1{font-size:18px;margin:0;font-weight:650}
+header .sub{color:var(--mut);font-size:13px;flex:1}
+.ctl{display:flex;gap:12px;align-items:center;font-size:13px;color:var(--mut)}
+button{font:inherit;font-size:13px;border:1px solid #bdb9ab;background:#fff;border-radius:6px;padding:5px 11px;cursor:pointer;color:var(--ink)}
+button:hover:not(:disabled){background:#efede5}
+button:disabled{opacity:.4;cursor:default}
+button.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+button.pri:hover:not(:disabled){background:#38372f}
+main{padding:6px 24px 24px}
+#stage{position:relative;display:grid;grid-template-columns:auto auto;gap:28px;justify-content:start;padding:4px 0}
+.col h2{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);margin:0 0 8px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin-bottom:12px;display:flex;gap:14px;align-items:flex-end}
+.card.sel{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.card.lock{cursor:pointer}
+.card.lock:hover{border-color:#999}
+.name{font-weight:650;font-size:15px;align-self:center;width:42px}
+.name small{display:block;font-weight:400;font-size:10.5px;color:var(--mut)}
+.zone{display:flex;flex-direction:column;gap:3px}
+.zone>label{font-size:10.5px;color:var(--mut);text-transform:lowercase;letter-spacing:.02em;white-space:nowrap}
+.slots{display:flex;gap:6px;padding:6px;background:#f1efe8;border-radius:8px;min-height:50px}
+.slot{width:54px;height:38px;border:1px dashed #cbc7b8;border-radius:7px}
+.zone.run .slots{background:#e6efe9}
+.zone.ts .slots{background:#f6ece0}
+.zone.wl .slots{background:#e9eaf3}
+.card.lock .own{width:74px}
+.ownbox{height:50px;border-radius:8px;background:#f1efe8;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:var(--mut)}
+.ownbox b{font-size:15px;color:var(--ink)}
+.flag{font-size:10.5px;color:var(--mut);align-self:center;width:84px;line-height:1.3}
+.flag b{color:var(--amber)}
+.sw{font-size:10.5px;color:var(--amber);height:12px}
+svg#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
+.chip{position:absolute;left:0;top:0;width:54px;height:38px;border-radius:7px;padding:3px 5px;cursor:pointer;z-index:5;
+  background:hsl(var(--h) 75% 93%);border:1.5px solid hsl(var(--h) 55% 42%);
+  transition:transform var(--dur) cubic-bezier(.3,.75,.2,1),opacity .3s,box-shadow .3s;user-select:none;
+  font:11px/1.15 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
+.chip .r1{display:flex;justify-content:space-between;align-items:baseline}
+.chip b{font-size:13px}
+.chip .p.up{color:var(--amber);font-weight:700}
+.chip .r2{display:flex;gap:2px;margin-top:2px;flex-wrap:nowrap;overflow:hidden}
+.chip u{text-decoration:none;font-size:9.5px;background:hsl(var(--h) 55% 38%);color:#fff;border-radius:3px;padding:0 3px}
+.chip s{text-decoration:none;font-size:9.5px;border:1px dashed hsl(var(--h) 55% 38%);border-radius:3px;padding:0 2px;color:hsl(var(--h) 55% 30%)}
+.chip.nt{transition:none}
+.chip.sel{outline:3px solid var(--ink);outline-offset:1px}
+.chip.run{box-shadow:0 0 0 3px hsl(var(--h) 70% 60% / .35)}
+.chip.blk{background:repeating-linear-gradient(135deg,#efede6 0 5px,#e3e0d5 5px 10px);border-style:dashed}
+.chip.spin{animation:spin .8s ease-in-out infinite}
+.chip.dead{border-color:var(--red);box-shadow:0 0 0 3px #c0261f55}
+@keyframes spin{0%,100%{box-shadow:0 0 0 2px hsl(var(--h) 80% 55% / .2)}50%{box-shadow:0 0 0 6px hsl(var(--h) 80% 55% / .55)}}
+#lower{display:grid;grid-template-columns:minmax(520px,1.1fr) minmax(380px,1fr);gap:20px;margin-top:6px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;min-height:180px}
+.panel h3{margin:0 0 8px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.kv{font-size:13px;margin:3px 0}
+.kv span{color:var(--mut)}
+.tag{display:inline-block;font:11px ui-monospace,Menlo,monospace;border-radius:4px;padding:0 5px;background:#eee;margin-right:3px}
+#log{height:300px;overflow:auto;font:12px/1.45 ui-monospace,Menlo,monospace}
+#log div{padding:1px 0;border-bottom:1px solid #f0eee6}
+#log .k{display:inline-block;width:92px;color:var(--mut);white-space:nowrap}
+#log .acquire .k{color:var(--green)}#log .block .k,#log .dead .k{color:var(--red)}#log .lend .k{color:var(--amber)}#log .spin .k{color:#9a7b00}
+#log .wake .k{color:#4a56a6}#log .sched .k{color:#555}
+.hint{font-size:12.5px;color:var(--mut);margin-top:10px;line-height:1.5}
+.hint code{background:#eee;padding:0 4px;border-radius:3px}
+#banner{display:none;background:#fde8e6;color:var(--red);border:1px solid #f1b9b4;border-radius:8px;padding:6px 12px;margin-bottom:10px;font-size:13px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--mut);margin:0 0 10px;flex-wrap:wrap}
+.legend i{display:inline-block;width:22px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Threads, cores, adaptive locks, turnstiles</h1>
+  <div class="sub">Modelled on concurrency/INVARIANTS.md: spin while the holder runs, otherwise block on the lock's turnstile and lend priority.</div>
+  <div class="ctl"><label title="Off: a contended acquire always blocks on the turnstile, even if the holder is running"><input id="spin" type="checkbox" checked> spin while holder runs</label><label>speed <input id="speed" type="range" min="0.4" max="3" step="0.1" value="1"></label><button id="reset">Reset</button></div>
+</header>
+<main>
+  <div id="banner"></div>
+  <div class="legend">
+    <span><i style="border-color:#444"></i>lock held by</span>
+    <span><i style="border-color:var(--amber);border-top-style:dashed"></i>priority lent to holder</span>
+    <span>chip: <b>name</b> priority (<span style="color:var(--amber)">↑</span> = lent) · solid pill = lock held · dashed pill = wants</span>
+  </div>
+  <div id="stage">
+    <svg id="lines"></svg>
+    <div class="col" id="cpus"><h2>Cores</h2></div>
+    <div class="col" id="locks"><h2>Adaptive locks &amp; turnstiles</h2></div>
+  </div>
+  <div id="lower">
+    <div class="panel"><h3>Selection</h3><div id="insp"></div></div>
+    <div class="panel"><h3>Event log</h3><div id="log"></div></div>
+  </div>
+</main>
+
+<script>
+"use strict";
+const NCPU = 3, NLOCK = 3, NTHR = 6;
+const HUES = [212, 150, 28, 285, 350, 178];
+let S, gen = 0, speed = 1;
+
+/* ---------- model ---------- */
+function reset() {
+  gen++;
+  const sp = S ? S.spin : true;
+  S = {
+    cpus: [...Array(NCPU)].map((_, i) => ({ id: i, cur: null, rq: [], wl: [], sw: false, drain: false })),
+    threads: [], locks: [], log: [], spin: sp, selT: new Set(), selL: null, t0: Date.now()
+  };
+  const base = [4, 5, 6, 1, 2, 3];
+  for (let i = 0; i < NTHR; i++) {
+    const t = { id: i, n: 'T' + (i + 1), base: base[i], eff: base[i], loc: i < NCPU ? 'run' : 'rq',
+                cpu: i % NCPU, acq: null, blk: null, intents: [], spinOn: null };
+    S.threads.push(t);
+    if (i < NCPU) S.cpus[i].cur = i; else S.cpus[i % NCPU].rq.push(i);
+  }
+  for (let i = 0; i < NLOCK; i++) S.locks.push({ id: i, n: 'L' + (i + 1), owner: null, ts: [], donor: null });
+  log('sched', 'Reset: T1–T3 run on CPU0–2; T4–T6 wait on run queues.');
+  render();
+}
+const T = id => S.threads[id], L = id => S.locks[id];
+function log(kind, msg) {
+  S.log.unshift({ kind, msg, ts: ((Date.now() - S.t0) / 1000).toFixed(1) });
+  if (S.log.length > 120) S.log.pop();
+}
+function later(fn, ms) { const g = gen; setTimeout(() => { if (g === gen) fn(); }, ms / speed); }
+
+function holds(t) { return S.locks.filter(l => l.owner === t.id); }
+
+/* effective priority = max(base, effective priority of every thread blocked on a lock held) */
+function recomputeEff() {
+  const before = S.threads.map(t => t.eff);
+  S.threads.forEach(t => t.eff = t.base);
+  for (let g = 0, ch = true; ch && g < 20; g++) {
+    ch = false;
+    for (const l of S.locks) {
+      if (l.owner == null) continue;
+      const o = T(l.owner);
+      for (const w of l.ts) if (T(w).eff > o.eff) { o.eff = T(w).eff; ch = true; }
+    }
+  }
+  S.threads.forEach((t, i) => {
+    if (t.eff > before[i]) log('lend', `${t.n} now runs at priority ${t.eff} (base ${t.base}), lent by a blocked waiter.`);
+    else if (t.eff < before[i]) log('lend', `${t.n} drops to priority ${t.eff}.`);
+  });
+}
+
+function insertRq(c, t) {
+  const rq = S.cpus[c].rq;
+  let i = rq.findIndex(id => T(id).eff < t.eff);
+  if (i < 0) i = rq.length;
+  rq.splice(i, 0, t.id);
+}
+function sortRq(c) { const rq = S.cpus[c].rq; rq.sort((a, b) => T(b).eff - T(a).eff); }
+
+function ready(t, c) {
+  t.loc = 'rq'; t.cpu = c; insertRq(c, t);
+}
+function startSwitch(c) {
+  const cpu = S.cpus[c];
+  cpu.sw = true;
+  later(() => {
+    cpu.sw = false;
+    if (cpu.cur == null && cpu.rq.length) {
+      sortRq(c);
+      let k = cpu.rq.findIndex(id => T(id).force); if (k < 0) k = 0;
+      const t = T(cpu.rq.splice(k, 1)[0]); t.force = false;
+      cpu.cur = t.id; t.loc = 'run'; t.cpu = c;
+      log('sched', `CPU${c} dispatches ${t.n} (priority ${t.eff}).`);
+    }
+    settle();
+  }, 450);
+}
+function resched(c) {
+  const cpu = S.cpus[c];
+  if (cpu.sw || !cpu.rq.length) return;
+  if (cpu.cur == null) { startSwitch(c); return; }
+  const cur = T(cpu.cur);
+  const f = cpu.rq.find(id => T(id).force);
+  if (f != null && !cur.force) {
+    log('sched', `CPU${c}: ${cur.n} is preempted so ${T(f).n} can make its attempt now.`);
+    cpu.cur = null; cur.loc = 'rq'; cur.spinOn = null; insertRq(c, cur);
+    startSwitch(c); return;
+  }
+  if (T(cpu.rq[0]).eff > cur.eff) {
+    log('sched', `CPU${c}: ${T(cpu.rq[0]).n} (${T(cpu.rq[0]).eff}) outranks ${cur.n} (${cur.eff}); ${cur.n} is preempted.`);
+    cpu.cur = null; cur.loc = 'rq'; cur.spinOn = null; insertRq(c, cur);
+    startSwitch(c);
+  }
+}
+function preempt(t) {
+  if (t.loc !== 'run') return;
+  const c = t.cpu, cpu = S.cpus[c];
+  log('sched', `CPU${c}: ${t.n}'s timeslice ends; it goes to the back of its priority on the run queue.`);
+  cpu.cur = null; t.loc = 'rq'; t.spinOn = null; insertRq(c, t);
+  startSwitch(c);
+}
+
+function block(t) {
+  const l = L(t.acq), c = t.cpu, cpu = S.cpus[c];
+  cpu.cur = null; t.loc = 'ts'; t.blk = l.id; t.spinOn = null;
+  l.ts.push(t.id);
+  if (l.ts.length === 1) { l.donor = t.id; log('block', `${t.n} finds ${l.n} held by ${T(l.owner).n}, which is ${T(l.owner).loc === 'run' ? 'running, but spinning is off' : 'off-CPU'}: blocks, donating its turnstile to ${l.n}.`); }
+  else log('block', `${t.n} blocks on ${l.n}'s turnstile (position ${l.ts.length}), keeping its own turnstile.`);
+  startSwitch(c);
+}
+function wakeHead(l) {
+  const h = T(l.ts.shift());
+  h.blk = null;
+  if (l.ts.length === 0) { l.donor = null; log('wake', `${l.n}'s turnstile is empty; ${h.n} takes it back.`); }
+  else { l.donor = l.ts[0]; log('wake', `${h.n} leaves ${l.n}'s turnstile with the lock's turnstile; the next head ${T(l.ts[0]).n}'s becomes the lock's.`); }
+  h.loc = 'wl';
+  const cpu = S.cpus[h.cpu];
+  cpu.wl.push(h.id);
+  log('wake', `${h.n} pushed on CPU${h.cpu}'s wake list.`);
+  if (!cpu.drain) {
+    cpu.drain = true;
+    later(() => {
+      cpu.drain = false;
+      const ids = cpu.wl.splice(0);
+      for (const id of ids) { ready(T(id), cpu.id); log('wake', `CPU${cpu.id} drains its wake list: ${T(id).n} is runnable.`); }
+      settle();
+    }, 800);
+  }
+}
+function release(t, l) {
+  l.owner = null;
+  log('acquire', `${t.n} releases ${l.n}.`);
+  if (l.ts.length) wakeHead(l);
+}
+
+/* returns true if state changed */
+function tryAcq(t) {
+  const l = L(t.acq);
+  if (l.owner == null) {
+    l.owner = t.id; t.acq = null; t.spinOn = null;
+    log('acquire', `${t.n} acquires ${l.n} (CAS on the owner word succeeds).`);
+    return true;
+  }
+  if (l.owner === t.id) { t.acq = null; return true; }
+  const o = T(l.owner);
+  if (o.loc === 'run' && S.spin) {
+    if (t.spinOn !== l.id) { t.spinOn = l.id; log('spin', `${t.n} spins on ${l.n}: holder ${o.n} is running on CPU${o.cpu}.`); }
+    return false;
+  }
+  block(t);
+  return true;
+}
+function stepIntent(t) {
+  const it = t.intents.shift(), l = L(it.l);
+  if (it.op === 'acq') {
+    if (l.owner === t.id) { log('acquire', `${t.n} already holds ${l.n}; adaptive locks are not recursive.`); return true; }
+    t.acq = l.id; return true;
+  }
+  if (l.owner !== t.id) { log('acquire', `${t.n} tried to release ${l.n} but does not hold it.`); return true; }
+  release(t, l); return true;
+}
+
+function settle() {
+  recomputeEff();
+  for (let guard = 0, again = true; again && guard < 60; guard++) {
+    again = false;
+    for (const cpu of S.cpus) {
+      if (cpu.cur == null) continue;
+      const t = T(cpu.cur);
+      if (t.acq != null) again = tryAcq(t) || again;
+      else if (t.intents.length) again = stepIntent(t) || again;
+    }
+    recomputeEff();
+  }
+  S.cpus.forEach((_, i) => sortRq(i));
+  S.cpus.forEach((_, i) => resched(i));
+  render();
+}
+
+function deadlocked() {
+  const dead = new Set();
+  for (const t of S.threads) {
+    const seen = new Set(); let x = t;
+    while (x && x.acq != null && !seen.has(x.id)) {
+      seen.add(x.id);
+      const o = L(x.acq).owner;
+      x = o == null ? null : T(o);
+    }
+    if (x && x.id === t.id) seen.forEach(i => dead.add(i));
+  }
+  return dead;
+}
+
+/* ---------- user actions ---------- */
+function canAct(t) { return t.loc === 'run' && t.acq == null; }
+function doAction(t, op, l) {
+  if (!canAct(t)) return;
+  if (op === 'acq') {
+    if (L(l).owner === t.id) { log('acquire', `${t.n} already holds ${L(l).n}; adaptive locks are not recursive.`); return; }
+    log('sched', `${t.n} on CPU${t.cpu} begins to acquire ${L(l).n}.`);
+    t.acq = l;
+  } else if (L(l).owner === t.id) release(t, L(l));
+}
+document.addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (chip) {
+    const id = +chip.dataset.id;
+    S.selT.has(id) ? S.selT.delete(id) : S.selT.add(id);
+    return render();
+  }
+  const card = e.target.closest('.card.lock');
+  if (card) { const id = +card.dataset.id; S.selL = S.selL === id ? null : id; return render(); }
+  const b = e.target.closest('button[data-act]');
+  if (b) {
+    const act = b.dataset.act;
+    const sel = [...S.selT].map(T);
+    if (act === 'acq') sel.forEach(t => doAction(t, 'acq', S.selL));
+    if (act === 'rel') { const o = L(S.selL).owner; if (o != null) doAction(T(o), 'rel', S.selL); }
+    if (act === 'preempt') sel.forEach(preempt);
+    if (act === 'none') S.selT.clear();
+    return settle();
+  }
+  if (!e.target.closest('#lower,header,.legend')) { S.selT.clear(); S.selL = null; render(); }
+});
+
+/* ---------- view ---------- */
+const stage = document.getElementById('stage');
+const chips = [];
+const svg = document.getElementById('lines');
+const NS = 'http://www.w3.org/2000/svg';
+
+function slots(n) { return '<div class="slots">' + '<div class="slot"></div>'.repeat(n) + '</div>'; }
+function build() {
+  const cp = document.getElementById('cpus'), lk = document.getElementById('locks');
+  for (let c = 0; c < NCPU; c++) {
+    cp.insertAdjacentHTML('beforeend',
+      `<div class="card" id="cpu${c}"><div class="name">CPU${c}<small id="cpusw${c}"></small></div>
+        <div class="zone run" id="run${c}"><label>running</label>${slots(1)}</div>
+        <div class="zone rq" id="rq${c}"><label>run queue · highest effective priority first</label>${slots(5)}</div>
+        <div class="zone wl" id="wl${c}"><label>wake list</label>${slots(2)}</div></div>`);
+  }
+  for (let i = 0; i < NLOCK; i++) {
+    lk.insertAdjacentHTML('beforeend',
+      `<div class="card lock" id="lock${i}" data-id="${i}"><div class="name">L${i + 1}</div>
+        <div class="zone own"><label>owner</label><div class="ownbox" id="own${i}"></div></div>
+        <div class="zone ts" id="ts${i}"><label>turnstile FIFO · head wakes first</label>${slots(5)}</div>
+        <div class="flag" id="flag${i}"></div></div>`);
+  }
+  for (let i = 0; i < NTHR; i++) {
+    const d = document.createElement('div');
+    d.className = 'chip'; d.dataset.id = i; d.style.setProperty('--h', HUES[i]);
+    stage.appendChild(d); chips.push(d);
+  }
+  for (let i = 0; i < NLOCK; i++) for (const k of ['own', 'lend']) {
+    const ln = document.createElementNS(NS, 'line');
+    ln.id = k + 'Line' + i;
+    ln.setAttribute('stroke', k === 'own' ? '#444' : '#d9770a');
+    ln.setAttribute('stroke-width', k === 'own' ? 2 : 2.5);
+    if (k === 'lend') ln.setAttribute('stroke-dasharray', '6 4');
+    ln.setAttribute('opacity', 0);
+    svg.appendChild(ln);
+  }
+}
+function slotPos(zoneId, j) {
+  const z = document.getElementById(zoneId), kids = z.querySelectorAll('.slot');
+  const r = kids[Math.min(j, kids.length - 1)].getBoundingClientRect(), s = stage.getBoundingClientRect();
+  return [r.left - s.left + (j >= kids.length ? (j - kids.length + 1) * 60 : 0), r.top - s.top];
+}
+function where(t) {
+  if (t.loc === 'run') return slotPos('run' + t.cpu, 0);
+  if (t.loc === 'rq') return slotPos('rq' + t.cpu, S.cpus[t.cpu].rq.indexOf(t.id));
+  if (t.loc === 'wl') return slotPos('wl' + t.cpu, S.cpus[t.cpu].wl.indexOf(t.id));
+  return slotPos('ts' + t.blk, L(t.blk).ts.indexOf(t.id));
+}
+function stateText(t) {
+  if (t.loc === 'run') return t.acq != null ? `<b>spinning</b> on ${L(t.acq).n} on CPU${t.cpu}` : `running on CPU${t.cpu}`;
+  if (t.loc === 'rq') return `ready, run queue of CPU${t.cpu} (position ${S.cpus[t.cpu].rq.indexOf(t.id) + 1})` + (t.acq != null ? `, will retry ${L(t.acq).n}` : '');
+  if (t.loc === 'wl') return `waking, on CPU${t.cpu}'s wake list`;
+  return `<b>blocked</b> on ${L(t.blk).n}'s turnstile (position ${L(t.blk).ts.indexOf(t.id) + 1})`;
+}
+function render() {
+  const dead = deadlocked();
+  S.threads.forEach(t => {
+    const el = chips[t.id], [x, y] = where(t);
+    el.style.transform = `translate(${x}px,${y}px)`;
+    el.className = 'chip' + (el.classList.contains('nt') ? ' nt' : '') + (t.loc === 'run' ? ' run' : '') + (t.loc === 'ts' ? ' blk' : '') +
+      (t.loc === 'run' && t.acq != null ? ' spin' : '') + (S.selT.has(t.id) ? ' sel' : '') + (dead.has(t.id) ? ' dead' : '');
+    const held = holds(t).map(l => `<u>${l.n}</u>`).join('');
+    const wants = [...(t.acq != null ? [t.acq] : []), ...t.intents.filter(i => i.op === 'acq').map(i => i.l)]
+      .map(l => `<s>→${L(l).n}</s>`).join('');
+    const rels = t.intents.filter(i => i.op === 'rel').map(i => `<s>⏏${L(i.l).n}</s>`).join('');
+    el.innerHTML = `<div class="r1"><b>${t.n}</b><span class="p${t.eff > t.base ? ' up' : ''}">p${t.eff}${t.eff > t.base ? '↑' : ''}</span></div><div class="r2">${held}${wants}${rels}</div>`;
+    el.title = `${t.n}: base ${t.base}, effective ${t.eff}`;
+  });
+  S.cpus.forEach(c => {
+    document.getElementById('cpusw' + c.id).textContent = c.sw ? 'switching…' : c.cur == null ? 'idle' : '';
+  });
+  S.locks.forEach(l => {
+    document.getElementById('lock' + l.id).classList.toggle('sel', S.selL === l.id);
+    document.getElementById('own' + l.id).innerHTML = l.owner == null ? 'free' : `<b>${T(l.owner).n}</b>held`;
+    document.getElementById('flag' + l.id).innerHTML = l.ts.length
+      ? `waiters: <b>${l.ts.length}</b><br>turnstile from ${T(l.donor).n}` : 'no turnstile<br>waiters = 0';
+  });
+  const ban = document.getElementById('banner');
+  if (dead.size) { ban.style.display = 'block'; ban.textContent = 'Deadlock: ' + [...dead].map(i => T(i).n).join(', ') + ' wait on each other in a cycle. Priority lending cannot help.'; }
+  else ban.style.display = 'none';
+  inspector();
+  const lh = S.log.map(e => `<div class="${e.kind}"><span class="k">${e.ts}s ${e.kind}</span>${e.msg}</div>`).join('');
+  const lg = document.getElementById('log'); if (lg._h !== lh) { lg._h = lh; lg.innerHTML = lh; }
+}
+function inspector() {
+  const sel = [...S.selT].map(T), el = document.getElementById('insp');
+  let h = '';
+  if (!sel.length) h += `<div class="kv"><span>Click thread chips to select them (click again to deselect). Then click a lock.</span></div>`;
+  else {
+    h += sel.map(t => `<div class="kv"><span class="tag" style="background:hsl(${HUES[t.id]} 75% 90%)">${t.n}</span> base ${t.base}, effective <b>${t.eff}</b> · ${stateText(t)}` +
+      (holds(t).length ? ` · holds ${holds(t).map(l => l.n).join(', ')}` : '') +
+      (t.intents.length ? ` · queued: ${t.intents.map(i => (i.op === 'acq' ? 'acquire ' : 'release ') + L(i.l).n).join(', ')}` : '') + `</div>`).join('');
+    h += `<div class="row"><button data-act="preempt" ${sel.some(t => t.loc === 'run') ? '' : 'disabled'}>End timeslice (preempt)</button>
+      <button data-act="none">Deselect</button></div>`;
+  }
+  if (S.selL != null) {
+    const l = L(S.selL), o = l.owner == null ? null : T(l.owner);
+    h += `<hr style="border:0;border-top:1px solid var(--line);margin:10px 0">
+      <div class="kv"><b>${l.n}</b> · ${o ? 'held by <b>' + o.n + '</b>' + (o.loc === 'run' ? ' (running on CPU' + o.cpu + ')' : ' (<b>not running</b>)') : 'free'}
+      · turnstile: ${l.ts.length ? '[' + l.ts.map(i => T(i).n).join(' → ') + ']' : 'none'}</div>
+      <div class="row">`;
+    const can = sel.filter(t => l.owner !== t.id && canAct(t));
+    const off = sel.filter(t => !canAct(t));
+    h += `<button class="pri" data-act="acq" ${can.length ? '' : 'disabled'}>${sel.length ? (sel.length > 1 ? 'Selected threads acquire ' : sel[0].n + ' acquires ') + l.n : 'Select a thread to acquire ' + l.n}</button>
+      <button data-act="rel" ${o && canAct(o) ? '' : 'disabled'}>Release ${l.n}${o ? ' (' + o.n + ' releases)' : ' (not held)'}</button></div>`;
+    if (off.length) h += `<div class="kv"><span>${off.map(t => t.n).join(', ')} cannot act: only a thread running on a core (and not already spinning) can acquire or release.</span></div>`;
+    if (o && !canAct(o)) h += `<div class="kv"><span>${o.n} cannot release ${l.n} now: it is ${o.loc === 'run' ? 'busy spinning' : 'not on a core'}.</span></div>`;
+  } else if (sel.length) h += `<div class="kv"><span>Now click a lock to choose what ${sel.length > 1 ? 'they' : sel[0].n} should acquire.</span></div>`;
+  h += `<div class="hint"><b>Rules shown.</b> Only a thread running on a core can acquire or release (a spinning thread is busy and cannot release). Acquire a held lock: <i>spin</i> if the holder is running, otherwise <i>block</i> on the lock's turnstile and lend priority to the holder. Release wakes the turnstile's head through its CPU's wake list; the woken thread retries (no handoff, so it can lose to a spinner). Dispatch is by effective priority, always.<br>
+    <b>Try:</b> select T1 → L1 → acquire. Select T2 → L1 → acquire (it spins). Select T1 → End timeslice (T1 is off-core, so T2 now blocks). Use a lower-priority holder to see priority lending. Make T1 and T2 take L1/L2 crosswise for a deadlock.</div>`;
+  if (el._h !== h) { el._h = h; el.innerHTML = h; }
+}
+
+/* lines follow the animating chips */
+function frame() {
+  const s = stage.getBoundingClientRect();
+  const ctr = r => [r.left - s.left + r.width / 2, r.top - s.top + r.height / 2];
+  S.locks.forEach(l => {
+    const own = document.getElementById('ownLine' + l.id), lend = document.getElementById('lendLine' + l.id);
+    if (l.owner == null) { own.setAttribute('opacity', 0); lend.setAttribute('opacity', 0); return; }
+    const oc = ctr(chips[l.owner].getBoundingClientRect());
+    const box = document.getElementById('own' + l.id).getBoundingClientRect();
+    const [bx, by] = ctr(box);
+    own.setAttribute('x1', bx); own.setAttribute('y1', by); own.setAttribute('x2', oc[0]); own.setAttribute('y2', oc[1]);
+    own.setAttribute('opacity', .55);
+    if (l.ts.length) {
+      const z = document.getElementById('ts' + l.id).getBoundingClientRect();
+      lend.setAttribute('x1', z.left - s.left + 4); lend.setAttribute('y1', z.top - s.top + z.height / 2 + 8);
+      lend.setAttribute('x2', oc[0]); lend.setAttribute('y2', oc[1] + 6);
+      lend.setAttribute('opacity', .85);
+    } else lend.setAttribute('opacity', 0);
+  });
+  requestAnimationFrame(frame);
+}
+
+document.getElementById('speed').addEventListener('input', e => {
+  speed = +e.target.value; document.documentElement.style.setProperty('--dur', (.6 / speed) + 's');
+});
+document.getElementById('spin').addEventListener('change', e => { S.spin = e.target.checked; log('sched', 'Spinning ' + (S.spin ? 'enabled' : 'disabled: contended acquires block immediately') + '.'); settle(); });
+document.getElementById('reset').addEventListener('click', e => { e.stopPropagation(); reset(); });
+window.addEventListener('resize', () => render());
+build(); chips.forEach(c=>c.classList.add('nt')); reset(); chips.forEach(c=>c.getBoundingClientRect()); requestAnimationFrame(()=>requestAnimationFrame(()=>chips.forEach(c=>c.classList.remove('nt'))));
+setInterval(settle, 350);   // spinners re-test the lock
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
