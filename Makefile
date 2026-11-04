@@ -51,7 +51,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/kva.o \
         vm/kva_table.o \
         vm/kva_region.o \
-        vm/kstack.o
+        vm/kstack.o \
+        vm/space.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 

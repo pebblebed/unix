@@ -56,6 +56,14 @@ half's set is every CPU that has loaded any root: `kernel_cpus`
 (space.h), a bit per CPU set at its first space_switch and never
 cleared; a space's own set is `struct space::cpus`.
 
+Space (address space): a root page and its user half, the subtree
+below the root's entries under SPLIT, with the CPU set above
+(space.h: `root`, `cpus`, the root's frame). The kernel space's root
+is the kernel's static root; every other space's root is a frame
+whose kernel half is a copy of the kernel root's top-level entries,
+fixed at boot, so a kernel mapping change is visible through every
+root. tlb.lean's `root S` and `cpuset S`.
+
 Unmap: the operation on an entry at a path: clear the entry (the
 subtree below it is now detached and owned by the operation), read
 the owner's CPU set, flush each CPU in that snapshot at the path (the
@@ -106,6 +114,9 @@ is stated on the generalized TLB, never on instructions:
     tlb_unmap_fence. x86_64: MFENCE.
   An entry is written whole (pte_write): a walk on any CPU reads the
     old word or the new one, never a mixture.
+  mmu_root_init(root). The page becomes a root: its user half empty,
+    its kernel half the kernel root's top-level entries. x86_64: a
+    copy of entries 256..511, which are never written after boot.
 
 On the cross-call facility (concurrency/xcall.c): a call to a CPU set
 with XCALL_TLB_FLUSH (xcall2, the run's base and length) runs
@@ -222,8 +233,24 @@ the fragmentation bound the MVP accepts. The allocator holds and
 touches addresses only: its caller maps and unmaps. Under the core
 lock kvaregion, so it never blocks and may be called from idle.
 
-Not yet here: address-space creation and destruction (the same
-machine, with roots and sets), permission bits (a narrowing is an
+Address spaces (space.c, trusted; PLAN.md, item 9, stage A).
+space_create returns a space in no CPU's set whose root is a fresh
+frame made by mmu_root_init: to the model, a new root whose user
+half is empty, which the machine admits since `rootReach` asks only
+that the root be reachable and `uniqParent` that it have no parent.
+space_switch (the HAL's join then load) moves this CPU into the
+space's set and out of its previous one. space_destroy takes a space
+whose set is empty and whose user half is empty again, and returns
+the root frame zeroed; no CPU may hold a pair of a root it has not
+loaded (tlb.lean, `tlbOK`), so the page is in no TLB. The model's own
+create and destroy steps, and the destroy of a populated user half as
+one batch, are stage C. A space's user-half mappings are stage B: the
+emitted map and batched unmap over the user half, under a lock per
+space, with the space's set as the shootdown's members.
+
+Not yet here: the user half's map and unmap (stage B) and the model's
+create and destroy steps with the emitted destroy of a populated user
+half (stage C), permission bits (a narrowing is an
 unmap to the model, and needs the same protocol), copy-on-write, the
 area's paging-structure pages as pages of the model (mmu_kpte makes
 them and nothing frees them, so the model sees one table), the TSO

@@ -118,6 +118,13 @@ void mmu_init_cpu(void)
     space_switch(&kernel_space);                      /* interrupts are masked on the AP's boot path */
 }
 
+void mmu_root_init(pte_t *root)
+{
+    uint64_t split = pt_index(USER_TOP, 3);           /* 256 */
+    memset(root, 0, split * sizeof(pte_t));
+    memcpy(&root[split], &kernel_pml4[split], (PT_ENTRIES - split) * sizeof(pte_t));
+}
+
 /* The table below entry e, making it from a zeroed frame if absent. */
 static pte_t *table_below(pte_t *e)
 {

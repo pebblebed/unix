@@ -198,6 +198,10 @@ Map of the source tree:
       kstack.c           kernel stacks mapped in the area from arbitrary
                          frames with a guard page below each, cached;
                          trusted; kstack.h
+      space.c            address spaces as objects: a root with the
+                         kernel half copied in, made, loaded and
+                         destroyed; trusted; space.h (the root and the
+                         CPU set, the HAL's and the model's view)
       space.h            a space's root and CPU set, as the HAL keeps
                          them; the kernel space and kernel_cpus
    files/

@@ -59,8 +59,15 @@ arbitrary frames with an unmapped guard page below each (vm/kstack.c,
 and printing its frame. The unmap is batched (2026-11-04): tlb.lean's
 operation is over a list of paths, grown by each clear while written
 and flushed as one, and kva_unmap_run(va, n) is the emitted batch,
-returning the frames as a chain; a stack is now one shootdown. Next:
-address spaces on the same machine. 7b
+returning the frames as a chain; a stack is now one shootdown.
+Address spaces, on the same TLB model, in three stages (decision 8
+below): stage A is in (2026-11-04, vm/space.c: a space is a root
+frame with the kernel half copied in, made, loaded by space_switch and
+destroyed when its set is empty, the boot exercise doing all three);
+next stage B, the user half's map and batched unmap emitted from Lean
+with the space's set as the shootdown's members and the test program
+switching spaces, then stage C, the model's create and destroy steps
+and the destroy of a populated user half. 7b
 (inline the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -557,6 +564,29 @@ area's lock) and never freed, so they are the one table page the
 model sees; a page of the area has one owner, the mapper, which is
 why the test program gives each CPU its own page. Address spaces
 will instantiate the same machine with their roots and sets.
+(8) DECIDED (2026-11-04): address spaces instantiate the same TLB
+model, in three stages. A: the space as an object (vm/space.c,
+trusted): a root frame whose kernel half is the kernel root's
+top-level entries (mmu_root_init), the HAL's space_switch as join
+then load, destruction only with the set empty and the user half
+empty. B: the user half's map and batched unmap emitted from Lean
+(vm/space.lean), kva.lean's protocol with the owner the space's user
+half, a lock and an in-flight record per space, the space's set as
+the snapshot; the user half is one level to the model, its tables
+made by a trusted mmu_upte under the space's lock as mmu_kpte makes
+the area's; the test program's CPUs each own a space and switch
+between it and the kernel space, so the sets are dynamic and
+space_switch is matched to the model's join and load; the set's
+membership is a ghost word per space and CPU in the model, the C
+bitmask kept by space_switch, and the snapshot of the set and the
+acknowledgements are the trusted flush primitive's, specified as for
+the kernel half. C: the model gains create and destroy steps (a root
+with no parent and an empty user half; a space with an empty set and
+no operation in flight has its whole subtree freed), and the emitted
+destroy unmaps a populated user half as one batch of top-level
+entries, walking the detached subtrees to free their table pages and
+frames after the shootdown. kva.lean stays the kernel half's module;
+folding it into the space module is a cleanup, not a goal.
 
 Page sizes. DECIDED (2026-11-03): the page sizes are the
 architecture's and are three numbers in arch/<arch>/hal/page.h: the
@@ -964,7 +994,10 @@ needs them.
       the chain it returns, with the test program unmapping runs of
       four; the HAL's flush of a run is tlb_flush_local_run and the
       cross-call carries the run's base and length; kstack_free is
-      one shootdown); then address spaces.
+      one shootdown); then address spaces, in the three stages of
+      decision 8 (stage A DONE 2026-11-04: vm/space.c, the object,
+      made, loaded and destroyed, with a boot selftest; stages B and
+      C next).
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal

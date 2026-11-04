@@ -25,6 +25,7 @@
 #define PHYSMAP_MAX  0x0000008000000000       /* 512 GB: one second-level table */
 #define KVA_BASE     0xffff808000000000       /* top-level entry 257 */
 #define KVA_SIZE     0x0000008000000000
+#define USER_TOP     0x0000800000000000       /* the user half: top-level entries 0..255 */
 
 #ifndef __ASSEMBLER__
 #include <stdint.h>

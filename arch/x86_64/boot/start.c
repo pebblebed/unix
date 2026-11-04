@@ -16,6 +16,7 @@
 #include "arch/x86_64/hal/apic.h"
 #include "arch/x86_64/hal/mmu.h"
 #include "concurrency/xcall.h"
+#include "concurrency/corelock_prims.h"
 #include "vm/space.h"
 #include "vm/kva.h"
 #include "vm/kva_region.h"
@@ -222,6 +223,42 @@ static void stack_selftest(void)
            (uintptr_t)s, guard, before, kstack_nfree);
 }
 
+/* A space: made, loaded on this CPU with preemption off (the kernel
+ * half is the same through every root, so the thread runs on), the
+ * CPU sets followed, the kernel's stack, data and direct map reached
+ * through the new root, the kernel space loaded again, the space
+ * destroyed. Its user half stays empty until the emitted vm code maps
+ * into it (PLAN.md, item 9, stage B). */
+static void space_selftest(void)
+{
+    struct space *S = space_create();
+    if (S == NULL)
+        panic("vm selftest: no space");
+    struct frame *f = frame_alloc(FRAME_OWNER_TEST);
+    if (f == FRAME_NONE)
+        panic("vm selftest: out of frames");
+    *(volatile uint64_t *)frame_virt(f) = 0x5ACE0001;
+    volatile uint64_t on_stack = 0x5ACE0002;
+    preempt_disable();
+    struct space *was = this_ccb()->space;
+    uint64_t me = UINT64_C(1) << cpu_id();
+    space_switch(S);
+    if (read_cr3() != S->root)
+        panic("vm selftest: cr3 %lx is not the new root %lx", read_cr3(), S->root);
+    if ((S->cpus & me) == 0 || (was->cpus & me) != 0)
+        panic("vm selftest: the cpu sets did not follow the switch");
+    if (*(volatile uint64_t *)frame_virt(f) != 0x5ACE0001 || on_stack != 0x5ACE0002)
+        panic("vm selftest: the kernel half differs through the new root");
+    space_switch(was);
+    if (S->cpus != 0 || (was->cpus & me) == 0)
+        panic("vm selftest: the cpu sets did not follow the switch back");
+    preempt_enable();
+    uint64_t root = S->root;
+    space_destroy(S);
+    frame_free(f);
+    printk("vm: space selftest ok, root %lx loaded on cpu %lu and destroyed\n", root, cpu_id());
+}
+
 /* A batch: map a run of pages, write each through its mapping, unmap
  * the run as one kva_unmap_run, and check the chain is the run's
  * frames last first and that every CPU reads the new frames after the
@@ -338,6 +375,7 @@ static void kthread_vmtest(void *arg)
     frame_free(b);
     kva_free(VM_TEST_VA, 1);
     run_selftest();
+    space_selftest();
 
     /* "selftest=stop": panic with every CPU busy, so the stop IPI is
      * what silences the others. */

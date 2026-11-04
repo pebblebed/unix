@@ -185,7 +185,8 @@ establishes is taken as an axiom by everything that runs after it.
     before they are linked). No other kernel-half top-level entry is
     ever written, so a root made later by copying entries 256..511
     sees every kernel mapping change (PLAN.md, decision 4 of
-    2026-11-02). Each CPU sets EFER.NXE and CR4.PGE before loading
+    2026-11-02); mmu_root_init is that copy, with entries 0..255
+    zero. Each CPU sets EFER.NXE and CR4.PGE before loading
     the root. space_switch is tlb.lean's join then load: the CPU's bit
     goes into kernel_cpus and the space's set by locked instructions,
     the root is loaded, and the bit leaves the previous space's set;
@@ -200,6 +201,11 @@ establishes is taken as an axiom by everything that runs after it.
     mmu_kpte's table creation (read the entry, take a frame, link it)
     is not atomic: its callers serialise under kva_lock (vm/kva.c is
     the one caller).
+  vm/space.c: a space's root is a frame (owner FRAME_OWNER_PT) made a
+    root by mmu_root_init, so its kernel half is the kernel's;
+    space_destroy frees it only with the space's set empty, read with
+    acquire after every leaver's locked clear, and its user half's
+    entries zero, and zeroes it first.
   vm/kva_prims.h and vm/kva_table.c, the trusted parts of the kernel
     virtual area whose protocol is the emitted vm/kva.c. kva_word(f)
     is frame_phys(f) | P | RW | G | NX and kva_frame(x) is the frame

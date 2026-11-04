@@ -52,6 +52,13 @@ void mmu_physmap_extend(uint64_t phys_end);
  * pages and no-execute on, then space_switch to kernel_space. */
 void mmu_init_cpu(void);
 
+/* A new space's root page: the user half (entries below USER_TOP)
+ * empty, the kernel half a copy of the kernel root's top-level
+ * entries, which are fixed at boot (PLAN.md, decision 4 of 2026-11-02),
+ * so every kernel mapping change is visible through it. root is a
+ * zeroed, page-aligned page of the caller's. */
+void mmu_root_init(pte_t *root);
+
 /* --- Entries ------------------------------------------------------ */
 
 /* The leaf entry for a page of the kernel virtual area, making the
