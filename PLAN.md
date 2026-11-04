@@ -49,15 +49,18 @@ specification, with every step of the program proved a step of the
 TLB machine (the entry write is `map`, the clear `unmap`, the set's
 load `snapshot`, the cross-call every CPU's `ack`, the in-flight
 record's clear `done`), so along every trace of the kernel and the
-hardware together the machine's invariant holds and the frame
-kva_unmap returns is in no TLB and no table (unmap_clean_c); the boot
+hardware together the machine's invariant holds and the frames an
+unmap returns are in no TLB and no table (unmap_clean_c); the boot
 exercise runs the protocol through them across four CPUs; the area's
 region allocator (vm/kva_region.c, 2026-11-03) hands out the runs
 those mappings go in, and kernel stacks are mapped in it from
 arbitrary frames with an unmapped guard page below each (vm/kstack.c,
 2026-11-03), an overrun double-faulting onto a per-CPU reserved stack
-and printing its frame. Next: the batched unmap (the model's operation
-over a set of paths), then address spaces. 7b
+and printing its frame. The unmap is batched (2026-11-04): tlb.lean's
+operation is over a list of paths, grown by each clear while written
+and flushed as one, and kva_unmap_run(va, n) is the emitted batch,
+returning the frames as a chain; a stack is now one shootdown. Next:
+address spaces on the same machine. 7b
 (inline the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -449,7 +452,9 @@ both emitted.
 
 Memory model. DECIDED (2026-10-28): the protocol proofs are against
 the sequentially consistent semantics in model/Sem.lean and the C is
-emitted with acquire/release atomics. model/TSO.lean is an
+emitted with acquire/release atomics, or with plain assignments for a
+word the module says is accessed under one lock alone (`Ctx.plain`,
+2026-11-04: the C then says what the proof uses). model/TSO.lean is an
 operational x86 total-store-order semantics with store buffers and a
 `fence`; its store-buffering litmus is reachable there and proved
 unreachable under SC. The bridge from SC to TSO is handled by the
@@ -946,13 +951,20 @@ needs them.
       stacks are in, 2026-11-03: vm/kstack.c maps KSTACK_PAGES frames
       above an unmapped guard page, caches them under a core lock,
       fills the cache at boot, and unmaps a freed stack page by page
-      through the proved kva_unmap; a per-CPU TSS gives the double
+      through the proved unmap, at first page by page; a per-CPU TSS gives the double
       fault its own stack, so an overrun prints its frame, which the
       harness's selftest=overrun case checks; the thread cache keeps
       a unit's stack with the record, so unmaps happen only when a
-      stack is freed outright; owed: the batched unmap, which needs
-      the model's operation generalised to a set of paths); then
-      address spaces.
+      stack is freed outright; the batched unmap is in, 2026-11-04:
+      tlb.lean's `Op` carries a list of paths and `unmap` opens or
+      grows an operation in its written phase, `ack` flushes every
+      path at once; vm/kva.lean's kva_unmap_run clears a run's
+      entries one by one into the record and runs the protocol once,
+      proved to the same headline for every frame of the run and for
+      the chain it returns, with the test program unmapping runs of
+      four; the HAL's flush of a run is tlb_flush_local_run and the
+      cross-call carries the run's base and length; kstack_free is
+      one shootdown); then address spaces.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal

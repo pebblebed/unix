@@ -183,10 +183,11 @@ Map of the source tree:
                          theory first (item 9): a page an unmap frees
                          is in no TLB and no table; the specification
                          kva.lean's steps are matched against
-      kva.lean           map and unmap on the kernel virtual area under
-                         the adaptive lock's specification; every
-                         program step a step of the TLB machine, so the
-                         frame kva_unmap returns is in no TLB and no
+      kva.lean           map and the batched unmap on the kernel
+                         virtual area under the adaptive lock's
+                         specification; every program step a step of
+                         the TLB machine, so every frame of the chain
+                         kva_unmap_run returns is in no TLB and no
                          table; kva_gen.lean prints kva.c
       kva.c              generated; kva.h, kva_prims.h (the entry
                          encodings, trusted), kva_table.c (the lock and

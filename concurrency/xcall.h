@@ -12,7 +12,7 @@
 /* The handlers. Each is bounded, takes no lock, blocks nowhere and
  * initiates no cross-call (root INVARIANTS.md, "Stub"). */
 enum xcall_op {
-    XCALL_TLB_FLUSH,        /* tlb_flush_local(arg): vm's shootdown, its first use */
+    XCALL_TLB_FLUSH,        /* tlb_flush_local_run(arg, arg2): vm's shootdown of a run of pages */
     XCALL_TEST_COUNT,       /* xcall_test_slot[this cpu]++: the boot exercise */
     XCALL_TEST_READ,        /* xcall_test_slot[this cpu] = *(uint64_t *)arg: the shootdown exercise */
 };
@@ -23,6 +23,7 @@ enum xcall_op {
 struct xcall {
     enum xcall_op op;
     uint64_t arg;
+    uint64_t arg2;
     uint64_t pending;                /* targets that have not acknowledged */
     struct xcall *next[MAX_CPUS];
 };
@@ -35,7 +36,8 @@ struct xcall {
  * preemption is disabled for the duration, and while waiting this CPU
  * drains its own mailbox, so two CPUs calling each other at once both
  * complete, masked or not. */
-void xcall(enum xcall_op op, uint64_t arg, uint64_t cpus);
+void xcall2(enum xcall_op op, uint64_t arg, uint64_t arg2, uint64_t cpus);
+static inline void xcall(enum xcall_op op, uint64_t arg, uint64_t cpus) { xcall2(op, arg, 0, cpus); }
 
 /* Drain this CPU's mailbox and run each request's handler, then
  * acknowledge it. The cross-call stub's body; also run by a waiting

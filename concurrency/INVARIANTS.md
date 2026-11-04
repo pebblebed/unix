@@ -127,8 +127,9 @@ once; the push and the drain are the wake list's protocol over the
 target's link (concurrency/xcall.c).
 
 Cross-call handler: one of the functions enumerated in
-arch/<arch>/INVARIANTS.md (concurrency/xcall.h, `enum xcall_op`).
-Bounded, takes no lock, blocks nowhere, initiates no cross-call.
+arch/<arch>/INVARIANTS.md (concurrency/xcall.h, `enum xcall_op`),
+given the request's two argument words. Bounded, takes no lock,
+blocks nowhere, initiates no cross-call.
 
 Base priority: a thread's priority as assigned by policy.
 

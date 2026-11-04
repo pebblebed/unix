@@ -5,13 +5,15 @@ the three-part form of the root INVARIANTS.md. The directory is the
 model, tlb.lean (PLAN.md item 9, theory first), whose terms are the
 definitions below; space.h, the root and CPU set of a space as the
 HAL keeps them; and kva.lean, the first emitted vm code: kva_map and
-kva_unmap on the kernel virtual area (kva.c), proved a step-for-step
-refinement of the model (the "Kernel virtual area" guarantee). The
+the batched kva_unmap_run on the kernel virtual area (kva.c), proved a
+step-for-step refinement of the model (the "Kernel virtual area"
+guarantee). The
 HAL primitives relied on are arch/x86_64/hal/mmu.c and
 concurrency/xcall.c, and the kernel runs on tables built to the
 model's rules. The one client so far is the boot exercise in
-arch/x86_64/boot/start.c, which maps and unmaps a page of the area
-across four CPUs.
+arch/x86_64/boot/start.c, which maps and unmaps a page and a run of
+the area across four CPUs, and the kernel stacks, each unmapped as one
+batch.
 
 
 Definitions
@@ -69,15 +71,17 @@ in-flight record naming it (below), free is neither.
 
 Kernel virtual area: the base pages (PAGE_SIZE) at [KVA_BASE, KVA_BASE + KVA_SIZE)
 (arch/x86_64/boot/layout.h), mapped from arbitrary frames one page at
-a time by kva_map and unmapped by kva_unmap (kva.h). A page of the
+a time by kva_map and unmapped a run at a time by kva_unmap_run
+(kva.h). A page of the
 area has one owner: the holder of the run the region allocator handed
 it out in (kva_region.h, below), who alone maps it and unmaps it
 before freeing the run. The mappers are serialised by kva_lock, an
 adaptive lock
 (concurrency/LOCKORDER, class kva), under which mmu_kpte makes the
-area's tables. The in-flight record kva_op.frame (kva_table.c) is the
-frame of the one unmap of the kernel half in flight, FRAME_NONE when
-there is none: the detached status, concrete.
+area's tables. The in-flight record kva_op (kva_table.c) is the
+frames the one batch of the kernel half in flight has detached so far,
+kva_op.frame[0 .. kva_op.n), empty when there is none: the detached
+status, concrete.
 
 
 Relies
@@ -90,6 +94,9 @@ is stated on the generalized TLB, never on instructions:
     is a prefix of, equal to, or extends the given path. tlb.lean:
     `ack`, for the calling CPU. A flush of more is allowed (`evict`).
     x86_64: INVLPG of the page the path names.
+  tlb_flush_local_run(va, n). The same for every page of the run:
+    `ack` of an operation whose paths are the run's pages. x86_64: one
+    INVLPG per page up to TLB_FLUSH_RUN_MAX, a full flush beyond.
   space_switch(S). tlb.lean's `join` then `load`: the CPU's membership
     in S's set is visible to every CPU before this CPU can derive
     anything from S's root, and the load drops every non-global pair.
@@ -101,9 +108,9 @@ is stated on the generalized TLB, never on instructions:
     old word or the new one, never a mixture.
 
 On the cross-call facility (concurrency/xcall.c): a call to a CPU set
-with XCALL_TLB_FLUSH runs tlb_flush_local on each member and returns
-after every member has acknowledged, each acknowledgement after its
-flush.
+with XCALL_TLB_FLUSH (xcall2, the run's base and length) runs
+tlb_flush_local_run on each member and returns after every member has
+acknowledged, each acknowledgement after its flush.
 
 On the frame allocator (memory_management/INVARIANTS.md): a page the
 vm layer receives is owned by it alone. The vm layer zeroes it before
@@ -154,28 +161,37 @@ same operation; a free page has no parent and no entries.
 
 Kernel virtual area (kva.lean; the C is kva.c). kva_map writes the
 entry of an unmapped page to name the caller's frame, with no flush;
-kva_unmap clears the entry of a mapped page, fences, reads
-kernel_cpus, flushes the page on every member by cross-call, and
-returns the frame; both under kva_lock. Proved: (1) over the program
-with the lock's specification inlined, a page's frame is held by its
-owner or mapped at its page and by no other, the bad paths (mapping a
-mapped page, unmapping an unmapped one) are dead in the test program,
-and at most one unmap is in flight (`Inv`, `inv_step`). (2) The
-program refines the machine: a program state read as a machine state
-(`Abs`: the area's entries as one table below the kernel root, the
-statuses as above, the operation and its phase off the pc of the CPU
-in the unmap's window), every instruction is a stutter or a run of
-tlb.lean's steps (`sim`): the entry write is `map`, the clear `unmap`,
-the set's load `snapshot`, the cross-call every CPU's `ack`, the
-record's clear `done`. (3) Along every trace of the program and the
-hardware's fills and evictions together, the machine's invariant holds
-(`creachC_inv`), the program is never asked for a step the machine
-forbids (`creachC_sim`), and the frame kva_unmap returns is in no
-CPU's TLB and in no table (`unmap_clean_c`, read off the concrete
-program through the lock's refinement map). Memory ordering: the
-entry and the record are plain stores under the lock (the DRF theorem
-is owed); the one order the protocol needs, the clear before the
-set's load, is the fence in the program.
+kva_unmap_run(va, n) clears the entries of the n mapped pages from va
+one by one, each frame recorded as detached before its clear, then
+fences, reads kernel_cpus, flushes the run on every member by one
+cross-call, empties the record, and returns the frames as a chain
+through frame->vnext, last page first; both under kva_lock; n at most
+KVA_RUN_MAX. Proved: (1) over the program with the lock's
+specification inlined, a run's frames are held by its owner or mapped
+at their pages and by no other, the bad paths (mapping a mapped page,
+unmapping an unmapped one, a batch longer than the record) are dead in
+the test program, and at most one batch is in flight (`Inv`,
+`inv_step`). (2) The program refines the machine: a program state read
+as a machine state (`Abs`: the area's entries as one table below the
+kernel root, the statuses as above, the operation's paths off the
+cleared count and its phase off the pc of the CPU in the batch), every
+instruction is a stutter or a run of tlb.lean's steps (`sim`): the
+entry write is `map`, each clear `unmap` (the first opens the
+operation, the rest grow it), the set's load `snapshot`, the
+cross-call every CPU's `ack`, the record's clear `done`. (3) Along
+every trace of the program and the hardware's fills and evictions
+together, the machine's invariant holds (`creachC_inv`), the program
+is never asked for a step the machine forbids (`creachC_sim`), and
+when kva_unmap_run returns, every frame of the run is in no CPU's TLB
+and in no table and the chain from its result is exactly those frames
+(`unmap_clean_c`, read off the concrete program through the lock's
+refinement map). Memory ordering: the record and the links are
+accessed under kva_lock alone and are plain C assignments (the C
+spells them as the proof uses them; the SC-to-TSO bridge for words
+under a lock is the DRF theorem, owed); the entries are relaxed
+atomics, indivisible against the page walker and nothing more; the
+one order the protocol needs, the clears before the set's load, is the
+fence in the program.
 
 Kernel stacks (kstack.c, trusted). A kernel stack is KSTACK_PAGES
 frames mapped at consecutive pages of a run of KSTACK_PAGES + 1 pages
@@ -186,9 +202,9 @@ CPU's reserved stack (arch/x86_64/INVARIANTS.md, "hal/gdt.c"), fatal
 and printed. kstack_alloc hands out a stack no live thread has, from
 a cache under the core lock kstack, so it never blocks, and maps a new
 one when the cache is empty and the caller is a thread; kstack_free
-unmaps a stack no thread will run on again page by page through
-kva_unmap, so every frame returned to the allocator is in no TLB and
-no table, and returns the run. A stack is never handed to a device
+unmaps a stack no thread will run on again as one batch through
+kva_unmap_run, one shootdown for the stack, so every frame returned to
+the allocator is in no TLB and no table, and returns the run. A stack is never handed to a device
 and its address is never translated to a physical one. The cache is
 filled at boot with KSTACK_BOOT stacks, before any creator exists.
 

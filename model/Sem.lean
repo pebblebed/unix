@@ -12,9 +12,11 @@ A step of the system is: the environment names a CPU and supplies a
 value (consumed only by `choose`), and that CPU executes the one
 instruction at its pc. Shared memory changes only by the atomic
 instructions, each in one step. This is sequential consistency over
-atomic actions. The emitted C uses acquire/release atomics; that this
-is enough for a given protocol is a per-module argument, stated where
-the module's `Ctx` picks the orders.
+atomic actions. The emitted C uses acquire/release atomics, or plain
+assignments for a word a module says is touched under one lock alone
+(model/Print.lean, `Ctx.plain`); that this is enough for a given
+protocol is a per-module argument, stated where the module's `Ctx`
+picks the orders.
 
 Threads. A CPU runs one continuation at a time; others are saved
 contexts in `Sys.ctx`, a table by thread id of a pc and locals.

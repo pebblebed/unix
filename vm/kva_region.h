@@ -3,7 +3,7 @@
  * [KVA_BASE, KVA_BASE + KVA_SIZE), handed out and taken back by
  * address. Trusted C; vm/INVARIANTS.md, "Region allocator". A run's
  * holder is the owner of its pages: it alone maps them (kva_map) and
- * it unmaps every one (kva_unmap) before it frees the run. The
+ * it unmaps every one (kva_unmap_run) before it frees the run. The
  * allocator keeps addresses only; it never touches a page or a table.
  * Under a core lock, so callable from any thread or idle context,
  * never from a stub. */

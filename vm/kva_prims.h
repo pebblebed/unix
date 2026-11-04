@@ -32,5 +32,10 @@ static inline void kva_bad_map(void)
 
 static inline void kva_bad_unmap(void)
 {
-    panic("kva_unmap: page is not mapped");
+    panic("kva_unmap_run: page is not mapped");
+}
+
+static inline void kva_bad_run(void)
+{
+    panic("kva_unmap_run: batch longer than KVA_RUN_MAX");
 }

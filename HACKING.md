@@ -79,8 +79,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/turnstile        21
     concurrency/adaptive_step    14
     scheduler/runqueue           10
-    vm/kva                       16   (two step theorems: the Lang
-                                       invariant and the simulation)
+    vm/kva                       35   (the Lang invariant's step theorem
+                                       in four pc windows, the simulation)
     vm/tlb                       <1   (abstract machine, no decide)
     everything else together    <15
 

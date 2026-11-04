@@ -59,6 +59,19 @@ structure Ctx where
   /-- Memory orders for the atomics. -/
   loadOrder     : String := "__ATOMIC_ACQUIRE"
   storeOrder    : String := "__ATOMIC_RELEASE"
+  /-- A word every access to which is inside one lock's section: its
+  loads and stores print as plain C assignments. The model does not
+  distinguish (a store is a store under the SC semantics); the C says
+  only what the proof uses, which is the lock. The module's
+  INVARIANTS.md names the lock, and the SC-to-TSO bridge for such
+  words is the data-race-freedom theorem (PLAN.md, "Memory model"). -/
+  plain : String → Bool := fun _ => false
+  /-- A word's own memory order, overriding `loadOrder` and
+  `storeOrder`: `__ATOMIC_RELAXED` for a word whose concurrent reader
+  is not a thread but hardware (a page-table entry read by the walker),
+  which needs the access indivisible and nothing more. -/
+  wordLoadOrder  : String → Option String := fun _ => none
+  wordStoreOrder : String → Option String := fun _ => none
   fetchAddOrder : String := "__ATOMIC_ACQ_REL"
   casOrder      : String := "__ATOMIC_ACQ_REL"
   xchgOrder     : String := "__ATOMIC_ACQ_REL"
@@ -127,9 +140,15 @@ def Stmt.toC (cx : Ctx) (ind : String) (ret : String) : Stmt → List String
   | .seq a b => a.toC cx ind ret ++ b.toC cx ind ret
   | .assign x e => [ind ++ s!"{x} = {e.toCAs cx (cx.localType x)};"]
   | .load x r =>
-      [ind ++ s!"{x} = {cx.convert (cx.wordType r.name) (cx.localType x) s!"__atomic_load_n(&{r.toC cx}, {cx.loadOrder})"};"]
+      if cx.plain r.name then
+        [ind ++ s!"{x} = {cx.convert (cx.wordType r.name) (cx.localType x) (r.toC cx)};"]
+      else
+        [ind ++ s!"{x} = {cx.convert (cx.wordType r.name) (cx.localType x) s!"__atomic_load_n(&{r.toC cx}, {(cx.wordLoadOrder r.name).getD cx.loadOrder})"};"]
   | .store r e =>
-      [ind ++ s!"__atomic_store_n(&{r.toC cx}, {e.toCAs cx (cx.wordType r.name)}, {cx.storeOrder});"]
+      if cx.plain r.name then
+        [ind ++ s!"{r.toC cx} = {e.toCAs cx (cx.wordType r.name)};"]
+      else
+        [ind ++ s!"__atomic_store_n(&{r.toC cx}, {e.toCAs cx (cx.wordType r.name)}, {(cx.wordStoreOrder r.name).getD cx.storeOrder});"]
   | .fetchAdd x r e =>
       let lhs := if x = "_" then "(void)" else s!"{x} = "
       [ind ++ s!"{lhs}__atomic_fetch_add(&{r.toC cx}, {e.toCAs cx (cx.wordType r.name)}, {cx.fetchAddOrder});"]

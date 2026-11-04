@@ -94,7 +94,9 @@ inductive Phase (Cpu : Type) where
   | flushing : (Cpu → Prop) → Phase Cpu
 
 structure Op (Cpu : Type) where
-  path  : Path
+  /-- The entries cleared so far, each a path to one: a batch grows
+  while the phase is `written` and is flushed as one. -/
+  paths : List Path
   phase : Phase Cpu
 
 structure St (Page Space Cpu : Type) where
@@ -323,6 +325,18 @@ walk: those at prefixes of `q` (the structure entries leading to it)
 and those extending it. -/
 def touches (q p : Path) : Prop := q <+: p ∨ p <+: q
 
+/-- Some path of the operation is a prefix of `p`: the pair at `p` may
+be stale under it. -/
+def Op.covers (op : Op Cpu) (p : Path) : Prop := ∃ q ∈ op.paths, q <+: p
+
+/-- A flush of the operation, one per path, removes the pair at `p`. -/
+def Op.touches (op : Op Cpu) (p : Path) : Prop := ∃ q ∈ op.paths, VM.touches q p
+
+/-- A covered path's extensions are covered. -/
+theorem Op.covers_append (op : Op Cpu) (q r : Path) (h : op.covers q) : op.covers (q ++ r) :=
+  let ⟨q', hq', hpre⟩ := h
+  ⟨q', hq', hpre.trans (List.prefix_append q r)⟩
+
 /-- The CPUs that may hold an owner's non-global entries: every CPU
 for the kernel half, the space's set for a user half. -/
 def membersWith (cs : Space → Cpu → Prop) : Owner Space → Cpu → Prop
@@ -442,17 +456,20 @@ inductive Step (st : St Page Space Cpu) : St Page Space Cpu → Prop
         (_htop : q = [] → j < st.split) :
       Step st { st with mem := fun pg i => if pg = P ∧ i = j then some x else st.mem pg i,
                         status := fun y => if y = x then .reachable else st.status y }
-  /-- Software: begin an unmap by clearing the entry; its subtree is
-  detached and owned by the operation. One operation per owner. -/
-  | unmap (S : Space) (q : Path) (j : Nat) (P t : Page)
+  /-- Software: clear an entry; its subtree is detached and owned by
+  the operation. The operation is new (`prev = []`) or the owner's
+  operation still in its written phase, which grows by the path: a
+  batch. One operation per owner. -/
+  | unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Path)
         (hP : st.parent S q j = some P) (he : st.mem P j = some t)
-        (ho : st.ops (st.ownerOf S (q ++ [j])) = none)
+        (ho : (st.ops (st.ownerOf S (q ++ [j])) = none ∧ prev = []) ∨
+              st.ops (st.ownerOf S (q ++ [j])) = some { paths := prev, phase := .written })
         (_htop : q = [] → j < st.split) :
       Step st { st with
         mem := fun pg i => if pg = P ∧ i = j then none else st.mem pg i,
         status := fun y => if inSub st.mem t y then .detached (st.ownerOf S (q ++ [j])) else st.status y,
         ops := fun o => if o = st.ownerOf S (q ++ [j])
-                        then some { path := q ++ [j], phase := .written } else st.ops o }
+                        then some { paths := prev ++ [q ++ [j]], phase := .written } else st.ops o }
   /-- Software: read the owner's CPU set. -/
   | snapshot (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op) (hw : op.phase = .written) :
       Step st { st with ops := fun o' => if o' = o
@@ -461,7 +478,7 @@ inductive Step (st : St Page Space Cpu) : St Page Space Cpu → Prop
   the initiator's own flush, or a cross-call target's. -/
   | ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
         (h : st.ops o = some op) (hp : op.phase = .flushing r) (hc : r c) :
-      Step st { st with tlb := fun c' p x => st.tlb c' p x ∧ ¬ (c' = c ∧ touches op.path p),
+      Step st { st with tlb := fun c' p x => st.tlb c' p x ∧ ¬ (c' = c ∧ op.touches p),
                         ops := fun o' => if o' = o
                           then some { op with phase := .flushing (fun c' => r c' ∧ c' ≠ c) }
                           else st.ops o' }
@@ -487,7 +504,7 @@ structure Inv (st : St Page Space Cpu) : Prop where
   whose detached subtree holds the target. -/
   tlbOK : ∀ c p x, st.tlb c p x →
     st.walk (st.cr3 c) p = some x ∨
-    ∃ o op, st.ops o = some op ∧ op.path <+: p ∧ st.pending o op c ∧ st.status x = .detached o
+    ∃ o op, st.ops o = some op ∧ op.covers p ∧ st.pending o op c ∧ st.status x = .detached o
   member : ∀ c, st.cpuset (st.cr3 c) c
   joinedOK : ∀ c S', st.joined c = some S' → st.cpuset S' c
   rootReach : ∀ S, st.status (st.root S) = .reachable
@@ -502,8 +519,8 @@ structure Inv (st : St Page Space Cpu) : Prop where
   krootNoParent : ∀ P i, st.mem P i ≠ some st.kroot
   rootInj : ∀ S S', st.root S = st.root S' → S = S'
   rootNeKroot : ∀ S, st.root S ≠ st.kroot
-  opKern : ∀ op, st.ops .kern = some op → ∃ i r, op.path = i :: r ∧ st.split ≤ i
-  opUser : ∀ S op, st.ops (.user S) = some op → ∃ i r, op.path = i :: r ∧ i < st.split
+  opKern : ∀ op, st.ops .kern = some op → ∀ p ∈ op.paths, ∃ i r, p = i :: r ∧ st.split ≤ i
+  opUser : ∀ S op, st.ops (.user S) = some op → ∀ p ∈ op.paths, ∃ i r, p = i :: r ∧ i < st.split
 
 namespace Inv
 variable {st : St Page Space Cpu} (I : Inv st)
@@ -539,20 +556,20 @@ theorem walk_reach (S : Space) (p : Path) (x : Page) (h : st.walk S p = some x) 
   | nil => simp [St.walk] at h
   | cons i r => exact I.walkFrom_reach _ _ _ (I.base_reach S i) h
 
-theorem op_cons (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op) :
-    ∃ i r, op.path = i :: r := by
+theorem op_cons (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op) (p : Path) (hp : p ∈ op.paths) :
+    ∃ i r, p = i :: r := by
   cases o with
-  | kern => obtain ⟨i, r, h, _⟩ := I.opKern op h; exact ⟨i, r, h⟩
-  | user S => obtain ⟨i, r, h, _⟩ := I.opUser S op h; exact ⟨i, r, h⟩
+  | kern => obtain ⟨i, r, h, _⟩ := I.opKern op h p hp; exact ⟨i, r, h⟩
+  | user S => obtain ⟨i, r, h, _⟩ := I.opUser S op h p hp; exact ⟨i, r, h⟩
 
 theorem tlb_cons (c : Cpu) (p : Path) (x : Page) (h : st.tlb c p x) : ∃ i r, p = i :: r := by
   cases p with
   | cons i r => exact ⟨i, r, rfl⟩
   | nil =>
     exfalso
-    rcases I.tlbOK c [] x h with hw | ⟨o, op, ho, hpre, _, _⟩
+    rcases I.tlbOK c [] x h with hw | ⟨o, op, ho, ⟨q, hq, hpre⟩, _, _⟩
     · simp [St.walk] at hw
-    · obtain ⟨i, r, hp⟩ := I.op_cons o op ho
+    · obtain ⟨i, r, hp⟩ := I.op_cons o op ho q hq
       rw [hp] at hpre
       obtain ⟨t, ht⟩ := hpre
       simp at ht
@@ -583,7 +600,7 @@ theorem inv_fill (c : Cpu) (p : Path) (x : Page) (h : st.derivable c p x) :
     · exact Or.inl hw
     · rcases I.tlbOK c' q pg hq with hw | ⟨o, op, ho, hpre, hpend, hdet⟩
       · exact Or.inl (st.walk_append _ q r pg x' hw hr)
-      · exact Or.inr ⟨o, op, ho, hpre.trans (List.prefix_append q r), hpend, I.walkFrom_det pg r x' o hdet hr⟩
+      · exact Or.inr ⟨o, op, ho, op.covers_append q r hpre, hpend, I.walkFrom_det pg r x' o hdet hr⟩
 
 theorem inv_evict (c : Cpu) (p : Path) (x : Page) :
     Inv { st with tlb := fun c' p' x' => st.tlb c' p' x' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x) } := by
@@ -641,7 +658,8 @@ theorem inv_load (c : Cpu) (S' : Space) (h : st.joined c = some S') :
         | user S =>
           refine ⟨hpend, ?_⟩
           rintro ⟨rfl, _, _⟩
-          obtain ⟨i, r, hpath, hi⟩ := I.opUser S op ho
+          obtain ⟨q, hq, hpre⟩ := hpre
+          obtain ⟨i, r, hpath, hi⟩ := I.opUser S op ho q hq
           obtain ⟨t, ht⟩ := hpre
           rw [hpath] at ht
           have hg' := hg rfl
@@ -775,17 +793,34 @@ theorem inv_map (S : Space) (q : Path) (j : Nat) (P x : Page)
     · rw [← hxr, I.krootReach] at hx; cases hx
     · exact I.krootNoParent P' i hm
 
-theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page)
+theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Path)
     (hP : st.parent S q j = some P) (he : st.mem P j = some t)
-    (ho : st.ops (st.ownerOf S (q ++ [j])) = none)
+    (ho : (st.ops (st.ownerOf S (q ++ [j])) = none ∧ prev = []) ∨
+          st.ops (st.ownerOf S (q ++ [j])) = some { paths := prev, phase := .written })
     (_htop : q = [] → j < st.split) :
     Inv { st with
       mem := fun pg i => if pg = P ∧ i = j then none else st.mem pg i,
       status := fun y => if inSub st.mem t y then .detached (st.ownerOf S (q ++ [j])) else st.status y,
       ops := fun o => if o = st.ownerOf S (q ++ [j])
-                      then some { path := q ++ [j], phase := .written } else st.ops o } := by
+                      then some { paths := prev ++ [q ++ [j]], phase := .written } else st.ops o } := by
   obtain ⟨o, ho_def⟩ : ∃ o, o = st.ownerOf S (q ++ [j]) := ⟨_, rfl⟩
   rw [← ho_def] at ho ⊢
+  /- The owner's operation, if any, is in its written phase with paths `prev`. -/
+  have hprev : ∀ op', st.ops o = some op' → op' = { paths := prev, phase := .written } := by
+    intro op' h'
+    rcases ho with ⟨h0, _⟩ | h0
+    · rw [h0] at h'; cases h'
+    · rw [h0] at h'; exact (Option.some.inj h').symm
+  have hprev_kern : o = .kern → ∀ p ∈ prev, ∃ i r, p = i :: r ∧ st.split ≤ i := by
+    intro hk p hp
+    rcases ho with ⟨_, h0⟩ | h0
+    · rw [h0] at hp; cases hp
+    · exact I.opKern _ (hk ▸ h0) p hp
+  have hprev_user : ∀ S', o = .user S' → ∀ p ∈ prev, ∃ i r, p = i :: r ∧ i < st.split := by
+    intro S' hu p hp
+    rcases ho with ⟨_, h0⟩ | h0
+    · rw [h0] at hp; cases hp
+    · exact I.opUser S' _ (hu ▸ h0) p hp
   have hPr : st.status P = .reachable := I.walkFrom_reach _ q P (I.base_reach S (hd q j)) hP
   have htr : st.status t = .reachable := I.childReach P j t hPr he
   have hsub_reach : ∀ y, inSub st.mem t y → st.status y = .reachable :=
@@ -838,8 +873,8 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page)
   have hkroot_out : ¬ inSub st.mem t st.kroot := by
     intro hin; obtain ⟨z, k, hz⟩ := hsub_hasParent _ hin; exact I.krootNoParent z k hz
   have hops' : ∀ o' op',
-      (if o' = o then some { path := q ++ [j], phase := .written } else st.ops o') = some op' →
-      (o' = o ∧ op' = { path := q ++ [j], phase := .written }) ∨ (o' ≠ o ∧ st.ops o' = some op') := by
+      (if o' = o then some { paths := prev ++ [q ++ [j]], phase := .written } else st.ops o') = some op' →
+      (o' = o ∧ op' = { paths := prev ++ [q ++ [j]], phase := .written }) ∨ (o' ≠ o ∧ st.ops o' = some op') := by
     intro o' op' h
     by_cases hc : o' = o
     · rw [ite_eq_left hc] at h; cases h; exact Or.inl ⟨hc, rfl⟩
@@ -864,9 +899,9 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page)
           obtain ⟨hb, hp1⟩ := walk_unique st.mem I.uniqParent _ _ (I.base_noParent _ _)
             (I.base_noParent _ _) p1.length p1 q P rfl h1 hP
           rw [hp1] at hp
-          refine ⟨o, { path := q ++ [j], phase := .written }, ?_, ?_, ?_, ?_⟩
+          refine ⟨o, { paths := prev ++ [q ++ [j]], phase := .written }, ?_, ?_, ?_, ?_⟩
           · simp
-          · exact ⟨p2, by rw [hp]; simp⟩
+          · exact ⟨q ++ [j], by simp, p2, by rw [hp]; simp⟩
           · simp only [St.pending]
             rw [pendingWith_written _ _ _ _ rfl]
             by_cases hk : st.split ≤ hd q j
@@ -878,10 +913,25 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page)
               rw [← hS]; exact I.member c
           · simp only; exact hst_in y ⟨p2, h2⟩
     · right
-      have hne : o' ≠ o := by intro h; rw [h, ho] at ho'; cases ho'
-      refine ⟨o', op', ?_, hpre, hpend, ?_⟩
-      · simp only; rw [ite_eq_right hne]; exact ho'
-      · simp only; rw [hst_out y (hdet_out y o' hdet)]; exact hdet
+      by_cases hne : o' = o
+      · /- A pair stale under the owner's earlier clears stays stale
+        under the grown operation: still written, so still pending to
+        every member; the path list only grows. -/
+        subst hne
+        have hop' := hprev op' ho'
+        subst hop'
+        refine ⟨o', { paths := prev ++ [q ++ [j]], phase := .written }, ?_, ?_, ?_, ?_⟩
+        · simp
+        · obtain ⟨q', hq', hpre'⟩ := hpre
+          exact ⟨q', List.mem_append_left _ hq', hpre'⟩
+        · simp only [St.pending] at hpend ⊢
+          rw [pendingWith_written _ _ _ _ rfl]
+          rw [pendingWith_written _ _ _ _ rfl] at hpend
+          exact hpend
+        · simp only; rw [hst_out y (hdet_out y o' hdet)]; exact hdet
+      · refine ⟨o', op', ?_, hpre, hpend, ?_⟩
+        · simp only; rw [ite_eq_right hne]; exact ho'
+        · simp only; rw [hst_out y (hdet_out y o' hdet)]; exact hdet
   · intro S'; simp only; rw [hst_out _ (hroot_out S')]; exact I.rootReach S'
   · simp only; rw [hst_out _ hkroot_out]; exact I.krootReach
   · intro P' i y hP' hy
@@ -938,26 +988,32 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page)
     exact I.uniqParent P1 i1 P2 i2 y (hmem' _ _ _ h1).2 (hmem' _ _ _ h2).2
   · intro S' P' i hm; simp only at hm; exact I.rootNoParent S' P' i (hmem' _ _ _ hm).2
   · intro P' i hm; simp only at hm; exact I.krootNoParent P' i (hmem' _ _ _ hm).2
-  · intro op' h
+  · intro op' h p hp
     simp only at h
     rcases hops' _ _ h with ⟨hk, hop⟩ | ⟨_, h⟩
-    · rw [hop]
-      obtain ⟨r, hr⟩ := append_single_cons q j
-      refine ⟨hd q j, r, hr, ?_⟩
-      refine Classical.byContradiction fun hlt => ?_
-      rw [ho_def, st.ownerOf_append_user S q j hlt] at hk
-      cases hk
-    · exact I.opKern op' h
-  · intro S' op' h
+    · rw [hop] at hp
+      rcases List.mem_append.1 hp with hp | hp
+      · exact hprev_kern hk.symm p hp
+      · rw [List.mem_singleton.1 hp]
+        obtain ⟨r, hr⟩ := append_single_cons q j
+        refine ⟨hd q j, r, hr, ?_⟩
+        refine Classical.byContradiction fun hlt => ?_
+        rw [ho_def, st.ownerOf_append_user S q j hlt] at hk
+        cases hk
+    · exact I.opKern op' h p hp
+  · intro S' op' h p hp
     simp only at h
     rcases hops' _ _ h with ⟨hk, hop⟩ | ⟨_, h⟩
-    · rw [hop]
-      obtain ⟨r, hr⟩ := append_single_cons q j
-      refine ⟨hd q j, r, hr, ?_⟩
-      refine Classical.byContradiction fun hge => ?_
-      rw [ho_def, st.ownerOf_append_kern S q j (Nat.not_lt.mp hge)] at hk
-      cases hk
-    · exact I.opUser S' op' h
+    · rw [hop] at hp
+      rcases List.mem_append.1 hp with hp | hp
+      · exact hprev_user S' hk.symm p hp
+      · rw [List.mem_singleton.1 hp]
+        obtain ⟨r, hr⟩ := append_single_cons q j
+        refine ⟨hd q j, r, hr, ?_⟩
+        refine Classical.byContradiction fun hge => ?_
+        rw [ho_def, st.ownerOf_append_kern S q j (Nat.not_lt.mp hge)] at hk
+        cases hk
+    · exact I.opUser S' op' h p hp
 
 theorem inv_snapshot (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op)
     (hw : op.phase = .written) :
@@ -986,8 +1042,7 @@ theorem inv_snapshot (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op)
     · rw [ite_eq_left hoo] at h'
       have hop : op' = { op with phase := .flushing (st.members o) } := (Option.some.inj h').symm
       rw [hop]
-      obtain ⟨i, r, hp, hi⟩ := I.opKern op (hoo ▸ h)
-      exact ⟨i, r, hp, hi⟩
+      exact I.opKern op (hoo ▸ h)
     · rw [ite_eq_right hoo] at h'; exact I.opKern op' h'
   · intro S op' h'
     simp only at h'
@@ -995,13 +1050,12 @@ theorem inv_snapshot (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op)
     · rw [ite_eq_left hoo] at h'
       have hop : op' = { op with phase := .flushing (st.members o) } := (Option.some.inj h').symm
       rw [hop]
-      obtain ⟨i, r, hp, hi⟩ := I.opUser S op (hoo ▸ h)
-      exact ⟨i, r, hp, hi⟩
+      exact I.opUser S op (hoo ▸ h)
     · rw [ite_eq_right hoo] at h'; exact I.opUser S op' h'
 
 theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
     (h : st.ops o = some op) (hp : op.phase = .flushing r) (_hc : r c) :
-    Inv { st with tlb := fun c' p x => st.tlb c' p x ∧ ¬ (c' = c ∧ touches op.path p),
+    Inv { st with tlb := fun c' p x => st.tlb c' p x ∧ ¬ (c' = c ∧ op.touches p),
                   ops := fun o' => if o' = o
                     then some { op with phase := .flushing (fun c' => r c' ∧ c' ≠ c) }
                     else st.ops o' } := by
@@ -1022,7 +1076,8 @@ theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
           rw [pendingWith_flushing _ _ _ _ _ hp] at hpend
           refine ⟨hpend, ?_⟩
           intro hcc
-          exact hnt ⟨hcc, Or.inl hpre⟩
+          obtain ⟨q, hq, hpre⟩ := hpre
+          exact hnt ⟨hcc, q, hq, Or.inl hpre⟩
       · refine ⟨o', op', ?_, hpre, hpend, hdet⟩
         simp only; rw [ite_eq_right hoo]; exact ho'
   · intro op' h'
@@ -1032,8 +1087,7 @@ theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
       have hop : op' = { op with phase := .flushing (fun c' => r c' ∧ c' ≠ c) } :=
         (Option.some.inj h').symm
       rw [hop]
-      obtain ⟨i, r, hp, hi⟩ := I.opKern op (hoo ▸ h)
-      exact ⟨i, r, hp, hi⟩
+      exact I.opKern op (hoo ▸ h)
     · rw [ite_eq_right hoo] at h'; exact I.opKern op' h'
   · intro S op' h'
     simp only at h'
@@ -1042,8 +1096,7 @@ theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
       have hop : op' = { op with phase := .flushing (fun c' => r c' ∧ c' ≠ c) } :=
         (Option.some.inj h').symm
       rw [hop]
-      obtain ⟨i, r, hp, hi⟩ := I.opUser S op (hoo ▸ h)
-      exact ⟨i, r, hp, hi⟩
+      exact I.opUser S op (hoo ▸ h)
     · rw [ite_eq_right hoo] at h'; exact I.opUser S op' h'
 
 theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
@@ -1161,7 +1214,7 @@ theorem inv_step {st st' : St Page Space Cpu} (h : Step st st') (I : Inv st) : I
   | join c S' hj => exact inv_join I c S' hj
   | load c S' hj => exact inv_load I c S' hj
   | map S q j P x hP he hx htop => exact inv_map I S q j P x hP he hx htop
-  | unmap S q j P t hP he ho htop => exact inv_unmap I S q j P t hP he ho htop
+  | unmap S q j P t prev hP he ho htop => exact inv_unmap I S q j P t prev hP he ho htop
   | snapshot o op h hw => exact inv_snapshot I o op h hw
   | ack o op r c h hp hc => exact inv_ack I o op r c h hp hc
   | done o op r h hp hr => exact inv_done I o op r h hp hr

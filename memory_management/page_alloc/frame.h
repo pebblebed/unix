@@ -22,7 +22,7 @@ struct frame {
     struct frame *fnext;   /* next free frame; valid while on the free list */
     uint64_t owner;        /* 0 free or unmanaged; else the owner's tag */
     uint64_t aux;
-    uint64_t pad;
+    struct frame *vnext;   /* next frame of the run kva_unmap_run returned; valid while the vm layer holds the frame */
 };
 
 /* No frame: the end of the free list, a failed allocation. Emitted C

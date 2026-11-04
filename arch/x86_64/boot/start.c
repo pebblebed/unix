@@ -222,6 +222,65 @@ static void stack_selftest(void)
            (uintptr_t)s, guard, before, kstack_nfree);
 }
 
+/* A batch: map a run of pages, write each through its mapping, unmap
+ * the run as one kva_unmap_run, and check the chain is the run's
+ * frames last first and that every CPU reads the new frames after the
+ * one flush. */
+#define RUN_TEST_PAGES 3
+static void run_selftest(void)
+{
+    uint64_t n = smp_online();
+    uintptr_t run = kva_alloc(RUN_TEST_PAGES);
+    if (run == 0)
+        panic("vm selftest: no run in the area");
+    struct frame *old[RUN_TEST_PAGES], *new[RUN_TEST_PAGES];
+    for (uint64_t i = 0; i < RUN_TEST_PAGES; i++) {
+        old[i] = frame_alloc(FRAME_OWNER_TEST);
+        new[i] = frame_alloc(FRAME_OWNER_TEST);
+        if (old[i] == FRAME_NONE || new[i] == FRAME_NONE)
+            panic("vm selftest: out of frames");
+        *(uint64_t *)frame_virt(old[i]) = 0x01D0000 + i;
+        *(uint64_t *)frame_virt(new[i]) = 0x0E30000 + i;
+        kva_map(run + i * PAGE_SIZE, old[i]);
+    }
+    for (uint64_t i = 0; i < RUN_TEST_PAGES; i++) {
+        xcall(XCALL_TEST_READ, run + i * PAGE_SIZE, kernel_cpus);   /* every CPU caches the old pages */
+        for (uint64_t c = 0; c < n; c++)
+            if (xcall_test_slot[c] != 0x01D0000 + i)
+                panic("vm selftest: cpu %lu read %lx through page %lu of the run", c, xcall_test_slot[c], i);
+    }
+    struct frame *chain = kva_unmap_run(run, RUN_TEST_PAGES);
+    for (uint64_t i = RUN_TEST_PAGES; i-- > 0;) {
+        if (chain != old[i])
+            panic("vm selftest: the chain is not the run's frames, last first");
+        chain = chain->vnext;
+    }
+    if (chain != FRAME_NONE)
+        panic("vm selftest: the chain is longer than the run");
+    for (uint64_t i = 0; i < RUN_TEST_PAGES; i++) {
+        memset(frame_virt(old[i]), 0, FRAME_SIZE);
+        frame_free(old[i]);
+        kva_map(run + i * PAGE_SIZE, new[i]);
+    }
+    for (uint64_t i = 0; i < RUN_TEST_PAGES; i++) {
+        xcall(XCALL_TEST_READ, run + i * PAGE_SIZE, kernel_cpus);
+        for (uint64_t c = 0; c < n; c++)
+            if (xcall_test_slot[c] != 0x0E30000 + i)
+                panic("vm selftest: cpu %lu read %lx through page %lu after the batch's flush: stale",
+                      c, xcall_test_slot[c], i);
+    }
+    chain = kva_unmap_run(run, RUN_TEST_PAGES);
+    while (chain != FRAME_NONE) {
+        struct frame *next = chain->vnext;
+        memset(frame_virt(chain), 0, FRAME_SIZE);
+        frame_free(chain);
+        chain = next;
+    }
+    kva_free(run, RUN_TEST_PAGES);
+    printk("vm: batch selftest ok, %lu pages unmapped as one shootdown, %lu cpus saw the new frames\n",
+           (uint64_t)RUN_TEST_PAGES, n);
+}
+
 static void kthread_vmtest(void *arg)
 {
     (void)arg;
@@ -255,8 +314,8 @@ static void kthread_vmtest(void *arg)
     /* unmap by the protocol (vm/kva.c): write, fence, snapshot, flush
      * each member (acks), done; A comes back in no TLB and no table
      * (kva.lean, unmap_clean) */
-    if (kva_unmap(VM_TEST_VA) != a)
-        panic("vm selftest: kva_unmap returned another frame");
+    if (kva_unmap_run(VM_TEST_VA, 1) != a || a->vnext != FRAME_NONE)
+        panic("vm selftest: kva_unmap_run returned another chain");
     memset(frame_virt(a), 0, FRAME_SIZE);
     frame_free(a);
 
@@ -273,11 +332,12 @@ static void kthread_vmtest(void *arg)
         panic("vm selftest: %lu of %lu cpus saw the new mapping", saw_b, n);
     printk("vm: shootdown selftest ok, %lu cpus saw the new mapping after the flush\n", n);
 
-    if (kva_unmap(VM_TEST_VA) != b)
-        panic("vm selftest: kva_unmap returned another frame");
+    if (kva_unmap_run(VM_TEST_VA, 1) != b || b->vnext != FRAME_NONE)
+        panic("vm selftest: kva_unmap_run returned another chain");
     memset(frame_virt(b), 0, FRAME_SIZE);
     frame_free(b);
     kva_free(VM_TEST_VA, 1);
+    run_selftest();
 
     /* "selftest=stop": panic with every CPU busy, so the stop IPI is
      * what silences the others. */
@@ -318,11 +378,13 @@ static volatile uint64_t ephemeral_ran;
 
 static void kthread_ephemeral(void *arg)
 {
-    volatile uint64_t *p = arg;
+    /* The seed is read once: the spawner moves it on for the next
+     * thread while this one may already be running on another CPU. */
+    uint64_t seed = *(volatile uint64_t *)arg;
     uint64_t local[64];
     for (unsigned i = 0; i < 64; i++)
-        local[i] = i * (*p + 1);
-    if (local[63] != 63 * (*p + 1))
+        local[i] = i * (seed + 1);
+    if (local[63] != 63 * (seed + 1))
         panic("ephemeral thread: stack did not hold its value");
     __atomic_fetch_add(&ephemeral_ran, 1, __ATOMIC_RELAXED);
 }

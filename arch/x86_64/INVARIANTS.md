@@ -31,7 +31,8 @@ instructions and MFENCE drain it. model/TSO.lean is this model,
 operationally. The protocol proofs are currently against the SC
 semantics (model/Sem.lean) with a prose argument per module; the
 emitted acquire/release atomics are free on x86 (plain MOV loads and
-stores, LOCK-prefixed RMWs). Porting the proofs to TSO is PLAN.md's
+stores, LOCK-prefixed RMWs), and a word under one lock is emitted as
+a plain assignment (model/Print.lean, `Ctx.plain`). Porting the proofs to TSO is PLAN.md's
 "Memory model" item. Any protocol needing store-then-load order
 across locations emits `fence` (MFENCE).
 
@@ -39,8 +40,10 @@ Cross-call handlers (run in the cross-call stub or by a waiting
 initiator; each bounded, lock-free, and initiating no cross-call), the
 enumeration in concurrency/xcall.h:
 
-  XCALL_TLB_FLUSH   tlb_flush_local(arg): INVLPG of one page. vm's
-                    shootdown (vm/INVARIANTS.md, "Unmap").
+  XCALL_TLB_FLUSH   tlb_flush_local_run(arg, arg2): INVLPG of each
+                    page of the run, a full flush past
+                    TLB_FLUSH_RUN_MAX. vm's shootdown
+                    (vm/INVARIANTS.md, "Kernel virtual area").
   XCALL_TEST_COUNT  one atomic increment of this CPU's test word.
   XCALL_TEST_READ   one load through the address arg into this CPU's
                     test word: the shootdown exercise's probe.
@@ -187,8 +190,11 @@ establishes is taken as an axiom by everything that runs after it.
     goes into kernel_cpus and the space's set by locked instructions,
     the root is loaded, and the bit leaves the previous space's set;
     ccb.space names the loaded space. tlb_flush_local is INVLPG;
-    tlb_flush_local_nonglobal reloads CR3; tlb_flush_local_all toggles
-    CR4.PGE; tlb_unmap_fence is MFENCE. pte_read and pte_write are one
+    tlb_flush_local_run is one INVLPG per page of the run, or
+    tlb_flush_local_all past TLB_FLUSH_RUN_MAX pages (a flush of more
+    than asked, which the model allows); tlb_flush_local_nonglobal
+    reloads CR3; tlb_flush_local_all toggles CR4.PGE; tlb_unmap_fence
+    is MFENCE. pte_read and pte_write are one
     aligned load and store. The boot tables of boot.S are used only by
     the trampoline after mmu_init_boot; the identity map is gone.
     mmu_kpte's table creation (read the entry, take a frame, link it)
@@ -199,13 +205,22 @@ establishes is taken as an axiom by everything that runs after it.
     is frame_phys(f) | P | RW | G | NX and kva_frame(x) is the frame
     of (x & PTE_ADDR): inverses on present entries, so the model's
     identification of a present word with its frame holds. The
-    emitted entry store, `__atomic_store_n(&e[0], word, RELEASE)`,
-    is one aligned 64-bit store (the pte_write fact above). kva_bad_map
+    emitted entry accesses, `__atomic_load_n` and `__atomic_store_n`
+    on `e[0]` with RELAXED order, are one aligned 64-bit load and
+    store each (the pte_write fact above): indivisible against the
+    walker, which is all the protocol asks of them; the record and
+    the chain links are plain assignments under kva_lock. kva_bad_map
     and kva_bad_unmap panic on paths the model proves dead for a page
-    with one owner. kva_table.c is the lock and the in-flight record.
+    with one owner, kva_bad_run on a batch longer than KVA_RUN_MAX,
+    which the test program's runs are not. kva_table.c is the lock and
+    the in-flight record, kva_op.n slots of kva_op.frame; the chain
+    link the emitted code writes, `f->vnext`, is struct frame's word
+    for the vm layer, unused by the allocator while vm holds the
+    frame.
   concurrency/xcall.c, with hal/apic.c's two vectors. VECTOR_XCALL
     (0xF0, priority class 15, above every device vector) runs
     xcall_drain and EOIs; VECTOR_STOP (0xF1) halts masked. xcall
+    (xcall2 with a second argument; xcall passes 0)
     pushes its stack request onto each online target's mailbox
     (ccb.xcall_head, the wake list's exchange protocol with a link
     per CPU), sends each the cross-call IPI, runs the handler itself
@@ -294,9 +309,9 @@ establishes is taken as an axiom by everything that runs after it.
     their class size. vm/kstack.c: a stack is KSTACK_PAGES frames
     mapped through kva_map above an unmapped guard page in a run from
     vm/kva_region.c, handed to at most one live thread at a time from
-    a cache under a core lock, and unmapped through kva_unmap when
-    freed; the first KSTACK_BOOT are mapped by the boot CPU after
-    boot_mem_release.
+    a cache under a core lock, and unmapped as one batch through
+    kva_unmap_run when freed; the first KSTACK_BOOT are mapped by the
+    boot CPU after boot_mem_release.
   threads/thread_alloc.c. thread_alloc returns a zeroed record (every
     word 0 but ts, stack and tid: BLOCKED, on no queue, list or chain,
     the initial state of thread.lean, wakelist.lean, runqueue.lean

@@ -146,6 +146,15 @@ void tlb_flush_local(uintptr_t va)
 {
     invlpg(va);
 }
+void tlb_flush_local_run(uintptr_t va, uint64_t npages)
+{
+    if (npages > TLB_FLUSH_RUN_MAX) {
+        tlb_flush_local_all();
+        return;
+    }
+    for (uint64_t i = 0; i < npages; i++)
+        invlpg(va + (i << PAGE_SHIFT));
+}
 
 void tlb_flush_local_nonglobal(void)
 {

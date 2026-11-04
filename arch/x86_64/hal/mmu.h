@@ -76,6 +76,13 @@ static inline void pte_write(pte_t *e, pte_t v) { __atomic_store_n(e, v, __ATOMI
  * tlb.lean: `ack` for the calling CPU. Any context. */
 void tlb_flush_local(uintptr_t va);
 
+/* The same for every page of the run [va, va + npages pages): one
+ * INVLPG per page up to TLB_FLUSH_RUN_MAX pages, a full flush beyond
+ * (allowed: `evict` drops more). tlb.lean: `ack` of an operation
+ * whose paths are the run's pages. Any context. */
+#define TLB_FLUSH_RUN_MAX 32
+void tlb_flush_local_run(uintptr_t va, uint64_t npages);
+
 /* Drop every non-global pair on this CPU (a root reload), or every
  * pair including global ones (CR4.PGE off and on). tlb.lean: `evict`. */
 void tlb_flush_local_nonglobal(void);

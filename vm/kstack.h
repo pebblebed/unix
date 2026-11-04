@@ -28,9 +28,8 @@ void kstack_init(void);
 void *kstack_alloc(void);
 
 /* Unmap a stack no thread will run on again (threads/INVARIANTS.md,
- * "Exit is terminal"), page by page through kva_unmap (one shootdown
- * each; batching is owed, PLAN.md item 9), and return its frames and
- * its run. Thread context. */
+ * "Exit is terminal") as one batch through kva_unmap_run, one
+ * shootdown, and return its frames and its run. Thread context. */
 void kstack_free(void *base);
 
 /* Stacks in the cache, for the boot harness. */

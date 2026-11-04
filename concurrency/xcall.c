@@ -23,12 +23,12 @@
 
 uint64_t xcall_test_slot[MAX_CPUS];
 
-static void xcall_run(enum xcall_op op, uint64_t arg)
+static void xcall_run(enum xcall_op op, uint64_t arg, uint64_t arg2)
 {
     uint64_t me = cpu_id();
     switch (op) {
     case XCALL_TLB_FLUSH:
-        tlb_flush_local(arg);
+        tlb_flush_local_run(arg, arg2);
         break;
     case XCALL_TEST_COUNT:
         /* The stub may interrupt a waiting initiator's own drain on
@@ -50,13 +50,13 @@ void xcall_drain(void)
         struct xcall *n;
         while ((n = __atomic_load_n(&r->next[me], __ATOMIC_ACQUIRE)) == XCALL_PENDING)
             pause();
-        xcall_run(r->op, r->arg);
+        xcall_run(r->op, r->arg, r->arg2);
         __atomic_fetch_sub(&r->pending, 1, __ATOMIC_RELEASE);   /* r may be gone after this */
         r = n;
     }
 }
 
-void xcall(enum xcall_op op, uint64_t arg, uint64_t cpus)
+void xcall2(enum xcall_op op, uint64_t arg, uint64_t arg2, uint64_t cpus)
 {
     struct xcall req;
     preempt_disable();                       /* stay here; the push windows stay short */
@@ -65,6 +65,7 @@ void xcall(enum xcall_op op, uint64_t arg, uint64_t cpus)
     uint64_t others = cpus & ~(UINT64_C(1) << me) & ((UINT64_C(1) << online) - 1);
     req.op = op;
     req.arg = arg;
+    req.arg2 = arg2;
     req.pending = (uint64_t)__builtin_popcountll(others);
     for (uint64_t t = 0; t < online; t++) {
         if (!(others & (UINT64_C(1) << t)))
@@ -77,7 +78,7 @@ void xcall(enum xcall_op op, uint64_t arg, uint64_t cpus)
         if (others & (UINT64_C(1) << t))
             smp_send_xcall(&ccb[t]);
     if (cpus & (UINT64_C(1) << me))
-        xcall_run(op, arg);
+        xcall_run(op, arg, arg2);
     while (__atomic_load_n(&req.pending, __ATOMIC_ACQUIRE) != 0) {
         xcall_drain();
         pause();

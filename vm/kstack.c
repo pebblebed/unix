@@ -26,6 +26,7 @@ static struct free_stack *free_head;
 uint64_t kstack_nfree;
 
 _Static_assert(KSTACK_SIZE % PAGE_SIZE == 0, "a stack is whole pages");
+_Static_assert(KSTACK_PAGES <= KVA_RUN_MAX, "a stack is unmapped as one batch");
 
 static void cache_push(void *base)
 {
@@ -49,13 +50,18 @@ static void *cache_pop(void)
     return s;
 }
 
-/* Unmap the pages [base, base + n pages) and return their frames. */
+/* Unmap the pages [base, base + n pages) as one batch and return their
+ * frames, zeroed. */
 static void unmap_pages(uintptr_t base, uint64_t n)
 {
-    for (uint64_t i = 0; i < n; i++) {
-        struct frame *f = kva_unmap(base + i * PAGE_SIZE);   /* in no TLB and no table on return */
+    if (n == 0)
+        return;
+    struct frame *f = kva_unmap_run(base, n);           /* each in no TLB and no table on return */
+    while (f != FRAME_NONE) {
+        struct frame *next = f->vnext;
         memset(frame_virt(f), 0, PAGE_SIZE);
         frame_free(f);
+        f = next;
     }
 }
 
