@@ -25,6 +25,9 @@ void intr_register(unsigned vector, intr_handler_fn fn);
 
 /* Build and load the GDT and IDT on this CPU. */
 void gdt_init(void);
+/* This CPU's TSS, with its double-fault stack as IST1, loaded by ltr.
+ * After gdt_init, once per CPU. */
+void tss_init_cpu(uint64_t idx);
 void idt_init(void);        /* build and load; boot CPU */
 void idt_load(void);        /* load the built table; each CPU */
 

@@ -3,8 +3,9 @@
  * threads/INVARIANTS.md ("Thread cache", "Exit is terminal").
  *
  * A unit is a `struct thread` with the turnstile it was born with and
- * a kernel stack. Units come from the slab and the stack pool, which
- * is thread context only (the slab takes an adaptive lock), and sit
+ * a kernel stack. Units come from the slab and the stack cache
+ * (vm/kstack.c), which is thread context only (the slab takes an
+ * adaptive lock), and sit
  * in a cache under a core lock, so thread_create itself never blocks:
  * the idle thread creates threads at bring-up (its CPU's timer thread,
  * the boot CPU's test threads) and may take core locks only. The
@@ -31,7 +32,7 @@
 #include "concurrency/corelock.h"
 #include "concurrency/turnstile.h"
 #include "memory_management/slab_alloc/slab.h"
-#include "memory_management/kstack.h"
+#include "vm/kstack.h"
 #include "time/callout.h"
 #include "arch/x86_64/hal/intr.h"
 #include "lib/string.h"
@@ -97,7 +98,7 @@ static struct thread *cache_pop(void)
 
 /* Thread context: a thread that is not idle, preemption on,
  * interrupts on, so an adaptive lock may be taken. */
-static bool may_block(void)
+bool thread_may_block(void)
 {
     bool was = intr_disable();
     struct ccb *c = this_ccb();
@@ -119,7 +120,7 @@ void thread_cache_init(void)
 struct thread *thread_alloc(void)
 {
     struct thread *t = cache_pop();
-    if (t == NULL && may_block())
+    if (t == NULL && thread_may_block())
         t = unit_new();
     if (t == NULL)
         panic("thread cache empty");

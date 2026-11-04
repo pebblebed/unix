@@ -48,10 +48,10 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         memory_management/page_alloc/frame.o \
         memory_management/page_alloc/frame_table.o \
         memory_management/slab_alloc/slab.o \
-        memory_management/kstack.o \
         vm/kva.o \
         vm/kva_table.o \
-        vm/kva_region.o
+        vm/kva_region.o \
+        vm/kstack.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 

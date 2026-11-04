@@ -34,6 +34,7 @@ struct frame {
 #define FRAME_OWNER_SLAB 2
 #define FRAME_OWNER_TEST 3
 #define FRAME_OWNER_PT   4     /* a page table of the kernel virtual area (arch/x86_64/hal/mmu.c) */
+#define FRAME_OWNER_KSTACK 5   /* a page of a kernel stack (vm/kstack.c) */
 
 struct adaptive;
 extern struct adaptive frame_lock;   /* guards the list and the counters */

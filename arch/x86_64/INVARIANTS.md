@@ -145,10 +145,22 @@ establishes is taken as an axiom by everything that runs after it.
     it says an interrupt changes nothing but a count.
   hal/gdt.c. After gdt_init, CS is a flat 64-bit code segment and
     DS/ES/SS a flat data segment, both at a virtual address; FS and GS
-    are null. (LGDT; far return reloads CS.)
+    are null. (LGDT; far return reloads CS.) tss_init_cpu gives each
+    CPU a 64-bit TSS (a 16-byte system descriptor of type 9 in the
+    shared GDT, two entries per CPU, loaded by LTR, which marks the
+    descriptor busy, so no two CPUs may share one) whose IST1 is the
+    top of a per-CPU DF_STACK_SIZE stack. On delivery through a gate
+    whose IST field is n, the CPU loads RSP from the TSS's ISTn before
+    pushing the frame, whatever the privilege change (SDM vol. 3,
+    6.14.5). rsp0 is unset until user mode (item 10).
   hal/idt.c. After idt_init, every vector 0..255 is an interrupt gate
     at DPL 0 to its stub in entry.S, so entry masks interrupts
-    (LIDT; Intel SDM vol. 3, interrupt gates clear IF).
+    (LIDT; Intel SDM vol. 3, interrupt gates clear IF). Vector 8, the
+    double fault, has IST 1: a kernel-mode page fault whose frame
+    cannot be pushed (a stack overrun into its guard page) escalates
+    to #DF, which then runs on the reserved stack and is printed and
+    fatal rather than a triple fault. The frame it prints shows the
+    faulting RSP, in the guard page.
   hal/cpu_prims.h. read_cr2 and read_cr3 return those registers;
     rdmsr and wrmsr read and write the named model-specific register
     (RDMSR, WRMSR); cpuid returns the four registers of the named leaf
@@ -279,10 +291,12 @@ establishes is taken as an axiom by everything that runs after it.
     zero until frame_init; frame_bad_free (page_alloc/frame_prims.h)
     does not return. slab_alloc/slab.c is trusted C over frame_alloc
     (memory_management/INVARIANTS.md); its objects are aligned to
-    their class size. memory_management/kstack.c: the stack pool is
-    carved from the boot allocator before boot_mem_release and a
-    stack is handed to at most one live thread at a time, under a
-    core lock.
+    their class size. vm/kstack.c: a stack is KSTACK_PAGES frames
+    mapped through kva_map above an unmapped guard page in a run from
+    vm/kva_region.c, handed to at most one live thread at a time from
+    a cache under a core lock, and unmapped through kva_unmap when
+    freed; the first KSTACK_BOOT are mapped by the boot CPU after
+    boot_mem_release.
   threads/thread_alloc.c. thread_alloc returns a zeroed record (every
     word 0 but ts, stack and tid: BLOCKED, on no queue, list or chain,
     the initial state of thread.lean, wakelist.lean, runqueue.lean

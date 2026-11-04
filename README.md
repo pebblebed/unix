@@ -77,7 +77,8 @@ Map of the source tree:
           serial.c       16550 console
           vga.c          text-mode console
           entry.S        interrupt stubs; builds the trap frame
-          gdt.c, idt.c   descriptor tables
+          gdt.c, idt.c   descriptor tables; a TSS per CPU whose IST1
+                         is the double-fault stack
           trap.c         dispatch; exceptions panic with a dump
           apic.c         x2APIC: timer, EOI, the IPI vectors
           mmu.c          the kernel page tables and the HAL's TLB
@@ -175,8 +176,6 @@ Map of the source tree:
       slab_alloc/
          slab.c          kmalloc and kfree: power-of-two size classes
                          carved from frames
-      kstack.c           kernel stacks: a boot-time pool under a core
-                         lock, until vm maps them with guard pages
    vm/                   virtual memory. INVARIANTS.md: the generalized
                          TLB, the CPU set, the shootdown protocol, the
                          kernel virtual area
@@ -195,6 +194,9 @@ Map of the source tree:
       kva_region.c       the area's region allocator: runs of pages
                          from a sorted extent list under a core lock,
                          trusted; kva_region.h
+      kstack.c           kernel stacks mapped in the area from arbitrary
+                         frames with a guard page below each, cached;
+                         trusted; kstack.h
       space.h            a space's root and CPU set, as the HAL keeps
                          them; the kernel space and kernel_cpus
    files/

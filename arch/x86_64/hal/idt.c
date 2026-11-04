@@ -43,9 +43,12 @@ void idt_load(void)
     lidt(&p);
 }
 
+#define VECTOR_DF 8
+
 void idt_init(void)
 {
     for (unsigned v = 0; v < NVECTORS; v++)
         set_gate(v, intr_stubs[v]);
+    idt[VECTOR_DF].ist = 1;             /* the double fault runs on the CPU's reserved stack (hal/gdt.c) */
     idt_load();
 }

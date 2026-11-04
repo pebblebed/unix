@@ -1,5 +1,5 @@
-Memory management: the boot allocator, the page frame allocator, the
-slab and the kernel stacks. Written in the three-part form of the root
+Memory management: the boot allocator, the page frame allocator and
+the slab. Written in the three-part form of the root
 INVARIANTS.md.
 
 
@@ -25,8 +25,9 @@ Owner tag: a nonzero word naming who holds an owned frame. Until
 memory objects exist (PLAN.md, "Frame ownership"), the tags are
 FRAME_OWNER_BOOT (held by the boot allocator for the instant before it
 frees the frame), FRAME_OWNER_SLAB (carved into objects by the slab),
-FRAME_OWNER_TEST and FRAME_OWNER_PT (a page table of the kernel
-virtual area, arch/x86_64/hal/mmu.c); in the proof's test program a
+FRAME_OWNER_TEST, FRAME_OWNER_PT (a page table of the kernel virtual
+area, arch/x86_64/hal/mmu.c) and FRAME_OWNER_KSTACK (a page of a
+kernel stack, vm/kstack.c); in the proof's test program a
 tag is the thread id of the CPU holding the frame.
 
 Direct map: every physical page below PHYSMAP_MAX at phys_to_virt of
@@ -100,16 +101,6 @@ object is never split across frames; a frame's class is recorded in
 its table entry, so kfree of a pointer outside a slab frame panics.
 Sizes above KMALLOC_MAX return NULL: whole frames come from
 frame_alloc.
-
-Kernel stacks (kstack.c, trusted). kstack_alloc hands out a stack no
-other live thread has, KSTACK_SIZE bytes at a KSTACK_SIZE multiple,
-and kstack_free takes back only a stack base; the pool is KSTACK_POOL
-stacks of physically contiguous frames carved from the boot allocator
-before boot_mem_release, under the core lock kstack, so taking a stack
-never blocks. A stack is never handed to a device and its address is
-never translated to a physical one: PLAN.md item 9 maps stacks from
-arbitrary frames with a guard page below each, keeping this interface
-and this rule.
 
 Memory ordering. The allocator's words are plain stores under
 frame_lock, read only under it; the TSO argument is the lock's

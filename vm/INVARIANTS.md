@@ -1,5 +1,6 @@
 Virtual memory: generalized TLBs and the shootdown protocol; the
-kernel virtual area's map and unmap; address spaces when written. In
+kernel virtual area's map and unmap, its region allocator and the
+kernel stacks mapped in it; address spaces when written. In
 the three-part form of the root INVARIANTS.md. The directory is the
 model, tlb.lean (PLAN.md item 9, theory first), whose terms are the
 definitions below; space.h, the root and CPU set of a space as the
@@ -112,7 +113,10 @@ table page again before handing it back.
 On the adaptive lock through its specification
 (concurrency/adaptive_spec.lean): kva.lean's proofs are over the
 program with the abstract bodies and read off the program with the
-real ones.
+real ones. On the boot CPU before any other CPU runs, its idle
+context takes adaptive locks uncontended (concurrency/INVARIANTS.md,
+"Who holds what"): kstack_init maps the first stacks this way, as
+thread_cache_init makes the first thread records.
 
 On the HAL's area primitives (arch/x86_64/INVARIANTS.md, "hal/mmu.c",
 "vm/kva_prims.h"): mmu_kpte(va) returns the leaf entry of page va,
@@ -172,6 +176,21 @@ program through the lock's refinement map). Memory ordering: the
 entry and the record are plain stores under the lock (the DRF theorem
 is owed); the one order the protocol needs, the clear before the
 set's load, is the fence in the program.
+
+Kernel stacks (kstack.c, trusted). A kernel stack is KSTACK_PAGES
+frames mapped at consecutive pages of a run of KSTACK_PAGES + 1 pages
+from the region allocator, the run's lowest page left unmapped as the
+guard: an overrun faults in the guard page, and the fault, unable to
+push its frame on the faulting stack, becomes a double fault on the
+CPU's reserved stack (arch/x86_64/INVARIANTS.md, "hal/gdt.c"), fatal
+and printed. kstack_alloc hands out a stack no live thread has, from
+a cache under the core lock kstack, so it never blocks, and maps a new
+one when the cache is empty and the caller is a thread; kstack_free
+unmaps a stack no thread will run on again page by page through
+kva_unmap, so every frame returned to the allocator is in no TLB and
+no table, and returns the run. A stack is never handed to a device
+and its address is never translated to a physical one. The cache is
+filled at boot with KSTACK_BOOT stacks, before any creator exists.
 
 Region allocator (kva_region.c, trusted). The area is partitioned at
 every instant into the free extents, a list in address order of

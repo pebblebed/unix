@@ -53,8 +53,11 @@ hardware together the machine's invariant holds and the frame
 kva_unmap returns is in no TLB and no table (unmap_clean_c); the boot
 exercise runs the protocol through them across four CPUs; the area's
 region allocator (vm/kva_region.c, 2026-11-03) hands out the runs
-those mappings go in. Next: kernel stacks mapped with guard pages,
-then address spaces. 7b
+those mappings go in, and kernel stacks are mapped in it from
+arbitrary frames with an unmapped guard page below each (vm/kstack.c,
+2026-11-03), an overrun double-faulting onto a per-CPU reserved stack
+and printing its frame. Next: the batched unmap (the model's operation
+over a set of paths), then address spaces. 7b
 (inline the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -106,8 +109,10 @@ bound on the program, not on the kernel.
   Page frame allocator (free list under the  memory_management   Lean-emitted
     adaptive lock)
   Slab (kmalloc, kfree)                      memory_management   C, trusted
-  Kernel stack pool (item 9: mapped stacks   memory_management   C, trusted
-    with guard pages)
+  Kernel stacks mapped into the area with a  vm                  C, trusted
+    guard page below each, cached (kstack.c)
+  Per-CPU TSS with the double-fault stack    arch/x86_64/hal     C, trusted
+    (gdt.c, idt.c)
   Generalized TLB model and the shootdown    vm                  Lean, proof only
     protocol (tlb.lean)
   Kernel virtual area: map, unmap, the       vm                  Lean-emitted
@@ -888,9 +893,9 @@ needs them.
       the thread switched to to publish BLOCKED (loop.lean's late
       publication is what makes the stack dead at that point) and
       recycles the record, turnstile and stack; tids are never
-      reused. Stacks are a pool of KSTACK_POOL physically contiguous
-      stacks carved from the boot allocator under a core lock
-      (memory_management/kstack.c), with the interface item 9 keeps.
+      reused. Stacks were a pool of physically contiguous stacks
+      carved from the boot allocator until item 9 mapped them
+      (2026-11-03, vm/kstack.c, same interface).
       DECIDED (2026-11-01): kernel stacks will be mapped from
       arbitrary frames into a region of the one kernel address space
       with a guard page below each, so a stack overrun faults instead
@@ -937,7 +942,16 @@ needs them.
       below each, replacing the pool, the reaper's free as an unmap
       with batched shootdown (the region allocator for the area is
       in, 2026-11-03: vm/kva_region.c, first fit over a sorted extent
-      list under a core lock, trusted, with a boot selftest); then
+      list under a core lock, trusted, with a boot selftest; the
+      stacks are in, 2026-11-03: vm/kstack.c maps KSTACK_PAGES frames
+      above an unmapped guard page, caches them under a core lock,
+      fills the cache at boot, and unmaps a freed stack page by page
+      through the proved kva_unmap; a per-CPU TSS gives the double
+      fault its own stack, so an overrun prints its frame, which the
+      harness's selftest=overrun case checks; the thread cache keeps
+      a unit's stack with the record, so unmaps happen only when a
+      stack is freed outright; owed: the batched unmap, which needs
+      the model's operation generalised to a set of paths); then
       address spaces.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3

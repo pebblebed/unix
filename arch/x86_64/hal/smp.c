@@ -46,6 +46,7 @@ void cpu_init_percpu(uint64_t idx)
     if (idx >= MAX_CPUS)
         panic("cpu index %lu beyond MAX_CPUS", idx);
     gdt_init();                         /* clears GS; base set after */
+    tss_init_cpu(idx);                  /* the double-fault stack */
     cpu_set_percpu_base(&ccb[idx]);
     ccb[idx].id = idx;
     if (idx == 0)

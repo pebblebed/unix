@@ -1,0 +1,37 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* Kernel stacks: KSTACK_SIZE bytes mapped from arbitrary frames into a
+ * run of the kernel virtual area with an unmapped guard page below, so
+ * an overrun faults (a double fault, reported on the CPU's reserved
+ * stack) instead of smashing a neighbour. Trusted; vm/INVARIANTS.md,
+ * "Kernel stacks". A stack is never handed to a device and its address
+ * is never translated to a physical one (PLAN.md, 8b). Ready stacks sit
+ * in a cache under a core lock, so taking one never blocks: the idle
+ * thread creates threads at bring-up. */
+#pragma once
+#include <stdint.h>
+#include "arch/x86_64/hal/page.h"
+
+#define KSTACK_SIZE  16384                     /* bytes, whole pages */
+#define KSTACK_PAGES (KSTACK_SIZE / PAGE_SIZE)
+#define KSTACK_BOOT  40                        /* stacks mapped at boot; at least THREAD_CACHE_BOOT */
+
+/* Boot CPU, after boot_mem_release (frames and the area's tables come
+ * from the frame allocator) and before thread_cache_init: map
+ * KSTACK_BOOT stacks into the cache. */
+void kstack_init(void);
+
+/* The base of a stack no live thread has (its lowest address; the top
+ * is base + KSTACK_SIZE; the guard page is below base), from the cache,
+ * or newly mapped when the cache is empty and the caller is a thread
+ * (threads/thread.h, thread_may_block); NULL otherwise, or when memory
+ * is short. Core lock: callable from idle. */
+void *kstack_alloc(void);
+
+/* Unmap a stack no thread will run on again (threads/INVARIANTS.md,
+ * "Exit is terminal"), page by page through kva_unmap (one shootdown
+ * each; batching is owed, PLAN.md item 9), and return its frames and
+ * its run. Thread context. */
+void kstack_free(void *base);
+
+/* Stacks in the cache, for the boot harness. */
+extern uint64_t kstack_nfree;

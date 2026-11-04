@@ -82,6 +82,12 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             taken under it; a holder of
                                             kva may take it, never the
                                             reverse
+  vm         2     core  KSTACK_MAX   kstack  the kernel stack cache's
+                                            free list (vm/kstack.c);
+                                            nothing taken under it;
+                                            making a stack takes kva,
+                                            kvaregion and frame before
+                                            it, never under it
   memory_management 0 adaptive FRAME_MAX frame  the frame allocator's free
                                             list and count
                                             (memory_management/page_alloc/
@@ -90,10 +96,6 @@ once bound in arch/x86_64/INVARIANTS.md.
   memory_management 1 adaptive SLAB_MAX slab  the slab's class lists
                                             (slab_alloc/slab.c); takes
                                             frame under it to grow
-  memory_management 2 core  KSTACK_MAX   kstack  the kernel stack pool's
-                                            free list
-                                            (memory_management/kstack.c);
-                                            nothing taken under it
   threads    0     core  TCACHE_MAX   tcache  the thread cache's free
                                             list (threads/thread_alloc.c);
                                             nothing taken under it; a

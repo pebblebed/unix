@@ -32,7 +32,7 @@
 #include "memory_management/boot_alloc.h"
 #include "memory_management/page_alloc/frame.h"
 #include "memory_management/slab_alloc/slab.h"
-#include "memory_management/kstack.h"
+#include "vm/kstack.h"
 #include "threads/thread.h"
 #include "lib/panic.h"
 
@@ -161,8 +161,8 @@ static bool stop_requested;
 
 /* The region allocator: runs come back and coalesce. Four runs of
  * different sizes, freed out of order; every page is free again at the
- * end and the whole area is one extent, which the next allocation of
- * the full count shows. */
+ * end and the free part (above the boot stacks) is one extent, which
+ * the next allocation of the full count shows. */
 static void region_selftest(void)
 {
     uint64_t total = kva_region_free_pages;
@@ -180,11 +180,46 @@ static void region_selftest(void)
     kva_free(r3, 2);
     if (kva_region_free_pages != total)
         panic("kva region selftest: %lu pages free, expected %lu", kva_region_free_pages, total);
-    uintptr_t all = kva_alloc(total);              /* one extent again */
-    if (all != KVA_BASE)
-        panic("kva region selftest: the area did not coalesce");
+    uintptr_t all = kva_alloc(total);              /* one extent again: it starts where r1 did */
+    if (all != r1)
+        panic("kva region selftest: the free part did not coalesce");
     kva_free(all, total);
     printk("vm: region selftest ok, %lu pages free in one extent\n", kva_region_free_pages);
+}
+
+static bool overrun_requested;
+static volatile uint64_t overrun_stop;       /* never set: the recursion ends in the guard page */
+
+/* Recurse until the stack runs into its guard page: the page fault
+ * there cannot push its frame, so the CPU double-faults onto its
+ * reserved stack and the frame is printed (hal/gdt.c). */
+static uint64_t __attribute__((noinline)) overrun(uint64_t depth)
+{
+    volatile uint8_t pad[256];
+    pad[0] = (uint8_t)depth;
+    if (overrun_stop)
+        return depth;
+    return overrun(depth + 1) + pad[0];
+}
+
+/* A stack from the cache has an unmapped page below it; a new one is
+ * mapped and unmapped again, which is KSTACK_PAGES shootdowns. */
+static void stack_selftest(void)
+{
+    void *s = kstack_alloc();
+    if (s == NULL)
+        panic("stack selftest: no stack");
+    uintptr_t guard = (uintptr_t)s - PAGE_SIZE;
+    if (guard < KVA_BASE)
+        panic("stack selftest: stack %p is not in the area", s);
+    uint64_t before = kstack_nfree;
+    void *fresh = kstack_alloc();                /* the cache may be empty: this maps one */
+    if (fresh == NULL)
+        panic("stack selftest: no second stack");
+    kstack_free(fresh);
+    kstack_free(s);
+    printk("vm: stack selftest ok, stack at %lx with its guard page at %lx, %lu cached before, %lu after\n",
+           (uintptr_t)s, guard, before, kstack_nfree);
 }
 
 static void kthread_vmtest(void *arg)
@@ -192,6 +227,7 @@ static void kthread_vmtest(void *arg)
     (void)arg;
     uint64_t n = smp_online();
     region_selftest();
+    stack_selftest();
     uintptr_t VM_TEST_VA = kva_alloc(1);
     if (VM_TEST_VA == 0)
         panic("vm selftest: no page in the area");
@@ -245,6 +281,10 @@ static void kthread_vmtest(void *arg)
 
     /* "selftest=stop": panic with every CPU busy, so the stop IPI is
      * what silences the others. */
+    if (overrun_requested) {
+        printk("selftest: overrunning the stack of vmtest on cpu %lu\n", cpu_id());
+        printk("selftest: FAILED, overrun returned %lu\n", overrun(0));
+    }
     if (stop_requested) {
         sleep_ticks(100);
         panic("selftest: stopping every cpu from cpu %lu", cpu_id());
@@ -334,6 +374,8 @@ static void selftest(const char *cmdline)
     p += sizeof "selftest=" - 1;
     if (strncmp(p, "stop", 4) == 0) {
         stop_requested = true;               /* the vmtest thread panics later */
+    } else if (strncmp(p, "overrun", 7) == 0) {
+        overrun_requested = true;            /* the vmtest thread overruns its stack later */
     } else if (strncmp(p, "div0", 4) == 0) {
         /* Both operands volatile: with a constant dividend clang
          * rewrites 1 / x as a compare-and-select and emits no idiv. */
@@ -382,10 +424,10 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     uint64_t nframes = boot_mem_frames();
     struct frame *table = boot_alloc_pages((nframes * sizeof(struct frame) + FRAME_SIZE - 1) / FRAME_SIZE);
     frame_init(table, nframes);
-    kstack_init();                           /* the stack pool, the last boot allocation */
     uint64_t freed = boot_mem_release();
     printk("mem: %lu frames freed to the allocator, %lu in the table\n", freed, nframes);
     mem_selftest();
+    kstack_init();                           /* stacks mapped into the area, for the threads made from idle */
     thread_cache_init();                     /* records for the threads made from idle */
     callout_init_cpu();
     legacy_pic_mask_all();

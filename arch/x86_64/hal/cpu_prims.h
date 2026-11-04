@@ -30,6 +30,11 @@ static inline void lgdt(const struct desc_ptr *p)
     __asm__ volatile ("lgdt %0" : : "m"(*p) : "memory");
 }
 
+static inline void ltr(uint16_t sel)
+{
+    __asm__ volatile ("ltr %w0" : : "r"(sel) : "memory");
+}
+
 static inline void lidt(const struct desc_ptr *p)
 {
     __asm__ volatile ("lidt %0" : : "m"(*p) : "memory");

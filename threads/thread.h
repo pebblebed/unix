@@ -59,7 +59,7 @@ struct thread {
                                             queue, never stolen; set at creation */
     uint64_t tid;                        /* for messages; from one counter, never reused */
     void *stack;                         /* this thread's kernel stack, KSTACK_SIZE from here
-                                            (memory_management/kstack.h); NULL for idle */
+                                            (vm/kstack.h); NULL for idle */
     struct thread *reap_next;            /* the zombie list, then the cache (thread_alloc.c) */
 };
 
@@ -81,6 +81,11 @@ static inline uint64_t thread_tid(const struct thread *t)
  * the reaper, after smp_start. */
 void thread_cache_init(void);
 struct thread *thread_alloc(void);
+
+/* Whether the caller may take an adaptive lock: a thread that is not
+ * idle, with preemption and interrupts on. What the thread cache and
+ * the stack cache ask before refilling inline (vm/kstack.c). */
+bool thread_may_block(void);
 void thread_free(struct thread *t);
 void thread_reaper_start(void);
 uint64_t thread_next_tid(void);

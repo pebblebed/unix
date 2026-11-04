@@ -97,6 +97,7 @@ expect serial "frames freed to the allocator" grep -q "^mem: [1-9][0-9]* frames 
 expect serial "allocators pass selftest" grep -q "^mem: selftest ok" "$serial"
 expect serial "frames under contention" sh -c "grep -q '^kthread [A-F]: round [0-9]*, .* frames [1-9][0-9]*, xcalls' '$serial'"
 expect serial "kernel page tables loaded" grep -q "^vm: kernel tables loaded, root [0-9a-f]*, cpu set 1" "$serial"
+expect serial "stacks mapped with a guard page" grep -q "^vm: stack selftest ok, stack at ffff8080[0-9a-f]* with its guard page at ffff8080[0-9a-f]*, " "$serial"
 expect serial "kva region allocates and coalesces" grep -q "^vm: region selftest ok, [1-9][0-9]* pages free in one extent" "$serial"
 expect serial "cross-calls reach every cpu" grep -q "^xcall: selftest ok, 4 cpus each ran the handler once" "$serial"
 expect serial "shootdown: every cpu sees the new mapping" grep -q "^vm: shootdown selftest ok, 4 cpus saw the new mapping after the flush" "$serial"
@@ -135,6 +136,17 @@ expect serial "panic from a thread" grep -q "^panic: selftest: stopping every cp
 # After the panic line at most one more line may appear: a line another
 # CPU had begun when the stop IPI halted it. Nothing starts after that.
 expect serial "other cpus stopped" sh -c "[ \$(sed -n '/^panic: selftest: stopping/,\$p' '$serial' | wc -l) -le 2 ]"
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
+echo "case: selftest=overrun (a stack overrun hits the guard page)"
+fail=0
+boot "selftest=overrun" || fail=1
+expect serial "overrun attempted"  grep -q "^selftest: overrunning the stack of vmtest on cpu" "$serial"
+expect serial "#DF on the reserved stack" grep -q "panic: exception 8 (#DF double fault)" "$serial"
+expect serial "rsp in the guard page" grep -q "^rsp=ffff8080[0-9a-f]* ss=" "$serial"
+expect serial "halted in panic"    grep -q "panic: unhandled exception" "$serial"
+expect serial "did not return"     sh -c "! grep -q 'selftest: FAILED' '$serial'"
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 

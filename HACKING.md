@@ -48,11 +48,12 @@ What builds what
                                 sched_finish; sched.c is trusted glue)
       time/Makefile             proves handoff.lean, emits+checks handoff.c
       memory_management/Makefile proves page_alloc/frame.lean, emits+checks
-                                page_alloc/frame.c; boot_alloc.c, slab.c
-                                and kstack.c are trusted
+                                page_alloc/frame.c; boot_alloc.c and
+                                slab.c are trusted
       vm/Makefile               proves kva.lean (which imports tlb.lean, so
                                 the TLB machine is checked too), emits+checks
-                                kva.c; kva_table.c is trusted
+                                kva.c; kva_table.c, kva_region.c and
+                                kstack.c are trusted
       threads/thread_alloc.c    trusted: the thread cache, exit, reaper
       then clang, ld.lld, llvm-objcopy
 

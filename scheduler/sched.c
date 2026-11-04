@@ -37,7 +37,7 @@
 #include "lib/panic.h"
 #include "arch/x86_64/hal/smp.h"
 #include "concurrency/corelock_prims.h"
-#include "memory_management/kstack.h"
+#include "vm/kstack.h"
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
 

@@ -198,7 +198,10 @@ chain_exclusive) and proves its own exclusion over the owner word
 (mutual_exclusion), under SC and under x86-TSO.
 
 Who holds what. A stub holds nothing. The idle thread holds core locks
-only, and never blocks. Any other thread may hold either kind.
+only, and never blocks; the one exception is the boot CPU's idle
+context before any other CPU runs, which takes adaptive locks
+uncontended to fill the thread and stack caches (threads/
+thread_alloc.c, vm/kstack.c). Any other thread may hold either kind.
 Holding a core lock, a thread takes no adaptive lock and does not
 block, with one exception: a thread blocks holding exactly its sleep
 queue's lock and no other lock, and the thread switched to releases

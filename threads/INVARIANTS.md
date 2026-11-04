@@ -29,8 +29,8 @@ cache; a CPU's idle thread is the record embedded in its CCB
 (scheduler/ccb.h), the boot context on the boot stack.
 
 Unit: a record together with the turnstile it was born with and a
-kernel stack (memory_management/kstack.h). Units are made from the
-slab and the stack pool and live, when free, on the thread cache
+kernel stack (vm/kstack.h). Units are made from the slab and the
+stack cache and live, when free, on the thread cache
 (thread_alloc.c), a list under the core lock tcache.
 
 Zombie: a thread that has called thread_exit and not yet been
@@ -54,8 +54,10 @@ at a given kernel entry point on a given stack, and can switch between
 contexts. (arch/INVARIANTS.md)
 
 Kernel stacks come from a dedicated allocator that never hands the
-same stack to two live threads, and records from the slab, aligned to
-their size. (memory_management/INVARIANTS.md, "Kernel stacks", "Slab")
+same stack to two live threads and maps an unmapped guard page below
+each, and records from the slab, aligned to their size.
+(vm/INVARIANTS.md, "Kernel stacks"; memory_management/INVARIANTS.md,
+"Slab")
 
 A thread switched away from is published RUNNABLE or BLOCKED only
 after the switch has completed, by the thread switched to, so a
@@ -78,9 +80,12 @@ its CPU's boot stack, never freed.
 
 A thread's kernel stack never overflows into anything else. The
 maximum kernel stack depth on any path is bounded; recursion on kernel
-entry paths is forbidden. The guard region below each stack is PLAN.md
-item 9 (mapped stacks); until then stacks are pool slots, KSTACK_SIZE
-apart, with no guard.
+entry paths is forbidden. Below every thread's stack is an unmapped
+guard page (vm/INVARIANTS.md, "Kernel stacks"), so an overrun is a
+fault, fatal and reported on the CPU's reserved stack (root
+INVARIANTS.md, "Kernel-mode faults"), not a write into a neighbour.
+The idle threads' stacks, the boot CPU's boot stack and the
+application processors' static stacks, have no guard.
 
 Thread identity is stable. A thread's identity does not change for its
 whole life, and is not reused while any reference to it is live: a tid

@@ -12,7 +12,7 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: kva.o kva_table.o kva_region.o
+all: kva.o kva_table.o kva_region.o kstack.o
 
 $(KGEN): kva.lean kva_gen.lean tlb.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build kva_gen
@@ -27,6 +27,10 @@ kva.o: kva.c kva.h kva_prims.h space.h $(ROOT)/concurrency/adaptive.h $(ROOT)/co
 kva_table.o: kva_table.c kva.h $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+kstack.o: kstack.c kstack.h kva.h kva_region.h $(ROOT)/memory_management/page_alloc/frame.h \
+          $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 kva_region.o: kva_region.c kva_region.h $(ROOT)/arch/x86_64/boot/layout.h $(ROOT)/arch/x86_64/hal/page.h \
               $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -36,6 +40,6 @@ check: $(KGEN)
 	@echo "kva.c matches kva.lean"
 
 clean:
-	rm -f kva.o kva.c.tmp kva_table.o kva_region.o
+	rm -f kva.o kva.c.tmp kva_table.o kva_region.o kstack.o
 
 .PHONY: all check clean

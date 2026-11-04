@@ -11,7 +11,7 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: page_alloc/frame.o page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o kstack.o
+all: page_alloc/frame.o page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o
 
 $(FGEN): page_alloc/frame.lean page_alloc/frame_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build frame_gen
@@ -29,9 +29,6 @@ page_alloc/frame_table.o: page_alloc/frame_table.c page_alloc/frame.h $(ROOT)/co
 boot_alloc.o: boot_alloc.c boot_alloc.h page_alloc/frame.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-kstack.o: kstack.c kstack.h boot_alloc.h page_alloc/frame.h
-	$(CC) $(CFLAGS) -c $< -o $@
-
 slab_alloc/slab.o: slab_alloc/slab.c slab_alloc/slab.h page_alloc/frame.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -40,6 +37,6 @@ check: $(FGEN)
 	@echo "frame.c matches frame.lean"
 
 clean:
-	rm -f page_alloc/frame.o page_alloc/frame.c.tmp page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o kstack.o
+	rm -f page_alloc/frame.o page_alloc/frame.c.tmp page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o
 
 .PHONY: all check clean
