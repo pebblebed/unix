@@ -1062,14 +1062,15 @@ once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;
 the kernel virtual area's map and unmap are related to its steps by
-vm/kva.lean's simulation; owed: address-space creation and
-destruction on the same machine, permission narrowing as an unmap,
-copy-on-write, the area's own paging-structure pages as pages of the
-model rather than one table made by the trusted mmu_kpte, and the
-TSO forms of its two orderings, the join's and the initiator's
-fence); the kernel virtual area's region allocator (vm/kva_region.c,
-trusted: no two outstanding runs overlap and a freed run merges with
-its neighbours, an extent list in frame.lean's style); the cross-call
+vm/kva.lean's simulation, and a space's user half, its creation and
+its destruction by vm/space.lean's; owed: permission narrowing as
+an unmap, copy-on-write, the area's own paging-structure pages as
+pages of the model rather than one table made by the trusted
+mmu_kpte, and the TSO forms of its two orderings, the join's and
+the initiator's fence); the kernel virtual area's region allocator
+(vm/kva_region.c, trusted: no two outstanding runs overlap and a
+freed run merges with its neighbours, an extent list in frame.lean's
+style); the cross-call
 protocol (concurrency/xcall.c is trusted C:
 every target runs the handler exactly once per request and the wait
 returns after the last run, a two-party protocol like the handoff
