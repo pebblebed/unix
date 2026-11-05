@@ -282,9 +282,13 @@ establishes is taken as an axiom by everything that runs after it.
     frame_phys(f) | P | US with RW for SPACE_PROT_W and NX unless
     SPACE_PROT_X (both at once panics: W^X), and space_frame(x) is
     the frame of (x & PTE_ADDR): inverses on present entries, so the
-    model's identification of a present word with its frame holds
-    (the model does not see the permission bits; a narrowing is item
-    9's open work, vm/INVARIANTS.md); the
+    model's identification of a present word with its frame holds.
+    The model also carries a permission per word (tlb.lean's `Perm`,
+    writable and executable, readable always); space_word's prot is
+    that permission in the HAL's encoding, and until space_protect
+    joins space.lean's program the proofs leave the permission
+    unconstrained, so this entry alone relates the two
+    (vm/INVARIANTS.md, "Narrowing"); the
     emitted entry accesses are relaxed `__atomic_load_n` and
     `__atomic_store_n` on `e[0]`, one aligned 64-bit access each, the
     record and the chain links plain assignments under the space's

@@ -1385,13 +1385,13 @@ structure Abs (s : Sys n) (st : St KPage Nat (Fin n)) : Prop where
 
 /-- The TLB machine's state for `s` with TLB contents `t`, no
 operation in flight. -/
-noncomputable def absOf (s : Sys n) (t : Fin n → Path → KPage → Prop) : St KPage Nat (Fin n) :=
+noncomputable def absOf (s : Sys n) (t : Fin n → Path → KPage → Perm → Prop) : St KPage Nat (Fin n) :=
   { split := 1, root := fun S => .uroot S, kroot := .kroot, mem := memOf s, cr3 := fun c => s.g "cr3" c.val,
-    joined := fun c => joinedSp s c, tlb := t,
+    joined := fun c => joinedSp s c, cache := t, perm := fun _ _ => Perm.ro,
     cpuset := fun S c => s.g "cr3" c.val = S ∨ joinedSp s c = some S,
     status := statusOf s, ops := fun _ => none, live := liveOf s }
 
-theorem absOf_abs (hno : ∀ c, phaseOf (s.cpu c) = 0) (t : Fin n → Path → KPage → Prop) : Abs s (absOf s t) where
+theorem absOf_abs (hno : ∀ c, phaseOf (s.cpu c) = 0) (t : Fin n → Path → KPage → Perm → Prop) : Abs s (absOf s t) where
   split := rfl
   root := fun _ => rfl
   kroot := rfl
@@ -1414,7 +1414,7 @@ theorem liveOf_init (S : Nat) : liveOf (init n) S ↔ S = 0 := by simp [liveOf, 
 empty TLB: the kernel space exists, its root naming its empty table,
 every other root and table is free, every CPU has the kernel space
 loaded, every frame is free. -/
-theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ => False)) := by
+theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ _ => False)) := by
   have hl0 : ∀ S, liveOf (init n) S ↔ S = 0 := liveOf_init
   have hm : ∀ f, ¬ mappedIn (init n) f := fun f ⟨a, _, _, b⟩ => a b.symm
   have hd : ∀ f, ¬ (f ≠ 0 ∧ inRec (init n) f) := fun f ⟨_, b⟩ => inRec_init f b
@@ -1444,8 +1444,8 @@ theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ => False)) := by
     | kroot => simp [statusOf] at hP
     | uroot S => rw [hsr] at hP; split at hP <;> cases hP
     | utab S => rw [hst] at hP; split at hP <;> cases hP
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro c p x h; exact absurd h id
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro c p x h; exact absurd h (fun ⟨_, hw⟩ => hw)
   · intro c; exact Or.inl rfl
   · intro c S' h; exact Or.inr h
   · intro S c h
@@ -1485,6 +1485,7 @@ theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ => False)) := by
   · intro op h; simp [absOf] at h
   · intro S op h; simp [absOf] at h
   · intro S op h; simp [absOf] at h
+  · intro c p x w h; exact h.elim
 
 /-! ### Stutters -/
 
@@ -1907,7 +1908,7 @@ theorem map_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (
       fun ⟨_, j, hj, _, _⟩ => by rw [hsp, hop0] at hj; omega
     rw [hA.status]; simp only [statusOf, hnm, h2, ite_false]
   refine ⟨_, VM.Step.map ((s.cpu k).id + 1) [0] (pg (s.cpu k).id ((s.cpu k).l "i")) (.utab ((s.cpu k).id + 1))
-            (.frame (pg (s.cpu k).id ((s.cpu k).l "i"))) (parent_utab hA _ _ hlive) ?_ hfree (fun h => by cases h)
+            (.frame (pg (s.cpu k).id ((s.cpu k).l "i"))) Perm.rw (parent_utab hA _ _ hlive) ?_ hfree (fun h => by cases h)
             ((hA.live _).2 hlive), ?_⟩
   · rw [hA.mem]; simp [memOf, hpte]
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
@@ -2133,7 +2134,7 @@ theorem acks (o : Owner Nat) (st : St KPage Nat (Fin n)) (paths : List Path) (r 
     have hnd' : L'.Nodup := (List.nodup_cons.1 hnd).2
     have hcL : c ∉ L' := (List.nodup_cons.1 hnd).1
     let st1 : St KPage Nat (Fin n) :=
-      { st with tlb := fun c' p x => st.tlb c' p x ∧ ¬ (c' = c ∧ Op.touches { paths := paths, phase := .flushing r } p),
+      { st with cache := fun c' p x w => st.cache c' p x w ∧ ¬ (c' = c ∧ Op.touches { paths := paths, phase := .flushing r } p),
                 ops := fun o' => if o' = o
                   then some { paths := paths, phase := .flushing (fun c' => r c' ∧ c' ≠ c) }
                   else st.ops o' }
@@ -2515,6 +2516,7 @@ theorem create_abs {s s' : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : 
                           (KPage.uroot ((s.cpu k).id + 1)) (st.root S'),
       mem := fun pg i => if pg = .uroot ((s.cpu k).id + 1) ∧ i = 0 then some (.utab ((s.cpu k).id + 1))
                          else st.mem pg i,
+      perm := fun pg i => if pg = .uroot ((s.cpu k).id + 1) ∧ i = 0 then Perm.rw else st.perm pg i,
       status := fun y => if y = .utab ((s.cpu k).id + 1) then .reachable
                          else if y = .uroot ((s.cpu k).id + 1) then .reachable else st.status y } := by
   have _ := h
@@ -2617,9 +2619,11 @@ theorem create_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)
   let st2 : St KPage Nat (Fin n) :=
     { st1 with mem := fun pg i => if pg = KPage.uroot ((s.cpu k).id + 1) ∧ i = 0
                                   then some (KPage.utab ((s.cpu k).id + 1)) else st1.mem pg i,
+               perm := fun pg i => if pg = KPage.uroot ((s.cpu k).id + 1) ∧ i = 0
+                                   then Perm.rw else st1.perm pg i,
                status := fun y => if y = KPage.utab ((s.cpu k).id + 1) then Status.reachable else st1.status y }
   have hs2 : VM.Step st1 st2 :=
-    VM.Step.map ((s.cpu k).id + 1) [] 0 (KPage.uroot ((s.cpu k).id + 1)) (KPage.utab ((s.cpu k).id + 1)) hpar hmem0 hfree1
+    VM.Step.map ((s.cpu k).id + 1) [] 0 (KPage.uroot ((s.cpu k).id + 1)) (KPage.utab ((s.cpu k).id + 1)) Perm.rw hpar hmem0 hfree1
       (fun _ => by show 0 < st.split; rw [hA.split]; decide) (Or.inl rfl)
   refine ⟨st2, VM.Reach.step (VM.Reach.step VM.Reach.refl hs1) hs2, ?_⟩
   refine create_abs h hA k hnl hz ?_ ?_ ?_ ?_ ?_
@@ -2840,17 +2844,18 @@ theorem sim (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : 
 /-! ## The kernel and the hardware together -/
 
 inductive CReach : Sys n → St KPage Nat (Fin n) → Prop
-  | start : CReach (init n) (absOf (init n) (fun _ _ _ => False))
+  | start : CReach (init n) (absOf (init n) (fun _ _ _ _ => False))
   | soft {s : Sys n} {st st' : St KPage Nat (Fin n)} (k : Fin n) (v : Nat) :
       CReach s st → VM.Reach st st' → Abs (step progA s k v) st' → CReach (step progA s k v) st'
-  | fill {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (hd : st.derivable c p x) :
-      CReach s st → CReach s { st with tlb := fun c' p' x' => st.tlb c' p' x' ∨ (c' = c ∧ p' = p ∧ x' = x) }
-  | evict {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) :
-      CReach s st → CReach s { st with tlb := fun c' p' x' => st.tlb c' p' x' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x) }
+  | fill {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) (hd : st.derivable c p x)
+      (hw : st.mapsAt x w) :
+      CReach s st → CReach s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∨ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
+  | evict {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) :
+      CReach s st → CReach s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
 
 /-- `Abs` says nothing about the TLBs. -/
-theorem Abs.tlb {s : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs s st) (t : Fin n → Path → KPage → Prop) :
-    Abs s { st with tlb := t } :=
+theorem Abs.tlb {s : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs s st) (t : Fin n → Path → KPage → Perm → Prop) :
+    Abs s { st with cache := t } :=
   ⟨hA.split, hA.root, hA.kroot, hA.mem, hA.cr3, hA.joined, hA.cpuset, hA.status, hA.opsKern, hA.opsUser, hA.opsOther,
    hA.live⟩
 
@@ -2863,8 +2868,8 @@ theorem creach_inv {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) :
   induction h with
   | start => exact ⟨Model.Reach.refl, absOf_abs phaseOf_init _, abs_init_inv⟩
   | soft k v _ hre hA ih => exact ⟨Model.Reach.next k v ih.1, hA, VM.inv_reach hre ih.2.2⟩
-  | fill c p x hd _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x hd) ih.2.2⟩
-  | evict c p x _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x) ih.2.2⟩
+  | fill c p x w hd hw _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw) ih.2.2⟩
+  | evict c p x w _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x w) ih.2.2⟩
 
 /-- The program never asks the machine for a step it forbids. -/
 theorem creach_sim {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (v : Nat) :
@@ -3049,13 +3054,14 @@ theorem Abs.proj {s : Sys n} {st : St KPage Nat (Fin n)} : Abs (rmap.projS s) st
     (fun c => by simp [RMap.projS, RMap.proj, RMap.locals, rmap])
 
 inductive CReachC : Sys n → St KPage Nat (Fin n) → Prop
-  | start : CReachC (init n) (absOf (init n) (fun _ _ _ => False))
+  | start : CReachC (init n) (absOf (init n) (fun _ _ _ _ => False))
   | soft {s : Sys n} {st st' : St KPage Nat (Fin n)} (k : Fin n) (v : Nat) :
       CReachC s st → VM.Reach st st' → Abs (rmap.absS (step progC s k v)) st' → CReachC (step progC s k v) st'
-  | fill {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (hd : st.derivable c p x) :
-      CReachC s st → CReachC s { st with tlb := fun c' p' x' => st.tlb c' p' x' ∨ (c' = c ∧ p' = p ∧ x' = x) }
-  | evict {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) :
-      CReachC s st → CReachC s { st with tlb := fun c' p' x' => st.tlb c' p' x' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x) }
+  | fill {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) (hd : st.derivable c p x)
+      (hw : st.mapsAt x w) :
+      CReachC s st → CReachC s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∨ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
+  | evict {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) :
+      CReachC s st → CReachC s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
 
 theorem phi_zero : rmap.φ 0 = 0 := by decide
 
@@ -3073,8 +3079,8 @@ theorem creachC_inv {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) :
     refine ⟨Model.Reach.refl, ?_, abs_init_inv⟩
     rw [absS_init]; exact absOf_abs phaseOf_init _
   | soft k v _ hre hA ih => exact ⟨Model.Reach.next k v ih.1, hA, VM.inv_reach hre ih.2.2⟩
-  | fill c p x hd _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x hd) ih.2.2⟩
-  | evict c p x _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x) ih.2.2⟩
+  | fill c p x w hd hw _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw) ih.2.2⟩
+  | evict c p x w _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x w) ih.2.2⟩
 
 /-- Every step of the concrete program, the one the C has, has its run
 of the machine. -/

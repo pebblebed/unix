@@ -78,7 +78,10 @@ with no shootdown; space.lean's test program makes, uses and destroys
 its spaces, and the emitted space_destroy is the lock, the set's
 check and the two trusted frees; the boot exercise destroys the
 populated space and counts the frames back). Address spaces are in;
-item 9 keeps copy-on-write, memory objects and the TSO work open. 7b
+tlb.lean carries permissions (an entry and a cached pair have one;
+`narrow` is the unmap protocol on a page that stays mapped, `widen`
+needs no flush); item 9 keeps the program side of narrowing,
+copy-on-write, memory objects and the TSO work open. 7b
 (inline the run queue and wake list into the loop proof) stays open.
 User mode is in (item 10, 2026-11-05): syscall/dispatch.lean ->
 dispatch.c is the dispatcher (write, exit, ENOSYS) with the proof
@@ -639,8 +642,9 @@ kernel's GS base swaps at every crossing. SMEP and SMAP are on where
 the CPU has them: the kernel reaches user memory only at the copy
 primitive's site, between stac and clac, and a ring-3 exception runs
 in thread context and ends the thread. User pages are writable or
-executable, never both (space_map's prot); the model does not yet
-see the bits (item 9's narrowing).
+executable, never both (space_map's prot); the model sees the bits
+(tlb.lean's `Perm`, `narrow`, `widen`; item 9) and no program narrows
+them yet.
 
 Page sizes. DECIDED (2026-11-03): the page sizes are the
 architecture's and are three numbers in arch/<arch>/hal/page.h: the
@@ -1062,9 +1066,13 @@ needs them.
       program creates and destroys its spaces and the emitted
       space_destroy is the lock, the set's check and the trusted
       frees, with the headline `destroy_clean_c` for the root, the
-      table and the run's frames). Open in this item: copy-on-write
-      and permission narrowing (unmaps to the model), memory
-      objects, and the TSO work it forces.
+      table and the run's frames). Permissions are in the model
+      (2026-11-05): an entry and a cached pair carry a permission,
+      `narrow` is the unmap protocol on a page that stays mapped
+      with `narrow_done_clean` as its headline, `widen` needs no
+      flush. Open in this item: copy-on-write, the program side of
+      narrowing (a space_protect against `narrow`), memory objects,
+      and the TSO work it forces.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal
@@ -1122,8 +1130,9 @@ thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;
 the kernel virtual area's map and unmap are related to its steps by
 vm/kva.lean's simulation, and a space's user half, its creation and
-its destruction by vm/space.lean's; owed: permission narrowing as
-an unmap, copy-on-write, the area's own paging-structure pages as
+its destruction by vm/space.lean's, and permissions in the model by
+its `narrow` and `widen`; owed: the program side of narrowing (a
+space_protect), copy-on-write, the area's own paging-structure pages as
 pages of the model rather than one table made by the trusted
 mmu_kpte, and the TSO forms of its two orderings, the join's and
 the initiator's fence); the kernel virtual area's region allocator
