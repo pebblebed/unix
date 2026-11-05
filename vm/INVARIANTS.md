@@ -259,12 +259,17 @@ the space's set and out of its previous one; a CPU joins only an
 existing space (`join` asks `live`), so a space with a member exists
 (`setLive`). The destroy is emitted (below). The frames mapped in a
 space's user half are the space's: the destroy frees them. A CPU
-loads a space lazily, on a thread's return to ring 3
-(threads/INVARIANTS.md, "Attachment is explicit"), and keeps it while
-it runs kernel threads; space_evict(S) is a cross-call to S's set
-under which each member loads the kernel space (join and load), so
-the set is empty for the destroy once no thread of S will return to
-ring 3.
+loads a space lazily, on a thread's return to ring 3 and around a
+copy to or from user memory (threads/INVARIANTS.md, "Attachment is
+explicit"), and keeps it while it runs kernel threads; space_evict(S)
+is a cross-call to S's set under which each member loads the kernel
+space (join and load), so the set is empty for the destroy once no
+thread of S will return to ring 3. A space is counted
+(space_get, space_put: proc/INVARIANTS.md's references), the last put
+evicting and destroying; space_fork copies a user half eagerly into
+a new space, page by page with the same permissions, in place of
+copy-on-write until the model has narrowing and objects (PLAN.md,
+item 9).
 
 User half (space.lean; the C is space_vm.c; stages B and C).
 space_map(S, va, f, prot) writes the entry of an unmapped user page of

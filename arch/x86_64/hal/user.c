@@ -23,6 +23,7 @@
  * the copy primitive's return value reports it (root INVARIANTS.md,
  * "Kernel-mode faults"; PLAN.md, item 10's decision). */
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/trap.h"
@@ -36,6 +37,8 @@
 #include "threads/thread_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
+#include "proc/proc.h"
+#include "concurrency/corelock_prims.h"
 #include "vm/kstack.h"
 #include "devices/console/console.h"
 #include "lib/panic.h"
@@ -47,6 +50,11 @@
 #define RFLAGS_IF (UINT64_C(1) << 9)
 #define RFLAGS_DF (UINT64_C(1) << 10)
 #define RFLAGS_AC (UINT64_C(1) << 18)
+
+#define SIGSEGV 11
+#define SIGILL  4
+#define SIGFPE  8
+#define SIGBUS  7
 
 #define EFER_SCE  (UINT64_C(1) << 0)
 
@@ -73,7 +81,12 @@ void syscall_init_cpu(void)
 
 void syscall_glue(struct trap_frame *f)
 {
-    f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx);
+    f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8);
+}
+
+struct trap_frame *user_frame(struct thread *t)
+{
+    return (struct trap_frame *)((uint8_t *)t->stack + KSTACK_SIZE) - 1;
 }
 
 void user_return_prepare(struct trap_frame *f)
@@ -82,6 +95,7 @@ void user_return_prepare(struct trap_frame *f)
     struct thread *t = c->current;
     if ((f->cs & 3) != 3)
         panic("user_return_prepare: frame cs %lx is not ring 3", f->cs);
+    proc_return_to_user();                     /* a group exit takes the thread here */
     if (t->space == 0 || t->stack == 0)
         panic("thread %lu returns to ring 3 with no space or no stack", thread_tid(t));
     if (c->preempt_count != 0)
@@ -103,6 +117,12 @@ void user_fault(struct trap_frame *f)
     else
         printk("user: thread %lu killed by exception %lu (%s), rip %lx\n", thread_tid(t), f->vector,
                trap_exception_name(f->vector), f->rip);
+    if (t->proc != NULL) {
+        uint64_t sig = f->vector == VECTOR_PF ? SIGSEGV : f->vector == 6 ? SIGILL :
+                       f->vector == 0 || f->vector == 16 || f->vector == 19 ? SIGFPE :
+                       f->vector == 17 ? SIGBUS : SIGSEGV;
+        proc_fault_exit(sig);                  /* the group dies with the signal */
+    }
     __atomic_fetch_add(&user_killed, 1, __ATOMIC_ACQ_REL);
     thread_exit();
 }
@@ -129,7 +149,46 @@ bool uaccess_fixup(struct trap_frame *f)
     return false;
 }
 
-/* --- The dispatcher's primitives (syscall/dispatch_prims.h) ------- */
+/* --- The copies: the sites with the thread's space installed ------- */
+
+uint64_t uaccess_copy_in_raw(void *dst, const void *src, uint64_t n);
+uint64_t uaccess_copy_out_raw(void *dst, const void *src, uint64_t n);
+
+/* The thread's own user half, on this CPU, for the duration: the
+ * same lazy install as the return to ring 3, held by preemption off
+ * so the CPU does not change under the copy. A thread with no space
+ * (the boot exercise's kernel thread probing a space it loaded
+ * itself) keeps what the CPU has. */
+static void uaccess_enter(void)
+{
+    preempt_disable();
+    struct thread *t = this_ccb()->current;
+    if (t->space != 0 && this_ccb()->space != t->space)
+        space_switch(t->space);
+}
+
+static void uaccess_leave(void)
+{
+    preempt_enable();
+}
+
+uint64_t uaccess_copy_in(void *dst, const void *src, uint64_t n)
+{
+    uaccess_enter();
+    uint64_t left = uaccess_copy_in_raw(dst, src, n);
+    uaccess_leave();
+    return left;
+}
+
+uint64_t uaccess_copy_out(void *dst, const void *src, uint64_t n)
+{
+    uaccess_enter();
+    uint64_t left = uaccess_copy_out_raw(dst, src, n);
+    uaccess_leave();
+    return left;
+}
+
+/* --- write's primitive (syscall/dispatch_prims.h) ------------------ */
 
 uint64_t sys_write_user(uint64_t p, uint64_t n)
 {
@@ -142,11 +201,4 @@ uint64_t sys_write_user(uint64_t p, uint64_t n)
     return 0;
 }
 
-void sys_exit(uint64_t status)
-{
-    struct thread *t = this_ccb()->current;
-    printk("user: thread %lu exited with status %lu\n", thread_tid(t), status);
-    __atomic_store_n(&user_exit_status, status, __ATOMIC_RELEASE);
-    __atomic_fetch_add(&user_exited, 1, __ATOMIC_ACQ_REL);
-    thread_exit();
-}
+/* sys_exit and the process primitives are proc/proc.c's. */

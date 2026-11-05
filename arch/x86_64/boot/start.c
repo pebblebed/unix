@@ -36,6 +36,7 @@
 #include "vm/kstack.h"
 #include "threads/thread.h"
 #include "arch/x86_64/hal/user.h"
+#include "proc/proc.h"
 #include "lib/panic.h"
 
 void start_kernel(uint32_t magic, uint32_t info_phys);
@@ -513,6 +514,7 @@ static void kthread_vmtest(void *arg)
     space_selftest();
     user_selftest();
     ring3_selftest();
+    proc_start_init("init");                 /* pid 1: the processes exercise (user/init.c) */
 
     /* "selftest=stop": panic with every CPU busy, so the stop IPI is
      * what silences the others. */

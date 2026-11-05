@@ -22,6 +22,8 @@ struct space_op {
 };
 
 struct space {
+    uint64_t refs;      /* references: the groups and the bare threads attached to it; the last
+                           space_put evicts and destroys it. Atomic; 1 from space_create */
     uint64_t root;      /* physical address of the top-level table; what the HAL loads */
     uint64_t cpus;      /* bit c set while CPU c may hold this space's non-global pairs:
                            set before c loads root, cleared after c loads another
@@ -65,6 +67,25 @@ void space_destroy(struct space *S);
  * way back to ring 3 (arch/x86_64/hal/user.c), and keeps it while it
  * runs kernel threads. Before space_destroy. Thread context. */
 void space_evict(struct space *S);
+
+/* Counted references (proc/INVARIANTS.md, "Each shareable resource is
+ * reached only through a reference"): space_get takes one and returns
+ * S; space_put drops one, and the last evicts S from every CPU and
+ * destroys it. Thread context for a put that may destroy. */
+struct space *space_get(struct space *S);
+void space_put(struct space *S);
+
+/* The frame mapped at user page va of S and its permission
+ * (SPACE_PROT_*), or FRAME_NONE. Under S's lock. Thread context. */
+struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot);
+
+/* A new space whose user half holds a copy of S's: every mapped page
+ * copied into a fresh frame with the same permission (fork, eagerly,
+ * until copy-on-write arrives: PLAN.md, item 9). NULL when memory is
+ * short, with nothing kept. S's user half must not change meanwhile:
+ * the caller's threads are the only mappers and none maps now.
+ * Thread context. */
+struct space *space_fork(struct space *S);
 
 /* A new space: a root whose kernel half is the kernel's and whose user
  * half is empty, in no CPU's set (tlb.lean's create and the map of

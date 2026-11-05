@@ -10,6 +10,7 @@
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/cpu_prims.h"
+#include "arch/x86_64/hal/smp.h"
 #include "devices/console/console.h"
 #include "lib/panic.h"
 
@@ -76,6 +77,7 @@ void intr_dispatch(struct trap_frame *f)
             user_fault(f);                       /* the thread's own; does not return */
         if (f->vector == VECTOR_PF && uaccess_fixup(f))
             return;                              /* a user-access site: its landing reports it */
+        smp_stop_others();                       /* before the dump, so no other CPU prints through it */
         printk_nolock("\npanic: exception %lu (%s)\n", f->vector, trap_exception_name(f->vector));
         trap_frame_print(f);
         panic("unhandled exception");

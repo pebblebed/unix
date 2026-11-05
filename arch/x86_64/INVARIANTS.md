@@ -19,6 +19,10 @@ chosen it is recorded here, with how it was obtained.
   SYS_WRITE_MAX  256 (syscall/syscall.h): the most bytes one write
                  takes, the bound the dispatcher's proof carries to
                  the copy primitive (syscall/dispatch.lean)
+  EXEC_STR_MAX   256, EXEC_ARGV_MAX 32 (syscall/syscall.h): an exec
+                 path or argument's longest string, and the most
+                 pointers read from argv or envp; the bounds the
+                 dispatcher's proof carries to exec's five sites
   PAGE_SHIFT     12 (hal/page.h): the base page is 4 KB
   PT_INDEX_BITS  9: 512 entries per table, four levels (no 5-level
                  paging); a leaf may sit at levels 0, 1, 2
@@ -265,6 +269,9 @@ establishes is taken as an axiom by everything that runs after it.
     called with the space's set empty and under the space's lock, so
     nothing walks or edits the tables meanwhile, and it is
     vm/tlb.lean's `destroy` for the subtree below the root.
+    mmu_user_walk calls a function for every present leaf of a
+    root's user half, in address order, reading each entry once; its
+    caller (vm/space.c's fork) keeps the half still.
   vm/space.c: a space's root is a frame (owner FRAME_OWNER_PT) made a
     root by mmu_root_init, so its kernel half is the kernel's and its
     user half empty: tlb.lean's `create` and the `map` of the half's
@@ -275,8 +282,17 @@ establishes is taken as an axiom by everything that runs after it.
     space_evict(S) is XCALL_SPACE_LEAVE to S's mask: every CPU whose
     ccb.space is S loads the kernel space (join and load), so S's set
     is empty when the call returns, provided no thread attached to S
-    returns to ring 3 again (its threads have exited; the one caller
-    is the boot exercise, before its destroy).
+    returns to ring 3 again (its threads have exited, or, in exec,
+    the one thread has taken another space). space_get and space_put
+    count references atomically; the last put evicts and destroys.
+    space_lookup reads a page's entry under the space's lock.
+    space_fork makes a space and, by mmu_user_walk over the source's
+    root, copies every mapped page into a fresh frame
+    (FRAME_OWNER_USER) mapped with the same permission: an eager copy
+    until copy-on-write (PLAN.md, item 9), sound only while nothing
+    maps into the source meanwhile, which is the caller's discipline
+    (proc/proc.c: the group's threads are its only mappers and clone
+    is not concurrent with an exec of the same group).
   vm/space_prims.h, the trusted parts of a space's user half whose
     protocol is the emitted vm/space_vm.c. space_word(f, prot) is
     frame_phys(f) | P | US with RW for SPACE_PROT_W and NX unless
@@ -435,8 +451,10 @@ establishes is taken as an axiom by everything that runs after it.
     below 32) whose frame's cs has RPL 3 goes to user_fault
     (hal/user.c); a page fault at CPL 0 whose CR2 is below USER_TOP
     goes to uaccess_fixup, which continues at the landing when rip is
-    a user-access site; every other CPU exception at CPL 0 prints the
-    frame and panics (root INVARIANTS.md, "Kernel-mode faults").
+    a user-access site; every other CPU exception at CPL 0 stops the
+    other CPUs (smp_stop_others, so the unlocked dump is not
+    interleaved), prints the frame and panics (root INVARIANTS.md,
+    "Kernel-mode faults").
   hal/user_entry.S. syscall_entry is IA32_LSTAR (hal/user.c): on
     entry rcx is the user rip, r11 the user RFLAGS, RFLAGS has IF,
     TF, DF and AC clear (IA32_FMASK), rsp is the user's. It executes
@@ -457,16 +475,19 @@ establishes is taken as an axiom by everything that runs after it.
     arg) masks, aligns rsp, pushes the frame an entry from ring 3
     would have left (ss USER_SS, rsp, rflags IF, cs USER_CS, rip,
     every register 0 but rdi = arg), calls user_return_prepare and
-    jumps to entry.S's intr_return_user. uaccess_copy_in(dst, src, n)
-    is one REP MOVSB with rcx = n, between STAC and CLAC when
-    smap_enabled; its address and the address after it are the one
-    entry of the .uaccess_fixup section, gathered by kernel.ld
-    between uaccess_fixup_start and uaccess_fixup_end: the one
-    user-access site (root INVARIANTS.md). A fault in it leaves rip at
-    the instruction and rcx the bytes not copied (REP MOVSB resumes
-    per iteration), so the landing returns rcx; the handler's path
-    back is iretq, which restores RFLAGS.AC as it was at the site, and
-    the landing executes CLAC.
+    jumps to entry.S's intr_return_user. user_return_to(f) masks,
+    makes f the stack pointer and does the same: how exec and init's
+    first thread enter ring 3 from C. uaccess_copy_in_raw(dst, src,
+    n) and uaccess_copy_out_raw(dst, src, n) are one REP MOVSB each
+    with rcx = n, between STAC and CLAC when smap_enabled; each
+    instruction's address and the address after it are an entry of
+    the .uaccess_fixup section, gathered by kernel.ld between
+    uaccess_fixup_start and uaccess_fixup_end: the two user-access
+    sites (root INVARIANTS.md). A fault in one leaves rip at the
+    instruction and rcx the bytes not copied (REP MOVSB resumes per
+    iteration), so the landing returns rcx; the handler's path back
+    is iretq, which restores RFLAGS.AC as it was at the site, and the
+    landing executes CLAC. Only hal/user.c calls the raw copies.
   hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
     EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
     CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =
@@ -483,19 +504,31 @@ establishes is taken as an axiom by everything that runs after it.
     threads/INVARIANTS.md, "Attachment is explicit"). So every entry
     from ring 3 lands at the top of the thread's own kernel stack, on
     whichever CPU the thread returned to ring 3 from, and the
-    thread's root is loaded while it is in ring 3. user_fault(frame),
-    for a CPU exception at CPL 3: reads CR2, unmasks (this is the
-    thread's context: its stack, preemption on), prints, counts in
-    user_killed and thread_exit()s. uaccess_fixup(frame): CR2 below
-    USER_TOP and rip equal to a site's address moves rip to the
-    site's landing and returns true. sys_write_user(p, n), the
-    dispatcher's primitive under its proved precondition (n at most
-    SYS_WRITE_MAX, p + n at most USER_TOP): uaccess_copy_in into a
-    stack buffer of SYS_WRITE_MAX + 1 bytes, NUL, one printk, and
-    the bytes not copied as the result. sys_exit(status): prints,
-    records the status, counts in user_exited, thread_exit()s.
-    syscall_glue is the Linux x86_64 register convention: rax =
-    syscall_dispatch(rax, rdi, rsi, rdx).
+    thread's root is loaded while it is in ring 3; before any of
+    that it calls proc_return_to_user (proc/proc.c), which ends the
+    thread instead when its group is leaving. user_fault(frame), for
+    a CPU exception at CPL 3: reads CR2, unmasks (this is the
+    thread's context: its stack, preemption on), prints, and ends the
+    thread: through proc_fault_exit with the signal the vector means
+    (SIGSEGV for a page fault, SIGILL, SIGFPE, SIGBUS) when it has a
+    group, else counting in user_killed and thread_exit()ing.
+    uaccess_fixup(frame): CR2 below USER_TOP and rip equal to a
+    site's address moves rip to the site's landing and returns true.
+    uaccess_copy_in and uaccess_copy_out wrap the raw sites with
+    preemption off and the calling thread's space installed
+    (space_switch if ccb.space is another; a thread with no space
+    keeps the CPU's), because a thread that blocked or was preempted
+    inside a syscall resumes on whatever root its CPU last loaded and
+    the user half a copy reaches must be its own; a fault at the
+    site under preemption off takes no lock (the fix-up path).
+    sys_write_user(p, n), the dispatcher's primitive under its
+    proved precondition (n at most SYS_WRITE_MAX, p + n at most
+    USER_TOP): uaccess_copy_in into a stack buffer of SYS_WRITE_MAX
+    + 1 bytes, NUL, one printk, and the bytes not copied as the
+    result. syscall_glue is the Linux x86_64 register convention: rax
+    = syscall_dispatch(rax, rdi, rsi, rdx, r10, r8). The other
+    primitives are proc/proc.c's and proc/exec.c's (trusted C with
+    no hardware facts: proc/INVARIANTS.md).
   boot/user_test.S. A ring-3 program for the boot exercise, position
     independent, naming no kernel symbol, assembled into .rodata and
     copied into a user page by boot/start.c's ring3_selftest; it uses

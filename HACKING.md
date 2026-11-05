@@ -56,6 +56,9 @@ What builds what
                                 kva_table.c, kva_region.c, kstack.c and
                                 space.c are trusted
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
+      user/Makefile             builds the embedded user programs (static
+                                Linux ELF, by the same clang and ld.lld)
+      proc/proc.c, proc/exec.c  trusted: groups, clone, wait, exec
       threads/thread_alloc.c    trusted: the thread cache, exit, reaper
       then clang, ld.lld, llvm-objcopy
 
@@ -366,6 +369,19 @@ Lean
   closer whose hand-written alternative is wrong falls through to the
   generic one and the error you see is the generic one's. To find out,
   run the alternative alone on the failing pc.
+- A branch condition compiles to `decide (a.eval c < b.eval c)`;
+  once `Expr.eval` is unfolded inside it the `Decidable` instance no
+  longer matches the proposition at reducible transparency, and
+  `decide_eq_true_eq`, `split` and `rw` all fail on it ("not
+  type-correct under the implicit transparency level"). Rewrite the
+  Bool to a Prop (`Cond.eval, Bool.and_eq_true, decide_eq_true_eq,
+  beq_iff_eq, bne_iff_ne`) and `split` the branch before unfolding
+  `Expr.eval` (syscall/dispatch.lean's closer), or `by_cases` the
+  condition and pass it to the same `simp` that unfolds.
+- A `prog_eq` over more than about a hundred instructions needs
+  `set_option maxRecDepth 8000 in` for its `decide`; a generic step
+  closer over them needs the pc windows and
+  `set_option maxHeartbeats` per window.
 - `simp [...]; omega` fails with "no goals" whenever simp closes the
   goal; in a closer that serves many goals write `simp [...] <;> omega`.
   The same for `at h`.

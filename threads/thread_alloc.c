@@ -32,6 +32,7 @@
 #include "concurrency/corelock.h"
 #include "concurrency/turnstile.h"
 #include "memory_management/slab_alloc/slab.h"
+#include "memory_management/page_alloc/frame.h"
 #include "vm/kstack.h"
 #include "time/callout.h"
 #include "arch/x86_64/hal/intr.h"
@@ -54,23 +55,28 @@ uint64_t thread_next_tid(void)
     return __atomic_fetch_add(&next_tid, 1, __ATOMIC_ACQ_REL) + 1;
 }
 
-/* A fresh unit, or NULL when memory is short. Thread context. */
+/* A fresh unit, or NULL when memory is short. Thread context. The
+ * exec buffer is a frame of its own (one page, FRAME_OWNER_EXEC). */
 static struct thread *unit_new(void)
 {
     struct thread *t = kmalloc(sizeof *t);
     struct turnstile *ts = kmalloc(sizeof *ts);
     void *stack = kstack_alloc();
-    if (t == NULL || ts == NULL || stack == NULL) {
+    struct frame *ef = frame_alloc(FRAME_OWNER_EXEC);
+    if (t == NULL || ts == NULL || stack == NULL || ef == FRAME_NONE) {
         kfree(t);
         kfree(ts);
         if (stack != NULL)
             kstack_free(stack);
+        if (ef != FRAME_NONE)
+            frame_free(ef);
         return NULL;
     }
     memset(t, 0, sizeof *t);
     memset(ts, 0, sizeof *ts);
     t->ts = ts;
     t->stack = stack;
+    t->exec = frame_virt(ef);
     return t;
 }
 
@@ -134,12 +140,14 @@ void thread_free(struct thread *t)
 {
     struct turnstile *ts = t->ts;
     void *stack = t->stack;
+    struct exec_buf *exec = t->exec;
     if (ts == NULL || ts->sobj != NULL || ts->waiters != 0)
         panic("thread %lu exited with its turnstile in use", t->tid);
     memset(t, 0, sizeof *t);
     memset(ts, 0, sizeof *ts);
     t->ts = ts;
     t->stack = stack;
+    t->exec = exec;
     cache_push(t);
 }
 

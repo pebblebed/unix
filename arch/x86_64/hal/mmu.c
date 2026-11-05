@@ -197,6 +197,31 @@ void mmu_user_free(pte_t *root)
     }
 }
 
+static void walk_below(pte_t *table, unsigned level, uintptr_t base,
+                       void (*fn)(uintptr_t, pte_t, void *), void *arg)
+{
+    for (unsigned i = 0; i < PT_ENTRIES; i++) {
+        pte_t v = pte_read(&table[i]);
+        if (!(v & PTE_P))
+            continue;
+        uintptr_t va = base + ((uintptr_t)i << PAGE_LEVEL_SHIFT(level));
+        if (level > 0 && !(v & PTE_PS))
+            walk_below((pte_t *)phys_to_virt(v & PTE_ADDR), level - 1, va, fn, arg);
+        else
+            fn(va, v, arg);
+    }
+}
+
+void mmu_user_walk(pte_t *root, void (*fn)(uintptr_t va, pte_t entry, void *arg), void *arg)
+{
+    uint64_t split = pt_index(USER_TOP, 3);
+    for (uint64_t i = 0; i < split; i++) {
+        pte_t v = pte_read(&root[i]);
+        if (v & PTE_P)
+            walk_below((pte_t *)phys_to_virt(v & PTE_ADDR), 2, i << PAGE_LEVEL_SHIFT(3), fn, arg);
+    }
+}
+
 pte_t *mmu_kpte(uintptr_t va)
 {
     if (va < KVA_BASE || va >= KVA_BASE + KVA_SIZE || (va & (PAGE_SIZE - 1)) != 0)

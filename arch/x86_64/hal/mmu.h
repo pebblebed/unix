@@ -75,6 +75,11 @@ pte_t *mmu_upte(struct space *S, uintptr_t va);
  * empty). Thread context. */
 void mmu_user_free(pte_t *root);
 
+/* Call fn(va, entry, arg) for every present leaf of the user half
+ * below root, in address order. The caller keeps the half still
+ * meanwhile (vm/space.c's fork). Thread context. */
+void mmu_user_walk(pte_t *root, void (*fn)(uintptr_t va, pte_t entry, void *arg), void *arg);
+
 /* Whether CR4.SMEP and CR4.SMAP are on (every CPU alike; set by the
  * boot CPU's mmu_init_boot and confirmed by each mmu_init_cpu). With
  * SMAP on, ring 0 reaches a user-accessible page only between stac

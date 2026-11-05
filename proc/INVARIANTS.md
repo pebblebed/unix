@@ -36,6 +36,27 @@ executable file, by a binfmt handler. The set of handlers (ELF, a.out,
 shebang, and so on) is open, and each is chosen by inspecting the file.
 
 
+What exists (PLAN.md, item 11). proc.c: the group (`struct proc`:
+pid, state, the live-thread count, the parent and children, the
+group's space as one counted reference, the pending fatal signal,
+the group-exit and exec flags, the vfork flag, and a wait channel),
+clone with CLONE_THREAD (a thread of the group) or without (a new
+group whose space is the parent's by CLONE_VM or an eager copy
+otherwise), vfork, fork, exit, exit_group, wait4 with WNOHANG, kill,
+getpid and gettid, the parentage tree with reparenting to init, and
+init as pid 1 started by the kernel. exec.c: execve of a static ELF
+image from the table user/images.S assembles into the kernel, with
+argv, envp and the auxiliary vector. The shareable resources with a
+clone flag that do not exist yet (the file descriptor table, the
+filesystem context, the signal handler table, the credentials) are
+neither shared nor copied: their flags are accepted and ignored. A
+signal is a number with its default action, which is fatal for every
+signal but SIGCHLD, delivered at a thread's next return to ring 3 or
+when its wait returns; handlers, masks and sigreturn are item 12's.
+The trusted C argues its guarantees below in its file comments; the
+proofs over it are owed (PLAN.md, proof backlog).
+
+
 Relies
 ------
 
@@ -43,7 +64,13 @@ Threads behave as stated in threads/INVARIANTS.md; in particular,
 attachment of a thread to an address space is explicit.
 
 Address spaces can be created empty, copied with copy-on-write, and
-destroyed, as stated in vm/INVARIANTS.md.
+destroyed, as stated in vm/INVARIANTS.md. (Copied eagerly today:
+vm/space.c, space_fork; PLAN.md, item 9's open work.)
+
+The dispatcher hands a primitive a user pointer only after checking
+its range (syscall/INVARIANTS.md), and the copy primitives reach the
+calling thread's own user half (arch/x86_64/INVARIANTS.md,
+"hal/user.c").
 
 File descriptor tables and filesystem contexts can be shared by
 reference count or copied, as stated in files/INVARIANTS.md.
@@ -55,6 +82,10 @@ Guarantees
 Each shareable resource is reached only through a reference. Every
 reference is counted; a resource is destroyed exactly when its count
 reaches zero, and by the thread that dropped the last reference.
+(The space: struct space::refs, one per group, taken by clone with
+CLONE_VM, dropped by the last thread out and by exec; the group
+object itself is freed by the wait4 that collects it, or at once when
+its parent is gone.)
 
 Clone is all-or-nothing. If clone fails, no new thread exists and no
 resource's reference count has changed.
@@ -66,6 +97,18 @@ life. The group is reaped exactly once, after its last thread exits.
 Parentage is a tree. Every thread group except the first has exactly
 one parent group. A group whose parent exits is reparented, so the
 tree is never broken, and every group is eventually waited for.
+(Reparented to init; once init itself has exited, a group's
+children are freed as they exit, waited for by nobody: a boot-time
+exercise's end, since a real init never exits.)
+
+No lost wakeup. A thread that blocks in wait4 or vfork re-tests its
+condition under proc_lock, releases it, then takes its group's wait
+channel (a sleep-queue lock), consumes a permit left there or enrols
+itself and switches holding the lock; a waker takes the same lock
+after changing the condition under proc_lock, and wakes every thread
+enrolled or leaves the permit. So a change between the test and the
+block is seen (PLAN.md, "Blocking across CPUs"; concurrency/
+INVARIANTS.md, "Sleep queue").
 
 exec is atomic from user space. Either the calling thread returns to
 user mode in the new image with the old image entirely gone, or it

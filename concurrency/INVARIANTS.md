@@ -50,8 +50,9 @@ index in ccb.block_lock before schedule(SCHED_BLOCK); sched_finish
 corelock_serve, the release's lock half, after the BLOCKED store. The
 scheduler stores the preemption count 1 on entry rather than counting,
 so the blocker's reference becomes the scheduler's. The locks are the
-table in scheduler/sleepq.h; nothing takes one yet (PLAN.md,
-"Blocking across CPUs" and "Wait queues").
+table in scheduler/sleepq.h; the turnstiles' chains and the thread
+groups' wait channels (proc/proc.c) take them (PLAN.md, "Blocking
+across CPUs" and "Wait queues").
 
 Turnstile: the sleep queue of one contended lock, plus the lock it
 belongs to, its head and tail, a count of its waiters and, with

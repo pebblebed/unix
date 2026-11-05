@@ -101,16 +101,20 @@ so the idle thread may create threads at bring-up; the cache holds
 THREAD_CACHE_BOOT units from boot and is refilled from the slab only
 by a creator that is a thread with preemption and interrupts on.
 
-Attachment is explicit. A user thread's address space is set once,
-at creation (sched.c, thread_create_user: `space` in the record), and
-installed in the MMU by the HAL on every return to ring 3
-(arch/x86_64/hal/user.c, user_return_prepare: if the CPU has another
-root loaded it switches, with interrupts masked, before the frame is
-restored), so a thread is in ring 3 only with its own space loaded,
-on whichever CPU it returned to ring 3 from. No other code changes a
-thread's space. A CPU may keep a user root loaded while it runs
-kernel threads (every root carries the kernel half); vm/space.c's
-space_evict takes such a root back before a destroy.
+Attachment is explicit. A user thread's address space is set at
+creation (sched.c, thread_create_user_frame: `space` in the record)
+and changed by exec alone (proc/exec.c, once the new image is
+complete and the thread is its group's only one), and installed in
+the MMU by the HAL on every return to ring 3 (arch/x86_64/hal/user.c,
+user_return_prepare: if the CPU has another root loaded it switches,
+with interrupts masked, before the frame is restored) and around
+every copy to or from user memory (uaccess_copy_in and
+uaccess_copy_out, preemption off), so a thread is in ring 3, and
+reaches user memory from the kernel, only with its own space loaded,
+on whichever CPU it is on. No other code changes a thread's space. A
+CPU may keep a user root loaded while it runs kernel threads (every
+root carries the kernel half); vm/space.c's space_evict takes such a
+root back before a destroy.
 
 Exit is terminal. A thread that has exited never runs again, and its
 resources are released exactly once, after its final switch-out, by a

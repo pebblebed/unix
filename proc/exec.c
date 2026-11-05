@@ -1,0 +1,404 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* exec: the thread's exec buffer the dispatcher's sites fill, the
+ * embedded image table, the static ELF loader, and the switch of the
+ * calling thread to the new image (proc/INVARIANTS.md, "exec is
+ * atomic from user space"). Trusted C.
+ *
+ * Images. Until files exist (PLAN.md, item 13) executables are static
+ * ELF files assembled into the kernel's .rodata by user/images.S, a
+ * table of (name, start, end); a path is matched to a name with any
+ * directory part stripped.
+ *
+ * Loading. ET_EXEC for x86-64 with PT_LOAD segments only; each
+ * segment's pages get a frame apiece (zeroed, the file's bytes
+ * copied), mapped with the segment's permission, readable always,
+ * writable or executable but not both; two segments sharing a page
+ * must agree on the permission (lld's default layout keeps them
+ * apart). The stack is EXEC_STACK_PAGES pages below USER_STACK_TOP,
+ * with argc, argv, envp and the auxiliary vector laid out as the SysV
+ * ABI has them and the strings above. Everything is built in a fresh
+ * space; only when it is complete does the thread take it: the
+ * group's other threads are first made to leave, the old space is
+ * dropped, and the frame the thread returns to ring 3 through is
+ * rewritten to the entry. Any failure before that leaves the old
+ * image whole and returns the error. */
+#include <stddef.h>
+#include "proc/proc.h"
+#include "proc/elf.h"
+#include "syscall/syscall.h"
+#include "syscall/dispatch_prims.h"
+#include "threads/thread.h"
+#include "threads/thread_prims.h"
+#include "scheduler/ccb.h"
+#include "arch/x86_64/hal/user.h"
+#include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/page.h"
+#include "arch/x86_64/boot/layout.h"
+#include "memory_management/page_alloc/frame.h"
+#include "vm/space.h"
+#include "lib/string.h"
+#include "lib/panic.h"
+
+#define USER_STACK_TOP   (USER_TOP - PAGE_SIZE)     /* a guard page at the very top */
+#define EXEC_STACK_PAGES 16
+#define EXEC_MAX_PAGES   4096                        /* 16 MB of image */
+
+/* The table user/images.S assembles. */
+struct user_image {
+    const char *name;
+    const uint8_t *start;
+    const uint8_t *end;
+};
+extern const struct user_image user_images[];
+
+/* --- The exec buffer (threads/thread.h, thread->exec) --------------- */
+
+static struct exec_buf *buf(void)
+{
+    struct exec_buf *b = this_ccb()->current->exec;
+    if (b == NULL)
+        panic("exec: thread %lu has no exec buffer", thread_tid(this_ccb()->current));
+    return b;
+}
+
+void exec_begin(void)
+{
+    struct exec_buf *b = buf();
+    b->used = 0;
+    b->path[0] = 0;
+}
+
+/* Copy a NUL-terminated user string of at most max bytes (NUL
+ * included) a byte at a time through the site, so no byte past the
+ * NUL is touched: 0, ERR(EFAULT) on a fault, ERR(E2BIG) without a
+ * NUL within max. */
+static uint64_t copy_in_str(char *dst, uint64_t src, uint64_t max)
+{
+    for (uint64_t i = 0; i < max; i++) {
+        if (uaccess_copy_in(&dst[i], (const void *)(src + i), 1) != 0)
+            return ERR(EFAULT);
+        if (dst[i] == 0)
+            return 0;
+    }
+    return ERR(E2BIG);
+}
+
+uint64_t exec_path(uint64_t p)
+{
+    return copy_in_str(buf()->path, p, EXEC_STR_MAX);
+}
+
+uint64_t copy_in_word(uint64_t q, uint64_t *w)
+{
+    return uaccess_copy_in(w, (const void *)q, sizeof *w) != 0 ? ERR(EFAULT) : 0;
+}
+
+static uint64_t pack_str(uint64_t slot, uint64_t w)
+{
+    struct exec_buf *b = buf();
+    if (b->used + EXEC_STR_MAX > sizeof b->pack)
+        return ERR(E2BIG);
+    uint64_t r = copy_in_str(&b->pack[b->used], w, EXEC_STR_MAX);
+    if (r != 0)
+        return r;
+    b->off[slot] = (uint16_t)b->used;
+    b->used += strlen(&b->pack[b->used]) + 1;
+    return 0;
+}
+
+uint64_t exec_arg(uint64_t i, uint64_t w)
+{
+    return pack_str(i, w);
+}
+
+uint64_t exec_env(uint64_t j, uint64_t w)
+{
+    return pack_str(EXEC_ARGV_MAX + j, w);
+}
+
+uint64_t copy_out_word(uint64_t p, uint64_t st)
+{
+    uint32_t word = (uint32_t)st;                    /* Linux's int status */
+    return uaccess_copy_out((void *)p, &word, sizeof word);
+}
+
+/* --- The image table ------------------------------------------------ */
+
+static const struct user_image *image_find(const char *path)
+{
+    const char *base = path;
+    for (const char *q = path; *q != 0; q++)
+        if (*q == '/')
+            base = q + 1;
+    for (const struct user_image *im = user_images; im->name != NULL; im++)
+        if (strncmp(im->name, base, EXEC_STR_MAX) == 0 && strlen(im->name) == strlen(base))
+            return im;
+    return NULL;
+}
+
+/* --- The loader ----------------------------------------------------- */
+
+struct load {
+    struct space *S;
+    uint64_t entry;
+    uint64_t phdr;                                   /* AT_PHDR, 0 if the headers are not mapped */
+    uint64_t phnum, phent;
+    uint64_t pages;                                  /* mapped so far, for the bound */
+};
+
+static uint64_t prot_of(uint32_t pflags)
+{
+    uint64_t prot = SPACE_PROT_R;
+    if (pflags & PF_W)
+        prot |= SPACE_PROT_W;
+    if (pflags & PF_X)
+        prot |= SPACE_PROT_X;
+    return prot;
+}
+
+/* The frame mapped at page va of L->S, made and mapped with prot if
+ * absent; NULL if present with another permission or memory is short. */
+static struct frame *page_frame(struct load *L, uintptr_t va, uint64_t prot)
+{
+    uint64_t have;
+    struct frame *f = space_lookup(L->S, va, &have);
+    if (f != FRAME_NONE)
+        return have == prot ? f : NULL;
+    if (L->pages >= EXEC_MAX_PAGES)
+        return NULL;
+    f = frame_alloc(FRAME_OWNER_USER);
+    if (f == FRAME_NONE)
+        return NULL;
+    memset(frame_virt(f), 0, FRAME_SIZE);
+    space_map(L->S, va, f, prot);
+    L->pages++;
+    return f;
+}
+
+/* Copy len bytes to user address va of L->S, page by page, the pages
+ * made with prot as needed. */
+static bool load_bytes(struct load *L, uintptr_t va, const uint8_t *src, uint64_t len, uint64_t prot)
+{
+    while (len > 0) {
+        uintptr_t page = va & ~(uintptr_t)(PAGE_SIZE - 1);
+        uint64_t off = va - page;
+        uint64_t n = PAGE_SIZE - off;
+        if (n > len)
+            n = len;
+        struct frame *f = page_frame(L, page, prot);
+        if (f == NULL)
+            return false;
+        if (src != NULL)
+            memcpy((uint8_t *)frame_virt(f) + off, src, n);
+        va += n;
+        len -= n;
+        if (src != NULL)
+            src += n;
+    }
+    return true;
+}
+
+static uint64_t elf_load(struct load *L, const uint8_t *img, uint64_t len)
+{
+    if (len < sizeof(struct elf64_ehdr))
+        return ERR(ENOEXEC);
+    const struct elf64_ehdr *eh = (const struct elf64_ehdr *)img;
+    if (eh->e_ident[0] != 0x7f || eh->e_ident[1] != 'E' || eh->e_ident[2] != 'L' || eh->e_ident[3] != 'F')
+        return ERR(ENOEXEC);
+    if (eh->e_ident[EI_CLASS] != ELFCLASS64 || eh->e_ident[EI_DATA] != ELFDATA2LSB)
+        return ERR(ENOEXEC);
+    if (eh->e_type != ET_EXEC || eh->e_machine != EM_X86_64 || eh->e_phentsize != sizeof(struct elf64_phdr))
+        return ERR(ENOEXEC);
+    if (eh->e_phoff > len || (uint64_t)eh->e_phnum * sizeof(struct elf64_phdr) > len - eh->e_phoff)
+        return ERR(ENOEXEC);
+    const struct elf64_phdr *ph = (const struct elf64_phdr *)(img + eh->e_phoff);
+    L->entry = eh->e_entry;
+    L->phnum = eh->e_phnum;
+    L->phent = eh->e_phentsize;
+    for (unsigned i = 0; i < eh->e_phnum; i++) {
+        if (ph[i].p_type != PT_LOAD)
+            continue;
+        if ((ph[i].p_flags & PF_W) && (ph[i].p_flags & PF_X))
+            return ERR(ENOEXEC);                     /* W^X */
+        if (ph[i].p_filesz > ph[i].p_memsz || ph[i].p_offset > len || ph[i].p_filesz > len - ph[i].p_offset)
+            return ERR(ENOEXEC);
+        if (ph[i].p_vaddr >= USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE ||
+            ph[i].p_memsz > USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE - ph[i].p_vaddr)
+            return ERR(ENOEXEC);
+        uint64_t prot = prot_of(ph[i].p_flags);
+        if (!load_bytes(L, ph[i].p_vaddr, img + ph[i].p_offset, ph[i].p_filesz, prot))
+            return ERR(ENOMEM);
+        if (!load_bytes(L, ph[i].p_vaddr + ph[i].p_filesz, NULL, ph[i].p_memsz - ph[i].p_filesz, prot))
+            return ERR(ENOMEM);
+        if (eh->e_phoff >= ph[i].p_offset && eh->e_phoff < ph[i].p_offset + ph[i].p_filesz)
+            L->phdr = ph[i].p_vaddr + (eh->e_phoff - ph[i].p_offset);
+    }
+    if (L->entry == 0)
+        return ERR(ENOEXEC);
+    return 0;
+}
+
+/* The initial stack: strings at the top, then the vectors, as the
+ * SysV x86-64 ABI lays them out; rsp at argc, 16-byte aligned. */
+struct stack_build {
+    struct load *L;
+    struct frame *frames[EXEC_STACK_PAGES];
+    uintptr_t base;
+};
+
+static bool stack_write(struct stack_build *sb, uintptr_t va, const void *src, uint64_t len)
+{
+    while (len > 0) {
+        if (va < sb->base || va >= USER_STACK_TOP)
+            return false;
+        uint64_t idx = (va - sb->base) >> PAGE_SHIFT;
+        uint64_t off = va & (PAGE_SIZE - 1);
+        uint64_t n = PAGE_SIZE - off;
+        if (n > len)
+            n = len;
+        memcpy((uint8_t *)frame_virt(sb->frames[idx]) + off, src, n);
+        va += n;
+        src = (const uint8_t *)src + n;
+        len -= n;
+    }
+    return true;
+}
+
+static bool stack_word(struct stack_build *sb, uintptr_t va, uint64_t w)
+{
+    return stack_write(sb, va, &w, sizeof w);
+}
+
+static uint64_t build_stack(struct load *L, struct exec_buf *b, uint64_t argc, uint64_t envc, uint64_t *rsp)
+{
+    struct stack_build sb = { .L = L, .base = USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE };
+    for (unsigned i = 0; i < EXEC_STACK_PAGES; i++) {
+        sb.frames[i] = page_frame(L, sb.base + i * PAGE_SIZE, SPACE_PROT_W);
+        if (sb.frames[i] == NULL)
+            return ERR(ENOMEM);
+    }
+    /* Strings, top down: the packed args and envs, then 16 random bytes. */
+    uintptr_t sp = USER_STACK_TOP;
+    uint64_t argp[EXEC_ARGV_MAX], envp[EXEC_ARGV_MAX];
+    for (uint64_t i = 0; i < argc; i++) {
+        const char *s = &b->pack[b->off[i]];
+        uint64_t n = strlen(s) + 1;
+        sp -= n;
+        if (!stack_write(&sb, sp, s, n))
+            return ERR(E2BIG);
+        argp[i] = sp;
+    }
+    for (uint64_t i = 0; i < envc; i++) {
+        const char *s = &b->pack[b->off[EXEC_ARGV_MAX + i]];
+        uint64_t n = strlen(s) + 1;
+        sp -= n;
+        if (!stack_write(&sb, sp, s, n))
+            return ERR(E2BIG);
+        envp[i] = sp;
+    }
+    static const uint8_t random[16] = { 0x50, 0x65, 0x62, 0x62, 0x6c, 0x65, 0x62, 0x65,
+                                        0x64, 0x20, 0x55, 0x4e, 0x49, 0x58, 0x21, 0x00 };
+    sp -= 16;
+    if (!stack_write(&sb, sp, random, 16))
+        return ERR(E2BIG);
+    uint64_t at_random = sp;
+    /* The vectors: argc, argv[argc + 1], envp[envc + 1], auxv pairs. */
+    uint64_t auxv[][2] = {
+        { AT_PHDR, L->phdr }, { AT_PHENT, L->phent }, { AT_PHNUM, L->phnum },
+        { AT_PAGESZ, PAGE_SIZE }, { AT_ENTRY, L->entry }, { AT_RANDOM, at_random },
+        { AT_NULL, 0 },
+    };
+    uint64_t nauxv = sizeof auxv / sizeof auxv[0];
+    uint64_t words = 1 + (argc + 1) + (envc + 1) + 2 * nauxv;
+    sp &= ~(uintptr_t)15;
+    if ((words & 1) != 0)
+        sp -= 8;                                     /* argc lands 16-byte aligned */
+    sp -= words * 8;
+    uintptr_t at = sp;
+    bool ok = stack_word(&sb, at, argc);
+    at += 8;
+    for (uint64_t i = 0; i < argc; i++, at += 8)
+        ok = ok && stack_word(&sb, at, argp[i]);
+    ok = ok && stack_word(&sb, at, 0);
+    at += 8;
+    for (uint64_t i = 0; i < envc; i++, at += 8)
+        ok = ok && stack_word(&sb, at, envp[i]);
+    ok = ok && stack_word(&sb, at, 0);
+    at += 8;
+    for (uint64_t i = 0; i < nauxv; i++, at += 16) {
+        ok = ok && stack_word(&sb, at, auxv[i][0]);
+        ok = ok && stack_word(&sb, at + 8, auxv[i][1]);
+    }
+    if (!ok)
+        return ERR(E2BIG);
+    *rsp = sp;
+    return 0;
+}
+
+/* Build the buffer's image in a fresh space and make it the calling
+ * thread's: the one place a thread's space changes after creation
+ * besides the HAL's install (threads/INVARIANTS.md). The frame the
+ * thread will enter ring 3 through is f: the syscall's frame at the
+ * stack top for an execve, a local of init's first thread. */
+static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
+{
+    struct thread *t = this_ccb()->current;
+    struct proc *p = t->proc;
+    struct exec_buf *b = buf();
+    if (p == NULL)
+        return ERR(EPERM);
+    const struct user_image *im = image_find(b->path);
+    if (im == NULL)
+        return ERR(ENOENT);
+    struct load L = { 0 };
+    L.S = space_create();
+    if (L.S == NULL)
+        return ERR(ENOMEM);
+    uint64_t r = elf_load(&L, im->start, (uint64_t)(im->end - im->start));
+    uint64_t rsp = 0;
+    if (r == 0)
+        r = build_stack(&L, b, argc, envc, &rsp);
+    if (r != 0) {
+        space_put(L.S);
+        return r;
+    }
+    /* The point of no return: the other threads leave, the old space
+     * goes, the frame is rewritten. */
+    proc_exec_sole_thread(p);
+    struct space *old = p->space;
+    p->space = L.S;
+    t->space = L.S;                                  /* installed on the return to ring 3 */
+    space_put(old);                                  /* evicts this CPU's lazy root; we stay in the kernel */
+    memset(f, 0, sizeof *f);
+    f->rip = L.entry;
+    f->rsp = rsp;
+    f->cs = USER_CS;
+    f->ss = USER_SS;
+    f->rflags = RFLAGS_USER;
+    proc_vfork_release(p);
+    return 0;
+}
+
+uint64_t sys_exec_image(uint64_t argc, uint64_t envc)
+{
+    return exec_into(argc, envc, user_frame(this_ccb()->current));
+}
+
+/* The kernel's exec for init: the buffer filled by the kernel with
+ * argv {name} and no environment, then the same path into the
+ * caller's frame f (a local: the thread is running on its stack, so
+ * the top is not free), which the caller enters ring 3 through
+ * (user_return_to). */
+uint64_t exec_image_kernel(const char *name, struct trap_frame *f)
+{
+    struct exec_buf *b = buf();
+    exec_begin();
+    uint64_t n = strlen(name) + 1;
+    if (n > EXEC_STR_MAX)
+        return ERR(E2BIG);
+    memcpy(b->path, name, n);
+    memcpy(b->pack, name, n);
+    b->off[0] = 0;
+    b->used = n;
+    return exec_into(1, 0, f);
+}

@@ -89,10 +89,20 @@ syscall/sysret entry, SMEP and SMAP with one user-access site in a
 fix-up table, a ring-3 exception ending its thread, and a thread's
 space installed lazily on its return to ring 3; the boot exercise
 runs two ring-3 threads that write, are refused a kernel pointer
-and an unmapped one, and end by exit and by a page fault. Next:
-item 11, processes
-(clone, exit and wait, a static ELF loader), then item 9's open work
-in parallel where it does not collide (see item 9).
+and an unmapped one, and end by exit and by a page fault. Processes
+are in (item 11, 2026-11-05): proc/proc.c and proc/exec.c, trusted,
+give thread groups with the parentage tree, clone (threads, fork by
+an eager copy, vfork), exit and exit_group, wait4, kill with fatal
+default signals, and execve of static ELF images embedded in the
+kernel; the dispatcher's proof grew to the seven calls that take a
+user pointer (write, exec's path, vectors and strings, wait4's
+status); init, pid 1, runs the exercise the harness checks. Open in
+item 11: the proofs over proc (references, the tree, no lost
+wakeup), file tables and the other shareable resources, signal
+handlers, and the FPU state across a switch (user programs are built
+general-registers-only until then). Next: item 12, the syscall
+surface for a static shell, with item 9's open work in parallel in
+its own worktrees (permissions in tlb.lean; DRF-for-TSO in model/).
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -621,6 +631,24 @@ CPUs make and destroy their spaces, populated or not, and `live`
 gates the abstraction. kva.lean stays the kernel half's module;
 folding it into the space module is a cleanup, not a goal.
 
+(10) DECIDED (2026-11-05): processes' shape. A group is an object
+the threads of it name; it holds the one reference to the space and
+the thread records borrow it (a thread's `space` equals its group's
+and changes only by exec). One adaptive lock for every group's
+fields, never held across a block; blocking is on a per-group wait
+channel over a sleep-queue lock with a permit, so wait4, vfork and an
+exec's wait for its siblings share one protocol and one proof
+obligation. Group-wide events (a fatal signal, exit_group, an exec by
+another thread) are flags each thread sees at its own next return to
+ring 3 and nowhere else: no thread is ever ended from outside, so
+every exit path is the thread's own and takes the same locks. The
+zombie is freed by the wait that collects it; children of a dead
+group go to init, and after init to nobody. Images are embedded
+until files exist; exec builds the whole image in a fresh space and
+only then takes it, so failure leaves the old image. The eager fork
+is a stopgap the copy-on-write work replaces without changing the
+syscall surface.
+
 (9) DECIDED (2026-11-05): user mode's shape. A thread's space is set
 once at creation and installed lazily: the HAL's return to ring 3
 (user_return_prepare, after sched_irq_exit, masked) loads it if the
@@ -1103,7 +1131,46 @@ needs them.
       than an inspection of user_entry.S.
   11  Processes. clone as the one primitive, thread groups, exit and
       wait with the parentage tree, exec via a static ELF loader, the
-      minimum of signals a libc needs.
+      minimum of signals a libc needs. DONE 2026-11-05 (decision 10):
+      proc/proc.c (trusted) is the thread group with its pid, its
+      live-thread count, its parent and children, one counted
+      reference to its space, the pending fatal signal and the
+      group-exit and exec flags, under one adaptive lock, with a wait
+      channel per group on a sleep-queue lock by the permit protocol;
+      clone makes a thread of the group (CLONE_THREAD) or a new group
+      sharing the space (CLONE_VM) or holding an eager copy of it
+      (vm/space.c, space_fork, until copy-on-write), vfork blocks the
+      parent until the child execs or exits; exit and exit_group,
+      wait4 (a pid or any, WNOHANG), kill with every signal fatal by
+      default and SIGCHLD ignored, getpid and gettid; the last thread
+      out makes the zombie, reparents the children to init and wakes
+      the parent; init is pid 1, started by the kernel. proc/exec.c
+      is the thread's exec buffer the dispatcher's sites fill, the
+      table of static ELF images user/images.S assembles into the
+      kernel (user/init.c, user/hello.c, built by user/Makefile as
+      Linux x86-64 executables), the loader (PT_LOAD into fresh
+      frames, W^X, the stack with argv, envp and the auxiliary
+      vector), and the switch: the group's other threads made to
+      leave, the old space dropped, the frame rewritten, nothing
+      changed on failure. syscall/dispatch.lean grew to the twelve
+      calls and the proof to the seven that take a user pointer
+      (sites_checked: write's range, exec's path, each vector word
+      and each string, wait4's status), with a pointer carried
+      across its block by pc range; the HAL's copies install the
+      calling thread's space around the site (a thread resumed after
+      a block inside a syscall may be on a CPU holding another root)
+      and a second site copies out. The exercise is init: fork and
+      exec with argv and envp, wait4 and the status, a thread by
+      clone, vfork and exec, kill and the signal status, exit_group
+      with a spinning thread, EFAULT for a kernel pointer, ECHILD at
+      the end; the harness checks every line. Owed: the proofs over
+      proc (the references, the tree, no lost wakeup on the channel:
+      proof backlog), the file descriptor table and the other
+      shareable resources (item 13), signal handlers and masks (item
+      12), the FPU and SSE state across a switch (item 12: user
+      programs are general-registers-only until then), copy-on-write
+      in place of the eager fork (item 9), and a loader for segments
+      that share a page with different permissions.
   12  The syscall surface for a static shell. ABI target decided
       (x86_64, a named Linux version, static musl first); about
       thirty calls, each checked by the differential harness against
@@ -1137,6 +1204,9 @@ over the mailbox's exchange and the acknowledgement count); the
 thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
 published and it is on no queue, wake list or turnstile chain);
-the dispatcher's proof extended over the copy primitive's body and
-the fix-up table (item 10 proves the check before the one opaque
-call); progress properties for the locks.
+the dispatcher's proof extended over the copy primitives' bodies and
+the fix-up table (items 10 and 11 prove the checks before the opaque
+calls); the process invariants over proc/proc.c (one reference per
+group to its space, the parentage tree, the wait channel's no lost
+wakeup: a permit protocol like the handoff's); progress properties
+for the locks.

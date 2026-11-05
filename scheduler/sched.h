@@ -51,6 +51,21 @@ struct space;
 struct thread *thread_create_user(const char *name, struct space *S, uint64_t rip, uint64_t rsp,
                                   uint64_t arg, uint64_t prio);
 
+/* A user thread of group P entering ring 3 through a copy of the
+ * frame f (clone: the parent's frame with the child's rax and rsp).
+ * The record's proc and space are set before it is runnable. Thread
+ * context. */
+struct proc;
+struct trap_frame;
+struct thread *thread_create_user_frame(const char *name, struct proc *P, struct space *S,
+                                        const struct trap_frame *f, uint64_t prio);
+
+/* A kernel thread of group P (its space S): init's first thread,
+ * which execs and enters ring 3 by itself. Any context that may
+ * create threads. */
+struct thread *thread_create_proc(const char *name, struct proc *P, struct space *S,
+                                  void (*entry)(void *), uint64_t prio);
+
 /* The stub wake (scheduler/INVARIANTS.md): BLOCKED -> WAKING, onto
  * CPU d's wake list, need-resched there (by IPI if d is another
  * CPU). False if t was not BLOCKED. Lock-free; from a stub or with

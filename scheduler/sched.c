@@ -38,6 +38,7 @@
 #include "arch/x86_64/hal/smp.h"
 #include "concurrency/corelock_prims.h"
 #include "arch/x86_64/hal/user.h"
+#include "arch/x86_64/hal/trap.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "vm/kstack.h"
 
@@ -119,30 +120,52 @@ static struct thread *thread_create_here(const char *name, void (*entry)(void *)
     return t;
 }
 
-/* A user thread's first act: into ring 3 with the start block's
- * values, the block returned first. */
+/* A user thread's first act: into ring 3 through the start block's
+ * frame, copied to this stack and the block returned first. */
 struct user_start {
-    uint64_t rip, rsp, arg;
+    _Alignas(16) struct trap_frame f;
 };
 
 static void user_thread_start(void *p)
 {
-    struct user_start s = *(struct user_start *)p;
+    _Alignas(16) struct trap_frame f = ((struct user_start *)p)->f;
     kfree(p);
-    user_enter(s.rip, s.rsp, s.arg);
+    user_return_to(&f);
+}
+
+struct thread *thread_create_user_frame(const char *name, struct proc *P, struct space *S,
+                                        const struct trap_frame *f, uint64_t prio)
+{
+    struct user_start *p = kmalloc(sizeof *p);
+    if (p == NULL)
+        panic("thread_create_user: out of memory");
+    p->f = *f;
+    struct thread *t = thread_new(name, user_thread_start, p, prio, 0);
+    t->space = S;                            /* attached once, here */
+    t->proc = P;
+    make_runnable_here(t);
+    return t;
 }
 
 struct thread *thread_create_user(const char *name, struct space *S, uint64_t rip, uint64_t rsp,
                                   uint64_t arg, uint64_t prio)
 {
-    struct user_start *p = kmalloc(sizeof *p);
-    if (p == NULL)
-        panic("thread_create_user: out of memory");
-    p->rip = rip;
-    p->rsp = rsp;
-    p->arg = arg;
-    struct thread *t = thread_new(name, user_thread_start, p, prio, 0);
-    t->space = S;                            /* attached once, here */
+    struct trap_frame f = { 0 };
+    f.rip = rip;
+    f.rsp = rsp;
+    f.rdi = arg;
+    f.cs = USER_CS;
+    f.ss = USER_SS;
+    f.rflags = RFLAGS_USER;
+    return thread_create_user_frame(name, NULL, S, &f, prio);
+}
+
+struct thread *thread_create_proc(const char *name, struct proc *P, struct space *S,
+                                  void (*entry)(void *), uint64_t prio)
+{
+    struct thread *t = thread_new(name, entry, NULL, prio, 0);
+    t->space = S;
+    t->proc = P;
     make_runnable_here(t);
     return t;
 }

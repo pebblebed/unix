@@ -28,6 +28,8 @@
 struct thread;
 struct turnstile;
 struct space;
+struct proc;
+struct exec_buf;
 #define THREAD_NONE ((struct thread *)0)
 
 struct thread {
@@ -62,10 +64,28 @@ struct thread {
     void *stack;                         /* this thread's kernel stack, KSTACK_SIZE from here
                                             (vm/kstack.h); NULL for idle */
     struct thread *reap_next;            /* the zombie list, then the cache (thread_alloc.c) */
-    struct space *space;                 /* the attached address space, set once at creation; NULL for
-                                            a kernel thread. Loaded by the HAL on every return to ring 3
-                                            (threads/INVARIANTS.md, "Attachment is explicit") */
+    struct space *space;                 /* the attached address space, set at creation and by exec;
+                                            NULL for a kernel thread. Loaded by the HAL on every return
+                                            to ring 3 (threads/INVARIANTS.md, "Attachment is explicit") */
+    struct proc *proc;                   /* the thread group (proc/proc.h); NULL for a kernel thread and
+                                            for the boot exercise's bare user threads */
+    struct thread *chan_next;            /* the list of a group's wait channel, under its sleepq lock */
+    struct exec_buf *exec;               /* this thread's exec buffer, a frame kept with the unit
+                                            (proc/exec.c); the dispatcher's sites fill it */
 };
+
+/* The exec buffer: the path and the packed argument and environment
+ * strings the dispatcher's copies deliver, with each string's offset
+ * (proc/exec.c). One frame. */
+#define EXEC_BUF_STR_MAX 256                  /* EXEC_STR_MAX, syscall/syscall.h */
+#define EXEC_BUF_SLOTS   64                   /* 2 * EXEC_ARGV_MAX */
+struct exec_buf {
+    char path[EXEC_BUF_STR_MAX];
+    uint16_t off[EXEC_BUF_SLOTS];
+    uint64_t used;
+    char pack[4096 - EXEC_BUF_STR_MAX - 2 * EXEC_BUF_SLOTS - 8];
+};
+_Static_assert(sizeof(struct exec_buf) == 4096, "an exec buffer is one frame");
 
 _Static_assert(sizeof(struct thread) % 128 == 0, "thread is whole lines");
 

@@ -26,8 +26,11 @@ memory objects exist (PLAN.md, "Frame ownership"), the tags are
 FRAME_OWNER_BOOT (held by the boot allocator for the instant before it
 frees the frame), FRAME_OWNER_SLAB (carved into objects by the slab),
 FRAME_OWNER_TEST, FRAME_OWNER_PT (a page table of the kernel virtual
-area, arch/x86_64/hal/mmu.c) and FRAME_OWNER_KSTACK (a page of a
-kernel stack, vm/kstack.c); in the proof's test program a
+area, arch/x86_64/hal/mmu.c), FRAME_OWNER_USER (a page of a user
+half: an image's, a stack's, a fork's copy; proc/), FRAME_OWNER_EXEC
+(a thread's exec buffer, threads/thread_alloc.c) and
+FRAME_OWNER_KSTACK (a page of a kernel stack, vm/kstack.c); in the
+proof's test program a
 tag is the thread id of the CPU holding the frame.
 
 Direct map: every physical page below PHYSMAP_MAX at phys_to_virt of

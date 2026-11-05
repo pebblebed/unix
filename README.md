@@ -165,18 +165,34 @@ Map of the source tree:
                          pop, and the section bound; printer
       runqueue.c         generated (runqueue_gen.lean); runqueue.h,
                          runqueue_prims.h
-   proc/                 clone, thread groups, exec and binfmts
+   proc/                 clone, thread groups, exec and binfmts.
+                         INVARIANTS.md: references counted, the
+                         parentage tree, exec atomic
+      proc.c             groups, clone (threads, fork by an eager copy,
+                         vfork), exit and exit_group, wait4, kill, the
+                         wait channel on a sleep-queue lock, init
+      exec.c             the thread's exec buffer the dispatcher's
+                         sites fill, the embedded image table, the
+                         static ELF loader, the switch to the new
+                         image; elf.h
    syscall/              dispatch, argument checking, Linux ABI target.
                          INVARIANTS.md: every user pointer checked
                          before use
-      dispatch.lean      the dispatcher (write, exit, ENOSYS), and the
-                         proof that the one call touching user memory
-                         is reached only with a bounded range inside
-                         the user half (item 10); dispatch_gen.lean
+      dispatch.lean      the dispatcher (write, execve, wait4, exit,
+                         exit_group, getpid, gettid, clone, fork,
+                         vfork, kill, ENOSYS), and the proof that each
+                         of the seven calls touching user memory is
+                         reached only with a bounded range inside the
+                         user half (items 10 and 11); dispatch_gen.lean
                          prints dispatch.c
       dispatch.c         generated; syscall.h (numbers, SYS_WRITE_MAX,
                          ERR), dispatch_prims.h (the trusted copy and
                          exit, implemented in arch/x86_64/hal/user.c)
+   user/                 the boot exercise's programs: static Linux
+                         x86-64 ELF executables (init.c, hello.c with
+                         crt0.S and sys.h) built by user/Makefile and
+                         assembled into the kernel by images.S until
+                         files exist (item 13)
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post

@@ -22,6 +22,9 @@ struct space;
 /* The vector field of a frame the syscall entry built: not a vector. */
 #define FRAME_SYSCALL 0x100
 
+/* RFLAGS for a fresh ring-3 context: IF and the reserved bit. */
+#define RFLAGS_USER 0x202
+
 /* Per CPU, after cpu_set_percpu_base: syscall/sysret on, the entry
  * point and the segment bases in their MSRs, the user GS base zero. */
 void syscall_init_cpu(void);
@@ -35,14 +38,28 @@ void tss_set_rsp0(uint64_t top);
 void user_enter(uint64_t rip, uint64_t rsp, uint64_t arg) __attribute__((noreturn));
 
 /* Called by the entry code, interrupts masked, with the frame it is
- * about to return to ring 3 through, after sched_irq_exit: the TSS's
- * rsp0 and the CCB's kstack_top become the current thread's stack
- * top, and the thread's space is loaded if this CPU has another
- * (threads/INVARIANTS.md, "Attachment is explicit"). */
+ * about to return to ring 3 through, after sched_irq_exit: first the
+ * group's pending exit, if any (proc/proc.h, proc_return_to_user,
+ * which then never returns); then the TSS's rsp0 and the CCB's
+ * kstack_top become the current thread's stack top, and the thread's
+ * space is loaded if this CPU has another (threads/INVARIANTS.md,
+ * "Attachment is explicit"). */
 void user_return_prepare(struct trap_frame *f);
 
-/* The syscall entry's C: rax = syscall_dispatch(rax, rdi, rsi, rdx),
- * the Linux x86_64 convention. Thread context, interrupts on. */
+/* Return to ring 3 through the frame f, which is on the current
+ * thread's kernel stack and 16-byte aligned: rsp becomes f, then the
+ * interrupt's return path. Thread context. Does not return. */
+void user_return_to(struct trap_frame *f) __attribute__((noreturn));
+
+/* The frame at the top of thread t's kernel stack: where an entry
+ * from ring 3 left it (every such entry lands at the top), and where
+ * exec builds the one it enters the new image through. */
+struct thread;
+struct trap_frame *user_frame(struct thread *t);
+
+/* The syscall entry's C: rax = syscall_dispatch(rax, rdi, rsi, rdx,
+ * r10, r8), the Linux x86_64 convention. Thread context, interrupts
+ * on. */
 void syscall_glue(struct trap_frame *f);
 
 /* Copy n bytes from the user range src to the kernel buffer dst
@@ -50,8 +67,16 @@ void syscall_glue(struct trap_frame *f);
  * not copied: 0, or the count left when the site faulted. The caller
  * has checked the range is inside the user half (the dispatcher's
  * proof); thread context, no core lock held, so the fault is the
- * thread's own (root INVARIANTS.md, "Kernel-mode faults"). */
+ * thread's own (root INVARIANTS.md, "Kernel-mode faults"). The copy
+ * runs with the calling thread's space installed on this CPU and
+ * preemption off: a thread that blocked or was preempted inside a
+ * syscall may resume on a CPU holding another root, and the user
+ * half it reaches must be its own. */
 uint64_t uaccess_copy_in(void *dst, const void *src, uint64_t n);
+
+/* The same the other way: n bytes from the kernel buffer src to the
+ * user range dst, through the second site. */
+uint64_t uaccess_copy_out(void *dst, const void *src, uint64_t n);
 
 /* A kernel-mode page fault below USER_TOP at a user-access site: move
  * the frame's rip to the site's landing and report true; false

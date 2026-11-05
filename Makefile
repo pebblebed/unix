@@ -57,7 +57,10 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/kstack.o \
         vm/space.o \
         vm/space_vm.o \
-        syscall/dispatch.o
+        syscall/dispatch.o \
+        proc/proc.o \
+        proc/exec.o \
+        user/images.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
@@ -95,6 +98,14 @@ vm/kva.c vm/space_vm.c: FORCE
 syscall/dispatch.c: FORCE
 	$(MAKE) -C syscall dispatch.c check
 
+# The user programs the kernel embeds (user/Makefile), rebuilt on
+# every make like the generated C.
+user/bin/init.elf user/bin/hello.elf: FORCE
+	$(MAKE) -C user
+
+user/images.o: user/images.S user/bin/init.elf user/bin/hello.elf
+	$(CC) $(ASFLAGS) $< -o $@
+
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d)
 
@@ -121,6 +132,7 @@ disasm: build/kernel.elf
 
 clean:
 	rm -rf build $(OBJS) $(OBJS:.o=.d)
+	$(MAKE) -C user clean
 
 FORCE:
 .PHONY: all run run-gui test disasm clean FORCE
