@@ -70,9 +70,15 @@ set, with the test program's CPUs switching spaces at random so the
 sets are dynamic and space_switch is matched to the model's join and
 load; the boot exercise maps a run of user pages, loads the space,
 unmaps the run as one shootdown while a member and sees the
-replacement frames through the same addresses); next stage C, the
-model's create and destroy steps and the destroy of a populated user
-half. 7b
+replacement frames through the same addresses); stage C is in
+(2026-11-04, tlb.lean's `live`, `create` and `destroy` with
+`destroy_clean`: a space whose set is empty has no pair of its
+subtree in any TLB, so its tables and frames are freed as they stand
+with no shootdown; space.lean's test program makes, uses and destroys
+its spaces, and the emitted space_destroy is the lock, the set's
+check and the two trusted frees; the boot exercise destroys the
+populated space and counts the frames back). Address spaces are in;
+item 9 keeps copy-on-write, memory objects and the TSO work open. 7b
 (inline the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -588,9 +594,18 @@ acknowledgements are the trusted flush primitive's, specified as for
 the kernel half. C: the model gains create and destroy steps (a root
 with no parent and an empty user half; a space with an empty set and
 no operation in flight has its whole subtree freed), and the emitted
-destroy unmaps a populated user half as one batch of top-level
-entries, walking the detached subtrees to free their table pages and
-frames after the shootdown. kva.lean stays the kernel half's module;
+destroy frees a populated user half. AMENDED (2026-11-04, stage C
+done): the destroy needs no batch and no shootdown. The machine
+proves it (`destroy_clean`): a CPU that leaves a space drops its
+non-global pairs at the root load, so a space with an empty set has
+no pair of its subtree in any TLB, and `destroy` frees the whole
+subtree as it stands. The emitted space_destroy is therefore the
+space's lock, the trusted check that the set is empty (a path the
+proof shows dead for a space destroyed by its last user) and the
+trusted walk that frees the tables and frames (the HAL's
+mmu_user_free), then the root and the object; the test program's
+CPUs make and destroy their spaces, populated or not, and `live`
+gates the abstraction. kva.lean stays the kernel half's module;
 folding it into the space module is a cleanup, not a goal.
 
 Page sizes. DECIDED (2026-11-03): the page sizes are the
@@ -1007,7 +1022,15 @@ needs them.
       the HAL's mmu_upte making the tables, the cross-call's
       snapshot of S's mask and the members' acks as one program step,
       join and load matched for the test program's switches, the
-      same headline for the run and the chain; stage C next).
+      same headline for the run and the chain; stage C DONE
+      2026-11-04: tlb.lean's `live`, `create` and `destroy`, with
+      `destroy_clean` showing an empty set needs no flush; the test
+      program creates and destroys its spaces and the emitted
+      space_destroy is the lock, the set's check and the trusted
+      frees, with the headline `destroy_clean_c` for the root, the
+      table and the run's frames). Open in this item: copy-on-write
+      and permission narrowing (unmaps to the model), memory
+      objects, and the TSO work it forces.
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal

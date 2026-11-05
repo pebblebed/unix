@@ -1238,13 +1238,15 @@ structure Abs (s : Sys n) (st : St KPage Unit (Fin n)) : Prop where
   status : st.status = statusOf s
   opsUser : ∀ S, st.ops (.user S) = none
   opsKern : OpsOK s (st.ops .kern)
+  /-- The one space exists throughout. -/
+  live : ∀ S, st.live S
 
 /-- The TLB machine's state for `s` with TLB contents `t`, no
 operation in flight. -/
 noncomputable def absOf (s : Sys n) (t : Fin n → Path → KPage → Prop) : St KPage Unit (Fin n) :=
   { split := 1, root := fun _ => .uroot, kroot := .kroot, mem := memOf s, cr3 := fun _ => (),
     joined := fun _ => none, tlb := t, cpuset := fun _ _ => True, status := statusOf s,
-    ops := fun _ => none }
+    ops := fun _ => none, live := fun _ => True }
 
 theorem absOf_abs (hno : ∀ c, phaseOf (s.cpu c) = 0) (t : Fin n → Path → KPage → Prop) : Abs s (absOf s t) where
   split := rfl
@@ -1257,17 +1259,19 @@ theorem absOf_abs (hno : ∀ c, phaseOf (s.cpu c) = 0) (t : Fin n → Path → K
   status := rfl
   opsUser := fun _ => rfl
   opsKern := Or.inl ⟨rfl, hno⟩
+  live := fun _ => trivial
 
 theorem inRec_init (f : Nat) : ¬ inRec (init n) f := fun ⟨_, h, _⟩ => by simp [init] at h
 
 /-- The machine's invariant holds of the initial program state with an
 empty TLB: the one table entry is the root's, every frame is free. -/
 theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ => False)) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro c p x h; exact absurd h id
   · intro c; trivial
   · intro c S' h; cases h
-  · intro S; rfl
+  · intro S c _; trivial
+  · intro S _; rfl
   · rfl
   · intro P i x hP hx
     cases P with
@@ -1303,11 +1307,12 @@ theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ => False)) := by
     | frame f => rfl
   · intro P i P' i' x hP hP'
     cases P <;> cases P' <;> simp [absOf, memOf, init] at hP hP' <;> simp [hP, hP']
-  · intro S P i hP; cases P <;> simp [absOf, memOf, init] at hP
+  · intro S _ P i hP; cases P <;> simp [absOf, memOf, init] at hP
   · intro P i hP; cases P <;> simp [absOf, memOf, init] at hP
-  · intro S S' _; rfl
-  · intro S; simp [absOf]
+  · intro S S' _ _ _; rfl
+  · intro S _; simp [absOf]
   · intro op h; simp [absOf] at h
+  · intro S op h; simp [absOf] at h
   · intro S op h; simp [absOf] at h
 
 /-! ### Stutters -/
@@ -1351,7 +1356,7 @@ theorem Abs.stutter {s s' : Sys n} {st : St KPage Unit (Fin n)} (hA : Abs s st)
     (hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c)) (hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c)) :
     Abs s' st :=
   ⟨hA.split, hA.root, hA.kroot, hA.mem.trans (memOf_same hpte).symm, hA.cr3, hA.joined, hA.cpuset,
-   hA.status.trans (statusOf_same hpte hopn hopf).symm, hA.opsUser, hA.opsKern.same hph hpa⟩
+   hA.status.trans (statusOf_same hpte hopn hopf).symm, hA.opsUser, hA.opsKern.same hph hpa, hA.live⟩
 
 theorem pathsOf_same {c c' : Cpu} (hid : c'.id = c.id) (hcl : clearedOf c' = clearedOf c) :
     pathsOf c' = pathsOf c := by simp [pathsOf, hid, hcl]
@@ -1696,11 +1701,11 @@ theorem map_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin n)} 
       fun ⟨_, j, hj, _⟩ => by rw [hop0] at hj; omega
     rw [hA.status]; simp only [statusOf, hnm, h2, ite_false]
   refine ⟨_, VM.Step.map () [1] (pg (s.cpu k).id ((s.cpu k).l "i")) .ktab (.frame (pg (s.cpu k).id ((s.cpu k).l "i")))
-            (parent_ktab hA _) ?_ hfree (fun h => by cases h), ?_⟩
+            (parent_ktab hA _) ?_ hfree (fun h => by cases h) (hA.live ()), ?_⟩
   · rw [hA.mem]; simp [memOf, hpte]
   step_simp hp progA_eq with [pteOf, opAt, opnRef, nextOf, kcpusRef, curOf, ownerOf, stateOf]
   simp only [he, hw]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsUser, ?_⟩
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsUser, ?_, hA.live⟩
   · rw [hA.mem]
     refine (memOf_map (pg (s.cpu k).id ((s.cpu k).l "i")) (pg_pos _ _) ?_).symm
     intro v; simp [Store.set_def]
@@ -1726,7 +1731,7 @@ theorem opset_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin n)
   have hopn := hk.unOpn (by omega)
   step_simp hp progA_eq with [pteOf, opAt, opnRef, nextOf, kcpusRef, curOf, ownerOf, stateOf]
   simp only [hf]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsUser, ?_⟩
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsUser, ?_, hA.live⟩
   · rw [hA.mem]; refine (memOf_same ?_).symm; intro v; simp [Store.set_def]
   · rw [hA.status]
     refine (statusOf_slot ((s.cpu k).l "i") (pg (s.cpu k).id ((s.cpu k).l "i")) (Nat.le_of_eq hopn) ?_ ?_ ?_).symm
@@ -1752,7 +1757,7 @@ theorem opgrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin n
   have hpte : s.g "pte" (pg (s.cpu k).id ((s.cpu k).l "i")) = pg (s.cpu k).id ((s.cpu k).l "i") :=
     (hk.unHi (by omega)).h _ (Nat.le_refl _) hi
   step_simp hp progA_eq with [pteOf, opAt, opnRef, nextOf, kcpusRef, curOf, ownerOf, stateOf]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsUser, ?_⟩
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsUser, ?_, hA.live⟩
   · rw [hA.mem]; refine (memOf_same ?_).symm; intro v; simp [Store.set_def]
   · rw [hA.status]
     refine (statusOf_grow ((s.cpu k).l "i") _ hopn hslot (pg_pos _ _) hpte ?_ ?_ ?_).symm
@@ -1803,11 +1808,11 @@ theorem unmap_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin n)
     all_goals (exfalso; unfold phaseOf at hph; simp only [hp, Nat.reduceLeDiff, and_self, ite_true] at hph
                split at hph <;> omega)
   refine ⟨_, VM.Step.unmap () [1] (pg (s.cpu k).id ((s.cpu k).l "i")) .ktab (.frame (pg (s.cpu k).id ((s.cpu k).l "i")))
-            (pathsOf (s.cpu k)) (parent_ktab hA _) ?_ hprev (fun h => by cases h), ?_⟩
+            (pathsOf (s.cpu k)) (parent_ktab hA _) ?_ hprev (fun h => by cases h) (hA.live ()), ?_⟩
   · rw [hA.mem]; simp [memOf, hpte, pg_pos]
   step_simp hp progA_eq with [pteOf, opAt, opnRef, nextOf, kcpusRef, curOf, ownerOf, stateOf]
   simp only [he]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_⟩
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_, hA.live⟩
   · rw [hA.mem]
     refine (memOf_unmap (pg (s.cpu k).id ((s.cpu k).l "i")) ?_).symm
     intro v; simp [Store.set_def]
@@ -1837,7 +1842,7 @@ theorem snapshot_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin
   all_goals try (exfalso; omega)
   refine ⟨_, VM.Step.snapshot .kern _ ho rfl, ?_⟩
   step_simp hp progA_eq with [pteOf, opAt, opnRef, nextOf, kcpusRef, curOf, ownerOf, stateOf]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_⟩
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_, hA.live⟩
   · rw [hA.mem]; refine (memOf_same ?_).symm; intro v; rfl
   · rw [hA.status]; refine (statusOf_same ?_ ?_ ?_).symm
     · intro v; rfl
@@ -1865,12 +1870,13 @@ theorem acks (st : St KPage Unit (Fin n)) (paths : List Path) (r : Fin n → Pro
     ∃ st', VM.Reach st st' ∧ st'.split = st.split ∧ st'.root = st.root ∧ st'.kroot = st.kroot ∧
       st'.mem = st.mem ∧ st'.cr3 = st.cr3 ∧ st'.joined = st.joined ∧ st'.cpuset = st.cpuset ∧
       st'.status = st.status ∧ (∀ S, st'.ops (.user S) = st.ops (.user S)) ∧
-      st'.ops .kern = some { paths := paths, phase := .flushing (fun c => r c ∧ c ∉ L) } := by
+      st'.ops .kern = some { paths := paths, phase := .flushing (fun c => r c ∧ c ∉ L) } ∧
+      st'.live = st.live := by
   intro L
   induction L generalizing st r with
   | nil =>
     intro _ _
-    refine ⟨st, VM.Reach.refl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, ?_⟩
+    refine ⟨st, VM.Reach.refl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, ?_, rfl⟩
     rw [hop]
     have : (fun c => r c ∧ c ∉ ([] : List (Fin n))) = r :=
       funext fun c => propext ⟨fun h => h.1, fun h => ⟨h, by simp⟩⟩
@@ -1888,11 +1894,11 @@ theorem acks (st : St KPage Unit (Fin n)) (paths : List Path) (r : Fin n → Pro
     have hs1 : VM.Step st st1 := VM.Step.ack .kern { paths := paths, phase := .flushing r } r c hop rfl hc
     have hop1 : st1.ops .kern = some { paths := paths, phase := .flushing (fun c' => r c' ∧ c' ≠ c) } := by
       simp [st1]
-    obtain ⟨st', hre, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ :=
+    obtain ⟨st', hre, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ :=
       ih st1 (fun c' => r c' ∧ c' ≠ c) hop1 hnd'
         (fun c' hc' => ⟨hr c' (List.mem_cons.2 (Or.inr hc')), fun e => hcL (e ▸ hc')⟩)
     refine ⟨st', reach_trans (VM.Reach.step VM.Reach.refl hs1) hre,
-            h1, h2, h3, h4, h5, h6, h7, h8, fun S => (h9 S).trans (by simp [st1]), ?_⟩
+            h1, h2, h3, h4, h5, h6, h7, h8, fun S => (h9 S).trans (by simp [st1]), ?_, h11⟩
     rw [h10]
     have hfun : (fun c' => (r c' ∧ c' ≠ c) ∧ c' ∉ L') = fun c' => r c' ∧ c' ∉ c :: L' := by
       funext c'
@@ -1915,13 +1921,13 @@ theorem flush_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin n)
   have hph : phaseOf (s.cpu k) = 2 := by simp [phaseOf, hp]
   rcases hA.opsKern.of_holder h k hhold with ⟨hw, -⟩ | ⟨hw, -⟩ | ⟨r, -, hr, ho⟩ | ⟨r, hw, -, -⟩
   all_goals try (exfalso; omega)
-  obtain ⟨st', hre, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ :=
+  obtain ⟨st', hre, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ :=
     acks st (pathsOf (s.cpu k)) r ho (List.finRange n) (List.nodup_finRange n) (fun c _ => hr c)
   refine ⟨st', hre, ?_⟩
   step_simp hp progA_eq with [pteOf, opAt, opnRef, nextOf, kcpusRef, curOf, ownerOf, stateOf]
   refine ⟨h1.trans hA.split, fun S => (congrFun h2 S).trans (hA.root S), h3.trans hA.kroot, ?_,
           fun c => (congrFun h5 c).trans (hA.cr3 c), fun c => (congrFun h6 c).trans (hA.joined c),
-          fun S c => by rw [h7]; exact hA.cpuset S c, ?_, fun S => (h9 S).trans (hA.opsUser S), ?_⟩
+          fun S c => by rw [h7]; exact hA.cpuset S c, ?_, fun S => (h9 S).trans (hA.opsUser S), ?_, ?_⟩
   · rw [h4, hA.mem]; refine (memOf_same ?_).symm; intro v; rfl
   · rw [h8, hA.status]; refine (statusOf_same ?_ ?_ ?_).symm
     · intro v; rfl
@@ -1931,6 +1937,7 @@ theorem flush_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin n)
     · simp [phaseOf, upd_same]
     · intro c' hc'; exact hc'.2 (List.mem_finRange c')
     · rw [h10]; simp only [upd_same]; congr 2; simp [pathsOf, clearedOf, hp]
+  · intro S; rw [h11]; exact hA.live S
 
 /-- pc 68, the record's clear: tlb.lean's `done`. -/
 theorem done_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin n)} (hA : Abs s st)
@@ -1941,7 +1948,7 @@ theorem done_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Unit (Fin n)}
   all_goals try (exfalso; omega)
   refine ⟨_, VM.Step.done .kern _ r ho rfl hr, ?_⟩
   step_simp hp progA_eq with [pteOf, opAt, opnRef, nextOf, kcpusRef, curOf, ownerOf, stateOf]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_⟩
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_, hA.live⟩
   · rw [hA.status, hA.mem]; refine memOf_done ?_; intro v; simp [Store.set_def]
   · rw [hA.status]
     refine (statusOf_done ?_ ?_).symm
@@ -1987,7 +1994,7 @@ inductive CReach : Sys n → St KPage Unit (Fin n) → Prop
 /-- `Abs` says nothing about the TLBs. -/
 theorem Abs.tlb {s : Sys n} {st : St KPage Unit (Fin n)} (hA : Abs s st) (t : Fin n → Path → KPage → Prop) :
     Abs s { st with tlb := t } :=
-  ⟨hA.split, hA.root, hA.kroot, hA.mem, hA.cr3, hA.joined, hA.cpuset, hA.status, hA.opsUser, hA.opsKern⟩
+  ⟨hA.split, hA.root, hA.kroot, hA.mem, hA.cr3, hA.joined, hA.cpuset, hA.status, hA.opsUser, hA.opsKern, hA.live⟩
 
 theorem phaseOf_init (c : Fin n) : phaseOf ((init n).cpu c) = 0 := by simp [phaseOf, init]
 
@@ -2128,10 +2135,10 @@ theorem Abs.congr {s s' : Sys n} {st : St KPage Unit (Fin n)}
   constructor
   · intro hA
     exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem, hA.cr3, hA.joined, hA.cpuset, hA.status.trans hst,
-           hA.opsUser, hA.opsKern.same (fun c => (hph c).symm) (fun c => (hpa c).symm)⟩
+           hA.opsUser, hA.opsKern.same (fun c => (hph c).symm) (fun c => (hpa c).symm), hA.live⟩
   · intro hA
     exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem.symm, hA.cr3, hA.joined, hA.cpuset,
-           hA.status.trans hst.symm, hA.opsUser, hA.opsKern.same hph hpa⟩
+           hA.status.trans hst.symm, hA.opsUser, hA.opsKern.same hph hpa, hA.live⟩
 
 theorem Abs.proj {s : Sys n} {st : St KPage Unit (Fin n)} : Abs (rmap.projS s) st ↔ Abs s st :=
   Abs.congr (fun v => by simp [RMap.projS, RMap.store, rmap]) (by simp [RMap.projS, RMap.store, rmap])

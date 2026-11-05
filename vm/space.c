@@ -2,11 +2,15 @@
 /* Address spaces as objects; vm/space.h. Trusted C: a space is a root
  * page from the frame allocator, its kernel half the kernel root's
  * top-level entries (mmu_root_init), its user half empty until the
- * emitted vm code maps into it (PLAN.md, item 9, stage B), and the CPU
- * set the HAL's space_switch keeps. vm/INVARIANTS.md, "Address
+ * emitted vm code maps into it, and the CPU set the HAL's space_switch
+ * keeps. space_create is tlb.lean's create (a root with no parent and
+ * an empty user half) and the map of the half's table, which the HAL
+ * makes lazily; the destroy is emitted (vm/space_vm.c, space_destroy)
+ * and calls the two trusted frees below. vm/INVARIANTS.md, "Address
  * spaces". */
 #include <stdint.h>
 #include "vm/space.h"
+#include "vm/space_prims.h"
 #include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/hal/mmu.h"
 #include "memory_management/page_alloc/frame.h"
@@ -36,12 +40,13 @@ struct space *space_create(void)
     return S;
 }
 
-void space_destroy(struct space *S)
+void space_half_free(struct space *S)
 {
-    if (S->root_frame == FRAME_NONE)
-        panic("space_destroy: the kernel space");
-    if (__atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE) != 0)
-        panic("space_destroy: a cpu has root %lx loaded", S->root);
+    mmu_user_free(frame_virt(S->root_frame));
+}
+
+void space_root_free(struct space *S)
+{
     pte_t *root = frame_virt(S->root_frame);
     uint64_t split = pt_index(USER_TOP, 3);
     for (uint64_t i = 0; i < split; i++)

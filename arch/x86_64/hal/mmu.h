@@ -67,6 +67,14 @@ void mmu_root_init(pte_t *root);
 struct space;
 pte_t *mmu_upte(struct space *S, uintptr_t va);
 
+/* Free a user half as it stands: every table page below the root's
+ * user entries (zeroed, then to the frame allocator) and every frame
+ * they map (to the allocator as is), the root's user entries zero
+ * after. The caller knows no CPU has the root loaded and nothing else
+ * walks it (vm/space_vm.c's destroy, under the space's lock, the set
+ * empty). Thread context. */
+void mmu_user_free(pte_t *root);
+
 /* --- Entries ------------------------------------------------------ */
 
 /* The leaf entry for a page of the kernel virtual area, making the

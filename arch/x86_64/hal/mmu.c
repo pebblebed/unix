@@ -152,6 +152,39 @@ pte_t *mmu_upte(struct space *S, uintptr_t va)
     return &pt[pt_index(va, 0)];
 }
 
+/* Free everything below a non-leaf entry's table at the given level
+ * (0: a page table, its entries leaves). */
+static void free_below(pte_t *table, unsigned level)
+{
+    for (unsigned i = 0; i < PT_ENTRIES; i++) {
+        pte_t v = table[i];
+        if (!(v & PTE_P))
+            continue;
+        struct frame *f = frame_at((v & PTE_ADDR) >> FRAME_SHIFT);
+        if (level > 0 && !(v & PTE_PS)) {
+            free_below(frame_virt(f), level - 1);
+            memset(frame_virt(f), 0, PAGE_SIZE);     /* a free page has no entries */
+        }
+        table[i] = 0;
+        frame_free(f);
+    }
+}
+
+void mmu_user_free(pte_t *root)
+{
+    uint64_t split = pt_index(USER_TOP, 3);
+    for (uint64_t i = 0; i < split; i++) {
+        pte_t v = root[i];
+        if (!(v & PTE_P))
+            continue;
+        struct frame *f = frame_at((v & PTE_ADDR) >> FRAME_SHIFT);
+        free_below(frame_virt(f), 2);
+        memset(frame_virt(f), 0, PAGE_SIZE);
+        root[i] = 0;
+        frame_free(f);
+    }
+}
+
 pte_t *mmu_kpte(uintptr_t va)
 {
     if (va < KVA_BASE || va >= KVA_BASE + KVA_SIZE || (va & (PAGE_SIZE - 1)) != 0)

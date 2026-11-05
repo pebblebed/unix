@@ -32,27 +32,30 @@ struct space {
     struct space_op op;         /* the in-flight record of the user half's one batch */
 };
 
-/* The user half's mappings: emitted from vm/space.lean (space.c).
- * space_map writes the entry of an unmapped page to name f, a
- * writable, user-accessible, non-executable data page; space_unmap_run
- * unmaps the n pages from va, each mapped, as one batch with one
- * shootdown of the space's set, and returns the frames as a chain
- * through frame->vnext, last page first, each in no TLB and no table
- * (space.lean, unmap_clean_c). Thread context: both take the space's
- * lock. */
+/* The user half's mappings and the destroy: emitted from
+ * vm/space.lean (space_vm.c). space_map writes the entry of an
+ * unmapped page to name f, a writable, user-accessible, non-executable
+ * data page; space_unmap_run unmaps the n pages from va, each mapped,
+ * as one batch with one shootdown of the space's set, and returns the
+ * frames as a chain through frame->vnext, last page first, each in no
+ * TLB and no table (space.lean, unmap_clean_c). space_destroy unmakes
+ * a space no CPU has loaded (its set is empty, which the caller
+ * guarantees by holding the last reference and which is checked):
+ * its user half's tables and the frames mapped in it, whatever is
+ * there, then the root and the object, with no shootdown, since a CPU
+ * that leaves a space drops its pairs (tlb.lean, destroy_clean;
+ * space.lean, destroy_clean_c). The frames of a space's user half are
+ * the space's: the destroy frees them. Thread context: all three take
+ * the space's lock. */
 void space_map(struct space *S, uintptr_t va, struct frame *f);
 struct frame *space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
+void space_destroy(struct space *S);
 
 /* A new space: a root whose kernel half is the kernel's and whose user
- * half is empty, in no CPU's set. NULL when memory is short. Thread
- * context. */
-struct space *space_create(void);
-
-/* Unmake a space no CPU has loaded (its set is empty) and whose user
- * half is empty again; tlb.lean's destroy step when it exists (PLAN.md,
- * item 9, stage C), the root page then in no TLB. Panics otherwise.
+ * half is empty, in no CPU's set (tlb.lean's create and the map of
+ * the half's table; space.c, trusted). NULL when memory is short.
  * Thread context. */
-void space_destroy(struct space *S);
+struct space *space_create(void);
 
 /* The one space until user spaces exist: the kernel tables hal/mmu.c
  * builds at boot. Defined there. */

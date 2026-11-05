@@ -21,6 +21,11 @@ kernel half is one page `kroot` shared by every space, whose top-level
 entries are fixed at boot and never written (the HAL loads a root
 whose kernel-half entries equal `kroot`'s). A path is the list of
 indices of a walk; its head decides which half it is in (`split`).
+Spaces are made and unmade: `live S` says `S` exists, `create` makes
+one on a free page (a root with no parent and no entries) and
+`destroy` unmakes one whose set is empty and whose user half has no
+operation in flight, freeing every page of its root's subtree at
+once. The kernel space is never unmade: its set is never empty.
 
 Each CPU has a generalized TLB: a set of (path, page) entries, leaf
 and paging-structure entries alike. The hardware fills it from the
@@ -49,11 +54,15 @@ in-flight operation, not yet flushed everywhere) or free.
 
 `inv_step`: `Inv` is preserved by every step. `free_uncached`: a free
 page is in no TLB. `free_unreferenced`: a free page is the target of
-no table entry. `done_frees`: the pages an operation detached become
+no table entry. `done_clean`: the pages an operation detached become
 free when it completes, hence (by the two above) are then reachable
 through no translation on any CPU and through no table. This is the
 TLB half of "no PTE or TLB reaches a frame without a reference holding
-it" (PLAN.md, "Frame ownership").
+it" (PLAN.md, "Frame ownership"). `destroy_clean`: the same for every
+page of an unmade space's subtree, with no flush: a CPU leaving a
+space drops its non-global pairs (`load`), so a space with an empty
+set has no pair of its subtree in any TLB, and its tables and frames
+can be freed as they stand.
 
 ## What the HAL owes (arch/x86_64/INVARIANTS.md)
 
@@ -110,6 +119,8 @@ structure St (Page Space Cpu : Type) where
   cpuset : Space → Cpu → Prop
   status : Page → Status Space
   ops    : Owner Space → Option (Op Cpu)
+  /-- The spaces that exist. -/
+  live   : Space → Prop
 
 variable {Page Space Cpu : Type}
 
@@ -428,6 +439,16 @@ theorem walk_congr (st' : St Page Space Cpu) (hm : st'.mem = st.mem) (hs : st'.s
     st'.walk S p = st.walk S p := by
   cases p <;> simp [walk, base, hm, hs, hr, hk]
 
+/-- The owner of a path in `S` is the kernel half or `S`'s own. -/
+theorem ownerOf_user_inj (S S' : Space) (p : Path) (h : st.ownerOf S p = .user S') : S' = S := by
+  cases p with
+  | nil => exact (Owner.user.inj h).symm
+  | cons i r =>
+    simp only [ownerOf] at h
+    split at h
+    · cases h
+    · exact (Owner.user.inj h).symm
+
 end St
 
 /-! ## Steps -/
@@ -440,7 +461,7 @@ inductive Step (st : St Page Space Cpu) : St Page Space Cpu → Prop
   | evict (c : Cpu) (p : Path) (x : Page) :
       Step st { st with tlb := fun c' p' x' => st.tlb c' p' x' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x) }
   /-- Switch, first half: the CPU publishes that it may hold `S'`'s entries. -/
-  | join (c : Cpu) (S' : Space) (h : st.joined c = none) :
+  | join (c : Cpu) (S' : Space) (h : st.joined c = none) (hl : st.live S') :
       Step st { st with joined := fun c' => if c' = c then some S' else st.joined c',
                         cpuset := fun S c' => st.cpuset S c' ∨ (S = S' ∧ c' = c) }
   /-- Switch, second half: the CPU loads the root it joined, which
@@ -453,7 +474,7 @@ inductive Step (st : St Page Space Cpu) : St Page Space Cpu → Prop
   /-- Software: map a free page at an empty entry below an existing parent. -/
   | map (S : Space) (q : Path) (j : Nat) (P x : Page)
         (hP : st.parent S q j = some P) (he : st.mem P j = none) (hx : st.status x = .free)
-        (_htop : q = [] → j < st.split) :
+        (_htop : q = [] → j < st.split) (hl : st.live S) :
       Step st { st with mem := fun pg i => if pg = P ∧ i = j then some x else st.mem pg i,
                         status := fun y => if y = x then .reachable else st.status y }
   /-- Software: clear an entry; its subtree is detached and owned by
@@ -464,7 +485,7 @@ inductive Step (st : St Page Space Cpu) : St Page Space Cpu → Prop
         (hP : st.parent S q j = some P) (he : st.mem P j = some t)
         (ho : (st.ops (st.ownerOf S (q ++ [j])) = none ∧ prev = []) ∨
               st.ops (st.ownerOf S (q ++ [j])) = some { paths := prev, phase := .written })
-        (_htop : q = [] → j < st.split) :
+        (_htop : q = [] → j < st.split) (hl : st.live S) :
       Step st { st with
         mem := fun pg i => if pg = P ∧ i = j then none else st.mem pg i,
         status := fun y => if inSub st.mem t y then .detached (st.ownerOf S (q ++ [j])) else st.status y,
@@ -490,6 +511,21 @@ inductive Step (st : St Page Space Cpu) : St Page Space Cpu → Prop
       Step st { st with ops := fun o' => if o' = o then none else st.ops o',
                         status := fun y => if st.status y = .detached o then .free else st.status y,
                         mem := fun pg i => if st.status pg = .detached o then none else st.mem pg i }
+  /-- Software: a new space on a free page, its root: no parent and no
+  entries (`freeNoParent`, `freeEmpty`), so its user half is empty. -/
+  | create (S : Space) (x : Page) (hl : ¬ st.live S) (hx : st.status x = .free) :
+      Step st { st with live := fun S' => S' = S ∨ st.live S',
+                        root := fun S' => if S' = S then x else st.root S',
+                        status := fun y => if y = x then .reachable else st.status y }
+  /-- Software: a space whose set is empty and whose user half has no
+  operation in flight is unmade: every page of its root's subtree is
+  free, with no entries (the trusted C frees the tables and frames as
+  they stand). No flush: no CPU holds a pair of the subtree
+  (`destroy_clean`). -/
+  | destroy (S : Space) (hl : st.live S) (hc : ∀ c, ¬ st.cpuset S c) (ho : st.ops (.user S) = none) :
+      Step st { st with live := fun S' => st.live S' ∧ S' ≠ S,
+                        status := fun y => if inSub st.mem (st.root S) y then .free else st.status y,
+                        mem := fun pg i => if inSub st.mem (st.root S) pg then none else st.mem pg i }
 
 /-- Reflexive-transitive closure. -/
 inductive Reach (st : St Page Space Cpu) : St Page Space Cpu → Prop
@@ -507,7 +543,9 @@ structure Inv (st : St Page Space Cpu) : Prop where
     ∃ o op, st.ops o = some op ∧ op.covers p ∧ st.pending o op c ∧ st.status x = .detached o
   member : ∀ c, st.cpuset (st.cr3 c) c
   joinedOK : ∀ c S', st.joined c = some S' → st.cpuset S' c
-  rootReach : ∀ S, st.status (st.root S) = .reachable
+  /-- A space with a member exists; so a CPU's loaded and joined spaces do. -/
+  setLive : ∀ S c, st.cpuset S c → st.live S
+  rootReach : ∀ S, st.live S → st.status (st.root S) = .reachable
   krootReach : st.status st.kroot = .reachable
   childReach : ∀ P i x, st.status P = .reachable → st.mem P i = some x → st.status x = .reachable
   childDet : ∀ P i x o, st.status P = .detached o → st.mem P i = some x → st.status x = .detached o
@@ -515,29 +553,36 @@ structure Inv (st : St Page Space Cpu) : Prop where
   freeNoParent : ∀ x, st.status x = .free → ∀ P i, st.mem P i ≠ some x
   freeEmpty : ∀ x, st.status x = .free → ∀ i, st.mem x i = none
   uniqParent : ∀ P i P' i' x, st.mem P i = some x → st.mem P' i' = some x → P = P' ∧ i = i'
-  rootNoParent : ∀ S P i, st.mem P i ≠ some (st.root S)
+  rootNoParent : ∀ S, st.live S → ∀ P i, st.mem P i ≠ some (st.root S)
   krootNoParent : ∀ P i, st.mem P i ≠ some st.kroot
-  rootInj : ∀ S S', st.root S = st.root S' → S = S'
-  rootNeKroot : ∀ S, st.root S ≠ st.kroot
+  rootInj : ∀ S S', st.live S → st.live S' → st.root S = st.root S' → S = S'
+  rootNeKroot : ∀ S, st.live S → st.root S ≠ st.kroot
   opKern : ∀ op, st.ops .kern = some op → ∀ p ∈ op.paths, ∃ i r, p = i :: r ∧ st.split ≤ i
   opUser : ∀ S op, st.ops (.user S) = some op → ∀ p ∈ op.paths, ∃ i r, p = i :: r ∧ i < st.split
+  /-- An operation on a user half is on an existing space. -/
+  opLive : ∀ S op, st.ops (.user S) = some op → st.live S
 
 namespace Inv
 variable {st : St Page Space Cpu} (I : Inv st)
 include I
 
-theorem base_noParent (S : Space) (i : Nat) (P : Page) (k : Nat) :
+theorem cr3_live (c : Cpu) : st.live (st.cr3 c) := I.setLive _ _ (I.member c)
+
+theorem joined_live (c : Cpu) (S : Space) (h : st.joined c = some S) : st.live S :=
+  I.setLive _ _ (I.joinedOK c S h)
+
+theorem base_noParent (S : Space) (hl : st.live S) (i : Nat) (P : Page) (k : Nat) :
     st.mem P k ≠ some (st.base S i) := by
   unfold St.base
   split
   · exact I.krootNoParent P k
-  · exact I.rootNoParent S P k
+  · exact I.rootNoParent S hl P k
 
-theorem base_reach (S : Space) (i : Nat) : st.status (st.base S i) = .reachable := by
+theorem base_reach (S : Space) (hl : st.live S) (i : Nat) : st.status (st.base S i) = .reachable := by
   unfold St.base
   split
   · exact I.krootReach
-  · exact I.rootReach S
+  · exact I.rootReach S hl
 
 theorem walkFrom_reach (pg : Page) (r : Path) (x : Page)
     (h : st.status pg = .reachable) (hw : walkFrom st.mem pg r = some x) :
@@ -550,11 +595,11 @@ theorem walkFrom_det (pg : Page) (r : Path) (x : Page) (o : Owner Space)
   walkFrom_closed st.mem (fun y => st.status y = .detached o)
     (fun P i x hP hm => I.childDet P i x o hP hm) pg r x h hw
 
-theorem walk_reach (S : Space) (p : Path) (x : Page) (h : st.walk S p = some x) :
+theorem walk_reach (S : Space) (hl : st.live S) (p : Path) (x : Page) (h : st.walk S p = some x) :
     st.status x = .reachable := by
   cases p with
   | nil => simp [St.walk] at h
-  | cons i r => exact I.walkFrom_reach _ _ _ (I.base_reach S i) h
+  | cons i r => exact I.walkFrom_reach _ _ _ (I.base_reach S hl i) h
 
 theorem op_cons (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op) (p : Path) (hp : p ∈ op.paths) :
     ∃ i r, p = i :: r := by
@@ -574,13 +619,13 @@ theorem tlb_cons (c : Cpu) (p : Path) (x : Page) (h : st.tlb c p x) : ∃ i r, p
       obtain ⟨t, ht⟩ := hpre
       simp at ht
 
-theorem base_inj (S S' : Space) (i i' : Nat) (h : st.base S i = st.base S' i')
-    (hi : ¬ st.split ≤ i) : S = S' ∧ ¬ st.split ≤ i' := by
+theorem base_inj (S S' : Space) (hl : st.live S) (hl' : st.live S') (i i' : Nat)
+    (h : st.base S i = st.base S' i') (hi : ¬ st.split ≤ i) : S = S' ∧ ¬ st.split ≤ i' := by
   unfold St.base at h
   rw [ite_eq_right hi] at h
   by_cases hi' : st.split ≤ i'
-  · rw [ite_eq_left hi'] at h; exact absurd h (I.rootNeKroot S)
-  · rw [ite_eq_right hi'] at h; exact ⟨I.rootInj S S' h, hi'⟩
+  · rw [ite_eq_left hi'] at h; exact absurd h (I.rootNeKroot S hl)
+  · rw [ite_eq_right hi'] at h; exact ⟨I.rootInj S S' hl hl' h, hi'⟩
 
 end Inv
 
@@ -608,10 +653,10 @@ theorem inv_evict (c : Cpu) (p : Path) (x : Page) :
   intro c' p' x' hx
   exact I.tlbOK c' p' x' hx.1
 
-theorem inv_join (c : Cpu) (S' : Space) (h : st.joined c = none) :
+theorem inv_join (c : Cpu) (S' : Space) (h : st.joined c = none) (hl : st.live S') :
     Inv { st with joined := fun c' => if c' = c then some S' else st.joined c',
                   cpuset := fun S c' => st.cpuset S c' ∨ (S = S' ∧ c' = c) } := by
-  refine { I with tlbOK := ?_, member := ?_, joinedOK := ?_ }
+  refine { I with tlbOK := ?_, member := ?_, joinedOK := ?_, setLive := ?_ }
   · intro c' p x hx
     rcases I.tlbOK c' p x hx with hw | ⟨o, op, ho, hpre, hpend, hdet⟩
     · exact Or.inl hw
@@ -632,13 +677,17 @@ theorem inv_join (c : Cpu) (S' : Space) (h : st.joined c = none) :
     by_cases hc : c' = c
     · subst hc; simp at hj; subst hj; exact Or.inr ⟨rfl, rfl⟩
     · simp [hc] at hj; exact Or.inl (I.joinedOK c' S'' hj)
+  · intro S c' hc'
+    rcases hc' with hc' | ⟨rfl, _⟩
+    · exact I.setLive S c' hc'
+    · exact hl
 
 theorem inv_load (c : Cpu) (S' : Space) (h : st.joined c = some S') :
     Inv { st with cr3 := fun c' => if c' = c then S' else st.cr3 c',
                   joined := fun c' => if c' = c then none else st.joined c',
                   tlb := fun c' p x => st.tlb c' p x ∧ (c' = c → st.isGlobal p),
                   cpuset := fun S c' => st.cpuset S c' ∧ ¬ (c' = c ∧ S = st.cr3 c ∧ S ≠ S') } := by
-  refine { I with tlbOK := ?_, member := ?_, joinedOK := ?_ }
+  refine { I with tlbOK := ?_, member := ?_, joinedOK := ?_, setLive := ?_ }
   · intro c' p x hx
     obtain ⟨hx, hg⟩ := hx
     rcases I.tlbOK c' p x hx with hw | ⟨o, op, ho, hpre, hpend, hdet⟩
@@ -683,13 +732,14 @@ theorem inv_load (c : Cpu) (S' : Space) (h : st.joined c = some S') :
     · subst hc; simp at hj
     · simp [hc] at hj
       exact ⟨I.joinedOK c' S'' hj, fun h' => hc h'.1⟩
+  · intro S c' hc'; exact I.setLive S c' hc'.1
 
 theorem inv_map (S : Space) (q : Path) (j : Nat) (P x : Page)
     (hP : st.parent S q j = some P) (he : st.mem P j = none) (hx : st.status x = .free)
-    (_htop : q = [] → j < st.split) :
+    (_htop : q = [] → j < st.split) (hl : st.live S) :
     Inv { st with mem := fun pg i => if pg = P ∧ i = j then some x else st.mem pg i,
                   status := fun y => if y = x then .reachable else st.status y } := by
-  have hPr : st.status P = .reachable := I.walkFrom_reach _ q P (I.base_reach S (hd q j)) hP
+  have hPr : st.status P = .reachable := I.walkFrom_reach _ q P (I.base_reach S hl (hd q j)) hP
   have hxP : x ≠ P := fun h => by rw [h, hPr] at hx; cases hx
   -- the new tables
   have hmem' : ∀ pg i y, (if pg = P ∧ i = j then some x else st.mem pg i) = some y →
@@ -710,11 +760,11 @@ theorem inv_map (S : Space) (q : Path) (j : Nat) (P x : Page)
   have hnotx : ∀ y s, st.status y = s → s ≠ .free → y ≠ x := by
     intro y s hs hne hyx; subst hyx; exact hne (hs ▸ hx)
   refine {
-    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK,
+    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
     rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
     freeNoParent := ?_, freeEmpty := ?_, uniqParent := ?_, rootNoParent := ?_,
     krootNoParent := ?_, rootInj := I.rootInj, rootNeKroot := I.rootNeKroot,
-    opKern := I.opKern, opUser := I.opUser }
+    opKern := I.opKern, opUser := I.opUser, opLive := I.opLive }
   · intro c p y hy
     rcases I.tlbOK c p y hy with hw | ⟨o, op, ho, hpre, hpend, hdet⟩
     · left
@@ -728,7 +778,7 @@ theorem inv_map (S : Space) (q : Path) (j : Nat) (P x : Page)
       simp only
       rw [hst y (hnotx y _ hdet (by simp))]
       exact hdet
-  · intro S'; simp only; split <;> simp [I.rootReach]
+  · intro S' hl'; simp only; split <;> simp [I.rootReach S' hl']
   · simp only; split <;> simp [I.krootReach]
   · intro P' i y hP' hy
     simp only at hP' hy ⊢
@@ -782,11 +832,11 @@ theorem inv_map (S : Space) (q : Path) (j : Nat) (P x : Page)
     · rcases hmem' P2 i2 y h2 with ⟨hP2, hi2, hyx⟩ | ⟨hc2, h2⟩
       · rw [hyx] at h1; exact absurd h1 (I.freeNoParent _ hx _ _)
       · exact I.uniqParent P1 i1 P2 i2 y h1 h2
-  · intro S' P' i hm
+  · intro S' hl' P' i hm
     simp only at hm
     rcases hmem' P' i _ hm with ⟨_, _, hxr⟩ | ⟨_, hm⟩
-    · rw [← hxr, I.rootReach] at hx; cases hx
-    · exact I.rootNoParent S' P' i hm
+    · rw [← hxr, I.rootReach S' hl'] at hx; cases hx
+    · exact I.rootNoParent S' hl' P' i hm
   · intro P' i hm
     simp only at hm
     rcases hmem' P' i _ hm with ⟨_, _, hxr⟩ | ⟨_, hm⟩
@@ -797,7 +847,7 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
     (hP : st.parent S q j = some P) (he : st.mem P j = some t)
     (ho : (st.ops (st.ownerOf S (q ++ [j])) = none ∧ prev = []) ∨
           st.ops (st.ownerOf S (q ++ [j])) = some { paths := prev, phase := .written })
-    (_htop : q = [] → j < st.split) :
+    (_htop : q = [] → j < st.split) (hl : st.live S) :
     Inv { st with
       mem := fun pg i => if pg = P ∧ i = j then none else st.mem pg i,
       status := fun y => if inSub st.mem t y then .detached (st.ownerOf S (q ++ [j])) else st.status y,
@@ -821,7 +871,7 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
     rcases ho with ⟨_, h0⟩ | h0
     · rw [h0] at hp; cases hp
     · exact I.opUser S' _ (hu ▸ h0) p hp
-  have hPr : st.status P = .reachable := I.walkFrom_reach _ q P (I.base_reach S (hd q j)) hP
+  have hPr : st.status P = .reachable := I.walkFrom_reach _ q P (I.base_reach S hl (hd q j)) hP
   have htr : st.status t = .reachable := I.childReach P j t hPr he
   have hsub_reach : ∀ y, inSub st.mem t y → st.status y = .reachable :=
     fun y ⟨r, hr⟩ => I.walkFrom_reach t r y htr hr
@@ -868,8 +918,8 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
     fun y hy => ite_eq_right hy
   have hdet_out : ∀ y o', st.status y = .detached o' → ¬ inSub st.mem t y := by
     intro y o' hy hin; rw [hsub_reach y hin] at hy; cases hy
-  have hroot_out : ∀ S', ¬ inSub st.mem t (st.root S') := by
-    intro S' hin; obtain ⟨z, k, hz⟩ := hsub_hasParent _ hin; exact I.rootNoParent S' z k hz
+  have hroot_out : ∀ S', st.live S' → ¬ inSub st.mem t (st.root S') := by
+    intro S' hl' hin; obtain ⟨z, k, hz⟩ := hsub_hasParent _ hin; exact I.rootNoParent S' hl' z k hz
   have hkroot_out : ¬ inSub st.mem t st.kroot := by
     intro hin; obtain ⟨z, k, hz⟩ := hsub_hasParent _ hin; exact I.krootNoParent z k hz
   have hops' : ∀ o' op',
@@ -880,11 +930,11 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
     · rw [ite_eq_left hc] at h; cases h; exact Or.inl ⟨hc, rfl⟩
     · rw [ite_eq_right hc] at h; exact Or.inr ⟨hc, h⟩
   refine {
-    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK,
+    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
     rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
     freeNoParent := ?_, freeEmpty := ?_, uniqParent := ?_, rootNoParent := ?_,
     krootNoParent := ?_, rootInj := I.rootInj, rootNeKroot := I.rootNeKroot,
-    opKern := ?_, opUser := ?_ }
+    opKern := ?_, opUser := ?_, opLive := ?_ }
   · intro c p y hy
     rcases I.tlbOK c p y hy with hw | ⟨o', op', ho', hpre, hpend, hdet⟩
     · cases p with
@@ -896,8 +946,8 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
           simp only [St.walk, St.base] at hw' ⊢
           exact hw'
         · right
-          obtain ⟨hb, hp1⟩ := walk_unique st.mem I.uniqParent _ _ (I.base_noParent _ _)
-            (I.base_noParent _ _) p1.length p1 q P rfl h1 hP
+          obtain ⟨hb, hp1⟩ := walk_unique st.mem I.uniqParent _ _ (I.base_noParent _ (I.cr3_live c) _)
+            (I.base_noParent _ hl _) p1.length p1 q P rfl h1 hP
           rw [hp1] at hp
           refine ⟨o, { paths := prev ++ [q ++ [j]], phase := .written }, ?_, ?_, ?_, ?_⟩
           · simp
@@ -909,7 +959,7 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
             · rw [ho_def, st.ownerOf_append_user S q j hk, membersWith_user]
               have hi : hd q j = i := hd_append_cons q j p2 i r hp.symm
               rw [hi] at hk hb
-              obtain ⟨hS, _⟩ := I.base_inj _ _ _ _ hb hk
+              obtain ⟨hS, _⟩ := I.base_inj _ _ (I.cr3_live c) hl _ _ hb hk
               rw [← hS]; exact I.member c
           · simp only; exact hst_in y ⟨p2, h2⟩
     · right
@@ -932,7 +982,7 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
       · refine ⟨o', op', ?_, hpre, hpend, ?_⟩
         · simp only; rw [ite_eq_right hne]; exact ho'
         · simp only; rw [hst_out y (hdet_out y o' hdet)]; exact hdet
-  · intro S'; simp only; rw [hst_out _ (hroot_out S')]; exact I.rootReach S'
+  · intro S' hl'; simp only; rw [hst_out _ (hroot_out S' hl')]; exact I.rootReach S' hl'
   · simp only; rw [hst_out _ hkroot_out]; exact I.krootReach
   · intro P' i y hP' hy
     simp only at hP' hy ⊢
@@ -986,7 +1036,7 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
   · intro P1 i1 P2 i2 y h1 h2
     simp only at h1 h2
     exact I.uniqParent P1 i1 P2 i2 y (hmem' _ _ _ h1).2 (hmem' _ _ _ h2).2
-  · intro S' P' i hm; simp only at hm; exact I.rootNoParent S' P' i (hmem' _ _ _ hm).2
+  · intro S' hl' P' i hm; simp only at hm; exact I.rootNoParent S' hl' P' i (hmem' _ _ _ hm).2
   · intro P' i hm; simp only at hm; exact I.krootNoParent P' i (hmem' _ _ _ hm).2
   · intro op' h p hp
     simp only at h
@@ -1014,12 +1064,17 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
         rw [ho_def, st.ownerOf_append_kern S q j (Nat.not_lt.mp hge)] at hk
         cases hk
     · exact I.opUser S' op' h p hp
+  · intro S' op' h
+    simp only at h
+    rcases hops' _ _ h with ⟨hk, _⟩ | ⟨_, h⟩
+    · rw [st.ownerOf_user_inj S S' _ (hk.trans ho_def).symm]; exact hl
+    · exact I.opLive S' op' h
 
 theorem inv_snapshot (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op)
     (hw : op.phase = .written) :
     Inv { st with ops := fun o' => if o' = o
                   then some { op with phase := .flushing (st.members o) } else st.ops o' } := by
-  refine { I with tlbOK := ?_, opKern := ?_, opUser := ?_ }
+  refine { I with tlbOK := ?_, opKern := ?_, opUser := ?_, opLive := ?_ }
   · intro c p x hx
     rcases I.tlbOK c p x hx with hw' | ⟨o', op', ho', hpre, hpend, hdet⟩
     · exact Or.inl hw'
@@ -1052,6 +1107,11 @@ theorem inv_snapshot (o : Owner Space) (op : Op Cpu) (h : st.ops o = some op)
       rw [hop]
       exact I.opUser S op (hoo ▸ h)
     · rw [ite_eq_right hoo] at h'; exact I.opUser S op' h'
+  · intro S op' h'
+    simp only at h'
+    by_cases hoo : Owner.user S = o
+    · exact I.opLive S op (hoo ▸ h)
+    · rw [ite_eq_right hoo] at h'; exact I.opLive S op' h'
 
 theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
     (h : st.ops o = some op) (hp : op.phase = .flushing r) (_hc : r c) :
@@ -1059,7 +1119,7 @@ theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
                   ops := fun o' => if o' = o
                     then some { op with phase := .flushing (fun c' => r c' ∧ c' ≠ c) }
                     else st.ops o' } := by
-  refine { I with tlbOK := ?_, opKern := ?_, opUser := ?_ }
+  refine { I with tlbOK := ?_, opKern := ?_, opUser := ?_, opLive := ?_ }
   · intro c' p x hx
     obtain ⟨hx, hnt⟩ := hx
     rcases I.tlbOK c' p x hx with hw' | ⟨o', op', ho', hpre, hpend, hdet⟩
@@ -1098,6 +1158,11 @@ theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
       rw [hop]
       exact I.opUser S op (hoo ▸ h)
     · rw [ite_eq_right hoo] at h'; exact I.opUser S op' h'
+  · intro S op' h'
+    simp only at h'
+    by_cases hoo : Owner.user S = o
+    · exact I.opLive S op (hoo ▸ h)
+    · rw [ite_eq_right hoo] at h'; exact I.opLive S op' h'
 
 theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
     (h : st.ops o = some op) (hp : op.phase = .flushing r) (hr : ∀ c, ¬ r c) :
@@ -1122,11 +1187,11 @@ theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
       (if st.status pg = .detached o then none else st.mem pg i) = st.mem pg i :=
     fun pg i hpg => ite_eq_right (hreach_not pg hpg)
   refine {
-    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK,
+    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
     rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
     freeNoParent := ?_, freeEmpty := ?_, uniqParent := ?_, rootNoParent := ?_,
     krootNoParent := ?_, rootInj := I.rootInj, rootNeKroot := I.rootNeKroot,
-    opKern := ?_, opUser := ?_ }
+    opKern := ?_, opUser := ?_, opLive := ?_ }
   · intro c p x hx
     rcases I.tlbOK c p x hx with hw | ⟨o', op', ho', hpre, hpend, hdet⟩
     · left
@@ -1135,7 +1200,7 @@ theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
       | cons i r =>
         simp only [St.walk, St.base] at hw ⊢
         exact walkFrom_agree st.mem _ (fun y => st.status y = .reachable) I.childReach hagree
-          _ _ _ (I.base_reach _ _) hw
+          _ _ _ (I.base_reach _ (I.cr3_live c) _) hw
     · right
       have hne : o' ≠ o := by
         intro hoo
@@ -1151,7 +1216,7 @@ theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
         have hxn : st.status x ≠ .detached o := by
           intro h'; rw [hdet] at h'; exact hne (Status.detached.inj h')
         rw [hst_not x hxn]; exact hdet
-  · intro S; simp only; rw [hst_not _ (hreach_not _ (I.rootReach S))]; exact I.rootReach S
+  · intro S hl; simp only; rw [hst_not _ (hreach_not _ (I.rootReach S hl))]; exact I.rootReach S hl
   · simp only; rw [hst_not _ (hreach_not _ I.krootReach)]; exact I.krootReach
   · intro P i y hP hy
     simp only at hP hy ⊢
@@ -1190,7 +1255,7 @@ theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
   · intro P1 i1 P2 i2 y h1 h2
     simp only at h1 h2
     exact I.uniqParent P1 i1 P2 i2 y (hmem' _ _ _ h1).2 (hmem' _ _ _ h2).2
-  · intro S P i hm; simp only at hm; exact I.rootNoParent S P i (hmem' _ _ _ hm).2
+  · intro S hl P i hm; simp only at hm; exact I.rootNoParent S hl P i (hmem' _ _ _ hm).2
   · intro P i hm; simp only at hm; exact I.krootNoParent P i (hmem' _ _ _ hm).2
   · intro op' h'
     simp only at h'
@@ -1202,6 +1267,249 @@ theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
     by_cases hoo : Owner.user S = o
     · rw [ite_eq_left hoo] at h'; cases h'
     · rw [ite_eq_right hoo] at h'; exact I.opUser S op' h'
+  · intro S op' h'
+    simp only at h'
+    by_cases hoo : Owner.user S = o
+    · rw [ite_eq_left hoo] at h'; cases h'
+    · rw [ite_eq_right hoo] at h'; exact I.opLive S op' h'
+
+theorem inv_create (S : Space) (x : Page) (hl : ¬ st.live S) (hx : st.status x = .free) :
+    Inv { st with live := fun S' => S' = S ∨ st.live S',
+                  root := fun S' => if S' = S then x else st.root S',
+                  status := fun y => if y = x then .reachable else st.status y } := by
+  have hst : ∀ y, y ≠ x → (if y = x then Status.reachable else st.status y) = st.status y :=
+    fun y hy => ite_eq_right hy
+  have hnotx : ∀ y s, st.status y = s → s ≠ .free → y ≠ x := by
+    intro y s hs hne hyx; subst hyx; exact hne (hs ▸ hx)
+  have hxcr : ∀ c, st.cr3 c ≠ S := fun c h => hl (h ▸ I.cr3_live c)
+  have hroot' : ∀ S', S' ≠ S → (if S' = S then x else st.root S') = st.root S' :=
+    fun S' h => ite_eq_right h
+  -- a walk in an existing space is unchanged: its root is
+  have hwalk : ∀ S' p, S' ≠ S →
+      St.walk { st with live := fun S' => S' = S ∨ st.live S',
+                        root := fun S' => if S' = S then x else st.root S',
+                        status := fun y => if y = x then .reachable else st.status y } S' p =
+      st.walk S' p := by
+    intro S' p hne
+    cases p <;> simp [St.walk, St.base, hroot' S' hne]
+  refine {
+    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := ?_,
+    rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
+    freeNoParent := ?_, freeEmpty := ?_, uniqParent := I.uniqParent, rootNoParent := ?_,
+    krootNoParent := I.krootNoParent, rootInj := ?_, rootNeKroot := ?_,
+    opKern := I.opKern, opUser := I.opUser, opLive := ?_ }
+  · intro c p y hy
+    rcases I.tlbOK c p y hy with hw | ⟨o, op, ho, hpre, hpend, hdet⟩
+    · left; exact (hwalk _ p (hxcr c)).trans hw
+    · right
+      refine ⟨o, op, ho, hpre, hpend, ?_⟩
+      simp only; rw [hst y (hnotx y _ hdet (by simp))]; exact hdet
+  · intro S' c hc; exact Or.inr (I.setLive S' c hc)
+  · intro S' hl'
+    simp only
+    by_cases h : S' = S
+    · rw [ite_eq_left h]; simp
+    · rw [ite_eq_right h]
+      rcases hl' with h' | hl'
+      · exact absurd h' h
+      · rw [hst _ (hnotx _ _ (I.rootReach S' hl') (by simp))]; exact I.rootReach S' hl'
+  · simp only; rw [hst _ (hnotx _ _ I.krootReach (by simp))]; exact I.krootReach
+  · intro P i y hP hy
+    simp only at hP hy ⊢
+    by_cases hyx : y = x
+    · rw [hyx]; simp
+    · rw [hst y hyx]
+      by_cases hPx : P = x
+      · rw [hPx, I.freeEmpty x hx i] at hy; cases hy
+      · rw [hst P hPx] at hP; exact I.childReach P i y hP hy
+  · intro P i y o hP hy
+    simp only at hP hy ⊢
+    have hPx : P ≠ x := by intro h; subst h; simp at hP
+    rw [hst P hPx] at hP
+    have := I.childDet P i y o hP hy
+    rw [hst y (hnotx y _ this (by simp))]; exact this
+  · intro P i y o hy hdet
+    simp only at hy hdet ⊢
+    have hyx : y ≠ x := by intro h; subst h; simp at hdet
+    rw [hst y hyx] at hdet
+    have := I.parentDet P i y o hy hdet
+    rw [hst P (hnotx P _ this (by simp))]; exact this
+  · intro y hy P i hm
+    simp only at hy hm
+    have hyx : y ≠ x := by intro h; subst h; simp at hy
+    rw [hst y hyx] at hy
+    exact I.freeNoParent y hy P i hm
+  · intro y hy i
+    simp only at hy ⊢
+    have hyx : y ≠ x := by intro h; subst h; simp at hy
+    rw [hst y hyx] at hy
+    exact I.freeEmpty y hy i
+  · intro S' hl' P i
+    simp only
+    by_cases h : S' = S
+    · rw [ite_eq_left h]; exact I.freeNoParent x hx P i
+    · rw [ite_eq_right h]
+      rcases hl' with h' | hl'
+      · exact absurd h' h
+      · exact I.rootNoParent S' hl' P i
+  · intro S1 S2 h1 h2 he
+    simp only at he
+    by_cases e1 : S1 = S
+    · by_cases e2 : S2 = S
+      · rw [e1, e2]
+      · rw [ite_eq_left e1, ite_eq_right e2] at he
+        rcases h2 with h2 | h2
+        · exact absurd h2 e2
+        · rw [he, I.rootReach S2 h2] at hx; cases hx
+    · rw [ite_eq_right e1] at he
+      by_cases e2 : S2 = S
+      · rw [ite_eq_left e2] at he
+        rcases h1 with h1 | h1
+        · exact absurd h1 e1
+        · rw [← he, I.rootReach S1 h1] at hx; cases hx
+      · rw [ite_eq_right e2] at he
+        rcases h1 with h1 | h1
+        · exact absurd h1 e1
+        rcases h2 with h2 | h2
+        · exact absurd h2 e2
+        exact I.rootInj S1 S2 h1 h2 he
+  · intro S' hl'
+    simp only
+    by_cases h : S' = S
+    · rw [ite_eq_left h]; intro hk; rw [hk, I.krootReach] at hx; cases hx
+    · rw [ite_eq_right h]
+      rcases hl' with h' | hl'
+      · exact absurd h' h
+      · exact I.rootNeKroot S' hl'
+  · intro S' op h; exact Or.inr (I.opLive S' op h)
+
+theorem inv_destroy (S : Space) (hl : st.live S) (hc : ∀ c, ¬ st.cpuset S c)
+    (ho : st.ops (.user S) = none) :
+    Inv { st with live := fun S' => st.live S' ∧ S' ≠ S,
+                  status := fun y => if inSub st.mem (st.root S) y then .free else st.status y,
+                  mem := fun pg i => if inSub st.mem (st.root S) pg then none else st.mem pg i } := by
+  generalize ht : st.root S = t
+  have htr : st.status t = .reachable := ht ▸ I.rootReach S hl
+  have htnp : ∀ P i, st.mem P i ≠ some t := fun P i => ht ▸ I.rootNoParent S hl P i
+  have hsub_reach : ∀ y, inSub st.mem t y → st.status y = .reachable :=
+    fun y ⟨r, hr⟩ => I.walkFrom_reach t r y htr hr
+  /- The subtree is closed under parents: a page of it other than the
+  root has its one parent in it, and the root has none. -/
+  have hsub_parent : ∀ y z k, inSub st.mem t y → st.mem z k = some y → inSub st.mem t z := by
+    intro y z k ⟨r, hr⟩ hz
+    rcases List.eq_nil_or_concat r with hr0 | ⟨r', k', hr'⟩
+    · subst hr0
+      simp [walkFrom] at hr
+      subst hr
+      exact absurd hz (htnp z k)
+    · subst hr'
+      simp only [List.concat_eq_append] at hr
+      rw [walkFrom_append] at hr
+      cases hw : walkFrom st.mem t r' with
+      | none => simp [hw] at hr
+      | some z' =>
+        simp [hw, walkFrom_single] at hr
+        obtain ⟨h1, _⟩ := I.uniqParent z k z' k' y hz hr
+        rw [h1]
+        exact ⟨r', hw⟩
+  have hclosed : ∀ P i x, ¬ inSub st.mem t P → st.mem P i = some x → ¬ inSub st.mem t x :=
+    fun P i x hP hm hx => hP (hsub_parent x P i hx hm)
+  have hnoParent_out : ∀ y, (∀ P i, st.mem P i ≠ some y) → inSub st.mem t y → y = t := by
+    intro y hnp ⟨r, hr⟩
+    cases r with
+    | nil => simp [walkFrom] at hr; exact hr.symm
+    | cons i r' =>
+      obtain ⟨z, k, hz⟩ := walkFrom_cons_parent st.mem t i r' y hr
+      exact absurd hz (hnp z k)
+  have hroot_out : ∀ S', st.live S' → S' ≠ S → ¬ inSub st.mem t (st.root S') := by
+    intro S' hl' hne hin
+    have := hnoParent_out _ (I.rootNoParent S' hl') hin
+    exact hne (I.rootInj S' S hl' hl (this.trans ht.symm))
+  have hkroot_out : ¬ inSub st.mem t st.kroot := by
+    intro hin
+    have := hnoParent_out _ I.krootNoParent hin
+    exact I.rootNeKroot S hl (ht.trans this.symm)
+  /- No CPU has the space loaded, so no CPU's walks start in the subtree. -/
+  have hbase_out : ∀ c i, ¬ inSub st.mem t (st.base (st.cr3 c) i) := by
+    intro c i
+    unfold St.base
+    split
+    · exact hkroot_out
+    · refine hroot_out _ (I.cr3_live c) ?_
+      intro h; exact hc c (h ▸ I.member c)
+  have hmem' : ∀ pg i y, (if inSub st.mem t pg then none else st.mem pg i) = some y →
+      ¬ inSub st.mem t pg ∧ st.mem pg i = some y := by
+    intro pg i y hy
+    by_cases hin : inSub st.mem t pg
+    · rw [ite_eq_left hin] at hy; cases hy
+    · rw [ite_eq_right hin] at hy; exact ⟨hin, hy⟩
+  have hst_out : ∀ y, ¬ inSub st.mem t y →
+      (if inSub st.mem t y then Status.free else st.status y) = st.status y :=
+    fun y hy => ite_eq_right hy
+  have hdet_out : ∀ y o', st.status y = .detached o' → ¬ inSub st.mem t y := by
+    intro y o' hy hin; rw [hsub_reach y hin] at hy; cases hy
+  have hagree : ∀ pg i, ¬ inSub st.mem t pg →
+      (if inSub st.mem t pg then none else st.mem pg i) = st.mem pg i :=
+    fun pg i h => ite_eq_right h
+  refine {
+    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := ?_,
+    rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
+    freeNoParent := ?_, freeEmpty := ?_, uniqParent := ?_, rootNoParent := ?_,
+    krootNoParent := ?_, rootInj := ?_, rootNeKroot := ?_,
+    opKern := I.opKern, opUser := I.opUser, opLive := ?_ }
+  · intro c p x hx
+    rcases I.tlbOK c p x hx with hw | ⟨o', op', ho', hpre, hpend, hdet⟩
+    · left
+      cases p with
+      | nil => simp [St.walk] at hw
+      | cons i r =>
+        simp only [St.walk, St.base] at hw ⊢
+        exact walkFrom_agree st.mem _ (fun y => ¬ inSub st.mem t y) hclosed hagree
+          _ _ _ (hbase_out c i) hw
+    · right
+      refine ⟨o', op', ho', hpre, hpend, ?_⟩
+      simp only; rw [hst_out x (hdet_out x o' hdet)]; exact hdet
+  · intro S' c hc'; exact ⟨I.setLive S' c hc', fun h => hc c (h ▸ hc')⟩
+  · intro S' ⟨hl', hne⟩; simp only; rw [hst_out _ (hroot_out S' hl' hne)]; exact I.rootReach S' hl'
+  · simp only; rw [hst_out _ hkroot_out]; exact I.krootReach
+  · intro P i y hP hy
+    simp only at hP hy ⊢
+    obtain ⟨hPo, hy⟩ := hmem' P i y hy
+    rw [hst_out P hPo] at hP
+    rw [hst_out y (hclosed P i y hPo hy)]
+    exact I.childReach P i y hP hy
+  · intro P i y o' hP hy
+    simp only at hP hy ⊢
+    obtain ⟨hPo, hy⟩ := hmem' P i y hy
+    rw [hst_out P hPo] at hP
+    rw [hst_out y (hclosed P i y hPo hy)]
+    exact I.childDet P i y o' hP hy
+  · intro P i y o' hy hdet
+    simp only at hy hdet ⊢
+    obtain ⟨hPo, hy⟩ := hmem' P i y hy
+    rw [hst_out y (hclosed P i y hPo hy)] at hdet
+    rw [hst_out P hPo]
+    exact I.parentDet P i y o' hy hdet
+  · intro y hy P i hm
+    simp only at hy hm
+    obtain ⟨hPo, hm⟩ := hmem' P i y hm
+    rw [hst_out y (hclosed P i y hPo hm)] at hy
+    exact I.freeNoParent y hy P i hm
+  · intro y hy i
+    simp only at hy ⊢
+    by_cases hin : inSub st.mem t y
+    · rw [ite_eq_left hin]
+    · rw [ite_eq_right hin]; rw [hst_out y hin] at hy; exact I.freeEmpty y hy i
+  · intro P1 i1 P2 i2 y h1 h2
+    simp only at h1 h2
+    exact I.uniqParent P1 i1 P2 i2 y (hmem' _ _ _ h1).2 (hmem' _ _ _ h2).2
+  · intro S' hl' P i hm; simp only at hm; exact I.rootNoParent S' hl'.1 P i (hmem' _ _ _ hm).2
+  · intro P i hm; simp only at hm; exact I.krootNoParent P i (hmem' _ _ _ hm).2
+  · intro S1 S2 h1 h2 he; exact I.rootInj S1 S2 h1.1 h2.1 he
+  · intro S' hl'; exact I.rootNeKroot S' hl'.1
+  · intro S' op h
+    refine ⟨I.opLive S' op h, ?_⟩
+    intro e; rw [e, ho] at h; cases h
 
 end Preservation
 
@@ -1211,13 +1519,15 @@ theorem inv_step {st st' : St Page Space Cpu} (h : Step st st') (I : Inv st) : I
   cases h with
   | fill c p x hd => exact inv_fill I c p x hd
   | evict c p x => exact inv_evict I c p x
-  | join c S' hj => exact inv_join I c S' hj
+  | join c S' hj hl => exact inv_join I c S' hj hl
   | load c S' hj => exact inv_load I c S' hj
-  | map S q j P x hP he hx htop => exact inv_map I S q j P x hP he hx htop
-  | unmap S q j P t prev hP he ho htop => exact inv_unmap I S q j P t prev hP he ho htop
+  | map S q j P x hP he hx htop hl => exact inv_map I S q j P x hP he hx htop hl
+  | unmap S q j P t prev hP he ho htop hl => exact inv_unmap I S q j P t prev hP he ho htop hl
   | snapshot o op h hw => exact inv_snapshot I o op h hw
   | ack o op r c h hp hc => exact inv_ack I o op r c h hp hc
   | done o op r h hp hr => exact inv_done I o op r h hp hr
+  | create S x hl hx => exact inv_create I S x hl hx
+  | destroy S hl hc ho => exact inv_destroy I S hl hc ho
 
 theorem inv_reach {st st' : St Page Space Cpu} (h : Reach st st') (I : Inv st) : Inv st' := by
   induction h with
@@ -1229,7 +1539,7 @@ theorem free_uncached {st : St Page Space Cpu} (I : Inv st) (x : Page)
     (hx : st.status x = .free) (c : Cpu) (p : Path) : ¬ st.tlb c p x := by
   intro h
   rcases I.tlbOK c p x h with hw | ⟨_, _, _, _, _, hdet⟩
-  · rw [I.walk_reach _ _ _ hw] at hx; cases hx
+  · rw [I.walk_reach _ (I.cr3_live c) _ _ hw] at hx; cases hx
   · rw [hdet] at hx; cases hx
 
 /-- An entry whose page is reachable is what the loaded tables say:
@@ -1263,6 +1573,24 @@ theorem done_clean {st : St Page Space Cpu} (I : Inv st) (o : Owner Space) (op :
     rw [ite_eq_left hy]
   exact ⟨hfree, fun c p => free_uncached I' y hfree c p, fun P i => I'.freeNoParent y hfree P i⟩
 
+/-- When a space is unmade, every page of its subtree (its root, its
+tables, its frames) is free, and so in no TLB on any CPU and in no
+table, with no flush having been done: an empty set is enough. -/
+theorem destroy_clean {st : St Page Space Cpu} (I : Inv st) (S : Space) (hl : st.live S)
+    (hc : ∀ c, ¬ st.cpuset S c) (ho : st.ops (.user S) = none)
+    (y : Page) (hy : inSub st.mem (st.root S) y) :
+    let st' : St Page Space Cpu :=
+      { st with live := fun S' => st.live S' ∧ S' ≠ S,
+                status := fun y => if inSub st.mem (st.root S) y then .free else st.status y,
+                mem := fun pg i => if inSub st.mem (st.root S) pg then none else st.mem pg i }
+    st'.status y = .free ∧ (∀ c p, ¬ st'.tlb c p y) ∧ (∀ P i, st'.mem P i ≠ some y) := by
+  intro st'
+  have I' : Inv st' := inv_destroy I S hl hc ho
+  have hfree : st'.status y = .free := by
+    show (if inSub st.mem (st.root S) y then Status.free else st.status y) = .free
+    rw [ite_eq_left hy]
+  exact ⟨hfree, fun c p => free_uncached I' y hfree c p, fun P i => I'.freeNoParent y hfree P i⟩
+
 /-- info: 'VM.inv_reach' depends on axioms: [propext, choice, Quot.sound] -/
 #guard_msgs in #print axioms inv_reach
 
@@ -1271,5 +1599,8 @@ theorem done_clean {st : St Page Space Cpu} (I : Inv st) (o : Owner Space) (op :
 
 /-- info: 'VM.done_clean' depends on axioms: [propext, choice, Quot.sound] -/
 #guard_msgs in #print axioms done_clean
+
+/-- info: 'VM.destroy_clean' depends on axioms: [propext, choice, Quot.sound] -/
+#guard_msgs in #print axioms destroy_clean
 
 end VM

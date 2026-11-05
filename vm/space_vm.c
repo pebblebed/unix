@@ -1,13 +1,15 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from vm/space.lean by `lake build space_gen`. Do not edit.
- * The Lean file holds the map and the batched unmap protocol of a
- * space's user half, the proof that each program step is a step of
- * the TLB machine of vm/tlb.lean with the space's CPU set as the
- * shootdown's members (so every frame of the chain space_unmap_run
- * returns is in no TLB and no table), and the printer that produced
- * this text. The lock is the space's adaptive lock through its
- * specification (concurrency/adaptive_spec.lean); the record is the
- * space's; the primitives are space_prims.h.
+ * The Lean file holds the map, the batched unmap protocol and the
+ * destroy of a space's user half, the proof that each program step is
+ * a step of the TLB machine of vm/tlb.lean with the space's CPU set as
+ * the shootdown's members (so every frame of the chain
+ * space_unmap_run returns is in no TLB and no table, and a destroyed
+ * space's tables and frames likewise, with no flush: its set is
+ * empty), and the printer that produced this text. The lock is the
+ * space's adaptive lock through its specification
+ * (concurrency/adaptive_spec.lean); the record is the space's; the
+ * primitives are space_prims.h.
  */
 #include <stdint.h>
 #include "vm/space.h"
@@ -18,6 +20,7 @@
 
 void space_map(struct space *S, uintptr_t va, struct frame *f);
 struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
+void space_destroy(struct space *S);
 
 void space_map(struct space *S, uintptr_t va, struct frame *f)
 {
@@ -73,4 +76,15 @@ struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n)
     S->op.n = 0;
     adaptive_release(l);
     return head;
+}
+
+void space_destroy(struct space *S)
+{
+    struct adaptive *l;
+    l = &S->lock;
+    adaptive_acquire(l);
+    space_destroy_check(S);
+    space_half_free(S);
+    adaptive_release(l);
+    space_root_free(S);
 }

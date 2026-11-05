@@ -82,8 +82,9 @@ ones (a full rebuild on 2026-11-01, seconds):
     scheduler/runqueue           10
     vm/kva                       35   (the Lang invariant's step theorem
                                        in four pc windows, the simulation)
-    vm/space                     50   (the same shape over a space's user
-                                       half, with the switch steps)
+    vm/space                     75   (the same shape over a space's user
+                                       half, with the switch steps and
+                                       the create and destroy)
     vm/tlb                       <1   (abstract machine, no decide)
     everything else together    <15
 
@@ -509,6 +510,19 @@ Build and boot
   field in place with `↓reduceIte`, which is instance-agnostic
   (vm/space.lean, the switch steps; the `KPage` type of vm/kva.lean
   derives no `DecidableEq` for the same reason).
+- A post-state a client module writes itself (a `let st1 := { st with
+  root := fun S' => if S' = S then ... }` to feed a machine step) has
+  the same instance problem the other way: on `Nat` the `if` picks
+  `instDecidableEqNat` and is not the step's term. Write the machine's
+  instance out, `@ite _ (S' = S) (Classical.propDecidable _) a b`
+  (vm/space.lean, `create_step`).
+- An `exact lemma rfl rfl (by ...)` whose `rfl`s should be fixed by
+  the expected type can be elaborated argument-first, so a `rfl` for
+  `c'.id = (s.cpu k).id` assigns `c' := s.cpu k` before the goal is
+  looked at and the next argument fails to unify. Use `refine lemma
+  ?_ ?_ ?_` and close the holes afterwards, or state the lemma's
+  conclusion on the record `{ s with cpu := upd s.cpu k c' }` so the
+  goal fixes `c'` (vm/space.lean, `liveOf_upd`, `sp_hl`).
 - `intro` unfolds a definition to find a binder, so a per-pc closer
   that `intro`s the clauses of a structure destroys any clause whose
   conclusion is a `def` of a `∀`; vm/kva.lean states its page

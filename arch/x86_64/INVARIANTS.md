@@ -208,12 +208,19 @@ establishes is taken as an axiom by everything that runs after it.
     masks equal to vm/space.lean's ghost sets (a CPU is in S's mask
     iff it has loaded S or is joining it), and the mask read by
     space_vm.c's flush is a read of that word with acquire after
-    MFENCE.
+    MFENCE. mmu_user_free walks the root's user entries and frees
+    every table page (zeroed first) and every leaf frame below them
+    to the frame allocator, zeroing each entry as it goes; it is
+    called with the space's set empty and under the space's lock, so
+    nothing walks or edits the tables meanwhile, and it is
+    vm/tlb.lean's `destroy` for the subtree below the root.
   vm/space.c: a space's root is a frame (owner FRAME_OWNER_PT) made a
-    root by mmu_root_init, so its kernel half is the kernel's;
-    space_destroy frees it only with the space's set empty, read with
-    acquire after every leaver's locked clear, and its user half's
-    entries zero, and zeroes it first.
+    root by mmu_root_init, so its kernel half is the kernel's and its
+    user half empty: tlb.lean's `create` and the `map` of the half's
+    one table (space_create). space_half_free is mmu_user_free on the
+    root; space_root_free, called after the lock's release, checks
+    the user half is empty, zeroes the root and frees it and the
+    object. Both are called by the emitted space_destroy alone.
   vm/space_prims.h, the trusted parts of a space's user half whose
     protocol is the emitted vm/space_vm.c. space_word(f) is
     frame_phys(f) | P | RW | US | NX and space_frame(x) is the frame
@@ -224,7 +231,11 @@ establishes is taken as an axiom by everything that runs after it.
     record and the chain links plain assignments under the space's
     lock. space_bad_map, space_bad_unmap and space_bad_run panic on
     paths the model proves dead for pages with one owner and batches
-    within SPACE_RUN_MAX. The space's lock is lock S of the model.
+    within SPACE_RUN_MAX; space_destroy_check panics on the kernel
+    space and on a space whose set, read with acquire after every
+    leaver's locked clear, is not empty, a path the model proves dead
+    for a space destroyed by its last user (its set is the HAL's
+    mask, above). The space's lock is lock S of the model.
   vm/kva_prims.h and vm/kva_table.c, the trusted parts of the kernel
     virtual area whose protocol is the emitted vm/kva.c. kva_word(f)
     is frame_phys(f) | P | RW | G | NX and kva_frame(x) is the frame

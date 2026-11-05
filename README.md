@@ -181,8 +181,10 @@ Map of the source tree:
                          kernel virtual area
       tlb.lean           the TLB machine and the shootdown protocol,
                          theory first (item 9): a page an unmap frees
-                         is in no TLB and no table; the specification
-                         kva.lean's steps are matched against
+                         is in no TLB and no table, and so is every
+                         page of a destroyed space, with no flush;
+                         the specification kva.lean's and space.lean's
+                         steps are matched against
       kva.lean           map and the batched unmap on the kernel
                          virtual area under the adaptive lock's
                          specification; every program step a step of
@@ -199,19 +201,22 @@ Map of the source tree:
                          frames with a guard page below each, cached;
                          trusted; kstack.h
       space.c            address spaces as objects: a root with the
-                         kernel half copied in, made, loaded and
-                         destroyed; trusted; space.h (the root, the CPU
-                         set, the lock and the in-flight record)
-      space.lean         map and the batched unmap on a space's user
-                         half under the space's lock, the shootdown
-                         over the space's set, which the test program
-                         changes by switching spaces; every program
-                         step a step of the TLB machine, so every frame
-                         of the chain space_unmap_run returns is in no
-                         TLB and no table; space_gen.lean prints
-                         space_vm.c
+                         kernel half copied in, made (the machine's
+                         create), and the two frees the emitted
+                         destroy calls; trusted; space.h (the root, the
+                         CPU set, the lock and the in-flight record)
+      space.lean         map, the batched unmap and the destroy of a
+                         space's user half under the space's lock, the
+                         shootdown over the space's set, which the test
+                         program changes by switching spaces, and the
+                         spaces made and unmade; every program step a
+                         step of the TLB machine, so every frame of
+                         the chain space_unmap_run returns is in no TLB
+                         and no table, and a destroyed space's root,
+                         table and frames likewise with no flush;
+                         space_gen.lean prints space_vm.c
       space_vm.c         generated; space_prims.h (the user entry
-                         encodings, trusted)
+                         encodings and the destroy's check, trusted)
       space.h            a space's root and CPU set, as the HAL keeps
                          them; the kernel space and kernel_cpus
    files/

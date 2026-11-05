@@ -24,6 +24,7 @@ def ctx : Ctx where
     | "opframe", .add (.mul (.var S) (.sym "SPACE_RUN_MAX" _)) (.var i) => some s!"{S}->op.frame[{i}]"
     | _, _ => none
   prim    := fun p => if p = "space_flush" then "xcall2(XCALL_TLB_FLUSH, va, n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE))"
+                      else if p = "space_destroy_check" ∨ p = "space_root_free" then s!"{p}(S)"
                       else s!"{p}()"
   cpu     := "cpu_id()"
   localType := fun x =>
@@ -52,18 +53,23 @@ def unmapRunFn : Fn :=
   { name := "space_unmap_run", params := "struct space *S, uintptr_t va, uint64_t n", paramNames := ["S", "va", "n"],
     body := unmapRun acquire release, retType := "struct frame *", retVal := some (.var "head"),
     extraLocals := ["l", "e", "f"] }
+def destroyFn : Fn :=
+  { name := "space_destroy", params := "struct space *S", paramNames := ["S"],
+    body := destroy acquire release, extraLocals := ["l"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from vm/space.lean by `lake build space_gen`. Do not edit.
- * The Lean file holds the map and the batched unmap protocol of a
- * space's user half, the proof that each program step is a step of
- * the TLB machine of vm/tlb.lean with the space's CPU set as the
- * shootdown's members (so every frame of the chain space_unmap_run
- * returns is in no TLB and no table), and the printer that produced
- * this text. The lock is the space's adaptive lock through its
- * specification (concurrency/adaptive_spec.lean); the record is the
- * space's; the primitives are space_prims.h.
+ * The Lean file holds the map, the batched unmap protocol and the
+ * destroy of a space's user half, the proof that each program step is
+ * a step of the TLB machine of vm/tlb.lean with the space's CPU set as
+ * the shootdown's members (so every frame of the chain
+ * space_unmap_run returns is in no TLB and no table, and a destroyed
+ * space's tables and frames likewise, with no flush: its set is
+ * empty), and the printer that produced this text. The lock is the
+ * space's adaptive lock through its specification
+ * (concurrency/adaptive_spec.lean); the record is the space's; the
+ * primitives are space_prims.h.
  */
 #include <stdint.h>
 #include \"vm/space.h\"
@@ -76,4 +82,4 @@ def header : String :=
 end VM.Space
 
 def main : IO Unit :=
-  IO.print (Model.emit VM.Space.ctx VM.Space.header [VM.Space.mapFn, VM.Space.unmapRunFn])
+  IO.print (Model.emit VM.Space.ctx VM.Space.header [VM.Space.mapFn, VM.Space.unmapRunFn, VM.Space.destroyFn])

@@ -7,18 +7,22 @@ import vm.tlb
 /-!
 # vm/space.lean
 
-Map and the batched unmap on a space's user half (PLAN.md, item 9,
-address spaces, stage B), as vm/space.c: `space_map(S, va, f)` writes
-the leaf entry of user page `va` of space `S` to name frame `f`;
-`space_unmap_run(S, va, n)` clears the entries of the `n` pages from
-`va`, one batch, runs the shootdown protocol of vm/tlb.lean once for
-the batch over the space's CPU set, and returns the frames as a chain,
-each of which is by then in no TLB and no table (`unmap_clean` below).
-Both run under the space's adaptive lock, through its specification
-(concurrency/adaptive_spec.lean). The protocol is vm/kva.lean's, with
-the owner the space's user half instead of the kernel half: the
-snapshot is the space's set, not every CPU, and the set changes as
-CPUs switch spaces, which the test program does.
+Map, the batched unmap and the destroy of a space's user half
+(PLAN.md, item 9, address spaces, stages B and C), as vm/space_vm.c:
+`space_map(S, va, f)` writes the leaf entry of user page `va` of
+space `S` to name frame `f`; `space_unmap_run(S, va, n)` clears the
+entries of the `n` pages from `va`, one batch, runs the shootdown
+protocol of vm/tlb.lean once for the batch over the space's CPU set,
+and returns the frames as a chain, each of which is by then in no TLB
+and no table (`unmap_clean` below); `space_destroy(S)` frees a
+space's user half as it stands, tables and frames, and then the space,
+with no flush at all: its set is empty, so no CPU holds a pair of it
+(`destroy_clean` below). All three run under the space's adaptive
+lock, through its specification (concurrency/adaptive_spec.lean). The
+protocol is vm/kva.lean's, with the owner the space's user half
+instead of the kernel half: the snapshot is the space's set, not every
+CPU, and the set changes as CPUs switch spaces, which the test program
+does; the spaces themselves come and go, which it does too.
 
 The words. `pte[e]` is the leaf entry `e` names (`pte_t *` in the C,
 `e[0]`): 0, or the frame it maps. A space's in-flight record is
@@ -30,6 +34,8 @@ and `joined[c]` are ghost words of the model alone: the space CPU `c`
 has loaded and the space it is joining (space + 1; 0 for none), what
 tlb.lean's `cr3` and `joined` are and what the HAL's `struct
 space::cpus` bitmask keeps (arch/x86_64/INVARIANTS.md, space_switch).
+`dead` is a ghost local: set when the CPU's space is destroyed, it
+and the pc say which spaces exist (`liveOf`), tlb.lean's `live`.
 
 The trusted primitives this module calls, each named by the call's
 text and modelled by the statement inside the call (arch/x86_64/
@@ -46,7 +52,13 @@ on every member, returning when each has acknowledged
 and tlb.lean's `snapshot` followed by every member's `ack`;
 `space_switch(T)` is the HAL's join then load (arch/x86_64/hal/mmu.c),
 three ghost stores to the program and tlb.lean's `join` and `load`;
-`space_bad_run` panics on a batch longer than the record.
+`space_bad_run` panics on a batch longer than the record;
+`S = space_create()` makes the space (vm/space.c), tlb.lean's `create`
+of its root and the `map` of its one table; `space_destroy_check(S)`
+panics unless the set is empty, a path the proof shows dead;
+`space_half_free(S)` frees the half's tables and frames as they stand,
+tlb.lean's `destroy`; `space_root_free(S)` frees the root and the
+object, nothing to the model.
 
 Two proofs, in the shape of kva.lean's. First, over the program with
 the lock's specification inlined: a run's frames are held by their
@@ -63,20 +75,27 @@ steps (`sim`): the entry write is `map`, each clear of the batch
 `unmap`, the cross-call `snapshot` then the members' `ack`s, the
 record's clear `done`, the switch's first store `join` and its second
 `load` (stutters when the CPU switches to the space it has loaded).
-tlb.lean's invariant therefore holds of every state the kernel and the
-hardware together can reach, the program is never asked for a step
-the machine forbids (`creachC_sim`), and `unmap_clean_c` reads off
+The create is tlb.lean's `create` then `map`, the destroy its
+`destroy`, whose preconditions the program's invariant discharges: the
+set is empty (this CPU has the kernel space loaded, no other ever
+loads this one) and no batch is in flight. tlb.lean's invariant
+therefore holds of every state the kernel and the hardware together
+can reach, the program is never asked for a step the machine forbids
+(`creachC_sim`), and `unmap_clean_c` and `destroy_clean_c` read off
 `free_uncached` and `free_unreferenced`: every frame of the chain
-`space_unmap_run` returns is in no CPU's TLB and in no table.
+`space_unmap_run` returns is in no CPU's TLB and in no table, and so
+are a destroyed space's root, table and frames, no flush having been
+done.
 
-The test program: CPU `c` owns space `c + 1` (space 0 is the kernel
-space, whose user half is empty) and a run of `K` pages of it, page
-and frame `c * K + 1 + j` for `j < K`; at random it maps the run page
-by page, unmaps it as one batch, or switches to its space or to the
-kernel space; `held` is the ghost flag that the run is unmapped. The
-abstraction reads the space of a page off its number, since the test
-gives each space its own pages; what the CPUs share is the TLB
-machine, through the sets.
+The test program: CPU `c` makes space `c + 1` (space 0 is the kernel
+space, whose user half is empty) and owns a run of `K` pages of it,
+page and frame `c * K + 1 + j` for `j < K`; at random it maps the run
+page by page, unmaps it as one batch, switches to its space or to the
+kernel space, or, with the kernel space loaded, destroys its space,
+mapped run or not, and halts; `held` is the ghost flag that the run is
+unmapped. The abstraction reads the space of a page off its number,
+since the test gives each space its own pages; what the CPUs share is
+the TLB machine, through the sets.
 
 Assumptions. As kva.lean's: the frame is unmapped at most at the one
 page the owner mapped it at; the entries, the record and the links are
@@ -170,20 +189,37 @@ def switchCall : Stmt :=
             (.seq (.store (cr3Of .cpu) (.var "T"))
                   (.store (joinedOf .cpu) (.lit 0)))))
 
+/-- `space_destroy(S)`: under the space's lock, the trusted check that
+the space's set is empty (the proof shows it is: `destroy_step`), then
+the trusted free of the user half's tables and frames as they stand,
+which to the model is tlb.lean's `destroy` (the ghost `dead` marks
+it); the lock released, the root frame and the object. No flush: the
+machine's `destroy_clean`. -/
+def destroy (acq rel : Stmt) : Stmt :=
+  .seq lockCall
+  (.seq (acquireCall acq)
+  (.seq (.prim "space_destroy_check")
+  (.seq (.call "space_half_free(S)" (.assign "dead" (.lit 1)))
+  (.seq (releaseCall rel)
+        (.prim "space_root_free")))))
+
 /-- Pages per CPU in the test program. -/
 def K : Nat := 4
 
-/-- What every CPU in the proof runs, forever: its space is `cpu + 1`,
-its run starts at page `cpu * K + 1` and its frames are its pages; it
-maps the run page by page, unmaps it as a batch, or switches to its
-space or to the kernel space. -/
+/-- What every CPU in the proof runs: it makes its space, `cpu + 1`
+(`space_create`, the machine's `create` and the `map` of the space's
+table); its run starts at page `cpu * K + 1` and its frames are its
+pages; then at random it maps the run page by page, unmaps it as a
+batch, switches to its space or to the kernel space, or, when it has
+the kernel space loaded, destroys its space, populated or not, and
+halts. -/
 def test (acq rel : Stmt) : Stmt :=
   .seq initCpu
   (.seq (.ghost (.assign "held" (.lit 1)))
   (.seq (.assign "run" (.add (.mul .cpu (.lit K)) (.lit 1)))
-  (.seq (.assign "S" (.add .cpu (.lit 1)))
-  (.«while» .tt
-    (.seq (.choose "op" (.lit 4))
+  (.seq (.call "S = space_create()" (.assign "S" (.add .cpu (.lit 1))))
+  (.«while» (.eq (.var "dead") (.lit 0))
+    (.seq (.choose "op" (.lit 5))
     (.ite (.eq (.var "op") (.lit 0))
       (.ite (.ne (.var "held") (.lit 0))
         (.seq (.assign "i" (.lit 0))
@@ -201,8 +237,12 @@ def test (acq rel : Stmt) : Stmt :=
           (.seq (.call "head = space_unmap_run(S, va, n)" (unmapRun acq rel))
                 (.ghost (.assign "held" (.lit 1))))))
           .skip)
-        (.seq (.ite (.eq (.var "op") (.lit 2)) (.assign "T" (.var "S")) (.assign "T" (.lit 0)))
-              switchCall))))))))
+        (.ite (.lt (.var "op") (.lit 4))
+          (.seq (.ite (.eq (.var "op") (.lit 2)) (.assign "T" (.var "S")) (.assign "T" (.lit 0)))
+                switchCall)
+          (.ite (.eq (.var "T") (.lit 0))
+            (.call "space_destroy(S)" (destroy acq rel))
+            .skip)))))))))
 
 /-- The program as the C has it, the real lock inlined. -/
 def progC : List Instr := compile (test acquire release) 0
@@ -216,8 +256,8 @@ theorem progA_eq : progA =
       .assign "held" (.lit 1),   -- 2
       .assign "run" (.add (.mul .cpu (.lit 4)) (.lit 1)),   -- 3
       .assign "S" (.add .cpu (.lit 1)),   -- 4
-      .br .tt 82,   -- 5
-      .choose "op" (.lit 4),   -- 6
+      .br (.eq (.var "dead") (.lit 0)) 99,   -- 5
+      .choose "op" (.lit 5),   -- 6
       .br (.eq (.var "op") (.lit 0)) 35,   -- 7
       .br (.ne (.var "held") (.lit 0)) 34,   -- 8
       .assign "i" (.lit 0),   -- 9
@@ -245,7 +285,7 @@ theorem progA_eq : progA =
       .jmp 10,   -- 31
       .assign "held" (.lit 0),   -- 32
       .jmp 34,   -- 33
-      .jmp 81,   -- 34
+      .jmp 98,   -- 34
       .br (.eq (.var "op") (.lit 1)) 74,   -- 35
       .br (.eq (.var "held") (.lit 0)) 73,   -- 36
       .assign "va" (.var "run"),   -- 37
@@ -284,25 +324,43 @@ theorem progA_eq : progA =
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 70
       .assign "held" (.lit 1),   -- 71
       .jmp 73,   -- 72
-      .jmp 81,   -- 73
-      .br (.eq (.var "op") (.lit 2)) 77,   -- 74
-      .assign "T" (.var "S"),   -- 75
-      .jmp 78,   -- 76
-      .assign "T" (.lit 0),   -- 77
-      .store (Ref.at "joined" .cpu) (.add (.var "T") (.lit 1)),   -- 78
-      .store (Ref.at "cr3" .cpu) (.var "T"),   -- 79
-      .store (Ref.at "joined" .cpu) (.lit 0),   -- 80
-      .jmp 5   -- 81
+      .jmp 98,   -- 73
+      .br (.lt (.var "op") (.lit 4)) 83,   -- 74
+      .br (.eq (.var "op") (.lit 2)) 78,   -- 75
+      .assign "T" (.var "S"),   -- 76
+      .jmp 79,   -- 77
+      .assign "T" (.lit 0),   -- 78
+      .store (Ref.at "joined" .cpu) (.add (.var "T") (.lit 1)),   -- 79
+      .store (Ref.at "cr3" .cpu) (.var "T"),   -- 80
+      .store (Ref.at "joined" .cpu) (.lit 0),   -- 81
+      .jmp 98,   -- 82
+      .br (.eq (.var "T") (.lit 0)) 98,   -- 83
+      .assign "l" (.var "S"),   -- 84
+      .assign "me" .cpu,   -- 85
+      .load "self" (Ref.at "current" (.var "me")),   -- 86
+      .br .tt 93,   -- 87
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 88
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 92,   -- 89
+      .jmp 93,   -- 90
+      .jmp 92,   -- 91
+      .jmp 87,   -- 92
+      .prim "space_destroy_check",   -- 93
+      .assign "dead" (.lit 1),   -- 94
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 95
+      .prim "space_root_free",   -- 96
+      .jmp 98,   -- 97
+      .jmp 5   -- 98
     ] := by
   decide
 
 /-! ## Roles by pc -/
 
 /-- This CPU's thread owns its space's lock: from a successful CAS to
-the release, in the map path and in the batch path. -/
+the release, in the map path, the batch path and the destroy. -/
 def holdsL (c : Cpu) : Prop :=
   (c.pc = 18 ∧ c.l "old" = 0) ∨ c.pc = 19 ∨ (22 ≤ c.pc ∧ c.pc ≤ 29) ∨
-  (c.pc = 47 ∧ c.l "old" = 0) ∨ c.pc = 48 ∨ (51 ≤ c.pc ∧ c.pc ≤ 70)
+  (c.pc = 47 ∧ c.l "old" = 0) ∨ c.pc = 48 ∨ (51 ≤ c.pc ∧ c.pc ≤ 70) ∨
+  (c.pc = 89 ∧ c.l "old" = 0) ∨ c.pc = 90 ∨ (93 ≤ c.pc ∧ c.pc ≤ 95)
 
 /-- A batch may be in flight on this CPU: the record may be nonempty.
 From the loop's head to the record's clear. -/
@@ -402,12 +460,12 @@ theorem Store.set_other (g : Store) (n : String) (i v : Nat) (n' : String) (h : 
 /-! ## The invariant -/
 
 structure CpuOK (g : Store) (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 82
-  dead : c.pc ≠ 20 ∧ c.pc ≠ 25 ∧ c.pc ≠ 26 ∧ c.pc ≠ 40 ∧ c.pc ≠ 41 ∧ c.pc ≠ 49 ∧ c.pc ≠ 57 ∧ c.pc ≠ 58
+  pcMax : c.pc ≤ 99
+  dead : c.pc ≠ 20 ∧ c.pc ≠ 25 ∧ c.pc ≠ 26 ∧ c.pc ≠ 40 ∧ c.pc ≠ 41 ∧ c.pc ≠ 49 ∧ c.pc ≠ 57 ∧ c.pc ≠ 58 ∧ c.pc ≠ 91
   cur : 1 ≤ c.pc → g "current" c.id = c.id + 1
-  me : ((15 ≤ c.pc ∧ c.pc ≤ 31) ∨ (44 ≤ c.pc ∧ c.pc ≤ 72)) → c.l "me" = c.id
-  self : ((16 ≤ c.pc ∧ c.pc ≤ 31) ∨ (45 ≤ c.pc ∧ c.pc ≤ 72)) → c.l "self" = c.id + 1
-  lS : ((14 ≤ c.pc ∧ c.pc ≤ 31) ∨ (43 ≤ c.pc ∧ c.pc ≤ 72)) → c.l "l" = c.id + 1
+  me : ((15 ≤ c.pc ∧ c.pc ≤ 31) ∨ (44 ≤ c.pc ∧ c.pc ≤ 72) ∨ (86 ≤ c.pc ∧ c.pc ≤ 97)) → c.l "me" = c.id
+  self : ((16 ≤ c.pc ∧ c.pc ≤ 31) ∨ (45 ≤ c.pc ∧ c.pc ≤ 72) ∨ (87 ≤ c.pc ∧ c.pc ≤ 97)) → c.l "self" = c.id + 1
+  lS : ((14 ≤ c.pc ∧ c.pc ≤ 31) ∨ (43 ≤ c.pc ∧ c.pc ≤ 72) ∨ (85 ≤ c.pc ∧ c.pc ≤ 97)) → c.l "l" = c.id + 1
   holds : holdsL c → g "owner" (c.id + 1) = c.id + 1
   run : 4 ≤ c.pc → c.l "run" = c.id * 4 + 1
   sp : 5 ≤ c.pc → c.l "S" = c.id + 1
@@ -424,11 +482,20 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   -- the ghost switch words: the loaded space is the kernel's or this
   -- CPU's own; the joined word is empty outside the switch's middle
   cr3Val : g "cr3" c.id = 0 ∨ g "cr3" c.id = c.id + 1
-  joined0 : ¬ (c.pc = 79 ∨ c.pc = 80) → g "joined" c.id = 0
-  joinedT : (c.pc = 79 ∨ c.pc = 80) → g "joined" c.id = c.l "T" + 1
-  tVal : (c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 80)) → c.l "T" = 0 ∨ c.l "T" = c.id + 1
-  tOwn : c.pc = 76 → c.l "T" = c.id + 1
-  cr3T : c.pc = 80 → g "cr3" c.id = c.l "T"
+  joined0 : ¬ (c.pc = 80 ∨ c.pc = 81) → g "joined" c.id = 0
+  joinedT : (c.pc = 80 ∨ c.pc = 81) → g "joined" c.id = c.l "T" + 1
+  tVal : (c.pc = 77 ∨ (79 ≤ c.pc ∧ c.pc ≤ 81)) → c.l "T" = 0 ∨ c.l "T" = c.id + 1
+  tOwn : c.pc = 77 → c.l "T" = c.id + 1
+  cr3T : c.pc = 81 → g "cr3" c.id = c.l "T"
+  /-- Outside the switch's middle the last target is the loaded space. -/
+  tCr3 : c.pc ≠ 77 → c.pc ≠ 79 → c.pc ≠ 80 → c.l "T" = g "cr3" c.id
+  -- the space's life: `dead` is set by the destroy (pc 94), after
+  -- which the CPU halts; the destroy runs with the kernel space loaded
+  dead0 : (c.pc ≤ 4 ∨ (6 ≤ c.pc ∧ c.pc ≤ 94)) → c.l "dead" = 0
+  dead1 : ((95 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 99) → c.l "dead" = 1
+  deadVal : c.l "dead" = 0 ∨ c.l "dead" = 1
+  deadCr3 : c.l "dead" = 1 → g "cr3" c.id = 0
+  desCr3 : (84 ≤ c.pc ∧ c.pc ≤ 97) → g "cr3" c.id = 0
   -- the record is empty outside the batch
   opnZero : ¬ (53 ≤ c.pc ∧ c.pc ≤ 69) → g "opn" (c.id + 1) = 0
   -- the map loop
@@ -532,6 +599,12 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   tVal := h.tVal
   tOwn := h.tOwn
   cr3T := fun hp => by rw [hcr3]; exact h.cr3T hp
+  tCr3 := fun h1 h2 h3 => by rw [hcr3]; exact h.tCr3 h1 h2 h3
+  dead0 := h.dead0
+  dead1 := h.dead1
+  deadVal := h.deadVal
+  deadCr3 := fun hd => by rw [hcr3]; exact h.deadCr3 hd
+  desCr3 := fun hp => by rw [hcr3]; exact h.desCr3 hp
   opnZero := fun hp => by rw [hopn]; exact h.opnZero hp
   mapHeld := h.mapHeld
   mapI := h.mapI
@@ -604,7 +677,8 @@ set_option hygiene false in
 predicates from its old clauses, the rest from the instruction. -/
 macro "sp_ok " hp:ident : tactic =>
   `(tactic| (have ⟨kpcMax, kdead, kcur, kme, kself, klS, kholds, krun, ksp, kheldInit, kheld3, kheldVal, kpteUnborn,
-                   kownM, kownC, kcr3Val, kjoined0, kjoinedT, ktVal, ktOwn, kcr3T, kopnZero,
+                   kownM, kownC, kcr3Val, kjoined0, kjoinedT, ktVal, ktOwn, kcr3T, ktCr3, kdead0, kdead1, kdeadVal,
+                   kdeadCr3, kdesCr3, kopnZero,
                    kmapHeld, kmapI, kmapI4, kmapI32, kmapLo, kmapHi, kmapLo', kmapHi', kmapVa, kmapF, kmapE, kmapX, kmapW,
                    kunHeld0, kunVa, kunN, kunI, kunI4, kunIEnd, kunLo, kunHi, kunLo', kunHi', kunAll, kunRec, kunRec',
                    kunOpn, kunOpn', kunChain, kunChain', kunHead0, kunHead, kunHead', kunE, kunX, kunF⟩ := hk
@@ -658,15 +732,15 @@ theorem Inv.cur0 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 0) : Inv
   · sp_ok hp
 
 set_option maxHeartbeats 1000000 in
-/-- The CAS on the space's lock word, at pc 17 and pc 46: if the lock
+/-- The CAS on the space's lock word, at pcs 17, 46 and 88: if the lock
 was free this CPU is the holder. -/
-theorem Inv.cas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 46) :
+theorem Inv.cas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 46 ∨ (s.cpu k).pc = 88) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hl := hk.lS (by omega)
   have hself := hk.self (by omega)
-  rcases hp with hp | hp
+  rcases hp with hp | hp | hp
   all_goals
     step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
     simp only [hl]
@@ -678,14 +752,20 @@ theorem Inv.cas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 17 ∨ (s
       refine Inv.local k _ _ h rfl (fun w i _ _ _ => rfl) ?_
       sp_ok hp
 
-/-- The release, at pc 29 and pc 70. After the batch's release the
+/-- The release, at pcs 29, 70 and 95. After the batch's release the
 whole run is empty. -/
-theorem Inv.release (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 29 ∨ (s.cpu k).pc = 70) :
+theorem Inv.release (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 29 ∨ (s.cpu k).pc = 70 ∨ (s.cpu k).pc = 95) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hl := hk.lS (by omega)
-  rcases hp with hp | hp
+  rcases hp with hp | hp | hp
+  · step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
+    simp only [hl]
+    refine Inv.local k _ _ h rfl (fun w i _ _ ho => by simp only [Store.set_def, ho, ite_false]) ?_
+    sp_ok hp
+  rotate_left
   · step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
     simp only [hl]
     refine Inv.local k _ _ h rfl (fun w i _ _ ho => by simp only [Store.set_def, ho, ite_false]) ?_
@@ -706,13 +786,14 @@ theorem Inv.mapDone (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 32) :
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   sp_close hp
 
-/-- pc 15 and pc 44: `self` is this CPU's thread, read through `me`. -/
-theorem Inv.loadSelf (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 15 ∨ (s.cpu k).pc = 44) :
+/-- pcs 15, 44 and 86: `self` is this CPU's thread, read through `me`. -/
+theorem Inv.loadSelf (k : Fin n) (v : Nat) (h : Inv s)
+    (hp : (s.cpu k).pc = 15 ∨ (s.cpu k).pc = 44 ∨ (s.cpu k).pc = 86) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hme := hk.me (by omega)
-  rcases hp with hp | hp
+  rcases hp with hp | hp | hp
   all_goals
     step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
     simp only [hme]
@@ -917,9 +998,10 @@ theorem Inv.opClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) :
       sp_frame c (simp only [Store.set_def, true_and]; split <;> first | rfl | (exfalso; omega))
   · simp only [Store.set_def, String.reduceEq, false_and, ite_false] at hv; exact h.pteCpu v hv
 
-/-- The switch's three ghost stores, pcs 78, 79 and 80: this CPU's own
+set_option maxHeartbeats 1000000 in
+/-- The switch's three ghost stores, pcs 79, 80 and 81: this CPU's own
 switch words. -/
-theorem Inv.switch (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 78 ∨ (s.cpu k).pc = 79 ∨ (s.cpu k).pc = 80) :
+theorem Inv.switch (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 79 ∨ (s.cpu k).pc = 80 ∨ (s.cpu k).pc = 81) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
@@ -954,7 +1036,9 @@ theorem inv_step_a (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : (s.cpu k
   · sp_local hp   -- pc 2
   · sp_local hp   -- pc 3
   · sp_local hp   -- pc 4
-  · sp_local hp   -- pc 5
+  · by_cases hc : (s.cpu k).l "dead" = 0   -- pc 5
+    · sp_branch hp hc
+    · sp_branch hp hc
   · sp_local hp   -- pc 6
   · by_cases hc : (s.cpu k).l "op" = 0   -- pc 7
     · sp_branch hp hc
@@ -1027,9 +1111,9 @@ theorem inv_step_c (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (
   · omega
   · sp_local hp   -- pc 42
   · sp_local hp   -- pc 43
-  · exact Inv.loadSelf k v h (Or.inr hp)   -- pc 44
+  · exact Inv.loadSelf k v h (Or.inr (Or.inl hp))   -- pc 44
   · sp_local hp   -- pc 45
-  · exact Inv.cas k v h (Or.inr hp)   -- pc 46
+  · exact Inv.cas k v h (Or.inr (Or.inl hp))   -- pc 46
   · by_cases hc : (s.cpu k).l "old" = 0   -- pc 47
     · sp_branch hp hc
     · sp_branch hp hc
@@ -1047,19 +1131,18 @@ theorem inv_step_c (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (
     · sp_branch hp hc
     · sp_branch hp hc
   · exact absurd hp hk.dead.2.2.2.2.2.2.1   -- pc 57
-  · exact absurd hp hk.dead.2.2.2.2.2.2.2   -- pc 58
+  · exact absurd hp hk.dead.2.2.2.2.2.2.2.1   -- pc 58
   · sp_local hp   -- pc 59
   · exact Inv.opSet k v h hp   -- pc 60
   · exact Inv.opGrow k v h hp   -- pc 61
   · omega
 
 set_option maxHeartbeats 2000000 in
-theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 62 ≤ (s.cpu k).pc) : Inv (step progA s k v) := by
+theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 62 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 83) :
+    Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
-  by_cases h82 : 82 ≤ (s.cpu k).pc
-  · step_halted progA progA_eq h (s.cpu k).pc
-  pc_cases (s.cpu k).pc : 62 .. 82 with hp
+  pc_cases (s.cpu k).pc : 62 .. 83 with hp
   · omega
   · exact Inv.storeClear k v h hp   -- pc 62
   · exact Inv.link k v h hp   -- pc 63
@@ -1069,20 +1152,53 @@ theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 62 ≤ (
   · sp_local hp   -- pc 67
   · sp_local hp   -- pc 68
   · exact Inv.opClear k v h hp   -- pc 69
-  · exact Inv.release k v h (Or.inr hp)   -- pc 70
+  · exact Inv.release k v h (Or.inr (Or.inl hp))   -- pc 70
   · sp_local hp   -- pc 71
   · sp_local hp   -- pc 72
   · sp_local hp   -- pc 73
-  · by_cases hc : (s.cpu k).l "op" = 2   -- pc 74
+  · by_cases hc : (s.cpu k).l "op" < 4   -- pc 74
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 75
+  · by_cases hc : (s.cpu k).l "op" = 2   -- pc 75
+    · sp_branch hp hc
+    · sp_branch hp hc
   · sp_local hp   -- pc 76
   · sp_local hp   -- pc 77
-  · exact Inv.switch k v h (Or.inl hp)   -- pc 78
-  · exact Inv.switch k v h (Or.inr (Or.inl hp))   -- pc 79
-  · exact Inv.switch k v h (Or.inr (Or.inr hp))   -- pc 80
-  · sp_local hp   -- pc 81
+  · sp_local hp   -- pc 78
+  · exact Inv.switch k v h (Or.inl hp)   -- pc 79
+  · exact Inv.switch k v h (Or.inr (Or.inl hp))   -- pc 80
+  · exact Inv.switch k v h (Or.inr (Or.inr hp))   -- pc 81
+  · sp_local hp   -- pc 82
+  · omega
+
+set_option maxHeartbeats 2000000 in
+theorem inv_step_e (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 83 ≤ (s.cpu k).pc) : Inv (step progA s k v) := by
+  have hk := h.cpu k
+  have hidk := h.ids k
+  by_cases h99 : 99 ≤ (s.cpu k).pc
+  · step_halted progA progA_eq h (s.cpu k).pc
+  pc_cases (s.cpu k).pc : 83 .. 99 with hp
+  · omega
+  · by_cases hc : (s.cpu k).l "T" = 0   -- pc 83
+    · sp_branch hp hc
+    · sp_branch hp hc
+  · sp_local hp   -- pc 84
+  · sp_local hp   -- pc 85
+  · exact Inv.loadSelf k v h (Or.inr (Or.inr hp))   -- pc 86
+  · sp_local hp   -- pc 87
+  · exact Inv.cas k v h (Or.inr (Or.inr hp))   -- pc 88
+  · by_cases hc : (s.cpu k).l "old" = 0   -- pc 89
+    · sp_branch hp hc
+    · sp_branch hp hc
+  · sp_local hp   -- pc 90
+  · exact absurd hp hk.dead.2.2.2.2.2.2.2.2   -- pc 91
+  · sp_local hp   -- pc 92
+  · sp_local hp   -- pc 93
+  · sp_local hp   -- pc 94
+  · exact Inv.release k v h (Or.inr (Or.inr hp))   -- pc 95
+  · sp_local hp   -- pc 96
+  · sp_local hp   -- pc 97
+  · sp_local hp   -- pc 98
   · omega
 
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA s k v) := by
@@ -1092,7 +1208,9 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA
   · exact inv_step_b s k v h (by omega) h2
   by_cases h3 : (s.cpu k).pc < 62
   · exact inv_step_c s k v h (by omega) h3
-  exact inv_step_d s k v h (by omega)
+  by_cases h4 : (s.cpu k).pc < 83
+  · exact inv_step_d s k v h (by omega) h4
+  exact inv_step_e s k v h (by omega)
 
 theorem inv_reach {s : Sys n} (h : Model.Reach progA (init n) s) : Inv s :=
   Model.Reach.inv inv_init (fun s k v hs => inv_step s k v hs) h
@@ -1164,29 +1282,60 @@ inductive KPage where
 classically, and the `if`s this file states must carry the same
 instance to be the machine's. -/
 
-/-- The tables: a space's root names its table at index 0; the table's
-entry `v` names the frame `pte[v]` when `v` is the space's page and
-there is one. -/
-def memOf (s : Sys n) : KPage → Nat → Option KPage
-  | .uroot S, i => if i = 0 then some (.utab S) else none
-  | .utab S, v => if spaceOf v = S ∧ s.g "pte" v ≠ 0 then some (.frame (s.g "pte" v)) else none
+/-- Space `S` exists: the kernel space always; a CPU's own space from
+its `space_create` (the step at pc 4) until its `space_half_free` (the
+step at pc 94) sets `dead`. -/
+def liveOf (s : Sys n) (S : Nat) : Prop :=
+  S = 0 ∨ ∃ c : Fin n, (s.cpu c).id + 1 = S ∧ 4 < (s.cpu c).pc ∧ (s.cpu c).l "dead" = 0
+
+theorem liveOf_congr {s s' : Sys n} (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
+    (hpc : ∀ c, 4 < (s'.cpu c).pc ↔ 4 < (s.cpu c).pc) (hdead : ∀ c, (s'.cpu c).l "dead" = (s.cpu c).l "dead")
+    (S : Nat) : liveOf s' S ↔ liveOf s S := by simp [liveOf, hid, hpc, hdead]
+
+/-- A step by `k` that keeps its id, its side of pc 4 and its `dead`
+changes no space's existence. -/
+theorem liveOf_upd {s : Sys n} {g' : Store} {k : Fin n} {c' : Cpu}
+    (hid : c'.id = (s.cpu k).id) (hpc : 4 < c'.pc ↔ 4 < (s.cpu k).pc) (hdead : c'.l "dead" = (s.cpu k).l "dead")
+    (S : Nat) : liveOf { s with g := g', cpu := upd s.cpu k c' } S ↔ liveOf s S := by
+  refine liveOf_congr (fun c => ?_) (fun c => ?_) (fun c => ?_) S <;> simp only <;> by_cases hck : c = k
+  all_goals first | (subst hck; simp [upd_same, hid, hpc, hdead]) | simp [upd_ne _ _ _ _ hck]
+
+set_option hygiene false in
+/-- Which spaces exist after a plain step by `k`: the same. -/
+macro "sp_hl " hp:ident : tactic =>
+  `(tactic| ((try intro S)
+             refine liveOf_upd ?_ ?_ ?_ _
+             · rfl
+             · (try split) <;> simp [$hp:ident]
+             · simp [upd_apply]))
+
+/-- The tables: an existing space's root names its table at index 0;
+the table's entry `v` names the frame `pte[v]` when `v` is the space's
+page and there is one. A space that does not exist has no table and
+its root no entries. -/
+noncomputable def memOf (s : Sys n) : KPage → Nat → Option KPage
+  | .uroot S, i => if i = 0 ∧ liveOf s S then some (.utab S) else none
+  | .utab S, v => if liveOf s S ∧ spaceOf v = S ∧ s.g "pte" v ≠ 0 then some (.frame (s.g "pte" v)) else none
   | _, _ => none
 
-/-- `pte[v] = f` for some entry: `f` is reachable. -/
-def mappedIn (s : Sys n) (f : Nat) : Prop := f ≠ 0 ∧ ∃ v, s.g "pte" v = f
+/-- `pte[v] = f` for some entry of an existing space: `f` is reachable. -/
+def mappedIn (s : Sys n) (f : Nat) : Prop := f ≠ 0 ∧ ∃ v, liveOf s (spaceOf v) ∧ s.g "pte" v = f
 
 /-- The record of the frame's space names it (a slot below the count
 and below the record's capacity). -/
 def inRec (s : Sys n) (f : Nat) : Prop :=
   ∃ i, i < s.g "opn" (spaceOf f) ∧ i < 16 ∧ s.g "opframe" (spaceOf f * 16 + i) = f
 
-/-- The status: reachable when some entry names the frame, detached by
-its space's user half when the space's record does and no entry, free
-otherwise. -/
+/-- The status: a frame is reachable when some entry names it, detached
+by its space's user half when the space's record does and no entry,
+free otherwise; a space's root and table are reachable while the space
+exists and free after. -/
 noncomputable def statusOf (s : Sys n) : KPage → Status Nat
   | .frame f => if mappedIn s f then .reachable
                 else if f ≠ 0 ∧ inRec s f then .detached (.user (spaceOf f)) else .free
-  | _ => .reachable
+  | .uroot S => if liveOf s S then .reachable else .free
+  | .utab S => if liveOf s S then .reachable else .free
+  | .kroot => .reachable
 
 /-- The space CPU `c` is joining, off its ghost word: none when the
 word is empty or names the space it has loaded (the switch's second
@@ -1232,6 +1381,7 @@ structure Abs (s : Sys n) (st : St KPage Nat (Fin n)) : Prop where
   opsKern : st.ops .kern = none
   opsUser : ∀ c : Fin n, OpsOK (s.cpu c) (st.ops (.user ((s.cpu c).id + 1)))
   opsOther : ∀ S, (∀ c : Fin n, S ≠ (s.cpu c).id + 1) → st.ops (.user S) = none
+  live : ∀ S, st.live S ↔ liveOf s S
 
 /-- The TLB machine's state for `s` with TLB contents `t`, no
 operation in flight. -/
@@ -1239,7 +1389,7 @@ noncomputable def absOf (s : Sys n) (t : Fin n → Path → KPage → Prop) : St
   { split := 1, root := fun S => .uroot S, kroot := .kroot, mem := memOf s, cr3 := fun c => s.g "cr3" c.val,
     joined := fun c => joinedSp s c, tlb := t,
     cpuset := fun S c => s.g "cr3" c.val = S ∨ joinedSp s c = some S,
-    status := statusOf s, ops := fun _ => none }
+    status := statusOf s, ops := fun _ => none, live := liveOf s }
 
 theorem absOf_abs (hno : ∀ c, phaseOf (s.cpu c) = 0) (t : Fin n → Path → KPage → Prop) : Abs s (absOf s t) where
   split := rfl
@@ -1253,83 +1403,112 @@ theorem absOf_abs (hno : ∀ c, phaseOf (s.cpu c) = 0) (t : Fin n → Path → K
   opsKern := rfl
   opsUser := fun c => Or.inl ⟨rfl, hno c⟩
   opsOther := fun _ _ => rfl
+  live := fun _ => Iff.rfl
 
 theorem inRec_init (f : Nat) : ¬ inRec (init n) f := fun ⟨_, h, _, _⟩ => by simp [init] at h
 
+/-- Initially the kernel space alone exists. -/
+theorem liveOf_init (S : Nat) : liveOf (init n) S ↔ S = 0 := by simp [liveOf, init]
+
 /-- The machine's invariant holds of the initial program state with an
-empty TLB: every space's root names its empty table, every CPU has the
-kernel space loaded, every frame is free. -/
+empty TLB: the kernel space exists, its root naming its empty table,
+every other root and table is free, every CPU has the kernel space
+loaded, every frame is free. -/
 theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ => False)) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have hl0 : ∀ S, liveOf (init n) S ↔ S = 0 := liveOf_init
+  have hm : ∀ f, ¬ mappedIn (init n) f := fun f ⟨a, _, _, b⟩ => a b.symm
+  have hd : ∀ f, ¬ (f ≠ 0 ∧ inRec (init n) f) := fun f ⟨_, b⟩ => inRec_init f b
+  have hfr : ∀ f, statusOf (init n) (.frame f) = .free := fun f => by simp only [statusOf, hm, hd, ite_false]
+  have hsr : ∀ S, statusOf (init n) (.uroot S) = if S = 0 then .reachable else .free :=
+    fun S => by simp only [statusOf, hl0]
+  have hst : ∀ S, statusOf (init n) (.utab S) = if S = 0 then .reachable else .free :=
+    fun S => by simp only [statusOf, hl0]
+  have hmr : ∀ S i, memOf (init n) (.uroot S) i = if i = 0 ∧ S = 0 then some (.utab S) else none :=
+    fun S i => by simp only [memOf, hl0]
+  have hmt : ∀ S v, memOf (init n) (.utab S) v = none := fun S v => by simp [memOf, init]
+  have hmo : ∀ P i x, memOf (init n) P i = some x → ∃ S, P = .uroot S ∧ i = 0 ∧ S = 0 ∧ x = .utab S := by
+    intro P i x hP
+    cases P with
+    | uroot S =>
+      rw [hmr] at hP
+      split at hP
+      · cases hP; rename_i hc; exact ⟨S, rfl, hc.1, hc.2, rfl⟩
+      · cases hP
+    | utab S => rw [hmt] at hP; cases hP
+    | kroot => simp [memOf] at hP
+    | frame f => simp [memOf] at hP
+  have hnd : ∀ P o, statusOf (init n) P ≠ .detached o := by
+    intro P o hP
+    cases P with
+    | frame f => rw [hfr] at hP; cases hP
+    | kroot => simp [statusOf] at hP
+    | uroot S => rw [hsr] at hP; split at hP <;> cases hP
+    | utab S => rw [hst] at hP; split at hP <;> cases hP
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro c p x h; exact absurd h id
   · intro c; exact Or.inl rfl
   · intro c S' h; exact Or.inr h
-  · intro S; rfl
+  · intro S c h
+    rcases h with h | h
+    · show liveOf (init n) S; rw [hl0]; exact h.symm
+    · exfalso; simp [joinedSp, init] at h
+  · intro S hl; show statusOf (init n) (.uroot S) = _; rw [hsr, ite_eq_left ((hl0 S).1 hl)]
   · rfl
   · intro P i x hP hx
-    cases P with
-    | uroot S => simp only [absOf, memOf] at hx; split at hx <;> cases hx; rfl
-    | utab S => simp [absOf, memOf, init] at hx
-    | kroot => simp [absOf, memOf] at hx
-    | frame f => simp [absOf, memOf] at hx
-  · intro P i x o hP hx
-    cases P with
-    | frame f =>
-      have h1 : ¬ mappedIn (init n) f := fun ⟨a, _, b⟩ => a b.symm
-      have h2 : ¬ (f ≠ 0 ∧ inRec (init n) f) := fun ⟨_, b⟩ => inRec_init f b
-      simp only [absOf, statusOf, h1, h2, ite_false] at hP
-      cases hP
-    | _ => simp [absOf, statusOf] at hP
-  · intro P i x o hx ho
-    cases x with
-    | frame f =>
-      have h1 : ¬ mappedIn (init n) f := fun ⟨a, _, b⟩ => a b.symm
-      have h2 : ¬ (f ≠ 0 ∧ inRec (init n) f) := fun ⟨_, b⟩ => inRec_init f b
-      simp only [absOf, statusOf, h1, h2, ite_false] at ho
-      cases ho
-    | _ => simp [absOf, statusOf] at ho
+    obtain ⟨S, rfl, -, hS, rfl⟩ := hmo P i x hx
+    show statusOf (init n) (.utab S) = _; rw [hst, ite_eq_left hS]
+  · intro P i x o hP hx; exact absurd hP (hnd P o)
+  · intro P i x o hx ho; exact absurd ho (hnd x o)
   · intro x hx P i hP
-    cases P with
-    | uroot S => simp only [absOf, memOf] at hP; split at hP <;> cases hP; simp [absOf, statusOf] at hx
-    | _ => simp [absOf, memOf, init] at hP
+    obtain ⟨S, rfl, -, hS, rfl⟩ := hmo P i x hP
+    change statusOf (init n) (.utab S) = _ at hx
+    rw [hst, ite_eq_left hS] at hx; cases hx
   · intro x hx i
     cases x with
     | kroot => simp [absOf, statusOf] at hx
-    | uroot S => simp [absOf, statusOf] at hx
-    | utab S => simp [absOf, statusOf] at hx
+    | uroot S =>
+      change statusOf (init n) (.uroot S) = _ at hx
+      rw [hsr] at hx
+      split at hx
+      · cases hx
+      · rename_i hS; show memOf (init n) (.uroot S) i = none; rw [hmr]; simp [hS]
+    | utab S => exact hmt S i
     | frame f => rfl
   · intro P i P' i' x hP hP'
-    cases P <;> cases P' <;> simp [absOf, memOf, init] at hP hP' <;> simp [hP, hP']
-    · obtain ⟨h1, h2⟩ := hP; obtain ⟨h3, h4⟩ := hP'; subst h2; exact (KPage.utab.inj h4).symm
-  · intro S P i hP; cases P <;> simp [absOf, memOf, init] at hP
-  · intro P i hP; cases P <;> simp [absOf, memOf, init] at hP
-  · intro S S' h; simp only [absOf, KPage.uroot.injEq] at h; exact h
-  · intro S; simp [absOf]
+    obtain ⟨S, rfl, rfl, hS, rfl⟩ := hmo P i x hP
+    obtain ⟨S', hP'1, rfl, hS', hx⟩ := hmo P' i' _ hP'
+    rw [hP'1]; subst hS; subst hS'; exact ⟨rfl, rfl⟩
+  · intro S _ P i hP; obtain ⟨S', -, -, -, hx⟩ := hmo P i _ hP; cases hx
+  · intro P i hP; obtain ⟨S', -, -, -, hx⟩ := hmo P i _ hP; cases hx
+  · intro S S' _ _ h; simp only [absOf, KPage.uroot.injEq] at h; exact h
+  · intro S _; simp [absOf]
   · intro op h; simp [absOf] at h
+  · intro S op h; simp [absOf] at h
   · intro S op h; simp [absOf] at h
 
 /-! ### Stutters -/
 
-theorem mappedIn_same {s s' : Sys n} (hg : ∀ v, s'.g "pte" v = s.g "pte" v) (f : Nat) :
-    mappedIn s' f ↔ mappedIn s f := by simp [mappedIn, hg]
+theorem mappedIn_same {s s' : Sys n} (hg : ∀ v, s'.g "pte" v = s.g "pte" v) (hl : ∀ S, liveOf s' S ↔ liveOf s S)
+    (f : Nat) : mappedIn s' f ↔ mappedIn s f := by simp [mappedIn, hg, hl]
 
 theorem inRec_same {s s' : Sys n} (hopn : ∀ S, s'.g "opn" S = s.g "opn" S) (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
     (f : Nat) : inRec s' f ↔ inRec s f := by simp [inRec, hopn, hopf]
 
-theorem memOf_same {s s' : Sys n} (hg : ∀ v, s'.g "pte" v = s.g "pte" v) : memOf s' = memOf s := by
-  funext pg i; cases pg <;> simp [memOf, hg]
+theorem memOf_same {s s' : Sys n} (hg : ∀ v, s'.g "pte" v = s.g "pte" v) (hl : ∀ S, liveOf s' S ↔ liveOf s S) :
+    memOf s' = memOf s := by
+  funext pg i; cases pg <;> simp [memOf, hg, hl]
 
-theorem statusOf_same {s s' : Sys n} (hg : ∀ v, s'.g "pte" v = s.g "pte" v)
+theorem statusOf_same {s s' : Sys n} (hg : ∀ v, s'.g "pte" v = s.g "pte" v) (hl : ∀ S, liveOf s' S ↔ liveOf s S)
     (hopn : ∀ S, s'.g "opn" S = s.g "opn" S) (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j) :
     statusOf s' = statusOf s := by
   funext pg; cases pg with
   | frame f =>
     by_cases hmm : mappedIn s f
-    · simp only [statusOf, hmm, (mappedIn_same hg f).2 hmm, ite_true]
-    · simp only [statusOf, hmm, mt (mappedIn_same hg f).1 hmm, ite_false, inRec_same hopn hopf f]
+    · simp only [statusOf, hmm, (mappedIn_same hg hl f).2 hmm, ite_true]
+    · simp only [statusOf, hmm, mt (mappedIn_same hg hl f).1 hmm, ite_false, inRec_same hopn hopf f]
   | kroot => rfl
-  | uroot S => rfl
-  | utab S => rfl
+  | uroot S => simp only [statusOf, hl]
+  | utab S => simp only [statusOf, hl]
 
 theorem joinedSp_same {s s' : Sys n} (hcr3 : ∀ c, s'.g "cr3" c = s.g "cr3" c) (hj : ∀ c, s'.g "joined" c = s.g "joined" c)
     (c : Fin n) : joinedSp s' c = joinedSp s c := by unfold joinedSp; rw [hcr3 c.val, hj c.val]
@@ -1349,14 +1528,16 @@ theorem Abs.stutter {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs s st)
     (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hopn : ∀ S, s'.g "opn" S = s.g "opn" S)
     (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
     (hcr3 : ∀ c, s'.g "cr3" c = s.g "cr3" c) (hjoined : ∀ c : Fin n, joinedSp s' c = joinedSp s c)
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S)
     (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
     (hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c)) (hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c)) :
     Abs s' st :=
-  ⟨hA.split, hA.root, hA.kroot, hA.mem.trans (memOf_same hpte).symm, fun c => (hA.cr3 c).trans (hcr3 c.val).symm,
+  ⟨hA.split, hA.root, hA.kroot, hA.mem.trans (memOf_same hpte hl).symm, fun c => (hA.cr3 c).trans (hcr3 c.val).symm,
    fun c => (hA.joined c).trans (hjoined c).symm, hA.cpuset,
-   hA.status.trans (statusOf_same hpte hopn hopf).symm, hA.opsKern,
+   hA.status.trans (statusOf_same hpte hl hopn hopf).symm, hA.opsKern,
    fun c => by rw [hid]; exact (hA.opsUser c).same (hph c) (hpa c),
-   fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c)⟩
+   fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c),
+   fun S => (hA.live S).trans (hl S).symm⟩
 
 theorem pathsOf_same {c c' : Cpu} (hid : c'.id = c.id) (hcl : clearedOf c' = clearedOf c) :
     pathsOf c' = pathsOf c := by simp [pathsOf, hid, hcl]
@@ -1388,13 +1569,14 @@ set_option hygiene false in
 /-- Close a stutter goal after `step_simp`: the post-state's entries,
 records, switch words, phases and paths are the old ones. -/
 macro "sp_stutter " hpc:ident : tactic =>
-  `(tactic| (refine hA.stutter ?_ ?_ ?_ ?_ ?_ ?_ (fun c => ?_) (fun c => ?_)
+  `(tactic| (refine hA.stutter ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun c => ?_) (fun c => ?_)
              · intro v; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
              · intro S; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
              · intro j; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
              · intro c; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
              · intro c; apply joinedSp_same <;> intro c' <;>
                  first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
+             · sp_hl $hpc
              · intro c; by_cases hck : c = k
                · subst hck; simp
                · simp [upd_ne _ _ _ _ hck]
@@ -1407,22 +1589,23 @@ macro "sp_stutter " hpc:ident : tactic =>
                  (try split) <;> (refine pathsOf_same rfl ?_; sp_cl $hpc)
                · simp [upd_ne _ _ _ _ hck]))
 
-/-- A step by `k` from a pc that is none of the protocol's (the entry
-write at 28, the record's writes at 60 and 61, the clear at 62, the
-cross-call at 68, the done at 69, the switch's stores at 78, 79 and
-80) is a stutter of the machine. -/
+/-- A step by `k` from a pc that is none of the protocol's (the create
+at 4, the entry write at 28, the record's writes at 60 and 61, the
+clear at 62, the cross-call at 68, the done at 69, the switch's stores
+at 79, 80 and 81, the destroy at 94) is a stutter of the machine. -/
 theorem stutter_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc ≠ 28 ∧ (s.cpu k).pc ≠ 60 ∧ (s.cpu k).pc ≠ 61 ∧ (s.cpu k).pc ≠ 62 ∧
-          (s.cpu k).pc ≠ 68 ∧ (s.cpu k).pc ≠ 69 ∧ (s.cpu k).pc ≠ 78 ∧ (s.cpu k).pc ≠ 79 ∧ (s.cpu k).pc ≠ 80) :
+    (hp : (s.cpu k).pc ≠ 4 ∧ (s.cpu k).pc ≠ 28 ∧ (s.cpu k).pc ≠ 60 ∧ (s.cpu k).pc ≠ 61 ∧ (s.cpu k).pc ≠ 62 ∧
+          (s.cpu k).pc ≠ 68 ∧ (s.cpu k).pc ≠ 69 ∧ (s.cpu k).pc ≠ 79 ∧ (s.cpu k).pc ≠ 80 ∧ (s.cpu k).pc ≠ 81 ∧
+          (s.cpu k).pc ≠ 94) :
     Abs (step progA s k v) st := by
   have hk := h.cpu k
-  by_cases h82 : 82 ≤ (s.cpu k).pc
+  by_cases h99 : 99 ≤ (s.cpu k).pc
   · have hnone : progA[(s.cpu k).pc]? = none := by
       rw [progA_eq]; apply List.getElem?_eq_none; simp; omega
     simp only [step, hnone]; exact hA
-  -- the two CAS pcs: the lock word's write is to an irrelevant word either way
-  by_cases hcas : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 46
-  · rcases hcas with hpc | hpc
+  -- the three CAS pcs: the lock word's write is to an irrelevant word either way
+  by_cases hcas : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 46 ∨ (s.cpu k).pc = 88
+  · rcases hcas with hpc | hpc | hpc
     all_goals
       step_simp hpc progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
       by_cases e : s.g "owner" ((s.cpu k).l "l") = 0
@@ -1430,7 +1613,7 @@ theorem stutter_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n
         sp_stutter hpc
       · simp only [e, ite_false]
         sp_stutter hpc
-  pc_cases (s.cpu k).pc : 82 with hpc
+  pc_cases (s.cpu k).pc : 99 with hpc
   all_goals first
     | omega
     | (have hdead := hk.dead; omega)
@@ -1441,14 +1624,18 @@ theorem stutter_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n
 
 /-- Not mapped when its own entry is empty. -/
 theorem Inv.not_mapped (h : Inv s) (f : Nat) (hf : s.g "pte" f = 0) : ¬ mappedIn s f := by
-  rintro ⟨hf0, v, hv⟩
+  rintro ⟨hf0, v, -, hv⟩
   have := h.pte_unique v f hv hf0
   subst this; rw [hf] at hv; exact hf0 hv.symm
 
-/-- The walk to a space's table, and the owner of a path below it. -/
-theorem parent_utab {st : St KPage Nat (Fin n)} (hA : Abs s st) (S j : Nat) :
+/-- This CPU's space exists while it is past its create with `dead` clear. -/
+theorem Inv.live_own (_ : Inv s) (k : Fin n) (hpc : 4 < (s.cpu k).pc) (hd : (s.cpu k).l "dead" = 0) :
+    liveOf s ((s.cpu k).id + 1) := Or.inr ⟨k, rfl, hpc, hd⟩
+
+/-- The walk to an existing space's table, and the owner of a path below it. -/
+theorem parent_utab {st : St KPage Nat (Fin n)} (hA : Abs s st) (S j : Nat) (hl : liveOf s S) :
     st.parent S [0] j = some (.utab S) := by
-  simp [St.parent, VM.hd, St.base, hA.split, hA.root, hA.mem, walkFrom, memOf]
+  simp [St.parent, VM.hd, St.base, hA.split, hA.root, hA.mem, walkFrom, memOf, hl]
 
 theorem ownerOf_user {st : St KPage Nat (Fin n)} (hA : Abs s st) (S j : Nat) :
     st.ownerOf S [0, j] = .user S := by
@@ -1468,76 +1655,81 @@ theorem inSub_frame (m : KPage → Nat → Option KPage) (hm : ∀ f i, m (.fram
 words are the old ones but for the write. -/
 
 theorem mappedIn_set {s s' : Sys n} (a w : Nat) (hg : ∀ v, s'.g "pte" v = if v = a then w else s.g "pte" v)
-    (f : Nat) : mappedIn s' f ↔ f ≠ 0 ∧ (f = w ∨ ∃ v, v ≠ a ∧ s.g "pte" v = f) := by
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S) (hla : liveOf s (spaceOf a))
+    (f : Nat) : mappedIn s' f ↔ f ≠ 0 ∧ (f = w ∨ ∃ v, v ≠ a ∧ liveOf s (spaceOf v) ∧ s.g "pte" v = f) := by
   constructor
-  · rintro ⟨hf, v, hv⟩
+  · rintro ⟨hf, v, hlv, hv⟩
     rw [hg] at hv
+    rw [hl] at hlv
     refine ⟨hf, ?_⟩
     by_cases hva : v = a
     · left; simp only [hva, ite_true] at hv; exact hv.symm
-    · right; simp only [hva, ite_false] at hv; exact ⟨v, hva, hv⟩
-  · rintro ⟨hf, hw | ⟨v, hva, hv⟩⟩
-    · exact ⟨hf, a, by rw [hg]; simp [hw]⟩
-    · exact ⟨hf, v, by rw [hg]; simp [hva, hv]⟩
+    · right; simp only [hva, ite_false] at hv; exact ⟨v, hva, hlv, hv⟩
+  · rintro ⟨hf, hw | ⟨v, hva, hlv, hv⟩⟩
+    · exact ⟨hf, a, (hl _).2 hla, by rw [hg]; simp [hw]⟩
+    · exact ⟨hf, v, (hl _).2 hlv, by rw [hg]; simp [hva, hv]⟩
 
 /-- After `map`: entry `a` of its space's table names frame `a`. -/
-theorem memOf_map {s s' : Sys n} (a : Nat) (ha : a ≠ 0) (hg : ∀ v, s'.g "pte" v = if v = a then a else s.g "pte" v) :
+theorem memOf_map {s s' : Sys n} (a : Nat) (ha : a ≠ 0) (hg : ∀ v, s'.g "pte" v = if v = a then a else s.g "pte" v)
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S) (hla : liveOf s (spaceOf a)) :
     memOf s' = fun pg i => if pg = .utab (spaceOf a) ∧ i = a then some (.frame a) else memOf s pg i := by
   funext pg i
   cases pg with
   | utab S =>
-    simp only [memOf, hg]
+    simp only [memOf, hg, hl]
     by_cases hi : i = a
     · subst hi
       by_cases hS : spaceOf i = S
-      · subst hS; simp [ha]
+      · subst hS; simp [ha, hla]
       · simp [hS, Ne.symm hS]
     · simp [hi]
-  | uroot S => simp [memOf]
+  | uroot S => simp [memOf, hl]
   | kroot => simp [memOf]
   | frame f => simp [memOf]
 
 theorem statusOf_map {s s' : Sys n} (a : Nat) (ha : a ≠ 0) (hpte : s.g "pte" a = 0)
     (hg : ∀ v, s'.g "pte" v = if v = a then a else s.g "pte" v)
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S) (hla : liveOf s (spaceOf a))
     (hopn : ∀ S, s'.g "opn" S = s.g "opn" S) (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
     (y : KPage) : statusOf s' y = if y = .frame a then .reachable else statusOf s y := by
   cases y with
   | frame f =>
     by_cases hf : f = a
     · subst hf
-      have hm : mappedIn s' f := (mappedIn_set f f hg f).2 ⟨ha, Or.inl rfl⟩
+      have hm : mappedIn s' f := (mappedIn_set f f hg hl hla f).2 ⟨ha, Or.inl rfl⟩
       simp [statusOf, hm]
     · have hm : mappedIn s' f ↔ mappedIn s f := by
-        rw [mappedIn_set a a hg f]
+        rw [mappedIn_set a a hg hl hla f]
         constructor
-        · rintro ⟨hf0, hfa | ⟨v, _, hv⟩⟩
+        · rintro ⟨hf0, hfa | ⟨v, _, hlv, hv⟩⟩
           · exact absurd hfa hf
-          · exact ⟨hf0, v, hv⟩
-        · rintro ⟨hf0, v, hv⟩
-          refine ⟨hf0, Or.inr ⟨v, ?_, hv⟩⟩
+          · exact ⟨hf0, v, hlv, hv⟩
+        · rintro ⟨hf0, v, hlv, hv⟩
+          refine ⟨hf0, Or.inr ⟨v, ?_, hlv, hv⟩⟩
           rintro rfl; rw [hpte] at hv; exact hf0 hv.symm
       simp only [KPage.frame.injEq, hf, ite_false, statusOf, inRec_same hopn hopf f]
       by_cases hmm : mappedIn s f
       · simp only [hmm, hm.2 hmm, ite_true]
       · simp only [hmm, mt hm.1 hmm, ite_false]
   | kroot => simp [statusOf]
-  | uroot S => simp [statusOf]
-  | utab S => simp [statusOf]
+  | uroot S => simp [statusOf, hl]
+  | utab S => simp [statusOf, hl]
 
 /-- After the clear: entry `a` of its space's table is empty. -/
-theorem memOf_unmap {s s' : Sys n} (a : Nat) (hg : ∀ v, s'.g "pte" v = if v = a then 0 else s.g "pte" v) :
+theorem memOf_unmap {s s' : Sys n} (a : Nat) (hg : ∀ v, s'.g "pte" v = if v = a then 0 else s.g "pte" v)
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S) :
     memOf s' = fun pg i => if pg = .utab (spaceOf a) ∧ i = a then none else memOf s pg i := by
   funext pg i
   cases pg with
   | utab S =>
-    simp only [memOf, hg]
+    simp only [memOf, hg, hl]
     by_cases hi : i = a
     · subst hi
       by_cases hS : spaceOf i = S
       · subst hS; simp
       · simp [hS, Ne.symm hS]
     · simp [hi]
-  | uroot S => simp [memOf]
+  | uroot S => simp [memOf, hl]
   | kroot => simp [memOf]
   | frame f => simp [memOf]
 
@@ -1545,6 +1737,7 @@ theorem memOf_unmap {s s' : Sys n} (a : Nat) (hg : ∀ v, s'.g "pte" v = if v = 
 is detached by that space, nothing else changes. -/
 theorem statusOf_unmap {s s' : Sys n} (h : Inv s) (a : Nat) (ha : a ≠ 0) (hpte : s.g "pte" a = a)
     (hg : ∀ v, s'.g "pte" v = if v = a then 0 else s.g "pte" v)
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S) (hla : liveOf s (spaceOf a))
     (hopn : ∀ S, s'.g "opn" S = s.g "opn" S) (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
     (hrec : inRec s a) (y : KPage) :
     statusOf s' y = if y = .frame a then .detached (.user (spaceOf a)) else statusOf s y := by
@@ -1553,33 +1746,34 @@ theorem statusOf_unmap {s s' : Sys n} (h : Inv s) (a : Nat) (ha : a ≠ 0) (hpte
     by_cases hf : f = a
     · subst hf
       have hm : ¬ mappedIn s' f := by
-        rw [mappedIn_set f 0 hg f]
-        rintro ⟨hf0, h0 | ⟨v, hvf, hv⟩⟩
+        rw [mappedIn_set f 0 hg hl hla f]
+        rintro ⟨hf0, h0 | ⟨v, hvf, -, hv⟩⟩
         · exact hf0 h0
         · exact hvf (h.pte_unique v f hv hf0)
       have hr : inRec s' f := (inRec_same hopn hopf f).2 hrec
       simp [statusOf, hm, hr, ha]
     · have hm : mappedIn s' f ↔ mappedIn s f := by
-        rw [mappedIn_set a 0 hg f]
+        rw [mappedIn_set a 0 hg hl hla f]
         constructor
-        · rintro ⟨hf0, h0 | ⟨v, _, hv⟩⟩
+        · rintro ⟨hf0, h0 | ⟨v, _, hlv, hv⟩⟩
           · exact absurd h0 hf0
-          · exact ⟨hf0, v, hv⟩
-        · rintro ⟨hf0, v, hv⟩
-          refine ⟨hf0, Or.inr ⟨v, ?_, hv⟩⟩
+          · exact ⟨hf0, v, hlv, hv⟩
+        · rintro ⟨hf0, v, hlv, hv⟩
+          refine ⟨hf0, Or.inr ⟨v, ?_, hlv, hv⟩⟩
           rintro rfl; rw [hpte] at hv; exact hf hv.symm
       simp only [KPage.frame.injEq, hf, ite_false, statusOf, inRec_same hopn hopf f]
       by_cases hmm : mappedIn s f
       · simp only [hmm, hm.2 hmm, ite_true]
       · simp only [hmm, mt hm.1 hmm, ite_false]
   | kroot => simp [statusOf]
-  | uroot S => simp [statusOf]
-  | utab S => simp [statusOf]
+  | uroot S => simp [statusOf, hl]
+  | utab S => simp [statusOf, hl]
 
 /-- A write to a slot of space `S`'s record at or beyond its count
 changes no status. -/
 theorem statusOf_slot {s s' : Sys n} (S i w : Nat) (hi : s.g "opn" S ≤ i) (hi16 : i < 16)
-    (hg : ∀ v, s'.g "pte" v = s.g "pte" v) (hopn : ∀ S', s'.g "opn" S' = s.g "opn" S')
+    (hg : ∀ v, s'.g "pte" v = s.g "pte" v) (hl : ∀ S, liveOf s' S ↔ liveOf s S)
+    (hopn : ∀ S', s'.g "opn" S' = s.g "opn" S')
     (hopf : ∀ j, s'.g "opframe" j = if j = S * 16 + i then w else s.g "opframe" j) : statusOf s' = statusOf s := by
   have hr : ∀ f, inRec s' f ↔ inRec s f := by
     intro f; unfold inRec; simp only [hopn]
@@ -1601,29 +1795,30 @@ theorem statusOf_slot {s s' : Sys n} (S i w : Nat) (hi : s.g "opn" S ≤ i) (hi1
   funext y
   cases y with
   | frame f =>
-    have hm := mappedIn_same hg f
+    have hm := mappedIn_same hg hl f
     simp only [statusOf, hr f]
     by_cases hmm : mappedIn s f
     · simp only [hmm, hm.2 hmm, ite_true]
     · simp only [hmm, mt hm.1 hmm, ite_false]
   | kroot => rfl
-  | uroot S => rfl
-  | utab S => rfl
+  | uroot S => simp only [statusOf, hl]
+  | utab S => simp only [statusOf, hl]
 
 /-- Space `S`'s count grows by a slot whose frame is still mapped: no
 status changes. -/
 theorem statusOf_grow {s s' : Sys n} (S i a : Nat) (hcnt : s.g "opn" S = i) (hslot : s.g "opframe" (S * 16 + i) = a)
-    (ha : a ≠ 0) (hpte : s.g "pte" a = a)
-    (hg : ∀ v, s'.g "pte" v = s.g "pte" v) (hopn : ∀ S', s'.g "opn" S' = if S' = S then i + 1 else s.g "opn" S')
+    (ha : a ≠ 0) (hpte : s.g "pte" a = a) (hla : liveOf s (spaceOf a))
+    (hg : ∀ v, s'.g "pte" v = s.g "pte" v) (hl : ∀ S, liveOf s' S ↔ liveOf s S)
+    (hopn : ∀ S', s'.g "opn" S' = if S' = S then i + 1 else s.g "opn" S')
     (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j) : statusOf s' = statusOf s := by
   funext y
   cases y with
   | frame f =>
-    have hm := mappedIn_same hg f
+    have hm := mappedIn_same hg hl f
     simp only [statusOf]
     by_cases hmm : mappedIn s f
     · simp only [hmm, hm.2 hmm, ite_true]
-    · have hfa : f ≠ a := fun e => hmm (by rw [e]; exact ⟨ha, a, hpte⟩)
+    · have hfa : f ≠ a := fun e => hmm (by rw [e]; exact ⟨ha, a, hla, hpte⟩)
       have hr : inRec s' f ↔ inRec s f := by
         unfold inRec; simp only [hopn, hopf]
         by_cases hS : spaceOf f = S
@@ -1636,18 +1831,19 @@ theorem statusOf_grow {s s' : Sys n} (S i a : Nat) (hcnt : s.g "opn" S = i) (hsl
         · simp only [hS, ite_false]
       simp only [hmm, mt hm.1 hmm, ite_false, hr]
   | kroot => rfl
-  | uroot S => rfl
-  | utab S => rfl
+  | uroot S => simp only [statusOf, hl]
+  | utab S => simp only [statusOf, hl]
 
 /-- After space `S`'s `done`: its detached frames are free; the machine
 also clears the detached pages' entries, of which a frame has none. -/
 theorem statusOf_done {s s' : Sys n} (S : Nat) (hg : ∀ v, s'.g "pte" v = s.g "pte" v)
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S)
     (hopn : ∀ S', s'.g "opn" S' = if S' = S then 0 else s.g "opn" S') (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j) :
     statusOf s' = fun y => if statusOf s y = .detached (.user S) then .free else statusOf s y := by
   funext y
   cases y with
   | frame f =>
-    have hm := mappedIn_same hg f
+    have hm := mappedIn_same hg hl f
     by_cases hmm : mappedIn s f
     · simp [statusOf, hmm, hm.2 hmm]
     · simp only [statusOf, hmm, mt hm.1 hmm, ite_false]
@@ -1663,18 +1859,19 @@ theorem statusOf_done {s s' : Sys n} (S : Nat) (hg : ∀ v, s'.g "pte" v = s.g "
         · simp [hd, hS]
         · simp [hd]
   | kroot => simp [statusOf]
-  | uroot S' => simp [statusOf]
-  | utab S' => simp [statusOf]
+  | uroot S' => simp only [statusOf, hl]; split <;> simp
+  | utab S' => simp only [statusOf, hl]; split <;> simp
 
-theorem memOf_done {s s' : Sys n} (S : Nat) (hg : ∀ v, s'.g "pte" v = s.g "pte" v) :
+theorem memOf_done {s s' : Sys n} (S : Nat) (hg : ∀ v, s'.g "pte" v = s.g "pte" v)
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S) :
     (fun pg i => if statusOf s pg = .detached (.user S) then none else memOf s pg i) = memOf s' := by
   funext pg i
-  rw [memOf_same hg]
+  rw [memOf_same hg hl]
   cases pg with
   | frame f => simp [memOf]
   | kroot => simp [statusOf]
-  | uroot S' => simp [statusOf]
-  | utab S' => simp [statusOf]
+  | uroot S' => simp only [statusOf]; split <;> simp
+  | utab S' => simp only [statusOf]; split <;> simp
 
 theorem ids_same (s : Sys n) (k : Fin n) (c' : Cpu) (hid : c'.id = (s.cpu k).id) :
     ∀ c, (upd s.cpu k c' c).id = (s.cpu c).id := by
@@ -1704,24 +1901,31 @@ theorem map_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (
   have hop0 : s.g "opn" ((s.cpu k).id + 1) = 0 := hk.opnZero (by omega)
   have hnm := h.not_mapped _ hpte
   have hsp := spaceOf_pg (s.cpu k).id ((s.cpu k).l "i") hi
+  have hlive := h.live_own k (by omega) (hk.dead0 (by omega))
   have hfree : st.status (.frame (pg (s.cpu k).id ((s.cpu k).l "i"))) = .free := by
     have h2 : ¬ (pg (s.cpu k).id ((s.cpu k).l "i") ≠ 0 ∧ inRec s (pg (s.cpu k).id ((s.cpu k).l "i"))) :=
       fun ⟨_, j, hj, _, _⟩ => by rw [hsp, hop0] at hj; omega
     rw [hA.status]; simp only [statusOf, hnm, h2, ite_false]
   refine ⟨_, VM.Step.map ((s.cpu k).id + 1) [0] (pg (s.cpu k).id ((s.cpu k).l "i")) (.utab ((s.cpu k).id + 1))
-            (.frame (pg (s.cpu k).id ((s.cpu k).l "i"))) (parent_utab hA _ _) ?_ hfree (fun h => by cases h), ?_⟩
+            (.frame (pg (s.cpu k).id ((s.cpu k).l "i"))) (parent_utab hA _ _ hlive) ?_ hfree (fun h => by cases h)
+            ((hA.live _).2 hlive), ?_⟩
   · rw [hA.mem]; simp [memOf, hpte]
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   simp only [he, hw]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsKern, ?_, ?_⟩
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsKern, ?_, ?_, ?_⟩
   · rw [hA.mem, ← hsp]
-    exact (memOf_map (pg (s.cpu k).id ((s.cpu k).l "i")) (pg_pos _ _) (fun v => by simp [Store.set_def])).symm
+    refine (memOf_map (pg (s.cpu k).id ((s.cpu k).l "i")) (pg_pos _ _) (fun v => by simp [Store.set_def]) ?_
+      (hsp ▸ hlive)).symm
+    sp_hl hp
   · funext y
     rw [hA.status]
-    refine (statusOf_map (pg (s.cpu k).id ((s.cpu k).l "i")) (pg_pos _ _) hpte ?_ ?_ ?_ y).symm
+    refine (statusOf_map (pg (s.cpu k).id ((s.cpu k).l "i")) (pg_pos _ _) hpte ?_ ?_ (hsp ▸ hlive) ?_ ?_ y).symm
     · intro v; simp [Store.set_def]
+    · sp_hl hp
     · intro S; simp [Store.set_def]
     · intro j; simp [Store.set_def]
+  rotate_left 2
+  · intro S; refine (hA.live S).trans (Iff.symm ?_); sp_hl hp
   all_goals
     first
     | refine (ops_same hA (fun c => ?_) (fun c => ?_) (fun c => ?_)).1
@@ -1770,14 +1974,19 @@ theorem opset_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
   have hopn := hk.unOpn (by omega)
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   simp only [hf, hS]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsKern, ?_, ?_⟩
-  · rw [hA.mem]; refine (memOf_same ?_).symm; intro v; simp [Store.set_def]
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsKern, ?_, ?_, ?_⟩
+  · rw [hA.mem]; refine (memOf_same ?_ ?_).symm
+    · intro v; simp [Store.set_def]
+    · sp_hl hp
   · rw [hA.status]
     refine (statusOf_slot ((s.cpu k).id + 1) ((s.cpu k).l "i") (pg (s.cpu k).id ((s.cpu k).l "i"))
-              (Nat.le_of_eq hopn) (by omega) ?_ ?_ ?_).symm
+              (Nat.le_of_eq hopn) (by omega) ?_ ?_ ?_ ?_).symm
     · intro v; simp [Store.set_def]
+    · sp_hl hp
     · intro S; simp [Store.set_def]
     · intro j; simp [Store.set_def]
+  rotate_left 2
+  · intro S; refine (hA.live S).trans (Iff.symm ?_); sp_hl hp
   sp_ops hp
 
 /-- pc 61, the count's store: a stutter; the slot's frame is still mapped. -/
@@ -1791,15 +2000,23 @@ theorem opgrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)
     (hk.unRec' (by omega)).h _ (by omega)
   have hpte : s.g "pte" (pg (s.cpu k).id ((s.cpu k).l "i")) = pg (s.cpu k).id ((s.cpu k).l "i") :=
     (hk.unHi (by omega)).h _ (Nat.le_refl _) hi
+  have hlive := h.live_own k (by omega) (hk.dead0 (by omega))
+  have hsp := spaceOf_pg (s.cpu k).id ((s.cpu k).l "i") hi
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   simp only [hS]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsKern, ?_, ?_⟩
-  · rw [hA.mem]; refine (memOf_same ?_).symm; intro v; simp [Store.set_def]
-  · rw [hA.status]
-    refine (statusOf_grow ((s.cpu k).id + 1) ((s.cpu k).l "i") _ hopn hslot (pg_pos _ _) hpte ?_ ?_ ?_).symm
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsKern, ?_, ?_, ?_⟩
+  · rw [hA.mem]; refine (memOf_same ?_ ?_).symm
     · intro v; simp [Store.set_def]
+    · sp_hl hp
+  · rw [hA.status]
+    refine (statusOf_grow ((s.cpu k).id + 1) ((s.cpu k).l "i") _ hopn hslot (pg_pos _ _) hpte (hsp ▸ hlive)
+      ?_ ?_ ?_ ?_).symm
+    · intro v; simp [Store.set_def]
+    · sp_hl hp
     · intro S; simp [Store.set_def]
     · intro j; simp [Store.set_def]
+  rotate_left 2
+  · intro S; refine (hA.live S).trans (Iff.symm ?_); sp_hl hp
   sp_ops hp
 
 /-- The paths after one more clear. -/
@@ -1824,6 +2041,7 @@ theorem unmap_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
     ⟨(s.cpu k).l "i", by rw [hsp, hopn]; omega, by omega, by rw [hsp]; exact hslot⟩
   have hcl : clearedOf (s.cpu k) = (s.cpu k).l "i" := by simp [clearedOf, hp]
   have hmf : ∀ f i, st.mem (.frame f) i = none := fun f i => by rw [hA.mem]; rfl
+  have hlive := h.live_own k (by omega) (hk.dead0 (by omega))
   have hops := hA.opsUser k
   -- the owner's operation before: none at the first clear, written after
   have hprev : (st.ops (st.ownerOf ((s.cpu k).id + 1) ([0] ++ [pg (s.cpu k).id ((s.cpu k).l "i")])) = none ∧
@@ -1841,21 +2059,25 @@ theorem unmap_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
     · exfalso; unfold phaseOf at hph; simp only [hp, Nat.reduceLeDiff, and_self, ite_true] at hph
       split at hph <;> omega
   refine ⟨_, VM.Step.unmap ((s.cpu k).id + 1) [0] (pg (s.cpu k).id ((s.cpu k).l "i")) (.utab ((s.cpu k).id + 1))
-            (.frame (pg (s.cpu k).id ((s.cpu k).l "i"))) (pathsOf (s.cpu k)) (parent_utab hA _ _) ?_ hprev
-            (fun h => by cases h), ?_⟩
-  · rw [hA.mem]; simp [memOf, hpte, hsp, pg_pos]
+            (.frame (pg (s.cpu k).id ((s.cpu k).l "i"))) (pathsOf (s.cpu k)) (parent_utab hA _ _ hlive) ?_ hprev
+            (fun h => by cases h) ((hA.live _).2 hlive), ?_⟩
+  · rw [hA.mem]; simp [memOf, hpte, hsp, pg_pos, hlive]
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   simp only [he]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_, ?_⟩
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hA.mem, ← hsp]
-    exact (memOf_unmap (pg (s.cpu k).id ((s.cpu k).l "i")) (fun v => by simp [Store.set_def])).symm
+    refine (memOf_unmap (pg (s.cpu k).id ((s.cpu k).l "i")) (fun v => by simp [Store.set_def]) ?_).symm
+    sp_hl hp
   · funext y
     simp only [hA.status, List.cons_append, List.nil_append, ownerOf_user hA, inSub_frame st.mem hmf]
     rw [← hsp]
-    refine (statusOf_unmap h (pg (s.cpu k).id ((s.cpu k).l "i")) (pg_pos _ _) hpte ?_ ?_ ?_ hrec y).symm
+    refine (statusOf_unmap h (pg (s.cpu k).id ((s.cpu k).l "i")) (pg_pos _ _) hpte ?_ ?_ (hsp ▸ hlive) ?_ ?_ hrec y).symm
     · intro v; simp [Store.set_def]
+    · sp_hl hp
     · intro S; simp [Store.set_def]
     · intro j; simp [Store.set_def]
+  rotate_left 3
+  · intro S; refine (hA.live S).trans (Iff.symm ?_); sp_hl hp
   · simp [List.cons_append, List.nil_append, ownerOf_user hA, hA.opsKern]
   · intro c
     by_cases hck : c = k
@@ -1894,12 +2116,13 @@ theorem acks (o : Owner Nat) (st : St KPage Nat (Fin n)) (paths : List Path) (r 
     ∃ st', VM.Reach st st' ∧ st'.split = st.split ∧ st'.root = st.root ∧ st'.kroot = st.kroot ∧
       st'.mem = st.mem ∧ st'.cr3 = st.cr3 ∧ st'.joined = st.joined ∧ st'.cpuset = st.cpuset ∧
       st'.status = st.status ∧ (∀ o', o' ≠ o → st'.ops o' = st.ops o') ∧
-      st'.ops o = some { paths := paths, phase := .flushing (fun c => r c ∧ c ∉ L) } := by
+      st'.ops o = some { paths := paths, phase := .flushing (fun c => r c ∧ c ∉ L) } ∧
+      st'.live = st.live := by
   intro L
   induction L generalizing st r with
   | nil =>
     intro _ _
-    refine ⟨st, VM.Reach.refl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_⟩
+    refine ⟨st, VM.Reach.refl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, ?_, rfl⟩
     rw [hop]
     have : (fun c => r c ∧ c ∉ ([] : List (Fin n))) = r :=
       funext fun c => propext ⟨fun h => h.1, fun h => ⟨h, by simp⟩⟩
@@ -1917,11 +2140,11 @@ theorem acks (o : Owner Nat) (st : St KPage Nat (Fin n)) (paths : List Path) (r 
     have hs1 : VM.Step st st1 := VM.Step.ack o { paths := paths, phase := .flushing r } r c hop rfl hc
     have hop1 : st1.ops o = some { paths := paths, phase := .flushing (fun c' => r c' ∧ c' ≠ c) } := by
       simp [st1]
-    obtain ⟨st', hre, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ :=
+    obtain ⟨st', hre, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ :=
       ih st1 (fun c' => r c' ∧ c' ≠ c) hop1 hnd'
         (fun c' hc' => ⟨hr c' (List.mem_cons.2 (Or.inr hc')), fun e => hcL (e ▸ hc')⟩)
     refine ⟨st', reach_trans (VM.Reach.step VM.Reach.refl hs1) hre,
-            h1, h2, h3, h4, h5, h6, h7, h8, fun o' ho' => (h9 o' ho').trans (by simp [st1, ho']), ?_⟩
+            h1, h2, h3, h4, h5, h6, h7, h8, fun o' ho' => (h9 o' ho').trans (by simp [st1, ho']), ?_, h11⟩
     rw [h10]
     have hfun : (fun c' => (r c' ∧ c' ≠ c) ∧ c' ∉ L') = fun c' => r c' ∧ c' ∉ c :: L' := by
       funext c'
@@ -1961,25 +2184,31 @@ theorem flush_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
     intro c
     simp only [L, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq]
   have hmembers : ∀ c, st.members (.user S) c ↔ st.cpuset S c := fun c => Iff.rfl
-  obtain ⟨st', hre, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ :=
+  obtain ⟨st', hre, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ :=
     acks (.user S) st1 (pathsOf (s.cpu k)) (st.members (.user S)) hop1 L hLnd (fun c hc => (hmemL c).1 hc)
   refine ⟨st', reach_trans (VM.Reach.step VM.Reach.refl hs1) hre, ?_⟩
   have hst1 : st1.split = st.split ∧ st1.root = st.root ∧ st1.kroot = st.kroot ∧ st1.mem = st.mem ∧ st1.cr3 = st.cr3 ∧
-      st1.joined = st.joined ∧ st1.cpuset = st.cpuset ∧ st1.status = st.status ∧ st1.ops .kern = st.ops .kern :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [st1]⟩
+      st1.joined = st.joined ∧ st1.cpuset = st.cpuset ∧ st1.status = st.status ∧ st1.ops .kern = st.ops .kern ∧
+      st1.live = st.live :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp [st1], rfl⟩
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   refine ⟨h1.trans (hst1.1.trans hA.split), fun S' => (congrFun h2 S').trans (congrFun hst1.2.1 S' ▸ hA.root S'),
           h3.trans (hst1.2.2.1.trans hA.kroot), ?_,
           fun c => (congrFun h5 c).trans (congrFun hst1.2.2.2.2.1 c ▸ hA.cr3 c),
           fun c => (congrFun h6 c).trans (congrFun hst1.2.2.2.2.2.1 c ▸ hA.joined c),
           fun S' c => by rw [h7, hst1.2.2.2.2.2.2.1, h5, hst1.2.2.2.2.1, h6, hst1.2.2.2.2.2.1]; exact hA.cpuset S' c,
-          ?_, ?_, ?_, ?_⟩
-  · rw [h4, hst1.2.2.2.1, hA.mem]; refine (memOf_same ?_).symm; intro v; rfl
-  · rw [h8, hst1.2.2.2.2.2.2.2.1, hA.status]; refine (statusOf_same ?_ ?_ ?_).symm
+          ?_, ?_, ?_, ?_, ?_⟩
+  · rw [h4, hst1.2.2.2.1, hA.mem]; refine (memOf_same ?_ ?_).symm
     · intro v; rfl
+    · sp_hl hp
+  · rw [h8, hst1.2.2.2.2.2.2.2.1, hA.status]; refine (statusOf_same ?_ ?_ ?_ ?_).symm
+    · intro v; rfl
+    · sp_hl hp
     · intro S'; rfl
     · intro j; rfl
-  · rw [h9 .kern (by simp), hst1.2.2.2.2.2.2.2.2]; exact hA.opsKern
+  rotate_left 3
+  · intro S'; rw [h11, hst1.2.2.2.2.2.2.2.2.2]; refine (hA.live S').trans (Iff.symm ?_); sp_hl hp
+  · rw [h9 .kern (by simp), hst1.2.2.2.2.2.2.2.2.1]; exact hA.opsKern
   · intro c
     by_cases hck : c = k
     · subst hck
@@ -2009,13 +2238,18 @@ theorem done_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} 
   refine ⟨_, VM.Step.done (.user ((s.cpu k).id + 1)) _ r ho rfl hr, ?_⟩
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   simp only [hS]
-  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_, ?_⟩
-  · rw [hA.status, hA.mem]; refine memOf_done _ ?_; intro v; simp [Store.set_def]
-  · rw [hA.status]
-    refine (statusOf_done ((s.cpu k).id + 1) ?_ ?_ ?_).symm
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hA.status, hA.mem]; refine memOf_done _ ?_ ?_
     · intro v; simp [Store.set_def]
+    · sp_hl hp
+  · rw [hA.status]
+    refine (statusOf_done ((s.cpu k).id + 1) ?_ ?_ ?_ ?_).symm
+    · intro v; simp [Store.set_def]
+    · sp_hl hp
     · intro S'; simp [Store.set_def]
     · intro j; simp [Store.set_def]
+  rotate_left 3
+  · intro S'; refine (hA.live S').trans (Iff.symm ?_); sp_hl hp
   · simp [hA.opsKern]
   · intro c
     by_cases hck : c = k
@@ -2040,6 +2274,7 @@ theorem Abs.switch_stutter {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs 
     (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hopn : ∀ S, s'.g "opn" S = s.g "opn" S)
     (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
     (hcr3 : ∀ c, s'.g "cr3" c = s.g "cr3" c) (hjoined : ∀ c : Fin n, joinedSp s' c = joinedSp s c)
+    (hl : ∀ S, liveOf s' S ↔ liveOf s S)
     (hcpu : ∀ c, c ≠ k → s'.cpu c = s.cpu c) (hid : (s'.cpu k).id = (s.cpu k).id)
     (hph : phaseOf (s'.cpu k) = phaseOf (s.cpu k)) (hpa : pathsOf (s'.cpu k) = pathsOf (s.cpu k)) :
     Abs s' st := by
@@ -2047,7 +2282,7 @@ theorem Abs.switch_stutter {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs 
     by_cases hck : c = k
     · subst hck; exact hid
     · rw [hcpu c hck]
-  refine hA.stutter hpte hopn hopf hcr3 hjoined hid' (fun c => ?_) (fun c => ?_)
+  refine hA.stutter hpte hopn hopf hcr3 hjoined hl hid' (fun c => ?_) (fun c => ?_)
   · by_cases hck : c = k
     · subst hck; exact hph
     · rw [hcpu c hck]
@@ -2059,32 +2294,42 @@ theorem Abs.switch_stutter {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs 
 theorem val_ne_of_ne (h : Inv s) {c k : Fin n} (hck : c ≠ k) : c.val ≠ (s.cpu k).id := fun e =>
   hck (Fin.ext (by rw [e, h.ids k]))
 
-/-- pc 78, the switch's first store: tlb.lean's `join` when the
+/-- pc 79, the switch's first store: tlb.lean's `join` when the
 target differs from the loaded space, a stutter when it is the same.
-The `if`s on CPUs below are the machine's, decided classically, so
-the fields are proved in place rather than through stated lemmas. -/
+The target exists: the kernel space, or this CPU's own, which it has
+not destroyed. The `if`s on CPUs below are the machine's, decided
+classically, so the fields are proved in place rather than through
+stated lemmas. -/
 theorem join_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 78) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 79) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hj0 := hk.joined0 (by omega)
   have hjn : st.joined k = none := by rw [hA.joined]; simp [joinedSp, ← hidk, hj0]
+  have hlT : st.live ((s.cpu k).l "T") := by
+    rw [hA.live]
+    rcases hk.tVal (by omega) with h0 | hS
+    · rw [h0]; exact Or.inl rfl
+    · rw [hS]; exact h.live_own k (by omega) (hk.dead0 (by omega))
   by_cases hT : (s.cpu k).l "T" = s.g "cr3" (s.cpu k).id
   · -- the same space: nothing the machine sees
     refine ⟨st, VM.Reach.refl, ?_⟩
     step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
     refine hA.switch_stutter k (fun v => by simp [Store.set_def]) (fun S => by simp [Store.set_def])
-      (fun j => by simp [Store.set_def]) (fun c => by simp [Store.set_def]) (fun c => ?_)
+      (fun j => by simp [Store.set_def]) (fun c => by simp [Store.set_def]) (fun c => ?_) (by sp_hl hp)
       (fun c hck => by simp [upd_ne _ _ _ _ hck]) (by simp) (by simp [phaseOf, hp]) (by simp [pathsOf, clearedOf, hp])
     by_cases hck : c = k
     · rw [hck]; simp only [joinedSp, Store.set_def, String.reduceEq, false_and, ite_false, true_and, ← hidk, ite_true, hT, hj0]
       simp
     · have hc := val_ne_of_ne h hck
       simp only [joinedSp, Store.set_def, String.reduceEq, false_and, ite_false, true_and, hc]
-  · refine ⟨_, VM.Reach.step VM.Reach.refl (VM.Step.join k ((s.cpu k).l "T") hjn), ?_⟩
+  · refine ⟨_, VM.Reach.step VM.Reach.refl (VM.Step.join k ((s.cpu k).l "T") hjn hlT), ?_⟩
     step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
-    refine ⟨hA.split, hA.root, hA.kroot, ?_, fun c => by rw [hA.cr3]; simp [Store.set_def], ?_, ?_, ?_, hA.opsKern, ?_, ?_⟩
-    · rw [hA.mem]; refine (memOf_same ?_).symm; intro v; simp [Store.set_def]
+    refine ⟨hA.split, hA.root, hA.kroot, ?_, fun c => by rw [hA.cr3]; simp [Store.set_def], ?_, ?_, ?_, hA.opsKern, ?_, ?_,
+            fun S => by refine (hA.live S).trans (Iff.symm ?_); sp_hl hp⟩
+    · rw [hA.mem]; refine (memOf_same ?_ ?_).symm
+      · intro v; simp [Store.set_def]
+      · sp_hl hp
     · intro c
       by_cases hck : c = k
       · rw [hck]
@@ -2109,16 +2354,17 @@ theorem join_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} 
           · exact Or.inl h
           · first | exact Or.inr h | exact Or.inr h.symm
       · simp only [hck, ↓reduceIte, and_false, or_false]
-    · rw [hA.status]; refine (statusOf_same ?_ ?_ ?_).symm
+    · rw [hA.status]; refine (statusOf_same ?_ ?_ ?_ ?_).symm
       · intro v; simp [Store.set_def]
+      · sp_hl hp
       · intro S; simp [Store.set_def]
       · intro j; simp [Store.set_def]
     sp_ops hp
 
-/-- pc 79, the switch's second store: tlb.lean's `load` when the
+/-- pc 80, the switch's second store: tlb.lean's `load` when the
 target differs from the loaded space, a stutter when it is the same. -/
 theorem load_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 79) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 80) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hjT := hk.joinedT (by omega)
@@ -2127,7 +2373,7 @@ theorem load_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} 
     refine ⟨st, VM.Reach.refl, ?_⟩
     step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
     refine hA.switch_stutter k (fun v => by simp [Store.set_def]) (fun S => by simp [Store.set_def])
-      (fun j => by simp [Store.set_def]) (fun c => ?_) (fun c => ?_)
+      (fun j => by simp [Store.set_def]) (fun c => ?_) (fun c => ?_) (by sp_hl hp)
       (fun c hck => by simp [upd_ne _ _ _ _ hck]) (by simp) (by simp [phaseOf, hp]) (by simp [pathsOf, clearedOf, hp])
     · simp only [Store.set_def, true_and]
       by_cases hc : c = (s.cpu k).id
@@ -2143,8 +2389,11 @@ theorem load_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} 
       simp [h1, hT]
     refine ⟨_, VM.Reach.step VM.Reach.refl (VM.Step.load k ((s.cpu k).l "T") hjs), ?_⟩
     step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
-    refine ⟨hA.split, hA.root, hA.kroot, ?_, ?_, ?_, ?_, ?_, hA.opsKern, ?_, ?_⟩
-    · rw [hA.mem]; refine (memOf_same ?_).symm; intro v; simp [Store.set_def]
+    refine ⟨hA.split, hA.root, hA.kroot, ?_, ?_, ?_, ?_, ?_, hA.opsKern, ?_, ?_,
+            fun S => by refine (hA.live S).trans (Iff.symm ?_); sp_hl hp⟩
+    · rw [hA.mem]; refine (memOf_same ?_ ?_).symm
+      · intro v; simp [Store.set_def]
+      · sp_hl hp
     · intro c
       by_cases hck : c = k
       · rw [hck]; simp only [eq_self_iff_true, ↓reduceIte, Store.set_def, true_and, ← hidk]
@@ -2176,23 +2425,24 @@ theorem load_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} 
           · first | exact hTS | exact hTS.symm
           · first | exact hTS | exact hTS.symm
       · simp only [hck, ↓reduceIte, false_and, not_false_eq_true, and_true]
-    · rw [hA.status]; refine (statusOf_same ?_ ?_ ?_).symm
+    · rw [hA.status]; refine (statusOf_same ?_ ?_ ?_ ?_).symm
       · intro v; simp [Store.set_def]
+      · sp_hl hp
       · intro S; simp [Store.set_def]
       · intro j; simp [Store.set_def]
     sp_ops hp
 
-/-- pc 80, the switch's third store: the joined word is cleared, which
+/-- pc 81, the switch's third store: the joined word is cleared, which
 the abstraction already read as none, since it named the loaded space. -/
 theorem unjoin_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 80) : Abs (step progA s k v) st := by
+    (hp : (s.cpu k).pc = 81) : Abs (step progA s k v) st := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hjT := hk.joinedT (by omega)
   have hcT := hk.cr3T hp
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   refine hA.switch_stutter k (fun v => by simp [Store.set_def]) (fun S => by simp [Store.set_def])
-    (fun j => by simp [Store.set_def]) (fun c => by simp [Store.set_def]) (fun c => ?_)
+    (fun j => by simp [Store.set_def]) (fun c => by simp [Store.set_def]) (fun c => ?_) (by sp_hl hp)
     (fun c hck => by simp [upd_ne _ _ _ _ hck]) (by simp) (by simp [phaseOf, hp]) (by simp [pathsOf, clearedOf, hp])
   by_cases hck : c = k
   · rw [hck]; simp only [joinedSp, Store.set_def, String.reduceEq, false_and, ite_false, true_and, ← hidk, ite_true, hjT, hcT]
@@ -2200,9 +2450,371 @@ theorem unjoin_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)
   · have hc := val_ne_of_ne h hck
     simp only [joinedSp, Store.set_def, String.reduceEq, false_and, ite_false, true_and, hc]
 
+/-! ### Create and destroy -/
+
+/-- Which spaces exist after `k`'s step from pc 4 to pc 5: its own too. -/
+theorem liveOf_create {s : Sys n} {g' : Store} {k : Fin n} {c' : Cpu}
+    (hid : c'.id = (s.cpu k).id) (hpc : (s.cpu k).pc = 4) (hpc' : c'.pc = 5) (hdead : c'.l "dead" = 0)
+    (S' : Nat) : liveOf { s with g := g', cpu := upd s.cpu k c' } S' ↔ (S' = (s.cpu k).id + 1 ∨ liveOf s S') := by
+  simp only [liveOf]
+  constructor
+  · rintro (h0 | ⟨c, hc, hpc4, hdc⟩)
+    · exact Or.inr (Or.inl h0)
+    · by_cases hck : c = k
+      · subst hck; simp only [upd_same, hid] at hc; exact Or.inl hc.symm
+      · simp only [upd_ne _ _ _ _ hck] at hc hpc4 hdc; exact Or.inr (Or.inr ⟨c, hc, hpc4, hdc⟩)
+  · rintro (hS | h0 | ⟨c, hc, hpc4, hdc⟩)
+    · exact Or.inr ⟨k, by simp [upd_same, hid, hS], by simp [upd_same, hpc'], by simp [upd_same, hdead]⟩
+    · exact Or.inl h0
+    · have hck : c ≠ k := fun e => by subst e; omega
+      exact Or.inr ⟨c, by simp [upd_ne _ _ _ _ hck, hc], by simp [upd_ne _ _ _ _ hck, hpc4],
+                    by simp [upd_ne _ _ _ _ hck, hdc]⟩
+
+/-- Which spaces exist after `k`'s step that sets `dead`: its own no more. -/
+theorem liveOf_destroy {s : Sys n} {g' : Store} {k : Fin n} {c' : Cpu} (h : Inv s)
+    (hid : c'.id = (s.cpu k).id) (hdead : c'.l "dead" = 1)
+    (S' : Nat) : liveOf { s with g := g', cpu := upd s.cpu k c' } S' ↔ (liveOf s S' ∧ S' ≠ (s.cpu k).id + 1) := by
+  simp only [liveOf]
+  constructor
+  · rintro (h0 | ⟨c, hc, hpc4, hdc⟩)
+    · exact ⟨Or.inl h0, by omega⟩
+    · by_cases hck : c = k
+      · subst hck; simp only [upd_same, hdead] at hdc; cases hdc
+      · simp only [upd_ne _ _ _ _ hck] at hc hpc4 hdc
+        exact ⟨Or.inr ⟨c, hc, hpc4, hdc⟩, fun e => h.id_ne hck (by omega)⟩
+  · rintro ⟨h0 | ⟨c, hc, hpc4, hdc⟩, hne⟩
+    · exact Or.inl h0
+    · have hck : c ≠ k := fun e => by subst e; exact hne hc.symm
+      exact Or.inr ⟨c, by simp [upd_ne _ _ _ _ hck, hc], by simp [upd_ne _ _ _ _ hck, hpc4],
+                    by simp [upd_ne _ _ _ _ hck, hdc]⟩
+
+/-- A page of this CPU's space is empty before the create: the pages
+with entries are some CPU's run, and this CPU's run is clear. -/
+theorem Inv.pte_space_zero (h : Inv s) (k : Fin n) (hclear : clearedFrom (s.g "pte") (s.cpu k).id 0)
+    (v : Nat) (hv : spaceOf v = (s.cpu k).id + 1) : s.g "pte" v = 0 := by
+  refine Classical.byContradiction fun hne => ?_
+  obtain ⟨c, j, hj, rfl⟩ := h.pteCpu v hne
+  rw [spaceOf_pg _ _ hj] at hv
+  have hck : c = k := Fin.ext (by have := h.ids k; omega)
+  subst hck
+  rw [h.ids c] at hclear
+  exact hne (hclear.h j (Nat.zero_le _) hj)
+
+/-- The abstraction after the create, for any program state whose
+words are the old ones, whose spaces are the old ones and this CPU's,
+and whose CPUs' ids, phases and paths are the old ones. -/
+theorem create_abs {s s' : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : Abs s st) (k : Fin n)
+    (hnl : ¬ liveOf s ((s.cpu k).id + 1))
+    (hz : ∀ v, spaceOf v = (s.cpu k).id + 1 → s.g "pte" v = 0)
+    (hg : s'.g = s.g) (hl' : ∀ S', liveOf s' S' ↔ (S' = (s.cpu k).id + 1 ∨ liveOf s S'))
+    (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
+    (hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c)) (hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c)) :
+    Abs s' { st with
+      live := fun S' => S' = (s.cpu k).id + 1 ∨ st.live S',
+      root := fun S' => @ite _ (S' = (s.cpu k).id + 1) (Classical.propDecidable _)
+                          (KPage.uroot ((s.cpu k).id + 1)) (st.root S'),
+      mem := fun pg i => if pg = .uroot ((s.cpu k).id + 1) ∧ i = 0 then some (.utab ((s.cpu k).id + 1))
+                         else st.mem pg i,
+      status := fun y => if y = .utab ((s.cpu k).id + 1) then .reachable
+                         else if y = .uroot ((s.cpu k).id + 1) then .reachable else st.status y } := by
+  have _ := h
+  have hlk : liveOf s' ((s.cpu k).id + 1) := (hl' _).2 (Or.inl rfl)
+  have hjs : ∀ c, joinedSp s' c = joinedSp s c := fun c => by simp [joinedSp, hg]
+  refine ⟨hA.split, ?_, hA.kroot, ?_, fun c => by rw [hg]; exact hA.cr3 c, fun c => by rw [hjs]; exact hA.joined c,
+          hA.cpuset, ?_, hA.opsKern, (ops_same hA hid hph hpa).1, (ops_same hA hid hph hpa).2, ?_⟩
+  · intro S'
+    simp only
+    split
+    · rename_i e; rw [e]
+    · exact hA.root S'
+  · funext pg i
+    simp only
+    rw [hA.mem]
+    cases pg with
+    | uroot S' =>
+      by_cases hS : S' = (s.cpu k).id + 1
+      · subst hS
+        by_cases hi : i = 0
+        · subst hi; simp [memOf, hlk]
+        · simp [memOf, hi]
+      · have : ¬ (KPage.uroot S' = KPage.uroot ((s.cpu k).id + 1) ∧ i = 0) := fun e => hS (KPage.uroot.inj e.1)
+        simp only [this, ite_false, memOf, hl', hS, false_or]
+    | utab S' =>
+      simp only [KPage.utab.injEq, reduceCtorEq, false_and, ite_false, memOf, hl', hg]
+      by_cases hS : S' = (s.cpu k).id + 1
+      · subst hS
+        simp only [true_or, true_and]
+        by_cases hv : spaceOf i = (s.cpu k).id + 1
+        · simp [hv, hz i hv, hnl]
+        · simp [hv]
+      · simp [hS]
+    | kroot => simp [memOf]
+    | frame f => simp [memOf]
+  · funext y
+    simp only
+    rw [hA.status]
+    cases y with
+    | frame f =>
+      simp only [reduceCtorEq, ite_false, statusOf]
+      have hm : mappedIn s' f ↔ mappedIn s f := by
+        simp only [mappedIn, hl', hg]
+        constructor
+        · rintro ⟨hf, v, hS | hlv, hv⟩
+          · exact absurd hv (by rw [hz v hS]; exact Ne.symm hf)
+          · exact ⟨hf, v, hlv, hv⟩
+        · rintro ⟨hf, v, hlv, hv⟩; exact ⟨hf, v, Or.inr hlv, hv⟩
+      have hr : inRec s' f ↔ inRec s f := by simp [inRec, hg]
+      simp only [hm, hr]
+    | kroot => simp [statusOf]
+    | uroot S' =>
+      simp only [reduceCtorEq, ite_false, KPage.uroot.injEq, statusOf, hl']
+      by_cases hS : S' = (s.cpu k).id + 1
+      · simp [hS]
+      · simp [hS]
+    | utab S' =>
+      simp only [KPage.utab.injEq, reduceCtorEq, ite_false, statusOf, hl']
+      by_cases hS : S' = (s.cpu k).id + 1
+      · simp [hS]
+      · simp [hS]
+  · intro S'
+    simp only
+    rw [hA.live, hl']
+
+/-- pc 4, `space_create`: tlb.lean's `create` of this CPU's space on
+its root page, then the `map` of the space's one table below the
+root. The space did not exist (this CPU is at its create and the space
+is its own), so its root and table were free and the root empty; its
+pages are clear, so the table comes up empty too. -/
+theorem create_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
+    (hp : (s.cpu k).pc = 4) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
+  have hk := h.cpu k
+  have hidk := h.ids k
+  have hd0 := hk.dead0 (by omega)
+  have hclear := hk.pteUnborn (by omega)
+  have hnl : ¬ liveOf s ((s.cpu k).id + 1) := by
+    rintro (h0 | ⟨c, hc, hpc, -⟩)
+    · omega
+    · have : c = k := Fin.ext (by rw [← h.ids c, ← h.ids k]; omega)
+      subst this; omega
+  have hz : ∀ v, spaceOf v = (s.cpu k).id + 1 → s.g "pte" v = 0 := h.pte_space_zero k hclear
+  have hfree_root : st.status (.uroot ((s.cpu k).id + 1)) = .free := by rw [hA.status]; simp [statusOf, hnl]
+  have hfree_tab : st.status (.utab ((s.cpu k).id + 1)) = .free := by rw [hA.status]; simp [statusOf, hnl]
+  have hmem0 : st.mem (.uroot ((s.cpu k).id + 1)) 0 = none := by rw [hA.mem]; simp [memOf, hnl]
+  let st1 : St KPage Nat (Fin n) :=
+    { st with live := fun S' => S' = (s.cpu k).id + 1 ∨ st.live S',
+              -- the machine's `if` on spaces is classical (tlb.lean knows no equality on them)
+              root := fun S' => @ite _ (S' = (s.cpu k).id + 1) (Classical.propDecidable _)
+                                  (KPage.uroot ((s.cpu k).id + 1)) (st.root S'),
+              status := fun y => if y = KPage.uroot ((s.cpu k).id + 1) then Status.reachable else st.status y }
+  have hs1 : VM.Step st st1 :=
+    VM.Step.create ((s.cpu k).id + 1) (KPage.uroot ((s.cpu k).id + 1)) (by rw [hA.live]; exact hnl) hfree_root
+  have hpar : st1.parent ((s.cpu k).id + 1) [] 0 = some (.uroot ((s.cpu k).id + 1)) := by
+    simp [St.parent, VM.hd, St.base, st1, hA.split, walkFrom]
+  have hfree1 : st1.status (.utab ((s.cpu k).id + 1)) = .free := by
+    show (if KPage.utab ((s.cpu k).id + 1) = KPage.uroot ((s.cpu k).id + 1) then Status.reachable
+          else st.status (.utab ((s.cpu k).id + 1))) = .free
+    rw [ite_eq_right (by simp), hfree_tab]
+  let st2 : St KPage Nat (Fin n) :=
+    { st1 with mem := fun pg i => if pg = KPage.uroot ((s.cpu k).id + 1) ∧ i = 0
+                                  then some (KPage.utab ((s.cpu k).id + 1)) else st1.mem pg i,
+               status := fun y => if y = KPage.utab ((s.cpu k).id + 1) then Status.reachable else st1.status y }
+  have hs2 : VM.Step st1 st2 :=
+    VM.Step.map ((s.cpu k).id + 1) [] 0 (KPage.uroot ((s.cpu k).id + 1)) (KPage.utab ((s.cpu k).id + 1)) hpar hmem0 hfree1
+      (fun _ => by show 0 < st.split; rw [hA.split]; decide) (Or.inl rfl)
+  refine ⟨st2, VM.Reach.step (VM.Reach.step VM.Reach.refl hs1) hs2, ?_⟩
+  refine create_abs h hA k hnl hz ?_ ?_ ?_ ?_ ?_
+  all_goals step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
+  all_goals first
+    | rfl
+    | (refine liveOf_create ?_ hp ?_ ?_ <;> first | rfl | simp [upd_apply, hd0])
+    | (intro c; by_cases hck : c = k
+       · subst hck; simp only [upd_same]
+         first | done | (apply phaseOf_same <;> simp [clearedOf, hp]) | (refine pathsOf_same rfl ?_; simp [clearedOf, hp])
+       · simp [upd_ne _ _ _ _ hck])
+
+/-- The subtree of an existing space's root: the root, its table and
+the frames the table names. -/
+theorem inSub_uroot {st : St KPage Nat (Fin n)} (hA : Abs s st) (S : Nat) (hlive : liveOf s S) (y : KPage) :
+    inSub st.mem (st.root S) y ↔
+      (y = .uroot S ∨ y = .utab S ∨ ∃ v, spaceOf v = S ∧ s.g "pte" v ≠ 0 ∧ y = .frame (s.g "pte" v)) := by
+  rw [hA.root, hA.mem]
+  constructor
+  · rintro ⟨r, hr⟩
+    cases r with
+    | nil => simp [walkFrom] at hr; exact Or.inl hr.symm
+    | cons i r' =>
+      simp only [walkFrom] at hr
+      by_cases hi : i = 0
+      · subst hi
+        simp only [memOf, hlive, and_self, ite_true] at hr
+        cases r' with
+        | nil => simp [walkFrom] at hr; exact Or.inr (Or.inl hr.symm)
+        | cons v r'' =>
+          simp only [walkFrom] at hr
+          by_cases hv : spaceOf v = S ∧ s.g "pte" v ≠ 0
+          · obtain ⟨hv1, hv2⟩ := hv
+            have hm : memOf s (.utab S) v = some (.frame (s.g "pte" v)) := by simp [memOf, hlive, hv1, hv2]
+            rw [hm] at hr
+            cases r'' with
+            | nil => simp [walkFrom] at hr; exact Or.inr (Or.inr ⟨v, hv1, hv2, hr.symm⟩)
+            | cons _ _ => simp [walkFrom, memOf] at hr
+          · have hm : memOf s (.utab S) v = none := by simp only [memOf]; rw [ite_eq_right]; exact fun e => hv e.2
+            rw [hm] at hr; simp at hr
+      · simp [memOf, hi] at hr
+  · rintro (rfl | rfl | ⟨v, hv, hp, rfl⟩)
+    · exact ⟨[], rfl⟩
+    · exact ⟨[0], by simp [walkFrom, memOf, hlive]⟩
+    · exact ⟨[0, v], by simp [walkFrom, memOf, hlive, hv, hp]⟩
+
+/-- The abstraction after the destroy, for any program state whose
+words are the old ones, whose spaces are the old ones but this CPU's,
+and whose CPUs' ids, phases and paths are the old ones: every page of
+the root's subtree is free, the root and table because the space no
+longer exists, the frames because no existing space's entry names
+them and the record is empty. -/
+theorem destroy_abs {s s' : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : Abs s st) (k : Fin n)
+    (hlive : liveOf s ((s.cpu k).id + 1)) (hop0 : s.g "opn" ((s.cpu k).id + 1) = 0)
+    (hg : s'.g = s.g) (hl' : ∀ S', liveOf s' S' ↔ (liveOf s S' ∧ S' ≠ (s.cpu k).id + 1))
+    (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
+    (hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c)) (hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c)) :
+    Abs s' { st with
+      live := fun S' => st.live S' ∧ S' ≠ (s.cpu k).id + 1,
+      status := fun y => if inSub st.mem (st.root ((s.cpu k).id + 1)) y then .free else st.status y,
+      mem := fun pg i => if inSub st.mem (st.root ((s.cpu k).id + 1)) pg then none else st.mem pg i } := by
+  have hsub := inSub_uroot hA ((s.cpu k).id + 1) hlive
+  have hnl : ¬ liveOf s' ((s.cpu k).id + 1) := fun e => ((hl' _).1 e).2 rfl
+  have hjs : ∀ c, joinedSp s' c = joinedSp s c := fun c => by simp [joinedSp, hg]
+  -- a frame of this space is named by no entry of an existing space afterwards
+  have hfr : ∀ f, (∃ v, spaceOf v = (s.cpu k).id + 1 ∧ s.g "pte" v ≠ 0 ∧ f = s.g "pte" v) → ¬ mappedIn s' f := by
+    rintro f ⟨v, hv, hpv, hf⟩ ⟨-, v', hlv', hv'⟩
+    rw [hg] at hv'
+    have e1 : v = f := h.pte_unique v f hf.symm (by rw [hf]; exact hpv)
+    have e2 : v' = f := h.pte_unique v' f hv' (by rw [hf]; exact hpv)
+    rw [hl'] at hlv'
+    exact hlv'.2 (by rw [e2, ← e1]; exact hv)
+  refine ⟨hA.split, hA.root, hA.kroot, ?_, fun c => by rw [hg]; exact hA.cr3 c, fun c => by rw [hjs]; exact hA.joined c,
+          hA.cpuset, ?_, hA.opsKern, (ops_same hA hid hph hpa).1, (ops_same hA hid hph hpa).2, ?_⟩
+  · funext pg i
+    simp only
+    rw [hsub pg, hA.mem]
+    cases pg with
+    | uroot S' =>
+      by_cases hS : S' = (s.cpu k).id + 1
+      · subst hS; simp [memOf, hnl]
+      · have : ¬ (KPage.uroot S' = KPage.uroot ((s.cpu k).id + 1) ∨ KPage.uroot S' = KPage.utab ((s.cpu k).id + 1) ∨
+            ∃ v, spaceOf v = (s.cpu k).id + 1 ∧ s.g "pte" v ≠ 0 ∧ KPage.uroot S' = KPage.frame (s.g "pte" v)) := by
+          rintro (e | e | ⟨_, _, _, e⟩) <;> first | exact hS (KPage.uroot.inj e) | cases e
+        simp only [this, ite_false, memOf, hl', hS, ne_eq, not_false_eq_true, and_true]
+    | utab S' =>
+      by_cases hS : S' = (s.cpu k).id + 1
+      · subst hS; simp [memOf, hnl]
+      · have : ¬ (KPage.utab S' = KPage.uroot ((s.cpu k).id + 1) ∨ KPage.utab S' = KPage.utab ((s.cpu k).id + 1) ∨
+            ∃ v, spaceOf v = (s.cpu k).id + 1 ∧ s.g "pte" v ≠ 0 ∧ KPage.utab S' = KPage.frame (s.g "pte" v)) := by
+          rintro (e | e | ⟨_, _, _, e⟩) <;> first | exact hS (KPage.utab.inj e) | cases e
+        simp only [this, ite_false, memOf, hl', hS, ne_eq, not_false_eq_true, and_true, hg]
+    | kroot => simp [memOf]
+    | frame f => simp [memOf]
+  · funext y
+    simp only
+    rw [hsub y, hA.status]
+    cases y with
+    | frame f =>
+      simp only [reduceCtorEq, KPage.frame.injEq, false_or, statusOf]
+      have hr : inRec s' f ↔ inRec s f := by simp [inRec, hg]
+      by_cases hin : ∃ v, spaceOf v = (s.cpu k).id + 1 ∧ s.g "pte" v ≠ 0 ∧ f = s.g "pte" v
+      · rw [ite_eq_left hin]
+        have hnr : ¬ (f ≠ 0 ∧ inRec s f) := by
+          obtain ⟨v, hv, hpv, hf⟩ := hin
+          rintro ⟨-, j, hj, -, -⟩
+          have e : v = f := h.pte_unique v f hf.symm (by rw [hf]; exact hpv)
+          rw [← e, hv, hop0] at hj; omega
+        simp only [hfr f hin, hr, hnr, ite_false]
+      · rw [ite_eq_right hin]
+        have hm : mappedIn s' f ↔ mappedIn s f := by
+          simp only [mappedIn, hl', hg]
+          constructor
+          · rintro ⟨hf, v, ⟨hlv, -⟩, hv⟩; exact ⟨hf, v, hlv, hv⟩
+          · rintro ⟨hf, v, hlv, hv⟩
+            refine ⟨hf, v, ⟨hlv, fun e => hin ⟨v, e, by rw [hv]; exact hf, hv.symm⟩⟩, hv⟩
+        simp only [hm, hr]
+    | kroot => simp [statusOf]
+    | uroot S' =>
+      simp only [KPage.uroot.injEq, reduceCtorEq, false_or, or_false, statusOf, hl']
+      by_cases hS : S' = (s.cpu k).id + 1
+      · simp [hS]
+      · simp [hS]
+    | utab S' =>
+      simp only [KPage.utab.injEq, reduceCtorEq, false_or, or_false, statusOf, hl']
+      by_cases hS : S' = (s.cpu k).id + 1
+      · simp [hS]
+      · simp [hS]
+  · intro S'
+    simp only
+    rw [hA.live, hl']
+
+/-- pc 94, `space_half_free`: tlb.lean's `destroy` of this CPU's
+space. The space exists, its set is empty (this CPU has the kernel
+space loaded and is not joining; every other CPU only ever loads or
+joins its own space or the kernel's) and no batch of its is in
+flight (the record is empty outside the batch window). Every page of
+the root's subtree is free after: the root and table because the
+space no longer exists, the frames because no existing space's entry
+names them and the record is empty. -/
+theorem destroy_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
+    (hp : (s.cpu k).pc = 94) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
+  have hk := h.cpu k
+  have hidk := h.ids k
+  have hd0 := hk.dead0 (by omega)
+  have hcr3 := hk.desCr3 (by omega)
+  have hj0 := hk.joined0 (by omega)
+  have hop0 : s.g "opn" ((s.cpu k).id + 1) = 0 := hk.opnZero (by omega)
+  have hlive : liveOf s ((s.cpu k).id + 1) := h.live_own k (by omega) hd0
+  have hl : st.live ((s.cpu k).id + 1) := (hA.live _).2 hlive
+  have hset : ∀ c, ¬ st.cpuset ((s.cpu k).id + 1) c := by
+    intro c hc
+    rw [hA.cpuset, hA.cr3, hA.joined] at hc
+    by_cases hck : c = k
+    · subst hck
+      rcases hc with hc | hc
+      · rw [← hidk, hcr3] at hc; omega
+      · simp [joinedSp, ← hidk, hj0] at hc
+    · have hcc := h.cpu c
+      have hid := h.ids c
+      have hne := h.id_ne hck
+      rcases hc with hc | hc
+      · rw [← hid] at hc
+        rcases hcc.cr3Val with h0 | h1
+        · rw [h0] at hc; omega
+        · rw [h1] at hc; omega
+      · simp only [joinedSp, ← hid] at hc
+        split at hc
+        · cases hc
+        · rename_i hnz
+          have hpc : (s.cpu c).pc = 80 ∨ (s.cpu c).pc = 81 :=
+            Classical.byContradiction fun hn => hnz (Or.inl (hcc.joined0 hn))
+          have hjT := hcc.joinedT hpc
+          have hc' := Option.some.inj hc
+          rcases hcc.tVal (by omega) with hT | hT <;> omega
+  have hops : st.ops (.user ((s.cpu k).id + 1)) = none := by
+    rcases hA.opsUser k with ⟨ho, -⟩ | ⟨hph, -⟩ | ⟨r, hph, -, -⟩
+    · exact ho
+    all_goals (exfalso; simp [phaseOf, hp] at hph)
+  refine ⟨_, VM.Step.destroy ((s.cpu k).id + 1) hl hset hops, ?_⟩
+  refine destroy_abs h hA k hlive hop0 ?_ ?_ ?_ ?_ ?_
+  all_goals step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
+  all_goals first
+    | rfl
+    | (refine liveOf_destroy h ?_ ?_ <;> first | rfl | simp [upd_apply])
+    | (intro c; by_cases hck : c = k
+       · subst hck; simp only [upd_same]
+         first | done | (apply phaseOf_same <;> simp [clearedOf, hp]) | (refine pathsOf_same rfl ?_; simp [clearedOf, hp])
+       · simp [upd_ne _ _ _ _ hck])
+
 /-- Every step of the program is a run of the machine. -/
 theorem sim (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st) :
     ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
+  by_cases h4 : (s.cpu k).pc = 4
+  · exact create_step k v h hA h4
   by_cases h28 : (s.cpu k).pc = 28
   · obtain ⟨st', hs, hA'⟩ := map_step k v h hA h28; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
   by_cases h60 : (s.cpu k).pc = 60
@@ -2215,13 +2827,15 @@ theorem sim (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : 
   · exact flush_step k v h hA h68
   by_cases h69 : (s.cpu k).pc = 69
   · obtain ⟨st', hs, hA'⟩ := done_step k v h hA h69; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
-  by_cases h78 : (s.cpu k).pc = 78
-  · exact join_step k v h hA h78
   by_cases h79 : (s.cpu k).pc = 79
-  · exact load_step k v h hA h79
+  · exact join_step k v h hA h79
   by_cases h80 : (s.cpu k).pc = 80
-  · exact ⟨st, VM.Reach.refl, unjoin_step k v h hA h80⟩
-  exact ⟨st, VM.Reach.refl, stutter_step k v h hA ⟨h28, h60, h61, h62, h68, h69, h78, h79, h80⟩⟩
+  · exact load_step k v h hA h80
+  by_cases h81 : (s.cpu k).pc = 81
+  · exact ⟨st, VM.Reach.refl, unjoin_step k v h hA h81⟩
+  by_cases h94 : (s.cpu k).pc = 94
+  · obtain ⟨st', hs, hA'⟩ := destroy_step k v h hA h94; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
+  exact ⟨st, VM.Reach.refl, stutter_step k v h hA ⟨h4, h28, h60, h61, h62, h68, h69, h79, h80, h81, h94⟩⟩
 
 /-! ## The kernel and the hardware together -/
 
@@ -2237,7 +2851,8 @@ inductive CReach : Sys n → St KPage Nat (Fin n) → Prop
 /-- `Abs` says nothing about the TLBs. -/
 theorem Abs.tlb {s : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs s st) (t : Fin n → Path → KPage → Prop) :
     Abs s { st with tlb := t } :=
-  ⟨hA.split, hA.root, hA.kroot, hA.mem, hA.cr3, hA.joined, hA.cpuset, hA.status, hA.opsKern, hA.opsUser, hA.opsOther⟩
+  ⟨hA.split, hA.root, hA.kroot, hA.mem, hA.cr3, hA.joined, hA.cpuset, hA.status, hA.opsKern, hA.opsUser, hA.opsOther,
+   hA.live⟩
 
 theorem phaseOf_init (c : Fin n) : phaseOf ((init n).cpu c) = 0 := by simp [phaseOf, init]
 
@@ -2329,39 +2944,85 @@ theorem unmap_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k
   obtain ⟨hr, hA, hI⟩ := creach_inv h
   exact clean_of_abs (inv_reach hr) hA hI k hp
 
+/-! ## The destroy's headline -/
+
+/-- At pc 95, where `space_half_free` has returned: the space's root,
+its table and every frame of its run (mapped or not when the space was
+destroyed) are free to the machine, so in no CPU's TLB and in no
+table, with no flush having been done. -/
+theorem destroy_clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : Abs s st) (hI : VM.Inv st)
+    (k : Fin n) (hp : (s.cpu k).pc = 95) :
+    ((∀ c p, ¬ st.tlb c p (.uroot ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((s.cpu k).id + 1)))) ∧
+    ((∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1)))) ∧
+    ∀ j, j < 4 →
+      (∀ c p, ¬ st.tlb c p (.frame (pg (s.cpu k).id j))) ∧ (∀ P i, st.mem P i ≠ some (.frame (pg (s.cpu k).id j))) := by
+  have hk := h.cpu k
+  have hd1 := hk.dead1 (by omega)
+  have hop0 := hk.opnZero (by omega)
+  have hnl : ¬ liveOf s ((s.cpu k).id + 1) := by
+    rintro (h0 | ⟨c, hc, -, hdc⟩)
+    · omega
+    · have : c = k := Fin.ext (by rw [← h.ids c, ← h.ids k]; omega)
+      subst this; omega
+  have clean : ∀ y, st.status y = .free → (∀ c p, ¬ st.tlb c p y) ∧ (∀ P i, st.mem P i ≠ some y) :=
+    fun y hy => ⟨fun c p => VM.free_uncached hI y hy c p, fun P i => VM.free_unreferenced hI y hy P i⟩
+  refine ⟨clean _ ?_, clean _ ?_, fun j hj => clean _ ?_⟩
+  · rw [hA.status]; simp [statusOf, hnl]
+  · rw [hA.status]; simp [statusOf, hnl]
+  · rw [hA.status]
+    have hnm : ¬ mappedIn s (pg (s.cpu k).id j) := by
+      rintro ⟨hf, v, hlv, hv⟩
+      rw [h.pte_unique v _ hv hf, spaceOf_pg _ _ hj] at hlv
+      exact hnl hlv
+    have hnr : ¬ (pg (s.cpu k).id j ≠ 0 ∧ inRec s (pg (s.cpu k).id j)) := by
+      rintro ⟨-, j', hj', -, -⟩
+      rw [spaceOf_pg _ _ hj, hop0] at hj'; omega
+    simp only [statusOf, hnm, hnr, ite_false]
+
+theorem destroy_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 95) :
+    ((∀ c p, ¬ st.tlb c p (.uroot ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((s.cpu k).id + 1)))) ∧
+    ((∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1)))) ∧
+    ∀ j, j < 4 →
+      (∀ c p, ¬ st.tlb c p (.frame (pg (s.cpu k).id j))) ∧ (∀ P i, st.mem P i ≠ some (.frame (pg (s.cpu k).id j))) := by
+  obtain ⟨hr, hA, hI⟩ := creach_inv h
+  exact destroy_clean_of_abs (inv_reach hr) hA hI k hp
+
 /-! ## The same, read off the concrete program
 
-Concrete 14..51 and 102..139 are `acquire`, 59..90 and 160..191 are
-`release`. -/
+Concrete 14..51, 104..141 and 207..244 are `acquire`, 59..90,
+161..192 and 247..278 are `release`. -/
 def phiTable : List Nat :=
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] ++ acquireMap.map (· + 14) ++ [22, 23, 24, 25, 26, 27, 28] ++
   releaseMap.map (· + 29) ++ [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42] ++ acquireMap.map (· + 43) ++
   [51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69] ++ releaseMap.map (· + 70) ++
-  [71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81]
+  [71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84] ++ acquireMap.map (· + 85) ++ [93, 94] ++
+  releaseMap.map (· + 95) ++ [96, 97, 98]
 
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "pte" || w == "opframe" || w == "opn" ||
                       w == "next" || w == "cr3" || w == "joined"
     keepL := fun x => x == "l" || x == "me" || x == "self" || x == "old" || x == "va" || x == "f" || x == "e" ||
                       x == "x" || x == "word" || x == "op" || x == "held" || x == "run" ||
-                      x == "i" || x == "n" || x == "head" || x == "S" || x == "T"
-    φ := fun p => phiTable.getD p 82 }
+                      x == "i" || x == "n" || x == "head" || x == "S" || x == "T" || x == "dead"
+    φ := fun p => phiTable.getD p 99 }
 
 theorem respects_ok : respects rmap progA = true := by decide
 set_option maxRecDepth 100000 in
 theorem sim_ok : simOK rmap progC progA = true := by decide
 
 /-- `Abs` reads the entries, the records, the switch words, the pcs,
-the loop counters and the ids: what the projection keeps. -/
+the loop counters, the `dead` flags and the ids: what the projection
+keeps. -/
 theorem Abs.congr {s s' : Sys n} {st : St KPage Nat (Fin n)}
     (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hopn : ∀ S, s'.g "opn" S = s.g "opn" S)
     (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
     (hcr3 : ∀ c, s'.g "cr3" c = s.g "cr3" c) (hjoined : ∀ c, s'.g "joined" c = s.g "joined" c)
     (hpc : ∀ c, (s'.cpu c).pc = (s.cpu c).pc) (hid : ∀ c, (s'.cpu c).id = (s.cpu c).id)
-    (hi : ∀ c, (s'.cpu c).l "i" = (s.cpu c).l "i") :
+    (hi : ∀ c, (s'.cpu c).l "i" = (s.cpu c).l "i") (hdead : ∀ c, (s'.cpu c).l "dead" = (s.cpu c).l "dead") :
     Abs s' st ↔ Abs s st := by
-  have hmem := memOf_same hpte
-  have hst := statusOf_same hpte hopn hopf
+  have hl : ∀ S, liveOf s' S ↔ liveOf s S := liveOf_congr hid (fun c => by rw [hpc]) hdead
+  have hmem := memOf_same hpte hl
+  have hst := statusOf_same hpte hl hopn hopf
   have hcl : ∀ c, clearedOf (s'.cpu c) = clearedOf (s.cpu c) := fun c => by simp [clearedOf, hpc, hi]
   have hph : ∀ c, phaseOf (s'.cpu c) = phaseOf (s.cpu c) := fun c => by simp [phaseOf, hpc, hcl]
   have hpa : ∀ c, pathsOf (s'.cpu c) = pathsOf (s.cpu c) := fun c => by simp [pathsOf, hcl, hid]
@@ -2371,17 +3032,20 @@ theorem Abs.congr {s s' : Sys n} {st : St KPage Nat (Fin n)}
     exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem, fun c => (hA.cr3 c).trans (hcr3 c.val),
            fun c => (hA.joined c).trans (hj c), hA.cpuset, hA.status.trans hst, hA.opsKern,
            fun c => by rw [← hid]; exact (hA.opsUser c).same (hph c).symm (hpa c).symm,
-           fun S hS => hA.opsOther S (fun c => by rw [hid]; exact hS c)⟩
+           fun S hS => hA.opsOther S (fun c => by rw [hid]; exact hS c),
+           fun S => (hA.live S).trans (hl S)⟩
   · intro hA
     exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem.symm, fun c => (hA.cr3 c).trans (hcr3 c.val).symm,
            fun c => (hA.joined c).trans (hj c).symm, hA.cpuset, hA.status.trans hst.symm, hA.opsKern,
            fun c => by rw [hid]; exact (hA.opsUser c).same (hph c) (hpa c),
-           fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c)⟩
+           fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c),
+           fun S => (hA.live S).trans (hl S).symm⟩
 
 theorem Abs.proj {s : Sys n} {st : St KPage Nat (Fin n)} : Abs (rmap.projS s) st ↔ Abs s st :=
   Abs.congr (fun v => by simp [RMap.projS, RMap.store, rmap]) (fun S => by simp [RMap.projS, RMap.store, rmap])
     (fun j => by simp [RMap.projS, RMap.store, rmap]) (fun c => by simp [RMap.projS, RMap.store, rmap])
     (fun c => by simp [RMap.projS, RMap.store, rmap]) (fun c => rfl) (fun c => rfl)
+    (fun c => by simp [RMap.projS, RMap.proj, RMap.locals, rmap])
     (fun c => by simp [RMap.projS, RMap.proj, RMap.locals, rmap])
 
 inductive CReachC : Sys n → St KPage Nat (Fin n) → Prop
@@ -2462,8 +3126,33 @@ theorem unmap_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st)
   rw [← hva, ← hn, ← hhead, ← hid, chainOf_congr hnext]
   exact clean_of_abs (inv_reach hr') (Abs.proj.1 hA) hI k hpc
 
+/-- The theorem the C has for the destroy: when `space_destroy` has
+freed the user half (concrete pc 247, after `space_half_free`), the
+space's root, its table and every frame of its run are in no CPU's
+TLB and in no table, and no flush was done. -/
+theorem destroy_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
+    (hp : (s.cpu k).pc = 247) :
+    ((∀ c p, ¬ st.tlb c p (.uroot ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((s.cpu k).id + 1)))) ∧
+    ((∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1)))) ∧
+    ∀ j, j < 4 →
+      (∀ c p, ¬ st.tlb c p (.frame (pg (s.cpu k).id j))) ∧ (∀ P i, st.mem P i ≠ some (.frame (pg (s.cpu k).id j))) := by
+  obtain ⟨hr, hA, hI⟩ := creachC_inv h
+  obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
+  rw [he] at hA
+  have hpc : (s'.cpu k).pc = 95 := by rw [← refines_pc rmap he k, hp]; decide
+  have hid : (s'.cpu k).id = (s.cpu k).id := by
+    have := congrArg (fun t => (t.cpu k).id) he; simpa [RMap.absS, RMap.projS, RMap.abs, RMap.proj] using this.symm
+  rw [← hid]
+  exact destroy_clean_of_abs (inv_reach hr') (Abs.proj.1 hA) hI k hpc
+
 /-- info: 'VM.Space.unmap_clean' depends on axioms: [propext, choice, Quot.sound] -/
 #guard_msgs in #print axioms unmap_clean
+
+/-- info: 'VM.Space.destroy_clean' depends on axioms: [propext, choice, Quot.sound] -/
+#guard_msgs in #print axioms destroy_clean
+
+/-- info: 'VM.Space.destroy_clean_c' depends on axioms: [propext, choice, Quot.sound] -/
+#guard_msgs in #print axioms destroy_clean_c
 
 /-- info: 'VM.Space.unmap_clean_c' depends on axioms: [propext, choice, Quot.sound] -/
 #guard_msgs in #print axioms unmap_clean_c

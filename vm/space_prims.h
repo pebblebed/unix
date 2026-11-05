@@ -34,3 +34,25 @@ static inline void space_bad_run(void)
 {
     panic("space_unmap_run: batch longer than SPACE_RUN_MAX");
 }
+
+/* The destroy's precondition, checked: not the kernel space, and the
+ * space's set is empty, read with acquire after every leaver's locked
+ * clear. The model proves the set empty for a space destroyed by its
+ * last user (space.lean, destroy_step); the HAL's mask is the set. */
+static inline void space_destroy_check(struct space *S)
+{
+    if (S->root_frame == FRAME_NONE)
+        panic("space_destroy: the kernel space");
+    if (__atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE) != 0)
+        panic("space_destroy: a cpu has root %lx loaded", S->root);
+}
+
+/* The user half's tables and frames freed as they stand, the root's
+ * user entries zero after: tlb.lean's destroy for the subtree below
+ * the root, which no TLB holds a pair of since the set is empty.
+ * space.c (trusted). */
+void space_half_free(struct space *S);
+
+/* The root frame, zeroed, and the object, freed; after the lock's
+ * release, since the lock is in the object. space.c (trusted). */
+void space_root_free(struct space *S);

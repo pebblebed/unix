@@ -1,7 +1,7 @@
 Virtual memory: generalized TLBs and the shootdown protocol; the
 kernel virtual area's map and unmap, its region allocator and the
-kernel stacks mapped in it; address spaces when written. In
-the three-part form of the root INVARIANTS.md. The directory is the
+kernel stacks mapped in it; address spaces, made, mapped, unmapped
+and destroyed. In the three-part form of the root INVARIANTS.md. The directory is the
 model, tlb.lean (PLAN.md item 9, theory first), whose terms are the
 definitions below; space.h, the root and CPU set of a space as the
 HAL keeps them; and kva.lean, the first emitted vm code: kva_map and
@@ -247,48 +247,62 @@ the fragmentation bound the MVP accepts. The allocator holds and
 touches addresses only: its caller maps and unmaps. Under the core
 lock kvaregion, so it never blocks and may be called from idle.
 
-Address spaces (space.c, trusted; PLAN.md, item 9, stage A).
-space_create returns a space in no CPU's set whose root is a fresh
-frame made by mmu_root_init: to the model, a new root whose user
-half is empty, which the machine admits since `rootReach` asks only
-that the root be reachable and `uniqParent` that it have no parent.
-space_switch (the HAL's join then load) moves this CPU into the
-space's set and out of its previous one. space_destroy takes a space
-whose set is empty and whose user half is empty again, and returns
-the root frame zeroed; no CPU may hold a pair of a root it has not
-loaded (tlb.lean, `tlbOK`), so the page is in no TLB. The model's own
-create and destroy steps, and the destroy of a populated user half as
-one batch, are stage C.
+Address spaces (space.c, trusted; PLAN.md, item 9, stages A and
+C). Spaces exist or not: tlb.lean's `live`. space_create returns a
+space in no CPU's set whose root is a fresh frame made by
+mmu_root_init: tlb.lean's `create`, a free page becoming a root, with
+no parent and no entries (`freeNoParent`, `freeEmpty`), so its user
+half is empty; and, since mmu_upte makes the half's tables lazily and
+the model sees them as one table from the start, the `map` of that
+table. space_switch (the HAL's join then load) moves this CPU into
+the space's set and out of its previous one; a CPU joins only an
+existing space (`join` asks `live`), so a space with a member exists
+(`setLive`). The destroy is emitted (below). The frames mapped in a
+space's user half are the space's: the destroy frees them.
 
-User half (space.lean; the C is space_vm.c; stage B). space_map(S,
-va, f) writes the entry of an unmapped user page of S to name f, a
-writable, user-accessible, non-executable data page, with no flush;
-space_unmap_run(S, va, n) is kva_unmap_run's protocol on S's user
-half: the n entries cleared one by one into S's record, the fence, one
-cross-call to S's set (the HAL's mask), the record emptied, the frames
-returned as a chain through frame->vnext, last page first; both under
-S's lock; n at most SPACE_RUN_MAX. Proved as kva.lean's theorems are,
-with the owner the space's user half and the sets dynamic: the test
-program's CPUs each own a space and switch at random between it and
-the kernel space, and space_switch is matched to tlb.lean's `join`
-and `load` (a stutter when the CPU switches to the space it has
-loaded), with each CPU's loaded and joined space read off ghost words
-and a space's set the CPUs that have loaded or are joining it, so the
-cross-call's `snapshot` is of the set at that instant and the `ack`s
-are its members'. The headline (`unmap_clean_c`): when space_unmap_run
-returns, every frame of the run is in no CPU's TLB and in no table and
-the chain is exactly those frames. Memory ordering as kva.lean's: the
-record and the links are plain assignments under the lock (the DRF
-theorem owed), the entries relaxed atomics, the clears before the
-set's read by the fence; the join's own order, membership visible
-before the root load, is the HAL's.
+User half (space.lean; the C is space_vm.c; stages B and C).
+space_map(S, va, f) writes the entry of an unmapped user page of S to
+name f, a writable, user-accessible, non-executable data page, with no
+flush; space_unmap_run(S, va, n) is kva_unmap_run's protocol on S's
+user half: the n entries cleared one by one into S's record, the
+fence, one cross-call to S's set (the HAL's mask), the record emptied,
+the frames returned as a chain through frame->vnext, last page first;
+space_destroy(S) checks the set is empty (space_destroy_check, a path
+the proof shows dead for a space destroyed by its last user), frees
+the half's tables and frames as they stand (space_half_free, the HAL's
+mmu_user_free: tlb.lean's `destroy`), and, the lock released, the
+root and the object (space_root_free); all three under S's lock; n at
+most SPACE_RUN_MAX. Proved as kva.lean's theorems are, with the owner
+the space's user half and the sets dynamic: the test program's CPUs
+each make a space, switch at random between it and the kernel space,
+and destroy it, mapped run or not, with the kernel space loaded; the
+destroy's preconditions are the program's invariant (this CPU's
+loaded space is the kernel's and it is not joining, no other CPU ever
+loads or joins this space, the record is empty outside a batch); and
+space_switch is matched to tlb.lean's `join` and `load` (a stutter
+when the CPU switches to the space it has loaded), with each CPU's
+loaded and joined space read off ghost words and a space's set the
+CPUs that have loaded or are joining it, so the cross-call's
+`snapshot` is of the set at that instant and the `ack`s are its
+members'. The headlines: when space_unmap_run returns, every frame of
+the run is in no CPU's TLB and in no table and the chain is exactly
+those frames (`unmap_clean_c`); when space_destroy has freed the half,
+the space's root, its table and every frame of its run are in no
+CPU's TLB and in no table, and no flush was done (`destroy_clean_c`):
+a CPU that leaves a space drops its non-global pairs (`load`), so an
+empty set is enough (tlb.lean, `destroy_clean`). Memory ordering as
+kva.lean's: the record and the links are plain assignments under the
+lock (the DRF theorem is owed), the entries relaxed atomics, the
+clears before the set's read by the fence; the join's own order,
+membership visible before the root load, is the HAL's; the destroy's
+read of the set is acquire after every leaver's locked clear.
 
-Not yet here: the model's create and destroy steps with the emitted
-destroy of a populated user half (stage C), permission bits (a
-narrowing is an
-unmap to the model, and needs the same protocol), copy-on-write, the
-area's paging-structure pages as pages of the model (mmu_kpte makes
-them and nothing frees them, so the model sees one table), the TSO
-forms of the two orderings relied on above, and the region allocator
-proved rather than trusted, an extent list in the style of frame.lean
-(PLAN.md, proof backlog).
+Not yet here: permission bits (a narrowing is an unmap to the model,
+and needs the same protocol), copy-on-write, the area's
+paging-structure pages as pages of the model (mmu_kpte makes them and
+nothing frees them, so the model sees one table), a space's tables as
+more than one page of the model (the destroy frees them as one
+subtree, which is what the model says, but mmu_upte's lazy creation
+is not a `map` of each), the TSO forms of the orderings relied on
+above, and the region allocator proved rather than trusted, an extent
+list in the style of frame.lean (PLAN.md, proof backlog).

@@ -103,7 +103,7 @@ expect serial "cross-calls reach every cpu" grep -q "^xcall: selftest ok, 4 cpus
 expect serial "shootdown: every cpu sees the new mapping" grep -q "^vm: shootdown selftest ok, 4 cpus saw the new mapping after the flush" "$serial"
 expect serial "batch: one shootdown for a run" grep -q "^vm: batch selftest ok, 3 pages unmapped as one shootdown, 4 cpus saw the new frames" "$serial"
 expect serial "a space is made, loaded and destroyed" grep -q "^vm: space selftest ok, root [0-9a-f]* loaded on cpu [0-3] and destroyed" "$serial"
-expect serial "a user half is mapped and shot down" grep -q "^vm: user-half selftest ok, 3 pages mapped, unmapped as one shootdown and remapped in space [0-9a-f]*" "$serial"
+expect serial "a user half is mapped, shot down and destroyed populated" grep -q "^vm: user-half selftest ok, 3 pages mapped, unmapped as one shootdown and remapped in space [0-9a-f]*, destroyed populated with 7 frames back$" "$serial"
 expect serial "no stale translation" sh -c "! grep -q 'stale' '$serial'"
 expect serial "mutual cross-calls complete" sh -c "grep '^kthread.*cpu [0-9]*\$' '$serial' | tail -1 | grep -q 'xcalls [1-9][0-9]*, cpu'"
 expect serial "threads exit and are reaped" sh -c "grep -q '^spawner: round [0-9]*, spawned [0-9]*, ran [1-9][0-9]*, reaped [1-9][0-9]*, cache' '$serial'"
