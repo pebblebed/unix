@@ -50,10 +50,11 @@ What builds what
       memory_management/Makefile proves page_alloc/frame.lean, emits+checks
                                 page_alloc/frame.c; boot_alloc.c and
                                 slab.c are trusted
-      vm/Makefile               proves kva.lean (which imports tlb.lean, so
-                                the TLB machine is checked too), emits+checks
-                                kva.c; kva_table.c, kva_region.c and
-                                kstack.c are trusted
+      vm/Makefile               proves kva.lean and space.lean (both import
+                                tlb.lean, so the TLB machine is checked too),
+                                emits+checks kva.c and space_vm.c;
+                                kva_table.c, kva_region.c, kstack.c and
+                                space.c are trusted
       threads/thread_alloc.c    trusted: the thread cache, exit, reaper
       then clang, ld.lld, llvm-objcopy
 
@@ -81,6 +82,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     scheduler/runqueue           10
     vm/kva                       35   (the Lang invariant's step theorem
                                        in four pc windows, the simulation)
+    vm/space                     50   (the same shape over a space's user
+                                       half, with the switch steps)
     vm/tlb                       <1   (abstract machine, no decide)
     everything else together    <15
 
@@ -498,6 +501,18 @@ Build and boot
   division; the harness runs QEMU with cwd in its temp dir and passes
   a bare filename.
 - The UART sends CR LF; the harness strips CR before grepping.
+- An `if` the model states on an abstract type is decided classically
+  (`Classical.propDecidable`); the same `if` written in a client module
+  on `Fin n` or `Nat` picks the decidable-equality instance and is not
+  the model's term, so a lemma stated with it does not rewrite the
+  goal. State such lemmas on the machine's own terms, or prove the
+  field in place with `↓reduceIte`, which is instance-agnostic
+  (vm/space.lean, the switch steps; the `KPage` type of vm/kva.lean
+  derives no `DecidableEq` for the same reason).
+- `intro` unfolds a definition to find a binder, so a per-pc closer
+  that `intro`s the clauses of a structure destroys any clause whose
+  conclusion is a `def` of a `∀`; vm/kva.lean states its page
+  predicates as one-field structures so the closer leaves them whole.
 - Thirteen tick lines a second scroll the VGA banner off in three
   seconds; VGA checks that need the banner use the div0 boot.
 - QEMU emulates x2APIC under TCG only from 9.0. On a Linux box with

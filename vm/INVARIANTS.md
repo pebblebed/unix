@@ -58,11 +58,14 @@ cleared; a space's own set is `struct space::cpus`.
 
 Space (address space): a root page and its user half, the subtree
 below the root's entries under SPLIT, with the CPU set above
-(space.h: `root`, `cpus`, the root's frame). The kernel space's root
-is the kernel's static root; every other space's root is a frame
-whose kernel half is a copy of the kernel root's top-level entries,
-fixed at boot, so a kernel mapping change is visible through every
-root. tlb.lean's `root S` and `cpuset S`.
+(space.h: `root`, `cpus`, the root's frame), the lock that serialises
+the user half's mappers (`lock`, class space) and the user half's
+in-flight record (`op`: the frames its one batch has detached so far,
+tlb.lean's detached status concrete). The kernel space's root is the
+kernel's static root; every other space's root is a frame whose
+kernel half is a copy of the kernel root's top-level entries, fixed
+at boot, so a kernel mapping change is visible through every root.
+tlb.lean's `root S` and `cpuset S`.
 
 Unmap: the operation on an entry at a path: clear the entry (the
 subtree below it is now detached and owned by the operation), read
@@ -117,11 +120,22 @@ is stated on the generalized TLB, never on instructions:
   mmu_root_init(root). The page becomes a root: its user half empty,
     its kernel half the kernel root's top-level entries. x86_64: a
     copy of entries 256..511, which are never written after boot.
+  mmu_upte(S, va). The leaf entry of user page va in S, the tables
+    above it made from zeroed frames if absent, under S's lock. To
+    the model, S's user half is one table below its root (as the
+    area is one table below the kernel root, kva.lean): the entry of
+    page va of S. The tables it makes are freed only by stage C.
+  space_switch keeps struct space::cpus as the model's sets: CPU c's
+    bit is set in S's mask when c has loaded S or is joining it, and
+    in no other mask, which is what the ghost words `cr3` and
+    `joined` of space.lean say, and what xcall2 reads for the flush.
 
 On the cross-call facility (concurrency/xcall.c): a call to a CPU set
 with XCALL_TLB_FLUSH (xcall2, the run's base and length) runs
 tlb_flush_local_run on each member and returns after every member has
-acknowledged, each acknowledgement after its flush.
+acknowledged, each acknowledgement after its flush. For a space, the
+set is its mask read after the fence: tlb.lean's `snapshot` then the
+members' `ack`s.
 
 On the frame allocator (memory_management/INVARIANTS.md): a page the
 vm layer receives is owned by it alone. The vm layer zeroes it before
@@ -244,13 +258,34 @@ whose set is empty and whose user half is empty again, and returns
 the root frame zeroed; no CPU may hold a pair of a root it has not
 loaded (tlb.lean, `tlbOK`), so the page is in no TLB. The model's own
 create and destroy steps, and the destroy of a populated user half as
-one batch, are stage C. A space's user-half mappings are stage B: the
-emitted map and batched unmap over the user half, under a lock per
-space, with the space's set as the shootdown's members.
+one batch, are stage C.
 
-Not yet here: the user half's map and unmap (stage B) and the model's
-create and destroy steps with the emitted destroy of a populated user
-half (stage C), permission bits (a narrowing is an
+User half (space.lean; the C is space_vm.c; stage B). space_map(S,
+va, f) writes the entry of an unmapped user page of S to name f, a
+writable, user-accessible, non-executable data page, with no flush;
+space_unmap_run(S, va, n) is kva_unmap_run's protocol on S's user
+half: the n entries cleared one by one into S's record, the fence, one
+cross-call to S's set (the HAL's mask), the record emptied, the frames
+returned as a chain through frame->vnext, last page first; both under
+S's lock; n at most SPACE_RUN_MAX. Proved as kva.lean's theorems are,
+with the owner the space's user half and the sets dynamic: the test
+program's CPUs each own a space and switch at random between it and
+the kernel space, and space_switch is matched to tlb.lean's `join`
+and `load` (a stutter when the CPU switches to the space it has
+loaded), with each CPU's loaded and joined space read off ghost words
+and a space's set the CPUs that have loaded or are joining it, so the
+cross-call's `snapshot` is of the set at that instant and the `ack`s
+are its members'. The headline (`unmap_clean_c`): when space_unmap_run
+returns, every frame of the run is in no CPU's TLB and in no table and
+the chain is exactly those frames. Memory ordering as kva.lean's: the
+record and the links are plain assignments under the lock (the DRF
+theorem owed), the entries relaxed atomics, the clears before the
+set's read by the fence; the join's own order, membership visible
+before the root load, is the HAL's.
+
+Not yet here: the model's create and destroy steps with the emitted
+destroy of a populated user half (stage C), permission bits (a
+narrowing is an
 unmap to the model, and needs the same protocol), copy-on-write, the
 area's paging-structure pages as pages of the model (mmu_kpte makes
 them and nothing frees them, so the model sees one table), the TSO

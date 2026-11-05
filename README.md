@@ -200,8 +200,18 @@ Map of the source tree:
                          trusted; kstack.h
       space.c            address spaces as objects: a root with the
                          kernel half copied in, made, loaded and
-                         destroyed; trusted; space.h (the root and the
-                         CPU set, the HAL's and the model's view)
+                         destroyed; trusted; space.h (the root, the CPU
+                         set, the lock and the in-flight record)
+      space.lean         map and the batched unmap on a space's user
+                         half under the space's lock, the shootdown
+                         over the space's set, which the test program
+                         changes by switching spaces; every program
+                         step a step of the TLB machine, so every frame
+                         of the chain space_unmap_run returns is in no
+                         TLB and no table; space_gen.lean prints
+                         space_vm.c
+      space_vm.c         generated; space_prims.h (the user entry
+                         encodings, trusted)
       space.h            a space's root and CPU set, as the HAL keeps
                          them; the kernel space and kernel_cpus
    files/

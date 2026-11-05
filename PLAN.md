@@ -63,11 +63,16 @@ returning the frames as a chain; a stack is now one shootdown.
 Address spaces, on the same TLB model, in three stages (decision 8
 below): stage A is in (2026-11-04, vm/space.c: a space is a root
 frame with the kernel half copied in, made, loaded by space_switch and
-destroyed when its set is empty, the boot exercise doing all three);
-next stage B, the user half's map and batched unmap emitted from Lean
-with the space's set as the shootdown's members and the test program
-switching spaces, then stage C, the model's create and destroy steps
-and the destroy of a populated user half. 7b
+destroyed when its set is empty); stage B is in (2026-11-04,
+vm/space.lean -> vm/space_vm.c: space_map and the batched
+space_unmap_run on a space's user half, the protocol over the space's
+set, with the test program's CPUs switching spaces at random so the
+sets are dynamic and space_switch is matched to the model's join and
+load; the boot exercise maps a run of user pages, loads the space,
+unmaps the run as one shootdown while a member and sees the
+replacement frames through the same addresses); next stage C, the
+model's create and destroy steps and the destroy of a populated user
+half. 7b
 (inline the run queue and wake list into the loop proof) stays open.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -996,8 +1001,13 @@ needs them.
       cross-call carries the run's base and length; kstack_free is
       one shootdown); then address spaces, in the three stages of
       decision 8 (stage A DONE 2026-11-04: vm/space.c, the object,
-      made, loaded and destroyed, with a boot selftest; stages B and
-      C next).
+      made, loaded and destroyed, with a boot selftest; stage B DONE
+      2026-11-04: vm/space.lean, kva.lean's two proofs over a space's
+      user half with owner `.user S`, a lock and record per space,
+      the HAL's mmu_upte making the tables, the cross-call's
+      snapshot of S's mask and the members' acks as one program step,
+      join and load matched for the test program's switches, the
+      same headline for the run and the chain; stage C next).
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal

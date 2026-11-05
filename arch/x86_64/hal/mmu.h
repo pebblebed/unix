@@ -59,6 +59,14 @@ void mmu_init_cpu(void);
  * zeroed, page-aligned page of the caller's. */
 void mmu_root_init(pte_t *root);
 
+/* The leaf entry for a page of a space's user half, making the tables
+ * below the root from the frame allocator (zeroed before they are
+ * linked; owner FRAME_OWNER_PT; user-accessible) if they do not
+ * exist. Thread context; callers serialise under the space's lock
+ * (vm/space.c is the caller). va is below USER_TOP and page aligned. */
+struct space;
+pte_t *mmu_upte(struct space *S, uintptr_t va);
+
 /* --- Entries ------------------------------------------------------ */
 
 /* The leaf entry for a page of the kernel virtual area, making the

@@ -259,6 +259,70 @@ static void space_selftest(void)
     printk("vm: space selftest ok, root %lx loaded on cpu %lu and destroyed\n", root, cpu_id());
 }
 
+/* A space's user half: map a run of user pages (vm/space.c), load the
+ * space on this CPU with preemption off, read the frames through their
+ * user addresses so this CPU caches them, unmap the run as one batch
+ * while the space is loaded (this CPU is a member of its set, so the
+ * flush targets it), map new frames at the same pages and read them
+ * through the same addresses: a stale translation would show the old
+ * values. Then unmap again, load the kernel space, and keep the space:
+ * destroying a populated user half is stage C (PLAN.md, item 9). */
+#define USER_TEST_VA ((uintptr_t)0x400000)
+#define USER_TEST_PAGES 3
+static struct space *user_test_space;
+static void user_selftest(void)
+{
+    struct space *S = space_create();
+    if (S == NULL)
+        panic("vm selftest: no space");
+    user_test_space = S;
+    struct frame *old[USER_TEST_PAGES], *new[USER_TEST_PAGES];
+    for (uint64_t i = 0; i < USER_TEST_PAGES; i++) {
+        old[i] = frame_alloc(FRAME_OWNER_TEST);
+        new[i] = frame_alloc(FRAME_OWNER_TEST);
+        if (old[i] == FRAME_NONE || new[i] == FRAME_NONE)
+            panic("vm selftest: out of frames");
+        *(uint64_t *)frame_virt(old[i]) = 0x05E80000 + i;
+        *(uint64_t *)frame_virt(new[i]) = 0x05E90000 + i;
+        space_map(S, USER_TEST_VA + i * PAGE_SIZE, old[i]);
+    }
+    preempt_disable();
+    struct space *was = this_ccb()->space;
+    space_switch(S);
+    for (uint64_t i = 0; i < USER_TEST_PAGES; i++)
+        if (*(volatile uint64_t *)(USER_TEST_VA + i * PAGE_SIZE) != 0x05E80000 + i)
+            panic("vm selftest: user page %lu does not read its frame", i);
+    struct frame *chain = space_unmap_run(S, USER_TEST_VA, USER_TEST_PAGES);
+    for (uint64_t i = USER_TEST_PAGES; i-- > 0;) {
+        if (chain != old[i])
+            panic("vm selftest: the user chain is not the run's frames, last first");
+        chain = chain->vnext;
+    }
+    if (chain != FRAME_NONE)
+        panic("vm selftest: the user chain is longer than the run");
+    for (uint64_t i = 0; i < USER_TEST_PAGES; i++)
+        space_map(S, USER_TEST_VA + i * PAGE_SIZE, new[i]);
+    for (uint64_t i = 0; i < USER_TEST_PAGES; i++)
+        if (*(volatile uint64_t *)(USER_TEST_VA + i * PAGE_SIZE) != 0x05E90000 + i)
+            panic("vm selftest: user page %lu reads %lx after the batch's flush: stale", i,
+                  *(volatile uint64_t *)(USER_TEST_VA + i * PAGE_SIZE));
+    chain = space_unmap_run(S, USER_TEST_VA, USER_TEST_PAGES);
+    space_switch(was);
+    preempt_enable();
+    while (chain != FRAME_NONE) {
+        struct frame *next = chain->vnext;
+        memset(frame_virt(chain), 0, FRAME_SIZE);
+        frame_free(chain);
+        chain = next;
+    }
+    for (uint64_t i = 0; i < USER_TEST_PAGES; i++) {
+        memset(frame_virt(old[i]), 0, FRAME_SIZE);
+        frame_free(old[i]);
+    }
+    printk("vm: user-half selftest ok, %lu pages mapped, unmapped as one shootdown and remapped in space %lx\n",
+           (uint64_t)USER_TEST_PAGES, user_test_space->root);
+}
+
 /* A batch: map a run of pages, write each through its mapping, unmap
  * the run as one kva_unmap_run, and check the chain is the run's
  * frames last first and that every CPU reads the new frames after the
@@ -376,6 +440,7 @@ static void kthread_vmtest(void *arg)
     kva_free(VM_TEST_VA, 1);
     run_selftest();
     space_selftest();
+    user_selftest();
 
     /* "selftest=stop": panic with every CPU busy, so the stop IPI is
      * what silences the others. */

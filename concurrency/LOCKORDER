@@ -75,6 +75,16 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             across the shootdown's
                                             cross-call (no lock in the
                                             targets' handler)
+  vm         0     adaptive SPACE_MAX  space  one address space's user-half
+                                            entries and in-flight record
+                                            (vm/space.lean, struct
+                                            space::lock, one per space);
+                                            takes frame under it when
+                                            mmu_upte makes a table, and
+                                            holds it across the
+                                            shootdown's cross-call; never
+                                            nested with kva or another
+                                            space's lock
   vm         1     core  KVAREGION_MAX kvaregion  the kernel virtual
                                             area's free extents and
                                             record pool

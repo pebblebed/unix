@@ -52,7 +52,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/kva_table.o \
         vm/kva_region.o \
         vm/kstack.o \
-        vm/space.o
+        vm/space.o \
+        vm/space_vm.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
@@ -84,8 +85,8 @@ time/handoff.c: FORCE
 memory_management/page_alloc/frame.c: FORCE
 	$(MAKE) -C memory_management page_alloc/frame.c check
 
-vm/kva.c: FORCE
-	$(MAKE) -C vm kva.c check
+vm/kva.c vm/space_vm.c: FORCE
+	$(MAKE) -C vm kva.c space_vm.c check
 
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d)

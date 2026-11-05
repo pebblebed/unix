@@ -1,0 +1,76 @@
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from vm/space.lean by `lake build space_gen`. Do not edit.
+ * The Lean file holds the map and the batched unmap protocol of a
+ * space's user half, the proof that each program step is a step of
+ * the TLB machine of vm/tlb.lean with the space's CPU set as the
+ * shootdown's members (so every frame of the chain space_unmap_run
+ * returns is in no TLB and no table), and the printer that produced
+ * this text. The lock is the space's adaptive lock through its
+ * specification (concurrency/adaptive_spec.lean); the record is the
+ * space's; the primitives are space_prims.h.
+ */
+#include <stdint.h>
+#include "vm/space.h"
+#include "vm/space_prims.h"
+#include "concurrency/adaptive.h"
+#include "concurrency/xcall.h"
+#include "arch/x86_64/hal/mmu.h"
+
+void space_map(struct space *S, uintptr_t va, struct frame *f);
+struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
+
+void space_map(struct space *S, uintptr_t va, struct frame *f)
+{
+    struct adaptive *l;
+    pte_t *e;
+    pte_t word;
+    pte_t x;
+    l = &S->lock;
+    adaptive_acquire(l);
+    e = mmu_upte(S, va);
+    x = __atomic_load_n(&e[0], __ATOMIC_RELAXED);
+    if (x != 0) {
+        space_bad_map();
+    } else {
+        word = space_word(f);
+        __atomic_store_n(&e[0], word, __ATOMIC_RELAXED);
+    }
+    adaptive_release(l);
+}
+
+struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n)
+{
+    struct adaptive *l;
+    pte_t *e;
+    struct frame *f;
+    struct frame *head;
+    uint64_t i;
+    pte_t x;
+    if (SPACE_RUN_MAX < n) {
+        space_bad_run();
+    }
+    l = &S->lock;
+    adaptive_acquire(l);
+    head = FRAME_NONE;
+    i = 0;
+    while (i < n) {
+        e = mmu_upte(S, va + (i << PAGE_SHIFT));
+        x = __atomic_load_n(&e[0], __ATOMIC_RELAXED);
+        if (x == 0) {
+            space_bad_unmap();
+        } else {
+            f = space_frame(x);
+            S->op.frame[i] = f;
+            S->op.n = i + 1;
+            __atomic_store_n(&e[0], 0, __ATOMIC_RELAXED);
+            f->vnext = head;
+            head = f;
+        }
+        i = i + 1;
+    }
+    tlb_unmap_fence();
+    xcall2(XCALL_TLB_FLUSH, va, n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
+    S->op.n = 0;
+    adaptive_release(l);
+    return head;
+}

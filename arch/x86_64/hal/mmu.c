@@ -125,8 +125,9 @@ void mmu_root_init(pte_t *root)
     memcpy(&root[split], &kernel_pml4[split], (PT_ENTRIES - split) * sizeof(pte_t));
 }
 
-/* The table below entry e, making it from a zeroed frame if absent. */
-static pte_t *table_below(pte_t *e)
+/* The table below entry e, making it from a zeroed frame if absent;
+ * flags are the non-leaf entry's. */
+static pte_t *table_below(pte_t *e, pte_t flags)
 {
     pte_t v = pte_read(e);
     if (v & PTE_P)
@@ -136,16 +137,27 @@ static pte_t *table_below(pte_t *e)
         panic("mmu: no frame for a page table");
     pte_t *t = frame_virt(f);
     memset(t, 0, PAGE_SIZE);                         /* a free page has no entries */
-    pte_write(e, frame_phys(f) | TABLE_FLAGS);
+    pte_write(e, frame_phys(f) | flags);
     return t;
+}
+
+pte_t *mmu_upte(struct space *S, uintptr_t va)
+{
+    if (va >= USER_TOP || (va & (PAGE_SIZE - 1)) != 0)
+        panic("mmu_upte: %lx is not a page of the user half", va);
+    pte_t *root = (pte_t *)phys_to_virt(S->root);
+    pte_t *pdpt = table_below(&root[pt_index(va, 3)], TABLE_FLAGS | PTE_US);
+    pte_t *pd = table_below(&pdpt[pt_index(va, 2)], TABLE_FLAGS | PTE_US);
+    pte_t *pt = table_below(&pd[pt_index(va, 1)], TABLE_FLAGS | PTE_US);
+    return &pt[pt_index(va, 0)];
 }
 
 pte_t *mmu_kpte(uintptr_t va)
 {
     if (va < KVA_BASE || va >= KVA_BASE + KVA_SIZE || (va & (PAGE_SIZE - 1)) != 0)
         panic("mmu_kpte: %lx is not a page of the kernel virtual area", va);
-    pte_t *pd = table_below(&kva_pdpt[pt_index(va, 2)]);
-    pte_t *pt = table_below(&pd[pt_index(va, 1)]);
+    pte_t *pd = table_below(&kva_pdpt[pt_index(va, 2)], TABLE_FLAGS);
+    pte_t *pt = table_below(&pd[pt_index(va, 1)], TABLE_FLAGS);
     return &pt[pt_index(va, 0)];
 }
 

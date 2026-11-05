@@ -200,12 +200,31 @@ establishes is taken as an axiom by everything that runs after it.
     the trampoline after mmu_init_boot; the identity map is gone.
     mmu_kpte's table creation (read the entry, take a frame, link it)
     is not atomic: its callers serialise under kva_lock (vm/kva.c is
-    the one caller).
+    the one caller); mmu_upte's likewise under the space's lock
+    (vm/space_vm.c is the one caller), its tables user-accessible
+    non-leaf entries (P, RW, US) so the leaf's own bits decide.
+    space_switch's locked OR into S->cpus before the root load and
+    locked AND out of the previous space's mask after it keep the
+    masks equal to vm/space.lean's ghost sets (a CPU is in S's mask
+    iff it has loaded S or is joining it), and the mask read by
+    space_vm.c's flush is a read of that word with acquire after
+    MFENCE.
   vm/space.c: a space's root is a frame (owner FRAME_OWNER_PT) made a
     root by mmu_root_init, so its kernel half is the kernel's;
     space_destroy frees it only with the space's set empty, read with
     acquire after every leaver's locked clear, and its user half's
     entries zero, and zeroes it first.
+  vm/space_prims.h, the trusted parts of a space's user half whose
+    protocol is the emitted vm/space_vm.c. space_word(f) is
+    frame_phys(f) | P | RW | US | NX and space_frame(x) is the frame
+    of (x & PTE_ADDR): inverses on present entries, so the model's
+    identification of a present word with its frame holds; the
+    emitted entry accesses are relaxed `__atomic_load_n` and
+    `__atomic_store_n` on `e[0]`, one aligned 64-bit access each, the
+    record and the chain links plain assignments under the space's
+    lock. space_bad_map, space_bad_unmap and space_bad_run panic on
+    paths the model proves dead for pages with one owner and batches
+    within SPACE_RUN_MAX. The space's lock is lock S of the model.
   vm/kva_prims.h and vm/kva_table.c, the trusted parts of the kernel
     virtual area whose protocol is the emitted vm/kva.c. kva_word(f)
     is frame_phys(f) | P | RW | G | NX and kva_frame(x) is the frame

@@ -40,6 +40,13 @@ structure Ctx where
   header's business (static asserts there); the proofs see only name
   and index. -/
   indexed : String → String → String := fun name i => s!"{name}[{i}]"
+  /-- C lvalue for an indexed reference from the index expression
+  itself, when the text of the index is not enough: a word per object
+  and slot, indexed in the model by `object * STRIDE + slot`, is the
+  object's field in C (`S->op.frame[i]`). `none` falls back to
+  `indexed`. The module that uses it says, where it defines the
+  words, that the stride exceeds every slot. -/
+  indexedE : String → Expr → Option String := fun _ _ => none
   /-- The C type of a local by name. Every value is a `Nat` in the
   model; a local that holds a thread id is declared `struct thread *`
   in the C, so the compiler tells threads from counts and the thread
@@ -111,7 +118,10 @@ def Expr.toC (cx : Ctx) (e : Expr) : String := e.toCAs cx "uint64_t"
 def Ref.toC (cx : Ctx) (r : Ref) : String :=
   match r.idx with
   | none   => cx.global r.name
-  | some i => cx.indexed (cx.global r.name) (i.toCAs cx (cx.indexType r.name))
+  | some i =>
+    match cx.indexedE r.name i with
+    | some s => s
+    | none => cx.indexed (cx.global r.name) (i.toCAs cx (cx.indexType r.name))
 
 /-- The type two compared values are printed at: a pointer if either
 is a local of pointer type, else an index. -/
