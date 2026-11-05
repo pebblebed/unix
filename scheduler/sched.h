@@ -42,6 +42,15 @@ struct thread *thread_create_pinned(const char *name, void (*entry)(void *), voi
 struct thread *thread_create_on(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
                                 struct ccb *cpu);
 
+/* A user thread: attached to space S at creation, runnable at prio on
+ * this CPU's queue; its first act is to enter ring 3 at rip with rsp
+ * and arg in rdi (arch/x86_64/hal/user.h, user_enter). The caller
+ * keeps S alive until the thread has exited. Thread context: the
+ * start block comes from the slab. */
+struct space;
+struct thread *thread_create_user(const char *name, struct space *S, uint64_t rip, uint64_t rsp,
+                                  uint64_t arg, uint64_t prio);
+
 /* The stub wake (scheduler/INVARIANTS.md): BLOCKED -> WAKING, onto
  * CPU d's wake list, need-resched there (by IPI if d is another
  * CPU). False if t was not BLOCKED. Lock-free; from a stub or with

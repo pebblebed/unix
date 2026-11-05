@@ -258,11 +258,19 @@ table. space_switch (the HAL's join then load) moves this CPU into
 the space's set and out of its previous one; a CPU joins only an
 existing space (`join` asks `live`), so a space with a member exists
 (`setLive`). The destroy is emitted (below). The frames mapped in a
-space's user half are the space's: the destroy frees them.
+space's user half are the space's: the destroy frees them. A CPU
+loads a space lazily, on a thread's return to ring 3
+(threads/INVARIANTS.md, "Attachment is explicit"), and keeps it while
+it runs kernel threads; space_evict(S) is a cross-call to S's set
+under which each member loads the kernel space (join and load), so
+the set is empty for the destroy once no thread of S will return to
+ring 3.
 
 User half (space.lean; the C is space_vm.c; stages B and C).
-space_map(S, va, f) writes the entry of an unmapped user page of S to
-name f, a writable, user-accessible, non-executable data page, with no
+space_map(S, va, f, prot) writes the entry of an unmapped user page of
+S to name f, a user-accessible page that is writable (SPACE_PROT_W)
+or executable (SPACE_PROT_X) or neither, never both (space_prims.h,
+space_word; the model sees the frame and not the bits), with no
 flush; space_unmap_run(S, va, n) is kva_unmap_run's protocol on S's
 user half: the n entries cleared one by one into S's record, the
 fence, one cross-call to S's set (the HAL's mask), the record emptied,
@@ -297,8 +305,9 @@ clears before the set's read by the fence; the join's own order,
 membership visible before the root load, is the HAL's; the destroy's
 read of the set is acquire after every leaver's locked clear.
 
-Not yet here: permission bits (a narrowing is an unmap to the model,
-and needs the same protocol), copy-on-write, the area's
+Not yet here: permission bits in the model (space_map's prot is the
+HAL's encoding, and a narrowing is an unmap to the model, needing the
+same protocol), copy-on-write, the area's
 paging-structure pages as pages of the model (mmu_kpte makes them and
 nothing frees them, so the model sees one table), a space's tables as
 more than one page of the model (the destroy frees them as one

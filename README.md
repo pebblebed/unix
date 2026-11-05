@@ -66,8 +66,10 @@ Map of the source tree:
                          the kernel half's three windows (image,
                          direct map, kernel virtual area)
           start.c        first C: per-CPU base, consoles, scheduler,
-                         timer, bring up the other CPUs, idle
+                         timer, bring up the other CPUs, idle; the
+                         boot exercises, ring 3's among them
           trampoline.S   where an application processor starts
+          user_test.S    the ring-3 program the boot exercise runs
         hal/
           intr.lean      model, proofs and printer for intr.c
           intr.c         generated from intr.lean; do not edit
@@ -76,10 +78,19 @@ Map of the source tree:
           *_prims.h      other trusted primitives (port I/O, hlt)
           serial.c       16550 console
           vga.c          text-mode console
-          entry.S        interrupt stubs; builds the trap frame
-          gdt.c, idt.c   descriptor tables; a TSS per CPU whose IST1
-                         is the double-fault stack
-          trap.c         dispatch; exceptions panic with a dump
+          entry.S        interrupt stubs; builds the trap frame;
+                         swapgs and the return to ring 3
+          gdt.c, idt.c   descriptor tables; the user segments; a TSS
+                         per CPU whose IST1 is the double-fault stack
+                         and whose rsp0 is the current thread's stack
+          trap.c         dispatch; a ring-3 exception kills its
+                         thread, a ring-0 one panics with a dump
+                         unless at a user-access site
+          user_entry.S   syscall/sysret, the first entry into ring 3,
+                         the copy primitive and its fix-up site
+          user.c         the return to ring 3 (rsp0, the lazy space
+                         install), the fix-up, the kill, write's and
+                         exit's primitives; user.h, asm_offsets.h
           apic.c         x2APIC: timer, EOI, the IPI vectors
           mmu.c          the kernel page tables and the HAL's TLB
                          primitives (tlb.lean's join, load, ack and
@@ -155,7 +166,17 @@ Map of the source tree:
       runqueue.c         generated (runqueue_gen.lean); runqueue.h,
                          runqueue_prims.h
    proc/                 clone, thread groups, exec and binfmts
-   syscall/              dispatch, argument checking, Linux ABI target
+   syscall/              dispatch, argument checking, Linux ABI target.
+                         INVARIANTS.md: every user pointer checked
+                         before use
+      dispatch.lean      the dispatcher (write, exit, ENOSYS), and the
+                         proof that the one call touching user memory
+                         is reached only with a bounded range inside
+                         the user half (item 10); dispatch_gen.lean
+                         prints dispatch.c
+      dispatch.c         generated; syscall.h (numbers, SYS_WRITE_MAX,
+                         ERR), dispatch_prims.h (the trusted copy and
+                         exit, implemented in arch/x86_64/hal/user.c)
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post

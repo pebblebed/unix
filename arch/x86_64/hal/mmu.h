@@ -75,6 +75,14 @@ pte_t *mmu_upte(struct space *S, uintptr_t va);
  * empty). Thread context. */
 void mmu_user_free(pte_t *root);
 
+/* Whether CR4.SMEP and CR4.SMAP are on (every CPU alike; set by the
+ * boot CPU's mmu_init_boot and confirmed by each mmu_init_cpu). With
+ * SMAP on, ring 0 reaches a user-accessible page only between stac
+ * and clac: the copy primitive's one site (hal/user_entry.S), and the
+ * entry code clears AC on every entry from ring 3 (hal/entry.S). A
+ * byte, since the assembly reads it. */
+extern uint8_t smap_enabled, smep_enabled;
+
 /* --- Entries ------------------------------------------------------ */
 
 /* The leaf entry for a page of the kernel virtual area, making the

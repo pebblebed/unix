@@ -14,6 +14,7 @@ ARCH := x86_64
 OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/boot/start.o \
         arch/$(ARCH)/boot/trampoline.o \
+        arch/$(ARCH)/boot/user_test.o \
         arch/$(ARCH)/hal/smp.o \
         arch/$(ARCH)/hal/entry.o \
         arch/$(ARCH)/hal/gdt.o \
@@ -27,6 +28,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         devices/console/printk.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
+        arch/$(ARCH)/hal/user.o \
+        arch/$(ARCH)/hal/user_entry.o \
         concurrency/corelock.o \
         concurrency/adaptive.o \
         concurrency/turnstile.o \
@@ -53,7 +56,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/kva_region.o \
         vm/kstack.o \
         vm/space.o \
-        vm/space_vm.o
+        vm/space_vm.o \
+        syscall/dispatch.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
@@ -87,6 +91,9 @@ memory_management/page_alloc/frame.c: FORCE
 
 vm/kva.c vm/space_vm.c: FORCE
 	$(MAKE) -C vm kva.c space_vm.c check
+
+syscall/dispatch.c: FORCE
+	$(MAKE) -C syscall dispatch.c check
 
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d)

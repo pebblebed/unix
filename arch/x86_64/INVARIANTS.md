@@ -16,6 +16,9 @@ chosen it is recorded here, with how it was obtained.
                  divider 16 under QEMU's 1 GHz bus
   TIMER_SLOP     unbound (no one-shot source yet)
   COUNTER_SKEW   unbound
+  SYS_WRITE_MAX  256 (syscall/syscall.h): the most bytes one write
+                 takes, the bound the dispatcher's proof carries to
+                 the copy primitive (syscall/dispatch.lean)
   PAGE_SHIFT     12 (hal/page.h): the base page is 4 KB
   PT_INDEX_BITS  9: 512 entries per table, four levels (no 5-level
                  paging); a leaf may sit at levels 0, 1, 2
@@ -47,6 +50,11 @@ enumeration in concurrency/xcall.h:
   XCALL_TEST_COUNT  one atomic increment of this CPU's test word.
   XCALL_TEST_READ   one load through the address arg into this CPU's
                     test word: the shootdown exercise's probe.
+  XCALL_SPACE_LEAVE if ccb.space is the space arg, space_switch to
+                    the kernel space: vm/space.c's space_evict, which
+                    empties a space's set before its destroy, since a
+                    CPU keeps a user root it loaded lazily (hal/user.c)
+                    while it runs kernel threads.
 
 The stop is its own vector (VECTOR_STOP), not a mailbox request: its
 stub halts with interrupts masked and never acknowledges. The HAL's
@@ -111,6 +119,32 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     and survives a MOV to CR3 (4.10.2.4). The
     model treats every kernel-half pair as global
     whether or not the bit is set: a superset.    vm/tlb.lean: load
+  With CR4.SMEP set, an instruction fetch at CPL 0
+    from a page whose walk has US set in every
+    entry faults (4.6.1); with CR4.SMAP set, a
+    data access at CPL 0 to such a page faults
+    unless RFLAGS.AC is set, and STAC and CLAC set
+    and clear AC at CPL 0 (4.6.1; CPUID.07H:EBX
+    bits 7 and 20 report them).                   hal/user_entry.S: the site
+  SYSCALL loads CS and SS from IA32_STAR[47:32],
+    rip from IA32_LSTAR, rcx with the next rip,
+    r11 with RFLAGS, clears the RFLAGS bits in
+    IA32_FMASK, and changes no other register and
+    not rsp (SDM vol. 2, SYSCALL). SYSRETQ loads
+    rip from rcx, RFLAGS from r11, CS and SS from
+    IA32_STAR[63:48] + 16 and + 8 with RPL 3.      hal/user_entry.S
+  SWAPGS exchanges IA32_GS_BASE and
+    IA32_KERNEL_GS_BASE (SDM vol. 2, SWAPGS).      hal/user_entry.S, entry.S
+  An interrupt or exception taken at CPL 3 loads
+    rsp from the TSS's rsp0 before pushing the
+    frame (vol. 3, 6.14.2); one taken at CPL 0
+    pushes on the current stack (the IST case
+    apart). IRETQ to a frame whose cs has RPL 3
+    loads rsp and ss from the frame and returns
+    to CPL 3 (vol. 3, 6.14.3).                    hal/entry.S, hal/user.c
+  A fault taken at CPL 3 pushes a frame whose cs
+    has RPL 3; CR2 holds the faulting address of a
+    page fault until the next page fault.         hal/trap.c, hal/user.c
 
 Trusted code in this directory. Each entry is not proved; what it
 establishes is taken as an axiom by everything that runs after it.
@@ -145,17 +179,32 @@ establishes is taken as an axiom by everything that runs after it.
     to its value in the frame and iretq resumes the interrupted
     context. This is the realisation of the HAL "entry and exit"
     guarantee, and is what the model in hal/intr.lean relies on when
-    it says an interrupt changes nothing but a count.
+    it says an interrupt changes nothing but a count. An entry whose
+    frame's cs has RPL 3 came from ring 3 on the TSS's rsp0: the stub
+    executes SWAPGS first, so %gs is this CPU's CCB as in every other
+    kernel context, and CLAC when SMAP is on, so a user that set AC
+    gets no supervisor access; the return to such a frame, after
+    sched_irq_exit, calls user_return_prepare(frame) (hal/user.c) and
+    executes SWAPGS before iretq. hal/user_entry.S's user_enter joins
+    this path at intr_return_user with a frame it built. The exit path
+    is masked throughout: every gate is an interrupt gate and
+    intr_dispatch returns masked (a ring-3 fault's handler unmasks
+    and never returns).
   hal/gdt.c. After gdt_init, CS is a flat 64-bit code segment and
     DS/ES/SS a flat data segment, both at a virtual address; FS and GS
-    are null. (LGDT; far return reloads CS.) tss_init_cpu gives each
+    are null. (LGDT; far return reloads CS.) Descriptors 3 and 4 are
+    the user data and code segments, flat, DPL 3, in the order SYSRET
+    wants (data at IA32_STAR[63:48] + 8, code at + 16): USER_SS 0x1b
+    and USER_CS 0x23 (hal/user.h). tss_init_cpu gives each
     CPU a 64-bit TSS (a 16-byte system descriptor of type 9 in the
-    shared GDT, two entries per CPU, loaded by LTR, which marks the
+    shared GDT, two entries per CPU from descriptor 5, loaded by LTR,
+    which marks the
     descriptor busy, so no two CPUs may share one) whose IST1 is the
     top of a per-CPU DF_STACK_SIZE stack. On delivery through a gate
     whose IST field is n, the CPU loads RSP from the TSS's ISTn before
     pushing the frame, whatever the privilege change (SDM vol. 3,
-    6.14.5). rsp0 is unset until user mode (item 10).
+    6.14.5). tss_set_rsp0 writes this CPU's rsp0, the stack an entry
+    from ring 3 lands on; hal/user.c sets it on every return to ring 3.
   hal/idt.c. After idt_init, every vector 0..255 is an interrupt gate
     at DPL 0 to its stub in entry.S, so entry masks interrupts
     (LIDT; Intel SDM vol. 3, interrupt gates clear IF). Vector 8, the
@@ -186,7 +235,9 @@ establishes is taken as an axiom by everything that runs after it.
     ever written, so a root made later by copying entries 256..511
     sees every kernel mapping change (PLAN.md, decision 4 of
     2026-11-02); mmu_root_init is that copy, with entries 0..255
-    zero. Each CPU sets EFER.NXE and CR4.PGE before loading
+    zero. Each CPU sets EFER.NXE and CR4.PGE, and CR4.SMEP and
+    CR4.SMAP when CPUID.07H:EBX reports them (smep_enabled and
+    smap_enabled say so; every CPU alike), before loading
     the root. space_switch is tlb.lean's join then load: the CPU's bit
     goes into kernel_cpus and the space's set by locked instructions,
     the root is loaded, and the bit leaves the previous space's set;
@@ -221,11 +272,19 @@ establishes is taken as an axiom by everything that runs after it.
     root; space_root_free, called after the lock's release, checks
     the user half is empty, zeroes the root and frees it and the
     object. Both are called by the emitted space_destroy alone.
+    space_evict(S) is XCALL_SPACE_LEAVE to S's mask: every CPU whose
+    ccb.space is S loads the kernel space (join and load), so S's set
+    is empty when the call returns, provided no thread attached to S
+    returns to ring 3 again (its threads have exited; the one caller
+    is the boot exercise, before its destroy).
   vm/space_prims.h, the trusted parts of a space's user half whose
-    protocol is the emitted vm/space_vm.c. space_word(f) is
-    frame_phys(f) | P | RW | US | NX and space_frame(x) is the frame
-    of (x & PTE_ADDR): inverses on present entries, so the model's
-    identification of a present word with its frame holds; the
+    protocol is the emitted vm/space_vm.c. space_word(f, prot) is
+    frame_phys(f) | P | US with RW for SPACE_PROT_W and NX unless
+    SPACE_PROT_X (both at once panics: W^X), and space_frame(x) is
+    the frame of (x & PTE_ADDR): inverses on present entries, so the
+    model's identification of a present word with its frame holds
+    (the model does not see the permission bits; a narrowing is item
+    9's open work, vm/INVARIANTS.md); the
     emitted entry accesses are relaxed `__atomic_load_n` and
     `__atomic_store_n` on `e[0]`, one aligned 64-bit access each, the
     record and the chain links plain assignments under the space's
@@ -372,4 +431,72 @@ establishes is taken as an axiom by everything that runs after it.
     that word, this CPU's index.
   hal/trap.c. A registered handler for a vector runs on the
     interrupted context with interrupts masked, exactly once per
-    delivery, with the frame entry.S built.
+    delivery, with the frame entry.S built. A CPU exception (vector
+    below 32) whose frame's cs has RPL 3 goes to user_fault
+    (hal/user.c); a page fault at CPL 0 whose CR2 is below USER_TOP
+    goes to uaccess_fixup, which continues at the landing when rip is
+    a user-access site; every other CPU exception at CPL 0 prints the
+    frame and panics (root INVARIANTS.md, "Kernel-mode faults").
+  hal/user_entry.S. syscall_entry is IA32_LSTAR (hal/user.c): on
+    entry rcx is the user rip, r11 the user RFLAGS, RFLAGS has IF,
+    TF, DF and AC clear (IA32_FMASK), rsp is the user's. It executes
+    SWAPGS, parks rsp in ccb.user_rsp through %gs, loads rsp from
+    ccb.kstack_top (asm_offsets.h names both; ccb.h asserts them),
+    pushes a struct trap_frame with ss USER_SS, the parked rsp, r11
+    as rflags, cs USER_CS, rcx as rip, error 0 and vector
+    FRAME_SYSCALL, then the registers as entry.S does, executes STI,
+    and calls syscall_glue(frame) with the stack 16-byte aligned: the
+    dispatcher runs in thread context with interrupts on. Then CLI,
+    sched_irq_exit (the thread may be switched out and resume on
+    another CPU), user_return_prepare(frame), the registers restored
+    from the frame, rcx and r11 reloaded from the frame's rip and
+    rflags, rsp from the frame's rsp, SWAPGS, SYSRETQ: the user sees
+    its registers as it left them but rax (the result) and rcx and
+    r11 (the instruction's own). Interrupts stay masked from CLI to
+    SYSRETQ, so nothing lands on the user stack. user_enter(rip, rsp,
+    arg) masks, aligns rsp, pushes the frame an entry from ring 3
+    would have left (ss USER_SS, rsp, rflags IF, cs USER_CS, rip,
+    every register 0 but rdi = arg), calls user_return_prepare and
+    jumps to entry.S's intr_return_user. uaccess_copy_in(dst, src, n)
+    is one REP MOVSB with rcx = n, between STAC and CLAC when
+    smap_enabled; its address and the address after it are the one
+    entry of the .uaccess_fixup section, gathered by kernel.ld
+    between uaccess_fixup_start and uaccess_fixup_end: the one
+    user-access site (root INVARIANTS.md). A fault in it leaves rip at
+    the instruction and rcx the bytes not copied (REP MOVSB resumes
+    per iteration), so the landing returns rcx; the handler's path
+    back is iretq, which restores RFLAGS.AC as it was at the site, and
+    the landing executes CLAC.
+  hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
+    EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
+    CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =
+    syscall_entry, IA32_FMASK = IF | TF | DF | AC, IA32_KERNEL_GS_BASE
+    = 0. Hence in every kernel context IA32_GS_BASE is this CPU's CCB
+    and IA32_KERNEL_GS_BASE is 0, and in ring 3 the reverse: the
+    crossings are the SWAPGS pairs in entry.S and user_entry.S, and
+    a thread migrates between CPUs only in the kernel.
+    user_return_prepare(frame), masked, with frame->cs of RPL 3:
+    panics unless the current thread has a space and a stack and
+    preemption is enabled; sets the TSS's rsp0 and ccb.kstack_top to
+    the thread's stack top (t->stack + KSTACK_SIZE); space_switch to
+    the thread's space if ccb.space is another (the lazy install,
+    threads/INVARIANTS.md, "Attachment is explicit"). So every entry
+    from ring 3 lands at the top of the thread's own kernel stack, on
+    whichever CPU the thread returned to ring 3 from, and the
+    thread's root is loaded while it is in ring 3. user_fault(frame),
+    for a CPU exception at CPL 3: reads CR2, unmasks (this is the
+    thread's context: its stack, preemption on), prints, counts in
+    user_killed and thread_exit()s. uaccess_fixup(frame): CR2 below
+    USER_TOP and rip equal to a site's address moves rip to the
+    site's landing and returns true. sys_write_user(p, n), the
+    dispatcher's primitive under its proved precondition (n at most
+    SYS_WRITE_MAX, p + n at most USER_TOP): uaccess_copy_in into a
+    stack buffer of SYS_WRITE_MAX + 1 bytes, NUL, one printk, and
+    the bytes not copied as the result. sys_exit(status): prints,
+    records the status, counts in user_exited, thread_exit()s.
+    syscall_glue is the Linux x86_64 register convention: rax =
+    syscall_dispatch(rax, rdi, rsi, rdx).
+  boot/user_test.S. A ring-3 program for the boot exercise, position
+    independent, naming no kernel symbol, assembled into .rodata and
+    copied into a user page by boot/start.c's ring3_selftest; it uses
+    SYSCALL with Linux's convention and nothing else of the kernel.

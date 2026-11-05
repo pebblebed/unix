@@ -7,6 +7,7 @@
  * Layout is this header's business, checked below. */
 #pragma once
 #include <stdint.h>
+#include "arch/x86_64/hal/asm_offsets.h"
 #include "concurrency/corelock.h"
 #include "threads/thread.h"
 
@@ -40,6 +41,9 @@ struct ccb {
     struct space *space;                     /* the space whose root this CPU has loaded; 0 before the first
                                                 space_switch (arch/x86_64/hal/mmu.c, vm/space.h) */
     uint64_t xcalls;                         /* cross-call handlers run here; counted by xcall_drain */
+    uint64_t kstack_top;                     /* the current thread's kernel stack top while it may be in
+                                                ring 3: the syscall entry's rsp (arch/x86_64/hal/user.c) */
+    uint64_t user_rsp;                       /* the syscall entry's scratch for the user rsp, masked */
 
     /* Line 2: remote-written. */
     _Alignas(CACHE_LINE) struct thread *wake_head; /* wakelist.lean */
@@ -96,6 +100,8 @@ static inline struct ccb *ccb_at(uint64_t i) { return &ccb[i]; }
 
 _Static_assert(sizeof(struct ccb) % CACHE_LINE == 0, "ccb is whole lines");
 _Static_assert(__builtin_offsetof(struct ccb, id) == 0, "cpu_id reads gs:0");
+_Static_assert(__builtin_offsetof(struct ccb, kstack_top) == CCB_KSTACK_TOP, "asm_offsets.h");
+_Static_assert(__builtin_offsetof(struct ccb, user_rsp) == CCB_USER_RSP, "asm_offsets.h");
 _Static_assert(__builtin_offsetof(struct ccb, wake_head) == 2 * CACHE_LINE, "remote line");
 _Static_assert(__builtin_offsetof(struct ccb, rq_lock) == 3 * CACHE_LINE, "rq line");
 _Static_assert(__builtin_offsetof(struct ccb, pin_lock) == 4 * CACHE_LINE, "pinned rq line");

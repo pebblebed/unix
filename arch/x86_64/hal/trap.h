@@ -33,3 +33,6 @@ void idt_load(void);        /* load the built table; each CPU */
 
 /* Print a frame, one register per column, via printk. */
 void trap_frame_print(const struct trap_frame *f);
+
+/* The name of CPU exception vec, or "reserved". */
+const char *trap_exception_name(uint64_t vec);

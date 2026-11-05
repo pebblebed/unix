@@ -96,7 +96,12 @@ static inline struct cpuid_regs cpuid(uint32_t leaf, uint32_t subleaf)
     return r;
 }
 
-#define IA32_GS_BASE 0xC0000101u
+#define IA32_EFER           0xC0000080u
+#define IA32_STAR           0xC0000081u   /* syscall/sysret segment bases */
+#define IA32_LSTAR          0xC0000082u   /* the syscall entry point */
+#define IA32_FMASK          0xC0000084u   /* RFLAGS bits syscall clears */
+#define IA32_GS_BASE        0xC0000101u
+#define IA32_KERNEL_GS_BASE 0xC0000102u   /* what swapgs exchanges with GS_BASE */
 
 /* Make `block` this CPU's per-CPU base: %gs:0 reads its first word.
  * Must follow any reload of the GS selector (gdt_init), which clears

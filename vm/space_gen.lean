@@ -47,7 +47,8 @@ def ctx : Ctx where
   wordStoreOrder := fun w => if w = "pte" then some "__ATOMIC_RELAXED" else none
 
 def mapFn : Fn :=
-  { name := "space_map", params := "struct space *S, uintptr_t va, struct frame *f", paramNames := ["S", "va", "f"],
+  { name := "space_map", params := "struct space *S, uintptr_t va, struct frame *f, uint64_t prot",
+    paramNames := ["S", "va", "f", "prot"],
     body := map acquire release, extraLocals := ["l", "e", "word"] }
 def unmapRunFn : Fn :=
   { name := "space_unmap_run", params := "struct space *S, uintptr_t va, uint64_t n", paramNames := ["S", "va", "n"],

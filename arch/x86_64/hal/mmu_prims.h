@@ -14,14 +14,24 @@
  *   mfence()          a store before it is visible before a load
  *                     after it                         tlb.lean: unmap, snapshot
  *   cr4 read/write    CR4.PGE off then on drops every cached pair,
- *                     global ones included
+ *                     global ones included; CR4.SMEP and CR4.SMAP
+ *                     make a ring-0 fetch from, or access to, a
+ *                     user-accessible page a fault (SMAP: unless
+ *                     RFLAGS.AC is set, which the copy primitive
+ *                     does around its one site; hal/user_entry.S)
  *
  * This file is the whole trust boundary of the module for the TLB;
  * nothing else in the tree names these instructions. */
 #pragma once
 #include <stdint.h>
 
-#define CR4_PGE (UINT64_C(1) << 7)
+#define CR4_PGE  (UINT64_C(1) << 7)
+#define CR4_SMEP (UINT64_C(1) << 20)
+#define CR4_SMAP (UINT64_C(1) << 21)
+
+/* CPUID.(EAX=7,ECX=0):EBX bits that say the CPU has them. */
+#define CPUID7_EBX_SMEP (UINT32_C(1) << 7)
+#define CPUID7_EBX_SMAP (UINT32_C(1) << 20)
 
 static inline void write_cr3(uint64_t root)
 {

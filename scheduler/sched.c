@@ -37,6 +37,8 @@
 #include "lib/panic.h"
 #include "arch/x86_64/hal/smp.h"
 #include "concurrency/corelock_prims.h"
+#include "arch/x86_64/hal/user.h"
+#include "memory_management/slab_alloc/slab.h"
 #include "vm/kstack.h"
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
@@ -100,15 +102,48 @@ static struct thread *thread_new(const char *name, void (*entry)(void *), void *
 
 /* Make a new thread runnable here: win the wake CAS as a drainer
  * would, then enqueue on its home queue. */
-static struct thread *thread_create_here(const char *name, void (*entry)(void *), void *arg,
-                                   uint64_t prio, uint64_t pinned)
+static void make_runnable_here(struct thread *t)
 {
-    struct thread *t = thread_new(name, entry, arg, prio, pinned);
     bool was = intr_disable();               /* home_queue reads cpu_id(): stay put */
     if (!thread_wake(t))                     /* BLOCKED -> WAKING */
         panic("new thread %lu not BLOCKED", thread_tid(t));
     sched_enqueue_home(t);                   /* WAKING -> RUNNABLE, on the queue */
     intr_set(was);
+}
+
+static struct thread *thread_create_here(const char *name, void (*entry)(void *), void *arg,
+                                   uint64_t prio, uint64_t pinned)
+{
+    struct thread *t = thread_new(name, entry, arg, prio, pinned);
+    make_runnable_here(t);
+    return t;
+}
+
+/* A user thread's first act: into ring 3 with the start block's
+ * values, the block returned first. */
+struct user_start {
+    uint64_t rip, rsp, arg;
+};
+
+static void user_thread_start(void *p)
+{
+    struct user_start s = *(struct user_start *)p;
+    kfree(p);
+    user_enter(s.rip, s.rsp, s.arg);
+}
+
+struct thread *thread_create_user(const char *name, struct space *S, uint64_t rip, uint64_t rsp,
+                                  uint64_t arg, uint64_t prio)
+{
+    struct user_start *p = kmalloc(sizeof *p);
+    if (p == NULL)
+        panic("thread_create_user: out of memory");
+    p->rip = rip;
+    p->rsp = rsp;
+    p->arg = arg;
+    struct thread *t = thread_new(name, user_thread_start, p, prio, 0);
+    t->space = S;                            /* attached once, here */
+    make_runnable_here(t);
     return t;
 }
 

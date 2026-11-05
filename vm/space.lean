@@ -42,7 +42,7 @@ text and modelled by the statement inside the call (arch/x86_64/
 INVARIANTS.md, "vm/space_prims.h"): `l = &S->lock` names the space's
 lock, lock `S` of the model; `e = mmu_upte(S, va)` returns the leaf
 entry of `va` in `S`, making the tables above it, and the model names
-the entry by its page (`e = va`); `word = space_word(f)` and `f =
+the entry by its page (`e = va`); `word = space_word(f, prot)` and `f =
 space_frame(x)` are the encoding of a present user entry and its
 inverse, and the model identifies the word with the frame;
 `tlb_unmap_fence()` is the HAL's fence; `xcall2(XCALL_TLB_FLUSH, va,
@@ -142,7 +142,7 @@ def map (acq rel : Stmt) : Stmt :=
   (.seq (.load "x" (pteOf (.var "e")))
   (.seq (.ite (.ne (.var "x") (.lit 0))
           (.prim "space_bad_map")
-          (.seq (.call "word = space_word(f)" (.assign "word" (.var "f")))
+          (.seq (.call "word = space_word(f, prot)" (.assign "word" (.var "f")))
                 (.store (pteOf (.var "e")) (.var "word"))))
         (releaseCall rel)))))
 

@@ -9,6 +9,16 @@
  * struct trap_frame (hal/trap.h). On return the registers are
  * restored exactly and iretq resumes the interrupted context.
  *
+ * Ring 3. An entry from ring 3 (the frame's cs has RPL 3) swaps GS so
+ * %gs is this CPU's CCB, and clears AC (SMAP's override) when SMAP is
+ * on; the CPU took the stack from the TSS's rsp0, the current
+ * thread's stack top (hal/user.c). The return to ring 3, after
+ * sched_irq_exit, calls user_return_prepare with the frame and swaps
+ * GS back; hal/user_entry.S's user_enter joins at intr_return_user
+ * with a frame it built. Interrupts are masked throughout the exit
+ * path: the gates are interrupt gates and the dispatcher returns
+ * masked (a ring-3 fault's handler unmasks and never returns).
+ *
  * Stack alignment: the CPU aligns rsp to 16 before pushing the 5-word
  * interrupt frame; with the error code that is 48 bytes, so rsp is
  * 0 mod 16 here. Vector (8) plus 15 registers (120) make 128, so rsp
@@ -41,6 +51,13 @@ stub_\vec:
 .endr
 
 intr_common:
+    testl $3, 24(%rsp)                  /* cs: from ring 3? */
+    jz 1f
+    swapgs
+    cmpb $0, smap_enabled(%rip)
+    je 1f
+    clac
+1:
     pushq %rax
     pushq %rbx
     pushq %rcx
@@ -60,6 +77,14 @@ intr_common:
     movq %rsp, %rdi
     call intr_dispatch
     call sched_irq_exit                 /* preempt if asked and allowed */
+    testl $3, 144(%rsp)                 /* cs: back to ring 3? */
+    jz intr_return
+    movq %rsp, %rdi
+    call user_return_prepare            /* rsp0, kstack_top and the space, for this CPU */
+    .globl intr_return_user
+intr_return_user:
+    swapgs
+intr_return:
     popq %r15
     popq %r14
     popq %r13

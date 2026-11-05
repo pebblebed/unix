@@ -11,6 +11,7 @@
 #include "arch/x86_64/hal/page.h"
 #include "arch/x86_64/hal/apic.h"
 #include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/mmu.h"
@@ -48,6 +49,7 @@ void cpu_init_percpu(uint64_t idx)
     gdt_init();                         /* clears GS; base set after */
     tss_init_cpu(idx);                  /* the double-fault stack */
     cpu_set_percpu_base(&ccb[idx]);
+    syscall_init_cpu();                 /* the syscall MSRs; the user GS base */
     ccb[idx].id = idx;
     if (idx == 0)
         idt_init();

@@ -27,7 +27,6 @@
 #include "lib/panic.h"
 #include "lib/string.h"
 
-#define EFER_MSR  0xC0000080
 #define EFER_NXE  (UINT64_C(1) << 11)
 
 #define PML4_PHYSMAP pt_index(PHYSMAP_BASE, 3)   /* 256 */
@@ -39,6 +38,7 @@
 
 struct space kernel_space;
 uint64_t kernel_cpus;
+uint8_t smap_enabled, smep_enabled;
 
 /* The static tables. The direct map's second-level table covers 512
  * GB; its third-level tables are one per GB of memory present: the
@@ -67,8 +67,20 @@ static void fill_large(pte_t *pd, uint64_t phys, pte_t extra)
 
 static void enable_features(void)
 {
-    wrmsr(EFER_MSR, rdmsr(EFER_MSR) | EFER_NXE);  /* before any entry with PTE_NX is walked */
-    write_cr4(read_cr4() | CR4_PGE);
+    wrmsr(IA32_EFER, rdmsr(IA32_EFER) | EFER_NXE);  /* before any entry with PTE_NX is walked */
+    uint64_t cr4 = read_cr4() | CR4_PGE;
+    if (cpuid(0, 0).eax >= 7) {
+        uint32_t ebx = cpuid(7, 0).ebx;
+        if (ebx & CPUID7_EBX_SMEP) {
+            cr4 |= CR4_SMEP;
+            smep_enabled = 1;
+        }
+        if (ebx & CPUID7_EBX_SMAP) {
+            cr4 |= CR4_SMAP;
+            smap_enabled = 1;                     /* read by the user-access site and the entry code */
+        }
+    }
+    write_cr4(cr4);
 }
 
 void mmu_init_boot(void)

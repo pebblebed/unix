@@ -8,11 +8,19 @@
 #include "memory_management/page_alloc/frame.h"
 #include "lib/panic.h"
 
-/* A present user data page: writable, user-accessible, not executable.
- * space_frame is its inverse on present entries. */
-static inline pte_t space_word(struct frame *f)
+/* A present user page with prot's permissions (space.h): readable
+ * always, writable with SPACE_PROT_W, executable with SPACE_PROT_X,
+ * never both. space_frame is its inverse on present entries. */
+static inline pte_t space_word(struct frame *f, uint64_t prot)
 {
-    return frame_phys(f) | PTE_P | PTE_RW | PTE_US | PTE_NX;
+    if ((prot & SPACE_PROT_W) && (prot & SPACE_PROT_X))
+        panic("space_map: a page is writable or executable, not both");
+    pte_t w = frame_phys(f) | PTE_P | PTE_US;
+    if (prot & SPACE_PROT_W)
+        w |= PTE_RW;
+    if (!(prot & SPACE_PROT_X))
+        w |= PTE_NX;
+    return w;
 }
 
 static inline struct frame *space_frame(pte_t x)

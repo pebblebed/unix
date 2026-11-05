@@ -15,6 +15,7 @@
 #include "concurrency/corelock_prims.h"
 #include "arch/x86_64/hal/mmu.h"
 #include "arch/x86_64/hal/smp.h"
+#include "vm/space.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "threads/thread_prims.h"
 #include "lib/panic.h"
@@ -37,6 +38,10 @@ static void xcall_run(enum xcall_op op, uint64_t arg, uint64_t arg2)
         break;
     case XCALL_TEST_READ:
         xcall_test_slot[me] = *(volatile uint64_t *)arg;
+        break;
+    case XCALL_SPACE_LEAVE:
+        if (ccb[me].space == (struct space *)arg)
+            space_switch(&kernel_space);     /* masked, or preemption disabled: the initiator's own */
         break;
     }
     ccb[me].xcalls++;

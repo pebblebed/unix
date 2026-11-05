@@ -55,6 +55,7 @@ What builds what
                                 emits+checks kva.c and space_vm.c;
                                 kva_table.c, kva_region.c, kstack.c and
                                 space.c are trusted
+      syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
       threads/thread_alloc.c    trusted: the thread cache, exit, reaper
       then clang, ld.lld, llvm-objcopy
 

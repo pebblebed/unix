@@ -18,11 +18,11 @@
 #include "concurrency/xcall.h"
 #include "arch/x86_64/hal/mmu.h"
 
-void space_map(struct space *S, uintptr_t va, struct frame *f);
+void space_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot);
 struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
 void space_destroy(struct space *S);
 
-void space_map(struct space *S, uintptr_t va, struct frame *f)
+void space_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot)
 {
     struct adaptive *l;
     pte_t *e;
@@ -35,7 +35,7 @@ void space_map(struct space *S, uintptr_t va, struct frame *f)
     if (x != 0) {
         space_bad_map();
     } else {
-        word = space_word(f);
+        word = space_word(f, prot);
         __atomic_store_n(&e[0], word, __ATOMIC_RELAXED);
     }
     adaptive_release(l);

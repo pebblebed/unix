@@ -32,10 +32,16 @@ struct space {
     struct space_op op;         /* the in-flight record of the user half's one batch */
 };
 
+/* What a mapping permits, beyond reading: space_map's prot. A page
+ * is writable or executable or neither, never both (W^X). */
+#define SPACE_PROT_R 0
+#define SPACE_PROT_W 1
+#define SPACE_PROT_X 2
+
 /* The user half's mappings and the destroy: emitted from
  * vm/space.lean (space_vm.c). space_map writes the entry of an
- * unmapped page to name f, a writable, user-accessible, non-executable
- * data page; space_unmap_run unmaps the n pages from va, each mapped,
+ * unmapped page to name f, a user-accessible page with prot's
+ * permissions; space_unmap_run unmaps the n pages from va, each mapped,
  * as one batch with one shootdown of the space's set, and returns the
  * frames as a chain through frame->vnext, last page first, each in no
  * TLB and no table (space.lean, unmap_clean_c). space_destroy unmakes
@@ -47,9 +53,18 @@ struct space {
  * space.lean, destroy_clean_c). The frames of a space's user half are
  * the space's: the destroy frees them. Thread context: all three take
  * the space's lock. */
-void space_map(struct space *S, uintptr_t va, struct frame *f);
+void space_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot);
 struct frame *space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
 void space_destroy(struct space *S);
+
+/* Empty S's set: every CPU that has S's root loaded loads the kernel
+ * space instead, through the cross-call XCALL_SPACE_LEAVE (tlb.lean's
+ * join and load of the kernel space, which drops the CPU's pairs of
+ * S). For a space no thread will return to ring 3 in again (its
+ * threads have exited): a CPU loads a thread's space lazily on the
+ * way back to ring 3 (arch/x86_64/hal/user.c), and keeps it while it
+ * runs kernel threads. Before space_destroy. Thread context. */
+void space_evict(struct space *S);
 
 /* A new space: a root whose kernel half is the kernel's and whose user
  * half is empty, in no CPU's set (tlb.lean's create and the map of

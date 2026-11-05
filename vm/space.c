@@ -13,6 +13,7 @@
 #include "vm/space_prims.h"
 #include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/hal/mmu.h"
+#include "concurrency/xcall.h"
 #include "memory_management/page_alloc/frame.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "lib/string.h"
@@ -38,6 +39,11 @@ struct space *space_create(void)
     for (unsigned i = 0; i < SPACE_RUN_MAX; i++)
         S->op.frame[i] = FRAME_NONE;
     return S;
+}
+
+void space_evict(struct space *S)
+{
+    xcall(XCALL_SPACE_LEAVE, (uint64_t)S, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
 }
 
 void space_half_free(struct space *S)

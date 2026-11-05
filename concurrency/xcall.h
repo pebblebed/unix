@@ -15,6 +15,8 @@ enum xcall_op {
     XCALL_TLB_FLUSH,        /* tlb_flush_local_run(arg, arg2): vm's shootdown of a run of pages */
     XCALL_TEST_COUNT,       /* xcall_test_slot[this cpu]++: the boot exercise */
     XCALL_TEST_READ,        /* xcall_test_slot[this cpu] = *(uint64_t *)arg: the shootdown exercise */
+    XCALL_SPACE_LEAVE,      /* if this CPU has space arg loaded, load the kernel space: vm/space.c's
+                               space_evict, before a destroy */
 };
 
 /* A request: on the initiator's stack for the duration of the call.

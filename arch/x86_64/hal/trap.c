@@ -1,9 +1,14 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* Exception and interrupt dispatch. Every CPU exception is fatal and
- * prints the frame. External vectors go to the registered stub, or
- * are reported if none is registered. Trusted. */
+/* Exception and interrupt dispatch. A CPU exception taken in ring 3
+ * ends the thread (hal/user.c, user_fault); one taken in ring 0 is
+ * fatal and prints the frame, except a page fault below USER_TOP at a
+ * user-access site, which continues at the site's landing (root
+ * INVARIANTS.md, "Kernel-mode faults"; hal/user.c, uaccess_fixup).
+ * External vectors go to the registered stub, or are reported if none
+ * is registered. Trusted. */
 #include <stdint.h>
 #include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "devices/console/console.h"
 #include "lib/panic.h"
@@ -30,6 +35,14 @@ static const char *const exception_name[32] = {
     [20] = "#VE virtualization",
     [21] = "#CP control protection",
 };
+
+const char *trap_exception_name(uint64_t vec)
+{
+    const char *name = vec < 32 ? exception_name[vec] : 0;
+    return name ? name : "reserved";
+}
+
+#define VECTOR_PF 14
 
 void trap_frame_print(const struct trap_frame *f)
 {
@@ -59,9 +72,11 @@ void intr_dispatch(struct trap_frame *f)
         return;
     }
     if (f->vector < FIRST_EXTERNAL) {
-        const char *name = exception_name[f->vector];
-        printk_nolock("\npanic: exception %lu (%s)\n", f->vector,
-               name ? name : "reserved");
+        if ((f->cs & 3) == 3)
+            user_fault(f);                       /* the thread's own; does not return */
+        if (f->vector == VECTOR_PF && uaccess_fixup(f))
+            return;                              /* a user-access site: its landing reports it */
+        printk_nolock("\npanic: exception %lu (%s)\n", f->vector, trap_exception_name(f->vector));
         trap_frame_print(f);
         panic("unhandled exception");
     }

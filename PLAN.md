@@ -80,6 +80,19 @@ check and the two trusted frees; the boot exercise destroys the
 populated space and counts the frames back). Address spaces are in;
 item 9 keeps copy-on-write, memory objects and the TSO work open. 7b
 (inline the run queue and wake list into the loop proof) stays open.
+User mode is in (item 10, 2026-11-05): syscall/dispatch.lean ->
+dispatch.c is the dispatcher (write, exit, ENOSYS) with the proof
+that its one call touching user memory is reached only with a
+bounded range inside the user half; the HAL has the user segments,
+rsp0 and the kernel GS base set on every return to ring 3, a
+syscall/sysret entry, SMEP and SMAP with one user-access site in a
+fix-up table, a ring-3 exception ending its thread, and a thread's
+space installed lazily on its return to ring 3; the boot exercise
+runs two ring-3 threads that write, are refused a kernel pointer
+and an unmapped one, and end by exit and by a page fault. Next:
+item 11, processes
+(clone, exit and wait, a static ELF loader), then item 9's open work
+in parallel where it does not collide (see item 9).
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -608,6 +621,27 @@ CPUs make and destroy their spaces, populated or not, and `live`
 gates the abstraction. kva.lean stays the kernel half's module;
 folding it into the space module is a cleanup, not a goal.
 
+(9) DECIDED (2026-11-05): user mode's shape. A thread's space is set
+once at creation and installed lazily: the HAL's return to ring 3
+(user_return_prepare, after sched_irq_exit, masked) loads it if the
+CPU has another root, and sets the TSS's rsp0 and the syscall
+entry's stack top to the thread's own stack top at the same time, so
+whichever CPU a thread returns to ring 3 from is ready for its next
+entry, and the scheduler knows nothing of either. A CPU keeps the
+last user root it loaded while it runs kernel threads (every root
+carries the kernel half), so a space's set empties by space_evict (a
+cross-call under which each member loads the kernel space) before
+its destroy; a thread of the space returning to ring 3 after that is
+the caller's error, checked by the destroy. The crossings are
+syscall/sysret for system calls and the interrupt frame otherwise,
+both landing on the same frame shape so one return path serves; the
+kernel's GS base swaps at every crossing. SMEP and SMAP are on where
+the CPU has them: the kernel reaches user memory only at the copy
+primitive's site, between stac and clac, and a ring-3 exception runs
+in thread context and ends the thread. User pages are writable or
+executable, never both (space_map's prot); the model does not yet
+see the bits (item 9's narrowing).
+
 Page sizes. DECIDED (2026-11-03): the page sizes are the
 architecture's and are three numbers in arch/<arch>/hal/page.h: the
 base page's shift, the index bits per level of the walk, and the
@@ -1041,7 +1075,32 @@ needs them.
       argument free of faults (root INVARIANTS.md, "Kernel-mode
       faults"; arch/INVARIANTS.md, "User memory access"). Proof: every
       user pointer checked before use, over the dispatch program's
-      text, and every user access at a site in the table.
+      text, and every user access at a site in the table. DONE
+      2026-11-05: syscall/dispatch.lean -> dispatch.c (write, exit,
+      ENOSYS; `site_checked`: at the copy primitive's call, in every
+      reachable state under any arguments, n <= SYS_WRITE_MAX and
+      p + n <= USER_TOP; `calls_eq`: it is the only call); the HAL
+      (arch/x86_64/hal/user_entry.S, user.c, trusted): user segments
+      in the GDT, EFER.SCE with STAR/LSTAR/FMASK and the kernel GS
+      base per CPU, swapgs at every crossing, the syscall entry
+      building the interrupt's frame on the thread's stack and
+      returning by sysretq, user_enter for the first instruction,
+      the TSS's rsp0 and the thread's space set on every return to
+      ring 3 (decision 9), SMEP and SMAP on with uaccess_copy_in as
+      the one user-access site (rep movsb between stac and clac) in
+      a fix-up section the page-fault path consults, a ring-3
+      exception ending its thread; space_map takes a protection
+      (writable or executable, never both) and space_evict empties a
+      lazily kept set before a destroy. The exercise maps a ring-3
+      program (boot/user_test.S) and two stacks in a space and runs
+      two user threads: both write through the checked path, one is
+      refused a kernel pointer by the check and an unmapped user
+      pointer by the site's fix-up and exits 0, one loads an unmapped
+      address and is killed; the space is evicted and destroyed. The
+      harness checks each line. Owed: the dispatcher's proof under
+      the real primitive bodies (the call is opaque: its text is the
+      HAL's), and the fix-up table's completeness as a theorem rather
+      than an inspection of user_entry.S.
   11  Processes. clone as the one primitive, thread groups, exit and
       wait with the parentage tree, exec via a static ELF loader, the
       minimum of signals a libc needs.
@@ -1077,5 +1136,7 @@ returns after the last run, a two-party protocol like the handoff
 over the mailbox's exchange and the acknowledgement count); the
 thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
-published and it is on no queue, wake list or turnstile chain); the
-syscall pointer-check theorem; progress properties for the locks.
+published and it is on no queue, wake list or turnstile chain);
+the dispatcher's proof extended over the copy primitive's body and
+the fix-up table (item 10 proves the check before the one opaque
+call); progress properties for the locks.

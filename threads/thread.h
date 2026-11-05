@@ -27,6 +27,7 @@
  * kernel's, which is bounded by memory. */
 struct thread;
 struct turnstile;
+struct space;
 #define THREAD_NONE ((struct thread *)0)
 
 struct thread {
@@ -61,6 +62,9 @@ struct thread {
     void *stack;                         /* this thread's kernel stack, KSTACK_SIZE from here
                                             (vm/kstack.h); NULL for idle */
     struct thread *reap_next;            /* the zombie list, then the cache (thread_alloc.c) */
+    struct space *space;                 /* the attached address space, set once at creation; NULL for
+                                            a kernel thread. Loaded by the HAL on every return to ring 3
+                                            (threads/INVARIANTS.md, "Attachment is explicit") */
 };
 
 _Static_assert(sizeof(struct thread) % 128 == 0, "thread is whole lines");

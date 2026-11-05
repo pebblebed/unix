@@ -105,6 +105,13 @@ expect serial "batch: one shootdown for a run" grep -q "^vm: batch selftest ok, 
 expect serial "a space is made, loaded and destroyed" grep -q "^vm: space selftest ok, root [0-9a-f]* loaded on cpu [0-3] and destroyed" "$serial"
 expect serial "a user half is mapped, shot down and destroyed populated" grep -q "^vm: user-half selftest ok, 3 pages mapped, unmapped as one shootdown and remapped in space [0-9a-f]*, destroyed populated with 7 frames back$" "$serial"
 expect serial "no stale translation" sh -c "! grep -q 'stale' '$serial'"
+expect serial "smep and smap on" grep -q "^cpu: smep on, smap on$" "$serial"
+expect serial "ring 3 runs and writes" sh -c "[ \$(grep -c '^user: hello from ring 3\$' '$serial') -eq 2 ]"
+expect serial "a kernel pointer is refused" grep -q "^user: the kernel refused a kernel pointer$" "$serial"
+expect serial "an unmapped pointer is refused by the fix-up" grep -q "^user: the kernel refused an unmapped pointer$" "$serial"
+expect serial "exit ends a user thread" grep -q "^user: thread [0-9]* exited with status 0$" "$serial"
+expect serial "a user fault kills its thread" grep -q "^user: thread [0-9]* killed by a page fault at 10000000, rip 4000[0-9a-f][0-9a-f]$" "$serial"
+expect serial "the user space is evicted and destroyed" grep -q "^user: selftest ok, 2 threads ran in ring 3 in space [0-9a-f]*; one exited with status 0, one was killed by its page fault; the space was evicted and destroyed$" "$serial"
 expect serial "mutual cross-calls complete" sh -c "grep '^kthread.*cpu [0-9]*\$' '$serial' | tail -1 | grep -q 'xcalls [1-9][0-9]*, cpu'"
 expect serial "threads exit and are reaped" sh -c "grep -q '^spawner: round [0-9]*, spawned [0-9]*, ran [1-9][0-9]*, reaped [1-9][0-9]*, cache' '$serial'"
 # Complete spawner lines only: the snapshot may cut the last line short.

@@ -35,6 +35,7 @@
 #include "memory_management/slab_alloc/slab.h"
 #include "vm/kstack.h"
 #include "threads/thread.h"
+#include "arch/x86_64/hal/user.h"
 #include "lib/panic.h"
 
 void start_kernel(uint32_t magic, uint32_t info_phys);
@@ -259,6 +260,18 @@ static void space_selftest(void)
     printk("vm: space selftest ok, root %lx loaded on cpu %lu and destroyed\n", root, cpu_id());
 }
 
+/* A word of a user page, read from ring 0 through the copy primitive:
+ * with SMAP on, a plain load from a user-accessible page faults
+ * (arch/INVARIANTS.md, "User memory access"). Panics if the page is
+ * not mapped: these are the exercise's own pages. */
+static uint64_t user_word(uintptr_t va)
+{
+    uint64_t v;
+    if (uaccess_copy_in(&v, (const void *)va, sizeof v) != 0)
+        panic("vm selftest: user page %lx is not readable", va);
+    return v;
+}
+
 /* A space's user half: map a run of user pages (vm/space_vm.c), load
  * the space on this CPU with preemption off, read the frames through
  * their user addresses so this CPU caches them, unmap the run as one
@@ -285,13 +298,13 @@ static void user_selftest(void)
             panic("vm selftest: out of frames");
         *(uint64_t *)frame_virt(old[i]) = 0x05E80000 + i;
         *(uint64_t *)frame_virt(new[i]) = 0x05E90000 + i;
-        space_map(S, USER_TEST_VA + i * PAGE_SIZE, old[i]);
+        space_map(S, USER_TEST_VA + i * PAGE_SIZE, old[i], SPACE_PROT_W);
     }
     preempt_disable();
     struct space *was = this_ccb()->space;
     space_switch(S);
     for (uint64_t i = 0; i < USER_TEST_PAGES; i++)
-        if (*(volatile uint64_t *)(USER_TEST_VA + i * PAGE_SIZE) != 0x05E80000 + i)
+        if (user_word(USER_TEST_VA + i * PAGE_SIZE) != 0x05E80000 + i)
             panic("vm selftest: user page %lu does not read its frame", i);
     struct frame *chain = space_unmap_run(S, USER_TEST_VA, USER_TEST_PAGES);
     for (uint64_t i = USER_TEST_PAGES; i-- > 0;) {
@@ -302,11 +315,11 @@ static void user_selftest(void)
     if (chain != FRAME_NONE)
         panic("vm selftest: the user chain is longer than the run");
     for (uint64_t i = 0; i < USER_TEST_PAGES; i++)
-        space_map(S, USER_TEST_VA + i * PAGE_SIZE, new[i]);
+        space_map(S, USER_TEST_VA + i * PAGE_SIZE, new[i], SPACE_PROT_W);
     for (uint64_t i = 0; i < USER_TEST_PAGES; i++)
-        if (*(volatile uint64_t *)(USER_TEST_VA + i * PAGE_SIZE) != 0x05E90000 + i)
+        if (user_word(USER_TEST_VA + i * PAGE_SIZE) != 0x05E90000 + i)
             panic("vm selftest: user page %lu reads %lx after the batch's flush: stale", i,
-                  *(volatile uint64_t *)(USER_TEST_VA + i * PAGE_SIZE));
+                  user_word(USER_TEST_VA + i * PAGE_SIZE));
     space_switch(was);
     preempt_enable();
     for (uint64_t i = 0; i < USER_TEST_PAGES; i++) {
@@ -320,6 +333,65 @@ static void user_selftest(void)
     printk("vm: user-half selftest ok, %lu pages mapped, unmapped as one shootdown and remapped in space %lx, "
            "destroyed populated with %lu frames back\n",
            (uint64_t)USER_TEST_PAGES, root, frame_nfree - populated);
+}
+
+/* Ring 3 (PLAN.md, item 10): a space with the test program
+ * (boot/user_test.S) in an executable page and a stack page per
+ * thread, two user threads of it, one that exits and one that faults.
+ * The threads print through write, whose pointer check the dispatcher
+ * proves (syscall/dispatch.lean); one is refused a kernel pointer by
+ * that check and an unmapped user pointer by the copy site's fix-up,
+ * and the two end by exit and by the page fault. The space is then
+ * taken back from every CPU that loaded it lazily and destroyed
+ * populated. */
+#define RING3_CODE_VA  ((uintptr_t)0x400000)
+#define RING3_STACK_VA ((uintptr_t)0x7fff0000)
+#define RING3_THREADS  2
+#define RING3_WAIT_TICKS 500
+extern const char user_test_start[], user_test_end[];
+static void ring3_selftest(void)
+{
+    uint64_t len = (uint64_t)(user_test_end - user_test_start);
+    if (len > PAGE_SIZE)
+        panic("ring3 selftest: the program is %lu bytes, more than a page", len);
+    struct space *S = space_create();
+    if (S == NULL)
+        panic("ring3 selftest: no space");
+    uint64_t root = S->root;
+    struct frame *code = frame_alloc(FRAME_OWNER_TEST);
+    if (code == FRAME_NONE)
+        panic("ring3 selftest: out of frames");
+    memset(frame_virt(code), 0, FRAME_SIZE);
+    memcpy(frame_virt(code), user_test_start, len);
+    space_map(S, RING3_CODE_VA, code, SPACE_PROT_X);
+    for (uint64_t i = 0; i < RING3_THREADS; i++) {
+        struct frame *stack = frame_alloc(FRAME_OWNER_TEST);
+        if (stack == FRAME_NONE)
+            panic("ring3 selftest: out of frames");
+        memset(frame_virt(stack), 0, FRAME_SIZE);
+        space_map(S, RING3_STACK_VA + i * PAGE_SIZE, stack, SPACE_PROT_W);
+    }
+    __atomic_store_n(&user_exited, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&user_killed, 0, __ATOMIC_RELEASE);
+    for (uint64_t i = 0; i < RING3_THREADS; i++)
+        thread_create_user(i == 0 ? "ring3-exit" : "ring3-fault", S, RING3_CODE_VA,
+                           RING3_STACK_VA + (i + 1) * PAGE_SIZE, i, 1);
+    uint64_t waited = 0;
+    while (__atomic_load_n(&user_exited, __ATOMIC_ACQUIRE) +
+           __atomic_load_n(&user_killed, __ATOMIC_ACQUIRE) < RING3_THREADS) {
+        if (++waited > RING3_WAIT_TICKS)
+            panic("ring3 selftest: %lu exited and %lu killed after %lu ticks",
+                  user_exited, user_killed, waited);
+        sleep_ticks(1);
+    }
+    if (user_exited != 1 || user_killed != 1 || user_exit_status != 0)
+        panic("ring3 selftest: %lu exited (last status %lu), %lu killed",
+              user_exited, user_exit_status, user_killed);
+    space_evict(S);                                    /* the CPUs that ran the threads leave S */
+    space_destroy(S);                                  /* populated: the code, the stacks, the tables */
+    printk("user: selftest ok, %lu threads ran in ring 3 in space %lx; one exited with status 0, "
+           "one was killed by its page fault; the space was evicted and destroyed\n",
+           (uint64_t)RING3_THREADS, root);
 }
 
 /* A batch: map a run of pages, write each through its mapping, unmap
@@ -440,6 +512,7 @@ static void kthread_vmtest(void *arg)
     run_selftest();
     space_selftest();
     user_selftest();
+    ring3_selftest();
 
     /* "selftest=stop": panic with every CPU busy, so the stop IPI is
      * what silences the others. */
@@ -573,6 +646,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     mmu_init_boot();
     kva_region_init();
     printk("vm: kernel tables loaded, root %lx, cpu set %lx\n", kernel_space.root, kernel_space.cpus);
+    printk("cpu: smep %s, smap %s\n", smep_enabled ? "on" : "off", smap_enabled ? "on" : "off");
 
     const char *cmdline = boot_cmdline(magic, info_phys);
     printk("cmdline: \"%s\"\n", cmdline);
