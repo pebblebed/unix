@@ -62,6 +62,13 @@ for p in $progs; do
     if [ ! -s "$out/linux.txt" ]; then
         echo "  linux printed nothing"
         status=1
+    elif [ ! -s "$out/ours.txt" ]; then
+        # no line at all is a boot that did not reach init within
+        # $settle seconds (a loaded machine), not a divergence: the
+        # serial log's tail says where it got to
+        echo "  ours printed nothing in $settle s; the serial log ends:"
+        tr -d '\r' < "$out/ours.log" | tail -3 | sed 's/^/    /'
+        status=1
     elif diff "$out/linux.txt" "$out/ours.txt" > "$out/diff.txt"; then
         echo "  $(wc -l < "$out/linux.txt" | tr -d ' ') lines agree"
     else

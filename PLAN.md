@@ -116,12 +116,15 @@ the differential harness against Linux 6.12 is in and passing
 (test/diff), signals are delivered to handlers
 (proc/signal.c), and a hosted program linked against musl agrees
 with Linux (user/t_musl.c), and the floating-point discipline is
-a machine with its theorems (arch/x86_64/hal/fpu.lean); next
-mprotect, futexes. Item
-9's
-open work runs in parallel in its own worktrees (space_protect
-against tlb.lean's narrow; model/DRF.lean applied to the turnstile
-and kva).
+a machine with its theorems (arch/x86_64/hal/fpu.lean). Item 9's
+two worktrees are merged (2026-11-06: space_protect, and DRF
+applied to the turnstile and kva). The next target is decision 13,
+musl's own runtime and nothing more: futexes (decision 12, open),
+threads as pthread_create makes them, mprotect over space_protect,
+tkill and tgkill, the one timed interruptible sleep; the open
+decisions it needs are 12, 14 and 15. In parallel, one agent at a
+time (HACKING.md, "Memory"): vm/space.lean's application of DRF,
+then 7b.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -789,6 +792,91 @@ adaptive lock per bucket with a condition wait (the wait still
 needs the sleepq lock under it, and a user-length wait would hold
 a place in the adaptive locks' order).
 
+(13) DECIDED (2026-11-06): what "musl running" means, and nothing
+more. The next target of item 12 is the set of calls musl 1.2.5's
+own runtime makes on a program's behalf, read off its source
+(src/env, src/exit, src/malloc, src/thread, src/signal, src/time,
+and stdio on the console): the startup before main, exit, the
+allocator, pthreads, the signal calls behind sigaction, raise and
+cancellation, and the clock. Not in it: files, directories, the
+console as a terminal and anything a program asks for through libc
+that reaches a file (item 13), the ids that set, scheduling
+classes, sockets, interval timers (timer_create, setitimer),
+sigwait and sigsuspend, membarrier (weak in musl, linked only when
+a program calls it), and the robust list's walk at exit. Of the
+set, in already: write, writev, ioctl, mmap, munmap, madvise, brk,
+rt_sigaction, rt_sigprocmask, rt_sigreturn, sigaltstack, kill,
+clone as fork and vfork, execve, wait4, exit, exit_group, getpid,
+gettid, getppid, the ids that get, set_tid_address,
+set_robust_list, arch_prctl, clock_gettime, nanosleep, uname,
+prlimit64, getrandom. Owed, and the whole of what is owed:
+  - futex: FUTEX_WAIT with a relative timeout, FUTEX_WAKE and
+    FUTEX_REQUEUE, each with or without FUTEX_PRIVATE (one key
+    either way, there being no shared mapping), EAGAIN on a changed
+    word, ETIMEDOUT, EINTR, and the wake at a thread's exit of the
+    word CLONE_CHILD_CLEARTID named, which pthread_join sleeps on.
+    FUTEX_LOCK_PI and the rest are ENOSYS (decision 12; musl
+    reports no PTHREAD_PRIO_INHERIT and uses nothing else).
+  - clone as pthread_create calls it: CLONE_VM, FS, FILES, SIGHAND,
+    THREAD, SYSVSEM, SETTLS, PARENT_SETTID, CHILD_CLEARTID and
+    DETACHED together, with the child's stack and TLS; the exit of
+    one thread leaves the group running; the thread unmaps its own
+    stack and then exits (__unmapself), so nothing of the kernel
+    may touch the user stack between the munmap and the exit (a
+    signal cannot: musl blocks them all first).
+  - mprotect as pthread_create uses it: a PROT_NONE reservation
+    made readable and writable (frames given then, zeroed), and
+    narrowings and widenings of mapped pages over space_protect;
+    W+X is EPERM as mmap's is; PROT_NONE on a populated range is
+    decision 14.
+  - tkill and tgkill with a pending set per thread beside the
+    group's: raise is tkill of the caller under a full mask, abort
+    and pthread_cancel the same with SIGABRT and SIGCANCEL. A
+    thread-directed signal is taken by that thread only.
+  - clock_nanosleep (nanosleep with a clock and TIMER_ABSTIME) and
+    sched_yield, trivial once the one sleep exists (decision 15).
+  - mremap stays ENOSYS: musl's realloc falls back to a copy on
+    that answer and a program sees no difference.
+The test is a third differential program, user/t_thread.c:
+pthread_create and join, a mutex and a condition variable under
+contention on four CPUs, a thread-directed raise, cancellation at a
+cancellation point, a timed wait that times out and one that does
+not, each a "t: " line.
+
+(14) OPEN (2026-11-06): mprotect to PROT_NONE on a populated range.
+tlb.lean's Perm is writable and executable over a page that is
+always readable, and mmap's PROT_NONE is a reservation with no
+frames, so the model has no state for a page kept but not
+accessible, and Linux keeps the contents across PROT_NONE and back.
+Proposed: EINVAL for now, since musl's runtime never asks (its
+guard is PROT_NONE from the mmap and stays so); the model gains a
+present bit when a client needs it (a garbage collector's write
+barrier, a guard made by mprotect), as a narrowing to a permission
+below read-only in tlb.lean, with the frame kept. Alternative:
+unmap the frames and remember them on the mapping, which is
+copy-on-write's machinery and should wait for it.
+
+(15) OPEN (2026-11-06): the timed, interruptible sleep. One
+primitive under wait4, vfork, nanosleep, clock_nanosleep and
+FUTEX_WAIT: the thread records its channel and the sleepq lock of
+that channel is where its sleep is undone, by a waker, by a signal's
+sender (proc_kill takes it and unqueues the thread, which returns
+EINTR), or by a callout. The callout question: time/callout.c arms
+and cancels on one CPU only, and a thread that times out or is
+woken may by then be on another CPU. Proposed: no cross-CPU cancel;
+the callout carries the thread and a generation number taken under
+the sleepq lock when the thread enqueued, and when it fires it takes
+that lock and unqueues the thread only if the generation still
+matches, otherwise does nothing; a thread woken early leaves its
+callout to fire harmlessly, and a thread that blocks again before
+it fires has a new generation. Each thread owns one callout
+structure, so there is no allocation on the sleep path and the
+callout's storage lives as long as the thread. Alternative: cancel
+through a cross-call to the arming CPU (the facility exists now),
+which costs an IPI on every early wake; rejected for that cost.
+The permit channel (proc.c) and nanosleep's slices are replaced,
+not kept beside it.
+
 Page sizes. DECIDED (2026-11-03): the page sizes are the
 architecture's and are three numbers in arch/<arch>/hal/page.h: the
 base page's shift, the index bits per level of the walk, and the
@@ -1372,14 +1460,12 @@ needs them.
       yet, so libc would buffer it whole and the test asks for line
       buffering (item 13). With `init=NAME` the exercise's kernel
       threads run and do not report: a line of theirs had landed
-      inside a test line once. Next: mprotect over space_protect;
-      threads as musl makes them, which is futex (decision 12, open:
-      FUTEX_WAIT, WAKE and REQUEUE with the private flag, the wake
-      at CLONE_CHILD_CLEARTID's exit that pthread_join sleeps on,
-      PARENT_SETTID and CHILD_SETTID) and tkill and tgkill with a
-      pending set per thread (musl's raise and pthread_kill), with
-      the robust list's walk at exit and the PI operations left
-      out; and the shell's calls. Owed from here: the signal frame's placement
+      inside a test line once. Next: musl's own runtime and nothing
+      more, the list in decision 13 (futexes by decision 12, threads
+      as pthread_create makes them, mprotect over space_protect,
+      tkill and tgkill, clock_nanosleep and sched_yield, the third
+      differential program); then the shell's calls with item 13.
+      Owed from here: the signal frame's placement
       check proved rather than trusted, stop and continue signals,
       signals to one thread, syscall restart; the floating-point
       discipline is a machine with its theorems as of 2026-11-06
