@@ -1,6 +1,7 @@
 # Lake package for the Lean side of the tree. Lean modules live next to
 # the C they model: arch/x86_64/hal/intr.lean emits arch/x86_64/hal/intr.c.
 name = "unix"
+weakLeanArgs = ["--memory=6144"]
 defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "dispatch_gen", "vm"]
 
 [[lean_lib]]
@@ -41,7 +42,7 @@ roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "
 [[lean_lib]]
 name = "vm"
 srcDir = "."
-roots = ["vm.tlb", "vm.kva", "vm.kva_gen", "vm.space", "vm.space_gen"]
+roots = ["vm.tlb", "vm.kva", "vm.kva_gen", "vm.space_prot", "vm.space", "vm.space_sim", "vm.space_gen"]
 
 [[lean_lib]]
 name = "time"

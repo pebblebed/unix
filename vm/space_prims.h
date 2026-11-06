@@ -23,6 +23,16 @@ static inline pte_t space_word(struct frame *f, uint64_t prot)
     return w;
 }
 
+/* The permission code of a present user entry, space_word's inverse
+ * on the codes it accepts: the entry's RW bit is SPACE_PROT_W and a
+ * clear NX bit is SPACE_PROT_X (vm/space_prot.lean, protOfWord_wordOf;
+ * the same bits as space_lookup's). The model reads the code as a
+ * Perm by permOfProt (permOfWord_wordOf). */
+static inline uint64_t space_prot(pte_t x)
+{
+    return ((x & PTE_RW) ? SPACE_PROT_W : 0) | ((x & PTE_NX) ? 0 : SPACE_PROT_X);
+}
+
 static inline struct frame *space_frame(pte_t x)
 {
     return frame_at((x & PTE_ADDR) >> FRAME_SHIFT);
@@ -31,6 +41,11 @@ static inline struct frame *space_frame(pte_t x)
 static inline void space_bad_map(void)
 {
     panic("space_map: page is mapped already");
+}
+
+static inline void space_bad_protect(void)
+{
+    panic("space_protect: page is not mapped");
 }
 
 static inline void space_bad_unmap(void)

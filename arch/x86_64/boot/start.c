@@ -284,6 +284,17 @@ static uint64_t user_word(uintptr_t va)
  * root come back to the allocator, with no shootdown. */
 #define USER_TEST_VA ((uintptr_t)0x400000)
 #define USER_TEST_PAGES 3
+/* CR0.WP: with it clear (the kernel's setting) ring 0 writes through a
+ * read-only mapping, so the exercise below sets it on this CPU, with
+ * preemption off, for as long as it probes write permission. */
+static void cr0_wp(int on)
+{
+    uint64_t c;
+    __asm__ volatile("mov %%cr0, %0" : "=r"(c));
+    c = on ? (c | (UINT64_C(1) << 16)) : (c & ~(UINT64_C(1) << 16));
+    __asm__ volatile("mov %0, %%cr0" : : "r"(c) : "memory");
+}
+
 static void user_selftest(void)
 {
     uint64_t before = frame_nfree;
@@ -321,6 +332,47 @@ static void user_selftest(void)
         if (user_word(USER_TEST_VA + i * PAGE_SIZE) != 0x05E90000 + i)
             panic("vm selftest: user page %lu reads %lx after the batch's flush: stale", i,
                   user_word(USER_TEST_VA + i * PAGE_SIZE));
+    /* space_protect (vm/space_vm.c; space.lean's narrow_clean_c): a
+     * writable page this CPU has written through, and so caches as
+     * writable, is narrowed to read-only: the batch protocol flushes
+     * this CPU's translation before it returns, so the very next write
+     * must be refused (a stale writable translation would let it
+     * through). The page stays readable with its value; a neighbour is
+     * untouched; a widening back to writable needs no flush (the CPU
+     * refills) and the write goes through; read-only plus writable to
+     * executable is a narrowing then a widening, and the page refuses
+     * writes again and still reads. */
+    uintptr_t va0 = USER_TEST_VA, va1 = USER_TEST_VA + PAGE_SIZE;
+    cr0_wp(1);
+    uint64_t word = 0xA11CE;
+    if (uaccess_copy_out((void *)va0, &word, sizeof word) != 0 || user_word(va0) != 0xA11CE)
+        panic("vm selftest: the writable user page does not take a write");
+    space_protect(S, va0, SPACE_PROT_R);
+    word = 0xBAD;
+    if (uaccess_copy_out((void *)va0, &word, sizeof word) == 0)
+        panic("vm selftest: user page %lx took a write after space_protect to read-only: the narrowing was not flushed",
+              va0);
+    if (user_word(va0) != 0xA11CE)
+        panic("vm selftest: the narrowed page changed or is unreadable");
+    word = 0xB0B;
+    if (uaccess_copy_out((void *)va1, &word, sizeof word) != 0 || user_word(va1) != 0xB0B)
+        panic("vm selftest: the narrowing reached the neighbouring page");
+    space_protect(S, va0, SPACE_PROT_W);
+    word = 0xCAFE;
+    if (uaccess_copy_out((void *)va0, &word, sizeof word) != 0 || user_word(va0) != 0xCAFE)
+        panic("vm selftest: the widened page does not take a write");
+    space_protect(S, va0, SPACE_PROT_X);
+    word = 0xBAD;
+    if (uaccess_copy_out((void *)va0, &word, sizeof word) == 0)
+        panic("vm selftest: the executable page took a write");
+    if (user_word(va0) != 0xCAFE)
+        panic("vm selftest: the executable page changed or is unreadable");
+    uint64_t prot;
+    if (space_lookup(S, va0, &prot) != new[0] || prot != SPACE_PROT_X)
+        panic("vm selftest: space_lookup says prot %lu after space_protect to executable", prot);
+    cr0_wp(0);
+    printk("vm: protect selftest ok, a written page narrowed to read-only refused the next write, "
+           "widened to writable took one, and made executable refused one and still read\n");
     space_switch(was);
     preempt_enable();
     for (uint64_t i = 0; i < USER_TEST_PAGES; i++) {

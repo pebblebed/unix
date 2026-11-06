@@ -299,22 +299,49 @@ establishes is taken as an axiom by everything that runs after it.
     SPACE_PROT_X (both at once panics: W^X), and space_frame(x) is
     the frame of (x & PTE_ADDR): inverses on present entries, so the
     model's identification of a present word with its frame holds.
-    The model also carries a permission per word (tlb.lean's `Perm`,
-    writable and executable, readable always); space_word's prot is
-    that permission in the HAL's encoding, and until space_protect
-    joins space.lean's program the proofs leave the permission
-    unconstrained, so this entry alone relates the two
-    (vm/INVARIANTS.md, "Narrowing"); the
-    emitted entry accesses are relaxed `__atomic_load_n` and
-    `__atomic_store_n` on `e[0]`, one aligned 64-bit access each, the
-    record and the chain links plain assignments under the space's
-    lock. space_bad_map, space_bad_unmap and space_bad_run panic on
-    paths the model proves dead for pages with one owner and batches
-    within SPACE_RUN_MAX; space_destroy_check panics on the kernel
-    space and on a space whose set, read with acquire after every
-    leaver's locked clear, is not empty, a path the model proves dead
-    for a space destroyed by its last user (its set is the HAL's
-    mask, above). The space's lock is lock S of the model.
+    space_prot(x) is the code of a present word, (RW ? W : 0) |
+    (NX ? 0 : X), the same bits as space_lookup's. The model carries
+    a permission per word (tlb.lean's `Perm`: writable, executable,
+    readable always) as the entry's second half: the frame half is
+    the model's `pte` word and the permission half its `prm` word,
+    one word in the machine, so the emitted store of `e[0]` is a
+    store of `prm` when the frame is unchanged (space_protect) and of
+    `pte` when it is not (space_map). The relation of the HAL's
+    encoding to `Perm` is proved, not assumed: vm/space_prot.lean's
+    permOfWord_wordOf (the permission the walker gives the word
+    space_word makes for prot, a write iff RW and a fetch iff not NX,
+    is permOfProt prot), protOfWord_wordOf (space_prot inverts it),
+    le_iff and takes_right_iff (for the codes space_word accepts,
+    `old != SPACE_PROT_R && old != prot` is exactly "the change
+    takes a right away", the test of space_protect) and wx (no
+    accepted code is both writable and executable); what is assumed
+    is the reading of the bits, P, US, RW and NX as mmu.h defines
+    them and the walker as the architecture does, and that a frame's
+    address has bits 0 to 11 and 63 clear (frame_phys). A rewrite
+    of the permission of a present entry is one aligned 64-bit
+    `__atomic_store_n` of space_word(f, prot') for the same frame f,
+    which the page walker sees as the old word or the new (the
+    pte_write fact above); the accessed and dirty bits the hardware
+    may have set in the old word are dropped by it, which nothing
+    here reads. Narrowing is not complete when the store is: the
+    emitted space_protect then fences, flushes the page on every
+    member of the space's set by xcall2 and returns only after
+    (the shootdown, tlb.lean's narrow with the unmap protocol); a
+    widening needs no flush, a CPU holding the smaller permission
+    faults on its next use and the hardware re-walks before it
+    reports the fault (SDM vol. 3, 4.10.4.3), and arch-independently
+    the model's `fill` is the refill. The emitted entry accesses are
+    relaxed `__atomic_load_n` and `__atomic_store_n` on `e[0]`, one
+    aligned 64-bit access each, the record and the chain links plain
+    assignments under the space's lock. space_bad_map,
+    space_bad_unmap, space_bad_protect and space_bad_run panic on
+    paths the model proves dead for pages with one owner, a page
+    mapped for the protect, and batches within SPACE_RUN_MAX;
+    space_destroy_check panics on the kernel space and on a space
+    whose set, read with acquire after every leaver's locked clear,
+    is not empty, a path the model proves dead for a space destroyed
+    by its last user (its set is the HAL's mask, above). The space's
+    lock is lock S of the model.
   vm/kva_prims.h and vm/kva_table.c, the trusted parts of the kernel
     virtual area whose protocol is the emitted vm/kva.c. kva_word(f)
     is frame_phys(f) | P | RW | G | NX and kva_frame(x) is the frame
