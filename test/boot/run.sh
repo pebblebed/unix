@@ -104,6 +104,7 @@ expect serial "shootdown: every cpu sees the new mapping" grep -q "^vm: shootdow
 expect serial "batch: one shootdown for a run" grep -q "^vm: batch selftest ok, 3 pages unmapped as one shootdown, 4 cpus saw the new frames" "$serial"
 expect serial "a space is made, loaded and destroyed" grep -q "^vm: space selftest ok, root [0-9a-f]* loaded on cpu [0-3] and destroyed" "$serial"
 expect serial "a user half is mapped, shot down and destroyed populated" grep -q "^vm: user-half selftest ok, 3 pages mapped, unmapped as one shootdown and remapped in space [0-9a-f]*, destroyed populated with 7 frames back$" "$serial"
+expect serial "a narrowed page refuses the next write, a widened one takes it" grep -q "^vm: protect selftest ok, a written page narrowed to read-only refused the next write, widened to writable took one, and made executable refused one and still read$" "$serial"
 expect serial "no stale translation" sh -c "! grep -q 'stale' '$serial'"
 expect serial "smep and smap on" grep -q "^cpu: smep on, smap on$" "$serial"
 expect serial "ring 3 runs and writes" sh -c "[ \$(grep -c '^user: hello from ring 3\$' '$serial') -eq 2 ]"

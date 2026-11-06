@@ -21,7 +21,7 @@ $(KGEN): kva.lean kva_gen.lean tlb.lean $(MODEL)
 kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(SGEN): space.lean space_gen.lean tlb.lean $(MODEL)
+$(SGEN): space.lean space_sim.lean space_prot.lean space_gen.lean tlb.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build space_gen
 
 space_vm.c: $(SGEN)

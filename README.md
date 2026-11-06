@@ -261,6 +261,13 @@ Map of the source tree:
                          create), and the two frees the emitted
                          destroy calls; trusted; space.h (the root, the
                          CPU set, the lock and the in-flight record)
+      space_prot.lean    the HAL's permission encoding against tlb.lean's
+                         Perm (space_word's prot is a Perm; the test
+                         space_protect makes is "takes a right away")
+      space_sim.lean     the second half of space.lean's proof: the
+                         simulation of the TLB machine and the
+                         headlines; space.lean holds the program, the
+                         invariant and its step theorem
       space.lean         map, the batched unmap and the destroy of a
                          space's user half under the space's lock, the
                          shootdown over the space's set, which the test

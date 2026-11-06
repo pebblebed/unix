@@ -82,7 +82,8 @@ check and the two trusted frees; the boot exercise destroys the
 populated space and counts the frames back). Address spaces are in;
 tlb.lean carries permissions (an entry and a cached pair have one;
 `narrow` is the unmap protocol on a page that stays mapped, `widen`
-needs no flush); item 9 keeps the program side of narrowing,
+needs no flush) and space_protect is its program (2026-11-06,
+vm/space.lean -> space_vm.c; `narrow_clean_c`); item 9 keeps
 copy-on-write, memory objects and the TSO work open. 7b
 (inline the run queue and wake list into the loop proof) stays open.
 User mode is in (item 10, 2026-11-05): syscall/dispatch.lean ->
@@ -695,8 +696,8 @@ the CPU has them: the kernel reaches user memory only at the copy
 primitive's site, between stac and clac, and a ring-3 exception runs
 in thread context and ends the thread. User pages are writable or
 executable, never both (space_map's prot); the model sees the bits
-(tlb.lean's `Perm`, `narrow`, `widen`; item 9) and no program narrows
-them yet.
+(tlb.lean's `Perm`, `narrow`, `widen`; item 9) and space_protect
+changes them under the batch protocol (vm/INVARIANTS.md).
 
 (11) DECIDED (2026-11-06): the ABI target. Linux 6.12's x86_64
 system-call interface (numbers, register convention, errno values,
@@ -1206,9 +1207,18 @@ needs them.
       (2026-11-05): an entry and a cached pair carry a permission,
       `narrow` is the unmap protocol on a page that stays mapped
       with `narrow_done_clean` as its headline, `widen` needs no
-      flush. Open in this item: copy-on-write, the program side of
-      narrowing (a space_protect against `narrow`), memory objects,
-      and the TSO work it forces (the gate, model/DRF.lean, is
+      flush. The program side is in (2026-11-06): space_protect in
+      vm/space.lean -> space_vm.c, a narrowing (the entry stored
+      read-only, the fence, one cross-call over the space's set,
+      `done`) then a widening, simulated against `narrow` and
+      `widen`, with `narrow_clean_c` as the headline; the HAL's
+      encoding is related to `Perm` by vm/space_prot.lean
+      (`permOfWord_wordOf`, `takes_right_iff`), the proof split in
+      space.lean (invariant) and space_sim.lean (simulation); the
+      boot exercise narrows a written page and shows the next write
+      refused. Open in this item: copy-on-write, memory objects,
+      the map's own `prot` threaded through the test program, and
+      the TSO work it forces (the gate, model/DRF.lean, is
       proved; applying it to kva and space is next).
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
@@ -1396,8 +1406,9 @@ docstring); address space invariants (vm/tlb.lean has the TLB half;
 the kernel virtual area's map and unmap are related to its steps by
 vm/kva.lean's simulation, and a space's user half, its creation and
 its destruction by vm/space.lean's, and permissions in the model by
-its `narrow` and `widen`; owed: the program side of narrowing (a
-space_protect), copy-on-write, the area's own paging-structure pages as
+its `narrow` and `widen`, and space_protect's program by
+`narrow_clean_c`; owed: copy-on-write, the map's `prot` in the test
+program, the area's own paging-structure pages as
 pages of the model rather than one table made by the trusted
 mmu_kpte, and the TSO forms of its two orderings, the join's and
 the initiator's fence); the kernel virtual area's region allocator

@@ -1,6 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Print
-import vm.space
+import vm.space_sim
 
 /-! The printer's entry point for vm/space.c, kept apart from the proof
 module so that an edit to model/Print.lean rebuilds the generators
@@ -15,7 +15,7 @@ def ctx : Ctx where
   global  := fun g => g
   -- the lock's words live in the call bodies; an entry is `e[0]`; a
   -- frame's chain link is its field; a space's record is its field
-  indexed := fun g i => if g = "pte" then s!"{i}[0]" else if g = "next" then s!"{i}->vnext"
+  indexed := fun g i => if g = "pte" ∨ g = "prm" then s!"{i}[0]" else if g = "next" then s!"{i}->vnext"
                         else if g = "opn" then s!"{i}->op.n" else s!"{g}[{i}]"
   -- the record's slots: indexed in the model by space * SPACE_RUN_MAX +
   -- slot, a slot being below SPACE_RUN_MAX; in C the space's field
@@ -24,6 +24,7 @@ def ctx : Ctx where
     | "opframe", .add (.mul (.var S) (.sym "SPACE_RUN_MAX" _)) (.var i) => some s!"{S}->op.frame[{i}]"
     | _, _ => none
   prim    := fun p => if p = "space_flush" then "xcall2(XCALL_TLB_FLUSH, va, n, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE))"
+                      else if p = "space_flush_one" then "xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE))"
                       else if p = "space_destroy_check" ∨ p = "space_root_free" then s!"{p}(S)"
                       else s!"{p}()"
   cpu     := "cpu_id()"
@@ -35,21 +36,25 @@ def ctx : Ctx where
     else if x = "x" ∨ x = "word" then "pte_t"
     else if x = "va" then "uintptr_t"
     else "uint64_t"
-  wordType  := fun x => if x = "pte" then "pte_t" else if x = "opframe" ∨ x = "next" then "struct frame *" else "uint64_t"
-  indexType := fun x => if x = "pte" then "pte_t *" else if x = "next" then "struct frame *"
+  wordType  := fun x => if x = "pte" ∨ x = "prm" then "pte_t" else if x = "opframe" ∨ x = "next" then "struct frame *" else "uint64_t"
+  indexType := fun x => if x = "pte" ∨ x = "prm" then "pte_t *" else if x = "next" then "struct frame *"
                         else if x = "opn" then "struct space *" else "uint64_t"
   -- the record and the chain links are touched under the space's lock
   -- alone: plain assignments (vm/INVARIANTS.md, "Address spaces",
   -- memory ordering); an entry's concurrent reader is the page walker,
   -- which needs the access indivisible, not ordered: relaxed
   plain := fun w => w = "opframe" ∨ w = "opn" ∨ w = "next"
-  wordLoadOrder  := fun w => if w = "pte" then some "__ATOMIC_RELAXED" else none
-  wordStoreOrder := fun w => if w = "pte" then some "__ATOMIC_RELAXED" else none
+  wordLoadOrder  := fun w => if w = "pte" ∨ w = "prm" then some "__ATOMIC_RELAXED" else none
+  wordStoreOrder := fun w => if w = "pte" ∨ w = "prm" then some "__ATOMIC_RELAXED" else none
 
 def mapFn : Fn :=
   { name := "space_map", params := "struct space *S, uintptr_t va, struct frame *f, uint64_t prot",
     paramNames := ["S", "va", "f", "prot"],
     body := map acquire release, extraLocals := ["l", "e", "word"] }
+def protectFn : Fn :=
+  { name := "space_protect", params := "struct space *S, uintptr_t va, uint64_t prot",
+    paramNames := ["S", "va", "prot"],
+    body := protect acquire release, extraLocals := ["l", "e", "f", "old", "word"] }
 def unmapRunFn : Fn :=
   { name := "space_unmap_run", params := "struct space *S, uintptr_t va, uint64_t n", paramNames := ["S", "va", "n"],
     body := unmapRun acquire release, retType := "struct frame *", retVal := some (.var "head"),
@@ -61,13 +66,14 @@ def destroyFn : Fn :=
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from vm/space.lean by `lake build space_gen`. Do not edit.
- * The Lean file holds the map, the batched unmap protocol and the
- * destroy of a space's user half, the proof that each program step is
- * a step of the TLB machine of vm/tlb.lean with the space's CPU set as
- * the shootdown's members (so every frame of the chain
- * space_unmap_run returns is in no TLB and no table, and a destroyed
- * space's tables and frames likewise, with no flush: its set is
- * empty), and the printer that produced this text. The lock is the
+ * The Lean file holds the map, the batched unmap protocol, the
+ * permission change and the destroy of a space's user half, the proof
+ * that each program step is a step of the TLB machine of vm/tlb.lean
+ * with the space's CPU set as the shootdown's members (so every frame
+ * of the chain space_unmap_run returns is in no TLB and no table, a
+ * page space_protect has narrowed is in no TLB with the permission it
+ * lost, and a destroyed space's tables and frames likewise, with no
+ * flush: its set is empty), and the printer that produced this text. The lock is the
  * space's adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); the record is the space's; the
  * primitives are space_prims.h.
@@ -83,4 +89,4 @@ def header : String :=
 end VM.Space
 
 def main : IO Unit :=
-  IO.print (Model.emit VM.Space.ctx VM.Space.header [VM.Space.mapFn, VM.Space.unmapRunFn, VM.Space.destroyFn])
+  IO.print (Model.emit VM.Space.ctx VM.Space.header [VM.Space.mapFn, VM.Space.unmapRunFn, VM.Space.protectFn, VM.Space.destroyFn])

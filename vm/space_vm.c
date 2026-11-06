@@ -1,12 +1,13 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from vm/space.lean by `lake build space_gen`. Do not edit.
- * The Lean file holds the map, the batched unmap protocol and the
- * destroy of a space's user half, the proof that each program step is
- * a step of the TLB machine of vm/tlb.lean with the space's CPU set as
- * the shootdown's members (so every frame of the chain
- * space_unmap_run returns is in no TLB and no table, and a destroyed
- * space's tables and frames likewise, with no flush: its set is
- * empty), and the printer that produced this text. The lock is the
+ * The Lean file holds the map, the batched unmap protocol, the
+ * permission change and the destroy of a space's user half, the proof
+ * that each program step is a step of the TLB machine of vm/tlb.lean
+ * with the space's CPU set as the shootdown's members (so every frame
+ * of the chain space_unmap_run returns is in no TLB and no table, a
+ * page space_protect has narrowed is in no TLB with the permission it
+ * lost, and a destroyed space's tables and frames likewise, with no
+ * flush: its set is empty), and the printer that produced this text. The lock is the
  * space's adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); the record is the space's; the
  * primitives are space_prims.h.
@@ -20,6 +21,7 @@
 
 void space_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot);
 struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
+void space_protect(struct space *S, uintptr_t va, uint64_t prot);
 void space_destroy(struct space *S);
 
 void space_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot)
@@ -76,6 +78,38 @@ struct frame * space_unmap_run(struct space *S, uintptr_t va, uint64_t n)
     S->op.n = 0;
     adaptive_release(l);
     return head;
+}
+
+void space_protect(struct space *S, uintptr_t va, uint64_t prot)
+{
+    struct adaptive *l;
+    pte_t *e;
+    struct frame *f;
+    uint64_t old;
+    pte_t word;
+    pte_t x;
+    l = &S->lock;
+    adaptive_acquire(l);
+    e = mmu_upte(S, va);
+    x = __atomic_load_n(&e[0], __ATOMIC_RELAXED);
+    if (x == 0) {
+        space_bad_protect();
+    } else {
+        f = space_frame(x);
+        old = space_prot(x);
+        if (old != SPACE_PROT_R && old != prot) {
+            word = space_word(f, SPACE_PROT_R);
+            __atomic_store_n(&e[0], word, __ATOMIC_RELAXED);
+            tlb_unmap_fence();
+            xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
+            old = SPACE_PROT_R;
+        }
+        if (old != prot) {
+            word = space_word(f, prot);
+            __atomic_store_n(&e[0], word, __ATOMIC_RELAXED);
+        }
+    }
+    adaptive_release(l);
 }
 
 void space_destroy(struct space *S)

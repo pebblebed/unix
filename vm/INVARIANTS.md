@@ -307,11 +307,8 @@ User half (space.lean; the C is space_vm.c; stages B and C).
 space_map(S, va, f, prot) writes the entry of an unmapped user page of
 S to name f, a user-accessible page that is writable (SPACE_PROT_W)
 or executable (SPACE_PROT_X) or neither, never both (space_prims.h,
-space_word; the model's `map` carries the permission, tlb.lean, but the
-simulation here leaves the permission unconstrained, so prot and
-`Perm` are related by space_word alone until the program narrows), with
-no flush; space_unmap_run(S, va, n) is kva_unmap_run's protocol on S's
-user half: the n entries cleared one by one into S's record, the
+space_word), with no flush; space_unmap_run(S, va, n) is
+kva_unmap_run's protocol on S's user half: the n entries cleared one by one into S's record, the
 fence, one cross-call to S's set (the HAL's mask), the record emptied,
 the frames returned as a chain through frame->vnext, last page first;
 space_destroy(S) checks the set is empty (space_destroy_check, a path
@@ -344,10 +341,47 @@ clears before the set's read by the fence; the join's own order,
 membership visible before the root load, is the HAL's; the destroy's
 read of the set is acquire after every leaver's locked clear.
 
-Not yet here: the program side of permissions (a space_protect that
-narrows under the batch protocol against tlb.lean's `narrow`, with
-space_map's prot related to the model's `Perm` by a theorem rather than
-by space_word), copy-on-write, the area's
+Permissions (space.lean and space_sim.lean; vm/space_prot.lean).
+space_protect(S, va, prot) changes the permission of the mapped user
+page va of S, under S's lock, keeping its frame; prot is one of
+SPACE_PROT_R, W, X (W and X never both: space_word refuses). Let
+`old` be the page's code. If `old` is neither read-only nor `prot`,
+the change takes a right away (`takes_right_iff`: not `Perm.le old
+prot`) and is a narrowing: the entry is stored read-only (tlb.lean's
+`narrow` to `Perm.ro`, which opens a batch of one entry), then the
+fence, one cross-call over S's set, and `done`, the unmap protocol
+with nothing detached so no record is kept; only then, if `prot` is
+not read-only, a second store gives the entry `prot`, which is a
+`widen` (read-only is below everything) and needs no flush. A change
+that only gives rights (`old` read-only, or `old` equal to `prot`) is
+the second store alone, or nothing. Writable to executable is thus a
+narrowing then a widening, never an instant at which the page is
+both. Proved as the rest of the file is: the entry's permission half
+is the model's `prm` word and `Abs.perm` reads it by `permOfProt`;
+the store of the narrowing is `narrow`, the cross-call `snapshot`
+then the members' `ack`s, the ghost `pdone` `done`, the widening's
+store `widen`; the test program protects its run's first page to a
+random code after every round while the run is mapped, the other
+operations running on the other CPUs. The headline, `narrow_clean_c`:
+when the cross-call has returned and the operation is done, the table
+holds the page's frame with read-only permission, and no CPU that
+owns a path through S's user half holds a pair for the page with a
+permission read-only does not allow (`narrow_done_clean` read off the
+program); `narrow_clean` is the same on the abstract program. A
+widening changes no cache and no operation (`widen_noflush`). The
+relation of the HAL's encoding to `Perm` is a theorem, not the
+primitive's description: space_prot.lean's `permOfWord_wordOf` (the
+word space_word makes allows exactly `permOfProt prot`),
+`protOfWord_wordOf` (space_prot decodes it), `le_iff` and
+`takes_right_iff` (the emitted test is the model's), `wx`. Taken as
+given: the bits (arch/x86_64/INVARIANTS.md, "vm/space_prims.h"); that
+the test program's `space_map` gives the page the permission its slot
+holds (read-only at first), the map's own `prot` being related to
+`Perm` by the encoding theorem and not threaded through the test
+program; and that the model's `prm` and `pte` words are the two halves
+of the one entry word, written by one store in the machine.
+
+Not yet here: copy-on-write, the area's
 paging-structure pages as pages of the model (mmu_kpte makes them and
 nothing frees them, so the model sees one table), a space's tables as
 more than one page of the model (the destroy frees them as one

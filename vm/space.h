@@ -56,6 +56,17 @@ struct space {
  * the space's: the destroy frees them. Thread context: all three take
  * the space's lock. */
 void space_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot);
+/* space_protect changes the permission of the mapped user page va to
+ * prot (SPACE_PROT_*, W or X never both), keeping its frame. A change
+ * that takes a right away (the page was writable or executable and
+ * prot lacks it) runs the unmap's protocol on the one entry: the entry
+ * goes to read-only, the fence, one cross-call to the space's set, and
+ * only then the entry takes prot; on return no CPU holds the page with
+ * a right it lost (space.lean, narrow_clean_c). A change that only
+ * gives rights is one store of the entry with no flush: a CPU holding
+ * the smaller permission faults and refills (tlb.lean, widen_noflush).
+ * Under the space's lock; thread context. */
+void space_protect(struct space *S, uintptr_t va, uint64_t prot);
 struct frame *space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
 void space_destroy(struct space *S);
 
