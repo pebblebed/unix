@@ -88,6 +88,13 @@ Map of the source tree:
           trap.c         dispatch; a ring-3 exception kills its
                          thread, a ring-0 one panics with a dump
                          unless at a user-access site
+          fpu.c          the user floating-point state: saved at every
+                         entry from ring 3, loaded at every return
+          fpu.lean       that rule as a machine (proof-only): a
+                         thread in ring 3 has its own registers on
+                         any CPU; why no switch may precede the save
+          signal.c       the signal frame on a user stack, Linux's
+                         layout, and the frame rewrites in and out
           user_entry.S   syscall/sysret, the first entry into ring 3,
                          the copy primitive and its fix-up site
           user.c         the return to ring 3 (rsp0, the lazy space
@@ -177,16 +184,24 @@ Map of the source tree:
                          sites fill, the embedded image table, the
                          static ELF loader, the switch to the new
                          image; elf.h
-   syscall/              dispatch, argument checking, Linux ABI target.
+      signal.c           signal delivery: the pending set, the
+                         dispositions' effect, handlers on the HAL's
+                         frame, rt_sigreturn, sigaltstack
+      sys.c              the calls a static musl program makes before
+                         main: the heap and mmap area, the TLS base,
+                         signal dispositions and masks (stored), the
+                         clock, a sleep, limits, uname, the ids
+   syscall/              dispatch, argument checking, Linux ABI target
+                         (ABI.md: the Linux version and each call).
                          INVARIANTS.md: every user pointer checked
                          before use
-      dispatch.lean      the dispatcher (write, execve, wait4, exit,
-                         exit_group, getpid, gettid, clone, fork,
-                         vfork, kill, ENOSYS), and the proof that each
-                         of the seven calls touching user memory is
+      dispatch.lean      the dispatcher (the calls syscall/ABI.md
+                         lists, ENOSYS otherwise), and the proof that
+                         each of the calls touching user memory is
                          reached only with a bounded range inside the
-                         user half (items 10 and 11); dispatch_gen.lean
-                         prints dispatch.c
+                         user half (items 10 to 12); dispatch_gen.lean
+                         prints dispatch.c; regen_proof.py
+                         regenerates the proof's mechanical parts
       dispatch.c         generated; syscall.h (numbers, SYS_WRITE_MAX,
                          ERR), dispatch_prims.h (the trusted copy and
                          exit, implemented in arch/x86_64/hal/user.c)
@@ -194,7 +209,9 @@ Map of the source tree:
                          x86-64 ELF executables (init.c, hello.c with
                          crt0.S and sys.h) built by user/Makefile and
                          assembled into the kernel by images.S until
-                         files exist (item 13)
+                         files exist (item 13); t_abi.c and t_musl.c
+                         (hosted C against musl) are the differential
+                         harness's programs (test/diff)
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post
@@ -268,7 +285,14 @@ Map of the source tree:
                          real Linux
       boot/run.sh        boots headless, checks serial and the VGA
                          text buffer for the banner
-   tools/                toolchain, QEMU runners
+      diff/run.sh        runs a static program as init on the
+                         reference Linux kernel and on this one and
+                         compares the lines it prints (syscall/ABI.md;
+                         mkinitrd.py builds the initramfs)
+   tools/                toolchain, QEMU runners; musl-build.sh and
+                         fetch-linux.sh for the differential tests;
+                         lean-guard.sh, the memory watchdog for proof
+                         builds (HACKING.md, "Memory")
       qemu.sh            boot an image with serial on the terminal
    build/                kernel.elf and kernel.bin (not committed)
 ```

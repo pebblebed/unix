@@ -12,10 +12,25 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "arch/x86_64/hal/page.h"
+#include "arch/x86_64/boot/layout.h"
+#include "concurrency/adaptive.h"
 
 struct thread;
 struct space;
 struct trap_frame;
+
+/* The user half beyond the image (proc/exec.c, proc/sys.c): a guard
+ * page at the top, the stack of EXEC_STACK_PAGES below it, another
+ * guard, then the mmap area growing down from USER_MMAP_TOP; the heap
+ * starts at the page above the image. */
+#define USER_STACK_TOP   (USER_TOP - PAGE_SIZE)
+#define EXEC_STACK_PAGES 16
+#define USER_MMAP_TOP    (USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE - PAGE_SIZE)
+
+/* The one lock over every group's fields but the wait channels
+ * (class proc, concurrency/LOCKORDER). */
+extern struct adaptive proc_lock;
 
 #define PROC_LIVE   1
 #define PROC_ZOMBIE 2
@@ -25,7 +40,11 @@ struct proc {
     uint64_t state;                 /* PROC_LIVE until the last thread exits, then PROC_ZOMBIE until waited for */
     uint64_t exit_status;           /* wait4's status word, once a zombie */
     uint64_t nthreads;              /* live threads of the group */
-    uint64_t pending;               /* a fatal signal every thread takes at its next return to ring 3; 0 none */
+    uint64_t pending;               /* the fatal signal the group is dying with: every thread leaves at its
+                                       next return to ring 3; 0 none */
+    uint64_t sigpending;            /* signals sent to the group and not yet taken, bit sig - 1; a thread
+                                       that does not block one takes it at its return to ring 3
+                                       (proc/signal.c). Under proc_lock; read atomically */
     uint64_t group_exit;            /* exit_group was called: the group's status is group_exit_code */
     uint64_t group_exit_code;
     uint64_t exec_pending;          /* an exec is waiting for the other threads to leave */
@@ -38,6 +57,27 @@ struct proc {
     /* The wait channel, under its sleep-queue lock (proc_chan). */
     struct thread *waiters;         /* threads blocked on this group's channel, through thread->chan_next */
     uint64_t wake_pending;          /* a wake arrived while nobody waited: the permit */
+    /* The user half's bookkeeping beyond the image (proc/sys.c), under
+     * the space's lock: the heap [brk_start, brk) and the mmap area
+     * growing down from USER_MMAP_TOP, mmap_next its lowest page so
+     * far, mmap_pages the pages ever given (never reused). */
+    uint64_t brk_start;
+    uint64_t brk;
+    uint64_t mmap_next;
+    uint64_t mmap_pages;
+    /* The signal dispositions, one per signal, under proc_lock:
+     * handler SIG_DFL or SIG_IGN or a user address (stored, not yet
+     * called: PLAN.md, item 12), its flags, restorer and mask as
+     * rt_sigaction gave them. One kmalloc, copied by fork, shared by
+     * a thread, reset to the defaults by exec (SIG_IGN kept). */
+    struct sigact *sig;
+};
+
+struct sigact {
+    uint64_t handler;
+    uint64_t flags;
+    uint64_t restorer;
+    uint64_t mask;
 };
 
 /* The first process: a group with pid 1 whose one thread execs the
@@ -46,11 +86,33 @@ struct proc {
  * thread_create). */
 void proc_start_init(const char *name);
 
-/* Called by the HAL, masked, on every return to ring 3: if the
- * current thread's group has a fatal signal pending, a group exit or
- * an exec in progress by another thread, the thread leaves now
- * (unmasking first: the exit takes locks), and this does not return. */
-void proc_return_to_user(void);
+/* Called by the HAL, masked, on every return to ring 3 with the frame
+ * it will return through (proc/signal.c): if the current thread's
+ * group is dying, exiting or exec'ing by another thread, the thread
+ * leaves now and this does not return; otherwise each signal pending
+ * for the group that the thread does not block is taken in turn:
+ * dropped, made fatal, or delivered by rewriting f to enter its
+ * handler. Unmasks while it works and returns masked; the thread may
+ * have changed CPU. */
+void proc_return_to_user(struct trap_frame *f);
+
+/* A fault in ring 3 by the current thread, as signal sig with the
+ * faulting address, error code and vector: true when the group
+ * handles sig and the thread does not block it, with f rewritten to
+ * enter the handler; false when the caller should end the group
+ * (proc_fault_exit). Thread context, interrupts on. */
+bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t trapno, struct trap_frame *f);
+
+/* The current thread has something to act on before it sleeps on: a
+ * signal it does not block, or its group leaving. What an
+ * interruptible wait asks (wait4, nanosleep). */
+bool proc_signal_ready(void);
+
+/* Whether sig sent to p now would do nothing; proc_lock held. */
+bool proc_signal_ignored(struct proc *p, uint64_t sig);
+
+/* Wake the threads blocked on p's wait channel. */
+void proc_wake(struct proc *p);
 
 /* The current thread leaves its group with the status an exit gave,
  * or the group's status if the group is exiting. The last thread out

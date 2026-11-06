@@ -116,6 +116,29 @@ CPU may keep a user root loaded while it runs kernel threads (every
 root carries the kernel half); vm/space.c's space_evict takes such a
 root back before a destroy.
 
+The floating-point state is the thread's. A user thread's x87, SSE
+and MXCSR registers are in the hardware only while it is in ring 3:
+the HAL saves them into the thread's own area (`fpu`, a frame of the
+unit, threads/thread_alloc.c) at every entry from ring 3 and loads
+them at every return (arch/x86_64/hal/fpu.h), and no kernel code
+touches them, so the state follows the thread across a switch or a
+migration. The area is written by the kernel only for a new image
+(exec: the reset state) and a new thread (clone: the parent's, as
+saved at that entry; the ring-3 selftest's bare threads: the reset
+state), both before the thread next returns to ring 3.
+
+The TLS base and the mask are the thread's. `utid` is the id user
+space sees (the group's pid for its first thread, a number from the
+same counter for the others; `tid` stays the kernel's own, for
+messages). `fs_base` is loaded
+into the FS base register on every return to ring 3 (arch_prctl
+ARCH_SET_FS, clone's CLONE_SETTLS; the user cannot change it
+otherwise), `sigmask` is read by the group's signal delivery, and
+`clear_child_tid` is the user word the thread zeroes as it leaves
+its group (proc/sys.c), and `alt_sp` and `alt_size` name its
+alternate signal stack (sigaltstack; size 0 is none); exec resets
+all of these but the mask.
+
 Exit is terminal. A thread that has exited never runs again, and its
 resources are released exactly once, after its final switch-out, by a
 thread other than itself: thread_exit pushes the thread on the zombie

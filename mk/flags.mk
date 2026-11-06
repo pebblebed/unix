@@ -16,6 +16,16 @@ OBJDUMP := $(call find_tool,llvm-objdump)
 QEMU    := $(call find_tool,qemu-system-x86_64)
 LAKE    := $(call find_tool,lake)
 
+# Lean's appetite (HACKING.md, "Memory"). lake runs as many lean
+# processes as there are cores and each lean elaborates a module's
+# theorems in parallel; on the large modules that is tens of
+# gigabytes at once. LEAN_THREADS caps both pools (lake's and each
+# lean's read LEAN_NUM_THREADS); raise it on a machine with memory to
+# spare: make LEAN_THREADS=8. lakefile.toml caps each lean process's
+# own memory, and tools/lean-guard.sh is the watchdog behind both.
+LEAN_THREADS ?= 2
+export LEAN_NUM_THREADS := $(LEAN_THREADS)
+
 TARGET  := --target=x86_64-unknown-none-elf
 
 # Freestanding kernel C: no PIC, kernel code model (top 2GB), no red

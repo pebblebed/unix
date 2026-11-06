@@ -38,6 +38,7 @@
 #include "arch/x86_64/hal/smp.h"
 #include "concurrency/corelock_prims.h"
 #include "arch/x86_64/hal/user.h"
+#include "arch/x86_64/hal/fpu.h"
 #include "arch/x86_64/hal/trap.h"
 #include "memory_management/slab_alloc/slab.h"
 #include "vm/kstack.h"
@@ -121,25 +122,45 @@ static struct thread *thread_create_here(const char *name, void (*entry)(void *)
 }
 
 /* A user thread's first act: into ring 3 through the start block's
- * frame, copied to this stack and the block returned first. */
+ * frame, copied to this stack, and with the block's floating-point
+ * image in its own area; the block is returned first. */
 struct user_start {
     _Alignas(16) struct trap_frame f;
+    _Alignas(FPU_AREA_ALIGN) uint8_t fpu[FPU_AREA_SIZE];
+    struct user_init u;
 };
 
 static void user_thread_start(void *p)
 {
-    _Alignas(16) struct trap_frame f = ((struct user_start *)p)->f;
+    struct user_start *s = p;
+    struct thread *t = this_ccb()->current;
+    _Alignas(16) struct trap_frame f = s->f;
+    fpu_area_copy(t->fpu, s->fpu);
+    t->utid = s->u.utid;
+    t->fs_base = s->u.fs_base;
+    t->sigmask = s->u.sigmask;
+    t->alt_sp = s->u.alt_sp;
+    t->alt_size = s->u.alt_size;
     kfree(p);
     user_return_to(&f);
 }
 
 struct thread *thread_create_user_frame(const char *name, struct proc *P, struct space *S,
-                                        const struct trap_frame *f, uint64_t prio)
+                                        const struct trap_frame *f, const void *fpu,
+                                        const struct user_init *u, uint64_t prio)
 {
     struct user_start *p = kmalloc(sizeof *p);
     if (p == NULL)
         panic("thread_create_user: out of memory");
     p->f = *f;
+    if (u != NULL)
+        p->u = *u;
+    else
+        p->u = (struct user_init){ 0 };
+    if (fpu != NULL)
+        fpu_area_copy(p->fpu, fpu);
+    else
+        fpu_area_init(p->fpu);
     struct thread *t = thread_new(name, user_thread_start, p, prio, 0);
     t->space = S;                            /* attached once, here */
     t->proc = P;
@@ -157,15 +178,16 @@ struct thread *thread_create_user(const char *name, struct space *S, uint64_t ri
     f.cs = USER_CS;
     f.ss = USER_SS;
     f.rflags = RFLAGS_USER;
-    return thread_create_user_frame(name, NULL, S, &f, prio);
+    return thread_create_user_frame(name, NULL, S, &f, NULL, NULL, prio);
 }
 
-struct thread *thread_create_proc(const char *name, struct proc *P, struct space *S,
+struct thread *thread_create_proc(const char *name, struct proc *P, struct space *S, uint64_t utid,
                                   void (*entry)(void *), uint64_t prio)
 {
     struct thread *t = thread_new(name, entry, NULL, prio, 0);
     t->space = S;
     t->proc = P;
+    t->utid = utid;
     make_runnable_here(t);
     return t;
 }

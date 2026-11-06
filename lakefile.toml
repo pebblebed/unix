@@ -1,12 +1,18 @@
 # Lake package for the Lean side of the tree. Lean modules live next to
 # the C they model: arch/x86_64/hal/intr.lean emits arch/x86_64/hal/intr.c.
 name = "unix"
-defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "dispatch_gen", "vm"]
+# A ceiling on each lean process's own memory, in megabytes: a module
+# that passes it fails with "excessive memory consumption" instead of
+# taking the machine with it (HACKING.md, "Memory"). The largest
+# module today peaks under 4 GB on two threads. A weak argument, so
+# changing it rebuilds nothing.
+weakLeanArgs = ["--memory=6144"]
+defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "dispatch_gen", "vm", "arch"]
 
 [[lean_lib]]
 name = "arch"
 srcDir = "."
-roots = ["arch.x86_64.hal.intr"]
+roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu"]
 
 [[lean_lib]]
 name = "model"

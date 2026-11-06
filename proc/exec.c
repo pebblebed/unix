@@ -31,6 +31,7 @@
 #include "threads/thread_prims.h"
 #include "scheduler/ccb.h"
 #include "arch/x86_64/hal/user.h"
+#include "arch/x86_64/hal/fpu.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/page.h"
 #include "arch/x86_64/boot/layout.h"
@@ -39,8 +40,6 @@
 #include "lib/string.h"
 #include "lib/panic.h"
 
-#define USER_STACK_TOP   (USER_TOP - PAGE_SIZE)     /* a guard page at the very top */
-#define EXEC_STACK_PAGES 16
 #define EXEC_MAX_PAGES   4096                        /* 16 MB of image */
 
 /* The table user/images.S assembles. */
@@ -144,6 +143,8 @@ struct load {
     uint64_t phdr;                                   /* AT_PHDR, 0 if the headers are not mapped */
     uint64_t phnum, phent;
     uint64_t pages;                                  /* mapped so far, for the bound */
+    uint64_t end;                                    /* the highest address of a segment: the heap starts
+                                                        at the page above */
 };
 
 static uint64_t prot_of(uint32_t pflags)
@@ -226,6 +227,8 @@ static uint64_t elf_load(struct load *L, const uint8_t *img, uint64_t len)
             ph[i].p_memsz > USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE - ph[i].p_vaddr)
             return ERR(ENOEXEC);
         uint64_t prot = prot_of(ph[i].p_flags);
+        if (ph[i].p_vaddr + ph[i].p_memsz > L->end)
+            L->end = ph[i].p_vaddr + ph[i].p_memsz;
         if (!load_bytes(L, ph[i].p_vaddr, img + ph[i].p_offset, ph[i].p_filesz, prot))
             return ERR(ENOMEM);
         if (!load_bytes(L, ph[i].p_vaddr + ph[i].p_filesz, NULL, ph[i].p_memsz - ph[i].p_filesz, prot))
@@ -233,8 +236,8 @@ static uint64_t elf_load(struct load *L, const uint8_t *img, uint64_t len)
         if (eh->e_phoff >= ph[i].p_offset && eh->e_phoff < ph[i].p_offset + ph[i].p_filesz)
             L->phdr = ph[i].p_vaddr + (eh->e_phoff - ph[i].p_offset);
     }
-    if (L->entry == 0)
-        return ERR(ENOEXEC);
+    if (L->entry == 0 || L->entry >= USER_TOP)
+        return ERR(ENOEXEC);                         /* ring 3 could not be entered there */
     return 0;
 }
 
@@ -369,6 +372,20 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     p->space = L.S;
     t->space = L.S;                                  /* installed on the return to ring 3 */
     space_put(old);                                  /* evicts this CPU's lazy root; we stay in the kernel */
+    p->brk_start = p->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
+    p->mmap_next = USER_MMAP_TOP;
+    p->mmap_pages = 0;
+    adaptive_acquire(&proc_lock);                    /* dispositions back to the default, SIG_IGN kept */
+    for (unsigned i = 0; i < NSIG; i++) {
+        if (p->sig[i].handler != SIG_IGN)
+            p->sig[i].handler = SIG_DFL;
+        p->sig[i].flags = p->sig[i].restorer = p->sig[i].mask = 0;
+    }
+    adaptive_release(&proc_lock);
+    t->fs_base = 0;
+    t->clear_child_tid = 0;
+    t->alt_sp = t->alt_size = 0;
+    fpu_area_init(t->fpu);                           /* the image starts with the reset state */
     memset(f, 0, sizeof *f);
     f->rip = L.entry;
     f->rsp = rsp;

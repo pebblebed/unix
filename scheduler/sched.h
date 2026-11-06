@@ -52,18 +52,27 @@ struct thread *thread_create_user(const char *name, struct space *S, uint64_t ri
                                   uint64_t arg, uint64_t prio);
 
 /* A user thread of group P entering ring 3 through a copy of the
- * frame f (clone: the parent's frame with the child's rax and rsp).
+ * frame f (clone: the parent's frame with the child's rax and rsp)
+ * with the floating-point image fpu (an area of FPU_AREA_SIZE bytes,
+ * arch/x86_64/hal/fpu.h: clone passes the parent's; NULL is the
+ * reset state) and the thread's user-mode words u (the id user
+ * space sees, the TLS base, the signal mask, the alternate stack;
+ * NULL is all zero).
  * The record's proc and space are set before it is runnable. Thread
  * context. */
 struct proc;
 struct trap_frame;
+struct user_init {
+    uint64_t utid, fs_base, sigmask, alt_sp, alt_size;
+};
 struct thread *thread_create_user_frame(const char *name, struct proc *P, struct space *S,
-                                        const struct trap_frame *f, uint64_t prio);
+                                        const struct trap_frame *f, const void *fpu,
+                                        const struct user_init *u, uint64_t prio);
 
 /* A kernel thread of group P (its space S): init's first thread,
  * which execs and enters ring 3 by itself. Any context that may
  * create threads. */
-struct thread *thread_create_proc(const char *name, struct proc *P, struct space *S,
+struct thread *thread_create_proc(const char *name, struct proc *P, struct space *S, uint64_t utid,
                                   void (*entry)(void *), uint64_t prio);
 
 /* The stub wake (scheduler/INVARIANTS.md): BLOCKED -> WAKING, onto

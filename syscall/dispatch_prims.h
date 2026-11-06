@@ -1,28 +1,34 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The trusted primitives of the emitted syscall/dispatch.c
- * (syscall/dispatch.lean names each by the text of its call). The
- * seven that touch user memory do so through the HAL's user-access
- * sites (arch/x86_64/hal/user.c, user_entry.S), each under the
- * precondition the dispatcher proves at its call (dispatch.lean,
- * sites_checked): the range is inside the user half and bounded. Each
- * returns the bytes it could not copy, 0 when the range was mapped
- * and accessible. All run in thread context with no core lock held
+ * (syscall/dispatch.lean names each by the text of its call). Those
+ * that touch user memory do so through the HAL's user-access sites
+ * (arch/x86_64/hal/user.c, user_entry.S), each under the precondition
+ * the dispatcher proves at its call (dispatch.lean, sites_checked):
+ * the range is inside the user half and bounded. Each returns the
+ * bytes it could not copy, 0 when the range was mapped and
+ * accessible. All run in thread context with no core lock held
  * (arch/INVARIANTS.md, "User memory access"). The others take no
- * pointer: proc/proc.c and proc/exec.c. */
+ * pointer: proc/proc.c, proc/exec.c and proc/sys.c. */
 #pragma once
+#include <stdbool.h>
 #include <stdint.h>
 
-/* write's sink: copy n bytes from [p, p + n) and print them.
- * Precondition: n <= SYS_WRITE_MAX and p + n <= USER_TOP. */
+/* write's sink, one chunk: copy n bytes from [p, p + n) and print
+ * them. Precondition: n <= SYS_WRITE_MAX and p + n <= USER_TOP. */
 uint64_t sys_write_user(uint64_t p, uint64_t n);
+
+/* getrandom's source, one chunk: n random bytes to [p, p + n), the
+ * same precondition. */
+uint64_t copy_out_random(uint64_t p, uint64_t n);
 
 /* execve: reset the thread's exec buffer; copy the path (at most
  * EXEC_STR_MAX bytes to its NUL; precondition p + EXEC_STR_MAX <=
  * USER_TOP); read one pointer of a vector (precondition: the word is
- * inside the user half); copy argument or environment string i (at
- * most EXEC_STR_MAX bytes; precondition w + EXEC_STR_MAX <= USER_TOP).
- * copy_in_word and the string copies report a fault as nonzero; a
- * string longer than EXEC_STR_MAX counts as a fault too. */
+ * inside the user half; writev reads its iovecs with it too); copy
+ * argument or environment string i (at most EXEC_STR_MAX bytes;
+ * precondition w + EXEC_STR_MAX <= USER_TOP). copy_in_word and the
+ * string copies report a fault as nonzero; a string longer than
+ * EXEC_STR_MAX counts as a fault too. */
 void exec_begin(void);
 uint64_t exec_path(uint64_t p);
 uint64_t copy_in_word(uint64_t q, uint64_t *w);
@@ -43,6 +49,58 @@ uint64_t exec_image_kernel(const char *name, struct trap_frame *f);
  * USER_TOP, four bytes written). */
 uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st);
 uint64_t copy_out_word(uint64_t p, uint64_t st);
+
+/* The structure copies (proc/sys.c): n bytes from [p, p + n) into
+ * the thread's scratch area, or from it to [q, q + n). Precondition:
+ * n <= SCRATCH_LEN and the range inside the user half. The primitive
+ * between the two reads the structure the copy-in left and leaves
+ * the one the copy-out takes. */
+uint64_t copy_in_scratch(uint64_t p, uint64_t n);
+uint64_t copy_out_scratch(uint64_t q, uint64_t n);
+
+/* The primitives over the scratch area (proc/sys.c): has_in and
+ * has_out say which pointers the caller gave. */
+uint64_t sys_rt_sigaction(uint64_t sig, bool has_act, bool has_oact, uint64_t setsize);
+uint64_t sys_rt_sigprocmask(uint64_t how, bool has_set, bool has_oset, uint64_t setsize);
+uint64_t sys_prlimit64(uint64_t pid, uint64_t resource, bool has_new, bool has_old);
+uint64_t sys_clock_gettime(uint64_t clk);
+uint64_t sys_nanosleep(void);
+uint64_t sys_uname(void);
+uint64_t sys_arch_prctl_get_fs(void);
+
+/* Signals (proc/signal.c). sigaltstack over the scratch area. For
+ * rt_sigreturn: the user address of the frame's ucontext (the stack
+ * pointer at the call), which the dispatcher checks before
+ * copy_in_scratch reads SIGFRAME_UC_LEN bytes there; the address of
+ * the floating-point image that ucontext names (0 for none), which
+ * the dispatcher checks before copy_in_fpu reads FPSTATE_LEN bytes
+ * into the thread's save area (arch/x86_64/hal/fpu.c; precondition
+ * w + FPSTATE_LEN <= USER_TOP); the rewrite of the thread's frame
+ * from the scratch area, returning the restored rax; and the failure:
+ * the group gets SIGSEGV. */
+uint64_t sys_sigaltstack(bool has_new, bool has_old);
+uint64_t sys_sigreturn_sp(void);
+uint64_t sys_sigreturn_fpstate(void);
+uint64_t copy_in_fpu(uint64_t w);
+uint64_t sys_rt_sigreturn(void);
+uint64_t sys_sigreturn_fail(void);
+
+/* The pointerless primitives (proc/sys.c): the heap and the mmap
+ * area, the TLS base, the exit-time tid word (its pointer checked by
+ * the dispatcher: NULL, or four bytes inside the user half), the
+ * robust list (kept, never read), the ids, a yield, the no-ops. */
+uint64_t sys_arch_prctl(uint64_t code, uint64_t addr);
+uint64_t sys_set_tid_address(uint64_t p);
+uint64_t sys_set_robust_list(uint64_t head, uint64_t len);
+uint64_t sys_brk(uint64_t addr);
+uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, uint64_t fd, uint64_t off);
+uint64_t sys_munmap(uint64_t addr, uint64_t len);
+uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice);
+uint64_t sys_ioctl(uint64_t fd, uint64_t req);
+uint64_t sys_sched_yield(void);
+uint64_t sys_getuid(void);
+uint64_t sys_getgid(void);
+uint64_t sys_getppid(void);
 
 /* The process primitives (proc/proc.c). exit and exit_group do not
  * return. */

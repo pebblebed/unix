@@ -137,4 +137,7 @@ per-CPU stack the architecture reserves for that case, and is fatal.
 Entry and exit. Every kernel entry saves the full user context, every
 return restores it, and the architecture-independent code sees one
 uniform description of the entry (type, number, arguments, fault
-address) regardless of architecture.
+address) regardless of architecture. The user context includes the
+floating-point and vector state the architecture gives ring 3: the
+kernel's own code never uses it, so it is the thread's across every
+switch and crossing (arch/<arch>/INVARIANTS.md, x86_64: hal/fpu.c).

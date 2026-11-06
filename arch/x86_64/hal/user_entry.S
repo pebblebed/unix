@@ -10,7 +10,11 @@
  * thread's. swapgs makes %gs this CPU's CCB; the user rsp is parked in
  * the CCB, the kernel stack top loaded from it, and a frame of the
  * shape hal/entry.S builds (struct trap_frame) is pushed, so the
- * return path and user_return_prepare are the interrupt's. Then
+ * return path and user_return_prepare are the interrupt's. Then the
+ * floating-point registers to the thread's area (fpu_user_entered,
+ * hal/fpu.c) while interrupts are still off: once they are on the
+ * thread can be preempted, and the registers are then another
+ * thread's. Then
  * interrupts on, the dispatcher in thread context, interrupts off,
  * the preemption check, the return preparation, and sysretq with rcx
  * and r11 reloaded from the frame.
@@ -72,6 +76,7 @@ syscall_entry:
     pushq %r14
     pushq %r15
     cld
+    call fpu_user_entered               /* masked: before anything can switch this thread out */
     sti
     movq %rsp, %rdi
     call syscall_glue
@@ -79,6 +84,8 @@ syscall_entry:
     call sched_irq_exit                 /* preempt if asked: the thread may resume elsewhere */
     movq %rsp, %rdi
     call user_return_prepare            /* rsp0, kstack_top and the space, for this CPU */
+    cmpq $FRAME_SYSCALL, 120(%rsp)      /* the frame's vector: still a syscall's? */
+    jne intr_return_user                /* rewritten (a signal, rt_sigreturn): every register by iretq */
     popq %r15
     popq %r14
     popq %r13

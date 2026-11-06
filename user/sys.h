@@ -18,6 +18,16 @@ static inline long sys6(long n, long a, long b, long c, long d, long e)
     return r;
 }
 static inline long sys3(long n, long a, long b, long c) { return sys6(n, a, b, c, 0, 0); }
+static inline long sys7(long n, long a, long b, long c, long d, long e, long f)
+{
+    long r;
+    register long r10 __asm__("r10") = d;
+    register long r8 __asm__("r8") = e;
+    register long r9 __asm__("r9") = f;
+    __asm__ volatile ("syscall" : "=a"(r) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8), "r"(r9)
+                      : "rcx", "r11", "memory");
+    return r;
+}
 
 #define SYS_write 1
 #define SYS_getpid 39
@@ -30,6 +40,28 @@ static inline long sys3(long n, long a, long b, long c) { return sys6(n, a, b, c
 #define SYS_kill 62
 #define SYS_gettid 186
 #define SYS_exit_group 231
+#define SYS_mmap 9
+#define SYS_munmap 11
+#define SYS_brk 12
+#define SYS_rt_sigaction 13
+#define SYS_rt_sigprocmask 14
+#define SYS_ioctl 16
+#define SYS_writev 20
+#define SYS_sched_yield 24
+#define SYS_madvise 28
+#define SYS_nanosleep 35
+#define SYS_uname 63
+#define SYS_getuid 102
+#define SYS_getgid 104
+#define SYS_geteuid 107
+#define SYS_getegid 108
+#define SYS_getppid 110
+#define SYS_arch_prctl 158
+#define SYS_set_tid_address 218
+#define SYS_clock_gettime 228
+#define SYS_set_robust_list 273
+#define SYS_prlimit64 302
+#define SYS_getrandom 318
 
 #define CLONE_VM 0x100
 #define CLONE_FS 0x200
@@ -59,6 +91,63 @@ static inline __attribute__((noreturn)) void exit_group(int code)
 }
 static inline long wait4(long pid, int *status, int options) { return sys6(SYS_wait4, pid, (long)status, options, 0, 0); }
 static inline long kill(long pid, int sig) { return sys3(SYS_kill, pid, sig, 0); }
+
+/* Item 12's calls, as a static musl program makes them. */
+struct iovec { const void *base; ulong len; };
+struct timespec { long sec, nsec; };
+struct ksigaction { void (*handler)(int); ulong flags; void (*restorer)(void); ulong mask; };
+struct utsname { char f[6][65]; };
+#define SIG_DFL ((void (*)(int))0)
+#define SIG_IGN ((void (*)(int))1)
+#define SIG_BLOCK 0
+#define SIG_SETMASK 2
+#define SIGUSR1 10
+#define SIGTERM 15
+#define PROT_READ 1
+#define PROT_WRITE 2
+#define PROT_EXEC 4
+#define MAP_PRIVATE 2
+#define MAP_ANONYMOUS 0x20
+#define MADV_DONTNEED 4
+#define CLOCK_MONOTONIC 1
+#define ARCH_SET_FS 0x1002
+#define ARCH_GET_FS 0x1003
+#define RLIMIT_STACK 3
+#define TIOCGWINSZ 0x5413
+static inline long writev(int fd, const struct iovec *iov, int n) { return sys3(SYS_writev, fd, (long)iov, n); }
+static inline long uname(struct utsname *u) { return sys3(SYS_uname, (long)u, 0, 0); }
+static inline long clock_gettime(int clk, struct timespec *ts) { return sys3(SYS_clock_gettime, clk, (long)ts, 0); }
+static inline long nanosleep(const struct timespec *req, struct timespec *rem) { return sys3(SYS_nanosleep, (long)req, (long)rem, 0); }
+static inline long getrandom(void *p, ulong n, unsigned flags) { return sys3(SYS_getrandom, (long)p, (long)n, flags); }
+static inline long brk(void *p) { return sys3(SYS_brk, (long)p, 0, 0); }
+static inline long mmap(void *a, ulong len, int prot, int flags, int fd, long off)
+{
+    return sys7(SYS_mmap, (long)a, (long)len, prot, flags, fd, off);
+}
+static inline long munmap(void *a, ulong len) { return sys3(SYS_munmap, (long)a, (long)len, 0); }
+static inline long madvise(void *a, ulong len, int adv) { return sys3(SYS_madvise, (long)a, (long)len, adv); }
+static inline long rt_sigaction(int sig, const struct ksigaction *a, struct ksigaction *o)
+{
+    return sys6(SYS_rt_sigaction, sig, (long)a, (long)o, 8, 0);
+}
+static inline long rt_sigprocmask(int how, const ulong *set, ulong *oset)
+{
+    return sys6(SYS_rt_sigprocmask, how, (long)set, (long)oset, 8, 0);
+}
+static inline long prlimit64(long pid, int res, const ulong *nw, ulong *old)
+{
+    return sys6(SYS_prlimit64, pid, res, (long)nw, (long)old, 0);
+}
+static inline long arch_prctl(int code, ulong addr) { return sys3(SYS_arch_prctl, code, (long)addr, 0); }
+static inline long set_tid_address(int *p) { return sys3(SYS_set_tid_address, (long)p, 0, 0); }
+static inline long ioctl(int fd, ulong req, void *arg) { return sys3(SYS_ioctl, fd, (long)req, (long)arg); }
+static inline long sched_yield(void) { return sys3(SYS_sched_yield, 0, 0, 0); }
+static inline long getppid(void) { return sys3(SYS_getppid, 0, 0, 0); }
+static inline long getuid(void) { return sys3(SYS_getuid, 0, 0, 0); }
+static inline long geteuid(void) { return sys3(SYS_geteuid, 0, 0, 0); }
+static inline long getgid(void) { return sys3(SYS_getgid, 0, 0, 0); }
+static inline long getegid(void) { return sys3(SYS_getegid, 0, 0, 0); }
+static inline int streq_(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 
 /* A thread by clone: fn runs on the new stack and the thread exits
  * when it returns; the caller gets the thread id. Written in

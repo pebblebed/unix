@@ -18,6 +18,14 @@ bin/lake into ~/.elan/bin, which is where mk/flags.mk looks.
       | sh -s -- -y --no-modify-path --default-toolchain none
     ~/.elan/bin/elan toolchain install $(cat lean-toolchain)
 
+For item 12's differential tests (test/diff, syscall/ABI.md), once:
+
+    tools/musl-build.sh                 # musl 1.2.5, static, by clang
+    tools/fetch-linux.sh                # the reference Linux 6.12 bzImage
+
+Without the musl prefix (~/src/musl-src/prefix, or MUSL=) the build
+uses the checked-in user/bin/t_musl.elf and does not rebuild it.
+
 mk/flags.mk finds every tool by full path (Homebrew's llvm is keg-only
 and macOS make 3.81 ignores an exported PATH for simple recipe lines),
 so nothing needs to be on PATH. The first `lake build` compiles the
@@ -58,7 +66,9 @@ What builds what
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
       user/Makefile             builds the embedded user programs (static
                                 Linux ELF, by the same clang and ld.lld)
-      proc/proc.c, proc/exec.c  trusted: groups, clone, wait, exec
+      proc/proc.c, exec.c, sys.c, signal.c
+                                trusted: groups, clone, wait, exec,
+                                the user half beyond the image, signals
       threads/thread_alloc.c    trusted: the thread cache, exit, reaper
       then clang, ld.lld, llvm-objcopy
 
@@ -115,7 +125,39 @@ Rules that follow:
   the emit-and-check of each generated .c and the C compile. Both
   use the same cache, so nothing is proved twice. A proof-only module
   is checked by being imported from an emitted one (vm/tlb.lean from
-  vm/kva.lean), so the root `make` proves it through the emitter.
+  vm/kva.lean), so the root `make` proves it through the emitter;
+  one that nothing emitted imports is named in its directory's
+  `lake build` line (arch/x86_64/hal/fpu.lean).
+
+
+Memory
+------
+
+Proof builds can take the machine down: lake starts a lean process
+per core, each lean elaborates a module's theorems on every core,
+and a large step theorem holds gigabytes while it runs. Three
+sessions building at once on 2026-11-06 exhausted a 36 GB machine.
+Three limits now stand between a build and that, in this order:
+
+- LEAN_THREADS (mk/flags.mk, default 2) is exported as
+  LEAN_NUM_THREADS, which caps lake's job pool and each lean's task
+  pool. Every make-driven build inherits it; outside make, export
+  LEAN_NUM_THREADS yourself and give a direct `lean` `-j 2`.
+- `weakLeanArgs = ["--memory=6144"]` in lakefile.toml: a lean
+  process that passes 6 GB stops with "excessive memory consumption"
+  instead of growing. Give a direct `lean` the same `-M 6144`. Treat
+  the error as a proof to restructure, not a limit to raise.
+- tools/lean-guard.sh, run beside a long build, kills the largest
+  lean process when all of them together pass its ceiling (macOS
+  enforces no per-process memory rlimit, so `ulimit -v` does not
+  help).
+
+Peak resident memory on two threads, 2026-11-06: vm/space 3.8 GB,
+vm/kva 2.1 GB, concurrency/turnstile 1.5 GB, syscall/dispatch 1.5
+GB. Never run `make -j`: besides the memory, the root Makefile's
+generated-C rules start the same directory's lake build twice and
+the two race. Run one Lean-running command at a time per session,
+and at most two sessions.
 
 
 The shape of a proved module
@@ -379,9 +421,34 @@ Lean
   `Expr.eval` (syscall/dispatch.lean's closer), or `by_cases` the
   condition and pass it to the same `simp` that unfolds.
 - A `prog_eq` over more than about a hundred instructions needs
-  `set_option maxRecDepth 8000 in` for its `decide`; a generic step
-  closer over them needs the pc windows and
-  `set_option maxHeartbeats` per window.
+  `set_option maxRecDepth 8000 in` for its `decide` (16000 at four
+  hundred); a generic step closer over them needs the pc windows,
+  `set_option maxHeartbeats` per window, and `maxRecDepth 100000`
+  for the `simp` that walks `prog_eq` to the pc.
+- A closer that hands every goal the whole invariant does not scale
+  past a few dozen clauses: each of the clauses' goals re-simplifies
+  every clause, and the cost is quadratic per pc (syscall/dispatch
+  at 391 instructions and 50 clauses ran for a quarter of an hour
+  and took the machine's memory). Cut the hypothesis and the goal
+  down first: with the pc a numeral, `simp only [hp, Nat.reduceLeDiff,
+  Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
+  true_implies, false_implies, implies_true, and_self]` reduces
+  every clause whose range does not hold the pc to `True`, and what
+  is left is a handful of facts for `omega` (dispatch.lean's
+  `site_closer`; the same module now checks in 21 s). Split a
+  branch's `if` before cutting the goal, so each arm has a numeral
+  pc.
+- `simp only` does not tell string literals apart by itself: name
+  `String.reduceEq` (for `upd_apply`'s `if "p" = "left"`) rather
+  than proving a lemma per pair of names; a macro quoting hundreds
+  of lemma names hits the recursion limit when it is defined.
+- `all_goals try (closer)` hides a pc the closer cannot prove until
+  a later bullet fails on the wrong goal. Write `all_goals first |
+  (exfalso; omega) | (closer)` so an unproved pc is the error, and
+  close a window's edge cases before the invariant is in context.
+- Generate the mechanical parts of a large module (the window
+  theorems, the site list) with a script and paste them; edit the
+  generator's inputs, not thirteen copies.
 - `simp [...]; omega` fails with "no goals" whenever simp closes the
   goal; in a closer that serves many goals write `simp [...] <;> omega`.
   The same for `at h`.

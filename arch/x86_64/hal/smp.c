@@ -8,6 +8,7 @@
  * (PLAN.md, "CPU discovery"). */
 #include <stdint.h>
 #include "arch/x86_64/hal/smp.h"
+#include "arch/x86_64/hal/fpu.h"
 #include "arch/x86_64/hal/page.h"
 #include "arch/x86_64/hal/apic.h"
 #include "arch/x86_64/hal/trap.h"
@@ -50,6 +51,7 @@ void cpu_init_percpu(uint64_t idx)
     tss_init_cpu(idx);                  /* the double-fault stack */
     cpu_set_percpu_base(&ccb[idx]);
     syscall_init_cpu();                 /* the syscall MSRs; the user GS base */
+    fpu_init_cpu();                     /* SSE on; the reset image */
     ccb[idx].id = idx;
     if (idx == 0)
         idt_init();

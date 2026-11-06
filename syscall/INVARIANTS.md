@@ -6,10 +6,10 @@ The architecture provides the entry trap; everything after the
 registers are saved is here.
 
 The dispatcher is emitted from dispatch.lean (dispatch.c, through
-dispatch_gen.lean; syscall.h is the numbers, the bound SYS_WRITE_MAX
-and the error convention; dispatch_prims.h the two trusted
-primitives). Two calls so far, write and exit; the surface grows at
-PLAN.md's item 12.
+dispatch_gen.lean; syscall.h is the numbers, the bounds and the
+error convention; dispatch_prims.h the trusted primitives; ABI.md
+the Linux version and what of each call is implemented). The
+surface grows at PLAN.md's item 12.
 
 
 Definitions
@@ -53,29 +53,57 @@ goes through copy-in or copy-out. Kernel code never dereferences a
 user pointer directly. Proved for the dispatcher (dispatch.lean,
 `sites_checked`): in every reachable state of any number of CPUs
 running the dispatcher on any numbers and arguments, a CPU at any of
-the seven calls that pass a user pointer to a primitive holds that
-pointer's range bounded and inside the user half: write's `[p, p +
-n)` with `n <= SYS_WRITE_MAX`; execve's path, each argv and envp
-pointer read (`v + 8 * i` with `i < EXEC_ARGV_MAX` from the vector's
-check) and each string pointer so read, each with EXEC_STR_MAX or
-eight bytes; wait4's status word, four bytes and not NULL. The
-invariant carries a checked pointer across the block that uses it
-(execve's, wait4's) by pc range, since the pointers are not written
-there. `calls_eq` lists every call of the dispatcher and `prims_eq`
-every primitive, so a reader sees that the seven are the only calls
-given a pointer and the rest take numbers. The primitives are
-trusted to touch user memory only at the user-access sites in the
-architecture's table (arch/x86_64/INVARIANTS.md, "hal/user_entry.S");
-whether a range is mapped is their answer, which the dispatcher
-returns as EFAULT. Each check is written `p < USER_TOP - bound + 1`
-with the bound a constant, or `n < SYS_WRITE_MAX + 1 && p < USER_TOP
-- n + 1` with the subtraction reached only when the first conjunct
-holds, so none wraps in C. What the proof does not cover: the
-primitives' bodies (the exec copies stop at a NUL within the bound,
-byte by byte, so no byte past it is touched; that is inspection),
-and pointers the primitives read from user memory and follow on
-their own, of which there are none: every pointer execve follows is
-read by a site and checked by the dispatcher before the next site.
+the calls that pass a user pointer to a primitive holds that
+pointer's range bounded and inside the user half. The sites: write's
+and getrandom's chunks `[p + i, p + i + k)` with `k <= SYS_WRITE_MAX`
+inside a range `[p, p + n)` checked whole (`n <= USER_TOP` first, so
+the subtraction cannot wrap); writev's iovec reads (`v + 16 * j`
+with `j < cnt <= WRITEV_IOV_MAX` from the vector's check) and each
+buffer so read, checked and chunked the same way; execve's path, each
+argv and envp pointer read (`v + 8 * i` with `i < EXEC_ARGV_MAX`) and
+each string pointer so read, each with EXEC_STR_MAX or eight bytes;
+wait4's status word, four bytes and not NULL; the structure copies
+of rt_sigaction, rt_sigprocmask, prlimit64, clock_gettime,
+nanosleep, uname and arch_prctl's ARCH_GET_FS, each a fixed size
+(SIGACTION_LEN, SIGSET_LEN, RLIMIT_LEN, TIMESPEC_LEN, UTS_LEN, eight
+bytes) and sigaltstack (STACK_T_LEN) through the thread's scratch
+area, an optional pointer being NULL or checked; rt_sigreturn's
+ucontext (SIGFRAME_UC_LEN bytes at the address a primitive reports
+as the user's stack pointer, checked like any pointer) and the
+floating-point image that ucontext names (FPSTATE_LEN bytes at a
+pointer read out of the copied ucontext and checked before the
+copy); and set_tid_address, whose pointer is not followed now but
+kept for the write at exit, so the primitive receives NULL or a
+checked word. The invariant carries a checked pointer across
+the block that uses it by pc range, since the pointers are not
+written there, and inside a chunk loop carries `i <= n` and, once
+the chunk is cut, `i + k <= n` and `k <= SYS_WRITE_MAX`. `calls_eq`
+lists every call of the dispatcher and `prims_eq` every primitive,
+so a reader sees that the sites are the only calls given a pointer
+and the rest take numbers (brk, mmap, munmap and madvise take
+addresses as values and never dereference them: proc/sys.c maps and
+unmaps through the vm calls). The primitives are trusted to touch
+user memory only at the user-access sites in the architecture's
+table (arch/x86_64/INVARIANTS.md, "hal/user_entry.S"); whether a
+range is mapped is their answer, which the dispatcher returns as
+EFAULT. Each check is written `p < USER_TOP - bound + 1` with the
+bound a constant, or `n < USER_TOP + 1 && p < USER_TOP - n + 1` with
+the subtraction reached only when the first conjunct holds, so none
+wraps in C. What the proof does not cover: the primitives' bodies
+(the exec copies stop at a NUL within the bound, byte by byte, so no
+byte past it is touched; the scratch copies move exactly the size
+named; that is inspection), and pointers the primitives read from
+user memory and follow on their own, of which there are none: every
+pointer execve, writev or rt_sigreturn follows is read by a site
+and checked by the dispatcher before the next site, and the
+exit-time write of set_tid_address's word goes to the pointer the
+dispatcher checked. One user address is outside the dispatcher
+altogether: a signal's frame is written when a thread returns to
+ring 3, not in a system call, at an address the kernel computes
+from the interrupted stack pointer or the alternate stack; the
+check that its range is inside the user half is trusted C
+(arch/x86_64/hal/signal.c, signal_frame_push), stated in that file's
+axiom entry and owed a proof (PLAN.md, proof backlog).
 
 Every syscall terminates, in steps bounded by a constant plus the
 sizes of its arguments, excluding named waits. This is the root
@@ -89,4 +117,7 @@ the ABI file. A syscall that succeeds returns what Linux would return.
 Interruption is honest. A syscall that blocks in a named wait and is
 interrupted by a signal either completes, or returns EINTR (or
 restarts, per the Linux rules for that call), with the kernel state
-consistent in each case.
+consistent in each case. Today wait4 and nanosleep are the
+interruptible waits: each returns EINTR when the thread has a signal
+to take, having changed nothing, and nothing restarts (SA_RESTART is
+accepted and not acted on: syscall/ABI.md).

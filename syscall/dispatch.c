@@ -1,8 +1,8 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from syscall/dispatch.lean by `lake build dispatch_gen`.
  * Do not edit. The Lean file holds the dispatcher, the proof that each
- * of the seven calls which touch user memory is reached only with a
- * checked range inside the user half (sites_checked), and the printer
+ * call which touches user memory is reached only with a checked range
+ * inside the user half (sites_checked), and the printer
  * that produced this text. The primitives are syscall/dispatch_prims.h;
  * the HAL calls syscall_dispatch from its syscall entry with the user's
  * registers (arch/x86_64/hal/user_entry.S).
@@ -12,150 +12,522 @@
 #include "syscall/dispatch_prims.h"
 #include "arch/x86_64/boot/layout.h"
 
-uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4);
+uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5);
 
-uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4)
+uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5)
 {
     uint64_t left;
     uint64_t w;
     uint64_t st;
     uint64_t p;
     uint64_t n;
+    uint64_t i;
+    uint64_t k;
     uint64_t ret;
     uint64_t v;
-    uint64_t e;
-    uint64_t i;
-    uint64_t argc;
+    uint64_t c;
     uint64_t j;
+    uint64_t tot;
+    uint64_t ok;
+    uint64_t e;
+    uint64_t argc;
     uint64_t envc;
-    if (nr == SYS_write) {
+    uint64_t q;
+    if (nr == SYS_write && a0 < FD_CONSOLE_COUNT) {
         p = a1;
         n = a2;
-        if (n < SYS_WRITE_MAX + 1 && p < USER_TOP - n + 1) {
-            left = sys_write_user(p, n);
+        if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+            i = 0;
+            left = 0;
+            while (i < n && left == 0) {
+                k = n - i;
+                if (SYS_WRITE_MAX < k) {
+                    k = SYS_WRITE_MAX;
+                }
+                left = sys_write_user(p + i, k);
+                if (left == 0) {
+                    i = i + k;
+                }
+            }
             if (left == 0) {
                 ret = n;
             } else {
-                ret = ERR(EFAULT);
+                if (i == 0) {
+                    ret = ERR(EFAULT);
+                } else {
+                    ret = i;
+                }
             }
         } else {
             ret = ERR(EFAULT);
         }
     } else {
-        if (nr == SYS_execve) {
-            p = a0;
+        if (nr == SYS_writev && a0 < FD_CONSOLE_COUNT) {
             v = a1;
-            e = a2;
-            if (p < USER_TOP - EXEC_STR_MAX + 1 && v < USER_TOP - EXEC_ARGV_BYTES + 1 && e < USER_TOP - EXEC_ARGV_BYTES + 1) {
-                exec_begin();
-                left = exec_path(p);
-                if (left != 0) {
-                    ret = left;
-                } else {
-                    ret = 0;
-                    i = 0;
-                    argc = EXEC_ARGV_MAX;
-                    while (i < EXEC_ARGV_MAX && ret == 0) {
-                        left = copy_in_word(v + 8 * i, &w);
+            c = a2;
+            if (c < WRITEV_IOV_MAX + 1 && v < USER_TOP - WRITEV_IOV_BYTES + 1) {
+                j = 0;
+                tot = 0;
+                ok = 1;
+                ret = 0;
+                while (j < c && ok == 1) {
+                    left = copy_in_word(v + 16 * j, &w);
+                    if (left != 0) {
+                        ok = 0;
+                        ret = ERR(EFAULT);
+                    } else {
+                        p = w;
+                        left = copy_in_word(v + 16 * j + 8, &w);
                         if (left != 0) {
-                            ret = left;
+                            ok = 0;
+                            ret = ERR(EFAULT);
                         } else {
-                            if (w == 0) {
-                                argc = i;
-                                i = EXEC_ARGV_MAX;
-                            } else {
-                                if (w < USER_TOP - EXEC_STR_MAX + 1) {
-                                    left = exec_arg(i, w);
-                                    if (left != 0) {
-                                        ret = left;
+                            n = w;
+                            if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                i = 0;
+                                left = 0;
+                                while (i < n && left == 0) {
+                                    k = n - i;
+                                    if (SYS_WRITE_MAX < k) {
+                                        k = SYS_WRITE_MAX;
                                     }
-                                    i = i + 1;
-                                } else {
-                                    ret = ERR(EFAULT);
+                                    left = sys_write_user(p + i, k);
+                                    if (left == 0) {
+                                        i = i + k;
+                                    }
                                 }
+                                if (left == 0) {
+                                    ret = n;
+                                } else {
+                                    if (i == 0) {
+                                        ret = ERR(EFAULT);
+                                    } else {
+                                        ret = i;
+                                    }
+                                }
+                                if (ret < ERR_FIRST) {
+                                    tot = tot + ret;
+                                    if (ret != n) {
+                                        ok = 0;
+                                    }
+                                    j = j + 1;
+                                } else {
+                                    ok = 0;
+                                }
+                            } else {
+                                ok = 0;
+                                ret = ERR(EFAULT);
                             }
                         }
                     }
-                    if (ret == 0 && argc == EXEC_ARGV_MAX) {
-                        ret = ERR(E2BIG);
+                }
+                if (tot != 0) {
+                    ret = tot;
+                } else {
+                    if (ok == 1) {
+                        ret = 0;
                     }
-                    if (ret == 0) {
-                        j = 0;
-                        envc = EXEC_ARGV_MAX;
-                        while (j < EXEC_ARGV_MAX && ret == 0) {
-                            left = copy_in_word(e + 8 * j, &w);
+                }
+            } else {
+                ret = ERR(EINVAL);
+            }
+        } else {
+            if (nr == SYS_execve) {
+                p = a0;
+                v = a1;
+                e = a2;
+                if (p < USER_TOP - EXEC_STR_MAX + 1 && v < USER_TOP - EXEC_ARGV_BYTES + 1 && e < USER_TOP - EXEC_ARGV_BYTES + 1) {
+                    exec_begin();
+                    left = exec_path(p);
+                    if (left != 0) {
+                        ret = left;
+                    } else {
+                        ret = 0;
+                        i = 0;
+                        argc = EXEC_ARGV_MAX;
+                        while (i < EXEC_ARGV_MAX && ret == 0) {
+                            left = copy_in_word(v + 8 * i, &w);
                             if (left != 0) {
                                 ret = left;
                             } else {
                                 if (w == 0) {
-                                    envc = j;
-                                    j = EXEC_ARGV_MAX;
+                                    argc = i;
+                                    i = EXEC_ARGV_MAX;
                                 } else {
                                     if (w < USER_TOP - EXEC_STR_MAX + 1) {
-                                        left = exec_env(j, w);
+                                        left = exec_arg(i, w);
                                         if (left != 0) {
                                             ret = left;
                                         }
-                                        j = j + 1;
+                                        i = i + 1;
                                     } else {
                                         ret = ERR(EFAULT);
                                     }
                                 }
                             }
                         }
-                        if (ret == 0 && envc == EXEC_ARGV_MAX) {
+                        if (ret == 0 && argc == EXEC_ARGV_MAX) {
                             ret = ERR(E2BIG);
                         }
-                    }
-                    if (ret == 0) {
-                        ret = sys_exec_image(argc, envc);
-                    }
-                }
-            } else {
-                ret = ERR(EFAULT);
-            }
-        } else {
-            if (nr == SYS_wait4) {
-                p = a1;
-                if (p == 0 || p < USER_TOP - 4 + 1) {
-                    ret = sys_wait4(a0, a2, a3, &st);
-                    if (p != 0 && ret < ERR_FIRST) {
-                        left = copy_out_word(p, st);
-                        if (left != 0) {
-                            ret = ERR(EFAULT);
+                        if (ret == 0) {
+                            j = 0;
+                            envc = EXEC_ARGV_MAX;
+                            while (j < EXEC_ARGV_MAX && ret == 0) {
+                                left = copy_in_word(e + 8 * j, &w);
+                                if (left != 0) {
+                                    ret = left;
+                                } else {
+                                    if (w == 0) {
+                                        envc = j;
+                                        j = EXEC_ARGV_MAX;
+                                    } else {
+                                        if (w < USER_TOP - EXEC_STR_MAX + 1) {
+                                            left = exec_env(j, w);
+                                            if (left != 0) {
+                                                ret = left;
+                                            }
+                                            j = j + 1;
+                                        } else {
+                                            ret = ERR(EFAULT);
+                                        }
+                                    }
+                                }
+                            }
+                            if (ret == 0 && envc == EXEC_ARGV_MAX) {
+                                ret = ERR(E2BIG);
+                            }
+                        }
+                        if (ret == 0) {
+                            ret = sys_exec_image(argc, envc);
                         }
                     }
                 } else {
                     ret = ERR(EFAULT);
                 }
             } else {
-                if (nr == SYS_exit) {
-                    sys_exit(a0);
-                    ret = 0;
+                if (nr == SYS_wait4) {
+                    p = a1;
+                    if (p == 0 || p < USER_TOP - 4 + 1) {
+                        ret = sys_wait4(a0, a2, a3, &st);
+                        if (p != 0 && ret < ERR_FIRST) {
+                            left = copy_out_word(p, st);
+                            if (left != 0) {
+                                ret = ERR(EFAULT);
+                            }
+                        }
+                    } else {
+                        ret = ERR(EFAULT);
+                    }
                 } else {
-                    if (nr == SYS_exit_group) {
-                        sys_exit_group(a0);
+                    if (nr == SYS_exit) {
+                        sys_exit(a0);
                         ret = 0;
                     } else {
-                        if (nr == SYS_getpid) {
-                            ret = sys_getpid();
+                        if (nr == SYS_exit_group) {
+                            sys_exit_group(a0);
+                            ret = 0;
                         } else {
-                            if (nr == SYS_gettid) {
-                                ret = sys_gettid();
+                            if (nr == SYS_getpid) {
+                                ret = sys_getpid();
                             } else {
-                                if (nr == SYS_clone) {
-                                    ret = sys_clone(a0, a1, a2, a3, a4);
+                                if (nr == SYS_gettid) {
+                                    ret = sys_gettid();
                                 } else {
-                                    if (nr == SYS_fork) {
-                                        ret = sys_fork();
+                                    if (nr == SYS_getppid) {
+                                        ret = sys_getppid();
                                     } else {
-                                        if (nr == SYS_vfork) {
-                                            ret = sys_vfork();
+                                        if (nr == SYS_clone) {
+                                            ret = sys_clone(a0, a1, a2, a3, a4);
                                         } else {
-                                            if (nr == SYS_kill) {
-                                                ret = sys_kill(a0, a1);
+                                            if (nr == SYS_fork) {
+                                                ret = sys_fork();
                                             } else {
-                                                ret = ERR(ENOSYS);
+                                                if (nr == SYS_vfork) {
+                                                    ret = sys_vfork();
+                                                } else {
+                                                    if (nr == SYS_kill) {
+                                                        ret = sys_kill(a0, a1);
+                                                    } else {
+                                                        if (nr == SYS_rt_sigaction) {
+                                                            p = a1;
+                                                            q = a2;
+                                                            if ((p == 0 || p < USER_TOP - SIGACTION_LEN + 1) && (q == 0 || q < USER_TOP - SIGACTION_LEN + 1)) {
+                                                                left = 0;
+                                                                if (p != 0) {
+                                                                    left = copy_in_scratch(p, SIGACTION_LEN);
+                                                                }
+                                                                if (left != 0) {
+                                                                    ret = ERR(EFAULT);
+                                                                } else {
+                                                                    ret = sys_rt_sigaction(a0, p != 0, q != 0, a3);
+                                                                    if (q != 0 && ret < ERR_FIRST) {
+                                                                        left = copy_out_scratch(q, SIGACTION_LEN);
+                                                                        if (left != 0) {
+                                                                            ret = ERR(EFAULT);
+                                                                        }
+                                                                    }
+                                                                }
+                                                            } else {
+                                                                ret = ERR(EFAULT);
+                                                            }
+                                                        } else {
+                                                            if (nr == SYS_rt_sigprocmask) {
+                                                                p = a1;
+                                                                q = a2;
+                                                                if ((p == 0 || p < USER_TOP - SIGSET_LEN + 1) && (q == 0 || q < USER_TOP - SIGSET_LEN + 1)) {
+                                                                    left = 0;
+                                                                    if (p != 0) {
+                                                                        left = copy_in_scratch(p, SIGSET_LEN);
+                                                                    }
+                                                                    if (left != 0) {
+                                                                        ret = ERR(EFAULT);
+                                                                    } else {
+                                                                        ret = sys_rt_sigprocmask(a0, p != 0, q != 0, a3);
+                                                                        if (q != 0 && ret < ERR_FIRST) {
+                                                                            left = copy_out_scratch(q, SIGSET_LEN);
+                                                                            if (left != 0) {
+                                                                                ret = ERR(EFAULT);
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                } else {
+                                                                    ret = ERR(EFAULT);
+                                                                }
+                                                            } else {
+                                                                if (nr == SYS_prlimit64) {
+                                                                    p = a2;
+                                                                    q = a3;
+                                                                    if ((p == 0 || p < USER_TOP - RLIMIT_LEN + 1) && (q == 0 || q < USER_TOP - RLIMIT_LEN + 1)) {
+                                                                        left = 0;
+                                                                        if (p != 0) {
+                                                                            left = copy_in_scratch(p, RLIMIT_LEN);
+                                                                        }
+                                                                        if (left != 0) {
+                                                                            ret = ERR(EFAULT);
+                                                                        } else {
+                                                                            ret = sys_prlimit64(a0, a1, p != 0, q != 0);
+                                                                            if (q != 0 && ret < ERR_FIRST) {
+                                                                                left = copy_out_scratch(q, RLIMIT_LEN);
+                                                                                if (left != 0) {
+                                                                                    ret = ERR(EFAULT);
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    } else {
+                                                                        ret = ERR(EFAULT);
+                                                                    }
+                                                                } else {
+                                                                    if (nr == SYS_clock_gettime) {
+                                                                        q = a1;
+                                                                        if (q < USER_TOP - TIMESPEC_LEN + 1) {
+                                                                            ret = sys_clock_gettime(a0);
+                                                                            if (ret < ERR_FIRST) {
+                                                                                left = copy_out_scratch(q, TIMESPEC_LEN);
+                                                                                if (left != 0) {
+                                                                                    ret = ERR(EFAULT);
+                                                                                }
+                                                                            }
+                                                                        } else {
+                                                                            ret = ERR(EFAULT);
+                                                                        }
+                                                                    } else {
+                                                                        if (nr == SYS_nanosleep) {
+                                                                            p = a0;
+                                                                            if (p < USER_TOP - TIMESPEC_LEN + 1) {
+                                                                                left = copy_in_scratch(p, TIMESPEC_LEN);
+                                                                                if (left != 0) {
+                                                                                    ret = ERR(EFAULT);
+                                                                                } else {
+                                                                                    ret = sys_nanosleep();
+                                                                                }
+                                                                            } else {
+                                                                                ret = ERR(EFAULT);
+                                                                            }
+                                                                        } else {
+                                                                            if (nr == SYS_uname) {
+                                                                                q = a0;
+                                                                                if (q < USER_TOP - UTS_LEN + 1) {
+                                                                                    ret = sys_uname();
+                                                                                    if (ret < ERR_FIRST) {
+                                                                                        left = copy_out_scratch(q, UTS_LEN);
+                                                                                        if (left != 0) {
+                                                                                            ret = ERR(EFAULT);
+                                                                                        }
+                                                                                    }
+                                                                                } else {
+                                                                                    ret = ERR(EFAULT);
+                                                                                }
+                                                                            } else {
+                                                                                if (nr == SYS_getrandom) {
+                                                                                    p = a0;
+                                                                                    n = a1;
+                                                                                    if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                                                                        i = 0;
+                                                                                        left = 0;
+                                                                                        while (i < n && left == 0) {
+                                                                                            k = n - i;
+                                                                                            if (SYS_WRITE_MAX < k) {
+                                                                                                k = SYS_WRITE_MAX;
+                                                                                            }
+                                                                                            left = copy_out_random(p + i, k);
+                                                                                            if (left == 0) {
+                                                                                                i = i + k;
+                                                                                            }
+                                                                                        }
+                                                                                        if (left == 0) {
+                                                                                            ret = n;
+                                                                                        } else {
+                                                                                            if (i == 0) {
+                                                                                                ret = ERR(EFAULT);
+                                                                                            } else {
+                                                                                                ret = i;
+                                                                                            }
+                                                                                        }
+                                                                                    } else {
+                                                                                        ret = ERR(EFAULT);
+                                                                                    }
+                                                                                } else {
+                                                                                    if (nr == SYS_arch_prctl) {
+                                                                                        if (a0 == ARCH_GET_FS) {
+                                                                                            q = a1;
+                                                                                            if (q < USER_TOP - 8 + 1) {
+                                                                                                ret = sys_arch_prctl_get_fs();
+                                                                                                if (ret < ERR_FIRST) {
+                                                                                                    left = copy_out_scratch(q, 8);
+                                                                                                    if (left != 0) {
+                                                                                                        ret = ERR(EFAULT);
+                                                                                                    }
+                                                                                                }
+                                                                                            } else {
+                                                                                                ret = ERR(EFAULT);
+                                                                                            }
+                                                                                        } else {
+                                                                                            ret = sys_arch_prctl(a0, a1);
+                                                                                        }
+                                                                                    } else {
+                                                                                        if (nr == SYS_set_tid_address) {
+                                                                                            p = a0;
+                                                                                            if (p == 0 || p < USER_TOP - 4 + 1) {
+                                                                                            } else {
+                                                                                                p = 0;
+                                                                                            }
+                                                                                            ret = sys_set_tid_address(p);
+                                                                                        } else {
+                                                                                            if (nr == SYS_set_robust_list) {
+                                                                                                ret = sys_set_robust_list(a0, a1);
+                                                                                            } else {
+                                                                                                if (nr == SYS_brk) {
+                                                                                                    ret = sys_brk(a0);
+                                                                                                } else {
+                                                                                                    if (nr == SYS_mmap) {
+                                                                                                        ret = sys_mmap(a0, a1, a2, a3, a4, a5);
+                                                                                                    } else {
+                                                                                                        if (nr == SYS_munmap) {
+                                                                                                            ret = sys_munmap(a0, a1);
+                                                                                                        } else {
+                                                                                                            if (nr == SYS_madvise) {
+                                                                                                                ret = sys_madvise(a0, a1, a2);
+                                                                                                            } else {
+                                                                                                                if (nr == SYS_ioctl) {
+                                                                                                                    ret = sys_ioctl(a0, a1);
+                                                                                                                } else {
+                                                                                                                    if (nr == SYS_sched_yield) {
+                                                                                                                        ret = sys_sched_yield();
+                                                                                                                    } else {
+                                                                                                                        if (nr == SYS_getuid) {
+                                                                                                                            ret = sys_getuid();
+                                                                                                                        } else {
+                                                                                                                            if (nr == SYS_geteuid) {
+                                                                                                                                ret = sys_getuid();
+                                                                                                                            } else {
+                                                                                                                                if (nr == SYS_getgid) {
+                                                                                                                                    ret = sys_getgid();
+                                                                                                                                } else {
+                                                                                                                                    if (nr == SYS_getegid) {
+                                                                                                                                        ret = sys_getgid();
+                                                                                                                                    } else {
+                                                                                                                                        if (nr == SYS_sigaltstack) {
+                                                                                                                                            p = a0;
+                                                                                                                                            q = a1;
+                                                                                                                                            if ((p == 0 || p < USER_TOP - STACK_T_LEN + 1) && (q == 0 || q < USER_TOP - STACK_T_LEN + 1)) {
+                                                                                                                                                left = 0;
+                                                                                                                                                if (p != 0) {
+                                                                                                                                                    left = copy_in_scratch(p, STACK_T_LEN);
+                                                                                                                                                }
+                                                                                                                                                if (left != 0) {
+                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                } else {
+                                                                                                                                                    ret = sys_sigaltstack(p != 0, q != 0);
+                                                                                                                                                    if (q != 0 && ret < ERR_FIRST) {
+                                                                                                                                                        left = copy_out_scratch(q, STACK_T_LEN);
+                                                                                                                                                        if (left != 0) {
+                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                        }
+                                                                                                                                                    }
+                                                                                                                                                }
+                                                                                                                                            } else {
+                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                            }
+                                                                                                                                        } else {
+                                                                                                                                            if (nr == SYS_rt_sigreturn) {
+                                                                                                                                                p = sys_sigreturn_sp();
+                                                                                                                                                if (p < USER_TOP - SIGFRAME_UC_LEN + 1) {
+                                                                                                                                                    left = copy_in_scratch(p, SIGFRAME_UC_LEN);
+                                                                                                                                                    if (left != 0) {
+                                                                                                                                                        ret = sys_sigreturn_fail();
+                                                                                                                                                    } else {
+                                                                                                                                                        w = sys_sigreturn_fpstate();
+                                                                                                                                                        if (w == 0) {
+                                                                                                                                                        } else {
+                                                                                                                                                            if (w < USER_TOP - FPSTATE_LEN + 1) {
+                                                                                                                                                                left = copy_in_fpu(w);
+                                                                                                                                                            } else {
+                                                                                                                                                                left = 1;
+                                                                                                                                                            }
+                                                                                                                                                        }
+                                                                                                                                                        if (left != 0) {
+                                                                                                                                                            ret = sys_sigreturn_fail();
+                                                                                                                                                        } else {
+                                                                                                                                                            ret = sys_rt_sigreturn();
+                                                                                                                                                        }
+                                                                                                                                                    }
+                                                                                                                                                } else {
+                                                                                                                                                    ret = sys_sigreturn_fail();
+                                                                                                                                                }
+                                                                                                                                            } else {
+                                                                                                                                                if (nr == SYS_write) {
+                                                                                                                                                    ret = ERR(EBADF);
+                                                                                                                                                } else {
+                                                                                                                                                    if (nr == SYS_writev) {
+                                                                                                                                                        ret = ERR(EBADF);
+                                                                                                                                                    } else {
+                                                                                                                                                        ret = ERR(ENOSYS);
+                                                                                                                                                    }
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        }
+                                                                                                                                    }
+                                                                                                                                }
+                                                                                                                            }
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                }
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }

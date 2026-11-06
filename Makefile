@@ -29,6 +29,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
         arch/$(ARCH)/hal/user.o \
+        arch/$(ARCH)/hal/fpu.o \
+        arch/$(ARCH)/hal/signal.o \
         arch/$(ARCH)/hal/user_entry.o \
         concurrency/corelock.o \
         concurrency/adaptive.o \
@@ -60,6 +62,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         syscall/dispatch.o \
         proc/proc.o \
         proc/exec.o \
+        proc/sys.o \
+        proc/signal.o \
         user/images.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
@@ -100,10 +104,10 @@ syscall/dispatch.c: FORCE
 
 # The user programs the kernel embeds (user/Makefile), rebuilt on
 # every make like the generated C.
-user/bin/init.elf user/bin/hello.elf: FORCE
+user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf: FORCE
 	$(MAKE) -C user
 
-user/images.o: user/images.S user/bin/init.elf user/bin/hello.elf
+user/images.o: user/images.S user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf
 	$(CC) $(ASFLAGS) $< -o $@
 
 # Header dependencies, so a changed header rebuilds its users.
@@ -126,6 +130,11 @@ run-gui: build/kernel.bin
 
 test: build/kernel.bin
 	test/boot/run.sh $<
+
+# The differential tests against the reference Linux kernel
+# (test/diff/run.sh; tools/fetch-linux.sh fetches the kernel).
+test-diff: build/kernel.bin
+	test/diff/run.sh $<
 
 disasm: build/kernel.elf
 	$(OBJDUMP) -d $< | less

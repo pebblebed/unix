@@ -15,8 +15,10 @@ GEN    := $(ROOT)/.lake/build/bin/intr_gen
 
 all: intr.o
 
-$(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build intr_gen
+# fpu.lean is proof-only and nothing emitted imports it, so it is
+# checked here by name.
+$(GEN): intr.lean fpu.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build intr_gen arch.x86_64.hal.fpu
 
 intr.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

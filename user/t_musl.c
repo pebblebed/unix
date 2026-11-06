@@ -1,0 +1,158 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The second differential test (test/diff/run.sh, syscall/ABI.md): a
+ * hosted C program linked statically against musl 1.2.5
+ * (tools/musl-build.sh), so the calls are the ones a real libc makes
+ * and not ones written to fit this kernel: the startup before main,
+ * stdio, the allocator's heap and mappings, the signal calls behind
+ * sigaction, the clock, and exit handlers. It runs as init on the
+ * reference Linux kernel and on this one and prints one "t: " line
+ * per fact both must agree on. It ends by sleeping, so neither kernel
+ * has an init exit to react to. */
+#include <errno.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/utsname.h>
+#include <time.h>
+#include <unistd.h>
+
+static volatile sig_atomic_t got;
+
+static void on_signal(int sig)
+{
+    got = sig;
+}
+
+static int by_value(const void *a, const void *b)
+{
+    int x = *(const int *)a, y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+static jmp_buf env;
+
+int main(void)
+{
+    /* Linux's console is a terminal and libc buffers it by line; ours
+     * is not one yet (item 13) and libc would buffer it whole, the
+     * kernel's own lines landing inside ours. */
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    printf("t: hello from musl\n");
+    printf("t: getpid %d getppid %d\n", (int)getpid(), (int)getppid());
+
+    /* the formatter, integer and floating point */
+    printf("t: printf %d %u %x %s %c\n", -42, 42u, 0xbeefu, "str", 'c');
+    double third = 1.0 / 3.0;
+    printf("t: double %.6f %g %e\n", third, 1e10 * third, 2.5e-3);
+    printf("t: long double %.10Lf\n", 2.0L / 3.0L);
+    char buf[64];
+    int n = snprintf(buf, sizeof buf, "%05d|%-6s|%+.2f", 7, "ab", 3.14159);
+    printf("t: snprintf %d %s\n", n, buf);
+    printf("t: strtod %.3f strtol %ld\n", strtod("2.718281828", NULL), strtol("-123456", NULL, 10));
+
+    /* the allocator: small objects, a large one (its own mapping),
+     * growth, and everything given back */
+    char *small[64];
+    int ok = 1;
+    for (int i = 0; i < 64; i++) {
+        small[i] = malloc(16 + 40 * (size_t)i);
+        if (small[i] == NULL)
+            ok = 0;
+        else
+            memset(small[i], i, 16 + 40 * (size_t)i);
+    }
+    for (int i = 0; i < 64; i++)
+        if (small[i] != NULL && (small[i][0] != i || small[i][15 + 40 * i] != i))
+            ok = 0;
+    printf("t: malloc small %d\n", ok);
+    size_t big_len = 4u << 20;
+    unsigned char *big = malloc(big_len);
+    ok = big != NULL;
+    if (ok) {
+        for (size_t i = 0; i < big_len; i += 4096)
+            big[i] = (unsigned char)(i >> 12);
+        for (size_t i = 0; i < big_len; i += 4096)
+            if (big[i] != (unsigned char)(i >> 12))
+                ok = 0;
+    }
+    printf("t: malloc big %d\n", ok);
+    big = realloc(big, 2 * big_len);
+    printf("t: realloc big %d kept %d\n", big != NULL, big != NULL && big[4096 * 5] == 5);
+    free(big);
+    for (int i = 0; i < 64; i++)
+        free(small[i]);
+    int *zeroed = calloc(1000, sizeof *zeroed);
+    long sum = 0;
+    for (int i = 0; zeroed != NULL && i < 1000; i++)
+        sum += zeroed[i];
+    printf("t: calloc %d sum %ld\n", zeroed != NULL, sum);
+    free(zeroed);
+
+    /* a mapping of our own */
+    void *m = mmap(NULL, 3 * 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    printf("t: mmap %d\n", m != MAP_FAILED);
+    if (m != MAP_FAILED) {
+        memset(m, 0x5a, 3 * 4096);
+        printf("t: munmap %d\n", munmap(m, 3 * 4096));
+    }
+
+    /* library code with no calls: sorting, strings, a non-local jump */
+    int v[] = { 9, -3, 7, 0, 12, 5, -8, 2 };
+    qsort(v, sizeof v / sizeof v[0], sizeof v[0], by_value);
+    printf("t: qsort %d %d %d %d %d %d %d %d\n", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+    printf("t: strstr %s strlen %zu\n", strstr("differential", "rent"), strlen("pebblebed"));
+    int back = setjmp(env);
+    if (back == 0)
+        longjmp(env, 3);
+    printf("t: longjmp %d\n", back);
+
+    /* errors as libc reports them */
+    errno = 0;
+    long r = write(-1, "x", 1);
+    printf("t: write to -1: %ld errno %d (%s)\n", r, errno, strerror(errno));
+    errno = 0;
+    r = kill(4242, 0);
+    printf("t: kill 4242: %ld errno %d (%s)\n", r, errno, strerror(errno));
+
+    /* signals through libc's sigaction and its restorer */
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_signal;
+    sigemptyset(&sa.sa_mask);
+    printf("t: sigaction %d\n", sigaction(SIGUSR1, &sa, NULL));
+    printf("t: kill self %d\n", kill(getpid(), SIGUSR1));
+    printf("t: handler saw %d\n", (int)got);
+    sigset_t set, old;
+    sigemptyset(&set);
+    sigaddset(&set, SIGUSR2);
+    sa.sa_handler = on_signal;
+    sigaction(SIGUSR2, &sa, NULL);
+    sigprocmask(SIG_BLOCK, &set, &old);
+    got = 0;
+    kill(getpid(), SIGUSR2);
+    printf("t: blocked, saw %d\n", (int)got);
+    sigprocmask(SIG_SETMASK, &old, NULL);
+    printf("t: unblocked, saw %d\n", (int)got);
+    printf("t: signal() old is default %d\n", signal(SIGUSR1, SIG_IGN) == on_signal);
+
+    /* the clock and a sleep */
+    struct timespec a, b;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    usleep(30000);
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    long ms = (b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000;
+    printf("t: slept at least 30 ms %d, under 500 ms %d\n", ms >= 30, ms < 500);
+
+    struct utsname u;
+    printf("t: uname %d sysname %s machine %s\n", uname(&u), u.sysname, u.machine);
+    printf("t: page size %ld\n", sysconf(_SC_PAGESIZE));
+    printf("t: isatty(7) %d errno %d\n", isatty(7), errno);
+
+    fflush(stdout);
+    fprintf(stderr, "t: stderr unbuffered\n");
+    for (;;)
+        sleep(1);
+}

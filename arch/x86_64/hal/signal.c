@@ -1,0 +1,149 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The signal frame (hal/signal.h). Trusted; axiom in
+ * arch/x86_64/INVARIANTS.md ("hal/signal.c"). The layouts are
+ * Linux's for x86_64 (arch/x86/include/uapi/asm/sigcontext.h,
+ * ucontext.h; syscall/ABI.md), because the handler and the libc's
+ * restorer are Linux binaries' code. */
+#include <stdbool.h>
+#include <stdint.h>
+#include "arch/x86_64/hal/signal.h"
+#include "arch/x86_64/hal/trap.h"
+#include "arch/x86_64/hal/user.h"
+#include "arch/x86_64/hal/fpu.h"
+#include "arch/x86_64/boot/layout.h"
+#include "threads/thread.h"
+#include "syscall/syscall.h"
+#include "lib/string.h"
+
+#define REDZONE 128                     /* the SysV ABI's, below rsp */
+
+/* RFLAGS bits ring 3 may set by sigreturn: the arithmetic flags, TF,
+ * DF, AC and ID. IF stays set, IOPL 0, and the rest clear. */
+#define RFLAGS_USER_MASK UINT64_C(0x240dd5)
+#define RFLAGS_DF (UINT64_C(1) << 10)
+#define RFLAGS_TF (UINT64_C(1) << 8)
+
+#define UC_SIGCONTEXT_SS       2
+#define UC_STRICT_RESTORE_SS   4
+#define SS_ONSTACK 1
+#define SS_DISABLE 2
+
+struct sigcontext {
+    uint64_t r8, r9, r10, r11, r12, r13, r14, r15;
+    uint64_t rdi, rsi, rbp, rbx, rdx, rax, rcx, rsp, rip, eflags;
+    uint16_t cs, gs, fs, ss;
+    uint64_t err, trapno, oldmask, cr2;
+    uint64_t fpstate;
+    uint64_t reserved1[8];
+};
+
+struct ucontext {
+    uint64_t flags;
+    uint64_t link;
+    uint64_t ss_sp;
+    int32_t ss_flags;
+    int32_t pad;
+    uint64_t ss_size;
+    struct sigcontext mc;
+    uint64_t sigmask;
+};
+_Static_assert(sizeof(struct ucontext) == SIGFRAME_UC_LEN, "the ucontext rt_sigreturn reads");
+
+struct siginfo {
+    int32_t signo, err, code, pad;
+    uint64_t addr;                      /* si_addr; si_pid and si_uid for a kill, which are 0 */
+    uint8_t rest[128 - 24];
+};
+_Static_assert(sizeof(struct siginfo) == 128, "siginfo");
+
+struct rt_sigframe {
+    uint64_t pretcode;
+    struct ucontext uc;
+    struct siginfo info;
+};
+
+/* The frame and the image above it never exceed this. */
+#define SIGFRAME_MAX (sizeof(struct rt_sigframe) + 16 + 64 + FPU_AREA_SIZE)
+
+bool signal_frame_push(struct trap_frame *f, struct thread *t, const struct signal_delivery *d)
+{
+    if (d->handler >= USER_TOP)
+        return false;
+    uint64_t sp = d->on_alt ? d->alt_sp + d->alt_size : f->rsp - REDZONE;
+    uint64_t fp = (sp - FPU_AREA_SIZE) & ~UINT64_C(63);
+    uint64_t fr = ((fp - sizeof(struct rt_sigframe)) & ~UINT64_C(15)) - 8;
+    uint64_t end = fp + FPU_AREA_SIZE;
+    /* [fr, end) inside the user half, the subtractions not wrapped. */
+    if (fp > sp || fr > fp || end > USER_TOP || end - fr > SIGFRAME_MAX)
+        return false;
+
+    uint8_t buf[SIGFRAME_MAX];
+    memset(buf, 0, sizeof buf);
+    struct rt_sigframe *s = (struct rt_sigframe *)buf;
+    s->pretcode = d->restorer;
+    s->uc.flags = UC_SIGCONTEXT_SS | UC_STRICT_RESTORE_SS;
+    s->uc.ss_sp = d->alt_sp;
+    s->uc.ss_size = d->alt_size;
+    s->uc.ss_flags = d->alt_size == 0 ? SS_DISABLE : d->alt_active ? SS_ONSTACK : 0;
+    struct sigcontext *m = &s->uc.mc;
+    m->r8 = f->r8; m->r9 = f->r9; m->r10 = f->r10; m->r11 = f->r11;
+    m->r12 = f->r12; m->r13 = f->r13; m->r14 = f->r14; m->r15 = f->r15;
+    m->rdi = f->rdi; m->rsi = f->rsi; m->rbp = f->rbp; m->rbx = f->rbx;
+    m->rdx = f->rdx; m->rax = f->rax; m->rcx = f->rcx; m->rsp = f->rsp;
+    m->rip = f->rip; m->eflags = f->rflags;
+    m->cs = USER_CS; m->ss = USER_SS;
+    m->err = d->error; m->trapno = d->trapno; m->oldmask = d->oldmask; m->cr2 = d->addr;
+    m->fpstate = fp;
+    s->uc.sigmask = d->oldmask;
+    s->info.signo = (int32_t)d->sig;
+    s->info.code = d->code;
+    s->info.addr = d->addr;
+    fpu_area_copy(buf + (fp - fr), t->fpu);          /* as saved on this entry from ring 3 */
+
+    if (uaccess_copy_out((void *)fr, buf, end - fr) != 0)
+        return false;
+
+    f->rip = d->handler;
+    f->rsp = fr;
+    f->rdi = d->sig;
+    f->rsi = fr + __builtin_offsetof(struct rt_sigframe, info);
+    f->rdx = fr + __builtin_offsetof(struct rt_sigframe, uc);
+    f->rax = 0;
+    f->rflags &= ~(RFLAGS_DF | RFLAGS_TF);
+    f->cs = USER_CS;
+    f->ss = USER_SS;
+    f->vector = 0;                                   /* not FRAME_SYSCALL: leave by iretq */
+    return true;
+}
+
+uint64_t signal_frame_sp(const struct trap_frame *f)
+{
+    return f->rsp;
+}
+
+uint64_t signal_frame_fpstate(const uint8_t *uc)
+{
+    struct ucontext u;
+    memcpy(&u, uc, sizeof u);
+    return u.mc.fpstate;
+}
+
+bool signal_frame_restore(struct trap_frame *f, const uint8_t *uc, uint64_t *mask)
+{
+    struct ucontext u;
+    memcpy(&u, uc, sizeof u);
+    const struct sigcontext *m = &u.mc;
+    if (m->rip >= USER_TOP)
+        return false;                                /* iretq would fault in ring 0 */
+    f->r8 = m->r8; f->r9 = m->r9; f->r10 = m->r10; f->r11 = m->r11;
+    f->r12 = m->r12; f->r13 = m->r13; f->r14 = m->r14; f->r15 = m->r15;
+    f->rdi = m->rdi; f->rsi = m->rsi; f->rbp = m->rbp; f->rbx = m->rbx;
+    f->rdx = m->rdx; f->rax = m->rax; f->rcx = m->rcx; f->rsp = m->rsp;
+    f->rip = m->rip;
+    f->rflags = (m->eflags & RFLAGS_USER_MASK) | RFLAGS_USER;
+    f->cs = USER_CS;
+    f->ss = USER_SS;
+    f->vector = 0;                                   /* leave by iretq: rcx and r11 are the context's */
+    *mask = u.sigmask;
+    return true;
+}

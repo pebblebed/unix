@@ -466,7 +466,8 @@ establishes is taken as an axiom by everything that runs after it.
     ccb.kstack_top (asm_offsets.h names both; ccb.h asserts them),
     pushes a struct trap_frame with ss USER_SS, the parked rsp, r11
     as rflags, cs USER_CS, rcx as rip, error 0 and vector
-    FRAME_SYSCALL, then the registers as entry.S does, executes STI,
+    FRAME_SYSCALL, then the registers as entry.S does, calls
+    fpu_user_entered (hal/fpu.c) while still masked, executes STI,
     and calls syscall_glue(frame) with the stack 16-byte aligned: the
     dispatcher runs in thread context with interrupts on. Then CLI,
     sched_irq_exit (the thread may be switched out and resume on
@@ -505,17 +506,27 @@ establishes is taken as an axiom by everything that runs after it.
     preemption is enabled; sets the TSS's rsp0 and ccb.kstack_top to
     the thread's stack top (t->stack + KSTACK_SIZE); space_switch to
     the thread's space if ccb.space is another (the lazy install,
-    threads/INVARIANTS.md, "Attachment is explicit"). So every entry
+    threads/INVARIANTS.md, "Attachment is explicit"); last,
+    fpu_user_return (hal/fpu.c) and IA32_FS_BASE = t->fs_base, the
+    thread's TLS base. So every entry
     from ring 3 lands at the top of the thread's own kernel stack, on
     whichever CPU the thread returned to ring 3 from, and the
     thread's root is loaded while it is in ring 3; before any of
-    that it calls proc_return_to_user (proc/proc.c), which ends the
-    thread instead when its group is leaving. user_fault(frame), for
+    that it calls proc_return_to_user(frame) (proc/signal.c), which
+    ends the thread instead when its group is leaving and may
+    rewrite the frame to enter a signal handler; that call unmasks
+    while it works, so the CPU is read only after it; and a frame
+    whose rip is at or above USER_TOP is never returned through
+    (IRETQ and SYSRETQ fault in ring 0 on a non-canonical rip): the
+    thread's group gets SIGSEGV instead. user_fault(frame), for
     a CPU exception at CPL 3: reads CR2, unmasks (this is the
-    thread's context: its stack, preemption on), prints, and ends the
-    thread: through proc_fault_exit with the signal the vector means
-    (SIGSEGV for a page fault, SIGILL, SIGFPE, SIGBUS) when it has a
-    group, else counting in user_killed and thread_exit()ing.
+    thread's context: its stack, preemption on), and either hands
+    the fault to the group's handler for the signal the vector means
+    (SIGSEGV for a page fault, SIGILL, SIGFPE, SIGBUS;
+    proc_fault_signal rewrites the frame, and user_fault masks and
+    returns to the entry code) or prints and ends the thread:
+    through proc_fault_exit with that signal when it has a group,
+    else counting in user_killed and thread_exit()ing.
     uaccess_fixup(frame): CR2 below USER_TOP and rip equal to a
     site's address moves rip to the site's landing and returns true.
     uaccess_copy_in and uaccess_copy_out wrap the raw sites with
@@ -529,10 +540,84 @@ establishes is taken as an axiom by everything that runs after it.
     proved precondition (n at most SYS_WRITE_MAX, p + n at most
     USER_TOP): uaccess_copy_in into a stack buffer of SYS_WRITE_MAX
     + 1 bytes, NUL, one printk, and the bytes not copied as the
-    result. syscall_glue is the Linux x86_64 register convention: rax
-    = syscall_dispatch(rax, rdi, rsi, rdx, r10, r8). The other
+    result. syscall_glue is the Linux x86_64 register convention:
+    rax = syscall_dispatch(rax, rdi, rsi, rdx, r10, r8, r9). The
+    other
     primitives are proc/proc.c's and proc/exec.c's (trusted C with
     no hardware facts: proc/INVARIANTS.md).
+  hal/fpu.c. fpu_init_cpu, per CPU at bring-up: CR4.OSFXSR and
+    CR4.OSXMMEXCPT set, CR0.EM and CR0.TS clear, CR0.MP and CR0.NE
+    set, FNINIT and MXCSR 0x1f80; CR4.OSXSAVE stays clear, so no XSAVE
+    state exists and an AVX instruction in ring 3 is #UD. The boot
+    CPU records that reset state by FXSAVE64 as the image every new
+    area starts from. A thread's area is 512 bytes, 16-byte aligned,
+    in a frame of its unit (threads/thread_alloc.c, t->fpu).
+    fpu_user_entered is FXSAVE64 of the current thread's area and
+    fpu_user_return(t) FXRSTOR64 from t's; syscall_entry calls the
+    first before it unmasks and intr_dispatch calls it first of
+    all when the frame's cs has RPL 3, user_return_prepare calls the
+    second last, after the space is installed. Interrupts are off
+    from each entry to its save and from the load to the return
+    (IA32_FMASK and the interrupt gates on the way in; the exit
+    path, and proc_return_to_user and user_fault mask again before
+    they come back to it), so no switch falls between a crossing
+    and its save or load. The kernel is compiled
+    -mgeneral-regs-only and its assembly uses no x87 or SSE
+    instruction, so between an entry from ring 3 and the next return
+    the hardware state is dead and the area is the thread's state:
+    a thread switched out, preempted or migrated in the kernel
+    returns to ring 3 with the registers it left, on whichever CPU.
+    Nothing records whether the registers changed or which thread's
+    state a CPU holds: the save and the load are unconditional. The
+    discipline is the machine of hal/fpu.lean (proof-only): its
+    steps are these crossings, the save, the load, the switch and
+    the writes of an area, and of it user_registers (a thread in
+    ring 3 has the registers it entered with or its own exec or
+    rt_sigreturn set, on whichever CPU), area_is_state (after the
+    save the area is the thread's state) and val_changes (no step
+    of another thread changes them) are proved, with lax_breaks:
+    allow a switch before the save and a thread returns holding
+    another's registers. What is trusted is that this code is that
+    machine: the masking above, and that no kernel instruction
+    touches the registers. fpu_area_init(a)
+    copies the reset image; fpu_area_copy copies one area to another
+    (clone gives the child the parent's area, which that entry's
+    save filled; exec resets the thread's at its point of no return).
+  hal/signal.c. The signal frame is Linux x86_64's struct
+    rt_sigframe: the return address (the handler's restorer), a
+    struct ucontext of SIGFRAME_UC_LEN bytes (flags, link, the
+    alternate stack's stack_t, a struct sigcontext with every general
+    register, rip, eflags, the selectors, the fault's error, vector
+    and cr2, the old mask, and the user address of the FXSAVE image;
+    then uc_sigmask), and a struct siginfo of 128 bytes (signo, code,
+    si_addr); the image is FPU_AREA_SIZE bytes above it at a 64-byte
+    boundary. signal_frame_push(f, t, d): refuses a handler at or
+    above USER_TOP; places the image and the frame below f->rsp less
+    the 128-byte red zone, or below the top of the alternate stack,
+    the frame's address 8 below a 16-byte boundary (as after a call);
+    refuses a placement whose subtractions wrapped or whose end is
+    above USER_TOP, which is the only check on this kernel-chosen
+    user address and is outside the dispatcher's proof; composes the
+    frame and the thread's area (as that entry from ring 3 saved it)
+    in a kernel buffer and writes it by uaccess_copy_out; then
+    rewrites f: rip the handler, rsp the frame, rdi the signal, rsi
+    the siginfo, rdx the ucontext, rax 0, DF and TF clear, the user
+    selectors, and vector 0. signal_frame_restore(f, uc, mask), over
+    an image the dispatcher's checked site copied in: refuses a rip
+    at or above USER_TOP; sets every general register, rip and rsp
+    from it, RFLAGS to its eflags cut to the bits ring 3 may set
+    (the arithmetic flags, TF, DF, AC, ID) with IF set, the user
+    selectors whatever it says, and vector 0. A frame whose vector
+    is not FRAME_SYSCALL leaves the syscall path by entry.S's
+    intr_return_user (user_entry.S compares after
+    user_return_prepare): IRETQ restores rcx and r11, which SYSRETQ
+    would overwrite, so a handler's interrupted context and an
+    exec'd image's zeroed registers arrive whole. copy_in_fpu(w)
+    (hal/fpu.c), the dispatcher's site for rt_sigreturn's image:
+    FPSTATE_LEN bytes into a kernel buffer, MXCSR cut to the mask the
+    reset image reports (FXRSTOR faults in ring 0 on a reserved
+    MXCSR bit and on nothing else in the image), then into the
+    thread's area, which the return loads.
   boot/user_test.S. A ring-3 program for the boot exercise, position
     independent, naming no kernel symbol, assembled into .rodata and
     copied into a user page by boot/start.c's ring3_selftest; it uses

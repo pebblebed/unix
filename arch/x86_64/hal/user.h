@@ -84,9 +84,12 @@ uint64_t uaccess_copy_out(void *dst, const void *src, uint64_t n);
 bool uaccess_fixup(struct trap_frame *f);
 
 /* An exception taken in ring 3: the thread's own, in thread context.
- * Reports it, counts it in user_killed and ends the thread. Called by
- * intr_dispatch, interrupts masked. Does not return. */
-void user_fault(struct trap_frame *f) __attribute__((noreturn));
+ * When its group handles the signal the exception means, the frame is
+ * rewritten to enter the handler and this returns, masked, to the
+ * entry code; otherwise it reports the fault, counts it in
+ * user_killed and ends the thread. Called by intr_dispatch, interrupts
+ * masked. */
+void user_fault(struct trap_frame *f);
 
 /* The boot exercise's counters: threads that called exit, the status
  * the last one gave, and threads killed by a fault. */

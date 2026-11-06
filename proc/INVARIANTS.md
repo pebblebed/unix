@@ -46,15 +46,30 @@ otherwise), vfork, fork, exit, exit_group, wait4 with WNOHANG, kill,
 getpid and gettid, the parentage tree with reparenting to init, and
 init as pid 1 started by the kernel. exec.c: execve of a static ELF
 image from the table user/images.S assembles into the kernel, with
-argv, envp and the auxiliary vector. The shareable resources with a
-clone flag that do not exist yet (the file descriptor table, the
-filesystem context, the signal handler table, the credentials) are
-neither shared nor copied: their flags are accepted and ignored. A
-signal is a number with its default action, which is fatal for every
-signal but SIGCHLD, delivered at a thread's next return to ring 3 or
-when its wait returns; handlers, masks and sigreturn are item 12's.
-The trusted C argues its guarantees below in its file comments; the
-proofs over it are owed (PLAN.md, proof backlog).
+argv, envp and the auxiliary vector. sys.c (item 12): the heap
+(brk) and the mmap area (anonymous, private; munmap, madvise) of a
+group's user half, kept with the space and copied by fork; the
+thread's TLS base (arch_prctl, clone's CLONE_SETTLS), the word zeroed
+at its exit (set_tid_address), its signal mask (rt_sigprocmask); the
+group's signal table (rt_sigaction: copied by fork, shared by a
+thread, reset by exec with SIG_IGN kept); limits, the clock, a sleep,
+uname, the ids, the no-ops. The shareable resources with a clone flag
+that do not exist yet (the file descriptor table, the filesystem
+context, the credentials) are neither shared nor copied: their flags
+are accepted and ignored. A signal is a number with its default
+action, which is fatal for every signal but SIGCHLD, SIGURG and
+SIGWINCH. signal.c (item 12): a signal sent to a group is a bit of
+its pending set until a thread of the group that does not block it
+returns to ring 3 and takes it: dropped if ignored, made the fatal
+signal every thread then leaves by, or delivered to its handler on
+the frame arch/x86_64/hal/signal.c writes on the thread's stack or
+alternate stack, with rt_sigreturn restoring the context and the
+mask; a fault in ring 3 goes to the faulting thread's handler at
+once when it has one; wait4 and nanosleep return EINTR when there
+is a signal to take; a child's exit sends SIGCHLD to a parent that
+handles it (syscall/ABI.md, "Signals"). The trusted C argues its
+guarantees below in its file comments; the proofs over it are owed
+(PLAN.md, proof backlog).
 
 
 Relies

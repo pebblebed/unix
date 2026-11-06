@@ -16,9 +16,17 @@ _start:
     syscall
 1:  jmp 1b
 
+/* Where a signal handler returns: rt_sigreturn, on the frame the
+ * kernel left (what a libc's restorer does). */
+    .globl sig_restorer
+sig_restorer:
+    movl $15, %eax
+    syscall
+
     .globl clone_thread
 clone_thread:
-    movq %rdi, %r12                     /* fn, callee-saved: survives the syscall */
+    pushq %r12                          /* callee-saved: the caller's, restored below */
+    movq %rdi, %r12                     /* fn, in a register the syscall keeps */
     movq $0x10f00, %rdi                 /* CLONE_VM|FS|FILES|SIGHAND|THREAD */
     movq %rsi, %rsi                     /* the child's stack */
     xorq %rdx, %rdx
@@ -32,4 +40,5 @@ clone_thread:
     xorq %rdi, %rdi
     movl $60, %eax                      /* exit (this thread) */
     syscall
-2:  ret
+2:  popq %r12                           /* the parent only: the child never returns */
+    ret

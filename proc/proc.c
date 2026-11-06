@@ -47,7 +47,7 @@
 #define INIT_PID 1
 #define USER_THREAD_PRIO 1
 
-static struct adaptive proc_lock = ADAPTIVE_INIT;    /* class proc, concurrency/LOCKORDER */
+struct adaptive proc_lock = ADAPTIVE_INIT;           /* class proc, concurrency/LOCKORDER */
 static struct proc *all_procs;                       /* under proc_lock */
 static struct proc *init_proc;                       /* pid 1 while it lives, under proc_lock */
 static uint64_t next_pid;
@@ -109,6 +109,26 @@ static void chan_wake(struct proc *p)
 
 /* A new live group under parent with one thread to come, holding one
  * reference to S (the caller's). proc_lock taken here. */
+/* A group's signal table: fresh (every disposition SIG_DFL), or a
+ * copy of the parent's. */
+static struct sigact *sig_table_new(const struct sigact *from)
+{
+    struct sigact *sig = kmalloc(NSIG * sizeof *sig);
+    if (sig == NULL)
+        return NULL;
+    if (from != NULL)
+        memcpy(sig, from, NSIG * sizeof *sig);
+    else
+        memset(sig, 0, NSIG * sizeof *sig);
+    return sig;
+}
+
+static void proc_free(struct proc *p)
+{
+    kfree(p->sig);
+    kfree(p);
+}
+
 static struct proc *proc_new(struct proc *parent, struct space *S)
 {
     struct proc *p = kmalloc(sizeof *p);
@@ -119,6 +139,18 @@ static struct proc *proc_new(struct proc *parent, struct space *S)
     p->nthreads = 1;
     p->space = S;
     adaptive_acquire(&proc_lock);
+    p->sig = sig_table_new(parent != NULL ? parent->sig : NULL);
+    if (p->sig == NULL) {
+        adaptive_release(&proc_lock);
+        kfree(p);
+        return NULL;
+    }
+    if (parent != NULL) {                            /* the user half's bookkeeping goes with the space */
+        p->brk_start = parent->brk_start;
+        p->brk = parent->brk;
+        p->mmap_next = parent->mmap_next;
+        p->mmap_pages = parent->mmap_pages;
+    }
     p->pid = ++next_pid;
     p->parent = parent;
     if (parent != NULL) {
@@ -173,18 +205,9 @@ static bool group_leaving(struct proc *p)
     return p->pending != 0 || p->group_exit != 0 || p->exec_pending != 0;
 }
 
-void proc_return_to_user(void)
+void proc_wake(struct proc *p)
 {
-    struct thread *t = me();
-    struct proc *p = t->proc;
-    if (p == NULL)
-        return;
-    if (__atomic_load_n(&p->pending, __ATOMIC_ACQUIRE) != 0 ||
-        __atomic_load_n(&p->group_exit, __ATOMIC_ACQUIRE) != 0 ||
-        __atomic_load_n(&p->exec_pending, __ATOMIC_ACQUIRE) != 0) {
-        intr_set(true);                              /* the thread's own context: it may take locks */
-        proc_thread_exit(0);
-    }
+    chan_wake(p);
 }
 
 void proc_thread_exit(uint64_t code)
@@ -194,6 +217,11 @@ void proc_thread_exit(uint64_t code)
     if (p == NULL) {                                 /* the boot exercise's bare user thread */
         __atomic_fetch_add(&user_exited, 1, __ATOMIC_ACQ_REL);
         thread_exit();
+    }
+    if (t->clear_child_tid != 0) {                   /* set_tid_address: the word, checked by the dispatcher,
+                                                        zeroed while the space is still ours */
+        copy_out_word(t->clear_child_tid, 0);
+        t->clear_child_tid = 0;
     }
     adaptive_acquire(&proc_lock);
     bool last = --p->nthreads == 0;
@@ -221,7 +249,7 @@ void proc_thread_exit(uint64_t code)
                 c->parent = NULL;
                 if (c->state == PROC_ZOMBIE) {
                     unlink_all(c);
-                    kfree(c);                        /* slab: thread context, lock order proc > slab */
+                    proc_free(c);                        /* slab: thread context, lock order proc > slab */
                 }
             }
             c = n;
@@ -229,6 +257,8 @@ void proc_thread_exit(uint64_t code)
         S = p->space;
         p->space = NULL;
         parent = p->parent;
+        if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD))
+            parent->sigpending |= UINT64_C(1) << (SIGCHLD - 1);
         if (p == init_proc)
             init_proc = NULL;
         if (parent == NULL) {
@@ -243,7 +273,7 @@ void proc_thread_exit(uint64_t code)
             chan_wake(parent);
         } else {
             printk("proc: pid %lu exited with status %lx and no parent\n", p->pid, p->exit_status);
-            kfree(p);
+            proc_free(p);
         }
     } else if (wake_exec) {
         chan_wake(p);                                /* the exec'ing thread waits on the group's channel */
@@ -265,7 +295,7 @@ void proc_fault_exit(uint64_t sig)
 
 /* --- clone ---------------------------------------------------------- */
 
-static uint64_t do_clone(uint64_t flags, uint64_t stack)
+static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls)
 {
     struct thread *t = me();
     struct proc *p = t->proc;
@@ -301,14 +331,24 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack)
     f.rax = 0;
     if (stack != 0)
         f.rsp = stack;
+    struct thread *c;
+    uint64_t id = thread ? 0 : child_proc->pid;      /* a group's first thread has its pid */
     if (thread) {
         adaptive_acquire(&proc_lock);
         p->nthreads++;
+        id = ++next_pid;                             /* a thread's id is from the pids' counter, as on Linux */
         adaptive_release(&proc_lock);
     }
-    struct thread *c = thread_create_user_frame(thread ? "thread" : "proc", child_proc, S, &f,
-                                                USER_THREAD_PRIO);
-    uint64_t result = thread ? thread_tid(c) : child_proc->pid;
+    struct user_init u = {
+        .utid = id, .fs_base = (flags & CLONE_SETTLS) ? tls : t->fs_base, .sigmask = t->sigmask,
+        /* the alternate stack goes with a copy of the memory it is in, not with a thread sharing it */
+        .alt_sp = share_vm ? 0 : t->alt_sp, .alt_size = share_vm ? 0 : t->alt_size,
+    };
+    c = thread_create_user_frame(thread ? "thread" : "proc", child_proc, S, &f,
+                                 t->fpu,                     /* saved on this entry: the parent's registers */
+                                 &u, USER_THREAD_PRIO);
+    (void)c;
+    uint64_t result = id;
     if (flags & CLONE_VFORK) {
         for (;;) {
             adaptive_acquire(&proc_lock);
@@ -324,19 +364,21 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack)
 
 uint64_t sys_clone(uint64_t flags, uint64_t stack, uint64_t ptid, uint64_t ctid, uint64_t tls)
 {
-    if (ptid != 0 || ctid != 0 || tls != 0)
-        return ERR(EINVAL);                          /* CLONE_*_SETTID and CLONE_SETTLS wait for item 12 */
-    return do_clone(flags, stack);
+    if (ptid != 0 || ctid != 0)
+        return ERR(EINVAL);                          /* the *_SETTID writes wait for futexes (item 12) */
+    if ((flags & CLONE_SETTLS) && tls >= USER_TOP)
+        return ERR(EPERM);
+    return do_clone(flags, stack, tls);
 }
 
 uint64_t sys_fork(void)
 {
-    return do_clone(SIGCHLD, 0);
+    return do_clone(SIGCHLD, 0, 0);
 }
 
 uint64_t sys_vfork(void)
 {
-    return do_clone(CLONE_VM | CLONE_VFORK | SIGCHLD, 0);
+    return do_clone(CLONE_VM | CLONE_VFORK | SIGCHLD, 0, 0);
 }
 
 void proc_vfork_release(struct proc *p)
@@ -400,7 +442,7 @@ uint64_t sys_getpid(void)
 
 uint64_t sys_gettid(void)
 {
-    return thread_tid(me());
+    return me()->utid;                               /* the pid for a group's first thread */
 }
 
 uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st)
@@ -431,25 +473,24 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
             unlink_all(z);
             uint64_t zpid = z->pid, status = z->exit_status;
             adaptive_release(&proc_lock);
-            kfree(z);
+            proc_free(z);
             *st = status;
             return zpid;
         }
-        bool leaving = group_leaving(p);
         adaptive_release(&proc_lock);
         if (!found)
             return ERR(ECHILD);
         if (options & WNOHANG)
             return 0;
-        if (leaving)
-            return ERR(EINTR);
+        if (proc_signal_ready())
+            return ERR(EINTR);                       /* a signal to take, or the group leaving */
         chan_block(p);
     }
 }
 
 uint64_t sys_kill(uint64_t pid, uint64_t sig)
 {
-    if (sig == 0 || sig > 64)
+    if (sig > NSIG)
         return ERR(EINVAL);
     adaptive_acquire(&proc_lock);
     struct proc *target = find_pid(pid);
@@ -457,12 +498,20 @@ uint64_t sys_kill(uint64_t pid, uint64_t sig)
         adaptive_release(&proc_lock);
         return ERR(ESRCH);
     }
-    if (sig == SIGCHLD) {                            /* ignored by default: nothing happens */
+    if (sig == 0) {                                  /* the probe: the group exists */
         adaptive_release(&proc_lock);
         return 0;
     }
-    if (target->pending == 0)
-        target->pending = sig;                       /* every signal is fatal today (PLAN.md, item 11) */
+    if (proc_signal_ignored(target, sig)) {          /* dropped as it is sent */
+        adaptive_release(&proc_lock);
+        return 0;
+    }
+    if (sig == SIGKILL) {
+        if (target->pending == 0)
+            target->pending = sig;                   /* fatal now: it cannot be caught or blocked */
+    } else {
+        target->sigpending |= UINT64_C(1) << (sig - 1);   /* taken by a thread that does not block it */
+    }
     adaptive_release(&proc_lock);
     chan_wake(target);                               /* a thread of it blocked in wait4 or vfork leaves */
     return 0;
@@ -491,5 +540,5 @@ void proc_start_init(const char *name)
     struct proc *p = proc_new(NULL, S);
     if (p == NULL || p->pid != INIT_PID)
         panic("init: could not make pid %u", INIT_PID);
-    thread_create_proc("init", p, S, init_main, USER_THREAD_PRIO);
+    thread_create_proc("init", p, S, p->pid, init_main, USER_THREAD_PRIO);
 }

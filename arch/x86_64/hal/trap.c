@@ -11,6 +11,7 @@
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "arch/x86_64/hal/smp.h"
+#include "arch/x86_64/hal/fpu.h"
 #include "devices/console/console.h"
 #include "lib/panic.h"
 
@@ -67,14 +68,18 @@ void intr_register(unsigned vector, intr_handler_fn fn)
 
 void intr_dispatch(struct trap_frame *f)
 {
+    if ((f->cs & 3) == 3)
+        fpu_user_entered();                      /* before any handler can switch threads */
     intr_handler_fn fn = handlers[f->vector];
     if (fn) {
         fn(f);
         return;
     }
     if (f->vector < FIRST_EXTERNAL) {
-        if ((f->cs & 3) == 3)
-            user_fault(f);                       /* the thread's own; does not return */
+        if ((f->cs & 3) == 3) {
+            user_fault(f);                       /* the thread's own: ends it, or enters its handler */
+            return;
+        }
         if (f->vector == VECTOR_PF && uaccess_fixup(f))
             return;                              /* a user-access site: its landing reports it */
         smp_stop_others();                       /* before the dump, so no other CPU prints through it */

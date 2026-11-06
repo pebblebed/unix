@@ -72,18 +72,37 @@ struct thread {
     struct thread *chan_next;            /* the list of a group's wait channel, under its sleepq lock */
     struct exec_buf *exec;               /* this thread's exec buffer, a frame kept with the unit
                                             (proc/exec.c); the dispatcher's sites fill it */
+    void *fpu;                           /* this thread's floating-point save area, a frame kept
+                                            with the unit (arch/x86_64/hal/fpu.h): its x87, SSE and
+                                            MXCSR state whenever it is not in ring 3 */
+
+    /* Line 2: the thread's user-mode identity and state, written by
+     * its creator before it runs and by the thread itself after. */
+    _Alignas(128) uint64_t utid;         /* the id user space sees (gettid): the group's pid for its
+                                            first thread, else a number from the same counter, as on
+                                            Linux; 0 for a kernel thread and a bare user thread */
+    uint64_t fs_base;                    /* the user's TLS base, loaded on every return to ring 3
+                                            (arch_prctl ARCH_SET_FS; clone's tls) */
+    uint64_t clear_child_tid;            /* set_tid_address: the user word zeroed at exit, checked
+                                            by the dispatcher (0 none) */
+    uint64_t sigmask;                    /* blocked signals (rt_sigprocmask); proc/sys.c */
+    uint64_t alt_sp, alt_size;           /* the alternate signal stack (sigaltstack); size 0 none */
 };
 
 /* The exec buffer: the path and the packed argument and environment
  * strings the dispatcher's copies deliver, with each string's offset
- * (proc/exec.c). One frame. */
+ * (proc/exec.c), and the scratch area the structure-copying calls
+ * move a structure through (proc/sys.c, copy_in_scratch and
+ * copy_out_scratch). One frame. */
 #define EXEC_BUF_STR_MAX 256                  /* EXEC_STR_MAX, syscall/syscall.h */
 #define EXEC_BUF_SLOTS   64                   /* 2 * EXEC_ARGV_MAX */
+#define EXEC_BUF_SCRATCH 512                  /* SCRATCH_LEN */
 struct exec_buf {
     char path[EXEC_BUF_STR_MAX];
     uint16_t off[EXEC_BUF_SLOTS];
+    _Alignas(16) uint8_t scratch[EXEC_BUF_SCRATCH];
     uint64_t used;
-    char pack[4096 - EXEC_BUF_STR_MAX - 2 * EXEC_BUF_SLOTS - 8];
+    char pack[4096 - EXEC_BUF_STR_MAX - 2 * EXEC_BUF_SLOTS - EXEC_BUF_SCRATCH - 8];
 };
 _Static_assert(sizeof(struct exec_buf) == 4096, "an exec buffer is one frame");
 

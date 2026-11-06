@@ -56,20 +56,24 @@ uint64_t thread_next_tid(void)
 }
 
 /* A fresh unit, or NULL when memory is short. Thread context. The
- * exec buffer is a frame of its own (one page, FRAME_OWNER_EXEC). */
+ * exec buffer and the floating-point save area are a frame each
+ * (FRAME_OWNER_EXEC, FRAME_OWNER_FPU). */
 static struct thread *unit_new(void)
 {
     struct thread *t = kmalloc(sizeof *t);
     struct turnstile *ts = kmalloc(sizeof *ts);
     void *stack = kstack_alloc();
     struct frame *ef = frame_alloc(FRAME_OWNER_EXEC);
-    if (t == NULL || ts == NULL || stack == NULL || ef == FRAME_NONE) {
+    struct frame *ff = frame_alloc(FRAME_OWNER_FPU);
+    if (t == NULL || ts == NULL || stack == NULL || ef == FRAME_NONE || ff == FRAME_NONE) {
         kfree(t);
         kfree(ts);
         if (stack != NULL)
             kstack_free(stack);
         if (ef != FRAME_NONE)
             frame_free(ef);
+        if (ff != FRAME_NONE)
+            frame_free(ff);
         return NULL;
     }
     memset(t, 0, sizeof *t);
@@ -77,6 +81,7 @@ static struct thread *unit_new(void)
     t->ts = ts;
     t->stack = stack;
     t->exec = frame_virt(ef);
+    t->fpu = frame_virt(ff);
     return t;
 }
 
@@ -141,6 +146,7 @@ void thread_free(struct thread *t)
     struct turnstile *ts = t->ts;
     void *stack = t->stack;
     struct exec_buf *exec = t->exec;
+    void *fpu = t->fpu;
     if (ts == NULL || ts->sobj != NULL || ts->waiters != 0)
         panic("thread %lu exited with its turnstile in use", t->tid);
     memset(t, 0, sizeof *t);
@@ -148,6 +154,7 @@ void thread_free(struct thread *t)
     t->ts = ts;
     t->stack = stack;
     t->exec = exec;
+    t->fpu = fpu;
     cache_push(t);
 }
 

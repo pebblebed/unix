@@ -58,6 +58,18 @@ static inline void reload_segments(uint16_t code, uint16_t data)
         : : "r"((uint64_t)code), "r"(data) : "rax", "memory");
 }
 
+static inline uint64_t read_cr0(void)
+{
+    uint64_t v;
+    __asm__ volatile ("movq %%cr0, %0" : "=r"(v));
+    return v;
+}
+
+static inline void write_cr0(uint64_t v)
+{
+    __asm__ volatile ("movq %0, %%cr0" : : "r"(v) : "memory");
+}
+
 static inline uint64_t read_cr2(void)
 {
     uint64_t v;
@@ -85,6 +97,13 @@ static inline void wrmsr(uint32_t msr, uint64_t v)
                       "d"((uint32_t)(v >> 32)) : "memory");
 }
 
+static inline uint64_t rdtsc(void)
+{
+    uint32_t lo, hi;
+    __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
+}
+
 struct cpuid_regs { uint32_t eax, ebx, ecx, edx; };
 
 static inline struct cpuid_regs cpuid(uint32_t leaf, uint32_t subleaf)
@@ -100,6 +119,7 @@ static inline struct cpuid_regs cpuid(uint32_t leaf, uint32_t subleaf)
 #define IA32_STAR           0xC0000081u   /* syscall/sysret segment bases */
 #define IA32_LSTAR          0xC0000082u   /* the syscall entry point */
 #define IA32_FMASK          0xC0000084u   /* RFLAGS bits syscall clears */
+#define IA32_FS_BASE        0xC0000100u   /* the user's TLS base: set by arch_prctl, loaded on return */
 #define IA32_GS_BASE        0xC0000101u
 #define IA32_KERNEL_GS_BASE 0xC0000102u   /* what swapgs exchanges with GS_BASE */
 

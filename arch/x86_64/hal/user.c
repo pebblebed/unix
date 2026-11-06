@@ -30,6 +30,7 @@
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/mmu.h"
+#include "arch/x86_64/hal/fpu.h"
 #include "arch/x86_64/boot/layout.h"
 #include "scheduler/ccb.h"
 #include "scheduler/sched.h"
@@ -50,11 +51,6 @@
 #define RFLAGS_IF (UINT64_C(1) << 9)
 #define RFLAGS_DF (UINT64_C(1) << 10)
 #define RFLAGS_AC (UINT64_C(1) << 18)
-
-#define SIGSEGV 11
-#define SIGILL  4
-#define SIGFPE  8
-#define SIGBUS  7
 
 #define EFER_SCE  (UINT64_C(1) << 0)
 
@@ -81,7 +77,7 @@ void syscall_init_cpu(void)
 
 void syscall_glue(struct trap_frame *f)
 {
-    f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8);
+    f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8, f->r9);
 }
 
 struct trap_frame *user_frame(struct thread *t)
@@ -91,11 +87,20 @@ struct trap_frame *user_frame(struct thread *t)
 
 void user_return_prepare(struct trap_frame *f)
 {
-    struct ccb *c = this_ccb();
-    struct thread *t = c->current;
     if ((f->cs & 3) != 3)
         panic("user_return_prepare: frame cs %lx is not ring 3", f->cs);
-    proc_return_to_user();                     /* a group exit takes the thread here */
+    proc_return_to_user(f);                    /* a group exit takes the thread here; a signal
+                                                  rewrites f. It may unmask and the thread may
+                                                  move, so the CPU is read after it */
+    if (f->rip >= USER_TOP) {                  /* iretq or sysretq there would fault in ring 0 */
+        intr_set(true);
+        printk("user: thread %lu would return to %lx\n", thread_tid(this_ccb()->current), f->rip);
+        if (this_ccb()->current->proc != NULL)
+            proc_fault_exit(SIGSEGV);
+        thread_exit();
+    }
+    struct ccb *c = this_ccb();
+    struct thread *t = c->current;
     if (t->space == 0 || t->stack == 0)
         panic("thread %lu returns to ring 3 with no space or no stack", thread_tid(t));
     if (c->preempt_count != 0)
@@ -105,6 +110,8 @@ void user_return_prepare(struct trap_frame *f)
     c->kstack_top = top;
     if (c->space != t->space)
         space_switch(t->space);                /* masked: the entry code's state */
+    fpu_user_return(t);                        /* the area to the registers */
+    wrmsr(IA32_FS_BASE, t->fs_base);           /* the thread's TLS base (arch_prctl) */
 }
 
 void user_fault(struct trap_frame *f)
@@ -112,17 +119,21 @@ void user_fault(struct trap_frame *f)
     struct thread *t = this_ccb()->current;
     uint64_t va = read_cr2();                  /* before anything else can fault */
     intr_set(true);                            /* the thread's own context from here */
+    uint64_t sig = f->vector == VECTOR_PF ? SIGSEGV : f->vector == 6 ? SIGILL :
+                   f->vector == 0 || f->vector == 16 || f->vector == 19 ? SIGFPE :
+                   f->vector == 17 ? SIGBUS : SIGSEGV;
+    if (t->proc != NULL &&
+        proc_fault_signal(sig, f->vector == VECTOR_PF ? va : f->rip, f->error, f->vector, f)) {
+        intr_disable();                        /* a handler takes it: back through the entry code */
+        return;
+    }
     if (f->vector == VECTOR_PF)
         printk("user: thread %lu killed by a page fault at %lx, rip %lx\n", thread_tid(t), va, f->rip);
     else
         printk("user: thread %lu killed by exception %lu (%s), rip %lx\n", thread_tid(t), f->vector,
                trap_exception_name(f->vector), f->rip);
-    if (t->proc != NULL) {
-        uint64_t sig = f->vector == VECTOR_PF ? SIGSEGV : f->vector == 6 ? SIGILL :
-                       f->vector == 0 || f->vector == 16 || f->vector == 19 ? SIGFPE :
-                       f->vector == 17 ? SIGBUS : SIGSEGV;
+    if (t->proc != NULL)
         proc_fault_exit(sig);                  /* the group dies with the signal */
-    }
     __atomic_fetch_add(&user_killed, 1, __ATOMIC_ACQ_REL);
     thread_exit();
 }

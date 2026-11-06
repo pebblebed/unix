@@ -133,6 +133,12 @@ static void xcall_round(void)
     __atomic_fetch_add(&xcall_rounds, 1, __ATOMIC_RELAXED);
 }
 
+/* With "init=NAME" the console is the named program's: the exercise
+ * threads still run and preempt it, and do not report, so no
+ * line of theirs lands inside one of its (test/diff/run.sh compares
+ * its lines with Linux's). */
+static bool quiet_reports;
+
 /* A kernel thread that never yields: it runs until the tick preempts
  * it, so two of them at one priority alternate by timeslice. */
 static void kthread_busy(void *arg)
@@ -144,13 +150,17 @@ static void kthread_busy(void *arg)
         xcall_round();
         for (volatile uint64_t spin = 0; spin < 7000000; spin++)
             ;
-        printk("kthread %s: round %lu, tick %lu, lock %lu/%lu, frames %lu, xcalls %lu, cpu %lu\n",
+        if (!quiet_reports)
+            printk("kthread %s: round %lu, tick %lu, lock %lu/%lu, frames %lu, xcalls %lu, cpu %lu\n",
                name, round, ticks_read(), demo_count, turnstile_blocks, frame_rounds, xcall_rounds,
                cpu_id());
     }
 }
 
 static bool stop_requested;
+/* The image pid 1 execs: "init" unless the command line says
+ * "init=NAME" (an embedded image, user/images.S). */
+static char init_image[32] = "init";
 
 /* The cross-call facility and the shootdown, once every CPU is up, in
  * a thread (the page tables below come from the frame allocator, whose
@@ -514,7 +524,8 @@ static void kthread_vmtest(void *arg)
     space_selftest();
     user_selftest();
     ring3_selftest();
-    proc_start_init("init");                 /* pid 1: the processes exercise (user/init.c) */
+    proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the
+                                                image "init=" named (test/diff/run.sh) */
 
     /* "selftest=stop": panic with every CPU busy, so the stop IPI is
      * what silences the others. */
@@ -541,7 +552,8 @@ static void kthread_sleeper(void *arg)
         intr_set(was);
         sleep_ticks(SLEEP_TICKS);
         uint64_t t1 = ccb[cpu].ticks;
-        printk("sleeper: round %lu, asked %u ticks, slept %lu on cpu %lu, woke on cpu %lu\n",
+        if (!quiet_reports)
+            printk("sleeper: round %lu, asked %u ticks, slept %lu on cpu %lu, woke on cpu %lu\n",
                round, SLEEP_TICKS, t1 - t0, cpu, cpu_id());
     }
 }
@@ -576,7 +588,8 @@ static void kthread_spawner(void *arg)
             thread_create("ephemeral", kthread_ephemeral, (void *)&seed, 1);
         }
         sleep_ticks(SPAWN_SLEEP_TICKS);
-        printk("spawner: round %lu, spawned %lu, ran %lu, reaped %lu, cache %lu free, stacks %lu free\n",
+        if (!quiet_reports)
+            printk("spawner: round %lu, spawned %lu, ran %lu, reaped %lu, cache %lu free, stacks %lu free\n",
                round, round * SPAWN_PER_ROUND, ephemeral_ran, thread_reaped,
                thread_cache_free, kstack_nfree);
     }
@@ -602,6 +615,21 @@ static const char *boot_cmdline(uint32_t magic, uint32_t info_phys)
     if (!(mb->flags & MB_INFO_CMDLINE))
         return "";
     return (const char *)phys_to_virt(mb->cmdline);
+}
+
+static void init_option(const char *cmdline)
+{
+    const char *p = strstr(cmdline, "init=");
+    if (p == NULL || (p != cmdline && p[-1] != ' '))
+        return;
+    p += sizeof "init=" - 1;
+    quiet_reports = true;
+    unsigned i = 0;
+    while (p[i] != 0 && p[i] != ' ' && i < sizeof init_image - 1) {
+        init_image[i] = p[i];
+        i++;
+    }
+    init_image[i] = 0;
 }
 
 /* Self-tests requested on the command line, e.g. "selftest=div0". */
@@ -652,6 +680,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
 
     const char *cmdline = boot_cmdline(magic, info_phys);
     printk("cmdline: \"%s\"\n", cmdline);
+    init_option(cmdline);
     selftest(cmdline);
     boot_mem_init(magic, info_phys);
     mmu_physmap_extend(boot_mem_frames() << FRAME_SHIFT);

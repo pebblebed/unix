@@ -103,11 +103,23 @@ kernel; the dispatcher's proof grew to the seven calls that take a
 user pointer (write, exec's path, vectors and strings, wait4's
 status); init, pid 1, runs the exercise the harness checks. Open in
 item 11: the proofs over proc (references, the tree, no lost
-wakeup), file tables and the other shareable resources, signal
-handlers, and the FPU state across a switch (user programs are built
-general-registers-only until then). Next: item 12, the syscall
-surface for a static shell, with item 9's open work in parallel in
-its own worktrees (permissions in tlb.lean; DRF-for-TSO in model/).
+wakeup) and file tables and the other shareable resources. Item 12
+is under way (2026-11-06): the ABI target is
+decided (decision 11: Linux 6.12 x86_64, static musl 1.2.5,
+syscall/ABI.md) and the user floating-point state is kept across
+every crossing (arch/x86_64/hal/fpu.c, trusted; init's exercise
+checks it), and the dispatcher covers the calls a static musl
+program makes before main with every site proved (syscall/ABI.md);
+the differential harness against Linux 6.12 is in and passing
+(test/diff), signals are delivered to handlers
+(proc/signal.c), and a hosted program linked against musl agrees
+with Linux (user/t_musl.c), and the floating-point discipline is
+a machine with its theorems (arch/x86_64/hal/fpu.lean); next
+mprotect, futexes. Item
+9's
+open work runs in parallel in its own worktrees (space_protect
+against tlb.lean's narrow; model/DRF.lean applied to the turnstile
+and kva).
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -686,6 +698,90 @@ executable, never both (space_map's prot); the model sees the bits
 (tlb.lean's `Perm`, `narrow`, `widen`; item 9) and no program narrows
 them yet.
 
+(11) DECIDED (2026-11-06): the ABI target. Linux 6.12's x86_64
+system-call interface (numbers, register convention, errno values,
+structure layouts) is what the kernel implements, call by call as
+syscall/ABI.md records; the reference kernel is Alpine Linux 3.21's
+linux-virt 6.12 bzImage booted under QEMU with the binary under test
+as its init over an initramfs (tools/fetch-linux.sh), and the first
+libc is musl 1.2.5 linked statically, built by the kernel's own
+clang (tools/musl-build.sh). A static musl binary that behaves the
+same on both kernels, as the differential harness in test/diff
+checks line by line, is the working definition of compatible; what
+such a binary cannot observe is unconstrained. The user
+floating-point state is part of the thread's context (arch/
+INVARIANTS.md, "Entry and exit"), saved and loaded at the crossings
+rather than at the switch, because the kernel never uses it.
+
+(12) OPEN (2026-11-06): futexes, and what they share with the
+kernel's own locks. Proposed. A futex is a sleep queue and not a
+turnstile. The kernel does not know who holds a user lock (the word
+is the program's), a futex wait is interruptible and timed, and a
+wake takes n threads or moves them to another word; a turnstile
+has an owner, is neither interruptible nor timed, and hands to one.
+So the two kinds of blocking share the bottom layer and nothing
+above it: the sleep-queue core lock held across the switch
+("Blocking across CPUs"). (a) The key is (space, address) while
+every mapping is private (item 9's memory objects bring the shared
+key); it hashes to a sleepq lock and a queue under it, the queues
+that decision left open. FUTEX_WAIT takes the lock, reads the word
+by the user-access site that does not block (a miss is EFAULT
+today; with copy-on-write and demand paging it is unlock, fault in
+by the ordinary path, retry), compares, enqueues, and switches
+holding the lock; FUTEX_WAKE takes the lock and dequeues. The
+section is a core lock's, so a wake or requeue of many is cut into
+batches of FUTEX_BATCH with the lock dropped between. FUTEX_REQUEUE
+holds two sleepq locks, in index order: the one amendment to "never
+nested". (b) Separation. No thread waits on a futex holding an
+adaptive lock, and the futex path takes none: the key and the word
+come from the thread's own space. A wait whose length a user
+program chooses therefore never stands in a turnstile's chain, hold
+times of kernel locks stay bounded by kernel text, and lending
+never has to follow a chain into user memory. (c) Spinning is the
+program's: only it can see whether the holder runs (musl spins
+before it calls). The kernel adds no adaptive wait to a plain
+futex. (d) No lending to a plain futex, ever: the kernel sees a word
+and a queue and cannot tell a mutex from a condition variable, a
+barrier or a reader-writer lock, so there is no owner to lend to.
+The priority-inheriting futex (FUTEX_LOCK_PI) is not the kernel
+inferring the primitive but the program surrendering it: the op
+declares the word a lock with one owner whose tid is in the word,
+and on contention the kernel sets the WAITERS bit by its own
+cmpxchg, parks the caller on a kernel lock object whose owner is
+the thread named, and lends along its own chain; release with
+WAITERS set must go through FUTEX_UNLOCK_PI, which hands the word
+to the top waiter, and the owner's exit hands it over marked
+OWNER_DIED. The owner field is a claim made from ring 3, so the
+invariant is that a group lends only to itself: the claimed owner
+must be a live thread of the caller's group (private futexes only,
+which is all we have), and what is lent is the waiter's own
+priority, so no thread rises above a priority its group already
+held; a false claim hangs or boosts only the claimant's group. No
+PI form for anything with more than one owner. Not needed by a
+static shell; ENOSYS until something asks, and musl reports that as
+no PTHREAD_PRIO_INHERIT. (e) One sleep for every
+interruptible wait: a blocked thread records its channel, whose
+sleepq lock is its thread lock, so a signal's sender and a
+callout's handler can find it, take that lock and unqueue it;
+wait4, vfork, nanosleep and futex use it, the per-group permit
+channel and nanosleep's slices go. (f) The proof is no lost wakeup
+under x86-TSO, and the futex word is the first client of a plain
+store outside every section: the waker's store is made in ring 3
+under no lock and may sit in its buffer, the waiter's read is under
+the sleepq lock, and the waker's own acquisition of that lock is a
+read-modify-write that drains the buffer first. So of a waiter that
+compared with v and a waker that stored another value and then
+woke, either the waiter was queued before the waker's section and
+is woken, or it read after the store and returned EAGAIN. The queue
+and the compare-and-block are emitted, in the turnstile's shape;
+the call's arguments are the dispatcher's sites (the word, the
+timeout, the second word). Alternatives: futex waiters on
+turnstiles (one structure, but no owner to lend to, and timeouts
+and signals forced into the kernel locks' queue and proof); an
+adaptive lock per bucket with a condition wait (the wait still
+needs the sleepq lock under it, and a user-length wait would hold
+a place in the adaptive locks' order).
+
 Page sizes. DECIDED (2026-11-03): the page sizes are the
 architecture's and are three numbers in arch/<arch>/hal/page.h: the
 base page's shift, the index bits per level of the walk, and the
@@ -1187,15 +1283,101 @@ needs them.
       the end; the harness checks every line. Owed: the proofs over
       proc (the references, the tree, no lost wakeup on the channel:
       proof backlog), the file descriptor table and the other
-      shareable resources (item 13), signal handlers and masks (item
-      12), the FPU and SSE state across a switch (item 12: user
-      programs are general-registers-only until then), copy-on-write
+      shareable resources (item 13), signal handlers and masks (DONE
+      2026-11-06, item 12: proc/signal.c), the FPU and SSE state
+      across a switch (DONE 2026-11-06, item 12:
+      arch/x86_64/hal/fpu.c), copy-on-write
       in place of the eager fork (item 9), and a loader for segments
       that share a page with different permissions.
   12  The syscall surface for a static shell. ABI target decided
       (x86_64, a named Linux version, static musl first); about
       thirty calls, each checked by the differential harness against
-      real Linux.
+      real Linux. IN PROGRESS. 2026-11-06: the ABI target (decision
+      11, syscall/ABI.md: Linux 6.12 x86_64, musl 1.2.5 static,
+      Alpine 3.21's linux-virt as the reference kernel under QEMU)
+      and the user floating-point state (arch/x86_64/hal/fpu.c,
+      trusted: FXSAVE64 at every entry from ring 3, FXRSTOR64 at
+      every return, the area a frame of the thread's unit, reset by
+      exec and copied by clone; user programs are built for the
+      x86-64 baseline now, and init sums a series in four processes
+      at once to check it). 2026-11-06, the calls a static musl
+      program makes before main and the small ones a shell needs
+      (syscall/ABI.md lists each): the dispatcher grew to 33 calls
+      and 391 instructions, its proof to every site that touches
+      user memory (write and getrandom in chunks with the loop's
+      bookkeeping carried, writev's vector and buffers, the
+      structure copies through a scratch area with optional
+      pointers, set_tid_address's kept pointer), with the pc windows
+      generated and the locals told apart by `String.reduceEq`;
+      proc/sys.c (trusted) is the heap and the mmap area over the vm
+      calls, the TLS base loaded on every return, dispositions and
+      masks stored and honoured by kill and delivery (SIG_IGN, a
+      blocked signal waits), limits, the clock off the tick, a sleep,
+      uname, the ids; init's exercise checks each. The differential
+      harness is in (test/diff/run.sh, `make test-diff`): the same
+      static binary is init on the reference Linux kernel and on
+      this one (the command line's `init=NAME`), and the lines it
+      prints are compared; its first program, user/t_abi.c, found a
+      thread id that was not the pid, a kill(pid, 0) that was not a
+      probe and a madvise that accepted unmapped pages, all fixed.
+      2026-11-06, signal delivery: proc/signal.c (trusted) takes a
+      group's pending signals at a thread's return to ring 3 and
+      drops, makes fatal or delivers each; arch/x86_64/hal/signal.c
+      (trusted, axiom entry) writes Linux's rt_sigframe on the
+      thread's stack or alternate stack and rewrites the ring-3
+      frame in and out, a rewritten frame leaving by iretq;
+      rt_sigreturn and sigaltstack are dispatcher cases (433
+      instructions then) whose three copies are proved sites, the
+      frame's own address and the floating-point image's being
+      checked like any pointer; faults go to a handler when there is
+      one, wait4 and nanosleep return EINTR, a child's exit sends
+      SIGCHLD; a return to a rip outside the user half is refused on
+      every path. The differential program agrees with Linux on 66
+      lines, six of them these. 2026-11-06, a floating-point bug
+      found by review and fixed: the syscall path saved the
+      registers after it unmasked, so a thread preempted in those
+      few instructions saved whatever the CPU it resumed on had last
+      loaded, another process's registers; the save is now in
+      syscall_entry before STI, and init holds a pattern in an SSE
+      register across getpid calls in eight processes on four CPUs
+      (it failed every run before the fix). 2026-11-06, musl: the
+      second differential program, user/t_musl.c, is hosted C linked
+      statically against musl 1.2.5 (user/Makefile builds it where
+      the musl prefix exists; the binary is checked in): libc's
+      startup, stdio and the formatter with floating point, the
+      allocator's heap and mappings, sigaction through libc's
+      restorer, masks, the clock, uname. It agrees with Linux on 29
+      lines, after two divergences it found were fixed: write and
+      writev took any descriptor (now EBADF outside 0 to 2, a
+      condition on the dispatcher's two cases with the EBADF cases
+      appended, 439 instructions, the sites' pcs unmoved) and ioctl
+      said ENOTTY for a descriptor that is not open. One is left
+      open and named in the program: the console is not a terminal
+      yet, so libc would buffer it whole and the test asks for line
+      buffering (item 13). With `init=NAME` the exercise's kernel
+      threads run and do not report: a line of theirs had landed
+      inside a test line once. Next: mprotect over space_protect;
+      threads as musl makes them, which is futex (decision 12, open:
+      FUTEX_WAIT, WAKE and REQUEUE with the private flag, the wake
+      at CLONE_CHILD_CLEARTID's exit that pthread_join sleeps on,
+      PARENT_SETTID and CHILD_SETTID) and tkill and tgkill with a
+      pending set per thread (musl's raise and pthread_kill), with
+      the robust list's walk at exit and the PI operations left
+      out; and the shell's calls. Owed from here: the signal frame's placement
+      check proved rather than trusted, stop and continue signals,
+      signals to one thread, syscall restart; the floating-point
+      discipline is a machine with its theorems as of 2026-11-06
+      (arch/x86_64/hal/fpu.lean, proof-only: each CPU's registers
+      and each thread's area as state, the crossings, the save, the
+      load, the switch and migration as steps; user_registers,
+      area_is_state, val_changes, and lax_breaks, the syscall bug
+      as a reachable state once a switch may precede the save);
+      owed on it: the link from the entry code's instructions to
+      its steps (today by reading and the axiom entry), and a lazy
+      switch (CR0.TS or a per-CPU owner) as a refinement of it;
+      XSAVE and the AVX state,
+      a real clock (an epoch and a finer source than the tick), the
+      proofs over proc/sys.c's and proc/signal.c's bookkeeping.
   13  Files and the console. A small VFS over a read-only initramfs,
       devfs, a tty with line discipline over serial and keyboard (the
       first device interrupt thread). The files/vm layer cycle is

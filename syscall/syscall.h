@@ -6,23 +6,124 @@
 #pragma once
 #include <stdint.h>
 
-/* Numbers (Linux x86_64). */
-#define SYS_write       1
-#define SYS_getpid      39
-#define SYS_clone       56
-#define SYS_fork        57
-#define SYS_vfork       58
-#define SYS_execve      59
-#define SYS_exit        60
-#define SYS_wait4       61
-#define SYS_kill        62
-#define SYS_gettid      186
-#define SYS_exit_group  231
+/* Numbers (Linux x86_64, syscall/ABI.md). */
+#define SYS_write           1
+#define SYS_mmap            9
+#define SYS_munmap          11
+#define SYS_brk             12
+#define SYS_rt_sigaction    13
+#define SYS_rt_sigprocmask  14
+#define SYS_rt_sigreturn    15
+#define SYS_ioctl           16
+#define SYS_writev          20
+#define SYS_sched_yield     24
+#define SYS_madvise         28
+#define SYS_nanosleep       35
+#define SYS_getpid          39
+#define SYS_clone           56
+#define SYS_fork            57
+#define SYS_vfork           58
+#define SYS_execve          59
+#define SYS_exit            60
+#define SYS_wait4           61
+#define SYS_kill            62
+#define SYS_uname           63
+#define SYS_getuid          102
+#define SYS_getgid          104
+#define SYS_geteuid         107
+#define SYS_getegid         108
+#define SYS_getppid         110
+#define SYS_sigaltstack     131
+#define SYS_arch_prctl      158
+#define SYS_gettid          186
+#define SYS_set_tid_address 218
+#define SYS_clock_gettime   228
+#define SYS_exit_group      231
+#define SYS_set_robust_list 273
+#define SYS_prlimit64       302
+#define SYS_getrandom       318
 
-/* The most bytes one write takes; the dispatcher refuses longer
- * requests with EFAULT rather than copying in pieces, until files
- * (item 13) give write a real sink. */
+/* The most bytes one copy of a write or a getrandom moves: a longer
+ * range goes in chunks of this size through the same site. */
 #define SYS_WRITE_MAX 256
+
+/* The descriptors that exist until files do (PLAN.md, item 13): 0,
+ * 1 and 2, the console. write, writev and ioctl on any other are
+ * EBADF. */
+#define FD_CONSOLE_COUNT 3
+
+/* writev's bound: at most WRITEV_IOV_MAX iovecs of 16 bytes, read
+ * from WRITEV_IOV_BYTES of user memory at most; more is EINVAL. */
+#define WRITEV_IOV_MAX   16
+#define WRITEV_IOV_BYTES (16 * WRITEV_IOV_MAX)
+
+/* The structures copied whole through the thread's scratch area
+ * (proc/sys.c): struct utsname (six fields of 65), struct timespec,
+ * the kernel's sigset_t, struct kernel_sigaction, struct rlimit64. */
+#define UTS_FIELD     65
+#define UTS_LEN       (6 * UTS_FIELD)
+#define TIMESPEC_LEN  16
+#define SIGSET_LEN    8
+#define SIGACTION_LEN 32
+#define RLIMIT_LEN    16
+#define STACK_T_LEN   24                  /* a stack_t (sigaltstack) */
+#define SIGFRAME_UC_LEN 304               /* the struct ucontext of a signal frame (rt_sigreturn) */
+#define FPSTATE_LEN   512                 /* the FXSAVE image a signal frame points to */
+#define SCRATCH_LEN   512                 /* holds any of them */
+
+/* arch_prctl codes. */
+#define ARCH_SET_GS 0x1001
+#define ARCH_SET_FS 0x1002
+#define ARCH_GET_FS 0x1003
+#define ARCH_GET_GS 0x1004
+
+/* mmap: the protections, the flags the kernel accepts. */
+#define PROT_READ      1
+#define PROT_WRITE     2
+#define PROT_EXEC      4
+#define MAP_SHARED     0x01
+#define MAP_PRIVATE    0x02
+#define MAP_FIXED      0x10
+#define MAP_ANONYMOUS  0x20
+#define MAP_FAILED_ERR ERR(ENOMEM)
+
+/* madvise: advice taken as a no-op. */
+#define MADV_NORMAL     0
+#define MADV_DONTNEED   4
+#define MADV_FREE       8
+
+/* clock_gettime's clocks. */
+#define CLOCK_REALTIME  0
+#define CLOCK_MONOTONIC 1
+#define CLOCK_BOOTTIME  7
+
+/* prlimit64's resources and the infinite limit. */
+#define RLIMIT_STACK    3
+#define RLIMIT_NOFILE   7
+#define RLIMIT_AS       9
+#define RLIM_NLIMITS    16
+#define RLIM_INFINITY   (~(uint64_t)0)
+
+/* Signals: the numbers, the two special dispositions, rt_sigaction's
+ * flags the kernel reads, and the set size. */
+#define NSIG     64
+#define SIG_DFL  0
+#define SIG_IGN  1
+#define SIG_BLOCK   0
+#define SIG_UNBLOCK 1
+#define SIG_SETMASK 2
+#define SA_SIGINFO   0x00000004
+#define SA_RESTORER  0x04000000
+#define SA_ONSTACK   0x08000000
+#define SA_RESTART   0x10000000
+#define SA_NODEFER   0x40000000
+#define SA_RESETHAND 0x80000000
+#define SS_ONSTACK   1
+#define SS_DISABLE   2
+#define MINSIGSTKSZ  2048
+#define SI_USER      0
+#define SEGV_MAPERR  1
+#define SEGV_ACCERR  2
 
 /* execve's bounds: a path or an argument string is at most
  * EXEC_STR_MAX bytes with its NUL; argv and envp hold at most
@@ -39,6 +140,10 @@
 #define CLONE_SIGHAND   0x00000800
 #define CLONE_VFORK     0x00004000
 #define CLONE_THREAD    0x00010000
+#define CLONE_SETTLS    0x00080000
+#define CLONE_PARENT_SETTID  0x00100000
+#define CLONE_CHILD_CLEARTID 0x00200000
+#define CLONE_CHILD_SETTID   0x01000000
 #define CLONE_CSIGNAL   0x000000ff      /* the exit signal, SIGCHLD for fork */
 
 /* wait4 options and the status word. */
@@ -46,11 +151,23 @@
 #define W_EXITCODE(code) (((code) & 0xff) << 8)
 #define W_SIGNALED(sig)  ((sig) & 0x7f)
 
-/* Signals the kernel delivers today: a fatal default and nothing
- * else (PLAN.md, item 11). */
+/* Signals the kernel delivers today: a fatal default and SIG_IGN,
+ * handlers stored and not yet called (PLAN.md, item 12). */
+#define SIGHUP  1
+#define SIGINT  2
+#define SIGILL  4
+#define SIGABRT 6
+#define SIGBUS  7
+#define SIGFPE  8
 #define SIGKILL 9
+#define SIGUSR1 10
+#define SIGSEGV 11
+#define SIGPIPE 13
 #define SIGTERM 15
 #define SIGCHLD 17
+#define SIGSTOP 19
+#define SIGURG  23
+#define SIGWINCH 28
 
 /* errno values (Linux), and the return convention: an error is the
  * negated errno as an unsigned word, the top 4095 values. */
@@ -60,11 +177,15 @@
 #define EINTR   4
 #define E2BIG   7
 #define ENOEXEC 8
+#define EBADF   9
 #define ECHILD  10
 #define EAGAIN  11
 #define ENOMEM  12
+#define EACCES  13
 #define EFAULT  14
+#define EEXIST  17
 #define EINVAL  22
+#define ENOTTY  25
 #define ENOSYS  38
 #define ERR(e)    ((uint64_t)-(e))
 #define ERR_FIRST ((uint64_t)-4095)
@@ -72,6 +193,7 @@
 
 /* The dispatcher (syscall/dispatch.c, emitted). Called by the HAL's
  * syscall entry in the calling thread's context, interrupts enabled,
- * with the user's rax, rdi, rsi, rdx, r10, r8; its result goes back in
- * rax. */
-uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4);
+ * with the user's rax, rdi, rsi, rdx, r10, r8, r9; its result goes
+ * back in rax. */
+uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
+                          uint64_t a5);
