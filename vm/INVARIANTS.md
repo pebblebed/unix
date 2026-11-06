@@ -29,6 +29,13 @@ selects the half: at or above SPLIT the kernel half, below it the user
 half. The entry at a path is the word the walk of that path reads
 last.
 
+Permission (`Perm`): what a mapping allows beyond reading, which every
+mapping allows: writing, executing. `le a b`: `a` allows nothing `b`
+does not. A table entry is a page and a permission (`mem`, `perm`); a
+TLB pair is a path, a page and a permission (`cache`), and `tlb c p x`
+is the pair's frame, whatever its permission. `grants x w`: the one
+entry that maps `x` allows at least `w`.
+
 Root: a space's user half starts at its root page; the kernel half of
 every space is the one shared page `kroot`, whose top-level entries
 are written at boot and never again (x86_64: every root page carries
@@ -165,7 +172,11 @@ The invariant (tlb.lean, `Inv`; preserved by every step, `inv_step`,
 `inv_reach`). Every pair in a CPU's TLB is what the tables that CPU
 has loaded say now, or its path extends the path of an in-flight
 unmap that still owes this CPU a flush and its page is in that
-unmap's detached subtree.
+unmap's detached subtree. And every cached permission is granted by
+the entry that maps the pair's page (`permOK`), or the path is covered
+by an in-flight operation of the owner of the path in the CPU's loaded
+space that still owes this CPU a flush: a permission is stale only
+where an operation says so.
 
 Agreement (`reachable_agrees`). A pair whose page is reachable is
 what the loaded tables say: staleness is confined to detached pages.
@@ -178,6 +189,27 @@ acknowledged, every page it detached is free, hence reachable through
 no translation on any CPU and through no table: it may be handed to
 the allocator. This is the TLB half of "no PTE or TLB reaches a frame
 without a reference holding it" (PLAN.md, "Frame ownership").
+
+Narrowing (`narrow`, `narrow_done_clean`, `done_perm_clean`). To
+narrow an entry is to write its word with a smaller permission and the
+same page; it runs the unmap's protocol: the operation is new or the
+owner's own still in its written phase and grows by the entry's path,
+then the snapshot, each member's `ack`, `done`. Until `done` a CPU may
+hold the old permission at that path (and only there: the pairs the
+step makes stale are those for the entry's page, which the CPU reached
+through that entry). When the operation completes, every pair a CPU
+holds at a path it owns through that operation's owner is granted by
+the tables (`done_perm_clean`); in particular the table still holds the
+narrowed word and no such CPU holds a pair for the page with a
+permission the word does not allow (`narrow_done_clean`). The invariant
+does not need the new permission to be smaller: the step is the
+protocol for any change that takes a right away.
+
+Widening (`widen`, `widen_noflush`). Writing a word with a larger
+permission and the same page opens no operation and flushes nothing:
+every cached permission is still granted. A CPU holding the smaller
+permission faults and refills. A change that takes one right away and
+gives another is a narrowing followed by a widening.
 
 Forest (`Inv`, the structural conjuncts). Every page has at most one
 parent entry; roots have none; a reachable page's children are
@@ -275,8 +307,10 @@ User half (space.lean; the C is space_vm.c; stages B and C).
 space_map(S, va, f, prot) writes the entry of an unmapped user page of
 S to name f, a user-accessible page that is writable (SPACE_PROT_W)
 or executable (SPACE_PROT_X) or neither, never both (space_prims.h,
-space_word; the model sees the frame and not the bits), with no
-flush; space_unmap_run(S, va, n) is kva_unmap_run's protocol on S's
+space_word; the model's `map` carries the permission, tlb.lean, but the
+simulation here leaves the permission unconstrained, so prot and
+`Perm` are related by space_word alone until the program narrows), with
+no flush; space_unmap_run(S, va, n) is kva_unmap_run's protocol on S's
 user half: the n entries cleared one by one into S's record, the
 fence, one cross-call to S's set (the HAL's mask), the record emptied,
 the frames returned as a chain through frame->vnext, last page first;
@@ -310,9 +344,10 @@ clears before the set's read by the fence; the join's own order,
 membership visible before the root load, is the HAL's; the destroy's
 read of the set is acquire after every leaver's locked clear.
 
-Not yet here: permission bits in the model (space_map's prot is the
-HAL's encoding, and a narrowing is an unmap to the model, needing the
-same protocol), copy-on-write, the area's
+Not yet here: the program side of permissions (a space_protect that
+narrows under the batch protocol against tlb.lean's `narrow`, with
+space_map's prot related to the model's `Perm` by a theorem rather than
+by space_word), copy-on-write, the area's
 paging-structure pages as pages of the model (mmu_kpte makes them and
 nothing frees them, so the model sees one table), a space's tables as
 more than one page of the model (the destroy frees them as one
