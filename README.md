@@ -50,7 +50,9 @@ Map of the source tree:
                          the *_gen.lean files import it), Sem.lean (n-CPU SC
                          interleaving semantics, invariant method),
                          TSO.lean (x86 store-buffer semantics; the
-                         store-buffering litmus), Chain.lean (linked
+                         store-buffering litmus), DRF.lean (data-race
+                         freedom for TSO: plain stores under one lock
+                         have an SC view), Chain.lean (linked
                          lists over a link word), Refine.lean
                          (procedure specifications: a client proves
                          against an abstract body and reads the result

@@ -24,7 +24,9 @@ turnstile call-refined to a membership word and a count; the
 turnstile is emitted too (concurrency/turnstile.c, 2026-10-31) with
 its FIFO, ownership and no-lost-wakeup theorems under SC, its TSO
 form open (plain stores under the chain lock, outside the all-RMW
-reduction). Procedure specifications are in (model/Refine.lean,
+reduction; model/DRF.lean, 2026-11-05, proves the bridge for plain
+stores under one lock, which applying is now per module). Procedure
+specifications are in (model/Refine.lean,
 2026-10-31): a client proves against a procedure's abstract body and
 reads the result off the program with the real body inlined, the
 link a `decide`. Memory is in (2026-10-31): the boot allocator reads
@@ -347,8 +349,9 @@ Proofs, in order
 Model, in this order: (a) DONE 2026-10-28, the all-RMW reduction
 (`ReachT_storeFree`) applied to the core lock; (b) with the
 shootdown: port the thread state machine to TSO, invariant over
-buffered stores; (c) the data-race-freedom theorem for TSO, covering
-the run queue and all locked code; (d) later, a release/acquire
+buffered stores; (c) DONE 2026-11-05, the data-race-freedom theorem for
+TSO (model/DRF.lean), for one lock; applying it to the run queue
+and the locked code is per module; (d) later, a release/acquire
 model for aarch64 and riscv.
 
 After the MVP, which has no blocking: the adaptive lock and the
@@ -509,10 +512,19 @@ kind of module:
     stores; scheduled with the shootdown, the first protocol that
     needs a fence.
   Plain stores inside lock sections (the run queue, every future
-    locked structure): justified by a data-race-freedom theorem for
-    TSO, to be proved once and applied generically, never by porting
-    a locked module by hand. Until it exists the justification is
-    prose in the module.
+    locked structure): justified by the data-race-freedom theorem
+    for TSO, proved once (model/DRF.lean, `drf_tso`) and applied
+    generically, never by porting a locked module by hand. A module
+    states the pcs between its lock's acquire and release (the
+    release a read-modify-write), the protected words, and the
+    discipline by `decide`; the lock's mutual exclusion is the
+    hypothesis, from its SC invariant. Every TSO-reachable state
+    then has an SC-reachable view with the same pcs, locals and
+    contexts and memory with the buffers drained. One lock per
+    program so far; several locks (a run queue per CPU, a chain
+    lock per chain), unlocked reads and the walker-read pte are
+    still per-module. Until a module applies it the justification
+    stays prose there.
 
 Rule: no new lock-free protocol is added without saying which of the
 three it is; a new all-RMW module cites the reduction. aarch64 and
@@ -1092,7 +1104,8 @@ needs them.
       frees, with the headline `destroy_clean_c` for the root, the
       table and the run's frames). Open in this item: copy-on-write
       and permission narrowing (unmaps to the model), memory
-      objects, and the TSO work it forces.
+      objects, and the TSO work it forces (the gate, model/DRF.lean,
+      is proved; applying it to kva and space is next).
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal
@@ -1183,7 +1196,10 @@ needs them.
       differential harness runs a scripted session on both kernels
       and matches.
 
-Proof backlog alongside: DRF-for-TSO for locked structures; lending
+Proof backlog alongside: DRF-for-TSO applied to the locked modules
+(the theorem is model/DRF.lean's, 2026-11-05; owed: the one-lock
+restriction lifted for per-CPU and per-chain locks, and kva's and
+space's pc sets and the pte); lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;
