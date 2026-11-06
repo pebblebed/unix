@@ -68,38 +68,46 @@ in the section reads back its own store" are proved under SC in the
 style of corelock.lean and carried to TSO; `tso_buffers` shows the
 store really is buffered in a reachable TSO state.
 
-## How the locked modules would apply it (not done here)
+## How the locked modules apply it
 
-* vm/kva.lean and vm/space.lean: the plain words are `opframe`,
-  `opn` and `next` (the `plain` set of kva_gen.lean and space_gen.lean).
-  `H` is the pcs from the instruction after the adaptive lock's
-  acquire (its successful `cas`) to the release's `xchg`, inclusive,
-  across the whole of the map, the unmap run and the destroy; the
-  adaptive lock's slow path, which sleeps, is outside `H`, and the
-  `switch`es are there. `Exclusive` is the lock's mutual exclusion,
-  which the lock's specification gives its clients (model/Refine.lean,
-  concurrency/adaptive_spec.lean). Two things keep it from applying
-  as it stands. The `pte` word is stored by a plain `store` in the
-  program and read by the page walker, which reads memory, not
-  `T.view`: in `prot` the theorem holds of the program but says
-  nothing of what the walker sees, which is `T.g`, and the order of
-  the entry's store against the shootdown's fence is the TSO form
-  PLAN.md owes. And a chain link `next` that its frame's owner writes
-  outside the lock would have to move inside it or be argued
-  separately.
-* concurrency/turnstile.lean: the FIFO words are plain under the chain
-  lock, a core lock; `H` is the pcs between that lock's spin exit and
-  its serve. With one chain lock instance this applies; the test
-  program's chains are indexed, and then which lock guards a word
-  depends on a local.
+* vm/kva.lean (vm/kva_tso.lean, `drf_tso`): the plain words are `pte`,
+  `opframe`, `opn` and `next`; `H` is the concrete program's pcs whose
+  image under the refinement map is the section, from the first
+  instruction after the acquire to the release's read-modify-write;
+  `Exclusive` is read off the SC invariant of the program with the
+  lock's specification inlined, through `Reach_refines`. The `pte` word
+  is also read by the page walker, which reads memory, not `T.view`:
+  the theorem holds of the program and says nothing of what the walker
+  sees, which stays owed on the TLB side. vm/space.lean applies it the
+  same way once its `space_protect` has landed.
+* concurrency/turnstile.lean (concurrency/turnstile_tso.lean,
+  `drf_tso_foot`): a chain lock per chain, named by a local, so the
+  one-lock theorem does not apply and the footprint form below does.
+
+## Several locks: the footprint form
+
+`drf_tso_foot`. A client gives `Pend s j`, the words (name and index)
+CPU `j`'s buffer may hold in the SC state `s`, a predicate on the
+state because what a lock guards can be a fact about memory (the
+members of a queue), and proves in SC, over reachable states: a plain
+store's word is in `Pend` after the store; `Pend` only grows across an
+instruction of its CPU that does not drain, and does not shrink across
+a step of another; two CPUs' footprints share no word, and no access
+to a protected word is at another CPU's footprint (`Footprint`). The
+conclusion is `drf_tso`'s: the drained state is SC-reachable and every
+buffered store is in its CPU's footprint. The proof is the same
+simulation, with "the other CPUs' buffers are empty" replaced by
+"no two buffers, and no buffer and an access, are at one word"
+(`drainAll_split`). `Footprint.of_discipline` shows `drf_tso` is the
+case of a footprint of all protected words for a CPU in `H`, the lock's
+mutual exclusion keeping two such apart. The lock enters the client's
+proof, in `apartPend` and `apartAcc`.
 
 ## What it does not cover
 
-* One lock, one pc set. Several locks (a run queue per CPU, a chain
-  lock per chain) need the pc discipline to say which lock a CPU
-  holds, as a function of its locals, and `Exclusive` per lock. The
-  buffer argument is unchanged (one buffer per location is nonempty)
-  but the statement is not yet written.
+* `drf_tso` has one lock and one pc set; several locks are the
+  footprint form, whose apartness the client proves (the turnstile's
+  needed two facts its SC invariant did not state, proved with it).
 * A plain store outside every section (a statistics counter), or a
   read of a protected word outside the section (an optimistic
   unlocked read), is excluded by the discipline; those are the
@@ -586,6 +594,496 @@ end main
 
 /-- info: 'Model.drf_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms drf_tso
+
+/-! ## Several locks: footprints
+
+The theorem above has one lock and one set of pcs: the one CPU in `H`
+may have anything buffered. With a lock per chain, named by a local, or
+a lock per CPU, several CPUs are in a section at once, each holding
+its own lock, and each buffers stores to the words its lock guards.
+What makes TSO agree with SC is then not "only one buffer is nonempty"
+but "no two CPUs' buffers, and no CPU's access and another's buffer,
+are at one word". The footprint form states exactly that.
+
+A client gives `Pend`, for a CPU's pc and locals, the words (name and
+index) its buffer may hold, and proves in the SC semantics, over
+reachable states, that
+
+* a plain store's word is in `Pend` after the store, and `Pend` only
+  grows across an instruction that does not drain the buffer (a
+  read-modify-write or a fence drains; `switch` has nothing pending);
+* the footprints of two different CPUs are apart, and one CPU's
+  access to a protected word is apart from another's footprint.
+
+The words of a lock's section are the footprint of the CPU holding
+it; two CPUs hold different locks, so the footprints are apart: that
+is where each lock's mutual exclusion enters, in the client's SC
+invariant, as `Exclusive` did. The conclusion is the same: the drained
+state is SC-reachable. -/
+
+section multi
+
+/-- No two CPUs' buffers have an entry at the same word. -/
+def Disj (buf : Fin n → Buf) : Prop :=
+  ∀ j j', j ≠ j' → ∀ e ∈ buf j, ∀ e' ∈ buf j', ¬ (e.1 = e'.1 ∧ e.2.1 = e'.2.1)
+
+theorem bufDrain_agree (b : Buf) (G G' : Store) (w : String) (k : Nat) (h : G w k = G' w k) :
+    bufDrain G b w k = bufDrain G' b w k := by
+  induction b generalizing G G' with
+  | nil => exact h
+  | cons e t ih =>
+    rw [bufDrain_cons, bufDrain_cons]
+    apply ih
+    by_cases he : w = e.1 ∧ k = e.2.1
+    · simp [Store.set_def, he]
+    · simp [Store.set_def, he, h]
+
+theorem foldl_drain_word (l : List (Fin n)) (buf : Fin n → Buf) (o : Fin n) (hnd : l.Nodup)
+    (ho : o ∈ l) (w : String) (k : Nat)
+    (hno : ∀ j ∈ l, j ≠ o → ∀ e ∈ buf j, ¬ (e.1 = w ∧ e.2.1 = k)) (g : Store) :
+    l.foldl (fun g j => bufDrain g (buf j)) g w k = bufDrain g (buf o) w k := by
+  induction l generalizing g with
+  | nil => cases ho
+  | cons a t ih =>
+    rw [List.nodup_cons] at hnd
+    simp only [List.foldl_cons]
+    by_cases hao : a = o
+    · subst hao
+      exact foldl_drain_at t buf w k
+        (fun j hj e he hh => hno j (List.mem_cons_of_mem _ hj)
+          (fun hjo => hnd.1 (hjo ▸ hj)) e he hh) _
+    · have hot : o ∈ t := by
+        rcases List.mem_cons.1 ho with e | e
+        · exact absurd e.symm hao
+        · exact e
+      rw [ih hnd.2 hot (fun j hj => hno j (List.mem_cons_of_mem _ hj))]
+      apply bufDrain_agree
+      exact bufDrain_at _ _ _ _ (hno a (List.mem_cons_self ..) hao)
+
+/-- The word `(w, k)` after every buffer drains is its one owner's drain. -/
+theorem drainAll_word (g : Store) (buf : Fin n → Buf) (o : Fin n) (w : String) (k : Nat)
+    (hno : ∀ j, j ≠ o → ∀ e ∈ buf j, ¬ (e.1 = w ∧ e.2.1 = k)) :
+    drainAll g buf w k = bufDrain g (buf o) w k :=
+  foldl_drain_word _ buf o (List.nodup_finRange n) (List.mem_finRange o) w k (fun j _ => hno j) g
+
+/-- With no two buffers at one word, draining CPU `i`'s first and then
+the rest is draining them all. -/
+theorem drainAll_split {buf : Fin n → Buf} (hD : Disj buf) (g : Store) (i : Fin n) :
+    drainAll g buf = drainAll (bufDrain g (buf i)) (upd buf i []) := by
+  funext w k
+  by_cases hex : ∃ o, ∃ e ∈ buf o, e.1 = w ∧ e.2.1 = k
+  · obtain ⟨o, e, he, hw, hk⟩ := hex
+    have hno : ∀ j, j ≠ o → ∀ e' ∈ buf j, ¬ (e'.1 = w ∧ e'.2.1 = k) :=
+      fun j hj e' he' ⟨h1, h2⟩ => hD j o hj e' he' e he ⟨h1.trans hw.symm, h2.trans hk.symm⟩
+    rw [drainAll_word g buf o w k hno]
+    by_cases hio : i = o
+    · subst hio
+      rw [drainAll_at _ _ w k]
+      intro j e' he' hh
+      by_cases hj : j = i
+      · subst hj; simp at he'
+      · simp only [upd_ne _ _ _ _ hj] at he'; exact hno j hj e' he' hh
+    · have hi : bufDrain g (buf i) w k = g w k := bufDrain_at _ _ _ _ (hno i hio)
+      rw [drainAll_word _ (upd buf i []) o w k (fun j hj e' he' hh => by
+        by_cases hji : j = i
+        · subst hji; simp at he'
+        · simp only [upd_ne _ _ _ _ hji] at he'; exact hno j hj e' he' hh)]
+      simp only [upd_ne _ _ _ _ (Ne.symm hio)]
+      exact (bufDrain_agree _ _ _ w k hi).symm
+  · have hno : ∀ j, ∀ e ∈ buf j, ¬ (e.1 = w ∧ e.2.1 = k) :=
+      fun j e he hh => hex ⟨j, e, he, hh⟩
+    rw [drainAll_at _ _ w k hno,
+      drainAll_at _ _ w k (fun j e' he' hh => by
+        by_cases hj : j = i
+        · subst hj; simp at he'
+        · simp only [upd_ne _ _ _ _ hj] at he'; exact hno j e' he' hh),
+      bufDrain_at _ _ _ _ (hno i)]
+
+theorem Disj.upd_nil {buf : Fin n → Buf} (hD : Disj buf) (i : Fin n) : Disj (upd buf i []) := by
+  intro j j' hjj e he e' he'
+  by_cases hj : j = i
+  · subst hj; simp at he
+  · by_cases hj' : j' = i
+    · subst hj'; simp at he'
+    · simp only [upd_ne _ _ _ _ hj] at he
+      simp only [upd_ne _ _ _ _ hj'] at he'
+      exact hD j j' hjj e he e' he'
+
+/-- Draining one buffer's oldest entry first changes nothing. -/
+theorem drainAll_flush {buf : Fin n → Buf} (hD : Disj buf) (g : Store) (i : Fin n)
+    (e : String × Nat × Nat) (rest : Buf) (hi : buf i = e :: rest) :
+    drainAll (g.set e.1 e.2.1 e.2.2) (upd buf i rest) = drainAll g buf := by
+  have hD' : Disj (upd buf i rest) := by
+    intro j j' hjj a ha a' ha'
+    have mem : ∀ j a, a ∈ upd buf i rest j → a ∈ buf j := fun j a ha => by
+      by_cases hj : j = i
+      · subst hj; simp only [upd_same] at ha; rw [hi]; exact List.mem_cons_of_mem _ ha
+      · simp only [upd_ne _ _ _ _ hj] at ha; exact ha
+    exact hD j j' hjj a (mem j a ha) a' (mem j' a' ha')
+  rw [drainAll_split hD g i, drainAll_split hD' (g.set e.1 e.2.1 e.2.2) i, hi]
+  simp only [upd_same, bufDrain_cons]
+  have : upd (upd buf i rest) i [] = upd buf i [] := by
+    funext j; by_cases hj : j = i <;> simp [upd_apply, hj]
+  rw [this]
+
+end multi
+
+section footprint
+variable {prog : List Instr} {prot : String → Prop} {n : Nat} {Pend : Sys n → Fin n → String → Nat → Prop}
+
+/-- The footprint discipline. `Pend s j w k`: in the SC state `s`, CPU
+`j` may have a buffered store to word `w` at index `k`; it is a
+predicate on the whole state because what a CPU's lock guards can be
+a fact about memory (the members of a queue). Every hypothesis is about
+SC-reachable states.
+
+* `plain`: every plain store is to a protected name, and `pendProt`:
+  a footprint speaks of protected names only; an access to a
+  protected name is what the client must keep apart from footprints.
+* `stored`: after a plain store its word is in the footprint, and
+  `keepOwn`: across any instruction of its CPU that does not drain,
+  the footprint only grows; `keepOther`: across any step of another
+  CPU it does not shrink; a `switch` has an empty one (`noSwitch`).
+* `apartPend`: two different CPUs' footprints share no word;
+  `apartAcc`: neither does one CPU's access to a protected word with
+  another's footprint. -/
+structure Footprint {n : Nat} (prog : List Instr) (prot : String → Prop)
+    (Pend : Sys n → Fin n → String → Nat → Prop) : Prop where
+  plain : ∀ (pc : Nat) r e, prog[pc]? = some (Instr.store r e) → prot r.name
+  pendProt : ∀ s j w k, Pend s j w k → prot w
+  noSwitch : ∀ s : Sys n, Reach prog (init n) s → ∀ (k : Fin n) a b,
+    prog[(s.cpu k).pc]? = some (Instr.switch a b) → ∀ w x, ¬ Pend s k w x
+  keepOwn : ∀ s : Sys n, Reach prog (init n) s → ∀ (k : Fin n) (v : Nat) ins,
+    prog[(s.cpu k).pc]? = some ins → ins.drains = false →
+    ∀ w x, Pend s k w x → Pend (step prog s k v) k w x
+  keepOther : ∀ s : Sys n, Reach prog (init n) s → ∀ (k j : Fin n) (v : Nat), j ≠ k →
+    ∀ w x, Pend s j w x → Pend (step prog s k v) j w x
+  stored : ∀ s : Sys n, Reach prog (init n) s → ∀ (k : Fin n) (v : Nat) r e,
+    prog[(s.cpu k).pc]? = some (Instr.store r e) →
+    Pend (step prog s k v) k r.name (r.eval (s.cpu k))
+  apartPend : ∀ s : Sys n, Reach prog (init n) s → ∀ i j : Fin n, i ≠ j →
+    ∀ w x, Pend s i w x → ¬ Pend s j w x
+  apartAcc : ∀ s : Sys n, Reach prog (init n) s → ∀ i j : Fin n, i ≠ j → ∀ ins r,
+    prog[(s.cpu i).pc]? = some ins → ins.ref? = some r → prot r.name →
+    ¬ Pend s j r.name (r.eval (s.cpu i))
+
+/-- Every buffered store is in its CPU's footprint. -/
+def BufIn (Pend : Sys n → Fin n → String → Nat → Prop) (s : SysT n) : Prop :=
+  ∀ j e, e ∈ s.buf j → Pend s.view j e.1 e.2.1
+
+section stepfoot
+variable (hf : Footprint prog prot Pend) {T : SysT n}
+  (hr : Reach prog (init n) T.view) (hb : BufIn Pend T)
+include hf hr hb
+
+theorem foot_disj : Disj T.buf := by
+  intro j j' hjj e he e' he' ⟨h1, h2⟩
+  apply hf.apartPend T.view hr j j' hjj e.1 e.2.1 (hb j e he)
+  have := hb j' e' he'
+  rw [h1, h2]; exact this
+
+/-- No other CPU has a store buffered at the word `i`'s instruction
+accesses. -/
+theorem foot_free {i : Fin n} {ins : Instr} {r : Ref}
+    (hins : prog[(T.cpu i).pc]? = some ins) (hrf : ins.ref? = some r) :
+    ∀ j, j ≠ i → ∀ e ∈ T.buf j, ¬ (e.1 = r.name ∧ e.2.1 = r.eval (T.cpu i)) := by
+  intro j hj e he ⟨h1, h2⟩
+  by_cases hp : prot r.name
+  · apply hf.apartAcc T.view hr i j (Ne.symm hj) ins r (by simpa using hins) hrf hp
+    have := hb j e he
+    show Pend T.view j r.name (r.eval (T.cpu i))
+    rw [← h1, ← h2]; exact this
+  · exact hp (h1 ▸ hf.pendProt _ _ _ _ (hb j e he))
+
+omit hf hr hb in
+theorem foot_free_upd {i : Fin n} {w : String} {k : Nat}
+    (h : ∀ j, j ≠ i → ∀ e ∈ T.buf j, ¬ (e.1 = w ∧ e.2.1 = k)) :
+    ∀ j, ∀ e ∈ upd T.buf i [] j, ¬ (e.1 = w ∧ e.2.1 = k) := by
+  intro j e he hh
+  by_cases hj : j = i
+  · subst hj; simp at he
+  · simp only [upd_ne _ _ _ _ hj] at he; exact h j hj e he hh
+
+/-- What CPU `i` reads of a word its instruction accesses is what the
+drained view holds there. -/
+theorem foot_read {i : Fin n} {ins : Instr} {r : Ref}
+    (hins : prog[(T.cpu i).pc]? = some ins) (hrf : ins.ref? = some r) :
+    bufDrain T.g (T.buf i) r.name (r.eval (T.cpu i)) = drainAll T.g T.buf r.name (r.eval (T.cpu i)) := by
+  rw [drainAll_split (foot_disj hf hr hb) T.g i]
+  exact (drainAll_at _ _ _ _ (foot_free_upd (foot_free hf hr hb hins hrf))).symm
+
+/-- A draining write: the drained buffer with the word updated is the
+view with the word updated. -/
+theorem foot_write {i : Fin n} {ins : Instr} {r : Ref}
+    (hins : prog[(T.cpu i).pc]? = some ins) (hrf : ins.ref? = some r) (val : Nat) :
+    drainAll ((bufDrain T.g (T.buf i)).set r.name (r.eval (T.cpu i)) val) (upd T.buf i [])
+      = (drainAll T.g T.buf).set r.name (r.eval (T.cpu i)) val := by
+  rw [drainAll_set _ _ _ _ _ (foot_free_upd (foot_free hf hr hb hins hrf)),
+    ← drainAll_split (foot_disj hf hr hb) T.g i]
+
+/-- A drain with no write: the view is unchanged. -/
+theorem foot_drain (i : Fin n) :
+    drainAll (bufDrain T.g (T.buf i)) (upd T.buf i []) = drainAll T.g T.buf :=
+  (drainAll_split (foot_disj hf hr hb) T.g i).symm
+
+/-- A plain store joins its CPU's buffer; the view takes the store. -/
+theorem foot_store {i : Fin n} {r : Ref} {e : Expr}
+    (hins : prog[(T.cpu i).pc]? = some (Instr.store r e)) :
+    drainAll T.g (upd T.buf i (T.buf i ++ [(r.name, r.eval (T.cpu i), e.eval (T.cpu i))]))
+      = (drainAll T.g T.buf).set r.name (r.eval (T.cpu i)) (e.eval (T.cpu i)) := by
+  have hfree := foot_free_upd (foot_free hf hr hb hins (r := r) rfl)
+  have hD' : Disj (upd T.buf i (T.buf i ++ [(r.name, r.eval (T.cpu i), e.eval (T.cpu i))])) := by
+    have hD := foot_disj hf hr hb
+    have hfr := foot_free hf hr hb hins (r := r) rfl
+    intro j j' hjj a ha a' ha'
+    by_cases hj : j = i <;> by_cases hj' : j' = i
+    · exact absurd (hj.trans hj'.symm) hjj
+    · subst hj
+      simp only [upd_same, List.mem_append, List.mem_singleton] at ha
+      simp only [upd_ne _ _ _ _ hj'] at ha'
+      rcases ha with ha | rfl
+      · exact hD j j' hjj a ha a' ha'
+      · intro hh; exact hfr j' hj' a' ha' ⟨hh.1.symm, hh.2.symm⟩
+    · subst hj'
+      simp only [upd_same, List.mem_append, List.mem_singleton] at ha'
+      simp only [upd_ne _ _ _ _ hj] at ha
+      rcases ha' with ha' | rfl
+      · exact hD j j' hjj a ha a' ha'
+      · intro hh; exact hfr j hj a ha hh
+    · simp only [upd_ne _ _ _ _ hj] at ha
+      simp only [upd_ne _ _ _ _ hj'] at ha'
+      exact hD j j' hjj a ha a' ha'
+  rw [drainAll_split hD' T.g i]
+  simp only [upd_same, bufDrain_snoc]
+  have : upd (upd T.buf i (T.buf i ++ [(r.name, r.eval (T.cpu i), e.eval (T.cpu i))])) i []
+      = upd T.buf i [] := by
+    funext j; by_cases hj : j = i <;> simp [upd_apply, hj]
+  rw [this, drainAll_set _ _ _ _ _ hfree, ← drainAll_split (foot_disj hf hr hb) T.g i]
+
+end stepfoot
+
+section stepfoot2
+variable (hf : Footprint prog prot Pend) {T : SysT n}
+  (hr : Reach prog (init n) T.view) (hb : BufIn Pend T)
+include hf hr hb
+
+/-- A TSO step is the SC step of the view. -/
+theorem stepT_view_eq (i : Fin n) (v : Nat) :
+    (stepT prog T i v).view = step prog T.view i v := by
+  rcases hins : prog[(T.cpu i).pc]? with _ | ins
+  · simp [stepT, step, hins, SysT.view]
+  · cases ins with
+    | switch a b => simp [stepT, step, hins, SysT.view]
+    | ctxinit t p => simp [stepT, step, hins, SysT.view]
+    | load x r =>
+      have rd := foot_read hf hr hb hins (r := r) rfl
+      simp [stepT, step, hins, execT, execInstr, SysT.view, upd_self, bufRead_eq_bufDrain, rd]
+    | store r e =>
+      have key := foot_store hf hr hb hins
+      simp [stepT, step, hins, execT, execInstr, SysT.view, key]
+    | fetchAdd x r e =>
+      have rd := foot_read hf hr hb hins (r := r) rfl
+      have wr := foot_write hf hr hb hins (r := r) rfl
+      simp [stepT, step, hins, execT, execInstr, SysT.view, rd, wr]
+    | xchg x r e =>
+      have rd := foot_read hf hr hb hins (r := r) rfl
+      have wr := foot_write hf hr hb hins (r := r) rfl
+      simp [stepT, step, hins, execT, execInstr, SysT.view, rd, wr]
+    | cas x r a b =>
+      have rd := foot_read hf hr hb hins (r := r) rfl
+      have wr := foot_write hf hr hb hins (r := r) rfl
+      have dr := foot_drain hf hr hb i
+      by_cases hc : drainAll T.g T.buf r.name (r.eval (T.cpu i)) = a.eval (T.cpu i)
+      · simp [stepT, step, hins, execT, execInstr, SysT.view, rd, wr, hc]
+      · simp [stepT, step, hins, execT, execInstr, SysT.view, rd, dr, hc]
+    | fence =>
+      have dr := foot_drain hf hr hb i
+      simp [stepT, step, hins, execT, execInstr, SysT.view, dr]
+    | _ => simp [stepT, step, hins, execT, execInstr, SysT.view, upd_self] <;> rfl
+
+omit hf hr hb in
+theorem stepT_buf_ne (prog : List Instr) (T : SysT n) (i j : Fin n) (v : Nat) (hji : j ≠ i) :
+    (stepT prog T i v).buf j = T.buf j ∧ (stepT prog T i v).cpu j = T.cpu j := by
+  unfold stepT
+  split
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, by simp [upd_ne _ _ _ _ hji]⟩
+  · exact ⟨rfl, by simp [upd_ne _ _ _ _ hji]⟩
+  · exact ⟨by simp [upd_ne _ _ _ _ hji], by simp [upd_ne _ _ _ _ hji]⟩
+
+omit hf hr hb in
+theorem stepT_gen_buf (prog : List Instr) (T : SysT n) (i : Fin n) (v : Nat) {ins : Instr}
+    (hins : prog[(T.cpu i).pc]? = some ins) (hs : ∀ a b, ins ≠ Instr.switch a b)
+    (hc : ∀ t p, ins ≠ Instr.ctxinit t p) :
+    (stepT prog T i v).buf i = (execT T.g (T.buf i) (T.cpu i) v ins).2.1 := by
+  unfold stepT
+  rw [hins]
+  cases ins with
+  | switch a b => exact absurd rfl (hs a b)
+  | ctxinit t p => exact absurd rfl (hc t p)
+  | _ => simp
+
+theorem stepT_bufIn (i : Fin n) (v : Nat) : BufIn Pend (stepT prog T i v) := by
+  have hv := stepT_view_eq hf hr hb i v
+  intro j e he
+  show Pend (stepT prog T i v).view j e.1 e.2.1
+  rw [hv]
+  by_cases hji : j = i
+  · subst hji
+    rcases hins : prog[(T.cpu j).pc]? with _ | ins
+    · simp only [stepT, hins] at he
+      have hs : step prog T.view j v = T.view := by simp [step, hins]
+      rw [hs]; exact hb j e he
+    · have hins' : prog[(T.view.cpu j).pc]? = some ins := by simpa using hins
+      by_cases hsw : ∃ a b, ins = Instr.switch a b
+      · obtain ⟨a, b, rfl⟩ := hsw
+        simp only [stepT, hins] at he
+        exact absurd (hb j e he) (hf.noSwitch T.view hr j a b hins' e.1 e.2.1)
+      by_cases hcx : ∃ t p, ins = Instr.ctxinit t p
+      · obtain ⟨t, p, rfl⟩ := hcx
+        simp only [stepT, hins] at he
+        exact hf.keepOwn T.view hr j v _ hins' rfl e.1 e.2.1 (hb j e he)
+      have hs : ∀ a b, ins ≠ Instr.switch a b := fun a b h => hsw ⟨a, b, h⟩
+      have hc : ∀ t p, ins ≠ Instr.ctxinit t p := fun t p h => hcx ⟨t, p, h⟩
+      rw [stepT_gen_buf prog T j v hins hs hc] at he
+      by_cases hdr : ins.drains = true
+      · rw [execT_buf_drains hdr] at he; cases he
+      · have hd0 : ins.drains = false := by simpa using hdr
+        by_cases hst : ins.isStore = true
+        · obtain ⟨r, e0, rfl⟩ := Instr.isStore_eq hst
+          simp only [execT, List.mem_append, List.mem_singleton] at he
+          rcases he with he | rfl
+          · exact hf.keepOwn T.view hr j v _ hins' hd0 e.1 e.2.1 (hb j e he)
+          · exact hf.stored T.view hr j v r e0 hins'
+        · have hs0 : ins.isStore = false := by simpa using hst
+          rw [execT_buf_keep hd0 hs0] at he
+          exact hf.keepOwn T.view hr j v _ hins' hd0 e.1 e.2.1 (hb j e he)
+  · obtain ⟨h1, _⟩ := stepT_buf_ne prog T i j v hji
+    rw [h1] at he; exact hf.keepOther T.view hr i j v hji e.1 e.2.1 (hb j e he)
+
+/-- A flush is invisible to the view. -/
+theorem flushT_view_eq (i : Fin n) : (flushT T i).view = T.view ∧ BufIn Pend (flushT T i) := by
+  cases hbi : T.buf i with
+  | nil => rw [flushT_nil T i hbi]; exact ⟨rfl, hb⟩
+  | cons e rest =>
+    have hD := foot_disj hf hr hb
+    refine ⟨?_, ?_⟩
+    · simp only [flushT, hbi, SysT.view]
+      congr 1
+      exact drainAll_flush hD T.g i e rest hbi
+    · intro j e' he'
+      have hv : (flushT T i).view = T.view := by
+        simp only [flushT, hbi, SysT.view]
+        congr 1
+        exact drainAll_flush hD T.g i e rest hbi
+      show Pend (flushT T i).view j e'.1 e'.2.1
+      rw [hv]
+      simp only [flushT, hbi] at he'
+      by_cases hji : j = i
+      · subst hji
+        simp only [upd_same] at he'
+        exact hb j e' (by rw [hbi]; exact List.mem_cons_of_mem _ he')
+      · simp only [upd_ne _ _ _ _ hji] at he'; exact hb j e' he'
+
+end stepfoot2
+
+/-- **Data-race freedom for TSO, several locks.** Given the footprint
+discipline, in every TSO-reachable state `T` the drained state
+`T.view` is SC-reachable, and every buffered store is in its CPU's
+footprint. -/
+theorem drf_tso_foot (hf : Footprint prog prot Pend) {T : SysT n}
+    (h : ReachT prog (initT n) T) : Reach prog (init n) T.view ∧ BufIn Pend T := by
+  induction h with
+  | refl =>
+    refine ⟨?_, fun _ _ he => by cases he⟩
+    have : (initT n).view = init n := by
+      simp only [SysT.view, initT, init]
+      rw [drainAll_nil _ _ (fun _ => rfl)]
+    rw [this]; exact Reach.refl
+  | @exec T' i v _ ih =>
+    obtain ⟨hr, hb⟩ := ih
+    refine ⟨?_, stepT_bufIn hf hr hb i v⟩
+    rw [stepT_view_eq hf hr hb i v]; exact Reach.next i v hr
+  | @flush T' i _ ih =>
+    obtain ⟨hr, hb⟩ := ih
+    obtain ⟨he, hb'⟩ := flushT_view_eq hf hr hb i
+    exact ⟨by rw [he]; exact hr, hb'⟩
+
+/-- A theorem proved of every SC-reachable state holds of the view of
+every TSO-reachable one. -/
+theorem drf_tso_foot_transfer (hf : Footprint prog prot Pend)
+    {Q : Sys n → Prop} (hq : ∀ s, Reach prog (init n) s → Q s)
+    {T : SysT n} (h : ReachT prog (initT n) T) : Q T.view :=
+  hq _ (drf_tso_foot hf h).1
+
+/-- The view agrees with the TSO state on every CPU's pc and locals, on
+the contexts, and on every word of an unprotected name. -/
+theorem drf_tso_foot_agree (hf : Footprint prog prot Pend) {T : SysT n}
+    (h : ReachT prog (initT n) T) :
+    ∃ S : Sys n, Reach prog (init n) S ∧ S.cpu = T.cpu ∧ S.ctx = T.ctx ∧
+      ∀ x k, ¬ prot x → S.g x k = T.g x k := by
+  obtain ⟨hr, hb⟩ := drf_tso_foot hf h
+  refine ⟨T.view, hr, rfl, rfl, fun x k hx => ?_⟩
+  simp only [SysT.view_g]
+  apply drainAll_at
+  intro j e he ⟨h1, _⟩
+  exact hx (h1 ▸ hf.pendProt _ _ _ _ (hb j e he))
+
+/-- With no store pending the view is the TSO state itself. -/
+theorem drf_tso_foot_toSC (hf : Footprint prog prot Pend) {T : SysT n}
+    (h : ReachT prog (initT n) T) (hn : ∀ j, T.buf j = []) :
+    Reach prog (init n) T.toSC := by
+  rw [← view_eq_toSC hn]; exact (drf_tso_foot hf h).1
+
+end footprint
+
+/-- info: 'Model.drf_tso_foot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms drf_tso_foot
+
+section oneLock
+variable {prog : List Instr} {H : Nat → Prop} {prot : String → Prop} {n : Nat}
+
+theorem step_cpu_ne (s : Sys n) (k j : Fin n) (v : Nat) (hjk : j ≠ k) :
+    (step prog s k v).cpu j = s.cpu j := by
+  unfold step
+  rcases hins : prog[(s.cpu k).pc]? with _ | ins
+  · rfl
+  · cases ins <;> simp [upd_ne _ _ _ _ hjk]
+
+theorem step_pc_mem (s : Sys n) (k : Fin n) (v : Nat) {ins : Instr}
+    (hins : prog[(s.cpu k).pc]? = some ins) (hs : ∀ a b, ins ≠ Instr.switch a b) :
+    ((step prog s k v).cpu k).pc ∈ ins.nextPcs (s.cpu k).pc := by
+  unfold step
+  rw [hins]
+  cases ins with
+  | switch a b => exact absurd rfl (hs a b)
+  | br cnd t => simp only [execInstr, Instr.nextPcs, upd_same]; by_cases h : cnd.eval (s.cpu k) = true <;> simp [h]
+  | _ => simp [execInstr, Instr.nextPcs]
+
+/-- The one-lock theorem is the footprint theorem with the footprint
+of a CPU in `H` all the protected words, and the lock's mutual
+exclusion what keeps two such footprints apart. -/
+theorem Footprint.of_discipline (hd : Discipline prog H prot) (hx : Exclusive prog H n) :
+    Footprint prog prot (fun (s : Sys n) j w _ => H (s.cpu j).pc ∧ prot w) where
+  plain := fun pc r e h => hd.plain pc r e h
+  pendProt := fun s j w k h => h.2
+  noSwitch := fun s _ k a b h w x hp => hd.noSwitch _ a b h hp.1
+  keepOwn := fun s hr k v ins hins hdr w x hp => by
+    have hs : ∀ a b, ins ≠ Instr.switch a b := fun a b hh => hd.noSwitch _ a b (hh ▸ hins) hp.1
+    have := hd.exit _ ins hins hp.1 hdr _ (step_pc_mem s k v hins hs)
+    exact ⟨by simpa using this, hp.2⟩
+  keepOther := fun s hr k j v hjk w x hp => by
+    have : (step prog s k v).cpu j = s.cpu j := step_cpu_ne s k j v hjk
+    exact ⟨by rw [this]; exact hp.1, hp.2⟩
+  stored := fun s hr k v r e h => by
+    have hH := hd.access _ _ r h rfl (hd.plain _ r e h)
+    have := hd.exit _ _ h hH rfl _ (step_pc_mem s k v h (fun a b hh => nomatch hh))
+    exact ⟨by simpa using this, hd.plain _ r e h⟩
+  apartPend := fun s hr i j hij w x hi hj => hx s hr i j hij hi.1 hj.1
+  apartAcc := fun s hr i j hij ins r hins hrf hp hj =>
+    hx s hr i j hij (hd.access _ ins r hins hrf hp) hj.1
+
+end oneLock
 
 /-! ## Checking the discipline
 

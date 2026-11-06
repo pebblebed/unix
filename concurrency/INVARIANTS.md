@@ -71,9 +71,19 @@ tail word names its last member), ownership (turnstile ownership is
 one to one among live threads but for the swap instruction, and a
 thread's turnstile is a live thread's), active_named (a lock's
 turnstile is marked with the lock, and one no lock names is empty and
-unmarked), wake_finds_blocked and chain_exclusive, under SC. The TSO
-form is open: the FIFO's words are plain stores under the chain lock,
-outside the all-RMW reduction.
+unmarked), wake_finds_blocked and chain_exclusive, under SC and under
+x86-TSO. The FIFO's words are plain stores under the chain lock,
+outside the all-RMW reduction; concurrency/turnstile_tso.lean carries
+the theorems through the footprint form of the data-race-freedom
+theorem (model/DRF.lean, `drf_tso_foot`; a chain lock per chain, named
+by a local): every TSO-reachable state has an SC-reachable view, memory
+with every store buffer drained, so fifos, ownership and active_named
+(`fifos_tso`, `ownership_tso`, `active_named_tso`) hold of the drained
+memory with the CPUs' own pcs and locals, and chain_exclusive and
+wake_finds_blocked hold of the state itself. A CPU outside the block
+path's store window (pcs 21 to 35) and the wake path's (52 to 64)
+has nothing buffered. The theorems say nothing of what a reader sees in
+`T.g` of a word inside a window; none outside the section reads one.
 
 Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
 thread that finds it held spins while the holder is running on some
