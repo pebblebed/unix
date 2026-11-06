@@ -2,7 +2,9 @@
 # and unmap (kva.lean -> kva.c) are proved, emitted and checked; the
 # TLB machine (tlb.lean) is proof-only and kva.lean imports it, so a
 # build here checks both; kva_table.c (storage) and kva_region.c (the
-# region allocator) are trusted.
+# region allocator) are trusted. The TSO modules (kva_tso.lean,
+# space_tso.lean) are proof-only and nothing emitted imports them, so
+# they are named in the lake build lines (HACKING.md, "Build times").
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
@@ -15,14 +17,15 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 
 all: kva.o kva_table.o kva_region.o kstack.o space.o space_vm.o
 
-$(KGEN): kva.lean kva_gen.lean tlb.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build kva_gen
+$(KGEN): kva.lean kva_tso.lean kva_gen.lean tlb.lean $(ROOT)/model/DRF.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build kva_gen vm.kva_tso
 
 kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(SGEN): space.lean space_sim.lean space_prot.lean space_gen.lean tlb.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build space_gen
+$(SGEN): space.lean space_sim.lean space_tso.lean space_prot.lean space_gen.lean tlb.lean \
+         $(ROOT)/model/DRF.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso
 
 space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@

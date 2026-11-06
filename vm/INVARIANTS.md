@@ -347,12 +347,36 @@ CPU's TLB and in no table, and no flush was done (`destroy_clean_c`):
 a CPU that leaves a space drops its non-global pairs (`load`), so an
 empty set is enough (tlb.lean, `destroy_clean`). Memory ordering as
 kva.lean's: the record and the links are plain assignments under the
-lock (the DRF theorem is applied to the area, vm/kva_tso.lean, and to
-the space when space_protect has landed, owed), the entries relaxed
-atomics, the
-clears before the set's read by the fence; the join's own order,
-membership visible before the root load, is the HAL's; the destroy's
-read of the set is acquire after every leaver's locked clear.
+lock, the entries relaxed atomics, the clears before the set's read by
+the fence; the join's own order, membership visible before the root
+load, is the HAL's; the destroy's read of the set is acquire after
+every leaver's locked clear. Under x86-TSO, vm/space_tso.lean applies
+the footprint form of the data-race-freedom theorem (model/DRF.lean,
+`drf_tso_foot`) to the concrete program: a lock per space, named by a
+local, so the one-lock form does not apply; the footprint of a CPU in
+a section (every pc from the acquire's success to the release's
+exchange, in the map, the batch, the destroy and the protection) is
+its own space's entries, permission words, links, record slots and
+count, keyed by its id, and at every pc its own two ghost switch
+words; the discipline is a check over the program's text
+(`footCheck`, by `decide`) with the indices read off the SC invariant
+through the refinement map (`acc_own`), and apartness is that two CPUs
+have two ids. Every TSO-reachable state then has an SC-reachable view,
+memory with the buffers drained, so every theorem above holds of it,
+`unmap_clean_c`, `destroy_clean_c` and `narrow_clean_c` included
+(`unmap_clean_tso`, `destroy_clean_tso`, `narrow_clean_tso`); no two
+CPUs are in a section of one lock and a CPU in a section is named by
+its lock's owner word in memory (`space_mutex_tso`,
+`space_owner_tso`); and a CPU outside the sections has nothing
+buffered but its own switch words (`space_buffers_tso`), which the
+model stores plainly under no lock and the HAL writes with a locked
+instruction and MOV CR3, both draining, and which no instruction of
+the program reads. What the theorem does not cover is the page
+walker, as for the area: it reads `pte` and `prm` from memory, not
+from the view, and what a fill sees while a CPU in a section has not
+drained is the TLB-side TSO form, owed; the one order the protocol
+needs, the clears and the narrowing store before the set's load, is
+the fence in the program.
 
 Permissions (space.lean and space_sim.lean; vm/space_prot.lean).
 space_protect(S, va, prot) changes the permission of the mapped user
@@ -399,8 +423,9 @@ paging-structure pages as pages of the model (mmu_kpte makes them and
 nothing frees them, so the model sees one table), a space's tables as
 more than one page of the model (the destroy frees them as one
 subtree, which is what the model says, but mmu_upte's lazy creation
-is not a `map` of each), the walker's reads of `pte` as part of the
-TSO machine (the two orderings relied on above, the join's and the
-initiator's fence, in their TSO forms; `drf_tso` covers the program's
-words, not the walker's), the space's application of DRF, and the region allocator proved rather than trusted, an extent
-list in the style of frame.lean (PLAN.md, proof backlog).
+is not a `map` of each), the walker's reads of `pte` and `prm` as
+part of the TSO machine (the two orderings relied on above, the
+join's and the initiator's fence, in their TSO forms; `drf_tso` and
+`drf_tso_foot` cover the program's words, not the walker's), and the
+region allocator proved rather than trusted, an extent list in the
+style of frame.lean (PLAN.md, proof backlog).

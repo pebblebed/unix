@@ -59,8 +59,10 @@ What builds what
                                 page_alloc/frame.c; boot_alloc.c and
                                 slab.c are trusted
       vm/Makefile               proves kva.lean and space.lean (both import
-                                tlb.lean, so the TLB machine is checked too),
-                                emits+checks kva.c and space_vm.c;
+                                tlb.lean, so the TLB machine is checked too)
+                                and the proof-only kva_tso.lean and
+                                space_tso.lean (named in its lake build
+                                lines), emits+checks kva.c and space_vm.c;
                                 kva_table.c, kva_region.c, kstack.c and
                                 space.c are trusted
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
@@ -100,6 +102,10 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        half, with the switch steps and
                                        the create and destroy)
     vm/tlb                       <1   (abstract machine, no decide)
+    vm/space_tso                 <5   (the TSO discipline over 379
+                                       instructions by decide +kernel;
+                                       the footprint's facts come
+                                       through the refinement map)
     everything else together    <15
 
 Rules that follow:
