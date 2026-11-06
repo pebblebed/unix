@@ -119,12 +119,12 @@ with Linux (user/t_musl.c), and the floating-point discipline is
 a machine with its theorems (arch/x86_64/hal/fpu.lean). Item 9's
 two worktrees are merged (2026-11-06: space_protect, and DRF
 applied to the turnstile and kva). The next target is decision 13,
-musl's own runtime and nothing more: futexes (decision 12, open),
-threads as pthread_create makes them, mprotect over space_protect,
-tkill and tgkill, the one timed interruptible sleep; the open
-decisions it needs are 12, 14 and 15. In parallel, one agent at a
-time (HACKING.md, "Memory"): vm/space.lean's application of DRF,
-then 7b.
+musl's own runtime and nothing more: futexes (decision 12),
+threads as pthread_create makes them, mprotect over space_protect
+(decision 14: the present bit follows the space DRF merge), tkill
+and tgkill, the one timed interruptible sleep (decision 15). In
+parallel, one agent at a time (HACKING.md, "Memory"):
+vm/space.lean's application of DRF, then 7b.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -723,7 +723,7 @@ floating-point state is part of the thread's context (arch/
 INVARIANTS.md, "Entry and exit"), saved and loaded at the crossings
 rather than at the switch, because the kernel never uses it.
 
-(12) OPEN (2026-11-06): futexes, and what they share with the
+(12) DECIDED (2026-11-06): futexes, and what they share with the
 kernel's own locks. Proposed. A futex is a sleep queue and not a
 turnstile. The kernel does not know who holds a user lock (the word
 is the program's), a futex wait is interruptible and timed, and a
@@ -843,39 +843,61 @@ contention on four CPUs, a thread-directed raise, cancellation at a
 cancellation point, a timed wait that times out and one that does
 not, each a "t: " line.
 
-(14) OPEN (2026-11-06): mprotect to PROT_NONE on a populated range.
-tlb.lean's Perm is writable and executable over a page that is
-always readable, and mmap's PROT_NONE is a reservation with no
-frames, so the model has no state for a page kept but not
-accessible, and Linux keeps the contents across PROT_NONE and back.
-Proposed: EINVAL for now, since musl's runtime never asks (its
-guard is PROT_NONE from the mmap and stays so); the model gains a
-present bit when a client needs it (a garbage collector's write
-barrier, a guard made by mprotect), as a narrowing to a permission
-below read-only in tlb.lean, with the frame kept. Alternative:
-unmap the frames and remember them on the mapping, which is
-copy-on-write's machinery and should wait for it.
+(14) DECIDED (2026-11-06): mprotect to PROT_NONE on a populated
+range keeps the pages and their contents, as Linux does; the fix is
+in the model, not around it. tlb.lean's Perm gains a state below
+read-only, a present frame with no access: a change to it is the
+existing `narrow` under the protocol with the frame kept, a change
+from it the existing `widen` with no flush, which is sound because
+x86 never caches a not-present entry and the model says so by
+refusing `fill` on such an entry. In the word, P is clear and a
+software bit says the frame is kept, so unmap and destroy free it
+as any other and a fault on it is SEGV_ACCERR; a word with P clear
+and the bit clear is unmapped as today, and mmap's PROT_NONE stays
+a reservation with no frames (a change from it to anything gives
+zeroed frames). Sequencing: mprotect lands first over the Perm of
+today (a reservation made accessible, and changes among
+read-only, writable and executable over space_protect), with
+PROT_NONE on populated pages EINVAL only until the present bit is
+in; that is the next vm step after the worktree applying DRF to
+space.lean merges, since it touches tlb.lean and everything over
+it. Rejected: EINVAL as the answer (a guard made by mprotect, a
+collector's barrier and every program that reserves then
+protects would be cheated), and unmapping with the frames
+remembered on the mapping (copy-on-write's machinery, out of
+order).
 
-(15) OPEN (2026-11-06): the timed, interruptible sleep. One
+(15) DECIDED (2026-11-06): the timed, interruptible sleep. One
 primitive under wait4, vfork, nanosleep, clock_nanosleep and
-FUTEX_WAIT: the thread records its channel and the sleepq lock of
-that channel is where its sleep is undone, by a waker, by a signal's
-sender (proc_kill takes it and unqueues the thread, which returns
-EINTR), or by a callout. The callout question: time/callout.c arms
-and cancels on one CPU only, and a thread that times out or is
-woken may by then be on another CPU. Proposed: no cross-CPU cancel;
-the callout carries the thread and a generation number taken under
-the sleepq lock when the thread enqueued, and when it fires it takes
-that lock and unqueues the thread only if the generation still
-matches, otherwise does nothing; a thread woken early leaves its
-callout to fire harmlessly, and a thread that blocks again before
-it fires has a new generation. Each thread owns one callout
-structure, so there is no allocation on the sleep path and the
-callout's storage lives as long as the thread. Alternative: cancel
-through a cross-call to the arming CPU (the facility exists now),
-which costs an IPI on every early wake; rejected for that cost.
-The permit channel (proc.c) and nanosleep's slices are replaced,
-not kept beside it.
+FUTEX_WAIT, with three wakers of the same shape: the ordinary
+waker, a signal's sender (pthread_cancel's SIGCANCEL and every
+EINTR) and the timer; the last two are dynamically rare, so the
+construction is the one easiest to prove, not the fastest. Each
+CPU's callout list goes under a core lock and a callout's function
+runs under that lock, so callout_cancel from any CPU is a locked
+removal that waits for a running function: after it returns the
+function is not running and will not run, which the header always
+promised and is now true across CPUs. The sleep: arm the thread's
+own callout (one per thread, no allocation); take the channel's
+sleepq lock; if the thread's timed-out mark is set, return without
+blocking; enqueue; switch. The callout's function takes the sleepq
+lock, sets the mark and unqueues the thread if it is there; a
+signal's sender does the same with the interrupted mark. The
+window between arming and enqueueing is covered by the mark, not
+by ordering. On return the thread cancels the callout and clears
+the marks. Lock order: callout lock, then sleepq lock, never the
+reverse, and a sleepq lock is never held across arming. The proof
+is a second instance of runqueue.lean's per-CPU FIFO under a
+lock; the tick stub's "is one due" becomes a locked read, so
+handoff.lean's stub step turns from an unlocked read into a
+section; and no lost wakeup over the three wakers is the sleepq
+theorem the futex needs anyway, so there is one proof, not two.
+Rejected: a generation number with no cancel (a thread woken early
+cannot reuse its armed callout, and the ways out are allocation,
+unbounded under long timeouts with early wakes, or a cross-call);
+cancel by cross-call (an IPI on every early wake, and a second
+protocol to prove). The permit channel (proc.c) and nanosleep's
+slices are replaced, not kept beside it.
 
 Page sizes. DECIDED (2026-11-03): the page sizes are the
 architecture's and are three numbers in arch/<arch>/hal/page.h: the
