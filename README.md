@@ -51,7 +51,8 @@ Map of the source tree:
                          interleaving semantics, invariant method),
                          TSO.lean (x86 store-buffer semantics; the
                          store-buffering litmus), DRF.lean (data-race
-                         freedom for TSO: plain stores under one lock
+                         freedom for TSO: plain stores under a lock,
+                         or a lock per chain by per-CPU footprints,
                          have an SC view), Chain.lean (linked
                          lists over a link word), Refine.lean
                          (procedure specifications: a client proves
@@ -126,6 +127,8 @@ Map of the source tree:
       turnstile_step.lean the step theorem over it, and the theorems:
                          the FIFO, ownership and no lost wakeups under
                          SC; turnstile_gen.lean prints turnstile.c
+      turnstile_tso.lean the same under x86-TSO, by the footprint
+                         form of DRF (a chain lock per chain)
       turnstile.c        generated; turnstile.h, turnstile_prims.h
       xcall.c            cross-calls: the per-CPU mailbox, the wait,
                          the enumerated handlers; xcall.h
@@ -230,6 +233,8 @@ Map of the source tree:
                          the TLB machine, so every frame of the chain
                          kva_unmap_run returns is in no TLB and no
                          table; kva_gen.lean prints kva.c
+      kva_tso.lean       the same under x86-TSO: drf_tso applied to the
+                         concrete program; the walker's reads owed
       kva.c              generated; kva.h, kva_prims.h (the entry
                          encodings, trusted), kva_table.c (the lock and
                          the in-flight record)

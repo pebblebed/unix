@@ -22,10 +22,11 @@ adaptive lock is emitted (concurrency/adaptive.c, 2026-10-31) with
 mutual exclusion and no lost wakeups proved under SC and TSO, the
 turnstile call-refined to a membership word and a count; the
 turnstile is emitted too (concurrency/turnstile.c, 2026-10-31) with
-its FIFO, ownership and no-lost-wakeup theorems under SC, its TSO
-form open (plain stores under the chain lock, outside the all-RMW
-reduction; model/DRF.lean, 2026-11-05, proves the bridge for plain
-stores under one lock, which applying is now per module). Procedure
+its FIFO, ownership and no-lost-wakeup theorems under SC and, by
+model/DRF.lean's footprint form (a chain lock per chain), under
+x86-TSO (concurrency/turnstile_tso.lean); the kernel virtual area
+likewise (vm/kva_tso.lean), the page walker's reads of the entry
+word and vm/space.lean's application still owed. Procedure
 specifications are in (model/Refine.lean,
 2026-10-31): a client proves against a procedure's abstract body and
 reads the result off the program with the real body inlined, the
@@ -523,11 +524,16 @@ kind of module:
     discipline by `decide`; the lock's mutual exclusion is the
     hypothesis, from its SC invariant. Every TSO-reachable state
     then has an SC-reachable view with the same pcs, locals and
-    contexts and memory with the buffers drained. One lock per
-    program so far; several locks (a run queue per CPU, a chain
-    lock per chain), unlocked reads and the walker-read pte are
-    still per-module. Until a module applies it the justification
-    stays prose there.
+    contexts and memory with the buffers drained. Several locks (a
+    run queue per CPU, a chain lock per chain) are the footprint
+    form, `drf_tso_foot`: the module gives, per CPU, the words its
+    buffer may hold (a predicate on the SC state, so a queue's
+    members can be named), proves in SC that footprints and accesses
+    are apart, and the locks' mutual exclusion enters there. Applied:
+    the turnstile (turnstile_tso.lean) and the kernel virtual area
+    (kva_tso.lean, the one-lock form). Unlocked reads and the
+    walker-read pte are still per-module; the space (vm/space.lean)
+    applies it after its space_protect lands.
 
 Rule: no new lock-free protocol is added without saying which of the
 three it is; a new all-RMW module cites the reduction. aarch64 and
@@ -1205,9 +1211,11 @@ needs them.
       and matches.
 
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
-(the theorem is model/DRF.lean's, 2026-11-05; owed: the one-lock
-restriction lifted for per-CPU and per-chain locks, and kva's and
-space's pc sets and the pte); lending
+(the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per
+chain with a footprint per CPU; applied to the turnstile and to the
+kernel virtual area, 2026-11-06; owed: vm/space.lean's application
+after space_protect, the run queue's and the per-CPU locks', and the
+walker's reads of the pte as a TSO participant); lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;

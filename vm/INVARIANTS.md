@@ -244,11 +244,22 @@ and in no table and the chain from its result is exactly those frames
 (`unmap_clean_c`, read off the concrete program through the lock's
 refinement map). Memory ordering: the record and the links are
 accessed under kva_lock alone and are plain C assignments (the C
-spells them as the proof uses them; the SC-to-TSO bridge for words
-under a lock is the DRF theorem, owed); the entries are relaxed
-atomics, indivisible against the page walker and nothing more; the
-one order the protocol needs, the clears before the set's load, is the
-fence in the program.
+spells them as the proof uses them). Under x86-TSO, vm/kva_tso.lean
+applies the data-race-freedom theorem (model/DRF.lean, `drf_tso`) to
+the concrete program: the section is every pc from the first
+instruction after the acquire to the release's read-modify-write, the
+protected words are `pte`, `opframe`, `opn` and `next`, and the lock's
+mutual exclusion is the hypothesis, read off the SC invariant through
+the refinement map. Every TSO-reachable state then has an SC-reachable
+view, memory with the buffers drained, so every theorem above holds of
+it, `unmap_clean_c` included (`unmap_clean_tso`); no two CPUs are in
+the section, and a CPU outside it has nothing buffered. What the
+theorem does not cover is the page walker: it reads `pte` from
+memory, `T.g`, not from the view, and what a fill sees while a CPU in
+the section has not drained is the TLB-side TSO form, owed (the
+entries are relaxed atomics, indivisible against the walker and
+nothing more); the one order the protocol needs, the clears before
+the set's load, is the fence in the program.
 
 Kernel stacks (kstack.c, trusted). A kernel stack is KSTACK_PAGES
 frames mapped at consecutive pages of a run of KSTACK_PAGES + 1 pages
@@ -339,7 +350,9 @@ CPU's TLB and in no table, and no flush was done (`destroy_clean_c`):
 a CPU that leaves a space drops its non-global pairs (`load`), so an
 empty set is enough (tlb.lean, `destroy_clean`). Memory ordering as
 kva.lean's: the record and the links are plain assignments under the
-lock (the DRF theorem is owed), the entries relaxed atomics, the
+lock (the DRF theorem is applied to the area, vm/kva_tso.lean, and to
+the space when space_protect has landed, owed), the entries relaxed
+atomics, the
 clears before the set's read by the fence; the join's own order,
 membership visible before the root load, is the HAL's; the destroy's
 read of the set is acquire after every leaver's locked clear.
@@ -352,6 +365,8 @@ paging-structure pages as pages of the model (mmu_kpte makes them and
 nothing frees them, so the model sees one table), a space's tables as
 more than one page of the model (the destroy frees them as one
 subtree, which is what the model says, but mmu_upte's lazy creation
-is not a `map` of each), the TSO forms of the orderings relied on
-above, and the region allocator proved rather than trusted, an extent
+is not a `map` of each), the walker's reads of `pte` as part of the
+TSO machine (the two orderings relied on above, the join's and the
+initiator's fence, in their TSO forms; `drf_tso` covers the program's
+words, not the walker's), the space's application of DRF, and the region allocator proved rather than trusted, an extent
 list in the style of frame.lean (PLAN.md, proof backlog).
