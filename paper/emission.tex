@@ -1,0 +1,63 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Deriving the Implementation}
+\label{sec:emission}
+
+The central mechanism is a common executable term. For the shared
+language, a construction supplies a structured $p:\Stmt$. Two consumers
+use this term:
+\begin{align*}
+  p &\xrightarrow{\compile} \text{flat instructions}
+      \xrightarrow{\text{machine semantics}} \text{reachable states and proofs},\\
+  p &\xrightarrow{\emit_{\Gamma}} \text{C source}
+      \xrightarrow{\text{C toolchain and HAL}} \text{kernel execution}.
+\end{align*}
+Here $\Gamma$ is the emitter context: concrete lvalues, types, primitive
+names, context-switch spelling, and memory orders. The C implementation
+of a verified component is obtained from its construction, rather than
+written as an independent algorithm. Specialized interrupt and handoff
+languages follow the same pattern with their own emitters.
+
+\subsection{A running example: releasing a core lock}
+The following definitions come from \code{concurrency/corelock.lean}:
+\begin{lstlisting}
+def serve (owner : Ref) : Stmt :=
+  .fetchAdd "_" owner (.lit 1)
+
+def release (owner : Ref) : Stmt :=
+  .seq (serve owner) (.prim "preempt_enable")
+\end{lstlisting}
+Binding the owner word to \code{l->owner} produces this C function:
+\begin{lstlisting}[language=C]
+void corelock_release(struct corelock *l)
+{
+    (void)__atomic_fetch_add(&l->owner, 1, __ATOMIC_ACQ_REL);
+    preempt_enable();
+}
+\end{lstlisting}
+Expand this example through acquire, the critical-section invariant,
+and \code{mutual_exclusion_tso}. The primitive's real effect on
+preemption remains a scheduler contract.
+
+\subsection{Build discipline and representation}
+Explain the proof imports of generator entry points, followed by
+emission and C compilation. Directory-level \code{make check} targets
+compare emitted text with checked-in C. This detects source drift; a
+matching file is not a semantic-correctness proof of the printer.
+Explain the mapping from natural-number identifiers and words to C
+pointers and fixed-width integers, and the obligations for arithmetic,
+layout, lifetime, aliasing, and overflow.
+
+\subsection{The semantic bridge to generated C}
+The current emitter in \code{model/Print.lean} is executable but is not
+accompanied by a general proof that its output refines the model.
+Likewise, a \code{call} carries C call text whose correspondence to the
+inlined model body is a module responsibility; ghost statements require
+noninterference with emitted computation. Identify these assumptions
+precisely. A future semantics-preservation theorem or translation
+validator could reduce this boundary, but is not a present result.
+
+\treatment
+Include a complete construction-to-C example and a dependency figure
+with proved and trusted edges labeled. Explain which choices are
+algorithmic construction, representation decisions, and mechanical
+emission; use ``derived implementation'' in this specific sense.

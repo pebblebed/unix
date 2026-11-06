@@ -1,0 +1,56 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Case Studies and Current Coverage}
+\label{sec:cases}
+
+\subsection{Locks and the blocking boundary}
+Trace adaptive acquire and release through the owner word, waiter flag,
+chain lock, and abstract turnstile. Present mutual exclusion and the
+\code{wake_finds_blocked}, \code{waiters_flagged}, and
+\code{blocked_enrolled} invariants. Explain the existing SC and TSO
+forms, then the separate FIFO turnstile proof under SC. Do not silently
+substitute a proved concrete turnstile into every abstract client:
+record the composition work still required.
+
+\subsection{Thread ownership across a context switch}
+Use \code{context_running}, \code{owner_unique}, and
+\code{current_running} to explain delayed publication of the old
+thread's state. Relate the emitted \code{schedule} and
+\code{sched_finish} to their program terms. The scheduler-loop proof
+currently abstracts queue operations; fully inlining the proved queue
+and wake-list implementations remains a separate obligation.
+
+\subsection{Translation reclamation as a protocol}
+Start with the abstract machine's \code{done_clean} and
+\code{destroy_clean}. Follow the program-to-machine simulation to
+\code{unmap_clean_c} in \code{vm/kva.lean} and \code{vm/space.lean},
+and \code{destroy_clean_c} for user spaces. Explain batched unmap,
+CPU-set snapshots, acknowledgement, and concurrent hardware fills.
+The suffix \code{_c} denotes the concrete program in the model's
+refinement argument; it is not a theorem about a formal C semantics.
+
+\begin{table}[tb]
+\centering\small
+\caption{Selected evidence at \snapshot. ``Present'' means a theorem
+exists in the named component model; hypotheses and trusted realization
+still apply. This session did not rerun the kernel proof suite.}
+\label{tab:status}
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Area & Present & Further obligation \\
+\midrule
+Core/adaptive locks & Exclusion; selected SC/TSO results & Whole-kernel composition \\
+Threads and queues & Unique ownership; separation; best-first pop & Lifetime and integrated scheduler proof \\
+Turnstiles & FIFO, ownership, wakeup safety under SC & Indexed-lock TSO treatment \\
+Memory ordering & All-RMW reduction; single-lock DRF bridge & Broader lock disciplines and C connection \\
+VM & Abstract reclamation; concrete modeled unmap/destroy & TSO ordering and trusted HAL reduction \\
+Lock order/priorities & Registry and design contracts; queue selection & Global rank checker; transitive lending \\
+Emission & Shared terms and reproducible C text & Semantic preservation of generated C \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\treatment
+Each study should include one adverse interleaving, its invariant, a
+representative theorem with hypotheses, and the emitted operation.
+Choose these as evidence for the derivation thesis, not as a catalogue
+of every kernel subsystem.

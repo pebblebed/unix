@@ -1,0 +1,38 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Trust Boundary, Limitations, and Open Work}
+\label{sec:discussion}
+
+The assurance argument must account for each link between a theorem and
+a running kernel. Enumerate the Lean checker and logical assumptions;
+the accuracy of the machine models; the structured-to-flat translation;
+the C emitter and per-module contexts; numeric and pointer
+representations; ghost erasure and call bindings; C atomics and the
+compiler/linker; and the implementation of hardware primitives. A proof
+over flat instructions is not, by itself, a proof of either translation.
+
+The current tree includes trusted boot, assembly, HAL code, cross-calls,
+allocation and process glue in addition to emitted modules. Give a
+component-level account instead of describing the whole kernel as
+already derived or fully verified. The prose relies/guarantees network
+is a useful specification discipline, but its completeness is not
+automatically checked by Lean.
+
+\treatment
+Discuss the following open questions and their effect on the thesis:
+\begin{itemize}
+  \item Composition across the scheduler, lock, interrupt, and VM
+    machines, including preemption and object lifetime.
+  \item Effective-priority maintenance, rank-order checking, cross-call
+    progress, and scheduler fairness under explicit environmental bounds.
+  \item Generalizing race-freedom and weak-memory results beyond the
+    current single-lock discipline and all-RMW cases.
+  \item Reducing trust in emission and representations through proof or
+    translation validation, and covering C undefined behavior.
+  \item Extension to weaker architectures, richer memory sharing,
+    drivers, and a broader Linux ABI surface.
+\end{itemize}
+
+Explain how design restrictions aid proof and where they constrain
+implementation. State the boundary of security claims: these component
+results do not establish whole-system noninterference, side-channel
+resistance, or universal deadlock freedom.

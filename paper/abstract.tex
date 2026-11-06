@@ -1,0 +1,21 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+We are developing \leanix{}, an operating system whose implementation
+is derived from a constructive formal account of its abstractions.
+We begin with explicit models of cores, shared memory, translation
+caches, interrupts, and saved contexts, and construct threads, address
+spaces, synchronization protocols, and scheduling structures over them.
+The constructions carry executable program terms as well as invariants.
+We prove properties of those terms in Lean, then emit the C
+implementation of the verified components from the same terms.
+This organization makes construction,
+proof, and implementation parts of one development rather than separate
+artifacts connected by manual maintenance of corresponding parts.
+Existing results address mutual exclusion, unique thread ownership,
+queue separation, safe translation reclamation, and restricted transfers
+from sequential consistency to x86 total store order. Global lock-order
+checking, transitive priority lending, and broader race-freedom results
+remain research objectives. This paper will present the construction
+method, the derivation pipeline, representative case studies, and the
+evidence needed to assess its scope and cost. We state explicitly the
+remaining trust in emission, representation choices, hardware primitives,
+and the C compilation toolchain.

@@ -1,0 +1,38 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Evaluation Plan}
+\label{sec:evaluation}
+
+\textbf{This section specifies experiments; it contains no measured
+results.} Repository documentation reports an x86-64 QEMU prototype
+with multiple cores. That is context for the experimental plan, not
+evidence of performance, hardware validation, or complete verification.
+
+\begin{enumerate}
+  \item \textbf{How much implementation is derived?} Inventory emitted
+    functions and C lines by subsystem. Report trusted C and assembly
+    separately, with a defined denominator and explicit exclusions.
+  \item \textbf{Which claims are machine checked?} Build a theorem ledger
+    recording models, assumptions, proof status, and dependencies. Audit
+    axiom output, distinguish standard logical axioms from admitted
+    obligations, and identify contracts lacking matching proofs.
+  \item \textbf{What is the engineering cost?} Measure clean and
+    incremental Lean builds, emission time, memory use, and proof size.
+    Compare a representation-only change with a protocol change to
+    assess the claimed reduction in correspondence maintenance.
+  \item \textbf{Does the constructed kernel execute as intended?} Run
+    boot and SMP exercises, contention and wakeup stress, and translation
+    reclamation tests. Use differential Linux ABI tests only for their
+    documented interface scope; testing supplements the model proofs.
+  \item \textbf{What does the method cost at runtime?} Measure lock
+    paths, scheduling, handoff, and shootdown under stated contention,
+    core counts, and batch sizes. State compiler flags, timer source,
+    sample sizes, and distributions. Separate QEMU measurements from
+    future physical-machine results and choose explicit baselines.
+\end{enumerate}
+
+\treatment
+Freeze a commit and artifact configuration before reporting numbers.
+Include commands, toolchain versions, generated-source comparisons, raw
+data, and scripts sufficient to reproduce every table. Report negative
+results and unsupported assumptions. Do not infer bounds in cycles or
+nanoseconds from symbolic model-step theorems.

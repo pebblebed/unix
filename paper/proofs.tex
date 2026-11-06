@@ -1,0 +1,57 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Properties and Proof Composition}
+\label{sec:proofs}
+
+\subsection{Invariants over constructed programs}
+For a program $p$, a machine model $M$, and an initial state $s_0$, the
+standard proof pattern has the schematic form
+\[
+  \Inv(s_0) \quad\land\quad
+  \bigl(\forall s,s'.\ \Inv(s) \land s \mathrel{\to_{M,p}} s'
+          \Rightarrow \Inv(s')\bigr)
+  \quad\Longrightarrow\quad
+  \forall s.\ \Reach_{M,p}(s_0,s) \Rightarrow \Inv(s).
+\]
+\code{Model.Reach.inv} implements this pattern. The paper should state
+exported properties in terms of reachable states and explicit
+preconditions, rather than reproducing internal program-counter cases.
+
+\subsection{Mutual exclusion, uniqueness, and races}
+Organize the existing results by failure excluded: two lock holders,
+duplicate running ownership, overlapping queue membership, a blocked
+thread disappearing from its wakeup protocol, or reuse of a translated
+frame before invalidation. These properties address distinct races;
+they are not all instances of C data-race freedom.
+
+For weak memory, state the exact premise of each transfer theorem.
+\code{ReachT_storeFree} applies to programs without plain stores.
+\code{drf_tso} requires a protected word set, one critical-section
+program-counter set, exclusive occupancy, and draining exits. Its SC
+witness uses memory with store buffers drained, not necessarily the
+currently visible shared memory. Multiple indexed locks, hardware page
+walks, and interruption inside sections need further treatment.
+
+\subsection{Procedure specifications and refinement}
+Describe \code{Model.RMap}, \code{respects}, \code{simOK}, and
+\code{Reach_refines}. A client proves against an abstract procedure body;
+a finite syntactic check relates the concrete inlined program to it by
+matching steps or stuttering. Use the frame allocator as the worked
+client. This transfers safety properties over retained state; it does
+not establish termination or fair progress.
+
+\subsection{Target: lock-order deadlock exclusion}
+State a strict global order on lock acquisitions by layer, class rank,
+and instance order where needed. Outline the usual cycle contradiction:
+a wait cycle would require a strictly increasing sequence of lock
+orders returning to its start. The research obligation is to establish
+that every relevant program path obeys that discipline, including
+cross-layer calls and switch-time lock release. The registry in
+\code{concurrency/LOCKORDER} supplies the intended policy; the global
+program-text rank theorem remains planned. This target excludes
+lock-order cycles, not every possible wait or protocol deadlock.
+
+\treatment
+Give a result ledger recording theorem, model, hypotheses, exported
+property, and composition status. Distinguish no-lost-wakeup safety
+invariants from eventual scheduling, starvation freedom, and termination,
+which need progress and environmental assumptions of their own.

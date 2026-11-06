@@ -1,0 +1,40 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Machine Models and Assumptions}
+\label{sec:machine}
+
+The foundational objects are explicit machines, rather than an implicit
+model of a particular C program. Different models expose the phenomena
+needed by different constructions; their relationships must be stated
+when results are composed.
+
+\subsection{Cores, memory, and saved execution}
+Describe \code{model/Sem.lean}: shared named words, per-core program
+counters and locals, saved thread contexts, and nondeterministic
+interleaving. Introduce the structured language in \code{model/Lang.lean}
+and its flat instruction form. Distinguish proof harness choices from
+operations emitted into the kernel. State numeric and population bounds
+per theorem, rather than implying that every model is unbounded.
+
+\subsection{Memory models}
+Present SC and the store-buffer machine of \code{model/TSO.lean}.
+Use the store-buffering litmus test to show why an SC proof alone is
+insufficient. Outline the all-RMW reduction and the single-lock
+discipline of \code{model/DRF.lean}. Keep CPU memory-model results
+separate from C-language atomics and compiler correctness assumptions.
+Release/acquire models for weaker architectures remain future work.
+
+\subsection{Translation caches and interrupts}
+Describe \code{vm/tlb.lean}'s generalized TLB, including cached
+paging-structure entries, permissions, asynchronous fills, and eviction.
+Explain why removing a page-table entry alone does not make a frame
+reclaimable. Introduce interrupt masks, the x86 interrupt shadow, and
+pinned interrupt threads through \code{arch/x86_64/hal/intr.lean} and
+\code{time/handoff.lean}. These use specialized machines; an integrated
+machine connecting all effects is an explicit composition obligation.
+
+\treatment
+Give a notation table, a machine-state diagram, and a table of primitive
+contracts. Separate architectural facts from OS policy. State bounds
+using symbolic constants such as \code{INTR_OFF_MAX}, \code{CORE_MAX},
+and \code{S}; converting model steps to instruction or time bounds needs
+additional evidence.

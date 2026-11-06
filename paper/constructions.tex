@@ -1,0 +1,47 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Constructing Operating-System Objects}
+\label{sec:constructions}
+
+Here ``constructive'' means that the account provides objects,
+operations, and executable witnesses from which implementation is
+obtained. It does not assert that every proof uses intuitionistic logic:
+the current development also uses Lean's standard classical principles.
+Nor does it claim that arbitrary propositions automatically synthesize
+kernel algorithms.
+
+\subsection{Threads and conservation of execution}
+Construct a thread from a saved context, scheduling state, and ownership
+protocol; keep threads, processes, and address spaces distinct. Develop
+running, runnable, waking, and blocked states together with their
+representation witnesses. Explain transitional ownership during a
+switch: the state word alone is insufficient to say who may claim a
+thread. Scope the existing uniqueness results to their component models;
+full lifetime and reclamation composition remain open.
+
+\subsection{Synchronization and interrupt handoff}
+Build bounded core ticket locks and sleeping adaptive locks as separate
+objects. Construct turnstile membership and queue ownership explicitly.
+Show the blocker holding its sleep-queue lock across the switch, with
+the successor publishing BLOCKED before releasing it. For interrupt
+handoff, construct the pending-flag protocol over a pinned thread and
+its core's interrupt mask.
+
+\subsection{Queues, priorities, and lending}
+Construct wake lists and per-priority FIFO run queues over explicit
+linked-list witnesses. Separate best-first selection, which has a
+component theorem, from maintaining effective priorities under
+transitive lending, which remains planned. State the numeric convention:
+smaller priority numbers denote higher priority.
+
+\subsection{Frames and address spaces}
+Construct frame ownership, free-list membership, mappings, CPU
+membership sets, and in-flight shootdowns. Address-space destruction
+and unmapping must account for stale cached translations as well as
+table references. Use the relies/guarantees contracts to expose which
+parts of allocation, switching, and hardware interaction are trusted.
+
+\treatment
+For each object, use the same exposition: carrier and representation;
+operations; invariant; exported property; implementation term;
+dependencies. Include a dependency diagram to make the construction
+order visible.

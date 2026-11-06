@@ -1,0 +1,172 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Related Work}
+\label{sec:related}
+
+This schematic outline groups prior work by its relationship to the
+paper's thesis. Each entry records a relevant result and the comparison
+to develop; it does not assert that \leanix{} has already achieved the
+same scope of verification.
+
+\subsection{Constructive design and program derivation}
+\begin{itemize}
+  \item \textbf{Dijkstra's THE system (1968).}
+    Hierarchical processes and abstractions make OS design and
+    correctness reasoning proceed together~\cite{dijkstra1968the}.
+    Historical starting point for constructing an OS in layers.
+    Compare the mathematical design argument with machine-checked
+    constructions and the mechanical production of implementation.
+
+  \item \textbf{Kit (1988 report).}
+    Bevier relates formal process, abstract-kernel, and target-machine
+    models, with mechanically checked correctness of kernel machine
+    code~\cite{bevier1988kit}. Early direct precedent for connecting OS
+    abstractions to an explicit machine. Compare the refinement route,
+    machine assumptions, and treatment of concurrent execution.
+
+  \item \textbf{Refinement calculus.}
+    Morgan's \emph{Programming from Specifications} develops programs
+    through mathematical refinement of specifications, including data
+    refinement~\cite{morgan1994specifications}. Establish the meaning of
+    ``derived implementation'' relative to this tradition: which steps
+    in \leanix{} are design choices, proved refinements, and emission?
+
+  \item \textbf{Fiat (2015).}
+    Declarative abstract-data-type specifications are refined inside
+    Coq into efficient functional implementations, with a checked proof
+    trail~\cite{delaware2015fiat}. Close methodological comparator for
+    deriving implementations from constructions. Compare refinement
+    automation and representation selection with \leanix{}'s explicit
+    concurrent OS program terms.
+\end{itemize}
+
+\subsection{Verified kernels and privileged software}
+\begin{itemize}
+  \item \textbf{seL4 (2009) and binary verification (2013).}
+    The kernel proof connects an abstract specification to C;
+    subsequent translation validation extends the covered C results
+    to compiled binaries~\cite{klein2009sel4,sewell2013translation}.
+    Compare construction order, specification/implementation
+    correspondence, and the final proved boundary. Its design and proof
+    evolved together; a purely post-hoc characterization would be
+    misleading.
+
+  \item \textbf{CertiKOS (2016).}
+    Certified abstraction layers and contextual refinement support
+    verification of a concurrent kernel with fine-grained
+    locking~\cite{gu2016certikos}. A central OS comparator: examine
+    interference, linking of layers and CPUs, and propagation of
+    properties to concrete execution. Explain precisely what the
+    construction/emission organization adds relative to this approach.
+
+  \item \textbf{Verve (2010).}
+    Typed assembly language and Hoare logic establish safety across a
+    low-level nucleus and the OS built above it~\cite{yang2010verve}.
+    Compare the division between hardware primitives and constructed
+    services, while separating type/memory safety from functional
+    invariants about scheduling, ownership, and reclamation.
+
+  \item \textbf{Hyperkernel (2017).}
+    An interface designed for SMT automation enables verification at
+    LLVM IR, with finite handlers and simplified kernel address-space
+    reasoning~\cite{nelson2017hyperkernel}. Compare how verification
+    shapes the interface and data structures. Its reported prototype
+    is uniprocessor; distinguish that scope from \leanix{}'s multicore
+    interference and translation-cache problems.
+
+  \item \textbf{Komodo (2017) and Serval (2019).}
+    Komodo verifies an enclave monitor in assembly; Serval builds
+    automated systems verifiers by symbolically evaluating
+    interpreters~\cite{ferraiuolo2017komodo,nelson2019serval}.
+    Compare privileged-machine modeling, functional versus security
+    properties, and interpreter-based verification with emission from
+    constructed objects. A monitor's scope differs from a general OS.
+\end{itemize}
+
+\subsection{Generating executable systems implementations}
+\begin{itemize}
+  \item \textbf{Cogent (2016).}
+    A certifying systems-language compiler produces C, high-level
+    specifications, and translation correctness proofs, demonstrated
+    with file systems~\cite{amani2016cogent}. Essential prior art for
+    obtaining proof and implementation from one development. Compare
+    concurrent-machine expressiveness, representation control, and its
+    certified C connection with \leanix{}'s currently trusted emitter.
+
+  \item \textbf{FSCQ (2015).}
+    File-system operations are implemented and verified in Coq using
+    Crash Hoare Logic; the original implementation is extracted through
+    Haskell~\cite{chen2015fscq}. Compare proof-assistant programs as the
+    executable source, modular specifications, and extraction/runtime
+    trust. Crash consistency supplies a different failure model from
+    concurrent scheduling and TLB reclamation.
+
+  \item \textbf{Bedrock (2013).}
+    Certified low-level macros combine generative metaprogramming,
+    Hoare logic, and an extensible C-like language stack inside
+    Coq~\cite{chlipala2013bedrock}. Close comparator for executable
+    syntax shared by construction and proof. Compare certified macro
+    expansion and modular proof rules with \leanix{}'s statement
+    language, flat semantics, procedure refinement, and C printer.
+
+  \item \textbf{CompCert (2009) and CakeML (2014).}
+    Verified compilation and, in CakeML, verified bootstrapping connect
+    formal source semantics to executable implementations~\cite{leroy2009compcert,kumar2014cakeml}.
+    Use these as reference points for the semantic bridge, not as
+    claims that their toolchains already support \leanix{}. A verified
+    backend would still require a justified connection from the
+    constructions to its input language and supported primitives.
+\end{itemize}
+
+\subsection{Concurrency, priorities, and architectural state}
+\begin{itemize}
+  \item \textbf{Owicki--Gries (1976) and Iris (2018).}
+    Classical interference reasoning and modern concurrent separation
+    logic provide established foundations for proving properties of
+    shared-state programs~\cite{owicki1976parallel,jung2018iris}.
+    Compare global inductive invariants and explicit list witnesses
+    with modular ownership, ghost resources, and protocol invariants.
+    Mutual exclusion and race reasoning are established goals; identify
+    the particular contribution of the OS construction method.
+
+  \item \textbf{Priority inheritance and ceiling protocols (1990).}
+    Sha, Rajkumar, and Lehoczky analyze protocols for controlling
+    priority inversion, including blocking and deadlock properties
+    under stated assumptions~\cite{sha1990priority}. Baseline for
+    \leanix{}'s planned lending and lock-order treatment: distinguish
+    maintaining effective priority, excluding wait cycles, and proving
+    response-time bounds, especially when moving to multiple cores.
+
+  \item \textbf{x86-TSO (2010).}
+    Sewell and colleagues give a formal store-buffer account of x86
+    memory behavior and a theory of data-race
+    freedom~\cite{sewell2010x86tso}. Compare the instruction coverage
+    and hypotheses of \leanix{}'s all-RMW reduction and single-lock
+    bridge. Neither SC reasoning nor CPU-level DRF alone establishes
+    the correctness of emitted C atomics and compiler transformations.
+
+  \item \textbf{Relaxed virtual memory in Armv8-A (2022).}
+    Simner and colleagues model the concurrency semantics of virtual
+    memory, supported by litmus tests, architectural models, and
+    hardware experiments~\cite{simner2022relaxedvm}. Essential context
+    for treating translation state explicitly. Compare page-table
+    writes, cached translations, invalidation, and ordering assumptions;
+    their Arm results do not directly validate \leanix{}'s x86 model.
+\end{itemize}
+
+\subsection{Comparison to develop in the full paper}
+\begin{itemize}
+  \item \textbf{Origin of executable code.} For each closest system,
+    identify what is specified, constructed, independently implemented,
+    refined, extracted, emitted, or compiled. Trace one concrete
+    primitive through that route instead of relying on terminology.
+  \item \textbf{Scope and assurance.} Tabulate concurrency/preemption,
+    memory and TLB models, properties, composition rules, and the last
+    proved semantic boundary. Name trusted transformations and hardware
+    assumptions; distinguish safety from progress and security.
+  \item \textbf{Working contribution claim.} Test the particular
+    integration of concurrent OS-object constructions, explicit machine
+    models, compositional invariants, and emitted implementations.
+    Specification-first design, proof-assistant execution, and code
+    generation each have substantial precedent. Focus the novelty claim
+    on the demonstrated construction method and its reusable results.
+\end{itemize}

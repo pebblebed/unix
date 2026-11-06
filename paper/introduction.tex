@@ -1,0 +1,43 @@
+% Copyright 2026 Pebblebed Management Company, LLC.
+\section{Introduction}
+\label{sec:introduction}
+
+An operating system can be approached as a mathematical construction:
+given cores, memory, interrupts, and translation machinery, what objects
+and protocols suffice to build concurrent execution safely? In \leanix{},
+this question determines the development order. We construct OS objects
+and their operations in Lean, prove invariants of their interactions,
+and derive the implementation of verified components through an emitter.
+C is an output language of this process.
+
+\paragraph{Thesis.}
+The executable content of a formal OS construction can serve as the
+source of both its correctness argument and its implementation. The
+paper should demonstrate this thesis through the actual terms, theorem
+statements, and emitted functions, including the assumptions connecting
+them to execution on hardware.
+
+\paragraph{Proposed contributions.}
+\begin{enumerate}
+  \item A constructive organization of OS abstractions over explicit
+    machine models, with ownership and interference exposed at interfaces.
+  \item A shared program representation connecting those constructions
+    to interleaving proofs and to emitted, readable C.
+  \item Case studies spanning synchronization, scheduling, and virtual
+    memory, with a precise inventory of established and target properties.
+  \item An assessment of proof composition, derivation coverage,
+    engineering cost, and the remaining trusted boundary.
+\end{enumerate}
+
+\treatment
+Open with one concrete failure: a switched-out thread becomes claimable
+before its old stack stops executing. Follow that failure through a
+constructed ownership invariant, a proof, and the emitted scheduler.
+Explain why the shared construction matters when the protocol changes.
+Scope the paper to the current kernel research effort; Linux ABI
+compatibility is a systems goal, not the definition of the formal result.
+
+\draftnote{Historical novelty needs a focused comparison with
+specification-first kernels, certified abstraction layers, and generated
+systems code (Section~\ref{sec:related}). Avoid a blanket claim to be the
+first system to generate implementations from verified constructions.}
