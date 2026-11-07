@@ -94,6 +94,10 @@ Map of the source tree:
           fpu.lean       that rule as a machine (proof-only): a
                          thread in ring 3 has its own registers on
                          any CPU; why no switch may precede the save
+          fpu_entry.lean the entry and return code as a program
+                         (proof-only) and the proof that every step
+                         of it is a step of that machine; the order
+                         before the fix reaching the bug
           signal.c       the signal frame on a user stack, Linux's
                          layout, and the frame rewrites in and out
           user_entry.S   syscall/sysret, the first entry into ring 3,

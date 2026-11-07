@@ -116,7 +116,9 @@ the differential harness against Linux 6.12 is in and passing
 (test/diff), signals are delivered to handlers
 (proc/signal.c), and a hosted program linked against musl agrees
 with Linux (user/t_musl.c), and the floating-point discipline is
-a machine with its theorems (arch/x86_64/hal/fpu.lean). Item 9's
+a machine with its theorems (arch/x86_64/hal/fpu.lean) and the
+entry code a proved program of that machine
+(arch/x86_64/hal/fpu_entry.lean). Item 9's
 two worktrees are merged (2026-11-06: space_protect, and DRF
 applied to the turnstile and kva). The next target is decision 13,
 musl's own runtime and nothing more: futexes (decision 12),
@@ -1495,11 +1497,25 @@ needs them.
       and each thread's area as state, the crossings, the save, the
       load, the switch and migration as steps; user_registers,
       area_is_state, val_changes, and lax_breaks, the syscall bug
-      as a reachable state once a switch may precede the save);
-      owed on it: the link from the entry code's instructions to
-      its steps (today by reading and the axiom entry), and a lazy
-      switch (CR0.TS or a per-CPU owner) as a refinement of it;
-      XSAVE and the AVX state,
+      as a reachable state once a switch may precede the save), and
+      the link from the entry code's instructions to its steps is in
+      (2026-11-06, arch/x86_64/hal/fpu_entry.lean, proof-only: the
+      entry and return code as a program over model/Lang.lean, one
+      instruction per crossing-level step, the idle claiming parked
+      threads by CAS and switching to them on any CPU, exec's reset
+      and clone's copy included; abs_reach, every reachable program
+      state is a reachable machine state under Step False, each
+      program step one of the machine's or a stutter, so
+      user_registers_prog and area_is_state_prog are the machine's
+      theorems read off the program; lax_breaks_prog, the same
+      program with the save after the unmask reaches a state with a
+      thread in ring 3 holding another's registers, by a decided
+      run, and lax_not_simulated; what remains by reading is that
+      the program's instructions are the asm and C's, said in
+      arch/x86_64/INVARIANTS.md); owed on it: a lazy switch (CR0.TS
+      or a per-CPU owner) as a refinement of the machine, the DRF
+      argument for the program's words, and its composition with
+      scheduler/loop.lean's switch; XSAVE and the AVX state,
       a real clock (an epoch and a finer source than the tick), the
       proofs over proc/sys.c's and proc/signal.c's bookkeeping.
   13  Files and the console. A small VFS over a read-only initramfs,
