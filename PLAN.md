@@ -25,8 +25,9 @@ turnstile is emitted too (concurrency/turnstile.c, 2026-10-31) with
 its FIFO, ownership and no-lost-wakeup theorems under SC and, by
 model/DRF.lean's footprint form (a chain lock per chain), under
 x86-TSO (concurrency/turnstile_tso.lean); the kernel virtual area
-likewise (vm/kva_tso.lean), the page walker's reads of the entry
-word and vm/space.lean's application still owed. Procedure
+likewise (vm/kva_tso.lean) and the address-space program
+(vm/space_tso.lean, 2026-11-06), the page walker's reads of the
+entry word still owed. Procedure
 specifications are in (model/Refine.lean,
 2026-10-31): a client proves against a procedure's abstract body and
 reads the result off the program with the real body inlined, the
@@ -118,15 +119,15 @@ the differential harness against Linux 6.12 is in and passing
 with Linux (user/t_musl.c), and the floating-point discipline is
 a machine with its theorems (arch/x86_64/hal/fpu.lean). Item 9's
 two worktrees are merged (2026-11-06: space_protect, and DRF
-applied to the turnstile and kva). The next target is decision 13,
-musl's own runtime and nothing more: in (2026-11-06) but for the
-present bit of decision 14, which follows the space DRF merge:
-mprotect, the one timed interruptible sleep (15), futexes (12),
-threads as pthread_create makes them, tkill and tgkill, and musl's
-pthreads agree with Linux (user/t_thread.c). Next the present bit,
-then item 13. In
-parallel, one agent at a time (HACKING.md, "Memory"):
-vm/space.lean's application of DRF, then 7b.
+applied to the turnstile and kva), and DRF is applied to the space
+program too (2026-11-06, vm/space_tso.lean), closing item 9's TSO
+thread but for the walker. Decision 13, musl's own runtime and
+nothing more, is in (2026-11-06) but for the present bit of
+decision 14: mprotect, the one timed interruptible sleep (15),
+futexes (12), threads as pthread_create makes them, tkill and
+tgkill, and musl's pthreads agree with Linux (user/t_thread.c).
+Next the present bit, then item 13. In parallel, one agent at a
+time (HACKING.md, "Memory"): 7b, once its route is chosen.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -548,10 +549,12 @@ kind of module:
     buffer may hold (a predicate on the SC state, so a queue's
     members can be named), proves in SC that footprints and accesses
     are apart, and the locks' mutual exclusion enters there. Applied:
-    the turnstile (turnstile_tso.lean) and the kernel virtual area
-    (kva_tso.lean, the one-lock form). Unlocked reads and the
-    walker-read pte are still per-module; the space (vm/space.lean)
-    applies it after its space_protect lands.
+    the turnstile (turnstile_tso.lean), the kernel virtual area
+    (kva_tso.lean, the one-lock form) and the address-space program
+    (space_tso.lean, the footprint form: a lock per space, the
+    footprint keyed by the CPU's id, the switch's ghost words carried
+    at every pc). Unlocked reads and the walker-read pte are still
+    per-module.
 
 Rule: no new lock-free protocol is added without saying which of the
 three it is; a new all-RMW module cites the reduction. aarch64 and
@@ -1344,10 +1347,24 @@ needs them.
       (`permOfWord_wordOf`, `takes_right_iff`), the proof split in
       space.lean (invariant) and space_sim.lean (simulation); the
       boot exercise narrows a written page and shows the next write
-      refused. Open in this item: copy-on-write, memory objects,
-      the map's own `prot` threaded through the test program, and
-      the TSO work it forces (the gate, model/DRF.lean, is
-      proved; applying it to kva and space is next).
+      refused. The TSO work on the programs is in (2026-11-06): the
+      gate, model/DRF.lean, is applied to the area (vm/kva_tso.lean,
+      the one-lock form) and to the space program (vm/space_tso.lean,
+      the footprint form: a lock per space named by a local, the
+      footprint of a CPU in a section its own space's entries,
+      permission words, links, record and count, keyed by its id,
+      and its two ghost switch words at every pc, the discipline a
+      check over the program's text and the indices read off the SC
+      invariant through the refinement map), so every TSO-reachable
+      state has an SC-reachable view and `unmap_clean_c`,
+      `destroy_clean_c` and `narrow_clean_c` hold of it
+      (`unmap_clean_tso`, `destroy_clean_tso`, `narrow_clean_tso`),
+      with no two CPUs in a section of one lock and nothing but the
+      switch's ghost words buffered outside the sections. Open in
+      this item: copy-on-write, memory objects, the map's own `prot`
+      threaded through the test program, and the walker's reads of
+      the entry as a TSO participant (the TLB-side form of the two
+      orderings, the join's and the initiator's fence).
   10  User mode. TSS and interrupt stacks, syscall/sysret with
       copy-in/out as the trusted primitives, the first ring-3
       instruction. DECIDED (2026-11-02): a kernel-mode fault is fatal
@@ -1552,10 +1569,10 @@ needs them.
 
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per
-chain with a footprint per CPU; applied to the turnstile and to the
-kernel virtual area, 2026-11-06; owed: vm/space.lean's application
-after space_protect, the run queue's and the per-CPU locks', and the
-walker's reads of the pte as a TSO participant); lending
+chain with a footprint per CPU; applied to the turnstile, to the
+kernel virtual area and to the space program, 2026-11-06; owed: the
+run queue's and the per-CPU locks', and the walker's reads of the
+pte as a TSO participant); lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;

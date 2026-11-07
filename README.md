@@ -284,6 +284,10 @@ Map of the source tree:
                          and no table, and a destroyed space's root,
                          table and frames likewise with no flush;
                          space_gen.lean prints space_vm.c
+      space_tso.lean     the same under x86-TSO: drf_tso_foot applied
+                         to the concrete program (a lock per space,
+                         the footprint keyed by the CPU's id); the
+                         walker's reads owed
       space_vm.c         generated; space_prims.h (the user entry
                          encodings and the destroy's check, trusted)
       space.h            a space's root and CPU set, as the HAL keeps

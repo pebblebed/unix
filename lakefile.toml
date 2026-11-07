@@ -47,7 +47,7 @@ roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "
 [[lean_lib]]
 name = "vm"
 srcDir = "."
-roots = ["vm.tlb", "vm.kva", "vm.kva_tso", "vm.kva_gen", "vm.space_prot", "vm.space", "vm.space_sim", "vm.space_gen"]
+roots = ["vm.tlb", "vm.kva", "vm.kva_tso", "vm.kva_gen", "vm.space_prot", "vm.space", "vm.space_sim", "vm.space_tso", "vm.space_gen"]
 
 [[lean_lib]]
 name = "time"
