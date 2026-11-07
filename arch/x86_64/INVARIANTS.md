@@ -604,9 +604,28 @@ establishes is taken as an axiom by everything that runs after it.
     save the area is the thread's state) and val_changes (no step
     of another thread changes them) are proved, with lax_breaks:
     allow a switch before the save and a thread returns holding
-    another's registers. What is trusted is that this code is that
-    machine: the masking above, and that no kernel instruction
-    touches the registers. fpu_area_init(a)
+    another's registers. hal/fpu_entry.lean (proof-only) is the
+    entry and return code as a program over model/Lang.lean, one
+    instruction per crossing-level step in the order above (the
+    compute in ring 3, the enter, the save, the unmask, a switch out
+    and the resumption on whichever CPU's idle claims the thread,
+    exec's reset, clone's copy, the mask, the load, the leave), with
+    the registers per CPU and the area per thread as its words, and
+    the proof (abs_reach) that every reachable state of the program
+    is a reachable state of the machine under Step False: each
+    program step is one of the machine's steps or changes nothing
+    the machine sees. So user_registers and area_is_state hold of
+    the program (user_registers_prog, area_is_state_prog,
+    parked_area_is_state). The same program with the save moved
+    after the unmask and the preemption point, the syscall path's
+    order before 2026-11-06, reaches a state with a thread in ring 3
+    holding another's registers (lax_breaks_prog), and no reading
+    of its pcs makes it a program of the machine (lax_not_simulated).
+    What is trusted is that the program is this code: that
+    user_entry.S, entry.S, trap.c, user.c, proc/exec.c and
+    scheduler/sched.c have those instructions in that order with the
+    masks where the program's labels put them, and that no kernel
+    instruction touches the registers. fpu_area_init(a)
     copies the reset image; fpu_area_copy copies one area to another
     (clone gives the child the parent's area, which that entry's
     save filled; exec resets the thread's at its point of no return).
