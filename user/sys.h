@@ -41,6 +41,7 @@ static inline long sys7(long n, long a, long b, long c, long d, long e, long f)
 #define SYS_gettid 186
 #define SYS_exit_group 231
 #define SYS_mmap 9
+#define SYS_mprotect 10
 #define SYS_munmap 11
 #define SYS_brk 12
 #define SYS_rt_sigaction 13
@@ -103,6 +104,7 @@ struct utsname { char f[6][65]; };
 #define SIG_SETMASK 2
 #define SIGUSR1 10
 #define SIGTERM 15
+#define PROT_NONE 0
 #define PROT_READ 1
 #define PROT_WRITE 2
 #define PROT_EXEC 4
@@ -125,6 +127,7 @@ static inline long mmap(void *a, ulong len, int prot, int flags, int fd, long of
     return sys7(SYS_mmap, (long)a, (long)len, prot, flags, fd, off);
 }
 static inline long munmap(void *a, ulong len) { return sys3(SYS_munmap, (long)a, (long)len, 0); }
+static inline long mprotect(void *a, ulong len, int prot) { return sys3(SYS_mprotect, (long)a, (long)len, prot); }
 static inline long madvise(void *a, ulong len, int adv) { return sys3(SYS_madvise, (long)a, (long)len, adv); }
 static inline long rt_sigaction(int sig, const struct ksigaction *a, struct ksigaction *o)
 {

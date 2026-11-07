@@ -62,6 +62,24 @@ int main(int argc, char **argv, char **envp)
     line("mmap of length 0", mmap(0, 0, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
     line("munmap unaligned", munmap((void *)1, 4096));
 
+    char *rv = (char *)mmap(0, 4 * 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    line("a reservation", (long)rv > 0);
+    line("a store to a reserved page", st_store_faults(rv));
+    line("mprotect of a reservation", mprotect(rv + 4096, 3 * 4096, PROT_READ | PROT_WRITE));
+    rv[4096] = 'g';
+    line("the page is writable and zeroed", rv[4096] == 'g' && rv[3 * 4096] == 0);
+    line("the guard stays reserved", st_store_faults(rv));
+    line("mprotect to read-only", mprotect(rv + 4096, 4096, PROT_READ));
+    line("a store to a read-only page", st_store_faults(rv + 4096));
+    line("the page kept its byte", rv[4096] == 'g');
+    line("mprotect back to writable", mprotect(rv + 4096, 4096, PROT_READ | PROT_WRITE));
+    line("a store after widening", st_store_faults(rv + 4096));
+    line("mprotect of a hole", mprotect((void *)0x10000000, 4096, PROT_READ));  /* never mapped on either */
+    line("mprotect unaligned", mprotect(rv + 1, 4096, PROT_READ));
+    line("mprotect of length 0", mprotect(rv, 0, PROT_READ));
+    line("munmap of the guard and pages", munmap(rv, 4 * 4096));
+    line("a store after the munmap", st_store_faults(rv + 4096));
+
     struct iovec iov[2] = { { "t: writev ", 10 }, { "gathers\n", 8 } };
     line("writev count", writev(1, iov, 2));
     static char big[600];

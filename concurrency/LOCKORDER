@@ -10,8 +10,8 @@ locks only in later layers, or in the same layer at a higher rank.
   vm
   memory_management
   threads
-  scheduler
   time
+  scheduler
   devices
   concurrency
   arch
@@ -28,7 +28,8 @@ Classes, one per line:
                                             threads blocked on its wait
                                             channel and their links;
                                             instances hashed by
-                                            channel, never nested.
+                                            channel, nested only by a
+                                            requeue, in index order.
                                             Held across the switch:
                                             acquired by the blocker,
                                             released by the thread
@@ -47,9 +48,10 @@ Classes, one per line:
                                             slow path and by
                                             adaptive_release, served by
                                             sched_finish (loop.c); and
+                                            the queues of sleepq.c:
                                             the wait channels of thread
-                                            groups (proc/proc.c), the
-                                            same protocol with a permit
+                                            groups (proc/proc.c),
+                                            nanosleep and the futexes
   scheduler  1     core  SECTION_MAX  rq    one run queue: its heads,
                                             tails and the links of the
                                             threads on it; two
@@ -57,6 +59,13 @@ Classes, one per line:
                                             stealable and the pinned
                                             queue, never nested
                                             (scheduler/runqueue.lean)
+  time       0     core  CALLOUT_MAX  callout  one CPU's callout list
+                                            (time/callout.c), taken
+                                            masked; a due callout's
+                                            function runs under it and
+                                            takes a sleepq lock, so
+                                            time precedes scheduler;
+                                            never taken by a stub
   devices    0     core  CONSOLE_MAX  console  the console multiplexer,
                                             held for the whole of one
                                             printk so lines from
@@ -75,11 +84,26 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             tree, the states, the
                                             counts, the flags
                                             (proc/proc.c, proc_lock);
-                                            nothing taken under it,
-                                            never held across a block;
-                                            a group's wait channel is a
-                                            sleepq lock taken after
-                                            its release
+                                            takes a sleepq lock under
+                                            it only through sleepq_kick
+                                            (a signal's sender ending a
+                                            thread's wait), never held
+                                            across a block; a group's
+                                            wait channel is a sleepq
+                                            lock taken after its release
+  proc       1     adaptive MM_MAX    mm    one thread group's user-half
+                                            bookkeeping (proc/sys.c,
+                                            struct proc::mm_lock, one
+                                            per group): the heap's and
+                                            the mmap area's counters,
+                                            the reservations, and the
+                                            lookups and vm calls of one
+                                            call as a whole; takes the
+                                            group's space lock under it
+                                            and frame under that; never
+                                            held across a block; never
+                                            taken under proc, which is
+                                            released before it
   vm         0     adaptive KVA_MAX    kva   the kernel virtual area's
                                             entries and in-flight record
                                             (vm/kva.lean, kva_lock); takes

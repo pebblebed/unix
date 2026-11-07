@@ -49,22 +49,34 @@ struct proc {
     uint64_t group_exit_code;
     uint64_t exec_pending;          /* an exec is waiting for the other threads to leave */
     uint64_t vfork_done;            /* this group has exec'd or exited since its vfork */
+    struct thread *threads;         /* the group's live threads, through thread->group_next, under proc_lock */
     struct space *space;            /* the group's address space: one reference */
     struct proc *parent;            /* NULL for init, and for a group whose parent is gone */
     struct proc *children;          /* through sibling, under proc_lock */
     struct proc *sibling;
     struct proc *next_all;          /* every live and zombie group, for kill, under proc_lock */
-    /* The wait channel, under its sleep-queue lock (proc_chan). */
-    struct thread *waiters;         /* threads blocked on this group's channel, through thread->chan_next */
-    uint64_t wake_pending;          /* a wake arrived while nobody waited: the permit */
+    /* The wait channel (proc.c, chan_block and chan_wake): the sleep
+     * queue keyed by the group, with wake_seq as its word, counted up
+     * under the sleepq lock by every wake and compared by a waiter
+     * with the value it read under proc_lock when it tested, so a
+     * wake between the test and the block is not lost. */
+    uint64_t wake_seq;
     /* The user half's bookkeeping beyond the image (proc/sys.c), under
-     * the space's lock: the heap [brk_start, brk) and the mmap area
+     * mm_lock (class mm, concurrency/LOCKORDER; the space's lock is
+     * taken under it): the heap [brk_start, brk) and the mmap area
      * growing down from USER_MMAP_TOP, mmap_next its lowest page so
-     * far, mmap_pages the pages ever given (never reused). */
+     * far, mmap_pages the pages ever given (never reused), and the
+     * reservations, the page ranges mmap gave with PROT_NONE and no
+     * frames, which mprotect turns into mappings and munmap trims:
+     * at most USER_RESERVE_MAX of them, disjoint, each non-empty.
+     * One kmalloc, copied by fork, emptied by exec. */
+    struct adaptive mm_lock;
     uint64_t brk_start;
     uint64_t brk;
     uint64_t mmap_next;
     uint64_t mmap_pages;
+    struct reserve *reserve;
+    uint64_t nreserve;
     /* The signal dispositions, one per signal, under proc_lock:
      * handler SIG_DFL or SIG_IGN or a user address (stored, not yet
      * called: PLAN.md, item 12), its flags, restorer and mask as
@@ -73,12 +85,25 @@ struct proc {
     struct sigact *sig;
 };
 
+/* A reservation: the pages [start, end), end exclusive. */
+struct reserve {
+    uint64_t start;
+    uint64_t end;
+};
+#define USER_RESERVE_MAX 128                  /* reservations a group may hold at once */
+
 struct sigact {
     uint64_t handler;
     uint64_t flags;
     uint64_t restorer;
     uint64_t mask;
 };
+
+/* Is addr in one of p's reservations (proc/sys.c)? A fault on a
+ * reserved page is SEGV_ACCERR, as on Linux, where the mapping
+ * exists without rights; on an unreserved hole SEGV_MAPERR. Takes
+ * mm_lock; thread context. */
+bool proc_mm_reserved(struct proc *p, uint64_t addr);
 
 /* The first process: a group with pid 1 whose one thread execs the
  * image `name` from the embedded table (proc/exec.c) with argv

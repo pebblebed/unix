@@ -118,6 +118,30 @@ static int st_fault(void)
     return st_got == SIGSEGV && st_addr == bad;
 }
 
+/* A store to p faults; what the handler saw: the signal, si_code
+ * (SEGV_MAPERR 1, SEGV_ACCERR 2) and whether si_addr was p. */
+static volatile int st_code;
+static void st_segv_code(int sig, void *info, void *uc)
+{
+    st_got = sig;
+    st_addr = *(ulong *)((char *)info + 16);            /* si_addr */
+    st_code = *(int *)((char *)info + 8);               /* si_code */
+    *(ulong *)((char *)uc + 168) += 3;
+}
+
+static inline long st_store_faults(char *p)
+{
+    st_got = 0;
+    st_addr = 0;
+    st_code = 0;
+    sigaction_(SIGSEGV, st_segv_code, SA_SIGINFO, 0);
+    __asm__ volatile ("movb $1, (%%rax)" : : "a"(p) : "memory");
+    sig_default(SIGSEGV);
+    if (st_got == 0)
+        return 0;                                       /* no fault */
+    return st_got == SIGSEGV && st_addr == (ulong)p ? st_code : -1;
+}
+
 /* wait4 is interrupted by a signal that has a handler. */
 static int st_eintr(void)
 {

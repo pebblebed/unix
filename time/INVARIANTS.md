@@ -24,18 +24,31 @@ priority is the top one (time/callout.c, TIMER_PRIO).
 Callout: a function to be run no earlier than a given time, on a given
 CPU, by that CPU's timer thread. Callouts are how the kernel implements
 timeouts, nanosleep, and timers. Deadlines are in the CPU's own ticks.
-Guard of a CPU's callout list: interrupts masked on that CPU (the
-stub reads it, threads edit it; a masked thread is not preempted, so
-it stays on the CPU for the edit). A callout is cancelled on the CPU
-that armed it; a cross-CPU cancel waits for the cross-call facility.
+Guard of a CPU's callout list: a core lock per CPU (class callout,
+concurrency/LOCKORDER), taken with interrupts masked by the thread
+arming on that CPU, by a thread cancelling from any CPU, and by the
+CPU's timer thread, which runs each due callout's function under it.
+So when callout_cancel returns, the function is not running and will
+not run, from whichever CPU the cancel came: that is what a sleeper
+woken elsewhere relies on when it cancels its timeout
+(scheduler/sleepq.c; PLAN.md, decision 15). A function therefore
+runs masked and with preemption off, may take a sleepq lock (the
+order: callout, then sleepq) and must not block or arm a callout on
+its own CPU. The tick stub reads the head and its deadline without
+the lock (a core lock's release may schedule, which a stub must not
+do): a stale reading costs a handoff that finds nothing due or a
+callout seen one tick late, within "no earlier than"; the timer
+thread's check is under the lock.
 
 Arm and block under one mask: a thread that arms a callout to wake
-itself, then blocks, does both with interrupts masked and without
-unmasking between (sleep_ticks). The timer thread is pinned, so it
-runs the callout only after the sleeper has switched out and been
-published BLOCKED (sched_finish runs masked), and its wake finds the
-sleeper BLOCKED. This is the only wake-a-blocked-thread path in the
-kernel today; the general case is PLAN.md's "Blocking across CPUs".
+itself with no channel, then blocks, does both with interrupts
+masked and without unmasking between (sleep_ticks). The timer
+thread is pinned, so it runs the callout only after the sleeper has
+switched out and been published BLOCKED (sched_finish runs masked),
+and its wake finds the sleeper BLOCKED. A sleeper on a channel
+(scheduler/sleepq.c) instead arms before taking its sleepq lock and
+the callout's function finds it through that lock; the general case
+is PLAN.md's "Blocking across CPUs".
 
 Monotonic clock: a count that never decreases and advances at the rate
 the hardware counter advances, independent of wall-clock adjustments.

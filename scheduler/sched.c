@@ -141,6 +141,7 @@ static void user_thread_start(void *p)
     t->sigmask = s->u.sigmask;
     t->alt_sp = s->u.alt_sp;
     t->alt_size = s->u.alt_size;
+    t->clear_child_tid = s->u.clear_child_tid;
     kfree(p);
     user_return_to(&f);
 }

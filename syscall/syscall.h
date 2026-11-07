@@ -9,6 +9,12 @@
 /* Numbers (Linux x86_64, syscall/ABI.md). */
 #define SYS_write           1
 #define SYS_mmap            9
+#define SYS_mprotect        10
+#define SYS_futex           202
+#define SYS_tkill           200
+#define SYS_tgkill          234
+#define SYS_clock_nanosleep 230
+#define TIMER_ABSTIME       1
 #define SYS_munmap          11
 #define SYS_brk             12
 #define SYS_rt_sigaction    13
@@ -77,7 +83,8 @@
 #define ARCH_GET_FS 0x1003
 #define ARCH_GET_GS 0x1004
 
-/* mmap: the protections, the flags the kernel accepts. */
+/* mmap and mprotect: the protections, the flags the kernel accepts. */
+#define PROT_NONE      0
 #define PROT_READ      1
 #define PROT_WRITE     2
 #define PROT_EXEC      4
@@ -91,6 +98,19 @@
 #define MADV_NORMAL     0
 #define MADV_DONTNEED   4
 #define MADV_FREE       8
+
+/* futex: the operations musl's runtime uses (decisions 12 and 13);
+ * the private flag names the same key, there being no shared
+ * mapping; FUTEX_CLOCK_REALTIME is accepted on the operations that
+ * take no timeout. */
+#define FUTEX_WAIT            0
+#define FUTEX_WAKE            1
+#define FUTEX_REQUEUE         3
+#define FUTEX_CMP_REQUEUE     4
+#define FUTEX_PRIVATE_FLAG    128
+#define FUTEX_CLOCK_REALTIME  256
+#define FUTEX_CMD_MASK        (~(FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME))
+#define FUTEX_BATCH           64        /* wakes or moves under one hold of the lock */
 
 /* clock_gettime's clocks. */
 #define CLOCK_REALTIME  0
@@ -187,6 +207,7 @@
 #define EINVAL  22
 #define ENOTTY  25
 #define ENOSYS  38
+#define ETIMEDOUT 110
 #define ERR(e)    ((uint64_t)-(e))
 #define ERR_FIRST ((uint64_t)-4095)
 #define IS_ERR(v) ((v) >= ERR_FIRST)

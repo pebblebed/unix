@@ -75,7 +75,8 @@ bool proc_signal_ready(void)
     struct proc *p = t->proc;
     if (p == NULL)
         return false;
-    return leaving(p) || (__atomic_load_n(&p->sigpending, __ATOMIC_ACQUIRE) & ~t->sigmask) != 0;
+    return leaving(p) || ((__atomic_load_n(&p->sigpending, __ATOMIC_ACQUIRE) |
+                           __atomic_load_n(&t->sigpending, __ATOMIC_ACQUIRE)) & ~t->sigmask) != 0;
 }
 
 /* The group dies with sig. */
@@ -111,13 +112,17 @@ static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, 
 static void take_one(struct thread *t, struct proc *p, struct trap_frame *f)
 {
     adaptive_acquire(&proc_lock);
-    uint64_t set = p->sigpending & ~t->sigmask;
+    uint64_t own = t->sigpending & ~t->sigmask;
+    uint64_t set = own != 0 ? own : p->sigpending & ~t->sigmask;
     if (set == 0) {
         adaptive_release(&proc_lock);
         return;
     }
     uint64_t sig = (uint64_t)__builtin_ctzll(set) + 1;
-    p->sigpending &= ~SIGBIT(sig);
+    if (own != 0)
+        t->sigpending &= ~SIGBIT(sig);
+    else
+        p->sigpending &= ~SIGBIT(sig);
     struct sigact a = p->sig[sig - 1];
     if (proc_signal_ignored(p, sig)) {
         adaptive_release(&proc_lock);
@@ -145,7 +150,8 @@ void proc_return_to_user(struct trap_frame *f)
             intr_set(true);                          /* the thread's own context: it may take locks */
             proc_thread_exit(0);
         }
-        if ((__atomic_load_n(&p->sigpending, __ATOMIC_ACQUIRE) & ~t->sigmask) == 0)
+        if (((__atomic_load_n(&p->sigpending, __ATOMIC_ACQUIRE) |
+              __atomic_load_n(&t->sigpending, __ATOMIC_ACQUIRE)) & ~t->sigmask) == 0)
             return;
         intr_set(true);
         take_one(t, p, f);
@@ -166,7 +172,7 @@ bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t tra
     adaptive_release(&proc_lock);
     if (!handled)
         return false;                                /* the caller ends the group with it */
-    int32_t code = sig == SIGSEGV ? ((error & 1) ? SEGV_ACCERR : SEGV_MAPERR) : 0;
+    int32_t code = sig == SIGSEGV ? ((error & 1) || proc_mm_reserved(p, addr) ? SEGV_ACCERR : SEGV_MAPERR) : 0;
     return enter_handler(t, f, sig, &a, code, addr, error, trapno);
 }
 

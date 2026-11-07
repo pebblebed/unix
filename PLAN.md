@@ -119,10 +119,12 @@ with Linux (user/t_musl.c), and the floating-point discipline is
 a machine with its theorems (arch/x86_64/hal/fpu.lean). Item 9's
 two worktrees are merged (2026-11-06: space_protect, and DRF
 applied to the turnstile and kva). The next target is decision 13,
-musl's own runtime and nothing more: futexes (decision 12),
-threads as pthread_create makes them, mprotect over space_protect
-(decision 14: the present bit follows the space DRF merge), tkill
-and tgkill, the one timed interruptible sleep (decision 15). In
+musl's own runtime and nothing more: in (2026-11-06) but for the
+present bit of decision 14, which follows the space DRF merge:
+mprotect, the one timed interruptible sleep (15), futexes (12),
+threads as pthread_create makes them, tkill and tgkill, and musl's
+pthreads agree with Linux (user/t_thread.c). Next the present bit,
+then item 13. In
 parallel, one agent at a time (HACKING.md, "Memory"):
 vm/space.lean's application of DRF, then 7b.
 Update this line and the milestone table as work lands. Decisions
@@ -897,7 +899,17 @@ cannot reuse its armed callout, and the ways out are allocation,
 unbounded under long timeouts with early wakes, or a cross-call);
 cancel by cross-call (an IPI on every early wake, and a second
 protocol to prove). The permit channel (proc.c) and nanosleep's
-slices are replaced, not kept beside it.
+slices are replaced, not kept beside it. IN (2026-11-06):
+scheduler/sleepq.c, trusted C in the shape to be emitted (owed,
+with decision 12's queue); time/callout.c's lists under a core
+lock per CPU, the function run under it, cancel from any CPU; the
+groups' channels are sleep queues with a sequence word, nanosleep
+is one wait with a timeout, and a signal's sender, exit_group and
+exec kick a group's sleeping threads. Two things found on the way:
+the tick stub must not take a core lock (its release may schedule),
+so the stub's "is one due" stays an unlocked read; and the cancel
+must take the lock even when the callout has fired, or a function
+still running could end the thread's next wait.
 
 Page sizes. DECIDED (2026-11-03): the page sizes are the
 architecture's and are three numbers in arch/<arch>/hal/page.h: the
@@ -1482,11 +1494,39 @@ needs them.
       yet, so libc would buffer it whole and the test asks for line
       buffering (item 13). With `init=NAME` the exercise's kernel
       threads run and do not report: a line of theirs had landed
-      inside a test line once. Next: musl's own runtime and nothing
-      more, the list in decision 13 (futexes by decision 12, threads
-      as pthread_create makes them, mprotect over space_protect,
-      tkill and tgkill, clock_nanosleep and sched_yield, the third
-      differential program); then the shell's calls with item 13.
+      inside a test line once. 2026-11-06, mprotect (442
+      instructions): a reserved page given a permission gets a
+      frame, a mapped page's permission goes through space_protect,
+      a hole is ENOMEM; the PROT_NONE reservations are now a table
+      per group and a fault on one is SEGV_ACCERR as on Linux; the
+      user half's bookkeeping went under a lock of its own (class
+      mm), since its counters were read and written outside any
+      lock and two threads mapping at once would have been given
+      one address; t_abi agrees on 81 lines. 2026-11-06, the sleep
+      of decision 15 (scheduler/sleepq.c, time/callout.c under a
+      lock): the groups' channels, nanosleep and the futexes to come
+      are one wait; both harnesses pass as before. 2026-11-06, the
+      rest of decision 13: futex (WAIT with timeout, WAKE, REQUEUE,
+      the key the space and the address, the word read under the
+      sleep queue's lock by the non-faulting site, which the
+      dispatcher checks as a pointer; the timeout a copied timespec
+      for a wait only, since REQUEUE passes a count there), clone's
+      PARENT_SETTID (clone_settid after the call, a proved site) and
+      CHILD_CLEARTID (the word checked and kept, zeroed and woken at
+      exit), tkill and tgkill with a pending set per thread taken
+      before the group's and a kick out of any wait, clock_nanosleep
+      with TIMER_ABSTIME; 491 instructions, 31 sites. The third
+      differential program, user/t_thread.c (musl's pthreads): eight
+      threads on a contended mutex, a condition variable's broadcast
+      and signal, a timed wait that times out, raise in a thread,
+      cancellation at a cancellation point, a detached thread that
+      unmaps its own stack; ten lines agree with Linux on the first
+      run. Decision 13 is done but for the present bit (14), which
+      follows the space DRF merge; then the shell's calls with item
+      13. Owed from this step: the sleep queue emitted from Lean
+      with its no-lost-wakeup theorem (decisions 12 and 15), the
+      kick's fenced store-load pair in the TSO model, the walker of
+      the thread list, and FUTEX_WAIT with an absolute clock.
       Owed from here: the signal frame's placement
       check proved rather than trusted, stop and continue signals,
       signals to one thread, syscall restart; the floating-point

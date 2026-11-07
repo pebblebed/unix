@@ -49,6 +49,9 @@ uint64_t exec_image_kernel(const char *name, struct trap_frame *f);
  * USER_TOP, four bytes written). */
 uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st);
 uint64_t copy_out_word(uint64_t p, uint64_t st);
+/* clone's CLONE_PARENT_SETTID write of the child's id to p after the
+ * call (precondition as copy_out_word's), if the call asked for it. */
+uint64_t clone_settid(uint64_t p, uint64_t tid);
 
 /* The structure copies (proc/sys.c): n bytes from [p, p + n) into
  * the thread's scratch area, or from it to [q, q + n). Precondition:
@@ -95,6 +98,14 @@ uint64_t sys_set_robust_list(uint64_t head, uint64_t len);
 uint64_t sys_brk(uint64_t addr);
 uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, uint64_t fd, uint64_t off);
 uint64_t sys_munmap(uint64_t addr, uint64_t len);
+uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot);
+uint64_t sys_tkill(uint64_t tid, uint64_t sig);
+uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig);
+uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags);
+/* futex: w is the checked word address; timeout is given when the
+ * scratch area holds a timespec. */
+uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t a3, uint64_t uaddr2,
+                   uint64_t val3);
 uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice);
 uint64_t sys_ioctl(uint64_t fd, uint64_t req);
 uint64_t sys_sched_yield(void);

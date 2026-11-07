@@ -237,7 +237,19 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                                         ret = sys_getppid();
                                     } else {
                                         if (nr == SYS_clone) {
-                                            ret = sys_clone(a0, a1, a2, a3, a4);
+                                            p = a2;
+                                            q = a3;
+                                            if ((p == 0 || p < USER_TOP - 4 + 1) && (q == 0 || q < USER_TOP - 4 + 1)) {
+                                                ret = sys_clone(a0, a1, a2, a3, a4);
+                                                if (p != 0 && ret < ERR_FIRST) {
+                                                    left = clone_settid(p, ret);
+                                                    if (left != 0) {
+                                                        ret = ERR(EFAULT);
+                                                    }
+                                                }
+                                            } else {
+                                                ret = ERR(EFAULT);
+                                            }
                                         } else {
                                             if (nr == SYS_fork) {
                                                 ret = sys_fork();
@@ -501,7 +513,59 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                                                                                                                                                     if (nr == SYS_writev) {
                                                                                                                                                         ret = ERR(EBADF);
                                                                                                                                                     } else {
-                                                                                                                                                        ret = ERR(ENOSYS);
+                                                                                                                                                        if (nr == SYS_mprotect) {
+                                                                                                                                                            ret = sys_mprotect(a0, a1, a2);
+                                                                                                                                                        } else {
+                                                                                                                                                            if (nr == SYS_futex) {
+                                                                                                                                                                w = a0;
+                                                                                                                                                                if (w < USER_TOP - 4 + 1) {
+                                                                                                                                                                    if (a1 == FUTEX_WAIT || a1 == (FUTEX_WAIT | FUTEX_PRIVATE_FLAG)) {
+                                                                                                                                                                        p = a3;
+                                                                                                                                                                        if (p == 0 || p < USER_TOP - TIMESPEC_LEN + 1) {
+                                                                                                                                                                            left = 0;
+                                                                                                                                                                            if (p != 0) {
+                                                                                                                                                                                left = copy_in_scratch(p, TIMESPEC_LEN);
+                                                                                                                                                                            }
+                                                                                                                                                                            if (left != 0) {
+                                                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                                                            } else {
+                                                                                                                                                                                ret = sys_futex(w, a1, a2, p != 0, a3, a4, a5);
+                                                                                                                                                                            }
+                                                                                                                                                                        } else {
+                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                        }
+                                                                                                                                                                    } else {
+                                                                                                                                                                        ret = sys_futex(w, a1, a2, false, a3, a4, a5);
+                                                                                                                                                                    }
+                                                                                                                                                                } else {
+                                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                                }
+                                                                                                                                                            } else {
+                                                                                                                                                                if (nr == SYS_tkill) {
+                                                                                                                                                                    ret = sys_tkill(a0, a1);
+                                                                                                                                                                } else {
+                                                                                                                                                                    if (nr == SYS_tgkill) {
+                                                                                                                                                                        ret = sys_tgkill(a0, a1, a2);
+                                                                                                                                                                    } else {
+                                                                                                                                                                        if (nr == SYS_clock_nanosleep) {
+                                                                                                                                                                            p = a2;
+                                                                                                                                                                            if (p < USER_TOP - TIMESPEC_LEN + 1) {
+                                                                                                                                                                                left = copy_in_scratch(p, TIMESPEC_LEN);
+                                                                                                                                                                                if (left != 0) {
+                                                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                                                } else {
+                                                                                                                                                                                    ret = sys_clock_nanosleep(a0, a1);
+                                                                                                                                                                                }
+                                                                                                                                                                            } else {
+                                                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                                                            }
+                                                                                                                                                                        } else {
+                                                                                                                                                                            ret = ERR(ENOSYS);
+                                                                                                                                                                        }
+                                                                                                                                                                    }
+                                                                                                                                                                }
+                                                                                                                                                            }
+                                                                                                                                                        }
                                                                                                                                                     }
                                                                                                                                                 }
                                                                                                                                             }

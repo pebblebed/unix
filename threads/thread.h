@@ -10,6 +10,8 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "scheduler/sleepq.h"
+#include "time/callout.h"
 
 /* BLOCKED is 0: a zeroed record is a thread that has not been created
  * yet, and RUNNABLE means exactly "on a run queue". */
@@ -69,7 +71,15 @@ struct thread {
                                             to ring 3 (threads/INVARIANTS.md, "Attachment is explicit") */
     struct proc *proc;                   /* the thread group (proc/proc.h); NULL for a kernel thread and
                                             for the boot exercise's bare user threads */
-    struct thread *chan_next;            /* the list of a group's wait channel, under its sleepq lock */
+    struct thread *chan_next;            /* the sleep queue's list (scheduler/sleepq.c), under the
+                                            sleepq lock sq_idx names */
+    struct wchan wchan;                  /* the channel of its wait, under that lock */
+    uint64_t sq_idx;                     /* the sleepq lock it is queued under, 0 none; written by a
+                                            read-modify-write under that lock, read by a kick */
+    uint64_t sq_mark;                    /* how its wait ended: SLEEPQ_* set by the waker or the
+                                            kick, cleared by the sleeper before each wait */
+    struct callout sq_timer;             /* its wait's callout (time/callout.c) */
+    struct thread *group_next;           /* the group's threads (proc/proc.h), under proc_lock */
     struct exec_buf *exec;               /* this thread's exec buffer, a frame kept with the unit
                                             (proc/exec.c); the dispatcher's sites fill it */
     void *fpu;                           /* this thread's floating-point save area, a frame kept
@@ -83,9 +93,14 @@ struct thread {
                                             Linux; 0 for a kernel thread and a bare user thread */
     uint64_t fs_base;                    /* the user's TLS base, loaded on every return to ring 3
                                             (arch_prctl ARCH_SET_FS; clone's tls) */
-    uint64_t clear_child_tid;            /* set_tid_address: the user word zeroed at exit, checked
-                                            by the dispatcher (0 none) */
+    uint64_t clear_child_tid;            /* set_tid_address, clone's CLONE_CHILD_CLEARTID: the user
+                                            word zeroed and woken at exit, checked by the dispatcher
+                                            (0 none) */
+    uint64_t settid;                     /* the clone just made asked for CLONE_PARENT_SETTID:
+                                            clone_settid writes the id (proc/proc.c) */
     uint64_t sigmask;                    /* blocked signals (rt_sigprocmask); proc/sys.c */
+    uint64_t sigpending;                 /* signals sent to this thread alone (tkill, tgkill), bit sig - 1,
+                                            under proc_lock, read atomically; taken before the group's */
     uint64_t alt_sp, alt_size;           /* the alternate signal stack (sigaltstack); size 0 none */
 };
 

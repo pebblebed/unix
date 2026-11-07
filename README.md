@@ -212,9 +212,10 @@ Map of the source tree:
                          x86-64 ELF executables (init.c, hello.c with
                          crt0.S and sys.h) built by user/Makefile and
                          assembled into the kernel by images.S until
-                         files exist (item 13); t_abi.c and t_musl.c
-                         (hosted C against musl) are the differential
-                         harness's programs (test/diff)
+                         files exist (item 13); t_abi.c, t_musl.c and
+                         t_thread.c (the last two hosted C against
+                         musl) are the differential harness's
+                         programs (test/diff)
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post

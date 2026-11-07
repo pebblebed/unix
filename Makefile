@@ -104,10 +104,10 @@ syscall/dispatch.c: FORCE
 
 # The user programs the kernel embeds (user/Makefile), rebuilt on
 # every make like the generated C.
-user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf: FORCE
+user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf user/bin/t_thread.elf: FORCE
 	$(MAKE) -C user
 
-user/images.o: user/images.S user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf
+user/images.o: user/images.S user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf user/bin/t_thread.elf
 	$(CC) $(ASFLAGS) $< -o $@
 
 # Header dependencies, so a changed header rebuilds its users.

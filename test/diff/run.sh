@@ -18,7 +18,7 @@ kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl}
+progs=${*:-t_abi t_musl t_thread}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 
 if [ ! -f "$linux" ]; then

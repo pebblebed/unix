@@ -33,6 +33,7 @@
 #include "threads/thread_prims.h"
 #include "scheduler/ccb.h"
 #include "scheduler/sched.h"
+#include "scheduler/sleepq.h"
 #include "concurrency/adaptive.h"
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/intr.h"
@@ -52,7 +53,6 @@
 #define USER_MMAP_MAX  (65536ull)                           /* pages ever mapped: 256 MB */
 
 #define TICK_NS ((uint64_t)TICK_MS * 1000000ull)
-#define SLEEP_SLICE_TICKS 2                           /* how long a sleeper may take to notice a signal */
 
 static struct thread *me(void) { return this_ccb()->current; }
 static uint8_t *scratch(void) { return me()->exec->scratch; }
@@ -166,14 +166,126 @@ uint64_t sys_nanosleep(void)
     uint64_t ns = ts[0] * 1000000000ull + ts[1];
     uint64_t ticks = (ns + TICK_NS - 1) / TICK_NS;
     ticks += 1;                                      /* the first tick may be partly gone */
-    while (ticks > 0) {                              /* in slices, so a signal is noticed within one */
-        if (proc_signal_ready())
-            return ERR(EINTR);
-        uint64_t n = ticks < SLEEP_SLICE_TICKS ? ticks : SLEEP_SLICE_TICKS;
-        sleep_ticks(n);
-        ticks -= n;
+    struct wchan c = { (uint64_t)me(), 2 };          /* a channel of its own: only the timer and a signal end it */
+    uint64_t r = sleepq_wait(c, NULL, 0, ticks, 0);
+    return r == SLEEPQ_INTR ? ERR(EINTR) : 0;
+}
+
+/* clock_nanosleep: CLOCK_REALTIME and CLOCK_MONOTONIC are the one
+ * clock off the tick; TIMER_ABSTIME sleeps until the time named,
+ * nothing if it has passed. */
+uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags)
+{
+    if (clock != CLOCK_REALTIME && clock != CLOCK_MONOTONIC)
+        return ERR(EINVAL);
+    if ((flags & ~(uint64_t)TIMER_ABSTIME) != 0)
+        return ERR(EINVAL);
+    uint64_t ts[2];
+    memcpy(ts, scratch(), sizeof ts);
+    if (ts[1] >= 1000000000ull || ts[0] > (uint64_t)1 << 40)
+        return ERR(EINVAL);
+    uint64_t ns = ts[0] * 1000000000ull + ts[1];
+    if (flags & TIMER_ABSTIME) {
+        uint64_t now = now_ns();
+        if (ns <= now)
+            return 0;
+        ns -= now;
     }
-    return 0;
+    uint64_t ticks = (ns + TICK_NS - 1) / TICK_NS + 1;
+    struct wchan c = { (uint64_t)me(), 2 };
+    return sleepq_wait(c, NULL, 0, ticks, 0) == SLEEPQ_INTR ? ERR(EINTR) : 0;
+}
+
+/* --- futex (syscall/ABI.md; PLAN.md decision 12) -------------------- */
+
+/* The ticks a timespec in the scratch area asks for: at least the
+ * time, one tick more for the one partly gone; 0 for none; EINVAL
+ * form reported by false. */
+static bool timespec_ticks(uint64_t *ticks)
+{
+    uint64_t ts[2];
+    memcpy(ts, scratch(), sizeof ts);
+    if (ts[1] >= 1000000000ull || ts[0] > (uint64_t)1 << 40)
+        return false;
+    uint64_t ns = ts[0] * 1000000000ull + ts[1];
+    *ticks = (ns + TICK_NS - 1) / TICK_NS + 1;
+    return true;
+}
+
+static struct wchan futex_chan(uint64_t uaddr)
+{
+    return (struct wchan){ (uint64_t)me()->proc->space, uaddr };
+}
+
+/* futex(w, op, val, timeout, uaddr2, val3). The dispatcher has
+ * checked w; the word is read under the sleep queue's lock by the
+ * non-faulting site, so a store by another thread followed by its
+ * wake is never missed (scheduler/sleepq.h). The key is the space
+ * and the address: private and shared name the same key, there
+ * being no shared mapping. A wake or requeue of many is cut into
+ * batches of FUTEX_BATCH with the lock dropped between. */
+uint64_t sys_futex(uint64_t w, uint64_t op, uint64_t val, bool timeout, uint64_t a3, uint64_t uaddr2,
+                   uint64_t val3)
+{
+    struct proc *p = me()->proc;
+    if (p == NULL)
+        return ERR(EPERM);
+    if ((w & 3) != 0)
+        return ERR(EINVAL);
+    uint64_t cmd = op & FUTEX_CMD_MASK;
+    struct wchan c = futex_chan(w);
+    (void)val3;
+    switch (cmd) {
+    case FUTEX_WAIT: {
+        if (op & FUTEX_CLOCK_REALTIME)
+            return ERR(ENOSYS);                      /* an absolute wait; musl asks only with the bitset forms */
+        uint64_t ticks = 0;
+        if (timeout && !timespec_ticks(&ticks))
+            return ERR(EINVAL);
+        switch (sleepq_wait_user(c, w, (uint32_t)val, ticks)) {
+        case SLEEPQ_AGAIN:   return ERR(EAGAIN);
+        case SLEEPQ_FAULT:   return ERR(EFAULT);
+        case SLEEPQ_TIMEOUT: return ERR(ETIMEDOUT);
+        case SLEEPQ_INTR:    return ERR(EINTR);
+        default:             return 0;
+        }
+    }
+    case FUTEX_WAKE: {
+        if (val > (uint64_t)INT32_MAX)
+            return ERR(EINVAL);
+        uint64_t want = val, woken = 0;
+        while (want > 0) {
+            uint64_t n = want < FUTEX_BATCH ? want : FUTEX_BATCH;
+            uint64_t got = sleepq_wake(c, n);
+            woken += got;
+            if (got < n)
+                break;
+            want -= got;
+        }
+        return woken;
+    }
+    case FUTEX_REQUEUE: {
+        if ((uaddr2 & 3) != 0 || uaddr2 >= USER_TOP - 4)
+            return ERR(EINVAL);
+        if (val > (uint64_t)INT32_MAX || a3 > (uint64_t)INT32_MAX)
+            return ERR(EINVAL);
+        struct wchan d = futex_chan(uaddr2);
+        uint64_t nwake = val, nmove = a3, done = 0;
+        while (nwake + nmove > 0) {
+            uint64_t kw = nwake < FUTEX_BATCH ? nwake : FUTEX_BATCH;
+            uint64_t km = nmove < FUTEX_BATCH - kw ? nmove : FUTEX_BATCH - kw;
+            uint64_t got = sleepq_requeue(c, d, kw, km);
+            done += got;
+            if (got < kw + km)
+                break;
+            nwake -= kw;
+            nmove -= km;
+        }
+        return done;
+    }
+    default:
+        return ERR(ENOSYS);                          /* CMP_REQUEUE, WAKE_OP, the bitset forms, the PI forms */
+    }
 }
 
 static void uts_field(uint8_t *buf, unsigned i, const char *s)
@@ -283,30 +395,117 @@ static void unmap_pages(struct space *S, uintptr_t va, uint64_t n)
 
 static uint64_t page_up(uint64_t x) { return (x + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1); }
 
-uint64_t sys_brk(uint64_t addr)
+/* The user half's bookkeeping is under the group's mm_lock (proc.h):
+ * the counters, the reservations, and the sequence of lookups and
+ * vm calls each call makes, so two threads mapping at once see one
+ * another's work. The space's lock is taken under it by the vm
+ * calls, frame under that. */
+static struct proc *mm_lock(void)
 {
     struct proc *p = me()->proc;
+    if (p != NULL)
+        adaptive_acquire(&p->mm_lock);
+    return p;
+}
+
+static void mm_unlock(struct proc *p) { adaptive_release(&p->mm_lock); }
+
+/* --- Reservations: the ranges mmap gave with PROT_NONE ------------ */
+
+/* The reservation holding page va, or nreserve. */
+static uint64_t reserve_find(const struct proc *p, uint64_t va)
+{
+    for (uint64_t i = 0; i < p->nreserve; i++)
+        if (p->reserve[i].start <= va && va < p->reserve[i].end)
+            return i;
+    return p->nreserve;
+}
+
+/* Take [a, b) out of the reservations, splitting one that straddles
+ * it; false, with nothing changed, if the split needs a slot the
+ * table lacks. */
+static bool reserve_cut(struct proc *p, uint64_t a, uint64_t b)
+{
+    for (uint64_t i = 0; i < p->nreserve; i++) {
+        uint64_t s = p->reserve[i].start, e = p->reserve[i].end;
+        if (s < a && b < e && p->nreserve == USER_RESERVE_MAX)
+            return false;
+    }
+    for (uint64_t i = 0; i < p->nreserve; ) {
+        uint64_t s = p->reserve[i].start, e = p->reserve[i].end;
+        if (b <= s || e <= a) {                      /* apart */
+            i++;
+        } else if (a <= s && e <= b) {               /* covered: drop it */
+            p->reserve[i] = p->reserve[--p->nreserve];
+        } else if (s < a && b < e) {                 /* straddled: split */
+            p->reserve[i].end = a;
+            p->reserve[p->nreserve].start = b;
+            p->reserve[p->nreserve].end = e;
+            p->nreserve++;
+            i++;
+        } else if (s < a) {                          /* its tail goes */
+            p->reserve[i].end = a;
+            i++;
+        } else {                                     /* its head goes */
+            p->reserve[i].start = b;
+            i++;
+        }
+    }
+    return true;
+}
+
+bool proc_mm_reserved(struct proc *p, uint64_t addr)
+{
+    adaptive_acquire(&p->mm_lock);
+    bool r = reserve_find(p, addr) < p->nreserve;
+    adaptive_release(&p->mm_lock);
+    return r;
+}
+
+static bool reserve_add(struct proc *p, uint64_t a, uint64_t b)
+{
+    if (p->nreserve == USER_RESERVE_MAX)
+        return false;
+    p->reserve[p->nreserve].start = a;
+    p->reserve[p->nreserve].end = b;
+    p->nreserve++;
+    return true;
+}
+
+/* --- The calls ----------------------------------------------------- */
+
+uint64_t sys_brk(uint64_t addr)
+{
+    struct proc *p = mm_lock();
     if (p == NULL)
         return ERR(EPERM);
     uint64_t cur = p->brk;
-    if (addr == 0 || addr < p->brk_start || addr > p->brk_start + USER_BRK_MAX)
+    if (addr == 0 || addr < p->brk_start || addr > p->brk_start + USER_BRK_MAX) {
+        mm_unlock(p);
         return cur;                                  /* Linux: the unchanged break */
+    }
     uint64_t old_end = page_up(cur), new_end = page_up(addr);
     if (new_end > old_end) {
-        if (!map_zero_pages(p->space, old_end, (new_end - old_end) / PAGE_SIZE, SPACE_PROT_W))
+        if (!map_zero_pages(p->space, old_end, (new_end - old_end) / PAGE_SIZE, SPACE_PROT_W)) {
+            mm_unlock(p);
             return cur;
+        }
     } else if (new_end < old_end) {
         unmap_pages(p->space, new_end, (old_end - new_end) / PAGE_SIZE);
     }
     p->brk = addr;
+    mm_unlock(p);
     return addr;
+}
+
+/* The space's permission for a PROT_ value that is not PROT_NONE. */
+static uint64_t space_prot_of(uint64_t prot)
+{
+    return (prot & PROT_WRITE) ? SPACE_PROT_W : (prot & PROT_EXEC) ? SPACE_PROT_X : SPACE_PROT_R;
 }
 
 uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, uint64_t fd, uint64_t off)
 {
-    struct proc *p = me()->proc;
-    if (p == NULL)
-        return ERR(EPERM);
     if (len == 0 || (off & (PAGE_SIZE - 1)) != 0)
         return ERR(EINVAL);
     if (!(flags & MAP_ANONYMOUS))
@@ -319,28 +518,104 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
         return ERR(EPERM);                           /* W^X, kept at the ABI (syscall/ABI.md) */
     (void)addr; (void)fd;
     uint64_t pages = page_up(len) / PAGE_SIZE;
+    struct proc *p = mm_lock();
+    if (p == NULL)
+        return ERR(EPERM);
+    uint64_t ret = ERR(ENOMEM);
     if (pages > USER_MMAP_MAX || p->mmap_pages + pages > USER_MMAP_MAX)
-        return ERR(ENOMEM);
+        goto out;
     uint64_t va = p->mmap_next - pages * PAGE_SIZE;
-    if (prot != 0) {
-        uint64_t sp = (prot & PROT_WRITE) ? SPACE_PROT_W : (prot & PROT_EXEC) ? SPACE_PROT_X : SPACE_PROT_R;
-        if (!map_zero_pages(p->space, va, pages, sp))
-            return ERR(ENOMEM);
-    }                                                /* PROT_NONE: the addresses alone, no frames */
+    if (prot != PROT_NONE) {
+        if (!map_zero_pages(p->space, va, pages, space_prot_of(prot)))
+            goto out;
+    } else if (!reserve_add(p, va, va + pages * PAGE_SIZE)) {
+        goto out;                                    /* PROT_NONE: the addresses alone, no frames */
+    }
     p->mmap_next = va;
     p->mmap_pages += pages;
-    return va;
+    ret = va;
+out:
+    mm_unlock(p);
+    return ret;
 }
 
 uint64_t sys_munmap(uint64_t addr, uint64_t len)
 {
-    struct proc *p = me()->proc;
-    if (p == NULL)
-        return ERR(EPERM);
     if ((addr & (PAGE_SIZE - 1)) != 0 || len == 0 || addr >= USER_TOP || len > USER_TOP - addr)
         return ERR(EINVAL);
-    unmap_pages(p->space, addr, page_up(len) / PAGE_SIZE);
+    struct proc *p = mm_lock();
+    if (p == NULL)
+        return ERR(EPERM);
+    uint64_t end = addr + page_up(len);
+    if (!reserve_cut(p, addr, end)) {
+        mm_unlock(p);
+        return ERR(ENOMEM);                          /* Linux: the split would exceed the map count */
+    }
+    unmap_pages(p->space, addr, (end - addr) / PAGE_SIZE);
+    mm_unlock(p);
     return 0;
+}
+
+/* mprotect, syscall/ABI.md. Every page of the range must be mapped
+ * or reserved (ENOMEM otherwise, nothing changed); W+X is EPERM as
+ * mmap's is. A reserved page given a permission gets a zeroed frame
+ * and leaves the reservation; a mapped page's permission is changed
+ * by space_protect, which flushes when a right goes (vm/space.h).
+ * PROT_NONE on a mapped page is EINVAL until the model has a
+ * present bit (PLAN.md, decision 14). A failure of frames part way
+ * leaves the pages so far changed, as Linux does. */
+uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
+{
+    if ((addr & (PAGE_SIZE - 1)) != 0 || (prot & ~(uint64_t)(PROT_READ | PROT_WRITE | PROT_EXEC)) != 0)
+        return ERR(EINVAL);
+    if (addr >= USER_TOP || len > USER_TOP - addr)
+        return ERR(ENOMEM);
+    if ((prot & PROT_WRITE) && (prot & PROT_EXEC))
+        return ERR(EPERM);
+    if (len == 0)
+        return 0;
+    struct proc *p = mm_lock();
+    if (p == NULL)
+        return ERR(EPERM);
+    uint64_t end = addr + page_up(len), ret = 0, cur;
+    for (uint64_t va = addr; va < end; va += PAGE_SIZE) {
+        if (space_lookup(p->space, va, &cur) != FRAME_NONE) {
+            if (prot == PROT_NONE) {
+                ret = ERR(EINVAL);
+                goto out;
+            }
+        } else if (reserve_find(p, va) == p->nreserve) {
+            ret = ERR(ENOMEM);
+            goto out;
+        }
+    }
+    if (prot == PROT_NONE)
+        goto out;                                    /* reserved pages stay reserved */
+    uint64_t sp = space_prot_of(prot);
+    for (uint64_t va = addr; va < end; ) {
+        if (space_lookup(p->space, va, &cur) != FRAME_NONE) {
+            if (cur != sp)
+                space_protect(p->space, va, sp);
+            va += PAGE_SIZE;
+            continue;
+        }
+        uint64_t run = PAGE_SIZE;                    /* the reserved run from va, within the range */
+        while (va + run < end && space_lookup(p->space, va + run, &cur) == FRAME_NONE)
+            run += PAGE_SIZE;
+        if (!reserve_cut(p, va, va + run)) {
+            ret = ERR(ENOMEM);
+            goto out;
+        }
+        if (!map_zero_pages(p->space, va, run / PAGE_SIZE, sp)) {
+            reserve_add(p, va, va + run);            /* back to reserved; a hole if the table is full */
+            ret = ERR(ENOMEM);
+            goto out;
+        }
+        va += run;
+    }
+out:
+    mm_unlock(p);
+    return ret;
 }
 
 uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
@@ -349,15 +624,19 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
         return ERR(EINVAL);
     if (advice != MADV_NORMAL && advice != MADV_DONTNEED && advice != MADV_FREE)
         return ERR(EINVAL);
-    struct proc *p = me()->proc;
+    struct proc *p = mm_lock();
     if (p == NULL)
         return ERR(EPERM);
+    uint64_t ret = 0;
     for (uint64_t va = addr; va < addr + page_up(len); va += PAGE_SIZE) {
         uint64_t prot;
-        if (space_lookup(p->space, va, &prot) == FRAME_NONE)
-            return ERR(ENOMEM);                      /* Linux: a page of the range is not mapped */
+        if (space_lookup(p->space, va, &prot) == FRAME_NONE && reserve_find(p, va) == p->nreserve) {
+            ret = ERR(ENOMEM);                       /* Linux: a page of the range is not mapped */
+            break;
+        }
     }
-    return 0;                                        /* advice taken, nothing done (syscall/ABI.md) */
+    mm_unlock(p);
+    return ret;                                      /* advice taken, nothing done (syscall/ABI.md) */
 }
 
 /* --- The rest ------------------------------------------------------- */

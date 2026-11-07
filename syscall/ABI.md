@@ -29,8 +29,23 @@ bodies):
                        no file being open yet); the hint is ignored
                        and MAP_FIXED is EINVAL; W+X is EPERM (W^X is
                        kept at the ABI); PROT_NONE reserves addresses
-                       without frames; addresses are never reused
-    munmap        11   whatever is mapped in the range
+                       without frames (a reservation, at most
+                       USER_RESERVE_MAX per group); addresses are
+                       never reused
+    mprotect      10   every page of the range mapped or reserved
+                       (ENOMEM otherwise, nothing changed); a
+                       reserved page given a permission gets a
+                       zeroed frame and leaves its reservation,
+                       the rest staying reserved; a mapped page's
+                       permission changes with a flush when a
+                       right goes; W+X is EPERM where Linux allows
+                       it (W^X is kept at the ABI, the one
+                       deliberate divergence of this call);
+                       PROT_NONE on a mapped page is EINVAL until
+                       the model has a present bit (PLAN.md,
+                       decision 14)
+    munmap        11   whatever is mapped in the range, and the
+                       reservations trimmed
     brk           12   a heap of at most USER_BRK_MAX bytes above the
                        image; the unchanged break on any refusal
     rt_sigaction  13   handler, flags, restorer and mask; SA_SIGINFO
@@ -63,9 +78,13 @@ bodies):
     clone         56   CLONE_THREAD | CLONE_VM a thread; CLONE_VM a
                        group sharing the space; neither, a copy; with
                        CLONE_VFORK the parent waits; CLONE_SETTLS
-                       sets the child's FS base; a nonzero ptid or
-                       ctid is EINVAL (the *_SETTID writes wait for
-                       futexes)
+                       sets the child's FS base; CLONE_PARENT_SETTID
+                       writes the child's id to ptid before the call
+                       returns; CLONE_CHILD_CLEARTID makes ctid the
+                       word zeroed and futex-woken at the child's
+                       exit; CLONE_CHILD_SETTID is not honoured (musl
+                       does not ask); the other flags are accepted
+                       and mean nothing yet
     fork          57
     vfork         58
     execve        59   paths name images embedded in the kernel (the
@@ -100,9 +119,28 @@ bodies):
     gettid       186   the pid for a group's first thread; a thread
                        made by clone gets the next number from the
                        pids' counter
-    set_tid_address 218  the word is zeroed when the thread leaves
-                       its group (no futex wake yet); a pointer that
-                       fails the check is kept as NULL
+    tkill         200  a signal to one thread, by its id, which
+                       takes it before the group's and is woken out
+                       of a wait; 0 probes; SIGKILL is the group's
+    futex         202  FUTEX_WAIT with a relative timeout (EAGAIN,
+                       ETIMEDOUT, EINTR, EFAULT as on Linux),
+                       FUTEX_WAKE, FUTEX_REQUEUE, each with or
+                       without FUTEX_PRIVATE_FLAG, which names the
+                       same key (no mapping is shared); the word is
+                       read under the sleep queue's lock, so no wake
+                       after a store is lost (PLAN.md, decision 12);
+                       wakes and moves are in batches of
+                       FUTEX_BATCH; CMP_REQUEUE, WAKE_OP, the bitset
+                       forms, the PI forms and FUTEX_CLOCK_REALTIME
+                       on a wait are ENOSYS (musl reports no
+                       PTHREAD_PRIO_INHERIT)
+    set_tid_address 218  the word is zeroed and futex-woken when the
+                       thread leaves its group; a pointer that fails
+                       the check is kept as NULL
+    clock_nanosleep 230  REALTIME and MONOTONIC, relative or
+                       TIMER_ABSTIME, as nanosleep; rem is not
+                       written
+    tgkill        234  tkill with the group checked
     clock_gettime 228  REALTIME, MONOTONIC and BOOTTIME all read the
                        boot CPU's tick count (TICK_MS resolution, no
                        epoch); others EINVAL
@@ -116,8 +154,11 @@ bodies):
                        seeded from the time stamp counter, not a
                        cryptographic source
 
-Everything else is ENOSYS; mprotect joins once the program side of
-permission narrowing lands (vm/INVARIANTS.md, "Not yet here").
+Everything else is ENOSYS. Addresses: mmap hands out addresses
+downward and never reuses one, where Linux fills holes, so a
+program that compares addresses across a munmap sees a difference;
+a fault on a reserved page is SEGV_ACCERR as on Linux, on a hole
+SEGV_MAPERR.
 
 The user floating-point state (x87, SSE, MXCSR) is a process's own,
 as on Linux: kept across every crossing and switch
@@ -136,8 +177,11 @@ mask restored by rt_sigreturn. A fault in user mode (SIGSEGV with
 si_addr and SEGV_MAPERR or SEGV_ACCERR, SIGILL, SIGFPE, SIGBUS) goes
 to the faulting thread's handler at once when there is one and it is
 not blocked, and is fatal otherwise. A child's exit sends SIGCHLD to
-a parent that handles it. Not yet: stop and continue signals (every
-default that would stop is fatal), signals to one thread (tkill,
-tgkill), the sender's si_pid and si_uid, queued real-time signals,
-syscall restart, and the interruption of waits other than wait4 and
-nanosleep.
+a parent that handles it. A signal sent to one thread (tkill,
+tgkill) is taken by that thread, before any of the group's. A
+thread in wait4, nanosleep, clock_nanosleep or FUTEX_WAIT that does
+not block the signal is woken and returns EINTR (vfork's and exec's
+waits are not interruptible, as on Linux). Not yet: stop and
+continue signals (every default that would stop is fatal), the
+sender's si_pid and si_uid, queued real-time signals, syscall
+restart.

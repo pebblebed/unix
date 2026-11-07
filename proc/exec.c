@@ -375,6 +375,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     p->brk_start = p->brk = (L.end + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1);
     p->mmap_next = USER_MMAP_TOP;
     p->mmap_pages = 0;
+    p->nreserve = 0;
     adaptive_acquire(&proc_lock);                    /* dispositions back to the default, SIG_IGN kept */
     for (unsigned i = 0; i < NSIG; i++) {
         if (p->sig[i].handler != SIG_IGN)

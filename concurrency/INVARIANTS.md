@@ -50,9 +50,23 @@ index in ccb.block_lock before schedule(SCHED_BLOCK); sched_finish
 corelock_serve, the release's lock half, after the BLOCKED store. The
 scheduler stores the preemption count 1 on entry rather than counting,
 so the blocker's reference becomes the scheduler's. The locks are the
-table in scheduler/sleepq.h; the turnstiles' chains and the thread
-groups' wait channels (proc/proc.c) take them (PLAN.md, "Blocking
-across CPUs" and "Wait queues").
+table in scheduler/sleepq.h and the queues are scheduler/sleepq.c
+(trusted; their emission from Lean is owed, PLAN.md decision 12):
+one FIFO per lock, each thread carrying its channel, with the wait
+in the futex's shape for every client, a word compared under the
+lock with the value the caller saw, so a waker that stores to the
+word and then wakes under the lock cannot be missed. A wait ends by
+a wake, by the thread's callout or by a signal's sender, the last
+two through a kick: the kicker sets the thread's mark by a
+read-modify-write and then reads the lock index the thread
+published; the sleeper publishes its index by a read-modify-write
+under the lock and then reads the mark; so at least one sees the
+other (the one fenced store-load pair, owed to the TSO model as an
+unlocked read). The turnstiles' chains take the locks directly and
+keep their own queues; the thread groups' channels, nanosleep and
+the futexes are clients of the queues (PLAN.md, "Blocking across
+CPUs", decisions 12 and 15). Two sleepq locks are nested only by a
+requeue, in index order.
 
 Turnstile: the sleep queue of one contended lock, plus the lock it
 belongs to, its head and tail, a count of its waiters and, with

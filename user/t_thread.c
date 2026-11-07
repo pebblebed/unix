@@ -1,0 +1,152 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The third differential test (test/diff/run.sh, syscall/ABI.md):
+ * threads as musl 1.2.5 makes them, so the calls are pthread_create's
+ * clone with its flag set, the futex waits and wakes behind mutexes,
+ * condition variables and join, tkill behind raise and cancellation,
+ * and the timed waits (PLAN.md, decision 13). It runs as init on the
+ * reference Linux kernel and on this one and prints one "t: " line
+ * per fact both must agree on. It ends by sleeping. */
+#include <errno.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#define NTHREADS 8
+#define ROUNDS 2000
+
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
+static long counter;
+static int ready;
+
+static void *bump(void *arg)
+{
+    long me_ = (long)arg;
+    for (int i = 0; i < ROUNDS; i++) {
+        pthread_mutex_lock(&mu);
+        counter += me_;
+        pthread_mutex_unlock(&mu);
+    }
+    return (void *)me_;
+}
+
+static void *waiter(void *arg)
+{
+    (void)arg;
+    pthread_mutex_lock(&mu);
+    while (!ready)
+        pthread_cond_wait(&cv, &mu);
+    pthread_mutex_unlock(&mu);
+    return (void *)7;
+}
+
+static volatile sig_atomic_t got;
+static void on_signal(int sig) { got = sig; }
+
+static void *raiser(void *arg)
+{
+    (void)arg;
+    raise(SIGUSR1);
+    return (void *)(long)got;
+}
+
+static void *sleeper(void *arg)
+{
+    (void)arg;
+    for (;;)
+        sleep(1);                                    /* a cancellation point */
+    return NULL;
+}
+
+int main(void)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    printf("t: hello from threads\n");
+
+    /* contended mutex on every CPU */
+    pthread_t th[NTHREADS];
+    int ok = 1;
+    for (long i = 0; i < NTHREADS; i++)
+        if (pthread_create(&th[i], NULL, bump, (void *)(i + 1)) != 0)
+            ok = 0;
+    long sum = 0;
+    for (int i = 0; i < NTHREADS; i++) {
+        void *r;
+        if (pthread_join(th[i], &r) != 0)
+            ok = 0;
+        sum += (long)r;
+    }
+    printf("t: created and joined %d, results %ld, counter %ld\n", ok, sum, counter);
+    printf("t: counter is %s\n", counter == ROUNDS * (NTHREADS * (NTHREADS + 1) / 2) ? "right" : "wrong");
+
+    /* a condition variable: waiters sleep, a broadcast wakes them all */
+    for (int i = 0; i < NTHREADS; i++)
+        pthread_create(&th[i], NULL, waiter, NULL);
+    usleep(50000);
+    pthread_mutex_lock(&mu);
+    ready = 1;
+    pthread_cond_broadcast(&cv);
+    pthread_mutex_unlock(&mu);
+    long woke = 0;
+    for (int i = 0; i < NTHREADS; i++) {
+        void *r;
+        pthread_join(th[i], &r);
+        woke += (long)r;
+    }
+    printf("t: broadcast woke %ld\n", woke);
+
+    /* a timed wait that times out, and one that does not */
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 40000000;
+    if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
+    pthread_mutex_lock(&mu);
+    ready = 0;
+    int r = pthread_cond_timedwait(&cv, &mu, &ts);
+    pthread_mutex_unlock(&mu);
+    printf("t: timed wait %s\n", r == ETIMEDOUT ? "timed out" : "returned early");
+    pthread_t w;
+    pthread_create(&w, NULL, waiter, NULL);
+    usleep(20000);
+    pthread_mutex_lock(&mu);
+    ready = 1;
+    pthread_cond_signal(&cv);
+    pthread_mutex_unlock(&mu);
+    void *wr;
+    pthread_join(w, &wr);
+    printf("t: signalled waiter %ld\n", (long)wr);
+
+    /* a thread-directed signal: raise in a thread is tkill */
+    signal(SIGUSR1, on_signal);
+    pthread_t rt;
+    pthread_create(&rt, NULL, raiser, NULL);
+    void *rr;
+    pthread_join(rt, &rr);
+    printf("t: raise in a thread saw %ld\n", (long)rr);
+
+    /* cancellation at a cancellation point */
+    pthread_t st;
+    pthread_create(&st, NULL, sleeper, NULL);
+    usleep(20000);
+    int cr = pthread_cancel(st);
+    void *sr;
+    pthread_join(st, &sr);
+    printf("t: cancel %d, joined canceled %d\n", cr, sr == PTHREAD_CANCELED);
+
+    /* a detached thread exits by unmapping its own stack */
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_t dt;
+    printf("t: detached create %d\n", pthread_create(&dt, &at, bump, (void *)1));
+    usleep(50000);
+    printf("t: still here, counter %ld\n", counter);
+
+    fflush(stdout);
+    for (;;)
+        sleep(1);
+}

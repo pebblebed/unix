@@ -46,9 +46,26 @@ otherwise), vfork, fork, exit, exit_group, wait4 with WNOHANG, kill,
 getpid and gettid, the parentage tree with reparenting to init, and
 init as pid 1 started by the kernel. exec.c: execve of a static ELF
 image from the table user/images.S assembles into the kernel, with
-argv, envp and the auxiliary vector. sys.c (item 12): the heap
-(brk) and the mmap area (anonymous, private; munmap, madvise) of a
-group's user half, kept with the space and copied by fork; the
+argv, envp and the auxiliary vector. A group's wait channel is a
+sleep queue keyed by the group (scheduler/sleepq.c) whose word is
+the group's wake_seq, counted up under the sleepq lock by every
+wake and compared by a waiter with the value it read under
+proc_lock when it tested, so a wake between the test and the block
+is seen; a signal's sender, exit_group and exec kick the group's
+sleeping threads (the list p->threads, under proc_lock) so each
+returns from its wait and acts; tkill and tgkill find a thread by
+its id on those lists and give it a signal of its own (the
+thread's pending set, taken before the group's). clone's
+CLONE_PARENT_SETTID write is clone_settid, a site of the
+dispatcher's proof, after the call; CLONE_CHILD_CLEARTID's word is
+checked by the dispatcher and kept, zeroed and futex-woken at the
+thread's exit. sys.c (item 12): the heap
+(brk) and the mmap area (anonymous, private; munmap, madvise,
+mprotect over space_protect, with the PROT_NONE reservations in a
+table of at most USER_RESERVE_MAX) of a group's user half, under
+the group's mm_lock (class mm, concurrency/LOCKORDER: the counters,
+the table and each call's lookups and vm calls as one section, so
+the group's threads map one at a time), copied by fork; the
 thread's TLS base (arch_prctl, clone's CLONE_SETTLS), the word zeroed
 at its exit (set_tid_address), its signal mask (rt_sigprocmask); the
 group's signal table (rt_sigaction: copied by fork, shared by a

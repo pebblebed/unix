@@ -21,14 +21,14 @@ struct callout {
 void callout_init_cpu(void);
 
 /* Arm co to run fn(arg) on this CPU no earlier than `ticks` ticks from
- * now. co must not be armed. Any context on this CPU except a stub. */
+ * now. co must not be armed. Any context on this CPU except a stub
+ * and a callout's function. fn runs on the timer thread under the
+ * list's lock: it may take a sleepq lock and must not block. */
 void callout_set(struct callout *co, uint64_t ticks, void (*fn)(void *), void *arg);
 
-/* Disarm co if it has not fired; true if it was removed. Same CPU as
- * callout_set (the list is CPU-local; a cross-CPU cancel waits for
- * the cross-call facility, PLAN.md milestone 9). On return co's
- * function is not running and will not run: callouts run on the timer
- * thread, which this CPU's other threads cannot preempt mid-callout. */
+/* Disarm co if it has not fired; true if it was removed. From any
+ * CPU. On return co's function is not running and will not run: it
+ * runs under the list's lock, which the cancel takes. */
 bool callout_cancel(struct callout *co);
 
 /* The tick stub's question: is this CPU's earliest callout due? */

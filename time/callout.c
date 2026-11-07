@@ -2,14 +2,21 @@
 /* Callouts and the timer thread. Trusted; the handoff from the tick
  * stub is the proved handoff.c.
  *
- * Guard of ccb[c].callouts and the callouts on it: interrupts masked
- * on CPU c. The stub reads the head masked; threads edit the list
- * masked; a masked thread cannot be preempted, so it stays on c for
- * the edit. The timer thread of c is pinned to c, so it is the only
- * runner of c's callouts, and it never runs while a thread of c is
- * masked between arming a callout and blocking (sleep_ticks): that is
- * the "arm and block under one mask" discipline that makes every
- * callout wake find its sleeper BLOCKED (time/INVARIANTS.md). */
+ * Guard of ccb[c].callouts and the callouts on it: the core lock
+ * callout_lock[c] (class callout, concurrency/LOCKORDER), taken with
+ * interrupts masked, so that a function running under it on the
+ * timer thread is not interrupted by a tick: by a thread arming on
+ * c, by a thread cancelling from any CPU, and by c's timer thread,
+ * which runs each due callout's function under it; the stub reads
+ * the head without it (callout_due). So after callout_cancel returns
+ * the function is not running and will not run, whatever CPU the
+ * caller is on; a sleeper that is woken elsewhere and cancels its
+ * callout relies on that (scheduler/sleepq.c; PLAN.md, decision
+ * 15). A function runs with preemption off and may take a sleepq
+ * lock (that is the order: callout, then sleepq) and nothing else.
+ * sleep_ticks is the kernel's own sleep for a thread with no channel
+ * (time/INVARIANTS.md: arm and block under one mask, so the wake
+ * finds its sleeper BLOCKED). */
 #include <stddef.h>
 #include "time/callout.h"
 #include "time/handoff.h"
@@ -23,22 +30,46 @@
 
 #define TIMER_PRIO 0                        /* above every other thread; scheduler policy */
 
+static struct corelock callout_lock[MAX_CPUS];
+
+static bool lock(uint64_t cpu)
+{
+    bool was = intr_disable();
+    corelock_acquire(&callout_lock[cpu]);
+    return was;
+}
+
+static void unlock(uint64_t cpu, bool was)
+{
+    corelock_release(&callout_lock[cpu]);
+    intr_set(was);
+}
+
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
 
 /* Deadlines are in this CPU's own ticks (ccb.ticks advances once per T
  * here; ticks_read sums every CPU's). */
 static uint64_t now(void) { return me()->ticks; }
 
+/* The stub's question, answered without the lock: a core lock's
+ * release may schedule, which a stub must not do, and the answer
+ * need only be right eventually. A cancel on another CPU may be
+ * changing the list: the head is one word, its deadline another,
+ * and a stale pair costs a handoff that finds nothing due or a
+ * callout seen one tick late, both within "no earlier than". The
+ * timer thread's own check is under the lock. */
 bool callout_due(void)
 {
-    struct callout *co = me()->callouts;
-    return co != NULL && co->deadline <= now();
+    struct ccb *c = me();
+    struct callout *co = __atomic_load_n(&c->callouts, __ATOMIC_ACQUIRE);
+    return co != NULL && __atomic_load_n(&co->deadline, __ATOMIC_ACQUIRE) <= now();
 }
 
 void callout_set(struct callout *co, uint64_t ticks, void (*fn)(void *), void *arg)
 {
-    bool was = intr_disable();
+    bool was = intr_disable();                   /* stay on this CPU: the deadline is in its ticks */
     struct ccb *c = me();
+    corelock_acquire(&callout_lock[c->id]);      /* masked already */
     if (co->armed)
         panic("callout_set: already armed");
     co->deadline = now() + ticks;
@@ -51,18 +82,17 @@ void callout_set(struct callout *co, uint64_t ticks, void (*fn)(void *), void *a
         pp = &(*pp)->next;
     co->next = *pp;
     *pp = co;
+    corelock_release(&callout_lock[c->id]);
     intr_set(was);
 }
 
 bool callout_cancel(struct callout *co)
 {
-    bool was = intr_disable();
-    struct ccb *c = me();
     bool removed = false;
+    uint64_t cpu = __atomic_load_n(&co->cpu, __ATOMIC_ACQUIRE);   /* the arming CPU's; 0 if never armed */
+    bool was = lock(cpu);                        /* taken even when co has fired: a running function holds it */
     if (co->armed) {
-        if (co->cpu != c->id)
-            panic("callout_cancel: callout of cpu %lu cancelled on cpu %lu", co->cpu, c->id);
-        for (struct callout **pp = &c->callouts; *pp != NULL; pp = &(*pp)->next) {
+        for (struct callout **pp = &ccb[cpu].callouts; *pp != NULL; pp = &(*pp)->next) {
             if (*pp == co) {
                 *pp = co->next;
                 co->armed = 0;
@@ -71,28 +101,29 @@ bool callout_cancel(struct callout *co)
             }
         }
     }
-    intr_set(was);
+    unlock(cpu, was);
     return removed;
 }
 
-/* One handling pass of the timer thread: unlink everything due, then
- * run it unmasked. A callout's function may arm callouts, including
- * its own again. */
+/* One handling pass of the timer thread: unlink each due callout and
+ * run its function under the lock, so a cancel from anywhere waits
+ * for it. The function may not arm a callout on this CPU (the lock is
+ * held); a sleeper re-arms its own after it wakes. */
 static void callout_run_due(void *unused)
 {
     (void)unused;
+    struct ccb *c = me();
     for (;;) {
-        intr_disable();
-        struct ccb *c = me();
+        bool was = lock(c->id);
         struct callout *co = c->callouts;
         if (co == NULL || co->deadline > now()) {
-            intr_set(true);
+            unlock(c->id, was);
             return;
         }
         c->callouts = co->next;
         co->armed = 0;
-        intr_set(true);
-        co->fn(co->arg);
+        co->fn(co->arg);                         /* masked, under the lock */
+        unlock(c->id, was);
     }
 }
 
