@@ -29,9 +29,13 @@ selects the half: at or above SPLIT the kernel half, below it the user
 half. The entry at a path is the word the walk of that path reads
 last.
 
-Permission (`Perm`): what a mapping allows beyond reading, which every
-mapping allows: writing, executing. `le a b`: `a` allows nothing `b`
-does not. A table entry is a page and a permission (`mem`, `perm`); a
+Permission (`Perm`): what a mapping allows: writing, executing, and
+reading at all (`r`; `Perm.none`, with every bit clear, is a page kept
+behind a word the walker treats as not present, mprotect's PROT_NONE,
+PLAN.md decision 14). `le a b`: `a` allows nothing `b` does not. The
+hardware caches no entry whose permission lacks `r` (`fill` asks it),
+so every cached pair is readable (`Inv.cacheR`). A table entry is a
+page and a permission (`mem`, `perm`); a
 TLB pair is a path, a page and a permission (`cache`), and `tlb c p x`
 is the pair's frame, whatever its permission. `grants x w`: the one
 entry that maps `x` allows at least `w`.
@@ -201,15 +205,17 @@ through that entry). When the operation completes, every pair a CPU
 holds at a path it owns through that operation's owner is granted by
 the tables (`done_perm_clean`); in particular the table still holds the
 narrowed word and no such CPU holds a pair for the page with a
-permission the word does not allow (`narrow_done_clean`). The invariant
-does not need the new permission to be smaller: the step is the
-protocol for any change that takes a right away.
+permission the word does not allow (`narrow_done_clean`); narrowed to
+`Perm.none`, no pair at all, every cached pair being readable. The
+invariant does not need the new permission to be smaller: the step is
+the protocol for any change that takes a right away.
 
 Widening (`widen`, `widen_noflush`). Writing a word with a larger
 permission and the same page opens no operation and flushes nothing:
 every cached permission is still granted. A CPU holding the smaller
-permission faults and refills. A change that takes one right away and
-gives another is a narrowing followed by a widening.
+permission faults and refills; from `Perm.none` nothing is held at
+all. A change that takes one right away and gives another is a
+narrowing followed by a widening.
 
 Forest (`Inv`, the structural conjuncts). Every page has at most one
 parent entry; roots have none; a reachable page's children are
@@ -381,19 +387,21 @@ the fence in the program.
 Permissions (space.lean and space_sim.lean; vm/space_prot.lean).
 space_protect(S, va, prot) changes the permission of the mapped user
 page va of S, under S's lock, keeping its frame; prot is one of
-SPACE_PROT_R, W, X (W and X never both: space_word refuses). Let
-`old` be the page's code. If `old` is neither read-only nor `prot`,
-the change takes a right away (`takes_right_iff`: not `Perm.le old
-prot`) and is a narrowing: the entry is stored read-only (tlb.lean's
-`narrow` to `Perm.ro`, which opens a batch of one entry), then the
-fence, one cross-call over S's set, and `done`, the unmap protocol
-with nothing detached so no record is kept; only then, if `prot` is
-not read-only, a second store gives the entry `prot`, which is a
-`widen` (read-only is below everything) and needs no flush. A change
-that only gives rights (`old` read-only, or `old` equal to `prot`) is
-the second store alone, or nothing. Writable to executable is thus a
-narrowing then a widening, never an instant at which the page is
-both. Proved as the rest of the file is: the entry's permission half
+SPACE_PROT_R, W, X, NONE (W and X never both: space_word refuses;
+NONE keeps the frame with no access, P clear and PTE_KEPT set). Let
+`old` be the page's code. If `old` is not `prot`, not NONE, and not
+read-only unless `prot` is NONE, the change takes a right away
+(`takes_right_iff`: not `Perm.le old prot`) and is a narrowing: the
+entry is stored NONE if that is the target, else read-only
+(`floor_le`; tlb.lean's `narrow`, which opens a batch of one entry),
+then the fence, one cross-call over S's set, and `done`, the unmap
+protocol with nothing detached so no record is kept; only then, if
+`prot` is neither, a second store gives the entry `prot`, which is a
+`widen` (read-only is below every readable permission, NONE below
+all) and needs no flush. A change that only gives rights (`old` NONE,
+or read-only with `prot` not NONE, or equal to `prot`) is the second
+store alone, or nothing. Writable to executable is thus a narrowing
+then a widening, never an instant at which the page is both. Proved as the rest of the file is: the entry's permission half
 is the model's `prm` word and `Abs.perm` reads it by `permOfProt`;
 the store of the narrowing is `narrow`, the cross-call `snapshot`
 then the members' `ack`s, the ghost `pdone` `done`, the widening's
@@ -401,10 +409,11 @@ store `widen`; the test program protects its run's first page to a
 random code after every round while the run is mapped, the other
 operations running on the other CPUs. The headline, `narrow_clean_c`:
 when the cross-call has returned and the operation is done, the table
-holds the page's frame with read-only permission, and no CPU that
-owns a path through S's user half holds a pair for the page with a
-permission read-only does not allow (`narrow_done_clean` read off the
-program); `narrow_clean` is the same on the abstract program. A
+holds the page's frame with the narrowed permission, read-only or
+none, and no CPU that owns a path through S's user half holds a pair
+for the page with a right that permission lacks, for none no pair at
+all (`narrow_done_clean` and `cacheR` read off the program);
+`narrow_clean` is the same on the abstract program. A
 widening changes no cache and no operation (`widen_noflush`). The
 relation of the HAL's encoding to `Perm` is a theorem, not the
 primitive's description: space_prot.lean's `permOfWord_wordOf` (the

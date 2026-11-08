@@ -534,15 +534,21 @@ theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cp
   exact ⟨st, hst, destroy_clean_c hst k hp⟩
 
 /-- `narrow_clean_c` under TSO: a CPU whose narrowing is done (concrete
-pc 338) finds the table holding the page's frame read-only, and no CPU
-that owns a path through the space's user half holds a pair for the
-page with a permission read-only does not allow. -/
+pc 338) finds the table holding the page's frame with the narrowed
+permission, read-only or none, and no CPU that owns a path through the
+space's user half holds a pair for the page with a right that
+permission lacks (for none, no pair at all). -/
 theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 338) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       st.mem (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = some (.frame (pg (T.cpu k).id 0)) ∧
-      st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.ro ∧
-      ∀ c p, st.ownerOf (st.cr3 c) p = .user ((T.cpu k).id + 1) → ∀ w, ¬ Perm.le w Perm.ro →
-        ¬ st.cache c p (.frame (pg (T.cpu k).id 0)) w := by
+      (st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.ro ∨
+       st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.none) ∧
+      (∀ c p, st.ownerOf (st.cr3 c) p = .user ((T.cpu k).id + 1) →
+        ∀ w, ¬ Perm.le w (st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0)) →
+          ¬ st.cache c p (.frame (pg (T.cpu k).id 0)) w) ∧
+      (st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.none →
+        ∀ c p, st.ownerOf (st.cr3 c) p = .user ((T.cpu k).id + 1) →
+          ∀ w, ¬ st.cache c p (.frame (pg (T.cpu k).id 0)) w) := by
   obtain ⟨st, hst⟩ := reach_creachC (space_tso h).1
   exact ⟨st, hst, narrow_clean_c hst k hp⟩
 

@@ -14,6 +14,7 @@ to ~/.elan/toolchains/<any name>, and symlink its bin/lean and
 bin/lake into ~/.elan/bin, which is where mk/flags.mk looks.
 
     brew install llvm lld qemu          # clang, llvm-objcopy, ld.lld, qemu
+    # Debian/Ubuntu: apt install clang lld llvm qemu-system-x86 python3
     curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
       | sh -s -- -y --no-modify-path --default-toolchain none
     ~/.elan/bin/elan toolchain install $(cat lean-toolchain)

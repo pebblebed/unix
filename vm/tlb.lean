@@ -116,20 +116,34 @@ inductive Owner (Space : Type) where
   | kern : Owner Space
   | user : Space → Owner Space
 
-/-- What a mapping allows beyond reading: writing, executing. -/
+/-- What a mapping allows: writing, executing, and reading at all
+(`r`; an entry with `r` clear keeps its page but allows nothing, the
+model of a present frame behind a not-present word, mprotect's
+PROT_NONE; PLAN.md decision 14). The hardware never caches such an
+entry (`fill` asks `r`), which is what lets a later widening need no
+flush. -/
 structure Perm where
   w : Bool
   x : Bool
+  r : Bool
 
 namespace Perm
 /-- `le a b`: `a` allows nothing `b` does not. -/
-def le (a b : Perm) : Prop := (a.w = true → b.w = true) ∧ (a.x = true → b.x = true)
-theorem le_refl (a : Perm) : le a a := ⟨id, id⟩
+def le (a b : Perm) : Prop :=
+  (a.w = true → b.w = true) ∧ (a.x = true → b.x = true) ∧ (a.r = true → b.r = true)
+theorem le_refl (a : Perm) : le a a := ⟨id, id, id⟩
 theorem le_trans {a b c : Perm} (h1 : le a b) (h2 : le b c) : le a c :=
-  ⟨fun h => h2.1 (h1.1 h), fun h => h2.2 (h1.2 h)⟩
-def ro : Perm := ⟨false, false⟩
-def rw : Perm := ⟨true, false⟩
-def rx : Perm := ⟨false, true⟩
+  ⟨fun h => h2.1 (h1.1 h), fun h => h2.2.1 (h1.2.1 h), fun h => h2.2.2 (h1.2.2 h)⟩
+def none : Perm := ⟨false, false, false⟩
+def ro : Perm := ⟨false, false, true⟩
+def rw : Perm := ⟨true, false, true⟩
+def rx : Perm := ⟨false, true, true⟩
+theorem none_le (a : Perm) : le none a :=
+  ⟨fun h => absurd h (by decide), fun h => absurd h (by decide), fun h => absurd h (by decide)⟩
+/-- A readable permission is not below `none`: the test a narrowing
+to `none` makes every cached pair stale by. -/
+theorem not_le_none {a : Perm} (h : a.r = true) : ¬ le a none := fun hle => by
+  have := hle.2.2 h; simp [none] at this
 end Perm
 
 /-- Ghost status of a page. -/
@@ -530,7 +544,8 @@ end St
 
 inductive Step (st : St Page Space Cpu) : St Page Space Cpu → Prop
   /-- Hardware: a CPU caches any translation it can derive. -/
-  | fill (c : Cpu) (p : Path) (x : Page) (w : Perm) (h : st.derivable c p x) (hw : st.mapsAt x w) :
+  | fill (c : Cpu) (p : Path) (x : Page) (w : Perm) (h : st.derivable c p x) (hw : st.mapsAt x w)
+      (hr : w.r = true) :
       Step st { st with cache := fun c' p' x' w' =>
                   st.cache c' p' x' w' ∨ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
   /-- Hardware: a CPU drops any entry. -/
@@ -669,6 +684,9 @@ structure Inv (st : St Page Space Cpu) : Prop where
   permOK : ∀ c p x w, st.cache c p x w → st.grants x w ∨
     ∃ op, st.ops (st.ownerOf (st.cr3 c) p) = some op ∧ op.covers p ∧
       st.pending (st.ownerOf (st.cr3 c) p) op c
+  /-- Every cached pair is readable: the hardware caches no
+  not-present entry (`fill`). -/
+  cacheR : ∀ c p x w, st.cache c p x w → w.r = true
 
 namespace Inv
 variable {st : St Page Space Cpu} (I : Inv st)
@@ -782,10 +800,10 @@ variable {st : St Page Space Cpu} (I : Inv st)
 include I
 
 theorem inv_fill (c : Cpu) (p : Path) (x : Page) (w : Perm) (h : st.derivable c p x)
-    (hw : st.mapsAt x w) :
+    (hw : st.mapsAt x w) (hr : w.r = true) :
     Inv { st with cache := fun c' p' x' w' =>
                     st.cache c' p' x' w' ∨ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) } := by
-  refine { I with tlbOK := ?_, permOK := ?_ }
+  refine { I with tlbOK := ?_, permOK := ?_, cacheR := ?_ }
   · intro c' p' x' hx
     obtain ⟨w', hx⟩ := hx
     rcases hx with hx | ⟨rfl, rfl, rfl, rfl⟩
@@ -800,16 +818,22 @@ theorem inv_fill (c : Cpu) (p : Path) (x : Page) (w : Perm) (h : st.derivable c 
     · exact I.permOK c' p' x' w' hx
     · obtain ⟨P, j, hm, hpe⟩ := hw
       exact Or.inl ⟨P, j, hm, hpe ▸ Perm.le_refl _⟩
+  · intro c' p' x' w' hx
+    rcases hx with hx | ⟨rfl, rfl, rfl, rfl⟩
+    · exact I.cacheR c' p' x' w' hx
+    · exact hr
 
 theorem inv_evict (c : Cpu) (p : Path) (x : Page) (w : Perm) :
     Inv { st with cache := fun c' p' x' w' =>
                     st.cache c' p' x' w' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) } := by
-  refine { I with tlbOK := ?_, permOK := ?_ }
+  refine { I with tlbOK := ?_, permOK := ?_, cacheR := ?_ }
   · intro c' p' x' hx
     obtain ⟨w', hx, _⟩ := hx
     exact I.tlbOK c' p' x' ⟨w', hx⟩
   · intro c' p' x' w' hx
     exact I.permOK c' p' x' w' hx.1
+  · intro c' p' x' w' hx
+    exact I.cacheR c' p' x' w' hx.1
 
 theorem inv_join (c : Cpu) (S' : Space) (h : st.joined c = none) (hl : st.live S') :
     Inv { st with joined := fun c' => if c' = c then some S' else st.joined c',
@@ -849,7 +873,7 @@ theorem inv_load (c : Cpu) (S' : Space) (h : st.joined c = some S') :
                   joined := fun c' => if c' = c then none else st.joined c',
                   cache := fun c' p x w => st.cache c' p x w ∧ (c' = c → st.isGlobal p),
                   cpuset := fun S c' => st.cpuset S c' ∧ ¬ (c' = c ∧ S = st.cr3 c ∧ S ≠ S') } := by
-  refine { I with tlbOK := ?_, permOK := ?_, member := ?_, joinedOK := ?_, setLive := ?_ }
+  refine { I with tlbOK := ?_, permOK := ?_, member := ?_, joinedOK := ?_, setLive := ?_, cacheR := ?_ }
   · intro c' p x hx
     obtain ⟨w, hx, hg⟩ := hx
     rcases I.tlbOK c' p x ⟨w, hx⟩ with hw | ⟨o, op, ho, hpre, hpend, hdet⟩
@@ -920,6 +944,8 @@ theorem inv_load (c : Cpu) (S' : Space) (h : st.joined c = some S') :
             (st.ownerOf (if c' = c then S' else st.cr3 c') p) op c'
           rw [hcr]
           exact pendingWith_mono _ _ _ _ _ (fun S _ h => ⟨h, fun h' => hc h'.1⟩) hpend
+  · intro c' p x w hx
+    exact I.cacheR c' p x w hx.1
 
 
 theorem inv_map (S : Space) (q : Path) (j : Nat) (P x : Page) (w : Perm)
@@ -949,7 +975,7 @@ theorem inv_map (S : Space) (q : Path) (j : Nat) (P x : Page) (w : Perm)
   have hnotx : ∀ y s, st.status y = s → s ≠ .free → y ≠ x := by
     intro y s hs hne hyx; subst hyx; exact hne (hs ▸ hx)
   refine {
-    tlbOK := ?_, permOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
+    tlbOK := ?_, permOK := ?_, cacheR := I.cacheR, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
     rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
     freeNoParent := ?_, freeEmpty := ?_, uniqParent := ?_, rootNoParent := ?_,
     krootNoParent := ?_, rootInj := I.rootInj, rootNeKroot := I.rootNeKroot,
@@ -1127,7 +1153,7 @@ theorem inv_unmap (S : Space) (q : Path) (j : Nat) (P t : Page) (prev : List Pat
     · rw [ite_eq_left hc] at h; cases h; exact Or.inl ⟨hc, rfl⟩
     · rw [ite_eq_right hc] at h; exact Or.inr ⟨hc, h⟩
   refine {
-    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
+    tlbOK := ?_, cacheR := I.cacheR, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
     rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
     freeNoParent := ?_, freeEmpty := ?_, uniqParent := ?_, rootNoParent := ?_,
     krootNoParent := ?_, rootInj := I.rootInj, rootNeKroot := I.rootNeKroot,
@@ -1377,7 +1403,7 @@ theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
                   ops := fun o' => if o' = o
                     then some { op with phase := .flushing (fun c' => r c' ∧ c' ≠ c) }
                     else st.ops o' } := by
-  refine { I with tlbOK := ?_, opKern := ?_, opUser := ?_, opLive := ?_, permOK := ?_ }
+  refine { I with tlbOK := ?_, opKern := ?_, opUser := ?_, opLive := ?_, permOK := ?_, cacheR := ?_ }
   · intro c' p x hx
     obtain ⟨w, hx, hnt⟩ := hx
     rcases I.tlbOK c' p x ⟨w, hx⟩ with hw' | ⟨o', op', ho', hpre, hpend, hdet⟩
@@ -1444,6 +1470,8 @@ theorem inv_ack (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop) (c : Cpu)
       · refine ⟨op', ?_, hpre, hpend⟩
         show (if st.ownerOf (st.cr3 c') p = o then _ else _) = _
         rw [ite_eq_right hoo]; exact ho'
+  · intro c' p x w hx
+    exact I.cacheR c' p x w hx.1
 
 theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
     (h : st.ops o = some op) (hp : op.phase = .flushing r) (hr : ∀ c, ¬ r c) :
@@ -1468,7 +1496,7 @@ theorem inv_done (o : Owner Space) (op : Op Cpu) (r : Cpu → Prop)
       (if st.status pg = .detached o then none else st.mem pg i) = st.mem pg i :=
     fun pg i hpg => ite_eq_right (hreach_not pg hpg)
   refine {
-    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
+    tlbOK := ?_, cacheR := I.cacheR, member := I.member, joinedOK := I.joinedOK, setLive := I.setLive,
     rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
     freeNoParent := ?_, freeEmpty := ?_, uniqParent := ?_, rootNoParent := ?_,
     krootNoParent := ?_, rootInj := I.rootInj, rootNeKroot := I.rootNeKroot,
@@ -1602,7 +1630,7 @@ theorem inv_create (S : Space) (x : Page) (hl : ¬ st.live S) (hx : st.status x 
     intro S' p hne
     cases p <;> simp [St.walk, St.base, hroot' S' hne]
   refine {
-    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := ?_,
+    tlbOK := ?_, cacheR := I.cacheR, member := I.member, joinedOK := I.joinedOK, setLive := ?_,
     rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
     freeNoParent := ?_, freeEmpty := ?_, uniqParent := I.uniqParent, rootNoParent := ?_,
     krootNoParent := I.krootNoParent, rootInj := ?_, rootNeKroot := ?_,
@@ -1761,7 +1789,7 @@ theorem inv_destroy (S : Space) (hl : st.live S) (hc : ∀ c, ¬ st.cpuset S c)
       (if inSub st.mem t pg then none else st.mem pg i) = st.mem pg i :=
     fun pg i h => ite_eq_right h
   refine {
-    tlbOK := ?_, member := I.member, joinedOK := I.joinedOK, setLive := ?_,
+    tlbOK := ?_, cacheR := I.cacheR, member := I.member, joinedOK := I.joinedOK, setLive := ?_,
     rootReach := ?_, krootReach := ?_, childReach := ?_, childDet := ?_, parentDet := ?_,
     freeNoParent := ?_, freeEmpty := ?_, uniqParent := ?_, rootNoParent := ?_,
     krootNoParent := ?_, rootInj := ?_, rootNeKroot := ?_,
@@ -1990,7 +2018,7 @@ end Preservation
 
 theorem inv_step {st st' : St Page Space Cpu} (h : Step st st') (I : Inv st) : Inv st' := by
   cases h with
-  | fill c p x w hd hw => exact inv_fill I c p x w hd hw
+  | fill c p x w hd hw hr => exact inv_fill I c p x w hd hw hr
   | evict c p x w => exact inv_evict I c p x w
   | join c S' hj hl => exact inv_join I c S' hj hl
   | load c S' hj => exact inv_load I c S' hj

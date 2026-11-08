@@ -74,6 +74,16 @@ int main(int argc, char **argv, char **envp)
     line("the page kept its byte", rv[4096] == 'g');
     line("mprotect back to writable", mprotect(rv + 4096, 4096, PROT_READ | PROT_WRITE));
     line("a store after widening", st_store_faults(rv + 4096));
+    line("mprotect to PROT_NONE", mprotect(rv + 2 * 4096, 4096, PROT_NONE));
+    rv[4096] = 'k';                                  /* the neighbour is untouched */
+    line("a store to a kept page", st_store_faults(rv + 2 * 4096));
+    line("the neighbour still writable", rv[4096] == 'k');
+    line("mprotect back from PROT_NONE", mprotect(rv + 2 * 4096, 4096, PROT_READ | PROT_WRITE));
+    line("the kept page kept its contents", rv[2 * 4096] == 0 && rv[2 * 4096 + 7] == 0);
+    rv[2 * 4096 + 7] = 'z';
+    line("mprotect to PROT_NONE again", mprotect(rv + 2 * 4096, 4096, PROT_NONE));
+    line("mprotect back to read-only", mprotect(rv + 2 * 4096, 4096, PROT_READ));
+    line("the byte survived the round trip", rv[2 * 4096 + 7] == 'z');
     line("mprotect of a hole", mprotect((void *)0x10000000, 4096, PROT_READ));  /* never mapped on either */
     line("mprotect unaligned", mprotect(rv + 1, 4096, PROT_READ));
     line("mprotect of length 0", mprotect(rv, 0, PROT_READ));

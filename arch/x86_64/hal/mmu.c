@@ -170,7 +170,7 @@ static void free_below(pte_t *table, unsigned level)
 {
     for (unsigned i = 0; i < PT_ENTRIES; i++) {
         pte_t v = table[i];
-        if (!(v & PTE_P))
+        if (!(v & (level == 0 ? PTE_MAPPED : PTE_P)))   /* a kept leaf has a frame to free */
             continue;
         struct frame *f = frame_at((v & PTE_ADDR) >> FRAME_SHIFT);
         if (level > 0 && !(v & PTE_PS)) {
@@ -202,7 +202,7 @@ static void walk_below(pte_t *table, unsigned level, uintptr_t base,
 {
     for (unsigned i = 0; i < PT_ENTRIES; i++) {
         pte_t v = pte_read(&table[i]);
-        if (!(v & PTE_P))
+        if (!(v & (level == 0 ? PTE_MAPPED : PTE_P)))   /* a kept leaf is a mapping */
             continue;
         uintptr_t va = base + ((uintptr_t)i << PAGE_LEVEL_SHIFT(level));
         if (level > 0 && !(v & PTE_PS))

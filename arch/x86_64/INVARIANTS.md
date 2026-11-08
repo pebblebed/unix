@@ -296,13 +296,20 @@ establishes is taken as an axiom by everything that runs after it.
   vm/space_prims.h, the trusted parts of a space's user half whose
     protocol is the emitted vm/space_vm.c. space_word(f, prot) is
     frame_phys(f) | P | US with RW for SPACE_PROT_W and NX unless
-    SPACE_PROT_X (both at once panics: W^X), and space_frame(x) is
-    the frame of (x & PTE_ADDR): inverses on present entries, so the
-    model's identification of a present word with its frame holds.
-    space_prot(x) is the code of a present word, (RW ? W : 0) |
-    (NX ? 0 : X), the same bits as space_lookup's. The model carries
+    SPACE_PROT_X (both at once panics: W^X), or for SPACE_PROT_NONE
+    frame_phys(f) | KEPT with P clear (PTE_KEPT, bit 9, a bit the
+    walker ignores: the page is kept with no access, and the walker,
+    seeing P clear, caches nothing for it and faults with the
+    not-present code, which proc/signal.c turns into SEGV_ACCERR by
+    asking the space), and space_frame(x) is the frame of (x &
+    PTE_ADDR): inverses on mapped entries (P or KEPT set), so the
+    model's identification of a mapped word with its frame holds.
+    space_prot(x) is the code of a mapped word, NONE when P is clear,
+    else (RW ? W : 0) | (NX ? 0 : X), the same bits as space_lookup's;
+    mmu_user_free and mmu_user_walk treat a leaf with KEPT as a
+    mapping (its frame is freed, forked, counted). The model carries
     a permission per word (tlb.lean's `Perm`: writable, executable,
-    readable always) as the entry's second half: the frame half is
+    readable) as the entry's second half: the frame half is
     the model's `pte` word and the permission half its `prm` word,
     one word in the machine, so the emitted store of `e[0]` is a
     store of `prm` when the frame is unchanged (space_protect) and of
@@ -312,10 +319,12 @@ establishes is taken as an axiom by everything that runs after it.
     space_word makes for prot, a write iff RW and a fetch iff not NX,
     is permOfProt prot), protOfWord_wordOf (space_prot inverts it),
     le_iff and takes_right_iff (for the codes space_word accepts,
-    `old != SPACE_PROT_R && old != prot` is exactly "the change
-    takes a right away", the test of space_protect) and wx (no
-    accepted code is both writable and executable); what is assumed
-    is the reading of the bits, P, US, RW and NX as mmu.h defines
+    `old != prot && old != NONE && (old != R || prot == NONE)` is
+    exactly "the change takes a right away", the test of
+    space_protect), floor_le (its first store, NONE or read-only, is
+    a narrowing) and wx (no accepted code is both writable and
+    executable); what is assumed is the reading of the bits, P, US,
+    RW, KEPT and NX as mmu.h defines
     them and the walker as the architecture does, and that a frame's
     address has bits 0 to 11 and 63 clear (frame_phys). A rewrite
     of the permission of a present entry is one aligned 64-bit

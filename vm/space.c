@@ -67,9 +67,9 @@ struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot)
     adaptive_acquire(&S->lock);
     pte_t x = pte_read(mmu_upte(S, va));
     adaptive_release(&S->lock);
-    if ((x & PTE_P) == 0)
+    if ((x & PTE_MAPPED) == 0)
         return FRAME_NONE;
-    *prot = ((x & PTE_RW) ? SPACE_PROT_W : 0) | ((x & PTE_NX) ? 0 : SPACE_PROT_X);
+    *prot = space_prot(x);
     return space_frame(x);
 }
 
@@ -89,8 +89,7 @@ static void fork_page(uintptr_t va, pte_t x, void *arg)
         return;
     }
     memcpy(frame_virt(f), frame_virt(space_frame(x)), FRAME_SIZE);
-    uint64_t prot = ((x & PTE_RW) ? SPACE_PROT_W : 0) | ((x & PTE_NX) ? 0 : SPACE_PROT_X);
-    space_map(w->to, va, f, prot);
+    space_map(w->to, va, f, space_prot(x));              /* a kept page is copied kept */
 }
 
 struct space *space_fork(struct space *S)

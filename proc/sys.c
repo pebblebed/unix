@@ -454,10 +454,12 @@ static bool reserve_cut(struct proc *p, uint64_t a, uint64_t b)
     return true;
 }
 
-bool proc_mm_reserved(struct proc *p, uint64_t addr)
+bool proc_mm_noaccess(struct proc *p, uint64_t addr)
 {
     adaptive_acquire(&p->mm_lock);
-    bool r = reserve_find(p, addr) < p->nreserve;
+    uint64_t prot;
+    bool r = reserve_find(p, addr) < p->nreserve ||
+             space_lookup(p->space, addr & ~(uint64_t)(PAGE_SIZE - 1), &prot) != FRAME_NONE;
     adaptive_release(&p->mm_lock);
     return r;
 }
@@ -501,6 +503,8 @@ uint64_t sys_brk(uint64_t addr)
 /* The space's permission for a PROT_ value that is not PROT_NONE. */
 static uint64_t space_prot_of(uint64_t prot)
 {
+    if (prot == PROT_NONE)
+        return SPACE_PROT_NONE;
     return (prot & PROT_WRITE) ? SPACE_PROT_W : (prot & PROT_EXEC) ? SPACE_PROT_X : SPACE_PROT_R;
 }
 
@@ -560,10 +564,10 @@ uint64_t sys_munmap(uint64_t addr, uint64_t len)
  * or reserved (ENOMEM otherwise, nothing changed); W+X is EPERM as
  * mmap's is. A reserved page given a permission gets a zeroed frame
  * and leaves the reservation; a mapped page's permission is changed
- * by space_protect, which flushes when a right goes (vm/space.h).
- * PROT_NONE on a mapped page is EINVAL until the model has a
- * present bit (PLAN.md, decision 14). A failure of frames part way
- * leaves the pages so far changed, as Linux does. */
+ * by space_protect, which flushes when a right goes (vm/space.h);
+ * PROT_NONE on a mapped page keeps the frame and its contents with
+ * no access (SPACE_PROT_NONE; PLAN.md, decision 14). A failure of
+ * frames part way leaves the pages so far changed, as Linux does. */
 uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
 {
     if ((addr & (PAGE_SIZE - 1)) != 0 || (prot & ~(uint64_t)(PROT_READ | PROT_WRITE | PROT_EXEC)) != 0)
@@ -579,23 +583,20 @@ uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
         return ERR(EPERM);
     uint64_t end = addr + page_up(len), ret = 0, cur;
     for (uint64_t va = addr; va < end; va += PAGE_SIZE) {
-        if (space_lookup(p->space, va, &cur) != FRAME_NONE) {
-            if (prot == PROT_NONE) {
-                ret = ERR(EINVAL);
-                goto out;
-            }
-        } else if (reserve_find(p, va) == p->nreserve) {
+        if (space_lookup(p->space, va, &cur) == FRAME_NONE && reserve_find(p, va) == p->nreserve) {
             ret = ERR(ENOMEM);
             goto out;
         }
     }
-    if (prot == PROT_NONE)
-        goto out;                                    /* reserved pages stay reserved */
     uint64_t sp = space_prot_of(prot);
     for (uint64_t va = addr; va < end; ) {
         if (space_lookup(p->space, va, &cur) != FRAME_NONE) {
             if (cur != sp)
                 space_protect(p->space, va, sp);
+            va += PAGE_SIZE;
+            continue;
+        }
+        if (prot == PROT_NONE) {                     /* a reserved page stays reserved */
             va += PAGE_SIZE;
             continue;
         }

@@ -172,7 +172,7 @@ bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t tra
     adaptive_release(&proc_lock);
     if (!handled)
         return false;                                /* the caller ends the group with it */
-    int32_t code = sig == SIGSEGV ? ((error & 1) || proc_mm_reserved(p, addr) ? SEGV_ACCERR : SEGV_MAPERR) : 0;
+    int32_t code = sig == SIGSEGV ? ((error & 1) || proc_mm_noaccess(p, addr) ? SEGV_ACCERR : SEGV_MAPERR) : 0;
     return enter_handler(t, f, sig, &a, code, addr, error, trapno);
 }
 

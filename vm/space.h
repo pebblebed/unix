@@ -34,11 +34,15 @@ struct space {
     struct space_op op;         /* the in-flight record of the user half's one batch */
 };
 
-/* What a mapping permits, beyond reading: space_map's prot. A page
- * is writable or executable or neither, never both (W^X). */
-#define SPACE_PROT_R 0
-#define SPACE_PROT_W 1
-#define SPACE_PROT_X 2
+/* What a mapping permits: space_map's and space_protect's prot. A
+ * page is readable and writable or executable or neither, never both
+ * (W^X), or kept with no access at all (SPACE_PROT_NONE: the frame
+ * stays, the entry has P clear and PTE_KEPT set; a change to it is a
+ * narrowing, from it a widening; PLAN.md decision 14). */
+#define SPACE_PROT_R    0
+#define SPACE_PROT_W    1
+#define SPACE_PROT_X    2
+#define SPACE_PROT_NONE 4
 
 /* The user half's mappings and the destroy: emitted from
  * vm/space.lean (space_vm.c). space_map writes the entry of an

@@ -124,11 +124,12 @@ two worktrees are merged (2026-11-06: space_protect, and DRF
 applied to the turnstile and kva), and DRF is applied to the space
 program too (2026-11-06, vm/space_tso.lean), closing item 9's TSO
 thread but for the walker. Decision 13, musl's own runtime and
-nothing more, is in (2026-11-06) but for the present bit of
-decision 14: mprotect, the one timed interruptible sleep (15),
-futexes (12), threads as pthread_create makes them, tkill and
-tgkill, and musl's pthreads agree with Linux (user/t_thread.c).
-Next the present bit, then item 13. In parallel, one agent at a
+nothing more, is in (2026-11-06): mprotect, the one timed
+interruptible sleep (15), futexes (12), threads as pthread_create
+makes them, tkill and tgkill, and musl's pthreads agree with Linux
+(user/t_thread.c); the present bit of decision 14 followed
+(2026-11-07: Perm.none in tlb.lean, PROT_NONE keeping the page).
+Next item 13. In parallel, one agent at a
 time (HACKING.md, "Memory"): 7b, once its route is chosen.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -862,13 +863,19 @@ software bit says the frame is kept, so unmap and destroy free it
 as any other and a fault on it is SEGV_ACCERR; a word with P clear
 and the bit clear is unmapped as today, and mmap's PROT_NONE stays
 a reservation with no frames (a change from it to anything gives
-zeroed frames). Sequencing: mprotect lands first over the Perm of
-today (a reservation made accessible, and changes among
-read-only, writable and executable over space_protect), with
-PROT_NONE on populated pages EINVAL only until the present bit is
-in; that is the next vm step after the worktree applying DRF to
-space.lean merges, since it touches tlb.lean and everything over
-it. Rejected: EINVAL as the answer (a guard made by mprotect, a
+zeroed frames). IN (2026-11-07): tlb.lean's Perm has `r`, `fill`
+asks it, the invariant's `cacheR` says every cached pair is
+readable, `Perm.none` and `none_le`; space_prot.lean has the fourth
+code (`Code`, `floor_le`, `r_iff`, the encoding with PTE_KEPT) and
+`takes_right_iff` is now exactly `¬ le old prot` on the four codes;
+space.lean's protect stores NONE or read-only first
+(`prot - prot % 4`, the same instruction count, so no pc moved) and
+its invariant carries the codes (`pProt`, `pPrm0`, `pOld0`);
+space_sim's `narrow_clean_c` says read-only or none and, for none,
+no pair at all; space_tso.lean restates it; the HAL's walkers treat
+a kept leaf as a mapping. t_abi agrees with Linux on 89 lines, the
+eight new ones a PROT_NONE round trip that keeps a byte, faults
+ACCERR and leaves the neighbour writable. Rejected: EINVAL as the answer (a guard made by mprotect, a
 collector's barrier and every program that reserves then
 protects would be cheated), and unmapping with the frames
 remembered on the mapping (copy-on-write's machinery, out of
@@ -1540,9 +1547,10 @@ needs them.
       and signal, a timed wait that times out, raise in a thread,
       cancellation at a cancellation point, a detached thread that
       unmaps its own stack; ten lines agree with Linux on the first
-      run. Decision 13 is done but for the present bit (14), which
-      follows the space DRF merge; then the shell's calls with item
-      13. Owed from this step: the sleep queue emitted from Lean
+      run. 2026-11-07, the present bit (decision 14): Perm gains
+      `r`, PROT_NONE keeps the page behind a not-present word,
+      t_abi agrees on 89 lines. Decision 13 is done; next the
+      shell's calls with item 13. Owed from this step: the sleep queue emitted from Lean
       with its no-lost-wakeup theorem (decisions 12 and 15), the
       kick's fenced store-load pair in the TSO model, the walker of
       the thread list, and FUTEX_WAIT with an absolute clock.

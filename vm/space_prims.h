@@ -8,13 +8,17 @@
 #include "memory_management/page_alloc/frame.h"
 #include "lib/panic.h"
 
-/* A present user page with prot's permissions (space.h): readable
- * always, writable with SPACE_PROT_W, executable with SPACE_PROT_X,
- * never both. space_frame is its inverse on present entries. */
+/* A user page with prot's permissions (space.h): readable, writable
+ * with SPACE_PROT_W, executable with SPACE_PROT_X, never both; or,
+ * with SPACE_PROT_NONE, kept with no access: P clear, PTE_KEPT set,
+ * the frame named (vm/space_prot.lean, wordOf). space_frame is its
+ * inverse on mapped entries. */
 static inline pte_t space_word(struct frame *f, uint64_t prot)
 {
     if ((prot & SPACE_PROT_W) && (prot & SPACE_PROT_X))
         panic("space_map: a page is writable or executable, not both");
+    if (prot & SPACE_PROT_NONE)
+        return frame_phys(f) | PTE_KEPT;
     pte_t w = frame_phys(f) | PTE_P | PTE_US;
     if (prot & SPACE_PROT_W)
         w |= PTE_RW;
@@ -23,13 +27,15 @@ static inline pte_t space_word(struct frame *f, uint64_t prot)
     return w;
 }
 
-/* The permission code of a present user entry, space_word's inverse
- * on the codes it accepts: the entry's RW bit is SPACE_PROT_W and a
- * clear NX bit is SPACE_PROT_X (vm/space_prot.lean, protOfWord_wordOf;
- * the same bits as space_lookup's). The model reads the code as a
- * Perm by permOfProt (permOfWord_wordOf). */
+/* The permission code of a mapped user entry, space_word's inverse on
+ * the codes it accepts: P clear is SPACE_PROT_NONE; else the entry's
+ * RW bit is SPACE_PROT_W and a clear NX bit is SPACE_PROT_X
+ * (vm/space_prot.lean, protOfWord_wordOf; space_lookup uses it). The
+ * model reads the code as a Perm by permOfProt (permOfWord_wordOf). */
 static inline uint64_t space_prot(pte_t x)
 {
+    if (!(x & PTE_P))
+        return SPACE_PROT_NONE;
     return ((x & PTE_RW) ? SPACE_PROT_W : 0) | ((x & PTE_NX) ? 0 : SPACE_PROT_X);
 }
 

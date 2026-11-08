@@ -41,9 +41,10 @@ bodies):
                        right goes; W+X is EPERM where Linux allows
                        it (W^X is kept at the ABI, the one
                        deliberate divergence of this call);
-                       PROT_NONE on a mapped page is EINVAL until
-                       the model has a present bit (PLAN.md,
-                       decision 14)
+                       PROT_NONE on a mapped page keeps the frame
+                       and its contents behind a not-present word,
+                       a fault on it SEGV_ACCERR, and a later change
+                       gives them back (PLAN.md, decision 14)
     munmap        11   whatever is mapped in the range, and the
                        reservations trimmed
     brk           12   a heap of at most USER_BRK_MAX bytes above the

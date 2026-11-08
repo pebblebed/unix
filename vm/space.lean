@@ -216,8 +216,15 @@ def destroy (acq rel : Stmt) : Stmt :=
 
 /-- `SPACE_PROT_R`: the model's code for a read-only page. The codes
 are the HAL's `SPACE_PROT_*` (space.h): 0 read-only, 1 writable, 2
-executable; `permOfProt` reads them as `Perm` (vm/space_prot.lean). -/
+executable, 4 kept with no access (`SPACE_PROT_NONE`, the present bit
+clear and the frame kept; PLAN.md decision 14); `permOfProt` reads
+them as `Perm` (vm/space_prot.lean). -/
 def rNONE : Expr := .sym "SPACE_PROT_R" 0
+def pNONE : Expr := .sym "SPACE_PROT_NONE" 4
+/-- The permission the narrowing stores first: `SPACE_PROT_NONE` when
+that is the target, read-only otherwise; `prot - prot % 4` on the
+codes, `prot & SPACE_PROT_NONE` in the C. -/
+def floorProt : Expr := .sub (.var "prot") (.mod (.var "prot") (.lit 4))
 
 /-- The narrowing half of `space_protect`: the page goes to read-only
 by a store of the entry's word (the model's `prm` word is the word's
@@ -225,12 +232,12 @@ permission half, the frame half staying), then the batch protocol:
 fence, the cross-call over the space's set, and `done` (the ghost
 `pdone`, the record not being needed since nothing is detached). -/
 def narrowing : Stmt :=
-  .seq (.call "word = space_word(f, SPACE_PROT_R)" (.assign "word" rNONE))
+  .seq (.call "word = space_word(f, prot & SPACE_PROT_NONE)" (.assign "word" floorProt))
   (.seq (.store (prmOf (.var "e")) (.var "word"))
   (.seq (.call "tlb_unmap_fence()" .fence)
   (.seq (.prim "space_flush_one")
   (.seq (.ghost (.assign "pdone" (.lit 1)))
-        (.assign "old" rNONE)))))
+        (.assign "old" floorProt)))))
 
 /-- The widening half: a store of the entry's word with the larger
 permission; no flush. -/
@@ -240,10 +247,12 @@ def widening : Stmt :=
 
 /-- `space_protect(S, va, prot)`: change the permission of the mapped
 page `va` of `S` to `prot`, under the space's lock. A change that takes
-a right away (`old` is neither read-only nor `prot`, so it has a right
-`prot` lacks: W and X are never both) narrows first, to read-only,
-under the unmap protocol over the space's set; the widening then needs
-no flush. A change that only gives rights is the widening alone. -/
+a right away (`¬ Perm.le old prot` on the codes, vm/space_prot.lean's
+`takes_right_iff`: `old` is not `prot` and not NONE, and is not
+read-only unless `prot` is NONE) narrows first, to NONE or to
+read-only, under the unmap protocol over the space's set; the widening
+then needs no flush. A change that only gives rights is the widening
+alone. -/
 def protect (acq rel : Stmt) : Stmt :=
   .seq lockCall
   (.seq (acquireCall acq)
@@ -253,7 +262,9 @@ def protect (acq rel : Stmt) : Stmt :=
           (.prim "space_bad_protect")
           (.seq (.call "f = space_frame(x)" (.assign "f" (.var "x")))
           (.seq (.call "old = space_prot(x)" (.load "old" (prmOf (.var "e"))))
-          (.seq (.ite (.and (.ne (.var "old") rNONE) (.ne (.var "old") (.var "prot"))) narrowing .skip)
+          (.seq (.ite (.and (.and (.ne (.var "old") (.var "prot")) (.ne (.var "old") pNONE))
+                            (.or (.ne (.var "old") rNONE) (.eq (.var "prot") pNONE)))
+                   narrowing .skip)
                 (.ite (.ne (.var "old") (.var "prot")) widening .skip)))))
         (releaseCall rel)))))
 
@@ -290,12 +301,12 @@ def dispatch (acq rel : Stmt) : Stmt :=
 
 /-- After each round, while the space exists and its run is mapped, at
 random: protect the run's first page with a permission chosen below
-three (read-only, writable, executable; the fourth choice does
-nothing). -/
+five but three (read-only, writable, executable, none; the choice 3,
+W and X, does nothing). -/
 def protectHarness (acq rel : Stmt) : Stmt :=
   .ite (.and (.eq (.var "dead") (.lit 0)) (.eq (.var "held") (.lit 0)))
-    (.seq (.choose "pr" (.lit 4))
-    (.ite (.lt (.var "pr") (.lit 3))
+    (.seq (.choose "pr" (.lit 5))
+    (.ite (.ne (.var "pr") (.lit 3))
       (.seq (.assign "va" (.var "run"))
       (.seq (.assign "prot" (.var "pr"))
             (.call "space_protect(S, va, prot)" (protect acq rel))))
@@ -424,8 +435,8 @@ theorem progA_eq : progA =
       .prim "space_root_free",   -- 96
       .jmp 98,   -- 97
       .br (.and (.eq (.var "dead") (.lit 0)) (.eq (.var "held") (.lit 0))) 134,   -- 98
-      .choose "pr" (.lit 4),   -- 99
-      .br (.lt (.var "pr") (.lit 3)) 133,   -- 100
+      .choose "pr" (.lit 5),   -- 99
+      .br (.ne (.var "pr") (.lit 3)) 133,   -- 100
       .assign "va" (.var "run"),   -- 101
       .assign "prot" (.var "pr"),   -- 102
       .assign "l" (.var "S"),   -- 103
@@ -444,13 +455,14 @@ theorem progA_eq : progA =
       .jmp 131,   -- 116
       .assign "f" (.var "x"),   -- 117
       .load "old" (Ref.at "prm" (.var "e")),   -- 118
-      .br (.and (.ne (.var "old") (.sym "SPACE_PROT_R" 0)) (.ne (.var "old") (.var "prot"))) 127,   -- 119
-      .assign "word" (.sym "SPACE_PROT_R" 0),   -- 120
+      .br (.and (.and (.ne (.var "old") (.var "prot")) (.ne (.var "old") (.sym "SPACE_PROT_NONE" 4)))
+               (.or (.ne (.var "old") (.sym "SPACE_PROT_R" 0)) (.eq (.var "prot") (.sym "SPACE_PROT_NONE" 4)))) 127,   -- 119
+      .assign "word" (.sub (.var "prot") (.mod (.var "prot") (.lit 4))),   -- 120
       .store (Ref.at "prm" (.var "e")) (.var "word"),   -- 121
       .fence,   -- 122
       .prim "space_flush_one",   -- 123
       .assign "pdone" (.lit 1),   -- 124
-      .assign "old" (.sym "SPACE_PROT_R" 0),   -- 125
+      .assign "old" (.sub (.var "prot") (.mod (.var "prot") (.lit 4))),   -- 125
       .jmp 127,   -- 126
       .br (.ne (.var "old") (.var "prot")) 131,   -- 127
       .assign "word" (.var "prot"),   -- 128
@@ -658,13 +670,18 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   pVa : (102 ≤ c.pc ∧ c.pc ≤ 131) → c.l "va" = pg c.id 0
   pE : (113 ≤ c.pc ∧ c.pc ≤ 131) → c.l "e" = pg c.id 0
   pX : (114 ≤ c.pc ∧ c.pc ≤ 131) → c.l "x" = pg c.id 0
+  pPr5 : (100 ≤ c.pc ∧ c.pc ≤ 102) → c.l "pr" < 5
+  pPr : (101 ≤ c.pc ∧ c.pc ≤ 102) → c.l "pr" ≠ 3
+  pProt : (103 ≤ c.pc ∧ c.pc ≤ 131) → c.l "prot" < 5 ∧ c.l "prot" ≠ 3
+  pPrm0 : g "prm" (pg c.id 0) < 5 ∧ g "prm" (pg c.id 0) ≠ 3
+  pOld0 : (120 ≤ c.pc ∧ c.pc ≤ 121) → c.l "old" ≠ 4
   pOld1 : (119 ≤ c.pc ∧ c.pc ≤ 121) → g "prm" (pg c.id 0) = c.l "old"
-  pOld2 : (122 ≤ c.pc ∧ c.pc ≤ 125) → g "prm" (pg c.id 0) = 0
+  pOld2 : (122 ≤ c.pc ∧ c.pc ≤ 125) → g "prm" (pg c.id 0) = c.l "prot" - c.l "prot" % 4
   pOld3 : (126 ≤ c.pc ∧ c.pc ≤ 129) → g "prm" (pg c.id 0) = c.l "old"
-  pOld4 : c.pc = 126 → c.l "old" = 0
-  pOld5 : c.pc = 127 → c.l "old" = 0 ∨ c.l "old" = c.l "prot"
-  pOld6 : (c.pc = 128 ∨ c.pc = 129) → c.l "old" = 0
-  pWord1 : c.pc = 121 → c.l "word" = 0
+  pOld4 : c.pc = 126 → c.l "old" = c.l "prot" - c.l "prot" % 4
+  pOld5 : c.pc = 127 → c.l "old" = 4 ∨ c.l "old" = c.l "prot" ∨ (c.l "old" = 0 ∧ c.l "prot" ≠ 4)
+  pOld6 : (c.pc = 128 ∨ c.pc = 129) → c.l "old" = 4 ∨ (c.l "old" = 0 ∧ c.l "prot" ≠ 4)
+  pWord1 : c.pc = 121 → c.l "word" = c.l "prot" - c.l "prot" % 4
   pWord2 : c.pc = 129 → c.l "word" = c.l "prot"
 
 structure Inv (s : Sys n) : Prop where
@@ -778,6 +795,11 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   pVa := h.pVa
   pE := h.pE
   pX := h.pX
+  pPr5 := h.pPr5
+  pPr := h.pPr
+  pProt := h.pProt
+  pPrm0 := by rw [hprm 0 (by omega)]; exact h.pPrm0
+  pOld0 := h.pOld0
   pOld1 := fun hp => by rw [hprm 0 (by omega)]; exact h.pOld1 hp
   pOld2 := fun hp => by rw [hprm 0 (by omega)]; exact h.pOld2 hp
   pOld3 := fun hp => by rw [hprm 0 (by omega)]; exact h.pOld3 hp
@@ -817,6 +839,12 @@ theorem Inv.local (k : Fin n) (c' : Cpu) (g' : Store) (h : Inv s)
 
 /-! ## Closers -/
 
+/-- A chosen value is below its bound. -/
+theorem choose_lt (v n : Nat) (h : 0 < n) : (if v < n then v else 0) < n := by
+  by_cases hv : v < n
+  · rw [ite_eq_left hv]; exact hv
+  · rw [ite_eq_right hv]; exact h
+
 set_option hygiene false in
 /-- `k`'s CpuOK at a plain pc: the ranges by arithmetic, the page
 predicates from its old clauses, the rest from the instruction. -/
@@ -827,7 +855,7 @@ macro "sp_ok " hp:ident : tactic =>
                    kmapHeld, kmapI, kmapI4, kmapI32, kmapLo, kmapHi, kmapLo', kmapHi', kmapVa, kmapF, kmapE, kmapX, kmapW,
                    kunHeld0, kunVa, kunN, kunI, kunI4, kunIEnd, kunLo, kunHi, kunLo', kunHi', kunAll, kunRec, kunRec',
                    kunOpn, kunOpn', kunChain, kunChain', kunHead0, kunHead, kunHead', kunE, kunX, kunF,
-                   kdead2, kpLive, kpVa, kpE, kpX, kpOld1, kpOld2, kpOld3, kpOld4, kpOld5, kpOld6, kpWord1, kpWord2⟩ := hk
+                   kdead2, kpLive, kpVa, kpE, kpX, kpPr5, kpPr, kpProt, kpPrm0, kpOld0, kpOld1, kpOld2, kpOld3, kpOld4, kpOld5, kpOld6, kpWord1, kpWord2⟩ := hk
              constructor <;> (try intro hh) <;> (try intro hh2) <;> (try intro hh3) <;> (try intro hh4) <;>
                simp only [$hp:ident, holdsL, inOp, upd_apply, Store.set_other, Store.set_def, String.reduceEq, ↓reduceIte,
                           ite_true, ite_false, true_and, and_true, false_and, and_false, false_or, or_false,
@@ -837,6 +865,7 @@ macro "sp_ok " hp:ident : tactic =>
                           Nat.add_sub_cancel] at * <;>
                first | omega | assumption | apply mappedBelow_zero | apply clearedBelow_zero | apply recBelow_zero
                      | apply chainBelow_zero | (apply clearedFrom_four; omega) | (apply mappedFrom_four; omega)
+                     | (apply choose_lt; omega)
                      | (apply kownM; omega) | (apply kownC; omega)))
 
 set_option hygiene false in
@@ -866,6 +895,24 @@ macro "sp_branch2 " hp:ident hc:ident hc2:ident : tactic =>
              simp only [$hc:ident, $hc2:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
                         Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true, Nat.lt_irrefl]
+             sp_close $hp))
+
+set_option hygiene false in
+macro "sp_branch3 " hp:ident hc:ident hc2:ident hc3:ident : tactic =>
+  `(tactic| (step_simp $hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
+             simp only [$hc:ident, $hc2:ident, $hc3:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
+                        Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
+                        Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true, Nat.lt_irrefl,
+                        or_true, true_or, or_false, false_or]
+             sp_close $hp))
+
+set_option hygiene false in
+macro "sp_branch4 " hp:ident hc:ident hc2:ident hc3:ident hc4:ident : tactic =>
+  `(tactic| (step_simp $hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
+             simp only [$hc:ident, $hc2:ident, $hc3:ident, $hc4:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
+                        Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
+                        Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true, Nat.lt_irrefl,
+                        or_true, true_or, or_false, false_or]
              sp_close $hp))
 
 /-! ## The special steps -/
@@ -1206,6 +1253,7 @@ theorem Inv.loadOld (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 118) 
   simp only [he]
   sp_close hp
 
+set_option maxHeartbeats 4000000 in
 /-- pcs 121 and 129, the store of the entry's permission word: the
 narrowing's and the widening's. It writes this CPU's own first page's
 `prm` and nothing else the invariant reads but through `pOld*`. -/
@@ -1417,7 +1465,7 @@ theorem inv_step_f (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 98 ≤ (
     · sp_branch hp hc
     · sp_branch hp hc
   · sp_local hp   -- pc 99
-  · by_cases hc : (s.cpu k).l "pr" < 3   -- pc 100
+  · by_cases hc : (s.cpu k).l "pr" = 3   -- pc 100
     · sp_branch hp hc
     · sp_branch hp hc
   · sp_local hp   -- pc 101
@@ -1442,11 +1490,15 @@ theorem inv_step_f (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 98 ≤ (
   · exact absurd hp hk.dead2.2.2   -- pc 116
   · sp_local hp   -- pc 117
   · exact Inv.loadOld k v h hp   -- pc 118
-  · by_cases hc : (s.cpu k).l "old" = 0   -- pc 119
+  · by_cases hc : (s.cpu k).l "old" = (s.cpu k).l "prot"   -- pc 119
     · sp_branch hp hc
-    · by_cases hc2 : (s.cpu k).l "old" = (s.cpu k).l "prot"
+    · by_cases hc2 : (s.cpu k).l "old" = 4
       · sp_branch2 hp hc hc2
-      · sp_branch2 hp hc hc2
+      · by_cases hc3 : (s.cpu k).l "old" = 0
+        · by_cases hc4 : (s.cpu k).l "prot" = 4
+          · sp_branch4 hp hc hc2 hc3 hc4
+          · sp_branch4 hp hc hc2 hc3 hc4
+        · sp_branch3 hp hc hc2 hc3
   · sp_local hp   -- pc 120
   · exact Inv.storePrm k v h (Or.inl hp)   -- pc 121
   · sp_local hp   -- pc 122

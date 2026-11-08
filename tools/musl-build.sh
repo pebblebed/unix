@@ -4,11 +4,13 @@
 # a private prefix: the libc the differential tests link against
 # (syscall/ABI.md). Usage: tools/musl-build.sh [srcdir] [prefix]
 # Default: ~/src/musl-src/musl and ~/src/musl-src/prefix. Needs git,
-# clang and llvm-ar from Homebrew's llvm (HACKING.md).
+# clang, llvm-ar and llvm-ranlib: Homebrew's keg-only llvm where it is
+# installed, otherwise whatever PATH finds (HACKING.md).
 set -eu
 src=${1:-$HOME/src/musl-src/musl}
 prefix=${2:-$HOME/src/musl-src/prefix}
 llvm=/opt/homebrew/opt/llvm/bin
+[ -x "$llvm/clang" ] || llvm=$(dirname "$(command -v clang)")
 if [ ! -d "$src" ]; then
     mkdir -p "$(dirname "$src")"
     git clone -q --depth 1 --branch v1.2.5 https://git.musl-libc.org/git/musl "$src"

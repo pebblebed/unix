@@ -1266,7 +1266,9 @@ theorem inRec_init (f : Nat) : ¬ inRec (init n) f := fun ⟨_, h, _⟩ => by si
 /-- The machine's invariant holds of the initial program state with an
 empty TLB: the one table entry is the root's, every frame is free. -/
 theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ _ => False)) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rotate_left 20
+  · intro c p x w h; exact h.elim
   · intro c p x h; exact absurd h (fun ⟨_, hw⟩ => hw)
   · intro c; trivial
   · intro c S' h; cases h
@@ -1988,7 +1990,7 @@ inductive CReach : Sys n → St KPage Unit (Fin n) → Prop
   | soft {s : Sys n} {st st' : St KPage Unit (Fin n)} (k : Fin n) (v : Nat) :
       CReach s st → VM.Reach st st' → Abs (step progA s k v) st' → CReach (step progA s k v) st'
   | fill {s : Sys n} {st : St KPage Unit (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) (hd : st.derivable c p x)
-      (hw : st.mapsAt x w) :
+      (hw : st.mapsAt x w) (hr : w.r = true) :
       CReach s st → CReach s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∨ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
   | evict {s : Sys n} {st : St KPage Unit (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) :
       CReach s st → CReach s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
@@ -2007,7 +2009,7 @@ theorem creach_inv {s : Sys n} {st : St KPage Unit (Fin n)} (h : CReach s st) :
   induction h with
   | start => exact ⟨Model.Reach.refl, absOf_abs phaseOf_init _, abs_init_inv⟩
   | soft k v _ hre hA ih => exact ⟨Model.Reach.next k v ih.1, hA, VM.inv_reach hre ih.2.2⟩
-  | fill c p x w hd hw _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw) ih.2.2⟩
+  | fill c p x w hd hw hr _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw hr) ih.2.2⟩
   | evict c p x w _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x w) ih.2.2⟩
 
 /-- The program never asks the machine for a step it forbids: from any
@@ -2154,7 +2156,7 @@ inductive CReachC : Sys n → St KPage Unit (Fin n) → Prop
   | soft {s : Sys n} {st st' : St KPage Unit (Fin n)} (k : Fin n) (v : Nat) :
       CReachC s st → VM.Reach st st' → Abs (rmap.absS (step progC s k v)) st' → CReachC (step progC s k v) st'
   | fill {s : Sys n} {st : St KPage Unit (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) (hd : st.derivable c p x)
-      (hw : st.mapsAt x w) :
+      (hw : st.mapsAt x w) (hr : w.r = true) :
       CReachC s st → CReachC s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∨ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
   | evict {s : Sys n} {st : St KPage Unit (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) :
       CReachC s st → CReachC s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
@@ -2175,7 +2177,7 @@ theorem creachC_inv {s : Sys n} {st : St KPage Unit (Fin n)} (h : CReachC s st) 
     refine ⟨Model.Reach.refl, ?_, abs_init_inv⟩
     rw [absS_init]; exact absOf_abs phaseOf_init _
   | soft k v _ hre hA ih => exact ⟨Model.Reach.next k v ih.1, hA, VM.inv_reach hre ih.2.2⟩
-  | fill c p x w hd hw _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw) ih.2.2⟩
+  | fill c p x w hd hw hr _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw hr) ih.2.2⟩
   | evict c p x w _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x w) ih.2.2⟩
 
 /-- Every step of the concrete program, the one the C has, has its run

@@ -233,7 +233,9 @@ theorem abs_init_inv : VM.Inv (absOf (init n) (fun _ _ _ _ => False)) := by
     | kroot => simp [statusOf] at hP
     | uroot S => rw [hsr] at hP; split at hP <;> cases hP
     | utab S => rw [hst] at hP; split at hP <;> cases hP
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  rotate_left 20
+  · intro c p x w h; exact h.elim
   · intro c p x h; exact absurd h (fun ⟨_, hw⟩ => hw)
   · intro c; exact Or.inl rfl
   · intro c S' h; exact Or.inr h
@@ -1169,6 +1171,14 @@ theorem narrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)
   have he := hk.pE (by omega)
   have hw := hk.pWord1 hp
   have hpl := hk.pLive (by omega)
+  have hprot := hk.pProt (by omega)
+  have hold0 := hk.pOld0 (by omega)
+  have hold1 := hk.pOld1 (by omega)
+  have hcode : VM.Prot.Code ((s.cpu k).l "old") := by
+    have := hk.pPrm0; rw [hold1] at this; exact this
+  have hperm : st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = permOfProt ((s.cpu k).l "old") := by
+    have := hA.perm (pg (s.cpu k).id 0)
+    rw [spaceOf_pg (s.cpu k).id 0 (by omega), hold1] at this; exact this
   have hpte : s.g "pte" (pg (s.cpu k).id 0) = pg (s.cpu k).id 0 :=
     (hk.ownM (by omega) (by omega) (by omega) hpl.1).h 0 (Nat.le_refl _) (by omega)
   have hsp := spaceOf_pg (s.cpu k).id 0 (by omega)
@@ -1183,7 +1193,8 @@ theorem narrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)
     · exact ⟨ho, trivial⟩
     all_goals (exfalso; simp [phaseOf, hp] at hph)
   refine ⟨_, VM.Step.narrow ((s.cpu k).id + 1) [0] (pg (s.cpu k).id 0) (.utab ((s.cpu k).id + 1))
-            (.frame (pg (s.cpu k).id 0)) Perm.ro [] (parent_utab hA _ _ hlive) hmem (VM.Prot.ro_le _) hprev
+            (.frame (pg (s.cpu k).id 0)) (permOfProt ((s.cpu k).l "prot" - (s.cpu k).l "prot" % 4)) []
+            (parent_utab hA _ _ hlive) hmem (hperm ▸ VM.Prot.floor_le' _ _ hcode hprot hold0) hprev
             (fun h => by cases h) ((hA.live _).2 hlive), ?_⟩
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   simp only [he, hw]
@@ -1220,12 +1231,12 @@ theorem narrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)
     by_cases hc : v' = pg (s.cpu k).id 0
     · subst hc
       show (if KPage.utab (spaceOf (pg (s.cpu k).id 0)) = KPage.utab ((s.cpu k).id + 1) ∧
-              pg (s.cpu k).id 0 = pg (s.cpu k).id 0 then Perm.ro else _) = _
+              pg (s.cpu k).id 0 = pg (s.cpu k).id 0
+            then permOfProt ((s.cpu k).l "prot" - (s.cpu k).l "prot" % 4) else _) = _
       rw [ite_eq_left ⟨by rw [hsp], rfl⟩]
       simp [Store.set_def]
-      rfl
     · show (if KPage.utab (spaceOf v') = KPage.utab ((s.cpu k).id + 1) ∧ v' = pg (s.cpu k).id 0
-            then Perm.ro else st.perm (.utab (spaceOf v')) v') = _
+            then permOfProt ((s.cpu k).l "prot" - (s.cpu k).l "prot" % 4) else st.perm (.utab (spaceOf v')) v') = _
       rw [ite_eq_right (fun hh => hc hh.2)]
       exact (hA.perm v').trans (by simp [Store.set_def, hc])
 
@@ -1294,7 +1305,8 @@ theorem widen_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
   have he := hk.pE (by omega)
   have hw := hk.pWord2 hp
   have hpl := hk.pLive (by omega)
-  have hprm : s.g "prm" (pg (s.cpu k).id 0) = 0 := by
+  have hprot := hk.pProt (by omega)
+  have hprm : s.g "prm" (pg (s.cpu k).id 0) = 4 ∨ (s.g "prm" (pg (s.cpu k).id 0) = 0 ∧ (s.cpu k).l "prot" ≠ 4) := by
     have h1 := hk.pOld3 (by omega); have h2 := hk.pOld6 (by omega); omega
   have hpte : s.g "pte" (pg (s.cpu k).id 0) = pg (s.cpu k).id 0 :=
     (hk.ownM (by omega) (by omega) (by omega) hpl.1).h 0 (Nat.le_refl _) (by omega)
@@ -1302,11 +1314,14 @@ theorem widen_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
   have hlive := h.live_own k (by omega) hpl.2
   have hmem : st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) := by
     rw [hA.mem]; simp [memOf, hpte, hsp, pg_pos, hlive]
-  have hperm : st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro := by
+  have hle : Perm.le (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0)) (permOfProt ((s.cpu k).l "prot")) := by
     have := hA.perm (pg (s.cpu k).id 0)
-    rw [hsp, hprm] at this; exact this
+    rw [hsp] at this; rw [this]
+    rcases hprm with h4 | ⟨h0, hne⟩
+    · rw [h4]; exact Perm.none_le _
+    · rw [h0]; exact VM.Prot.ro_le_prot _ hprot hne
   refine ⟨_, VM.Step.widen (.utab ((s.cpu k).id + 1)) (.frame (pg (s.cpu k).id 0)) (pg (s.cpu k).id 0)
-            (permOfProt ((s.cpu k).l "prot")) hmem (hperm ▸ VM.Prot.ro_le _), ?_⟩
+            (permOfProt ((s.cpu k).l "prot")) hmem hle, ?_⟩
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
   simp only [he, hw]
   refine ⟨hA.split, hA.root, hA.kroot, ?_, hA.cr3, hA.joined, hA.cpuset, ?_, hA.opsKern, ?_, ?_, ?_, ?_⟩
@@ -1926,7 +1941,7 @@ inductive CReach : Sys n → St KPage Nat (Fin n) → Prop
   | soft {s : Sys n} {st st' : St KPage Nat (Fin n)} (k : Fin n) (v : Nat) :
       CReach s st → VM.Reach st st' → Abs (step progA s k v) st' → CReach (step progA s k v) st'
   | fill {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) (hd : st.derivable c p x)
-      (hw : st.mapsAt x w) :
+      (hw : st.mapsAt x w) (hr : w.r = true) :
       CReach s st → CReach s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∨ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
   | evict {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) :
       CReach s st → CReach s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
@@ -1946,7 +1961,7 @@ theorem creach_inv {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) :
   induction h with
   | start => exact ⟨Model.Reach.refl, absOf_abs phaseOf_init _, abs_init_inv⟩
   | soft k v _ hre hA ih => exact ⟨Model.Reach.next k v ih.1, hA, VM.inv_reach hre ih.2.2⟩
-  | fill c p x w hd hw _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw) ih.2.2⟩
+  | fill c p x w hd hw hr _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw hr) ih.2.2⟩
   | evict c p x w _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x w) ih.2.2⟩
 
 /-- The program never asks the machine for a step it forbids. -/
@@ -2075,37 +2090,58 @@ and the table's word is the narrowed one. -/
 theorem narrow_clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : Abs s st) (hI : VM.Inv st)
     (k : Fin n) (hp : (s.cpu k).pc = 125) :
     st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) ∧
-    st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∧
-    ∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) → ∀ w, ¬ Perm.le w Perm.ro →
-      ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w := by
+    (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
+     st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none) ∧
+    (∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) →
+      ∀ w, ¬ Perm.le w (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0)) →
+        ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w) ∧
+    (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none →
+      ∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) →
+        ∀ w, ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w) := by
   have hk := h.cpu k
   have hpl := hk.pLive (by omega)
-  have hprm : s.g "prm" (pg (s.cpu k).id 0) = 0 := hk.pOld2 (by omega)
+  have hprot := hk.pProt (by omega)
+  have hprm : s.g "prm" (pg (s.cpu k).id 0) = 0 ∨ s.g "prm" (pg (s.cpu k).id 0) = 4 := by
+    have := hk.pOld2 (by omega); omega
   have hpte : s.g "pte" (pg (s.cpu k).id 0) = pg (s.cpu k).id 0 :=
     (hk.ownM (by omega) (by omega) (by omega) hpl.1).h 0 (Nat.le_refl _) (by omega)
   have hsp := spaceOf_pg (s.cpu k).id 0 (by omega)
   have hlive := h.live_own k (by omega) hpl.2
   have hmem : st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) := by
     rw [hA.mem]; simp [memOf, hpte, hsp, pg_pos, hlive]
-  have hperm : st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro := by
+  have hperm : st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
+      st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none := by
     have := hA.perm (pg (s.cpu k).id 0)
-    rw [hsp, hprm] at this; exact this
+    rw [hsp] at this; rw [this]
+    rcases hprm with h0 | h4
+    · left; rw [h0]; rfl
+    · right; rw [h4]; rfl
   have hops : st.ops (.user ((s.cpu k).id + 1)) = none := by
     rcases hA.opsUser k with ⟨ho, -⟩ | ⟨hph, -⟩ | ⟨r, hph, -, -⟩
     · exact ho
     all_goals (exfalso; simp [phaseOf, hp] at hph)
-  refine ⟨hmem, hperm, fun c p hown w hw hc => ?_⟩
-  rcases hI.permOK c p _ w hc with ⟨P1, j1, hm1, hle⟩ | ⟨op, hop, -, -⟩
-  · obtain ⟨hP, hj⟩ := hI.uniqParent P1 j1 _ _ _ hm1 hmem
-    subst hP; subst hj
-    exact hw (hperm ▸ hle)
-  · rw [hown, hops] at hop; cases hop
+  have hclean : ∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) →
+      ∀ w, ¬ Perm.le w (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0)) →
+        ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w := by
+    intro c p hown w hw hc
+    rcases hI.permOK c p _ w hc with ⟨P1, j1, hm1, hle⟩ | ⟨op, hop, -, -⟩
+    · obtain ⟨hP, hj⟩ := hI.uniqParent P1 j1 _ _ _ hm1 hmem
+      subst hP; subst hj
+      exact hw hle
+    · rw [hown, hops] at hop; cases hop
+  refine ⟨hmem, hperm, hclean, fun hnone c p hown w hc => ?_⟩
+  exact hclean c p hown w (hnone ▸ Perm.not_le_none (hI.cacheR c p _ w hc)) hc
 
 theorem narrow_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 125) :
     st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) ∧
-    st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∧
-    ∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) → ∀ w, ¬ Perm.le w Perm.ro →
-      ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w := by
+    (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
+     st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none) ∧
+    (∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) →
+      ∀ w, ¬ Perm.le w (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0)) →
+        ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w) ∧
+    (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none →
+      ∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) →
+        ∀ w, ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w) := by
   obtain ⟨hr, hA, hI⟩ := creach_inv h
   exact narrow_clean_of_abs (inv_reach hr) hA hI k hp
 
@@ -2187,7 +2223,7 @@ inductive CReachC : Sys n → St KPage Nat (Fin n) → Prop
   | soft {s : Sys n} {st st' : St KPage Nat (Fin n)} (k : Fin n) (v : Nat) :
       CReachC s st → VM.Reach st st' → Abs (rmap.absS (step progC s k v)) st' → CReachC (step progC s k v) st'
   | fill {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) (hd : st.derivable c p x)
-      (hw : st.mapsAt x w) :
+      (hw : st.mapsAt x w) (hr : w.r = true) :
       CReachC s st → CReachC s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∨ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
   | evict {s : Sys n} {st : St KPage Nat (Fin n)} (c : Fin n) (p : Path) (x : KPage) (w : Perm) :
       CReachC s st → CReachC s { st with cache := fun c' p' x' w' => st.cache c' p' x' w' ∧ ¬ (c' = c ∧ p' = p ∧ x' = x ∧ w' = w) }
@@ -2208,7 +2244,7 @@ theorem creachC_inv {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) :
     refine ⟨Model.Reach.refl, ?_, abs_init_inv⟩
     rw [absS_init]; exact absOf_abs phaseOf_init _
   | soft k v _ hre hA ih => exact ⟨Model.Reach.next k v ih.1, hA, VM.inv_reach hre ih.2.2⟩
-  | fill c p x w hd hw _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw) ih.2.2⟩
+  | fill c p x w hd hw hr _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.fill c p x w hd hw hr) ih.2.2⟩
   | evict c p x w _ ih => exact ⟨ih.1, ih.2.1.tlb _, VM.inv_step (VM.Step.evict c p x w) ih.2.2⟩
 
 /-- Every step of the concrete program, the one the C has, has its run
@@ -2297,19 +2333,25 @@ theorem destroy_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s s
 
 /-- The theorem the C has for the narrowing: when `space_protect` has
 narrowed the run's first page and the cross-call has returned and the
-operation is done (concrete pc 338, the assignment `old = SPACE_PROT_R`
-after the flush), the table holds the page's frame with read-only
-permission and no CPU that owns a path through the space's user half
-holds a pair for the page that can write or execute: the old permission
-is gone from every TLB before the widening, if any, and before
-`space_protect` returns. tlb.lean's `narrow_done_clean`, read off the
+operation is done (concrete pc 338, the assignment of `old` after the
+flush), the table holds the page's frame with the narrowed permission,
+read-only or none, and no CPU that owns a path through the space's user
+half holds a pair for the page with a right that permission lacks; for
+none, no pair at all (every cached pair is readable, tlb.lean's
+`cacheR`): the old permission is gone from every TLB before the
+widening, if any, and before `space_protect` returns. tlb.lean's `narrow_done_clean`, read off the
 program through the lock's refinement map. -/
 theorem narrow_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
     (hp : (s.cpu k).pc = 338) :
     st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) ∧
-    st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∧
-    ∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) → ∀ w, ¬ Perm.le w Perm.ro →
-      ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w := by
+    (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
+     st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none) ∧
+    (∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) →
+      ∀ w, ¬ Perm.le w (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0)) →
+        ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w) ∧
+    (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none →
+      ∀ c p, st.ownerOf (st.cr3 c) p = .user ((s.cpu k).id + 1) →
+        ∀ w, ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w) := by
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA

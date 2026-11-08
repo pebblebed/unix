@@ -22,6 +22,12 @@ typedef uint64_t pte_t;
 #define PTE_D    (UINT64_C(1) << 6)
 #define PTE_PS   (UINT64_C(1) << 7)     /* large page, at the second and third levels */
 #define PTE_G    (UINT64_C(1) << 8)     /* global: survives a root load */
+#define PTE_KEPT (UINT64_C(1) << 9)     /* software, a user leaf with P clear: the frame is kept
+                                           and the page allows nothing (mprotect's PROT_NONE;
+                                           vm/space_prot.lean). Bits 9 to 11 are ignored by
+                                           the walker whatever P is */
+/* A user leaf that names a frame: present, or kept with no access. */
+#define PTE_MAPPED (PTE_P | PTE_KEPT)
 #define PTE_NX   (UINT64_C(1) << 63)    /* no execute (EFER.NXE is on) */
 #define PTE_ADDR UINT64_C(0x000ffffffffff000)
 

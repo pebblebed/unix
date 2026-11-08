@@ -99,11 +99,11 @@ struct sigact {
     uint64_t mask;
 };
 
-/* Is addr in one of p's reservations (proc/sys.c)? A fault on a
- * reserved page is SEGV_ACCERR, as on Linux, where the mapping
- * exists without rights; on an unreserved hole SEGV_MAPERR. Takes
- * mm_lock; thread context. */
-bool proc_mm_reserved(struct proc *p, uint64_t addr);
+/* Is addr a page of p's that exists without access (proc/sys.c): a
+ * reservation, or a page kept by mprotect's PROT_NONE (the fault's
+ * error code says not present for both)? Such a fault is SEGV_ACCERR,
+ * as on Linux; on a hole SEGV_MAPERR. Takes mm_lock; thread context. */
+bool proc_mm_noaccess(struct proc *p, uint64_t addr);
 
 /* The first process: a group with pid 1 whose one thread execs the
  * image `name` from the embedded table (proc/exec.c) with argv
