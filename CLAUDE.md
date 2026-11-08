@@ -15,6 +15,10 @@ and C each get an axiom line in arch/<arch>/INVARIANTS.md before merge.
 Bounds are symbolic constants (INTR_OFF_MAX, S, T, ...). Write them,
 never cycles or nanoseconds.
 
+Warnings that are free to fix are fixed before merge: a deprecated
+name, an unused simp argument, an unused binder, a stale guard
+message. Read the build's output (HACKING.md, "Rules that follow").
+
 Lean toolchain is in ~/.elan/bin; the Makefiles add it to PATH.
 
 Update PLAN.md's status lines when a milestone or decision changes.

@@ -471,7 +471,7 @@ theorem inv_init (hn : n ≤ NTHREADS) : Inv (init n) where
   ids := fun _ => rfl
   small := hn
   cpu := fun c => by
-    constructor <;> simp [init, appended, spinning, popping, donating] <;> omega
+    constructor <;> simp [init, spinning, popping, donating] <;> omega
   lkLe := fun _ => Nat.le_refl _
   lkCpu := fun c => by simp [init, LockCpu, holding, freshSv, inCrit]
   lkTk := fun c c' _ h1 => by simp [init, holding] at h1
@@ -631,8 +631,8 @@ theorem LockCpu.owner_succ {owner next : Nat} {c : Cpu} (h : LockCpu owner next 
 theorem ids_upd (k : Fin n) (c' : Cpu) (h : ∀ c, (s.cpu c).id = c.val) (hid : c'.id = (s.cpu k).id) :
     ∀ c, (upd s.cpu k c' c).id = c.val := by
   intro c; by_cases hck : c = k
-  · subst hck; simp [upd_apply, hid, h]
-  · simp [upd_apply, hck, h]
+  · subst hck; simp [hid, h]
+  · simp [hck, h]
 
 /-- The other CPUs' clauses survive a change by `k` that stays within
 what `CpuOK.congr` allows for each of them. -/
@@ -1154,10 +1154,10 @@ theorem Inv.init1 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 1) : In
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   refine Inv.mk' (ids_upd k _ h.ids rfl) h.small ?_ (by lock_same hp)
     ⟨L, hL.keep k _ _ (fun w hw i => by rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [Store.set_def])
-       (fun τ hτ => by simp [Store.set_def, hτ]) (fun h1 _ => by simp [spinning, hp, upd_apply] at h1)
-       (fun h1 h2 => by simp [spinning, hp, upd_apply] at h1 h2)
-       (fun h1 h2 => by simp [appended, spinning, hp, upd_apply] at h1 h2)
-       (fun h1 h2 => by simp [spinning, hp, upd_apply] at h1 h2) (fun _ h2 => by omega) (h.ids k) (by roles_closer hp)⟩
+       (fun τ hτ => by simp [Store.set_def, hτ]) (fun h1 _ => by simp [spinning] at h1)
+       (fun h1 h2 => by simp [spinning] at h1 h2)
+       (fun h1 h2 => by simp [appended, spinning, hp] at h1 h2)
+       (fun h1 h2 => by simp [spinning, hp] at h1 h2) (fun _ h2 => by omega) (h.ids k) (by roles_closer hp)⟩
   intro c; by_cases hck : c = k
   · rw [hck]; k_ok hp
   · simp only [upd_ne _ _ _ _ hck]
@@ -1290,7 +1290,7 @@ theorem Inv.init2 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 2) : In
       have hdm : hd ∈ L l := by
         cases hL' : L l with
         | nil => simp [hL'] at hh
-        | cons x xs => simp [hL'] at hh; subst hh; simp [hL']
+        | cons x xs => simp [hL'] at hh; subst hh; simp
       have hne : hd ≠ (s.cpu k).id + 1 := fun e => hnomem l (e ▸ hdm)
       simp only [Store.set_def, String.reduceEq, false_and, ite_false, hne, and_false]
       refine hL.donor l hd hh fun c hc => ?_
@@ -1483,7 +1483,7 @@ theorem Inv.lockTake (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 8) :
   · intro c; by_cases hck : c = k
     · subst hck; simp only [upd_same]
       have := h.lkLe ((s.cpu c).l "b")
-      simp [LockCpu, holding, freshSv, inCrit, hp, Store.set_def] <;> omega
+      simp [LockCpu, holding, freshSv, inCrit, Store.set_def] <;> omega
     · simp only [upd_ne _ _ _ _ hck]
       have := h.lkCpu c
       by_cases hb : (s.cpu c).l "b" = (s.cpu k).l "b"
@@ -1515,9 +1515,9 @@ theorem Inv.lockServe (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 36 
     refine Inv.mk' (ids_upd k _ h.ids rfl) h.small ?_ ⟨?_, ?_, ?_⟩
       ⟨L, hL.keep k _ _ (fun w hw i => by rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [Store.set_def])
          (fun τ hτ => by simp [Store.set_def]) (fun _ _ => by simp [Store.set_def])
-         (fun h1 h2 => by simp [spinning, hp, upd_apply] at h1 h2; (try simp [Store.set_def]; exact hk.blocked36 hp))
-         (fun h1 h2 => by simp [appended, spinning, hp, upd_apply] at h1 h2 <;> omega)
-         (fun h1 h2 => by simp [spinning, hp, upd_apply] at h1 h2 <;> omega) (fun _ h2 => by omega) (h.ids k)
+         (fun h1 h2 => by simp [spinning, hp] at h1 h2; (try simp [Store.set_def]; exact hk.blocked36 hp))
+         (fun h1 h2 => by simp [appended, spinning, hp] at h1 h2 <;> omega)
+         (fun h1 h2 => by simp [spinning, hp] at h1 h2 <;> omega) (fun _ h2 => by omega) (h.ids k)
          (by roles_closer hp)⟩
     · intro c; by_cases hck : c = k
       · rw [hck]; k_ok hp
@@ -1528,7 +1528,7 @@ theorem Inv.lockServe (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 36 
       · simp [hb]; exact h.lkLe b
     · intro c; by_cases hck : c = k
       · subst hck; simp only [upd_same]
-        simp [LockCpu, holding, freshSv, inCrit, hp, Store.set_def]
+        simp [LockCpu, holding, freshSv, inCrit, Store.set_def]
       · simp only [upd_ne _ _ _ _ hck]
         have := h.lkCpu c
         by_cases hb : (s.cpu c).l "b" = (s.cpu k).l "b"
@@ -1541,9 +1541,9 @@ theorem Inv.lockServe (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 36 
       by_cases hck : c = k <;> by_cases hck' : c'' = k
       · exact absurd (hck.trans hck'.symm) hne
       · subst hck; simp only [upd_same, upd_ne _ _ _ _ hck'] at hc hc'' hb ⊢
-        simp [holding, hp] at hc
+        simp [holding] at hc
       · subst hck'; simp only [upd_same, upd_ne _ _ _ _ hck] at hc hc'' hb ⊢
-        simp [holding, hp] at hc''
+        simp [holding] at hc''
       · simp only [upd_ne _ _ _ _ hck, upd_ne _ _ _ _ hck'] at hc hc'' hb ⊢; exact h.lkTk c c'' hne hc hc'' hb
 
 /-- The head of a list, as a member. -/
@@ -2635,7 +2635,7 @@ theorem Inv.linkTail (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 29) 
 step by `k` that keeps its roles and changes one word of its own
 active turnstile or lock: the common part of the tail, count and
 mark stores. Stated as what each such lemma proves by hand. -/
-theorem Inv.lts_other (h : Inv s) {L : Nat → List Nat} (hL : ListsOK s L) (k : Fin n)
+theorem Inv.lts_other (_h : Inv s) {L : Nat → List Nat} (hL : ListsOK s L) (k : Fin n)
     (hact : s.g "lts" ((s.cpu k).l "l") = (s.cpu k).l "ts") (hne0 : (s.cpu k).l "ts" ≠ 0) :
     ∀ l, l ≠ (s.cpu k).l "l" → s.g "lts" l ≠ (s.cpu k).l "ts" := fun l hl e =>
   hl (hL.ltsInj l _ (by rw [e]; exact hne0) (e.trans hact.symm))
@@ -2890,10 +2890,10 @@ theorem Inv.publishBlocked (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc 
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   refine Inv.mk' (ids_upd k _ h.ids rfl) h.small ?_ (by lock_same hp)
     ⟨L, hL.keep k _ _ (fun w hw i => by rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [Store.set_def])
-       (fun τ hτ => by simp [Store.set_def, hτ]) (fun h1 _ => by simp [spinning, hp, upd_apply] at h1)
-       (fun h1 h2 => by simp [spinning, hp, upd_apply] at h1 h2)
-       (fun h1 h2 => by simp [appended, spinning, hp, upd_apply] at h1 h2)
-       (fun h1 h2 => by simp [spinning, hp, upd_apply] at h1 h2) (fun _ h2 => by omega) (h.ids k) (by roles_closer hp)⟩
+       (fun τ hτ => by simp [Store.set_def, hτ]) (fun h1 _ => by simp [spinning] at h1)
+       (fun h1 h2 => by simp [spinning] at h1 h2)
+       (fun h1 h2 => by simp [appended, spinning, hp] at h1 h2)
+       (fun h1 h2 => by simp [spinning, hp] at h1 h2) (fun _ h2 => by omega) (h.ids k) (by roles_closer hp)⟩
   intro c; by_cases hck : c = k
   · rw [hck]; k_ok hp
   · simp only [upd_ne _ _ _ _ hck]
@@ -2913,10 +2913,10 @@ theorem Inv.resume (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 42) : 
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   refine Inv.mk' (ids_upd k _ h.ids rfl) h.small ?_ (by lock_same hp)
     ⟨L, hL.keep k _ _ (fun w hw i => by rcases hw with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [Store.set_def])
-       (fun τ hτ => by simp [Store.set_def, hτ]) (fun h1 _ => by simp [spinning, hp, upd_apply] at h1)
-       (fun h1 h2 => by simp [spinning, hp, upd_apply] at h1 h2)
-       (fun h1 h2 => by simp [appended, spinning, hp, upd_apply] at h1 h2)
-       (fun h1 h2 => by simp [spinning, hp, upd_apply] at h1 h2) (fun _ h2 => by omega) (h.ids k) (by roles_closer hp)⟩
+       (fun τ hτ => by simp [Store.set_def, hτ]) (fun h1 _ => by simp [spinning] at h1)
+       (fun h1 h2 => by simp [spinning] at h1 h2)
+       (fun h1 h2 => by simp [appended, spinning, hp] at h1 h2)
+       (fun h1 h2 => by simp [spinning, hp] at h1 h2) (fun _ h2 => by omega) (h.ids k) (by roles_closer hp)⟩
   intro c; by_cases hck : c = k
   · rw [hck]; k_ok hp
   · simp only [upd_ne _ _ _ _ hck]
@@ -2938,12 +2938,12 @@ theorem Inv.wakeExit (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 38)
   have hw : s.g "state" ((s.cpu k).id + 1) = WAKING := hk.st2 (Or.inl hp) hc
   step_simp hp prog_eq with [stateOf, tsOf, tnextOf, ltsOf, sobjOf, headOf, tailOf, cntOf, curOf, blkOf, lkNext, lkOwner]
   simp only [BLOCKED] at hc
-  simp only [hc, beq_iff_eq, ↓reduceIte, ite_true, ite_false, decide_eq_true_eq, ne_eq, not_false_eq_true]
+  simp only [hc, beq_iff_eq, ↓reduceIte]
   refine Inv.local k _ _ h rfl ?hg ?hok ?hlk ?hhold ?hr ?hspinB ?hleave ?hnopop ?h27
   case hg => intro name i hi; rfl
   case h27 => intro _ h2; omega
   case hlk => lock_closer hp
-  case hhold => simp [holding, hp, upd_apply] <;> omega
+  case hhold => simp [holding, hp] <;> omega
   case hr => roles_closer hp
   case hspinB => intro h1 _; simp [spinning] at h1
   case hleave =>
@@ -4381,10 +4381,7 @@ non-empty FIFO. -/
 theorem Inv.notFirst (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 25)
     (hc : ¬ (s.cpu k).l "h" = 0) : Inv (step prog s k v) := by
   k_start hp
-  simp only [hc, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
-             Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
-             Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true,
-             BLOCKED, RUNNING, WAKING, NTHREADS, NLOCKS]
+  simp only [hc, beq_iff_eq, ↓reduceIte]
   obtain ⟨L, hL⟩ := h.lists
   have hroles : ¬ appended (s.cpu k) ∧ ¬ spinning (s.cpu k) := ⟨by unfold appended; omega, by unfold spinning; omega⟩
   have hin : inCrit (s.cpu k) := by unfold inCrit; omega
@@ -4494,10 +4491,7 @@ the donation and joins a FIFO that is not empty. -/
 theorem Inv.skipDonate (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 18)
     (hc : ¬ (s.cpu k).l "ts" = 0) : Inv (step prog s k v) := by
   k_start hp
-  simp only [hc, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
-             Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
-             Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true,
-             BLOCKED, RUNNING, WAKING, NTHREADS, NLOCKS]
+  simp only [hc, beq_iff_eq, ↓reduceIte]
   obtain ⟨L, hL⟩ := h.lists
   have hroles : ¬ appended (s.cpu k) ∧ ¬ spinning (s.cpu k) := ⟨by unfold appended; omega, by unfold spinning; omega⟩
   have hin : inCrit (s.cpu k) := by unfold inCrit; omega

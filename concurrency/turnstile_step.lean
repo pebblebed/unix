@@ -36,7 +36,7 @@ theorem inv_step_0_20 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     constructor
     cpuok_ranges
     case pcMax => simp
-    case lChosen => intro _; simp [upd_apply]; by_cases hv : v < 2 <;> simp [hv] <;> omega
+    case lChosen => intro _; simp; by_cases hv : v < 2 <;> simp [hv] <;> omega
     case cur => intro _; simpa [upd_apply] using hk.cur (by omega)
     case ownLive => intro _; simpa [upd_apply] using hk.ownLive (by omega)
     case running => intro _; simpa [upd_apply] using hk.running (Or.inl ⟨by omega, by omega⟩)
@@ -46,7 +46,7 @@ theorem inv_step_0_20 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     constructor
     cpuok_ranges
     case pcMax => simp
-    case lRange => intro _; simp [upd_apply, NLOCKS]; omega
+    case lRange => intro _; simp [NLOCKS]; omega
     case cur => intro _; simpa [upd_apply] using hk.cur (by omega)
     case ownLive => intro _; simpa [upd_apply] using hk.ownLive (by omega)
     case running => intro _; simpa [upd_apply] using hk.running (Or.inl ⟨by omega, by omega⟩)
@@ -92,7 +92,7 @@ theorem inv_step_0_20 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     case cur => intro _; simpa [upd_apply] using hk.cur (by omega)
     case ownLive => intro _; simpa [upd_apply] using hk.ownLive (by omega)
     case running => intro _; simpa [upd_apply] using hk.running (Or.inl ⟨by omega, by omega⟩)
-    case tsOwn20 => intro _; exact ⟨by simp [upd_apply]; rw [hk.self (by omega)], by simpa [upd_apply] using hk.tsNone19 hp⟩
+    case tsOwn20 => intro _; exact ⟨by simp; rw [hk.self (by omega)], by simpa [upd_apply] using hk.tsNone19 hp⟩
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -171,7 +171,7 @@ theorem inv_step_40_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     case ownLive => intro _; simpa [upd_apply] using hk.ownLive (by omega)
     case running => intro _; simpa [upd_apply] using hk.running (Or.inr (by omega))
     case wNone => intro _; simpa [upd_apply] using hk.wNone (by omega)
-    case more47 => intro _; simp [upd_apply]
+    case more47 => intro _; simp
   · ts_local hp   -- pc 47
   · exact absurd hp (h.cpu k).dead   -- pc 48
   · have hh0 := h.head_ne k hp   -- pc 49
@@ -194,7 +194,7 @@ theorem inv_step_40_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     case p55 => intro _ hn; simp only [upd_apply, String.reduceEq, ite_false] at hn ⊢; exact hk.p55 (by omega) hn
     case ownT => intro _; simpa [upd_apply] using hk.ownT (by omega)
     case blockedT => intro _; simpa [upd_apply] using hk.blockedT (by unfold popping; omega)
-    case cLoaded53 => intro _; simp [upd_apply]
+    case cLoaded53 => intro _; simp
   · exact Inv.cntDown k v h hp   -- pc 53
   · by_cases hc : (s.cpu k).l "n" = 0   -- pc 54
     · ts_branch hp hc
@@ -229,7 +229,7 @@ theorem inv_step_60_68 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
     case running => intro _; simpa [upd_apply] using hk.running (Or.inr (by omega))
     case t64 => intro _; simpa [upd_apply] using (hk.popped (by omega)).1
     case blockedT => intro _; simpa [upd_apply] using hk.blockedT (by unfold popping; omega)
-    case more64 => intro _; simp [upd_apply]; rw [hact.1]; exact hact.2
+    case more64 => intro _; simp; rw [hact.1]; exact hact.2
   · exact Inv.wakeCas k v h hp   -- pc 64
   · exact Inv.lockServe k v h (Or.inr hp)   -- pc 65
   · ts_local hp   -- pc 66

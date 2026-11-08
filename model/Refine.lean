@@ -90,13 +90,13 @@ theorem locals_upd_kept {x : String} (h : m.keepL x = true) (l : String → Nat)
     m.locals (upd l x v) = upd (m.locals l) x v := by
   funext y; by_cases e : y = x
   · subst e; simp [locals, h]
-  · simp [locals, upd_apply, e]
+  · simp [locals, e]
 
 theorem locals_upd_unkept {x : String} (h : m.keepL x = false) (l : String → Nat) (v : Nat) :
     m.locals (upd l x v) = m.locals l := by
   funext y; by_cases e : y = x
   · subst e; simp [locals, h]
-  · simp [locals, upd_apply, e]
+  · simp [locals, e]
 
 theorem proj_abs (c : Cpu) : m.proj (m.abs c) = m.abs c := by
   simp [proj, abs, locals_idem]

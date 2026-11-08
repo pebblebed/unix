@@ -126,6 +126,13 @@ ones (a full rebuild on 2026-11-01, seconds):
 
 Rules that follow:
 
+- No warning that is free to fix survives. A build's warnings are
+  read, not scrolled past: a deprecated name is renamed, an unused
+  simp argument removed, an unused binder prefixed with `_`, a
+  stale `#guard_msgs` docstring updated. The one exception is a
+  module whose generic closer must carry a broad simp set, which
+  sets `linter.unusedSimpArgs false` beside `warningAsError true`
+  and says so there; everywhere else the linter's word stands.
 - A proof module imports model.Lang, model.Sem and the proof modules
   it builds on, never model.Print. The printer's `Ctx`, `Fn`s, header
   and `main` live in the module's `*_gen.lean`, which imports

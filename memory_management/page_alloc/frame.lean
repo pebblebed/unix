@@ -635,7 +635,7 @@ theorem ListsOK.cnt_clean {L : List Nat} (hL : ListsOK s L) (h : Inv s) (k : Fin
 /-- A frame `k` holds, or has taken off the list and not yet marked,
 is named by no other CPU: `k` holds the lock, so the others are
 outside their sections, where every frame they name is their own. -/
-theorem Inv.frame_private (h : Inv s) {L : List Nat} (hL : ListsOK s L) (k : Fin n) {x : Nat} (hx : x ≠ 0)
+theorem Inv.frame_private (h : Inv s) {L : List Nat} (_hL : ListsOK s L) (k : Fin n) {x : Nat} (hx : x ≠ 0)
     (hk : holdsL (s.cpu k)) (hown : s.g "fowner" x = (s.cpu k).id + 1 ∨ (s.g "fowner" x = 0 ∧ x ∉ L))
     (c : Fin n) (hck : c ≠ k) :
     ((s.cpu c).l "held" ≠ 0 → ¬ (23 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 29) → (s.cpu c).l "held" ≠ x) ∧
@@ -657,7 +657,7 @@ theorem Inv.frame_private (h : Inv s) {L : List Nat} (hL : ListsOK s L) (k : Fin
   · exact hnot _ (hc.allocDone h54 hz)
 
 /-- The unborn CPUs' frames are not `k`'s `f` while `k` names it. -/
-theorem Inv.f_not_unborn (h : Inv s) {L : List Nat} (hL : ListsOK s L) (k : Fin n)
+theorem Inv.f_not_unborn (_h : Inv s) {L : List Nat} (hL : ListsOK s L) (k : Fin n)
     (hr : (9 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 29) ∨ ((44 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 54) ∧ (s.cpu k).l "f" ≠ 0)) :
     ∀ c, (s.cpu c).pc ≤ 2 → (s.cpu k).l "f" ≠ (s.cpu c).id + 1 := by
   intro c hc e
@@ -672,7 +672,7 @@ theorem Inv.others_frame (h : Inv s) {L : List Nat} (hL : ListsOK s L) (k : Fin 
     (hk : holdsL (s.cpu k)) (hown : s.g "fowner" x = (s.cpu k).id + 1 ∨ (s.g "fowner" x = 0 ∧ x ∉ L))
     {g' : Store}
     (hg : ∀ w i, i ≠ x → g' w i = s.g w i) (hcur : ∀ i, g' "current" i = s.g "current" i)
-    (hhead : g' "fhead" 0 = s.g "fhead" 0) (hnf : g' "nfree" 0 = s.g "nfree" 0)
+    (_hhead : g' "fhead" 0 = s.g "fhead" 0) (_hnf : g' "nfree" 0 = s.g "nfree" 0)
     (hval : ∀ c, c ≠ k → g' "fowner" x ≠ (s.cpu c).id + 1) :
     ∀ c, c ≠ k → CpuOK g' (s.cpu c) := by
   intro c hck
@@ -748,13 +748,13 @@ theorem Inv.born2 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 2) : In
       · intro hr
         rcases hfne with hfne | hfne
         · refine ⟨?_, by simp [Store.set_def]⟩
-          simp only [Store.set_def]; rw [if_neg (fun e => hfne e.2)]
+          simp only [Store.set_def]; rw [ite_eq_right (fun e => hfne e.2)]
         · exact absurd hr hfne
       · intro _; right; simp [Store.set_def]
         intro e; exact absurd (Or.inr (Or.inl ⟨⟨by omega, by omega⟩, e⟩)) ht
   · have hG : ∀ w i, ¬ (w = "fowner" ∧ i = (s.cpu k).id + 1) →
         (s.g.set "fowner" ((s.cpu k).id + 1) ((s.cpu k).id + 1)) w i = s.g w i := fun w i hne => by
-      simp only [Store.set_def]; rw [if_neg hne]
+      simp only [Store.set_def]; rw [ite_eq_right hne]
     have hk1 : (s.cpu k).id + 1 ≠ 0 := by omega
     refine ⟨?_, hL.nodup, fun f hf => ?_, fun h1 h2 => ?_, fun c hc => ?_, fun c hc => ?_, fun c h1 h2 => ?_,
             fun c hc => ?_, fun f hf => ?_, fun c hc => ?_, ?_⟩
@@ -1211,7 +1211,7 @@ theorem Inv.clearOwner (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 22
   have hfnu := h.f_not_unborn hL k (Or.inl ⟨by omega, by omega⟩)
   step_simp hp progA_eq with [headRef, nfreeRef, fnextOf, fownerOf, curOf, ownerOf, stateOf]
   have hG : ∀ w i, i ≠ (s.cpu k).l "f" → (s.g.set "fowner" ((s.cpu k).l "f") 0) w i = s.g w i :=
-    fun w i hne => by simp only [Store.set_def]; rw [if_neg (fun e => hne e.2)]
+    fun w i hne => by simp only [Store.set_def]; rw [ite_eq_right (fun e => hne e.2)]
   have hGc : ∀ i, (s.g.set "fowner" ((s.cpu k).l "f") 0) "current" i = s.g "current" i := fun i => by simp [Store.set_def]
   have hGh : (s.g.set "fowner" ((s.cpu k).l "f") 0) "fhead" 0 = s.g "fhead" 0 := by simp [Store.set_def]
   have hGn : (s.g.set "fowner" ((s.cpu k).l "f") 0) "nfree" 0 = s.g "nfree" 0 := by simp [Store.set_def]
@@ -1276,7 +1276,7 @@ theorem Inv.linkFree (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 24) 
   have hfnl : (s.cpu k).l "f" ∉ L := by rw [hfh]; exact hL.heldNL k hhnz (by simp [pushing, hp])
   step_simp hp progA_eq with [headRef, nfreeRef, fnextOf, fownerOf, curOf, ownerOf, stateOf]
   have hG : ∀ w i, i ≠ (s.cpu k).l "f" → (s.g.set "fnext" ((s.cpu k).l "f") ((s.cpu k).l "h")) w i = s.g w i :=
-    fun w i hne => by simp only [Store.set_def]; rw [if_neg (fun e => hne e.2)]
+    fun w i hne => by simp only [Store.set_def]; rw [ite_eq_right (fun e => hne e.2)]
   have hGc : ∀ i, (s.g.set "fnext" ((s.cpu k).l "f") ((s.cpu k).l "h")) "current" i = s.g "current" i := fun i => by simp [Store.set_def]
   have hGh : (s.g.set "fnext" ((s.cpu k).l "f") ((s.cpu k).l "h")) "fhead" 0 = s.g "fhead" 0 := by simp [Store.set_def]
   have hGn : (s.g.set "fnext" ((s.cpu k).l "f") ((s.cpu k).l "h")) "nfree" 0 = s.g "nfree" 0 := by simp [Store.set_def]
@@ -1625,7 +1625,7 @@ theorem Inv.mark (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 52) : In
   have hfnu := h.f_not_unborn hL k (Or.inr ⟨⟨by omega, by omega⟩, hfz⟩)
   step_simp hp progA_eq with [headRef, nfreeRef, fnextOf, fownerOf, curOf, ownerOf, stateOf]
   have hG : ∀ w i, i ≠ (s.cpu k).l "f" → (s.g.set "fowner" ((s.cpu k).l "f") ((s.cpu k).l "owner")) w i = s.g w i :=
-    fun w i hne => by simp only [Store.set_def]; rw [if_neg (fun e => hne e.2)]
+    fun w i hne => by simp only [Store.set_def]; rw [ite_eq_right (fun e => hne e.2)]
   have hGc : ∀ i, (s.g.set "fowner" ((s.cpu k).l "f") ((s.cpu k).l "owner")) "current" i = s.g "current" i := fun i => by simp [Store.set_def]
   have hGh : (s.g.set "fowner" ((s.cpu k).l "f") ((s.cpu k).l "owner")) "fhead" 0 = s.g "fhead" 0 := by simp [Store.set_def]
   have hGn : (s.g.set "fowner" ((s.cpu k).l "f") ((s.cpu k).l "owner")) "nfree" 0 = s.g "nfree" 0 := by simp [Store.set_def]
