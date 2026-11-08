@@ -82,6 +82,18 @@ SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
 (section_bounded); CORE_MAX must be at least that, in instructions,
 once bound in arch/x86_64/INVARIANTS.md.
 
+  devices    1     adaptive TTY_MAX   tty   one terminal's input queue,
+                                            lines, settings and
+                                            foreground group
+                                            (devices/tty/tty.c); takes
+                                            console under it for the
+                                            echo and nothing else; a
+                                            reader sleeps and the
+                                            interrupt thread wakes
+                                            after its release; taken by
+                                            the serial interrupt thread
+                                            and by readers, never by a
+                                            stub
   proc       0     adaptive PROC_MAX  proc  every thread group's fields
                                             but its wait channel: the
                                             tree, the states, the

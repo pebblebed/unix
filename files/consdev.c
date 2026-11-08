@@ -1,35 +1,38 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The console as a character device, major 5: /dev/console (minor
- * 1) and /dev/tty (minor 0), until the console is a terminal
- * (PLAN.md, item 13's third slice: the line discipline and the
- * serial interrupt thread replace this file). A write goes to the
- * console multiplexer; a read answers the end of the file, there
- * being no input yet; ioctl is the default ENOTTY, so a program
- * sees no terminal. Trusted C. */
+ * 1) and /dev/tty (minor 0), both the console's terminal
+ * (devices/tty/tty.c): read through the line discipline, blocking;
+ * write to the console multiplexer; ioctl on the termios, the window
+ * size and the foreground group (files/INVARIANTS.md, "file_ops").
+ * Trusted C. */
 #include <stddef.h>
 #include "files/vfs.h"
 #include "syscall/syscall.h"
-#include "devices/console/console.h"
+#include "devices/tty/tty.h"
 
 #define CONSOLE_MAJOR 5
 
 static uint64_t cons_read(struct file *f, void *buf, uint64_t n)
 {
-    (void)f; (void)buf; (void)n;
-    return 0;
+    return tty_read(&console_tty, f, buf, n);
 }
 
 static uint64_t cons_write(struct file *f, const void *buf, uint64_t n)
 {
     (void)f;
-    console_write(buf, n);
-    return n;
+    return tty_write(&console_tty, buf, n);
 }
 
 static uint64_t cons_lseek(struct file *f, uint64_t off, uint64_t whence)
 {
     (void)f; (void)off; (void)whence;
     return ERR(ESPIPE);
+}
+
+static uint64_t cons_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf)
+{
+    (void)f;
+    return tty_ioctl(&console_tty, req, arg, buf);
 }
 
 static uint64_t cons_open(struct file *f)
@@ -39,7 +42,7 @@ static uint64_t cons_open(struct file *f)
 }
 
 static const struct file_ops cons_ops = {
-    .open = cons_open, .read = cons_read, .write = cons_write, .lseek = cons_lseek,
+    .open = cons_open, .read = cons_read, .write = cons_write, .lseek = cons_lseek, .ioctl = cons_ioctl,
 };
 
 void consdev_init(void)

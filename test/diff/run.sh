@@ -19,7 +19,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file}
+progs=${*:-t_abi t_musl t_thread t_file t_tty}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 
 if [ ! -f "$linux" ]; then
@@ -31,15 +31,32 @@ if [ ! -f "$initrd" ]; then
     exit 2
 fi
 
-# boot_lines <serial file> <qemu args...>: run QEMU for $settle
-# seconds at most, then print the program's lines.
+# boot_lines <serial file> <stdin file or ""> <qemu args...>: run QEMU
+# for $settle seconds at most, then print the program's lines. With a
+# stdin file, the serial port is a pipe chardev (two FIFOs beside the
+# log): its output is copied to the log, and the file is written into
+# the port once the program has printed "t: ready", so both kernels
+# receive the same bytes while the program reads (user/t_tty.c).
 boot_lines() {
-    serial=$1; shift
-    qemu-system-x86_64 -cpu max -smp 4 -m 128M -display none -no-reboot \
-        -serial "file:$serial" -monitor none "$@" > /dev/null 2>&1 &
+    serial=$1; input=$2; shift 2
+    if [ -n "$input" ]; then
+        mkfifo "$serial.in" "$serial.out"
+        cat "$serial.out" > "$serial" &
+        qemu-system-x86_64 -cpu max -smp 4 -m 128M -display none -no-reboot \
+            -chardev pipe,id=c0,path="$serial" -serial chardev:c0 -monitor none "$@" > /dev/null 2>&1 &
+    else
+        qemu-system-x86_64 -cpu max -smp 4 -m 128M -display none -no-reboot \
+            -serial "file:$serial" -monitor none "$@" > /dev/null 2>&1 &
+    fi
     qemu=$!
     waited=0
+    fed=0
     while kill -0 $qemu 2>/dev/null; do
+        if [ -n "$input" ] && [ $fed -eq 0 ] && grep -q '^t: ready' "$serial" 2>/dev/null; then
+            cat "$input" > "$serial.in"
+            fed=1
+            waited=0                         # the clock starts again for the reads
+        fi
         if [ $waited -ge $settle ]; then
             kill $qemu 2>/dev/null
             break
@@ -47,6 +64,7 @@ boot_lines() {
         sleep 1
         waited=$((waited + 1))
     done
+    wait $qemu 2>/dev/null
     tr -d '\r' < "$serial" | grep '^t: '
 }
 
@@ -54,9 +72,11 @@ status=0
 for p in $progs; do
     out=$(mktemp -d)
     echo "program: $p"
-    boot_lines "$out/linux.log" -kernel "$linux" -initrd "$initrd" \
+    input=$root/user/$p.stdin
+    [ -f "$input" ] || input=
+    boot_lines "$out/linux.log" "$input" -kernel "$linux" -initrd "$initrd" \
         -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet" > "$out/linux.txt"
-    boot_lines "$out/ours.log" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p" > "$out/ours.txt"
+    boot_lines "$out/ours.log" "$input" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p" > "$out/ours.txt"
     if [ ! -s "$out/linux.txt" ]; then
         echo "  linux printed nothing"
         status=1

@@ -10,6 +10,7 @@ file bin/t_abi 755 user/bin/t_abi.elf
 file bin/t_musl 755 user/bin/t_musl.elf
 file bin/t_thread 755 user/bin/t_thread.elf
 file bin/t_file 755 user/bin/t_file.elf
+file bin/t_tty 755 user/bin/t_tty.elf
 dir  dev 755
 chr  dev/console 600 5 1
 chr  dev/tty 666 5 0

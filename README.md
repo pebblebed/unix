@@ -79,7 +79,12 @@ Map of the source tree:
           intr.h         its prototypes; intr.c includes it
           intr_prims.h   the trusted inline-asm primitives
           *_prims.h      other trusted primitives (port I/O, hlt)
-          serial.c       16550 console
+          serial.c       16550 console; its receive interrupt, the
+                         first device interrupt: a stub that posts to
+                         the pinned serial thread, which drains the
+                         FIFO into the terminal
+          ioapic.c       the I/O APIC: a device's line to a CPU's
+                         vector, mapped uncached in the area
           vga.c          text-mode console
           entry.S        interrupt stubs; builds the trap frame;
                          swapgs and the return to ring 3
@@ -217,9 +222,11 @@ Map of the source tree:
                          sys.h) built by user/Makefile and carried by
                          the initramfs (initramfs.manifest, the
                          archive both kernels boot); t_abi.c,
-                         t_musl.c, t_thread.c and t_file.c (the last
-                         three hosted C against musl) are the
-                         differential harness's programs (test/diff)
+                         t_musl.c, t_thread.c, t_file.c and t_tty.c
+                         (the last four hosted C against musl) are the
+                         differential harness's programs (test/diff);
+                         t_tty reads what the harness feeds the serial
+                         port (t_tty.stdin)
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post
@@ -325,8 +332,11 @@ Map of the source tree:
       pipe.c             pipes: a ring in a frame, two wait channels
                          on the sleep queue; the first blocking file
    network/
-   devices/
+   devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer
+      tty/               the terminal: the line discipline over the
+                         console, fed by the serial interrupt thread,
+                         Linux's termios (tty.c, tty.h)
    lib/                  arch-independent C with no home above:
                          string.c, panic.c
    test/                 QEMU boot tests; differential tests against

@@ -36,10 +36,6 @@ static jmp_buf env;
 
 int main(void)
 {
-    /* Linux's console is a terminal and libc buffers it by line; ours
-     * is not one yet (item 13) and libc would buffer it whole, the
-     * kernel's own lines landing inside ours. */
-    setvbuf(stdout, NULL, _IOLBF, 0);
     printf("t: hello from musl\n");
     printf("t: getpid %d getppid %d\n", (int)getpid(), (int)getppid());
 

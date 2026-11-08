@@ -25,7 +25,11 @@ bodies):
                        whole range checked, then moved in chunks
                        by the file layer (files/rw.lean); a short
                        count at the end of a file; a fault after
-                       some bytes returns the count
+                       some bytes returns the count; on the
+                       console, a line of the discipline (canonical)
+                       or the bytes there (raw), blocking until
+                       one is, EINTR on a signal, EAGAIN
+                       non-blocking
     write          1   any open descriptor with the write mode, the
                        same way; EBADF otherwise
     open           2   see openat
@@ -128,8 +132,17 @@ bodies):
     rt_sigprocmask 14  per thread; a blocked fatal signal waits for a
                        thread that does not block it; SIGKILL and
                        SIGSTOP cannot be blocked; sigsetsize 8
-    ioctl         16   ENOTTY on any open descriptor (no file is a
-                       terminal yet, item 13), EBADF otherwise
+    ioctl         16   the console's requests: TCGETS, TCSETS, TCSETSW
+                       and TCSETSF (the 36-byte kernel termios;
+                       TCSETSF flushes the input), TIOCGWINSZ and
+                       TIOCSWINSZ (zero rows and columns, as the
+                       reference kernel's serial console answers),
+                       TIOCGPGRP and TIOCSPGRP (a stored pid; no
+                       process groups yet), FIONREAD, TCFLSH;
+                       any other request ENOTTY; ENOTTY on a file
+                       that is not a terminal, EBADF otherwise. A
+                       request's structure is copied in and back
+                       out whole whichever way it moves
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL;
                        the count written so far on a fault
@@ -225,8 +238,12 @@ bodies):
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel
 boots (user/initramfs.manifest), read-only here; init's descriptors
-0, 1 and 2 are /dev/console, which writes to the console and reads
-the end of the file until it is a terminal; the device nodes carry
+0, 1 and 2 are /dev/console, the console's terminal
+(devices/tty/tty.c: the serial port's input through the line
+discipline with the reference kernel's default termios, ICANON,
+ECHO, ICRNL, OPOST and ONLCR among them; ^C and ^\ signal the group
+TIOCSPGRP named, none by default; VTIME is not kept); the device
+nodes carry
 Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
 /dev/tty 5:0). clone shares the descriptor table with CLONE_FILES
 and the filesystem context with CLONE_FS and copies them otherwise;

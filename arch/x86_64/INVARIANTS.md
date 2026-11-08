@@ -175,7 +175,36 @@ establishes is taken as an axiom by everything that runs after it.
     and, with interrupts masked, forever (HLT). pause has no
     architectural effect (PAUSE).
   hal/serial.c. The device at I/O port 0x3F8 is a 16550 UART; a byte
-    written to its data register when LSR bit 5 is set is transmitted.
+    written to its data register when LSR bit 5 is set is transmitted;
+    a byte received is readable from the data register while LSR bit
+    0 is set, from a 16-byte FIFO (FCR bit 0), and with IER bit 0 set
+    the UART asserts its interrupt line (ISA IRQ 4) while a received
+    byte waits, dropping it once the register is empty, so data that
+    arrives after a drain raises the line again. serial_rx_init
+    routes the line through the I/O APIC to the calling CPU on
+    VECTOR_SERIAL, whose stub is handoff_post to the serial interrupt
+    thread (pinned to that CPU, as time/handoff.lean needs) and
+    apic_eoi, and reads no register; the thread's drain reads the
+    data register while LSR bit 0 is set and hands each byte to the
+    terminal (devices/tty/tty.c). Neither the stub nor the thread
+    takes a lock a stub may not (the thread takes the terminal's
+    adaptive lock, as a thread may).
+  hal/ioapic.c. The I/O APIC's registers are at physical 0xFEC00000
+    (IOREGSEL at 0x00, IOWIN at 0x10; the version register's bits
+    16..23 give the redirection entries less one); a redirection
+    entry (registers 0x10 + 2n and 0x11 + 2n) with delivery mode 0,
+    physical destination mode, edge trigger, active high and bit 16
+    clear sends global interrupt n as the vector in bits 0..7 to the
+    local APIC whose id is bits 56..63 (an 8-bit id: this kernel's
+    CPUs are below 256 and no interrupt remapping is on). The machine
+    routes ISA IRQ n as global interrupt n for the lines this kernel
+    uses (IRQ 4; no ACPI override is read). The page is mapped
+    uncached (PCD and PWT) at a page of the kernel virtual area by a
+    write of its entry, the HAL's own mapping outside vm/kva.lean's
+    accounting, made once at boot and never unmapped; a write to a
+    register through it is not cached and reaches the device in
+    program order with the next. The legacy PICs stay masked, so a
+    line arrives through the I/O APIC or not at all.
   hal/vga.c. Physical 0xB8000 is an 80x25 array of (character,
     attribute) byte pairs that the text-mode display shows; ports
     0x3D4/0x3D5 are the CRT controller's index and data registers.

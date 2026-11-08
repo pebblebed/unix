@@ -7,10 +7,9 @@
  * descriptors duplicated and closed, the devices, the current
  * directory, and the errors. Nothing that differs by design: the
  * initramfs is writable on Linux and read-only here, so no file is
- * opened for writing or made (syscall/ABI.md), and the console is
- * not a terminal here yet (item 13's third slice), so nothing is
- * read from descriptor 0. It ends by sleeping, so neither kernel has
- * an init exit to react to. */
+ * opened for writing or made (syscall/ABI.md); the terminal is
+ * user/t_tty.c's. It ends by sleeping, so neither kernel has an
+ * init exit to react to. */
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -70,7 +69,6 @@ static void child_check(char **argv)
 
 int main(int argc, char **argv)
 {
-    setvbuf(stdout, NULL, _IOLBF, 0);                /* the console is not a terminal here yet */
     if (argc == 4 && strcmp(argv[1], "child") == 0)
         child_check(argv);
 

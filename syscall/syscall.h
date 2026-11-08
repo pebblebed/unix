@@ -230,6 +230,7 @@
  * handlers stored and not yet called (PLAN.md, item 12). */
 #define SIGHUP  1
 #define SIGINT  2
+#define SIGQUIT 3
 #define SIGILL  4
 #define SIGABRT 6
 #define SIGBUS  7

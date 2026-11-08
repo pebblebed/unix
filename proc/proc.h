@@ -149,6 +149,9 @@ bool proc_signal_ignored(struct proc *p, uint64_t sig);
  * wait); no lock held. The current thread's group is me_proc(). */
 void proc_send(struct proc *p, uint64_t sig);
 struct proc *me_proc(void);
+/* The same to the live group with the pid given; nothing if none
+ * (the terminal's interrupt character, devices/tty/tty.c). */
+void proc_send_pid(uint64_t pid, uint64_t sig);
 
 /* Wake the threads blocked on p's wait channel. */
 void proc_wake(struct proc *p);

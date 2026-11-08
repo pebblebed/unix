@@ -402,7 +402,28 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                                                                                                                 ret = sys_madvise(a0, a1, a2);
                                                                                                             } else {
                                                                                                                 if (nr == SYS_ioctl) {
-                                                                                                                    ret = sys_ioctl(a0, a1);
+                                                                                                                    n = sys_ioctl_len(a1);
+                                                                                                                    if (n == 0) {
+                                                                                                                        ret = sys_ioctl(a0, a1, a2);
+                                                                                                                    } else {
+                                                                                                                        p = a2;
+                                                                                                                        if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                                                                                                            left = copy_in_scratch(p, n);
+                                                                                                                            if (left != 0) {
+                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                            } else {
+                                                                                                                                ret = sys_ioctl(a0, a1, a2);
+                                                                                                                                if (ret < ERR_FIRST) {
+                                                                                                                                    left = copy_out_scratch(p, n);
+                                                                                                                                    if (left != 0) {
+                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                    }
+                                                                                                                                }
+                                                                                                                            }
+                                                                                                                        } else {
+                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                        }
+                                                                                                                    }
                                                                                                                 } else {
                                                                                                                     if (nr == SYS_sched_yield) {
                                                                                                                         ret = sys_sched_yield();

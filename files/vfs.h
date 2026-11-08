@@ -125,9 +125,12 @@ void vnode_put(struct vnode *v);            /* one fewer; release at zero */
  * returns the count accepted; `readdir` packs whole linux_dirent64
  * records into the buffer from the file's position and returns the
  * bytes packed, 0 at the end, ERR(EINVAL) when the first does not
- * fit; `release` runs when the last reference is dropped; a NULL
- * operation is EBADF for read and write, ENOTDIR for readdir, ESPIPE
- * for lseek, ENOTTY for ioctl. The chunk helpers in vfs.c check
+ * fit; `ioctl(f, req, arg, buf)` acts on the request with arg as its
+ * value and buf the TTY_IOCTL-style structure the dispatcher moved
+ * from user memory and will move back (tty_ioctl_len bytes, in the
+ * thread's scratch area); `release` runs when the last reference is
+ * dropped; a NULL operation is EBADF for read and write, ENOTDIR for
+ * readdir, ESPIPE for lseek, ENOTTY for ioctl. The chunk helpers in vfs.c check
  * each count against n and panic on a violation. */
 struct file_ops {
     uint64_t (*open)(struct file *f);                 /* after the object is made; may refuse */
@@ -135,7 +138,7 @@ struct file_ops {
     uint64_t (*write)(struct file *f, const void *buf, uint64_t n);
     uint64_t (*readdir)(struct file *f, void *buf, uint64_t n);
     uint64_t (*lseek)(struct file *f, uint64_t off, uint64_t whence);
-    uint64_t (*ioctl)(struct file *f, uint64_t req, void *arg, uint64_t *len);
+    uint64_t (*ioctl)(struct file *f, uint64_t req, uint64_t arg, void *buf);
     void (*release)(struct file *f);
 };
 

@@ -135,10 +135,13 @@ tables and contracts (files/INVARIANTS.md), descriptor tables, the
 file calls, the copies emitted from files/rw.lean (copy_within) and
 /dev/null and /dev/zero from files/mem.lean, and its second slice,
 pipes (files/pipe.c, the sleep queue's third client); user/t_file.c
-agrees with the reference kernel over the same archive. Next: slice
-3, the console as a terminal with the serial interrupt thread. In
-parallel, one agent at a time (HACKING.md, "Memory"): 7b, once its
-route is chosen.
+agrees with the reference kernel over the same archive, and its
+third, the console as a terminal (devices/tty/tty.c) fed by the
+first device interrupt thread (the serial port's, through the I/O
+APIC and the proved handoff), user/t_tty.c reading what the harness
+types. Item 13 is in. Next item 14, boot to shell. In parallel, one
+agent at a time (HACKING.md, "Memory"): 7b, once its route is
+chosen.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -1001,7 +1004,8 @@ interruptibly; TCGETS, TCSETS and TIOCGWINSZ (zero rows and columns
 as Linux's ttyS0 answers, which is what makes musl buffer stdout by
 line). The harness feeds the same stdin bytes to both kernels'
 serial ports. The keyboard is the same thread shape on IRQ 1 for the
-VGA console, deferred and owed for demo readiness. Pipes come
+VGA console, deferred and owed for demo readiness. In, 2026-11-08.
+Pipes come
 second (pipe2 over the sleep queue, a sixth kind of open file,
 EPIPE and SIGPIPE), being what the shell needs at item 14 and a
 blocking file with no hardware; in, 2026-11-08.
@@ -1675,7 +1679,8 @@ needs them.
   13  Files and the console. A small VFS over a read-only initramfs,
       devfs, a tty with line discipline over serial and keyboard (the
       first device interrupt thread). The files/vm layer cycle is
-      settled here. IN PROGRESS, in the three slices of decision 16.
+      settled here. DONE 2026-11-08 in the three slices of decision
+      16, the keyboard owed.
       Slice 1 IN (2026-11-08): the initramfs as a multiboot module
       (user/initramfs.manifest, tools/mkinitrd.py; the boot allocator
       reserves it; files/initramfs.c parses the newc archive in
@@ -1715,7 +1720,28 @@ needs them.
       O_NONBLOCK and O_CLOEXEC; pipe and pipe2 in the dispatcher
       (728 instructions, 53 sites); t_file runs a writer child
       through a pipe faster than it is read and agrees with the
-      reference kernel line for line. Slice 3, the terminal, follows.
+      reference kernel line for line. Slice 3 IN (2026-11-08): the
+      console is a terminal. devices/tty/tty.c, the line discipline
+      with the reference kernel's default termios (ICANON, ECHO and
+      its forms, ICRNL, ISIG), the input ring and line queue under
+      the tty lock, readers on the sleep queue in the pipe's shape;
+      arch/x86_64/hal/ioapic.c (trusted, axiom entry) routes COM1's
+      line to the boot CPU on VECTOR_SERIAL, whose stub is the proved
+      handoff_post to the pinned serial interrupt thread and an EOI,
+      the thread draining the FIFO into the terminal (the first
+      device interrupt thread); /dev/console and /dev/tty read, write
+      and ioctl (TCGETS, TCSETS*, TIOCGWINSZ, TIOCGPGRP, FIONREAD,
+      TCFLSH) through it; the dispatcher's ioctl copies a request's
+      structure in and out through the scratch area (746
+      instructions, 55 sites); musl sees a terminal and buffers
+      stdout by line on both kernels (the setvbuf lines are gone).
+      The harness feeds user/NAME.stdin into both serial ports
+      through a pipe chardev once the program prints "t: ready";
+      user/t_tty.c reads a plain line, an erased and
+      carriage-returned one, a killed one, an end of file and raw
+      bytes, and agrees with the reference kernel. Owed: VTIME,
+      process groups for ^C, the keyboard (the same thread shape on
+      IRQ 1), the discipline's proof. Item 13 is in; next item 14.
   14  Boot to shell. init execs a static shell on the console; the
       differential harness runs a scripted session on both kernels
       and matches.

@@ -12,6 +12,7 @@
 #include "files/fd.h"
 #include "files/rw_prims.h"
 #include "files/pipe.h"
+#include "devices/tty/tty.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "proc/proc.h"
@@ -470,12 +471,23 @@ uint64_t sys_pipe2(uint64_t flags)
 
 /* --- ioctl ---------------------------------------------------------- */
 
-uint64_t sys_ioctl(uint64_t fd, uint64_t req)
+/* The bytes a request moves through the scratch area, for the
+ * dispatcher's copies: the terminal's requests (devices/tty/tty.h),
+ * 0 for every other. */
+uint64_t sys_ioctl_len(uint64_t req)
 {
-    (void)req;
+    return tty_ioctl_len(req);
+}
+
+/* ioctl(fd, req, arg): the file's operation over the scratch area,
+ * which the dispatcher filled from arg when the request has a
+ * structure and empties back afterwards. */
+uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg)
+{
     struct file *f = get(fd);
     if (f == NULL)
         return ERR(EBADF);
+    uint64_t r = f->ops->ioctl != NULL ? f->ops->ioctl(f, req, arg, scratch()) : ERR(ENOTTY);
     file_put(f);
-    return ERR(ENOTTY);                              /* no file is a terminal yet (PLAN.md, item 13) */
+    return r;
 }

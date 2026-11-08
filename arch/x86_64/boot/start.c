@@ -38,6 +38,8 @@
 #include "arch/x86_64/hal/user.h"
 #include "proc/proc.h"
 #include "files/vfs.h"
+#include "devices/tty/tty.h"
+#include "arch/x86_64/hal/ioapic.h"
 #include "syscall/syscall.h"
 #include "lib/panic.h"
 
@@ -583,6 +585,7 @@ static void kthread_vmtest(void *arg)
     /* The initramfs, the boot loader's module, mounted as the root,
      * before the first ring-3 thread writes through a descriptor;
      * then the user exercises, then pid 1 over it. */
+    tty_init();
     vfs_init();
     uint64_t mod_start, mod_end;
     if (!boot_module(&mod_start, &mod_end))
@@ -591,6 +594,10 @@ static void kthread_vmtest(void *arg)
     if (IS_ERR(r))
         panic("initramfs: mount failed: %lu", (uint64_t)-r);
     vfs_bare_init();
+    /* The console's input: the I/O APIC routes COM1's line to this
+     * CPU and the serial interrupt thread feeds the terminal. */
+    ioapic_init();
+    serial_rx_init(tty_console_input);
     user_selftest();
     ring3_selftest();
     proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the

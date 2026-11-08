@@ -108,6 +108,8 @@ expect serial "a user half is mapped, shot down and destroyed populated" grep -q
 expect serial "a narrowed page refuses the next write, a widened one takes it" grep -q "^vm: protect selftest ok, a written page narrowed to read-only refused the next write, widened to writable took one, and made executable refused one and still read$" "$serial"
 expect serial "no stale translation" sh -c "! grep -q 'stale' '$serial'"
 expect serial "smep and smap on" grep -q "^cpu: smep on, smap on$" "$serial"
+expect serial "the i/o apic is mapped" grep -q "^ioapic: id [0-9]*, version [0-9a-f]*, [0-9]* lines, at ffff8080" "$serial"
+expect serial "the serial interrupt thread" grep -q "^serial: receive on irq 4, vector 34, cpu 0, thread [0-9]*$" "$serial"
 expect serial "ring 3 runs and writes" sh -c "[ \$(grep -c '^user: hello from ring 3\$' '$serial') -eq 2 ]"
 expect serial "a kernel pointer is refused" grep -q "^user: the kernel refused a kernel pointer$" "$serial"
 expect serial "an unmapped pointer is refused by the fix-up" grep -q "^user: the kernel refused an unmapped pointer$" "$serial"

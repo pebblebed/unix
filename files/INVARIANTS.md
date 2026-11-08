@@ -237,9 +237,12 @@ Implementations:
     or n zeros (mem.lean, zero_in_bounds: the store stays inside the
     buffer; the count is n by the text); write n; lseek 0. Opened
     by minor, ENXIO for another.
-  console (consdev.c, major 5, minors 0 and 1): write to the console
-    multiplexer; read 0 and ioctl ENOTTY until the console is a
-    terminal (PLAN.md, item 13's third slice).
+  console (consdev.c, major 5, minors 0 and 1): the console's
+    terminal (devices/tty/tty.c): read through the line discipline,
+    blocking interruptibly on the sleep queue (the fourth client,
+    the pipe's shape); write to the console multiplexer; ioctl on
+    the termios, the window size and the foreground group over the
+    scratch area, tty_ioctl_len bytes.
   pipe (pipe.c, two tables: the read end's and the write end's): a
     ring of PIPE_SIZE bytes in a frame under the pipe's lock (class
     pipe), counts of open ends, and two wait channels on the sleep
@@ -278,5 +281,5 @@ symbolic links (readlink and the walk's following them), a writable
 filesystem (the initramfs is writable on Linux: creation, writing,
 truncation and the EROFS answers here are the one deliberate
 divergence of the file calls, syscall/ABI.md), mounting after boot
-with its lock, mmap of a file (a memory object, PLAN.md item 9), the
-terminal (item 13's third slice).
+with its lock, mmap of a file (a memory object, PLAN.md item 9), a
+timed raw read (VTIME), process groups for the terminal's signals.

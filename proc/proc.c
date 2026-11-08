@@ -591,6 +591,16 @@ void proc_send(struct proc *p, uint64_t sig)
 
 struct proc *me_proc(void) { return me()->proc; }
 
+void proc_send_pid(uint64_t pid, uint64_t sig)
+{
+    adaptive_acquire(&proc_lock);
+    struct proc *target = find_pid(pid);
+    bool wake = target != NULL && target->state == PROC_LIVE && post_signal(target, sig);
+    adaptive_release(&proc_lock);
+    if (wake)
+        chan_wake(target);
+}
+
 uint64_t sys_kill(uint64_t pid, uint64_t sig)
 {
     if (sig > NSIG)

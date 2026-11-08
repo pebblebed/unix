@@ -5,6 +5,8 @@
 /* Vectors. 32..255 are ours to assign; 0xFF is the spurious vector. */
 #define VECTOR_TIMER     32
 #define VECTOR_RESCHED   33      /* the reschedule IPI: its stub sets need-resched */
+#define VECTOR_SERIAL    34      /* COM1's receive interrupt through the I/O APIC: its stub posts to
+                                    the serial thread (hal/serial.c) */
 #define VECTOR_XCALL     0xF0    /* the cross-call IPI: its stub drains the mailbox; priority
                                     class 15, above every device vector (arch/INVARIANTS.md) */
 #define VECTOR_STOP      0xF1    /* the stop IPI, for panic: mask and halt, never acknowledged */

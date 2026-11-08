@@ -194,7 +194,7 @@ static void item12(void)
     wait4(pid, &status, 0);
     check("getppid in a child", status == 0);
     char ws[8];
-    check("ioctl on the console is ENOTTY", ioctl(1, TIOCGWINSZ, ws) == -25);
+    check("the console is a terminal", ioctl(1, TIOCGWINSZ, ws) == 0);
     check("sched_yield", sched_yield() == 0);
     check("an unknown call is ENOSYS", sys3(999, 0, 0, 0) == -38);
 

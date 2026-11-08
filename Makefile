@@ -25,8 +25,10 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/mmu.o \
         arch/$(ARCH)/hal/intr.o \
         arch/$(ARCH)/hal/serial.o \
+        arch/$(ARCH)/hal/ioapic.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \
+        devices/tty/tty.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
         arch/$(ARCH)/hal/user.o \
@@ -119,7 +121,7 @@ files/rw.c files/mem.c: FORCE
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf
 $(USER_PROGS): FORCE
 	$(MAKE) -C user
 
