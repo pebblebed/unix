@@ -44,6 +44,7 @@ bodies):
                        memory devices, ESPIPE on the console
     readv         19   as read over at most WRITEV_IOV_MAX iovecs
     access        21   see faccessat
+    pipe          22   see pipe2
     dup           32   the lowest free descriptor
     dup2          33
     fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD,
@@ -77,6 +78,18 @@ bodies):
                        device), X_OK (some execute bit); the flags
                        are not read (faccessat2 is ENOSYS)
     dup3         292   O_CLOEXEC; the same descriptor EINVAL
+    pipe2        293   O_CLOEXEC and O_NONBLOCK, others EINVAL; the
+                       ring holds PIPE_SIZE (4096) bytes where
+                       Linux's holds 65536; a read returns what is
+                       there, the end of the file once no write end
+                       is open, EAGAIN non-blocking; a write takes
+                       every byte, sleeping for room, atomic per
+                       chunk of SYS_WRITE_MAX where Linux keeps a
+                       write of up to PIPE_BUF whole (observable by
+                       concurrent writers alone); with no read end
+                       open SIGPIPE to the caller's group and EPIPE
+                       (the count so far when some bytes went);
+                       fstat says a fifo, lseek ESPIPE
     mmap           9   anonymous and private only (a file is EBADF
                        until a memory object exists, item 9); the
                        hint is ignored

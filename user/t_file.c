@@ -15,6 +15,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -262,6 +263,67 @@ int main(int argc, char **argv)
     errno = 0;
     printf("t: exec missing %d errno %d\n", execl("/bin/missing", "missing", (char *)0), errno);
 
+    /* pipes: a parent and a child, the end of the file at the last
+     * writer's close, EPIPE at the last reader's, the flags */
+    int pfd[2], status = 0;
+    printf("t: pipe %d\n", pipe(pfd));
+    printf("t: pipe ends %d %d\n", pfd[0], pfd[1]);
+    printf("t: fstat pipe fifo %d\n", fstat(pfd[0], &st) == 0 && S_ISFIFO(st.st_mode));
+    errno = 0;
+    printf("t: lseek pipe %ld errno %d\n", lseek(pfd[0], 0, SEEK_SET), errno);
+    errno = 0;
+    printf("t: read the write end %ld errno %d, write the read end %ld errno %d\n", read(pfd[1], buf, 1), errno,
+           write(pfd[0], "x", 1), errno);
+    fflush(stdout);
+    pid_t pw = fork();
+    if (pw == 0) {
+        close(pfd[0]);
+        for (int i = 0; i < 1000; i++) {              /* more than a pipe holds at once: the writer sleeps */
+            char line[16];
+            int n = snprintf(line, sizeof line, "%04d\n", i);
+            if (write(pfd[1], line, (size_t)n) != n)
+                _exit(2);
+        }
+        close(pfd[1]);
+        _exit(3);
+    }
+    close(pfd[1]);
+    long total = 0, lines = 0;
+    for (;;) {
+        got = read(pfd[0], buf, 37);                 /* odd sizes: records straddle reads */
+        if (got <= 0)
+            break;
+        total += got;
+        for (long i = 0; i < got; i++)
+            lines += buf[i] == '\n';
+    }
+    printf("t: pipe read %ld bytes %ld lines, then %ld\n", total, lines, got);
+    waitpid(pw, &status, 0);
+    printf("t: writer exited %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    close(pfd[0]);
+
+    printf("t: pipe2 cloexec nonblock %d\n", pipe2(pfd, O_CLOEXEC | O_NONBLOCK));
+    printf("t: both ends cloexec %d %d, nonblock %d %d\n", fcntl(pfd[0], F_GETFD), fcntl(pfd[1], F_GETFD),
+           (fcntl(pfd[0], F_GETFL) & O_NONBLOCK) != 0, (fcntl(pfd[1], F_GETFL) & O_NONBLOCK) != 0);
+    errno = 0;
+    printf("t: empty nonblocking read %ld errno %d\n", read(pfd[0], buf, 10), errno);
+    printf("t: write %ld read %ld\n", write(pfd[1], "hello", 5), read(pfd[0], buf, 10));
+    signal(SIGPIPE, SIG_IGN);
+    close(pfd[0]);
+    errno = 0;
+    printf("t: write with no reader %ld errno %d\n", write(pfd[1], "x", 1), errno);
+    close(pfd[1]);
+    int qfd[2];
+    pipe(qfd);
+    close(qfd[1]);
+    printf("t: read with no writer %ld\n", read(qfd[0], buf, 10));
+    close(qfd[0]);
+    errno = 0;
+    printf("t: pipe2 bad flags %d errno %d\n", pipe2(pfd, O_APPEND), errno);
+    int dupped = dup(0);
+    printf("t: dup over a pipe's descriptors %d\n", dupped >= 0);
+    close(dupped);
+
     /* descriptors across fork and exec: a child inherits the copy,
      * exec drops the close-on-exec one */
     int keep = open("/etc/motd", O_RDONLY);
@@ -276,7 +338,6 @@ int main(int argc, char **argv)
         execl("/bin/t_file", "t_file", "child", k, dr, (char *)0);
         _exit(99);
     }
-    int status = 0;
     waitpid(pid, &status, 0);
     printf("t: child exited %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     close(keep);

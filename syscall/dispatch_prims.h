@@ -42,6 +42,8 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg);
 /* getcwd: the path into the scratch area, its length with the NUL
  * in *len (at most n, which is at most SCRATCH_LEN): 0 or an error. */
 uint64_t sys_getcwd(uint64_t n, uint64_t *len);
+/* pipe2: the two descriptors into the scratch area, eight bytes. */
+uint64_t sys_pipe2(uint64_t flags);
 
 /* getrandom's source, one chunk: n random bytes to [p, p + n), the
  * same precondition. */

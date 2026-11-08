@@ -322,6 +322,8 @@ Map of the source tree:
                          is a terminal
       calls.c            the file calls' primitives the dispatcher
                          calls
+      pipe.c             pipes: a ring in a frame, two wait channels
+                         on the sleep queue; the first blocking file
    network/
    devices/
       console/           printk and the console multiplexer

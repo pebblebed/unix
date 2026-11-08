@@ -119,7 +119,7 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        instructions by decide +kernel;
                                        the footprint's facts come
                                        through the refinement map)
-    syscall/dispatch            ~90  (702 instructions, 51 sites, 22
+    syscall/dispatch            ~90  (728 instructions, 53 sites, 23
                                        pc windows)
     files/rw                     4   (the chunk loops' per-pc invariant)
     everything else together    <15

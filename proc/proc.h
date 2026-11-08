@@ -144,6 +144,12 @@ bool proc_signal_ready(void);
 /* Whether sig sent to p now would do nothing; proc_lock held. */
 bool proc_signal_ignored(struct proc *p, uint64_t sig);
 
+/* Send sig to group p, as kill does (dropped if ignored, fatal at
+ * once for SIGKILL, pending otherwise, a thread kicked out of its
+ * wait); no lock held. The current thread's group is me_proc(). */
+void proc_send(struct proc *p, uint64_t sig);
+struct proc *me_proc(void);
+
 /* Wake the threads blocked on p's wait channel. */
 void proc_wake(struct proc *p);
 

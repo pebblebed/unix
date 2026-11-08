@@ -240,6 +240,21 @@ Implementations:
   console (consdev.c, major 5, minors 0 and 1): write to the console
     multiplexer; read 0 and ioctl ENOTTY until the console is a
     terminal (PLAN.md, item 13's third slice).
+  pipe (pipe.c, two tables: the read end's and the write end's): a
+    ring of PIPE_SIZE bytes in a frame under the pipe's lock (class
+    pipe), counts of open ends, and two wait channels on the sleep
+    queue with a sequence word each, in the shape of proc's wait
+    channel (counted up under the sleep queue's lock by the waker,
+    read under the pipe lock by the waiter, compared under the sleep
+    queue's lock), so no wake between a test and a sleep is lost;
+    read returns what the ring holds, 0 with no write end open,
+    EAGAIN non-blocking, else sleeps interruptibly; write takes all
+    n bytes, sleeping for room, EPIPE and SIGPIPE to the caller's
+    group with no read end open; the last end's release frees the
+    pipe, an earlier one wakes the other side. No lock of the layer
+    is held across the sleep or the wake. The pipe is the sleep
+    queue's third client (decision 12) and shares its no-lost-wakeup
+    obligation; its own proof is owed with the sleep queue's.
 
 
 Devices
@@ -263,5 +278,5 @@ symbolic links (readlink and the walk's following them), a writable
 filesystem (the initramfs is writable on Linux: creation, writing,
 truncation and the EROFS answers here are the one deliberate
 divergence of the file calls, syscall/ABI.md), mounting after boot
-with its lock, mmap of a file (a memory object, PLAN.md item 9),
-pipes (item 13's second slice), the terminal (its third).
+with its lock, mmap of a file (a memory object, PLAN.md item 9), the
+terminal (item 13's third slice).

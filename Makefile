@@ -71,6 +71,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/memdev.o \
         files/consdev.o \
         files/calls.o \
+        files/pipe.o \
         files/rw.o \
         files/mem.o
 

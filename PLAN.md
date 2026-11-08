@@ -133,8 +133,9 @@ Item 13 is under way (decision 16, 2026-11-08): its first slice is
 in, the initramfs as a multiboot module, the VFS with its three ops
 tables and contracts (files/INVARIANTS.md), descriptor tables, the
 file calls, the copies emitted from files/rw.lean (copy_within) and
-/dev/null and /dev/zero from files/mem.lean; user/t_file.c agrees
-with Linux over the same archive. Next: slice 2, pipes; then slice
+/dev/null and /dev/zero from files/mem.lean, and its second slice,
+pipes (files/pipe.c, the sleep queue's third client); user/t_file.c
+agrees with the reference kernel over the same archive. Next: slice
 3, the console as a terminal with the serial interrupt thread. In
 parallel, one agent at a time (HACKING.md, "Memory"): 7b, once its
 route is chosen.
@@ -1003,7 +1004,7 @@ serial ports. The keyboard is the same thread shape on IRQ 1 for the
 VGA console, deferred and owed for demo readiness. Pipes come
 second (pipe2 over the sleep queue, a sixth kind of open file,
 EPIPE and SIGPIPE), being what the shell needs at item 14 and a
-blocking file with no hardware.
+blocking file with no hardware; in, 2026-11-08.
 
 The layer cycle (concurrency/LOCKORDER): settled as files above vm,
 one direction. files takes vm's locks under its own; vm never calls
@@ -1705,8 +1706,16 @@ needs them.
       slice: the open-file count theorem (files/fd.c is in the shape
       to be emitted), the core against the contracts, symbolic
       links, a writable filesystem (the one deliberate divergence:
-      Linux's initramfs is writable, syscall/ABI.md). Slice 2, pipes,
-      and slice 3, the terminal, follow.
+      Linux's initramfs is writable, syscall/ABI.md). Slice 2 IN
+      (2026-11-08): pipes (files/pipe.c): a ring in a frame under
+      the pipe's lock, the read and write ends two file_ops tables,
+      two wait channels on the sleep queue each with a sequence word
+      in proc's wait channel's shape, the end of the file at the
+      last writer's close, SIGPIPE and EPIPE at the last reader's,
+      O_NONBLOCK and O_CLOEXEC; pipe and pipe2 in the dispatcher
+      (728 instructions, 53 sites); t_file runs a writer child
+      through a pipe faster than it is read and agrees with the
+      reference kernel line for line. Slice 3, the terminal, follows.
   14  Boot to shell. init execs a static shell on the console; the
       differential harness runs a scripted session on both kernels
       and matches.

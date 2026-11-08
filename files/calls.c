@@ -11,6 +11,7 @@
 #include "files/vfs.h"
 #include "files/fd.h"
 #include "files/rw_prims.h"
+#include "files/pipe.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "proc/proc.h"
@@ -431,6 +432,40 @@ uint64_t sys_readlinkat(uint64_t dirfd)
     r = S_ISLNK(v->mode) ? ERR(ENOSYS) : ERR(EINVAL);
     vnode_put(v);
     return r;
+}
+
+/* --- pipe2 ---------------------------------------------------------- */
+
+/* pipe2(fds, flags): the two descriptors into the scratch area as
+ * Linux's two ints, the read end first. O_CLOEXEC marks both,
+ * O_NONBLOCK makes both non-blocking; any other flag is EINVAL. */
+uint64_t sys_pipe2(uint64_t flags)
+{
+    struct fdtable *t = files();
+    if (t == NULL)
+        return ERR(EPERM);
+    if ((flags & ~(uint64_t)(O_CLOEXEC | O_NONBLOCK)) != 0)
+        return ERR(EINVAL);
+    struct file *rd = NULL, *wr = NULL;
+    uint64_t r = pipe_create(flags & O_NONBLOCK, &rd, &wr);
+    if (IS_ERR(r))
+        return r;
+    bool cloexec = (flags & O_CLOEXEC) != 0;
+    uint64_t a = fd_install(t, rd, cloexec, 0);
+    if (IS_ERR(a)) {
+        file_put(rd);
+        file_put(wr);
+        return a;
+    }
+    uint64_t b = fd_install(t, wr, cloexec, 0);
+    if (IS_ERR(b)) {
+        fd_close(t, a);
+        file_put(wr);
+        return b;
+    }
+    uint32_t fds[2] = { (uint32_t)a, (uint32_t)b };
+    memcpy(scratch(), fds, sizeof fds);
+    return 0;
 }
 
 /* --- ioctl ---------------------------------------------------------- */

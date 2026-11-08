@@ -563,6 +563,34 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
     }
 }
 
+/* Post sig to target; proc_lock held. True when something was posted
+ * and the target's channel is to be woken after the release. */
+static bool post_signal(struct proc *target, uint64_t sig)
+{
+    if (proc_signal_ignored(target, sig))            /* dropped as it is sent */
+        return false;
+    if (sig == SIGKILL) {
+        if (target->pending == 0)
+            target->pending = sig;                   /* fatal now: it cannot be caught or blocked */
+        kick_threads(target, 0);
+    } else {
+        target->sigpending |= UINT64_C(1) << (sig - 1);   /* taken by a thread that does not block it */
+        kick_threads(target, sig);
+    }
+    return true;
+}
+
+void proc_send(struct proc *p, uint64_t sig)
+{
+    adaptive_acquire(&proc_lock);
+    bool wake = p->state == PROC_LIVE && post_signal(p, sig);
+    adaptive_release(&proc_lock);
+    if (wake)
+        chan_wake(p);
+}
+
+struct proc *me_proc(void) { return me()->proc; }
+
 uint64_t sys_kill(uint64_t pid, uint64_t sig)
 {
     if (sig > NSIG)
@@ -577,20 +605,10 @@ uint64_t sys_kill(uint64_t pid, uint64_t sig)
         adaptive_release(&proc_lock);
         return 0;
     }
-    if (proc_signal_ignored(target, sig)) {          /* dropped as it is sent */
-        adaptive_release(&proc_lock);
-        return 0;
-    }
-    if (sig == SIGKILL) {
-        if (target->pending == 0)
-            target->pending = sig;                   /* fatal now: it cannot be caught or blocked */
-        kick_threads(target, 0);
-    } else {
-        target->sigpending |= UINT64_C(1) << (sig - 1);   /* taken by a thread that does not block it */
-        kick_threads(target, sig);
-    }
+    bool wake = post_signal(target, sig);
     adaptive_release(&proc_lock);
-    chan_wake(target);                               /* a thread of it blocked in wait4 or vfork leaves */
+    if (wake)
+        chan_wake(target);                           /* a thread of it blocked in wait4 or vfork leaves */
     return 0;
 }
 

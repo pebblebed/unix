@@ -132,6 +132,13 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             under it and may take frame
                                             below; never nested with fd
                                             or fs
+  files      3     adaptive PIPE_MAX  pipe  one pipe's ring and its
+                                            counts of open ends
+                                            (files/pipe.c); nothing
+                                            taken under it: a waiter
+                                            sleeps and a waker wakes
+                                            after its release; never
+                                            nested with fd, fs or file
   vm         0     adaptive KVA_MAX    kva   the kernel virtual area's
                                             entries and in-flight record
                                             (vm/kva.lean, kva_lock); takes

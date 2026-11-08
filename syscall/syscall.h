@@ -17,6 +17,7 @@
 #define SYS_lseek           8
 #define SYS_readv           19
 #define SYS_access          21
+#define SYS_pipe            22
 #define SYS_dup             32
 #define SYS_dup2            33
 #define SYS_fcntl           72
@@ -29,6 +30,7 @@
 #define SYS_readlinkat      267
 #define SYS_faccessat       269
 #define SYS_dup3            292
+#define SYS_pipe2           293
 #define SYS_mmap            9
 #define SYS_mprotect        10
 #define SYS_futex           202
@@ -266,6 +268,7 @@
 #define ENOTTY  25
 #define ESPIPE  29
 #define EROFS   30
+#define EPIPE   32
 #define ERANGE  34
 #define ENAMETOOLONG 36
 #define ENOSYS  38
