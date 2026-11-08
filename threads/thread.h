@@ -112,12 +112,14 @@ struct thread {
 #define EXEC_BUF_STR_MAX 256                  /* EXEC_STR_MAX, syscall/syscall.h */
 #define EXEC_BUF_SLOTS   64                   /* 2 * EXEC_ARGV_MAX */
 #define EXEC_BUF_SCRATCH 512                  /* SCRATCH_LEN */
+#define EXEC_BUF_CHUNK   256                  /* SYS_WRITE_MAX: the file layer's chunk (files/rw.lean) */
 struct exec_buf {
-    char path[EXEC_BUF_STR_MAX];
+    char path[EXEC_BUF_STR_MAX];              /* exec's path, and every other call's (open, stat, ...) */
     uint16_t off[EXEC_BUF_SLOTS];
     _Alignas(16) uint8_t scratch[EXEC_BUF_SCRATCH];
+    _Alignas(16) uint8_t chunk[EXEC_BUF_CHUNK];   /* the chunk between user memory and a file */
     uint64_t used;
-    char pack[4096 - EXEC_BUF_STR_MAX - 2 * EXEC_BUF_SLOTS - EXEC_BUF_SCRATCH - 8];
+    char pack[4096 - EXEC_BUF_STR_MAX - 2 * EXEC_BUF_SLOTS - EXEC_BUF_SCRATCH - EXEC_BUF_CHUNK - 8];
 };
 _Static_assert(sizeof(struct exec_buf) == 4096, "an exec buffer is one frame");
 

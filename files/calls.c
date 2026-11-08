@@ -1,0 +1,446 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The file calls' primitives the proved dispatcher calls
+ * (syscall/dispatch_prims.h, syscall/ABI.md): each takes a
+ * descriptor, a path the dispatcher copied into the thread's path
+ * buffer, or a structure in the thread's scratch area, never a user
+ * pointer it would follow itself. The three that move bytes hand
+ * the checked range to the emitted copies (files/rw.c) with the
+ * file's position lock held for a positioned file, so a whole call
+ * is one operation on the position. Trusted C. */
+#include <stddef.h>
+#include "files/vfs.h"
+#include "files/fd.h"
+#include "files/rw_prims.h"
+#include "syscall/syscall.h"
+#include "syscall/dispatch_prims.h"
+#include "proc/proc.h"
+#include "threads/thread.h"
+#include "threads/thread_prims.h"
+#include "scheduler/ccb.h"
+#include "lib/string.h"
+#include "lib/panic.h"
+
+static struct thread *me(void) { return this_ccb()->current; }
+static uint8_t *scratch(void) { return me()->exec->scratch; }
+static char *path(void) { return me()->exec->path; }
+
+/* The table of the boot exercise's bare user threads, which have no
+ * group (arch/x86_64/boot/start.c, ring3_selftest): the console on
+ * 0, 1 and 2, made once after the root mount. */
+static struct fdtable *bare_files;
+
+void vfs_bare_init(void)
+{
+    bare_files = fdtable_new();
+    struct vnode *cons = NULL;
+    if (bare_files == NULL || IS_ERR(vfs_lookup_root("/dev/console", &cons)))
+        panic("vfs: no /dev/console for the kernel's bare threads");
+    for (unsigned fd = 0; fd < 3; fd++) {
+        struct file *f = NULL;
+        if (IS_ERR(file_open_vnode(cons, fd == 0 ? O_RDONLY : O_WRONLY, &f)) ||
+            fd_install(bare_files, f, false, fd) != fd)
+            panic("vfs: could not open the console as descriptor %u", fd);
+    }
+    vnode_put(cons);
+}
+
+static struct fdtable *files(void)
+{
+    struct proc *p = me()->proc;
+    return p != NULL ? p->files : bare_files;
+}
+
+/* The file a descriptor names, with a reference: NULL for EBADF. */
+static struct file *get(uint64_t fd)
+{
+    struct fdtable *t = files();
+    return t != NULL ? fd_lookup(t, fd) : NULL;
+}
+
+/* The modes derived at open (files/vfs.h, FILE_MODES): an access
+ * mode of 3 and O_PATH give neither. */
+static bool readable(struct file *f) { return (f->flags & FILE_READ) != 0; }
+static bool writable(struct file *f) { return (f->flags & FILE_WRITE) != 0; }
+
+static void pos_lock(struct file *f)
+{
+    if (!(f->flags & FILE_STREAM))
+        adaptive_acquire(&f->pos_lock);
+}
+
+static void pos_unlock(struct file *f)
+{
+    if (!(f->flags & FILE_STREAM))
+        adaptive_release(&f->pos_lock);
+}
+
+/* --- read, write, getdents64 ---------------------------------------- */
+
+uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n)
+{
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r;
+    if (!readable(f)) {
+        r = ERR(EBADF);
+    } else {
+        pos_lock(f);
+        r = vfs_read_user(f, p, n);
+        pos_unlock(f);
+    }
+    file_put(f);
+    return r;
+}
+
+uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n)
+{
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r;
+    if (!writable(f)) {
+        r = ERR(EBADF);
+    } else {
+        pos_lock(f);
+        r = vfs_write_user(f, p, n);
+        pos_unlock(f);
+    }
+    file_put(f);
+    return r;
+}
+
+uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n)
+{
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r;
+    if (f->ops->readdir == NULL) {
+        r = ERR(ENOTDIR);
+    } else {
+        pos_lock(f);
+        r = vfs_getdents_user(f, p, n);
+        pos_unlock(f);
+    }
+    file_put(f);
+    return r;
+}
+
+/* --- Paths and open ------------------------------------------------- */
+
+/* The path the dispatcher checked, into the thread's path buffer:
+ * exec's copy (proc/exec.c), with a path too long for the buffer
+ * reported as Linux names it. */
+uint64_t vfs_path_in(uint64_t p)
+{
+    uint64_t r = exec_path(p);
+    return r == ERR(E2BIG) ? ERR(ENAMETOOLONG) : r;
+}
+
+/* The directory a dirfd names, with a reference: the cwd for
+ * AT_FDCWD (NULL here: vfs_lookup reads it), else the descriptor's
+ * vnode, which must be a directory. */
+static uint64_t start_dir(uint64_t dirfd, struct vnode **start)
+{
+    *start = NULL;
+    if (dirfd == AT_FDCWD)
+        return 0;
+    struct file *f = get(dirfd);
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r = 0;
+    if (f->v == NULL || !S_ISDIR(f->v->mode))
+        r = ERR(ENOTDIR);
+    else
+        *start = vnode_get(f->v);
+    file_put(f);
+    return r;
+}
+
+/* Resolve the path buffer against dirfd; an empty path with
+ * AT_EMPTY_PATH names the dirfd itself. */
+static uint64_t resolve(uint64_t dirfd, uint64_t atflags, struct vnode **out)
+{
+    struct vnode *start;
+    uint64_t r = start_dir(dirfd, &start);
+    if (IS_ERR(r))
+        return r;
+    if (path()[0] == 0) {
+        if (!(atflags & AT_EMPTY_PATH) || start == NULL) {
+            if (start != NULL)
+                vnode_put(start);
+            return ERR(ENOENT);
+        }
+        *out = start;
+        return 0;
+    }
+    r = vfs_lookup(start, path(), out);
+    if (start != NULL)
+        vnode_put(start);
+    return r;
+}
+
+uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
+{
+    (void)mode;
+    struct fdtable *t = files();
+    if (t == NULL)
+        return ERR(EPERM);
+    struct vnode *v = NULL;
+    uint64_t r = resolve(dirfd, 0, &v);
+    if (IS_ERR(r)) {
+        if (r == ERR(ENOENT) && (flags & O_CREAT))
+            return ERR(EROFS);                       /* nothing can be made: every filesystem is read-only */
+        return r;
+    }
+    if ((flags & O_CREAT) && (flags & O_EXCL)) {
+        vnode_put(v);
+        return ERR(EEXIST);
+    }
+    if ((flags & O_DIRECTORY) && !S_ISDIR(v->mode)) {
+        vnode_put(v);
+        return ERR(ENOTDIR);
+    }
+    if ((flags & O_TRUNC) && S_ISREG(v->mode) && (FILE_MODES(flags) & FILE_WRITE) && !(flags & O_PATH)) {
+        vnode_put(v);
+        return ERR(EROFS);
+    }
+    struct file *f = NULL;
+    r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH), &f);
+    vnode_put(v);
+    if (IS_ERR(r))
+        return r;
+    r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0);
+    if (IS_ERR(r))
+        file_put(f);
+    return r;
+}
+
+uint64_t sys_close(uint64_t fd)
+{
+    struct fdtable *t = files();
+    return t != NULL ? fd_close(t, fd) : ERR(EBADF);
+}
+
+uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence)
+{
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r;
+    if (f->ops->lseek == NULL) {
+        r = ERR(ESPIPE);
+    } else {
+        pos_lock(f);
+        r = f->ops->lseek(f, off, whence);
+        pos_unlock(f);
+    }
+    file_put(f);
+    return r;
+}
+
+/* --- stat ----------------------------------------------------------- */
+
+static uint64_t stat_of(struct file *f, struct vnode *v)
+{
+    struct kstat st;
+    uint64_t r;
+    if (v != NULL) {
+        r = vfs_getattr(v, &st);
+    } else {                                         /* a file with no vnode: a pipe */
+        memset(&st, 0, sizeof st);
+        st.mode = S_IFIFO | 0600;
+        st.nlink = 1;
+        st.blksize = 4096;
+        (void)f;
+        r = 0;
+    }
+    if (!IS_ERR(r))
+        memcpy(scratch(), &st, sizeof st);
+    return r;
+}
+
+uint64_t sys_fstat(uint64_t fd)
+{
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r = stat_of(f, f->v);
+    file_put(f);
+    return r;
+}
+
+uint64_t sys_stat(uint64_t dirfd, uint64_t atflags)
+{
+    struct vnode *v = NULL;
+    uint64_t r = resolve(dirfd, atflags, &v);
+    if (IS_ERR(r))
+        return r;
+    r = stat_of(NULL, v);
+    vnode_put(v);
+    return r;
+}
+
+/* --- dup, fcntl ----------------------------------------------------- */
+
+uint64_t sys_dup(uint64_t fd)
+{
+    struct fdtable *t = files();
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    uint64_t r = fd_install(t, f, false, 0);
+    if (IS_ERR(r))
+        file_put(f);
+    return r;
+}
+
+uint64_t sys_dup2(uint64_t oldfd, uint64_t newfd)
+{
+    struct fdtable *t = files();
+    if (t == NULL)
+        return ERR(EBADF);
+    if (oldfd == newfd) {
+        struct file *f = fd_lookup(t, oldfd);
+        if (f == NULL)
+            return ERR(EBADF);
+        file_put(f);
+        return newfd;
+    }
+    return fd_dup2(t, oldfd, newfd, false);
+}
+
+uint64_t sys_dup3(uint64_t oldfd, uint64_t newfd, uint64_t flags)
+{
+    struct fdtable *t = files();
+    if (t == NULL)
+        return ERR(EBADF);
+    if (oldfd == newfd || (flags & ~(uint64_t)O_CLOEXEC) != 0)
+        return ERR(EINVAL);
+    return fd_dup2(t, oldfd, newfd, (flags & O_CLOEXEC) != 0);
+}
+
+uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
+{
+    struct fdtable *t = files();
+    if (t == NULL)
+        return ERR(EBADF);
+    switch (cmd) {
+    case F_DUPFD:
+    case F_DUPFD_CLOEXEC: {
+        struct file *f = fd_lookup(t, fd);
+        if (f == NULL)
+            return ERR(EBADF);
+        uint64_t r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg);
+        if (IS_ERR(r))
+            file_put(f);
+        return r;
+    }
+    case F_GETFD:
+        return fd_get_cloexec(t, fd);                /* FD_CLOEXEC is 1 */
+    case F_SETFD:
+        return fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0);
+    case F_GETFL: {
+        struct file *f = fd_lookup(t, fd);
+        if (f == NULL)
+            return ERR(EBADF);
+        uint64_t r = f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH);
+        file_put(f);
+        return r;
+    }
+    case F_SETFL: {
+        struct file *f = fd_lookup(t, fd);
+        if (f == NULL)
+            return ERR(EBADF);
+        uint64_t keep = f->flags & ~(uint64_t)(O_APPEND | O_NONBLOCK);
+        __atomic_store_n(&f->flags, keep | (arg & (O_APPEND | O_NONBLOCK)), __ATOMIC_RELEASE);
+        file_put(f);
+        return 0;
+    }
+    default:
+        return ERR(EINVAL);
+    }
+}
+
+/* --- access, getcwd, chdir, readlinkat ------------------------------ */
+
+/* As the one user, root: readable and writable files are every file
+ * (a write to a read-only filesystem is EROFS), an executable one has
+ * some execute bit. */
+uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags)
+{
+    if ((mode & ~(uint64_t)(R_OK | W_OK | X_OK)) != 0)
+        return ERR(EINVAL);
+    struct vnode *v = NULL;
+    uint64_t r = resolve(dirfd, atflags, &v);
+    if (IS_ERR(r))
+        return r;
+    if ((mode & W_OK) && !S_ISCHR(v->mode))
+        r = ERR(EROFS);
+    else if ((mode & X_OK) && (v->mode & 0111) == 0)
+        r = ERR(EACCES);
+    vnode_put(v);
+    return r;
+}
+
+/* The current directory's path into the scratch area: *len is its
+ * length with the NUL, at most n (the dispatcher's bound). */
+uint64_t sys_getcwd(uint64_t n, uint64_t *len)
+{
+    struct proc *p = me()->proc;
+    *len = 0;
+    if (p == NULL || p->fs == NULL)
+        return ERR(EPERM);
+    if (n > SCRATCH_LEN)
+        n = SCRATCH_LEN;
+    struct vnode *cwd = fscontext_cwd(p->fs);
+    uint64_t r = vfs_path_of(cwd, (char *)scratch(), n);
+    vnode_put(cwd);
+    if (IS_ERR(r))
+        return r;
+    *len = r;
+    return 0;
+}
+
+uint64_t sys_chdir(void)
+{
+    struct proc *p = me()->proc;
+    if (p == NULL || p->fs == NULL)
+        return ERR(EPERM);
+    struct vnode *v = NULL;
+    uint64_t r = vfs_lookup(NULL, path(), &v);
+    if (IS_ERR(r))
+        return r;
+    if (!S_ISDIR(v->mode)) {
+        vnode_put(v);
+        return ERR(ENOTDIR);
+    }
+    fscontext_set_cwd(p->fs, v);                     /* takes over the reference */
+    return 0;
+}
+
+/* No filesystem has symbolic links yet: the path's object is not a
+ * link, or does not exist. */
+uint64_t sys_readlinkat(uint64_t dirfd)
+{
+    struct vnode *v = NULL;
+    uint64_t r = resolve(dirfd, 0, &v);
+    if (IS_ERR(r))
+        return r;
+    r = S_ISLNK(v->mode) ? ERR(ENOSYS) : ERR(EINVAL);
+    vnode_put(v);
+    return r;
+}
+
+/* --- ioctl ---------------------------------------------------------- */
+
+uint64_t sys_ioctl(uint64_t fd, uint64_t req)
+{
+    (void)req;
+    struct file *f = get(fd);
+    if (f == NULL)
+        return ERR(EBADF);
+    file_put(f);
+    return ERR(ENOTTY);                              /* no file is a terminal yet (PLAN.md, item 13) */
+}

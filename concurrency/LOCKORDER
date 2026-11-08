@@ -16,9 +16,12 @@ locks only in later layers, or in the same layer at a higher rank.
   concurrency
   arch
 
-Open: files and vm call each other (page cache and backing store).
-The order above is provisional until the pager interface is split so
-one direction holds no lock. See PLAN.md.
+Settled (PLAN.md, decision 16): files is above vm, one direction.
+files takes vm's locks under its own (exec maps frames; a read may
+take frame below the filesystem's operation); vm never calls files,
+there being no page cache and no backing store. When a page cache
+arrives, vm asks files for a page by a call that holds no lock of
+files, which keeps the ranking.
 
 Classes, one per line:
 
@@ -104,6 +107,31 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             held across a block; never
                                             taken under proc, which is
                                             released before it
+  files      0     adaptive FDT_MAX   fd    one group's descriptor
+                                            table: its slots and
+                                            close-on-exec bits
+                                            (files/fd.c, struct
+                                            fdtable::lock); nothing
+                                            blocks under it and no lock
+                                            of the files layer is taken
+                                            under it; taken under proc
+                                            never (a signal's sender
+                                            takes no files lock)
+  files      1     adaptive FS_MAX    fs    one filesystem context's
+                                            root
+                                            and cwd (files/fd.c, struct
+                                            fscontext::lock); nothing
+                                            taken under it
+  files      2     adaptive FILE_MAX  file  one open file's position
+                                            (files/vfs.h, struct
+                                            file::pos_lock), held across
+                                            a whole read, write, readdir
+                                            or lseek of a positioned
+                                            file (files/calls.c); the
+                                            filesystem's operation runs
+                                            under it and may take frame
+                                            below; never nested with fd
+                                            or fs
   vm         0     adaptive KVA_MAX    kva   the kernel virtual area's
                                             entries and in-flight record
                                             (vm/kva.lean, kva_lock); takes

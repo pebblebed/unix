@@ -1,0 +1,281 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The initramfs: a read-only filesystem over a cpio archive in newc
+ * form, the archive the boot loader placed in memory as a multiboot
+ * module (tools/mkinitrd.py writes it; the reference Linux kernel
+ * boots the same file). The first implementation of fs_ops and
+ * vnode_ops (files/INVARIANTS.md). Trusted C.
+ *
+ * The archive is parsed once at mount into a tree of nodes, each a
+ * vnode with the entry's mode, size and rdev and a pointer to its
+ * bytes in the archive, which stay where the loader put them (the
+ * boot allocator reserved the module's pages). Directories hold
+ * their children in a list in archive order; an entry whose parent
+ * directories are not in the archive gets them made. The tree never
+ * changes after the mount, so lookups take no lock, and a vnode's
+ * release does nothing: the filesystem owns its nodes for the
+ * kernel's life. Hard links (a repeated inode) are not folded;
+ * symbolic links are typed and refused by the walk (no readlink
+ * yet: files/INVARIANTS.md lists it owed). */
+#include <stddef.h>
+#include "files/vfs.h"
+#include "syscall/syscall.h"
+#include "memory_management/slab_alloc/slab.h"
+#include "devices/console/console.h"
+#include "lib/string.h"
+#include "lib/panic.h"
+
+struct inode {
+    struct vnode v;
+    struct inode *parent;
+    struct inode *children;                          /* a directory's, in archive order */
+    struct inode *next;                              /* the next sibling */
+    const uint8_t *data;                             /* a regular file's bytes, in the archive */
+    char name[NAME_MAX + 1];
+    uint8_t namelen;
+};
+
+static const struct vnode_ops initramfs_vops;
+
+static struct inode *node_of(struct vnode *v) { return (struct inode *)v; }
+
+static uint8_t dtype_of(uint32_t mode)
+{
+    switch (mode & S_IFMT) {
+    case S_IFDIR: return DT_DIR;
+    case S_IFCHR: return DT_CHR;
+    case S_IFREG: return DT_REG;
+    case S_IFLNK: return DT_LNK;
+    case S_IFIFO: return DT_FIFO;
+    default: return DT_UNKNOWN;
+    }
+}
+
+static struct inode *node_new(struct mount *m, struct inode *parent, const char *name, uint64_t len,
+                              uint32_t mode, uint64_t ino)
+{
+    struct inode *n = kmalloc(sizeof *n);
+    if (n == NULL)
+        return NULL;
+    memset(n, 0, sizeof *n);
+    n->v.ops = &initramfs_vops;
+    n->v.mnt = m;
+    n->v.mode = mode;
+    n->v.ino = ino;
+    n->v.nlink = S_ISDIR(mode) ? 2 : 1;
+    n->v.refs = 1;                                   /* the filesystem's own, never dropped */
+    n->parent = parent;
+    memcpy(n->name, name, len);
+    n->name[len] = 0;
+    n->namelen = (uint8_t)len;
+    if (parent != NULL) {
+        struct inode **pp = &parent->children;       /* appended: archive order */
+        while (*pp != NULL)
+            pp = &(*pp)->next;
+        *pp = n;
+        if (S_ISDIR(mode))
+            parent->v.nlink++;
+    }
+    return n;
+}
+
+static struct inode *child_find(struct inode *dir, const char *name, uint64_t len)
+{
+    for (struct inode *c = dir->children; c != NULL; c = c->next)
+        if (c->namelen == len && memcmp(c->name, name, len) == 0)
+            return c;
+    return NULL;
+}
+
+/* --- vnode_ops ------------------------------------------------------ */
+
+static uint64_t ifs_lookup(struct vnode *dir, const char *name, uint64_t len, struct vnode **out)
+{
+    struct inode *d = node_of(dir);
+    if (len == 2 && name[0] == '.' && name[1] == '.') {
+        *out = vnode_get(d->parent != NULL ? &d->parent->v : dir);
+        return 0;
+    }
+    struct inode *c = child_find(d, name, len);
+    if (c == NULL)
+        return ERR(ENOENT);
+    *out = vnode_get(&c->v);
+    return 0;
+}
+
+static uint64_t ifs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
+{
+    struct inode *f = node_of(v);
+    if (off >= v->size)
+        return 0;
+    uint64_t left = v->size - off;
+    if (n > left)
+        n = left;
+    memcpy(buf, f->data + off, n);
+    return n;
+}
+
+/* Entries by index: 0 is ".", 1 is "..", then the children. */
+static uint64_t ifs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *out)
+{
+    struct inode *d = node_of(dir);
+    uint64_t i = *pos;
+    if (i == 0 || i == 1) {
+        struct inode *target = i == 0 || d->parent == NULL ? d : d->parent;
+        out->ino = target->v.ino;
+        out->type = DT_DIR;
+        out->namelen = (uint8_t)(i + 1);
+        out->name[0] = '.';
+        out->name[1] = '.';
+        out->name[i + 1] = 0;
+        *pos = i + 1;
+        return 1;
+    }
+    struct inode *c = d->children;
+    for (uint64_t k = 2; k < i && c != NULL; k++)
+        c = c->next;
+    if (c == NULL)
+        return 0;
+    out->ino = c->v.ino;
+    out->type = dtype_of(c->v.mode);
+    out->namelen = c->namelen;
+    memcpy(out->name, c->name, c->namelen + 1);
+    *pos = i + 1;
+    return 1;
+}
+
+static void ifs_release(struct vnode *v)
+{
+    (void)v;                                         /* the tree lives as long as the kernel */
+}
+
+static const struct vnode_ops initramfs_vops = {
+    .lookup = ifs_lookup, .read = ifs_read, .readdir = ifs_readdir, .release = ifs_release,
+};
+
+/* --- The archive ---------------------------------------------------- */
+
+/* newc: a 110-byte ASCII header of 13 eight-digit hex fields after
+ * the magic, the name (NUL included) padded to four bytes, the data
+ * padded to four bytes. */
+struct newc {
+    char magic[6];
+    char ino[8], mode[8], uid[8], gid[8], nlink[8], mtime[8], filesize[8];
+    char devmajor[8], devminor[8], rdevmajor[8], rdevminor[8], namesize[8], check[8];
+};
+_Static_assert(sizeof(struct newc) == 110, "a newc header is 110 bytes");
+
+static bool hex(const char *s, uint64_t *out)
+{
+    uint64_t v = 0;
+    for (int i = 0; i < 8; i++) {
+        char c = s[i];
+        uint64_t d;
+        if (c >= '0' && c <= '9') d = (uint64_t)(c - '0');
+        else if (c >= 'a' && c <= 'f') d = (uint64_t)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') d = (uint64_t)(c - 'A' + 10);
+        else return false;
+        v = v * 16 + d;
+    }
+    *out = v;
+    return true;
+}
+
+static uint64_t pad4(uint64_t x) { return (x + 3) & ~(uint64_t)3; }
+
+/* The directory for the path's leading components, made as needed
+ * (an archive may list "a/b" before "a"), and the final component. */
+static struct inode *dir_for(struct mount *m, struct inode *root, const char *path, uint64_t len,
+                             const char **last, uint64_t *lastlen, uint64_t *next_ino)
+{
+    struct inode *d = root;
+    const char *p = path, *end = path + len;
+    for (;;) {
+        const char *q = p;
+        while (q < end && *q != '/')
+            q++;
+        if (q == end) {
+            *last = p;
+            *lastlen = (uint64_t)(q - p);
+            return d;
+        }
+        uint64_t clen = (uint64_t)(q - p);
+        if (clen > NAME_MAX)
+            return NULL;
+        struct inode *c = clen == 0 ? d : child_find(d, p, clen);
+        if (c == NULL) {
+            c = node_new(m, d, p, clen, S_IFDIR | 0755, (*next_ino)++);
+            if (c == NULL)
+                return NULL;
+        }
+        d = c;
+        p = q + 1;
+    }
+}
+
+static uint64_t ifs_mount(struct mount *m, const void *source, uint64_t len, struct vnode **root_out)
+{
+    const uint8_t *a = source;
+    struct inode *root = node_new(m, NULL, "", 0, S_IFDIR | 0755, 1);
+    if (root == NULL)
+        return ERR(ENOMEM);
+    uint64_t next_ino = 2, off = 0, files = 0;
+    for (;;) {
+        if (off + sizeof(struct newc) > len)
+            return ERR(EINVAL);
+        const struct newc *h = (const struct newc *)(a + off);
+        if (memcmp(h->magic, "070701", 6) != 0)
+            return ERR(EINVAL);
+        uint64_t mode, size, namesize, rmaj, rmin;
+        if (!hex(h->mode, &mode) || !hex(h->filesize, &size) || !hex(h->namesize, &namesize) ||
+            !hex(h->rdevmajor, &rmaj) || !hex(h->rdevminor, &rmin))
+            return ERR(EINVAL);
+        uint64_t name_off = off + sizeof(struct newc);
+        if (namesize == 0 || name_off + namesize > len)
+            return ERR(EINVAL);
+        const char *name = (const char *)(a + name_off);
+        uint64_t data_off = pad4(name_off + namesize);
+        if (data_off + size > len)
+            return ERR(EINVAL);
+        if (namesize == 11 && memcmp(name, "TRAILER!!!", 11) == 0)
+            break;
+        uint64_t nlen = namesize - 1;                /* without the NUL */
+        while (nlen > 0 && name[0] == '/') {         /* "/bin" and "bin" name the same */
+            name++;
+            nlen--;
+        }
+        if (!(nlen == 1 && name[0] == '.') && nlen != 0) {
+            const char *last;
+            uint64_t lastlen;
+            struct inode *d = dir_for(m, root, name, nlen, &last, &lastlen, &next_ino);
+            if (d == NULL || lastlen > NAME_MAX)
+                return ERR(ENOMEM);
+            struct inode *n = lastlen == 0 ? d : child_find(d, last, lastlen);
+            if (n == NULL) {
+                n = node_new(m, d, last, lastlen, (uint32_t)mode, next_ino++);
+                if (n == NULL)
+                    return ERR(ENOMEM);
+            } else {
+                n->v.mode = (uint32_t)mode;          /* a directory listed after its children */
+            }
+            if (S_ISREG(mode)) {
+                n->data = a + data_off;
+                n->v.size = size;
+            }
+            if (S_ISCHR(mode))
+                n->v.rdev = makedev(rmaj, rmin);
+            files++;
+        }
+        off = pad4(data_off + size);
+    }
+    printk("initramfs: %lu entries, %lu bytes\n", files, len);
+    *root_out = &root->v;                            /* the filesystem's own reference is the mount's */
+    return 0;
+}
+
+static const struct fs_ops initramfs_ops = { .mount = ifs_mount };
+static struct fs_type initramfs_type = { .name = "initramfs", .ops = &initramfs_ops };
+
+void initramfs_register(void)
+{
+    fs_register(&initramfs_type);
+}

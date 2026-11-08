@@ -79,6 +79,14 @@ int printk(const char *fmt, ...)
     return n;
 }
 
+void console_write(const char *s, unsigned long n)
+{
+    corelock_acquire(&console_lock);
+    for (unsigned long i = 0; i < n; i++)
+        emit(s[i]);
+    corelock_release(&console_lock);
+}
+
 int printk_nolock(const char *fmt, ...)
 {
     va_list ap;

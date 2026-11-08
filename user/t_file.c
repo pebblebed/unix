@@ -1,0 +1,289 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The fourth differential test (test/diff/run.sh, syscall/ABI.md):
+ * files. Hosted C against musl 1.2.5, run as init on the reference
+ * Linux kernel and on this one over the same initramfs
+ * (user/initramfs.manifest), printing one "t: " line per fact both
+ * must agree on: the archive's files read, stat, directories listed,
+ * descriptors duplicated and closed, the devices, the current
+ * directory, and the errors. Nothing that differs by design: the
+ * initramfs is writable on Linux and read-only here, so no file is
+ * opened for writing or made (syscall/ABI.md), and the console is
+ * not a terminal here yet (item 13's third slice), so nothing is
+ * read from descriptor 0. It ends by sleeping, so neither kernel has
+ * an init exit to react to. */
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <sys/sysmacros.h>
+#include <unistd.h>
+
+static int by_name(const void *a, const void *b)
+{
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* The names in a directory, through getdents64, sorted: the order a
+ * filesystem lists them in is its own. */
+static void list_dir(const char *path)
+{
+    int fd = open(path, O_RDONLY | O_DIRECTORY);
+    printf("t: opendir %s %d\n", path, fd >= 0);
+    char buf[1024];
+    char *names[64];
+    int n = 0;
+    for (;;) {
+        long got = syscall(SYS_getdents64, fd, buf, sizeof buf);
+        if (got <= 0) {
+            printf("t: getdents64 end %ld\n", got);
+            break;
+        }
+        for (long off = 0; off < got;) {
+            struct dirent *d = (struct dirent *)(buf + off);
+            if (n < 64)
+                names[n++] = strdup(d->d_name);
+            off += d->d_reclen;
+        }
+    }
+    qsort(names, (size_t)n, sizeof names[0], by_name);
+    printf("t: %s has %d entries:", path, n);
+    for (int i = 0; i < n; i++)
+        printf(" %s", names[i]);
+    printf("\n");
+    close(fd);
+}
+
+/* The exec'd child: its argument descriptors' state, then exit 7. */
+static void child_check(char **argv)
+{
+    int keep = atoi(argv[2]), drop = atoi(argv[3]);
+    printf("t: after exec: kept %d dropped %d\n", fcntl(keep, F_GETFD) >= 0, fcntl(drop, F_GETFD) < 0);
+    fflush(stdout);
+    _exit(7);
+}
+
+int main(int argc, char **argv)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);                /* the console is not a terminal here yet */
+    if (argc == 4 && strcmp(argv[1], "child") == 0)
+        child_check(argv);
+
+    /* a file of the archive, read whole */
+    int fd = open("/etc/motd", O_RDONLY);
+    printf("t: open /etc/motd %d\n", fd >= 0);
+    char buf[256];
+    long got = read(fd, buf, sizeof buf - 1);
+    buf[got > 0 ? got : 0] = 0;
+    printf("t: read %ld bytes: %s", got, buf);
+    printf("t: read at end %ld\n", read(fd, buf, sizeof buf));
+    printf("t: lseek to 8 %ld\n", lseek(fd, 8, SEEK_SET));
+    got = read(fd, buf, 2);
+    buf[got > 0 ? got : 0] = 0;
+    printf("t: read %ld after lseek: %s\n", got, buf);
+    printf("t: lseek end %ld, cur %ld\n", lseek(fd, 0, SEEK_END), lseek(fd, 0, SEEK_CUR));
+    printf("t: lseek negative %ld errno %d\n", lseek(fd, -100, SEEK_SET), errno);
+    struct stat st;
+    printf("t: fstat %d regular %d size %lld nlink %d\n", fstat(fd, &st), S_ISREG(st.st_mode),
+           (long long)st.st_size, (int)st.st_nlink);
+    printf("t: fstat mode %o uid %d\n", st.st_mode & 0777, (int)st.st_uid);
+    printf("t: write to a read-only descriptor %ld errno %d\n", write(fd, "x", 1), errno);
+    printf("t: close %d, close again %d errno %d\n", close(fd), close(fd), errno);
+    printf("t: read a closed descriptor %ld errno %d\n", read(fd, buf, 1), errno);
+
+    /* the fourth access mode, 3, and O_PATH: handles that neither
+     * read nor write */
+    fd = open("/etc/motd", 3);
+    errno = 0;
+    printf("t: open with access mode 3 %d read %ld errno %d", fd >= 0, read(fd, buf, 1), errno);
+    errno = 0;
+    printf(" write %ld errno %d fstat %d\n", write(fd, "x", 1), errno, fstat(fd, &st));
+    close(fd);
+    fd = open("/dev/null", O_PATH);
+    errno = 0;
+    printf("t: O_PATH %d read %ld errno %d fstat %d chr %d\n", fd >= 0, read(fd, buf, 1), errno, fstat(fd, &st),
+           S_ISCHR(st.st_mode));
+    close(fd);
+
+    /* a short read into a small buffer, then the rest */
+    fd = open("/etc/hostname", O_RDONLY);
+    got = read(fd, buf, 4);
+    buf[got > 0 ? got : 0] = 0;
+    printf("t: read 4 of hostname: %s\n", buf);
+    got = read(fd, buf, 100);
+    buf[got > 0 ? got : 0] = 0;
+    printf("t: then %ld: %s", got, buf);
+    close(fd);
+
+    /* stdio over the file layer */
+    FILE *f = fopen("/etc/motd", "r");
+    char line[128];
+    printf("t: fgets %s", fgets(line, sizeof line, f) ? line : "(null)\n");
+    printf("t: fgets at end %d\n", fgets(line, sizeof line, f) == NULL);
+    fclose(f);
+
+    /* the errors of a lookup */
+    errno = 0;
+    printf("t: open missing %d errno %d\n", open("/etc/missing", O_RDONLY), errno);
+    errno = 0;
+    printf("t: open through a file %d errno %d\n", open("/etc/motd/x", O_RDONLY), errno);
+    errno = 0;
+    printf("t: open a directory and read %d", (fd = open("/etc", O_RDONLY)) >= 0);
+    printf(" %ld errno %d\n", read(fd, buf, 10), errno);
+    close(fd);
+    errno = 0;
+    printf("t: open a file O_DIRECTORY %d errno %d\n", open("/etc/motd", O_RDONLY | O_DIRECTORY), errno);
+    errno = 0;
+    printf("t: open with a trailing slash %d errno %d\n", open("/etc/motd/", O_RDONLY), errno);
+    errno = 0;
+    printf("t: open O_EXCL on an existing file %d errno %d\n",
+           open("/etc/motd", O_RDONLY | O_CREAT | O_EXCL, 0644), errno);
+
+    /* stat by path, of the devices too */
+    printf("t: stat /etc %d dir %d\n", stat("/etc", &st), S_ISDIR(st.st_mode));
+    printf("t: stat /etc/empty nlink %d\n", (int)st.st_nlink >= 2);
+    printf("t: stat /dev/null %d chr %d major %d minor %d\n", stat("/dev/null", &st), S_ISCHR(st.st_mode),
+           (int)major(st.st_rdev), (int)minor(st.st_rdev));
+    printf("t: stat /dev/zero %d chr %d major %d minor %d mode %o\n", stat("/dev/zero", &st),
+           S_ISCHR(st.st_mode), (int)major(st.st_rdev), (int)minor(st.st_rdev), st.st_mode & 0777);
+    printf("t: lstat /bin/hello %d regular %d exec %d\n", lstat("/bin/hello", &st), S_ISREG(st.st_mode),
+           (st.st_mode & 0111) != 0);
+    errno = 0;
+    printf("t: stat missing %d errno %d\n", stat("/nowhere", &st), errno);
+    printf("t: stat . %d dir %d\n", stat(".", &st), S_ISDIR(st.st_mode));
+    printf("t: stat /../etc/../etc/./motd %d size %lld\n", stat("/../etc/../etc/./motd", &st),
+           (long long)st.st_size);
+
+    /* directories */
+    list_dir("/etc");
+    list_dir("/dev");
+    list_dir("/");
+
+    /* /dev/zero and /dev/null */
+    fd = open("/dev/zero", O_RDWR);
+    memset(buf, 0x55, sizeof buf);
+    got = read(fd, buf, 200);
+    int zeros = 1;
+    for (int i = 0; i < 200; i++)
+        if (buf[i] != 0)
+            zeros = 0;
+    printf("t: /dev/zero read %ld zeros %d tail kept %d\n", got, zeros, (unsigned char)buf[200] == 0x55);
+    printf("t: /dev/zero write %ld\n", write(fd, buf, 77));
+    printf("t: /dev/zero lseek %ld\n", lseek(fd, 1000, SEEK_SET));
+    close(fd);
+    fd = open("/dev/null", O_RDWR);
+    printf("t: /dev/null read %ld write %ld\n", read(fd, buf, 100), write(fd, buf, 100));
+    printf("t: /dev/null fstat chr %d\n", fstat(fd, &st) == 0 && S_ISCHR(st.st_mode));
+    close(fd);
+
+    /* a large read of zeros, longer than any chunk */
+    fd = open("/dev/zero", O_RDONLY);
+    static unsigned char big[70000];
+    memset(big, 1, sizeof big);
+    got = read(fd, big, sizeof big);
+    long nonzero = 0;
+    for (size_t i = 0; i < sizeof big; i++)
+        nonzero += big[i] != 0;
+    printf("t: /dev/zero big read %ld nonzero %ld\n", got, nonzero);
+    close(fd);
+
+    /* descriptors: dup, dup2, dup3, fcntl, close-on-exec */
+    fd = open("/etc/motd", O_RDONLY | O_CLOEXEC);
+    int d = dup(fd);
+    printf("t: dup gives the next descriptor %d\n", d == fd + 1);
+    printf("t: dup shares the position %ld\n", lseek(d, 0, SEEK_CUR));
+    read(fd, buf, 8);
+    printf("t: position through the copy %ld\n", lseek(d, 0, SEEK_CUR));
+    printf("t: cloexec on the original %d, not on the copy %d\n", fcntl(fd, F_GETFD), fcntl(d, F_GETFD));
+    printf("t: dup2 onto 10 %d\n", dup2(fd, 10));
+    printf("t: dup2 onto itself %d\n", dup2(fd, fd));
+    errno = 0;
+    printf("t: dup3 onto itself %d errno %d\n", dup3(fd, fd, 0), errno);
+    printf("t: dup3 with cloexec %d flag %d\n", dup3(fd, 11, O_CLOEXEC), fcntl(11, F_GETFD));
+    printf("t: fcntl F_DUPFD from 20 %d\n", fcntl(fd, F_DUPFD, 20));
+    printf("t: fcntl F_GETFL %d\n", fcntl(fd, F_GETFL) & O_ACCMODE);
+    printf("t: fcntl F_SETFL nonblock %d then %d\n", fcntl(fd, F_SETFL, O_NONBLOCK),
+           (fcntl(fd, F_GETFL) & O_NONBLOCK) != 0);
+    printf("t: fcntl F_SETFD %d then %d\n", fcntl(d, F_SETFD, FD_CLOEXEC), fcntl(d, F_GETFD));
+    errno = 0;
+    printf("t: dup of a closed descriptor %d errno %d\n", dup(99), errno);
+    errno = 0;
+    printf("t: fcntl of a closed descriptor %d errno %d\n", fcntl(99, F_GETFD), errno);
+    close(fd); close(d); close(10); close(11); close(20);
+
+    /* the current directory */
+    char cwd[128];
+    printf("t: getcwd %s\n", getcwd(cwd, sizeof cwd));
+    printf("t: chdir /etc %d\n", chdir("/etc"));
+    printf("t: getcwd %s\n", getcwd(cwd, sizeof cwd));
+    fd = open("motd", O_RDONLY);
+    printf("t: open relative %d\n", fd >= 0);
+    close(fd);
+    printf("t: chdir empty %d\n", chdir("empty"));
+    printf("t: getcwd %s\n", getcwd(cwd, sizeof cwd));
+    errno = 0;
+    printf("t: getcwd too small %d errno %d\n", getcwd(cwd, 4) == NULL, errno);
+    printf("t: chdir .. %d\n", chdir(".."));
+    printf("t: getcwd %s\n", getcwd(cwd, sizeof cwd));
+    errno = 0;
+    printf("t: chdir to a file %d errno %d\n", chdir("motd"), errno);
+    errno = 0;
+    printf("t: chdir missing %d errno %d\n", chdir("nowhere"), errno);
+    printf("t: chdir / %d\n", chdir("/"));
+
+    /* openat, faccessat, access */
+    int etc = open("/etc", O_RDONLY | O_DIRECTORY);
+    fd = openat(etc, "motd", O_RDONLY);
+    printf("t: openat relative to a directory %d\n", fd >= 0);
+    close(fd);
+    errno = 0;
+    printf("t: openat relative to a file %d errno %d\n", openat(0, "motd", O_RDONLY), errno);
+    printf("t: fstatat %d\n", fstatat(etc, "hostname", &st, 0) == 0 && st.st_size == 10);
+    printf("t: faccessat F_OK %d\n", faccessat(etc, "motd", F_OK, 0));
+    close(etc);
+    printf("t: access F_OK %d R_OK %d X_OK of hello %d\n", access("/etc/motd", F_OK), access("/etc/motd", R_OK),
+           access("/bin/hello", X_OK));
+    errno = 0;
+    printf("t: access X_OK of a text file %d errno %d\n", access("/etc/noexec", X_OK), errno);
+    errno = 0;
+    printf("t: access missing %d errno %d\n", access("/etc/missing", F_OK), errno);
+    errno = 0;
+    printf("t: readlink of a file %ld errno %d\n", readlink("/etc/motd", buf, sizeof buf), errno);
+
+    /* exec of something that is not an executable */
+    errno = 0;
+    printf("t: exec a text file %d errno %d\n", execl("/etc/noexec", "noexec", (char *)0), errno);
+    errno = 0;
+    printf("t: exec a directory %d errno %d\n", execl("/etc", "etc", (char *)0), errno);
+    errno = 0;
+    printf("t: exec missing %d errno %d\n", execl("/bin/missing", "missing", (char *)0), errno);
+
+    /* descriptors across fork and exec: a child inherits the copy,
+     * exec drops the close-on-exec one */
+    int keep = open("/etc/motd", O_RDONLY);
+    int drop = open("/etc/motd", O_RDONLY | O_CLOEXEC);
+    printf("t: before exec: %d %d open\n", fcntl(keep, F_GETFD) >= 0, fcntl(drop, F_GETFD) >= 0);
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid == 0) {
+        char k[16], dr[16];
+        snprintf(k, sizeof k, "%d", keep);
+        snprintf(dr, sizeof dr, "%d", drop);
+        execl("/bin/t_file", "t_file", "child", k, dr, (char *)0);
+        _exit(99);
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    printf("t: child exited %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    close(keep);
+    close(drop);
+
+    printf("t: done\n");
+    fflush(stdout);
+    for (;;)
+        sleep(1);
+}

@@ -23,6 +23,7 @@
 #define XCALL_PENDING ((struct xcall *)1)
 
 uint64_t xcall_test_slot[MAX_CPUS];
+uint64_t xcall_count_slot[MAX_CPUS];
 
 static void xcall_run(enum xcall_op op, uint64_t arg, uint64_t arg2)
 {
@@ -34,7 +35,7 @@ static void xcall_run(enum xcall_op op, uint64_t arg, uint64_t arg2)
     case XCALL_TEST_COUNT:
         /* The stub may interrupt a waiting initiator's own drain on
          * this CPU, so the increment is atomic. */
-        __atomic_fetch_add(&xcall_test_slot[me], 1, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&xcall_count_slot[me], 1, __ATOMIC_RELAXED);
         break;
     case XCALL_TEST_READ:
         xcall_test_slot[me] = *(volatile uint64_t *)arg;

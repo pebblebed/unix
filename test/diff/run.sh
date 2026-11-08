@@ -15,14 +15,19 @@
 set -u
 kernel=$1; shift
 kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
+initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread}
+progs=${*:-t_abi t_musl t_thread t_file}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 
 if [ ! -f "$linux" ]; then
     echo "no reference kernel at $linux: run tools/fetch-linux.sh"
+    exit 2
+fi
+if [ ! -f "$initrd" ]; then
+    echo "no initramfs at $initrd: make builds it"
     exit 2
 fi
 
@@ -47,18 +52,11 @@ boot_lines() {
 
 status=0
 for p in $progs; do
-    elf=$root/user/bin/$p.elf
     out=$(mktemp -d)
     echo "program: $p"
-    if [ ! -f "$elf" ]; then
-        echo "  no $elf"
-        status=1
-        continue
-    fi
-    python3 -I "$here/mkinitrd.py" "$elf" "$out/initrd.cpio"
-    boot_lines "$out/linux.log" -kernel "$linux" -initrd "$out/initrd.cpio" \
-        -append "console=ttyS0 rdinit=/init panic=-1 quiet" > "$out/linux.txt"
-    boot_lines "$out/ours.log" -kernel "$kernel" -append "init=$p" > "$out/ours.txt"
+    boot_lines "$out/linux.log" -kernel "$linux" -initrd "$initrd" \
+        -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet" > "$out/linux.txt"
+    boot_lines "$out/ours.log" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p" > "$out/ours.txt"
     if [ ! -s "$out/linux.txt" ]; then
         echo "  linux printed nothing"
         status=1

@@ -19,10 +19,9 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
     uint64_t left;
     uint64_t w;
     uint64_t st;
+    uint64_t len;
     uint64_t p;
     uint64_t n;
-    uint64_t i;
-    uint64_t k;
     uint64_t ret;
     uint64_t v;
     uint64_t c;
@@ -30,39 +29,21 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
     uint64_t tot;
     uint64_t ok;
     uint64_t e;
+    uint64_t i;
     uint64_t argc;
     uint64_t envc;
     uint64_t q;
-    if (nr == SYS_write && a0 < FD_CONSOLE_COUNT) {
+    uint64_t k;
+    if (nr == SYS_write) {
         p = a1;
         n = a2;
         if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
-            i = 0;
-            left = 0;
-            while (i < n && left == 0) {
-                k = n - i;
-                if (SYS_WRITE_MAX < k) {
-                    k = SYS_WRITE_MAX;
-                }
-                left = sys_write_user(p + i, k);
-                if (left == 0) {
-                    i = i + k;
-                }
-            }
-            if (left == 0) {
-                ret = n;
-            } else {
-                if (i == 0) {
-                    ret = ERR(EFAULT);
-                } else {
-                    ret = i;
-                }
-            }
+            ret = sys_write(a0, p, n);
         } else {
             ret = ERR(EFAULT);
         }
     } else {
-        if (nr == SYS_writev && a0 < FD_CONSOLE_COUNT) {
+        if (nr == SYS_writev) {
             v = a1;
             c = a2;
             if (c < WRITEV_IOV_MAX + 1 && v < USER_TOP - WRITEV_IOV_BYTES + 1) {
@@ -84,27 +65,7 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                         } else {
                             n = w;
                             if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
-                                i = 0;
-                                left = 0;
-                                while (i < n && left == 0) {
-                                    k = n - i;
-                                    if (SYS_WRITE_MAX < k) {
-                                        k = SYS_WRITE_MAX;
-                                    }
-                                    left = sys_write_user(p + i, k);
-                                    if (left == 0) {
-                                        i = i + k;
-                                    }
-                                }
-                                if (left == 0) {
-                                    ret = n;
-                                } else {
-                                    if (i == 0) {
-                                        ret = ERR(EFAULT);
-                                    } else {
-                                        ret = i;
-                                    }
-                                }
+                                ret = sys_write(a0, p, n);
                                 if (ret < ERR_FIRST) {
                                     tot = tot + ret;
                                     if (ret != n) {
@@ -507,60 +468,358 @@ uint64_t syscall_dispatch(uint64_t nr, uint64_t a0, uint64_t a1, uint64_t a2, ui
                                                                                                                                                     ret = sys_sigreturn_fail();
                                                                                                                                                 }
                                                                                                                                             } else {
-                                                                                                                                                if (nr == SYS_write) {
-                                                                                                                                                    ret = ERR(EBADF);
+                                                                                                                                                if (nr == SYS_mprotect) {
+                                                                                                                                                    ret = sys_mprotect(a0, a1, a2);
                                                                                                                                                 } else {
-                                                                                                                                                    if (nr == SYS_writev) {
-                                                                                                                                                        ret = ERR(EBADF);
-                                                                                                                                                    } else {
-                                                                                                                                                        if (nr == SYS_mprotect) {
-                                                                                                                                                            ret = sys_mprotect(a0, a1, a2);
-                                                                                                                                                        } else {
-                                                                                                                                                            if (nr == SYS_futex) {
-                                                                                                                                                                w = a0;
-                                                                                                                                                                if (w < USER_TOP - 4 + 1) {
-                                                                                                                                                                    if (a1 == FUTEX_WAIT || a1 == (FUTEX_WAIT | FUTEX_PRIVATE_FLAG)) {
-                                                                                                                                                                        p = a3;
-                                                                                                                                                                        if (p == 0 || p < USER_TOP - TIMESPEC_LEN + 1) {
-                                                                                                                                                                            left = 0;
-                                                                                                                                                                            if (p != 0) {
-                                                                                                                                                                                left = copy_in_scratch(p, TIMESPEC_LEN);
-                                                                                                                                                                            }
-                                                                                                                                                                            if (left != 0) {
-                                                                                                                                                                                ret = ERR(EFAULT);
-                                                                                                                                                                            } else {
-                                                                                                                                                                                ret = sys_futex(w, a1, a2, p != 0, a3, a4, a5);
-                                                                                                                                                                            }
-                                                                                                                                                                        } else {
-                                                                                                                                                                            ret = ERR(EFAULT);
-                                                                                                                                                                        }
+                                                                                                                                                    if (nr == SYS_futex) {
+                                                                                                                                                        w = a0;
+                                                                                                                                                        if (w < USER_TOP - 4 + 1) {
+                                                                                                                                                            if (a1 == FUTEX_WAIT || a1 == (FUTEX_WAIT | FUTEX_PRIVATE_FLAG)) {
+                                                                                                                                                                p = a3;
+                                                                                                                                                                if (p == 0 || p < USER_TOP - TIMESPEC_LEN + 1) {
+                                                                                                                                                                    left = 0;
+                                                                                                                                                                    if (p != 0) {
+                                                                                                                                                                        left = copy_in_scratch(p, TIMESPEC_LEN);
+                                                                                                                                                                    }
+                                                                                                                                                                    if (left != 0) {
+                                                                                                                                                                        ret = ERR(EFAULT);
                                                                                                                                                                     } else {
-                                                                                                                                                                        ret = sys_futex(w, a1, a2, false, a3, a4, a5);
+                                                                                                                                                                        ret = sys_futex(w, a1, a2, p != 0, a3, a4, a5);
                                                                                                                                                                     }
                                                                                                                                                                 } else {
                                                                                                                                                                     ret = ERR(EFAULT);
                                                                                                                                                                 }
                                                                                                                                                             } else {
-                                                                                                                                                                if (nr == SYS_tkill) {
-                                                                                                                                                                    ret = sys_tkill(a0, a1);
-                                                                                                                                                                } else {
-                                                                                                                                                                    if (nr == SYS_tgkill) {
-                                                                                                                                                                        ret = sys_tgkill(a0, a1, a2);
+                                                                                                                                                                ret = sys_futex(w, a1, a2, false, a3, a4, a5);
+                                                                                                                                                            }
+                                                                                                                                                        } else {
+                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                        }
+                                                                                                                                                    } else {
+                                                                                                                                                        if (nr == SYS_tkill) {
+                                                                                                                                                            ret = sys_tkill(a0, a1);
+                                                                                                                                                        } else {
+                                                                                                                                                            if (nr == SYS_tgkill) {
+                                                                                                                                                                ret = sys_tgkill(a0, a1, a2);
+                                                                                                                                                            } else {
+                                                                                                                                                                if (nr == SYS_clock_nanosleep) {
+                                                                                                                                                                    p = a2;
+                                                                                                                                                                    if (p < USER_TOP - TIMESPEC_LEN + 1) {
+                                                                                                                                                                        left = copy_in_scratch(p, TIMESPEC_LEN);
+                                                                                                                                                                        if (left != 0) {
+                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                        } else {
+                                                                                                                                                                            ret = sys_clock_nanosleep(a0, a1);
+                                                                                                                                                                        }
                                                                                                                                                                     } else {
-                                                                                                                                                                        if (nr == SYS_clock_nanosleep) {
-                                                                                                                                                                            p = a2;
-                                                                                                                                                                            if (p < USER_TOP - TIMESPEC_LEN + 1) {
-                                                                                                                                                                                left = copy_in_scratch(p, TIMESPEC_LEN);
-                                                                                                                                                                                if (left != 0) {
-                                                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                    }
+                                                                                                                                                                } else {
+                                                                                                                                                                    if (nr == SYS_read) {
+                                                                                                                                                                        p = a1;
+                                                                                                                                                                        n = a2;
+                                                                                                                                                                        if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                                                                                                                                                            ret = sys_read(a0, p, n);
+                                                                                                                                                                        } else {
+                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                        }
+                                                                                                                                                                    } else {
+                                                                                                                                                                        if (nr == SYS_readv) {
+                                                                                                                                                                            v = a1;
+                                                                                                                                                                            c = a2;
+                                                                                                                                                                            if (c < WRITEV_IOV_MAX + 1 && v < USER_TOP - WRITEV_IOV_BYTES + 1) {
+                                                                                                                                                                                j = 0;
+                                                                                                                                                                                tot = 0;
+                                                                                                                                                                                ok = 1;
+                                                                                                                                                                                ret = 0;
+                                                                                                                                                                                while (j < c && ok == 1) {
+                                                                                                                                                                                    left = copy_in_word(v + 16 * j, &w);
+                                                                                                                                                                                    if (left != 0) {
+                                                                                                                                                                                        ok = 0;
+                                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                                    } else {
+                                                                                                                                                                                        p = w;
+                                                                                                                                                                                        left = copy_in_word(v + 16 * j + 8, &w);
+                                                                                                                                                                                        if (left != 0) {
+                                                                                                                                                                                            ok = 0;
+                                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                                        } else {
+                                                                                                                                                                                            n = w;
+                                                                                                                                                                                            if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                                                                                                                                                                                ret = sys_read(a0, p, n);
+                                                                                                                                                                                                if (ret < ERR_FIRST) {
+                                                                                                                                                                                                    tot = tot + ret;
+                                                                                                                                                                                                    if (ret != n) {
+                                                                                                                                                                                                        ok = 0;
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                    j = j + 1;
+                                                                                                                                                                                                } else {
+                                                                                                                                                                                                    ok = 0;
+                                                                                                                                                                                                }
+                                                                                                                                                                                            } else {
+                                                                                                                                                                                                ok = 0;
+                                                                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                                                                            }
+                                                                                                                                                                                        }
+                                                                                                                                                                                    }
+                                                                                                                                                                                }
+                                                                                                                                                                                if (tot != 0) {
+                                                                                                                                                                                    ret = tot;
                                                                                                                                                                                 } else {
-                                                                                                                                                                                    ret = sys_clock_nanosleep(a0, a1);
+                                                                                                                                                                                    if (ok == 1) {
+                                                                                                                                                                                        ret = 0;
+                                                                                                                                                                                    }
                                                                                                                                                                                 }
                                                                                                                                                                             } else {
-                                                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                                                                ret = ERR(EINVAL);
                                                                                                                                                                             }
                                                                                                                                                                         } else {
-                                                                                                                                                                            ret = ERR(ENOSYS);
+                                                                                                                                                                            if (nr == SYS_open) {
+                                                                                                                                                                                p = a0;
+                                                                                                                                                                                if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                    left = vfs_path_in(p);
+                                                                                                                                                                                    if (left != 0) {
+                                                                                                                                                                                        ret = left;
+                                                                                                                                                                                    } else {
+                                                                                                                                                                                        ret = sys_openat(AT_FDCWD, a1, a2);
+                                                                                                                                                                                    }
+                                                                                                                                                                                } else {
+                                                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                                                }
+                                                                                                                                                                            } else {
+                                                                                                                                                                                if (nr == SYS_openat) {
+                                                                                                                                                                                    p = a1;
+                                                                                                                                                                                    if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                        left = vfs_path_in(p);
+                                                                                                                                                                                        if (left != 0) {
+                                                                                                                                                                                            ret = left;
+                                                                                                                                                                                        } else {
+                                                                                                                                                                                            ret = sys_openat(a0, a2, a3);
+                                                                                                                                                                                        }
+                                                                                                                                                                                    } else {
+                                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                                    }
+                                                                                                                                                                                } else {
+                                                                                                                                                                                    if (nr == SYS_close) {
+                                                                                                                                                                                        ret = sys_close(a0);
+                                                                                                                                                                                    } else {
+                                                                                                                                                                                        if (nr == SYS_lseek) {
+                                                                                                                                                                                            ret = sys_lseek(a0, a1, a2);
+                                                                                                                                                                                        } else {
+                                                                                                                                                                                            if (nr == SYS_fstat) {
+                                                                                                                                                                                                q = a1;
+                                                                                                                                                                                                if (q < USER_TOP - STAT_LEN + 1) {
+                                                                                                                                                                                                    ret = sys_fstat(a0);
+                                                                                                                                                                                                    if (ret < ERR_FIRST) {
+                                                                                                                                                                                                        left = copy_out_scratch(q, STAT_LEN);
+                                                                                                                                                                                                        if (left != 0) {
+                                                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                } else {
+                                                                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                                                                }
+                                                                                                                                                                                            } else {
+                                                                                                                                                                                                if (nr == SYS_stat) {
+                                                                                                                                                                                                    p = a0;
+                                                                                                                                                                                                    if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                                        left = vfs_path_in(p);
+                                                                                                                                                                                                        if (left != 0) {
+                                                                                                                                                                                                            ret = left;
+                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                            q = a1;
+                                                                                                                                                                                                            if (q < USER_TOP - STAT_LEN + 1) {
+                                                                                                                                                                                                                ret = sys_stat(AT_FDCWD, 0);
+                                                                                                                                                                                                                if (ret < ERR_FIRST) {
+                                                                                                                                                                                                                    left = copy_out_scratch(q, STAT_LEN);
+                                                                                                                                                                                                                    if (left != 0) {
+                                                                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                } else {
+                                                                                                                                                                                                    if (nr == SYS_lstat) {
+                                                                                                                                                                                                        p = a0;
+                                                                                                                                                                                                        if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                                            left = vfs_path_in(p);
+                                                                                                                                                                                                            if (left != 0) {
+                                                                                                                                                                                                                ret = left;
+                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                q = a1;
+                                                                                                                                                                                                                if (q < USER_TOP - STAT_LEN + 1) {
+                                                                                                                                                                                                                    ret = sys_stat(AT_FDCWD, AT_SYMLINK_NOFOLLOW);
+                                                                                                                                                                                                                    if (ret < ERR_FIRST) {
+                                                                                                                                                                                                                        left = copy_out_scratch(q, STAT_LEN);
+                                                                                                                                                                                                                        if (left != 0) {
+                                                                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                        if (nr == SYS_newfstatat) {
+                                                                                                                                                                                                            p = a1;
+                                                                                                                                                                                                            if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                                                left = vfs_path_in(p);
+                                                                                                                                                                                                                if (left != 0) {
+                                                                                                                                                                                                                    ret = left;
+                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                    q = a2;
+                                                                                                                                                                                                                    if (q < USER_TOP - STAT_LEN + 1) {
+                                                                                                                                                                                                                        ret = sys_stat(a0, a3);
+                                                                                                                                                                                                                        if (ret < ERR_FIRST) {
+                                                                                                                                                                                                                            left = copy_out_scratch(q, STAT_LEN);
+                                                                                                                                                                                                                            if (left != 0) {
+                                                                                                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                            if (nr == SYS_getdents64) {
+                                                                                                                                                                                                                p = a1;
+                                                                                                                                                                                                                n = a2;
+                                                                                                                                                                                                                if (n < USER_TOP + 1 && p < USER_TOP - n + 1) {
+                                                                                                                                                                                                                    ret = sys_getdents64(a0, p, n);
+                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                if (nr == SYS_dup) {
+                                                                                                                                                                                                                    ret = sys_dup(a0);
+                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                    if (nr == SYS_dup2) {
+                                                                                                                                                                                                                        ret = sys_dup2(a0, a1);
+                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                        if (nr == SYS_dup3) {
+                                                                                                                                                                                                                            ret = sys_dup3(a0, a1, a2);
+                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                            if (nr == SYS_fcntl) {
+                                                                                                                                                                                                                                ret = sys_fcntl(a0, a1, a2);
+                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                if (nr == SYS_access) {
+                                                                                                                                                                                                                                    p = a0;
+                                                                                                                                                                                                                                    if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                                                                        left = vfs_path_in(p);
+                                                                                                                                                                                                                                        if (left != 0) {
+                                                                                                                                                                                                                                            ret = left;
+                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                            ret = sys_faccessat(AT_FDCWD, a1, 0);
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                    if (nr == SYS_faccessat) {
+                                                                                                                                                                                                                                        p = a1;
+                                                                                                                                                                                                                                        if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                                                                            left = vfs_path_in(p);
+                                                                                                                                                                                                                                            if (left != 0) {
+                                                                                                                                                                                                                                                ret = left;
+                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                ret = sys_faccessat(a0, a2, 0);
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                        if (nr == SYS_getcwd) {
+                                                                                                                                                                                                                                            q = a0;
+                                                                                                                                                                                                                                            n = a1;
+                                                                                                                                                                                                                                            if (SCRATCH_LEN < n) {
+                                                                                                                                                                                                                                                n = SCRATCH_LEN;
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                            if (n < USER_TOP + 1 && q < USER_TOP - n + 1) {
+                                                                                                                                                                                                                                                left = sys_getcwd(n, &len);
+                                                                                                                                                                                                                                                if (left != 0) {
+                                                                                                                                                                                                                                                    ret = left;
+                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                    left = copy_out_scratch(q, len);
+                                                                                                                                                                                                                                                    if (left != 0) {
+                                                                                                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                        ret = len;
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                ret = ERR(EFAULT);
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                            if (nr == SYS_chdir) {
+                                                                                                                                                                                                                                                p = a0;
+                                                                                                                                                                                                                                                if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                                                                                    left = vfs_path_in(p);
+                                                                                                                                                                                                                                                    if (left != 0) {
+                                                                                                                                                                                                                                                        ret = left;
+                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                        ret = sys_chdir();
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                    ret = ERR(EFAULT);
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                if (nr == SYS_readlinkat) {
+                                                                                                                                                                                                                                                    p = a1;
+                                                                                                                                                                                                                                                    if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                                                                                        left = vfs_path_in(p);
+                                                                                                                                                                                                                                                        if (left != 0) {
+                                                                                                                                                                                                                                                            ret = left;
+                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                            ret = sys_readlinkat(a0);
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                        ret = ERR(EFAULT);
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                } else {
+                                                                                                                                                                                                                                                    if (nr == SYS_readlink) {
+                                                                                                                                                                                                                                                        p = a0;
+                                                                                                                                                                                                                                                        if (p < USER_TOP - EXEC_STR_MAX + 1) {
+                                                                                                                                                                                                                                                            left = vfs_path_in(p);
+                                                                                                                                                                                                                                                            if (left != 0) {
+                                                                                                                                                                                                                                                                ret = left;
+                                                                                                                                                                                                                                                            } else {
+                                                                                                                                                                                                                                                                ret = sys_readlinkat(AT_FDCWD);
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                        } else {
+                                                                                                                                                                                                                                                            ret = ERR(EFAULT);
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                                                                        ret = ERR(ENOSYS);
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                }
+                                                                                                                                                                                            }
+                                                                                                                                                                                        }
+                                                                                                                                                                                    }
+                                                                                                                                                                                }
+                                                                                                                                                                            }
                                                                                                                                                                         }
                                                                                                                                                                     }
                                                                                                                                                                 }

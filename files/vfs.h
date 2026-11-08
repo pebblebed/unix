@@ -1,0 +1,239 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The virtual filesystem (files/INVARIANTS.md): vnodes, open files,
+ * mounts, and the three tables of operations behind them, each an
+ * interface with a contract the INVARIANTS file states and every
+ * implementation is listed against. Trusted C (vfs.c), but for the
+ * copies between user memory and a file, which are emitted from
+ * files/rw.lean (rw.c) with the proof that they stay inside the
+ * range the dispatcher checked.
+ *
+ * Values and errors follow the tree's convention: a count or a
+ * pointer-sized result, with an error as ERR(e) = (uint64_t)-e
+ * (syscall/syscall.h), tested by IS_ERR. */
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include "concurrency/adaptive.h"
+#include "syscall/syscall.h"
+
+struct vnode;
+struct file;
+struct mount;
+struct fs_type;
+
+/* --- Attributes, as Linux x86_64's struct stat lays them out ------- */
+
+struct kstat {
+    uint64_t dev;
+    uint64_t ino;
+    uint64_t nlink;
+    uint32_t mode;
+    uint32_t uid;
+    uint32_t gid;
+    uint32_t pad0;
+    uint64_t rdev;
+    uint64_t size;
+    uint64_t blksize;
+    uint64_t blocks;
+    uint64_t atime[2];
+    uint64_t mtime[2];
+    uint64_t ctime[2];
+    uint64_t unused[3];
+};
+_Static_assert(sizeof(struct kstat) == 144, "struct stat is 144 bytes on x86_64");
+
+/* The mode's type bits and the types the VFS knows. */
+#define S_IFMT   0170000
+#define S_IFDIR  0040000
+#define S_IFCHR  0020000
+#define S_IFREG  0100000
+#define S_IFIFO  0010000
+#define S_IFLNK  0120000
+#define S_ISDIR(m) (((m) & S_IFMT) == S_IFDIR)
+#define S_ISCHR(m) (((m) & S_IFMT) == S_IFCHR)
+#define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
+#define S_ISLNK(m) (((m) & S_IFMT) == S_IFLNK)
+
+/* A directory entry as a filesystem reports it (readdir). */
+#define NAME_MAX 255
+struct kdirent {
+    uint64_t ino;
+    uint8_t type;                   /* DT_* (linux_dirent64's d_type) */
+    uint8_t namelen;
+    char name[NAME_MAX + 1];
+};
+#define DT_UNKNOWN 0
+#define DT_FIFO    1
+#define DT_CHR     2
+#define DT_DIR     4
+#define DT_REG     8
+#define DT_LNK     10
+
+/* --- vnode_ops: one table per filesystem ---------------------------- */
+
+/* The contract (files/INVARIANTS.md, "vnode_ops"): the core calls an
+ * operation holding a reference to every vnode it passes and no VFS
+ * lock; the operation may block but takes no lock above the files
+ * layer (concurrency/LOCKORDER); it touches no user memory (the
+ * buffers are kernel buffers, the copies are rw.c's); `read` fills at
+ * most n bytes and returns the count, 0 at the end; `lookup` returns
+ * the child with a reference the caller owns, ERR(ENOENT) when there
+ * is none; `readdir` reports the entry at *pos and advances *pos, 0
+ * at the end, 1 for an entry; a NULL operation is the core's default
+ * (EROFS for a change, EINVAL otherwise). */
+struct vnode_ops {
+    uint64_t (*lookup)(struct vnode *dir, const char *name, uint64_t len, struct vnode **out);
+    uint64_t (*getattr)(struct vnode *v, struct kstat *st);
+    uint64_t (*read)(struct vnode *v, uint64_t off, void *buf, uint64_t n);
+    uint64_t (*readdir)(struct vnode *dir, uint64_t *pos, struct kdirent *out);
+    uint64_t (*readlink)(struct vnode *v, char *buf, uint64_t n);
+    void (*release)(struct vnode *v);           /* the last reference was dropped */
+};
+
+struct vnode {
+    const struct vnode_ops *ops;
+    struct mount *mnt;              /* the mount this vnode belongs to */
+    uint32_t mode;                  /* type and permission bits, S_IF* */
+    uint32_t pad;
+    uint64_t ino;
+    uint64_t size;
+    uint64_t rdev;                  /* a device's major << 8 | minor (Linux's old encoding suffices) */
+    uint64_t nlink;
+    uint64_t refs;                  /* references held: by open files, by the fs contexts' root and
+                                       cwd, by mounts, and transiently by a path walk; RMW */
+    void *priv;                     /* the filesystem's own */
+};
+
+static inline uint64_t vnode_major(const struct vnode *v) { return (v->rdev >> 8) & 0xfff; }
+static inline uint64_t vnode_minor(const struct vnode *v) { return (v->rdev & 0xff) | ((v->rdev >> 12) & 0xfff00); }
+static inline uint64_t makedev(uint64_t major, uint64_t minor)
+{
+    return ((major & 0xfff) << 8) | (minor & 0xff) | ((minor & 0xfff00) << 12);
+}
+
+struct vnode *vnode_get(struct vnode *v);   /* one more reference; returns v */
+void vnode_put(struct vnode *v);            /* one fewer; release at zero */
+
+/* --- file_ops: one table per kind of open file ---------------------- */
+
+/* The contract (files/INVARIANTS.md, "file_ops"): the core calls an
+ * operation holding a reference to the file and, for a positioned
+ * file, its position lock; the operation may block (a terminal, a
+ * pipe) but holds no VFS lock while it does; it touches no user
+ * memory; `read` fills at most n bytes of the kernel buffer and
+ * returns the count, 0 at the end; `write` takes at most n and
+ * returns the count accepted; `readdir` packs whole linux_dirent64
+ * records into the buffer from the file's position and returns the
+ * bytes packed, 0 at the end, ERR(EINVAL) when the first does not
+ * fit; `release` runs when the last reference is dropped; a NULL
+ * operation is EBADF for read and write, ENOTDIR for readdir, ESPIPE
+ * for lseek, ENOTTY for ioctl. The chunk helpers in vfs.c check
+ * each count against n and panic on a violation. */
+struct file_ops {
+    uint64_t (*open)(struct file *f);                 /* after the object is made; may refuse */
+    uint64_t (*read)(struct file *f, void *buf, uint64_t n);
+    uint64_t (*write)(struct file *f, const void *buf, uint64_t n);
+    uint64_t (*readdir)(struct file *f, void *buf, uint64_t n);
+    uint64_t (*lseek)(struct file *f, uint64_t off, uint64_t whence);
+    uint64_t (*ioctl)(struct file *f, uint64_t req, void *arg, uint64_t *len);
+    void (*release)(struct file *f);
+};
+
+/* Open-file flags: the O_* bits of the ABI (syscall/syscall.h) and,
+ * above them, the kernel's own. The two modes are derived from the
+ * access mode at open as Linux derives them, by (flags + 1) &
+ * O_ACCMODE: O_RDONLY reads, O_WRONLY writes, O_RDWR both, and the
+ * fourth value, 3, neither (a descriptor for ioctl and fstat alone),
+ * as does O_PATH, which POSIX's O_EXEC and O_SEARCH are on Linux. A
+ * read on a file without FILE_READ, or a write without FILE_WRITE,
+ * is EBADF (files/calls.c). */
+#define FILE_READ    (UINT64_C(1) << 40)  /* opened for reading */
+#define FILE_WRITE   (UINT64_C(1) << 41)  /* opened for writing */
+#define FILE_STREAM  (UINT64_C(1) << 42)  /* no position: a device or a pipe; the position lock is not taken */
+#define FILE_MODES(flags) ((((flags) + 1) & O_ACCMODE) << 40)   /* FILE_READ | FILE_WRITE as the access mode says */
+
+struct file {
+    const struct file_ops *ops;
+    struct vnode *v;                /* NULL for a pipe */
+    uint64_t flags;                 /* O_ACCMODE, O_NONBLOCK, O_APPEND and FILE_* */
+    uint64_t refs;                  /* descriptors naming it across tables, plus callers inside an
+                                       operation; RMW; freed at zero */
+    struct adaptive pos_lock;       /* class file: the position, held across one read, write, readdir
+                                       or lseek of a positioned file */
+    uint64_t pos;
+    void *priv;                     /* the operations' own */
+};
+
+struct file *file_get(struct file *f);
+void file_put(struct file *f);
+/* Open vnode v with flags into a new file whose operations are the
+ * vnode type's (a regular file's and a directory's forward to the
+ * vnode's ops; a device's come from the cdev table). One reference,
+ * the caller's. */
+uint64_t file_open_vnode(struct vnode *v, uint64_t flags, struct file **out);
+/* A file over its own operations and no vnode (a pipe end). */
+struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv);
+
+/* --- fs_ops and mounts ---------------------------------------------- */
+
+/* The contract (files/INVARIANTS.md, "fs_ops"): `mount` builds the
+ * filesystem over the source it is given and returns its root vnode
+ * with one reference, the mount's. */
+struct fs_ops {
+    uint64_t (*mount)(struct mount *m, const void *source, uint64_t source_len, struct vnode **root);
+};
+
+struct fs_type {
+    const char *name;
+    const struct fs_ops *ops;
+    struct fs_type *next;
+};
+
+struct mount {
+    const struct fs_type *fs;
+    struct vnode *root;             /* the filesystem's root; one reference */
+    struct vnode *covered;          /* the vnode this mount covers, NULL for the root mount */
+    uint64_t dev;                   /* st_dev for the vnodes of this mount */
+    struct mount *next;
+    void *priv;
+};
+
+void fs_register(struct fs_type *fs);
+/* Mount filesystem `fs` over `source` at the root of the namespace
+ * (the first mount) or over the vnode `at`. */
+uint64_t vfs_mount(const char *fs, const void *source, uint64_t source_len, struct vnode *at);
+struct vnode *vfs_root(void);       /* the namespace's root, one reference */
+
+/* --- Character devices ---------------------------------------------- */
+
+#define CDEV_MAJOR_MAX 16
+void cdev_register(uint64_t major, const struct file_ops *ops);
+
+/* --- Path resolution ------------------------------------------------ */
+
+#define PATH_MAX_KERNEL 256         /* EXEC_STR_MAX: a path the dispatcher copies in; the AT_*
+                                       flags are syscall/syscall.h's */
+
+/* Resolve path, absolute or relative to `start` (a directory vnode;
+ * NULL: the caller's cwd), to a vnode with one reference. */
+uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out);
+/* The same from the namespace's root, for the kernel's own opens at
+ * boot (no group). */
+uint64_t vfs_lookup_root(const char *path, struct vnode **out);
+/* The same, but returns the parent directory and the final
+ * component's name, for calls that act on the name. */
+uint64_t vfs_lookup_parent(struct vnode *start, const char *path, struct vnode **dir,
+                           const char **name, uint64_t *namelen);
+/* The path of a directory vnode from the root, NUL-terminated, into
+ * buf of n bytes: the length with the NUL, or ERR(ERANGE). */
+uint64_t vfs_path_of(struct vnode *v, char *buf, uint64_t n);
+
+/* --- Operations on open files, the file layer's core ----------------- */
+
+uint64_t vfs_getattr(struct vnode *v, struct kstat *st);
+
+/* Register the filesystems and devices (before the root mount), and,
+ * after it, make the descriptor table the boot exercise's bare user
+ * threads (no group) share: the console on 0, 1 and 2 (files/calls.c). */
+void vfs_init(void);
+void vfs_bare_init(void);

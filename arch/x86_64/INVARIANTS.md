@@ -51,7 +51,11 @@ enumeration in concurrency/xcall.h:
                     page of the run, a full flush past
                     TLB_FLUSH_RUN_MAX. vm's shootdown
                     (vm/INVARIANTS.md, "Kernel virtual area").
-  XCALL_TEST_COUNT  one atomic increment of this CPU's test word.
+  XCALL_TEST_COUNT  one atomic increment of this CPU's count word
+                    (xcall_count_slot), its own and not the read
+                    word's: the busy threads' rounds and the xcall
+                    selftest share it, the shootdown selftest's
+                    reads do not.
   XCALL_TEST_READ   one load through the address arg into this CPU's
                     test word: the shootdown exercise's probe.
   XCALL_SPACE_LEAVE if ccb.space is the space arg, space_switch to
@@ -572,15 +576,13 @@ establishes is taken as an axiom by everything that runs after it.
     inside a syscall resumes on whatever root its CPU last loaded and
     the user half a copy reaches must be its own; a fault at the
     site under preemption off takes no lock (the fix-up path).
-    sys_write_user(p, n), the dispatcher's primitive under its
-    proved precondition (n at most SYS_WRITE_MAX, p + n at most
-    USER_TOP): uaccess_copy_in into a stack buffer of SYS_WRITE_MAX
-    + 1 bytes, NUL, one printk, and the bytes not copied as the
-    result. syscall_glue is the Linux x86_64 register convention:
+    syscall_glue is the Linux x86_64 register convention:
     rax = syscall_dispatch(rax, rdi, rsi, rdx, r10, r8, r9). The
-    other
-    primitives are proc/proc.c's and proc/exec.c's (trusted C with
-    no hardware facts: proc/INVARIANTS.md).
+    dispatcher's primitives are proc/proc.c's, proc/exec.c's,
+    proc/sys.c's and files/calls.c's (trusted C with no hardware
+    facts: proc/INVARIANTS.md, files/INVARIANTS.md); the file
+    layer's copies (files/rw.c, emitted) reach user memory through
+    uaccess_copy_in and uaccess_copy_out alone.
   hal/fpu.c. fpu_init_cpu, per CPU at bring-up: CR4.OSFXSR and
     CR4.OSXMMEXCPT set, CR0.EM and CR0.TS clear, CR0.MP and CR0.NE
     set, FNINIT and MXCSR 0x1f80; CR4.OSXSAVE stays clear, so no XSAVE

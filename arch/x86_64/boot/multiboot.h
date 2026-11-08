@@ -8,6 +8,7 @@
 
 #define MB_INFO_MEMORY   (1u << 0)
 #define MB_INFO_CMDLINE  (1u << 2)
+#define MB_INFO_MODS     (1u << 3)
 #define MB_INFO_MEM_MAP  (1u << 6)
 
 struct __attribute__((packed)) multiboot_info {
@@ -21,4 +22,12 @@ struct __attribute__((packed)) multiboot_info {
     uint32_t syms[4];
     uint32_t mmap_length;       /* if MB_INFO_MEM_MAP */
     uint32_t mmap_addr;
+};
+
+/* One entry of the module list at mods_addr, if MB_INFO_MODS. */
+struct __attribute__((packed)) multiboot_mod {
+    uint32_t mod_start;         /* physical, inclusive */
+    uint32_t mod_end;           /* physical, exclusive */
+    uint32_t string;
+    uint32_t reserved;
 };

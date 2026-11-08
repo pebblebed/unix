@@ -70,12 +70,15 @@ thread's TLS base (arch_prctl, clone's CLONE_SETTLS), the word zeroed
 at its exit (set_tid_address), its signal mask (rt_sigprocmask); the
 group's signal table (rt_sigaction: copied by fork, shared by a
 thread, reset by exec with SIG_IGN kept); limits, the clock, a sleep,
-uname, the ids, the no-ops. The shareable resources with a clone flag
-that do not exist yet (the file descriptor table, the filesystem
-context, the credentials) are neither shared nor copied: their flags
-are accepted and ignored. A signal is a number with its default
-action, which is fatal for every signal but SIGCHLD, SIGURG and
-SIGWINCH. signal.c (item 12): a signal sent to a group is a bit of
+uname, the ids, the no-ops. The descriptor table and the
+filesystem context (files/fd.h, item 13) are the group's: shared by
+clone with CLONE_FILES and CLONE_FS, copied otherwise, dropped by the
+last thread out, the close-on-exec descriptors closed by exec, and
+init's made by the kernel with the console on 0, 1 and 2. The
+credentials do not exist yet: their flag is accepted and ignored.
+A signal is a number with its default action, which is fatal for
+every signal but SIGCHLD, SIGURG and SIGWINCH.
+signal.c (item 12): a signal sent to a group is a bit of
 its pending set until a thread of the group that does not block it
 returns to ring 3 and takes it: dropped if ignored, made the fatal
 signal every thread then leaves by, or delivered to its handler on
@@ -105,7 +108,8 @@ calling thread's own user half (arch/x86_64/INVARIANTS.md,
 "hal/user.c").
 
 File descriptor tables and filesystem contexts can be shared by
-reference count or copied, as stated in files/INVARIANTS.md.
+reference count or copied, and are freed at the last share's drop,
+as stated in files/INVARIANTS.md ("References").
 
 
 Guarantees

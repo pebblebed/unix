@@ -7,7 +7,28 @@
 #include <stdint.h>
 
 /* Numbers (Linux x86_64, syscall/ABI.md). */
+#define SYS_read            0
 #define SYS_write           1
+#define SYS_open            2
+#define SYS_close           3
+#define SYS_stat            4
+#define SYS_fstat           5
+#define SYS_lstat           6
+#define SYS_lseek           8
+#define SYS_readv           19
+#define SYS_access          21
+#define SYS_dup             32
+#define SYS_dup2            33
+#define SYS_fcntl           72
+#define SYS_getcwd          79
+#define SYS_readlink        89
+#define SYS_chdir           80
+#define SYS_getdents64      217
+#define SYS_openat          257
+#define SYS_newfstatat      262
+#define SYS_readlinkat      267
+#define SYS_faccessat       269
+#define SYS_dup3            292
 #define SYS_mmap            9
 #define SYS_mprotect        10
 #define SYS_futex           202
@@ -53,10 +74,42 @@
  * range goes in chunks of this size through the same site. */
 #define SYS_WRITE_MAX 256
 
-/* The descriptors that exist until files do (PLAN.md, item 13): 0,
- * 1 and 2, the console. write, writev and ioctl on any other are
- * EBADF. */
-#define FD_CONSOLE_COUNT 3
+/* Files (files/vfs.h, files/calls.c): open's flags, fcntl's
+ * commands, lseek's whence, access's modes, the at-calls' sentinel
+ * and flags, and struct stat's size, all Linux x86_64's. */
+#define O_ACCMODE    03
+#define O_RDONLY     00
+#define O_WRONLY     01
+#define O_RDWR       02
+#define O_CREAT      0100
+#define O_EXCL       0200
+#define O_NOCTTY     0400
+#define O_TRUNC      01000
+#define O_APPEND     02000
+#define O_NONBLOCK   04000
+#define O_DIRECTORY  0200000
+#define O_NOFOLLOW   0400000
+#define O_CLOEXEC    02000000
+#define O_PATH       010000000
+#define F_DUPFD         0
+#define F_GETFD         1
+#define F_SETFD         2
+#define F_GETFL         3
+#define F_SETFL         4
+#define F_DUPFD_CLOEXEC 1030
+#define FD_CLOEXEC      1
+#define SEEK_SET  0
+#define SEEK_CUR  1
+#define SEEK_END  2
+#define F_OK  0
+#define X_OK  1
+#define W_OK  2
+#define R_OK  4
+#define STAT_LEN  144                     /* struct stat (files/vfs.h, struct kstat) */
+#define AT_FDCWD            ((uint64_t)-100)   /* the at-calls' "relative to the cwd" */
+#define AT_SYMLINK_NOFOLLOW 0x100
+#define AT_REMOVEDIR        0x200
+#define AT_EMPTY_PATH       0x1000
 
 /* writev's bound: at most WRITEV_IOV_MAX iovecs of 16 bytes, read
  * from WRITEV_IOV_BYTES of user memory at most; more is EINVAL. */
@@ -197,6 +250,7 @@
 #define EINTR   4
 #define E2BIG   7
 #define ENOEXEC 8
+#define ENXIO   6
 #define EBADF   9
 #define ECHILD  10
 #define EAGAIN  11
@@ -204,9 +258,18 @@
 #define EACCES  13
 #define EFAULT  14
 #define EEXIST  17
+#define ENODEV  19
+#define ENOTDIR 20
+#define EISDIR  21
 #define EINVAL  22
+#define EMFILE  24
 #define ENOTTY  25
+#define ESPIPE  29
+#define EROFS   30
+#define ERANGE  34
+#define ENAMETOOLONG 36
 #define ENOSYS  38
+#define ELOOP   40
 #define ETIMEDOUT 110
 #define ERR(e)    ((uint64_t)-(e))
 #define ERR_FIRST ((uint64_t)-4095)

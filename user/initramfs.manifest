@@ -1,0 +1,24 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+# The initramfs both kernels boot (tools/mkinitrd.py; the root
+# Makefile builds build/initramfs.cpio from it). The programs are
+# user/Makefile's; the device nodes carry Linux's numbers (files/
+# memdev.c, files/consdev.c); etc/ holds what user/t_file.c reads.
+dir  bin 755
+file bin/init 755 user/bin/init.elf
+file bin/hello 755 user/bin/hello.elf
+file bin/t_abi 755 user/bin/t_abi.elf
+file bin/t_musl 755 user/bin/t_musl.elf
+file bin/t_thread 755 user/bin/t_thread.elf
+file bin/t_file 755 user/bin/t_file.elf
+dir  dev 755
+chr  dev/console 600 5 1
+chr  dev/tty 666 5 0
+chr  dev/null 666 1 3
+chr  dev/zero 666 1 5
+dir  etc 755
+# Linux's kernel makes /root in its rootfs; the listing of / must agree.
+dir  root 700
+text etc/motd 644 Welcome to Pebblebed UNIX.
+text etc/hostname 644 pebblebed
+dir  etc/empty 755
+file etc/noexec 644 user/initramfs.manifest

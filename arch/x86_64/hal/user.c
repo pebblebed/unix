@@ -199,17 +199,7 @@ uint64_t uaccess_copy_out(void *dst, const void *src, uint64_t n)
     return left;
 }
 
-/* --- write's primitive (syscall/dispatch_prims.h) ------------------ */
-
-uint64_t sys_write_user(uint64_t p, uint64_t n)
-{
-    char buf[SYS_WRITE_MAX + 1];
-    uint64_t left = uaccess_copy_in(buf, (const void *)p, n);
-    if (left != 0)
-        return left;
-    buf[n] = 0;
-    printk("%s", buf);
-    return 0;
-}
+/* The file calls' primitives are files/calls.c's; the copies they
+ * make go through uaccess_copy_in and uaccess_copy_out above. */
 
 /* sys_exit and the process primitives are proc/proc.c's. */

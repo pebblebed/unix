@@ -13,7 +13,8 @@
  * initiates no cross-call (root INVARIANTS.md, "Stub"). */
 enum xcall_op {
     XCALL_TLB_FLUSH,        /* tlb_flush_local_run(arg, arg2): vm's shootdown of a run of pages */
-    XCALL_TEST_COUNT,       /* xcall_test_slot[this cpu]++: the boot exercise */
+    XCALL_TEST_COUNT,       /* xcall_count_slot[this cpu]++: the boot exercise's busy threads,
+                               concurrently with everything else */
     XCALL_TEST_READ,        /* xcall_test_slot[this cpu] = *(uint64_t *)arg: the shootdown exercise */
     XCALL_SPACE_LEAVE,      /* if this CPU has space arg loaded, load the kernel space: vm/space.c's
                                space_evict, before a destroy */
@@ -47,4 +48,5 @@ static inline void xcall(enum xcall_op op, uint64_t arg, uint64_t cpus) { xcall2
 void xcall_drain(void);
 
 /* Per-CPU words for the two test handlers. */
-extern uint64_t xcall_test_slot[MAX_CPUS];
+extern uint64_t xcall_test_slot[MAX_CPUS];   /* the shootdown exercise's reads: one writer at a time */
+extern uint64_t xcall_count_slot[MAX_CPUS];  /* the count op's, incremented by every round of every thread */

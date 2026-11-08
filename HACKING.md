@@ -35,6 +35,9 @@ Lean modules from scratch; a minute or so.
 Smoke test, which also proves everything and regenerates the C:
 
     make test
+    test/diff/run.sh build/kernel.bin   # the differential tests,
+                                        # once the reference kernel
+                                        # is fetched
 
 Expected: two QEMU boots, every check "ok", then PASS. `make run`
 boots with serial on the terminal (Ctrl-A X quits); `make run-gui`
@@ -67,7 +70,16 @@ What builds what
                                 kva_table.c, kva_region.c, kstack.c and
                                 space.c are trusted
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
-      user/Makefile             builds the embedded user programs (static
+      files/Makefile            proves rw.lean and mem.lean,
+                                emits+checks rw.c and mem.c; vfs.c,
+                                fd.c, initramfs.c, memdev.c, consdev.c
+                                and calls.c are trusted
+      tools/mkinitrd.py         writes build/initramfs.cpio from
+                                user/initramfs.manifest: the multiboot
+                                module the kernel mounts as its root
+                                and the reference kernel's initrd
+                                (every QEMU run passes -initrd)
+      user/Makefile             builds the user programs (static
                                 Linux ELF, by the same clang and ld.lld)
       proc/proc.c, exec.c, sys.c, signal.c
                                 trusted: groups, clone, wait, exec,
@@ -107,6 +119,9 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        instructions by decide +kernel;
                                        the footprint's facts come
                                        through the refinement map)
+    syscall/dispatch            ~90  (702 instructions, 51 sites, 22
+                                       pc windows)
+    files/rw                     4   (the chunk loops' per-pc invariant)
     everything else together    <15
 
 Rules that follow:
@@ -564,8 +579,29 @@ Lean
   the lock's index in ccb.block_lock for sched_finish to serve;
   otherwise the wake CAS can find it RUNNING and be lost (PLAN.md,
   "Blocking across CPUs").
+- `decide` on a conjunction of fifty `prog[site]? = some ...` facts
+  fails to synthesize its `Decidable` instance (the nested
+  `instDecidableAnd` outgrows the synthesizer) where thirty-one
+  worked; split the theorem in two (dispatch.lean's
+  `sites_are_calls` and `sites_are_calls'`).
+- When a program is renumbered (dispatch.lean's write and writev
+  replaced, cases removed in the middle), shift the inherited
+  clauses by the difference of the *pcs* of a landmark instruction
+  in the old and new listings; `grep -n` on the printed program
+  shows line numbers beside the pcs and the two are easy to confuse
+  (one wrong shift put every inherited clause three pcs off and
+  failed eleven windows at once).
+- A `choose x (k + 1)` models a primitive that returns at most k; the
+  `if v < k + 1 then v else 0` it leaves in the local's value needs
+  a `split` after the simp that opens `upd_apply`, before `omega`
+  (files/rw.lean's closer; dispatch.lean's gained the same line).
 
 Build and boot
+- QEMU puts a multiboot module (the initramfs, `-initrd`) right after
+  the kernel image, so the module cuts the usable region the bump
+  allocator used to carve the frame table from down to one page;
+  boot_alloc.c starts the bump past the module when the kernel's
+  region ends at it. A boot with no `-initrd` panics by design.
 - The CCB's owner-written part was exactly one 128-byte line; a field
   added there moves every later line, and the `_Static_assert`s on
   the line offsets in scheduler/ccb.h say so. Renumber them (the

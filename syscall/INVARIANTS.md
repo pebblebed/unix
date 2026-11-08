@@ -54,12 +54,21 @@ user pointer directly. Proved for the dispatcher (dispatch.lean,
 `sites_checked`): in every reachable state of any number of CPUs
 running the dispatcher on any numbers and arguments, a CPU at any of
 the calls that pass a user pointer to a primitive holds that
-pointer's range bounded and inside the user half. The sites: write's
-and getrandom's chunks `[p + i, p + i + k)` with `k <= SYS_WRITE_MAX`
-inside a range `[p, p + n)` checked whole (`n <= USER_TOP` first, so
-the subtraction cannot wrap); writev's iovec reads (`v + 16 * j`
-with `j < cnt <= WRITEV_IOV_MAX` from the vector's check) and each
-buffer so read, checked and chunked the same way; execve's path, each
+pointer's range bounded and inside the user half. The sites: read's,
+write's and getdents64's ranges `[p, p + n)` checked whole
+(`n <= USER_TOP` first, so the subtraction cannot wrap) and handed to
+the file layer, whose emitted copies stay inside them
+(files/rw.lean, copy_within: the chunks `[p + i, p + i + k)` with
+`k <= SYS_WRITE_MAX` and `i + k <= n`); getrandom's chunks, the same
+shape inside the dispatcher; writev's and readv's iovec reads
+(`v + 16 * j` with `j < cnt <= WRITEV_IOV_MAX` from the vector's
+check) and each range so read, checked and handed on the same way;
+the paths of open, openat, stat, lstat, newfstatat, access,
+faccessat, chdir and readlinkat (EXEC_STR_MAX bytes each, into the
+thread's path buffer); the struct stat copies of fstat, stat, lstat
+and newfstatat (STAT_LEN); getcwd's copy out of `len` bytes, `len`
+the primitive's answer drawn at most `n`, the checked size; execve's
+path, each
 argv and envp pointer read (`v + 8 * i` with `i < EXEC_ARGV_MAX`) and
 each string pointer so read, each with EXEC_STR_MAX or eight bytes;
 wait4's status word, four bytes and not NULL; the structure copies
@@ -82,7 +91,9 @@ lists every call of the dispatcher and `prims_eq` every primitive,
 so a reader sees that the sites are the only calls given a pointer
 and the rest take numbers (brk, mmap, munmap and madvise take
 addresses as values and never dereference them: proc/sys.c maps and
-unmaps through the vm calls). The primitives are trusted to touch
+unmaps through the vm calls; close, lseek, dup, dup2, dup3, fcntl
+and the primitives over the path buffer take descriptors and
+counts). The primitives are trusted to touch
 user memory only at the user-access sites in the architecture's
 table (arch/x86_64/INVARIANTS.md, "hal/user_entry.S"); whether a
 range is mapped is their answer, which the dispatcher returns as

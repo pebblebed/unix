@@ -18,6 +18,8 @@
 
 struct thread;
 struct space;
+struct fdtable;
+struct fscontext;
 struct trap_frame;
 
 /* The user half beyond the image (proc/exec.c, proc/sys.c): a guard
@@ -83,6 +85,12 @@ struct proc {
      * rt_sigaction gave them. One kmalloc, copied by fork, shared by
      * a thread, reset to the defaults by exec (SIG_IGN kept). */
     struct sigact *sig;
+    /* The descriptor table and the filesystem context (files/fd.h):
+     * shared by clone with CLONE_FILES and CLONE_FS (every thread of
+     * the group shares both), copied otherwise, dropped by the last
+     * thread out; set at creation and never changed. */
+    struct fdtable *files;
+    struct fscontext *fs;
 };
 
 /* A reservation: the pages [start, end), end exclusive. */

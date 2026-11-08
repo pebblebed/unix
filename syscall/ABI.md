@@ -21,12 +21,65 @@ Implemented (syscall/syscall.h holds the numbers; syscall/dispatch.c,
 emitted from dispatch.lean, is the table; proc/sys.c most of the
 bodies):
 
-    write          1   descriptors 0 to 2 are the console (until
-                       item 13), any other is EBADF; any length,
-                       in chunks; a fault after some bytes returns
-                       the count
-    mmap           9   anonymous and private only (a file is EBADF,
-                       no file being open yet); the hint is ignored
+    read           0   any open descriptor with the read mode; the
+                       whole range checked, then moved in chunks
+                       by the file layer (files/rw.lean); a short
+                       count at the end of a file; a fault after
+                       some bytes returns the count
+    write          1   any open descriptor with the write mode, the
+                       same way; EBADF otherwise
+    open           2   see openat
+    close          3
+    stat           4   struct stat as Linux fills it (files/vfs.h,
+                       struct kstat): the mount's st_dev, the
+                       filesystem's inode, nlink (2 plus the
+                       subdirectories for a directory), mode, uid
+                       and gid 0, rdev for a device, size,
+                       blksize 4096, blocks by 512, zero times
+    fstat          5
+    lstat          6   as stat: no filesystem has a link
+    lseek          8   SEEK_SET, SEEK_CUR, SEEK_END on a regular
+                       file (EINVAL on a negative result), SET and
+                       CUR on a directory's entry index, 0 on the
+                       memory devices, ESPIPE on the console
+    readv         19   as read over at most WRITEV_IOV_MAX iovecs
+    access        21   see faccessat
+    dup           32   the lowest free descriptor
+    dup2          33
+    fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD,
+                       F_GETFL, F_SETFL (O_APPEND, O_NONBLOCK);
+                       others EINVAL
+    getcwd        79   the length with the NUL, ERANGE when the
+                       buffer is too small; at most SCRATCH_LEN
+                       bytes of path
+    chdir         80   a directory, by path; ENOTDIR otherwise
+    readlink      89   EINVAL: no filesystem has a link
+    getdents64   217   linux_dirent64 records, "." and ".." first,
+                       in the filesystem's order; EINVAL when the
+                       first does not fit
+    openat       257   O_RDONLY, O_WRONLY, O_RDWR and the fourth
+                       access mode (neither), O_PATH, O_CLOEXEC,
+                       O_DIRECTORY, O_NONBLOCK and O_APPEND kept;
+                       O_CREAT on a missing file, O_TRUNC with the
+                       write mode, and the write mode on a regular
+                       file are EROFS, where Linux's initramfs is
+                       writable (the one deliberate divergence of
+                       the file calls: every filesystem here is
+                       read-only); O_EXCL on an existing file
+                       EEXIST; a path through a file ENOTDIR, a
+                       missing one ENOENT, a component over
+                       NAME_MAX or a path over EXEC_STR_MAX
+                       ENAMETOOLONG (Linux allows 4096)
+    newfstatat   262   stat relative to a directory descriptor or
+                       AT_FDCWD; AT_EMPTY_PATH names the descriptor
+    readlinkat   267   EINVAL: no filesystem has a link
+    faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
+                       device), X_OK (some execute bit); the flags
+                       are not read (faccessat2 is ENOSYS)
+    dup3         292   O_CLOEXEC; the same descriptor EINVAL
+    mmap           9   anonymous and private only (a file is EBADF
+                       until a memory object exists, item 9); the
+                       hint is ignored
                        and MAP_FIXED is EINVAL; W+X is EPERM (W^X is
                        kept at the ABI); PROT_NONE reserves addresses
                        without frames (a reservation, at most
@@ -62,8 +115,8 @@ bodies):
     rt_sigprocmask 14  per thread; a blocked fatal signal waits for a
                        thread that does not block it; SIGKILL and
                        SIGSTOP cannot be blocked; sigsetsize 8
-    ioctl         16   ENOTTY on descriptors 0 to 2 (the console is
-                       not a tty yet), EBADF on any other
+    ioctl         16   ENOTTY on any open descriptor (no file is a
+                       terminal yet, item 13), EBADF otherwise
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL;
                        the count written so far on a fault
@@ -88,9 +141,10 @@ bodies):
                        and mean nothing yet
     fork          57
     vfork         58
-    execve        59   paths name images embedded in the kernel (the
-                       directory is dropped; ENOENT otherwise); at
-                       most EXEC_ARGV_MAX pointers per vector,
+    execve        59   a regular file with an execute bit, by path
+                       (ENOENT, EACCES for a directory or a file
+                       without one); at most EXEC_ARGV_MAX pointers
+                       per vector,
                        EXEC_STR_MAX bytes per string, else E2BIG;
                        static ET_EXEC only, ENOEXEC otherwise; resets
                        the dispositions (SIG_IGN kept), the FS base
@@ -155,7 +209,16 @@ bodies):
                        seeded from the time stamp counter, not a
                        cryptographic source
 
-Everything else is ENOSYS. Addresses: mmap hands out addresses
+Everything else is ENOSYS. Files: the root is the initramfs the
+boot loader placed in memory, the same archive the reference kernel
+boots (user/initramfs.manifest), read-only here; init's descriptors
+0, 1 and 2 are /dev/console, which writes to the console and reads
+the end of the file until it is a terminal; the device nodes carry
+Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
+/dev/tty 5:0). clone shares the descriptor table with CLONE_FILES
+and the filesystem context with CLONE_FS and copies them otherwise;
+exec closes the close-on-exec descriptors. Addresses: mmap hands out
+addresses
 downward and never reuses one, where Linux fills holes, so a
 program that compares addresses across a munmap sees a difference;
 a fault on a reserved page is SEGV_ACCERR as on Linux, on a hole

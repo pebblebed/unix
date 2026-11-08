@@ -40,6 +40,8 @@
 #include "memory_management/slab_alloc/slab.h"
 #include "vm/space.h"
 #include "devices/console/console.h"
+#include "files/vfs.h"
+#include "files/fd.h"
 #include "lib/string.h"
 #include "lib/panic.h"
 
@@ -143,7 +145,10 @@ static void proc_free(struct proc *p)
     kfree(p);
 }
 
-static struct proc *proc_new(struct proc *parent, struct space *S)
+/* A new group over space S with the descriptor table and filesystem
+ * context given (their references become the group's). */
+static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtable *files,
+                             struct fscontext *fs)
 {
     struct proc *p = kmalloc(sizeof *p);
     if (p == NULL)
@@ -152,6 +157,8 @@ static struct proc *proc_new(struct proc *parent, struct space *S)
     p->state = PROC_LIVE;
     p->nthreads = 1;
     p->space = S;
+    p->files = files;
+    p->fs = fs;
     adaptive_acquire(&proc_lock);
     p->sig = sig_table_new(parent != NULL ? parent->sig : NULL);
     p->reserve = kmalloc(USER_RESERVE_MAX * sizeof *p->reserve);
@@ -249,6 +256,8 @@ void proc_thread_exit(uint64_t code)
     thread_leave_group(p, t);
     struct proc *parent = NULL;
     struct space *S = NULL;
+    struct fdtable *files = NULL;
+    struct fscontext *fs = NULL;
     bool wake_exec = p->exec_pending != 0 && !last;
     if (last) {
         p->state = PROC_ZOMBIE;
@@ -278,6 +287,10 @@ void proc_thread_exit(uint64_t code)
         }
         S = p->space;
         p->space = NULL;
+        files = p->files;
+        fs = p->fs;
+        p->files = NULL;
+        p->fs = NULL;
         parent = p->parent;
         if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD))
             parent->sigpending |= UINT64_C(1) << (SIGCHLD - 1);
@@ -291,6 +304,8 @@ void proc_thread_exit(uint64_t code)
     adaptive_release(&proc_lock);
     if (last) {
         space_put(S);                                /* evicts this CPU's lazy root; we stay in the kernel */
+        fdtable_put(files);                          /* the last share closes every descriptor */
+        fscontext_put(fs);
         if (parent != NULL) {
             chan_wake(parent);
         } else {
@@ -344,8 +359,22 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
             if (S == NULL)
                 return ERR(ENOMEM);
         }
-        child_proc = proc_new(p, S);
+        /* The other shareable resources: shared or copied by flag
+         * (proc/INVARIANTS.md; files/fd.h), before proc_lock is taken. */
+        struct fdtable *files = (flags & CLONE_FILES) ? fdtable_get(p->files) : fdtable_copy(p->files);
+        struct fscontext *fs = (flags & CLONE_FS) ? fscontext_get(p->fs) : fscontext_copy(p->fs);
+        if (files == NULL || fs == NULL) {
+            if (files != NULL)
+                fdtable_put(files);
+            if (fs != NULL)
+                fscontext_put(fs);
+            space_put(S);
+            return ERR(ENOMEM);
+        }
+        child_proc = proc_new(p, S, files, fs);
         if (child_proc == NULL) {
+            fdtable_put(files);
+            fscontext_put(fs);
             space_put(S);
             return ERR(ENOMEM);
         }
@@ -623,11 +652,25 @@ uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig)
 
 static const char *init_name;
 
+/* init's first thread: the console on descriptors 0, 1 and 2, as
+ * Linux's kernel opens /dev/console for its init, then the image. */
 static void init_main(void *arg)
 {
     (void)arg;
+    struct proc *p = me()->proc;
+    struct vnode *cons = NULL;
+    uint64_t r = vfs_lookup(NULL, "/dev/console", &cons);
+    if (IS_ERR(r))
+        panic("init: no /dev/console in the initramfs: %lu", (uint64_t)-r);
+    for (unsigned fd = 0; fd < 3; fd++) {
+        struct file *f = NULL;
+        r = file_open_vnode(cons, fd == 0 ? O_RDONLY : O_WRONLY, &f);
+        if (IS_ERR(r) || fd_install(p->files, f, false, fd) != fd)
+            panic("init: could not open the console as descriptor %u", fd);
+    }
+    vnode_put(cons);
     _Alignas(16) struct trap_frame f;
-    uint64_t r = exec_image_kernel(init_name, &f);
+    r = exec_image_kernel(init_name, &f);
     if (r != 0)
         panic("init: exec of %s failed: %lu", init_name, (uint64_t)-r);
     user_return_to(&f);
@@ -639,7 +682,13 @@ void proc_start_init(const char *name)
     struct space *S = space_create();
     if (S == NULL)
         panic("init: no space");
-    struct proc *p = proc_new(NULL, S);
+    struct vnode *root = vfs_root();
+    struct fscontext *fs = fscontext_new(root);
+    vnode_put(root);
+    struct fdtable *files = fdtable_new();
+    if (fs == NULL || files == NULL)
+        panic("init: no memory for its files");
+    struct proc *p = proc_new(NULL, S, files, fs);
     if (p == NULL || p->pid != INIT_PID)
         panic("init: could not make pid %u", INIT_PID);
     struct thread *t = thread_create_proc("init", p, S, p->pid, init_main, USER_THREAD_PRIO);

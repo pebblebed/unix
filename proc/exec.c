@@ -4,10 +4,10 @@
  * calling thread to the new image (proc/INVARIANTS.md, "exec is
  * atomic from user space"). Trusted C.
  *
- * Images. Until files exist (PLAN.md, item 13) executables are static
- * ELF files assembled into the kernel's .rodata by user/images.S, a
- * table of (name, start, end); a path is matched to a name with any
- * directory part stripped.
+ * Images. An executable is a regular file with an execute bit, found
+ * by the file layer's path walk (files/vfs.h, vfs_lookup) and read
+ * through its filesystem's `read`: the headers into kernel buffers,
+ * each segment's bytes straight into the frames that will hold it.
  *
  * Loading. ET_EXEC for x86-64 with PT_LOAD segments only; each
  * segment's pages get a frame apiece (zeroed, the file's bytes
@@ -37,18 +37,13 @@
 #include "arch/x86_64/boot/layout.h"
 #include "memory_management/page_alloc/frame.h"
 #include "vm/space.h"
+#include "files/vfs.h"
+#include "files/fd.h"
+#include "memory_management/slab_alloc/slab.h"
 #include "lib/string.h"
 #include "lib/panic.h"
 
 #define EXEC_MAX_PAGES   4096                        /* 16 MB of image */
-
-/* The table user/images.S assembles. */
-struct user_image {
-    const char *name;
-    const uint8_t *start;
-    const uint8_t *end;
-};
-extern const struct user_image user_images[];
 
 /* --- The exec buffer (threads/thread.h, thread->exec) --------------- */
 
@@ -121,18 +116,29 @@ uint64_t copy_out_word(uint64_t p, uint64_t st)
     return uaccess_copy_out((void *)p, &word, sizeof word);
 }
 
-/* --- The image table ------------------------------------------------ */
+/* --- The image ------------------------------------------------------ */
 
-static const struct user_image *image_find(const char *path)
+/* The executable a path names: a regular file with an execute bit
+ * (files/vfs.h), with a reference for the caller. */
+static uint64_t image_open(const char *path, struct vnode **out)
 {
-    const char *base = path;
-    for (const char *q = path; *q != 0; q++)
-        if (*q == '/')
-            base = q + 1;
-    for (const struct user_image *im = user_images; im->name != NULL; im++)
-        if (strncmp(im->name, base, EXEC_STR_MAX) == 0 && strlen(im->name) == strlen(base))
-            return im;
-    return NULL;
+    struct vnode *v = NULL;
+    uint64_t r = vfs_lookup(NULL, path, &v);
+    if (IS_ERR(r))
+        return r;
+    if (!S_ISREG(v->mode) || (v->mode & 0111) == 0 || v->ops->read == NULL) {
+        vnode_put(v);
+        return ERR(EACCES);
+    }
+    *out = v;
+    return 0;
+}
+
+/* Read exactly n bytes at off of the image, or fail. */
+static bool image_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
+{
+    uint64_t got = v->ops->read(v, off, buf, n);
+    return !IS_ERR(got) && got == n;
 }
 
 /* --- The loader ----------------------------------------------------- */
@@ -176,9 +182,11 @@ static struct frame *page_frame(struct load *L, uintptr_t va, uint64_t prot)
     return f;
 }
 
-/* Copy len bytes to user address va of L->S, page by page, the pages
- * made with prot as needed. */
-static bool load_bytes(struct load *L, uintptr_t va, const uint8_t *src, uint64_t len, uint64_t prot)
+/* Copy len bytes of the image from file offset src (or zeros, with
+ * no image) to user address va of L->S, page by page, the pages made
+ * with prot as needed. */
+static bool load_bytes(struct load *L, uintptr_t va, struct vnode *img, uint64_t src, uint64_t len,
+                       uint64_t prot)
 {
     while (len > 0) {
         uintptr_t page = va & ~(uintptr_t)(PAGE_SIZE - 1);
@@ -189,53 +197,73 @@ static bool load_bytes(struct load *L, uintptr_t va, const uint8_t *src, uint64_
         struct frame *f = page_frame(L, page, prot);
         if (f == NULL)
             return false;
-        if (src != NULL)
-            memcpy((uint8_t *)frame_virt(f) + off, src, n);
+        if (img != NULL && !image_read(img, src, (uint8_t *)frame_virt(f) + off, n))
+            return false;
         va += n;
         len -= n;
-        if (src != NULL)
-            src += n;
+        src += n;
     }
     return true;
 }
 
-static uint64_t elf_load(struct load *L, const uint8_t *img, uint64_t len)
+#define ELF_PHNUM_MAX 16                             /* program headers read: a page holds them */
+
+static uint64_t elf_load(struct load *L, struct vnode *img)
 {
-    if (len < sizeof(struct elf64_ehdr))
+    uint64_t len = img->size;
+    struct elf64_ehdr eh;
+    if (len < sizeof eh || !image_read(img, 0, &eh, sizeof eh))
         return ERR(ENOEXEC);
-    const struct elf64_ehdr *eh = (const struct elf64_ehdr *)img;
-    if (eh->e_ident[0] != 0x7f || eh->e_ident[1] != 'E' || eh->e_ident[2] != 'L' || eh->e_ident[3] != 'F')
+    if (eh.e_ident[0] != 0x7f || eh.e_ident[1] != 'E' || eh.e_ident[2] != 'L' || eh.e_ident[3] != 'F')
         return ERR(ENOEXEC);
-    if (eh->e_ident[EI_CLASS] != ELFCLASS64 || eh->e_ident[EI_DATA] != ELFDATA2LSB)
+    if (eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_ident[EI_DATA] != ELFDATA2LSB)
         return ERR(ENOEXEC);
-    if (eh->e_type != ET_EXEC || eh->e_machine != EM_X86_64 || eh->e_phentsize != sizeof(struct elf64_phdr))
+    if (eh.e_type != ET_EXEC || eh.e_machine != EM_X86_64 || eh.e_phentsize != sizeof(struct elf64_phdr))
         return ERR(ENOEXEC);
-    if (eh->e_phoff > len || (uint64_t)eh->e_phnum * sizeof(struct elf64_phdr) > len - eh->e_phoff)
+    if (eh.e_phnum > ELF_PHNUM_MAX || eh.e_phoff > len ||
+        (uint64_t)eh.e_phnum * sizeof(struct elf64_phdr) > len - eh.e_phoff)
         return ERR(ENOEXEC);
-    const struct elf64_phdr *ph = (const struct elf64_phdr *)(img + eh->e_phoff);
-    L->entry = eh->e_entry;
-    L->phnum = eh->e_phnum;
-    L->phent = eh->e_phentsize;
-    for (unsigned i = 0; i < eh->e_phnum; i++) {
+    struct elf64_phdr *ph = kmalloc(ELF_PHNUM_MAX * sizeof *ph);
+    if (ph == NULL)
+        return ERR(ENOMEM);
+    if (!image_read(img, eh.e_phoff, ph, (uint64_t)eh.e_phnum * sizeof *ph)) {
+        kfree(ph);
+        return ERR(ENOEXEC);
+    }
+    L->entry = eh.e_entry;
+    L->phnum = eh.e_phnum;
+    L->phent = eh.e_phentsize;
+    uint64_t r = 0;
+    for (unsigned i = 0; i < eh.e_phnum && r == 0; i++) {
         if (ph[i].p_type != PT_LOAD)
             continue;
-        if ((ph[i].p_flags & PF_W) && (ph[i].p_flags & PF_X))
-            return ERR(ENOEXEC);                     /* W^X */
-        if (ph[i].p_filesz > ph[i].p_memsz || ph[i].p_offset > len || ph[i].p_filesz > len - ph[i].p_offset)
-            return ERR(ENOEXEC);
+        if ((ph[i].p_flags & PF_W) && (ph[i].p_flags & PF_X)) {
+            r = ERR(ENOEXEC);                        /* W^X */
+            break;
+        }
+        if (ph[i].p_filesz > ph[i].p_memsz || ph[i].p_offset > len || ph[i].p_filesz > len - ph[i].p_offset) {
+            r = ERR(ENOEXEC);
+            break;
+        }
         if (ph[i].p_vaddr >= USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE ||
-            ph[i].p_memsz > USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE - ph[i].p_vaddr)
-            return ERR(ENOEXEC);
+            ph[i].p_memsz > USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE - ph[i].p_vaddr) {
+            r = ERR(ENOEXEC);
+            break;
+        }
         uint64_t prot = prot_of(ph[i].p_flags);
         if (ph[i].p_vaddr + ph[i].p_memsz > L->end)
             L->end = ph[i].p_vaddr + ph[i].p_memsz;
-        if (!load_bytes(L, ph[i].p_vaddr, img + ph[i].p_offset, ph[i].p_filesz, prot))
-            return ERR(ENOMEM);
-        if (!load_bytes(L, ph[i].p_vaddr + ph[i].p_filesz, NULL, ph[i].p_memsz - ph[i].p_filesz, prot))
-            return ERR(ENOMEM);
-        if (eh->e_phoff >= ph[i].p_offset && eh->e_phoff < ph[i].p_offset + ph[i].p_filesz)
-            L->phdr = ph[i].p_vaddr + (eh->e_phoff - ph[i].p_offset);
+        if (!load_bytes(L, ph[i].p_vaddr, img, ph[i].p_offset, ph[i].p_filesz, prot) ||
+            !load_bytes(L, ph[i].p_vaddr + ph[i].p_filesz, NULL, 0, ph[i].p_memsz - ph[i].p_filesz, prot)) {
+            r = ERR(ENOMEM);
+            break;
+        }
+        if (eh.e_phoff >= ph[i].p_offset && eh.e_phoff < ph[i].p_offset + ph[i].p_filesz)
+            L->phdr = ph[i].p_vaddr + (eh.e_phoff - ph[i].p_offset);
     }
+    kfree(ph);
+    if (r != 0)
+        return r;
     if (L->entry == 0 || L->entry >= USER_TOP)
         return ERR(ENOEXEC);                         /* ring 3 could not be entered there */
     return 0;
@@ -350,14 +378,18 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     struct exec_buf *b = buf();
     if (p == NULL)
         return ERR(EPERM);
-    const struct user_image *im = image_find(b->path);
-    if (im == NULL)
-        return ERR(ENOENT);
+    struct vnode *img = NULL;
+    uint64_t r = image_open(b->path, &img);
+    if (IS_ERR(r))
+        return r;
     struct load L = { 0 };
     L.S = space_create();
-    if (L.S == NULL)
+    if (L.S == NULL) {
+        vnode_put(img);
         return ERR(ENOMEM);
-    uint64_t r = elf_load(&L, im->start, (uint64_t)(im->end - im->start));
+    }
+    r = elf_load(&L, img);
+    vnode_put(img);
     uint64_t rsp = 0;
     if (r == 0)
         r = build_stack(&L, b, argc, envc, &rsp);
@@ -386,6 +418,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     t->fs_base = 0;
     t->clear_child_tid = 0;
     t->alt_sp = t->alt_size = 0;
+    fdtable_close_exec(p->files);                    /* the descriptors marked close-on-exec go */
     fpu_area_init(t->fpu);                           /* the image starts with the reset state */
     memset(f, 0, sizeof *f);
     f->rip = L.entry;

@@ -19,6 +19,10 @@ void *boot_alloc_pages(uint64_t n);
 
 /* One more than the highest usable page frame number: the frame table's size. */
 uint64_t boot_mem_frames(void);
+
+/* The physical range of the first multiboot module, page-aligned
+ * (the initramfs), kept out of the allocator; false if none. */
+_Bool boot_module(uint64_t *start, uint64_t *end);
 /* Usable bytes found in the map. */
 uint64_t boot_mem_total(void);
 

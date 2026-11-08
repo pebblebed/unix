@@ -1,0 +1,267 @@
+File invariants.
+
+This directory is the file layer: the virtual filesystem (vfs.h,
+vfs.c), descriptor tables and filesystem contexts (fd.h, fd.c), the
+copies between user memory and a file (rw.lean, emitted as rw.c),
+the first filesystem (initramfs.c, over the archive the boot loader
+places in memory) and the first devices (mem.lean emitted as mem.c
+with memdev.c for /dev/null and /dev/zero; consdev.c for the console
+until it is a terminal). The calls' primitives the proved dispatcher
+invokes are calls.c. PLAN.md, item 13 and decision 16.
+
+The layer is three tables of operations, each an interface with a
+contract written here, and a core that calls through them. A
+filesystem, a device or a kind of open file is added by filling a
+table and is listed below against its contract; the core does not
+change. The contracts are what the core relies on and what every
+implementation guarantees, so a reader of one filesystem has this
+file and that filesystem's, and the proofs over the core (owed; the
+proof backlog) are against the contracts as abstract bodies
+(model/Refine.lean), each implementation's obligation being to
+refine them.
+
+
+Definitions
+-----------
+
+Vnode: a filesystem's object as the core sees it (struct vnode): a
+type and mode (S_IF* and the permission bits), an inode number, a
+size, a device number for a device node, a link count, the mount it
+belongs to, a count of references, and the filesystem's private
+data, with the filesystem's vnode_ops. The core never looks inside
+a filesystem's data.
+
+Open file (struct file): the state of one open: the vnode (none for
+a pipe), the flags (the access mode's two derived modes, O_APPEND,
+O_NONBLOCK; FILE_STREAM for a file with no position), the position
+with its lock, a count of references, the operations' private data,
+and its file_ops. Shared by dup and across fork.
+
+Descriptor table (struct fdtable): a group's FD_MAX slots, each
+empty or a reference to an open file, with a close-on-exec bit per
+slot, under one adaptive lock; a count of the groups sharing it.
+
+Filesystem context (struct fscontext): a group's root and current
+directory, each a vnode reference, and its umask, under one adaptive
+lock; a count of the groups sharing it.
+
+Mount (struct mount): a filesystem instance: its type, its root
+vnode (one reference), the vnode it covers (none for the root
+mount), its device number. The mount table is the list of mounts;
+the root mount is the namespace's root.
+
+Path walk: the resolution of a path to a vnode by the core:
+absolute paths from the context's root, relative ones from its
+current directory or from a directory descriptor (the at-calls);
+each component looked up by the directory's filesystem, "." and
+".." by the core (".." at the namespace's root is the root; at a
+mount's root it continues from the covered vnode), a vnode a mount
+covers replaced by that mount's root. A component longer than
+NAME_MAX is ENAMETOOLONG; a path longer than the dispatcher's
+PATH_MAX_KERNEL (EXEC_STR_MAX) is ENAMETOOLONG too, where Linux
+allows 4096.
+
+Chunk: the calling thread's chunk buffer of SYS_WRITE_MAX bytes
+(threads/thread.h, exec_buf::chunk), through which every byte between
+user memory and a file passes.
+
+Modes of an open file: derived from the access mode at open as Linux
+derives them, by (flags + 1) & O_ACCMODE: O_RDONLY reads, O_WRONLY
+writes, O_RDWR both, the fourth value neither; O_PATH neither. read
+on a file without the read mode and write without the write mode
+are EBADF.
+
+
+Relies
+------
+
+The dispatcher hands a primitive here a user range only after
+checking that it lies inside the user half and is bounded, and hands
+a path only after copying it into the thread's path buffer through a
+checked site (syscall/INVARIANTS.md, sites_checked): read, write and
+getdents64 receive the whole checked range; the structure copies go
+through the thread's scratch area; getcwd's copy out is of the
+length the primitive reported, which the dispatcher proves at most
+the checked size.
+
+The HAL's copy primitives move bytes between a kernel buffer and a
+user range through the user-access sites, reporting a fault as a
+count (arch/INVARIANTS.md, "User memory access"), with the calling
+thread's space installed.
+
+The slab gives and takes objects (memory_management/INVARIANTS.md);
+the adaptive lock gives mutual exclusion (concurrency/INVARIANTS.md).
+
+The boot loader places the initramfs in memory and the boot
+allocator keeps its pages out of every allocator for the kernel's
+life (memory_management/boot_alloc.c, boot_module).
+
+A thread group names its descriptor table and filesystem context
+and drops them when its last thread leaves (proc/INVARIANTS.md).
+
+
+Guarantees
+----------
+
+User memory. The file layer touches user memory at exactly two
+sites, the copies of rw.c (vfs_copy_out_chunk, vfs_copy_in_chunk),
+through the HAL's primitives, with the chunk buffer as the kernel
+side; every other function of the layer, and every filesystem's and
+device's operation, sees kernel buffers only. Proved for the copies
+(files/rw.lean, copy_within): in every reachable state, at the copy
+out the chunk `[p + i, p + i + got)` has `i + got ≤ n` and
+`got ≤ SYS_WRITE_MAX`, and at the copy in `[p + i, p + i + k)` has
+`i + k ≤ n` and `k ≤ SYS_WRITE_MAX`, so with the dispatcher's
+`p + n ≤ USER_TOP` (dispatch.lean, read_checked, write_checked)
+every byte copied lies inside the user half and inside the range the
+program named. The three loops are the one text (readLoop for read
+and getdents64, writeLoop for write; calls_eq lists their calls), and
+the chunk primitives behind them (vfs.c) check each implementation's
+count against the chunk and panic on a violation, which is what lets
+the model draw the count below k + 1.
+
+References. A vnode's count is the number of open files over it,
+filesystem contexts naming it as root or cwd, mounts naming it as
+root or covered, and path walks holding it, each taken by vnode_get
+and dropped by vnode_put; the filesystem's release runs at zero, by
+whoever dropped the last reference, with no lock held. An open
+file's count is the number of descriptor slots naming it across all
+tables plus the callers inside an operation on it (fd_lookup takes
+one, file_put drops it); the file is freed at zero, after its
+release operation, and its vnode reference dropped. A descriptor
+table's and a context's count is the number of groups sharing it; at
+zero the table closes every slot and the context drops its two
+vnodes. Owed as a theorem over fd.c's text (the open-file count:
+PLAN.md, proof backlog); fd.c is written in the shape to be emitted.
+
+Descriptors. A slot holds at most one file; fd_install takes the
+lowest free slot at or above the minimum asked; close empties the
+slot before dropping the reference; dup2 takes the new reference
+before dropping the old slot's, so the file is never freed between;
+exec closes exactly the slots marked close-on-exec; every operation
+is one section of the table's lock, under which nothing blocks and
+no other lock of this layer is taken.
+
+Positions. A positioned file's read, write, readdir and lseek each
+run under its position lock, whole, so two threads sharing a file
+see each other's calls as atomic on the position, as on Linux; a
+stream file (a device, a pipe) has no position and takes no lock.
+
+Lock order (concurrency/LOCKORDER): fd (a table), fs (a context) and
+file (a position) are adaptive classes in the files layer, never
+nested with each other, taken under proc (a signal's sender never
+takes them) and above vm (exec maps frames with none of them held;
+a positioned read takes the file's lock, then the filesystem's
+operation may take frame to allocate). No vm path calls into files
+(there is no page cache yet), which is what settles the files/vm
+cycle for now: files above vm, one direction. When a page cache
+arrives, vm asks files for a page by a call that holds no lock of
+files; PLAN.md, decision 16.
+
+
+fs_ops
+------
+
+The contract. `mount(m, source, len, &root)` builds the filesystem
+over the source given and returns its root vnode with one reference,
+which becomes the mount's; it runs at boot or under the (future)
+mount lock, with no other lock of the layer held, and may allocate.
+
+Implementations:
+
+  initramfs (initramfs.c): the newc cpio archive at `source`, parsed
+    once into a tree of nodes; the archive's bytes are read in place
+    and never copied, so the tree lives as long as the kernel and
+    `release` does nothing.
+
+
+vnode_ops
+---------
+
+The contract. The core calls an operation holding a reference to
+every vnode it passes and no lock of this layer; the operation may
+block and may take locks below the files layer, never above; it
+touches no user memory. `lookup(dir, name, len, &out)` returns the
+child with a reference the caller owns, ERR(ENOENT) if none, and
+answers ".." itself (the parent, or the root for the root).
+`getattr(v, st)` completes a struct stat the core has filled from the
+vnode's fields. `read(v, off, buf, n)` fills at most n bytes of the
+kernel buffer from offset off and returns the count, 0 at the end
+(the core panics on more than n). `readdir(dir, &pos, out)` reports
+the entry at position pos ("." and ".." first) and advances pos:
+1 for an entry, 0 at the end. `readlink` fills the link's target.
+`release(v)` runs when the last reference is dropped. A NULL
+operation is the core's default: ENOENT for lookup on a vnode with
+none (ENOTDIR for a non-directory), EINVAL for read, ENOTDIR for
+readdir, EINVAL for readlink.
+
+Implementations:
+
+  initramfs: lookup (by name in the node's child list; no lock, the
+    tree never changes), read (a memcpy from the archive), readdir
+    (by index), release (a no-op); no getattr (the fields suffice),
+    no readlink (links are typed and refused by the walk; owed).
+
+
+file_ops
+--------
+
+The contract. The core calls an operation holding a reference to the
+file and, for a positioned file, its position lock; the operation
+may block (a terminal, a pipe) and holds no lock of this layer while
+it does; it touches no user memory. `open(f)` runs after the object
+is made with the vnode's reference taken and may refuse, or replace
+f->ops by the minor's (a device). `read(f, buf, n)` fills at most n
+bytes of the kernel buffer and returns the count, 0 at the end;
+`write(f, buf, n)` takes at most n bytes and returns the count
+accepted; `readdir(f, buf, n)` packs whole linux_dirent64 records
+from the file's position and returns the bytes packed, 0 at the end,
+EINVAL if the first does not fit; `lseek(f, off, whence)` moves the
+position and returns it; `ioctl` acts on the file; `release(f)` runs
+when the last reference is dropped. The core panics when a count
+exceeds n. A NULL operation is EBADF for read and write, ENOTDIR for
+readdir, ESPIPE for lseek, ENOTTY for ioctl.
+
+Implementations:
+
+  regular file (vfs.c, regfile_ops): read through the vnode's read
+    at the position, advancing it; write EBADF (every filesystem is
+    read-only, and the open refused the mode); lseek with SEEK_SET,
+    SEEK_CUR and SEEK_END against the size, EINVAL on a negative
+    result.
+  directory (vfs.c, dir_ops): read EISDIR; readdir packing the
+    vnode's entries; lseek SEEK_SET and SEEK_CUR on the entry index.
+  O_PATH (vfs.c, path_ops): nothing; a handle on the vnode for
+    fstat, dup and the at-calls.
+  /dev/null and /dev/zero (memdev.c over mem.c, major 1): read 0,
+    or n zeros (mem.lean, zero_in_bounds: the store stays inside the
+    buffer; the count is n by the text); write n; lseek 0. Opened
+    by minor, ENXIO for another.
+  console (consdev.c, major 5, minors 0 and 1): write to the console
+    multiplexer; read 0 and ioctl ENOTTY until the console is a
+    terminal (PLAN.md, item 13's third slice).
+
+
+Devices
+-------
+
+A character device node's major number indexes the cdev table
+(cdev_register), filled at boot by the devices' init functions
+(vfs_init); opening the node makes a stream file with the major's
+file_ops and runs its open, which picks the minor's table. The
+numbers are Linux's, so the same initramfs serves both kernels.
+
+
+Owed
+----
+
+Proofs: the open-file count and the descriptor table (fd.c's text as
+a program in the frame.lean style); the core's path walk and
+descriptor calls against the three contracts as abstract bodies,
+with the initramfs's operations shown to refine them. Function:
+symbolic links (readlink and the walk's following them), a writable
+filesystem (the initramfs is writable on Linux: creation, writing,
+truncation and the EROFS answers here are the one deliberate
+divergence of the file calls, syscall/ABI.md), mounting after boot
+with its lock, mmap of a file (a memory object, PLAN.md item 9),
+pipes (item 13's second slice), the terminal (its third).

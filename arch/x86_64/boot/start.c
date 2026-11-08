@@ -37,6 +37,8 @@
 #include "threads/thread.h"
 #include "arch/x86_64/hal/user.h"
 #include "proc/proc.h"
+#include "files/vfs.h"
+#include "syscall/syscall.h"
 #include "lib/panic.h"
 
 void start_kernel(uint32_t magic, uint32_t info_phys);
@@ -160,7 +162,7 @@ static void kthread_busy(void *arg)
 static bool stop_requested;
 /* The image pid 1 execs: "init" unless the command line says
  * "init=NAME" (an embedded image, user/images.S). */
-static char init_image[32] = "init";
+static char init_image[64] = "/bin/init";   /* the image init execs: a path in the initramfs; init=PATH on the command line */
 
 /* The cross-call facility and the shootdown, once every CPU is up, in
  * a thread (the page tables below come from the frame allocator, whose
@@ -526,12 +528,16 @@ static void kthread_vmtest(void *arg)
     if (VM_TEST_VA == 0)
         panic("vm selftest: no page in the area");
 
+    /* The count words are also incremented by the busy threads' rounds
+     * (xcall_round), so each must have grown by at least this call's
+     * one; the read words below are this thread's alone. */
+    uint64_t before[MAX_CPUS];
     for (uint64_t c = 0; c < n; c++)
-        xcall_test_slot[c] = 0;
+        before[c] = __atomic_load_n(&xcall_count_slot[c], __ATOMIC_RELAXED);
     xcall(XCALL_TEST_COUNT, 0, kernel_cpus);
     for (uint64_t c = 0; c < n; c++)
-        if (xcall_test_slot[c] != 1)
-            panic("xcall selftest: cpu %lu ran the handler %lu times", c, xcall_test_slot[c]);
+        if (__atomic_load_n(&xcall_count_slot[c], __ATOMIC_RELAXED) < before[c] + 1)
+            panic("xcall selftest: cpu %lu did not run the handler", c);
     printk("xcall: selftest ok, %lu cpus each ran the handler once\n", n);
 
     struct frame *a = frame_alloc(FRAME_OWNER_TEST), *b = frame_alloc(FRAME_OWNER_TEST);
@@ -574,6 +580,17 @@ static void kthread_vmtest(void *arg)
     kva_free(VM_TEST_VA, 1);
     run_selftest();
     space_selftest();
+    /* The initramfs, the boot loader's module, mounted as the root,
+     * before the first ring-3 thread writes through a descriptor;
+     * then the user exercises, then pid 1 over it. */
+    vfs_init();
+    uint64_t mod_start, mod_end;
+    if (!boot_module(&mod_start, &mod_end))
+        panic("no initramfs: boot with -initrd build/initramfs.cpio");
+    uint64_t r = vfs_mount("initramfs", (const void *)phys_to_virt(mod_start), mod_end - mod_start, NULL);
+    if (IS_ERR(r))
+        panic("initramfs: mount failed: %lu", (uint64_t)-r);
+    vfs_bare_init();
     user_selftest();
     ring3_selftest();
     proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the

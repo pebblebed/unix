@@ -49,6 +49,9 @@ On the boot loader: a multiboot1 information structure with a memory
 map (or at least mem_upper) at the physical address passed to
 start_kernel; type-1 entries are RAM the kernel may use. The kernel
 image occupies [KERNEL_LMA, _kernel_end) of it (boot/kernel.ld).
+The first module the loader lists (the initramfs, files/initramfs.c)
+lies in RAM below PHYSMAP_MAX and its bytes stay where the loader put
+them.
 
 On the HAL (arch/INVARIANTS.md, "Kernel address layout"): the direct
 map covers every frame the boot allocator reports, so a frame's
@@ -89,9 +92,13 @@ is the length of the free list whenever no CPU is between a head store
 and the count store that follows it, two instructions under the lock.
 
 Boot population (boot_alloc.c, trusted). Every usable page of the map
-above 1 MB and below PHYSMAP_MAX that is not the kernel image or a
-boot allocation is freed exactly once, by the boot CPU, after
-frame_init and sched_init and before smp_start. The frame table is
+above 1 MB and below PHYSMAP_MAX that is not the kernel image, a boot
+allocation or a page of the boot loader's first module is freed
+exactly once, by the boot CPU, after frame_init and sched_init and
+before smp_start; the module's pages (boot_module reports the
+range, page-aligned) are in no region, so they are never handed out
+and never freed: the archive is read in place for the kernel's
+life. The frame table is
 the boot allocator's first and last allocation but for what the
 kernel asks before boot_mem_release; after it, boot_alloc_pages
 panics.

@@ -642,14 +642,6 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
 
 /* --- The rest ------------------------------------------------------- */
 
-uint64_t sys_ioctl(uint64_t fd, uint64_t req)
-{
-    (void)req;
-    if (fd >= FD_CONSOLE_COUNT)
-        return ERR(EBADF);
-    return ERR(ENOTTY);                              /* the console is not a tty yet (item 13) */
-}
-
 uint64_t sys_sched_yield(void)
 {
     bool was = intr_disable();

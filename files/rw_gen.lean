@@ -1,0 +1,52 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import model.Print
+import files.rw
+
+/-! The printer's entry point for files/rw.c, kept apart from the
+proof module so that an edit to model/Print.lean rebuilds the
+generators alone (HACKING.md, "Build times"). -/
+
+namespace Files.RW
+open Model
+
+/-! ## Emitting C -/
+
+def ctx : Ctx where
+  global := fun g => g
+  prim   := fun p => s!"{p}()"
+  localType := fun x => if x = "f" then "struct file *" else "uint64_t"
+
+/-- The three functions: a file, the user range's base and length.
+`got`, `err` and `left` are assigned by the calls' texts. -/
+def readFn : Fn :=
+  { name := "vfs_read_user", params := "struct file *f, uint64_t p, uint64_t n",
+    paramNames := ["f", "p", "n"], body := readUser, retType := "uint64_t",
+    retVal := some (.var "ret"), extraLocals := ["got", "err", "left"] }
+def getdentsFn : Fn :=
+  { name := "vfs_getdents_user", params := "struct file *f, uint64_t p, uint64_t n",
+    paramNames := ["f", "p", "n"], body := getdentsUser, retType := "uint64_t",
+    retVal := some (.var "ret"), extraLocals := ["got", "err", "left"] }
+def writeFn : Fn :=
+  { name := "vfs_write_user", params := "struct file *f, uint64_t p, uint64_t n",
+    paramNames := ["f", "p", "n"], body := writeUser, retType := "uint64_t",
+    retVal := some (.var "ret"), extraLocals := ["got", "err", "left"] }
+
+def header : String :=
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from files/rw.lean by `lake build rw_gen`. Do not edit.
+ * The Lean file holds the chunk loops, the proof that every copy
+ * lies inside the range the dispatcher checked (copy_within), and
+ * the printer that produced this text. The primitives are
+ * files/rw_prims.h (files/vfs.c); the dispatcher calls these three
+ * with a checked range (syscall/dispatch.lean).
+ */
+#include <stdint.h>
+#include \"files/vfs.h\"
+#include \"files/rw_prims.h\"
+#include \"syscall/syscall.h\"
+"
+
+end Files.RW
+
+def main : IO Unit :=
+  IO.print (Model.emit Files.RW.ctx Files.RW.header [Files.RW.readFn, Files.RW.getdentsFn, Files.RW.writeFn])

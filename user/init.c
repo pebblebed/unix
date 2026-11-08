@@ -253,7 +253,7 @@ int main(int argc, char **argv, char **envp)
     if (pid == 0) {
         char *av[] = { "hello", 0 };
         char *ev[] = { 0 };
-        execve("hello", av, ev);
+        execve("/bin/hello", av, ev);
         exit_group(98);
     }
     r = wait4(-1, &status, 0);

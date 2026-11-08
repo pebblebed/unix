@@ -6,6 +6,7 @@
 set -u
 kernel=$1
 kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
+initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}   # the initramfs, the kernel's root (files/)
 banner="Hello from Pebblebed UNIX"
 settle=3          # seconds to let the kernel boot before snapshotting
 deadline=20       # seconds before a case is abandoned
@@ -25,7 +26,7 @@ boot() {
         echo "quit"
     ) | (cd "$out" && qemu-system-x86_64 \
             -cpu max -smp 4 -m 128M \
-            -kernel "$kernel" -append "$1" \
+            -kernel "$kernel" -initrd "$initrd" -append "$1" \
             -serial "file:$serial" \
             -monitor stdio \
             -display none \

@@ -4,7 +4,8 @@
 #
 # Lean-emitted C is regenerated and checked against its model before
 # anything is compiled: see arch/x86_64/hal/Makefile,
-# concurrency/Makefile, threads/Makefile and scheduler/Makefile.
+# concurrency/Makefile, threads/Makefile, scheduler/Makefile and the
+# other directories with a Makefile (HACKING.md, "What builds what").
 
 ROOT := .
 include mk/flags.mk
@@ -64,11 +65,18 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/exec.o \
         proc/sys.o \
         proc/signal.o \
-        user/images.o
+        files/vfs.o \
+        files/fd.o \
+        files/initramfs.o \
+        files/memdev.o \
+        files/consdev.o \
+        files/calls.o \
+        files/rw.o \
+        files/mem.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
-all: build/kernel.bin
+all: build/kernel.bin build/initramfs.cpio
 
 build/kernel.elf: $(OBJS) $(LDSCRIPT)
 	@mkdir -p build
@@ -102,13 +110,21 @@ vm/kva.c vm/space_vm.c: FORCE
 syscall/dispatch.c: FORCE
 	$(MAKE) -C syscall dispatch.c check
 
-# The user programs the kernel embeds (user/Makefile), rebuilt on
-# every make like the generated C.
-user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf user/bin/t_thread.elf: FORCE
+files/rw.c files/mem.c: FORCE
+	$(MAKE) -C files rw.c mem.c check
+
+# The user programs (user/Makefile), rebuilt on every make like the
+# generated C, and the initramfs that carries them (user/
+# initramfs.manifest, tools/mkinitrd.py): the multiboot module the
+# kernel mounts as its root, and the reference kernel's initrd.
+USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
+              user/bin/t_thread.elf user/bin/t_file.elf
+$(USER_PROGS): FORCE
 	$(MAKE) -C user
 
-user/images.o: user/images.S user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf user/bin/t_thread.elf
-	$(CC) $(ASFLAGS) $< -o $@
+build/initramfs.cpio: user/initramfs.manifest tools/mkinitrd.py $(USER_PROGS)
+	@mkdir -p build
+	python3 -I tools/mkinitrd.py user/initramfs.manifest $@
 
 # Header dependencies, so a changed header rebuilds its users.
 -include $(OBJS:.o=.d)
@@ -122,18 +138,18 @@ user/images.o: user/images.S user/bin/init.elf user/bin/hello.elf user/bin/t_abi
 
 APPEND ?=
 
-run: build/kernel.bin
+run: build/kernel.bin build/initramfs.cpio
 	tools/qemu.sh $< -append "$(APPEND)" -display none
 
-run-gui: build/kernel.bin
+run-gui: build/kernel.bin build/initramfs.cpio
 	tools/qemu.sh $< -append "$(APPEND)"
 
-test: build/kernel.bin
+test: build/kernel.bin build/initramfs.cpio
 	test/boot/run.sh $<
 
 # The differential tests against the reference Linux kernel
 # (test/diff/run.sh; tools/fetch-linux.sh fetches the kernel).
-test-diff: build/kernel.bin
+test-diff: build/kernel.bin build/initramfs.cpio
 	test/diff/run.sh $<
 
 disasm: build/kernel.elf

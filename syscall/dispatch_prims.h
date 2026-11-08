@@ -13,9 +13,35 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* write's sink, one chunk: copy n bytes from [p, p + n) and print
- * them. Precondition: n <= SYS_WRITE_MAX and p + n <= USER_TOP. */
-uint64_t sys_write_user(uint64_t p, uint64_t n);
+/* The file calls (files/calls.c). read, write and getdents64 take
+ * the descriptor and the whole checked range [p, p + n) and hand it
+ * to the emitted copies (files/rw.c), whose proof keeps every chunk
+ * inside it; the result is the count moved or an error. */
+uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n);
+uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n);
+uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n);
+/* A path into the thread's path buffer (exec's copy; precondition
+ * p + EXEC_STR_MAX <= USER_TOP): 0, EFAULT, or ENAMETOOLONG. */
+uint64_t vfs_path_in(uint64_t p);
+/* Over the path buffer: open at a directory descriptor or AT_FDCWD;
+ * stat into the scratch area (STAT_LEN); access; chdir; readlinkat
+ * (no link exists: EINVAL or ENOENT). */
+uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode);
+uint64_t sys_stat(uint64_t dirfd, uint64_t atflags);
+uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags);
+uint64_t sys_chdir(void);
+uint64_t sys_readlinkat(uint64_t dirfd);
+/* Descriptors alone. */
+uint64_t sys_close(uint64_t fd);
+uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence);
+uint64_t sys_fstat(uint64_t fd);
+uint64_t sys_dup(uint64_t fd);
+uint64_t sys_dup2(uint64_t oldfd, uint64_t newfd);
+uint64_t sys_dup3(uint64_t oldfd, uint64_t newfd, uint64_t flags);
+uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg);
+/* getcwd: the path into the scratch area, its length with the NUL
+ * in *len (at most n, which is at most SCRATCH_LEN): 0 or an error. */
+uint64_t sys_getcwd(uint64_t n, uint64_t *len);
 
 /* getrandom's source, one chunk: n random bytes to [p, p + n), the
  * same precondition. */

@@ -129,8 +129,15 @@ interruptible sleep (15), futexes (12), threads as pthread_create
 makes them, tkill and tgkill, and musl's pthreads agree with Linux
 (user/t_thread.c); the present bit of decision 14 followed
 (2026-11-07: Perm.none in tlb.lean, PROT_NONE keeping the page).
-Next item 13. In parallel, one agent at a
-time (HACKING.md, "Memory"): 7b, once its route is chosen.
+Item 13 is under way (decision 16, 2026-11-08): its first slice is
+in, the initramfs as a multiboot module, the VFS with its three ops
+tables and contracts (files/INVARIANTS.md), descriptor tables, the
+file calls, the copies emitted from files/rw.lean (copy_within) and
+/dev/null and /dev/zero from files/mem.lean; user/t_file.c agrees
+with Linux over the same archive. Next: slice 2, pipes; then slice
+3, the console as a terminal with the serial interrupt thread. In
+parallel, one agent at a time (HACKING.md, "Memory"): 7b, once its
+route is chosen.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -923,6 +930,87 @@ so the stub's "is one due" stays an unlocked read; and the cancel
 must take the lock even when the callout has fired, or a function
 still running could end the thread's next wait.
 
+(16) DECIDED (2026-11-08): the shape of item 13, files and the
+console. Three parts, in the order each produces something the
+harness can see; the first is in, the other two follow it.
+
+(a) The initramfs. One cpio archive in newc form, the format the
+reference kernel already boots with, holding the user programs, the
+directories and the device nodes with Linux's numbers
+(user/initramfs.manifest, written by tools/mkinitrd.py into
+build/initramfs.cpio). The archive is a multiboot module (QEMU's
+-initrd, the same file the reference kernel gets as its initrd), so
+both kernels boot the same bytes and the image table in
+user/images.S goes; the boot allocator keeps the module's pages out
+of every allocator and the kernel reads the archive in place through
+the direct map. The tree is parsed once at mount into vnodes and
+never changes. Switching to an embedded archive later is `.incbin`
+and the same parser; nothing closes. Rejected: embedding (relinks
+the proved image for every user program and keeps the boot
+asymmetric with the reference kernel); a disk and a block layer
+(nothing needs persistence before a shell runs).
+
+(b) The VFS: trusted C in files/ with its INVARIANTS.md, in proc's
+style, built as three tables of function pointers, each an
+interface with a written contract that every implementation is
+listed against, so a filesystem, a device or a kind of open file is
+added by filling a table and the core does not change: fs_ops with
+a mount table (one mount, the initramfs on "/"; a second filesystem
+is a mount, not a rewrite), vnode_ops per filesystem (lookup,
+getattr, read, readdir, readlink, release), file_ops per kind of
+open file (regular file and directory forwarding to the vnode's,
+O_PATH, a character device's from a table indexed by major number
+where memdev.c registers 1 and consdev.c 5, a pipe's its own). The
+contracts are the sections of files/INVARIANTS.md, and the proofs
+go the same way: the core proved once against the contracts as
+abstract bodies (model/Refine.lean), each implementation refining
+them. What is emitted now is the one place the layer touches user
+memory: files/rw.lean's chunk loops (vfs_read_user, vfs_write_user,
+vfs_getdents_user) with `copy_within`, every copy inside the range
+the dispatcher checked, so a filesystem's or a device's operation
+sees kernel buffers only and never a user pointer; and the first
+devices, /dev/null and /dev/zero (files/mem.lean, `zero_in_bounds`:
+the store stays inside the buffer, the contract's half an
+implementation owes). The rest is prose, with the open-file count
+(a file is freed exactly when the last descriptor naming it closes,
+across tables shared and copied) written in the shape to be emitted
+(files/fd.c) as the next proof. A thread group's descriptor table
+and filesystem context are proc's shareable resources (CLONE_FILES,
+CLONE_FS; copied by fork; the close-on-exec slots closed by exec;
+dropped by the last thread out), and init gets /dev/console on 0, 1
+and 2. The dispatcher hands read, write and getdents64 the whole
+checked range and copies paths into the thread's path buffer; its
+proof grew to 51 sites over 702 instructions. Rejected: an
+enumerated switch over the kinds (readable with one filesystem and
+useless with two, and it puts every filesystem in the core's
+reasoning); per-implementation copying from user memory (Linux's
+iov_iter: every filesystem would carry a user-memory obligation
+where one proved loop carries it for all); a descriptor table per
+thread (Linux's is per group, which CLONE_FILES must share).
+
+(c) The console as a terminal (the third slice, after pipes): a
+line discipline over the serial port's receive side, the 16550's
+interrupt routed by an IOAPIC redirection entry (trusted, with its
+axiom entry) to the boot CPU, the stub the proved handoff_post to a
+pinned serial interrupt thread and nothing else (a stub touches no
+device register; the UART holds its line until the thread drains
+the FIFO), the thread filling the tty's input queue under the tty
+lock and waking readers through the sleep queue, readers blocking
+interruptibly; TCGETS, TCSETS and TIOCGWINSZ (zero rows and columns
+as Linux's ttyS0 answers, which is what makes musl buffer stdout by
+line). The harness feeds the same stdin bytes to both kernels'
+serial ports. The keyboard is the same thread shape on IRQ 1 for the
+VGA console, deferred and owed for demo readiness. Pipes come
+second (pipe2 over the sleep queue, a sixth kind of open file,
+EPIPE and SIGPIPE), being what the shell needs at item 14 and a
+blocking file with no hardware.
+
+The layer cycle (concurrency/LOCKORDER): settled as files above vm,
+one direction. files takes vm's locks under its own; vm never calls
+files, because the initramfs is in memory with no page cache and no
+backing store. When a page cache arrives, vm asks files for a page
+through a call that holds no lock of files, which keeps the ranking.
+
 Page sizes. DECIDED (2026-11-03): the page sizes are the
 architecture's and are three numbers in arch/<arch>/hal/page.h: the
 base page's shift, the index bits per level of the walk, and the
@@ -1586,7 +1674,39 @@ needs them.
   13  Files and the console. A small VFS over a read-only initramfs,
       devfs, a tty with line discipline over serial and keyboard (the
       first device interrupt thread). The files/vm layer cycle is
-      settled here.
+      settled here. IN PROGRESS, in the three slices of decision 16.
+      Slice 1 IN (2026-11-08): the initramfs as a multiboot module
+      (user/initramfs.manifest, tools/mkinitrd.py; the boot allocator
+      reserves it; files/initramfs.c parses the newc archive in
+      place); the VFS core with its three ops tables and mount table
+      (files/vfs.c), descriptor tables and filesystem contexts as
+      proc's shareable resources (files/fd.c; CLONE_FILES, CLONE_FS,
+      fork's copy, exec's close-on-exec, the last thread's drop);
+      the copies between user memory and a file emitted from
+      files/rw.lean with `copy_within` (every chunk inside the range
+      the dispatcher checked, composed with dispatch.lean's
+      read_checked and write_checked); /dev/null and /dev/zero
+      emitted from files/mem.lean with `zero_in_bounds` under
+      files/memdev.c, the console as a device (files/consdev.c,
+      writes only) until slice 3; exec loads from a vnode; the
+      dispatcher's 21 file calls (read, readv, open, openat, close,
+      lseek, fstat, stat, lstat, newfstatat, getdents64, dup, dup2,
+      dup3, fcntl, access, faccessat, getcwd, chdir, readlinkat,
+      readlink) and write and writev on any descriptor, 702
+      instructions and 51 sites proved; files/INVARIANTS.md with
+      the three contracts;
+      the fourth differential program, user/t_file.c, agrees with
+      Linux line for line over the same archive. Found on the
+      way: the boot exercise's busy threads and its shootdown
+      selftest shared one test word per CPU (the count handler's
+      increment landed on a word the read handler had just filled,
+      a panic once every few boots once the boot's timing moved);
+      the count op has its own words now. Owed from the
+      slice: the open-file count theorem (files/fd.c is in the shape
+      to be emitted), the core against the contracts, symbolic
+      links, a writable filesystem (the one deliberate divergence:
+      Linux's initramfs is writable, syscall/ABI.md). Slice 2, pipes,
+      and slice 3, the terminal, follow.
   14  Boot to shell. init execs a static shell on the console; the
       differential harness runs a scripted session on both kernels
       and matches.

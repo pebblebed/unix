@@ -212,14 +212,14 @@ Map of the source tree:
       dispatch.c         generated; syscall.h (numbers, SYS_WRITE_MAX,
                          ERR), dispatch_prims.h (the trusted copy and
                          exit, implemented in arch/x86_64/hal/user.c)
-   user/                 the boot exercise's programs: static Linux
-                         x86-64 ELF executables (init.c, hello.c with
-                         crt0.S and sys.h) built by user/Makefile and
-                         assembled into the kernel by images.S until
-                         files exist (item 13); t_abi.c, t_musl.c and
-                         t_thread.c (the last two hosted C against
-                         musl) are the differential harness's
-                         programs (test/diff)
+   user/                 the user programs: static Linux x86-64 ELF
+                         executables (init.c, hello.c with crt0.S and
+                         sys.h) built by user/Makefile and carried by
+                         the initramfs (initramfs.manifest, the
+                         archive both kernels boot); t_abi.c,
+                         t_musl.c, t_thread.c and t_file.c (the last
+                         three hosted C against musl) are the
+                         differential harness's programs (test/diff)
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post
@@ -296,7 +296,32 @@ Map of the source tree:
                          encodings and the destroy's check, trusted)
       space.h            a space's root and CPU set, as the HAL keeps
                          them; the kernel space and kernel_cpus
-   files/
+   files/                the file layer (item 13). INVARIANTS.md: the
+                         three tables of operations and their
+                         contracts, references, descriptors
+      vfs.h, vfs.c       the core: vnodes, open files, mounts, the
+                         cdev table, the path walk, the chunk
+                         primitives; trusted
+      fd.h, fd.c         descriptor tables and filesystem contexts,
+                         proc's shareable resources; trusted, in the
+                         shape to be emitted (the open-file count)
+      rw.lean            the copies between user memory and a file:
+                         one chunk loop for read, getdents64 and
+                         write, proved inside the dispatcher's range
+                         (copy_within); rw_gen.lean prints rw.c
+      rw.c               generated; rw_prims.h (the chunk calls)
+      mem.lean           /dev/null and /dev/zero over a kernel
+                         buffer, the first file_ops, proved in
+                         bounds; mem_gen.lean prints mem.c
+      mem.c              generated; mem.h; memdev.c registers them
+                         as major 1
+      initramfs.c        the first filesystem: the newc cpio archive
+                         the boot loader placed in memory, read in
+                         place
+      consdev.c          the console as a device, major 5, until it
+                         is a terminal
+      calls.c            the file calls' primitives the dispatcher
+                         calls
    network/
    devices/
       console/           printk and the console multiplexer
@@ -307,10 +332,11 @@ Map of the source tree:
       boot/run.sh        boots headless, checks serial and the VGA
                          text buffer for the banner
       diff/run.sh        runs a static program as init on the
-                         reference Linux kernel and on this one and
-                         compares the lines it prints (syscall/ABI.md;
-                         mkinitrd.py builds the initramfs)
-   tools/                toolchain, QEMU runners; musl-build.sh and
+                         reference Linux kernel and on this one, both
+                         over build/initramfs.cpio, and compares the
+                         lines it prints (syscall/ABI.md)
+   tools/                toolchain, QEMU runners; mkinitrd.py writes
+                         the initramfs; musl-build.sh and
                          fetch-linux.sh for the differential tests;
                          lean-guard.sh, the memory watchdog for proof
                          builds (HACKING.md, "Memory")
@@ -331,7 +357,8 @@ Building
 Needs: Homebrew's llvm (clang, llvm-objcopy), lld and qemu, plus GNU make
 and elan for Lean (the version in lean-toolchain). Then:
 
-    make            # proves intr.lean, emits intr.c, links build/kernel.bin
+    make            # proves the Lean, emits the C, links
+                    # build/kernel.bin, writes build/initramfs.cpio
     make test       # boots under QEMU headless and checks the banner
     make run        # boots and ticks on the terminal (Ctrl-A X quits)
     make run-gui    # the same with the text-mode display shown
