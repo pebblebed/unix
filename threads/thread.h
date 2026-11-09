@@ -73,6 +73,7 @@ struct thread {
                                             for the boot exercise's bare user threads */
     struct thread *chan_next;            /* the sleep queue's list (scheduler/sleepq.c), under the
                                             sleepq lock sq_idx names */
+    struct thread *chan_prev;            /* its back link, so an unlink needs no walk */
     struct wchan wchan;                  /* the channel of its wait, under that lock */
     uint64_t sq_idx;                     /* the sleepq lock it is queued under, 0 none; written by a
                                             read-modify-write under that lock, read by a kick */

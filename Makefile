@@ -102,8 +102,8 @@ concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c: FORCE
 threads/thread.c: FORCE
 	$(MAKE) -C threads thread.c check
 
-scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c: FORCE
-	$(MAKE) -C scheduler wakelist.c runqueue.c loop.c check
+scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: FORCE
+	$(MAKE) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
 
 time/handoff.c: FORCE
 	$(MAKE) -C time handoff.c check

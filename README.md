@@ -178,8 +178,25 @@ Map of the source tree:
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h
-      sleepq.h, sleepq.c the sleep-queue locks (class sleepq), the
-                         lock a blocker holds across the switch
+      sleepq.lean        the sleep queues: one doubly linked list per
+                         sleepq lock (class sleepq, the lock a blocker
+                         holds across the switch), the wait, wake,
+                         requeue and kick, for any number of CPUs; the
+                         invariant (each CPU's view: the thread it
+                         holds off a list, the words it lets lag, its
+                         tickets); sleepq_frame.lean and
+                         sleepq_list.lean the steps by the word they
+                         write, sleepq_step.lean the closers
+                         (sleepq_mkstep.py writes it), sleepq_w1..3.lean
+                         the step theorem's windows (sleepq_regen.py),
+                         sleepq_inv.lean the theorems (lists_ok,
+                         wake_blocked, kick_in_flight, wait_reason,
+                         lock_excl); sleepq_gen.lean prints sleepq.c;
+                         sleepq_sim.py checks the invariant on random
+                         interleavings
+      sleepq.c           generated; sleepq.h (the hash and the wait
+                         wrappers, trusted), sleepq_prims.h (the
+                         storage, the block, the callout's kick)
       wakelist.lean, runqueue.lean  proved; emit wakelist.c, runqueue.c
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list

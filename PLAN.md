@@ -165,14 +165,21 @@ thread between the kicker's read of sq_idx and its lock (the kicker
 saw another index and left; the thread slept on with its mark set
 until the new channel was woken: a signal or a timeout lost for a
 requeued futex waiter); the kick now reads again, as Linux's
-unqueue_me retries. The sleep queue's program and invariant are
-drafted (scheduler/sleepq.lean, not yet built: a doubly linked list,
-chan_prev beside chan_next, so the kick's unlink needs no walk).
-Next: 7b, whose route is now decided (route (a), inline the real
-bodies; the decision below), the proof itself remaining as a
-milestone. In parallel, one agent at a time (HACKING.md, "Memory"):
-the sleep queue's step theorem and printer, emitting
-scheduler/sleepq.c.
+unqueue_me retries. The sleep queues are emitted (2026-11-09,
+scheduler/sleepq.lean -> sleepq.c): a doubly linked list per lock
+(chan_prev beside chan_next, so the kick's unlink needs no walk), the
+wait (sleepq_wait_any, sleepq_wait and sleepq_wait_user its inline
+wrappers), wake, requeue and kick, proved for any number of CPUs that
+the lists are well formed and a queued thread's index names its list,
+that every wake finds its thread BLOCKED, that a queued thread whose
+mark is set has a kick in flight for it (the property the requeue race
+broke), and that a wait returns a reason; the TSO form is owed. Found
+on the way, the second: a kick for a wait that had ended could take
+its thread off the next wait, which returned 0 (nanosleep returned
+early with success); the kick now takes a thread off only if a mark
+is still set, and a wait clears the mark when it begins. Next: 7b,
+whose route is now decided (route (a), inline the real bodies; the
+decision below), the proof itself remaining as a milestone.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -959,7 +966,8 @@ with decision 12's queue); time/callout.c's lists under a core
 lock per CPU, the function run under it, cancel from any CPU; the
 groups' channels are sleep queues with a sequence word, nanosleep
 is one wait with a timeout, and a signal's sender, exit_group and
-exec kick a group's sleeping threads. Two things found on the way:
+exec kick a group's sleeping threads (sleepq.c emitted from
+scheduler/sleepq.lean since 2026-11-09). Two things found on the way:
 the tick stub must not take a core lock (its release may schedule),
 so the stub's "is one due" stays an unlocked read; and the cancel
 must take the lock even when the callout has fired, or a function
@@ -1918,7 +1926,11 @@ thread lifetime theorem
 published and it is on no queue, wake list or turnstile chain);
 the vnode count over files/fscontext.c (the descriptor table's,
 files/fd_inv.lean, is the model) and the DRF form of the descriptor
-table's theorems for TSO;
+table's theorems for TSO; the sleep queues' theorems for TSO
+(scheduler/sleepq_inv.lean's are SC: the list words are under the
+lock, the DRF theorem's case; the kick's unlocked read of sq_idx and
+the waiter's fenced exchange-then-load are the store-load pair to
+argue);
 the dispatcher's proof extended over the copy primitives' bodies and
 the fix-up table (items 10 and 11 prove the checks before the opaque
 calls); the process invariants over proc/proc.c (one reference per

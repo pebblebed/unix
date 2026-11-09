@@ -7,7 +7,7 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "vm", "arch", "concurrency"]
+defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "vm", "arch", "concurrency"]
 
 [[lean_lib]]
 name = "arch"
@@ -42,7 +42,7 @@ roots = ["threads.thread", "threads.thread_gen"]
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_step", "scheduler.loop_gen"]
+roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_step", "scheduler.loop_gen", "scheduler.sleepq", "scheduler.sleepq_frame", "scheduler.sleepq_list", "scheduler.sleepq_step", "scheduler.sleepq_w1", "scheduler.sleepq_w2", "scheduler.sleepq_w3", "scheduler.sleepq_inv", "scheduler.sleepq_gen"]
 
 [[lean_lib]]
 name = "vm"
@@ -103,6 +103,11 @@ root = "scheduler.wakelist_gen"
 name = "runqueue_gen"
 srcDir = "."
 root = "scheduler.runqueue_gen"
+
+[[lean_exe]]
+name = "sleepq_gen"
+srcDir = "."
+root = "scheduler.sleepq_gen"
 
 [[lean_exe]]
 name = "loop_gen"

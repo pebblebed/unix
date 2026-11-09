@@ -173,6 +173,25 @@ than incrementing it, so the count is 1 across every switch
 CPUs"). The lock's protocol is proved with the first adaptive lock,
 which also instantiates the queue.
 
+Sleep queues. Each sleepq lock's list is a chain from its head without
+repeats, the lists are disjoint, and a queued thread's sq_idx names its
+list's lock (but for a requeue between its link on the new list and
+its exchange of the index); every wake's compare-and-swap of a queued
+thread's state finds it BLOCKED; a queued thread whose mark is set has
+a kick in flight for it, which looks again if a requeue moves the
+thread between its read of the index and its lock; and a wait returns
+its reason, never 0, because a kick takes a thread off only if a mark
+is still set and a wait clears the mark when it begins. Proved for any
+number of CPUs under sequential consistency over the sleep queues'
+program (scheduler/sleepq.lean; sleepq_inv.lean: lists_ok,
+wake_blocked, kick_in_flight, wait_reason, lock_excl) and emitted from
+it as sleepq.c; the x86-TSO version is owed (PLAN.md, proof backlog).
+Relies: the core lock (inlined), sched_wake's exchange of BLOCKED for
+WAKING, the switch's publish of BLOCKED before it serves the lock
+(above), the channel hash as a function into the locks, and
+callout_cancel waiting for a running function, so no timer kick
+outlives its wait.
+
 Poll wait queue. There is one shared sleep-queue channel every
 pollable object wakes (scheduler/pollwait.c, poll_notify) when its
 readiness may have changed. A waiter (sys_poll) reads the channel's

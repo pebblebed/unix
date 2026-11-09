@@ -11,10 +11,30 @@ import concurrency.corelock
 
 Sleep queues (scheduler/sleepq.h; concurrency/INVARIANTS.md, "Sleep
 queue"; PLAN.md, "Blocking across CPUs", decisions 12 and 15): the
-program and its invariant. A draft: not yet a lakefile root, its step
-theorem and sleepq_gen.lean still to come, so scheduler/sleepq.c is
-still trusted C (PLAN.md, Status). It checks by
-`lake env lean scheduler/sleepq.lean`.
+program, emitted as scheduler/sleepq.c by sleepq_gen.lean, and its
+invariant. One doubly linked list per sleepq lock (`nxt`, `prv`, the
+head and tail words), each thread carrying its channel (`wca`, `wcb`),
+its lock index (`sqi`) and its mark; the core lock is
+concurrency/corelock.lean's, inlined by `call`.
+
+The model's abstractions: the channel hash (`sleepq_index`, sleepq.h)
+is one function of the channel into the locks, the first word modulo
+the test's NQ; `sched_wake` is its BLOCKED-to-WAKING compare-and-swap;
+the block (`sleepq_block`, sleepq_prims.h) publishes BLOCKED, serves
+the lock, as the switch's finish does, and spins until the state leaves
+BLOCKED; the callout's arm and cancel are prims, its function being a
+kick (the test's kicks stand for it and for a signal's sender); the
+user word's read through the non-faulting site may fail, and the
+signal test may answer either way (`choose`).
+
+The invariant (below): each CPU's own facts by pc (`LocOK`), what it
+reads of the shared words (`GlobOK`), the lock holder's view of its
+list mid-helper (`HoldOK`), and the shared clauses (`Cross`: the lists,
+the threads on and off them, the tickets), stated over each CPU's
+`view`, the values other CPUs' clauses read of it. The step theorem is
+in scheduler/sleepq_frame.lean, sleepq_list.lean, sleepq_step.lean and
+sleepq_w1..3.lean, the theorems in sleepq_inv.lean;
+scheduler/sleepq_sim.py checks the same clauses on executions.
 -/
 
 set_option warningAsError true
@@ -193,7 +213,7 @@ def wait : Stmt := .block (seqs [
     .skip,
   callEnqueue "i" "t",
   .store (blkOf .cpu) (v "i"),
-  .call "schedule(SCHED_BLOCK)" schedBlock,
+  .call "sleepq_block()" schedBlock,
   .ite (.lt (.lit 0) (v "ticks")) (.prim "sleepq_disarm") .skip,
   .load "r" (markOf (v "t"))])
 
@@ -253,7 +273,9 @@ def requeue : Stmt := seqs [
 
 /-- `sleepq_kick(kt, reason)`: end `kt`'s wait, if it is in one: set the
 mark, then look for it under the lock its `sq_idx` names, again if a
-requeue moved it between the read and the lock. -/
+requeue moved it between the read and the lock. Found there with no
+mark, it is in a later wait, which cleared the mark when it began: the
+kick was for a wait that has ended, and it leaves this one alone. -/
 def kick : Stmt := .block (seqs [
   .cas "old" (markOf (v "kt")) (.lit 0) (v "kr"),
   .load "i" (sqiOf (v "kt")),
@@ -261,7 +283,11 @@ def kick : Stmt := .block (seqs [
     lockAcq "i" "tk" "sv",
     .load "i2" (sqiOf (v "kt")),
     .ite (.eq (v "i2") (v "i"))
-      (seqs [callUnlink "i" "kt", .xchg "_" (sqiOf (v "kt")) (.lit 0), schedWake "kt", lockRel "i", .ret])
+      (seqs [.load "mk" (markOf (v "kt")),
+             .ite (.ne (v "mk") (.lit 0))
+               (seqs [callUnlink "i" "kt", .xchg "_" (sqiOf (v "kt")) (.lit 0), schedWake "kt"])
+               .skip,
+             lockRel "i", .ret])
       .skip,
     lockRel "i",
     .load "i" (sqiOf (v "kt"))])])
@@ -300,7 +326,7 @@ def progL : List Instr :=
 [
     .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
     .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-    .br .tt 323,   -- 2
+    .br .tt 326,   -- 2
     .choose "op" (.lit 4),   -- 3
     .choose "c.a" (.lit 2),   -- 4
     .choose "c.b" (.lit 2),   -- 5
@@ -390,7 +416,7 @@ def progL : List Instr :=
     .prim "sleepq_disarm",   -- 89
     .jmp 91,   -- 90
     .load "r" (Ref.at "mark" (.var "t")),   -- 91
-    .jmp 322,   -- 92
+    .jmp 325,   -- 92
     .br (.eq (.var "op") (.lit 1)) 150,   -- 93
     .choose "n" (.lit 3),   -- 94
     .assign "i" (.add (.mod (.var "c.a") (.lit 2)) (.lit 1)),   -- 95
@@ -447,7 +473,7 @@ def progL : List Instr :=
     .assign "i" (.add (.mod (.var "c.a") (.lit 2)) (.lit 1)),   -- 146
     .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 147
     .prim "preempt_enable",   -- 148
-    .jmp 322,   -- 149
+    .jmp 325,   -- 149
     .br (.eq (.var "op") (.lit 2)) 282,   -- 150
     .choose "d.a" (.lit 2),   -- 151
     .choose "d.b" (.lit 2),   -- 152
@@ -579,14 +605,14 @@ def progL : List Instr :=
     .jmp 279,   -- 278
     .fetchAdd "_" (Ref.at "lk_owner" (.var "lo")) (.lit 1),   -- 279
     .prim "preempt_enable",   -- 280
-    .jmp 322,   -- 281
+    .jmp 325,   -- 281
     .choose "kt" (.lit 4),   -- 282
     .assign "kt" (.add (.var "kt") (.lit 1)),   -- 283
     .choose "kr" (.lit 2),   -- 284
     .assign "kr" (.add (.var "kr") (.lit 2)),   -- 285
     .cas "old" (Ref.at "mark" (.var "kt")) (.lit 0) (.var "kr"),   -- 286
     .load "i" (Ref.at "sqi" (.var "kt")),   -- 287
-    .br (.ne (.var "i") (.lit 0)) 322,   -- 288
+    .br (.ne (.var "i") (.lit 0)) 325,   -- 288
     .prim "preempt_disable",   -- 289
     .fetchAdd "tk" (Ref.at "lk_next" (.var "i")) (.lit 1),   -- 290
     .load "sv" (Ref.at "lk_owner" (.var "i")),   -- 291
@@ -595,32 +621,35 @@ def progL : List Instr :=
     .load "sv" (Ref.at "lk_owner" (.var "i")),   -- 294
     .jmp 292,   -- 295
     .load "i2" (Ref.at "sqi" (.var "kt")),   -- 296
-    .br (.eq (.var "i2") (.var "i")) 318,   -- 297
-    .assign "uq" (.var "i"),   -- 298
-    .assign "ut" (.var "kt"),   -- 299
-    .load "p" (Ref.at "prv" (.var "ut")),   -- 300
-    .load "nx" (Ref.at "nxt" (.var "ut")),   -- 301
-    .br (.eq (.var "p") (.sym "THREAD_NONE" 0)) 305,   -- 302
-    .store (Ref.at "head" (.var "uq")) (.var "nx"),   -- 303
-    .jmp 306,   -- 304
-    .store (Ref.at "nxt" (.var "p")) (.var "nx"),   -- 305
-    .br (.eq (.var "nx") (.sym "THREAD_NONE" 0)) 309,   -- 306
-    .store (Ref.at "tail" (.var "uq")) (.var "p"),   -- 307
-    .jmp 310,   -- 308
-    .store (Ref.at "prv" (.var "nx")) (.var "p"),   -- 309
-    .store (Ref.at "nxt" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 310
-    .store (Ref.at "prv" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 311
-    .xchg "_" (Ref.at "sqi" (.var "kt")) (.lit 0),   -- 312
-    .cas "wo" (Ref.at "state" (.var "kt")) (.lit 0) (.lit 3),   -- 313
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 314
-    .prim "preempt_enable",   -- 315
-    .jmp 322,   -- 316
-    .jmp 318,   -- 317
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 318
-    .prim "preempt_enable",   -- 319
-    .load "i" (Ref.at "sqi" (.var "kt")),   -- 320
-    .jmp 288,   -- 321
-    .jmp 2   -- 322
+    .br (.eq (.var "i2") (.var "i")) 321,   -- 297
+    .load "mk" (Ref.at "mark" (.var "kt")),   -- 298
+    .br (.ne (.var "mk") (.lit 0)) 317,   -- 299
+    .assign "uq" (.var "i"),   -- 300
+    .assign "ut" (.var "kt"),   -- 301
+    .load "p" (Ref.at "prv" (.var "ut")),   -- 302
+    .load "nx" (Ref.at "nxt" (.var "ut")),   -- 303
+    .br (.eq (.var "p") (.sym "THREAD_NONE" 0)) 307,   -- 304
+    .store (Ref.at "head" (.var "uq")) (.var "nx"),   -- 305
+    .jmp 308,   -- 306
+    .store (Ref.at "nxt" (.var "p")) (.var "nx"),   -- 307
+    .br (.eq (.var "nx") (.sym "THREAD_NONE" 0)) 311,   -- 308
+    .store (Ref.at "tail" (.var "uq")) (.var "p"),   -- 309
+    .jmp 312,   -- 310
+    .store (Ref.at "prv" (.var "nx")) (.var "p"),   -- 311
+    .store (Ref.at "nxt" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 312
+    .store (Ref.at "prv" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 313
+    .xchg "_" (Ref.at "sqi" (.var "kt")) (.lit 0),   -- 314
+    .cas "wo" (Ref.at "state" (.var "kt")) (.lit 0) (.lit 3),   -- 315
+    .jmp 317,   -- 316
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 317
+    .prim "preempt_enable",   -- 318
+    .jmp 325,   -- 319
+    .jmp 321,   -- 320
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 321
+    .prim "preempt_enable",   -- 322
+    .load "i" (Ref.at "sqi" (.var "kt")),   -- 323
+    .jmp 288,   -- 324
+    .jmp 2   -- 325
   ]
 
 set_option maxRecDepth 16000 in
@@ -629,10 +658,10 @@ theorem prog_eq : prog = progL := by decide
 /-! ## Roles by pc
 
 The unlink sites (`load p` at 127: wake; 204: requeue's wake share; 244:
-requeue's move; 300: kick) and the enqueue sites (the first store at 71:
+requeue's move; 302: kick) and the enqueue sites (the first store at 71:
 wait; 258: requeue's move), at a step `k` of their bodies. -/
 
-def unlAt (c : Cpu) (k : Nat) : Prop := c.pc = 127 + k ∨ c.pc = 204 + k ∨ c.pc = 244 + k ∨ c.pc = 300 + k
+def unlAt (c : Cpu) (k : Nat) : Prop := c.pc = 127 + k ∨ c.pc = 204 + k ∨ c.pc = 244 + k ∨ c.pc = 302 + k
 def enqAt (c : Cpu) (k : Nat) : Prop := c.pc = 71 + k ∨ c.pc = 258 + k
 
 /-- The thread `ut` is still on `uq`'s list. -/
@@ -651,7 +680,7 @@ def enqPost (c : Cpu) : Prop := enqAt c 5 ∨ enqAt c 7
 requeue's wake share's, kick's. -/
 def pending (c : Cpu) : Prop :=
   c.pc = 131 ∨ (133 ≤ c.pc ∧ c.pc ≤ 141) ∨ c.pc = 208 ∨ (210 ≤ c.pc ∧ c.pc ≤ 218) ∨
-  c.pc = 304 ∨ (306 ≤ c.pc ∧ c.pc ≤ 313)
+  c.pc = 306 ∨ (308 ≤ c.pc ∧ c.pc ≤ 315)
 /-- A requeue between taking `nc` off `i`'s list and linking it on `j`'s. -/
 def transit (c : Cpu) : Prop := c.pc = 248 ∨ (250 ≤ c.pc ∧ c.pc ≤ 262) ∨ c.pc = 264
 /-- A requeue's moved thread on `j`'s list, its `sq_idx` still `i`. -/
@@ -666,74 +695,201 @@ requeue's lower one; slot 2: requeue's higher one when they differ. -/
 def lk1 (c : Cpu) : Nat := if 163 ≤ c.pc ∧ c.pc ≤ 281 then c.l "lo" else c.l "i"
 def held1 (c : Cpu) : Prop :=
   (20 ≤ c.pc ∧ c.pc ≤ 62) ∨ (69 ≤ c.pc ∧ c.pc ≤ 81) ∨ (98 ≤ c.pc ∧ c.pc ≤ 147) ∨
-  (165 ≤ c.pc ∧ c.pc ≤ 279) ∨ (291 ≤ c.pc ∧ c.pc ≤ 314) ∨ c.pc = 318
+  (165 ≤ c.pc ∧ c.pc ≤ 279) ∨ (291 ≤ c.pc ∧ c.pc ≤ 317) ∨ c.pc = 321
 def crit1 (c : Cpu) : Prop :=
   (25 ≤ c.pc ∧ c.pc ≤ 62) ∨ (69 ≤ c.pc ∧ c.pc ≤ 81) ∨ (103 ≤ c.pc ∧ c.pc ≤ 147) ∨
-  (170 ≤ c.pc ∧ c.pc ≤ 279) ∨ (296 ≤ c.pc ∧ c.pc ≤ 314) ∨ c.pc = 318
+  (170 ≤ c.pc ∧ c.pc ≤ 279) ∨ (296 ≤ c.pc ∧ c.pc ≤ 317) ∨ c.pc = 321
 /-- The spin's test with the owner word just read. -/
 def fresh1 (c : Cpu) : Prop :=
   c.pc = 21 ∨ c.pc = 24 ∨ c.pc = 99 ∨ c.pc = 102 ∨ c.pc = 166 ∨ c.pc = 169 ∨ c.pc = 292 ∨ c.pc = 295
 def held2 (c : Cpu) : Prop := (173 ≤ c.pc ∧ c.pc ≤ 276) ∧ c.l "hi" ≠ c.l "lo"
-def crit2 (c : Cpu) : Prop := (179 ≤ c.pc ∧ c.pc ≤ 276) ∧ c.l "hi" ≠ c.l "lo"
+def crit2 (c : Cpu) : Prop := (178 ≤ c.pc ∧ c.pc ≤ 276) ∧ c.l "hi" ≠ c.l "lo"
 def fresh2 (c : Cpu) : Prop := c.pc = 174 ∨ c.pc = 177
 
-/-- In a lock section of lock `q`, by either slot. -/
-def owns (c : Cpu) (q : Nat) : Prop :=
-  (crit1 c ∧ lk1 c = q) ∨ (crit2 c ∧ c.l "hi" = q) ∨
-  (fresh1 c ∧ c.l "sv" = c.l "tk" ∧ lk1 c = q) ∨ (fresh2 c ∧ c.l "sv2" = c.l "tk2" ∧ c.l "hi" = q)
+/-- The waiter's section in which its `sq_idx` names its lock and it is
+not yet on the list. -/
+def sqWin (c : Cpu) : Prop :=
+  (48 ≤ c.pc ∧ c.pc ≤ 54) ∨ ((c.pc = 60 ∨ c.pc = 61) ∧ c.l "r" = 0) ∨ (69 ≤ c.pc ∧ c.pc ≤ 75) ∨ c.pc = 77
+/-- A dequeuer's or mover's section from `ut` off its list to its
+`sq_idx` written. -/
+def utWin (c : Cpu) : Prop := unlMid c ∨ unlDone c ∨ pending c ∨ transit c ∨ sqiLag c
+/-- The waiter has read no mark and will sleep unless a signal stops it
+first: from here a kick must find it. -/
+def ph1 (c : Cpu) : Prop :=
+  (49 ≤ c.pc ∧ c.pc ≤ 53 ∧ c.l "mark" = 0) ∨ ((c.pc = 60 ∨ c.pc = 61) ∧ c.l "r" = 0) ∨
+  (69 ≤ c.pc ∧ c.pc ≤ 75) ∨ c.pc = 77
+/-- A kick that will look for its thread under a lock: before its read
+of `sq_idx`, with a lock index to take, or holding it with a mark seen. -/
+def kicking (c : Cpu) : Prop :=
+  ((287 ≤ c.pc ∧ c.pc ≤ 315) ∨ (321 ≤ c.pc ∧ c.pc ≤ 324)) ∧
+  (c.pc = 288 ∨ c.pc = 324 → c.l "i" ≠ 0) ∧ (c.pc = 299 → c.l "mk" ≠ 0)
+
+instance (c : Cpu) (k : Nat) : Decidable (unlAt c k) := by unfold unlAt; infer_instance
+instance (c : Cpu) (k : Nat) : Decidable (enqAt c k) := by unfold enqAt; infer_instance
+instance (c : Cpu) : Decidable (unlPre c) := by unfold unlPre; infer_instance
+instance (c : Cpu) : Decidable (unlMid c) := by unfold unlMid; infer_instance
+instance (c : Cpu) : Decidable (unlDone c) := by unfold unlDone; infer_instance
+instance (c : Cpu) : Decidable (enqPre c) := by unfold enqPre; infer_instance
+instance (c : Cpu) : Decidable (enqPost c) := by unfold enqPost; infer_instance
+instance (c : Cpu) : Decidable (pending c) := by unfold pending; infer_instance
+instance (c : Cpu) : Decidable (transit c) := by unfold transit; infer_instance
+instance (c : Cpu) : Decidable (sqiLag c) := by unfold sqiLag; infer_instance
+instance (c : Cpu) : Decidable (scanning c) := by unfold scanning; infer_instance
+instance (c : Cpu) : Decidable (held1 c) := by unfold held1; infer_instance
+instance (c : Cpu) : Decidable (crit1 c) := by unfold crit1; infer_instance
+instance (c : Cpu) : Decidable (fresh1 c) := by unfold fresh1; infer_instance
+instance (c : Cpu) : Decidable (held2 c) := by unfold held2; infer_instance
+instance (c : Cpu) : Decidable (crit2 c) := by unfold crit2; infer_instance
+instance (c : Cpu) : Decidable (fresh2 c) := by unfold fresh2; infer_instance
+instance (c : Cpu) : Decidable (sqWin c) := by unfold sqWin; infer_instance
+instance (c : Cpu) : Decidable (utWin c) := by unfold utWin; infer_instance
+instance (c : Cpu) : Decidable (ph1 c) := by unfold ph1; infer_instance
+instance (c : Cpu) : Decidable (kicking c) := by unfold kicking; infer_instance
+
+/-! ## What other CPUs' clauses see of a CPU
+
+Each field is the one value the shared clauses read, masked to 0 outside
+the section that gives it meaning (a thread, a lock and a ticket are
+never 0 where they are read), so a step that moves a CPU within its
+section leaves its view, and every clause about other CPUs, alone. -/
+
+structure View where
+  /-- The lock whose tail word lags: an enqueue linked and not yet
+  stored, an unlink of the last node relinked and not yet stored. -/
+  tl : Nat
+  /-- The node whose back link lags: an unlink relinked before it. -/
+  pv : Nat
+  /-- The thread taken off a list: pending its wake, or in transit. -/
+  off : Nat
+  /-- The thread in transit between two lists. -/
+  trn : Nat
+  /-- The moved thread whose `sq_idx` still names its old lock, and its
+  new lock. -/
+  lag : Nat
+  lagJ : Nat
+  /-- The thread whose `sq_idx` this CPU's section accounts for, and
+  that lock. -/
+  wv : Nat
+  wq : Nat
+  /-- This CPU's thread's phase in its wait: 1 committed and not yet
+  linked; 2 linked, the lock held; 3 BLOCKED published, the lock held;
+  4 asleep; 0 none of these. And its lock in phases 1 to 3. -/
+  ph : Nat
+  phQ : Nat
+  /-- The thread a kick in flight is for. -/
+  kk : Nat
+  /-- The tickets: slot 1's lock and ticket, slot 2's. -/
+  h1q : Nat
+  h1t : Nat
+  h2q : Nat
+  h2t : Nat
+
+def view (c : Cpu) : View where
+  tl := if enqPost c then c.l "eq" else if unlMid c ∧ c.l "nx" = 0 then c.l "uq" else 0
+  pv := if unlMid c then c.l "nx" else 0
+  off := if pending c ∨ transit c then c.l "ut" else 0
+  trn := if transit c then c.l "ut" else 0
+  lag := if sqiLag c then c.l "ut" else 0
+  lagJ := if sqiLag c then c.l "j" else 0
+  wv := if sqWin c then c.l "t" else if utWin c then c.l "ut" else 0
+  wq := if sqWin c then c.l "i" else if utWin c then c.l "uq" else 0
+  ph := if ph1 c then 1 else if c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 80) then 2 else if c.pc = 81 then 3
+        else if 82 ≤ c.pc ∧ c.pc ≤ 86 then 4 else 0
+  phQ := if ph1 c ∨ c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81) then c.l "i" else 0
+  kk := if kicking c then c.l "kt" else 0
+  h1q := if held1 c then lk1 c else 0
+  h1t := if held1 c then c.l "tk" else 0
+  h2q := if held2 c then c.l "hi" else 0
+  h2t := if held2 c then c.l "tk2" else 0
 
 /-! ## The invariant -/
 
 /-- The per-CPU facts about its own locals, by pc. -/
 structure LocOK (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 322
-  dead : c.pc ≠ 68 ∧ c.pc ≠ 317
+  pcMax : c.pc ≤ 325
+  dead : c.pc ≠ 68 ∧ c.pc ≠ 320
   /-- The channels are the test's. -/
-  chan : 6 ≤ c.pc → c.l "c.a" < 2 ∧ c.l "c.b" < 2
-  chanD : 153 ≤ c.pc ∧ c.pc ≤ 281 → c.l "d.a" < 2 ∧ c.l "d.b" < 2
+  chanA : 5 ≤ c.pc → c.l "c.a" < 2
+  chanB : 6 ≤ c.pc → c.l "c.b" < 2
+  chanDa : 152 ≤ c.pc ∧ c.pc ≤ 281 → c.l "d.a" < 2
+  chanDb : 153 ≤ c.pc ∧ c.pc ≤ 281 → c.l "d.b" < 2
   /-- The waiter is its CPU's thread, its lock the channel's. -/
   wT : 13 ≤ c.pc ∧ c.pc ≤ 92 → c.l "t" = c.id + 1
   wI : 14 ≤ c.pc ∧ c.pc ≤ 92 → c.l "i" = c.l "c.a" % 2 + 1
-  kI : (96 ≤ c.pc ∧ c.pc ≤ 102) ∨ (104 ≤ c.pc ∧ c.pc ≤ 145) ∨ (147 ≤ c.pc ∧ c.pc ≤ 149) →
-    c.l "i" = c.l "c.a" % 2 + 1
+  kI : 96 ≤ c.pc ∧ c.pc ≤ 149 → c.l "i" = c.l "c.a" % 2 + 1
   rI : 156 ≤ c.pc ∧ c.pc ≤ 281 → c.l "i" = c.l "c.a" % 2 + 1
   rJ : 157 ≤ c.pc ∧ c.pc ≤ 281 → c.l "j" = c.l "d.a" % 2 + 1
-  rLoHi : 163 ≤ c.pc ∧ c.pc ≤ 281 →
-    (c.l "i" < c.l "j" ∧ c.l "lo" = c.l "i" ∧ c.l "hi" = c.l "j") ∨
-    (¬ c.l "i" < c.l "j" ∧ c.l "lo" = c.l "j" ∧ c.l "hi" = c.l "i")
-  rLo1 : c.pc = 159 → c.l "lo" = c.l "i"
-  rLo2 : c.pc = 162 → c.l "lo" = c.l "j"
-  rLt : c.pc = 158 ∨ c.pc = 159 → c.l "i" < c.l "j"
-  rGe : c.pc = 161 ∨ c.pc = 162 → ¬ c.l "i" < c.l "j"
+  rLoHi : c.pc = 160 ∨ (163 ≤ c.pc ∧ c.pc ≤ 281) →
+    (c.l "lo" = c.l "i" ∧ c.l "hi" = c.l "j" ∧ c.l "i" < c.l "j") ∨
+    (c.l "lo" = c.l "j" ∧ c.l "hi" = c.l "i" ∧ ¬ c.l "i" < c.l "j")
+  rLo1 : c.pc = 159 → c.l "lo" = c.l "i" ∧ c.l "i" < c.l "j"
+  rLo2 : c.pc = 162 → c.l "lo" = c.l "j" ∧ ¬ c.l "i" < c.l "j"
+  rLt : c.pc = 158 → c.l "i" < c.l "j"
+  rGe : c.pc = 161 → ¬ c.l "i" < c.l "j"
+  hl2 : (171 ≤ c.pc ∧ c.pc ≤ 178) ∨ c.pc = 276 → c.l "hi" ≠ c.l "lo"
   /-- The helpers' parameters. -/
-  eW : 70 ≤ c.pc ∧ c.pc ≤ 78 → c.l "eq" = c.l "i" ∧ c.l "et" = c.l "t"
-  eM : 257 ≤ c.pc ∧ c.pc ≤ 265 → c.l "eq" = c.l "j" ∧ c.l "et" = c.l "nc"
-  uD1 : 126 ≤ c.pc ∧ c.pc ≤ 141 → c.l "uq" = c.l "i" ∧ c.l "ut" = c.l "nc"
-  uD2 : 203 ≤ c.pc ∧ c.pc ≤ 218 → c.l "uq" = c.l "i" ∧ c.l "ut" = c.l "nc"
-  uM : 243 ≤ c.pc ∧ c.pc ≤ 266 → c.l "uq" = c.l "i" ∧ c.l "ut" = c.l "nc"
-  uK : 299 ≤ c.pc ∧ c.pc ≤ 313 → c.l "uq" = c.l "i" ∧ c.l "ut" = c.l "kt"
-  dD1 : 123 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dt" = c.l "nc" ∧ (124 ≤ c.pc → c.l "dq" = c.l "i")
-  dD2 : 200 ≤ c.pc ∧ c.pc ≤ 218 → c.l "dt" = c.l "nc" ∧ (201 ≤ c.pc → c.l "dq" = c.l "i")
+  eW1 : 70 ≤ c.pc ∧ c.pc ≤ 78 → c.l "eq" = c.l "i"
+  eW2 : 71 ≤ c.pc ∧ c.pc ≤ 78 → c.l "et" = c.l "t"
+  eM1 : 257 ≤ c.pc ∧ c.pc ≤ 265 → c.l "eq" = c.l "j"
+  eM2 : 258 ≤ c.pc ∧ c.pc ≤ 265 → c.l "et" = c.l "nc"
+  uD1a : 126 ≤ c.pc ∧ c.pc ≤ 141 → c.l "uq" = c.l "i"
+  uD1b : 127 ≤ c.pc ∧ c.pc ≤ 141 → c.l "ut" = c.l "nc"
+  uD2a : 203 ≤ c.pc ∧ c.pc ≤ 218 → c.l "uq" = c.l "i"
+  uD2b : 204 ≤ c.pc ∧ c.pc ≤ 218 → c.l "ut" = c.l "nc"
+  uMa : 243 ≤ c.pc ∧ c.pc ≤ 266 → c.l "uq" = c.l "i"
+  uMb : 244 ≤ c.pc ∧ c.pc ≤ 266 → c.l "ut" = c.l "nc"
+  uKa : 301 ≤ c.pc ∧ c.pc ≤ 315 → c.l "uq" = c.l "i"
+  uKb : 302 ≤ c.pc ∧ c.pc ≤ 315 → c.l "ut" = c.l "kt"
+  dD1a : 123 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dq" = c.l "i"
+  dD1b : 124 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dt" = c.l "nc"
+  rs1 : 125 ≤ c.pc ∧ c.pc ≤ 139 → c.l "reason" = 1
+  dD2a : 200 ≤ c.pc ∧ c.pc ≤ 218 → c.l "dq" = c.l "i"
+  dD2b : 201 ≤ c.pc ∧ c.pc ≤ 218 → c.l "dt" = c.l "nc"
+  rs2 : 202 ≤ c.pc ∧ c.pc ≤ 216 → c.l "reason" = 1
   nq : (110 ≤ c.pc ∧ c.pc ≤ 120) ∨ (187 ≤ c.pc ∧ c.pc ≤ 197) ∨ (229 ≤ c.pc ∧ c.pc ≤ 239) → c.l "nq" = c.l "i"
+  ncZ : c.pc = 108 ∨ c.pc = 109 ∨ c.pc = 185 ∨ c.pc = 186 ∨ c.pc = 227 ∨ c.pc = 228 → c.l "nc" = 0
+  scanNZ : (113 ≤ c.pc ∧ c.pc ≤ 118) ∨ (190 ≤ c.pc ∧ c.pc ≤ 195) ∨ (232 ≤ c.pc ∧ c.pc ≤ 237) → c.l "nc" ≠ 0
   ncNZ : (122 ≤ c.pc ∧ c.pc ≤ 141) ∨ (199 ≤ c.pc ∧ c.pc ≤ 218) ∨ (241 ≤ c.pc ∧ c.pc ≤ 269) → c.l "nc" ≠ 0
   rIJ : 242 ≤ c.pc ∧ c.pc ≤ 266 → c.l "i" ≠ c.l "j"
-  /-- The kick's target and reason. -/
-  kT : 284 ≤ c.pc ∧ c.pc ≤ 321 → 1 ≤ c.l "kt" ∧ c.l "kt" ≤ NTH
+  /-- The kick's target, reason and lock. -/
+  kT : 284 ≤ c.pc ∧ c.pc ≤ 324 → 1 ≤ c.l "kt" ∧ c.l "kt" ≤ NTH
   kTc : c.pc = 283 → c.l "kt" < NTH
-  kNZ : (289 ≤ c.pc ∧ c.pc ≤ 314) ∨ c.pc = 318 → c.l "i" ≠ 0
-  kI2 : 298 ≤ c.pc ∧ c.pc ≤ 313 → c.l "i2" = c.l "i"
+  kR : 286 ≤ c.pc ∧ c.pc ≤ 324 → c.l "kr" ≠ 0
+  kNZ : (289 ≤ c.pc ∧ c.pc ≤ 317) ∨ c.pc = 321 → c.l "i" ≠ 0
+  kQ : (288 ≤ c.pc ∧ c.pc ≤ 317) ∨ (321 ≤ c.pc ∧ c.pc ≤ 324) → c.l "i" ≤ NQ
+  kI2 : 298 ≤ c.pc ∧ c.pc ≤ 316 → c.l "i2" = c.l "i"
+  /-- What a wait returns is a reason; none yet while it may block. -/
+  rRet : c.pc = 57 ∨ c.pc = 59 ∨ (62 ≤ c.pc ∧ c.pc ≤ 67) ∨ c.pc = 92 → c.l "r" ≠ 0
+  mk56 : c.pc = 56 → c.l "mark" ≠ 0
+  r0 : 45 ≤ c.pc ∧ c.pc ≤ 55 → c.l "r" = 0
+  /-- The branches the list helpers took. -/
+  uP0 : unlAt c 3 ∨ unlAt c 4 → c.l "p" = 0
+  uP1 : unlAt c 5 → c.l "p" ≠ 0
+  uN0 : unlAt c 7 ∨ unlAt c 8 → c.l "nx" = 0
+  uN1 : unlAt c 9 → c.l "nx" ≠ 0
+  eT0 : enqAt c 4 ∨ enqAt c 5 → c.l "tl" = 0
+  eT1 : enqAt c 6 → c.l "tl" ≠ 0
 
-/-- What a CPU's facts read of the shared words: its `current`, what it
-read under its lock, its tickets. -/
+/-- What a CPU's facts read of the shared words: its `current`, its own
+thread's words, what it read under its lock, its tickets. -/
 structure GlobOK (g : Store) (c : Cpu) : Prop where
   cur : 1 ≤ c.pc → g "current" c.id = c.id + 1
-  /-- The waiter's `sq_idx`, which only it writes before it is queued. -/
-  wSqi : 48 ≤ c.pc ∧ c.pc ≤ 54 → g "sqi" (c.l "t") = c.l "i"
-  wSqi0 : 55 ≤ c.pc ∧ c.pc ≤ 60 → g "sqi" (c.l "t") = 0
-  /-- The spin's read of the state. -/
-  st2 : (c.pc = 83 ∨ c.pc = 86) → c.l "st2" ≠ BLOCKED → g "state" (c.l "t") = WAKING
+  /-- The waiter's `sq_idx`, which only it writes until it is queued and
+  asleep. -/
+  wSqi : sqWin c ∨ c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81) → g "sqi" (c.l "t") = c.l "i"
+  sqiRun : c.pc ≤ 47 ∨ (55 ≤ c.pc ∧ c.pc ≤ 59) ∨ (60 ≤ c.pc ∧ c.pc ≤ 67 ∧ c.l "r" ≠ 0) ∨ 87 ≤ c.pc →
+    g "sqi" (c.id + 1) = 0
+  /-- The thread's state, outside its sleep and on its way out. -/
+  running : 2 ≤ c.pc → (c.pc ≤ 80 ∨ 88 ≤ c.pc) → g "state" (c.id + 1) = RUNNING
+  awake : c.pc = 87 → g "state" (c.id + 1) = WAKING
+  st2 : (c.pc = 83 ∨ c.pc = 86) → c.l "st2" ≠ BLOCKED → g "state" (c.id + 1) = WAKING
+  /-- A woken thread's mark is its reason. -/
+  markW : 87 ≤ c.pc ∧ c.pc ≤ 91 → g "mark" (c.id + 1) ≠ 0
   /-- The kick's check under the lock. -/
-  kChk : c.pc = 297 → c.l "i2" = g "sqi" (c.l "kt")
+  kChk : c.pc = 297 → c.l "i2" = c.l "i" → g "sqi" (c.l "kt") = c.l "i"
+  /-- The mark a dequeuer and a kick leave before the wake. -/
+  markD : (140 ≤ c.pc ∧ c.pc ≤ 141) ∨ (217 ≤ c.pc ∧ c.pc ≤ 218) → g "mark" (c.l "dt") ≠ 0
+  markK : (c.pc = 299 ∧ c.l "mk" ≠ 0) ∨ (300 ≤ c.pc ∧ c.pc ≤ 315) → g "mark" (c.l "kt") ≠ 0
   /-- The tickets: a holder's is between the owner and the next; in the
   section it is the owner; a fresh read of the owner is at most it. -/
   tk1 : held1 c → g "lk_owner" (lk1 c) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" (lk1 c)
@@ -742,24 +898,19 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
   tk2 : held2 c → g "lk_owner" (c.l "hi") ≤ c.l "tk2" ∧ c.l "tk2" < g "lk_next" (c.l "hi")
   cr2 : crit2 c → c.l "tk2" = g "lk_owner" (c.l "hi")
   fr2 : fresh2 c → c.l "sv2" ≤ g "lk_owner" (c.l "hi")
+  /-- A dequeuer at its wake has cleared the thread's lock index. -/
+  sqiZ : (c.pc = 141 ∨ c.pc = 218 → g "sqi" (c.l "dt") = 0) ∧ (c.pc = 315 → g "sqi" (c.l "kt") = 0)
+  /-- A moved thread names the mover's old lock until its exchange. -/
+  mvSqi : c.pc = 248 ∨ (250 ≤ c.pc ∧ c.pc ≤ 266) → g "sqi" (c.l "nc") = c.l "i"
 
 /-- Consecutive in a list. -/
 def Adj (L : List Nat) (a b : Nat) : Prop := ∃ pre post, L = pre ++ a :: b :: post
 
 def Nxt (g : Store) (a b : Nat) : Prop := g "nxt" a = b
 
-/-- The tail word lags: an enqueue linked and not yet stored, an unlink
-of the last node relinked and not yet stored. -/
-def tailStale (c : Cpu) (q : Nat) : Prop :=
-  (enqPost c ∧ c.l "eq" = q) ∨ (unlMid c ∧ c.l "uq" = q ∧ c.l "nx" = 0)
-/-- The back link of `b` lags: an unlink relinked before `b` and not
-yet stored. -/
-def prvStale (c : Cpu) (b : Nat) : Prop := unlMid c ∧ c.l "nx" = b ∧ b ≠ 0
-
 /-- The lock holder's view of its list, `L` the lists, by the step of
 the helper it is in. -/
 structure HoldOK (g : Store) (L : Nat → List Nat) (c : Cpu) : Prop where
-  enqA : enqPre c → ∀ q, c.l "et" ∉ L q
   enqB : enqPre c → ¬ enqAt c 0 → g "nxt" (c.l "et") = 0
   enqC : (enqAt c 2 ∨ enqAt c 3 ∨ enqAt c 4 ∨ enqAt c 6) → c.l "tl" = g "tail" (c.l "eq")
   enqD : (enqAt c 3 ∨ enqAt c 4 ∨ enqAt c 6) → g "prv" (c.l "et") = c.l "tl"
@@ -768,67 +919,91 @@ structure HoldOK (g : Store) (L : Nat → List Nat) (c : Cpu) : Prop where
   unlA : unlPre c → c.l "ut" ∈ L (c.l "uq")
   unlB : unlPre c → ¬ unlAt c 0 → c.l "p" = g "prv" (c.l "ut")
   unlC : (unlAt c 2 ∨ unlAt c 3 ∨ unlAt c 5) → c.l "nx" = g "nxt" (c.l "ut")
-  unlD : unlMid c → ∀ q, c.l "ut" ∉ L q
   unlE : unlMid c → c.l "p" = 0 → (L (c.l "uq")).head? = (if c.l "nx" = 0 then none else some (c.l "nx"))
   unlF : unlMid c → c.l "p" ≠ 0 → c.l "p" ∈ L (c.l "uq")
   unlG : unlMid c → c.l "nx" = 0 → (L (c.l "uq")).getLastD 0 = c.l "p" ∧ g "tail" (c.l "uq") = c.l "ut"
   unlH : unlMid c → c.l "nx" ≠ 0 →
     (c.l "p" ≠ 0 → Adj (L (c.l "uq")) (c.l "p") (c.l "nx")) ∧ g "prv" (c.l "nx") = c.l "ut"
-  off : (unlDone c ∨ pending c ∨ transit c) → ∀ q, c.l "ut" ∉ L q
   scan : scanning c → c.l "nc" = 0 ∨ c.l "nc" ∈ L (c.l "i")
+  kOn : 298 ≤ c.pc ∧ c.pc ≤ 301 → c.l "kt" ∈ L (c.l "i")
+  /-- The waiter linked, holding its lock. -/
+  wLink : c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81) → c.l "t" ∈ L (c.l "i")
 
-/-- The lists, `L q` lock `q`'s, and how their words say it. -/
-structure ListsOK (s : Sys n) (L : Nat → List Nat) : Prop where
-  chain : ∀ q, 1 ≤ q → q ≤ NQ → Chain (Nxt s.g) (s.g "head" q) (L q)
+/-- The lists, `L q` lock `q`'s, and how their words say it, but for
+the words a lock holder's views (`V`) say lag. -/
+structure CL (g : Store) (L : Nat → List Nat) (V : Fin n → View) : Prop where
+  chain : ∀ q, 1 ≤ q → q ≤ NQ → Chain (Nxt g) (g "head" q) (L q)
   nodup : ∀ q, (L q).Nodup
   empty : ∀ q, (q = 0 ∨ NQ < q) → L q = []
   disj : ∀ q q' τ, τ ∈ L q → τ ∈ L q' → q = q'
-  tail : ∀ q, 1 ≤ q → q ≤ NQ → (∀ c, ¬ tailStale (s.cpu c) q) → s.g "tail" q = (L q).getLastD 0
-  prv : ∀ q a b, Adj (L q) a b → (∀ c, ¬ prvStale (s.cpu c) b) → s.g "prv" b = a
-  prvHead : ∀ q h, (L q).head? = some h → (∀ c, ¬ prvStale (s.cpu c) h) → s.g "prv" h = 0
-  hold : ∀ c, HoldOK s.g L (s.cpu c)
+  tail : ∀ q, 1 ≤ q → q ≤ NQ → (∀ c, (V c).tl ≠ q) → g "tail" q = (L q).getLastD 0
+  prv : ∀ q a b, Adj (L q) a b → (∀ c, (V c).pv ≠ b) → g "prv" b = a
+  prvHead : ∀ q h, (L q).head? = some h → (∀ c, (V c).pv ≠ h) → g "prv" h = 0
+
+/-- The threads on and off the lists: their state, mark and lock index,
+and what the CPUs' views say of them. -/
+structure CM (g : Store) (L : Nat → List Nat) (V : Fin n → View) : Prop where
   /-- Who is on a list: a sleeping thread, linked by itself or moved. -/
-  member : ∀ q τ, τ ∈ L q → ∃ w : Fin n, w.val + 1 = τ ∧
-    ((s.cpu w).pc = 76 ∨ (78 ≤ (s.cpu w).pc ∧ (s.cpu w).pc ≤ 86)) ∧
-    ((s.cpu w).pc ≤ 81 → (s.cpu w).l "i" = q) ∧
-    (81 ≤ (s.cpu w).pc → s.g "state" τ = BLOCKED)
+  member : ∀ q τ, τ ∈ L q → ∃ w : Fin n, w.val + 1 = τ ∧ 2 ≤ (V w).ph ∧ (V w).ph ≤ 4 ∧
+    ((V w).ph ≤ 3 → (V w).phQ = q) ∧ (3 ≤ (V w).ph → g "state" τ = BLOCKED)
+  /-- A thread off a list is a sleeper of one dequeuer or mover. -/
+  offNot : ∀ c q, (V c).off ≠ 0 → (V c).off ∉ L q
+  pendSt : ∀ c, (V c).off ≠ 0 → ∃ w : Fin n, w.val + 1 = (V c).off ∧ (V w).ph = 4 ∧
+    g "state" (V c).off = BLOCKED
+  pendU : ∀ c c', c ≠ c' → (V c).off ≠ 0 → (V c).off ≠ (V c').off
   /-- A thread on a list names it, but for a move between its link and
   its exchange. -/
-  sqiOn : ∀ q τ, τ ∈ L q → s.g "sqi" τ = q ∨
-    ∃ c, sqiLag (s.cpu c) ∧ (s.cpu c).l "ut" = τ ∧ (s.cpu c).l "j" = q
-  /-- A thread off a list is a sleeper of one dequeuer or mover. -/
-  pendSt : ∀ c, (pending (s.cpu c) ∨ transit (s.cpu c)) → ∃ w : Fin n, w.val + 1 = (s.cpu c).l "ut" ∧
-    82 ≤ (s.cpu w).pc ∧ (s.cpu w).pc ≤ 86 ∧ s.g "state" ((s.cpu c).l "ut") = BLOCKED
-  pendU : ∀ c c', c ≠ c' → (pending (s.cpu c) ∨ transit (s.cpu c)) → (pending (s.cpu c') ∨ transit (s.cpu c')) →
-    (s.cpu c).l "ut" ≠ (s.cpu c').l "ut"
-  /-- A thread's lock index names its list, or a CPU holding that lock
-  is in the window that moves it. -/
-  sqiOff : ∀ τ, s.g "sqi" τ ≠ 0 → τ ∈ L (s.g "sqi" τ) ∨
-    ∃ c, owns (s.cpu c) (s.g "sqi" τ) ∧
-      (((s.cpu c).l "t" = τ ∧ ((48 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 75) ∨ (s.cpu c).pc = 77)) ∨
-       ((s.cpu c).l "ut" = τ ∧ (unlMid (s.cpu c) ∨ unlDone (s.cpu c) ∨ pending (s.cpu c) ∨ transit (s.cpu c))))
+  sqiOn : ∀ q τ, τ ∈ L q → g "sqi" τ = q ∨ ∃ c, (V c).lag = τ ∧ (V c).lagJ = q
+  /-- A thread's lock index names its list, or a section of that lock's
+  holder accounts for it. -/
+  sqiOff : ∀ τ, g "sqi" τ ≠ 0 → τ ∈ L (g "sqi" τ) ∨ ∃ c, (V c).wv = τ ∧ (V c).wq = g "sqi" τ
+  sqiLe : ∀ τ, g "sqi" τ ≤ NQ
+  /-- A thread in transit still names its old lock; a moved thread whose
+  index lags is on its new list; a thread off a list names its old lock
+  or none. -/
+  trnSqi : ∀ c, (V c).trn ≠ 0 → g "sqi" (V c).trn ≠ 0
+  lagSqi : ∀ c, (V c).lag ≠ 0 → g "sqi" (V c).lag ≠ 0
+  lagOn : ∀ c, (V c).lag ≠ 0 → (V c).lag ∈ L (V c).lagJ
+  offSqi : ∀ c, (V c).off ≠ 0 → g "sqi" (V c).off = 0 ∨ g "sqi" (V c).off = (V c).wq
   /-- A thread's sleep, from its own CPU. -/
-  asleep : ∀ w : Fin n, 81 ≤ (s.cpu w).pc ∧ (s.cpu w).pc ≤ 86 →
-    (s.g "state" (w.val + 1) = BLOCKED ∧
-      ((∃ q, w.val + 1 ∈ L q) ∨ ∃ c, (pending (s.cpu c) ∨ transit (s.cpu c)) ∧ (s.cpu c).l "ut" = w.val + 1)) ∨
-    (82 ≤ (s.cpu w).pc ∧ s.g "state" (w.val + 1) = WAKING)
-  awake : ∀ w : Fin n, (s.cpu w).pc = 87 → s.g "state" (w.val + 1) = WAKING
-  running : ∀ w : Fin n, 2 ≤ (s.cpu w).pc → ((s.cpu w).pc ≤ 80 ∨ 88 ≤ (s.cpu w).pc) →
-    s.g "state" (w.val + 1) = RUNNING
+  asleep : ∀ w : Fin n, ((V w).ph = 3 ∨ (V w).ph = 4) →
+    (g "state" (w.val + 1) = BLOCKED ∧ ((∃ q, w.val + 1 ∈ L q) ∨ ∃ c, (V c).off = w.val + 1)) ∨
+    ((V w).ph = 4 ∧ g "state" (w.val + 1) = WAKING ∧ g "mark" (w.val + 1) ≠ 0 ∧ g "sqi" (w.val + 1) = 0)
+  /-- A thread committed to its sleep whose mark is set has a kick in
+  flight for it. -/
+  kickOK : ∀ τ, τ ≠ 0 →
+    ((∃ q, τ ∈ L q) ∨ (∃ c, (V c).trn = τ) ∨ ∃ w : Fin n, w.val + 1 = τ ∧ (V w).ph = 1) →
+    g "mark" τ ≠ 0 → ∃ c, (V c).kk = τ
+
+/-- The locks' tickets. -/
+structure CT (g : Store) (V : Fin n → View) : Prop where
+  lkLe : ∀ q, g "lk_owner" q ≤ g "lk_next" q
+  dist11 : ∀ c c', c ≠ c' → (V c).h1q ≠ 0 → (V c).h1q = (V c').h1q → (V c).h1t ≠ (V c').h1t
+  dist12 : ∀ c c', (V c).h1q ≠ 0 → (V c).h1q = (V c').h2q → (V c).h1t ≠ (V c').h2t
+  dist22 : ∀ c c', c ≠ c' → (V c).h2q ≠ 0 → (V c).h2q = (V c').h2q → (V c).h2t ≠ (V c').h2t
+
+structure Cross (g : Store) (L : Nat → List Nat) (V : Fin n → View) : Prop where
+  ls : CL g L V
+  th : CM g L V
+  tx : CT g V
 
 structure Inv (s : Sys n) : Prop where
   ids : ∀ c, (s.cpu c).id = c.val
   small : n ≤ NTH
   loc : ∀ c, LocOK (s.cpu c)
   glob : ∀ c, GlobOK s.g (s.cpu c)
-  lkLe : ∀ q, s.g "lk_owner" q ≤ s.g "lk_next" q
-  /-- Tickets of one lock are distinct. -/
-  dist11 : ∀ c c', c ≠ c' → held1 (s.cpu c) → held1 (s.cpu c') → lk1 (s.cpu c) = lk1 (s.cpu c') →
-    (s.cpu c).l "tk" ≠ (s.cpu c').l "tk"
-  dist12 : ∀ c c', held1 (s.cpu c) → held2 (s.cpu c') → lk1 (s.cpu c) = (s.cpu c').l "hi" →
-    (s.cpu c).l "tk" ≠ (s.cpu c').l "tk2"
-  dist22 : ∀ c c', c ≠ c' → held2 (s.cpu c) → held2 (s.cpu c') → (s.cpu c).l "hi" = (s.cpu c').l "hi" →
-    (s.cpu c).l "tk2" ≠ (s.cpu c').l "tk2"
-  lists : ∃ L, ListsOK s L
+  lists : ∃ L, Cross s.g L (fun c => view (s.cpu c)) ∧ ∀ c, HoldOK s.g L (s.cpu c)
+
+/-! ## The initial state -/
+
+theorem inv_init (hn : n ≤ NTH) : Inv (init n) := by
+  refine ⟨fun _ => rfl, hn, fun c => ?_, fun c => ?_, ⟨fun _ => [], ⟨?_, ?_, ?_⟩, fun c => ?_⟩⟩
+  · constructor <;> simp [init, unlAt, enqAt]
+  · constructor <;> simp [init, held1, crit1, fresh1, held2, crit2, fresh2, sqWin]
+  · constructor <;> simp [init, view, Chain.nil, Adj, unlMid, unlAt, enqPost, enqAt]
+  · constructor <;> simp [init, view, ph1, kicking, pending, transit, sqiLag, sqWin, utWin, unlMid, unlDone,
+      unlAt]
+  · constructor <;> simp [init, view, held1, held2]
+  · constructor <;> simp [init, enqPre, enqPost, enqAt, unlPre, unlMid, unlAt, scanning]
 
 end Scheduler.Sleepq

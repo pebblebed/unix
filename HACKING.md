@@ -58,10 +58,13 @@ What builds what
                                 turnstile.lean, emits+checks corelock.c,
                                 adaptive.c and turnstile.c
       threads/Makefile          proves thread.lean, emits+checks thread.c
-      scheduler/Makefile        proves wakelist.lean, runqueue.lean and
-                                loop.lean with loop_step.lean, emits+checks wakelist.c,
-                                runqueue.c and loop.c (schedule and
-                                sched_finish; sched.c is trusted glue)
+      scheduler/Makefile        proves wakelist.lean, runqueue.lean,
+                                loop.lean with loop_step.lean, and
+                                sleepq.lean (with sleepq_frame, sleepq_list,
+                                sleepq_step, sleepq_w1..3 and sleepq_inv),
+                                emits+checks wakelist.c, runqueue.c, loop.c
+                                (schedule and sched_finish) and sleepq.c;
+                                sched.c is trusted glue
       time/Makefile             proves handoff.lean, emits+checks handoff.c
       memory_management/Makefile proves page_alloc/frame.lean, emits+checks
                                 page_alloc/frame.c; boot_alloc.c and
@@ -132,6 +135,11 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        pc by its kind's macro; 3.8 GB peak)
     files/fd_inv               ~20   (the simOK check over 893
                                        instructions, in nine kernel chunks)
+    scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
+                                       every pc by its kind's macro;
+                                       3.8 GB peak)
+    scheduler/sleepq_frame, sleepq_list  ~5 each (the steps by the word
+                                       they write)
     everything else together    <15
 
 Rules that follow:
@@ -648,6 +656,31 @@ Lean
 - Many theorems in one file share the elaborator's memory: two
   hundred and seventy per-pc theorems passed 6 GB where twelve
   windows of thirty pcs in three modules peak under 4 GB.
+- Clauses about other CPUs break on every step unless a CPU's part in
+  them is fixed by its section, not its pc: give each CPU a view, the
+  values other CPUs' clauses read of it, each masked to 0 outside the
+  section that gives it meaning (scheduler/sleepq.lean's `View`), and
+  state those clauses over the views. A step that moves a CPU within
+  its section then proves `view c' = view c` by computation and every
+  such clause carries over by one lemma (`Inv.step_local`); split the
+  shared clauses by the words they read (`CL`, `CM`, `CT`), so a store
+  to one group carries the others by congruence.
+- Check an invariant on executions before proving it: transliterate
+  the program (parse the `progL` literal) and the clauses into a short
+  script, run it on random interleavings in which one CPU now and then
+  stalls for hundreds of steps, and compare. Wrong pc ranges and
+  missing clauses show in minutes; a race shows only with the stalls
+  (the sleep queue's stale kick was unreachable without them).
+  scheduler/sleepq_sim.py is the sleep queue's.
+- omega gives up on a goal with `True` among its disjuncts (a numeral
+  test simp already decided); close it with `simp`. With many
+  disjunctive hypotheses in context (one per pc site) omega's case
+  split times out: prove a pc fact in a lemma with a small context
+  (sleepq_list.lean's `mid_vac`). A record literal's `.pc` is opaque
+  to omega until `simp` reduces the projection.
+- `by_contra` and `tauto` are Mathlib's; this tree has core only:
+  `Classical.byContradiction fun h => ...`, and the disjunction split
+  by hand.
 
 Build and boot
 - The reference kernel echoes typed input from its tty work queue,

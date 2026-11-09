@@ -1,17 +1,21 @@
 # Lockstep build for the scheduler's proved modules: prove, emit,
-# compile. Three modules emit C: the wake list, the run queue and the
-# loop (loop.lean -> loop.c: schedule and sched_finish). sched.c is the
-# trusted glue around them and is built by the root Makefile.
+# compile. Four modules emit C: the wake list, the run queue, the loop
+# (loop.lean -> loop.c: schedule and sched_finish) and the sleep queues
+# (sleepq.lean -> sleepq.c). sched.c is the trusted glue around them and
+# is built by the root Makefile.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
 WAKE_GEN := $(ROOT)/.lake/build/bin/wakelist_gen
 RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
+SQ_GEN   := $(ROOT)/.lake/build/bin/sleepq_gen
+SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_step.lean sleepq_w1.lean sleepq_w2.lean \
+            sleepq_w3.lean sleepq_inv.lean sleepq_gen.lean
 MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
             $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: wakelist.o runqueue.o loop.o
+all: wakelist.o runqueue.o loop.o sleepq.o
 
 $(WAKE_GEN): wakelist.lean wakelist_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build wakelist_gen
@@ -22,6 +26,9 @@ $(RQ_GEN): runqueue.lean runqueue_gen.lean $(ROOT)/concurrency/corelock.lean $(M
 $(LOOP_GEN): loop.lean loop_step.lean loop_gen.lean $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build loop_gen
 
+$(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build sleepq_gen
+
 wakelist.c: $(WAKE_GEN)
 	$(WAKE_GEN) > $@.tmp && mv $@.tmp $@
 
@@ -30,6 +37,9 @@ runqueue.c: $(RQ_GEN)
 
 loop.c: $(LOOP_GEN)
 	$(LOOP_GEN) > $@.tmp && mv $@.tmp $@
+
+sleepq.c: $(SQ_GEN)
+	$(SQ_GEN) > $@.tmp && mv $@.tmp $@
 
 wakelist.o: wakelist.c wakelist.h wakelist_prims.h $(ROOT)/threads/thread.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -42,15 +52,20 @@ loop.o: loop.c loop_prims.h sched.h ccb.h sleepq.h runqueue.h wakelist.h \
         $(ROOT)/threads/thread.h $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(WAKE_GEN) $(RQ_GEN) $(LOOP_GEN)
+sleepq.o: sleepq.c sleepq.h sleepq_prims.h sched.h ccb.h $(ROOT)/threads/thread.h $(ROOT)/concurrency/corelock.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(WAKE_GEN) $(RQ_GEN) $(LOOP_GEN) $(SQ_GEN)
 	$(WAKE_GEN) | diff -u wakelist.c -
 	@echo "wakelist.c matches wakelist.lean"
 	$(RQ_GEN) | diff -u runqueue.c -
 	@echo "runqueue.c matches runqueue.lean"
 	$(LOOP_GEN) | diff -u loop.c -
 	@echo "loop.c matches loop.lean"
+	$(SQ_GEN) | diff -u sleepq.c -
+	@echo "sleepq.c matches sleepq.lean"
 
 clean:
-	rm -f wakelist.o wakelist.c.tmp runqueue.o runqueue.c.tmp loop.o loop.c.tmp
+	rm -f wakelist.o wakelist.c.tmp runqueue.o runqueue.c.tmp loop.o loop.c.tmp sleepq.o sleepq.c.tmp
 
 .PHONY: all check clean
