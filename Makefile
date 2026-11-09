@@ -125,7 +125,7 @@ USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t
 $(USER_PROGS): FORCE
 	$(MAKE) -C user
 
-build/initramfs.cpio: user/initramfs.manifest tools/mkinitrd.py $(USER_PROGS)
+build/initramfs.cpio: user/initramfs.manifest tools/mkinitrd.py $(USER_PROGS) user/bin/busybox
 	@mkdir -p build
 	python3 -I tools/mkinitrd.py user/initramfs.manifest $@
 

@@ -226,7 +226,11 @@ Map of the source tree:
                          (the last four hosted C against musl) are the
                          differential harness's programs (test/diff);
                          t_tty reads what the harness feeds the serial
-                         port (t_tty.stdin)
+                         port (t_tty.stdin); bin/busybox is the shell
+                         and its applets (tools/busybox-build.sh),
+                         sh.stdin the scripted session the harness
+                         types at it and sh.ready the prompt it waits
+                         for
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post
@@ -349,7 +353,8 @@ Map of the source tree:
                          lines it prints (syscall/ABI.md)
    tools/                toolchain, QEMU runners; mkinitrd.py writes
                          the initramfs; musl-build.sh and
-                         fetch-linux.sh for the differential tests;
+                         fetch-linux.sh for the differential tests,
+                         busybox-build.sh for the shell;
                          lean-guard.sh, the memory watchdog for proof
                          builds (HACKING.md, "Memory")
       qemu.sh            boot an image with serial on the terminal

@@ -44,6 +44,9 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg);
 uint64_t sys_getcwd(uint64_t n, uint64_t *len);
 /* pipe2: the two descriptors into the scratch area, eight bytes. */
 uint64_t sys_pipe2(uint64_t flags);
+/* poll: nfds pollfds of eight bytes in the scratch area, revents
+ * written there; the count ready, or an error. */
+uint64_t sys_poll(uint64_t nfds, uint64_t timeout);
 
 /* getrandom's source, one chunk: n random bytes to [p, p + n), the
  * same precondition. */
@@ -143,6 +146,11 @@ uint64_t sys_sched_yield(void);
 uint64_t sys_getuid(void);
 uint64_t sys_getgid(void);
 uint64_t sys_getppid(void);
+
+/* An unknown number: noted on the console once per number, so a
+ * program that needs a call the kernel lacks says which (proc/sys.c);
+ * no effect on the state the dispatcher models. */
+void sys_enosys(uint64_t nr);
 
 /* The process primitives (proc/proc.c). exit and exit_group do not
  * return. */

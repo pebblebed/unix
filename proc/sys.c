@@ -44,6 +44,7 @@
 #include "memory_management/page_alloc/frame.h"
 #include "vm/space.h"
 #include "time/callout.h"
+#include "devices/console/console.h"
 #include "lib/string.h"
 #include "lib/panic.h"
 
@@ -641,6 +642,21 @@ uint64_t sys_madvise(uint64_t addr, uint64_t len, uint64_t advice)
 }
 
 /* --- The rest ------------------------------------------------------- */
+
+/* The numbers already noted: a bit per number below 512, so each
+ * is printed once; set by a read-modify-write, no lock. */
+static uint64_t enosys_seen[8];
+
+void sys_enosys(uint64_t nr)
+{
+    if (nr < 512) {
+        uint64_t bit = UINT64_C(1) << (nr % 64);
+        if (__atomic_fetch_or(&enosys_seen[nr / 64], bit, __ATOMIC_RELAXED) & bit)
+            return;
+    }
+    printk("syscall: %lu is not implemented (ENOSYS), from pid %lu\n", nr,
+           me()->proc != NULL ? me()->proc->pid : 0);
+}
 
 uint64_t sys_sched_yield(void)
 {

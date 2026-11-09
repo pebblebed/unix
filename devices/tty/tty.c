@@ -299,6 +299,15 @@ uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
     }
 }
 
+uint64_t tty_poll(struct tty *t)
+{
+    adaptive_acquire(&t->lock);
+    bool readable = (t->tio.c_lflag & ICANON) ? t->nlines > 0
+                                              : t->len >= t->tio.c_cc[VMIN] && t->len > 0;
+    adaptive_release(&t->lock);
+    return (readable ? POLLIN : 0) | POLLOUT;
+}
+
 uint64_t tty_write(struct tty *t, const void *buf, uint64_t n)
 {
     out(t, buf, n);

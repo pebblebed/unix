@@ -21,6 +21,18 @@ Implemented (syscall/syscall.h holds the numbers; syscall/dispatch.c,
 emitted from dispatch.lean, is the table; proc/sys.c most of the
 bodies):
 
+    poll           7   at most POLL_MAX_FDS descriptors; POLLIN when a
+                       read would not wait (a pipe with bytes, a line
+                       or the bytes of the terminal, a regular file
+                       always), POLLOUT when a write would not (a pipe
+                       with room, the terminal, a file), POLLHUP on a
+                       pipe's read end with no writer, POLLERR on its
+                       write end with no reader, POLLNVAL for a
+                       descriptor not open; with nothing ready the
+                       thread re-checks every tick until the timeout
+                       (in ms, negative for ever) or a signal (EINTR):
+                       a periodic re-check, not a wait queue per file,
+                       which is owed; ppoll and select are ENOSYS
     read           0   any open descriptor with the read mode; the
                        whole range checked, then moved in chunks
                        by the file layer (files/rw.lean); a short
@@ -237,7 +249,9 @@ bodies):
 
 Everything else is ENOSYS. Files: the root is the initramfs the
 boot loader placed in memory, the same archive the reference kernel
-boots (user/initramfs.manifest), read-only here; init's descriptors
+boots (user/initramfs.manifest), read-only here; init starts with
+argv {its path} and the environment the reference kernel gives its
+init, HOME=/ and TERM=linux; init's descriptors
 0, 1 and 2 are /dev/console, the console's terminal
 (devices/tty/tty.c: the serial port's input through the line
 discipline with the reference kernel's default termios, ICANON,

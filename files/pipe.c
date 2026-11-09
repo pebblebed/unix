@@ -172,8 +172,32 @@ static uint64_t pipe_no_write(struct file *f, const void *buf, uint64_t n)
     return ERR(EBADF);
 }
 
-static const struct file_ops pipe_read_ops = { .read = pipe_read, .write = pipe_no_write, .release = read_release };
-static const struct file_ops pipe_write_ops = { .read = pipe_no_read, .write = pipe_write, .release = write_release };
+/* Readiness now: a read end with bytes, or with no writer (hang-up);
+ * a write end with room, or with no reader (error). */
+static uint64_t read_poll(struct file *f)
+{
+    struct pipe *p = f->priv;
+    adaptive_acquire(&p->lock);
+    uint64_t ev = (p->len > 0 ? POLLIN : 0) | (p->writers == 0 ? POLLHUP : 0);
+    adaptive_release(&p->lock);
+    return ev;
+}
+
+static uint64_t write_poll(struct file *f)
+{
+    struct pipe *p = f->priv;
+    adaptive_acquire(&p->lock);
+    uint64_t ev = (p->len < PIPE_SIZE ? POLLOUT : 0) | (p->readers == 0 ? POLLERR : 0);
+    adaptive_release(&p->lock);
+    return ev;
+}
+
+static const struct file_ops pipe_read_ops = {
+    .read = pipe_read, .write = pipe_no_write, .poll = read_poll, .release = read_release,
+};
+static const struct file_ops pipe_write_ops = {
+    .read = pipe_no_read, .write = pipe_write, .poll = write_poll, .release = write_release,
+};
 
 uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)
 {

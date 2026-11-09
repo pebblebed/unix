@@ -13,6 +13,8 @@
 #include "files/rw_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
+#include "scheduler/sleepq.h"
+#include "arch/x86_64/hal/apic.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "proc/proc.h"
@@ -467,6 +469,58 @@ uint64_t sys_pipe2(uint64_t flags)
     uint32_t fds[2] = { (uint32_t)a, (uint32_t)b };
     memcpy(scratch(), fds, sizeof fds);
     return 0;
+}
+
+/* --- poll ----------------------------------------------------------- */
+
+/* poll(fds, nfds, timeout): the pollfds in the scratch area (nfds at
+ * most POLL_MAX_FDS, 8 bytes each: fd, events, revents). Each file's
+ * poll operation answers what is ready now; a descriptor that is not
+ * open is POLLNVAL. With nothing ready and a timeout that allows
+ * waiting, the thread sleeps a tick and looks again until the
+ * timeout runs out or a signal interrupts: a periodic re-check, not
+ * a wait queue per file, which is owed (syscall/ABI.md). The count
+ * of descriptors with events is returned and the revents written
+ * back. */
+struct kpollfd {
+    int32_t fd;
+    int16_t events;
+    int16_t revents;
+};
+
+uint64_t sys_poll(uint64_t nfds, uint64_t timeout_ms)
+{
+    if (nfds > POLL_MAX_FDS)
+        return ERR(EINVAL);
+    struct kpollfd *pf = (struct kpollfd *)scratch();
+    int64_t timeout = (int32_t)timeout_ms;           /* Linux's int: negative waits forever */
+    uint64_t waited = 0;
+    for (;;) {
+        uint64_t ready = 0;
+        for (uint64_t i = 0; i < nfds; i++) {
+            pf[i].revents = 0;
+            if (pf[i].fd < 0)
+                continue;
+            struct file *f = get((uint64_t)pf[i].fd);
+            if (f == NULL) {
+                pf[i].revents = POLLNVAL;
+                ready++;
+                continue;
+            }
+            uint64_t ev = f->ops->poll != NULL ? f->ops->poll(f) : (POLLIN | POLLOUT);
+            file_put(f);
+            uint64_t want = (uint16_t)pf[i].events | POLLERR | POLLHUP;
+            pf[i].revents = (int16_t)(ev & want);
+            if (pf[i].revents != 0)
+                ready++;
+        }
+        if (ready > 0 || timeout == 0 || (timeout > 0 && waited * TICK_MS >= (uint64_t)timeout))
+            return ready;
+        struct wchan c = { (uint64_t)me(), 3 };      /* a channel of its own: only the tick and a signal end it */
+        if (sleepq_wait(c, NULL, 0, 1, 0) == SLEEPQ_INTR)
+            return ERR(EINTR);
+        waited++;
+    }
 }
 
 /* --- ioctl ---------------------------------------------------------- */

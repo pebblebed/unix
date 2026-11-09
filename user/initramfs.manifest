@@ -11,6 +11,40 @@ file bin/t_musl 755 user/bin/t_musl.elf
 file bin/t_thread 755 user/bin/t_thread.elf
 file bin/t_file 755 user/bin/t_file.elf
 file bin/t_tty 755 user/bin/t_tty.elf
+# busybox (tools/busybox-build.sh) and its applets as hard links: one
+# copy of the bytes, the shell and the commands a session runs by
+# path (item 14)
+file bin/busybox 755 user/bin/busybox
+link bin/sh bin/busybox
+link bin/echo bin/busybox
+link bin/cat bin/busybox
+link bin/ls bin/busybox
+link bin/pwd bin/busybox
+link bin/true bin/busybox
+link bin/false bin/busybox
+link bin/test bin/busybox
+link bin/uname bin/busybox
+link bin/head bin/busybox
+link bin/tail bin/busybox
+link bin/wc bin/busybox
+link bin/env bin/busybox
+link bin/printf bin/busybox
+link bin/seq bin/busybox
+link bin/sleep bin/busybox
+link bin/basename bin/busybox
+link bin/dirname bin/busybox
+link bin/cut bin/busybox
+link bin/tr bin/busybox
+link bin/sort bin/busybox
+link bin/grep bin/busybox
+link bin/expr bin/busybox
+link bin/id bin/busybox
+link bin/stat bin/busybox
+link bin/yes bin/busybox
+link bin/xargs bin/busybox
+link bin/cmp bin/busybox
+link bin/tee bin/busybox
+link bin/mkdir bin/busybox
 dir  dev 755
 chr  dev/console 600 5 1
 chr  dev/tty 666 5 0
@@ -21,5 +55,8 @@ dir  etc 755
 dir  root 700
 text etc/motd 644 Welcome to Pebblebed UNIX.
 text etc/hostname 644 pebblebed
+# the shell session the harness runs (user/sh.stdin types this one
+# line, so the echo of typing never lands inside a result)
+file etc/session.sh 644 user/sh.session
 dir  etc/empty 755
 file etc/noexec 644 user/initramfs.manifest

@@ -13,8 +13,14 @@
  * directories are not in the archive gets them made. The tree never
  * changes after the mount, so lookups take no lock, and a vnode's
  * release does nothing: the filesystem owns its nodes for the
- * kernel's life. Hard links (a repeated inode) are not folded;
- * symbolic links are typed and refused by the walk (no readlink
+ * kernel's life. Hard links are the archive's: entries that share
+ * an inode number with a link count above one are one file under
+ * several names, the data on the last of them (the convention cpio
+ * and the reference kernel follow), so when that entry arrives
+ * every node of the inode made so far takes its bytes and size,
+ * and each reports the count as its nlink; the nodes stay
+ * separate (no inode object of its own: the archive never changes).
+ * Symbolic links are typed and refused by the walk (no readlink
  * yet: files/INVARIANTS.md lists it owed). */
 #include <stddef.h>
 #include "files/vfs.h"
@@ -30,6 +36,7 @@ struct inode {
     struct inode *children;                          /* a directory's, in archive order */
     struct inode *next;                              /* the next sibling */
     const uint8_t *data;                             /* a regular file's bytes, in the archive */
+    uint64_t aino;                                   /* the archive's inode number, for hard links; 0 none */
     char name[NAME_MAX + 1];
     uint8_t namelen;
 };
@@ -76,6 +83,20 @@ static struct inode *node_new(struct mount *m, struct inode *parent, const char 
             parent->v.nlink++;
     }
     return n;
+}
+
+/* The data entry of a hard-linked inode has arrived: every node of
+ * the archive inode made before it takes the bytes. */
+static void link_fill(struct inode *d, uint64_t aino, const uint8_t *data, uint64_t size)
+{
+    for (struct inode *c = d->children; c != NULL; c = c->next) {
+        if (S_ISREG(c->v.mode) && c->aino == aino && c->v.size == 0) {
+            c->data = data;
+            c->v.size = size;
+        }
+        if (S_ISDIR(c->v.mode))
+            link_fill(c, aino, data, size);
+    }
 }
 
 static struct inode *child_find(struct inode *dir, const char *name, uint64_t len)
@@ -225,9 +246,10 @@ static uint64_t ifs_mount(struct mount *m, const void *source, uint64_t len, str
         const struct newc *h = (const struct newc *)(a + off);
         if (memcmp(h->magic, "070701", 6) != 0)
             return ERR(EINVAL);
-        uint64_t mode, size, namesize, rmaj, rmin;
+        uint64_t mode, size, namesize, rmaj, rmin, aino, nlink;
         if (!hex(h->mode, &mode) || !hex(h->filesize, &size) || !hex(h->namesize, &namesize) ||
-            !hex(h->rdevmajor, &rmaj) || !hex(h->rdevminor, &rmin))
+            !hex(h->rdevmajor, &rmaj) || !hex(h->rdevminor, &rmin) || !hex(h->ino, &aino) ||
+            !hex(h->nlink, &nlink))
             return ERR(EINVAL);
         uint64_t name_off = off + sizeof(struct newc);
         if (namesize == 0 || name_off + namesize > len)
@@ -260,6 +282,12 @@ static uint64_t ifs_mount(struct mount *m, const void *source, uint64_t len, str
             if (S_ISREG(mode)) {
                 n->data = a + data_off;
                 n->v.size = size;
+                if (nlink > 1) {                     /* a hard link: one of several names */
+                    n->v.nlink = nlink;
+                    n->aino = aino;
+                    if (size > 0)
+                        link_fill(root, aino, n->data, size);
+                }
             }
             if (S_ISCHR(mode))
                 n->v.rdev = makedev(rmaj, rmin);

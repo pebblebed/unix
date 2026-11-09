@@ -63,6 +63,9 @@ void tty_console_input(uint8_t c);
 uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n);
 uint64_t tty_write(struct tty *t, const void *buf, uint64_t n);
 uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf);
+/* The events ready now: readable when a read would not wait, always
+ * writable. */
+uint64_t tty_poll(struct tty *t);
 /* The bytes an ioctl request moves through the scratch area: 0 for a
  * request with no pointer or none this terminal knows. */
 uint64_t tty_ioctl_len(uint64_t req);

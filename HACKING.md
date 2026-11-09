@@ -22,10 +22,13 @@ bin/lake into ~/.elan/bin, which is where mk/flags.mk looks.
 For item 12's differential tests (test/diff, syscall/ABI.md), once:
 
     tools/musl-build.sh                 # musl 1.2.5, static, by clang
+    tools/busybox-build.sh              # busybox 1.36.1 on it: /bin/sh
     tools/fetch-linux.sh                # the reference Linux 6.12 bzImage
 
 Without the musl prefix (~/src/musl-src/prefix, or MUSL=) the build
-uses the checked-in user/bin/t_musl.elf and does not rebuild it.
+uses the checked-in hosted binaries (user/bin/t_musl.elf and the
+others) and does not rebuild them; user/bin/busybox is checked in
+too and rebuilt only by its script.
 
 mk/flags.mk finds every tool by full path (Homebrew's llvm is keg-only
 and macOS make 3.81 ignores an exported PATH for simple recipe lines),
@@ -119,7 +122,7 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        instructions by decide +kernel;
                                        the footprint's facts come
                                        through the refinement map)
-    syscall/dispatch            ~90  (746 instructions, 55 sites, 24
+    syscall/dispatch            ~90  (765 instructions, 57 sites, 24
                                        pc windows)
     files/rw                     4   (the chunk loops' per-pc invariant)
     everything else together    <15
@@ -604,6 +607,15 @@ Lean
   (files/rw.lean's closer; dispatch.lean's gained the same line).
 
 Build and boot
+- The reference kernel echoes typed input from its tty work queue,
+  so when a whole session is typed at once its echo interleaves with
+  the shell's output and a `t:` line can land mid-echo; ours echoes
+  everything at the drain, before the shell runs. A differential
+  session is a script in the archive run by one typed line
+  (user/sh.stdin, user/sh.session), never a typed transcript.
+- A program that needs a system call the kernel lacks says which:
+  the dispatcher's ENOSYS arm prints the number once (sys_enosys),
+  which is how busybox's `read` was found to want poll.
 - QEMU puts a multiboot module (the initramfs, `-initrd`) right after
   the kernel image, so the module cuts the usable region the bump
   allocator used to carve the frame table from down to one page;

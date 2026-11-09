@@ -139,9 +139,12 @@ agrees with the reference kernel over the same archive, and its
 third, the console as a terminal (devices/tty/tty.c) fed by the
 first device interrupt thread (the serial port's, through the I/O
 APIC and the proved handoff), user/t_tty.c reading what the harness
-types. Item 13 is in. Next item 14, boot to shell. In parallel, one
-agent at a time (HACKING.md, "Memory"): 7b, once its route is
-chosen.
+types. Item 13 is in. Item 14 is in (2026-11-09): busybox's ash as
+/bin/sh over the archive's hard links, poll added for it, and a
+27-line scripted session agreeing with the reference kernel. Next:
+the owed items of 13 and 14 (job control and process groups, the
+keyboard, poll's wait queue), or 7b. In parallel, one agent at a
+time (HACKING.md, "Memory"): 7b, once its route is chosen.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -1744,7 +1747,31 @@ needs them.
       IRQ 1), the discipline's proof. Item 13 is in; next item 14.
   14  Boot to shell. init execs a static shell on the console; the
       differential harness runs a scripted session on both kernels
-      and matches.
+      and matches. IN (2026-11-09): busybox 1.36.1's ash, built
+      static against the musl prefix from allnoconfig plus the shell
+      and twenty-nine applets (tools/busybox-build.sh; no job control,
+      no line editing: the terminal edits), carried once in the
+      archive as /bin/busybox with the applets as cpio hard links
+      (tools/mkinitrd.py's `link`; files/initramfs.c folds a linked
+      inode's names, the data on the last), so the shell execs real
+      paths. The kernel gained poll (readiness from a `poll` file
+      operation on pipes and the terminal, a periodic re-check until
+      a wait queue per file exists), init's environment as the
+      reference kernel's (HOME=/, TERM=linux), and a note on the
+      console for each unknown system call (sys_enosys), which is
+      what found poll. The session, user/sh.session, runs as
+      `sh /etc/session.sh` typed once at the prompt (user/sh.stdin,
+      user/sh.ready; one typed line, so the terminal's echo never
+      lands inside a result, which it did on the reference kernel
+      when the whole session was typed): pwd and cd, ls, cat, wc,
+      head, pipelines of sort, grep, tr and tail, test, expr and
+      arithmetic, exit statuses, id, stat, cmp, redirections, xargs,
+      a subshell, a for loop, read from a pipe, missing commands and
+      files, the devices: 27 lines agree with the reference kernel.
+      `make run APPEND=init=/bin/sh` is the shell on the console.
+      Owed: process groups and job control (^C to the foreground
+      group, setpgid, tcsetpgrp), a wait queue for poll, select and
+      ppoll, the keyboard for the display.
 
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per

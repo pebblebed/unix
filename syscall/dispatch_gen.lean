@@ -13,8 +13,10 @@ open Model
 
 def ctx : Ctx where
   global := fun g => g
-  -- the exit primitives take the status, the first argument
-  prim   := fun p => if p = "sys_exit" ∨ p = "sys_exit_group" then s!"{p}(a0)" else s!"{p}()"
+  -- the exit primitives take the status, the first argument; the
+  -- ENOSYS note takes the number
+  prim   := fun p => if p = "sys_exit" ∨ p = "sys_exit_group" then s!"{p}(a0)"
+                     else if p = "sys_enosys" then s!"{p}(nr)" else s!"{p}()"
 
 /-- The dispatcher: nr and the six arguments (rax; rdi, rsi, rdx,
 r10, r8, r9), the result in rax. `left` and `w` are assigned by the

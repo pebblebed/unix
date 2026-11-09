@@ -8,6 +8,7 @@
 
 /* Numbers (Linux x86_64, syscall/ABI.md). */
 #define SYS_read            0
+#define SYS_poll            7
 #define SYS_write           1
 #define SYS_open            2
 #define SYS_close           3
@@ -108,6 +109,13 @@
 #define W_OK  2
 #define R_OK  4
 #define STAT_LEN  144                     /* struct stat (files/vfs.h, struct kstat) */
+#define POLLIN   0x001                    /* poll's events (files/calls.c) */
+#define POLLPRI  0x002
+#define POLLOUT  0x004
+#define POLLERR  0x008
+#define POLLHUP  0x010
+#define POLLNVAL 0x020
+#define POLL_MAX_FDS 64                   /* a poll's descriptors: 8 bytes each in the scratch area */
 #define AT_FDCWD            ((uint64_t)-100)   /* the at-calls' "relative to the cwd" */
 #define AT_SYMLINK_NOFOLLOW 0x100
 #define AT_REMOVEDIR        0x200

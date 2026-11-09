@@ -436,12 +436,14 @@ uint64_t sys_exec_image(uint64_t argc, uint64_t envc)
 }
 
 /* The kernel's exec for init: the buffer filled by the kernel with
- * argv {name} and no environment, then the same path into the
- * caller's frame f (a local: the thread is running on its stack, so
- * the top is not free), which the caller enters ring 3 through
+ * argv {name} and the environment the reference kernel gives its
+ * init, HOME=/ and TERM=linux, then the same path into the caller's
+ * frame f (a local: the thread is running on its stack, so the top
+ * is not free), which the caller enters ring 3 through
  * (user_return_to). */
 uint64_t exec_image_kernel(const char *name, struct trap_frame *f)
 {
+    static const char *const env[] = { "HOME=/", "TERM=linux" };
     struct exec_buf *b = buf();
     exec_begin();
     uint64_t n = strlen(name) + 1;
@@ -451,5 +453,11 @@ uint64_t exec_image_kernel(const char *name, struct trap_frame *f)
     memcpy(b->pack, name, n);
     b->off[0] = 0;
     b->used = n;
-    return exec_into(1, 0, f);
+    for (unsigned i = 0; i < 2; i++) {
+        uint64_t len = strlen(env[i]) + 1;
+        memcpy(&b->pack[b->used], env[i], len);
+        b->off[EXEC_ARGV_MAX + i] = (uint16_t)b->used;
+        b->used += len;
+    }
+    return exec_into(1, 2, f);
 }

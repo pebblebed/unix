@@ -35,6 +35,12 @@ static uint64_t cons_ioctl(struct file *f, uint64_t req, uint64_t arg, void *buf
     return tty_ioctl(&console_tty, req, arg, buf);
 }
 
+static uint64_t cons_poll(struct file *f)
+{
+    (void)f;
+    return tty_poll(&console_tty);
+}
+
 static uint64_t cons_open(struct file *f)
 {
     uint64_t minor = vnode_minor(f->v);
@@ -43,6 +49,7 @@ static uint64_t cons_open(struct file *f)
 
 static const struct file_ops cons_ops = {
     .open = cons_open, .read = cons_read, .write = cons_write, .lseek = cons_lseek, .ioctl = cons_ioctl,
+    .poll = cons_poll,
 };
 
 void consdev_init(void)

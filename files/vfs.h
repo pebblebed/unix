@@ -128,8 +128,10 @@ void vnode_put(struct vnode *v);            /* one fewer; release at zero */
  * fit; `ioctl(f, req, arg, buf)` acts on the request with arg as its
  * value and buf the TTY_IOCTL-style structure the dispatcher moved
  * from user memory and will move back (tty_ioctl_len bytes, in the
- * thread's scratch area); `release` runs when the last reference is
- * dropped; a NULL operation is EBADF for read and write, ENOTDIR for
+ * thread's scratch area); `poll(f)` answers the POLL* events ready at
+ * the moment, without waiting (a NULL poll is always readable and
+ * writable: a regular file, a directory, the memory devices);
+ * `release` runs when the last reference is dropped; a NULL operation is EBADF for read and write, ENOTDIR for
  * readdir, ESPIPE for lseek, ENOTTY for ioctl. The chunk helpers in vfs.c check
  * each count against n and panic on a violation. */
 struct file_ops {
@@ -139,8 +141,12 @@ struct file_ops {
     uint64_t (*readdir)(struct file *f, void *buf, uint64_t n);
     uint64_t (*lseek)(struct file *f, uint64_t off, uint64_t whence);
     uint64_t (*ioctl)(struct file *f, uint64_t req, uint64_t arg, void *buf);
+    uint64_t (*poll)(struct file *f);                 /* the POLL* events ready now; NULL: always IN and OUT */
     void (*release)(struct file *f);
 };
+
+/* poll's events and bound are syscall/syscall.h's (the dispatcher
+ * names POLL_MAX_FDS). */
 
 /* Open-file flags: the O_* bits of the ABI (syscall/syscall.h) and,
  * above them, the kernel's own. The two modes are derived from the

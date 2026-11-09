@@ -19,7 +19,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file t_tty}
+progs=${*:-t_abi t_musl t_thread t_file t_tty sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 
 if [ ! -f "$linux" ]; then
@@ -35,7 +35,8 @@ fi
 # for $settle seconds at most, then print the program's lines. With a
 # stdin file, the serial port is a pipe chardev (two FIFOs beside the
 # log): its output is copied to the log, and the file is written into
-# the port once the program has printed "t: ready", so both kernels
+# the port once the program has printed "t: ready" (or the pattern in
+# user/NAME.ready: the shell's prompt, user/sh.ready), so both kernels
 # receive the same bytes while the program reads (user/t_tty.c).
 boot_lines() {
     serial=$1; input=$2; shift 2
@@ -52,7 +53,7 @@ boot_lines() {
     waited=0
     fed=0
     while kill -0 $qemu 2>/dev/null; do
-        if [ -n "$input" ] && [ $fed -eq 0 ] && grep -q '^t: ready' "$serial" 2>/dev/null; then
+        if [ -n "$input" ] && [ $fed -eq 0 ] && grep -q "$ready" "$serial" 2>/dev/null; then
             cat "$input" > "$serial.in"
             fed=1
             waited=0                         # the clock starts again for the reads
@@ -74,6 +75,7 @@ for p in $progs; do
     echo "program: $p"
     input=$root/user/$p.stdin
     [ -f "$input" ] || input=
+    ready=$(cat "$root/user/$p.ready" 2>/dev/null || echo '^t: ready')
     boot_lines "$out/linux.log" "$input" -kernel "$linux" -initrd "$initrd" \
         -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet" > "$out/linux.txt"
     boot_lines "$out/ours.log" "$input" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p" > "$out/ours.txt"
@@ -93,6 +95,10 @@ for p in $progs; do
         echo "  lines differ (< linux, > ours):"
         sed 's/^/  /' "$out/diff.txt"
         status=1
+    fi
+    if [ -n "${DIFF_KEEP:-}" ]; then           # keep the serial logs for a look (DIFF_KEEP=dir)
+        mkdir -p "$DIFF_KEEP/$p"
+        cp "$out"/*.log "$out"/*.txt "$DIFF_KEEP/$p/" 2>/dev/null
     fi
     rm -rf "$out"
 done
