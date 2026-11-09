@@ -19,16 +19,17 @@ bin/lake into ~/.elan/bin, which is where mk/flags.mk looks.
       | sh -s -- -y --no-modify-path --default-toolchain none
     ~/.elan/bin/elan toolchain install $(cat lean-toolchain)
 
-For item 12's differential tests (test/diff, syscall/ABI.md), once:
+The user programs (user/bin/*.elf) are built, not checked in. Four
+of them link musl 1.2.5, static, by clang; the build makes the prefix
+(~/src/musl-src/prefix, or MUSL=) on first use by tools/musl-build.sh,
+a shallow clone and about ten seconds. For item 12's differential
+tests (test/diff, syscall/ABI.md), once:
 
-    tools/musl-build.sh                 # musl 1.2.5, static, by clang
     tools/busybox-build.sh              # busybox 1.36.1 on it: /bin/sh
     tools/fetch-linux.sh                # the reference Linux 6.12 bzImage
 
-Without the musl prefix (~/src/musl-src/prefix, or MUSL=) the build
-uses the checked-in hosted binaries (user/bin/t_musl.elf and the
-others) and does not rebuild them; user/bin/busybox is checked in
-too and rebuilt only by its script.
+user/bin/busybox is the one binary still checked in: it is rebuilt
+only by its script, never by make.
 
 mk/flags.mk finds every tool by full path (Homebrew's llvm is keg-only
 and macOS make 3.81 ignores an exported PATH for simple recipe lines),

@@ -2,6 +2,7 @@
 *.o
 *.tmp
 build/
+user/bin/
 *.d
 *.swp
 .loop.proved
