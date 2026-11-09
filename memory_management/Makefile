@@ -13,8 +13,9 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 
 all: page_alloc/frame.o page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o
 
-$(FGEN): page_alloc/frame.lean page_alloc/frame_gen.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build frame_gen
+$(FGEN): page_alloc/frame.lean page_alloc/frame_tso.lean page_alloc/frame_gen.lean \
+         $(ROOT)/model/DRF.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build frame_gen memory_management.page_alloc.frame_tso
 
 page_alloc/frame.c: $(FGEN)
 	$(FGEN) > $@.tmp && mv $@.tmp $@

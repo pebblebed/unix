@@ -66,7 +66,9 @@ What builds what
                                 (schedule and sched_finish) and sleepq.c;
                                 sched.c is trusted glue
       time/Makefile             proves handoff.lean, emits+checks handoff.c
-      memory_management/Makefile proves page_alloc/frame.lean, emits+checks
+      memory_management/Makefile proves page_alloc/frame.lean and the
+                                proof-only frame_tso.lean (named in its
+                                lake build line), emits+checks
                                 page_alloc/frame.c; boot_alloc.c and
                                 slab.c are trusted
       vm/Makefile               proves kva.lean and space.lean (both import
@@ -128,6 +130,8 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        instructions by decide +kernel;
                                        the footprint's facts come
                                        through the refinement map)
+    memory_management/.../frame_tso <10 (the same shape over the
+                                       allocator's 210 instructions)
     syscall/dispatch            ~90  (765 instructions, 57 sites, 24
                                        pc windows)
     files/rw                     4   (the chunk loops' per-pc invariant)

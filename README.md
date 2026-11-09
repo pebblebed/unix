@@ -272,6 +272,10 @@ Map of the source tree:
                          adaptive lock, proved against the lock's
                          specification (model/Refine.lean); frame_gen.lean
                          prints frame.c
+         frame_tso.lean  the same under x86-TSO: drf_tso_foot applied
+                         to the program with the lock's real bodies,
+                         the footprint every word under the lock but
+                         an unborn thread's frame's owner
          frame.c         generated; frame.h, frame_prims.h, frame_table.c
       slab_alloc/
          slab.c          kmalloc and kfree: power-of-two size classes

@@ -25,9 +25,10 @@ turnstile is emitted too (concurrency/turnstile.c, 2026-10-31) with
 its FIFO, ownership and no-lost-wakeup theorems under SC and, by
 model/DRF.lean's footprint form (a chain lock per chain), under
 x86-TSO (concurrency/turnstile_tso.lean); the kernel virtual area
-likewise (vm/kva_tso.lean) and the address-space program
-(vm/space_tso.lean, 2026-11-06), the page walker's reads of the
-entry word still owed. Procedure
+likewise (vm/kva_tso.lean), the address-space program
+(vm/space_tso.lean, 2026-11-06) and the frame allocator
+(memory_management/page_alloc/frame_tso.lean, 2026-11-09), the page
+walker's reads of the entry word still owed. Procedure
 specifications are in (model/Refine.lean,
 2026-10-31): a client proves against a procedure's abstract body and
 reads the result off the program with the real body inlined, the
@@ -602,11 +603,22 @@ kind of module:
     members can be named), proves in SC that footprints and accesses
     are apart, and the locks' mutual exclusion enters there. Applied:
     the turnstile (turnstile_tso.lean), the kernel virtual area
-    (kva_tso.lean, the one-lock form) and the address-space program
+    (kva_tso.lean, the one-lock form), the address-space program
     (space_tso.lean, the footprint form: a lock per space, the
     footprint keyed by the CPU's id, the switch's ghost words carried
-    at every pc). Unlocked reads and the walker-read pte are still
-    per-module.
+    at every pc) and the frame allocator (frame_tso.lean, the
+    footprint form for one lock: a frame's first owner mark is an
+    exchange outside the section, so the footprint leaves an unborn
+    thread's frame's owner word out). Unlocked reads and the
+    walker-read pte are still per-module. Not the form for a word a
+    remote CPU reads by a read-modify-write while its owner stores it
+    plainly: the thread state word (the run queue's RUNNABLE and
+    BLOCKED stores against a waker's compare-and-swap of any thread,
+    the sleep queue's block) and the descriptor allocator's `tlive`
+    (the free's store against an allocation's compare-and-swap) race
+    by design, a failed exchange being an answer the protocol
+    allows; those are the second kind above, a port whose invariant
+    mentions the buffered store.
 
 Rule: no new lock-free protocol is added without saying which of the
 three it is; a new all-RMW module cites the reduction. aarch64 and
@@ -1899,9 +1911,13 @@ needs them.
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per
 chain with a footprint per CPU; applied to the turnstile, to the
-kernel virtual area and to the space program, 2026-11-06; owed: the
-run queue's and the per-CPU locks', and the walker's reads of the
-pte as a TSO participant); lending
+kernel virtual area and to the space program, 2026-11-06, and to the
+frame allocator, 2026-11-09; owed: the run queue's and the sleep
+queues', whose list words are the theorem's case and whose thread
+state word is not ("Memory model": a plain store a waker's
+compare-and-swap races, the port with buffered stores in the
+invariant), and the walker's reads of the pte as a TSO
+participant); lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;

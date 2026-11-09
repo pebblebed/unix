@@ -113,6 +113,15 @@ its table entry, so kfree of a pointer outside a slab frame panics.
 Sizes above KMALLOC_MAX return NULL: whole frames come from
 frame_alloc.
 
-Memory ordering. The allocator's words are plain stores under
-frame_lock, read only under it; the TSO argument is the lock's
-(PLAN.md, "Memory model", the DRF theorem owed).
+Memory ordering. The allocator's words (the head, the links, the
+owners, the count) are plain stores under frame_lock, read only under
+it, so the data-race-freedom theorem carries frame.lean's theorems to
+x86-TSO (page_alloc/frame_tso.lean, `frames_tso`, `one_owner_tso`,
+`freed_once_tso`): every state the program reaches under TSO has,
+with its store buffers drained, a state reached under SC, no two CPUs
+are in the lock's section, and a CPU outside it has nothing buffered.
+The one access outside the section is a frame's first owner mark (the
+boot allocator's, the test's birth), an exchange, which drains; the
+footprint leaves that word out until its thread is born, and the SC
+invariant's `unborn` clause keeps every store of the section off
+it.
