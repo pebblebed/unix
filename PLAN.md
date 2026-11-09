@@ -141,10 +141,14 @@ first device interrupt thread (the serial port's, through the I/O
 APIC and the proved handoff), user/t_tty.c reading what the harness
 types. Item 13 is in. Item 14 is in (2026-11-09): busybox's ash as
 /bin/sh over the archive's hard links, poll added for it, and a
-27-line scripted session agreeing with the reference kernel. Next:
-the owed items of 13 and 14 (job control and process groups, the
-keyboard, poll's wait queue), or 7b. In parallel, one agent at a
-time (HACKING.md, "Memory"): 7b, once its route is chosen.
+27-line scripted session agreeing with the reference kernel. Item
+15 is in (2026-11-09): job control (process groups, sessions, the
+controlling terminal, stop and continue, SIGTTIN and SIGTTOU,
+syscall restart), user/t_job.c and a job-control shell session
+agreeing with the reference kernel. Next: poll's wait queue with
+select and ppoll (item 16), the keyboard and the display (item 17),
+then 7b. In parallel, one agent at a time (HACKING.md, "Memory"):
+7b, once its route is chosen.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -1770,8 +1774,37 @@ needs them.
       files, the devices: 27 lines agree with the reference kernel.
       `make run APPEND=init=/bin/sh` is the shell on the console.
       Owed: process groups and job control (^C to the foreground
-      group, setpgid, tcsetpgrp), a wait queue for poll, select and
-      ppoll, the keyboard for the display.
+      group, setpgid, tcsetpgrp: item 15), a wait queue for poll,
+      select and ppoll, the keyboard for the display.
+  15  Job control. IN (2026-11-09). Process groups and sessions
+      (setpgid, getpgid, getpgrp, setsid, getsid; kill and wait4 by
+      group) as fields of the thread group under proc_lock, copied by
+      fork; the controlling terminal (a session leader's open of
+      /dev/console, TIOCSCTTY, TIOCNOTTY, /dev/tty as the caller's,
+      the hangup at the leader's exit) and the terminal's foreground
+      group (TIOCGPGRP, TIOCSPGRP, TIOCGSID), the terminal's words
+      under proc_lock so the terminal asks proc (proc_tty_check,
+      proc_tty_ioctl) and sends its signals after its own lock, as
+      the lock order wants; the stop signals and SIGCONT (a stopped
+      group's threads park at their return to ring 3 on the group's
+      channel; SIGCONT continues it as it is sent; wait4's WUNTRACED
+      and WCONTINUED), SIGTTIN and SIGTTOU for a background read,
+      write with TOSTOP or terminal change; system-call restart
+      (ERESTARTSYS, ERESTARTNOHAND converted at the return to ring 3
+      by the handler's SA_RESTART, the number kept by the entry
+      glue), with pause and rt_sigsuspend; init's groups 0 as on
+      Linux, so a shell as init has no job control until `setsid -c
+      sh` (busybox's setsid), as on the reference kernel. The
+      dispatcher gained seven cases (proved). user/t_job.c checks
+      the groups, the errors, the terminal, stop and continue
+      through wait4, ^C typed to the foreground child, a background
+      read stopped and finished after SIGCONT, EINTR against
+      SA_RESTART on a pipe and sigsuspend; the shell session runs
+      user/jobs.session under `setsid -c sh` with `set -m`: a
+      stopped and continued background job, wait's statuses, fg, a
+      background cat stopped by SIGTTIN. Owed: SA_NOCLDSTOP, orphaned
+      process groups, a restarted poll or nanosleep keeping its
+      remaining time, the proofs over proc (backlog).
 
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per

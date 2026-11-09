@@ -211,7 +211,8 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
         return ERR(EROFS);
     }
     struct file *f = NULL;
-    r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH), &f);
+    r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f);   /* O_NOCTTY for the
+                                                                                                        console's open */
     vnode_put(v);
     if (IS_ERR(r))
         return r;
@@ -518,7 +519,7 @@ uint64_t sys_poll(uint64_t nfds, uint64_t timeout_ms)
             return ready;
         struct wchan c = { (uint64_t)me(), 3 };      /* a channel of its own: only the tick and a signal end it */
         if (sleepq_wait(c, NULL, 0, 1, 0) == SLEEPQ_INTR)
-            return ERR(EINTR);
+            return ERR(ERESTARTNOHAND);              /* EINTR when a handler runs, else the poll restarts */
         waited++;
     }
 }

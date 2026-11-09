@@ -77,6 +77,7 @@ void syscall_init_cpu(void)
 
 void syscall_glue(struct trap_frame *f)
 {
+    this_ccb()->current->sys_nr = f->rax + 1;  /* the number, for a restart (proc/signal.c) */
     f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8, f->r9);
 }
 

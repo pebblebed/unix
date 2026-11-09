@@ -102,6 +102,13 @@ struct thread {
     uint64_t sigpending;                 /* signals sent to this thread alone (tkill, tgkill), bit sig - 1,
                                             under proc_lock, read atomically; taken before the group's */
     uint64_t alt_sp, alt_size;           /* the alternate signal stack (sigaltstack); size 0 none */
+    uint64_t sys_nr;                     /* the number of the system call in progress plus one, set
+                                            by the entry glue (hal/user.c) and cleared at the return
+                                            to ring 3, where a call a signal interrupted is restarted
+                                            (proc/signal.c); 0 between calls */
+    uint64_t saved_sigmask;              /* rt_sigsuspend's mask to restore when its wait ends:
+                                            valid while restore_sigmask is set */
+    uint64_t restore_sigmask;
 };
 
 /* The exec buffer: the path and the packed argument and environment

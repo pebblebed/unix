@@ -6,7 +6,8 @@
  * at a time; under the tty lock each byte goes through the
  * discipline: ICRNL, IGNCR and INLCR first; then, with ISIG, the
  * interrupt and quit characters flush the input and signal the
- * foreground group; with ICANON the erase and kill characters edit
+ * foreground group (after the lock is released: proc's lock ranks
+ * above the terminal's, concurrency/LOCKORDER); with ICANON the erase and kill characters edit
  * the line being written at the ring's tail, the end-of-file
  * character and a newline complete it (the newline kept, the
  * end-of-file character not, so an empty line completed by it is a
@@ -18,6 +19,12 @@
  * that makes a read possible the readers are woken: the tty's
  * sequence word is counted up under the sleep queue's lock and the
  * channel woken, after the tty lock is released.
+ *
+ * Job control is proc's (proc/proc.c, proc_tty_*): a read, a write
+ * with TOSTOP and TIOCSPGRP first ask whether the caller may, and a
+ * background caller's group is stopped by SIGTTIN or SIGTTOU with the
+ * call restarting after; the foreground group and the session words
+ * are under proc_lock, read here as one word by the discipline.
  *
  * Reads sleep on the channel in the pipe's shape (files/pipe.c): the
  * waiter reads the sequence word under the tty lock when it finds
@@ -141,8 +148,9 @@ static void wake_readers(struct tty *t)
 /* --- Input ---------------------------------------------------------- */
 
 /* One byte through the discipline, under the lock: true when a read
- * may now proceed. */
-static bool input_locked(struct tty *t, uint8_t c)
+ * may now proceed; *sig the signal for the foreground group, 0 none,
+ * sent by the caller after the release. */
+static bool input_locked(struct tty *t, uint8_t c, uint64_t *sig)
 {
     uint32_t ifl = t->tio.c_iflag, lfl = t->tio.c_lflag;
     const uint8_t *cc = t->tio.c_cc;
@@ -154,14 +162,12 @@ static bool input_locked(struct tty *t, uint8_t c)
     } else if (c == '\n' && (ifl & INLCR)) {
         c = '\r';
     }
-    if ((lfl & ISIG) && (c == cc[VINTR] || c == cc[VQUIT]) && c != 0) {
-        uint64_t sig = c == cc[VINTR] ? SIGINT : SIGQUIT;
+    if ((lfl & ISIG) && (c == cc[VINTR] || c == cc[VQUIT] || c == cc[VSUSP]) && c != 0) {
+        *sig = c == cc[VINTR] ? SIGINT : c == cc[VQUIT] ? SIGQUIT : SIGTSTP;
         if (!(lfl & NOFLSH))
             flush_input(t);
         if (lfl & ECHO)
             echo_byte(t, c);
-        if (t->pgrp != 0)
-            proc_send_pid(t->pgrp, sig);
         return false;
     }
     if (lfl & ICANON) {
@@ -224,11 +230,15 @@ static bool input_locked(struct tty *t, uint8_t c)
 
 void tty_input(struct tty *t, uint8_t c)
 {
+    uint64_t sig = 0;
     adaptive_acquire(&t->lock);
-    bool wake = input_locked(t, c);
+    bool wake = input_locked(t, c, &sig);
+    uint64_t pgrp = __atomic_load_n(&t->pgrp, __ATOMIC_ACQUIRE);
     adaptive_release(&t->lock);
     if (wake)
         wake_readers(t);
+    if (sig != 0 && pgrp != 0)
+        proc_send_pgrp(pgrp, sig);
 }
 
 void tty_console_input(uint8_t c)
@@ -280,6 +290,9 @@ static uint64_t take(struct tty *t, uint8_t *buf, uint64_t n, bool *ready)
 
 uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
 {
+    uint64_t r = proc_tty_check(t, SIGTTIN);         /* a background reader is stopped, and restarts */
+    if (r != 0)
+        return r;
     for (;;) {
         adaptive_acquire(&t->lock);
         bool ready;
@@ -295,7 +308,7 @@ uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
         uint64_t seq = t->seq;
         adaptive_release(&t->lock);
         if (sleepq_wait(chan(t), &t->seq, seq, 0, 0) == SLEEPQ_INTR)
-            return ERR(EINTR);
+            return ERR(ERESTARTSYS);                 /* EINTR, or a restart after the handler (SA_RESTART) */
     }
 }
 
@@ -310,6 +323,11 @@ uint64_t tty_poll(struct tty *t)
 
 uint64_t tty_write(struct tty *t, const void *buf, uint64_t n)
 {
+    if (t->tio.c_lflag & TOSTOP) {                   /* a background writer is stopped too */
+        uint64_t r = proc_tty_check(t, SIGTTOU);
+        if (r != 0)
+            return r;
+    }
     out(t, buf, n);
     return n;
 }
@@ -319,7 +337,7 @@ uint64_t tty_ioctl_len(uint64_t req)
     switch (req) {
     case TCGETS: case TCSETS: case TCSETSW: case TCSETSF: return sizeof(struct ktermios);
     case TIOCGWINSZ: case TIOCSWINSZ: return sizeof(struct kwinsize);
-    case TIOCGPGRP: case TIOCSPGRP: case FIONREAD: return 4;
+    case TIOCGPGRP: case TIOCSPGRP: case TIOCGSID: case FIONREAD: return 4;
     default: return 0;
     }
 }
@@ -327,6 +345,13 @@ uint64_t tty_ioctl_len(uint64_t req)
 uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
 {
     uint64_t r = 0;
+    if (req == TIOCGPGRP || req == TIOCSPGRP || req == TIOCGSID || req == TIOCSCTTY || req == TIOCNOTTY)
+        return proc_tty_ioctl(t, req, arg, buf);     /* job control: proc's, under its lock */
+    if (req == TCSETS || req == TCSETSW || req == TCSETSF || req == TCFLSH) {
+        r = proc_tty_check(t, SIGTTOU);              /* a background caller may not change the terminal */
+        if (r != 0)
+            return r;
+    }
     adaptive_acquire(&t->lock);
     switch (req) {
     case TCGETS:
@@ -356,17 +381,6 @@ uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
     case TIOCSWINSZ:
         memcpy(&t->ws, buf, sizeof t->ws);
         break;
-    case TIOCGPGRP: {
-        uint32_t g = (uint32_t)t->pgrp;
-        memcpy(buf, &g, sizeof g);
-        break;
-    }
-    case TIOCSPGRP: {
-        uint32_t g;
-        memcpy(&g, buf, sizeof g);
-        t->pgrp = g;
-        break;
-    }
     case FIONREAD: {
         uint32_t n = (uint32_t)t->len;
         memcpy(buf, &n, sizeof n);

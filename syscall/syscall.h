@@ -63,6 +63,13 @@
 #define SYS_geteuid         107
 #define SYS_getegid         108
 #define SYS_getppid         110
+#define SYS_pause           34
+#define SYS_setpgid         109
+#define SYS_getpgrp         111
+#define SYS_setsid          112
+#define SYS_getpgid         121
+#define SYS_getsid          124
+#define SYS_rt_sigsuspend   130
 #define SYS_sigaltstack     131
 #define SYS_arch_prctl      158
 #define SYS_gettid          186
@@ -229,10 +236,18 @@
 #define CLONE_CHILD_SETTID   0x01000000
 #define CLONE_CSIGNAL   0x000000ff      /* the exit signal, SIGCHLD for fork */
 
-/* wait4 options and the status word. */
+/* wait4 options and the status word: exited, killed by a signal,
+ * stopped by one (WUNTRACED reports it), continued (WCONTINUED). The
+ * three top bits are Linux's thread-selection flags, accepted and
+ * ignored (every child is a thread group here). */
 #define WNOHANG         1
+#define WUNTRACED       2
+#define WCONTINUED      8
+#define WAIT_IGNORED    0xe0000000      /* __WNOTHREAD | __WALL | __WCLONE */
 #define W_EXITCODE(code) (((code) & 0xff) << 8)
 #define W_SIGNALED(sig)  ((sig) & 0x7f)
+#define W_STOPPED(sig)   ((((sig) & 0xff) << 8) | 0x7f)
+#define W_CONTINUED      0xffff
 
 /* Signals the kernel delivers today: a fatal default and SIG_IGN,
  * handlers stored and not yet called (PLAN.md, item 12). */
@@ -249,7 +264,11 @@
 #define SIGPIPE 13
 #define SIGTERM 15
 #define SIGCHLD 17
+#define SIGCONT 18
 #define SIGSTOP 19
+#define SIGTSTP 20
+#define SIGTTIN 21
+#define SIGTTOU 22
 #define SIGURG  23
 #define SIGWINCH 28
 
@@ -258,6 +277,7 @@
 #define EPERM   1
 #define ENOENT  2
 #define ESRCH   3
+#define EIO     5
 #define EINTR   4
 #define E2BIG   7
 #define ENOEXEC 8
@@ -283,6 +303,14 @@
 #define ENOSYS  38
 #define ELOOP   40
 #define ETIMEDOUT 110
+/* Two results a primitive may return that never reach ring 3: the
+ * call was interrupted by a signal and is restarted, or returns
+ * EINTR, as the handler's SA_RESTART says (ERESTARTSYS), or is
+ * restarted unless a handler runs (ERESTARTNOHAND: pause,
+ * rt_sigsuspend, poll). proc/signal.c converts them at the return
+ * to ring 3 (syscall/ABI.md, "Signals"). */
+#define ERESTARTSYS    512
+#define ERESTARTNOHAND 514
 #define ERR(e)    ((uint64_t)-(e))
 #define ERR_FIRST ((uint64_t)-4095)
 #define IS_ERR(v) ((v) >= ERR_FIRST)

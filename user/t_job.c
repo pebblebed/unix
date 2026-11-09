@@ -1,0 +1,226 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The sixth differential test (test/diff/run.sh, syscall/ABI.md):
+ * job control. Hosted C against musl 1.2.5, run as init on the
+ * reference kernel and on this one; the harness types
+ * user/t_job.stdin into both serial ports once "t: ready" has been
+ * printed. Sessions and process groups (setsid, setpgid, getpgid,
+ * getsid and their errors), the controlling terminal taken by an
+ * explicit TIOCSCTTY (/dev/console is not a controlling terminal by
+ * being opened, as on Linux; a session leader takes it), stop and
+ * continue reported by wait4 (WUNTRACED, WCONTINUED), kill to a
+ * process group, the interrupt character typed to the foreground
+ * group, and a read interrupted by a handled signal with and
+ * without SA_RESTART. A background read stopped by SIGTTIN is not
+ * among them: as pid 1's child its process group's orphan status
+ * decides whether the reference kernel sends the signal, which
+ * turns on the owed orphaned-process-group handling (syscall/
+ * ABI.md). Each line computes
+ * its facts before printing them (C does not fix the order a call's
+ * arguments are evaluated in). One "t: " line per fact both agree
+ * on. It ends by sleeping, so neither kernel has an init exit to
+ * react to. */
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
+#include <termios.h>
+#include <unistd.h>
+
+static volatile sig_atomic_t got;
+static void handler(int sig) { got = sig; }
+
+static void say(const char *s) { write(1, s, strlen(s)); }
+
+/* A child in its own group, stopped and continued by signals, and
+ * what wait4 says of it at each step. */
+static void stop_and_continue(void)
+{
+    pid_t c = fork();
+    if (c == 0) {
+        setpgid(0, 0);
+        for (;;)
+            pause();
+    }
+    setpgid(c, c);                                   /* both sides race it, as a shell does */
+    int st;
+    int a = (int)waitpid(c, &st, WNOHANG | WUNTRACED);
+    printf("t: wnohang %d\n", a);
+    kill(c, SIGSTOP);
+    pid_t w = waitpid(c, &st, WUNTRACED);
+    int b1 = w == c, b2 = WIFSTOPPED(st), b3 = WSTOPSIG(st) == SIGSTOP, b4 = WIFEXITED(st);
+    printf("t: stopped %d %d %d %d\n", b1, b2, b3, b4);
+    a = (int)waitpid(c, &st, WNOHANG | WUNTRACED);   /* the stop is reported once */
+    printf("t: again %d\n", a);
+    kill(-c, SIGCONT);                               /* to the process group */
+    w = waitpid(c, &st, WCONTINUED);
+    b1 = w == c, b2 = WIFCONTINUED(st);
+    printf("t: continued %d %d\n", b1, b2);
+    kill(c, SIGTERM);
+    w = waitpid(c, &st, 0);
+    b1 = w == c, b2 = WIFSIGNALED(st), b3 = WTERMSIG(st) == SIGTERM;
+    printf("t: killed %d %d %d\n", b1, b2, b3);
+    errno = 0;
+    a = (int)waitpid(c, &st, 0);
+    int e = errno == ECHILD;
+    printf("t: no child %d %d\n", a, e);
+}
+
+/* A child in the foreground group reading the terminal gets the
+ * typed interrupt character as SIGINT; the parent, in the background
+ * group with SIGTTOU ignored, takes the terminal back. */
+static void interrupt_child(int tty)
+{
+    pid_t c = fork();
+    if (c == 0) {
+        setpgid(0, 0);
+        char b[64];
+        read(0, b, sizeof b);                        /* never completes: ^C first */
+        _exit(9);
+    }
+    setpgid(c, c);
+    tcsetpgrp(tty, c);
+    say("t: ready\n");                               /* the harness types ^C, then lines */
+    int st;
+    pid_t w = waitpid(c, &st, 0);
+    int b1 = w == c, b2 = WIFSIGNALED(st), b3 = WTERMSIG(st) == SIGINT;
+    printf("t: intr %d %d %d\n", b1, b2, b3);
+    tcsetpgrp(tty, getpgrp());
+    int b4 = tcgetpgrp(tty) == getpgrp();
+    printf("t: foreground back %d\n", b4);
+}
+
+/* A read of an empty pipe interrupted by a handled signal: EINTR
+ * without SA_RESTART (the bytes written after stay for the next
+ * read), the bytes with it (the read restarts after the handler). */
+static void interrupted_read(void)
+{
+    int p[2];
+    if (pipe(p) < 0)
+        return;
+    struct sigaction sa = { .sa_handler = handler };
+    sigaction(SIGUSR1, &sa, NULL);
+    pid_t c = fork();
+    if (c == 0) {
+        usleep(200000);
+        kill(getppid(), SIGUSR1);
+        usleep(200000);
+        if (write(p[1], "late\n", 5) < 0)
+            _exit(1);
+        _exit(0);
+    }
+    char b[64];
+    errno = 0;
+    long n = read(p[0], b, sizeof b);
+    int e = errno == EINTR;
+    printf("t: eintr %ld %d %d\n", n, e, got == SIGUSR1);
+    waitpid(c, NULL, 0);
+    n = read(p[0], b, sizeof b);
+    printf("t: after eintr %ld %.*s", n, (int)(n > 0 ? n : 0), b);
+    got = 0;
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGUSR1, &sa, NULL);
+    c = fork();
+    if (c == 0) {
+        usleep(200000);
+        kill(getppid(), SIGUSR1);
+        usleep(200000);
+        if (write(p[1], "restarted\n", 10) < 0)
+            _exit(1);
+        _exit(0);
+    }
+    n = read(p[0], b, sizeof b);
+    int g = got == SIGUSR1;
+    printf("t: restarted %ld %d %.*s", n, g, (int)(n > 0 ? n : 0), b);
+    waitpid(c, NULL, 0);
+    close(p[0]);
+    close(p[1]);
+}
+
+int main(void)
+{
+    int pg = getpgrp(), sd = getsid(0), pd = getpid();
+    printf("t: init groups %d %d %d\n", pg, sd, pd);
+    errno = 0;
+    int t = open("/dev/tty", O_RDWR);
+    int e = errno == ENXIO;
+    printf("t: no controlling tty %d %d\n", t, e);
+    int r = setsid();
+    pg = getpgrp();
+    sd = getsid(0);
+    printf("t: setsid %d %d %d\n", r, pg, sd);
+    errno = 0;
+    r = setsid();
+    e = errno == EPERM;
+    printf("t: setsid again %d %d\n", r, e);
+    int tty = open("/dev/console", O_RDWR);
+    printf("t: console %d\n", tty >= 0);
+    errno = 0;
+    r = open("/dev/tty", O_RDWR);                    /* open alone does not make it controlling */
+    e = errno == ENXIO;
+    printf("t: tty before ctty %d %d\n", r, e);
+    r = ioctl(tty, TIOCSCTTY, 0);                    /* the session leader takes it */
+    printf("t: sctty %d\n", r);
+    t = open("/dev/tty", O_RDWR);
+    printf("t: controlling tty %d\n", t >= 0);
+    int fg = tcgetpgrp(t) == getpgrp(), ts = tcgetsid(t) == getsid(0);
+    printf("t: tcgetpgrp %d %d\n", fg, ts);
+    errno = 0;
+    r = tcsetpgrp(t, 12345);
+    e = errno == ESRCH;
+    printf("t: tcsetpgrp bad %d %d\n", r, e);
+    errno = 0;
+    r = setpgid(12345, 0);
+    e = errno == ESRCH;
+    printf("t: setpgid bad %d %d\n", r, e);
+    errno = 0;
+    r = setpgid(0, 0);
+    e = errno == EPERM;
+    printf("t: setpgid leader %d %d\n", r, e);
+    errno = 0;
+    r = setpgid(0, -1);
+    e = errno == EINVAL;
+    printf("t: setpgid negative %d %d\n", r, e);
+    errno = 0;
+    r = (int)getpgid(12345);
+    e = errno == ESRCH;
+    printf("t: getpgid bad %d %d\n", r, e);
+    errno = 0;
+    r = kill(-12345, 0);
+    e = errno == ESRCH;
+    printf("t: kill no group %d %d\n", r, e);
+    printf("t: kill own group %d\n", kill(0, 0));
+
+    pid_t c = fork();                                /* a child: its groups follow, then its own */
+    if (c == 0) {
+        pid_t pp = getppid();
+        int a1 = getpgrp() == pp, a2 = getsid(0) == pp;
+        printf("t: child inherits %d %d\n", a1, a2);
+        int rr = setpgid(0, 0);
+        a1 = getpgrp() == getpid();
+        printf("t: child own group %d %d\n", rr, a1);
+        errno = 0;
+        rr = setpgid(0, 12345);
+        int ee = errno == EPERM;
+        printf("t: child join missing %d %d\n", rr, ee);
+        rr = setpgid(0, pp);
+        a1 = getpgrp() == pp;
+        printf("t: child rejoin %d %d\n", rr, a1);
+        fflush(stdout);
+        _exit(0);
+    }
+    int st;
+    waitpid(c, &st, 0);
+    printf("t: child done %d\n", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+
+    signal(SIGTTOU, SIG_IGN);                        /* tcsetpgrp from the background, as a shell does */
+    stop_and_continue();
+    interrupt_child(t);
+    interrupted_read();
+    printf("t: done\n");
+    fflush(stdout);
+    for (;;)
+        sleep(1);
+}

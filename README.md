@@ -222,15 +222,16 @@ Map of the source tree:
                          sys.h) built by user/Makefile and carried by
                          the initramfs (initramfs.manifest, the
                          archive both kernels boot); t_abi.c,
-                         t_musl.c, t_thread.c, t_file.c and t_tty.c
-                         (the last four hosted C against musl) are the
-                         differential harness's programs (test/diff);
-                         t_tty reads what the harness feeds the serial
-                         port (t_tty.stdin); bin/busybox is the shell
-                         and its applets (tools/busybox-build.sh),
-                         sh.stdin the scripted session the harness
-                         types at it and sh.ready the prompt it waits
-                         for
+                         t_musl.c, t_thread.c, t_file.c, t_tty.c and
+                         t_job.c (the last five hosted C against musl)
+                         are the differential harness's programs
+                         (test/diff); t_tty and t_job read what the
+                         harness feeds the serial port (NAME.stdin);
+                         bin/busybox is the shell and its applets
+                         (tools/busybox-build.sh), sh.stdin the
+                         scripted session the harness types at it,
+                         sh.session and jobs.session the scripts it
+                         runs and sh.ready the prompt it waits for
    time/                 tick, callouts, clocks; arch-independent half
                          of the timer interrupt
       tick.c             the tick stub: count, scheduler tick, post

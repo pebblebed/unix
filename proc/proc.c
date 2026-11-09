@@ -22,7 +22,19 @@
  * freed by the wait4 that collects it. Group exit (exit_group, a
  * fatal signal, an exec by another thread) is a flag each thread of
  * the group sees at its next return to ring 3 (proc_return_to_user)
- * or when its wait returns, and leaves by the same path. */
+ * or when its wait returns, and leaves by the same path.
+ *
+ * Job control (proc/INVARIANTS.md, "Groups and sessions"). A group
+ * is in a process group (pgid) and a session (sid), both under
+ * proc_lock, copied by fork, changed by setpgid and setsid; a
+ * terminal's foreground group and session words are under proc_lock
+ * too, so the terminal's checks (proc_tty_check, proc_tty_ioctl) are
+ * one section each. A stop signal taken by default stops the group:
+ * `stopped` is set, every thread is kicked out of its wait and parks
+ * at its return to ring 3 (proc_park_stopped) until SIGCONT clears
+ * it as it is sent, whatever its disposition; the parent is told by
+ * SIGCHLD and by wait4 with WUNTRACED or WCONTINUED, once per stop or
+ * continue (stop_report). */
 #include <stddef.h>
 #include "proc/proc.h"
 #include "syscall/syscall.h"
@@ -40,6 +52,7 @@
 #include "memory_management/slab_alloc/slab.h"
 #include "vm/space.h"
 #include "devices/console/console.h"
+#include "devices/tty/tty.h"
 #include "files/vfs.h"
 #include "files/fd.h"
 #include "lib/string.h"
@@ -120,6 +133,37 @@ static void kick_threads(struct proc *p, uint64_t sig)
             sleepq_kick(t, SLEEPQ_INTR);
 }
 
+#define SIGBIT(sig) (UINT64_C(1) << ((sig) - 1))
+#define STOP_SIGNALS (SIGBIT(SIGSTOP) | SIGBIT(SIGTSTP) | SIGBIT(SIGTTIN) | SIGBIT(SIGTTOU))
+
+static bool is_stop_signal(uint64_t sig)
+{
+    return sig == SIGSTOP || sig == SIGTSTP || sig == SIGTTIN || sig == SIGTTOU;
+}
+
+/* Under proc_lock: forget the pending signals in mask, the group's
+ * and each thread's (a stop signal and SIGCONT cancel each other as
+ * they are sent, as on Linux). */
+static void clear_pending(struct proc *p, uint64_t mask)
+{
+    p->sigpending &= ~mask;
+    for (struct thread *t = p->threads; t != THREAD_NONE; t = t->group_next)
+        t->sigpending &= ~mask;
+}
+
+/* Under proc_lock: p's state changed in a way its parent waits for
+ * (an exit, a stop, a continue): SIGCHLD to a parent that handles it
+ * and its threads kicked; the parent's channel is woken by the caller
+ * after the release. */
+static void notify_parent(struct proc *p)
+{
+    struct proc *parent = p->parent;
+    if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD)) {
+        parent->sigpending |= SIGBIT(SIGCHLD);
+        kick_threads(parent, SIGCHLD);
+    }
+}
+
 /* --- Groups --------------------------------------------------------- */
 
 /* A new live group under parent with one thread to come, holding one
@@ -183,6 +227,9 @@ static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtabl
     if (parent != NULL) {
         p->sibling = parent->children;
         parent->children = p;
+        p->pgid = parent->pgid;                      /* the process group, the session and the terminal go with a fork */
+        p->sid = parent->sid;
+        p->ctty = parent->ctty;
     }
     p->next_all = all_procs;
     all_procs = p;
@@ -236,6 +283,8 @@ void proc_wake(struct proc *p)
 {
     chan_wake(p);
 }
+
+static void hangup_locked(struct tty *tty);
 
 void proc_thread_exit(uint64_t code)
 {
@@ -292,8 +341,9 @@ void proc_thread_exit(uint64_t code)
         p->files = NULL;
         p->fs = NULL;
         parent = p->parent;
-        if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD))
-            parent->sigpending |= UINT64_C(1) << (SIGCHLD - 1);
+        notify_parent(p);
+        if (p->sid == p->pid && p->ctty != NULL && p->ctty->session == p->pid)
+            hangup_locked(p->ctty);                  /* the session's leader is gone */
         if (p == init_proc)
             init_proc = NULL;
         if (parent == NULL) {
@@ -519,6 +569,13 @@ uint64_t sys_gettid(void)
     return me()->utid;                               /* the pid for a group's first thread */
 }
 
+/* wait4(pid, status, options, rusage): pid > 0 names a child, -1
+ * any, 0 any in the caller's process group, less than -1 any in the
+ * process group -pid. A zombie is reaped; with WUNTRACED a child
+ * stopped since the last report is reported (W_STOPPED), with
+ * WCONTINUED one continued (W_CONTINUED), each once; WNOHANG returns
+ * 0 instead of waiting; ECHILD when no child matches; a signal to
+ * take restarts or interrupts the wait (ERESTARTSYS). */
 uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st)
 {
     struct proc *p = me()->proc;
@@ -526,19 +583,26 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
         return ERR(ECHILD);
     if (rusage != 0)
         return ERR(EINVAL);                          /* no accounting yet */
-    if (options & ~(uint64_t)WNOHANG)
+    if (options & ~(uint64_t)(WNOHANG | WUNTRACED | WCONTINUED | WAIT_IGNORED))
         return ERR(EINVAL);
     int64_t want = (int64_t)pid;
     for (;;) {
         adaptive_acquire(&proc_lock);
         bool found = false;
-        struct proc *z = NULL;
+        struct proc *z = NULL, *r = NULL;
         for (struct proc *c = p->children; c != NULL; c = c->sibling) {
-            if (want != -1 && (uint64_t)want != c->pid)
+            bool match = want == -1 || (want > 0 && c->pid == (uint64_t)want) ||
+                         (want == 0 && c->pgid == p->pgid) || (want < -1 && c->pgid == (uint64_t)-want);
+            if (!match)
                 continue;
             found = true;
             if (c->state == PROC_ZOMBIE) {
                 z = c;
+                break;
+            }
+            if (c->stop_report != 0 &&
+                ((c->stop_report == W_CONTINUED) ? (options & WCONTINUED) != 0 : (options & WUNTRACED) != 0)) {
+                r = c;
                 break;
             }
         }
@@ -551,6 +615,13 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
             *st = status;
             return zpid;
         }
+        if (r != NULL) {
+            uint64_t rpid = r->pid, status = r->stop_report;
+            r->stop_report = 0;                      /* reported once */
+            adaptive_release(&proc_lock);
+            *st = status;
+            return rpid;
+        }
         uint64_t seq = p->wake_seq;
         adaptive_release(&proc_lock);
         if (!found)
@@ -558,68 +629,134 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
         if (options & WNOHANG)
             return 0;
         if (proc_signal_ready())
-            return ERR(EINTR);                       /* a signal to take, or the group leaving */
+            return ERR(ERESTARTSYS);                 /* a signal to take, or the group leaving */
         chan_block(p, seq, 0);
     }
 }
 
 /* Post sig to target; proc_lock held. True when something was posted
- * and the target's channel is to be woken after the release. */
-static bool post_signal(struct proc *target, uint64_t sig)
+ * and the target's channel is to be woken after the release; a stop
+ * or continue the parent is told of sets *wake_parent, whose channel
+ * the caller wakes too (a wait4 with WUNTRACED or WCONTINUED). */
+static bool post_signal(struct proc *target, uint64_t sig, struct proc **wake_parent)
 {
+    bool wake = false;
+    if (sig == SIGCONT) {                            /* continues as it is sent, whatever its disposition */
+        clear_pending(target, STOP_SIGNALS);
+        if (target->stopped != 0) {
+            target->stopped = 0;
+            target->stop_report = W_CONTINUED;
+            notify_parent(target);
+            *wake_parent = target->parent;
+            wake = true;                             /* the parked threads re-test (proc_park_stopped) */
+        }
+    } else if (is_stop_signal(sig)) {
+        clear_pending(target, SIGBIT(SIGCONT));
+    }
     if (proc_signal_ignored(target, sig))            /* dropped as it is sent */
-        return false;
+        return wake;
     if (sig == SIGKILL) {
         if (target->pending == 0)
             target->pending = sig;                   /* fatal now: it cannot be caught or blocked */
         kick_threads(target, 0);
     } else {
-        target->sigpending |= UINT64_C(1) << (sig - 1);   /* taken by a thread that does not block it */
+        target->sigpending |= SIGBIT(sig);           /* taken by a thread that does not block it */
         kick_threads(target, sig);
     }
     return true;
 }
 
+/* After the release: the wakes post_signal asked for. */
+static void finish_post(struct proc *target, bool wake, struct proc *wake_parent)
+{
+    if (wake)
+        chan_wake(target);
+    if (wake_parent != NULL)
+        chan_wake(wake_parent);
+}
+
 void proc_send(struct proc *p, uint64_t sig)
 {
+    struct proc *wp = NULL;
     adaptive_acquire(&proc_lock);
-    bool wake = p->state == PROC_LIVE && post_signal(p, sig);
+    bool wake = p->state == PROC_LIVE && post_signal(p, sig, &wp);
     adaptive_release(&proc_lock);
-    if (wake)
-        chan_wake(p);
+    finish_post(p, wake, wp);
 }
 
 struct proc *me_proc(void) { return me()->proc; }
 
-void proc_send_pid(uint64_t pid, uint64_t sig)
+/* Under proc_lock: sig to every live group of process group pgid;
+ * the channels are woken here, under the lock (a sleep-queue lock
+ * ranks below proc: concurrency/LOCKORDER), since the set is
+ * unbounded. The count of groups found. */
+static uint64_t send_pgrp_locked(uint64_t pgid, uint64_t sig)
 {
-    adaptive_acquire(&proc_lock);
-    struct proc *target = find_pid(pid);
-    bool wake = target != NULL && target->state == PROC_LIVE && post_signal(target, sig);
-    adaptive_release(&proc_lock);
-    if (wake)
-        chan_wake(target);
+    uint64_t n = 0;
+    for (struct proc *q = all_procs; q != NULL; q = q->next_all) {
+        if (q->state != PROC_LIVE || q->pgid != pgid)
+            continue;
+        n++;
+        if (sig == 0)
+            continue;
+        struct proc *wp = NULL;
+        bool wake = post_signal(q, sig, &wp);
+        finish_post(q, wake, wp);
+    }
+    return n;
 }
 
+void proc_send_pgrp(uint64_t pgid, uint64_t sig)
+{
+    if (pgid == 0)
+        return;
+    adaptive_acquire(&proc_lock);
+    send_pgrp_locked(pgid, sig);
+    adaptive_release(&proc_lock);
+}
+
+/* kill(pid, sig): pid > 0 names a group; 0 the caller's process
+ * group; -1 every live group but init and the caller's own; less
+ * than -1 the process group -pid. ESRCH when nothing matched; 0 is
+ * the probe. */
 uint64_t sys_kill(uint64_t pid, uint64_t sig)
 {
     if (sig > NSIG)
         return ERR(EINVAL);
+    int64_t v = (int64_t)pid;
+    struct proc *p = me()->proc;
+    if (p == NULL)
+        return ERR(EPERM);
     adaptive_acquire(&proc_lock);
-    struct proc *target = find_pid(pid);
-    if (target == NULL || target->state != PROC_LIVE) {
+    if (v > 0) {
+        struct proc *target = find_pid((uint64_t)v);
+        if (target == NULL || target->state != PROC_LIVE) {
+            adaptive_release(&proc_lock);
+            return ERR(ESRCH);
+        }
+        struct proc *wp = NULL;
+        bool wake = sig != 0 && post_signal(target, sig, &wp);
         adaptive_release(&proc_lock);
-        return ERR(ESRCH);
-    }
-    if (sig == 0) {                                  /* the probe: the group exists */
-        adaptive_release(&proc_lock);
+        finish_post(target, wake, wp);               /* a thread of it blocked in wait4 or vfork leaves */
         return 0;
     }
-    bool wake = post_signal(target, sig);
+    uint64_t n = 0;
+    if (v == -1) {
+        for (struct proc *q = all_procs; q != NULL; q = q->next_all) {
+            if (q->state != PROC_LIVE || q->pid == INIT_PID || q == p)
+                continue;
+            n++;
+            if (sig != 0) {
+                struct proc *wp = NULL;
+                bool wake = post_signal(q, sig, &wp);
+                finish_post(q, wake, wp);
+            }
+        }
+    } else {
+        n = send_pgrp_locked(v == 0 ? p->pgid : (uint64_t)-v, sig);
+    }
     adaptive_release(&proc_lock);
-    if (wake)
-        chan_wake(target);                           /* a thread of it blocked in wait4 or vfork leaves */
-    return 0;
+    return n == 0 ? ERR(ESRCH) : 0;
 }
 
 /* tkill(tid, sig) and tgkill(tgid, tid, sig): a signal to one thread,
@@ -674,6 +811,280 @@ uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig)
     if (tgid == 0 || tgid > (uint64_t)INT32_MAX)
         return ERR(EINVAL);
     return kill_thread(tgid, tid, sig);
+}
+
+/* --- Process groups and sessions (proc/INVARIANTS.md) --------------- */
+
+/* Under proc_lock: a live or zombie group with the pid, or NULL. */
+static struct proc *find_any(uint64_t pid)
+{
+    return find_pid(pid);                            /* the table holds both until a wait4 */
+}
+
+/* setpgid(pid, pgid): the caller (pid 0) or a child of the caller
+ * that has not exec'd joins process group pgid (0: its own pid),
+ * which must exist in its session unless it is its own; a session
+ * leader cannot move. ESRCH, EPERM, EACCES, EINVAL as on Linux. */
+uint64_t sys_setpgid(uint64_t pid, uint64_t pgid)
+{
+    struct proc *p = me()->proc;
+    if (p == NULL)
+        return ERR(EPERM);
+    if ((int64_t)pgid < 0)
+        return ERR(EINVAL);
+    adaptive_acquire(&proc_lock);
+    struct proc *target = pid == 0 ? p : find_pid(pid);
+    if (target == NULL || target->state != PROC_LIVE || (target != p && target->parent != p)) {
+        adaptive_release(&proc_lock);
+        return ERR(ESRCH);
+    }
+    if (pgid == 0)
+        pgid = target->pid;
+    uint64_t r = 0;
+    if (target != p && target->sid != p->sid)
+        r = ERR(EPERM);
+    else if (target != p && target->did_exec)
+        r = ERR(EACCES);
+    else if (target->sid == target->pid)
+        r = ERR(EPERM);                              /* a session leader stays in its group */
+    else if (pgid != target->pid) {
+        bool exists = false;
+        for (struct proc *q = all_procs; q != NULL && !exists; q = q->next_all)
+            exists = q->pgid == pgid && q->sid == target->sid;
+        if (!exists)
+            r = ERR(EPERM);
+    }
+    if (r == 0)
+        target->pgid = pgid;
+    adaptive_release(&proc_lock);
+    return r;
+}
+
+uint64_t sys_getpgid(uint64_t pid)
+{
+    struct proc *p = me()->proc;
+    if (p == NULL)
+        return 0;
+    adaptive_acquire(&proc_lock);
+    struct proc *target = pid == 0 ? p : find_any(pid);
+    uint64_t r = target != NULL ? target->pgid : ERR(ESRCH);
+    adaptive_release(&proc_lock);
+    return r;
+}
+
+uint64_t sys_getsid(uint64_t pid)
+{
+    struct proc *p = me()->proc;
+    if (p == NULL)
+        return 0;
+    adaptive_acquire(&proc_lock);
+    struct proc *target = pid == 0 ? p : find_any(pid);
+    uint64_t r = target != NULL ? target->sid : ERR(ESRCH);
+    adaptive_release(&proc_lock);
+    return r;
+}
+
+/* setsid: the caller, not a process group leader, starts a session
+ * and a process group of its own, both named by its pid, with no
+ * controlling terminal. EPERM when a group with its pid exists. */
+uint64_t sys_setsid(void)
+{
+    struct proc *p = me()->proc;
+    if (p == NULL)
+        return ERR(EPERM);
+    adaptive_acquire(&proc_lock);
+    for (struct proc *q = all_procs; q != NULL; q = q->next_all)
+        if (q->pgid == p->pid) {
+            adaptive_release(&proc_lock);
+            return ERR(EPERM);
+        }
+    p->pgid = p->sid = p->pid;
+    p->ctty = NULL;
+    adaptive_release(&proc_lock);
+    return p->pid;
+}
+
+/* --- Stopping and continuing (proc/signal.c calls these) ------------ */
+
+/* The current thread took stop signal sig by its default: the group
+ * stops, unless it is leaving or already stopped. Every thread is
+ * kicked out of its wait to park (proc_park_stopped); the parent is
+ * told. No lock held. */
+void proc_stop_group(struct proc *p, uint64_t sig)
+{
+    struct proc *wp = NULL;
+    adaptive_acquire(&proc_lock);
+    if (p->stopped == 0 && !group_leaving(p)) {
+        p->stopped = sig;
+        p->stop_report = W_STOPPED(sig);
+        kick_threads(p, 0);
+        notify_parent(p);
+        wp = p->parent;
+    }
+    adaptive_release(&proc_lock);
+    if (wp != NULL)
+        chan_wake(wp);
+}
+
+/* Block while the group is stopped: on its channel, which SIGCONT's
+ * sender and a fatal signal's wake; uninterruptibly, since the
+ * signals that would interrupt it are the ones waiting for the
+ * continue. The caller re-examines the group afterwards. */
+void proc_park_stopped(struct proc *p)
+{
+    for (;;) {
+        adaptive_acquire(&proc_lock);
+        bool go = p->stopped == 0 || group_leaving(p);
+        uint64_t seq = p->wake_seq;
+        adaptive_release(&proc_lock);
+        if (go)
+            return;
+        chan_block(p, seq, SLEEPQ_UNINTERRUPTIBLE);
+    }
+}
+
+bool proc_is_stopped(struct proc *p)
+{
+    return __atomic_load_n(&p->stopped, __ATOMIC_ACQUIRE) != 0;
+}
+
+/* --- The controlling terminal ------------------------------------------ */
+
+/* Under proc_lock: the terminal's session ends. SIGHUP and SIGCONT
+ * to the foreground group; every group of the session loses the
+ * terminal; the terminal is free for another session. */
+static void hangup_locked(struct tty *tty)
+{
+    if (tty->pgrp != 0) {
+        send_pgrp_locked(tty->pgrp, SIGHUP);
+        send_pgrp_locked(tty->pgrp, SIGCONT);
+    }
+    for (struct proc *q = all_procs; q != NULL; q = q->next_all)
+        if (q->ctty == tty)
+            q->ctty = NULL;
+    tty->session = 0;
+    tty->pgrp = 0;
+}
+
+/* Under proc_lock: is tty the caller's controlling terminal? */
+static bool is_ctty(struct proc *p, struct tty *tty)
+{
+    return p->ctty == tty && tty->session == p->sid;
+}
+
+uint64_t proc_tty_check(struct tty *tty, uint64_t sig)
+{
+    struct thread *t = me();
+    struct proc *p = t->proc;
+    if (p == NULL)
+        return 0;
+    adaptive_acquire(&proc_lock);
+    if (!is_ctty(p, tty) || tty->pgrp == p->pgid) {
+        adaptive_release(&proc_lock);
+        return 0;                                    /* not ours, or we are the foreground: go ahead */
+    }
+    uint64_t r;
+    if ((t->sigmask & SIGBIT(sig)) != 0 || proc_signal_ignored(p, sig)) {
+        r = sig == SIGTTIN ? ERR(EIO) : 0;           /* the signal would not stop us: a read is refused,
+                                                        a write or a change goes ahead, as on Linux */
+    } else {
+        send_pgrp_locked(p->pgid, sig);              /* the background group stops; the call restarts after */
+        r = ERR(ERESTARTSYS);
+    }
+    adaptive_release(&proc_lock);
+    return r;
+}
+
+uint64_t proc_tty_ioctl(struct tty *tty, uint64_t req, uint64_t arg, void *buf)
+{
+    struct proc *p = me()->proc;
+    if (p == NULL)
+        return ERR(ENOTTY);
+    uint32_t g = 0;
+    uint64_t r = 0;
+    if (req == TIOCSPGRP) {
+        r = proc_tty_check(tty, SIGTTOU);            /* a background caller is stopped first, as on Linux */
+        if (r == ERR(EIO))
+            return ERR(ENOTTY);
+        if (r != 0)
+            return r;
+        memcpy(&g, buf, sizeof g);
+    }
+    adaptive_acquire(&proc_lock);
+    switch (req) {
+    case TIOCGPGRP:
+        if (!is_ctty(p, tty)) {
+            r = ERR(ENOTTY);
+            break;
+        }
+        g = (uint32_t)tty->pgrp;
+        memcpy(buf, &g, sizeof g);
+        break;
+    case TIOCGSID:
+        if (!is_ctty(p, tty)) {
+            r = ERR(ENOTTY);
+            break;
+        }
+        g = (uint32_t)tty->session;
+        memcpy(buf, &g, sizeof g);
+        break;
+    case TIOCSPGRP: {
+        if (!is_ctty(p, tty)) {
+            r = ERR(ENOTTY);
+            break;
+        }
+        if ((int32_t)g < 0) {
+            r = ERR(EINVAL);
+            break;
+        }
+        bool exists = false, ours = false;
+        for (struct proc *q = all_procs; q != NULL && !ours; q = q->next_all)
+            if (q->pgid == g) {
+                exists = true;
+                ours = q->sid == p->sid;
+            }
+        if (!ours) {
+            r = exists ? ERR(EPERM) : ERR(ESRCH);    /* the group must be one of this session's */
+            break;
+        }
+        tty->pgrp = g;
+        break;
+    }
+    case TIOCSCTTY:
+        if (p->sid == p->pid && tty->session == p->sid)
+            break;                                   /* already ours */
+        if (p->sid != p->pid || p->ctty != NULL) {
+            r = ERR(EPERM);                          /* a session leader with no terminal yet */
+            break;
+        }
+        if (tty->session != 0) {
+            if (arg != 1) {
+                r = ERR(EPERM);                      /* another session's, unless told to steal it */
+                break;
+            }
+            for (struct proc *q = all_procs; q != NULL; q = q->next_all)
+                if (q->ctty == tty)
+                    q->ctty = NULL;
+        }
+        tty->session = p->sid;
+        tty->pgrp = p->pgid;
+        p->ctty = tty;
+        break;
+    case TIOCNOTTY:
+        if (p->ctty != tty) {
+            r = ERR(ENOTTY);
+            break;
+        }
+        if (p->sid == p->pid)
+            hangup_locked(tty);                      /* the leader gives it up: the session's is over */
+        else
+            p->ctty = NULL;
+        break;
+    default:
+        r = ERR(ENOTTY);
+    }
+    adaptive_release(&proc_lock);
+    return r;
 }
 
 /* --- init ----------------------------------------------------------- */

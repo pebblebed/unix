@@ -4,10 +4,12 @@
 # (tools/musl-build.sh) into user/bin/busybox: the shell of item 14
 # (PLAN.md) and the applets its session uses, from allnoconfig plus
 # the list below, so the binary carries nothing the kernel has not
-# been asked for. ash is /bin/sh; no job control (process groups are
-# owed) and no line editing (the terminal's canonical mode edits);
-# external commands are exec'd by path (the archive's hard links,
-# user/initramfs.manifest), not run as applets in-process.
+# been asked for. ash is /bin/sh with job control (item 15: fg, bg,
+# jobs, kill, ^C and ^Z to the foreground group, once the shell has
+# a controlling terminal: `setsid -c sh`) and no line editing (the
+# terminal's canonical mode edits); external commands are exec'd by
+# path (the archive's hard links, user/initramfs.manifest), not run
+# as applets in-process.
 # Usage: tools/busybox-build.sh [srcdir] [musl prefix] [output]
 set -eu
 src=${1:-$HOME/src/busybox}
@@ -49,7 +51,7 @@ for opt in \
     'CONFIG_ASH_ALIAS=y' \
     'CONFIG_ASH_EXPAND_PRMT=y' \
     'CONFIG_ASH_RANDOM_SUPPORT=y' \
-    'CONFIG_ASH_JOB_CONTROL=n' \
+    'CONFIG_ASH_JOB_CONTROL=y' \
     'CONFIG_ASH_IDLE_TIMEOUT=n' \
     'CONFIG_ASH_MAIL=n' \
     'CONFIG_SH_IS_ASH=y' \
@@ -99,6 +101,8 @@ for opt in \
     'CONFIG_CMP=y' \
     'CONFIG_TEE=y' \
     'CONFIG_MKDIR=y' \
+    'CONFIG_KILL=y' \
+    'CONFIG_SETSID=y' \
     'CONFIG_PIE=n' \
     'CONFIG_EXTRA_CFLAGS="-fno-pie"' \
     'CONFIG_EXTRA_LDFLAGS="-no-pie"'

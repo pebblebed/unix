@@ -21,6 +21,7 @@ struct space;
 struct fdtable;
 struct fscontext;
 struct trap_frame;
+struct tty;
 
 /* The user half beyond the image (proc/exec.c, proc/sys.c): a guard
  * page at the top, the stack of EXEC_STACK_PAGES below it, another
@@ -51,6 +52,19 @@ struct proc {
     uint64_t group_exit_code;
     uint64_t exec_pending;          /* an exec is waiting for the other threads to leave */
     uint64_t vfork_done;            /* this group has exec'd or exited since its vfork */
+    /* Job control (proc/INVARIANTS.md, "Groups and sessions"), under
+     * proc_lock: the process group and the session the group is in
+     * (init's are 0, as on Linux, until it calls setsid), its
+     * controlling terminal or NULL, whether it has exec'd (setpgid
+     * refuses a child that has), the signal it is stopped by (0:
+     * running) and the stop or continue wait4 has not yet reported
+     * (W_STOPPED(sig) or W_CONTINUED, 0 none). */
+    uint64_t pgid;
+    uint64_t sid;
+    struct tty *ctty;
+    uint64_t did_exec;
+    uint64_t stopped;
+    uint64_t stop_report;
     struct thread *threads;         /* the group's live threads, through thread->group_next, under proc_lock */
     struct space *space;            /* the group's address space: one reference */
     struct proc *parent;            /* NULL for init, and for a group whose parent is gone */
@@ -146,15 +160,43 @@ bool proc_signal_ignored(struct proc *p, uint64_t sig);
 
 /* Send sig to group p, as kill does (dropped if ignored, fatal at
  * once for SIGKILL, pending otherwise, a thread kicked out of its
- * wait); no lock held. The current thread's group is me_proc(). */
+ * wait; a stop signal stops the group when taken, SIGCONT continues
+ * it as it is sent); no lock held. The current thread's group is
+ * me_proc(). */
 void proc_send(struct proc *p, uint64_t sig);
 struct proc *me_proc(void);
-/* The same to the live group with the pid given; nothing if none
- * (the terminal's interrupt character, devices/tty/tty.c). */
-void proc_send_pid(uint64_t pid, uint64_t sig);
+/* The same to every live group of the process group pgid; nothing
+ * if none (the terminal's interrupt character, devices/tty/tty.c). */
+void proc_send_pgrp(uint64_t pgid, uint64_t sig);
+
+/* The terminal's side of job control (devices/tty/tty.c calls these
+ * with no tty lock held; proc_lock inside). proc_tty_check: the
+ * caller is about to read (sig SIGTTIN) or write (SIGTTOU) tty, or
+ * change it: 0 when it may (tty is not its controlling terminal, or
+ * its group is the foreground group); ERR(EIO) when it is in the
+ * background and would not see the signal (ignored or blocked);
+ * else the signal is sent to its group and ERR(ERESTARTSYS) is
+ * returned, so the call restarts once the group is continued.
+ * proc_tty_ioctl: TIOCGPGRP, TIOCSPGRP, TIOCGSID, TIOCSCTTY and
+ * TIOCNOTTY on tty, over the four-byte word at buf where the request
+ * has one; the result, or ERR(ENOTTY) for a request that is not one
+ * of these. proc_tty_hangup: the terminal's
+ * session ends (its leader exits, or TIOCNOTTY by the leader): the
+ * foreground group gets SIGHUP and SIGCONT, and every group of the
+ * session loses its controlling terminal. */
+uint64_t proc_tty_check(struct tty *tty, uint64_t sig);
+uint64_t proc_tty_ioctl(struct tty *tty, uint64_t req, uint64_t arg, void *buf);
 
 /* Wake the threads blocked on p's wait channel. */
 void proc_wake(struct proc *p);
+
+/* Stopping (proc/signal.c's side): the current thread took stop
+ * signal sig by default, so its group p stops; a thread of a stopped
+ * group parks here at its return to ring 3 until the group is
+ * continued or leaving; whether p is stopped now. */
+void proc_stop_group(struct proc *p, uint64_t sig);
+void proc_park_stopped(struct proc *p);
+bool proc_is_stopped(struct proc *p);
 
 /* The current thread leaves its group with the status an exit gave,
  * or the group's status if the group is exiting. The last thread out

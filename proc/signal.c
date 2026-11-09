@@ -23,10 +23,23 @@
  * is delivered on the fault's own frame, else the group dies.
  *
  * A thread blocked in the kernel is not interrupted by a handler's
- * signal except in the waits that ask (wait4 and nanosleep look for
- * one with proc_signal_ready and return EINTR); SA_RESTART restarts
- * nothing yet. SIGKILL cannot be caught, blocked or ignored and is
- * fatal as soon as it is sent. */
+ * signal except in the waits that ask (wait4, nanosleep, the
+ * terminal's and the pipes' reads look for one with
+ * proc_signal_ready or are kicked, and return EINTR or ERESTARTSYS).
+ * A call that returned ERESTARTSYS is restarted at the return to
+ * ring 3 (the frame's rip back to the syscall instruction, rax the
+ * number the entry glue kept in thread->sys_nr) unless a handler is
+ * entered without SA_RESTART, when it returns EINTR; one that
+ * returned ERESTARTNOHAND (pause, rt_sigsuspend, poll) is restarted
+ * unless a handler is entered. SIGKILL cannot be caught, blocked or
+ * ignored and is fatal as soon as it is sent.
+ *
+ * Stop and continue. SIGSTOP, SIGTSTP, SIGTTIN and SIGTTOU taken by
+ * default stop the group (proc_stop_group): every thread parks at its
+ * return to ring 3 (proc_park_stopped) until SIGCONT, which
+ * continues the group as it is sent (proc/proc.c, post_signal) and
+ * is then delivered to its handler if it has one, dropped
+ * otherwise. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -36,6 +49,7 @@
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
 #include "scheduler/ccb.h"
+#include "scheduler/sleepq.h"
 #include "concurrency/adaptive.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/trap.h"
@@ -52,7 +66,12 @@ static struct thread *me(void) { return this_ccb()->current; }
 
 static bool default_ignored(uint64_t sig)
 {
-    return sig == SIGCHLD || sig == SIGURG || sig == SIGWINCH;
+    return sig == SIGCHLD || sig == SIGURG || sig == SIGWINCH || sig == SIGCONT;
+}
+
+static bool default_stops(uint64_t sig)
+{
+    return sig == SIGSTOP || sig == SIGTSTP || sig == SIGTTIN || sig == SIGTTOU;
 }
 
 /* Whether a signal sent now would do nothing: proc_lock held. */
@@ -95,8 +114,11 @@ static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, 
                           int32_t code, uint64_t addr, uint64_t error, uint64_t trapno)
 {
     bool active = t->alt_size != 0 && f->rsp > t->alt_sp && f->rsp <= t->alt_sp + t->alt_size;
+    uint64_t oldmask = t->restore_sigmask ? t->saved_sigmask : t->sigmask;   /* rt_sigsuspend's is restored
+                                                                              when the handler returns */
+    t->restore_sigmask = 0;
     struct signal_delivery d = {
-        .sig = sig, .handler = a->handler, .restorer = a->restorer, .oldmask = t->sigmask,
+        .sig = sig, .handler = a->handler, .restorer = a->restorer, .oldmask = oldmask,
         .code = code, .addr = addr, .error = error, .trapno = trapno,
         .on_alt = (a->flags & SA_ONSTACK) != 0 && t->alt_size != 0 && !active,
         .alt_sp = t->alt_sp, .alt_size = t->alt_size, .alt_active = active,
@@ -106,6 +128,47 @@ static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, 
     uint64_t add = a->mask | ((a->flags & SA_NODEFER) ? 0 : SIGBIT(sig));
     t->sigmask = (t->sigmask | add) & ~UNBLOCKABLE;
     return true;
+}
+
+/* The call in progress, if the frame is a system call's return and
+ * the primitive asked for a restart: a handler is about to run (the
+ * call returns EINTR, or restarts after the handler when the
+ * disposition says SA_RESTART and the code allows it), or no handler
+ * is (the call restarts). A restart puts the number back in rax and
+ * rip back on the two-byte syscall instruction; the frame pushed for
+ * the handler then carries the restart. */
+static void restart_call(struct thread *t, struct trap_frame *f)
+{
+    f->rax = t->sys_nr - 1;
+    f->rip -= 2;
+}
+
+static void syscall_interrupted(struct thread *t, struct trap_frame *f, bool sa_restart)
+{
+    if (t->sys_nr == 0)
+        return;
+    if (f->rax == ERR(ERESTARTSYS)) {
+        if (sa_restart)
+            restart_call(t, f);
+        else
+            f->rax = ERR(EINTR);
+    } else if (f->rax == ERR(ERESTARTNOHAND)) {
+        f->rax = ERR(EINTR);
+    }
+    t->sys_nr = 0;
+}
+
+static void syscall_no_handler(struct thread *t, struct trap_frame *f)
+{
+    if (t->sys_nr == 0)
+        return;
+    if (f->rax == ERR(ERESTARTSYS) || f->rax == ERR(ERESTARTNOHAND))
+        restart_call(t, f);
+    if (t->restore_sigmask) {                        /* rt_sigsuspend ends with its mask back */
+        t->sigmask = t->saved_sigmask;
+        t->restore_sigmask = 0;
+    }
+    t->sys_nr = 0;
 }
 
 /* Take one deliverable signal of the group for thread t. */
@@ -132,9 +195,13 @@ static void take_one(struct thread *t, struct proc *p, struct trap_frame *f)
         p->sig[sig - 1].handler = SIG_DFL;
     adaptive_release(&proc_lock);
     if (a.handler == SIG_DFL) {
-        make_fatal(p, sig);
+        if (default_stops(sig))
+            proc_stop_group(p, sig);                 /* the caller parks */
+        else
+            make_fatal(p, sig);
         return;
     }
+    syscall_interrupted(t, f, (a.flags & SA_RESTART) != 0);
     if (!enter_handler(t, f, sig, &a, SI_USER, 0, 0, 0))
         make_fatal(p, SIGSEGV);
 }
@@ -150,14 +217,21 @@ void proc_return_to_user(struct trap_frame *f)
             intr_set(true);                          /* the thread's own context: it may take locks */
             proc_thread_exit(0);
         }
+        if (proc_is_stopped(p)) {
+            intr_set(true);
+            proc_park_stopped(p);                    /* until SIGCONT or a fatal signal */
+            intr_disable();
+            continue;
+        }
         if (((__atomic_load_n(&p->sigpending, __ATOMIC_ACQUIRE) |
               __atomic_load_n(&t->sigpending, __ATOMIC_ACQUIRE)) & ~t->sigmask) == 0)
-            return;
+            break;
         intr_set(true);
         take_one(t, p, f);
         intr_disable();                              /* back to the entry code's state; the caller reads
                                                         the CPU again: the thread may have moved */
     }
+    syscall_no_handler(t, f);                        /* a call left wanting a restart gets one */
 }
 
 bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t trapno, struct trap_frame *f)
@@ -235,6 +309,7 @@ uint64_t sys_rt_sigreturn(void)
     if (!signal_frame_restore(f, t->exec->scratch, &mask))
         return sys_sigreturn_fail();
     t->sigmask = mask & ~UNBLOCKABLE;
+    t->sys_nr = 0;                                   /* the restored rax is the context's, never a restart */
     return f->rax;                                   /* the dispatcher's result goes to rax: the context's */
 }
 
@@ -244,4 +319,41 @@ uint64_t sys_sigreturn_fail(void)
     if (p != NULL)
         make_fatal(p, SIGSEGV);                      /* taken at this return to ring 3 */
     return 0;
+}
+
+/* --- pause and rt_sigsuspend ------------------------------------------ */
+
+/* Wait on a channel of this thread's own until a signal ends it;
+ * the call restarts unless a handler ran (ERESTARTNOHAND), so a
+ * signal that is dropped leaves the thread waiting, as on Linux. */
+static uint64_t wait_for_signal(void)
+{
+    struct wchan c = { (uint64_t)me(), 4 };
+    for (;;) {
+        if (proc_signal_ready())
+            return ERR(ERESTARTNOHAND);
+        if (sleepq_wait(c, NULL, 0, 0, 0) == SLEEPQ_INTR)
+            return ERR(ERESTARTNOHAND);
+    }
+}
+
+uint64_t sys_pause(void)
+{
+    return wait_for_signal();
+}
+
+/* rt_sigsuspend(set, size): the mask is set for the wait, kept in
+ * saved_sigmask for the handler's frame (its oldmask) and for the
+ * return, when the handler has run or the call restarts. */
+uint64_t sys_rt_sigsuspend(uint64_t setsize)
+{
+    struct thread *t = me();
+    if (setsize != SIGSET_LEN)
+        return ERR(EINVAL);
+    uint64_t set;
+    memcpy(&set, t->exec->scratch, sizeof set);
+    t->saved_sigmask = t->sigmask;
+    t->restore_sigmask = 1;
+    t->sigmask = set & ~UNBLOCKABLE;
+    return wait_for_signal();
 }

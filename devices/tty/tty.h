@@ -40,7 +40,11 @@ struct tty {
                                            lock by every wake (devices/tty/tty.c) */
     struct ktermios tio;
     struct kwinsize ws;
-    uint64_t pgrp;                      /* the foreground group's pid (TIOCSPGRP); 0 none */
+    uint64_t pgrp;                      /* the foreground process group (TIOCSPGRP) and the session
+                                           the terminal is the controlling terminal of; 0 none. Both
+                                           under proc_lock, not the tty lock (proc/proc.c owns job
+                                           control); read as one word by the discipline */
+    uint64_t session;
 };
 
 /* The console's terminal, made at boot over the console multiplexer. */
@@ -84,6 +88,7 @@ uint64_t tty_ioctl_len(uint64_t req);
 #define ECHOK   0000040
 #define ECHONL  0000100
 #define NOFLSH  0000200
+#define TOSTOP  0000400
 #define ECHOCTL 0001000
 #define ECHOKE  0004000
 #define IEXTEN  0100000
@@ -94,14 +99,18 @@ uint64_t tty_ioctl_len(uint64_t req);
 #define VEOF 4
 #define VTIME 5
 #define VMIN 6
+#define VSUSP 10
 #define VEOL 11
 #define TCGETS     0x5401
 #define TCSETS     0x5402
 #define TCSETSW    0x5403
 #define TCSETSF    0x5404
 #define TCFLSH     0x540B
+#define TIOCSCTTY  0x540E
 #define TIOCGPGRP  0x540F
 #define TIOCSPGRP  0x5410
 #define TIOCGWINSZ 0x5413
 #define TIOCSWINSZ 0x5414
 #define FIONREAD   0x541B
+#define TIOCNOTTY  0x5422
+#define TIOCGSID   0x5429

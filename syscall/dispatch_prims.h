@@ -113,6 +113,10 @@ uint64_t sys_arch_prctl_get_fs(void);
  * from the scratch area, returning the restored rax; and the failure:
  * the group gets SIGSEGV. */
 uint64_t sys_sigaltstack(bool has_new, bool has_old);
+/* pause, and rt_sigsuspend with its set in the scratch area: both
+ * return ERESTARTNOHAND, so the call restarts unless a handler ran. */
+uint64_t sys_pause(void);
+uint64_t sys_rt_sigsuspend(uint64_t setsize);
 uint64_t sys_sigreturn_sp(void);
 uint64_t sys_sigreturn_fpstate(void);
 uint64_t copy_in_fpu(uint64_t w);
@@ -124,6 +128,11 @@ uint64_t sys_sigreturn_fail(void);
  * the dispatcher: NULL, or four bytes inside the user half), the
  * robust list (kept, never read), the ids, a yield, the no-ops. */
 uint64_t sys_arch_prctl(uint64_t code, uint64_t addr);
+/* Process groups and sessions (proc/proc.c). */
+uint64_t sys_setpgid(uint64_t pid, uint64_t pgid);
+uint64_t sys_getpgid(uint64_t pid);
+uint64_t sys_setsid(void);
+uint64_t sys_getsid(uint64_t pid);
 uint64_t sys_set_tid_address(uint64_t p);
 uint64_t sys_set_robust_list(uint64_t head, uint64_t len);
 uint64_t sys_brk(uint64_t addr);

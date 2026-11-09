@@ -11,6 +11,7 @@ file bin/t_musl 755 user/bin/t_musl.elf
 file bin/t_thread 755 user/bin/t_thread.elf
 file bin/t_file 755 user/bin/t_file.elf
 file bin/t_tty 755 user/bin/t_tty.elf
+file bin/t_job 755 user/bin/t_job.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)
@@ -45,6 +46,8 @@ link bin/xargs bin/busybox
 link bin/cmp bin/busybox
 link bin/tee bin/busybox
 link bin/mkdir bin/busybox
+link bin/kill bin/busybox
+link bin/setsid bin/busybox
 dir  dev 755
 chr  dev/console 600 5 1
 chr  dev/tty 666 5 0

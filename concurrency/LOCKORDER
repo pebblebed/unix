@@ -83,13 +83,17 @@ SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
 once bound in arch/x86_64/INVARIANTS.md.
 
   devices    1     adaptive TTY_MAX   tty   one terminal's input queue,
-                                            lines, settings and
-                                            foreground group
-                                            (devices/tty/tty.c); takes
-                                            console under it for the
-                                            echo and nothing else; a
-                                            reader sleeps and the
-                                            interrupt thread wakes
+                                            lines and settings
+                                            (devices/tty/tty.c; its
+                                            foreground group and
+                                            session words are proc's);
+                                            takes console under it for
+                                            the echo and nothing else
+                                            (a signal the discipline
+                                            decides on is sent after
+                                            the release, proc ranking
+                                            above); a reader sleeps and
+                                            the interrupt thread wakes
                                             after its release; taken by
                                             the serial interrupt thread
                                             and by readers, never by a
@@ -98,14 +102,20 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             but its wait channel: the
                                             tree, the states, the
                                             counts, the flags
-                                            (proc/proc.c, proc_lock);
-                                            takes a sleepq lock under
-                                            it only through sleepq_kick
-                                            (a signal's sender ending a
-                                            thread's wait), never held
-                                            across a block; a group's
-                                            wait channel is a sleepq
-                                            lock taken after its release
+                                            (proc/proc.c, proc_lock),
+                                            and the terminals'
+                                            foreground-group and
+                                            session words; takes a
+                                            sleepq lock under it through
+                                            sleepq_kick (a signal's
+                                            sender ending a thread's
+                                            wait) and through a group's
+                                            channel wake when the
+                                            targets are a set (a
+                                            process group, a hangup);
+                                            never held across a block;
+                                            a single target's channel
+                                            is woken after its release
   proc       1     adaptive MM_MAX    mm    one thread group's user-half
                                             bookkeeping (proc/sys.c,
                                             struct proc::mm_lock, one

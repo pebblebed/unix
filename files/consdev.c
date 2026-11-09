@@ -4,11 +4,17 @@
  * (devices/tty/tty.c): read through the line discipline, blocking;
  * write to the console multiplexer; ioctl on the termios, the window
  * size and the foreground group (files/INVARIANTS.md, "file_ops").
- * Trusted C. */
+ * /dev/tty is the caller's controlling terminal, so it opens only
+ * when the console is that (ENXIO otherwise). /dev/console does not
+ * become a controlling terminal by being opened, as on Linux (it is
+ * not a real terminal but a redirector): a session leader takes it
+ * with the TIOCSCTTY ioctl (proc/proc.c), which busybox's setsid -c
+ * and cttyhack do. Trusted C. */
 #include <stddef.h>
 #include "files/vfs.h"
 #include "syscall/syscall.h"
 #include "devices/tty/tty.h"
+#include "proc/proc.h"
 
 #define CONSOLE_MAJOR 5
 
@@ -44,7 +50,11 @@ static uint64_t cons_poll(struct file *f)
 static uint64_t cons_open(struct file *f)
 {
     uint64_t minor = vnode_minor(f->v);
-    return minor == 0 || minor == 1 ? 0 : ERR(ENXIO);
+    if (minor == 0) {
+        struct proc *p = me_proc();
+        return p != NULL && p->ctty == &console_tty ? 0 : ERR(ENXIO);
+    }
+    return minor == 1 ? 0 : ERR(ENXIO);
 }
 
 static const struct file_ops cons_ops = {

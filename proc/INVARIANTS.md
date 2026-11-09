@@ -35,6 +35,19 @@ exec: replace the calling thread's address space with one built from an
 executable file, by a binfmt handler. The set of handlers (ELF, a.out,
 shebang, and so on) is open, and each is chosen by inspecting the file.
 
+Process group: a set of thread groups named by a pid (pgid), the
+unit a shell's job is and a terminal signals; a group joins one by
+setpgid and a fork inherits its parent's. Session: a set of process
+groups named by the pid of its leader, the group that called setsid;
+a session has at most one controlling terminal and a terminal at
+most one session. Foreground group: the one process group of a
+terminal's session that may read it; the others are the background,
+and a background group that reads is stopped by SIGTTIN.
+
+Stopped: a thread group that took a stop signal (SIGSTOP, SIGTSTP,
+SIGTTIN, SIGTTOU) by default. None of its threads runs in user mode
+until SIGCONT; its parent learns of both by SIGCHLD and by wait4.
+
 
 What exists (PLAN.md, item 11). proc.c: the group (`struct proc`:
 pid, state, the live-thread count, the parent and children, the
@@ -77,7 +90,22 @@ last thread out, the close-on-exec descriptors closed by exec, and
 init's made by the kernel with the console on 0, 1 and 2. The
 credentials do not exist yet: their flag is accepted and ignored.
 A signal is a number with its default action, which is fatal for
-every signal but SIGCHLD, SIGURG and SIGWINCH.
+every signal but SIGCHLD, SIGURG, SIGWINCH and SIGCONT (ignored) and
+the four stop signals (the group stops).
+Job control (item 15): the pgid, sid and controlling terminal of a
+group and the terminal's foreground-group and session words, all
+under proc_lock; setpgid, getpgid, setsid, getsid; kill and wait4 by
+process group; wait4's WUNTRACED and WCONTINUED reports; the stop
+signals and SIGCONT (post_signal, proc_stop_group,
+proc_park_stopped); the terminal's questions answered here
+(proc_tty_check, proc_tty_ioctl): whether a caller may read or
+change the terminal, TIOCGPGRP, TIOCSPGRP, TIOCGSID, TIOCSCTTY (a
+session leader takes the terminal; /dev/console is not taken by
+being opened, as on Linux), TIOCNOTTY, and the hangup at the
+leader's exit; a system call interrupted by a
+signal restarted or failed with EINTR at the return to ring 3 as the
+handler's SA_RESTART says (ERESTARTSYS, ERESTARTNOHAND; signal.c);
+pause and rt_sigsuspend.
 signal.c (item 12): a signal sent to a group is a bit of
 its pending set until a thread of the group that does not block it
 returns to ring 3 and takes it: dropped if ignored, made the fatal
@@ -155,3 +183,29 @@ the group, which are terminated before the switch.
 vfork suspends the caller until the child's address space is no longer
 the caller's. The caller cannot run while the child can modify its
 memory.
+
+Groups and sessions. Every thread group is in exactly one process
+group and one session, which a fork copies and an exec keeps; a
+session leader never changes its process group; a terminal is the
+controlling terminal of at most one session at a time, and every
+group that names it as its controlling terminal is in that session
+(the leader's exit and TIOCNOTTY clear every such name together with
+the terminal's session word, under proc_lock). The terminal's
+foreground group, when set, is a process group of its session.
+
+Stopped groups do not run in user mode. Once a stop signal has been
+taken by default, every thread of the group parks at its next return
+to ring 3 (and a thread in an interruptible wait is kicked there)
+until the group's `stopped` word is cleared, which only SIGCONT's
+sender or the group's leaving does; a thread of a stopped group that
+is in user mode when the stop is taken parks at its next entry, at
+the latest the next tick. A stop and a continue are each reported to
+wait4 once.
+
+A call interrupted by a signal is restarted or fails, never both.
+A primitive that returns ERESTARTSYS or ERESTARTNOHAND has done
+nothing the caller can observe (no bytes moved, no child reaped);
+the return to ring 3 either re-executes the instruction with the
+original number (the handler's frame, if one is pushed, carries that
+return) or returns EINTR, and clears the kept number, so an
+interrupt's return or rt_sigreturn never restarts anything.

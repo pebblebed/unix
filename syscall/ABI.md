@@ -149,12 +149,23 @@ bodies):
                        TCSETSF flushes the input), TIOCGWINSZ and
                        TIOCSWINSZ (zero rows and columns, as the
                        reference kernel's serial console answers),
-                       TIOCGPGRP and TIOCSPGRP (a stored pid; no
-                       process groups yet), FIONREAD, TCFLSH;
-                       any other request ENOTTY; ENOTTY on a file
-                       that is not a terminal, EBADF otherwise. A
-                       request's structure is copied in and back
-                       out whole whichever way it moves
+                       TIOCGPGRP, TIOCSPGRP and TIOCGSID (the
+                       foreground process group and the session, for
+                       a caller whose controlling terminal it is,
+                       else ENOTTY; TIOCSPGRP wants a group of the
+                       caller's session, else EPERM, or ESRCH for
+                       none, and stops a background caller with
+                       SIGTTOU first unless it ignores or blocks it),
+                       TIOCSCTTY (a session leader without a terminal
+                       takes it; arg 1 steals it from another
+                       session) and TIOCNOTTY (gives it up; a leader's
+                       hangs the session up), FIONREAD, TCFLSH;
+                       TCSETS and its forms and TCFLSH from a
+                       background caller stop it with SIGTTOU; any
+                       other request ENOTTY; ENOTTY on a file that is
+                       not a terminal, EBADF otherwise. A request's
+                       structure is copied in and back out whole
+                       whichever way it moves
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
                        iovecs, else EINVAL;
                        the count written so far on a fault
@@ -188,15 +199,26 @@ bodies):
                        the dispositions (SIG_IGN kept), the FS base
                        and the tid word, keeps the mask
     exit          60
-    wait4         61   pid > 0 or -1; WNOHANG; rusage ignored; the
-                       status word is Linux's (exit code << 8, or the
-                       signal number); EINTR when a signal is to be
-                       taken
-    kill          62   pid > 0 only; the signal is pending for the
-                       group unless ignored as it is sent (SIG_IGN,
-                       or SIG_DFL for SIGCHLD, SIGURG, SIGWINCH);
-                       SIGKILL is fatal at once; 0 is a probe; si_pid
-                       and si_uid read 0 in the handler
+    wait4         61   pid > 0 a child, -1 any, 0 the caller's
+                       process group, < -1 the group -pid; WNOHANG,
+                       WUNTRACED (a child stopped since the last
+                       report, once) and WCONTINUED (continued, once);
+                       __WALL, __WCLONE and __WNOTHREAD accepted;
+                       rusage ignored; the status word is Linux's
+                       (exit code << 8, the signal number, stop
+                       signal << 8 | 0x7f, 0xffff); a signal to take
+                       restarts the wait or returns EINTR, as its
+                       handler's SA_RESTART says
+    kill          62   pid > 0 a group, 0 the caller's process group,
+                       -1 every group but init and the caller's, < -1
+                       the process group -pid (ESRCH when none); the
+                       signal is pending for each unless ignored as
+                       it is sent (SIG_IGN, or SIG_DFL for SIGCHLD,
+                       SIGURG, SIGWINCH, SIGCONT); SIGKILL is fatal at
+                       once; SIGCONT continues a stopped group as it
+                       is sent and cancels pending stop signals, and
+                       a stop signal cancels a pending SIGCONT; 0 is a
+                       probe; si_pid and si_uid read 0 in the handler
     uname         63   Punix, punix, 6.12.0-punix, x86_64 (the
                        differential programs print only whether
                        sysname is Linux or Punix)
@@ -205,6 +227,26 @@ bodies):
     geteuid      107   0
     getegid      108   0
     getppid      110   0 for init and for an orphan
+    pause         34   until a handled signal: EINTR; a signal that
+                       is dropped or stops the process leaves it
+                       waiting (the call restarts)
+    setpgid      109   the caller or a child that has not exec'd (else
+                       ESRCH, EACCES) joins a process group of its
+                       session that exists or is its own pid (else
+                       EPERM); a session leader may not move (EPERM);
+                       a negative group EINVAL
+    getpgrp      111   the caller's process group (init's is 0 until
+                       it calls setsid, as on Linux)
+    setsid       112   a new session and process group named by the
+                       caller's pid, no controlling terminal; EPERM
+                       for a process group leader
+    getpgid      121   pid 0 the caller's, else that group's (a
+                       zombie's still); ESRCH
+    getsid       124   the same for the session
+    rt_sigsuspend 130  the mask for the wait, the old one restored
+                       when the handler has run (its frame carries
+                       it) and after; EINTR; a dropped signal leaves
+                       it waiting
     sigaltstack  131   per thread; SS_DISABLE, or a stack of at least
                        MINSIGSTKSZ inside the user half (ENOMEM,
                        EFAULT); other flags EINVAL; EPERM while on it;
@@ -289,9 +331,35 @@ to the faulting thread's handler at once when there is one and it is
 not blocked, and is fatal otherwise. A child's exit sends SIGCHLD to
 a parent that handles it. A signal sent to one thread (tkill,
 tgkill) is taken by that thread, before any of the group's. A
-thread in wait4, nanosleep, clock_nanosleep or FUTEX_WAIT that does
-not block the signal is woken and returns EINTR (vfork's and exec's
-waits are not interruptible, as on Linux). Not yet: stop and
-continue signals (every default that would stop is fatal), the
-sender's si_pid and si_uid, queued real-time signals, syscall
-restart.
+thread in wait4, nanosleep, clock_nanosleep, FUTEX_WAIT, poll, pause,
+rt_sigsuspend, a read of the terminal or a read or write of a pipe
+that does not block the signal is woken (vfork's and exec's waits
+are not interruptible, as on Linux). Restart: wait4, the terminal's
+read and the pipe's read and write return EINTR when the handler was
+installed without SA_RESTART and are restarted after it otherwise,
+and are restarted when no handler runs (the signal stopped the
+process, or was dropped); poll, pause and rt_sigsuspend return EINTR
+after a handler and are restarted otherwise (poll with its whole
+timeout again); nanosleep, clock_nanosleep and FUTEX_WAIT return
+EINTR either way. Stop and continue: SIGSTOP, SIGTSTP, SIGTTIN and
+SIGTTOU by default stop the process (every thread parks at its next
+return to user mode, so one spinning in user mode stops within a
+tick), its parent getting SIGCHLD and a wait4 with WUNTRACED the
+report; SIGCONT continues it as it is sent, whatever its disposition
+(then is delivered to a handler if there is one), the parent getting
+SIGCHLD and a WCONTINUED report. Job control: a process is in a
+process group and a session (setsid, setpgid), copied by fork and
+kept by exec; the console is the controlling terminal of the session
+whose leader opened /dev/console without O_NOCTTY first, or asked
+for it with TIOCSCTTY; its interrupt, quit and suspend characters
+send SIGINT, SIGQUIT and SIGTSTP to the foreground group; a read of
+it from another group of its session stops that group with SIGTTIN
+(EIO when the signal is blocked or ignored), as do a write with
+TOSTOP, TIOCSPGRP, TCSETS and TCFLSH with SIGTTOU (allowed when it
+is blocked or ignored); the leader's exit
+sends SIGHUP and SIGCONT to the foreground group and frees the
+terminal. Not yet: SA_NOCLDSTOP, orphaned process groups (a stop
+signal to one is not refused, and a group left orphaned with stopped
+members gets no SIGHUP), the sender's si_pid and si_uid, queued
+real-time signals, a restarted nanosleep or poll resuming its
+remaining time.

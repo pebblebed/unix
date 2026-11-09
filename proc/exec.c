@@ -409,6 +409,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     p->mmap_pages = 0;
     p->nreserve = 0;
     adaptive_acquire(&proc_lock);                    /* dispositions back to the default, SIG_IGN kept */
+    p->did_exec = 1;                                 /* setpgid on this group is its own affair now */
     for (unsigned i = 0; i < NSIG; i++) {
         if (p->sig[i].handler != SIG_IGN)
             p->sig[i].handler = SIG_DFL;

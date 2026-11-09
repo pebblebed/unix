@@ -617,6 +617,21 @@ Build and boot
 - A program that needs a system call the kernel lacks says which:
   the dispatcher's ENOSYS arm prints the number once (sys_enosys),
   which is how busybox's `read` was found to want poll.
+- The reference kernel's pid 1 is in process group 0 and session 0
+  (it inherits the kernel's own), so it is not a session leader and
+  the console is nobody's controlling terminal: a shell run as init
+  says "can't access tty; job control turned off" on both kernels.
+  Job control wants `setsid -c sh` (busybox's setsid takes the
+  terminal with TIOCSCTTY); the differential session does that for
+  its job-control part (user/jobs.session).
+- A differential program computes every fact of a line before the
+  printf: C does not fix the order a call's arguments are evaluated
+  in, so `printf("%d %d", setsid(), errno == EPERM)` compares
+  different things on different compilers, or on the same one.
+- A terminal sends its signals after releasing its lock: proc_lock
+  ranks above tty (concurrency/LOCKORDER), and the discipline once
+  called proc under the tty lock. The check for a background read is
+  asked before the tty lock for the same reason.
 - QEMU puts a multiboot module (the initramfs, `-initrd`) right after
   the kernel image, so the module cuts the usable region the bump
   allocator used to carve the frame table from down to one page;

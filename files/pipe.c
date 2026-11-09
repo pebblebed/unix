@@ -93,7 +93,7 @@ static uint64_t pipe_read(struct file *f, void *buf, uint64_t n)
         uint64_t seq = p->rseq;
         adaptive_release(&p->lock);
         if (sleepq_wait(rchan(p), &p->rseq, seq, 0, 0) == SLEEPQ_INTR)
-            return ERR(EINTR);
+            return ERR(ERESTARTSYS);                 /* EINTR, or a restart after the handler (SA_RESTART) */
     }
 }
 
@@ -128,7 +128,7 @@ static uint64_t pipe_write(struct file *f, const void *buf, uint64_t n)
         uint64_t seq = p->wseq;
         adaptive_release(&p->lock);
         if (sleepq_wait(wchan(p), &p->wseq, seq, 0, 0) == SLEEPQ_INTR)
-            return done != 0 ? done : ERR(EINTR);
+            return done != 0 ? done : ERR(ERESTARTSYS);
     }
     return done;
 }
