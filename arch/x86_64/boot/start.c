@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include "arch/x86_64/boot/layout.h"
 #include "arch/x86_64/boot/multiboot.h"
+#include "arch/x86_64/hal/keyboard.h"
 #include "arch/x86_64/hal/serial.h"
 #include "arch/x86_64/hal/vga.h"
 #include "arch/x86_64/hal/intr.h"
@@ -598,6 +599,7 @@ static void kthread_vmtest(void *arg)
      * CPU and the serial interrupt thread feeds the terminal. */
     ioapic_init();
     serial_rx_init(tty_console_input);
+    keyboard_init(tty_console_input);        /* the text-mode display's input, IRQ 1 */
     user_selftest();
     ring3_selftest();
     proc_start_init(init_image);             /* pid 1: the processes exercise (user/init.c), or the
@@ -708,6 +710,36 @@ static void init_option(const char *cmdline)
     init_image[i] = 0;
 }
 
+/* The keyboard's scan-code translation, driven headlessly: a fixed
+ * sequence of set-1 scan codes (make and break, with shift and caps
+ * lock) through keyboard_decode (hal/keyboard.c), the characters
+ * printed for the boot harness. The interrupt path is the serial
+ * port's, proved by the handoff; this checks the decoder. */
+static void kbd_selftest(void)
+{
+    /* "HI!1 A": shift held over h and i (both upper), shift up, shift+1
+     * (!), 1, space, caps lock on, a (an upper A). Printable codes
+     * only, so the decoded string is the whole line the harness reads;
+     * the control keys (backspace, enter, tab) are in the table and
+     * the live keyboard case types them. */
+    static const uint8_t codes[] = {
+        0x2A, 0x23, 0x17, 0xAA,          /* LShift, h, i, LShift break -> "HI" */
+        0x2A, 0x02, 0xAA, 0x02,          /* LShift, 1 (!), LShift break, 1 -> "!1" */
+        0x39,                            /* space */
+        0x3A, 0x1E, 0xBA,                /* CapsLock, a (A), CapsLock break -> "A" */
+    };
+    bool shiftdown = false, caps = false;
+    char out[32];
+    unsigned n = 0;
+    for (unsigned i = 0; i < sizeof codes && n < sizeof out - 1; i++) {
+        char c = keyboard_decode(codes[i], &shiftdown, &caps);
+        if (c != 0)
+            out[n++] = c;
+    }
+    out[n] = '\0';
+    printk("kbd: decoded \"%s\" caps %d\n", out, caps);
+}
+
 /* Self-tests requested on the command line, e.g. "selftest=div0". */
 static void selftest(const char *cmdline)
 {
@@ -726,6 +758,8 @@ static void selftest(const char *cmdline)
         printk("selftest: dividing by zero\n");
         printk("selftest: %d\n", one / zero);   /* #DE */
         printk("selftest: FAILED, divide returned\n");
+    } else if (strncmp(p, "kbd", 3) == 0) {
+        kbd_selftest();
     } else {
         printk("selftest: unknown test\n");
     }

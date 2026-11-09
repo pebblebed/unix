@@ -1,8 +1,9 @@
 Device invariants.
 
 This directory is the console multiplexer (console/printk.c) and the
-terminal (tty/tty.c), the first device whose input arrives by an
-interrupt thread (root INVARIANTS.md, "Interrupts are threads"). In
+terminal (tty/tty.c), fed by the device interrupt threads of the
+serial port and the PS/2 keyboard (arch/x86_64/hal/serial.c,
+keyboard.c; root INVARIANTS.md, "Interrupts are threads"). In
 the three-part form of the root INVARIANTS.md. PLAN.md, item 13 and
 decision 16.
 
@@ -47,7 +48,8 @@ context, through the serial interrupt thread (arch/x86_64/
 INVARIANTS.md, "hal/serial.c"): the stub only posts to the thread and
 acknowledges, the thread drains the device and calls tty_input for
 each byte, so the discipline runs where a lock may be taken and a
-reader may be woken.
+reader may be woken (and the poll wait queue, scheduler/pollwait.h,
+so a poll on the terminal re-scans).
 
 The sleep queue gives a wait on a kernel word with no lost wakeup
 (scheduler/INVARIANTS.md; concurrency/INVARIANTS.md, "Sleep queue").
@@ -112,8 +114,7 @@ The console's output. The terminal writes through the console
 multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
-Owed: VTIME (a timed raw read), the keyboard as a second input (the
-same thread shape on IRQ 1, for the text-mode display), orphaned
-process groups (a stop signal to one should be refused with EIO),
+Owed: VTIME (a timed raw read), orphaned process groups (a stop
+signal to one should be refused with EIO),
 the proofs over the discipline (a bounded queue under one lock, in
 the pipe's and the sleep queue's shape).

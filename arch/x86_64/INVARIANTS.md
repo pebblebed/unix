@@ -189,6 +189,20 @@ establishes is taken as an axiom by everything that runs after it.
     terminal (devices/tty/tty.c). Neither the stub nor the thread
     takes a lock a stub may not (the thread takes the terminal's
     adaptive lock, as a thread may).
+  hal/keyboard.c. The 8042 PS/2 controller has a data port at I/O
+    0x60 and a status port at 0x64; status bit 0 (the output buffer
+    full flag) is set while a byte waits in the data port, and the
+    controller asserts ISA IRQ 1 while it is set, so a scan code that
+    arrives after a drain raises the line again. The bytes are scan
+    code set 1 (the controller translates the keyboard's set 2 by
+    default). keyboard_init routes IRQ 1 through the I/O APIC to the
+    calling CPU on VECTOR_KEYBOARD, whose stub is handoff_post to the
+    keyboard interrupt thread (pinned, as the serial's) and apic_eoi,
+    reading no register; the thread's drain reads the data port while
+    status bit 0 is set, translates each scan code (keyboard_decode,
+    a pure function of the code and the shift and caps state) and
+    hands the character to the terminal (devices/tty/tty.c). Neither
+    the stub nor the thread takes a lock a stub may not.
   hal/ioapic.c. The I/O APIC's registers are at physical 0xFEC00000
     (IOREGSEL at 0x00, IOWIN at 0x10; the version register's bits
     16..23 give the redirection entries less one); a redirection

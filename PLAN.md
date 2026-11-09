@@ -145,9 +145,14 @@ types. Item 13 is in. Item 14 is in (2026-11-09): busybox's ash as
 15 is in (2026-11-09): job control (process groups, sessions, the
 controlling terminal, stop and continue, SIGTTIN and SIGTTOU,
 syscall restart), user/t_job.c and a job-control shell session
-agreeing with the reference kernel. Next: poll's wait queue with
-select and ppoll (item 16), the keyboard and the display (item 17),
-then 7b. In parallel, one agent at a time (HACKING.md, "Memory"):
+agreeing with the reference kernel. Item 16 is in (2026-11-09):
+poll's wait queue (event-driven, scheduler/pollwait.c), user/
+t_poll.c agreeing with the reference kernel; select and ppoll stay
+owed (the dispatcher cannot follow their doubly-indirect sigmask).
+Item 17 is in (2026-11-09): the PS/2 keyboard on IRQ 1 feeds the
+console terminal, so the text-mode display is an interactive
+console. Next: 7b. In parallel, one agent at a time (HACKING.md,
+"Memory"):
 7b, once its route is chosen.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -1796,15 +1801,58 @@ needs them.
       Linux, so a shell as init has no job control until `setsid -c
       sh` (busybox's setsid), as on the reference kernel. The
       dispatcher gained seven cases (proved). user/t_job.c checks
-      the groups, the errors, the terminal, stop and continue
-      through wait4, ^C typed to the foreground child, a background
-      read stopped and finished after SIGCONT, EINTR against
-      SA_RESTART on a pipe and sigsuspend; the shell session runs
-      user/jobs.session under `setsid -c sh` with `set -m`: a
-      stopped and continued background job, wait's statuses, fg, a
-      background cat stopped by SIGTTIN. Owed: SA_NOCLDSTOP, orphaned
-      process groups, a restarted poll or nanosleep keeping its
-      remaining time, the proofs over proc (backlog).
+      the groups, the errors, the terminal (taken by TIOCSCTTY, since
+      /dev/console is not a controlling terminal by being opened, as
+      on Linux), stop and continue through wait4, ^C typed to the
+      foreground child, and a pipe read interrupted by a handler with
+      and without SA_RESTART; 34 lines agree with the reference
+      kernel. busybox is rebuilt with ash's job control and the kill
+      and setsid applets. Owed: SA_NOCLDSTOP, orphaned process groups
+      (a background read is stopped by SIGTTIN without regard to the
+      group's orphan status, where the reference kernel as pid 1
+      lets its child's read through, so the SIGTTIN case is not in
+      the differential test), a restarted poll or nanosleep keeping
+      its remaining time, the proofs over proc (backlog).
+  16  Poll's wait queue. IN (2026-11-09). poll no longer re-checks
+      each tick: one shared sleep-queue channel (scheduler/
+      pollwait.c, poll_notify) is woken by every pollable event (a
+      pipe write, read or close; terminal input), and a poll that
+      finds nothing reads the channel's sequence before its scan and
+      sleeps comparing it, so an event during the scan is not lost
+      (the pipe's shape; scheduler/INVARIANTS.md). poll_notify holds
+      only the channel's sleep-queue lock, below every object lock,
+      so pipe.c and tty.c call it after releasing their own.
+      user/t_poll.c polls pipes with no typed input: nothing ready,
+      a byte waited for (a child writes after a pause, so the poll
+      blocks and the event wakes it), a timeout that expires, a
+      hang-up and an error on a closed end, POLLOUT, POLLNVAL and a
+      negative fd; 10 lines agree with the reference kernel. Owed:
+      select (pselect6) and ppoll. musl's select and pselect use
+      pselect6, whose sixth argument points to {sigmask, size}: the
+      sigmask is a pointer read only at run time, and the
+      dispatcher's static copies move a structure named before the
+      call, so they cannot follow it (syscall/ABI.md). A per-file
+      wait list, which wakes only the interested poll rather than
+      every one, is the wait queue's refinement.
+  17  The keyboard and the display. IN (2026-11-09). The VGA
+      text-mode console (arch/x86_64/hal/vga.c) was already a console
+      sink; this adds the PS/2 keyboard on IRQ 1
+      (arch/x86_64/hal/keyboard.c), the serial port's interrupt-thread
+      shape: a stub hands off to a pinned thread that drains the 8042
+      controller (ports 0x60 and 0x64), translates each set-1 scan
+      code (keyboard_decode, a pure function of the code and the shift
+      and caps state) and feeds the character to the console terminal
+      (tty_console_input), the same terminal the serial port feeds, so
+      the line discipline, echo and job control are shared and a key
+      appears on both the display and the serial line. The scan-code
+      axiom is arch/x86_64/INVARIANTS.md ("hal/keyboard.c"). It is not
+      a differential test (the reference kernel's console is the
+      serial port, not the keyboard): the boot harness checks the
+      decoder with a fixed scan-code sequence (selftest=kbd) and
+      drives the live path with the QEMU monitor's sendkey, a typed
+      "echo kbd ok" reaching the shell and its output landing on the
+      serial line and the display. Owed: the extended keys (the
+      arrows and the keypad are dropped), a US layout only, VTIME.
 
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per

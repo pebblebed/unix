@@ -25,6 +25,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/mmu.o \
         arch/$(ARCH)/hal/intr.o \
         arch/$(ARCH)/hal/serial.o \
+        arch/$(ARCH)/hal/keyboard.o \
         arch/$(ARCH)/hal/ioapic.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \

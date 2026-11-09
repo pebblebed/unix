@@ -48,6 +48,43 @@ boot() {
     return 0
 }
 
+# boot_keys <cmdline> <key...> -> boots, waits for the shell, sends the
+# keys through the monitor (the PS/2 keyboard, IRQ 1), snapshots VGA.
+boot_keys() {
+    out=$(mktemp -d)
+    serial=$out/serial.log
+    vga=$out/vga.bin
+    cmdline=$1; shift
+    (
+        sleep 6                       # the shell's prompt is up (keys before it are dropped)
+        for k in "$@"; do echo "sendkey $k"; sleep 0.2; done
+        sleep 1
+        echo "pmemsave 0xb8000 4000 vga.bin"
+        sleep 1
+        echo "quit"
+    ) | (cd "$out" && qemu-system-x86_64 \
+            -cpu max -smp 4 -m 128M \
+            -kernel "$kernel" -initrd "$initrd" -append "$cmdline" \
+            -serial "file:$serial" \
+            -monitor stdio \
+            -display none \
+            -no-reboot \
+            > "$out/monitor.log" 2>&1) &
+    qemu=$!
+    waited=0
+    while kill -0 $qemu 2>/dev/null; do
+        if [ $waited -ge $deadline ]; then
+            echo "  qemu did not exit within ${deadline}s"
+            kill $qemu 2>/dev/null
+            return 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    tr -d '\r' < "$serial" > "$serial.txt" && serial=$serial.txt
+    return 0
+}
+
 # vga_has <text> -> 0 if some row of the text buffer contains it
 vga_has() {
     [ -s "$vga" ] && python3 -I - "$vga" "$1" <<'PY'
@@ -110,6 +147,7 @@ expect serial "no stale translation" sh -c "! grep -q 'stale' '$serial'"
 expect serial "smep and smap on" grep -q "^cpu: smep on, smap on$" "$serial"
 expect serial "the i/o apic is mapped" grep -q "^ioapic: id [0-9]*, version [0-9a-f]*, [0-9]* lines, at ffff8080" "$serial"
 expect serial "the serial interrupt thread" grep -q "^serial: receive on irq 4, vector 34, cpu 0, thread [0-9]*$" "$serial"
+expect serial "the keyboard interrupt thread" grep -q "^keyboard: receive on irq 1, vector 35, cpu 0, thread [0-9]*$" "$serial"
 expect serial "ring 3 runs and writes" sh -c "[ \$(grep -c '^user: hello from ring 3\$' '$serial') -eq 2 ]"
 expect serial "a kernel pointer is refused" grep -q "^user: the kernel refused a kernel pointer$" "$serial"
 expect serial "an unmapped pointer is refused by the fix-up" grep -q "^user: the kernel refused an unmapped pointer$" "$serial"
@@ -184,6 +222,26 @@ expect serial "#DF on the reserved stack" grep -q "panic: exception 8 (#DF doubl
 expect serial "rsp in the guard page" grep -q "^rsp=ffff8080[0-9a-f]* ss=" "$serial"
 expect serial "halted in panic"    grep -q "panic: unhandled exception" "$serial"
 expect serial "did not return"     sh -c "! grep -q 'selftest: FAILED' '$serial'"
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
+echo "case: selftest=kbd (the scan-code decoder)"
+fail=0
+boot "selftest=kbd" || fail=1
+expect serial "decoder translates" grep -q '^kbd: decoded "HI!1 A" caps 1$' "$serial"
+[ $fail -ne 0 ] && { dump; status=1; }
+rm -rf "$out"
+
+echo "case: keyboard (keys typed at the shell reach it over IRQ 1)"
+fail=0
+# type "echo kbd ok" and Enter; the shell runs it, the output lands on
+# the serial console and the text-mode display.
+boot_keys "init=/bin/sh" e c h o spc k b d spc o k ret || fail=1
+deadline=30
+expect serial "the shell ran the typed command" grep -q "^kbd ok$" "$serial"
+expect serial "the keys were echoed" grep -q "echo kbd ok" "$serial"
+expect vga    "the display shows the output" vga_has "kbd ok"
+deadline=20
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 

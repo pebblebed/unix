@@ -83,9 +83,13 @@ Map of the source tree:
                          first device interrupt: a stub that posts to
                          the pinned serial thread, which drains the
                          FIFO into the terminal
+          keyboard.c     the PS/2 keyboard on IRQ 1, the serial's
+                         shape: a stub posts to the pinned keyboard
+                         thread, which drains the 8042 controller and
+                         translates scan codes into the terminal
           ioapic.c       the I/O APIC: a device's line to a CPU's
                          vector, mapped uncached in the area
-          vga.c          text-mode console
+          vga.c          text-mode console, a console sink
           entry.S        interrupt stubs; builds the trap frame;
                          swapgs and the return to ring 3
           gdt.c, idt.c   descriptor tables; the user segments; a TSS
