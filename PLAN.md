@@ -1942,8 +1942,17 @@ kernel virtual area and to the space program, 2026-11-06, and to the
 frame allocator, 2026-11-09; the thread state machine and the run
 queue, whose state word a waker's compare-and-swap races, by
 model/Lag.lean, 2026-11-09; owed: the sleep queues' by the same
-theorem (its windows hold loads of the list's words under the
-lock, the stable set), the wake list's, which is neither theorem's
+theorem. Its windows hold eight plain loads, all of a held lock's
+list (the enqueue's tail; the requeue's scan of head, channel and
+link with the last thread's channel stores pending; its unlink's
+links), so the stable set is the held lists' words, and `apart` is
+"a CPU that writes a queued thread's word owns that thread's list".
+The SC invariant says so of every writer but one: the requeue's
+stores of the new channel (pcs 268 and 269) come after the clauses
+about `nc` end (the scan's at 243, the move's at 266), so
+scheduler/sleepq.lean needs a clause, the thread still on `i`'s or
+`j`'s list there, before the theorem applies. Also owed: the wake
+list's, which is neither theorem's
 case ("Memory model"), the scheduler loop's, whose stores before a
 `switch` the theorem excludes, the section bound's trace form, and
 the walker's reads of the pte as a TSO participant); lending
