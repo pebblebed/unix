@@ -10,10 +10,10 @@
  * carrying its channel (thread->wchan) so one list serves every
  * channel hashing to the lock. A thread is on at most one list, the
  * one its sq_idx names; sq_idx is written by exchange under that
- * lock, set before the thread enqueues and cleared by whoever
- * dequeues it, so a kick that reads it and takes the lock it names
- * either finds the thread there or finds it gone and does nothing
- * but leave its mark. */
+ * lock, set before the thread enqueues, cleared by whoever dequeues it
+ * and changed by a requeue that moves it, so a kick that reads it and
+ * takes the lock it names finds the thread there, or finds it gone
+ * and leaves only its mark, or finds it moved and reads again. */
 #include <stddef.h>
 #include "scheduler/sleepq.h"
 #include "scheduler/sched.h"
@@ -199,14 +199,21 @@ void sleepq_kick(struct thread *t, uint64_t reason)
 {
     uint64_t zero = 0;                               /* the kicker's fenced store: the mark, unless a waker's reason is there */
     __atomic_compare_exchange_n(&t->sq_mark, &zero, reason, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-    uint64_t i = __atomic_load_n(&t->sq_idx, __ATOMIC_ACQUIRE);
-    if (i == 0)
-        return;                                      /* not queued: the sleeper tests the mark after its own exchange */
-    corelock_acquire(SQ_LOCK(i));
-    if (__atomic_load_n(&t->sq_idx, __ATOMIC_ACQUIRE) == i) {
-        unlink(i, t);
-        __atomic_exchange_n(&t->sq_idx, 0, __ATOMIC_ACQ_REL);
-        sched_wake(t);
+    uint64_t i;
+    /* Not queued (0): the sleeper tests the mark after its own exchange.
+     * Queued on another lock when this one is taken: a requeue moved it
+     * between the read and the lock, so read again (Linux's unqueue_me
+     * retries the same way); else the mark would wait for a wake on the
+     * channel it was moved to. */
+    while ((i = __atomic_load_n(&t->sq_idx, __ATOMIC_ACQUIRE)) != 0) {
+        corelock_acquire(SQ_LOCK(i));
+        if (__atomic_load_n(&t->sq_idx, __ATOMIC_ACQUIRE) == i) {
+            unlink(i, t);
+            __atomic_exchange_n(&t->sq_idx, 0, __ATOMIC_ACQ_REL);
+            sched_wake(t);
+            corelock_release(SQ_LOCK(i));
+            return;
+        }
+        corelock_release(SQ_LOCK(i));
     }
-    corelock_release(SQ_LOCK(i));
 }

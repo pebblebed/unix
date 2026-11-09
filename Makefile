@@ -71,6 +71,8 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/signal.o \
         files/vfs.o \
         files/fd.o \
+        files/fd_alloc.o \
+        files/fscontext.o \
         files/initramfs.o \
         files/memdev.o \
         files/consdev.o \
@@ -115,8 +117,8 @@ vm/kva.c vm/space_vm.c: FORCE
 syscall/dispatch.c: FORCE
 	$(MAKE) -C syscall dispatch.c check
 
-files/rw.c files/mem.c: FORCE
-	$(MAKE) -C files rw.c mem.c check
+files/rw.c files/mem.c files/fd.c: FORCE
+	$(MAKE) -C files rw.c mem.c fd.c check
 
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/

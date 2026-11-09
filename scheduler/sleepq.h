@@ -20,7 +20,8 @@
  * by a wake on the channel, by its callout (time/callout.c) or by a
  * signal's sender, the last two through sleepq_kick, which sets the
  * thread's mark by a read-modify-write and then looks for it under
- * the lock its sq_idx names; the sleeper sets sq_idx by a
+ * the lock its sq_idx names, again if a requeue moved it between the
+ * read and the lock; the sleeper sets sq_idx by a
  * read-modify-write under the lock and only then tests the marks, so
  * of the two at least one sees the other (the one fenced store-load
  * pair of the design, named in scheduler/INVARIANTS.md). */

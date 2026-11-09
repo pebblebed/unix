@@ -2,12 +2,13 @@
 /* Descriptor tables and filesystem contexts: two of the shareable
  * resources of proc/INVARIANTS.md, each counted, shared by clone
  * with CLONE_FILES or CLONE_FS and copied otherwise (files/
- * INVARIANTS.md, "Descriptors"). Trusted C (fd.c), written in the
- * shape to be emitted: every operation is one section of the
- * table's lock with the file's count moved by a read-modify-write,
- * so the open-file count theorem (a file is freed exactly when the
- * last descriptor naming it closes) has a program to be proved of
- * (PLAN.md, proof backlog). */
+ * INVARIANTS.md, "Descriptors"). The tables' operations are fd.c,
+ * generated from files/fd.lean, which proves the open-file count (a
+ * file's count is the slots naming it across every table plus the
+ * references callers hold, so it is freed exactly when the last
+ * reference goes) and that the last put closes a table alone
+ * (files/fd_inv.lean); a table is made and freed by fd_alloc.c,
+ * trusted. The contexts are fscontext.c, trusted, in the same shape. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -19,10 +20,10 @@ struct vnode;
 #define FD_MAX 128                  /* descriptors per table; RLIMIT_NOFILE reports it */
 
 struct fdtable {
-    struct adaptive lock;           /* class fd: the slots and the close-on-exec bits */
+    struct adaptive lock;           /* class fd: the slots and the close-on-exec flags */
     uint64_t refs;                  /* groups sharing the table; RMW */
     struct file *fd[FD_MAX];        /* each a reference to its file */
-    uint64_t cloexec[FD_MAX / 64];  /* bit set: closed by exec */
+    uint8_t cloexec[FD_MAX];        /* 1: closed by exec */
 };
 
 struct fscontext {
@@ -33,14 +34,19 @@ struct fscontext {
     uint64_t umask;
 };
 
-/* Tables. A new table is empty; a copy holds the same files, each
- * with one more reference; a put drops a group's share and, at zero,
- * closes every file and frees the table. */
+/* Tables. A new table is empty with one share (fd_alloc.c, trusted:
+ * the allocation, the zeroing and the lock's initialisation); a copy
+ * holds the same files, each with one more reference; a put drops a
+ * group's share and, at zero, closes every file and frees the table
+ * (fdtable_free, fd_alloc.c). */
 struct fdtable *fdtable_new(void);
+void fdtable_free(struct fdtable *t);
 struct fdtable *fdtable_copy(struct fdtable *t);
 struct fdtable *fdtable_get(struct fdtable *t);
 void fdtable_put(struct fdtable *t);
-/* exec: close the descriptors marked close-on-exec. */
+/* exec: close the descriptors marked close-on-exec, one per section
+ * of the lock, each file put with no lock held (as Linux's
+ * do_close_on_exec drops its lock between closes). */
 void fdtable_close_exec(struct fdtable *t);
 
 /* Install f (the caller's reference, which the table takes over) in
@@ -61,7 +67,7 @@ uint64_t fd_dup2(struct fdtable *t, uint64_t oldfd, uint64_t newfd, bool cloexec
 uint64_t fd_get_cloexec(struct fdtable *t, uint64_t fd);
 uint64_t fd_set_cloexec(struct fdtable *t, uint64_t fd, bool on);
 
-/* Contexts. */
+/* Contexts (fscontext.c, trusted). */
 struct fscontext *fscontext_new(struct vnode *root);
 struct fscontext *fscontext_copy(struct fscontext *c);
 struct fscontext *fscontext_get(struct fscontext *c);

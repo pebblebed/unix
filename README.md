@@ -50,7 +50,9 @@ Map of the source tree:
                          the *_gen.lean files import it), Sem.lean (n-CPU SC
                          interleaving semantics, invariant method),
                          TSO.lean (x86 store-buffer semantics; the
-                         store-buffering litmus), DRF.lean (data-race
+                         store-buffering litmus), Count.lean (a sum
+                         over the CPUs, a count of an array's words:
+                         reference counts), DRF.lean (data-race
                          freedom for TSO: plain stores under a lock,
                          or a lock per chain by per-CPU footprints,
                          have an SC view), Chain.lean (linked
@@ -319,9 +321,21 @@ Map of the source tree:
       vfs.h, vfs.c       the core: vnodes, open files, mounts, the
                          cdev table, the path walk, the chunk
                          primitives; trusted
-      fd.h, fd.c         descriptor tables and filesystem contexts,
-                         proc's shareable resources; trusted, in the
-                         shape to be emitted (the open-file count)
+      fd.lean            descriptor tables, proc's shareable
+                         resource: the operations under the adaptive
+                         lock's specification and the invariant
+                         (the open-file count, the share count, at
+                         most one stake in a table); fd_step.lean
+                         the step closers, fd_w1..3.lean the step
+                         theorem's windows (fd_regen.py writes them),
+                         fd_inv.lean the refinement to the real lock
+                         and the theorems (open_file_count,
+                         freed_unnamed, table_count, teardown_alone,
+                         get_live); fd_gen.lean prints fd.c
+      fd.c               generated; fd.h; fd_alloc.c makes and frees
+                         a table, trusted
+      fscontext.c        filesystem contexts (root, cwd, umask),
+                         trusted, in fd.lean's shape
       rw.lean            the copies between user memory and a file:
                          one chunk loop for read, getdents64 and
                          write, proved inside the dispatcher's range

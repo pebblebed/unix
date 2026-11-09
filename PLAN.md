@@ -151,11 +151,28 @@ t_poll.c agreeing with the reference kernel; select and ppoll stay
 owed (the dispatcher cannot follow their doubly-indirect sigmask).
 Item 17 is in (2026-11-09): the PS/2 keyboard on IRQ 1 feeds the
 console terminal, so the text-mode display is an interactive
-console. Next: 7b, whose route is now decided (route (a), inline the
-real bodies; the decision below), the proof itself remaining as a
-milestone. In parallel, one agent at a time (HACKING.md,
-"Memory"):
-7b, once its route is chosen.
+console. The descriptor table is emitted (2026-11-09, files/fd.lean
+-> fd.c): its operations under the adaptive lock's specification,
+proved for any number of CPUs and carried to the lock's real bodies
+by refinement, with the open-file count (a file's count is the slots
+naming it in every table plus the references held, so it is freed
+exactly when the last reference goes) and the last put closing a
+table alone; exec's close is now one slot per section of the lock,
+as Linux's; the contexts moved to files/fscontext.c, trusted, their
+vnode count owed. Found on the way to the sleep queue's proof
+(2026-11-09): sleepq_kick lost its kick when a requeue moved the
+thread between the kicker's read of sq_idx and its lock (the kicker
+saw another index and left; the thread slept on with its mark set
+until the new channel was woken: a signal or a timeout lost for a
+requeued futex waiter); the kick now reads again, as Linux's
+unqueue_me retries. The sleep queue's program and invariant are
+drafted (scheduler/sleepq.lean, not yet built: a doubly linked list,
+chan_prev beside chan_next, so the kick's unlink needs no walk).
+Next: 7b, whose route is now decided (route (a), inline the real
+bodies; the decision below), the proof itself remaining as a
+milestone. In parallel, one agent at a time (HACKING.md, "Memory"):
+the sleep queue's step theorem and printer, emitting
+scheduler/sleepq.c.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -992,7 +1009,8 @@ the store stays inside the buffer, the contract's half an
 implementation owes). The rest is prose, with the open-file count
 (a file is freed exactly when the last descriptor naming it closes,
 across tables shared and copied) written in the shape to be emitted
-(files/fd.c) as the next proof. A thread group's descriptor table
+(files/fd.c) as the next proof; emitted and proved 2026-11-09
+(files/fd_inv.lean), the contexts left trusted in files/fscontext.c. A thread group's descriptor table
 and filesystem context are proc's shareable resources (CLONE_FILES,
 CLONE_FS; copied by fork; the close-on-exec slots closed by exec;
 dropped by the last thread out), and init gets /dev/console on 0, 1
@@ -1898,6 +1916,9 @@ over the mailbox's exchange and the acknowledgement count); the
 thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
 published and it is on no queue, wake list or turnstile chain);
+the vnode count over files/fscontext.c (the descriptor table's,
+files/fd_inv.lean, is the model) and the DRF form of the descriptor
+table's theorems for TSO;
 the dispatcher's proof extended over the copy primitives' bodies and
 the fix-up table (items 10 and 11 prove the checks before the opaque
 calls); the process invariants over proc/proc.c (one reference per

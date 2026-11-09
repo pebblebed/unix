@@ -7,7 +7,7 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "dispatch_gen", "rw_gen", "mem_gen", "vm", "arch", "concurrency"]
+defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "vm", "arch", "concurrency"]
 
 [[lean_lib]]
 name = "arch"
@@ -17,7 +17,7 @@ roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_ent
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.DRF", "model.Tactics", "model.Refine"]
+roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.DRF", "model.Tactics", "model.Refine", "model.Count"]
 
 [[lean_lib]]
 name = "concurrency"
@@ -122,7 +122,7 @@ root = "syscall.dispatch_gen"
 [[lean_lib]]
 name = "files"
 srcDir = "."
-roots = ["files.rw", "files.rw_gen", "files.mem", "files.mem_gen"]
+roots = ["files.rw", "files.rw_gen", "files.mem", "files.mem_gen", "files.fd", "files.fd_step", "files.fd_w1", "files.fd_w2", "files.fd_w3", "files.fd_inv", "files.fd_gen"]
 
 [[lean_exe]]
 name = "rw_gen"
@@ -133,3 +133,8 @@ root = "files.rw_gen"
 name = "mem_gen"
 srcDir = "."
 root = "files.mem_gen"
+
+[[lean_exe]]
+name = "fd_gen"
+srcDir = "."
+root = "files.fd_gen"

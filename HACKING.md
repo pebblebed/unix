@@ -74,10 +74,12 @@ What builds what
                                 kva_table.c, kva_region.c, kstack.c and
                                 space.c are trusted
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
-      files/Makefile            proves rw.lean and mem.lean,
-                                emits+checks rw.c and mem.c; vfs.c,
-                                fd.c, initramfs.c, memdev.c, consdev.c
-                                and calls.c are trusted
+      files/Makefile            proves rw.lean, mem.lean and fd.lean
+                                (with fd_step, fd_w1..3 and fd_inv),
+                                emits+checks rw.c, mem.c and fd.c;
+                                vfs.c, fd_alloc.c, fscontext.c,
+                                initramfs.c, memdev.c, consdev.c and
+                                calls.c are trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
                                 module the kernel mounts as its root
@@ -126,6 +128,10 @@ ones (a full rebuild on 2026-11-01, seconds):
     syscall/dispatch            ~90  (765 instructions, 57 sites, 24
                                        pc windows)
     files/rw                     4   (the chunk loops' per-pc invariant)
+    files/fd_w1, fd_w2, fd_w3  ~30 each (343 pcs in twelve windows, every
+                                       pc by its kind's macro; 3.8 GB peak)
+    files/fd_inv               ~20   (the simOK check over 893
+                                       instructions, in nine kernel chunks)
     everything else together    <15
 
 Rules that follow:
@@ -606,6 +612,42 @@ Lean
   `if v < k + 1 then v else 0` it leaves in the local's value needs
   a `split` after the simp that opens `upd_apply`, before `omega`
   (files/rw.lean's closer; dispatch.lean's gained the same line).
+
+- A `simp` that rewrites the condition of an `if` leaves the `Decidable`
+  instance stated over the old condition, so the term prints right and
+  matches nothing: `split` "could not split", `ite_false` and a lemma
+  with an instance argument do not fire, two counts that print alike
+  are two atoms to omega. It happens to a `choose`'s value, a branch's
+  condition, a compare-and-swap's test (all opened by `Expr.eval`),
+  and to `Store.set_def`'s test. Rewrite before the subterms open,
+  with `↓` pre-lemmas (files/fd_step.lean: `choose_eval`,
+  `cond_lt_true` and the rest, `ite_eval_lit`); for a compare-and-
+  swap, unfold only `step` and `execInstr`, lift the store's `if` out
+  of the state (`sys_ite`) and split it, then open the expressions in
+  each arm (`gopen_cas`); otherwise state the lemma with the instance
+  as an ordinary implicit (`ite_false'`, `ite_le'`). Two records whose
+  projections compute alike are equal by `rfl` (fd_inv.lean's
+  `heldF_proj`) where `simp` would leave such instances behind.
+- `simp only [hp] at *` rewrites `hp` itself to `True`, so a later
+  closer that names it fails. Destructure the clauses under fixed names
+  and simp exactly those (fd_step.lean's `open_k`).
+- A reference count is an equation of sums (model/Count.lean): the
+  CPUs' contributions as one list per CPU of what it names, so a step
+  that moves a reference between two locals keeps the count with no
+  case on which local; `cpuSum_upd` and `countBelow_set` are the only
+  arithmetic a step needs.
+- `decide +kernel` on `simOK` over a program of nine hundred
+  instructions passes 6 GB: the kernel re-unfolds the compiled
+  program at every pc. Give both programs as literals (proved equal
+  to the compiled ones once) and check the pcs in chunks of a hundred,
+  each its own theorem (files/fd_inv.lean).
+- A function by recursion over two statements at once (fd_inv.lean's
+  `phiOf`, the pc map) is not structural, and the kernel does not
+  reduce it; print its value as a literal and tie the two with
+  `#guard`.
+- Many theorems in one file share the elaborator's memory: two
+  hundred and seventy per-pc theorems passed 6 GB where twelve
+  windows of thirty pcs in three modules peak under 4 GB.
 
 Build and boot
 - The reference kernel echoes typed input from its tty work queue,

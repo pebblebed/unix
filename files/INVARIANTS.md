@@ -1,7 +1,9 @@
 File invariants.
 
 This directory is the file layer: the virtual filesystem (vfs.h,
-vfs.c), descriptor tables and filesystem contexts (fd.h, fd.c), the
+vfs.c), descriptor tables (fd.lean emitted as fd.c, fd.h, with
+fd_alloc.c making and freeing them) and filesystem contexts
+(fscontext.c), the
 copies between user memory and a file (rw.lean, emitted as rw.c),
 the first filesystem (initramfs.c, over the archive the boot loader
 places in memory) and the first devices (mem.lean emitted as mem.c
@@ -131,16 +133,42 @@ one, file_put drops it); the file is freed at zero, after its
 release operation, and its vnode reference dropped. A descriptor
 table's and a context's count is the number of groups sharing it; at
 zero the table closes every slot and the context drops its two
-vnodes. Owed as a theorem over fd.c's text (the open-file count:
-PLAN.md, proof backlog); fd.c is written in the shape to be emitted.
+vnodes. Proved for open files and tables over fd.c's text
+(files/fd_inv.lean, against the adaptive lock's specification and
+carried to its real bodies by model/Refine.lean, for any number of
+CPUs): open_file_count, a file's count is the slots naming it in
+every table below the bound (shared, copied or being closed) plus
+the references the CPUs hold (in an operation, or the caller's);
+freed_unnamed, at count zero no slot names it and no CPU holds it,
+so it is freed exactly when the last reference goes; named_live, a
+file a slot names is not freed; get_live, every file_get is of a
+file a slot under the lock names; table_count, a table's count is
+the shares held; teardown_alone, while the last put closes a table
+with no lock, no other CPU holds a share of it or has a stake in it
+(its lock, a copy into it, its allocation). The model of a file's
+count is vfs.c's file_get and file_put as an atomic increment and a
+compare-and-swap decrement (the count at one is the last: the
+release and the free act on nothing fd.c reads), and of fd_alloc.c
+a table no one names with every slot zero, its lock free and one
+share, and a free of a table whose slots are empty and whose last
+share is gone; both are trusted with those contracts. The vnode
+count over fscontext.c's text is owed in the same style. The words
+are atomics in the C (acquire loads, release stores); the proof is
+under SC, and a slot is touched under its table's lock or by the
+one CPU with a stake in the table, so the data-race-freedom theorem
+for TSO applies by its footprint form and is owed.
 
 Descriptors. A slot holds at most one file; fd_install takes the
 lowest free slot at or above the minimum asked; close empties the
 slot before dropping the reference; dup2 takes the new reference
 before dropping the old slot's, so the file is never freed between;
-exec closes exactly the slots marked close-on-exec; every operation
-is one section of the table's lock, under which nothing blocks and
-no other lock of this layer is taken.
+exec closes exactly the slots marked close-on-exec, one per section
+of the lock with each file put after the release (Linux's
+do_close_on_exec drops its lock between closes the same way); every
+other operation is one section of the table's lock, under which
+nothing blocks and no other lock of this layer is taken. The
+reference moves are proved with the counts (files/fd_inv.lean); the
+slot chosen and the flags are the text's.
 
 Positions. A positioned file's read, write, readdir and lseek each
 run under its position lock, whole, so two threads sharing a file
@@ -273,8 +301,9 @@ numbers are Linux's, so the same initramfs serves both kernels.
 Owed
 ----
 
-Proofs: the open-file count and the descriptor table (fd.c's text as
-a program in the frame.lean style); the core's path walk and
+Proofs: the vnode count over fscontext.c's text, in fd.lean's shape;
+the data-race-freedom form of fd.lean's theorems for TSO; the core's
+path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
 symbolic links (readlink and the walk's following them), a writable
