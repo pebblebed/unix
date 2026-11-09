@@ -301,10 +301,10 @@ uint64_t sys_uname(void)
 {
     uint8_t *b = scratch();
     memset(b, 0, UTS_LEN);
-    uts_field(b, 0, "Linux");
-    uts_field(b, 1, "pebblebed");
-    uts_field(b, 2, "6.12.0-pebblebed");
-    uts_field(b, 3, "#1 SMP Pebblebed UNIX");
+    uts_field(b, 0, "Punix");
+    uts_field(b, 1, "punix");
+    uts_field(b, 2, "6.12.0-punix");
+    uts_field(b, 3, "#1 SMP Punix");
     uts_field(b, 4, "x86_64");
     uts_field(b, 5, "(none)");
     return 0;

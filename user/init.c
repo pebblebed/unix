@@ -104,7 +104,7 @@ static void item12(void)
 
     struct utsname u;
     r = uname(&u);
-    check("uname", r == 0 && streq_(u.f[0], "Linux") && streq_(u.f[4], "x86_64"));
+    check("uname", r == 0 && streq_(u.f[0], "Punix") && streq_(u.f[4], "x86_64"));
 
     struct timespec t0, t1, req = { 0, 25000000 };
     r = clock_gettime(CLOCK_MONOTONIC, &t0);

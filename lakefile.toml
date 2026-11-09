@@ -1,6 +1,6 @@
 # Lake package for the Lean side of the tree. Lean modules live next to
 # the C they model: arch/x86_64/hal/intr.lean emits arch/x86_64/hal/intr.c.
-name = "unix"
+name = "punix"
 # A ceiling on each lean process's own memory, in megabytes: a module
 # that passes it fails with "excessive memory consumption" instead of
 # taking the machine with it (HACKING.md, "Memory"). The largest

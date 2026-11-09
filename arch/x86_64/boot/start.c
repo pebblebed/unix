@@ -742,7 +742,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     console_register(serial_putc);
     console_register(vga_putc);
 
-    printk("Hello from Pebblebed UNIX\n");
+    printk("Hello from Punix\n");
     if (magic != MULTIBOOT_BOOTLOADER_MAGIC)
         printk("warning: multiboot magic %x, expected %x\n",
                magic, MULTIBOOT_BOOTLOADER_MAGIC);

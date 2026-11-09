@@ -197,7 +197,9 @@ bodies):
                        or SIG_DFL for SIGCHLD, SIGURG, SIGWINCH);
                        SIGKILL is fatal at once; 0 is a probe; si_pid
                        and si_uid read 0 in the handler
-    uname         63   Linux, pebblebed, 6.12.0-pebblebed, x86_64
+    uname         63   Punix, punix, 6.12.0-punix, x86_64 (the
+                       differential programs print only whether
+                       sysname is Linux or Punix)
     getuid       102   0: there is one user
     getgid       104   0
     geteuid      107   0

@@ -1,5 +1,6 @@
 echo "t: shell $0 interactive ${-}"
-echo "t: uname $(uname -s) $(uname -m)"
+case $(uname -s) in Linux|Punix) s=known;; *) s=unknown;; esac
+echo "t: uname $s $(uname -m)"
 echo "t: pwd $(pwd) home $HOME term $TERM"
 cd /etc && echo "t: cwd $(pwd)" && cd /
 echo "t: ls $(ls /etc)"
@@ -12,7 +13,7 @@ echo "t: pipeline $(seq 1 100 | grep 7 | wc -l) $(seq 1 5 | tail -n 2 | tr '\n' 
 echo "t: test $(test -f /etc/motd && echo yes) $(test -d /etc && echo yes) $(test -e /nope || echo no) $(test -x /bin/sh && echo yes)"
 echo "t: expr $(expr 6 \* 7) $((2 ** 10))"
 echo "t: seq $(seq 3 | tr '\n' ,)"
-echo "t: grep $(grep -c Welcome /etc/motd) $(grep -o UNIX /etc/motd)"
+echo "t: grep $(grep -c Welcome /etc/motd) $(grep -o Punix /etc/motd)"
 echo "t: status $(false; echo $?) $(true; echo $?) $(sh -c 'exit 3'; echo $?)"
 echo "t: id $(id -u) $(id -g)"
 echo "t: stat $(stat -c '%s %F %h' /etc/motd) $(stat -c '%F' /dev/null) $(stat -c '%F' /etc)"

@@ -143,7 +143,9 @@ int main(void)
     printf("t: slept at least 30 ms %d, under 500 ms %d\n", ms >= 30, ms < 500);
 
     struct utsname u;
-    printf("t: uname %d sysname %s machine %s\n", uname(&u), u.sysname, u.machine);
+    int ur = uname(&u);   /* the sysname is Linux on the reference, Punix here */
+    printf("t: uname %d sysname known %d machine %s\n", ur,
+           !strcmp(u.sysname, "Linux") || !strcmp(u.sysname, "Punix"), u.machine);
     printf("t: page size %ld\n", sysconf(_SC_PAGESIZE));
     printf("t: isatty(7) %d errno %d\n", isatty(7), errno);
 

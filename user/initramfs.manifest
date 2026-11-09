@@ -53,8 +53,8 @@ chr  dev/zero 666 1 5
 dir  etc 755
 # Linux's kernel makes /root in its rootfs; the listing of / must agree.
 dir  root 700
-text etc/motd 644 Welcome to Pebblebed UNIX.
-text etc/hostname 644 pebblebed
+text etc/motd 644 Welcome to Punix.
+text etc/hostname 644 punix
 # the shell session the harness runs (user/sh.stdin types this one
 # line, so the echo of typing never lands inside a result)
 file etc/session.sh 644 user/sh.session

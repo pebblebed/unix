@@ -1116,7 +1116,7 @@ harness.
 
   #  Milestone             Done when                             Status
   -- --------------------- ------------------------------------- -------
-  1  Boot and print        printk("Hello from Pebblebed UNIX\n")  done
+  1  Boot and print        printk("Hello from Punix\n")  done
                            appears on the text-mode console and
                            on serial, then the kernel halts. The
                            harness checks serial output and reads

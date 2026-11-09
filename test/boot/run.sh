@@ -7,7 +7,7 @@ set -u
 kernel=$1
 kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}   # the initramfs, the kernel's root (files/)
-banner="Hello from Pebblebed UNIX"
+banner="Hello from Punix"
 settle=3          # seconds to let the kernel boot before snapshotting
 deadline=20       # seconds before a case is abandoned
 min_rounds=6      # kthread lines expected in the settle time

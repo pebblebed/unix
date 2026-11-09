@@ -1,5 +1,5 @@
 This is a formally verified, Linux-binary-compatible, cleanroom
-implementation of a UNIX-like operating system. We start with
+implementation of a UNIX-like operating system, Punix. We start with
 human-readable text, throughout. Inspiration drawn from a lifetime
 of experience with building large, hard-to-qualify systems such
 as operating system kernels, virtual machine monitors, JIT

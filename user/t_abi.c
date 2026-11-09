@@ -40,7 +40,7 @@ int main(int argc, char **argv, char **envp)
 
     struct utsname u;
     line("uname", uname(&u));
-    lines("sysname", u.f[0]);
+    line("sysname known", streq_(u.f[0], "Linux") || streq_(u.f[0], "Punix"));
     lines("machine", u.f[4]);
 
     char *b0 = (char *)brk(0);
