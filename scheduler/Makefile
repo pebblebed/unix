@@ -2,7 +2,9 @@
 # compile. Four modules emit C: the wake list, the run queue, the loop
 # (loop.lean -> loop.c: schedule and sched_finish) and the sleep queues
 # (sleepq.lean -> sleepq.c). sched.c is the trusted glue around them and
-# is built by the root Makefile.
+# is built by the root Makefile. runqueue_tso.lean is proof only (the
+# run queue under x86-TSO, model/Lag.lean) and is named in the run
+# queue's lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -20,8 +22,9 @@ all: wakelist.o runqueue.o loop.o sleepq.o
 $(WAKE_GEN): wakelist.lean wakelist_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build wakelist_gen
 
-$(RQ_GEN): runqueue.lean runqueue_gen.lean $(ROOT)/concurrency/corelock.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build runqueue_gen
+$(RQ_GEN): runqueue.lean runqueue_tso.lean runqueue_gen.lean $(ROOT)/concurrency/corelock.lean \
+           $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue_tso
 
 $(LOOP_GEN): loop.lean loop_step.lean loop_gen.lean $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build loop_gen

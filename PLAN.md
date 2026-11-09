@@ -28,7 +28,10 @@ x86-TSO (concurrency/turnstile_tso.lean); the kernel virtual area
 likewise (vm/kva_tso.lean), the address-space program
 (vm/space_tso.lean, 2026-11-06) and the frame allocator
 (memory_management/page_alloc/frame_tso.lean, 2026-11-09), the page
-walker's reads of the entry word still owed. Procedure
+walker's reads of the entry word still owed; the thread state
+machine and the run queue under TSO by model/Lag.lean (2026-11-09:
+threads/thread_tso.lean, scheduler/runqueue_tso.lean), the theorem
+for a word stored plainly and compare-and-swapped remotely. Procedure
 specifications are in (model/Refine.lean,
 2026-10-31): a client proves against a procedure's abstract body and
 reads the result off the program with the real body inlined, the
@@ -423,12 +426,13 @@ Proofs, in order
    that swaps the running program's pc and locals.
 
 Model, in this order: (a) DONE 2026-10-28, the all-RMW reduction
-(`ReachT_storeFree`) applied to the core lock; (b) with the
-shootdown: port the thread state machine to TSO, invariant over
-buffered stores; (c) DONE 2026-11-05, the data-race-freedom theorem for
-TSO (model/DRF.lean), for one lock; applying it to the run queue
-and the locked code is per module; (d) later, a release/acquire
-model for aarch64 and riscv.
+(`ReachT_storeFree`) applied to the core lock; (b) DONE 2026-11-09,
+the thread state machine under TSO, by a theorem rather than a port
+(model/Lag.lean: the lagging SC state, each store at its flush),
+applied to it and to the run queue; (c) DONE 2026-11-05, the
+data-race-freedom theorem for TSO (model/DRF.lean), for one lock;
+applying it to the locked code is per module; (d) later, a
+release/acquire model for aarch64 and riscv.
 
 After the MVP, which has no blocking: the adaptive lock and the
 priority-lending invariant (effective priority is maintained at every
@@ -584,9 +588,23 @@ kind of module:
     SC by `ReachT_storeFree`, and the module states its TSO theorem
     by reduction. The core lock does (`mutual_exclusion_tso`).
   Plain stores read by remote CPUs through RMWs (the thread state
-    machine): a per-module port whose invariant mentions buffered
-    stores; scheduled with the shootdown, the first protocol that
-    needs a fence.
+    machine): justified by model/Lag.lean (2026-11-09), proved once
+    like the DRF theorem below. The store and the remote exchange
+    race by design (the exchange fails on the old value with the
+    store still buffered), so no SC execution with the store first
+    explains it; the one with each store at its flush does. A module
+    states the windows (the pcs from a plain store to the next
+    read-modify-write, by `decide`) and the words a CPU may plainly
+    load inside one, which no other CPU may write (`Stable`: none
+    for the thread state machine; a FIFO's head and tail under its
+    queue's lock for the run queue). Every TSO-reachable state then
+    has (`lag_tso`) an SC-reachable state with its memory itself, in
+    which a CPU with stores pending is still at the oldest of them,
+    and (`lag_view`) an SC-reachable drained view, the DRF theorem's
+    conclusion. Applied: threads/thread_tso.lean,
+    scheduler/runqueue_tso.lean. Excluded: a plain load, inside a
+    window, of a word another CPU writes (Owens's triangular race),
+    and a `switch` with a store pending.
   Plain stores inside lock sections (the run queue, every future
     locked structure): justified by the data-race-freedom theorem
     for TSO, proved once (model/DRF.lean, `drf_tso`) and applied
@@ -617,8 +635,17 @@ kind of module:
     the sleep queue's block) and the descriptor allocator's `tlive`
     (the free's store against an allocation's compare-and-swap) race
     by design, a failed exchange being an answer the protocol
-    allows; those are the second kind above, a port whose invariant
-    mentions the buffered store.
+    allows; those are the second kind above, model/Lag.lean's.
+  Neither: a plain load, with a store pending, of a word another CPU
+    stores. The wake list's drain is one (scheduler/wakelist.lean):
+    it stores a thread's RUNNABLE and then loads the next thread's
+    link, which a pusher stores plainly, so it can read the link
+    PENDING after the pusher's later exchange has seen the old
+    state, an order no SC execution has. The protocol tolerates it
+    (a stale link reads PENDING and the drain spins), which is an
+    argument about that module, a port of its own. The descriptor
+    table's last put is another (its load of a file's count after
+    the free's store), harmless for the same kind of reason.
 
 Rule: no new lock-free protocol is added without saying which of the
 three it is; a new all-RMW module cites the reduction. aarch64 and
@@ -1912,12 +1939,14 @@ Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per
 chain with a footprint per CPU; applied to the turnstile, to the
 kernel virtual area and to the space program, 2026-11-06, and to the
-frame allocator, 2026-11-09; owed: the run queue's and the sleep
-queues', whose list words are the theorem's case and whose thread
-state word is not ("Memory model": a plain store a waker's
-compare-and-swap races, the port with buffered stores in the
-invariant), and the walker's reads of the pte as a TSO
-participant); lending
+frame allocator, 2026-11-09; the thread state machine and the run
+queue, whose state word a waker's compare-and-swap races, by
+model/Lag.lean, 2026-11-09; owed: the sleep queues' by the same
+theorem (its windows hold loads of the list's words under the
+lock, the stable set), the wake list's, which is neither theorem's
+case ("Memory model"), the scheduler loop's, whose stores before a
+`switch` the theorem excludes, the section bound's trace form, and
+the walker's reads of the pte as a TSO participant); lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;

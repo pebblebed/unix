@@ -57,8 +57,10 @@ What builds what
       concurrency/Makefile      proves corelock.lean, adaptive.lean and
                                 turnstile.lean, emits+checks corelock.c,
                                 adaptive.c and turnstile.c
-      threads/Makefile          proves thread.lean, emits+checks thread.c
-      scheduler/Makefile        proves wakelist.lean, runqueue.lean,
+      threads/Makefile          proves thread.lean and the proof-only
+                                thread_tso.lean, emits+checks thread.c
+      scheduler/Makefile        proves wakelist.lean, runqueue.lean and
+                                the proof-only runqueue_tso.lean,
                                 loop.lean with loop_step.lean, and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3 and sleepq_inv),
@@ -120,6 +122,10 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/turnstile        21
     concurrency/adaptive_step    14
     scheduler/runqueue           10
+    model/Lag, threads/thread_tso,
+      scheduler/runqueue_tso     <5 each (the simulation is structural;
+                                       the clients' checks are decide
+                                       +kernel on the program text)
     vm/kva                       35   (the Lang invariant's step theorem
                                        in four pc windows, the simulation)
     vm/space                     75   (the same shape over a space's user
@@ -314,8 +320,16 @@ compiler). On memory ordering in particular, say which kind of module it is
 (PLAN.md, "Memory model"). No plain store: prove `storeFree prog =
 true` by `decide` and state the TSO theorem via
 `Model.ReachT_storeFree`, as concurrency/corelock.lean does. Plain
-stores read remotely through RMWs: say so; the TSO port is owed.
-Plain stores under a lock: say so; the DRF theorem is owed. If the
+stores under a lock: a `*_tso.lean` beside the module applies
+model/DRF.lean (`drf_tso`, or `drf_tso_foot` for a lock per object),
+as vm/kva_tso.lean and memory_management/page_alloc/frame_tso.lean
+do. Plain stores read remotely through RMWs (the thread state word):
+model/Lag.lean (`lag_view`), with the windows by `decide` and, where
+a window holds plain loads, the lock's words as the stable set, as
+threads/thread_tso.lean and scheduler/runqueue_tso.lean do. A plain
+load, inside a window, of a word another CPU writes is neither (the
+wake list's link under a pending state store): say so; it is a port
+of its own. If the
 protocol needs a store visible before a later load elsewhere, put
 `.fence` in the program and prove it against model/TSO.lean; the SC
 proof is not evidence for it. List each new trusted primitive as an axiom line in

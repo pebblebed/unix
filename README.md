@@ -55,7 +55,11 @@ Map of the source tree:
                          reference counts), DRF.lean (data-race
                          freedom for TSO: plain stores under a lock,
                          or a lock per chain by per-CPU footprints,
-                         have an SC view), Chain.lean (linked
+                         have an SC view), Lag.lean (the same for
+                         a word its owner stores plainly while others
+                         compare-and-swap it, the thread state word:
+                         the SC execution that puts each store at its
+                         flush), Chain.lean (linked
                          lists over a link word), Refine.lean
                          (procedure specifications: a client proves
                          against an abstract body and reads the result
@@ -157,6 +161,9 @@ Map of the source tree:
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c
+      thread_tso.lean    the same under x86-TSO: model/Lag.lean applied
+                         (no plain load in the program, so the
+                         hypotheses are a decide on its text)
       thread.c           generated; thread.h, thread_prims.h
       thread_alloc.c     the thread cache (records from the slab, each
                          with its turnstile and stack, under a core
@@ -207,6 +214,9 @@ Map of the source tree:
                          lock, inlined by `call`; proofs of
                          separation, RUNNABLE = on a FIFO, best-first
                          pop, and the section bound; printer
+      runqueue_tso.lean  the same under x86-TSO: model/Lag.lean applied,
+                         the stable words a FIFO's head and tail under
+                         its queue's lock
       runqueue.c         generated (runqueue_gen.lean); runqueue.h,
                          runqueue_prims.h
    proc/                 clone, thread groups, exec and binfmts.

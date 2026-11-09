@@ -17,7 +17,7 @@ roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_ent
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.DRF", "model.Tactics", "model.Refine", "model.Count"]
+roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.DRF", "model.Lag", "model.Tactics", "model.Refine", "model.Count"]
 
 [[lean_lib]]
 name = "concurrency"
@@ -37,12 +37,12 @@ root = "memory_management.page_alloc.frame_gen"
 [[lean_lib]]
 name = "threads"
 srcDir = "."
-roots = ["threads.thread", "threads.thread_gen"]
+roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen"]
 
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_step", "scheduler.loop_gen", "scheduler.sleepq", "scheduler.sleepq_frame", "scheduler.sleepq_list", "scheduler.sleepq_step", "scheduler.sleepq_w1", "scheduler.sleepq_w2", "scheduler.sleepq_w3", "scheduler.sleepq_inv", "scheduler.sleepq_gen"]
+roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_tso", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_step", "scheduler.loop_gen", "scheduler.sleepq", "scheduler.sleepq_frame", "scheduler.sleepq_list", "scheduler.sleepq_step", "scheduler.sleepq_w1", "scheduler.sleepq_w2", "scheduler.sleepq_w3", "scheduler.sleepq_inv", "scheduler.sleepq_gen"]
 
 [[lean_lib]]
 name = "vm"
