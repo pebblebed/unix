@@ -173,6 +173,19 @@ than incrementing it, so the count is 1 across every switch
 CPUs"). The lock's protocol is proved with the first adaptive lock,
 which also instantiates the queue.
 
+Poll wait queue. There is one shared sleep-queue channel every
+pollable object wakes (scheduler/pollwait.c, poll_notify) when its
+readiness may have changed. A waiter (sys_poll) reads the channel's
+sequence word before it scans the descriptors and, finding nothing,
+sleeps comparing the word, so an event between its scan and its sleep
+moves the word and the sleep returns at once; an event while it
+sleeps wakes it. The queue is woken by any pollable event, so a poll
+may wake and re-scan when another file changed, never missing its
+own: a wait list per file is the refinement that wakes only the
+interested (PLAN.md item 16). poll_notify holds only the channel's
+sleep-queue lock, below every object lock (concurrency/LOCKORDER), so
+any layer calls it after releasing its own.
+
 Wake lists are drained. Every entry to the scheduler on a CPU drains
 that CPU's wake list onto its run queues before selecting, so a waking
 thread is runnable within one scheduler entry of its wake. The drain's

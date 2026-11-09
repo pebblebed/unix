@@ -45,6 +45,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         scheduler/runqueue.o \
         scheduler/ccb.o \
         scheduler/sleepq.o \
+        scheduler/pollwait.o \
         scheduler/loop.o \
         scheduler/sched.o \
         lib/panic.o \
@@ -121,7 +122,7 @@ files/rw.c files/mem.c: FORCE
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf
 $(USER_PROGS): FORCE
 	$(MAKE) -C user
 

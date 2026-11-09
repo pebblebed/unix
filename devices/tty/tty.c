@@ -47,6 +47,7 @@
 #include "syscall/syscall.h"
 #include "proc/proc.h"
 #include "scheduler/sleepq.h"
+#include "scheduler/pollwait.h"
 #include "lib/string.h"
 
 struct tty console_tty;
@@ -143,6 +144,7 @@ static void wake_readers(struct tty *t)
     t->seq++;
     (void)sleepq_wake_locked(c, ~UINT64_C(0));
     sleepq_release(c);
+    poll_notify();                      /* a poll or select on the terminal may now be ready */
 }
 
 /* --- Input ---------------------------------------------------------- */

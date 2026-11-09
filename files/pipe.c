@@ -40,6 +40,7 @@
 #include "memory_management/slab_alloc/slab.h"
 #include "memory_management/page_alloc/frame.h"
 #include "lib/string.h"
+#include "scheduler/pollwait.h"
 #include "lib/panic.h"
 
 #define PIPE_SIZE FRAME_SIZE
@@ -65,6 +66,7 @@ static void wake_all(struct wchan c, uint64_t *seq)
     (*seq)++;
     (void)sleepq_wake_locked(c, ~UINT64_C(0));
     sleepq_release(c);
+    poll_notify();                      /* a poll or select on this end may now be ready */
 }
 
 static uint64_t pipe_read(struct file *f, void *buf, uint64_t n)

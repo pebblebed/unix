@@ -12,11 +12,11 @@ UCFLAGS := --target=x86_64-unknown-linux-elf -std=c11 -ffreestanding -fno-builti
            -fno-asynchronous-unwind-tables -O2 -g -Wall -Wextra -Werror -I.
 UASFLAGS := --target=x86_64-unknown-linux-elf -c -g
 
-PROGS := bin/init.elf bin/hello.elf bin/t_abi.elf bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf
+PROGS := bin/init.elf bin/hello.elf bin/t_abi.elf bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf
 
 all: $(PROGS)
 
-# t_musl, t_thread, t_file, t_tty and t_job are hosted C against musl (tools/musl-build.sh;
+# t_musl, t_thread, t_file, t_tty, t_job and t_poll are hosted C against musl (tools/musl-build.sh;
 # syscall/ABI.md). The binaries are not checked in: where the musl
 # prefix is absent it is built first (about ten seconds, and a shallow
 # clone of musl 1.2.5 the first time).
@@ -28,10 +28,10 @@ MCFLAGS := --target=x86_64-linux-musl -std=c11 -D_GNU_SOURCE -nostdinc -isystem 
 $(MUSL)/lib/libc.a:
 	$(ROOT)/tools/musl-build.sh $(dir $(patsubst %/,%,$(MUSL)))musl $(MUSL)
 
-t_musl.o t_thread.o t_file.o t_tty.o t_job.o: %.o: %.c $(MUSL)/lib/libc.a
+t_musl.o t_thread.o t_file.o t_tty.o t_job.o t_poll.o: %.o: %.c $(MUSL)/lib/libc.a
 	$(CC) $(MCFLAGS) -c $< -o $@
 
-bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf: bin/%.elf: %.o
+bin/t_musl.elf bin/t_thread.elf bin/t_file.elf bin/t_tty.elf bin/t_job.elf bin/t_poll.elf: bin/%.elf: %.o
 	@mkdir -p bin
 	$(LD) -static -z separate-code -o $@ $(MUSL)/lib/crt1.o $(MUSL)/lib/crti.o $< \
 	    $(MUSL)/lib/libc.a $(MUSL)/lib/crtn.o

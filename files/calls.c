@@ -14,6 +14,8 @@
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
 #include "scheduler/sleepq.h"
+#include "scheduler/pollwait.h"
+#include "time/tick.h"
 #include "arch/x86_64/hal/apic.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
@@ -478,16 +480,77 @@ uint64_t sys_pipe2(uint64_t flags)
  * most POLL_MAX_FDS, 8 bytes each: fd, events, revents). Each file's
  * poll operation answers what is ready now; a descriptor that is not
  * open is POLLNVAL. With nothing ready and a timeout that allows
- * waiting, the thread sleeps a tick and looks again until the
- * timeout runs out or a signal interrupts: a periodic re-check, not
- * a wait queue per file, which is owed (syscall/ABI.md). The count
- * of descriptors with events is returned and the revents written
- * back. */
+ * waiting, the thread sleeps on the poll wait queue
+ * (scheduler/pollwait.h) until an event wakes it, the timeout runs
+ * out or a signal interrupts; the sequence read before the scan is
+ * compared under the queue's lock, so an event during the scan is
+ * not lost. The count of descriptors with events is returned and the
+ * revents written back. */
 struct kpollfd {
     int32_t fd;
     int16_t events;
     int16_t revents;
 };
+
+/* One scan of the nfds pollfds at pf: the count with events, each
+ * one's revents written. */
+static uint64_t poll_scan(struct kpollfd *pf, uint64_t nfds)
+{
+    uint64_t ready = 0;
+    for (uint64_t i = 0; i < nfds; i++) {
+        pf[i].revents = 0;
+        if (pf[i].fd < 0)
+            continue;
+        struct file *f = get((uint64_t)pf[i].fd);
+        if (f == NULL) {
+            pf[i].revents = POLLNVAL;
+            ready++;
+            continue;
+        }
+        uint64_t ev = f->ops->poll != NULL ? f->ops->poll(f) : (POLLIN | POLLOUT);
+        file_put(f);
+        uint64_t want = (uint16_t)pf[i].events | POLLERR | POLLHUP;
+        pf[i].revents = (int16_t)(ev & want);
+        if (pf[i].revents != 0)
+            ready++;
+    }
+    return ready;
+}
+
+/* The deadline in ticks for a timeout of ms milliseconds (negative:
+ * forever, returned as 0), and the ticks left until it, 0 when it
+ * has passed; a forever wait passes 0 ticks to the sleep, which does
+ * not time out. */
+static uint64_t deadline_ticks(int64_t ms)
+{
+    if (ms < 0)
+        return 0;
+    return ticks_read() + ((uint64_t)ms + TICK_MS) / TICK_MS + 1;
+}
+
+static uint64_t ticks_left(uint64_t deadline, bool forever)
+{
+    if (forever)
+        return 0;
+    uint64_t now = ticks_read();
+    return now < deadline ? deadline - now : 1;      /* 1: expired, a wait that returns at once */
+}
+
+/* Wait for an event or the deadline after a scan found nothing;
+ * true to scan again, false to return the current count (timed out
+ * or the deadline is now). A signal returns ERESTARTNOHAND through
+ * *out. */
+static bool poll_block(uint64_t seq, uint64_t deadline, bool forever, uint64_t *out)
+{
+    if (!forever && ticks_read() >= deadline)
+        return false;
+    uint64_t r = poll_wait(seq, ticks_left(deadline, forever));
+    if (r == SLEEPQ_INTR) {
+        *out = ERR(ERESTARTNOHAND);                  /* EINTR when a handler runs, else restart */
+        return false;
+    }
+    return true;
+}
 
 uint64_t sys_poll(uint64_t nfds, uint64_t timeout_ms)
 {
@@ -495,32 +558,16 @@ uint64_t sys_poll(uint64_t nfds, uint64_t timeout_ms)
         return ERR(EINVAL);
     struct kpollfd *pf = (struct kpollfd *)scratch();
     int64_t timeout = (int32_t)timeout_ms;           /* Linux's int: negative waits forever */
-    uint64_t waited = 0;
+    bool forever = timeout < 0;
+    uint64_t deadline = deadline_ticks(timeout);
     for (;;) {
-        uint64_t ready = 0;
-        for (uint64_t i = 0; i < nfds; i++) {
-            pf[i].revents = 0;
-            if (pf[i].fd < 0)
-                continue;
-            struct file *f = get((uint64_t)pf[i].fd);
-            if (f == NULL) {
-                pf[i].revents = POLLNVAL;
-                ready++;
-                continue;
-            }
-            uint64_t ev = f->ops->poll != NULL ? f->ops->poll(f) : (POLLIN | POLLOUT);
-            file_put(f);
-            uint64_t want = (uint16_t)pf[i].events | POLLERR | POLLHUP;
-            pf[i].revents = (int16_t)(ev & want);
-            if (pf[i].revents != 0)
-                ready++;
-        }
-        if (ready > 0 || timeout == 0 || (timeout > 0 && waited * TICK_MS >= (uint64_t)timeout))
+        uint64_t seq = poll_seq();                   /* before the scan: an event after it is not lost */
+        uint64_t ready = poll_scan(pf, nfds);
+        if (ready > 0 || timeout == 0)
             return ready;
-        struct wchan c = { (uint64_t)me(), 3 };      /* a channel of its own: only the tick and a signal end it */
-        if (sleepq_wait(c, NULL, 0, 1, 0) == SLEEPQ_INTR)
-            return ERR(ERESTARTNOHAND);              /* EINTR when a handler runs, else the poll restarts */
-        waited++;
+        uint64_t out = 0;
+        if (!poll_block(seq, deadline, forever, &out))
+            return out != 0 ? out : 0;               /* the deadline, or a signal */
     }
 }
 

@@ -29,10 +29,14 @@ bodies):
                        pipe's read end with no writer, POLLERR on its
                        write end with no reader, POLLNVAL for a
                        descriptor not open; with nothing ready the
-                       thread re-checks every tick until the timeout
-                       (in ms, negative for ever) or a signal (EINTR):
-                       a periodic re-check, not a wait queue per file,
-                       which is owed; ppoll and select are ENOSYS
+                       thread sleeps on the poll wait queue
+                       (scheduler/pollwait.h) until an event wakes it,
+                       the timeout runs out (in ms, negative for
+                       ever) or a signal (EINTR after a handler, a
+                       restart otherwise); pselect6 and ppoll are
+                       ENOSYS (their sigmask is doubly indirect, which
+                       the dispatcher's static copies do not follow;
+                       PLAN.md item 16)
     read           0   any open descriptor with the read mode; the
                        whole range checked, then moved in chunks
                        by the file layer (files/rw.lean); a short
