@@ -151,7 +151,9 @@ t_poll.c agreeing with the reference kernel; select and ppoll stay
 owed (the dispatcher cannot follow their doubly-indirect sigmask).
 Item 17 is in (2026-11-09): the PS/2 keyboard on IRQ 1 feeds the
 console terminal, so the text-mode display is an interactive
-console. Next: 7b. In parallel, one agent at a time (HACKING.md,
+console. Next: 7b, whose route is now decided (route (a), inline the
+real bodies; the decision below), the proof itself remaining as a
+milestone. In parallel, one agent at a time (HACKING.md,
 "Memory"):
 7b, once its route is chosen.
 Update this line and the milestone table as work lands. Decisions
@@ -1249,11 +1251,25 @@ needs them.
       runqueue.lean's, re-established at the loop's pcs. (b') saves
       re-proving the loop's invariant and keeps runqueue.lean's
       lemmas, but is a new framework plus a re-instantiation, not a
-      finite check. Decision deferred: schedule 7b as its own item
-      once vm (item 9) shows whether the cross-call protocol needs
-      the same abstraction-function machinery, in which case (b') pays
-      twice. Until then the composition stands on the state word, as
-      the three docstrings argue.
+      finite check. DECIDED 2026-11-09, route (a): item 9's vm
+      cross-call proof (vm/kva.lean) relates its concrete program to
+      the abstract one through model/Refine.lean's projection form
+      (RMap's keepW and keepL drop private words, phi maps the pcs;
+      rmap, absS, projS), never an abstraction function that
+      transforms a word, which a FIFO-to-membership map would need.
+      So (b')'s framework would be built for the loop alone and pay
+      off once, not twice, and (a) avoids a new framework. The work
+      remaining is the milestone itself: inline the real pick, home
+      enqueue and wake-list drain into the loop's program and carry
+      runqueue.lean's FIFO invariant (qhead, the Nxt chains, the
+      levels) and wakelist.lean's list invariant inside loop.lean's
+      per-pc invariant, re-proving the step theorem over the combined
+      program; the two sides use different state (the membership word
+      inq[t] = q + 1 against the real chains) and different programs,
+      so there is no smaller bridging lemma. One Lean job at a time
+      (HACKING.md, "Memory"), loop_step.lean being the heaviest proof
+      already. Until it lands the composition stands on the state
+      word, as the three docstrings argue.
   7c  Adaptive lock and turnstiles. Lock DONE 2026-10-31:
       concurrency/adaptive.lean and adaptive_step.lean, emitted as
       adaptive.c. Owner word by CAS, a waiters flag, spin while the
