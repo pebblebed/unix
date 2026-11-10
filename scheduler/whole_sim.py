@@ -229,6 +229,106 @@ def check(s, n):
            not any(L_(cpus[k], 'next') == t and inside(cpus[k]['pc'], PICK) for k in range(n)):
             raise Bad(f'runnable_iff: RUNNABLE {t} on no FIFO and popped by nobody')
 
+# The one account of who has a worker, by its state word (PLAN.md, 7b,
+# stage 2b): the roles the combined invariant is written over, here by
+# pc so that a wrong range fails on an execution.
+SITES = [a for a in find(lambda i: i[0] == '.assign' and i[1] == 'et')]
+ARRIVE_CAS, WAKE_CAS = find(lambda i: i[0] == '.cas' and i[3] == ('.lit', 0) and i[4] == ('.lit', 3))
+PUSH = find(lambda i: i[0] == '.xchg' and i[1] == 'wp')[0]
+DRAIN = find(lambda i: i[0] == '.xchg' and i[1] == 'wc')[0]
+POP = find(lambda i: i[0] == '.store' and i[1][1] == 'qhead' and i[2] == ('.var', 'nx'))[0]
+BLOCK_STORE = find(lambda i: i[0] == '.store' and i[1][1] == 'state' and i[2][0] == '.sym')[0]
+assert SITES == [16, 78, 191] and (ARRIVE_CAS, WAKE_CAS, PUSH, DRAIN, POP) == (11, 48, 54, 72, 137)
+STATE_STORE = [b + 23 for b in SITES]      # the enqueue's RUNNABLE store
+assert all(PROG[x][0] == '.store' and PROG[x][1][1] == 'state' for x in STATE_STORE)
+
+def arriving(c, t):
+    "won the arrival's compare-and-swap, the home enqueue not yet done"
+    pc = c['pc']
+    return L_(c, 't') == t and ((pc == ARRIVE_CAS + 1 and L_(c, 'old') == BLOCKED) or
+                                ARRIVE_CAS + 2 <= pc <= STATE_STORE[0])
+def preparing(c, t):
+    "won the wake's compare-and-swap, not yet exchanged the thread in"
+    pc = c['pc']
+    return L_(c, 't') == t and ((pc == WAKE_CAS + 1 and L_(c, 'old') == BLOCKED) or
+                                WAKE_CAS + 2 <= pc <= PUSH)
+def linking(c, t): return L_(c, 't') == t and c['pc'] == PUSH + 1
+def droot(c):
+    "the root of a drainer's private chain"
+    pc = c['pc']
+    if DRAIN + 1 <= pc <= STATE_STORE[1] or pc == STATE_STORE[1] + 4: return L_(c, 'wc')
+    if STATE_STORE[1] + 1 <= pc <= STATE_STORE[1] + 3: return L_(c, 'wn')
+    return 0
+def inserted(c, t):
+    "linked into a FIFO, the RUNNABLE store not yet done"
+    return L_(c, 'et') == t and any(c['pc'] in (b + 19, b + 22, b + 23) for b in SITES)
+def popped(c, t):
+    "taken off its FIFO, the claim not yet done"
+    return L_(c, 'next') == t and t != 0 and POP + 1 <= c['pc'] <= CLAIM[0]
+SELECT_TOP = find(lambda i: i[0] == '.br' and i[1] == ('.lt', ('.var', 'rnd'), ('.var', 'lim')))[0]
+def picked(c, t):
+    "claimed, not yet switched to: after the claim, and at the select loop's head on later rounds"
+    pc = c['pc']
+    return L_(c, 'next') == t and (CLAIM[0] + 1 <= pc <= SWITCH or pc in (SELECT_TOP, SELECT_TOP + 1))
+def switched(g, c, t):
+    "switched away from, not yet published"
+    pc = c['pc']
+    return gget(g, ('prev', c['id'])) == t and (ENTRY <= pc <= STATE_STORE[2] or
+                                                 BLOCK_STORE - 1 <= pc <= BLOCK_STORE)
+
+def wchain(s, n, start):
+    "a wake chain: through the link, or through its pusher's `wp` while the link reads PENDING"
+    g = s['g']; out = []; x = start
+    while x != 0:
+        if x in out or len(out) > 40:
+            raise Bad(f'wake chain from {start} loops: {out}')
+        out.append(x)
+        nx = gget(g, ('wnext', x))
+        if nx == PENDING:
+            ks = [k for k in range(n) if linking(s['cpu'][k], x)]
+            if len(ks) != 1:
+                raise Bad(f'wake chain: {x} reads PENDING with {len(ks)} linkers')
+            nx = L_(s['cpu'][ks[0]], 'wp')
+        x = nx
+    return out
+
+def check_owners(s, n):
+    g = s['g']; cpus = s['cpu']
+    st = lambda t: gget(g, ('state', t))
+    fifo = {}
+    for i in range(NQUEUES * NPRIO):
+        for t in chain(g, 'qnext', gget(g, ('qhead', i)))[0]:
+            fifo.setdefault(t, []).append(('fifo', i))
+    wl = {}
+    for d in range(NCPU):
+        for t in wchain(s, n, gget(g, ('whead', d))):
+            wl.setdefault(t, []).append(('list', d))
+    for k in range(n):
+        for t in wchain(s, n, droot(cpus[k])):
+            wl.setdefault(t, []).append(('drain', k))
+    for t in range(NCPU + 1, NCPU + NWORK + 1):
+        on_fifo = fifo.get(t, [])
+        ins = [k for k in range(n) if inserted(cpus[k], t)]
+        wake = [('arrive', k) for k in range(n) if arriving(cpus[k], t)] + \
+               [('prepare', k) for k in range(n) if preparing(cpus[k], t)] + wl.get(t, [])
+        run_ = [('run', k) for k in range(n) if cpus[k]['pc'] >= 2 and run(cpus[k]) == t] + \
+               [('picked', k) for k in range(n) if picked(cpus[k], t)] + \
+               [('switched', k) for k in range(n) if switched(g, cpus[k], t)]
+        pop = [k for k in range(n) if popped(cpus[k], t)]
+        what = f'{t} state {st(t)}: fifo {on_fifo} ins {ins} wake {wake} run {run_} pop {pop}'
+        if len(on_fifo) > 1: raise Bad('two FIFOs: ' + what)
+        if st(t) == BLOCKED:
+            if on_fifo or wake or run_ or pop: raise Bad('BLOCKED and held: ' + what)
+        elif st(t) == WAKING:
+            if len(wake) != 1 or run_ or pop: raise Bad('WAKING: ' + what)
+            if on_fifo and not ins: raise Bad('WAKING on a FIFO, nobody inserting: ' + what)
+        elif st(t) == RUNNABLE:
+            if wake or run_ or ins: raise Bad('RUNNABLE and owned: ' + what)
+            if len(on_fifo) + len(pop) != 1: raise Bad('RUNNABLE: ' + what)
+        else:
+            if len(run_) != 1 or wake or pop: raise Bad('RUNNING: ' + what)
+            if on_fifo and not ins: raise Bad('RUNNING on a FIFO, nobody inserting: ' + what)
+
 def one_run(seed, n, steps):
     rnd = random.Random(seed)
     s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {}}
@@ -253,6 +353,7 @@ def one_run(seed, n, steps):
         try:
             exec1(s, k, rnd.randrange(0, 1 << 20))
             check(s, n)
+            check_owners(s, n)
         except Bad as e:
             raise Bad(f'seed {seed} n {n} step {step}: {e}')
     return seen_switch, s

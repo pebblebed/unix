@@ -1438,6 +1438,17 @@ needs them.
       drainer enqueues a thread it did not prepare. The per-CPU
       clauses by pc are loop.lean's 54 renumbered plus the sites'.
       Each clause goes into whole_sim.py before it goes into Lean.
+      Stage 2b, begun 2026-11-10: (iii) is in whole_sim.py by pc
+      (check_owners: arriving, preparing, linking, droot, inserted,
+      popped, picked, switched) and holds on every execution tried:
+      a BLOCKED worker is held by nobody and is on nothing; a WAKING
+      one has exactly one of an arriver, a preparer, a list or a
+      drainer's chain; a RUNNABLE one is on exactly one FIFO or
+      popped by one picker; a RUNNING one has exactly one of a
+      context, a claimer or a publisher. (Its first draft failed at
+      once: a claimed thread is still held at the select loop's head
+      on the rounds after its pick.) Next: the per-CPU clauses (i),
+      then the Lean statement.
       Stage 4: the five theorems of
       loop.lean, the queues' and the list's restated of the one
       program, the prose in
