@@ -5,7 +5,8 @@
 # model/Sem.lean's semantics, transliterated, contexts and switches
 # included. What is checked after every step is what loop.lean,
 # runqueue.lean and wakelist.lean prove of their own programs, stated
-# of the one program: the properties the combined invariant must give.
+# of the one program: the properties 7b's composition must give, and
+# the harness on which its abstraction relation is tried first.
 # Random interleavings of 1 to 4 CPUs, a CPU now and then stalled for
 # hundreds of steps. From the repository root:
 #   python3 scheduler/whole_sim.py [runs]

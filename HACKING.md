@@ -473,8 +473,9 @@ Lean
   its RUNNABLE store; loop.lean's three calls to sched_pick,
   sched_enqueue_home and wakelist_drain have the phase 1 abstractions
   as bodies). Say so in the docstring, and name the proof that covers
-  the rest (runqueue.lean, wakelist.lean). Inlining is the honest end
-  state (PLAN.md item 7b).
+  the rest (runqueue.lean, wakelist.lean). The honest end state is a
+  contract the real body is proved to meet and a simulation theorem
+  that links the two (PLAN.md item 7b).
 - A `call` body's locals are the callee's and are not declared in the
   caller's C; a result the caller reads (`next = sched_pick(q)`) must
   also be assigned by the caller's own text, or listed in the `Fn`'s

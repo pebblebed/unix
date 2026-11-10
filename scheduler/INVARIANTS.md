@@ -161,7 +161,8 @@ program in loop.lean (context_running, owner_unique,
 current_running, preempt_one_at_switch) and emitted from it as
 loop.c (schedule, sched_finish); the run queue pick, the home enqueue
 and the wake-list drain are calls whose bodies abstract the proved
-modules (loop.lean's docstring; inlining them is PLAN.md item 7b). A
+modules (loop.lean's docstring; linking the two by a proved
+simulation is PLAN.md item 7b). A
 thread that blocks on a sleep queue switches holding that queue's
 core lock, having recorded it in ccb.block_lock, and sched_finish
 clears the slot and serves the lock (corelock_serve) after the

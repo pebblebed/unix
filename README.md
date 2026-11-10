@@ -185,8 +185,11 @@ Map of the source tree:
       whole.lean         PLAN's 7b, a draft (not built by make): the
                          loop with runqueue.lean's pick and enqueue
                          and wakelist.lean's drain and push inlined,
-                         one program for one proof; the invariant
-                         and the step theorem are to come
+                         the concrete program that 7b's simulation
+                         will relate to loop.lean's;
+                         whole_sim.py runs it on random
+                         interleavings and checks the three
+                         modules' properties of the one program
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

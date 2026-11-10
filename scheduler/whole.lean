@@ -7,8 +7,12 @@ import scheduler.wakelist
 # scheduler/whole.lean
 
 PLAN.md, 7b: the scheduler loop with the real bodies inlined. A draft:
-the program only, not yet a lakefile root; the invariant and the step
-theorem are the milestone's remaining stages (PLAN.md, 7b).
+the program only, not yet a lakefile root. It is the concrete side of
+7b: the program the C is, which a simulation theorem is to relate to
+scheduler/loop.lean's abstract one, each real body proved to the
+contract the loop needs of it (PLAN.md, 7b, has the parts; this
+module was begun under the earlier route, one invariant over this
+program, and is kept as what either route is about).
 
 scheduler/loop.lean proves `schedule` and `sched_finish` against three
 abstract bodies (a membership word for the queues, a local arrival for

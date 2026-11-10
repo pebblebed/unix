@@ -93,7 +93,7 @@ tlb.lean carries permissions (an entry and a cached pair have one;
 needs no flush) and space_protect is its program (2026-11-06,
 vm/space.lean -> space_vm.c; `narrow_clean_c`); item 9 keeps
 copy-on-write, memory objects and the TSO work open. 7b
-(inline the run queue and wake list into the loop proof) stays open.
+(the loop proved of its real pick, enqueue and drain) is in hand.
 User mode is in (item 10, 2026-11-05): syscall/dispatch.lean ->
 dispatch.c is the dispatcher (write, exit, ENOSYS) with the proof
 that its one call touching user memory is reached only with a
@@ -190,10 +190,14 @@ on the way, the second: a kick for a wait that had ended could take
 its thread off the next wait, which returned 0 (nanosleep returned
 early with success); the kick now takes a thread off only if a mark
 is still set, and a wait clears the mark when it begins. Next: 7b,
-whose route is decided (route (a), inline the real bodies; the
-decision below) and whose first stage is in (2026-11-10: the
-combined program, scheduler/whole.lean, a draft and not yet a
-lakefile root); its invariant and step theorem are the work in hand.
+whose route changed on 2026-11-10 from inlining the real bodies
+under one invariant to contracts (each real body proved to what the
+loop needs of it and used as a compound instruction, linked by a
+simulation theorem; the entry below has why and the parts). In so
+far: the concrete program (scheduler/whole.lean, a draft and not
+yet a lakefile root) and its simulator (scheduler/whole_sim.py);
+the ghost linearization points and model/Refine.lean's forward
+simulation are the work in hand.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -1346,115 +1350,140 @@ needs them.
       runqueue.lean's, re-established at the loop's pcs. (b') saves
       re-proving the loop's invariant and keeps runqueue.lean's
       lemmas, but is a new framework plus a re-instantiation, not a
-      finite check. DECIDED 2026-11-09, route (a): item 9's vm
-      cross-call proof (vm/kva.lean) relates its concrete program to
-      the abstract one through model/Refine.lean's projection form
-      (RMap's keepW and keepL drop private words, phi maps the pcs;
-      rmap, absS, projS), never an abstraction function that
-      transforms a word, which a FIFO-to-membership map would need.
-      So (b')'s framework would be built for the loop alone and pay
-      off once, not twice, and (a) avoids a new framework. The work
-      remaining is the milestone itself: inline the real pick, home
-      enqueue and wake-list drain into the loop's program and carry
-      runqueue.lean's FIFO invariant (qhead, the Nxt chains, the
-      levels) and wakelist.lean's list invariant inside loop.lean's
-      per-pc invariant, re-proving the step theorem over the combined
-      program; the two sides use different state (the membership word
-      inq[t] = q + 1 against the real chains) and different programs,
-      so there is no smaller bridging lemma. One Lean job at a time
-      (HACKING.md, "Memory"), loop_step.lean being the heaviest proof
-      already. Until it lands the composition stands on the state
-      word, as the three docstrings argue.
-      STARTED 2026-11-10, in stages. Stage 1, done: the combined
-      program, scheduler/whole.lean (229 instructions, 78 of them on
-      shared words, one switch, ENTRY = 177): loop.lean's schedule
-      and finish with runqueue.lean's pick and enqueue and
+      finite check. DECIDED 2026-11-09, route (a), on the ground
+      that item 9's vm cross-call proof (vm/kva.lean) needed only
+      model/Refine.lean's projection form, so (b')'s framework would
+      be built for the loop alone and pay off once.
+      REVERSED 2026-11-10, to route (b') in the form of contracts:
+      prove that each real body has the characteristics the loop
+      needs, and let the loop's proof treat it as a compound
+      instruction, the link a simulation theorem. Three things
+      changed the reckoning. Route (a) was started and measured
+      (below): the combined program is 229 instructions, and its
+      one invariant re-proves runqueue.lean's and wakelist.lean's
+      step lemmas at every inlined site and carries loop.lean's 54
+      clauses over every pc of the bodies; several sessions of the
+      sleep queue proof's size. The 2026-11-09 ground was that
+      nothing so far had needed more than a projection, not that
+      nothing would: the proofs over proc will want the descriptor
+      tables, the filesystem contexts and the sleep queues as
+      compound instructions too, so the framework pays more than
+      once. And a body proved to its contract stays proved when its
+      client changes, where an inlined invariant is one proof per
+      client.
+      Why it is not available off the shelf, which is what the
+      route has to supply. (1) runqueue.lean and wakelist.lean are
+      closed: each proves that the states its own test program
+      reaches satisfy its invariant, not that a client keeping a
+      precondition gets a postcondition; and the loop is no instance
+      of the queue's test, where a CPU holds one thread at a time
+      (the loop holds the thread it switched from and the one it
+      picked, and the drain enqueues a third). (2) Under
+      interleaving a body is a compound instruction only if it is
+      linearizable against the abstract state: each of its
+      instructions leaves the abstraction of the state unchanged or
+      is the one abstract step. That is a check per instruction,
+      which is how the interleavings inside a body are covered
+      without enumerating them; model/Refine.lean has it, but only
+      syntactically and only for an abstraction that drops words.
+      (3) The loop's abstract queue is a membership word and the
+      real one FIFO heads and links: no projection of one is the
+      other. (4) The abstract drain is no abstraction of the real
+      one under any route (FOUND below): the loop's abstract program
+      changes either way.
+      The parts, in order. (A) model/Refine.lean gains a forward
+      simulation beside its projection form: a concrete instruction
+      stutters when the abstraction of the state is unchanged, or
+      matches the abstract instruction at the mapped pc; a concrete
+      load or assignment may match an abstract `choose` when its
+      value is below the bound; these obligations are semantic,
+      discharged against an invariant of the concrete program; the
+      conclusion is Reach_refines's, every state the concrete
+      program reaches abstracts to one the abstract program reaches.
+      The syntactic check stays as the case with no obligation.
+      (B) Ghost linearization points in the real bodies (`ghost`
+      statements, which print no C): the membership word stored
+      where runqueue.lean's insert links the thread and cleared
+      where its pick claims; an in-flight word for the wake list,
+      set by the push's exchange and cleared by the drain. With
+      them the abstraction is a projection again, and the semantic
+      part is one fact per body: the ghost word agrees with the
+      chain. (C) The contracts: runqueue.lean's nine step lemmas
+      (arrive, claim, block, runnable, link0, headStore, tailLink,
+      tailStore, pop) and wakelist.lean's, restated with what the
+      caller must hold as hypotheses (it has the thread, in the
+      abstract state's sense) instead of over the modules' own test
+      programs, which become instances; and the frame, that a step
+      writing none of a module's words keeps its invariant. This is
+      the costly part and route (a) needed it as well. (D) The
+      abstract loop: loop.lean's test gains the waker (an arrival
+      here; a wake to another CPU as the compare-and-swap, the
+      context and the in-flight word) and its drain becomes "take
+      the threads in flight to this CPU and enqueue each"; its
+      invariant is re-proved for those pcs, not over the bodies'.
+      (E) The joint induction over the concrete program
+      (scheduler/whole.lean): the modules' invariants and the
+      simulation relation together, the preconditions of (C) read
+      from loop.lean's theorem through the relation. Its conclusion
+      is 7b: every state the real program reaches abstracts to a
+      state of loop.lean's, so its five theorems hold of the real
+      program, with the queues' and the list's of the same program,
+      and the prose in scheduler/INVARIANTS.md goes. The emitted C
+      does not change at any step.
+      What is in from 2026-11-10, begun under route (a) and kept:
+      the concrete side and its harness. Stage 1: the combined
+      program, scheduler/whole.lean (229 instructions, 78 on shared
+      words, one switch, ENTRY = 177): loop.lean's schedule and
+      finish with runqueue.lean's pick and enqueue and
       wakelist.lean's drain and push as those modules have them,
-      their locals renamed into the loop's namespace (Stmt.ren;
-      drain_is). FOUND on writing it: 7b is more than three bodies.
+      locals and the wake list's two words renamed into one
+      namespace (Stmt.ren; drain_is); a draft, not yet a lakefile
+      root. It is (E)'s concrete program. FOUND on writing it:
       loop.lean's abstract drain is "any number of arrivals", each
       the wake compare-and-swap, a prepared context and the enqueue
       by the draining CPU, which folds a remote waker's
       compare-and-swap and push into the drain; no step of the real
-      drain is that compare-and-swap. So the test gains what the C
-      has: an arrival here (sched.c, make_runnable_here) and a wake
-      to another CPU (the compare-and-swap, the context, then
-      wakelist_push), and the invariant's account of a WAKING thread
-      (owned by its waker, or in flight on a list, or held by a
-      drainer) is wakelist.lean's, no longer one CPU's locals.
-      Stage 2: the invariant, in files/fd.lean's and sleepq.lean's
-      form (per-CPU clauses by pc range, the frame by the words a
-      clause reads, closers by instruction kind, windows generated),
-      which runqueue.lean and loop.lean predate: the queues' chains
-      and levels with the lock sections (runqueue.lean's QOK), the
-      wake lists' chains (wakelist.lean's Lists), the contexts and
-      owners (loop.lean's CpuOK and Inv), checked by a simulator on
-      random interleavings before it is proved, as sleepq_sim.py
-      did for the sleep queues. Stage 2a, done 2026-11-10:
-      scheduler/whole_sim.py runs the combined program (read from
-      whole.lean's literal, contexts and switches included) on
-      random interleavings of 1 to 4 CPUs and checks, after every
-      step, what the three modules prove of their own programs,
-      stated of the one: the FIFOs chains, duplicate-free and
-      disjoint; a wake list a chain of WAKING threads; a thread on a
-      FIFO RUNNABLE unless being inserted, a RUNNABLE worker on a
-      FIFO or just popped; the claim never failing; a context's
+      drain is that compare-and-swap, and no pc map sends one CPU's
+      step to another's. So the test has what the C has, an arrival
+      here (sched.c, make_runnable_here) and a wake to another CPU
+      through wakelist_push: (D) above. And the number of CPUs
+      online is a `choose`: loop.lean loads a word nothing stores,
+      which left the candidate queue at the CPU's own two; harmless
+      there, where the abstract pick chose its queue freely, but
+      the real pick takes from the candidate, so without it no
+      steal is reached. Stage 2a: scheduler/whole_sim.py runs that
+      program (read from whole.lean's literal, contexts and switches
+      included) on random interleavings of 1 to 4 CPUs and checks
+      after every step what the three modules prove of their own
+      programs, stated of the one: the FIFOs chains, duplicate-free
+      and disjoint; a wake list a chain of WAKING threads; a thread
+      on a FIFO RUNNABLE unless being inserted, a RUNNABLE worker on
+      a FIFO or just popped; the claim never failing; a context's
       thread RUNNING and on one CPU; current RUNNING; the count 1
       and the target's context prepared at the switch; idle RUNNING
       and on no FIFO. Every pc is reached, and five broken variants
       (an enqueue or a pick without its lock, a drain that does not
       wait on PENDING, a wake without its compare-and-swap, an
-      insert without its tail store) each fail a check. Two changes
-      to the program came of it: the wake list's words are `whead`
-      and `wnext` (loop.lean has a per-CPU `next`, and the model's
-      words are one namespace), and the number of CPUs online is a
-      `choose` (loop.lean loads a word nothing stores, so its
-      candidate queue never left the CPU's own two; its abstract
-      pick chose a queue freely, the real one takes from the
-      candidate, so a steal needs the count). Stage 3: the step
-      theorem over the 229 pcs. What stages 2b and 3 are made of,
-      from reading the three proofs against the listing: (i) the
-      roles. runqueue.lean's own, insDone and stale and
-      wakelist.lean's preparing, linking and droot are pc ranges of
-      their own programs over their own locals; here the home
-      enqueue is inlined at three sites of one layout (pcs 16, 78
-      and 191, each glue then lock, insert, state store, release) and the pick at one, so each role is its module's
-      with the site's base added and the locals renamed (et, eq, ei
-      for the enqueue; next, pi for the pick; wc, wn, wp for the
-      list). (ii) The step lemmas. runqueue.lean's nine (arrive,
-      claim, block, runnable, link0, headStore, tailLink, tailStore,
-      pop) and wakelist.lean's are each stated at a pc of their own
-      program and open `step` first; each splits into the update's
-      lemma, which is the existing proof after its first line with
-      the roles above, and a wrapper per site. (iii) The state
-      word, which all three invariants read: a WAKING worker is a
-      waker's (from its compare-and-swap to its push, or through an
-      arrival's enqueue), a list's, or a drainer's (through its
-      enqueue); a RUNNABLE one is a FIFO's or a picker's; a RUNNING
-      one is loop.lean's owns. loop.lean's `creating` and its
-      membership word go; runqueue.lean's arr, pre, run and popped
-      become those. (iv) The contexts: `prepared` holds from the
-      waker's ctxinit, so of WAKING workers past it too, since the
-      drainer enqueues a thread it did not prepare. The per-CPU
-      clauses by pc are loop.lean's 54 renumbered plus the sites'.
-      Each clause goes into whole_sim.py before it goes into Lean.
-      Stage 2b, begun 2026-11-10: (iii) is in whole_sim.py by pc
-      (check_owners: arriving, preparing, linking, droot, inserted,
-      popped, picked, switched) and holds on every execution tried:
-      a BLOCKED worker is held by nobody and is on nothing; a WAKING
-      one has exactly one of an arriver, a preparer, a list or a
-      drainer's chain; a RUNNABLE one is on exactly one FIFO or
-      popped by one picker; a RUNNING one has exactly one of a
-      context, a claimer or a publisher. (Its first draft failed at
-      once: a claimed thread is still held at the select loop's head
-      on the rounds after its pick.) Next: the per-CPU clauses (i),
-      then the Lean statement.
-      Stage 4: the five theorems of
-      loop.lean, the queues' and the list's restated of the one
-      program, the prose in
-      scheduler/INVARIANTS.md replaced, and loop.lean's, runqueue's
-      and wakelist's own proofs kept as the modules' (their C is
-      emitted from them and does not change).
+      insert without its tail store) each fail a check. Stage 2b,
+      the part done: one account of who holds a worker, by pc
+      (check_owners: arriving, preparing, linking, a drainer's
+      chain, inserted, popped, picked, switched), holding on every
+      execution tried: a BLOCKED worker is held by nobody and is on
+      nothing; a WAKING one has exactly one of an arriver, a
+      preparer, a list or a drainer's chain; a RUNNABLE one is on
+      exactly one FIFO or popped by one picker; a RUNNING one has
+      exactly one of a context, a claimer or a publisher. Under the
+      new route that account is the content of the abstraction
+      relation and of (C)'s hypotheses, and the harness is where
+      (B)'s ghost words are checked against the chains before
+      anything is proved. What is dropped: the per-pc invariant
+      over the combined program in files/fd.lean's form and its
+      step theorem over 229 pcs.
+      Next: (B) in the simulator (the ghost words computed beside
+      the chains and compared after every step), then (A). One Lean
+      job at a time (HACKING.md, "Memory"). Until 7b lands the
+      composition stands on the state word, as the three docstrings
+      argue.
   7c  Adaptive lock and turnstiles. Lock DONE 2026-10-31:
       concurrency/adaptive.lean and adaptive_step.lean, emitted as
       adaptive.c. Owner word by CAS, a waiters flag, spin while the
