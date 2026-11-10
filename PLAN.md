@@ -207,9 +207,34 @@ the drain, and a ticket's tenure at a run queue lock are each bounded
 (`drained`), and under a scheduler that moves every CPU in every F
 steps the pass is bounded in all steps (`schedule_fair`). The sleep
 queues' TSO form followed (scheduler/sleepq_tso.lean, `sleepq_tso`,
-by model/Lag.lean, with one clause added to the SC invariant). Next:
+by model/Lag.lean, with one clause added to the SC invariant). The
+cross-call is emitted (2026-11-10, concurrency/xcall.lean ->
+xcall.c, until then trusted C): the mailbox's exchange with a link
+per CPU and a count of acknowledgements, proved for any number of
+agents, any of which may drain any mailbox at any time (so a stub
+interrupting its own CPU's push or drain is covered), that every
+counted mailbox runs the handler exactly once with the request's
+arguments (`run_owed`, `push_fresh`), that the wait returns only
+after the last run (`wait_covers`) and that no drain reads a request
+after its initiator's frame is gone (`no_use_after_return`). Found
+on the way: the trusted C deadlocked. Its push (exchange the request
+in, then store the link) ran with preemption off and interrupts on;
+two CPUs calling each other could each take the cross-call interrupt
+between the two instructions, and each stub then spun, masked, on
+the link the other's interrupted code had not written. The window is
+now masked, and concurrency/xcall_irq.lean is the proof that this is
+the fix, on the same program under an interrupt discipline (a stub
+starts only on an unmasked CPU, runs to its end, and the code under
+it does not move): `spin_runnable`, a drain that reads a pending
+link waits for a CPU that is masked, not interrupted and one
+instruction from the store, and `lax_deadlock` with `dead_forever`,
+the same discipline with nothing masked reaches the state above and
+never leaves it. The two-instruction window is inside one
+translation block under QEMU, which is why no boot ever hit it.
+Next:
 the proof backlog at the end of the milestone table: the wake
-list's TSO form, which is neither theorem's case, and the adaptive
+list's TSO form, which is neither theorem's case (the cross-call's
+is the same port), and the adaptive
 lock's progress, now that model/Progress.lean has the form for it.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
@@ -275,8 +300,9 @@ bound on the program, not on the kernel.
     (runs of pages, kva_region.c)
   Kernel page tables, the direct map, the    arch/x86_64         C, trusted
     TLB primitives (mmu.c)
-  Cross-calls: mailbox, wait, handlers       concurrency         C, trusted
-    (xcall.c)
+  Cross-calls: mailbox, counted wait         concurrency         Lean-emitted
+    (xcall.lean -> xcall.c); the handlers
+    (xcall_handlers.c) trusted
   Thread cache, exit and the reaper          threads             C, trusted
   Core lock (ticket spin, preempt off)       concurrency         Lean-emitted
   Wake list (push-only, drain-all)           scheduler           Lean-emitted
@@ -1193,8 +1219,9 @@ switched on in xcall.c, not function pointers, so the set in
 arch/x86_64/INVARIANTS.md is the code. The target set of a call is
 given by the caller: vm passes the space's set or kernel_cpus, and
 the facility drops CPUs that are not online. The stop is its own
-vector and never a request. Proof of the protocol stays in the
-backlog; the test is in the boot exercise.
+vector and never a request. The protocol was trusted C until
+2026-11-10 and is now emitted from concurrency/xcall.lean with its
+proof; the test is in the boot exercise.
 
 Linker. DECIDED (milestone 1): ld.lld and llvm-objcopy from Homebrew
 (formulae lld and llvm), Apple clang as the compiler. mk/flags.mk
@@ -1824,7 +1851,8 @@ needs them.
       whole-word entry access); the cross-call facility (DONE
       2026-11-02, concurrency/xcall.c: the mailbox with a link per
       CPU, the polling wait, the TLB flush as the first handler, the
-      stop vector for panic); the page tables replacing the boot
+      stop vector for panic; emitted from xcall.lean with its proof
+      since 2026-11-10); the page tables replacing the boot
       identity map (DONE 2026-11-02: the three-window kernel half,
       the direct map of all memory, the kernel virtual area; every
       CPU switches to them at bring-up and the boot exercise unmaps a
@@ -2322,10 +2350,17 @@ the initiator's fence); the kernel virtual area's region allocator
 (vm/kva_region.c, trusted: no two outstanding runs overlap and a
 freed run merges with its neighbours, an extent list in frame.lean's
 style); the cross-call
-protocol (concurrency/xcall.c is trusted C:
-every target runs the handler exactly once per request and the wait
-returns after the last run, a two-party protocol like the handoff
-over the mailbox's exchange and the acknowledgement count); the
+protocol is in (2026-11-10, concurrency/xcall.lean -> xcall.c: every
+counted mailbox runs the handler exactly once per request, the wait
+returns after the last run, a request is not read after its frame,
+for any number of agents with any agent draining any mailbox, which
+covers a stub on a CPU that is itself pushing or draining;
+xcall_irq.lean, the same program under an interrupt discipline:
+with the push window masked no drain waits on a CPU that cannot
+move, and with it open, as the trusted C had it, two CPUs calling
+each other deadlock. Owed there: its TSO form, the wake list's
+shape, and a bound on the whole call, which needs the interrupt's
+arrival in the model); the
 thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
 published and it is on no queue, wake list or turnstile chain);

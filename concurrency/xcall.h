@@ -2,9 +2,10 @@
 /* Cross-calls: one CPU asks a set of others to each run a handler in
  * interrupt context and acknowledge, and waits for every
  * acknowledgement (concurrency/INVARIANTS.md, "Cross-call" and
- * "Cross-calls (the Solaris discipline)"). Trusted C until the
- * protocol is proved (PLAN.md, proof backlog); the handlers are the
- * enumerated set in arch/x86_64/INVARIANTS.md. */
+ * "Cross-calls (the Solaris discipline)"). The protocol, xcall_issue
+ * and xcall_drain, is concurrency/xcall.c, generated from xcall.lean
+ * and proved there; the handlers are the enumerated set in
+ * arch/x86_64/INVARIANTS.md (concurrency/xcall_handlers.c, trusted). */
 #pragma once
 #include <stdint.h>
 #include "scheduler/ccb.h"
@@ -22,24 +23,49 @@ enum xcall_op {
 
 /* A request: on the initiator's stack for the duration of the call.
  * next[c] links it on CPU c's mailbox, so one request is on every
- * target's mailbox at once. */
+ * target's mailbox at once. op, arg and arg2 are written before the
+ * first push and read by a target before it acknowledges; done counts
+ * acknowledgements, and the acknowledgement is a target's last access
+ * to the request (xcall.lean, no_use_after_return). */
 struct xcall {
     enum xcall_op op;
     uint64_t arg;
     uint64_t arg2;
-    uint64_t pending;                /* targets that have not acknowledged */
+    uint64_t done;                   /* targets that have acknowledged */
     struct xcall *next[MAX_CPUS];
 };
 
-/* Run op(arg) on every CPU in the set cpus (bit c for CPU c): on this
- * CPU directly, if it is in the set, and on each other member that is
- * online through its mailbox and the cross-call IPI. Returns after
+/* An empty mailbox and the end of a chain; and the link of a request
+ * that is on a mailbox with its link not yet written, which is no
+ * request's address. */
+#define XCALL_NONE         ((struct xcall *)0)
+#define XCALL_LINK_PENDING ((struct xcall *)1)
+
+/* The protocol on a request the caller owns: push it onto each online
+ * member of cpus but this CPU, with interrupts masked from each
+ * exchange to its link's store (xcall_irq.lean: unmasked, two CPUs
+ * calling each other can each take the cross-call interrupt there and
+ * wait on the other for ever), send each the cross-call IPI, run the
+ * handler here if this CPU is a member, and wait, draining this CPU's
+ * mailbox, until every push is acknowledged. Preemption is off for
+ * the call. */
+void xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg, uint64_t arg2, uint64_t cpus);
+
+/* Run op(arg, arg2) on every CPU in the set cpus (bit c for CPU c): on
+ * this CPU directly, if it is in the set, and on each other member that
+ * is online through its mailbox and the cross-call IPI. Returns after
  * every member has run it, with acquire ordering after each member's
- * release, so the caller observes the handlers' effects. Any context:
- * preemption is disabled for the duration, and while waiting this CPU
- * drains its own mailbox, so two CPUs calling each other at once both
- * complete, masked or not. */
-void xcall2(enum xcall_op op, uint64_t arg, uint64_t arg2, uint64_t cpus);
+ * acknowledgement, so the caller observes the handlers' effects. Any
+ * context: while waiting this CPU drains its own mailbox, so two CPUs
+ * calling each other at once both complete, masked or not. The
+ * request is this frame's, which is what the proof's "an agent's
+ * request is its own" stands for: preemption is off while it is
+ * published, and nothing reads it after xcall_issue returns. */
+static inline void xcall2(enum xcall_op op, uint64_t arg, uint64_t arg2, uint64_t cpus)
+{
+    struct xcall req;
+    xcall_issue(&req, op, arg, arg2, cpus);
+}
 static inline void xcall(enum xcall_op op, uint64_t arg, uint64_t cpus) { xcall2(op, arg, 0, cpus); }
 
 /* Drain this CPU's mailbox and run each request's handler, then

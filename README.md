@@ -164,8 +164,17 @@ Map of the source tree:
       turnstile_tso.lean the same under x86-TSO, by the footprint
                          form of DRF (a chain lock per chain)
       turnstile.c        generated; turnstile.h, turnstile_prims.h
-      xcall.c            cross-calls: the per-CPU mailbox, the wait,
-                         the enumerated handlers; xcall.h
+      xcall.lean         cross-calls: the per-CPU mailbox and the
+                         counted wait; every counted mailbox runs the
+                         handler once, the wait returns after the last
+                         run, the request is not read after its frame
+      xcall_irq.lean     the same program under interrupts: with the
+                         push window masked no drain waits on a CPU
+                         that cannot move; unmasked, a deadlock
+      xcall.c            generated (xcall_gen.lean); xcall.h,
+                         xcall_prims.h; xcall_handlers.c, trusted, is
+                         the enumerated handlers; xcall_sim.py checks
+                         the invariant and the deadlock on executions
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c

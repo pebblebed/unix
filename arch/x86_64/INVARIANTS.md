@@ -77,7 +77,8 @@ stub halts with interrupts masked and never acknowledges. The HAL's
 TLB primitives (tlb_flush_local, space_switch, tlb_unmap_fence; the
 cross-call over a CPU set) are specified on the generalized TLB of
 vm/tlb.lean and vm/INVARIANTS.md ("Relies"); their trusted C is
-hal/mmu.c and concurrency/xcall.c, below.
+hal/mmu.c, below, and the cross-call's protocol is proved
+(concurrency/xcall.lean), its handlers trusted.
 
 Architecture-specific facts relied on by code in this directory. Each
 is an axiom of some model under arch/x86_64/; the model that uses it is
@@ -423,19 +424,29 @@ establishes is taken as an axiom by everything that runs after it.
     link the emitted code writes, `f->vnext`, is struct frame's word
     for the vm layer, unused by the allocator while vm holds the
     frame.
-  concurrency/xcall.c, with hal/apic.c's two vectors. VECTOR_XCALL
-    (0xF0, priority class 15, above every device vector) runs
-    xcall_drain and EOIs; VECTOR_STOP (0xF1) halts masked. xcall
-    (xcall2 with a second argument; xcall passes 0)
-    pushes its stack request onto each online target's mailbox
-    (ccb.xcall_head, the wake list's exchange protocol with a link
-    per CPU), sends each the cross-call IPI, runs the handler itself
-    if it is in the set, and returns when every target has
-    acknowledged with a release decrement it reads with acquire,
-    draining its own mailbox while it waits; a drainer reads a
-    request's link before acknowledging it, because the last
-    acknowledgement frees the request. Preemption is off for the
-    call. The handlers are the enumeration above. smp_stop_others
+  The cross-call's glue, around concurrency/xcall.c (generated from
+    xcall.lean, proved there and in xcall_irq.lean). hal/apic.c's two
+    vectors: VECTOR_XCALL (0xF0, priority class 15, above every device
+    vector) runs xcall_drain and EOIs, masked from entry to IRET, on
+    the interrupted context, which does not run meanwhile (the
+    discipline of xcall_irq.lean); VECTOR_STOP (0xF1) halts masked.
+    xcall.h's xcall2 (xcall passes a second argument of 0): the
+    request is a local of its frame, handed to xcall_issue, which
+    disables preemption before it publishes it and returns only when
+    no CPU will read it again, so one CPU has one request at a time
+    and the model's "request of agent c" is that frame.
+    xcall_prims.h: xcall_member(cpus, t) is bit t of the set, for t
+    below smp_online() and so below MAX_CPUS, the set's width (the
+    proof holds for any set and any bound); xcall_run_self runs the
+    handler on the initiator when it is a member; intr_disable and
+    intr_set around the push are hal/intr.lean's, and what they are
+    relied on for is that no stub starts on this CPU between them.
+    smp_send_xcall sends the cross-call IPI (hal/apic.c, below); a
+    target that never takes it is a call that never returns, the
+    bound IPI_MAX + INTR_OFF_MAX of concurrency/INVARIANTS.md, which
+    no proof covers. xcall_handlers.c: xcall_run(op, arg, arg2) is
+    the enumeration above and counts in ccb.xcalls; the model gives
+    the call one effect, that the handler has run. smp_stop_others
     sends VECTOR_STOP to all but self once another CPU is online
     (before that this CPU's APIC may be off and the ICR write would
     fault inside panic); panic calls it first.

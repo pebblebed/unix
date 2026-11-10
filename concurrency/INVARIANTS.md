@@ -163,7 +163,8 @@ target's cross-call stub (or by the target itself while it waits on a
 cross-call of its own) with an atomic exchange. A request carries one
 link per CPU, so the same request is on every target's mailbox at
 once; the push and the drain are the wake list's protocol over the
-target's link (concurrency/xcall.c).
+target's link, with interrupts masked from the push's exchange to its
+link's store (concurrency/xcall.lean, emitted as xcall.c).
 
 Cross-call handler: one of the functions enumerated in
 arch/<arch>/INVARIANTS.md (concurrency/xcall.h, `enum xcall_op`),
@@ -362,10 +363,31 @@ returns only after the last of those runs has finished, with
 acquire/release ordering so the initiator observes the handlers'
 effects. A cross-call may be issued while holding a core lock; its
 duration then counts against CORE_MAX. Realised by concurrency/xcall.c,
-trusted C (arch/x86_64/INVARIANTS.md lists what it establishes) until
-the protocol is proved (PLAN.md, proof backlog); a drainer reads a
-request's link before it acknowledges, since the acknowledgement that
-completes the call frees the request with the initiator's frame. The
+emitted from xcall.lean, where it is proved for any number of agents,
+any of which may drain any mailbox at any time (a stub on a CPU that
+is itself pushing or draining is one such agent): a handler runs only
+where a counted mailbox still owes the request a run, with the
+arguments the initiator was called with, and a mailbox is counted
+once (run_owed, push_fresh); an initiator outside its call has a
+request that no mailbox owes and no drain holds (wait_covers); and a
+drain holds a request, from the read of its link to its
+acknowledgement, only while the initiator is inside the call
+(no_use_after_return): the acknowledgement is the drain's last access,
+since it frees the request with the initiator's frame. The push
+window is masked. A drain that finds a request whose link is not yet
+written waits for that one store, and the drain may be a stub: were
+the pusher interruptible there, two CPUs calling each other could
+each be interrupted inside the window by the cross-call's own stub,
+and each stub would wait for a store that only the code under the
+other stub can make. xcall_irq.lean proves both halves on the emitted
+program under an interrupt discipline: masked, the awaited CPU is
+never under a stub (spin_runnable); unmasked, that state is reached
+and never left (lax_deadlock, dead_forever), which is what the
+trusted C this replaced did (found 2026-11-10). Not proved: a bound
+on the call, which needs the interrupt's arrival and the targets'
+masked sections in the model, the handlers (trusted,
+arch/x86_64/INVARIANTS.md) and the x86-TSO form (PLAN.md, proof
+backlog). The
 first handler is vm's TLB flush; the stop for panic is a vector of its
 own and is never waited for. Exercised at boot (arch/x86_64/boot/
 start.c: every CPU runs the counting handler once per call, and the

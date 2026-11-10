@@ -8,12 +8,12 @@ HAL keeps them; and kva.lean, the first emitted vm code: kva_map and
 the batched kva_unmap_run on the kernel virtual area (kva.c), proved a
 step-for-step refinement of the model (the "Kernel virtual area"
 guarantee). The
-HAL primitives relied on are arch/x86_64/hal/mmu.c and
-concurrency/xcall.c, and the kernel runs on tables built to the
-model's rules. The one client so far is the boot exercise in
-arch/x86_64/boot/start.c, which maps and unmaps a page and a run of
-the area across four CPUs, and the kernel stacks, each unmapped as one
-batch.
+HAL primitives relied on are arch/x86_64/hal/mmu.c, and the
+cross-call is concurrency/xcall.c, emitted from xcall.lean; the
+kernel runs on tables built to the model's rules. The one client so
+far is the boot exercise in arch/x86_64/boot/start.c, which maps and
+unmaps a page and a run of the area across four CPUs, and the kernel
+stacks, each unmapped as one batch.
 
 
 Definitions
@@ -144,7 +144,9 @@ is stated on the generalized TLB, never on instructions:
 On the cross-call facility (concurrency/xcall.c): a call to a CPU set
 with XCALL_TLB_FLUSH (xcall2, the run's base and length) runs
 tlb_flush_local_run on each member and returns after every member has
-acknowledged, each acknowledgement after its flush. For a space, the
+acknowledged, each acknowledgement after its flush (proved of the
+protocol: concurrency/xcall.lean, run_owed and wait_covers; that the
+handler is the flush is xcall_handlers.c, trusted). For a space, the
 set is its mask read after the fence: tlb.lean's `snapshot` then the
 members' `ack`s.
 

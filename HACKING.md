@@ -54,9 +54,13 @@ What builds what
 
     make                      -> build/kernel.bin (and kernel.elf)
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
-      concurrency/Makefile      proves corelock.lean, adaptive.lean and
-                                turnstile.lean, emits+checks corelock.c,
-                                adaptive.c and turnstile.c
+      concurrency/Makefile      proves corelock.lean, adaptive.lean,
+                                turnstile.lean and xcall.lean (with
+                                the proof-only xcall_irq.lean, which
+                                the generator imports), emits+checks
+                                corelock.c, adaptive.c, turnstile.c
+                                and xcall.c; xcall_handlers.c is
+                                trusted
       threads/Makefile          proves thread.lean and the proof-only
                                 thread_tso.lean, emits+checks thread.c
       scheduler/Makefile        proves wakelist.lean, runqueue.lean and
@@ -128,6 +132,11 @@ ones (a full rebuild on 2026-11-01, seconds):
 
     scheduler/loop_step         361   (inv_step over 119 instructions)
     concurrency/turnstile_step   38
+    concurrency/xcall           ~23   (68 instructions; 54 by the
+                                       local-step macro, 14 stores by
+                                       a lemma each)
+    concurrency/xcall_irq        <5   (the discipline; a 65-step
+                                       schedule by decide +kernel)
     scheduler/loop               17   (model, invariant, lemmas)
     scheduler/whole_j           ~23   (the queue invariant over 223
                                        instructions; step_simp only on
@@ -254,7 +263,8 @@ and at most two sessions.
 The shape of a proved module
 ----------------------------
 
-Two kinds exist.
+Two kinds exist (and, for code an interrupt can interleave with on
+its own CPU, recipe 12).
 
 Single-CPU, own machine: arch/x86_64/hal/intr.lean. A small machine
 (the interrupt flag, pending, the STI shadow), a bool-only language,
@@ -396,6 +406,29 @@ and scheduler/runqueue.lean. The recipe:
    down the chain; and a nested `split` may have decided the inner
    `if` already, so read a three-way definition through one lemma
    per case (`Aw_lock`, `Aw_pend`, `Aw_self`).
+
+12. An interrupt on the CPU that is running the code
+   (concurrency/xcall.lean and xcall_irq.lean are the worked
+   example). The model has no interrupts, and an agent is not a
+   CPU. For safety, write the test so that any agent may do the
+   stub's work on any CPU's data at any time (there, drain any
+   mailbox): a stub that interrupts its own CPU's code anywhere is
+   then one interleaving of two agents, and every nesting is
+   covered without a pc of instrumentation. For progress the
+   interrupt's shape matters, since the code under a stub does not
+   move: keep the program, take `n + n` agents (thread level and
+   interrupt level of each CPU) and restrict the schedules
+   (`Allowed`: a stub starts only at an unmasked pc of its thread
+   level, the thread level steps only while its stub is idle,
+   `IReach`). A disciplined run is a run, so the safety theorems
+   carry over for nothing; what is new is one small invariant (a
+   CPU under a stub is at an unmasked pc) and the theorem that
+   whoever a waiter waits for is not under a stub. Prove the
+   discipline's bite too: the same program with the mask set empty
+   reaching the bad state (`lax_deadlock`, a schedule checked by
+   `decide +kernel`) and never leaving it. Masking is a `prim` in
+   the program and a set of pcs in the discipline; say in the
+   docstring that the two agree.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C
@@ -777,7 +810,9 @@ Lean
   stalls for hundreds of steps, and compare. Wrong pc ranges and
   missing clauses show in minutes; a race shows only with the stalls
   (the sleep queue's stale kick was unreachable without them).
-  scheduler/sleepq_sim.py is the sleep queue's.
+  scheduler/sleepq_sim.py is the sleep queue's;
+  concurrency/xcall_sim.py is the cross-call's, and also runs the
+  interrupt discipline with the push window masked and open.
 - omega gives up on a goal with `True` among its disjuncts (a numeral
   test simp already decided); close it with `simp`. With many
   disjunctive hypotheses in context (one per pc site) omega's case
