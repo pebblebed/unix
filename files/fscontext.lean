@@ -51,19 +51,22 @@ The invariant (`Inv`): each CPU's facts about its locals (`LocOK`)
 and about the shared words it has a stake in (`GlobOK`: what the lock
 holder read, the new context's words empty until stored, the closing
 context's emptied), at most one stake per context (`excl`: its lock,
-its filling, its allocation, its teardown), and two counts: a vnode's
-count is the context words naming it plus what the CPUs hold
-(`heldV`), a context's is the shares held (`heldC`) and the one in
-the box.
+its filling, its allocation, its teardown), two counts (a vnode's
+count is the context words naming it plus what the CPUs hold,
+`heldV`; a context's is the shares held, `heldC`, and the one in the
+box), and that an allocated context's two words are never NULL but
+while a CPU is filling or closing it (`nz`), so what a lock holder
+reads there is a vnode (`Inv.locked_full`).
 
 What is assumed beyond the model: nothing of memory ordering (the
 proof here is under SC; fscontext_tso.lean carries it to x86-TSO); no
 wrap of a count (proved: a count is never decremented from 0); that a
 vnode handed to `fscontext_new` or `fscontext_set_cwd` is one, not
-NULL, which is the callers' (the model's vnode 0 is NULL: its count
-is unconstrained, and `get_live` is of the others); `choose` and the
-box model the callers (clone, chdir and the path walk in proc.c,
-calls.c and vfs.c, trusted).
+NULL, with a reference the caller holds, which is the callers' (the
+test hands in what is in its hand only when that is a vnode; from
+there the words are never NULL, proved); `choose` and the box model
+the callers (clone, chdir and the path walk in proc.c, calls.c and
+vfs.c, trusted).
 
 One difference from the C this replaces: the last put stores NULL to
 the root and the current directory before it drops each, so that a
@@ -626,11 +629,15 @@ structure LocOK (c : Cpu) : Prop where
   /-- A context being made or copied is one. -/
   ntNZ : ((9 ≤ c.pc ∧ c.pc ≤ 12) ∨ (18 ≤ c.pc ∧ c.pc ≤ 22) ∨ (31 ≤ c.pc ∧ c.pc ≤ 34) ∨
     (40 ≤ c.pc ∧ c.pc ≤ 57)) → c.l "nt" ≠ 0
+  /-- The copy's early return is with no context. -/
+  ntZ : c.pc = 38 → c.l "nt" = 0
   /-- The hand: empty where a vnode is about to be put in it, the
   vnode a new context is made from, the one a set takes over. -/
   hvZ : ((89 ≤ c.pc ∧ c.pc ≤ 93) ∨ (99 ≤ c.pc ∧ c.pc ≤ 112) ∨ (117 ≤ c.pc ∧ c.pc ≤ 130)) → c.l "hv" = 0
   rootHv : (7 ≤ c.pc ∧ c.pc ≤ 22) → c.l "root" = c.l "hv"
-  hvNZ : (6 ≤ c.pc ∧ c.pc ≤ 22) → c.l "hv" ≠ 0
+  hvNZ : ((6 ≤ c.pc ∧ c.pc ≤ 22) ∨ (135 ≤ c.pc ∧ c.pc ≤ 147)) → c.l "hv" ≠ 0
+  /-- A vnode read from a context's word under its lock is one. -/
+  fNZ : (c.pc = 50 ∨ c.pc = 51 ∨ c.pc = 53 ∨ c.pc = 54 ∨ c.pc = 110 ∨ c.pc = 128) → c.l "f" ≠ 0
   nvHv : (137 ≤ c.pc ∧ c.pc ≤ 147) → c.l "nv" = c.l "hv"
   /-- The round's vnode drop puts `pv`. -/
   fPv : (194 ≤ c.pc ∧ c.pc ≤ 199) → c.l "f" = c.l "pv"
@@ -651,6 +658,9 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
     c.l "nt" ≠ 0 → g "slot" (c.l "nt" * 2) = 0
   fr1 : (c.pc = 12 ∨ c.pc = 14 ∨ c.pc = 15 ∨ (18 ≤ c.pc ∧ c.pc ≤ 21) ∨ c.pc = 34 ∨ (36 ≤ c.pc ∧ c.pc ≤ 54)) →
     c.l "nt" ≠ 0 → g "slot" (c.l "nt" * 2 + 1) = 0
+  /-- The new context's words, once stored, name a vnode. -/
+  fl0 : ((20 ≤ c.pc ∧ c.pc ≤ 22) ∨ (52 ≤ c.pc ∧ c.pc ≤ 57)) → g "slot" (c.l "nt" * 2) ≠ 0
+  fl1 : (c.pc = 22 ∨ (55 ≤ c.pc ∧ c.pc ≤ 57)) → g "slot" (c.l "nt" * 2 + 1) ≠ 0
   /-- A context being made: allocated, no share, empty. -/
   alT : allocWin c → g "clive" (c.l "nt") = 1 ∧ g "refs" (c.l "nt") = 0 ∧
     ∀ j, j < 2 → g "slot" (c.l "nt" * 2 + j) = 0
@@ -676,6 +686,14 @@ def readsAt (c : Cpu) (w : String) (i : Nat) : Prop :=
   (w = "refs" ∧ ((fillLive c ∧ i = c.l "nt") ∨ (allocWin c ∧ i = c.l "nt") ∨ (tearing c ∧ i = c.l "fc"))) ∨
   (w = "clive" ∧ ((allocWin c ∧ i = c.l "nt") ∨ (tearing c ∧ i = c.l "fc")))
 
+/-- A stake that lets a context's vnode words be NULL: its filling,
+its allocation, its teardown (not its lock). -/
+def fillStake (c : Cpu) (t : Nat) : Prop :=
+  (fillLive c ∧ c.l "nt" = t) ∨ (allocWin c ∧ c.l "nt" = t) ∨ (tearing c ∧ c.l "fc" = t)
+
+/-- Both of a context's vnode words name a vnode. -/
+def full (g : Store) (t : Nat) : Prop := g "slot" (t * 2) ≠ 0 ∧ g "slot" (t * 2 + 1) ≠ 0
+
 structure Inv (s : Sys n) : Prop where
   ids : ∀ c, (s.cpu c).id = c.val
   loc : ∀ c, LocOK (s.cpu c)
@@ -692,6 +710,9 @@ structure Inv (s : Sys n) : Prop where
   /-- A context not allocated has no share and empty words. -/
   dead : ∀ t, 1 ≤ t → t ≤ NC → s.g "clive" t = 0 →
     s.g "refs" t = 0 ∧ ∀ j, j < 2 → s.g "slot" (t * 2 + j) = 0
+  /-- An allocated context's root and current directory are never
+  NULL, but while a CPU is filling or closing it. -/
+  nz : ∀ t, 1 ≤ t → t ≤ NC → s.g "clive" t = 1 → (∃ c, fillStake (s.cpu c) t) ∨ full s.g t
 
 
 /-! ## The initial state -/
@@ -729,6 +750,7 @@ theorem inv_init : Inv (init n) where
   boxB := by simp [init]
   clive1 := fun _ => by simp [init]
   dead := fun _ _ _ _ => by simp [init]
+  nz := fun _ _ _ h => by simp [init] at h
 
 /-! ## The frame: what another CPU's step leaves alone -/
 
@@ -755,6 +777,12 @@ theorem GlobOK.frame {g g' : Store} {c : Cpu} (hl : LocOK c) (h : GlobOK g c)
   fr1 := fun hp hnz => by
     have hc : fillLive c := ⟨by omega, hnz⟩
     rw [hg "slot" _ (rd_slot (j := 1) (stake_fill hc) (by omega))]; exact h.fr1 hp hnz
+  fl0 := fun hp => by
+    have hc : fillLive c := ⟨by omega, hl.ntNZ (by omega)⟩
+    rw [hg "slot" (c.l "nt" * 2) (rd_slot (j := 0) (stake_fill hc) (by omega))]; exact h.fl0 hp
+  fl1 := fun hp => by
+    have hc : fillLive c := ⟨by omega, hl.ntNZ (by omega)⟩
+    rw [hg "slot" _ (rd_slot (j := 1) (stake_fill hc) (by omega))]; exact h.fl1 hp
   alT := fun ha => by
     obtain ⟨h1, h2, h3⟩ := h.alT ha
     refine ⟨?_, ?_, fun j hj => ?_⟩
@@ -824,7 +852,9 @@ theorem Inv.step_gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
                         s.g "refs" t + (heldC c').count t + (if g' "box" 0 = t then 1 else 0))
     (hbox : g' "box" 0 ≤ NC) (htl : ∀ t, g' "clive" t ≤ 1)
     (hdead : ∀ t, 1 ≤ t → t ≤ NC → g' "clive" t = 0 →
-      g' "refs" t = 0 ∧ ∀ j, j < 2 → g' "slot" (t * 2 + j) = 0) :
+      g' "refs" t = 0 ∧ ∀ j, j < 2 → g' "slot" (t * 2 + j) = 0)
+    (hnz : ∀ t, 1 ≤ t → t ≤ NC → g' "clive" t = 1 →
+      (fillStake c' t ∨ ∃ c, c ≠ k ∧ fillStake (s.cpu c) t) ∨ full g' t) :
     Inv { s with g := g', cpu := upd s.cpu k c' } where
   ids := ids_upd' h k c' hid
   loc := fun c => by
@@ -859,18 +889,79 @@ theorem Inv.step_gen {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
   boxB := hbox
   clive1 := htl
   dead := hdead
+  nz := fun t h1 h2 h3 => by
+    rcases hnz t h1 h2 h3 with (hk | ⟨c, hck, hc⟩) | hf
+    · exact Or.inl ⟨k, by simpa [upd_same] using hk⟩
+    · exact Or.inl ⟨c, by simpa [upd_ne _ _ _ _ hck] using hc⟩
+    · exact Or.inr hf
+
+/-- The words of an allocated context stay named across a step: no
+context is newly allocated but into the stepping CPU's stake, no
+full context loses a word but into it, and a context the CPU stops
+filling is full. -/
+theorem Inv.nz_step {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
+    (hcl : ∀ t, g' "clive" t = 1 → s.g "clive" t = 1 ∨ fillStake c' t)
+    (hfull : ∀ t, full s.g t → full g' t ∨ fillStake c' t)
+    (hkeep : ∀ t, g' "clive" t = 1 → fillStake (s.cpu k) t → fillStake c' t ∨ full g' t) :
+    ∀ t, 1 ≤ t → t ≤ NC → g' "clive" t = 1 →
+      (fillStake c' t ∨ ∃ c, c ≠ k ∧ fillStake (s.cpu c) t) ∨ full g' t := by
+  intro t h1 h2 h3
+  rcases hcl t h3 with hc | hf
+  · rcases h.nz t h1 h2 hc with ⟨c, hcs⟩ | hfl
+    · by_cases hck : c = k
+      · subst hck
+        rcases hkeep t h3 hcs with h4 | h4
+        · exact Or.inl (Or.inl h4)
+        · exact Or.inr h4
+      · exact Or.inl (Or.inr ⟨c, hck, hcs⟩)
+    · rcases hfull t hfl with h4 | h4
+      · exact Or.inr h4
+      · exact Or.inl (Or.inl h4)
+  · exact Or.inl (Or.inl hf)
+
+/-- The same for a step that writes neither a vnode word nor the
+allocator's. -/
+theorem Inv.nz_frame {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
+    (hsl : ∀ i, g' "slot" i = s.g "slot" i) (hcv : ∀ t, g' "clive" t = s.g "clive" t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full g' t) :
+    ∀ t, 1 ≤ t → t ≤ NC → g' "clive" t = 1 →
+      (fillStake c' t ∨ ∃ c, c ≠ k ∧ fillStake (s.cpu c) t) ∨ full g' t :=
+  h.nz_step k c' g' (fun t e => Or.inl (hcv t ▸ e))
+    (fun t f => Or.inl ⟨by rw [hsl]; exact f.1, by rw [hsl]; exact f.2⟩) (fun t _ hs => hkeep t hs)
+
+/-- A store to a vnode word keeps a context full when it stores a
+vnode or is to another context. -/
+theorem full_set {g : Store} {t j v t' : Nat} (hj : j < 2) (hv : v ≠ 0 ∨ t' ≠ t) (f : full g t') :
+    full (g.set "slot" (t * 2 + j) v) t' := by
+  obtain ⟨f0, f1⟩ := f
+  refine ⟨?_, ?_⟩
+  · simp only [Store.set_def, true_and]
+    split
+    · rename_i e
+      rcases hv with h | h
+      · exact h
+      · exact absurd (by omega) h
+    · exact f0
+  · simp only [Store.set_def, true_and]
+    split
+    · rename_i e
+      rcases hv with h | h
+      · exact h
+      · exact absurd (by omega) h
+    · exact f1
 
 /-- A step that writes no shared word. -/
 theorem Inv.step_local {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK s.g c')
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full s.g t) :
     Inv { s with g := s.g, cpu := upd s.cpu k c' } :=
   h.step_gen k c' s.g hid hloc hglob (fun _ _ _ _ _ => rfl)
     (fun c t hck h1 h2 => h.excl k c t (Ne.symm hck) (hstake t h1) h2)
     (fun x hx => by rw [hF x hx]) (fun t ht => by rw [hT t ht])
-    h.boxB h.clive1 h.dead
+    h.boxB h.clive1 h.dead (h.nz_frame k c' s.g (fun _ => rfl) (fun _ => rfl) hkeep)
 
 /-! ## Shares and stakes -/
 
@@ -960,6 +1051,44 @@ theorem Inv.live_of_share {s : Sys n} (h : Inv s) {t : Nat} (ht : 1 ≤ t) (htn 
   · have := (h.dead t ht htn e).1; omega
   · omega
 
+/-- A context whose lock is held has both its words set: its holder
+shares it, so no other CPU is filling or closing it, and the holder's
+own new context is another (a context has one count, the holder two
+shares of this one). -/
+theorem Inv.locked_full {s : Sys n} (h : Inv s) (k : Fin n) (hh : holdsL (s.cpu k)) :
+    full s.g ((s.cpu k).l "l") := by
+  obtain ⟨h1, hcnt⟩ := h.hold_share k hh
+  have hl := h.loc k
+  obtain ⟨e1, hnz, h84⟩ := share_hold hl hh
+  have hb : (s.cpu k).l "l" ≤ NC := by rw [e1]; exact hl.bTab
+  have hlive := h.live_of_share h1 hb k hcnt
+  rcases h.nz _ h1 hb hlive with ⟨c, hfs⟩ | hf
+  · exfalso
+    by_cases hck : c = k
+    · subst hck
+      rcases hfs with ⟨hf, e⟩ | ⟨ha, e⟩ | ⟨ht, e⟩
+      · have r1 := (h.glob c).flRefs hf
+        have hge := h.refs_ge (t := (s.cpu c).l "nt") (by have := hf.2; omega) c
+        have hp : 45 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 57 := by
+          unfold holdsL hCp hCw hRt hSc at hh; unfold fillLive at hf; omega
+        have e2 : (s.cpu c).l "tab" = (s.cpu c).l "nt" := by rw [← e1, e]
+        have h84' : ¬ (s.cpu c).pc = 84 := by omega
+        have h4 : (s.cpu c).pc = 34 ∨ (36 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 59) ∨
+            (((s.cpu c).pc = 60 ∨ (s.cpu c).pc = 61) ∧ (s.cpu c).l "bx" ≠ 0) := by omega
+        have h2 : 2 ≤ (heldC (s.cpu c)).count ((s.cpu c).l "nt") := by
+          simp only [heldC, h84', h4, ite_true, ite_false, e2, List.count_append, List.count_cons_self,
+            List.count_nil]
+          omega
+        omega
+      · unfold holdsL hCp hCw hRt hSc at hh; unfold allocWin at ha; omega
+      · unfold holdsL hCp hCw hRt hSc at hh; unfold tearing at ht; omega
+    · obtain ⟨n1, n2, n3⟩ := h.shared_excl hck h1 hcnt
+      rcases hfs with hfs | hfs | hfs
+      · exact n1 hfs
+      · exact n2 hfs
+      · exact n3 hfs
+  · exact hf
+
 /-! ## Steps by the word they write -/
 
 /-- A store no other CPU's clauses read leaves their clauses. -/
@@ -979,12 +1108,14 @@ theorem Inv.step_irr {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (w : String)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set w i v) c')
     (hexcl : ∀ c t, c ≠ k → stake c' t → stake (s.cpu c) t → False)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set w i v) t) :
     Inv { s with g := s.g.set w i v, cpu := upd s.cpu k c' } := by
   obtain ⟨w1, w2, w3, w4, w5⟩ := hw
   have hset : ∀ w' i', w' ≠ w → (s.g.set w i v) w' i' = s.g w' i' := fun w' i' hne => by
     simp [Store.set_def, hne]
   refine h.step_gen k c' _ hid hloc hglob (frame_set hfr) hexcl (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_frame k c' _ (fun i => hset "slot" i (Ne.symm w2)) (fun t => hset "clive" t (Ne.symm w5)) hkeep)
   · rw [hset _ _ (Ne.symm w1), countBelow_set_other _ _ _ w2, hF x hx]
   · rw [hset _ _ (Ne.symm w3), hset _ _ (Ne.symm w4), hT t ht]
   · rw [hset _ _ (Ne.symm w4)]; exact h.boxB
@@ -1000,12 +1131,14 @@ theorem Inv.step_vcnt {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (y v : Nat)
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hF : ∀ x, 1 ≤ x → (if x = y then v else s.g "vcnt" x) + (heldV (s.cpu k)).count x =
                         s.g "vcnt" x + (heldV c').count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "vcnt" y v) t) :
     Inv { s with g := s.g.set "vcnt" y v, cpu := upd s.cpu k c' } := by
   have hset : ∀ w' i', w' ≠ "vcnt" → (s.g.set "vcnt" y v) w' i' = s.g w' i' := fun w' i' hne => by
     simp [Store.set_def, hne]
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c _ hr => by simp [readsAt] at hr))
     (fun c t hck h1 h2 => h.excl k c t (Ne.symm hck) (hstake t h1) h2) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_frame k c' _ (fun i => hset "slot" i (by decide)) (fun t => hset "clive" t (by decide)) hkeep)
   · have e := hF x hx
     rw [countBelow_set_other s.g "slot" "vcnt" (by decide)]
     simp only [Store.set_def, true_and]
@@ -1060,7 +1193,9 @@ theorem Inv.step_slot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t j i v : 
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x + (if v = x then 1 else 0) =
                         (heldV (s.cpu k)).count x + (if s.g "slot" i = x then 1 else 0))
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hv : v ≠ 0 ∨ fillStake c' t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "slot" i v) t) :
     Inv { s with g := s.g.set "slot" i v, cpu := upd s.cpu k c' } := by
   subst hi
   obtain ⟨-, htn, hlive⟩ := h.stake_live k hst
@@ -1068,6 +1203,15 @@ theorem Inv.step_slot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t j i v : 
     simp [Store.set_def, hne]
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c hck hr => ?_))
     (fun c t hck h1 h2 => h.excl k c t (Ne.symm hck) (hstake t h1) h2) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_step k c' _ (fun t' e => Or.inl (hset "clive" t' (by decide) ▸ e))
+      (fun t' f => by
+        by_cases e : t' = t
+        · subst e
+          rcases hv with hv | hv
+          · exact Or.inl (full_set hj (Or.inl hv) f)
+          · exact Or.inr hv
+        · exact Or.inl (full_set hj (Or.inr e) f))
+      (fun t' _ hs => hkeep t' hs))
   · rcases hr with ⟨he, -⟩ | ⟨he, -⟩ | ⟨-, t', ht', h1, h2⟩ | ⟨he, -⟩ | ⟨he, -⟩
     · simp at he
     · simp at he
@@ -1106,12 +1250,14 @@ theorem Inv.step_box {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (X : Nat) (h
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "box" 0 X) c')
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t + (if X = t then 1 else 0) = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t + (if X = t then 1 else 0) = (heldC (s.cpu k)).count t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "box" 0 X) t) :
     Inv { s with g := s.g.set "box" 0 X, cpu := upd s.cpu k c' } := by
   have hset : ∀ w' i', w' ≠ "box" → (s.g.set "box" 0 X) w' i' = s.g w' i' := fun w' i' hne => by
     simp [Store.set_def, hne]
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c _ hr => by simp [readsAt] at hr))
     (h.excl_mono k c' hstake) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_frame k c' _ (fun i => hset "slot" i (by decide)) (fun t => hset "clive" t (by decide)) hkeep)
   · rw [hset _ _ (by decide), countBelow_set_other _ _ _ (by decide), hF x hx]
   · have e := hT t ht
     rw [hset _ _ (by decide)]
@@ -1130,12 +1276,14 @@ theorem Inv.step_take {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "box" 0 0) c')
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t + (if s.g "box" 0 = t then 1 else 0)) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t + (if s.g "box" 0 = t then 1 else 0))
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "box" 0 0) t) :
     Inv { s with g := s.g.set "box" 0 0, cpu := upd s.cpu k c' } := by
   have hset : ∀ w' i', w' ≠ "box" → (s.g.set "box" 0 0) w' i' = s.g w' i' := fun w' i' hne => by
     simp [Store.set_def, hne]
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c _ hr => by simp [readsAt] at hr))
     (h.excl_mono k c' hstake) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_frame k c' _ (fun i => hset "slot" i (by decide)) (fun t => hset "clive" t (by decide)) hkeep)
   · rw [hset _ _ (by decide), countBelow_set_other _ _ _ (by decide), hF x hx]
   · have e := hT t ht
     rw [hset _ _ (by decide)]
@@ -1155,12 +1303,14 @@ theorem Inv.step_get {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t0 : Nat)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "refs" t0 (s.g "refs" t0 + 1)) c')
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t + (if t = t0 then 1 else 0)) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t + (if t = t0 then 1 else 0))
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "refs" t0 (s.g "refs" t0 + 1)) t) :
     Inv { s with g := s.g.set "refs" t0 (s.g "refs" t0 + 1), cpu := upd s.cpu k c' } := by
   have hset : ∀ w' i', w' ≠ "refs" → (s.g.set "refs" t0 (s.g "refs" t0 + 1)) w' i' = s.g w' i' :=
     fun w' i' hne => by simp [Store.set_def, hne]
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c hck hr => ?_))
     (h.excl_mono k c' hstake) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_frame k c' _ (fun i => hset "slot" i (by decide)) (fun t => hset "clive" t (by decide)) hkeep)
   · obtain ⟨n1, n2, n3⟩ := h.shared_excl hck h1 hsh
     rcases rd_refs hr with ⟨a, e⟩ | ⟨a, e⟩ | ⟨a, e⟩
     · exact n1 ⟨a, e.symm⟩
@@ -1188,13 +1338,15 @@ theorem Inv.step_cput {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t0 ov : Na
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "refs" t0 (ov - 1)) c')
     (hnew : ∀ t, stake c' t → stake (s.cpu k) t ∨ (ov = 1 ∧ t = t0))
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t + (if t = t0 then 1 else 0) = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t + (if t = t0 then 1 else 0) = (heldC (s.cpu k)).count t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "refs" t0 (ov - 1)) t) :
     Inv { s with g := s.g.set "refs" t0 (ov - 1), cpu := upd s.cpu k c' } := by
   have hset : ∀ w' i', w' ≠ "refs" → (s.g.set "refs" t0 (ov - 1)) w' i' = s.g w' i' :=
     fun w' i' hne => by simp [Store.set_def, hne]
   have hge := h.refs_ge h1 k
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c hck hr => ?_))
     (fun c t hck h2 h3 => ?_) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_frame k c' _ (fun i => hset "slot" i (by decide)) (fun t => hset "clive" t (by decide)) hkeep)
   · obtain ⟨n1, n2, n3⟩ := h.shared_excl hck h1 hsh
     rcases rd_refs hr with ⟨a, e'⟩ | ⟨a, e'⟩ | ⟨a, e'⟩
     · exact n1 ⟨a, e'.symm⟩
@@ -1227,13 +1379,23 @@ theorem Inv.step_clive {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t0 : Nat)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "clive" t0 1) c')
     (hnew : ∀ t, stake c' t → stake (s.cpu k) t ∨ t = t0)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hal : fillStake c' t0)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "clive" t0 1) t) :
     Inv { s with g := s.g.set "clive" t0 1, cpu := upd s.cpu k c' } := by
   have hset : ∀ w' i', w' ≠ "clive" → (s.g.set "clive" t0 1) w' i' = s.g w' i' :=
     fun w' i' hne => by simp [Store.set_def, hne]
   obtain ⟨d1, d2⟩ := h.dead t0 h1 hb e
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c hck hr => ?_))
     (fun c t hck h2 h3 => ?_) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_step k c' _
+      (fun t e' => by
+        by_cases hne : t = t0
+        · subst hne; exact Or.inr hal
+        · left; simpa [Store.set_def, hne] using e')
+      (fun t f => Or.inl ⟨by rw [hset "slot" _ (by decide)]; exact f.1,
+        by rw [hset "slot" _ (by decide)]; exact f.2⟩)
+      (fun t _ hs => hkeep t hs))
   · rcases rd_clive hr with ⟨a, e'⟩ | ⟨a, e'⟩
     · have := ((h.glob c).alT a).1; rw [← e', e] at this; omega
     · have := ((h.glob c).tdTop a).2; rw [← e', e] at this; omega
@@ -1262,7 +1424,8 @@ theorem Inv.step_refs1 {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t0 : Nat)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "refs" t0 1) c')
     (hnew : ∀ t, stake c' t → t = t0)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t + (if t = t0 then 1 else 0)) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t + (if t = t0 then 1 else 0))
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "refs" t0 1) t) :
     Inv { s with g := s.g.set "refs" t0 1, cpu := upd s.cpu k c' } := by
   have hset : ∀ w' i', w' ≠ "refs" → (s.g.set "refs" t0 1) w' i' = s.g w' i' :=
     fun w' i' hne => by simp [Store.set_def, hne]
@@ -1271,6 +1434,7 @@ theorem Inv.step_refs1 {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t0 : Nat)
   rw [et] at a1 a2
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c hck hr => ?_))
     (fun c t hck h2 h3 => ?_) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_frame k c' _ (fun i => hset "slot" i (by decide)) (fun t => hset "clive" t (by decide)) hkeep)
   · rcases rd_refs hr with ⟨a, e'⟩ | ⟨a, e'⟩ | ⟨a, e'⟩
     · exact h.excl k c t0 (Ne.symm hck) hst (e' ▸ stake_fill a)
     · exact h.excl k c t0 (Ne.symm hck) hst (e' ▸ stake_alloc a)
@@ -1298,7 +1462,8 @@ theorem Inv.step_free {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t0 : Nat)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "clive" t0 0) c')
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hF : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hgone : ∀ t, fillStake (s.cpu k) t → t = t0) :
     Inv { s with g := s.g.set "clive" t0 0, cpu := upd s.cpu k c' } := by
   have hset : ∀ w' i', w' ≠ "clive" → (s.g.set "clive" t0 0) w' i' = s.g w' i' :=
     fun w' i' hne => by simp [Store.set_def, hne]
@@ -1307,6 +1472,15 @@ theorem Inv.step_free {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t0 : Nat)
   rw [et] at r0
   refine h.step_gen k c' _ hid hloc hglob (frame_set (fun c hck hr => ?_))
     (h.excl_mono k c' hstake) (fun x hx => ?_) (fun t ht => ?_) ?_ ?_ ?_
+    (h.nz_step k c' _
+      (fun t e' => by
+        have hne : t ≠ t0 := fun e2 => by subst e2; simp [Store.set_def] at e'
+        left; simpa [Store.set_def, hne] using e')
+      (fun t f => Or.inl ⟨by rw [hset "slot" _ (by decide)]; exact f.1,
+        by rw [hset "slot" _ (by decide)]; exact f.2⟩)
+      (fun t e' hs => by
+        have e2 := hgone t hs
+        subst e2; simp [Store.set_def] at e'))
   · rcases rd_clive hr with ⟨a, e'⟩ | ⟨a, e'⟩
     · exact h.excl k c t0 (Ne.symm hck) hst (e' ▸ stake_alloc a)
     · exact h.excl k c t0 (Ne.symm hck) hst (e' ▸ stake_tear a)
@@ -1347,14 +1521,15 @@ theorem Inv.step_vget {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (y : Nat)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "vcnt" y (s.g "vcnt" y + 1)) c')
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hD : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x + (if y = x then 1 else 0))
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "vcnt" y (s.g "vcnt" y + 1)) t) :
     Inv { s with g := s.g.set "vcnt" y (s.g "vcnt" y + 1), cpu := upd s.cpu k c' } :=
   h.step_vcnt k c' y _ hid hloc hglob hstake (fun x hx => by
     rw [hD x hx]
     by_cases e : x = y
     · subst e; simp only [ite_true]; omega
     · have e' : (y = x) = False := by simp; omega
-      simp only [e, e', ite_false]; omega) hT
+      simp only [e, e', ite_false]; omega) hT hkeep
 
 /-- vnode_put's exchange that succeeds: one fewer, a reference the CPU held. -/
 theorem Inv.step_vput {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (y ov : Nat)
@@ -1362,7 +1537,8 @@ theorem Inv.step_vput {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (y ov : Nat
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "vcnt" y (ov - 1)) c')
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hD : ∀ x, 1 ≤ x → (heldV c').count x + (if y = x then 1 else 0) = (heldV (s.cpu k)).count x)
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "vcnt" y (ov - 1)) t) :
     Inv { s with g := s.g.set "vcnt" y (ov - 1), cpu := upd s.cpu k c' } :=
   h.step_vcnt k c' y _ hid hloc hglob hstake (fun x hx => by
     have d := hD x hx
@@ -1371,7 +1547,7 @@ theorem Inv.step_vput {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (y ov : Nat
       have := h.vnodes_ge hx k
       simp only [ite_true] at d ⊢; omega
     · have e' : (y = x) = False := by simp; omega
-      simp only [ex, e', ite_false] at d ⊢; omega) hT
+      simp only [ex, e', ite_false] at d ⊢; omega) hT hkeep
 
 /-- The test's file made: a vnode with no references gets one, the CPU's. -/
 theorem Inv.step_valloc {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (y : Nat)
@@ -1379,13 +1555,14 @@ theorem Inv.step_valloc {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (y : Nat)
     (hid : c'.id = (s.cpu k).id) (hloc : LocOK c') (hglob : GlobOK (s.g.set "vcnt" y 1) c')
     (hstake : ∀ t, stake c' t → stake (s.cpu k) t)
     (hD : ∀ x, 1 ≤ x → (heldV c').count x = (heldV (s.cpu k)).count x + (if y = x then 1 else 0))
-    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t) :
+    (hT : ∀ t, 1 ≤ t → (heldC c').count t = (heldC (s.cpu k)).count t)
+    (hkeep : ∀ t, fillStake (s.cpu k) t → fillStake c' t ∨ full (s.g.set "vcnt" y 1) t) :
     Inv { s with g := s.g.set "vcnt" y 1, cpu := upd s.cpu k c' } :=
   h.step_vcnt k c' y _ hid hloc hglob hstake (fun x hx => by
     rw [hD x hx]
     by_cases ex : x = y
     · subst ex; simp only [ite_true]; omega
     · have e' : (y = x) = False := by simp; omega
-      simp only [ex, e', ite_false]; omega) hT
+      simp only [ex, e', ite_false]; omega) hT hkeep
 
 end Files.Fsc

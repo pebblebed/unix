@@ -378,8 +378,9 @@ Map of the source tree:
                          (fscontext_regen.py writes them),
                          fscontext_inv.lean the refinement and the
                          theorems (vnode_count, freed_unnamed,
-                         named_live, get_live, context_count,
-                         teardown_alone), fscontext_tso.lean the
+                         named_live, get_live, never_null,
+                         context_count, teardown_alone),
+                         fscontext_tso.lean the
                          same under x86-TSO; fscontext_gen.lean
                          prints fscontext.c
       fscontext.c        generated; fscontext_alloc.c makes and

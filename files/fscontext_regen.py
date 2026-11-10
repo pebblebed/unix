@@ -29,6 +29,9 @@ KIND[147] = f'fs_slot hp {FC} 1 g_scF'
 KIND[174] = f'fs_slot hp {FC} 0 g_tdF0'
 KIND[182] = f'fs_slot hp {FC} 1 g_tdF1'
 put([22, 56], 'fs_irr hp')
+put([49, 52], 'fs_ldnz hp l_lSrc')
+KIND[109] = 'fs_ldnz hp l_lCw'
+KIND[127] = 'fs_ldnz hp l_lRt'
 put([57, 111, 129, 148], 'fs_rel hp')
 put([59, 70], 'fs_box hp')
 put([69], 'fs_get hp')

@@ -2,7 +2,7 @@
  * Generated from files/fscontext.lean by `lake build fscontext_gen`.
  * Do not edit. The Lean files hold the filesystem contexts'
  * operations, the proofs (files/fscontext_inv.lean: vnode_count,
- * freed_unnamed, named_live, get_live, context_count,
+ * freed_unnamed, named_live, get_live, never_null, context_count,
  * teardown_alone; files/fscontext_tso.lean: the same under x86-TSO)
  * and the printer that produced this text. The lock is the adaptive
  * lock through its specification (concurrency/adaptive_spec.lean); a

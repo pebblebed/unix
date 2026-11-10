@@ -45,7 +45,7 @@ is not in the box); `unprot_tso` (a word of any other name is in
 memory as the view has it); and the theorems themselves with the
 vnodes' counts and the box read from memory (`vnode_count_tso`,
 `freed_unnamed_tso`, `named_live_tso`, `get_live_tso`,
-`context_count_tso`, `teardown_alone_tso`).
+`never_null_tso`, `context_count_tso`, `teardown_alone_tso`).
 
 What it rests on beyond fscontext_inv.lean: the allocator's free
 drains the caller's buffer (`kfree` takes the slab's lock first),
@@ -729,10 +729,18 @@ theorem get_live_tso {T : SysT n} (h : ReachT progC (initT n) T) (c : Fin n) :
       1 ≤ T.g "vcnt" ((T.cpu c).l "root")) ∧
     (((rmap.abs (T.cpu c)).pc = 50 ∨ (rmap.abs (T.cpu c)).pc = 53 ∨ (rmap.abs (T.cpu c)).pc = 110 ∨
         (rmap.abs (T.cpu c)).pc = 128) →
-      (T.cpu c).l "f" ≠ 0 → 1 ≤ T.g "vcnt" ((T.cpu c).l "f")) := by
+      (T.cpu c).l "f" ≠ 0 ∧ 1 ≤ T.g "vcnt" ((T.cpu c).l "f")) := by
   have hv : ¬ protW "vcnt" := by unfold protW; decide
   rw [← unprot_tso h hv, ← unprot_tso h hv]
   exact get_live (fscontext_tso h) c
+
+/-- An allocated context's root and current directory, pending stores
+applied, are never NULL but while a CPU is filling or closing it. -/
+theorem never_null_tso {T : SysT n} (h : ReachT progC (initT n) T) (t : Nat) (h1 : 1 ≤ t)
+    (hb : t ≤ NC) (hl : T.g "clive" t = 1) :
+    (∃ c, fillStake (rmap.abs (T.cpu c)) t) ∨
+    (T.view.g "slot" (t * 2) ≠ 0 ∧ T.view.g "slot" (t * 2 + 1) ≠ 0) :=
+  never_null (fscontext_tso h) t h1 hb (by rw [unprot_tso h (by unfold protW; decide) t]; exact hl)
 
 /-- The share count under TSO, of the view: a context's count is the
 shares held and the one in the box (the box is in memory as it is). -/

@@ -25,7 +25,7 @@ theorem inv_step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 120 ≤
   · fs_local hp   -- 124
   · (exfalso; have := (h.loc k).dead; omega)   -- 125
   · fs_local hp   -- 126
-  · fs_local hp   -- 127
+  · fs_ldnz hp l_lRt   -- 127
   · fs_vget hp   -- 128
   · fs_rel hp   -- 129
   · fs_local hp   -- 130

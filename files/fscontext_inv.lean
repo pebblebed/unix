@@ -17,7 +17,11 @@ CPUs:
   (in an operation, in the caller's hand, or to drop).
 * `freed_unnamed`, `named_live`: at count zero no word names the vnode
   and no CPU holds it; a vnode a word names is not released.
-* `get_live`: every vnode_get is of a vnode whose count is not zero.
+* `never_null`, `locked_set`: an allocated context's root and current
+  directory are never NULL but while a CPU is filling or closing it;
+  under its lock both are set.
+* `get_live`: every vnode_get is of a vnode, not NULL, whose count is
+  not zero.
 * `context_count`: a context's count is the shares held, and the one
   in the test's box.
 * `teardown_alone`: while the last put drops a context's two vnodes
@@ -703,21 +707,47 @@ theorem teardown_alone {s : Sys n} (h : Reach progC (init n) s) (c : Fin n) (t :
   · rw [hc c', stake_proj] at hs
     exact hi.excl c c' t (Ne.symm hne) (et' ▸ stake_tear ht) hs
 
+theorem fillStake_proj (c : Cpu) (t : Nat) : fillStake (rmap.proj c) t ↔ fillStake c t := Iff.rfl
+theorem holdsL_proj (c : Cpu) : holdsL (rmap.proj c) ↔ holdsL c := Iff.rfl
+
+/-- An allocated context's root and current directory are never NULL,
+but while a CPU is filling it (new, copy) or closing it (the last
+put). -/
+theorem never_null {s : Sys n} (h : Reach progC (init n) s) (t : Nat) (h1 : 1 ≤ t) (hb : t ≤ NC)
+    (hl : s.g "clive" t = 1) :
+    (∃ c, fillStake (rmap.abs (s.cpu c)) t) ∨
+    (s.g "slot" (t * 2) ≠ 0 ∧ s.g "slot" (t * 2 + 1) ≠ 0) := by
+  obtain ⟨s', hi, hw, hc⟩ := refines h
+  rcases hi.nz t h1 hb (by rw [← hw "clive" t rfl]; exact hl) with ⟨c, hf⟩ | hf
+  · exact Or.inl ⟨c, by rw [hc c, fillStake_proj]; exact hf⟩
+  · exact Or.inr ⟨by rw [hw "slot" _ rfl]; exact hf.1, by rw [hw "slot" _ rfl]; exact hf.2⟩
+
+/-- Under a context's lock both its words name a vnode: what the copy,
+the two reads and the set find there. -/
+theorem locked_set {s : Sys n} (h : Reach progC (init n) s) (c : Fin n)
+    (hh : holdsL (rmap.abs (s.cpu c))) :
+    s.g "slot" ((s.cpu c).l "l" * 2) ≠ 0 ∧ s.g "slot" ((s.cpu c).l "l" * 2 + 1) ≠ 0 := by
+  obtain ⟨s', hi, hw, hc⟩ := refines h
+  rw [hc c, holdsL_proj] at hh
+  have := hi.locked_full c hh
+  rw [refines_local' hc c "l" rfl, hw "slot" _ rfl, hw "slot" _ rfl]
+  exact this
+
 /-- Every vnode_get is of a vnode not released: new's two are of the
 vnode in the caller's hand; the copy's and the two reads' are of the
-vnode the word under the lock names. -/
+vnode the word under the lock names, which is one. -/
 theorem get_live {s : Sys n} (h : Reach progC (init n) s) (c : Fin n) :
     (((rmap.abs (s.cpu c)).pc = 18 ∨ (rmap.abs (s.cpu c)).pc = 20) →
       1 ≤ s.g "vcnt" ((s.cpu c).l "root")) ∧
     (((rmap.abs (s.cpu c)).pc = 50 ∨ (rmap.abs (s.cpu c)).pc = 53 ∨ (rmap.abs (s.cpu c)).pc = 110 ∨
         (rmap.abs (s.cpu c)).pc = 128) →
-      (s.cpu c).l "f" ≠ 0 → 1 ≤ s.g "vcnt" ((s.cpu c).l "f")) := by
+      (s.cpu c).l "f" ≠ 0 ∧ 1 ≤ s.g "vcnt" ((s.cpu c).l "f")) := by
   obtain ⟨s', hi, hw, hc⟩ := refines h
   have hl := hi.loc c
   have hg := hi.glob c
   rw [hc c]
   simp only [RMap.proj]
-  refine ⟨fun hp => ?_, fun hp hf => ?_⟩
+  refine ⟨fun hp => ?_, fun hp => ?_⟩
   · have er : (s.cpu c).l "root" = (s'.cpu c).l "root" := refines_local' hc c "root" rfl
     rw [er, hw "vcnt" _ rfl, hl.rootHv (by omega)]
     have hnz := hl.hvNZ (by omega)
@@ -728,8 +758,9 @@ theorem get_live {s : Sys n} (h : Reach progC (init n) s) (c : Fin n) :
     have := hi.vnodes_ge (x := (s'.cpu c).l "hv") (by omega) c
     omega
   · have ef : (s.cpu c).l "f" = (s'.cpu c).l "f" := refines_local' hc c "f" rfl
+    have hf := hl.fNZ (by omega)
     rw [ef, hw "vcnt" _ rfl]
-    rw [ef] at hf
+    refine ⟨hf, ?_⟩
     have e := hi.vcount ((s'.cpu c).l "f") (by omega)
     have key : ∃ j, j < SB ∧ s'.g "slot" j = (s'.cpu c).l "f" := by
       rcases hp with hp | hp | hp | hp
@@ -750,5 +781,9 @@ theorem get_live {s : Sys n} (h : Reach progC (init n) s) (c : Fin n) :
 #guard_msgs in #print axioms teardown_alone
 /-- info: 'Files.Fsc.get_live' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms get_live
+/-- info: 'Files.Fsc.never_null' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms never_null
+/-- info: 'Files.Fsc.locked_set' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms locked_set
 
 end Files.Fsc

@@ -162,20 +162,21 @@ a path walk leaves one, or to drop); freed_unnamed and named_live, at
 count zero no word names the vnode and no CPU holds it, and a vnode a
 word names is not released; get_live, every vnode_get is of a vnode
 whose count is not zero (new's two of the caller's, the copy's and
-the two reads' of the vnode the word under the lock names);
-context_count, a context's count is the shares held; teardown_alone,
-while the last put drops a context's two vnodes with no lock, no
-other CPU holds a share of it or has a stake in it. This is the
-contexts' share of a vnode's count: the references open files and
-mounts hold (vfs.c, trusted) are the callers' in the model, counted
-with what the CPUs hold. Relies on, of the callers: the vnode handed
-to fscontext_new or fscontext_set_cwd is a vnode, not NULL (the
-model's vnode 0 is NULL, its count unconstrained), and the caller
-holds a reference to it, which set_cwd takes over. The model of a
-vnode's count is vfs.c's vnode_get and vnode_put as an atomic
-increment and a compare-and-swap decrement, and of
-fscontext_alloc.c a context no one names with its two vnode words
-NULL, its lock free and one share, and a free of a context whose
+the two reads' of the vnode the word under the lock names, which is
+never NULL: never_null, an allocated context's root and current
+directory are set but while a CPU is filling or closing it, and
+locked_set, under its lock both are); context_count, a context's count
+is the shares held; teardown_alone, while the last put drops a
+context's two vnodes with no lock, no other CPU holds a share of it or
+has a stake in it. This is the contexts' share of a vnode's count: the
+references open files and mounts hold (vfs.c, trusted) are the
+callers' in the model, counted with what the CPUs hold. Relies on, of
+the callers: the vnode handed to fscontext_new or fscontext_set_cwd is
+a vnode, not NULL, and the caller holds a reference to it, which
+set_cwd takes over. The model of a vnode's count is vfs.c's vnode_get
+and vnode_put as an atomic increment and a compare-and-swap decrement,
+and of fscontext_alloc.c a context no one names with its two vnode
+words NULL, its lock free and one share, and a free of a context whose
 words are NULL and whose last share is gone; both are trusted with
 those contracts.
 
@@ -349,8 +350,7 @@ Owed
 
 Proofs: the references to a vnode that open files and mounts hold
 (vfs.c), which with fscontext.lean's would make the vnode count whole;
-that a context's root and current directory are never NULL; the
-core's path walk and
+the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
 symbolic links (readlink and the walk's following them), a writable

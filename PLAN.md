@@ -2004,9 +2004,10 @@ published and it is on no queue, wake list or turnstile chain);
 the rest of the vnode count (files/fscontext_inv.lean, 2026-11-10,
 has the contexts' share of it: a vnode's count against the contexts'
 words and the references callers hold; the references open files and
-mounts hold are vfs.c's, trusted, and that a context's root and
-current directory are never NULL is the callers' obligation, not yet
-a theorem); the sleep queues' theorems for TSO
+mounts hold are vfs.c's, trusted; that a context's root and current
+directory are never NULL is proved there too, never_null and
+locked_set, from the callers handing in a vnode); the sleep queues'
+theorems for TSO
 (scheduler/sleepq_inv.lean's are SC: the list words are under the
 lock, the DRF theorem's case; the kick's unlocked read of sq_idx and
 the waiter's fenced exchange-then-load are the store-load pair to

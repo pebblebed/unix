@@ -74,10 +74,10 @@ theorem inv_step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 30 ≤ 
   · fs_local hp   -- 46
   · (exfalso; have := (h.loc k).dead; omega)   -- 47
   · fs_local hp   -- 48
-  · fs_local hp   -- 49
+  · fs_ldnz hp l_lSrc   -- 49
   · fs_vget hp   -- 50
   · fs_slot hp ((s.cpu k).l "nt") 0 (g_fr0 (by omega))   -- 51
-  · fs_local hp   -- 52
+  · fs_ldnz hp l_lSrc   -- 52
   · fs_vget hp   -- 53
   · fs_slot hp ((s.cpu k).l "nt") 1 (g_fr1 (by omega))   -- 54
   · fs_local hp   -- 55
@@ -150,7 +150,7 @@ theorem inv_step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 90 ≤ 
   · fs_local hp   -- 106
   · (exfalso; have := (h.loc k).dead; omega)   -- 107
   · fs_local hp   -- 108
-  · fs_local hp   -- 109
+  · fs_ldnz hp l_lCw   -- 109
   · fs_vget hp   -- 110
   · fs_rel hp   -- 111
   · fs_local hp   -- 112
