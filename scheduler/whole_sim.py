@@ -234,25 +234,23 @@ def check(s, n):
 # stage 2b): the roles the combined invariant is written over, here by
 # pc so that a wrong range fails on an execution.
 SITES = [a for a in find(lambda i: i[0] == '.assign' and i[1] == 'et')]
-ARRIVE_CAS, WAKE_CAS = find(lambda i: i[0] == '.cas' and i[3] == ('.lit', 0) and i[4] == ('.lit', 3))
+CAS = find(lambda i: i[0] == '.cas' and i[3] == ('.lit', 0) and i[4] == ('.lit', 3))[0]
 PUSH = find(lambda i: i[0] == '.xchg' and i[1] == 'wp')[0]
 DRAIN = find(lambda i: i[0] == '.xchg' and i[1] == 'wc')[0]
 POP = find(lambda i: i[0] == '.store' and i[1][1] == 'qhead' and i[2] == ('.var', 'nx'))[0]
 BLOCK_STORE = find(lambda i: i[0] == '.store' and i[1][1] == 'state' and i[2][0] == '.sym')[0]
-assert SITES == [30, 81, 194] and (ARRIVE_CAS, WAKE_CAS, PUSH, DRAIN, POP) == (25, 64, 70, 75, 140)
+assert SITES == [32, 72, 185] and (CAS, PUSH, DRAIN, POP) == (25, 61, 66, 131)
 STATE_STORE = [b + 23 for b in SITES]      # the enqueue's RUNNABLE store
 assert all(PROG[x][0] == '.store' and PROG[x][1][1] == 'state' for x in STATE_STORE)
 
 def arriving(c, t):
-    "won the arrival's compare-and-swap, the home enqueue not yet done"
+    "won the compare-and-swap; enqueueing here, or not yet decided where"
     pc = c['pc']
-    return L_(c, 't') == t and ((pc == ARRIVE_CAS + 1 and L_(c, 'old') == BLOCKED) or
-                                ARRIVE_CAS + 2 <= pc <= STATE_STORE[0])
+    return L_(c, 't') == t and ((pc == CAS + 1 and L_(c, 'old') == BLOCKED) or
+                                CAS + 2 <= pc <= STATE_STORE[0])
 def preparing(c, t):
-    "won the wake's compare-and-swap, not yet exchanged the thread in"
-    pc = c['pc']
-    return L_(c, 't') == t and ((pc == WAKE_CAS + 1 and L_(c, 'old') == BLOCKED) or
-                                WAKE_CAS + 2 <= pc <= PUSH)
+    "pushing to another CPU's list, not yet exchanged in"
+    return L_(c, 't') == t and PUSH - 2 <= c['pc'] <= PUSH
 def linking(c, t): return L_(c, 't') == t and c['pc'] == PUSH + 1
 def droot(c):
     "the root of a drainer's private chain"
@@ -331,15 +329,20 @@ def check_owners(s, n):
             if on_fifo and not ins: raise Bad('RUNNING on a FIFO, nobody inserting: ' + what)
 
 # ---------------------------------------------------------------------
-# The abstract program and the simulation (PLAN.md, 7b, parts D and E):
-# loop.lean's program with the waker (a wake to another CPU puts the
-# thread in flight to it, `wfl`) and a drain that takes the threads in
-# flight to this CPU, run in lockstep with the real one. Each real
+# The abstract program and the simulation (PLAN.md, 7b): loop.lean's
+# program as it stands, run in lockstep with the real one. Each real
 # step is answered by no abstract step (a stutter), by the same
 # instruction (a match), or by the few steps a linearization point
 # stands for; after every step the relation between the two states is
 # checked. This is the design the Lean proof follows, tried first.
-
+#
+# To the abstract loop a wake to another CPU is an arrival: at the
+# push's exchange the abstract CPU does its enqueue (both stores), so
+# abstractly the thread is queued and RUNNABLE from then on. Really it
+# is WAKING and on a wake list or a drainer's chain until the drain's
+# enqueue stores RUNNABLE. The relation says so: a thread on a wake
+# list or a chain is WAKING here and RUNNABLE there, and its
+# membership word is set.
 def load_abs():
     text = open(os.path.join(os.path.dirname(SRC), 'loop.lean')).read()
     a = text.index('theorem prog_eq : prog ='); b = text.index(':= by', a)
@@ -351,39 +354,7 @@ def load_abs():
         while i < len(toks):
             x, i = parse_term(toks, i); args.append(x)
         prog.append((toks[0],) + tuple(args))
-    if len(prog) == 119:        # loop.lean before the waker: patch it here
-        V = lambda x: ('.var', x); Lit = lambda k: ('.lit', k)
-        st = lambda e: ('Ref.at', 'state', e); wfl = lambda e: ('Ref.at', 'wfl', e)
-        inq = lambda e: ('Ref.at', 'inq', e)
-        me1 = ('.add', V('me'), Lit(1))
-        prog[22] = ('.br', ('.eq', V('more'), Lit(1)), 119)
-        prog[35] = ('.choose', 'nc', Lit(5))
-        prog += [
-            ('.choose', 'more', Lit(2)),                          # 119
-            ('.br', ('.eq', V('more'), Lit(1)), 133),             # 120
-            ('.choose', 't', Lit(8)),                             # 121
-            ('.assign', 't', ('.add', V('t'), Lit(5))),           # 122
-            ('.choose', 'd', Lit(4)),                             # 123
-            ('.cas', 'old', st(V('t')), Lit(0), Lit(3)),          # 124
-            ('.br', ('.eq', V('old'), Lit(0)), 131),              # 125
-            ('.assign', 'fresh', Lit(1)),                         # 126
-            ('.ctxinit', V('t'), 91),                             # 127
-            ('.assign', 'fresh', Lit(0)),                         # 128
-            ('.store', wfl(V('t')), ('.add', V('d'), Lit(1))),    # 129
-            ('.jmp', 131),                                        # 130
-            ('.choose', 'more', Lit(2)),                          # 131
-            ('.jmp', 120),                                        # 132
-            ('.choose', 'tm', Lit(2)),                            # 133
-            ('.br', ('.eq', V('tm'), Lit(1)), 142),               # 134
-            ('.choose', 'wc', Lit(13)),                           # 135
-            ('.load', 'x', wfl(V('wc'))),                         # 136
-            ('.br', ('.eq', V('x'), me1), 133),                   # 137
-            ('.store', wfl(V('wc')), Lit(0)),                     # 138
-            ('.store', inq(V('wc')), me1),                        # 139
-            ('.store', st(V('wc')), Lit(2)),                      # 140
-            ('.jmp', 133),                                        # 141
-            ('.jmp', 35),                                         # 142
-        ]
+    assert len(prog) == 119
     return prog
 
 APROG = load_abs()
@@ -398,27 +369,21 @@ def phi(p):
         if o in (24, 25): return inq_pc + 2
         return None
     if p <= 29: return p
-    if 30 <= p <= 55: return site(30, 30)
-    if p == 56: return 32
-    if p in (57, 58): return p - 24
-    if 59 <= p <= 68: return p + 60
-    if p in (69, 70): return 129
-    if p in (71, 72): return 130
-    if p in (73, 74): return p + 58
-    if p in (75, 76): return 133
-    if 77 <= p <= 80: return 139
-    if 81 <= p <= 106: return site(81, 139)
-    if p in (107, 108): return 141
-    if 109 <= p <= 119: return p - 74
-    if 120 <= p <= 128: return 46
-    if 129 <= p <= 143: return 47
-    if 144 <= p <= 147: return 58
-    if 148 <= p <= 193: return p - 89
-    if 194 <= p <= 219: return site(194, 105)
-    if p == 220: return 107
-    if 221 <= p <= 231: return p - 113
-    return 119 + 24      # off the end
-assert all(phi(p) is not None for p in range(N))
+    if p in (30, 31): return 30                 # where the arrival ends: not yet decided
+    if 32 <= p <= 57: return site(32, 30)
+    if p == 58: return 32
+    if 59 <= p <= 61: return 30                 # the push, up to its exchange
+    if p in (62, 63): return 32
+    if p in (64, 65): return p - 31
+    if 66 <= p <= 99: return 35                 # the real drain: no abstract step
+    if 100 <= p <= 110: return p - 65
+    if 111 <= p <= 119: return 46
+    if 120 <= p <= 134: return 47
+    if 135 <= p <= 138: return 58
+    if 139 <= p <= 184: return p - 80
+    if 185 <= p <= 210: return site(185, 105)
+    if p == 211: return 107
+    return p - 104
 
 def astep(s, k, v):
     saved = (PROG[:], )
@@ -458,9 +423,8 @@ KEPT_W = ['state', 'current', 'pcount', 'prev', 'prevst', 'next', 'idle', 'blk',
 def answer(s, a, k, p, v):
     "the abstract steps that answer the real step CPU `k` just took from pc `p`"
     c = s['cpu'][k]; p2 = c['pc']
-    if p == DRAIN + 1:                              # the drain's test of its chain's root
-        if p2 == DRAIN + 2: return [1, 0, L_(c, 'wc'), 0, 0, 0]
-        return [0, 0, 0]
+    if p == PUSH:                                   # the push's exchange: the abstract enqueue
+        return [0, 0]
     if p == CLAIM[0] - 1 and p2 != CLAIM[0]:        # nothing taken: a pick that claims nothing
         return [0, 0, 0, 0, 0]
     if p == CLAIM[0]:                               # the claim: the abstract pick, whole
@@ -473,28 +437,31 @@ v_last = [0]
 
 def check_rel(s, a, n):
     g, ag = s['g'], a['g']
-    for (w, i), x in list(g.items()) + list(ag.items()):
-        if w in KEPT_W and gget(g, (w, i)) != gget(ag, (w, i)):
-            raise Bad(f'relation: word {w}[{i}] real {gget(g, (w, i))} abstract {gget(ag, (w, i))}')
     fifo = set()
     for i in range(NQUEUES * NPRIO):
         fifo |= set(chain(g, 'qnext', gget(g, ('qhead', i)))[0])
-    inflight = {}
+    flight = set()
     for d in range(NCPU):
-        for t in wchain(s, n, gget(g, ('whead', d))): inflight[t] = d
+        flight |= set(wchain(s, n, gget(g, ('whead', d))))
     for k in range(n):
-        c = s['cpu'][k]
-        for t in wchain(s, n, droot(c)):
-            if not (DRAIN + 2 <= c['pc'] <= STATE_STORE[1] + 2 and L_(c, 'wc') == t):
-                inflight[t] = k
+        flight |= set(wchain(s, n, droot(s['cpu'][k])))
+    for (w, i) in set(g) | set(ag):
+        if w not in KEPT_W: continue
+        x, y = gget(g, (w, i)), gget(ag, (w, i))
+        if w == 'state' and i in flight:
+            if (x, y) != (WAKING, RUNNABLE):
+                raise Bad(f'relation: {i} in flight, state real {x} abstract {y}')
+        elif x != y:
+            raise Bad(f'relation: word {w}[{i}] real {x} abstract {y}')
     for t in range(1, NCPU + NWORK + 1):
         pop = any(popped(s['cpu'][k], t) for k in range(n))
-        if (gget(ag, ('inq', t)) != 0) != (t in fifo or pop):
-            raise Bad(f'relation: inq[{t}] = {gget(ag, ("inq", t))} but on a FIFO {t in fifo} popped {pop}')
+        if (gget(ag, ('inq', t)) != 0) != (t in fifo or pop or t in flight):
+            raise Bad(f'relation: inq[{t}] = {gget(ag, ("inq", t))} but on a FIFO {t in fifo} '
+                      f'popped {pop} in flight {t in flight}')
         if gget(ag, ('inq', t)) > NCPU: raise Bad(f'relation: inq[{t}] too large')
-        want = inflight.get(t, -1) + 1
-        if gget(ag, ('wfl', t)) != want:
-            raise Bad(f'relation: wfl[{t}] = {gget(ag, ("wfl", t))}, the lists say {want}')
+        if t in flight and (t in fifo) != any(inserted(s['cpu'][k], t) for k in range(n)):
+            raise Bad(f'relation: {t} in flight and on a FIFO, or not, against its drainer')
+        if t in flight and pop: raise Bad(f'relation: {t} in flight and popped')
     for k in range(n):
         c, ac = s['cpu'][k], a['cpu'][k]
         if c['pc'] < N and ac['pc'] != phi(c['pc']):
@@ -508,19 +475,16 @@ def check_rel(s, a, n):
 
 def check_locals(what, pc, l, al):
     get = lambda m, x: m.get(x, 0)
-    for x in V_ALL:
+    for x in V_ALL + ['t']:
         if get(l, x) != get(al, x): raise Bad(f'relation: {what}: {x} real {get(l, x)} abstract {get(al, x)}')
     if POP - 11 <= pc <= CLAIM[0]:                     # inside the scan: the abstract has taken nothing
         if get(al, 'next') != 0: raise Bad(f'relation: {what}: abstract next in the scan')
     elif get(l, 'next') != get(al, 'next'):
         raise Bad(f'relation: {what}: next real {get(l, "next")} abstract {get(al, "next")}')
-    in_wake = ARRIVE_CAS - 1 <= pc <= STATE_STORE[0] + 3 or WAKE_CAS - 2 <= pc <= PUSH + 2
-    if (get(l, 'fresh') == 1 or in_wake) and get(l, 't') != get(al, 't'):
-        raise Bad(f'relation: {what}: t real {get(l, "t")} abstract {get(al, "t")}')
-    if pc in (ARRIVE_CAS + 1, WAKE_CAS + 1, CLAIM[0] + 1) and get(l, 'old') != get(al, 'old'):
+    # `old` is not kept: a compare-and-swap on a thread in flight fails with
+    # WAKING here and RUNNABLE there. What its branch tests agrees.
+    if pc == CAS + 1 and (get(l, 'old') == 0) != (get(al, 'old') == 0):
         raise Bad(f'relation: {what}: old')
-    if DRAIN + 2 <= pc <= STATE_STORE[1] and get(l, 'wc') != get(al, 'wc'):
-        raise Bad(f'relation: {what}: wc')
 
 def one_run(seed, n, steps):
     rnd = random.Random(seed)

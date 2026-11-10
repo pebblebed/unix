@@ -8,8 +8,8 @@ import model.Refine
 # scheduler/whole_j.lean
 
 The queue's side of PLAN.md's 7b: what the real queue words say in
-every state of scheduler/whole.lean's first-stage program (`progQ`:
-the scheduler loop with `sched_enqueue` and `sched_pick` in its
+every state of scheduler/whole.lean's program (`prog`: the scheduler
+loop with `sched_enqueue`, `sched_pick` and the wake list in its
 calls), as an invariant `JQ` kept by every step.
 
 `JQ` is the structure the queue code maintains by itself: the FIFOs
@@ -24,9 +24,9 @@ scheduler/whole_r.lean discharges it from the loop's invariant across
 the simulation. That is the contract: the queue keeps its structure
 given callers that enqueue only what is on no queue.
 
-The enqueue is in the program twice (an arrival's, at 30; the
-yielder's, at 144), so every clause about it names both sites; the
-pick is at 70.
+The enqueue is in the program three times (an arrival's, at 32; the
+drain's, at 72; the yielder's, at 185), so every clause about it
+names the three sites; the pick is at 111.
 -/
 
 set_option warningAsError true
@@ -40,23 +40,26 @@ variable {n : Nat} {s : Sys n}
 /-! ## Where a CPU is -/
 
 /-- The pcs at which a clause of `JQ` speaks of the CPU there. -/
-def jreg (p : Nat) : Prop := (31 ≤ p ∧ p ≤ 55) ∨ (72 ≤ p ∧ p ≤ 95) ∨ (145 ≤ p ∧ p ≤ 169)
+def jreg (p : Nat) : Prop :=
+  (33 ≤ p ∧ p ≤ 57) ∨ (73 ≤ p ∧ p ≤ 97) ∨ (113 ≤ p ∧ p ≤ 136) ∨ (186 ≤ p ∧ p ≤ 210)
 
 /-- The lock a CPU is at, its ticket and its last read of the owner
 word: the pick's locals inside the pick, the enqueue's elsewhere. -/
-def lq (c : Cpu) : Nat := if 70 ≤ c.pc ∧ c.pc ≤ 97 then c.l "q" else c.l "eq"
-def ltk (c : Cpu) : Nat := if 70 ≤ c.pc ∧ c.pc ≤ 97 then c.l "pk" else c.l "ek"
-def lsv (c : Cpu) : Nat := if 70 ≤ c.pc ∧ c.pc ≤ 97 then c.l "ps" else c.l "es"
+def lq (c : Cpu) : Nat := if 111 ≤ c.pc ∧ c.pc ≤ 138 then c.l "q" else c.l "eq"
+def ltk (c : Cpu) : Nat := if 111 ≤ c.pc ∧ c.pc ≤ 138 then c.l "pk" else c.l "ek"
+def lsv (c : Cpu) : Nat := if 111 ≤ c.pc ∧ c.pc ≤ 138 then c.l "ps" else c.l "es"
 
 /-- Holds a ticket: from the fetch-add to the release. -/
 def holding (c : Cpu) : Prop :=
-  (39 ≤ c.pc ∧ c.pc ≤ 54) ∨ (72 ≤ c.pc ∧ c.pc ≤ 95) ∨ (153 ≤ c.pc ∧ c.pc ≤ 168)
+  (41 ≤ c.pc ∧ c.pc ≤ 56) ∨ (81 ≤ c.pc ∧ c.pc ≤ 96) ∨ (113 ≤ c.pc ∧ c.pc ≤ 136) ∨
+  (194 ≤ c.pc ∧ c.pc ≤ 209)
 /-- The owner word was just read. -/
 def freshSv (c : Cpu) : Prop :=
-  c.pc = 40 ∨ c.pc = 43 ∨ c.pc = 73 ∨ c.pc = 76 ∨ c.pc = 154 ∨ c.pc = 157
+  c.pc = 42 ∨ c.pc = 45 ∨ c.pc = 82 ∨ c.pc = 85 ∨ c.pc = 114 ∨ c.pc = 117 ∨ c.pc = 195 ∨ c.pc = 198
 /-- Inside the lock section. -/
 def inCrit (c : Cpu) : Prop :=
-  (44 ≤ c.pc ∧ c.pc ≤ 54) ∨ (77 ≤ c.pc ∧ c.pc ≤ 95) ∨ (158 ≤ c.pc ∧ c.pc ≤ 168)
+  (46 ≤ c.pc ∧ c.pc ≤ 56) ∨ (86 ≤ c.pc ∧ c.pc ≤ 96) ∨ (118 ≤ c.pc ∧ c.pc ≤ 136) ∨
+  (199 ≤ c.pc ∧ c.pc ≤ 209)
 
 /-- Inside the lock section of the queue FIFO `i` belongs to. -/
 def crIdx (c : Cpu) (i : Nat) : Prop := inCrit c ∧ ∃ j, j < 4 ∧ i = lq c * 4 + j
@@ -64,17 +67,18 @@ def crIdx (c : Cpu) (i : Nat) : Prop := inCrit c ∧ ∃ j, j < 4 ∧ i = lq c *
 /-- FIFO `i`'s tail word is behind its chain: this CPU linked into it
 and its tail store is next. -/
 def stale (c : Cpu) (i : Nat) : Prop :=
-  c.l "ei" = i ∧ (c.pc = 49 ∨ c.pc = 52 ∨ c.pc = 163 ∨ c.pc = 166)
+  c.l "ei" = i ∧ (c.pc = 51 ∨ c.pc = 54 ∨ c.pc = 91 ∨ c.pc = 94 ∨ c.pc = 204 ∨ c.pc = 207)
 
 /-- Popped `τ` from a FIFO, not yet claimed. -/
 def popped (c : Cpu) (τ : Nat) : Prop :=
-  c.l "next" = τ ∧ τ ≠ 0 ∧ (c.pc = 91 ∨ c.pc = 92 ∨ c.pc = 93)
+  c.l "next" = τ ∧ τ ≠ 0 ∧ (c.pc = 132 ∨ c.pc = 133 ∨ c.pc = 134)
 
 /-- The enqueue's thread is not yet linked: from the argument's
 assignment to the link store. -/
 def siteWin (c : Cpu) : Prop :=
-  (31 ≤ c.pc ∧ c.pc ≤ 48) ∨ c.pc = 50 ∨ c.pc = 51 ∨
-  (145 ≤ c.pc ∧ c.pc ≤ 162) ∨ c.pc = 164 ∨ c.pc = 165
+  (33 ≤ c.pc ∧ c.pc ≤ 50) ∨ c.pc = 52 ∨ c.pc = 53 ∨
+  (73 ≤ c.pc ∧ c.pc ≤ 90) ∨ c.pc = 92 ∨ c.pc = 93 ∨
+  (186 ≤ c.pc ∧ c.pc ≤ 203) ∨ c.pc = 205 ∨ c.pc = 206
 
 /-- The scan has found `next` at the head of FIFO `pi`. -/
 def found (g : Store) (c : Cpu) : Prop :=
@@ -86,31 +90,37 @@ def found (g : Store) (c : Cpu) : Prop :=
 /-- One CPU's locals inside an enqueue or a pick, against the queue
 words and the FIFO witness. -/
 structure QC (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
-  etA : (31 ≤ c.pc ∧ c.pc ≤ 55) → c.l "et" = c.l "t"
-  etC : (145 ≤ c.pc ∧ c.pc ≤ 169) → c.l "et" = c.l "p"
-  ep  : ((32 ≤ c.pc ∧ c.pc ≤ 55) ∨ (146 ≤ c.pc ∧ c.pc ≤ 169)) → c.l "ep" < 4
-  ei  : ((45 ≤ c.pc ∧ c.pc ≤ 55) ∨ (159 ≤ c.pc ∧ c.pc ≤ 169)) → c.l "ei" = c.l "eq" * 4 + c.l "ep"
-  nx0 : (c.pc = 46 ∨ c.pc = 47 ∨ c.pc = 48 ∨ c.pc = 50 ∨ c.pc = 51 ∨
-         c.pc = 160 ∨ c.pc = 161 ∨ c.pc = 162 ∨ c.pc = 164 ∨ c.pc = 165) → g "qnext" (c.l "et") = 0
-  eh  : (c.pc = 47 ∨ c.pc = 161) → c.l "eh" = g "qhead" (c.l "ei")
-  hd0 : (c.pc = 48 ∨ c.pc = 162) → g "qhead" (c.l "ei") = 0
-  hdN : (c.pc = 50 ∨ c.pc = 51 ∨ c.pc = 164 ∨ c.pc = 165) → g "qhead" (c.l "ei") ≠ 0
-  el  : (c.pc = 51 ∨ c.pc = 165) → c.l "el" = g "qtail" (c.l "ei")
-  last : (c.pc = 49 ∨ c.pc = 52 ∨ c.pc = 53 ∨ c.pc = 163 ∨ c.pc = 166 ∨ c.pc = 167) →
+  etA : (33 ≤ c.pc ∧ c.pc ≤ 57) → c.l "et" = c.l "t"
+  etB : (73 ≤ c.pc ∧ c.pc ≤ 97) → c.l "et" = c.l "wc"
+  etC : (186 ≤ c.pc ∧ c.pc ≤ 210) → c.l "et" = c.l "p"
+  ep  : ((34 ≤ c.pc ∧ c.pc ≤ 57) ∨ (74 ≤ c.pc ∧ c.pc ≤ 97) ∨ (187 ≤ c.pc ∧ c.pc ≤ 210)) →
+          c.l "ep" < 4
+  ei  : ((47 ≤ c.pc ∧ c.pc ≤ 57) ∨ (87 ≤ c.pc ∧ c.pc ≤ 97) ∨ (200 ≤ c.pc ∧ c.pc ≤ 210)) →
+          c.l "ei" = c.l "eq" * 4 + c.l "ep"
+  nx0 : (c.pc = 48 ∨ c.pc = 49 ∨ c.pc = 50 ∨ c.pc = 52 ∨ c.pc = 53 ∨
+         c.pc = 88 ∨ c.pc = 89 ∨ c.pc = 90 ∨ c.pc = 92 ∨ c.pc = 93 ∨
+         c.pc = 201 ∨ c.pc = 202 ∨ c.pc = 203 ∨ c.pc = 205 ∨ c.pc = 206) → g "qnext" (c.l "et") = 0
+  eh  : (c.pc = 49 ∨ c.pc = 89 ∨ c.pc = 202) → c.l "eh" = g "qhead" (c.l "ei")
+  hd0 : (c.pc = 50 ∨ c.pc = 90 ∨ c.pc = 203) → g "qhead" (c.l "ei") = 0
+  hdN : (c.pc = 52 ∨ c.pc = 53 ∨ c.pc = 92 ∨ c.pc = 93 ∨ c.pc = 205 ∨ c.pc = 206) →
+          g "qhead" (c.l "ei") ≠ 0
+  el  : (c.pc = 53 ∨ c.pc = 93 ∨ c.pc = 206) → c.l "el" = g "qtail" (c.l "ei")
+  last : (c.pc = 51 ∨ c.pc = 54 ∨ c.pc = 55 ∨ c.pc = 91 ∨ c.pc = 94 ∨ c.pc = 95 ∨
+          c.pc = 204 ∨ c.pc = 207 ∨ c.pc = 208) →
            (Q (c.l "ei")).getLast? = some (c.l "et")
-  scan : (c.pc = 79 ∨ c.pc = 87 ∨ c.pc = 88) → c.l "next" = 0 ∨ found g c
-  ppLt : (c.pc = 80 ∨ c.pc = 81 ∨ c.pc = 82 ∨ c.pc = 83 ∨ c.pc = 84) → c.l "pp" < 4
-  piEq : (c.pc = 81 ∨ c.pc = 82 ∨ c.pc = 83 ∨ c.pc = 84) → c.l "pi" = c.l "q" * 4 + c.l "pp"
-  hdEq : (c.pc = 82 ∨ c.pc = 83 ∨ c.pc = 84) → g "qhead" (c.l "pi") = c.l "next"
-  nz   : (c.pc = 83 ∨ c.pc = 84 ∨ c.pc = 85 ∨ c.pc = 89 ∨ c.pc = 90 ∨ c.pc = 91 ∨ c.pc = 93) →
+  scan : (c.pc = 120 ∨ c.pc = 128 ∨ c.pc = 129) → c.l "next" = 0 ∨ found g c
+  ppLt : (c.pc = 121 ∨ c.pc = 122 ∨ c.pc = 123 ∨ c.pc = 124 ∨ c.pc = 125) → c.l "pp" < 4
+  piEq : (c.pc = 122 ∨ c.pc = 123 ∨ c.pc = 124 ∨ c.pc = 125) → c.l "pi" = c.l "q" * 4 + c.l "pp"
+  hdEq : (c.pc = 123 ∨ c.pc = 124 ∨ c.pc = 125) → g "qhead" (c.l "pi") = c.l "next"
+  nz   : (c.pc = 124 ∨ c.pc = 125 ∨ c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 131 ∨ c.pc = 132 ∨ c.pc = 134) →
            c.l "next" ≠ 0
-  z    : (c.pc = 80 ∨ c.pc = 86) → c.l "next" = 0
-  lv   : c.pc = 84 → c.l "lvl" = c.l "pp"
-  fpp  : (c.pc = 85 ∨ c.pc = 89 ∨ c.pc = 90) → c.l "pp" = 4
-  flv  : (c.pc = 85 ∨ c.pc = 89 ∨ c.pc = 90) → c.l "lvl" < 4
-  fpi  : (c.pc = 85 ∨ c.pc = 89 ∨ c.pc = 90) → c.l "pi" = c.l "q" * 4 + c.l "lvl"
-  fhd  : (c.pc = 85 ∨ c.pc = 89 ∨ c.pc = 90) → g "qhead" (c.l "pi") = c.l "next"
-  nx   : c.pc = 90 → c.l "nx" = g "qnext" (c.l "next")
+  z    : (c.pc = 121 ∨ c.pc = 127) → c.l "next" = 0
+  lv   : c.pc = 125 → c.l "lvl" = c.l "pp"
+  fpp  : (c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 131) → c.l "pp" = 4
+  flv  : (c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 131) → c.l "lvl" < 4
+  fpi  : (c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 131) → c.l "pi" = c.l "q" * 4 + c.l "lvl"
+  fhd  : (c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 131) → g "qhead" (c.l "pi") = c.l "next"
+  nx   : c.pc = 131 → c.l "nx" = g "qnext" (c.l "next")
 
 /-- One CPU's ticket, against its lock's two words. -/
 def LockCpu (owner next : Nat) (c : Cpu) : Prop :=
@@ -186,13 +196,14 @@ theorem JQ.cr_ne {Q : Nat → List Nat} (h : JQ s Q) {c k : Fin n} (hck : c ≠ 
 
 /-- The enqueue's FIFO, inside its lock section. -/
 theorem QC.cr_ei {g : Store} {Q : Nat → List Nat} {c : Cpu} (h : QC g Q c)
-    (hp : (45 ≤ c.pc ∧ c.pc ≤ 54) ∨ (159 ≤ c.pc ∧ c.pc ≤ 168)) : crIdx c (c.l "ei") := by
+    (hp : (47 ≤ c.pc ∧ c.pc ≤ 56) ∨ (87 ≤ c.pc ∧ c.pc ≤ 96) ∨ (200 ≤ c.pc ∧ c.pc ≤ 209)) :
+    crIdx c (c.l "ei") := by
   refine ⟨by unfold inCrit; omega, c.l "ep", h.ep (by omega), ?_⟩
   have e : lq c = c.l "eq" := by unfold lq; split <;> first | rfl | omega
   rw [e]; exact h.ei (by omega)
 
 /-- The pick's FIFO, once found. -/
-theorem found.cr {g : Store} {c : Cpu} (h : found g c) (hp : 77 ≤ c.pc ∧ c.pc ≤ 95) :
+theorem found.cr {g : Store} {c : Cpu} (h : found g c) (hp : 118 ≤ c.pc ∧ c.pc ≤ 136) :
     crIdx c (c.l "pi") := by
   refine ⟨by unfold inCrit; omega, c.l "lvl", h.2.2.1, ?_⟩
   have e : lq c = c.l "q" := by unfold lq; split <;> first | rfl | omega
@@ -200,13 +211,13 @@ theorem found.cr {g : Store} {c : Cpu} (h : found g c) (hp : 77 ≤ c.pc ∧ c.p
 
 /-- The pick's FIFO, during the scan of a level. -/
 theorem QC.cr_pi {g : Store} {Q : Nat → List Nat} {c : Cpu} (h : QC g Q c)
-    (hp : c.pc = 81 ∨ c.pc = 82 ∨ c.pc = 83 ∨ c.pc = 84) : crIdx c (c.l "pi") := by
+    (hp : c.pc = 122 ∨ c.pc = 123 ∨ c.pc = 124 ∨ c.pc = 125) : crIdx c (c.l "pi") := by
   have e : lq c = c.l "q" := by unfold lq; split <;> first | rfl | omega
   exact ⟨by unfold inCrit; omega, c.l "pp", h.ppLt (by omega), by rw [e]; exact h.piEq hp⟩
 
 /-- The pick's found head, from its clauses. -/
 theorem QC.fnd {g : Store} {Q : Nat → List Nat} {c : Cpu} (h : QC g Q c)
-    (hp : c.pc = 85 ∨ c.pc = 89 ∨ c.pc = 90) : found g c :=
+    (hp : c.pc = 126 ∨ c.pc = 130 ∨ c.pc = 131) : found g c :=
   ⟨h.nz (by omega), h.fpp hp, h.flv hp, h.fpi hp, h.fhd hp⟩
 
 /-- Nothing is asked of a CPU outside the enqueues and the pick. -/
@@ -224,13 +235,14 @@ theorem QC.congr {g g' : Store} {Q Q' : Nat → List Nat} {c : Cpu} (h : QC g Q 
     (hh : ∀ i, crIdx c i → g' "qhead" i = g "qhead" i)
     (ht : ∀ i, crIdx c i → g' "qtail" i = g "qtail" i)
     (hQ : ∀ i, crIdx c i → Q' i = Q i)
-    (hn0 : (c.pc = 46 ∨ c.pc = 47 ∨ c.pc = 48 ∨ c.pc = 50 ∨ c.pc = 51 ∨
-            c.pc = 160 ∨ c.pc = 161 ∨ c.pc = 162 ∨ c.pc = 164 ∨ c.pc = 165) →
+    (hn0 : (c.pc = 48 ∨ c.pc = 49 ∨ c.pc = 50 ∨ c.pc = 52 ∨ c.pc = 53 ∨
+            c.pc = 88 ∨ c.pc = 89 ∨ c.pc = 90 ∨ c.pc = 92 ∨ c.pc = 93 ∨
+            c.pc = 201 ∨ c.pc = 202 ∨ c.pc = 203 ∨ c.pc = 205 ∨ c.pc = 206) →
            g' "qnext" (c.l "et") = 0)
-    (hnx : c.pc = 90 → g' "qnext" (c.l "next") = g "qnext" (c.l "next")) : QC g' Q' c := by
-  have hfnd : (77 ≤ c.pc ∧ c.pc ≤ 95) → found g c → found g' c := fun hp hf =>
+    (hnx : c.pc = 131 → g' "qnext" (c.l "next") = g "qnext" (c.l "next")) : QC g' Q' c := by
+  have hfnd : (118 ≤ c.pc ∧ c.pc ≤ 136) → found g c → found g' c := fun hp hf =>
     ⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, by rw [hh _ (hf.cr hp)]; exact hf.2.2.2.2⟩
-  refine ⟨h.etA, h.etC, h.ep, h.ei, hn0, ?_, ?_, ?_, ?_, ?_, ?_, h.ppLt, h.piEq, ?_, h.nz, h.z, h.lv,
+  refine ⟨h.etA, h.etB, h.etC, h.ep, h.ei, hn0, ?_, ?_, ?_, ?_, ?_, ?_, h.ppLt, h.piEq, ?_, h.nz, h.z, h.lv,
     h.fpp, h.flv, h.fpi, ?_, ?_⟩
   · intro hp; rw [hh _ (h.cr_ei (by omega))]; exact h.eh hp
   · intro hp; rw [hh _ (h.cr_ei (by omega))]; exact h.hd0 hp
@@ -423,9 +435,10 @@ def onQ (Q : Nat → List Nat) (τ : Nat) : Prop := ∃ i, τ ∈ Q i
 enqueue's thread, the pop removes the pick's, nothing else changes
 it. -/
 def Qrel (s : Sys n) (k : Fin n) (Q Q' : Nat → List Nat) : Prop :=
-  if (s.cpu k).pc = 48 ∨ (s.cpu k).pc = 51 ∨ (s.cpu k).pc = 162 ∨ (s.cpu k).pc = 165 then
+  if (s.cpu k).pc = 50 ∨ (s.cpu k).pc = 53 ∨ (s.cpu k).pc = 90 ∨ (s.cpu k).pc = 93 ∨
+     (s.cpu k).pc = 203 ∨ (s.cpu k).pc = 206 then
     ∀ τ, onQ Q' τ ↔ (onQ Q τ ∨ τ = (s.cpu k).l "et")
-  else if (s.cpu k).pc = 90 then ∀ τ, onQ Q' τ ↔ (onQ Q τ ∧ τ ≠ (s.cpu k).l "next")
+  else if (s.cpu k).pc = 131 then ∀ τ, onQ Q' τ ↔ (onQ Q τ ∧ τ ≠ (s.cpu k).l "next")
   else Q' = Q
 
 /-! ## The enqueue's and the pick's own steps -/
@@ -465,13 +478,13 @@ macro "j_rest " hp:ident : tactic =>
 set_option hygiene false in
 /-- A step inside an enqueue or the pick that writes no queue word. -/
 macro "j_local " hp:ident : tactic =>
-  `(tactic| (step_simp $hp progQ_eq with [progQL]
+  `(tactic| (step_simp $hp prog_eq with [progL]
              j_rest $hp))
 
 set_option hygiene false in
 /-- A branch, one way: `hc` decides its condition. -/
 macro "j_branch " hp:ident hc:ident : tactic =>
-  `(tactic| (step_simp $hp progQ_eq with [progQL]
+  `(tactic| (step_simp $hp prog_eq with [progL]
              simp only [$hc:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
                         decide_true, decide_false, bne_self_eq_false, Bool.false_eq_true]
@@ -543,10 +556,10 @@ macro "lk_same " hp:ident : tactic =>
 
 /-- Taking a ticket: the fetch-add on `lk_next`. -/
 theorem JQ.takeStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 38 ∨ (s.cpu k).pc = 152 ∨ (s.cpu k).pc = 71) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  rcases hp with hp | hp | hp <;>
-  ( step_simp hp progQ_eq with [progQL]
+    (hp : (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 80 ∨ (s.cpu k).pc = 193 ∨ (s.cpu k).pc = 112) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  rcases hp with hp | hp | hp | hp <;>
+  ( step_simp hp prog_eq with [progL]
     refine ⟨Q, JQ.mk2 h k _ _ ?_ ?_ ?_ ?_ (fun c τ _ hc => h.off c τ hc) ?_, by simp [Qrel, hp]⟩
     · exact h.lock.take k _ s.ctx _ (by simp [lq, upd_apply]) (by simp [freshSv]) (by simp [inCrit])
         (by simp [ltk, upd_apply])
@@ -559,10 +572,10 @@ theorem JQ.takeStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
 
 /-- Serving the next ticket: the fetch-add on `lk_owner`. -/
 theorem JQ.serveStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 54 ∨ (s.cpu k).pc = 168 ∨ (s.cpu k).pc = 95) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  rcases hp with hp | hp | hp <;>
-  ( step_simp hp progQ_eq with [progQL]
+    (hp : (s.cpu k).pc = 56 ∨ (s.cpu k).pc = 96 ∨ (s.cpu k).pc = 209 ∨ (s.cpu k).pc = 136) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  rcases hp with hp | hp | hp | hp <;>
+  ( step_simp hp prog_eq with [progL]
     refine ⟨Q, JQ.mk2 h k _ _ ?_ ?_ ?_ ?_ (fun c τ _ hc => h.off c τ hc) ?_, by simp [Qrel, hp]⟩
     · exact h.lock.serve k _ s.ctx _ (by simp [lq, hp]) (by simp [inCrit, hp]) (by simp [holding])
     · exact h.qs.congr (fun _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
@@ -574,11 +587,11 @@ theorem JQ.serveStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
 
 /-- `qnext[et] = THREAD_NONE`: the insert's first store. -/
 theorem JQ.link0Step {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 45 ∨ (s.cpu k).pc = 159) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
+    (hp : (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 87 ∨ (s.cpu k).pc = 200) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
   have hfk := hf k (by unfold siteWin; omega)
-  rcases hp with hp | hp <;>
-  ( step_simp hp progQ_eq with [progQL]
+  rcases hp with hp | hp | hp <;>
+  ( step_simp hp prog_eq with [progL]
     refine ⟨Q, JQ.mk2 h k _ _ ?_ ?_ ?_ ?_ (fun c τ _ hc => h.off c τ hc) ?_, by simp [Qrel, hp]⟩
     · lk_same hp
     · exact (h.qs.link0 hfk.2.1).congr (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
@@ -596,8 +609,8 @@ theorem JQ.link0Step {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : F
 
 /-- `qhead[ei] = et`: the insert into an empty FIFO. -/
 theorem JQ.headStep {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 48 ∨ (s.cpu k).pc = 162) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
+    (hp : (s.cpu k).pc = 50 ∨ (s.cpu k).pc = 90 ∨ (s.cpu k).pc = 203) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
   have hfk := hf k (by unfold siteWin; omega)
   have hq := h.cpu k
   have hcr := hq.cr_ei (by omega)
@@ -615,8 +628,8 @@ theorem JQ.headStep {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fi
       · have hne : i ≠ (s.cpu k).l "ei" := fun e => by rw [e, hQe] at hi; simp at hi
         exact ⟨i, by rw [upd_ne _ _ _ _ hne]; exact hi⟩
       · exact ⟨(s.cpu k).l "ei", by rw [upd_same, e]; simp⟩
-  rcases hp with hp | hp <;>
-  ( step_simp hp progQ_eq with [progQL]
+  rcases hp with hp | hp | hp <;>
+  ( step_simp hp prog_eq with [progL]
     refine ⟨upd Q ((s.cpu k).l "ei") [(s.cpu k).l "et"], JQ.mk2 h k _ _ ?_ ?_ ?_ ?_ ?_ ?_,
       by simp [Qrel, hp]; exact hrel⟩
     · lk_same hp
@@ -642,8 +655,8 @@ theorem JQ.headStep {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fi
 
 /-- `qnext[el] = et`: the insert at the tail of a non-empty FIFO. -/
 theorem JQ.tailLinkStep {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 51 ∨ (s.cpu k).pc = 165) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
+    (hp : (s.cpu k).pc = 53 ∨ (s.cpu k).pc = 93 ∨ (s.cpu k).pc = 206) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
   have hfk := hf k (by unfold siteWin; omega)
   have hq := h.cpu k
   have hcr := hq.cr_ei (by omega)
@@ -675,8 +688,8 @@ theorem JQ.tailLinkStep {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k 
         · subst e; exact ⟨_, by rw [upd_same]; exact List.mem_append.2 (Or.inl hi)⟩
         · exact ⟨i, by rw [upd_ne _ _ _ _ e]; exact hi⟩
       · exact ⟨(s.cpu k).l "ei", by rw [upd_same, e]; simp⟩
-  rcases hp with hp | hp <;>
-  ( step_simp hp progQ_eq with [progQL]
+  rcases hp with hp | hp | hp <;>
+  ( step_simp hp prog_eq with [progL]
     rw [hel]
     refine ⟨upd Q ((s.cpu k).l "ei") (Q ((s.cpu k).l "ei") ++ [(s.cpu k).l "et"]),
       JQ.mk2 h k _ _ ?_ ?_ ?_ ?_ ?_ ?_, by simp [Qrel, hp]; exact hrel⟩
@@ -711,13 +724,13 @@ theorem JQ.tailLinkStep {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k 
 
 /-- `qtail[ei] = et`: the insert's last store. -/
 theorem JQ.tailStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 52 ∨ (s.cpu k).pc = 166) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
+    (hp : (s.cpu k).pc = 54 ∨ (s.cpu k).pc = 94 ∨ (s.cpu k).pc = 207) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
   have hq := h.cpu k
   have hcr := hq.cr_ei (by omega)
   have hlast := hq.last (by omega)
-  rcases hp with hp | hp <;>
-  ( step_simp hp progQ_eq with [progQL]
+  rcases hp with hp | hp | hp <;>
+  ( step_simp hp prog_eq with [progL]
     refine ⟨Q, JQ.mk2 h k _ _ ?_ ?_ ?_ ?_ (fun c τ _ hc => h.off c τ hc) ?_, by simp [Qrel, hp]⟩
     · lk_same hp
     · refine h.qs.tailStore hlast ?_
@@ -736,8 +749,8 @@ theorem JQ.tailStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
 
 /-- `qhead[pi] = nx`: the pop. -/
 theorem JQ.popStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 90) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
+    (hp : (s.cpu k).pc = 131) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
   have hq := h.cpu k
   have hfn := hq.fnd (Or.inr (Or.inr hp))
   have hcr := hfn.cr (by omega)
@@ -764,7 +777,7 @@ theorem JQ.popStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
         · exact absurd e2 hne
         · exact ⟨_, by rw [upd_same, hL]; exact hi⟩
       · exact ⟨i, by rw [upd_ne _ _ _ _ e]; exact hi⟩
-  step_simp hp progQ_eq with [progQL]
+  step_simp hp prog_eq with [progL]
   rw [hnx]
   refine ⟨upd Q ((s.cpu k).l "pi") (Q ((s.cpu k).l "pi")).tail, JQ.mk2 h k _ _ ?_ ?_ ?_ ?_ ?_ ?_,
     by simp [Qrel, hp]; exact hrel⟩
@@ -795,9 +808,9 @@ theorem JQ.popStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
 /-- The switch: the saved context resumes after it, outside the
 enqueues and the pick, and so does the one switched to. -/
 theorem JQ.switchStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 129) : ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  step_simp hp progQ_eq with [progQL]
-  have hc' : ∀ t, ¬ jreg (upd s.ctx ((s.cpu k).l "cur") { pc := 129 + 1, l := (s.cpu k).l } t).pc := by
+    (hp : (s.cpu k).pc = 170) : ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  step_simp hp prog_eq with [progL]
+  have hc' : ∀ t, ¬ jreg (upd s.ctx ((s.cpu k).l "cur") { pc := 170 + 1, l := (s.cpu k).l } t).pc := by
     intro t
     by_cases e : t = (s.cpu k).l "cur"
     · rw [e]; simp [jreg]
@@ -807,9 +820,9 @@ theorem JQ.switchStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
 
 /-- A context prepared at ENTRYQ. -/
 theorem JQ.ctxinitStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 28) : ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  step_simp hp progQ_eq with [progQL]
-  have hc' : ∀ t, ¬ jreg (upd s.ctx ((s.cpu k).l "t") { pc := 130, l := (s.cpu k).l } t).pc := by
+    (hp : (s.cpu k).pc = 28) : ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  step_simp hp prog_eq with [progL]
+  have hc' : ∀ t, ¬ jreg (upd s.ctx ((s.cpu k).l "t") { pc := 171, l := (s.cpu k).l } t).pc := by
     intro t
     by_cases e : t = (s.cpu k).l "t"
     · rw [e]; simp [jreg]
@@ -829,12 +842,12 @@ macro "j_out_rest " hp:ident : tactic =>
 
 set_option hygiene false in
 macro "j_out " hp:ident : tactic =>
-  `(tactic| (step_simp $hp progQ_eq with [progQL]
+  `(tactic| (step_simp $hp prog_eq with [progL]
              j_out_rest $hp))
 
 set_option hygiene false in
 macro "j_outb " hp:ident hc:ident : tactic =>
-  `(tactic| (step_simp $hp progQ_eq with [progQL]
+  `(tactic| (step_simp $hp prog_eq with [progL]
              simp only [$hc:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
                         decide_true, decide_false, bne_self_eq_false, Bool.false_eq_true]
@@ -845,146 +858,191 @@ macro "j_outb " hp:ident hc:ident : tactic =>
 set_option maxHeartbeats 4000000 in
 /-- The arrival's enqueue. -/
 theorem JQ_step_A {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fin n) (v : Nat)
-    (hr : 30 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 55) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  pc_cases (s.cpu k).pc : 30 .. 56 with hp
+    (hr : 32 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 57) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 32 .. 58 with hp
   · omega
-  · j_local hp   -- 30
-  · by_cases hc : v < 4   -- 31
+  · j_local hp   -- 32
+  · by_cases hc : v < 4   -- 33
     · j_branch hp hc
     · j_branch hp hc
-  · by_cases hc : v < 2   -- 32
+  · by_cases hc : v < 2   -- 34
     · j_branch hp hc
     · j_branch hp hc
-  · by_cases hc : (s.cpu k).l "pin" = 1   -- 33
+  · by_cases hc : (s.cpu k).l "pin" = 1   -- 35
     · j_branch hp hc
     · j_branch hp hc
-  · j_local hp   -- 34
-  · j_local hp   -- 35
   · j_local hp   -- 36
   · j_local hp   -- 37
-  · exact h.takeStep k v (Or.inl hp)   -- 38
+  · j_local hp   -- 38
   · j_local hp   -- 39
-  · by_cases hc : (s.cpu k).l "es" = (s.cpu k).l "ek"   -- 40
-    · j_branch hp hc
-    · j_branch hp hc
+  · exact h.takeStep k v (Or.inl hp)   -- 40
   · j_local hp   -- 41
-  · j_local hp   -- 42
+  · by_cases hc : (s.cpu k).l "es" = (s.cpu k).l "ek"   -- 42
+    · j_branch hp hc
+    · j_branch hp hc
   · j_local hp   -- 43
   · j_local hp   -- 44
-  · exact h.link0Step hf k v (Or.inl hp)   -- 45
+  · j_local hp   -- 45
   · j_local hp   -- 46
-  · by_cases hc : (s.cpu k).l "eh" = 0   -- 47
+  · exact h.link0Step hf k v (Or.inl hp)   -- 47
+  · j_local hp   -- 48
+  · by_cases hc : (s.cpu k).l "eh" = 0   -- 49
     · j_branch hp hc
     · j_branch hp hc
-  · exact h.headStep hf k v (Or.inl hp)   -- 48
-  · j_local hp   -- 49
-  · j_local hp   -- 50
-  · exact h.tailLinkStep hf k v (Or.inl hp)   -- 51
-  · exact h.tailStep k v (Or.inl hp)   -- 52
-  · j_local hp   -- 53
-  · exact h.serveStep k v (Or.inl hp)   -- 54
+  · exact h.headStep hf k v (Or.inl hp)   -- 50
+  · j_local hp   -- 51
+  · j_local hp   -- 52
+  · exact h.tailLinkStep hf k v (Or.inl hp)   -- 53
+  · exact h.tailStep k v (Or.inl hp)   -- 54
   · j_local hp   -- 55
+  · exact h.serveStep k v (Or.inl hp)   -- 56
+  · j_local hp   -- 57
   · omega
 
 set_option maxHeartbeats 4000000 in
-/-- The pick. -/
-theorem JQ_step_P {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hr : 71 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 95) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  pc_cases (s.cpu k).pc : 71 .. 96 with hp
+/-- The drain's enqueue. -/
+theorem JQ_step_B {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fin n) (v : Nat)
+    (hr : 72 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 97) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 72 .. 98 with hp
   · omega
-  · exact h.takeStep k v (Or.inr (Or.inr hp))   -- 71
   · j_local hp   -- 72
-  · by_cases hc : (s.cpu k).l "ps" = (s.cpu k).l "pk"   -- 73
+  · by_cases hc : v < 4   -- 73
     · j_branch hp hc
     · j_branch hp hc
-  · j_local hp   -- 74
-  · j_local hp   -- 75
+  · by_cases hc : v < 2   -- 74
+    · j_branch hp hc
+    · j_branch hp hc
+  · by_cases hc : (s.cpu k).l "pin" = 1   -- 75
+    · j_branch hp hc
+    · j_branch hp hc
   · j_local hp   -- 76
   · j_local hp   -- 77
   · j_local hp   -- 78
-  · by_cases hc : (s.cpu k).l "pp" < 4   -- 79
-    · j_branch hp hc
-    · j_branch hp hc
-  · j_local hp   -- 80
+  · j_local hp   -- 79
+  · exact h.takeStep k v (Or.inr (Or.inl hp))   -- 80
   · j_local hp   -- 81
-  · by_cases hc : (s.cpu k).l "next" = 0   -- 82
+  · by_cases hc : (s.cpu k).l "es" = (s.cpu k).l "ek"   -- 82
     · j_branch hp hc
     · j_branch hp hc
   · j_local hp   -- 83
   · j_local hp   -- 84
   · j_local hp   -- 85
   · j_local hp   -- 86
-  · j_local hp   -- 87
-  · by_cases hc : (s.cpu k).l "next" = 0   -- 88
+  · exact h.link0Step hf k v (Or.inr (Or.inl hp))   -- 87
+  · j_local hp   -- 88
+  · by_cases hc : (s.cpu k).l "eh" = 0   -- 89
+    · j_branch hp hc
+    · j_branch hp hc
+  · exact h.headStep hf k v (Or.inr (Or.inl hp))   -- 90
+  · j_local hp   -- 91
+  · j_local hp   -- 92
+  · exact h.tailLinkStep hf k v (Or.inr (Or.inl hp))   -- 93
+  · exact h.tailStep k v (Or.inr (Or.inl hp))   -- 94
+  · j_local hp   -- 95
+  · exact h.serveStep k v (Or.inr (Or.inl hp))   -- 96
+  · j_local hp   -- 97
+  · omega
+
+set_option maxHeartbeats 4000000 in
+/-- The pick. -/
+theorem JQ_step_P {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
+    (hr : 112 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 136) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 112 .. 137 with hp
+  · omega
+  · exact h.takeStep k v (Or.inr (Or.inr (Or.inr (hp))))   -- 112
+  · j_local hp   -- 113
+  · by_cases hc : (s.cpu k).l "ps" = (s.cpu k).l "pk"   -- 114
+    · j_branch hp hc
+    · j_branch hp hc
+  · j_local hp   -- 115
+  · j_local hp   -- 116
+  · j_local hp   -- 117
+  · j_local hp   -- 118
+  · j_local hp   -- 119
+  · by_cases hc : (s.cpu k).l "pp" < 4   -- 120
+    · j_branch hp hc
+    · j_branch hp hc
+  · j_local hp   -- 121
+  · j_local hp   -- 122
+  · by_cases hc : (s.cpu k).l "next" = 0   -- 123
+    · j_branch hp hc
+    · j_branch hp hc
+  · j_local hp   -- 124
+  · j_local hp   -- 125
+  · j_local hp   -- 126
+  · j_local hp   -- 127
+  · j_local hp   -- 128
+  · by_cases hc : (s.cpu k).l "next" = 0   -- 129
     · j_branch hp hc
     · obtain ⟨_, hf2, hf3, hf4, hf5⟩ := ((h.cpu k).scan (by omega)).resolve_left hc
       j_branch hp hc
-  · j_local hp   -- 89
-  · exact h.popStep k v hp   -- 90
-  · j_local hp   -- 91
-  · by_cases hc : (s.cpu k).l "next" = 0   -- 92
+  · j_local hp   -- 130
+  · exact h.popStep k v hp   -- 131
+  · j_local hp   -- 132
+  · by_cases hc : (s.cpu k).l "next" = 0   -- 133
     · j_branch hp hc
     · j_branch hp hc
-  · by_cases hc : s.g "state" ((s.cpu k).l "next") = 2   -- 93
+  · by_cases hc : s.g "state" ((s.cpu k).l "next") = 2   -- 134
     · j_branch hp hc
     · j_branch hp hc
-  · j_local hp   -- 94
-  · exact h.serveStep k v (Or.inr (Or.inr hp))   -- 95
+  · j_local hp   -- 135
+  · exact h.serveStep k v (Or.inr (Or.inr (Or.inr (hp))))   -- 136
   · omega
 
 set_option maxHeartbeats 4000000 in
 /-- The yielder's enqueue. -/
 theorem JQ_step_C {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fin n) (v : Nat)
-    (hr : 144 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 169) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  pc_cases (s.cpu k).pc : 144 .. 170 with hp
+    (hr : 185 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 210) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 185 .. 211 with hp
   · omega
-  · j_local hp   -- 144
-  · by_cases hc : v < 4   -- 145
+  · j_local hp   -- 185
+  · by_cases hc : v < 4   -- 186
     · j_branch hp hc
     · j_branch hp hc
-  · by_cases hc : v < 2   -- 146
+  · by_cases hc : v < 2   -- 187
     · j_branch hp hc
     · j_branch hp hc
-  · by_cases hc : (s.cpu k).l "pin" = 1   -- 147
+  · by_cases hc : (s.cpu k).l "pin" = 1   -- 188
     · j_branch hp hc
     · j_branch hp hc
-  · j_local hp   -- 148
-  · j_local hp   -- 149
-  · j_local hp   -- 150
-  · j_local hp   -- 151
-  · exact h.takeStep k v (Or.inr (Or.inl hp))   -- 152
-  · j_local hp   -- 153
-  · by_cases hc : (s.cpu k).l "es" = (s.cpu k).l "ek"   -- 154
+  · j_local hp   -- 189
+  · j_local hp   -- 190
+  · j_local hp   -- 191
+  · j_local hp   -- 192
+  · exact h.takeStep k v (Or.inr (Or.inr (Or.inl hp)))   -- 193
+  · j_local hp   -- 194
+  · by_cases hc : (s.cpu k).l "es" = (s.cpu k).l "ek"   -- 195
     · j_branch hp hc
     · j_branch hp hc
-  · j_local hp   -- 155
-  · j_local hp   -- 156
-  · j_local hp   -- 157
-  · j_local hp   -- 158
-  · exact h.link0Step hf k v (Or.inr hp)   -- 159
-  · j_local hp   -- 160
-  · by_cases hc : (s.cpu k).l "eh" = 0   -- 161
+  · j_local hp   -- 196
+  · j_local hp   -- 197
+  · j_local hp   -- 198
+  · j_local hp   -- 199
+  · exact h.link0Step hf k v (Or.inr (Or.inr (hp)))   -- 200
+  · j_local hp   -- 201
+  · by_cases hc : (s.cpu k).l "eh" = 0   -- 202
     · j_branch hp hc
     · j_branch hp hc
-  · exact h.headStep hf k v (Or.inr hp)   -- 162
-  · j_local hp   -- 163
-  · j_local hp   -- 164
-  · exact h.tailLinkStep hf k v (Or.inr hp)   -- 165
-  · exact h.tailStep k v (Or.inr hp)   -- 166
-  · j_local hp   -- 167
-  · exact h.serveStep k v (Or.inr (Or.inl hp))   -- 168
-  · j_local hp   -- 169
+  · exact h.headStep hf k v (Or.inr (Or.inr (hp)))   -- 203
+  · j_local hp   -- 204
+  · j_local hp   -- 205
+  · exact h.tailLinkStep hf k v (Or.inr (Or.inr (hp)))   -- 206
+  · exact h.tailStep k v (Or.inr (Or.inr (hp)))   -- 207
+  · j_local hp   -- 208
+  · exact h.serveStep k v (Or.inr (Or.inr (Or.inl hp)))   -- 209
+  · j_local hp   -- 210
   · omega
 
 set_option maxHeartbeats 4000000 in
-/-- Outside the enqueues and the pick: the loop's own code. -/
+/-- Outside the enqueues and the pick: the loop's own code and the wake list's. -/
 theorem JQ_step_o1 {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hr : 0 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 29) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  pc_cases (s.cpu k).pc : 0 .. 30 with hp
+    (hr : 0 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 31) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 0 .. 32 with hp
   · omega
   · j_out hp   -- 0
   · j_out hp   -- 1
@@ -1026,154 +1084,187 @@ theorem JQ_step_o1 {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
   · j_out hp   -- 27
   · exact h.ctxinitStep k v hp   -- 28
   · j_out hp   -- 29
+  · j_out hp   -- 30
+  · by_cases hc : (s.cpu k).l "kind" = 0   -- 31
+    · j_outb hp hc
+    · j_outb hp hc
   · omega
 
 set_option maxHeartbeats 4000000 in
 theorem JQ_step_o2 {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hr : 56 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 70) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  pc_cases (s.cpu k).pc : 56 .. 71 with hp
+    (hr : 58 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 71) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 58 .. 72 with hp
   · omega
-  · j_out hp   -- 56
-  · j_out hp   -- 57
   · j_out hp   -- 58
   · j_out hp   -- 59
   · j_out hp   -- 60
-  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- 61
-    · j_outb hp hc
-    · j_outb hp hc
+  · j_out hp   -- 61
   · j_out hp   -- 62
   · j_out hp   -- 63
   · j_out hp   -- 64
   · j_out hp   -- 65
   · j_out hp   -- 66
-  · j_out hp   -- 67
-  · by_cases hc : (s.cpu k).l "rnd" < (s.cpu k).l "lim"   -- 68
+  · by_cases hc : (s.cpu k).l "wc" = 0   -- 67
     · j_outb hp hc
     · j_outb hp hc
-  · by_cases hc : (s.cpu k).l "next" = 0   -- 69
+  · j_out hp   -- 68
+  · by_cases hc : (s.cpu k).l "wn" = 65   -- 69
     · j_outb hp hc
     · j_outb hp hc
   · j_out hp   -- 70
+  · j_out hp   -- 71
   · omega
 
 set_option maxHeartbeats 4000000 in
 theorem JQ_step_o3 {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hr : 96 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 143) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  pc_cases (s.cpu k).pc : 96 .. 144 with hp
+    (hr : 98 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 111) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 98 .. 112 with hp
   · omega
-  · j_out hp   -- 96
-  · j_out hp   -- 97
   · j_out hp   -- 98
-  · by_cases hc : (s.cpu k).l "rnd" = 1   -- 99
-    · j_outb hp hc
-    · j_outb hp hc
+  · j_out hp   -- 99
   · j_out hp   -- 100
   · j_out hp   -- 101
-  · j_out hp   -- 102
+  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- 102
+    · j_outb hp hc
+    · j_outb hp hc
   · j_out hp   -- 103
   · j_out hp   -- 104
-  · by_cases hc : (s.cpu k).l "next" = 0   -- 105
-    · j_outb hp hc
-    · j_outb hp hc
+  · j_out hp   -- 105
   · j_out hp   -- 106
-  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- 107
-    · j_outb hp hc
-    · j_outb hp hc
+  · j_out hp   -- 107
   · j_out hp   -- 108
-  · j_out hp   -- 109
-  · by_cases hc : (s.cpu k).l "st" = 1   -- 110
+  · by_cases hc : (s.cpu k).l "rnd" < (s.cpu k).l "lim"   -- 109
+    · j_outb hp hc
+    · j_outb hp hc
+  · by_cases hc : (s.cpu k).l "next" = 0   -- 110
     · j_outb hp hc
     · j_outb hp hc
   · j_out hp   -- 111
-  · j_out hp   -- 112
-  · by_cases hc : (s.cpu k).l "keep" = 1   -- 113
-    · j_outb hp hc
-    · j_outb hp hc
-  · j_out hp   -- 114
-  · j_out hp   -- 115
-  · j_out hp   -- 116
-  · j_out hp   -- 117
-  · j_out hp   -- 118
-  · j_out hp   -- 119
-  · j_out hp   -- 120
-  · j_out hp   -- 121
-  · j_out hp   -- 122
-  · by_cases hc : (s.cpu k).l "dosw" = 1   -- 123
-    · j_outb hp hc
-    · j_outb hp hc
-  · j_out hp   -- 124
-  · j_out hp   -- 125
-  · j_out hp   -- 126
-  · j_out hp   -- 127
-  · j_out hp   -- 128
-  · exact h.switchStep k v hp   -- 129
-  · by_cases hc : (s.cpu k).l "fresh" = 1   -- 130
-    · j_outb hp hc
-    · j_outb hp hc
-  · j_out hp   -- 131
-  · j_out hp   -- 132
-  · j_out hp   -- 133
-  · j_out hp   -- 134
-  · j_out hp   -- 135
-  · j_out hp   -- 136
-  · j_out hp   -- 137
-  · j_out hp   -- 138
-  · by_cases hc : (s.cpu k).l "p" = (s.cpu k).l "idl"   -- 139
-    · j_outb hp hc
-    · j_outb hp hc
-  · j_out hp   -- 140
-  · j_out hp   -- 141
-  · by_cases hc : (s.cpu k).l "pst" = 1   -- 142
-    · j_outb hp hc
-    · j_outb hp hc
-  · j_out hp   -- 143
   · omega
 
 set_option maxHeartbeats 4000000 in
 theorem JQ_step_o4 {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
-    (hr : 170 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 181) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  pc_cases (s.cpu k).pc : 170 .. 182 with hp
+    (hr : 137 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 184) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 137 .. 185 with hp
   · omega
-  · j_out hp   -- 170
-  · j_out hp   -- 171
+  · j_out hp   -- 137
+  · j_out hp   -- 138
+  · j_out hp   -- 139
+  · by_cases hc : (s.cpu k).l "rnd" = 1   -- 140
+    · j_outb hp hc
+    · j_outb hp hc
+  · j_out hp   -- 141
+  · j_out hp   -- 142
+  · j_out hp   -- 143
+  · j_out hp   -- 144
+  · j_out hp   -- 145
+  · by_cases hc : (s.cpu k).l "next" = 0   -- 146
+    · j_outb hp hc
+    · j_outb hp hc
+  · j_out hp   -- 147
+  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- 148
+    · j_outb hp hc
+    · j_outb hp hc
+  · j_out hp   -- 149
+  · j_out hp   -- 150
+  · by_cases hc : (s.cpu k).l "st" = 1   -- 151
+    · j_outb hp hc
+    · j_outb hp hc
+  · j_out hp   -- 152
+  · j_out hp   -- 153
+  · by_cases hc : (s.cpu k).l "keep" = 1   -- 154
+    · j_outb hp hc
+    · j_outb hp hc
+  · j_out hp   -- 155
+  · j_out hp   -- 156
+  · j_out hp   -- 157
+  · j_out hp   -- 158
+  · j_out hp   -- 159
+  · j_out hp   -- 160
+  · j_out hp   -- 161
+  · j_out hp   -- 162
+  · j_out hp   -- 163
+  · by_cases hc : (s.cpu k).l "dosw" = 1   -- 164
+    · j_outb hp hc
+    · j_outb hp hc
+  · j_out hp   -- 165
+  · j_out hp   -- 166
+  · j_out hp   -- 167
+  · j_out hp   -- 168
+  · j_out hp   -- 169
+  · exact h.switchStep k v hp   -- 170
+  · by_cases hc : (s.cpu k).l "fresh" = 1   -- 171
+    · j_outb hp hc
+    · j_outb hp hc
   · j_out hp   -- 172
   · j_out hp   -- 173
   · j_out hp   -- 174
-  · by_cases hc : (s.cpu k).l "lk" = 0   -- 175
-    · j_outb hp hc
-    · j_outb hp hc
+  · j_out hp   -- 175
   · j_out hp   -- 176
   · j_out hp   -- 177
   · j_out hp   -- 178
   · j_out hp   -- 179
-  · j_out hp   -- 180
+  · by_cases hc : (s.cpu k).l "p" = (s.cpu k).l "idl"   -- 180
+    · j_outb hp hc
+    · j_outb hp hc
   · j_out hp   -- 181
+  · j_out hp   -- 182
+  · by_cases hc : (s.cpu k).l "pst" = 1   -- 183
+    · j_outb hp hc
+    · j_outb hp hc
+  · j_out hp   -- 184
+  · omega
+
+set_option maxHeartbeats 4000000 in
+theorem JQ_step_o5 {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
+    (hr : 211 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 222) :
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  pc_cases (s.cpu k).pc : 211 .. 223 with hp
+  · omega
+  · j_out hp   -- 211
+  · j_out hp   -- 212
+  · j_out hp   -- 213
+  · j_out hp   -- 214
+  · j_out hp   -- 215
+  · by_cases hc : (s.cpu k).l "lk" = 0   -- 216
+    · j_outb hp hc
+    · j_outb hp hc
+  · j_out hp   -- 217
+  · j_out hp   -- 218
+  · j_out hp   -- 219
+  · j_out hp   -- 220
+  · j_out hp   -- 221
+  · j_out hp   -- 222
   · omega
 
 /-- Every step keeps the queue invariant, given callers that enqueue
 only what is on no queue; `Qrel` says what the step did to the
 witness. -/
 theorem JQ_step {Q : Nat → List Nat} (h : JQ s Q) (hf : Fresh s Q) (k : Fin n) (v : Nat) :
-    ∃ Q', JQ (step progQ s k v) Q' ∧ Qrel s k Q Q' := by
-  by_cases h1 : (s.cpu k).pc ≤ 29
+    ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
+  by_cases h1 : (s.cpu k).pc ≤ 31
   · exact JQ_step_o1 h k v ⟨Nat.zero_le _, h1⟩
-  by_cases h2 : (s.cpu k).pc ≤ 55
+  by_cases h2 : (s.cpu k).pc ≤ 57
   · exact JQ_step_A h hf k v ⟨by omega, h2⟩
-  by_cases h3 : (s.cpu k).pc ≤ 70
+  by_cases h3 : (s.cpu k).pc ≤ 71
   · exact JQ_step_o2 h k v ⟨by omega, h3⟩
-  by_cases h4 : (s.cpu k).pc ≤ 95
-  · exact JQ_step_P h k v ⟨by omega, h4⟩
-  by_cases h5 : (s.cpu k).pc ≤ 143
+  by_cases h4 : (s.cpu k).pc ≤ 97
+  · exact JQ_step_B h hf k v ⟨by omega, h4⟩
+  by_cases h5 : (s.cpu k).pc ≤ 111
   · exact JQ_step_o3 h k v ⟨by omega, h5⟩
-  by_cases h6 : (s.cpu k).pc ≤ 169
-  · exact JQ_step_C h hf k v ⟨by omega, h6⟩
-  by_cases h7 : (s.cpu k).pc ≤ 181
+  by_cases h6 : (s.cpu k).pc ≤ 136
+  · exact JQ_step_P h k v ⟨by omega, h6⟩
+  by_cases h7 : (s.cpu k).pc ≤ 184
   · exact JQ_step_o4 h k v ⟨by omega, h7⟩
-  have hnone : progQ[(s.cpu k).pc]? = none := by
-    apply List.getElem?_eq_none; rw [progQ_length]; omega
+  by_cases h8 : (s.cpu k).pc ≤ 210
+  · exact JQ_step_C h hf k v ⟨by omega, h8⟩
+  by_cases h9 : (s.cpu k).pc ≤ 222
+  · exact JQ_step_o5 h k v ⟨by omega, h9⟩
+  have hnone : prog[(s.cpu k).pc]? = none := by
+    apply List.getElem?_eq_none; rw [prog_length]; omega
   refine ⟨Q, by simp only [step, hnone]; exact h, ?_⟩
   unfold Qrel
   split
