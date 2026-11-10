@@ -1412,8 +1412,35 @@ needs them.
       candidate queue never left the CPU's own two; its abstract
       pick chose a queue freely, the real one takes from the
       candidate, so a steal needs the count). Stage 3: the step
-      theorem over the 229 pcs. Stage 4: the five theorems of loop.lean, the queues'
-      and the list's restated of the one program, the prose in
+      theorem over the 229 pcs. What stages 2b and 3 are made of,
+      from reading the three proofs against the listing: (i) the
+      roles. runqueue.lean's own, insDone and stale and
+      wakelist.lean's preparing, linking and droot are pc ranges of
+      their own programs over their own locals; here the home
+      enqueue is inlined at three sites of one layout (pcs 16, 78
+      and 191, each glue then lock, insert, state store, release) and the pick at one, so each role is its module's
+      with the site's base added and the locals renamed (et, eq, ei
+      for the enqueue; next, pi for the pick; wc, wn, wp for the
+      list). (ii) The step lemmas. runqueue.lean's nine (arrive,
+      claim, block, runnable, link0, headStore, tailLink, tailStore,
+      pop) and wakelist.lean's are each stated at a pc of their own
+      program and open `step` first; each splits into the update's
+      lemma, which is the existing proof after its first line with
+      the roles above, and a wrapper per site. (iii) The state
+      word, which all three invariants read: a WAKING worker is a
+      waker's (from its compare-and-swap to its push, or through an
+      arrival's enqueue), a list's, or a drainer's (through its
+      enqueue); a RUNNABLE one is a FIFO's or a picker's; a RUNNING
+      one is loop.lean's owns. loop.lean's `creating` and its
+      membership word go; runqueue.lean's arr, pre, run and popped
+      become those. (iv) The contexts: `prepared` holds from the
+      waker's ctxinit, so of WAKING workers past it too, since the
+      drainer enqueues a thread it did not prepare. The per-CPU
+      clauses by pc are loop.lean's 54 renumbered plus the sites'.
+      Each clause goes into whole_sim.py before it goes into Lean.
+      Stage 4: the five theorems of
+      loop.lean, the queues' and the list's restated of the one
+      program, the prose in
       scheduler/INVARIANTS.md replaced, and loop.lean's, runqueue's
       and wakelist's own proofs kept as the modules' (their C is
       emitted from them and does not change).
