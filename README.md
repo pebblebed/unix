@@ -362,7 +362,11 @@ Map of the source tree:
                          fd_inv.lean the refinement to the real lock
                          and the theorems (open_file_count,
                          freed_unnamed, table_count, teardown_alone,
-                         get_live); fd_gen.lean prints fd.c
+                         get_live); fd_tso.lean the same under
+                         x86-TSO (drf_tso_foot: a table's slots are
+                         its lock holder's, its copier's or its
+                         closer's; a new table's count its maker's);
+                         fd_gen.lean prints fd.c
       fd.c               generated; fd.h; fd_alloc.c makes and frees
                          a table, trusted
       fscontext.c        filesystem contexts (root, cwd, umask),

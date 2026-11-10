@@ -32,7 +32,11 @@ act on nothing the module reads) and fd_alloc.c's `fdtable_new` and
 `fdtable_free` (a table no one names, slots and flags zero, lock free,
 one share; the free of one whose slots are empty and whose last share
 is gone). Those are their contracts, and the files that implement them
-are trusted.
+are trusted. The new table's count is a plain store, as the C's; the
+free is an exchange, a draining instruction: `kfree` takes the slab's
+lock before it gives the memory back, so the closer's stores to the
+slots are in memory before another CPU can be handed the table
+(files/fd_tso.lean needs that, and only that, of the allocator).
 
 The test runs every operation on any number of CPUs: a CPU is a thread
 of a group whose table is `tab`; it makes a table, copies one and
@@ -52,12 +56,13 @@ a file's count is the slots naming it below the bound plus what the
 CPUs hold (`heldF`, a list per CPU of what it names), a table's is
 the shares held (`heldT`) and the one in the box.
 
-What is assumed beyond the model: SC (the C's words are atomics,
-acquire loads and release stores; a slot is touched only under its
-table's lock or by the one CPU with a stake in the table, so the
-DRF theorem's footprint form gives TSO, owed); no wrap of a count (a
-decrement's exchange from v writes v - 1 only with v at least the
-CPU's own reference, proved: the count is never decremented from 0);
+What is assumed beyond the model: nothing of memory ordering (the
+proof here is under SC; files/fd_tso.lean carries it to x86-TSO by
+the DRF theorem's footprint form: a slot is touched only under its
+table's lock or by the one CPU with a stake in the table); no wrap of
+a count (a decrement's exchange from v writes v - 1 only with v at
+least the CPU's own reference, proved: the count is never decremented
+from 0);
 `choose` and the box model the callers (clone, exec, open, close and
 the rest in calls.c and proc.c, trusted).
 -/
@@ -160,7 +165,8 @@ def copy (acq rel : Stmt) : Stmt := .block (seqs [
 def get : Stmt := .fetchAdd "_" (refsOf (v "fdt")) (.lit 1)
 
 /-- `fdtable_put(fdt)`: one fewer; the last closes every slot (with
-no lock: nobody else can reach the table) and frees the table. -/
+no lock: nobody else can reach the table) and frees the table (the
+allocator's free, an exchange: see the header). -/
 def put : Stmt := .block (seqs [
   decr (refsOf (v "fdt")),
   .ite (.ne (v "ov") (.lit 1)) .ret .skip,
@@ -172,7 +178,7 @@ def put : Stmt := .block (seqs [
       .skip,
     .store (clxOf (v "fdt") (v "i")) (.lit 0),
     .assign "i" (.add (v "i") (.lit 1))]),
-  .call "fdtable_free(fdt)" (.store (tliveOf (v "fdt")) (.lit 0))])
+  .call "fdtable_free(fdt)" (.xchg "_" (tliveOf (v "fdt")) (.lit 0))])
 
 /-- `fdtable_close_exec(fdt)`: close the slots marked close-on-exec,
 one per section of the lock, each file put with no lock held (as
@@ -718,7 +724,7 @@ def progAL : List Instr :=
       .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 0),   -- 326
       .assign "i" (.add (.var "i") (.lit 1)),   -- 327
       .jmp 315,   -- 328
-      .store (Ref.at "tlive" (.var "fdt")) (.lit 0),   -- 329
+      .xchg "_" (Ref.at "tlive" (.var "fdt")) (.lit 0),   -- 329
       .assign "pt" (.lit 0),   -- 330
       .jmp 332,   -- 331
       .br (.ne (.var "pf") (.lit 0)) 342,   -- 332

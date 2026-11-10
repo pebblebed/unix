@@ -1015,7 +1015,7 @@ def progCL : List Instr :=
     .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 0),   -- 876
     .assign "i" (.add (.var "i") (.lit 1)),   -- 877
     .jmp 865,   -- 878
-    .store (Ref.at "tlive" (.var "fdt")) (.lit 0),   -- 879
+    .xchg "_" (Ref.at "tlive" (.var "fdt")) (.lit 0),   -- 879
     .assign "pt" (.lit 0),   -- 880
     .jmp 882,   -- 881
     .br (.ne (.var "pf") (.lit 0)) 892,   -- 882

@@ -82,7 +82,8 @@ What builds what
                                 space.c are trusted
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
       files/Makefile            proves rw.lean, mem.lean and fd.lean
-                                (with fd_step, fd_w1..3 and fd_inv),
+                                (with fd_step, fd_w1..3 and fd_inv) and
+                                the proof-only fd_tso.lean,
                                 emits+checks rw.c, mem.c and fd.c;
                                 vfs.c, fd_alloc.c, fscontext.c,
                                 initramfs.c, memdev.c, consdev.c and
@@ -145,6 +146,9 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        pc by its kind's macro; 3.8 GB peak)
     files/fd_inv               ~20   (the simOK check over 893
                                        instructions, in nine kernel chunks)
+    files/fd_tso               ~10   (the footprint's check over the
+                                       same instructions, in nine
+                                       kernel chunks)
     scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
                                        every pc by its kind's macro;
                                        3.8 GB peak)
@@ -322,8 +326,8 @@ true` by `decide` and state the TSO theorem via
 `Model.ReachT_storeFree`, as concurrency/corelock.lean does. Plain
 stores under a lock: a `*_tso.lean` beside the module applies
 model/DRF.lean (`drf_tso`, or `drf_tso_foot` for a lock per object),
-as vm/kva_tso.lean and memory_management/page_alloc/frame_tso.lean
-do. Plain stores read remotely through RMWs (the thread state word):
+as vm/kva_tso.lean, memory_management/page_alloc/frame_tso.lean and
+files/fd_tso.lean do. Plain stores read remotely through RMWs (the thread state word):
 model/Lag.lean (`lag_view`), with the windows by `decide` and, where
 a window holds plain loads, the lock's words as the stable set, as
 threads/thread_tso.lean and scheduler/runqueue_tso.lean do. A plain

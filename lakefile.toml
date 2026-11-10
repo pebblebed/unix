@@ -127,7 +127,7 @@ root = "syscall.dispatch_gen"
 [[lean_lib]]
 name = "files"
 srcDir = "."
-roots = ["files.rw", "files.rw_gen", "files.mem", "files.mem_gen", "files.fd", "files.fd_step", "files.fd_w1", "files.fd_w2", "files.fd_w3", "files.fd_inv", "files.fd_gen"]
+roots = ["files.rw", "files.rw_gen", "files.mem", "files.mem_gen", "files.fd", "files.fd_step", "files.fd_w1", "files.fd_w2", "files.fd_w3", "files.fd_inv", "files.fd_tso", "files.fd_gen"]
 
 [[lean_exe]]
 name = "rw_gen"

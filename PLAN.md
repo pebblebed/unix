@@ -26,8 +26,9 @@ its FIFO, ownership and no-lost-wakeup theorems under SC and, by
 model/DRF.lean's footprint form (a chain lock per chain), under
 x86-TSO (concurrency/turnstile_tso.lean); the kernel virtual area
 likewise (vm/kva_tso.lean), the address-space program
-(vm/space_tso.lean, 2026-11-06) and the frame allocator
-(memory_management/page_alloc/frame_tso.lean, 2026-11-09), the page
+(vm/space_tso.lean, 2026-11-06), the frame allocator
+(memory_management/page_alloc/frame_tso.lean, 2026-11-09) and the
+descriptor tables (files/fd_tso.lean, 2026-11-10), the page
 walker's reads of the entry word still owed; the thread state
 machine and the run queue under TSO by model/Lag.lean (2026-11-09:
 threads/thread_tso.lean, scheduler/runqueue_tso.lean), the theorem
@@ -624,18 +625,27 @@ kind of module:
     (kva_tso.lean, the one-lock form), the address-space program
     (space_tso.lean, the footprint form: a lock per space, the
     footprint keyed by the CPU's id, the switch's ghost words carried
-    at every pc) and the frame allocator (frame_tso.lean, the
+    at every pc), the frame allocator (frame_tso.lean, the
     footprint form for one lock: a frame's first owner mark is an
     exchange outside the section, so the footprint leaves an unborn
-    thread's frame's owner word out). Unlocked reads and the
+    thread's frame's owner word out) and the descriptor tables
+    (files/fd_tso.lean: a table's slots are stored under its lock,
+    by the copy that fills it and by the last put that closes it, so
+    the footprint is by the SC invariant's stake, at most one CPU's
+    per table; a new table's count is stored outside any section,
+    and its footprint is "the one share is mine", kept apart by the
+    count theorem). Unlocked reads and the
     walker-read pte are still per-module. Not the form for a word a
     remote CPU reads by a read-modify-write while its owner stores it
     plainly: the thread state word (the run queue's RUNNABLE and
     BLOCKED stores against a waker's compare-and-swap of any thread,
-    the sleep queue's block) and the descriptor allocator's `tlive`
-    (the free's store against an allocation's compare-and-swap) race
-    by design, a failed exchange being an answer the protocol
-    allows; those are the second kind above, model/Lag.lean's.
+    the sleep queue's block) races by design, a failed exchange
+    being an answer the protocol allows; that is the second kind
+    above, model/Lag.lean's. (The descriptor allocator's free was
+    modelled so, a plain store of `tlive` against an allocation's
+    compare-and-swap; it is an exchange since 2026-11-10, which is
+    what the C does: kfree takes the slab's lock before the memory
+    can be handed out again.)
   Neither: a plain load, with a store pending, of a word another CPU
     stores. The wake list's drain is one (scheduler/wakelist.lean):
     it stores a thread's RUNNABLE and then loads the next thread's
@@ -643,9 +653,10 @@ kind of module:
     PENDING after the pusher's later exchange has seen the old
     state, an order no SC execution has. The protocol tolerates it
     (a stale link reads PENDING and the drain spins), which is an
-    argument about that module, a port of its own. The descriptor
-    table's last put is another (its load of a file's count after
-    the free's store), harmless for the same kind of reason.
+    argument about that module, a port of its own. (A plain load
+    with a store pending is no obstacle to the first kind when the
+    loaded word is never in a buffer: the descriptor table's puts
+    load a file's count so, and fd_tso.lean covers them.)
 
 Rule: no new lock-free protocol is added without saying which of the
 three it is; a new all-RMW module cites the reduction. aarch64 and
@@ -1938,8 +1949,9 @@ needs them.
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per
 chain with a footprint per CPU; applied to the turnstile, to the
-kernel virtual area and to the space program, 2026-11-06, and to the
-frame allocator, 2026-11-09; the thread state machine and the run
+kernel virtual area and to the space program, 2026-11-06, to the
+frame allocator, 2026-11-09, and to the descriptor tables,
+2026-11-10; the thread state machine and the run
 queue, whose state word a waker's compare-and-swap races, by
 model/Lag.lean, 2026-11-09; owed: the sleep queues' by the same
 theorem. Its windows hold eight plain loads, all of a held lock's
@@ -1979,8 +1991,7 @@ thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
 published and it is on no queue, wake list or turnstile chain);
 the vnode count over files/fscontext.c (the descriptor table's,
-files/fd_inv.lean, is the model) and the DRF form of the descriptor
-table's theorems for TSO; the sleep queues' theorems for TSO
+files/fd_inv.lean, is the model); the sleep queues' theorems for TSO
 (scheduler/sleepq_inv.lean's are SC: the list words are under the
 lock, the DRF theorem's case; the kick's unlocked read of sq_idx and
 the waiter's fenced exchange-then-load are the store-load pair to

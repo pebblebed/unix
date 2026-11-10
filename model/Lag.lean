@@ -856,6 +856,38 @@ theorem step_keeps_local (prog : List Instr) (s : Sys n) (k : Fin n) (v : Nat) {
     simp [execInstr, upd_apply, this]
   | _ => simp [execInstr]
 
+/-- A written word is an accessed word. -/
+theorem Instr.wref_ref {ins : Instr} {r : Ref} (h : ins.wref? = some r) : ins.ref? = some r := by
+  cases ins <;> simp_all [Instr.wref?, Instr.ref?]
+
+/-- A write that does not drain is a plain store. -/
+theorem Instr.wref_plain {ins : Instr} {r : Ref} (h : ins.wref? = some r)
+    (hd : ins.drains = false) : ∃ e, ins = Instr.store r e := by
+  cases ins <;> simp_all [Instr.wref?, Instr.drains]
+
+/-- A step changes memory only at the word its instruction writes. -/
+theorem step_g_frame (prog : List Instr) (s : Sys n) (k : Fin n) (v : Nat) {ins : Instr}
+    (hins : prog[(s.cpu k).pc]? = some ins) {w : String} {x : Nat}
+    (hw : ∀ r, ins.wref? = some r → ¬ (w = r.name ∧ x = r.eval (s.cpu k))) :
+    (step prog s k v).g w x = s.g w x := by
+  unfold step
+  rw [hins]
+  cases ins with
+  | store r e =>
+    have := hw r rfl
+    simp [execInstr, this]
+  | fetchAdd y r e =>
+    have := hw r rfl
+    simp [execInstr, this]
+  | cas y r a b =>
+    have := hw r rfl
+    simp only [execInstr]
+    split <;> simp [this]
+  | xchg y r e =>
+    have := hw r rfl
+    simp [execInstr, this]
+  | _ => simp [execInstr]
+
 /-! ## The race the theorem is for
 
 CPU 0 makes `x` 1 by an exchange and stores 0 to it plainly; CPU 1

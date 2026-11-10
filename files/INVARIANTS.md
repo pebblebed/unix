@@ -152,11 +152,24 @@ release and the free act on nothing fd.c reads), and of fd_alloc.c
 a table no one names with every slot zero, its lock free and one
 share, and a free of a table whose slots are empty and whose last
 share is gone; both are trusted with those contracts. The vnode
-count over fscontext.c's text is owed in the same style. The words
-are atomics in the C (acquire loads, release stores); the proof is
-under SC, and a slot is touched under its table's lock or by the
-one CPU with a stake in the table, so the data-race-freedom theorem
-for TSO applies by its footprint form and is owed.
+count over fscontext.c's text is owed in the same style.
+
+Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
+carries it to x86-TSO by the data-race-freedom theorem's footprint
+form (model/DRF.lean): every state fd.c's program reaches under TSO
+has, with its store buffers drained, a state reached under SC
+(fd_tso), so the theorems above hold of it, and the counts of files
+and the box, which only read-modify-writes touch, are in memory as
+the theorems have them (open_file_count_tso, freed_unnamed_tso,
+named_live_tso, get_live_tso, table_count_tso, teardown_alone_tso).
+A store pending to a slot or a flag is to a table its CPU has a
+stake in, as its lock holder, its copier or its closer, and no other
+CPU has one (slot_pending_tso); a store pending to a table's count
+is the allocator's, to a table whose only share is its maker's
+(count_pending_tso). Relies on, of fd_alloc.c: fdtable_free drains
+the caller's store buffer before the table can be handed out again
+(kfree takes the slab's lock first), which the model states as the
+free being an exchange.
 
 Descriptors. A slot holds at most one file; fd_install takes the
 lowest free slot at or above the minimum asked; close empties the
@@ -302,8 +315,7 @@ Owed
 ----
 
 Proofs: the vnode count over fscontext.c's text, in fd.lean's shape;
-the data-race-freedom form of fd.lean's theorems for TSO; the core's
-path walk and
+the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
 symbolic links (readlink and the walk's following them), a writable
