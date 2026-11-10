@@ -134,7 +134,6 @@ def cNONE : Expr := .sym "THREAD_NONE" 0
 def nrsOf (c : Expr) : Ref := Ref.at "need_resched" c
 def sliceOf (c : Expr) : Ref := Ref.at "slice" c
 def blkOf (c : Expr) : Ref := Ref.at "blk" c
-def online : Ref := Ref.scalar "online"
 
 /-- `sched_enqueue_home(t)`, abstracted: membership on this CPU's
 queue, then RUNNABLE. The C does this under the home queue's lock
@@ -178,14 +177,14 @@ The queue chosen here is `pq`, any queue; the C's `q` is the
 candidate the loop in `select` names. -/
 def pick : Stmt :=
   .seq (.assign "next" cNONE)
-  (.seq (.choose "t" (.lit NTHREADS))
-  (.seq (.assign "t" (.add (.var "t") (.lit 1)))
+  (.seq (.choose "pt" (.lit NTHREADS))
+  (.seq (.assign "pt" (.add (.var "pt") (.lit 1)))
   (.seq (.choose "pq" (.lit NCPU))
-  (.seq (.load "mem" (inqOf (.var "t")))
+  (.seq (.load "mem" (inqOf (.var "pt")))
         (.ite (.eq (.var "mem") (.add (.var "pq") (.lit 1)))
-          (.seq (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING))
+          (.seq (.cas "old" (stateOf (.var "pt")) (.lit RUNNABLE) (.lit RUNNING))
                 (.ite (.eq (.var "old") (.lit RUNNABLE))
-                  (.seq (.store (inqOf (.var "t")) (.lit 0)) (.assign "next" (.var "t")))
+                  (.seq (.store (inqOf (.var "pt")) (.lit 0)) (.assign "next" (.var "pt")))
                   .skip))
           .skip)))))
 
@@ -194,7 +193,7 @@ stealable queue, and, only when idle, rounds 2.. the other CPUs'
 stealable queues from the neighbour on. One pick per round until one
 yields. -/
 def select : Stmt :=
-  .seq (.call "nc = smp_online()" (.load "nc" online))
+  .seq (.call "nc = smp_online()" (.choose "nc" (.lit (NCPU + 1))))
   (.seq (.assign "lim" (.lit 2))
   (.seq (.ite (.eq (.var "cur") (.var "idl")) (.assign "lim" (.add (.var "nc") (.lit 1))) .skip)
   (.seq (.assign "next" cNONE)
@@ -321,7 +320,7 @@ theorem prog_eq : prog =
       .jmp 33,   -- 32
       .choose "more" (.lit 2),   -- 33
       .jmp 22,   -- 34
-      .load "nc" (Ref.scalar "online"),   -- 35
+      .choose "nc" (.lit 5),   -- 35
       .assign "lim" (.lit 2),   -- 36
       .br (.eq (.var "cur") (.var "idl")) 40,   -- 37
       .assign "lim" (.add (.var "nc") (.lit 1)),   -- 38
@@ -333,15 +332,15 @@ theorem prog_eq : prog =
       .br (.lt (.var "rnd") (.var "lim")) 66,   -- 44
       .br (.eq (.var "next") (.sym "THREAD_NONE" 0)) 59,   -- 45
       .assign "next" (.sym "THREAD_NONE" 0),   -- 46
-      .choose "t" (.lit 12),   -- 47
-      .assign "t" (.add (.var "t") (.lit 1)),   -- 48
+      .choose "pt" (.lit 12),   -- 47
+      .assign "pt" (.add (.var "pt") (.lit 1)),   -- 48
       .choose "pq" (.lit 4),   -- 49
-      .load "mem" (Ref.at "inq" (.var "t")),   -- 50
+      .load "mem" (Ref.at "inq" (.var "pt")),   -- 50
       .br (.eq (.var "mem") (.add (.var "pq") (.lit 1))) 58,   -- 51
-      .cas "old" (Ref.at "state" (.var "t")) (.lit 2) (.lit 1),   -- 52
+      .cas "old" (Ref.at "state" (.var "pt")) (.lit 2) (.lit 1),   -- 52
       .br (.eq (.var "old") (.lit 2)) 57,   -- 53
-      .store (Ref.at "inq" (.var "t")) (.lit 0),   -- 54
-      .assign "next" (.var "t"),   -- 55
+      .store (Ref.at "inq" (.var "pt")) (.lit 0),   -- 54
+      .assign "next" (.var "pt"),   -- 55
       .jmp 57,   -- 56
       .jmp 58,   -- 57
       .jmp 59,   -- 58
@@ -417,8 +416,8 @@ theorem prog_landmarks :
     prog[25]? = some (.cas "old" (stateOf (.var "t")) (.lit BLOCKED) (.lit WAKING)) ∧
     prog[28]? = some (.ctxinit (.var "t") ENTRY) ∧
     prog[31]? = some (.store (stateOf (.var "t")) (.lit RUNNABLE)) ∧
-    prog[52]? = some (.cas "old" (stateOf (.var "t")) (.lit RUNNABLE) (.lit RUNNING)) ∧
-    prog[54]? = some (.store (inqOf (.var "t")) (.lit 0)) ∧
+    prog[52]? = some (.cas "old" (stateOf (.var "pt")) (.lit RUNNABLE) (.lit RUNNING)) ∧
+    prog[54]? = some (.store (inqOf (.var "pt")) (.lit 0)) ∧
     prog[90]? = some (.switch (.var "cur") (.var "next")) ∧
     prog[91]? = some (.br (.eq (.var "fresh") (.lit 1)) 95) ∧
     prog[106]? = some (.store (stateOf (.var "p")) (.lit RUNNABLE)) ∧
@@ -446,7 +445,7 @@ def creating (c : Cpu) (τ : Nat) : Prop :=
 
 /-- `c` has claimed `τ` and not yet switched to it. -/
 def picked (c : Cpu) (τ : Nat) : Prop :=
-  (c.l "t" = τ ∧ ((c.pc = 53 ∧ c.l "old" = RUNNABLE) ∨ c.pc = 54 ∨ c.pc = 55)) ∨
+  (c.l "pt" = τ ∧ ((c.pc = 53 ∧ c.l "old" = RUNNABLE) ∨ c.pc = 54 ∨ c.pc = 55)) ∨
   (c.l "next" = τ ∧ 41 ≤ c.pc ∧ c.pc ≤ 90)
 
 /-- `c` switched away from `τ` and has not yet published it. -/
@@ -461,7 +460,8 @@ def owns (g : Store) (c : Cpu) (τ : Nat) : Prop :=
 creator between its two stores, the yielder between its two stores,
 the claimer before it clears the word. -/
 def inqWindow (c : Cpu) (τ : Nat) : Prop :=
-  (c.l "t" = τ ∧ (c.pc = 31 ∨ c.pc = 54 ∨ (c.pc = 53 ∧ c.l "old" = RUNNABLE))) ∨
+  ((c.l "t" = τ ∧ c.pc = 31) ∨
+   (c.l "pt" = τ ∧ (c.pc = 54 ∨ (c.pc = 53 ∧ c.l "old" = RUNNABLE)))) ∨
   (c.l "p" = τ ∧ c.pc = 106)
 
 /-- A saved context that can be switched to: resumes at ENTRY, and
@@ -514,11 +514,11 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   /-- t is a worker where it matters: after the arrival's offset, and
   after the membership check (idle ids are never members). -/
   tWorkerC : (25 ≤ c.pc ∧ c.pc ≤ 32) → isWorker (c.l "t")
-  tWorkerP : (52 ≤ c.pc ∧ c.pc ≤ 55) → isWorker (c.l "t")
-  memWorker : c.pc = 51 → (c.l "mem" ≠ 0 → isWorker (c.l "t"))
+  tWorkerP : (52 ≤ c.pc ∧ c.pc ≤ 55) → isWorker (c.l "pt")
+  memWorker : c.pc = 51 → (c.l "mem" ≠ 0 → isWorker (c.l "pt"))
   /-- A just-claimed thread is not the one running here (it was
   RUNNABLE while this one was RUNNING). -/
-  tNeRun : ((c.pc = 53 ∧ c.l "old" = RUNNABLE) ∨ c.pc = 54 ∨ c.pc = 55) → c.l "t" ≠ run c
+  tNeRun : ((c.pc = 53 ∧ c.l "old" = RUNNABLE) ∨ c.pc = 54 ∨ c.pc = 55) → c.l "pt" ≠ run c
   nextNeCur : (41 ≤ c.pc ∧ c.pc ≤ 90) → (c.l "next" = 0 ∨ c.l "next" ≠ c.l "cur")
   keepCur : (71 ≤ c.pc ∧ c.pc ≤ 80) → (c.l "keep" = 1 ∨ c.l "cur" ≠ c.l "idl")
   prevNeNext : (88 ≤ c.pc ∧ c.pc ≤ 117) → g "prev" c.id ≠ g "next" c.id
@@ -1089,9 +1089,9 @@ theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 25) :
       rcases h.inqS _ hw hnz with hr | ⟨c, hc⟩
       · rw [h0] at hr; simp [BLOCKED, RUNNABLE] at hr
       · unfold inqWindow at hc
-        rcases hc with ⟨ht, hpc⟩ | ⟨hpp, hpc⟩
-        · rcases hpc with h18 | h39 | ⟨h38, hold⟩
-          · exact hnoCr c ⟨ht, Or.inr ⟨by omega, by omega⟩⟩
+        rcases hc with (⟨ht, h18⟩ | ⟨ht, hpc⟩) | ⟨hpp, hpc⟩
+        · exact hnoCr c ⟨ht, Or.inr ⟨by omega, by omega⟩⟩
+        · rcases hpc with h39 | ⟨h38, hold⟩
           · exact hnoOwn c (Or.inr (Or.inl (Or.inl ⟨ht, Or.inr (Or.inl h39)⟩)))
           · exact hnoOwn c (Or.inr (Or.inl (Or.inl ⟨ht, Or.inl ⟨h38, hold⟩⟩)))
         · have hp' := (h.cpu c).pLoc ⟨by omega, by omega⟩
@@ -1174,23 +1174,23 @@ theorem Inv.claimCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 52) 
     Inv (step prog s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
-  have hw : isWorker ((s.cpu k).l "t") := hk.tWorkerP ⟨by omega, by omega⟩
-  by_cases h2 : s.g "state" ((s.cpu k).l "t") = RUNNABLE
+  have hw : isWorker ((s.cpu k).l "pt") := hk.tWorkerP ⟨by omega, by omega⟩
+  by_cases h2 : s.g "state" ((s.cpu k).l "pt") = RUNNABLE
   · have hno := h.noOther_free k _ hw (by rw [h2]; simp [RUNNABLE, RUNNING]) (by rw [h2]; simp [RUNNABLE, WAKING])
-    have hnoOwn : ∀ c, ¬ owns s.g (s.cpu c) ((s.cpu k).l "t") := fun c ho => by
+    have hnoOwn : ∀ c, ¬ owns s.g (s.cpu c) ((s.cpu k).l "pt") := fun c ho => by
       have := h.ownS c _ hw ho; rw [h2] at this; simp [RUNNABLE, RUNNING] at this
-    have hnoCr : ∀ c, ¬ creating (s.cpu c) ((s.cpu k).l "t") := fun c hc => by
+    have hnoCr : ∀ c, ¬ creating (s.cpu c) ((s.cpu k).l "pt") := fun c hc => by
       have := h.crS c _ hc; rw [h2] at this; simp [RUNNABLE, WAKING] at this
     have hprep := h.prep _ hw (Or.inr h2)
     step_simp hp prog_eq with [stateOf, inqOf, curOf, pcntOf, prevOf, pstOf, nextOf, idleOf]
     simp only [h2, ite_true, RUNNABLE]
-    refine Inv.change k _ _ s.ctx ((s.cpu k).l "t") h rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    refine Inv.change k _ _ s.ctx ((s.cpu k).l "pt") h rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     · intro name i h1 _ _; simp [Store.set_def, h1]
     · intro τ hτ; simp [Store.set_def, hτ]
     · intro _ _; rfl
     · intro _ _; rfl
     · have hrs := hk.runState (by omega); have hrk := hk.runKind (by omega)
-      have hne : (s.cpu k).l "t" ≠ run (s.cpu k) := fun e => by
+      have hne : (s.cpu k).l "pt" ≠ run (s.cpu k) := fun e => by
         rw [e, hrs] at h2; simp [RUNNABLE, RUNNING] at h2
       cases hk
       constructor <;> (try intro hh) <;>
@@ -1234,7 +1234,7 @@ theorem Inv.claimCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 52) 
       · subst hck; simp [upd_apply] at hpc <;> omega
       · simp [upd_apply, hck] at hpc ⊢; exact h.ctxC c hpc
     · intro c hc; exfalso; have := h.ids c; have := c.isLt; unfold isWorker NCPU at *; omega
-  · have h2' : ¬ s.g "state" ((s.cpu k).l "t") = 2 := h2
+  · have h2' : ¬ s.g "state" ((s.cpu k).l "pt") = 2 := h2
     step_simp hp prog_eq with [stateOf, inqOf, curOf, pcntOf, prevOf, pstOf, nextOf, idleOf]
     simp only [h2', ite_false]
     refine Inv.local k _ _ h rfl (fun _ _ _ => rfl) (fun _ => rfl) (fun _ => rfl) ?_ ?_ ?_ ?_ ?_ ?_ ?_
@@ -1516,12 +1516,12 @@ theorem Inv.createInq (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 30)
 `k` as picked; the role carries from 39 to 40. -/
 theorem Inv.claimInq (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 54) :
     Inv (step prog s k v) := by
-  have hpk : owns s.g (s.cpu k) ((s.cpu k).l "t") := Or.inr (Or.inl (Or.inl ⟨rfl, Or.inr (Or.inl hp)⟩))
+  have hpk : owns s.g (s.cpu k) ((s.cpu k).l "pt") := Or.inr (Or.inl (Or.inl ⟨rfl, Or.inr (Or.inl hp)⟩))
   change_start hp
-  have hw : isWorker ((s.cpu k).l "t") := hk.tWorkerP ⟨by omega, by omega⟩
-  have hrun : s.g "state" ((s.cpu k).l "t") = RUNNING := h.ownS k _ hw hpk
+  have hw : isWorker ((s.cpu k).l "pt") := hk.tWorkerP ⟨by omega, by omega⟩
+  have hrun : s.g "state" ((s.cpu k).l "pt") = RUNNING := h.ownS k _ hw hpk
   have hno := h.noOther_owned k _ hw hpk
-  refine Inv.change k _ _ s.ctx ((s.cpu k).l "t") h rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine Inv.change k _ _ s.ctx ((s.cpu k).l "pt") h rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · intro name i _ h2 _; simp [Store.set_def, h2]
   · intro _ _; rfl
   · intro τ hτ; simp [Store.set_def, hτ]
@@ -1541,8 +1541,8 @@ theorem Inv.claimInq (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 54) 
   · intro _ _; exact ⟨k, by simp [upd_apply, owns, picked, hp]⟩
   · intro _ a b ha hb
     -- both own t in the new system; map back to the old and use uniqueness
-    have back : ∀ c, owns s.g (upd s.cpu k { s.cpu k with pc := 55 } c) ((s.cpu k).l "t") →
-        owns s.g (s.cpu c) ((s.cpu k).l "t") := by
+    have back : ∀ c, owns s.g (upd s.cpu k { s.cpu k with pc := 55 } c) ((s.cpu k).l "pt") →
+        owns s.g (s.cpu c) ((s.cpu k).l "pt") := by
       intro c hc; by_cases hck : c = k
       · subst hck; simp [upd_apply, owns, picked, switched, run, hp] at hc ⊢ <;> omega
       · simpa [upd_apply, hck] using hc
@@ -1796,11 +1796,12 @@ theorem Inv.blockPublish (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
     · rw [hrun] at hr; simp [RUNNING, RUNNABLE] at hr
     · have hcc := h.cpu c
       unfold inqWindow at hc
-      rcases hc with ⟨ht, hpc⟩ | ⟨hpp, hpc⟩
-      · -- creator at 18, or claimer at 38/39: creating or picked
-        rcases hpc with h18 | h39 | ⟨h38, hold⟩
-        · have := h.crS c _ ⟨ht, Or.inr ⟨by omega, by omega⟩⟩; rw [hrun] at this
-          simp [RUNNING, WAKING] at this
+      rcases hc with (⟨ht, h18⟩ | ⟨ht, hpc⟩) | ⟨hpp, hpc⟩
+      · -- the creator between its two stores: creating
+        have := h.crS c _ ⟨ht, Or.inr ⟨by omega, by omega⟩⟩; rw [hrun] at this
+        simp [RUNNING, WAKING] at this
+      · -- the claimer: picked
+        rcases hpc with h39 | ⟨h38, hold⟩
         · have := h.ownU c k _ hw (Or.inr (Or.inl (Or.inl ⟨ht, Or.inr (Or.inl h39)⟩))) hsw
           subst this; omega
         · have := h.ownU c k _ hw (Or.inr (Or.inl (Or.inl ⟨ht, Or.inl ⟨h38, hold⟩⟩))) hsw

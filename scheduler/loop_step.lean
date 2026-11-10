@@ -32,7 +32,7 @@ macro "k_facts" : tactic =>
              have hsmall := h.small
              have hidk := h.ids k
              have hklt := k.isLt
-             have hiq := h.inqIdle ((s.cpu k).l "t")))
+             have hiq := h.inqIdle ((s.cpu k).l "pt")))
 
 set_option hygiene false in
 macro "cpuok_closer " hp:ident : tactic =>
