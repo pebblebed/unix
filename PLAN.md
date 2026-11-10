@@ -187,7 +187,8 @@ wrappers), wake, requeue and kick, proved for any number of CPUs that
 the lists are well formed and a queued thread's index names its list,
 that every wake finds its thread BLOCKED, that a queued thread whose
 mark is set has a kick in flight for it (the property the requeue race
-broke), and that a wait returns a reason; the TSO form is owed. Found
+broke), and that a wait returns a reason, under SC and, since
+2026-11-10, under x86-TSO (scheduler/sleepq_tso.lean). Found
 on the way, the second: a kick for a wait that had ended could take
 its thread off the next wait, which returned 0 (nanosleep returned
 early with success); the kick now takes a thread off only if a mark
@@ -204,9 +205,12 @@ the drain, and a ticket's tenure at a run queue lock are each bounded
 (scheduler/whole_live.lean: `schedule_bounded`, `drain_bounded`,
 `tenure_bounded`), a drained thread is RUNNABLE and queued
 (`drained`), and under a scheduler that moves every CPU in every F
-steps the pass is bounded in all steps (`schedule_fair`). Next: the
-proof backlog at the end of the milestone table, the sleep queues'
-TSO form first.
+steps the pass is bounded in all steps (`schedule_fair`). The sleep
+queues' TSO form followed (scheduler/sleepq_tso.lean, `sleepq_tso`,
+by model/Lag.lean, with one clause added to the SC invariant). Next:
+the proof backlog at the end of the milestone table: the wake
+list's TSO form, which is neither theorem's case, and the adaptive
+lock's progress, now that model/Progress.lean has the form for it.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -2279,17 +2283,24 @@ kernel virtual area and to the space program, 2026-11-06, to the
 frame allocator, 2026-11-09, and to the descriptor tables and the
 filesystem contexts, 2026-11-10; the thread state machine and the run
 queue, whose state word a waker's compare-and-swap races, by
-model/Lag.lean, 2026-11-09; owed: the sleep queues' by the same
-theorem. Its windows hold eight plain loads, all of a held lock's
-list (the enqueue's tail; the requeue's scan of head, channel and
-link with the last thread's channel stores pending; its unlink's
-links), so the stable set is the held lists' words, and `apart` is
-"a CPU that writes a queued thread's word owns that thread's list".
-The SC invariant says so of every writer but one: the requeue's
-stores of the new channel (pcs 268 and 269) come after the clauses
-about `nc` end (the scan's at 243, the move's at 266), so
-scheduler/sleepq.lean needs a clause, the thread still on `i`'s or
-`j`'s list there, before the theorem applies. Also owed: the wake
+model/Lag.lean, 2026-11-09; the sleep queues by the same theorem,
+2026-11-10, scheduler/sleepq_tso.lean. Its windows hold eight plain
+loads, all of a held lock's list (the enqueue's tail; the requeue's
+scan of head, channel and link with the last thread's channel stores
+pending; its unlink's links). The stable set of a requeue in its
+loop is the head and tail of its two locks and the list words of
+every thread whose lock index names one of them, which a
+non-draining step of its own cannot change, no plain store writing
+an index; and `apart` is "whoever writes a thread's list word or its
+index holds the lock the index names, or the index names none"
+(`node_owns`), with the lock's mutual exclusion. The SC invariant
+said so of every writer but one: the requeue's stores of the new
+channel (pcs 268 and 269) came after the clauses about `nc` ended
+(the scan's at 243, the move's at 266), so scheduler/sleepq.lean
+gained a clause, `mvOn`, the thread on the new lock's list there;
+the step theorem took it without a change to its windows. What the
+TSO form does not cover is the block across a `switch`, which the
+theorem excludes with the loop's. Owed: the wake
 list's, which is neither theorem's
 case ("Memory model"), the scheduler loop's, whose stores before a
 `switch` the theorem excludes, and
@@ -2322,12 +2333,10 @@ has the contexts' share of it: a vnode's count against the contexts'
 words and the references callers hold; the references open files and
 mounts hold are vfs.c's, trusted; that a context's root and current
 directory are never NULL is proved there too, never_null and
-locked_set, from the callers handing in a vnode); the sleep queues'
-theorems for TSO
-(scheduler/sleepq_inv.lean's are SC: the list words are under the
-lock, the DRF theorem's case; the kick's unlocked read of sq_idx and
-the waiter's fenced exchange-then-load are the store-load pair to
-argue);
+locked_set, from the callers handing in a vnode; the sleep queues'
+theorems for TSO are in, above: the kick's unlocked read of sq_idx
+against the waiter's exchange-then-load is two read-modify-writes,
+which drain);
 the dispatcher's proof extended over the copy primitives' bodies and
 the fix-up table (items 10 and 11 prove the checks before the opaque
 calls); the process invariants over proc/proc.c (one reference per

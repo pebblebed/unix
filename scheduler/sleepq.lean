@@ -928,6 +928,10 @@ structure HoldOK (g : Store) (L : Nat → List Nat) (c : Cpu) : Prop where
   kOn : 298 ≤ c.pc ∧ c.pc ≤ 301 → c.l "kt" ∈ L (c.l "i")
   /-- The waiter linked, holding its lock. -/
   wLink : c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81) → c.l "t" ∈ L (c.l "i")
+  /-- The requeue's thread while its channel is rewritten: on the new
+  lock's list, moved there or found there (the two locks one). What
+  keeps every other CPU off the two words (sleepq_tso.lean). -/
+  mvOn : 267 ≤ c.pc ∧ c.pc ≤ 269 → c.l "nc" ∈ L (c.l "j")
 
 /-- The lists, `L q` lock `q`'s, and how their words say it, but for
 the words a lock holder's views (`V`) say lag. -/

@@ -296,9 +296,9 @@ def readsH (c : Cpu) (w : String) (i : Nat) : Prop :=
 
 theorem HoldOK.frame {g g' : Store} {L : Nat → List Nat} {c : Cpu} (h : HoldOK g L c)
     (hf : ∀ w i, readsH c w i → g' w i = g w i) : HoldOK g' L c := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩ := h
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩ := h
   refine ⟨fun h1 h2 => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, a5, fun h1 h2 => ?_, fun hp => ?_,
-    a8, a9, fun h1 h2 => ?_, fun h1 h2 => ?_, a12, a13, a14⟩
+    a8, a9, fun h1 h2 => ?_, fun h1 h2 => ?_, a12, a13, a14, a15⟩
   · rw [hf _ _ (by unfold readsH; exact Or.inl ⟨rfl, Or.inl ⟨rfl, Or.inl h1⟩⟩)]; exact a1 h1 h2
   · have : enqPre c := by unfold enqPre; unfold enqAt at hp ⊢; omega
     rw [hf _ _ (by unfold readsH; exact Or.inr (Or.inl ⟨rfl, Or.inl ⟨rfl, Or.inl this⟩⟩))]; exact a2 hp

@@ -67,7 +67,8 @@ What builds what
                                 whole_r, whole_thm) and 7e's
                                 (whole_live), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
-                                sleepq_step, sleepq_w1..3 and sleepq_inv),
+                                sleepq_step, sleepq_w1..3, sleepq_inv,
+                                and the proof-only sleepq_tso),
                                 emits+checks wakelist.c, runqueue.c, loop.c
                                 (schedule and sched_finish) and sleepq.c;
                                 sched.c is trusted glue
@@ -179,6 +180,10 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        3.8 GB peak)
     scheduler/sleepq_frame, sleepq_list  ~5 each (the steps by the word
                                        they write)
+    scheduler/sleepq_tso         <5   (windows and the instruction
+                                       table by decide +kernel; who
+                                       writes a list word, 44 sites
+                                       from the SC invariant)
     everything else together    <15
 
 Rules that follow:

@@ -65,12 +65,18 @@ the lock, and takes the thread off only if a mark is still set (a
 later wait clears it, so a kick for an ended wait leaves the next
 alone); the sleeper publishes its index by a read-modify-write under
 the lock and then reads the mark; so at least one sees the other (the
-one fenced store-load pair, owed to the TSO model as an unlocked
-read). Proved under sequential consistency for any number of CPUs
-(scheduler/sleepq_inv.lean): the lists are well formed and a queued
-thread's index names its list; every wake finds its thread BLOCKED; a
-queued thread whose mark is set has a kick in flight for it; a wait
-returns a reason, never 0. The turnstiles' chains take the locks directly and
+one store-load pair, each side's store a read-modify-write, which
+drains the store buffer before the load). Proved for any number of
+CPUs under sequential consistency (scheduler/sleepq_inv.lean) and
+under x86-TSO (scheduler/sleepq_tso.lean: every TSO-reachable state
+has an SC-reachable drained view, and memory itself is always the
+memory of an SC-reachable state): the lists are well formed and a
+queued thread's index names its list; every wake finds its thread
+BLOCKED; a queued thread whose mark is set has a kick in flight for
+it; a wait returns a reason, never 0. The TSO form rests on one
+discipline: a thread's list words, its channel included, are written
+only by the holder of the lock its index names, or while its index
+names none. The turnstiles' chains take the locks directly and
 keep their own queues; the thread groups' channels, nanosleep and
 the futexes are clients of the queues (PLAN.md, "Blocking across
 CPUs", decisions 12 and 15). Two sleepq locks are nested only by a

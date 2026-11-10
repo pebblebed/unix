@@ -259,6 +259,7 @@ def holdok(g, L, c):
     chk('scan', imp(scanning(c), l('nc') == 0 or l('nc') in Lq(l('i'))))
     chk('kOn', imp(298 <= p <= 301, l('kt') in Lq(l('i'))))
     chk('wLink', imp(p == 76 or 78 <= p <= 81, l('t') in Lq(l('i'))))
+    chk('mvOn', imp(267 <= p <= 269, l('nc') in Lq(l('j'))))
 
 def cross(g, L, V, n):
     Lq = lambda q: L.get(q, [])

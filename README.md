@@ -245,7 +245,10 @@ Map of the source tree:
                          the step theorem's windows (sleepq_regen.py),
                          sleepq_inv.lean the theorems (lists_ok,
                          wake_blocked, kick_in_flight, wait_reason,
-                         lock_excl); sleepq_gen.lean prints sleepq.c;
+                         lock_excl), sleepq_tso.lean the same under
+                         x86-TSO (model/Lag.lean: the requeue's loop
+                         loads its lists with channel stores
+                         pending); sleepq_gen.lean prints sleepq.c;
                          sleepq_sim.py checks the invariant on random
                          interleavings
       sleepq.c           generated; sleepq.h (the hash and the wait

@@ -75,13 +75,14 @@ theorem nodup_mid_not_mem {pre post : List Nat} {u : Nat} (hnd : (pre ++ u :: po
 /-- Where a CPU's `HoldOK` reads the lists. -/
 def readsL (c : Cpu) (q : Nat) : Prop :=
   (enqPost c ∧ q = c.l "eq") ∨ ((unlPre c ∨ unlMid c) ∧ q = c.l "uq") ∨ (scanning c ∧ q = c.l "i") ∨
-  ((298 ≤ c.pc ∧ c.pc ≤ 301) ∧ q = c.l "i") ∨ ((c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81)) ∧ q = c.l "i")
+  ((298 ≤ c.pc ∧ c.pc ≤ 301) ∧ q = c.l "i") ∨ ((c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81)) ∧ q = c.l "i") ∨
+  ((267 ≤ c.pc ∧ c.pc ≤ 269) ∧ q = c.l "j")
 
 theorem HoldOK.frameL {g : Store} {L L' : Nat → List Nat} {c : Cpu} (h : HoldOK g L c)
     (hf : ∀ q, readsL c q → L' q = L q) : HoldOK g L' c := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩ := h
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15⟩ := h
   refine ⟨a1, a2, a3, fun hp => ?_, fun hp => ?_, a6, a7, fun h1 h2 => ?_, fun h1 h2 => ?_, fun h1 h2 => ?_,
-    fun h1 h2 => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_⟩
+    fun h1 h2 => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_⟩
   · rw [hf _ (Or.inl ⟨hp, rfl⟩)]; exact a4 hp
   · rw [hf _ (Or.inr (Or.inl ⟨Or.inl hp, rfl⟩))]; exact a5 hp
   · rw [hf _ (Or.inr (Or.inl ⟨Or.inr h1, rfl⟩))]; exact a8 h1 h2
@@ -90,14 +91,15 @@ theorem HoldOK.frameL {g : Store} {L L' : Nat → List Nat} {c : Cpu} (h : HoldO
   · rw [hf _ (Or.inr (Or.inl ⟨Or.inr h1, rfl⟩))]; exact a11 h1 h2
   · rw [hf _ (Or.inr (Or.inr (Or.inl ⟨hp, rfl⟩)))]; exact a12 hp
   · rw [hf _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨hp, rfl⟩))))]; exact a13 hp
-  · rw [hf _ (Or.inr (Or.inr (Or.inr (Or.inr ⟨hp, rfl⟩))))]; exact a14 hp
+  · rw [hf _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hp, rfl⟩)))))]; exact a14 hp
+  · rw [hf _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨hp, rfl⟩)))))]; exact a15 hp
 
 /-- A CPU reads only the list of a lock it holds. -/
 theorem readsL_owns {c : Cpu} (hl : LocOK c) {q : Nat} (hr : readsL c q) : ownsQ c q := by
   have own_i : ¬ (163 ≤ c.pc ∧ c.pc ≤ 281) → crit1 c → ownsQ c (c.l "i") := fun hn hc =>
     Or.inl ⟨Or.inl hc, by unfold lk1; simp only [hn, ite_false]⟩
   unfold readsL enqPost enqAt unlPre unlMid unlAt scanning at hr
-  rcases hr with ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ <;> subst e
+  rcases hr with ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩ <;> subst e
   · by_cases hw : c.pc ≤ 81
     · rw [hl.eW1 (by omega)]; exact own_i (by omega) (by unfold crit1; omega)
     · rw [hl.eM1 (by omega)]; exact mover_owns hl (by omega) (Or.inr rfl)
@@ -113,6 +115,7 @@ theorem readsL_owns {c : Cpu} (hl : LocOK c) {q : Nat} (hr : readsL c q) : ownsQ
     · exact mover_owns hl (by omega) (Or.inl rfl)
   · exact own_i (by omega) (by unfold crit1; omega)
   · exact own_i (by omega) (by unfold crit1; omega)
+  · exact mover_owns hl (by omega) (Or.inr rfl)
 
 /-- A back link lagging names a node on its holder's list. -/
 theorem pv_on {s : Sys n} (h : Inv s) {L : Nat → List Nat} (hh : ∀ c, HoldOK s.g L (s.cpu c)) (c : Fin n)
@@ -721,7 +724,8 @@ theorem Inv.step_relink {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Sto
       rcases hg with ⟨_, e⟩ | ⟨_, e⟩ <;> subst e <;> exact set_ne (by decide) i
     have mv := mid_vac hpc
     refine ⟨fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_,
-      fun _ hp0 => ?_, fun _ hp0 => ?_, fun _ hn0 => ?_, fun _ hn0 => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_⟩
+      fun _ hp0 => ?_, fun _ hp0 => ?_, fun _ hn0 => ?_, fun _ hn0 => ?_, fun hp => ?_, fun hp => ?_, fun hp => ?_,
+      fun hp => by unfold unlAt at hpc; omega⟩
     · exact absurd hp mv.1
     · exact absurd hp mv.2.1
     · exact absurd hp mv.2.2.1
@@ -1476,7 +1480,7 @@ theorem Inv.step_link {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store
       fun hp => absurd hp pv.2.2.2.1, fun hp => absurd hp pv.2.2.2.1, fun hp => absurd hp pv.2.2.2.2.1,
       fun hp => absurd hp pv.2.2.2.2.2.1, fun hp => absurd hp pv.2.2.2.2.2.1, fun hp => absurd hp pv.2.2.2.2.2.1,
       fun hp => absurd hp pv.2.2.2.2.2.1, fun hp => absurd hp pv.2.2.2.2.2.2.1, fun hp => absurd hp pv.2.2.2.2.2.2.2,
-      fun hp => ?_⟩
+      fun hp => ?_, fun hp => by unfold enqAt at hpc; omega⟩
     · rw [heq, het, htlv, eraseAt_self]
       refine ⟨by simp, ?_, ?_⟩
       · rw [hgs _ _ (by decide) (by decide)]; exact (hk.enqC (by unfold enqAt at hat ⊢; omega)).symm

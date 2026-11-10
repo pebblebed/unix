@@ -134,13 +134,13 @@ set_option hygiene false in
 /-- `k`'s lock holder's clauses after a step that writes nothing. -/
 macro "hold_close " hp:ident : tactic =>
   `(tactic| (obtain ⟨h_enqB, h_enqC, h_enqD, h_enqE, h_unlA, h_unlB, h_unlC, h_unlE, h_unlF, h_unlG, h_unlH,
-                     h_scan, h_kOn⟩ := hh k
+                     h_scan, h_kOn, h_wLink, h_mvOn⟩ := hh k
              simp only [$hp:ident, unlAt, enqAt, unlPre, unlMid, unlDone, enqPre, enqPost, pending, transit, sqiLag, scanning, lk1, held1, crit1, fresh1, held2, crit2, fresh2, sqWin, utWin, ph1, kicking, ite_true, ite_false, ite_true', ite_false', Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, true_and, and_true, false_and,
                        and_false, true_implies, false_implies, implies_true, and_self, or_false, false_or,
                        or_true, true_or, ne_eq, not_false_eq_true, not_true_eq_false, Nat.lt_irrefl,
                        Nat.le_refl, NQ, NTH, BLOCKED, RUNNING, WAKING, beq_iff_eq, bne_iff_ne,
                        decide_eq_true_eq, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true,
-                       bne_eq_false_iff_eq, beq_eq_false_iff_ne] at h_enqB h_enqC h_enqD h_enqE h_unlA h_unlB h_unlC h_unlE h_unlF h_unlG h_unlH h_scan h_kOn
+                       bne_eq_false_iff_eq, beq_eq_false_iff_ne] at h_enqB h_enqC h_enqD h_enqE h_unlA h_unlB h_unlC h_unlE h_unlF h_unlG h_unlH h_scan h_kOn h_wLink h_mvOn
              constructor <;> (try simp only [unlAt, enqAt, unlPre, unlMid, unlDone, enqPre, enqPost, pending, transit, sqiLag, scanning, lk1, held1, crit1, fresh1, held2, crit2, fresh2, sqWin, utWin, ph1, kicking]) <;> (try cut_goal) <;>
                first | omega | assumption | (simp_all <;> omega)))
 
@@ -605,6 +605,10 @@ macro "sq_sqiMv " hp:ident : tactic =>
       gopen $hp
       open_k $hp
       have hself := lag_ne_self h hc k (τ := (s.cpu k).l "nc") (by view_fact $hp) (by omega) (by view_fact $hp)
+      have hmv : (s.cpu k).l "nc" ∈ L ((s.cpu k).l "j") := by
+        have hl0 := hc.th.lagOn k
+        simp [view, sqiLag, $hp:ident] at hl0
+        rw [← l_uMb]; exact hl0 (by rw [l_uMb]; exact l_ncNZ)
       refine Inv.step_sqiMv h k _ _ _ hc hh ?_ ?_ ?_ ?_ ?_ ?_ ?_ ⟨by view_close $hp, by view_close $hp, by view_close $hp, by view_close $hp, by view_close $hp⟩ ?_ ?_ ?_ ?_ ?_ ?_ ?_ rfl ?_ ?_ ?_
       · view_fact $hp
       · omega
