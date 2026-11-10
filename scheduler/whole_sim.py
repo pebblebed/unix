@@ -145,7 +145,7 @@ def exec1(s, k, v):
     elif h == '.choose':
         # any value below the bound (model/Sem.lean takes `v` when it is
         # below and 0 otherwise); drawn evenly so every branch is reached
-        b = ev(c, ins[2]); l[ins[1]] = v % b if b else 0
+        b = ev(c, ins[2]); l[ins[1]] = v % b if b else 0     # `v` is drawn below the bound by the caller
     elif h == '.br':
         if not evc(c, ins[1]): nxt = ins[2]
     elif h == '.jmp': nxt = ins[1]
@@ -239,7 +239,7 @@ PUSH = find(lambda i: i[0] == '.xchg' and i[1] == 'wp')[0]
 DRAIN = find(lambda i: i[0] == '.xchg' and i[1] == 'wc')[0]
 POP = find(lambda i: i[0] == '.store' and i[1][1] == 'qhead' and i[2] == ('.var', 'nx'))[0]
 BLOCK_STORE = find(lambda i: i[0] == '.store' and i[1][1] == 'state' and i[2][0] == '.sym')[0]
-assert SITES == [16, 78, 191] and (ARRIVE_CAS, WAKE_CAS, PUSH, DRAIN, POP) == (11, 48, 54, 72, 137)
+assert SITES == [30, 81, 194] and (ARRIVE_CAS, WAKE_CAS, PUSH, DRAIN, POP) == (25, 64, 70, 75, 140)
 STATE_STORE = [b + 23 for b in SITES]      # the enqueue's RUNNABLE store
 assert all(PROG[x][0] == '.store' and PROG[x][1][1] == 'state' for x in STATE_STORE)
 
@@ -330,9 +330,202 @@ def check_owners(s, n):
             if len(run_) != 1 or wake or pop: raise Bad('RUNNING: ' + what)
             if on_fifo and not ins: raise Bad('RUNNING on a FIFO, nobody inserting: ' + what)
 
+# ---------------------------------------------------------------------
+# The abstract program and the simulation (PLAN.md, 7b, parts D and E):
+# loop.lean's program with the waker (a wake to another CPU puts the
+# thread in flight to it, `wfl`) and a drain that takes the threads in
+# flight to this CPU, run in lockstep with the real one. Each real
+# step is answered by no abstract step (a stutter), by the same
+# instruction (a match), or by the few steps a linearization point
+# stands for; after every step the relation between the two states is
+# checked. This is the design the Lean proof follows, tried first.
+
+def load_abs():
+    text = open(os.path.join(os.path.dirname(SRC), 'loop.lean')).read()
+    a = text.index('theorem prog_eq : prog ='); b = text.index(':= by', a)
+    prog = []
+    for line in text[a:b].splitlines():
+        m = re.match(r'\s*(\.\w+.*?),?\s*-- (\d+)\s*$', line)
+        if not m: continue
+        toks = tokenize(m.group(1)); i = 1; args = []
+        while i < len(toks):
+            x, i = parse_term(toks, i); args.append(x)
+        prog.append((toks[0],) + tuple(args))
+    if len(prog) == 119:        # loop.lean before the waker: patch it here
+        V = lambda x: ('.var', x); Lit = lambda k: ('.lit', k)
+        st = lambda e: ('Ref.at', 'state', e); wfl = lambda e: ('Ref.at', 'wfl', e)
+        inq = lambda e: ('Ref.at', 'inq', e)
+        me1 = ('.add', V('me'), Lit(1))
+        prog[22] = ('.br', ('.eq', V('more'), Lit(1)), 119)
+        prog[35] = ('.choose', 'nc', Lit(5))
+        prog += [
+            ('.choose', 'more', Lit(2)),                          # 119
+            ('.br', ('.eq', V('more'), Lit(1)), 133),             # 120
+            ('.choose', 't', Lit(8)),                             # 121
+            ('.assign', 't', ('.add', V('t'), Lit(5))),           # 122
+            ('.choose', 'd', Lit(4)),                             # 123
+            ('.cas', 'old', st(V('t')), Lit(0), Lit(3)),          # 124
+            ('.br', ('.eq', V('old'), Lit(0)), 131),              # 125
+            ('.assign', 'fresh', Lit(1)),                         # 126
+            ('.ctxinit', V('t'), 91),                             # 127
+            ('.assign', 'fresh', Lit(0)),                         # 128
+            ('.store', wfl(V('t')), ('.add', V('d'), Lit(1))),    # 129
+            ('.jmp', 131),                                        # 130
+            ('.choose', 'more', Lit(2)),                          # 131
+            ('.jmp', 120),                                        # 132
+            ('.choose', 'tm', Lit(2)),                            # 133
+            ('.br', ('.eq', V('tm'), Lit(1)), 142),               # 134
+            ('.choose', 'wc', Lit(13)),                           # 135
+            ('.load', 'x', wfl(V('wc'))),                         # 136
+            ('.br', ('.eq', V('x'), me1), 133),                   # 137
+            ('.store', wfl(V('wc')), Lit(0)),                     # 138
+            ('.store', inq(V('wc')), me1),                        # 139
+            ('.store', st(V('wc')), Lit(2)),                      # 140
+            ('.jmp', 133),                                        # 141
+            ('.jmp', 35),                                         # 142
+        ]
+    return prog
+
+APROG = load_abs()
+A_ENTRY = [i for i, ins in enumerate(APROG) if ins[0] == '.switch'][0] + 1
+
+def phi(p):
+    "the abstract pc a real pc stands at"
+    def site(b, inq_pc):
+        o = p - b
+        if 0 <= o <= 18 or o in (20, 21): return inq_pc
+        if o in (19, 22, 23): return inq_pc + 1
+        if o in (24, 25): return inq_pc + 2
+        return None
+    if p <= 29: return p
+    if 30 <= p <= 55: return site(30, 30)
+    if p == 56: return 32
+    if p in (57, 58): return p - 24
+    if 59 <= p <= 68: return p + 60
+    if p in (69, 70): return 129
+    if p in (71, 72): return 130
+    if p in (73, 74): return p + 58
+    if p in (75, 76): return 133
+    if 77 <= p <= 80: return 139
+    if 81 <= p <= 106: return site(81, 139)
+    if p in (107, 108): return 141
+    if 109 <= p <= 119: return p - 74
+    if 120 <= p <= 128: return 46
+    if 129 <= p <= 143: return 47
+    if 144 <= p <= 147: return 58
+    if 148 <= p <= 193: return p - 89
+    if 194 <= p <= 219: return site(194, 105)
+    if p == 220: return 107
+    if 221 <= p <= 231: return p - 113
+    return 119 + 24      # off the end
+assert all(phi(p) is not None for p in range(N))
+
+def astep(s, k, v):
+    saved = (PROG[:], )
+    exec_generic(APROG, s, k, v)
+
+def exec_generic(prog, s, k, v):
+    g, c = s['g'], s['cpu'][k]
+    if c['pc'] >= len(prog): return
+    ins = prog[c['pc']]; h = ins[0]; l = c['l']; nxt = c['pc'] + 1
+    if h == '.switch':
+        a = ev(c, ins[1]); b = ev(c, ins[2])
+        s['ctx'][a] = {'pc': c['pc'] + 1, 'l': dict(l)}
+        tgt = s['ctx'].get(b, {'pc': 0, 'l': {}})
+        c['pc'] = tgt['pc']; c['l'] = dict(tgt['l']); return
+    if h == '.ctxinit':
+        s['ctx'][ev(c, ins[1])] = {'pc': ins[2], 'l': dict(l)}; c['pc'] = nxt; return
+    if h == '.assign': l[ins[1]] = ev(c, ins[2])
+    elif h == '.load': l[ins[1]] = gget(g, ref(c, ins[2]))
+    elif h == '.store': g[ref(c, ins[1])] = ev(c, ins[2])
+    elif h == '.cas':
+        r = ref(c, ins[2]); old = gget(g, r)
+        if old == ev(c, ins[3]): g[r] = ev(c, ins[4])
+        l[ins[1]] = old
+    elif h == '.choose':
+        b = ev(c, ins[2]); l[ins[1]] = v if v < b else 0      # model/Sem.lean, exactly
+    elif h == '.br':
+        if not evc(c, ins[1]): nxt = ins[2]
+    elif h == '.jmp': nxt = ins[1]
+    elif h in ('.prim', '.label', '.fence'): pass
+    else: raise ValueError(ins)
+    c['pc'] = nxt
+
+V_ALL = ['me', 'self', 'fresh', 'more', 'cur', 'idl', 'nc', 'lim', 'q', 'off', 'rnd', 'keep', 'st',
+         'dosw', 'op', 'sq', 'p', 'pst', 'n', 'lk']
+KEPT_W = ['state', 'current', 'pcount', 'prev', 'prevst', 'next', 'idle', 'blk', 'need_resched', 'slice']
+
+def answer(s, a, k, p, v):
+    "the abstract steps that answer the real step CPU `k` just took from pc `p`"
+    c = s['cpu'][k]; p2 = c['pc']
+    if p == DRAIN + 1:                              # the drain's test of its chain's root
+        if p2 == DRAIN + 2: return [1, 0, L_(c, 'wc'), 0, 0, 0]
+        return [0, 0, 0]
+    if p == CLAIM[0] - 1 and p2 != CLAIM[0]:        # nothing taken: a pick that claims nothing
+        return [0, 0, 0, 0, 0]
+    if p == CLAIM[0]:                               # the claim: the abstract pick, whole
+        t = L_(c, 'next')
+        return [t - 1, 0, gget(a['g'], ('inq', t)) - 1, 0, 0, 0, 0, 0, 0, 0, 0]
+    if phi(p2) == phi(p): return []
+    return [v_last[0]]
+
+v_last = [0]
+
+def check_rel(s, a, n):
+    g, ag = s['g'], a['g']
+    for (w, i), x in list(g.items()) + list(ag.items()):
+        if w in KEPT_W and gget(g, (w, i)) != gget(ag, (w, i)):
+            raise Bad(f'relation: word {w}[{i}] real {gget(g, (w, i))} abstract {gget(ag, (w, i))}')
+    fifo = set()
+    for i in range(NQUEUES * NPRIO):
+        fifo |= set(chain(g, 'qnext', gget(g, ('qhead', i)))[0])
+    inflight = {}
+    for d in range(NCPU):
+        for t in wchain(s, n, gget(g, ('whead', d))): inflight[t] = d
+    for k in range(n):
+        c = s['cpu'][k]
+        for t in wchain(s, n, droot(c)):
+            if not (DRAIN + 2 <= c['pc'] <= STATE_STORE[1] + 2 and L_(c, 'wc') == t):
+                inflight[t] = k
+    for t in range(1, NCPU + NWORK + 1):
+        pop = any(popped(s['cpu'][k], t) for k in range(n))
+        if (gget(ag, ('inq', t)) != 0) != (t in fifo or pop):
+            raise Bad(f'relation: inq[{t}] = {gget(ag, ("inq", t))} but on a FIFO {t in fifo} popped {pop}')
+        if gget(ag, ('inq', t)) > NCPU: raise Bad(f'relation: inq[{t}] too large')
+        want = inflight.get(t, -1) + 1
+        if gget(ag, ('wfl', t)) != want:
+            raise Bad(f'relation: wfl[{t}] = {gget(ag, ("wfl", t))}, the lists say {want}')
+    for k in range(n):
+        c, ac = s['cpu'][k], a['cpu'][k]
+        if c['pc'] < N and ac['pc'] != phi(c['pc']):
+            raise Bad(f'relation: cpu {k} real pc {c["pc"]} abstract pc {ac["pc"]}, want {phi(c["pc"])}')
+        check_locals(f'cpu {k} pc {c["pc"]}', c['pc'], c['l'], ac['l'])
+    for t in set(s['ctx']) | set(a['ctx']):
+        cx = s['ctx'].get(t); ax = a['ctx'].get(t)
+        if cx is None or ax is None: raise Bad(f'relation: context {t} on one side only')
+        if (cx['pc'], ax['pc']) != (ENTRY, A_ENTRY): raise Bad(f'relation: context {t} pcs')
+        check_locals(f'context {t}', ENTRY, cx['l'], ax['l'])
+
+def check_locals(what, pc, l, al):
+    get = lambda m, x: m.get(x, 0)
+    for x in V_ALL:
+        if get(l, x) != get(al, x): raise Bad(f'relation: {what}: {x} real {get(l, x)} abstract {get(al, x)}')
+    if POP - 11 <= pc <= CLAIM[0]:                     # inside the scan: the abstract has taken nothing
+        if get(al, 'next') != 0: raise Bad(f'relation: {what}: abstract next in the scan')
+    elif get(l, 'next') != get(al, 'next'):
+        raise Bad(f'relation: {what}: next real {get(l, "next")} abstract {get(al, "next")}')
+    in_wake = ARRIVE_CAS - 1 <= pc <= STATE_STORE[0] + 3 or WAKE_CAS - 2 <= pc <= PUSH + 2
+    if (get(l, 'fresh') == 1 or in_wake) and get(l, 't') != get(al, 't'):
+        raise Bad(f'relation: {what}: t real {get(l, "t")} abstract {get(al, "t")}')
+    if pc in (ARRIVE_CAS + 1, WAKE_CAS + 1, CLAIM[0] + 1) and get(l, 'old') != get(al, 'old'):
+        raise Bad(f'relation: {what}: old')
+    if DRAIN + 2 <= pc <= STATE_STORE[1] and get(l, 'wc') != get(al, 'wc'):
+        raise Bad(f'relation: {what}: wc')
+
 def one_run(seed, n, steps):
     rnd = random.Random(seed)
     s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {}}
+    a = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {}}
     stall = [0] * n
     seen_switch = 0
     for step in range(steps):
@@ -352,9 +545,18 @@ def one_run(seed, n, steps):
         if s['cpu'][k]['pc'] == SWITCH:
             seen_switch += 1
         try:
-            exec1(s, k, rnd.randrange(0, 1 << 20))
+            v = rnd.randrange(0, 1 << 20)
+            ins = PROG[pc] if pc < N else None
+            if ins is not None and ins[0] == '.choose':
+                # the model's value: below the bound, or 0 (the same in both programs)
+                v = v % ev(s['cpu'][k], ins[2])
+            v_last[0] = v
+            exec1(s, k, v)
             check(s, n)
             check_owners(s, n)
+            for av in answer(s, a, k, pc, v):
+                exec_generic(APROG, a, k, av)
+            check_rel(s, a, n)
         except Bad as e:
             raise Bad(f'seed {seed} n {n} step {step}: {e}')
     return seen_switch, s
