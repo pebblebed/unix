@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
 import model.Sem
+import model.TSO
 import model.Tactics
 
 /-!
@@ -46,8 +47,10 @@ pointer for a later write, so its primitive is given NULL or a
 checked word, which is a site too.
 
 The program has no shared memory: the dispatcher reads its arguments
-and writes its result, all locals. So `storeFree` is trivial, the
-theorem holds under every memory model, and the invariant is per CPU.
+and writes its result, all locals. So the program is store-free
+(`prog_storeFree`), the theorem holds under x86-TSO as under SC
+(`sites_checked_tso`, by `Model.ReachT_storeFree`), and the invariant
+is per CPU.
 
 What is assumed beyond the model, stated once here:
 
@@ -2164,6 +2167,16 @@ theorem sites_checked (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin
     InvCpu (s.cpu c) :=
   Reach.inv (inv_init n) (fun s k v hs => inv_step s k v hs) h c
 
+/-- The program stores to no shared word. -/
+theorem prog_storeFree : storeFree prog = true := by
+  rw [prog_eq]; decide +kernel
+
+/-- The invariant under x86 total store order, by reduction: with no
+store there is nothing to buffer. -/
+theorem sites_checked_tso (n : Nat) {S : SysT n} (h : ReachT prog (initT n) S) (c : Fin n) :
+    InvCpu (S.cpu c) :=
+  sites_checked n (ReachT_storeFree prog_storeFree h).1 c
+
 /-- Read one pc's facts out of the invariant: the clauses whose range
 holds the pc, the rest reduced away. -/
 macro "at_site " hc:ident hs:ident : tactic =>
@@ -2220,6 +2233,8 @@ theorem tid_address_checked (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c
 
 /-- info: 'Syscall.Dispatch.sites_checked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms sites_checked
+/-- info: 'Syscall.Dispatch.sites_checked_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms sites_checked_tso
 
 /-! ## The sites are the only ones
 

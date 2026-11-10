@@ -81,7 +81,8 @@ What builds what
                                 kva_table.c, kva_region.c, kstack.c and
                                 space.c are trusted
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
-      files/Makefile            proves rw.lean, mem.lean and fd.lean
+      files/Makefile            proves rw.lean, mem.lean (with the
+                                proof-only mem_tso.lean) and fd.lean
                                 (with fd_step, fd_w1..3 and fd_inv) and
                                 the proof-only fd_tso.lean, and
                                 fscontext.lean (with fscontext_step,
@@ -330,15 +331,18 @@ docstring (wrap, SC versus acq/rel, one thread per CPU, the C
 compiler). On memory ordering in particular, say which kind of module it is
 (PLAN.md, "Memory model"). No plain store: prove `storeFree prog =
 true` by `decide` and state the TSO theorem via
-`Model.ReachT_storeFree`, as concurrency/corelock.lean does. Plain
+`Model.ReachT_storeFree`, as concurrency/corelock.lean, files/rw.lean
+and syscall/dispatch.lean do. Plain
 stores under a lock: a `*_tso.lean` beside the module applies
 model/DRF.lean (`drf_tso`, or `drf_tso_foot` for a lock per object),
 as vm/kva_tso.lean, memory_management/page_alloc/frame_tso.lean and
-files/fd_tso.lean do. Plain stores read remotely through RMWs (the thread state word):
-model/Lag.lean (`lag_view`), with the windows by `decide` and, where
-a window holds plain loads, the lock's words as the stable set, as
-threads/thread_tso.lean and scheduler/runqueue_tso.lean do. A plain
-load, inside a window, of a word another CPU writes is neither (the
+files/fd_tso.lean do. Plain stores read remotely through RMWs (the
+thread state word): model/Lag.lean (`lag_view`), with the windows by
+`decide` and, where a window holds plain loads, the lock's words as
+the stable set, as threads/thread_tso.lean and
+scheduler/runqueue_tso.lean do (and files/mem_tso.lean, the
+degenerate case: stores, and no load at all). A plain load, inside a
+window, of a word another CPU writes is neither (the
 wake list's link under a pending state store): say so; it is a port
 of its own. If the
 protocol needs a store visible before a later load elsewhere, put

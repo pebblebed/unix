@@ -392,7 +392,8 @@ Map of the source tree:
       rw.c               generated; rw_prims.h (the chunk calls)
       mem.lean           /dev/null and /dev/zero over a kernel
                          buffer, the first file_ops, proved in
-                         bounds; mem_gen.lean prints mem.c
+                         bounds (mem_tso.lean: under x86-TSO
+                         too); mem_gen.lean prints mem.c
       mem.c              generated; mem.h; memdev.c registers them
                          as major 1
       initramfs.c        the first filesystem: the newc cpio archive

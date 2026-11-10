@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Lang
 import model.Sem
+import model.TSO
 import model.Tactics
 
 /-!
@@ -57,8 +58,9 @@ What is assumed beyond the model, stated once here:
   so `n - i` with `i < n` and `p + i` do not wrap.
 * The program has no shared memory: the chunk buffer is the calling
   thread's own (threads/thread.h) and the file is reached through
-  the primitives, so `storeFree` is trivial and the theorem holds
-  under every memory model.
+  the primitives, so the program is store-free (`prog_storeFree`)
+  and the theorem holds under x86-TSO as under SC
+  (`copy_within_tso`, by `Model.ReachT_storeFree`).
 -/
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
@@ -361,6 +363,20 @@ theorem copy_in_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fi
 
 /-- info: 'Files.RW.copy_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms copy_within
+
+/-! ## Memory ordering -/
+
+/-- The program stores to no shared word. -/
+theorem prog_storeFree : storeFree prog = true := by decide
+
+/-- The invariant under x86 total store order, by reduction: with no
+store there is nothing to buffer. -/
+theorem copy_within_tso (n : Nat) {T : SysT n} (h : ReachT prog (initT n) T) (c : Fin n) :
+    InvCpu (T.cpu c) :=
+  copy_within n (ReachT_storeFree prog_storeFree h).1 c
+
+/-- info: 'Files.RW.copy_within_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms copy_within_tso
 
 /-! ## The sites are the only ones
 

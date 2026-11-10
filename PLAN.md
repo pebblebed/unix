@@ -669,7 +669,13 @@ kind of module:
     load a file's count so, and fd_tso.lean covers them.)
 
 Rule: no new lock-free protocol is added without saying which of the
-three it is; a new all-RMW module cites the reduction. aarch64 and
+three it is; a new all-RMW module cites the reduction. Every module
+proved over model/Lang.lean now states its theorems under x86-TSO
+but three, the wake list, the sleep queues and the scheduler loop
+(owed: "Proof backlog"); the single-thread ones too since 2026-11-10
+(files/rw.lean and syscall/dispatch.lean by the reduction,
+store-free; files/mem_tso.lean by model/Lag.lean, a store and no
+load). aarch64 and
 riscv: no weak-memory model yet; until one exists their builds emit
 `Ctx.seqCst` for every proved module and claim no latency bound; each
 arch INVARIANTS.md says so.

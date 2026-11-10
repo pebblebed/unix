@@ -1,5 +1,6 @@
 # Lockstep build for the files directory's proved modules: the user
-# copies (rw.lean -> rw.c), the memory devices (mem.lean -> mem.c) and
+# copies (rw.lean -> rw.c), the memory devices (mem.lean -> mem.c, with
+# the proof-only mem_tso.lean named in the lake build line) and
 # the descriptor tables (fd.lean with fd_step.lean, fd_w1..3.lean and
 # fd_inv.lean -> fd.c) are proved, emitted and checked; fd_tso.lean,
 # their x86-TSO form, is proof only, named in the lake build line.
@@ -34,8 +35,8 @@ all: rw.o mem.o fd.o fscontext.o
 $(RWGEN): rw.lean rw_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen
 
-$(MEMGEN): mem.lean mem_gen.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build mem_gen
+$(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
+	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
 
 $(FDGEN): $(FDLEAN) $(MODEL)
 	cd $(ROOT) && $(LAKE) build fd_gen files.fd_tso

@@ -28,6 +28,10 @@ which is its half of the contract; the count returned is `n` by
 the text (`ret = n` follows the loop). That the stored bytes are
 zero is read off the text too: the one store writes a literal 0.
 
+Memory ordering: the proof here is under SC; files/mem_tso.lean
+carries the theorem to x86-TSO (model/Lag.lean: the program has no
+load, so nothing reads past a buffered store).
+
 Assumed beyond the model: `buf` is the calling thread's chunk buffer
 (threads/thread.h), so the store is a plain C assignment with no
 concurrent reader; the model's `buf` is one array shared by every
