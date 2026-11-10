@@ -92,8 +92,9 @@ tlb.lean carries permissions (an entry and a cached pair have one;
 `narrow` is the unmap protocol on a page that stays mapped, `widen`
 needs no flush) and space_protect is its program (2026-11-06,
 vm/space.lean -> space_vm.c; `narrow_clean_c`); item 9 keeps
-copy-on-write, memory objects and the TSO work open. 7b
-(the loop proved of its real pick, enqueue and drain) is in hand.
+copy-on-write, memory objects and the TSO work open. 7b's first
+stage is in (2026-11-10: the loop proved of its real pick and
+enqueue, scheduler/whole_thm.lean); the wake list is its second.
 User mode is in (item 10, 2026-11-05): syscall/dispatch.lean ->
 dispatch.c is the dispatcher (write, exit, ENOSYS) with the proof
 that its one call touching user memory is reached only with a
@@ -189,15 +190,14 @@ broke), and that a wait returns a reason; the TSO form is owed. Found
 on the way, the second: a kick for a wait that had ended could take
 its thread off the next wait, which returned 0 (nanosleep returned
 early with success); the kick now takes a thread off only if a mark
-is still set, and a wait clears the mark when it begins. Next: 7b,
-whose route changed on 2026-11-10 from inlining the real bodies
-under one invariant to contracts (each real body proved to what the
-loop needs of it and used as a compound instruction, linked by a
-simulation theorem; the entry below has why and the parts). In so
-far: the concrete program (scheduler/whole.lean, a draft and not
-yet a lakefile root) and its simulator (scheduler/whole_sim.py);
-the ghost linearization points and model/Refine.lean's forward
-simulation are the work in hand.
+is still set, and a wait clears the mark when it begins. 7b, first
+stage, landed 2026-11-10 by the contracts route: every state of the
+loop with the real run queue in its calls is related to a state of
+loop.lean's abstract program (scheduler/whole_r.lean, `rel_reach`),
+so loop.lean's five theorems hold of that program and a RUNNABLE
+worker is on a real FIFO or popped (scheduler/whole_thm.lean). Next:
+7b's second stage, the wake list (a waker on another CPU, the push
+and the real drain), by the same method; the entry below has both.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -1315,7 +1315,9 @@ needs them.
       glue that remains (ids, idle, creation, stub wake, entry points,
       tick). model/Lang.lean gained `ghost` (proof-only statements),
       `sym` (named constants) and `mod` for it.
-  7b  Close the composition gap in the loop proof. OPEN. loop.lean
+  7b  Close the composition gap in the loop proof. FIRST STAGE (the
+      run queue) DONE 2026-11-10; SECOND STAGE (the wake list) OPEN.
+      loop.lean
       treats sched_pick, sched_enqueue_home and wakelist_drain as
       calls with abstract bodies and proves the loop against those
       effects; the real bodies are proved on their own in
@@ -1479,11 +1481,81 @@ needs them.
       anything is proved. What is dropped: the per-pc invariant
       over the combined program in files/fd.lean's form and its
       step theorem over 229 pcs.
-      Next: (B) in the simulator (the ghost words computed beside
-      the chains and compared after every step), then (A). One Lean
-      job at a time (HACKING.md, "Memory"). Until 7b lands the
-      composition stands on the state word, as the three docstrings
-      argue.
+      LANDED 2026-11-10, the first stage: the run queue. The loop
+      with runqueue.lean's enqueue and pick in its calls, and its
+      own arrivals still where loop.lean has them, is `progQ`
+      (scheduler/whole.lean; 182 instructions, the enqueue at 30
+      and 144, the pick at 70). `rel_reach`
+      (scheduler/whole_r.lean): every state it reaches is related
+      to a state loop.lean's program reaches, for any number of
+      CPUs up to NCPU. The relation: the loop's ten words, the
+      pcs through a map, the loop's locals and the saved contexts
+      agree; the real queue words are FIFOs under the core lock
+      (`JQ`, scheduler/whole_j.lean); the abstract membership word
+      of a thread is non-zero exactly when the thread is on a FIFO
+      or popped and unclaimed. Read across it
+      (scheduler/whole_thm.lean), of the real program alone:
+      loop.lean's context_running, owner_unique, current_running,
+      preempt_one_at_switch and idle_honest (on no FIFO, where
+      loop.lean said the membership word is 0); runnable_queued (a
+      RUNNABLE worker is on a FIFO or popped); queued_runnable (a
+      thread on a FIFO is a worker, RUNNABLE unless its enqueue is
+      between its link and its state store); queues_separate;
+      lock_exclusive. How the parts came out. (A) is
+      model/Sim.lean, beside Refine.lean, not inside it: the same
+      equation of projections used one step at a time against any
+      related abstract state, so the abstract program may keep a
+      word the real one lacks and answer one real step with
+      several of its own. (B) was not needed: no ghost statement
+      was added to any body. The linearization points are chosen
+      in the proof, by which real step is answered with which
+      abstract steps: the insert's link store is the abstract
+      membership store; the claim's compare-and-swap is the whole
+      abstract pick (its choice of that thread and queue, its
+      test, its compare-and-swap, its clearing of the word, eleven
+      steps); a scan that finds nothing is an abstract pick that
+      chooses an idle thread and fails its test. (C) is
+      scheduler/fifo.lean (the FIFO words as memory, one lemma per
+      store, the caller's obligations as hypotheses) and the
+      hypothesis `Fresh` of `JQ_step`: a thread being enqueued is
+      on no FIFO. The queue cannot know that; the loop does (one
+      owner per thread), and scheduler/loop_bound.lean proves it
+      at the abstract enqueue (`fresh_t`, `fresh_p`), with the
+      bounds on thread ids and the membership word that let the
+      abstract pick name the thread the real one popped. (E) is
+      `rel_step`: of 182 instructions, 171 are settled by a check
+      over the program text (model/Refine.lean's `stutterOK` and
+      `matchOK` evaluated by the kernel at each pc) and eleven are
+      argued one by one. FOUND: the real pick uses `next` as its
+      scan cursor, so inside the scan the abstract `next` is 0
+      whatever the real one is, and the relation looks at the real
+      CPUs through a mask; and the claim's compare-and-swap always
+      wins not by the queue's own argument but because a set
+      membership word with a state other than RUNNABLE means an
+      enqueue between its link and its state store, which would
+      have the thread on a FIFO, and a popped thread is on none.
+      loop.lean changed in two places for it: the abstract pick's
+      candidate is a local of its own (`pt`, where it clobbered
+      the arrival's `t`), and the online count is a `choose`.
+      Build: whole_j 44 s, whole_r 6 s, loop_bound 23 s; the
+      theorems hold with no `sorry` and the three standard axioms.
+      OPEN, the second stage: the wake list. The full program
+      (`prog` in whole.lean, 232 instructions: a waker on another
+      CPU, `wakelist_push`, the real drain) against loop.lean's
+      test with a waker and a drain that takes the threads in
+      flight to this CPU ((D) above; scheduler/whole_sim.py runs
+      the two in lockstep and its relation holds on every
+      execution tried: the in-flight word names the CPU whose list
+      or private chain holds the thread). What it needs that the
+      first stage did not: loop.lean's invariant extended to the
+      waker's pcs and the in-flight word (its step theorem is the
+      slow module, 18 minutes on the machine used here, so the
+      extension is to be designed whole before it is tried), the
+      wake list's structure as memory in fifo.lean's form, and the
+      drain's linearization (the exchange that takes the list is
+      no abstract step; each thread's enqueue is the abstract
+      take). The emitted C does not change. One Lean job at a
+      time (HACKING.md, "Memory").
   7c  Adaptive lock and turnstiles. Lock DONE 2026-10-31:
       concurrency/adaptive.lean and adaptive_step.lean, emitted as
       adaptive.c. Owner word by CAS, a waiters flag, spin while the

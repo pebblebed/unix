@@ -61,7 +61,10 @@ What builds what
                                 thread_tso.lean, emits+checks thread.c
       scheduler/Makefile        proves wakelist.lean, runqueue.lean and
                                 the proof-only runqueue_tso.lean,
-                                loop.lean with loop_step.lean, and
+                                loop.lean with loop_step.lean, the
+                                proof-only 7b modules (loop_bound,
+                                fifo, whole, whole_j, whole_r,
+                                whole_thm), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3 and sleepq_inv),
                                 emits+checks wakelist.c, runqueue.c, loop.c
@@ -124,6 +127,14 @@ ones (a full rebuild on 2026-11-01, seconds):
     scheduler/loop_step         361   (inv_step over 119 instructions)
     concurrency/turnstile_step   38
     scheduler/loop               17   (model, invariant, lemmas)
+    scheduler/whole_j            15   (the queue invariant over 182
+                                       instructions; step_simp only on
+                                       the 77 inside an enqueue or the
+                                       pick)
+    scheduler/whole_r, whole_thm,
+      scheduler/loop_bound       <8 each (the simulation: 171 of 182
+                                       instructions by decide +kernel
+                                       on the program text)
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/adaptive_step    14
@@ -325,6 +336,28 @@ and scheduler/runqueue.lean. The recipe:
    private locals (listed in the spec module); what the projection
    drops, the client cannot see or assume. Safety transfers; liveness
    does not.
+10. Or, where the specification keeps state the real body lacks (a
+   membership word for a FIFO) or one real step stands for several
+   abstract ones, prove a forward simulation (model/Sim.lean;
+   scheduler/whole_r.lean is the worked example). The relation is
+   Refine.lean's equation of projections, a structural invariant of
+   the real body's own words, and what the abstract program's own
+   words say of them. Per real instruction: `stutter_rel` (no
+   abstract step), `match_rel` (the same instruction), `invis_rel`
+   (a real store to the structure against an abstract store to the
+   specification's word: a linearization point), or the abstract
+   steps computed outright (`stepsK`, proved equal to an explicit
+   state by simp with the facts that decide its branches). Classify
+   the pcs in lists and let `decide +kernel` run `stutterOK` and
+   `matchOK` over each list; argue the rest by name. State what the
+   body needs of its callers as a hypothesis of its invariant's
+   step theorem and discharge it from the client's invariant across
+   the relation. Two traps: `split` on a deeply nested `if` (a pc
+   map) runs out of simp steps, so prove facts about the map by
+   `decide +kernel` below the program's length and a tail lemma
+   above it; and a closer built on `simp_all` mis-orients equations
+   packed in one conjunction, so give each equation of an invariant
+   its own field.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

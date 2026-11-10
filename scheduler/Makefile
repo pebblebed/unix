@@ -5,6 +5,9 @@
 # is built by the root Makefile. runqueue_tso.lean is proof only (the
 # run queue under x86-TSO, model/Lag.lean) and is named in the run
 # queue's lake build line.
+# The 7b modules are proof only too (the loop proved of the real run
+# queue: loop_bound, fifo, whole, whole_j, whole_r, whole_thm) and are
+# named in the loop's lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -26,8 +29,12 @@ $(RQ_GEN): runqueue.lean runqueue_tso.lean runqueue_gen.lean $(ROOT)/concurrency
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue_tso
 
-$(LOOP_GEN): loop.lean loop_step.lean loop_gen.lean $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build loop_gen
+SIM_LEAN := loop_bound.lean fifo.lean whole.lean whole_j.lean whole_r.lean whole_thm.lean
+
+$(LOOP_GEN): loop.lean loop_step.lean loop_gen.lean $(SIM_LEAN) runqueue.lean wakelist.lean \
+             $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
+             $(ROOT)/model/Sim.lean $(ROOT)/model/Lag.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole_thm
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build sleepq_gen

@@ -6,13 +6,13 @@ import scheduler.wakelist
 /-!
 # scheduler/whole.lean
 
-PLAN.md, 7b: the scheduler loop with the real bodies inlined. A draft:
-the program only, not yet a lakefile root. It is the concrete side of
-7b: the program the C is, which a simulation theorem is to relate to
-scheduler/loop.lean's abstract one, each real body proved to the
-contract the loop needs of it (PLAN.md, 7b, has the parts; this
-module was begun under the earlier route, one invariant over this
-program, and is kept as what either route is about).
+PLAN.md, 7b: the scheduler loop with the real bodies in its calls.
+The programs only; the proofs are scheduler/whole_j.lean (the queue
+invariant), scheduler/whole_r.lean (the simulation) and
+scheduler/whole_thm.lean (the theorems). Two programs, for the two
+stages: `progQ`, the loop with the real run queue (proved), and
+`prog`, with the wake list as well (open; scheduler/whole_sim.py
+runs it beside its abstract program).
 
 scheduler/loop.lean proves `schedule` and `sched_finish` against three
 abstract bodies (a membership word for the queues, a local arrival for

@@ -250,6 +250,126 @@ theorem switch_rel (m : RMap) {Pc Pa : List Instr} {c a : Sys n} {k : Fin n} {v 
     · simp only [RMap.absS, RMap.projS, upd_ne _ _ _ _ hik]; exact rel_cpu m he i
   · funext τ; exact hctx τ
 
+/-- A store by both programs to the same word, index and value. -/
+theorem store_rel (m : RMap) {Pc Pa : List Instr} {c a : Sys n} {k : Fin n} {v v' : Nat}
+    {r r' : Ref} {e e' : Expr} (he : m.absS c = m.projS a)
+    (h : Pc[(c.cpu k).pc]? = some (.store r e)) (hA : Pa[(a.cpu k).pc]? = some (.store r' e'))
+    (hn : r.name = r'.name) (hi : r.eval (c.cpu k) = r'.eval (a.cpu k))
+    (hv : e.eval (c.cpu k) = e'.eval (a.cpu k))
+    (hφ : m.φ ((c.cpu k).pc + 1) = m.φ (c.cpu k).pc + 1) :
+    m.absS (step Pc c k v) = m.projS (step Pa a k v') := by
+  rw [step_plain h rfl, step_plain hA rfl]
+  refine Sys.ext' ?_ ?_ ?_
+  · show m.store (c.g.set r.name (r.eval (c.cpu k)) (e.eval (c.cpu k))) =
+      m.store (a.g.set r'.name (r'.eval (a.cpu k)) (e'.eval (a.cpu k)))
+    rw [hn, hi, hv]
+    by_cases hk : m.keepW r'.name = true
+    · rw [m.store_set_kept hk, m.store_set_kept hk, rel_g m he]
+    · have hk' : m.keepW r'.name = false := by simpa using hk
+      rw [m.store_set_unkept hk', m.store_set_unkept hk']; exact rel_g m he
+  · funext i
+    by_cases hik : i = k
+    · subst hik
+      simp only [RMap.absS, RMap.projS, upd_same]
+      refine Cpu.ext' ?_ ?_ ?_
+      · show m.φ ((c.cpu i).pc + 1) = (a.cpu i).pc + 1
+        rw [hφ, rel_pc m he i]
+      · exact (rel_id m he i).symm
+      · exact (rel_locals m he i).symm
+    · simp only [RMap.absS, RMap.projS, upd_ne _ _ _ _ hik]; exact rel_cpu m he i
+  · funext t; exact rel_ctx m he t
+
+/-! ## A step as a function of what it reads
+
+A step of CPU `k` reads memory, `k`'s own state and the contexts, and
+changes those. So a rewriting of the CPUs' states that leaves `k`
+alone, before the step and after it, commutes with the step
+(`step_mapCpu`): a relation may view the other CPUs through such a
+rewriting (a local that is a scratch cursor at some pcs, say) and
+still use the lemmas above. -/
+
+theorem upd_eq_self {α β : Type} [DecidableEq α] (f : α → β) (a : α) : upd f a (f a) = f := by
+  funext x; by_cases h : x = a <;> simp [upd, h]
+
+theorem upd_twice {α β : Type} [DecidableEq α] (f : α → β) (a : α) (b b' : β) :
+    upd (upd f a b) a b' = upd f a b' := by
+  funext x; by_cases h : x = a <;> simp [upd, h]
+
+/-- One step of a CPU as a function of memory, the CPU and the
+contexts. -/
+def stepL (prog : List Instr) (g : Store) (c : Cpu) (ctx : Nat → Ctxt) (v : Nat) :
+    Store × Cpu × (Nat → Ctxt) :=
+  match prog[c.pc]? with
+  | none => (g, c, ctx)
+  | some (.switch save load) =>
+      let ctx' := upd ctx (save.eval c) { pc := c.pc + 1, l := c.l }
+      (g, { c with pc := (ctx' (load.eval c)).pc, l := (ctx' (load.eval c)).l }, ctx')
+  | some (.ctxinit t pc0) =>
+      (g, { c with pc := c.pc + 1 }, upd ctx (t.eval c) { pc := pc0, l := c.l })
+  | some ins => ((execInstr g c v ins).1, (execInstr g c v ins).2, ctx)
+
+theorem step_eq (prog : List Instr) (s : Sys n) (k : Fin n) (v : Nat) :
+    step prog s k v =
+      { g := (stepL prog s.g (s.cpu k) s.ctx v).1, cpu := upd s.cpu k (stepL prog s.g (s.cpu k) s.ctx v).2.1,
+        ctx := (stepL prog s.g (s.cpu k) s.ctx v).2.2 } := by
+  unfold step stepL
+  rcases h : prog[(s.cpu k).pc]? with _ | ins
+  · simp [upd_eq_self]
+  · cases ins <;> rfl
+
+/-- Rewrite every CPU's state. -/
+def mapCpu (f : Cpu → Cpu) (s : Sys n) : Sys n := { s with cpu := fun j => f (s.cpu j) }
+
+theorem step_mapCpu (f : Cpu → Cpu) (prog : List Instr) (s : Sys n) (k : Fin n) (v : Nat)
+    (h1 : f (s.cpu k) = s.cpu k) (h2 : f ((step prog s k v).cpu k) = (step prog s k v).cpu k) :
+    mapCpu f (step prog s k v) = step prog (mapCpu f s) k v := by
+  have hk : (step prog s k v).cpu k = (stepL prog s.g (s.cpu k) s.ctx v).2.1 := by
+    rw [step_eq]; simp
+  rw [hk] at h2
+  rw [step_eq prog (mapCpu f s), step_eq prog s]
+  have e : (mapCpu f s).cpu k = s.cpu k := h1
+  rw [e]
+  refine Sys.ext' rfl ?_ rfl
+  funext j
+  by_cases hj : j = k
+  · subst hj; simp [mapCpu, h2]
+  · simp [mapCpu, hj]
+
+theorem step_cpu_other (prog : List Instr) (s : Sys n) (k j : Fin n) (v : Nat) (h : j ≠ k) :
+    (step prog s k v).cpu j = s.cpu j := by
+  rw [step_eq]; simp [h]
+
+theorem step_ctx_plain {prog : List Instr} {s : Sys n} {k : Fin n} {v : Nat} {ins : Instr}
+    (h : prog[(s.cpu k).pc]? = some ins) (hp : ins.plain = true) : (step prog s k v).ctx = s.ctx := by
+  rw [step_plain h hp]
+
+theorem step_pc_succs {prog : List Instr} {s : Sys n} {k : Fin n} {v : Nat} {ins : Instr}
+    (h : prog[(s.cpu k).pc]? = some ins) (hp : ins.plain = true) :
+    ((step prog s k v).cpu k).pc ∈ ins.succs (s.cpu k).pc := by
+  rw [step_plain h hp]; simp only [upd_same]; exact exec_pc_succs _ _ _ hp
+
+/-- The abstract instruction a matched concrete one stands for reads
+kept state only. -/
+theorem matchOK_abs {m : RMap} {Pa : List Instr} {p : Nat} {ins : Instr}
+    (h : matchOK m Pa p ins = true) : ∃ insA, Pa[m.φ p]? = some insA ∧ insA.readsKept m = true := by
+  unfold matchOK at h
+  cases hA : Pa[m.φ p]? with
+  | none => rw [hA] at h; simp at h
+  | some insA =>
+    rw [hA] at h
+    refine ⟨insA, rfl, ?_⟩
+    simp only [Bool.or_eq_true] at h
+    rcases h with h | h
+    · cases ins <;> cases insA <;> simp only [Bool.and_eq_true, beq_iff_eq] at h <;>
+        first
+        | (obtain ⟨⟨e, hk⟩, _⟩ := h; cases e; exact hk)
+        | (obtain ⟨⟨⟨e, hk⟩, _⟩, _⟩ := h; subst e; simpa [Instr.readsKept] using hk)
+        | rfl
+        | (simp at h)
+    · cases insA with
+      | br cd t => cases cd <;> simp [Instr.absSucc, Instr.readsKept, Cond.kept] at h ⊢
+      | _ => simp [Instr.absSucc, Instr.readsKept] at h ⊢
+
 /-! No `sorry` beneath the theorems. -/
 
 /-- info: 'Model.sim_reach' depends on axioms: [propext] -/

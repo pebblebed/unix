@@ -159,10 +159,14 @@ that keeps "current names a thread, so it is RUNNING" true at every
 store (scheduler/loop.c, sched_finish). Proved over the loop
 program in loop.lean (context_running, owner_unique,
 current_running, preempt_one_at_switch) and emitted from it as
-loop.c (schedule, sched_finish); the run queue pick, the home enqueue
-and the wake-list drain are calls whose bodies abstract the proved
-modules (loop.lean's docstring; linking the two by a proved
-simulation is PLAN.md item 7b). A
+loop.c (schedule, sched_finish). In loop.lean the run queue pick and
+the home enqueue are calls whose bodies abstract runqueue.lean; the
+two are linked by a proved simulation (whole_r.lean, `rel_reach`), so
+the same theorems hold of the loop with the real pick and enqueue in
+its calls, and there a RUNNABLE worker is on a FIFO or popped by a
+pick about to claim it (whole_thm.lean, `runnable_queued`). The
+wake-list drain is still a call whose body abstracts wakelist.lean
+(loop.lean's docstring; PLAN.md item 7b, second stage). A
 thread that blocks on a sleep queue switches holding that queue's
 core lock, having recorded it in ccb.block_lock, and sched_finish
 clears the slot and serves the lock (corelock_serve) after the
