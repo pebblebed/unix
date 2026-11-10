@@ -1390,8 +1390,29 @@ needs them.
       wake lists' chains (wakelist.lean's Lists), the contexts and
       owners (loop.lean's CpuOK and Inv), checked by a simulator on
       random interleavings before it is proved, as sleepq_sim.py
-      did for the sleep queues. Stage 3: the step theorem over the
-      229 pcs. Stage 4: the five theorems of loop.lean, the queues'
+      did for the sleep queues. Stage 2a, done 2026-11-10:
+      scheduler/whole_sim.py runs the combined program (read from
+      whole.lean's literal, contexts and switches included) on
+      random interleavings of 1 to 4 CPUs and checks, after every
+      step, what the three modules prove of their own programs,
+      stated of the one: the FIFOs chains, duplicate-free and
+      disjoint; a wake list a chain of WAKING threads; a thread on a
+      FIFO RUNNABLE unless being inserted, a RUNNABLE worker on a
+      FIFO or just popped; the claim never failing; a context's
+      thread RUNNING and on one CPU; current RUNNING; the count 1
+      and the target's context prepared at the switch; idle RUNNING
+      and on no FIFO. Every pc is reached, and five broken variants
+      (an enqueue or a pick without its lock, a drain that does not
+      wait on PENDING, a wake without its compare-and-swap, an
+      insert without its tail store) each fail a check. Two changes
+      to the program came of it: the wake list's words are `whead`
+      and `wnext` (loop.lean has a per-CPU `next`, and the model's
+      words are one namespace), and the number of CPUs online is a
+      `choose` (loop.lean loads a word nothing stores, so its
+      candidate queue never left the CPU's own two; its abstract
+      pick chose a queue freely, the real one takes from the
+      candidate, so a steal needs the count). Stage 3: the step
+      theorem over the 229 pcs. Stage 4: the five theorems of loop.lean, the queues'
       and the list's restated of the one program, the prose in
       scheduler/INVARIANTS.md replaced, and loop.lean's, runqueue's
       and wakelist's own proofs kept as the modules' (their C is
