@@ -2,15 +2,19 @@
 # copies (rw.lean -> rw.c), the memory devices (mem.lean -> mem.c) and
 # the descriptor tables (fd.lean with fd_step.lean, fd_w1..3.lean and
 # fd_inv.lean -> fd.c) are proved, emitted and checked; fd_tso.lean,
-# their x86-TSO form, is proof only, named in the lake build line. vfs.c,
-# fd_alloc.c, fscontext.c, initramfs.c, memdev.c and consdev.c are
-# trusted C built by the root Makefile's pattern rule.
+# their x86-TSO form, is proof only, named in the lake build line.
+# The filesystem contexts likewise (fscontext.lean with
+# fscontext_step.lean, fscontext_w1..2.lean, fscontext_inv.lean and
+# fscontext_tso.lean -> fscontext.c). vfs.c, fd_alloc.c,
+# fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
+# built by the root Makefile's pattern rule.
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
 RWGEN  := $(ROOT)/.lake/build/bin/rw_gen
 MEMGEN := $(ROOT)/.lake/build/bin/mem_gen
 FDGEN  := $(ROOT)/.lake/build/bin/fd_gen
+FSGEN  := $(ROOT)/.lake/build/bin/fscontext_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -19,7 +23,13 @@ FDLEAN := fd.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_inv.lean fd_t
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-all: rw.o mem.o fd.o
+FSLEAN := fscontext.lean fscontext_step.lean fscontext_w1.lean fscontext_w2.lean \
+          fscontext_inv.lean fscontext_tso.lean fscontext_gen.lean \
+          $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/DRF.lean \
+          $(ROOT)/model/Lag.lean \
+          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
+
+all: rw.o mem.o fd.o fscontext.o
 
 $(RWGEN): rw.lean rw_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen
@@ -39,6 +49,12 @@ mem.c: $(MEMGEN)
 fd.c: $(FDGEN)
 	$(FDGEN) > $@.tmp && mv $@.tmp $@
 
+$(FSGEN): $(FSLEAN) $(MODEL)
+	cd $(ROOT) && $(LAKE) build fscontext_gen files.fscontext_tso
+
+fscontext.c: $(FSGEN)
+	$(FSGEN) > $@.tmp && mv $@.tmp $@
+
 rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -48,15 +64,20 @@ mem.o: mem.c mem.h
 fd.o: fd.c fd.h vfs.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN)
+fscontext.o: fscontext.c fd.h vfs.h $(ROOT)/concurrency/adaptive.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
 	@echo "mem.c matches mem.lean"
 	$(FDGEN) | diff -u fd.c -
 	@echo "fd.c matches fd.lean"
+	$(FSGEN) | diff -u fscontext.c -
+	@echo "fscontext.c matches fscontext.lean"
 
 clean:
-	rm -f rw.o mem.o fd.o rw.c.tmp mem.c.tmp fd.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp
 
 .PHONY: all check clean

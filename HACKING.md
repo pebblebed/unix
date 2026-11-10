@@ -83,9 +83,13 @@ What builds what
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
       files/Makefile            proves rw.lean, mem.lean and fd.lean
                                 (with fd_step, fd_w1..3 and fd_inv) and
-                                the proof-only fd_tso.lean,
-                                emits+checks rw.c, mem.c and fd.c;
-                                vfs.c, fd_alloc.c, fscontext.c,
+                                the proof-only fd_tso.lean, and
+                                fscontext.lean (with fscontext_step,
+                                fscontext_w1..2, fscontext_inv and the
+                                proof-only fscontext_tso),
+                                emits+checks rw.c, mem.c, fd.c and
+                                fscontext.c;
+                                vfs.c, fd_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
@@ -149,6 +153,9 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/fd_tso               ~10   (the footprint's check over the
                                        same instructions, in nine
                                        kernel chunks)
+    files/fscontext_w1, w2     ~17 each (203 pcs in seven windows, by
+                                       fd's macros ported)
+    files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)
     scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
                                        every pc by its kind's macro;
                                        3.8 GB peak)

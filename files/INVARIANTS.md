@@ -3,7 +3,8 @@ File invariants.
 This directory is the file layer: the virtual filesystem (vfs.h,
 vfs.c), descriptor tables (fd.lean emitted as fd.c, fd.h, with
 fd_alloc.c making and freeing them) and filesystem contexts
-(fscontext.c), the
+(fscontext.lean emitted as fscontext.c, with fscontext_alloc.c
+making and freeing them), the
 copies between user memory and a file (rw.lean, emitted as rw.c),
 the first filesystem (initramfs.c, over the archive the boot loader
 places in memory) and the first devices (mem.lean emitted as mem.c
@@ -151,8 +152,32 @@ compare-and-swap decrement (the count at one is the last: the
 release and the free act on nothing fd.c reads), and of fd_alloc.c
 a table no one names with every slot zero, its lock free and one
 share, and a free of a table whose slots are empty and whose last
-share is gone; both are trusted with those contracts. The vnode
-count over fscontext.c's text is owed in the same style.
+share is gone; both are trusted with those contracts.
+
+Proved for the contexts over fscontext.c's text in the same style
+(files/fscontext_inv.lean): vnode_count, a vnode's count is the
+contexts' root and current-directory words naming it plus the
+references the CPUs hold (inside an operation, in a caller's hand as
+a path walk leaves one, or to drop); freed_unnamed and named_live, at
+count zero no word names the vnode and no CPU holds it, and a vnode a
+word names is not released; get_live, every vnode_get is of a vnode
+whose count is not zero (new's two of the caller's, the copy's and
+the two reads' of the vnode the word under the lock names);
+context_count, a context's count is the shares held; teardown_alone,
+while the last put drops a context's two vnodes with no lock, no
+other CPU holds a share of it or has a stake in it. This is the
+contexts' share of a vnode's count: the references open files and
+mounts hold (vfs.c, trusted) are the callers' in the model, counted
+with what the CPUs hold. Relies on, of the callers: the vnode handed
+to fscontext_new or fscontext_set_cwd is a vnode, not NULL (the
+model's vnode 0 is NULL, its count unconstrained), and the caller
+holds a reference to it, which set_cwd takes over. The model of a
+vnode's count is vfs.c's vnode_get and vnode_put as an atomic
+increment and a compare-and-swap decrement, and of
+fscontext_alloc.c a context no one names with its two vnode words
+NULL, its lock free and one share, and a free of a context whose
+words are NULL and whose last share is gone; both are trusted with
+those contracts.
 
 Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
 carries it to x86-TSO by the data-race-freedom theorem's footprint
@@ -169,7 +194,15 @@ is the allocator's, to a table whose only share is its maker's
 (count_pending_tso). Relies on, of fd_alloc.c: fdtable_free drains
 the caller's store buffer before the table can be handed out again
 (kfree takes the slab's lock first), which the model states as the
-free being an exchange.
+free being an exchange. The contexts likewise
+(files/fscontext_tso.lean: fscontext_tso, vnode_count_tso and the
+rest), with one difference: fscontext_new's stores of the root, the
+current directory and the umask are followed by no draining
+instruction inside the function, so they can be pending after it
+returns; a pending store is to a context its CPU has a stake in or
+shares alone (pending_tso), and no other CPU holds a share of a
+context shared alone or can take it from the box (sole_alone_tso).
+Relies on the same of fscontext_alloc.c's fscontext_free.
 
 Descriptors. A slot holds at most one file; fd_install takes the
 lowest free slot at or above the minimum asked; close empties the
@@ -314,8 +347,10 @@ numbers are Linux's, so the same initramfs serves both kernels.
 Owed
 ----
 
-Proofs: the vnode count over fscontext.c's text, in fd.lean's shape;
-the core's path walk and
+Proofs: the references to a vnode that open files and mounts hold
+(vfs.c), which with fscontext.lean's would make the vnode count whole;
+that a context's root and current directory are never NULL; the
+core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
 symbolic links (readlink and the walk's following them), a writable

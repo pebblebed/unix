@@ -1,84 +1,123 @@
-/* Copyright 2026 Pebblebed Management Company, LLC. */
-/* Filesystem contexts (files/fd.h): a group's root and current
- * directory, each a vnode reference, and its umask, under one
- * adaptive lock, counted by the groups that share it. Trusted C, in
- * the descriptor table's shape (files/fd.lean, which is emitted as
- * fd.c): every operation is one section of the context's lock with a
- * vnode's count moved by vnode_get and vnode_put; the proof of the
- * vnode count over this text is owed (PLAN.md, proof backlog). */
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from files/fscontext.lean by `lake build fscontext_gen`.
+ * Do not edit. The Lean files hold the filesystem contexts'
+ * operations, the proofs (files/fscontext_inv.lean: vnode_count,
+ * freed_unnamed, named_live, get_live, context_count,
+ * teardown_alone; files/fscontext_tso.lean: the same under x86-TSO)
+ * and the printer that produced this text. The lock is the adaptive
+ * lock through its specification (concurrency/adaptive_spec.lean); a
+ * vnode's count moves by vfs.c's vnode_get and vnode_put; a context
+ * is made and freed by files/fscontext_alloc.c.
+ */
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "files/fd.h"
 #include "files/vfs.h"
-#include "memory_management/slab_alloc/slab.h"
-#include "lib/string.h"
+#include "concurrency/adaptive.h"
 
+struct fscontext * fscontext_new(struct vnode *root);
+struct fscontext * fscontext_copy(struct fscontext *src);
+struct fscontext * fscontext_get(struct fscontext *fc);
+void fscontext_put(struct fscontext *fc);
+struct vnode * fscontext_cwd(struct fscontext *fc);
+struct vnode * fscontext_root(struct fscontext *fc);
+void fscontext_set_cwd(struct fscontext *fc, struct vnode *nv);
 
-struct fscontext *fscontext_new(struct vnode *root)
+struct fscontext * fscontext_new(struct vnode *root)
 {
-    struct fscontext *c = kmalloc(sizeof *c);
-    if (c == NULL)
-        return NULL;
-    memset(c, 0, sizeof *c);
-    c->lock = (struct adaptive)ADAPTIVE_INIT;
-    c->refs = 1;
-    c->root = vnode_get(root);
-    c->cwd = vnode_get(root);
-    c->umask = 022;
-    return c;
+    struct fscontext *nt;
+    nt = fscontext_alloc();
+    if (nt == NULL) {
+        return nt;
+    }
+    vnode_get(root);
+    __atomic_store_n(&nt->root, root, __ATOMIC_RELEASE);
+    vnode_get(root);
+    __atomic_store_n(&nt->cwd, root, __ATOMIC_RELEASE);
+    __atomic_store_n(&nt->umask, 022, __ATOMIC_RELEASE);
+    return nt;
 }
 
-struct fscontext *fscontext_copy(struct fscontext *src)
+struct fscontext * fscontext_copy(struct fscontext *src)
 {
-    struct fscontext *c = kmalloc(sizeof *c);
-    if (c == NULL)
-        return NULL;
-    memset(c, 0, sizeof *c);
-    c->lock = (struct adaptive)ADAPTIVE_INIT;
-    c->refs = 1;
+    struct fscontext *nt;
+    struct vnode *f;
+    uint64_t e;
+    nt = fscontext_alloc();
+    if (nt == NULL) {
+        return nt;
+    }
     adaptive_acquire(&src->lock);
-    c->root = vnode_get(src->root);
-    c->cwd = vnode_get(src->cwd);
-    c->umask = src->umask;
+    f = __atomic_load_n(&src->root, __ATOMIC_ACQUIRE);
+    vnode_get(f);
+    __atomic_store_n(&nt->root, f, __ATOMIC_RELEASE);
+    f = __atomic_load_n(&src->cwd, __ATOMIC_ACQUIRE);
+    vnode_get(f);
+    __atomic_store_n(&nt->cwd, f, __ATOMIC_RELEASE);
+    e = __atomic_load_n(&src->umask, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&nt->umask, e, __ATOMIC_RELEASE);
     adaptive_release(&src->lock);
-    return c;
+    return nt;
 }
 
-struct fscontext *fscontext_get(struct fscontext *c)
+struct fscontext * fscontext_get(struct fscontext *fc)
 {
-    __atomic_fetch_add(&c->refs, 1, __ATOMIC_ACQ_REL);
-    return c;
+    (void)__atomic_fetch_add(&fc->refs, 1, __ATOMIC_ACQ_REL);
+    return fc;
 }
 
-void fscontext_put(struct fscontext *c)
+void fscontext_put(struct fscontext *fc)
 {
-    if (__atomic_fetch_sub(&c->refs, 1, __ATOMIC_ACQ_REL) != 1)
+    uint64_t ov;
+    uint64_t sn;
+    struct vnode *f;
+    ov = __atomic_load_n(&fc->refs, __ATOMIC_ACQUIRE);
+    sn = ov;
+    (void)__atomic_compare_exchange_n(&fc->refs, &sn, ov - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    while (sn != ov) {
+        ov = sn;
+        sn = ov;
+        (void)__atomic_compare_exchange_n(&fc->refs, &sn, ov - 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    }
+    if (ov != 1) {
         return;
-    vnode_put(c->root);
-    vnode_put(c->cwd);
-    kfree(c);
+    }
+    f = __atomic_load_n(&fc->root, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&fc->root, NULL, __ATOMIC_RELEASE);
+    vnode_put(f);
+    f = __atomic_load_n(&fc->cwd, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&fc->cwd, NULL, __ATOMIC_RELEASE);
+    vnode_put(f);
+    fscontext_free(fc);
 }
 
-struct vnode *fscontext_cwd(struct fscontext *c)
+struct vnode * fscontext_cwd(struct fscontext *fc)
 {
-    adaptive_acquire(&c->lock);
-    struct vnode *v = vnode_get(c->cwd);
-    adaptive_release(&c->lock);
-    return v;
+    struct vnode *f;
+    adaptive_acquire(&fc->lock);
+    f = __atomic_load_n(&fc->cwd, __ATOMIC_ACQUIRE);
+    vnode_get(f);
+    adaptive_release(&fc->lock);
+    return f;
 }
 
-struct vnode *fscontext_root(struct fscontext *c)
+struct vnode * fscontext_root(struct fscontext *fc)
 {
-    adaptive_acquire(&c->lock);
-    struct vnode *v = vnode_get(c->root);
-    adaptive_release(&c->lock);
-    return v;
+    struct vnode *f;
+    adaptive_acquire(&fc->lock);
+    f = __atomic_load_n(&fc->root, __ATOMIC_ACQUIRE);
+    vnode_get(f);
+    adaptive_release(&fc->lock);
+    return f;
 }
 
-void fscontext_set_cwd(struct fscontext *c, struct vnode *v)
+void fscontext_set_cwd(struct fscontext *fc, struct vnode *nv)
 {
-    adaptive_acquire(&c->lock);
-    struct vnode *old = c->cwd;
-    c->cwd = v;
-    adaptive_release(&c->lock);
-    vnode_put(old);
+    struct vnode *f;
+    adaptive_acquire(&fc->lock);
+    f = __atomic_load_n(&fc->cwd, __ATOMIC_ACQUIRE);
+    __atomic_store_n(&fc->cwd, nv, __ATOMIC_RELEASE);
+    adaptive_release(&fc->lock);
+    vnode_put(f);
 }

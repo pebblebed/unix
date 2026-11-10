@@ -8,7 +8,12 @@
  * references callers hold, so it is freed exactly when the last
  * reference goes) and that the last put closes a table alone
  * (files/fd_inv.lean); a table is made and freed by fd_alloc.c,
- * trusted. The contexts are fscontext.c, trusted, in the same shape. */
+ * trusted. The contexts' operations are fscontext.c, generated from
+ * files/fscontext.lean in the same shape, which proves the vnode
+ * count (a vnode's count is the contexts' root and current-directory
+ * words naming it plus the references callers hold) and that the
+ * last put drops a context's vnodes alone (files/fscontext_inv.lean);
+ * a context is made and freed by fscontext_alloc.c, trusted. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -67,7 +72,15 @@ uint64_t fd_dup2(struct fdtable *t, uint64_t oldfd, uint64_t newfd, bool cloexec
 uint64_t fd_get_cloexec(struct fdtable *t, uint64_t fd);
 uint64_t fd_set_cloexec(struct fdtable *t, uint64_t fd, bool on);
 
-/* Contexts (fscontext.c, trusted). */
+/* Contexts (fscontext.c, generated). A new context has `root` as
+ * its root and its current directory, a reference each of its own
+ * (the caller keeps the one it came with), and umask 022; a copy
+ * names the same two vnodes, each with one more reference; a put
+ * drops a group's share and, at zero, the two vnodes and the
+ * context. fscontext_alloc and fscontext_free are the storage
+ * (fscontext_alloc.c, trusted). */
+struct fscontext *fscontext_alloc(void);
+void fscontext_free(struct fscontext *c);
 struct fscontext *fscontext_new(struct vnode *root);
 struct fscontext *fscontext_copy(struct fscontext *c);
 struct fscontext *fscontext_get(struct fscontext *c);

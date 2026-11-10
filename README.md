@@ -369,8 +369,21 @@ Map of the source tree:
                          fd_gen.lean prints fd.c
       fd.c               generated; fd.h; fd_alloc.c makes and frees
                          a table, trusted
-      fscontext.c        filesystem contexts (root, cwd, umask),
-                         trusted, in fd.lean's shape
+      fscontext.lean     filesystem contexts (root, cwd, umask),
+                         in fd.lean's shape: the operations and the
+                         invariant (the vnode count, the share
+                         count, at most one stake in a context);
+                         fscontext_step.lean the closers,
+                         fscontext_w1..2.lean the windows
+                         (fscontext_regen.py writes them),
+                         fscontext_inv.lean the refinement and the
+                         theorems (vnode_count, freed_unnamed,
+                         named_live, get_live, context_count,
+                         teardown_alone), fscontext_tso.lean the
+                         same under x86-TSO; fscontext_gen.lean
+                         prints fscontext.c
+      fscontext.c        generated; fscontext_alloc.c makes and
+                         frees a context, trusted
       rw.lean            the copies between user memory and a file:
                          one chunk loop for read, getdents64 and
                          write, proved inside the dispatcher's range

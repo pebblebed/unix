@@ -27,8 +27,9 @@ model/DRF.lean's footprint form (a chain lock per chain), under
 x86-TSO (concurrency/turnstile_tso.lean); the kernel virtual area
 likewise (vm/kva_tso.lean), the address-space program
 (vm/space_tso.lean, 2026-11-06), the frame allocator
-(memory_management/page_alloc/frame_tso.lean, 2026-11-09) and the
-descriptor tables (files/fd_tso.lean, 2026-11-10), the page
+(memory_management/page_alloc/frame_tso.lean, 2026-11-09), the
+descriptor tables (files/fd_tso.lean, 2026-11-10) and the filesystem
+contexts (files/fscontext_tso.lean, 2026-11-10), the page
 walker's reads of the entry word still owed; the thread state
 machine and the run queue under TSO by model/Lag.lean (2026-11-09:
 threads/thread_tso.lean, scheduler/runqueue_tso.lean), the theorem
@@ -163,9 +164,15 @@ by refinement, with the open-file count (a file's count is the slots
 naming it in every table plus the references held, so it is freed
 exactly when the last reference goes) and the last put closing a
 table alone; exec's close is now one slot per section of the lock,
-as Linux's; the contexts moved to files/fscontext.c, trusted, their
-vnode count owed. Found on the way to the sleep queue's proof
-(2026-11-09): sleepq_kick lost its kick when a requeue moved the
+as Linux's; the contexts moved to files/fscontext.c, emitted in turn
+from files/fscontext.lean (2026-11-10) with the vnode count (a
+vnode's count is the contexts' root and current-directory words
+naming it plus the references held), the share count and the last
+put dropping a context's vnodes alone, under SC and x86-TSO
+(files/fscontext_inv.lean, fscontext_tso.lean); the storage is
+files/fscontext_alloc.c, trusted. Found on the way to the sleep
+queue's proof (2026-11-09):
+sleepq_kick lost its kick when a requeue moved the
 thread between the kicker's read of sq_idx and its lock (the kicker
 saw another index and left; the thread slept on with its mark set
 until the new channel was woken: a signal or a timeout lost for a
@@ -634,7 +641,10 @@ kind of module:
     the footprint is by the SC invariant's stake, at most one CPU's
     per table; a new table's count is stored outside any section,
     and its footprint is "the one share is mine", kept apart by the
-    count theorem). Unlocked reads and the
+    count theorem; files/fscontext_tso.lean the same for the
+    contexts, where that footprint also covers a new context's root,
+    current directory and umask, stored by fscontext_new with no
+    draining instruction after them). Unlocked reads and the
     walker-read pte are still per-module. Not the form for a word a
     remote CPU reads by a read-modify-write while its owner stores it
     plainly: the thread state word (the run queue's RUNNABLE and
@@ -1068,7 +1078,8 @@ implementation owes). The rest is prose, with the open-file count
 (a file is freed exactly when the last descriptor naming it closes,
 across tables shared and copied) written in the shape to be emitted
 (files/fd.c) as the next proof; emitted and proved 2026-11-09
-(files/fd_inv.lean), the contexts left trusted in files/fscontext.c. A thread group's descriptor table
+(files/fd_inv.lean), the contexts emitted and proved 2026-11-10
+(files/fscontext_inv.lean). A thread group's descriptor table
 and filesystem context are proc's shareable resources (CLONE_FILES,
 CLONE_FS; copied by fork; the close-on-exec slots closed by exec;
 dropped by the last thread out), and init gets /dev/console on 0, 1
@@ -1950,8 +1961,8 @@ Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per
 chain with a footprint per CPU; applied to the turnstile, to the
 kernel virtual area and to the space program, 2026-11-06, to the
-frame allocator, 2026-11-09, and to the descriptor tables,
-2026-11-10; the thread state machine and the run
+frame allocator, 2026-11-09, and to the descriptor tables and the
+filesystem contexts, 2026-11-10; the thread state machine and the run
 queue, whose state word a waker's compare-and-swap races, by
 model/Lag.lean, 2026-11-09; owed: the sleep queues' by the same
 theorem. Its windows hold eight plain loads, all of a held lock's
@@ -1990,8 +2001,12 @@ over the mailbox's exchange and the acknowledgement count); the
 thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
 published and it is on no queue, wake list or turnstile chain);
-the vnode count over files/fscontext.c (the descriptor table's,
-files/fd_inv.lean, is the model); the sleep queues' theorems for TSO
+the rest of the vnode count (files/fscontext_inv.lean, 2026-11-10,
+has the contexts' share of it: a vnode's count against the contexts'
+words and the references callers hold; the references open files and
+mounts hold are vfs.c's, trusted, and that a context's root and
+current directory are never NULL is the callers' obligation, not yet
+a theorem); the sleep queues' theorems for TSO
 (scheduler/sleepq_inv.lean's are SC: the list words are under the
 lock, the DRF theorem's case; the kick's unlocked read of sq_idx and
 the waiter's fenced exchange-then-load are the store-load pair to
