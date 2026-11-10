@@ -63,8 +63,8 @@ What builds what
                                 the proof-only runqueue_tso.lean,
                                 loop.lean with loop_step.lean, the
                                 proof-only 7b modules (loop_bound,
-                                fifo, whole, whole_j, whole_r,
-                                whole_thm), and
+                                fifo, whole, whole_j, whole_w,
+                                whole_r, whole_thm), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3 and sleepq_inv),
                                 emits+checks wakelist.c, runqueue.c, loop.c
@@ -127,12 +127,12 @@ ones (a full rebuild on 2026-11-01, seconds):
     scheduler/loop_step         361   (inv_step over 119 instructions)
     concurrency/turnstile_step   38
     scheduler/loop               17   (model, invariant, lemmas)
-    scheduler/whole_j            15   (the queue invariant over 182
+    scheduler/whole_j           ~23   (the queue invariant over 223
                                        instructions; step_simp only on
-                                       the 77 inside an enqueue or the
+                                       the 99 inside an enqueue or the
                                        pick)
-    scheduler/whole_r, whole_thm,
-      scheduler/loop_bound       <8 each (the simulation: 171 of 182
+    scheduler/whole_w, whole_r,
+      whole_thm, loop_bound      <8 each (the simulation: 197 of 223
                                        instructions by decide +kernel
                                        on the program text)
     memory_management/.../frame  35
@@ -508,7 +508,8 @@ Lean
   as bodies). Say so in the docstring, and name the proof that covers
   the rest (runqueue.lean, wakelist.lean). The honest end state is a
   contract the real body is proved to meet and a simulation theorem
-  that links the two (PLAN.md item 7b).
+  that links the two (PLAN.md item 7b; the loop's three calls have
+  it, scheduler/whole_r.lean).
 - A `call` body's locals are the callee's and are not declared in the
   caller's C; a result the caller reads (`next = sched_pick(q)`) must
   also be assigned by the caller's own text, or listed in the `Fn`'s

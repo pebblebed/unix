@@ -193,26 +193,32 @@ Map of the source tree:
       fifo.lean          the run queues' FIFOs as memory: one lemma
                          per store the queue code makes, the caller's
                          obligations as hypotheses
-      whole.lean         PLAN's 7b, the real programs: the loop with
-                         runqueue.lean's pick and enqueue in its
-                         calls (progQ, the first stage, proved), and
-                         with wakelist.lean's drain and push as well
-                         (prog, the second stage, open);
-                         whole_sim.py runs the second on random
-                         interleavings beside its abstract program
-                         and checks the relation after every step
-      whole_j.lean       the queue invariant over progQ: FIFOs, the
+      whole.lean         PLAN's 7b, the real program: the loop with
+                         runqueue.lean's pick and enqueue and
+                         wakelist.lean's push and drain in its
+                         calls; whole_sim.py runs it on random
+                         interleavings beside loop.lean's abstract
+                         program and checks the relation after
+                         every step
+      whole_j.lean       the queue invariant over it: FIFOs, the
                          core lock's tickets, each CPU's locals in
                          an enqueue or a pick; kept by every step
                          given callers that enqueue only what is on
                          no queue
-      whole_r.lean       the simulation: every state of progQ is
+      whole_w.lean       the wake-list invariant over it: each
+                         CPU's list and each drainer's chain;
+                         kept by every step given callers that
+                         push only what is on no list
+      whole_r.lean       the simulation: every state of it is
                          related to a state of loop.lean's program
-                         (rel_reach)
-      whole_thm.lean     loop.lean's five theorems of progQ, and
+                         (rel_reach); a wake to another CPU is an
+                         arrival there
+      whole_thm.lean     loop.lean's five theorems of it, and
                          that a RUNNABLE worker is on a FIFO or
                          popped, a queued thread RUNNABLE or being
-                         inserted
+                         inserted, a WAKING worker held by its
+                         waker, a list or a drainer, a listed
+                         thread WAKING
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

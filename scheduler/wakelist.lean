@@ -115,8 +115,10 @@ spells that store as `sched_enqueue_home(cur)` (scheduler/sched.c):
 its effect on the state word is exactly this store, under the home
 queue's lock after the insert, and its other effects are on the run
 queue, which runqueue.lean proves from the precondition this proof
-gives it (the drainer holds `cur` WAKING). Inlining the enqueue here
-is PLAN.md's 3c phase 2. -/
+gives it (the drainer holds `cur` WAKING). The drain with the real
+enqueue in that place, inside the scheduler loop, is
+scheduler/whole.lean's, and scheduler/whole_thm.lean has what holds
+of it (PLAN.md, 7b). -/
 def drain : Stmt :=
   .seq (.xchg "cur" (headOf .cpu) cNONE)
        (.«while» (.ne (.var "cur") cNONE)

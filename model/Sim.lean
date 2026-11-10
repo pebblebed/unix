@@ -279,6 +279,45 @@ theorem store_rel (m : RMap) {Pc Pa : List Instr} {c a : Sys n} {k : Fin n} {v v
     · simp only [RMap.absS, RMap.projS, upd_ne _ _ _ _ hik]; exact rel_cpu m he i
   · funext t; exact rel_ctx m he t
 
+/-- A branch by both programs whose conditions agree, though they may
+read what the map drops. -/
+theorem br_rel (m : RMap) {Pc Pa : List Instr} {c a : Sys n} {k : Fin n} {v v' : Nat}
+    {cd cd' : Cond} {t t' : Nat} (he : m.absS c = m.projS a)
+    (h : Pc[(c.cpu k).pc]? = some (.br cd t)) (hA : Pa[(a.cpu k).pc]? = some (.br cd' t'))
+    (hcd : cd.eval (c.cpu k) = cd'.eval (a.cpu k))
+    (hφ1 : m.φ ((c.cpu k).pc + 1) = m.φ (c.cpu k).pc + 1) (hφ2 : m.φ t = t') :
+    m.absS (step Pc c k v) = m.projS (step Pa a k v') := by
+  rw [step_plain h rfl, step_plain hA rfl]
+  refine Sys.ext' ?_ ?_ ?_
+  · show m.store c.g = m.store a.g
+    exact rel_g m he
+  · funext i
+    by_cases hik : i = k
+    · subst hik
+      simp only [RMap.absS, RMap.projS, upd_same]
+      refine Cpu.ext' ?_ ?_ ?_
+      · show m.φ (if cd.eval (c.cpu i) then (c.cpu i).pc + 1 else t) =
+          (if cd'.eval (a.cpu i) then (a.cpu i).pc + 1 else t')
+        rw [hcd]
+        by_cases hb : cd'.eval (a.cpu i) = true
+        · simp only [hb, ite_true]; rw [hφ1, rel_pc m he i]
+        · simp only [hb]; exact hφ2
+      · exact (rel_id m he i).symm
+      · exact (rel_locals m he i).symm
+    · simp only [RMap.absS, RMap.projS, upd_ne _ _ _ _ hik]; exact rel_cpu m he i
+  · funext t; exact rel_ctx m he t
+
+theorem stepsK_cpu_other (prog : List Instr) (k j : Fin n) (h : j ≠ k) (s : Sys n) (vs : List Nat) :
+    (stepsK prog k s vs).cpu j = s.cpu j := by
+  induction vs generalizing s with
+  | nil => rfl
+  | cons v vs ih =>
+    rw [stepsK_cons, ih]
+    unfold step
+    rcases hins : prog[(s.cpu k).pc]? with _ | ins
+    · rfl
+    · cases ins <;> simp [upd_ne _ _ _ _ h]
+
 /-! ## A step as a function of what it reads
 
 A step of CPU `k` reads memory, `k`'s own state and the contexts, and
@@ -316,6 +355,16 @@ theorem step_eq (prog : List Instr) (s : Sys n) (k : Fin n) (v : Nat) :
   rcases h : prog[(s.cpu k).pc]? with _ | ins
   · simp [upd_eq_self]
   · cases ins <;> rfl
+
+/-- A step changes memory, the stepping CPU and the contexts. -/
+theorem step_shape (prog : List Instr) (s : Sys n) (k : Fin n) (v : Nat) :
+    step prog s k v =
+      { g := (step prog s k v).g, cpu := upd s.cpu k ((step prog s k v).cpu k),
+        ctx := (step prog s k v).ctx } := by
+  rw [step_eq]
+  refine Sys.ext' rfl ?_ rfl
+  funext j
+  by_cases hj : j = k <;> simp [upd, hj]
 
 /-- Rewrite every CPU's state. -/
 def mapCpu (f : Cpu → Cpu) (s : Sys n) : Sys n := { s with cpu := fun j => f (s.cpu j) }

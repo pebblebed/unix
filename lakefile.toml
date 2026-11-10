@@ -42,7 +42,7 @@ roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen"]
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_tso", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_step", "scheduler.loop_gen", "scheduler.loop_bound", "scheduler.fifo", "scheduler.whole", "scheduler.whole_j", "scheduler.whole_r", "scheduler.whole_thm", "scheduler.sleepq", "scheduler.sleepq_frame", "scheduler.sleepq_list", "scheduler.sleepq_step", "scheduler.sleepq_w1", "scheduler.sleepq_w2", "scheduler.sleepq_w3", "scheduler.sleepq_inv", "scheduler.sleepq_gen"]
+roots = ["scheduler.wakelist", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_tso", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_step", "scheduler.loop_gen", "scheduler.loop_bound", "scheduler.fifo", "scheduler.whole", "scheduler.whole_j", "scheduler.whole_w", "scheduler.whole_r", "scheduler.whole_thm", "scheduler.sleepq", "scheduler.sleepq_frame", "scheduler.sleepq_list", "scheduler.sleepq_step", "scheduler.sleepq_w1", "scheduler.sleepq_w2", "scheduler.sleepq_w3", "scheduler.sleepq_inv", "scheduler.sleepq_gen"]
 
 [[lean_lib]]
 name = "vm"

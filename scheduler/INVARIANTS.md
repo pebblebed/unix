@@ -159,14 +159,20 @@ that keeps "current names a thread, so it is RUNNING" true at every
 store (scheduler/loop.c, sched_finish). Proved over the loop
 program in loop.lean (context_running, owner_unique,
 current_running, preempt_one_at_switch) and emitted from it as
-loop.c (schedule, sched_finish). In loop.lean the run queue pick and
-the home enqueue are calls whose bodies abstract runqueue.lean; the
-two are linked by a proved simulation (whole_r.lean, `rel_reach`), so
-the same theorems hold of the loop with the real pick and enqueue in
-its calls, and there a RUNNABLE worker is on a FIFO or popped by a
-pick about to claim it (whole_thm.lean, `runnable_queued`). The
-wake-list drain is still a call whose body abstracts wakelist.lean
-(loop.lean's docstring; PLAN.md item 7b, second stage). A
+loop.c (schedule, sched_finish). In loop.lean the run queue pick, the
+home enqueue and the wake-list drain are calls whose bodies abstract
+runqueue.lean and wakelist.lean; the two sides are linked by a proved
+simulation (whole_r.lean, `rel_reach`), so the same theorems hold of
+the loop with the real pick, enqueue, push and drain in its calls
+(whole_thm.lean). Of that one program: a RUNNABLE worker is on a FIFO
+or popped by a pick about to claim it (`runnable_queued`); a thread on
+a FIFO is RUNNABLE, or its enqueue is between its link and its state
+store (`queued_runnable`); a WAKING worker is held by the CPU that won
+its wake, or is on a wake list or a drainer's chain (`waking_held`); a
+thread on a wake list or a drainer's chain is WAKING
+(`listed_waking`); no thread is on two FIFOs or two lists
+(`queues_separate`, `lists_separate`); the idle thread is on neither
+(`idle_honest`). A
 thread that blocks on a sleep queue switches holding that queue's
 core lock, having recorded it in ccb.block_lock, and sched_finish
 clears the slot and serves the lock (corelock_serve) after the

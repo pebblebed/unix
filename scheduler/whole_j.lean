@@ -818,7 +818,7 @@ theorem JQ.switchStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
   refine ⟨Q, ?_, by simp [Qrel, hp]⟩
   exact JQ.frame h k _ _ _ Jsame.same hc' (by simp [jreg, hp]) (hc' _)
 
-/-- A context prepared at ENTRYQ. -/
+/-- A context prepared at ENTRY. -/
 theorem JQ.ctxinitStep {Q : Nat → List Nat} (h : JQ s Q) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 28) : ∃ Q', JQ (step prog s k v) Q' ∧ Qrel s k Q Q' := by
   step_simp hp prog_eq with [progL]

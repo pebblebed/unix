@@ -6,8 +6,8 @@
 # run queue under x86-TSO, model/Lag.lean) and is named in the run
 # queue's lake build line.
 # The 7b modules are proof only too (the loop proved of the real run
-# queue: loop_bound, fifo, whole, whole_j, whole_r, whole_thm) and are
-# named in the loop's lake build line.
+# queue and wake list: loop_bound, fifo, whole, whole_j, whole_w,
+# whole_r, whole_thm) and are named in the loop's lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -29,7 +29,7 @@ $(RQ_GEN): runqueue.lean runqueue_tso.lean runqueue_gen.lean $(ROOT)/concurrency
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue_tso
 
-SIM_LEAN := loop_bound.lean fifo.lean whole.lean whole_j.lean whole_r.lean whole_thm.lean
+SIM_LEAN := loop_bound.lean fifo.lean whole.lean whole_j.lean whole_w.lean whole_r.lean whole_thm.lean
 
 $(LOOP_GEN): loop.lean loop_step.lean loop_gen.lean $(SIM_LEAN) runqueue.lean wakelist.lean \
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \

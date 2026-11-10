@@ -47,8 +47,12 @@ through the thread state word (HACKING.md, the call-refinement rule):
   remote CAS, the push and the drain into one local arrival, so the
   in-flight window is wakelist.lean's to prove, and it does.
 
-Inlining those bodies, so that one proof covers the queue, the list
-and the loop, is the 3c item PLAN.md leaves open. The sleep-queue
+That the stand-ins are faithful is a theorem (PLAN.md, 7b):
+scheduler/whole_thm.lean has this module's theorems of the program
+with the real pick, enqueue, push and drain in these calls, read
+across a simulation (scheduler/whole_r.lean) in which the real
+queues stand behind the membership word and a wake to another CPU
+is one of this module's arrivals. The sleep-queue
 serve is a `prim`: its effect is on the lock words, which this module
 does not model; the lock's protocol is proved with the first adaptive
 lock (PLAN.md, "Blocking across CPUs"). Here only its place in the

@@ -382,6 +382,31 @@ theorem Inv.fresh_p (h : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 105) :
     have e := h.ownU c k _ hw (Or.inr (Or.inr ⟨hpl' ▸ hpp, by omega, by omega, by omega⟩)) hown
     subst e; omega
 
+/-- The switch lands at ENTRY: the thread switched to has a prepared
+context, or is the thread switched from, whose context was just
+saved there. -/
+theorem Inv.switch_lands (h : Inv s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 90) :
+    ((step prog s k v).cpu k).pc = ENTRY := by
+  have hk := h.cpu k
+  have hnz := hk.nextNZ (by omega)
+  have hkind := hk.nextKind (by omega)
+  have hcur := hk.curLocal (by omega)
+  have hid := h.ids k
+  have hpi := h.prepIdle k (by omega)
+  step_simp hp prog_eq
+  simp only [upd_same]
+  by_cases e : (s.cpu k).l "next" = (s.cpu k).l "cur"
+  · simp [e, ENTRY]
+  · simp only [upd_ne _ _ _ _ e]
+    rcases hkind with h0 | hi | hw
+    · exact absurd h0 hnz
+    · rcases hpi with hr | hpr
+      · exfalso; apply e; omega
+      · rw [hi, hid]; exact hpr.1
+    · have hown : owns s.g (s.cpu k) ((s.cpu k).l "next") :=
+        Or.inr (Or.inl (Or.inr ⟨rfl, by omega, by omega⟩))
+      exact (h.prep _ hw (Or.inl (h.ownS k _ hw hown))).1
+
 /-- info: 'Scheduler.Loop.bound_reach' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms bound_reach
 /-- info: 'Scheduler.Loop.Inv.fresh_t' depends on axioms: [propext, Classical.choice, Quot.sound] -/
