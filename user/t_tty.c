@@ -36,6 +36,14 @@ int main(void)
     printf("t: ioctl on a closed descriptor %d errno %d\n", ioctl(9, TIOCGWINSZ, &ws), errno);
     printf("t: ready\n");
     fflush(stdout);
+    /* From here the results are held until the last input byte has
+     * been read: the reference kernel echoes typed input from a work
+     * queue, and an echo that lands inside a result line takes the
+     * line out of the comparison (the harness keeps lines that begin
+     * "t: "). Nothing is typed after the raw read, so nothing can
+     * land in what is written then. */
+    static char held[4096];
+    setvbuf(stdout, held, _IOFBF, sizeof held);
 
     char line[128];
     for (int i = 0; i < 3; i++) {

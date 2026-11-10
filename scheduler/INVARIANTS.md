@@ -248,7 +248,31 @@ is wakelist.lean: the push is a wake CAS (threads/thread.lean) and
 then three straight-line instructions, and the drain that observes it
 is exactly one. Stub wake is called only from a stub or with
 preemption disabled; this is what bounds the drainer's wait on a
-pending link (concurrency/INVARIANTS.md, "Wake list").
+pending link (concurrency/INVARIANTS.md, "Wake list"): one step of
+the pusher, in the model (whole_live.lean, `pn`).
+
+The scheduler is bounded. A pass through schedule and sched_finish,
+from the wake-list drain to the return, takes a bounded number of
+steps, and so does each part of it that waits on another CPU. Proved
+over the program of the conservation theorems (whole.lean), on n CPUs
+(n at most NCPU, twelve threads, NPRIO = 4), in whole_live.lean. A
+ticket at a run queue lock is released within (n + 1) * CORE steps of
+being taken (tenure_bounded; CORE = 49). The drain is over within
+DRAIN_MAX n = 434 + 588 * n (drain_bounded), with every thread that
+was on the list RUNNABLE and on a FIFO: the exchange takes the whole
+list (drain_takes), a thread leaves the drainer's chain only by the
+store that makes it RUNNABLE, after its insert (drained), and the
+chain is empty outside the drain (chain_out). The whole pass is over
+within SCHED_MAX n = 827 + 882 * n (schedule_bounded): the model's
+value for S, lock waits included. The steps counted are those of the
+CPU waited on at the time: the CPU itself, or the holder of the
+ticket being served while it spins, or the pusher of a link it reads
+as pending. That is what can be bounded with nothing assumed about
+how the CPUs are interleaved; where every CPU steps at least once in
+every F steps, the pass is over within F * SCHED_MAX n steps of all
+CPUs (schedule_fair). Not in the model, and so not in the theorem:
+that a CPU reaches its drain, which is the tick's and the reschedule
+interrupt's to bring about (T, IPI_MAX).
 
 Interrupt threads preempt. Because interrupt threads outrank user
 threads and the stub wake marks need-resched, a device's interrupt

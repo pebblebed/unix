@@ -259,7 +259,17 @@ section_bounded), giving SECTION_MAX = 26 + 10 * NPRIO model steps.
 
 Spinning is bounded. A thread spinning on a core lock acquires it
 within (number of CPUs) times CORE_MAX instructions, because the lock
-is a ticket lock and every holder is running.
+is a ticket lock and every holder is running. Proved of the run queue
+locks in the scheduler loop's program (scheduler/whole_live.lean,
+tenure_bounded): from the fetch-and-add that takes a ticket to the one
+that releases it, the holders of the tickets ahead, one after another,
+and then the CPU itself take at most (n + 1) * CORE steps between
+them on n CPUs, CORE = 49 being a tenure with its spin's exit; and
+every ticket from the one being served to the last issued has a
+holder (Tickets), so the spinner is waiting on someone. The count is
+of the steps of the CPU waited on, which is what a ticket lock bounds;
+steps of CPUs not in the queue ahead are not counted and do not
+matter.
 
 Priority is lent. At every instant, every thread's effective priority
 is as defined above, and the holder of an adaptive lock with a blocked

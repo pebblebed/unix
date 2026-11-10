@@ -94,7 +94,8 @@ needs no flush) and space_protect is its program (2026-11-06,
 vm/space.lean -> space_vm.c; `narrow_clean_c`); item 9 keeps
 copy-on-write, memory objects and the TSO work open. 7b is done
 (2026-11-10: the loop proved of its real pick and enqueue and of the
-wake list's real push and drain, scheduler/whole_thm.lean).
+wake list's real push and drain, scheduler/whole_thm.lean), and 7e,
+its liveness as bounds (2026-11-10, scheduler/whole_live.lean).
 User mode is in (item 10, 2026-11-05): syscall/dispatch.lean ->
 dispatch.c is the dispatcher (write, exit, ENOSYS) with the proof
 that its one call touching user memory is reached only with a
@@ -196,7 +197,14 @@ real run queue and the real wake list in its calls is related to a
 state of loop.lean's abstract program (scheduler/whole_r.lean,
 `rel_reach`), so loop.lean's five theorems hold of that program, a
 RUNNABLE worker is on a real FIFO or popped, and a thread on a wake
-list is WAKING and on no FIFO (scheduler/whole_thm.lean). Next: the
+list is WAKING and on no FIFO (scheduler/whole_thm.lean). 7e, the
+liveness of that program, landed the same day as bounds in the steps
+of the CPU waited on (model/Progress.lean): a pass through schedule,
+the drain, and a ticket's tenure at a run queue lock are each bounded
+(scheduler/whole_live.lean: `schedule_bounded`, `drain_bounded`,
+`tenure_bounded`), a drained thread is RUNNABLE and queued
+(`drained`), and under a scheduler that moves every CPU in every F
+steps the pass is bounded in all steps (`schedule_fair`). Next: the
 proof backlog at the end of the milestone table, the sleep queues'
 TSO form first.
 Update this line and the milestone table as work lands. Decisions
@@ -1603,7 +1611,7 @@ needs them.
       loop_step, untouched in substance, 1102. No `sorry`; the
       three standard axioms. What 7b does not give: liveness (a
       pushed thread is drained), which no safety simulation
-      transfers, and the TSO forms ("Proof backlog").
+      transfers and is 7e, and the TSO forms ("Proof backlog").
   7c  Adaptive lock and turnstiles. Lock DONE 2026-10-31:
       concurrency/adaptive.lean and adaptive_step.lean, emitted as
       adaptive.c. Owner word by CAS, a waiters flag, spin while the
@@ -1683,6 +1691,66 @@ needs them.
       client wants to reason about anyway. The frame half of the
       per-pc closer is model/Tactics.lean's `range_closer`; the word
       half remains each module's congruence lemma.
+  7e  The scheduler's bounds: liveness of 7b's program. DONE
+      2026-11-10 (scheduler/whole_live.lean over model/Progress.lean).
+      The question was "is a pushed thread drained". The answer has
+      to be a bound (INVARIANTS.md: "eventually" is not one), and
+      the model has no scheduler: any CPU may step at any time, so
+      nothing is bounded in steps of the whole system, and a CPU in
+      schedule waits on others in two places, the ticket lock's
+      spin and the drain's read of a PENDING link. DECIDED: bound
+      the steps of the CPU waited on. At every state one CPU is
+      awaited: the CPU itself, or the holder of the ticket being
+      served while it spins, or the pusher of the link it reads as
+      PENDING. A ranking that no step of any CPU raises and every
+      step of the awaited CPU lowers bounds the awaited steps along
+      every execution (model/Progress.lean, `Ranked.bound`), with
+      nothing assumed about the interleaving; and where the awaited
+      CPU exists and stays awaited until it moves (`Waits`), a
+      scheduler that moves every CPU in every F steps makes it a
+      bound on all steps (`Ranked.fair_exit`). Rejected: infinite
+      traces with a fairness hypothesis, whose conclusion is
+      "eventually"; and a bound in the CPU's own steps, which is
+      false (it spins for as long as the holder is not run).
+      Proved, of whole.lean's program on n CPUs (n at most NCPU):
+      `schedule_bounded`, from the drain's exchange to the return
+      at most SCHED_MAX n = 827 + 882 * n awaited steps (twelve
+      threads drained, five rounds of the pick, the switch, the
+      finish, a lock's wait for each of those that takes one);
+      `drain_bounded`, the drain over within DRAIN_MAX n = 434 +
+      588 * n, with `drain_takes`, `drained` and `chain_out` for
+      what that means: the exchange takes the whole list, a thread
+      leaves the drainer's chain only by the store that makes it
+      RUNNABLE, on a FIFO, and the chain is empty outside the
+      drain; `tenure_bounded`, a ticket released within (n + 1) *
+      CORE steps of being taken at any of the four lock sites (CORE
+      = 49: a tenure with its spin's exit), which is the trace form
+      of the section bound and the bound on spinning that
+      concurrency/INVARIANTS.md states; `schedule_fair`, F *
+      SCHED_MAX n steps of all CPUs under an F-fair scheduler. The
+      ranking is a sum: `rest`, what the CPU has left by itself by
+      pc, each wait ahead budgeted at its worst; `lockPart`, the
+      lock it is at (its own rank once served; before that a sum
+      over the CPUs ahead of a rank or a whole tenure each); `pn`,
+      the link it waits on. A new invariant was needed for "someone
+      is awaited": every ticket from the one being served to the
+      last issued has a holder (`Tickets`); 7b's lock invariant had
+      only that holders' tickets are distinct and in range. A step
+      of another CPU is one of three kinds at the locks by a check
+      over the program text (`lock_cases`). scheduler/whole_w.lean's
+      witness became a function of the step (`Lstep`, `JW.unique`)
+      so that the chain's length can be followed. Tried first on
+      executions: scheduler/whole_sim.py computes the same ranking
+      and checks it after every step, and five wrong constants each
+      failed there within seconds. What it does not give: that a
+      CPU reaches its drain. In the test a CPU may go on arriving
+      threads for ever, as a thread may run for ever; the tick and
+      the reschedule interrupt bring it to schedule (T, IPI_MAX),
+      and the model has neither. Nor the root guarantee "some CPU
+      is running a thread that was runnable within T + ...", which
+      needs the same two and the pick's choice (runqueue.lean,
+      `take_is_best`) composed with this. Build: whole_live 20 s on
+      the machine used here.
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
       DONE 2026-10-31: memory_management/boot_alloc.c reads the map,
@@ -2224,8 +2292,9 @@ scheduler/sleepq.lean needs a clause, the thread still on `i`'s or
 `j`'s list there, before the theorem applies. Also owed: the wake
 list's, which is neither theorem's
 case ("Memory model"), the scheduler loop's, whose stores before a
-`switch` the theorem excludes, the section bound's trace form, and
-the walker's reads of the pte as a TSO participant); lending
+`switch` the theorem excludes, and
+the walker's reads of the pte as a TSO participant; the section
+bound's trace form is in, item 7e's `tenure_bounded`); lending
 once a lock needs it; the adaptive lock's progress (every blocked
 thread is woken: the barging chain argued in adaptive.lean's
 docstring); address space invariants (vm/tlb.lean has the TLB half;

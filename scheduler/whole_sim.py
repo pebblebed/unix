@@ -486,6 +486,170 @@ def check_locals(what, pc, l, al):
     if pc == CAS + 1 and (get(l, 'old') == 0) != (get(al, 'old') == 0):
         raise Bad(f'relation: {what}: old')
 
+# ---------------------------------------------------------------------
+# Liveness (PLAN.md, 7e): a CPU's trip through schedule, from the
+# drain's exchange to the return, is bounded in the steps of whoever
+# it is waiting on. `mu` is the ranking function
+# scheduler/whole_live.lean proves about: no step of any CPU raises
+# it, and every step of the awaited CPU lowers it. Awaited is the CPU
+# itself, or the holder of the ticket being served while it spins for
+# a lock, or the pusher about to write the link it reads as PENDING.
+TAKES = [a for a, _ in ENQ]
+PTAKE = PICK[0][0]
+assert TAKES == [40, 80, 193] and PTAKE == 112 and PICK[0][1] == 136
+CORE = 49
+def LOCKB(n): return n * CORE + 6
+def site_of(pc):
+    "the take pc of the lock code this pc is in, if it holds a ticket"
+    for a in TAKES:
+        if a + 1 <= pc <= a + 16: return a
+    if PTAKE + 1 <= pc <= PTAKE + 24: return PTAKE
+    return None
+def lk(c):
+    return (L_(c, 'q'), L_(c, 'pk'), L_(c, 'ps')) if 111 <= c['pc'] <= 138 else \
+           (L_(c, 'eq'), L_(c, 'ek'), L_(c, 'es'))
+def spinning(c):
+    a = site_of(c['pc'])
+    return a is not None and c['pc'] <= a + 5
+def notice(c):
+    "steps for a spinner whose ticket is being served to see it"
+    a = site_of(c['pc']); o = c['pc'] - a; _, tk, sv = lk(c)
+    if o == 1: return 2
+    if o == 2: return 1 if sv == tk else 5
+    if o == 3: return 4
+    if o == 4: return 3
+    return 2 if sv == tk else 6
+def rk_sec(c):
+    "steps left in the lock section, the release included"
+    pc = c['pc']; a = site_of(pc)
+    if a != PTAKE: return a + 17 - pc
+    pp = L_(c, 'pp'); lv = 8 * max(0, 4 - pp)
+    if pc == 118: return 43
+    if pc == 119: return 42
+    if pc == 120: return 9 + lv
+    if pc == 121: return 8 + lv
+    if pc == 122: return 7 + lv
+    if pc == 123: return 6 + lv
+    if pc == 124: return 13
+    if pc == 125: return 12
+    if pc == 126: return 11
+    if pc == 127: return 11 + 8 * max(0, 3 - pp)
+    if pc == 128: return 10 + lv
+    return 137 - pc
+def rk_owner(c):
+    a = site_of(c['pc'])
+    if c['pc'] >= a + 6: return rk_sec(c)
+    return notice(c) + (43 if a == PTAKE else 11)
+def turn(s, c):
+    q, tk, _ = lk(c)
+    return gget(s['g'], ('lk_owner', q)) == tk
+def wlen(s, n, start):
+    "the length of the wake chain from `start`, pending links read off their pushers"
+    g = s['g']; x = start; out = 0
+    while x != 0:
+        out += 1
+        if out > 40: raise Bad('wake chain loops')
+        nx = gget(g, ('wnext', x))
+        if nx == PENDING:
+            ls = [k for k in range(n) if linking(s['cpu'][k], x)]
+            if len(ls) != 1: raise Bad(f'pending link of {x} has linkers {ls}')
+            nx = L_(s['cpu'][ls[0]], 'wp')
+        x = nx
+    return out
+def mu(s, n, d):
+    g = s['g']; c = s['cpu'][d]; pc = c['pc']
+    LK = LOCKB(n); nC = n * CORE
+    sp = spinning(c); tn = sp and turn(s, c)
+    nt = (notice(c) if tn else 6) if sp else 0
+    wait = 0
+    if sp and not tn:
+        q, tk, _ = lk(c); o = gget(g, ('lk_owner', q))
+        for j in range(n):
+            cj = s['cpu'][j]
+            if site_of(cj['pc']) is not None:
+                qj, tj, _ = lk(cj)
+                if qj == q and tj < tk:
+                    wait += rk_owner(cj) if tj == o else CORE
+    F = 52 + LK
+    b146 = 25 + F
+    RB = 60 + nC
+    b100 = b146 + 5 * RB + 10
+    TB = 36 + nC
+    if 171 <= pc <= 222:
+        if pc <= 193: base = 223 - pc + LK
+        elif pc <= 198: base = 24 + nt
+        else: base = 223 - pc
+    elif 146 <= pc <= 170:
+        base = 171 - pc + F
+    elif 109 <= pc <= 145:
+        lim = L_(c, 'lim'); rnd = L_(c, 'rnd')
+        if pc == 109: base = b146 + max(0, lim - rnd) * RB + 1
+        elif pc >= 140:
+            base = b146 + max(0, lim - rnd) * RB + {140: 5, 141: 4, 142: 3, 143: 4, 144: 3, 145: 2}[pc]
+        else:
+            if pc <= 112: r = 170 + nC - pc
+            elif pc <= 117: r = 51 + nt
+            elif pc <= 136: r = 8 + rk_sec(c)
+            else: r = 145 - pc
+            base = b146 + max(0, lim - rnd - 1) * RB + r
+    elif 100 <= pc <= 108:
+        base = b146 + 5 * RB + 1 + 109 - pc
+    elif 67 <= pc <= 99:
+        ell = wlen(s, n, droot(c))
+        if pc == 67: base = ell * TB + 1 + b100
+        else:
+            if pc <= 71:
+                if gget(g, ('wnext', L_(c, 'wc'))) == PENDING: r = 6
+                elif pc == 68: r = 2
+                elif pc == 70: r = 3
+                elif pc == 69: r = 4 if L_(c, 'wn') == PENDING else 1
+                else: r = 5 if L_(c, 'wn') == PENDING else 2
+                r += 29 + nC
+            elif pc <= 80: r = 21 + nC + 80 - pc
+            elif pc <= 85: r = 14 + nt
+            else: r = 100 - pc
+            base = (max(0, ell - 1) if pc <= 95 else ell) * TB + r + 1 + b100
+    else:
+        assert pc == 66
+        base = 12 * TB + 2 + b100
+    return base + wait
+def SCHED_MAX(n):
+    nC = n * CORE
+    return 12 * (36 + nC) + 2 + (25 + 52 + LOCKB(n)) + 5 * (60 + nC) + 10
+def awaited(s, n, d):
+    c = s['cpu'][d]; pc = c['pc']
+    if spinning(c) and not turn(s, c):
+        q, tk, _ = lk(c); o = gget(s['g'], ('lk_owner', q))
+        return [j for j in range(n) if site_of(s['cpu'][j]['pc']) is not None and
+                lk(s['cpu'][j])[0] == q and lk(s['cpu'][j])[1] == o]
+    if 68 <= pc <= 71 and gget(s['g'], ('wnext', L_(c, 'wc'))) == PENDING:
+        return [j for j in range(n) if linking(s['cpu'][j], L_(c, 'wc'))]
+    return [d]
+def in_sched(c): return 66 <= c['pc'] <= 222
+def live_before(s, n):
+    out = {}
+    for d in range(n):
+        c = s['cpu'][d]
+        if in_sched(c):
+            aw = awaited(s, n, d)
+            if len(aw) != 1: raise Bad(f'liveness: cpu {d} pc {c["pc"]} awaits {aw}')
+            m = mu(s, n, d)
+            if c['pc'] == 66 and m > SCHED_MAX(n):
+                raise Bad(f'liveness: cpu {d} enters with {m} > {SCHED_MAX(n)}')
+            if 104 <= c['pc'] <= 145 and L_(c, 'lim') > 5: raise Bad('liveness: lim')
+            out[d] = (m, aw[0], c['pc'])
+    return out
+def live_after(s, n, k, before):
+    for d, (m, aw, pc) in before.items():
+        c = s['cpu'][d]
+        if not in_sched(c):
+            continue
+        m2 = mu(s, n, d)
+        if m2 > m or (k == aw and m2 >= m):
+            raise Bad(f'liveness: cpu {d} at {pc} awaiting {aw}: step of {k} took {m} to {m2} (pc {c["pc"]})')
+        if k != aw and awaited(s, n, d) != [aw]:
+            raise Bad(f'liveness: cpu {d} at {pc} awaited {aw}, a step of {k} changed it')
+
 def one_run(seed, n, steps):
     rnd = random.Random(seed)
     s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {}}
@@ -515,7 +679,9 @@ def one_run(seed, n, steps):
                 # the model's value: below the bound, or 0 (the same in both programs)
                 v = v % ev(s['cpu'][k], ins[2])
             v_last[0] = v
+            before = live_before(s, n)
             exec1(s, k, v)
+            live_after(s, n, k, before)
             check(s, n)
             check_owners(s, n)
             for av in answer(s, a, k, pc, v):

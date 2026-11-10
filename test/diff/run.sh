@@ -69,6 +69,20 @@ boot_lines() {
     tr -d '\r' < "$serial" | grep '^t: '
 }
 
+# lines_of <txt> <serial file> <stdin file or ""> <qemu args...>: the
+# program's lines into <txt>; if none came, once more with twice the
+# time (a boot that did not reach init on a loaded machine).
+lines_of() {
+    txt=$1; shift
+    boot_lines "$@" > "$txt"
+    if [ ! -s "$txt" ]; then
+        rm -f "$1" "$1.in" "$1.out"
+        settle=$((settle * 2))
+        boot_lines "$@" > "$txt"
+        settle=$((settle / 2))
+    fi
+}
+
 status=0
 for p in $progs; do
     out=$(mktemp -d)
@@ -76,9 +90,12 @@ for p in $progs; do
     input=$root/user/$p.stdin
     [ -f "$input" ] || input=
     ready=$(cat "$root/user/$p.ready" 2>/dev/null || echo '^t: ready')
-    boot_lines "$out/linux.log" "$input" -kernel "$linux" -initrd "$initrd" \
-        -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet" > "$out/linux.txt"
-    boot_lines "$out/ours.log" "$input" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p" > "$out/ours.txt"
+    # loglevel=1: the reference kernel's own messages (a fault's
+    # "Code:" line) share the port and can land inside a program's
+    # line, which takes the line out of the comparison
+    lines_of "$out/linux.txt" "$out/linux.log" "$input" -kernel "$linux" -initrd "$initrd" \
+        -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet loglevel=1"
+    lines_of "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p"
     if [ ! -s "$out/linux.txt" ]; then
         echo "  linux printed nothing"
         status=1

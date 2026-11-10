@@ -67,7 +67,11 @@ Map of the source tree:
                          Sim.lean (forward simulation against an
                          abstract program with state of its own: one
                          real step answered by any number of abstract
-                         ones),
+                         ones), Progress.lean (bounded progress where
+                         a CPU waits on another: a ranking that no
+                         step raises and the awaited CPU's steps
+                         lower bounds the awaited steps, and all
+                         steps under a scheduler),
                          Tactics.lean (the step-theorem machinery)
    arch/
       INVARIANTS.md      the HAL contract every architecture meets
@@ -219,6 +223,12 @@ Map of the source tree:
                          inserted, a WAKING worker held by its
                          waker, a list or a drainer, a listed
                          thread WAKING
+      whole_live.lean    PLAN's 7e, its bounds: a pass through
+                         schedule, the drain and a ticket's tenure
+                         each take a bounded number of steps of the
+                         CPUs waited on (schedule_bounded,
+                         drain_bounded, tenure_bounded); under a
+                         scheduler, of all steps (schedule_fair)
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

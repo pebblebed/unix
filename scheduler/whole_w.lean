@@ -134,6 +134,19 @@ def Lrel (s : Sys n) (k : Fin n) (L L' : Lists n) : Prop :=
   else if (s.cpu k).pc = 95 then ∀ τ, L'.mem τ ↔ (L.mem τ ∧ τ ≠ (s.cpu k).l "wc")
   else ∀ τ, L'.mem τ ↔ L.mem τ
 
+/-- The witness after a step of CPU `k`, as a function of the state
+before: what the three instructions that move a thread do to it. -/
+def Lstep (s : Sys n) (k : Fin n) (L : Lists n) : Lists n :=
+  if (s.cpu k).pc = 61 then L.push ((s.cpu k).l "d") ((s.cpu k).l "t")
+  else if (s.cpu k).pc = 66 then L.take k (s.cpu k).id
+  else if (s.cpu k).pc = 95 then L.drop k
+  else L
+
+theorem Lstep_same {k : Fin n} {L : Lists n}
+    (hne : (s.cpu k).pc ≠ 61 ∧ (s.cpu k).pc ≠ 66 ∧ (s.cpu k).pc ≠ 95) : Lstep s k L = L := by
+  unfold Lstep
+  simp [hne.1, hne.2.1, hne.2.2]
+
 /-! ## Basic facts -/
 
 theorem droot_out {c : Cpu} (h : ¬ wreg c.pc) : droot c = 0 := by
@@ -297,10 +310,10 @@ theorem JW.mkK {L L' : Lists n} (h : JW s L) (k : Fin n) (c' : Cpu) (g' : Store)
 /-- `wnext[t] = PENDING`: the push's first store, to a thread on no
 list. -/
 theorem JW.pendStep {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 60) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' := by
+    (hp : (s.cpu k).pc = 60) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' ∧ L' = Lstep s k L := by
   obtain ⟨-, -, hnm⟩ := hf k (Or.inl hp)
   step_simp hp prog_eq with [progL]
-  refine ⟨L, ?_, by simp [Lrel, hp]⟩
+  refine ⟨L, ?_, by simp [Lrel, hp], by simp [Lstep, hp]⟩
   have hn : ∀ a, L.mem a → (s.g.set "wnext" ((s.cpu k).l "t") 65) "wnext" a = s.g "wnext" a := by
     intro a ha
     have hne : a ≠ (s.cpu k).l "t" := fun e => hnm (e ▸ ha)
@@ -332,7 +345,7 @@ theorem JW.pendStep {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v 
 /-- The push's exchange: `t` goes onto CPU `d`'s list, in front, its
 successor the old head its pusher now holds. -/
 theorem JW.xchgPushStep {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 61) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' := by
+    (hp : (s.cpu k).pc = 61) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' ∧ L' = Lstep s k L := by
   obtain ⟨ht0, ht12, hnm⟩ := hf k (Or.inr hp)
   have hpend := (h.cpu k).pend hp
   have hhead : s.g "whead" ((s.cpu k).l "d") ≤ 12 := by
@@ -358,7 +371,7 @@ theorem JW.xchgPushStep {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n)
       · exact Or.inr ⟨c, hc⟩
       · exact Or.inl ⟨(s.cpu k).l "d", by simp only [Lists.push, upd_same]; rw [e]; exact List.mem_cons_self⟩
   step_simp hp prog_eq with [progL]
-  refine ⟨L.push ((s.cpu k).l "d") ((s.cpu k).l "t"), ?_, by simp [Lrel, hp]; exact hmem'⟩
+  refine ⟨L.push ((s.cpu k).l "d") ((s.cpu k).l "t"), ?_, by simp [Lrel, hp]; exact hmem', by simp [Lstep, hp]⟩
   have hn : ∀ a, (s.g.set "whead" ((s.cpu k).l "d") ((s.cpu k).l "t")) "wnext" a = s.g "wnext" a := by
     intro a; simp [Store.set_def]
   have hl : ∀ a, L.mem a → ∀ b,
@@ -455,12 +468,12 @@ theorem JW.succ_link {L : Lists n} (h : JW s L) (k : Fin n) (hp : (s.cpu k).pc =
 
 /-- `wnext[t] = wp`: the push's link store. -/
 theorem JW.linkStep {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 62) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' := by
+    (hp : (s.cpu k).pc = 62) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' ∧ L' = Lstep s k L := by
   obtain ⟨hlk, hwp⟩ := (h.cpu k).lnk hp
   have hkl : linking (s.cpu k) ((s.cpu k).l "t") := ⟨rfl, hp⟩
   have htm := h.lnkM k _ hkl
   step_simp hp prog_eq with [progL]
-  refine ⟨L, ?_, by simp [Lrel, hp]⟩
+  refine ⟨L, ?_, by simp [Lrel, hp], by simp [Lstep, hp]⟩
   refine JW.mkK h k _ _ (fun d => ?_) (fun c _ => ?_) ?_ h.nodH h.nodD h.HH h.DD h.HD h.bnd
     (fun c hck => ?_) (WC.of_out (by simp [wreg])) (fun τ hc => ?_) (fun τ hc => ?_)
     (fun c τ _ hc => h.lnkM c τ hc)
@@ -494,7 +507,7 @@ theorem JW.linkStep {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v 
 /-- The drain's exchange: the CPU's whole list becomes its private
 chain. -/
 theorem JW.xchgDrainStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 66) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' := by
+    (hp : (s.cpu k).pc = 66) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' ∧ L' = Lstep s k L := by
   have hLD0 : L.LD k = [] := by
     have := h.chD k
     rw [droot_out (by simp [wreg, hp])] at this
@@ -515,7 +528,7 @@ theorem JW.xchgDrainStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
       · have e : c ≠ k := fun e => by rw [e, hLD0] at hc; simp at hc
         exact Or.inr ⟨c, by simp only [Lists.take, upd_ne _ _ _ _ e]; exact hc⟩
   step_simp hp prog_eq with [progL]
-  refine ⟨L.take k (s.cpu k).id, ?_, by simp [Lrel, hp]; exact hmem'⟩
+  refine ⟨L.take k (s.cpu k).id, ?_, by simp [Lrel, hp]; exact hmem', by simp [Lstep, hp]⟩
   have hn : ∀ a, (s.g.set "whead" (s.cpu k).id 0) "wnext" a = s.g "wnext" a := by
     intro a; simp [Store.set_def]
   have hl : ∀ a b,
@@ -577,7 +590,7 @@ theorem JW.xchgDrainStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
 /-- The drain leaves a thread behind: at its enqueue's state store the
 chain's root moves to the next thread. -/
 theorem JW.advanceStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 95) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' := by
+    (hp : (s.cpu k).pc = 95) : ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' ∧ L' = Lstep s k L := by
   obtain ⟨hwn, hnx⟩ := (h.cpu k).wnOK (by omega)
   have hwc0 := (h.cpu k).wcNZ (by omega)
   have hr : droot (s.cpu k) = (s.cpu k).l "wc" := by simp [droot, hp]
@@ -613,7 +626,7 @@ theorem JW.advanceStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
           · exact Or.inr ⟨c, by simp only [Lists.drop, upd_same, hLk, List.tail_cons]; exact hc⟩
         · exact Or.inr ⟨c, by simp only [Lists.drop, upd_ne _ _ _ _ e]; exact hc⟩
   step_simp hp prog_eq with [progL]
-  refine ⟨L.drop k, ?_, by simp [Lrel, hp]; exact hmem'⟩
+  refine ⟨L.drop k, ?_, by simp [Lrel, hp]; exact hmem', by simp [Lstep, hp]⟩
   have hn : ∀ a, (s.g.set "state" ((s.cpu k).l "et") 2) "wnext" a = s.g "wnext" a := by
     intro a; simp [Store.set_def]
   have hl : ∀ a b, linkTo ({ pc := 95 + 1, id := (s.cpu k).id, l := (s.cpu k).l } : Cpu) a b ↔
@@ -655,7 +668,7 @@ macro "wc_k " hp:ident : tactic =>
 
 set_option hygiene false in
 macro "w_rest " hp:ident : tactic =>
-  `(tactic| (refine ⟨L, ?_, by simp [Lrel, $hp:ident]⟩
+  `(tactic| (refine ⟨L, ?_, by simp [Lrel, $hp:ident], by simp [Lstep, $hp:ident]⟩
              refine JW.local h k _ _ _ (fun _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
                h.ctx ?_ ?_ ?_
              · (simp [droot, $hp:ident, upd_apply]) <;> omega
@@ -680,7 +693,7 @@ set_option maxHeartbeats 4000000 in
 /-- The drain: its walk, and its enqueue of each thread. -/
 theorem JW_step_D {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
     (hr : 67 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 99) :
-    ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' := by
+    ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' ∧ L' = Lstep s k L := by
   pc_cases (s.cpu k).pc : 67 .. 100 with hp
   · omega
   · by_cases hc : (s.cpu k).l "wc" = 0   -- 67
@@ -757,6 +770,7 @@ theorem tblW : allAt chkWout Woutpcs = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 theorem Woutpcs_ne : ∀ p ∈ Woutpcs, p ≠ 61 ∧ p ≠ 95 := by decide +kernel
+theorem Woutpcs_ne' : ∀ p ∈ Woutpcs, p ≠ 61 ∧ p ≠ 66 ∧ p ≠ 95 := by decide +kernel
 
 set_option maxRecDepth 100000 in
 theorem coverW : ∀ p, p < 223 →
@@ -820,15 +834,16 @@ theorem JW.ctxinitStep {L : Lists n} (h : JW s L) (k : Fin n) (v : Nat)
 
 /-- Every step keeps the wake list invariant, given callers that push
 only what is on no list; `Lrel` says what the step did to the
-witness's members. -/
-theorem JW_step {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Nat) :
-    ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' := by
+witness's members, and the witness is `Lstep`'s. -/
+theorem JW_stepL {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Nat) :
+    ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' ∧ L' = Lstep s k L := by
   by_cases hlt : (s.cpu k).pc < 223
   · rcases coverW _ hlt with hm | hp | hp | hp | hp | hp | hp | hr
     · obtain ⟨ins, hins, hchk⟩ := allAt_mem tblW hm
-      exact ⟨L, h.outStep k v hins hchk, Lrel.same (Woutpcs_ne _ hm)⟩
-    · exact ⟨L, h.ctxinitStep k v hp, Lrel.same (by omega)⟩
-    · exact ⟨L, h.switchStep k v hp, Lrel.same (by omega)⟩
+      exact ⟨L, h.outStep k v hins hchk, Lrel.same (Woutpcs_ne _ hm),
+        (Lstep_same (Woutpcs_ne' _ hm)).symm⟩
+    · exact ⟨L, h.ctxinitStep k v hp, Lrel.same (by omega), (Lstep_same (by omega)).symm⟩
+    · exact ⟨L, h.switchStep k v hp, Lrel.same (by omega), (Lstep_same (by omega)).symm⟩
     · exact h.pendStep hf k v hp
     · exact h.xchgPushStep hf k v hp
     · exact h.linkStep hf k v hp
@@ -836,7 +851,27 @@ theorem JW_step {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Na
     · exact JW_step_D h k v hr
   · have hnone : prog[(s.cpu k).pc]? = none := by
       apply List.getElem?_eq_none; rw [prog_length]; omega
-    exact ⟨L, by simp only [step, hnone]; exact h, Lrel.same (by omega)⟩
+    exact ⟨L, by simp only [step, hnone]; exact h, Lrel.same (by omega),
+      (Lstep_same (by omega)).symm⟩
+
+theorem JW_step {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Nat) :
+    ∃ L', JW (step prog s k v) L' ∧ Lrel s k L L' := by
+  obtain ⟨L', h1, h2, -⟩ := JW_stepL h hf k v
+  exact ⟨L', h1, h2⟩
+
+/-- The same, with the witness named. -/
+theorem JW_step_fn {L : Lists n} (h : JW s L) (hf : FreshW s L) (k : Fin n) (v : Nat) :
+    JW (step prog s k v) (Lstep s k L) := by
+  obtain ⟨L', h1, -, e⟩ := JW_stepL h hf k v
+  exact e ▸ h1
+
+/-- The state determines the witness: chains from a root are unique. -/
+theorem JW.unique {L L' : Lists n} (h : JW s L) (h' : JW s L') : L = L' := by
+  have hH : L.LH = L'.LH := funext fun d =>
+    Chain.unique (R := WSucc s) (fun _ _ _ h1 h2 => h.succ_fun h1 h2) (h.chH d) (h'.chH d)
+  have hD : L.LD = L'.LD := funext fun c =>
+    Chain.unique (R := WSucc s) (fun _ _ _ h1 h2 => h.succ_fun h1 h2) (h.chD c) (h'.chD c)
+  cases L; cases L'; simp_all
 
 /-- The invariant holds initially, of the empty lists. -/
 theorem JW_init : JW (init n) { LH := fun _ => [], LD := fun _ => [] } where

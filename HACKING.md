@@ -64,7 +64,8 @@ What builds what
                                 loop.lean with loop_step.lean, the
                                 proof-only 7b modules (loop_bound,
                                 fifo, whole, whole_j, whole_w,
-                                whole_r, whole_thm), and
+                                whole_r, whole_thm) and 7e's
+                                (whole_live), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3 and sleepq_inv),
                                 emits+checks wakelist.c, runqueue.c, loop.c
@@ -135,6 +136,11 @@ ones (a full rebuild on 2026-11-01, seconds):
       whole_thm, loop_bound      <8 each (the simulation: 197 of 223
                                        instructions by decide +kernel
                                        on the program text)
+    scheduler/whole_live         ~7   (the ranking: step_simp where
+                                       a CPU's own step is in schedule
+                                       or holds a ticket, about 180
+                                       cases; another CPU's step by a
+                                       table)
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/adaptive_step    14
@@ -358,6 +364,33 @@ and scheduler/runqueue.lean. The recipe:
    above it; and a closer built on `simp_all` mis-orients equations
    packed in one conjunction, so give each equation of an invariant
    its own field.
+11. A bound on how long something takes (model/Progress.lean;
+   scheduler/whole_live.lean is the worked example). The model has
+   no scheduler, so the bound is in steps of the CPU waited on:
+   say who that is at every state (`Aw`: the CPU itself, or the
+   one it spins behind, or the one whose store it polls for), and
+   give a ranking no step raises and every awaited step lowers
+   (`Ranked`); `Ranked.bound` is the theorem, `bound_above` the
+   same for a stretch of the way, and `fair_exit` turns it into a
+   bound on all steps under a scheduler once the awaited CPU is
+   shown to exist and to stay awaited until it moves (`Waits`).
+   Write the ranking as a sum: what the CPU has left by itself,
+   with each wait ahead of it budgeted at its worst, plus the wait
+   it is in; a wait behind several CPUs is a `cpuSum` compared term
+   by term (`cpuSum_mono`, `cpuSum_lt`). Check the ranking on
+   executions first (scheduler/whole_sim.py, `mu`): a wrong
+   constant fails in seconds there and in minutes here. A step of
+   the CPU itself is a `step_simp` per pc; a step of another is a
+   frame, so classify what it can touch by a table. Three traps:
+   `omega` takes a product of two variables as an atom, so keep
+   such products syntactically the same on both sides and hand it
+   the one equation that relates them (`mul_pred`) after the
+   `simp`, since `simp [*]` uses a hypothesis as a rewrite rule and
+   leaves the others unrewritten; `repeat' split` gives up on a
+   ranking's long `if` chain, so prove its bounds by `by_cases`
+   down the chain; and a nested `split` may have decided the inner
+   `if` already, so read a three-way definition through one lemma
+   per case (`Aw_lock`, `Aw_pend`, `Aw_self`).
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C
@@ -757,6 +790,17 @@ Build and boot
   everything at the drain, before the shell runs. A differential
   session is a script in the archive run by one typed line
   (user/sh.stdin, user/sh.session), never a typed transcript.
+  The same on a slower machine took `t:` lines out of t_tty's
+  comparison (2026-11-10): a program that is typed at holds its
+  results until its last input byte is read (user/t_tty.c, a fully
+  buffered stdout after "t: ready").
+- The reference kernel's own messages share the serial port too: a
+  fault's "Code:" line landed inside one of t_abi's lines. The
+  harness boots it with loglevel=1. And a boot that printed nothing
+  in DIFF_SETTLE seconds is run once more with twice the time
+  before it counts (test/diff/run.sh, `lines_of`). When the harness
+  fails, look at which side is short before looking at the kernel
+  (DIFF_KEEP=dir keeps both serial logs).
 - A program that needs a system call the kernel lacks says which:
   the dispatcher's ENOSYS arm prints the number once (sys_enosys),
   which is how busybox's `read` was found to want poll.
