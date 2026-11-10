@@ -182,6 +182,11 @@ Map of the source tree:
                          loop_gen.lean prints loop.c
       loop.c             generated: schedule and sched_finish, the
                          loop as the C; loop_prims.h
+      whole.lean         PLAN's 7b, a draft (not built by make): the
+                         loop with runqueue.lean's pick and enqueue
+                         and wakelist.lean's drain and push inlined,
+                         one program for one proof; the invariant
+                         and the step theorem are to come
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

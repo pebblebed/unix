@@ -190,8 +190,10 @@ on the way, the second: a kick for a wait that had ended could take
 its thread off the next wait, which returned 0 (nanosleep returned
 early with success); the kick now takes a thread off only if a mark
 is still set, and a wait clears the mark when it begins. Next: 7b,
-whose route is now decided (route (a), inline the real bodies; the
-decision below), the proof itself remaining as a milestone.
+whose route is decided (route (a), inline the real bodies; the
+decision below) and whose first stage is in (2026-11-10: the
+combined program, scheduler/whole.lean, a draft and not yet a
+lakefile root); its invariant and step theorem are the work in hand.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -1363,6 +1365,37 @@ needs them.
       (HACKING.md, "Memory"), loop_step.lean being the heaviest proof
       already. Until it lands the composition stands on the state
       word, as the three docstrings argue.
+      STARTED 2026-11-10, in stages. Stage 1, done: the combined
+      program, scheduler/whole.lean (229 instructions, 78 of them on
+      shared words, one switch, ENTRY = 177): loop.lean's schedule
+      and finish with runqueue.lean's pick and enqueue and
+      wakelist.lean's drain and push as those modules have them,
+      their locals renamed into the loop's namespace (Stmt.ren;
+      drain_is). FOUND on writing it: 7b is more than three bodies.
+      loop.lean's abstract drain is "any number of arrivals", each
+      the wake compare-and-swap, a prepared context and the enqueue
+      by the draining CPU, which folds a remote waker's
+      compare-and-swap and push into the drain; no step of the real
+      drain is that compare-and-swap. So the test gains what the C
+      has: an arrival here (sched.c, make_runnable_here) and a wake
+      to another CPU (the compare-and-swap, the context, then
+      wakelist_push), and the invariant's account of a WAKING thread
+      (owned by its waker, or in flight on a list, or held by a
+      drainer) is wakelist.lean's, no longer one CPU's locals.
+      Stage 2: the invariant, in files/fd.lean's and sleepq.lean's
+      form (per-CPU clauses by pc range, the frame by the words a
+      clause reads, closers by instruction kind, windows generated),
+      which runqueue.lean and loop.lean predate: the queues' chains
+      and levels with the lock sections (runqueue.lean's QOK), the
+      wake lists' chains (wakelist.lean's Lists), the contexts and
+      owners (loop.lean's CpuOK and Inv), checked by a simulator on
+      random interleavings before it is proved, as sleepq_sim.py
+      did for the sleep queues. Stage 3: the step theorem over the
+      229 pcs. Stage 4: the five theorems of loop.lean, the queues'
+      and the list's restated of the one program, the prose in
+      scheduler/INVARIANTS.md replaced, and loop.lean's, runqueue's
+      and wakelist's own proofs kept as the modules' (their C is
+      emitted from them and does not change).
   7c  Adaptive lock and turnstiles. Lock DONE 2026-10-31:
       concurrency/adaptive.lean and adaptive_step.lean, emitted as
       adaptive.c. Owner word by CAS, a waiters flag, spin while the
