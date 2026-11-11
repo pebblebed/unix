@@ -269,6 +269,10 @@ instructions, proved per critical section by step counting. The first
 instance is the run queue lock: a ranking function over the section's
 pcs that every step decreases (scheduler/runqueue.lean,
 section_bounded), giving SECTION_MAX = 26 + 10 * NPRIO model steps.
+The second is the region allocator's lock, whose sections walk a
+list: KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model steps, the run to
+the release that its invariant carries for a CPU inside a section
+(vm/kva_region_step.lean, section_bounded).
 
 Spinning is bounded. A thread spinning on a core lock acquires it
 within (number of CPUs) times CORE_MAX instructions, because the lock

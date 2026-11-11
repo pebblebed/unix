@@ -395,9 +395,25 @@ Map of the source tree:
       kva.c              generated; kva.h, kva_prims.h (the entry
                          encodings, trusted), kva_table.c (the lock and
                          the in-flight record)
-      kva_region.c       the area's region allocator: runs of pages
-                         from a sorted extent list under a core lock,
-                         trusted; kva_region.h
+      kva_region.lean    the area's region allocator, the program:
+                         runs of pages from a sorted extent list
+                         under the core lock, inlined by `call`;
+                         kva_region_list.lean the lists as chains and
+                         as intervals, kva_region_inv.lean the
+                         invariant and the three sections as
+                         sequential runs, kva_region_step.lean the
+                         step theorem and the theorems (no two
+                         outstanding runs overlap, the free extents
+                         stay merged, a freed run is free, the
+                         section bound), kva_region_tso.lean the same
+                         under x86-TSO (drf_tso);
+                         kva_region_gen.lean prints kva_region.c;
+                         kva_region_sim.py checks the invariant on
+                         random interleavings
+      kva_region.c       generated; kva_region.h, kva_region_prims.h
+                         (the record, the bad paths) and
+                         kva_region_table.c (the storage, the start),
+                         trusted
       kstack.c           kernel stacks mapped in the area from arbitrary
                          frames with a guard page below each, cached;
                          trusted; kstack.h
@@ -564,7 +580,9 @@ across CPUs are written in model/Lang.lean and proved against
 model/Sem.lean; concurrency/corelock.lean is the first, then
 threads/thread.lean, scheduler/wakelist.lean,
 scheduler/runqueue.lean, which inlines the core lock's program with
-`call` and so composes with it, and scheduler/loop.lean, the first
+`call` and so composes with it (as vm/kva_region.lean does, whose
+sections are proved as sequential runs under the lock rather than pc
+by pc), and scheduler/loop.lean, the first
 module with contexts and switches (model/Sem.lean's `Sys.ctx`), whose
 emitted C calls the other proved modules.
 time/handoff.lean is a second own-machine module like intr.lean: one

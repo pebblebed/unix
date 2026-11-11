@@ -182,7 +182,11 @@ once bound in arch/x86_64/INVARIANTS.md.
   vm         1     core  KVAREGION_MAX kvaregion  the kernel virtual
                                             area's free extents and
                                             record pool
-                                            (vm/kva_region.c); nothing
+                                            (vm/kva_region.lean; a
+                                            section is at most 30 +
+                                            7 * KVA_EXTENTS model
+                                            steps, section_bounded
+                                            there); nothing
                                             taken under it; a holder of
                                             kva may take it, never the
                                             reverse

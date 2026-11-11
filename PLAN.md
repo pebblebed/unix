@@ -62,7 +62,8 @@ record's clear `done`), so along every trace of the kernel and the
 hardware together the machine's invariant holds and the frames an
 unmap returns are in no TLB and no table (unmap_clean_c); the boot
 exercise runs the protocol through them across four CPUs; the area's
-region allocator (vm/kva_region.c, 2026-11-03) hands out the runs
+region allocator (vm/kva_region.c, 2026-11-03; emitted from
+vm/kva_region.lean and proved, 2026-11-11) hands out the runs
 those mappings go in, and kernel stacks are mapped in it from
 arbitrary frames with an unmapped guard page below each (vm/kstack.c,
 2026-11-03), an overrun double-faulting onto a per-CPU reserved stack
@@ -261,7 +262,10 @@ M2, the wake list under x86-TSO (in: the third bridge is
 model/Wait.lean, `wait_view`, and scheduler/wakelist_tso.lean has
 wakelist.lean's four theorems of the states x86-TSO reaches) and
 with it the cross-call (owed: concurrency/xcall_tso);
-V4, the region allocator emitted (vm/kva_region); P1, the thread
+V4, the region allocator emitted (in, 2026-11-11: vm/kva_region.lean
+-> kva_region.c, no two outstanding runs overlapping, the free
+extents merged, the section bounded, under SC and x86-TSO; the proof
+backlog has what is owed); P1, the thread
 lifetime theorem (threads/, over thread_alloc.c); S1, the dispatcher
 through the copy primitives and the fix-up table (syscall/dispatch
 and the user-access sites); F1, open files' and mounts' share of the
@@ -328,8 +332,11 @@ bound on the program, not on the kernel.
     shootdown (kva.lean -> kva.c); the lock
     and in-flight record (kva_table.c) and
     the entry encodings (kva_prims.h) trusted
-  Kernel virtual area region allocator       vm                  C, trusted
-    (runs of pages, kva_region.c)
+  Kernel virtual area region allocator       vm                  Lean-emitted
+    (runs of pages, kva_region.lean ->
+    kva_region.c); the storage and its start
+    (kva_region_table.c) and the bad paths
+    (kva_region_prims.h) trusted
   Kernel page tables, the direct map, the    arch/x86_64         C, trusted
     TLB primitives (mmu.c)
   Cross-calls: mailbox, counted wait         concurrency         Lean-emitted
@@ -2589,9 +2596,31 @@ program, the area's own paging-structure pages as
 pages of the model rather than one table made by the trusted
 mmu_kpte, and the TSO forms of its two orderings, the join's and
 the initiator's fence); the kernel virtual area's region allocator
-(vm/kva_region.c, trusted: no two outstanding runs overlap and a
-freed run merges with its neighbours, an extent list in frame.lean's
-style); the cross-call
+is in (2026-11-11, vm/kva_region.lean -> kva_region.c, the extent
+list and the record pool under the core lock, inlined by `call` as
+the run queue's is: no two outstanding runs overlap, `runs_disjoint`;
+with no CPU in a section the free extents are sorted runs of the
+area, no two adjacent, that no outstanding run meets,
+`extents_merged`; a run freed with a record to spare is inside one
+free extent at its release, `free_merges`; a section is at most
+KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model steps, `section_bounded`;
+four of the five bad paths dead, `bad_dead`; all from zeroed memory,
+the boot CPU donating the records and freeing the area, for any
+number of CPUs, and under x86-TSO by `drf_tso`,
+vm/kva_region_tso.lean. The invariant is not written by pc inside
+the sections: a CPU inside one carries its run to the release, a
+function of memory and its own state that no other CPU's step
+disturbs, and each section is one sequential theorem; HACKING.md,
+recipe 13. vm/kva_region_sim.py tried the invariant and found the
+bound's constant on executions first. Owed: conservation, that free
+and outstanding together are the whole area, which the live bad
+path, a free with the pool empty, breaks in the model as the panic
+does in the C, and so wants the path made dead by a bound on
+outstanding runs or the count kva_region_free_pages proved equal to
+the list's sum outside it; the count itself; and the clients,
+vm/kstack.c and the boot exercise, which are trusted C and of which
+the theorems assume that they free exactly what they were handed);
+the cross-call
 protocol is in (2026-11-10, concurrency/xcall.lean -> xcall.c: every
 counted mailbox runs the handler exactly once per request, the wait
 returns after the last run, a request is not read after its frame,

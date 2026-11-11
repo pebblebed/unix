@@ -62,6 +62,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/kva.o \
         vm/kva_table.o \
         vm/kva_region.o \
+        vm/kva_region_table.o \
         vm/kstack.o \
         vm/space.o \
         vm/space_vm.o \
@@ -113,8 +114,8 @@ time/handoff.c: FORCE
 memory_management/page_alloc/frame.c: FORCE
 	$(MAKE) -C memory_management page_alloc/frame.c check
 
-vm/kva.c vm/space_vm.c: FORCE
-	$(MAKE) -C vm kva.c space_vm.c check
+vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
+	$(MAKE) -C vm kva.c space_vm.c kva_region.c check
 
 syscall/dispatch.c: FORCE
 	$(MAKE) -C syscall dispatch.c check

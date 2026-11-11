@@ -93,9 +93,13 @@ What builds what
                                 tlb.lean, so the TLB machine is checked too)
                                 and the proof-only kva_tso.lean and
                                 space_tso.lean (named in its lake build
-                                lines), emits+checks kva.c and space_vm.c;
-                                kva_table.c, kva_region.c, kstack.c and
-                                space.c are trusted
+                                lines), and kva_region.lean (with
+                                kva_region_list, kva_region_inv,
+                                kva_region_step and the proof-only
+                                kva_region_tso), emits+checks kva.c,
+                                space_vm.c and kva_region.c;
+                                kva_table.c, kva_region_table.c, kstack.c
+                                and space.c are trusted
       syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
       files/Makefile            proves rw.lean, mem.lean (with the
                                 proof-only mem_tso.lean) and fd.lean
@@ -186,6 +190,10 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        half, with the switch steps and
                                        the create and destroy)
     vm/tlb                       <1   (abstract machine, no decide)
+    vm/kva_region_list, _inv,
+      _step                     <10 each (the sections run by simp to
+                                       an explicit memory; 59 pcs
+                                       outside them by a macro each)
     vm/space_tso                 <5   (the TSO discipline over 379
                                        instructions by decide +kernel;
                                        the footprint's facts come
@@ -285,7 +293,8 @@ The shape of a proved module
 ----------------------------
 
 Two kinds exist (and, for code an interrupt can interleave with on
-its own CPU, recipe 12).
+its own CPU, recipe 12; for sequential code under one lock, recipe
+13).
 
 Single-CPU, own machine: arch/x86_64/hal/intr.lean. A small machine
 (the interrupt flag, pending, the STI shadow), a bool-only language,
@@ -450,6 +459,36 @@ and scheduler/runqueue.lean. The recipe:
    `decide +kernel`) and never leaving it. Masking is a `prim` in
    the program and a set of pcs in the discipline; say in the
    docstring that the two agree.
+
+13. Sequential code under one lock (vm/kva_region_inv.lean and
+   kva_region_step.lean are the worked example). Where every word a
+   structure is made of is written only inside one lock's sections,
+   and the sections hold no choice, do not write the invariant by pc
+   inside them. Say instead what holds outside (`Stable`), and of a
+   CPU inside: run alone from here by the section's own instructions
+   it reaches the release in at most m steps and `Stable` holds
+   there (`Wp m g c post`, a function of memory and that CPU). Three
+   generic lemmas carry it: a step of the CPU is the run's first
+   (`exec1_step`); the run reads and writes only the structure's
+   words, so another CPU's step, which cannot write them, leaves it
+   standing (`Wp.congr`); and the lock's two locals are not assigned
+   (`exec1_frame`). What is left is one sequential theorem per
+   section, from `Stable` at its entry: straight-line parts by one
+   `simp` that runs the instructions to an explicit memory
+   (`run_simp`, with the branch facts as simp arguments), loops by
+   induction on the list from the cursor (`alloc_walk`), and one
+   lemma about the data structure per outcome, stated on exactly the
+   nested `Store.set` the run produces. The section bound is the m.
+   Clients' state that the structure's invariant reads (who holds
+   what) goes in a `view` of each CPU that no step outside a section
+   changes, so nothing about another CPU needs re-proving when one
+   moves. Traps: a branch fact that is a conjunction's negation must
+   be given to `simp` as `(a ∧ b) = False` in simp's own normal form
+   of the condition, or as its atoms; `rintro ⟨rfl, ...⟩` keeps the
+   newer name; `omega` over multiples of 4096 needs
+   `set_option maxRecDepth 20000`, and fails outright on a pair's
+   projections left under many disjunctions, which is the same
+   limit.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

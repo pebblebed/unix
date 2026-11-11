@@ -1,79 +1,70 @@
-/* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The kernel virtual area's region allocator; vm/kva_region.h.
- *
- * The free extents are a singly linked list in address order, no two
- * adjacent or overlapping: a free merges with its neighbours, so the
- * list is the coarsest partition of the free part of the area. An
- * allocation takes the first extent that fits, from its low end, and
- * drops the extent when it is used up. Records come from a static pool
- * through their own free list. The list, the pool and the count are
- * under kva_region_lock (class kvaregion, concurrency/LOCKORDER). */
-#include <stdbool.h>
-#include <stddef.h>
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from vm/kva_region.lean by `lake build kva_region_gen`.
+ * Do not edit. The Lean files hold the region allocator's program
+ * (kva_region.lean), the proofs that no two outstanding runs overlap,
+ * that the free extents stay sorted with no two adjacent, that a
+ * freed run ends inside one of them, and that every lock section is
+ * bounded (kva_region_list, _inv, _step; under x86-TSO, _tso), and
+ * the printer that produced this text. The lock calls are
+ * concurrency/corelock.c inlined in the proofs; see `call` in
+ * model/Lang.lean. The storage, kva_region_init and the bad paths
+ * are trusted: kva_region_table.c, kva_region_prims.h.
+ */
+#include <stdint.h>
 #include "vm/kva_region.h"
-#include "arch/x86_64/boot/layout.h"
-#include "arch/x86_64/hal/page.h"
+#include "vm/kva_region_prims.h"
 #include "concurrency/corelock.h"
-#include "lib/panic.h"
 
-struct extent {
-    struct extent *next;           /* the next free extent by address */
-    uintptr_t base;
-    uint64_t npages;
-};
-
-static struct corelock kva_region_lock = CORELOCK_INIT;
-static struct extent pool[KVA_EXTENTS];
-static struct extent *pool_free;   /* unused records, through next */
-static struct extent *free_head;   /* the free extents, lowest first */
-uint64_t kva_region_free_pages;
-
-static struct extent *record_take(void)
-{
-    struct extent *e = pool_free;
-    if (e == NULL)
-        panic("kva_region: out of extent records (KVA_EXTENTS)");
-    pool_free = e->next;
-    return e;
-}
-
-static void record_put(struct extent *e)
-{
-    e->next = pool_free;
-    pool_free = e;
-}
-
-void kva_region_init(void)
-{
-    for (uint64_t i = 0; i < KVA_EXTENTS; i++)
-        record_put(&pool[i]);
-    struct extent *all = record_take();
-    all->base = KVA_BASE;
-    all->npages = KVA_SIZE >> PAGE_SHIFT;
-    all->next = NULL;
-    free_head = all;
-    kva_region_free_pages = all->npages;
-}
+uintptr_t kva_alloc(uint64_t npages);
+void kva_free(uintptr_t va, uint64_t npages);
+void kva_region_donate(struct extent *e);
 
 uintptr_t kva_alloc(uint64_t npages)
 {
-    if (npages == 0)
-        panic("kva_alloc: zero pages");
-    uintptr_t va = 0;
+    uintptr_t va;
+    struct extent *prev;
+    struct extent *hit;
+    struct extent *e;
+    uint64_t en;
+    struct extent *nx;
+    struct extent *pf;
+    uint64_t fp;
+    if (npages == 0) {
+        kva_alloc_bad();
+    }
     corelock_acquire(&kva_region_lock);
-    struct extent **link = &free_head;
-    for (struct extent *e = free_head; e != NULL; link = &e->next, e = e->next) {
-        if (e->npages < npages)
-            continue;
-        va = e->base;
-        e->base += npages << PAGE_SHIFT;
-        e->npages -= npages;
-        if (e->npages == 0) {
-            *link = e->next;
-            record_put(e);
+    va = 0;
+    prev = EXTENT_NONE;
+    hit = EXTENT_NONE;
+    e = kva_region_head;
+    while (e != EXTENT_NONE) {
+        en = e->npages;
+        if (en < npages) {
+            prev = e;
+            e = e->next;
+        } else {
+            hit = e;
+            e = EXTENT_NONE;
         }
-        kva_region_free_pages -= npages;
-        break;
+    }
+    if (hit != EXTENT_NONE) {
+        va = hit->base;
+        if (en == npages) {
+            nx = hit->next;
+            if (prev == EXTENT_NONE) {
+                kva_region_head = nx;
+            } else {
+                prev->next = nx;
+            }
+            pf = kva_region_pool;
+            hit->next = pf;
+            kva_region_pool = hit;
+        } else {
+            hit->base = va + npages * PAGE_SIZE;
+            hit->npages = en - npages;
+        }
+        fp = kva_region_free_pages;
+        kva_region_free_pages = fp - npages;
     }
     corelock_release(&kva_region_lock);
     return va;
@@ -81,40 +72,108 @@ uintptr_t kva_alloc(uint64_t npages)
 
 void kva_free(uintptr_t va, uint64_t npages)
 {
-    uintptr_t end = va + (npages << PAGE_SHIFT);
-    if (npages == 0 || (va & (PAGE_SIZE - 1)) != 0 || va < KVA_BASE || end > KVA_BASE + KVA_SIZE || end < va)
-        panic("kva_free: %lx + %lu pages is not a run of the area", va, npages);
+    uint64_t len;
+    uint64_t off;
+    uint64_t room;
+    uintptr_t end;
+    struct extent *prev;
+    struct extent *nx;
+    struct extent *e;
+    uintptr_t eb;
+    uintptr_t pe;
+    uintptr_t pb;
+    uint64_t pn;
+    uintptr_t nb;
+    uint64_t nn;
+    struct extent *nxn;
+    struct extent *pf;
+    uint64_t fp;
+    if (npages == 0 || KVA_PAGES < npages || va < KVA_BASE || (va) % (PAGE_SIZE) != 0) {
+        kva_free_bad_run(va, npages);
+    }
+    len = npages * PAGE_SIZE;
+    off = va - KVA_BASE;
+    room = KVA_SIZE - len;
+    if (room < off) {
+        kva_free_bad_run(va, npages);
+    }
+    end = va + len;
     corelock_acquire(&kva_region_lock);
-    /* Find the neighbours: prev is the last free extent below va. */
-    struct extent *prev = NULL, *next = free_head;
-    while (next != NULL && next->base < va) {
-        prev = next;
-        next = next->next;
+    prev = EXTENT_NONE;
+    nx = EXTENT_NONE;
+    e = kva_region_head;
+    while (e != EXTENT_NONE) {
+        eb = e->base;
+        if (eb < va) {
+            prev = e;
+            e = e->next;
+        } else {
+            nx = e;
+            e = EXTENT_NONE;
+        }
     }
-    if ((prev != NULL && prev->base + (prev->npages << PAGE_SHIFT) > va) ||
-        (next != NULL && next->base < end))
-        panic("kva_free: %lx + %lu pages overlaps a free extent", va, npages);
-    bool join_prev = prev != NULL && prev->base + (prev->npages << PAGE_SHIFT) == va;
-    bool join_next = next != NULL && next->base == end;
-    if (join_prev && join_next) {
-        prev->npages += npages + next->npages;
-        prev->next = next->next;
-        record_put(next);
-    } else if (join_prev) {
-        prev->npages += npages;
-    } else if (join_next) {
-        next->base = va;
-        next->npages += npages;
+    pe = 0;
+    if (prev != EXTENT_NONE) {
+        pb = prev->base;
+        pn = prev->npages;
+        pe = pb + pn * PAGE_SIZE;
+        if (va < pe) {
+            kva_free_bad_below(va, npages);
+        }
+    }
+    nb = 0;
+    if (nx != EXTENT_NONE) {
+        nb = nx->base;
+        if (nb < end) {
+            kva_free_bad_above(va, npages);
+        }
+    }
+    if (prev != EXTENT_NONE && pe == va) {
+        if (nx != EXTENT_NONE && nb == end) {
+            nn = nx->npages;
+            nxn = nx->next;
+            prev->npages = pn + npages + nn;
+            prev->next = nxn;
+            pf = kva_region_pool;
+            nx->next = pf;
+            kva_region_pool = nx;
+        } else {
+            prev->npages = pn + npages;
+        }
     } else {
-        struct extent *e = record_take();
-        e->base = va;
-        e->npages = npages;
-        e->next = next;
-        if (prev != NULL)
-            prev->next = e;
-        else
-            free_head = e;
+        if (nx != EXTENT_NONE && nb == end) {
+            nn = nx->npages;
+            nx->base = va;
+            nx->npages = nn + npages;
+        } else {
+            e = kva_region_pool;
+            if (e == EXTENT_NONE) {
+                kva_region_bad_pool();
+            } else {
+                pf = e->next;
+                kva_region_pool = pf;
+                e->base = va;
+                e->npages = npages;
+                e->next = nx;
+                if (prev == EXTENT_NONE) {
+                    kva_region_head = e;
+                } else {
+                    prev->next = e;
+                }
+            }
+        }
     }
-    kva_region_free_pages += npages;
+    fp = kva_region_free_pages;
+    kva_region_free_pages = fp + npages;
+    corelock_release(&kva_region_lock);
+}
+
+void kva_region_donate(struct extent *e)
+{
+    struct extent *pf;
+    corelock_acquire(&kva_region_lock);
+    pf = kva_region_pool;
+    e->next = pf;
+    kva_region_pool = e;
     corelock_release(&kva_region_lock);
 }

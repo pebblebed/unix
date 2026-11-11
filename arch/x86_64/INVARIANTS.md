@@ -5,7 +5,9 @@ chosen it is recorded here, with how it was obtained.
 
   INTR_OFF_MAX   unbound
   CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
-                 model steps for the rq lock class
+                 model steps for the rq lock class and
+                 KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
+                 kvaregion class (vm/kva_region_step.lean)
                  (concurrency/LOCKORDER); in the scheduler loop's own
                  program a tenure of that
                  lock, the spin's exit included, is at most CORE = 49
@@ -424,6 +426,28 @@ establishes is taken as an axiom by everything that runs after it.
     link the emitted code writes, `f->vnext`, is struct frame's word
     for the vm layer, unused by the allocator while vm holds the
     frame.
+  vm/kva_region_prims.h and vm/kva_region_table.c, the trusted parts
+    of the region allocator whose protocol is the emitted
+    vm/kva_region.c. A record is a `struct extent` of the static pool
+    kva_extent_pool, named in the model by a number from 1 to
+    KVA_EXTENTS and in the C by its address, EXTENT_NONE the model's
+    0. The constants the proofs read by value (PAGE_SIZE, KVA_BASE,
+    KVA_SIZE, KVA_PAGES, KVA_EXTENTS) are asserted there against
+    their headers. The lock, the two list heads and the count are
+    zero until kva_region_init, which is the model's boot CPU: it
+    donates each record of the pool once (kva_region_donate, emitted)
+    and then frees the whole area as its first run, on the boot CPU
+    after mmu_init_boot and before any caller of kva_alloc. The five
+    bad paths (kva_alloc_bad, kva_free_bad_run, kva_free_bad_below,
+    kva_free_bad_above, kva_region_bad_pool) do not return; the model
+    proves the first four dead for callers that ask for at least a
+    page and free exactly the runs they were handed, and lets the
+    fifth, a free with the pool empty, fall through. The emitted
+    accesses to the lists, the records and the count are plain
+    assignments under kva_region_lock. Addresses and counts are
+    64-bit in the C and natural numbers in the model: the area ends
+    below 2^64 and the subtractions the lists depend on are of a
+    smaller from a larger (kva_region.lean, "Assumptions").
   The cross-call's glue, around concurrency/xcall.c (generated from
     xcall.lean, proved there and in xcall_irq.lean). hal/apic.c's two
     vectors: VECTOR_XCALL (0xF0, priority class 15, above every device

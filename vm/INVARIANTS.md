@@ -7,6 +7,8 @@ definitions below; space.h, the root and CPU set of a space as the
 HAL keeps them; and kva.lean, the first emitted vm code: kva_map and
 the batched kva_unmap_run on the kernel virtual area (kva.c), proved a
 step-for-step refinement of the model (the "Kernel virtual area"
+guarantee); and kva_region.lean, the area's region allocator
+(kva_region.c), proved over its own lists (the "Region allocator"
 guarantee). The
 HAL primitives relied on are arch/x86_64/hal/mmu.c, and the
 cross-call is concurrency/xcall.c, emitted from xcall.lean; the
@@ -166,6 +168,12 @@ context takes adaptive locks uncontended (concurrency/INVARIANTS.md,
 "Who holds what"): kstack_init maps the first stacks this way, as
 thread_cache_init makes the first thread records.
 
+On the core lock (concurrency/corelock.lean): kva_region.lean inlines
+its program with `call` and re-proves its tickets for the instance
+kva_region_lock, as scheduler/runqueue.lean does; and on
+arch/x86_64/INVARIANTS.md, "vm/kva_region_prims.h", for the storage,
+its start and the bad paths.
+
 On the HAL's area primitives (arch/x86_64/INVARIANTS.md, "hal/mmu.c",
 "vm/kva_prims.h"): mmu_kpte(va) returns the leaf entry of page va,
 making the tables above it, which are never freed; kva_word and
@@ -287,19 +295,44 @@ the allocator is in no TLB and no table, and returns the run. A stack is never h
 and its address is never translated to a physical one. The cache is
 filled at boot with KSTACK_BOOT stacks, before any creator exists.
 
-Region allocator (kva_region.c, trusted). The area is partitioned at
-every instant into the free extents, a list in address order of
-disjoint, non-adjacent runs, and the outstanding runs, those handed
-out by kva_alloc and not yet returned. kva_alloc returns the lowest
-run of the asked size that is free, so no two outstanding runs
-overlap; kva_free takes back exactly an outstanding run (a run that
-meets a free extent panics) and merges it with its neighbours, so the
-free extents stay non-adjacent and every page of the area is in
-exactly one of free, outstanding. Records are a static pool of
-KVA_EXTENTS; a free that needs one more than the pool has panics,
-the fragmentation bound the MVP accepts. The allocator holds and
-touches addresses only: its caller maps and unmaps. Under the core
-lock kvaregion, so it never blocks and may be called from idle.
+Region allocator (kva_region.lean -> kva_region.c, emitted; the
+storage and kva_region_init are kva_region_table.c and the bad paths
+kva_region_prims.h, trusted). The free extents are a chain of
+records from kva_region_head in address order; the outstanding runs
+are those kva_alloc has handed out and kva_free has not taken back.
+Proved of any number of CPUs allocating and freeing under every
+interleaving, from zeroed memory, the boot CPU donating the records
+and freeing the whole area as its first run (kva_region_step.lean;
+under x86-TSO, kva_region_tso.lean, by drf_tso):
+
+  no two outstanding runs overlap (`runs_disjoint`), and each is a
+    page-aligned run of the area of at least a page (`run_in_area`);
+  whenever no CPU is inside a section, the free extents are runs of
+    the area in address order, each ending strictly below the next,
+    so no two overlap and no two are adjacent, at most KVA_EXTENTS
+    of them, and no outstanding run meets one (`extents_merged`);
+  a run freed while the pool has a record is inside one free extent
+    when its kva_free reaches the release (`free_merges`); with the
+    clause above, that is the merge with its neighbours;
+  no two CPUs are inside a section (`lock_exclusive`), and a section
+    is at most KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model steps,
+    seven for each extent a walk passes (`section_bounded`).
+
+kva_alloc is first fit by address. kva_free takes back exactly an
+outstanding run: its checks of the argument and of the two
+neighbours panic, on paths the proof shows dead for callers that ask
+for at least a page and return exactly what they were handed
+(`bad_dead`). Records are a static pool of KVA_EXTENTS; a free that
+needs one more than the pool has panics, the fragmentation bound the
+MVP accepts. That path is live in the model, which lets it fall
+through with the run in neither the list nor anyone's hands. So what
+is not proved: that the free extents and the outstanding runs
+together are the whole area (pages are conserved except across that
+path, and the proof does not say so), and anything of
+kva_region_free_pages, the count the boot harness reads. The
+allocator holds and touches addresses only: its caller maps and
+unmaps. Under the core lock kvaregion, so it never blocks and may be
+called from idle.
 
 Address spaces (space.c, trusted; PLAN.md, item 9, stages A and
 C). Spaces exist or not: tlb.lean's `live`. space_create returns a
@@ -440,6 +473,5 @@ subtree, which is what the model says, but mmu_upte's lazy creation
 is not a `map` of each), the walker's reads of `pte` and `prm` as
 part of the TSO machine (the two orderings relied on above, the
 join's and the initiator's fence, in their TSO forms; `drf_tso` and
-`drf_tso_foot` cover the program's words, not the walker's), and the
-region allocator proved rather than trusted, an extent list in the
-style of frame.lean (PLAN.md, proof backlog).
+`drf_tso_foot` cover the program's words, not the walker's), and of
+the region allocator, that pages are conserved (above).
