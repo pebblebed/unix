@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import time.callout
+import time.callout_list
 
 /-!
 # time/callout_inv.lean
@@ -168,5 +169,164 @@ theorem LockInv.serve (h : LockInv s) (k : Fin n) (c' : Cpu) (q : Nat)
     · subst hck'; simp only [upd_same] at hc2; exact absurd hc2 hnh
     · simp only [upd_ne _ _ _ _ hck, upd_ne _ _ _ _ hck'] at hc1 hc2 hq ⊢
       exact l3 c c'' hne hc1 hc2 hq
+
+/-! ## The roles -/
+
+/-- The links. -/
+def Nxt (g : Store) (a b : Nat) : Prop := g "cnext" a = b
+
+theorem Nxt_functional {g : Store} {a b b' : Nat} (h1 : Nxt g a b) (h2 : Nxt g a b') : b = b' :=
+  h1.symm.trans h2
+
+/-- The timer thread has unlinked `x` and not yet released its lock:
+before the disarm (41), at the function (42), after it (43). -/
+def popped (c : Cpu) (x : Nat) : Prop := c.l "rc" = x ∧ 41 ≤ c.pc ∧ c.pc ≤ 43
+
+/-- Acting for `x`'s owner in `callout_set`. -/
+def setting (c : Cpu) (x : Nat) : Prop :=
+  c.l "co" = x ∧ ((c.pc = 54 ∧ c.l "o" = 0) ∨ (55 ≤ c.pc ∧ c.pc ≤ 95))
+
+/-- Acting for `x`'s owner in `callout_cancel`. -/
+def cancelling (c : Cpu) (x : Nat) : Prop :=
+  c.l "co" = x ∧ ((c.pc = 99 ∧ c.l "o" = 1) ∨ (100 ≤ c.pc ∧ c.pc ≤ 133))
+
+def acting (c : Cpu) (x : Nat) : Prop := setting c x ∨ cancelling c x
+
+/-- `x` is armed and off its list, for the length of a window inside a
+lock section: the timer thread between its unlink and its disarm, the
+cancel between its, the set between its arming store and its link. -/
+def offWin (c : Cpu) (x : Nat) : Prop :=
+  (c.pc = 41 ∧ c.l "rc" = x) ∨ ((c.pc = 120 ∨ c.pc = 122) ∧ c.l "co" = x) ∨
+  (((76 ≤ c.pc ∧ c.pc ≤ 89) ∨ c.pc = 91) ∧ c.l "co" = x)
+
+/-- The cancel is past its walk with the callout disarmed. -/
+def cancelDone (c : Cpu) : Prop :=
+  (123 ≤ c.pc ∧ c.pc ≤ 125) ∨ (130 ≤ c.pc ∧ c.pc ≤ 133) ∨
+  ((c.pc = 115 ∨ c.pc = 128 ∨ c.pc = 129) ∧ c.l "go" = 0)
+
+/-- The walk of a list `L` stands at `cu` with `pv` behind it: the
+part passed and the part ahead. -/
+def Walk (L : List Nat) (pv cu : Nat) (A B : List Nat) : Prop :=
+  L = A ++ B ∧ pv = last0 A ∧ cu = head0 B
+
+/-! ## One CPU's facts, by pc -/
+
+structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
+  me : ((19 ≤ c.pc ∧ c.pc ≤ 48) ∨ (57 ≤ c.pc ∧ c.pc ≤ 94)) → c.l "me" = c.id
+  co : (52 ≤ c.pc ∧ c.pc ≤ 134) → 1 ≤ c.l "co" ∧ c.l "co" ≤ NCO
+  /-- `callout_set` never finds its callout armed. -/
+  dead : c.pc ≠ 67 ∧ c.pc ≠ 68
+  pcMax : c.pc ≤ 135
+  -- the timer thread's pass
+  rcHead : (30 ≤ c.pc ∧ c.pc ≤ 40) → c.l "rc" = g "chead" c.id
+  rcNZ : (c.pc = 32 ∨ c.pc = 33 ∨ c.pc = 34 ∨ c.pc = 36 ∨ c.pc = 39 ∨ c.pc = 40 ∨
+          ((c.pc = 37 ∨ c.pc = 38) ∧ c.l "due" = 1)) → c.l "rc" ≠ 0
+  due01 : (31 ≤ c.pc ∧ c.pc ≤ 38) → c.l "due" = 0 ∨ c.l "due" = 1
+  due0 : (c.pc = 31 ∨ c.pc = 32 ∨ c.pc = 33 ∨ c.pc = 34 ∨ c.pc = 35 ∨ c.pc = 36) → c.l "due" = 0
+  rd : (c.pc = 33 ∨ c.pc = 34) → c.l "rd" = g "dl" (c.l "rc")
+  now : c.pc = 34 → c.l "now" = g "ticks" c.id
+  isDue : (c.pc = 36 ∨ c.pc = 39 ∨ c.pc = 40 ∨ c.pc = 41 ∨ c.pc = 42 ∨ c.pc = 43 ∨
+           ((c.pc = 37 ∨ c.pc = 38) ∧ c.l "due" = 1)) → g "dl" (c.l "rc") ≤ g "ticks" c.id
+  nx : c.pc = 40 → c.l "nx" = g "cnext" (c.l "rc")
+  pop : (41 ≤ c.pc ∧ c.pc ≤ 43) → (∀ q, c.l "rc" ∉ Q q) ∧ g "ccpu" (c.l "rc") = c.id ∧
+          (c.pc = 41 → g "armed" (c.l "rc") = 1) ∧ (c.pc ≠ 41 → g "armed" (c.l "rc") = 0)
+  -- callout_set
+  sA : c.pc = 66 → c.l "a" = g "armed" (c.l "co")
+  sNow : c.pc = 70 → c.l "now" = g "ticks" c.id
+  sDl : (72 ≤ c.pc ∧ c.pc ≤ 91) → g "dl" (c.l "co") = c.l "d"
+  sOff : ((76 ≤ c.pc ∧ c.pc ≤ 89) ∨ c.pc = 91) →
+           g "armed" (c.l "co") = 1 ∧ g "ccpu" (c.l "co") = c.id ∧ ∀ q, c.l "co" ∉ Q q
+  sPv0 : c.pc = 77 → c.l "pv" = 0
+  sGo : (79 ≤ c.pc ∧ c.pc ≤ 86) → c.l "go" = 0 ∨ c.l "go" = 1
+  sWalk : ((78 ≤ c.pc ∧ c.pc ≤ 84) ∨ (86 ≤ c.pc ∧ c.pc ≤ 89) ∨ c.pc = 91) →
+            ∃ A B, Walk (Q c.id) (c.l "pv") (c.l "cu") A B ∧ (∀ a ∈ A, g "dl" a ≤ c.l "d") ∧
+              ((c.pc = 82 ∨ c.pc = 83 ∨ (c.pc = 79 ∧ c.l "go" = 0) ∨ (87 ≤ c.pc ∧ B ≠ [])) →
+                B ≠ [] ∧ c.l "d" < g "dl" (head0 B))
+  sWalk85 : c.pc = 85 → c.l "cu" = c.l "pv" ∧
+            ∃ A B, Q c.id = A ++ B ∧ A ≠ [] ∧ c.l "pv" = last0 A ∧ (∀ a ∈ A, g "dl" a ≤ c.l "d")
+  sCuNZ : (c.pc = 80 ∨ c.pc = 81 ∨ c.pc = 82 ∨ c.pc = 84) → c.l "cu" ≠ 0
+  sGo1 : (c.pc = 80 ∨ c.pc = 81 ∨ c.pc = 84 ∨ c.pc = 85 ∨ c.pc = 86) → c.l "go" = 1
+  sCd : c.pc = 81 → c.l "cd" = g "dl" (c.l "cu")
+  sLe : c.pc = 84 → g "dl" (c.l "cu") ≤ c.l "d"
+  sLink : (c.pc = 88 ∨ c.pc = 89 ∨ c.pc = 91) → g "cnext" (c.l "co") = c.l "cu"
+  sPvH : c.pc = 89 → c.l "pv" = 0
+  sPvM : c.pc = 91 → c.l "pv" ≠ 0
+  sOn : (c.pc = 90 ∨ c.pc = 92) → c.l "co" ∈ Q c.id
+  -- callout_cancel
+  cCc : (102 ≤ c.pc ∧ c.pc ≤ 133) → c.l "cc" = g "ccpu" (c.l "co")
+  cA : c.pc = 111 → c.l "a" = g "armed" (c.l "co")
+  cArmed : ((112 ≤ c.pc ∧ c.pc ≤ 122) ∨ c.pc = 126 ∨ c.pc = 127 ∨ c.pc = 128) →
+             ¬ cancelDone c → g "armed" (c.l "co") = 1
+  cGo : (115 ≤ c.pc ∧ c.pc ≤ 129) → c.l "go" = 0 ∨ c.l "go" = 1
+  cWalk : ((114 ≤ c.pc ∧ c.pc ≤ 119) ∨ c.pc = 121 ∨ c.pc = 126 ∨ c.pc = 128) → ¬ cancelDone c →
+            ∃ A B, Walk (Q (c.l "cc")) (c.l "pv") (c.l "cu") A B ∧ c.l "co" ∉ A
+  cWalk127 : c.pc = 127 → c.l "cu" = c.l "pv" ∧ c.l "cu" ≠ c.l "co" ∧
+             ∃ A B, Q (c.l "cc") = A ++ B ∧ A ≠ [] ∧ c.l "pv" = last0 A ∧ c.l "co" ∉ A
+  cPv0 : c.pc = 113 → c.l "pv" = 0
+  cCuNZ : (c.pc = 116 ∨ c.pc = 117 ∨ c.pc = 126) → c.l "cu" ≠ 0 ∧ c.l "go" = 1
+  cFound : (c.pc = 117 ∨ c.pc = 118 ∨ c.pc = 119 ∨ c.pc = 121) → c.l "cu" = c.l "co"
+  cNe : c.pc = 126 → c.l "cu" ≠ c.l "co"
+  cNx : (c.pc = 118 ∨ c.pc = 119 ∨ c.pc = 121) → c.l "nx" = g "cnext" (c.l "co")
+  cPvH : c.pc = 119 → c.l "pv" = 0
+  cPvM : c.pc = 121 → c.l "pv" ≠ 0
+  cOff : (c.pc = 120 ∨ c.pc = 122) → ∀ q, c.l "co" ∉ Q q
+  cEnd : c.pc = 129 → c.l "go" = 0
+
+/-! ## The invariant -/
+
+structure Inv (s : Sys n) (Q : Nat → List Nat) : Prop where
+  ids : ∀ c, (s.cpu c).id = c.val
+  lock : LockInv s
+  cpu : ∀ c, CpuOK s.g Q (s.cpu c)
+  /-- Each CPU's list is the chain from its head, at every instant. -/
+  chain : ∀ c, Chain (Nxt s.g) (s.g "chead" c) (Q c)
+  nodup : ∀ c, (Q c).Nodup
+  sorted : ∀ c, SortedBy (s.g "dl") (Q c)
+  /-- A listed callout is armed and names its list's CPU. -/
+  mem : ∀ c x, x ∈ Q c → s.g "armed" x = 1 ∧ s.g "ccpu" x = c
+  /-- An armed callout is on the list its cpu word names, or in a
+  lock holder's window. -/
+  armedOn : ∀ x, s.g "armed" x = 1 → x ∈ Q (s.g "ccpu" x) ∨ ∃ k, offWin (s.cpu k) x
+  armed01 : ∀ x, s.g "armed" x = 0 ∨ s.g "armed" x = 1
+  /-- The owner's claim. -/
+  claim : ∀ x, s.g "cown" x = 2 ↔ ∃ k, acting (s.cpu k) x
+  claimU : ∀ k k' x, acting (s.cpu k) x → acting (s.cpu k') x → k = k'
+  cown : ∀ x, s.g "cown" x = 0 ∨ s.g "cown" x = 1 ∨ s.g "cown" x = 2
+  /-- A callout its owner knows unarmed is unarmed, and nobody is
+  running it. -/
+  free : ∀ x, s.g "cown" x = 0 → s.g "armed" x = 0 ∧ ∀ k, ¬ popped (s.cpu k) x
+  setFresh : ∀ k x, setting (s.cpu k) x → (s.cpu k).pc ≤ 75 →
+    s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x
+  /-- The cancel's synchrony: past its walk the callout is disarmed
+  and no timer thread has it. -/
+  cancDone : ∀ k x, cancelling (s.cpu k) x → cancelDone (s.cpu k) →
+    s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x
+
+theorem lock_init : LockInv (init n) := by
+  refine ⟨fun q => Nat.le_refl _, fun c => ?_, fun c c' _ hc => ?_⟩
+  · refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> simp [holding, freshSv, inCrit, init] at h
+  · simp [holding, init] at hc
+
+theorem inv_init : Inv (init n) (fun _ => []) where
+  ids := fun _ => rfl
+  lock := lock_init
+  cpu := fun c => by
+    constructor <;> first | (intro h; simp [init] at h) | simp [init]
+  chain := fun _ => Chain.nil
+  nodup := fun _ => List.nodup_nil
+  sorted := fun _ => List.Pairwise.nil
+  mem := fun _ _ h => by simp at h
+  armedOn := fun x h => by simp [init] at h
+  armed01 := fun _ => Or.inl rfl
+  claim := fun x => by
+    constructor
+    · intro h; simp [init] at h
+    · rintro ⟨k, h | h⟩ <;> simp [setting, cancelling, init] at h
+  claimU := fun k k' x h _ => by
+    rcases h with h | h <;> simp [setting, cancelling, init] at h
+  cown := fun _ => Or.inl rfl
+  free := fun x _ => ⟨rfl, fun k h => by simp [popped, init] at h⟩
+  setFresh := fun k x h _ => by simp [setting, init] at h
+  cancDone := fun k x h _ => by simp [cancelling, init] at h
 
 end Time.Callout

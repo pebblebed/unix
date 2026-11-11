@@ -323,6 +323,12 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        from the SC invariant)
     everything else together    <15
 
+The cloud containers of 2026-11-11 (four cores, 16 GB) ran Lean at
+about a third of this table's speed: scheduler/loop_step took 962 s
+before its split, vm/space about twenty minutes at a 4.6 GB peak, a
+full `make` from nothing over two hours. Plan a gate by those numbers
+there, not these.
+
 Rules that follow:
 
 - No warning that is free to fix survives. A build's warnings are
