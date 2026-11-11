@@ -683,7 +683,33 @@ wakeups, with the turnstile call-refined to membership and a count)
 and concurrency/turnstile.lean (the structure under the chain lock),
 both emitted.
 
-Lending. PROPOSED (2026-11-11, row B1; OPEN until the owner says):
+Lending. DECIDED (2026-11-11): priority lending follows the Solaris
+turnstile (illumos, usr/src/uts/common/os/turnstile.c, "Big Theory
+Statement for turnstiles") in semantics and, where this project's
+rules allow, in implementation. Of the four choices the proposal
+below leaves open: (a) is Solaris's record, not the counters. A
+thread carries the list of turnstiles it inherits from (`t_prioinv`),
+each turnstile its inheritor and the level it lends (`ts_inheritor`,
+`ts_epri`), under a per-thread lock (`t_pi_lock`), which is a new
+core class here; a release unlinks its turnstile and takes the
+maximum of the rest. (b) is the proposal's walk in lock order and
+not Solaris's try-lock and restart, because nothing bounds the
+restarts and "eventually" is not a bound (root INVARIANTS.md); it is
+the same hand-over-hand walk, with the order fixed by how chains are
+hashed, a device turnstile.c itself uses for its user-level mutexes.
+(c) is Solaris's queue, as proposed: descending effective priority,
+first in first out within a level, a sleeper whose level changes
+going to the back of its new level. (d) is Solaris's
+`thread_change_epri` in this kernel's locks, as proposed: a RUNNABLE
+thread is requeued under its run queue lock, a RUNNING one is left
+to its next enqueue, a releaser whose level falls sets its own
+need-resched; the run queue is then entered by effective priority,
+which it is not today (sched_enqueue is passed the base priority).
+The edit to adaptive.lean's test (point 5 below) waits until the
+first wave's other rows have landed, since every session pays its
+rebuild; the levelled turnstile, the record and its lock, and the
+scheduler's side come first. The proposal as written, for the
+record (row B1):
 nothing is implemented, and three of the choices below are not
 forced. What is forced, by decisions already made and by what is now
 proved. (1) Lending is not a remedy for barging. A woken thread
