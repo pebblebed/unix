@@ -59,7 +59,10 @@ Map of the source tree:
                          a word its owner stores plainly while others
                          compare-and-swap it, the thread state word:
                          the SC execution that puts each store at its
-                         flush), Chain.lean (linked
+                         flush), Wait.lean (the same again for a word
+                         whose reader waits out one stale value, the
+                         link of an exchange push: a reader that has
+                         read only PENDING has not read), Chain.lean (linked
                          lists over a link word), Refine.lean
                          (procedure specifications: a client proves
                          against an abstract body and reads the result
@@ -286,6 +289,10 @@ Map of the source tree:
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list
                          and every push is drained once; printer
+      wakelist_tso.lean  the same under x86-TSO: model/Wait.lean
+                         applied, the stable words the written links
+                         of a drainer's private chain, the stale
+                         value PENDING
       wakelist.c         generated (wakelist_gen.lean); wakelist.h,
                          wakelist_prims.h
       runqueue.lean      per-CPU FIFOs per priority under the core

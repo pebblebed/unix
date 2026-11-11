@@ -236,8 +236,9 @@ issued holding no core lock, since a CPU waiting for one masked
 takes no interrupt (concurrency/INVARIANTS.md, "Cross-calls").
 Next:
 the proof backlog at the end of the milestone table: the wake
-list's TSO form, which is neither theorem's case (the cross-call's
-is the same port), and the adaptive
+list's TSO form, which was neither theorem's case (in, 2026-11-11,
+by model/Wait.lean; the cross-call's is the same port and is owed),
+and the adaptive
 lock's progress: its invariant landed 2026-11-11
 (concurrency/adaptive_live.lean, `wake_coming`: a thread asleep on a
 lock always has a wake on its way, the barging chain that
@@ -256,8 +257,10 @@ progress (in: a wanted lock is taken within a bound, and barging
 starves) and lending (proposed among the decisions, "Lending", and
 stopped there for the owner's word; new modules beside
 concurrency/adaptive_live);
-M2, the wake list under x86-TSO and with it the cross-call (a third
-bridge in model/, scheduler/wakelist_tso, concurrency/xcall_tso);
+M2, the wake list under x86-TSO (in: the third bridge is
+model/Wait.lean, `wait_view`, and scheduler/wakelist_tso.lean has
+wakelist.lean's four theorems of the states x86-TSO reaches) and
+with it the cross-call (owed: concurrency/xcall_tso);
 V4, the region allocator emitted (vm/kva_region); P1, the thread
 lifetime theorem (threads/, over thread_alloc.c); S1, the dispatcher
 through the copy primitives and the fix-up table (syscall/dispatch
@@ -801,24 +804,51 @@ kind of module:
     compare-and-swap; it is an exchange since 2026-11-10, which is
     what the C does: kfree takes the slab's lock before the memory
     can be handed out again.)
+  A plain load, with a store pending, of a word another CPU stores,
+    where the reader waits out the one value it can read stale (the
+    link of an exchange push): justified by model/Wait.lean
+    (2026-11-11), proved once like the two above. The wake list's
+    drain is the case (scheduler/wakelist.lean): it stores a
+    thread's RUNNABLE and then loads the next thread's link, which a
+    pusher stores plainly, so it can hold the link PENDING after the
+    pusher's later compare-and-swap has seen the old state, an order
+    no SC execution has; the drained view is not SC-reachable. But
+    the stale value is thrown away: the drain spins on PENDING and
+    loads again. So a reader that has read only PENDING has not
+    read, and (`wait_view`) every TSO-reachable state has an
+    SC-reachable one with its memory as drained and its CPUs, but
+    that a reader in its spin is there still at the load. It is
+    model/Lag.lean's simulation with three additions. A load at a
+    site that reads the stale value is no step of the SC state; the
+    module gives the sites, the value and the spin relation, closed
+    by cases on the spin's pcs (`Spin`), and its stable set may then
+    grow as the awaited stores are made. A window is a set of CPU
+    states, so a load stable on some paths only is asked for there.
+    And a store its readers wait out may be made early in the SC
+    state (`Tolerant`: executed with the buffer empty over a word
+    that holds the stale value, read by others only at a site), so
+    that its CPU does not lag behind it; what the module says of a
+    word whose store is pending so (`Late`) is kept by every step
+    but another CPU's load of it, the one step the simulation never
+    takes. Applied: scheduler/wakelist_tso.lean (no early store; the
+    stable set the written links of the drainer's private chain).
+    The cross-call is the same push per mailbox and is owed
+    ("Proof backlog"); it is what the second and third additions
+    are for. Excluded: a `switch` anywhere in the program.
   Neither: a plain load, with a store pending, of a word another CPU
-    stores. The wake list's drain is one (scheduler/wakelist.lean):
-    it stores a thread's RUNNABLE and then loads the next thread's
-    link, which a pusher stores plainly, so it can read the link
-    PENDING after the pusher's later exchange has seen the old
-    state, an order no SC execution has. The protocol tolerates it
-    (a stale link reads PENDING and the drain spins), which is an
-    argument about that module, a port of its own. (A plain load
+    stores, that the reader does not wait out (Owens's triangular
+    race). No module has one; it needs a `fence`. (A plain load
     with a store pending is no obstacle to the first kind when the
     loaded word is never in a buffer: the descriptor table's puts
     load a file's count so, and fd_tso.lean covers them.)
 
 Rule: no new lock-free protocol is added without saying which of the
-three it is; a new all-RMW module cites the reduction. Every module
+four it is; a new all-RMW module cites the reduction. Every module
 proved over model/Lang.lean now states its theorems under x86-TSO
-but two, the wake list and the scheduler loop (owed: "Proof
+but two, the scheduler loop and the cross-call (owed: "Proof
 backlog"; the sleep queues' are in, scheduler/sleepq_tso.lean,
-2026-11-10); the single-thread ones too since 2026-11-10
+2026-11-10, and the wake list's, scheduler/wakelist_tso.lean,
+2026-11-11); the single-thread ones too since 2026-11-10
 (files/rw.lean and syscall/dispatch.lean by the reduction,
 store-free; files/mem_tso.lean by model/Lag.lean, a store and no
 load). aarch64 and
@@ -2438,9 +2468,18 @@ channel (pcs 268 and 269) came after the clauses about `nc` ended
 gained a clause, `mvOn`, the thread on the new lock's list there;
 the step theorem took it without a change to its windows. What the
 TSO form does not cover is the block across a `switch`, which the
-theorem excludes with the loop's. Owed: the wake
-list's, which is neither theorem's
-case ("Memory model"), the scheduler loop's, whose stores before a
+theorem excludes with the loop's. The wake list's, which was
+neither theorem's case, is in (2026-11-11,
+scheduler/wakelist_tso.lean, by a third theorem, model/Wait.lean:
+"Memory model". `wakelist_view`: an SC-reachable state with the
+drained memory and the CPUs, but that a drainer spinning on a
+PENDING link is there still at its load; wakelist.lean's four
+theorems read a drainer only through its chain's root, which the
+spin does not move, and hold of the drained view as they stand;
+`spin_waits_tso`: a link that reads PENDING in memory has one CPU
+about to write it or is in one CPU's buffer). Owed: the
+cross-call's, by the same theorem, the scheduler loop's, whose
+stores before a
 `switch` the theorem excludes, and
 the walker's reads of the pte as a TSO participant; the section
 bound's trace form is in, item 7e's `tenure_bounded`); lending

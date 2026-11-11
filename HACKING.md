@@ -69,7 +69,8 @@ What builds what
                                 trusted
       threads/Makefile          proves thread.lean and the proof-only
                                 thread_tso.lean, emits+checks thread.c
-      scheduler/Makefile        proves wakelist.lean, runqueue.lean and
+      scheduler/Makefile        proves wakelist.lean and the proof-only
+                                wakelist_tso.lean, runqueue.lean and
                                 the proof-only runqueue_tso.lean,
                                 loop.lean with loop_step.lean, the
                                 proof-only 7b modules (loop_bound,
@@ -176,6 +177,9 @@ ones (a full rebuild on 2026-11-01, seconds):
       scheduler/runqueue_tso     <5 each (the simulation is structural;
                                        the clients' checks are decide
                                        +kernel on the program text)
+    model/Wait,
+      scheduler/wakelist_tso     <5 each (the same; the spin's closure
+                                       is a case per pc of the spin)
     vm/kva                       35   (the Lang invariant's step theorem
                                        in four pc windows, the simulation)
     vm/space                     75   (the same shape over a space's user
@@ -463,9 +467,19 @@ thread state word): model/Lag.lean (`lag_view`), with the windows by
 the stable set, as threads/thread_tso.lean and
 scheduler/runqueue_tso.lean do (and files/mem_tso.lean, the
 degenerate case: stores, and no load at all). A plain load, inside a
-window, of a word another CPU writes is neither (the
-wake list's link under a pending state store): say so; it is a port
-of its own. If the
+window, of a word another CPU writes is neither, unless the reader
+waits out the one value it can read stale (the wake list's link under
+a pending state store, which reads PENDING until its pusher's store
+lands, and the drainer spins on PENDING): model/Wait.lean
+(`wait_view`), as scheduler/wakelist_tso.lean does. The module gives
+the sites, the stale value, the spin relation `Sp` with its closure
+by cases on the spin's pcs (`Spin`), and a stable set that may grow
+as the awaited stores are made; the view is then SC-reachable up to
+`Sp`, so state the TSO theorems of what the spin does not move (a
+chain's root, not a pc inside the spin). A store its readers wait
+out can be made early in the SC state (`Tolerant`) where the storing
+CPU must not lag behind it. A stale read the protocol
+does not wait out is still a port of its own. If the
 protocol needs a store visible before a later load elsewhere, put
 `.fence` in the program and prove it against model/TSO.lean; the SC
 proof is not evidence for it. List each new trusted primitive as an axiom line in
