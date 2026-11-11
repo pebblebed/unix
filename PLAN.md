@@ -273,8 +273,13 @@ extents merged, the section bounded, under SC and x86-TSO; the proof
 backlog has what is owed); P1, the thread
 lifetime theorem (in, 2026-11-11: threads/thread_life, thread_exit
 and the reaper's pass emitted and proved over scheduler/loop.lean's
-invariant by a simulation, under a stated discipline on wakes; the
-proof backlog has what is assumed and what is owed); S1, the dispatcher
+invariant by a simulation, under a stated discipline on wakes; then
+that discipline as a theorem, in, 2026-11-11: threads/thread_wakers,
+a wake token beside the lifetime program, `wakers_allowed`, with the
+sleep queue's and the turnstile's statements beside them in
+scheduler/sleepq_wakers and concurrency/turnstile_wakers; three of
+the eight wakers are trusted C; the proof backlog has what is
+assumed and what is owed); S1, the dispatcher
 through the copy primitives and the fix-up table (syscall/dispatch
 and the user-access sites; in: the site's machine and the table's
 completeness, arch/x86_64/hal/uaccess.lean and uaccess_table.lean,
@@ -3026,9 +3031,70 @@ thread. What changed in the C: the reaper no longer waits inside its
 pass (thread_reap returns when the head is unpublished and its loop
 yields and calls again, the list kept in `thread_reaping` under a
 flag, so any number of callers are safe), and thread_exit stores "no
-lock" in ccb.block_lock before it blocks. Owed: the discipline as a
-theorem, which needs the wakers and this program in one model (the
-turnstile's `fifos` and the sleep queues' lists against `dead`);
+lock" in ccb.block_lock before it blocks. The discipline is a
+theorem since (2026-11-11, threads/thread_wakers.lean with _step and
+_thm), of the same program with a ghost beside it, the wake token: a
+thread's one wakeable reference is its own (awake, or exited),
+enrolled (on a queue, or a record in the cache) or in one CPU's hand
+(taken, the compare-and-swap not yet made). It is enrolled by the
+switch that takes a SCHED_BLOCK thread off its CPU in a wait's
+`schedule` (thread_exit's own switch enrols nothing), taken by an
+arrival's choice, given to the thread or put back by the arrival's
+compare-and-swap, and returned to the cache by thread_free. The
+wakers' discipline, `WAllowed`, is that an arrival names an enrolled
+thread, or one of a set that never calls thread_exit (the stub's
+wake of its interrupt thread, which may be doing anything); it says
+nothing of exits. `wakers_allowed`: a step it permits is a step
+`Allowed` permits, so the lifetime theorems hold of its runs
+(`WReach.dreach`, `wakers_recycle_published`). The invariant `W` is
+four clauses over thread_life_inv.lean's abstraction (a token is in
+c's hand exactly while c's arrival is aimed at the thread; a worker
+whose token is not its own has not exited and is BLOCKED or being
+published BLOCKED; a thread of the set has not exited; the exit's
+mark is a flag), kept by the 193 neutral instructions for nothing
+and by the other 78 through four lemmas (`WW.keep`, `take`,
+`settle`, `imm_step`); the scheduler's facts
+and the lifetime invariant are hypotheses of its step, so the two
+invariants are proved in one induction (`WReach.both`). A running
+thread holds its own token (`tok_running`), which is both halves of
+`Allowed`: the thread at thread_exit's mark is in no hand, and what
+is enrolled has not exited. threads/thread_wakers_sim.py checked it
+on executions first, and breaks the lifetime discipline in each of
+three lax modes (a reference left on its queue, a reference kept
+past the wake, a stub's thread that exits). Each waker's own
+statement, in the discipline's shape: scheduler/sleepq_wakers.lean
+and concurrency/turnstile_wakers.lean (`wake_takes_one`: the thread
+in hand at the compare-and-swap is asleep in its wait, BLOCKED, on
+no list, in no other hand; a thread on a list is in its own wait),
+read off the two modules' invariants with nothing proved again.
+threads/INVARIANTS.md lists the eight places a state word is woken;
+five are emitted, and three are trusted C (a creation here, a
+creation onto another CPU, sleep_ticks' callout), with the glue
+sched_wake and sched_stub_wake every wake passes through
+(arch/x86_64/INVARIANTS.md, "The wakers"). Found by the enumeration,
+NOT MENDED (proc/ and scheduler/sched.c are other rows'): do_clone
+makes the child runnable (thread_create_user_frame) and only then
+lists it on its group (thread_join_group, under proc_lock taken
+after), and thread_leave_group returns silently when the thread is
+not listed; a child that exits first is listed after it is a zombie,
+or after its record is recycled, and the group's list then names a
+record that is not its thread: a later kick_threads or tgkill
+writes that record's sq_mark and sigpending and can end another
+group's thread's wait with EINTR. No wake of an exited thread comes
+of it (the kick wakes only what it finds on a list), so the lifetime
+theorem stands; what breaks is "a signal reaches its group's
+threads" and thread_alloc's zeroed record. The mend is to list the
+thread under proc_lock before it is made runnable (thread_new, the
+join, then make_runnable_here) and to panic in thread_leave_group
+on a thread not found; proc_start_init has the same order. Owed:
+the token against the queues in one program (the sleep queue's
+lists and the turnstile's FIFO with thread_exit: today the join is
+that each module's theorem has the discipline's shape at its call of
+sched_wake); the three trusted wakers emitted (creation with the
+cache, sleep_ticks with the callouts); that a thread enrols only at
+its switch, per waker ("Blocking across CPUs": the sleep queue's
+phase 3 before 4 is in `listed_in_wait`'s clause, the callout's is
+prose);
 that thread_exit does not return (`keep` and `dosw` through the
 exit's copy of schedule; the model halts a thread that returns, so
 nothing above rests on it); a `lax` run as a theorem, not only the

@@ -20,7 +20,7 @@ RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
 SQ_GEN   := $(ROOT)/.lake/build/bin/sleepq_gen
 SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_step.lean sleepq_w1.lean sleepq_w2.lean \
-            sleepq_w3.lean sleepq_inv.lean sleepq_tso.lean sleepq_gen.lean
+            sleepq_w3.lean sleepq_inv.lean sleepq_tso.lean sleepq_wakers.lean sleepq_gen.lean
 MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
             $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -50,7 +50,7 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue.lean wakelist.lean 
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build sleepq_gen scheduler.sleepq_tso
+	cd $(ROOT) && $(LAKE) build sleepq_gen scheduler.sleepq_tso scheduler.sleepq_wakers
 
 wakelist.c: $(WAKE_GEN)
 	$(WAKE_GEN) > $@.tmp && mv $@.tmp $@

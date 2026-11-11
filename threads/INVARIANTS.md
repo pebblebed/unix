@@ -46,6 +46,16 @@ is empty, and hands each zombie at the head whose state reads BLOCKED
 to thread_free, which returns the unit to the cache with the record
 zeroed. A pass never waits.
 
+Wake token: where the one reference that may wake a thread is. It is
+the thread's own while the thread is awake, and after it has exited;
+enrolled, from the switch that takes a blocking thread off its CPU,
+on the queue the thread put itself on (a sleep queue's list, a
+turnstile's FIFO, a callout armed for it), or in the thread cache for
+a record that is no thread; in one CPU's hand from the moment a waker
+takes the thread off its queue to that waker's compare-and-swap of
+the state word. A ghost of the proof (thread_wakers.lean, `gtok`),
+not a word of the record.
+
 tid: a thread's number for messages, from one counter, never reused.
 The address of a record is reused when its unit is.
 
@@ -80,17 +90,67 @@ that makes it WAKING or RUNNING. (scheduler/loop_step.lean,
 scheduler/whole_thm.lean, where a thread on a wake list is WAKING:
 `listed_waking`)
 
-No one wakes an exited thread, and a thread a wake is aimed at does
-not exit before that wake's compare-and-swap. This is the discipline
-the lifetime theorem assumes (thread_life_step.lean, `Allowed`); it
-is not a theorem over the programs together. A wake is made by
-whoever holds the thread's enrolment, on a sleep queue
-(scheduler/INVARIANTS.md), a turnstile (concurrency/INVARIANTS.md;
-turnstile_step.lean, `fifos`, `wake_finds_blocked`) or a callout for
-itself (time/INVARIANTS.md), and a creation names a record from the
-cache; a thread calls thread_exit running, holding no lock, enrolled
-nowhere, with no callout armed for it (the discipline of
-thread_exit's callers, scheduler/sched.h).
+A waker names an enrolled thread, and takes it. This is the wakers'
+discipline (thread_wakers.lean, `WAllowed`): the thread an arrival
+names has its token enrolled, or is one of a fixed set of threads
+that never call thread_exit. From it the discipline the lifetime
+theorem was first proved under (thread_life_step.lean, `Allowed`: no
+arrival names an exited thread, and no thread begins its exit with an
+arrival aimed at it) is a theorem, `wakers_allowed`
+(thread_wakers_thm.lean), so nothing about exits is assumed of a
+waker. What is assumed is the shape of each wake, which is each
+waker's own statement about its own queue. Every compare-and-swap of
+a state word from BLOCKED is thread_wake (thread.c), reached through
+sched_wake or sched_stub_wake (scheduler/sched.c, trusted glue) from
+eight places:
+
+  the sleep queue's wake and the wake share of its requeue
+    (scheduler/sleepq.c, dequeue_wake; emitted), and its kick
+    (sleepq_kick; emitted), which is the timeout's callout and the
+    signal sender's. Proved, scheduler/sleepq_wakers.lean,
+    `wake_takes_one`: the thread in hand at each of the three
+    compare-and-swaps is a thread asleep in sleepq_wait, published
+    BLOCKED before its lock was served, on no list, in no other
+    waker's hand; `listed_in_wait`: a thread on a list is in its own
+    wait. Whatever record a kick is handed, the thread it wakes is
+    one it found on a list under that list's lock.
+  the turnstile's (concurrency/turnstile.c, turnstile_wakeone;
+    emitted), which is the adaptive lock's. Proved,
+    concurrency/turnstile_wakers.lean, `wake_takes_one` and
+    `queued_in_block`, the same two statements of a lock's FIFO.
+  the stub's (time/handoff.c, handoff_post; emitted), of a thread
+    that may be doing anything. Its three targets, a CPU's timer
+    thread and the serial and keyboard threads, run handoff_loop,
+    which does not return: they are the set that never exits.
+    Trusted: that the three pointers are set once, to such threads
+    (arch/x86_64/INVARIANTS.md, "The wakers").
+  a creation's, here and onto another CPU (scheduler/sched.c,
+    make_runnable_here and thread_create_on; trusted): the record
+    thread_alloc returned, which was in the cache and is in the
+    creator's hand alone.
+  sleep_ticks' callout (time/callout.c, sleep_wake; trusted): armed
+    by the sleeper for itself and blocked on under one mask, the
+    timer thread pinned to that CPU, unlinked before it runs.
+
+Three of the eight are trusted C, and so is the glue. The wake list
+is not a ninth: a thread on it is WAKING, the compare-and-swap made
+(scheduler/whole_thm.lean, `listed_waking`). wait4, poll, pipes, the
+terminal, futexes and signals sleep and wake through the sleep queue.
+The reaper and the adaptive lock's spin load a state word and wake
+nothing; the second reads the word of an owner that may have exited,
+which is sound because a record is never returned to the slab.
+
+What joins the token to a sleep queue's list or a turnstile's FIFO is
+that the module's theorem has the discipline's shape, read at the
+call of sched_wake; no program has the queues and thread_exit both.
+That a thread enrols only at its switch is "Blocking across CPUs"
+(PLAN.md): the queue's lock is held across the switch and served
+after the publication, or the waker is pinned behind the sleeper's
+mask. A thread calls thread_exit running, in no wait: of the
+lifetime program that is a theorem (`exit_holds_token`); of the
+kernel it is that thread_exit is not called from inside sleepq_wait
+or turnstile_block, which their texts show, and that the caller has
+no sleep_ticks callout armed (scheduler/sched.h).
 
 
 Guarantees
@@ -115,18 +175,22 @@ Thread identity is stable. A thread's identity does not change for its
 whole life, and is not reused while any reference to it is live: a tid
 is never reused, and a record is recycled only by thread_reap, after
 the thread's final switch-out has been published. Proved
-(thread_life_thm.lean, of thread_life.lean's program under the
-discipline above): at thread_free the zombie's state is BLOCKED, it
+(thread_life_thm.lean, of thread_life.lean's program; under the
+wakers' discipline above by thread_wakers_thm.lean,
+`wakers_recycle_published` and its fellows): at thread_free the zombie's state is BLOCKED, it
 is on no run queue, no CPU runs its context, has claimed it or has
 switched from it without publishing, no wake of it is in flight, and
 one CPU is there (`recycle_published`); it is on neither the zombie
 list nor the reaper's (`recycle_unlisted`), so it is freed once; and
 from thread_exit's mark to that point it is RUNNING and owned or
 BLOCKED, never RUNNABLE and never WAKING (`zombie_states`). BLOCKED
-is also "on no wake list" (whole_thm.lean, `listed_waking`). That it
-is on no turnstile chain is the discipline, read at
-turnstile_step.lean, and is not proved here; thread_free panics on a
-turnstile in use.
+is also "on no wake list" (whole_thm.lean, `listed_waking`). Its
+token is its own from its mark to thread_free (`exit_holds_token`,
+`recycle_unnamed`): it is enrolled nowhere and in no waker's hand,
+and two wakers never hold one thread (`hand_exclusive`). That it is
+on no turnstile chain or sleep queue is then the two queues' own
+theorems (a thread on one is in its wait), not a theorem of one
+program; thread_free panics on a turnstile in use.
 
 Creation never blocks. thread_alloc takes the core lock tcache only,
 so the idle thread may create threads at bring-up; the cache holds
@@ -177,7 +241,7 @@ thread other than itself: thread_exit (thread_life.c, generated)
 pushes the running thread on the zombie list with interrupts masked
 (`exit_marks_running`) and switches away with SCHED_BLOCK, which
 always switches (scheduler/loop.c: a non-idle blocker with nothing
-runnable switches to idle); no one wakes it (the discipline), so it
+runnable switches to idle); no one wakes it (`wakers_allowed`), so it
 is never claimed again (`zombie_states`); thread_reap alone takes the
 list, one thread at a time (the flag), and recycles a zombie only
 once its state reads BLOCKED (`recycle_published`). That

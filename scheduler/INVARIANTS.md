@@ -221,6 +221,12 @@ is free). The two programs composed, the queues' wait with the loop's
 switch and finish under it and the serve the lock's real release, is
 owed: `wake_blocked` under x86-TSO is of the queues' own program
 until then.
+What the thread lifetime theorem takes of a wake
+(threads/INVARIANTS.md, Relies) is stated in its shape
+(sleepq_wakers.lean, of the same invariant): the thread in hand at
+each of the three wakes is asleep in its wait, BLOCKED, on no list
+and in no other waker's hand (wake_takes_one), and a thread on a
+list is in its own wait (listed_in_wait).
 Relies: the core lock (inlined), sched_wake's exchange of BLOCKED for
 WAKING, the switch's publish of BLOCKED before it serves the lock
 (above), the channel hash as a function into the locks, and

@@ -640,10 +640,28 @@ establishes is taken as an axiom by everything that runs after it.
     reference to a zombie between calls; thread_zombies,
     thread_reaping and thread_reap_busy are zero at boot;
     intr_disable masks, so thread_exit runs to its switch on one CPU;
-    thread_exit_returned does not return. And the discipline the
-    theorem assumes (threads/INVARIANTS.md, Relies): no wake is aimed
-    at a thread that has exited, which is a property of thread_exit's
-    callers and of every waker, proved of none of them here.
+    thread_exit_returned does not return. The discipline the theorem
+    was proved under is a theorem too (threads/thread_wakers_thm.lean,
+    wakers_allowed), from the shape of each wake; what is trusted of
+    the wakers is the next entry.
+  The wakers (threads/INVARIANTS.md, Relies, has all eight). Trusted,
+    of the three that are not emitted and of the glue: sched_wake and
+    sched_stub_wake (scheduler/sched.c) make thread_wake's
+    compare-and-swap on the thread they are handed and touch it again
+    only to push it, WAKING, on a wake list; make_runnable_here and
+    thread_create_on (scheduler/sched.c) wake the record thread_alloc
+    returned to this creator and no other; sleep_wake
+    (time/callout.c) wakes the thread that armed the callout for
+    itself and blocked under the same mask, once, callout_run_due
+    having unlinked it. And of the stub's targets: ccb.timer_thread
+    (time/callout.c), serial_thread (hal/serial.c) and kbd_thread
+    (hal/keyboard.c) are each stored once, a thread whose entry is
+    handoff_loop, which does not return, so none calls thread_exit.
+    callout_cancel returns with the function neither running nor to
+    run (time/INVARIANTS.md), so no timeout's kick outlives its wait;
+    a kick's caller hands sleepq_kick a record (records are never
+    returned to the slab), and the kick wakes only what it finds on a
+    list.
     The idle thread is the record in the CCB, written by sched_init on
     the CPU running it before it takes interrupts.
   hal/smp.c, smp_online. Returns the number of CPUs that have reached

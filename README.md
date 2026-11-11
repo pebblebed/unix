@@ -230,6 +230,10 @@ Map of the source tree:
                          its lock
       turnstile_tso.lean the same under x86-TSO, by the footprint
                          form of DRF (a chain lock per chain)
+      turnstile_wakers.lean the turnstile's share of the wakers'
+                         discipline (threads/thread_wakers.lean): the
+                         thread a wake pops is asleep in its block, on
+                         no FIFO, in no other waker's hand
       turnstile.c        generated; turnstile.h, turnstile_prims.h
       lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
@@ -273,6 +277,14 @@ Map of the source tree:
                          thread_life_gen.lean for thread_life.c;
                          thread_life_sim.py, the invariant on
                          executions
+      thread_wakers.lean the wakers' discipline (proof-only): a wake
+                         token beside that program, enrolled, in one
+                         waker's hand or the thread's own, and its
+                         invariant; thread_wakers_step.lean the step
+                         theorem; thread_wakers_thm.lean the join: the
+                         discipline the lifetime theorem assumed, from
+                         "a waker names an enrolled thread";
+                         thread_wakers_sim.py checks it on executions
       thread_alloc.c     the thread cache (records from the slab, each
                          with its turnstile and stack, under a core
                          lock), thread_free and the reaper's loop;
@@ -364,7 +376,12 @@ Map of the source tree:
                          lock_excl), sleepq_tso.lean the same under
                          x86-TSO (model/Lag.lean: the requeue's loop
                          loads its lists with channel stores
-                         pending); sleepq_gen.lean prints sleepq.c;
+                         pending), sleepq_wakers.lean the sleep
+                         queues' share of the wakers' discipline
+                         (threads/thread_wakers.lean): the thread a
+                         wake or kick holds is asleep in its wait, on
+                         no list, in no other waker's hand;
+                         sleepq_gen.lean prints sleepq.c;
                          sleepq_sim.py checks the invariant on random
                          interleavings
       sleepq.c           generated; sleepq.h (the hash and the wait

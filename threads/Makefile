@@ -3,6 +3,8 @@
 # proof only (the TSO form, model/Lag.lean) and is named in the lake
 # build line; thread_life_gen imports thread_life_thm, the lifetime
 # theorems, over thread_life, _inv and _step and scheduler/loop_step.
+# thread_wakers, _step and _thm are proof only (the wakers' discipline
+# and the join) and are named in the lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -17,11 +19,12 @@ $(GEN): thread.lean thread_tso.lean thread_gen.lean $(ROOT)/model/Lang.lean $(RO
 	cd $(ROOT) && $(LAKE) build thread_gen threads.thread_tso
 
 $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life_thm.lean \
-         thread_life_gen.lean $(ROOT)/scheduler/loop.lean $(ROOT)/scheduler/loop_step.lean \
+         thread_life_gen.lean thread_wakers.lean thread_wakers_step.lean thread_wakers_thm.lean \
+         $(ROOT)/scheduler/loop.lean $(ROOT)/scheduler/loop_step.lean \
          $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build thread_life_gen
+	cd $(ROOT) && $(LAKE) build thread_life_gen threads.thread_wakers_thm
 
 thread.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

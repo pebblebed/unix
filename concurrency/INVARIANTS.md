@@ -104,7 +104,11 @@ one to one among live threads but for the swap instruction, and a
 thread's turnstile is a live thread's), active_named (a lock's
 turnstile is marked with the lock, and one no lock names is empty and
 unmarked), wake_finds_blocked and chain_exclusive, under SC and under
-x86-TSO. The FIFO is a queue (concurrency/turnstile_fifo.lean, under
+x86-TSO. The thread a wake pops is asleep in its block, BLOCKED, on
+no FIFO and in no other waker's hand, and a thread on a FIFO is in
+its own block (concurrency/turnstile_wakers.lean, wake_takes_one and
+queued_in_block, under SC): the shape the thread lifetime theorem
+takes a wake in (threads/INVARIANTS.md, Relies). The FIFO is a queue (concurrency/turnstile_fifo.lean, under
 SC): a blocker's store appends its thread at the tail (enrol_last),
 a wake's takes the head (pop_head), no other instruction changes any
 lock's FIFO (fifo_step), and so a sleeper at position p is taken

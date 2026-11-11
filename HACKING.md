@@ -69,7 +69,8 @@ What builds what
                                 adaptive_tso.lean, named in its
                                 lake build line),
                                 turnstile.lean (and the proof-only
-                                turnstile_fifo.lean, named likewise),
+                                turnstile_fifo.lean and
+                                turnstile_wakers.lean, named likewise),
                                 lend.lean
                                 and xcall.lean (with
                                 the proof-only xcall_irq.lean, which
@@ -84,7 +85,10 @@ What builds what
                                 proves thread_life.lean (with
                                 thread_life_inv, _step and _thm, over
                                 scheduler/loop_step), emits+checks
-                                thread_life.c (thread_exit, thread_reap)
+                                thread_life.c (thread_exit, thread_reap);
+                                proves the proof-only thread_wakers
+                                (with _step and _thm), named in its
+                                lake build line
       scheduler/Makefile        proves wakelist.lean and the proof-only
                                 wakelist_tso.lean, runqueue.lean and
                                 the proof-only runqueue_tso.lean,
@@ -97,7 +101,8 @@ What builds what
                                 x86-TSO (loop_tso), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
-                                and the proof-only sleepq_tso),
+                                and the proof-only sleepq_tso and
+                                sleepq_wakers),
                                 emits+checks wakelist.c, runqueue.c, loop.c
                                 (schedule and sched_finish) and sleepq.c;
                                 sched.c is trusted glue

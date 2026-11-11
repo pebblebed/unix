@@ -32,7 +32,7 @@ roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "
 [[lean_lib]]
 name = "concurrency"
 srcDir = "."
-roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.adaptive_progress", "concurrency.adaptive_tso", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.lend", "concurrency.lend_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_tso", "concurrency.xcall_gen"]
+roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.adaptive_progress", "concurrency.adaptive_tso", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_wakers", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.lend", "concurrency.lend_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_tso", "concurrency.xcall_gen"]
 
 [[lean_lib]]
 name = "memory_management"
@@ -47,12 +47,12 @@ root = "memory_management.page_alloc.frame_gen"
 [[lean_lib]]
 name = "threads"
 srcDir = "."
-roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen", "threads.thread_life", "threads.thread_life_inv", "threads.thread_life_step", "threads.thread_life_thm", "threads.thread_life_gen"]
+roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen", "threads.thread_life", "threads.thread_life_inv", "threads.thread_life_step", "threads.thread_life_thm", "threads.thread_life_gen", "threads.thread_wakers", "threads.thread_wakers_step", "threads.thread_wakers_thm"]
 
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist", "scheduler.wakelist_tso", "scheduler.wakelist_irq", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_tso", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_tac", "scheduler.loop_w1", "scheduler.loop_w2", "scheduler.loop_w3", "scheduler.loop_w4", "scheduler.loop_w5", "scheduler.loop_w6", "scheduler.loop_w7", "scheduler.loop_w8", "scheduler.loop_w9", "scheduler.loop_w10", "scheduler.loop_w11", "scheduler.loop_w12", "scheduler.loop_step", "scheduler.loop_gen", "scheduler.loop_bound", "scheduler.fifo", "scheduler.whole", "scheduler.whole_j", "scheduler.whole_w", "scheduler.whole_r", "scheduler.whole_thm", "scheduler.whole_live", "scheduler.loop_tso", "scheduler.sleepq", "scheduler.sleepq_frame", "scheduler.sleepq_list", "scheduler.sleepq_step", "scheduler.sleepq_w1", "scheduler.sleepq_w2", "scheduler.sleepq_w3", "scheduler.sleepq_inv", "scheduler.sleepq_tso", "scheduler.sleepq_gen"]
+roots = ["scheduler.wakelist", "scheduler.wakelist_tso", "scheduler.wakelist_irq", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_tso", "scheduler.runqueue_gen", "scheduler.loop", "scheduler.loop_tac", "scheduler.loop_w1", "scheduler.loop_w2", "scheduler.loop_w3", "scheduler.loop_w4", "scheduler.loop_w5", "scheduler.loop_w6", "scheduler.loop_w7", "scheduler.loop_w8", "scheduler.loop_w9", "scheduler.loop_w10", "scheduler.loop_w11", "scheduler.loop_w12", "scheduler.loop_step", "scheduler.loop_gen", "scheduler.loop_bound", "scheduler.fifo", "scheduler.whole", "scheduler.whole_j", "scheduler.whole_w", "scheduler.whole_r", "scheduler.whole_thm", "scheduler.whole_live", "scheduler.loop_tso", "scheduler.sleepq", "scheduler.sleepq_frame", "scheduler.sleepq_list", "scheduler.sleepq_step", "scheduler.sleepq_w1", "scheduler.sleepq_w2", "scheduler.sleepq_w3", "scheduler.sleepq_inv", "scheduler.sleepq_wakers", "scheduler.sleepq_tso", "scheduler.sleepq_gen"]
 
 [[lean_lib]]
 name = "vm"
