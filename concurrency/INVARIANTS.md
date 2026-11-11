@@ -460,7 +460,11 @@ ends the wait (pend_exit), and an owner word that is not 0 names a
 thread whose CPU holds the lock (owner_held). The count assumes the
 pop's pick is good, which is the turnstile's FIFO head (fifos), the
 abstract pop retrying a choice; it is of the steps of the CPUs waited
-on, under SC. It is proved of every state the invariants admit, and
+on, under SC, and with the same number of the instructions they
+execute along an x86-TSO run, flushes interleaved
+(concurrency/adaptive_tso.lean, wake_bounded_tso,
+acquire_bounded_tso, chain_tenure_bounded_tso: the program has no
+plain store, so nothing is ever buffered). It is proved of every state the invariants admit, and
 the test reaches the ones that matter: its holder may be off its CPU
 inside its section (RUNNABLE, and still the owner: away_owns), a
 spinner that sees it so blocks, and the release wakes it

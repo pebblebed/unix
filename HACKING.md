@@ -61,8 +61,9 @@ What builds what
                                 its lake build line
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,
-                                adaptive_bound.lean and
-                                adaptive_progress.lean, named in its
+                                adaptive_bound.lean,
+                                adaptive_progress.lean and
+                                adaptive_tso.lean, named in its
                                 lake build line),
                                 turnstile.lean (and the proof-only
                                 turnstile_fifo.lean, named likewise),
@@ -196,6 +197,9 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/adaptive_bound  ~60   (the wake's ranking: eight passes
                                        over the 82 instructions, a
                                        macro each)
+    concurrency/adaptive_tso     <5   (the bounds over x86-TSO runs:
+                                       structural, the program being
+                                       free of plain stores)
     concurrency/adaptive_progress ~45 (a second ranking on the first's
                                        lemmas; a 25-step schedule run
                                        by simp from a state's facts,

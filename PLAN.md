@@ -311,7 +311,8 @@ bounds with D, the holder's stretch off its CPU; it supersedes B1's
 published a state by the lock's parity with no return to RUNNING
 and so no term for the bound; the enrolment is still pcs 31 to 35,
 the pop now 72 to 74 in the chain lock's section 62 to 79; next
-the bound's trace forms under x86-TSO, the forward simulation
+the bound's trace forms under x86-TSO (in, adaptive_tso.lean),
+then the forward simulation
 from the lock's abstract turnstile to the real bodies, and, once the
 levelled turnstile is in, the lending calls in adaptive.lean with
 "Priority is lent" as the lock's invariant). One more grain makes
@@ -2715,9 +2716,17 @@ wanted (`asleep_pend`, `asleep_want`: both bounds count something of
 the test's own states). concurrency/adaptive_sim.py runs unsteered
 and fails if no thread falls asleep on a held lock. Owed still: the
 holder that blocks while holding (a second lock inside the first),
-which this test does not have; and the trace form under
-x86-TSO (the program is free of plain stores, so the states are the
-same; the count is stated of the SC step). That the thread woken is
+which this test does not have. The trace forms under x86-TSO are in
+(2026-11-11, concurrency/adaptive_tso.lean): a TSO run is a list of
+instructions and flushes, `AwaitedT` counts the awaited CPUs'
+instructions along it, a flush never counted, and for a program free
+of plain stores started with empty buffers that count is the SC
+count of the run's instructions (`awaitedT_sc`); so
+`wake_bounded_tso`, `acquire_bounded_tso` and
+`chain_tenure_bounded_tso` hold with the same numbers of every state
+x86-TSO reaches, and `block_reached_tso` is the sleeper on a held
+lock reached there. It carries nothing for a program with plain
+stores: no bridge theorem in model/ relates counts yet. That the thread woken is
 the oldest is in (2026-11-11, concurrency/turnstile_fifo.lean), of
 the turnstile's own program: a state has one FIFO per lock, and it is
 followed across every instruction (`fifo_step`): the blocker's head

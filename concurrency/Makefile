@@ -21,9 +21,9 @@ all: corelock.o adaptive.o turnstile.o lend.o xcall.o xcall_handlers.o
 $(GEN): corelock.lean corelock_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build corelock_gen
 
-$(AGEN): adaptive.lean adaptive_step.lean adaptive_spec.lean adaptive_live.lean adaptive_bound.lean adaptive_progress.lean adaptive_gen.lean corelock.lean $(MODEL) \
+$(AGEN): adaptive.lean adaptive_step.lean adaptive_spec.lean adaptive_live.lean adaptive_bound.lean adaptive_progress.lean adaptive_tso.lean adaptive_gen.lean corelock.lean $(MODEL) \
          $(ROOT)/model/Progress.lean $(ROOT)/model/Count.lean $(ROOT)/model/Sim.lean
-	cd $(ROOT) && $(LAKE) build adaptive_gen concurrency.adaptive_live concurrency.adaptive_bound concurrency.adaptive_progress
+	cd $(ROOT) && $(LAKE) build adaptive_gen concurrency.adaptive_live concurrency.adaptive_bound concurrency.adaptive_progress concurrency.adaptive_tso
 
 corelock.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

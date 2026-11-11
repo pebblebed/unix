@@ -184,6 +184,8 @@ Map of the source tree:
                          fair to CPUs starving one thread for ever;
                          a reached state with a thread asleep on a
                          held lock (the test blocks)
+      adaptive_tso.lean  the two bounds as counts over x86-TSO runs,
+                         flushes interleaved: the same numbers
       adaptive_spec.lean the lock to its clients: abstract acquire and
                          release bodies, the real bodies' pc maps, and
                          a first client proved by refinement
