@@ -245,14 +245,15 @@ lock's progress: its invariant landed 2026-11-11
 lock always has a wake on its way, the barging chain that
 adaptive.lean argued in prose), and its bound the same day, in
 model/Progress.lean's form (concurrency/adaptive_bound.lean,
-`wake_bounded_from`: a wake owed is made within S + 34 + n * CHAIN
-steps of the CPUs waited on, the picks good). Found on the way:
-adaptive.lean's test never blocked; mended (2026-11-11: its holder
-publishes RUNNING or RUNNABLE in its section, `held`, one instruction
-where a label stood, so no pc moved; `blocks_reached`). In flight
-since 2026-11-11, one cloud session a row, each on modules of its
-own (the rows are the plan board's; a session pushes whole proofs to
-main and rebases first):
+`wake_bounded_from`: a wake owed is made within S + D + 38 + n *
+CHAIN steps of the CPUs waited on, the picks good, S the holder's
+section and D its stretch off its CPU). Found on the way:
+adaptive.lean's test never blocked; mended the same day (row B1b: a
+holder may be taken off its CPU inside its section, and the test
+reaches the slow paths, `block_reached`). In flight since 2026-11-11,
+one cloud session a row, each on modules of its own (the rows are the
+plan board's; a session pushes whole proofs to main and rebases
+first):
 B1, the adaptive lock's bound on good picks (in), then the FIFO (in,
 of the turnstile's program; its composition with the lock owed), lock
 progress (in: a wanted lock is taken within a bound, and barging
@@ -302,9 +303,15 @@ simulators (tools/). Row B1 has gone on to lending and is split in
 two by the owner: B1 keeps concurrency/turnstile*, concurrency/lend*,
 scheduler/runqueue and scheduler/sched.c (the levelled turnstile,
 then the scan, the walk and the requeue); B1b has
-concurrency/adaptive* (the test's edit came from B1 after all,
-2a72d17, the two sessions' messages having crossed, and stands; B1b
-has the bound's trace forms under x86-TSO, the forward simulation
+concurrency/adaptive* (in, 2026-11-11: the test's edit, a holder
+taken off its CPU by a `choose` and put back, five instructions at
+pcs 44 to 48, the lock's five modules re-proved over it and the
+bounds with D, the holder's stretch off its CPU; it supersedes B1's
+2a72d17, the two sessions' messages having crossed, whose `held`
+published a state by the lock's parity with no return to RUNNING
+and so no term for the bound; the enrolment is still pcs 31 to 35,
+the pop now 72 to 74 in the chain lock's section 62 to 79; next
+the bound's trace forms under x86-TSO, the forward simulation
 from the lock's abstract turnstile to the real bodies, and, once the
 levelled turnstile is in, the lending calls in adaptive.lean with
 "Priority is lent" as the lock's invariant). One more grain makes
@@ -2654,44 +2661,61 @@ the waits ahead at their worst; the lock barges, so the CPU awaited
 is whom a candidate of least rank waits on (itself, or the holder of
 the chain lock's ticket being served while it spins), and no step
 raises the least rank while an awaited step lowers it (`cand_step`).
-`wake_bounded_from`: at most WAKE_MAX n S = S + 34 + n * CHAIN
-awaited steps, CHAIN = 19 a chain lock's tenure and S the holder's
-section, a parameter (the test's is one label); `awaited_some`:
+`wake_bounded_from`: at most WAKE_MAX n S D = S + D + 38 + n * CHAIN
+awaited steps, CHAIN = 19 a chain lock's tenure, S the holder's
+section, a parameter (the test's is one label), and D its stretch
+off its CPU, a parameter too (below); `awaited_some`:
 someone is awaited (`Tickets`, every ticket has a holder);
-`pend_exit`: only the compare-and-swap at pc 69 by a releaser of l
+`pend_exit`: only the compare-and-swap at pc 74 by a releaser of l
 ends the wait; `owner_held`: an owner word that is not 0 names a
 thread whose CPU holds the lock, the converse of adaptive.lean's
 `holdS`, which is what replaces a thread that loses the fast path's
 race by the holder it lost to. concurrency/adaptive_sim.py tried the
-ranking on executions first. Found on the way, and MENDED
-(2026-11-11, below): adaptive.lean's test never blocked. A thread held one lock at
-a time and is RUNNING while it holds it, so a spinner's read of the
-owner's state always says RUNNING, the spin never gives up, the flag
-is never set, and every state reached from the initial one is on the
-fast paths (`never_blocks`, `test_owes_none`; the simulator counted
-no wake in two million steps before it was steered). The lock's
-proofs do not depend on it: their invariants place nothing on the
-local the state is read into, admit every state of the slow paths
-and are inductive there, and the bound is stated of every state they
-admit (`Sound s0`, `Reach prog s0 s`). But `wake_finds_blocked`,
-`wake_coming` and the bound, read as statements about the test's
-reachable states, are about no state at all. To mend it the test
-needs a holder that can be seen not RUNNING: a second lock taken
-inside the first (a holder then blocks while holding), or a `choose`
-for the read at pc 12, which is what preemption of a holder looks
-like to a spinner. Either is an edit to adaptive.lean (its step
-theorem, the clients' pc maps through adaptive_spec, a rebuild for
-every row), so it was not made with the bound. Made since
-(2026-11-11): the test's section, one label until then, is one
-exchange that publishes the holder's state, RUNNING or RUNNABLE by
-the parity of the lock held (adaptive.lean, `held`). The model runs
-one thread on each CPU and preempts none, so this is a holder off
-its CPU as a spinner sees it and no more. No pc moved; the
-invariant's `running` clause became "RUNNING or RUNNABLE";
-`never_blocks` and `test_owes_none`, no longer true, are gone, and
-`blocks_reached` (adaptive_progress.lean) is a reached state with a
-thread asleep on a held lock, flag set. `barging_starves` moved to
-the lock whose holder publishes RUNNING. Owed still: the trace form under
+ranking on executions first. Found on the way: adaptive.lean's test
+never blocked. A thread held one lock at a time and was RUNNING
+while it held it, so a spinner's read of the owner's state always
+said RUNNING, the spin never gave up, the flag was never set, and
+every state reached from the initial one was on the fast paths (the
+simulator counted no wake in two million steps before it was
+steered; `never_blocks` and `test_owes_none` proved it, and are
+deleted). The lock's proofs did not depend on it, their invariants
+admitting every state of the slow paths, but `wake_finds_blocked`,
+`wake_coming` and the bound, read of the test's reachable states,
+were about no state at all. DECIDED by the owner and in (2026-11-11,
+row B1b): the test's holder may be taken off its CPU inside its
+section and put back (adaptive.lean, `offCpu`: a `choose`, then the
+state word exchanged to RUNNABLE and back to RUNNING, the
+scheduler's switch-out and its later claim, the claim collapsed into
+the thread's own exchange as the block path's resume is; five
+instructions, pcs 44 to 48, every later pc up by five, `acquire` and
+`release` untouched and adaptive.c byte for byte the same; a first
+form of the edit, B1's 2a72d17 an hour earlier, published RUNNABLE
+at the label by the parity of the lock held, with no pc moved and
+no return to RUNNING, and this one replaces it). The
+invariant gained one clause (`off`: a holder between the two
+exchanges is RUNNABLE; `away_owns`: and still the owner) and the
+step theorem two lemmas; `wake_coming` went through on the new pcs
+alone. The bounds gained a term: a sleeper now waits for the
+holder's return as well, the model has no scheduler, and the
+exchange that makes the holder RUNNING again is a step of its own
+CPU, awaited like any other and charged D, a second parameter that
+need only be positive. What D stands for is ASSUMED of the
+scheduler: a RUNNABLE holder is picked and claimed within D. Nothing
+proves it yet, and without lending it depends on every thread above
+the holder's own priority; that is what lending is for, and the
+calls of concurrency/lend.lean are not in this program (B1 wires
+them: `lend_inherit` belongs in the block path after the enrolment,
+pcs 31 to 35, `lend_waive` in the release's section by the pop, pcs
+72 to 74). That the test now blocks is proved, not only counted:
+`block_reached` is a schedule on two CPUs from the initial state to
+a thread BLOCKED and enrolled on a lock whose holder is RUNNABLE,
+`sleeper_woken` its continuation through the release, the wake and
+the resume, and in the state between a wake is pending and the lock
+wanted (`asleep_pend`, `asleep_want`: both bounds count something of
+the test's own states). concurrency/adaptive_sim.py runs unsteered
+and fails if no thread falls asleep on a held lock. Owed still: the
+holder that blocks while holding (a second lock inside the first),
+which this test does not have; and the trace form under
 x86-TSO (the program is free of plain stores, so the states are the
 same; the count is stated of the SC step). That the thread woken is
 the oldest is in (2026-11-11, concurrency/turnstile_fifo.lean), of
@@ -2721,11 +2745,12 @@ A chain lock's ticket is served in turn (`chain_tenure_bounded`,
 locks in the adaptive lock's program). An adaptive lock that is
 wanted is taken by someone (`acquire_bounded_from`: while any thread
 is in adaptive_acquire(l), a compare-and-swap takes l within
-ACQ_MAX n S = S + 33 + n * CHAIN awaited steps; the holder, then a
+ACQ_MAX n S D = S + D + 37 + n * CHAIN awaited steps; the holder,
+through its section and its stretch off its CPU, then a
 thread awake in its acquire or the releaser and the thread it wakes;
 `want_exit`, `acq_awaited`), and no thread is promised it
 (`barging_starves`: on two CPUs, every CPU stepping in every
-twenty-three steps for ever, one thread attempts the lock every
+twenty-five steps for ever, one thread attempts the lock every
 round and never holds it, the other retaking it with the first at
 its compare-and-swap and the lock free). So: no deadlock and no
 idling, with bounds; starvation possible, a woken thread included,

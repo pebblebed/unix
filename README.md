@@ -173,8 +173,10 @@ Map of the source tree:
                          the chain lock's queue ahead of it, a thread
                          on its way) take at most WAKE_MAX steps, the
                          pop's picks good; an owner word names a
-                         holder. adaptive_sim.py checks the ranking
-                         on executions
+                         holder; the holder's stretch off its CPU
+                         is a parameter, the scheduler's to bound.
+                         adaptive_sim.py checks the ranking on
+                         executions
       adaptive_progress.lean what each lock promises an acquirer: a
                          chain lock's ticket is served in turn; a
                          wanted adaptive lock is taken by someone

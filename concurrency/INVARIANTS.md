@@ -336,8 +336,9 @@ its real body's, which takes the head.
 An adaptive lock that is wanted is taken; no thread is promised it.
 While any thread is in adaptive_acquire of a lock, some thread's
 compare-and-swap takes the lock within
-ACQ_MAX = S + 33 + n * CHAIN steps of the CPUs waited on, on n CPUs,
-S being the holder's section: the holder to its release, then a
+ACQ_MAX = S + D + 37 + n * CHAIN steps of the CPUs waited on, on n
+CPUs, S being the holder's section and D its stretch off its CPU
+(below, "No lost wakeups"): the holder to its release, then a
 thread awake in its acquire to its compare-and-swap, or the releaser
 to its wake and the woken thread to its own
 (concurrency/adaptive_progress.lean, acquire_bounded_from, want_exit,
@@ -345,7 +346,7 @@ acq_awaited). That is the whole of the adaptive lock's promise to
 acquirers. The lock barges ("Release wakes one"), so the taker is
 whoever reaches the owner word first: a thread can be overtaken
 without bound, and there is a schedule in which every CPU runs in
-every twenty-three steps for ever and one thread attempts a lock in
+every twenty-five steps for ever and one thread attempts a lock in
 every round and never holds it (barging_starves). A core lock
 promises its acquirer a turn; an adaptive lock promises only that it
 is not left idle. Code that needs a turn, bounded waiting for a
@@ -431,10 +432,26 @@ nothing coming for it; the lock barges, so this is not a promise to
 the thread woken. And the wake is bounded
 (concurrency/adaptive_bound.lean, wake_bounded_from): while a lock
 owes a wake, the CPUs waited on take at most
-WAKE_MAX = S + 34 + n * CHAIN steps between them before a releaser's
-compare-and-swap wakes a thread of its turnstile, on n CPUs, S being
-the holder's section (the client's bound) and CHAIN = 19 a chain
-lock's tenure with its spin's exit. The CPU waited on is the holder,
+WAKE_MAX = S + D + 38 + n * CHAIN steps between them before a
+releaser's compare-and-swap wakes a thread of its turnstile, on n
+CPUs, S being the holder's section (the client's bound), D the
+holder's stretch off its CPU and CHAIN = 19 a chain lock's tenure
+with its spin's exit. D is assumed, not proved: a holder that is
+preempted inside its section is RUNNABLE, the sleepers on its lock
+wait for it to run again, and the bound charges that D steps on the
+scheduler's word that a RUNNABLE holder is picked within D; lending
+("Priority is lent") is what makes that independent of threads below
+the best sleeper, and the lock's program does not call it yet. The
+hypothesis, as the scheduler would have to prove it for D to be a
+theorem (the root liveness guarantee, scheduler/root_live*): a thread
+that is RUNNABLE and holds an adaptive lock is claimed, RUNNABLE to
+RUNNING by some CPU's pick, within D steps of the CPUs the pick waits
+on, D a function of the number of threads RUNNABLE at or above the
+holder's effective priority and of the tick T, and of nothing below
+that priority. In the lock's model that claim is one exchange of the
+holder's own CPU (adaptive.lean, pc 47), which is where a theorem of
+the loop's program would be composed in. The
+CPU waited on is the holder,
 then the releaser, or the holder of the chain lock's ticket being
 served while the releaser spins behind it, or a thread on its way to
 the fast path; with several at once, whichever is nearest the wake.
@@ -444,9 +461,12 @@ thread whose CPU holds the lock (owner_held). The count assumes the
 pop's pick is good, which is the turnstile's FIFO head (fifos), the
 abstract pop retrying a choice; it is of the steps of the CPUs waited
 on, under SC. It is proved of every state the invariants admit, and
-adaptive.lean's test reaches the ones in which a thread blocks: its
-holder publishes RUNNING or RUNNABLE in its section, and a spinner
-that reads RUNNABLE blocks (adaptive_progress.lean, blocks_reached).
+the test reaches the ones that matter: its holder may be off its CPU
+inside its section (RUNNABLE, and still the owner: away_owns), a
+spinner that sees it so blocks, and the release wakes it
+(concurrency/adaptive_progress.lean, block_reached, sleeper_woken,
+asleep_pend: a run to a thread asleep on a held lock with a wake
+pending, and on through the wake to its resume).
 Condition variables, when they arrive, wait through the same
 turnstile.
 

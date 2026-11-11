@@ -191,14 +191,16 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        equation over the CPUs, one
                                        step lemma for every case)
     concurrency/adaptive_step    14
-    concurrency/adaptive_live   ~25   (the wake's pipeline: 69 of 77
+    concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)
-    concurrency/adaptive_bound  ~60   (the wake's ranking: nine passes
-                                       over the 77 instructions, a
+    concurrency/adaptive_bound  ~60   (the wake's ranking: eight passes
+                                       over the 82 instructions, a
                                        macro each)
-    concurrency/adaptive_progress ~35 (a second ranking on the first's
-                                       lemmas; a 23-step schedule run
-                                       by simp from a state's facts)
+    concurrency/adaptive_progress ~45 (a second ranking on the first's
+                                       lemmas; a 25-step schedule run
+                                       by simp from a state's facts,
+                                       a 61-step one from the initial
+                                       state by decide +kernel)
     scheduler/runqueue           10
     threads/thread_life          <10  (271 instructions; the simulation
                                        onto loop.lean by two tables)
@@ -1054,19 +1056,33 @@ Lean
   does not. Reduce the `if` before the split (files/vnode_step.lean,
   `vn_tt`).
 - A theorem about a wait is a theorem about nothing if the test
-  never waits. adaptive.lean's test never blocked until 2026-11-11:
-  a holder was always RUNNING, so the spin never gave up, and every
+  never waits. adaptive.lean's test never blocked until 2026-11-11: a
+  holder was always RUNNING, so the spin never gave up, and every
   reachable state was on the fast paths (found when the bound's
-  simulator counted no wake in two million steps; mended by one
-  instruction in the test's section that publishes the holder's
-  state, `held`, with `blocks_reached` as the reached block). The
-  invariants were still the right ones, since they admit
-  the slow paths and are inductive there. So: make a simulator count
-  the events the theorem is about (blocks, wakes, switches) and fail
-  on zero; state a progress theorem of every state the invariant
-  admits (`Sound s0`, then `Reach prog s0 s`), not only of the initial
-  state's; and steer the simulator into the admitted states by
-  overwriting a local the invariant leaves free.
+  simulator counted no wake in two million steps, and proved, as
+  `never_blocks`, since deleted). The invariants were still the right
+  ones, since they admitted the slow paths and were inductive there:
+  when the test was mended (a holder taken off its CPU inside its
+  section, five instructions) the invariant gained one clause, the
+  rankings one term, and every other proof went through on the new
+  pcs. So: make a simulator count the events the theorem is about
+  (blocks, wakes, switches) and fail on zero; state a progress theorem
+  of every state the invariant admits (`Sound s0`, then `Reach prog s0
+  s`), not only of the initial state's; until the test is mended,
+  steer the simulator into the admitted states by overwriting a local
+  the invariant leaves free; and once it is, prove that the test gets
+  there, a schedule from the initial state whose end state's facts
+  are `decide +kernel` (concurrency/adaptive_progress.lean,
+  `block_reached`: forty steps, two seconds).
+- Renumbering a proved program by a script: shift every integer in
+  the pc range after the program's listing, then read the diff for
+  the constants that were not pcs. adaptive.lean's five new
+  instructions moved 33 pcs in five modules that way in one pass; the
+  two that bit were a rank's offset over unmoved pcs (`S + 50 -
+  c.pc` for pcs 26 to 29) and a simulator's `randrange(50, 600)`. A
+  textual rename of a prefix (`rk S` to `rk S D`) also rewrites
+  every name that ends in it (`ark_out S`): do the longer names
+  first or check for the doubled argument.
 - A ranking for a goal several CPUs race to (a barging lock's wake)
   is the least rank among the candidates, and the least needs no
   computing: `M s m` is "some candidate's rank is within m", the
@@ -1089,7 +1105,7 @@ Lean
   returns to the facts it started from. State the facts as a
   structure (`Cyc`), the schedule as a list, and let one `simp` with
   `runTrace`, `step`, the program and the facts run it
-  (concurrency/adaptive_progress.lean, `run_round`: twenty-three
+  (concurrency/adaptive_progress.lean, `run_round`: twenty-five
   steps in seconds); the round then repeats by induction
   (`rounds_keep`), where equality of the two states would need
   `funext` over every word written.
