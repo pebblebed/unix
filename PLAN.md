@@ -292,7 +292,7 @@ vm/space.lean, whose rebuilds everyone would pay. A second wave the
 same day, of grains small enough to state whole, one session each:
 the keyboard's extended keys (hal/keyboard.c; in); the signal
 leftovers of item 15, one at a time (proc/; SA_NOCLDSTOP in); VTIME
-(devices/tty); the wake list's push window under the interrupt
+(devices/tty; in); the wake list's push window under the interrupt
 discipline (scheduler/wakelist_irq, after concurrency/xcall_irq; in,
 `spin_awaits`); the region allocator's count as the sum of its free
 extents (vm/kva_region_count; the statement was false of the model's
