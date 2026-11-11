@@ -296,9 +296,9 @@ leftovers of item 15, one at a time (proc/; SA_NOCLDSTOP in); VTIME
 (devices/tty; in); the wake list's push window under the interrupt
 discipline (scheduler/wakelist_irq, after concurrency/xcall_irq; in,
 `spin_awaits`); the region allocator's count as the sum of its free
-extents (vm/kva_region_count; the statement was false of the model's
-fall-through past the bad-pool primitive, where the C stops, and is
-now of the runs the C can make); and a mutation harness for the
+extents (vm/kva_region_count; in, of the runs the C can make: the
+statement was false of the model's fall-through past the bad-pool
+primitive, where the C stops); and a mutation harness for the
 simulators (tools/). Row B1 has gone on to lending and is split in
 two by the owner: B1 keeps concurrency/turnstile*, concurrency/lend*,
 scheduler/runqueue and scheduler/sched.c (the levelled turnstile,
@@ -2797,12 +2797,21 @@ the sections: a CPU inside one carries its run to the release, a
 function of memory and its own state that no other CPU's step
 disturbs, and each section is one sequential theorem; HACKING.md,
 recipe 13. vm/kva_region_sim.py tried the invariant and found the
-bound's constant on executions first. Owed: conservation, that free
-and outstanding together are the whole area, which the live bad
-path, a free with the pool empty, breaks in the model as the panic
-does in the C, and so wants the path made dead by a bound on
-outstanding runs or the count kva_region_free_pages proved equal to
-the list's sum outside it; the count itself; and the clients,
+bound's constant on executions first. The count is in (2026-11-11,
+vm/kva_region_count.lean, over `Inv` as adaptive_live over its own):
+on the C's runs, the model's in which no CPU returns from the
+pool-empty primitive (`CReach`; the model falls through it and then
+overstates the count by the pages dropped), kva_region_free_pages is
+the sum of the free extents' pages whenever no CPU is inside a
+section (`count_is_sum`), a CPU inside one reaches its release with
+that so again (`count_in_section`), and alloc's subtraction from it
+does not wrap (`count_no_wrap`). Owed: conservation, that free and
+outstanding together are the whole area, which the live bad path, a
+free with the pool empty, breaks in the model as the panic does in
+the C, and so wants the path made dead by a bound on outstanding
+runs or stating over the C's runs, as the count now is (it would
+also bound the count by KVA_PAGES, so that free's addition to it
+does not wrap); and the clients,
 vm/kstack.c and the boot exercise, which are trusted C and of which
 the theorems assume that they free exactly what they were handed);
 the cross-call

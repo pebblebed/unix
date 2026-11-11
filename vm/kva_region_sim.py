@@ -18,14 +18,17 @@
 #   The count, when no CPU is inside a section's body: nfree is the
 #       sum of np over the free list plus the pages dropped so far at
 #       the live bad path (pc 135, a free with the pool empty, which
-#       the C panics at and the model falls through). COUNT_STRICT=1
-#       asks for the sum alone, and fails on the runs that free with
-#       the pool empty (seed 34: the boot CPU's whole-area free
-#       before any donation).
-#   At alloc's subtraction (pc 65): npages <= fp, so it does not wrap.
+#       the C panics at and the model falls through). With
+#       COUNT_STRICT=1 a CPU at pc 135 never steps again, as in the
+#       C (vm/kva_region_count.lean's CReach), and the count is the
+#       sum alone: count_is_sum as proved.
+#   At alloc's subtraction (pc 65): npages <= fp, so it does not wrap
+#       (count_no_wrap).
 # At every entry to a section: the CPU run alone reaches its release
 #   within KVAREGION_MAX steps (the witness of the invariant's clause
-#   for a CPU in a section) and Stable holds there.
+#   for a CPU in a section) and Stable holds there, and unless the run
+#   passed pc 135 nfree is the sum of the free list there plus the
+#   pages dropped before (count_in_section; none dropped, strictly).
 # The events the theorems are about are counted and a run fails if
 # one never happened.
 #
@@ -191,7 +194,7 @@ def run(seed, n, steps):
     g = {}
     cpus = [{'pc': 0, 'id': i, 'l': {}} for i in range(n)]
     ev_count = dict.fromkeys(['donate', 'alloc', 'fail', 'exact_head', 'exact_mid', 'shrink',
-                              'both', 'below', 'above', 'new_head', 'new_mid', 'nopool', 'walk3', 'sub', 'count'], 0)
+                              'both', 'below', 'above', 'new_head', 'new_mid', 'nopool', 'walk3', 'sub', 'count', 'release'], 0)
     stall, stall_left, worst, dropped = None, 0, 0, 0
     for _ in range(steps):
         if stall_left == 0 and rnd.random() < 0.002:
@@ -202,6 +205,8 @@ def run(seed, n, steps):
             if k == stall and n > 1:
                 continue
         c = cpus[k]; pc = c['pc']; ins = PROG[pc]
+        if COUNT_STRICT and pc == 135:
+            continue                    # the C does not return from it
         if pc == 70 and rnd.random() < 0.97:
             continue                    # a holder keeps its run a while
         v = rnd.randrange(4)
@@ -227,8 +232,9 @@ def run(seed, n, steps):
         step(g, c, v)
         # events, by the pc just executed
         e = {14: 'donate', 55: 'exact_head', 57: 'exact_mid', 63: 'shrink', 124: 'both', 126: 'below',
-             131: 'above', 143: 'new_head', 145: 'new_mid', 135: 'nopool'}.get(pc)
+             131: 'above', 143: 'new_head', 145: 'new_mid'}.get(pc)
         if e: ev_count[e] += 1
+        if c['pc'] == 135: ev_count['nopool'] += 1
         if pc == 67: ev_count['alloc' if c['l'].get('va', 0) else 'fail'] += 1
         # the invariant
         ins_crit = [j for j in range(n) if in_crit(cpus[j]['pc'])]
@@ -247,14 +253,19 @@ def run(seed, n, steps):
             # just entered: the run to the release, alone
             L = chain(g, g.get(('head', 0), 0))
             if len(L) >= 3: ev_count['walk3'] += 1
-            g2, c2, m = dict(g), copy.deepcopy(c), 0
+            g2, c2, m, dropped_here = dict(g), copy.deepcopy(c), 0, False
             while crit_body(c2['pc']):
+                dropped_here = dropped_here or c2['pc'] == 135
                 step(g2, c2, 0); m += 1
                 assert m <= body_max(len(L)), f'section of {m} steps over {len(L)} extents'
             assert c2['pc'] in (15, 67, 148)
             cpu_ok(c2)
             views[k] = (hold(c2), dn(c2))
-            stable(g2, views)
+            L2 = stable(g2, views)
+            tot2 = sum(g2.get(('np', e), 0) for e in L2)
+            over = dropped + (c['l'].get('npages', 0) if dropped_here else 0)
+            assert g2.get(('nfree', 0), 0) == tot2 + over, 'the count at the release'
+            if not dropped_here: ev_count['release'] += 1
             worst = max(worst, m - 7 * len(L))
     return ev_count, worst
 

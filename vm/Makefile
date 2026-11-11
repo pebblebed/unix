@@ -5,8 +5,9 @@
 # (kva_region.lean -> kva_region.c; its generator imports the list,
 # invariant and step modules); kva_table.c and kva_region_table.c
 # (storage) are trusted. The TSO modules (kva_tso.lean,
-# space_tso.lean, kva_region_tso.lean) are proof-only and nothing
-# emitted imports them, so they are named in the lake build lines
+# space_tso.lean, kva_region_tso.lean) and the count
+# (kva_region_count.lean) are proof-only and nothing emitted imports
+# them, so they are named in the lake build lines
 # (HACKING.md, "Build times").
 ROOT := ..
 include $(ROOT)/mk/flags.mk
@@ -35,11 +36,11 @@ space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@
 
 $(RGEN): kva_region.lean kva_region_list.lean kva_region_inv.lean kva_region_step.lean \
-         kva_region_tso.lean kva_region_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
+         kva_region_tso.lean kva_region_count.lean kva_region_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
          $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/concurrency/corelock.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build kva_region_gen vm.kva_region_tso
+	cd $(ROOT) && $(LAKE) build kva_region_gen vm.kva_region_tso vm.kva_region_count
 
 kva_region.c: $(RGEN)
 	$(RGEN) > $@.tmp && mv $@.tmp $@

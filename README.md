@@ -458,7 +458,9 @@ Map of the source tree:
                          outstanding runs overlap, the free extents
                          stay merged, a freed run is free, the
                          section bound), kva_region_tso.lean the same
-                         under x86-TSO (drf_tso);
+                         under x86-TSO (drf_tso),
+                         kva_region_count.lean the free-page count
+                         as the free extents' sum, on the C's runs;
                          kva_region_gen.lean prints kva_region.c;
                          kva_region_sim.py checks the invariant on
                          random interleavings

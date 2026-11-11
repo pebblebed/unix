@@ -110,7 +110,8 @@ What builds what
                                 lines), and kva_region.lean (with
                                 kva_region_list, kva_region_inv,
                                 kva_region_step and the proof-only
-                                kva_region_tso), emits+checks kva.c,
+                                kva_region_tso and kva_region_count),
+                                emits+checks kva.c,
                                 space_vm.c and kva_region.c;
                                 kva_table.c, kva_region_table.c, kstack.c
                                 and space.c are trusted

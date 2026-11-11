@@ -316,7 +316,15 @@ under x86-TSO, kva_region_tso.lean, by drf_tso):
     clause above, that is the merge with its neighbours;
   no two CPUs are inside a section (`lock_exclusive`), and a section
     is at most KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model steps,
-    seven for each extent a walk passes (`section_bounded`).
+    seven for each extent a walk passes (`section_bounded`);
+  on the runs the C makes, in which no CPU returns from
+    kva_region_bad_pool (kva_region_count.lean, `CReach`):
+    whenever no CPU is inside a section, kva_region_free_pages is
+    the sum of the free extents' pages (`count_is_sum`); a CPU
+    inside one reaches its release with that so again
+    (`count_in_section`); and kva_alloc's subtraction from the count
+    is of a smaller from a larger, so it does not wrap
+    (`count_no_wrap`).
 
 kva_alloc is first fit by address. kva_free takes back exactly an
 outstanding run: its checks of the argument and of the two
@@ -325,11 +333,15 @@ for at least a page and return exactly what they were handed
 (`bad_dead`). Records are a static pool of KVA_EXTENTS; a free that
 needs one more than the pool has panics, the fragmentation bound the
 MVP accepts. That path is live in the model, which lets it fall
-through with the run in neither the list nor anyone's hands. So what
-is not proved: that the free extents and the outstanding runs
-together are the whole area (pages are conserved except across that
-path, and the proof does not say so), and anything of
-kva_region_free_pages, the count the boot harness reads. The
+through with the run in neither the list nor anyone's hands, and
+then adds the run's pages to kva_region_free_pages all the same: on
+the model's runs past that path the count overstates the free list
+by the pages dropped, which is why the count's theorems are of the
+C's runs. So what is not proved: that the free extents and the
+outstanding runs together are the whole area (pages are conserved
+except across that path, and the proof does not say so), and with it
+that the count is at most KVA_PAGES, so that kva_free's addition to
+it does not wrap. The
 allocator holds and touches addresses only: its caller maps and
 unmaps. Under the core lock kvaregion, so it never blocks and may be
 called from idle.
