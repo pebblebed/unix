@@ -687,16 +687,26 @@ Lending. DECIDED (2026-11-11): priority lending follows the Solaris
 turnstile (illumos, usr/src/uts/common/os/turnstile.c, "Big Theory
 Statement for turnstiles") in semantics and, where this project's
 rules allow, in implementation. Of the four choices the proposal
-below leaves open: (a) is Solaris's record, not the counters. A
-thread carries the list of turnstiles it inherits from (`t_prioinv`),
-each turnstile its inheritor and the level it lends (`ts_inheritor`,
-`ts_epri`), under a per-thread lock (`t_pi_lock`), which is a new
-core class here; a release unlinks its turnstile and takes the
-maximum of the rest. (b) is the proposal's walk in lock order and
+below leaves open: (a) is the proposal's counters, by the owner's
+choice over Solaris's list of inheriting turnstiles (`t_prioinv`
+under `t_pi_lock`): a count per priority level in each thread, moved
+by fetch-and-add under the turnstile's chain lock, new level before
+old. The two give the same effective priority here (a sleeper's
+level only rises, and base priority is set at creation), the counts
+need no new lock class, and every write is a read-modify-write.
+(b) is the proposal's walk in lock order and
 not Solaris's try-lock and restart, because nothing bounds the
 restarts and "eventually" is not a bound (root INVARIANTS.md); it is
 the same hand-over-hand walk, with the order fixed by how chains are
 hashed, a device turnstile.c itself uses for its user-level mutexes.
+The rank discipline is what makes this possible and is not by itself
+enough: it orders the adaptive locks, so every waiting chain ascends
+in rank, but the walk's locks are the turnstile chains' sleepq locks,
+and a lock's chain is chosen by a hash of its address, so two walks
+can meet the same two chains in opposite index order. Making the
+chain index monotone in (layer, rank) carries the one order to the
+other. LOCKORDER's rank column is corrected first, where a row
+contradicts the rule: slab below frame, tty below console.
 (c) is Solaris's queue, as proposed: descending effective priority,
 first in first out within a level, a sleeper whose level changes
 going to the back of its new level. (d) is Solaris's
