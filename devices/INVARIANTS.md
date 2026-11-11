@@ -32,7 +32,10 @@ Canonical mode (ICANON): input is readable a completed line at a
 time; the erase and kill characters edit the line being written, the
 end-of-file character completes it without being kept, a newline
 completes it and is kept. Raw mode: every byte is readable as it
-arrives, once VMIN are there.
+arrives, once VMIN are there (or the count asked, if fewer). VTIME
+times a raw read in tenths of a second: with VMIN 0, from the call
+(a read with nothing by then returns 0); with VMIN above 0, between
+bytes once the first has come (the read returns what has come).
 
 Echo (ECHO): each byte written back to the console as it is
 processed: control characters as ^X (ECHOCTL), an erase as
@@ -114,7 +117,6 @@ The console's output. The terminal writes through the console
 multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
-Owed: VTIME (a timed raw read), orphaned process groups (a stop
-signal to one should be refused with EIO),
-the proofs over the discipline (a bounded queue under one lock, in
-the pipe's and the sleep queue's shape).
+Owed: orphaned process groups (a stop signal to one should be
+refused with EIO), the proofs over the discipline (a bounded queue
+under one lock, in the pipe's and the sleep queue's shape).

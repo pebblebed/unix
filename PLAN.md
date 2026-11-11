@@ -2480,9 +2480,11 @@ needs them.
       through a pipe chardev once the program prints "t: ready";
       user/t_tty.c reads a plain line, an erased and
       carriage-returned one, a killed one, an end of file and raw
-      bytes, and agrees with the reference kernel. Owed: VTIME,
-      process groups for ^C, the keyboard (the same thread shape on
-      IRQ 1), the discipline's proof. Item 13 is in; next item 14.
+      bytes, and agrees with the reference kernel; VTIME kept
+      since 2026-11-11 (raw reads timed from the call or between
+      bytes, the test's buckets agreeing). Owed: process groups
+      for ^C, the keyboard (the same thread shape on IRQ 1), the
+      discipline's proof. Item 13 is in; next item 14.
   14  Boot to shell. init execs a static shell on the console; the
       differential harness runs a scripted session on both kernels
       and matches. IN (2026-11-09): busybox 1.36.1's ash, built
@@ -2584,7 +2586,7 @@ needs them.
       serial line and the display. The extended keys (2026-11-11):
       the arrows, the navigation cluster and the numeric keypad
       (NumLock off) send the Linux console's escape sequences, checked
-      by a second selftest=kbd line. Owed: a US layout only, VTIME.
+      by a second selftest=kbd line. Owed: a US layout only.
 
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per

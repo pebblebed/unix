@@ -304,8 +304,8 @@ init, HOME=/ and TERM=linux; init's descriptors
 (devices/tty/tty.c: the serial port's input through the line
 discipline with the reference kernel's default termios, ICANON,
 ECHO, ICRNL, OPOST and ONLCR among them; ^C and ^\ signal the group
-TIOCSPGRP named, none by default; VTIME is not kept); the device
-nodes carry
+TIOCSPGRP named, none by default; a raw read keeps VMIN and VTIME
+as termios(3) defines them); the device nodes carry
 Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
 /dev/tty 5:0). clone shares the descriptor table with CLONE_FILES
 and the filesystem context with CLONE_FS and copies them otherwise;

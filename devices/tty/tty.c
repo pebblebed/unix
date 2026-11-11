@@ -33,8 +33,15 @@
  * A canonical read returns up to one completed line, the remainder
  * of a line longer than the buffer staying first in the queue; a
  * raw read returns what is queued, up to the count asked, once at
- * least VMIN bytes are there (VTIME is not kept: a timed raw read
- * is owed).
+ * least VMIN bytes (or the count, if fewer) are there. VTIME, in
+ * tenths of a second, times a raw read as termios(3) says: with
+ * VMIN 0 the read returns as soon as one byte is there, or 0 once
+ * VTIME has passed from the call; with VMIN above 0 it waits with
+ * no limit for the first byte and then at most VTIME after each
+ * byte for the next, returning what has come when the timer runs
+ * out. The timer is the wait's own timeout, on the boot CPU's tick
+ * count (the clock clock_gettime reads), recomputed after every
+ * wake, so a byte, a mode change or a stray wake costs no time.
  *
  * Output goes to the device's output function byte by byte under no
  * lock of the terminal; ONLCR is the console's own (serial_putc
@@ -47,6 +54,8 @@
 #include "syscall/syscall.h"
 #include "proc/proc.h"
 #include "scheduler/sleepq.h"
+#include "scheduler/ccb.h"
+#include "arch/x86_64/hal/apic.h"
 #include "scheduler/pollwait.h"
 #include "lib/string.h"
 
@@ -251,8 +260,10 @@ void tty_console_input(uint8_t c)
 /* --- read, write, ioctl --------------------------------------------- */
 
 /* Under the lock: copy up to n bytes a read may take, or 0 with
- * *ready false when it must wait. */
-static uint64_t take(struct tty *t, uint8_t *buf, uint64_t n, bool *ready)
+ * *ready false when it must wait. Raw, expired says VTIME's timer
+ * has run out: what is queued is taken even if short of VMIN, and
+ * an empty queue answers 0. */
+static uint64_t take(struct tty *t, uint8_t *buf, uint64_t n, bool expired, bool *ready)
 {
     *ready = true;
     if (t->tio.c_lflag & ICANON) {
@@ -275,9 +286,11 @@ static uint64_t take(struct tty *t, uint8_t *buf, uint64_t n, bool *ready)
         return got;
     }
     uint64_t avail = t->len;
-    if (avail < t->tio.c_cc[VMIN] || (avail == 0 && t->tio.c_cc[VMIN] == 0)) {
-        if (t->tio.c_cc[VMIN] == 0)
-            return 0;                                /* nothing to wait for */
+    uint64_t min = t->tio.c_cc[VMIN] < n ? t->tio.c_cc[VMIN] : n;
+    bool enough = avail > 0 && (avail >= min || expired);
+    if (!enough) {
+        if (min == 0 && (t->tio.c_cc[VTIME] == 0 || expired))
+            return 0;                                /* nothing to wait for, or no more time */
         *ready = false;
         return 0;
     }
@@ -290,15 +303,50 @@ static uint64_t take(struct tty *t, uint8_t *buf, uint64_t n, bool *ready)
     return got;
 }
 
+/* The clock VTIME is kept on: the boot CPU's ticks, one per T. */
+static uint64_t now_ticks(void) { return __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED); }
+
+/* VTIME's timer, under the lock, for a raw read with VTIME set: the
+ * ticks still to wait, 0 for no limit, with *expired set when it has
+ * run out. With VMIN 0 it runs from the call (start); with VMIN above
+ * 0 from the last time the queue grew (*seen bytes at *mark), and not
+ * at all while the queue is empty. A period is one tick more than
+ * VTIME's, the first tick being partly gone (as nanosleep counts). */
+static uint64_t vtime_left(struct tty *t, uint64_t start, uint64_t *seen, uint64_t *mark, bool *expired)
+{
+    uint64_t now = now_ticks();
+    uint64_t span = (uint64_t)t->tio.c_cc[VTIME] * (TICK_HZ / 10) + 1;
+    uint64_t from = start;
+    *expired = false;
+    if (t->tio.c_cc[VMIN] != 0) {
+        if (t->len != *seen) {
+            *seen = t->len;
+            *mark = now;
+        }
+        if (t->len == 0)
+            return 0;                                /* the first byte: no limit */
+        from = *mark;
+    }
+    if (now - from >= span) {
+        *expired = true;
+        return 0;
+    }
+    return span - (now - from);
+}
+
 uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
 {
     uint64_t r = proc_tty_check(t, SIGTTIN);         /* a background reader is stopped, and restarts */
     if (r != 0)
         return r;
+    uint64_t start = now_ticks(), seen = 0, mark = start;
     for (;;) {
         adaptive_acquire(&t->lock);
+        bool timed = !(t->tio.c_lflag & ICANON) && t->tio.c_cc[VTIME] != 0;
+        bool expired = false;
+        uint64_t ticks = timed ? vtime_left(t, start, &seen, &mark, &expired) : 0;
         bool ready;
-        uint64_t got = take(t, buf, n, &ready);
+        uint64_t got = take(t, buf, n, expired, &ready);
         if (ready) {
             adaptive_release(&t->lock);
             return got;
@@ -309,7 +357,7 @@ uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
         }
         uint64_t seq = t->seq;
         adaptive_release(&t->lock);
-        if (sleepq_wait(chan(t), &t->seq, seq, 0, 0) == SLEEPQ_INTR)
+        if (sleepq_wait(chan(t), &t->seq, seq, ticks, 0) == SLEEPQ_INTR)
             return ERR(ERESTARTSYS);                 /* EINTR, or a restart after the handler (SA_RESTART) */
     }
 }
