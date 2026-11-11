@@ -50,7 +50,10 @@ Map of the source tree:
                          the *_gen.lean files import it), Sem.lean (n-CPU SC
                          interleaving semantics, invariant method),
                          TSO.lean (x86 store-buffer semantics; the
-                         store-buffering litmus), Count.lean (a sum
+                         store-buffering litmus), TSORun.lean (a TSO
+                         run as a list of instructions and flushes;
+                         a store-free program's is the SC run of
+                         its instructions), Count.lean (a sum
                          over the CPUs, a count of an array's words:
                          reference counts), DRF.lean (data-race
                          freedom for TSO: plain stores under a lock,
@@ -253,6 +256,10 @@ Map of the source tree:
                          turnstile that lends is counted at every
                          instant, under SC and x86-TSO; lend_gen.lean
                          prints lend.c
+      lend_scan.lean     the scan that reads an effective priority
+                         off the counts while they move: not a
+                         snapshot, and what it is instead.
+                         lend_scan_sim.py tried it first
       lend.c             generated; lend.h, lend_prims.h. Not called
                          yet
       xcall.lean         cross-calls: the per-CPU mailbox and the

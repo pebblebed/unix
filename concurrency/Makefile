@@ -40,8 +40,9 @@ $(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
 
-$(LGEN): lend.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lean
-	cd $(ROOT) && $(LAKE) build lend_gen
+$(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lean $(ROOT)/model/TSORun.lean \
+         $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean
+	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan
 
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@

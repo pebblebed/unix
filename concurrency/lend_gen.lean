@@ -49,6 +49,9 @@ def inheritFn : Fn :=
     retVal := some (.var "ok") }
 def waiveFn : Fn :=
   { name := "lend_waive", params := "struct turnstile *ts", paramNames := ["ts"], body := waive }
+def scanFn : Fn :=
+  { name := "lend_epri", params := "struct thread *t, uint64_t b", paramNames := ["t", "b"],
+    body := scan, retType := "uint64_t", retVal := some (.var "r") }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -66,4 +69,4 @@ end Concurrency.Lend
 
 def main : IO Unit :=
   IO.print (Model.emit Concurrency.Lend.ctx Concurrency.Lend.header
-    [Concurrency.Lend.inheritFn, Concurrency.Lend.waiveFn])
+    [Concurrency.Lend.inheritFn, Concurrency.Lend.waiveFn, Concurrency.Lend.scanFn])

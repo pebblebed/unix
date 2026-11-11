@@ -882,9 +882,18 @@ language has an atomic add and no atomic subtract (`lent_covers`: a
 turnstile whose words say it lends is counted at every instant). A
 Solaris-style record with a per-thread lock was also proved before
 (a) was settled and is not in the tree. The effective priority is a
-function of the counts and the base (`best`); the scan that reads
-it while the counts move, and who stores it in t->epri, belong to
-(d)'s requeue. The proposal as written, for the record (row B1):
+function of the counts and the base (`best`). The scan that reads
+it while the counts move is in (2026-11-11, row B1b in the gap
+before the levelled turnstile: `lend_epri` in lend.c, proved in
+concurrency/lend_scan.lean). It is not a snapshot; `scan_bounds`:
+its result is the base or a level lent at some instant of the scan,
+and every level above the result was not lent at some instant of
+it, so (`scan_covers`) a level lent throughout is at or below the
+result; under SC and x86-TSO. The order of the two reads is part of
+the proof: `back` first, since the other order passes a level that
+two lendings in turn kept lent throughout (found by
+concurrency/lend_scan_sim.py before the proof). Who stores the
+result in t->epri belongs to (d)'s requeue. The proposal as written, for the record (row B1):
 nothing is implemented, and three of the choices below are not
 forced. What is forced, by decisions already made and by what is now
 proved. (1) Lending is not a remedy for barging. A woken thread

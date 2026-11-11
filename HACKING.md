@@ -71,7 +71,8 @@ What builds what
                                 turnstile.lean (and the proof-only
                                 turnstile_fifo.lean and
                                 turnstile_wakers.lean, named likewise),
-                                lend.lean
+                                lend.lean (and the proof-only
+                                lend_scan.lean, named likewise)
                                 and xcall.lean (with
                                 the proof-only xcall_irq.lean, which
                                 the generator imports, and
@@ -227,7 +228,10 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
                                        instruction, by the chain's
                                        uniqueness)
-    concurrency/lend             <10  (37 instructions; a count
+    concurrency/lend_scan        <5   (a run of the scan, by induction
+                                       on the run with what the scan
+                                       knows at each of its pcs)
+    concurrency/lend             ~14  (55 instructions; a count
                                        equation over the CPUs, one
                                        step lemma for every case)
     concurrency/adaptive_step    14

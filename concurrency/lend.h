@@ -31,3 +31,14 @@ uint64_t lend_inherit(struct turnstile *ts, struct thread *t, uint64_t p);
  * cleared, then its level given back. Nothing if it lends to
  * nobody. */
 void lend_waive(struct turnstile *ts);
+
+/* No lock held. The effective priority of t, whose base is b <=
+ * NPRIO: the first level below b at which t's two counts differ, or
+ * b. The counts move under the scan, so this is not a snapshot: the
+ * result is b or a level lent to t at some instant of the call, and
+ * no level lent to t throughout the call is above it
+ * (concurrency/lend_scan.lean, scan_bounds, scan_covers). back is
+ * read before lent, and the proof needs that order. A caller that
+ * must not act on a stale answer reads again under its own lock;
+ * lend_changed(t) is called after every change. */
+uint64_t lend_epri(struct thread *t, uint64_t b);

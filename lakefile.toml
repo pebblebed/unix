@@ -27,12 +27,12 @@ root = "arch.x86_64.hal.uaccess_gen"
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.DRF", "model.DRFStart", "model.Lag", "model.Wait", "model.TSOIrq", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress", "model.Pace"]
+roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.TSORun", "model.DRF", "model.DRFStart", "model.Lag", "model.Wait", "model.TSOIrq", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress", "model.Pace"]
 
 [[lean_lib]]
 name = "concurrency"
 srcDir = "."
-roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.adaptive_progress", "concurrency.adaptive_tso", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_wakers", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.lend", "concurrency.lend_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_tso", "concurrency.xcall_tso_irq", "concurrency.xcall_gen"]
+roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.adaptive_progress", "concurrency.adaptive_tso", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_wakers", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.lend", "concurrency.lend_scan", "concurrency.lend_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_tso", "concurrency.xcall_tso_irq", "concurrency.xcall_gen"]
 
 [[lean_lib]]
 name = "memory_management"

@@ -151,7 +151,24 @@ behind it (lent_attained). The effective priority read off one
 memory, the highest level below the base whose count stands or else
 the base, is therefore at least every level lent and at least the
 base (epri_covers), and is the base or a level some turnstile is
-behind (epri_attained). Assumed of the callers, none of which exists
+behind (epri_attained). That is of one memory, and no code reads
+one memory: lend_epri(t, b), emitted from the same module, reads the
+counts a word at a time with no lock while turnstiles on any chain
+add to them. It is not a snapshot, and need not return what any
+instant's memory said. What it does return
+(concurrency/lend_scan.lean, scan_bounds, scan_covers; under SC and,
+the program having no plain store, x86-TSO): the base, or a level
+that was lent to t at some instant of the scan, so never better
+than the truth at some instant; and every level above the result
+was at some instant of the scan not lent, so a level lent from the
+scan's first instruction to its last is at or below the result,
+never worse than what held throughout. Both rest on reading `back`
+before `lent` at each level: the counts only grow and `back` never
+passes `lent`, so a level lent when `back` is read reads different,
+and a pair that reads different had a lending standing between the
+reads (lent_between); read in the other order, a level lent
+throughout by two lendings in turn can read equal
+(concurrency/lend_scan_sim.py shows it). Assumed of the callers, none of which exists
 yet: operations on one turnstile are serialised by its chain lock,
 the inheritor is a thread whose record is not recycled while a
 turnstile lends to it, and a level is below NPRIO. Not proved here:
@@ -388,7 +405,8 @@ and emitted ("Lending record", above), but nothing calls it, so the
 effective priority is today always the base and this guarantee is
 not yet kept. Owed: the turnstile's queue by level, the blocker's
 walk, the calls from the adaptive lock's block and release, and the
-scan and requeue of a thread whose level changes.
+requeue of a thread whose level changes (the scan it will use,
+lend_epri, is in: "Lending record", above).
 
 Release wakes one. Releasing a contended adaptive lock clears
 ownership and makes runnable one waiter, which then contends again:
