@@ -30,6 +30,7 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t got;
@@ -330,6 +331,68 @@ static void orphaned_groups(int tty)
     printf("t: orphaned group reaped %d %d %d\n", b1, b2, b3);
 }
 
+/* A sleep across a stop and a continue with no handler run sleeps on
+ * for what remained, not for the whole time again: a two-second
+ * sleep stopped at half a second and continued a second later ends
+ * between two and three seconds after it began, where a restart from
+ * zero would take three and a half. nanosleep and clock_nanosleep
+ * alike (poll's timeout is owed: syscall/ABI.md). And a handler run ends nanosleep with EINTR
+ * at once. Coarse buckets, never exact times. */
+static double now_s(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+static const char *bucket(double s)
+{
+    return s < 1 ? "under 1" : s < 2 ? "1 to 2" : s < 3 ? "2 to 3" : "3 or more";
+}
+
+static void sleep_child(int how)
+{
+    struct timespec two = { 2, 0 };
+    double t0 = now_s();
+    long r = how == 0 ? nanosleep(&two, NULL) : clock_nanosleep(CLOCK_MONOTONIC, 0, &two, NULL);
+    int e = errno;
+    double d = now_s() - t0;
+    const char *name = how == 0 ? "nanosleep" : "clock_nanosleep";
+    printf("t: %s across a stop %ld %d %s\n", name, r, r < 0 ? e : 0, bucket(d));
+    fflush(stdout);
+    _exit(0);
+}
+
+static void sleep_across_stop(void)
+{
+    for (int how = 0; how < 2; how++) {
+        pid_t c = fork();
+        if (c == 0)
+            sleep_child(how);
+        usleep(500000);
+        kill(c, SIGSTOP);
+        usleep(1000000);
+        kill(c, SIGCONT);
+        waitpid(c, NULL, 0);
+    }
+    struct sigaction sa = { .sa_handler = handler };
+    sigaction(SIGUSR1, &sa, NULL);
+    pid_t c = fork();
+    if (c == 0) {
+        struct timespec two = { 2, 0 };
+        errno = 0;
+        double t0 = now_s();
+        int r = nanosleep(&two, NULL);               /* rem is not written yet: syscall/ABI.md */
+        int e = errno == EINTR;
+        printf("t: nanosleep handled %d %d %s\n", r, e, bucket(now_s() - t0));
+        fflush(stdout);
+        _exit(0);
+    }
+    usleep(500000);
+    kill(c, SIGUSR1);
+    waitpid(c, NULL, 0);
+}
+
 int main(void)
 {
     int pg = getpgrp(), sd = getsid(0), pd = getpid();
@@ -413,6 +476,7 @@ int main(void)
     nocldstop();
     siginfo_sender();
     orphaned_groups(t);
+    sleep_across_stop();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

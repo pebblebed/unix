@@ -159,6 +159,7 @@ static void syscall_interrupted(struct thread *t, struct trap_frame *f, bool sa_
     } else if (f->rax == ERR(ERESTARTNOHAND)) {
         f->rax = ERR(EINTR);
     }
+    t->sleep_deadline = 0;                           /* an interrupted sleep ends with EINTR, not resumed */
     t->sys_nr = 0;
 }
 

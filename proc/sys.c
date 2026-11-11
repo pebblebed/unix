@@ -158,18 +158,50 @@ uint64_t sys_clock_gettime(uint64_t clk)
     return 0;
 }
 
+/* A sleep of `ticks` on a channel of the thread's own, which only the
+ * timer and a signal end. A signal ends it with ERESTARTNOHAND and the
+ * deadline kept in the thread: a handler run makes the call EINTR
+ * (proc/signal.c, which forgets the deadline); otherwise (a stop and
+ * a continue, or a signal another thread took) the call is restarted
+ * and sleeps to the deadline kept, not for its whole time again, as
+ * Linux's restart block does. */
+static uint64_t sleep_for(uint64_t ticks)
+{
+    struct thread *t = me();
+    uint64_t deadline = __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED) + ticks;
+    struct wchan c = { (uint64_t)t, 2 };
+    if (sleepq_wait(c, NULL, 0, ticks, 0) != SLEEPQ_INTR)
+        return 0;
+    t->sleep_deadline = deadline;
+    return ERR(ERESTARTNOHAND);
+}
+
+/* The restart of an interrupted sleep: true with *ticks the time left
+ * to its deadline (0 when it has passed), the deadline forgotten. */
+static bool sleep_resumed(uint64_t *ticks)
+{
+    struct thread *t = me();
+    uint64_t d = t->sleep_deadline, now = __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED);
+    if (d == 0)
+        return false;
+    t->sleep_deadline = 0;
+    *ticks = d > now ? d - now : 0;
+    return true;
+}
+
 uint64_t sys_nanosleep(void)
 {
+    uint64_t ticks;
+    if (sleep_resumed(&ticks))
+        return ticks == 0 ? 0 : sleep_for(ticks);
     uint64_t ts[2];
     memcpy(ts, scratch(), sizeof ts);
     if (ts[1] >= 1000000000ull || ts[0] > (uint64_t)1 << 40)
         return ERR(EINVAL);
     uint64_t ns = ts[0] * 1000000000ull + ts[1];
-    uint64_t ticks = (ns + TICK_NS - 1) / TICK_NS;
+    ticks = (ns + TICK_NS - 1) / TICK_NS;
     ticks += 1;                                      /* the first tick may be partly gone */
-    struct wchan c = { (uint64_t)me(), 2 };          /* a channel of its own: only the timer and a signal end it */
-    uint64_t r = sleepq_wait(c, NULL, 0, ticks, 0);
-    return r == SLEEPQ_INTR ? ERR(EINTR) : 0;
+    return sleep_for(ticks);
 }
 
 /* clock_nanosleep: CLOCK_REALTIME and CLOCK_MONOTONIC are the one
@@ -181,6 +213,9 @@ uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags)
         return ERR(EINVAL);
     if ((flags & ~(uint64_t)TIMER_ABSTIME) != 0)
         return ERR(EINVAL);
+    uint64_t ticks;
+    if (sleep_resumed(&ticks))
+        return ticks == 0 ? 0 : sleep_for(ticks);
     uint64_t ts[2];
     memcpy(ts, scratch(), sizeof ts);
     if (ts[1] >= 1000000000ull || ts[0] > (uint64_t)1 << 40)
@@ -192,9 +227,8 @@ uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags)
             return 0;
         ns -= now;
     }
-    uint64_t ticks = (ns + TICK_NS - 1) / TICK_NS + 1;
-    struct wchan c = { (uint64_t)me(), 2 };
-    return sleepq_wait(c, NULL, 0, ticks, 0) == SLEEPQ_INTR ? ERR(EINTR) : 0;
+    ticks = (ns + TICK_NS - 1) / TICK_NS + 1;
+    return sleep_for(ticks);
 }
 
 /* --- futex (syscall/ABI.md; PLAN.md decision 12) -------------------- */

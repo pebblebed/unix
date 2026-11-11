@@ -179,8 +179,9 @@ bodies):
                        has no frame, which also refuses a PROT_NONE
                        mapping); EINVAL otherwise
     nanosleep     35   rounded up to ticks of TICK_MS; EINTR when a
-                       signal is to be taken, noticed within two
-                       ticks; rem is not written
+                       handler is run, noticed within two ticks;
+                       restarted to its first deadline otherwise (a
+                       stop and a continue); rem is not written
     getpid        39
     clone         56   CLONE_THREAD | CLONE_VM a thread; CLONE_VM a
                        group sharing the space; neither, a copy; with
@@ -352,7 +353,10 @@ installed without SA_RESTART and are restarted after it otherwise,
 and are restarted when no handler runs (the signal stopped the
 process, or was dropped); poll, pause and rt_sigsuspend return EINTR
 after a handler and are restarted otherwise (poll with its whole
-timeout again); nanosleep, clock_nanosleep and FUTEX_WAIT return
+timeout again); nanosleep and clock_nanosleep return EINTR after a
+handler and are restarted otherwise, sleeping to the deadline of
+the first call, not for the whole time again (a stop and a continue
+cost a sleep no time, as Linux's restart block); FUTEX_WAIT returns
 EINTR either way. Stop and continue: SIGSTOP, SIGTSTP, SIGTTIN and
 SIGTTOU by default stop the process (every thread parks at its next
 return to user mode, so one spinning in user mode stops within a
@@ -386,5 +390,8 @@ SIGCHLD's siginfo (Linux's CLD_EXITED,
 CLD_KILLED, CLD_STOPPED and CLD_CONTINUED codes with the child's pid
 and status; here SI_KERNEL and 0), queued real-time signals (Linux
 queues one siginfo per instance; here a real-time signal is merged
-like a standard one and keeps its first sender), a restarted
-nanosleep or poll resuming its remaining time.
+like a standard one and keeps its first sender), a restarted poll
+resuming its remaining timeout (files/calls.c; the remedy is
+nanosleep's, a deadline kept in the thread), and the remaining
+time written to nanosleep's and clock_nanosleep's rem after a
+handler (the dispatcher copies rem out for neither).
