@@ -7,21 +7,29 @@
  * thread (time/handoff.c, the proved stub-to-thread handoff), then
  * acknowledges, reading no register. The thread, pinned to that CPU
  * as the handoff requires, drains the controller's output buffer
- * (status port bit 0 set), translates each set-1 scan code to a
- * character through the line discipline's input (devices/tty/tty.c)
- * and blocks on the handoff flag. The controller holds IRQ 1 while a
- * byte waits, so a scan code that arrives during the drain is taken
- * by the same drain or raises the line again, and the handoff's
- * theorem says the post is never lost.
+ * (status port bit 0 set), translates each set-1 scan code to the
+ * bytes its key sends, handed in order to the line discipline's input
+ * (devices/tty/tty.c), and blocks on the handoff flag. The controller
+ * holds IRQ 1 while a byte waits, so a scan code that arrives during
+ * the drain is taken by the same drain or raises the line again, and
+ * the handoff's theorem says the post is never lost.
  *
  * The scan codes are set 1 (the 8042 translates the keyboard's set 2
  * to set 1 by default): a make code 0x01..0x58, its break code the
  * make code with bit 7 set. keyboard_decode is the translation, a
- * pure function of the code and the shift and caps state, so the boot
- * self-test drives it with a fixed sequence (start.c). Only the keys
- * a shell needs are mapped; an unmapped code gives no character. The
- * extended codes (0xE0 prefix: the arrows, the keypad) are dropped,
- * their prefix swallowing the next code. */
+ * pure function of the code and the decoder's state (shift, caps, an
+ * 0xE0 just seen), so the boot self-test drives it with a fixed
+ * sequence (start.c). A key sends what the Linux console sends in its
+ * default mode, US layout: a printing key its character; an extended
+ * key (the 0xE0 prefix, then its code) an arrow's ESC [ A..D or a
+ * navigation key's ESC [ n ~, the keypad's Enter and slash their
+ * characters; the numeric keypad's own codes, NumLock taken as off
+ * (as at boot), the navigation key of the same legend, its operators
+ * their characters, its 5 nothing. The "fake shifts" the controller
+ * wraps around an extended key (0xE0 then a shift's make or break)
+ * and an extended break send nothing and leave the shift alone.
+ * Only the keys a shell needs are mapped; an unmapped code, Ctrl and
+ * Alt among them, either hand, sends nothing. */
 #include <stddef.h>
 #include "arch/x86_64/hal/keyboard.h"
 #include "arch/x86_64/hal/portio_prims.h"
@@ -81,36 +89,85 @@ static const char shift[0x59] = {
     [0x35] = '?', [0x39] = ' ',
 };
 
+/* The sequences of the navigation keys, as the Linux console sends
+ * them in its default mode (cursor keys not in application mode).
+ * None is longer than KEYBOARD_SEQ_MAX. */
+#define SEQ_UP     "\033[A"
+#define SEQ_DOWN   "\033[B"
+#define SEQ_RIGHT  "\033[C"
+#define SEQ_LEFT   "\033[D"
+#define SEQ_HOME   "\033[1~"
+#define SEQ_INSERT "\033[2~"
+#define SEQ_DELETE "\033[3~"
+#define SEQ_END    "\033[4~"
+#define SEQ_PGUP   "\033[5~"
+#define SEQ_PGDN   "\033[6~"
+
+/* What each code after the 0xE0 prefix sends, 0 where nothing. */
+static const char *const ext_seq[0x59] = {
+    [0x48] = SEQ_UP,   [0x50] = SEQ_DOWN,   [0x4D] = SEQ_RIGHT,  [0x4B] = SEQ_LEFT,
+    [0x47] = SEQ_HOME, [0x52] = SEQ_INSERT, [0x53] = SEQ_DELETE, [0x4F] = SEQ_END,
+    [0x49] = SEQ_PGUP, [0x51] = SEQ_PGDN,
+    [0x1C] = "\n",                               /* keypad Enter */
+    [0x35] = "/",                                /* keypad slash */
+};
+
+/* What each numeric keypad code sends with NumLock off, 0 where
+ * nothing (the 5, 0x4C). */
+static const char *const pad_seq[0x59] = {
+    [0x47] = SEQ_HOME, [0x48] = SEQ_UP,     [0x49] = SEQ_PGUP,
+    [0x4B] = SEQ_LEFT, [0x4D] = SEQ_RIGHT,
+    [0x4F] = SEQ_END,  [0x50] = SEQ_DOWN,   [0x51] = SEQ_PGDN,
+    [0x52] = SEQ_INSERT, [0x53] = SEQ_DELETE,
+    [0x37] = "*", [0x4A] = "-", [0x4E] = "+",
+};
+
 static bool is_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 
-char keyboard_decode(uint8_t code, bool *shiftp, bool *caps)
+static unsigned send(const char *seq, uint8_t out[KEYBOARD_SEQ_MAX])
 {
-    static bool extended;                        /* the state within the thread; the self-test's is its own */
-    if (code == SC_EXTEND) {
-        extended = true;
-        return 0;
+    unsigned n = 0;
+    while (seq[n] != 0 && n < KEYBOARD_SEQ_MAX) {
+        out[n] = (uint8_t)seq[n];
+        n++;
     }
-    if (extended) {                              /* an extended key: swallow its make or break code */
-        extended = false;
+    return n;
+}
+
+unsigned keyboard_decode(uint8_t code, struct keyboard_state *st, uint8_t out[KEYBOARD_SEQ_MAX])
+{
+    if (code == SC_EXTEND) {
+        st->extended = true;
         return 0;
     }
     bool brk = (code & SC_BREAK) != 0;
     uint8_t make = code & ~(uint8_t)SC_BREAK;
+    if (st->extended) {                          /* the code after 0xE0 */
+        st->extended = false;
+        if (brk || make >= 0x59 || ext_seq[make] == 0)
+            return 0;                            /* a break, a fake shift, an unmapped key */
+        return send(ext_seq[make], out);
+    }
     if (make == SC_LSHIFT || make == SC_RSHIFT) {
-        *shiftp = !brk;
+        st->shift = !brk;
         return 0;
     }
     if (make == SC_CAPS) {
         if (!brk)
-            *caps = !*caps;                      /* toggles on press */
+            st->caps = !st->caps;                /* toggles on press */
         return 0;
     }
     if (brk || make >= 0x59)
         return 0;
-    char c = *shiftp ? shift[make] : base[make];
-    if (*caps && is_letter(c))                   /* caps lock inverts a letter's case */
-        c = *shiftp ? base[make] : shift[make];
-    return c;
+    if (pad_seq[make] != 0)
+        return send(pad_seq[make], out);
+    char c = st->shift ? shift[make] : base[make];
+    if (st->caps && is_letter(c))                /* caps lock inverts a letter's case */
+        c = st->shift ? base[make] : shift[make];
+    if (c == 0)
+        return 0;
+    out[0] = (uint8_t)c;
+    return 1;
 }
 
 /* --- The receive thread --------------------------------------------- */
@@ -130,11 +187,12 @@ static void kbd_stub(struct trap_frame *f)
 static void kbd_drain(void *arg)
 {
     (void)arg;
-    static bool shiftdown, caps;
+    static struct keyboard_state st;             /* the thread's own; the self-test's is its own */
     while (inb(KBD_STATUS) & KBD_STAT_OBF) {
-        char c = keyboard_decode(inb(KBD_DATA), &shiftdown, &caps);
-        if (c != 0)
-            kbd_deliver((uint8_t)c);
+        uint8_t seq[KEYBOARD_SEQ_MAX];
+        unsigned n = keyboard_decode(inb(KBD_DATA), &st, seq);
+        for (unsigned i = 0; i < n; i++)         /* a key's bytes, in order */
+            kbd_deliver(seq[i]);
     }
 }
 

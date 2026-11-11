@@ -249,6 +249,9 @@ echo "case: selftest=kbd (the scan-code decoder)"
 fail=0
 boot "selftest=kbd" || fail=1
 expect serial "decoder translates" grep -q '^kbd: decoded "HI!1 A" caps 1$' "$serial"
+# the extended keys and the keypad, ESC shown as ^[ and newline as ^J
+expect serial "extended keys send the console's sequences" grep -qxF \
+    'kbd: extended "^[[A^[[B^[[C^[[D^[[1~^[[2~^[[3~^[[4~^[[5~^[[6~^J/Aa^[[1~^[[A^[[5~^[[D^[[C^[[4~^[[B^[[6~^[[2~^[[3~*-+"' "$serial"
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 

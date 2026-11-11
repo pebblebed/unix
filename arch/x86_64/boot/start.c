@@ -710,11 +710,25 @@ static void init_option(const char *cmdline)
     init_image[i] = 0;
 }
 
-/* The keyboard's scan-code translation, driven headlessly: a fixed
- * sequence of set-1 scan codes (make and break, with shift and caps
- * lock) through keyboard_decode (hal/keyboard.c), the characters
- * printed for the boot harness. The interrupt path is the serial
- * port's, proved by the handoff; this checks the decoder. */
+/* The keyboard's scan-code translation, driven headlessly: fixed
+ * sequences of set-1 scan codes (make and break, with shift and caps
+ * lock; the extended keys and the numeric keypad) through
+ * keyboard_decode (hal/keyboard.c), the bytes printed for the boot
+ * harness. The interrupt path is the serial port's, proved by the
+ * handoff; this checks the decoder. */
+static unsigned kbd_feed(const uint8_t *codes, unsigned ncodes, struct keyboard_state *st, uint8_t *out,
+                         unsigned max)
+{
+    unsigned n = 0;
+    for (unsigned i = 0; i < ncodes; i++) {
+        uint8_t seq[KEYBOARD_SEQ_MAX];
+        unsigned k = keyboard_decode(codes[i], st, seq);
+        for (unsigned j = 0; j < k && n < max; j++)
+            out[n++] = seq[j];
+    }
+    return n;
+}
+
 static void kbd_selftest(void)
 {
     /* "HI!1 A": shift held over h and i (both upper), shift up, shift+1
@@ -728,16 +742,49 @@ static void kbd_selftest(void)
         0x39,                            /* space */
         0x3A, 0x1E, 0xBA,                /* CapsLock, a (A), CapsLock break -> "A" */
     };
-    bool shiftdown = false, caps = false;
-    char out[32];
-    unsigned n = 0;
-    for (unsigned i = 0; i < sizeof codes && n < sizeof out - 1; i++) {
-        char c = keyboard_decode(codes[i], &shiftdown, &caps);
-        if (c != 0)
-            out[n++] = c;
-    }
+    struct keyboard_state st = {0};
+    uint8_t out[32];
+    unsigned n = kbd_feed(codes, sizeof codes, &st, out, sizeof out - 1);
     out[n] = '\0';
-    printk("kbd: decoded \"%s\" caps %d\n", out, caps);
+    printk("kbd: decoded \"%s\" caps %d\n", (const char *)out, st.caps);
+
+    /* The extended keys, each after 0xE0: the four arrows, the six
+     * navigation keys, an arrow's break (nothing), keypad Enter and
+     * slash, right Ctrl and right Alt (nothing, as the left ones).
+     * The fake shifts: under a held shift, 0xE0 with each shift's
+     * break leaves it held (A); after its release, 0xE0 with each
+     * shift's make leaves it released (a). Then the numeric keypad,
+     * NumLock off: 7 8 9 4 5 6 1 2 3 0 . with a break after the 8,
+     * and * - +. A control byte c is printed as ^ and c + 0x40 (ESC
+     * as ^[, newline as ^J). */
+    static const uint8_t ext[] = {
+        0xE0, 0x48, 0xE0, 0x50, 0xE0, 0x4D, 0xE0, 0x4B,   /* up down right left */
+        0xE0, 0x47, 0xE0, 0x52, 0xE0, 0x53,               /* home insert delete */
+        0xE0, 0x4F, 0xE0, 0x49, 0xE0, 0x51,               /* end page-up page-down */
+        0xE0, 0xC8,                                       /* up's break: nothing */
+        0xE0, 0x1C, 0xE0, 0x35,                           /* keypad Enter, slash */
+        0xE0, 0x1D, 0xE0, 0x9D, 0xE0, 0x38, 0xE0, 0xB8,   /* right Ctrl, right Alt */
+        0x2A, 0xE0, 0xAA, 0xE0, 0xB6, 0x1E,               /* shift held, fake breaks: A */
+        0xAA, 0xE0, 0x2A, 0xE0, 0x36, 0x1E,               /* shift up, fake makes: a */
+        0x47, 0x48, 0xC8, 0x49, 0x4B, 0x4C, 0x4D,         /* keypad 7 8 9 4 5 6 */
+        0x4F, 0x50, 0x51, 0x52, 0x53,                     /* keypad 1 2 3 0 . */
+        0x37, 0x4A, 0x4E,                                 /* keypad * - + */
+    };
+    st = (struct keyboard_state){0};
+    uint8_t raw[96];
+    unsigned m = kbd_feed(ext, sizeof ext, &st, raw, sizeof raw);
+    char shown[2 * sizeof raw + 1];
+    unsigned k = 0;
+    for (unsigned i = 0; i < m; i++) {
+        if (raw[i] < 0x20) {
+            shown[k++] = '^';
+            shown[k++] = (char)(raw[i] + 0x40);
+        } else {
+            shown[k++] = (char)raw[i];
+        }
+    }
+    shown[k] = '\0';
+    printk("kbd: extended \"%s\"\n", shown);
 }
 
 /* Self-tests requested on the command line, e.g. "selftest=div0". */

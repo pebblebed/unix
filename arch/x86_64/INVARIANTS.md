@@ -228,9 +228,22 @@ establishes is taken as an axiom by everything that runs after it.
     keyboard interrupt thread (pinned, as the serial's) and apic_eoi,
     reading no register; the thread's drain reads the data port while
     status bit 0 is set, translates each scan code (keyboard_decode,
-    a pure function of the code and the shift and caps state) and
-    hands the character to the terminal (devices/tty/tty.c). Neither
-    the stub nor the thread takes a lock a stub may not.
+    a pure function of the code and the decoder's state: shift, caps
+    lock, an 0xE0 prefix just seen) to at most KEYBOARD_SEQ_MAX bytes
+    and hands them in order to the terminal (devices/tty/tty.c).
+    Trusted of the keyboard: a make code 0x01..0x58, its break the
+    make code with bit 7 set; an extended key is 0xE0 then its code
+    (arrows 0x48, 0x50, 0x4D, 0x4B; Home 0x47, Insert 0x52, Delete
+    0x53, End 0x4F, Page Up 0x49, Page Down 0x51; keypad Enter 0x1C
+    and slash 0x35; right Ctrl 0x1D and Alt 0x38), and 0xE0 then a
+    shift's make or break (0x2A, 0x36, 0xAA, 0xB6) is a "fake shift"
+    the controller adds, not a key; without the prefix the numeric
+    keypad is 0x47..0x53 with 0x37, 0x4A and 0x4E. Trusted of the
+    terminal's reader: the bytes are the Linux console's in its
+    default mode, US layout, NumLock off (ESC [ A..D for the arrows,
+    ESC [ 1..6 ~ for Home, Insert, Delete, End, Page Up, Page Down,
+    the keypad's keys those of the same legend). Neither the stub nor
+    the thread takes a lock a stub may not.
   hal/ioapic.c. The I/O APIC's registers are at physical 0xFEC00000
     (IOREGSEL at 0x00, IOWIN at 0x10; the version register's bits
     16..23 give the redirection entries less one); a redirection

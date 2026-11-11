@@ -2542,8 +2542,8 @@ needs them.
       (arch/x86_64/hal/keyboard.c), the serial port's interrupt-thread
       shape: a stub hands off to a pinned thread that drains the 8042
       controller (ports 0x60 and 0x64), translates each set-1 scan
-      code (keyboard_decode, a pure function of the code and the shift
-      and caps state) and feeds the character to the console terminal
+      code (keyboard_decode, a pure function of the code and the
+      decoder's state) and feeds the bytes to the console terminal
       (tty_console_input), the same terminal the serial port feeds, so
       the line discipline, echo and job control are shared and a key
       appears on both the display and the serial line. The scan-code
@@ -2553,8 +2553,10 @@ needs them.
       decoder with a fixed scan-code sequence (selftest=kbd) and
       drives the live path with the QEMU monitor's sendkey, a typed
       "echo kbd ok" reaching the shell and its output landing on the
-      serial line and the display. Owed: the extended keys (the
-      arrows and the keypad are dropped), a US layout only, VTIME.
+      serial line and the display. The extended keys (2026-11-11):
+      the arrows, the navigation cluster and the numeric keypad
+      (NumLock off) send the Linux console's escape sequences, checked
+      by a second selftest=kbd line. Owed: a US layout only, VTIME.
 
 Proof backlog alongside: DRF-for-TSO applied to the locked modules
 (the theorem is model/DRF.lean's, 2026-11-05, lifted to a lock per
