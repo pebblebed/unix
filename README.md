@@ -132,6 +132,11 @@ Map of the source tree:
                          as a machine (proof-only): a copy of a
                          checked range never panics, stays in the
                          range, returns the residue, in bounded steps
+          uaccess_table.lean the fix-up table complete over the list
+                         of sites (proof-only): every instruction that
+                         touches memory through a pointer is listed,
+                         a site's landing is its own, nothing else
+                         is landed
           user.c         the return to ring 3 (rsp0, the lazy space
                          install), the fix-up, the kill, write's and
                          exit's primitives; user.h, asm_offsets.h

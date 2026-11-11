@@ -644,13 +644,30 @@ establishes is taken as an axiom by everything that runs after it.
     the fault not retried (copy_bounded). Unchecked, the same
     routine reads a mapped kernel byte as user data, or panics on an
     address between the halves (unchecked_reads_kernel,
-    unchecked_panics). Still read: that the model's sixteen
-    instructions are this file's text (the listing in uaccess.lean
-    beside the assembly), that entry.S and trap.c are the model's
-    trap (a page fault at CPL 0 to uaccess_fixup, registers and
-    RFLAGS back by iretq, any other exception a panic), the hardware
-    facts above, and that the cmpb of smap_enabled and the ret do
-    not fault.
+    unchecked_panics). The table, proved complete over the list of
+    sites (hal/uaccess_table.lean, 2026-11-11, `image_complete`):
+    its first column is exactly the pcs of the instructions that
+    address memory through a pointer register, in order, and each
+    landing is the instruction after its site. Hence, of any image
+    with a complete table: a step that reads or writes through a
+    pointer is at a listed site (touch_is_site); a page fault on a
+    user address at a site continues at that site's own landing
+    (Complete.lands), which is how the copy theorems' premise holds
+    (Complete.routine, image_routines); and nothing else is landed,
+    a fault of another kind, on a kernel address or at any other
+    instruction being a panic (Complete.only, trap_fatal,
+    fault_at_site). Still read: that the model's sixteen
+    instructions and two entries are this file's text (the listing
+    in uaccess.lean beside the assembly; a site added here without
+    its entry is caught only once the routines are printed from the
+    model, which is owed), that kernel.ld gathers .uaccess_fixup
+    whole and alone, that entry.S and trap.c are the model's trap (a
+    page fault at CPL 0 to uaccess_fixup, registers and RFLAGS back
+    by iretq, any other exception a panic), the hardware facts
+    above, that the cmpb of smap_enabled and the ret do not fault,
+    and that no instruction outside these two routines addresses
+    user memory (every other kernel access to it is a call of
+    uaccess_copy_in or uaccess_copy_out).
   hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
     EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
     CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =

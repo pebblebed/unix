@@ -268,12 +268,12 @@ extents merged, the section bounded, under SC and x86-TSO; the proof
 backlog has what is owed); P1, the thread
 lifetime theorem (threads/, over thread_alloc.c); S1, the dispatcher
 through the copy primitives and the fix-up table (syscall/dispatch
-and the user-access sites: the site's machine in,
-arch/x86_64/hal/uaccess.lean; the table's completeness and the
-dispatcher's sites carried through it owed); F1, open files' and
-mounts' share of the vnode count (files/vfs.c). No row edits scheduler/loop.lean,
-concurrency/adaptive.lean, vm/tlb.lean or vm/space.lean, whose
-rebuilds everyone would pay.
+and the user-access sites: the site's machine and the table's
+completeness in, arch/x86_64/hal/uaccess.lean and uaccess_table.lean;
+the dispatcher's sites carried through them owed); F1, open files'
+and mounts' share of the vnode count (files/vfs.c). No row edits
+scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
+vm/space.lean, whose rebuilds everyone would pay.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -2664,10 +2664,21 @@ not copied (`copy_returns`); within n + COPY_STEPS steps, the fault
 never retried (`copy_bounded`). Without the check the same routine
 delivers a mapped kernel byte as user data or panics on an address
 between the halves (`unchecked_reads_kernel`, `unchecked_panics`).
-Read, not proved: that the sixteen instructions are the assembly's,
-the trap is entry.S's and trap.c's, and the wrappers' space install.
-Owed: the table's completeness over the list of sites, and the
-dispatcher's site theorems carried through); the process invariants over proc/proc.c (one reference per
+The table is complete over the list of sites (2026-11-11,
+hal/uaccess_table.lean, `image_complete`: its first column is the
+pcs of the instructions that address memory through a pointer, entry
+for entry, and each landing is the instruction after its site), from
+which, of any such image: a step that touches memory through a
+pointer is at a listed site (`touch_is_site`), a user-address page
+fault at a site continues at its own landing (`Complete.lands`,
+the premise of the copy theorems by `Complete.routine`), and nothing
+else is ever landed (`Complete.only`, `trap_fatal`, `fault_at_site`).
+Read, not proved: that the sixteen instructions and the two entries
+are the assembly's (a printer for the two routines would make it so,
+as the C is made; owed), the trap is entry.S's and trap.c's, the
+linker script gathers the section whole, and the wrappers' space
+install. Owed: the dispatcher's site theorems carried through); the
+process invariants over proc/proc.c (one reference per
 group to its space, the parentage tree, the wait channel's no lost
 wakeup: a permit protocol like the handoff's); progress properties
 for the locks (in for the chain locks and the adaptive lock, above;

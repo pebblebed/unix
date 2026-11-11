@@ -15,12 +15,13 @@ GEN    := $(ROOT)/.lake/build/bin/intr_gen
 
 all: intr.o
 
-# fpu.lean, fpu_entry.lean and uaccess.lean are proof-only and nothing
-# emitted in this directory imports them, so they are checked here by
-# name.
-$(GEN): intr.lean fpu.lean fpu_entry.lean uaccess.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+# fpu.lean, fpu_entry.lean, uaccess.lean and uaccess_table.lean are
+# proof-only and nothing emitted in this directory imports them, so
+# they are checked here by name.
+$(GEN): intr.lean fpu.lean fpu_entry.lean uaccess.lean uaccess_table.lean \
+        $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen arch.x86_64.hal.fpu arch.x86_64.hal.fpu_entry \
-	    arch.x86_64.hal.uaccess
+	    arch.x86_64.hal.uaccess arch.x86_64.hal.uaccess_table
 
 intr.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
