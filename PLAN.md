@@ -298,8 +298,8 @@ discipline (scheduler/wakelist_irq, after concurrency/xcall_irq; in,
 extents (vm/kva_region_count; the statement was false of the model's
 fall-through past the bad-pool primitive, where the C stops, and is
 now of the runs the C can make); and a mutation harness for the
-simulators (tools/). Row B1 has gone on to lending and is split in two by the
-owner: B1 keeps concurrency/turnstile*, concurrency/lend*,
+simulators (tools/). Row B1 has gone on to lending and is split in
+two by the owner: B1 keeps concurrency/turnstile*, concurrency/lend*,
 scheduler/runqueue and scheduler/sched.c (the levelled turnstile,
 then the walk and the requeue, then the lending calls wired into the
 lock); B1b has concurrency/adaptive* (the test with a holder off its
