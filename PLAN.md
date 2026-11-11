@@ -295,9 +295,16 @@ list's push window under the interrupt discipline
 (scheduler/wakelist_irq, after concurrency/xcall_irq); the region
 allocator's count as the sum of its free extents
 (vm/kva_region_count); and a mutation harness for the simulators
-(tools/). Row B1 has gone on to lending and keeps
-concurrency/adaptive*, concurrency/turnstile*, scheduler/runqueue
-and scheduler/sched.c, with leave to edit adaptive.lean once.
+(tools/). Row B1 has gone on to lending and is split in two by the
+owner: B1 keeps concurrency/turnstile*, concurrency/lend*,
+scheduler/runqueue and scheduler/sched.c (the levelled turnstile,
+then the walk and the requeue, then the lending calls wired into the
+lock); B1b has concurrency/adaptive* (the test with a holder off its
+CPU and the lock's five modules re-proved over it, without the
+calls). One more grain makes the Lean build faster without changing
+what is proved, beginning with scheduler/loop_step.lean split into
+windows of pcs; it alone edits that module, and its landing costs
+each session one rebuild of the loop's dependents.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
