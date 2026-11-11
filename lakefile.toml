@@ -7,7 +7,7 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "sigframe_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "ucopy_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "proc_table_gen", "vm", "arch", "concurrency", "proc"]
+defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "sigframe_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "ucopy_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "ldisc_gen", "proc_table_gen", "vm", "arch", "concurrency", "proc"]
 
 [[lean_lib]]
 name = "arch"
@@ -32,7 +32,7 @@ root = "arch.x86_64.hal.sigframe_gen"
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.TSORun", "model.DRF", "model.DRFStart", "model.Lag", "model.Wait", "model.TSOIrq", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress", "model.Pace"]
+roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.TSORun", "model.DRF", "model.DRFStart", "model.Lag", "model.Wait", "model.TSOIrq", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress", "model.Pace", "model.Seq"]
 
 [[lean_lib]]
 name = "concurrency"
@@ -203,3 +203,13 @@ root = "files.fscontext_gen"
 name = "vnode_gen"
 srcDir = "."
 root = "files.vnode_gen"
+
+[[lean_lib]]
+name = "devices"
+srcDir = "."
+roots = ["devices.tty.ldisc", "devices.tty.ldisc_ring", "devices.tty.ldisc_input", "devices.tty.ldisc_take", "devices.tty.ldisc_gen"]
+
+[[lean_exe]]
+name = "ldisc_gen"
+srcDir = "."
+root = "devices.tty.ldisc_gen"

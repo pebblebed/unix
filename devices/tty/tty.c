@@ -1,6 +1,12 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The terminal: the line discipline (devices/tty/tty.h). Trusted C;
- * the guarantees are devices/INVARIANTS.md's.
+/* The terminal (devices/tty/tty.h): what surrounds the line
+ * discipline. The discipline itself, what a byte, a read, a flush and
+ * a change of mode do to the queue, is devices/tty/ldisc.c, generated
+ * from devices/tty/ldisc.lean and proved against its specification;
+ * this file, trusted C, is the lock around it, the sleep and the
+ * wake, the signal's sending, VTIME's clock, the output and the
+ * ioctls' copies of the settings. The guarantees are
+ * devices/INVARIANTS.md's.
  *
  * Input. The device's interrupt thread hands bytes to tty_input one
  * at a time; under the tty lock each byte goes through the
@@ -49,6 +55,8 @@
  * wake and takes nothing but the console lock under it (the echo). */
 #include <stddef.h>
 #include "devices/tty/tty.h"
+#include "devices/tty/ldisc.h"
+#include "devices/tty/ldisc_prims.h"
 #include "devices/console/console.h"
 #include "files/vfs.h"
 #include "syscall/syscall.h"
@@ -90,60 +98,19 @@ static void out(struct tty *t, const char *s, uint64_t n)
         console_write(s, n);
 }
 
-static void echo_byte(struct tty *t, uint8_t c)
+/* The discipline's output primitive (devices/tty/ldisc_prims.h): one
+ * token, a byte, a rub-out or a control character as ^X. */
+void tty_emit(struct tty *t, uint64_t tok)
 {
-    if (c == '\n' || c == '\t' || c >= 0x20) {
-        if (c == 0x7f && (t->tio.c_lflag & ECHOCTL)) {
-            out(t, "^?", 2);
-            return;
-        }
-        out(t, (const char *)&c, 1);
-    } else if (t->tio.c_lflag & ECHOCTL) {
-        char s[2] = { '^', (char)(c + '@') };
-        out(t, s, 2);
+    if (tok < TTY_EMIT_ERASE) {
+        char c = (char)tok;
+        out(t, &c, 1);
+    } else if (tok == TTY_EMIT_ERASE) {
+        out(t, "\b \b", 3);
     } else {
-        out(t, (const char *)&c, 1);
+        char s[2] = { '^', (char)((tok - TTY_EMIT_CARET) ^ 0x40) };
+        out(t, s, 2);
     }
-}
-
-/* --- The ring ------------------------------------------------------- */
-
-static uint8_t at(struct tty *t, uint64_t i) { return t->in[(t->head + i) % TTY_INPUT]; }
-
-static bool push(struct tty *t, uint8_t c)
-{
-    if (t->len == TTY_INPUT)
-        return false;
-    t->in[(t->head + t->len) % TTY_INPUT] = c;
-    t->len++;
-    return true;
-}
-
-static void drop_tail(struct tty *t)
-{
-    t->len--;
-    t->edit--;
-}
-
-/* Complete the line being edited: its length (0 for an empty line
- * ended by the end-of-file character) joins the queue. */
-static bool complete_line(struct tty *t)
-{
-    if (t->nlines == TTY_LINES)
-        return false;
-    t->line_len[(t->line_head + t->nlines) % TTY_LINES] = (uint16_t)t->edit;
-    t->nlines++;
-    t->edit = 0;
-    return true;
-}
-
-static void flush_input(struct tty *t)
-{
-    t->head = 0;
-    t->len = 0;
-    t->edit = 0;
-    t->line_head = 0;
-    t->nlines = 0;
 }
 
 static void wake_readers(struct tty *t)
@@ -158,92 +125,11 @@ static void wake_readers(struct tty *t)
 
 /* --- Input ---------------------------------------------------------- */
 
-/* One byte through the discipline, under the lock: true when a read
- * may now proceed; *sig the signal for the foreground group, 0 none,
- * sent by the caller after the release. */
-static bool input_locked(struct tty *t, uint8_t c, uint64_t *sig)
-{
-    uint32_t ifl = t->tio.c_iflag, lfl = t->tio.c_lflag;
-    const uint8_t *cc = t->tio.c_cc;
-    if (c == '\r') {
-        if (ifl & IGNCR)
-            return false;
-        if (ifl & ICRNL)
-            c = '\n';
-    } else if (c == '\n' && (ifl & INLCR)) {
-        c = '\r';
-    }
-    if ((lfl & ISIG) && (c == cc[VINTR] || c == cc[VQUIT] || c == cc[VSUSP]) && c != 0) {
-        *sig = c == cc[VINTR] ? SIGINT : c == cc[VQUIT] ? SIGQUIT : SIGTSTP;
-        if (!(lfl & NOFLSH))
-            flush_input(t);
-        if (lfl & ECHO)
-            echo_byte(t, c);
-        return false;
-    }
-    if (lfl & ICANON) {
-        if (c == cc[VERASE] && c != 0) {
-            if (t->edit > 0) {
-                uint8_t last = at(t, t->len - 1);
-                drop_tail(t);
-                if (lfl & ECHO) {
-                    if (lfl & ECHOE) {
-                        out(t, "\b \b", 3);
-                        if (last < 0x20 && (lfl & ECHOCTL))
-                            out(t, "\b \b", 3);     /* the ^ of a ^X */
-                    } else {
-                        echo_byte(t, c);
-                    }
-                }
-            }
-            return false;
-        }
-        if (c == cc[VKILL] && c != 0) {
-            while (t->edit > 0) {
-                uint8_t last = at(t, t->len - 1);
-                drop_tail(t);
-                if ((lfl & ECHO) && (lfl & ECHOKE)) {
-                    out(t, "\b \b", 3);
-                    if (last < 0x20 && (lfl & ECHOCTL))
-                        out(t, "\b \b", 3);
-                }
-            }
-            if ((lfl & ECHO) && !(lfl & ECHOKE)) {
-                echo_byte(t, c);
-                if (lfl & ECHOK)
-                    out(t, "\n", 1);
-            }
-            return false;
-        }
-        if (c == cc[VEOF] && c != 0)
-            return complete_line(t);                 /* not queued, not echoed */
-        if (c == '\n' || (c == cc[VEOL] && c != 0)) {
-            if (!push(t, c))
-                return false;
-            t->edit++;
-            if (lfl & (ECHO | ECHONL))
-                out(t, "\n", 1);
-            return complete_line(t);
-        }
-        if (!push(t, c))
-            return false;
-        t->edit++;
-        if (lfl & ECHO)
-            echo_byte(t, c);
-        return false;
-    }
-    if (!push(t, c))
-        return false;
-    if (lfl & ECHO)
-        echo_byte(t, c);
-    return true;
-}
-
 void tty_input(struct tty *t, uint8_t c)
 {
     uint64_t sig = 0;
     adaptive_acquire(&t->lock);
-    bool wake = input_locked(t, c, &sig);
+    bool wake = tty_ldisc_input(t, c, &sig) != 0;
     uint64_t pgrp = __atomic_load_n(&t->pgrp, __ATOMIC_ACQUIRE);
     adaptive_release(&t->lock);
     if (wake)
@@ -258,50 +144,6 @@ void tty_console_input(uint8_t c)
 }
 
 /* --- read, write, ioctl --------------------------------------------- */
-
-/* Under the lock: copy up to n bytes a read may take, or 0 with
- * *ready false when it must wait. Raw, expired says VTIME's timer
- * has run out: what is queued is taken even if short of VMIN, and
- * an empty queue answers 0. */
-static uint64_t take(struct tty *t, uint8_t *buf, uint64_t n, bool expired, bool *ready)
-{
-    *ready = true;
-    if (t->tio.c_lflag & ICANON) {
-        if (t->nlines == 0) {
-            *ready = false;
-            return 0;
-        }
-        uint16_t *L = &t->line_len[t->line_head % TTY_LINES];
-        uint64_t got = n < *L ? n : *L;
-        for (uint64_t i = 0; i < got; i++)
-            buf[i] = at(t, i);
-        t->head = (t->head + got) % TTY_INPUT;
-        t->len -= got;
-        if (got == *L) {                             /* the line is done (0: an end of file) */
-            t->line_head = (t->line_head + 1) % TTY_LINES;
-            t->nlines--;
-        } else {
-            *L = (uint16_t)(*L - got);               /* the rest stays first */
-        }
-        return got;
-    }
-    uint64_t avail = t->len;
-    uint64_t min = t->tio.c_cc[VMIN] < n ? t->tio.c_cc[VMIN] : n;
-    bool enough = avail > 0 && (avail >= min || expired);
-    if (!enough) {
-        if (min == 0 && (t->tio.c_cc[VTIME] == 0 || expired))
-            return 0;                                /* nothing to wait for, or no more time */
-        *ready = false;
-        return 0;
-    }
-    uint64_t got = n < avail ? n : avail;
-    for (uint64_t i = 0; i < got; i++)
-        buf[i] = at(t, i);
-    t->head = (t->head + got) % TTY_INPUT;
-    t->len -= got;
-    t->edit = t->len;                                /* raw: everything is the tail */
-    return got;
-}
 
 /* The clock VTIME is kept on: the boot CPU's ticks, one per T. */
 static uint64_t now_ticks(void) { return __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED); }
@@ -345,8 +187,8 @@ uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
         bool timed = !(t->tio.c_lflag & ICANON) && t->tio.c_cc[VTIME] != 0;
         bool expired = false;
         uint64_t ticks = timed ? vtime_left(t, start, &seen, &mark, &expired) : 0;
-        bool ready;
-        uint64_t got = take(t, buf, n, expired, &ready);
+        uint64_t ready;
+        uint64_t got = tty_ldisc_take(t, buf, n, expired, &ready);
         if (ready) {
             adaptive_release(&t->lock);
             return got;
@@ -365,8 +207,7 @@ uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
 uint64_t tty_poll(struct tty *t)
 {
     adaptive_acquire(&t->lock);
-    bool readable = (t->tio.c_lflag & ICANON) ? t->nlines > 0
-                                              : t->len >= t->tio.c_cc[VMIN] && t->len > 0;
+    bool readable = tty_ldisc_readable(t) != 0;
     adaptive_release(&t->lock);
     return (readable ? POLLIN : 0) | POLLOUT;
 }
@@ -408,7 +249,7 @@ uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
         memcpy(buf, &t->tio, sizeof t->tio);
         break;
     case TCSETSF:
-        flush_input(t);
+        tty_ldisc_flush(t);
         /* fall through */
     case TCSETS:
     case TCSETSW: {
@@ -416,13 +257,7 @@ uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
         memcpy(&nt, buf, sizeof nt);
         bool was_canon = (t->tio.c_lflag & ICANON) != 0;
         t->tio = nt;
-        if (was_canon && !(nt.c_lflag & ICANON)) {   /* the lines and the edited tail become bytes */
-            t->nlines = 0;
-            t->line_head = 0;
-            t->edit = t->len;
-        } else if (!was_canon && (nt.c_lflag & ICANON)) {
-            t->edit = t->len;                        /* the bytes are one line being edited */
-        }
+        tty_ldisc_mode(t, was_canon, (nt.c_lflag & ICANON) != 0);
         break;
     }
     case TIOCGWINSZ:
@@ -438,7 +273,7 @@ uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
     }
     case TCFLSH:
         if (arg == 0 || arg == 2)                    /* TCIFLUSH, TCIOFLUSH */
-            flush_input(t);
+            tty_ldisc_flush(t);
         else if (arg != 1)
             r = ERR(EINVAL);
         break;

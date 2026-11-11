@@ -162,6 +162,9 @@ What builds what
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
+      devices/tty/Makefile      proves ldisc.lean (with ldisc_ring,
+                                ldisc_input and ldisc_take),
+                                emits+checks ldisc.c; tty.c is trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
                                 module the kernel mounts as its root
@@ -358,6 +361,10 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        table by decide +kernel; who
                                        writes a list word, 44 sites
                                        from the SC invariant)
+    devices/tty/ldisc_input,
+      ldisc_take                 <15 each (triples on the statement,
+                                       model/Seq.lean: a `simp` per
+                                       loop-free branch, no pc)
     everything else together    <15
 
 The cloud containers of 2026-11-11 (four cores, 16 GB) ran Lean at
@@ -707,6 +714,31 @@ and scheduler/runqueue.lean. The recipe:
    of forty names time out in `whnf`, `by simp [rmap]` does not; and
    `congr 1` on a sum of counts unfolds the roles looking for a match,
    so state the one equation and `rw` it.
+
+15. Sequential code, by its statement (model/Seq.lean;
+   devices/tty/ldisc_input.lean and ldisc_take.lean are the worked
+   example). Where a function runs from start to finish under a lock
+   and what is wanted is its result as a function of its entry state,
+   do not flatten it: prove triples on the `Stmt`. `Tr B id N P s Q`
+   is "from `P`, `s` runs in at most `N` instructions, every index
+   inside its array (`B`), to `Q`"; `Tr.flat` reads it of the
+   compiled program. A loop-free statement is one `simp` (`wp`, the
+   module's `wp_simp`), which leaves a tree of branch conditions and
+   post-states; split it (`wp_leaves`) and close each leaf against
+   the specification with that branch's facts. Cut at joins with
+   `Tr.seq` so paths add instead of multiplying, a loop is `Tr.while`
+   with an invariant and a variant, and a branch the specification
+   decides is `by_cases` on the specification's condition outside,
+   then `Tr.ite_true` or `Tr.ite_false`. Write the specification
+   over lists and an abstraction from memory to it, with one lemma
+   per thing a store does to a ring (ldisc_ring.lean). Traps: a
+   mid-assertion that is a `def` of a conjunction is split by
+   `apply And.intro` straight through the definition, so make it a
+   `structure`; a structure's field named like a parameter (`n`)
+   shadows it in the later fields; a `first | ... | simp` alternative
+   succeeds when `simp` only makes progress, so write `(simp; done)`;
+   and give `simp` a hypothesis `c = x ∧ c ≠ 0` as `eq_true h`, or it
+   substitutes `c` everywhere.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

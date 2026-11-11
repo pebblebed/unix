@@ -98,6 +98,11 @@ Map of the source tree:
                          monitor allows: a clock beside the system
                          and a choice it forces, which is what a
                          timer's interrupt is to a program),
+                         Seq.lean (sequential code by its statement:
+                         big-step runs with every index in bounds,
+                         weakest preconditions and triples, and the
+                         theorem that such a run is the flat
+                         program's own steps),
                          Tactics.lean (the step-theorem machinery)
    arch/
       INVARIANTS.md      the HAL contract every architecture meets
@@ -779,7 +784,22 @@ Map of the source tree:
       console/           printk and the console multiplexer
       tty/               the terminal: the line discipline over the
                          console, fed by the serial interrupt thread,
-                         Linux's termios (tty.c, tty.h)
+                         Linux's termios (tty.h)
+         ldisc.lean      the line discipline: the program and its
+                         specification, a pure function on lists (a
+                         byte's arrival, a read, a flush, a change of
+                         mode); ldisc_ring.lean a ring as the list it
+                         holds; ldisc_input.lean and ldisc_take.lean
+                         the proofs that each function, run alone, is
+                         the specification, in bounds and bounded
+                         (model/Seq.lean); ldisc_gen.lean prints
+                         ldisc.c; ldisc_sim.lean runs the program
+                         beside the specification
+         ldisc.c         generated; ldisc.h, ldisc_prims.h (the
+                         output primitive, trusted)
+         tty.c           trusted: the lock around the discipline, the
+                         sleep and the wake, the signals' sending,
+                         VTIME's clock, the output, the ioctls
    lib/                  arch-independent C with no home above:
                          string.c, panic.c
    test/                 QEMU boot tests; differential tests against

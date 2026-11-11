@@ -520,6 +520,27 @@ establishes is taken as an axiom by everything that runs after it.
     link the emitted code writes, `f->vnext`, is struct frame's word
     for the vm layer, unused by the allocator while vm holds the
     frame.
+  devices/tty/ldisc_prims.h and devices/tty/tty.c, the trusted parts
+    of the terminal whose line discipline is the emitted
+    devices/tty/ldisc.c (devices/tty/ldisc.lean). tty_emit(t, tok)
+    writes one token to the terminal's output and touches no word of
+    its queue: a value below 256 is that byte, TTY_EMIT_ERASE is
+    backspace, space, backspace, and TTY_EMIT_CARET + c is ^ and c
+    with bit 6 flipped; the model's log of tokens (the ghost array
+    `olog`) is what was handed to it, in order. A flag's word in the
+    model, `ifl[m]` or `lfl[m]`, is the C's `(flags & m) != 0`; `cc[i]`
+    is c_cc[i]; the constants the proofs read by value (TTY_INPUT,
+    TTY_LINES, the masks, the c_cc indexes, SIGINT, SIGQUIT, SIGTSTP)
+    are devices/tty/tty.h's and syscall/syscall.h's. The emitted
+    functions are called with the terminal's lock held and with a
+    byte below 256, a buffer of at least n bytes and result words of
+    the caller's own (tty.c: tty_input, tty_read, tty_poll,
+    tty_ioctl); the theorems are of a function run alone
+    (model/Seq.lean), and the lock that makes it so, the sleep, the
+    wake, the signal's sending, VTIME's clock and the ioctls' copies
+    of the settings are tty.c's, trusted. The emitted accesses are
+    plain: every word is the terminal's, under its lock, or the
+    caller's.
   vm/kva_region_prims.h and vm/kva_region_table.c, the trusted parts
     of the region allocator whose protocol is the emitted
     vm/kva_region.c. A record is a `struct extent` of the static pool

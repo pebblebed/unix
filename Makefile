@@ -30,6 +30,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \
         devices/tty/tty.o \
+        devices/tty/ldisc.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
         arch/$(ARCH)/hal/user.o \
@@ -128,6 +129,9 @@ vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
 
 syscall/dispatch.c syscall/ucopy.c: FORCE
 	$(MAKE) -C syscall dispatch.c ucopy.c check
+
+devices/tty/ldisc.c: FORCE
+	$(MAKE) -C devices/tty ldisc.c check
 
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c: FORCE
 	$(MAKE) -C files rw.c mem.c fd.c fscontext.c vnode.c check

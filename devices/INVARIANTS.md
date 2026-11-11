@@ -1,7 +1,8 @@
 Device invariants.
 
 This directory is the console multiplexer (console/printk.c) and the
-terminal (tty/tty.c), fed by the device interrupt threads of the
+terminal (tty/tty.c around the line discipline, tty/ldisc.c, which is
+emitted from tty/ldisc.lean and proved), fed by the device interrupt threads of the
 serial port and the PS/2 keyboard (arch/x86_64/hal/serial.c,
 keyboard.c; root INVARIANTS.md, "Interrupts are threads"). In
 the three-part form of the root INVARIANTS.md. PLAN.md, item 13 and
@@ -36,6 +37,18 @@ arrives, once VMIN are there (or the count asked, if fewer). VTIME
 times a raw read in tenths of a second: with VMIN 0, from the call
 (a read with nothing by then returns 0); with VMIN above 0, between
 bytes once the first has come (the read returns what has come).
+
+Specification (devices/tty/ldisc.lean, `Spec`): the discipline as a
+pure function on lists. A terminal's input is `St`: the queued bytes
+oldest first, how many of the last of them are the line being edited,
+the lengths of the completed lines; its settings `Tio`. `Spec.input t
+s c` is the state after byte `c`, whether readers are woken, the
+signal, and the echo as tokens (a byte; a rub-out; a control
+character as ^X); `Spec.take t s n expired` the bytes a read of `n`
+receives, the state after and whether the read is answered;
+`Spec.flush`, `Spec.mode` and `Spec.readable` the rest. `WF`: the
+rings within their sizes, the edited tail within the queue, and, in
+canonical mode, the completed lines and the tail exactly the queue.
 
 Echo (ECHO): each byte written back to the console as it is
 processed: control characters as ^X (ECHOCTL), an erase as
@@ -89,11 +102,36 @@ wakes the channel, after the tty lock is released. So input between
 a reader's test and its sleep is seen (the pipe's argument,
 files/pipe.c; the sleep queue's theorem is the proof backlog's).
 
-Bounded input. The ring holds TTY_INPUT bytes and the line queue
-TTY_LINES lines; a byte that does not fit is dropped; the discipline
-never writes past either.
+The discipline is its specification (proved: devices/tty/
+ldisc_input.lean, `input_tr`; ldisc_take.lean, `take_tr`, `flush_tr`,
+`mode_tr`, `readable_tr`). Each of tty_ldisc_input, tty_ldisc_take,
+tty_ldisc_flush, tty_ldisc_mode and tty_ldisc_readable, run alone
+from a terminal whose memory holds a well-formed state, ends with
+memory holding exactly `Spec`'s state, well formed again, and with
+`Spec`'s results: the wake, the signal, the echo's tokens appended in
+order, the bytes in the reader's buffer and their count. So what a
+reader receives and what is echoed are a stated function of the bytes
+that arrived and the settings in force as each did: ICRNL, IGNCR and
+INLCR; erase, kill and end of file; a read of at most one line; the
+four cases of VMIN and VTIME given whether the timer has run out
+(`expired`, tty.c's, on the callout's clock). Each runs a bounded
+number of instructions: at most INPUT_MAX = 22 * TTY_INPUT + 136 for
+a byte (the kill character on a full ring) and TAKE_MAX = 5 *
+TTY_INPUT + 72 for a read, in model steps; TTY_MAX
+(concurrency/LOCKORDER) is at least these, the console's section for
+the echo apart. Assumed, not proved: that one runs at a time (the
+lock, taken by tty.c), and tty_emit (arch/x86_64/INVARIANTS.md).
+The simulator, devices/tty/ldisc_sim.lean, ran the program beside
+the specification first.
 
-Lines are whole. A canonical read returns bytes of one completed
+Bounded input (proved, the same theorems: a run exists only with
+every index inside its array, model/Seq.lean). The ring holds
+TTY_INPUT bytes and the line queue TTY_LINES lines; a byte that does
+not fit is dropped; the discipline never reads or writes past
+either, nor past the n bytes of a reader's buffer; no count wraps
+(`WF` is kept: `input_wf`, `take_wf`, `mode_wf`).
+
+Lines are whole (proved: `take_tr` with `Spec.take`). A canonical read returns bytes of one completed
 line only, from its start, in order; a line longer than the buffer
 asked for keeps its remainder first in the queue for the next read;
 a zero-length line (an end of file) is returned as 0 once and then
@@ -118,5 +156,11 @@ multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
 Owed: orphaned process groups (a stop signal to one should be
-refused with EIO), the proofs over the discipline (a bounded queue
-under one lock, in the pipe's and the sleep queue's shape).
+refused with EIO); the discipline's theorems composed with the lock
+(tty.c's acquire and release against concurrency/adaptive_spec.lean,
+so that "run alone" is a theorem of n CPUs, and its x86-TSO form by
+model/DRF.lean, every word being under the one lock); the reader's
+wait and the wake as a program over scheduler/sleepq.lean's theorems
+(Serialisation and No lost wakeup above are still tty.c's, trusted);
+the signals' sending and the job-control checks against proc's
+interface; VTIME's timer over the callout.

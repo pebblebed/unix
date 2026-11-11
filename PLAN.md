@@ -451,7 +451,14 @@ theorem (in, 2026-11-11: files/vcount.lean, a composition of the two
 proofs that re-proves neither; the backlog has what is proved) and
 where the path walk arrives (files/; next: the reference kernel's
 answers for forty-one forms of path are in user/t_file.c and agree,
-and the backlog has what the proof needs). HACKING.md,
+and the backlog has what the proof needs); F3b, the
+terminal's line discipline emitted (in, 2026-11-11: devices/tty/
+ldisc.lean -> ldisc.c, the five functions that run under the
+terminal's lock, each proved to be a pure specification on lists,
+in bounds and bounded, as a function run alone; model/Seq.lean is
+the form of proof, new; the proof backlog has what is proved and
+what is owed: the lock's composition, the wait and the wake, the
+signals, x86-TSO). HACKING.md,
 "Working in parallel", has what the first two waves taught.
 Assignments made since by the coordinating session, under the
 owner's instruction of 2026-11-11 to favour certainty of timely
@@ -3714,3 +3721,54 @@ theorems unchanged. With 7e's `drain_takes`, `drain_bounded` and
 guarantee in three stretches; owed there: the three as one statement,
 which wants the two disciplines as one (a product of monitors in
 model/Pace.lean).
+
+The terminal's line discipline (row F3b, 2026-11-11). In:
+devices/tty/ldisc.lean is the program and `Spec`, a pure function on
+lists (a terminal's input is the queued bytes, how many of the last
+are the line being edited, and the completed lines' lengths);
+ldisc.c is emitted from it, and tty.c, trusted, keeps the lock, the
+sleep, the wake, the signals' sending, VTIME's clock, the output and
+the ioctls' copies. Proved, of each emitted function run alone from
+a well-formed terminal (`input_tr`, `take_tr`, `flush_tr`,
+`mode_tr`, `readable_tr`; devices/INVARIANTS.md): it ends with
+memory holding exactly the specification's state, well formed, and
+the specification's results (the wake, the signal, the echo's
+tokens in order, the bytes in the reader's buffer); every index is
+inside its array and no count wraps; a byte costs at most INPUT_MAX
+= 22 * TTY_INPUT + 136 instructions and a read TAKE_MAX = 5 *
+TTY_INPUT + 72. The form is new: model/Seq.lean, triples on the
+structured statement with the bounds check in the run, and
+`Exec.flat`, that such a run is the flat program's own steps
+(HACKING.md, recipe 15); no pc is named in the proofs. Before the
+proofs the program ran beside the specification
+(devices/tty/ldisc_sim.lean, every event counted), and the emitted C
+beside the trusted C it replaces on three million random operations
+on the host, state, echo and results equal at every one. What the
+brief's theorems became. Safety of the buffers and the canonical
+function: as asked, with echo. Raw mode: the four cases of VMIN and
+VTIME are `Spec.take`'s, given `expired`; that `expired` is VTIME
+having run out on the callout's clock is tty.c's `vtime_left`,
+trusted, not yet a named assumption on the callout. Signals: that
+the interrupt, quit and suspend characters yield SIGINT, SIGQUIT and
+SIGTSTP exactly under ISIG, flushing unless NOFLSH, is proved
+(`Spec.disc`, `isSig`); that the signal is then sent to the
+foreground group, and the job-control checks on read and write, are
+tty.c's calls into proc, trusted. Owed, in order: (1) the lock: a
+test program in which each CPU takes the terminal's adaptive lock
+(concurrency/adaptive_spec.lean), runs one of the five and releases,
+with recipe 13's argument that another CPU's step cannot disturb a
+run, so that "run alone" is a theorem of n CPUs and LOCKORDER's
+class tty has its section's bound; (2) its x86-TSO form by
+model/DRF.lean's footprint, every word being under the one lock;
+(3) the reader's wait and the wake (tty.c's sequence word and
+sleepq_wait) as a program over scheduler/sleepq.lean's theorems: no
+lost wakeup, a reader woken when `Spec.readable`; (4) the interrupt
+side, the serial and keyboard threads as the lock's other takers;
+(5) VTIME's timer as an assumption on the callout stated by name,
+and the signals and job-control checks against proc's interface
+once row P2 states it. Decision for the owner, not blocking: the
+emitted `tty_emit` takes a token where tty.c's `out` took bytes, so
+the echo's bytes are trusted C's reading of a token (three lines);
+the alternative, the bytes themselves in the model, costs three
+ghost stores per byte and buys nothing the fuzz against the old C
+did not check.

@@ -2,8 +2,9 @@
 /* The terminal (devices/tty/tty.c): a line discipline over an input
  * queue fed by a device's interrupt thread and an output function,
  * with Linux's termios as its settings, so a program sees the console
- * as the terminal musl expects (syscall/ABI.md). Trusted C;
- * devices/INVARIANTS.md. */
+ * as the terminal musl expects (syscall/ABI.md). The discipline is
+ * devices/tty/ldisc.c, emitted from ldisc.lean and proved; the rest,
+ * tty.c, is trusted C; devices/INVARIANTS.md. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
