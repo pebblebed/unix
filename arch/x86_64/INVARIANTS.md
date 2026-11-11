@@ -1000,8 +1000,9 @@ establishes is taken as an axiom by everything that runs after it.
     register, rip, eflags, the selectors, the fault's error, vector
     and cr2, the old mask, and the user address of the FXSAVE image;
     then uc_sigmask), and a struct siginfo of 128 bytes (signo, code,
-    si_addr); the image is FPU_AREA_SIZE bytes above it at a 64-byte
-    boundary. signal_frame_push(f, t, d): refuses a handler at or
+    and si_addr for a fault or si_pid and si_uid for a sent signal,
+    the two overlaid as in Linux's union); the image is
+    FPU_AREA_SIZE bytes above it at a 64-byte boundary. signal_frame_push(f, t, d): refuses a handler at or
     above USER_TOP; places the image and the frame below f->rsp less
     the 128-byte red zone, or below the top of the alternate stack,
     the frame's address 8 below a 16-byte boundary (as after a call);

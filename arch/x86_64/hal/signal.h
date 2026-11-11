@@ -20,6 +20,7 @@ struct signal_delivery {
     uint64_t oldmask;           /* the mask to restore: uc_sigmask */
     int32_t code;               /* si_code */
     uint64_t addr;              /* si_addr for a fault; 0 otherwise */
+    uint32_t pid, uid;          /* si_pid and si_uid for a sent signal; 0 for a fault */
     uint64_t error, trapno;     /* the fault's error code and vector, 0 otherwise */
     bool on_alt;                /* build the frame on the alternate stack */
     uint64_t alt_sp, alt_size;  /* the thread's alternate stack, size 0 when none */

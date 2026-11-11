@@ -113,9 +113,11 @@ returns to ring 3 and takes it: dropped if ignored, made the fatal
 signal every thread then leaves by, or delivered to its handler on
 the frame arch/x86_64/hal/signal.c writes on the thread's stack or
 alternate stack, with rt_sigreturn restoring the context and the
-mask; a fault in ring 3 goes to the faulting thread's handler at
-once when it has one; wait4 and nanosleep return EINTR when there
-is a signal to take; a child's exit sends SIGCHLD to a parent that
+mask, the siginfo carrying the sender kept beside the pending bit
+(struct sigsender: si_code and si_pid, the first sender's while the
+signal stays pending); a fault in ring 3 goes to the faulting
+thread's handler at once when it has one; wait4 and nanosleep
+return EINTR when there is a signal to take; a child's exit sends SIGCHLD to a parent that
 handles it (syscall/ABI.md, "Signals"). The trusted C argues its
 guarantees below in its file comments; the proofs over it are owed
 (PLAN.md, proof backlog).

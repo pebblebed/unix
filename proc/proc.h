@@ -16,6 +16,19 @@
 #include "arch/x86_64/boot/layout.h"
 #include "concurrency/adaptive.h"
 
+/* A signal's sender, as a handler with SA_SIGINFO sees it: si_code
+ * (SI_USER for kill and for a signal a call sends its own caller,
+ * SI_TKILL for tkill and tgkill, SI_KERNEL for the terminal's and
+ * the kernel's own) and si_pid, the sending group's pid (0 for
+ * SI_KERNEL). si_uid is 0: there are no credentials yet. SI_USER is
+ * syscall/syscall.h's. */
+#define SI_TKILL  (-6)
+#define SI_KERNEL 0x80
+struct sigsender {
+    int32_t code;
+    uint32_t pid;
+};
+
 struct thread;
 struct space;
 struct fdtable;
@@ -105,6 +118,11 @@ struct proc {
      * thread out; set at creation and never changed. */
     struct fdtable *files;
     struct fscontext *fs;
+    /* Who sent each signal of sigpending (siginfo's si_code and
+     * si_pid), slot sig - 1, under proc_lock: written when the bit is
+     * set from clear, so a standard signal sent again while pending
+     * keeps its first sender, as on Linux; read when it is taken. */
+    struct sigsender sigfrom[64];                /* NSIG, syscall/syscall.h */
 };
 
 /* A reservation: the pages [start, end), end exclusive. */

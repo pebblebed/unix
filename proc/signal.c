@@ -14,7 +14,9 @@
  * stack, or its alternate stack, and rewrites the ring-3 frame to
  * enter the handler; the thread's mask gains the handler's mask and
  * the signal itself (unless SA_NODEFER), and the frame carries the
- * old mask for rt_sigreturn to restore. One signal is taken per
+ * old mask for rt_sigreturn to restore, and its siginfo the sender
+ * the slot beside the pending bit kept (si_code, si_pid; proc.h,
+ * struct sigsender). One signal is taken per
  * return; the next is taken when the handler returns. A frame that
  * cannot be written (a bad stack) is SIGSEGV, as on Linux.
  *
@@ -111,7 +113,7 @@ static void make_fatal(struct proc *p, uint64_t sig)
 /* Write the frame for sig with disposition a and enter the handler:
  * true, or false when the frame could not be placed. Thread context. */
 static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, const struct sigact *a,
-                          int32_t code, uint64_t addr, uint64_t error, uint64_t trapno)
+                          int32_t code, uint32_t pid, uint64_t addr, uint64_t error, uint64_t trapno)
 {
     bool active = t->alt_size != 0 && f->rsp > t->alt_sp && f->rsp <= t->alt_sp + t->alt_size;
     uint64_t oldmask = t->restore_sigmask ? t->saved_sigmask : t->sigmask;   /* rt_sigsuspend's is restored
@@ -119,7 +121,7 @@ static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, 
     t->restore_sigmask = 0;
     struct signal_delivery d = {
         .sig = sig, .handler = a->handler, .restorer = a->restorer, .oldmask = oldmask,
-        .code = code, .addr = addr, .error = error, .trapno = trapno,
+        .code = code, .addr = addr, .pid = pid, .uid = 0, .error = error, .trapno = trapno,
         .on_alt = (a->flags & SA_ONSTACK) != 0 && t->alt_size != 0 && !active,
         .alt_sp = t->alt_sp, .alt_size = t->alt_size, .alt_active = active,
     };
@@ -182,10 +184,14 @@ static void take_one(struct thread *t, struct proc *p, struct trap_frame *f)
         return;
     }
     uint64_t sig = (uint64_t)__builtin_ctzll(set) + 1;
-    if (own != 0)
+    struct sigsender from;
+    if (own != 0) {
         t->sigpending &= ~SIGBIT(sig);
-    else
+        from = (struct sigsender){ SI_TKILL, t->sigfrom[sig - 1] };
+    } else {
         p->sigpending &= ~SIGBIT(sig);
+        from = p->sigfrom[sig - 1];
+    }
     struct sigact a = p->sig[sig - 1];
     if (proc_signal_ignored(p, sig)) {
         adaptive_release(&proc_lock);
@@ -202,7 +208,7 @@ static void take_one(struct thread *t, struct proc *p, struct trap_frame *f)
         return;
     }
     syscall_interrupted(t, f, (a.flags & SA_RESTART) != 0);
-    if (!enter_handler(t, f, sig, &a, SI_USER, 0, 0, 0))
+    if (!enter_handler(t, f, sig, &a, from.code, from.pid, 0, 0, 0))
         make_fatal(p, SIGSEGV);
 }
 
@@ -247,7 +253,7 @@ bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t tra
     if (!handled)
         return false;                                /* the caller ends the group with it */
     int32_t code = sig == SIGSEGV ? ((error & 1) || proc_mm_noaccess(p, addr) ? SEGV_ACCERR : SEGV_MAPERR) : 0;
-    return enter_handler(t, f, sig, &a, code, addr, error, trapno);
+    return enter_handler(t, f, sig, &a, code, 0, addr, error, trapno);
 }
 
 /* --- sigaltstack and rt_sigreturn (syscall/dispatch_prims.h) -------- */

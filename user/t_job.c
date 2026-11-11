@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
@@ -191,6 +192,71 @@ static void nocldstop(void)
     signal(SIGCHLD, SIG_DFL);
 }
 
+/* The sender a handler with SA_SIGINFO sees: si_code SI_USER for
+ * kill, SI_TKILL for tkill and tgkill, si_pid the sender's process
+ * (printed as whose it is, so the kernels agree), si_uid 0. And
+ * SIGPIPE, which the writer sends itself. */
+static volatile sig_atomic_t si_code_, si_pid_, si_uid_;
+static void info_handler(int sig, siginfo_t *si, void *uc)
+{
+    (void)sig, (void)uc;
+    si_code_ = si->si_code;
+    si_pid_ = si->si_pid;
+    si_uid_ = (sig_atomic_t)si->si_uid;
+}
+
+static const char *whose(pid_t pid, pid_t child)
+{
+    return pid == getpid() ? "self" : pid == getppid() ? "parent" : pid == child ? "child" : "other";
+}
+
+static void say_info(const char *what, pid_t child)
+{
+    int code = si_code_, uid = si_uid_;
+    const char *w = whose(si_pid_, child);
+    printf("t: siginfo %s %d %s %d\n", what, code, w, uid);
+    si_code_ = 99, si_pid_ = -1, si_uid_ = -1;
+}
+
+static void siginfo_sender(void)
+{
+    struct sigaction sa = { .sa_sigaction = info_handler, .sa_flags = SA_SIGINFO | SA_RESTART };
+    sigaction(SIGUSR2, &sa, NULL);
+    sigaction(SIGPIPE, &sa, NULL);
+    kill(getpid(), SIGUSR2);
+    say_info("kill", 0);
+    syscall(SYS_tkill, gettid(), SIGUSR2);
+    say_info("tkill", 0);
+    syscall(SYS_tgkill, getpid(), gettid(), SIGUSR2);
+    say_info("tgkill", 0);
+    pid_t c = fork();
+    if (c == 0) {
+        kill(getppid(), SIGUSR2);                    /* to the parent, then waits for one back */
+        for (int i = 0; i < 100 && si_code_ == 99; i++)
+            usleep(10000);
+        say_info("from parent", 0);
+        fflush(stdout);
+        _exit(0);
+    }
+    for (int i = 0; i < 100 && si_code_ == 99; i++)
+        usleep(10000);
+    say_info("from child", c);
+    kill(c, SIGUSR2);
+    waitpid(c, NULL, 0);
+    int p[2];
+    if (pipe(p) == 0) {
+        close(p[0]);
+        errno = 0;
+        long n = write(p[1], "x", 1);
+        int e = errno == EPIPE;
+        printf("t: sigpipe %ld %d\n", n, e);
+        say_info("sigpipe", 0);
+        close(p[1]);
+    }
+    signal(SIGUSR2, SIG_DFL);
+    signal(SIGPIPE, SIG_DFL);
+}
+
 int main(void)
 {
     int pg = getpgrp(), sd = getsid(0), pd = getpid();
@@ -272,6 +338,7 @@ int main(void)
     interrupt_child(t);
     interrupted_read();
     nocldstop();
+    siginfo_sender();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

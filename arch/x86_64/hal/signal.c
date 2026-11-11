@@ -51,7 +51,12 @@ _Static_assert(sizeof(struct ucontext) == SIGFRAME_UC_LEN, "the ucontext rt_sigr
 
 struct siginfo {
     int32_t signo, err, code, pad;
-    uint64_t addr;                      /* si_addr; si_pid and si_uid for a kill, which are 0 */
+    union {
+        uint64_t addr;                  /* si_addr, for a fault */
+        struct {
+            uint32_t pid, uid;          /* si_pid and si_uid, for a sent signal */
+        } kill;
+    } f;
     uint8_t rest[128 - 24];
 };
 _Static_assert(sizeof(struct siginfo) == 128, "siginfo");
@@ -97,7 +102,12 @@ bool signal_frame_push(struct trap_frame *f, struct thread *t, const struct sign
     s->uc.sigmask = d->oldmask;
     s->info.signo = (int32_t)d->sig;
     s->info.code = d->code;
-    s->info.addr = d->addr;
+    if (d->addr != 0) {
+        s->info.f.addr = d->addr;
+    } else {                                         /* a sent signal, or a fault at 0: both words 0 */
+        s->info.f.kill.pid = d->pid;
+        s->info.f.kill.uid = d->uid;
+    }
     fpu_area_copy(buf + (fp - fr), t->fpu);          /* as saved on this entry from ring 3 */
 
     if (uaccess_copy_out((void *)fr, buf, end - fr) != 0)

@@ -60,6 +60,7 @@
 
 #define SIGSEGV 11
 #define SA_NOCLDSTOP 1                               /* rt_sigaction's flag, Linux's value */
+#define KERNEL_SENDER ((struct sigsender){ SI_KERNEL, 0 })
 #define INIT_PID 1
 #define USER_THREAD_PRIO 1
 
@@ -163,6 +164,8 @@ static void notify_parent(struct proc *p, bool cldstop)
     struct proc *parent = p->parent;
     if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD) &&
         !(cldstop && (parent->sig[SIGCHLD - 1].flags & SA_NOCLDSTOP) != 0)) {
+        if ((parent->sigpending & SIGBIT(SIGCHLD)) == 0)
+            parent->sigfrom[SIGCHLD - 1] = KERNEL_SENDER;   /* Linux's CLD_* codes are owed */
         parent->sigpending |= SIGBIT(SIGCHLD);
         kick_threads(parent, SIGCHLD);
     }
@@ -638,11 +641,12 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
     }
 }
 
-/* Post sig to target; proc_lock held. True when something was posted
- * and the target's channel is to be woken after the release; a stop
- * or continue the parent is told of sets *wake_parent, whose channel
- * the caller wakes too (a wait4 with WUNTRACED or WCONTINUED). */
-static bool post_signal(struct proc *target, uint64_t sig, struct proc **wake_parent)
+/* Post sig from sender `from` to target; proc_lock held. True when
+ * something was posted and the target's channel is to be woken after
+ * the release; a stop or continue the parent is told of sets
+ * *wake_parent, whose channel the caller wakes too (a wait4 with
+ * WUNTRACED or WCONTINUED). */
+static bool post_signal(struct proc *target, uint64_t sig, struct sigsender from, struct proc **wake_parent)
 {
     bool wake = false;
     if (sig == SIGCONT) {                            /* continues as it is sent, whatever its disposition */
@@ -664,6 +668,8 @@ static bool post_signal(struct proc *target, uint64_t sig, struct proc **wake_pa
             target->pending = sig;                   /* fatal now: it cannot be caught or blocked */
         kick_threads(target, 0);
     } else {
+        if ((target->sigpending & SIGBIT(sig)) == 0)
+            target->sigfrom[sig - 1] = from;         /* a second while pending keeps the first's */
         target->sigpending |= SIGBIT(sig);           /* taken by a thread that does not block it */
         kick_threads(target, sig);
     }
@@ -681,9 +687,10 @@ static void finish_post(struct proc *target, bool wake, struct proc *wake_parent
 
 void proc_send(struct proc *p, uint64_t sig)
 {
-    struct proc *wp = NULL;
+    struct proc *wp = NULL, *me_p = me()->proc;
+    struct sigsender from = { SI_USER, me_p != NULL ? (uint32_t)me_p->pid : 0 };   /* as Linux's send_sig */
     adaptive_acquire(&proc_lock);
-    bool wake = p->state == PROC_LIVE && post_signal(p, sig, &wp);
+    bool wake = p->state == PROC_LIVE && post_signal(p, sig, from, &wp);
     adaptive_release(&proc_lock);
     finish_post(p, wake, wp);
 }
@@ -694,7 +701,7 @@ struct proc *me_proc(void) { return me()->proc; }
  * the channels are woken here, under the lock (a sleep-queue lock
  * ranks below proc: concurrency/LOCKORDER), since the set is
  * unbounded. The count of groups found. */
-static uint64_t send_pgrp_locked(uint64_t pgid, uint64_t sig)
+static uint64_t send_pgrp_locked(uint64_t pgid, uint64_t sig, struct sigsender from)
 {
     uint64_t n = 0;
     for (struct proc *q = all_procs; q != NULL; q = q->next_all) {
@@ -704,7 +711,7 @@ static uint64_t send_pgrp_locked(uint64_t pgid, uint64_t sig)
         if (sig == 0)
             continue;
         struct proc *wp = NULL;
-        bool wake = post_signal(q, sig, &wp);
+        bool wake = post_signal(q, sig, from, &wp);
         finish_post(q, wake, wp);
     }
     return n;
@@ -715,7 +722,7 @@ void proc_send_pgrp(uint64_t pgid, uint64_t sig)
     if (pgid == 0)
         return;
     adaptive_acquire(&proc_lock);
-    send_pgrp_locked(pgid, sig);
+    send_pgrp_locked(pgid, sig, KERNEL_SENDER);     /* the terminal's characters */
     adaptive_release(&proc_lock);
 }
 
@@ -731,6 +738,7 @@ uint64_t sys_kill(uint64_t pid, uint64_t sig)
     struct proc *p = me()->proc;
     if (p == NULL)
         return ERR(EPERM);
+    struct sigsender from = { SI_USER, (uint32_t)p->pid };
     adaptive_acquire(&proc_lock);
     if (v > 0) {
         struct proc *target = find_pid((uint64_t)v);
@@ -739,7 +747,7 @@ uint64_t sys_kill(uint64_t pid, uint64_t sig)
             return ERR(ESRCH);
         }
         struct proc *wp = NULL;
-        bool wake = sig != 0 && post_signal(target, sig, &wp);
+        bool wake = sig != 0 && post_signal(target, sig, from, &wp);
         adaptive_release(&proc_lock);
         finish_post(target, wake, wp);               /* a thread of it blocked in wait4 or vfork leaves */
         return 0;
@@ -752,12 +760,12 @@ uint64_t sys_kill(uint64_t pid, uint64_t sig)
             n++;
             if (sig != 0) {
                 struct proc *wp = NULL;
-                bool wake = post_signal(q, sig, &wp);
+                bool wake = post_signal(q, sig, from, &wp);
                 finish_post(q, wake, wp);
             }
         }
     } else {
-        n = send_pgrp_locked(v == 0 ? p->pgid : (uint64_t)-v, sig);
+        n = send_pgrp_locked(v == 0 ? p->pgid : (uint64_t)-v, sig, from);
     }
     adaptive_release(&proc_lock);
     return n == 0 ? ERR(ESRCH) : 0;
@@ -799,7 +807,10 @@ static uint64_t kill_thread(uint64_t tgid, uint64_t tid, uint64_t sig)
             g->pending = sig;
         kick_threads(g, 0);
     } else {
-        t->sigpending |= UINT64_C(1) << (sig - 1);
+        struct proc *me_p = me()->proc;
+        if ((t->sigpending & SIGBIT(sig)) == 0)
+            t->sigfrom[sig - 1] = me_p != NULL ? (uint32_t)me_p->pid : 0;   /* si_code SI_TKILL */
+        t->sigpending |= SIGBIT(sig);
         if ((t->sigmask & (UINT64_C(1) << (sig - 1))) == 0)
             sleepq_kick(t, SLEEPQ_INTR);
     }
@@ -960,8 +971,8 @@ bool proc_is_stopped(struct proc *p)
 static void hangup_locked(struct tty *tty)
 {
     if (tty->pgrp != 0) {
-        send_pgrp_locked(tty->pgrp, SIGHUP);
-        send_pgrp_locked(tty->pgrp, SIGCONT);
+        send_pgrp_locked(tty->pgrp, SIGHUP, KERNEL_SENDER);
+        send_pgrp_locked(tty->pgrp, SIGCONT, KERNEL_SENDER);
     }
     for (struct proc *q = all_procs; q != NULL; q = q->next_all)
         if (q->ctty == tty)
@@ -992,7 +1003,8 @@ uint64_t proc_tty_check(struct tty *tty, uint64_t sig)
         r = sig == SIGTTIN ? ERR(EIO) : 0;           /* the signal would not stop us: a read is refused,
                                                         a write or a change goes ahead, as on Linux */
     } else {
-        send_pgrp_locked(p->pgid, sig);              /* the background group stops; the call restarts after */
+        /* the background group stops; the call restarts after */
+        send_pgrp_locked(p->pgid, sig, KERNEL_SENDER);
         r = ERR(ERESTARTSYS);
     }
     adaptive_release(&proc_lock);

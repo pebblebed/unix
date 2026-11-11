@@ -132,6 +132,9 @@ struct thread {
     uint64_t saved_sigmask;              /* rt_sigsuspend's mask to restore when its wait ends:
                                             valid while restore_sigmask is set */
     uint64_t restore_sigmask;
+    uint32_t sigfrom[64];                /* the pid that sent each signal of sigpending (tkill,
+                                            tgkill: si_code SI_TKILL), slot sig - 1 (NSIG), written
+                                            when the bit is set from clear, under proc_lock */
 };
 
 /* The exec buffer: the path and the packed argument and environment

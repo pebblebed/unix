@@ -222,7 +222,8 @@ bodies):
                        once; SIGCONT continues a stopped group as it
                        is sent and cancels pending stop signals, and
                        a stop signal cancels a pending SIGCONT; 0 is a
-                       probe; si_pid and si_uid read 0 in the handler
+                       probe; the handler's si_code is SI_USER, si_pid
+                       the sender's pid, si_uid 0
     uname         63   Punix, punix, 6.12.0-punix, x86_64 (the
                        differential programs print only whether
                        sysname is Linux or Punix)
@@ -335,6 +336,13 @@ to the faulting thread's handler at once when there is one and it is
 not blocked, and is fatal otherwise. A child's exit sends SIGCHLD to
 a parent that handles it. A signal sent to one thread (tkill,
 tgkill) is taken by that thread, before any of the group's. A
+handler with SA_SIGINFO sees the sender: si_code SI_USER for kill
+and for SIGPIPE (sent by the writer to itself), SI_TKILL for tkill
+and tgkill, with si_pid the sender's pid and si_uid 0; SI_KERNEL and
+pid 0 for the terminal's signals, its hangup and SIGCHLD. One
+sender is kept per pending signal number, the first's, so a signal
+sent again while pending is merged with its first instance, as Linux
+does for the standard signals. A
 thread in wait4, nanosleep, clock_nanosleep, FUTEX_WAIT, poll, pause,
 rt_sigsuspend, a read of the terminal or a read or write of a pipe
 that does not block the signal is woken (vfork's and exec's waits
@@ -366,6 +374,9 @@ is blocked or ignored); the leader's exit
 sends SIGHUP and SIGCONT to the foreground group and frees the
 terminal. Not yet: orphaned process groups (a stop
 signal to one is not refused, and a group left orphaned with stopped
-members gets no SIGHUP), the sender's si_pid and si_uid, queued
-real-time signals, a restarted nanosleep or poll resuming its
-remaining time.
+members gets no SIGHUP), SIGCHLD's siginfo (Linux's CLD_EXITED,
+CLD_KILLED, CLD_STOPPED and CLD_CONTINUED codes with the child's pid
+and status; here SI_KERNEL and 0), queued real-time signals (Linux
+queues one siginfo per instance; here a real-time signal is merged
+like a standard one and keeps its first sender), a restarted
+nanosleep or poll resuming its remaining time.
