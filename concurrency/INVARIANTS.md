@@ -326,7 +326,24 @@ its wake of a thread of that turnstile, or a thread is on its way to
 the lock's fast path, where it takes the lock or finds it held
 (wake_coming, under SC and x86-TSO). No state has a sleeper and
 nothing coming for it; the lock barges, so this is not a promise to
-the thread woken, and it is not yet a bound (PLAN.md, proof backlog).
+the thread woken. And the wake is bounded
+(concurrency/adaptive_bound.lean, wake_bounded_from): while a lock
+owes a wake, the CPUs waited on take at most
+WAKE_MAX = S + 34 + n * CHAIN steps between them before a releaser's
+compare-and-swap wakes a thread of its turnstile, on n CPUs, S being
+the holder's section (the client's bound) and CHAIN = 19 a chain
+lock's tenure with its spin's exit. The CPU waited on is the holder,
+then the releaser, or the holder of the chain lock's ticket being
+served while the releaser spins behind it, or a thread on its way to
+the fast path; with several at once, whichever is nearest the wake.
+Some CPU is always waited on (awaited_some), nothing but the wake
+ends the wait (pend_exit), and an owner word that is not 0 names a
+thread whose CPU holds the lock (owner_held). The count assumes the
+pop's pick is good, which is the turnstile's FIFO head (fifos), the
+abstract pop retrying a choice; it is of the steps of the CPUs waited
+on, under SC. It is proved of every state the invariants admit;
+adaptive.lean's test reaches none in which a thread blocks, a holder
+there being always RUNNING (never_blocks; PLAN.md, proof backlog).
 Condition variables, when they arrive, wait through the same
 turnstile.
 

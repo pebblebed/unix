@@ -241,11 +241,16 @@ is the same port), and the adaptive
 lock's progress: its invariant landed 2026-11-11
 (concurrency/adaptive_live.lean, `wake_coming`: a thread asleep on a
 lock always has a wake on its way, the barging chain that
-adaptive.lean argued in prose), and its bound is next, in
-model/Progress.lean's form. In flight since 2026-11-11, one cloud
-session a row, each on modules of its own (the rows are the plan
-board's; a session pushes whole proofs to main and rebases first):
-B1, the adaptive lock's bound on good picks, then the FIFO, lock
+adaptive.lean argued in prose), and its bound the same day, in
+model/Progress.lean's form (concurrency/adaptive_bound.lean,
+`wake_bounded_from`: a wake owed is made within S + 34 + n * CHAIN
+steps of the CPUs waited on, the picks good). Found on the way:
+adaptive.lean's test never blocks (`never_blocks`; the backlog has
+what that means and what would mend it). In flight since 2026-11-11,
+one cloud session a row, each on modules of its own (the rows are the
+plan board's; a session pushes whole proofs to main and rebases
+first):
+B1, the adaptive lock's bound on good picks (in), then the FIFO, lock
 progress and lending (new modules beside concurrency/adaptive_live);
 M2, the wake list under x86-TSO and with it the cross-call (a third
 bridge in model/, scheduler/wakelist_tso, concurrency/xcall_tso);
@@ -2370,7 +2375,8 @@ while a thread is enrolled on a lock the lock is held, or a releaser
 is between its clear of the owner and its wake, or a thread is on
 its way to the fast path; `release_sees_flag` and `empty_owes_none`
 close the two exits a releaser has without waking; under SC and
-x86-TSO). Owed of it: the bound, in model/Progress.lean's form.
+x86-TSO). The bound is in too (2026-11-11,
+concurrency/adaptive_bound.lean, in model/Progress.lean's form).
 DECIDED (2026-11-11): the bound assumes the pick is good. The
 abstract pop retries a `choose` until it names an enrolled thread,
 which no step count bounds; the bound is stated of the runs in which
@@ -2379,7 +2385,46 @@ turnstile_step.lean proves of the real pop (it takes the queue's
 head), and adaptive.lean's program is left as it is (the other
 course, a bounded scan in the abstract body, re-proves the lock and
 every client's pc map). A holder's section is the client's stated
-bound. After it: that the thread woken is the oldest, which
+bound. As proved: a wake of lock l is pending (`Pend`) while a thread
+is enrolled on l or about to be, or popped and not yet woken, with no
+bad pick in flight; the candidates are adaptive_live's pipeline by
+CPU (the holder, a releaser past its clear, a thread on its way),
+each with a rank, its own steps to the wake's compare-and-swap with
+the waits ahead at their worst; the lock barges, so the CPU awaited
+is whom a candidate of least rank waits on (itself, or the holder of
+the chain lock's ticket being served while it spins), and no step
+raises the least rank while an awaited step lowers it (`cand_step`).
+`wake_bounded_from`: at most WAKE_MAX n S = S + 34 + n * CHAIN
+awaited steps, CHAIN = 19 a chain lock's tenure and S the holder's
+section, a parameter (the test's is one label); `awaited_some`:
+someone is awaited (`Tickets`, every ticket has a holder);
+`pend_exit`: only the compare-and-swap at pc 69 by a releaser of l
+ends the wait; `owner_held`: an owner word that is not 0 names a
+thread whose CPU holds the lock, the converse of adaptive.lean's
+`holdS`, which is what replaces a thread that loses the fast path's
+race by the holder it lost to. concurrency/adaptive_sim.py tried the
+ranking on executions first. Found on the way, and OPEN for the
+owner: adaptive.lean's test never blocks. A thread holds one lock at
+a time and is RUNNING while it holds it, so a spinner's read of the
+owner's state always says RUNNING, the spin never gives up, the flag
+is never set, and every state reached from the initial one is on the
+fast paths (`never_blocks`, `test_owes_none`; the simulator counted
+no wake in two million steps before it was steered). The lock's
+proofs do not depend on it: their invariants place nothing on the
+local the state is read into, admit every state of the slow paths
+and are inductive there, and the bound is stated of every state they
+admit (`Sound s0`, `Reach prog s0 s`). But `wake_finds_blocked`,
+`wake_coming` and the bound, read as statements about the test's
+reachable states, are about no state at all. To mend it the test
+needs a holder that can be seen not RUNNING: a second lock taken
+inside the first (a holder then blocks while holding), or a `choose`
+for the read at pc 12, which is what preemption of a holder looks
+like to a spinner. Either is an edit to adaptive.lean (its step
+theorem, the clients' pc maps through adaptive_spec, a rebuild for
+every row), so it is not made here. Owed still: the trace form under
+x86-TSO (the program is free of plain stores, so the states are the
+same; the count is stated of the SC step). After it: that the thread
+woken is the oldest, which
 is turnstile_step.lean's FIFO carried through adaptive_spec; and
 what a barging lock can promise the woken thread itself, which is
 where lending starts; address space invariants (vm/tlb.lean has the

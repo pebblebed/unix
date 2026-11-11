@@ -152,6 +152,14 @@ Map of the source tree:
                          and x86-TSO; adaptive_gen.lean prints adaptive.c
       adaptive_live.lean the lock's progress as an invariant: a thread
                          asleep on a lock always has a wake on its way
+      adaptive_bound.lean the wake's bound: while a wake is owed the
+                         CPUs waited on (the holder, the releaser and
+                         the chain lock's queue ahead of it, a thread
+                         on its way) take at most WAKE_MAX steps, the
+                         pop's picks good; an owner word names a
+                         holder; the test itself never blocks.
+                         adaptive_sim.py checks the ranking on
+                         executions
       adaptive_spec.lean the lock to its clients: abstract acquire and
                          release bodies, the real bodies' pc maps, and
                          a first client proved by refinement

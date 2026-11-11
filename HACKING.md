@@ -55,8 +55,9 @@ What builds what
     make                      -> build/kernel.bin (and kernel.elf)
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
       concurrency/Makefile      proves corelock.lean, adaptive.lean
-                                (and the proof-only adaptive_live.lean,
-                                named in its lake build line),
+                                (and the proof-only adaptive_live.lean
+                                and adaptive_bound.lean, named in its
+                                lake build line),
                                 turnstile.lean and xcall.lean (with
                                 the proof-only xcall_irq.lean, which
                                 the generator imports), emits+checks
@@ -158,6 +159,9 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~25   (the wake's pipeline: 69 of 77
                                        instructions by one macro)
+    concurrency/adaptive_bound  ~60   (the wake's ranking: nine passes
+                                       over the 77 instructions, a
+                                       macro each)
     scheduler/runqueue           10
     model/Lag, threads/thread_tso,
       scheduler/runqueue_tso     <5 each (the simulation is structural;
@@ -868,6 +872,25 @@ Lean
   scheduler/sleepq_sim.py is the sleep queue's;
   concurrency/xcall_sim.py is the cross-call's, and also runs the
   interrupt discipline with the push window masked and open.
+- A theorem about a wait is a theorem about nothing if the test
+  never waits. adaptive.lean's test never blocks: a holder is always
+  RUNNING, so the spin never gives up, and every reachable state is
+  on the fast paths (concurrency/adaptive_bound.lean, `never_blocks`,
+  found when the bound's simulator counted no wake in two million
+  steps). The invariants were still the right ones, since they admit
+  the slow paths and are inductive there. So: make a simulator count
+  the events the theorem is about (blocks, wakes, switches) and fail
+  on zero; state a progress theorem of every state the invariant
+  admits (`Sound s0`, then `Reach prog s0 s`), not only of the initial
+  state's; and steer the simulator into the admitted states by
+  overwriting a local the invariant leaves free.
+- A ranking for a goal several CPUs race to (a barging lock's wake)
+  is the least rank among the candidates, and the least needs no
+  computing: `M s m` is "some candidate's rank is within m", the
+  awaited CPU is whom a candidate of least rank waits on, and the
+  step lemma is of every candidate (after any step some candidate is
+  at or below it, strictly below after a step of whom it waits on;
+  adaptive_bound.lean, `cand_step`, `ranked`).
 - omega gives up on a goal with `True` among its disjuncts (a numeral
   test simp already decided); close it with `simp`. With many
   disjunctive hypotheses in context (one per pc site) omega's case
