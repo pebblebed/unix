@@ -19,6 +19,11 @@
 #     thread with p threads ahead on its FIFO, nothing outranking its
 #     level on that CPU, is there for at most (p + 2) * (LIVE_MAX + 1)
 #     awaited steps;
+#   - the reschedule interrupt (scheduler/loop_ipi.lean): a second
+#     clock per CPU, started by a push onto its wake list and stopped
+#     by its drain's exchange, forces the same choice at IPI; a CPU
+#     with a thread on its list has its clock running and is at its
+#     drain within SCHED_MAX + IPI + WORK + 1 awaited steps;
 #   - with --lax (no discipline) the same checks, which must fail: the
 #     discipline is what the bounds rest on; with --nc0 (an online
 #     count of 0, every time) the root guarantee's, likewise.
@@ -33,6 +38,8 @@ import whole_sim as W
 from whole_sim import L_, gget, Bad, CORE, RUNNABLE
 
 TS = 150                      # the timeslice, in steps of the CPU waited on
+IPI = 40                      # the reschedule interrupt's delivery, likewise
+PUSH, DRAIN = W.PUSH, W.DRAIN # the push's exchange (61), the drain's (66)
 MORE = (21, 64)              # the two choices of `more`
 RESET = (156, 169)           # the stores of SLICE_TICKS
 NC = 100                     # the choice of the online count
@@ -127,6 +134,7 @@ def one_run(seed, n, steps, lax, nc0, stats):
     stall = [0] * n
     starve = {}
     queued = {}
+    sent = [None] * n          # the reschedule interrupt's clock, per CPU
     for step in range(steps):
         live = [k for k in range(n) if stall[k] == 0] or list(range(n))
         for k in range(n):
@@ -144,7 +152,7 @@ def one_run(seed, n, steps, lax, nc0, stats):
             v = v % W.ev(c, ins[2])
             if pc in MORE:
                 if rnd.random() < 0.9: v = 1          # a thread that would run for ever
-                if age[k] >= TS and not lax:
+                if (age[k] >= TS or (sent[k] is not None and sent[k] >= IPI)) and not lax:
                     if v == 1: stats['forced'] += 1
                     v = 0
             if pc == NC:
@@ -161,6 +169,21 @@ def one_run(seed, n, steps, lax, nc0, stats):
             for d in range(n):
                 if k == aw[d][0]: age[d] += 1
             if pc in RESET: age[k] = 0
+            # the reschedule interrupt (scheduler/loop_ipi.lean): a push starts the
+            # target's clock, the target's drain stops it
+            for d in range(n):
+                if sent[d] is not None and k == aw[d][0]: sent[d] += 1
+            if pc == DRAIN: sent[k] = None
+            if pc == PUSH and L_(c, 'd') < n and sent[L_(c, 'd')] is None:
+                sent[L_(c, 'd')] = 0; stats['pushes'] += 1
+            for d in range(n):
+                if gget(s['g'], ('whead', d)) != 0 and sent[d] is None:
+                    raise Bad(f'ipi: cpu {d} has a thread on its wake list and no clock')
+                if sent[d] is not None:
+                    stats['ipi_worst'] = max(stats['ipi_worst'], sent[d])
+                    if sent[d] > W.SCHED_MAX(n) + IPI + WORK(n) + 1:
+                        raise Bad(f'ipi: cpu {d} not at its drain {sent[d]} awaited steps '
+                                  f'after a push, at {s["cpu"][d]["pc"]}')
             for d, (m, p) in before.items():
                 if s['cpu'][d]['pc'] == 66:
                     stats['entries'] += 1
@@ -218,7 +241,7 @@ def main():
     lax = '--lax' in sys.argv; nc0 = '--nc0' in sys.argv
     runs = int(args[0]) if args else 40
     stats = {'forced': 0, 'entries': 0, 'claims': 0, 'waits': 0, 'worst': 0, 'peers': 0,
-             'peer_worst': 0}
+             'peer_worst': 0, 'pushes': 0, 'ipi_worst': 0}
     try:
         for r in range(runs):
             one_run(3000 + r, 1 + r % W.NCPU, 60000, lax, nc0, stats)
@@ -229,12 +252,13 @@ def main():
         raise
     if lax or nc0:
         raise SystemExit('the checks held without the assumption: it is not what they rest on')
-    for key in ('forced', 'entries', 'claims', 'waits', 'peers'):
+    for key in ('forced', 'entries', 'claims', 'waits', 'peers', 'pushes'):
         if stats[key] == 0: raise SystemExit(f'no {key}: the checks were of nothing')
     print(f'{runs} runs, TS = {TS}: {stats["forced"]} choices forced, {stats["entries"]} drain '
           f'entries, {stats["claims"]} claims, {stats["waits"]} waits, the longest '
           f'{stats["worst"]} of {LIVE_MAX(4)} awaited steps; {stats["peers"]} threads queued '
-          f'among peers, the longest {stats["peer_worst"]}: every check held')
+          f'among peers, the longest {stats["peer_worst"]}; {stats["pushes"]} pushes answered, '
+          f'the slowest in {stats["ipi_worst"]}: every check held')
 
 if __name__ == '__main__':
     main()

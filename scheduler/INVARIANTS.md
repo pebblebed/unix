@@ -189,7 +189,15 @@ needs).
 Wakeup latency. If a thread wakes and some CPU is idle, that thread, or
 another of equal or higher priority, is running within IPI_MAX +
 INTR_OFF_MAX + CORE_MAX + S instructions. If no CPU is idle, the
-starvation freedom bound applies instead.
+starvation freedom bound applies instead. Proved in three stretches,
+of the CPU the thread is woken onto, idle or not: that CPU is at its
+drain within IPI_MAX + INTR_OFF_MAX + CORE_MAX of the wake, and S more
+if it is in a pass ("Wake lists are drained"); the drain makes the
+thread runnable; and that pass claims the best thread on the CPU's
+queues, the woken one or one that outranks or precedes it
+(Liveness). Owed: the three as one statement, which wants the two
+disciplines as one, and the choice of an idle CPU, which is policy
+the stub wake's callers make and no proof reads.
 
 Idle is honest. A CPU runs its idle loop only if its run queue and
 wake list are empty, and it halts only with interrupts unmasked. The
@@ -302,7 +310,26 @@ that CPU's wake list onto its run queues before selecting, so a waking
 thread is runnable within one scheduler entry of its wake. The drain's
 RUNNABLE store is the home enqueue (sched_enqueue_home: pinned or
 stealable queue of this CPU, under its lock), which is where
-wakelist.lean's proof hands over to runqueue.lean's.
+wakelist.lean's proof hands over to runqueue.lean's. And the entry
+comes: a CPU with a thread on its wake list is at its drain's
+exchange within SCHED_MAX n + IPI_MAX + WORK n + 1 steps of the CPUs
+it waits on, IPI_MAX + WORK n + 1 from its thread's own code
+(scheduler/loop_ipi.lean: listed_enter_bounded, wake_enter_bounded,
+wake_work_bounded, wake_enter_fair); the exchange takes the whole
+list, and the drain has every thread of it RUNNABLE on a FIFO within
+DRAIN_MAX n more (whole_live.lean: drain_takes, drain_bounded,
+drained), where Liveness takes over, that pass claiming within
+SCHED_MAX n of the exchange (claim_in_pass). Proved of the same
+program on the schedules of a second discipline, the reschedule
+interrupt's: each CPU has a clock that a push onto its wake list
+starts and its own drain's exchange stops, counting the steps of the
+CPU it waits on, and once it has reached IPI_MAX the CPU's choice to
+stay in its thread's work is made for the drain; while a list is not
+empty its CPU's clock is running (listed_sent). Read, not proved:
+that the kernel's schedules are that discipline's, which is the stub
+wake's need-resched on its own CPU or its reschedule interrupt to
+another (sched_stub_wake), the Inter-processor interrupt Rely, and
+the return from interrupt honouring need-resched.
 
 Preemption is bounded. When a thread of higher priority than the
 running thread becomes runnable on a CPU, the running thread is
@@ -394,7 +421,8 @@ and that a period is at most so many steps of the CPUs waited on (at
 any instant a CPU waits on one CPU, and none executes more than a
 bounded number of instructions in a period). The reschedule
 interrupt needs no clause of its own here: it sets need-resched
-early, and the discipline's clock may run fast.
+early, and the discipline's clock may run fast. What it promises, a
+wake answered within IPI_MAX, is "Wake lists are drained" below.
 
 Interrupt threads preempt. Because interrupt threads outrank user
 threads and the stub wake marks need-resched, a device's interrupt

@@ -399,6 +399,13 @@ Map of the source tree:
                          ahead of it and nothing outranking its
                          level is taken within p + 2 rounds of the
                          root guarantee (peers_bounded)
+      loop_ipi.lean      the reschedule interrupt as a second
+                         discipline: a clock a push onto a CPU's
+                         wake list starts and its drain stops; a
+                         CPU with a thread on its list is at its
+                         drain within the rest of a pass, the
+                         interrupt's delivery and one arrival
+                         (listed_enter_bounded)
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

@@ -502,114 +502,131 @@ theorem wrk_other {Q : Nat → List Nat} (hJ : JQ s Q) (d k : Fin n) (hkd : k �
 
 /-! ## The ranking -/
 
-/-- `r` is `d`'s ranking for reaching its drain: in `schedule`, the
-pass's ranking and the slice and work to come; outside, what the
-clock has left and a whole arrival, or, the clock run out, `wrk`. -/
-def EMeas (TS : Nat) (d : Fin n) (m : Clock n) (s : Sys n) (r : Nat) : Prop :=
-  (inSched (s.cpu d).pc → ∃ r0, Meas d s r0 ∧ r = r0 + (TS + WORK n + 1)) ∧
+/-- `r` is `d`'s ranking for reaching its drain against a clock that
+reads `cl` and forces the choice at `B`: in `schedule`, the pass's
+ranking and the clock's whole run and the work to come; outside, what
+the clock has left and a whole arrival, or, the clock run out, `wrk`.
+The tick's clock is one such; the reschedule interrupt's
+(scheduler/loop_ipi.lean) another. -/
+def EMeas (B : Nat) (d : Fin n) (cl : Nat) (s : Sys n) (r : Nat) : Prop :=
+  (inSched (s.cpu d).pc → ∃ r0, Meas d s r0 ∧ r = r0 + (B + WORK n + 1)) ∧
   (¬ inSched (s.cpu d).pc →
-    r = if m d < TS then TS - m d + (WORK n + 1) else wrk s (s.cpu d))
+    r = if cl < B then B - cl + (WORK n + 1) else wrk s (s.cpu d))
 
-/-- The ranking is one, on the schedules the tick allows. -/
-theorem enter_ranked (hn : n ≤ Scheduler.Loop.NCPU) (TS : Nat) (m0 : Clock n) (d : Fin n) :
-    PRanked prog (tick TS) m0 (init n) (Out d) (Aw d) (EMeas TS d) where
-  pos := by
-    intro m s r hr hP hm
-    by_cases hS : inSched (s.cpu d).pc
-    · obtain ⟨r0, -, e⟩ := hm.1 hS
-      omega
-    · have e := hm.2 hS
-      have hlt := pc_lt hn hr.reach d
-      have h65 : (s.cpu d).pc ≤ 65 := by unfold inSched at hS; omega
-      have := wrk_pos (s := s) h65
-      rw [e]; split <;> omega
-  step := by
-    intro m m' s r k v hr hP hm hok hnx hP'
-    have hR := hr.reach
-    obtain ⟨Q, L, hG⟩ := good_reach hn hR
+theorem emeas_pos (hn : n ≤ Scheduler.Loop.NCPU) (hR : Reach prog (init n) s) {B : Nat}
+    {d : Fin n} {cl r : Nat} (hm : EMeas B d cl s r) : 0 < r := by
+  by_cases hS : inSched (s.cpu d).pc
+  · obtain ⟨r0, -, e⟩ := hm.1 hS
+    omega
+  · have e := hm.2 hS
     have hlt := pc_lt hn hR d
-    have hP0 : (s.cpu d).pc ≠ 66 := hP
-    have hP1 : ((step prog s k v).cpu d).pc ≠ 66 := hP'
-    by_cases hS : inSched (s.cpu d).pc
-    · -- in `schedule`: whole_live's ranking, until the return
-      obtain ⟨r0, hM, e⟩ := hm.1 hS
-      by_cases hS' : inSched ((step prog s k v).cpu d).pc
-      · obtain ⟨r1, hM1, hle, hlt1⟩ := (ranked hn d).step k v hR hS hM hS'
-        exact ⟨r1 + (TS + WORK n + 1), ⟨fun _ => ⟨r1, hM1, rfl⟩, fun h => absurd hS' h⟩, by omega,
-          fun ha => by have := hlt1 ha; omega⟩
-      · have hkd : k = d := by
-          apply Classical.byContradiction
-          intro hne
-          rw [step_cpu_other prog s k d v (Ne.symm hne)] at hS'
-          exact hS' hS
-        subst hkd
-        have h65' : ((step prog s k v).cpu k).pc ≤ 65 := by
-          rcases (flow hG k v hlt).2 (by unfold inSched at hS; omega) with h1 | h1
-          · exact absurd h1 hS'
-          · omega
-        have hpos := (ranked hn k).pos hR hS hM
-        have hw := wrk_le (s := step prog s k v) h65'
-        refine ⟨_, ⟨fun h => absurd h hS', fun _ => rfl⟩, ?_⟩
-        refine lt_both ?_
-        split <;> omega
-    · -- outside it: the clock, then `wrk`
-      have h65 : (s.cpu d).pc ≤ 65 := by unfold inSched at hS; omega
-      have e := hm.2 hS
-      have hclk : m d ≤ m' d ∧ (Aw d s k → m d < m' d) := by
-        rcases hnx d with ⟨hdk, hrs⟩ | h
-        · rw [← hdk] at hrs; unfold atReset at hrs; omega
-        · exact h
-      by_cases hkd : k = d
-      · subst hkd
-        have h65' : ((step prog s k v).cpu k).pc ≤ 65 := by
-          have := (flow hG k v hlt).1 h65; omega
-        have hS' : ¬ inSched ((step prog s k v).cpu k).pc := by unfold inSched; omega
-        have hw := wrk_le (s := step prog s k v) h65'
-        refine ⟨_, ⟨fun h => absurd h hS', fun _ => rfl⟩, ?_⟩
-        rw [e]
-        by_cases hm1 : m k < TS
-        · simp only [hm1, ↓reduceIte]
-          by_cases hm2 : m' k < TS
-          · simp only [hm2, ↓reduceIte]
-            exact ⟨by omega, fun ha => by have := hclk.2 ha; omega⟩
-          · simp only [hm2, ↓reduceIte]
-            exact ⟨by omega, fun _ => by omega⟩
-        · have hm2 : ¬ m' k < TS := by omega
-          simp only [hm1, hm2, ↓reduceIte]
-          exact wrk_own hG.jq k v h65 (fun ha => hok ha (by omega)) hP1
-      · have hc := step_cpu_other prog s k d v (Ne.symm hkd)
-        have hS' : ¬ inSched ((step prog s k v).cpu d).pc := by rw [hc]; exact hS
-        have hw := wrk_le (s := step prog s k v) (c := s.cpu d) h65
-        refine ⟨_, ⟨fun h => absurd h hS', fun _ => rfl⟩, ?_⟩
-        rw [e, hc]
-        by_cases hm1 : m d < TS
-        · simp only [hm1, ↓reduceIte]
-          by_cases hm2 : m' d < TS
-          · simp only [hm2, ↓reduceIte]
-            exact ⟨by omega, fun ha => by have := hclk.2 ha; omega⟩
-          · simp only [hm2, ↓reduceIte]
-            exact ⟨by omega, fun _ => by omega⟩
-        · have hm2 : ¬ m' d < TS := by omega
-          simp only [hm1, hm2, ↓reduceIte]
-          exact wrk_other hG.jq d k hkd v h65
+    have h65 : (s.cpu d).pc ≤ 65 := by unfold inSched at hS; omega
+    have := wrk_pos (s := s) h65
+    rw [e]; split <;> omega
 
-/-- Every state a paced run reaches has a ranking, within the bound. -/
-theorem emeas_reach (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) {TS : Nat} {m0 m : Clock n}
-    (hr : PReach prog (tick TS) m0 (init n) m s) :
-    ∃ r, EMeas TS d m s r ∧ r ≤ ENTER_MAX n TS ∧
-      (¬ inSched (s.cpu d).pc → r ≤ TS + WORK n + 1) := by
-  have hR := hr.reach
+/-- **One step and the ranking**, whatever the clock: given that
+outside `schedule` the clock does not run back and advances with the
+CPU waited on, and that `d`'s choice of `more` is 0 once it has
+reached `B`, no step raises the ranking and a step of the CPU waited
+on lowers it. -/
+theorem emeas_step (hn : n ≤ Scheduler.Loop.NCPU) (hR : Reach prog (init n) s) {B : Nat}
+    {d : Fin n} {cl cl' r : Nat} (k : Fin n) (v : Nat) (hP : Out d s)
+    (hP' : Out d (step prog s k v)) (hm : EMeas B d cl s r)
+    (hclk : ¬ inSched (s.cpu d).pc → cl ≤ cl' ∧ (Aw d s k → cl < cl'))
+    (hv : k = d → atMore (s.cpu d).pc → B ≤ cl → v ≠ 1) :
+    ∃ r', EMeas B d cl' (step prog s k v) r' ∧ r' ≤ r ∧ (Aw d s k → r' < r) := by
+  obtain ⟨Q, L, hG⟩ := good_reach hn hR
+  have hlt := pc_lt hn hR d
+  have hP0 : (s.cpu d).pc ≠ 66 := hP
+  have hP1 : ((step prog s k v).cpu d).pc ≠ 66 := hP'
+  by_cases hS : inSched (s.cpu d).pc
+  · -- in `schedule`: whole_live's ranking, until the return
+    obtain ⟨r0, hM, e⟩ := hm.1 hS
+    by_cases hS' : inSched ((step prog s k v).cpu d).pc
+    · obtain ⟨r1, hM1, hle, hlt1⟩ := (ranked hn d).step k v hR hS hM hS'
+      exact ⟨r1 + (B + WORK n + 1), ⟨fun _ => ⟨r1, hM1, rfl⟩, fun h => absurd hS' h⟩, by omega,
+        fun ha => by have := hlt1 ha; omega⟩
+    · have hkd : k = d := by
+        apply Classical.byContradiction
+        intro hne
+        rw [step_cpu_other prog s k d v (Ne.symm hne)] at hS'
+        exact hS' hS
+      subst hkd
+      have h65' : ((step prog s k v).cpu k).pc ≤ 65 := by
+        rcases (flow hG k v hlt).2 (by unfold inSched at hS; omega) with h1 | h1
+        · exact absurd h1 hS'
+        · omega
+      have hpos := (ranked hn k).pos hR hS hM
+      have hw := wrk_le (s := step prog s k v) h65'
+      refine ⟨_, ⟨fun h => absurd h hS', fun _ => rfl⟩, ?_⟩
+      refine lt_both ?_
+      split <;> omega
+  · -- outside it: the clock, then `wrk`
+    have h65 : (s.cpu d).pc ≤ 65 := by unfold inSched at hS; omega
+    have e := hm.2 hS
+    have hclk := hclk hS
+    by_cases hkd : k = d
+    · subst hkd
+      have h65' : ((step prog s k v).cpu k).pc ≤ 65 := by
+        have := (flow hG k v hlt).1 h65; omega
+      have hS' : ¬ inSched ((step prog s k v).cpu k).pc := by unfold inSched; omega
+      have hw := wrk_le (s := step prog s k v) h65'
+      refine ⟨_, ⟨fun h => absurd h hS', fun _ => rfl⟩, ?_⟩
+      rw [e]
+      by_cases hm1 : cl < B
+      · simp only [hm1, ↓reduceIte]
+        by_cases hm2 : cl' < B
+        · simp only [hm2, ↓reduceIte]
+          exact ⟨by omega, fun ha => by have := hclk.2 ha; omega⟩
+        · simp only [hm2, ↓reduceIte]
+          exact ⟨by omega, fun _ => by omega⟩
+      · have hm2 : ¬ cl' < B := by omega
+        simp only [hm1, hm2, ↓reduceIte]
+        exact wrk_own hG.jq k v h65 (fun ha => hv rfl ha (by omega)) hP1
+    · have hc := step_cpu_other prog s k d v (Ne.symm hkd)
+      have hS' : ¬ inSched ((step prog s k v).cpu d).pc := by rw [hc]; exact hS
+      have hw := wrk_le (s := step prog s k v) (c := s.cpu d) h65
+      refine ⟨_, ⟨fun h => absurd h hS', fun _ => rfl⟩, ?_⟩
+      rw [e, hc]
+      by_cases hm1 : cl < B
+      · simp only [hm1, ↓reduceIte]
+        by_cases hm2 : cl' < B
+        · simp only [hm2, ↓reduceIte]
+          exact ⟨by omega, fun ha => by have := hclk.2 ha; omega⟩
+        · simp only [hm2, ↓reduceIte]
+          exact ⟨by omega, fun _ => by omega⟩
+      · have hm2 : ¬ cl' < B := by omega
+        simp only [hm1, hm2, ↓reduceIte]
+        exact wrk_other hG.jq d k hkd v h65
+
+/-- Every reachable state has a ranking, within the bound. -/
+theorem emeas_any (hn : n ≤ Scheduler.Loop.NCPU) (hR : Reach prog (init n) s) (B : Nat)
+    (d : Fin n) (cl : Nat) :
+    ∃ r, EMeas B d cl s r ∧ r ≤ SCHED_MAX n + B + WORK n + 1 ∧
+      (¬ inSched (s.cpu d).pc → r ≤ B + WORK n + 1) := by
   by_cases hS : inSched (s.cpu d).pc
   · obtain ⟨Q, L, hG⟩ := good_reach hn hR
     have hle := mu_le hn hR d hS L hG.jw
     exact ⟨_, ⟨fun _ => ⟨_, ⟨L, hG.jw, local_reach hn hR d, rfl⟩, rfl⟩, fun h => absurd hS h⟩,
-      by unfold ENTER_MAX; omega, fun h => absurd hS h⟩
+      by omega, fun h => absurd hS h⟩
   · have h65 : (s.cpu d).pc ≤ 65 := by
       have := pc_lt hn hR d; unfold inSched at hS; omega
     have hw := wrk_le (s := s) h65
-    have hb : (if m d < TS then TS - m d + (WORK n + 1) else wrk s (s.cpu d)) ≤ TS + WORK n + 1 := by
+    have hb : (if cl < B then B - cl + (WORK n + 1) else wrk s (s.cpu d)) ≤ B + WORK n + 1 := by
       split <;> omega
-    exact ⟨_, ⟨fun h => absurd h hS, fun _ => rfl⟩, by unfold ENTER_MAX; omega, fun _ => hb⟩
+    exact ⟨_, ⟨fun h => absurd h hS, fun _ => rfl⟩, by omega, fun _ => hb⟩
+
+/-- The ranking is one, on the schedules the tick allows. -/
+theorem enter_ranked (hn : n ≤ Scheduler.Loop.NCPU) (TS : Nat) (m0 : Clock n) (d : Fin n) :
+    PRanked prog (tick TS) m0 (init n) (Out d) (Aw d) (fun m s r => EMeas TS d (m d) s r) where
+  pos := fun hr _ hm => emeas_pos hn hr.reach hm
+  step := by
+    intro m m' s r k v hr hP hm hok hnx hP'
+    refine emeas_step hn hr.reach k v hP hP' hm (fun hS => ?_) (fun hkd ha hb => ?_)
+    · rcases hnx d with ⟨hdk, hrs⟩ | h
+      · rw [← hdk] at hrs; unfold atReset at hrs; unfold inSched at hS; omega
+      · exact h
+    · subst hkd; exact hok ha hb
 
 /-! ## The theorems -/
 
@@ -622,7 +639,7 @@ theorem enter_bounded (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) {TS : Nat} {m
     (hr : PReach prog (tick TS) m0 (init n) m s) {σ : Trace n} {c : Nat}
     (hd : Paced prog (tick TS) m s σ) (ha : Awaited prog (Out d) (Aw d) s σ c) :
     c ≤ ENTER_MAX n TS := by
-  obtain ⟨r, hm, hle, -⟩ := emeas_reach hn d hr
+  obtain ⟨r, hm, hle, -⟩ := emeas_any hn hr.reach TS d (m d)
   exact Nat.le_trans ((enter_ranked hn TS m0 d).bound hr hm hd ha) hle
 
 /-- **From a thread's own work**, outside `schedule`: within the slice
@@ -631,7 +648,7 @@ theorem work_bounded (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) {TS : Nat} {m0
     (hr : PReach prog (tick TS) m0 (init n) m s) (hS : ¬ inSched (s.cpu d).pc) {σ : Trace n}
     {c : Nat} (hd : Paced prog (tick TS) m s σ) (ha : Awaited prog (Out d) (Aw d) s σ c) :
     c ≤ TS + WORK n + 1 := by
-  obtain ⟨r, hm, -, hle⟩ := emeas_reach hn d hr
+  obtain ⟨r, hm, -, hle⟩ := emeas_any hn hr.reach TS d (m d)
   exact Nat.le_trans ((enter_ranked hn TS m0 d).bound hr hm hd ha) (hle hS)
 
 /-- **Under a scheduler.** If every CPU moves in every `F` consecutive
@@ -641,7 +658,7 @@ theorem enter_fair (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) {TS F : Nat} {m0
     (hr : PReach prog (tick TS) m0 (init n) m s) (hP : Out d s) {σ : Trace n}
     (hd : Paced prog (tick TS) m s σ) (hF : Fair F σ) (hlen : F * ENTER_MAX n TS ≤ σ.length) :
     ∃ τ ρ, σ = τ ++ ρ ∧ ¬ Out d (runTrace prog s τ) := by
-  obtain ⟨r, hm, hle, -⟩ := emeas_reach hn d hr
+  obtain ⟨r, hm, hle, -⟩ := emeas_any hn hr.reach TS d (m d)
   exact (enter_ranked hn TS m0 d).fair_exit (waits_of hn d _) r m s σ hr hP hm hd hF
     (Nat.le_trans (Nat.mul_le_mul_left F hle) hlen)
 

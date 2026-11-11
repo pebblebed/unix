@@ -364,9 +364,12 @@ scheduler/root_fair.lean: starvation freedom among peers, `fifo_step`,
 a pop takes a FIFO's head and an enqueue adds at its tail, and
 `peers_bounded`, a thread with p threads ahead and nothing outranking
 its level is taken within (p + 2) * (LIVE_MAX n TS + 1) awaited
-steps. The lag bound is not in and is a question for the owner: it is
-false as written of a thread that yields early. The proof backlog has
-each of these at length); M1, the lag theorem past a
+steps. The reschedule interrupt, scheduler/loop_ipi.lean: a CPU with
+a thread on its wake list is at its drain within SCHED_MAX n + IPI +
+WORK n + 1 awaited steps, `listed_enter_bounded`. The lag bound is not
+in and is a question for the owner: it is false as written of a
+thread that yields early. The proof backlog has each of these at
+length); M1, the lag theorem past a
 switch, the loop under x86-TSO, the sleep queue's block across the
 switch (a model module, scheduler/loop_tso*; in, 2026-11-11:
 model/Switch.lean, a machine whose store buffer stays with its CPU
@@ -3406,5 +3409,17 @@ the clause's bite as a theorem (an idle CPU reading 0 never serves
 its own queue: the simulator's --nc0 has the schedule); the tick's own
 machine (the latch, the slice's count, the mask) as a monitor that
 refines `tick TS`, which would turn the first of the readings into a
-theorem; and the reschedule interrupt's arrival bound (IPI_MAX), for
-the wakeup latency guarantee.
+theorem. The reschedule interrupt is in too (2026-11-11,
+scheduler/loop_ipi.lean): a second discipline, `resched IPI`, a clock
+per CPU that a push onto its wake list starts (the exchange at pc 61)
+and its own drain's exchange stops, forcing the same choice once it
+has reached IPI; `listed_sent`, a CPU whose wake list is not empty has
+its clock running; `wake_enter_bounded` and `listed_enter_bounded`,
+such a CPU is at its drain's exchange within SCHED_MAX n + IPI + WORK
+n + 1 awaited steps; `wake_enter_fair`. For it loop_irq's ranking was
+restated of any clock (`EMeas`, `emeas_step`, `emeas_any`), the tick's
+theorems unchanged. With 7e's `drain_takes`, `drain_bounded` and
+`drained` and step 2's `claim_in_pass` that is the wakeup latency
+guarantee in three stretches; owed there: the three as one statement,
+which wants the two disciplines as one (a product of monitors in
+model/Pace.lean).
