@@ -2508,11 +2508,12 @@ needs them.
       foreground child, and a pipe read interrupted by a handler with
       and without SA_RESTART; 34 lines agree with the reference
       kernel. busybox is rebuilt with ash's job control and the kill
-      and setsid applets. Owed: SA_NOCLDSTOP, orphaned process groups
-      (a background read is stopped by SIGTTIN without regard to the
-      group's orphan status, where the reference kernel as pid 1
-      lets its child's read through, so the SIGTTIN case is not in
-      the differential test), a restarted poll or nanosleep keeping
+      and setsid applets. SA_NOCLDSTOP since 2026-11-11 (four more
+      t_job lines). Owed: orphaned process groups (a background
+      read is stopped by SIGTTIN without regard to the group's
+      orphan status, where the reference kernel as pid 1 lets its
+      child's read through, so the SIGTTIN case is not in the
+      differential test), a restarted poll or nanosleep keeping
       its remaining time, the proofs over proc (backlog).
   16  Poll's wait queue. IN (2026-11-09). poll no longer re-checks
       each tick: one shared sleep-queue channel (scheduler/

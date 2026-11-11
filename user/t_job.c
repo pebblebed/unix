@@ -9,9 +9,10 @@
  * being opened, as on Linux; a session leader takes it), stop and
  * continue reported by wait4 (WUNTRACED, WCONTINUED), kill to a
  * process group, the interrupt character typed to the foreground
- * group, and a read interrupted by a handled signal with and
- * without SA_RESTART. A background read stopped by SIGTTIN is not
- * among them: as pid 1's child its process group's orphan status
+ * group, a read interrupted by a handled signal with and without
+ * SA_RESTART, and SIGCHLD for a stop, a continue and an exit with
+ * and without SA_NOCLDSTOP. A background read stopped by SIGTTIN is
+ * not among them: as pid 1's child its process group's orphan status
  * decides whether the reference kernel sends the signal, which
  * turns on the owed orphaned-process-group handling (syscall/
  * ABI.md). Each line computes
@@ -139,6 +140,57 @@ static void interrupted_read(void)
     close(p[1]);
 }
 
+/* SIGCHLD with and without SA_NOCLDSTOP: without, a child's stop
+ * sends one; with, neither its stop nor its continue does, and its
+ * termination still does. SA_RESTART, so a wait the signal lands in
+ * goes on. */
+static volatile sig_atomic_t chlds;
+static void count_chld(int sig) { (void)sig; chlds++; }
+
+static pid_t paused_child(void)
+{
+    pid_t c = fork();
+    if (c == 0)
+        for (;;)
+            pause();
+    return c;
+}
+
+static void nocldstop(void)
+{
+    struct sigaction sa = { .sa_handler = count_chld, .sa_flags = SA_RESTART };
+    sigaction(SIGCHLD, &sa, NULL);
+    int st;
+    chlds = 0;
+    pid_t c = paused_child();
+    kill(c, SIGSTOP);
+    waitpid(c, &st, WUNTRACED);
+    int n = chlds;
+    printf("t: cldstop sent %d\n", n);
+    kill(c, SIGKILL);
+    waitpid(c, &st, 0);
+    sa.sa_flags = SA_RESTART | SA_NOCLDSTOP;
+    sigaction(SIGCHLD, &sa, NULL);
+    chlds = 0;
+    c = paused_child();
+    kill(c, SIGSTOP);
+    pid_t w = waitpid(c, &st, WUNTRACED);
+    int b1 = w == c && WIFSTOPPED(st);
+    n = chlds;
+    printf("t: nocldstop stop %d %d\n", b1, n);
+    kill(c, SIGCONT);
+    w = waitpid(c, &st, WCONTINUED);
+    b1 = w == c && WIFCONTINUED(st);
+    n = chlds;
+    printf("t: nocldstop continue %d %d\n", b1, n);
+    kill(c, SIGTERM);                                /* a continue's SIGCHLD would come first */
+    w = waitpid(c, &st, 0);
+    b1 = w == c && WIFSIGNALED(st);
+    n = chlds;
+    printf("t: nocldstop exit %d %d\n", b1, n);
+    signal(SIGCHLD, SIG_DFL);
+}
+
 int main(void)
 {
     int pg = getpgrp(), sd = getsid(0), pd = getpid();
@@ -219,6 +271,7 @@ int main(void)
     stop_and_continue();
     interrupt_child(t);
     interrupted_read();
+    nocldstop();
     printf("t: done\n");
     fflush(stdout);
     for (;;)

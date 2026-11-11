@@ -351,7 +351,9 @@ return to user mode, so one spinning in user mode stops within a
 tick), its parent getting SIGCHLD and a wait4 with WUNTRACED the
 report; SIGCONT continues it as it is sent, whatever its disposition
 (then is delivered to a handler if there is one), the parent getting
-SIGCHLD and a WCONTINUED report. Job control: a process is in a
+SIGCHLD and a WCONTINUED report; with SA_NOCLDSTOP in the parent's
+SIGCHLD action neither a stop nor a continue sends it (an exit still
+does), the wait4 reports unchanged. Job control: a process is in a
 process group and a session (setsid, setpgid), copied by fork and
 kept by exec; the console is the controlling terminal of the session
 whose leader opened /dev/console without O_NOCTTY first, or asked
@@ -362,7 +364,7 @@ it from another group of its session stops that group with SIGTTIN
 TOSTOP, TIOCSPGRP, TCSETS and TCFLSH with SIGTTOU (allowed when it
 is blocked or ignored); the leader's exit
 sends SIGHUP and SIGCONT to the foreground group and frees the
-terminal. Not yet: SA_NOCLDSTOP, orphaned process groups (a stop
+terminal. Not yet: orphaned process groups (a stop
 signal to one is not refused, and a group left orphaned with stopped
 members gets no SIGHUP), the sender's si_pid and si_uid, queued
 real-time signals, a restarted nanosleep or poll resuming its

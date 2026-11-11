@@ -59,6 +59,7 @@
 #include "lib/panic.h"
 
 #define SIGSEGV 11
+#define SA_NOCLDSTOP 1                               /* rt_sigaction's flag, Linux's value */
 #define INIT_PID 1
 #define USER_THREAD_PRIO 1
 
@@ -152,13 +153,16 @@ static void clear_pending(struct proc *p, uint64_t mask)
 }
 
 /* Under proc_lock: p's state changed in a way its parent waits for
- * (an exit, a stop, a continue): SIGCHLD to a parent that handles it
- * and its threads kicked; the parent's channel is woken by the caller
- * after the release. */
-static void notify_parent(struct proc *p)
+ * (an exit, or a stop or a continue: cldstop): SIGCHLD to a parent
+ * that handles it, unless the change is a stop or a continue and the
+ * parent's action has SA_NOCLDSTOP, and its threads kicked; the
+ * parent's channel is woken by the caller after the release, signal
+ * or not, as on Linux (a wait4 with WUNTRACED or WCONTINUED). */
+static void notify_parent(struct proc *p, bool cldstop)
 {
     struct proc *parent = p->parent;
-    if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD)) {
+    if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD) &&
+        !(cldstop && (parent->sig[SIGCHLD - 1].flags & SA_NOCLDSTOP) != 0)) {
         parent->sigpending |= SIGBIT(SIGCHLD);
         kick_threads(parent, SIGCHLD);
     }
@@ -341,7 +345,7 @@ void proc_thread_exit(uint64_t code)
         p->files = NULL;
         p->fs = NULL;
         parent = p->parent;
-        notify_parent(p);
+        notify_parent(p, false);
         if (p->sid == p->pid && p->ctty != NULL && p->ctty->session == p->pid)
             hangup_locked(p->ctty);                  /* the session's leader is gone */
         if (p == init_proc)
@@ -646,7 +650,7 @@ static bool post_signal(struct proc *target, uint64_t sig, struct proc **wake_pa
         if (target->stopped != 0) {
             target->stopped = 0;
             target->stop_report = W_CONTINUED;
-            notify_parent(target);
+            notify_parent(target, true);
             *wake_parent = target->parent;
             wake = true;                             /* the parked threads re-test (proc_park_stopped) */
         }
@@ -918,7 +922,7 @@ void proc_stop_group(struct proc *p, uint64_t sig)
         p->stopped = sig;
         p->stop_report = W_STOPPED(sig);
         kick_threads(p, 0);
-        notify_parent(p);
+        notify_parent(p, true);
         wp = p->parent;
     }
     adaptive_release(&proc_lock);

@@ -46,7 +46,8 @@ and a background group that reads is stopped by SIGTTIN.
 
 Stopped: a thread group that took a stop signal (SIGSTOP, SIGTSTP,
 SIGTTIN, SIGTTOU) by default. None of its threads runs in user mode
-until SIGCONT; its parent learns of both by SIGCHLD and by wait4.
+until SIGCONT; its parent learns of both by wait4, and by SIGCHLD
+unless its action for SIGCHLD has SA_NOCLDSTOP.
 
 
 What exists (PLAN.md, item 11). proc.c: the group (`struct proc`:
