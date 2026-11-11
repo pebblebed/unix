@@ -3452,7 +3452,22 @@ form that is true, while init lives. Owed, each a whole piece in this
 order: the tree's proof and proc/proc_tree.c, replacing the exit's
 loop, unlink_child and the counts (the tree's invariant then gives
 the table's test discipline, a group removed by one context only, as
-a theorem). Two things stand before it. The table's four sequential
+a theorem). Found by row P1 reading proc.c, and MENDED (2026-11-11):
+do_clone made its thread runnable (thread_create_user_frame) and only
+then took proc_lock to list it in its group, and thread_leave_group
+returned silently on a thread not listed; a child that ran to its
+exit in between (the parent preempted there, or the child stolen by
+another CPU) left the group unlisted and was listed after it, so
+kick_threads and tgkill followed the list into a record the reaper
+recycles, and for a fork the group itself could be reaped and freed
+before the listing wrote it. A user program reaches it with a child
+that exits at once, by losing a race no test can force. Now the
+thread is made and listed in one section of proc_lock (its exit waits
+at the lock), init's likewise, and an unlisted leaver panics. The
+group's list of threads is not in the tree's model yet: "a thread is
+on its group's list from before it first runs until its own exit
+takes it off, once" is a clause owed with the tree's proof, the list
+modelled beside the count. Two things stand before it. The table's four sequential
 theorems are of the table's program by pc, and the tree's program
 has proc_table_remove inlined three times at other pcs: proved by pc
 again that is three more walks. What is wanted is a section's body

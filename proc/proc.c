@@ -109,7 +109,13 @@ static void chan_wake(struct proc *p)
 
 /* --- The group's threads --------------------------------------------- */
 
-/* Under proc_lock: t joins p's list; t leaves it. */
+/* Under proc_lock: t joins p's list; t leaves it. A thread is on its
+ * group's list from before it can first run until its own exit takes
+ * it off, once: its creator makes it and lists it in one section of
+ * proc_lock (a new thread that runs at once waits at the lock for
+ * its exit), so the list never names a thread that has left, whose
+ * record the reaper recycles. A thread that is not listed when it
+ * leaves is a broken invariant, not an event. */
 static void thread_join_group(struct proc *p, struct thread *t)
 {
     t->group_next = p->threads;
@@ -125,6 +131,7 @@ static void thread_leave_group(struct proc *p, struct thread *t)
             return;
         }
     }
+    panic("proc: thread %lu is not listed in pid %lu", thread_tid(t), p->pid);
 }
 
 /* Under proc_lock: end the sleep of every thread of p that must act
@@ -488,11 +495,16 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
         .alt_sp = share_vm ? 0 : t->alt_sp, .alt_size = share_vm ? 0 : t->alt_size,
         .clear_child_tid = (flags & CLONE_CHILD_CLEARTID) ? ctid : 0,   /* checked by the dispatcher */
     };
+    /* Made and listed in one section: the thread is runnable from its
+     * creation, on any CPU, and must not reach its exit, which takes
+     * proc_lock, before it is on its group's list (the thread cache,
+     * the slab and the stack's mapping rank below proc:
+     * concurrency/LOCKORDER). */
+    adaptive_acquire(&proc_lock);
     c = thread_create_user_frame(thread ? "thread" : "proc", child_proc, S, &f,
                                  t->fpu,                     /* saved on this entry: the parent's registers */
                                  &u, USER_THREAD_PRIO);
-    adaptive_acquire(&proc_lock);
-    thread_join_group(child_proc, c);                /* listed before clone returns its id */
+    thread_join_group(child_proc, c);                /* listed before it can leave, and before clone returns its id */
     adaptive_release(&proc_lock);
     uint64_t result = id;
     if (flags & CLONE_VFORK) {
@@ -1190,8 +1202,8 @@ void proc_start_init(const char *name)
     struct proc *p = proc_new(NULL, S, files, fs);
     if (p == NULL || p->pid != INIT_PID)
         panic("init: could not make pid %u", INIT_PID);
+    adaptive_acquire(&proc_lock);                    /* made and listed in one section, as clone's */
     struct thread *t = thread_create_proc("init", p, S, p->pid, init_main, USER_THREAD_PRIO);
-    adaptive_acquire(&proc_lock);
     thread_join_group(p, t);
     adaptive_release(&proc_lock);
 }

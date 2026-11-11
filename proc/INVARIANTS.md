@@ -184,6 +184,10 @@ resource's reference count has changed.
 A thread group has a leader until it is empty. The leader's identity
 is the group's identity, visible as the PID, for the group's whole
 life. The group is reaped exactly once, after its last thread exits.
+A thread is on its group's list (p->threads) from before it can
+first run until its own exit takes it off, once: its creator makes
+it and lists it in one section of proc_lock, which its exit takes
+(proc.c, argued there; the list is not yet in the model).
 On executions: a group's count of live threads is its threads
 running plus those created and not yet running, the group is live
 exactly while the count is not 0, and the thread that takes it to 0
