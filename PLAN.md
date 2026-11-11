@@ -285,7 +285,17 @@ emitted there too, and files/INVARIANTS.md has each contract proved,
 or read of the initramfs and the two devices; owed: where the walk
 arrives). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
-vm/space.lean, whose rebuilds everyone would pay.
+vm/space.lean, whose rebuilds everyone would pay. A second wave the
+same day, of grains small enough to state whole, one session each:
+the keyboard's extended keys (hal/keyboard.c); the signal leftovers
+of item 15, one at a time (proc/); VTIME (devices/tty); the wake
+list's push window under the interrupt discipline
+(scheduler/wakelist_irq, after concurrency/xcall_irq); the region
+allocator's count as the sum of its free extents
+(vm/kva_region_count); and a mutation harness for the simulators
+(tools/). Row B1 has gone on to lending and keeps
+concurrency/adaptive*, concurrency/turnstile*, scheduler/runqueue
+and scheduler/sched.c, with leave to edit adaptive.lean once.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
