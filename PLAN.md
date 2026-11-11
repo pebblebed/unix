@@ -242,7 +242,20 @@ lock's progress: its invariant landed 2026-11-11
 (concurrency/adaptive_live.lean, `wake_coming`: a thread asleep on a
 lock always has a wake on its way, the barging chain that
 adaptive.lean argued in prose), and its bound is next, in
-model/Progress.lean's form.
+model/Progress.lean's form. In flight since 2026-11-11, one cloud
+session a row, each on modules of its own (the rows are the plan
+board's; a session pushes whole proofs to main and rebases first):
+B1, the adaptive lock's bound on good picks, then the FIFO, lock
+progress and lending (new modules beside concurrency/adaptive_live);
+M2, the wake list under x86-TSO and with it the cross-call (a third
+bridge in model/, scheduler/wakelist_tso, concurrency/xcall_tso);
+V4, the region allocator emitted (vm/kva_region); P1, the thread
+lifetime theorem (threads/, over thread_alloc.c); S1, the dispatcher
+through the copy primitives and the fix-up table (syscall/dispatch
+and the user-access sites); F1, open files' and mounts' share of the
+vnode count (files/vfs.c). No row edits scheduler/loop.lean,
+concurrency/adaptive.lean, vm/tlb.lean or vm/space.lean, whose
+rebuilds everyone would pay.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -2357,10 +2370,16 @@ while a thread is enrolled on a lock the lock is held, or a releaser
 is between its clear of the owner and its wake, or a thread is on
 its way to the fast path; `release_sees_flag` and `empty_owes_none`
 close the two exits a releaser has without waking; under SC and
-x86-TSO). Owed of it: the bound, in model/Progress.lean's form, for
-which the abstract pop must stop retrying a `choose` (the real
-turnstile pops its head) and a holder's section must be the
-client's stated bound; that the thread woken is the oldest, which
+x86-TSO). Owed of it: the bound, in model/Progress.lean's form.
+DECIDED (2026-11-11): the bound assumes the pick is good. The
+abstract pop retries a `choose` until it names an enrolled thread,
+which no step count bounds; the bound is stated of the runs in which
+each pick names a thread enrolled on the lock, which is what
+turnstile_step.lean proves of the real pop (it takes the queue's
+head), and adaptive.lean's program is left as it is (the other
+course, a bounded scan in the abstract body, re-proves the lock and
+every client's pc map). A holder's section is the client's stated
+bound. After it: that the thread woken is the oldest, which
 is turnstile_step.lean's FIFO carried through adaptive_spec; and
 what a barging lock can promise the woken thread itself, which is
 where lending starts; address space invariants (vm/tlb.lean has the
