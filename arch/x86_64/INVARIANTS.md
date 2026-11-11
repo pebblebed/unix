@@ -26,6 +26,9 @@ chosen it is recorded here, with how it was obtained.
                  divider 16 under QEMU's 1 GHz bus
   TIMER_SLOP     unbound (no one-shot source yet)
   COUNTER_SKEW   unbound
+  COPY_STEPS     8 (hal/uaccess.lean): a raw copy of n bytes ends
+                 within n + COPY_STEPS instructions and iterations,
+                 a landed fault included
   SYS_WRITE_MAX  256 (syscall/syscall.h): the most bytes one write
                  takes, the bound the dispatcher's proof carries to
                  the copy primitive (syscall/dispatch.lean)
@@ -145,6 +148,15 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     unless RFLAGS.AC is set, and STAC and CLAC set
     and clear AC at CPL 0 (4.6.1; CPUID.07H:EBX
     bits 7 and 20 report them).                   hal/user_entry.S: the site
+  REP MOVSB with rcx = 0 moves nothing; otherwise
+    an iteration reads the byte at rsi, writes it
+    at rdi, advances both and drops rcx, and a
+    fault is taken between iterations: rip at the
+    instruction, rcx, rsi and rdi as the faulting
+    iteration found them (SDM vol. 2, REP). A
+    page fault's CR2 is the address accessed; an
+    address that is not canonical raises #GP
+    instead (vol. 3, 6.15).                       hal/uaccess.lean: Step, Acc
   SYSCALL loads CS and SS from IA32_STAR[47:32],
     rip from IA32_LSTAR, rcx with the next rip,
     r11 with RFLAGS, clears the RFLAGS bits in
@@ -619,6 +631,26 @@ establishes is taken as an axiom by everything that runs after it.
     iteration), so the landing returns rcx; the handler's path back
     is iretq, which restores RFLAGS.AC as it was at the site, and the
     landing executes CLAC. Only hal/user.c calls the raw copies.
+    Proved of the two routines as a machine (hal/uaccess.lean,
+    2026-11-11: the sixteen instructions, the table's two entries,
+    the trap, a user-half access free to fault at every byte): called
+    with one side inside the user half and the other a mapped kernel
+    buffer, a copy never panics, reads only inside its source range
+    and writes only inside its destination range, changes no other
+    byte (copy_safe); returns in rax the count not copied with the
+    bytes before it moved and AC clear, 0 with no fault or not 0
+    with exactly one, landed, on a user address at the first byte
+    not copied (copy_returns); and ends within n + COPY_STEPS steps,
+    the fault not retried (copy_bounded). Unchecked, the same
+    routine reads a mapped kernel byte as user data, or panics on an
+    address between the halves (unchecked_reads_kernel,
+    unchecked_panics). Still read: that the model's sixteen
+    instructions are this file's text (the listing in uaccess.lean
+    beside the assembly), that entry.S and trap.c are the model's
+    trap (a page fault at CPL 0 to uaccess_fixup, registers and
+    RFLAGS back by iretq, any other exception a panic), the hardware
+    facts above, and that the cmpb of smap_enabled and the ret do
+    not fault.
   hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
     EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
     CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =
@@ -654,14 +686,18 @@ establishes is taken as an axiom by everything that runs after it.
     through proc_fault_exit with that signal when it has a group,
     else counting in user_killed and thread_exit()ing.
     uaccess_fixup(frame): CR2 below USER_TOP and rip equal to a
-    site's address moves rip to the site's landing and returns true.
+    site's address moves rip to the site's landing and returns true
+    (hal/uaccess.lean's `fixup` is this loop, by reading).
     uaccess_copy_in and uaccess_copy_out wrap the raw sites with
     preemption off and the calling thread's space installed
     (space_switch if ccb.space is another; a thread with no space
     keeps the CPU's), because a thread that blocked or was preempted
     inside a syscall resumes on whatever root its CPU last loaded and
     the user half a copy reaches must be its own; a fault at the
-    site under preemption off takes no lock (the fix-up path).
+    site under preemption off takes no lock (the fix-up path). The
+    wrappers pass their three arguments on, which is hal/uaccess.lean's
+    `Entry`; that, the install and the caller's buffer being its own
+    and mapped are what its theorems take from this file, unproved.
     syscall_glue is the Linux x86_64 register convention:
     rax = syscall_dispatch(rax, rdi, rsi, rdx, r10, r8, r9). The
     dispatcher's primitives are proc/proc.c's, proc/exec.c's,

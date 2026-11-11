@@ -128,6 +128,10 @@ Map of the source tree:
                          layout, and the frame rewrites in and out
           user_entry.S   syscall/sysret, the first entry into ring 3,
                          the copy primitive and its fix-up site
+          uaccess.lean   the two raw copies, the fault and the fix-up
+                         as a machine (proof-only): a copy of a
+                         checked range never panics, stays in the
+                         range, returns the residue, in bounded steps
           user.c         the return to ring 3 (rsp0, the lazy space
                          install), the fix-up, the kill, write's and
                          exit's primitives; user.h, asm_offsets.h

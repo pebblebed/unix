@@ -268,8 +268,10 @@ extents merged, the section bounded, under SC and x86-TSO; the proof
 backlog has what is owed); P1, the thread
 lifetime theorem (threads/, over thread_alloc.c); S1, the dispatcher
 through the copy primitives and the fix-up table (syscall/dispatch
-and the user-access sites); F1, open files' and mounts' share of the
-vnode count (files/vfs.c). No row edits scheduler/loop.lean,
+and the user-access sites: the site's machine in,
+arch/x86_64/hal/uaccess.lean; the table's completeness and the
+dispatcher's sites carried through it owed); F1, open files' and
+mounts' share of the vnode count (files/vfs.c). No row edits scheduler/loop.lean,
 concurrency/adaptive.lean, vm/tlb.lean or vm/space.lean, whose
 rebuilds everyone would pay.
 Update this line and the milestone table as work lands. Decisions
@@ -2648,7 +2650,24 @@ against the waiter's exchange-then-load is two read-modify-writes,
 which drain);
 the dispatcher's proof extended over the copy primitives' bodies and
 the fix-up table (items 10 and 11 prove the checks before the opaque
-calls); the process invariants over proc/proc.c (one reference per
+calls. In, 2026-11-11, the user-access site as a machine,
+arch/x86_64/hal/uaccess.lean, proof-only: hal/user_entry.S's two raw
+copies instruction for instruction, REP MOVSB an iteration a step
+with a user-half access free to fault at every byte, the trap and
+uaccess_fixup's table. For a call with one side inside the user half
+and the other a mapped kernel buffer: no panic, every read inside
+the source range and every write inside the destination range, no
+other byte changed (`copy_safe`); on return rax the count not
+copied, the bytes before it moved, AC clear, and 0 with no fault or
+not 0 with exactly one landed on a user address at the first byte
+not copied (`copy_returns`); within n + COPY_STEPS steps, the fault
+never retried (`copy_bounded`). Without the check the same routine
+delivers a mapped kernel byte as user data or panics on an address
+between the halves (`unchecked_reads_kernel`, `unchecked_panics`).
+Read, not proved: that the sixteen instructions are the assembly's,
+the trap is entry.S's and trap.c's, and the wrappers' space install.
+Owed: the table's completeness over the list of sites, and the
+dispatcher's site theorems carried through); the process invariants over proc/proc.c (one reference per
 group to its space, the parentage tree, the wait channel's no lost
 wakeup: a permit protocol like the handoff's); progress properties
 for the locks (in for the chain locks and the adaptive lock, above;

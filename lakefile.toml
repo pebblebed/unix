@@ -12,7 +12,7 @@ defaultTargets = ["intr_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "
 [[lean_lib]]
 name = "arch"
 srcDir = "."
-roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_entry"]
+roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_entry", "arch.x86_64.hal.uaccess"]
 
 [[lean_lib]]
 name = "model"
