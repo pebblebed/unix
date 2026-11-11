@@ -682,9 +682,27 @@ What the first two waves taught (2026-11-11).
   Ask with the options and a recommendation, and carry on with
   whatever does not hang on the answer. A question the reference
   kernel, an existing decision or a simulator can answer is not asked.
-- The gate is of the tree that is pushed. Chain its steps with `&&`,
-  never read a status through a pipe (`set -o pipefail`), and after a
-  rebase that brought anything but documents run it again.
+- The gate is run whole once, on the tree the work was done on, its
+  steps chained with `&&` and no status read through a pipe
+  (`set -o pipefail`). After the rebase that precedes the push, run
+  again only what the incoming commits can have changed, or nobody
+  ever pushes: with a dozen sessions landing, a full `make` after
+  every rebase re-proves the others' modules and is overtaken before
+  it ends (2026-11-11: five sessions held finished work for an hour).
+  So, after a rebase without conflicts:
+  1. `lake build` of the modules you added or changed, by name. Lake
+     rebuilds only what they import; this is the check that the
+     incoming Lean did not break yours.
+  2. If your commits change no C, assembly, header or linker script
+     (emitted C included), push. The kernel's C is then what the
+     incoming commits' own gates tested.
+  3. If yours change C and the incoming commits change none, push:
+     the C is what your gate tested.
+  4. Only if both change C: `make`, the boot test and the
+     differential test on the rebased tree, then push.
+  The coordinating session runs the whole gate on main after every
+  landing and says within the hour if main is red; whoever broke it
+  mends it forward at once, ahead of other work.
 - A file list in a brief is there to keep sessions apart, not to
   bound the row. A row that needs a file outside its list makes the
   smallest edit, of added lines where it can, and says so; a struct
