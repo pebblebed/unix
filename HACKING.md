@@ -1148,6 +1148,14 @@ Build and boot
   halves. The kernel does not make a writev to a terminal one write
   against other writers, as Linux does; that is owed, and until it
   is in, a test prints a line it will be judged by with one write.
+- The boot harness's plain case waits for init's last line
+  ("init: done", up to settle_max seconds) and not for a fixed time.
+  init's exercise ends between 2.3 and 3.8 seconds into a boot on a
+  four-core host, most of it the eight-process FPU check, and the
+  fixed four-second run cut it short in three boots of forty
+  (2026-11-11: "item 12 calls" and "init finishes" failing together
+  is that). A case whose work has no fixed length names the line
+  that ends it: `boot <cmdline> <pattern>`.
 - An `if` the model states on an abstract type is decided classically
   (`Classical.propDecidable`); the same `if` written in a client module
   on `Fin n` or `Nat` picks the decidable-equality instance and is not

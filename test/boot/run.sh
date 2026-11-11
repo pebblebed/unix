@@ -9,10 +9,16 @@ kernel=$(cd "$(dirname "$kernel")" && pwd)/$(basename "$kernel")
 initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}   # the initramfs, the kernel's root (files/)
 banner="Hello from Punix"
 settle=3          # seconds to let the kernel boot before snapshotting
+settle_max=12     # seconds to wait for a line a case names, at most
 deadline=20       # seconds before a case is abandoned
 min_rounds=6      # kthread lines expected in the settle time
 
-# boot <cmdline> -> fills $serial and $vga
+# boot <cmdline> [<pattern>] -> fills $serial and $vga. With a
+# pattern, the snapshot waits for a serial line that matches it, up to
+# settle_max seconds, in place of the fixed settle: init's exercise
+# ends between 2.3 and 3.8 seconds into a boot on a four-core host
+# (eight boots, 2026-11-11), so a fixed four-second run cut it short
+# in one boot of twelve.
 boot() {
     out=$(mktemp -d)
     serial=$out/serial.log
@@ -20,7 +26,16 @@ boot() {
     # QEMU runs with cwd=$out so the monitor gets a bare filename: its
     # expression parser reads "4000 /var/..." as a division.
     (
-        sleep $settle
+        if [ -n "${2:-}" ]; then
+            polls=0
+            while [ $polls -lt $((settle_max * 5)) ] && ! grep -q "$2" "$serial" 2>/dev/null; do
+                sleep 0.2
+                polls=$((polls + 1))
+            done
+            sleep 1
+        else
+            sleep $settle
+        fi
         echo "pmemsave 0xb8000 4000 vga.bin"
         sleep 1
         echo "quit"
@@ -116,7 +131,7 @@ status=0
 
 echo "case: plain boot, 4 cpus"
 fail=0
-boot "" || fail=1
+boot "" "^init: done" || fail=1
 expect serial "banner"            grep -q "$banner" "$serial"
 expect serial "scheduler up"      grep -q "^sched: cpu 0 idle is thread 1" "$serial"
 expect serial "timer started"     grep -q "^timer: x2APIC" "$serial"
