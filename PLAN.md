@@ -290,13 +290,15 @@ arrives). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
 vm/space.lean, whose rebuilds everyone would pay. A second wave the
 same day, of grains small enough to state whole, one session each:
-the keyboard's extended keys (hal/keyboard.c); the signal leftovers
-of item 15, one at a time (proc/); VTIME (devices/tty); the wake
-list's push window under the interrupt discipline
-(scheduler/wakelist_irq, after concurrency/xcall_irq); the region
-allocator's count as the sum of its free extents
-(vm/kva_region_count); and a mutation harness for the simulators
-(tools/). Row B1 has gone on to lending and is split in two by the
+the keyboard's extended keys (hal/keyboard.c; in); the signal
+leftovers of item 15, one at a time (proc/; SA_NOCLDSTOP in); VTIME
+(devices/tty); the wake list's push window under the interrupt
+discipline (scheduler/wakelist_irq, after concurrency/xcall_irq; in,
+`spin_awaits`); the region allocator's count as the sum of its free
+extents (vm/kva_region_count; the statement was false of the model's
+fall-through past the bad-pool primitive, where the C stops, and is
+now of the runs the C can make); and a mutation harness for the
+simulators (tools/). Row B1 has gone on to lending and is split in two by the
 owner: B1 keeps concurrency/turnstile*, concurrency/lend*,
 scheduler/runqueue and scheduler/sched.c (the levelled turnstile,
 then the walk and the requeue, then the lending calls wired into the
@@ -306,6 +308,27 @@ calls). One more grain makes the Lean build faster without changing
 what is proved, beginning with scheduler/loop_step.lean split into
 windows of pcs; it alone edits that module, and its landing costs
 each session one rebuild of the loop's dependents.
+A third wave the same evening, a session a row on the rows that
+want a new invariant, the owner asking for certainty of timely
+completion over thrift: B2, the tick and the reschedule interrupt in
+the loop's model, then the root liveness guarantee and the fairness
+lag (scheduler/loop_irq*, root_live*); M1, the lag theorem past a
+switch, the loop under x86-TSO, the sleep queue's block across the
+switch (a model module, scheduler/loop_tso*); M2b, the cross-call and
+the wake list under x86-TSO with the two levels of a CPU sharing one
+store buffer, and the unchecked line about an interrupt draining it
+retired or stated exactly (concurrency/xcall_tso_irq*,
+scheduler/wakelist_tso_irq*); V1, the map's permissions through the
+space program's test, then copy-on-write (vm/space* and vm/tlb*, which
+it alone may edit, and the frame allocator); P1, the wakers'
+discipline as a theorem, so the thread lifetime theorem assumes
+nothing of proved code (threads/thread_wakers*); P2, process
+invariants with proc's bookkeeping emitted (proc/); S1b, the bodies of
+the primitives above the raw user copies (their own files in proc/,
+files/ and hal/); S4, the FPU switch emitted and proved a refinement
+(arch/x86_64/hal/fpu*); F1b, the vnode count's two shares as one
+theorem and where the path walk arrives (files/). HACKING.md,
+"Working in parallel", has what the first two waves taught.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
