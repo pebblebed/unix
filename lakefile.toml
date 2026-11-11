@@ -127,7 +127,7 @@ root = "scheduler.loop_gen"
 [[lean_lib]]
 name = "syscall"
 srcDir = "."
-roots = ["syscall.dispatch", "syscall.dispatch_gen"]
+roots = ["syscall.dispatch", "syscall.dispatch_gen", "syscall.dispatch_copy"]
 
 [[lean_exe]]
 name = "dispatch_gen"

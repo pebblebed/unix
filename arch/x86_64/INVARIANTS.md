@@ -667,7 +667,9 @@ establishes is taken as an axiom by everything that runs after it.
     above, that the cmpb of smap_enabled and the ret do not fault,
     and that no instruction outside these two routines addresses
     user memory (every other kernel access to it is a call of
-    uaccess_copy_in or uaccess_copy_out).
+    uaccess_copy_in or uaccess_copy_out). syscall/dispatch_copy.lean
+    joins these theorems to the dispatcher's: at each of its sites
+    any copy inside the checked range has them (copies_stay).
   hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
     EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
     CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =

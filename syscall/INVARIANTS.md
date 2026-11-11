@@ -38,7 +38,11 @@ one dispatch function with it, and restores it on return.
 
 The architecture provides copy-in and copy-out primitives that fail
 cleanly on an unmapped or non-user address rather than faulting the
-kernel. (arch/INVARIANTS.md)
+kernel. (arch/INVARIANTS.md; for x86_64 the two raw copies and the
+fix-up table are proved as a machine to do so for a range inside the
+user half, arch/x86_64/hal/uaccess.lean, and to read a kernel byte
+or panic for one that is not, which is why the check is this
+directory's to make.)
 
 
 Guarantees
@@ -73,7 +77,9 @@ argv and envp pointer read (`v + 8 * i` with `i < EXEC_ARGV_MAX`) and
 each string pointer so read, each with EXEC_STR_MAX or eight bytes;
 wait4's status word, four bytes and not NULL; the structure copies
 of rt_sigaction, rt_sigprocmask, prlimit64, clock_gettime,
-nanosleep, uname and arch_prctl's ARCH_GET_FS, each a fixed size
+nanosleep, clock_nanosleep (whose site had its check in the program
+and no clause in the invariant until 2026-11-11), uname and
+arch_prctl's ARCH_GET_FS, each a fixed size
 (SIGACTION_LEN, SIGSET_LEN, RLIMIT_LEN, TIMESPEC_LEN, UTS_LEN, eight
 bytes) and sigaltstack (STACK_T_LEN) through the thread's scratch
 area, an optional pointer being NULL or checked; rt_sigreturn's
@@ -97,14 +103,37 @@ counts). The primitives are trusted to touch
 user memory only at the user-access sites in the architecture's
 table (arch/x86_64/INVARIANTS.md, "hal/user_entry.S"); whether a
 range is mapped is their answer, which the dispatcher returns as
-EFAULT. Each check is written `p < USER_TOP - bound + 1` with the
+EFAULT. What a site's copy then does is proved through the sites
+themselves (dispatch_copy.lean, `copies_stay`, and under x86-TSO
+`copies_stay_tso`): `sites` has a row for each of the dispatcher's
+sites with the way its primitive copies and its range from the
+locals at the call, and a CPU at a site holds, for that range, that
+any copy in or out of a range inside it, run on the machine of the
+HAL's two raw copies with a page fault possible at every byte
+(arch/x86_64/hal/uaccess.lean; the fix-up table complete,
+uaccess_table.lean), never panics, touches user memory only inside
+the range and below USER_TOP, touches the kernel only inside the
+caller's buffer, ends within `len + COPY_STEPS` steps, and returns
+the count not copied: 0 with the bytes moved, or not 0 after one
+landed fault at an address of the range. For read, readv and
+getdents64 and for write and writev the chunk the file layer's
+emitted loop copies is inside the site's range
+(`read_chunks_stay`, `write_chunks_stay`, on files/rw.lean's
+`copy_out_within` and `copy_in_within`), so from the check to the
+REP MOVSB those calls are proved but for the two calls' text. Each
+check is written `p < USER_TOP - bound + 1` with the
 bound a constant, or `n < USER_TOP + 1 && p < USER_TOP - n + 1` with
 the subtraction reached only when the first conjunct holds, so none
 wraps in C. What the proof does not cover: the primitives' bodies
-(the exec copies stop at a NUL within the bound, byte by byte, so no
-byte past it is touched; the scratch copies move exactly the size
-named; that is inspection), and pointers the primitives read from
-user memory and follow on their own, of which there are none: every
+above the raw copies, that is, that each asks the HAL only for
+copies inside the range its site checked, in the direction `sites`
+gives, with a kernel buffer of its own (the exec copies stop at a
+NUL within the bound, byte by byte, so no byte past it is touched;
+the scratch copies move exactly the size named; that is inspection);
+that the raw copies' model is the assembly's text
+(arch/x86_64/INVARIANTS.md, "hal/user_entry.S"); and pointers the
+primitives read from user memory and follow on their own, of which
+there are none: every
 pointer execve, writev or rt_sigreturn follows is read by a site
 and checked by the dispatcher before the next site, and the
 exit-time write of set_tid_address's word goes to the pointer the

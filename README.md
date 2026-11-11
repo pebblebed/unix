@@ -341,6 +341,12 @@ Map of the source tree:
                          user half (items 10 to 12); dispatch_gen.lean
                          prints dispatch.c; regen_proof.py
                          regenerates the proof's mechanical parts
+      dispatch_copy.lean the same sites carried through the copy
+                         (proof-only): a row per site with its
+                         direction and range; at each, any copy
+                         inside the range stays in it on the HAL's
+                         machine (arch/x86_64/hal/uaccess.lean), and
+                         so do the file layer's chunks (files/rw.lean)
       dispatch.c         generated; syscall.h (numbers, SYS_WRITE_MAX,
                          ERR), dispatch_prims.h (the trusted copy and
                          exit, implemented in arch/x86_64/hal/user.c)

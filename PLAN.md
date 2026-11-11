@@ -268,9 +268,11 @@ extents merged, the section bounded, under SC and x86-TSO; the proof
 backlog has what is owed); P1, the thread
 lifetime theorem (threads/, over thread_alloc.c); S1, the dispatcher
 through the copy primitives and the fix-up table (syscall/dispatch
-and the user-access sites: the site's machine and the table's
-completeness in, arch/x86_64/hal/uaccess.lean and uaccess_table.lean;
-the dispatcher's sites carried through them owed); F1, open files'
+and the user-access sites; in: the site's machine and the table's
+completeness, arch/x86_64/hal/uaccess.lean and uaccess_table.lean,
+and the dispatcher's sites carried through them,
+syscall/dispatch_copy.lean; owed: the two routines printed from the
+model, the primitives' bodies above them); F1, open files'
 and mounts' share of the vnode count (files/vfs.c). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
 vm/space.lean, whose rebuilds everyone would pay.
@@ -2677,7 +2679,28 @@ Read, not proved: that the sixteen instructions and the two entries
 are the assembly's (a printer for the two routines would make it so,
 as the C is made; owed), the trap is entry.S's and trap.c's, the
 linker script gathers the section whole, and the wrappers' space
-install. Owed: the dispatcher's site theorems carried through); the
+install. The dispatcher's site theorems are carried through
+(2026-11-11, syscall/dispatch_copy.lean, proof-only, importing
+dispatch.lean): `sites` is a row for each of its fifty-eight sites
+with the way its primitive copies and its range from the locals at
+the call; `copies_stay` (and `copies_stay_tso`): a CPU at a site
+holds that any copy inside the site's range, on the machine above,
+never panics, touches user memory only inside the range and below
+USER_TOP and the kernel only inside the caller's buffer, ends within
+len + COPY_STEPS steps and returns the residue; `read_chunks_stay`
+and `write_chunks_stay`: the chunks files/rw.lean's loops copy are
+inside the range of read's, readv's, getdents64's, write's and
+writev's sites, so those calls are proved from the check to the REP
+MOVSB but for the two calls' text. Found on the way: one site,
+clock_nanosleep's timespec (pc 457), had its check in the program
+and its line in `sites_are_calls'` but no clause in the invariant,
+so `sites_checked` said nothing of it; dispatch.lean gained the
+clause, its pcs unchanged, and the table's `range_checked` now fails
+at any site the invariant is silent on. Owed: each primitive's body
+above the raw copies (that it asks only for copies inside its
+site's range, with its own buffer: trusted C in proc/sys.c,
+proc/exec.c, files/vfs.c, hal/fpu.c, scheduler/sleepq.c), the
+signal frame's range check (hal/signal.c), and the printer); the
 process invariants over proc/proc.c (one reference per
 group to its space, the parentage tree, the wait channel's no lost
 wakeup: a permit protocol like the handoff's); progress properties

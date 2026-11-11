@@ -1,5 +1,9 @@
 # Lockstep build for the syscall directory: the dispatcher
 # (dispatch.lean -> dispatch.c) is proved, emitted and checked.
+# dispatch_copy.lean is proof-only and the generator does not import
+# it, so it is checked here by name; it sits on the user-access
+# site's machine (arch/x86_64/hal/uaccess.lean, uaccess_table.lean)
+# and the file layer's chunk loops (files/rw.lean).
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
@@ -9,8 +13,11 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 
 all: dispatch.o
 
-$(DGEN): dispatch.lean dispatch_gen.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build dispatch_gen
+COPY  := dispatch_copy.lean $(ROOT)/arch/x86_64/hal/uaccess.lean \
+         $(ROOT)/arch/x86_64/hal/uaccess_table.lean $(ROOT)/files/rw.lean
+
+$(DGEN): dispatch.lean dispatch_gen.lean $(COPY) $(MODEL)
+	cd $(ROOT) && $(LAKE) build dispatch_gen syscall.dispatch_copy
 
 dispatch.c: $(DGEN)
 	$(DGEN) > $@.tmp && mv $@.tmp $@

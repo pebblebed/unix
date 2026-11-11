@@ -23,7 +23,8 @@ rt_sigreturn, mprotect, futex, tkill, tgkill, clock_nanosleep, and
 the file calls (item 13): read, readv, open, openat, close, lseek,
 fstat, stat, lstat, newfstatat, getdents64, dup, dup2, dup3, fcntl,
 access, faccessat, getcwd, chdir, readlinkat, readlink, pipe2, pipe
-and poll. Any other number is ENOSYS. Errors are Linux's: `(uint64_t)-errno`.
+and poll. Any other number is ENOSYS. Errors are Linux's:
+`(uint64_t)-errno`.
 
 What is proved: every user pointer is checked before use. The
 statements of the program that touch user memory are the calls of the
@@ -63,7 +64,11 @@ What is assumed beyond the model, stated once here:
   below USER_TOP, so no sum wraps either.
 * The primitives are trusted: a copy primitive moves bytes through a
   user-access site in the HAL's fix-up table and returns the count it
-  could not copy (0 on success); the others compute over the thread's
+  could not copy (0 on success; syscall/dispatch_copy.lean carries
+  each site's range through the site's two routines, proved as a
+  machine in arch/x86_64/hal/uaccess.lean, so what is left to trust
+  of a copy primitive is that it asks for a copy inside the range
+  its site checked); the others compute over the thread's
   scratch area or take numbers; `sys_exit(a0)` does not return. The
   model sees a copy as a nondeterministic result below 2 (`choose`,
   inside a `call` so no C is printed for it), a primitive's result as
@@ -95,7 +100,8 @@ def argvBytes : Expr := .sym "EXEC_ARGV_BYTES" 256
 def iovMax : Expr := .sym "WRITEV_IOV_MAX" 16
 def iovBytes : Expr := .sym "WRITEV_IOV_BYTES" 256
 /-- The sizes of the structures copied whole: struct utsname, struct
-timespec, a kernel sigset_t, struct kernel_sigaction, struct rlimit64. -/
+timespec, a kernel sigset_t, struct kernel_sigaction, struct
+rlimit64. -/
 def utsLen : Expr := .sym "UTS_LEN" 390
 def timespecLen : Expr := .sym "TIMESPEC_LEN" 16
 def sigsetLen : Expr := .sym "SIGSET_LEN" 8
@@ -1702,9 +1708,10 @@ both ways, `n ≤ SCRATCH_LEN` from the primitive's answer; poll's
 pollfds, both ways, `n = 8 * nfds` with `nfds ≤ POLL_MAX_FDS`;
 rt_sigsuspend's set; set_tid_address's and clone's kept
 pointers; rt_sigreturn's two copies, each straight after its check;
-futex's word and timeout; every path call's copy straight after its
-check; and getcwd's block, where `len ≤ n` holds from the primitive's
-answer to the copy. -/
+futex's word and timeout; nanosleep's and clock_nanosleep's timespecs,
+each straight after its check; every path call's copy straight after
+its check; and getcwd's block, where `len ≤ n` holds from the
+primitive's answer to the copy. -/
 def InvCpu (c : Cpu) : Prop :=
   (c.pc = siteWrite → c.l "p" + c.l "n" ≤ T) ∧
   (20 ≤ c.pc ∧ c.pc ≤ 52 → c.l "v" + 256 ≤ T ∧ c.l "c" ≤ 16) ∧
@@ -1783,6 +1790,7 @@ def InvCpu (c : Cpu) : Prop :=
   (312 ≤ c.pc ∧ c.pc ≤ 319 → c.l "q" + 8 ≤ T) ∧
   (c.pc = siteGetFs → c.l "q" + 8 ≤ T) ∧
   (c.pc = siteSleep → c.l "p" + 16 ≤ T) ∧
+  (c.pc = siteClockSleep → c.l "p" + 16 ≤ T) ∧
   (c.pc = siteSigsuspendIn → c.l "p" + 8 ≤ T) ∧
   (c.pc = 327 → c.l "p" = 0 ∨ c.l "p" + 4 ≤ T) ∧
   (c.pc = siteTidAddress → c.l "p" = 0 ∨ c.l "p" + 4 ≤ T) ∧
@@ -2207,7 +2215,8 @@ theorem getcwd_out_checked (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c 
   have hc := sites_checked n h c
   at_site hc hs
 
-/-- execve's argv read: the word at `v + 8 * i` is inside the user half. -/
+/-- execve's argv read: the word at `v + 8 * i` is inside the user
+half. -/
 theorem argv_word_checked (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = siteArgWord) :
     (s.cpu c).l "v" + 8 * (s.cpu c).l "i" + 8 ≤ T := by

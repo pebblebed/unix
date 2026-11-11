@@ -1,0 +1,345 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import syscall.dispatch
+import files.rw
+import arch.x86_64.hal.uaccess_table
+
+/-!
+# syscall/dispatch_copy.lean
+
+The dispatcher's site theorems carried through the copy. Proof-only;
+nothing here emits C. syscall/dispatch.lean proves that every call
+that touches user memory is reached with a range that is bounded and
+inside the user half (`sites_checked`), and stops at the call: the
+primitive is opaque. arch/x86_64/hal/uaccess.lean proves what the
+primitive's two raw copies do with a range that is inside the user
+half, and uaccess_table.lean that their faults are landed. This file
+joins them: "the call is reached with a checked range" becomes "the
+copy stays in the range".
+
+## The sites
+
+`sites` lists dispatch.lean's fifty-eight sites, each with the way
+its primitive copies (`fromUser`: through `uaccess_copy_in`;
+`toUser`: through `uaccess_copy_out`) and the user range the
+dispatcher's invariant gives it, `[base, base + len)`, as functions
+of the CPU's locals at the call. A pointer that is kept for a later
+write (set_tid_address's, clone's child tid) has four bytes when it
+is not NULL and none when it is. `range_checked`: at a site, in any
+state the invariant admits, the range ends at or below USER_TOP.
+
+## The copy
+
+`CopyIn base lim` says of the range `[base, lim)`: any copy in
+`uaccess_copy_in(kbuf, u, len)` with `[u, u + len)` inside it and a
+mapped kernel buffer, run on the machine of hal/uaccess.lean under
+every choice of faults, in every state of the run
+
+* has not panicked, and has taken at most `len + COPY_STEPS` steps;
+* has read through its source pointer only inside `[base, lim)`,
+  below USER_TOP: no kernel byte is taken as user data;
+* has written only inside the kernel buffer, and changed no byte
+  outside it;
+* and, returned, has AC clear and `rax` the count not copied, the
+  first `len - rax` bytes moved, with `rax = 0` or one landed fault
+  at an address of the range.
+
+`CopyOut base lim` is the same the other way: writes only inside
+`[base, lim)`, below USER_TOP, reads only from the kernel buffer, no
+byte changed outside `[u, u + len)`.
+
+## What is proved
+
+* `copies_stay`: in every reachable state of any number of CPUs
+  running the dispatcher, a CPU at a site has `CopyIn` or `CopyOut`
+  of that site's range, by its direction. `copies_stay_tso`: the
+  same under x86-TSO.
+* `read_chunks_stay`, `write_chunks_stay`: for the ranges handed to
+  the file layer (read, readv, getdents64; write, writev), the
+  chunk the emitted loop passes at its copy (files/rw.lean,
+  `copy_out_within`, `copy_in_within`: `[p + i, p + i + got)` and
+  `[p + i, p + i + k)`) is inside the site's range, so the chunk's
+  copy has the same guarantee with nothing left to read between
+  the dispatcher's check and the REP MOVSB but the two calls' text.
+
+## What is read, not proved
+
+That each primitive's body asks the HAL only for copies inside the
+range `sites` gives its site, in the direction it gives, into or out
+of a kernel buffer of its own (the thread's scratch area, exec
+buffer or chunk buffer, a local word; proc/sys.c, proc/exec.c,
+files/vfs.c, hal/fpu.c, scheduler/sleepq.c): the string copies move
+one byte at a time and stop at the NUL or at EXEC_STR_MAX, the word
+copies move eight or four bytes, the scratch copies exactly the
+length named; that is inspection of trusted C, as it was. That
+`rw.lean`'s `p` and `n` are the dispatcher's at the call (the text
+of `sys_read(a0, p, n)` and files/calls.c between them). The machine
+is one CPU's copy (uaccess.lean, "What is read"); the kept pointers'
+writes happen at exit, not at the site, with the range the site
+checked. The signal frame's copy out is outside the dispatcher
+(arch/x86_64/hal/signal.c; syscall/INVARIANTS.md): `CopyOut` applies
+to it once its range check is a theorem.
+-/
+set_option warningAsError true
+set_option linter.unusedSimpArgs false
+
+namespace Syscall.DispatchCopy
+open Model Syscall.Dispatch Arch.Uaccess
+
+/-! ## The sites -/
+
+/-- The way a site's primitive copies. -/
+inductive Dir where
+  | fromUser
+  | toUser
+  deriving DecidableEq, Repr
+
+/-- A site: its pc, the way it copies, and its user range from the
+CPU's locals at the call. -/
+structure Site where
+  pc : Nat
+  dir : Dir
+  base : Cpu → Nat
+  len : Cpu → Nat
+
+/-- dispatch.lean's sites, by pc, each with its primitive. -/
+def sites : List Site := [
+  ⟨siteWrite, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- sys_write: the file layer's chunks (files/rw.lean)
+  ⟨siteIovBase, .fromUser, fun c => c.l "v" + 16 * c.l "j", fun _ => 8⟩,  -- copy_in_word: writev's iov_base
+  ⟨siteIovLen, .fromUser, fun c => c.l "v" + 16 * c.l "j" + 8, fun _ => 8⟩,  -- copy_in_word: writev's iov_len
+  ⟨siteWritevBuf, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- sys_write: one iovec's range
+  ⟨sitePath, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- exec_path: bytes to the NUL
+  ⟨siteArgWord, .fromUser, fun c => c.l "v" + 8 * c.l "i", fun _ => 8⟩,  -- copy_in_word: an argv pointer
+  ⟨siteArg, .fromUser, fun c => c.l "w", fun _ => 256⟩,  -- exec_arg: bytes to the NUL
+  ⟨siteEnvWord, .fromUser, fun c => c.l "e" + 8 * c.l "j", fun _ => 8⟩,  -- copy_in_word: an envp pointer
+  ⟨siteEnv, .fromUser, fun c => c.l "w", fun _ => 256⟩,  -- exec_env: bytes to the NUL
+  ⟨siteWaitStatus, .toUser, fun c => c.l "p", fun _ => 4⟩,  -- copy_out_word: wait4's status
+  ⟨siteCloneCtid, .toUser, fun c => c.l "q", fun c => (if c.l "q" = 0 then 0 else 4)⟩,  -- sys_clone: the child's exit clears *ctid
+  ⟨siteCloneTid, .toUser, fun c => c.l "p", fun _ => 4⟩,  -- clone_settid: the parent's tid word
+  ⟨siteSigactionIn, .fromUser, fun c => c.l "p", fun _ => 32⟩,  -- copy_in_scratch
+  ⟨siteSigactionOut, .toUser, fun c => c.l "q", fun _ => 32⟩,  -- copy_out_scratch
+  ⟨siteSigmaskIn, .fromUser, fun c => c.l "p", fun _ => 8⟩,  -- copy_in_scratch
+  ⟨siteSigmaskOut, .toUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_out_scratch
+  ⟨siteRlimitIn, .fromUser, fun c => c.l "p", fun _ => 16⟩,  -- copy_in_scratch
+  ⟨siteRlimitOut, .toUser, fun c => c.l "q", fun _ => 16⟩,  -- copy_out_scratch
+  ⟨siteClock, .toUser, fun c => c.l "q", fun _ => 16⟩,  -- copy_out_scratch
+  ⟨siteSleep, .fromUser, fun c => c.l "p", fun _ => 16⟩,  -- copy_in_scratch
+  ⟨siteUname, .toUser, fun c => c.l "q", fun _ => 390⟩,  -- copy_out_scratch
+  ⟨siteRandom, .toUser, fun c => c.l "p" + c.l "i", fun c => c.l "k"⟩,  -- copy_out_random: one chunk
+  ⟨siteGetFs, .toUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_out_scratch
+  ⟨siteTidAddress, .toUser, fun c => c.l "p", fun c => (if c.l "p" = 0 then 0 else 4)⟩,  -- sys_set_tid_address: exit clears *tidptr
+  ⟨siteIoctlIn, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- copy_in_scratch
+  ⟨siteIoctlOut, .toUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- copy_out_scratch
+  ⟨siteAltstackIn, .fromUser, fun c => c.l "p", fun _ => 24⟩,  -- copy_in_scratch
+  ⟨siteAltstackOut, .toUser, fun c => c.l "q", fun _ => 24⟩,  -- copy_out_scratch
+  ⟨siteSigreturnUc, .fromUser, fun c => c.l "p", fun _ => 304⟩,  -- copy_in_scratch
+  ⟨siteSigreturnFp, .fromUser, fun c => c.l "w", fun _ => 512⟩,  -- copy_in_fpu
+  ⟨siteFutexIn, .fromUser, fun c => c.l "p", fun _ => 16⟩,  -- copy_in_scratch: the timeout
+  ⟨siteFutex, .fromUser, fun c => c.l "w", fun _ => 4⟩,  -- sys_futex: the word, read under the lock
+  ⟨siteClockSleep, .fromUser, fun c => c.l "p", fun _ => 16⟩,  -- copy_in_scratch
+  ⟨siteRead, .toUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- sys_read: the file layer's chunks
+  ⟨siteRIovBase, .fromUser, fun c => c.l "v" + 16 * c.l "j", fun _ => 8⟩,  -- copy_in_word: readv's iov_base
+  ⟨siteRIovLen, .fromUser, fun c => c.l "v" + 16 * c.l "j" + 8, fun _ => 8⟩,  -- copy_in_word: readv's iov_len
+  ⟨siteReadvBuf, .toUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- sys_read: one iovec's range
+  ⟨sitePathOpen, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨sitePathOpenat, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨siteFstatOut, .toUser, fun c => c.l "q", fun _ => 144⟩,  -- copy_out_scratch
+  ⟨sitePathStat, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨siteStatOut, .toUser, fun c => c.l "q", fun _ => 144⟩,  -- copy_out_scratch
+  ⟨sitePathLstat, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨siteLstatOut, .toUser, fun c => c.l "q", fun _ => 144⟩,  -- copy_out_scratch
+  ⟨sitePathFstatat, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨siteFstatatOut, .toUser, fun c => c.l "q", fun _ => 144⟩,  -- copy_out_scratch
+  ⟨siteGetdents, .toUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- sys_getdents64: the file layer's chunks
+  ⟨sitePathAccess, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨sitePathFaccessat, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨siteGetcwdOut, .toUser, fun c => c.l "q", fun c => c.l "len"⟩,  -- copy_out_scratch
+  ⟨sitePathChdir, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨sitePathReadlinkat, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨sitePathReadlink, .fromUser, fun c => c.l "p", fun _ => 256⟩,  -- vfs_path_in
+  ⟨sitePipe2Out, .toUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_out_scratch
+  ⟨sitePipeOut, .toUser, fun c => c.l "q", fun _ => 8⟩,  -- copy_out_scratch
+  ⟨sitePollIn, .fromUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- copy_in_scratch
+  ⟨sitePollOut, .toUser, fun c => c.l "p", fun c => c.l "n"⟩,  -- copy_out_scratch
+  ⟨siteSigsuspendIn, .fromUser, fun c => c.l "p", fun _ => 8⟩   -- copy_in_scratch
+]
+
+/-- Every site dispatch.lean names is in the table, in pc order. -/
+theorem sites_pcs : sites.map (·.pc) =
+    [12, 25, 32, 40, 68, 76, 86, 101, 111, 134, 163, 165, 188, 195, 209, 216, 230, 237, 250,
+     261, 274, 293, 314, 329, 353, 359, 388, 395, 406, 414, 435, 440, 457, 469, 482, 489, 497,
+     522, 533, 552, 563, 571, 584, 592, 605, 613, 627, 646, 657, 677, 688, 699, 710, 723, 736,
+     748, 754, 783] := by decide
+
+/-- At a site the invariant gives its range: it ends inside the user
+half. -/
+theorem range_checked {cpu : Cpu} (hc : InvCpu cpu) {σ : Site} (hσ : σ ∈ sites)
+    (hpc : cpu.pc = σ.pc) : σ.base cpu + σ.len cpu ≤ USER_TOP := by
+  simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePollIn, sitePollOut, siteSigsuspendIn] at hc
+  simp only [sites, List.mem_cons, List.mem_nil_iff, or_false] at hσ
+  rcases hσ with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (simp only [sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePollIn, sitePollOut, siteSigsuspendIn] at hpc
+     simp only [hpc, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
+                true_implies, false_implies, implies_true, and_self] at hc
+     simp only [USER_TOP]
+     first | omega | (split <;> omega))
+
+/-! ## The copy -/
+
+/-- A caller's kernel buffer: in the kernel half and mapped. -/
+def KBuf (E : Env) (kbuf len : Nat) : Prop :=
+  KERNEL_BASE ≤ kbuf ∧ ∀ a, kbuf ≤ a → a < kbuf + len → E.kmap a = true
+
+/-- Every copy in of a range inside `[base, lim)` stays in it. -/
+def CopyIn (base lim : Nat) : Prop :=
+  ∀ (E : Env) (u len kbuf k : Nat) (m0 : Nat → Nat) (m m' : Machine),
+    base ≤ u → u + len ≤ lim → KBuf E kbuf len →
+    Entry copyIn len u kbuf m0 m → Run E image k m m' →
+    m'.st ≠ .panicked ∧ k ≤ len + COPY_STEPS ∧
+    (∀ a ∈ m'.rd, base ≤ a ∧ a < lim ∧ a < USER_TOP) ∧
+    (∀ a ∈ m'.wr, kbuf ≤ a ∧ a < kbuf + len) ∧
+    (∀ a, ¬ (kbuf ≤ a ∧ a < kbuf + len) → m'.mem a = m0 a) ∧
+    (m'.st = .returned →
+      m'.ac = false ∧ m'.rax ≤ len ∧ m'.mem = copied m0 u kbuf (len - m'.rax) ∧
+      (m'.rax = 0 ∨ ∃ a, m'.faults = [a] ∧ base ≤ a ∧ a < lim))
+
+/-- Every copy out to a range inside `[base, lim)` stays in it. -/
+def CopyOut (base lim : Nat) : Prop :=
+  ∀ (E : Env) (u len kbuf k : Nat) (m0 : Nat → Nat) (m m' : Machine),
+    base ≤ u → u + len ≤ lim → KBuf E kbuf len →
+    Entry copyOut len kbuf u m0 m → Run E image k m m' →
+    m'.st ≠ .panicked ∧ k ≤ len + COPY_STEPS ∧
+    (∀ a ∈ m'.wr, base ≤ a ∧ a < lim ∧ a < USER_TOP) ∧
+    (∀ a ∈ m'.rd, kbuf ≤ a ∧ a < kbuf + len) ∧
+    (∀ a, ¬ (u ≤ a ∧ a < u + len) → m'.mem a = m0 a) ∧
+    (m'.st = .returned →
+      m'.ac = false ∧ m'.rax ≤ len ∧ m'.mem = copied m0 kbuf u (len - m'.rax) ∧
+      (m'.rax = 0 ∨ ∃ a, m'.faults = [a] ∧ base ≤ a ∧ a < lim))
+
+theorem halves : USER_TOP ≤ KERNEL_BASE := by decide
+
+/-- A range that ends inside the user half is one every copy in
+stays in: uaccess.lean's theorems with the image's first routine. -/
+theorem copyIn_of_checked {base lim : Nat} (h : lim ≤ USER_TOP) : CopyIn base lim := by
+  intro E u len kbuf k m0 m m' hb hl hk he hr
+  have hh := halves
+  have P : Pre E u kbuf len := ⟨Or.inl (by omega), Or.inr hk, Or.inl (by have := hk.1; omega)⟩
+  obtain ⟨h1, h2, h3, h4⟩ := copy_safe routine_in P he hr
+  refine ⟨h1, copy_bounded routine_in P he hr, ?_, h3, h4, ?_⟩
+  · intro a ha
+    have := h2 a ha
+    omega
+  · intro hret
+    obtain ⟨g1, g2, g3, g4⟩ := copy_returns routine_in P he hr hret
+    refine ⟨g3, g1, g2, ?_⟩
+    rcases g4 with ⟨g, _⟩ | ⟨g, a, gf, glt, ga⟩
+    · exact Or.inl g
+    · refine Or.inr ⟨a, gf, ?_⟩
+      have := hk.1
+      omega
+
+/-- The same of a copy out, with the second routine. -/
+theorem copyOut_of_checked {base lim : Nat} (h : lim ≤ USER_TOP) : CopyOut base lim := by
+  intro E u len kbuf k m0 m m' hb hl hk he hr
+  have hh := halves
+  have P : Pre E kbuf u len := ⟨Or.inr hk, Or.inl (by omega), Or.inr (by have := hk.1; omega)⟩
+  obtain ⟨h1, h2, h3, h4⟩ := copy_safe routine_out P he hr
+  refine ⟨h1, copy_bounded routine_out P he hr, ?_, h2, h4, ?_⟩
+  · intro a ha
+    have := h3 a ha
+    omega
+  · intro hret
+    obtain ⟨g1, g2, g3, g4⟩ := copy_returns routine_out P he hr hret
+    refine ⟨g3, g1, g2, ?_⟩
+    rcases g4 with ⟨g, _⟩ | ⟨g, a, gf, glt, ga⟩
+    · exact Or.inl g
+    · refine Or.inr ⟨a, gf, ?_⟩
+      have := hk.1
+      omega
+
+/-- What a site's copy keeps, by the way it copies. -/
+def Stays (σ : Site) (cpu : Cpu) : Prop :=
+  match σ.dir with
+  | .fromUser => CopyIn (σ.base cpu) (σ.base cpu + σ.len cpu)
+  | .toUser => CopyOut (σ.base cpu) (σ.base cpu + σ.len cpu)
+
+theorem stays_of_inv {cpu : Cpu} (hc : InvCpu cpu) {σ : Site} (hσ : σ ∈ sites)
+    (hpc : cpu.pc = σ.pc) : Stays σ cpu := by
+  have h := range_checked hc hσ hpc
+  unfold Stays
+  split
+  · exact copyIn_of_checked h
+  · exact copyOut_of_checked h
+
+/-! ## The theorems -/
+
+/-- In every reachable state of any number of CPUs, a CPU at a site
+is about to make copies that stay in the site's range: every access
+through the user pointer inside it and below USER_TOP, no panic,
+the residue returned, whatever faults. -/
+theorem copies_stay (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    {σ : Site} (hσ : σ ∈ sites) (hpc : (s.cpu c).pc = σ.pc) : Stays σ (s.cpu c) :=
+  stays_of_inv (sites_checked n h c) hσ hpc
+
+/-- The same under x86 total store order. -/
+theorem copies_stay_tso (n : Nat) {S : SysT n} (h : ReachT prog (initT n) S) (c : Fin n)
+    {σ : Site} (hσ : σ ∈ sites) (hpc : (S.cpu c).pc = σ.pc) : Stays σ (S.cpu c) :=
+  stays_of_inv (sites_checked_tso n h c) hσ hpc
+
+/-- The range a site hands to the file layer, from the invariant. -/
+theorem file_range {cpu : Cpu} (hc : InvCpu cpu)
+    (hpc : cpu.pc = siteRead ∨ cpu.pc = siteReadvBuf ∨ cpu.pc = siteGetdents ∨
+           cpu.pc = siteWrite ∨ cpu.pc = siteWritevBuf) :
+    cpu.l "p" + cpu.l "n" ≤ USER_TOP := by
+  simp only [InvCpu, execRange, waitRange, sitePath, siteArgWord, siteArg, siteEnvWord, siteEnv, siteWaitStatus, siteSigactionIn, siteSigactionOut, siteSigmaskIn, siteSigmaskOut, siteRlimitIn, siteRlimitOut, siteClock, siteSleep, siteUname, siteRandom, siteGetFs, siteTidAddress, siteAltstackIn, siteAltstackOut, siteSigreturnUc, siteSigreturnFp, siteCloneCtid, siteCloneTid, siteClockSleep, siteFutexIn, siteFutex, siteWrite, siteIovBase, siteIovLen, siteWritevBuf, siteRead, siteRIovBase, siteRIovLen, siteReadvBuf, sitePathOpen, sitePathOpenat, siteFstatOut, sitePathStat, siteStatOut, sitePathLstat, siteLstatOut, sitePathFstatat, siteFstatatOut, siteGetdents, sitePathAccess, sitePathFaccessat, siteGetcwdOut, sitePathChdir, sitePathReadlinkat, sitePathReadlink, sitePipe2Out, sitePipeOut, siteIoctlIn, siteIoctlOut, sitePollIn, sitePollOut, siteSigsuspendIn] at hc hpc
+  simp only [USER_TOP]
+  rcases hpc with hpc | hpc | hpc | hpc | hpc <;>
+    (simp only [hpc, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
+                true_implies, false_implies, implies_true, and_self] at hc
+     omega)
+
+/-- read, readv and getdents64 through the file layer: the chunk the
+emitted loop copies out, `[p + i, p + i + got)` at files/rw.lean's
+copy, is inside the range the dispatcher checked, for any state of
+the loop run on the dispatcher's `n`; so its copy out stays in the
+range. -/
+theorem read_chunks_stay (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hpc : (s.cpu c).pc = siteRead ∨ (s.cpu c).pc = siteReadvBuf ∨ (s.cpu c).pc = siteGetdents)
+    (n' : Nat) {r : Sys n'} (hr : Reach Files.RW.prog (init n') r) (c' : Fin n')
+    (hs : (r.cpu c').pc = Files.RW.siteCopyOut)
+    (hn : (r.cpu c').l "n" = (s.cpu c).l "n") :
+    (s.cpu c).l "p" ≤ (s.cpu c).l "p" + (r.cpu c').l "i" ∧
+    (s.cpu c).l "p" + (r.cpu c').l "i" + (r.cpu c').l "got" ≤ (s.cpu c).l "p" + (s.cpu c).l "n" ∧
+    CopyOut ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n") := by
+  have h1 := Files.RW.copy_out_within n' hr c' hs
+  have h2 := file_range (sites_checked n h c) (by
+    rcases hpc with h | h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (Or.inl h)))
+  exact ⟨by omega, by omega, copyOut_of_checked h2⟩
+
+/-- write and writev through the file layer: the chunk copied in,
+`[p + i, p + i + k)`, likewise. -/
+theorem write_chunks_stay (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hpc : (s.cpu c).pc = siteWrite ∨ (s.cpu c).pc = siteWritevBuf)
+    (n' : Nat) {r : Sys n'} (hr : Reach Files.RW.prog (init n') r) (c' : Fin n')
+    (hs : (r.cpu c').pc = Files.RW.siteCopyIn)
+    (hn : (r.cpu c').l "n" = (s.cpu c).l "n") :
+    (s.cpu c).l "p" ≤ (s.cpu c).l "p" + (r.cpu c').l "i" ∧
+    (s.cpu c).l "p" + (r.cpu c').l "i" + (r.cpu c').l "k" ≤ (s.cpu c).l "p" + (s.cpu c).l "n" ∧
+    CopyIn ((s.cpu c).l "p") ((s.cpu c).l "p" + (s.cpu c).l "n") := by
+  have h1 := Files.RW.copy_in_within n' hr c' hs
+  have h2 := file_range (sites_checked n h c) (by
+    rcases hpc with h | h
+    · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr h))))
+  exact ⟨by omega, by omega, copyIn_of_checked h2⟩
+
+/-- info: 'Syscall.DispatchCopy.copies_stay' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms copies_stay
+/-- info: 'Syscall.DispatchCopy.copies_stay_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms copies_stay_tso
+/-- info: 'Syscall.DispatchCopy.read_chunks_stay' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms read_chunks_stay
+
+end Syscall.DispatchCopy

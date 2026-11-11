@@ -100,7 +100,13 @@ What builds what
                                 space_vm.c and kva_region.c;
                                 kva_table.c, kva_region_table.c, kstack.c
                                 and space.c are trusted
-      syscall/Makefile          proves dispatch.lean, emits+checks dispatch.c
+      syscall/Makefile          proves dispatch.lean and the proof-only
+                                dispatch_copy.lean (named in its lake
+                                build line; it imports the user-access
+                                site's machine, arch/x86_64/hal/uaccess
+                                and uaccess_table, which the hal's
+                                Makefile also names), emits+checks
+                                dispatch.c
       files/Makefile            proves rw.lean, mem.lean (with the
                                 proof-only mem_tso.lean) and fd.lean
                                 (with fd_step, fd_w1..3 and fd_inv) and
@@ -200,8 +206,14 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        through the refinement map)
     memory_management/.../frame_tso <10 (the same shape over the
                                        allocator's 210 instructions)
-    syscall/dispatch            ~90  (765 instructions, 57 sites, 24
+    syscall/dispatch            ~90  (765 instructions, 58 sites, 24
                                        pc windows)
+    syscall/dispatch_copy,
+      arch/x86_64/hal/uaccess,
+      uaccess_table              <10 each (a sixteen-instruction machine
+                                       by cases on its step; the sites'
+                                       ranges one simp of the invariant
+                                       per site)
     files/rw                     4   (the chunk loops' per-pc invariant)
     files/fd_w1, fd_w2, fd_w3  ~30 each (343 pcs in twelve windows, every
                                        pc by its kind's macro; 3.8 GB peak)
@@ -876,6 +888,13 @@ Lean
   shows line numbers beside the pcs and the two are easy to confuse
   (one wrong shift put every inherited clause three pcs off and
   failed eleven windows at once).
+- A site with a `def`, a line in `sites_are_calls` and its check in
+  the program can still have no clause in the invariant: dispatch.lean's
+  clock_nanosleep copy (pc 457) had none until a second module asked
+  for every site's range by name (syscall/dispatch_copy.lean, `sites`
+  and `range_checked`, which fails at a site the invariant says
+  nothing of). List what a theorem is meant to cover and prove the
+  list covered, in the module or beside it.
 - A `choose x (k + 1)` models a primitive that returns at most k; the
   `if v < k + 1 then v else 0` it leaves in the local's value needs
   a `split` after the simp that opens `upd_apply`, before `omega`
