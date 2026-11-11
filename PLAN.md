@@ -247,8 +247,9 @@ adaptive.lean argued in prose), and its bound the same day, in
 model/Progress.lean's form (concurrency/adaptive_bound.lean,
 `wake_bounded_from`: a wake owed is made within S + 34 + n * CHAIN
 steps of the CPUs waited on, the picks good). Found on the way:
-adaptive.lean's test never blocks (`never_blocks`; the backlog has
-what that means and what would mend it). In flight since 2026-11-11,
+adaptive.lean's test never blocked; mended (2026-11-11: its holder
+publishes RUNNING or RUNNABLE in its section, `held`, one instruction
+where a label stood, so no pc moved; `blocks_reached`). In flight since 2026-11-11,
 one cloud session a row, each on modules of its own (the rows are the
 plan board's; a session pushes whole proofs to main and rebases
 first):
@@ -2633,8 +2634,8 @@ ends the wait; `owner_held`: an owner word that is not 0 names a
 thread whose CPU holds the lock, the converse of adaptive.lean's
 `holdS`, which is what replaces a thread that loses the fast path's
 race by the holder it lost to. concurrency/adaptive_sim.py tried the
-ranking on executions first. Found on the way, and OPEN for the
-owner: adaptive.lean's test never blocks. A thread holds one lock at
+ranking on executions first. Found on the way, and MENDED
+(2026-11-11, below): adaptive.lean's test never blocked. A thread held one lock at
 a time and is RUNNING while it holds it, so a spinner's read of the
 owner's state always says RUNNING, the spin never gives up, the flag
 is never set, and every state reached from the initial one is on the
@@ -2651,7 +2652,17 @@ inside the first (a holder then blocks while holding), or a `choose`
 for the read at pc 12, which is what preemption of a holder looks
 like to a spinner. Either is an edit to adaptive.lean (its step
 theorem, the clients' pc maps through adaptive_spec, a rebuild for
-every row), so it is not made here. Owed still: the trace form under
+every row), so it was not made with the bound. Made since
+(2026-11-11): the test's section, one label until then, is one
+exchange that publishes the holder's state, RUNNING or RUNNABLE by
+the parity of the lock held (adaptive.lean, `held`). The model runs
+one thread on each CPU and preempts none, so this is a holder off
+its CPU as a spinner sees it and no more. No pc moved; the
+invariant's `running` clause became "RUNNING or RUNNABLE";
+`never_blocks` and `test_owes_none`, no longer true, are gone, and
+`blocks_reached` (adaptive_progress.lean) is a reached state with a
+thread asleep on a held lock, flag set. `barging_starves` moved to
+the lock whose holder publishes RUNNING. Owed still: the trace form under
 x86-TSO (the program is free of plain stores, so the states are the
 same; the count is stated of the SC step). That the thread woken is
 the oldest is in (2026-11-11, concurrency/turnstile_fifo.lean), of

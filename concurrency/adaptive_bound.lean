@@ -52,7 +52,6 @@ What is proved, for any number of CPUs up to the model's four threads:
   `l`.
 * `owner_held`: an owner word that is not 0 names a thread whose CPU
   holds the lock (`Held`; adaptive.lean has the converse, `holdS`).
-* `never_blocks`, `test_owes_none`: see "The test never blocks".
 
 Two assumptions are in the statement.
 
@@ -67,29 +66,24 @@ pcs 61 and 64 names such a thread keeps `GoodPick`; a bad choice ends
 concurrency/turnstile_step.lean proves of the real pop, which takes
 the queue's head (`fifos`).
 
-The holder's section is the client's. In the test it is one label
-(pc 43). The ranking gives it `S` steps, a parameter, and needs only
-that `S` is positive: the bound is linear in the section, and a
-client states its own.
+The holder's section is the client's. In the test it is one
+instruction (pc 43, adaptive.lean's `held`). The ranking gives it `S`
+steps, a parameter, and needs only that `S` is positive: the bound is
+linear in the section, and a client states its own.
 
-The test never blocks. In adaptive.lean's test a thread holds one
-lock at a time and is RUNNING while it holds it, so a spinner's read
-of the owner's state says RUNNING every time, the spin never gives
-up, and no state reached from the initial one has a CPU in a slow
-path (`never_blocks`). Nothing is ever pending there
-(`test_owes_none`), so `wake_bounded`, the bound of the test's states,
-holds with nothing to count, and so do adaptive_live.lean's
-`wake_coming` and adaptive_step.lean's `wake_finds_blocked` of those
-states. The content is in the invariants, which constrain no local a
-spinner reads the state into and admit every state of the slow paths;
-`wake_bounded_from` is stated of all of them. A test in which a
-holder can be seen asleep (a holder that blocks on a second lock, or
-a `choose` for the state read) would reach them; that is a change to
-adaptive.lean and is not made here.
+The test blocks. Until 2026-11-11 it did not: a holder was RUNNING
+whenever a spinner read its state, the spin never gave up, and this
+file proved that no reachable state had a CPU in a slow path
+(`never_blocks`), so the theorems about a pending wake were of states
+the invariants admit and the test did not reach. The test's holder
+now publishes RUNNING or RUNNABLE in its section, a spinner that
+reads RUNNABLE blocks, and adaptive_progress.lean's `blocks_reached`
+is a reached state with a thread asleep on a held lock. The bound is
+still stated of every state the invariants admit
+(`wake_bounded_from`).
 
 concurrency/adaptive_sim.py checks the same ranking on random
-executions, the spin made to give up at random; it was tried there
-first.
+executions; it was tried there first.
 
 Assumptions beyond the model: adaptive.lean's (one thread per CPU,
 the two abstractions); sequential consistency. The program is free of
@@ -561,7 +555,8 @@ theorem waking_step (hI : Inv s) (k : Fin n) (v : Nat) (τ : Nat) (hτ : τ ≠ 
   · have hself := (hI.cpu k).self (by omega)   -- 41
     wk_k hp
   · wk_k hp   -- 42
-  · wk_k hp   -- 43
+  · have hself := (hI.cpu k).self (by omega)   -- 43
+    wk_k hp
   · wk_k hp   -- 44
   · wk_k hp   -- 45
   · wk_k hp   -- 46
@@ -1195,7 +1190,8 @@ theorem own_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k 
   · have hself := (hI.cpu k).self (by omega)   -- 41
     oc_k hp
   · oc_k hp   -- 42
-  · oc_k hp   -- 43
+  · have hself := (hI.cpu k).self (by omega)   -- 43
+    oc_k hp
   · oc_k hp   -- 44
   · by_cases hw : s.g "waiters" ((s.cpu k).l "l") = 0   -- 45
     · -- the flag reads 0: nothing is owed, so a thread was popped
@@ -1803,217 +1799,6 @@ reaches. -/
 theorem tickets_held (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Tickets s :=
   (sound_reach (sound_init hn) h).tick
 
-/-! ## The test never blocks
-
-In adaptive.lean's test a thread holds one lock at a time and is
-RUNNING while it holds it, so the read of the owner's state says
-RUNNING every time: the spin never gives up, the flag is never set,
-and no state reached from the initial one has a CPU in the slow path
-of either procedure. The theorems above about a pending wake are
-therefore of states the invariants admit and the test does not reach;
-`wake_bounded_from` is their statement, and `wake_bounded` holds of
-the test's states with nothing pending in any of them. -/
-
-/-- Every CPU is on the fast paths, no flag is set, and what a spinner
-read of the owner is a thread whose CPU is past its prologue. -/
-structure Fast (s : Sys n) : Prop where
-  pcs : ∀ c, (s.cpu c).pc ≤ 15 ∨ (42 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 47) ∨ (s.cpu c).pc = 76
-  flag : ∀ l, s.g "waiters" l = 0
-  old : ∀ c, ((s.cpu c).pc = 9 ∨ (s.cpu c).pc = 12) → (s.cpu c).l "old" ≠ 0 →
-    ∃ c2 : Fin n, c2.val + 1 = (s.cpu c).l "old" ∧ 2 ≤ (s.cpu c2).pc
-  old12 : ∀ c, (s.cpu c).pc = 12 → (s.cpu c).l "old" ≠ 0
-  st : ∀ c, (s.cpu c).pc = 13 → (s.cpu c).l "st" = RUNNING
-  w : ∀ c, (s.cpu c).pc = 46 → (s.cpu c).l "w" = 0
-
-theorem fast_frame {k : Fin n} {c' : Cpu} {g' : Store} (hF : Fast s)
-    (hflag : ∀ l, g' "waiters" l = 0)
-    (hpc : c'.pc ≤ 15 ∨ (42 ≤ c'.pc ∧ c'.pc ≤ 47) ∨ c'.pc = 76)
-    (hmono : 2 ≤ (s.cpu k).pc → 2 ≤ c'.pc)
-    (hold : (c'.pc = 9 ∨ c'.pc = 12) → c'.l "old" ≠ 0 →
-      ∃ c2 : Fin n, c2.val + 1 = c'.l "old" ∧ 2 ≤ (s.cpu c2).pc)
-    (h12 : c'.pc = 12 → c'.l "old" ≠ 0) (hst : c'.pc = 13 → c'.l "st" = RUNNING)
-    (hw : c'.pc = 46 → c'.l "w" = 0) :
-    Fast { s with g := g', cpu := upd s.cpu k c' } := by
-  have hkeep : ∀ c2 : Fin n, 2 ≤ (s.cpu c2).pc → 2 ≤ (upd s.cpu k c' c2).pc := by
-    intro c2 h
-    by_cases e : c2 = k
-    · subst e; simpa [upd_apply] using hmono h
-    · simpa [upd_apply, e] using h
-  refine ⟨forall_upd (P := fun _ c => c.pc ≤ 15 ∨ (42 ≤ c.pc ∧ c.pc ≤ 47) ∨ c.pc = 76) hF.pcs hpc,
-    hflag, ?_, forall_upd (P := fun _ c => c.pc = 12 → c.l "old" ≠ 0) hF.old12 h12,
-    forall_upd (P := fun _ c => c.pc = 13 → c.l "st" = RUNNING) hF.st hst,
-    forall_upd (P := fun _ c => c.pc = 46 → c.l "w" = 0) hF.w hw⟩
-  intro c hp ho
-  by_cases e : c = k
-  · subst e
-    simp only [upd_same] at hp ho
-    obtain ⟨c2, h1, h2⟩ := hold hp ho
-    exact ⟨c2, by simpa [upd_apply] using h1, hkeep c2 h2⟩
-  · simp only [upd_apply, e, ↓reduceIte] at hp ho
-    obtain ⟨c2, h1, h2⟩ := hF.old c hp ho
-    exact ⟨c2, by simpa [upd_apply, e] using h1, hkeep c2 h2⟩
-
-set_option hygiene false in
-/-- One pc of `fast_step` on the fast paths, after `step_simp`. -/
-macro "fs_fin " hp:ident : tactic => `(tactic| (
-  refine fast_frame hF (fun l => by first | exact hF.flag l | (simp [Store.set_def]; exact hF.flag l))
-    (by simp) (by simp [$hp:ident]) (by simp) (by simp) (by simp) (by simp)))
-
-set_option hygiene false in
-macro "fs_k " hp:ident : tactic => `(tactic| (step_simp $hp prog_eq; fs_fin $hp))
-
-set_option maxHeartbeats 4000000 in
-theorem fast_step (hI : Inv s) (hH : Held s) (hF : Fast s) (k : Fin n) (v : Nat) :
-    Fast (step prog s k v) := by
-  have hk := hF.pcs k
-  pc_cases (s.cpu k).pc : 77 with hp
-  · fs_k hp   -- 0
-  · fs_k hp   -- 1
-  · fs_k hp   -- 2
-  · fs_k hp   -- 3
-  · fs_k hp   -- 4
-  · fs_k hp   -- 5
-  · fs_k hp   -- 6
-  · fs_k hp   -- 7
-  · -- 8: what the compare-and-swap reads is a holder's thread
-    have hw : s.g "owner" ((s.cpu k).l "l") ≠ 0 →
-        ∃ c2 : Fin n, c2.val + 1 = s.g "owner" ((s.cpu k).l "l") ∧ 2 ≤ (s.cpu c2).pc := by
-      intro h0
-      obtain ⟨c2, e2, hc2, -⟩ := hI.ownerHeld hH _ h0
-      exact ⟨c2, e2, by unfold holds at hc2; omega⟩
-    by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0
-    · step_simp hp prog_eq
-      simp only [h0, ↓reduceIte]
-      refine fast_frame hF (fun l => by simp [Store.set_def]; exact hF.flag l)
-        (by simp) (by simp) (by simp [upd_apply, h0]) (by simp) (by simp) (by simp)
-    · step_simp hp prog_eq
-      simp only [h0, ↓reduceIte]
-      refine fast_frame hF hF.flag (by simp) (by simp) ?_ (by simp) (by simp) (by simp)
-      intro _ _
-      simpa [upd_apply] using hw h0
-  · have ho := hF.old k (Or.inl hp)   -- 9
-    step_simp hp prog_eq
-    split <;> rename_i hc <;> simp at hc
-    · refine fast_frame hF hF.flag (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-    · refine fast_frame hF hF.flag (by simp) (by simp) (fun _ h => ho h) (fun _ => hc)
-        (by simp) (by simp)
-  · fs_k hp   -- 10
-  · exact absurd hp (hI.cpu k).dead.1   -- 11
-  · -- 12: the owner read is past its prologue and on a fast path: RUNNING
-    obtain ⟨c2, e2, h2⟩ := hF.old k (Or.inr hp) (hF.old12 k hp)
-    have hrun := (hI.cpu c2).running (by have := hF.pcs c2; omega)
-    rw [hI.ids c2, e2] at hrun
-    step_simp hp prog_eq
-    refine fast_frame hF hF.flag (by simp) (by simp) (by simp) (by simp)
-      (by simp [upd_apply, hrun]) (by simp)
-  · have hst := hF.st k hp   -- 13
-    step_simp hp prog_eq
-    simp only [hst, RUNNING, beq_self_eq_true, ↓reduceIte]
-    refine fast_frame hF hF.flag (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-  · fs_k hp   -- 14
-  · fs_k hp   -- 15
-  · omega   -- 16
-  · omega   -- 17
-  · omega   -- 18
-  · omega   -- 19
-  · omega   -- 20
-  · omega   -- 21
-  · omega   -- 22
-  · omega   -- 23
-  · omega   -- 24
-  · omega   -- 25
-  · omega   -- 26
-  · omega   -- 27
-  · omega   -- 28
-  · omega   -- 29
-  · omega   -- 30
-  · omega   -- 31
-  · omega   -- 32
-  · omega   -- 33
-  · omega   -- 34
-  · omega   -- 35
-  · omega   -- 36
-  · omega   -- 37
-  · omega   -- 38
-  · omega   -- 39
-  · omega   -- 40
-  · omega   -- 41
-  · fs_k hp   -- 42
-  · fs_k hp   -- 43
-  · fs_k hp   -- 44
-  · step_simp hp prog_eq   -- 45
-    refine fast_frame hF hF.flag (by simp) (by simp) (by simp) (by simp) (by simp)
-      (by simp [upd_apply, hF.flag])
-  · have hw := hF.w k hp   -- 46
-    step_simp hp prog_eq
-    simp only [hw, beq_self_eq_true, ↓reduceIte]
-    refine fast_frame hF hF.flag (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-  · fs_k hp   -- 47
-  · omega   -- 48
-  · omega   -- 49
-  · omega   -- 50
-  · omega   -- 51
-  · omega   -- 52
-  · omega   -- 53
-  · omega   -- 54
-  · omega   -- 55
-  · omega   -- 56
-  · omega   -- 57
-  · omega   -- 58
-  · omega   -- 59
-  · omega   -- 60
-  · omega   -- 61
-  · omega   -- 62
-  · omega   -- 63
-  · omega   -- 64
-  · omega   -- 65
-  · omega   -- 66
-  · omega   -- 67
-  · omega   -- 68
-  · omega   -- 69
-  · omega   -- 70
-  · omega   -- 71
-  · omega   -- 72
-  · omega   -- 73
-  · omega   -- 74
-  · omega   -- 75
-  · fs_k hp   -- 76
-  · step_halted prog prog_eq hF (s.cpu k).pc
-
-theorem fast_init (n : Nat) : Fast (init n) := by
-  constructor <;> simp [init]
-
-theorem fast_reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Fast s := by
-  induction h with
-  | refl => exact fast_init n
-  | next i v hr ih =>
-    have hs := sound_reach (sound_init hn) hr
-    exact fast_step hs.inv hs.held ih i v
-
-/-- **The test never blocks.** No state adaptive.lean's test reaches
-has a CPU off the fast paths: none in the chain lock, the enrolment,
-the sleep or the pop. -/
-theorem never_blocks (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n) :
-    (s.cpu c).pc ≤ 15 ∨ (42 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 47) ∨ (s.cpu c).pc = 76 :=
-  (fast_reach hn h).pcs c
-
-/-- So no state the test reaches has a wake pending. -/
-theorem test_owes_none (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (l : Nat) :
-    ¬ Pend s l := by
-  intro hP
-  have hF := fast_reach hn h
-  have hI := inv_reach hn h
-  rcases hP.owed with (⟨τ, hτ⟩ | ⟨c, hc, -⟩) | ⟨c, hc, -⟩
-  · have h0 : s.g "onts" τ = 0 := by
-      by_cases hτn : 1 ≤ τ ∧ τ ≤ n
-      · have := (hI.cpu ⟨τ - 1, by omega⟩).ontsClean (by have := hF.pcs ⟨τ - 1, by omega⟩; omega)
-        rw [hI.ids] at this
-        rw [show τ = τ - 1 + 1 from by omega]; exact this
-      · exact hI.ontsDead τ (by omega)
-    have := hP.lock; omega
-  · have := hF.pcs c; unfold ent at hc; omega
-  · have := hF.pcs c; omega
-
 /-! No `sorry` beneath the theorems. -/
 
 /-- info: 'Concurrency.Adaptive.wake_bounded_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -2026,10 +1811,6 @@ theorem test_owes_none (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (l : Na
 #guard_msgs in #print axioms pend_exit
 /-- info: 'Concurrency.Adaptive.owner_held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms owner_held
-/-- info: 'Concurrency.Adaptive.never_blocks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms never_blocks
-/-- info: 'Concurrency.Adaptive.test_owes_none' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms test_owes_none
 /-- info: 'Concurrency.Adaptive.tickets_held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms tickets_held
 

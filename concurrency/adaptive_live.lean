@@ -336,7 +336,8 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
   · have hself := (hI.cpu k).self (by omega)
     lv hp   -- 41
   · lv hp   -- 42
-  · lv hp   -- 43
+  · have hself := (hI.cpu k).self (by omega)
+    lv hp   -- 43
   · step_simp hp prog_eq   -- 44
     refine live_frame hL k _ _
       (fun l hl ho => Or.inl (owes_back (by intro τ; simp [Store.set_def]) (by simp [ent, upd_apply]) ho))

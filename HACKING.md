@@ -1026,11 +1026,13 @@ Lean
   does not. Reduce the `if` before the split (files/vnode_step.lean,
   `vn_tt`).
 - A theorem about a wait is a theorem about nothing if the test
-  never waits. adaptive.lean's test never blocks: a holder is always
-  RUNNING, so the spin never gives up, and every reachable state is
-  on the fast paths (concurrency/adaptive_bound.lean, `never_blocks`,
-  found when the bound's simulator counted no wake in two million
-  steps). The invariants were still the right ones, since they admit
+  never waits. adaptive.lean's test never blocked until 2026-11-11:
+  a holder was always RUNNING, so the spin never gave up, and every
+  reachable state was on the fast paths (found when the bound's
+  simulator counted no wake in two million steps; mended by one
+  instruction in the test's section that publishes the holder's
+  state, `held`, with `blocks_reached` as the reached block). The
+  invariants were still the right ones, since they admit
   the slow paths and are inductive there. So: make a simulator count
   the events the theorem is about (blocks, wakes, switches) and fail
   on zero; state a progress theorem of every state the invariant

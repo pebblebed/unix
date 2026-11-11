@@ -108,7 +108,7 @@ theorem inv_step_40_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   · adaptive_local hp   -- pc 40
   · exact Inv.resume k v h hp   -- pc 41
   · adaptive_local hp   -- pc 42
-  · adaptive_local hp   -- pc 43
+  · exact Inv.heldState k v h hp   -- pc 43
   · exact Inv.releaseOwner k v h hp   -- pc 44
   · adaptive_local hp   -- pc 45
   · by_cases hc : (s.cpu k).l "w" = 0   -- pc 46
@@ -215,7 +215,7 @@ theorem blocked_enrolled {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init
   have hl1 := hc.lRange (by
     by_cases h5 : 5 ≤ (s.cpu c).pc
     · exact h5
-    · exfalso; have := hc.running (Or.inl ⟨hpc, by omega⟩); rw [hb] at this; simp [BLOCKED, RUNNING] at this)
+    · exfalso; have := hc.running (Or.inl ⟨hpc, by omega⟩); rw [hb] at this; simp [BLOCKED, RUNNING, RUNNABLE] at this)
   by_cases h35 : (s.cpu c).pc = 35
   · left; exact ⟨hc.ontsEnr ⟨by omega, by omega⟩, by omega⟩
   by_cases hsp : spinning (s.cpu c)
@@ -228,7 +228,7 @@ theorem blocked_enrolled {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init
   · exfalso; have := (hc.woken h41).1; rw [hb] at this; simp [BLOCKED, WAKING] at this
   · exfalso
     have := hc.running (by unfold spinning at hsp; omega)
-    rw [hb] at this; simp [BLOCKED, RUNNING] at this
+    rw [hb] at this; simp [BLOCKED, RUNNING, RUNNABLE] at this
 
 /-! ### Under x86 total store order
 

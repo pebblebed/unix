@@ -443,9 +443,10 @@ ends the wait (pend_exit), and an owner word that is not 0 names a
 thread whose CPU holds the lock (owner_held). The count assumes the
 pop's pick is good, which is the turnstile's FIFO head (fifos), the
 abstract pop retrying a choice; it is of the steps of the CPUs waited
-on, under SC. It is proved of every state the invariants admit;
-adaptive.lean's test reaches none in which a thread blocks, a holder
-there being always RUNNING (never_blocks; PLAN.md, proof backlog).
+on, under SC. It is proved of every state the invariants admit, and
+adaptive.lean's test reaches the ones in which a thread blocks: its
+holder publishes RUNNING or RUNNABLE in its section, and a spinner
+that reads RUNNABLE blocks (adaptive_progress.lean, blocks_reached).
 Condition variables, when they arrive, wait through the same
 turnstile.
 

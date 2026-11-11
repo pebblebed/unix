@@ -64,11 +64,14 @@ collapsed into the thread's own RUNNING store). The two words of a
 change of enrolment are written one at a time under the chain lock;
 the invariant names the one pc between them (`window`), and the count
 is exact everywhere else (`countEnr`). The chain index is any function
-of the lock; the C hashes the address (adaptive_chain).
+of the lock; the C takes the lock's class, then its address
+(adaptive_chain).
 
 What is proved, for any number of CPUs, one thread each, under every
 interleaving of a test in which each CPU forever takes any lock,
-holds it, and releases it:
+holds it, and releases it, publishing in its section the state a
+spinner will read of it (`held`: RUNNING or RUNNABLE, so that a
+holder is sometimes seen off its CPU and a waiter blocks):
 
 * `mutual_exclusion`: no two threads hold the same lock.
 * `chain_exclusive`: no two CPUs are inside the same chain's lock
@@ -95,7 +98,9 @@ barger's, who will read the flag as 1. The RMW discipline is what
 makes "before" meaningful on TSO. A bound on the wake is not proved:
 the abstract pop below retries a `choose`.
 
-Assumptions beyond the model: one thread per CPU; the C compiler;
+Assumptions beyond the model: one thread per CPU, none preempted (a
+holder off its CPU is the state word `held` publishes, read by a
+spinner, and nothing else); the C compiler;
 and the two abstractions above, whose other effects are
 turnstile.lean's and loop.lean's to prove. A `call`'s text names the
 function whose effect on the modelled words is the inlined body
@@ -112,6 +117,7 @@ open Model
 
 def BLOCKED  : Nat := 0
 def RUNNING  : Nat := 1
+def RUNNABLE : Nat := 2
 def WAKING   : Nat := 3
 /-- Threads are 1..NTHREADS; one per CPU in the test. -/
 def NTHREADS : Nat := 4
@@ -142,7 +148,8 @@ def chainAcquire : Stmt :=
 def chainRelease : Stmt :=
   .call "corelock_release(SQ_LOCK(b))" (Concurrency.CoreLock.release (lkOwner (.var "b")))
 /-- `b = adaptive_chain(l)`: the chain of lock `l`; any function of
-`l`. The model takes `l % NCHAIN + 1`, the C hashes the address. -/
+`l`. The model takes `l % NCHAIN + 1`, the C the lock's class and
+then its address. -/
 def chainOf : Stmt :=
   .call "b = adaptive_chain(l)" (.assign "b" (.add (.mod (.var "l") (.lit NCHAIN)) (.lit 1)))
 
@@ -212,6 +219,16 @@ def initCpu : Stmt :=
   .seq (.xchg "_" (curOf .cpu) (.add .cpu (.lit 1)))
        (.xchg "_" (stateOf (.add .cpu (.lit 1))) (.lit RUNNING))
 
+/-- The holder's section, as far as the lock can tell: the state a
+spinner reads of the holder. The model runs one thread on each CPU
+and preempts none, so a holder off its CPU is a holder whose state
+word says so: RUNNING or RUNNABLE, by the parity of the lock it
+holds, and it stays so until the thread's next section or sleep. A
+spinner that reads RUNNABLE gives up the spin and blocks. One
+instruction, where a label stood, so no pc of the lock moved. -/
+def held : Stmt :=
+  .xchg "_" (stateOf (.var "self")) (.add (.mod (.var "l") (.lit 2)) (.lit 1))
+
 /-- What every CPU in the proof runs, forever. -/
 def test : Stmt :=
   .seq initCpu
@@ -219,7 +236,7 @@ def test : Stmt :=
       (.seq (.choose "l" (.lit NLOCKS))
       (.seq (.assign "l" (.add (.var "l") (.lit 1)))
       (.seq acquire
-      (.seq (.label "crit") release)))))
+      (.seq held release)))))
 
 def prog : List Instr := compile test 0
 
@@ -270,7 +287,7 @@ theorem prog_eq : prog =
       .jmp 37,   -- 40
       .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 41
       .jmp 7,   -- 42
-      .label "crit",   -- 43
+      .xchg "_" (Ref.at "state" (.var "self")) (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 43
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 44
       .load "w" (Ref.at "waiters" (.var "l")),   -- 45
       .br (.eq (.var "w") (.lit 0)) 49,   -- 46
@@ -433,8 +450,10 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   lRange : 5 ≤ c.pc → 1 ≤ c.l "l"
   bChain : ((17 ≤ c.pc ∧ c.pc ≤ 41) ∨ (50 ≤ c.pc ∧ c.pc ≤ 75)) → c.l "b" = chain (c.l "l")
   cur : 1 ≤ c.pc → g "current" c.id = c.id + 1
-  /-- The thread's state: RUNNING except through the block. -/
-  running : ((2 ≤ c.pc ∧ c.pc ≤ 34) ∨ 42 ≤ c.pc) → g "state" (c.id + 1) = RUNNING
+  /-- The thread's state: on a CPU or ready for one (`held`), except
+  through the block. -/
+  running : ((2 ≤ c.pc ∧ c.pc ≤ 34) ∨ 42 ≤ c.pc) →
+    g "state" (c.id + 1) = RUNNING ∨ g "state" (c.id + 1) = RUNNABLE
   blocked35 : c.pc = 35 → g "state" (c.id + 1) = BLOCKED
   /-- Enrolment: the word is the lock exactly from the enrol to the pop. -/
   ontsClean : ¬ (32 ≤ c.pc ∧ c.pc ≤ 40) → g "onts" (c.id + 1) = 0
@@ -855,7 +874,7 @@ macro "cpuok_closer " hp:ident : tactic =>
   `(tactic| (k_facts
              constructor <;> (try intro hh) <;> (try intro hh2) <;>
              simp only [$hp:ident, holds, enrolled, spinning, flagPinned, chain, upd_apply,
-                        Store.set_def, BLOCKED, RUNNING, WAKING, NT1, NTHREADS, NLOCKS, NCHAIN] at * <;>
+                        Store.set_def, BLOCKED, RUNNING, RUNNABLE, WAKING, NT1, NTHREADS, NLOCKS, NCHAIN] at * <;>
              (try simp_all) <;> omega))
 
 set_option hygiene false in
@@ -888,11 +907,11 @@ macro "adaptive_local " hp:ident : tactic =>
 set_option hygiene false in
 macro "adaptive_branch " hp:ident hc:ident : tactic =>
   `(tactic| (step_simp $hp prog_eq with [ownerOf, waitersOf, stateOf, ontsOf, curOf, blkOf, lkNext, lkOwner]
-             (try simp only [BLOCKED, RUNNING, WAKING, NT1, NTHREADS] at $hc:ident)
+             (try simp only [BLOCKED, RUNNING, RUNNABLE, WAKING, NT1, NTHREADS] at $hc:ident)
              simp only [$hc:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
                         Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true,
-                        BLOCKED, RUNNING, WAKING, NT1, NTHREADS]
+                        BLOCKED, RUNNING, RUNNABLE, WAKING, NT1, NTHREADS]
              adaptive_close $hp))
 
 /-! ## Helpers for the special steps -/
@@ -1411,6 +1430,33 @@ theorem Inv.resume (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 41) : 
     have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
     simpa [Store.set_def] using h.flagCovers τ hτ'
 
+/-- pc 43: the holder publishes the state a spinner will read of it
+(`held`): RUNNING or RUNNABLE, never the sleeper's. -/
+theorem Inv.heldState (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 43) : Inv (step prog s k v) := by
+  k_start hp
+  have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
+  refine Inv.mk' (ids_upd k _ h.ids rfl) h.small ?_ (by lock_same hp) ?_
+    (h.wakerU_keep k _ (by simp [hp, upd_apply]))
+    (h.spinBlocked_keep k _ _ (fun c _ _ => by simp [Store.set_def])
+      (fun c hck _ => by simp [Store.set_def, h.val_ne hck])
+      (fun hs => absurd hs (by simp [spinning, hp])) (by simp [hp, upd_apply]))
+    (h.wakerSpin_keep k _ (by simp [hp, upd_apply]) (fun hs _ => absurd hs hns)) ?_
+    (h.cnt_keep k _ _ (fun τ => by simp [Store.set_def]) (fun l => by simp [Store.set_def])
+      (by simp [window, hp, upd_apply]))
+  · intro c; by_cases hck : c = k
+    · rw [hck]; k_ok hp
+    · simp only [upd_ne _ _ _ _ hck]
+      refine h.othersOK k (fun i hi => by simp [Store.set_def]) ?_ (fun c _ τ e => absurd (by simp [Store.set_def]) e)
+        (fun c _ l e => absurd (by simp [Store.set_def]) e) (fun c _ l e => absurd (by simp [Store.set_def]) e)
+        (fun c _ l e => absurd (by simp [Store.set_def]) e) c hck
+      intro c hck τ e
+      obtain ⟨-, hτ⟩ := set_ne_index e
+      exact h.own_thread k hns c hck τ hτ
+  · intro t ht; simpa [Store.set_def] using h.ontsDead t ht
+  · intro τ hτ
+    have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
+    simpa [Store.set_def] using h.flagCovers τ hτ'
+
 /-- pc 44: the release clears the owner. -/
 theorem Inv.releaseOwner (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 44) : Inv (step prog s k v) := by
   k_start hp
@@ -1619,6 +1665,11 @@ theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) :
   have hk := h.cpu k; have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   have hbl : s.g "state" ((s.cpu k).l "t") = BLOCKED := hk.blocked69 hp
+  have htself : (s.cpu k).id + 1 ≠ (s.cpu k).l "t" := by
+    intro e
+    have := hk.running (by omega)
+    rw [e, hbl] at this
+    simp [BLOCKED, RUNNING, RUNNABLE] at this
   have hcl : s.g "onts" ((s.cpu k).l "t") = 0 := hk.cleared hp
   have hl1 : 1 ≤ (s.cpu k).l "l" := hk.lRange (by omega)
   obtain ⟨ct, hct, hsp⟩ := h.wakerSpin k hp

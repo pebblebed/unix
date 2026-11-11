@@ -19,15 +19,13 @@
 #   - `Pend` ends only by the wake's compare-and-swap (pc 69) of a
 #     releaser of l, or by a bad pick (`pend_exit`).
 # Random interleavings of 1 to 4 CPUs, a CPU now and then stalled for
-# hundreds of steps. Two things are steered. In adaptive.lean's test a
-# holder never sleeps, so the read of its state always says RUNNING,
-# the spin never gives up and no thread ever blocks: from the initial
-# state the slow path is not reached at all. The invariants admit it
-# (they place nothing on the local `st`), and the bound is proved of
-# every state they admit, so here the spin gives up three times in ten:
-# `st` is overwritten at the test, as if the owner had been seen
-# asleep. And a pick names an enrolled thread except one time in
-# thirty, so the exit by a bad pick is exercised too. From the
+# hundreds of steps. A holder publishes RUNNING or RUNNABLE in its
+# section (adaptive.lean, `held`), so a spinner sometimes reads a
+# holder off its CPU, gives up the spin and blocks: the slow paths
+# are reached with nothing steered (until 2026-11-11 the test never
+# blocked and the read was overwritten here). One thing is steered: a
+# pick names an enrolled thread except one time in thirty, so the
+# exit by a bad pick is exercised too. From the
 # repository root:
 #   python3 concurrency/adaptive_sim.py [runs]
 import os, re, random, sys
@@ -164,7 +162,7 @@ def woke(s, l): return any(c['pc'] == 70 and L_(c, 'l') == l for c in s['cpu'])
 def pend(s, n, l):
     return good(s) and (owes(s, n, l) or popped(s, l)) and not woke(s, l)
 
-SECT = 1          # the client's section, in its holder's steps: the test's is one label
+SECT = 1          # the client's section, in its holder's steps: the test's is one instruction
 CH = 19           # a chain lock's tenure, at most: the spin's exit and the longer section
 
 def notice(c):
@@ -320,8 +318,6 @@ def one_run(seed, n, steps, stats):
             v = rnd.randrange(0, 1 << 20)
             if ins[0] == '.choose':
                 v = pick(s, n, k, rnd) if pc in (61, 64) else v % ev(c, ins[2])
-            if pc == 13 and rnd.random() < 0.3:
-                c['l']['st'] = BLOCKED            # the spin gives up (see above)
             before = live_before(s, n)
             lk_ = L_(c, 'l')
             exec1(s, k, v)

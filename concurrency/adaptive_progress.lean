@@ -64,12 +64,13 @@ acquire and, while a wake is owed, the releasers.
 Assumptions. As adaptive_bound.lean: the picks are good (`Want` and
 the chain lock's goal hold only while no pick in flight is bad); the
 holder's section is `S` steps, a parameter; sequential consistency.
-The bounds are stated of every state the invariants admit (`Sound`):
-adaptive.lean's test reaches no state in which a thread blocks
-(adaptive_bound.lean, `never_blocks`), so of its own states the bound
-covers the fast paths only, which is also where `barging_starves`
-lives. The starvation is of the two-CPU instance of the test, which
-is enough to refuse the property.
+The bounds are stated of every state the invariants admit (`Sound`).
+The test reaches the slow paths (`blocks_reached`: a thread asleep on
+a lock another holds, the flag set), its holder publishing RUNNING or
+RUNNABLE in its section (adaptive.lean, `held`). `barging_starves`
+lives on the fast paths, on the lock whose holder publishes RUNNING.
+The starvation is of the two-CPU instance of the test, which is
+enough to refuse the property.
 -/
 
 set_option warningAsError true
@@ -1089,26 +1090,30 @@ theorem acq_awaited {S : Nat} (hs : Sound s) {l : Nat} (hP : Want s l) : ∃ k, 
 
 /-! ## Barging starves -/
 
-/-- The state a round begins and ends in: thread 2 holds lock 1 in its
-section, thread 1 is at the fast path's compare-and-swap for it. -/
+/-- The state a round begins and ends in: thread 2 holds lock 2 in its
+section, thread 1 is at the fast path's compare-and-swap for it. The
+lock is 2 because its holder publishes RUNNING in its section
+(adaptive.lean, `held`): the waiter spins and never blocks, which is
+the case barging starves. -/
 structure Cyc (s : Sys 2) : Prop where
   id0 : (s.cpu 0).id = 0
   id1 : (s.cpu 1).id = 1
   pc0 : (s.cpu 0).pc = 8
-  l0 : (s.cpu 0).l "l" = 1
+  l0 : (s.cpu 0).l "l" = 2
   self0 : (s.cpu 0).l "self" = 1
   pc1 : (s.cpu 1).pc = 43
-  l1 : (s.cpu 1).l "l" = 1
+  l1 : (s.cpu 1).l "l" = 2
+  self1 : (s.cpu 1).l "self" = 2
   cur1 : s.g "current" 1 = 2
-  owner : s.g "owner" 1 = 2
+  owner : s.g "owner" 2 = 2
   run2 : s.g "state" 2 = 1
-  flag : s.g "waiters" 1 = 0
+  flag : s.g "waiters" 2 = 0
 
 /-- Thread 1's attempt: the compare-and-swap, which fails, the read of
 the holder's state, the pause, and back. -/
-def attempt : Trace 2 := List.replicate 8 (0, 0)
+def attempt : Trace 2 := List.replicate 8 (0, 1)
 /-- Thread 2's release and its next acquire. -/
-def again : Trace 2 := List.replicate 15 (1, 0)
+def again : Trace 2 := List.replicate 15 (1, 1)
 
 set_option hygiene false in
 /-- Run a fixed schedule from a state given by its facts. -/
@@ -1120,39 +1125,39 @@ macro "run_round " tr:ident : tactic => `(tactic| (
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem attempt_keeps {s : Sys 2} (h : Cyc s) : Cyc (runTrace prog s attempt) := by
-  obtain ⟨id0, id1, pc0, l0, self0, pc1, l1, cur1, owner, run2, flag⟩ := h
+  obtain ⟨id0, id1, pc0, l0, self0, pc1, l1, self1, cur1, owner, run2, flag⟩ := h
   have ne10 : (1 : Fin 2) ≠ 0 := by decide
   run_round attempt
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem again_keeps {s : Sys 2} (h : Cyc s) : Cyc (runTrace prog s again) := by
-  obtain ⟨id0, id1, pc0, l0, self0, pc1, l1, cur1, owner, run2, flag⟩ := h
+  obtain ⟨id0, id1, pc0, l0, self0, pc1, l1, self1, cur1, owner, run2, flag⟩ := h
   have ne10 : (1 : Fin 2) ≠ 0 := by decide
   have ne01 : (0 : Fin 2) ≠ 1 := by decide
   run_round again
 
 /-- The attempt's compare-and-swap finds the lock held by thread 2. -/
 theorem attempt_fails {s : Sys 2} (h : Cyc s) :
-    ((step prog s 0 0).cpu 0).pc = 9 ∧ ((step prog s 0 0).cpu 0).l "old" = 2 := by
-  obtain ⟨id0, id1, pc0, l0, self0, pc1, l1, cur1, owner, run2, flag⟩ := h
+    ((step prog s 0 1).cpu 0).pc = 9 ∧ ((step prog s 0 1).cpu 0).l "old" = 2 := by
+  obtain ⟨id0, id1, pc0, l0, self0, pc1, l1, self1, cur1, owner, run2, flag⟩ := h
   constructor <;>
     simp [step, prog_eq, execInstr, Expr.eval, Ref.eval, Ref.at, upd_apply, Store.set_def, *]
 
 /-- Two steps into `again` the lock is free, and thread 1 is at its
 compare-and-swap for it. -/
 theorem again_frees {s : Sys 2} (h : Cyc s) :
-    (runTrace prog s (again.take 2)).g "owner" 1 = 0 ∧
+    (runTrace prog s (again.take 2)).g "owner" 2 = 0 ∧
     ((runTrace prog s (again.take 2)).cpu 0).pc = 8 := by
-  obtain ⟨id0, id1, pc0, l0, self0, pc1, l1, cur1, owner, run2, flag⟩ := h
+  obtain ⟨id0, id1, pc0, l0, self0, pc1, l1, self1, cur1, owner, run2, flag⟩ := h
   have ne01 : (0 : Fin 2) ≠ 1 := by decide
   constructor <;>
     simp [again, List.replicate, List.take, runTrace, step, prog_eq, execInstr, Expr.eval,
       Cond.eval, Ref.eval, Ref.at, upd_apply, Store.set_def, *]
 
-/-- From the initial state: thread 2 takes lock 1, thread 1 comes to
-its compare-and-swap. -/
-def setup : Trace 2 := List.replicate 11 (1, 0) ++ List.replicate 8 (0, 0)
+/-- From the initial state: thread 2 takes lock 2, thread 1 comes to
+its compare-and-swap. The value 1 is the lock each chooses, less one. -/
+def setup : Trace 2 := List.replicate 11 (1, 1) ++ List.replicate 8 (0, 1)
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
@@ -1177,7 +1182,7 @@ theorem rounds_keep {s : Sys 2} (h : Cyc s) : ∀ N, Cyc (runTrace prog s (round
 
 /-- **Barging starves.** On two CPUs there is a schedule, from the
 initial state, in which both CPUs step in every round of twenty-three
-steps for ever, thread 1 makes an attempt at lock 1 in every round
+steps for ever, thread 1 makes an attempt at lock 2 in every round
 and never holds it, and thread 2 releases the lock and takes it again
 in every round with thread 1 standing at its compare-and-swap
 (`again_frees`). After any number of rounds thread 1 is where it was.
@@ -1193,6 +1198,34 @@ theorem barging_starves (N : Nat) :
 theorem Cyc.waits {s : Sys 2} (h : Cyc s) : ¬ holds (s.cpu 0) := by
   have := h.pc0; unfold holds; omega
 
+/-! ## A waiter blocks -/
+
+/-- Thread 2 takes lock 1 and publishes RUNNABLE in its section
+(adaptive.lean, `held`); thread 1 fails its compare-and-swap, reads
+that state, takes the chain lock, sets the flag, fails again, enrols,
+publishes BLOCKED and serves the chain lock. -/
+def blocking : Trace 2 := List.replicate 12 (1, 0) ++ List.replicate 25 (0, 0)
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 4000000 in
+/-- **The test blocks.** A state the test reaches in which thread 1 is
+asleep on lock 1's turnstile, BLOCKED and enrolled, the flag set,
+while thread 2 holds the lock: the slow paths, and a pending wake
+once thread 2 releases, are of states the test reaches. -/
+theorem blocks_reached :
+    Reach prog (init 2) (runTrace prog (init 2) blocking) ∧
+    spinning ((runTrace prog (init 2) blocking).cpu 0) ∧
+    (runTrace prog (init 2) blocking).g "state" 1 = BLOCKED ∧
+    (runTrace prog (init 2) blocking).g "onts" 1 = 1 ∧
+    (runTrace prog (init 2) blocking).g "waiters" 1 = 1 ∧
+    holds ((runTrace prog (init 2) blocking).cpu 1) ∧
+    ((runTrace prog (init 2) blocking).cpu 1).l "l" = 1 := by
+  have ne10 : (1 : Fin 2) ≠ 0 := by decide
+  have ne01 : (0 : Fin 2) ≠ 1 := by decide
+  refine ⟨(Reach.refl : Reach prog (init 2) (init 2)).runTrace blocking, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [blocking, List.replicate, runTrace, step, prog_eq, execInstr, Expr.eval, Cond.eval,
+      Ref.eval, Ref.at, upd_apply, Store.set_def, init, spinning, holds, BLOCKED, *]
+
 /-- info: 'Concurrency.Adaptive.chain_tenure_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms chain_tenure_bounded
 /-- info: 'Concurrency.Adaptive.acquire_bounded_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -1201,5 +1234,7 @@ theorem Cyc.waits {s : Sys 2} (h : Cyc s) : ¬ holds (s.cpu 0) := by
 #guard_msgs in #print axioms want_exit
 /-- info: 'Concurrency.Adaptive.barging_starves' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms barging_starves
+/-- info: 'Concurrency.Adaptive.blocks_reached' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms blocks_reached
 
 end Concurrency.Adaptive
