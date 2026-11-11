@@ -75,8 +75,9 @@ What builds what
                                 and xcall.lean (with
                                 the proof-only xcall_irq.lean, which
                                 the generator imports, and
-                                xcall_tso.lean, named in its lake
-                                build line), emits+checks
+                                xcall_tso.lean and xcall_tso_irq.lean,
+                                the second named in its lake build
+                                line), emits+checks
                                 corelock.c, adaptive.c, turnstile.c
                                 and xcall.c; xcall_handlers.c is
                                 trusted
@@ -90,7 +91,8 @@ What builds what
                                 (with _step and _thm), named in its
                                 lake build line
       scheduler/Makefile        proves wakelist.lean and the proof-only
-                                wakelist_tso.lean, runqueue.lean and
+                                wakelist_tso.lean, wakelist_irq.lean
+                                and wakelist_tso_irq.lean, runqueue.lean and
                                 the proof-only runqueue_tso.lean,
                                 loop.lean with loop_tac, loop_w1..12
                                 and loop_step.lean, the
@@ -245,6 +247,11 @@ ones (a full rebuild on 2026-11-01, seconds):
       scheduler/wakelist_tso,
       concurrency/xcall_tso      <6 each (the same; the spin's closure
                                        is a case per pc of the spin)
+    model/TSOIrq,
+      scheduler/wakelist_tso_irq,
+      concurrency/xcall_tso_irq  <2 each (a simulation, structural; the
+                                       clients' check is one decide on
+                                       the program text)
     vm/kva                       35   (the Lang invariant's step theorem
                                        in four pc windows, the simulation)
     vm/space                     75   (the same shape over a space's user
@@ -539,7 +546,23 @@ and scheduler/runqueue.lean. The recipe:
    reaching the bad state (`lax_deadlock`, a schedule checked by
    `decide +kernel`) and never leaving it. Masking is a `prim` in
    the program and a set of pcs in the discipline; say in the
-   docstring that the two agree.
+   docstring that the two agree. Under x86-TSO the two levels of a
+   CPU share one store buffer, and a module's `*_tso.lean` is about
+   agents with a buffer each. model/TSOIrq.lean is the shared
+   machine (`ReachI`), and `share_view` carries every theorem of
+   `ReachT` over `n + n` agents to it, given that no load is made
+   with the other level's stores pending. Say why by pc sets and
+   let `decide` check them (`Text.of_check`): the stub's pcs past
+   its first locked instruction, where all its loads are (`SE`);
+   its pcs with nothing of its own pending (`SQ`; with pc 0 in it a
+   stub returns drained); the thread level's pcs entered by a
+   locked instruction and masked, where its loads are if a stub may
+   return with a store pending (`TQ`). concurrency/xcall_tso_irq.lean
+   is the first shape, scheduler/wakelist_tso_irq.lean the second;
+   each is a page. Assume nothing of the hardware at an interrupt:
+   the machine drains nothing there, and a CPU that does has only
+   runs the machine already has. Run model/tso_irq_sim.py's machine
+   first (it counts the loads made over the other level's stores).
 
 13. Sequential code under one lock (vm/kva_region_inv.lean and
    kva_region_step.lean are the worked example). Where every word a

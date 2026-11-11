@@ -284,7 +284,12 @@ not keep a stub out of the push; the wait is bounded under interrupts
 because the drain runs only in schedule, masked, and a stub never
 drains, so a pusher interrupted at its link store waits only for the
 stub over it, a straight-line wake of at most STUB_WAKE_MAX steps
-(wakelist_irq.lean, `spin_awaits`).
+(wakelist_irq.lean, `spin_awaits`). Under x86-TSO with the stub on
+its CPU's own store buffer the same holds, the wait being for a
+flush or for such a linker (wakelist_tso_irq.lean,
+`spin_awaits_irq`); there the masking of the drain does a second
+job: it is why no stub's pending store is in the buffer a drainer
+loads through (`drainer_alone`).
 
 The scheduler is bounded. A pass through schedule and sched_finish,
 from the wake-list drain to the return, takes a bounded number of

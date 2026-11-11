@@ -74,12 +74,12 @@ What it does not cover: the C11 orders the emitted code uses and the
 weaker architectures (PLAN.md, "Memory model"); that a buffer is
 flushed in bounded time; the handlers, trusted C; and a stub's
 buffer. An agent here has a store buffer of its own, and an
-interrupt's stub shares its CPU's with the code under it. x86 drains
-the buffer when an interrupt is delivered, and the return from one
-is serializing (arch/x86_64/INVARIANTS.md, "Memory model"): a stub
-begins and ends with the buffer empty, which is an agent with a
-buffer of its own and two flushes the model already allows. That is
-the hardware's, taken and not proved.
+interrupt's stub shares its CPU's with the code under it. That
+machine, one buffer a CPU under xcall_irq.lean's discipline, is
+concurrency/xcall_tso_irq.lean's, which carries these theorems to it
+by model/TSOIrq.lean and assumes nothing of the hardware at an
+interrupt (this paragraph once took it from the hardware that an
+interrupt's delivery and return drain the buffer; that is retired).
 -/
 
 set_option warningAsError true

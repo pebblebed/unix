@@ -4,7 +4,9 @@
 # turnstile.c), the lending record (lend.lean -> lend.c) and the
 # cross-call (xcall.lean -> xcall.c).
 # xcall_tso.lean is proof only (the cross-call under x86-TSO,
-# model/Wait.lean) and is named in the cross-call's lake build line.
+# model/Wait.lean) and is named in the cross-call's lake build line;
+# xcall_tso_irq.lean likewise (the same on a stub's shared store
+# buffer, model/TSOIrq.lean), which imports it.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -44,9 +46,9 @@ $(LGEN): lend.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lean
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@
 
-$(XGEN): xcall.lean xcall_irq.lean xcall_tso.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
-         $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Wait.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso
+$(XGEN): xcall.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
+         $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq
 
 xcall.c: $(XGEN)
 	$(XGEN) > $@.tmp && mv $@.tmp $@

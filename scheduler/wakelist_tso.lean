@@ -67,12 +67,12 @@ that a buffer is flushed in bounded time, which is the hardware's;
 the drain inside the scheduler loop (scheduler/whole.lean), whose
 `switch` is outside this theorem as it is outside model/Lag.lean's;
 and a stub's buffer. A pusher here is a CPU with a store buffer of
-its own, and a stub shares its CPU's with the code under it. x86
-drains the buffer when an interrupt is delivered, and the return
-from one is serializing (arch/x86_64/INVARIANTS.md, "Memory model"):
-a stub begins and ends with the buffer empty, which is a CPU of its
-own and two flushes the model already allows. That is the
-hardware's, taken and not proved.
+its own, and a stub shares its CPU's with the code under it. That
+machine, one buffer a CPU under wakelist_irq.lean's discipline, is
+scheduler/wakelist_tso_irq.lean's, which carries these theorems to
+it by model/TSOIrq.lean and assumes nothing of the hardware at an
+interrupt (this paragraph once took it from the hardware that an
+interrupt's delivery and return drain the buffer; that is retired).
 -/
 
 set_option warningAsError true

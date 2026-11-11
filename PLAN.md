@@ -267,6 +267,15 @@ both: the third bridge is model/Wait.lean, `wait_view`;
 scheduler/wakelist_tso.lean and concurrency/xcall_tso.lean have the
 two modules' theorems of the states x86-TSO reaches, and the
 cross-call's `return_drained`; the row is done);
+M2b, the two under x86-TSO and the interrupt discipline at once (in,
+2026-11-11: model/TSOIrq.lean is the machine with one store buffer a
+CPU, shared by its thread level and its stub, and `share_view` its
+reduction to a buffer an agent where no load is made over the other
+level's stores; concurrency/xcall_tso_irq.lean and
+scheduler/wakelist_tso_irq.lean are the two modules' theorems of it;
+the hardware line both had rested on, that an interrupt drains the
+buffer, is retired, "Memory model"; the row is done, and what it
+leaves is in the proof backlog);
 V4, the region allocator emitted (in, 2026-11-11: vm/kva_region.lean
 -> kva_region.c, no two outstanding runs overlapping, the free
 extents merged, the section bounded, under SC and x86-TSO; the proof
@@ -1047,12 +1056,54 @@ kind of module:
     link is the early store. `Late` there is: the mailbox still owes
     the run and no drain has read the link; whence `return_drained`,
     no store is buffered when an initiator that counted a mailbox
-    returns, its frame going with it. Both rest on one fact of the
-    hardware, an axiom line in arch/x86_64/INVARIANTS.md: an
-    interrupt's delivery drains the store buffer and its return is
-    serializing, so a stub, which shares its CPU's buffer, is a CPU
-    with a buffer of its own. Excluded: a `switch` anywhere in the
-    program.
+    returns, its frame going with it. Excluded: a `switch` anywhere
+    in the program.
+  A stub's buffer (2026-11-11, row M2b): nothing is assumed of the
+    hardware at an interrupt. The three theorems above are of
+    model/TSO.lean's machine, a buffer an agent, and under the
+    interrupt discipline (HACKING.md, recipe 12) a CPU's two agents,
+    its thread level and its stub, share one. The two modules a stub
+    takes part in had bridged that with an axiom line in
+    arch/x86_64/INVARIANTS.md, that an interrupt's delivery drains
+    the store buffer and its return is serializing, which no one had
+    checked against the SDM. It is retired, not confirmed.
+    model/TSOIrq.lean is the machine with one buffer a CPU (`ReachI`:
+    a stub's load forwarded from the interrupted code's pending
+    stores, its locked instruction draining them, what it leaves
+    pending left to the code it returns to; nothing drained at its
+    start or its end), and `share_sim` its theorem: where no load is
+    made with the other level's stores pending, every state it
+    reaches has a state of model/TSO.lean's machine over `n + n`
+    agents with its memory and agents, each CPU's buffer an
+    interleaving of its two levels' there; a locked instruction's
+    drain is flushes that machine's environment could have made
+    (`share_view`: the same of the drained view). `Fwd` in the same
+    module is why a hypothesis is needed: a stub that loads the word
+    the code under it has just stored reaches a state no run with a
+    buffer an agent has. The hypothesis is pc sets checked by
+    `decide`, and the two modules meet it in two ways. The
+    cross-call's stub brackets itself: its first access is its
+    mailbox's exchange and its one store is followed by the
+    acknowledgement's locked add, so it begins by draining the buffer
+    and returns with nothing in it, by its own instructions
+    (concurrency/xcall_tso_irq.lean; `return_drained_irq`: at an
+    initiator's return its CPU's buffer is empty unless its stub is
+    at its acknowledgement with its ghost word pending). The wake
+    list's stub does not: it returns with its link's store pending,
+    and the interrupted code goes on with a stub's store in its
+    buffer. But a stub loads nothing, and a thread level loads only
+    in the drain, which begins with the head's exchange and runs
+    masked (scheduler/wakelist_tso_irq.lean, `drainer_alone`); so
+    the masking of `schedule` is what the TSO form rests on there,
+    where under SC it was only what bounds the spin. A machine that
+    does drain at an interrupt has only executions the model already
+    has, so the theorems hold of it too. model/tso_irq_sim.py ran the
+    machine on both programs first, beside a shadow with a buffer an
+    agent. Assumed still: an interrupt is taken between two
+    instructions of the model. Not an instance, and owed when one
+    exists: a protocol in which one level loads a word the other may
+    have pending (it needs the shared buffer in its own invariant),
+    and the scheduler loop, whose TSO form is owed whole.
   Neither: a plain load, with a store pending, of a word another CPU
     stores, that the reader does not wait out (Owens's triangular
     race). No module has one; it needs a `fence`. (A plain load
@@ -2985,10 +3036,18 @@ mailbox returns with an empty store buffer, the acknowledgement that
 ends its wait being made by a drain that has read the link in
 memory; one clause was needed beside the SC invariant, `owe23`, the
 mailbox owes the run at the link's store, and is proved over it in
-the new module). Owed there: the TSO form stated over
-xcall_irq.lean's discipline, a stub on its CPU's own buffer, which
-today rests on the hardware draining the buffer at an interrupt
-(arch/x86_64/INVARIANTS.md); a bound on the whole call, which needs
+the new module). The TSO form over xcall_irq.lean's discipline, a
+stub on its CPU's own store buffer, is in too (2026-11-11,
+concurrency/xcall_tso_irq.lean, by model/TSOIrq.lean: the six
+theorems, `return_drained_irq` and `spin_runnable_irq`, a drain that
+reads pending in memory waiting on a flush or on a thread level whose
+stub is idle; the hardware line it had rested on is retired, "Memory
+model"), and the wake list's likewise
+(scheduler/wakelist_tso_irq.lean: the four theorems,
+`drainer_alone` and `spin_awaits_irq`). Owed there: the deadlock
+with the window open restated on that machine (an SC run is a run of
+it with every store flushed at once; not proved); a bound on the
+whole call, which needs
 the interrupt's
 arrival in the model, and an assertion that an initiator holds no
 core lock, which needs a per-CPU count of core locks held, apart

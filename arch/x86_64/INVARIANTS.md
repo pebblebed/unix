@@ -48,12 +48,20 @@ chosen it is recorded here, with how it was obtained.
 Memory model. x86 is total store order: stores may be delayed in a
 per-CPU buffer past later loads of other locations; locked
 instructions and MFENCE drain it. model/TSO.lean is this model,
-operationally. Axiom: the buffer is also drained when an interrupt or
-exception is delivered, and IRET is serializing, so a stub begins and
-ends with its CPU's buffer empty. The TSO forms of the protocols a
-stub takes part in (scheduler/wakelist_tso.lean,
-concurrency/xcall_tso.lean) rest on it: they model a stub as a CPU
-with a buffer of its own. A context switch does not drain the buffer,
+operationally, with a buffer an agent; model/TSOIrq.lean is the same
+with one buffer a CPU, shared by its thread level and its stub, and
+drains nothing when an interrupt is delivered or returned from. No
+fact about interrupts and the buffer is relied on. (Until 2026-11-11
+one was, as an axiom here: that delivery drains the buffer and IRET
+is serializing, so that a stub would begin and end with it empty. It
+was never checked against the SDM and is retired, not confirmed: the
+TSO forms of the two protocols a stub takes part in,
+concurrency/xcall_tso_irq.lean and scheduler/wakelist_tso_irq.lean,
+are proved of the shared buffer without it, and a machine that does
+drain there has only executions the model already has.) What the
+interrupt discipline assumed of an interrupt before is unchanged
+(concurrency/xcall_irq.lean, "read, not proved"): it is taken between
+two instructions, never inside one. A context switch does not drain the buffer,
 and its save goes through it: ctx_switch (hal/ctx.S, below) executes no
 locked and no serializing instruction, so the stores the outgoing thread
 made may still be pending when the incoming thread runs, which reads

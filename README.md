@@ -70,7 +70,15 @@ Map of the source tree:
                          the buffer stays with the CPU, a switch's
                          save is an entry in it, and no context is
                          resumed while its save is in another CPU's
-                         buffer), Chain.lean (linked
+                         buffer), TSOIrq.lean
+                         (x86-TSO for the interrupt discipline: one
+                         store buffer a CPU, shared by its thread
+                         level and its stub; where no load is
+                         forwarded across the two it is TSO.lean's
+                         machine with a buffer an agent, so nothing
+                         is assumed of the hardware at an interrupt;
+                         tso_irq_sim.py is that machine on
+                         executions), Chain.lean (linked
                          lists over a link word), Refine.lean
                          (procedure specifications: a client proves
                          against an abstract body and reads the result
@@ -254,6 +262,10 @@ Map of the source tree:
                          applied, the link's store made early; and
                          no store to the request is buffered when
                          its initiator returns
+      xcall_tso_irq.lean both at once: the stub on its CPU's own
+                         store buffer (model/TSOIrq.lean); the same
+                         theorems, with no fact about interrupts
+                         draining it; xcall_tso_irq_sim.py runs it
       xcall.c            generated (xcall_gen.lean); xcall.h,
                          xcall_prims.h; xcall_handlers.c, trusted, is
                          the enumerated handlers; xcall_sim.py checks
@@ -395,6 +407,13 @@ Map of the source tree:
                          applied, the stable words the written links
                          of a drainer's private chain, the stale
                          value PENDING
+      wakelist_irq.lean  the same program under interrupts: a stub
+                         never drains, and a drainer waits on a
+                         linker that can step or on one bounded stub
+      wakelist_tso_irq.lean both at once: the stub on its CPU's own
+                         store buffer (model/TSOIrq.lean), where it
+                         returns with its link's store pending;
+                         wakelist_tso_irq_sim.py runs it
       wakelist.c         generated (wakelist_gen.lean); wakelist.h,
                          wakelist_prims.h
       runqueue.lean      per-CPU FIFOs per priority under the core

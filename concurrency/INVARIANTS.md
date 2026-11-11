@@ -506,6 +506,11 @@ head of the drainer's own chain. Under x86-TSO (wakelist_tso.lean, by
 model/Wait.lean) the same holds of the state with the store buffers
 drained: the drainer loads a link with its RUNNABLE stores still
 buffered, and what it can read stale is PENDING, on which it spins.
+And of the machine with one buffer a CPU, a stub's stores and the
+interrupted code's in it together (wakelist_tso_irq.lean, by
+model/TSOIrq.lean): a stub returns with its link's store pending, and
+no load meets it, because a stub loads nothing and the drain, the
+only code that loads, begins with a locked exchange and runs masked.
 
 Cross-calls (the Solaris discipline). The initiator pushes the request
 onto each target's mailbox, sends each target the cross-call IPI,
@@ -571,7 +576,13 @@ model/Wait.lean) the same theorems hold of the state with the store
 buffers drained, a drain spinning on a pending link counted as not
 having read it; and an initiator that counted a mailbox returns with
 its store buffer empty (return_drained), so no store to the request
-is pending when its frame goes. The
+is pending when its frame goes. A stub shares its CPU's buffer with
+the code it interrupts, and the same is proved of that machine
+(xcall_tso_irq.lean, by model/TSOIrq.lean; return_drained_irq), with
+nothing assumed of the hardware at an interrupt: the stub's first
+access is its mailbox's locked exchange and its last store is
+followed by the acknowledgement's locked add, so no load is ever
+forwarded from the other level's store. The
 first handler is vm's TLB flush; the stop for panic is a vector of its
 own and is never waited for. Exercised at boot (arch/x86_64/boot/
 start.c: every CPU runs the counting handler once per call, and the
