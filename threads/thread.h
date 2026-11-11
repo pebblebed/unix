@@ -135,10 +135,11 @@ struct thread {
     uint32_t sigfrom[64];                /* the pid that sent each signal of sigpending (tkill,
                                             tgkill: si_code SI_TKILL), slot sig - 1 (NSIG), written
                                             when the bit is set from clear, under proc_lock */
-    uint64_t sleep_deadline;             /* a nanosleep or clock_nanosleep a signal interrupted with no
-                                            handler run: the boot CPU's tick it sleeps to when the call
-                                            is restarted (proc/sys.c), 0 none; cleared when a handler
-                                            runs instead (proc/signal.c). The thread's own */
+    uint64_t sleep_deadline;             /* a nanosleep, clock_nanosleep or poll a signal interrupted
+                                            with no handler run: the boot CPU's tick it sleeps to when
+                                            the call is restarted (proc/sys.c, files/calls.c), 0 none;
+                                            cleared when a handler runs instead (proc/signal.c). The
+                                            thread's own */
 };
 
 /* The exec buffer: the path and the packed argument and environment

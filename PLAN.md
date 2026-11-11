@@ -2839,10 +2839,9 @@ needs them.
       for kill, tkill, tgkill and SIGPIPE (seven more), and
       orphaned process groups (their stop signals dropped, their
       background reads EIO, SIGHUP and SIGCONT to one an exit
-      orphans with a stopped member; five more), and a nanosleep
-      or clock_nanosleep restarted after a stop sleeping to its
-      first deadline (three more). Owed: a restarted poll keeping
-      its remaining timeout (files/calls.c), rem written after a
+      orphans with a stopped member; five more), and a nanosleep,
+      clock_nanosleep or poll restarted after a stop waiting to
+      its first deadline (four more). Owed: rem written after a
       handler (the dispatcher), the proofs over proc (backlog).
   16  Poll's wait queue. IN (2026-11-09). poll no longer re-checks
       each tick: one shared sleep-queue channel (scheduler/

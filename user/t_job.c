@@ -23,6 +23,7 @@
  * react to. */
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -335,8 +336,8 @@ static void orphaned_groups(int tty)
  * for what remained, not for the whole time again: a two-second
  * sleep stopped at half a second and continued a second later ends
  * between two and three seconds after it began, where a restart from
- * zero would take three and a half. nanosleep and clock_nanosleep
- * alike (poll's timeout is owed: syscall/ABI.md). And a handler run ends nanosleep with EINTR
+ * zero would take three and a half. nanosleep, clock_nanosleep and
+ * poll's timeout alike. And a handler run ends nanosleep with EINTR
  * at once. Coarse buckets, never exact times. */
 static double now_s(void)
 {
@@ -353,11 +354,14 @@ static const char *bucket(double s)
 static void sleep_child(int how)
 {
     struct timespec two = { 2, 0 };
+    struct pollfd none;
     double t0 = now_s();
-    long r = how == 0 ? nanosleep(&two, NULL) : clock_nanosleep(CLOCK_MONOTONIC, 0, &two, NULL);
+    long r = how == 0 ? nanosleep(&two, NULL)
+           : how == 1 ? clock_nanosleep(CLOCK_MONOTONIC, 0, &two, NULL)
+           : poll(&none, 0, 2000);
     int e = errno;
     double d = now_s() - t0;
-    const char *name = how == 0 ? "nanosleep" : "clock_nanosleep";
+    const char *name = how == 0 ? "nanosleep" : how == 1 ? "clock_nanosleep" : "poll";
     printf("t: %s across a stop %ld %d %s\n", name, r, r < 0 ? e : 0, bucket(d));
     fflush(stdout);
     _exit(0);
@@ -365,7 +369,7 @@ static void sleep_child(int how)
 
 static void sleep_across_stop(void)
 {
-    for (int how = 0; how < 2; how++) {
+    for (int how = 0; how < 3; how++) {
         pid_t c = fork();
         if (c == 0)
             sleep_child(how);

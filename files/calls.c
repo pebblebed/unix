@@ -525,19 +525,26 @@ static uint64_t poll_scan(struct kpollfd *pf, uint64_t nfds)
 /* The deadline in ticks for a timeout of ms milliseconds (negative:
  * forever, returned as 0), and the ticks left until it, 0 when it
  * has passed; a forever wait passes 0 ticks to the sleep, which does
- * not time out. */
+ * not time out. Ticks of the boot CPU's timer, the clock
+ * clock_gettime reads and a sleep's timeout counts (time/tick.c's
+ * count is every CPU's together, n times as fast). */
+static uint64_t boot_ticks(void)
+{
+    return __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED);
+}
+
 static uint64_t deadline_ticks(int64_t ms)
 {
     if (ms < 0)
         return 0;
-    return ticks_read() + ((uint64_t)ms + TICK_MS) / TICK_MS + 1;
+    return boot_ticks() + ((uint64_t)ms + TICK_MS) / TICK_MS + 1;
 }
 
 static uint64_t ticks_left(uint64_t deadline, bool forever)
 {
     if (forever)
         return 0;
-    uint64_t now = ticks_read();
+    uint64_t now = boot_ticks();
     return now < deadline ? deadline - now : 1;      /* 1: expired, a wait that returns at once */
 }
 
@@ -547,7 +554,7 @@ static uint64_t ticks_left(uint64_t deadline, bool forever)
  * *out. */
 static bool poll_block(uint64_t seq, uint64_t deadline, bool forever, uint64_t *out)
 {
-    if (!forever && ticks_read() >= deadline)
+    if (!forever && boot_ticks() >= deadline)
         return false;
     uint64_t r = poll_wait(seq, ticks_left(deadline, forever));
     if (r == SLEEPQ_INTR) {
@@ -565,14 +572,22 @@ uint64_t sys_poll(uint64_t nfds, uint64_t timeout_ms)
     int64_t timeout = (int32_t)timeout_ms;           /* Linux's int: negative waits forever */
     bool forever = timeout < 0;
     uint64_t deadline = deadline_ticks(timeout);
+    struct thread *t = me();
+    if (t->sleep_deadline != 0 && !forever && timeout != 0)
+        deadline = t->sleep_deadline;                /* restarted after a signal: the first call's deadline,
+                                                        as Linux's restart block (proc/sys.c's sleeps) */
+    t->sleep_deadline = 0;
     for (;;) {
         uint64_t seq = poll_seq();                   /* before the scan: an event after it is not lost */
         uint64_t ready = poll_scan(pf, nfds);
         if (ready > 0 || timeout == 0)
             return ready;
         uint64_t out = 0;
-        if (!poll_block(seq, deadline, forever, &out))
+        if (!poll_block(seq, deadline, forever, &out)) {
+            if (out == ERR(ERESTARTNOHAND) && !forever)
+                t->sleep_deadline = deadline;        /* kept for the restart; a handler run forgets it */
             return out != 0 ? out : 0;               /* the deadline, or a signal */
+        }
     }
 }
 

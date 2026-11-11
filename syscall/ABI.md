@@ -33,7 +33,8 @@ bodies):
                        (scheduler/pollwait.h) until an event wakes it,
                        the timeout runs out (in ms, negative for
                        ever) or a signal (EINTR after a handler, a
-                       restart otherwise); pselect6 and ppoll are
+                       restart to the first call's deadline
+                       otherwise); pselect6 and ppoll are
                        ENOSYS (their sigmask is doubly indirect, which
                        the dispatcher's static copies do not follow;
                        PLAN.md item 16)
@@ -352,10 +353,10 @@ read and the pipe's read and write return EINTR when the handler was
 installed without SA_RESTART and are restarted after it otherwise,
 and are restarted when no handler runs (the signal stopped the
 process, or was dropped); poll, pause and rt_sigsuspend return EINTR
-after a handler and are restarted otherwise (poll with its whole
-timeout again); nanosleep and clock_nanosleep return EINTR after a
-handler and are restarted otherwise, sleeping to the deadline of
-the first call, not for the whole time again (a stop and a continue
+after a handler and are restarted otherwise; nanosleep and
+clock_nanosleep return EINTR after a handler and are restarted
+otherwise; a restarted sleep or poll waits to the deadline of the
+first call, not for the whole time again (a stop and a continue
 cost a sleep no time, as Linux's restart block); FUTEX_WAIT returns
 EINTR either way. Stop and continue: SIGSTOP, SIGTSTP, SIGTTIN and
 SIGTTOU by default stop the process (every thread parks at its next
@@ -382,16 +383,15 @@ counting as a parent): SIGTSTP, SIGTTIN and SIGTTOU taken by default
 do not stop a member (SIGSTOP does); where another group would be
 stopped, its background read of the terminal, its write with TOSTOP
 and its change of the terminal fail with EIO instead (TIOCSPGRP
-with ENOTTY, as Linux turns it); and an exit that leaves a group orphaned with a stopped member sends
-every member SIGHUP, then SIGCONT. Not yet: job control on a
+with ENOTTY, as Linux turns it); and an exit that leaves a group
+orphaned with a stopped member sends every member SIGHUP, then
+SIGCONT. Not yet: job control on a
 descriptor opened as /dev/console (Linux exempts it: its reads and
 writes are never stopped or refused; here they are /dev/tty's),
 SIGCHLD's siginfo (Linux's CLD_EXITED,
 CLD_KILLED, CLD_STOPPED and CLD_CONTINUED codes with the child's pid
 and status; here SI_KERNEL and 0), queued real-time signals (Linux
 queues one siginfo per instance; here a real-time signal is merged
-like a standard one and keeps its first sender), a restarted poll
-resuming its remaining timeout (files/calls.c; the remedy is
-nanosleep's, a deadline kept in the thread), and the remaining
+like a standard one and keeps its first sender), and the remaining
 time written to nanosleep's and clock_nanosleep's rem after a
 handler (the dispatcher copies rem out for neither).

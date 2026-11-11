@@ -117,9 +117,10 @@ being opened, as on Linux), TIOCNOTTY, and the hangup at the
 leader's exit; a system call interrupted by a
 signal restarted or failed with EINTR at the return to ring 3 as the
 handler's SA_RESTART says (ERESTARTSYS, ERESTARTNOHAND; signal.c);
-pause and rt_sigsuspend; a nanosleep or clock_nanosleep a signal
-interrupts with no handler run restarted to the deadline the thread
-kept (sleep_deadline), not for its whole time again.
+pause and rt_sigsuspend; a nanosleep, clock_nanosleep or poll
+(files/calls.c) a signal interrupts with no handler run restarted
+to the deadline the thread kept (sleep_deadline), not for its whole
+time again.
 signal.c (item 12): a signal sent to a group is a bit of
 its pending set until a thread of the group that does not block it
 returns to ring 3 and takes it: dropped if ignored, made the fatal
@@ -130,10 +131,10 @@ mask, the siginfo carrying the sender kept beside the pending bit
 (struct sigsender: si_code and si_pid, the first sender's while the
 signal stays pending); a fault in ring 3 goes to the faulting
 thread's handler at once when it has one; wait4 and nanosleep
-return EINTR when there is a signal to take; a child's exit sends SIGCHLD to a parent that
-handles it (syscall/ABI.md, "Signals"). The trusted C argues its
-guarantees below in its file comments; the proofs over it are owed
-(PLAN.md, proof backlog).
+return EINTR when there is a signal to take; a child's exit sends
+SIGCHLD to a parent that handles it (syscall/ABI.md, "Signals").
+The trusted C argues its guarantees below in its file comments; the
+proofs over it are owed (PLAN.md, proof backlog).
 The table is proved and emitted (proc/proc_table.lean ->
 proc_table.c: the list of groups, the pids and thread ids, the
 lookup; "Pids are unique" below). The tree over it is modelled
