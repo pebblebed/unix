@@ -56,8 +56,11 @@ void xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg, uint64_t arg2,
  * is online through its mailbox and the cross-call IPI. Returns after
  * every member has run it, with acquire ordering after each member's
  * acknowledgement, so the caller observes the handlers' effects. Any
- * context: while waiting this CPU drains its own mailbox, so two CPUs
- * calling each other at once both complete, masked or not. The
+ * context that holds no core lock (concurrency/INVARIANTS.md,
+ * "Cross-calls": a target that waits for the caller's core lock with
+ * interrupts masked never takes the interrupt): while waiting this
+ * CPU drains its own mailbox, so two CPUs calling each other at once
+ * both complete, masked or not. Adaptive locks may be held. The
  * request is this frame's, which is what the proof's "an agent's
  * request is its own" stands for: preemption is off while it is
  * published, and nothing reads it after xcall_issue returns. */

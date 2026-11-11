@@ -243,7 +243,8 @@ only, and never blocks; the one exception is the boot CPU's idle
 context before any other CPU runs, which takes adaptive locks
 uncontended to fill the thread and stack caches (threads/
 thread_alloc.c, vm/kstack.c). Any other thread may hold either kind.
-Holding a core lock, a thread takes no adaptive lock and does not
+Holding a core lock, a thread takes no adaptive lock, issues no
+cross-call ("Cross-calls", below) and does not
 block, with one exception: a thread blocks holding exactly its sleep
 queue's lock and no other lock, and the thread switched to releases
 it.
@@ -361,8 +362,29 @@ INTR_OFF_MAX and a target that is itself waiting polls. Every target
 runs the handler exactly once per request, and the initiator's wait
 returns only after the last of those runs has finished, with
 acquire/release ordering so the initiator observes the handlers'
-effects. A cross-call may be issued while holding a core lock; its
-duration then counts against CORE_MAX. Realised by concurrency/xcall.c,
+effects. A cross-call is issued holding no core lock. The initiator
+waits for each target to take an interrupt or to poll its mailbox,
+and a CPU that waits for a core lock with interrupts masked does
+neither: were the lock the initiator's, each would wait for the
+other. That is every class, not some: sleepq and rq are waited for
+inside the scheduler, which runs masked, callout is taken masked, the
+console is taken by whoever prints, masked or not, and nothing
+declares of kstack and tcache that they never are. The rule's general
+form is what the bound above rests on: an initiator holds nothing
+that a CPU may wait for while masked, so a target's masked section
+does not depend on the call and ends within INTR_OFF_MAX. An adaptive
+lock is never waited for masked (it is not taken masked), so a
+cross-call may be issued under adaptive locks, as vm's are (kva, a
+space's lock, mm above them); and since no adaptive lock is taken
+under a core lock, a path that reaches a cross-call through one
+holds no core lock by that rule alone. A cross-call may be issued
+with preemption off for a per-CPU discipline of the caller's; its
+duration then counts against that discipline's bound, CORE_MAX.
+Checked by reading the callers, which are few (vm/kva.c and
+vm/space_vm.c under their locks, vm/space.c's evict and the boot
+exercise under none); an assertion needs a count of core locks held,
+which the CCB's preemption depth is not, the disciplines sharing it
+(PLAN.md, proof backlog). Realised by concurrency/xcall.c,
 emitted from xcall.lean, where it is proved for any number of agents,
 any of which may drain any mailbox at any time (a stub on a CPU that
 is itself pushing or draining is one such agent): a handler runs only

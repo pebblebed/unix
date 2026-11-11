@@ -148,7 +148,10 @@ acknowledged, each acknowledgement after its flush (proved of the
 protocol: concurrency/xcall.lean, run_owed and wait_covers; that the
 handler is the flush is xcall_handlers.c, trusted). For a space, the
 set is its mask read after the fence: tlb.lean's `snapshot` then the
-members' `ack`s.
+members' `ack`s. An initiator holds no core lock
+(concurrency/INVARIANTS.md, "Cross-calls"): vm issues its cross-calls
+under kva or a space's lock, both adaptive and so never taken under a
+core lock, and space_evict's under no lock at all, from a thread.
 
 On the frame allocator (memory_management/INVARIANTS.md): a page the
 vm layer receives is owned by it alone. The vm layer zeroes it before

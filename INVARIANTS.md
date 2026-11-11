@@ -137,8 +137,10 @@ all ordering among interrupt handlers is scheduler ordering.
 
 Stubs are bounded. A stub runs with interrupts masked and completes
 within INTR_OFF_MAX instructions, cross-call handlers included. This,
-and masking core-lock sections, are the only ways interrupts are ever
-masked.
+masking core-lock sections, and the cross-call's push window (three
+instructions for each target, from the exchange that puts a request
+on a mailbox to the store of its link; concurrency/xcall_irq.lean
+has why) are the only ways interrupts are ever masked.
 
 Kernel-mode faults. A fault taken at supervisor privilege is fatal
 unless the faulting instruction is a user-access site. At a

@@ -46,7 +46,10 @@ context's CPU; arch/x86_64/INVARIANTS.md, hal/entry.S), that
 two `prim`s do in the program, and that a masked CPU executes its
 next instruction (no NMI handler waits on a cross-call). A bound on
 the whole call needs the interrupt's arrival (IPI_MAX) and the
-targets' masked sections (INTR_OFF_MAX), which are outside the model.
+targets' masked sections (INTR_OFF_MAX), which are outside the model;
+the second is a bound only because an initiator holds no core lock,
+so no masked target waits for it (concurrency/INVARIANTS.md,
+"Cross-calls"), a rule on the callers that nothing here checks.
 -/
 
 set_option warningAsError true

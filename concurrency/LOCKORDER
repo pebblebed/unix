@@ -215,3 +215,13 @@ once bound in arch/x86_64/INVARIANTS.md.
 kind is core or adaptive. bound is the class's section bound, a
 symbolic constant; for core classes it is at most CORE_MAX. An
 adaptive class is registered per lock or per kind of object.
+
+No core class is held across a cross-call (concurrency/INVARIANTS.md,
+"Cross-calls"): a CPU that waits for a core lock with interrupts
+masked takes no interrupt and polls no mailbox, so it would wait for
+the initiator and the initiator for it. The registry does not divide
+the core classes into those waited for masked and those not, so the
+rule is for all of them. A class that had to be held across a
+cross-call would be declared here as never taken and never waited
+for masked, and every acquirer checked against that. Adaptive
+classes may be held across one: none is taken masked.

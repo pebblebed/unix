@@ -230,7 +230,10 @@ link waits for a CPU that is masked, not interrupted and one
 instruction from the store, and `lax_deadlock` with `dead_forever`,
 the same discipline with nothing masked reaches the state above and
 never leaves it. The two-instruction window is inside one
-translation block under QEMU, which is why no boot ever hit it.
+translation block under QEMU, which is why no boot ever hit it. The
+guarantee beside it was tightened (2026-11-11): a cross-call is
+issued holding no core lock, since a CPU waiting for one masked
+takes no interrupt (concurrency/INVARIANTS.md, "Cross-calls").
 Next:
 the proof backlog at the end of the milestone table: the wake
 list's TSO form, which is neither theorem's case (the cross-call's
@@ -1221,7 +1224,14 @@ given by the caller: vm passes the space's set or kernel_cpus, and
 the facility drops CPUs that are not online. The stop is its own
 vector and never a request. The protocol was trusted C until
 2026-11-10 and is now emitted from concurrency/xcall.lean with its
-proof; the test is in the boot exercise.
+proof; the test is in the boot exercise. DECIDED (2026-11-11): a
+cross-call is issued holding no core lock. The guarantee had allowed
+one, counted against CORE_MAX, which is sound only for a lock no CPU
+waits for with interrupts masked: a masked waiter takes no interrupt,
+so it and the initiator would wait for each other. Every core class
+is or may be waited for masked, no caller held one (vm's hold
+adaptive locks), and the rule is now in concurrency/INVARIANTS.md and
+LOCKORDER; the push window joined the root's list of masked code.
 
 Linker. DECIDED (milestone 1): ld.lld and llvm-objcopy from Homebrew
 (formulae lld and llvm), Apple clang as the compiler. mk/flags.mk
@@ -2359,8 +2369,10 @@ xcall_irq.lean, the same program under an interrupt discipline:
 with the push window masked no drain waits on a CPU that cannot
 move, and with it open, as the trusted C had it, two CPUs calling
 each other deadlock. Owed there: its TSO form, the wake list's
-shape, and a bound on the whole call, which needs the interrupt's
-arrival in the model); the
+shape, a bound on the whole call, which needs the interrupt's
+arrival in the model, and an assertion that an initiator holds no
+core lock, which needs a per-CPU count of core locks held, apart
+from the preemption depth that the per-CPU disciplines share); the
 thread lifetime theorem
 (8b: a record is recycled only after its final switch-out is
 published and it is on no queue, wake list or turnstile chain);
