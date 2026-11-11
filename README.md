@@ -171,6 +171,10 @@ Map of the source tree:
       turnstile_step.lean the step theorem over it, and the theorems:
                          the FIFO, ownership and no lost wakeups under
                          SC; turnstile_gen.lean prints turnstile.c
+      turnstile_fifo.lean the queue discipline: a blocker joins at
+                         the tail, a wake takes the head, a sleeper
+                         at position p is taken within p + 1 pops of
+                         its lock
       turnstile_tso.lean the same under x86-TSO, by the footprint
                          form of DRF (a chain lock per chain)
       turnstile.c        generated; turnstile.h, turnstile_prims.h

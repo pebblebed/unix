@@ -27,8 +27,9 @@ corelock.c: $(GEN)
 adaptive.c: $(AGEN)
 	$(AGEN) > $@.tmp && mv $@.tmp $@
 
-$(TGEN): turnstile.lean turnstile_gen.lean corelock.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build turnstile_gen
+$(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_gen.lean corelock.lean $(MODEL) \
+         $(ROOT)/model/Chain.lean $(ROOT)/model/Progress.lean
+	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_fifo
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@

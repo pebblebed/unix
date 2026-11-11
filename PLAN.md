@@ -250,7 +250,8 @@ what that means and what would mend it). In flight since 2026-11-11,
 one cloud session a row, each on modules of its own (the rows are the
 plan board's; a session pushes whole proofs to main and rebases
 first):
-B1, the adaptive lock's bound on good picks (in), then the FIFO, lock
+B1, the adaptive lock's bound on good picks (in), then the FIFO (in,
+of the turnstile's program; its composition with the lock owed), lock
 progress and lending (new modules beside concurrency/adaptive_live);
 M2, the wake list under x86-TSO and with it the cross-call (a third
 bridge in model/, scheduler/wakelist_tso, concurrency/xcall_tso);
@@ -2423,9 +2424,27 @@ like to a spinner. Either is an edit to adaptive.lean (its step
 theorem, the clients' pc maps through adaptive_spec, a rebuild for
 every row), so it is not made here. Owed still: the trace form under
 x86-TSO (the program is free of plain stores, so the states are the
-same; the count is stated of the SC step). After it: that the thread
-woken is the oldest, which
-is turnstile_step.lean's FIFO carried through adaptive_spec; and
+same; the count is stated of the SC step). That the thread woken is
+the oldest is in (2026-11-11, concurrency/turnstile_fifo.lean), of
+the turnstile's own program: a state has one FIFO per lock, and it is
+followed across every instruction (`fifo_step`): the blocker's head
+or link store appends at the tail (`enrol_last`), the waker's head
+store takes the head (`pop_head`), nothing else changes any lock's
+FIFO; so a sleeper at position p is on its FIFO for at most p + 1
+pops of its lock and leaves it only by the pop that takes it
+(`wake_order`, in model/Progress.lean's form with the pops as the
+steps counted; `leaves_by_pop`). Owed, and the next large piece of
+this row: the same of the lock. adaptive.lean's turnstile is a
+membership word and a count, its pop a `choose`, and nothing relates
+that abstraction to turnstile.lean's bodies but the text of two
+calls. The relation is a forward simulation in model/Sim.lean's form,
+7b's shape (scheduler/whole_r.lean): adaptive.lean's acquire and
+release with `block` and `wakeone` in the calls, the turnstile's
+invariant kept by that program's steps given callers that hold the
+chain lock (as whole_j keeps the queue's), and every state related
+to one of adaptive.lean's by "enrolled on l" being "on l's FIFO" and
+the count its length. It turns the good pick the bound assumes into
+a theorem and carries `wake_order` to the lock's steps. After it:
 what a barging lock can promise the woken thread itself, which is
 where lending starts; address space invariants (vm/tlb.lean has the
 TLB half;

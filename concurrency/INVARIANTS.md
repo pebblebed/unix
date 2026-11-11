@@ -100,7 +100,12 @@ one to one among live threads but for the swap instruction, and a
 thread's turnstile is a live thread's), active_named (a lock's
 turnstile is marked with the lock, and one no lock names is empty and
 unmarked), wake_finds_blocked and chain_exclusive, under SC and under
-x86-TSO. The FIFO's words are plain stores under the chain lock,
+x86-TSO. The FIFO is a queue (concurrency/turnstile_fifo.lean, under
+SC): a blocker's store appends its thread at the tail (enrol_last),
+a wake's takes the head (pop_head), no other instruction changes any
+lock's FIFO (fifo_step), and so a sleeper at position p is taken
+within p + 1 pops of its lock and leaves the FIFO in no other way
+(wake_order, leaves_by_pop). The FIFO's words are plain stores under the chain lock,
 outside the all-RMW reduction; concurrency/turnstile_tso.lean carries
 the theorems through the footprint form of the data-race-freedom
 theorem (model/DRF.lean, `drf_tso_foot`; a chain lock per chain, named
@@ -291,7 +296,12 @@ from the locks it still holds.
 Release wakes one. Releasing a contended adaptive lock clears
 ownership and makes runnable one waiter, which then contends again:
 the oldest, until priorities and lending arrive and the turnstile
-orders by priority, then the highest-priority. Ownership is not
+orders by priority, then the highest-priority. That it is the oldest
+is the turnstile's theorem (turnstile_fifo.lean: the wakes of a lock
+take its sleepers in the order they enrolled); it is a theorem of
+turnstile_wakeone and turnstile_block as adaptive.c calls them, and
+not yet of adaptive.lean's program, whose abstract turnstile has no
+order (PLAN.md, proof backlog). Ownership is not
 handed off directly. The release reads the flag after clearing the
 owner, the blocker re-tests the owner after setting the flag, and
 both writes are read-modify-writes, which is what keeps the pair
