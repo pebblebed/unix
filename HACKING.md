@@ -459,6 +459,57 @@ proof is not evidence for it. List each new trusted primitive as an axiom line i
 arch/x86_64/INVARIANTS.md.
 
 
+Working in parallel
+-------------------
+
+The open work is in rows that can go side by side (PLAN.md, Status,
+"In flight"; the plan board). One cloud session takes one row.
+
+The environment. Sessions for this repository run in the cloud
+environment `unix`, whose setup script installs what the section
+above lists: Lean at the pinned version, QEMU 9.2.4 built from source
+(apt's 8.2 has no x2APIC under TCG and the kernel panics on it), the
+reference Linux image and musl. No step of it is fatal, so check
+before relying on it: `~/.elan/bin/lean --version`,
+`qemu-system-x86_64 --version` (9.x), `clang`, `ld.lld`,
+`~/src/linux-images/alpine-3.21/vmlinuz-virt`,
+`~/src/musl-src/prefix/lib/libc.a`; install what is missing as
+above. Nothing is built in a fresh container: start one full `make`
+in the background early (about fifty minutes: it proves everything)
+and meanwhile iterate with `lake build <module>`, which builds only
+what the module imports.
+
+Landing.
+- Develop on `main` and push to `origin/main`: the owner's standing
+  instruction for this repository, over any default about feature
+  branches. Push each whole proof as it lands, not half-proved work.
+  No pull requests.
+- Before every push, `git pull --rebase origin main`, and the gate
+  again if the rebase brought changes under your modules.
+- The gate: `make` with no warning and every "X.c matches X.lean"
+  line; `test/boot/run.sh build/kernel.bin` ending in PASS, run
+  alone; and, where emitted or trusted C changed,
+  `test/diff/run.sh build/kernel.bin` ending in PASS.
+
+Staying out of each other's way.
+- Stay in your row's files, and put new theorems in new modules
+  beside the slow ones.
+- Do not edit `scheduler/loop.lean`, `concurrency/adaptive.lean`,
+  `vm/tlb.lean`, `vm/space.lean`, `model/Lang.lean` or
+  `model/Sem.lean`. An edit there, even to a comment, costs every
+  session a rebuild of twenty minutes or more (adaptive.lean's
+  docstring, 2026-11-11: twenty-two). If a row truly needs one, it
+  stops and says so.
+- Files everyone appends to (`lakefile.toml`, the root `Makefile`,
+  `PLAN.md`, `README.md`, this file): the smallest edit in the
+  natural place, and on a rebase conflict keep both sides. In
+  `PLAN.md` a row touches its clause of "In flight" and its own item
+  of the proof backlog.
+- A row that is done, or blocked on a decision that is the owner's,
+  says so plainly in its last message: what landed, what is proved
+  and what is not, what comes next.
+
+
 C conventions
 -------------
 
