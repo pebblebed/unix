@@ -798,63 +798,98 @@ establishes is taken as an axiom by everything that runs after it.
     facts: proc/INVARIANTS.md, files/INVARIANTS.md); the file
     layer's copies (files/rw.c, emitted) reach user memory through
     uaccess_copy_in and uaccess_copy_out alone.
-  hal/fpu.c. fpu_init_cpu, per CPU at bring-up: CR4.OSFXSR and
-    CR4.OSXMMEXCPT set, CR0.EM and CR0.TS clear, CR0.MP and CR0.NE
-    set, FNINIT and MXCSR 0x1f80; CR4.OSXSAVE stays clear, so no XSAVE
-    state exists and an AVX instruction in ring 3 is #UD. The boot
-    CPU records that reset state by FXSAVE64 as the image every new
-    area starts from. A thread's area is 512 bytes, 16-byte aligned,
-    in a frame of its unit (threads/thread_alloc.c, t->fpu).
-    fpu_user_entered is FXSAVE64 of the current thread's area and
-    fpu_user_return(t) FXRSTOR64 from t's; syscall_entry calls the
-    first before it unmasks and intr_dispatch calls it first of
-    all when the frame's cs has RPL 3, user_return_prepare calls the
-    second last, after the space is installed. Interrupts are off
-    from each entry to its save and from the load to the return
-    (IA32_FMASK and the interrupt gates on the way in; the exit
-    path, and proc_return_to_user and user_fault mask again before
-    they come back to it), so no switch falls between a crossing
-    and its save or load. The kernel is compiled
-    -mgeneral-regs-only and its assembly uses no x87 or SSE
+  hal/fpu.c. Not trusted text: generated from hal/fpu_entry.lean by
+    fpu_gen.lean, and held to it by hal/Makefile's check on every
+    build (2026-11-11; until then it was hand-written and the model
+    read beside it). Its four functions are four statements of that
+    file's program, each one call of a primitive below:
+    fpu_user_entered is FXSAVE64 into the current thread's area,
+    fpu_user_return(t) FXRSTOR64 from t's, fpu_area_init(a) the reset
+    image into a, fpu_area_copy(d, s) one image to another. Proved of
+    the program (hal/fpu_entry.lean, abs_reach): every state it
+    reaches is a state of hal/fpu.lean's machine under Step False,
+    each step one of the machine's or a stutter. The machine is the
+    specification: each thread has a register file of its own (the
+    ghost val), which only its own instructions in ring 3, its own
+    exec or rt_sigreturn, its making and its end change (val_step),
+    and a thread in ring 3 on any CPU has the CPU's registers equal
+    to it (user_registers), with lax_breaks the counterexample when
+    a switch may precede the save. So of the program: a thread in
+    ring 3 has the registers it left or was made with, on whichever
+    CPU, whatever ran between (user_registers_prog); in the kernel
+    after its save its area is its registers, which is what clone
+    and a signal frame copy (area_is_state_prog); so is a parked
+    thread's, which the next CPU to claim it loads
+    (parked_area_is_state). The program covers preemption and a
+    blocking call (the switch to the idle), migration (the claim by
+    any CPU), fork, exec and rt_sigreturn (a thread's write of its
+    own area), signal delivery (a read of the area), and a thread's
+    end and the reuse of its record (a parked thread freed, then
+    made again). The same under x86-TSO (hal/fpu_tso.lean, by
+    model/DRFStart.lean's footprint theorem): the theorems hold of
+    every TSO-reachable state's view, and a parked thread's area is
+    in memory with no store to it in any CPU's buffer
+    (parked_area_in_memory). The order the syscall path had before
+    2026-11-06, the save after the unmask, reaches a thread in ring
+    3 holding another's registers (lax_breaks_prog,
+    lax_not_simulated). What is trusted, each read:
+    The harness. The program's instructions around the four bodies
+    are the code's: syscall_entry calls fpu_user_entered before it
+    unmasks and intr_dispatch calls it first of all when the frame's
+    cs has RPL 3; user_return_prepare calls fpu_user_return last,
+    after the space is installed. Interrupts are off from each entry
+    to its save and from the load to the return (IA32_FMASK and the
+    interrupt gates on the way in; the exit path, and
+    proc_return_to_user and user_fault mask again before they come
+    back to it), so no switch falls between a crossing and its save
+    or load. exec resets the thread's own area at its point of no
+    return (proc/exec.c); clone copies the parent's, which that
+    entry's save filled, into the start block the child's first act
+    copies into its own area (scheduler/sched.c, the program's one
+    copy by the maker); signal_frame_push copies the thread's area
+    into the frame (hal/signal.c). No other code writes an area.
+    The current thread. ccb.current is the thread running on the
+    CPU: the program's ghost `self`. scheduler/loop.lean proves it of
+    its own program (current_running); the two programs are not
+    composed, and the scheduler in the FPU's is a stand-in whose
+    words are written by exchanges (hal/fpu_tso.lean, "What is
+    assumed": the real loop's stores before its switch are the
+    loop's TSO form's to cover).
+    No kernel instruction touches the registers: the kernel is
+    compiled -mgeneral-regs-only and its assembly uses no x87 or SSE
     instruction, so between an entry from ring 3 and the next return
-    the hardware state is dead and the area is the thread's state:
-    a thread switched out, preempted or migrated in the kernel
-    returns to ring 3 with the registers it left, on whichever CPU.
-    Nothing records whether the registers changed or which thread's
-    state a CPU holds: the save and the load are unconditional. The
-    discipline is the machine of hal/fpu.lean (proof-only): its
-    steps are these crossings, the save, the load, the switch and
-    the writes of an area, and of it user_registers (a thread in
-    ring 3 has the registers it entered with or its own exec or
-    rt_sigreturn set, on whichever CPU), area_is_state (after the
-    save the area is the thread's state) and val_changes (no step
-    of another thread changes them) are proved, with lax_breaks:
-    allow a switch before the save and a thread returns holding
-    another's registers. hal/fpu_entry.lean (proof-only) is the
-    entry and return code as a program over model/Lang.lean, one
-    instruction per crossing-level step in the order above (the
-    compute in ring 3, the enter, the save, the unmask, a switch out
-    and the resumption on whichever CPU's idle claims the thread,
-    exec's reset, clone's copy, the mask, the load, the leave), with
-    the registers per CPU and the area per thread as its words, and
-    the proof (abs_reach) that every reachable state of the program
-    is a reachable state of the machine under Step False: each
-    program step is one of the machine's steps or changes nothing
-    the machine sees. So user_registers and area_is_state hold of
-    the program (user_registers_prog, area_is_state_prog,
-    parked_area_is_state). The same program with the save moved
-    after the unmask and the preemption point, the syscall path's
-    order before 2026-11-06, reaches a state with a thread in ring 3
-    holding another's registers (lax_breaks_prog), and no reading
-    of its pcs makes it a program of the machine (lax_not_simulated).
-    What is trusted is that the program is this code: that
-    user_entry.S, entry.S, trap.c, user.c, proc/exec.c and
-    scheduler/sched.c have those instructions in that order with the
-    masks where the program's labels put them, and that no kernel
-    instruction touches the registers. fpu_area_init(a)
-    copies the reset image; fpu_area_copy copies one area to another
-    (clone gives the child the parent's area, which that entry's
-    save filled; exec resets the thread's at its point of no return).
+    the hardware state is dead and the area is the thread's state.
+    The printer (model/Print.lean), as for every generated file.
+  hal/fpu_prims.h. fpu_fxsave(a) is FXSAVE64 m512: it writes the
+    x87, SSE and MXCSR state of the executing CPU, whole, to the 512
+    bytes at a (16-byte aligned), and changes no register; the
+    program's load of reg and store of the area. fpu_fxrstor(a) is
+    FXRSTOR64 m512: it loads that state from a, and faults (#GP in
+    ring 0) only if the image's MXCSR has a bit set outside
+    MXCSR_MASK; every image it is given was written by FXSAVE64 or
+    is the reset image, or had its MXCSR cut by copy_in_fpu; the
+    program's load of the area and store of reg. (Intel SDM vol. 2,
+    FXSAVE and FXRSTOR; vol. 1, 10.5.) Both run masked, so the CPU
+    whose registers they move is the one the thread crossed on.
+    fpu_area_of(t) is t->fpu, a frame of the thread's unit
+    (threads/thread_alloc.c), checked not NULL.
+  hal/fpu_image.c. Trusted C. fpu_init_cpu, per CPU at bring-up:
+    CR4.OSFXSR and CR4.OSXMMEXCPT set, CR0.EM and CR0.TS clear,
+    CR0.MP and CR0.NE set (so FXSAVE64, FXRSTOR64 and ring 3's x87
+    and SSE instructions execute without #UD or #NM), FNINIT and
+    MXCSR 0x1f80; CR4.OSXSAVE stays clear, so no XSAVE state exists
+    and an AVX instruction in ring 3 is #UD. The boot CPU records
+    that reset state by FXSAVE64 as the image every new area starts
+    from. A thread's area is 512 bytes, 16-byte aligned, in a frame
+    of its unit (threads/thread_alloc.c, t->fpu). fpu_image_reset(a)
+    copies the reset image to a and fpu_image_copy(d, s) one image to
+    another, 512 bytes each by memcpy: the program takes an area as
+    one value, so that these move all of it is read here.
+    copy_in_fpu(w), the dispatcher's site for rt_sigreturn's image:
+    FPSTATE_LEN bytes into a kernel buffer, MXCSR cut to the mask the
+    reset image reports, then into the current thread's area, which
+    the return loads: the program's write of a thread's own area (pc
+    34) with the image for its value, by reading.
   hal/signal.c. The signal frame is Linux x86_64's struct
     rt_sigframe: the return address (the handler's restorer), a
     struct ucontext of SIGFRAME_UC_LEN bytes (flags, link, the
@@ -884,12 +919,8 @@ establishes is taken as an axiom by everything that runs after it.
     intr_return_user (user_entry.S compares after
     user_return_prepare): IRETQ restores rcx and r11, which SYSRETQ
     would overwrite, so a handler's interrupted context and an
-    exec'd image's zeroed registers arrive whole. copy_in_fpu(w)
-    (hal/fpu.c), the dispatcher's site for rt_sigreturn's image:
-    FPSTATE_LEN bytes into a kernel buffer, MXCSR cut to the mask the
-    reset image reports (FXRSTOR faults in ring 0 on a reserved
-    MXCSR bit and on nothing else in the image), then into the
-    thread's area, which the return loads.
+    exec'd image's zeroed registers arrive whole. The image's own
+    copy, copy_in_fpu, is hal/fpu_image.c's.
   boot/user_test.S. A ring-3 program for the boot exercise, position
     independent, naming no kernel symbol, assembled into .rodata and
     copied into a user page by boot/start.c's ring3_selftest; it uses

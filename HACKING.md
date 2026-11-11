@@ -56,9 +56,13 @@ What builds what
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c;
                                 proves uaccess.lean and uaccess_table.lean,
                                 emits+checks uaccess_site.S (assembly,
-                                by uaccess_gen.lean); fpu.lean and
-                                fpu_entry.lean are proof-only, named in
-                                its lake build line
+                                by uaccess_gen.lean); proves fpu.lean,
+                                fpu_entry.lean and the proof-only
+                                fpu_tso.lean, emits+checks fpu.c (by
+                                fpu_gen.lean), and proves the proof-only
+                                fpu_lazy.lean and fpu_lazy_tso.lean,
+                                named in its lake build line;
+                                fpu_image.c is trusted
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,
                                 adaptive_bound.lean,
@@ -322,7 +326,7 @@ Rules that follow:
   is checked by being imported from an emitted one (vm/tlb.lean from
   vm/kva.lean), so the root `make` proves it through the emitter;
   one that nothing emitted imports is named in its directory's
-  `lake build` line (arch/x86_64/hal/fpu.lean).
+  `lake build` line (concurrency/adaptive_live.lean).
 
 
 Memory

@@ -108,7 +108,7 @@ uint64_t sys_arch_prctl_get_fs(void);
  * copy_in_scratch reads SIGFRAME_UC_LEN bytes there; the address of
  * the floating-point image that ucontext names (0 for none), which
  * the dispatcher checks before copy_in_fpu reads FPSTATE_LEN bytes
- * into the thread's save area (arch/x86_64/hal/fpu.c; precondition
+ * into the thread's save area (arch/x86_64/hal/fpu_image.c; precondition
  * w + FPSTATE_LEN <= USER_TOP); the rewrite of the thread's frame
  * from the scratch area, returning the restored rax; and the failure:
  * the group gets SIGSEGV. */

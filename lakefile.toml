@@ -7,12 +7,17 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "vm", "arch", "concurrency"]
+defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "vm", "arch", "concurrency"]
 
 [[lean_lib]]
 name = "arch"
 srcDir = "."
-roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_entry", "arch.x86_64.hal.uaccess", "arch.x86_64.hal.uaccess_table", "arch.x86_64.hal.uaccess_gen"]
+roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_entry", "arch.x86_64.hal.fpu_tso", "arch.x86_64.hal.fpu_lazy", "arch.x86_64.hal.fpu_lazy_tso", "arch.x86_64.hal.fpu_gen", "arch.x86_64.hal.uaccess", "arch.x86_64.hal.uaccess_table", "arch.x86_64.hal.uaccess_gen"]
+
+[[lean_exe]]
+name = "fpu_gen"
+srcDir = "."
+root = "arch.x86_64.hal.fpu_gen"
 
 [[lean_exe]]
 name = "uaccess_gen"
@@ -22,7 +27,7 @@ root = "arch.x86_64.hal.uaccess_gen"
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.DRF", "model.Lag", "model.Wait", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress"]
+roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.DRF", "model.DRFStart", "model.Lag", "model.Wait", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress"]
 
 [[lean_lib]]
 name = "concurrency"

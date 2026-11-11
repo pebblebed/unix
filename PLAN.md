@@ -351,7 +351,11 @@ nothing of proved code (threads/thread_wakers*); P2, process
 invariants with proc's bookkeeping emitted (proc/); S1b, the bodies of
 the primitives above the raw user copies (their own files in proc/,
 files/ and hal/); S4, the FPU switch emitted and proved a refinement
-(arch/x86_64/hal/fpu*); F1b, the vnode count's two shares as one
+(arch/x86_64/hal/fpu*; in: hal/fpu.c is generated, `abs_reach` its
+refinement to the machine with a thread's end in the program,
+`fpu_tso` the same under x86-TSO, and the lazy restore a second
+refinement, `lazy_refines`, with the eager program its specification;
+item 12 has the rest, and what is the owner's to decide); F1b, the vnode count's two shares as one
 theorem and where the path walk arrives (files/). HACKING.md,
 "Working in parallel", has what the first two waves taught.
 Update this line and the milestone table as work lands. Decisions
@@ -2487,10 +2491,52 @@ needs them.
       thread in ring 3 holding another's registers, by a decided
       run, and lax_not_simulated; what remains by reading is that
       the program's instructions are the asm and C's, said in
-      arch/x86_64/INVARIANTS.md); owed on it: a lazy switch (CR0.TS
-      or a per-CPU owner) as a refinement of the machine, the DRF
-      argument for the program's words, and its composition with
-      scheduler/loop.lean's switch; XSAVE and the AVX state,
+      arch/x86_64/INVARIANTS.md). 2026-11-11, row S4, the switch as
+      a refinement. (a) hal/fpu.c is emitted: its four functions are
+      four statements of fpu_entry.lean's program, each a call of a
+      primitive (hal/fpu_prims.h: FXSAVE64, FXRSTOR64; the bring-up,
+      an image's bytes and rt_sigreturn's copy stay trusted in
+      hal/fpu_image.c), printed by hal/fpu_gen.lean and checked on
+      every build, so abs_reach is the refinement of the emitted
+      text to the machine. The machine is the specification:
+      fpu.lean's val_step, a register file of each thread's own that
+      only its own instructions and requests change, with
+      user_registers. (b) A thread's end is in both: the machine's
+      exit, and in the program the free of a parked thread (the
+      reaper's, after the final switch-out), so a record's reuse is
+      covered. (c) Under x86-TSO (hal/fpu_tso.lean): the stand-in
+      scheduler's words are written by exchanges, and the footprint
+      theorem applies with a CPU's footprint its registers and the
+      areas of the threads it holds; the theorems hold of every
+      TSO-reachable state's view, and a parked thread's area is in
+      memory (parked_area_in_memory). model/DRF.lean's theorem is
+      stated of the all-zero start and this program starts with
+      threads made, so model/DRFStart.lean is the same proof from
+      any start (a new file; DRF.lean is untouched). (d) The lazy
+      restore (hal/fpu_lazy.lean; the per-CPU owner, of the two
+      this line named): a second program that skips
+      FXRSTOR64 when the CPU's owner word and the thread's mark name
+      each other, with lazy_refines, every state of it projecting to
+      a state of the eager program, by model/Sim.lean's lemmas for
+      every instruction but the skip and an invariant (V) for that
+      one; hal/fpu_lazy_sim.py tried V on executions first and runs
+      the program without the clear of a new thread's mark to the
+      bug; under x86-TSO hal/fpu_lazy_tso.lean, the owner word and
+      the mark in the footprint. Found on the way: a signal handler
+      starts with the interrupted registers, where Linux 6.12 gives
+      it the initial state (MXCSR 0x1f80, FCW 0x37f, the registers
+      zero; run on the reference kernel), a divergence of
+      hal/signal.c's. Owed on it: its composition with
+      scheduler/loop.lean's switch (the stand-in's exchanges are
+      where the loop's stores before a switch would be; row M1);
+      the save deferred to the switch, OPEN for the owner (it saves
+      the FXSAVE64 too, needs a hook in the switch and a sync before
+      each read of an area in the kernel, and is a third refinement
+      on the same two words; CR0.TS is not proposed: it leaves
+      another thread's registers in the CPU under ring 3, the
+      LazyFP disclosure); XSAVE and the AVX state (the model's
+      value is the whole image: new primitives, their lines, and
+      the signal frame's layout),
       a real clock (an epoch and a finer source than the tick), the
       proofs over proc/sys.c's and proc/signal.c's bookkeeping.
   13  Files and the console. A small VFS over a read-only initramfs,
@@ -3059,7 +3105,7 @@ clause, its pcs unchanged, and the table's `range_checked` now fails
 at any site the invariant is silent on. Owed: each primitive's body
 above the raw copies (that it asks only for copies inside its
 site's range, with its own buffer: trusted C in proc/sys.c,
-proc/exec.c, files/vfs.c, hal/fpu.c, scheduler/sleepq.c), the
+proc/exec.c, files/vfs.c, hal/fpu_image.c, scheduler/sleepq.c), the
 signal frame's range check (hal/signal.c), uaccess_fixup and the
 two wrappers emitted (hal/user.c: the table's walk, the space
 install under preemption off), and the trap's path to the fix-up as

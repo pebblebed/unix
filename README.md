@@ -55,7 +55,9 @@ Map of the source tree:
                          reference counts), DRF.lean (data-race
                          freedom for TSO: plain stores under a lock,
                          or a lock per chain by per-CPU footprints,
-                         have an SC view), Lag.lean (the same for
+                         have an SC view; DRFStart.lean: the
+                         footprint form from any start, for a test
+                         that begins with threads made), Lag.lean (the same for
                          a word its owner stores plainly while others
                          compare-and-swap it, the thread state word:
                          the SC execution that puts each store at its
@@ -121,15 +123,33 @@ Map of the source tree:
           trap.c         dispatch; a ring-3 exception kills its
                          thread, a ring-0 one panics with a dump
                          unless at a user-access site
-          fpu.c          the user floating-point state: saved at every
-                         entry from ring 3, loaded at every return
-          fpu.lean       that rule as a machine (proof-only): a
-                         thread in ring 3 has its own registers on
-                         any CPU; why no switch may precede the save
-          fpu_entry.lean the entry and return code as a program
-                         (proof-only) and the proof that every step
-                         of it is a step of that machine; the order
+          fpu.lean       the user floating-point state as a machine,
+                         the specification: a thread in ring 3 has
+                         its own registers on any CPU; why no switch
+                         may precede the save
+          fpu_entry.lean the entry and return code as a program with
+                         fpu.c's four functions in it, and the
+                         refinement: every step of it is a step of
+                         that machine, across preemption, migration,
+                         fork, exec, signals and exit; the order
                          before the fix reaching the bug
+          fpu_tso.lean   the same under x86-TSO (model/DRFStart.lean:
+                         a CPU's footprint is its registers and the
+                         areas of the threads it holds); a parked
+                         thread's area is in memory
+          fpu_lazy.lean  the lazy restore, a second refinement
+                         (proof-only): a program that skips the load
+                         when the CPU's owner word and the thread's
+                         mark name each other, every state of it a
+                         state of the eager program; fpu_lazy_tso.lean
+                         the same under x86-TSO; fpu_lazy_sim.py
+                         checks its invariant on executions and runs
+                         the bug the mark's clear prevents
+          fpu.c          generated (fpu_gen.lean): saved at every
+                         entry from ring 3, loaded at every return;
+                         fpu.h, fpu_prims.h (FXSAVE64 and FXRSTOR64,
+                         trusted), fpu_image.c (the bring-up, an
+                         image's bytes, rt_sigreturn's copy; trusted)
           signal.c       the signal frame on a user stack, Linux's
                          layout, and the frame rewrites in and out
           user_entry.S   syscall/sysret, the first entry into ring 3

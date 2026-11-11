@@ -7,10 +7,11 @@ import arch.x86_64.hal.fpu
 /-!
 # arch/x86_64/hal/fpu_entry.lean
 
-The entry and return code as a program, and the proof that the
-program is the machine of hal/fpu.lean. Proof-only; nothing here
-emits C. PLAN.md, item 12: the link from the entry code's
-instructions to the machine's steps, which was by reading alone.
+The entry and return code as a program, with hal/fpu.c's four
+functions in it, and the proof that the program is the machine of
+hal/fpu.lean. hal/fpu_gen.lean prints hal/fpu.c from the statements
+here. PLAN.md, item 12, and row S4 of the plan board: the FPU switch
+emitted, and its refinement to the specification.
 
 ## The program
 
@@ -34,29 +35,56 @@ code, in the order the code has them (pcs from `prog_eq`):
   ghost `val[self] := v`), then crosses (17: `label "enter"`,
   SYSCALL or an interrupt gate, with interrupts masked by IA32_FMASK
   or the gate);
-* 18: `load r reg[me]`; 19: `store area[self] r`: fpu_user_entered's
-  FXSAVE64, called by syscall_entry and by intr_dispatch before
-  anything else;
+* 18, 19: `save`, the body of fpu_user_entered: FXSAVE64 into the
+  current thread's area (`load r reg[me]`; `store area[self] r`),
+  called by syscall_entry and by intr_dispatch before anything else;
 * 20: `label "sti"`, the STI of syscall_entry or the unmask of a
   fault's handler; from here the thread may be switched out: a block,
   or the preemption at sched_irq_exit, is `park` (23: `prev[me] :=
-  self`; 24: the switch to this CPU's idle, which publishes
-  `st[prev] := PARKED` at 11 as sched_finish does, so the context is
-  saved before any CPU may pick it); an idle picks a parked thread by
-  CAS (7: `st[t] := ON + me`, the claim) and switches to it (9); it
-  resumes at `RESUME` (25) on whatever CPU claimed it and reloads
-  `me` (30): that is migration. A fresh context (clone's child) takes
-  its own name there and does no kernel work before its first return,
-  as user_thread_start does;
-* the kernel's work on the area: exec's reset (34: `store
-  area[self] v`; 35: the ghost `val[self] := v`; rt_sigreturn's image
-  is the same step), or clone's copy (`spawn`: 40: claim a free
-  thread by CAS; 42 to 44: copy the area and the ghost; 46: prepare
-  its context at `RESUME`; 48: publish it parked);
+  self`, an exchange; 24: the switch to this CPU's idle, which
+  publishes `st[prev] := PARKED` at 11 as sched_finish does, so the
+  context is saved before any CPU may pick it); an idle picks a
+  parked thread by CAS (7: `st[t] := ON + me`, the claim) and
+  switches to it (9); it resumes at `RESUME` (25) on whatever CPU
+  claimed it and reloads `me` (30): that is migration. A fresh
+  context (clone's child) takes its own name there and does no kernel
+  work before its first return, as user_thread_start does;
+* the kernel's work on the area: `areaInit`, the body of
+  fpu_area_init, exec's reset (34: `store area[self] v`; 35: the
+  ghost `val[self] := v`; rt_sigreturn's image, hal/fpu_image.c's
+  copy_in_fpu, is the same step with the image for `v`), or clone's
+  (`spawn`: 40: claim a free thread by CAS; 42 to 44: `areaCopy`, the
+  body of fpu_area_copy, the area and the ghost; 46: prepare its
+  context at `RESUME`; 48: publish it parked, an exchange);
 * 51: `label "cli"`, the CLI before sched_irq_exit (the exit path is
-  masked from here to the return); 52: `load a area[self]`; 53:
-  `store reg[me] a`: fpu_user_return's FXRSTOR64, last in
-  user_return_prepare; 54: `label "leave"`, SYSRETQ or IRETQ.
+  masked from here to the return); 52, 53: `restore`, the body of
+  fpu_user_return: FXRSTOR64 from the area (`load a area[self]`;
+  `store reg[me] a`), last in user_return_prepare; 54: `label
+  "leave"`, SYSRETQ or IRETQ;
+* 55 to 57: `reap`, a thread's end: any context, at the bottom of its
+  loop, may free a parked thread by CAS (`st[t]`: PARKED to FREE).
+  This is the reaper's free of a zombie's record after the thread's
+  final switch-out is published (threads/thread_life.lean); the
+  program does not say which parked thread has exited, so the
+  theorems hold whichever is reaped, and a freed thread's id is made
+  a thread again by a later `spawn`, as a recycled record is.
+
+Signal delivery writes no word of the program: the frame's copy of
+the area (hal/signal.c, through fpu_area_copy) is a read of
+`area[self]` between 20 and 51, and `area_is_state_prog` says what it
+reads; the handler then runs with the registers the area holds.
+
+## What is emitted
+
+`save`, `restore`, `areaInit` and `areaCopy` are `call`s: the C is
+the primitive each call's text names (hal/fpu_prims.h: FXSAVE64,
+FXRSTOR64, the bytes of an image), and the proof sees the
+primitive's effect on `reg` and `area`, the call's body. The four
+functions hal/fpu_gen.lean prints are these four statements, the same
+terms `test` runs, so hal/fpu.c is the program's text at pcs 18, 34,
+42 and 52 and nothing else. The rest of `test` is the harness: ring
+3, the crossings and masks (labels), the stand-in scheduler, the
+choices; it has no C.
 
 ## What is proved
 
@@ -85,15 +113,24 @@ they were loaded from. `inv_step` keeps it over every pc.
 `sim` is the simulation: under `Inv`, every step of the program is a
 step of `Fpu.Step False` on `abs` (the claim is `switchIn`, the
 publish `switchOut`, 15 `compute`, 17 `enter`, 19 `save`, 34 `store`,
-48 `spawn`, 53 `load`, 54 `leave`) or leaves `abs` unchanged. Hence
-`abs_reach`: every reachable state of the program is a reachable
-state of the machine, and fpu.lean's theorems read off the program:
-`user_registers_prog` (a worker in ring 3, at 3, 4, 14, 15, 17 or 55,
-or loaded at 54, has `reg[c] = val[t]`, on whichever CPU, whatever
-ran in between), `area_is_state_prog` (a worker in the kernel from
-20 to 53, exec's two instructions apart, has `area[t] = val[t]`) and
+48 `spawn`, 53 `load`, 54 `leave`, the reap's CAS at 57 `exit`) or
+leaves `abs` unchanged. Hence `abs_reach`, the refinement: every
+reachable state of the program is a reachable state of the machine,
+and fpu.lean's theorems read off the program: `user_registers_prog`
+(a worker in ring 3, at 3, 4, 14, 15, 17 or 55 to 58, or loaded at
+54, has `reg[c] = val[t]`, on whichever CPU, whatever ran in
+between), `area_is_state_prog` (a worker in the kernel from 20 to
+53, exec's two instructions apart, has `area[t] = val[t]`) and
 `parked_area_is_state` (so has a parked thread, what the idle that
-claims it will load).
+claims it will load). With fpu.lean's `val_step` (the ghost is a
+register file of the thread's own, changed only by its own
+instructions and requests) that is the specification: across
+preemption and a blocking call (`park`), migration (the claim by any
+CPU's idle), fork (`spawn`), exec and rt_sigreturn (`areaInit`),
+signal delivery (a read), and a thread's end and its id's reuse
+(`reap`, then `spawn`).
+
+Under x86-TSO the same theorems are hal/fpu_tso.lean's.
 
 `progLax` is the same program with one change of order: the save
 after the unmask and the preemption point, the order the syscall
@@ -103,25 +140,40 @@ that ends with thread 4 in ring 3 holding thread 3's registers
 (`reg[0] = val[3] ≠ val[4]`); `lax_not_simulated`: no reading of its
 pcs that calls the compute ring 3 makes it a program of the machine
 under `Step False`, since `user_registers` would hold of that state.
-fpu.lean's `lax_breaks` is the same run on the machine.
+fpu.lean's `lax_breaks` is the same run on the machine. (`progLax`
+has no reap; its run needs none.)
 
 ## What is read, not proved
 
-That `prog`'s instructions are the instructions of
-hal/user_entry.S, hal/entry.S, hal/trap.c, hal/user.c, proc/exec.c
-and scheduler/sched.c in that order, that the masks are where the
-labels say, and that the C compiled -mgeneral-regs-only has no
-instruction touching the registers: the axiom entry of
-arch/x86_64/INVARIANTS.md ("hal/fpu.c"). A thread's end
-(`Fpu.Step.exit`), XSAVE, CR0.TS and FXSAVE's encoding are not in the
-program. The scheduler here is the idle's pick of any parked thread,
-not scheduler/loop.lean's program; the two meet by the reading that
-the switch in loop.lean's `schedule` is `park`'s switch here and
-`sched_finish`'s publication is the idle's at 11. The semantics is
-SC (model/Sem.lean); the words a CPU reads from another are `st` (by
-CAS, and the publish after the switch) and the areas, which only the
-owner, or the creator before the publish, writes: the DRF argument
-is owed with the scheduler's.
+* That the harness is the code around the four functions: that
+  hal/user_entry.S, hal/entry.S, hal/trap.c, hal/user.c, proc/exec.c,
+  hal/signal.c and scheduler/sched.c call them in this order, with
+  the masks where the labels say, and that the C compiled
+  -mgeneral-regs-only and the kernel's assembly have no instruction
+  touching the registers.
+* That `self` is the thread `this_ccb()->current` names, and the `t`
+  user_return_prepare passes: that `current` is the thread running on
+  the CPU is scheduler/loop.lean's theorem (`current_running`) of
+  its own program, not composed with this one.
+* The primitives: the hardware lines of arch/x86_64/INVARIANTS.md
+  ("hal/fpu_prims.h"), and hal/fpu_image.c (the bring-up, the bytes,
+  rt_sigreturn's image).
+* The scheduler here is the idle's pick of any parked thread, not
+  scheduler/loop.lean's program; the two meet by the reading that
+  the switch in loop.lean's `schedule` is `park`'s switch here and
+  `sched_finish`'s publication is the idle's at 11. Its words (`st`,
+  `prev`) are written by compare-and-swap and exchange, so that a
+  CPU's store buffer is empty at a switch (hal/fpu_tso.lean, "What
+  is assumed").
+
+XSAVE and the AVX state are not here. The model needs nothing new for
+them: `Val` is the whole image whatever its size, and the area's
+frame holds XSAVE's; what changes is the primitives (XSAVE64 and
+XRSTOR64 with a feature mask, XSETBV at bring-up, the reset image's
+header) and their axiom lines, and the signal frame's layout. A
+state component the kernel saves only when in use (XSAVEOPT, the
+init optimization) would make the save a function of more than
+`reg`, which is where the model would have to grow.
 -/
 
 set_option warningAsError true
@@ -167,7 +219,7 @@ def idle : Stmt :=
         (.ite (.eq (.var "old") (.lit PARKED))
           (.seq (.switch (.var "self") (.var "t"))
           (.seq (.load "p" (prevOf (.var "me")))
-                (.store (stOf (.var "p")) (.lit PARKED))))
+                (.xchg "_" (stOf (.var "p")) (.lit PARKED))))
           .skip)))
 
 /-- Ring 3: compute, then cross (masked). -/
@@ -177,28 +229,50 @@ def user : Stmt :=
   (.seq (.ghost (.store (valOf (.var "self")) (.var "v")))
         (.label "enter")))
 
-/-- fpu_user_entered: FXSAVE64 to the thread's area. -/
+/-- fpu_user_entered's body, as hal/fpu.c has it: FXSAVE64 of this
+CPU's registers into the current thread's area. The call's text names
+the primitive (hal/fpu_prims.h) whose effect on the modelled words is
+the two instructions: the registers read, the area written. `self` is
+the thread `this_ccb()->current` names (module docstring, "What is
+read"). -/
 def save : Stmt :=
-  .seq (.load "r" (regOf (.var "me")))
-       (.store (areaOf (.var "self")) (.var "r"))
+  .call "fpu_fxsave(fpu_area_of(this_ccb()->current))"
+    (.seq (.load "r" (regOf (.var "me")))
+          (.store (areaOf (.var "self")) (.var "r")))
+
+/-- fpu_area_init's body: the reset image into an area. In the program
+the area is the calling thread's own and the image any value (`v`,
+chosen before the call). -/
+def areaInit : Stmt :=
+  .call "fpu_image_reset(area)"
+    (.seq (.store (areaOf (.var "self")) (.var "v"))
+          (.ghost (.store (valOf (.var "self")) (.var "v"))))
 
 /-- exec's reset of the area (fpu_area_init), or rt_sigreturn's image
 (copy_in_fpu): the thread writes its own area in the kernel. -/
 def exec : Stmt :=
-  .seq (.choose "v" (.lit VALS))
-  (.seq (.store (areaOf (.var "self")) (.var "v"))
-        (.ghost (.store (valOf (.var "self")) (.var "v"))))
+  .seq (.choose "v" (.lit VALS)) areaInit
+
 
 /-- A switch out (a block, or the preemption at sched_irq_exit) and
 the resumption, on whichever CPU's idle claimed this thread. A fresh
 context (clone's child) takes its own name and does no kernel work. -/
 def park : Stmt :=
-  .seq (.store (prevOf (.var "me")) (.var "self"))
+  .seq (.xchg "_" (prevOf (.var "me")) (.var "self"))
   (.seq (.switch (.var "self") (.add (.var "me") (.lit 1)))
   (.seq (.ghost (.ite (.eq (.var "fresh") (.lit 1))
                    (.seq (.assign "self" (.var "u"))
                    (.seq (.assign "fresh" (.lit 0)) (.assign "op" (.lit 0)))) .skip))
         (.assign "me" .cpu)))
+
+/-- fpu_area_copy's body: one area to another. In the program the
+source is the calling thread's and the destination the thread it is
+making. -/
+def areaCopy : Stmt :=
+  .call "fpu_image_copy(dst, src)"
+    (.seq (.load "a" (areaOf (.var "self")))
+    (.seq (.store (areaOf (.var "u")) (.var "a"))
+          (.ghost (.store (valOf (.var "u")) (.var "a")))))
 
 /-- clone: a free thread gets a copy of this thread's area
 (fpu_area_copy), a context at `resume`, and is published parked. -/
@@ -207,20 +281,24 @@ def spawn (resume : Nat) : Stmt :=
   (.seq (.assign "u" (.add (.var "u") (.lit (NCPU + 1))))
   (.seq (.cas "old" (stOf (.var "u")) (.lit FREE) (.lit MAKING))
         (.ite (.eq (.var "old") (.lit FREE))
-          (.seq (.load "a" (areaOf (.var "self")))
-          (.seq (.store (areaOf (.var "u")) (.var "a"))
-          (.seq (.ghost (.store (valOf (.var "u")) (.var "a")))
+          (.seq areaCopy
           (.seq (.ghost (.assign "fresh" (.lit 1)))
           (.seq (.ctxinit (.var "u") resume)
           (.seq (.ghost (.assign "fresh" (.lit 0)))
-                (.store (stOf (.var "u")) (.lit PARKED))))))))
+                (.xchg "_" (stOf (.var "u")) (.lit PARKED))))))
           .skip)))
 
-/-- fpu_user_return: FXRSTOR64 from the area, then the return. -/
-def load : Stmt :=
-  .seq (.load "a" (areaOf (.var "self")))
-  (.seq (.store (regOf (.var "me")) (.var "a"))
-        (.label "leave"))
+/-- fpu_user_return's body: FXRSTOR64 from the thread's area into this
+CPU's registers. `t`, the C's parameter, is the current thread
+(user_return_prepare passes `this_ccb()->current`), the model's
+`self`. -/
+def restore : Stmt :=
+  .call "fpu_fxrstor(fpu_area_of(t))"
+    (.seq (.load "a" (areaOf (.var "self")))
+          (.store (regOf (.var "me")) (.var "a")))
+
+/-- fpu_user_return, then the return. -/
+def load : Stmt := .seq restore (.label "leave")
 
 /-- One pass of a worker: ring 3, the entry, the kernel, the return.
 With `lax` the save follows the unmask and the preemption point
@@ -238,10 +316,21 @@ def worker (lax : Bool) (resume : Nat) : Stmt :=
   (.seq (.label "cli")
         load)))))))
 
+/-- A thread's end: a parked thread is freed. This is the reaper's
+free of a zombie's record (threads/thread_life.lean: after the
+thread's final switch-out is published); the program does not say
+which parked thread has exited, so any may be reaped, by any context
+at the bottom of its loop. -/
+def reap : Stmt :=
+  .seq (.choose "t" (.lit NWORK))
+  (.seq (.assign "t" (.add (.var "t") (.lit (NCPU + 1))))
+        (.cas "old" (stOf (.var "t")) (.lit PARKED) (.lit FREE)))
+
 def test (lax : Bool) (resume : Nat) : Stmt :=
   .seq initCpu
        (.«while» .tt
-         (.ite (.eq (.var "self") (.add (.var "me") (.lit 1))) idle (worker lax resume)))
+         (.seq (.ite (.eq (.var "self") (.add (.var "me") (.lit 1))) idle (worker lax resume))
+               (if lax then .skip else reap)))
 
 /-- The pc after `park`'s switch, where a context resumes. Fixed by
 `prog_eq`. -/
@@ -249,14 +338,14 @@ def RESUME : Nat := 25
 
 def prog : List Instr := compile (test false RESUME) 0
 
-theorem prog_length : prog.length = 56 := by decide
+theorem prog_length : prog.length = 59 := by decide
 
 theorem prog_eq : prog =
     [
       .assign "me" .cpu,   -- 0
       .assign "self" (.add .cpu (.lit 1)),   -- 1
       .assign "fresh" (.lit 0),   -- 2
-      .br .tt 56,   -- 3
+      .br .tt 59,   -- 3
       .br (.eq (.var "self") (.add (.var "me") (.lit 1))) 14,   -- 4
       .choose "t" (.lit 4),   -- 5
       .assign "t" (.add (.var "t") (.lit 3)),   -- 6
@@ -264,7 +353,7 @@ theorem prog_eq : prog =
       .br (.eq (.var "old") (.lit 1)) 13,   -- 8
       .switch (.var "self") (.var "t"),   -- 9
       .load "p" (Ref.at "prev" (.var "me")),   -- 10
-      .store (Ref.at "st" (.var "p")) (.lit 1),   -- 11
+      .xchg "_" (Ref.at "st" (.var "p")) (.lit 1),   -- 11
       .jmp 13,   -- 12
       .jmp 55,   -- 13
       .choose "v" (.lit 4),   -- 14
@@ -276,7 +365,7 @@ theorem prog_eq : prog =
       .label "sti",   -- 20
       .choose "op" (.lit 4),   -- 21
       .br (.eq (.var "op") (.lit 2)) 32,   -- 22
-      .store (Ref.at "prev" (.var "me")) (.var "self"),   -- 23
+      .xchg "_" (Ref.at "prev" (.var "me")) (.var "self"),   -- 23
       .switch (.var "self") (.add (.var "me") (.lit 1)),   -- 24
       .br (.eq (.var "fresh") (.lit 1)) 30,   -- 25
       .assign "self" (.var "u"),   -- 26
@@ -301,14 +390,17 @@ theorem prog_eq : prog =
       .assign "fresh" (.lit 1),   -- 45
       .ctxinit (.var "u") 25,   -- 46
       .assign "fresh" (.lit 0),   -- 47
-      .store (Ref.at "st" (.var "u")) (.lit 1),   -- 48
+      .xchg "_" (Ref.at "st" (.var "u")) (.lit 1),   -- 48
       .jmp 50,   -- 49
       .jmp 51,   -- 50
       .label "cli",   -- 51
       .load "a" (Ref.at "area" (.var "self")),   -- 52
       .store (Ref.at "reg" (.var "me")) (.var "a"),   -- 53
       .label "leave",   -- 54
-      .jmp 3   -- 55
+      .choose "t" (.lit 4),   -- 55
+      .assign "t" (.add (.var "t") (.lit 3)),   -- 56
+      .cas "old" (Ref.at "st" (.var "t")) (.lit 1) (.lit 0),   -- 57
+      .jmp 3   -- 58
     ] := by
   decide
 
@@ -316,7 +408,7 @@ theorem prog_eq : prog =
 theorem prog_landmarks :
     prog[7]? = some (.cas "old" (stOf (.var "t")) (.lit PARKED) (.add (.var "me") (.lit ON))) ∧
     prog[9]? = some (.switch (.var "self") (.var "t")) ∧
-    prog[11]? = some (.store (stOf (.var "p")) (.lit PARKED)) ∧
+    prog[11]? = some (.xchg "_" (stOf (.var "p")) (.lit PARKED)) ∧
     prog[15]? = some (.store (regOf (.var "me")) (.var "v")) ∧
     prog[17]? = some (.label "enter") ∧
     prog[19]? = some (.store (areaOf (.var "self")) (.var "r")) ∧
@@ -326,10 +418,11 @@ theorem prog_landmarks :
     prog[34]? = some (.store (areaOf (.var "self")) (.var "v")) ∧
     prog[40]? = some (.cas "old" (stOf (.var "u")) (.lit FREE) (.lit MAKING)) ∧
     prog[46]? = some (.ctxinit (.var "u") RESUME) ∧
-    prog[48]? = some (.store (stOf (.var "u")) (.lit PARKED)) ∧
+    prog[48]? = some (.xchg "_" (stOf (.var "u")) (.lit PARKED)) ∧
     prog[51]? = some (.label "cli") ∧
     prog[53]? = some (.store (regOf (.var "me")) (.var "a")) ∧
-    prog[54]? = some (.label "leave") := by
+    prog[54]? = some (.label "leave") ∧
+    prog[57]? = some (.cas "old" (stOf (.var "t")) (.lit PARKED) (.lit FREE)) := by
   decide
 
 /-! ## The initial state
@@ -391,7 +484,7 @@ def idleCtx (cx : Ctxt) (c : Nat) : Prop :=
 
 /-- The per-CPU clauses. -/
 structure CpuOK (g : Store) (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 55
+  pcMax : c.pc ≤ 58
   /-- `me` is this CPU except in a just-resumed context, before 30. -/
   me : ((1 ≤ c.pc ∧ c.pc ≤ 24) ∨ 31 ≤ c.pc) → c.l "me" = c.id
   self0 : c.pc ≤ 1 → c.l "self" = 0
@@ -991,7 +1084,7 @@ theorem Inv.switchIdle (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 9) :
 /-- The publish after a worker's switch (pc 11): `prev` is parked. -/
 theorem Inv.publish (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 11) :
     Inv { s with g := s.g.set "st" ((s.cpu k).l "p") 1,
-                 cpu := upd s.cpu k { s.cpu k with pc := 11 + 1 } } := by
+                 cpu := upd s.cpu k { s.cpu k with pc := 11 + 1, l := upd (s.cpu k).l "_" (s.g "st" ((s.cpu k).l "p")) } } := by
   k_facts hp
   have hrel : releasing s.g (s.cpu k) ((s.cpu k).l "p") := Or.inr ⟨hp, rfl⟩
   have hst := h.ownS k _ (Or.inr (Or.inr hrel))
@@ -1302,7 +1395,7 @@ theorem Inv.ctxinit (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 46) :
 /-- The publish of the new thread (pc 48): parked, with its context. -/
 theorem Inv.publishU (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 48) :
     Inv { s with g := s.g.set "st" ((s.cpu k).l "u") 1,
-                 cpu := upd s.cpu k { s.cpu k with pc := 48 + 1 } } := by
+                 cpu := upd s.cpu k { s.cpu k with pc := 48 + 1, l := upd (s.cpu k).l "_" (s.g "st" ((s.cpu k).l "u")) } } := by
   k_facts hp
   have hcr : creating (s.cpu k) ((s.cpu k).l "u") := ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩
   have hst := h.crS k _ hcr
@@ -1378,8 +1471,88 @@ theorem Inv.publishU (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 48) :
       apply h.idle k; rw [hrunk]; unfold run at hc; simpa using hc
     · simp only [upd_apply, hck, ite_false] at hc ⊢; exact h.idle c hc
 
+/-- The reap (pc 57, `st[t]` was PARKED): `t` is free. -/
+theorem Inv.reap (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 57)
+    (h1 : s.g "st" ((s.cpu k).l "t") = 1) :
+    Inv { s with g := s.g.set "st" ((s.cpu k).l "t") 0,
+                 cpu := upd s.cpu k { s.cpu k with pc := 57 + 1, l := upd (s.cpu k).l "old" 1 } } := by
+  k_facts hp
+  have hnoOwn : ∀ c, ¬ owns s.g (s.cpu c) ((s.cpu k).l "t") := fun c ho => by
+    have := h.ownS c _ ho; rw [h1] at this; unfold ON at this; omega
+  have hnoCr : ∀ c, ¬ creating (s.cpu c) ((s.cpu k).l "t") := fun c hc => by
+    have := h.crS c _ hc; rw [h1] at this; unfold MAKING at this; omega
+  have hrunk : run { s.cpu k with pc := 57 + 1, l := upd (s.cpu k).l "old" 1 } = run (s.cpu k) := by
+    unfold run; simp [hp, upd_apply]
+  refine ⟨?_, h.small, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro c; by_cases hck : c = k
+    · substk hck; simp [upd_apply, h.ids]
+    · simp [upd_apply, hck, h.ids]
+  · intro c; by_cases hck : c = k
+    · substk hck; simp only [upd_same]
+      constructor <;> simp [*, upd_apply, run, isWorker, NCPU, Store.set_def] <;> (try omega)
+    · simp [upd_apply, hck]; exact (h.cpu c).set_st _ _
+  · intro c τ ho; by_cases hck : c = k
+    · substk hck; simp only [upd_same] at ho
+      rcases ho with ⟨hr, hw⟩ | ⟨_, hpc⟩ | hr
+      · rw [hrunk] at hr
+        have ho' : owns s.g (s.cpu k) τ := Or.inl ⟨hr, hw⟩
+        have hne : τ ≠ (s.cpu k).l "t" := fun e => hnoOwn k (e ▸ ho')
+        simp [Store.set_def, hne]; exact h.ownS k τ ho'
+      · simp at hpc
+      · unfold releasing at hr; simp at hr
+    · simp only [upd_apply, hck, ite_false] at ho
+      rw [owns_set_st] at ho
+      have hs := h.ownS c τ ho
+      have hne : τ ≠ (s.cpu k).l "t" := fun e => hnoOwn c (e ▸ ho)
+      simp [Store.set_def, hne]; exact hs
+  · intro c τ hτ
+    have hne : τ ≠ (s.cpu k).l "t" := fun e => by
+      subst e; simp [Store.set_def, ON] at hτ; omega
+    simp only [Store.set_def, hne, and_false, ite_false] at hτ
+    have hc := h.stO c τ hτ
+    by_cases hck : c = k
+    · substk hck; simp only [upd_same]; rw [owns_set_st]
+      rcases hc with ⟨hr, hw⟩ | ⟨_, hpc⟩ | hr
+      · exact Or.inl ⟨hrunk.trans hr, hw⟩
+      · omega
+      · unfold releasing at hr; omega
+    · simp only [upd_apply, hck, ite_false]; rw [owns_set_st]; exact hc
+  · intro c τ hc; by_cases hck : c = k
+    · substk hck; simp only [upd_same] at hc; unfold creating at hc; simp at hc
+    · simp only [upd_apply, hck, ite_false] at hc
+      have hne : τ ≠ (s.cpu k).l "t" := fun e => hnoCr c (e ▸ hc)
+      simp [Store.set_def, hne]; exact h.crS c τ hc
+  · intro c c' τ h1 h2
+    by_cases hck : c = k <;> by_cases hck' : c' = k
+    · exact hck.trans hck'.symm
+    · substk hck; simp only [upd_same] at h1; unfold creating at h1; simp at h1
+    · substk hck'; simp only [upd_same] at h2; unfold creating at h2; simp at h2
+    · simp only [upd_apply, hck, hck', ite_false] at h1 h2; exact h.crU _ _ τ h1 h2
+  · intro τ hτ
+    by_cases hτt : τ = (s.cpu k).l "t"
+    · subst hτt; simp [Store.set_def, FREE]
+    · simp [Store.set_def, hτt]; exact h.stIdle τ hτ
+  · intro τ hτ
+    have hne : τ ≠ (s.cpu k).l "t" := fun e => by
+      subst e; simp [Store.set_def, PARKED] at hτ
+    simp [Store.set_def, hne] at hτ; exact h.prep τ hτ
+  · intro c τ hc; by_cases hck : c = k
+    · substk hck; simp only [upd_same] at hc
+      rcases hc with ⟨_, hpc⟩ | hr
+      · simp at hpc
+      · unfold releasing at hr; simp at hr
+    · simp only [upd_apply, hck, ite_false] at hc
+      rw [releasing_set_st] at hc; exact h.prepO c τ hc
+  · intro c hc; by_cases hck : c = k
+    · substk hck; simp [upd_apply] at hc
+    · simp only [upd_apply, hck, ite_false] at hc ⊢; exact h.ctxU c hc
+  · intro c hc; by_cases hck : c = k
+    · substk hck; simp only [upd_same] at hc ⊢
+      rw [hrunk] at hc; exact h.idle k hc
+    · simp only [upd_apply, hck, ite_false] at hc ⊢; exact h.idle c hc
+
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 56 with hp
+  pc_cases (s.cpu k).pc : 59 with hp
   · local_case hp                                  -- 0  me = cpu
   · local_case hp                                  -- 1  self = cpu + 1
   · local_case hp                                  -- 2  fresh = 0
@@ -1453,7 +1626,12 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · local_case hp                                  -- 52 load a
   · local_case hp                                  -- 53 reg[me] = a
   · local_case hp                                  -- 54 leave
-  · local_case hp                                  -- 55 loop
+  · local_case hp                                  -- 55 choose t
+  · local_case hp                                  -- 56 t = t + NCPU + 1
+  · by_cases h1 : s.g "st" ((s.cpu k).l "t") = 1   -- 57 reap
+    · tstep hp; simp only [h1, ite_true]; exact Inv.reap k h hp h1
+    · k_facts hp; tstep hp; simp only [h1, ite_false]; finish_local hp
+  · local_case hp                                  -- 58 loop
   · step_halted prog prog_eq h (s.cpu k).pc        -- off the end
 
 /-! ## The abstraction to the machine
@@ -1579,7 +1757,7 @@ theorem Inv.held (h : Inv s) (k : Fin n) {τ : Nat} (hst : s.g "st" τ = ON + k.
     owns s.g (s.cpu k) τ := h.stO k τ hst
 
 theorem Inv.held_run (h : Inv s) (k : Fin n) {τ : Nat} (hst : s.g "st" τ = ON + k.val)
-    (hpc : 14 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 55) : τ = run (s.cpu k) := by
+    (hpc : 14 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 58) : τ = run (s.cpu k) := by
   rcases owns_pc (h.held k hst) with ⟨hr, _⟩ | hpc'
   · exact hr.symm
   · omega
@@ -1905,10 +2083,10 @@ theorem abs_claim (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 7)
 
 /-- The publish (pc 11): `prev` goes off `k`, parked. -/
 theorem abs_publish (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 11) {s' : Sys n}
-    (hs' : s' = { s with g := s.g.set "st" ((s.cpu k).l "p") 1, cpu := upd s.cpu k { s.cpu k with pc := 11 + 1 } }) :
+    (hs' : s' = { s with g := s.g.set "st" ((s.cpu k).l "p") 1, cpu := upd s.cpu k { s.cpu k with pc := 11 + 1, l := upd (s.cpu k).l "_" (s.g "st" ((s.cpu k).l "p")) } }) :
     abs s' = { abs s with phase := Fpu.upd (abs s).phase ((s.cpu k).l "p") (.kernel true none) } := by
   have hg : s'.g = s.g.set "st" ((s.cpu k).l "p") 1 := by rw [hs']
-  have hc : s'.cpu = upd s.cpu k { s.cpu k with pc := 11 + 1 } := by rw [hs']
+  have hc : s'.cpu = upd s.cpu k { s.cpu k with pc := 11 + 1, l := upd (s.cpu k).l "_" (s.g "st" ((s.cpu k).l "p")) } := by rw [hs']
   have hrel : releasing s.g (s.cpu k) ((s.cpu k).l "p") := Or.inr ⟨hp, rfl⟩
   have hst := h.ownS k _ (Or.inr (Or.inr hrel))
   have huniq : ∀ τ, s.g "st" τ = ON + k.val → τ = (s.cpu k).l "p" := fun τ hτ => by
@@ -1946,12 +2124,12 @@ theorem abs_publish (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 11) {s' : Sys n
 /-- The publish of a new thread (pc 48): `u` appears parked with a copy
 of the creator's area. -/
 theorem abs_spawn (k : Fin n) (h : Inv s) (hp : (s.cpu k).pc = 48) {s' : Sys n}
-    (hs' : s' = { s with g := s.g.set "st" ((s.cpu k).l "u") 1, cpu := upd s.cpu k { s.cpu k with pc := 48 + 1 } }) :
+    (hs' : s' = { s with g := s.g.set "st" ((s.cpu k).l "u") 1, cpu := upd s.cpu k { s.cpu k with pc := 48 + 1, l := upd (s.cpu k).l "_" (s.g "st" ((s.cpu k).l "u")) } }) :
     abs s' = { abs s with area := Fpu.upd (abs s).area ((s.cpu k).l "u") ((abs s).area (run (s.cpu k))),
                           val := Fpu.upd (abs s).val ((s.cpu k).l "u") ((abs s).area (run (s.cpu k))),
                           phase := Fpu.upd (abs s).phase ((s.cpu k).l "u") (.kernel true none) } := by
   have hg : s'.g = s.g.set "st" ((s.cpu k).l "u") 1 := by rw [hs']
-  have hc : s'.cpu = upd s.cpu k { s.cpu k with pc := 48 + 1 } := by rw [hs']
+  have hc : s'.cpu = upd s.cpu k { s.cpu k with pc := 48 + 1, l := upd (s.cpu k).l "_" (s.g "st" ((s.cpu k).l "u")) } := by rw [hs']
   obtain ⟨hw, hst, huniq⟩ := h.worker_at k ⟨by omega, by omega⟩
   have hcr : creating (s.cpu k) ((s.cpu k).l "u") := ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩
   have hstu := h.crS k _ hcr
@@ -2059,6 +2237,42 @@ theorem abs_copy (k : Fin n) (h : Inv s) (p : Nat) (hp : (s.cpu k).pc = p) (hw :
         rcases hw with hw | hw <;> subst hw <;> simp [W]
       · rw [upd_ne _ _ _ _ hck]; exact ⟨Iff.rfl, fun _ => rfl⟩
 
+/-- The reap (pc 57): a parked thread is free; the machine reads its
+area and ghost as 0 from here. -/
+theorem abs_reap (k : Fin n) (hp : (s.cpu k).pc = 57) {s' : Sys n}
+    (hs' : s' = { s with g := s.g.set "st" ((s.cpu k).l "t") 0, cpu := upd s.cpu k { s.cpu k with pc := 57 + 1, l := upd (s.cpu k).l "old" 1 } }) :
+    abs s' = { abs s with area := Fpu.upd (abs s).area ((s.cpu k).l "t") 0,
+                          val := Fpu.upd (abs s).val ((s.cpu k).l "t") 0,
+                          phase := Fpu.upd (abs s).phase ((s.cpu k).l "t") .free } := by
+  have hg : s'.g = s.g.set "st" ((s.cpu k).l "t") 0 := by rw [hs']
+  have hc : s'.cpu = upd s.cpu k { s.cpu k with pc := 57 + 1, l := upd (s.cpu k).l "old" 1 } := by rw [hs']
+  have hst' : ∀ τ, s'.g "st" τ = if τ = (s.cpu k).l "t" then FREE else s.g "st" τ := by
+    intro τ; rw [hg]; simp [Store.set_def, FREE]
+  have hf1 : freeSt (s'.g "st" ((s.cpu k).l "t")) := by rw [hst']; simp [freeSt]
+  refine st_ext (funext fun c => by show s'.g "reg" c = s.g "reg" c; rw [hg]; simp [Store.set_def])
+    (funext fun τ => ?_) (funext fun τ => ?_) (funext fun τ => ?_)
+  · show absArea s' τ = Fpu.upd (absArea s) ((s.cpu k).l "t") 0 τ
+    by_cases hτ : τ = (s.cpu k).l "t"
+    · subst hτ; rw [Fpu.upd_same, absArea_free hf1]
+    · rw [Fpu.upd_other _ _ _ _ hτ]
+      exact absArea_other τ (by rw [hst']; simp [hτ]) (by rw [hg]; simp [Store.set_def])
+  · show absPhase phaseAt s' τ = Fpu.upd (absPhase phaseAt s) ((s.cpu k).l "t") .free τ
+    by_cases hτ : τ = (s.cpu k).l "t"
+    · subst hτ; rw [Fpu.upd_same, absPhase_free phaseAt hf1]
+    · rw [Fpu.upd_other _ _ _ _ hτ]
+      refine absPhase_other phaseAt τ (by rw [hst']; simp [hτ]) (fun c hcc => ?_)
+      rw [hc]; by_cases hck : c = k
+      · substk hck; simp [upd_same, hp, phaseAt, UNSAVED, LOADED, KSAVED]
+      · rw [upd_ne _ _ _ _ hck]
+  · show absVal s' τ = Fpu.upd (absVal s) ((s.cpu k).l "t") 0 τ
+    by_cases hτ : τ = (s.cpu k).l "t"
+    · subst hτ; rw [Fpu.upd_same, absVal_free hf1]
+    · rw [Fpu.upd_other _ _ _ _ hτ]
+      refine absVal_other τ (by rw [hst']; simp [hτ]) (by rw [hg]; simp [Store.set_def]) (fun c hcc => ?_)
+      rw [hc]; by_cases hck : c = k
+      · substk hck; simp [upd_same, W, hp]
+      · rw [upd_ne _ _ _ _ hck]; exact ⟨Iff.rfl, fun _ => rfl⟩
+
 /-- The phase of `k`'s worker, at a worker pc. -/
 theorem Inv.phase_at (h : Inv s) (k : Fin n) (hpc : 14 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 54) :
     (abs s).phase (run (s.cpu k)) = phaseAt (s.cpu k).pc k.val :=
@@ -2089,7 +2303,7 @@ macro "sim_branch " hp:ident hc:ident : tactic =>
 /-- Every step of the program is a step of the machine or a stutter. -/
 theorem sim (k : Fin n) (v : Nat) (h : Inv s) :
     abs (step prog s k v) = abs s ∨ Fpu.Step False (abs s) (abs (step prog s k v)) := by
-  pc_cases (s.cpu k).pc : 56 with hp
+  pc_cases (s.cpu k).pc : 59 with hp
   · sim_local hp                                   -- 0
   · sim_local hp                                   -- 1
   · sim_local hp                                   -- 2
@@ -2230,6 +2444,12 @@ theorem sim (k : Fin n) (v : Nat) (h : Inv s) :
     refine Fpu.Step.leave _ k.val ?_
     rw [h.phase_at k ⟨by omega, by omega⟩]; simp [hp, phaseAt, UNSAVED, LOADED, KSAVED]
   · sim_local hp                                   -- 55
+  · sim_local hp                                   -- 56
+  · by_cases h1 : s.g "st" ((s.cpu k).l "t") = 1   -- 57 reap
+    · right; sim_step hp; simp only [h1, ite_true]; rw [abs_reap k hp rfl]
+      exact Fpu.Step.exit _ true none 0 0 (absPhase_parked phaseAt h1)
+    · sim_step hp; simp only [h1, ite_false]; stutter hp
+  · sim_local hp                                   -- 58
   · left                                           -- off the end
     have hnone : prog[(s.cpu k).pc]? = none := by
       rw [prog_eq]; apply List.getElem?_eq_none; simp; omega
@@ -2264,7 +2484,7 @@ theorem abs_reach (hn : n ≤ NCPU) (h : Reach prog (init0 n) s) : Inv s ∧ Fpu
 the leave to the enter, the compute's own two instructions apart) or
 loaded (54: between the load and the leave). -/
 def ring3 (pc : Nat) : Prop :=
-  pc = 3 ∨ pc = 4 ∨ pc = 14 ∨ pc = 15 ∨ pc = 17 ∨ pc = 54 ∨ pc = 55
+  pc = 3 ∨ pc = 4 ∨ pc = 14 ∨ pc = 15 ∨ pc = 17 ∨ pc = 54 ∨ (55 ≤ pc ∧ pc ≤ 58)
 
 /-- fpu.lean's `user_registers`, read off the program: a worker in
 ring 3, or loaded and about to leave, has its own registers in its
@@ -2284,8 +2504,11 @@ theorem user_registers_prog (hn : n ≤ NCPU) (h : Reach prog (init0 n) s) (c : 
     · exact Fpu.loaded_registers hR _ _ (by rw [hph, h54]; simp [phaseAt, UNSAVED, LOADED, KSAVED])
     · refine Fpu.user_registers hR _ _ ?_
       rw [hph]
-      rcases hpc with hpc | hpc | hpc | hpc | hpc | hpc | hpc <;>
-        simp [hpc, phaseAt, UNSAVED, LOADED, KSAVED] at h54 ⊢
+      unfold ring3 at hpc
+      have h1 : ¬ UNSAVED (s.cpu c).pc := by unfold UNSAVED; omega
+      have h2 : ¬ LOADED (s.cpu c).pc := by unfold LOADED; omega
+      have h3 : ¬ KSAVED (s.cpu c).pc := by unfold KSAVED; omega
+      unfold phaseAt; simp only [h1, h2, h3, ite_false]
   rw [← hv]; exact key
 
 /-- fpu.lean's `area_is_state`, read off the program: a worker in the

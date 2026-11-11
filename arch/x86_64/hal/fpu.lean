@@ -28,8 +28,9 @@ exception or a syscall); FXSAVE64 into the thread's area (`save`); a
 switch out and a switch in on any idle CPU, which is also migration
 (`switchOut`, `switchIn`); a write of the area by the thread's own
 call (`store`: exec's reset, rt_sigreturn's image); clone's copy to a
-new thread (`spawn`); the thread's end (`exit`); FXRSTOR64 from the
-area (`load`); and the crossing back (`leave`).
+new thread (`spawn`); the thread's end (`exit`: it is free, and its
+area and ghost are whatever the next use of its record finds there);
+FXRSTOR64 from the area (`load`); and the crossing back (`leave`).
 
 Two rules are in the shape of the steps, and are what the code must
 keep by masking interrupts:
@@ -56,9 +57,15 @@ its own `compute` in ring 3 and by a `store` or `spawn` naming it.
 * `area_is_state`: a thread in the kernel after its save has
   `area t = val t`: what a signal frame or clone copies from the
   area is the thread's registers.
+* `val_step`: the specification. `val` is a register file of each
+  thread's own: a step changes it only by the thread's own
+  instruction in ring 3, its own request in the kernel (exec,
+  rt_sigreturn), its making (the maker's registers) or its end.
+  With `user_registers`: at every instruction of `t` in ring 3 the
+  registers are what `t` last left there, or what it was made with.
 * `val_changes`: a step changes `val t` only when `t` is in ring 3,
-  is in the kernel after its save, or is free; with
-  `user_registers`, no thread ever sees another's registers.
+  is in the kernel after its save, is free, or ends at that step;
+  with `user_registers`, no thread ever sees another's registers.
 * `lax_breaks`: rule 1 is needed. With a switch allowed before the
   save, two threads on one CPU reach a state where one is in ring 3
   holding the other's registers. This is the bug the syscall path
@@ -139,8 +146,9 @@ inductive Step (lax : Prop) (s : St Cpu Thread Val) : St Cpu Thread Val → Prop
       (hu : s.phase u = .free) :
       Step lax s { s with area := upd s.area u (s.area t), val := upd s.val u (s.area t),
                           phase := upd s.phase u (.kernel true none) }
-  | exit (t : Thread) (b : Bool) (o : Option Cpu) (h : s.phase t = .kernel b o) :
-      Step lax s { s with phase := upd s.phase t .free }
+  | exit (t : Thread) (b : Bool) (o : Option Cpu) (a v : Val) (h : s.phase t = .kernel b o) :
+      Step lax s { s with area := upd s.area t a, val := upd s.val t v,
+                          phase := upd s.phase t .free }
   | load (t : Thread) (c : Cpu) (h : s.phase t = .kernel true (some c)) :
       Step lax s { s with reg := upd s.reg c (s.area t), phase := upd s.phase t (.loaded c) }
   | leave (t : Thread) (c : Cpu) (h : s.phase t = .loaded c) :
@@ -408,24 +416,28 @@ theorem Step.inv {s s' : St Cpu Thread Val} (I : Inv s) (st : Step False s s') :
       by_cases hwu : w = u
       · subst hwu; simp at hw
       · simp [upd_other _ _ _ _ hwu] at hw; exact I.strict w hw
-  | exit t b o h =>
+  | exit t b o a v h =>
     refine ⟨?_, ?_, ?_, ?_, one_off_cpu I t _ (by simp [Phase.cpu]), ?_⟩
     · intro u c' hu
+      show s.reg c' = upd s.val t v u
       by_cases hut : u = t
       · subst hut; simp at hu
-      · simp [upd_other _ _ _ _ hut] at hu; exact I.user u c' hu
+      · simp [upd_other _ _ _ _ hut] at hu ⊢; exact I.user u c' hu
     · intro u c' hu
+      show s.reg c' = upd s.val t v u
       by_cases hut : u = t
       · subst hut; simp at hu
-      · simp [upd_other _ _ _ _ hut] at hu; exact I.unsaved u c' hu
+      · simp [upd_other _ _ _ _ hut] at hu ⊢; exact I.unsaved u c' hu
     · intro u o' hu
+      show upd s.area t a u = upd s.val t v u
       by_cases hut : u = t
       · subst hut; simp at hu
-      · simp [upd_other _ _ _ _ hut] at hu; exact I.saved u o' hu
+      · simp [upd_other _ _ _ _ hut] at hu ⊢; exact I.saved u o' hu
     · intro u c' hu
+      show s.reg c' = upd s.val t v u
       by_cases hut : u = t
       · subst hut; simp at hu
-      · simp [upd_other _ _ _ _ hut] at hu; exact I.loaded u c' hu
+      · simp [upd_other _ _ _ _ hut] at hu ⊢; exact I.loaded u c' hu
     · intro u hu
       by_cases hut : u = t
       · subst hut; simp at hu
@@ -518,10 +530,10 @@ theorem saved_before_switch {s : St Cpu Thread Val} (h : Reach False s) (t : Thr
 
 /-- What a thread's registers logically are changes only by its own
 computing in ring 3, by a store while it is in the kernel after its
-save, or when it is made. -/
+save, when it is made, or when it ends. -/
 theorem val_changes {lax : Prop} {s s' : St Cpu Thread Val} (st : Step lax s s') (t : Thread) :
     s'.val t = s.val t ∨ (∃ c, s.phase t = .user c) ∨ (∃ o, s.phase t = .kernel true o) ∨
-      s.phase t = .free := by
+      s.phase t = .free ∨ s'.phase t = .free := by
   cases st with
   | compute u c v h =>
     by_cases htu : t = u
@@ -533,9 +545,37 @@ theorem val_changes {lax : Prop} {s s' : St Cpu Thread Val} (st : Step lax s s')
     · exact .inl (upd_other _ _ _ _ htu)
   | spawn u w o h hfree =>
     by_cases htw : t = w
-    · subst htw; exact .inr (.inr (.inr hfree))
+    · subst htw; exact .inr (.inr (.inr (.inl hfree)))
     · exact .inl (upd_other _ _ _ _ htw)
-  | enter | save | switchOut | switchIn | exit | load | leave => exact .inl rfl
+  | exit u b o a v h =>
+    by_cases htu : t = u
+    · subst htu; exact .inr (.inr (.inr (.inr (upd_same _ _ _))))
+    · exact .inl (upd_other _ _ _ _ htu)
+  | enter | save | switchOut | switchIn | load | leave => exact .inl rfl
+
+/-- The specification, whole: `val` is a register file of each
+thread's own. A step changes it in one of four ways and no other: the
+thread's own instruction in ring 3 (and `user_registers` says the
+value it then reads back is that one); its own request in the kernel
+(exec's reset, rt_sigreturn's image); its making, when it gets its
+maker's registers; its end. So at every instruction of `t` in ring 3
+the CPU's registers are what `t` last left there, or what it was
+made with, on whichever CPU and whatever ran between. -/
+theorem val_step {s s' : St Cpu Thread Val} (h : Reach False s) (st : Step False s s') :
+    s'.val = s.val ∨
+    (∃ t c v, s.phase t = .user c ∧ s'.val = upd s.val t v ∧ s'.reg c = v) ∨
+    (∃ t o v, s.phase t = .kernel true o ∧ s'.val = upd s.val t v) ∨
+    (∃ t u o, s.phase t = .kernel true o ∧ s.phase u = .free ∧ s'.val = upd s.val u (s.val t)) ∨
+    (∃ t v, s'.phase t = .free ∧ s'.val = upd s.val t v) := by
+  cases st with
+  | compute t c v ht => exact .inr (.inl ⟨t, c, v, ht, rfl, upd_same _ _ _⟩)
+  | store t o v ht => exact .inr (.inr (.inl ⟨t, o, v, ht, rfl⟩))
+  | spawn t u o ht hu =>
+    refine .inr (.inr (.inr (.inl ⟨t, u, o, ht, hu, ?_⟩)))
+    show upd s.val u (s.area t) = upd s.val u (s.val t)
+    rw [h.inv.saved t o ht]
+  | exit t b o a v ht => exact .inr (.inr (.inr (.inr ⟨t, v, upd_same _ _ _, rfl⟩)))
+  | enter | save | switchOut | switchIn | load | leave => exact .inl rfl
 
 /-! ## Rule 1 is needed
 

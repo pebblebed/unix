@@ -34,6 +34,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/ctxinit.o \
         arch/$(ARCH)/hal/user.o \
         arch/$(ARCH)/hal/fpu.o \
+        arch/$(ARCH)/hal/fpu_image.o \
         arch/$(ARCH)/hal/signal.o \
         arch/$(ARCH)/hal/user_entry.o \
         arch/$(ARCH)/hal/uaccess_site.o \
@@ -101,8 +102,8 @@ build/kernel.bin: build/kernel.elf
 
 # Generated C (and the user-access sites' assembly): prove, emit, and
 # check before compiling.
-arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/uaccess_site.S: FORCE
-	$(MAKE) -C arch/$(ARCH)/hal intr.c uaccess_site.S check
+arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S: FORCE
+	$(MAKE) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S check
 
 concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: FORCE
 	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check

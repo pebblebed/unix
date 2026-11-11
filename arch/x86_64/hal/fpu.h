@@ -1,8 +1,11 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The x87, SSE and MXCSR state of a user thread: the registers a
  * ring-3 program may use that the kernel never does (the kernel is
- * built -mgeneral-regs-only). Trusted; axiom in
- * arch/x86_64/INVARIANTS.md ("hal/fpu.c").
+ * built -mgeneral-regs-only). The four functions below the bring-up
+ * are hal/fpu.c, generated from hal/fpu_entry.lean; the bring-up, the
+ * bytes of an image and rt_sigreturn's copy are hal/fpu_image.c,
+ * trusted; the instructions are hal/fpu_prims.h
+ * (arch/x86_64/INVARIANTS.md, "hal/fpu.c").
  *
  * The rule is the simple one: a thread's state lives in the hardware
  * only while the thread is in ring 3. Every entry from ring 3 saves
@@ -16,12 +19,10 @@
  * floating-point state at all. The area is FXSAVE's 512 bytes; a
  * thread's area is a frame of its unit (threads/thread_alloc.c), so
  * XSAVE's larger image fits when AVX is enabled (it is not: CR4.OSXSAVE
- * stays clear, and an AVX instruction in ring 3 is #UD). Saving on
- * every entry is the cost of the simplicity; a lazy scheme is owed
- * (PLAN.md, item 12). The rule as a machine, with the theorem that
- * a thread in ring 3 always has its own registers and the
- * counterexample when a switch may precede the save, is
- * hal/fpu.lean. */
+ * stays clear, and an AVX instruction in ring 3 is #UD). The rule as
+ * a machine is hal/fpu.lean; that this code keeps it, that a thread
+ * in ring 3 always has its own registers, is hal/fpu_entry.lean's
+ * abs_reach and user_registers_prog, under x86-TSO hal/fpu_tso.lean's. */
 #pragma once
 #include <stdint.h>
 
