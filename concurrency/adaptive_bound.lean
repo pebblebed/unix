@@ -20,17 +20,17 @@ model/Progress.lean's form.
 
 The goal. A wake of `l` is pending (`Pend`) while a thread is enrolled
 on `l` or about to be, or has been popped and not yet woken, until a
-releaser of `l` makes the wake's compare-and-swap (pc 69); `pend_exit`
+releaser of `l` makes the wake's compare-and-swap (pc 74); `pend_exit`
 says nothing else ends it.
 
 Who is waited on. A candidate (`cand`) is a CPU in the pipeline: the
 holder of `l`, a releaser of it, a thread on its way. Each has a rank
 (`rk`): its own steps to the compare-and-swap, with every wait still
 ahead of it at its worst. A thread on its way has the holder's whole
-tenure ahead; the holder has its section, the release and the chain
-lock's queue; the releaser has the queue (`lp`: a tenure for each
-ticket ahead, as scheduler/whole_live.lean counts the run queue
-lock's) and the pop. The lock barges, so there may be several
+tenure ahead; the holder has its section, its stretch off its CPU,
+the release and the chain lock's queue; the releaser has the queue
+(`lp`: a tenure for each ticket ahead, as scheduler/whole_live.lean
+counts the run queue lock's) and the pop. The lock barges, so there may be several
 candidates at once and new ones arrive; the CPU awaited (`Aw`) is the
 one a candidate of least rank waits on: that candidate itself, or,
 while it spins for the chain lock, the holder of the ticket being
@@ -43,47 +43,63 @@ What is proved, for any number of CPUs up to the model's four threads:
 
 * `wake_bounded_from`: from any state the invariants admit (`Sound`),
   while a wake of `l` is pending the awaited CPUs take at most
-  `WAKE_MAX n S = S + 34 + n * CHAIN` steps between them.
+  `WAKE_MAX n S D = S + D + 38 + n * CHAIN` steps between them.
 * `awaited_some`: while a wake is pending some CPU is awaited; a
   spinner's ticket queue has a holder at its head (`Tickets`). The
   bound is not met by standing still.
 * `pend_exit`: a step that ends the pending wake and leaves no bad
-  pick in flight is the compare-and-swap at pc 69 by a releaser of
+  pick in flight is the compare-and-swap at pc 74 by a releaser of
   `l`.
 * `owner_held`: an owner word that is not 0 names a thread whose CPU
   holds the lock (`Held`; adaptive.lean has the converse, `holdS`).
 
-Two assumptions are in the statement.
+Three assumptions are in the statement.
 
 The pick is good (PLAN.md, DECIDED 2026-11-11). adaptive.lean's pop
-retries a `choose` until it names an enrolled thread (pcs 61 to 66),
+retries a `choose` until it names an enrolled thread (pcs 66 to 71),
 which no step count bounds. `Pend` holds only while no pick in flight
 is bad (`GoodPick`): the thread chosen is enrolled on the chooser's
 lock, every chooser's, since a releaser waits in the chain lock's
 queue behind the pops of other locks. A run in which every choice at
-pcs 61 and 64 names such a thread keeps `GoodPick`; a bad choice ends
+pcs 66 and 69 names such a thread keeps `GoodPick`; a bad choice ends
 `Pend` and the count with it. This is what
 concurrency/turnstile_step.lean proves of the real pop, which takes
 the queue's head (`fifos`).
 
-The holder's section is the client's. In the test it is one
-instruction (pc 43, adaptive.lean's `held`). The ranking gives it `S`
-steps, a parameter, and needs only that `S` is positive: the bound is
-linear in the section, and a client states its own.
+The holder's section is the client's. In the test it is one label
+(pc 43). The ranking gives it `S` steps, a parameter, and needs only
+that `S` is positive: the bound is linear in the section, and a
+client states its own.
 
-The test blocks. Until 2026-11-11 it did not: a holder was RUNNING
-whenever a spinner read its state, the spin never gave up, and this
-file proved that no reachable state had a CPU in a slow path
-(`never_blocks`), so the theorems about a pending wake were of states
-the invariants admit and the test did not reach. The test's holder
-now publishes RUNNING or RUNNABLE in its section, a spinner that
-reads RUNNABLE blocks, and adaptive_progress.lean's `blocks_reached`
-is a reached state with a thread asleep on a held lock. The bound is
-still stated of every state the invariants admit
-(`wake_bounded_from`).
+A holder off its CPU comes back. Inside its section the test's holder
+may be taken off its CPU (adaptive.lean, `offCpu`, pcs 44 to 48), and
+a thread asleep on its lock then waits for that too. The model has no
+scheduler: the exchange that makes the holder RUNNING again (pc 47)
+is a step of the holder's own CPU, and it is the awaited step while
+the holder is the candidate of least rank. The ranking charges it `D`
+steps, a second parameter, and needs only that `D` is positive, so
+the bound is `S + D` and a constant. What `D` stands for is the
+scheduler's to bound and is assumed here: a RUNNABLE thread that
+holds a lock is picked and claimed again within `D`. Nothing in the
+tree proves that yet; without lending it depends on every thread of
+higher priority than the holder, whatever the sleeper's own
+(PLAN.md, "Lending"), and with it on those above the best sleeper.
+The four instructions around that exchange (the `choose`, its test,
+the switch-out, the jump) are the test's own and are in the constant.
+
+The test blocks. Until 2026-11-11 the test's holder was RUNNING
+whenever it held a lock, no state reached from the initial one had a
+thread in a slow path, and `wake_bounded`, the bound of the test's
+states, held with nothing to count. With the holder off its CPU a
+wake is pending in states the test reaches
+(concurrency/adaptive_progress.lean, `block_reached`, `asleep_pend`).
+The theorems are still stated of every state the invariants admit
+(`wake_bounded_from`), which is the stronger form.
 
 concurrency/adaptive_sim.py checks the same ranking on random
-executions; it was tried there first.
+executions, with no steering of the spin now: it counts the threads
+that fall asleep on a held lock and the wakes, and fails on zero. It
+was tried there first.
 
 Assumptions beyond the model: adaptive.lean's (one thread per CPU,
 the two abstractions); sequential consistency. The program is free of
@@ -111,12 +127,12 @@ structure LockSame (s : Sys n) (k : Fin n) (s' : Sys n) : Prop where
     (s'.cpu k).l "b" = (s.cpu k).l "b" ∧ (s'.cpu k).l "tk" = (s.cpu k).l "tk"
   /-- A tenure stays on its side: the acquire's or the release's. -/
   side : holding (s.cpu k) → ((s'.cpu k).pc ≤ 35 ↔ (s.cpu k).pc ≤ 35)
-  ns : (s.cpu k).pc ≠ 18 ∧ (s.cpu k).pc ≠ 51 ∧ (s.cpu k).pc ≠ 27 ∧ (s.cpu k).pc ≠ 35 ∧
-    (s.cpu k).pc ≠ 74
+  ns : (s.cpu k).pc ≠ 18 ∧ (s.cpu k).pc ≠ 56 ∧ (s.cpu k).pc ≠ 27 ∧ (s.cpu k).pc ≠ 35 ∧
+    (s.cpu k).pc ≠ 79
 
 /-- A step that takes a ticket. -/
 structure LockTake (s : Sys n) (k : Fin n) (s' : Sys n) : Prop where
-  pcs : (s.cpu k).pc = 18 ∨ (s.cpu k).pc = 51
+  pcs : (s.cpu k).pc = 18 ∨ (s.cpu k).pc = 56
   nh : ¬ holding (s.cpu k)
   h' : holding (s'.cpu k)
   b : (s'.cpu k).l "b" = (s.cpu k).l "b"
@@ -127,7 +143,7 @@ structure LockTake (s : Sys n) (k : Fin n) (s' : Sys n) : Prop where
 
 /-- A step that serves the next ticket. -/
 structure LockServe (s : Sys n) (k : Fin n) (s' : Sys n) : Prop where
-  pcs : (s.cpu k).pc = 27 ∨ (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 74
+  pcs : (s.cpu k).pc = 27 ∨ (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 79
   cr : inCrit (s.cpu k)
   nh' : ¬ holding (s'.cpu k)
   own : ∀ q, s'.g "lk_owner" q =
@@ -163,7 +179,7 @@ set_option maxHeartbeats 4000000 in
 theorem lock_cases (s : Sys n) (k : Fin n) (v : Nat) :
     LockSame s k (step prog s k v) ∨ LockTake s k (step prog s k v) ∨
     LockServe s k (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 77 with hp
+  pc_cases (s.cpu k).pc : 82 with hp
   · ls_k hp   -- 0
   · ls_k hp   -- 1
   · ls_k hp   -- 2
@@ -229,16 +245,16 @@ theorem lock_cases (s : Sys n) (k : Fin n) (v : Nat) :
   · ls_k hp   -- 48
   · ls_k hp   -- 49
   · ls_k hp   -- 50
-  · right; left   -- 51
-    step_simp hp prog_eq
-    exact ⟨by omega, by simp [holding, hp], by simp [holding, upd_apply], by simp [upd_apply],
-      by simp [upd_apply], by intro q; simp [Store.set_def],
-      by intro q; simp [Store.set_def]; split <;> simp_all⟩
+  · ls_k hp   -- 51
   · ls_k hp   -- 52
   · ls_k hp   -- 53
   · ls_k hp   -- 54
   · ls_k hp   -- 55
-  · ls_k hp   -- 56
+  · right; left   -- 56
+    step_simp hp prog_eq
+    exact ⟨by omega, by simp [holding, hp], by simp [holding, upd_apply], by simp [upd_apply],
+      by simp [upd_apply], by intro q; simp [Store.set_def],
+      by intro q; simp [Store.set_def]; split <;> simp_all⟩
   · ls_k hp   -- 57
   · ls_k hp   -- 58
   · ls_k hp   -- 59
@@ -251,19 +267,24 @@ theorem lock_cases (s : Sys n) (k : Fin n) (v : Nat) :
   · ls_k hp   -- 66
   · ls_k hp   -- 67
   · ls_k hp   -- 68
-  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = 0   -- 69
-    · ls_cas hp h0
-    · ls_cas hp h0
+  · ls_k hp   -- 69
   · ls_k hp   -- 70
   · ls_k hp   -- 71
   · ls_k hp   -- 72
   · ls_k hp   -- 73
-  · right; right   -- 74
+  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = 0   -- 74
+    · ls_cas hp h0
+    · ls_cas hp h0
+  · ls_k hp   -- 75
+  · ls_k hp   -- 76
+  · ls_k hp   -- 77
+  · ls_k hp   -- 78
+  · right; right   -- 79
     step_simp hp prog_eq
     exact ⟨by omega, by simp [inCrit, hp], by simp [holding, upd_apply],
       by intro q; simp [Store.set_def]; split <;> simp_all, by intro q; simp [Store.set_def]⟩
-  · ls_k hp   -- 75
-  · ls_k hp   -- 76
+  · ls_k hp   -- 80
+  · ls_k hp   -- 81
   · left
     have hnone : prog[(s.cpu k).pc]? = none := by
       apply List.getElem?_eq_none; rw [prog_length]; omega
@@ -365,7 +386,7 @@ macro "hd_k " hp:ident : tactic => `(tactic| (
 
 set_option maxHeartbeats 4000000 in
 theorem held_step (hH : Held s) (k : Fin n) (v : Nat) : Held (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 77 with hp
+  pc_cases (s.cpu k).pc : 82 with hp
   · hd_k hp   -- 0
   · hd_k hp   -- 1
   · hd_k hp   -- 2
@@ -428,17 +449,17 @@ theorem held_step (hH : Held s) (k : Fin n) (v : Nat) : Held (step prog s k v) :
   · hd_k hp   -- 41
   · hd_k hp   -- 42
   · hd_k hp   -- 43
-  · step_simp hp prog_eq   -- 44
+  · hd_k hp   -- 44
+  · hd_k hp   -- 45
+  · hd_k hp   -- 46
+  · hd_k hp   -- 47
+  · hd_k hp   -- 48
+  · step_simp hp prog_eq   -- 49
     refine held_frame hH (fun l hl => Or.inl ?_) (fun l hl hh e => ?_)
     · by_cases e : l = (s.cpu k).l "l"
       · simp [Store.set_def, e] at hl
       · simpa [Store.set_def, e] using hl
     · simp [Store.set_def, e] at hl
-  · hd_k hp   -- 45
-  · hd_k hp   -- 46
-  · hd_k hp   -- 47
-  · hd_k hp   -- 48
-  · hd_k hp   -- 49
   · hd_k hp   -- 50
   · hd_k hp   -- 51
   · hd_k hp   -- 52
@@ -458,20 +479,25 @@ theorem held_step (hH : Held s) (k : Fin n) (v : Nat) : Held (step prog s k v) :
   · hd_k hp   -- 66
   · hd_k hp   -- 67
   · hd_k hp   -- 68
-  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = 0   -- 69
-    · step_simp hp prog_eq
-      simp only [h0, ↓reduceIte]
-      hd_fin hp
-    · step_simp hp prog_eq
-      simp only [h0, ↓reduceIte]
-      hd_fin hp
+  · hd_k hp   -- 69
   · hd_k hp   -- 70
   · hd_k hp   -- 71
   · hd_k hp   -- 72
   · hd_k hp   -- 73
-  · hd_k hp   -- 74
+  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = 0   -- 74
+    · step_simp hp prog_eq
+      simp only [h0, ↓reduceIte]
+      hd_fin hp
+    · step_simp hp prog_eq
+      simp only [h0, ↓reduceIte]
+      hd_fin hp
   · hd_k hp   -- 75
   · hd_k hp   -- 76
+  · hd_k hp   -- 77
+  · hd_k hp   -- 78
+  · hd_k hp   -- 79
+  · hd_k hp   -- 80
+  · hd_k hp   -- 81
   · step_halted prog prog_eq hH (s.cpu k).pc
 
 theorem held_init (n : Nat) : Held (init n) := by
@@ -502,7 +528,7 @@ set_option maxHeartbeats 4000000 in
 /-- A thread that is WAKING stays so until its own CPU moves it. -/
 theorem waking_step (hI : Inv s) (k : Fin n) (v : Nat) (τ : Nat) (hτ : τ ≠ (s.cpu k).id + 1)
     (h : s.g "state" τ = WAKING) : (step prog s k v).g "state" τ = WAKING := by
-  pc_cases (s.cpu k).pc : 77 with hp
+  pc_cases (s.cpu k).pc : 82 with hp
   · wk_k hp   -- 0
   · step_simp hp prog_eq   -- 1
     simp [Store.set_def, hτ]; exact h
@@ -555,12 +581,13 @@ theorem waking_step (hI : Inv s) (k : Fin n) (v : Nat) (τ : Nat) (hτ : τ ≠ 
   · have hself := (hI.cpu k).self (by omega)   -- 41
     wk_k hp
   · wk_k hp   -- 42
-  · have hself := (hI.cpu k).self (by omega)   -- 43
-    wk_k hp
+  · wk_k hp   -- 43
   · wk_k hp   -- 44
   · wk_k hp   -- 45
-  · wk_k hp   -- 46
-  · wk_k hp   -- 47
+  · have hself := (hI.cpu k).self (by omega)   -- 46
+    wk_k hp
+  · have hself := (hI.cpu k).self (by omega)   -- 47
+    wk_k hp
   · wk_k hp   -- 48
   · wk_k hp   -- 49
   · wk_k hp   -- 50
@@ -582,7 +609,12 @@ theorem waking_step (hI : Inv s) (k : Fin n) (v : Nat) (τ : Nat) (hτ : τ ≠ 
   · wk_k hp   -- 66
   · wk_k hp   -- 67
   · wk_k hp   -- 68
-  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = 0   -- 69
+  · wk_k hp   -- 69
+  · wk_k hp   -- 70
+  · wk_k hp   -- 71
+  · wk_k hp   -- 72
+  · wk_k hp   -- 73
+  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = 0   -- 74
     · step_simp hp prog_eq
       simp only [h0, ↓reduceIte, Store.set_def]
       split
@@ -591,30 +623,30 @@ theorem waking_step (hI : Inv s) (k : Fin n) (v : Nat) (τ : Nat) (hτ : τ ≠ 
     · step_simp hp prog_eq
       simp only [h0, ↓reduceIte]
       exact h
-  · wk_k hp   -- 70
-  · wk_k hp   -- 71
-  · wk_k hp   -- 72
-  · wk_k hp   -- 73
-  · wk_k hp   -- 74
   · wk_k hp   -- 75
   · wk_k hp   -- 76
+  · wk_k hp   -- 77
+  · wk_k hp   -- 78
+  · wk_k hp   -- 79
+  · wk_k hp   -- 80
+  · wk_k hp   -- 81
   · step_halted prog prog_eq h (s.cpu k).pc
 
 /-! ## Good picks
 
 adaptive.lean's pop is abstract: it retries a `choose` until the
-thread chosen is enrolled on the lock (pcs 61 to 66), and no step
+thread chosen is enrolled on the lock (pcs 66 to 71), and no step
 count bounds a retried choice. The bound is of the runs in which the
 choice is good, read off the state: a pick in flight names a thread
 enrolled on the chooser's lock. -/
 
-/-- No pick in flight is bad: at the loads of the pop (62, 65) the
-thread chosen is enrolled on the chooser's lock, and at its tests (63,
-66) the word loaded says so. -/
+/-- No pick in flight is bad: at the loads of the pop (67, 70) the
+thread chosen is enrolled on the chooser's lock, and at its tests (68,
+71) the word loaded says so. -/
 def GoodPick (s : Sys n) : Prop :=
-  ∀ c, (((s.cpu c).pc = 62 ∨ (s.cpu c).pc = 65) →
+  ∀ c, (((s.cpu c).pc = 67 ∨ (s.cpu c).pc = 70) →
           s.g "onts" ((s.cpu c).l "t") = (s.cpu c).l "l") ∧
-       (((s.cpu c).pc = 63 ∨ (s.cpu c).pc = 66) → (s.cpu c).l "m" = (s.cpu c).l "l")
+       (((s.cpu c).pc = 68 ∨ (s.cpu c).pc = 71) → (s.cpu c).l "m" = (s.cpu c).l "l")
 
 /-! ## A chain lock's tenure
 
@@ -632,10 +664,10 @@ def CHAIN : Nat := 19
 /-- Steps for a spinner whose ticket is being served to leave the
 spin. -/
 def notice (c : Cpu) : Nat :=
-  if c.pc = 19 ∨ c.pc = 52 then 2
-  else if c.pc = 20 ∨ c.pc = 53 then (if c.l "sv" = c.l "tk" then 1 else 5)
-  else if c.pc = 21 ∨ c.pc = 54 then 4
-  else if c.pc = 22 ∨ c.pc = 55 then 3
+  if c.pc = 19 ∨ c.pc = 57 then 2
+  else if c.pc = 20 ∨ c.pc = 58 then (if c.l "sv" = c.l "tk" then 1 else 5)
+  else if c.pc = 21 ∨ c.pc = 59 then 4
+  else if c.pc = 22 ∨ c.pc = 60 then 3
   else (if c.l "sv" = c.l "tk" then 2 else 6)
 
 /-- Steps left in the chain lock's section, the serve included. -/
@@ -645,17 +677,17 @@ def rkSec (c : Cpu) : Nat :=
   else if c.pc = 26 then (if c.l "old" = 0 then 2 else 6)
   else if c.pc = 27 then 1
   else if c.pc ≤ 35 then 36 - c.pc
-  else if c.pc = 57 then 13
-  else if c.pc = 58 then 12
-  else if c.pc = 59 then 6
-  else if c.pc = 60 then 5
-  else if c.pc = 61 then 11
-  else if c.pc = 62 then 10
-  else if c.pc = 63 then 9
-  else if c.pc = 64 then 12
-  else if c.pc = 65 then 11
-  else if c.pc = 66 then 10
-  else 75 - c.pc
+  else if c.pc = 62 then 13
+  else if c.pc = 63 then 12
+  else if c.pc = 64 then 6
+  else if c.pc = 65 then 5
+  else if c.pc = 66 then 11
+  else if c.pc = 67 then 10
+  else if c.pc = 68 then 9
+  else if c.pc = 69 then 12
+  else if c.pc = 70 then 11
+  else if c.pc = 71 then 10
+  else 80 - c.pc
 
 /-- The section's length by side: the acquire's, the release's. -/
 def SEC (c : Cpu) : Nat := if c.pc ≤ 35 then 8 else 13
@@ -668,7 +700,7 @@ theorem notice_le (c : Cpu) : notice c ≤ 6 ∧ 0 < notice c := by
 
 theorem rkSec_bd {c : Cpu} (h : inCrit c) : 0 < rkSec c ∧ rkSec c ≤ 13 := by
   unfold inCrit at h
-  pc_cases c.pc : 24 .. 75 with hp <;>
+  pc_cases c.pc : 24 .. 80 with hp <;>
     first | omega | (simp [rkSec, hp] <;> (try split) <;> omega)
 
 theorem SEC_le (c : Cpu) : SEC c ≤ 13 := by unfold SEC; split <;> omega
@@ -700,11 +732,11 @@ set_option maxHeartbeats 4000000 in
 every step short of the serve, its pick being good. -/
 theorem rkOwner_dec (hg : GoodPick s) (k : Fin n) (v : Nat) (hh : holding (s.cpu k))
     (hsv : s.g "lk_owner" ((s.cpu k).l "b") = (s.cpu k).l "tk")
-    (hns : (s.cpu k).pc ≠ 27 ∧ (s.cpu k).pc ≠ 35 ∧ (s.cpu k).pc ≠ 74) :
+    (hns : (s.cpu k).pc ≠ 27 ∧ (s.cpu k).pc ≠ 35 ∧ (s.cpu k).pc ≠ 79) :
     rkOwner ((step prog s k v).cpu k) < rkOwner (s.cpu k) := by
   have hm := (hg k).2
   unfold holding at hh
-  pc_cases (s.cpu k).pc : 19 .. 75 with hp
+  pc_cases (s.cpu k).pc : 19 .. 80 with hp
   · omega
   · rk_k hp   -- 19
   · rk_k hp   -- 20
@@ -743,33 +775,38 @@ theorem rkOwner_dec (hg : GoodPick s) (k : Fin n) (v : Nat) (hh : holding (s.cpu
   · omega   -- 49
   · omega   -- 50
   · omega   -- 51
-  · rk_k hp   -- 52
-  · rk_k hp   -- 53
-  · rk_k hp   -- 54
-  · rk_k hp   -- 55
-  · step_simp hp prog_eq   -- 56
-    by_cases hx : (s.cpu k).l "sv" = (s.cpu k).l "tk" <;>
-      simp [rkOwner, inCrit, notice, SEC, hp, upd_apply, hx]
+  · omega   -- 52
+  · omega   -- 53
+  · omega   -- 54
+  · omega   -- 55
+  · omega   -- 56
   · rk_k hp   -- 57
   · rk_k hp   -- 58
   · rk_k hp   -- 59
   · rk_k hp   -- 60
-  · rk_k hp   -- 61
+  · step_simp hp prog_eq   -- 61
+    by_cases hx : (s.cpu k).l "sv" = (s.cpu k).l "tk" <;>
+      simp [rkOwner, inCrit, notice, SEC, hp, upd_apply, hx]
   · rk_k hp   -- 62
-  · have hml := hm (Or.inl hp)   -- 63
-    step_simp hp prog_eq
-    simp [rkOwner, inCrit, rkSec, hp, upd_apply, hml]
+  · rk_k hp   -- 63
   · rk_k hp   -- 64
   · rk_k hp   -- 65
   · rk_k hp   -- 66
   · rk_k hp   -- 67
-  · rk_k hp   -- 68
+  · have hml := hm (Or.inl hp)   -- 68
+    step_simp hp prog_eq
+    simp [rkOwner, inCrit, rkSec, hp, upd_apply, hml]
   · rk_k hp   -- 69
   · rk_k hp   -- 70
   · rk_k hp   -- 71
   · rk_k hp   -- 72
   · rk_k hp   -- 73
-  · omega   -- 74
+  · rk_k hp   -- 74
+  · rk_k hp   -- 75
+  · rk_k hp   -- 76
+  · rk_k hp   -- 77
+  · rk_k hp   -- 78
+  · omega   -- 79
   · omega
 
 /-! ## The wait for a chain lock -/
@@ -971,10 +1008,10 @@ theorem lp_other (hI : Inv s) (hg : GoodPick s) (c k : Fin n) (hkc : k ≠ c) (v
 
 /-- A releaser of `l` has popped a thread and stands at the wake's
 compare-and-swap. -/
-def popped (s : Sys n) (l : Nat) : Prop := ∃ c, (s.cpu c).pc = 69 ∧ (s.cpu c).l "l" = l
+def popped (s : Sys n) (l : Nat) : Prop := ∃ c, (s.cpu c).pc = 74 ∧ (s.cpu c).l "l" = l
 /-- A wake of `l` was just made: its waker is one step past the
 compare-and-swap. -/
-def woke (s : Sys n) (l : Nat) : Prop := ∃ c, (s.cpu c).pc = 70 ∧ (s.cpu c).l "l" = l
+def woke (s : Sys n) (l : Nat) : Prop := ∃ c, (s.cpu c).pc = 75 ∧ (s.cpu c).l "l" = l
 
 /-- A wake of lock `l` is pending: a thread is enrolled on `l` or
 about to be, or popped and not yet woken; no pick in flight is bad;
@@ -993,63 +1030,68 @@ def cand (g : Store) (l : Nat) (c : Cpu) : Prop := c.l "l" = l ∧ (holds c ∨ 
 /-- The bound: a wake owed on `n` CPUs, in steps of the CPUs waited
 on, with `S` the holder's section. A thread on its way to the lock,
 the holder's section and release, the chain lock's queue, the pop. -/
-def WAKE_MAX (n S : Nat) : Nat := S + 34 + n * CHAIN
+def WAKE_MAX (n S D : Nat) : Nat := S + D + 38 + n * CHAIN
 
 /-- A candidate's rank: its own steps to the wake's compare-and-swap,
 each wait ahead of it at its worst, and the wait it is in. -/
-def rk (S : Nat) (s : Sys n) (c : Cpu) : Nat :=
-  if c.pc = 69 then 1
-  else if c.pc = 68 then 2
-  else if c.pc = 67 then 3
-  else if c.pc = 63 then 4
-  else if c.pc = 66 then 5
-  else if c.pc = 65 then 6
-  else if c.pc = 64 then 7
-  else if c.pc = 62 then 5
-  else if c.pc = 61 then 6
-  else if c.pc = 58 then 7
-  else if c.pc = 57 then 8
-  else if 52 ≤ c.pc ∧ c.pc ≤ 56 then 8 + lp s c
-  else if 49 ≤ c.pc ∧ c.pc ≤ 51 then 66 - c.pc + n * CHAIN
-  else if c.pc = 46 then 18 + n * CHAIN
-  else if c.pc = 45 then 19 + n * CHAIN
-  else if c.pc = 44 then 20 + n * CHAIN
-  else if c.pc = 43 then S + 20 + n * CHAIN
-  else if c.pc = 10 then S + 21 + n * CHAIN
-  else if c.pc = 9 then S + 22 + n * CHAIN
-  else if 26 ≤ c.pc ∧ c.pc ≤ 29 then S + 50 - c.pc + n * CHAIN
-  else if c.pc = 8 then S + 25 + n * CHAIN
-  else if c.pc = 7 then S + 26 + n * CHAIN
-  else if c.pc = 42 then S + 27 + n * CHAIN
-  else if c.pc = 41 then S + 28 + n * CHAIN
-  else if c.pc = 37 then (if c.l "st2" = 0 then S + 33 + n * CHAIN else S + 29 + n * CHAIN)
-  else if c.pc = 40 then (if c.l "st2" = 0 then S + 34 + n * CHAIN else S + 30 + n * CHAIN)
-  else if c.pc = 39 then S + 31 + n * CHAIN
-  else if c.pc = 38 then S + 32 + n * CHAIN
-  else S + 30 + n * CHAIN
+def rk (S D : Nat) (s : Sys n) (c : Cpu) : Nat :=
+  if c.pc = 74 then 1
+  else if c.pc = 73 then 2
+  else if c.pc = 72 then 3
+  else if c.pc = 68 then 4
+  else if c.pc = 71 then 5
+  else if c.pc = 70 then 6
+  else if c.pc = 69 then 7
+  else if c.pc = 67 then 5
+  else if c.pc = 66 then 6
+  else if c.pc = 63 then 7
+  else if c.pc = 62 then 8
+  else if 57 ≤ c.pc ∧ c.pc ≤ 61 then 8 + lp s c
+  else if 54 ≤ c.pc ∧ c.pc ≤ 56 then 71 - c.pc + n * CHAIN
+  else if c.pc = 51 then 18 + n * CHAIN
+  else if c.pc = 50 then 19 + n * CHAIN
+  else if c.pc = 49 then 20 + n * CHAIN
+  else if c.pc = 48 then 21 + n * CHAIN
+  else if c.pc = 47 then D + 21 + n * CHAIN
+  else if c.pc = 46 then D + 22 + n * CHAIN
+  else if c.pc = 45 then D + 23 + n * CHAIN
+  else if c.pc = 44 then D + 24 + n * CHAIN
+  else if c.pc = 43 then S + D + 24 + n * CHAIN
+  else if c.pc = 10 then S + D + 25 + n * CHAIN
+  else if c.pc = 9 then S + D + 26 + n * CHAIN
+  else if 26 ≤ c.pc ∧ c.pc ≤ 29 then S + D + 54 - c.pc + n * CHAIN
+  else if c.pc = 8 then S + D + 29 + n * CHAIN
+  else if c.pc = 7 then S + D + 30 + n * CHAIN
+  else if c.pc = 42 then S + D + 31 + n * CHAIN
+  else if c.pc = 41 then S + D + 32 + n * CHAIN
+  else if c.pc = 37 then (if c.l "st2" = 0 then S + D + 37 + n * CHAIN else S + D + 33 + n * CHAIN)
+  else if c.pc = 40 then (if c.l "st2" = 0 then S + D + 38 + n * CHAIN else S + D + 34 + n * CHAIN)
+  else if c.pc = 39 then S + D + 35 + n * CHAIN
+  else if c.pc = 38 then S + D + 36 + n * CHAIN
+  else S + D + 34 + n * CHAIN
 
 /-- A candidate's rank is positive and within the bound. -/
-theorem rk_bd (S : Nat) (s : Sys n) {l : Nat} {c : Cpu} (h : cand s.g l c) :
-    0 < rk S s c ∧ rk S s c ≤ WAKE_MAX n S := by
+theorem rk_bd (S D : Nat) (s : Sys n) {l : Nat} {c : Cpu} (h : cand s.g l c) :
+    0 < rk S D s c ∧ rk S D s c ≤ WAKE_MAX n S D := by
   have hlp := lp_le s c
   obtain ⟨-, h⟩ := h
   unfold holds rel com at h
   unfold WAKE_MAX
-  pc_cases c.pc : 77 with hp <;>
+  pc_cases c.pc : 82 with hp <;>
     first
     | omega
     | (simp [rk, hp] <;> omega)
     | (simp [rk, hp]; split <;> omega)
 
 /-- A holder's rank. -/
-theorem rk_holds (S : Nat) (s : Sys n) {c : Cpu} (h : holds c) :
-    rk S s c ≤ S + 24 + n * CHAIN := by
+theorem rk_holds (S D : Nat) (s : Sys n) {c : Cpu} (h : holds c) :
+    rk S D s c ≤ S + D + 28 + n * CHAIN := by
   unfold holds at h
-  pc_cases c.pc : 77 with hp <;> first | omega | (simp [rk, hp] <;> omega)
+  pc_cases c.pc : 82 with hp <;> first | omega | (simp [rk, hp] <;> omega)
 
 /-- Only a spinner's rank reads memory. -/
-theorem rk_out (S : Nat) (s s' : Sys n) {c : Cpu} (h : ¬ (52 ≤ c.pc ∧ c.pc ≤ 56)) :
-    rk S s' c = rk S s c := by
+theorem rk_out (S D : Nat) (s s' : Sys n) {c : Cpu} (h : ¬ (57 ≤ c.pc ∧ c.pc ≤ 61)) :
+    rk S D s' c = rk S D s c := by
   unfold rk; simp only [h, ↓reduceIte]
 
 /-- A candidate that waits for a chain lock is a releaser in its
@@ -1057,7 +1099,7 @@ spin. -/
 theorem cand_spin (hI : Inv s) {l : Nat} {c : Fin n} (hc : cand s.g l (s.cpu c))
     (hh : holding (s.cpu c))
     (hu : s.g "lk_owner" ((s.cpu c).l "b") ≠ (s.cpu c).l "tk") :
-    52 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 56 := by
+    57 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 61 := by
   have hcr : ¬ inCrit (s.cpu c) := fun h => hu ((hI.lkCpu c).2.2 h).symm
   obtain ⟨-, h⟩ := hc
   unfold holding at hh
@@ -1073,7 +1115,7 @@ theorem owes_flag (hI : Inv s) {l : Nat} (hl : 1 ≤ l) (ho : owes s l) : s.g "w
     rw [hlc] at this; exact this
 
 /-- A releaser that reads the count as zero owes no wake. -/
-theorem cnt_zero_owes (hI : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 58)
+theorem cnt_zero_owes (hI : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 63)
     (hcnt : (s.cpu k).l "cnt" = 0) : ¬ owes s ((s.cpu k).l "l") := by
   have hkc : inCrit (s.cpu k) := by unfold inCrit; omega
   have hl := (hI.cpu k).lRange (by omega)
@@ -1090,8 +1132,8 @@ theorem cnt_zero_owes (hI : Inv s) (k : Fin n) (hp : (s.cpu k).pc = 58)
   · have : c' = k := hI.sameLock c' k (by unfold ent at hc'; unfold inCrit; omega) hkc hlc
     subst this; unfold ent at hc'; omega
 
-/-- The compare-and-swap at pc 69 is the wake. -/
-theorem woke_after (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 69) :
+/-- The compare-and-swap at pc 74 is the wake. -/
+theorem woke_after (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 74) :
     woke (step prog s k v) ((s.cpu k).l "l") := by
   refine ⟨k, ?_, ?_⟩
   · step_simp hp prog_eq; simp
@@ -1120,14 +1162,14 @@ set_option maxHeartbeats 4000000 in
 /-- A candidate that waits on nobody lowers the least rank by its
 step: it is a candidate still at a lower rank, or it found the lock
 held and the holder is one. -/
-theorem own_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k : Fin n) (v : Nat)
-    (hl1 : 1 ≤ l) (hg : GoodPick s) (ho : owes s l ∨ popped s l) (h69 : (s.cpu k).pc ≠ 69)
+theorem own_step {S D : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) (hD : 0 < D) {l : Nat} (k : Fin n) (v : Nat)
+    (hl1 : 1 ≤ l) (hg : GoodPick s) (ho : owes s l ∨ popped s l) (hwk : (s.cpu k).pc ≠ 74)
     (hc : cand s.g l (s.cpu k))
     (hsv : holding (s.cpu k) → s.g "lk_owner" ((s.cpu k).l "b") = (s.cpu k).l "tk") :
     ∃ c', cand (step prog s k v).g l ((step prog s k v).cpu c') ∧
-      rk S (step prog s k v) ((step prog s k v).cpu c') < rk S s (s.cpu k) := by
+      rk S D (step prog s k v) ((step prog s k v).cpu c') < rk S D s (s.cpu k) := by
   obtain ⟨hl, hrole⟩ := hc
-  pc_cases (s.cpu k).pc : 77 with hp
+  pc_cases (s.cpu k).pc : 82 with hp
   · oc_no hp   -- 0
   · oc_no hp   -- 1
   · oc_no hp   -- 2
@@ -1147,7 +1189,7 @@ theorem own_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k 
       refine ⟨c2, ?_, ?_⟩
       · rw [step_cpu_other prog s k c2 v hne]; exact ⟨hcl2.trans hl, Or.inl hc2⟩
       · rw [step_cpu_other prog s k c2 v hne]
-        refine Nat.lt_of_le_of_lt (rk_holds S _ hc2) ?_
+        refine Nat.lt_of_le_of_lt (rk_holds S D _ hc2) ?_
         simp [rk, hp]
   · oc_k hp   -- 9
   · oc_k hp   -- 10
@@ -1190,10 +1232,14 @@ theorem own_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k 
   · have hself := (hI.cpu k).self (by omega)   -- 41
     oc_k hp
   · oc_k hp   -- 42
-  · have hself := (hI.cpu k).self (by omega)   -- 43
-    oc_k hp
+  · oc_k hp   -- 43
   · oc_k hp   -- 44
-  · by_cases hw : s.g "waiters" ((s.cpu k).l "l") = 0   -- 45
+  · oc_k hp   -- 45
+  · oc_k hp   -- 46
+  · oc_k hp   -- 47
+  · oc_k hp   -- 48
+  · oc_k hp   -- 49
+  · by_cases hw : s.g "waiters" ((s.cpu k).l "l") = 0   -- 50
     · -- the flag reads 0: nothing is owed, so a thread was popped
       have hno : ¬ owes s l := fun ho => by
         have := owes_flag hI hl1 ho; rw [← hl] at this; omega
@@ -1207,35 +1253,35 @@ theorem own_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k 
       rw [hl] at hw
       step_simp hp prog_eq
       refine ⟨k, ?_, ?_⟩ <;> simp [cand, rel, rk, CHAIN, hp, upd_apply, hl, hw]
-  · oc_k hp   -- 46
-  · oc_no hp   -- 47
-  · oc_no hp   -- 48
-  · oc_k hp   -- 49
-  · oc_k hp   -- 50
-  · have hw := lp_le (step prog s k v) ((step prog s k v).cpu k)   -- 51
-    have hpc : ((step prog s k v).cpu k).pc = 52 := by step_simp hp prog_eq; simp
+  · oc_k hp   -- 51
+  · oc_no hp   -- 52
+  · oc_no hp   -- 53
+  · oc_k hp   -- 54
+  · oc_k hp   -- 55
+  · have hw := lp_le (step prog s k v) ((step prog s k v).cpu k)   -- 56
+    have hpc : ((step prog s k v).cpu k).pc = 57 := by step_simp hp prog_eq; simp
     have hl' : ((step prog s k v).cpu k).l "l" = l := by
       step_simp hp prog_eq; simp [upd_apply, hl]
     refine ⟨k, ⟨hl', Or.inr (Or.inl (by unfold rel; omega))⟩, ?_⟩
-    have e1 : rk S (step prog s k v) ((step prog s k v).cpu k) =
+    have e1 : rk S D (step prog s k v) ((step prog s k v).cpu k) =
         8 + lp (step prog s k v) ((step prog s k v).cpu k) := by simp [rk, hpc]
-    have e2 : rk S s (s.cpu k) = 15 + n * CHAIN := by simp [rk, hp]
+    have e2 : rk S D s (s.cpu k) = 15 + n * CHAIN := by simp [rk, hp]
     omega
-  · have hs := hsv (by simp [holding, hp])   -- 52
+  · have hs := hsv (by simp [holding, hp])   -- 57
     oc_k hp
-  · have hs := hsv (by simp [holding, hp])   -- 53
+  · have hs := hsv (by simp [holding, hp])   -- 58
     oc_k hp
-  · have hs := hsv (by simp [holding, hp])   -- 54
+  · have hs := hsv (by simp [holding, hp])   -- 59
     oc_k hp
-  · have hs := hsv (by simp [holding, hp])   -- 55
+  · have hs := hsv (by simp [holding, hp])   -- 60
     oc_k hp
-  · have hs := hsv (by simp [holding, hp])   -- 56
+  · have hs := hsv (by simp [holding, hp])   -- 61
     clear hI hH hg ho hsv
     step_simp hp prog_eq
     by_cases hx : (s.cpu k).l "sv" = (s.cpu k).l "tk" <;> refine ⟨k, ?_, ?_⟩ <;>
       simp [cand, rel, rk, lp, notice, hp, upd_apply, hl, hs, hx]
-  · oc_k hp   -- 57
-  · by_cases hcnt : (s.cpu k).l "cnt" = 0   -- 58
+  · oc_k hp   -- 62
+  · by_cases hcnt : (s.cpu k).l "cnt" = 0   -- 63
     · -- a count of zero with a wake pending: neither owed nor popped
       exfalso
       rcases ho with ho | ⟨c2, hp2, hl2⟩
@@ -1246,35 +1292,35 @@ theorem own_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k 
     · clear hI hH hg ho hsv
       step_simp hp prog_eq
       refine ⟨k, ?_, ?_⟩ <;> simp [cand, rel, rk, CHAIN, hp, upd_apply, hl, hcnt]
-  · oc_no hp   -- 59
-  · oc_no hp   -- 60
-  · oc_k hp   -- 61
-  · oc_k hp   -- 62
-  · have hml := (hg k).2 (Or.inl hp)   -- 63
+  · oc_no hp   -- 64
+  · oc_no hp   -- 65
+  · oc_k hp   -- 66
+  · oc_k hp   -- 67
+  · have hml := (hg k).2 (Or.inl hp)   -- 68
     clear hI hH hg ho hsv
     step_simp hp prog_eq
     refine ⟨k, ?_, ?_⟩ <;> simp [cand, rel, rk, CHAIN, hp, upd_apply, hl, hml]
-  · oc_k hp   -- 64
-  · oc_k hp   -- 65
-  · oc_k hp   -- 66
-  · oc_k hp   -- 67
-  · oc_k hp   -- 68
-  · exact absurd hp h69   -- 69: the wake
-  · oc_no hp   -- 70
-  · oc_no hp   -- 71
-  · oc_no hp   -- 72
-  · oc_no hp   -- 73
-  · oc_no hp   -- 74
+  · oc_k hp   -- 69
+  · oc_k hp   -- 70
+  · oc_k hp   -- 71
+  · oc_k hp   -- 72
+  · oc_k hp   -- 73
+  · exact absurd hp hwk   -- 74: the wake
   · oc_no hp   -- 75
   · oc_no hp   -- 76
+  · oc_no hp   -- 77
+  · oc_no hp   -- 78
+  · oc_no hp   -- 79
+  · oc_no hp   -- 80
+  · oc_no hp   -- 81
   · exfalso; have := (hI.cpu k).pcMax; omega
 
 /-! ## A spinner's own steps -/
 
-theorem rk_spin (S : Nat) (s : Sys n) {c : Cpu} (h : 52 ≤ c.pc ∧ c.pc ≤ 56) :
-    rk S s c = 8 + lp s c := by
+theorem rk_spin (S D : Nat) (s : Sys n) {c : Cpu} (h : 57 ≤ c.pc ∧ c.pc ≤ 61) :
+    rk S D s c = 8 + lp s c := by
   obtain ⟨h1, h2⟩ := h
-  pc_cases c.pc : 52 .. 57 with hp <;> first | omega | simp [rk, hp]
+  pc_cases c.pc : 57 .. 62 with hp <;> first | omega | simp [rk, hp]
 
 /-- A CPU's own tenure costs its own wait nothing. -/
 theorem wait_upd {k : Fin n} {c' : Cpu} {g' : Store}
@@ -1295,35 +1341,35 @@ set_option hygiene false in
 macro "sp_k " hp:ident : tactic => `(tactic| (
   step_simp $hp prog_eq
   refine ⟨by simp [upd_apply, hl], by simp [rel], ?_⟩
-  rw [rk_spin S _ (by simp), rk_spin S s (by omega)]
+  rw [rk_spin S D _ (by simp), rk_spin S D s (by omega)]
   unfold lp
   simp only [upd_same, upd_apply, String.reduceEq, ↓reduceIte, hu]
   exact congrArg (fun x => 8 + (6 + x)) (wait_upd rfl (by simp [upd_apply]) (by simp [upd_apply]))))
 
 /-- A releaser spinning behind an earlier ticket stays a candidate at
 the same rank: its steps there are not the awaited ones. -/
-theorem spin_step {S : Nat} (hI : Inv s) {l : Nat} (k : Fin n) (v : Nat)
-    (hpc : 52 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 56)
+theorem spin_step {S D : Nat} (hI : Inv s) {l : Nat} (k : Fin n) (v : Nat)
+    (hpc : 57 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 61)
     (hu : s.g "lk_owner" ((s.cpu k).l "b") ≠ (s.cpu k).l "tk") (hl : (s.cpu k).l "l" = l) :
     ((step prog s k v).cpu k).l "l" = l ∧ rel ((step prog s k v).cpu k) ∧
-    rk S (step prog s k v) ((step prog s k v).cpu k) = rk S s (s.cpu k) := by
+    rk S D (step prog s k v) ((step prog s k v).cpu k) = rk S D s (s.cpu k) := by
   have hfr := (hI.lkCpu k).2.1
   have hho := (hI.lkCpu k).1 (by unfold holding; omega)
-  pc_cases (s.cpu k).pc : 52 .. 57 with hp
+  pc_cases (s.cpu k).pc : 57 .. 62 with hp
   · omega
-  · sp_k hp   -- 52
-  · have hne : (s.cpu k).l "sv" ≠ (s.cpu k).l "tk" := by   -- 53
+  · sp_k hp   -- 57
+  · have hne : (s.cpu k).l "sv" ≠ (s.cpu k).l "tk" := by   -- 58
       have := hfr (by unfold freshSv; omega); omega
     step_simp hp prog_eq
     simp only [bne_iff_ne, ne_eq, hne, not_false_eq_true, ↓reduceIte]
     refine ⟨by simp [hl], by simp [rel], ?_⟩
-    rw [rk_spin S _ (by simp), rk_spin S s (by omega)]
+    rw [rk_spin S D _ (by simp), rk_spin S D s (by omega)]
     unfold lp
     simp only [upd_same, ↓reduceIte, hu]
     exact congrArg (fun x => 8 + (6 + x)) (wait_upd rfl rfl rfl)
-  · sp_k hp   -- 54
-  · sp_k hp   -- 55
-  · sp_k hp   -- 56
+  · sp_k hp   -- 59
+  · sp_k hp   -- 60
+  · sp_k hp   -- 61
   · omega
 
 /-! ## Every candidate, every step -/
@@ -1338,23 +1384,23 @@ def aw (s : Sys n) (c k : Fin n) : Prop :=
 
 /-- No step leaves a candidate without one at its rank or below, and a
 step of the CPU it waits on leaves one strictly below. -/
-theorem cand_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k : Fin n)
+theorem cand_step {S D : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) (hD : 0 < D) {l : Nat} (k : Fin n)
     (v : Nat) (hP : Pend s l) (hP' : Pend (step prog s k v) l) (c : Fin n)
     (hc : cand s.g l (s.cpu c)) :
     ∃ c', cand (step prog s k v).g l ((step prog s k v).cpu c') ∧
-      rk S (step prog s k v) ((step prog s k v).cpu c') ≤ rk S s (s.cpu c) ∧
-      (aw s c k → rk S (step prog s k v) ((step prog s k v).cpu c') < rk S s (s.cpu c)) := by
+      rk S D (step prog s k v) ((step prog s k v).cpu c') ≤ rk S D s (s.cpu c) ∧
+      (aw s c k → rk S D (step prog s k v) ((step prog s k v).cpu c') < rk S D s (s.cpu c)) := by
   by_cases hkc : k = c
   · subst hkc
     by_cases hu : holding (s.cpu k) ∧ s.g "lk_owner" ((s.cpu k).l "b") ≠ (s.cpu k).l "tk"
-    · obtain ⟨h1, h1', h2⟩ := spin_step (S := S) hI k v (cand_spin hI hc hu.1 hu.2) hu.2 hc.1
+    · obtain ⟨h1, h1', h2⟩ := spin_step (S := S) (D := D) hI k v (cand_spin hI hc hu.1 hu.2) hu.2 hc.1
       refine ⟨k, ⟨h1, Or.inr (Or.inl h1')⟩, Nat.le_of_eq h2, fun ha => ?_⟩
       unfold aw at ha
       simp only [hu, ne_eq, not_false_eq_true, and_self, ↓reduceIte] at ha
       exact absurd ha.2.2.symm hu.2
-    · have h69 : (s.cpu k).pc ≠ 69 := fun hp =>
+    · have hwk : (s.cpu k).pc ≠ 74 := fun hp =>
         hP'.fresh (hc.1 ▸ woke_after k v hp)
-      obtain ⟨c', h1, h2⟩ := own_step hI hH hS k v hP.lock hP.good hP.owed h69 hc
+      obtain ⟨c', h1, h2⟩ := own_step hI hH hS hD k v hP.lock hP.good hP.owed hwk hc
         (fun hh => Classical.byContradiction fun hne => hu ⟨hh, hne⟩)
       exact ⟨c', h1, Nat.le_of_lt h2, fun _ => h2⟩
   · have e := step_cpu_other prog s k c v (Ne.symm hkc)
@@ -1376,10 +1422,10 @@ theorem cand_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k
         · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨h1, h2, waking_step hI k v _ hid h3⟩)))
     refine ⟨c, hc', ?_⟩
     rw [e]
-    by_cases hsp : 52 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 56
+    by_cases hsp : 57 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 61
     · have hh : holding (s.cpu c) := by unfold holding; omega
       obtain ⟨hle, hlt⟩ := lp_other hI hP.good c k hkc v hh
-      rw [rk_spin S _ hsp, rk_spin S s hsp]
+      rw [rk_spin S D _ hsp, rk_spin S D s hsp]
       refine ⟨by omega, fun ha => ?_⟩
       unfold aw at ha
       split at ha
@@ -1388,7 +1434,7 @@ theorem cand_step {S : Nat} (hI : Inv s) (hH : Held s) (hS : 0 < S) {l : Nat} (k
         have := hlt hu.2 a1 a2 a3
         omega
       · exact absurd ha hkc
-    · rw [rk_out S s _ hsp]
+    · rw [rk_out S D s _ hsp]
       refine ⟨Nat.le_refl _, fun ha => ?_⟩
       unfold aw at ha
       split at ha
@@ -1432,70 +1478,71 @@ theorem cand_exists (hs : Sound s) {l : Nat} (hP : Pend s l) : ∃ c, cand s.g l
 
 /-- The ranking of the wake of `l`: some candidate's rank is within
 `m`. -/
-def Meas (S l : Nat) (s : Sys n) (m : Nat) : Prop :=
-  ∃ c, cand s.g l (s.cpu c) ∧ rk S s (s.cpu c) ≤ m
+def Meas (S D l : Nat) (s : Sys n) (m : Nat) : Prop :=
+  ∃ c, cand s.g l (s.cpu c) ∧ rk S D s (s.cpu c) ≤ m
 
 /-- The CPUs awaited for the wake of `l`: whom a candidate of least
 rank waits on. -/
-def Aw (S l : Nat) (s : Sys n) (k : Fin n) : Prop :=
+def Aw (S D l : Nat) (s : Sys n) (k : Fin n) : Prop :=
   ∃ c, cand s.g l (s.cpu c) ∧
-    (∀ c', cand s.g l (s.cpu c') → rk S s (s.cpu c) ≤ rk S s (s.cpu c')) ∧ aw s c k
+    (∀ c', cand s.g l (s.cpu c') → rk S D s (s.cpu c) ≤ rk S D s (s.cpu c')) ∧ aw s c k
 
-theorem ranked {S : Nat} {s0 : Sys n} (h0 : Sound s0) (hS : 0 < S) (l : Nat) :
-    Ranked prog s0 (fun s => Pend s l) (Aw S l) (Meas S l) where
+theorem ranked {S D : Nat} {s0 : Sys n} (h0 : Sound s0) (hS : 0 < S) (hD : 0 < D) (l : Nat) :
+    Ranked prog s0 (fun s => Pend s l) (Aw S D l) (Meas S D l) where
   pos := by
     intro s m _ _ hm
     obtain ⟨c, hc, hle⟩ := hm
-    exact Nat.lt_of_lt_of_le (rk_bd S s hc).1 hle
+    exact Nat.lt_of_lt_of_le (rk_bd S D s hc).1 hle
   step := by
     intro s m k v hr hP hm hP'
     obtain ⟨c, hc, hle⟩ := hm
     have hs := sound_reach h0 hr
-    by_cases ha : Aw S l s k
+    by_cases ha : Aw S D l s k
     · obtain ⟨c0, hc0, hmin, haw⟩ := ha
-      obtain ⟨c', h1, -, h3⟩ := cand_step hs.inv hs.held hS k v hP hP' c0 hc0
+      obtain ⟨c', h1, -, h3⟩ := cand_step hs.inv hs.held hS hD k v hP hP' c0 hc0
       have := h3 haw
       have := hmin c hc
       exact ⟨_, ⟨c', h1, Nat.le_refl _⟩, by omega, fun _ => by omega⟩
-    · obtain ⟨c', h1, h2, -⟩ := cand_step hs.inv hs.held hS k v hP hP' c hc
+    · obtain ⟨c', h1, h2, -⟩ := cand_step hs.inv hs.held hS hD k v hP hP' c hc
       exact ⟨_, ⟨c', h1, Nat.le_refl _⟩, by omega, fun h => absurd h ha⟩
 
 /-! ## The theorems -/
 
 /-- **A wake owed is made within a bound.** From any state the
 invariants admit, while a wake of lock `l` is pending the CPUs awaited
-for it take at most `WAKE_MAX n S` steps between them: a thread on
+for it take at most `WAKE_MAX n S D` steps between them: a thread on
 its way to the lock, the holder through its section and its release,
 the holders of the chain lock's tickets ahead of the releaser, and
 the releaser through its pop. `S` is the holder's section, the
-client's; the test's is one label. -/
-theorem wake_bounded_from {S : Nat} {s0 s : Sys n} (h0 : Sound s0) (hS : 0 < S) (l : Nat)
+client's (the test's is one label), and `D` its stretch off its CPU,
+which the scheduler is assumed to end. -/
+theorem wake_bounded_from {S D : Nat} {s0 s : Sys n} (h0 : Sound s0) (hS : 0 < S) (hD : 0 < D) (l : Nat)
     {σ : Trace n} {c : Nat} (hr : Reach prog s0 s)
-    (ha : Awaited prog (fun s => Pend s l) (Aw S l) s σ c) : c ≤ WAKE_MAX n S := by
+    (ha : Awaited prog (fun s => Pend s l) (Aw S D l) s σ c) : c ≤ WAKE_MAX n S D := by
   by_cases hP : Pend s l
   · obtain ⟨c0, hc0⟩ := cand_exists (sound_reach h0 hr) hP
-    exact (ranked h0 hS l).bound hr ⟨c0, hc0, (rk_bd S s hc0).2⟩ ha
+    exact (ranked h0 hS hD l).bound hr ⟨c0, hc0, (rk_bd S D s hc0).2⟩ ha
   · have := ha.zero_of_done hP; omega
 
 /-- The same of the states adaptive.lean's test reaches. -/
-theorem wake_bounded {S : Nat} (hn : n ≤ NTHREADS) (hS : 0 < S) (l : Nat) {s : Sys n}
+theorem wake_bounded {S D : Nat} (hn : n ≤ NTHREADS) (hS : 0 < S) (hD : 0 < D) (l : Nat) {s : Sys n}
     {σ : Trace n} {c : Nat} (hr : Reach prog (init n) s)
-    (ha : Awaited prog (fun s => Pend s l) (Aw S l) s σ c) : c ≤ WAKE_MAX n S :=
-  wake_bounded_from (sound_init hn) hS l hr ha
+    (ha : Awaited prog (fun s => Pend s l) (Aw S D l) s σ c) : c ≤ WAKE_MAX n S D :=
+  wake_bounded_from (sound_init hn) hS hD l hr ha
 
-theorem least_cand (S l : Nat) (s : Sys n) (h : ∃ c, cand s.g l (s.cpu c)) :
+theorem least_cand (S D l : Nat) (s : Sys n) (h : ∃ c, cand s.g l (s.cpu c)) :
     ∃ c, cand s.g l (s.cpu c) ∧
-      ∀ c', cand s.g l (s.cpu c') → rk S s (s.cpu c) ≤ rk S s (s.cpu c') := by
-  have key : ∀ m, ∀ c, cand s.g l (s.cpu c) → rk S s (s.cpu c) = m →
+      ∀ c', cand s.g l (s.cpu c') → rk S D s (s.cpu c) ≤ rk S D s (s.cpu c') := by
+  have key : ∀ m, ∀ c, cand s.g l (s.cpu c) → rk S D s (s.cpu c) = m →
       ∃ c0, cand s.g l (s.cpu c0) ∧
-        ∀ c', cand s.g l (s.cpu c') → rk S s (s.cpu c0) ≤ rk S s (s.cpu c') := by
+        ∀ c', cand s.g l (s.cpu c') → rk S D s (s.cpu c0) ≤ rk S D s (s.cpu c') := by
     intro m
     induction m using Nat.strongRecOn with
     | _ m ih =>
       intro c hc hm
-      by_cases hmin : ∀ c', cand s.g l (s.cpu c') → rk S s (s.cpu c) ≤ rk S s (s.cpu c')
+      by_cases hmin : ∀ c', cand s.g l (s.cpu c') → rk S D s (s.cpu c) ≤ rk S D s (s.cpu c')
       · exact ⟨c, hc, hmin⟩
-      · have : ∃ c', cand s.g l (s.cpu c') ∧ rk S s (s.cpu c') < rk S s (s.cpu c) :=
+      · have : ∃ c', cand s.g l (s.cpu c') ∧ rk S D s (s.cpu c') < rk S D s (s.cpu c) :=
           Classical.byContradiction fun hne => hmin fun c' hc' =>
             Nat.le_of_not_lt fun h => hne ⟨c', hc', h⟩
         obtain ⟨c', hc', hlt⟩ := this
@@ -1507,8 +1554,8 @@ theorem least_cand (S l : Nat) (s : Sys n) (h : ∃ c, cand s.g l (s.cpu c)) :
 are the ones counted: a candidate of least rank, or the holder of the
 chain lock's ticket it spins behind, who exists (`Tickets`). The bound
 is not met by everyone standing still. -/
-theorem awaited_some {S : Nat} (hs : Sound s) {l : Nat} (hP : Pend s l) : ∃ k, Aw S l s k := by
-  obtain ⟨c, hc, hmin⟩ := least_cand S l s (cand_exists hs hP)
+theorem awaited_some {S D : Nat} (hs : Sound s) {l : Nat} (hP : Pend s l) : ∃ k, Aw S D l s k := by
+  obtain ⟨c, hc, hmin⟩ := least_cand S D l s (cand_exists hs hP)
   by_cases hu : holding (s.cpu c) ∧ s.g "lk_owner" ((s.cpu c).l "b") ≠ (s.cpu c).l "tk"
   · obtain ⟨hlo, hhi⟩ := (hs.inv.lkCpu c).1 hu.1
     obtain ⟨k, hk, hb, ht⟩ := hs.tick ((s.cpu c).l "b") (s.g "lk_owner" ((s.cpu c).l "b"))
@@ -1559,7 +1606,7 @@ set_option maxHeartbeats 4000000 in
 /-- A wake owed stays owed until a thread is popped for it. -/
 theorem owes_fwd (hI : Inv s) {l : Nat} (hl : 1 ≤ l) (k : Fin n) (v : Nat) (ho : owes s l) :
     owes (step prog s k v) l ∨ popped (step prog s k v) l := by
-  pc_cases (s.cpu k).pc : 77 with hp
+  pc_cases (s.cpu k).pc : 82 with hp
   · of_k hp   -- 0
   · of_k hp   -- 1
   · of_k hp   -- 2
@@ -1641,7 +1688,12 @@ theorem owes_fwd (hI : Inv s) {l : Nat} (hl : 1 ≤ l) (k : Fin n) (v : Nat) (ho
   · of_k hp   -- 65
   · of_k hp   -- 66
   · of_k hp   -- 67
-  · have hfound := (hI.cpu k).found (by omega)   -- 68: the pop
+  · of_k hp   -- 68
+  · of_k hp   -- 69
+  · of_k hp   -- 70
+  · of_k hp   -- 71
+  · of_k hp   -- 72
+  · have hfound := (hI.cpu k).found (by omega)   -- 73: the pop
     by_cases e : (s.cpu k).l "l" = l
     · refine Or.inr ⟨k, ?_, ?_⟩
       · step_simp hp prog_eq; simp
@@ -1651,22 +1703,22 @@ theorem owes_fwd (hI : Inv s) {l : Nat} (hl : 1 ≤ l) (k : Fin n) (v : Nat) (ho
       by_cases e2 : τ = (s.cpu k).l "t"
       · rw [e2, hfound] at h; exact absurd h e
       · simpa [Store.set_def, e2] using h
-  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = 0 <;>   -- 69
+  · by_cases h0 : s.g "state" ((s.cpu k).l "t") = 0 <;>   -- 74
     · step_simp hp prog_eq
       simp only [h0, ↓reduceIte]
       of_fin hp
-  · of_k hp   -- 70
-  · of_k hp   -- 71
-  · of_k hp   -- 72
-  · of_k hp   -- 73
-  · of_k hp   -- 74
   · of_k hp   -- 75
   · of_k hp   -- 76
+  · of_k hp   -- 77
+  · of_k hp   -- 78
+  · of_k hp   -- 79
+  · of_k hp   -- 80
+  · of_k hp   -- 81
   · have hh : owes s l ∨ popped s l := Or.inl ho
     step_halted prog prog_eq hh (s.cpu k).pc
 
 set_option hygiene false in
-macro "t70_k " hp:ident : tactic => `(tactic| (
+macro "tw_k " hp:ident : tactic => `(tactic| (
   revert h
   step_simp $hp prog_eq
   first
@@ -1674,87 +1726,92 @@ macro "t70_k " hp:ident : tactic => `(tactic| (
   | (split <;> simp)))
 
 set_option maxHeartbeats 4000000 in
-/-- Pc 70 is entered from the wake's compare-and-swap alone. -/
-theorem to70 (k : Fin n) (v : Nat) (h : ((step prog s k v).cpu k).pc = 70) :
-    (s.cpu k).pc = 69 ∧ ((step prog s k v).cpu k).l "l" = (s.cpu k).l "l" := by
-  pc_cases (s.cpu k).pc : 77 with hp
-  · t70_k hp   -- 0
-  · t70_k hp   -- 1
-  · t70_k hp   -- 2
-  · t70_k hp   -- 3
-  · t70_k hp   -- 4
-  · t70_k hp   -- 5
-  · t70_k hp   -- 6
-  · t70_k hp   -- 7
-  · t70_k hp   -- 8
-  · t70_k hp   -- 9
-  · t70_k hp   -- 10
-  · t70_k hp   -- 11
-  · t70_k hp   -- 12
-  · t70_k hp   -- 13
-  · t70_k hp   -- 14
-  · t70_k hp   -- 15
-  · t70_k hp   -- 16
-  · t70_k hp   -- 17
-  · t70_k hp   -- 18
-  · t70_k hp   -- 19
-  · t70_k hp   -- 20
-  · t70_k hp   -- 21
-  · t70_k hp   -- 22
-  · t70_k hp   -- 23
-  · t70_k hp   -- 24
-  · t70_k hp   -- 25
-  · t70_k hp   -- 26
-  · t70_k hp   -- 27
-  · t70_k hp   -- 28
-  · t70_k hp   -- 29
-  · t70_k hp   -- 30
-  · t70_k hp   -- 31
-  · t70_k hp   -- 32
-  · t70_k hp   -- 33
-  · t70_k hp   -- 34
-  · t70_k hp   -- 35
-  · t70_k hp   -- 36
-  · t70_k hp   -- 37
-  · t70_k hp   -- 38
-  · t70_k hp   -- 39
-  · t70_k hp   -- 40
-  · t70_k hp   -- 41
-  · t70_k hp   -- 42
-  · t70_k hp   -- 43
-  · t70_k hp   -- 44
-  · t70_k hp   -- 45
-  · t70_k hp   -- 46
-  · t70_k hp   -- 47
-  · t70_k hp   -- 48
-  · t70_k hp   -- 49
-  · t70_k hp   -- 50
-  · t70_k hp   -- 51
-  · t70_k hp   -- 52
-  · t70_k hp   -- 53
-  · t70_k hp   -- 54
-  · t70_k hp   -- 55
-  · t70_k hp   -- 56
-  · t70_k hp   -- 57
-  · t70_k hp   -- 58
-  · t70_k hp   -- 59
-  · t70_k hp   -- 60
-  · t70_k hp   -- 61
-  · t70_k hp   -- 62
-  · t70_k hp   -- 63
-  · t70_k hp   -- 64
-  · t70_k hp   -- 65
-  · t70_k hp   -- 66
-  · t70_k hp   -- 67
-  · t70_k hp   -- 68
-  · t70_k hp   -- 69
-  · t70_k hp   -- 70
-  · t70_k hp   -- 71
-  · t70_k hp   -- 72
-  · t70_k hp   -- 73
-  · t70_k hp   -- 74
-  · t70_k hp   -- 75
-  · t70_k hp   -- 76
+/-- Pc 75 is entered from the wake's compare-and-swap alone. -/
+theorem to_woke (k : Fin n) (v : Nat) (h : ((step prog s k v).cpu k).pc = 75) :
+    (s.cpu k).pc = 74 ∧ ((step prog s k v).cpu k).l "l" = (s.cpu k).l "l" := by
+  pc_cases (s.cpu k).pc : 82 with hp
+  · tw_k hp   -- 0
+  · tw_k hp   -- 1
+  · tw_k hp   -- 2
+  · tw_k hp   -- 3
+  · tw_k hp   -- 4
+  · tw_k hp   -- 5
+  · tw_k hp   -- 6
+  · tw_k hp   -- 7
+  · tw_k hp   -- 8
+  · tw_k hp   -- 9
+  · tw_k hp   -- 10
+  · tw_k hp   -- 11
+  · tw_k hp   -- 12
+  · tw_k hp   -- 13
+  · tw_k hp   -- 14
+  · tw_k hp   -- 15
+  · tw_k hp   -- 16
+  · tw_k hp   -- 17
+  · tw_k hp   -- 18
+  · tw_k hp   -- 19
+  · tw_k hp   -- 20
+  · tw_k hp   -- 21
+  · tw_k hp   -- 22
+  · tw_k hp   -- 23
+  · tw_k hp   -- 24
+  · tw_k hp   -- 25
+  · tw_k hp   -- 26
+  · tw_k hp   -- 27
+  · tw_k hp   -- 28
+  · tw_k hp   -- 29
+  · tw_k hp   -- 30
+  · tw_k hp   -- 31
+  · tw_k hp   -- 32
+  · tw_k hp   -- 33
+  · tw_k hp   -- 34
+  · tw_k hp   -- 35
+  · tw_k hp   -- 36
+  · tw_k hp   -- 37
+  · tw_k hp   -- 38
+  · tw_k hp   -- 39
+  · tw_k hp   -- 40
+  · tw_k hp   -- 41
+  · tw_k hp   -- 42
+  · tw_k hp   -- 43
+  · tw_k hp   -- 44
+  · tw_k hp   -- 45
+  · tw_k hp   -- 46
+  · tw_k hp   -- 47
+  · tw_k hp   -- 48
+  · tw_k hp   -- 49
+  · tw_k hp   -- 50
+  · tw_k hp   -- 51
+  · tw_k hp   -- 52
+  · tw_k hp   -- 53
+  · tw_k hp   -- 54
+  · tw_k hp   -- 55
+  · tw_k hp   -- 56
+  · tw_k hp   -- 57
+  · tw_k hp   -- 58
+  · tw_k hp   -- 59
+  · tw_k hp   -- 60
+  · tw_k hp   -- 61
+  · tw_k hp   -- 62
+  · tw_k hp   -- 63
+  · tw_k hp   -- 64
+  · tw_k hp   -- 65
+  · tw_k hp   -- 66
+  · tw_k hp   -- 67
+  · tw_k hp   -- 68
+  · tw_k hp   -- 69
+  · tw_k hp   -- 70
+  · tw_k hp   -- 71
+  · tw_k hp   -- 72
+  · tw_k hp   -- 73
+  · tw_k hp   -- 74
+  · tw_k hp   -- 75
+  · tw_k hp   -- 76
+  · tw_k hp   -- 77
+  · tw_k hp   -- 78
+  · tw_k hp   -- 79
+  · tw_k hp   -- 80
+  · tw_k hp   -- 81
   · have hnone : prog[(s.cpu k).pc]? = none := by
       apply List.getElem?_eq_none; rw [prog_length]; omega
     have e : step prog s k v = s := by simp only [step, hnone]
@@ -1762,18 +1819,18 @@ theorem to70 (k : Fin n) (v : Nat) (h : ((step prog s k v).cpu k).pc = 70) :
 
 /-- **The wait ends by the wake.** A step that ends a pending wake of
 `l` and leaves no bad pick in flight is the wake's compare-and-swap
-(pc 69) by a releaser of `l`; adaptive_step.lean's
+(pc 74) by a releaser of `l`; adaptive_step.lean's
 `wake_finds_blocked` says it finds its thread BLOCKED. -/
 theorem pend_exit (hs : Sound s) {l : Nat} (hP : Pend s l) (k : Fin n) (v : Nat)
     (hg : GoodPick (step prog s k v)) (hn : ¬ Pend (step prog s k v) l) :
-    (s.cpu k).pc = 69 ∧ (s.cpu k).l "l" = l := by
+    (s.cpu k).pc = 74 ∧ (s.cpu k).l "l" = l := by
   have hother : ∀ c, c ≠ k → (step prog s k v).cpu c = s.cpu c :=
     fun c hc => step_cpu_other prog s k c v hc
   by_cases hw : woke (step prog s k v) l
   · obtain ⟨c, hpc, hlc⟩ := hw
     by_cases hck : c = k
     · subst hck
-      obtain ⟨h1, h2⟩ := to70 c v hpc
+      obtain ⟨h1, h2⟩ := to_woke c v hpc
       exact ⟨h1, h2 ▸ hlc⟩
     · rw [hother c hck] at hpc hlc
       exact absurd ⟨c, hpc, hlc⟩ hP.fresh
@@ -1798,8 +1855,6 @@ theorem owner_held (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (l : Nat)
 reaches. -/
 theorem tickets_held (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Tickets s :=
   (sound_reach (sound_init hn) h).tick
-
-/-! No `sorry` beneath the theorems. -/
 
 /-- info: 'Concurrency.Adaptive.wake_bounded_from' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms wake_bounded_from

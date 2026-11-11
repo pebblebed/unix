@@ -16,16 +16,21 @@
 #     and after any step some candidate's rank is at or below each
 #     candidate's before, strictly below for a step of the CPU that
 #     candidate waits on (`cand_step`);
-#   - `Pend` ends only by the wake's compare-and-swap (pc 69) of a
+#   - `Pend` ends only by the wake's compare-and-swap (pc 74) of a
 #     releaser of l, or by a bad pick (`pend_exit`).
 # Random interleavings of 1 to 4 CPUs, a CPU now and then stalled for
-# hundreds of steps. A holder publishes RUNNING or RUNNABLE in its
-# section (adaptive.lean, `held`), so a spinner sometimes reads a
-# holder off its CPU, gives up the spin and blocks: the slow paths
-# are reached with nothing steered (until 2026-11-11 the test never
-# blocked and the read was overwritten here). One thing is steered: a
-# pick names an enrolled thread except one time in thirty, so the
-# exit by a bad pick is exercised too. From the
+# hundreds of steps. Nothing steers the spin. In adaptive.lean's test a
+# holder may be taken off its CPU inside its section (`offCpu`, pcs 44
+# to 48: its state word reads RUNNABLE at pc 47), a spinner that reads
+# that gives up and blocks, and the release wakes it. The run counts
+# the threads that fall asleep on a held lock (and how many of those
+# with the holder off its CPU), the sleepers that run again and the
+# wakes, and fails if any count is zero: before the test had `offCpu`
+# no thread ever blocked, and the spin was made to give up by
+# overwriting the local `st`. A holder at pc 47 is stalled half the
+# time, since that stretch is what a sleeper waits for (the rank
+# charges it AWAY). A pick names an enrolled thread except one time in
+# thirty, so the exit by a bad pick is exercised too. From the
 # repository root:
 #   python3 concurrency/adaptive_sim.py [runs]
 import os, re, random, sys
@@ -67,7 +72,7 @@ def load_prog():
 
 PROG = load_prog()
 N = len(PROG)
-assert N == 77, N
+assert N == 82, N
 
 def ev(c, e):
     h = e[0]
@@ -126,21 +131,21 @@ def exec1(s, k, v):
 
 def L_(c, x): return c['l'].get(x, 0)
 
-BLOCKED, RUNNING, WAKING = 0, 1, 3
+BLOCKED, RUNNING, RUNNABLE, WAKING = 0, 1, 2, 3
 NLOCKS = 3
 
 # adaptive.lean's roles
-def holding(c): return 19 <= c['pc'] <= 27 or 31 <= c['pc'] <= 35 or 52 <= c['pc'] <= 74
-def in_crit(c): return 24 <= c['pc'] <= 27 or 31 <= c['pc'] <= 35 or 57 <= c['pc'] <= 74
+def holding(c): return 19 <= c['pc'] <= 27 or 31 <= c['pc'] <= 35 or 57 <= c['pc'] <= 79
+def in_crit(c): return 24 <= c['pc'] <= 27 or 31 <= c['pc'] <= 35 or 62 <= c['pc'] <= 79
 def holds(c):
     pc = c['pc']
     return (pc == 9 and L_(c, 'old') == 0) or pc == 10 or (pc == 26 and L_(c, 'old') == 0) or \
-        27 <= pc <= 29 or pc == 43 or pc == 44
+        27 <= pc <= 29 or 43 <= pc <= 49
 # adaptive_live.lean's pipeline
 def ent(c): return (c['pc'] == 26 and L_(c, 'old') != 0) or c['pc'] == 31
 def rel(c):
     pc = c['pc']
-    return pc == 45 or (pc == 46 and L_(c, 'w') != 0) or 49 <= pc <= 58 or 61 <= pc <= 69
+    return pc == 50 or (pc == 51 and L_(c, 'w') != 0) or 54 <= pc <= 63 or 66 <= pc <= 74
 def com(g, c):
     pc = c['pc']
     return pc in (7, 8, 41, 42) or (36 <= pc <= 40 and gget(g, ('state', c['id'] + 1)) == WAKING)
@@ -154,25 +159,26 @@ def good(s):
     chooser's lock."""
     for c in s['cpu']:
         pc = c['pc']
-        if pc in (62, 65) and gget(s['g'], ('onts', L_(c, 't'))) != L_(c, 'l'): return False
-        if pc in (63, 66) and L_(c, 'm') != L_(c, 'l'): return False
+        if pc in (67, 70) and gget(s['g'], ('onts', L_(c, 't'))) != L_(c, 'l'): return False
+        if pc in (68, 71) and L_(c, 'm') != L_(c, 'l'): return False
     return True
-def popped(s, l): return any(c['pc'] == 69 and L_(c, 'l') == l for c in s['cpu'])
-def woke(s, l): return any(c['pc'] == 70 and L_(c, 'l') == l for c in s['cpu'])
+def popped(s, l): return any(c['pc'] == 74 and L_(c, 'l') == l for c in s['cpu'])
+def woke(s, l): return any(c['pc'] == 75 and L_(c, 'l') == l for c in s['cpu'])
 def pend(s, n, l):
     return good(s) and (owes(s, n, l) or popped(s, l)) and not woke(s, l)
 
-SECT = 1          # the client's section, in its holder's steps: the test's is one instruction
+SECT = 1          # the client's section, in its holder's steps: the test's is one label
+AWAY = 1          # a holder's stretch off its CPU: in the model, the one step that puts it back
 CH = 19           # a chain lock's tenure, at most: the spin's exit and the longer section
 
 def notice(c):
     """Steps for a spinner whose ticket is being served to leave the spin."""
     pc = c['pc']; hit = L_(c, 'sv') == L_(c, 'tk')
-    if pc in (19, 52): return 2
-    if pc in (20, 53): return 1 if hit else 5
-    if pc in (21, 54): return 4
-    if pc in (22, 55): return 3
-    return 2 if hit else 6      # 23, 56
+    if pc in (19, 57): return 2
+    if pc in (20, 58): return 1 if hit else 5
+    if pc in (21, 59): return 4
+    if pc in (22, 60): return 3
+    return 2 if hit else 6      # 23, 61
 def rk_sec(c):
     """Steps left in the chain lock's section, the serve included."""
     pc = c['pc']
@@ -181,8 +187,8 @@ def rk_sec(c):
     if pc == 26: return 2 if L_(c, 'old') == 0 else 6
     if pc == 27: return 1
     if 31 <= pc <= 35: return 36 - pc
-    return {57: 13, 58: 12, 59: 6, 60: 5, 61: 11, 62: 10, 63: 9, 64: 12, 65: 11, 66: 10,
-            67: 8, 68: 7, 69: 6, 70: 5, 71: 4, 72: 3, 73: 2, 74: 1}[pc]
+    return {62: 13, 63: 12, 64: 6, 65: 5, 66: 11, 67: 10, 68: 9, 69: 12, 70: 11, 71: 10,
+            72: 8, 73: 7, 74: 6, 75: 5, 76: 4, 77: 3, 78: 2, 79: 1}[pc]
 def sec(c): return 8 if c['pc'] <= 35 else 13
 def rk_owner(c): return rk_sec(c) if in_crit(c) else notice(c) + sec(c)
 def cost_ahead(o, b, tk, c):
@@ -195,7 +201,7 @@ def wait(s, c):
 def served(s, c): return gget(s['g'], ('lk_owner', L_(c, 'b'))) == L_(c, 'tk')
 
 def R_REL(n): return 19 + n * CH
-def H_MAX(n): return 5 + SECT + R_REL(n)
+def H_MAX(n): return 9 + SECT + AWAY + R_REL(n)
 def WAKE_MAX(n): return 10 + H_MAX(n)
 
 def cand(s, c, l):
@@ -204,18 +210,24 @@ def rk(s, n, c):
     """A candidate's rank: its own steps to the wake, each wait ahead
     of it at its worst, and the wait it is in."""
     pc = c['pc']
-    if 61 <= pc <= 69: return {61: 6, 62: 5, 63: 4, 64: 7, 65: 6, 66: 5, 67: 3, 68: 2, 69: 1}[pc]
-    if pc == 58: return 7
-    if pc == 57: return 8
-    if 52 <= pc <= 56: return 8 + (notice(c) if served(s, c) else 6 + wait(s, c))
-    if 49 <= pc <= 51: return (52 - pc) + 14 + n * CH
-    if pc == 46: return 4 + 14 + n * CH
-    if pc == 45: return R_REL(n)
-    if pc == 44: return 1 + R_REL(n)
-    if pc == 43: return SECT + 1 + R_REL(n)
-    if pc == 10: return 1 + SECT + 1 + R_REL(n)
-    if pc == 9: return 2 + SECT + 1 + R_REL(n)
-    if pc in (26, 27, 28, 29): return (30 - pc) + SECT + 1 + R_REL(n)
+    if 66 <= pc <= 74: return {66: 6, 67: 5, 68: 4, 69: 7, 70: 6, 71: 5, 72: 3, 73: 2, 74: 1}[pc]
+    if pc == 63: return 7
+    if pc == 62: return 8
+    if 57 <= pc <= 61: return 8 + (notice(c) if served(s, c) else 6 + wait(s, c))
+    if 54 <= pc <= 56: return (57 - pc) + 14 + n * CH
+    if pc == 51: return 4 + 14 + n * CH
+    if pc == 50: return R_REL(n)
+    if pc == 49: return 1 + R_REL(n)
+    if pc == 48: return 2 + R_REL(n)
+    if pc == 47: return AWAY + 2 + R_REL(n)
+    if pc == 46: return AWAY + 3 + R_REL(n)
+    if pc == 45: return AWAY + 4 + R_REL(n)
+    if pc == 44: return AWAY + 5 + R_REL(n)
+    hold = SECT + AWAY + 5 + R_REL(n)             # at the label
+    if pc == 43: return hold
+    if pc == 10: return 1 + hold
+    if pc == 9: return 2 + hold
+    if pc in (26, 27, 28, 29): return (30 - pc) + hold
     h = H_MAX(n)
     if pc == 8: return 1 + h
     if pc == 7: return 2 + h
@@ -276,7 +288,7 @@ def live_after(s, n, k, pck, lk_, before, stats):
     for l, info in before.items():
         if not pend(s, n, l):
             if good(s):
-                if not (pck == 69 and lk_ == l):
+                if not (pck == 74 and lk_ == l):
                     raise Bad(f'exit: lock {l} left pend by a step of {k} at {pck}')
                 stats['wakes'] += 1
             else:
@@ -289,7 +301,7 @@ def live_after(s, n, k, pck, lk_, before, stats):
                           f'step of {k} at {pck} leaves least {least}')
 
 def pick(s, n, k, rnd):
-    """A value for a `choose` at pcs 61 and 64: a thread enrolled on
+    """A value for a `choose` at pcs 66 and 69: a thread enrolled on
     the chooser's lock, except now and then."""
     c = s['cpu'][k]
     enr = [t for t in range(1, n + 1) if gget(s['g'], ('onts', t)) == L_(c, 'l')]
@@ -311,16 +323,26 @@ def one_run(seed, n, steps, stats):
             stall[k] = rnd.randrange(50, 600)
         elif (holding(c) or holds(c) or rel(c)) and rnd.random() < 0.03:
             stall[k] = rnd.randrange(5, 80)       # in a section, or between the clear and the wake
+        elif pc == 47 and rnd.random() < 0.5:
+            stall[k] = rnd.randrange(5, 200)      # off its CPU, the lock still its own
         if stall[k]:
             continue
         try:
             ins = PROG[pc]
             v = rnd.randrange(0, 1 << 20)
             if ins[0] == '.choose':
-                v = pick(s, n, k, rnd) if pc in (61, 64) else v % ev(c, ins[2])
+                v = pick(s, n, k, rnd) if pc in (66, 69) else v % ev(c, ins[2])
             before = live_before(s, n)
             lk_ = L_(c, 'l')
+            if pc == 35:                          # the sleep begins: on a held lock?
+                o = gget(s['g'], ('owner', lk_))
+                if o != 0:
+                    stats['blocks'] += 1
+                    if gget(s['g'], ('state', o)) != RUNNING:
+                        stats['away'] += 1
             exec1(s, k, v)
+            if pc == 41:
+                stats['resumed'] += 1
             check_inv(s, n)
             live_after(s, n, k, pc, lk_, before, stats)
         except Bad as e:
@@ -328,13 +350,15 @@ def one_run(seed, n, steps, stats):
 
 def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 40
-    stats = {'wakes': 0, 'bad': 0}
+    stats = {'wakes': 0, 'bad': 0, 'blocks': 0, 'away': 0, 'resumed': 0}
     for r in range(runs):
         one_run(1000 + r, (1, 2, 3, 4, 4, 3, 4, 4)[r % 8], 60000, stats)
-    if runs >= 8 and stats['wakes'] == 0:
-        raise Bad('no wake in any run: the checks above held of nothing')
-    print(f'{runs} runs, {N} instructions, {stats["wakes"]} bounded wakes, '
-          f'{stats["bad"]} ended by a bad pick: every check held')
+    if runs >= 8 and 0 in (stats['wakes'], stats['blocks'], stats['away'], stats['resumed']):
+        raise Bad(f'an event the checks are about never happened: {stats}')
+    print(f'{runs} runs, {N} instructions, {stats["blocks"]} threads asleep on a held lock '
+          f'({stats["away"]} with its holder off its CPU), {stats["resumed"]} woken and '
+          f'running again, {stats["wakes"]} bounded wakes, {stats["bad"]} ended by a bad '
+          f'pick: every check held')
 
 if __name__ == '__main__':
     main()

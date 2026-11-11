@@ -75,7 +75,7 @@ def ent (c : Cpu) : Prop := (c.pc = 26 ∧ c.l "old" ≠ 0) ∨ c.pc = 31
 /-- Releasing `l`, between the owner's clear and the wake: about to
 read the flag, having read it set, taking the chain lock, or popping. -/
 def rel (c : Cpu) : Prop :=
-  c.pc = 45 ∨ (c.pc = 46 ∧ c.l "w" ≠ 0) ∨ (49 ≤ c.pc ∧ c.pc ≤ 58) ∨ (61 ≤ c.pc ∧ c.pc ≤ 69)
+  c.pc = 50 ∨ (c.pc = 51 ∧ c.l "w" ≠ 0) ∨ (54 ≤ c.pc ∧ c.pc ≤ 63) ∨ (66 ≤ c.pc ∧ c.pc ≤ 74)
 /-- On its way to the fast path's CAS of `l`: woken and not yet
 running, or at the loop's top. -/
 def com (g : Store) (c : Cpu) : Prop :=
@@ -94,7 +94,7 @@ def pipe (s : Sys n) (l : Nat) : Prop :=
 structure Live (s : Sys n) : Prop where
   cov   : ∀ l, 1 ≤ l → owes s l → pipe s l
   /-- A waker's target took the lock the waker releases. -/
-  wakeL : ∀ c c', (s.cpu c).pc = 69 → c'.val + 1 = (s.cpu c).l "t" → (s.cpu c').l "l" = (s.cpu c).l "l"
+  wakeL : ∀ c c', (s.cpu c).pc = 74 → c'.val + 1 = (s.cpu c).l "t" → (s.cpu c').l "l" = (s.cpu c).l "l"
 
 /-! ## Frames -/
 
@@ -144,12 +144,12 @@ theorem pipe_keep {s : Sys n} {k : Fin n} {c' : Cpu} {g' : Store} (l : Nat)
 /-- The waker's clause survives a step that brings no CPU to the wake
 and changes the lock of no sleeping CPU. -/
 theorem wakeL_keep {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (c' : Cpu)
-    (h69 : c'.pc = 69 → (s.cpu k).pc = 69 ∧ c'.l "t" = (s.cpu k).l "t" ∧ c'.l "l" = (s.cpu k).l "l")
+    (hwk : c'.pc = 74 → (s.cpu k).pc = 74 ∧ c'.l "t" = (s.cpu k).l "t" ∧ c'.l "l" = (s.cpu k).l "l")
     (hl : c'.l "l" = (s.cpu k).l "l" ∨ ¬ spinning (s.cpu k)) :
-    ∀ c c2, (upd s.cpu k c' c).pc = 69 → c2.val + 1 = (upd s.cpu k c' c).l "t" →
+    ∀ c c2, (upd s.cpu k c' c).pc = 74 → c2.val + 1 = (upd s.cpu k c' c).l "t" →
       (upd s.cpu k c' c2).l "l" = (upd s.cpu k c' c).l "l" := by
   intro c c2 hp ht
-  have htarget : ∀ c0, (s.cpu c0).pc = 69 → k.val + 1 = (s.cpu c0).l "t" → spinning (s.cpu k) := by
+  have htarget : ∀ c0, (s.cpu c0).pc = 74 → k.val + 1 = (s.cpu c0).l "t" → spinning (s.cpu k) := by
     intro c0 h0 e
     obtain ⟨c3, e3, hs3⟩ := hI.wakerSpin c0 h0
     have : c3 = k := Fin.ext (by omega)
@@ -157,7 +157,7 @@ theorem wakeL_keep {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (c' : Cpu)
   by_cases hck : c = k
   · subst hck
     simp only [upd_same] at hp ht ⊢
-    obtain ⟨hp0, ht0, hl0⟩ := h69 hp
+    obtain ⟨hp0, ht0, hl0⟩ := hwk hp
     by_cases hc2 : c2 = c
     · subst hc2
       have := htarget c2 hp0 (by rw [← ht0]; exact ht)
@@ -178,7 +178,7 @@ theorem live_frame {s : Sys n} (hL : Live s) (k : Fin n) (c' : Cpu) (g' : Store)
       owes s l ∨ pipe { s with g := g', cpu := upd s.cpu k c' } l)
     (hpipe : ∀ l, 1 ≤ l → owes { s with g := g', cpu := upd s.cpu k c' } l → pipe s l →
       pipe { s with g := g', cpu := upd s.cpu k c' } l)
-    (hwake : ∀ c c2, (upd s.cpu k c' c).pc = 69 → c2.val + 1 = (upd s.cpu k c' c).l "t" →
+    (hwake : ∀ c c2, (upd s.cpu k c' c).pc = 74 → c2.val + 1 = (upd s.cpu k c' c).l "t" →
       (upd s.cpu k c' c2).l "l" = (upd s.cpu k c' c).l "l") :
     Live { s with g := g', cpu := upd s.cpu k c' } := by
   refine ⟨fun l hl ho => ?_, hwake⟩
@@ -209,7 +209,7 @@ macro "lvfin " hp:ident : tactic => `(tactic| (
             simp [rel, com, $hp:ident, upd_apply] at hr ⊢
             first | done | exact hr | (simp_all; done) | omega)
             (by first | exact e | (simp [upd_apply]; exact e))) hp')
-    (wakeL_keep hI hL k _ (by first | (simp; done) | (intro h69; simp at h69))
+    (wakeL_keep hI hL k _ (by first | (simp; done) | (intro hwk; simp at hwk))
       (by first | (left; rfl) | (left; simp [upd_apply]; done) | (right; simp [spinning, $hp:ident])))))
 
 set_option hygiene false in
@@ -224,7 +224,7 @@ macro "lvb " hp:ident : tactic => `(tactic| (
 set_option maxHeartbeats 4000000 in
 theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
     Live (Model.step prog s k v) := by
-  pc_cases (s.cpu k).pc : 77 with hp
+  pc_cases (s.cpu k).pc : 82 with hp
   · lv hp   -- 0
   · have hself : (s.cpu k).id = (s.cpu k).id := rfl
     lv hp   -- 1
@@ -336,9 +336,15 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
   · have hself := (hI.cpu k).self (by omega)
     lv hp   -- 41
   · lv hp   -- 42
+  · lv hp   -- 43
+  · lv hp   -- 44
+  · lvb hp   -- 45
   · have hself := (hI.cpu k).self (by omega)
-    lv hp   -- 43
-  · step_simp hp prog_eq   -- 44
+    lv hp   -- 46
+  · have hself := (hI.cpu k).self (by omega)
+    lv hp   -- 47
+  · lv hp   -- 48
+  · step_simp hp prog_eq   -- 49
     refine live_frame hL k _ _
       (fun l hl ho => Or.inl (owes_back (by intro τ; simp [Store.set_def]) (by simp [ent, upd_apply]) ho))
       (fun l hl ho hp' => pipe_keep l (fun h => ?_) (by intro c hck hw; simp [Store.set_def]; exact hw)
@@ -347,7 +353,7 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
     by_cases e : l = (s.cpu k).l "l"
     · exact pipe_self (Or.inl (by simp [rel])) (by simp [upd_apply, e])
     · exact Or.inl (by simp [Store.set_def, e]; exact h)
-  · step_simp hp prog_eq   -- 45
+  · step_simp hp prog_eq   -- 50
     refine live_frame hL k _ _
       (fun l hl ho => Or.inl (owes_back (fun τ => rfl) (by simp [ent, upd_apply]) ho))
       (fun l hl ho hp' => pipe_keep l (fun h => Or.inl h) (fun c hck hw => hw) (fun hr e => ?_) hp')
@@ -360,19 +366,19 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
       · have := (hI.cpu c).flagSet (by unfold ent at hc; unfold flagPinned; omega)
         rw [hlc] at this; exact this
     exact pipe_self (Or.inl (by simp [rel, upd_apply, e, hfl])) (by simp [upd_apply, e])
-  · lvb hp   -- 46
-  · lv hp   -- 47
-  · lv hp   -- 48
-  · lv hp   -- 49
-  · lv hp   -- 50
-  · lv hp   -- 51
+  · lvb hp   -- 51
   · lv hp   -- 52
-  · lvb hp   -- 53
+  · lv hp   -- 53
   · lv hp   -- 54
   · lv hp   -- 55
   · lv hp   -- 56
   · lv hp   -- 57
-  · step_simp hp prog_eq   -- 58
+  · lvb hp   -- 58
+  · lv hp   -- 59
+  · lv hp   -- 60
+  · lv hp   -- 61
+  · lv hp   -- 62
+  · step_simp hp prog_eq   -- 63
     split <;> rename_i hc <;> (try simp at hc)
     · -- the count is zero: nobody is enrolled and nobody can be about to
       refine live_frame hL k _ _
@@ -395,16 +401,16 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
       · have : c = k := hI.sameLock c k (by unfold ent at hc'; unfold inCrit; omega) hkc (hlc.trans e.symm)
         subst this; unfold ent at hc'; omega
     · lvfin hp
-  · lv hp   -- 59
-  · lv hp   -- 60
-  · lv hp   -- 61
-  · lv hp   -- 62
-  · lvb hp   -- 63
   · lv hp   -- 64
   · lv hp   -- 65
   · lv hp   -- 66
   · lv hp   -- 67
-  · have hfound := (hI.cpu k).found (by omega)   -- 68
+  · lvb hp   -- 68
+  · lv hp   -- 69
+  · lv hp   -- 70
+  · lv hp   -- 71
+  · lv hp   -- 72
+  · have hfound := (hI.cpu k).found (by omega)   -- 73
     have hlr := (hI.cpu k).lRange (by omega)
     step_simp hp prog_eq
     refine live_frame hL k _ _ (fun l hl ho => Or.inl ?_)
@@ -419,7 +425,7 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
         · subst hck; simp [ent, upd_apply] at hc
         · exact Or.inr ⟨c, by simpa [upd_apply, hck] using hc, by simpa [upd_apply, hck] using hlc⟩
     · -- the thread popped was enrolled on this lock, so it took this lock
-      intro c c2 hp69 ht
+      intro c c2 hpw ht
       by_cases hck : c = k
       · have ht' : c2.val + 1 = (s.cpu k).l "t" := by rw [hck] at ht; simpa [upd_apply] using ht
         have hc2 : c2 ≠ k := by
@@ -438,13 +444,13 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
             · have := h2.ontsClean (by unfold enrolled at hen; unfold spinning at hsp; omega)
               omega
         simpa [upd_apply, hck, hc2] using key
-      · have hp' : (s.cpu c).pc = 69 := by simpa [upd_apply, hck] using hp69
+      · have hp' : (s.cpu c).pc = 74 := by simpa [upd_apply, hck] using hpw
         have ht' : c2.val + 1 = (s.cpu c).l "t" := by simpa [upd_apply, hck] using ht
         have key := hL.wakeL c c2 hp' ht'
         by_cases hc2 : c2 = k
         · rw [hc2] at key; simpa [upd_apply, hck, hc2] using key
         · simpa [upd_apply, hck, hc2] using key
-  · have hb := (hI.cpu k).blocked69 hp   -- 69
+  · have hb := (hI.cpu k).wakeBlocked hp   -- 74
     obtain ⟨c2, e2, hs2⟩ := hI.wakerSpin k hp
     have hl2 := hL.wakeL k c2 hp e2
     have hc2 : c2 ≠ k := by intro e; subst e; unfold spinning at hs2; omega
@@ -465,13 +471,13 @@ theorem live_step {s : Sys n} (hI : Inv s) (hL : Live s) (k : Fin n) (v : Nat) :
     rw [upd_ne _ _ _ _ hc2]
     refine Or.inr (Or.inr (Or.inr (Or.inr ⟨hs2.1, hs2.2, ?_⟩)))
     rw [hI.ids c2, e2]; simp [Store.set_def, WAKING]
-  · lv hp   -- 70
-  · lvb hp   -- 71
-  · lv hp   -- 72
-  · lv hp   -- 73
-  · lv hp   -- 74
   · lv hp   -- 75
-  · lv hp   -- 76
+  · lvb hp   -- 76
+  · lv hp   -- 77
+  · lv hp   -- 78
+  · lv hp   -- 79
+  · lv hp   -- 80
+  · lv hp   -- 81
   · step_halted prog prog_eq hL (s.cpu k).pc
 
 theorem live_init (n : Nat) : Live (init n) := by
@@ -501,7 +507,7 @@ theorem wake_coming {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s
   (live_reach hn h).cov _ (by omega) (Or.inl ⟨τ, rfl⟩)
 
 /-- **A releaser that owes a wake does not take the fast path.** At
-the flag's read (pc 45), if a thread is enrolled on the lock or about
+the flag's read (pc 50), if a thread is enrolled on the lock or about
 to be, the flag is set. -/
 theorem release_sees_flag {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
     (ho : owes s ((s.cpu c).l "l")) (hl : 1 ≤ (s.cpu c).l "l") : s.g "waiters" ((s.cpu c).l "l") = 1 := by
@@ -512,14 +518,14 @@ theorem release_sees_flag {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (ini
     rw [hlc] at this; exact this
 
 /-- **A releaser that finds the count zero owes no wake.** In the
-chain lock's section with the count read as zero (pc 59), no thread is
+chain lock's section with the count read as zero (pc 64), no thread is
 enrolled on the lock and none is about to be. -/
 theorem empty_owes_none {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
-    (hp : (s.cpu c).pc = 59) : ¬ owes s ((s.cpu c).l "l") := by
+    (hp : (s.cpu c).pc = 64) : ¬ owes s ((s.cpu c).l "l") := by
   have hI := inv_reach hn h
   have hkc : inCrit (s.cpu c) := by unfold inCrit; omega
   have hl := (hI.cpu c).lRange (by omega)
-  have hcnt := (hI.cpu c).cnt59 hp
+  have hcnt := (hI.cpu c).cntNone hp
   have hm := (hI.cpu c).cntOK
   rintro (⟨τ, hτ⟩ | ⟨c', hc', hlc⟩)
   · have hτn : 1 ≤ τ ∧ τ ≤ n := by

@@ -64,14 +64,27 @@ collapsed into the thread's own RUNNING store). The two words of a
 change of enrolment are written one at a time under the chain lock;
 the invariant names the one pc between them (`window`), and the count
 is exact everywhere else (`countEnr`). The chain index is any function
-of the lock; the C takes the lock's class, then its address
-(adaptive_chain).
+of the lock; the C hashes the address (adaptive_chain).
+
+The test. Each CPU forever takes any lock, holds it and releases it,
+and while it holds the lock it may be taken off its CPU and put back
+(`offCpu`, a `choose`): its state word leaves RUNNING for RUNNABLE
+and returns, as scheduler/loop.lean's switch-out of a preempted
+thread and a later pick and claim leave it, the claim collapsed into
+the thread's own exchange as the block path's resume is. Without
+that a holder is RUNNING whenever it is looked at, the spin never
+gives up and no thread ever blocks: until 2026-11-11 the slow paths'
+theorems were about states the invariant admits and the test did not
+reach. With it a spinner reads RUNNABLE, enrols and sleeps, and the
+holder's release wakes it (concurrency/adaptive_progress.lean,
+`block_reached`, `sleeper_woken`; concurrency/adaptive_sim.py counts
+both on random runs). The thread is the same thread on the same CPU
+throughout (one thread per CPU); what runs there while it is away is
+not modelled, and nothing is lent to it: concurrency/lend.lean's
+calls are not in this program yet.
 
 What is proved, for any number of CPUs, one thread each, under every
-interleaving of a test in which each CPU forever takes any lock,
-holds it, and releases it, publishing in its section the state a
-spinner will read of it (`held`: RUNNING or RUNNABLE, so that a
-holder is sometimes seen off its CPU and a waiter blocks):
+interleaving of that test:
 
 * `mutual_exclusion`: no two threads hold the same lock.
 * `chain_exclusive`: no two CPUs are inside the same chain's lock
@@ -86,6 +99,8 @@ holder is sometimes seen off its CPU and a waiter blocks):
   lock's flag is set, so a releaser's fast path cannot skip it.
 * `blocked_enrolled`: a BLOCKED thread is enrolled on the lock it
   took, or has just been popped by a waker about to wake it.
+* `away_owns`: a holder off its CPU is RUNNABLE and its lock's owner
+  word still names it; being away gives nothing up.
 
 Progress is concurrency/adaptive_live.lean's: `wake_coming`, a thread
 enrolled on a lock always has a wake on its way (the lock is held, or
@@ -95,12 +110,12 @@ flag the fast path reads as 0 was cleared under the chain lock with
 nobody enrolled; a thread that enrols after that read set the flag
 before its re-test, whose CAS then sees the cleared owner, or a
 barger's, who will read the flag as 1. The RMW discipline is what
-makes "before" meaningful on TSO. A bound on the wake is not proved:
-the abstract pop below retries a `choose`.
+makes "before" meaningful on TSO. The wake's bound is
+concurrency/adaptive_bound.lean's, of the runs in which the abstract
+pop's `choose` names an enrolled thread, with the holder's section
+and its stretch off its CPU as parameters.
 
-Assumptions beyond the model: one thread per CPU, none preempted (a
-holder off its CPU is the state word `held` publishes, read by a
-spinner, and nothing else); the C compiler;
+Assumptions beyond the model: one thread per CPU; the C compiler;
 and the two abstractions above, whose other effects are
 turnstile.lean's and loop.lean's to prove. A `call`'s text names the
 function whose effect on the modelled words is the inlined body
@@ -117,6 +132,7 @@ open Model
 
 def BLOCKED  : Nat := 0
 def RUNNING  : Nat := 1
+/-- Off its CPU and able to run: preempted (threads/thread.lean). -/
 def RUNNABLE : Nat := 2
 def WAKING   : Nat := 3
 /-- Threads are 1..NTHREADS; one per CPU in the test. -/
@@ -148,8 +164,7 @@ def chainAcquire : Stmt :=
 def chainRelease : Stmt :=
   .call "corelock_release(SQ_LOCK(b))" (Concurrency.CoreLock.release (lkOwner (.var "b")))
 /-- `b = adaptive_chain(l)`: the chain of lock `l`; any function of
-`l`. The model takes `l % NCHAIN + 1`, the C the lock's class and
-then its address. -/
+`l`. The model takes `l % NCHAIN + 1`, the C hashes the address. -/
 def chainOf : Stmt :=
   .call "b = adaptive_chain(l)" (.assign "b" (.add (.mod (.var "l") (.lit NCHAIN)) (.lit 1)))
 
@@ -219,15 +234,19 @@ def initCpu : Stmt :=
   .seq (.xchg "_" (curOf .cpu) (.add .cpu (.lit 1)))
        (.xchg "_" (stateOf (.add .cpu (.lit 1))) (.lit RUNNING))
 
-/-- The holder's section, as far as the lock can tell: the state a
-spinner reads of the holder. The model runs one thread on each CPU
-and preempts none, so a holder off its CPU is a holder whose state
-word says so: RUNNING or RUNNABLE, by the parity of the lock it
-holds, and it stays so until the thread's next section or sleep. A
-spinner that reads RUNNABLE gives up the spin and blocks. One
-instruction, where a label stood, so no pc of the lock moved. -/
-def held : Stmt :=
-  .xchg "_" (stateOf (.var "self")) (.add (.mod (.var "l") (.lit 2)) (.lit 1))
+/-- Inside its section a holder may be taken off its CPU and put
+back: preempted, in the scheduler's words. Its state word leaves
+RUNNING for RUNNABLE (scheduler/loop.lean's switch-out of a thread
+that did not block) and returns to it (a CPU's pick and claim,
+RUNNABLE -> RUNNING, collapsed into the thread's own exchange as the
+block path's resume is). While it is away a spinner on its lock reads
+a state that is not RUNNING and blocks. -/
+def offCpu : Stmt :=
+  .seq (.choose "off" (.lit 2))
+       (.ite (.eq (.var "off") (.lit 1))
+         (.seq (.xchg "_" (stateOf (.var "self")) (.lit RUNNABLE))
+               (.xchg "_" (stateOf (.var "self")) (.lit RUNNING)))
+         .skip)
 
 /-- What every CPU in the proof runs, forever. -/
 def test : Stmt :=
@@ -236,17 +255,18 @@ def test : Stmt :=
       (.seq (.choose "l" (.lit NLOCKS))
       (.seq (.assign "l" (.add (.var "l") (.lit 1)))
       (.seq acquire
-      (.seq held release)))))
+      (.seq (.label "crit")
+      (.seq offCpu release))))))
 
 def prog : List Instr := compile test 0
 
-theorem prog_length : prog.length = 77 := by decide
+theorem prog_length : prog.length = 82 := by decide
 
 theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 77,   -- 2
+      .br .tt 82,   -- 2
       .choose "l" (.lit 3),   -- 3
       .assign "l" (.add (.var "l") (.lit 1)),   -- 4
       .assign "me" .cpu,   -- 5
@@ -287,40 +307,45 @@ theorem prog_eq : prog =
       .jmp 37,   -- 40
       .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 41
       .jmp 7,   -- 42
-      .xchg "_" (Ref.at "state" (.var "self")) (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 43
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 44
-      .load "w" (Ref.at "waiters" (.var "l")),   -- 45
-      .br (.eq (.var "w") (.lit 0)) 49,   -- 46
-      .jmp 76,   -- 47
+      .label "crit",   -- 43
+      .choose "off" (.lit 2),   -- 44
+      .br (.eq (.var "off") (.lit 1)) 49,   -- 45
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 2),   -- 46
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 47
       .jmp 49,   -- 48
-      .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 49
-      .prim "preempt_disable",   -- 50
-      .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 51
-      .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 52
-      .br (.ne (.var "sv") (.var "tk")) 57,   -- 53
-      .prim "pause",   -- 54
-      .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 55
-      .jmp 53,   -- 56
-      .load "cnt" (Ref.at "nwait" (.var "l")),   -- 57
-      .br (.eq (.var "cnt") (.lit 0)) 61,   -- 58
-      .assign "more" (.lit 0),   -- 59
-      .jmp 71,   -- 60
-      .choose "t" (.lit 5),   -- 61
-      .load "m" (Ref.at "onts" (.var "t")),   -- 62
-      .br (.ne (.var "m") (.var "l")) 67,   -- 63
-      .choose "t" (.lit 5),   -- 64
-      .load "m" (Ref.at "onts" (.var "t")),   -- 65
-      .jmp 63,   -- 66
-      .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 67
-      .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 68
-      .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 69
-      .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 70
-      .br (.eq (.var "more") (.lit 0)) 74,   -- 71
-      .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 72
-      .jmp 74,   -- 73
-      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 74
-      .prim "preempt_enable",   -- 75
-      .jmp 2   -- 76
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 49
+      .load "w" (Ref.at "waiters" (.var "l")),   -- 50
+      .br (.eq (.var "w") (.lit 0)) 54,   -- 51
+      .jmp 81,   -- 52
+      .jmp 54,   -- 53
+      .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 54
+      .prim "preempt_disable",   -- 55
+      .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 56
+      .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 57
+      .br (.ne (.var "sv") (.var "tk")) 62,   -- 58
+      .prim "pause",   -- 59
+      .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 60
+      .jmp 58,   -- 61
+      .load "cnt" (Ref.at "nwait" (.var "l")),   -- 62
+      .br (.eq (.var "cnt") (.lit 0)) 66,   -- 63
+      .assign "more" (.lit 0),   -- 64
+      .jmp 76,   -- 65
+      .choose "t" (.lit 5),   -- 66
+      .load "m" (Ref.at "onts" (.var "t")),   -- 67
+      .br (.ne (.var "m") (.var "l")) 72,   -- 68
+      .choose "t" (.lit 5),   -- 69
+      .load "m" (Ref.at "onts" (.var "t")),   -- 70
+      .jmp 68,   -- 71
+      .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 72
+      .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 73
+      .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 74
+      .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 75
+      .br (.eq (.var "more") (.lit 0)) 79,   -- 76
+      .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 77
+      .jmp 79,   -- 78
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 79
+      .prim "preempt_enable",   -- 80
+      .jmp 2   -- 81
     ] := by
   decide
 
@@ -334,16 +359,20 @@ def chain (l : Nat) : Nat := l % NCHAIN + 1
 
 /-- Holds a ticket for chain `b`: from the fetch-add to the serve. -/
 def holding (c : Cpu) : Prop :=
-  (19 ≤ c.pc ∧ c.pc ≤ 27) ∨ (31 ≤ c.pc ∧ c.pc ≤ 35) ∨ (52 ≤ c.pc ∧ c.pc ≤ 74)
+  (19 ≤ c.pc ∧ c.pc ≤ 27) ∨ (31 ≤ c.pc ∧ c.pc ≤ 35) ∨ (57 ≤ c.pc ∧ c.pc ≤ 79)
 /-- `sv` was just read from `lk_owner[b]`. -/
-def freshSv (c : Cpu) : Prop := c.pc = 20 ∨ c.pc = 23 ∨ c.pc = 53 ∨ c.pc = 56
+def freshSv (c : Cpu) : Prop := c.pc = 20 ∨ c.pc = 23 ∨ c.pc = 58 ∨ c.pc = 61
 /-- Inside chain `b`'s lock section. -/
 def inCrit (c : Cpu) : Prop :=
-  (24 ≤ c.pc ∧ c.pc ≤ 27) ∨ (31 ≤ c.pc ∧ c.pc ≤ 35) ∨ (57 ≤ c.pc ∧ c.pc ≤ 74)
-/-- Holds lock `l`: from a winning CAS to the release exchange. -/
+  (24 ≤ c.pc ∧ c.pc ≤ 27) ∨ (31 ≤ c.pc ∧ c.pc ≤ 35) ∨ (62 ≤ c.pc ∧ c.pc ≤ 79)
+/-- Holds lock `l`: from a winning CAS to the release exchange, on
+its CPU or off it. -/
 def holds (c : Cpu) : Prop :=
   (c.pc = 9 ∧ c.l "old" = 0) ∨ c.pc = 10 ∨ (c.pc = 26 ∧ c.l "old" = 0) ∨
-  (27 ≤ c.pc ∧ c.pc ≤ 29) ∨ c.pc = 43 ∨ c.pc = 44
+  (27 ≤ c.pc ∧ c.pc ≤ 29) ∨ (43 ≤ c.pc ∧ c.pc ≤ 49)
+/-- Off its CPU, holding lock `l`: between the two exchanges of
+`offCpu`. -/
+def away (c : Cpu) : Prop := c.pc = 47
 /-- The flag of `l` is pinned at 1 by this CPU: set, and the chain lock
 still held. -/
 def flagPinned (c : Cpu) : Prop := (25 ≤ c.pc ∧ c.pc ≤ 27) ∨ (31 ≤ c.pc ∧ c.pc ≤ 35)
@@ -353,8 +382,8 @@ def enrolled (c : Cpu) : Prop := 32 ≤ c.pc ∧ c.pc ≤ 35
 def spinning (c : Cpu) : Prop := 36 ≤ c.pc ∧ c.pc ≤ 40
 /-- Midway through a change of enrolment, under the chain lock:
 enrolled but not yet counted (pc 32), or counted out but not yet
-un-enrolled (pc 68). -/
-def window (c : Cpu) : Prop := c.pc = 32 ∨ c.pc = 68
+un-enrolled (pc 73). -/
+def window (c : Cpu) : Prop := c.pc = 32 ∨ c.pc = 73
 
 /-- The threads among `1..t` enrolled on `l`: what the turnstile's
 count stands for. -/
@@ -442,18 +471,18 @@ theorem countEnr_pos {g : Store} {l τ : Nat} (he : g "onts" τ = l) :
 
 /-- The per-CPU clauses. The CPU's thread is `c.id + 1`. -/
 structure CpuOK (g : Store) (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 76
+  pcMax : c.pc ≤ 81
   /-- The else-jumps after a `ret` are never reached. -/
-  dead : c.pc ≠ 11 ∧ c.pc ≠ 30 ∧ c.pc ≠ 48
+  dead : c.pc ≠ 11 ∧ c.pc ≠ 30 ∧ c.pc ≠ 53
   me : 6 ≤ c.pc → c.l "me" = c.id
   self : 7 ≤ c.pc → c.l "self" = c.id + 1
   lRange : 5 ≤ c.pc → 1 ≤ c.l "l"
-  bChain : ((17 ≤ c.pc ∧ c.pc ≤ 41) ∨ (50 ≤ c.pc ∧ c.pc ≤ 75)) → c.l "b" = chain (c.l "l")
+  bChain : ((17 ≤ c.pc ∧ c.pc ≤ 41) ∨ (55 ≤ c.pc ∧ c.pc ≤ 80)) → c.l "b" = chain (c.l "l")
   cur : 1 ≤ c.pc → g "current" c.id = c.id + 1
-  /-- The thread's state: on a CPU or ready for one (`held`), except
-  through the block. -/
-  running : ((2 ≤ c.pc ∧ c.pc ≤ 34) ∨ 42 ≤ c.pc) →
-    g "state" (c.id + 1) = RUNNING ∨ g "state" (c.id + 1) = RUNNABLE
+  /-- The thread's state: RUNNING except through the block and while
+  the holder is off its CPU, when it is RUNNABLE. -/
+  running : ((2 ≤ c.pc ∧ c.pc ≤ 34) ∨ (42 ≤ c.pc ∧ ¬ away c)) → g "state" (c.id + 1) = RUNNING
+  off : away c → g "state" (c.id + 1) = RUNNABLE
   blocked35 : c.pc = 35 → g "state" (c.id + 1) = BLOCKED
   /-- Enrolment: the word is the lock exactly from the enrol to the pop. -/
   ontsClean : ¬ (32 ≤ c.pc ∧ c.pc ≤ 40) → g "onts" (c.id + 1) = 0
@@ -467,19 +496,19 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   holdS : holds c → g "owner" (c.l "l") = c.id + 1
   flagSet : flagPinned c → g "waiters" (c.l "l") = 1
   /-- The waker: the count it read, and the thread it picked. -/
-  cntOK : (58 ≤ c.pc ∧ c.pc ≤ 67) → c.l "cnt" = g "nwait" (c.l "l")
-  cnt59 : c.pc = 59 → c.l "cnt" = 0
-  cntPos : (61 ≤ c.pc ∧ c.pc ≤ 70) → 1 ≤ c.l "cnt"
+  cntOK : (63 ≤ c.pc ∧ c.pc ≤ 72) → c.l "cnt" = g "nwait" (c.l "l")
+  cntNone : c.pc = 64 → c.l "cnt" = 0
+  cntPos : (66 ≤ c.pc ∧ c.pc ≤ 75) → 1 ≤ c.l "cnt"
   /-- The loaded `m` is `onts[t]` at the loop test, whether it was
   reached from the first load or from the body's. -/
-  mFound : (c.pc = 63 ∨ c.pc = 66) → c.l "m" = c.l "l" → g "onts" (c.l "t") = c.l "l"
-  found : (67 ≤ c.pc ∧ c.pc ≤ 68) → g "onts" (c.l "t") = c.l "l"
-  cntAfter : (68 ≤ c.pc ∧ c.pc ≤ 70) → g "nwait" (c.l "l") + 1 = c.l "cnt"
-  cleared : c.pc = 69 → g "onts" (c.l "t") = 0
-  blocked69 : c.pc = 69 → g "state" (c.l "t") = BLOCKED
+  mFound : (c.pc = 68 ∨ c.pc = 71) → c.l "m" = c.l "l" → g "onts" (c.l "t") = c.l "l"
+  found : (72 ≤ c.pc ∧ c.pc ≤ 73) → g "onts" (c.l "t") = c.l "l"
+  cntAfter : (73 ≤ c.pc ∧ c.pc ≤ 75) → g "nwait" (c.l "l") + 1 = c.l "cnt"
+  cleared : c.pc = 74 → g "onts" (c.l "t") = 0
+  wakeBlocked : c.pc = 74 → g "state" (c.l "t") = BLOCKED
   /-- `more = 0` means the count is zero: nobody is left to wake. -/
-  moreOK : (c.pc = 60 ∨ (71 ≤ c.pc ∧ c.pc ≤ 72)) → c.l "more" = 0 → g "nwait" (c.l "l") = 0
-  more72 : c.pc = 72 → c.l "more" = 0
+  moreOK : (c.pc = 65 ∨ (76 ≤ c.pc ∧ c.pc ≤ 77)) → c.l "more" = 0 → g "nwait" (c.l "l") = 0
+  moreNone : c.pc = 77 → c.l "more" = 0
 
 /-- One CPU's ticket, against its chain's two words. -/
 def LockCpu (owner next : Nat) (c : Cpu) : Prop :=
@@ -498,15 +527,15 @@ structure Inv (s : Sys n) : Prop where
   /-- Ids that are no CPU's thread are never enrolled. -/
   ontsDead : ∀ t, (t = 0 ∨ n < t) → s.g "onts" t = 0
   /-- One waker per popped thread. -/
-  wakerU : ∀ c c', (s.cpu c).pc = 69 → (s.cpu c').pc = 69 →
+  wakerU : ∀ c c', (s.cpu c).pc = 74 → (s.cpu c').pc = 74 →
              (s.cpu c).l "t" = (s.cpu c').l "t" → c = c'
   /-- A sleeper that is un-enrolled but still BLOCKED has its waker at
   the wake CAS. -/
   spinBlocked : ∀ c, spinning (s.cpu c) → s.g "onts" (c.val + 1) = 0 →
                   s.g "state" (c.val + 1) = BLOCKED →
-                  ∃ c', (s.cpu c').pc = 69 ∧ (s.cpu c').l "t" = c.val + 1
+                  ∃ c', (s.cpu c').pc = 74 ∧ (s.cpu c').l "t" = c.val + 1
   /-- A waker's target is a thread asleep on some CPU. -/
-  wakerSpin : ∀ c, (s.cpu c).pc = 69 → ∃ c', c'.val + 1 = (s.cpu c).l "t" ∧ spinning (s.cpu c')
+  wakerSpin : ∀ c, (s.cpu c).pc = 74 → ∃ c', c'.val + 1 = (s.cpu c).l "t" ∧ spinning (s.cpu c')
   /-- The flag of a lock with an enrolled thread is set. -/
   flagCovers : ∀ τ, s.g "onts" τ ≠ 0 → s.g "waiters" (s.g "onts" τ) = 1
   /-- The turnstile's count is the number of threads enrolled, but for
@@ -555,7 +584,7 @@ theorem inv_init (hn : n ≤ NTHREADS) : Inv (init n) where
   ids := fun _ => rfl
   small := hn
   cpu := fun c => by
-    constructor <;> simp [init, holds, enrolled, spinning, flagPinned] <;> omega
+    constructor <;> simp [init, holds, away, enrolled, spinning, flagPinned] <;> omega
   lkLe := fun _ => Nat.le_refl _
   lkCpu := fun c => by simp [init, LockCpu, holding, freshSv, inCrit]
   lkTk := fun c c' _ h1 => by simp [init, holding] at h1
@@ -576,26 +605,26 @@ of locks this CPU is not holding or pinning, and enrolment words set
 to and from values other than this CPU's lock. -/
 theorem CpuOK.congr {g g' : Store} {c : Cpu}
     (hcur : g' "current" c.id = g "current" c.id)
-    (hst : ∀ τ, g' "state" τ ≠ g "state" τ → τ ≠ c.id + 1 ∧ ¬ (c.pc = 69 ∧ τ = c.l "t"))
+    (hst : ∀ τ, g' "state" τ ≠ g "state" τ → τ ≠ c.id + 1 ∧ ¬ (c.pc = 74 ∧ τ = c.l "t"))
     (hon : ∀ τ, g' "onts" τ ≠ g "onts" τ →
              τ ≠ c.id + 1 ∧
-             ((57 ≤ c.pc ∧ c.pc ≤ 74) → g' "onts" τ ≠ c.l "l" ∧ g "onts" τ ≠ c.l "l") ∧
-             ¬ (c.pc = 69 ∧ τ = c.l "t"))
+             ((62 ≤ c.pc ∧ c.pc ≤ 79) → g' "onts" τ ≠ c.l "l" ∧ g "onts" τ ≠ c.l "l") ∧
+             ¬ (c.pc = 74 ∧ τ = c.l "t"))
     (how : ∀ l, g' "owner" l ≠ g "owner" l → ¬ (holds c ∧ c.l "l" = l))
     (hwa : ∀ l, g' "waiters" l ≠ g "waiters" l → ¬ (flagPinned c ∧ c.l "l" = l))
-    (hnw : ∀ l, g' "nwait" l ≠ g "nwait" l → ¬ ((57 ≤ c.pc ∧ c.pc ≤ 74) ∧ c.l "l" = l))
+    (hnw : ∀ l, g' "nwait" l ≠ g "nwait" l → ¬ ((62 ≤ c.pc ∧ c.pc ≤ 79) ∧ c.l "l" = l))
     (h : CpuOK g c) : CpuOK g' c := by
   have hstS : ∀ τ, τ = c.id + 1 → g' "state" τ = g "state" τ := fun τ e =>
     Classical.byContradiction fun hne => (hst τ hne).1 e
   have honS : ∀ τ, τ = c.id + 1 → g' "onts" τ = g "onts" τ := fun τ e =>
     Classical.byContradiction fun hne => (hon τ hne).1 e
-  have hontsT : ∀ τ, c.pc = 69 → τ = c.l "t" → g' "onts" τ = g "onts" τ := fun τ hp e =>
+  have hontsT : ∀ τ, c.pc = 74 → τ = c.l "t" → g' "onts" τ = g "onts" τ := fun τ hp e =>
     Classical.byContradiction fun hne => (hon τ hne).2.2 ⟨hp, e⟩
-  have hstT : ∀ τ, c.pc = 69 → τ = c.l "t" → g' "state" τ = g "state" τ := fun τ hp e =>
+  have hstT : ∀ τ, c.pc = 74 → τ = c.l "t" → g' "state" τ = g "state" τ := fun τ hp e =>
     Classical.byContradiction fun hne => (hst τ hne).2 ⟨hp, e⟩
-  have hnwS : (57 ≤ c.pc ∧ c.pc ≤ 74) → g' "nwait" (c.l "l") = g "nwait" (c.l "l") := fun hr =>
+  have hnwS : (62 ≤ c.pc ∧ c.pc ≤ 79) → g' "nwait" (c.l "l") = g "nwait" (c.l "l") := fun hr =>
     Classical.byContradiction fun hne => hnw _ hne ⟨hr, rfl⟩
-  have honL : (57 ≤ c.pc ∧ c.pc ≤ 74) → g "onts" (c.l "t") = c.l "l" →
+  have honL : (62 ≤ c.pc ∧ c.pc ≤ 79) → g "onts" (c.l "t") = c.l "l" →
       g' "onts" (c.l "t") = g "onts" (c.l "t") := fun hr he =>
     Classical.byContradiction fun hne => ((hon _ hne).2.1 hr).2 he
   exact {
@@ -607,6 +636,7 @@ theorem CpuOK.congr {g g' : Store} {c : Cpu}
     bChain := h.bChain
     cur := fun hh => by rw [hcur]; exact h.cur hh
     running := fun hh => by rw [hstS _ rfl]; exact h.running hh
+    off := fun hh => by rw [hstS _ rfl]; exact h.off hh
     blocked35 := fun hh => by rw [hstS _ rfl]; exact h.blocked35 hh
     ontsClean := fun hh => by rw [honS _ rfl]; exact h.ontsClean hh
     ontsEnr := fun hh => by rw [honS _ rfl]; exact h.ontsEnr hh
@@ -622,15 +652,15 @@ theorem CpuOK.congr {g g' : Store} {c : Cpu}
       · rw [e]; exact h.flagSet hh
       · exact absurd ⟨hh, rfl⟩ (hwa _ e)
     cntOK := fun hh => by rw [hnwS (by omega)]; exact h.cntOK hh
-    cnt59 := h.cnt59
+    cntNone := h.cntNone
     cntPos := h.cntPos
     mFound := fun hh hm => by rw [honL (by omega) (h.mFound hh hm)]; exact h.mFound hh hm
     found := fun hh => by rw [honL (by omega) (h.found hh)]; exact h.found hh
     cntAfter := fun hh => by rw [hnwS (by omega)]; exact h.cntAfter hh
     cleared := fun hh => by rw [hontsT _ hh rfl]; exact h.cleared hh
-    blocked69 := fun hh => by rw [hstT _ hh rfl]; exact h.blocked69 hh
+    wakeBlocked := fun hh => by rw [hstT _ hh rfl]; exact h.wakeBlocked hh
     moreOK := fun hh hm => by rw [hnwS (by omega)]; exact h.moreOK hh hm
-    more72 := h.more72
+    moreNone := h.moreNone
   }
 
 /-- A CPU's lock view at a new pc with the same ticket, read and chain. -/
@@ -667,16 +697,16 @@ what `CpuOK.congr` allows for each of them. -/
 theorem Inv.othersOK (h : Inv s) (k : Fin n) {g' : Store}
     (hcur : ∀ i, i ≠ (s.cpu k).id → g' "current" i = s.g "current" i)
     (hst : ∀ c, c ≠ k → ∀ τ, g' "state" τ ≠ s.g "state" τ →
-             τ ≠ (s.cpu c).id + 1 ∧ ¬ ((s.cpu c).pc = 69 ∧ τ = (s.cpu c).l "t"))
+             τ ≠ (s.cpu c).id + 1 ∧ ¬ ((s.cpu c).pc = 74 ∧ τ = (s.cpu c).l "t"))
     (hon : ∀ c, c ≠ k → ∀ τ, g' "onts" τ ≠ s.g "onts" τ →
              τ ≠ (s.cpu c).id + 1 ∧
-             ((57 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 74) →
+             ((62 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 79) →
                 g' "onts" τ ≠ (s.cpu c).l "l" ∧ s.g "onts" τ ≠ (s.cpu c).l "l") ∧
-             ¬ ((s.cpu c).pc = 69 ∧ τ = (s.cpu c).l "t"))
+             ¬ ((s.cpu c).pc = 74 ∧ τ = (s.cpu c).l "t"))
     (how : ∀ c, c ≠ k → ∀ l, g' "owner" l ≠ s.g "owner" l → ¬ (holds (s.cpu c) ∧ (s.cpu c).l "l" = l))
     (hwa : ∀ c, c ≠ k → ∀ l, g' "waiters" l ≠ s.g "waiters" l → ¬ (flagPinned (s.cpu c) ∧ (s.cpu c).l "l" = l))
     (hnw : ∀ c, c ≠ k → ∀ l, g' "nwait" l ≠ s.g "nwait" l →
-             ¬ ((57 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 74) ∧ (s.cpu c).l "l" = l)) :
+             ¬ ((62 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 79) ∧ (s.cpu c).l "l" = l)) :
     ∀ c, c ≠ k → CpuOK g' (s.cpu c) := by
   intro c hck
   have hid' : (s.cpu c).id ≠ (s.cpu k).id := by
@@ -719,10 +749,10 @@ theorem Inv.mk' {s : Sys n}
             (∀ c c', c ≠ c' → holding (s.cpu c) → holding (s.cpu c') →
                (s.cpu c).l "b" = (s.cpu c').l "b" → (s.cpu c).l "tk" ≠ (s.cpu c').l "tk"))
     (ontsDead : ∀ t, (t = 0 ∨ n < t) → s.g "onts" t = 0)
-    (wakerU : ∀ c c', (s.cpu c).pc = 69 → (s.cpu c').pc = 69 → (s.cpu c).l "t" = (s.cpu c').l "t" → c = c')
+    (wakerU : ∀ c c', (s.cpu c).pc = 74 → (s.cpu c').pc = 74 → (s.cpu c).l "t" = (s.cpu c').l "t" → c = c')
     (spinBlocked : ∀ c, spinning (s.cpu c) → s.g "onts" (c.val + 1) = 0 → s.g "state" (c.val + 1) = BLOCKED →
-                     ∃ c', (s.cpu c').pc = 69 ∧ (s.cpu c').l "t" = c.val + 1)
-    (wakerSpin : ∀ c, (s.cpu c).pc = 69 → ∃ c', c'.val + 1 = (s.cpu c).l "t" ∧ spinning (s.cpu c'))
+                     ∃ c', (s.cpu c').pc = 74 ∧ (s.cpu c').l "t" = c.val + 1)
+    (wakerSpin : ∀ c, (s.cpu c).pc = 74 → ∃ c', c'.val + 1 = (s.cpu c).l "t" ∧ spinning (s.cpu c'))
     (flagCovers : ∀ τ, s.g "onts" τ ≠ 0 → s.g "waiters" (s.g "onts" τ) = 1)
     (cnt : (∀ l, 1 ≤ l → (∀ c, ¬ (window (s.cpu c) ∧ (s.cpu c).l "l" = l)) →
               s.g "nwait" l = countEnr s.g l NTHREADS) ∧
@@ -734,16 +764,16 @@ theorem Inv.mk' {s : Sys n}
 /-- Waker uniqueness survives a step by `k` that neither enters nor
 leaves the wake CAS, or does so with no competitor. -/
 theorem Inv.wakerU_keep (h : Inv s) (k : Fin n) (c' : Cpu)
-    (h69 : (c'.pc = 69 ↔ (s.cpu k).pc = 69) ∧ (c'.pc = 69 → c'.l "t" = (s.cpu k).l "t")) :
-    ∀ c c'', (upd s.cpu k c' c).pc = 69 → (upd s.cpu k c' c'').pc = 69 →
+    (hwk : (c'.pc = 74 ↔ (s.cpu k).pc = 74) ∧ (c'.pc = 74 → c'.l "t" = (s.cpu k).l "t")) :
+    ∀ c c'', (upd s.cpu k c' c).pc = 74 → (upd s.cpu k c' c'').pc = 74 →
       (upd s.cpu k c' c).l "t" = (upd s.cpu k c' c'').l "t" → c = c'' := by
   intro c c'' h1 h2 h3
   by_cases hck : c = k <;> by_cases hck' : c'' = k
   · exact hck.trans hck'.symm
   · subst hck; simp only [upd_same, upd_ne _ _ _ _ hck'] at h1 h2 h3
-    exact h.wakerU _ c'' (h69.1.1 h1) h2 (by rw [← h69.2 h1]; exact h3)
+    exact h.wakerU _ c'' (hwk.1.1 h1) h2 (by rw [← hwk.2 h1]; exact h3)
   · subst hck'; simp only [upd_same, upd_ne _ _ _ _ hck] at h1 h2 h3
-    exact h.wakerU c _ h1 (h69.1.1 h2) (by rw [h3]; exact h69.2 h2)
+    exact h.wakerU c _ h1 (hwk.1.1 h2) (by rw [h3]; exact hwk.2 h2)
   · simp only [upd_ne _ _ _ _ hck, upd_ne _ _ _ _ hck'] at h1 h2 h3
     exact h.wakerU c c'' h1 h2 h3
 
@@ -754,9 +784,9 @@ theorem Inv.spinBlocked_keep (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hst : ∀ c, c ≠ k → spinning (s.cpu c) → g' "state" (c.val + 1) = s.g "state" (c.val + 1))
     (hk : spinning c' → spinning (s.cpu k) ∧ g' "onts" (k.val + 1) = s.g "onts" (k.val + 1) ∧
             g' "state" (k.val + 1) = s.g "state" (k.val + 1))
-    (h69 : (c'.pc = 69 ↔ (s.cpu k).pc = 69) ∧ (c'.pc = 69 → c'.l "t" = (s.cpu k).l "t")) :
+    (hwk : (c'.pc = 74 ↔ (s.cpu k).pc = 74) ∧ (c'.pc = 74 → c'.l "t" = (s.cpu k).l "t")) :
     ∀ c, spinning (upd s.cpu k c' c) → g' "onts" (c.val + 1) = 0 → g' "state" (c.val + 1) = BLOCKED →
-      ∃ c'', (upd s.cpu k c' c'').pc = 69 ∧ (upd s.cpu k c' c'').l "t" = c.val + 1 := by
+      ∃ c'', (upd s.cpu k c' c'').pc = 74 ∧ (upd s.cpu k c' c'').l "t" = c.val + 1 := by
   intro c hsp h1 h2
   have hsp' : spinning (s.cpu c) ∧ s.g "onts" (c.val + 1) = 0 ∧ s.g "state" (c.val + 1) = BLOCKED := by
     by_cases hck : c = k
@@ -768,24 +798,24 @@ theorem Inv.spinBlocked_keep (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
   obtain ⟨c'', h3, h4⟩ := h.spinBlocked c hsp'.1 hsp'.2.1 hsp'.2.2
   refine ⟨c'', ?_, ?_⟩
   · by_cases hck : c'' = k
-    · subst hck; simp only [upd_same]; exact h69.1.2 h3
+    · subst hck; simp only [upd_same]; exact hwk.1.2 h3
     · simpa [upd_apply, hck] using h3
   · by_cases hck : c'' = k
-    · subst hck; simp only [upd_same]; rw [h69.2 (h69.1.2 h3)]; exact h4
+    · subst hck; simp only [upd_same]; rw [hwk.2 (hwk.1.2 h3)]; exact h4
     · simpa [upd_apply, hck] using h4
 
 /-- The wakers' targets survive a step by `k` that keeps `k` asleep if
 a waker has it, and the wake CAS occupancy unchanged. -/
 theorem Inv.wakerSpin_keep (h : Inv s) (k : Fin n) (c' : Cpu)
-    (h69 : (c'.pc = 69 ↔ (s.cpu k).pc = 69) ∧ (c'.pc = 69 → c'.l "t" = (s.cpu k).l "t"))
+    (hwk : (c'.pc = 74 ↔ (s.cpu k).pc = 74) ∧ (c'.pc = 74 → c'.l "t" = (s.cpu k).l "t"))
     (hspin : spinning (s.cpu k) → ¬ spinning c' →
-               ∀ c, (s.cpu c).pc = 69 → (s.cpu c).l "t" ≠ (s.cpu k).id + 1) :
-    ∀ c, (upd s.cpu k c' c).pc = 69 →
+               ∀ c, (s.cpu c).pc = 74 → (s.cpu c).l "t" ≠ (s.cpu k).id + 1) :
+    ∀ c, (upd s.cpu k c' c).pc = 74 →
       ∃ c'', c''.val + 1 = (upd s.cpu k c' c).l "t" ∧ spinning (upd s.cpu k c' c'') := by
   intro c h1
-  have h1' : (s.cpu c).pc = 69 ∧ (upd s.cpu k c' c).l "t" = (s.cpu c).l "t" := by
+  have h1' : (s.cpu c).pc = 74 ∧ (upd s.cpu k c' c).l "t" = (s.cpu c).l "t" := by
     by_cases hck : c = k
-    · subst hck; simp only [upd_same] at h1 ⊢; exact ⟨h69.1.1 h1, h69.2 h1⟩
+    · subst hck; simp only [upd_same] at h1 ⊢; exact ⟨hwk.1.1 h1, hwk.2 h1⟩
     · refine ⟨by simpa [upd_apply, hck] using h1, by simp [upd_apply, hck]⟩
   obtain ⟨c'', h2, h3⟩ := h.wakerSpin c h1'.1
   refine ⟨c'', by rw [h1'.2]; exact h2, ?_⟩
@@ -825,7 +855,7 @@ theorem Inv.local (k : Fin n) (c' : Cpu) (g' : Store) (h : Inv s)
     (hok : CpuOK g' c')
     (hlk : LockCpu (s.g "lk_owner" (c'.l "b")) (s.g "lk_next" (c'.l "b")) c')
     (hhold : holding c' → holding (s.cpu k) ∧ c'.l "tk" = (s.cpu k).l "tk" ∧ c'.l "b" = (s.cpu k).l "b")
-    (h69 : (c'.pc = 69 ↔ (s.cpu k).pc = 69) ∧ (c'.pc = 69 → c'.l "t" = (s.cpu k).l "t"))
+    (hwk : (c'.pc = 74 ↔ (s.cpu k).pc = 74) ∧ (c'.pc = 74 → c'.l "t" = (s.cpu k).l "t"))
     (hwin : (window c' ↔ window (s.cpu k)) ∧ (window c' → c'.l "l" = (s.cpu k).l "l"))
     (hspin : spinning c' → spinning (s.cpu k))
     (hspin2 : spinning (s.cpu k) → ¬ spinning c' → s.g "state" ((s.cpu k).id + 1) ≠ BLOCKED) :
@@ -839,8 +869,8 @@ theorem Inv.local (k : Fin n) (c' : Cpu) (g' : Store) (h : Inv s)
   have hnw : ∀ l, g' "nwait" l = s.g "nwait" l := fun l => hg _ _ (by simp)
   refine Inv.mk' (ids_upd k c' h.ids hid) h.small ?_
     (h.lockLocal k c' g' (fun b => ⟨hg _ _ (by simp), hg _ _ (by simp)⟩) hlk hhold) ?_
-    (h.wakerU_keep k c' h69) (h.spinBlocked_keep k c' g' (fun c _ _ => hon _) (fun c _ _ => hst _)
-      (fun hs => ⟨hspin hs, hon _, hst _⟩) h69) (h.wakerSpin_keep k c' h69 ?_) ?_
+    (h.wakerU_keep k c' hwk) (h.spinBlocked_keep k c' g' (fun c _ _ => hon _) (fun c _ _ => hst _)
+      (fun hs => ⟨hspin hs, hon _, hst _⟩) hwk) (h.wakerSpin_keep k c' hwk ?_) ?_
     (h.cnt_keep k c' g' hon hnw hwin)
   · intro c; by_cases hck : c = k
     · subst hck; simpa [upd_apply] using hok
@@ -851,7 +881,7 @@ theorem Inv.local (k : Fin n) (c' : Cpu) (g' : Store) (h : Inv s)
   · intro t ht; show g' "onts" t = 0; rw [hon]; exact h.ontsDead t ht
   · intro hs hns c h69c ht
     have := hspin2 hs hns
-    have hb := (h.cpu c).blocked69 h69c
+    have hb := (h.cpu c).wakeBlocked h69c
     rw [ht] at hb; exact this hb
   · intro τ hτ
     have hτ' : s.g "onts" τ ≠ 0 := by rw [← hon]; exact hτ
@@ -873,7 +903,7 @@ set_option hygiene false in
 macro "cpuok_closer " hp:ident : tactic =>
   `(tactic| (k_facts
              constructor <;> (try intro hh) <;> (try intro hh2) <;>
-             simp only [$hp:ident, holds, enrolled, spinning, flagPinned, chain, upd_apply,
+             simp only [$hp:ident, holds, away, enrolled, spinning, flagPinned, chain, upd_apply,
                         Store.set_def, BLOCKED, RUNNING, RUNNABLE, WAKING, NT1, NTHREADS, NLOCKS, NCHAIN] at * <;>
              (try simp_all) <;> omega))
 
@@ -907,11 +937,11 @@ macro "adaptive_local " hp:ident : tactic =>
 set_option hygiene false in
 macro "adaptive_branch " hp:ident hc:ident : tactic =>
   `(tactic| (step_simp $hp prog_eq with [ownerOf, waitersOf, stateOf, ontsOf, curOf, blkOf, lkNext, lkOwner]
-             (try simp only [BLOCKED, RUNNING, RUNNABLE, WAKING, NT1, NTHREADS] at $hc:ident)
+             (try simp only [BLOCKED, RUNNING, WAKING, NT1, NTHREADS] at $hc:ident)
              simp only [$hc:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
                         Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true,
-                        BLOCKED, RUNNING, RUNNABLE, WAKING, NT1, NTHREADS]
+                        BLOCKED, RUNNING, WAKING, NT1, NTHREADS]
              adaptive_close $hp))
 
 /-! ## Helpers for the special steps -/
@@ -953,7 +983,7 @@ theorem Inv.enrolled_cpu (h : Inv s) {τ : Nat} (hτ : s.g "onts" τ ≠ 0) :
 
 /-- A thread enrolled on the lock whose chain `k` holds in the waker's
 section is asleep and BLOCKED, and is not `k`'s. -/
-theorem Inv.enrolled_blocked (h : Inv s) (k : Fin n) (hk : 57 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 74)
+theorem Inv.enrolled_blocked (h : Inv s) (k : Fin n) (hk : 62 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 79)
     {τ : Nat} (hτ : s.g "onts" τ = (s.cpu k).l "l") (hl : (s.cpu k).l "l" ≠ 0) :
     ∃ c : Fin n, c.val + 1 = τ ∧ spinning (s.cpu c) ∧ s.g "state" τ = BLOCKED ∧ c ≠ k := by
   obtain ⟨c, hc1, hc2, hc3, hc4⟩ := h.enrolled_cpu (τ := τ) (by rw [hτ]; exact hl)
@@ -976,18 +1006,18 @@ theorem Inv.enrolled_blocked (h : Inv s) (k : Fin n) (hk : 57 ≤ (s.cpu k).pc �
 it unless `k` is asleep. -/
 theorem Inv.own_thread (h : Inv s) (k : Fin n) (hns : ¬ spinning (s.cpu k)) (c : Fin n) (hck : c ≠ k)
     (τ : Nat) (hτ : τ = (s.cpu k).id + 1) :
-    τ ≠ (s.cpu c).id + 1 ∧ ¬ ((s.cpu c).pc = 69 ∧ τ = (s.cpu c).l "t") := by
-  refine ⟨fun e => hck ?_, fun ⟨h69, ht⟩ => ?_⟩
+    τ ≠ (s.cpu c).id + 1 ∧ ¬ ((s.cpu c).pc = 74 ∧ τ = (s.cpu c).l "t") := by
+  refine ⟨fun e => hck ?_, fun ⟨hwk, ht⟩ => ?_⟩
   · rw [hτ, h.ids, h.ids] at e; exact Fin.ext (by omega)
-  · obtain ⟨c', e', hsp⟩ := h.wakerSpin c h69
+  · obtain ⟨c', e', hsp⟩ := h.wakerSpin c hwk
     have : c' = k := h.thread_eq (by rw [e', ← ht, hτ])
     subst this; exact hns hsp
 
 /-- No waker is at the wake CAS on `k`'s thread while `k` is awake. -/
 theorem Inv.no_waker (h : Inv s) (k : Fin n) (hns : ¬ spinning (s.cpu k)) :
-    ∀ c, (s.cpu c).pc = 69 → (s.cpu c).l "t" ≠ (s.cpu k).id + 1 := by
-  intro c h69 ht
-  obtain ⟨c', e', hsp⟩ := h.wakerSpin c h69
+    ∀ c, (s.cpu c).pc = 74 → (s.cpu c).l "t" ≠ (s.cpu k).id + 1 := by
+  intro c hwk ht
+  obtain ⟨c', e', hsp⟩ := h.wakerSpin c hwk
   have : c' = k := h.thread_eq (by rw [e', ht])
   subst this; exact hns hsp
 
@@ -1274,9 +1304,9 @@ theorem Inv.publishBlocked (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc 
     have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
     simpa [Store.set_def] using h.flagCovers τ hτ'
 
-/-- pcs 18 and 51: taking a ticket on chain `b`. -/
+/-- pcs 18 and 56: taking a ticket on chain `b`. -/
 theorem Inv.lockTake (k : Fin n) (h : Inv s) (pc' : Nat)
-    (hp : ((s.cpu k).pc = 18 ∧ pc' = 19) ∨ ((s.cpu k).pc = 51 ∧ pc' = 52)) :
+    (hp : ((s.cpu k).pc = 18 ∧ pc' = 19) ∨ ((s.cpu k).pc = 56 ∧ pc' = 57)) :
     Inv { s with g := s.g.set "lk_next" ((s.cpu k).l "b") (s.g "lk_next" ((s.cpu k).l "b") + 1),
                  cpu := upd s.cpu k { s.cpu k with pc := pc', l := upd (s.cpu k).l "tk" (s.g "lk_next" ((s.cpu k).l "b")) } } := by
   have hk := h.cpu k; have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
@@ -1326,11 +1356,11 @@ theorem Inv.lockTake (k : Fin n) (h : Inv s) (pc' : Nat)
     have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
     simpa [Store.set_def] using h.flagCovers τ hτ'
 
-/-- pcs 27, 35 and 74: serving chain `b`'s next ticket. At 35 it is the
+/-- pcs 27, 35 and 79: serving chain `b`'s next ticket. At 35 it is the
 finisher's serve: the blocker is BLOCKED and enrolled, and falls
 asleep. -/
 theorem Inv.lockServe (k : Fin n) (h : Inv s) (pc' : Nat)
-    (hp : ((s.cpu k).pc = 27 ∧ pc' = 28) ∨ ((s.cpu k).pc = 35 ∧ pc' = 36) ∨ ((s.cpu k).pc = 74 ∧ pc' = 75)) :
+    (hp : ((s.cpu k).pc = 27 ∧ pc' = 28) ∨ ((s.cpu k).pc = 35 ∧ pc' = 36) ∨ ((s.cpu k).pc = 79 ∧ pc' = 80)) :
     Inv { s with g := s.g.set "lk_owner" ((s.cpu k).l "b") (s.g "lk_owner" ((s.cpu k).l "b") + 1),
                  cpu := upd s.cpu k { s.cpu k with pc := pc', l := upd (s.cpu k).l "_" (s.g "lk_owner" ((s.cpu k).l "b")) } } := by
   have hk := h.cpu k; have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
@@ -1339,9 +1369,9 @@ theorem Inv.lockServe (k : Fin n) (h : Inv s) (pc' : Nat)
   have hkc : (s.cpu k).l "tk" = s.g "lk_owner" ((s.cpu k).l "b") :=
     (h.lkCpu k).2.2 (by unfold inCrit; rcases hp with ⟨hp, _⟩ | ⟨hp, _⟩ | ⟨hp, _⟩ <;> omega)
   have hkn : (s.cpu k).l "tk" < s.g "lk_next" ((s.cpu k).l "b") := ((h.lkCpu k).1 hkh).2
-  have hpcs : (s.cpu k).pc = 27 ∨ (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 74 := by
+  have hpcs : (s.cpu k).pc = 27 ∨ (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 79 := by
     rcases hp with ⟨hp, _⟩ | ⟨hp, _⟩ | ⟨hp, _⟩ <;> omega
-  have hpcs' : pc' = 28 ∨ pc' = 36 ∨ pc' = 75 := by rcases hp with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> omega
+  have hpcs' : pc' = 28 ∨ pc' = 36 ∨ pc' = 80 := by rcases hp with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> omega
   -- at 35 the thread is enrolled and BLOCKED, so it does not fall under spinBlocked
   have h35 : (s.cpu k).pc = 35 → s.g "onts" ((s.cpu k).id + 1) = (s.cpu k).l "l" ∧ 1 ≤ (s.cpu k).l "l" := fun e =>
     ⟨hk.ontsEnr (by unfold enrolled; omega), hk.lRange (by omega)⟩
@@ -1430,9 +1460,8 @@ theorem Inv.resume (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 41) : 
     have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
     simpa [Store.set_def] using h.flagCovers τ hτ'
 
-/-- pc 43: the holder publishes the state a spinner will read of it
-(`held`): RUNNING or RUNNABLE, never the sleeper's. -/
-theorem Inv.heldState (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 43) : Inv (step prog s k v) := by
+/-- pc 46: the holder is taken off its CPU, the lock still its own. -/
+theorem Inv.goOff (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 46) : Inv (step prog s k v) := by
   k_start hp
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   refine Inv.mk' (ids_upd k _ h.ids rfl) h.small ?_ (by lock_same hp) ?_
@@ -1457,8 +1486,34 @@ theorem Inv.heldState (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 43)
     have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
     simpa [Store.set_def] using h.flagCovers τ hτ'
 
-/-- pc 44: the release clears the owner. -/
-theorem Inv.releaseOwner (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 44) : Inv (step prog s k v) := by
+/-- pc 47: the holder is put back on a CPU. -/
+theorem Inv.comeBack (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 47) : Inv (step prog s k v) := by
+  k_start hp
+  have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
+  refine Inv.mk' (ids_upd k _ h.ids rfl) h.small ?_ (by lock_same hp) ?_
+    (h.wakerU_keep k _ (by simp [hp, upd_apply]))
+    (h.spinBlocked_keep k _ _ (fun c _ _ => by simp [Store.set_def])
+      (fun c hck _ => by simp [Store.set_def, h.val_ne hck])
+      (fun hs => absurd hs (by simp [spinning, hp])) (by simp [hp, upd_apply]))
+    (h.wakerSpin_keep k _ (by simp [hp, upd_apply]) (fun hs _ => absurd hs hns)) ?_
+    (h.cnt_keep k _ _ (fun τ => by simp [Store.set_def]) (fun l => by simp [Store.set_def])
+      (by simp [window, hp, upd_apply]))
+  · intro c; by_cases hck : c = k
+    · rw [hck]; k_ok hp
+    · simp only [upd_ne _ _ _ _ hck]
+      refine h.othersOK k (fun i hi => by simp [Store.set_def]) ?_ (fun c _ τ e => absurd (by simp [Store.set_def]) e)
+        (fun c _ l e => absurd (by simp [Store.set_def]) e) (fun c _ l e => absurd (by simp [Store.set_def]) e)
+        (fun c _ l e => absurd (by simp [Store.set_def]) e) c hck
+      intro c hck τ e
+      obtain ⟨-, hτ⟩ := set_ne_index e
+      exact h.own_thread k hns c hck τ hτ
+  · intro t ht; simpa [Store.set_def] using h.ontsDead t ht
+  · intro τ hτ
+    have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
+    simpa [Store.set_def] using h.flagCovers τ hτ'
+
+/-- pc 49: the release clears the owner. -/
+theorem Inv.releaseOwner (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 49) : Inv (step prog s k v) := by
   k_start hp
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   have hkh : holds (s.cpu k) := by unfold holds; omega
@@ -1483,9 +1538,9 @@ theorem Inv.releaseOwner (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
     have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
     simpa [Store.set_def] using h.flagCovers τ hτ'
 
-/-- pc 67: the waker counts the thread it picked out, entering the
+/-- pc 72: the waker counts the thread it picked out, entering the
 window: counted out, still enrolled. -/
-theorem Inv.cntWrite (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 67) : Inv (step prog s k v) := by
+theorem Inv.cntWrite (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 72) : Inv (step prog s k v) := by
   k_start hp
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   have hin : inCrit (s.cpu k) := by unfold inCrit; omega
@@ -1537,10 +1592,10 @@ theorem Inv.cntWrite (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 67) 
       simp only [hc, Store.set_def, hne, eq_self_iff_true, true_and, and_false, ite_false]
       exact h.cntPend c hw
 
-/-- pc 68: the waker un-enrols the thread it picked, leaving the
+/-- pc 73: the waker un-enrols the thread it picked, leaving the
 window. That thread is asleep and BLOCKED (no lost wakeup), and becomes
 `k`'s to wake. -/
-theorem Inv.popClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 68) : Inv (step prog s k v) := by
+theorem Inv.popClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 73) : Inv (step prog s k v) := by
   have hk := h.cpu k; have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   have hin : inCrit (s.cpu k) := by unfold inCrit; omega
@@ -1564,7 +1619,8 @@ theorem Inv.popClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 68) 
         have hc := h.cpu c
         have e : (s.cpu c).id + 1 = (s.cpu k).l "t" := by rw [hidct]; exact hct
         refine { hc with
-          running := fun hh => by exfalso; unfold spinning at hsp; omega
+          running := fun hh => by exfalso; unfold spinning away at *; omega
+          off := fun hh => by exfalso; unfold spinning away at *; omega
           blocked35 := fun hh => by exfalso; unfold spinning at hsp; omega
           ontsClean := fun hh => by exfalso; unfold spinning at hsp; omega
           ontsEnr := fun hh => by exfalso; unfold spinning enrolled at *; omega
@@ -1575,15 +1631,15 @@ theorem Inv.popClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 68) 
           holdS := fun hh => by exfalso; unfold holds spinning at *; omega
           flagSet := fun hh => by exfalso; unfold flagPinned spinning at *; omega
           cntOK := fun hh => by exfalso; unfold spinning at hsp; omega
-          cnt59 := fun hh => by exfalso; unfold spinning at hsp; omega
+          cntNone := fun hh => by exfalso; unfold spinning at hsp; omega
           cntPos := fun hh => by exfalso; unfold spinning at hsp; omega
           mFound := fun hh _ => by exfalso; unfold spinning at hsp; omega
           found := fun hh => by exfalso; unfold spinning at hsp; omega
           cntAfter := fun hh => by exfalso; unfold spinning at hsp; omega
           cleared := fun hh => by exfalso; unfold spinning at hsp; omega
-          blocked69 := fun hh => by exfalso; unfold spinning at hsp; omega
+          wakeBlocked := fun hh => by exfalso; unfold spinning at hsp; omega
           moreOK := fun hh _ => by exfalso; unfold spinning at hsp; omega
-          more72 := fun hh => by exfalso; unfold spinning at hsp; omega
+          moreNone := fun hh => by exfalso; unfold spinning at hsp; omega
           cur := fun hh => by simpa [Store.set_def] using hc.cur hh }
       · refine CpuOK.congr (by simp [Store.set_def]) (fun τ e => absurd (by simp [Store.set_def]) e)
           ?_ (fun l e => absurd (by simp [Store.set_def]) e) (fun l e => absurd (by simp [Store.set_def]) e)
@@ -1591,17 +1647,17 @@ theorem Inv.popClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 68) 
         intro τ e
         obtain ⟨-, hτ⟩ := set_ne_index e
         subst hτ
-        refine ⟨fun e2 => hcct (Fin.ext (by rw [h.ids c] at e2; omega)), fun hsc => ?_, fun ⟨h69, ht⟩ => ?_⟩
+        refine ⟨fun e2 => hcct (Fin.ext (by rw [h.ids c] at e2; omega)), fun hsc => ?_, fun ⟨hwk, ht⟩ => ?_⟩
         · have hin' : inCrit (s.cpu c) := by unfold inCrit; omega
           have hne : (s.cpu c).l "l" ≠ (s.cpu k).l "l" := fun e2 => hck (h.sameLock c k hin' hin e2)
           have hlc := (h.cpu c).lRange (by omega)
           simp only [Store.set_def, true_and, ite_true, hfound]
           exact ⟨by omega, Ne.symm hne⟩
-        · have := (h.cpu c).cleared h69; rw [← ht, hfound] at this; omega
+        · have := (h.cpu c).cleared hwk; rw [← ht, hfound] at this; omega
   · intro t ht
     have : t ≠ (s.cpu k).l "t" := by omega
     simpa [Store.set_def, this] using h.ontsDead t ht
-  · -- wakerU: k enters 69; nobody else is at 69 on this thread
+  · -- wakerU: k enters 74; nobody else is at 74 on this thread
     intro c c'' h1 h2 h3
     by_cases hck : c = k <;> by_cases hck' : c'' = k
     · exact hck.trans hck'.symm
@@ -1660,16 +1716,11 @@ theorem Inv.popClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 68) 
       rw [countEnr_skip (by omega) (by rw [hfound]; exact Ne.symm hne)]
       exact h.cntPend c hw'
 
-/-- pc 69: the wake CAS. The thread is BLOCKED, so it becomes WAKING. -/
-theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) : Inv (step prog s k v) := by
+/-- pc 74: the wake CAS. The thread is BLOCKED, so it becomes WAKING. -/
+theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 74) : Inv (step prog s k v) := by
   have hk := h.cpu k; have hidk := h.ids k; have hsmall := h.small; have hklt := k.isLt
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
-  have hbl : s.g "state" ((s.cpu k).l "t") = BLOCKED := hk.blocked69 hp
-  have htself : (s.cpu k).id + 1 ≠ (s.cpu k).l "t" := by
-    intro e
-    have := hk.running (by omega)
-    rw [e, hbl] at this
-    simp [BLOCKED, RUNNING, RUNNABLE] at this
+  have hbl : s.g "state" ((s.cpu k).l "t") = BLOCKED := hk.wakeBlocked hp
   have hcl : s.g "onts" ((s.cpu k).l "t") = 0 := hk.cleared hp
   have hl1 : 1 ≤ (s.cpu k).l "l" := hk.lRange (by omega)
   obtain ⟨ct, hct, hsp⟩ := h.wakerSpin k hp
@@ -1688,7 +1739,8 @@ theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) :
         have hc := h.cpu c
         have e : (s.cpu c).id + 1 = (s.cpu k).l "t" := by rw [hidct]; exact hct
         refine { hc with
-          running := fun hh => by exfalso; unfold spinning at hsp; omega
+          running := fun hh => by exfalso; unfold spinning away at *; omega
+          off := fun hh => by exfalso; unfold spinning away at *; omega
           blocked35 := fun hh => by exfalso; unfold spinning at hsp; omega
           ontsClean := fun hh => by exfalso; unfold spinning at hsp; omega
           ontsEnr := fun hh => by exfalso; unfold spinning enrolled at *; omega
@@ -1698,15 +1750,15 @@ theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) :
           holdS := fun hh => by exfalso; unfold holds spinning at *; omega
           flagSet := fun hh => by exfalso; unfold flagPinned spinning at *; omega
           cntOK := fun hh => by exfalso; unfold spinning at hsp; omega
-          cnt59 := fun hh => by exfalso; unfold spinning at hsp; omega
+          cntNone := fun hh => by exfalso; unfold spinning at hsp; omega
           cntPos := fun hh => by exfalso; unfold spinning at hsp; omega
           mFound := fun hh _ => by exfalso; unfold spinning at hsp; omega
           found := fun hh => by exfalso; unfold spinning at hsp; omega
           cntAfter := fun hh => by exfalso; unfold spinning at hsp; omega
           cleared := fun hh => by exfalso; unfold spinning at hsp; omega
-          blocked69 := fun hh => by exfalso; unfold spinning at hsp; omega
+          wakeBlocked := fun hh => by exfalso; unfold spinning at hsp; omega
           moreOK := fun hh _ => by exfalso; unfold spinning at hsp; omega
-          more72 := fun hh => by exfalso; unfold spinning at hsp; omega
+          moreNone := fun hh => by exfalso; unfold spinning at hsp; omega
           cur := fun hh => by simpa [Store.set_def] using hc.cur hh }
       · refine CpuOK.congr (by simp [Store.set_def]) ?_ (fun τ e => absurd (by simp [Store.set_def]) e)
           (fun l e => absurd (by simp [Store.set_def]) e) (fun l e => absurd (by simp [Store.set_def]) e)
@@ -1714,9 +1766,9 @@ theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) :
         intro τ e
         obtain ⟨-, hτ⟩ := set_ne_index e
         subst hτ
-        refine ⟨fun e2 => hcct (Fin.ext (by rw [h.ids c] at e2; omega)), fun ⟨h69, ht⟩ => hck (h.wakerU c k h69 hp ht.symm)⟩
+        refine ⟨fun e2 => hcct (Fin.ext (by rw [h.ids c] at e2; omega)), fun ⟨hwk, ht⟩ => hck (h.wakerU c k hwk hp ht.symm)⟩
   · intro t ht; simpa [Store.set_def] using h.ontsDead t ht
-  · -- wakerU: k leaves 69
+  · -- wakerU: k leaves 74
     intro c c'' h1 h2 h3
     by_cases hck : c = k <;> by_cases hck' : c'' = k
     · exact hck.trans hck'.symm
@@ -1747,15 +1799,15 @@ theorem Inv.wakeCas (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) :
     have hτ' : s.g "onts" τ ≠ 0 := by simpa [Store.set_def] using hτ
     simpa [Store.set_def] using h.flagCovers τ hτ'
 
-/-- pc 72: the waker clears the flag, the count being zero: nobody is
+/-- pc 77: the waker clears the flag, the count being zero: nobody is
 enrolled on `l`. -/
-theorem Inv.clearFlag (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 72) : Inv (step prog s k v) := by
+theorem Inv.clearFlag (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 77) : Inv (step prog s k v) := by
   k_start hp
   have hns : ¬ spinning (s.cpu k) := by unfold spinning; omega
   have hin : inCrit (s.cpu k) := by unfold inCrit; omega
   have hnw : ¬ window (s.cpu k) := by unfold window; omega
   have hl1 : 1 ≤ (s.cpu k).l "l" := hk.lRange (by omega)
-  have hzero : s.g "nwait" ((s.cpu k).l "l") = 0 := hk.moreOK (by omega) (hk.more72 hp)
+  have hzero : s.g "nwait" ((s.cpu k).l "l") = 0 := hk.moreOK (by omega) (hk.moreNone hp)
   have hcnt0 : countEnr s.g ((s.cpu k).l "l") NTHREADS = 0 := by rw [← h.count_of k hin hnw]; exact hzero
   have hnone : ∀ t', s.g "onts" t' ≠ (s.cpu k).l "l" := by
     intro t'

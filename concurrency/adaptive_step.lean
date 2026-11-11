@@ -108,63 +108,70 @@ theorem inv_step_40_60 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
   · adaptive_local hp   -- pc 40
   · exact Inv.resume k v h hp   -- pc 41
   · adaptive_local hp   -- pc 42
-  · exact Inv.heldState k v h hp   -- pc 43
-  · exact Inv.releaseOwner k v h hp   -- pc 44
-  · adaptive_local hp   -- pc 45
-  · by_cases hc : (s.cpu k).l "w" = 0   -- pc 46
+  · adaptive_local hp   -- pc 43
+  · adaptive_local hp   -- pc 44
+  · by_cases hc : (s.cpu k).l "off" = 1   -- pc 45
     · adaptive_branch hp hc
     · adaptive_branch hp hc
-  · adaptive_local hp   -- pc 47
-  · exact absurd hp (h.cpu k).dead.2.2   -- pc 48
-  · adaptive_local hp   -- pc 49
+  · exact Inv.goOff k v h hp   -- pc 46
+  · exact Inv.comeBack k v h hp   -- pc 47
+  · adaptive_local hp   -- pc 48
+  · exact Inv.releaseOwner k v h hp   -- pc 49
   · adaptive_local hp   -- pc 50
-  · step_simp hp prog_eq with [ownerOf, waitersOf, stateOf, ontsOf, curOf, blkOf, lkNext, lkOwner]   -- pc 51
-    exact Inv.lockTake k h _ (Or.inr ⟨hp, rfl⟩)
+  · by_cases hc : (s.cpu k).l "w" = 0   -- pc 51
+    · adaptive_branch hp hc
+    · adaptive_branch hp hc
   · adaptive_local hp   -- pc 52
-  · by_cases hc : (s.cpu k).l "sv" = (s.cpu k).l "tk"   -- pc 53
-    · adaptive_branch hp hc
-    · adaptive_branch hp hc
+  · exact absurd hp (h.cpu k).dead.2.2   -- pc 53
   · adaptive_local hp   -- pc 54
   · adaptive_local hp   -- pc 55
-  · adaptive_local hp   -- pc 56
+  · step_simp hp prog_eq with [ownerOf, waitersOf, stateOf, ontsOf, curOf, blkOf, lkNext, lkOwner]   -- pc 56
+    exact Inv.lockTake k h _ (Or.inr ⟨hp, rfl⟩)
   · adaptive_local hp   -- pc 57
-  · by_cases hc : (s.cpu k).l "cnt" = 0   -- pc 58
+  · by_cases hc : (s.cpu k).l "sv" = (s.cpu k).l "tk"   -- pc 58
     · adaptive_branch hp hc
     · adaptive_branch hp hc
   · adaptive_local hp   -- pc 59
   · omega
 
 set_option maxHeartbeats 4000000 in
-theorem inv_step_60_77 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 60 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 77) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 60 .. 77 with hp
+theorem inv_step_60_82 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s)
+    (hlo : 60 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 82) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 60 .. 82 with hp
   · omega
   · adaptive_local hp   -- pc 60
   · adaptive_local hp   -- pc 61
   · adaptive_local hp   -- pc 62
-  · by_cases hc : (s.cpu k).l "m" = (s.cpu k).l "l"   -- pc 63
+  · by_cases hc : (s.cpu k).l "cnt" = 0   -- pc 63
     · adaptive_branch hp hc
     · adaptive_branch hp hc
   · adaptive_local hp   -- pc 64
   · adaptive_local hp   -- pc 65
   · adaptive_local hp   -- pc 66
-  · exact Inv.cntWrite k v h hp   -- pc 67
-  · exact Inv.popClear k v h hp   -- pc 68
-  · exact Inv.wakeCas k v h hp   -- pc 69
+  · adaptive_local hp   -- pc 67
+  · by_cases hc : (s.cpu k).l "m" = (s.cpu k).l "l"   -- pc 68
+    · adaptive_branch hp hc
+    · adaptive_branch hp hc
+  · adaptive_local hp   -- pc 69
   · adaptive_local hp   -- pc 70
-  · by_cases hc : (s.cpu k).l "more" = 0   -- pc 71
-    · adaptive_branch hp hc
-    · adaptive_branch hp hc
-  · exact Inv.clearFlag k v h hp   -- pc 72
-  · adaptive_local hp   -- pc 73
-  · step_simp hp prog_eq with [ownerOf, waitersOf, stateOf, ontsOf, curOf, blkOf, lkNext, lkOwner]   -- pc 74
-    exact Inv.lockServe k h _ (Or.inr (Or.inr ⟨hp, rfl⟩))
+  · adaptive_local hp   -- pc 71
+  · exact Inv.cntWrite k v h hp   -- pc 72
+  · exact Inv.popClear k v h hp   -- pc 73
+  · exact Inv.wakeCas k v h hp   -- pc 74
   · adaptive_local hp   -- pc 75
-  · adaptive_local hp   -- pc 76
+  · by_cases hc : (s.cpu k).l "more" = 0   -- pc 76
+    · adaptive_branch hp hc
+    · adaptive_branch hp hc
+  · exact Inv.clearFlag k v h hp   -- pc 77
+  · adaptive_local hp   -- pc 78
+  · step_simp hp prog_eq with [ownerOf, waitersOf, stateOf, ontsOf, curOf, blkOf, lkNext, lkOwner]   -- pc 79
+    exact Inv.lockServe k h _ (Or.inr (Or.inr ⟨hp, rfl⟩))
+  · adaptive_local hp   -- pc 80
+  · adaptive_local hp   -- pc 81
   · omega
 
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
-  by_cases h77 : 77 ≤ (s.cpu k).pc
+  by_cases h82 : 82 ≤ (s.cpu k).pc
   · step_halted prog prog_eq h (s.cpu k).pc
   by_cases h20 : (s.cpu k).pc < 20
   · exact inv_step_0_20 s k v h (by omega) h20
@@ -172,7 +179,7 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · exact inv_step_20_40 s k v h (by omega) h40
   by_cases h60 : (s.cpu k).pc < 60
   · exact inv_step_40_60 s k v h (by omega) h60
-  exact inv_step_60_77 s k v h (by omega) (by omega)
+  exact inv_step_60_82 s k v h (by omega) (by omega)
 
 /-! ## The theorems -/
 
@@ -192,10 +199,10 @@ theorem chain_exclusive {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init 
 /-- A waker at the wake CAS finds its thread BLOCKED and asleep on its
 CPU: no lost wakeup. -/
 theorem wake_finds_blocked {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
-    (hp : (s.cpu c).pc = 69) :
+    (hp : (s.cpu c).pc = 74) :
     s.g "state" ((s.cpu c).l "t") = BLOCKED ∧
     ∃ c', c'.val + 1 = (s.cpu c).l "t" ∧ spinning (s.cpu c') :=
-  ⟨((inv_reach hn h).cpu c).blocked69 hp, (inv_reach hn h).wakerSpin c hp⟩
+  ⟨((inv_reach hn h).cpu c).wakeBlocked hp, (inv_reach hn h).wakerSpin c hp⟩
 
 /-- While any thread is enrolled on a lock, the lock's flag is set. -/
 theorem waiters_flagged {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (τ : Nat)
@@ -207,7 +214,7 @@ popped by a waker that is at the wake CAS for it. -/
 theorem blocked_enrolled {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
     (hpc : 2 ≤ (s.cpu c).pc) (hb : s.g "state" (c.val + 1) = BLOCKED) :
     (s.g "onts" (c.val + 1) = (s.cpu c).l "l" ∧ (s.cpu c).l "l" ≠ 0) ∨
-    ∃ c', (s.cpu c').pc = 69 ∧ (s.cpu c').l "t" = c.val + 1 := by
+    ∃ c', (s.cpu c').pc = 74 ∧ (s.cpu c').l "t" = c.val + 1 := by
   have hi := inv_reach hn h
   have hc := hi.cpu c
   have hid := hi.ids c
@@ -215,7 +222,7 @@ theorem blocked_enrolled {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init
   have hl1 := hc.lRange (by
     by_cases h5 : 5 ≤ (s.cpu c).pc
     · exact h5
-    · exfalso; have := hc.running (Or.inl ⟨hpc, by omega⟩); rw [hb] at this; simp [BLOCKED, RUNNING, RUNNABLE] at this)
+    · exfalso; have := hc.running (Or.inl ⟨hpc, by omega⟩); rw [hb] at this; simp [BLOCKED, RUNNING] at this)
   by_cases h35 : (s.cpu c).pc = 35
   · left; exact ⟨hc.ontsEnr ⟨by omega, by omega⟩, by omega⟩
   by_cases hsp : spinning (s.cpu c)
@@ -226,9 +233,24 @@ theorem blocked_enrolled {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init
       exact ⟨c', h3, by rw [h4, hid]⟩
   by_cases h41 : (s.cpu c).pc = 41
   · exfalso; have := (hc.woken h41).1; rw [hb] at this; simp [BLOCKED, WAKING] at this
+  by_cases h47 : away (s.cpu c)
+  · exfalso; have := hc.off h47; rw [hb] at this; simp [BLOCKED, RUNNABLE] at this
   · exfalso
-    have := hc.running (by unfold spinning at hsp; omega)
-    rw [hb] at this; simp [BLOCKED, RUNNING, RUNNABLE] at this
+    have := hc.running (by
+      by_cases h34 : (s.cpu c).pc ≤ 34
+      · exact Or.inl ⟨hpc, h34⟩
+      · exact Or.inr ⟨by unfold spinning at hsp; omega, h47⟩)
+    rw [hb] at this; simp [BLOCKED, RUNNING] at this
+
+/-- A holder off its CPU is RUNNABLE, and its lock's owner word still
+names it. -/
+theorem away_owns {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
+    (hc : away (s.cpu c)) :
+    s.g "state" (c.val + 1) = RUNNABLE ∧ s.g "owner" ((s.cpu c).l "l") = c.val + 1 := by
+  have hi := inv_reach hn h
+  have hid := hi.ids c
+  rw [← hid]
+  exact ⟨(hi.cpu c).off hc, (hi.cpu c).holdS (by unfold away at hc; unfold holds; omega)⟩
 
 /-! ### Under x86 total store order
 
@@ -244,7 +266,7 @@ theorem mutual_exclusion_tso (hn : n ≤ NTHREADS) {s : SysT n} (h : ReachT prog
   mutual_exclusion hn (ReachT_storeFree prog_storeFree h).1 c c' hc hc' hl
 
 theorem wake_finds_blocked_tso (hn : n ≤ NTHREADS) {s : SysT n} (h : ReachT prog (initT n) s) (c : Fin n)
-    (hp : (s.cpu c).pc = 69) :
+    (hp : (s.cpu c).pc = 74) :
     s.g "state" ((s.cpu c).l "t") = BLOCKED ∧
     ∃ c', c'.val + 1 = (s.cpu c).l "t" ∧ spinning (s.cpu c') :=
   wake_finds_blocked hn (ReachT_storeFree prog_storeFree h).1 c hp
@@ -267,6 +289,9 @@ theorem waiters_flagged_tso (hn : n ≤ NTHREADS) {s : SysT n} (h : ReachT prog 
 
 /-- info: 'Concurrency.Adaptive.blocked_enrolled' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms blocked_enrolled
+
+/-- info: 'Concurrency.Adaptive.away_owns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms away_owns
 
 /-- info: 'Concurrency.Adaptive.mutual_exclusion_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms mutual_exclusion_tso
