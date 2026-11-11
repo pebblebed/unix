@@ -85,7 +85,8 @@ What builds what
       scheduler/Makefile        proves wakelist.lean and the proof-only
                                 wakelist_tso.lean, runqueue.lean and
                                 the proof-only runqueue_tso.lean,
-                                loop.lean with loop_step.lean, the
+                                loop.lean with loop_tac, loop_w1..12
+                                and loop_step.lean, the
                                 proof-only 7b modules (loop_bound,
                                 fifo, whole, whole_j, whole_w,
                                 whole_r, whole_thm) and 7e's
@@ -162,7 +163,15 @@ re-checks the whole file. So the cost of a change is the sum of the
 modules downstream of it, and the files that matter are the slow
 ones (a full rebuild on 2026-11-01, seconds):
 
-    scheduler/loop_step         361   (inv_step over 119 instructions)
+    scheduler/loop_w1 .. w12   58-111 each (inv_step over 119
+                                       instructions in twelve windows
+                                       of ten pcs, a module each; 1019
+                                       in all, 8:40 wall from clean on
+                                       two threads, 0.94 GB peak; one
+                                       window edited, 1:47. As one
+                                       theorem, 2026-11-11: 1183, 19:44
+                                       wall, 5.3 GB peak)
+    scheduler/loop_tac, loop_step  <1 each (the tactics; the join)
     concurrency/turnstile_step   38
     concurrency/xcall           ~23   (68 instructions; 54 by the
                                        local-step macro, 14 stores by

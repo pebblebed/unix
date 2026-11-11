@@ -1,21 +1,33 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import scheduler.loop
+import scheduler.loop_w1
+import scheduler.loop_w2
+import scheduler.loop_w3
+import scheduler.loop_w4
+import scheduler.loop_w5
+import scheduler.loop_w6
+import scheduler.loop_w7
+import scheduler.loop_w8
+import scheduler.loop_w9
+import scheduler.loop_w10
+import scheduler.loop_w11
+import scheduler.loop_w12
 
 /-!
 # scheduler/loop_step.lean
 
 The step theorem over scheduler/loop.lean's invariant, `inv_step`, and
 the theorems read off it (`context_running`, `owner_unique`,
-`current_running`, `preempt_one_at_switch`, `idle_honest`), with the
-tactics that case-split the 119 instructions. Kept apart from the
-model, invariant and per-transition lemmas so that an edit to either
-half re-elaborates that half alone (HACKING.md, "Build times").
-scheduler/loop_gen.lean imports this module, so loop.c is never
-emitted from a model whose proof fails.
+`current_running`, `preempt_one_at_switch`, `idle_honest`). The 119
+instructions are proved in twelve windows of pcs, a module each
+(scheduler/loop_w1.lean to loop_w12.lean, by the tactics of
+scheduler/loop_tac.lean), so an edit to one case re-elaborates its
+window alone and Lake builds the windows side by side; this module
+joins them (HACKING.md, "Build times"). scheduler/loop_gen.lean
+imports this module, so loop.c is never emitted from a model whose
+proof fails.
 -/
 
 set_option warningAsError true
-set_option linter.unusedSimpArgs false
 
 namespace Scheduler.Loop
 open Model
@@ -25,231 +37,32 @@ variable {n : Nat} {s : Sys n}
 
 /-! ## The step theorem -/
 
-set_option hygiene false in
-macro "k_facts" : tactic =>
-  `(tactic| (have hk := h.cpu k
-             cases hk
-             have hsmall := h.small
-             have hidk := h.ids k
-             have hklt := k.isLt
-             have hiq := h.inqIdle ((s.cpu k).l "pt")))
-
-set_option hygiene false in
-macro "cpuok_closer " hp:ident : tactic =>
-  `(tactic| (k_facts
-             constructor <;> (try intro hh) <;>
-               simp only [$hp:ident, run, upd_apply, Store.set_def, isWorker, NCPU, BLOCKED, RUNNING,
-                          RUNNABLE, WAKING, YIELD, BLOCK] at * <;>
-               simp_all <;> omega))
-
-set_option hygiene false in
-macro "loop_local " hp:ident : tactic =>
-  `(tactic| (step_simp $hp prog_eq with [stateOf, inqOf, curOf, pcntOf, prevOf, pstOf, nextOf, idleOf]
-             (try (have hme0 : (s.cpu k).l "me" = (s.cpu k).id := (h.cpu k).me (by omega); simp only [hme0]))
-             refine Inv.local k _ _ h rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-             first
-             | (intro _ _ _; rfl)
-             | (intro _; rfl)
-             | (intro name i hi; simp [Store.set_def, hi]; done)
-             | (intro τ; simp [Store.set_def]; done)
-             | (cpuok_closer $hp)
-             | (intro τ hw; simp [owns, picked, switched, run, $hp:ident, upd_apply, Store.set_def, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK]; done)
-             | (intro τ hw; k_facts
-                simp [owns, picked, switched, run, $hp:ident, upd_apply, Store.set_def, isWorker, NCPU, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK] at *
-                (try simp_all) <;> omega)
-             | (intro τ; simp [creating, $hp:ident, upd_apply, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK]; done)
-             | (intro τ; simp [inqWindow, $hp:ident, upd_apply, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK]; done)
-             | (simp [run, $hp:ident, upd_apply]; done)
-             | (k_facts; simp [run, $hp:ident, upd_apply] at *; (try simp_all) <;> omega)
-             | (intro τ; k_facts; simp [creating, inqWindow, $hp:ident, upd_apply, isWorker, NCPU] at *; (try simp_all) <;> omega)
-             | (intro h2; simp [$hp:ident, upd_apply] at h2 ⊢; omega)
-             | (intro h2; refine ⟨?_, ?_, ?_⟩ <;> simp [$hp:ident, upd_apply] at h2 ⊢ <;> omega)))
-
-set_option hygiene false in
-macro "loop_branch " hp:ident hc:ident : tactic =>
-  `(tactic| (step_simp $hp prog_eq with [stateOf, inqOf, curOf, pcntOf, prevOf, pstOf, nextOf, idleOf]
-             (try simp only [BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK] at $hc:ident)
-             simp only [$hc:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
-                        Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
-                        BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK]
-             refine Inv.local k _ _ h rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
-             first
-             | (intro _ _ _; rfl)
-             | (intro _; rfl)
-             | (cpuok_closer $hp)
-             | (intro τ hw; simp [owns, picked, switched, run, $hp:ident, $hc:ident, upd_apply, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK]; done)
-             | (intro τ hw; k_facts
-                simp [owns, picked, switched, run, $hp:ident, $hc:ident, upd_apply, isWorker, NCPU, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK] at *
-                (try simp_all) <;> omega)
-             | (intro τ; simp [creating, $hp:ident, $hc:ident, upd_apply, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK]; done)
-             | (intro τ; simp [inqWindow, $hp:ident, $hc:ident, upd_apply, BLOCKED, RUNNING, RUNNABLE, WAKING, YIELD, BLOCK]; done)
-             | (simp [run, $hp:ident, upd_apply]; done)
-             | (k_facts; simp [run, $hp:ident, upd_apply] at *; (try simp_all) <;> omega)
-             | (intro τ; k_facts; simp [creating, inqWindow, $hp:ident, upd_apply, isWorker, NCPU] at *; (try simp_all) <;> omega)
-             | (intro h2; simp [$hp:ident, upd_apply] at h2 ⊢; omega)
-             | (intro h2; refine ⟨?_, ?_, ?_⟩ <;> simp [$hp:ident, upd_apply] at h2 ⊢ <;> omega)))
-
-set_option maxHeartbeats 40000000 in
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 119 with hp
-  · loop_local hp   -- pc 0
-  · exact Inv.init1 k v h hp   -- pc 1
-  · loop_local hp   -- pc 2
-  · exact Inv.init3 k v h hp   -- pc 3
-  · loop_local hp   -- pc 4
-  · loop_local hp   -- pc 5
-  · loop_local hp   -- pc 6
-  · loop_local hp   -- pc 7
-  · loop_local hp   -- pc 8
-  · by_cases hc : (s.cpu k).l "op" = 1   -- pc 9
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 10
-  · by_cases hc : (s.cpu k).l "self" = (s.cpu k).l "idl"   -- pc 11
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 12
-  · loop_local hp   -- pc 13
-  · loop_local hp   -- pc 14
-  · loop_local hp   -- pc 15
-  · loop_local hp   -- pc 16
-  · loop_local hp   -- pc 17
-  · loop_local hp   -- pc 18
-  · loop_local hp   -- pc 19
-  · loop_local hp   -- pc 20
-  · loop_local hp   -- pc 21
-  · by_cases hc : (s.cpu k).l "more" = 1   -- pc 22
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 23
-  · loop_local hp   -- pc 24
-  · exact Inv.wakeCas k v h hp   -- pc 25
-  · by_cases hc : (s.cpu k).l "old" = BLOCKED   -- pc 26
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 27
-  · exact Inv.ctxinit k v h hp   -- pc 28
-  · loop_local hp   -- pc 29
-  · exact Inv.createInq k v h hp   -- pc 30
-  · exact Inv.createRunnable k v h hp   -- pc 31
-  · loop_local hp   -- pc 32
-  · loop_local hp   -- pc 33
-  · loop_local hp   -- pc 34
-  · loop_local hp   -- pc 35
-  · loop_local hp   -- pc 36
-  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- pc 37
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 38
-  · loop_local hp   -- pc 39
-  · loop_local hp   -- pc 40
-  · loop_local hp   -- pc 41
-  · loop_local hp   -- pc 42
-  · loop_local hp   -- pc 43
-  · by_cases hc : (s.cpu k).l "rnd" < (s.cpu k).l "lim"   -- pc 44
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · by_cases hc : (s.cpu k).l "next" = 0   -- pc 45
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 46
-  · loop_local hp   -- pc 47
-  · loop_local hp   -- pc 48
-  · loop_local hp   -- pc 49
-  · loop_local hp   -- pc 50
-  · by_cases hc : (s.cpu k).l "mem" = (s.cpu k).l "pq" + 1   -- pc 51
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · exact Inv.claimCas k v h hp   -- pc 52
-  · by_cases hc : (s.cpu k).l "old" = RUNNABLE   -- pc 53
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · exact Inv.claimInq k v h hp   -- pc 54
-  · loop_local hp   -- pc 55
-  · loop_local hp   -- pc 56
-  · loop_local hp   -- pc 57
-  · loop_local hp   -- pc 58
-  · loop_local hp   -- pc 59
-  · by_cases hc : (s.cpu k).l "rnd" = 1   -- pc 60
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 61
-  · loop_local hp   -- pc 62
-  · loop_local hp   -- pc 63
-  · loop_local hp   -- pc 64
-  · loop_local hp   -- pc 65
-  · by_cases hc : (s.cpu k).l "next" = 0   -- pc 66
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 67
-  · by_cases hc : (s.cpu k).l "cur" = (s.cpu k).l "idl"   -- pc 68
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 69
-  · loop_local hp   -- pc 70
-  · by_cases hc : (s.cpu k).l "st" = YIELD   -- pc 71
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 72
-  · loop_local hp   -- pc 73
-  · by_cases hc : (s.cpu k).l "keep" = 1   -- pc 74
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 75
-  · loop_local hp   -- pc 76
-  · loop_local hp   -- pc 77
-  · loop_local hp   -- pc 78
-  · loop_local hp   -- pc 79
-  · loop_local hp   -- pc 80
-  · loop_local hp   -- pc 81
-  · loop_local hp   -- pc 82
-  · loop_local hp   -- pc 83
-  · by_cases hc : (s.cpu k).l "dosw" = 1   -- pc 84
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 85
-  · loop_local hp   -- pc 86
-  · loop_local hp   -- pc 87
-  · loop_local hp   -- pc 88
-  · loop_local hp   -- pc 89
-  · exact Inv.switch k v h hp   -- pc 90
-  · by_cases hc : (s.cpu k).l "fresh" = 1   -- pc 91
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 92
-  · loop_local hp   -- pc 93
-  · loop_local hp   -- pc 94
-  · loop_local hp   -- pc 95
-  · loop_local hp   -- pc 96
-  · loop_local hp   -- pc 97
-  · loop_local hp   -- pc 98
-  · loop_local hp   -- pc 99
-  · by_cases hc : (s.cpu k).l "p" = (s.cpu k).l "idl"   -- pc 100
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 101
-  · loop_local hp   -- pc 102
-  · by_cases hc : (s.cpu k).l "pst" = YIELD   -- pc 103
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 104
-  · exact Inv.yieldInq k v h hp   -- pc 105
-  · exact Inv.yieldRunnable k v h hp   -- pc 106
-  · loop_local hp   -- pc 107
-  · loop_local hp   -- pc 108
-  · exact Inv.blockPublish k v h hp   -- pc 109
-  · loop_local hp   -- pc 110
-  · loop_local hp   -- pc 111
-  · by_cases hc : (s.cpu k).l "lk" = 0   -- pc 112
-    · loop_branch hp hc
-    · loop_branch hp hc
-  · loop_local hp   -- pc 113
-  · loop_local hp   -- pc 114
-  · loop_local hp   -- pc 115
-  · loop_local hp   -- pc 116
-  · loop_local hp   -- pc 117
-  · loop_local hp   -- pc 118
+  by_cases h119 : 119 ≤ (s.cpu k).pc
   · step_halted prog prog_eq h (s.cpu k).pc
+  by_cases h10 : (s.cpu k).pc < 10
+  · exact inv_step_0_10 s k v h (by omega) h10
+  by_cases h20 : (s.cpu k).pc < 20
+  · exact inv_step_10_20 s k v h (by omega) h20
+  by_cases h30 : (s.cpu k).pc < 30
+  · exact inv_step_20_30 s k v h (by omega) h30
+  by_cases h40 : (s.cpu k).pc < 40
+  · exact inv_step_30_40 s k v h (by omega) h40
+  by_cases h50 : (s.cpu k).pc < 50
+  · exact inv_step_40_50 s k v h (by omega) h50
+  by_cases h60 : (s.cpu k).pc < 60
+  · exact inv_step_50_60 s k v h (by omega) h60
+  by_cases h70 : (s.cpu k).pc < 70
+  · exact inv_step_60_70 s k v h (by omega) h70
+  by_cases h80 : (s.cpu k).pc < 80
+  · exact inv_step_70_80 s k v h (by omega) h80
+  by_cases h90 : (s.cpu k).pc < 90
+  · exact inv_step_80_90 s k v h (by omega) h90
+  by_cases h100 : (s.cpu k).pc < 100
+  · exact inv_step_90_100 s k v h (by omega) h100
+  by_cases h110 : (s.cpu k).pc < 110
+  · exact inv_step_100_110 s k v h (by omega) h110
+  exact inv_step_110_119 s k v h (by omega) (by omega)
 
 /-! ## The theorems -/
 

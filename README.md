@@ -260,8 +260,11 @@ Map of the source tree:
                          that preemption is off at the switch and
                          that idle is RUNNING and never queued:
                          the model, the invariant and its lemmas
-      loop_step.lean     the step theorem over it and those theorems;
-                         loop_gen.lean prints loop.c
+      loop_tac.lean      the four tactics that close its step cases
+      loop_w1..12.lean   the step theorem in twelve windows of pcs,
+                         a module each, 58 to 111 s apiece
+      loop_step.lean     joins them: the step theorem and those
+                         theorems; loop_gen.lean prints loop.c
       loop.c             generated: schedule and sched_finish, the
                          loop as the C; loop_prims.h
       loop_bound.lean    two more facts of the abstract loop, for

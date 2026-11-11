@@ -34,10 +34,13 @@ $(RQ_GEN): runqueue.lean runqueue_tso.lean runqueue_gen.lean $(ROOT)/concurrency
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue_tso
 
+LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop_w4.lean loop_w5.lean \
+             loop_w6.lean loop_w7.lean loop_w8.lean loop_w9.lean loop_w10.lean loop_w11.lean loop_w12.lean \
+             loop_step.lean
 SIM_LEAN := loop_bound.lean fifo.lean whole.lean whole_j.lean whole_w.lean whole_r.lean whole_thm.lean \
             whole_live.lean
 
-$(LOOP_GEN): loop.lean loop_step.lean loop_gen.lean $(SIM_LEAN) runqueue.lean wakelist.lean \
+$(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue.lean wakelist.lean \
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
              $(ROOT)/model/Sim.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Progress.lean \
              $(ROOT)/model/Count.lean $(MODEL)

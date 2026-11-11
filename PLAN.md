@@ -319,7 +319,10 @@ levelled turnstile is in, the lending calls in adaptive.lean with
 the Lean build faster without changing what is proved, beginning
 with scheduler/loop_step.lean split into windows of pcs; it alone
 edits that module, and its landing costs each session one rebuild of
-the loop's dependents.
+the loop's dependents (in, 2026-11-11: twelve windows,
+scheduler/loop_w1..12, 8:40 from clean where the one theorem took
+19:44, 1:47 after an edit to one case; next, a report on where the
+rest of the build's time goes, tools/).
 A third wave the same evening, a session a row on the rows that
 want a new invariant, the owner asking for certainty of timely
 completion over thrift: B2, the tick and the reschedule interrupt in
