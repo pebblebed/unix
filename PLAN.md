@@ -403,6 +403,29 @@ its specification; item 12 has the rest, and what is the owner's to
 decide); F1b, the vnode count's two shares as one
 theorem and where the path walk arrives (files/). HACKING.md,
 "Working in parallel", has what the first two waves taught.
+Assignments made since by the coordinating session, under the
+owner's instruction of 2026-11-11 to favour certainty of timely
+completion (a session takes these from this paragraph, not from a
+message): row C2, a bound on the whole cross-call, is B2's session's
+(concurrency/xcall_bound*, over xcall.lean's and xcall_irq.lean's
+agents, by model/Pace.lean), while its own remaining pieces wait for
+the run queue's second family; M1's session has, while its steps 3
+and 4 wait for the same, board row M3 (the page walker as an x86-TSO
+participant: vm/kva_walk_tso, in; vm/space's after V1's edits), the
+region count's x86-TSO form (vm/kva_region_count_tso, in) and time/
+(the callouts and the tick's bookkeeping emitted; tick.c calls
+sched_tick and does not take its body); B1b's session has, with
+concurrency/adaptive*, the scan (concurrency/lend*) and the requeue
+(scheduler/runqueue*, sched.c), B1 keeping concurrency/turnstile* and
+the walk; a session F3b has the terminal's line discipline (devices/)
+and a session K1 the slab allocator and the thread cache
+(memory_management/slab*, threads/thread_alloc*). The run queue's
+level lists become doubly linked for the requeue, and that lands by
+expand and contract so that main is never red: the new bodies as a
+second module family beside the old (a second runqueue family and a
+second whole family, nothing emitted from them), then B2 and M1 port
+the modules of theirs that quote scheduler/whole.lean's pcs, then
+B1b switches the emission and deletes the first family.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
