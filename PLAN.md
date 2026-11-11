@@ -404,7 +404,8 @@ time/callout_list.lean, proved; OWED before anything is claimed of
 callout.c, which is still the trusted C: the invariant's step theorem
 over the 136 instructions, the theorems (a function runs only past
 its deadline and off its list, every arming ends once, cancel is
-synchronous), the x86-TSO form, the generator); S4, the FPU switch emitted and proved a refinement
+synchronous), the x86-TSO form, the generator); S4, the FPU switch
+emitted and proved a refinement
 (arch/x86_64/hal/fpu*; in: hal/fpu.c is generated, `abs_reach` the
 eager program's refinement to the machine with a thread's end in it,
 `fpu_tso` the same under x86-TSO, and the lazy restore, which is the
