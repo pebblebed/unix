@@ -71,6 +71,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/space.o \
         vm/space_vm.o \
         syscall/dispatch.o \
+        proc/proc_table.o \
         proc/proc.o \
         proc/exec.o \
         proc/sys.o \
@@ -128,6 +129,9 @@ syscall/dispatch.c: FORCE
 
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c: FORCE
 	$(MAKE) -C files rw.c mem.c fd.c fscontext.c vnode.c check
+
+proc/proc_table.c: FORCE
+	$(MAKE) -C proc proc_table.c check
 
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/

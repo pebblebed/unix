@@ -37,6 +37,8 @@
  * continue (stop_report). */
 #include <stddef.h>
 #include "proc/proc.h"
+#include "proc/proc_table.h"
+#include "proc/proc_table_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "threads/thread.h"
@@ -65,9 +67,11 @@
 #define USER_THREAD_PRIO 1
 
 struct adaptive proc_lock = ADAPTIVE_INIT(ADAPTIVE_PROC);           /* class proc, concurrency/LOCKORDER */
-static struct proc *all_procs;                       /* under proc_lock */
+/* The table of groups and the ids' counter, under proc_lock: written
+ * by proc/proc_table.c (generated) alone, walked here. */
+struct proc *all_procs;
+uint64_t next_pid;
 static struct proc *init_proc;                       /* pid 1 while it lives, under proc_lock */
-static uint64_t next_pid;
 
 static struct thread *me(void) { return this_ccb()->current; }
 
@@ -229,7 +233,7 @@ static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtabl
         p->nreserve = parent->nreserve;
         memcpy(p->reserve, parent->reserve, parent->nreserve * sizeof *p->reserve);
     }
-    p->pid = ++next_pid;
+    proc_table_enter(p);                             /* its pid, and its place on the table */
     p->parent = parent;
     if (parent != NULL) {
         p->sibling = parent->children;
@@ -238,8 +242,6 @@ static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtabl
         p->sid = parent->sid;
         p->ctty = parent->ctty;
     }
-    p->next_all = all_procs;
-    all_procs = p;
     if (p->pid == INIT_PID)
         init_proc = p;
     adaptive_release(&proc_lock);
@@ -256,26 +258,6 @@ static void unlink_child(struct proc *parent, struct proc *z)
         pp = &(*pp)->sibling;
     }
     *pp = z->sibling;
-}
-
-/* Unlink from the table of all groups; proc_lock held. */
-static void unlink_all(struct proc *z)
-{
-    struct proc **pp = &all_procs;
-    while (*pp != z) {
-        if (*pp == NULL)
-            panic("proc: pid %lu is not in the table", z->pid);
-        pp = &(*pp)->next_all;
-    }
-    *pp = z->next_all;
-}
-
-static struct proc *find_pid(uint64_t pid)
-{
-    for (struct proc *p = all_procs; p != NULL; p = p->next_all)
-        if (p->pid == pid)
-            return p;
-    return NULL;
 }
 
 /* The group is leaving: every thread of it exits at its next return
@@ -386,7 +368,7 @@ void proc_thread_exit(uint64_t code)
             } else {
                 c->parent = NULL;
                 if (c->state == PROC_ZOMBIE) {
-                    unlink_all(c);
+                    proc_table_remove(c);
                     proc_free(c);                        /* slab: thread context, lock order proc > slab */
                 }
             }
@@ -406,7 +388,7 @@ void proc_thread_exit(uint64_t code)
         if (p == init_proc)
             init_proc = NULL;
         if (parent == NULL) {
-            unlink_all(p);                           /* nobody waits: freed below */
+            proc_table_remove(p);                    /* nobody waits: freed below */
         }
         p->vfork_done = 1;
     }
@@ -497,7 +479,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
     if (thread) {
         adaptive_acquire(&proc_lock);
         p->nthreads++;
-        id = ++next_pid;                             /* a thread's id is from the pids' counter, as on Linux */
+        id = proc_table_next_id();                   /* a thread's id is from the pids' counter, as on Linux */
         adaptive_release(&proc_lock);
     }
     struct user_init u = {
@@ -667,7 +649,7 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
         }
         if (z != NULL) {
             unlink_child(p, z);
-            unlink_all(z);
+            proc_table_remove(z);
             uint64_t zpid = z->pid, status = z->exit_status;
             adaptive_release(&proc_lock);
             proc_free(z);
@@ -793,7 +775,7 @@ uint64_t sys_kill(uint64_t pid, uint64_t sig)
     struct sigsender from = { SI_USER, (uint32_t)p->pid };
     adaptive_acquire(&proc_lock);
     if (v > 0) {
-        struct proc *target = find_pid((uint64_t)v);
+        struct proc *target = proc_table_find((uint64_t)v);
         if (target == NULL || target->state != PROC_LIVE) {
             adaptive_release(&proc_lock);
             return ERR(ESRCH);
@@ -885,7 +867,7 @@ uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig)
 /* Under proc_lock: a live or zombie group with the pid, or NULL. */
 static struct proc *find_any(uint64_t pid)
 {
-    return find_pid(pid);                            /* the table holds both until a wait4 */
+    return proc_table_find(pid);                     /* the table holds both until a wait4 */
 }
 
 /* setpgid(pid, pgid): the caller (pid 0) or a child of the caller
@@ -900,7 +882,7 @@ uint64_t sys_setpgid(uint64_t pid, uint64_t pgid)
     if ((int64_t)pgid < 0)
         return ERR(EINVAL);
     adaptive_acquire(&proc_lock);
-    struct proc *target = pid == 0 ? p : find_pid(pid);
+    struct proc *target = pid == 0 ? p : proc_table_find(pid);
     if (target == NULL || target->state != PROC_LIVE || (target != p && target->parent != p)) {
         adaptive_release(&proc_lock);
         return ERR(ESRCH);

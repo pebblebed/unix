@@ -158,6 +158,12 @@ What builds what
                                 (every QEMU run passes -initrd)
       user/Makefile             builds the user programs (static
                                 Linux ELF, by the same clang and ld.lld)
+      proc/Makefile             proves proc_table.lean (with
+                                proc_table_inv and proc_table_step)
+                                and the proof-only proc_table_tso.lean
+                                and proc_tree.lean (named in its
+                                lake build line),
+                                emits+checks proc_table.c
       proc/proc.c, exec.c, sys.c, signal.c
                                 trusted: groups, clone, wait, exec,
                                 the user half beyond the image, signals

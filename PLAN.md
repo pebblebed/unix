@@ -301,7 +301,13 @@ as files/vnode.c, the backlog has what is proved), then the VFS core
 against its contracts (in for the references: the path walk is
 emitted there too, and files/INVARIANTS.md has each contract proved,
 or read of the initramfs and the two devices; owed: where the walk
-arrives). No row edits
+arrives); P2, the process invariants (proc/: the sections of
+proc_lock as programs; in: the table of groups proved and emitted,
+proc/proc_table.lean -> proc_table.c, pids unique and the lookup
+right, and the model of the parentage tree and the thread count over
+it, proc/proc_tree.lean, its invariant holding on executions; next:
+the tree proved and emitted; the backlog has the sequence and what
+executions refuted). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
 vm/space.lean, whose rebuilds everyone would pay. A second wave the
 same day, of grains small enough to state whole, one session each:
@@ -3342,9 +3348,79 @@ signal frame's range check (hal/signal.c), uaccess_fixup and the
 two wrappers emitted (hal/user.c: the table's walk, the space
 install under preemption off), and the trap's path to the fix-up as
 part of a model of entry.S); the
-process invariants over proc/proc.c (one reference per
-group to its space, the parentage tree, the wait channel's no lost
-wakeup: a permit protocol like the handoff's); progress properties
+process invariants over proc/ (row P2, in flight since 2026-11-11).
+proc's bookkeeping is the sections of proc_lock, sequential code
+under one lock (HACKING.md, recipe 13), and is modelled function by
+function: each body is what a trusted caller in proc.c calls with
+proc_lock held, the test takes the lock around it by the adaptive
+lock's specification, and that callers hold the lock is assumed, not
+proved. In (2026-11-11), proved and emitted: proc/proc_table.lean ->
+proc_table.c, the list of every live and zombie group
+(proc_table_enter, proc_table_remove, proc_table_find,
+proc_table_next_id, which replace proc.c's find_pid, unlink_all, the
+pid's assignment and the table's link; 96 instructions, four
+sections, each one sequential theorem in proc_table_inv.lean, the
+step theorem and the theorems in proc_table_step.lean, for any
+number of CPUs from zeroed memory under SC: `table_ok`, with no CPU
+inside a section the list has no record twice, its pids are distinct
+and between 1 and the counter, its records are exactly the ones
+entered and not removed, and no CPU's thread id is a pid of it or
+another CPU's; `find_correct`, the lookup returns the record with
+the pid or NULL when none has it; `id_fresh`; `remove_dead`, the bad
+path is dead; `free_owned` and `free_off_table`, a record is freed
+once, allocated and off the table; `run_bounded`, a section is at
+most BODY_MAX = 9 + 5 * NPROC of its CPU's steps, five a record a
+walk passes; proc_table_sim.py tried the invariant on executions
+first. Its test's CPUs remove only the record they entered, which
+stands for the tree's discipline until the tree is proved over these
+bodies; the allocator is a word per record, taken by a
+compare-and-swap outside the lock; under x86-TSO by `drf_tso`,
+proc/proc_table_tso.lean, the four words plain stores under the lock
+and every other write of the program a locked instruction). In, as a
+program with a
+simulator and no theorem yet: proc/proc_tree.lean with those bodies in
+its calls (proc_tree_enter, proc_tree_thread_in and _out,
+proc_tree_exit with the reparenting loop, proc_tree_reap;
+proc_tree_sim.py: a group's children list is exactly the groups whose
+parent word names it; a parent is on the table, live, and has the
+lower pid, so the parent words are a forest; a zombie has no children
+and always a parent; while init lives every other group has a
+parent; a group's thread count is its threads to come plus its
+running threads, and it is live exactly while that is not 0; a
+record is freed once, off the table, nobody's parent, child or
+group). What executions refuted of the theorems the row was given:
+"every live process but init has a parent that is live" is false
+once init has exited, when an exiting group's children lose their
+parent and the zombies among them are freed at once
+(proc/INVARIANTS.md says so in a parenthesis); it is kept in the
+form that is true, while init lives. Owed, each a whole piece in this
+order: the tree's proof and proc/proc_tree.c, replacing the exit's
+loop, unlink_child and the counts (the tree's invariant then gives
+the table's test discipline, a group removed by one context only, as
+a theorem). Two things stand before it. The table's four sequential
+theorems are of the table's program by pc, and the tree's program
+has proc_table_remove inlined three times at other pcs: proved by pc
+again that is three more walks. What is wanted is a section's body
+run as a statement, once, wherever it is inlined: a big-step
+semantics of the choice-free statements of model/Lang.lean and one
+theorem that the compiled instructions at a body's base run to its
+result (a new module beside model/Sem.lean, editing neither it nor
+Lang.lean), with recipe 13's `Wp` got from it. And the exit frees an
+orphaned zombie inside the section (proc.c's proc_free under
+proc_lock, the model's exchange of `used`), a write under the lock to
+a word other CPUs write outside it, which recipe 13's frame does not
+allow as it stands: either the freed records are handed back to the
+caller and freed after the release, which is a change to proc.c's
+order worth making for the slab's sake too, or the frame is widened
+to a blind write of a word no section reads; the group's one reference to its space (taken for
+proc_new, dropped by the last thread out and by exec; clone reads
+p->space with no lock, as a thread of the group); the wait channel's
+no lost wakeup (wake_seq counted under the sleep-queue lock, on
+scheduler/sleepq_inv.lean's theorems: a permit protocol like the
+handoff's); the process-group, session and terminal words; proc/sys.c's
+and proc/signal.c's bookkeeping, the signal frame's placement check
+among it; and the x86-TSO forms of each (plain stores under a lock:
+model/DRF.lean, as the table's); progress properties
 for the locks (in for the chain locks and the adaptive lock, above;
 the run queue locks' is 7e's; the other core lock classes' sections
 are trusted C); what brings a CPU to schedule, and the root liveness

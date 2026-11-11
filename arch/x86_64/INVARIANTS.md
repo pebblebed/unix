@@ -542,6 +542,27 @@ establishes is taken as an axiom by everything that runs after it.
     64-bit in the C and natural numbers in the model: the area ends
     below 2^64 and the subtractions the lists depend on are of a
     smaller from a larger (kva_region.lean, "Assumptions").
+  proc/proc_table_prims.h and the callers in proc/proc.c, the trusted
+    parts of the table of thread groups whose code is the emitted
+    proc/proc_table.c. A group is a `struct proc` from the slab,
+    named in the model by a number and in the C by its address, NULL
+    the model's 0. The table's head and the ids' counter (all_procs,
+    next_pid, defined in proc.c) are zero at boot, as the model's
+    memory is, and with a group's pid and next_all are written by the
+    emitted code alone, as plain assignments. What the proofs take
+    from proc.c unproved: every call of the four functions is made
+    with proc_lock held, and every other read of those words (the
+    walks for kill, the process groups and the terminal) likewise; a
+    group handed to proc_table_enter is fresh from kmalloc and on no
+    list; a group is removed by one context only, its own last
+    thread's exit when it has no parent, the exit of its parent with
+    init gone, or the wait4 that reaps it, each of which the tree's
+    words decide (proc.c's, still trusted: PLAN.md, proof backlog).
+    The bad path (proc_table_bad_remove, a removal of a group not on
+    the table) does not return; the model proves it dead for such
+    callers and its own falls through writing nothing. The counter is
+    64-bit in the C and a natural number in the model: it is assumed
+    not to wrap.
   The cross-call's glue, around concurrency/xcall.c (generated from
     xcall.lean, proved there and in xcall_irq.lean). hal/apic.c's two
     vectors: VECTOR_XCALL (0xF0, priority class 15, above every device

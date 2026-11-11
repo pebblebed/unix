@@ -475,6 +475,27 @@ Map of the source tree:
       proc.c             groups, clone (threads, fork by an eager copy,
                          vfork), exit and exit_group, wait4, kill, the
                          wait channel on a sleep-queue lock, init
+      proc_table.lean    the table of groups: every live and zombie
+                         group on one list, the pids and thread ids
+                         from one counter, the lookup, each called
+                         under proc_lock; proc_table_inv.lean the
+                         invariant and the four sections as
+                         sequential runs, proc_table_step.lean the
+                         step theorem and the theorems (pids unique,
+                         the lookup right, an id handed out once, a
+                         record freed once and off the table),
+                         proc_table_tso.lean the same under x86-TSO;
+                         proc_table_gen.lean prints proc_table.c;
+                         proc_table_sim.py checks the invariant on
+                         executions
+      proc_table.c       generated; proc_table.h, proc_table_prims.h
+                         (the storage's names, the bad path)
+      proc_tree.lean     the parentage tree and a group's thread
+                         count over that table (proof-only so far):
+                         enter, a thread in and out, the last
+                         thread's exit with its reparenting, the
+                         reap; proc_tree_sim.py checks the
+                         invariant the proofs are to be of
       exec.c             the thread's exec buffer the dispatcher's
                          sites fill, the embedded image table, the
                          static ELF loader, the switch to the new

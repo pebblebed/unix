@@ -50,6 +50,11 @@ parent (POSIX; Linux). Its members are not stopped by SIGTSTP,
 SIGTTIN or SIGTTOU, and an exit that orphans a group with a stopped
 member sends the group SIGHUP and SIGCONT.
 
+Table: the list of every thread group that is live or a zombie
+(all_procs, through next_all), under proc_lock. A group is on it from
+its creation until the wait4 that reaps it, or until its own exit
+when it has no parent by then. A pid is looked up there.
+
 Stopped: a thread group that took a stop signal (SIGSTOP, SIGTSTP,
 SIGTTIN, SIGTTOU) by default. None of its threads runs in user mode
 until SIGCONT; its parent learns of both by wait4, and by SIGCHLD
@@ -129,6 +134,17 @@ return EINTR when there is a signal to take; a child's exit sends SIGCHLD to a p
 handles it (syscall/ABI.md, "Signals"). The trusted C argues its
 guarantees below in its file comments; the proofs over it are owed
 (PLAN.md, proof backlog).
+The table is proved and emitted (proc/proc_table.lean ->
+proc_table.c: the list of groups, the pids and thread ids, the
+lookup; "Pids are unique" below). The tree over it is modelled
+(proc/proc_tree.lean: the sections of proc_lock that keep the parent
+and children words and a group's thread count, as a program with the
+table's bodies in its calls), and the clauses marked "On executions"
+below are what its simulator checks of that program
+(proc/proc_tree_sim.py); no theorem of it yet, and no C is emitted
+from it, so the rest of proc.c is as trusted as it was. The emitted
+functions are called with proc_lock held, which proc.c's callers do
+and no proof checks.
 
 
 Relies
@@ -168,6 +184,10 @@ resource's reference count has changed.
 A thread group has a leader until it is empty. The leader's identity
 is the group's identity, visible as the PID, for the group's whole
 life. The group is reaped exactly once, after its last thread exits.
+On executions: a group's count of live threads is its threads
+running plus those created and not yet running, the group is live
+exactly while the count is not 0, and the thread that takes it to 0
+is the one that makes the zombie.
 
 Parentage is a tree. Every thread group except the first has exactly
 one parent group. A group whose parent exits is reparented, so the
@@ -175,6 +195,28 @@ tree is never broken, and every group is eventually waited for.
 (Reparented to init; once init itself has exited, a group's
 children are freed as they exit, waited for by nobody: a boot-time
 exercise's end, since a real init never exits.)
+On executions: a group's children list holds exactly the groups whose
+parent word names it, each once; a parent is on the table and live
+(a zombie has no children) and its pid is less than its child's, so
+the parent words make a forest; while init lives every other group
+on the table has a parent, and a zombie has one always (a group that
+exits with none leaves the table in the same section); a record is
+freed once, when it is off the table and is nobody's parent, child or
+group.
+
+Pids are unique. A pid and a thread's id come from one counter that
+only counts up, so no two groups on the table have the same pid and
+no id is handed out twice (the counter is assumed not to wrap); a
+lookup returns the group on the table with the pid, or none when
+there is none; the table holds no group twice, and a group leaves it
+once, before its record is freed. Proved (proc/proc_table_step.lean,
+of proc_table.lean's program, whose CPUs call the four emitted
+functions under proc_lock and remove only what they entered:
+`table_ok`, `pids_unique`, `find_correct`, `id_fresh`,
+`remove_dead`, `free_owned`, `free_off_table`, and the section bound
+`run_bounded`; under sequential consistency, and of the drained view
+of every state x86-TSO reaches, proc_table_tso.lean, `table_tso`: the
+table's words are plain stores under the lock).
 
 No lost wakeup. A thread that blocks in wait4 or vfork re-tests its
 condition under proc_lock, releases it, then takes its group's wait
