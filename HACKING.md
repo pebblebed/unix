@@ -58,10 +58,9 @@ What builds what
                                 emits+checks uaccess_site.S (assembly,
                                 by uaccess_gen.lean); proves fpu.lean,
                                 fpu_entry.lean and the proof-only
-                                fpu_tso.lean, emits+checks fpu.c (by
-                                fpu_gen.lean), and proves the proof-only
-                                fpu_lazy.lean and fpu_lazy_tso.lean,
-                                named in its lake build line;
+                                fpu_tso.lean, fpu_lazy.lean and the
+                                proof-only fpu_lazy_tso.lean,
+                                emits+checks fpu.c (by fpu_gen.lean);
                                 fpu_image.c is trusted
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,

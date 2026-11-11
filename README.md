@@ -127,8 +127,8 @@ Map of the source tree:
                          the specification: a thread in ring 3 has
                          its own registers on any CPU; why no switch
                          may precede the save
-          fpu_entry.lean the entry and return code as a program with
-                         fpu.c's four functions in it, and the
+          fpu_entry.lean the entry and return code as a program that
+                         loads at every return, and the
                          refinement: every step of it is a step of
                          that machine, across preemption, migration,
                          fork, exec, signals and exit; the order
@@ -137,19 +137,21 @@ Map of the source tree:
                          a CPU's footprint is its registers and the
                          areas of the threads it holds); a parked
                          thread's area is in memory
-          fpu_lazy.lean  the lazy restore, a second refinement
-                         (proof-only): a program that skips the load
-                         when the CPU's owner word and the thread's
-                         mark name each other, every state of it a
-                         state of the eager program; fpu_lazy_tso.lean
-                         the same under x86-TSO; fpu_lazy_sim.py
-                         checks its invariant on executions and runs
-                         the bug the mark's clear prevents
+          fpu_lazy.lean  the lazy restore, a second refinement: the
+                         program fpu.c is, which skips the load when
+                         the CPU's owner word and the thread's mark
+                         name each other, every state of it a state
+                         of the eager program; fpu_lazy_tso.lean the
+                         same under x86-TSO; fpu_lazy_sim.py checks
+                         its invariant on executions and runs the bug
+                         the mark's clear prevents
           fpu.c          generated (fpu_gen.lean): saved at every
-                         entry from ring 3, loaded at every return;
+                         entry from ring 3, loaded at a return unless
+                         the registers are the thread's already;
                          fpu.h, fpu_prims.h (FXSAVE64 and FXRSTOR64,
-                         trusted), fpu_image.c (the bring-up, an
-                         image's bytes, rt_sigreturn's copy; trusted)
+                         the owner word and the mark; trusted),
+                         fpu_image.c (the bring-up, an image's bytes,
+                         rt_sigreturn's copy; trusted)
           signal.c       the signal frame on a user stack, Linux's
                          layout, and the frame rewrites in and out
           user_entry.S   syscall/sysret, the first entry into ring 3

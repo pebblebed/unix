@@ -7,11 +7,15 @@
  * trusted; the instructions are hal/fpu_prims.h
  * (arch/x86_64/INVARIANTS.md, "hal/fpu.c").
  *
- * The rule is the simple one: a thread's state lives in the hardware
- * only while the thread is in ring 3. Every entry from ring 3 saves
- * it into the thread's area (fpu_user_entered, from syscall_entry and
- * intr_dispatch) and every return to ring 3 loads it from there
- * (fpu_user_return, from user_return_prepare), both with interrupts
+ * The rule: a thread's state is the hardware's only while the thread
+ * is in ring 3. Every entry from ring 3 saves it into the thread's
+ * area (fpu_user_entered, from syscall_entry and intr_dispatch) and
+ * every return to ring 3 loads it from there (fpu_user_return, from
+ * user_return_prepare), unless the registers are still that thread's:
+ * this CPU last loaded this thread's area, the area was last loaded
+ * here, and nothing but the save has written it since (a per-CPU
+ * owner word and a mark in the area's frame, hal/fpu_prims.h). Both
+ * the save and the load or its test run with interrupts
  * off from the crossing to the save and from the load to the
  * crossing, so no switch falls between them and a thread that is
  * switched out, migrated or preempted inside the kernel finds its
@@ -20,9 +24,11 @@
  * thread's area is a frame of its unit (threads/thread_alloc.c), so
  * XSAVE's larger image fits when AVX is enabled (it is not: CR4.OSXSAVE
  * stays clear, and an AVX instruction in ring 3 is #UD). The rule as
- * a machine is hal/fpu.lean; that this code keeps it, that a thread
- * in ring 3 always has its own registers, is hal/fpu_entry.lean's
- * abs_reach and user_registers_prog, under x86-TSO hal/fpu_tso.lean's. */
+ * a machine is hal/fpu.lean; the code that loads at every return is
+ * hal/fpu_entry.lean's program, proved that machine (abs_reach), and
+ * this code is hal/fpu_lazy.lean's, proved to refine that one
+ * (lazy_refines): a thread in ring 3 always has its own registers
+ * (user_registers_lazy; under x86-TSO, hal/fpu_lazy_tso.lean). */
 #pragma once
 #include <stdint.h>
 
@@ -43,11 +49,15 @@ void fpu_init_cpu(void);
 void fpu_user_entered(void);
 
 /* The current thread t is about to return to ring 3: its area goes
- * to the registers. Masked (user_return_prepare's context). */
+ * to the registers, unless they hold it already. Masked
+ * (user_return_prepare's context). */
 void fpu_user_return(struct thread *t);
 
-/* A fresh area: the reset state (what exec gives the new image). */
+/* A fresh area: the reset state (what exec gives the new image).
+ * Thread context. An area a thread writes is its own or no thread's
+ * (a start block, a frame): the calling thread's registers are
+ * loaded afresh at its next return. */
 void fpu_area_init(void *area);
 
-/* One area to another (what clone gives the child). */
+/* One area to another (what clone gives the child). As above. */
 void fpu_area_copy(void *dst, const void *src);

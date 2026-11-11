@@ -11,7 +11,9 @@ import arch.x86_64.hal.fpu_tso
 The lazy restore, as a second refinement: a program that skips
 FXRSTOR64 at a return to ring 3 when the CPU's registers are still
 the thread's, proved to refine hal/fpu_entry.lean's program, which
-loads at every return. PLAN.md, item 12 ("a lazy switch ... as a
+loads at every return. hal/fpu_gen.lean prints hal/fpu.c from the
+statements here (`restore`, `areaInit`, `areaCopy`) and from
+fpu_entry.lean's `save`. PLAN.md, item 12 ("a lazy switch ... as a
 refinement"), row S4 of the plan board.
 
 ## The scheme
@@ -83,9 +85,10 @@ itself (proc/exec.c, hal/fpu_image.c's copy_in_fpu and
 scheduler/sched.c's user_thread_start; the other callers write a
 start block or a signal frame, and clearing the caller's mark there
 costs one load and breaks nothing), which is how "the calling
-thread's mark" is the mark of the area written; and the primitives'
-storage (hal/fpu_prims.h: the owner word per CPU, the mark in the
-thread's area frame past the image).
+thread's mark" is the mark of the area written; that the C's `self`
+in those two is the calling thread (hal/fpu_prims.h, fpu_self:
+ccb.current read masked); and the primitives' storage (the owner
+word per CPU, the mark in the thread's area frame past the image).
 -/
 
 set_option warningAsError true
@@ -121,7 +124,7 @@ def restore : Stmt :=
 /-- fpu_area_init's body: the calling thread's mark is cleared, then
 the reset image written. -/
 def areaInit : Stmt :=
-  .seq (.call "self = this_ccb()->current" .skip)
+  .seq (.call "self = fpu_self()" .skip)
   (.seq (.call "fpu_mark_clear(self)" (.store (fcpuOf (.var "self")) (.lit 0)))
         (.call "fpu_image_reset(area)"
           (.seq (.store (areaOf (.var "self")) (.var "v"))
@@ -130,7 +133,7 @@ def areaInit : Stmt :=
 /-- fpu_area_copy's body: the calling thread's mark is cleared, then
 the image copied. -/
 def areaCopy : Stmt :=
-  .seq (.call "self = this_ccb()->current" .skip)
+  .seq (.call "self = fpu_self()" .skip)
   (.seq (.call "fpu_mark_clear(self)" (.store (fcpuOf (.var "self")) (.lit 0)))
         (.call "fpu_image_copy(dst, src)"
           (.seq (.load "a" (areaOf (.var "self")))

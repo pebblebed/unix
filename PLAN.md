@@ -351,11 +351,12 @@ nothing of proved code (threads/thread_wakers*); P2, process
 invariants with proc's bookkeeping emitted (proc/); S1b, the bodies of
 the primitives above the raw user copies (their own files in proc/,
 files/ and hal/); S4, the FPU switch emitted and proved a refinement
-(arch/x86_64/hal/fpu*; in: hal/fpu.c is generated, `abs_reach` its
-refinement to the machine with a thread's end in the program,
-`fpu_tso` the same under x86-TSO, and the lazy restore a second
-refinement, `lazy_refines`, with the eager program its specification;
-item 12 has the rest, and what is the owner's to decide); F1b, the vnode count's two shares as one
+(arch/x86_64/hal/fpu*; in: hal/fpu.c is generated, `abs_reach` the
+eager program's refinement to the machine with a thread's end in it,
+`fpu_tso` the same under x86-TSO, and the lazy restore, which is the
+C now, a second refinement, `lazy_refines`, with the eager program
+its specification; item 12 has the rest, and what is the owner's to
+decide); F1b, the vnode count's two shares as one
 theorem and where the path walk arrives (files/). HACKING.md,
 "Working in parallel", has what the first two waves taught.
 Update this line and the milestone table as work lands. Decisions
@@ -2493,12 +2494,14 @@ needs them.
       the program's instructions are the asm and C's, said in
       arch/x86_64/INVARIANTS.md). 2026-11-11, row S4, the switch as
       a refinement. (a) hal/fpu.c is emitted: its four functions are
-      four statements of fpu_entry.lean's program, each a call of a
-      primitive (hal/fpu_prims.h: FXSAVE64, FXRSTOR64; the bring-up,
-      an image's bytes and rt_sigreturn's copy stay trusted in
-      hal/fpu_image.c), printed by hal/fpu_gen.lean and checked on
-      every build, so abs_reach is the refinement of the emitted
-      text to the machine. The machine is the specification:
+      four statements of a proved program, the registers and areas
+      moved by calls of primitives (hal/fpu_prims.h: FXSAVE64,
+      FXRSTOR64; the bring-up, an image's bytes and rt_sigreturn's
+      copy stay trusted in hal/fpu_image.c), printed by
+      hal/fpu_gen.lean and checked on every build; first of
+      fpu_entry.lean's program, so that abs_reach was the refinement
+      of the emitted text to the machine, then of (d)'s. The machine
+      is the specification:
       fpu.lean's val_step, a register file of each thread's own that
       only its own instructions and requests change, with
       user_registers. (b) A thread's end is in both: the machine's
@@ -2522,7 +2525,17 @@ needs them.
       one; hal/fpu_lazy_sim.py tried V on executions first and runs
       the program without the clear of a new thread's mark to the
       bug; under x86-TSO hal/fpu_lazy_tso.lean, the owner word and
-      the mark in the footprint. Found on the way: a signal handler
+      the mark in the footprint. hal/fpu.c is that program's text
+      now: the save at every entry as before, the load skipped on a
+      thread's return to the CPU it last ran on with no other
+      thread's return between. Found on the way: this_ccb()->current
+      read from a thread context is two loads that a preemption and
+      a resumption on another CPU can part, after which it names the
+      thread running where the reader was; hal/fpu.c's two readers
+      in thread context read it masked (fpu_self), and the old
+      copy_in_fpu, which wrote the area it named, did not; the
+      idiom's other uses in thread context (proc/, files/, syscall/
+      and hal/) are not looked at here. And: a signal handler
       starts with the interrupted registers, where Linux 6.12 gives
       it the initial state (MXCSR 0x1f80, FCW 0x37f, the registers
       zero; run on the reference kernel), a divergence of

@@ -21,6 +21,9 @@
 
 #define MXCSR_DEFAULT 0x1f80u           /* every exception masked, round to nearest */
 
+/* The model's owner[c] (hal/fpu_prims.h). */
+struct fpu_owner_slot fpu_owner[MAX_CPUS];
+
 /* The reset image, recorded once by the boot CPU. */
 static _Alignas(FPU_AREA_ALIGN) uint8_t reset_image[FPU_AREA_SIZE];
 static uint8_t reset_recorded;
@@ -52,8 +55,9 @@ void fpu_image_copy(void *dst, const void *src)
 /* rt_sigreturn's image (syscall/dispatch_prims.h): FPSTATE_LEN bytes
  * from the user address w, checked by the dispatcher, into the
  * current thread's area, which the return to ring 3 loads: the
- * program's write of a thread's own area (hal/fpu_entry.lean, pc 34),
- * with the image for its value. FXRSTOR faults in ring 0 on a
+ * program's write of a thread's own area (hal/fpu_lazy.lean, pcs 34
+ * and 35: the mark cleared, then the area), with the image for its
+ * value, through fpu_area_copy. FXRSTOR faults in ring 0 on a
  * reserved MXCSR bit, so MXCSR is cut to the mask the reset image
  * reports (bytes 28..31; 0xFFBF when it reports none); nothing else
  * in the image can fault. */
@@ -70,6 +74,6 @@ uint64_t copy_in_fpu(uint64_t w)
         mask = 0xffbf;
     mxcsr &= mask;
     memcpy(img + 24, &mxcsr, sizeof mxcsr);
-    memcpy(fpu_area_of(this_ccb()->current), img, FPU_AREA_SIZE);
+    fpu_area_copy(fpu_area_of(fpu_self()), img);     /* clears the mark first */
     return 0;
 }

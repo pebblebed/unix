@@ -10,7 +10,7 @@
 #
 # The user floating-point state goes the same way:
 #
-#   fpu.lean, fpu_entry.lean, fpu_tso.lean
+#   fpu.lean, fpu_entry.lean, fpu_tso.lean, fpu_lazy.lean, fpu_lazy_tso.lean
 #                             --lake build-->  proofs checked, fpu_gen built
 #   fpu_gen                   --run------->  fpu.c
 #   fpu.c                     --clang----->  fpu.o (the root Makefile)
@@ -34,13 +34,11 @@ all: intr.o fpu.c uaccess_site.S
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen
 
-# The generator imports fpu_tso.lean, which imports fpu_entry.lean,
-# which imports fpu.lean: no C from a failed proof. fpu_lazy.lean and
-# fpu_lazy_tso.lean are proof-only and nothing emitted imports them,
-# so they are checked here by name.
+# The generator imports fpu_lazy_tso.lean, which imports fpu_lazy.lean,
+# fpu_tso.lean, fpu_entry.lean and fpu.lean: no C from a failed proof.
 $(FGEN): fpu.lean fpu_entry.lean fpu_tso.lean fpu_lazy.lean fpu_lazy_tso.lean fpu_gen.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build fpu_gen arch.x86_64.hal.fpu_lazy_tso
+	cd $(ROOT) && $(LAKE) build fpu_gen
 
 fpu.c: $(FGEN)
 	$(FGEN) > $@.tmp && mv $@.tmp $@
@@ -63,7 +61,7 @@ check: $(GEN) $(FGEN) $(UGEN)
 	$(GEN) | diff -u intr.c -
 	@echo "intr.c matches intr.lean"
 	$(FGEN) | diff -u fpu.c -
-	@echo "fpu.c matches fpu_entry.lean"
+	@echo "fpu.c matches fpu_lazy.lean"
 	$(UGEN) | diff -u uaccess_site.S -
 	@echo "uaccess_site.S matches uaccess.lean"
 
