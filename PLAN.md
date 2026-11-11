@@ -253,7 +253,9 @@ first):
 B1, the adaptive lock's bound on good picks (in), then the FIFO (in,
 of the turnstile's program; its composition with the lock owed), lock
 progress (in: a wanted lock is taken within a bound, and barging
-starves) and lending (new modules beside concurrency/adaptive_live);
+starves) and lending (proposed among the decisions, "Lending", and
+stopped there for the owner's word; new modules beside
+concurrency/adaptive_live);
 M2, the wake list under x86-TSO and with it the cross-call (a third
 bridge in model/, scheduler/wakelist_tso, concurrency/xcall_tso);
 V4, the region allocator emitted (vm/kva_region); P1, the thread
@@ -653,6 +655,77 @@ Proofs: concurrency/adaptive.lean (the word protocol and no lost
 wakeups, with the turnstile call-refined to membership and a count)
 and concurrency/turnstile.lean (the structure under the chain lock),
 both emitted.
+
+Lending. PROPOSED (2026-11-11, row B1; OPEN until the owner says):
+nothing is implemented, and three of the choices below are not
+forced. What is forced, by decisions already made and by what is now
+proved. (1) Lending is not a remedy for barging. A woken thread
+contends again and can lose without bound (`barging_starves`); only
+handing ownership to the thread woken changes that, and "Release
+wakes one" decides against it. Lending bounds something else: how
+long a holder is kept off a CPU by threads of lower priority than a
+thread blocked on its lock. (2) The guarantee cannot hold "at every
+instant". A barger's compare-and-swap takes a lock whose turnstile
+still holds sleepers, and at that instant no code has run on their
+behalf. What does hold has `wake_coming`'s shape, with priorities:
+for every thread blocked on l, the holder of l inherits at least its
+priority, or a releaser of l is between its clear and its wake, or a
+thread of at least that priority is on its way to l's fast path. The
+third is why the wake must take the highest-priority sleeper, oldest
+within a level: the thread on its way then runs ahead of whatever
+would keep the barger off a CPU, and when it finds the barger not
+RUNNING it blocks and lends. concurrency/INVARIANTS.md, "Priority is
+lent", is to be reworded so. (3) The lender is the blocker, under the
+chain lock it already holds: turnstile_block reads the owner word
+after enrolling, and that owner becomes the turnstile's inheritor.
+Nobody else knows both ends, and the chain lock is the one stable
+view of the turnstile ("Wait queues"). (4) The releaser unlends
+itself, in the section it already enters when the flag is set; a
+release that takes the fast path has no waiters and nothing lent
+through that lock. (5) adaptive.lean's test must let a holder be off
+its CPU. It is the only state in which a waiter blocks (`never_blocks`
+is this fact from the other side), so lending cannot be modelled, or
+its absence shown wrong, in the program as it stands; the edit that
+mends the one is the edit the other needs, and they should be one
+change to adaptive.lean. Proposed, where there is a choice. (a) How
+much is lent is counted, not recomputed: a thread carries NPRIO
+words, lent[t][p] the number of turnstiles whose inheritor is t and
+whose best waiter is at level p, moved by fetch-and-add under the
+turnstile's chain lock (add the new level before taking away the
+old, so a reader never sees less than is lent), and its effective
+priority is its base or the best level with a count, whichever is
+higher. Every write is a read-modify-write, so the x86-TSO form is
+`ReachT_storeFree`'s, and the equation is model/Count.lean's shape.
+Against it: a per-thread stack of held locks walked at release,
+which races a lender arriving during the walk and needs a retry no
+step count bounds. (b) Transitive lending walks in lock order. If
+the inheritor is itself asleep, on l2, its level in l2's turnstile
+changes and l2's inheritor must hear of it, which needs l2's chain
+lock under l's. Rank order makes every waiting chain ascend
+(a thread asleep on l2 holding l took l2 after l), so if a lock's
+chain index is monotone in its class rank, with the address hash
+below that, the walk takes sleepq locks in index order, which is the
+nesting LOCKORDER already allows a requeue; adaptive.lean takes the
+chain to be any function of the lock, so its proof stands. The walk
+is at most one hop per adaptive class and lengthens the sleepq
+section by that factor, a new symbolic constant. Against it: one
+global lending lock (simpler, and a point every contended block in
+the kernel passes through), or Solaris's try-lock and restart
+(unbounded). (c) The turnstile's queue becomes a FIFO per level,
+doubly linked as the sleep queues' lists are, since a sleeper whose
+level rises is taken from the middle; turnstile.lean's proof is
+redone on that structure, and turnstile_fifo.lean's order becomes
+"highest level, oldest within it". (d) A thread made RUNNABLE at one
+level and lent another is requeued by the lender under that CPU's
+run queue lock (sleepq before rq, as now), with the reschedule
+interrupt if it now outranks what runs there; a RUNNING thread is
+left to its next enqueue; a releaser whose level falls sets its own
+need-resched. Order of work if (a) to (d) stand: the preemptible
+holder in adaptive.lean's test; the counts and the reworded
+guarantee as an invariant beside adaptive_live.lean; the levelled
+turnstile; the walk; the scheduler's requeue. Not proposed: lending
+to spinners' targets (a holder that is RUNNING needs none), to
+futexes (decision 12), or by idle, which never blocks.
 
 Memory model. DECIDED (2026-10-28): the protocol proofs are against
 the sequentially consistent semantics in model/Sem.lean and the C is
@@ -2371,7 +2444,8 @@ case ("Memory model"), the scheduler loop's, whose stores before a
 `switch` the theorem excludes, and
 the walker's reads of the pte as a TSO participant; the section
 bound's trace form is in, item 7e's `tenure_bounded`); lending
-once a lock needs it; the adaptive lock's progress: its invariant
+once a lock needs it (designed, not decided: "Lending", among the
+decisions); the adaptive lock's progress: its invariant
 is in (2026-11-11, concurrency/adaptive_live.lean, `wake_coming`:
 while a thread is enrolled on a lock the lock is held, or a releaser
 is between its clear of the owner and its wake, or a thread is on
