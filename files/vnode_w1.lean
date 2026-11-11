@@ -17,7 +17,7 @@ set_option maxRecDepth 100000 in
 theorem inv_step_w0 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hhi : (s.cpu k).pc < 30) :
     Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 30 with hp
-  · vn_local hp   -- 0
+  · vn_tt hp   -- 0
   · vn_local hp   -- 1
   · vn_local hp   -- 2
   · vn_local hp   -- 3

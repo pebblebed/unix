@@ -1,8 +1,9 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The trusted side of files/vnode.c (generated from
  * files/vnode.lean): the calls through the tables of operations and
- * the storage of files and mounts. Each is taken in the model with
- * the contract written beside it; files/INVARIANTS.md has the
+ * the storage of files and mounts, and what the path walk reads of
+ * a path's text and of the mount table. Each is taken in the model
+ * with the contract written beside it; files/INVARIANTS.md has the
  * tables' contracts.
  *
  * None of these moves a count the model follows but as its line
@@ -10,6 +11,7 @@
  * nothing vnode.c reads; the allocators hand out an object no one
  * else names. */
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "files/vfs.h"
@@ -72,3 +74,67 @@ static inline uint64_t mount_fs(struct mount *m, const void *source, uint64_t so
         panic("vfs: %s mounted with no root", m->fs->name);   /* the fs_ops contract */
     return 0;
 }
+
+/* --- The path walk (vfs_step, vfs_walk) ------------------------------ */
+
+/* vnode_ops.lookup: 0 with *out the child and a reference the caller
+ * owns, or an error and no vnode (ENOTDIR for a vnode with no
+ * lookup). The core holds its reference to dir across the call
+ * (files/vnode_inv.lean, lookup_holds). The model: a vnode with one
+ * more reference, the filesystem's to give, or the refusal. */
+static inline uint64_t vnode_lookup(struct vnode *dir, const char *name, uint64_t len, struct vnode **out)
+{
+    *out = NULL;
+    if (dir->ops->lookup == NULL)
+        return ERR(ENOTDIR);
+    uint64_t r = dir->ops->lookup(dir, name, len, out);
+    if (r != 0) {
+        *out = NULL;
+        return r;
+    }
+    if (*out == NULL)
+        panic("vfs: a lookup succeeded with no vnode");   /* the vnode_ops contract */
+    return 0;
+}
+
+/* What one component is, from dir (vfs.c): not to be looked up in a
+ * vnode that is no directory; "." and, at the namespace's root, "..",
+ * which stay; ".." elsewhere, which first climbs out of the mounts
+ * dir is the root of; any other name. The model: any of the four. */
+#define STEP_NOTDIR 0
+#define STEP_SELF   1
+#define STEP_UP     2
+#define STEP_DOWN   3
+uint64_t step_kind(struct vnode *dir, const char *name, uint64_t len, struct vnode *root);
+
+/* The mount dir is the root of, and the mount that covers v, NULL
+ * for none (vfs.c): read from the mount table and from words written
+ * once. The model: any mount or none; the walk takes its references
+ * through mount_covered_get and mount_root_get, which test the word. */
+struct mount *mount_rooted_at(struct vnode *dir);
+struct mount *mount_covering(struct vnode *v);
+
+/* A path's text as the walk reads it (vfs.c): path_begin says whether
+ * the path is absolute; path_component finds the next component and
+ * says what the walk does with it: the path is at its end, or what
+ * is left is the last component and the caller wants its parent (the
+ * name is stored through `name` and `namelen`); the component is
+ * longer than NAME_MAX; the parent wanted is not a directory; a step
+ * that is the last; a step that is not. path_wants_dir: the last
+ * component ended in a slash and what it named is no directory. The
+ * model: any answer. */
+struct path_walk {
+    const char *p;                  /* where the next component starts */
+    const char *comp;               /* the component a step looks up, */
+    uint64_t len;                   /* its length, */
+    const char *end;                /* and the character after it */
+};
+#define PATH_END     0
+#define PATH_TOOLONG 1
+#define PATH_NOTDIR  2
+#define PATH_LAST    3
+#define PATH_STEP    4
+uint64_t path_begin(struct path_walk *ws, const char *path);
+uint64_t path_component(struct path_walk *ws, struct vnode *cur, bool want_last, const char **name,
+                        uint64_t *namelen);
+uint64_t path_wants_dir(const struct path_walk *ws, struct vnode *w);

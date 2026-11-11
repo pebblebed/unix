@@ -12,8 +12,9 @@ for a pc that writes no shared word; `vn_vget`, `vn_vput` and
 elsewhere; `vn_fget`, `vn_fput` and `vn_frefs1` for a file's count;
 `vn_fclaim` and `vn_ffree` for the file allocator; `vn_fvset` and
 `vn_fvtake` for a file's vnode word; `vn_mclaim`, `vn_mfree`,
-`vn_mcov` and `vn_mroot` for a mount. files/vnode_regen.py writes the
-windows (vnode_w1..3.lean) that apply them pc by pc.
+`vn_mcov` and `vn_mroot` for a mount; `vn_tt` for a `while (1)`.
+files/vnode_regen.py writes the windows (vnode_w1..5.lean) that apply
+them pc by pc.
 -/
 
 set_option warningAsError true
@@ -105,7 +106,7 @@ arithmetic left to omega with the pc's facts. The goal is any equation
 of counts and tests of `x`, `x` introduced. -/
 macro "held_core " hp:ident : tactic =>
   `(tactic| (
-    simp only [heldV, heldF, putHeld, $hp:ident] <;> (try cut_goal) <;>
+    simp only [heldV, heldW1, heldW2, heldF, putHeld, $hp:ident] <;> (try cut_goal) <;>
       (try simp only [List.count_cons, List.count_nil, List.count_append, List.nil_append, List.append_nil,
                       List.cons_append, List.singleton_append, beq_iff_eq, count_ite, Nat.add_zero,
                       Nat.zero_add]) <;>
@@ -119,13 +120,13 @@ set_option hygiene false in
 under fixed names and cut (`hp` itself is kept). -/
 macro "open_k " hp:ident : tactic =>
   `(tactic| (
-    obtain ⟨l_pcMax, l_dead, l_bNf, l_bF, l_bHf, l_bNm, l_bM, l_mfB, l_mfC, l_hvZ, l_hvNZ, l_vHv, l_vNZ, l_eNZ, l_hfZ, l_hfNZ, l_fHf, l_fNZ, l_ntNZ, l_ntZ, l_rNZ, l_xNZ, l_atHv, l_atNZ, l_nmNZ, l_nmZ, l_rootZ, l_rRoot⟩ := h.loc k
+    obtain ⟨l_pcMax, l_dead, l_bNf, l_bF, l_bHf, l_bNm, l_bM, l_mfB, l_mfC, l_hvZ, l_hvNZ, l_vHv, l_vNZ, l_eNZ, l_hfZ, l_hfNZ, l_fHf, l_fNZ, l_ntNZ, l_ntZ, l_rNZ, l_xNZ, l_atHv, l_atNZ, l_nmNZ, l_nmZ, l_rootZ, l_rRoot, l_rootHv, l_startRoot, l_curNZ, l_dirNZ, l_cNZ, l_wNZ, l_wZ, l_rW, l_wR, l_rNZ2, l_rZ⟩ := h.loc k
     obtain ⟨g_alT, g_flRefs, g_fr0, g_tdTopA, g_tdZA, g_tdTopB, g_tdZB, g_rdF, g_mT, g_mC0, g_mR0, g_rdR, g_rdC⟩ := h.glob k
-    simp only [$hp:ident, allocWin, fillLive, tearA, tearB, mfill,
+    simp only [$hp:ident, allocWin, fillLive, tearA, tearB, mfill, rdRoot, rdCov,
                Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, true_and, and_true, false_and,
                and_false, true_implies, false_implies, implies_true, and_self, or_false, false_or,
                or_true, true_or, ne_eq, not_false_eq_true, not_true_eq_false, Nat.lt_irrefl,
-               Nat.le_refl, NV, NF, NM] at l_pcMax l_dead l_bNf l_bF l_bHf l_bNm l_bM l_mfB l_mfC l_hvZ l_hvNZ l_vHv l_vNZ l_eNZ l_hfZ l_hfNZ l_fHf l_fNZ l_ntNZ l_ntZ l_rNZ l_xNZ l_atHv l_atNZ l_nmNZ l_nmZ l_rootZ l_rRoot g_alT g_flRefs g_fr0 g_tdTopA g_tdZA g_tdTopB g_tdZB g_rdF g_mT g_mC0 g_mR0 g_rdR g_rdC))
+               Nat.le_refl, NV, NF, NM] at l_pcMax l_dead l_bNf l_bF l_bHf l_bNm l_bM l_mfB l_mfC l_hvZ l_hvNZ l_vHv l_vNZ l_eNZ l_hfZ l_hfNZ l_fHf l_fNZ l_ntNZ l_ntZ l_rNZ l_xNZ l_atHv l_atNZ l_nmNZ l_nmZ l_rootZ l_rRoot l_rootHv l_startRoot l_curNZ l_dirNZ l_cNZ l_wNZ l_wZ l_rW l_wR l_rNZ2 l_rZ g_alT g_flRefs g_fr0 g_tdTopA g_tdZA g_tdTopB g_tdZB g_rdF g_mT g_mC0 g_mR0 g_rdR g_rdC))
 
 set_option hygiene false in
 /-- `k`'s own clauses after a step: the locals', the shared words'. -/
@@ -133,7 +134,7 @@ macro "loc_close" : tactic =>
   `(tactic| (constructor <;> (try cut_goal) <;> first | omega | simp_all))
 set_option hygiene false in
 macro "glob_close" : tactic =>
-  `(tactic| (constructor <;> (try simp only [allocWin, fillLive, tearA, tearB, mfill]) <;> (try cut_goal) <;>
+  `(tactic| (constructor <;> (try simp only [allocWin, fillLive, tearA, tearB, mfill, rdRoot, rdCov]) <;> (try cut_goal) <;>
              first
              | omega
              | assumption
@@ -192,6 +193,12 @@ set_option hygiene false in
 arithmetic over its clauses before it. -/
 macro "vn_local " hp:ident : tactic =>
   `(tactic| (gopen $hp; (try split); all_goals local_finish $hp))
+
+set_option hygiene false in
+/-- A loop's `while (1)`: the branch is always taken into the body,
+so the arm that leaves is not a case. -/
+macro "vn_tt " hp:ident : tactic =>
+  `(tactic| (gopen $hp; (try simp only [eq_self, ite_true, ↓reduceIte]); local_finish $hp))
 
 set_option hygiene false in
 /-- vnode_get's increment. -/

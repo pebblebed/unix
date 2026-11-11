@@ -8,7 +8,7 @@ import model.Tactics
 The references to vnodes and to open files (files/INVARIANTS.md,
 "References"; PLAN.md, decision 16): the program, emitted as
 files/vnode.c by vnode_gen.lean, and the invariant; the step theorem
-is vnode_step.lean's closers over vnode_w1..3.lean's windows, and
+is vnode_step.lean's closers over vnode_w1..5.lean's windows, and
 vnode_inv.lean states the theorems, under SC and under x86-TSO.
 
 A vnode's count has three kinds of holder: the filesystem contexts'
@@ -41,11 +41,19 @@ exchanged for NULL and that reference put, the free),
 the file put if it refuses), `file_vnode_get` (a reference to the
 vnode of a file the caller holds), `mount_make` (the reference to the
 covered vnode, the filesystem's mount, the two words stored only once
-it succeeded), `mount_root_get` and `mount_covered_get`. The calls
+it succeeded), `mount_root_get` and `mount_covered_get`; and the
+path walk, `vfs_step` (one component down from a directory, mounts
+crossed both ways) and `vfs_walk` (a path from a vnode to a vnode),
+with every reference they take and drop. The calls
 the module makes but does not emit are files/vnode_prims.h's, each
 with its contract there: the allocators hand out an object no one
-names with its words zero (a file's count one), and a filesystem's
-mount returns a root with one reference or fails with none.
+names with its words zero (a file's count one); a filesystem's
+mount returns a root with one reference or fails with none, and its
+lookup returns a child with a reference the caller owns or fails
+with none; what a path's text says (which kind of component comes
+next, whether a name is "." or "..") and which mount a vnode is the
+root of or is covered by are vfs.c's to read, and the model takes
+any answer.
 
 No lock is taken anywhere here, and every write is a
 read-modify-write: a count by an increment or a compare-and-swap, a
@@ -68,9 +76,11 @@ drops its hand; opens the vnode in its hand, makes a file over no
 vnode (a pipe's end), hands another reference to its file to a
 descriptor or takes one back, puts its file, takes the vnode of its
 file; mounts a filesystem over the vnode in its hand or over nothing;
-takes a mount's root or covered vnode. So a vnode is named by any
-number of files and mounts and held by any number of CPUs, and is
-released by whichever put is last.
+takes a mount's root or covered vnode; walks a path from the vnode
+in its hand, that vnode the root too, and takes the result into its
+hand. So a vnode is named by any number of files and mounts and held
+by any number of CPUs, walks among them, and is released by
+whichever put is last.
 
 The invariant (`Inv`): each CPU's facts about its locals (`LocOK`)
 and about the shared words it has a stake in or has read (`GlobOK`),
@@ -85,6 +95,10 @@ other way: no count is decremented from zero, `put_live`); that the
 vnode handed to `file_open_vnode` or `mount_make` is one the caller
 holds a reference to, and the file handed to `file_get`, `file_put`
 or `file_vnode_get` likewise (the test hands in what is in its hand);
+that `vfs_walk` is started with a reference it may consume and a root
+its caller holds until it returns (vfs.c's lookups: the context's
+root, and the context's current directory or a get of the vnode
+given);
 that a mount record reaches its readers only after `mount_make`
 returns it (vfs.c links it into the mount table then; the model is
 weaker and lets any CPU read any mount's words at any time); `choose`
@@ -259,6 +273,81 @@ def mcovGetS : Stmt := seqs [
   .load "x" (mcovOf (v "m")),
   .ite (.ne (v "x") NONE) (vnodeGet "x") .skip]
 
+/-- The errors the walk answers, as the C spells them; the model sees
+a value that is not zero. -/
+def ENOTDIR : Expr := .sym "ERR(ENOTDIR)" 1
+def ENAMETOOLONG : Expr := .sym "ERR(ENAMETOOLONG)" 1
+
+/-- vnode_ops.lookup, through vnode_prims.h's `vnode_lookup`: the
+child with a reference the caller owns, or an error and no vnode. The
+reference is the filesystem's to give: its get is of a vnode it knows
+to be its own, whatever the count. -/
+def fsLookup : Stmt := seqs [
+  .choose "w" (.lit (NV + 1)),
+  .ite (.ne (v "w") (.lit 0))
+    (.seq (.fetchAdd "_" (vcntOf (v "w")) (.lit 1)) (.assign "r" (.lit 0)))
+    (.assign "r" (.lit 1))]
+
+/-- `r = vfs_step(dir, name, len, root, out)`: one component down from
+`dir`, with mounts crossed: ".." at a mount's root goes up through
+the vnode the mount covers, and a vnode a mount covers is replaced by
+that mount's root. `dir`'s reference is consumed; the result carries
+one. What a name is (`step_kind`), which mount a vnode is the root of
+or is covered by (`mount_rooted_at`, `mount_covering`) are vfs.c's,
+read from words that are written once. -/
+def stepS : Stmt := .block (seqs [
+  .call "sk = step_kind(dir, name, len, root)" (.choose "sk" (.lit 4)),
+  .ite (.eq (v "sk") (.sym "STEP_NOTDIR" 0))
+    (seqs [vnodePut "dir", .assign "r" ENOTDIR, .ret]) .skip,
+  .ite (.eq (v "sk") (.sym "STEP_SELF" 1))
+    (seqs [.call "*out = dir" (.assign "w" (v "dir")), .assign "r" (.lit 0), .ret]) .skip,
+  .ite (.eq (v "sk") (.sym "STEP_UP" 2))
+    (seqs [.call "m = mount_rooted_at(dir)" (.choose "m" (.lit (NM + 1))),
+           .«while» (.ne (v "m") NONE) (seqs [
+             .call "c = mount_covered_get(m)" (.seq mcovGetS (.assign "c" (v "x"))),
+             .ite (.ne (v "c") NONE)
+               (seqs [vnodePut "dir", .assign "dir" (v "c"),
+                      .call "m = mount_rooted_at(dir)" (.choose "m" (.lit (NM + 1)))])
+               (.assign "m" NONE)])])
+    .skip,
+  .call "r = vnode_lookup(dir, name, len, &w)" fsLookup,
+  vnodePut "dir",
+  .ite (.ne (v "r") (.lit 0)) .ret .skip,
+  .call "m = mount_covering(w)" (.choose "m" (.lit (NM + 1))),
+  .ite (.ne (v "m") NONE)
+    (seqs [.call "c = mount_root_get(m)" (.seq mrootGetS (.assign "c" (v "x"))),
+           .ite (.ne (v "c") NONE) (seqs [vnodePut "w", .assign "w" (v "c")]) .skip])
+    .skip,
+  .call "*out = w" .skip])
+
+/-- `r = vfs_walk(start, root, path, want_last, out, name, namelen)`:
+resolve `path` from `start`, whose reference is consumed, to a vnode
+with one reference, or to an error with none; `root` is the caller's,
+borrowed. The path's text is vfs.c's (`path_begin`, `path_component`,
+`path_wants_dir`): the model sees what kind of component comes next. -/
+def walkS : Stmt := .block (seqs [
+  .assign "cur" (v "start"),
+  .call "wk = path_begin(&ws, path)" (.choose "wk" (.lit 2)),
+  .ite (.ne (v "wk") (.lit 0))
+    (seqs [vnodePut "cur", vnodeGet "root", .assign "cur" (v "root")]) .skip,
+  .«while» .tt (seqs [
+    .call "wk = path_component(&ws, cur, want_last, name, namelen)" (.choose "wk" (.lit 5)),
+    .ite (.eq (v "wk") (.sym "PATH_END" 0))
+      (seqs [.call "*out = cur" (.assign "w" (v "cur")), .assign "r" (.lit 0), .ret]) .skip,
+    .ite (.eq (v "wk") (.sym "PATH_TOOLONG" 1))
+      (seqs [vnodePut "cur", .assign "r" ENAMETOOLONG, .ret]) .skip,
+    .ite (.eq (v "wk") (.sym "PATH_NOTDIR" 2))
+      (seqs [vnodePut "cur", .assign "r" ENOTDIR, .ret]) .skip,
+    .call "r = vfs_step(cur, ws.comp, ws.len, root, &w)" (.seq (.assign "dir" (v "cur")) stepS),
+    .ite (.ne (v "r") (.lit 0)) .ret .skip,
+    .ite (.eq (v "wk") (.sym "PATH_LAST" 3))
+      (seqs [.call "nd = path_wants_dir(&ws, w)" (.choose "nd" (.lit 2)),
+             .ite (.ne (v "nd") (.lit 0))
+               (seqs [vnodePut "w", .assign "r" ENOTDIR, .ret])
+               (seqs [.call "*out = w" .skip, .ret])])
+      .skip,
+    .assign "cur" (v "w")])])
+
 /-- An `if` chain on the test's operation. -/
 def opChain : Nat → List Stmt → Stmt
   | _, [] => .skip
@@ -269,7 +358,7 @@ def opChain : Nat → List Stmt → Stmt
 operations in words). -/
 def test : Stmt :=
   .«while» .tt (seqs [
-    .choose "op" (.lit 13),
+    .choose "op" (.lit 14),
     opChain 0 [
       -- 0: a filesystem makes a vnode, into the hand
       .ite (.eq (v "hv") (.lit 0))
@@ -337,6 +426,14 @@ def test : Stmt :=
       -- 12: the vnode a mount covers, into the hand
       .ite (.eq (v "hv") (.lit 0))
         (seqs [.choose "m" (.lit (NM + 1)), .call "x = mount_covered_get(m)" mcovGetS, .assign "hv" (v "x")])
+        .skip,
+      -- 13: walk a path from the hand's vnode, the hand's the root too
+      .ite (.ne (v "hv") (.lit 0))
+        (seqs [.assign "root" (v "hv"), vnodeGet "root", .assign "start" (v "root"),
+               .call "r = vfs_walk(start, root, path, want_last, &w, name, namelen)" walkS,
+               .ite (.eq (v "r") (.lit 0))
+                 (seqs [.assign "v" (v "hv"), .assign "hv" (v "w"), vnodePut "v"])
+                 .skip])
         .skip]])
 
 def prog : List Instr := compile test 0
@@ -347,8 +444,8 @@ set_option maxRecDepth 16000 in
 /-- The program as a literal. -/
 def progL : List Instr :=
     [
-      .br .tt 231,   -- 0
-      .choose "op" (.lit 13),   -- 1
+      .br .tt 403,   -- 0
+      .choose "op" (.lit 14),   -- 1
       .br (.eq (.var "op") (.lit 0)) 12,   -- 2
       .br (.eq (.var "hv") (.lit 0)) 11,   -- 3
       .choose "mv" (.lit 3),   -- 4
@@ -358,14 +455,14 @@ def progL : List Instr :=
       .assign "hv" (.var "mv"),   -- 8
       .jmp 10,   -- 9
       .jmp 11,   -- 10
-      .jmp 230,   -- 11
+      .jmp 402,   -- 11
       .br (.eq (.var "op") (.lit 1)) 19,   -- 12
       .br (.ne (.var "hv") (.lit 0)) 18,   -- 13
       .assign "v" (.var "hv"),   -- 14
       .fetchAdd "_" (Ref.at "vcnt" (.var "v")) (.lit 1),   -- 15
       .fetchAdd "_" (Ref.at "ext" (.var "v")) (.lit 1),   -- 16
       .jmp 18,   -- 17
-      .jmp 230,   -- 18
+      .jmp 402,   -- 18
       .br (.eq (.var "op") (.lit 2)) 32,   -- 19
       .br (.eq (.var "hv") (.lit 0)) 31,   -- 20
       .choose "mv" (.lit 3),   -- 21
@@ -378,7 +475,7 @@ def progL : List Instr :=
       .jmp 29,   -- 28
       .jmp 30,   -- 29
       .jmp 31,   -- 30
-      .jmp 230,   -- 31
+      .jmp 402,   -- 31
       .br (.eq (.var "op") (.lit 3)) 47,   -- 32
       .br (.ne (.var "hv") (.lit 0)) 46,   -- 33
       .assign "v" (.var "hv"),   -- 34
@@ -393,7 +490,7 @@ def progL : List Instr :=
       .prim "vnode_release(v)",   -- 43
       .jmp 45,   -- 44
       .jmp 46,   -- 45
-      .jmp 230,   -- 46
+      .jmp 402,   -- 46
       .br (.eq (.var "op") (.lit 4)) 95,   -- 47
       .br (.and (.ne (.var "hv") (.lit 0)) (.eq (.var "hf") (.lit 0))) 94,   -- 48
       .assign "v" (.var "hv"),   -- 49
@@ -441,7 +538,7 @@ def progL : List Instr :=
       .assign "hf" (.var "nf"),   -- 91
       .jmp 93,   -- 92
       .jmp 94,   -- 93
-      .jmp 230,   -- 94
+      .jmp 402,   -- 94
       .br (.eq (.var "op") (.lit 5)) 108,   -- 95
       .br (.eq (.var "hf") (.lit 0)) 107,   -- 96
       .choose "nf" (.lit 4),   -- 97
@@ -454,14 +551,14 @@ def progL : List Instr :=
       .jmp 105,   -- 104
       .assign "hf" (.var "nf"),   -- 105
       .jmp 107,   -- 106
-      .jmp 230,   -- 107
+      .jmp 402,   -- 107
       .br (.eq (.var "op") (.lit 6)) 115,   -- 108
       .br (.ne (.var "hf") (.lit 0)) 114,   -- 109
       .assign "f" (.var "hf"),   -- 110
       .fetchAdd "_" (Ref.at "frefs" (.var "f")) (.lit 1),   -- 111
       .fetchAdd "_" (Ref.at "fext" (.var "f")) (.lit 1),   -- 112
       .jmp 114,   -- 113
-      .jmp 230,   -- 114
+      .jmp 402,   -- 114
       .br (.eq (.var "op") (.lit 7)) 128,   -- 115
       .br (.eq (.var "hf") (.lit 0)) 127,   -- 116
       .choose "mf" (.lit 3),   -- 117
@@ -474,7 +571,7 @@ def progL : List Instr :=
       .jmp 125,   -- 124
       .jmp 126,   -- 125
       .jmp 127,   -- 126
-      .jmp 230,   -- 127
+      .jmp 402,   -- 127
       .br (.eq (.var "op") (.lit 8)) 157,   -- 128
       .br (.ne (.var "hf") (.lit 0)) 156,   -- 129
       .assign "f" (.var "hf"),   -- 130
@@ -503,7 +600,7 @@ def progL : List Instr :=
       .jmp 154,   -- 153
       .xchg "_" (Ref.at "flive" (.var "f")) (.lit 0),   -- 154
       .jmp 156,   -- 155
-      .jmp 230,   -- 156
+      .jmp 402,   -- 156
       .br (.eq (.var "op") (.lit 9)) 167,   -- 157
       .br (.and (.ne (.var "hf") (.lit 0)) (.eq (.var "hv") (.lit 0))) 166,   -- 158
       .assign "f" (.var "hf"),   -- 159
@@ -513,7 +610,7 @@ def progL : List Instr :=
       .jmp 164,   -- 163
       .assign "hv" (.var "x"),   -- 164
       .jmp 166,   -- 165
-      .jmp 230,   -- 166
+      .jmp 402,   -- 166
       .br (.eq (.var "op") (.lit 10)) 212,   -- 167
       .assign "at" (.var "hv"),   -- 168
       .choose "nm" (.lit 3),   -- 169
@@ -558,7 +655,7 @@ def progL : List Instr :=
       .jmp 209,   -- 208
       .xchg "_" (Ref.at "mcov" (.var "nm")) (.var "at"),   -- 209
       .xchg "_" (Ref.at "mroot" (.var "nm")) (.var "root"),   -- 210
-      .jmp 230,   -- 211
+      .jmp 402,   -- 211
       .br (.eq (.var "op") (.lit 11)) 222,   -- 212
       .br (.eq (.var "hv") (.lit 0)) 221,   -- 213
       .choose "m" (.lit 3),   -- 214
@@ -568,16 +665,188 @@ def progL : List Instr :=
       .jmp 219,   -- 218
       .assign "hv" (.var "x"),   -- 219
       .jmp 221,   -- 220
-      .jmp 230,   -- 221
-      .br (.eq (.var "hv") (.lit 0)) 230,   -- 222
-      .choose "m" (.lit 3),   -- 223
-      .load "x" (Ref.at "mcov" (.var "m")),   -- 224
-      .br (.ne (.var "x") (.sym "NULL" 0)) 228,   -- 225
-      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 226
-      .jmp 228,   -- 227
-      .assign "hv" (.var "x"),   -- 228
-      .jmp 230,   -- 229
-      .jmp 0   -- 230
+      .jmp 402,   -- 221
+      .br (.eq (.var "op") (.lit 12)) 232,   -- 222
+      .br (.eq (.var "hv") (.lit 0)) 231,   -- 223
+      .choose "m" (.lit 3),   -- 224
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 225
+      .br (.ne (.var "x") (.sym "NULL" 0)) 229,   -- 226
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 227
+      .jmp 229,   -- 228
+      .assign "hv" (.var "x"),   -- 229
+      .jmp 231,   -- 230
+      .jmp 402,   -- 231
+      .br (.ne (.var "hv") (.lit 0)) 402,   -- 232
+      .assign "root" (.var "hv"),   -- 233
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 234
+      .assign "start" (.var "root"),   -- 235
+      .assign "cur" (.var "start"),   -- 236
+      .choose "wk" (.lit 2),   -- 237
+      .br (.ne (.var "wk") (.lit 0)) 251,   -- 238
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 239
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 240
+      .br (.ne (.var "sn") (.var "ov")) 245,   -- 241
+      .assign "ov" (.var "sn"),   -- 242
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 243
+      .jmp 241,   -- 244
+      .br (.eq (.var "ov") (.lit 1)) 248,   -- 245
+      .prim "vnode_release(cur)",   -- 246
+      .jmp 248,   -- 247
+      .fetchAdd "_" (Ref.at "vcnt" (.var "root")) (.lit 1),   -- 248
+      .assign "cur" (.var "root"),   -- 249
+      .jmp 251,   -- 250
+      .br .tt 388,   -- 251
+      .choose "wk" (.lit 5),   -- 252
+      .br (.eq (.var "wk") (.sym "PATH_END" 0)) 258,   -- 253
+      .assign "w" (.var "cur"),   -- 254
+      .assign "r" (.lit 0),   -- 255
+      .jmp 388,   -- 256
+      .jmp 258,   -- 257
+      .br (.eq (.var "wk") (.sym "PATH_TOOLONG" 1)) 271,   -- 258
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 259
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 260
+      .br (.ne (.var "sn") (.var "ov")) 265,   -- 261
+      .assign "ov" (.var "sn"),   -- 262
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 263
+      .jmp 261,   -- 264
+      .br (.eq (.var "ov") (.lit 1)) 268,   -- 265
+      .prim "vnode_release(cur)",   -- 266
+      .jmp 268,   -- 267
+      .assign "r" (.sym "ERR(ENAMETOOLONG)" 1),   -- 268
+      .jmp 388,   -- 269
+      .jmp 271,   -- 270
+      .br (.eq (.var "wk") (.sym "PATH_NOTDIR" 2)) 284,   -- 271
+      .load "ov" (Ref.at "vcnt" (.var "cur")),   -- 272
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 273
+      .br (.ne (.var "sn") (.var "ov")) 278,   -- 274
+      .assign "ov" (.var "sn"),   -- 275
+      .cas "sn" (Ref.at "vcnt" (.var "cur")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 276
+      .jmp 274,   -- 277
+      .br (.eq (.var "ov") (.lit 1)) 281,   -- 278
+      .prim "vnode_release(cur)",   -- 279
+      .jmp 281,   -- 280
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 281
+      .jmp 388,   -- 282
+      .jmp 284,   -- 283
+      .assign "dir" (.var "cur"),   -- 284
+      .choose "sk" (.lit 4),   -- 285
+      .br (.eq (.var "sk") (.sym "STEP_NOTDIR" 0)) 299,   -- 286
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 287
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 288
+      .br (.ne (.var "sn") (.var "ov")) 293,   -- 289
+      .assign "ov" (.var "sn"),   -- 290
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 291
+      .jmp 289,   -- 292
+      .br (.eq (.var "ov") (.lit 1)) 296,   -- 293
+      .prim "vnode_release(dir)",   -- 294
+      .jmp 296,   -- 295
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 296
+      .jmp 366,   -- 297
+      .jmp 299,   -- 298
+      .br (.eq (.var "sk") (.sym "STEP_SELF" 1)) 304,   -- 299
+      .assign "w" (.var "dir"),   -- 300
+      .assign "r" (.lit 0),   -- 301
+      .jmp 366,   -- 302
+      .jmp 304,   -- 303
+      .br (.eq (.var "sk") (.sym "STEP_UP" 2)) 328,   -- 304
+      .choose "m" (.lit 3),   -- 305
+      .br (.ne (.var "m") (.sym "NULL" 0)) 327,   -- 306
+      .load "x" (Ref.at "mcov" (.var "m")),   -- 307
+      .br (.ne (.var "x") (.sym "NULL" 0)) 311,   -- 308
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 309
+      .jmp 311,   -- 310
+      .assign "c" (.var "x"),   -- 311
+      .br (.ne (.var "c") (.sym "NULL" 0)) 325,   -- 312
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 313
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 314
+      .br (.ne (.var "sn") (.var "ov")) 319,   -- 315
+      .assign "ov" (.var "sn"),   -- 316
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 317
+      .jmp 315,   -- 318
+      .br (.eq (.var "ov") (.lit 1)) 322,   -- 319
+      .prim "vnode_release(dir)",   -- 320
+      .jmp 322,   -- 321
+      .assign "dir" (.var "c"),   -- 322
+      .choose "m" (.lit 3),   -- 323
+      .jmp 326,   -- 324
+      .assign "m" (.sym "NULL" 0),   -- 325
+      .jmp 306,   -- 326
+      .jmp 328,   -- 327
+      .choose "w" (.lit 4),   -- 328
+      .br (.ne (.var "w") (.lit 0)) 333,   -- 329
+      .fetchAdd "_" (Ref.at "vcnt" (.var "w")) (.lit 1),   -- 330
+      .assign "r" (.lit 0),   -- 331
+      .jmp 334,   -- 332
+      .assign "r" (.lit 1),   -- 333
+      .load "ov" (Ref.at "vcnt" (.var "dir")),   -- 334
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 335
+      .br (.ne (.var "sn") (.var "ov")) 340,   -- 336
+      .assign "ov" (.var "sn"),   -- 337
+      .cas "sn" (Ref.at "vcnt" (.var "dir")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 338
+      .jmp 336,   -- 339
+      .br (.eq (.var "ov") (.lit 1)) 343,   -- 340
+      .prim "vnode_release(dir)",   -- 341
+      .jmp 343,   -- 342
+      .br (.ne (.var "r") (.lit 0)) 346,   -- 343
+      .jmp 366,   -- 344
+      .jmp 346,   -- 345
+      .choose "m" (.lit 3),   -- 346
+      .br (.ne (.var "m") (.sym "NULL" 0)) 366,   -- 347
+      .load "x" (Ref.at "mroot" (.var "m")),   -- 348
+      .br (.ne (.var "x") (.sym "NULL" 0)) 352,   -- 349
+      .fetchAdd "_" (Ref.at "vcnt" (.var "x")) (.lit 1),   -- 350
+      .jmp 352,   -- 351
+      .assign "c" (.var "x"),   -- 352
+      .br (.ne (.var "c") (.sym "NULL" 0)) 365,   -- 353
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 354
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 355
+      .br (.ne (.var "sn") (.var "ov")) 360,   -- 356
+      .assign "ov" (.var "sn"),   -- 357
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 358
+      .jmp 356,   -- 359
+      .br (.eq (.var "ov") (.lit 1)) 363,   -- 360
+      .prim "vnode_release(w)",   -- 361
+      .jmp 363,   -- 362
+      .assign "w" (.var "c"),   -- 363
+      .jmp 365,   -- 364
+      .jmp 366,   -- 365
+      .br (.ne (.var "r") (.lit 0)) 369,   -- 366
+      .jmp 388,   -- 367
+      .jmp 369,   -- 368
+      .br (.eq (.var "wk") (.sym "PATH_LAST" 3)) 386,   -- 369
+      .choose "nd" (.lit 2),   -- 370
+      .br (.ne (.var "nd") (.lit 0)) 384,   -- 371
+      .load "ov" (Ref.at "vcnt" (.var "w")),   -- 372
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 373
+      .br (.ne (.var "sn") (.var "ov")) 378,   -- 374
+      .assign "ov" (.var "sn"),   -- 375
+      .cas "sn" (Ref.at "vcnt" (.var "w")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 376
+      .jmp 374,   -- 377
+      .br (.eq (.var "ov") (.lit 1)) 381,   -- 378
+      .prim "vnode_release(w)",   -- 379
+      .jmp 381,   -- 380
+      .assign "r" (.sym "ERR(ENOTDIR)" 1),   -- 381
+      .jmp 388,   -- 382
+      .jmp 385,   -- 383
+      .jmp 388,   -- 384
+      .jmp 386,   -- 385
+      .assign "cur" (.var "w"),   -- 386
+      .jmp 251,   -- 387
+      .br (.eq (.var "r") (.lit 0)) 401,   -- 388
+      .assign "v" (.var "hv"),   -- 389
+      .assign "hv" (.var "w"),   -- 390
+      .load "ov" (Ref.at "vcnt" (.var "v")),   -- 391
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 392
+      .br (.ne (.var "sn") (.var "ov")) 397,   -- 393
+      .assign "ov" (.var "sn"),   -- 394
+      .cas "sn" (Ref.at "vcnt" (.var "v")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 395
+      .jmp 393,   -- 396
+      .br (.eq (.var "ov") (.lit 1)) 400,   -- 397
+      .prim "vnode_release(v)",   -- 398
+      .jmp 400,   -- 399
+      .jmp 401,   -- 400
+      .jmp 402,   -- 401
+      .jmp 0   -- 402
     ]
 
 set_option maxRecDepth 16000 in
@@ -615,6 +884,12 @@ def mfill (c : Cpu) : Prop :=
   (c.pc = 172 ∧ c.l "ok" = 0) ∨
   ((c.pc = 175 ∨ c.pc = 176 ∨ (179 ≤ c.pc ∧ c.pc ≤ 205) ∨ c.pc = 209 ∨ c.pc = 210) ∧ c.l "nm" ≠ 0)
 
+/-- A CPU that has read a mount's root word, or its covered word, and
+not yet taken its reference: mount_root_get's and mount_covered_get's
+load and test, in the test's own calls and in the walk's. -/
+def rdRoot (c : Cpu) : Prop := c.pc = 216 ∨ c.pc = 217 ∨ c.pc = 349 ∨ c.pc = 350
+def rdCov (c : Cpu) : Prop := c.pc = 226 ∨ c.pc = 227 ∨ c.pc = 308 ∨ c.pc = 309
+
 /-- A put at the compare-and-swap loop at `b` still holds its
 reference: until the exchange succeeds. -/
 def putHeld (c : Cpu) (b : Nat) : Prop :=
@@ -632,6 +907,22 @@ word or a mount's and not yet stored, one a file's word no longer
 names and not yet put, one read from a file or a mount. A value 0
 names nothing and counts toward no vnode. -/
 
+/-- What the walk holds: the reference it started with or took to
+the root, the vnode it stands on (`cur`, and `dir` inside a step). -/
+def heldW1 (c : Cpu) : List Nat :=
+  (if c.pc = 235 ∨ c.pc = 236 ∨ c.pc = 249 then [c.l "root"] else []) ++
+  (if c.pc = 237 ∨ c.pc = 238 ∨ putHeld c 239 ∨ (250 ≤ c.pc ∧ c.pc ≤ 254) ∨ c.pc = 258 ∨ putHeld c 259 ∨ c.pc = 271 ∨ putHeld c 272 ∨ c.pc = 284 ∨ c.pc = 387 then [c.l "cur"] else []) ++
+  (if c.pc = 285 ∨ c.pc = 286 ∨ putHeld c 287 ∨ c.pc = 299 ∨ c.pc = 300 ∨ (304 ≤ c.pc ∧ c.pc ≤ 312) ∨ putHeld c 313 ∨ (323 ≤ c.pc ∧ c.pc ≤ 333) ∨ putHeld c 334 then [c.l "dir"] else [])
+
+/-- And: a vnode read from a mount's word, the vnode a step has found
+(`w`, the walk's result where its answer is zero), the hand's old
+vnode being put. -/
+def heldW2 (c : Cpu) : List Nat :=
+  (if c.pc = 310 ∨ c.pc = 311 ∨ c.pc = 351 ∨ c.pc = 352 then [c.l "x"] else []) ++
+  (if (312 ≤ c.pc ∧ c.pc ≤ 322) ∨ (353 ≤ c.pc ∧ c.pc ≤ 363) then [c.l "c"] else []) ++
+  (if c.pc = 255 ∨ c.pc = 256 ∨ c.pc = 301 ∨ c.pc = 302 ∨ (331 ≤ c.pc ∧ c.pc ≤ 343) ∨ (346 ≤ c.pc ∧ c.pc ≤ 353) ∨ putHeld c 354 ∨ c.pc = 364 ∨ c.pc = 365 ∨ ((c.pc = 366 ∨ c.pc = 388) ∧ c.l "r" = 0) ∨ (369 ≤ c.pc ∧ c.pc ≤ 371) ∨ putHeld c 372 ∨ c.pc = 384 ∨ c.pc = 386 ∨ c.pc = 389 ∨ c.pc = 390 then [c.l "w"] else []) ++
+  (if putHeld c 391 then [c.l "v"] else [])
+
 def heldV (c : Cpu) : List Nat :=
   [c.l "hv"] ++
   (if (c.pc = 7 ∧ c.l "ok" = 0) ∨ c.pc = 8 then [c.l "mv"] else []) ++
@@ -645,7 +936,8 @@ def heldV (c : Cpu) : List Nat :=
   (if (181 ≤ c.pc ∧ c.pc ≤ 194) ∨ putHeld c 195 ∨ c.pc = 209 then [c.l "at"] else []) ++
   (if (c.pc = 185 ∧ c.l "ok" = 0) ∨ (188 ≤ c.pc ∧ c.pc ≤ 193) ∨ c.pc = 209 ∨ c.pc = 210 then [c.l "root"] else []) ++
   (if c.pc = 218 ∨ c.pc = 219 then [c.l "x"] else []) ++
-  (if c.pc = 227 ∨ c.pc = 228 then [c.l "x"] else [])
+  (if c.pc = 228 ∨ c.pc = 229 then [c.l "x"] else []) ++
+  heldW1 c ++ heldW2 c
 
 /-- The file references a CPU holds: the one in its hand, a file it
 has made, one taken to keep in a descriptor and not yet counted there,
@@ -667,8 +959,8 @@ def MB : Nat := NM + 1
 
 /-- The per-CPU facts about its own locals, by pc. -/
 structure LocOK (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 230
-  dead : c.pc ≠ 60 ∧ c.pc ≠ 73 ∧ c.pc ≠ 89 ∧ c.pc ≠ 140 ∧ c.pc ≠ 178 ∧ c.pc ≠ 208
+  pcMax : c.pc ≤ 402
+  dead : c.pc ≠ 60 ∧ c.pc ≠ 73 ∧ c.pc ≠ 89 ∧ c.pc ≠ 140 ∧ c.pc ≠ 178 ∧ c.pc ≠ 208 ∧ c.pc ≠ 257 ∧ c.pc ≠ 270 ∧ c.pc ≠ 283 ∧ c.pc ≠ 298 ∧ c.pc ≠ 303 ∧ c.pc ≠ 345 ∧ c.pc ≠ 368 ∧ c.pc ≠ 383 ∧ c.pc ≠ 385
   bNf : c.l "nf" ≤ NF
   bF : c.l "f" ≤ NF
   bHf : c.l "hf" ≤ NF
@@ -676,10 +968,10 @@ structure LocOK (c : Cpu) : Prop where
   bM : c.l "m" ≤ NM
   mfB : (119 ≤ c.pc ∧ c.pc ≤ 123) → c.l "mf" ≤ NF
   mfC : c.pc = 118 → c.l "mf" < NF
-  hvZ : ((4 ≤ c.pc ∧ c.pc ≤ 8) ∨ (21 ≤ c.pc ∧ c.pc ≤ 27) ∨ (159 ≤ c.pc ∧ c.pc ≤ 164) ∨ (214 ≤ c.pc ∧ c.pc ≤ 219) ∨ (223 ≤ c.pc ∧ c.pc ≤ 228)) → c.l "hv" = 0
-  hvNZ : ((14 ≤ c.pc ∧ c.pc ≤ 15) ∨ (34 ≤ c.pc ∧ c.pc ≤ 35) ∨ (49 ≤ c.pc ∧ c.pc ≤ 61)) → c.l "hv" ≠ 0
-  vHv : (c.pc = 15 ∨ c.pc = 35 ∨ (50 ≤ c.pc ∧ c.pc ≤ 61)) → c.l "v" = c.l "hv"
-  vNZ : (36 ≤ c.pc ∧ c.pc ≤ 41) → c.l "v" ≠ 0
+  hvZ : ((4 ≤ c.pc ∧ c.pc ≤ 8) ∨ (21 ≤ c.pc ∧ c.pc ≤ 27) ∨ (159 ≤ c.pc ∧ c.pc ≤ 164) ∨ (214 ≤ c.pc ∧ c.pc ≤ 219) ∨ (224 ≤ c.pc ∧ c.pc ≤ 229)) → c.l "hv" = 0
+  hvNZ : ((14 ≤ c.pc ∧ c.pc ≤ 15) ∨ (34 ≤ c.pc ∧ c.pc ≤ 35) ∨ (49 ≤ c.pc ∧ c.pc ≤ 61) ∨ (233 ≤ c.pc ∧ c.pc ≤ 390)) → c.l "hv" ≠ 0
+  vHv : (c.pc = 15 ∨ c.pc = 35 ∨ (50 ≤ c.pc ∧ c.pc ≤ 61) ∨ c.pc = 390) → c.l "v" = c.l "hv"
+  vNZ : ((36 ≤ c.pc ∧ c.pc ≤ 41) ∨ (390 ≤ c.pc ∧ c.pc ≤ 396)) → c.l "v" ≠ 0
   eNZ : (c.pc = 25 ∨ c.pc = 121) → c.l "e" ≠ 0
   hfZ : ((49 ≤ c.pc ∧ c.pc ≤ 91) ∨ (97 ≤ c.pc ∧ c.pc ≤ 105) ∨ (117 ≤ c.pc ∧ c.pc ≤ 123)) → c.l "hf" = 0
   hfNZ : ((110 ≤ c.pc ∧ c.pc ≤ 111) ∨ (130 ≤ c.pc ∧ c.pc ≤ 131) ∨ (159 ≤ c.pc ∧ c.pc ≤ 162)) → c.l "hf" ≠ 0
@@ -688,13 +980,26 @@ structure LocOK (c : Cpu) : Prop where
   ntNZ : ((52 ≤ c.pc ∧ c.pc ≤ 55) ∨ (61 ≤ c.pc ∧ c.pc ≤ 88) ∨ (99 ≤ c.pc ∧ c.pc ≤ 102)) → c.l "nf" ≠ 0
   ntZ : c.pc = 59 → c.l "nf" = 0
   rNZ : (65 ≤ c.pc ∧ c.pc ≤ 88) → c.l "r" ≠ 0
-  xNZ : ((77 ≤ c.pc ∧ c.pc ≤ 82) ∨ (144 ≤ c.pc ∧ c.pc ≤ 149) ∨ c.pc = 162 ∨ c.pc = 217 ∨ c.pc = 226) → c.l "x" ≠ 0
+  xNZ : ((77 ≤ c.pc ∧ c.pc ≤ 82) ∨ (144 ≤ c.pc ∧ c.pc ≤ 149) ∨ c.pc = 162 ∨ c.pc = 217 ∨ c.pc = 227 ∨ c.pc = 309 ∨ c.pc = 350) → c.l "x" ≠ 0
   atHv : (169 ≤ c.pc ∧ c.pc ≤ 180) → c.l "at" = c.l "hv"
   atNZ : (c.pc = 180 ∨ (195 ≤ c.pc ∧ c.pc ≤ 200)) → c.l "at" ≠ 0
   nmNZ : ((171 ≤ c.pc ∧ c.pc ≤ 173) ∨ (179 ≤ c.pc ∧ c.pc ≤ 205) ∨ (209 ≤ c.pc ∧ c.pc ≤ 210)) → c.l "nm" ≠ 0
   nmZ : (c.pc = 174 ∨ c.pc = 177) → c.l "nm" = 0
   rootZ : (c.pc = 187 ∨ c.pc = 190 ∨ c.pc = 191) → c.l "root" = 0
   rRoot : c.pc = 193 → c.l "r" ≠ 0 → c.l "root" = 0
+  /-- The walk: the root is the hand's, borrowed; what it holds is a
+  vnode; its answer is zero exactly where it holds a result. -/
+  rootHv : (234 ≤ c.pc ∧ c.pc ≤ 249) → c.l "root" = c.l "hv"
+  startRoot : c.pc = 236 → c.l "start" = c.l "root"
+  curNZ : ((237 ≤ c.pc ∧ c.pc ≤ 244) ∨ (250 ≤ c.pc ∧ c.pc ≤ 254) ∨ (258 ≤ c.pc ∧ c.pc ≤ 264) ∨ (271 ≤ c.pc ∧ c.pc ≤ 277) ∨ c.pc = 284 ∨ c.pc = 387) → c.l "cur" ≠ 0
+  dirNZ : ((285 ≤ c.pc ∧ c.pc ≤ 292) ∨ (299 ≤ c.pc ∧ c.pc ≤ 300) ∨ (304 ≤ c.pc ∧ c.pc ≤ 318) ∨ (323 ≤ c.pc ∧ c.pc ≤ 339)) → c.l "dir" ≠ 0
+  cNZ : ((313 ≤ c.pc ∧ c.pc ≤ 322) ∨ (354 ≤ c.pc ∧ c.pc ≤ 363)) → c.l "c" ≠ 0
+  wNZ : ((255 ≤ c.pc ∧ c.pc ≤ 256) ∨ (301 ≤ c.pc ∧ c.pc ≤ 302) ∨ (330 ≤ c.pc ∧ c.pc ≤ 332) ∨ (346 ≤ c.pc ∧ c.pc ≤ 359) ∨ (364 ≤ c.pc ∧ c.pc ≤ 365) ∨ (369 ≤ c.pc ∧ c.pc ≤ 377) ∨ c.pc = 384 ∨ c.pc = 386 ∨ (389 ≤ c.pc ∧ c.pc ≤ 390)) → c.l "w" ≠ 0
+  wZ : c.pc = 333 → c.l "w" = 0
+  rW : (332 ≤ c.pc ∧ c.pc ≤ 343) → c.l "r" ≠ 0 → c.l "w" = 0
+  wR : ((334 ≤ c.pc ∧ c.pc ≤ 343) ∨ c.pc = 366 ∨ c.pc = 388) → c.l "r" = 0 → c.l "w" ≠ 0
+  rNZ2 : (c.pc = 269 ∨ c.pc = 282 ∨ c.pc = 297 ∨ c.pc = 344 ∨ c.pc = 367 ∨ c.pc = 382) → c.l "r" ≠ 0
+  rZ : (c.pc = 256 ∨ c.pc = 302 ∨ (346 ≤ c.pc ∧ c.pc ≤ 365) ∨ (369 ≤ c.pc ∧ c.pc ≤ 380) ∨ c.pc = 384 ∨ c.pc = 389 ∨ c.pc = 390) → c.l "r" = 0
 
 /-- The per-CPU facts about shared words: what a CPU with a stake in
 a file or a mount knows of it, and what a reader has read. -/
@@ -710,16 +1015,16 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
   mT : mfill c → g "mlive" (c.l "nm") ≠ 0
   mC0 : mfill c → c.pc ≠ 210 → g "mcov" (c.l "nm") = 0
   mR0 : mfill c → g "mroot" (c.l "nm") = 0
-  rdR : (c.pc = 216 ∨ c.pc = 217) → c.l "x" ≠ 0 → g "mroot" (c.l "m") = c.l "x"
-  rdC : (c.pc = 225 ∨ c.pc = 226) → c.l "x" ≠ 0 → g "mcov" (c.l "m") = c.l "x"
+  rdR : rdRoot c → c.l "x" ≠ 0 → g "mroot" (c.l "m") = c.l "x"
+  rdC : rdCov c → c.l "x" ≠ 0 → g "mcov" (c.l "m") = c.l "x"
 
 /-- The shared words a CPU's `GlobOK` reads. -/
 def readsAt (c : Cpu) (w : String) (i : Nat) : Prop :=
   ((w = "flive" ∨ w = "frefs" ∨ w = "fv") ∧ fstake c i) ∨
   (w = "fv" ∧ (c.pc = 161 ∨ c.pc = 162) ∧ i = c.l "f") ∨
   ((w = "mlive" ∨ w = "mcov" ∨ w = "mroot") ∧ mfill c ∧ i = c.l "nm") ∨
-  (w = "mroot" ∧ (c.pc = 216 ∨ c.pc = 217) ∧ c.l "x" ≠ 0 ∧ i = c.l "m") ∨
-  (w = "mcov" ∧ (c.pc = 225 ∨ c.pc = 226) ∧ c.l "x" ≠ 0 ∧ i = c.l "m")
+  (w = "mroot" ∧ rdRoot c ∧ c.l "x" ≠ 0 ∧ i = c.l "m") ∨
+  (w = "mcov" ∧ rdCov c ∧ c.l "x" ≠ 0 ∧ i = c.l "m")
 
 structure Inv (s : Sys n) : Prop where
   loc : ∀ c, LocOK (s.cpu c)
@@ -752,7 +1057,7 @@ theorem countBelow_zero (w : String) (m x : Nat) (hx : 1 ≤ x) : countBelow (fu
 theorem cpuSum_init_V (x : Nat) (hx : 1 ≤ x) : cpuSum (init n).cpu (fun c => (heldV c).count x) = 0 :=
   cpuSum_eq_zero fun c => by
     have h0 : (0 == x) = false := by simp; omega
-    simp [heldV, init, putHeld, List.count_cons, h0]
+    simp [heldV, heldW1, heldW2, init, putHeld, List.count_cons, h0]
 
 theorem cpuSum_init_F (t : Nat) (ht : 1 ≤ t) : cpuSum (init n).cpu (fun c => (heldF c).count t) = 0 :=
   cpuSum_eq_zero fun c => by

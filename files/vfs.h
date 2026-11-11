@@ -238,6 +238,16 @@ void cdev_register(uint64_t major, const struct file_ops *ops);
 
 /* --- Path resolution ------------------------------------------------ */
 
+/* files/vnode.c, generated from files/vnode.lean: one component down
+ * from dir, whose reference is consumed, to *out with one reference;
+ * and a path from start, whose reference is consumed, to *out with
+ * one reference (with want_last false: to the last component's
+ * parent, the name through `name` and `namelen`), root the caller's,
+ * borrowed. An error leaves no reference. */
+uint64_t vfs_step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out);
+uint64_t vfs_walk(struct vnode *start, struct vnode *root, const char *path, bool want_last, struct vnode **out,
+                  const char **name, uint64_t *namelen);
+
 #define PATH_MAX_KERNEL 256         /* EXEC_STR_MAX: a path the dispatcher copies in; the AT_*
                                        flags are syscall/syscall.h's */
 

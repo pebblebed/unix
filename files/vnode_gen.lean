@@ -22,7 +22,9 @@ def ctx : Ctx where
     else s!"{g}[{i}]"
   prim    := fun p => p
   localType := fun x =>
-    if x = "v" ∨ x = "x" ∨ x = "at" ∨ x = "root" then "struct vnode *"
+    if x = "v" ∨ x = "x" ∨ x = "at" ∨ x = "root" ∨ x = "cur" ∨ x = "dir" ∨ x = "c" ∨ x = "w" ∨ x = "start"
+      then "struct vnode *"
+    else if x = "ws" then "struct path_walk"
     else if x = "f" ∨ x = "nf" then "struct file *"
     else if x = "m" ∨ x = "nm" then "struct mount *"
     else "uint64_t"
@@ -62,19 +64,33 @@ def mcovGetFn : Fn :=
   { name := "mount_covered_get", params := "struct mount *m", paramNames := ["m"],
     body := mcovGetS, retType := "struct vnode *", retVal := some (.var "x") }
 
+def stepFn : Fn :=
+  { name := "vfs_step",
+    params := "struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out",
+    paramNames := ["dir", "name", "len", "root", "out"], body := stepS,
+    retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["sk", "m", "c", "w", "r"] }
+def walkFn : Fn :=
+  { name := "vfs_walk",
+    params := "struct vnode *start, struct vnode *root, const char *path, bool want_last, struct vnode **out, const char **name, uint64_t *namelen",
+    paramNames := ["start", "root", "path", "want_last", "out", "name", "namelen"], body := walkS,
+    retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["wk", "ws", "w", "r", "nd"] }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/vnode.lean by `lake build vnode_gen`. Do not
  * edit. The Lean files hold the references to vnodes and to open
  * files: the get and the put of each, an open file's hold on its
- * vnode from the open to the last put, and a mount's hold on its
- * root and on the vnode it covers; the proofs (files/vnode_inv.lean:
- * vnode_count, freed_unnamed, named_live, mount_live, get_live,
- * put_live, file_count, teardown_alone, fv_by_stake, mroot_for_good,
- * and the same under x86-TSO: every write here is a read-modify-write);
- * and the printer that produced this text. A file and a mount are
- * made and freed by files/vfs.c, a vnode by its filesystem; the
- * calls through the tables of operations are files/vnode_prims.h's.
+ * vnode from the open to the last put, a mount's hold on its root
+ * and on the vnode it covers, and the path walk's (vfs_step,
+ * vfs_walk); the proofs (files/vnode_inv.lean: vnode_count,
+ * freed_unnamed, named_live, mount_live, get_live, put_live,
+ * lookup_holds, step_result, walk_result, file_count,
+ * teardown_alone, fv_by_stake, mroot_for_good, and the same under
+ * x86-TSO: every write here is a read-modify-write); and the printer
+ * that produced this text. A file and a mount are made and freed by
+ * files/vfs.c, a vnode by its filesystem; the calls through the
+ * tables of operations, and what a path's text says, are
+ * files/vnode_prims.h's.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -88,4 +104,5 @@ end Files.Vn
 def main : IO Unit :=
   IO.print (Model.emit Files.Vn.ctx Files.Vn.header
     [Files.Vn.vnodeGetFn, Files.Vn.vnodePutFn, Files.Vn.fileGetFn, Files.Vn.filePutFn, Files.Vn.openFn,
-     Files.Vn.fvGetFn, Files.Vn.mountFn, Files.Vn.mrootGetFn, Files.Vn.mcovGetFn])
+     Files.Vn.fvGetFn, Files.Vn.mountFn, Files.Vn.mrootGetFn, Files.Vn.mcovGetFn, Files.Vn.stepFn,
+     Files.Vn.walkFn])

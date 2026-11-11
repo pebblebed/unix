@@ -125,7 +125,7 @@ What builds what
                                 fscontext_w1..2, fscontext_inv and the
                                 proof-only fscontext_tso), and
                                 vnode.lean (with vnode_step,
-                                vnode_w1..3 and vnode_inv),
+                                vnode_w1..5 and vnode_inv),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c and vnode.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
@@ -244,12 +244,12 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/fscontext_w1, w2     ~17 each (203 pcs in seven windows, by
                                        fd's macros ported)
     files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)
-    files/vnode_w1, w2, w3     ~40 each (231 pcs in eight windows, by
-                                       fscontext's macros ported; no
-                                       lock, so no refinement and no
-                                       _tso module: the program is
+    files/vnode_w1 to w5       ~70 each (403 pcs in fourteen windows,
+                                       by fscontext's macros ported;
+                                       no lock, so no refinement and
+                                       no _tso module: the program is
                                        store-free)
-    files/vnode_inv             ~7   (the theorems; who writes a word,
+    files/vnode_inv            ~20   (the theorems; who writes a word,
                                        a table by decide +kernel)
     scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
                                        every pc by its kind's macro;
@@ -1005,9 +1005,22 @@ Lean
   out of the Lean file and translates them (the clauses are written
   in a fragment a hundred lines of script can read), so the script
   checks the text the proof is about; 231 pcs went through the step
-  theorem with two facts to add. A simulator finds a wrong clause
-  and never a missing one (a fact the next step needs and no clause
-  states): those the windows find.
+  theorem with two facts to add, and the walk's 172 more with
+  one. A simulator finds a wrong clause and never a missing one (a
+  fact the next step needs and no clause states): those the windows
+  find.
+- A definition that is one long `++` of twenty conditional lists
+  (what a CPU holds, by pc) outgrows the generation of its unfolding
+  lemma: `simp only [heldV]` timed out in `whnf` at the default
+  heartbeats, and a `set_option maxHeartbeats` on the theorem that
+  uses it does not reach the lemma's generation. Split the
+  definition (files/vnode.lean, `heldW1`, `heldW2`) and unfold the
+  parts.
+- A `while (1)` compiles to `br .tt`, and a closer that splits the
+  branch gets the arm that leaves the loop as a goal with `¬ true =
+  true` among its hypotheses, which `simp_all` closes and `omega`
+  does not. Reduce the `if` before the split (files/vnode_step.lean,
+  `vn_tt`).
 - A theorem about a wait is a theorem about nothing if the test
   never waits. adaptive.lean's test never blocks: a holder is always
   RUNNING, so the spin never gives up, and every reachable state is

@@ -1,21 +1,23 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 # Regenerate the step theorem's windows over files/vnode.lean's
 # program (HACKING.md, traps: generate the mechanical parts of a large
-# module): files/vnode_w1.lean to vnode_w3.lean, windows of 30 pcs,
+# module): files/vnode_w1.lean to vnode_w5.lean, windows of 30 pcs,
 # every pc closed by the macro of its instruction's kind from
 # files/vnode_step.lean. The kinds are listed here by pc; a pc not
 # listed writes no shared word and is closed by vn_local. When the
 # program changes, renumber the lists from the new progL, then from
 # the repository root:
 #   python3 files/vnode_regen.py
-N = 231
+N = 403
 KIND = {}
 def put(pcs, m):
     for p in pcs:
         KIND[p] = m
-put([15, 61, 162, 180, 217, 226], 'vn_vget hp')
-put([37, 40, 78, 81, 145, 148, 196, 199], 'vn_vput hp')
+put([15, 61, 162, 180, 217, 227, 234, 248, 309, 330, 350], 'vn_vget hp')
+put([37, 40, 78, 81, 145, 148, 196, 199, 240, 243, 260, 263, 273, 276, 288, 291, 314, 317, 335, 338,
+     355, 358, 373, 376, 392, 395], 'vn_vput hp')
 put([6, 184], 'vn_vmake hp')
+put([0, 251], 'vn_tt hp')
 put([16], 'vn_extadd hp')
 put([25], 'vn_extsub hp')
 put([112], 'vn_fextadd hp')
@@ -34,7 +36,7 @@ put([171], 'vn_mclaim hp')
 put([205], 'vn_mfree hp')
 put([209], 'vn_mcov hp')
 put([210], 'vn_mroot hp')
-DEAD = {60, 73, 89, 140, 178, 208}
+DEAD = {60, 73, 89, 140, 178, 208, 257, 270, 283, 298, 303, 345, 368, 383, 385}
 
 def close(pc):
     if pc in DEAD:
@@ -82,6 +84,6 @@ def window(w):
     return '\n'.join(out) + '\n'
 
 if __name__ == '__main__':
-    for m, ws in [(1, range(0, 3)), (2, range(3, 6)), (3, range(6, 8))]:
+    for m, ws in [(1, range(0, 3)), (2, range(3, 6)), (3, range(6, 9)), (4, range(9, 12)), (5, range(12, 14))]:
         text = HEAD.format(a=ws[0], b=ws[-1]) + '\n'.join(window(w) for w in ws) + '\nend Files.Vn\n'
         open(f'files/vnode_w{m}.lean', 'w').write(text)

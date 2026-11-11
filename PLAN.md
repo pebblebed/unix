@@ -280,7 +280,10 @@ emitted from the model, hal/uaccess_site.S; owed: the primitives'
 bodies above them); F1, open files'
 and mounts' share of the vnode count (in: files/vnode.lean, emitted
 as files/vnode.c, the backlog has what is proved), then the VFS core
-against its contracts (the path walk's references next). No row edits
+against its contracts (in for the references: the path walk is
+emitted there too, and files/INVARIANTS.md has each contract proved,
+or read of the initramfs and the two devices; owed: where the walk
+arrives). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
 vm/space.lean, whose rebuilds everyone would pay.
 Update this line and the milestone table as work lands. Decisions
@@ -2739,7 +2742,15 @@ once set never changes; and all of it under x86-TSO for nothing,
 every write being a read-modify-write. Owed there: the two shares as
 one theorem of one program, each proof taking the other's words as a
 count of references kept elsewhere, files/INVARIANTS.md has what is
-read; the path walk's references, vfs.c's step and walk; the sleep queues'
+read. The path walk is in the same program, 2026-11-11: vfs.c's step
+and walk emitted as vfs_step and vfs_walk, with vfs.c left to read
+the path's text and the mount table for them; its references are
+among what the CPUs hold in vnode_count, lookup_holds has the
+vnode_ops contract's side that is the core's (a lookup is called
+holding the directory), walk_result that the walk ends holding
+exactly its result or, on an error, nothing. Owed: where the walk
+arrives, which needs the path's text and the mount table in the
+model; the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);

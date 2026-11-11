@@ -9,7 +9,8 @@
 # names. Random interleavings in which one CPU now and then stalls for
 # hundreds of steps; the events the theorems are about (a file closed
 # by its last put, a refused open, a mount made and one refused, a
-# vnode released, the gets from a file's word and a mount's) are
+# vnode released, the gets from a file's word and a mount's, a walk
+# up through a mount and down into one, to its end and refused) are
 # counted and a run with none of some kind fails. From the root:
 #   python3 files/vnode_sim.py [steps] [cpus] [seed]
 import random
@@ -357,8 +358,10 @@ def check(g, cpus, loc, glob):
 # The events the theorems are about, by the pc that makes them.
 EVENTS = {87: 'refused open closed', 154: 'file closed by its last put', 210: 'mount made',
           205: 'mount refused', 43: 'vnode released', 151: "a closed file's vnode released",
-          162: "get from a file's word", 217: "get from a mount's root", 226: "get from a mount's covered",
-          27: 'reference taken back', 123: 'descriptor taken back', 91: 'open'}
+          162: "get from a file's word", 217: "get from a mount's root", 227: "get from a mount's covered",
+          27: 'reference taken back', 123: 'descriptor taken back', 91: 'open',
+          309: 'walk up through a mount', 363: 'walk down into a mount', 330: 'lookup', 384: 'walk to its end',
+          381: 'walk refused at its end', 296: 'step from a non-directory', 248: 'walk from the root'}
 
 
 def run(steps, ncpu, seed):
@@ -386,14 +389,16 @@ def run(steps, ncpu, seed):
                 k = rng.randrange(ncpu)
             c = cpus[k]
             pc = c.pc
-            v = rng.randrange(14) if rng.random() < 0.9 else rng.randrange(40)
+            v = rng.randrange(15) if rng.random() < 0.9 else rng.randrange(40)
             if prog[pc][0] == '.choose':
-                # steer toward reuse of the few files and mounts, and
-                # toward the drops, or every vnode ends up kept elsewhere
-                if prog[pc][1] in ('nf', 'nm', 'root', 'r'):
-                    v = rng.randrange(4)
+                # steer: a value inside the bound, so the few files and
+                # mounts are reused and every kind of component comes
+                # up; and toward the drops and the walk, or every vnode
+                # ends up kept elsewhere
+                if prog[pc][1] != 'op' and rng.random() < 0.9:
+                    v = rng.randrange(ev(prog[pc][2], c))
                 if prog[pc][1] == 'op' and rng.random() < 0.5:
-                    v = rng.choice((2, 3, 3, 7, 8, 8))
+                    v = rng.choice((2, 3, 3, 7, 8, 8, 13, 13, 13))
             if pc in seen:
                 seen[pc] += 1
             step(prog, g, c, v)

@@ -487,29 +487,33 @@ Map of the source tree:
                          three tables of operations and their
                          contracts, references, descriptors
       vfs.h, vfs.c       the core: vnodes, open files, mounts, the
-                         cdev table, the path walk, the chunk
-                         primitives; trusted
+                         cdev table, a path's text for the walk, the
+                         lookups around it, the chunk primitives;
+                         trusted
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and
                          file_put, an open file's hold on its vnode
                          from the open to the last put, a mount's
-                         hold, with no lock and no plain store; the
+                         hold, and the path walk (vfs_step,
+                         vfs_walk), with no lock and no plain store; the
                          invariant (a vnode's count is the references
                          kept elsewhere, the files' words, the
                          mounts' words and what the CPUs hold);
                          vnode_step.lean the step closers,
-                         vnode_w1..3.lean the windows (vnode_regen.py
+                         vnode_w1..5.lean the windows (vnode_regen.py
                          writes them), vnode_inv.lean the theorems
                          (vnode_count, freed_unnamed, named_live,
-                         mount_live, get_live, put_live, file_count,
-                         teardown_alone, fv_by_stake, mroot_for_good)
+                         mount_live, get_live, put_live, lookup_holds,
+                         walk_result, file_count, teardown_alone,
+                         fv_by_stake, mroot_for_good)
                          under SC and x86-TSO; vnode_gen.lean prints
                          vnode.c; vnode_sim.py checks the invariant
                          on random interleavings, reading the clauses
                          from the Lean text
       vnode.c            generated; vnode_prims.h (the calls through
                          the tables of operations, the storage of
-                         files and mounts: trusted)
+                         files and mounts, what the walk reads of a
+                         path's text: trusted)
       fd.lean            descriptor tables, proc's shareable
                          resource: the operations under the adaptive
                          lock's specification and the invariant

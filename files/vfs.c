@@ -18,8 +18,9 @@
  * files/vnode.lean with the proof that a vnode's count is its
  * references; this file makes and frees the records (file_new,
  * file_for_vnode, file_free, mount_alloc, mount_free, with the
- * contracts files/vnode_prims.h states) and walks paths with the
- * references it is handed. A filesystem's vnodes live as long as the
+ * contracts files/vnode_prims.h states) and reads a path's text for
+ * the walk, which is vnode.c's too (vfs_step, vfs_walk). A
+ * filesystem's vnodes live as long as the
  * filesystem's own structures say (the initramfs's for the kernel's
  * life: its release is a no-op), so the count's zero is the
  * filesystem's to act on.
@@ -306,8 +307,9 @@ struct vnode *vfs_root(void)
     return mount_root_get(root_mount);
 }
 
-/* The mount whose root covers v, if any. */
-static struct mount *mount_covering(struct vnode *v)
+/* The mount whose root covers v, if any, and the mount v is the root
+ * of (files/vnode_prims.h). */
+struct mount *mount_covering(struct vnode *v)
 {
     for (struct mount *m = mounts; m != NULL; m = m->next)
         if (m->covered == v)
@@ -315,113 +317,83 @@ static struct mount *mount_covering(struct vnode *v)
     return NULL;
 }
 
-/* --- Path resolution ------------------------------------------------ */
-
-/* One component down from dir, with mounts crossed: ".." at a
- * mount's root goes to the covered vnode's parent; a vnode a mount
- * covers is replaced by that mount's root. The result carries one
- * reference; dir's is consumed. */
-static uint64_t step(struct vnode *dir, const char *name, uint64_t len, struct vnode *root, struct vnode **out)
+struct mount *mount_rooted_at(struct vnode *dir)
 {
-    if (!S_ISDIR(dir->mode)) {
-        vnode_put(dir);
-        return ERR(ENOTDIR);
-    }
-    if (len == 1 && name[0] == '.') {
-        *out = dir;
-        return 0;
-    }
-    if (len == 2 && name[0] == '.' && name[1] == '.') {
-        if (dir == root) {                           /* the namespace's root is its own parent */
-            *out = dir;
-            return 0;
-        }
-        while (dir->mnt != NULL && dir == dir->mnt->root) {
-            struct vnode *c = mount_covered_get(dir->mnt);
-            if (c == NULL)
-                break;                               /* the root mount covers nothing */
-            vnode_put(dir);
-            dir = c;                                 /* up through the mount point */
-        }
-    }
-    if (dir->ops->lookup == NULL) {
-        vnode_put(dir);
-        return ERR(ENOTDIR);
-    }
-    struct vnode *v = NULL;
-    uint64_t r = dir->ops->lookup(dir, name, len, &v);
-    vnode_put(dir);
-    if (IS_ERR(r))
-        return r;
-    struct mount *m = mount_covering(v);
-    if (m != NULL) {
-        vnode_put(v);
-        v = mount_root_get(m);
-    }
-    *out = v;
-    return 0;
+    return dir->mnt != NULL && dir == dir->mnt->root ? dir->mnt : NULL;
 }
 
-/* Resolve path from start (consumed) to its last component's
- * parent, leaving the last component in *name; with want_last, to
- * the named vnode itself. */
-static uint64_t walk(struct vnode *start, struct vnode *root, const char *path, bool want_last,
-                     struct vnode **out, const char **name, uint64_t *namelen)
+/* --- Path resolution ------------------------------------------------ */
+
+/* The walk itself is files/vnode.c's, generated from files/vnode.lean
+ * with every reference it takes and drops: vfs_step, one component
+ * down from a directory with mounts crossed (".." at a mount's root
+ * goes to the covered vnode's parent; a vnode a mount covers is
+ * replaced by that mount's root), and vfs_walk, a path from a vnode
+ * to a vnode. What is here is what they read of the path's text
+ * (files/vnode_prims.h). */
+
+uint64_t step_kind(struct vnode *dir, const char *name, uint64_t len, struct vnode *root)
 {
-    struct vnode *cur = start;
-    const char *p = path;
-    if (*p == '/') {
-        vnode_put(cur);
-        cur = vnode_get(root);
-        while (*p == '/')
-            p++;
-    }
+    if (!S_ISDIR(dir->mode))
+        return STEP_NOTDIR;
+    if (len == 1 && name[0] == '.')
+        return STEP_SELF;
+    if (len == 2 && name[0] == '.' && name[1] == '.')
+        return dir == root ? STEP_SELF : STEP_UP;    /* the namespace's root is its own parent */
+    return STEP_DOWN;
+}
+
+uint64_t path_begin(struct path_walk *ws, const char *path)
+{
+    ws->p = path;
+    ws->comp = path;
+    ws->len = 0;
+    ws->end = path;
+    if (*path != '/')
+        return 0;
+    while (*ws->p == '/')
+        ws->p++;
+    return 1;
+}
+
+uint64_t path_component(struct path_walk *ws, struct vnode *cur, bool want_last, const char **name,
+                        uint64_t *namelen)
+{
+    const char *p = ws->p;
     if (*p == 0) {                                   /* "/" or "" */
         if (!want_last && name != NULL) {
             *name = p;
             *namelen = 0;
         }
-        *out = cur;
-        return 0;
+        return PATH_END;
     }
-    for (;;) {
-        const char *q = p;
-        while (*q != 0 && *q != '/')
-            q++;
-        uint64_t len = (uint64_t)(q - p);
-        if (len > NAME_MAX) {
-            vnode_put(cur);
-            return ERR(ENAMETOOLONG);
-        }
-        const char *next = q;
-        while (*next == '/')
-            next++;
-        bool last = *next == 0;
-        if (last && !want_last) {
-            if (!S_ISDIR(cur->mode)) {
-                vnode_put(cur);
-                return ERR(ENOTDIR);
-            }
-            *name = p;
-            *namelen = len;
-            *out = cur;
-            return 0;
-        }
-        struct vnode *v = NULL;
-        uint64_t r = step(cur, p, len, root, &v);
-        if (IS_ERR(r))
-            return r;
-        if (last) {
-            if (*q == '/' && !S_ISDIR(v->mode)) {    /* "file/" names a directory that is not */
-                vnode_put(v);
-                return ERR(ENOTDIR);
-            }
-            *out = v;
-            return 0;
-        }
-        cur = v;
-        p = next;
+    const char *q = p;
+    while (*q != 0 && *q != '/')
+        q++;
+    uint64_t len = (uint64_t)(q - p);
+    if (len > NAME_MAX)
+        return PATH_TOOLONG;
+    const char *next = q;
+    while (*next == '/')
+        next++;
+    bool last = *next == 0;
+    if (last && !want_last) {                        /* the parent, and the last component's name */
+        if (!S_ISDIR(cur->mode))
+            return PATH_NOTDIR;
+        *name = p;
+        *namelen = len;
+        return PATH_END;
     }
+    ws->comp = p;
+    ws->len = len;
+    ws->end = q;
+    ws->p = next;
+    return last ? PATH_LAST : PATH_STEP;
+}
+
+uint64_t path_wants_dir(const struct path_walk *ws, struct vnode *w)
+{
+    return *ws->end == '/' && !S_ISDIR(w->mode);     /* "file/" names a directory that is not */
 }
 
 uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out)
@@ -431,7 +403,7 @@ uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out)
         return ERR(EPERM);
     struct vnode *root = fscontext_root(pr->fs);
     struct vnode *cur = start != NULL ? vnode_get(start) : fscontext_cwd(pr->fs);
-    uint64_t r = walk(cur, root, path, true, out, NULL, NULL);
+    uint64_t r = vfs_walk(cur, root, path, true, out, NULL, NULL);
     vnode_put(root);
     return r;
 }
@@ -441,7 +413,7 @@ uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out)
 uint64_t vfs_lookup_root(const char *path, struct vnode **out)
 {
     struct vnode *root = vfs_root();
-    uint64_t r = walk(vnode_get(root), root, path, true, out, NULL, NULL);
+    uint64_t r = vfs_walk(vnode_get(root), root, path, true, out, NULL, NULL);
     vnode_put(root);
     return r;
 }
@@ -454,7 +426,7 @@ uint64_t vfs_lookup_parent(struct vnode *start, const char *path, struct vnode *
         return ERR(EPERM);
     struct vnode *root = fscontext_root(pr->fs);
     struct vnode *cur = start != NULL ? vnode_get(start) : fscontext_cwd(pr->fs);
-    uint64_t r = walk(cur, root, path, false, dir, name, namelen);
+    uint64_t r = vfs_walk(cur, root, path, false, dir, name, namelen);
     vnode_put(root);
     return r;
 }
@@ -489,7 +461,7 @@ uint64_t vfs_path_of(struct vnode *v, char *buf, uint64_t n)
     uint64_t r = 0;
     while (cur != root) {
         struct vnode *parent = NULL;
-        r = step(vnode_get(cur), "..", 2, root, &parent);
+        r = vfs_step(vnode_get(cur), "..", 2, root, &parent);
         if (IS_ERR(r))
             break;
         struct kdirent de;

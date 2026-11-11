@@ -200,8 +200,9 @@ get_live, every vnode_get in vnode.c (gets_listed) is of a vnode
 whose count is not zero: the caller's own (file_open_vnode's and
 mount_make's of the vnode they are handed), the vnode of a file the
 caller holds (file_vnode_get), or the one a mount's word names
-(mount_root_get, mount_covered_get); put_live and file_put_live, no
-count is decremented from zero. An open file's hold: file_open_vnode
+(mount_root_get, mount_covered_get, in the walk's crossings too);
+put_live and file_put_live, no count is decremented from zero. An
+open file's hold: file_open_vnode
 takes the file's reference and stores it before the file's open
 runs and before any other CPU can hold the file, and the put that
 takes the file's count to zero takes the vnode out of the word and
@@ -213,7 +214,16 @@ the reference to the covered vnode, asks the filesystem to mount,
 and stores the two words only when it has succeeded (a refusal puts
 the reference and frees the record); mroot_for_good and
 mcov_for_good, a mount's word once set never changes, which is why
-its readers take no lock. file_count, a file's count is the
+its readers take no lock. The path walk's (vfs_step and vfs_walk are
+vnode.c's too, with vfs.c reading the path's text for them): its
+references are among what the CPUs hold in vnode_count, so it leaks
+none and puts none twice on any path through it; lookup_holds, the
+core calls a filesystem's lookup holding its reference to the
+directory; step_result and walk_result, where a step or the walk
+returns with answer zero the CPU holds exactly its result, one
+reference to a vnode that is not released, and with an error nothing
+of the walk's: the reference it started with is consumed either way
+and the root's was borrowed. file_count, a file's count is the
 references the descriptors keep and the CPUs hold: the model here
 keeps the descriptors' as a number, and fd_inv.lean's
 open_file_count is what that number is. The contexts' share and this
@@ -224,15 +234,23 @@ kept elsewhere, obeying the discipline both prove of themselves
 owned); the two programs are not yet one program, so that meeting is
 read, not proved. Relies on, of the callers: the vnode handed to
 file_open_vnode or mount_make is one the caller holds, and the file
-handed to file_get, file_put or file_vnode_get likewise; and of
-vfs.c, that a mount record reaches the mount table only after
-mount_make has returned it. The model of the storage is
+handed to file_get, file_put or file_vnode_get likewise; that
+vfs_walk is started with a reference it may consume and a root its
+caller holds until it returns (vfs.c's three lookups: the context's
+root, and the context's current directory or a get of the vnode
+given); and of vfs.c, that a mount record reaches the mount table
+only after mount_make has returned it. The model of the storage is
 vnode_prims.h's contracts: file_for_vnode and file_new hand out a
 file no one names with one reference and no vnode, mount_alloc a
 record with both words NULL, file_free and mount_free take back one
 whose words are NULL; and of the tables, that a filesystem's mount
-returns its root with one reference or fails with none, and that the
-releases act on nothing the counts read.
+returns its root with one reference or fails with none, that its
+lookup returns a child with a reference the caller owns or fails with
+none, and that the releases act on nothing the counts read. What the
+walk reads of a path's text (which kind of component comes next) and
+of the mount table (which mount a vnode is the root of, which covers
+it) is vfs.c's and the model takes any answer: the proof is of the
+references, not of where the walk arrives.
 
 Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
 carries it to x86-TSO by the data-race-freedom theorem's footprint
@@ -320,11 +338,16 @@ vnode_ops
 ---------
 
 The contract. The core calls an operation holding a reference to
-every vnode it passes and no lock of this layer; the operation may
+every vnode it passes and no lock of this layer (proved of lookup,
+the one operation the emitted core calls: lookup_holds; the others
+are called from vfs.c and calls.c, trusted, on a vnode an open file
+or the caller holds); the operation may
 block and may take locks below the files layer, never above; it
 touches no user memory. `lookup(dir, name, len, &out)` returns the
 child with a reference the caller owns, ERR(ENOENT) if none, and
-answers ".." itself (the parent, or the root for the root).
+answers ".." itself (the parent, or the root for the root); the core
+puts its reference to `dir` after the call returns, whatever the
+answer, and owns the child's from then (vnode.c, vfs_step).
 `getattr(v, st)` completes a struct stat the core has filled from the
 vnode's fields. `read(v, off, buf, n)` fills at most n bytes of the
 kernel buffer from offset off and returns the count, 0 at the end
@@ -350,7 +373,10 @@ Implementations:
     Every node is made with one reference, the filesystem's own,
     never dropped (node_new), so no count of its reaches zero and
     lookup's vnode_get is of a vnode not released; the root's is the
-    one mount hands over. Read, not proved.
+    one mount hands over. lookup's two returns each hand out one
+    reference (the parent's or the root's own for "..", the child's)
+    and its error none; mount's failures return before the root is
+    handed over. Read, not proved.
 
 
 file_ops
@@ -388,8 +414,12 @@ Implementations:
   /dev/null and /dev/zero (memdev.c over mem.c, major 1): read 0,
     or n zeros (mem.lean, zero_in_bounds: the store stays inside the
     buffer; the count is n by the text); write n; lseek 0. Opened
-    by minor, ENXIO for another.
-  console (consdev.c, major 5, minors 0 and 1): the console's
+    by minor, ENXIO for another: its open reads the minor through
+    the file's vnode word, which file_open_vnode has set, replaces
+    f->ops, and touches no count (read).
+  console (consdev.c, major 5, minors 0 and 1; its open likewise
+    reads the minor through the file's vnode word and the caller's
+    controlling terminal, and touches no count): the console's
     terminal (devices/tty/tty.c): read through the line discipline,
     blocking interruptibly on the sleep queue (the fourth client,
     the pipe's shape); write to the console multiplexer; ioctl on
@@ -426,10 +456,12 @@ Owed
 ----
 
 Proofs: the vnode count as one theorem of one program (the contexts'
-share, fscontext_inv.lean, and the files' and mounts',
-vnode_inv.lean, each take the other's words as references kept
-elsewhere; the join is read); the path walk's own references (vfs.c's
-step and walk, trusted, call vnode.c's functions);
+share, fscontext_inv.lean, and the files', the mounts' and the
+walk's, vnode_inv.lean, each take the other's words as references
+kept elsewhere; the join is read); where the walk arrives (the
+path's text and the mount table are vfs.c's to read: the proof is of
+the references); the references of vfs.c's three lookups and of
+vfs_path_of around the walk, and of calls.c;
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
