@@ -3,7 +3,11 @@
 # dispatch_copy.lean is proof-only and the generator does not import
 # it, so it is checked here by name; it sits on the user-access
 # site's machine (arch/x86_64/hal/uaccess.lean, uaccess_table.lean)
-# and the file layer's chunk loops (files/rw.lean).
+# and the file layer's chunk loops (files/rw.lean). The bodies between
+# a primitive's call and the HAL's copy (ucopy.lean -> ucopy.c) are
+# proved, emitted and checked the same way; ucopy_sites.lean, which
+# joins them to the dispatcher's sites, is proof-only and named in
+# the lake build line.
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
@@ -11,7 +15,9 @@ DGEN  := $(ROOT)/.lake/build/bin/dispatch_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: dispatch.o
+UGEN  := $(ROOT)/.lake/build/bin/ucopy_gen
+
+all: dispatch.o ucopy.o
 
 COPY  := dispatch_copy.lean $(ROOT)/arch/x86_64/hal/uaccess.lean \
          $(ROOT)/arch/x86_64/hal/uaccess_table.lean $(ROOT)/files/rw.lean
@@ -19,17 +25,29 @@ COPY  := dispatch_copy.lean $(ROOT)/arch/x86_64/hal/uaccess.lean \
 $(DGEN): dispatch.lean dispatch_gen.lean $(COPY) $(MODEL)
 	cd $(ROOT) && $(LAKE) build dispatch_gen syscall.dispatch_copy
 
+$(UGEN): ucopy.lean ucopy_gen.lean ucopy_sites.lean dispatch.lean \
+         $(ROOT)/arch/x86_64/hal/sigframe.lean $(COPY) $(MODEL)
+	cd $(ROOT) && $(LAKE) build ucopy_gen syscall.ucopy_sites
+
 dispatch.c: $(DGEN)
 	$(DGEN) > $@.tmp && mv $@.tmp $@
+
+ucopy.c: $(UGEN)
+	$(UGEN) > $@.tmp && mv $@.tmp $@
 
 dispatch.o: dispatch.c syscall.h dispatch_prims.h $(ROOT)/arch/x86_64/boot/layout.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(DGEN)
+ucopy.o: ucopy.c syscall.h ucopy_prims.h $(ROOT)/arch/x86_64/hal/user.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(DGEN) $(UGEN)
 	$(DGEN) | diff -u dispatch.c -
 	@echo "dispatch.c matches dispatch.lean"
+	$(UGEN) | diff -u ucopy.c -
+	@echo "ucopy.c matches ucopy.lean"
 
 clean:
-	rm -f dispatch.o dispatch.c.tmp
+	rm -f dispatch.o dispatch.c.tmp ucopy.o ucopy.c.tmp
 
 .PHONY: all check clean

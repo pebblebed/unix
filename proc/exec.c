@@ -27,6 +27,7 @@
 #include "proc/elf.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
+#include "syscall/ucopy_prims.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
 #include "scheduler/ccb.h"
@@ -62,30 +63,13 @@ void exec_begin(void)
     b->path[0] = 0;
 }
 
-/* Copy a NUL-terminated user string of at most max bytes (NUL
- * included) a byte at a time through the site, so no byte past the
- * NUL is touched: 0, ERR(EFAULT) on a fault, ERR(E2BIG) without a
- * NUL within max. */
-static uint64_t copy_in_str(char *dst, uint64_t src, uint64_t max)
-{
-    for (uint64_t i = 0; i < max; i++) {
-        if (uaccess_copy_in(&dst[i], (const void *)(src + i), 1) != 0)
-            return ERR(EFAULT);
-        if (dst[i] == 0)
-            return 0;
-    }
-    return ERR(E2BIG);
-}
-
-uint64_t exec_path(uint64_t p)
-{
-    return copy_in_str(buf()->path, p, EXEC_STR_MAX);
-}
-
-uint64_t copy_in_word(uint64_t q, uint64_t *w)
-{
-    return uaccess_copy_in(w, (const void *)q, sizeof *w) != 0 ? ERR(EFAULT) : 0;
-}
+/* The string copy (copy_in_str: a NUL-terminated user string of at
+ * most max bytes, a byte at a time, so no byte past the NUL is
+ * touched; 0, ERR(EFAULT), or ERR(E2BIG) without a NUL within max),
+ * exec_path and the word copies copy_in_word and copy_out_word are
+ * emitted (syscall/ucopy.c, from syscall/ucopy.lean). pack_str hands
+ * copy_in_str the pointer the dispatcher checked, unchanged, with
+ * EXEC_STR_MAX and that many bytes of the pack. */
 
 static uint64_t pack_str(uint64_t slot, uint64_t w)
 {
@@ -108,12 +92,6 @@ uint64_t exec_arg(uint64_t i, uint64_t w)
 uint64_t exec_env(uint64_t j, uint64_t w)
 {
     return pack_str(EXEC_ARGV_MAX + j, w);
-}
-
-uint64_t copy_out_word(uint64_t p, uint64_t st)
-{
-    uint32_t word = (uint32_t)st;                    /* Linux's int status */
-    return uaccess_copy_out((void *)p, &word, sizeof word);
 }
 
 /* --- The image ------------------------------------------------------ */

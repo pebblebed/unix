@@ -831,7 +831,17 @@ establishes is taken as an axiom by everything that runs after it.
     kernel access to it is a call of uaccess_copy_in or
     uaccess_copy_out). syscall/dispatch_copy.lean joins these
     theorems to the dispatcher's: at each of its sites any copy
-    inside the checked range has them (copies_stay).
+    inside the checked range has them (copies_stay). The callers of
+    the two wrappers are emitted C and nothing else but the boot
+    exercise (boot/start.c's probes of a space it built): the ten
+    bodies of syscall/ucopy.c, each proved to ask only for a copy
+    inside the range its arguments name and no longer than its
+    kernel buffer (syscall/ucopy.lean, copies_within;
+    syscall/ucopy_sites.lean carries a dispatcher's site through
+    its body to this machine); hal/sigframe.c, below; and the sleep
+    queue's read of a futex word (scheduler/sleepq.c: four bytes at
+    the address its caller gives, which is the word the dispatcher
+    checked, handed through proc/sys.c unchanged: read, not proved).
   hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
     EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
     CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =
@@ -883,9 +893,12 @@ establishes is taken as an axiom by everything that runs after it.
     rax = syscall_dispatch(rax, rdi, rsi, rdx, r10, r8, r9). The
     dispatcher's primitives are proc/proc.c's, proc/exec.c's,
     proc/sys.c's and files/calls.c's (trusted C with no hardware
-    facts: proc/INVARIANTS.md, files/INVARIANTS.md); the file
-    layer's copies (files/rw.c, emitted) reach user memory through
-    uaccess_copy_in and uaccess_copy_out alone.
+    facts: proc/INVARIANTS.md, files/INVARIANTS.md), none of which
+    calls a copy: the bodies that do are syscall/ucopy.c's, emitted,
+    and the trusted C between a dispatcher's call and one of them
+    hands the checked pointer on unchanged (syscall/INVARIANTS.md
+    lists each such line: vfs_path_in, pack_str, clone_settid,
+    copy_in_fpu, sys_futex's word, the kept clear_child_tid).
   hal/fpu.c. Not trusted text: generated from hal/fpu_lazy.lean and
     hal/fpu_entry.lean by fpu_gen.lean, and held to them by
     hal/Makefile's check on every build (2026-11-11; until then it
@@ -1009,7 +1022,9 @@ establishes is taken as an axiom by everything that runs after it.
     another, 512 bytes each by memcpy: the program takes an area as
     one value, so that these move all of it is read here.
     copy_in_fpu(w), the dispatcher's site for rt_sigreturn's image:
-    FPSTATE_LEN bytes into a kernel buffer, MXCSR cut to the mask the
+    FPSTATE_LEN bytes into a kernel buffer (by the emitted
+    fpu_image_in, syscall/ucopy.c, which it hands w unchanged and a
+    local buffer of that size), MXCSR cut to the mask the
     reset image reports, then into the current thread's area through
     fpu_area_copy, which the return loads: the program's write of a
     thread's own area (fpu_lazy.lean, pcs 34 and 35) with the image
@@ -1026,12 +1041,29 @@ establishes is taken as an axiom by everything that runs after it.
     FPU_AREA_SIZE bytes above it at a 64-byte boundary. signal_frame_push(f, t, d): refuses a handler at or
     above USER_TOP; places the image and the frame below f->rsp less
     the 128-byte red zone, or below the top of the alternate stack,
-    the frame's address 8 below a 16-byte boundary (as after a call);
-    refuses a placement whose subtractions wrapped or whose end is
-    above USER_TOP, which is the only check on this kernel-chosen
-    user address and is outside the dispatcher's proof; composes the
-    frame and the thread's area (as that entry from ring 3 saved it)
-    in a kernel buffer and writes it by uaccess_copy_out; then
+    the frame's address 8 below a 16-byte boundary (as after a call).
+    What is trusted of it is the stack pointer it starts from
+    (alt_sp + alt_size or rsp - 128, wrapping: any value), the
+    composition of the frame and the thread's area (as that entry
+    from ring 3 saved it) in a kernel buffer of SIGFRAME_MAX bytes
+    (signal_frame_fill, which is given the two addresses as numbers
+    and touches no user memory), and the rewrite of f. The
+    placement below that pointer, the refusal of one whose
+    subtraction would wrap or whose end is above USER_TOP (the only
+    check on this kernel-chosen user address, and outside the
+    dispatcher's proof) and the copy out are not trusted text:
+    hal/sigframe.c is emitted from hal/sigframe.lean and held to it
+    by hal/Makefile's check. Proved there, for any 64-bit stack
+    pointer: no subtraction wraps; the range copied is below the
+    pointer and within 1038 bytes of it, ends at or below USER_TOP
+    and is at most SIGFRAME_MAX bytes (frame_within); the frame's
+    structures end below the image and the image inside the buffer,
+    fp a multiple of 64 and fr 8 past a multiple of 16
+    (frame_layout); and so the copy, on the machine of
+    hal/uaccess.lean, writes user memory only inside that range
+    (syscall/ucopy_sites.lean, frame_copy_out). The refusals are
+    the ones the trusted text made (sigframe.lean, "The check is the
+    old one"). It then
     rewrites f: rip the handler, rsp the frame, rdi the signal, rsi
     the siginfo, rdx the ucontext, rax 0, DF and TF clear, the user
     selectors, and vector 0. signal_frame_restore(f, uc, mask), over

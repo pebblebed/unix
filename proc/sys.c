@@ -7,10 +7,11 @@
  * Trusted C with no hardware facts, like proc/proc.c; the guarantees
  * are proc/INVARIANTS.md's. The proved dispatcher
  * (syscall/dispatch.lean) checks every pointer before a primitive
- * here sees it: copy_in_scratch and copy_out_scratch run under the
- * precondition that their range is inside the user half and at most
- * SCRATCH_LEN, the chunk copies under SYS_WRITE_MAX and the user half,
- * and sys_set_tid_address receives NULL or a checked word.
+ * here sees it, and the copies themselves are emitted
+ * (syscall/ucopy.c: copy_in_scratch and copy_out_scratch, the chunk
+ * copies, getrandom's); nothing in this file calls the HAL's copies.
+ * sys_set_tid_address receives NULL or a checked word, and sys_futex
+ * hands its checked word to the sleep queue unchanged.
  *
  * The user half beyond the image. exec leaves [brk_start, brk) empty
  * at the page above the image's highest byte and mmap_next at
@@ -29,6 +30,7 @@
 #include "proc/proc.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
+#include "syscall/ucopy_prims.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
 #include "scheduler/ccb.h"
@@ -58,21 +60,8 @@
 static struct thread *me(void) { return this_ccb()->current; }
 static uint8_t *scratch(void) { return me()->exec->scratch; }
 
-/* --- The structure copies ------------------------------------------- */
-
-uint64_t copy_in_scratch(uint64_t p, uint64_t n)
-{
-    if (n > SCRATCH_LEN)
-        panic("copy_in_scratch: %lu bytes", n);
-    return uaccess_copy_in(scratch(), (const void *)p, n);
-}
-
-uint64_t copy_out_scratch(uint64_t q, uint64_t n)
-{
-    if (n > SCRATCH_LEN)
-        panic("copy_out_scratch: %lu bytes", n);
-    return uaccess_copy_out((void *)q, scratch(), n);
-}
+/* The structure copies, copy_in_scratch and copy_out_scratch, are
+ * emitted (syscall/ucopy.c, from syscall/ucopy.lean). */
 
 /* --- Signals: dispositions and masks (stored) ---------------------- */
 
@@ -718,11 +707,14 @@ uint64_t sys_getppid(void)
  * counter. Not a cryptographic source (syscall/ABI.md). */
 static uint64_t rng_state;
 
-uint64_t copy_out_random(uint64_t p, uint64_t n)
+/* One chunk of it into the thread's chunk buffer; the copy out is
+ * the emitted copy_out_random's (syscall/ucopy.c), which calls this
+ * with n <= SYS_WRITE_MAX and gives it no user address. */
+void random_fill_chunk(uint64_t n)
 {
-    uint8_t buf[SYS_WRITE_MAX];
+    uint8_t *buf = ucopy_chunk();
     if (n > SYS_WRITE_MAX)
-        panic("copy_out_random: %lu bytes", n);
+        panic("random_fill_chunk: %lu bytes", n);
     uint64_t x = __atomic_load_n(&rng_state, __ATOMIC_RELAXED);
     if (x == 0)
         x = rdtsc() | 1;
@@ -731,5 +723,4 @@ uint64_t copy_out_random(uint64_t p, uint64_t n)
         buf[i] = (uint8_t)x;
     }
     __atomic_store_n(&rng_state, x, __ATOMIC_RELAXED);
-    return uaccess_copy_out((void *)p, buf, n);
 }

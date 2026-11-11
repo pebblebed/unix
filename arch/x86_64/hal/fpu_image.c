@@ -10,6 +10,7 @@
 #include "arch/x86_64/hal/mmu_prims.h"
 #include "arch/x86_64/hal/user.h"
 #include "syscall/dispatch_prims.h"
+#include "syscall/ucopy_prims.h"
 #include "lib/string.h"
 
 #define CR0_MP (UINT64_C(1) << 1)
@@ -64,7 +65,8 @@ void fpu_image_copy(void *dst, const void *src)
 uint64_t copy_in_fpu(uint64_t w)
 {
     _Alignas(FPU_AREA_ALIGN) uint8_t img[FPU_AREA_SIZE];
-    uint64_t left = uaccess_copy_in(img, (const void *)w, FPU_AREA_SIZE);
+    _Static_assert(FPU_AREA_SIZE == FPSTATE_LEN, "the image fpu_image_in copies");
+    uint64_t left = fpu_image_in(img, w);            /* emitted: syscall/ucopy.c, handed w unchanged */
     if (left != 0)
         return left;
     uint32_t mxcsr, mask;

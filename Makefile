@@ -36,6 +36,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/fpu.o \
         arch/$(ARCH)/hal/fpu_image.o \
         arch/$(ARCH)/hal/signal.o \
+        arch/$(ARCH)/hal/sigframe.o \
         arch/$(ARCH)/hal/user_entry.o \
         arch/$(ARCH)/hal/uaccess_site.o \
         concurrency/corelock.o \
@@ -71,6 +72,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         vm/space.o \
         vm/space_vm.o \
         syscall/dispatch.o \
+        syscall/ucopy.o \
         proc/proc_table.o \
         proc/proc.o \
         proc/exec.o \
@@ -103,8 +105,8 @@ build/kernel.bin: build/kernel.elf
 
 # Generated C (and the user-access sites' assembly): prove, emit, and
 # check before compiling.
-arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S: FORCE
-	$(MAKE) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S check
+arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/sigframe.c: FORCE
+	$(MAKE) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S sigframe.c check
 
 concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: FORCE
 	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
@@ -124,8 +126,8 @@ memory_management/page_alloc/frame.c: FORCE
 vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
 	$(MAKE) -C vm kva.c space_vm.c kva_region.c check
 
-syscall/dispatch.c: FORCE
-	$(MAKE) -C syscall dispatch.c check
+syscall/dispatch.c syscall/ucopy.c: FORCE
+	$(MAKE) -C syscall dispatch.c ucopy.c check
 
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c: FORCE
 	$(MAKE) -C files rw.c mem.c fd.c fscontext.c vnode.c check
@@ -138,7 +140,7 @@ proc/proc_table.c: FORCE
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf
 $(USER_PROGS): FORCE
 	$(MAKE) -C user
 

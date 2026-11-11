@@ -8,8 +8,11 @@ registers are saved is here.
 The dispatcher is emitted from dispatch.lean (dispatch.c, through
 dispatch_gen.lean; syscall.h is the numbers, the bounds and the
 error convention; dispatch_prims.h the trusted primitives; ABI.md
-the Linux version and what of each call is implemented). The
-surface grows at PLAN.md's item 12.
+the Linux version and what of each call is implemented). The bodies
+that call the HAL's user copies are emitted from ucopy.lean (ucopy.c,
+through ucopy_gen.lean; ucopy_prims.h the kernel buffers), and
+ucopy_sites.lean, proof-only, joins them to the dispatcher's sites.
+The surface grows at PLAN.md's item 12.
 
 
 Definitions
@@ -124,12 +127,39 @@ REP MOVSB those calls are proved but for the two calls' text. Each
 check is written `p < USER_TOP - bound + 1` with the
 bound a constant, or `n < USER_TOP + 1 && p < USER_TOP - n + 1` with
 the subtraction reached only when the first conjunct holds, so none
-wraps in C. What the proof does not cover: the primitives' bodies
-above the raw copies, that is, that each asks the HAL only for
-copies inside the range its site checked, in the direction `sites`
-gives, with a kernel buffer of its own (the exec copies stop at a
-NUL within the bound, byte by byte, so no byte past it is touched;
-the scratch copies move exactly the size named; that is inspection);
+wraps in C. The bodies between a primitive's call and the HAL's
+copy are emitted and proved too (ucopy.lean -> ucopy.c,
+`copies_within`): the structure copies through the scratch area, the
+word copies, the file layer's chunk copies, getrandom's chunk, the
+string copies (a byte a copy, stopping at the NUL within the bound,
+so no byte past it is asked for) and rt_sigreturn's image each ask
+for a copy only inside the range their arguments name, no longer
+than the kernel buffer the call names, in one shape: `u` and `len`
+assigned, then the call with them. ucopy_sites.lean joins the three
+proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
+`chunk_copy_out`): a site of the dispatcher, its body at its copy
+call with the site's arguments, and the copy run on the machine of
+arch/x86_64/hal/uaccess.lean; fifty-five of the fifty-eight sites
+(`rows_cover`), the other three being the futex word and the two
+kept pointers. No trusted C calls uaccess_copy_in or
+uaccess_copy_out but the boot exercise's probes
+(arch/x86_64/boot/start.c). What the proofs do not cover, each a
+line or two of trusted C that hands a checked pointer on unchanged
+(inspection, as it was, of much less): the dispatcher's call text
+to the body's arguments, directly for thirty-six sites and through
+vfs_path_in (files/calls.c, to exec_path: ten sites), pack_str
+(proc/exec.c, exec_arg and exec_env to copy_in_str with EXEC_STR_MAX
+and that many bytes of the pack), clone_settid (proc/proc.c, to
+copy_out_word) and copy_in_fpu (arch/x86_64/hal/fpu_image.c, to
+fpu_image_in with a buffer of FPSTATE_LEN bytes); the file layer's
+loop to its chunk copies (files/rw.lean's call texts); sys_futex's
+word through proc/sys.c to the sleep queue's emitted wait
+(scheduler/sleepq.c reads four bytes at the address it is given);
+the kept pointers, stored in the thread (clear_child_tid) and
+written at its exit by copy_out_word with the stored value; that a
+kernel buffer is the calling thread's own, mapped and as large as
+the proof's `cap` (syscall/ucopy_prims.h, static asserts for the
+sizes);
 that the raw copies' model is the assembly's text
 (arch/x86_64/INVARIANTS.md, "hal/uaccess_site.S"); and pointers the
 primitives read from user memory and follow on their own, of which
@@ -140,10 +170,13 @@ exit-time write of set_tid_address's word goes to the pointer the
 dispatcher checked. One user address is outside the dispatcher
 altogether: a signal's frame is written when a thread returns to
 ring 3, not in a system call, at an address the kernel computes
-from the interrupted stack pointer or the alternate stack; the
-check that its range is inside the user half is trusted C
-(arch/x86_64/hal/signal.c, signal_frame_push), stated in that file's
-axiom entry and owed a proof (PLAN.md, proof backlog).
+from the interrupted stack pointer or the alternate stack. Its
+placement and copy are emitted and proved
+(arch/x86_64/hal/sigframe.lean -> sigframe.c: for any stack pointer
+no subtraction wraps and the range copied is below that pointer,
+at or below USER_TOP and inside the kernel buffer, `frame_within`;
+ucopy_sites.lean, `frame_copy_out`, carries it through the copy);
+the stack pointer handed to it is hal/signal.c's.
 
 Every syscall terminates, in steps bounded by a constant plus the
 sizes of its arguments, excluding named waits. This is the root

@@ -169,6 +169,12 @@ Map of the source tree:
                          rt_sigreturn's copy; trusted)
           signal.c       the signal frame on a user stack, Linux's
                          layout, and the frame rewrites in and out
+          sigframe.lean  where that frame goes: its placement below
+                         a stack pointer ring 3 chose and its copy
+                         out; no subtraction wraps, the range is
+                         below the pointer and inside the user half
+          sigframe.c     generated (sigframe_gen.lean);
+                         sigframe_prims.h (the sizes, the fill)
           user_entry.S   syscall/sysret, the first entry into ring 3
           uaccess.lean   the two raw copies, the fault and the fix-up
                          as a machine: a copy of a checked range
@@ -527,14 +533,27 @@ Map of the source tree:
       dispatch.c         generated; syscall.h (numbers, SYS_WRITE_MAX,
                          ERR), dispatch_prims.h (the trusted copy and
                          exit, implemented in arch/x86_64/hal/user.c)
+      ucopy.lean         the bodies between a primitive's call and
+                         the HAL's copy (the scratch, word, chunk,
+                         random, string and image copies): each asks
+                         only for a copy inside the range its
+                         arguments name, no longer than its kernel
+                         buffer; ucopy_gen.lean prints ucopy.c
+      ucopy_sites.lean   the join (proof-only): a dispatcher's site,
+                         its body's copy and the HAL's machine, from
+                         the check to the REP MOVSB; the signal
+                         frame's copy likewise
+      ucopy.c            generated; ucopy_prims.h (the kernel buffers)
    user/                 the user programs: static Linux x86-64 ELF
                          executables (init.c, hello.c with crt0.S and
                          sys.h) built by user/Makefile and carried by
                          the initramfs (initramfs.manifest, the
                          archive both kernels boot); t_abi.c,
                          t_musl.c, t_thread.c, t_file.c, t_tty.c,
-                         t_job.c and t_poll.c (the last six hosted C
-                         against musl) are the differential harness's
+                         t_job.c, t_poll.c and t_fault.c (the last
+                         seven hosted C against musl; t_fault hands
+                         each kind of user copy a bad pointer) are
+                         the differential harness's
                          programs (test/diff); t_tty and t_job read
                          what the harness feeds the serial port
                          (NAME.stdin);

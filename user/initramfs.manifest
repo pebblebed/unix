@@ -13,6 +13,7 @@ file bin/t_file 755 user/bin/t_file.elf
 file bin/t_tty 755 user/bin/t_tty.elf
 file bin/t_job 755 user/bin/t_job.elf
 file bin/t_poll 755 user/bin/t_poll.elf
+file bin/t_fault 755 user/bin/t_fault.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)

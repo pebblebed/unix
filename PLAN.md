@@ -399,8 +399,17 @@ it alone may edit, and the frame allocator); P1, the wakers'
 discipline as a theorem, so the thread lifetime theorem assumes
 nothing of proved code (threads/thread_wakers*); P2, process
 invariants with proc's bookkeeping emitted (proc/); S1b, the bodies of
-the primitives above the raw user copies (their own files in proc/,
-files/ and hal/); and, taken by row M1 while its own steps wait on
+the primitives above the raw user copies (in, 2026-11-11:
+syscall/ucopy.lean -> ucopy.c, the ten bodies that call a copy, each
+inside the range its arguments name; syscall/ucopy_sites.lean, a
+dispatcher's site through its body to the REP MOVSB;
+arch/x86_64/hal/sigframe.lean -> sigframe.c, the signal frame's
+placement and copy; user/t_fault.c, a bad pointer at each kind of
+site against the reference kernel; no trusted C calls a copy now,
+and the proof backlog has the count and what is still read; select,
+pselect6 and ppoll were not begun: they need sites in
+syscall/dispatch.lean, which this row does not edit unasked);
+and, taken by row M1 while its own steps wait on
 the run queue's change, the callouts emitted from Lean (time/callout*;
 under way, 2026-11-11: the program, 136 instructions, the core lock
 inlined, time/callout.lean; time/callout_sim.py, which checks the
@@ -3340,14 +3349,60 @@ clock_nanosleep's timespec (pc 457), had its check in the program
 and its line in `sites_are_calls'` but no clause in the invariant,
 so `sites_checked` said nothing of it; dispatch.lean gained the
 clause, its pcs unchanged, and the table's `range_checked` now fails
-at any site the invariant is silent on. Owed: each primitive's body
-above the raw copies (that it asks only for copies inside its
-site's range, with its own buffer: trusted C in proc/sys.c,
-proc/exec.c, files/vfs.c, hal/fpu_image.c, scheduler/sleepq.c), the
-signal frame's range check (hal/signal.c), uaccess_fixup and the
-two wrappers emitted (hal/user.c: the table's walk, the space
-install under preemption off), and the trap's path to the fix-up as
-part of a model of entry.S); the
+at any site the invariant is silent on. The bodies above the raw
+copies are in (2026-11-11, row S1b). syscall/ucopy.lean emits the
+ten that call a copy (copy_in_scratch and copy_out_scratch, the
+file layer's two chunk copies, getrandom's chunk, copy_in_word,
+copy_out_word, copy_in_str and exec_path, and rt_sigreturn's image),
+each asking in one shape, `u` and `len` assigned and then the call
+with them, and proves `copies_within`: at each call `[u, u + len)`
+is inside the range the body's arguments name and `len` is at most
+the kernel buffer the call names, over natural numbers, so a caller
+whose range ends at or below USER_TOP has no sum that wraps (the
+string copies are the one loop: `src + i` with `i < max`, a byte a
+copy, ending at the NUL). syscall/ucopy_sites.lean joins it to the
+dispatcher and to the machine: `prim_copy_in` and `prim_copy_out`
+(a site, its body at its copy with the site's arguments, the copy's
+run), `chunk_copy_in` and `chunk_copy_out` (through files/rw.lean's
+loop), and `rows_cover`, which accounts for each of the fifty-eight
+sites once. arch/x86_64/hal/sigframe.lean emits the signal frame's
+placement and copy (signal_frame_put), the one user address no
+system call names: for any 64-bit stack pointer no subtraction
+wraps and the range copied is below the pointer, at or below
+USER_TOP and inside the buffer (`frame_within`, `frame_layout`;
+`frame_copy_out` carries it through the machine); the refusals are
+those the trusted comparisons made, so nothing a program can see
+changed. The count, of the calls of uaccess_copy_in and
+uaccess_copy_out in the kernel (the boot exercise's six probes
+aside): twelve, none in trusted C; eleven emitted with a theorem
+on the range asked for (ucopy.c's ten, sigframe.c's one) and one
+emitted whose range is its caller's by its text (the sleep queue's
+read of a futex word). Of the dispatcher's fifty-eight sites:
+fifty-five are carried from the check to the copy through an
+emitted body, thirty-six of them called by the dispatcher's own
+text, five through the file layer's emitted loop, and fourteen
+behind one trusted line that hands the pointer on unchanged with a
+constant bound (vfs_path_in for ten, pack_str for two,
+clone_settid, copy_in_fpu, in hal/fpu_image.c); three have their pointer carried by
+trusted C to an emitted copy (sys_futex's word to the sleep queue,
+and the two kept pointers, stored in the thread and written at its
+exit). user/t_fault.c is the differential test: an unmapped
+address, a kernel address and a range across a page with no access
+at each kind of body, the futex word, and a handler whose frame
+cannot be written. Two cases it found are left out of the
+comparison and owed a look: writev with its vector in the kernel
+half is EINVAL here and EFAULT on the reference kernel (the
+dispatcher's check of the vector, syscall/dispatch.lean), and an
+execve argument with no NUL before a page with no access is EFAULT
+here while the reference kernel entered the image. Still read, not proved: those hand-ons
+(syscall/INVARIANTS.md lists each), that a call's text passes `u`
+and `len`, the kernel buffers (syscall/ucopy_prims.h), and the
+stack pointer the frame is placed below. Owed: uaccess_fixup and
+the two wrappers emitted (hal/user.c: the table's walk, the space
+install under preemption off), the trap's path to the fix-up as
+part of a model of entry.S, and the hand-ons as call texts of
+emitted callers, which is proc's and the file calls' bookkeeping
+emitted (rows P2 and F1b); the
 process invariants over proc/ (row P2, in flight since 2026-11-11).
 proc's bookkeeping is the sections of proc_lock, sequential code
 under one lock (HACKING.md, recipe 13), and is modelled function by

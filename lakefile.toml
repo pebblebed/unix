@@ -7,12 +7,12 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "proc_table_gen", "vm", "arch", "concurrency", "proc"]
+defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "sigframe_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "ucopy_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "proc_table_gen", "vm", "arch", "concurrency", "proc"]
 
 [[lean_lib]]
 name = "arch"
 srcDir = "."
-roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_entry", "arch.x86_64.hal.fpu_tso", "arch.x86_64.hal.fpu_lazy", "arch.x86_64.hal.fpu_lazy_tso", "arch.x86_64.hal.fpu_gen", "arch.x86_64.hal.uaccess", "arch.x86_64.hal.uaccess_table", "arch.x86_64.hal.uaccess_gen"]
+roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_entry", "arch.x86_64.hal.fpu_tso", "arch.x86_64.hal.fpu_lazy", "arch.x86_64.hal.fpu_lazy_tso", "arch.x86_64.hal.fpu_gen", "arch.x86_64.hal.uaccess", "arch.x86_64.hal.uaccess_table", "arch.x86_64.hal.uaccess_gen", "arch.x86_64.hal.sigframe", "arch.x86_64.hal.sigframe_gen"]
 
 [[lean_exe]]
 name = "fpu_gen"
@@ -23,6 +23,11 @@ root = "arch.x86_64.hal.fpu_gen"
 name = "uaccess_gen"
 srcDir = "."
 root = "arch.x86_64.hal.uaccess_gen"
+
+[[lean_exe]]
+name = "sigframe_gen"
+srcDir = "."
+root = "arch.x86_64.hal.sigframe_gen"
 
 [[lean_lib]]
 name = "model"
@@ -157,12 +162,17 @@ root = "scheduler.loop_gen"
 [[lean_lib]]
 name = "syscall"
 srcDir = "."
-roots = ["syscall.dispatch", "syscall.dispatch_gen", "syscall.dispatch_copy"]
+roots = ["syscall.dispatch", "syscall.dispatch_gen", "syscall.dispatch_copy", "syscall.ucopy", "syscall.ucopy_gen", "syscall.ucopy_sites"]
 
 [[lean_exe]]
 name = "dispatch_gen"
 srcDir = "."
 root = "syscall.dispatch_gen"
+
+[[lean_exe]]
+name = "ucopy_gen"
+srcDir = "."
+root = "syscall.ucopy_gen"
 
 [[lean_lib]]
 name = "files"

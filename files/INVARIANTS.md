@@ -125,7 +125,13 @@ program named. The three loops are the one text (readLoop for read
 and getdents64, writeLoop for write; calls_eq lists their calls), and
 the chunk primitives behind them (vfs.c) check each implementation's
 count against the chunk and panic on a violation, which is what lets
-the model draw the count below k + 1.
+the model draw the count below k + 1. The two copies' bodies are
+emitted as well (syscall/ucopy.lean, vfs_copy_out_chunk and
+vfs_copy_in_chunk: the chunk they are given is the range they ask
+the HAL for, at most the chunk buffer), and
+syscall/ucopy_sites.lean joins the dispatcher's check, the loop's
+chunk and the body's copy to the HAL's machine (chunk_copy_out,
+chunk_copy_in).
 
 References. A vnode's count is the number of open files over it,
 filesystem contexts naming it as root or cwd, mounts naming it as

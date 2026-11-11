@@ -21,6 +21,12 @@
 #                                                      uaccess_gen built
 #   uaccess_gen     --run------->  uaccess_site.S
 #   uaccess_site.S  --clang----->  uaccess_site.o (the root Makefile)
+#
+# And the signal frame's placement, as C:
+#
+#   sigframe.lean  --lake build-->  proofs checked, sigframe_gen built
+#   sigframe_gen   --run------->  sigframe.c
+#   sigframe.c     --clang----->  sigframe.o
 
 ROOT   := ../../..
 include $(ROOT)/mk/flags.mk
@@ -28,8 +34,11 @@ include $(ROOT)/mk/flags.mk
 GEN    := $(ROOT)/.lake/build/bin/intr_gen
 UGEN   := $(ROOT)/.lake/build/bin/uaccess_gen
 FGEN   := $(ROOT)/.lake/build/bin/fpu_gen
+SGEN   := $(ROOT)/.lake/build/bin/sigframe_gen
+MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
+          $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: intr.o fpu.c uaccess_site.S
+all: intr.o fpu.c uaccess_site.S sigframe.o
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen
@@ -51,21 +60,32 @@ $(UGEN): uaccess.lean uaccess_table.lean uaccess_gen.lean $(ROOT)/lakefile.toml 
 uaccess_site.S: $(UGEN)
 	$(UGEN) > $@.tmp && mv $@.tmp $@
 
+$(SGEN): sigframe.lean sigframe_gen.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build sigframe_gen
+
+sigframe.c: $(SGEN)
+	$(SGEN) > $@.tmp && mv $@.tmp $@
+
+sigframe.o: sigframe.c sigframe_prims.h user.h fpu.h $(ROOT)/arch/x86_64/boot/layout.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 intr.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
 
 intr.o: intr.c intr_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(FGEN) $(UGEN)
+check: $(GEN) $(FGEN) $(UGEN) $(SGEN)
 	$(GEN) | diff -u intr.c -
 	@echo "intr.c matches intr.lean"
 	$(FGEN) | diff -u fpu.c -
 	@echo "fpu.c matches fpu_lazy.lean"
 	$(UGEN) | diff -u uaccess_site.S -
 	@echo "uaccess_site.S matches uaccess.lean"
+	$(SGEN) | diff -u sigframe.c -
+	@echo "sigframe.c matches sigframe.lean"
 
 clean:
-	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp
+	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp sigframe.o sigframe.c.tmp
 
 .PHONY: all check clean

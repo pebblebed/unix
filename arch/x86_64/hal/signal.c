@@ -1,12 +1,15 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The signal frame (hal/signal.h). Trusted; axiom in
- * arch/x86_64/INVARIANTS.md ("hal/signal.c"). The layouts are
+ * arch/x86_64/INVARIANTS.md ("hal/signal.c"), but for the frame's
+ * placement and its copy to user memory, which are emitted
+ * (hal/sigframe.c, from hal/sigframe.lean). The layouts are
  * Linux's for x86_64 (arch/x86/include/uapi/asm/sigcontext.h,
  * ucontext.h; syscall/ABI.md), because the handler and the libc's
  * restorer are Linux binaries' code. */
 #include <stdbool.h>
 #include <stdint.h>
 #include "arch/x86_64/hal/signal.h"
+#include "arch/x86_64/hal/sigframe_prims.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/fpu.h"
@@ -67,23 +70,18 @@ struct rt_sigframe {
     struct siginfo info;
 };
 
-/* The frame and the image above it never exceed this. */
-#define SIGFRAME_MAX (sizeof(struct rt_sigframe) + 16 + 64 + FPU_AREA_SIZE)
+_Static_assert(sizeof(struct rt_sigframe) == RT_SIGFRAME_SIZE, "the frame hal/sigframe.lean places");
+_Static_assert(USER_TOP == UINT64_C(1) << 47, "sigframe.lean's USER_TOP");
 
-bool signal_frame_push(struct trap_frame *f, struct thread *t, const struct signal_delivery *d)
+/* Compose the frame at buf and the image at buf + (fp - fr), for
+ * the emitted signal_frame_put (hal/sigframe.c), which has placed
+ * them: fr + sizeof(struct rt_sigframe) + 8 <= fp and the image ends
+ * within SIGFRAME_MAX bytes of fr (hal/sigframe.lean, frame_layout).
+ * Kernel memory only. */
+void signal_frame_fill(uint8_t *buf, const struct trap_frame *f, const struct thread *t,
+                       const struct signal_delivery *d, uint64_t fr, uint64_t fp)
 {
-    if (d->handler >= USER_TOP)
-        return false;
-    uint64_t sp = d->on_alt ? d->alt_sp + d->alt_size : f->rsp - REDZONE;
-    uint64_t fp = (sp - FPU_AREA_SIZE) & ~UINT64_C(63);
-    uint64_t fr = ((fp - sizeof(struct rt_sigframe)) & ~UINT64_C(15)) - 8;
-    uint64_t end = fp + FPU_AREA_SIZE;
-    /* [fr, end) inside the user half, the subtractions not wrapped. */
-    if (fp > sp || fr > fp || end > USER_TOP || end - fr > SIGFRAME_MAX)
-        return false;
-
-    uint8_t buf[SIGFRAME_MAX];
-    memset(buf, 0, sizeof buf);
+    memset(buf, 0, SIGFRAME_MAX);
     struct rt_sigframe *s = (struct rt_sigframe *)buf;
     s->pretcode = d->restorer;
     s->uc.flags = UC_SIGCONTEXT_SS | UC_STRICT_RESTORE_SS;
@@ -109,8 +107,18 @@ bool signal_frame_push(struct trap_frame *f, struct thread *t, const struct sign
         s->info.f.kill.uid = d->uid;
     }
     fpu_area_copy(buf + (fp - fr), t->fpu);          /* as saved on this entry from ring 3 */
+}
 
-    if (uaccess_copy_out((void *)fr, buf, end - fr) != 0)
+bool signal_frame_push(struct trap_frame *f, struct thread *t, const struct signal_delivery *d)
+{
+    if (d->handler >= USER_TOP)
+        return false;
+    /* Any value: the placement below it, its check against wrap and
+     * the user half, and the copy out are signal_frame_put's. */
+    uint64_t sp = d->on_alt ? d->alt_sp + d->alt_size : f->rsp - REDZONE;
+    uint8_t buf[SIGFRAME_MAX];
+    uint64_t fr = signal_frame_put(sp, buf, f, t, d);
+    if (fr == 0)
         return false;
 
     f->rip = d->handler;

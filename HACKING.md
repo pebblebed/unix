@@ -61,6 +61,8 @@ What builds what
                                 fpu_tso.lean, fpu_lazy.lean and the
                                 proof-only fpu_lazy_tso.lean,
                                 emits+checks fpu.c (by fpu_gen.lean);
+                                proves sigframe.lean, emits+checks
+                                sigframe.c;
                                 fpu_image.c is trusted
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,
@@ -136,7 +138,11 @@ What builds what
                                 build line; it imports the user-access
                                 site's machine, arch/x86_64/hal/uaccess
                                 and uaccess_table), emits+checks
-                                dispatch.c
+                                dispatch.c; proves ucopy.lean and the
+                                proof-only ucopy_sites.lean (named
+                                likewise; it imports dispatch_copy and
+                                arch/x86_64/hal/sigframe), emits+checks
+                                ucopy.c
       files/Makefile            proves rw.lean, mem.lean (with the
                                 proof-only mem_tso.lean) and fd.lean
                                 (with fd_step, fd_w1..3 and fd_inv) and
@@ -304,6 +310,11 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        by cases on its step; the sites'
                                        ranges one simp of the invariant
                                        per site)
+    syscall/ucopy, ucopy_sites,
+      arch/x86_64/hal/sigframe   <10 each (rw's per-pc invariant over
+                                       ninety-three and twenty-four
+                                       instructions; the join is
+                                       dispatch_copy's theorems applied)
     files/rw                     4   (the chunk loops' per-pc invariant)
     files/fd_w1, fd_w2, fd_w3  ~30 each (343 pcs in twelve windows, every
                                        pc by its kind's macro; 3.8 GB peak)

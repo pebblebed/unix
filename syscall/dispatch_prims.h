@@ -8,7 +8,12 @@
  * bytes it could not copy, 0 when the range was mapped and
  * accessible. All run in thread context with no core lock held
  * (arch/INVARIANTS.md, "User memory access"). The others take no
- * pointer: proc/proc.c, proc/exec.c and proc/sys.c. */
+ * pointer: proc/proc.c, proc/exec.c and proc/sys.c. The primitives
+ * that make a copy themselves (copy_in_scratch, copy_out_scratch,
+ * copy_in_word, copy_out_word, copy_out_random, exec_path) are not
+ * trusted text: they are emitted (syscall/ucopy.c, from
+ * syscall/ucopy.lean; syscall/ucopy_prims.h), and the rest reach user
+ * memory only through them. */
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>

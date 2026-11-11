@@ -7,10 +7,11 @@
  * count against k and panics on a violation, which is what lets
  * rw.lean draw `got` below k + 1. The copies move between the chunk
  * buffer and user memory through the HAL's user-access sites
- * (arch/x86_64/hal/user.c) and return the bytes not copied; their
- * precondition, that the range lies inside the user half, is the
- * dispatcher's check (syscall/dispatch.lean) composed with rw.lean's
- * copy_within. */
+ * (arch/x86_64/hal/user.c) and return the bytes not copied; they are
+ * not trusted text but emitted (syscall/ucopy.c, from
+ * syscall/ucopy.lean). Their precondition, that the range lies
+ * inside the user half, is the dispatcher's check
+ * (syscall/dispatch.lean) composed with rw.lean's copy_within. */
 #pragma once
 #include <stdint.h>
 

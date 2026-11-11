@@ -571,19 +571,9 @@ uint64_t file_write_chunk(struct file *f, uint64_t k, uint64_t *err)
     return got;
 }
 
-uint64_t vfs_copy_out_chunk(uint64_t p, uint64_t n)
-{
-    if (n > SYS_WRITE_MAX)
-        panic("vfs_copy_out_chunk: %lu bytes", n);
-    return uaccess_copy_out((void *)p, chunk(), n);
-}
-
-uint64_t vfs_copy_in_chunk(uint64_t p, uint64_t n)
-{
-    if (n > SYS_WRITE_MAX)
-        panic("vfs_copy_in_chunk: %lu bytes", n);
-    return uaccess_copy_in(chunk(), (const void *)p, n);
-}
+/* The chunk's copies to and from user memory, vfs_copy_out_chunk and
+ * vfs_copy_in_chunk, are emitted (syscall/ucopy.c, from
+ * syscall/ucopy.lean). */
 
 void vfs_init(void)
 {
