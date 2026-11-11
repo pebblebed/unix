@@ -1,6 +1,8 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The thread cache, thread exit and the reaper. Trusted;
- * threads/INVARIANTS.md ("Thread cache", "Exit is terminal").
+/* The thread cache, thread_free and the reaper's loop. Trusted;
+ * threads/INVARIANTS.md ("Thread cache", "Exit is terminal"). The
+ * exit path and the reaper's pass are threads/thread_life.c,
+ * generated from thread_life.lean.
  *
  * A unit is a `struct thread` with the turnstile it was born with and
  * a kernel stack. Units come from the slab and the stack cache
@@ -13,20 +15,24 @@
  * thread; a creator that is not finds the cache empty only if
  * THREAD_CACHE_BOOT was too small, and panics.
  *
- * Exit. A thread exits by pushing itself on the zombie list (one CAS
- * on the head, interrupts masked so the push and the final switch are
- * one step to everyone else) and blocking for good. Its state becomes
- * BLOCKED only when the thread switched to publishes it, after the
- * switch has completed (scheduler/INVARIANTS.md, "Switches publish
- * late"), so a zombie whose state reads BLOCKED is on no CPU and its
- * stack is dead. The reaper, a kernel thread, takes the list every
- * REAP_TICKS, waits for each zombie to be published and recycles its
- * unit: the record is zeroed (BLOCKED, never created, as the proofs'
- * initial state has it) and goes back on the cache with its turnstile
- * and stack. A thread id (tid) is never reused. */
+ * Exit (thread_life.c, thread_exit). A thread exits by pushing itself
+ * on the zombie list (one CAS on the head, interrupts masked so the
+ * push and the final switch are one step to everyone else) and
+ * blocking for good. Its state becomes BLOCKED only when the thread
+ * switched to publishes it, after the switch has completed
+ * (scheduler/INVARIANTS.md, "Switches publish late"), so a zombie
+ * whose state reads BLOCKED is on no CPU and its stack is dead. The
+ * reaper, a kernel thread, calls thread_reap every REAP_TICKS and
+ * again after a yield while a zombie it holds is not yet published;
+ * thread_reap (thread_life.c) takes the list, and hands each zombie
+ * whose state reads BLOCKED to thread_free, here: the record is
+ * zeroed (BLOCKED, never created, as the proofs' initial state has
+ * it) and goes back on the cache with its turnstile and stack. A
+ * thread id (tid) is never reused. */
 #include <stddef.h>
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
+#include "threads/thread_life_prims.h"
 #include "scheduler/ccb.h"
 #include "scheduler/sched.h"
 #include "concurrency/corelock.h"
@@ -45,7 +51,9 @@
 
 static struct corelock cache_lock = CORELOCK_INIT;   /* class tcache, concurrency/LOCKORDER */
 static struct thread *cache_head;                    /* free units, through reap_next */
-static struct thread *zombies;                       /* exited, not yet recycled; CAS push, exchange take */
+struct thread *thread_zombies;                       /* exited, not yet taken; CAS push, exchange take */
+struct thread *thread_reaping;                       /* taken, not yet recycled; under thread_reap_busy */
+uint64_t thread_reap_busy;                           /* 1 while a thread is in thread_reap */
 static uint64_t next_tid;
 uint64_t thread_cache_free, thread_reaped;
 uint64_t turnstile_blocks;                           /* concurrency/turnstile.h */
@@ -140,7 +148,9 @@ struct thread *thread_alloc(void)
 }
 
 /* Recycle a published zombie: zero the record, keep its turnstile and
- * stack, cache it. Reaper only. */
+ * stack, cache it. Called by thread_reap alone, with the zombie off
+ * both lists, BLOCKED and owned by no CPU (thread_life_thm.lean,
+ * recycle_published, recycle_unlisted). */
 void thread_free(struct thread *t)
 {
     struct turnstile *ts = t->ts;
@@ -156,35 +166,18 @@ void thread_free(struct thread *t)
     t->exec = exec;
     t->fpu = fpu;
     cache_push(t);
+    thread_reaped++;
 }
 
-void thread_exit(void)
-{
-    intr_disable();
-    struct thread *t = this_ccb()->current;
-    struct thread *old = __atomic_load_n(&zombies, __ATOMIC_ACQUIRE);
-    do {
-        t->reap_next = old;
-    } while (!__atomic_compare_exchange_n(&zombies, &old, t, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
-    schedule(SCHED_BLOCK);                   /* the final switch-out; never woken */
-    panic("exited thread %lu ran again", t->tid);
-}
-
+/* The reaper: a pass every REAP_TICKS, and again after a yield while
+ * the pass left a zombie whose final switch-out is not yet published. */
 static void reaper_main(void *unused)
 {
     (void)unused;
     for (;;) {
         sleep_ticks(REAP_TICKS);
-        struct thread *z = __atomic_exchange_n(&zombies, THREAD_NONE, __ATOMIC_ACQ_REL);
-        while (z != THREAD_NONE) {
-            struct thread *n = z->reap_next;
-            /* Its final switch-out is being published on some CPU. */
-            while (__atomic_load_n(&z->state, __ATOMIC_ACQUIRE) != THREAD_BLOCKED)
-                sched_yield();
-            thread_free(z);
-            thread_reaped++;
-            z = n;
-        }
+        while (thread_reap())
+            sched_yield();
     }
 }
 

@@ -144,9 +144,12 @@ static inline uint64_t thread_tid(const struct thread *t)
  * stack in stack and a fresh tid; never blocks (core lock), so it is
  * callable from idle at bring-up, and refills the cache from the slab
  * when the caller is a thread. thread_free recycles a published
- * zombie: reaper only. thread_cache_init runs once on the boot CPU
- * after the slab and the stack pool exist; thread_reaper_start creates
- * the reaper, after smp_start. */
+ * zombie: thread_reap only. thread_reap (thread_life.c, generated) is
+ * one pass of the reaper: it recycles the zombies whose final
+ * switch-out is published and returns whether one is left that is
+ * not, or another pass is under way. thread_cache_init runs once on
+ * the boot CPU after the slab and the stack pool exist;
+ * thread_reaper_start creates the reaper, after smp_start. */
 void thread_cache_init(void);
 struct thread *thread_alloc(void);
 
@@ -155,6 +158,7 @@ struct thread *thread_alloc(void);
  * the stack cache ask before refilling inline (vm/kstack.c). */
 bool thread_may_block(void);
 void thread_free(struct thread *t);
+bool thread_reap(void);
 void thread_reaper_start(void);
 uint64_t thread_next_tid(void);
 extern uint64_t thread_cache_free, thread_reaped;

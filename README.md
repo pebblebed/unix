@@ -221,9 +221,22 @@ Map of the source tree:
                          (no plain load in the program, so the
                          hypotheses are a decide on its text)
       thread.c           generated; thread.h, thread_prims.h
+      thread_life.lean   thread_exit and the reaper's pass around the
+                         scheduler loop, and the simulation that
+                         brings loop.lean's invariant to it;
+                         thread_life_inv.lean, _step.lean the
+                         invariant and its step theorem;
+                         thread_life_thm.lean the lifetime theorem: a
+                         record is recycled only after its thread's
+                         final switch-out is published, off every
+                         queue, owned by no CPU, once; printer
+                         thread_life_gen.lean for thread_life.c;
+                         thread_life_sim.py, the invariant on
+                         executions
       thread_alloc.c     the thread cache (records from the slab, each
                          with its turnstile and stack, under a core
-                         lock), thread exit and the reaper
+                         lock), thread_free and the reaper's loop;
+                         trusted
    scheduler/
       ccb.h, ccb.c       the CPU control block (design 2)
       loop.lean          the scheduler loop as a program over saved

@@ -267,7 +267,10 @@ V4, the region allocator emitted (in, 2026-11-11: vm/kva_region.lean
 -> kva_region.c, no two outstanding runs overlapping, the free
 extents merged, the section bounded, under SC and x86-TSO; the proof
 backlog has what is owed); P1, the thread
-lifetime theorem (threads/, over thread_alloc.c); S1, the dispatcher
+lifetime theorem (in, 2026-11-11: threads/thread_life, thread_exit
+and the reaper's pass emitted and proved over scheduler/loop.lean's
+invariant by a simulation, under a stated discipline on wakes; the
+proof backlog has what is assumed and what is owed); S1, the dispatcher
 through the copy primitives and the fix-up table (syscall/dispatch
 and the user-access sites; in: the site's machine and the table's
 completeness, arch/x86_64/hal/uaccess.lean and uaccess_table.lean,
@@ -350,7 +353,10 @@ bound on the program, not on the kernel.
   Cross-calls: mailbox, counted wait         concurrency         Lean-emitted
     (xcall.lean -> xcall.c); the handlers
     (xcall_handlers.c) trusted
-  Thread cache, exit and the reaper          threads             C, trusted
+  Thread cache, thread_free, the reaper's    threads             C, trusted
+    loop (thread_alloc.c)
+  Thread exit and the reaper's pass          threads             Lean-emitted
+    (thread_life.lean -> thread_life.c)
   Core lock (ticket spin, preempt off)       concurrency         Lean-emitted
   Wake list (push-only, drain-all)           scheduler           Lean-emitted
   Thread table and state transitions         threads             Lean-emitted
@@ -1998,9 +2004,10 @@ needs them.
       of a static record that is no thread. Proof impact: none to the
       existing theorems (a thread is an id to them, and NTHREADS
       bounds the test program); the lifetime theorem, that a record
-      is recycled only when it is off every queue, wake list and
-      turnstile chain and its stack is dead, is owed, as a client of
-      the allocator specification in the style of frame.lean (proof
+      is recycled only when it is off every queue and wake list and
+      its stack is dead, is in (2026-11-11, threads/thread_life.lean
+      and thread_life_thm.lean, thread_exit and the reaper's pass
+      emitted; the turnstile chain by a stated discipline: proof
       backlog).
   9   Virtual memory and shootdown. Address spaces as memory objects
       and mappings (see "Frame ownership"), page tables, copy-on-
@@ -2671,9 +2678,48 @@ the interrupt's
 arrival in the model, and an assertion that an initiator holds no
 core lock, which needs a per-CPU count of core locks held, apart
 from the preemption depth that the per-CPU disciplines share); the
-thread lifetime theorem
-(8b: a record is recycled only after its final switch-out is
-published and it is on no queue, wake list or turnstile chain);
+thread lifetime theorem is in (2026-11-11, 8b:
+threads/thread_life.lean -> thread_life.c, thread_exit and the
+reaper's pass, thread_reap, emitted; thread_alloc.c keeps the cache,
+thread_free and the reaper's loop). The program is
+scheduler/loop.lean's test with the two functions added,
+thread_exit's schedule(SCHED_BLOCK) a second inlined copy of
+`schedule`, and the scheduler's side is imported, not proved again:
+`sim` (model/Sim.lean's forward simulation, all but six of the 271
+instructions matched or stuttered by a table) makes every state,
+its own words dropped, a state of loop.lean's program, so
+loop_step.lean's `inv_reach` holds of it. Proved
+(thread_life_thm.lean): at thread_free the zombie's state is BLOCKED
+(its final switch-out is published), it is on no run queue, no CPU
+runs it, has claimed it or has switched from it unpublished, no wake
+of it is in flight, one CPU is there (`recycle_published`), and it is
+on neither list (`recycle_unlisted`: freed once); an exited thread is
+RUNNING and owned or BLOCKED until then, never RUNNABLE or WAKING
+(`zombie_states`). BLOCKED is "on no wake list" by whole_thm.lean's
+`listed_waking`. Assumed, as a restriction of the schedules in
+xcall_irq.lean's manner (`Allowed`): the thread an arrival names has
+not exited unrecycled, and a thread an arrival is aimed at does not
+begin its exit before that arrival's compare-and-swap. loop.lean's
+arrival is every wake and every creation, so this is "no waker holds
+an exited thread", true of each waker by its own module (a sleep
+queue, a turnstile, a callout wake only what enrolled; thread_exit's
+callers are enrolled nowhere) and a theorem of none of them joined
+to this program; "on no turnstile chain" is therefore read, not
+proved. threads/thread_life_sim.py checked the invariant on
+executions first, and without the discipline recycles a RUNNABLE
+thread. What changed in the C: the reaper no longer waits inside its
+pass (thread_reap returns when the head is unpublished and its loop
+yields and calls again, the list kept in `thread_reaping` under a
+flag, so any number of callers are safe), and thread_exit stores "no
+lock" in ccb.block_lock before it blocks. Owed: the discipline as a
+theorem, which needs the wakers and this program in one model (the
+turnstile's `fifos` and the sleep queues' lists against `dead`);
+that thread_exit does not return (`keep` and `dosw` through the
+exit's copy of schedule; the model halts a thread that returns, so
+nothing above rests on it); a `lax` run as a theorem, not only the
+simulator's; the x86-TSO form, with the loop's; the cache and
+thread_free emitted (a list under the core lock tcache, the unit's
+turnstile and stack against turnstile_step.lean's `ownership`);
 the rest of the vnode count (files/fscontext_inv.lean, 2026-11-10,
 has the contexts' share of it: a vnode's count against the contexts'
 words and the references callers hold; that a context's root and

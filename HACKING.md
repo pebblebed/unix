@@ -75,7 +75,11 @@ What builds what
                                 and xcall.c; xcall_handlers.c is
                                 trusted
       threads/Makefile          proves thread.lean and the proof-only
-                                thread_tso.lean, emits+checks thread.c
+                                thread_tso.lean, emits+checks thread.c;
+                                proves thread_life.lean (with
+                                thread_life_inv, _step and _thm, over
+                                scheduler/loop_step), emits+checks
+                                thread_life.c (thread_exit, thread_reap)
       scheduler/Makefile        proves wakelist.lean and the proof-only
                                 wakelist_tso.lean, runqueue.lean and
                                 the proof-only runqueue_tso.lean,
@@ -137,7 +141,8 @@ What builds what
       proc/proc.c, exec.c, sys.c, signal.c
                                 trusted: groups, clone, wait, exec,
                                 the user half beyond the image, signals
-      threads/thread_alloc.c    trusted: the thread cache, exit, reaper
+      threads/thread_alloc.c    trusted: the thread cache, thread_free,
+                                the reaper's loop
       then clang, ld.lld, llvm-objcopy
 
 A theorem that fails stops the build before any C is compiled. A
@@ -191,6 +196,11 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        lemmas; a 23-step schedule run
                                        by simp from a state's facts)
     scheduler/runqueue           10
+    threads/thread_life          <10  (271 instructions; the simulation
+                                       onto loop.lean by two tables)
+    threads/thread_life_step     ~75  (195 instructions by a table of
+                                       what they write; 76 a theorem
+                                       each, by a dozen macros)
     model/Lag, threads/thread_tso,
       scheduler/runqueue_tso     <5 each (the simulation is structural;
                                        the clients' checks are decide
@@ -982,7 +992,14 @@ Lean
   (the sleep queue's stale kick was unreachable without them).
   scheduler/sleepq_sim.py is the sleep queue's;
   concurrency/xcall_sim.py is the cross-call's, and also runs the
-  interrupt discipline with the push window masked and open.
+  interrupt discipline with the push window masked and open;
+  threads/thread_life_sim.py is the thread lifetime's, contexts and
+  switches included, with and without its discipline on wakes. A
+  discipline that stops a CPU (no wake's compare-and-swap on a
+  zombie) froze every CPU within a few thousand steps there; one
+  that constrains the choice (the wake names no zombie) and the
+  other party (a thread a wake is aimed at does not exit) kept the
+  run alive, and is the one proved.
   files/vnode_sim.py transliterates nothing: it parses the program
   literal, the role definitions and the fields of LocOK and GlobOK
   out of the Lean file and translates them (the clauses are written

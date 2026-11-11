@@ -7,7 +7,7 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "xcall_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "vm", "arch", "concurrency"]
+defaultTargets = ["intr_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "vm", "arch", "concurrency"]
 
 [[lean_lib]]
 name = "arch"
@@ -42,7 +42,7 @@ root = "memory_management.page_alloc.frame_gen"
 [[lean_lib]]
 name = "threads"
 srcDir = "."
-roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen"]
+roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen", "threads.thread_life", "threads.thread_life_inv", "threads.thread_life_step", "threads.thread_life_thm", "threads.thread_life_gen"]
 
 [[lean_lib]]
 name = "scheduler"
@@ -108,6 +108,11 @@ root = "concurrency.xcall_gen"
 name = "thread_gen"
 srcDir = "."
 root = "threads.thread_gen"
+
+[[lean_exe]]
+name = "thread_life_gen"
+srcDir = "."
+root = "threads.thread_life_gen"
 
 [[lean_exe]]
 name = "wakelist_gen"

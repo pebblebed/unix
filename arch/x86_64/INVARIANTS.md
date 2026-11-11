@@ -575,12 +575,24 @@ establishes is taken as an axiom by everything that runs after it.
     the initial state of thread.lean, wakelist.lean, runqueue.lean
     and turnstile.lean) that no other CPU can name until its creator
     publishes it, taking core locks only, and panics rather than
-    return nothing. thread_exit pushes the running thread on the
-    zombie list with interrupts masked and calls schedule(SCHED_BLOCK);
-    the reaper recycles a zombie only after loading its state as
-    BLOCKED with acquire, which (scheduler/loop.lean, late
-    publication) is after its final switch completed; the record is
-    then zeroed and cached, and its memory is touched by no one else.
+    return nothing. thread_exit and the reaper's pass, thread_reap,
+    are no longer trusted: threads/thread_life.c is generated from
+    thread_life.lean, and that a record reaches thread_free only
+    after its thread's final switch-out is published, off every run
+    queue, owned by no CPU, in no wake, and once, is
+    thread_life_thm.lean's (recycle_published, recycle_unlisted,
+    zombie_states), with scheduler/loop.lean's invariant brought to
+    that program by a simulation. Trusted still, around it:
+    thread_free zeroes the record it is handed and caches it, touches
+    no other, and its effect on that model is that the record may be
+    made a thread again; reaper_main calls thread_reap and keeps no
+    reference to a zombie between calls; thread_zombies,
+    thread_reaping and thread_reap_busy are zero at boot;
+    intr_disable masks, so thread_exit runs to its switch on one CPU;
+    thread_exit_returned does not return. And the discipline the
+    theorem assumes (threads/INVARIANTS.md, Relies): no wake is aimed
+    at a thread that has exited, which is a property of thread_exit's
+    callers and of every waker, proved of none of them here.
     The idle thread is the record in the CCB, written by sched_init on
     the CPU running it before it takes interrupts.
   hal/smp.c, smp_online. Returns the number of CPUs that have reached

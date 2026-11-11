@@ -35,12 +35,16 @@ stack cache and live, when free, on the thread cache
 
 Zombie: a thread that has called thread_exit and not yet been
 recycled. It is on the zombie list, a push-only list taken whole by
-the reaper, and is RUNNING until the thread switched to after its
-final switch-out publishes BLOCKED.
+the reaper, or on the reaper's list (`reaping`), and is RUNNING until
+the thread switched to after its final switch-out publishes BLOCKED.
 
-Reaper: the kernel thread that, every REAP_TICKS, takes the zombie
-list, waits for each zombie's state to read BLOCKED, and returns its
-unit to the cache with the record zeroed.
+Reaper: the kernel thread that, every REAP_TICKS, calls thread_reap,
+and again after a yield while a pass leaves a zombie unpublished. A
+pass (thread_life.c, generated from thread_life.lean) takes the flag
+thread_reap_busy or returns, takes the zombie list when its own list
+is empty, and hands each zombie at the head whose state reads BLOCKED
+to thread_free, which returns the unit to the cache with the record
+zeroed. A pass never waits.
 
 tid: a thread's number for messages, from one counter, never reused.
 The address of a record is reused when its unit is.
@@ -66,7 +70,27 @@ CPU and its stack is dead. (scheduler/INVARIANTS.md, "Switches
 publish late"; proved in scheduler/loop.lean)
 
 The scheduler honours thread state and priority as stated in
-scheduler/INVARIANTS.md.
+scheduler/INVARIANTS.md. What the lifetime theorem takes from it is
+scheduler/loop.lean's invariant, brought to thread_life.lean's
+program by a simulation and not proved again: a thread on a CPU is
+RUNNING; a RUNNING worker has one owner; a thread whose wake is in
+flight is WAKING; a worker on a run queue is RUNNABLE or in a window
+that makes it WAKING or RUNNING. (scheduler/loop_step.lean,
+`inv_reach`; of the program with the real queues and wake lists,
+scheduler/whole_thm.lean, where a thread on a wake list is WAKING:
+`listed_waking`)
+
+No one wakes an exited thread, and a thread a wake is aimed at does
+not exit before that wake's compare-and-swap. This is the discipline
+the lifetime theorem assumes (thread_life_step.lean, `Allowed`); it
+is not a theorem over the programs together. A wake is made by
+whoever holds the thread's enrolment, on a sleep queue
+(scheduler/INVARIANTS.md), a turnstile (concurrency/INVARIANTS.md;
+turnstile_step.lean, `fifos`, `wake_finds_blocked`) or a callout for
+itself (time/INVARIANTS.md), and a creation names a record from the
+cache; a thread calls thread_exit running, holding no lock, enrolled
+nowhere, with no callout armed for it (the discipline of
+thread_exit's callers, scheduler/sched.h).
 
 
 Guarantees
@@ -89,12 +113,20 @@ application processors' static stacks, have no guard.
 
 Thread identity is stable. A thread's identity does not change for its
 whole life, and is not reused while any reference to it is live: a tid
-is never reused, and a record is recycled only by the reaper, after
-the thread's final switch-out has been published, which is after it
-left every run queue, wake list and turnstile chain (it exits running,
-holding no lock, with no callout armed for it: the discipline of
-thread_exit's callers). The lifetime theorem that states this over the
-programs is owed (PLAN.md, proof backlog).
+is never reused, and a record is recycled only by thread_reap, after
+the thread's final switch-out has been published. Proved
+(thread_life_thm.lean, of thread_life.lean's program under the
+discipline above): at thread_free the zombie's state is BLOCKED, it
+is on no run queue, no CPU runs its context, has claimed it or has
+switched from it without publishing, no wake of it is in flight, and
+one CPU is there (`recycle_published`); it is on neither the zombie
+list nor the reaper's (`recycle_unlisted`), so it is freed once; and
+from thread_exit's mark to that point it is RUNNING and owned or
+BLOCKED, never RUNNABLE and never WAKING (`zombie_states`). BLOCKED
+is also "on no wake list" (whole_thm.lean, `listed_waking`). That it
+is on no turnstile chain is the discipline, read at
+turnstile_step.lean, and is not proved here; thread_free panics on a
+turnstile in use.
 
 Creation never blocks. thread_alloc takes the core lock tcache only,
 so the idle thread may create threads at bring-up; the cache holds
@@ -141,9 +173,14 @@ all of these but the mask.
 
 Exit is terminal. A thread that has exited never runs again, and its
 resources are released exactly once, after its final switch-out, by a
-thread other than itself: thread_exit pushes the thread on the zombie
-list with interrupts masked and switches away with SCHED_BLOCK, which
+thread other than itself: thread_exit (thread_life.c, generated)
+pushes the running thread on the zombie list with interrupts masked
+(`exit_marks_running`) and switches away with SCHED_BLOCK, which
 always switches (scheduler/loop.c: a non-idle blocker with nothing
-runnable switches to idle); no one wakes it, so it is never claimed
-again; the reaper alone takes the list, and recycles a zombie only
-once its state reads BLOCKED.
+runnable switches to idle); no one wakes it (the discipline), so it
+is never claimed again (`zombie_states`); thread_reap alone takes the
+list, one thread at a time (the flag), and recycles a zombie only
+once its state reads BLOCKED (`recycle_published`). That
+schedule(SCHED_BLOCK) does not return to thread_exit is not among the
+theorems: the model puts a thread_exit that returned in a loop,
+exited and never recycled, and the C panics there.

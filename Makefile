@@ -43,6 +43,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         concurrency/xcall.o \
         concurrency/xcall_handlers.o \
         threads/thread.o \
+        threads/thread_life.o \
         threads/thread_alloc.o \
         scheduler/wakelist.o \
         scheduler/runqueue.o \
@@ -105,8 +106,8 @@ arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/uaccess_site.S: FORCE
 concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/xcall.c: FORCE
 	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c xcall.c check
 
-threads/thread.c: FORCE
-	$(MAKE) -C threads thread.c check
+threads/thread.c threads/thread_life.c: FORCE
+	$(MAKE) -C threads thread.c thread_life.c check
 
 scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: FORCE
 	$(MAKE) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
