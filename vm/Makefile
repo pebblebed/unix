@@ -37,11 +37,11 @@ space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@
 
 $(RGEN): kva_region.lean kva_region_list.lean kva_region_inv.lean kva_region_step.lean \
-         kva_region_tso.lean kva_region_count.lean kva_region_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
+         kva_region_tso.lean kva_region_count.lean kva_region_count_tso.lean kva_region_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
          $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/concurrency/corelock.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build kva_region_gen vm.kva_region_tso vm.kva_region_count
+	cd $(ROOT) && $(LAKE) build kva_region_gen vm.kva_region_tso vm.kva_region_count vm.kva_region_count_tso
 
 kva_region.c: $(RGEN)
 	$(RGEN) > $@.tmp && mv $@.tmp $@

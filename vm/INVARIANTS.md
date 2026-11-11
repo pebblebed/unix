@@ -336,7 +336,10 @@ under x86-TSO, kva_region_tso.lean, by drf_tso):
     inside one reaches its release with that so again
     (`count_in_section`); and kva_alloc's subtraction from the count
     is of a smaller from a larger, so it does not wrap
-    (`count_no_wrap`).
+    (`count_no_wrap`); and the same under x86-TSO, of the drained
+    memory, and of memory itself when no CPU is inside a section
+    (kva_region_count_tso.lean: `count_is_sum_tso`,
+    `count_is_sum_mem`, `count_in_section_tso`, `count_no_wrap_tso`).
 
 kva_alloc is first fit by address. kva_free takes back exactly an
 outstanding run: its checks of the argument and of the two

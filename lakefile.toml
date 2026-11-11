@@ -57,7 +57,7 @@ roots = ["scheduler.wakelist", "scheduler.wakelist_tso", "scheduler.wakelist_irq
 [[lean_lib]]
 name = "vm"
 srcDir = "."
-roots = ["vm.tlb", "vm.kva", "vm.kva_tso", "vm.kva_walk_tso", "vm.kva_gen", "vm.space_prot", "vm.space", "vm.space_sim", "vm.space_tso", "vm.space_gen", "vm.kva_region", "vm.kva_region_list", "vm.kva_region_inv", "vm.kva_region_step", "vm.kva_region_tso", "vm.kva_region_count", "vm.kva_region_gen"]
+roots = ["vm.tlb", "vm.kva", "vm.kva_tso", "vm.kva_walk_tso", "vm.kva_gen", "vm.space_prot", "vm.space", "vm.space_sim", "vm.space_tso", "vm.space_gen", "vm.kva_region", "vm.kva_region_list", "vm.kva_region_inv", "vm.kva_region_step", "vm.kva_region_tso", "vm.kva_region_count", "vm.kva_region_count_tso", "vm.kva_region_gen"]
 
 [[lean_lib]]
 name = "time"

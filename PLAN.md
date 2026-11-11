@@ -3051,7 +3051,13 @@ overstates the count by the pages dropped), kva_region_free_pages is
 the sum of the free extents' pages whenever no CPU is inside a
 section (`count_is_sum`), a CPU inside one reaches its release with
 that so again (`count_in_section`), and alloc's subtraction from it
-does not wrap (`count_no_wrap`). Owed: conservation, that free and
+does not wrap (`count_no_wrap`); under x86-TSO too (2026-11-11,
+vm/kva_region_count_tso.lean: a TSO run in which no CPU steps from
+the primitive drains to an SC run of the same kind, each instruction
+the view's SC step and each flush none, so the three theorems hold
+of the drained memory, and `count_is_sum_mem` of memory itself with
+no CPU in a section; `count_in_section` keeps its form, a run to the
+release, which is what crossed for nothing). Owed: conservation, that free and
 outstanding together are the whole area, which the live bad path, a
 free with the pool empty, breaks in the model as the panic does in
 the C, and so wants the path made dead by a bound on outstanding
