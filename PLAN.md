@@ -249,10 +249,10 @@ model/Progress.lean's form (concurrency/adaptive_bound.lean,
 steps of the CPUs waited on, the picks good). Found on the way:
 adaptive.lean's test never blocked; mended (2026-11-11: its holder
 publishes RUNNING or RUNNABLE in its section, `held`, one instruction
-where a label stood, so no pc moved; `blocks_reached`). In flight since 2026-11-11,
-one cloud session a row, each on modules of its own (the rows are the
-plan board's; a session pushes whole proofs to main and rebases
-first):
+where a label stood, so no pc moved; `blocks_reached`). In flight
+since 2026-11-11, one cloud session a row, each on modules of its
+own (the rows are the plan board's; a session pushes whole proofs to
+main and rebases first):
 B1, the adaptive lock's bound on good picks (in), then the FIFO (in,
 of the turnstile's program; its composition with the lock owed), lock
 progress (in: a wanted lock is taken within a bound, and barging
