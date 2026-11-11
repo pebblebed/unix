@@ -271,8 +271,9 @@ through the copy primitives and the fix-up table (syscall/dispatch
 and the user-access sites; in: the site's machine and the table's
 completeness, arch/x86_64/hal/uaccess.lean and uaccess_table.lean,
 and the dispatcher's sites carried through them,
-syscall/dispatch_copy.lean; owed: the two routines printed from the
-model, the primitives' bodies above them); F1, open files'
+syscall/dispatch_copy.lean, and the two routines with their table
+emitted from the model, hal/uaccess_site.S; owed: the primitives'
+bodies above them); F1, open files'
 and mounts' share of the vnode count (files/vfs.c). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
 vm/space.lean, whose rebuilds everyone would pay.
@@ -2115,7 +2116,11 @@ needs them.
       harness checks each line. Owed: the dispatcher's proof under
       the real primitive bodies (the call is opaque: its text is the
       HAL's), and the fix-up table's completeness as a theorem rather
-      than an inspection of user_entry.S.
+      than an inspection of user_entry.S (both in for the two raw
+      copies and their table, 2026-11-11, which are now emitted:
+      hal/uaccess.lean, uaccess_table.lean, syscall/dispatch_copy.lean;
+      the bodies between a primitive's call and the raw copy stay
+      trusted: "Proof backlog").
   11  Processes. clone as the one primitive, thread groups, exit and
       wait with the parentage tree, exec via a static ELF loader, the
       minimum of signals a libc needs. DONE 2026-11-05 (decision 10):
@@ -2653,8 +2658,8 @@ which drain);
 the dispatcher's proof extended over the copy primitives' bodies and
 the fix-up table (items 10 and 11 prove the checks before the opaque
 calls. In, 2026-11-11, the user-access site as a machine,
-arch/x86_64/hal/uaccess.lean, proof-only: hal/user_entry.S's two raw
-copies instruction for instruction, REP MOVSB an iteration a step
+arch/x86_64/hal/uaccess.lean: the two raw copies instruction for
+instruction, REP MOVSB an iteration a step
 with a user-half access free to fault at every byte, the trap and
 uaccess_fixup's table. For a call with one side inside the user half
 and the other a mapped kernel buffer: no panic, every read inside
@@ -2675,11 +2680,14 @@ pointer is at a listed site (`touch_is_site`), a user-address page
 fault at a site continues at its own landing (`Complete.lands`,
 the premise of the copy theorems by `Complete.routine`), and nothing
 else is ever landed (`Complete.only`, `trap_fatal`, `fault_at_site`).
-Read, not proved: that the sixteen instructions and the two entries
-are the assembly's (a printer for the two routines would make it so,
-as the C is made; owed), the trap is entry.S's and trap.c's, the
-linker script gathers the section whole, and the wrappers' space
-install. The dispatcher's site theorems are carried through
+The sixteen instructions and the two entries are the assembly's by
+construction (2026-11-11): hal/uaccess_site.S is printed from the
+model's `image` by uaccess_gen.lean, which imports both proofs, and
+checked against it on every build as the C is; the routines left
+user_entry.S, and the bytes assembled are the ones the hand-written
+text gave. Read, not proved: the printer's seven mnemonics, that the
+trap is entry.S's and trap.c's, that the linker script gathers the
+section whole, and the wrappers' space install. The dispatcher's site theorems are carried through
 (2026-11-11, syscall/dispatch_copy.lean, proof-only, importing
 dispatch.lean): `sites` is a row for each of its fifty-eight sites
 with the way its primitive copies and its range from the locals at
@@ -2700,7 +2708,10 @@ at any site the invariant is silent on. Owed: each primitive's body
 above the raw copies (that it asks only for copies inside its
 site's range, with its own buffer: trusted C in proc/sys.c,
 proc/exec.c, files/vfs.c, hal/fpu.c, scheduler/sleepq.c), the
-signal frame's range check (hal/signal.c), and the printer); the
+signal frame's range check (hal/signal.c), uaccess_fixup and the
+two wrappers emitted (hal/user.c: the table's walk, the space
+install under preemption off), and the trap's path to the fix-up as
+part of a model of entry.S); the
 process invariants over proc/proc.c (one reference per
 group to its space, the parentage tree, the wait channel's no lost
 wakeup: a permit protocol like the handoff's); progress properties

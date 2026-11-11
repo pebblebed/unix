@@ -2,13 +2,14 @@
 /-!
 # arch/x86_64/hal/uaccess.lean
 
-The user-access sites as a machine: the two raw copies of
-hal/user_entry.S (`uaccess_copy_in_raw`, `uaccess_copy_out_raw`), the
-page fault a copy can take at any byte, and the fix-up that lands it
-(`uaccess_fixup`, hal/user.c). Proof-only; nothing here emits C or
-assembly. Root INVARIANTS.md, "Kernel-mode faults", says what the
-fix-up path must guarantee; this file is the proof that the code as
-modelled does, for a range the caller has checked.
+The user-access sites as a machine: the two raw copies
+(`uaccess_copy_in_raw`, `uaccess_copy_out_raw`), the page fault a
+copy can take at any byte, and the fix-up that lands it
+(`uaccess_fixup`, hal/user.c). hal/uaccess_site.S, the routines and
+their table, is printed from `image` below by uaccess_gen.lean. Root
+INVARIANTS.md, "Kernel-mode faults", says what the fix-up path must
+guarantee; this file is the proof that the code does, for a range
+the caller has checked.
 
 ## The machine
 
@@ -44,19 +45,26 @@ fault is the kernel's end (`panicked`). That is hal/trap.c's
 ## The program
 
 `image` is the code of the two routines, eight instructions each,
-and the two entries of `.uaccess_fixup`:
+and the two entries of `.uaccess_fixup`, here beside the text the
+printer gives each instruction (labels as hal/uaccess_site.S has
+them, `.Luaccess_<pc>`):
 
     uaccess_copy_in_raw:               pc 0   (the out copy: 8)
         movq %rdx, %rcx                   0   movRcxRdx
         cmpb $0, smap_enabled(%rip)       1   jnsmap 3
-        je 1f
+        je .Luaccess_3
         stac                              2   stac
-    1:  rep movsb                         3   repMovsb   the site
+    .Luaccess_3:
+        rep movsb                         3   repMovsb   the site
+    .Luaccess_4:
         cmpb $0, smap_enabled(%rip)       4   jnsmap 6   the landing
-        je 2f
+        je .Luaccess_6
         clac                              5   clac
-    2:  movq %rcx, %rax                   6   movRaxRcx
+    .Luaccess_6:
+        movq %rcx, %rax                   6   movRaxRcx
         ret                               7   ret
+
+        .quad .Luaccess_3, .Luaccess_4        (3, 4)
 
 `Routine I b` says an image has these eight at `b` and that its
 table sends a user-address fault at `b + 3` to `b + 4`; everything
@@ -91,9 +99,11 @@ mapped kernel buffer, and the two are apart.
 
 ## What is read, not proved
 
-That `image` is hal/user_entry.S's text (the listing above beside
-the file) and its table the section kernel.ld gathers between
-`uaccess_fixup_start` and `uaccess_fixup_end`; that `trap` is
+That the printer's text for an instruction is that instruction
+(uaccess_gen.lean, `Instr.asm`: seven mnemonics) and the assembler's
+encoding of it; that the table is the whole of the section kernel.ld
+gathers between `uaccess_fixup_start` and `uaccess_fixup_end` (no
+other file adds to `.uaccess_fixup`); that `trap` is
 hal/entry.S and hal/trap.c for a fault at CPL 0 (vector 14 to
 `uaccess_fixup`, every other exception a panic) and `fixup` is
 `uaccess_fixup`; the hardware facts `Step` and `Acc` state (REP
@@ -237,7 +247,8 @@ theorem Step.running {E : Env} {I : Image} {m m' : Machine} (h : Step E I m m') 
 
 /-! ## The program -/
 
-/-- hal/user_entry.S's two raw copies and its `.uaccess_fixup`. -/
+/-- The two raw copies and their `.uaccess_fixup`: what
+uaccess_gen.lean prints as hal/uaccess_site.S. -/
 def image : Image :=
   { code := [.movRcxRdx, .jnsmap 3, .stac, .repMovsb, .jnsmap 6, .clac, .movRaxRcx, .ret,
              .movRcxRdx, .jnsmap 11, .stac, .repMovsb, .jnsmap 14, .clac, .movRaxRcx, .ret],

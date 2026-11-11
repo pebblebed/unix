@@ -1,8 +1,9 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The ring-3 crossings that are not interrupts (hal/user.h): the
- * syscall entry and its sysret, the first entry into ring 3, and the
- * copy primitive with its user-access site. Trusted; axiom in
- * arch/x86_64/INVARIANTS.md ("hal/user_entry.S").
+ * syscall entry and its sysret, and the first entry into ring 3.
+ * Trusted; axiom in arch/x86_64/INVARIANTS.md ("hal/user_entry.S").
+ * The copy primitive with its user-access sites and their fix-up
+ * table is hal/uaccess_site.S, generated from hal/uaccess.lean.
  *
  * syscall_entry. The CPU arrives with rcx = the user rip, r11 = the
  * user rflags, rflags masked by IA32_FMASK (interrupts off, AC off),
@@ -26,15 +27,6 @@
  * user_return_to(f). rsp becomes f, a frame on this thread's stack,
  * then user_return_prepare and the interrupt's return path: how exec
  * and the first process enter ring 3 from C.
- *
- * uaccess_copy_in_raw(dst, src, n) and uaccess_copy_out_raw(dst, src,
- * n), called by hal/user.c with the thread's space installed and
- * preemption off. One rep movsb each between stac and clac when SMAP
- * is on (hal/mmu.c sets smap_enabled). A fault inside one (ring 0, below USER_TOP) is
- * sent by intr_dispatch to the landing named in the fix-up table,
- * where rcx holds the bytes not copied (rep movsb leaves rcx, rsi and
- * rdi at the faulting iteration). These two are the user-access
- * sites.
  *
  * Alignment: CCB_KSTACK_TOP is 16-byte aligned; the syscall frame is
  * 22 words, so rsp is 0 mod 16 at each call, as the ABI requires;
@@ -144,42 +136,3 @@ user_return_to:
     movq %rdi, %rsp
     call user_return_prepare
     jmp intr_return_user
-
-    .globl uaccess_copy_in_raw
-uaccess_copy_in_raw:
-    movq %rdx, %rcx
-    cmpb $0, smap_enabled(%rip)
-    je 1f
-    stac
-1:
-.Luaccess_in_site:
-    rep movsb
-.Luaccess_in_landing:
-    cmpb $0, smap_enabled(%rip)
-    je 2f
-    clac
-2:
-    movq %rcx, %rax                     /* bytes not copied */
-    ret
-
-    .globl uaccess_copy_out_raw
-uaccess_copy_out_raw:
-    movq %rdx, %rcx
-    cmpb $0, smap_enabled(%rip)
-    je 3f
-    stac
-3:
-.Luaccess_out_site:
-    rep movsb
-.Luaccess_out_landing:
-    cmpb $0, smap_enabled(%rip)
-    je 4f
-    clac
-4:
-    movq %rcx, %rax                     /* bytes not copied */
-    ret
-
-    .section .uaccess_fixup, "a"
-    .balign 8
-    .quad .Luaccess_in_site, .Luaccess_in_landing
-    .quad .Luaccess_out_site, .Luaccess_out_landing

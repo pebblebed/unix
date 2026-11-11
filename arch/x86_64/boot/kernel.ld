@@ -27,8 +27,9 @@ SECTIONS
     .rodata ALIGN(4K) : AT(ADDR(.rodata) - KERNEL_VMA)
     {
         *(.rodata .rodata.*)
-        /* The user-access sites and their landings (hal/user_entry.S,
-         * read by hal/user.c's uaccess_fixup). */
+        /* The user-access sites and their landings (hal/uaccess_site.S,
+         * emitted from hal/uaccess.lean; read by hal/user.c's
+         * uaccess_fixup). */
         . = ALIGN(8);
         uaccess_fixup_start = .;
         KEEP(*(.uaccess_fixup))

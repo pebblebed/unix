@@ -140,8 +140,9 @@ void user_fault(struct trap_frame *f)
 }
 
 /* The fix-up table: a user-access site and where its faulting
- * instruction continues (hal/user_entry.S; the section is gathered by
- * boot/kernel.ld). */
+ * instruction continues (hal/uaccess_site.S, emitted from
+ * hal/uaccess.lean, whose `fixup` is the loop below; the section is
+ * gathered by boot/kernel.ld). */
 struct uaccess_site {
     uint64_t site;
     uint64_t landing;

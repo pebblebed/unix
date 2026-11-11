@@ -101,7 +101,7 @@ unmaps through the vm calls; close, lseek, dup, dup2, dup3, fcntl
 and the primitives over the path buffer take descriptors and
 counts). The primitives are trusted to touch
 user memory only at the user-access sites in the architecture's
-table (arch/x86_64/INVARIANTS.md, "hal/user_entry.S"); whether a
+table (arch/x86_64/INVARIANTS.md, "hal/uaccess_site.S"); whether a
 range is mapped is their answer, which the dispatcher returns as
 EFAULT. What a site's copy then does is proved through the sites
 themselves (dispatch_copy.lean, `copies_stay`, and under x86-TSO
@@ -131,7 +131,7 @@ gives, with a kernel buffer of its own (the exec copies stop at a
 NUL within the bound, byte by byte, so no byte past it is touched;
 the scratch copies move exactly the size named; that is inspection);
 that the raw copies' model is the assembly's text
-(arch/x86_64/INVARIANTS.md, "hal/user_entry.S"); and pointers the
+(arch/x86_64/INVARIANTS.md, "hal/uaccess_site.S"); and pointers the
 primitives read from user memory and follow on their own, of which
 there are none: every
 pointer execve, writev or rt_sigreturn follows is read by a site

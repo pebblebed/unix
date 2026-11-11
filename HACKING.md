@@ -53,7 +53,12 @@ What builds what
 ----------------
 
     make                      -> build/kernel.bin (and kernel.elf)
-      arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
+      arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c;
+                                proves uaccess.lean and uaccess_table.lean,
+                                emits+checks uaccess_site.S (assembly,
+                                by uaccess_gen.lean); fpu.lean and
+                                fpu_entry.lean are proof-only, named in
+                                its lake build line
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,
                                 adaptive_bound.lean and
@@ -104,8 +109,7 @@ What builds what
                                 dispatch_copy.lean (named in its lake
                                 build line; it imports the user-access
                                 site's machine, arch/x86_64/hal/uaccess
-                                and uaccess_table, which the hal's
-                                Makefile also names), emits+checks
+                                and uaccess_table), emits+checks
                                 dispatch.c
       files/Makefile            proves rw.lean, mem.lean (with the
                                 proof-only mem_tso.lean) and fd.lean
@@ -315,7 +319,14 @@ is the same shape with a flat program and an environment step (the
 stub) that is enabled only when the mask is off: a structured `Stmt`
 for the printer, `compile` to a flat list for the semantics, a
 `Step` relation with the thread's and the environment's moves, an
-invariant by pc.
+invariant by pc. arch/x86_64/hal/uaccess.lean is the own-machine
+shape at the instruction level, for code that is assembly because
+of what it must do (a fault taken mid-instruction, a table of
+instruction addresses): registers, memory, a `Step` relation an
+instruction or an iteration at a time, the trap as a function, an
+invariant by pc proved by cases on the step, and a printer
+(uaccess_gen.lean) that emits the .S from the list of instructions
+the theorems are about, checked like generated C.
 
 Shared-memory, n CPUs: model/Lang.lean + model/Sem.lean, used by
 concurrency/corelock.lean, threads/thread.lean, scheduler/wakelist.lean

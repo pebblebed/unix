@@ -147,7 +147,7 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     data access at CPL 0 to such a page faults
     unless RFLAGS.AC is set, and STAC and CLAC set
     and clear AC at CPL 0 (4.6.1; CPUID.07H:EBX
-    bits 7 and 20 report them).                   hal/user_entry.S: the site
+    bits 7 and 20 report them).                   hal/uaccess_site.S: the sites
   REP MOVSB with rcx = 0 moves nothing; otherwise
     an iteration reads the byte at rsi, writes it
     at rdi, advances both and drops rcx, and a
@@ -620,56 +620,62 @@ establishes is taken as an axiom by everything that runs after it.
     every register 0 but rdi = arg), calls user_return_prepare and
     jumps to entry.S's intr_return_user. user_return_to(f) masks,
     makes f the stack pointer and does the same: how exec and init's
-    first thread enter ring 3 from C. uaccess_copy_in_raw(dst, src,
-    n) and uaccess_copy_out_raw(dst, src, n) are one REP MOVSB each
-    with rcx = n, between STAC and CLAC when smap_enabled; each
-    instruction's address and the address after it are an entry of
-    the .uaccess_fixup section, gathered by kernel.ld between
-    uaccess_fixup_start and uaccess_fixup_end: the two user-access
-    sites (root INVARIANTS.md). A fault in one leaves rip at the
-    instruction and rcx the bytes not copied (REP MOVSB resumes per
-    iteration), so the landing returns rcx; the handler's path back
-    is iretq, which restores RFLAGS.AC as it was at the site, and the
-    landing executes CLAC. Only hal/user.c calls the raw copies.
-    Proved of the two routines as a machine (hal/uaccess.lean,
-    2026-11-11: the sixteen instructions, the table's two entries,
-    the trap, a user-half access free to fault at every byte): called
-    with one side inside the user half and the other a mapped kernel
-    buffer, a copy never panics, reads only inside its source range
-    and writes only inside its destination range, changes no other
-    byte (copy_safe); returns in rax the count not copied with the
-    bytes before it moved and AC clear, 0 with no fault or not 0
-    with exactly one, landed, on a user address at the first byte
-    not copied (copy_returns); and ends within n + COPY_STEPS steps,
-    the fault not retried (copy_bounded). Unchecked, the same
-    routine reads a mapped kernel byte as user data, or panics on an
-    address between the halves (unchecked_reads_kernel,
-    unchecked_panics). The table, proved complete over the list of
-    sites (hal/uaccess_table.lean, 2026-11-11, `image_complete`):
-    its first column is exactly the pcs of the instructions that
-    address memory through a pointer register, in order, and each
-    landing is the instruction after its site. Hence, of any image
-    with a complete table: a step that reads or writes through a
-    pointer is at a listed site (touch_is_site); a page fault on a
-    user address at a site continues at that site's own landing
-    (Complete.lands), which is how the copy theorems' premise holds
-    (Complete.routine, image_routines); and nothing else is landed,
-    a fault of another kind, on a kernel address or at any other
-    instruction being a panic (Complete.only, trap_fatal,
-    fault_at_site). Still read: that the model's sixteen
-    instructions and two entries are this file's text (the listing
-    in uaccess.lean beside the assembly; a site added here without
-    its entry is caught only once the routines are printed from the
-    model, which is owed), that kernel.ld gathers .uaccess_fixup
-    whole and alone, that entry.S and trap.c are the model's trap (a
-    page fault at CPL 0 to uaccess_fixup, registers and RFLAGS back
-    by iretq, any other exception a panic), the hardware facts
-    above, that the cmpb of smap_enabled and the ret do not fault,
-    and that no instruction outside these two routines addresses
-    user memory (every other kernel access to it is a call of
-    uaccess_copy_in or uaccess_copy_out). syscall/dispatch_copy.lean
-    joins these theorems to the dispatcher's: at each of its sites
-    any copy inside the checked range has them (copies_stay).
+    first thread enter ring 3 from C.
+  hal/uaccess_site.S. Not trusted text: emitted from hal/uaccess.lean
+    by uaccess_gen.lean, and held to the model by hal/Makefile's
+    check on every build (2026-11-11; until then these routines were
+    hand-written in user_entry.S and the model read beside them).
+    uaccess_copy_in_raw(dst, src, n) and uaccess_copy_out_raw(dst,
+    src, n) are one REP MOVSB each with rcx = n, between STAC and
+    CLAC when smap_enabled; each instruction's address and the
+    address after it are an entry of the .uaccess_fixup section,
+    gathered by kernel.ld between uaccess_fixup_start and
+    uaccess_fixup_end: the two user-access sites (root
+    INVARIANTS.md). A fault in one leaves rip at the instruction and
+    rcx the bytes not copied (REP MOVSB resumes per iteration), so
+    the landing returns rcx; the handler's path back is iretq, which
+    restores RFLAGS.AC as it was at the site, and the landing
+    executes CLAC. Only hal/user.c calls the raw copies.
+    Proved of the two routines as a machine (hal/uaccess.lean: the
+    sixteen instructions, the table's two entries, the trap, a
+    user-half access free to fault at every byte): called with one
+    side inside the user half and the other a mapped kernel buffer,
+    a copy never panics, reads only inside its source range and
+    writes only inside its destination range, changes no other byte
+    (copy_safe); returns in rax the count not copied with the bytes
+    before it moved and AC clear, 0 with no fault or not 0 with
+    exactly one, landed, on a user address at the first byte not
+    copied (copy_returns); and ends within n + COPY_STEPS steps, the
+    fault not retried (copy_bounded). Unchecked, the same routine
+    reads a mapped kernel byte as user data, or panics on an address
+    between the halves (unchecked_reads_kernel, unchecked_panics).
+    The table, proved complete over the list of sites
+    (hal/uaccess_table.lean, `image_complete`): its first column is
+    exactly the pcs of the instructions that address memory through
+    a pointer register, in order, and each landing is the
+    instruction after its site. Hence, of any image with a complete
+    table: a step that reads or writes through a pointer is at a
+    listed site (touch_is_site); a page fault on a user address at a
+    site continues at that site's own landing (Complete.lands),
+    which is how the copy theorems' premise holds (Complete.routine,
+    image_routines); and nothing else is landed, a fault of another
+    kind, on a kernel address or at any other instruction being a
+    panic (Complete.only, trap_fatal, fault_at_site). The generator
+    imports both files, so a site without its entry, or a failed
+    theorem, means no assembly. The axioms left, each read: the
+    printer's text for an instruction is that instruction
+    (uaccess_gen.lean, `Instr.asm`, seven mnemonics, and its
+    labels) and the assembler encodes it; kernel.ld gathers
+    .uaccess_fixup whole and no other file adds to it; entry.S and
+    trap.c are the model's trap (a page fault at CPL 0 to
+    uaccess_fixup, registers and RFLAGS back by iretq, any other
+    exception a panic); the hardware facts above; the cmpb of
+    smap_enabled and the ret do not fault; and no instruction
+    outside these two routines addresses user memory (every other
+    kernel access to it is a call of uaccess_copy_in or
+    uaccess_copy_out). syscall/dispatch_copy.lean joins these
+    theorems to the dispatcher's: at each of its sites any copy
+    inside the checked range has them (copies_stay).
   hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
     EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
     CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =

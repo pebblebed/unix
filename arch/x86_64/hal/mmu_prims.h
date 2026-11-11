@@ -18,7 +18,7 @@
  *                     make a ring-0 fetch from, or access to, a
  *                     user-accessible page a fault (SMAP: unless
  *                     RFLAGS.AC is set, which the copy primitive
- *                     does around its one site; hal/user_entry.S)
+ *                     does around each site; hal/uaccess_site.S)
  *
  * This file is the whole trust boundary of the module for the TLB;
  * nothing else in the tree names these instructions. */

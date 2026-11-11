@@ -2,7 +2,8 @@
 /* User mode on x86_64: the crossings between ring 3 and the kernel
  * (syscall/sysret and the interrupt return, hal/user_entry.S), what
  * the kernel does before it returns to ring 3 (user_return_prepare),
- * the copy primitive with its fix-up table, and the two system-call
+ * the copy primitive with its fix-up table (the sites and the table
+ * are hal/uaccess_site.S, emitted from hal/uaccess.lean), and the two system-call
  * primitives the proved dispatcher calls (syscall/dispatch_prims.h).
  * Trusted; axioms in arch/x86_64/INVARIANTS.md ("hal/user_entry.S",
  * "hal/user.c"); the contract is arch/INVARIANTS.md, "User memory
@@ -63,7 +64,7 @@ struct trap_frame *user_frame(struct thread *t);
 void syscall_glue(struct trap_frame *f);
 
 /* Copy n bytes from the user range src to the kernel buffer dst
- * through one user-access site (hal/user_entry.S). Returns the bytes
+ * through one user-access site (hal/uaccess_site.S). Returns the bytes
  * not copied: 0, or the count left when the site faulted. The caller
  * has checked the range is inside the user half (the dispatcher's
  * proof); thread context, no core lock held, so the fault is the

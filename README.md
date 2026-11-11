@@ -126,20 +126,23 @@ Map of the source tree:
                          before the fix reaching the bug
           signal.c       the signal frame on a user stack, Linux's
                          layout, and the frame rewrites in and out
-          user_entry.S   syscall/sysret, the first entry into ring 3,
-                         the copy primitive and its fix-up site
+          user_entry.S   syscall/sysret, the first entry into ring 3
           uaccess.lean   the two raw copies, the fault and the fix-up
-                         as a machine (proof-only): a copy of a
-                         checked range never panics, stays in the
-                         range, returns the residue, in bounded steps
+                         as a machine: a copy of a checked range
+                         never panics, stays in the range, returns
+                         the residue, in bounded steps
           uaccess_table.lean the fix-up table complete over the list
-                         of sites (proof-only): every instruction that
-                         touches memory through a pointer is listed,
-                         a site's landing is its own, nothing else
-                         is landed
+                         of sites: every instruction that touches
+                         memory through a pointer is listed, a site's
+                         landing is its own, nothing else is landed
+          uaccess_site.S generated from uaccess.lean by
+                         uaccess_gen.lean; do not edit: the copy
+                         primitive's two user-access sites and their
+                         fix-up table
           user.c         the return to ring 3 (rsp0, the lazy space
-                         install), the fix-up, the kill, write's and
-                         exit's primitives; user.h, asm_offsets.h
+                         install), the fix-up's walk, the kill,
+                         write's and exit's primitives; user.h,
+                         asm_offsets.h
           apic.c         x2APIC: timer, EOI, the IPI vectors
           mmu.c          the kernel page tables and the HAL's TLB
                          primitives (tlb.lean's join, load, ack and

@@ -89,7 +89,7 @@ void mmu_user_walk(pte_t *root, void (*fn)(uintptr_t va, pte_t entry, void *arg)
 /* Whether CR4.SMEP and CR4.SMAP are on (every CPU alike; set by the
  * boot CPU's mmu_init_boot and confirmed by each mmu_init_cpu). With
  * SMAP on, ring 0 reaches a user-accessible page only between stac
- * and clac: the copy primitive's one site (hal/user_entry.S), and the
+ * and clac: the copy primitive's sites (hal/uaccess_site.S), and the
  * entry code clears AC on every entry from ring 3 (hal/entry.S). A
  * byte, since the assembly reads it. */
 extern uint8_t smap_enabled, smep_enabled;

@@ -36,6 +36,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/fpu.o \
         arch/$(ARCH)/hal/signal.o \
         arch/$(ARCH)/hal/user_entry.o \
+        arch/$(ARCH)/hal/uaccess_site.o \
         concurrency/corelock.o \
         concurrency/adaptive.o \
         concurrency/turnstile.o \
@@ -95,9 +96,10 @@ build/kernel.elf: $(OBJS) $(LDSCRIPT)
 build/kernel.bin: build/kernel.elf
 	$(OBJCOPY) -O binary $< $@
 
-# Generated C: prove, emit, and check before compiling.
-arch/$(ARCH)/hal/intr.c: FORCE
-	$(MAKE) -C arch/$(ARCH)/hal intr.c check
+# Generated C (and the user-access sites' assembly): prove, emit, and
+# check before compiling.
+arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/uaccess_site.S: FORCE
+	$(MAKE) -C arch/$(ARCH)/hal intr.c uaccess_site.S check
 
 concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/xcall.c: FORCE
 	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c xcall.c check

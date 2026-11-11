@@ -5,9 +5,11 @@ import arch.x86_64.hal.uaccess
 # arch/x86_64/hal/uaccess_table.lean
 
 The fix-up table is complete: a theorem over the list of sites.
-Proof-only. hal/uaccess.lean proves a copy safe given that its
-routine's site is landed (`Routine.fix`); this file says where that
-comes from, of any image, and checks it of `image`.
+uaccess_gen.lean imports this file, so hal/uaccess_site.S is printed
+only from an image whose table is complete. hal/uaccess.lean proves
+a copy safe given that its routine's site is landed (`Routine.fix`);
+this file says where that comes from, of any image, and checks it
+of `image`.
 
 ## The statement
 
@@ -42,8 +44,9 @@ read against the code:
   on the kernel half fatal everywhere).
 * `fault_at_site`: so a step that landed a fault was at a site, on
   a user address, and went to `pc + 1`.
-* `image_complete`: hal/user_entry.S's table, as `image` has it, is
-  complete; `image_sites`: its sites are the two raw copies';
+* `image_complete`: the table of `image`, which is the table
+  hal/uaccess_site.S carries, is complete; `image_sites`: its sites
+  are the two raw copies';
   `Complete.routine`: the eight instructions of a raw copy in a
   complete image are a `Routine`, which is how `routine_in` and
   `routine_out` hold of any complete image with that code, not of
@@ -51,20 +54,20 @@ read against the code:
 
 ## What is read, not proved
 
-That the assembly is the model's program: `image.code` is the text
-of hal/user_entry.S's two routines, instruction for instruction
-(uaccess.lean's listing), and `image.table` the two `.quad` pairs of
-its `.uaccess_fixup` section, which boot/kernel.ld gathers whole and
-alone between `uaccess_fixup_start` and `uaccess_fixup_end`, and
-which `uaccess_fixup` (hal/user.c) walks as `fixup` does. That no
+The assembly is the model's program by construction: `image` is
+what uaccess_gen.lean prints, code and table, and `make check` holds
+the checked-in file to it. Read: the printer's seven mnemonics and
+its labels; that boot/kernel.ld gathers `.uaccess_fixup` whole and
+alone between `uaccess_fixup_start` and `uaccess_fixup_end` and no
+other file adds to the section; and that `uaccess_fixup`
+(hal/user.c) walks it as `fixup` does. That no
 instruction elsewhere in the kernel addresses user memory: the
 theorem is of this machine's instructions, and the kernel's other
 code reaches user memory only by calling `uaccess_copy_in` and
 `uaccess_copy_out` (the dispatcher's `calls_eq` and `prims_eq`,
 syscall/dispatch.lean, for the emitted callers; inspection for the
-trusted ones). A site added to the assembly without its table entry
-is caught here only once `image` is the assembly's text by
-construction, a printer for the two routines, which is owed.
+trusted ones). A site added to `image` without its table entry
+fails `image_complete`, and with it the generator's build.
 -/
 
 set_option warningAsError true
@@ -200,10 +203,10 @@ theorem fault_at_site {E : Env} {I : Image} {m m' : Machine} (C : Complete I)
 
 /-! ## The image's table -/
 
-/-- The sites of hal/user_entry.S: the two raw copies' REP MOVSBs. -/
+/-- The sites of the image: the two raw copies' REP MOVSBs. -/
 theorem image_sites : sitesOf image.code = [copyIn + 3, copyOut + 3] := by decide
 
-/-- hal/user_entry.S's `.uaccess_fixup` is complete. -/
+/-- The image's `.uaccess_fixup` is complete. -/
 theorem image_complete : Complete image where
   sites := by decide
   own := by decide

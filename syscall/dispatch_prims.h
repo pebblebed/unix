@@ -2,7 +2,7 @@
 /* The trusted primitives of the emitted syscall/dispatch.c
  * (syscall/dispatch.lean names each by the text of its call). Those
  * that touch user memory do so through the HAL's user-access sites
- * (arch/x86_64/hal/user.c, user_entry.S), each under the precondition
+ * (arch/x86_64/hal/user.c, uaccess_site.S), each under the precondition
  * the dispatcher proves at its call (dispatch.lean, sites_checked):
  * the range is inside the user half and bounded. Each returns the
  * bytes it could not copy, 0 when the range was mapped and
