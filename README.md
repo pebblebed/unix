@@ -733,6 +733,27 @@ Map of the source tree:
                          prints fscontext.c
       fscontext.c        generated; fscontext_alloc.c makes and
                          frees a context, trusted
+      vcount.lean        a vnode's count as one theorem (proof-only):
+                         every CPU runs a round of vnode.lean's test
+                         or of fscontext.lean's, the hand passing
+                         between them, and each module's invariant is
+                         stated of its view of the joined state;
+                         vcount_model.lean an instruction at another
+                         address and under a view of one word,
+                         vnode_gauge.lean and fscontext_gauge.lean
+                         what each invariant does not read (the
+                         count; the locals a count was loaded into),
+                         vcount_step.lean the step theorem (a joined
+                         step is a step of one module's program on
+                         its view), vcount_inv.lean the theorems
+                         (vnode_count: the filesystems' own, the
+                         contexts' words, the files', the mounts',
+                         what the CPUs hold; freed_unnamed,
+                         named_live, held_live), vcount_c.lean the
+                         same of the program with the lock's real
+                         bodies and vnode.c's own vnode_put;
+                         vcount_sim.py checks the joined invariant on
+                         executions
       rw.lean            the copies between user memory and a file:
                          one chunk loop for read, getdents64 and
                          write, proved inside the dispatcher's range

@@ -151,7 +151,12 @@ What builds what
                                 fscontext_w1..2, fscontext_inv and the
                                 proof-only fscontext_tso), and
                                 vnode.lean (with vnode_step,
-                                vnode_w1..5 and vnode_inv),
+                                vnode_w1..5 and vnode_inv), and the
+                                proof-only join of the two counts
+                                (vcount with vcount_model,
+                                vnode_gauge, fscontext_gauge,
+                                vcount_step, vcount_inv and vcount_c,
+                                named in vnode's lake build line),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c and vnode.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
@@ -333,6 +338,17 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        store-free)
     files/vnode_inv            ~20   (the theorems; who writes a word,
                                        a table by decide +kernel)
+    files/vcount               ~20   (608 instructions; that the two
+                                       modules' rounds are in it, moved,
+                                       and every instruction of a kind
+                                       with a case: two decide +kernel)
+    files/vcount_step, _inv,
+      vnode_gauge, vcount_model  <5 each (no pc is visited: a joined step
+                                       is one of four generic cases and
+                                       eight instruction shapes)
+    files/fscontext_gauge      ~12   (one simp_all over LocOK)
+    files/vcount_c             ~60   (the simOK check over 864
+                                       instructions, in nine kernel chunks)
     scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
                                        every pc by its kind's macro;
                                        3.8 GB peak)
@@ -420,7 +436,7 @@ The shape of a proved module
 
 Two kinds exist (and, for code an interrupt can interleave with on
 its own CPU, recipe 12; for sequential code under one lock, recipe
-13).
+13; for two proved modules that share a word, recipe 14).
 
 Single-CPU, own machine: arch/x86_64/hal/intr.lean. A small machine
 (the interrupt flag, pending, the STI shadow), a bool-only language,
@@ -649,6 +665,48 @@ and scheduler/runqueue.lean. The recipe:
    `set_option maxRecDepth 20000`, and fails outright on a pair's
    projections left under many disjunctions, which is the same
    limit.
+
+14. Two proved modules that share a word (files/vcount.lean and
+   vcount_step.lean are the worked example: a reference count two
+   modules each proved a share of, each calling the other's share
+   "references kept elsewhere"). Do not merge the programs and prove
+   six hundred pcs again. Write the joined test as a choice between
+   the two tests' own rounds (`bodyOf`), so each module's
+   instructions are in the joined program at a constant offset, and
+   check that by `decide` (`vAligned`). Give each module a view of a
+   joined state: a CPU inside the other's round is parked at the
+   loop's top holding what it holds for this module, and the shared
+   word is seen with the other's share where this module's equation
+   has room for it (`over`: added to vnode's `ext`; taken out of the
+   count for fscontext, which has no such word). The joined invariant
+   is the two invariants of the two views. A joined step by a CPU
+   inside one round is then that module's own step on its view
+   (`exec_shift`, `exec_over`: the instruction is the same one and
+   does not touch the word the view changes) and leaves the other
+   view as it was, because the instruction writes none of the other
+   module's words or kept locals, which is a `decide` over the
+   program (`vOK`, `fOK`). What is left is by instruction shape, not
+   by pc: the few instructions that read or write the viewed word
+   load values that differ between the state and the view, so prove
+   that the module's invariant does not read those locals but through
+   a predicate (`Eqv`: "the exchange succeeded", "it was not zero"),
+   pick the view's locals so the instruction takes the same branch,
+   and carry the invariant back (`regauge`: same up to `Eqv`, the
+   module's own words equal, the equation holding); and a CPU moving
+   between rounds changes its hand's side, which is a lemma about a
+   CPU at the loop's top (`park`). Each module needs a small file of
+   what its invariant does not read (`*_gauge.lean`); the invariant
+   must mention the shared word in its equation only, which is worth
+   arranging when the module is written. Check the views on
+   executions first (files/vcount_sim.py runs both modules' clauses,
+   read from their Lean text, through the views). Traps: a body
+   inlined with the lock's real bodies may share a local's name with
+   the other module (adaptive_release's `w` and `m`): the model has
+   one namespace per CPU where C has scopes, so rename the callee's
+   (`rnS`) and say so; `rfl` and `decide` on membership in a kept set
+   of forty names time out in `whnf`, `by simp [rmap]` does not; and
+   `congr 1` on a sum of counts unfolds the roles looking for a match,
+   so state the one equation and `rw` it.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

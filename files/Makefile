@@ -8,7 +8,11 @@
 # fscontext_step.lean, fscontext_w1..2.lean, fscontext_inv.lean and
 # fscontext_tso.lean -> fscontext.c), and the references to vnodes
 # and to open files (vnode.lean with vnode_step.lean, vnode_w1..5.lean
-# and vnode_inv.lean -> vnode.c). vfs.c, fd_alloc.c,
+# and vnode_inv.lean -> vnode.c). The two modules' shares of a vnode's
+# count joined (vcount.lean with vcount_model.lean, vnode_gauge.lean,
+# fscontext_gauge.lean, vcount_step.lean, vcount_inv.lean and
+# vcount_c.lean) are proof only, named in vnode's lake build line.
+# vfs.c, fd_alloc.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
 ROOT := ..
@@ -36,6 +40,9 @@ FSLEAN := fscontext.lean fscontext_step.lean fscontext_w1.lean fscontext_w2.lean
 VNLEAN := vnode.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean vnode_w4.lean \
           vnode_w5.lean vnode_inv.lean vnode_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean
 
+VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vcount_step.lean \
+          vcount_inv.lean vcount_c.lean $(ROOT)/model/Sim.lean
+
 all: rw.o mem.o fd.o fscontext.o vnode.o
 
 $(RWGEN): rw.lean rw_gen.lean $(MODEL)
@@ -62,8 +69,8 @@ $(FSGEN): $(FSLEAN) $(MODEL)
 fscontext.c: $(FSGEN)
 	$(FSGEN) > $@.tmp && mv $@.tmp $@
 
-$(VNGEN): $(VNLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build vnode_gen
+$(VNGEN): $(VNLEAN) $(VCLEAN) $(FSLEAN) $(MODEL)
+	cd $(ROOT) && $(LAKE) build vnode_gen files.vcount_c
 
 vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@
