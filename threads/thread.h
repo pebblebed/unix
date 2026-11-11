@@ -34,6 +34,11 @@ struct proc;
 struct exec_buf;
 #define THREAD_NONE ((struct thread *)0)
 
+/* Priority levels, as the lending counts see them: scheduler/ccb.h's
+ * NPRIO, which this header cannot include (concurrency/lend.h checks
+ * that the two agree). */
+#define LEND_LEVELS 4
+
 struct thread {
     /* Line 0: remotely written. */
     /* Guard: the CAS discipline in thread.c. Only thread_claim and
@@ -54,8 +59,8 @@ struct thread {
      * is a higher priority. What the run queue is entered by
      * (sched_enqueue_home); nothing else compares priorities. Equal to
      * prio until lending writes it. Guard: written at creation by the
-     * creator; then, when lending arrives, under this thread's
-     * lending lock (PLAN.md, "Lending"). */
+     * creator; who writes it after, from the lending counts below, is
+     * settled with the requeue (PLAN.md, "Lending", (d)). */
     uint64_t epri;
     /* Guard: the chain lock of the turnstile the thread is enrolled
      * on; concurrency/turnstile.h. */
@@ -64,6 +69,13 @@ struct thread {
      * Guard: the thread while running; the chain lock while it is
      * enrolled, when a waker hands it one. */
     struct turnstile *ts;
+    /* The lending record (concurrency/lend.h): lent[p] counts the
+     * turnstiles that began to lend this thread level p, back[p]
+     * those that stopped; the thread is lent p while they differ.
+     * Guard: none is needed. Each is written only by an atomic add
+     * of one, under the chain lock of the turnstile that lends. */
+    uint64_t lent[LEND_LEVELS];
+    uint64_t back[LEND_LEVELS];
 
     /* Line 1: written only by the CPU that owns the thread. */
     _Alignas(128) uint64_t rsp;          /* saved stack pointer when not running */

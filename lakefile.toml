@@ -7,7 +7,7 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "vm", "arch", "concurrency"]
+defaultTargets = ["intr_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "vm", "arch", "concurrency"]
 
 [[lean_lib]]
 name = "arch"
@@ -27,7 +27,7 @@ roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "
 [[lean_lib]]
 name = "concurrency"
 srcDir = "."
-roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.adaptive_progress", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_tso", "concurrency.xcall_gen"]
+roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.adaptive_progress", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.lend", "concurrency.lend_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_tso", "concurrency.xcall_gen"]
 
 [[lean_lib]]
 name = "memory_management"
@@ -98,6 +98,11 @@ root = "concurrency.adaptive_gen"
 name = "turnstile_gen"
 srcDir = "."
 root = "concurrency.turnstile_gen"
+
+[[lean_exe]]
+name = "lend_gen"
+srcDir = "."
+root = "concurrency.lend_gen"
 
 [[lean_exe]]
 name = "xcall_gen"

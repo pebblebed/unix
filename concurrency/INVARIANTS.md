@@ -118,6 +118,40 @@ path's store window (pcs 21 to 35) and the wake path's (52 to 64)
 has nothing buffered. The theorems say nothing of what a reader sees in
 `T.g` of a word inside a window; none outside the section reads one.
 
+Lending record: what a thread has been lent, counted (PLAN.md,
+"Lending", (a)). A turnstile names its inheritor and the level it
+lends, under its chain lock, which the callers hold. A thread
+carries two words for each priority level: how many times a
+turnstile began to lend it that level, and how many times one
+stopped. Each only grows, by one atomic add, so turnstiles on
+different chains move one thread's counts with no lock between
+them; the thread is lent a level while the two differ. (One count
+moved up and down is what was decided; the pair is that count in a
+language with an atomic add and no atomic subtract.)
+lend_inherit(ts, t, p) has `ts` lend level p to t: counted, then
+recorded, if it lent to nobody; raised, the new level counted before
+the old is given back, if it lent to t at a lower one; refused if it
+lends to another thread. lend_waive(ts) clears the inheritor and
+then gives the level back. Proved in concurrency/lend.lean, emitted
+as lend.c, under SC and (every write being a read-modify-write)
+under x86-TSO: a thread's count at a level is the turnstiles whose
+words say they lend it that level, and those whose count is ahead of
+their words for an instruction or two (lent_counts); so a turnstile
+whose words say it lends is counted at every instant (lent_covers:
+never less than is lent), and a count that stands has a turnstile
+behind it (lent_attained). The effective priority read off one
+memory, the highest level below the base whose count stands or else
+the base, is therefore at least every level lent and at least the
+base (epri_covers), and is the base or a level some turnstile is
+behind (epri_attained). Assumed of the callers, none of which exists
+yet: operations on one turnstile are serialised by its chain lock,
+the inheritor is a thread whose record is not recycled while a
+turnstile lends to it, and a level is below NPRIO. Not proved here:
+what a scan of the counts returns while they move, which is its
+caller's (the requeue); that a level is a sleeper's effective
+priority; and the walk through a holder that is itself asleep
+("Priority is lent").
+
 Adaptive lock: a mutual-exclusion lock whose holder is preemptible. A
 thread that finds it held spins while the holder is running on some
 CPU, and blocks otherwise. Blocking lends the waiter's effective
@@ -337,10 +371,15 @@ the oldest at that level. Time spent running above base priority is
 charged to the thread's own share for the scheduler's fairness
 guarantee. Lending bounds how long a holder is kept off a CPU by
 threads of lower priority than one that waits for its lock; it does
-not bound how often a waiter is overtaken (above). Decided and not
-yet built (PLAN.md, "Lending", after the Solaris turnstile): the
+not bound how often a waiter is overtaken (above). Decided and
+built in part (PLAN.md, "Lending", after the Solaris turnstile): the
 scheduler's run queue is entered by the effective priority
-(threads/thread.h, epri), which today is always the base.
+(threads/thread.h, epri), and the record of what is lent is proved
+and emitted ("Lending record", above), but nothing calls it, so the
+effective priority is today always the base and this guarantee is
+not yet kept. Owed: the turnstile's queue by level, the blocker's
+walk, the calls from the adaptive lock's block and release, and the
+scan and requeue of a thread whose level changes.
 
 Release wakes one. Releasing a contended adaptive lock clears
 ownership and makes runnable one waiter, which then contends again:

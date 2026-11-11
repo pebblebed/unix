@@ -255,9 +255,11 @@ first):
 B1, the adaptive lock's bound on good picks (in), then the FIFO (in,
 of the turnstile's program; its composition with the lock owed), lock
 progress (in: a wanted lock is taken within a bound, and barging
-starves) and lending (proposed among the decisions, "Lending", and
-stopped there for the owner's word; new modules beside
-concurrency/adaptive_live);
+starves) and lending (decided, "Lending"; in: the run queue entered
+by effective priority, LOCKORDER's ranks corrected, and the record,
+concurrency/lend.lean, emitted as lend.c and not yet called; next
+the edit to adaptive.lean's test, then the turnstile's queue by
+level, the walk and the requeue);
 M2, the wake list under x86-TSO and with it the cross-call (in,
 both: the third bridge is model/Wait.lean, `wait_view`;
 scheduler/wakelist_tso.lean and concurrency/xcall_tso.lean have the
@@ -728,8 +730,17 @@ which it is not today (sched_enqueue is passed the base priority).
 The edit to adaptive.lean's test (point 5 below) waits until the
 first wave's other rows have landed, since every session pays its
 rebuild; the levelled turnstile, the record and its lock, and the
-scheduler's side come first. The proposal as written, for the
-record (row B1):
+scheduler's side come first. Built so far (row B1): the run queue
+is entered by t->epri; LOCKORDER's ranks agree with the nesting; the
+record of (a) is concurrency/lend.lean, where the count per level is
+two words that only grow, `lent` and `back`, since the model's
+language has an atomic add and no atomic subtract (`lent_covers`: a
+turnstile whose words say it lends is counted at every instant). A
+Solaris-style record with a per-thread lock was also proved before
+(a) was settled and is not in the tree. The effective priority is a
+function of the counts and the base (`best`); the scan that reads
+it while the counts move, and who stores it in t->epri, belong to
+(d)'s requeue. The proposal as written, for the record (row B1):
 nothing is implemented, and three of the choices below are not
 forced. What is forced, by decisions already made and by what is now
 proved. (1) Lending is not a remedy for barging. A woken thread

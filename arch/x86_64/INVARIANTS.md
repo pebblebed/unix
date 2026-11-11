@@ -541,6 +541,17 @@ establishes is taken as an axiom by everything that runs after it.
     IPIs to all-but-self start every other CPU the firmware left in
     wait-for-SIPI (Intel SDM vol. 3, MP initialization). Delays are
     in ticks of the boot CPU's timer.
+  The lending record's glue, around concurrency/lend.c (generated
+    from lend.lean): lend_prims.h's lend_changed, which does
+    nothing, as in the model; threads/thread_alloc.c, which zeroes
+    a thread's record and its turnstile at birth and at recycling,
+    the model's init (no inheritor, counts equal). The model's word
+    t * NPRIO + p of a count is the C's t->lent[p] or t->back[p]
+    (lend_gen.lean, perLevel), which is the same word for p below
+    NPRIO, as lend.h requires of a level. Nothing calls lend.c yet,
+    so the model's assumptions of its callers (the turnstile's
+    chain lock held; the inheritor a thread not recycled while
+    lent to) bind the first caller.
   The turnstile's glue, around concurrency/turnstile.c (generated
     from turnstile.lean, proved in turnstile_step.lean): turnstile_prims.h's
     sched_block (mask, schedule(SCHED_BLOCK), unmask) and

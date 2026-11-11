@@ -40,6 +40,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         concurrency/corelock.o \
         concurrency/adaptive.o \
         concurrency/turnstile.o \
+        concurrency/lend.o \
         concurrency/xcall.o \
         concurrency/xcall_handlers.o \
         threads/thread.o \
@@ -103,8 +104,8 @@ build/kernel.bin: build/kernel.elf
 arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/uaccess_site.S: FORCE
 	$(MAKE) -C arch/$(ARCH)/hal intr.c uaccess_site.S check
 
-concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/xcall.c: FORCE
-	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c xcall.c check
+concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: FORCE
+	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
 
 threads/thread.c threads/thread_life.c: FORCE
 	$(MAKE) -C threads thread.c thread_life.c check

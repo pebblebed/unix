@@ -199,6 +199,14 @@ Map of the source tree:
       turnstile_tso.lean the same under x86-TSO, by the footprint
                          form of DRF (a chain lock per chain)
       turnstile.c        generated; turnstile.h, turnstile_prims.h
+      lend.lean          the lending record: a turnstile's inheritor
+                         and level, and per thread and level two
+                         counts that only grow (lent, given back); a
+                         turnstile that lends is counted at every
+                         instant, under SC and x86-TSO; lend_gen.lean
+                         prints lend.c
+      lend.c             generated; lend.h, lend_prims.h. Not called
+                         yet
       xcall.lean         cross-calls: the per-CPU mailbox and the
                          counted wait; every counted mailbox runs the
                          handler once, the wait returns after the last

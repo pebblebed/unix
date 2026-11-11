@@ -65,7 +65,8 @@ What builds what
                                 adaptive_progress.lean, named in its
                                 lake build line),
                                 turnstile.lean (and the proof-only
-                                turnstile_fifo.lean, named likewise)
+                                turnstile_fifo.lean, named likewise),
+                                lend.lean
                                 and xcall.lean (with
                                 the proof-only xcall_irq.lean, which
                                 the generator imports, and
@@ -186,6 +187,9 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
                                        instruction, by the chain's
                                        uniqueness)
+    concurrency/lend             <10  (37 instructions; a count
+                                       equation over the CPUs, one
+                                       step lemma for every case)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~25   (the wake's pipeline: 69 of 77
                                        instructions by one macro)

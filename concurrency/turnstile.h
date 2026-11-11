@@ -18,6 +18,10 @@ struct turnstile {
     struct adaptive *sobj;      /* the lock this turnstile is active for; NULL inactive */
     struct thread *head, *tail; /* FIFO of blocked threads through t->tsnext */
     uint64_t waiters;           /* how many are on the FIFO */
+    /* The lending record (concurrency/lend.h). Guard: this
+     * turnstile's chain lock. */
+    struct thread *inheritor;   /* the thread this turnstile lends to; THREAD_NONE nobody */
+    uint64_t epri;              /* the level it lends; a lower number is higher */
 };
 
 #define TURNSTILE_NONE ((struct turnstile *)0)
