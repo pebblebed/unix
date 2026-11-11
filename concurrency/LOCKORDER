@@ -69,7 +69,7 @@ Classes, one per line:
                                             takes a sleepq lock, so
                                             time precedes scheduler;
                                             never taken by a stub
-  devices    0     core  CONSOLE_MAX  console  the console multiplexer,
+  devices    1     core  CONSOLE_MAX  console  the console multiplexer,
                                             held for the whole of one
                                             printk so lines from
                                             different CPUs do not
@@ -82,7 +82,7 @@ SECTION_MAX = 26 + 10 * NPRIO model steps, proved in runqueue.lean
 (section_bounded); CORE_MAX must be at least that, in instructions,
 once bound in arch/x86_64/INVARIANTS.md.
 
-  devices    1     adaptive TTY_MAX   tty   one terminal's input queue,
+  devices    0     adaptive TTY_MAX   tty   one terminal's input queue,
                                             lines and settings
                                             (devices/tty/tty.c; its
                                             foreground group and
@@ -196,12 +196,12 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             making a stack takes kva,
                                             kvaregion and frame before
                                             it, never under it
-  memory_management 0 adaptive FRAME_MAX frame  the frame allocator's free
+  memory_management 1 adaptive FRAME_MAX frame  the frame allocator's free
                                             list and count
                                             (memory_management/page_alloc/
                                             frame.lean); nothing taken
                                             under it
-  memory_management 1 adaptive SLAB_MAX slab  the slab's class lists
+  memory_management 0 adaptive SLAB_MAX slab  the slab's class lists
                                             (slab_alloc/slab.c); takes
                                             frame under it to grow
   threads    0     core  TCACHE_MAX   tcache  the thread cache's free
@@ -215,6 +215,17 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             spin, nothing taken under
                                             it; the first adaptive
                                             instance
+
+Ranks say which of two locks of one layer is taken first: the lower.
+Audited against each row's own text and the callers on 2026-11-11.
+Two rows contradicted the rule and were renumbered: slab takes frame
+under it to grow (slab_alloc/slab.c) and frame takes nothing, so
+slab is 0 and frame 1, which were 1 and 0; tty takes console under
+it for the echo (devices/tty/tty.c) and console takes nothing, so
+tty is 0 and console 1, which were 1 and 0. No pair nests both ways.
+kva and space share rank 0 and never nest: neither's code names the
+other's lock. The rows are in the order they were written, not in
+rank order.
 
 kind is core or adaptive. bound is the class's section bound, a
 symbolic constant; for core classes it is at most CORE_MAX. An
