@@ -289,6 +289,23 @@ theorem fifos {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) :
   · exact ⟨c, e, hl, Or.inl hr⟩
   · exact ⟨c, e, hl, Or.inr ⟨hr, hL.memB l τ hm c e hr⟩⟩
 
+/-- A thread a waker has popped (pcs 52 to 64, `popping`) is on no
+lock's FIFO, whatever list the reader walks from a lock's head. -/
+theorem pop_unlisted {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
+    (hc : popping (s.cpu c)) (l : Nat) {X : List Nat}
+    (hX : Chain (Nxt s.g) (s.g "head" (s.g "lts" l)) X) : (s.cpu c).l "t" ∉ X := by
+  obtain ⟨L, hL⟩ := (inv_reach hn h).lists
+  have e : X = L l :=
+    Chain.unique (R := Nxt s.g) (fun _ _ _ h1 h2 => Nxt_functional h1 h2) hX (hL.chain l)
+  rw [e]; exact hL.popNot c hc l
+
+/-- Two wakers never hold the same popped thread. -/
+theorem pop_exclusive {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c c' : Fin n)
+    (hc : popping (s.cpu c)) (hc' : popping (s.cpu c'))
+    (ht : (s.cpu c).l "t" = (s.cpu c').l "t") : c = c' := by
+  obtain ⟨L, hL⟩ := (inv_reach hn h).lists
+  exact hL.popU c c' hc hc' ht
+
 /-- Turnstile ownership is one to one among live threads, except for
 the one instruction of the swap; a thread's turnstile is always some
 live thread's. -/
@@ -323,5 +340,10 @@ theorem active_named {s : Sys n} (hn : n ≤ NTHREADS) (h : Reach prog (init n) 
 
 /-- info: 'Concurrency.Turnstile.active_named' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms active_named
+
+/-- info: 'Concurrency.Turnstile.pop_unlisted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms pop_unlisted
+/-- info: 'Concurrency.Turnstile.pop_exclusive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms pop_exclusive
 
 end Concurrency.Turnstile
