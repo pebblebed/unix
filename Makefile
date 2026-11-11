@@ -73,6 +73,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/sys.o \
         proc/signal.o \
         files/vfs.o \
+        files/vnode.o \
         files/fd.o \
         files/fd_alloc.o \
         files/fscontext.o \
@@ -122,8 +123,8 @@ vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
 syscall/dispatch.c: FORCE
 	$(MAKE) -C syscall dispatch.c check
 
-files/rw.c files/mem.c files/fd.c files/fscontext.c: FORCE
-	$(MAKE) -C files rw.c mem.c fd.c fscontext.c check
+files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c: FORCE
+	$(MAKE) -C files rw.c mem.c fd.c fscontext.c vnode.c check
 
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/

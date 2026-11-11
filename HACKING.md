@@ -119,9 +119,11 @@ What builds what
                                 the proof-only fd_tso.lean, and
                                 fscontext.lean (with fscontext_step,
                                 fscontext_w1..2, fscontext_inv and the
-                                proof-only fscontext_tso),
-                                emits+checks rw.c, mem.c, fd.c and
-                                fscontext.c;
+                                proof-only fscontext_tso), and
+                                vnode.lean (with vnode_step,
+                                vnode_w1..3 and vnode_inv),
+                                emits+checks rw.c, mem.c, fd.c,
+                                fscontext.c and vnode.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
@@ -232,6 +234,13 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/fscontext_w1, w2     ~17 each (203 pcs in seven windows, by
                                        fd's macros ported)
     files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)
+    files/vnode_w1, w2, w3     ~40 each (231 pcs in eight windows, by
+                                       fscontext's macros ported; no
+                                       lock, so no refinement and no
+                                       _tso module: the program is
+                                       store-free)
+    files/vnode_inv             ~7   (the theorems; who writes a word,
+                                       a table by decide +kernel)
     scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
                                        every pc by its kind's macro;
                                        3.8 GB peak)
@@ -974,6 +983,14 @@ Lean
   scheduler/sleepq_sim.py is the sleep queue's;
   concurrency/xcall_sim.py is the cross-call's, and also runs the
   interrupt discipline with the push window masked and open.
+  files/vnode_sim.py transliterates nothing: it parses the program
+  literal, the role definitions and the fields of LocOK and GlobOK
+  out of the Lean file and translates them (the clauses are written
+  in a fragment a hundred lines of script can read), so the script
+  checks the text the proof is about; 231 pcs went through the step
+  theorem with two facts to add. A simulator finds a wrong clause
+  and never a missing one (a fact the next step needs and no clause
+  states): those the windows find.
 - A theorem about a wait is a theorem about nothing if the test
   never waits. adaptive.lean's test never blocks: a holder is always
   RUNNING, so the spin never gives up, and every reachable state is

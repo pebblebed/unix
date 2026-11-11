@@ -1,6 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The VFS core (files/vfs.h, files/INVARIANTS.md): the filesystem
- * registry and the mount table, vnode and file references, the
+ * registry and the mount table, the storage of files and mounts, the
  * operations of regular files and directories over a filesystem's
  * vnode_ops, the character-device table, path resolution, and the
  * chunk primitives behind the emitted copies (rw.c). Trusted C.
@@ -11,10 +11,18 @@
  * it (files/fd.c) and transiently by a caller inside an operation.
  * Both are moved by read-modify-writes and released at zero, by
  * whoever dropped the last one, with no lock held (root
- * INVARIANTS.md, "Memory safety"). A filesystem's vnodes live as
- * long as the filesystem's own structures say (the initramfs's for
- * the kernel's life: its release is a no-op), so the count's zero
- * is the filesystem's to act on.
+ * INVARIANTS.md, "Memory safety"). The moves are not here: vnode_get
+ * and vnode_put, file_get and file_put, the open's reference
+ * (file_open_vnode) and the mount's (mount_make, mount_root_get,
+ * mount_covered_get) are files/vnode.c, generated from
+ * files/vnode.lean with the proof that a vnode's count is its
+ * references; this file makes and frees the records (file_new,
+ * file_for_vnode, file_free, mount_alloc, mount_free, with the
+ * contracts files/vnode_prims.h states) and walks paths with the
+ * references it is handed. A filesystem's vnodes live as long as the
+ * filesystem's own structures say (the initramfs's for the kernel's
+ * life: its release is a no-op), so the count's zero is the
+ * filesystem's to act on.
  *
  * Locks. The mount table and the registry are written at boot, by
  * one CPU, before any thread opens a file, and read without a lock
@@ -27,6 +35,7 @@
 #include <stddef.h>
 #include "files/vfs.h"
 #include "files/rw_prims.h"
+#include "files/vnode_prims.h"
 #include "syscall/syscall.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -46,39 +55,13 @@ static const struct file_ops *cdevs[CDEV_MAJOR_MAX];
 
 static struct thread *me(void) { return this_ccb()->current; }
 
-/* --- References ----------------------------------------------------- */
+/* --- The storage of files (files/vnode_prims.h) ---------------------- */
 
-struct vnode *vnode_get(struct vnode *v)
-{
-    __atomic_fetch_add(&v->refs, 1, __ATOMIC_ACQ_REL);
-    return v;
-}
-
-void vnode_put(struct vnode *v)
-{
-    if (__atomic_fetch_sub(&v->refs, 1, __ATOMIC_ACQ_REL) != 1)
-        return;
-    if (v->ops->release != NULL)
-        v->ops->release(v);
-}
-
-struct file *file_get(struct file *f)
-{
-    __atomic_fetch_add(&f->refs, 1, __ATOMIC_ACQ_REL);
-    return f;
-}
-
-void file_put(struct file *f)
-{
-    if (__atomic_fetch_sub(&f->refs, 1, __ATOMIC_ACQ_REL) != 1)
-        return;
-    if (f->ops->release != NULL)
-        f->ops->release(f);
-    if (f->v != NULL)
-        vnode_put(f->v);
-    kfree(f);
-}
-
+/* A file no one else names: one reference, the caller's, no vnode.
+ * The count's store is an exchange and the last, so every word of
+ * the file is in memory when this returns, whatever the caller does
+ * next (files/vnode.lean's model of the allocator; a pipe's ends are
+ * installed under a descriptor table's lock). */
 struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv)
 {
     struct file *f = kmalloc(sizeof *f);
@@ -87,10 +70,15 @@ struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv)
     memset(f, 0, sizeof *f);
     f->ops = ops;
     f->flags = flags;
-    f->refs = 1;
     f->pos_lock = (struct adaptive)ADAPTIVE_INIT;
     f->priv = priv;
+    (void)__atomic_exchange_n(&f->refs, 1, __ATOMIC_SEQ_CST);
     return f;
+}
+
+void file_free(struct file *f)
+{
+    kfree(f);
 }
 
 /* --- Regular files and directories over the vnode's operations ------ */
@@ -215,7 +203,12 @@ void cdev_register(uint64_t major, const struct file_ops *ops)
 /* O_PATH: a handle on the vnode and nothing else. */
 static const struct file_ops path_ops = { 0 };
 
-uint64_t file_open_vnode(struct vnode *v, uint64_t flags, struct file **out)
+/* The file for an open of v: its operations by the vnode's type, a
+ * directory's and a regular file's forwarding to the vnode's, a
+ * device's from the cdev table. No reference to v is taken here:
+ * file_open_vnode (files/vnode.c) takes it, stores it and runs the
+ * file's open. */
+struct file *file_for_vnode(struct vnode *v, uint64_t flags, uint64_t *err)
 {
     const struct file_ops *ops;
     flags |= FILE_MODES(flags);
@@ -224,35 +217,32 @@ uint64_t file_open_vnode(struct vnode *v, uint64_t flags, struct file **out)
         flags &= ~(FILE_READ | FILE_WRITE);
         ops = &path_ops;
     } else if (S_ISDIR(v->mode)) {
-        if (writes)
-            return ERR(EISDIR);
+        if (writes) {
+            *err = ERR(EISDIR);
+            return NULL;
+        }
         ops = &dir_ops;
     } else if (S_ISREG(v->mode)) {
-        if (writes)
-            return ERR(EROFS);                       /* every filesystem is read-only (syscall/ABI.md) */
+        if (writes) {
+            *err = ERR(EROFS);                       /* every filesystem is read-only (syscall/ABI.md) */
+            return NULL;
+        }
         ops = &regfile_ops;
     } else if (S_ISCHR(v->mode)) {
         uint64_t major = vnode_major(v);
-        if (major >= CDEV_MAJOR_MAX || cdevs[major] == NULL)
-            return ERR(ENXIO);
+        if (major >= CDEV_MAJOR_MAX || cdevs[major] == NULL) {
+            *err = ERR(ENXIO);
+            return NULL;
+        }
         ops = cdevs[major];
         flags |= FILE_STREAM;
     } else {
-        return ERR(ENXIO);                           /* a link or a fifo: not openable here */
+        *err = ERR(ENXIO);                           /* a link or a fifo: not openable here */
+        return NULL;
     }
     struct file *f = file_new(ops, flags, NULL);
-    if (f == NULL)
-        return ERR(ENOMEM);
-    f->v = vnode_get(v);
-    if (f->ops->open != NULL) {
-        uint64_t r = f->ops->open(f);                /* a device may refuse, or pick its minor's ops */
-        if (IS_ERR(r)) {
-            file_put(f);
-            return r;
-        }
-    }
-    *out = f;
-    return 0;
+    *err = f != NULL ? 0 : ERR(ENOMEM);
+    return f;
 }
 
 /* --- Filesystems and mounts ----------------------------------------- */
@@ -271,6 +261,26 @@ static struct fs_type *fs_find(const char *name)
     return NULL;
 }
 
+/* A mount record for fs, its root and covered words NULL
+ * (files/vnode_prims.h); mount_make (files/vnode.c) fills them. */
+struct mount *mount_alloc(const struct fs_type *fs, uint64_t *err)
+{
+    struct mount *m = kmalloc(sizeof *m);
+    if (m == NULL) {
+        *err = ERR(ENOMEM);
+        return NULL;
+    }
+    memset(m, 0, sizeof *m);
+    m->fs = fs;
+    m->dev = next_dev++;
+    return m;
+}
+
+void mount_free(struct mount *m)
+{
+    kfree(m);
+}
+
 uint64_t vfs_mount(const char *fsname, const void *source, uint64_t source_len, struct vnode *at)
 {
     struct fs_type *fs = fs_find(fsname);
@@ -278,23 +288,11 @@ uint64_t vfs_mount(const char *fsname, const void *source, uint64_t source_len, 
         return ERR(ENODEV);
     if ((at == NULL) != (root_mount == NULL))
         return ERR(EINVAL);                          /* the first mount is the root; later ones cover a vnode */
-    struct mount *m = kmalloc(sizeof *m);
+    uint64_t r = 0;
+    struct mount *m = mount_make(fs, source, source_len, at, &r);
     if (m == NULL)
-        return ERR(ENOMEM);
-    memset(m, 0, sizeof *m);
-    m->fs = fs;
-    m->dev = next_dev++;
-    m->covered = at != NULL ? vnode_get(at) : NULL;
-    struct vnode *root = NULL;
-    uint64_t r = fs->ops->mount(m, source, source_len, &root);
-    if (IS_ERR(r)) {
-        if (m->covered != NULL)
-            vnode_put(m->covered);
-        kfree(m);
         return r;
-    }
-    m->root = root;                                  /* the mount's reference, the filesystem's gift */
-    m->next = mounts;
+    m->next = mounts;                                /* the record reaches its readers here, filled */
     mounts = m;
     if (root_mount == NULL)
         root_mount = m;
@@ -305,7 +303,7 @@ struct vnode *vfs_root(void)
 {
     if (root_mount == NULL)
         panic("vfs: nothing is mounted");
-    return vnode_get(root_mount->root);
+    return mount_root_get(root_mount);
 }
 
 /* The mount whose root covers v, if any. */
@@ -338,8 +336,10 @@ static uint64_t step(struct vnode *dir, const char *name, uint64_t len, struct v
             *out = dir;
             return 0;
         }
-        while (dir->mnt != NULL && dir == dir->mnt->root && dir->mnt->covered != NULL) {
-            struct vnode *c = vnode_get(dir->mnt->covered);
+        while (dir->mnt != NULL && dir == dir->mnt->root) {
+            struct vnode *c = mount_covered_get(dir->mnt);
+            if (c == NULL)
+                break;                               /* the root mount covers nothing */
             vnode_put(dir);
             dir = c;                                 /* up through the mount point */
         }
@@ -356,7 +356,7 @@ static uint64_t step(struct vnode *dir, const char *name, uint64_t len, struct v
     struct mount *m = mount_covering(v);
     if (m != NULL) {
         vnode_put(v);
-        v = vnode_get(m->root);
+        v = mount_root_get(m);
     }
     *out = v;
     return 0;

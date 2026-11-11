@@ -5,7 +5,9 @@
  * implementation is listed against. Trusted C (vfs.c), but for the
  * copies between user memory and a file, which are emitted from
  * files/rw.lean (rw.c) with the proof that they stay inside the
- * range the dispatcher checked.
+ * range the dispatcher checked, and for the references to vnodes and
+ * to open files, emitted from files/vnode.lean (vnode.c) with the
+ * proof that a vnode's count is its references.
  *
  * Values and errors follow the tree's convention: a count or a
  * pointer-sized result, with an error as ERR(e) = (uint64_t)-e
@@ -111,6 +113,7 @@ static inline uint64_t makedev(uint64_t major, uint64_t minor)
     return ((major & 0xfff) << 8) | (minor & 0xff) | ((minor & 0xfff00) << 12);
 }
 
+/* files/vnode.c, generated from files/vnode.lean. */
 struct vnode *vnode_get(struct vnode *v);   /* one more reference; returns v */
 void vnode_put(struct vnode *v);            /* one fewer; release at zero */
 
@@ -173,14 +176,19 @@ struct file {
     void *priv;                     /* the operations' own */
 };
 
+/* files/vnode.c, generated from files/vnode.lean. */
 struct file *file_get(struct file *f);
 void file_put(struct file *f);
 /* Open vnode v with flags into a new file whose operations are the
  * vnode type's (a regular file's and a directory's forward to the
  * vnode's ops; a device's come from the cdev table). One reference,
- * the caller's. */
+ * the caller's; the file holds one of its own to v until its last
+ * put. */
 uint64_t file_open_vnode(struct vnode *v, uint64_t flags, struct file **out);
-/* A file over its own operations and no vnode (a pipe end). */
+/* The vnode of a file the caller holds, with a reference for the
+ * caller; NULL for a file over none. */
+struct vnode *file_vnode_get(struct file *f);
+/* A file over its own operations and no vnode (a pipe end); vfs.c. */
 struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv);
 
 /* --- fs_ops and mounts ---------------------------------------------- */
@@ -212,6 +220,16 @@ void fs_register(struct fs_type *fs);
  * (the first mount) or over the vnode `at`. */
 uint64_t vfs_mount(const char *fs, const void *source, uint64_t source_len, struct vnode *at);
 struct vnode *vfs_root(void);       /* the namespace's root, one reference */
+/* files/vnode.c, generated from files/vnode.lean: a mount of fs over
+ * `at`, holding a reference to `at` and the filesystem's to its
+ * root, or NULL with *err the refusal; and a mount's root and the
+ * vnode it covers, each with a reference for the caller (NULL where
+ * the word is: the root mount covers nothing). The words are written
+ * once, by mount_make, and read with no lock. */
+struct mount *mount_make(const struct fs_type *fs, const void *source, uint64_t source_len, struct vnode *at,
+                         uint64_t *err);
+struct vnode *mount_root_get(struct mount *m);
+struct vnode *mount_covered_get(struct mount *m);
 
 /* --- Character devices ---------------------------------------------- */
 

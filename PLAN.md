@@ -275,7 +275,9 @@ and the dispatcher's sites carried through them,
 syscall/dispatch_copy.lean, and the two routines with their table
 emitted from the model, hal/uaccess_site.S; owed: the primitives'
 bodies above them); F1, open files'
-and mounts' share of the vnode count (files/vfs.c). No row edits
+and mounts' share of the vnode count (in: files/vnode.lean, emitted
+as files/vnode.c, the backlog has what is proved), then the VFS core
+against its contracts (the path walk's references next). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
 vm/space.lean, whose rebuilds everyone would pay.
 Update this line and the milestone table as work lands. Decisions
@@ -2674,10 +2676,24 @@ thread lifetime theorem
 published and it is on no queue, wake list or turnstile chain);
 the rest of the vnode count (files/fscontext_inv.lean, 2026-11-10,
 has the contexts' share of it: a vnode's count against the contexts'
-words and the references callers hold; the references open files and
-mounts hold are vfs.c's, trusted; that a context's root and current
-directory are never NULL is proved there too, never_null and
-locked_set, from the callers handing in a vnode; the sleep queues'
+words and the references callers hold; that a context's root and
+current directory are never NULL is proved there too, never_null and
+locked_set, from the callers handing in a vnode. The files' and the
+mounts' share is in, 2026-11-11, files/vnode.lean with
+vnode_inv.lean, emitted as files/vnode.c in place of vfs.c's
+vnode_get, vnode_put, file_get, file_put, file_open_vnode and the
+reference moves of vfs_mount, for any number of CPUs with no lock:
+vnode_count, a vnode's count is the references kept elsewhere, the
+open files' words, the mounts' words and what the CPUs hold;
+freed_unnamed, named_live, mount_live; get_live and put_live, every
+get is of a live vnode and no count is decremented from zero;
+fv_by_stake and teardown_alone, a file's vnode word changes only
+under its opener or its closer, alone; mroot_for_good, a mount's word
+once set never changes; and all of it under x86-TSO for nothing,
+every write being a read-modify-write. Owed there: the two shares as
+one theorem of one program, each proof taking the other's words as a
+count of references kept elsewhere, files/INVARIANTS.md has what is
+read; the path walk's references, vfs.c's step and walk; the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);

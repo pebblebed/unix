@@ -6,7 +6,9 @@
 # their x86-TSO form, is proof only, named in the lake build line.
 # The filesystem contexts likewise (fscontext.lean with
 # fscontext_step.lean, fscontext_w1..2.lean, fscontext_inv.lean and
-# fscontext_tso.lean -> fscontext.c). vfs.c, fd_alloc.c,
+# fscontext_tso.lean -> fscontext.c), and the references to vnodes
+# and to open files (vnode.lean with vnode_step.lean, vnode_w1..3.lean
+# and vnode_inv.lean -> vnode.c). vfs.c, fd_alloc.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
 ROOT := ..
@@ -16,6 +18,7 @@ RWGEN  := $(ROOT)/.lake/build/bin/rw_gen
 MEMGEN := $(ROOT)/.lake/build/bin/mem_gen
 FDGEN  := $(ROOT)/.lake/build/bin/fd_gen
 FSGEN  := $(ROOT)/.lake/build/bin/fscontext_gen
+VNGEN  := $(ROOT)/.lake/build/bin/vnode_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -30,7 +33,10 @@ FSLEAN := fscontext.lean fscontext_step.lean fscontext_w1.lean fscontext_w2.lean
           $(ROOT)/model/Lag.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-all: rw.o mem.o fd.o fscontext.o
+VNLEAN := vnode.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean vnode_inv.lean \
+          vnode_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean
+
+all: rw.o mem.o fd.o fscontext.o vnode.o
 
 $(RWGEN): rw.lean rw_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen
@@ -56,6 +62,12 @@ $(FSGEN): $(FSLEAN) $(MODEL)
 fscontext.c: $(FSGEN)
 	$(FSGEN) > $@.tmp && mv $@.tmp $@
 
+$(VNGEN): $(VNLEAN) $(MODEL)
+	cd $(ROOT) && $(LAKE) build vnode_gen
+
+vnode.c: $(VNGEN)
+	$(VNGEN) > $@.tmp && mv $@.tmp $@
+
 rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -68,7 +80,10 @@ fd.o: fd.c fd.h vfs.h $(ROOT)/concurrency/adaptive.h $(ROOT)/syscall/syscall.h
 fscontext.o: fscontext.c fd.h vfs.h $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN)
+vnode.o: vnode.c vfs.h vnode_prims.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -77,8 +92,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN)
 	@echo "fd.c matches fd.lean"
 	$(FSGEN) | diff -u fscontext.c -
 	@echo "fscontext.c matches fscontext.lean"
+	$(VNGEN) | diff -u vnode.c -
+	@echo "vnode.c matches vnode.lean"
 
 clean:
-	rm -f rw.o mem.o fd.o fscontext.o rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 
 .PHONY: all check clean

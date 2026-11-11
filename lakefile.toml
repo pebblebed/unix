@@ -7,7 +7,7 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "xcall_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vm", "arch", "concurrency"]
+defaultTargets = ["intr_gen", "uaccess_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "xcall_gen", "thread_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "vm", "arch", "concurrency"]
 
 [[lean_lib]]
 name = "arch"
@@ -142,7 +142,7 @@ root = "syscall.dispatch_gen"
 [[lean_lib]]
 name = "files"
 srcDir = "."
-roots = ["files.rw", "files.rw_gen", "files.mem", "files.mem_tso", "files.mem_gen", "files.fd", "files.fd_step", "files.fd_w1", "files.fd_w2", "files.fd_w3", "files.fd_inv", "files.fd_tso", "files.fd_gen", "files.fscontext", "files.fscontext_step", "files.fscontext_w1", "files.fscontext_w2", "files.fscontext_inv", "files.fscontext_tso", "files.fscontext_gen"]
+roots = ["files.rw", "files.rw_gen", "files.mem", "files.mem_tso", "files.mem_gen", "files.fd", "files.fd_step", "files.fd_w1", "files.fd_w2", "files.fd_w3", "files.fd_inv", "files.fd_tso", "files.fd_gen", "files.fscontext", "files.fscontext_step", "files.fscontext_w1", "files.fscontext_w2", "files.fscontext_inv", "files.fscontext_tso", "files.fscontext_gen", "files.vnode", "files.vnode_step", "files.vnode_w1", "files.vnode_w2", "files.vnode_w3", "files.vnode_inv", "files.vnode_gen"]
 
 [[lean_exe]]
 name = "rw_gen"
@@ -163,3 +163,8 @@ root = "files.fd_gen"
 name = "fscontext_gen"
 srcDir = "."
 root = "files.fscontext_gen"
+
+[[lean_exe]]
+name = "vnode_gen"
+srcDir = "."
+root = "files.vnode_gen"

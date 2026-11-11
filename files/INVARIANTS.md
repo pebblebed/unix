@@ -1,7 +1,9 @@
 File invariants.
 
 This directory is the file layer: the virtual filesystem (vfs.h,
-vfs.c), descriptor tables (fd.lean emitted as fd.c, fd.h, with
+vfs.c, and the references to vnodes and to open files, vnode.lean
+emitted as vnode.c, with vnode_prims.h its calls through the tables
+of operations), descriptor tables (fd.lean emitted as fd.c, fd.h, with
 fd_alloc.c making and freeing them) and filesystem contexts
 (fscontext.lean emitted as fscontext.c, with fscontext_alloc.c
 making and freeing them), the
@@ -49,9 +51,11 @@ directory, each a vnode reference, and its umask, under one adaptive
 lock; a count of the groups sharing it.
 
 Mount (struct mount): a filesystem instance: its type, its root
-vnode (one reference), the vnode it covers (none for the root
-mount), its device number. The mount table is the list of mounts;
-the root mount is the namespace's root.
+vnode (one reference), the vnode it covers (one reference; none for
+the root mount), its device number. The two vnode words are written
+once, when the mount is made, and never again: nothing is unmounted.
+The mount table is the list of mounts; the root mount is the
+namespace's root.
 
 Path walk: the resolution of a path to a vnode by the core:
 absolute paths from the context's root, relative ones from its
@@ -147,12 +151,14 @@ file a slot under the lock names; table_count, a table's count is
 the shares held; teardown_alone, while the last put closes a table
 with no lock, no other CPU holds a share of it or has a stake in it
 (its lock, a copy into it, its allocation). The model of a file's
-count is vfs.c's file_get and file_put as an atomic increment and a
+count is file_get and file_put as an atomic increment and a
 compare-and-swap decrement (the count at one is the last: the
-release and the free act on nothing fd.c reads), and of fd_alloc.c
+release and the free act on nothing fd.c reads), which is their
+emitted text (vnode.c, below; they were vfs.c's, trusted, when
+fd.lean was written), and of fd_alloc.c
 a table no one names with every slot zero, its lock free and one
 share, and a free of a table whose slots are empty and whose last
-share is gone; both are trusted with those contracts.
+share is gone, trusted with that contract.
 
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the
@@ -173,12 +179,60 @@ references open files and mounts hold (vfs.c, trusted) are the
 callers' in the model, counted with what the CPUs hold. Relies on, of
 the callers: the vnode handed to fscontext_new or fscontext_set_cwd is
 a vnode, not NULL, and the caller holds a reference to it, which
-set_cwd takes over. The model of a vnode's count is vfs.c's vnode_get
+set_cwd takes over. The model of a vnode's count is vnode_get
 and vnode_put as an atomic increment and a compare-and-swap decrement,
-and of fscontext_alloc.c a context no one names with its two vnode
-words NULL, its lock free and one share, and a free of a context whose
-words are NULL and whose last share is gone; both are trusted with
-those contracts.
+their emitted text (vnode.c, below), and of fscontext_alloc.c a
+context no one names with its two vnode words NULL, its lock free and
+one share, and a free of a context whose words are NULL and whose last
+share is gone, trusted with that contract.
+
+Proved for the rest of a vnode's count over vnode.c's text
+(files/vnode_inv.lean, for any number of CPUs; no lock is taken
+there): vnode_count, a vnode's count is the references the rest of
+the kernel keeps (the contexts' words, above; a filesystem's own),
+the open files whose vnode word names it, the mounts naming it as
+root or as covered, and the references the CPUs hold (a path walk's,
+a caller's, one on its way into a word or out of one); freed_unnamed,
+at count zero none of those is left, so vnode_put's release runs
+exactly when the last reference goes; named_live and mount_live, a
+vnode that a file's word or a mount's names is not released;
+get_live, every vnode_get in vnode.c (gets_listed) is of a vnode
+whose count is not zero: the caller's own (file_open_vnode's and
+mount_make's of the vnode they are handed), the vnode of a file the
+caller holds (file_vnode_get), or the one a mount's word names
+(mount_root_get, mount_covered_get); put_live and file_put_live, no
+count is decremented from zero. An open file's hold: file_open_vnode
+takes the file's reference and stores it before the file's open
+runs and before any other CPU can hold the file, and the put that
+takes the file's count to zero takes the vnode out of the word and
+puts it; fv_by_stake, a step that changes a file's vnode word is by
+the file's opener or its closer, and teardown_alone, no descriptor
+names the file then and no other CPU holds it, so the word is stable
+for everyone who holds the file. A mount's hold: mount_make takes
+the reference to the covered vnode, asks the filesystem to mount,
+and stores the two words only when it has succeeded (a refusal puts
+the reference and frees the record); mroot_for_good and
+mcov_for_good, a mount's word once set never changes, which is why
+its readers take no lock. file_count, a file's count is the
+references the descriptors keep and the CPUs hold: the model here
+keeps the descriptors' as a number, and fd_inv.lean's
+open_file_count is what that number is. The contexts' share and this
+one meet at vnode_get and vnode_put, which vnode.c has and
+fscontext.c calls: each proof takes the other's words as references
+kept elsewhere, obeying the discipline both prove of themselves
+(a get only of a vnode held or named, a put only of a reference
+owned); the two programs are not yet one program, so that meeting is
+read, not proved. Relies on, of the callers: the vnode handed to
+file_open_vnode or mount_make is one the caller holds, and the file
+handed to file_get, file_put or file_vnode_get likewise; and of
+vfs.c, that a mount record reaches the mount table only after
+mount_make has returned it. The model of the storage is
+vnode_prims.h's contracts: file_for_vnode and file_new hand out a
+file no one names with one reference and no vnode, mount_alloc a
+record with both words NULL, file_free and mount_free take back one
+whose words are NULL; and of the tables, that a filesystem's mount
+returns its root with one reference or fails with none, and that the
+releases act on nothing the counts read.
 
 Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
 carries it to x86-TSO by the data-race-freedom theorem's footprint
@@ -204,6 +258,14 @@ returns; a pending store is to a context its CPU has a stake in or
 shares alone (pending_tso), and no other CPU holds a share of a
 context shared alone or can take it from the box (sole_alone_tso).
 Relies on the same of fscontext_alloc.c's fscontext_free.
+vnode.c has no plain store: the counts move by increments and
+compare-and-swaps, a file's vnode word and a mount's two by
+exchanges, so every state its program reaches under TSO is one it
+reaches under SC with the store buffers empty (files/vnode_inv.lean,
+prog_storeFree and vnode_tso) and the theorems above hold as stated
+(vnode_count_tso and the rest). Relies on, of vfs.c: file_new's last
+store, the count's, is an exchange, so a new file's words are in
+memory before its first use.
 
 Descriptors. A slot holds at most one file; fd_install takes the
 lowest free slot at or above the minimum asked; close empties the
@@ -239,8 +301,12 @@ fs_ops
 
 The contract. `mount(m, source, len, &root)` builds the filesystem
 over the source given and returns its root vnode with one reference,
-which becomes the mount's; it runs at boot or under the (future)
-mount lock, with no other lock of the layer held, and may allocate.
+which becomes the mount's, or an error and no reference; it runs at
+boot or under the (future) mount lock, with no other lock of the
+layer held, and may allocate. The core calls it holding its own
+reference to the vnode the mount will cover, and stores the mount's
+two vnode words only after it has succeeded (vnode.c, mount_make;
+vnode_prims.h's mount_fs panics on a success with no root).
 
 Implementations:
 
@@ -265,7 +331,12 @@ kernel buffer from offset off and returns the count, 0 at the end
 (the core panics on more than n). `readdir(dir, &pos, out)` reports
 the entry at position pos ("." and ".." first) and advances pos:
 1 for an entry, 0 at the end. `readlink` fills the link's target.
-`release(v)` runs when the last reference is dropped. A NULL
+`release(v)` runs when the last reference is dropped: called by the
+vnode_put that took the count from one to zero, when nothing names
+the vnode and no CPU holds it (freed_unnamed). What a filesystem
+does at zero is its own: one whose lookup can hand out a vnode whose
+count has reached zero must itself keep that from racing the
+release. A NULL
 operation is the core's default: ENOENT for lookup on a vnode with
 none (ENOTDIR for a non-directory), EINVAL for read, ENOTDIR for
 readdir, EINVAL for readlink.
@@ -276,6 +347,10 @@ Implementations:
     tree never changes), read (a memcpy from the archive), readdir
     (by index), release (a no-op); no getattr (the fields suffice),
     no readlink (links are typed and refused by the walk; owed).
+    Every node is made with one reference, the filesystem's own,
+    never dropped (node_new), so no count of its reaches zero and
+    lookup's vnode_get is of a vnode not released; the root's is the
+    one mount hands over. Read, not proved.
 
 
 file_ops
@@ -285,7 +360,9 @@ The contract. The core calls an operation holding a reference to the
 file and, for a positioned file, its position lock; the operation
 may block (a terminal, a pipe) and holds no lock of this layer while
 it does; it touches no user memory. `open(f)` runs after the object
-is made with the vnode's reference taken and may refuse, or replace
+is made with the vnode's reference taken and stored (by position in
+file_open_vnode's emitted text; a refusal puts the file, whose
+teardown drops that reference) and may refuse, or replace
 f->ops by the minor's (a device). `read(f, buf, n)` fills at most n
 bytes of the kernel buffer and returns the count, 0 at the end;
 `write(f, buf, n)` takes at most n bytes and returns the count
@@ -348,8 +425,11 @@ numbers are Linux's, so the same initramfs serves both kernels.
 Owed
 ----
 
-Proofs: the references to a vnode that open files and mounts hold
-(vfs.c), which with fscontext.lean's would make the vnode count whole;
+Proofs: the vnode count as one theorem of one program (the contexts'
+share, fscontext_inv.lean, and the files' and mounts',
+vnode_inv.lean, each take the other's words as references kept
+elsewhere; the join is read); the path walk's own references (vfs.c's
+step and walk, trusted, call vnode.c's functions);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:

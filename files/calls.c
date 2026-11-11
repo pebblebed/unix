@@ -156,10 +156,15 @@ static uint64_t start_dir(uint64_t dirfd, struct vnode **start)
     if (f == NULL)
         return ERR(EBADF);
     uint64_t r = 0;
-    if (f->v == NULL || !S_ISDIR(f->v->mode))
+    struct vnode *v = file_vnode_get(f);             /* the file's own reference keeps it until ours is taken */
+    if (v == NULL) {
         r = ERR(ENOTDIR);
-    else
-        *start = vnode_get(f->v);
+    } else if (!S_ISDIR(v->mode)) {
+        vnode_put(v);
+        r = ERR(ENOTDIR);
+    } else {
+        *start = v;
+    }
     file_put(f);
     return r;
 }
