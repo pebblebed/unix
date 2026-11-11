@@ -301,10 +301,13 @@ now of the runs the C can make); and a mutation harness for the
 simulators (tools/). Row B1 has gone on to lending and is split in
 two by the owner: B1 keeps concurrency/turnstile*, concurrency/lend*,
 scheduler/runqueue and scheduler/sched.c (the levelled turnstile,
-then the walk and the requeue, then the lending calls wired into the
-lock); B1b has concurrency/adaptive* (the test with a holder off its
-CPU and the lock's five modules re-proved over it, without the
-calls). One more grain makes the Lean build faster without changing
+then the scan, the walk and the requeue); B1b has
+concurrency/adaptive* (the test's edit came from B1 after all,
+2a72d17, the two sessions' messages having crossed, and stands; B1b
+has the bound's trace forms under x86-TSO, the forward simulation
+from the lock's abstract turnstile to the real bodies, and, once the
+levelled turnstile is in, the lending calls in adaptive.lean with
+"Priority is lent" as the lock's invariant). One more grain makes the Lean build faster without changing
 what is proved, beginning with scheduler/loop_step.lean split into
 windows of pcs; it alone edits that module, and its landing costs
 each session one rebuild of the loop's dependents.
