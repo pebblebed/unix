@@ -15,30 +15,61 @@ protocol; keep threads, processes, and address spaces distinct. Develop
 running, runnable, waking, and blocked states together with their
 representation witnesses. Explain transitional ownership during a
 switch: the state word alone is insufficient to say who may claim a
-thread. Scope the existing uniqueness results to their component models;
-full lifetime and reclamation composition remain open.
+thread. Scope the uniqueness results to their models. Then construct
+exit and the reaper (\code{threads/thread_life.lean}): a record is
+recycled only after its final switch-out is published. That result
+holds under a stated restriction on wakes, which is argued for each
+waker separately and is not yet a theorem of the wakers joined to
+this program.
 
-\subsection{Synchronization and interrupt handoff}
+\subsection{Synchronization, cross-calls, and interrupt handoff}
 Build bounded core ticket locks and sleeping adaptive locks as separate
-objects. Construct turnstile membership and queue ownership explicitly.
-Show the blocker holding its sleep-queue lock across the switch, with
-the successor publishing BLOCKED before releasing it. For interrupt
+objects. Construct turnstile membership and queue ownership explicitly,
+and the turnstile's queue as a FIFO per lock. Show the blocker holding
+its sleep-queue lock across the switch, with
+the successor publishing BLOCKED before releasing it. Construct the
+cross-call mailbox (\code{concurrency/xcall.lean}): an exchange push
+with a link per core and a count of acknowledgements, any agent free to
+drain any mailbox. For interrupt
 handoff, construct the pending-flag protocol over a pinned thread and
 its core's interrupt mask.
 
 \subsection{Queues, priorities, and lending}
-Construct wake lists and per-priority FIFO run queues over explicit
-linked-list witnesses. Separate best-first selection, which has a
-component theorem, from maintaining effective priorities under
-transitive lending, which remains planned. State the numeric convention:
+Construct wake lists, per-priority FIFO run queues, and sleep queues
+over explicit linked-list witnesses. Separate three things. Best-first
+selection has a component theorem. The run queue is entered by
+effective priority, and the lending record
+(\code{concurrency/lend.lean}: two counters per thread and level, moved
+only by atomic adds) is proved and emitted but not yet called by the
+lock. The walk along a chain of blocked owners, the turnstile's queue
+by level, and the scheduler's requeue remain planned. State what
+lending cannot give: the adaptive lock barges, so lending bounds how
+long a holder is kept from running, not how often a waiter loses.
+State the numeric convention:
 smaller priority numbers denote higher priority.
 
-\subsection{Frames and address spaces}
+\subsection{Frames, regions, and address spaces}
 Construct frame ownership, free-list membership, mappings, CPU
-membership sets, and in-flight shootdowns. Address-space destruction
+membership sets, and in-flight shootdowns. Construct the kernel virtual
+area's region allocator as a sorted list of free extents under a core
+lock (\code{vm/kva_region.lean}). Address-space destruction
 and unmapping must account for stale cached translations as well as
 table references. Use the relies/guarantees contracts to expose which
 parts of allocation, switching, and hardware interaction are trusted.
+
+\subsection{Reference counts and the user boundary}
+Construct the counted objects of the file layer: descriptor tables
+(\code{files/fd.lean}), filesystem contexts
+(\code{files/fscontext.lean}), and vnodes with the path walk
+(\code{files/vnode.lean}). Each count is stated as the references that
+exist: a vnode's count is the words naming it plus what the cores hold
+(\code{vnode_count}), and the walk ends holding exactly its result or
+nothing (\code{walk_result}). Construct the system-call dispatcher
+(\code{syscall/dispatch.lean}) so that every call touching user memory
+is reached only with a checked range, and carry each site through the
+copy machine of Section~\ref{sec:machine} (\code{copies_stay}). The
+contexts' and the files' shares of the vnode count are separate
+theorems of separate programs; the process layer is trusted C.
 
 \treatment
 For each object, use the same exposition: carrier and representation;

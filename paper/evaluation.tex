@@ -4,7 +4,9 @@
 
 \textbf{This section specifies experiments; it contains no measured
 results.} Repository documentation reports an x86-64 QEMU prototype
-with multiple cores. That is context for the experimental plan, not
+with multiple cores that runs a static musl userland and a shell, with
+a differential harness against a Linux reference kernel
+(\code{test/diff}). That is context for the experimental plan, not
 evidence of performance, hardware validation, or complete verification.
 
 \begin{enumerate}
@@ -28,6 +30,12 @@ evidence of performance, hardware validation, or complete verification.
     core counts, and batch sizes. State compiler flags, timer source,
     sample sizes, and distributions. Separate QEMU measurements from
     future physical-machine results and choose explicit baselines.
+  \item \textbf{What does proving find?} Record each defect found
+    while proving code that was trusted or tested before: the commit,
+    the schedule that reaches it, and why testing had missed it. The
+    plan records a cross-call deadlock, a lost and an early wakeup in
+    the sleep queues, and a dispatcher site absent from its invariant.
+    Report these as cases, not as a defect rate.
 \end{enumerate}
 
 \treatment

@@ -10,10 +10,14 @@ representations; ghost erasure and call bindings; C atomics and the
 compiler/linker; and the implementation of hardware primitives. A proof
 over flat instructions is not, by itself, a proof of either translation.
 
-The current tree includes trusted boot, assembly, HAL code, cross-calls,
-allocation and process glue in addition to emitted modules. Give a
+The current tree includes trusted boot, assembly, and HAL code, the
+process layer, signal delivery, the terminal and device drivers, and
+allocation glue in addition to emitted modules. Give a
 component-level account instead of describing the whole kernel as
-already derived or fully verified. The prose relies/guarantees network
+already derived or fully verified. Several results are theorems of a
+test program that drives a module, under a restriction on schedules
+stated with them; say so wherever one is cited. The prose
+relies/guarantees network
 is a useful specification discipline, but its completeness is not
 automatically checked by Lean.
 
@@ -21,11 +25,15 @@ automatically checked by Lean.
 Discuss the following open questions and their effect on the thesis:
 \begin{itemize}
   \item Composition across the scheduler, lock, interrupt, and VM
-    machines, including preemption and object lifetime.
-  \item Effective-priority maintenance, rank-order checking, cross-call
-    progress, and scheduler fairness under explicit environmental bounds.
-  \item Generalizing race-freedom and weak-memory results beyond the
-    current single-lock discipline and all-RMW cases.
+    machines. The scheduler is now joined to its queues and to thread
+    exit by simulation; the lock and its turnstile, the wakers and
+    thread exit, and the two shares of the vnode count are not.
+  \item Effective-priority maintenance along a chain of blocked owners,
+    rank-order checking, a bound on a whole cross-call, and what
+    bounded progress means for a lock that barges.
+  \item Generalizing the weak-memory results to the scheduler's stores
+    before a switch, the page walker, and interrupts arriving with
+    stores buffered.
   \item Reducing trust in emission and representations through proof or
     translation validation, and covering C undefined behavior.
   \item Extension to weaker architectures, richer memory sharing,

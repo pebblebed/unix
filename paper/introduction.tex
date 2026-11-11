@@ -33,7 +33,9 @@ them to execution on hardware.
 Open with one concrete failure: a switched-out thread becomes claimable
 before its old stack stops executing. Follow that failure through a
 constructed ownership invariant, a proof, and the emitted scheduler.
-Explain why the shared construction matters when the protocol changes.
+Explain why the shared construction matters when the protocol changes;
+the cross-call deadlock of Section~\ref{sec:cases} is a second
+candidate for this opening.
 Scope the paper to the current kernel research effort; Linux ABI
 compatibility is a systems goal, not the definition of the formal result.
 

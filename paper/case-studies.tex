@@ -6,27 +6,64 @@
 Trace adaptive acquire and release through the owner word, waiter flag,
 chain lock, and abstract turnstile. Present mutual exclusion and the
 \code{wake_finds_blocked}, \code{waiters_flagged}, and
-\code{blocked_enrolled} invariants. Explain the existing SC and TSO
-forms, then the separate FIFO turnstile proof under SC. Do not silently
-substitute a proved concrete turnstile into every abstract client:
-record the composition work still required.
+\code{blocked_enrolled} invariants, under SC and TSO. Present the
+concrete turnstile's FIFO, ownership, and wakeup theorems, now under
+both SC and TSO (\code{concurrency/turnstile_tso.lean}, by the
+footprint form of the lock discipline). Add the progress account of
+Section~\ref{sec:proofs}: a wake is always coming and is bounded, a
+wanted lock is taken, and barging can starve a named thread. Do not
+silently substitute the proved concrete turnstile into the abstract
+client: the lock's turnstile is a membership word and a count, and
+the simulation relating it to the real bodies is owed. That simulation
+would also discharge the good-pick hypothesis of the wake bound.
 
 \subsection{Thread ownership across a context switch}
 Use \code{context_running}, \code{owner_unique}, and
 \code{current_running} to explain delayed publication of the old
 thread's state. Relate the emitted \code{schedule} and
-\code{sched_finish} to their program terms. The scheduler-loop proof
-currently abstracts queue operations; fully inlining the proved queue
-and wake-list implementations remains a separate obligation.
+\code{sched_finish} to their program terms. These theorems now hold of
+the loop with its real run queue and wake list
+(\code{scheduler/whole_thm.lean}), together with the facts the
+abstraction hid: a runnable worker is on a real FIFO or popped, and a
+thread on a wake list is waking and on no FIFO. Follow the same
+ownership to the end of a thread's life: at \code{thread_free} the
+record's final switch-out is published and nothing runs, has claimed,
+or is waking it (\code{recycle_published}, \code{recycle_unlisted}).
+Record the restriction on wakes that this assumes, and that the loop's
+TSO form is still owed.
 
 \subsection{Translation reclamation as a protocol}
 Start with the abstract machine's \code{done_clean} and
 \code{destroy_clean}. Follow the program-to-machine simulation to
-\code{unmap_clean_c} in \code{vm/kva.lean} and \code{vm/space.lean},
-and \code{destroy_clean_c} for user spaces. Explain batched unmap,
+\code{unmap_clean_c} in \code{vm/kva.lean} and
+\code{vm/space_sim.lean}, with \code{destroy_clean_c} for user spaces
+and \code{narrow_clean_c} for a permission change on a page that stays
+mapped. Explain batched unmap,
 CPU-set snapshots, acknowledgement, and concurrent hardware fills.
 The suffix \code{_c} denotes the concrete program in the model's
 refinement argument; it is not a theorem about a formal C semantics.
+The TSO forms of these programs are present (\code{vm/kva_tso.lean},
+\code{vm/space_tso.lean}); the page walker as a TSO participant and
+the orderings inside the trusted HAL primitives are not.
+
+\subsection{A cross-call, and a deadlock found by proving it}
+The cross-call facility was trusted C until it was rewritten as a
+term (\code{concurrency/xcall.lean}). Present its theorems: every
+counted mailbox runs the handler exactly once with the request's
+arguments (\code{run_owed}, \code{push_fresh}), the wait returns only
+after the last run (\code{wait_covers}), and no drain reads a request
+after its initiator's frame is gone (\code{no_use_after_return}).
+Then present what the proof found. The trusted push exchanged the
+request in and then stored its link, with interrupts on; two cores
+calling each other could each take the cross-call interrupt between
+the two instructions and spin, masked, on a link the other had not
+written. \code{concurrency/xcall_irq.lean} proves both halves: with
+the window masked a drain waits only on a core that can move
+(\code{spin_runnable}), and with it open the deadlock is reachable and
+permanent (\code{lax_deadlock}, \code{dead_forever}). No boot test had
+hit it. Use this study for the thesis in its strongest form: the
+construction changed, and the proof, the counterexample, and the
+emitted C changed with it.
 
 \begin{table}[tb]
 \centering\small
@@ -38,13 +75,16 @@ still apply. This session did not rerun the kernel proof suite.}
 \toprule
 Area & Present & Further obligation \\
 \midrule
-Core/adaptive locks & Exclusion; selected SC/TSO results & Whole-kernel composition \\
-Threads and queues & Unique ownership; separation; best-first pop & Lifetime and integrated scheduler proof \\
-Turnstiles & FIFO, ownership, wakeup safety under SC & Indexed-lock TSO treatment \\
-Memory ordering & All-RMW reduction; single-lock DRF bridge & Broader lock disciplines and C connection \\
-VM & Abstract reclamation; concrete modeled unmap/destroy & TSO ordering and trusted HAL reduction \\
-Lock order/priorities & Registry and design contracts; queue selection & Global rank checker; transitive lending \\
-Emission & Shared terms and reproducible C text & Semantic preservation of generated C \\
+Core/adaptive locks & Exclusion and wakeup safety, SC and TSO; wake and acquire bounds & A test that blocks; the real turnstile under the lock \\
+Turnstiles & FIFO, ownership, wakeup safety, SC and TSO; oldest sleeper woken & Composition with the lock; queue by level \\
+Scheduler & Loop proved of its real queues and wake list; pass, drain, and tenure bounds & TSO form across the switch \\
+Threads & Unique ownership; record recycled only after its last switch-out & Wake discipline as a theorem; cache and free emitted \\
+Cross-calls & Exactly-once run, wait covers, no use after return; masked window; TSO & Bound on the whole call; no core lock held \\
+Memory ordering & All-RMW, lock-discipline, lag, and wait transfers & Page walker; C connection \\
+VM & Reclamation, permissions, region allocator; SC and TSO & Copy-on-write; trusted HAL orderings \\
+Files and user access & Reference counts; path walk; checked copy sites & Process layer; primitives above the copies \\
+Lock order/priorities & Registry; lending record; entry by effective priority & Global rank checker; the lending walk \\
+Emission & Shared terms and reproducible C and assembly text & Semantic preservation of generated code \\
 \bottomrule
 \end{tabularx}
 \end{table}

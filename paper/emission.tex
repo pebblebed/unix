@@ -15,7 +15,10 @@ Here $\Gamma$ is the emitter context: concrete lvalues, types, primitive
 names, context-switch spelling, and memory orders. The C implementation
 of a verified component is obtained from its construction, rather than
 written as an independent algorithm. Specialized interrupt and handoff
-languages follow the same pattern with their own emitters.
+languages follow the same pattern with their own emitters, and one
+assembly file is printed the same way: the user-access routines and
+their fix-up table (\code{arch/x86_64/hal/uaccess_site.S}) come from
+the instruction list the copy theorems are about.
 
 \subsection{A running example: releasing a core lock}
 The following definitions come from \code{concurrency/corelock.lean}:
@@ -40,7 +43,7 @@ preemption remains a scheduler contract.
 
 \subsection{Build discipline and representation}
 Explain the proof imports of generator entry points, followed by
-emission and C compilation. Directory-level \code{make check} targets
+emission and C compilation. The snapshot has 22 such entry points. Directory-level \code{make check} targets
 compare emitted text with checked-in C. This detects source drift; a
 matching file is not a semantic-correctness proof of the printer.
 Explain the mapping from natural-number identifiers and words to C

@@ -19,25 +19,74 @@ preconditions, rather than reproducing internal program-counter cases.
 \subsection{Mutual exclusion, uniqueness, and races}
 Organize the existing results by failure excluded: two lock holders,
 duplicate running ownership, overlapping queue membership, a blocked
-thread disappearing from its wakeup protocol, or reuse of a translated
+thread disappearing from its wakeup protocol, a thread record recycled
+while something can still run or wake it, a cross-call handler run
+twice or after its request's frame is gone, or reuse of a translated
 frame before invalidation. These properties address distinct races;
 they are not all instances of C data-race freedom.
 
 For weak memory, state the exact premise of each transfer theorem.
 \code{ReachT_storeFree} applies to programs without plain stores.
 \code{drf_tso} requires a protected word set, one critical-section
-program-counter set, exclusive occupancy, and draining exits. Its SC
-witness uses memory with store buffers drained, not necessarily the
-currently visible shared memory. Multiple indexed locks, hardware page
-walks, and interruption inside sections need further treatment.
+program-counter set, exclusive occupancy, and draining exits;
+\code{drf_tso_foot} lifts it to a lock per chain with a footprint per
+core, and is the form applied to the turnstile, the kernel virtual
+area, the address-space program, the frame allocator, the descriptor
+tables, and the filesystem contexts. The SC witness of both uses memory
+with store buffers drained, not necessarily the currently visible
+shared memory. \code{lag_tso} covers a word stored plainly by its owner
+and compare-and-swapped by others, under window and stability
+hypotheses; it is applied to the thread state machine, the run queue,
+and the sleep queues. \code{wait_view} covers a reader that discards
+one named stale value, and is applied to the wake list and the
+cross-call's link; its SC witness matches the drained state only up to
+the module's spin relation. Not covered: the scheduler loop's stores
+before a switch, the hardware page walker's reads of an entry, and a
+stub interrupting a core with stores still buffered.
 
-\subsection{Procedure specifications and refinement}
+\subsection{Procedure specifications, refinement, and simulation}
 Describe \code{Model.RMap}, \code{respects}, \code{simOK}, and
 \code{Reach_refines}. A client proves against an abstract procedure body;
 a finite syntactic check relates the concrete inlined program to it by
 matching steps or stuttering. Use the frame allocator as the worked
 client. This transfers safety properties over retained state; it does
 not establish termination or fair progress.
+
+Where the concrete body keeps state the abstract one lacks, the
+relation is a forward simulation proved one step at a time
+(\code{model/Sim.lean}: \code{sim_reach}). The scheduler loop with its
+real run queue and wake list in its calls is related this way to the
+abstract loop (\code{scheduler/whole_r.lean}: \code{rel_reach}), so the
+abstract loop's theorems hold of the real program. The thread-lifetime
+program imports the scheduler's invariant by the same method. Present
+this as the composition technique the paper has evidence for, and name
+the pairs of modules still joined only by the text of a call.
+
+\subsection{Bounded progress}
+Progress results are bounds in the steps of awaited cores
+(Section~\ref{sec:machine}). Three are present for the scheduler: a
+pass through \code{schedule} (\code{schedule_bounded}), a wake-list
+drain (\code{drain_bounded}), and a ticket's tenure at a run-queue
+lock (\code{tenure_bounded}). Under a scheduler that moves every core in
+every $F$ steps, the pass is bounded in all steps
+(\code{schedule_fair}). For the adaptive lock, a thread asleep on a
+lock always has a wake on its way (\code{wake_coming}); a wake owed is
+made within $S + 34 + n\cdot\mathit{CHAIN}$ awaited steps
+(\code{wake_bounded_from}), where $S$ is the holder's section, a
+parameter, and the bound is stated of runs in which each pick names an
+enrolled thread; and a wanted lock is taken by someone within a
+similar bound (\code{acquire_bounded_from}). No particular thread is
+promised the lock: \code{barging_starves} exhibits a fair two-core
+schedule in which one thread attempts for ever and never holds it.
+The turnstile wakes its oldest sleeper (\code{wake_order}), proved of
+the turnstile's own program and not yet carried to the lock's.
+
+State one limit plainly. The adaptive lock's test program never blocks
+(\code{never_blocks}): a holder there is always running, so no spinner
+gives up. The lock's invariants are inductive over the slow paths and
+the bound is stated of every state they admit, but read as statements
+about the test's reachable states the wakeup results concern no state.
+A test in which a holder can be seen off its core is owed.
 
 \subsection{Target: lock-order deadlock exclusion}
 State a strict global order on lock acquisitions by layer, class rank,
@@ -46,12 +95,14 @@ a wait cycle would require a strictly increasing sequence of lock
 orders returning to its start. The research obligation is to establish
 that every relevant program path obeys that discipline, including
 cross-layer calls and switch-time lock release. The registry in
-\code{concurrency/LOCKORDER} supplies the intended policy; the global
+\code{concurrency/LOCKORDER} supplies the intended policy, with ranks
+that now agree with the nesting in the code; the global
 program-text rank theorem remains planned. This target excludes
 lock-order cycles, not every possible wait or protocol deadlock.
 
 \treatment
 Give a result ledger recording theorem, model, hypotheses, exported
-property, and composition status. Distinguish no-lost-wakeup safety
-invariants from eventual scheduling, starvation freedom, and termination,
-which need progress and environmental assumptions of their own.
+property, and composition status. Distinguish three kinds of claim:
+no-lost-wakeup safety invariants; bounds in awaited model steps, with
+their fairness and good-pick hypotheses; and starvation freedom or
+termination for a named thread, which the adaptive lock does not give.
