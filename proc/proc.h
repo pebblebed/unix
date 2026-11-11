@@ -215,6 +215,10 @@ void proc_wake(struct proc *p);
 void proc_stop_group(struct proc *p, uint64_t sig);
 void proc_park_stopped(struct proc *p);
 bool proc_is_stopped(struct proc *p);
+/* Whether p's process group is orphaned (proc.c, pgrp_orphaned_locked):
+ * a stop signal other than SIGSTOP taken by default is then dropped.
+ * Takes proc_lock. */
+bool proc_pgrp_orphaned(struct proc *p);
 
 /* The current thread leaves its group with the status an exit gave,
  * or the group's status if the group is exiting. The last thread out

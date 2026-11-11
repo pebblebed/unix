@@ -41,7 +41,9 @@
  * return to ring 3 (proc_park_stopped) until SIGCONT, which
  * continues the group as it is sent (proc/proc.c, post_signal) and
  * is then delivered to its handler if it has one, dropped
- * otherwise. */
+ * otherwise. A group whose process group is orphaned is not stopped
+ * by SIGTSTP, SIGTTIN or SIGTTOU: taken by default, they are dropped
+ * (POSIX; Linux's get_signal). SIGSTOP stops it all the same. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -201,6 +203,9 @@ static void take_one(struct thread *t, struct proc *p, struct trap_frame *f)
         p->sig[sig - 1].handler = SIG_DFL;
     adaptive_release(&proc_lock);
     if (a.handler == SIG_DFL) {
+        if (default_stops(sig) && sig != SIGSTOP && proc_pgrp_orphaned(p))
+            return;                                  /* an orphaned group is not stopped by the
+                                                        terminal's stop signals (POSIX; Linux) */
         if (default_stops(sig))
             proc_stop_group(p, sig);                 /* the caller parks */
         else

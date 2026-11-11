@@ -44,6 +44,12 @@ most one session. Foreground group: the one process group of a
 terminal's session that may read it; the others are the background,
 and a background group that reads is stopped by SIGTTIN.
 
+Orphaned process group: one none of whose members has a parent in
+another process group of the same session, init not counting as a
+parent (POSIX; Linux). Its members are not stopped by SIGTSTP,
+SIGTTIN or SIGTTOU, and an exit that orphans a group with a stopped
+member sends the group SIGHUP and SIGCONT.
+
 Stopped: a thread group that took a stop signal (SIGSTOP, SIGTSTP,
 SIGTTIN, SIGTTOU) by default. None of its threads runs in user mode
 until SIGCONT; its parent learns of both by wait4, and by SIGCHLD

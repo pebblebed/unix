@@ -292,6 +292,56 @@ void proc_wake(struct proc *p)
 }
 
 static void hangup_locked(struct tty *tty);
+static uint64_t send_pgrp_locked(uint64_t pgid, uint64_t sig, struct sigsender from);
+
+/* Under proc_lock: is process group pgid orphaned, or would it be
+ * without `ignored` (NULL: none)? POSIX's definition, as Linux's
+ * will_become_orphaned_pgrp has it: no live member other than
+ * `ignored` has a parent in another group of its own session, init
+ * not counting as a parent (so a child of init alone in its group is
+ * in an orphaned one). Group 0 is init's before its setsid, never
+ * orphaned here. */
+static bool pgrp_orphaned_locked(uint64_t pgid, const struct proc *ignored)
+{
+    if (pgid == 0)
+        return false;
+    for (struct proc *q = all_procs; q != NULL; q = q->next_all) {
+        if (q->pgid != pgid || q == ignored || q->state != PROC_LIVE)
+            continue;
+        struct proc *par = q->parent;
+        if (par == NULL || par->pid == INIT_PID)
+            continue;
+        if (par->pgid != pgid && par->sid == q->sid)
+            return false;
+    }
+    return true;
+}
+
+/* Under proc_lock: p's group has a stopped live member. */
+static bool pgrp_has_stopped_locked(uint64_t pgid)
+{
+    for (struct proc *q = all_procs; q != NULL; q = q->next_all)
+        if (q->pgid == pgid && q->state == PROC_LIVE && q->stopped != 0)
+            return true;
+    return false;
+}
+
+/* Under proc_lock, at an exit: p's group was linked to the rest of
+ * its session through `parent` (another group of the session) and is
+ * now orphaned, `ignored` gone from it; if it has a stopped member,
+ * every member gets SIGHUP, then SIGCONT, as POSIX asks and Linux's
+ * kill_orphaned_pgrp does. Called for the exiting group itself (its
+ * parent, itself ignored) and for each child it leaves (the exiting
+ * group as the parent, the child already given to init). */
+static void kill_orphaned_locked(struct proc *p, struct proc *parent, const struct proc *ignored)
+{
+    if (parent == NULL || p->pgid == 0 || parent->pgid == p->pgid || parent->sid != p->sid)
+        return;
+    if (pgrp_orphaned_locked(p->pgid, ignored) && pgrp_has_stopped_locked(p->pgid)) {
+        send_pgrp_locked(p->pgid, SIGHUP, KERNEL_SENDER);
+        send_pgrp_locked(p->pgid, SIGCONT, KERNEL_SENDER);
+    }
+}
 
 void proc_thread_exit(uint64_t code)
 {
@@ -332,6 +382,7 @@ void proc_thread_exit(uint64_t code)
                 c->parent = init_proc;
                 c->sibling = init_proc->children;
                 init_proc->children = c;
+                kill_orphaned_locked(c, p, NULL);        /* p was its group's link */
             } else {
                 c->parent = NULL;
                 if (c->state == PROC_ZOMBIE) {
@@ -348,6 +399,7 @@ void proc_thread_exit(uint64_t code)
         p->files = NULL;
         p->fs = NULL;
         parent = p->parent;
+        kill_orphaned_locked(p, parent, p);          /* p was its own group's link */
         notify_parent(p, false);
         if (p->sid == p->pid && p->ctty != NULL && p->ctty->session == p->pid)
             hangup_locked(p->ctty);                  /* the session's leader is gone */
@@ -958,6 +1010,14 @@ void proc_park_stopped(struct proc *p)
     }
 }
 
+bool proc_pgrp_orphaned(struct proc *p)
+{
+    adaptive_acquire(&proc_lock);
+    bool o = pgrp_orphaned_locked(p->pgid, NULL);
+    adaptive_release(&proc_lock);
+    return o;
+}
+
 bool proc_is_stopped(struct proc *p)
 {
     return __atomic_load_n(&p->stopped, __ATOMIC_ACQUIRE) != 0;
@@ -1002,6 +1062,8 @@ uint64_t proc_tty_check(struct tty *tty, uint64_t sig)
     if ((t->sigmask & SIGBIT(sig)) != 0 || proc_signal_ignored(p, sig)) {
         r = sig == SIGTTIN ? ERR(EIO) : 0;           /* the signal would not stop us: a read is refused,
                                                         a write or a change goes ahead, as on Linux */
+    } else if (pgrp_orphaned_locked(p->pgid, NULL)) {
+        r = ERR(EIO);                                /* an orphaned group is not stopped: refused */
     } else {
         /* the background group stops; the call restarts after */
         send_pgrp_locked(p->pgid, sig, KERNEL_SENDER);

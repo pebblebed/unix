@@ -372,9 +372,17 @@ it from another group of its session stops that group with SIGTTIN
 TOSTOP, TIOCSPGRP, TCSETS and TCFLSH with SIGTTOU (allowed when it
 is blocked or ignored); the leader's exit
 sends SIGHUP and SIGCONT to the foreground group and frees the
-terminal. Not yet: orphaned process groups (a stop
-signal to one is not refused, and a group left orphaned with stopped
-members gets no SIGHUP), SIGCHLD's siginfo (Linux's CLD_EXITED,
+terminal. Orphaned process groups, as POSIX and Linux have them (no
+member has a parent in another group of its session, init not
+counting as a parent): SIGTSTP, SIGTTIN and SIGTTOU taken by default
+do not stop a member (SIGSTOP does); where another group would be
+stopped, its background read of the terminal, its write with TOSTOP
+and its change of the terminal fail with EIO instead (TIOCSPGRP
+with ENOTTY, as Linux turns it); and an exit that leaves a group orphaned with a stopped member sends
+every member SIGHUP, then SIGCONT. Not yet: job control on a
+descriptor opened as /dev/console (Linux exempts it: its reads and
+writes are never stopped or refused; here they are /dev/tty's),
+SIGCHLD's siginfo (Linux's CLD_EXITED,
 CLD_KILLED, CLD_STOPPED and CLD_CONTINUED codes with the child's pid
 and status; here SI_KERNEL and 0), queued real-time signals (Linux
 queues one siginfo per instance; here a real-time signal is merged

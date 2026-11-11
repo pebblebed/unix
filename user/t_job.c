@@ -11,13 +11,14 @@
  * process group, the interrupt character typed to the foreground
  * group, a read interrupted by a handled signal with and without
  * SA_RESTART, and SIGCHLD for a stop, a continue and an exit with
- * and without SA_NOCLDSTOP. A background read stopped by SIGTTIN is
- * not among them: as pid 1's child its process group's orphan status
- * decides whether the reference kernel sends the signal, which
- * turns on the owed orphaned-process-group handling (syscall/
- * ABI.md). Each line computes
- * its facts before printing them (C does not fix the order a call's
- * arguments are evaluated in). One "t: " line per fact both agree
+ * and without SA_NOCLDSTOP, the sender a handler sees in siginfo,
+ * and orphaned process groups: a child of init alone in its group is
+ * in an orphaned one (init does not count as a parent), so its
+ * background read fails with EIO where another group's would be
+ * stopped by SIGTTIN, and a group an exit orphans with a stopped
+ * member gets SIGHUP and SIGCONT. Each line computes its facts
+ * before printing them (C does not fix the order a call's arguments
+ * are evaluated in). One "t: " line per fact both agree
  * on. It ends by sleeping, so neither kernel has an init exit to
  * react to. */
 #include <errno.h>
@@ -257,6 +258,78 @@ static void siginfo_sender(void)
     signal(SIGPIPE, SIG_DFL);
 }
 
+/* Orphaned process groups (POSIX; Linux's kernel/exit.c): a group
+ * none of whose members has a parent in another group of the same
+ * session, init not counting as a parent. A child of init in a group
+ * of its own is in one. A stop signal other than SIGSTOP sent to it
+ * by default does nothing, and its background read of the terminal
+ * fails with EIO, and its tcsetpgrp with ENOTTY, rather than
+ * stopping it.
+ * And a group that a process's exit leaves orphaned with a stopped
+ * member gets SIGHUP, then SIGCONT. */
+static char seen[8];
+static volatile sig_atomic_t nseen;
+static void note_sig(int sig) { if (nseen < 7) seen[nseen++] = sig == SIGHUP ? 'h' : 'c'; }
+
+static void orphaned_groups(int tty)
+{
+    pid_t c = fork();
+    if (c == 0) {                                    /* its own group, its parent init: orphaned */
+        setpgid(0, 0);
+        signal(SIGTTOU, SIG_DFL);
+        kill(getpid(), SIGTSTP);
+        kill(getpid(), SIGTTIN);
+        kill(getpid(), SIGTTOU);
+        char b[8];
+        errno = 0;
+        long n = read(tty, b, sizeof b);
+        int e = errno == EIO;
+        printf("t: orphan read %ld %d\n", n, e);
+        errno = 0;
+        int r = tcsetpgrp(tty, getpgrp());
+        e = errno == ENOTTY;                         /* Linux's TIOCSPGRP turns EIO into ENOTTY */
+        printf("t: orphan tcsetpgrp %d %d\n", r, e);
+        fflush(stdout);
+        _exit(0);
+    }
+    setpgid(c, c);
+    int st;
+    pid_t w = waitpid(c, &st, WUNTRACED);
+    int b1 = w == c, b2 = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    printf("t: orphan not stopped %d %d\n", b1, b2);
+    if (WIFSTOPPED(st)) {
+        kill(c, SIGKILL);
+        waitpid(c, &st, 0);
+    }
+
+    c = fork();
+    if (c == 0) {                                    /* the middle process: its child's group's link */
+        setpgid(0, 0);
+        pid_t d = fork();
+        if (d == 0) {
+            setpgid(0, 0);
+            struct sigaction sa = { .sa_handler = note_sig };
+            sigaction(SIGHUP, &sa, NULL);
+            sigaction(SIGCONT, &sa, NULL);
+            kill(getpid(), SIGSTOP);                 /* a stopped member, not yet orphaned */
+            while (nseen < 2)
+                pause();
+            printf("t: orphaned stopped group got %.*s\n", (int)nseen, seen);
+            fflush(stdout);
+            _exit(0);
+        }
+        setpgid(d, d);
+        waitpid(d, &st, WUNTRACED);
+        _exit(WIFSTOPPED(st) ? 0 : 1);               /* the exit orphans d's group */
+    }
+    setpgid(c, c);
+    w = waitpid(c, &st, 0);
+    b1 = w == c, b2 = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    w = waitpid(-1, &st, 0);                         /* the grandchild, now init's */
+    int b3 = w > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    printf("t: orphaned group reaped %d %d %d\n", b1, b2, b3);
+}
+
 int main(void)
 {
     int pg = getpgrp(), sd = getsid(0), pd = getpid();
@@ -339,6 +412,7 @@ int main(void)
     interrupted_read();
     nocldstop();
     siginfo_sender();
+    orphaned_groups(t);
     printf("t: done\n");
     fflush(stdout);
     for (;;)
