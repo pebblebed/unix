@@ -24,6 +24,10 @@ chosen it is recorded here, with how it was obtained.
                  one period at boot (hal/apic.c, apic_timer_calibrate)
                  and programmed on every CPU; 625125 counts at
                  divider 16 under QEMU's 1 GHz bus
+  TS             50 ms: the timeslice, SLICE_TICKS = 5 periods T
+                 (scheduler/sched.h; scheduler/INVARIANTS.md,
+                 "Timeslice"); the proofs take it as a parameter
+                 (scheduler/loop_irq.lean, `tick TS`)
   TIMER_SLOP     unbound (no one-shot source yet)
   COUNTER_SKEW   unbound
   COPY_STEPS     8 (hal/uaccess.lean): a raw copy of n bytes ends

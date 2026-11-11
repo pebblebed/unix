@@ -341,7 +341,32 @@ A third wave the same evening, a session a row on the rows that
 want a new invariant, the owner asking for certainty of timely
 completion over thrift: B2, the tick and the reschedule interrupt in
 the loop's model, then the root liveness guarantee and the fairness
-lag (scheduler/loop_irq*, root_live*); M1, the lag theorem past a
+lag (model/Pace.lean, scheduler/loop_irq*, root_live*, root_fair*; in
+but for the lag, 2026-11-11. Step 1, scheduler/loop_irq.lean: the tick
+as a discipline on the schedules of 7b's program, a clock per CPU in
+the steps of the CPU it waits on and the choice that keeps a CPU at
+its thread's work forced once the slice is up; `enter_bounded`, a CPU
+is at its drain's exchange within SCHED_MAX n + TS + WORK n + 1
+awaited steps from anywhere and TS + WORK n + 1 from its thread's
+work, `enter_fair`, and `lax_runs_on`, no bound without the
+discipline. The interrupt's arrival is usable by another module from
+here on, in model/Pace.lean's form (`Pace`: a monitor beside the
+program and a condition on its choices; `PRanked.bound` and
+`fair_exit` are Progress.lean's theorems on the schedules it allows):
+row C2's bound on the whole cross-call takes it for the IPI. Step 2,
+scheduler/root_live.lean: `claim_bounded`, a run queue is not left
+with a thread on it, its CPU claiming none, for more than 2 *
+SCHED_MAX n + TS + WORK n + 1 awaited steps, with an online count of
+at least 1 as the discipline's second clause; `claim_from_work`,
+`claim_fair`, `claimed_running`, `pick_best`;
+scheduler/INVARIANTS.md's "Liveness" is reworded to it. Step 3,
+scheduler/root_fair.lean: starvation freedom among peers, `fifo_step`,
+a pop takes a FIFO's head and an enqueue adds at its tail, and
+`peers_bounded`, a thread with p threads ahead and nothing outranking
+its level is taken within (p + 2) * (LIVE_MAX n TS + 1) awaited
+steps. The lag bound is not in and is a question for the owner: it is
+false as written of a thread that yields early. The proof backlog has
+each of these at length); M1, the lag theorem past a
 switch, the loop under x86-TSO, the sleep queue's block across the
 switch (a model module, scheduler/loop_tso*; in, 2026-11-11:
 model/Switch.lean, a machine whose store buffer stays with its CPU
@@ -2192,7 +2217,8 @@ needs them.
       is running a thread that was runnable within T + ...", which
       needs the same two and the pick's choice (runqueue.lean,
       `take_is_best`) composed with this. Build: whole_live 20 s on
-      the machine used here.
+      the machine used here. That a CPU reaches its drain is in since
+      2026-11-11 (scheduler/loop_irq.lean, row B2: "Proof backlog").
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
       DONE 2026-10-31: memory_management/boot_alloc.c reads the map,
@@ -3253,4 +3279,111 @@ group to its space, the parentage tree, the wait channel's no lost
 wakeup: a permit protocol like the handoff's); progress properties
 for the locks (in for the chain locks and the adaptive lock, above;
 the run queue locks' is 7e's; the other core lock classes' sections
-are trusted C).
+are trusted C); what brings a CPU to schedule, and the root liveness
+guarantee (row B2). Step 1 is in (2026-11-11, scheduler/loop_irq.lean
+over model/Pace.lean). DECIDED there: the tick is not a second agent
+per CPU, as recipe 12 has the cross-call's stub, but a discipline on a
+choice. The stub's work on the modelled state is already the thread
+level's (a stub's wake is one of whole.lean's arrivals), and what the
+tick writes, need-resched and the slice, no proof reads; what it does
+to the program is end the CPU's stay in its thread's work, the choice
+`more` at pcs 21 and 64. So `tick TS` is a clock per CPU and that
+choice forced to 0 once the clock has reached TS. DECIDED too: the
+clock counts the steps of the CPU waited on (`Aw`), as the bounds do,
+and may run faster. A clock in the CPU's own steps is the first thing
+to write and is wrong for an additive bound: it does not advance
+while the CPU spins behind a lock's holder, so each of the arrivals a
+slice holds would add its lock's wait and the bound would be the slice
+times the wait; counted in awaited steps a period is still at most a
+fixed number of them, since at any instant a CPU waits on one CPU.
+Proved on the schedules the discipline allows: `enter_bounded` (from
+any state CPU d is at its drain's exchange within ENTER_MAX n TS =
+SCHED_MAX n + TS + WORK n + 1 awaited steps), `work_bounded` (TS +
+WORK n + 1 from outside schedule; WORK n = 43 + 49 * n, one arrival
+with its lock), `enter_fair` (F times that in all steps), and
+`lax_runs_on` (on one CPU the schedule that always chooses 1 is never
+at the drain, every step awaited). The ranking outside schedule is
+what the clock has left plus a whole arrival, then, the clock run
+out, the steps left with no new arrival begun and whole_live's
+`lockPart` for the lock; in schedule, whole_live's `mu` plus the
+slice and the work to come, which needed `mu` bounded by its entry
+value in every reachable state (`mu_le`) and whole_live's `Waits`
+stated of any goal (`waits_of`, the one edit outside the row's
+files). Found on the way: scheduler/INVARIANTS.md wrote T, the tick's
+period, for the timeslice, and sched_tick sets need-resched at the
+SLICE_TICKS-th tick, so every bound there with T in it was short by
+that factor; the timeslice is now TS = SLICE_TICKS * T. And found by
+the simulator, for step 2: an idle CPU whose smp_online() reads 0
+makes one round of its pick, the pinned queue's, and never looks at
+its own stealable queue (`choose "nc" 5` allows it; the C's count is
+at least 1), so the root guarantee needs that as a second clause of
+its discipline. Read, not proved: that the kernel's schedules are the
+discipline's (scheduler/INVARIANTS.md, "The tick brings a CPU to the
+scheduler"). Step 2 is in (2026-11-11, scheduler/root_live.lean), and
+its statement is not INVARIANTS.md's as it stood. DECIDED there: the
+guarantee is of a queue and its own CPU. "Some CPU is running a
+thread that was runnable" names neither a CPU nor an instant, and
+read loosely is true of any CPU running any thread; what a bound can
+be proved of is `Starved d q`, queue q of CPU d has a head that is not
+0 and d is not past its pick's compare-and-swap with a thread in
+hand. `claim_bounded`: while that holds the CPUs d waits on take at
+most LIVE_MAX n TS = 2 * SCHED_MAX n + TS + WORK n + 1 steps;
+`claim_from_work`: TS + WORK n + 1 + SCHED_MAX n from outside
+schedule, which is the old text's bound with the model's values;
+`claim_in_pass`, `claim_fair`; `claimed_running`: the thread claimed
+is RUNNING; `pick_best`: at its pop the pick holds the head of a FIFO
+of its queue with every better level empty (runqueue.lean's
+take_is_best, of this program at last). The second SCHED_MAX is the
+pass a CPU may be finishing, having claimed one thread with another
+still queued; it is budgeted whole where a pass past its claim has at
+most B146 n left, and the tighter constant is owed. Three invariants
+were needed beside 7b's: the rounds' locals (`MeOK`, `PickOK`: two
+rounds at least, the pinned queue's index then the CPU's own), and
+`ScanOK`, the levels a scan has read as empty are empty while it holds
+the lock, which is the queue invariant's mutual exclusion and a table
+of who writes a head (`qhead_frame`); 7b's `QC` said what the scan
+found and not what it passed over. With them a pass with the queue's
+round ahead keeps it ahead until it claims (`will_step`), and the
+ranking is whole_live's in such a pass and loop_irq's way round to the
+next one elsewhere. The discipline gained its second clause, an online
+count of at least 1. Step 3, in part (2026-11-11,
+scheduler/root_fair.lean): starvation freedom among peers. The queue
+invariant kept a witness and said what a step does to membership
+(`Qrel`); the order was nowhere. `fifo_step` has it: the pick's pop of
+FIFO i takes its head, every other step leaves i or adds at its tail,
+read off the next state's chains (`JQ.unique`) against the lists
+fifo.lean's store lemmas build, with no change to 7b's step theorem;
+`leaves_by_pop`, a thread leaves a FIFO only by the pop that takes it.
+`peers_bounded`: a thread on FIFO lvl of one of CPU d's queues with p
+threads ahead, while `Peers` holds (the queue's better levels empty
+and, for the stealable queue, the pinned queue empty), is there for at
+most (p + 2) * (LIVE_MAX n TS + 1) awaited steps; `peers_fair`. Among
+peers the queue's round pops the thread's own FIFO (`peers_pop`, from
+`ScanOK`), and the ranking is a product, the threads ahead times a
+round plus the root guarantee's ranking, the pop counted at the claim
+where that ranking starts over (`popFlag`). scheduler/INVARIANTS.md's
+text is reworded: it had N * T + INTR_OFF_MAX + CORE_MAX + S, the
+windows and the pass once where they recur at every slice. OPEN, for
+the owner: "Fairness", no thread's lag exceeds TS. As written it is
+false of round-robin with voluntary yields (a peer that yields at once
+every time gets almost nothing while it stays runnable, and its lag
+grows without bound), and it does not follow from `tick TS`, which
+bounds a slice from above only (the clock may run fast). A proof
+needs three things the model lacks: a lower bound in the discipline
+(the choice not forced before the clock reaches TS less a period, T
+being how far a slice's first tick can come early), a ledger of the
+steps each thread is given between a switch to it and its next
+schedule, and the guarantee restricted to threads that use their
+slices. The options: (a) restrict the text to peers that do not
+yield and prove it with that ledger and the two-sided discipline; (b)
+replace it by what is proved, the bound per round above, from which
+the long-run share follows for threads that use their slices; (c)
+leave it as an unproved aim. Recommended: (a), as a row of its own
+after lending lands, since time at a lent priority is to count as the
+lender's own. Owed besides: the tighter constant;
+the clause's bite as a theorem (an idle CPU reading 0 never serves
+its own queue: the simulator's --nc0 has the schedule); the tick's own
+machine (the latch, the slice's count, the mask) as a monitor that
+refines `tick TS`, which would turn the first of the readings into a
+theorem; and the reschedule interrupt's arrival bound (IPI_MAX), for
+the wakeup latency guarantee.

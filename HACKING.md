@@ -99,8 +99,11 @@ What builds what
                                 proof-only 7b modules (loop_bound,
                                 fifo, whole, whole_j, whole_w,
                                 whole_r, whole_thm), 7e's
-                                (whole_live) and the loop under
-                                x86-TSO (loop_tso), and
+                                (whole_live), the loop under
+                                x86-TSO (loop_tso), the tick's
+                                (loop_irq), the root guarantee's
+                                (root_live) and the peers'
+                                (root_fair), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
                                 and the proof-only sleepq_tso and
@@ -204,6 +207,18 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        or holds a ticket, about 180
                                        cases; another CPU's step by a
                                        table)
+    scheduler/loop_irq           <10  (the ranking before the drain:
+                                       66 pcs by one macro, the lock by
+                                       whole_live's lemmas; a 35-step
+                                       schedule by decide +kernel)
+    scheduler/root_live          ~25  (three small invariants, each a
+                                       table over the program text and
+                                       a dozen pcs by step_simp; the
+                                       ranking is loop_irq's and
+                                       whole_live's, composed)
+    scheduler/root_fair          <10  (the FIFOs' order from the next
+                                       state's chains; a product
+                                       ranking on root_live's)
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
@@ -562,7 +577,18 @@ and scheduler/runqueue.lean. The recipe:
    each is a page. Assume nothing of the hardware at an interrupt:
    the machine drains nothing there, and a CPU that does has only
    runs the machine already has. Run model/tso_irq_sim.py's machine
-   first (it counts the loads made over the other level's stores).
+   first (it counts the loads made over the other level's stores). Where the stub's
+   work is not code of the program and what it does is end a stay
+   (the tick: it writes need-resched, which no proof reads, and the
+   thread's run ends), there is no second agent to schedule: the
+   interrupt is a condition on a choice the program already has,
+   with a clock beside the system (model/Pace.lean: `Pace`, `Paced`,
+   `PRanked`; scheduler/loop_irq.lean is the worked example). Count
+   the clock in the steps of the CPU waited on, as the bound is
+   counted: a clock in the CPU's own steps does not see the steps of
+   the holder it spins behind, and the waits then multiply the slice
+   instead of adding to it. The bite is a schedule the discipline
+   forbids on which the goal is pending for ever (`lax_runs_on`).
 
 13. Sequential code under one lock (vm/kva_region_inv.lean and
    kva_region_step.lean are the worked example). Where every word a

@@ -90,7 +90,11 @@ Map of the source tree:
                          a CPU waits on another: a ranking that no
                          step raises and the awaited CPU's steps
                          lower bounds the awaited steps, and all
-                         steps under a scheduler),
+                         steps under a scheduler), Pace.lean (the
+                         same on the schedules a discipline with a
+                         monitor allows: a clock beside the system
+                         and a choice it forces, which is what a
+                         timer's interrupt is to a program),
                          Tactics.lean (the step-theorem machinery)
    arch/
       INVARIANTS.md      the HAL contract every architecture meets
@@ -369,6 +373,32 @@ Map of the source tree:
                          CPUs waited on (schedule_bounded,
                          drain_bounded, tenure_bounded); under a
                          scheduler, of all steps (schedule_fair)
+      loop_irq.lean      what brings a CPU to schedule: the tick as
+                         a discipline on the loop's schedules (a
+                         clock per CPU, and the choice that keeps a
+                         CPU at its thread's work forced once the
+                         slice is up); the CPU is at its drain
+                         within the rest of a pass, the slice and
+                         one arrival (enter_bounded), and without
+                         the discipline never (lax_runs_on);
+                         loop_irq_sim.py checks the ranking, and
+                         the root guarantee's, on executions
+      root_live.lean     the root liveness guarantee: on those
+                         schedules, with an online count of at
+                         least 1, a run queue is not left with a
+                         thread on it, its CPU claiming none, for
+                         more than two passes, the slice and one
+                         arrival (claim_bounded; claim_from_work,
+                         the slice, the arrival and one pass); the
+                         thread claimed is RUNNING and the head of
+                         its queue's best level (claimed_running,
+                         pick_best)
+      root_fair.lean     starvation freedom among peers: a step
+                         pops a FIFO's head or leaves it, or adds
+                         at its tail (fifo_step); a thread with p
+                         ahead of it and nothing outranking its
+                         level is taken within p + 2 rounds of the
+                         root guarantee (peers_bounded)
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

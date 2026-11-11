@@ -57,8 +57,14 @@ Run queue: per CPU, a FIFO per priority level, heads and tails in the
 CPU's block (an array indexed by cpu * NPRIO + level until the CCB
 exists) and links in the thread. NPRIO is bound per architecture.
 
-Timeslice (T): the maximum time a thread runs before the scheduler
-reconsiders, when peers are waiting. A fixed constant.
+Timeslice (TS): the longest a thread runs before the scheduler
+reconsiders. A fixed constant: SLICE_TICKS periods of the tick, T
+each (time/INVARIANTS.md), since the tick's stub sets need-resched
+when that many ticks have found the same thread running
+(scheduler/sched.c, sched_tick, SLICE_TICKS = 5); one period where the
+thread is the idle thread, whose loop enters the scheduler after
+every interrupt. This file wrote T for both until 2026-11-11, which
+understated the slice by the factor SLICE_TICKS.
 
 Ideal share: over an interval in which a set of N peers are continuously
 runnable or running on one CPU, each peer's ideal share is 1/N of the
@@ -119,21 +125,66 @@ concurrency/INVARIANTS.md)
 Guarantees
 ----------
 
-Liveness. If any thread is runnable, then within T + INTR_OFF_MAX +
-CORE_MAX + S instructions some CPU is running a thread that was
-runnable. This holds regardless of priority.
+Liveness. If a thread is runnable on one of a CPU's run queues, then
+within TS + INTR_OFF_MAX + CORE_MAX + 2 * S that CPU has claimed a
+thread that was runnable, to switch to it in the same pass, or the
+queue is empty, each thread that was on it claimed by another CPU's
+pick. From the CPU's thread's own code the bound is TS + INTR_OFF_MAX
++ CORE_MAX + S; the second S is the pass a CPU may be finishing,
+having picked already, when the count begins. The thread claimed is
+the oldest of the best level of the queue it is taken from. This
+holds regardless of priority. Proved (scheduler/root_live.lean:
+claim_bounded, claim_from_work, claim_in_pass, claim_fair;
+claimed_running, pick_best) of the scheduler's program on n CPUs (n
+at most NCPU), on the schedules of "The tick brings a CPU to the
+scheduler" below with one more clause, smp_online() at least 1; in
+steps of the CPUs waited on, LIVE_MAX n TS = 2 * SCHED_MAX n + TS +
+WORK n + 1 from any state and TS + WORK n + 1 + SCHED_MAX n from
+outside schedule. There "runnable on a queue" is "one of the queue's
+four heads is not 0" (a thread on a FIFO is RUNNABLE or its enqueue is
+at its last store, queued_runnable), and "claimed" is the pick's
+compare-and-swap done, the thread RUNNING and the CPU's own. Without
+the clause the guarantee fails: an idle CPU that reads an online
+count of 0 makes one round of its pick, the pinned queue's, and never
+looks at its own (scheduler/loop_irq_sim.py, --nc0). Until 2026-11-11
+this read "within T + INTR_OFF_MAX + CORE_MAX + S some CPU is running
+a thread that was runnable": T for TS (Definitions), one S where the
+worst case has two, and no word of which CPU or of the online count.
 
-Starvation freedom among peers. A runnable thread with N - 1 runnable
-peers on the same CPU runs within N * T + INTR_OFF_MAX + CORE_MAX + S.
-Threads of
-lower priority than some runnable thread may be starved by it; that is
-by design, and is the only form of starvation the scheduler permits.
+Starvation freedom among peers. A thread on a run queue with p threads
+ahead of it at its level is taken off the queue, to run, within
+(p + 2) * (TS + INTR_OFF_MAX + CORE_MAX + 2 * S), for as long as
+nothing outranks its level on that CPU: no thread on a better level
+of its queue, and, for the stealable queue, none on the CPU's pinned
+queue, which the pick serves first. A thread leaves a queue only by
+the pop of a pick that then claims it, and a thread is added to a
+level at its tail, so the levels are FIFOs in fact. Threads of lower
+priority than some runnable thread may be starved by it; that is by
+design, and is the only form of starvation the scheduler permits.
+Proved (scheduler/root_fair.lean: peers_bounded, peers_fair;
+fifo_step, leaves_by_pop) of the same program on Liveness's
+schedules, in steps of the CPUs waited on: (p + 2) * (LIVE_MAX n TS +
+1), a round of Liveness for each thread ahead, one for the thread
+itself, and one for a claim under way when the count begins. Until
+2026-11-11 this read "a runnable thread with N - 1 runnable peers on
+the same CPU runs within N * T + INTR_OFF_MAX + CORE_MAX + S": the
+masked stretch, the preemption-off stretch and the scheduler's pass
+recur at every slice, not once, so they multiply with the slice; and
+"peers" did not say that a pinned thread of any level outranks the
+stealable queue.
 
 Fairness. Among peers that are continuously runnable or running on one
-CPU, no thread's lag ever exceeds T in magnitude. Time a thread spends
+CPU, no thread's lag ever exceeds TS in magnitude. Time a thread spends
 running at a lent priority counts as its own CPU time for this
 purpose. This is the whole of the fairness guarantee. Statements about
-long-run averages follow from it and are not stated separately.
+long-run averages follow from it and are not stated separately. Not
+proved, and not provable of the tick's discipline as it stands
+(scheduler/loop_irq.lean), which bounds a slice from above only: a
+thread that yields before its slice is up, or whose slice a tick
+cuts short, gets less than its share, and as written the guarantee
+is false of such a thread. What is proved of peers is the guarantee
+above (PLAN.md, the proof backlog, has what a proof of this one
+needs).
 
 Wakeup latency. If a thread wakes and some CPU is idle, that thread, or
 another of equal or higher priority, is running within IPI_MAX +
@@ -310,9 +361,40 @@ ticket being served while it spins, or the pusher of a link it reads
 as pending. That is what can be bounded with nothing assumed about
 how the CPUs are interleaved; where every CPU steps at least once in
 every F steps, the pass is over within F * SCHED_MAX n steps of all
-CPUs (schedule_fair). Not in the model, and so not in the theorem:
-that a CPU reaches its drain, which is the tick's and the reschedule
-interrupt's to bring about (T, IPI_MAX).
+CPUs (schedule_fair). That a CPU reaches its drain is the next
+guarantee.
+
+The tick brings a CPU to the scheduler. A CPU in its thread's own
+code is at its drain's exchange within TS + WORK n + 1 steps, and a
+CPU anywhere within ENTER_MAX n TS = SCHED_MAX n + TS + WORK n + 1:
+the rest of the pass it is in, the slice, and the stretch the tick
+finds it in, which it finishes. Proved of the same program (n at most
+NCPU) on the schedules the tick allows (scheduler/loop_irq.lean,
+enter_bounded, work_bounded; enter_fair, F times as many steps of all
+CPUs where every CPU steps in every F). The tick is a discipline on
+the schedules, since the program has no interrupt: each CPU has a
+clock, which counts the steps of the CPU it waits on from the last
+reset of its slice (schedule's stores of SLICE_TICKS) and may run
+faster, and once it has reached TS the choice that keeps a CPU in its
+thread's work is made for the drain. The steps counted, and the
+clock's, are those of the CPU waited on at the time, as above. In the
+program a thread's work is the test's arrivals (a thread made
+runnable here, or pushed to another CPU's wake list), a tick ends it
+between two of them, and WORK n = 43 + 49 * n is one arrival with its
+run queue's lock and the waits for it: the model's value, outside
+schedule, for the stretch INTR_OFF_MAX and CORE_MAX bound. Without
+the discipline there is no bound: on one CPU a schedule that never
+makes the choice keeps the CPU from its drain for ever, every step
+its own (lax_runs_on). Read, not proved: that the kernel's schedules
+are the discipline's, which is the Tick and the return from interrupt
+honouring need-resched (Relies), sched_tick's count of SLICE_TICKS,
+the idle loop's entry after every interrupt, and no masked stretch
+outlasting a period T, a tick raised while one is latched being lost;
+and that a period is at most so many steps of the CPUs waited on (at
+any instant a CPU waits on one CPU, and none executes more than a
+bounded number of instructions in a period). The reschedule
+interrupt needs no clause of its own here: it sets need-resched
+early, and the discipline's clock may run fast.
 
 Interrupt threads preempt. Because interrupt threads outrank user
 threads and the stub wake marks need-resched, a device's interrupt

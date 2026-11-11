@@ -16,6 +16,7 @@ The symbolic constants, each bound per architecture:
   S              context switch cost, in instructions
   IPI_MAX        inter-processor interrupt delivery bound
   T              periodic timer period
+  TS             timeslice: SLICE_TICKS periods T
   TIMER_SLOP     one-shot timer lateness bound
   COUNTER_SKEW   maximum disagreement between CPUs' counters
 

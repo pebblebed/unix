@@ -2010,8 +2010,11 @@ theorem Aw_self (d k : Fin n)
   unfold Aw
   rw [ite_eq_right_of_eq_false _ _ (eq_false c1), ite_eq_right_of_eq_false _ _ (eq_false c2)]
 
-theorem waits (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) :
-    Waits prog (init n) (InSched d) (Aw d) where
+/-- Whatever `d` is doing: nothing below reads the goal, so this is of
+every goal whose awaited CPU is `Aw d`'s (scheduler/loop_irq.lean's is
+"`d` is at its drain"). -/
+theorem waits_of (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (P : Sys n → Prop) :
+    Waits prog (init n) P (Aw d) where
   some := by
     intro s hr _
     obtain ⟨Q, L, hG⟩ := good_reach hn hr
@@ -2122,6 +2125,9 @@ theorem waits (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) :
               exact c2 ⟨h.1, hv⟩
         rw [Aw_self d k n1 n2]
         exact hA
+
+theorem waits (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) :
+    Waits prog (init n) (InSched d) (Aw d) := waits_of hn d _
 
 /-- **Under a scheduler.** If every CPU moves in every `F` consecutive
 steps, `d` has returned from `schedule` within `F * SCHED_MAX n` steps

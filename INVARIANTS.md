@@ -44,8 +44,8 @@ named quantities. "Eventually" and "finitely bounded" are not bounds.
 A statistical statement ("on average", "approximately") is not an
 invariant; it belongs in a design note, not here.
 
-Named constants: INTR_OFF_MAX, CORE_MAX, S, IPI_MAX, T and the like
-are symbolic. Every bound and every proof in this tree is stated in
+Named constants: INTR_OFF_MAX, CORE_MAX, S, IPI_MAX, T, TS and the
+like are symbolic. Every bound and every proof in this tree is stated in
 terms of them, never in cycles or nanoseconds. Each architecture binds
 them in arch/<arch>/INVARIANTS.md; the proofs do not change when the
 bindings do.
