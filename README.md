@@ -150,6 +150,8 @@ Map of the source tree:
       adaptive_step.lean the step theorem over it, and the theorems:
                          mutual exclusion and no lost wakeups, under SC
                          and x86-TSO; adaptive_gen.lean prints adaptive.c
+      adaptive_live.lean the lock's progress as an invariant: a thread
+                         asleep on a lock always has a wake on its way
       adaptive_spec.lean the lock to its clients: abstract acquire and
                          release bodies, the real bodies' pc maps, and
                          a first client proved by refinement

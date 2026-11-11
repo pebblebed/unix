@@ -54,7 +54,9 @@ What builds what
 
     make                      -> build/kernel.bin (and kernel.elf)
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
-      concurrency/Makefile      proves corelock.lean, adaptive.lean,
+      concurrency/Makefile      proves corelock.lean, adaptive.lean
+                                (and the proof-only adaptive_live.lean,
+                                named in its lake build line),
                                 turnstile.lean and xcall.lean (with
                                 the proof-only xcall_irq.lean, which
                                 the generator imports), emits+checks
@@ -154,6 +156,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/adaptive_step    14
+    concurrency/adaptive_live   ~25   (the wake's pipeline: 69 of 77
+                                       instructions by one macro)
     scheduler/runqueue           10
     model/Lag, threads/thread_tso,
       scheduler/runqueue_tso     <5 each (the simulation is structural;

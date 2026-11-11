@@ -319,9 +319,16 @@ scheduler's block path to "publish BLOCKED, then serve the chain
 lock". turnstile.lean discharges the turnstile side of that
 abstraction: its wake_finds_blocked says the waker at its CAS holds
 the popped thread BLOCKED and asleep on its CPU, and fifos that the
-pop took the FIFO's head. Progress
-follows in prose there and is in the proof backlog. Condition
-variables, when they arrive, wait through the same turnstile.
+pop took the FIFO's head. That a wake happens at all is
+concurrency/adaptive_live.lean: while a thread is enrolled on a lock,
+the lock is held, or a releaser is between its clear of the owner and
+its wake of a thread of that turnstile, or a thread is on its way to
+the lock's fast path, where it takes the lock or finds it held
+(wake_coming, under SC and x86-TSO). No state has a sleeper and
+nothing coming for it; the lock barges, so this is not a promise to
+the thread woken, and it is not yet a bound (PLAN.md, proof backlog).
+Condition variables, when they arrive, wait through the same
+turnstile.
 
 No lost interrupts (the handoff protocol). A stub sets the pending
 flag with a release store, then calls stub wake. The interrupt thread

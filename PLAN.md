@@ -238,7 +238,11 @@ Next:
 the proof backlog at the end of the milestone table: the wake
 list's TSO form, which is neither theorem's case (the cross-call's
 is the same port), and the adaptive
-lock's progress, now that model/Progress.lean has the form for it.
+lock's progress: its invariant landed 2026-11-11
+(concurrency/adaptive_live.lean, `wake_coming`: a thread asleep on a
+lock always has a wake on its way, the barging chain that
+adaptive.lean argued in prose), and its bound is next, in
+model/Progress.lean's form.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -1674,8 +1678,10 @@ needs them.
       docstring); an earlier abstraction of the pop as a scan over
       thread ids made the step theorem cost 40 GB of heap (HACKING.md,
       "Lean heap").
-      Progress (every blocked thread is eventually woken) is argued in
-      prose there; the proof backlog has it. Exercised at boot by the
+      Progress was argued in prose there and is now an invariant
+      (2026-11-11, concurrency/adaptive_live.lean, `wake_coming`: a
+      thread enrolled on a lock always has a wake on its way); the
+      bound is in the proof backlog. Exercised at boot by the
       busy threads under preemption (harness: "adaptive lock blocks
       and wakes"). Turnstiles DONE 2026-10-31: concurrency/turnstile.lean
       and turnstile_step.lean, emitted as turnstile.c. Per-thread
@@ -2345,9 +2351,20 @@ case ("Memory model"), the scheduler loop's, whose stores before a
 `switch` the theorem excludes, and
 the walker's reads of the pte as a TSO participant; the section
 bound's trace form is in, item 7e's `tenure_bounded`); lending
-once a lock needs it; the adaptive lock's progress (every blocked
-thread is woken: the barging chain argued in adaptive.lean's
-docstring); address space invariants (vm/tlb.lean has the TLB half;
+once a lock needs it; the adaptive lock's progress: its invariant
+is in (2026-11-11, concurrency/adaptive_live.lean, `wake_coming`:
+while a thread is enrolled on a lock the lock is held, or a releaser
+is between its clear of the owner and its wake, or a thread is on
+its way to the fast path; `release_sees_flag` and `empty_owes_none`
+close the two exits a releaser has without waking; under SC and
+x86-TSO). Owed of it: the bound, in model/Progress.lean's form, for
+which the abstract pop must stop retrying a `choose` (the real
+turnstile pops its head) and a holder's section must be the
+client's stated bound; that the thread woken is the oldest, which
+is turnstile_step.lean's FIFO carried through adaptive_spec; and
+what a barging lock can promise the woken thread itself, which is
+where lending starts; address space invariants (vm/tlb.lean has the
+TLB half;
 the kernel virtual area's map and unmap are related to its steps by
 vm/kva.lean's simulation, and a space's user half, its creation and
 its destruction by vm/space.lean's, and permissions in the model by

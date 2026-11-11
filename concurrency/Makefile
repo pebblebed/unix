@@ -17,8 +17,8 @@ all: corelock.o adaptive.o turnstile.o xcall.o xcall_handlers.o
 $(GEN): corelock.lean corelock_gen.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build corelock_gen
 
-$(AGEN): adaptive.lean adaptive_step.lean adaptive_spec.lean adaptive_gen.lean corelock.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build adaptive_gen
+$(AGEN): adaptive.lean adaptive_step.lean adaptive_spec.lean adaptive_live.lean adaptive_gen.lean corelock.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build adaptive_gen concurrency.adaptive_live
 
 corelock.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

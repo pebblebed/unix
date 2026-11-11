@@ -84,13 +84,16 @@ holds it, and releases it:
 * `blocked_enrolled`: a BLOCKED thread is enrolled on the lock it
   took, or has just been popped by a waker about to wake it.
 
-Not proved here: progress (every blocked thread is eventually woken).
-It follows from the theorems above and the barging chain in prose:
-a flag the fast path reads as 0 was cleared under the chain lock with
+Progress is concurrency/adaptive_live.lean's: `wake_coming`, a thread
+enrolled on a lock always has a wake on its way (the lock is held, or
+a releaser is between its clear and its wake, or a thread is on its
+way to the fast path). It is the barging chain as an invariant: a
+flag the fast path reads as 0 was cleared under the chain lock with
 nobody enrolled; a thread that enrols after that read set the flag
 before its re-test, whose CAS then sees the cleared owner, or a
 barger's, who will read the flag as 1. The RMW discipline is what
-makes "before" meaningful on TSO.
+makes "before" meaningful on TSO. A bound on the wake is not proved:
+the abstract pop below retries a `choose`.
 
 Assumptions beyond the model: one thread per CPU; the C compiler;
 and the two abstractions above, whose other effects are
