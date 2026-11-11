@@ -631,6 +631,34 @@ Staying out of each other's way.
   says so plainly in its last message: what landed, what is proved
   and what is not, what comes next.
 
+What the first two waves taught (2026-11-11).
+- A brief can be wrong about the code or state a theorem that is
+  false (the region allocator's count was: equal to the free list's
+  sum only on the runs the C can make). The code, PLAN.md and a
+  simulator are the authority. Try the statement on executions before
+  proving it (the traps, below); if they refute it, prove the
+  strongest true statement that serves the row's purpose, say what
+  changed and why in the module's docstring and in PLAN.md, and go
+  on.
+- Stop and ask for three things only: a decision PLAN.md marks as the
+  owner's or that changes what the system guarantees; an edit to one
+  of the modules listed above; a new trusted line about hardware.
+  Ask with the options and a recommendation, and carry on with
+  whatever does not hang on the answer. A question the reference
+  kernel, an existing decision or a simulator can answer is not asked.
+- The gate is of the tree that is pushed. Chain its steps with `&&`,
+  never read a status through a pipe (`set -o pipefail`), and after a
+  rebase that brought anything but documents run it again.
+- A file list in a brief is there to keep sessions apart, not to
+  bound the row. A row that needs a file outside its list makes the
+  smallest edit, of added lines where it can, and says so; a struct
+  with fields at offsets that assembly or emitted C reads
+  (`struct thread`, `struct proc`, the CCB) gains fields only where
+  no offset moves.
+- No `sorry` and no new axiom lands. `#print axioms` of a headline
+  theorem shows `propext` and `Quot.sound`, and `Classical.choice`
+  only where the module already had it.
+
 
 C conventions
 -------------
