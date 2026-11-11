@@ -307,10 +307,11 @@ concurrency/adaptive* (the test's edit came from B1 after all,
 has the bound's trace forms under x86-TSO, the forward simulation
 from the lock's abstract turnstile to the real bodies, and, once the
 levelled turnstile is in, the lending calls in adaptive.lean with
-"Priority is lent" as the lock's invariant). One more grain makes the Lean build faster without changing
-what is proved, beginning with scheduler/loop_step.lean split into
-windows of pcs; it alone edits that module, and its landing costs
-each session one rebuild of the loop's dependents.
+"Priority is lent" as the lock's invariant). One more grain makes
+the Lean build faster without changing what is proved, beginning
+with scheduler/loop_step.lean split into windows of pcs; it alone
+edits that module, and its landing costs each session one rebuild of
+the loop's dependents.
 A third wave the same evening, a session a row on the rows that
 want a new invariant, the owner asking for certainty of timely
 completion over thrift: B2, the tick and the reschedule interrupt in
