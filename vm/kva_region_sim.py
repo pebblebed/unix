@@ -15,6 +15,14 @@
 #       pool is a chain; no record on both or twice; every record is
 #       one the boot CPU donated; every held run is a run of the area,
 #       meets no free extent and no other held run.
+#   The count, when no CPU is inside a section's body: nfree is the
+#       sum of np over the free list plus the pages dropped so far at
+#       the live bad path (pc 135, a free with the pool empty, which
+#       the C panics at and the model falls through). COUNT_STRICT=1
+#       asks for the sum alone, and fails on the runs that free with
+#       the pool empty (seed 34: the boot CPU's whole-area free
+#       before any donation).
+#   At alloc's subtraction (pc 65): npages <= fp, so it does not wrap.
 # At every entry to a section: the CPU run alone reaches its release
 #   within KVAREGION_MAX steps (the witness of the invariant's clause
 #   for a CPU in a section) and Stable holds there.
@@ -62,6 +70,7 @@ def load_prog():
     return prog
 
 PROG = load_prog()
+COUNT_STRICT = os.environ.get('COUNT_STRICT') == '1'
 assert len(PROG) == 152
 
 def ev(c, e):
@@ -182,8 +191,8 @@ def run(seed, n, steps):
     g = {}
     cpus = [{'pc': 0, 'id': i, 'l': {}} for i in range(n)]
     ev_count = dict.fromkeys(['donate', 'alloc', 'fail', 'exact_head', 'exact_mid', 'shrink',
-                              'both', 'below', 'above', 'new_head', 'new_mid', 'nopool', 'walk3'], 0)
-    stall, stall_left, worst = None, 0, 0
+                              'both', 'below', 'above', 'new_head', 'new_mid', 'nopool', 'walk3', 'sub', 'count'], 0)
+    stall, stall_left, worst, dropped = None, 0, 0, 0
     for _ in range(steps):
         if stall_left == 0 and rnd.random() < 0.002:
             stall, stall_left = rnd.randrange(n), rnd.randrange(50, 600)
@@ -209,6 +218,12 @@ def run(seed, n, steps):
             elif r < 0.95: v = PAGES                                   # cannot fit
             else: v = rnd.randrange(PAGES)
         was_body = crit_body(pc)
+        if pc == 65:
+            # count_no_wrap: the subtraction is of a smaller from a larger
+            assert c['l'].get('npages', 0) <= c['l'].get('fp', 0), 'nfree - npages wraps'
+            ev_count['sub'] += 1
+        if pc == 135:
+            dropped += c['l'].get('npages', 0)
         step(g, c, v)
         # events, by the pc just executed
         e = {14: 'donate', 55: 'exact_head', 57: 'exact_mid', 63: 'shrink', 124: 'both', 126: 'below',
@@ -221,7 +236,13 @@ def run(seed, n, steps):
         for x in cpus: cpu_ok(x)
         views = [(hold(x), dn(x)) for x in cpus]
         if not any(crit_body(x['pc']) for x in cpus):
-            stable(g, views)
+            L = stable(g, views)
+            tot = sum(g.get(('np', e), 0) for e in L)
+            nf = g.get(('nfree', 0), 0)
+            if COUNT_STRICT:
+                assert nf == tot, f'count_is_sum: nfree {nf}, list {tot}, dropped {dropped}'
+            assert nf == tot + dropped, f'nfree {nf}, list {tot} + dropped {dropped}'
+            ev_count['count'] += 1
         elif crit_body(c['pc']) and not was_body:
             # just entered: the run to the release, alone
             L = chain(g, g.get(('head', 0), 0))
