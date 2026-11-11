@@ -394,7 +394,17 @@ discipline as a theorem, so the thread lifetime theorem assumes
 nothing of proved code (threads/thread_wakers*); P2, process
 invariants with proc's bookkeeping emitted (proc/); S1b, the bodies of
 the primitives above the raw user copies (their own files in proc/,
-files/ and hal/); S4, the FPU switch emitted and proved a refinement
+files/ and hal/); and, taken by row M1 while its own steps wait on
+the run queue's change, the callouts emitted from Lean (time/callout*;
+under way, 2026-11-11: the program, 136 instructions, the core lock
+inlined, time/callout.lean; time/callout_sim.py, which checks the
+candidate invariant after every step; the lock's ticket invariant,
+time/callout_inv.lean, and the sorted list's stores,
+time/callout_list.lean, proved; OWED before anything is claimed of
+callout.c, which is still the trusted C: the invariant's step theorem
+over the 136 instructions, the theorems (a function runs only past
+its deadline and off its list, every arming ends once, cancel is
+synchronous), the x86-TSO form, the generator); S4, the FPU switch emitted and proved a refinement
 (arch/x86_64/hal/fpu*; in: hal/fpu.c is generated, `abs_reach` the
 eager program's refinement to the machine with a thread's end in it,
 `fpu_tso` the same under x86-TSO, and the lazy restore, which is the
