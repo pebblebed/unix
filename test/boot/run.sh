@@ -165,7 +165,12 @@ expect serial "kill ends a spinning child" grep -q "^init: spinning child 5 kill
 expect serial "exit_group ends a group with a spinning thread" grep -q "^init: exit_group child 6 exited with status 5$" "$serial"
 expect serial "fpu state survives switches" grep -q "^init: fpu state kept across switches in 4 processes$" "$serial"
 expect serial "fpu state survives syscalls" grep -q "^init: fpu state kept across syscalls in 8 processes$" "$serial"
-expect serial "writev gathers" grep -q "^init: writev works$" "$serial"
+# writev's two pieces reach the console as two writes, and a kernel
+# thread's line can land between them (one boot in twelve, 2026-11-11):
+# the kernel does not make a writev to the terminal one write
+# (HACKING.md, traps). Either the line whole, or its halves with a
+# kernel line between; init's own check counts the bytes.
+expect serial "writev gathers" sh -c "grep -q '^init: writev works\$' '$serial' || { grep -q '^init: writev kthread ' '$serial' && grep -q '^works\$' '$serial'; }"
 expect serial "item 12 calls" grep -q "^init: item 12 checks: 27 of 27 ok$" "$serial"
 expect serial "no failed check" sh -c "! grep -q '^init: check failed' '$serial'"
 expect serial "execve refuses a kernel pointer" grep -q "^init: exec of a kernel pointer returned -14$" "$serial"

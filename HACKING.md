@@ -1137,6 +1137,13 @@ Build and boot
   division; the harness runs QEMU with cwd in its temp dir and passes
   a bare filename.
 - The UART sends CR LF; the harness strips CR before grepping.
+- A line the boot harness greps must reach the console in one
+  write. init's writev sent "init: writev " and "works" as two, and
+  a kernel thread's printk landed between them once in twelve boots
+  (2026-11-11): the check now takes the line whole or in its two
+  halves. The kernel does not make a writev to a terminal one write
+  against other writers, as Linux does; that is owed, and until it
+  is in, a test prints a line it will be judged by with one write.
 - An `if` the model states on an abstract type is decided classically
   (`Classical.propDecidable`); the same `if` written in a client module
   on `Fin n` or `Nat` picks the decidable-equality instance and is not
