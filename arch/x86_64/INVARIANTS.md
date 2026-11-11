@@ -541,6 +541,14 @@ establishes is taken as an axiom by everything that runs after it.
     IPIs to all-but-self start every other CPU the firmware left in
     wait-for-SIPI (Intel SDM vol. 3, MP initialization). Delays are
     in ticks of the boot CPU's timer.
+  adaptive_chain (concurrency/adaptive_prims.h): a lock's chain is a
+    function of the lock, which is all adaptive.lean assumes; it is
+    the lock's class times the band of chains a class has, plus its
+    address reduced into the band, plus one, so it is in 1..NSLEEPQ
+    and ascends with enum adaptive_class. That every lock's cls
+    field names its class in LOCKORDER's order is by reading the
+    twelve initialisers (ADAPTIVE_INIT's argument); nothing checks
+    it.
   The lending record's glue, around concurrency/lend.c (generated
     from lend.lean): lend_prims.h's lend_changed, which does
     nothing, as in the model; threads/thread_alloc.c, which zeroes

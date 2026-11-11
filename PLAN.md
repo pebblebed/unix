@@ -674,7 +674,8 @@ uncontended). The first thread to block on a lock donates its
 turnstile to the lock; later blockers keep theirs; a woken head takes
 the next head's turnstile and the next head's becomes the lock's, so
 every thread leaves with one and the active turnstiles are exactly
-the contended locks. The lock's chain, hashed from its address, names
+the contended locks. The lock's chain, chosen by its class and then
+its address (since 2026-11-11; by its address alone before), names
 the sleepq lock that guards its turnstile, the one held across the
 switch ("Blocking across CPUs"); there is no chain list and no free
 list, both of them walks the 2026-10-29 text had and the proof would
@@ -718,7 +719,11 @@ and a lock's chain is chosen by a hash of its address, so two walks
 can meet the same two chains in opposite index order. Making the
 chain index monotone in (layer, rank) carries the one order to the
 other. LOCKORDER's rank column is corrected first, where a row
-contradicts the rule: slab below frame, tty below console.
+contradicts the rule: slab below frame, tty below console. Both are
+done (2026-11-11): the ranks, and adaptive_chain, which takes a
+lock's class (adaptive.h, enum adaptive_class, in LOCKORDER's order)
+before its address. With NSLEEPQ 16 and twelve classes a class has
+one chain; a wider table gives each a band.
 (c) is Solaris's queue, as proposed: descending effective priority,
 first in first out within a level, a sleeper whose level changes
 going to the back of its new level. (d) is Solaris's

@@ -60,7 +60,7 @@ void tty_init(void)
 {
     struct tty *t = &console_tty;
     memset(t, 0, sizeof *t);
-    t->lock = (struct adaptive)ADAPTIVE_INIT;
+    t->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_TTY);
     t->putc = NULL;                                  /* the multiplexer: console_write */
     t->tio.c_iflag = ICRNL | IXON;
     t->tio.c_oflag = OPOST | ONLCR;

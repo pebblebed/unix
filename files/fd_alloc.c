@@ -16,7 +16,7 @@ struct fdtable *fdtable_new(void)
     if (t == NULL)
         return NULL;
     memset(t, 0, sizeof *t);
-    t->lock = (struct adaptive)ADAPTIVE_INIT;
+    t->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FD);
     t->refs = 1;
     return t;
 }

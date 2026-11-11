@@ -227,6 +227,14 @@ kva and space share rank 0 and never nest: neither's code names the
 other's lock. The rows are in the order they were written, not in
 rank order.
 
+The adaptive classes are numbered in this order, by layer and then
+rank, in concurrency/adaptive.h (enum adaptive_class), and a lock's
+turnstile chain, a sleepq instance, is indexed by its class before
+its address (adaptive_prims.h, adaptive_chain). So the chains of two
+adaptive locks that nest ascend in index as the locks do in rank,
+which is the order sleepq instances are nested in. An adaptive class
+added here is added there, in its place.
+
 kind is core or adaptive. bound is the class's section bound, a
 symbolic constant; for core classes it is at most CORE_MAX. An
 adaptive class is registered per lock or per kind of object.

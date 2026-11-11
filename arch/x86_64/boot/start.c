@@ -50,7 +50,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys);
  * and holds it long enough to be preempted while holding, so waiters
  * see the holder off CPU and block on the turnstile, and the release
  * wakes them. The inside flag catches two holders. */
-static struct adaptive demo_lock = ADAPTIVE_INIT;
+static struct adaptive demo_lock = ADAPTIVE_INIT(ADAPTIVE_DEMO);
 static volatile uint64_t demo_inside, demo_count;
 
 static void demo_lock_round(void)

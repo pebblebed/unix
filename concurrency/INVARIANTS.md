@@ -88,8 +88,12 @@ lending, the inheritor. Every thread owns one, allocated with it; a
 lock names its active turnstile in one word and has none until a
 thread blocks on it and donates its own; later blockers keep theirs,
 and a woken head takes the next head's turnstile, whose own becomes
-the lock's. The lock's chain, hashed from its address, names the
-sleepq lock that guards its turnstile (PLAN.md, "Wait queues").
+the lock's. The lock's chain, chosen by its class and within the
+class by its address, names the sleepq lock that guards its
+turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
+classes in LOCKORDER's order (adaptive.h, enum adaptive_class), so
+the chains of a thread asleep on one lock while holding another
+ascend as the ranks do.
 Proved in concurrency/turnstile.lean and turnstile_step.lean, emitted
 as turnstile.c: fifos (every lock's turnstile holds a `tnext` chain
 from its head, without repeats, of threads blocked on that lock or

@@ -4,7 +4,7 @@
 #include "memory_management/page_alloc/frame.h"
 #include "concurrency/adaptive.h"
 
-struct adaptive frame_lock = ADAPTIVE_INIT;
+struct adaptive frame_lock = ADAPTIVE_INIT(ADAPTIVE_FRAME);
 struct frame *frame_table;
 uint64_t frame_count;
 struct frame *frame_head = FRAME_NONE;

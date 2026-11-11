@@ -36,7 +36,7 @@ struct space *space_create(void)
     S->refs = 1;
     S->cpus = 0;
     S->root_frame = f;
-    S->lock = (struct adaptive)ADAPTIVE_INIT;
+    S->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_SPACE);
     S->op.n = 0;
     for (unsigned i = 0; i < SPACE_RUN_MAX; i++)
         S->op.frame[i] = FRAME_NONE;

@@ -71,7 +71,7 @@ struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv)
     memset(f, 0, sizeof *f);
     f->ops = ops;
     f->flags = flags;
-    f->pos_lock = (struct adaptive)ADAPTIVE_INIT;
+    f->pos_lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FILE);
     f->priv = priv;
     (void)__atomic_exchange_n(&f->refs, 1, __ATOMIC_SEQ_CST);
     return f;

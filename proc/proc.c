@@ -62,7 +62,7 @@
 #define INIT_PID 1
 #define USER_THREAD_PRIO 1
 
-struct adaptive proc_lock = ADAPTIVE_INIT;           /* class proc, concurrency/LOCKORDER */
+struct adaptive proc_lock = ADAPTIVE_INIT(ADAPTIVE_PROC);           /* class proc, concurrency/LOCKORDER */
 static struct proc *all_procs;                       /* under proc_lock */
 static struct proc *init_proc;                       /* pid 1 while it lives, under proc_lock */
 static uint64_t next_pid;
@@ -213,7 +213,7 @@ static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtabl
         kfree(p);
         return NULL;
     }
-    p->mm_lock = (struct adaptive)ADAPTIVE_INIT;
+    p->mm_lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_MM);
     if (parent != NULL) {                            /* the user half's bookkeeping goes with the space */
         p->brk_start = parent->brk_start;
         p->brk = parent->brk;

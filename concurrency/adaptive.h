@@ -16,6 +16,32 @@
 
 struct turnstile;
 
+/* The adaptive classes, in the order concurrency/LOCKORDER gives
+ * them: by layer, outermost first, then by rank. A thread that holds
+ * a lock of one class takes only locks of later classes (kva and
+ * space, of one rank, never nest), so a thread asleep on one lock
+ * while it holds another sleeps on the later class's. A lock's chain
+ * index follows its class (adaptive_prims.h, adaptive_chain), which
+ * carries that order to the sleepq locks of the turnstile chains:
+ * what lending's walk needs to take them hand over hand (PLAN.md,
+ * "Lending", (b)). A new class is added here and in LOCKORDER
+ * together. */
+enum adaptive_class {
+    ADAPTIVE_PROC,      /* proc 0 */
+    ADAPTIVE_MM,        /* proc 1 */
+    ADAPTIVE_FD,        /* files 0 */
+    ADAPTIVE_FS,        /* files 1 */
+    ADAPTIVE_FILE,      /* files 2 */
+    ADAPTIVE_PIPE,      /* files 3 */
+    ADAPTIVE_KVA,       /* vm 0 */
+    ADAPTIVE_SPACE,     /* vm 0 */
+    ADAPTIVE_SLAB,      /* memory_management 0 */
+    ADAPTIVE_FRAME,     /* memory_management 1 */
+    ADAPTIVE_TTY,       /* devices 0 */
+    ADAPTIVE_DEMO,      /* arch 0 */
+    ADAPTIVE_NCLASS
+};
+
 struct adaptive {
     struct thread *owner; /* the holder, THREAD_NONE free; CAS to take, exchange to release */
     struct turnstile *ts; /* the active turnstile while any thread is blocked here, else
@@ -23,9 +49,10 @@ struct adaptive {
     uint64_t waiters;    /* 1 while a thread may be blocked on the turnstile; set under the
                             chain lock before a blocker's re-test, cleared under it by a
                             waker that found nobody left */
+    uint64_t cls;        /* its enum adaptive_class; set at initialisation, never written */
 };
 
-#define ADAPTIVE_INIT { THREAD_NONE, 0, 0 }
+#define ADAPTIVE_INIT(cls) { THREAD_NONE, 0, 0, (cls) }
 
 void adaptive_acquire(struct adaptive *l);
 void adaptive_release(struct adaptive *l);

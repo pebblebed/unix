@@ -4,5 +4,5 @@
 #include "vm/kva.h"
 #include "concurrency/adaptive.h"
 
-struct adaptive kva_lock = ADAPTIVE_INIT;
+struct adaptive kva_lock = ADAPTIVE_INIT(ADAPTIVE_KVA);
 struct kva_op kva_op = { 0, { FRAME_NONE } };

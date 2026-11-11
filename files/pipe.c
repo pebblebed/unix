@@ -207,7 +207,7 @@ uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)
     if (p == NULL)
         return ERR(ENOMEM);
     memset(p, 0, sizeof *p);
-    p->lock = (struct adaptive)ADAPTIVE_INIT;
+    p->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_PIPE);
     p->ring_frame = frame_alloc(FRAME_OWNER_PIPE);
     if (p->ring_frame == FRAME_NONE) {
         kfree(p);

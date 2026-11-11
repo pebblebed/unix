@@ -10,7 +10,7 @@
 
 struct object { struct object *next; };  /* a free object's first word */
 
-static struct adaptive slab_lock = ADAPTIVE_INIT;
+static struct adaptive slab_lock = ADAPTIVE_INIT(ADAPTIVE_SLAB);
 static struct object *free_list[NCLASSES];
 static uint64_t frames_taken[NCLASSES];
 

@@ -18,7 +18,7 @@ struct fscontext *fscontext_alloc(void)
     if (c == NULL)
         return NULL;
     memset(c, 0, sizeof *c);
-    c->lock = (struct adaptive)ADAPTIVE_INIT;
+    c->lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FS);
     c->refs = 1;
     return c;
 }
