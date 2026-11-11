@@ -274,11 +274,23 @@ view, memory with the buffers drained, so every theorem above holds of
 it, `unmap_clean_c` included (`unmap_clean_tso`); no two CPUs are in
 the section, and a CPU outside it has nothing buffered. What the
 theorem does not cover is the page walker: it reads `pte` from
-memory, `T.g`, not from the view, and what a fill sees while a CPU in
-the section has not drained is the TLB-side TSO form, owed (the
-entries are relaxed atomics, indivisible against the walker and
-nothing more); the one order the protocol needs, the clears before
-the set's load, is the fence in the program.
+memory, `T.g`, not from the view. That is kva_walk_tso.lean
+(2026-11-11): the program on x86-TSO, the hardware filling from
+memory with the buffers as they are, and tlb.lean's machine beside
+them, its tables memory itself (`walk_mem`). A table write is the
+machine's map or unmap when its store leaves the buffer; the
+snapshot and the cross-call's flushes are executed with nothing
+pending (`sync`), the fence before them having drained every clear;
+the machine's invariant holds along every such trace (`treach_inv`),
+no step is stuck (`treach_step`, `treach_flush`), and
+`unmap_clean_walk` is unmap_clean_c of it: the frames a run returns
+are in no TLB and in no table of memory. It relies on three lines
+about the walker in arch/x86_64/INVARIANTS.md ("Page walks and the
+store buffer"), new and not yet checked: a walk reads memory, not
+another CPU's buffer, nor its own, and writes nothing but accessed
+and dirty bits of an entry it found present. Owed: the same for a
+space's user half (space_tso.lean), and the mapping CPU's own walk
+if the second line is false.
 
 Kernel stacks (kstack.c, trusted). A kernel stack is KSTACK_PAGES
 frames mapped at consecutive pages of a run of KSTACK_PAGES + 1 pages

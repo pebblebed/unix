@@ -376,7 +376,9 @@ loop's real program on it, `loop_tso` and whole_thm's theorems of the
 drained view, `resume_saved`, and the block across the switch as
 `pending_running` and `blocked_saved`; "Memory model" has the
 decision and the proof backlog what is owed: the sleep queue's wait
-composed with the loop under it, and 7e's bounds; usable now by S4,
+composed with the loop under it, and 7e's bounds; model/Switch.lean
+since says how the lagging state moves, `StepsBy`, at the cost of a
+rebuild of loop_tso; usable now by S4,
 whose FPU switch composes with the loop's at pc 170 of
 scheduler/whole.lean's program); M2b, the cross-call and
 the wake list under x86-TSO with the two levels of a CPU sharing one
@@ -2856,8 +2858,19 @@ in with it (concurrency/xcall_tso.lean, below). The scheduler
 loop's is in (2026-11-11, model/Switch.lean and
 scheduler/loop_tso.lean: "Memory model", the kind with a switch;
 scheduler/loop_tso_sim.py ran the machine on the loop's program
-beside the lagging SC state first). Owed: the
-walker's reads of the pte as a TSO participant; and 7e's bounds
+beside the lagging SC state first). The walker's reads of the
+pte as a TSO participant are in for the kernel virtual area
+(2026-11-11, vm/kva_walk_tso.lean, taken by row M1 while its own
+steps wait on the run queue's change): the hardware fills from
+memory with the buffers as they are, tlb.lean's machine runs beside
+the lagging SC state, whose memory is the machine's own, a table
+write is the machine's write at its flush, and `unmap_clean_walk` is
+unmap_clean_c of that trace. It rests on three new lines about the
+walker in arch/x86_64/INVARIANTS.md, "Page walks and the store
+buffer", NOT YET CHECKED by the owner (a walk does not read another
+CPU's buffer; nor its own; its accessed and dirty updates cannot
+resurrect a cleared entry). Owed: the same for vm/space_tso.lean,
+after row V1's edits to vm/space.lean land; and 7e's bounds
 under x86-TSO (the section bound's trace form is in, item 7e's
 `tenure_bounded`, of SC steps). That is not a transfer of the state
 theorem: an instruction of the machine is an SC step made later, at

@@ -163,6 +163,43 @@ named. (Intel SDM references are to volume 2 for instructions, volume
   An aligned 8-byte store is seen whole by a
     page walk on any CPU: an entry reads as the
     old word or the new one.                      vm/tlb.lean: map, unmap
+  Page walks and the store buffer. Three lines,
+    NEW 2026-11-11 and NOT YET CHECKED by the
+    owner; the SDM was not at hand when they
+    were written, so the sections are cited from
+    memory and are to be verified:
+    (a) A page walk reads paging-structure
+    entries from memory or from its own CPU's
+    paging-structure caches, never from another
+    CPU's store buffer. This is "Memory model"
+    above (a buffered store is invisible to other
+    CPUs) applied to the walker; believed implicit
+    in SDM vol. 3, 4.10.2 and 4.10.3, which speak
+    of entries "in memory".                       vm/kva_walk_tso.lean: fill
+    (b) A page walk does not read its own CPU's
+    store buffer either: the model fills from
+    memory alone. If a processor's walker does
+    forward from the buffer, a CPU could cache a
+    mapping it has stored and not yet drained,
+    for which the model has no step. Not known
+    to be stated in the SDM either way; 4.10.4.3
+    (a new mapping needs no invalidation) is the
+    nearest text. For a clear the model's choice
+    is the adverse one.                           vm/kva_walk_tso.lean: fill
+    (c) The walker's accessed and dirty updates
+    are locked read-modify-writes of the entry
+    that set those bits only (SDM vol. 3, 4.8),
+    made to an entry the walk read present, and
+    atomic against a concurrent clear: the walker
+    does not set a bit in an entry a clear has
+    emptied, so it cannot resurrect a cleared
+    entry or change an entry's frame or presence.
+    The kernel's entry words carry no state in
+    those bits (a rewrite drops them). The model
+    has no hardware write to an entry at all; this
+    line is why. No theorem can carry it as a
+    hypothesis until the model's entries have the
+    bits.                                         vm/kva_walk_tso.lean (no step)
   Clearing CR4.PGE and setting it again
     invalidates every TLB and paging-structure
     entry, global ones included (4.10.4.1).       vm/tlb.lean: evict

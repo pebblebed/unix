@@ -22,8 +22,9 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 
 all: kva.o kva_table.o kva_region.o kva_region_table.o kstack.o space.o space_vm.o
 
-$(KGEN): kva.lean kva_tso.lean kva_gen.lean tlb.lean $(ROOT)/model/DRF.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build kva_gen vm.kva_tso
+$(KGEN): kva.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean $(ROOT)/model/DRF.lean \
+         $(ROOT)/model/Lag.lean $(ROOT)/model/Switch.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build kva_gen vm.kva_tso vm.kva_walk_tso
 
 kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@

@@ -1144,6 +1144,43 @@ def noCtx (prog : List Instr) : Prop :=
   ∀ (pc : Nat) ins, prog[pc]? = some ins →
     (∀ a b, ins ≠ Instr.switch a b) ∧ (∀ t p, ins ≠ Instr.ctxinit t p)
 
+/-- No context operation, as a computation over the program. -/
+def noCtxCheck (prog : List Instr) : Bool :=
+  prog.all fun ins => match ins with | .switch .. => false | .ctxinit .. => false | _ => true
+
+theorem noCtx.of_check {prog : List Instr} (h : noCtxCheck prog = true) : noCtx prog := by
+  intro pc ins hins
+  have := List.all_eq_true.1 h ins (List.mem_of_getElem? hins)
+  constructor
+  · intro a b he; subst he; simp at this
+  · intro t p he; subst he; simp at this
+
+/-- For a program with no context operation the hypotheses are
+model/Lag.lean's four, of the words alone. -/
+theorem Stable.of_noCtx {prog : List Instr} {W : Nat → Prop}
+    {Stab : Sys n → Fin n → String → Nat → Prop} (hn : noCtx prog)
+    (load : ∀ s : Sys n, Reach prog (init n) s → ∀ (k : Fin n) x r,
+      prog[(s.cpu k).pc]? = some (Instr.load x r) → W (s.cpu k).pc →
+      Stab s k r.name (r.eval (s.cpu k)))
+    (own : ∀ s : Sys n, Reach prog (init n) s → ∀ (k : Fin n) (v : Nat) ins,
+      prog[(s.cpu k).pc]? = some ins → W (s.cpu k).pc → ins.drains = false →
+      ∀ w x, Stab (step prog s k v) k w x → Stab s k w x)
+    (other : ∀ s : Sys n, Reach prog (init n) s → ∀ (k j : Fin n) (v : Nat), j ≠ k →
+      ∀ w x, Stab s j w x → Stab (step prog s k v) j w x)
+    (apart : ∀ s : Sys n, Reach prog (init n) s → ∀ i j : Fin n, i ≠ j → ∀ ins r,
+      prog[(s.cpu i).pc]? = some ins → ins.wref? = some r →
+      ¬ Stab s j r.name (r.eval (s.cpu i))) :
+    Stable prog W Stab (fun _ _ _ => False) where
+  resume := fun _ _ _ _ sa ld hins => absurd rfl ((hn _ _ hins).1 sa ld)
+  load := load
+  own := own
+  other := other
+  apart := apart
+  cload := fun _ _ _ sa ld hins => absurd rfl ((hn _ _ hins).1 sa ld)
+  cown := fun _ _ _ _ _ _ _ _ _ h => h
+  cother := fun _ _ _ _ _ _ _ h => h
+  capart := fun _ _ _ _ _ _ _ _ _ h => h
+
 theorem ofT_upd_buf (T : SysT n) (i : Fin n) (b : Buf) :
     (fun j => ofBuf (upd T.buf i b j)) = upd (fun j => ofBuf (T.buf j)) i (ofBuf b) := by
   funext j

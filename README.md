@@ -548,7 +548,13 @@ Map of the source tree:
                          kva_unmap_run returns is in no TLB and no
                          table; kva_gen.lean prints kva.c
       kva_tso.lean       the same under x86-TSO: drf_tso applied to the
-                         concrete program; the walker's reads owed
+                         concrete program
+      kva_walk_tso.lean  the page walker as a participant: the
+                         hardware filling from memory with the store
+                         buffers as they are, against the lagging SC
+                         state (model/Switch.lean); the frames a run
+                         returns in no TLB and no table of memory
+                         itself
       kva.c              generated; kva.h, kva_prims.h (the entry
                          encodings, trusted), kva_table.c (the lock and
                          the in-flight record)
