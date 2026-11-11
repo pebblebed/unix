@@ -119,8 +119,11 @@ struct mount *mount_covering(struct vnode *v);
  * says what the walk does with it: the path is at its end, or what
  * is left is the last component and the caller wants its parent (the
  * name is stored through `name` and `namelen`); the component is
- * longer than NAME_MAX; the parent wanted is not a directory; a step
- * that is the last; a step that is not. path_wants_dir: the last
+ * longer than NAME_MAX and what it would be looked up in is a
+ * directory; what it would be looked up in, or the parent wanted, is
+ * not a directory (a name too long under a file is ENOTDIR, as on
+ * Linux, where the length is the directory's lookup's to refuse); a
+ * step that is the last; a step that is not. path_wants_dir: the last
  * component ended in a slash and what it named is no directory. The
  * model: any answer. */
 struct path_walk {

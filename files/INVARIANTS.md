@@ -64,9 +64,16 @@ each component looked up by the directory's filesystem, "." and
 ".." by the core (".." at the namespace's root is the root; at a
 mount's root it continues from the covered vnode), a vnode a mount
 covers replaced by that mount's root. A component longer than
-NAME_MAX is ENAMETOOLONG; a path longer than the dispatcher's
-PATH_MAX_KERNEL (EXEC_STR_MAX) is ENAMETOOLONG too, where Linux
-allows 4096.
+NAME_MAX is ENAMETOOLONG where it would be looked up in a directory
+and ENOTDIR under anything else, as on Linux; a path longer than the
+dispatcher's PATH_MAX_KERNEL (EXEC_STR_MAX) is ENAMETOOLONG before the
+walk, where Linux allows 4096 (so "file/" followed by a name too long
+is ENAMETOOLONG here and ENOTDIR there: the one difference left, and
+the limit's). What forty-one forms of path name, and with which
+error, is compared with the reference kernel line for line
+(user/t_file.c, "names"): slashes repeated and trailing, "." and ".."
+anywhere, ".." at the root, through a file, through a missing name,
+relative and absolute, the empty path.
 
 Chunk: the calling thread's chunk buffer of SYS_WRITE_MAX bytes
 (threads/thread.h, exec_buf::chunk), through which every byte between
@@ -235,10 +242,35 @@ keeps the descriptors' as a number, and fd_inv.lean's
 open_file_count is what that number is. The contexts' share and this
 one meet at vnode_get and vnode_put, which vnode.c has and
 fscontext.c calls: each proof takes the other's words as references
-kept elsewhere, obeying the discipline both prove of themselves
-(a get only of a vnode held or named, a put only of a reference
-owned); the two programs are not yet one program, so that meeting is
-read, not proved. Relies on, of the callers: the vnode handed to
+kept elsewhere. The two are one theorem of one program
+(files/vcount.lean with vcount_step.lean, vcount_inv.lean and
+vcount_c.lean, for any number of CPUs): every CPU runs a round of
+vnode.lean's test or of fscontext.lean's as it chooses, the vnode in
+its hand passing between them (a walk's result set as a current
+directory, a context's root opened or mounted on), over the lock's
+real bodies and vnode.c's own vnode_put at fscontext's calls of it.
+vnode_count_c, in every state that program reaches a vnode's count is
+the filesystems' own references, the contexts' root and
+current-directory words naming it, the open files' words, the mounts'
+root and covered words, and the references the CPUs hold, the vnode
+in a CPU's hand counted once; freed_unnamed_c, at count zero none of
+those is left, so the release in vnode_put, under the test that its
+exchange replaced a one, runs only when nothing names the vnode and
+no CPU holds it; named_live_c and held_live_c, a vnode that a
+context's, a file's or a mount's word names, or a CPU holds, is not
+released. Neither half assumes anything of the other there: what
+vnode.lean took of whoever moves `ext` and fscontext.lean of whoever
+hands it a vnode is the other's code. The proof re-proves neither
+module: each module's invariant is stated of its view of the joined
+state and a joined step is a step of one module's program on its
+view (files/vnode_gauge.lean and fscontext_gauge.lean have what each
+invariant does not read). Read, not proved, of that join: that the
+adaptive lock's release may be inlined with its locals `w` and `m`
+renamed (vnode.lean has locals of those names; the C's are each
+function's own); and the x86-TSO form, which fscontext.lean's plain
+stores make a port of files/fscontext_tso.lean's theorem to the
+joined program (owed; each half has its own). Relies on, of the
+callers: the vnode handed to
 file_open_vnode or mount_make is one the caller holds, and the file
 handed to file_get, file_put or file_vnode_get likewise; that
 vfs_walk is started with a reference it may consume and a root its
@@ -461,10 +493,8 @@ numbers are Linux's, so the same initramfs serves both kernels.
 Owed
 ----
 
-Proofs: the vnode count as one theorem of one program (the contexts'
-share, fscontext_inv.lean, and the files', the mounts' and the
-walk's, vnode_inv.lean, each take the other's words as references
-kept elsewhere; the join is read); where the walk arrives (the
+Proofs: the joined vnode count under x86-TSO (files/vcount_c.lean
+is under SC; each half has its own TSO form); where the walk arrives (the
 path's text and the mount table are vfs.c's to read: the proof is of
 the references); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c;

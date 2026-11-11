@@ -30,6 +30,18 @@ static int by_name(const void *a, const void *b)
 
 /* The names in a directory, through getdents64, sorted: the order a
  * filesystem lists them in is its own. */
+/* Which of seven objects a stat is of, by device and inode number; 0 for none of them. */
+static int landmark(const struct stat *st)
+{
+    static const char *const marks[] = { "/", "/etc", "/etc/motd", "/etc/empty", "/dev", "/dev/null", "/bin" };
+    for (unsigned i = 0; i < sizeof marks / sizeof marks[0]; i++) {
+        struct stat m;
+        if (stat(marks[i], &m) == 0 && m.st_dev == st->st_dev && m.st_ino == st->st_ino)
+            return (int)i + 1;
+    }
+    return 0;
+}
+
 static void list_dir(const char *path)
 {
     int fd = open(path, O_RDONLY | O_DIRECTORY);
@@ -156,6 +168,37 @@ int main(int argc, char **argv)
     printf("t: stat . %d dir %d\n", stat(".", &st), S_ISDIR(st.st_mode));
     printf("t: stat /../etc/../etc/./motd %d size %lld\n", stat("/../etc/../etc/./motd", &st),
            (long long)st.st_size);
+
+    /* what a path names, case by case (files/INVARIANTS.md, "Path walk"): which object, or which error.
+     * An object is told by its device and inode numbers against seven landmarks, so the line is the
+     * same on any kernel that names the same object. */
+    static char longname[300];
+    static char longdir[320];
+    memset(longname, 'a', 299);
+    longname[0] = '/';
+    memcpy(longdir, "/etc/", 5);
+    memset(longdir + 5, 'a', 299);
+    memcpy(longdir + 5 + 299, "/x", 2);
+    /* Not here: a name longer than NAME_MAX under a file ("/etc/motd/aaa..."), ENOTDIR on Linux. A
+     * path that long is longer than this kernel's PATH_MAX_KERNEL and is ENAMETOOLONG before the walk
+     * sees it (files/INVARIANTS.md, "Path walk"); the walk's own answer there is ENOTDIR (vfs.c,
+     * path_component). */
+    static const char *const names[] = {
+        "/", "//", "/.", "/..", "/../..", "/etc/", "/etc//", "/etc/.", "/etc/..", "//etc///motd",
+        "/etc/./motd", "/etc/motd/.", "/etc/motd/..", "/etc/motd//", "/etc/missing/", "/etc/missing/..",
+        "/etc/missing/x", "/etc/motd/x/..", "/etc/empty/..", "/etc/empty/../motd", "/dev/../etc/motd",
+        "/dev/./null", "/dev/null/", "/dev/null/.", "/bin/../dev/../etc", longname, longdir,
+        ".", "..", "./", "../", "../..", "motd", "motd/", "./motd", "../etc/motd", "empty/../motd",
+        "empty/..", "../dev/null", "missing/..", "",
+    };
+    chdir("/etc");
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) {
+        errno = 0;
+        int sr = stat(names[i], &st);
+        int se = errno;
+        printf("t: names %u: %d errno %d object %d\n", i, sr, se, sr == 0 ? landmark(&st) : -1);
+    }
+    chdir("/");
 
     /* directories */
     list_dir("/etc");

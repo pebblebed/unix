@@ -447,7 +447,11 @@ eager program's refinement to the machine with a thread's end in it,
 C now, a second refinement, `lazy_refines`, with the eager program
 its specification; item 12 has the rest, and what is the owner's to
 decide); F1b, the vnode count's two shares as one
-theorem and where the path walk arrives (files/). HACKING.md,
+theorem (in, 2026-11-11: files/vcount.lean, a composition of the two
+proofs that re-proves neither; the backlog has what is proved) and
+where the path walk arrives (files/; next: the reference kernel's
+answers for forty-one forms of path are in user/t_file.c and agree,
+and the backlog has what the proof needs). HACKING.md,
 "Working in parallel", has what the first two waves taught.
 Assignments made since by the coordinating session, under the
 owner's instruction of 2026-11-11 to favour certainty of timely
@@ -3330,10 +3334,35 @@ get is of a live vnode and no count is decremented from zero;
 fv_by_stake and teardown_alone, a file's vnode word changes only
 under its opener or its closer, alone; mroot_for_good, a mount's word
 once set never changes; and all of it under x86-TSO for nothing,
-every write being a read-modify-write. Owed there: the two shares as
-one theorem of one program, each proof taking the other's words as a
-count of references kept elsewhere, files/INVARIANTS.md has what is
-read. The path walk is in the same program, 2026-11-11: vfs.c's step
+every write being a read-modify-write. The two shares are one theorem
+of one program (2026-11-11, files/vcount.lean, vcount_step.lean,
+vcount_inv.lean, vcount_c.lean): every CPU runs a round of
+vnode.lean's test or of fscontext.lean's, taken from those modules'
+own statements, the vnode in its hand passing between them;
+`vnode_count_c`, a vnode's count is the filesystems' own references,
+the contexts' words, the files' words, the mounts' words and what the
+CPUs hold, with no assumption left about the other module;
+`freed_unnamed_c`, at zero nothing names it; of the program with the
+adaptive lock's real bodies and vnode.c's own vnode_put inlined at
+fscontext's calls. It is a composition, not a third step theorem:
+each module's invariant is stated of its view of a joined state (a
+CPU in the other's round parked at the loop's top; the other's
+references added to vnode's `ext`, taken out of the count for
+fscontext), a joined step is the module's own step on its view, and
+the 608 pcs are covered by four generic cases and eight instruction
+shapes (HACKING.md, recipe 14; files/vcount_sim.py checked the views
+on a million steps first). What it needed of the two modules is that
+their invariants read the count in one equation and nowhere else,
+which both did. Found on the way: adaptive_release has locals named
+`w` and `m`, as vnode.lean's walk and mounts do, so the lock's real
+body cannot be inlined beside vnode.lean's code in the model's one
+namespace; the joined program inlines it with the two renamed, and
+says so. Owed there: the joined count under x86-TSO (each half has
+its own; fscontext.lean's plain stores make the join a port of
+fscontext_tso.lean's footprint to the joined program), and the same
+join for an open file's count (files/fd.lean's descriptors against
+vnode.lean's `fext`), which has the same shape. The path walk is in
+the same program, 2026-11-11: vfs.c's step
 and walk emitted as vfs_step and vfs_walk, with vfs.c left to read
 the path's text and the mount table for them; its references are
 among what the CPUs hold in vnode_count, lookup_holds has the
@@ -3341,7 +3370,25 @@ vnode_ops contract's side that is the core's (a lookup is called
 holding the directory), walk_result that the walk ends holding
 exactly its result or, on an error, nothing. Owed: where the walk
 arrives, which needs the path's text and the mount table in the
-model; the sleep queues'
+model. Begun (2026-11-11) from the oracle's side: user/t_file.c asks
+both kernels what forty-one forms of path name (which of seven
+objects, or which error) and they agree; a name too long under a file
+was ENAMETOOLONG in vfs.c's path_component where Linux says ENOTDIR,
+mended, though no system call can reach it while a path is at most
+255 bytes. What the proof needs, in order: path_begin,
+path_component, path_wants_dir and step_kind emitted (they are
+vfs.c's, trusted, and the walk's answer is theirs as much as the
+loop's), with the path's bytes and the cursor as memory; the
+directory tree and the mount table as functions of the model (the
+tree never changes; a mount's words are written once, and the theorem
+is of a walk during which no mount is made, since Linux's own answer
+moves with a concurrent mount); naming as a relation over components
+with Linux's rules; and the walk's result in that relation. Two
+places where the emitted walk is not Linux's on tables this kernel
+cannot yet build, to be decided there: it crosses into a mount once
+where Linux follows a stack of mounts to the top (nothing mounts
+after boot), and its climb out of a mount does not stop at the
+caller's root (there is no chroot); the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);

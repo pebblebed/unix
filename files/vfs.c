@@ -371,8 +371,8 @@ uint64_t path_component(struct path_walk *ws, struct vnode *cur, bool want_last,
     while (*q != 0 && *q != '/')
         q++;
     uint64_t len = (uint64_t)(q - p);
-    if (len > NAME_MAX)
-        return PATH_TOOLONG;
+    if (len > NAME_MAX)                              /* of a directory's entry; what is not one has none */
+        return S_ISDIR(cur->mode) ? PATH_TOOLONG : PATH_NOTDIR;
     const char *next = q;
     while (*next == '/')
         next++;
