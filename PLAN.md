@@ -329,7 +329,17 @@ completion over thrift: B2, the tick and the reschedule interrupt in
 the loop's model, then the root liveness guarantee and the fairness
 lag (scheduler/loop_irq*, root_live*); M1, the lag theorem past a
 switch, the loop under x86-TSO, the sleep queue's block across the
-switch (a model module, scheduler/loop_tso*); M2b, the cross-call and
+switch (a model module, scheduler/loop_tso*; in, 2026-11-11:
+model/Switch.lean, a machine whose store buffer stays with its CPU
+across a switch and holds the switch's save, with `switch_view`,
+`no_stale_load` and `pending_save`; scheduler/loop_tso.lean, the
+loop's real program on it, `loop_tso` and whole_thm's theorems of the
+drained view, `resume_saved`, and the block across the switch as
+`pending_running` and `blocked_saved`; "Memory model" has the
+decision and the proof backlog what is owed: the sleep queue's wait
+composed with the loop under it, and 7e's bounds; usable now by S4,
+whose FPU switch composes with the loop's at pc 170 of
+scheduler/whole.lean's program); M2b, the cross-call and
 the wake list under x86-TSO with the two levels of a CPU sharing one
 store buffer, and the unchecked line about an interrupt draining it
 retired or stated exactly (concurrency/xcall_tso_irq*,
@@ -892,7 +902,61 @@ kind of module:
     conclusion. Applied: threads/thread_tso.lean,
     scheduler/runqueue_tso.lean. Excluded: a plain load, inside a
     window, of a word another CPU writes (Owens's triangular race),
-    and a `switch` with a store pending.
+    and a `switch` with a store pending, which is the next kind.
+  A switch with stores pending (the scheduler loop, which stores
+    `prev`, `prevst` and `next` in its CPU's control block and
+    switches, the resumed thread loading them back): justified by
+    model/Switch.lean (2026-11-11). DECIDED there, what a switch
+    does to the store buffer: nothing, and the save is in it. The
+    buffer is the processor's; ctx_switch (arch/x86_64/hal/ctx.S)
+    has no locked instruction, so the outgoing thread's stores are
+    still pending when the incoming one runs and it reads them from
+    the buffer; and the save is itself plain stores (the pushes, the
+    stack pointer), in the same buffer behind them, invisible to
+    other CPUs until flushed. model/TSO.lean's switch has the first
+    half only (it writes the context table at once), so the machine
+    is a new one beside it, `stepF`: a buffer entry is a store or a
+    save, a switch resumes what its own CPU sees, a flush moves the
+    oldest entry of either kind; for a program with no switch it is
+    model/TSO.lean's machine step for step (`reachT_reachF`). No
+    fact of the hardware is added: it is the per-CPU FIFO buffer of
+    arch/x86_64/INVARIANTS.md read against ctx.S's text. (The other
+    course, a switch that drains, would have needed an MFENCE or a
+    locked instruction in ctx.S, a cost on every switch to buy a
+    simpler theorem.) The theorem is model/Lag.lean's with saves
+    among the entries: the SC state lags behind each CPU's oldest
+    pending entry, a switch with stores pending extends the run,
+    which goes on in the resumed context, and the flush of a save is
+    the SC switch. Beside the windows and the stable words a module
+    gives the contexts a windowed switch may resume, which no other
+    CPU saves or prepares meanwhile (`CStab`), and where a switch
+    resumes (`resume`), from its SC invariant. Then `switch_view`,
+    the drained view (saves included) is SC-reachable;
+    `no_stale_load`, no CPU is at a switch that resumes a thread
+    whose save is in another CPU's buffer, given the SC fact that no
+    CPU is about to resume what another is about to save
+    (ownership), which is what makes the context table a sound
+    account of the stacks; and `pending_save`, while a save is
+    pending the SC invariant speaks of the machine's own memory at
+    the instruction that made it. Applied: scheduler/loop_tso.lean,
+    to the program the C is (scheduler/whole.lean's, the loop with
+    the real run queue and wake list in its calls; loop.lean's own
+    program has stand-ins there whose plain stores are not the C's).
+    Its stable words are the CPU's own control block (`me` is the
+    CPU's index wherever it is used, and not between a switch and
+    its reload) and a FIFO's head and tail under its queue's lock;
+    the wake list's link is not loaded inside a window there, the
+    drain's enqueue releasing a lock first, so the loop needs no
+    stale reader. Found on the way to stating it: nothing drains
+    between the switch and the publication of `prev` on the block
+    path, and nothing needs to: BLOCKED is stored behind the save in
+    the same buffer (`pending_running`: a thread whose save is in a
+    buffer reads RUNNING in memory itself), so a waker's
+    compare-and-swap succeeds only on a thread whose context is in
+    the table (`blocked_saved`), with a sleep-queue lock or without.
+    Excluded: an interrupt inside a window (a stub is a CPU of its
+    own in the model; row M2b has the two levels of one CPU sharing
+    a buffer), and a plain load of an unstable word, as above.
   Plain stores inside lock sections (the run queue, every future
     locked structure): justified by the data-race-freedom theorem
     for TSO, proved once (model/DRF.lean, `drf_tso`) and applied
@@ -987,11 +1051,12 @@ kind of module:
     load a file's count so, and fd_tso.lean covers them.)
 
 Rule: no new lock-free protocol is added without saying which of the
-four it is; a new all-RMW module cites the reduction. Every module
+five it is; a new all-RMW module cites the reduction. Every module
 proved over model/Lang.lean now states its theorems under x86-TSO
-but one, the scheduler loop (owed: "Proof
-backlog"; the sleep queues' are in, scheduler/sleepq_tso.lean,
-2026-11-10, and the wake list's and the cross-call's,
+(the scheduler loop's, the last, 2026-11-11,
+scheduler/loop_tso.lean; the sleep queues' are in,
+scheduler/sleepq_tso.lean, 2026-11-10, and the wake list's and the
+cross-call's,
 scheduler/wakelist_tso.lean and concurrency/xcall_tso.lean,
 2026-11-11); the single-thread ones too since 2026-11-10
 (files/rw.lean and syscall/dispatch.lean by the reduction,
@@ -2622,8 +2687,21 @@ channel (pcs 268 and 269) came after the clauses about `nc` ended
 (the scan's at 243, the move's at 266), so scheduler/sleepq.lean
 gained a clause, `mvOn`, the thread on the new lock's list there;
 the step theorem took it without a change to its windows. What the
-TSO form does not cover is the block across a `switch`, which the
-theorem excludes with the loop's. The wake list's, which was
+TSO form does not cover is the block across a `switch`, which is the
+loop's and in with it (2026-11-11, scheduler/loop_tso.lean,
+`pending_running`, `blocked_saved`: BLOCKED is published behind the
+save, for a block with a sleep-queue lock and for one without). Owed
+there: the two programs composed. sleepq.lean's block is an exchange,
+a release and a spin; the C's is the loop's switch, a plain store of
+BLOCKED by the thread switched to, and the serve. A program with the
+sleep queue's wait over the loop's schedule and finish, the serve
+the lock's real release (a read-modify-write, which drains: the
+loop's own program has it as a `prim` and so allows BLOCKED to be
+pending after it, more behaviours than the C has), related to
+sleepq.lean's by a simulation in 7b's shape, would carry
+`wake_blocked` to the real block under SC and x86-TSO; until then it
+is of the queues' own program, and the link is the text order
+scheduler/INVARIANTS.md states. The wake list's, which was
 neither theorem's case, is in (2026-11-11,
 scheduler/wakelist_tso.lean, by a third theorem, model/Wait.lean:
 "Memory model". `wakelist_view`: an SC-reachable state with the
@@ -2633,12 +2711,24 @@ theorems read a drainer only through its chain's root, which the
 spin does not move, and hold of the drained view as they stand;
 `spin_waits_tso`: a link that reads PENDING in memory has one CPU
 about to write it or is in one CPU's buffer). The cross-call's is
-in with it (concurrency/xcall_tso.lean, below). Owed: the
-scheduler loop's, whose
-stores before a
-`switch` the theorem excludes, and
-the walker's reads of the pte as a TSO participant; the section
-bound's trace form is in, item 7e's `tenure_bounded`); lending
+in with it (concurrency/xcall_tso.lean, below). The scheduler
+loop's is in (2026-11-11, model/Switch.lean and
+scheduler/loop_tso.lean: "Memory model", the kind with a switch;
+scheduler/loop_tso_sim.py ran the machine on the loop's program
+beside the lagging SC state first). Owed: the
+walker's reads of the pte as a TSO participant; and 7e's bounds
+under x86-TSO (the section bound's trace form is in, item 7e's
+`tenure_bounded`, of SC steps). That is not a transfer of the state
+theorem: an instruction of the machine is an SC step made later, at
+its flush or its CPU's next drain, so a count of steps wants the
+simulation as a relation of traces; and one bound changes. The
+drain's wait for a PENDING link ends, under SC, at its pusher's link
+store (pc 62); on the machine it ends when that store leaves the
+pusher's buffer, at the pusher's next read-modify-write (the loop's
+next wake at pc 25 or its drain's exchange at 66, at most seven
+instructions on) unless a flush comes first, so the awaited CPU is
+the pusher for those instructions too and `drain_bounded`'s term for
+a pending link grows by them; lending
 once a lock needs it (designed, not decided: "Lending", among the
 decisions); the adaptive lock's progress: its invariant
 is in (2026-11-11, concurrency/adaptive_live.lean, `wake_coming`:

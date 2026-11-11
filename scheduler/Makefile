@@ -9,8 +9,9 @@
 # under interrupts), in the wake list's.
 # The 7b and 7e modules are proof only too (the loop proved of the
 # real run queue and wake list: loop_bound, fifo, whole, whole_j,
-# whole_w, whole_r, whole_thm; its bounds: whole_live) and are named
-# in the loop's lake build line.
+# whole_w, whole_r, whole_thm; its bounds: whole_live; that program
+# under x86-TSO: loop_tso, on model/Switch.lean) and are named in the
+# loop's lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -38,13 +39,14 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
              loop_w6.lean loop_w7.lean loop_w8.lean loop_w9.lean loop_w10.lean loop_w11.lean loop_w12.lean \
              loop_step.lean
 SIM_LEAN := loop_bound.lean fifo.lean whole.lean whole_j.lean whole_w.lean whole_r.lean whole_thm.lean \
-            whole_live.lean
+            whole_live.lean loop_tso.lean
 
 $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue.lean wakelist.lean \
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
              $(ROOT)/model/Sim.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Progress.lean \
-             $(ROOT)/model/Count.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole_thm scheduler.whole_live
+             $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean \
+             $(ROOT)/model/Switch.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole_thm scheduler.whole_live scheduler.loop_tso
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)

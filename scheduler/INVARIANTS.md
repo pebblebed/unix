@@ -173,7 +173,20 @@ its wake, or is on a wake list or a drainer's chain (`waking_held`); a
 thread on a wake list or a drainer's chain is WAKING
 (`listed_waking`); no thread is on two FIFOs or two lists
 (`queues_separate`, `lists_separate`); the idle thread is on neither
-(`idle_honest`). A
+(`idle_honest`). Under x86-TSO (loop_tso.lean, on model/Switch.lean:
+the store buffer stays with the CPU across the switch and the
+switch's save is an entry in it) the same theorems hold of that
+program's state with the buffers drained and the pending saves in the
+table (`loop_tso`), and "publish late" holds of the buffers too: no
+CPU is at a switch that resumes a thread whose save is in another
+CPU's buffer (`resume_saved`), and while a thread's save is in a
+buffer memory itself shows it RUNNING, the BLOCKED store being behind
+the save (`pending_running`, `blocked_saved`), so a wake's
+compare-and-swap succeeds only on a thread whose context is in the
+table. Relies for these: at most NCPU CPUs, no interrupt inside a
+window (the windows are inside schedule, preemption off, and the
+tick's writes there are hints), and arch/x86_64/INVARIANTS.md,
+"Memory model". A
 thread that blocks on a sleep queue switches holding that queue's
 core lock, having recorded it in ccb.block_lock, and sched_finish
 clears the slot and serves the lock (corelock_serve) after the
@@ -201,7 +214,13 @@ it as sleepq.c; and under x86-TSO (sleepq_tso.lean, the same theorems
 of the state with the store buffers drained, and the lists in memory
 well formed with the buffers as they are). The TSO form is of the
 queues' own program, whose block is an exchange and a spin; the
-block across the switch is the loop's, and owed with it.
+block across the switch is the loop's (loop_tso.lean, above: the
+BLOCKED store is behind the save in the blocker's CPU's buffer, and
+the serve, a read-modify-write in the C, drains both before the lock
+is free). The two programs composed, the queues' wait with the loop's
+switch and finish under it and the serve the lock's real release, is
+owed: `wake_blocked` under x86-TSO is of the queues' own program
+until then.
 Relies: the core lock (inlined), sched_wake's exchange of BLOCKED for
 WAKING, the switch's publish of BLOCKED before it serves the lock
 (above), the channel hash as a function into the locks, and

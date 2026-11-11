@@ -53,7 +53,22 @@ exception is delivered, and IRET is serializing, so a stub begins and
 ends with its CPU's buffer empty. The TSO forms of the protocols a
 stub takes part in (scheduler/wakelist_tso.lean,
 concurrency/xcall_tso.lean) rest on it: they model a stub as a CPU
-with a buffer of its own. The protocol proofs are currently against the SC
+with a buffer of its own. A context switch does not drain the buffer,
+and its save goes through it: ctx_switch (hal/ctx.S, below) executes no
+locked and no serializing instruction, so the stores the outgoing thread
+made may still be pending when the incoming thread runs, which reads
+them from the buffer as any later instruction on that CPU would, and the
+pushes and the stack-pointer store that are the save wait in the same
+buffer, in order, behind them. No further fact about the processor is
+assumed for this: it is the first sentence above applied to ctx.S's
+text. model/Switch.lean is the model with the save as a buffer entry
+(model/TSO.lean's switch writes the context table at once), and
+scheduler/loop_tso.lean proves of the scheduler loop on it that no CPU
+resumes a thread whose save is still in another CPU's buffer
+(`resume_saved`) and that a thread is visible as BLOCKED only once its
+save is in memory (`blocked_saved`). ctx_stack_init's stores to a fresh
+stack are a save in the same sense (`ctxinit`). The protocol proofs are
+currently against the SC
 semantics (model/Sem.lean) with a prose argument per module; the
 emitted acquire/release atomics are free on x86 (plain MOV loads and
 stores, LOCK-prefixed RMWs), and a word under one lock is emitted as
@@ -538,7 +553,11 @@ establishes is taken as an axiom by everything that runs after it.
     ctx_stack_init, enters thread_start(entry, arg) with the stack
     16-byte aligned at the call). Interrupt state is untouched: the
     scheduler calls it masked. This is the realisation of the HAL
-    "context switch" guarantee; S is its cost.
+    "context switch" guarantee; S is its cost. Its stores are plain
+    MOVs and PUSHes and it has no locked instruction: it neither
+    drains the store buffer nor makes its own save visible to another
+    CPU ("Memory model", above); model/Switch.lean's `switch` is this,
+    model/Sem.lean's the same with every buffer empty.
   hal/entry.S, return path. After the dispatcher and before restoring
     registers, entry.S calls sched_irq_exit with interrupts still
     masked, on the interrupted context's stack; the scheduler may

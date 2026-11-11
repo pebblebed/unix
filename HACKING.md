@@ -89,8 +89,9 @@ What builds what
                                 and loop_step.lean, the
                                 proof-only 7b modules (loop_bound,
                                 fifo, whole, whole_j, whole_w,
-                                whole_r, whole_thm) and 7e's
-                                (whole_live), and
+                                whole_r, whole_thm), 7e's
+                                (whole_live) and the loop under
+                                x86-TSO (loop_tso), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
                                 and the proof-only sleepq_tso),
@@ -225,6 +226,13 @@ ones (a full rebuild on 2026-11-01, seconds):
       scheduler/runqueue_tso     <5 each (the simulation is structural;
                                        the clients' checks are decide
                                        +kernel on the program text)
+    model/Switch,
+      scheduler/loop_tso         <5 each (Lag.lean's simulation with
+                                       saves among the entries; the
+                                       client's checks decide +kernel
+                                       on the 223 instructions, its
+                                       facts read across whole_r's
+                                       relation)
     model/Wait,
       scheduler/wakelist_tso,
       concurrency/xcall_tso      <6 each (the same; the spin's closure
@@ -590,7 +598,19 @@ buys (there: the initiator cannot return with the link in its
 buffer, `return_drained`). Where a load is stable on some paths
 only, put the path in the window (`Win`: a local that is zero). A
 stale read the protocol
-does not wait out is still a port of its own. If the
+does not wait out is still a port of its own. A program that switches
+contexts with stores pending (the scheduler loop): model/Switch.lean
+(`switch_view`), whose machine keeps the buffer with the CPU across a
+switch and puts the switch's save in it, as scheduler/loop_tso.lean
+does. Beside model/Lag.lean's hypotheses the module gives the
+contexts a windowed switch may resume (`CStab`: none another CPU
+saves or prepares meanwhile) and where a switch resumes (`resume`),
+both from its SC invariant; `no_stale_load` then says no context is
+resumed while its save is in another CPU's buffer, and `pending_save`
+lets the SC invariant speak of memory while a save is pending. A
+per-CPU word indexed by a local (`me`) is stable only where the local
+is the CPU's index: say where (`meB`), and check that nothing reads
+it between a switch and its reload. If the
 protocol needs a store visible before a later load elsewhere, put
 `.fence` in the program and prove it against model/TSO.lean; the SC
 proof is not evidence for it. List each new trusted primitive as an axiom line in

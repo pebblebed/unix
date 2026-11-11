@@ -63,7 +63,12 @@ Map of the source tree:
                          whose reader waits out one stale value, the
                          link of an exchange push: a reader that has
                          read only PENDING has not read, and a store
-                         so waited for may be made early), Chain.lean (linked
+                         so waited for may be made early), Switch.lean
+                         (the same as Lag.lean past a context switch:
+                         the buffer stays with the CPU, a switch's
+                         save is an entry in it, and no context is
+                         resumed while its save is in another CPU's
+                         buffer), Chain.lean (linked
                          lists over a link word), Refine.lean
                          (procedure specifications: a client proves
                          against an abstract body and reads the result
@@ -300,6 +305,18 @@ Map of the source tree:
                          inserted, a WAKING worker held by its
                          waker, a list or a drainer, a listed
                          thread WAKING
+      loop_tso.lean      the same program under x86-TSO:
+                         model/Switch.lean applied (the switch with
+                         five stores to the CPU's control block
+                         pending, loaded back by the resumed
+                         thread); the theorems above of the drained
+                         view, no switch resuming a thread whose
+                         save is in another CPU's buffer, and a
+                         thread with its save pending RUNNING in
+                         memory, so BLOCKED is published behind the
+                         save; loop_tso_sim.py runs the machine
+                         beside the lagging SC state and checks the
+                         hypotheses on executions
       whole_live.lean    PLAN's 7e, its bounds: a pass through
                          schedule, the drain and a ticket's tenure
                          each take a bounded number of steps of the
