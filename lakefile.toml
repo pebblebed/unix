@@ -22,7 +22,7 @@ roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "
 [[lean_lib]]
 name = "concurrency"
 srcDir = "."
-roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_gen"]
+roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.adaptive_progress", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_gen"]
 
 [[lean_lib]]
 name = "memory_management"

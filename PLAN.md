@@ -252,7 +252,8 @@ plan board's; a session pushes whole proofs to main and rebases
 first):
 B1, the adaptive lock's bound on good picks (in), then the FIFO (in,
 of the turnstile's program; its composition with the lock owed), lock
-progress and lending (new modules beside concurrency/adaptive_live);
+progress (in: a wanted lock is taken within a bound, and barging
+starves) and lending (new modules beside concurrency/adaptive_live);
 M2, the wake list under x86-TSO and with it the cross-call (a third
 bridge in model/, scheduler/wakelist_tso, concurrency/xcall_tso);
 V4, the region allocator emitted (vm/kva_region); P1, the thread
@@ -2444,9 +2445,27 @@ invariant kept by that program's steps given callers that hold the
 chain lock (as whole_j keeps the queue's), and every state related
 to one of adaptive.lean's by "enrolled on l" being "on l's FIFO" and
 the count its length. It turns the good pick the bound assumes into
-a theorem and carries `wake_order` to the lock's steps. After it:
-what a barging lock can promise the woken thread itself, which is
-where lending starts; address space invariants (vm/tlb.lean has the
+a theorem and carries `wake_order` to the lock's steps. What each
+lock promises an acquirer is in (2026-11-11,
+concurrency/adaptive_progress.lean), and it is two different things.
+A chain lock's ticket is served in turn (`chain_tenure_bounded`,
+(n + 1) * CHAIN awaited steps: 7e's `tenure_bounded` of the sleepq
+locks in the adaptive lock's program). An adaptive lock that is
+wanted is taken by someone (`acquire_bounded_from`: while any thread
+is in adaptive_acquire(l), a compare-and-swap takes l within
+ACQ_MAX n S = S + 33 + n * CHAIN awaited steps; the holder, then a
+thread awake in its acquire or the releaser and the thread it wakes;
+`want_exit`, `acq_awaited`), and no thread is promised it
+(`barging_starves`: on two CPUs, every CPU stepping in every
+twenty-three steps for ever, one thread attempts the lock every
+round and never holds it, the other retaking it with the first at
+its compare-and-swap and the lock free). So: no deadlock and no
+idling, with bounds; starvation possible, a woken thread included,
+since it returns to the same compare-and-swap and, losing, enrols at
+the tail. Nothing short of handing the lock to the thread woken
+changes that, and concurrency/INVARIANTS.md decides against handoff;
+this is the fact lending has to be designed around (it bounds how
+long a holder is kept from running, not how often a waiter loses); address space invariants (vm/tlb.lean has the
 TLB half;
 the kernel virtual area's map and unmap are related to its steps by
 vm/kva.lean's simulation, and a space's user half, its creation and
@@ -2490,4 +2509,6 @@ the fix-up table (items 10 and 11 prove the checks before the opaque
 calls); the process invariants over proc/proc.c (one reference per
 group to its space, the parentage tree, the wait channel's no lost
 wakeup: a permit protocol like the handoff's); progress properties
-for the locks.
+for the locks (in for the chain locks and the adaptive lock, above;
+the run queue locks' is 7e's; the other core lock classes' sections
+are trusted C).

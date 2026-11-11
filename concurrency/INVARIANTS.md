@@ -282,7 +282,30 @@ every ticket from the one being served to the last issued has a
 holder (Tickets), so the spinner is waiting on someone. The count is
 of the steps of the CPU waited on, which is what a ticket lock bounds;
 steps of CPUs not in the queue ahead are not counted and do not
-matter.
+matter. The same of the sleepq locks that adaptive locks' chains
+take, in the adaptive lock's program
+(concurrency/adaptive_progress.lean, chain_tenure_bounded):
+(n + 1) * CHAIN steps, CHAIN = 19, the turnstile's pop counted as
+its real body's, which takes the head.
+
+An adaptive lock that is wanted is taken; no thread is promised it.
+While any thread is in adaptive_acquire of a lock, some thread's
+compare-and-swap takes the lock within
+ACQ_MAX = S + 33 + n * CHAIN steps of the CPUs waited on, on n CPUs,
+S being the holder's section: the holder to its release, then a
+thread awake in its acquire to its compare-and-swap, or the releaser
+to its wake and the woken thread to its own
+(concurrency/adaptive_progress.lean, acquire_bounded_from, want_exit,
+acq_awaited). That is the whole of the adaptive lock's promise to
+acquirers. The lock barges ("Release wakes one"), so the taker is
+whoever reaches the owner word first: a thread can be overtaken
+without bound, and there is a schedule in which every CPU runs in
+every twenty-three steps for ever and one thread attempts a lock in
+every round and never holds it (barging_starves). A core lock
+promises its acquirer a turn; an adaptive lock promises only that it
+is not left idle. Code that needs a turn, bounded waiting for a
+particular thread, does not get it from an adaptive lock; and lending
+("Priority is lent") changes who runs, not who wins.
 
 Priority is lent. At every instant, every thread's effective priority
 is as defined above, and the holder of an adaptive lock with a blocked

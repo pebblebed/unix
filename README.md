@@ -160,6 +160,11 @@ Map of the source tree:
                          holder; the test itself never blocks.
                          adaptive_sim.py checks the ranking on
                          executions
+      adaptive_progress.lean what each lock promises an acquirer: a
+                         chain lock's ticket is served in turn; a
+                         wanted adaptive lock is taken by someone
+                         within ACQ_MAX steps; and no more, a schedule
+                         fair to CPUs starving one thread for ever
       adaptive_spec.lean the lock to its clients: abstract acquire and
                          release bodies, the real bodies' pc maps, and
                          a first client proved by refinement

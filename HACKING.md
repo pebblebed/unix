@@ -55,8 +55,9 @@ What builds what
     make                      -> build/kernel.bin (and kernel.elf)
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c
       concurrency/Makefile      proves corelock.lean, adaptive.lean
-                                (and the proof-only adaptive_live.lean
-                                and adaptive_bound.lean, named in its
+                                (and the proof-only adaptive_live.lean,
+                                adaptive_bound.lean and
+                                adaptive_progress.lean, named in its
                                 lake build line),
                                 turnstile.lean (and the proof-only
                                 turnstile_fifo.lean, named likewise)
@@ -167,6 +168,9 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/adaptive_bound  ~60   (the wake's ranking: nine passes
                                        over the 77 instructions, a
                                        macro each)
+    concurrency/adaptive_progress ~35 (a second ranking on the first's
+                                       lemmas; a 23-step schedule run
+                                       by simp from a state's facts)
     scheduler/runqueue           10
     model/Lag, threads/thread_tso,
       scheduler/runqueue_tso     <5 each (the simulation is structural;
@@ -907,6 +911,14 @@ Lean
   the old proof established inside a case (the donated turnstile's
   head is 0) are read off the next state's invariant instead of
   proved again.
+- That a property fails is a theorem too, and cheap: a schedule that
+  returns to the facts it started from. State the facts as a
+  structure (`Cyc`), the schedule as a list, and let one `simp` with
+  `runTrace`, `step`, the program and the facts run it
+  (concurrency/adaptive_progress.lean, `run_round`: twenty-three
+  steps in seconds); the round then repeats by induction
+  (`rounds_keep`), where equality of the two states would need
+  `funext` over every word written.
 - omega gives up on a goal with `True` among its disjuncts (a numeral
   test simp already decided); close it with `simp`. With many
   disjunctive hypotheses in context (one per pc site) omega's case
