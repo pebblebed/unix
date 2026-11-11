@@ -180,9 +180,10 @@ blocks nowhere, initiates no cross-call.
 
 Base priority: a thread's priority as assigned by policy.
 
-Effective priority: the maximum of a thread's base priority and the
-effective priorities of every thread blocked on an adaptive lock it
-holds. The scheduler dispatches on effective priority, always.
+Effective priority: the higher of a thread's base priority and the
+effective priorities of the threads that lend to it: those asleep on
+a turnstile whose inheritor it is ("Priority is lent"). The scheduler
+dispatches on effective priority, always.
 
 Lock class: a statically declared kind of lock, with a layer, a rank
 within the layer, a kind (core or adaptive), and a section bound. Every
@@ -313,14 +314,33 @@ is not left idle. Code that needs a turn, bounded waiting for a
 particular thread, does not get it from an adaptive lock; and lending
 ("Priority is lent") changes who runs, not who wins.
 
-Priority is lent. At every instant, every thread's effective priority
-is as defined above, and the holder of an adaptive lock with a blocked
-waiter runs at no lower priority than that waiter. Lending is
-transitive through chains of held locks; the rank order bounds a chain
-by the number of layers. Time spent running above base priority is
+Priority is lent. A thread's effective priority is its base priority
+or the highest effective priority among the threads asleep on the
+turnstiles it inherits from, whichever is higher. A turnstile's
+inheritor is the owner of its lock as a blocker read it under the
+chain lock; the blocker lends as it enrols, through a holder that is
+itself asleep to the holder of the lock that one waits for, and so on
+(transitively; lock order bounds a chain by the number of adaptive
+classes); a releaser gives back what it inherited through the lock
+it releases, in the section in which it wakes. The lock barges, so
+the holder of a lock is not at every instant the inheritor of its
+turnstile: a thread that takes a lock by the fast path while others
+sleep on it has had no code run on their behalf. What holds at every
+instant has the shape of "No lost wakeups", with priorities: for
+every thread asleep on a lock, the lock's holder inherits at least
+that thread's effective priority; or a releaser of the lock is
+between its clear of the owner and its wake; or a thread of at least
+that priority is on its way to the lock's fast path, where it takes
+the lock or, finding its holder off a CPU, blocks and lends. The
+third is why a wake takes the sleeper of highest effective priority,
+the oldest at that level. Time spent running above base priority is
 charged to the thread's own share for the scheduler's fairness
-guarantee. On release, the releaser's effective priority is recomputed
-from the locks it still holds.
+guarantee. Lending bounds how long a holder is kept off a CPU by
+threads of lower priority than one that waits for its lock; it does
+not bound how often a waiter is overtaken (above). Decided and not
+yet built (PLAN.md, "Lending", after the Solaris turnstile): the
+scheduler's run queue is entered by the effective priority
+(threads/thread.h, epri), which today is always the base.
 
 Release wakes one. Releasing a contended adaptive lock clears
 ownership and makes runnable one waiter, which then contends again:

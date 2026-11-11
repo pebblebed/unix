@@ -52,7 +52,7 @@ static uint64_t home_queue(const struct thread *t)
 
 void sched_enqueue_home(struct thread *t)
 {
-    sched_enqueue(home_queue(t), t, t->prio);
+    sched_enqueue(home_queue(t), t, t->epri);
 }
 
 /* Per CPU, once, before this CPU takes interrupts. The boot context
@@ -69,6 +69,7 @@ void sched_init(void)
     t->tid = thread_next_tid();
     t->name = "idle";
     t->prio = NPRIO - 1;
+    t->epri = t->prio;
     t->state = THREAD_RUNNING;
     c->idle = t;
     c->current = t;
@@ -95,6 +96,7 @@ static struct thread *thread_new(const char *name, void (*entry)(void *), void *
     struct thread *t = thread_alloc();
     t->name = name;
     t->prio = prio;
+    t->epri = prio;
     t->entry = entry;
     t->arg = arg;
     t->pinned = pinned;

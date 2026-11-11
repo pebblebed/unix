@@ -46,7 +46,17 @@ struct thread {
     /* Guard: the lock of the queue the thread is on, or, off every
      * queue, the CPU that owns it; scheduler/runqueue.h. */
     struct thread *qnext;
+    /* Base priority: assigned at creation and never changed. */
     uint64_t prio;
+    /* Effective priority: the base, or a higher one lent by a thread
+     * blocked on an adaptive lock this thread holds
+     * (concurrency/INVARIANTS.md, "Priority is lent"). A lower number
+     * is a higher priority. What the run queue is entered by
+     * (sched_enqueue_home); nothing else compares priorities. Equal to
+     * prio until lending writes it. Guard: written at creation by the
+     * creator; then, when lending arrives, under this thread's
+     * lending lock (PLAN.md, "Lending"). */
+    uint64_t epri;
     /* Guard: the chain lock of the turnstile the thread is enrolled
      * on; concurrency/turnstile.h. */
     struct thread *tsnext;

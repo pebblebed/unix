@@ -100,8 +100,9 @@ spinning on one by (number of CPUs) times CORE_MAX.
 (concurrency/INVARIANTS.md)
 
 Priority is lent. Every thread's effective priority is maintained as
-defined in concurrency/INVARIANTS.md, so a holder of a lock that a
-higher-priority thread is waiting for runs at least at that priority.
+defined in concurrency/INVARIANTS.md, so the holder of a lock that a
+higher-priority thread sleeps on runs at least at that priority, or
+a thread of at least that priority is on its way to lend it.
 (concurrency/INVARIANTS.md)
 
 Wakeups are not lost. Every wakeup results in the thread being inserted
