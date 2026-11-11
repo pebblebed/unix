@@ -146,7 +146,9 @@ stores to the pushed thread's link: PENDING before the exchange, the
 old head after it. Draining is one atomic exchange by the owning
 CPU's scheduler, which then walks the private chain it received,
 waiting on any link that still reads PENDING. That wait is for one
-store by one CPU (scheduler/wakelist.lean, pending_has_linker), so a
+store by one CPU (scheduler/wakelist.lean, pending_has_linker; under
+x86-TSO for that store and its flush from the CPU's buffer,
+wakelist_tso.lean, spin_waits_tso), so a
 push is made only from a stub or with preemption disabled. A thread
 on a wake list is in the "waking" state of the root conservation
 guarantee.
@@ -408,7 +410,10 @@ Proved in scheduler/wakelist.lean over the exchange protocol above:
 the lists and the drainers' private chains are duplicate-free and
 pairwise disjoint, a thread is WAKING exactly while it is being
 pushed or is on one of them, and the drain's RUNNABLE store is to the
-head of the drainer's own chain.
+head of the drainer's own chain. Under x86-TSO (wakelist_tso.lean, by
+model/Wait.lean) the same holds of the state with the store buffers
+drained: the drainer loads a link with its RUNNABLE stores still
+buffered, and what it can read stale is PENDING, on which it spins.
 
 Cross-calls (the Solaris discipline). The initiator pushes the request
 onto each target's mailbox, sends each target the cross-call IPI,
@@ -468,9 +473,13 @@ never under a stub (spin_runnable); unmasked, that state is reached
 and never left (lax_deadlock, dead_forever), which is what the
 trusted C this replaced did (found 2026-11-10). Not proved: a bound
 on the call, which needs the interrupt's arrival and the targets'
-masked sections in the model, the handlers (trusted,
-arch/x86_64/INVARIANTS.md) and the x86-TSO form (PLAN.md, proof
-backlog). The
+masked sections in the model, and the handlers (trusted,
+arch/x86_64/INVARIANTS.md). Under x86-TSO (xcall_tso.lean, by
+model/Wait.lean) the same theorems hold of the state with the store
+buffers drained, a drain spinning on a pending link counted as not
+having read it; and an initiator that counted a mailbox returns with
+its store buffer empty (return_drained), so no store to the request
+is pending when its frame goes. The
 first handler is vm's TLB flush; the stop for panic is a vector of its
 own and is never waited for. Exercised at boot (arch/x86_64/boot/
 start.c: every CPU runs the counting handler once per call, and the

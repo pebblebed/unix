@@ -68,7 +68,9 @@ What builds what
                                 turnstile_fifo.lean, named likewise)
                                 and xcall.lean (with
                                 the proof-only xcall_irq.lean, which
-                                the generator imports), emits+checks
+                                the generator imports, and
+                                xcall_tso.lean, named in its lake
+                                build line), emits+checks
                                 corelock.c, adaptive.c, turnstile.c
                                 and xcall.c; xcall_handlers.c is
                                 trusted
@@ -192,7 +194,8 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        the clients' checks are decide
                                        +kernel on the program text)
     model/Wait,
-      scheduler/wakelist_tso     <5 each (the same; the spin's closure
+      scheduler/wakelist_tso,
+      concurrency/xcall_tso      <6 each (the same; the spin's closure
                                        is a case per pc of the spin)
     vm/kva                       35   (the Lang invariant's step theorem
                                        in four pc windows, the simulation)
@@ -540,7 +543,14 @@ as the awaited stores are made; the view is then SC-reachable up to
 `Sp`, so state the TSO theorems of what the spin does not move (a
 chain's root, not a pc inside the spin). A store its readers wait
 out can be made early in the SC state (`Tolerant`) where the storing
-CPU must not lag behind it. A stale read the protocol
+CPU must not lag behind it: concurrency/xcall_tso.lean's link, after
+which the initiator reads a count that is not stable. Say what holds
+while such a store is pending as `Late`, with "no reader has got past
+this word" in it; it is the place for what the protocol's waiting
+buys (there: the initiator cannot return with the link in its
+buffer, `return_drained`). Where a load is stable on some paths
+only, put the path in the window (`Win`: a local that is zero). A
+stale read the protocol
 does not wait out is still a port of its own. If the
 protocol needs a store visible before a later load elsewhere, put
 `.fence` in the program and prove it against model/TSO.lean; the SC

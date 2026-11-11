@@ -48,7 +48,12 @@ chosen it is recorded here, with how it was obtained.
 Memory model. x86 is total store order: stores may be delayed in a
 per-CPU buffer past later loads of other locations; locked
 instructions and MFENCE drain it. model/TSO.lean is this model,
-operationally. The protocol proofs are currently against the SC
+operationally. Axiom: the buffer is also drained when an interrupt or
+exception is delivered, and IRET is serializing, so a stub begins and
+ends with its CPU's buffer empty. The TSO forms of the protocols a
+stub takes part in (scheduler/wakelist_tso.lean,
+concurrency/xcall_tso.lean) rest on it: they model a stub as a CPU
+with a buffer of its own. The protocol proofs are currently against the SC
 semantics (model/Sem.lean) with a prose argument per module; the
 emitted acquire/release atomics are free on x86 (plain MOV loads and
 stores, LOCK-prefixed RMWs), and a word under one lock is emitted as

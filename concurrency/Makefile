@@ -2,6 +2,8 @@
 # core lock (corelock.lean -> corelock.c), the adaptive lock
 # (adaptive.lean -> adaptive.c) and the turnstile (turnstile.lean ->
 # turnstile.c) and the cross-call (xcall.lean -> xcall.c).
+# xcall_tso.lean is proof only (the cross-call under x86-TSO,
+# model/Wait.lean) and is named in the cross-call's lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -34,8 +36,9 @@ $(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_gen.le
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
 
-$(XGEN): xcall.lean xcall_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build xcall_gen
+$(XGEN): xcall.lean xcall_irq.lean xcall_tso.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
+         $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Wait.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso
 
 xcall.c: $(XGEN)
 	$(XGEN) > $@.tmp && mv $@.tmp $@

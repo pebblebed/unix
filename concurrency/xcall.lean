@@ -94,8 +94,10 @@ memory ordering this is the wake list's kind of module (PLAN.md,
 "Memory model"): SC here; every store another CPU reads is followed,
 before that CPU can find the request, by a locked instruction of the
 storer (the arguments and the pending mark by the exchange), except
-the link's own store, which a drain waits for; the TSO form is owed
-with the wake list's.
+the link's own store, which a drain waits for. The TSO form is
+concurrency/xcall_tso.lean, by model/Wait.lean: these theorems of
+the states x86-TSO reaches, and that no store to the request is in
+its initiator's buffer when the initiator returns.
 -/
 
 set_option warningAsError true

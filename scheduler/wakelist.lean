@@ -64,12 +64,17 @@ BLOCKED by one CAS, standing in for the owning CPU's switch-out in
 thread.lean; the wake list only needs that BLOCKED is entered from a
 state that is on no list.
 
-Assumptions beyond the model: as for the core lock and the thread
-table (SC model versus acq/rel C; one thread per CPU; no wrap). The SC-to-acq/rel step is unformalised and rests, as for the
-core lock, on every transition being a read-modify-write or a store
-of a single location whose invariant needs only per-location
-coherence and RMW atomicity; nothing here needs store-then-load order
-across locations. See model/Sem.lean, "Memory model".
+Assumptions beyond the model: one thread per CPU; no wrap; and the
+memory order. The proofs here are against SC. Under x86-TSO the
+theorems are scheduler/wakelist_tso.lean's, by model/Wait.lean. This
+is the third kind of module (PLAN.md, "Memory model"): the drain
+loads a link with its RUNNABLE stores still in its buffer, a word
+the pusher stores plainly, so the drained state need not be one SC
+reaches; but what the drain can read stale is PENDING, which it
+waits out, and a drainer that has read only PENDING has not read.
+Nothing here needs store-then-load order across locations. The C11
+orders of the emitted code and the weaker architectures are not
+covered (model/Sem.lean, "Memory model").
 -/
 
 set_option warningAsError true

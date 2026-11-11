@@ -118,6 +118,11 @@ theorem exec_pc_mem (g : Store) (c : Cpu) (v : Nat) (ins : Instr) :
   | br cnd t => simp only [execInstr, Instr.nextPcs]; by_cases h : cnd.eval c = true <;> simp [h]
   | _ => simp [execInstr, Instr.nextPcs]
 
+/-- An instruction keeps its CPU's index. -/
+theorem exec_id (g : Store) (c : Cpu) (v : Nat) (ins : Instr) :
+    (execInstr g c v ins).2.id = c.id := by
+  cases ins <;> simp [execInstr]
+
 /-- An instruction keeps every local it does not assign. -/
 theorem exec_keeps (g : Store) (c : Cpu) (v : Nat) {ins : Instr} {y : String}
     (hy : ins.def? ≠ some y) : (execInstr g c v ins).2.l y = c.l y := by

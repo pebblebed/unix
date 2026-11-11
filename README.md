@@ -62,7 +62,8 @@ Map of the source tree:
                          flush), Wait.lean (the same again for a word
                          whose reader waits out one stale value, the
                          link of an exchange push: a reader that has
-                         read only PENDING has not read), Chain.lean (linked
+                         read only PENDING has not read, and a store
+                         so waited for may be made early), Chain.lean (linked
                          lists over a link word), Refine.lean
                          (procedure specifications: a client proves
                          against an abstract body and reads the result
@@ -205,6 +206,10 @@ Map of the source tree:
       xcall_irq.lean     the same program under interrupts: with the
                          push window masked no drain waits on a CPU
                          that cannot move; unmasked, a deadlock
+      xcall_tso.lean     the same under x86-TSO: model/Wait.lean
+                         applied, the link's store made early; and
+                         no store to the request is buffered when
+                         its initiator returns
       xcall.c            generated (xcall_gen.lean); xcall.h,
                          xcall_prims.h; xcall_handlers.c, trusted, is
                          the enumerated handlers; xcall_sim.py checks

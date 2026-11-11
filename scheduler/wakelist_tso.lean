@@ -64,8 +64,15 @@ CPUs:
 What it does not cover: the C11 orders the emitted code uses and the
 weaker architectures (PLAN.md, "Memory model"); one thread per CPU;
 that a buffer is flushed in bounded time, which is the hardware's;
-and the drain inside the scheduler loop (scheduler/whole.lean), whose
-`switch` is outside this theorem as it is outside model/Lag.lean's.
+the drain inside the scheduler loop (scheduler/whole.lean), whose
+`switch` is outside this theorem as it is outside model/Lag.lean's;
+and a stub's buffer. A pusher here is a CPU with a store buffer of
+its own, and a stub shares its CPU's with the code under it. x86
+drains the buffer when an interrupt is delivered, and the return
+from one is serializing (arch/x86_64/INVARIANTS.md, "Memory model"):
+a stub begins and ends with the buffer empty, which is a CPU of its
+own and two flushes the model already allows. That is the
+hardware's, taken and not proved.
 -/
 
 set_option warningAsError true

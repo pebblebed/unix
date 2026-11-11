@@ -238,7 +238,7 @@ takes no interrupt (concurrency/INVARIANTS.md, "Cross-calls").
 Next:
 the proof backlog at the end of the milestone table: the wake
 list's TSO form, which was neither theorem's case (in, 2026-11-11,
-by model/Wait.lean; the cross-call's is the same port and is owed),
+by model/Wait.lean, and the cross-call's with it),
 and the adaptive
 lock's progress: its invariant landed 2026-11-11
 (concurrency/adaptive_live.lean, `wake_coming`: a thread asleep on a
@@ -258,10 +258,11 @@ progress (in: a wanted lock is taken within a bound, and barging
 starves) and lending (proposed among the decisions, "Lending", and
 stopped there for the owner's word; new modules beside
 concurrency/adaptive_live);
-M2, the wake list under x86-TSO (in: the third bridge is
-model/Wait.lean, `wait_view`, and scheduler/wakelist_tso.lean has
-wakelist.lean's four theorems of the states x86-TSO reaches) and
-with it the cross-call (owed: concurrency/xcall_tso);
+M2, the wake list under x86-TSO and with it the cross-call (in,
+both: the third bridge is model/Wait.lean, `wait_view`;
+scheduler/wakelist_tso.lean and concurrency/xcall_tso.lean have the
+two modules' theorems of the states x86-TSO reaches, and the
+cross-call's `return_drained`; the row is done);
 V4, the region allocator emitted (in, 2026-11-11: vm/kva_region.lean
 -> kva_region.c, no two outstanding runs overlapping, the free
 extents merged, the section bounded, under SC and x86-TSO; the proof
@@ -843,10 +844,22 @@ kind of module:
     word whose store is pending so (`Late`) is kept by every step
     but another CPU's load of it, the one step the simulation never
     takes. Applied: scheduler/wakelist_tso.lean (no early store; the
-    stable set the written links of the drainer's private chain).
-    The cross-call is the same push per mailbox and is owed
-    ("Proof backlog"); it is what the second and third additions
-    are for. Excluded: a `switch` anywhere in the program.
+    stable set the written links of the drainer's private chain) and
+    concurrency/xcall_tso.lean, the same push per mailbox, which is
+    what the second and third additions are for: with no target the
+    initiator reads its count with the argument stores pending, a
+    stable word only while no mailbox is counted (the window says
+    `k` is zero there); and after its last link's store it reads the
+    count with that store pending, where it must not lag, so the
+    link is the early store. `Late` there is: the mailbox still owes
+    the run and no drain has read the link; whence `return_drained`,
+    no store is buffered when an initiator that counted a mailbox
+    returns, its frame going with it. Both rest on one fact of the
+    hardware, an axiom line in arch/x86_64/INVARIANTS.md: an
+    interrupt's delivery drains the store buffer and its return is
+    serializing, so a stub, which shares its CPU's buffer, is a CPU
+    with a buffer of its own. Excluded: a `switch` anywhere in the
+    program.
   Neither: a plain load, with a store pending, of a word another CPU
     stores, that the reader does not wait out (Owens's triangular
     race). No module has one; it needs a `fence`. (A plain load
@@ -857,9 +870,10 @@ kind of module:
 Rule: no new lock-free protocol is added without saying which of the
 four it is; a new all-RMW module cites the reduction. Every module
 proved over model/Lang.lean now states its theorems under x86-TSO
-but two, the scheduler loop and the cross-call (owed: "Proof
+but one, the scheduler loop (owed: "Proof
 backlog"; the sleep queues' are in, scheduler/sleepq_tso.lean,
-2026-11-10, and the wake list's, scheduler/wakelist_tso.lean,
+2026-11-10, and the wake list's and the cross-call's,
+scheduler/wakelist_tso.lean and concurrency/xcall_tso.lean,
 2026-11-11); the single-thread ones too since 2026-11-10
 (files/rw.lean and syscall/dispatch.lean by the reduction,
 store-free; files/mem_tso.lean by model/Lag.lean, a store and no
@@ -2493,8 +2507,9 @@ PENDING link is there still at its load; wakelist.lean's four
 theorems read a drainer only through its chain's root, which the
 spin does not move, and hold of the drained view as they stand;
 `spin_waits_tso`: a link that reads PENDING in memory has one CPU
-about to write it or is in one CPU's buffer). Owed: the
-cross-call's, by the same theorem, the scheduler loop's, whose
+about to write it or is in one CPU's buffer). The cross-call's is
+in with it (concurrency/xcall_tso.lean, below). Owed: the
+scheduler loop's, whose
 stores before a
 `switch` the theorem excludes, and
 the walker's reads of the pte as a TSO participant; the section
@@ -2638,8 +2653,19 @@ covers a stub on a CPU that is itself pushing or draining;
 xcall_irq.lean, the same program under an interrupt discipline:
 with the push window masked no drain waits on a CPU that cannot
 move, and with it open, as the trusted C had it, two CPUs calling
-each other deadlock. Owed there: its TSO form, the wake list's
-shape, a bound on the whole call, which needs the interrupt's
+each other deadlock. Its TSO form is in (2026-11-11,
+concurrency/xcall_tso.lean, by model/Wait.lean as the wake list's:
+`xcall_view`, xcall.lean's six theorems of the drained view up to a
+drain's spin, and `return_drained`, an initiator that counted a
+mailbox returns with an empty store buffer, the acknowledgement that
+ends its wait being made by a drain that has read the link in
+memory; one clause was needed beside the SC invariant, `owe23`, the
+mailbox owes the run at the link's store, and is proved over it in
+the new module). Owed there: the TSO form stated over
+xcall_irq.lean's discipline, a stub on its CPU's own buffer, which
+today rests on the hardware draining the buffer at an interrupt
+(arch/x86_64/INVARIANTS.md); a bound on the whole call, which needs
+the interrupt's
 arrival in the model, and an assertion that an initiator holds no
 core lock, which needs a per-CPU count of core locks held, apart
 from the preemption depth that the per-CPU disciplines share); the
