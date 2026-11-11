@@ -11,10 +11,10 @@ all: handoff.o
 # callout.lean, callout_inv.lean and callout_list.lean are proof only so
 # far (the callouts' program, its lock invariant and its list lemmas;
 # callout.c is still the trusted C) and are named in the lake build line.
-$(GEN): handoff.lean callout.lean callout_inv.lean callout_list.lean $(ROOT)/concurrency/corelock.lean \
+$(GEN): handoff.lean callout.lean callout_inv.lean callout_list.lean callout_step.lean $(ROOT)/concurrency/corelock.lean \
         $(ROOT)/model/Lang.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Tactics.lean \
         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build handoff_gen time.callout_inv time.callout_list
+	cd $(ROOT) && $(LAKE) build handoff_gen time.callout_inv time.callout_list time.callout_step
 
 handoff.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

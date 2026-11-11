@@ -62,7 +62,7 @@ roots = ["vm.tlb", "vm.kva", "vm.kva_tso", "vm.kva_walk_tso", "vm.kva_gen", "vm.
 [[lean_lib]]
 name = "time"
 srcDir = "."
-roots = ["time.handoff", "time.callout", "time.callout_inv", "time.callout_list"]
+roots = ["time.handoff", "time.callout", "time.callout_inv", "time.callout_list", "time.callout_step"]
 
 [[lean_exe]]
 name = "kva_gen"
