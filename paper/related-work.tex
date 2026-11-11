@@ -4,7 +4,7 @@
 
 This schematic outline groups prior work by its relationship to the
 paper's thesis. Each entry records a relevant result and the comparison
-to develop; it does not assert that \leanix{} has already achieved the
+to develop; it does not assert that \punix{} has already achieved the
 same scope of verification.
 
 \subsection{Constructive design and program derivation}
@@ -28,14 +28,14 @@ same scope of verification.
     through mathematical refinement of specifications, including data
     refinement~\cite{morgan1994specifications}. Establish the meaning of
     ``derived implementation'' relative to this tradition: which steps
-    in \leanix{} are design choices, proved refinements, and emission?
+    in \punix{} are design choices, proved refinements, and emission?
 
   \item \textbf{Fiat (2015).}
     Declarative abstract-data-type specifications are refined inside
     Coq into efficient functional implementations, with a checked proof
     trail~\cite{delaware2015fiat}. Close methodological comparator for
     deriving implementations from constructions. Compare refinement
-    automation and representation selection with \leanix{}'s explicit
+    automation and representation selection with \punix{}'s explicit
     concurrent OS program terms.
 \end{itemize}
 
@@ -70,7 +70,7 @@ same scope of verification.
     LLVM IR, with finite handlers and simplified kernel address-space
     reasoning~\cite{nelson2017hyperkernel}. Compare how verification
     shapes the interface and data structures. Its reported prototype
-    is uniprocessor; distinguish that scope from \leanix{}'s multicore
+    is uniprocessor; distinguish that scope from \punix{}'s multicore
     interference and translation-cache problems.
 
   \item \textbf{Komodo (2017) and Serval (2019).}
@@ -90,7 +90,7 @@ same scope of verification.
     with file systems~\cite{amani2016cogent}. Essential prior art for
     obtaining proof and implementation from one development. Compare
     concurrent-machine expressiveness, representation control, and its
-    certified C connection with \leanix{}'s currently trusted emitter.
+    certified C connection with \punix{}'s currently trusted emitter.
 
   \item \textbf{FSCQ (2015).}
     File-system operations are implemented and verified in Coq using
@@ -105,14 +105,14 @@ same scope of verification.
     Hoare logic, and an extensible C-like language stack inside
     Coq~\cite{chlipala2013bedrock}. Close comparator for executable
     syntax shared by construction and proof. Compare certified macro
-    expansion and modular proof rules with \leanix{}'s statement
+    expansion and modular proof rules with \punix{}'s statement
     language, flat semantics, procedure refinement, and C printer.
 
   \item \textbf{CompCert (2009) and CakeML (2014).}
     Verified compilation and, in CakeML, verified bootstrapping connect
     formal source semantics to executable implementations~\cite{leroy2009compcert,kumar2014cakeml}.
     Use these as reference points for the semantic bridge, not as
-    claims that their toolchains already support \leanix{}. A verified
+    claims that their toolchains already support \punix{}. A verified
     backend would still require a justified connection from the
     constructions to its input language and supported primitives.
 \end{itemize}
@@ -132,7 +132,7 @@ same scope of verification.
     Sha, Rajkumar, and Lehoczky analyze protocols for controlling
     priority inversion, including blocking and deadlock properties
     under stated assumptions~\cite{sha1990priority}. Baseline for
-    \leanix{}'s planned lending and lock-order treatment: distinguish
+    \punix{}'s planned lending and lock-order treatment: distinguish
     maintaining effective priority, excluding wait cycles, and proving
     response-time bounds, especially when moving to multiple cores.
 
@@ -140,7 +140,7 @@ same scope of verification.
     Sewell and colleagues give a formal store-buffer account of x86
     memory behavior and a theory of data-race
     freedom~\cite{sewell2010x86tso}. Compare the instruction coverage
-    and hypotheses of \leanix{}'s all-RMW reduction and single-lock
+    and hypotheses of \punix{}'s all-RMW reduction and single-lock
     bridge. Neither SC reasoning nor CPU-level DRF alone establishes
     the correctness of emitted C atomics and compiler transformations.
 
@@ -150,7 +150,7 @@ same scope of verification.
     hardware experiments~\cite{simner2022relaxedvm}. Essential context
     for treating translation state explicitly. Compare page-table
     writes, cached translations, invalidation, and ordering assumptions;
-    their Arm results do not directly validate \leanix{}'s x86 model.
+    their Arm results do not directly validate \punix{}'s x86 model.
 \end{itemize}
 
 \subsection{Comparison to develop in the full paper}

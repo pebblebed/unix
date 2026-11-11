@@ -1,6 +1,6 @@
-# Leanix paper
+# Punix paper
 
-Working title: **Leanix: A Constructive Theory of Operating Systems, and a
+Working title: **Punix: A Constructive Theory of Operating Systems, and a
 Derived Implementation**.
 
 Author: Keith Adams <kma@pebblebed.com>.
@@ -25,7 +25,7 @@ rtk make -C paper arxiv
 ```
 
 The PDF is `paper/build/main.pdf`. The source bundle is
-`paper/build/leanix-arxiv.tar.gz`; it includes the generated `main.bbl`.
+`paper/build/punix-arxiv.tar.gz`; it includes the generated `main.bbl`.
 The article uses the standard `article` class, local TeX inputs, and
 BibTeX; there is no external template, shell escape, or dependency on
 kernel source files at LaTeX build time. The bundle still contains the

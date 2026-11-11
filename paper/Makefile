@@ -24,7 +24,7 @@ $(OUT)/main.pdf: $(TEX) references.bib Makefile
 # Bundle source and the generated .bbl, so arXiv need not run BibTeX.
 # This packages the draft as it stands; it does not remove outline text.
 arxiv: pdf
-	$(TAR) -czf $(OUT)/leanix-arxiv.tar.gz $(TEX) references.bib -C $(OUT) main.bbl
+	$(TAR) -czf $(OUT)/punix-arxiv.tar.gz $(TEX) references.bib -C $(OUT) main.bbl
 
 clean:
 	@if test -d $(OUT); then $(LATEXMK) -C -outdir=$(OUT) main.tex; fi

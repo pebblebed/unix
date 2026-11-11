@@ -3,7 +3,7 @@ Paper invariants.
 Definitions
 -----------
 
-Leanix: the working public-facing name of the kernel in this tree.
+Punix: the working public-facing name of the kernel in this tree.
 This directory contains a paper scaffold, not a completed submission.
 
 Relies
