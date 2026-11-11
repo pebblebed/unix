@@ -254,7 +254,12 @@ then three straight-line instructions, and the drain that observes it
 is exactly one. Stub wake is called only from a stub or with
 preemption disabled; this is what bounds the drainer's wait on a
 pending link (concurrency/INVARIANTS.md, "Wake list"): one step of
-the pusher, in the model (whole_live.lean, `pn`).
+the pusher, in the model (whole_live.lean, `pn`). Preemption off does
+not keep a stub out of the push; the wait is bounded under interrupts
+because the drain runs only in schedule, masked, and a stub never
+drains, so a pusher interrupted at its link store waits only for the
+stub over it, a straight-line wake of at most STUB_WAKE_MAX steps
+(wakelist_irq.lean, `spin_awaits`).
 
 The scheduler is bounded. A pass through schedule and sched_finish,
 from the wake-list drain to the return, takes a bounded number of

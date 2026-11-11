@@ -5,7 +5,8 @@
 # is built by the root Makefile. runqueue_tso.lean is proof only (the
 # run queue under x86-TSO, model/Lag.lean) and is named in the run
 # queue's lake build line; wakelist_tso.lean likewise (the wake list
-# under x86-TSO, model/Wait.lean), in the wake list's.
+# under x86-TSO, model/Wait.lean) and wakelist_irq.lean (the wake list
+# under interrupts), in the wake list's.
 # The 7b and 7e modules are proof only too (the loop proved of the
 # real run queue and wake list: loop_bound, fifo, whole, whole_j,
 # whole_w, whole_r, whole_thm; its bounds: whole_live) and are named
@@ -24,10 +25,10 @@ MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.l
 
 all: wakelist.o runqueue.o loop.o sleepq.o
 
-$(WAKE_GEN): wakelist.lean wakelist_tso.lean wakelist_gen.lean \
+$(WAKE_GEN): wakelist.lean wakelist_tso.lean wakelist_irq.lean wakelist_gen.lean \
              $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
-             $(ROOT)/model/Wait.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build wakelist_gen scheduler.wakelist_tso
+             $(ROOT)/model/Wait.lean $(ROOT)/model/Tactics.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build wakelist_gen scheduler.wakelist_tso scheduler.wakelist_irq
 
 $(RQ_GEN): runqueue.lean runqueue_tso.lean runqueue_gen.lean $(ROOT)/concurrency/corelock.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)

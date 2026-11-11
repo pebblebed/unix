@@ -2751,6 +2751,11 @@ the interrupt's
 arrival in the model, and an assertion that an initiator holds no
 core lock, which needs a per-CPU count of core locks held, apart
 from the preemption depth that the per-CPU disciplines share); the
+wake list under the same discipline (2026-11-11,
+scheduler/wakelist_irq.lean: with the drain masked a stub never
+drains, and a drainer spinning on a PENDING link waits on a linker
+that can step or on one stub's straight-line wake, at most
+STUB_WAKE_MAX = 14 of its steps); the
 thread lifetime theorem is in (2026-11-11, 8b:
 threads/thread_life.lean -> thread_life.c, thread_exit and the
 reaper's pass, thread_reap, emitted; thread_alloc.c keeps the cache,
