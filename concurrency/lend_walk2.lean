@@ -11,8 +11,8 @@ import concurrency.lend
 
 Lending's walk with the release that wakes one: the second family of
 lend_walk.lean, beside the first until its proofs are whole (expand
-and contract). The release is PROVISIONAL (PLAN.md, "Lending"; the
-owner's to confirm).
+and contract). The release is CONFIRMED by the owner, 2026-11-12
+(PLAN.md, "Lending").
 
 This file states the program, its listing (`prog_eq`) and that it
 has no plain store (`prog_storeFree`). Its invariant is

@@ -311,14 +311,6 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/lend             ~14  (55 instructions; a count
                                        equation over the CPUs, one
                                        step lemma for every case)
-    concurrency/lend_walk_step   ~2   (188 instructions in six
-                                       windows; whole-step lemmas
-                                       by the kind of write, closers
-                                       for the per-CPU clauses)
-    concurrency/lend_walk_cover  <1   (a second invariant beside
-                                       the first, proved with it)
-    concurrency/lend_walk_count  <2   (a third; lend's equation
-                                       over the locks' turnstiles)
     concurrency/lend_walk2_step  ~3   (259 instructions in eight
                                        windows, the first family's
                                        cases carried by a pc map)

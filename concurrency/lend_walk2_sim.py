@@ -1,8 +1,9 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 # Lending's walk with the release that wakes one, on executions
-# (concurrency/lend_walk2.lean; the release is PROVISIONAL, PLAN.md,
-# "Lending"). The program is read from `prog_eq` there, run by
-# model/Sem.lean's semantics on random schedules. Evidence, not proof.
+# (concurrency/lend_walk2.lean; the release is CONFIRMED by the owner,
+# 2026-11-12, PLAN.md, "Lending"). The program is read from `prog_eq`
+# there, run by model/Sem.lean's semantics on random schedules.
+# Evidence, not proof.
 # A thread popped by a release is in transit until it owns the lock
 # or is enrolled on it again. Checked at every step:
 #   - lock order: a CPU draws a ticket for a chain only while every

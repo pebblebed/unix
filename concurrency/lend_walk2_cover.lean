@@ -4,7 +4,8 @@ import concurrency.lend_walk2_step
 /-!
 # concurrency/lend_walk2_cover.lean
 
-The walk under the release that wakes one (PROVISIONAL, PLAN.md):
+The walk under the release that wakes one
+(CONFIRMED by the owner, 2026-11-12, PLAN.md):
 what it leaves lent, and with that the invariant of every reachable
 state. A second invariant, `Cov`, beside lend_walk2_inv.lean's `Inv`:
 what a CPU knows of the two words of a turnstile at each pc of

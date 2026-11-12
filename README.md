@@ -314,30 +314,9 @@ Map of the source tree:
                          thread a wake pops is asleep in its block, on
                          no FIFO, in no other waker's hand
       turnstile.c        generated; turnstile.h, turnstile_prims.h
-      lend_walk.lean     lending's walk along blocked owners, hand
-                         over hand in chain order: the program;
-                         lend_walk_sim.py checks the lock order, the
-                         hop bound and what a walk leaves lent on
-                         executions
-      lend_walk_inv.lean its invariant: chain locks by role, the
-                         rank facts, the pinned owner
-      lend_walk_step.lean the invariant of every reachable state;
-                         no deadlock by the ranks, at most two chain
-                         locks, fewer than NLOCKS hops, under SC and
-                         x86-TSO
-      lend_walk_cover.lean what a hop leaves lent: the turnstile
-                         lends to the owner read, at the walker's
-                         level or better; one refusal to a hop; a
-                         turnstile lends to its lock's owner or to
-                         a releaser not yet done
-      lend_walk_count.lean the lending counted in the walk's
-                         program: a turnstile that lends is counted
-                         at every instant, so the owner's effective
-                         priority from the counts covers the walker
       lend_walk2.lean    the walk under the release that wakes one
-                         (provisional), a second family beside the
-                         first; lend_walk2_sim.py checks it on
-                         executions
+                         (CONFIRMED by the owner, 2026-11-12);
+                         lend_walk2_sim.py checks it on executions
       lend_walk2_inv.lean, lend_walk2_step.lean
                          its invariant, and across a step
       lend_walk2_cover.lean the invariant and what a hop leaves lent

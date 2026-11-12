@@ -9,7 +9,8 @@ import model.Wait
 # concurrency/lend_walk2_scan.lean
 
 What the scan inlined in the block path returns, in the walk's
-program under the release that wakes one (PROVISIONAL, PLAN.md,
+program under the release that wakes one
+(CONFIRMED by the owner, 2026-11-12, PLAN.md,
 "Lending"): concurrency/lend_scan.lean carried from lend.lean's pcs
 42 to 53 to lend_walk2.lean's 45 to 56. Proof-only.
 

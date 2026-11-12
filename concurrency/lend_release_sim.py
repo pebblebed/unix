@@ -1,6 +1,6 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 # The release that wakes one and lends for the sleepers it leaves, on
-# executions (PLAN.md, "Lending": PROVISIONAL, the owner's to decide;
+# executions (PLAN.md, "Lending": CONFIRMED by the owner, 2026-11-12;
 # HACKING.md: check on executions before proving). One adaptive lock,
 # its turnstile and five threads of four priorities.
 # concurrency/lend_return_sim.py is the release with lend_return

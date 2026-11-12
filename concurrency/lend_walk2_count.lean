@@ -5,7 +5,8 @@ import concurrency.lend_walk2_cover
 # concurrency/lend_walk2_count.lean
 
 The lending is counted, in the walk's program under the release that
-wakes one (PROVISIONAL, PLAN.md): lend_walk_count.lean carried to
+wakes one (CONFIRMED by the owner, 2026-11-12, PLAN.md):
+lend_walk_count.lean carried to
 lend_walk2.lean. lend.lean's equation over the locks' turnstiles,
 
   lent(t, p) = back(t, p) + the turnstiles that lend t level p

@@ -1890,8 +1890,9 @@ the program and its listing, 259 instructions, no plain store, with
 lend_walk2_sim.py; nothing proved of it yet, and lend_walk*.lean
 stays until it is. The release gives back its own loan
 (lend_return), pops the best sleeper, lends it the best level left
-and wakes it; take is a loop. Three things more (PROVISIONAL with
-the release, for the owner's list; lend_walk2.lean's header has
+and wakes it; take is a loop. Three things more
+(CONFIRMED by the owner, 2026-11-12, with the release;
+lend_walk2.lean's header has
 them at length), found on the finer model: (1) a blocker gives back what the turnstile lends it when it
 enrols (a thread in transit that lost the lock; without it the walk
 reads itself as inheritor and asks for the chain lock it holds);
