@@ -167,6 +167,11 @@ def check_inv(s, n):
         if len(hs) == 2 and not (min(hs) == L(c, 'l') and outer(c)): raise Bad('TwoChains')
         me = c['id'] + 1
         if c['pc'] in (40, 56, 63, 81, 92, 115, 129, 168): raise Bad('a dead pc')
+        if L(c, 'top') and (c['pc'] <= 155 or c['pc'] == 186) and g.get(('owner', L(c, 'top')), 0) != me: raise Bad('topOwned')
+        if c['pc'] == 153 and not L(c, 'top'): raise Bad('topPos')
+        if pushing(c) and g.get(('owner', L(c, 'l')), 0) != me: raise Bad('won')
+        if c['pc'] in (13, 28) and g.get(('below', L(c, 'l')), 0) != L(c, 'top'): raise Bad('pushed')
+        if 156 <= c['pc'] <= 185 and g.get(('owner', L(c, 'l')), 0) == me: raise Bad('gave')
         if (10 <= c['pc'] <= 13 or 15 <= c['pc'] <= 28 or 30 <= c['pc'] <= 148) and not L(c, 'top') < L(c, 'l'):
             raise Bad('lAbove')
         for y in range(1, NLOCKS + 1):

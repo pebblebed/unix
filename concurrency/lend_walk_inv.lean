@@ -97,7 +97,15 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   lRange : 9 ≤ c.pc → c.pc ≤ 150 → 1 ≤ c.l "l" ∧ c.l "l" ≤ NLOCKS
   lAbove : ((10 ≤ c.pc ∧ c.pc ≤ 13) ∨ (15 ≤ c.pc ∧ c.pc ≤ 28) ∨ (30 ≤ c.pc ∧ c.pc ≤ 148)) →
     c.l "top" < c.l "l"
-  topOwned : c.l "top" ≠ 0 → c.pc ≤ 155 → g "owner" (c.l "top") = c.id + 1
+  topOwned : c.l "top" ≠ 0 → (c.pc ≤ 155 ∨ c.pc = 186) → g "owner" (c.l "top") = c.id + 1
+  topPos : c.pc = 153 → c.l "top" ≠ 0
+  /-- A lock just won is the thread's; once its `below` is written it
+  says what was on top. -/
+  won : pushing c → g "owner" (c.l "l") = c.id + 1
+  pushed : (c.pc = 13 ∨ c.pc = 28) → g "below" (c.l "l") = c.l "top"
+  /-- A lock given up is not the thread's again before the release
+  ends. -/
+  gave : (156 ≤ c.pc ∧ c.pc ≤ 185) → g "owner" (c.l "l") ≠ c.id + 1
   relL : (154 ≤ c.pc ∧ c.pc ≤ 185) → c.l "l" = c.l "top" ∧ c.l "l" ≠ 0
   /-- A lock the thread owns is on its stack, or just won. -/
   ownsBelow : ∀ y, g "owner" y = c.id + 1 → y ≤ c.l "top" ∨ (pushing c ∧ y = c.l "l")

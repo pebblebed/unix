@@ -345,11 +345,12 @@ theorem Inv.mk' (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
 
 /-- The pinned owners across a step that writes no owner word: the
 stepping CPU's own pin is as it was, and if it was a clearing witness
-it still is. -/
+it still is; or the pin is new, and the owner word says so. -/
 theorem ownerPinned.keep (h : ownerPinned s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hw : ∀ y, g' "owner" y = s.g "owner" y)
     (hP : pinning c' → c'.l "o" ≠ 0 →
-      pinning (s.cpu k) ∧ c'.l "x" = (s.cpu k).l "x" ∧ c'.l "o" = (s.cpu k).l "o")
+      (pinning (s.cpu k) ∧ c'.l "x" = (s.cpu k).l "x" ∧ c'.l "o" = (s.cpu k).l "o") ∨
+      g' "owner" (c'.l "x") = c'.l "o")
     (hC : clearing (s.cpu k) → clearing c' ∧ c'.l "l" = (s.cpu k).l "l") :
     ownerPinned { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
   intro c hp ho
@@ -374,9 +375,10 @@ theorem ownerPinned.keep (h : ownerPinned s) (k : Fin n) (c' : Cpu) (g' : Store)
   by_cases e : c = k
   · subst e
     rw [upd_same] at hp ho ⊢
-    obtain ⟨a1, a2, a3⟩ := hP hp ho
-    rw [a2, a3]
-    exact key _ _ (h c a1 (by rw [← a3]; exact ho))
+    rcases hP hp ho with ⟨a1, a2, a3⟩ | a
+    · rw [a2, a3]
+      exact key _ _ (h c a1 (by rw [← a3]; exact ho))
+    · exact Or.inl a
   · rw [upd_ne _ _ _ _ e] at hp ho ⊢
     exact key _ _ (h c hp ho)
 
@@ -394,6 +396,13 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   lRange := h.lRange
   lAbove := h.lAbove
   topOwned := fun a b => (hown _).2 (h.topOwned a b)
+  topPos := h.topPos
+  won := fun a => (hown _).2 (h.won a)
+  pushed := fun a => by
+    have hw : g "owner" (c.l "l") = c.id + 1 := h.won (by
+      unfold pushing; rcases a with a | a <;> omega)
+    rw [hbel _ hw]; exact h.pushed a
+  gave := fun a hne => h.gave a ((hown _).1 hne)
   relL := h.relL
   ownsBelow := fun y hy => h.ownsBelow y ((hown y).1 hy)
   stackOK := fun y hy hle => by
