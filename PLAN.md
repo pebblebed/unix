@@ -859,7 +859,7 @@ opens the CPU's facts at the pc (`ropen`, `rclose` in
 pipe_ring_step.lean; `wstd`, `wclose` in pipe_wake_step.lean). g1,
 g2 and g3 can run side by side; g4 and g5 side by side with them; g6
 after g2; g7 after g6; g8 alone.
-(g1, smaller model, by imitation; alone; taken, 2026-11-12) The debt of a wake is paid.
+(g1, smaller model, by imitation; alone; done, 2026-11-12, 8641ea3) The debt of a wake is paid.
 Append to files/pipe_wakeup.lean: for a reachable `s`, a CPU `k` with
 `oweR (s.cpu k) P`, and any `v`: after `step prog s k v`, `oweR` of
 `k` and `P` still, or `rseq P` is one more, or `k` is the one to free
