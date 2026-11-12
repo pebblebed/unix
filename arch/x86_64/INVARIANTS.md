@@ -10,7 +10,7 @@ chosen it is recorded here, with how it was obtained.
                  kvaregion class (vm/kva_region_step.lean)
                  (concurrency/LOCKORDER); in the scheduler loop's own
                  program a tenure of that
-                 lock, the spin's exit included, is at most CORE = 49
+                 lock, the spin's exit included, is at most CORE = 53
                  (scheduler/whole2_live.lean)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
   S              unbound; at least SCHED_MAX n = 899 + 954 * n model
