@@ -525,6 +525,17 @@ Map of the source tree:
                          its queue's lock
       runqueue.c         generated (runqueue_gen.lean); runqueue.h,
                          runqueue_prims.h
+      runqueue2.lean     the second family: the levels doubly
+                         linked (qprev), membership words (qof, qlv),
+                         runqueue_remove and sched_requeue; the
+                         program, with runqueue2_sim.py. Not yet the
+                         source of runqueue.c (PLAN.md, "In flight")
+      runqueue2_inv.lean its invariant; _lem, _fr, _q.lean the frame
+                         lemmas; _loc, _lock, _w, _st, _qs.lean a
+                         theorem a pc; runqueue2_thm.lean inv_reach,
+                         runqueue.lean's theorems under their names
+                         and the requeue's; runqueue2_bound.lean the
+                         section bound
    proc/                 clone, thread groups, exec and binfmts.
                          INVARIANTS.md: references counted, the
                          parentage tree, exec atomic

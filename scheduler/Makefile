@@ -40,9 +40,9 @@ $(WAKE_GEN): wakelist.lean wakelist_tso.lean wakelist_irq.lean wakelist_tso_irq.
              $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Tactics.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build wakelist_gen scheduler.wakelist_tso_irq
 
-$(RQ_GEN): runqueue.lean runqueue_tso.lean runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean $(ROOT)/concurrency/corelock.lean \
+$(RQ_GEN): runqueue.lean runqueue_tso.lean runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean runqueue2_qs.lean runqueue2_thm.lean runqueue2_bound.lean $(ROOT)/concurrency/corelock.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue_tso scheduler.runqueue2 scheduler.runqueue2_loc scheduler.runqueue2_lock scheduler.runqueue2_w scheduler.runqueue2_st
+	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue_tso scheduler.runqueue2_bound
 
 LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop_w4.lean loop_w5.lean \
              loop_w6.lean loop_w7.lean loop_w8.lean loop_w9.lean loop_w10.lean loop_w11.lean loop_w12.lean \

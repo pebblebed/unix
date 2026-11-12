@@ -290,6 +290,12 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        a 61-step one from the initial
                                        state by decide +kernel)
     scheduler/runqueue           10
+    scheduler/runqueue2_loc      ~25  (107 pcs, a theorem each, by
+                                       evaluation at the pc)
+    scheduler/runqueue2_thm      ~60  (the case split over 143 pcs)
+    scheduler/runqueue2_bound    ~15
+    scheduler/runqueue2_inv, _lem, _lock, _fr, _w, _st, _q, _qs
+                                 <10 each
     threads/thread_life          <10  (271 instructions; the simulation
                                        onto loop.lean by two tables)
     threads/thread_life_step     ~75  (195 instructions by a table of

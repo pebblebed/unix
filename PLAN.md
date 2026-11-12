@@ -365,25 +365,31 @@ that queue's lock, read it again, and move the thread to level p
 if it is still there, 143 instructions) with its listing, and
 scheduler/runqueue2_sim.py, which checks the lists' invariant and
 the requeue's four outcomes on executions (longest lock section
-seen: 41 of its holder's steps); and scheduler/runqueue2_inv.lean,
-the invariant STATED, as definitions (the roles by pc, CpuOK, QOK,
-Inv, and the statements of runqueue.lean's theorems and the
-requeue's as Separate, RunnableIff, ActiveOwned, OwnedOffFifo,
-BlockedNowhere, TakeIsBest, ClaimWins, LockExclusive, Requeued),
-each clause checked by the simulator after every step and none
-proved; runnable_iff gains a third case, a thread a requeue is
-moving. Of the step theorem, in: runqueue2_lem.lean (the frame
-lemmas), runqueue2_loc.lean (inv_pcN for the 107 of the 143 pcs
-that write no global word), runqueue2_lock.lean (the lock's 8),
-runqueue2_fr.lean (where a thread is, and the clauses across a
-store), runqueue2_w.lean (the 17 stores that leave every list
-as it was) and runqueue2_st.lean (the state word's 4). OWED of
-phase 1: the step theorem's other 7 pcs (the stores that link or
-unlink: 38, 40, 51, 55, 94, 130, 134) and with them the invariant;
-then runqueue.lean's theorems
-under their names, the section bound, the requeue's theorem
-(after it returns 1 the thread is on its queue's list at the level
-asked, once; after 0 nothing was written), runqueue2_tso, and the
+seen: 41 of its holder's steps); scheduler/runqueue2_inv.lean, the
+invariant (the roles by pc, CpuOK, QOK, Inv), which the simulator
+checks clause by clause; and its proof (2026-11-12): a theorem a pc
+(runqueue2_loc.lean the 107 that write no global word, _lock the
+lock's 8, _w the 17 stores that leave the lists as they were, _st
+the state word's 4, _qs the 7 that link or unlink, over the frame
+lemmas of _lem, _fr and _q), runqueue2_thm.lean (inv_reach, and
+under runqueue.lean's names queues_separate, runnable_iff, which
+gains a third case, a thread a requeue is moving, active_owned,
+owned_off_fifo, blocked_nowhere, take_is_best, claim_wins,
+lock_exclusive; and requeue_moves: where the requeue returns 1 its
+thread stands RUNNABLE on the list of the level asked, its
+membership words saying so) and runqueue2_bound.lean
+(section_bounded, SECTION_MAX = 30 + 10 * NPRIO: the pick's
+section, four steps longer than the first family's; the requeue's
+section is at most 41 steps whatever NPRIO is). OWED of phase 1:
+runqueue2_tso, which model/Lag.lean does not give as it stands (the
+requeue's first read of qof is a plain load of a word other CPUs
+write, inside a window whenever its caller has a store pending;
+the program is right for any value it returns. Decided, 2026-11-12:
+a model module of its own, a TSO run of P as the view of an SC run
+of P with the designated loads reading any value, and the invariant
+proved of that program, one pc changed; as time/callout.lean's
+tick stub reads its list head); "after 0 nothing was written" as a
+theorem; and the
 whole2 family; and two things for the composition with the loop:
 the store lemmas restated over a store and a witness with the
 excuses passed in as predicates, as scheduler/fifo.lean's are, and
@@ -585,9 +591,9 @@ called under one), written against turnstile2's program and
 lend.lean's counters.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
-membership words qof and qlv; its invariant's statement is in,
-runqueue2_inv.lean, unproved; then the step theorem, named
-theorems, bound, the requeue's theorem and the x86-TSO form), and
+membership words qof and qlv; its invariant, the named theorems,
+the requeue's and the section bound are in, runqueue2_thm.lean and
+runqueue2_bound.lean; owed, the x86-TSO form), and
 B2's session has scheduler/whole2* (the loop's real program over
 runqueue2's bodies: the listing with the table of scheduler/
 whole.lean's pcs old to new first, since M1's, B2's and S4's ports

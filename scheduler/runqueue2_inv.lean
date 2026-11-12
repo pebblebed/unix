@@ -7,11 +7,12 @@ import scheduler.runqueue2
 The invariant of scheduler/runqueue2.lean's program, stated: the roles
 a CPU plays by pc, the list witness and what may lag behind it, the
 lock, and the statements the modules built on the run queue read.
-Definitions only. No theorem here says a reachable state satisfies
-`Inv`; that is the step theorem, owed (PLAN.md, "In flight"), and a
-clause may gain a conjunct when its proof asks for one. What stands
-behind the clauses today is scheduler/runqueue2_sim.py, which checks
-each of them under its name here after every step of its runs.
+Definitions only. That every reachable state satisfies `Inv` is
+scheduler/runqueue2_thm.lean's `inv_reach`, by a theorem a pc
+(`inv_pcN`: runqueue2_loc, _lock, _w, _st and _qs.lean), and the
+statements at the end of this module are its theorems there under
+scheduler/runqueue.lean's names. scheduler/runqueue2_sim.py checks
+each clause under its name here after every step of its runs.
 
 The names are scheduler/runqueue.lean's wherever the thing named
 survives (`holding`, `inCrit`, `arr`, `popped`, `run`, `pre`, `enq`,
