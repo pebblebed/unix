@@ -1244,7 +1244,7 @@ copy-on-write mark on the entry, bit 10, until mappings have records
 (recommended: keep).
 
 M1's row, Owed, in order (grains; each is one session's):
-(g1, smaller model, by reading; alone; taken, 2026-11-12) The stub's peek against the
+(g1, smaller model, by reading; alone; done, 567fc24) The stub's peek against the
 read-of-any-value lemma. When B1b's module lands (model/Havoc.lean
 or the name it took), read it and time/callout.lean's `due` (pcs 7
 and 10, two `choose`), and write three sentences into
