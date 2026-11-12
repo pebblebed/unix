@@ -11,7 +11,8 @@
 # proof only until grain C2.6, named in the same line; xcall2_irq.lean
 # likewise (its interrupt discipline), xcall2_tso_irq.lean with
 # xcall2_tso.lean, which it imports (its x86-TSO forms), and
-# xcall2_bound.lean (the bound, grain C2.4; model/Pace.lean).
+# xcall2_bound.lean (the bound, grain C2.4; model/Pace.lean) and
+# xcall2_lists.lean (the lists as a function of the state, C2.4b).
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -55,9 +56,9 @@ $(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lea
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@
 
-$(XGEN): xcall.lean xcall2.lean xcall2_irq.lean xcall2_tso.lean xcall2_tso_irq.lean xcall2_bound.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
+$(XGEN): xcall.lean xcall2.lean xcall2_irq.lean xcall2_tso.lean xcall2_tso_irq.lean xcall2_bound.lean xcall2_lists.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Pace.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2 concurrency.xcall2_irq concurrency.xcall2_tso_irq concurrency.xcall2_bound
+	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2 concurrency.xcall2_irq concurrency.xcall2_tso_irq concurrency.xcall2_bound concurrency.xcall2_lists
 
 xcall.c: $(XGEN)
 	$(XGEN) > $@.tmp && mv $@.tmp $@
