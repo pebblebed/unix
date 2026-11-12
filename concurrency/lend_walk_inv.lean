@@ -46,7 +46,7 @@ serve, in `take` (23 to 25) and through the block path (30 to 141). -/
 def outer (c : Cpu) : Prop := (23 ≤ c.pc ∧ c.pc ≤ 25) ∨ (30 ≤ c.pc ∧ c.pc ≤ 141)
 
 /-- Holds the released lock's chain, `l`, in `release`. -/
-def rel (c : Cpu) : Prop := 164 ≤ c.pc ∧ c.pc ≤ 183
+def rel (c : Cpu) : Prop := 165 ≤ c.pc ∧ c.pc ≤ 184
 
 /-- Holds a hop's chain, and which: `l2` from the hop's acquire to its
 serve or to the move of `x`; then `x`, when it is not the walker's
@@ -63,11 +63,11 @@ def Holds (c : Cpu) (b : Nat) : Prop :=
 /-- CPU `c` has drawn a ticket for chain `ch` and not yet seen it
 served. -/
 def waiting (c : Cpu) : Prop :=
-  (18 ≤ c.pc ∧ c.pc ≤ 22) ∨ (119 ≤ c.pc ∧ c.pc ≤ 123) ∨ (159 ≤ c.pc ∧ c.pc ≤ 163)
+  (18 ≤ c.pc ∧ c.pc ≤ 22) ∨ (119 ≤ c.pc ∧ c.pc ≤ 123) ∨ (160 ≤ c.pc ∧ c.pc ≤ 164)
 
 /-- `sv` was just read from the owner word of `ch`. -/
 def freshSv (c : Cpu) : Prop :=
-  c.pc = 19 ∨ c.pc = 22 ∨ c.pc = 120 ∨ c.pc = 123 ∨ c.pc = 160 ∨ c.pc = 163
+  c.pc = 19 ∨ c.pc = 22 ∨ c.pc = 120 ∨ c.pc = 123 ∨ c.pc = 161 ∨ c.pc = 164
 
 /-- Between enrolment and the wake: `on[self]` may name a lock. -/
 def blocking (c : Cpu) : Prop := 31 ≤ c.pc ∧ c.pc ≤ 148
@@ -77,7 +77,7 @@ def pushing (c : Cpu) : Prop :=
   ((c.pc = 11 ∨ c.pc = 24) ∧ c.l "old" = 0) ∨ (12 ≤ c.pc ∧ c.pc ≤ 13) ∨ (25 ≤ c.pc ∧ c.pc ≤ 28)
 
 /-- Cleared the owner word of `l` and not yet inside its chain lock. -/
-def clearing (c : Cpu) : Prop := 156 ≤ c.pc ∧ c.pc ≤ 163
+def clearing (c : Cpu) : Prop := 157 ≤ c.pc ∧ c.pc ≤ 164
 
 /-- Read the owner `o` of hop `x` under its chain and not yet read
 what `o` sleeps on. -/
@@ -87,26 +87,26 @@ def pinning (c : Cpu) : Prop := c.pc = 49 ∨ (57 ≤ c.pc ∧ c.pc ≤ 107)
 
 /-- The per-CPU clauses. The CPU's thread is `c.id + 1`. -/
 structure CpuOK (g : Store) (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 186
+  pcMax : c.pc ≤ 187
   /-- The else-jumps after a `ret` or a jump are never reached. -/
   dead : c.pc ≠ 40 ∧ c.pc ≠ 56 ∧ c.pc ≠ 63 ∧ c.pc ≠ 81 ∧ c.pc ≠ 92 ∧ c.pc ≠ 115 ∧ c.pc ≠ 129 ∧
-    c.pc ≠ 168
+    c.pc ≠ 169
   self : 1 ≤ c.pc → c.l "self" = c.id + 1
   /-- The lock in hand is a lock, and above the stack when taken. -/
   lChosen : c.pc = 8 → c.l "l" < NLOCKS
-  lRange : 9 ≤ c.pc → c.pc ≤ 150 → 1 ≤ c.l "l" ∧ c.l "l" ≤ NLOCKS
+  lRange : 9 ≤ c.pc → c.pc ≤ 151 → 1 ≤ c.l "l" ∧ c.l "l" ≤ NLOCKS
   lAbove : ((10 ≤ c.pc ∧ c.pc ≤ 13) ∨ (15 ≤ c.pc ∧ c.pc ≤ 28) ∨ (30 ≤ c.pc ∧ c.pc ≤ 148)) →
     c.l "top" < c.l "l"
-  topOwned : c.l "top" ≠ 0 → (c.pc ≤ 155 ∨ c.pc = 186) → g "owner" (c.l "top") = c.id + 1
-  topPos : c.pc = 153 → c.l "top" ≠ 0
+  topOwned : c.l "top" ≠ 0 → (c.pc ≤ 156 ∨ c.pc = 187) → g "owner" (c.l "top") = c.id + 1
+  topPos : c.pc = 154 → c.l "top" ≠ 0
   /-- A lock just won is the thread's; once its `below` is written it
   says what was on top. -/
   won : pushing c → g "owner" (c.l "l") = c.id + 1
   pushed : (c.pc = 13 ∨ c.pc = 28) → g "below" (c.l "l") = c.l "top"
   /-- A lock given up is not the thread's again before the release
   ends. -/
-  gave : (156 ≤ c.pc ∧ c.pc ≤ 185) → g "owner" (c.l "l") ≠ c.id + 1
-  relL : (154 ≤ c.pc ∧ c.pc ≤ 185) → c.l "l" = c.l "top" ∧ c.l "l" ≠ 0
+  gave : (157 ≤ c.pc ∧ c.pc ≤ 186) → g "owner" (c.l "l") ≠ c.id + 1
+  relL : (155 ≤ c.pc ∧ c.pc ≤ 186) → c.l "l" = c.l "top" ∧ c.l "l" ≠ 0
   /-- A lock the thread owns is on its stack, or just won. -/
   ownsBelow : ∀ y, g "owner" y = c.id + 1 → y ≤ c.l "top" ∨ (pushing c ∧ y = c.l "l")
   /-- The stack: under a lock the thread owns and has pushed lies the
@@ -115,13 +115,16 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
     g "below" y < y ∧ (g "below" y ≠ 0 → g "owner" (g "below" y) = c.id + 1) ∧
     ∀ z, g "owner" z = c.id + 1 → z < y → z ≤ g "below" y
   /-- A release has read what lies under the lock it gives up. -/
-  nbOK : (155 ≤ c.pc ∧ c.pc ≤ 185) →
+  nbOK : (156 ≤ c.pc ∧ c.pc ≤ 186) →
     c.l "nb" < c.l "l" ∧ (c.l "nb" ≠ 0 → g "owner" (c.l "nb") = c.id + 1) ∧
     ∀ z, g "owner" z = c.id + 1 → z < c.l "l" → z ≤ c.l "nb"
   /-- The thread is enrolled only in the block path, on its lock. -/
   asleepAbove : g "on" (c.id + 1) ≠ 0 → blocking c ∧ g "on" (c.id + 1) = c.l "l"
+  /-- A woken thread has cleared its `on` word (lend_walk.lean,
+  `blockOn`, says what that stands for). -/
+  woke : c.pc = 149 → g "on" (c.id + 1) = 0
   /-- The chain a ticket is for. -/
-  chOuter : ((16 ≤ c.pc ∧ c.pc ≤ 26) ∨ (157 ≤ c.pc ∧ c.pc ≤ 184)) → c.l "ch" = c.l "l"
+  chOuter : ((16 ≤ c.pc ∧ c.pc ≤ 26) ∨ (158 ≤ c.pc ∧ c.pc ≤ 185)) → c.l "ch" = c.l "l"
   chHop : (117 ≤ c.pc ∧ c.pc ≤ 137) → c.l "ch" = c.l "l2"
   /-- The walk stands at or above its own lock, and the next hop is
   above where it stands. -/

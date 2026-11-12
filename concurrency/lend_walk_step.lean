@@ -16,9 +16,9 @@ writes no owner word (`ownerPinned.keep`) and another CPU's clauses
 across a write that is not its business (`CpuOK.frame`); a step
 that writes no memory (`Inv.local`) and the branch that enters a
 chain (`Inv.enter`), with the closers the per-instruction proof
-uses. That proof stands at 147 of 187 instructions, every one that
-writes no memory, and is not in this file until it is whole. Owed:
-`inv_step` (187
+uses. That proof stood at 147 of 187 instructions, every one that
+wrote no memory, before the test gained an instruction; it is not
+in this file until it is whole. Owed: `inv_step` (188
 instructions, each one of these four for the chain locks, plus the
 per-CPU clauses and the pinned owner) and, from it, LockOrder,
 TwoChains and HopBound of every reachable state.
@@ -407,6 +407,8 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
       unfold pushing; rcases a with a | a <;> omega)
     rw [hbel _ hw]; exact h.pushed a
   gave := fun a hne => h.gave a ((hown _).1 hne)
+  woke := fun a => Classical.byContradiction fun hne => by
+    have := hon hne; rw [h.woke a] at this; exact hne this
   relL := h.relL
   ownsBelow := fun y hy => h.ownsBelow y ((hown y).1 hy)
   stackOK := fun y hy hle => by

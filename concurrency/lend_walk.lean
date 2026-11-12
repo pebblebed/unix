@@ -148,7 +148,13 @@ def walk : Stmt := .block (seqs [
 
 /-- The block path around the walk, abstracted: enrol (the `on` word
 first, then the level, read from the counts after it), walk, publish
-BLOCKED, serve the chain lock, sleep until woken. -/
+BLOCKED, serve the chain lock, sleep until woken. The woken thread
+clears its own `on` word before it runs on. In the kernel the pop
+has cleared it already, under the chain lock, before the wake; that
+is the turnstile's to prove (turnstile2), and this exchange stands
+for it here, so that this module's invariant can say "a thread whose
+`on` word names a lock is in its block path" without the pop's
+proof. -/
 def blockOn : Stmt := seqs [
   .xchg "_" (onOf (.var "self")) (.var "l"),
   .assign "t" (.var "self"),
@@ -163,6 +169,7 @@ def blockOn : Stmt := seqs [
   .load "st" (stateOf (.var "self")),
   .«while» (.eq (.var "st") (.lit BLOCKED))
     (.seq (.prim "pause") (.load "st" (stateOf (.var "self")))),
+  .xchg "_" (onOf (.var "self")) (.lit 0),
   .xchg "_" (stateOf (.var "self")) (.lit RUNNING)]
 
 /-- Record a lock taken: it goes on top of the thread's stack. -/
@@ -221,7 +228,7 @@ def test : Stmt :=
 def prog : List Instr := compile test 0
 
 set_option maxRecDepth 20000 in
-theorem prog_length : prog.length = 187 := by decide
+theorem prog_length : prog.length = 188 := by decide
 
 set_option maxRecDepth 20000 in
 theorem prog_eq : prog =
@@ -230,17 +237,17 @@ theorem prog_eq : prog =
       .choose "p" (.lit 4),   -- 1
       .xchg "_" (Ref.at "base" (.var "self")) (.var "p"),   -- 2
       .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 3
-      .br .tt 187,   -- 4
+      .br .tt 188,   -- 4
       .choose "op" (.lit 2),   -- 5
-      .br (.eq (.var "op") (.lit 0)) 151,   -- 6
+      .br (.eq (.var "op") (.lit 0)) 152,   -- 6
       .choose "l" (.lit 3),   -- 7
       .assign "l" (.add (.var "l") (.lit 1)),   -- 8
-      .br (.lt (.var "top") (.var "l")) 150,   -- 9
+      .br (.lt (.var "top") (.var "l")) 151,   -- 9
       .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 10
       .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 15,   -- 11
       .xchg "_" (Ref.at "below" (.var "l")) (.var "top"),   -- 12
       .assign "top" (.var "l"),   -- 13
-      .jmp 149,   -- 14
+      .jmp 150,   -- 14
       .assign "ch" (.var "l"),   -- 15
       .prim "preempt_disable",   -- 16
       .fetchAdd "tk" (Ref.at "lk_next" (.var "ch")) (.lit 1),   -- 17
@@ -255,7 +262,7 @@ theorem prog_eq : prog =
       .prim "preempt_enable",   -- 26
       .xchg "_" (Ref.at "below" (.var "l")) (.var "top"),   -- 27
       .assign "top" (.var "l"),   -- 28
-      .jmp 149,   -- 29
+      .jmp 150,   -- 29
       .xchg "_" (Ref.at "on" (.var "self")) (.var "l"),   -- 30
       .assign "t" (.var "self"),   -- 31
       .load "b" (Ref.at "base" (.var "self")),   -- 32
@@ -374,45 +381,46 @@ theorem prog_eq : prog =
       .prim "pause",   -- 145
       .load "st" (Ref.at "state" (.var "self")),   -- 146
       .jmp 144,   -- 147
-      .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 148
-      .jmp 150,   -- 149
-      .jmp 186,   -- 150
-      .br (.eq (.var "top") (.lit 0)) 153,   -- 151
-      .jmp 186,   -- 152
-      .assign "l" (.var "top"),   -- 153
-      .load "nb" (Ref.at "below" (.var "l")),   -- 154
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 155
-      .assign "ch" (.var "l"),   -- 156
-      .prim "preempt_disable",   -- 157
-      .fetchAdd "tk" (Ref.at "lk_next" (.var "ch")) (.lit 1),   -- 158
-      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 159
-      .br (.ne (.var "sv") (.var "tk")) 164,   -- 160
-      .prim "pause",   -- 161
-      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 162
-      .jmp 160,   -- 163
-      .assign "ts" (.var "l"),   -- 164
-      .load "i" (Ref.at "inh" (.var "ts")),   -- 165
-      .br (.eq (.var "i") (.sym "THREAD_NONE" 0)) 169,   -- 166
-      .jmp 174,   -- 167
-      .jmp 169,   -- 168
-      .load "e" (Ref.at "tepri" (.var "ts")),   -- 169
-      .xchg "_" (Ref.at "inh" (.var "ts")) (.sym "THREAD_NONE" 0),   -- 170
-      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "i") (.lit 4)) (.var "e"))) (.lit 1),   -- 171
-      .assign "t" (.var "i"),   -- 172
-      .prim "lend_changed",   -- 173
-      .assign "w" (.lit 1),   -- 174
-      .br (.lt (.var "w") (.lit 5)) 183,   -- 175
-      .load "m" (Ref.at "on" (.var "w")),   -- 176
-      .br (.eq (.var "m") (.var "l")) 181,   -- 177
-      .xchg "_" (Ref.at "on" (.var "w")) (.lit 0),   -- 178
-      .cas "wo" (Ref.at "state" (.var "w")) (.lit 0) (.lit 3),   -- 179
-      .jmp 181,   -- 180
-      .assign "w" (.add (.var "w") (.lit 1)),   -- 181
-      .jmp 175,   -- 182
-      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 183
-      .prim "preempt_enable",   -- 184
-      .assign "top" (.var "nb"),   -- 185
-      .jmp 4   -- 186
+      .xchg "_" (Ref.at "on" (.var "self")) (.lit 0),   -- 148
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 149
+      .jmp 151,   -- 150
+      .jmp 187,   -- 151
+      .br (.eq (.var "top") (.lit 0)) 154,   -- 152
+      .jmp 187,   -- 153
+      .assign "l" (.var "top"),   -- 154
+      .load "nb" (Ref.at "below" (.var "l")),   -- 155
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 156
+      .assign "ch" (.var "l"),   -- 157
+      .prim "preempt_disable",   -- 158
+      .fetchAdd "tk" (Ref.at "lk_next" (.var "ch")) (.lit 1),   -- 159
+      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 160
+      .br (.ne (.var "sv") (.var "tk")) 165,   -- 161
+      .prim "pause",   -- 162
+      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 163
+      .jmp 161,   -- 164
+      .assign "ts" (.var "l"),   -- 165
+      .load "i" (Ref.at "inh" (.var "ts")),   -- 166
+      .br (.eq (.var "i") (.sym "THREAD_NONE" 0)) 170,   -- 167
+      .jmp 175,   -- 168
+      .jmp 170,   -- 169
+      .load "e" (Ref.at "tepri" (.var "ts")),   -- 170
+      .xchg "_" (Ref.at "inh" (.var "ts")) (.sym "THREAD_NONE" 0),   -- 171
+      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "i") (.lit 4)) (.var "e"))) (.lit 1),   -- 172
+      .assign "t" (.var "i"),   -- 173
+      .prim "lend_changed",   -- 174
+      .assign "w" (.lit 1),   -- 175
+      .br (.lt (.var "w") (.lit 5)) 184,   -- 176
+      .load "m" (Ref.at "on" (.var "w")),   -- 177
+      .br (.eq (.var "m") (.var "l")) 182,   -- 178
+      .xchg "_" (Ref.at "on" (.var "w")) (.lit 0),   -- 179
+      .cas "wo" (Ref.at "state" (.var "w")) (.lit 0) (.lit 3),   -- 180
+      .jmp 182,   -- 181
+      .assign "w" (.add (.var "w") (.lit 1)),   -- 182
+      .jmp 176,   -- 183
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 184
+      .prim "preempt_enable",   -- 185
+      .assign "top" (.var "nb"),   -- 186
+      .jmp 4   -- 187
     ] := by
   decide
 

@@ -666,7 +666,7 @@ head with no bound test, so `q < NPRIO` at each load is the
 invariant's; `on`, the lock a thread is enrolled on, is a ghost
 word.
 The walk's program is in too (2026-11-12, B1's session, a
-checkpoint): concurrency/lend_walk.lean, 187 instructions, no plain
+checkpoint): concurrency/lend_walk.lean, 188 instructions, no plain
 store, with lend_walk_sim.py; no invariant and no theorem yet. The
 walk keeps its caller's chain lock to the caller's sleep and holds
 at most one more, the hop's, released before the next is taken (so

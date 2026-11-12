@@ -59,7 +59,7 @@ def load_prog():
         prog.append((head,) + tuple(args))
     return prog
 
-PROG = load_prog(); N = len(PROG); assert N == 187, N
+PROG = load_prog(); N = len(PROG); assert N == 188, N
 
 class Bad(Exception): pass
 
@@ -137,7 +137,7 @@ def epri(g, t):
 # lend_walk_inv.lean's roles and some of its clauses, by pc.
 def L(c, x): return c['l'].get(x, 0)
 def outer(c): return 23 <= c['pc'] <= 25 or 30 <= c['pc'] <= 141
-def rel(c): return 164 <= c['pc'] <= 183
+def rel(c): return 165 <= c['pc'] <= 184
 def hop_new(c): return 124 <= c['pc'] <= 126 or 130 <= c['pc'] <= 133 or c['pc'] in (136, 137)
 def hop_old(c): return (c['pc'] == 138 or 47 <= c['pc'] <= 52 or 57 <= c['pc'] <= 110) and L(c, 'x') != L(c, 'l')
 def holds(c):
@@ -146,11 +146,11 @@ def holds(c):
     if hop_new(c): out.append(L(c, 'l2'))
     if hop_old(c): out.append(L(c, 'x'))
     return out
-def waiting(c): return 18 <= c['pc'] <= 22 or 119 <= c['pc'] <= 123 or 159 <= c['pc'] <= 163
+def waiting(c): return 18 <= c['pc'] <= 22 or 119 <= c['pc'] <= 123 or 160 <= c['pc'] <= 164
 def blocking(c): return 31 <= c['pc'] <= 148
 def pushing(c):
     return (c['pc'] in (11, 24) and L(c, 'old') == 0) or 12 <= c['pc'] <= 13 or 25 <= c['pc'] <= 28
-def clearing(c): return 156 <= c['pc'] <= 163
+def clearing(c): return 157 <= c['pc'] <= 164
 def pinning(c): return c['pc'] == 49 or 57 <= c['pc'] <= 107
 
 def check_inv(s, n):
@@ -166,12 +166,14 @@ def check_inv(s, n):
             if waiting(c) and not b < L(c, 'ch'): raise Bad('LockOrder')
         if len(hs) == 2 and not (min(hs) == L(c, 'l') and outer(c)): raise Bad('TwoChains')
         me = c['id'] + 1
-        if c['pc'] in (40, 56, 63, 81, 92, 115, 129, 168): raise Bad('a dead pc')
-        if L(c, 'top') and (c['pc'] <= 155 or c['pc'] == 186) and g.get(('owner', L(c, 'top')), 0) != me: raise Bad('topOwned')
-        if c['pc'] == 153 and not L(c, 'top'): raise Bad('topPos')
+        if c['pc'] in (40, 56, 63, 81, 92, 115, 129, 169): raise Bad('a dead pc')
+        if L(c, 'top') and (c['pc'] <= 156 or c['pc'] == 187) and g.get(('owner', L(c, 'top')), 0) != me: raise Bad('topOwned')
+        if c['pc'] == 154 and not L(c, 'top'): raise Bad('topPos')
         if pushing(c) and g.get(('owner', L(c, 'l')), 0) != me: raise Bad('won')
         if c['pc'] in (13, 28) and g.get(('below', L(c, 'l')), 0) != L(c, 'top'): raise Bad('pushed')
-        if 156 <= c['pc'] <= 185 and g.get(('owner', L(c, 'l')), 0) == me: raise Bad('gave')
+        if 157 <= c['pc'] <= 186 and g.get(('owner', L(c, 'l')), 0) == me: raise Bad('gave')
+        on_me = g.get(('on', me), 0)
+        if c['pc'] == 149 and on_me: raise Bad('woke')
         if (10 <= c['pc'] <= 13 or 15 <= c['pc'] <= 28 or 30 <= c['pc'] <= 148) and not L(c, 'top') < L(c, 'l'):
             raise Bad('lAbove')
         for y in range(1, NLOCKS + 1):
@@ -184,7 +186,7 @@ def check_inv(s, n):
                 bl = g.get(('below', y), 0)
                 if not (bl < y and (bl == 0 or bl in mine) and all(z <= bl for z in mine if z < y)):
                     raise Bad(f'stackOK at {y}')
-        if 155 <= c['pc'] <= 185:
+        if 156 <= c['pc'] <= 186:
             nb = L(c, 'nb')
             if not (nb < L(c, 'l') and (nb == 0 or nb in mine) and all(z <= nb for z in mine if z < L(c, 'l'))):
                 raise Bad('nbOK')
