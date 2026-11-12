@@ -1537,6 +1537,11 @@ Lean
   missing clauses show in minutes; a race shows only with the stalls
   (the sleep queue's stale kick was unreachable without them).
   scheduler/sleepq_sim.py is the sleep queue's;
+  scheduler/whole2_d_sim.py is the loop's list facts (whole2_d's
+  `JD`), about 40 s, last line "40 runs: mirror, ... held after
+  every step"; scheduler/whole2_rq_sim.py is the requeue beside the
+  loop (row B1b), about 4 min, last line "24 runs, 2 agents: ...
+  every check held (...)" (2026-11-12, a full `make` beside them);
   concurrency/xcall_sim.py is the cross-call's, and also runs the
   interrupt discipline with the push window masked and open;
   threads/thread_life_sim.py is the thread lifetime's, contexts and
