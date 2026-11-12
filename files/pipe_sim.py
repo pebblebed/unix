@@ -32,6 +32,11 @@
 #              instruction on a pipe's word at a pc with one; the counts
 #              of ends and pins as sums over the CPUs and the boxes; a
 #              freer or a maker alone with its pipe.
+#   ring by pc stage two, files/pipe_ring.lean's `RI`: a pipe's ring is
+#              its history from rtot unless a CPU is in one of three
+#              windows on it; what a reader, a writer and the maker
+#              have loaded and copied, by pc; a write of at most
+#              PIPE_BUF the whole of its call.
 #   counted    the runs did the things: bytes moved, readers and writers
 #              slept and were woken, pipes were freed, ends hung up.
 #
@@ -317,6 +322,102 @@ def check_pc(m):
         if p is not None and not (ins[0] == '.xchg' and ins[2][1] == 'plive' and False):
             assert 1 <= p <= NP and stake(c, p), ('access without a stake', c['pc'], ins)
 
+
+# ---- stage two: the ring by pc. A pipe's ring is as `check` says (in
+# range, counted, its bytes the history's from rtot) unless a CPU is in
+# one of three windows on it: the maker between its store of head and of
+# rtot, a reader between its stores of head and of rtot, a writer
+# between its stores of len and of wtot. A CPU in a section knows by pc
+# what it has loaded and copied.
+CH = 8192
+
+
+def ring_ok(m, p, hd, ln, rt, wt):
+    assert hd < S and ln <= S, ('ring: range', p, hd, ln)
+    assert wt == rt + ln, ('ring: count', p)
+    for j in range(ln):
+        assert m.gw('ring', p * S + (hd + j) % S) == m.gw('hist', (rt + j) * (NP + 1) + p), \
+            ('ring: content', p, j)
+
+
+def dirty_on(c, p):
+    pc = c['pc']
+    return (L(c, 'np') == p and 11 <= pc <= 13) or (L(c, 'p') == p and pc in (80, 81, 197))
+
+
+def check_ring_pc(m):
+    g = m.g
+    assert g.get(('boxr', 0), 0) <= NP and g.get(('boxw', 0), 0) <= NP
+    for p in range(1, NP + 1):
+        if not any(dirty_on(c, p) for c in m.cpus):
+            ring_ok(m, p, m.gw('head', p), m.gw('len', p), m.gw('rtot', p), m.gw('wtot', p))
+    for c in m.cpus:
+        pc = c['pc']; p = L(c, 'p'); B = c['id'] * CH
+        l = lambda x: L(c, x)
+        H = lambda x: m.gw('hist', x * (NP + 1) + p)
+        R = lambda x: m.gw('ring', p * S + x % S)
+        for x in ('re', 'we', 'np', 'p'): assert l(x) <= NP, ('id', x, pc)
+        np_ = l('np')
+        # the maker
+        if 11 <= pc <= 13: assert m.gw('head', np_) == 0, ('mk head', pc)
+        if 12 <= pc <= 13: assert m.gw('len', np_) == 0, ('mk len', pc)
+        if pc == 13: assert l('gt') == m.gw('wtot', np_), ('mk gt', pc)
+        # the reader
+        if 54 <= pc <= 85: assert l('n') < 4098
+        if 66 <= pc <= 80: assert l('ln') == m.gw('len', p), ('r ln', pc)
+        if pc == 68: assert l('got') == l('n')
+        if pc == 70: assert l('got') == l('ln')
+        if 71 <= pc <= 82: assert l('got') <= l('ln') and l('got') <= l('n'), ('r got', pc)
+        if 72 <= pc <= 79: assert l('hd') == m.gw('head', p), ('r hd', pc)
+        if 73 <= pc <= 81: assert l('gt') == m.gw('rtot', p), ('r gt', pc)
+        if 74 <= pc <= 78: assert l('i') <= l('got')
+        if 75 <= pc <= 77: assert l('i') < l('got')
+        if 79 <= pc <= 82: assert l('i') == l('got')
+        if 74 <= pc <= 82:
+            for j in range(l('i')):
+                assert g.get(('rbuf', B + j), 0) == H(l('gt') + j), ('r copied', pc, j)
+        if pc == 76: assert l('c') == H(l('gt') + l('i')), ('r c', pc)
+        if pc == 77: assert g.get(('rbuf', B + l('i')), 0) == H(l('gt') + l('i')), ('r put', pc)
+        if pc in (80, 81):
+            ring_ok(m, p, m.gw('head', p), l('ln') - l('got'), l('gt') + l('got'), m.gw('wtot', p))
+        if pc == 81: assert m.gw('len', p) == l('ln') - l('got')
+        if pc == 82: assert m.gw('rtot', p) == l('gt') + l('got')
+        # the writer
+        if 120 <= pc <= 203: assert l('n') < 4098
+        if 123 <= pc <= 124: assert l('i') < l('n')
+        if 128 <= pc <= 201 and l('n') <= S: assert l('done') in (0, l('n')), ('w whole', pc)
+        if 129 <= pc <= 198: assert l('done') < l('n'), ('w done', pc)
+        if 150 <= pc <= 165 or 183 <= pc <= 196:
+            assert l('ln') == m.gw('len', p) and l('ln') <= S, ('w ln', pc)
+        if 151 <= pc <= 199: assert l('room') == S - l('ln'), ('w room', pc)
+        if pc == 152: assert l('need') == 1
+        if pc == 153: assert l('n') <= S
+        if 155 <= pc <= 199 and l('n') <= S: assert l('need') == l('n'), ('w need', pc)
+        if 183 <= pc <= 199: assert l('need') <= l('room'), ('w fits', pc)
+        if pc == 184: assert l('k') == l('n') - l('done')
+        if pc == 185: assert l('room') < l('n') - l('done')
+        if pc == 186: assert l('k') == l('room') and l('room') < l('n') - l('done')
+        if 187 <= pc <= 198:
+            assert l('k') <= l('room') and l('k') <= l('n') - l('done'), ('w k', pc)
+            if l('n') <= S: assert l('k') == l('n'), ('w atomic', pc)
+        if 188 <= pc <= 199: assert l('hd') == m.gw('head', p), ('w hd', pc)
+        if 189 <= pc <= 197: assert l('gt') == m.gw('wtot', p), ('w gt', pc)
+        if 190 <= pc <= 195: assert l('i') <= l('k')
+        if 191 <= pc <= 194: assert l('i') < l('k')
+        if 196 <= pc <= 198: assert l('i') == l('k')
+        if 190 <= pc <= 198:
+            for j in range(l('i')):
+                assert R(l('hd') + l('ln') + j) == H(l('gt') + j) == \
+                    g.get(('wbuf', B + l('done') + j), 0), ('w copied', pc, j)
+        if 192 <= pc <= 194: assert l('c') == g.get(('wbuf', B + l('done') + l('i')), 0)
+        if 193 <= pc <= 194: assert R(l('hd') + l('ln') + l('i')) == l('c')
+        if pc == 194: assert H(l('gt') + l('i')) == l('c')
+        if pc == 197:
+            assert m.gw('len', p) == l('ln') + l('k')
+            ring_ok(m, p, m.gw('head', p), l('ln') + l('k'), m.gw('rtot', p), l('gt') + l('k'))
+        if pc == 198: assert m.gw('wtot', p) == l('gt') + l('k')
+
+
 def T_step(prog, g, c, val):
     """model/Sem.lean's step: TSO's with an empty buffer, flushed at once."""
     buf = []
@@ -339,7 +440,8 @@ def run(prog, rng, n, steps, weights):
         if rng.random() < 0.002: stall[k] = rng.randrange(300)
         m.step(k)
         m.check()
-        if prog is PROG0: check_pc(m)
+        if prog is PROG0:
+            check_pc(m); check_ring_pc(m)
     return m
 
 

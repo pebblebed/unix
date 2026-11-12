@@ -1126,6 +1126,9 @@ Map of the source tree:
                          no word of a pipe is touched after its free,
                          the counts are the ends, the one who frees
                          is alone
+      pipe_ring.lean     the third layer, a checkpoint: the ring and
+                         the history of its bytes, stated, with 302
+                         of the 366 instructions by a table
    network/
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer

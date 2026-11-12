@@ -743,9 +743,15 @@ writes a word of a pipe names one that is allocated and not freed;
 `counts_exact`, the counts are the ends in hand and in the box and
 the closers pinned; `free_alone`, the one who frees has found them
 zero and nobody else has anything of the pipe; over the lock's
-specification, sequentially consistent). Owed: the rest of the
-invariant and its step theorem (the ring and the ghost history; the
-wake owed to a sleeper), the theorems of the bytes, of the wakeup and
+specification, sequentially consistent). The third is stated and
+checked on executions by pc (files/pipe_ring.lean, pipe_sim.py's
+`check_ring_pc`: a pipe's ring is its history from rtot outside three
+windows, and what each reader, writer and maker knows at its pc),
+with 302 of the 366 instructions proved to keep it by a table and the
+lemma that two CPUs are not at one pipe's cells; its other 64
+instructions are owed. Owed: the rest of the
+invariant and its step theorem (the ring's 64; the wake owed to a
+sleeper), the theorems of the bytes, of the wakeup and
 of end of file and EPIPE, the refinement to the lock's code, the
 emission with pipe_alloc.c and pipe_prims.h trusted,
 the x86-TSO form, a bound on the section, cases for the reference

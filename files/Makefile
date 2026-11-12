@@ -57,8 +57,8 @@ all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o
 # pipe.lean is a checkpoint (the pipe's program and its flat form; no
 # C is emitted from it yet, files/pipe.c is trusted), named here so
 # that every build checks it.
-$(RWGEN): rw.lean rw_gen.lean pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.lean $(MODEL) $(ROOT)/model/Count.lean
-	cd $(ROOT) && $(LAKE) build rw_gen files.pipe_safe
+$(RWGEN): rw.lean rw_gen.lean pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.lean pipe_ring.lean $(MODEL) $(ROOT)/model/Count.lean
+	cd $(ROOT) && $(LAKE) build rw_gen files.pipe_ring
 
 $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
