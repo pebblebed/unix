@@ -316,10 +316,10 @@ def allocBody : Stmt := seqs [
         (seqs [
           .store (headOf (v "np")) (.lit 0),
           .store (lenOf (v "np")) (.lit 0),
+          .ghost (seqs [.load "gt" (wtotOf (v "np")), .store (rtotOf (v "np")) (v "gt")]),
           .store (readersOf (v "np")) (.lit 1),
           .store (writersOf (v "np")) (.lit 1),
-          .store (pinsOf (v "np")) (.lit 0),
-          .ghost (seqs [.load "gt" (wtotOf (v "np")), .store (rtotOf (v "np")) (v "gt")])])
+          .store (pinsOf (v "np")) (.lit 0)])
         (.assign "np" (.lit 0))])
     .skip]
 
@@ -413,11 +413,11 @@ theorem prog_eq : prog =
       .br (.eq (.var "ok") (.lit 0)) 18,   -- 9
       .store (Ref.at "head" (.var "np")) (.lit 0),   -- 10
       .store (Ref.at "len" (.var "np")) (.lit 0),   -- 11
-      .store (Ref.at "readers" (.var "np")) (.lit 1),   -- 12
-      .store (Ref.at "writers" (.var "np")) (.lit 1),   -- 13
-      .store (Ref.at "pins" (.var "np")) (.lit 0),   -- 14
-      .load "gt" (Ref.at "wtot" (.var "np")),   -- 15
-      .store (Ref.at "rtot" (.var "np")) (.var "gt"),   -- 16
+      .load "gt" (Ref.at "wtot" (.var "np")),   -- 12
+      .store (Ref.at "rtot" (.var "np")) (.var "gt"),   -- 13
+      .store (Ref.at "readers" (.var "np")) (.lit 1),   -- 14
+      .store (Ref.at "writers" (.var "np")) (.lit 1),   -- 15
+      .store (Ref.at "pins" (.var "np")) (.lit 0),   -- 16
       .jmp 19,   -- 17
       .assign "np" (.lit 0),   -- 18
       .jmp 20,   -- 19

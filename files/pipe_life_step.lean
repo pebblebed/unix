@@ -23,9 +23,9 @@ files/pipe_safe.lean puts them together.
   exclusion (files/pipe_lock.lean's `Inv`).
 * The free (`J.free`: 258, 315).
 * The allocator: its claim of a pipe that is not live (`J.claim`: 8),
-  its stores of the two counts (`J.mkstore`: 12, 13) and its last
+  its stores of the two counts (`J.mkstore`: 14, 15) and its last
   store, after which the pipe has two ends in the maker's hands
-  (`J.mkdone`: 14).
+  (`J.mkdone`: 16).
 * The box: an end given to it (`J.giveR`, `J.giveW`: 26, 39) and
   taken from it (`J.takeR`, `J.takeW`: 34, 47).
 
@@ -53,11 +53,11 @@ theorem p8 : prog[8]? = some (.cas "ok" (Ref.at "plive" (.var "np")) (.lit 0) (.
 set_option maxRecDepth 100000 in
 theorem p9 : prog[9]? = some (.br (.eq (.var "ok") (.lit 0)) 18) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p12 : prog[12]? = some (.store (Ref.at "readers" (.var "np")) (.lit 1)) := by rw [prog_eq]; rfl
+theorem p14 : prog[14]? = some (.store (Ref.at "readers" (.var "np")) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p13 : prog[13]? = some (.store (Ref.at "writers" (.var "np")) (.lit 1)) := by rw [prog_eq]; rfl
+theorem p15 : prog[15]? = some (.store (Ref.at "writers" (.var "np")) (.lit 1)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
-theorem p14 : prog[14]? = some (.store (Ref.at "pins" (.var "np")) (.lit 0)) := by rw [prog_eq]; rfl
+theorem p16 : prog[16]? = some (.store (Ref.at "pins" (.var "np")) (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
 theorem p18 : prog[18]? = some (.assign "np" (.lit 0)) := by rw [prog_eq]; rfl
 set_option maxRecDepth 100000 in
@@ -446,7 +446,7 @@ theorem ind_congr {a b q : Nat} (h : a = q ↔ b = q) : ind a q = ind b q := by
 theorem gfacts_words : ∀ t ∈ gfacts, t.w = "readers" ∨ t.w = "writers" ∨ t.w = "pins" := by decide
 
 theorem mk_of_mkR {c : Cpu} (h : mkRPc c.pc = true) : (view c).mkr = c.l "np" := by
-  have : c.pc = 13 ∨ c.pc = 14 := by
+  have : c.pc = 15 ∨ c.pc = 16 := by
     simp only [mkRPc, inR, List.any_cons, List.any_nil, Bool.or_false, Bool.and_eq_true,
       decide_eq_true_eq] at h
     omega
@@ -1575,24 +1575,24 @@ theorem J.s8 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 8) : J (step p
     · vw hp
     · own_close hp
 
-theorem J.s12 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 12) : J (step prog s k v) := by
-  stepk hp p12
-  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
-    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
-    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
-    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
-  own_close hp
-
-theorem J.s13 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 13) : J (step prog s k v) := by
-  stepk hp p13
-  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
-    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
-    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
-    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
-  own_close hp
-
 theorem J.s14 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 14) : J (step prog s k v) := by
   stepk hp p14
+  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
+    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
+    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
+    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
+  own_close hp
+
+theorem J.s15 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 15) : J (step prog s k v) := by
+  stepk hp p15
+  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
+    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
+    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
+    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
+  own_close hp
+
+theorem J.s16 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 16) : J (step prog s k v) := by
+  stepk hp p16
   refine h.mkdone k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
     (by vw hp) (by vw hp) ?_ (by simp [execInstr, Expr.eval]) (by assumption) (by assumption) ?_
   · vw hp

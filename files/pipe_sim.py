@@ -228,9 +228,9 @@ HELD_PLAIN = (rng_(65, 82) | rng_(87, 89) | {93, 94, 98, 99} | {62} |
               rng_(276, 290) | rng_(305, 312) | {273, 302} |
               rng_(331, 333) | {328} | rng_(354, 356) | {351})
 HELD_CAS = {61, 134, 215, 244, 272, 301, 327, 350}     # holding if the exchange found it free
-MAKING = rng_(9, 14)                                     # the allocator's stores, `ok` zero
-MAKER_R = {15, 16, 17, 19, 20}                           # made, the read end not yet in `re`
-MAKER_W = {15, 16, 17, 19, 20, 21}
+MAKING = rng_(9, 16)                                     # the allocator's stores, `ok` zero
+MAKER_R = {17, 19, 20}                           # made, the read end not yet in `re`
+MAKER_W = {17, 19, 20, 21}
 REL1, REL2 = rng_(210, 260), rng_(267, 317)
 
 

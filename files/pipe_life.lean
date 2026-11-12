@@ -74,14 +74,14 @@ def Src.reads : Src → List String
 allocator; being closed, until the count's store; not once it is in
 the box. -/
 def rEd (pc : Nat) : Src :=
-  if inR [(15, 17), (19, 20)] pc then .v "np"
+  if inR [(17, 17), (19, 20)] pc then .v "np"
   else if inR [(209, 221)] pc then .v "p"
   else if pc = 28 then .zero
   else if pc = 27 then .vUnless "bx" 0 "re"
   else .v "re"
 
 def wEd (pc : Nat) : Src :=
-  if inR [(15, 17), (19, 21)] pc then .v "np"
+  if inR [(17, 17), (19, 21)] pc then .v "np"
   else if inR [(266, 281)] pc then .v "p"
   else if pc = 41 then .zero
   else if pc = 40 then .vUnless "bx" 0 "we"
@@ -108,7 +108,7 @@ def fRd (pc : Nat) : Src :=
 /-- The one who makes it: from the allocator's claim to its last
 store of a count. -/
 def mKd (pc : Nat) : Src :=
-  if pc = 9 then .vIf "ok" 0 "np" else if inR [(10, 14)] pc then .v "np" else .zero
+  if pc = 9 then .vIf "ok" 0 "np" else if inR [(10, 16)] pc then .v "np" else .zero
 
 structure View where
   r : Nat
@@ -180,8 +180,8 @@ def GlobOK (g : Store) (c : Cpu) : Prop :=
   ∀ t ∈ gfacts, inR t.rng c.pc = true → c.l t.x = g t.w (c.l "p") + t.add
 
 /-- What the allocator has stored: one end of each kind. -/
-def mkRPc (pc : Nat) : Bool := inR [(13, 14)] pc
-def mkWPc (pc : Nat) : Bool := inR [(14, 14)] pc
+def mkRPc (pc : Nat) : Bool := inR [(15, 16)] pc
+def mkWPc (pc : Nat) : Bool := inR [(16, 16)] pc
 structure MkOK (g : Store) (c : Cpu) : Prop where
   rd : mkRPc c.pc = true → g "readers" (c.l "np") = 1
   wr : mkWPc c.pc = true → g "writers" (c.l "np") = 1
@@ -220,7 +220,7 @@ def edge2 (pc : Nat) (ins : Instr) : Bool :=
 
 /-- The pcs with a case of their own. -/
 def special2 (pc : Nat) : Bool :=
-  inR [(5, 5), (7, 9), (12, 14), (18, 18), (20, 21), (25, 28), (33, 34), (38, 41), (46, 47),
+  inR [(5, 5), (7, 9), (14, 16), (18, 18), (20, 21), (25, 28), (33, 34), (38, 41), (46, 47),
        (51, 52), (117, 118), (206, 209), (219, 221), (225, 232), (234, 235), (248, 255),
        (257, 258), (263, 266), (276, 276), (280, 289), (291, 292), (305, 312),
        (314, 315), (320, 321), (343, 344)] pc
