@@ -430,7 +430,8 @@ theorem CpuOK.sameP {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK g
     (hs2 : popping c → g' "state" (poppedT c) = g "state" (poppedT c))
     (ht1 : g' "ts" (c.id + 1) = g "ts" (c.id + 1))
     (ht2 : popping c → g' "ts" (poppedT c) = g "ts" (poppedT c))
-    (ht3 : (85 ≤ c.pc ∧ c.pc ≤ 87) → g' "ts" (c.l "t") = g "ts" (c.l "t")) :
+    (ht3 : (85 ≤ c.pc ∧ c.pc ≤ 87) → g' "ts" (c.l "t") = g "ts" (c.l "t"))
+    (ht4 : c.pc = 87 → ∀ τ, g' "ts" τ ≠ c.l "ts") :
     CpuOK g' W c := by
   have e : ∀ ts m, emptyBelow g' ts m ↔ emptyBelow g ts m := fun ts m => by
     simp only [emptyBelow, hg.head]
@@ -501,7 +502,7 @@ theorem Inv.prologue (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     · simp only [upd_ne _ _ _ _ hck]
       have hk3 : (s.cpu k).pc ≤ 3 := by omega
       have nv : c.val + 1 ≠ k.val + 1 := fun e => hck (Fin.ext (by omega))
-      refine (hC c).sameP hg ?_ ?_ ?_ ?_ ?_ ?_
+      refine (hC c).sameP hg ?_ ?_ ?_ ?_ ?_ ?_ ?_
       · rw [h.ids c]; exact hcur c hck
       · rw [h.ids c]; exact hst _ nv
       · intro hp; exact hst _ (early_not_popped hL hk3 c hp)
@@ -514,7 +515,21 @@ theorem Inv.prologue (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
           ⟨j, hj, by rw [hlts]; exact hm⟩
         obtain ⟨c'', e, -, ha, -⟩ := hL.mem _ _ (by rw [hlts]; exact hts0') hmem
         have := early_not_as hk3 c'' ha
-        exact hts _ (fun e' => this (Fin.ext (by omega)))⟩
+        exact hts _ (fun e' => this (Fin.ext (by omega)))
+      · -- The lock's turnstile is a live thread's, and `k`'s thread is
+        -- not live yet: the prologue's store is of another turnstile.
+        intro hh τ
+        obtain ⟨hlts, hts0'⟩ := (hC c).tsActive (by omega)
+        by_cases hτ : τ = k.val + 1
+        · subst hτ
+          by_cases h3 : 3 ≤ c'.pc
+          · rw [hts3 h3]
+            intro e
+            obtain ⟨c'', e'', h3''⟩ := hL.ltsLive _ (by rw [hlts]; exact hts0')
+            have hck'' : c'' = k := Fin.ext (by rw [hlts] at e''; omega)
+            subst hck''; omega
+          · rw [hts0 (by omega)]; exact (hC c).swapFree hh _
+        · rw [hts τ hτ]; exact (hC c).swapFree hh τ⟩
 
 /-! ## The three steps -/
 

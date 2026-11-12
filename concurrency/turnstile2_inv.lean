@@ -233,6 +233,9 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
               ∃ j, j < NPRIO ∧ c.l "t" ∈ W (c.l "ts" * NPRIO + j)
   m86    : c.pc = 86 → g "ts" (c.l "t") = c.l "m" ∧ c.l "m" ≠ c.l "ts"
   p87    : c.pc = 87 → g "ts" (c.l "w") = c.l "m" ∧ g "ts" (c.l "t") = c.l "m"
+  /-- At the swap no thread names the lock's turnstile: the store at
+  86 took it from the woken thread, the only one that had it. -/
+  swapFree : c.pc = 87 → ∀ τ, g "ts" τ ≠ c.l "ts"
   more76 : c.pc = 76 → c.l "more" = 0
   more91 : c.pc = 91 → (c.l "more" = 0 ↔ g "lts" (c.l "l") = 0)
   /-- The thread a waker has unlinked is BLOCKED until the
