@@ -500,7 +500,10 @@ Map of the source tree:
                          step theorem and the theorems (pids unique,
                          the lookup right, an id handed out once, a
                          record freed once and off the table),
-                         proc_table_tso.lean the same under x86-TSO;
+                         proc_table_tso.lean the same under x86-TSO,
+                         proc_table_run.lean the four bodies as
+                         statements (model/Run.lean), for programs
+                         that inline them;
                          proc_table_gen.lean prints proc_table.c;
                          proc_table_sim.py checks the invariant on
                          executions

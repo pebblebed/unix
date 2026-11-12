@@ -67,7 +67,7 @@ roots = ["vm.tlb", "vm.kva", "vm.kva_tso", "vm.kva_walk_tso", "vm.kva_gen", "vm.
 [[lean_lib]]
 name = "proc"
 srcDir = "."
-roots = ["proc.proc_table", "proc.proc_table_inv", "proc.proc_table_step", "proc.proc_table_tso", "proc.proc_table_gen", "proc.proc_tree"]
+roots = ["proc.proc_table", "proc.proc_table_inv", "proc.proc_table_step", "proc.proc_table_tso", "proc.proc_table_run", "proc.proc_table_gen", "proc.proc_tree"]
 
 [[lean_exe]]
 name = "proc_table_gen"

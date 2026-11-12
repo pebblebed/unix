@@ -3583,7 +3583,13 @@ result (a new module beside model/Sem.lean, editing neither it nor
 Lang.lean), with recipe 13's `Wp` got from it. In (2026-11-12):
 model/Run.lean, `evalS` and `evalS_run`, for every statement without
 a `choose`, a `fence` or a switch, early returns and
-read-modify-writes included; nothing uses it yet. The terminal's row
+read-modify-writes included, with `Ev`, the result without the fuel,
+composed along the statement. Its first use: proc/proc_table_run.lean,
+the table's four bodies as statements (`enter_eval`, `nextId_eval`,
+`remove_ev`, `find_ev`: the same memory and results as
+proc_table_inv.lean's runs by pc, in a fifth of the text, and
+straight-line bodies by `rfl`), each shown to sit in the table's
+program (`Emb`, by `decide`). The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module. And the exit frees an
 orphaned zombie inside the section (proc.c's proc_free under

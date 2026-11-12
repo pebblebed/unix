@@ -240,6 +240,15 @@ theorem Emb.tail {prog : List Instr} {x : Instr} {xs : List Instr} {b : Nat}
   have := Emb.right (xs := [x]) (ys := xs) (by simpa using h)
   simpa using this
 
+/-- `Emb` as an equation of lists, which `decide` or `rfl` checks on
+a program's text. -/
+theorem Emb.of_eq {prog code : List Instr} {b : Nat}
+    (h : (prog.drop b).take code.length = code) : Emb prog code b := by
+  intro i hi
+  have : code[i]? = ((prog.drop b).take code.length)[i]? := by rw [h]
+  rw [this, List.getElem?_take]
+  simp [hi]
+
 theorem compileAt_length : ∀ (s : Stmt) (b r : Nat), (compileAt s b r).length = s.size
   | .skip, _, _ => rfl
   | .seq a c, b, r => by
@@ -581,6 +590,81 @@ theorem evalS_fuel {id : Nat} {f : Nat} {s : Stmt} {g : Store} {l : String → N
     (h : evalS id f s g l = some o) : ∀ k, evalS id (f + k) s g l = some o
   | 0 => h
   | k + 1 => evalS_mono (f + k) s g l o (evalS_fuel h k)
+
+/-! ## The big step without the fuel
+
+`Ev id s g l o`: some fuel gives `o`. What a client states and
+composes; a straight-line statement's is `⟨f, rfl⟩`. -/
+
+def Ev (id : Nat) (s : Stmt) (g : Store) (l : String → Nat) (o : Out) : Prop :=
+  ∃ f, evalS id f s g l = some o
+
+theorem Ev.run {prog : List Instr} {id : Nat} {s : Stmt} {g : Store} {l : String → Nat} {o : Out}
+    (h : Ev id s g l o) {b r : Nat} (he : Emb prog (compileAt s b r) b) :
+    runN prog o.n (g, ⟨b, id, l⟩) = some (o.g, ⟨if o.ret then r else b + s.size, id, o.l⟩) := by
+  obtain ⟨f, hf⟩ := h
+  exact evalS_run f s g l o b r hf he
+
+variable {id : Nat} {g : Store} {l : String → Nat}
+
+theorem Ev.seq {a b : Stmt} {oa ob : Out} (h1 : Ev id a g l oa) (hr : oa.ret = false)
+    (h2 : Ev id b oa.g oa.l ob) : Ev id (.seq a b) g l { ob with n := oa.n + ob.n } := by
+  obtain ⟨f1, e1⟩ := h1
+  obtain ⟨f2, e2⟩ := h2
+  refine ⟨f1 + f2 + 1, ?_⟩
+  have e2' := evalS_fuel e2 f1
+  rw [Nat.add_comm f2 f1] at e2'
+  rw [evalS_seq, evalS_fuel e1 f2]
+  simp [hr, e2']
+
+theorem Ev.seq_ret {a b : Stmt} {oa : Out} (h1 : Ev id a g l oa) (hr : oa.ret = true) :
+    Ev id (.seq a b) g l oa := by
+  obtain ⟨f1, e1⟩ := h1
+  exact ⟨f1 + 1, by rw [evalS_seq, e1]; simp [hr]⟩
+
+theorem Ev.ite_true {c : Cond} {t e : Stmt} {o : Out} (hc : c.eval (cpuOf id l) = true)
+    (h : Ev id t g l o) : Ev id (.ite c t e) g l { o with n := o.n + (if o.ret then 1 else 2) } := by
+  obtain ⟨f, ef⟩ := h
+  exact ⟨f + 1, by rw [evalS_ite, ef]; simp [hc]⟩
+
+theorem Ev.ite_false {c : Cond} {t e : Stmt} {o : Out} (hc : c.eval (cpuOf id l) = false)
+    (h : Ev id e g l o) : Ev id (.ite c t e) g l { o with n := o.n + 1 } := by
+  obtain ⟨f, ef⟩ := h
+  exact ⟨f + 1, by rw [evalS_ite, ef]; simp [hc]⟩
+
+theorem Ev.while_false {c : Cond} {body : Stmt} (hc : c.eval (cpuOf id l) = false) :
+    Ev id (.«while» c body) g l { g := g, l := l, ret := false, n := 1 } :=
+  ⟨1, by rw [evalS_while]; simp [hc]⟩
+
+theorem Ev.while_true {c : Cond} {body : Stmt} {ob ow : Out} (hc : c.eval (cpuOf id l) = true)
+    (hb : Ev id body g l ob) (hr : ob.ret = false) (hw : Ev id (.«while» c body) ob.g ob.l ow) :
+    Ev id (.«while» c body) g l { ow with n := ob.n + 2 + ow.n } := by
+  obtain ⟨f1, e1⟩ := hb
+  obtain ⟨f2, e2⟩ := hw
+  refine ⟨f1 + f2 + 1, ?_⟩
+  have e2' := evalS_fuel e2 f1
+  rw [Nat.add_comm f2 f1] at e2'
+  rw [evalS_while, evalS_fuel e1 f2]
+  simp [hc, hr, e2']
+
+theorem Ev.while_ret {c : Cond} {body : Stmt} {ob : Out} (hc : c.eval (cpuOf id l) = true)
+    (hb : Ev id body g l ob) (hr : ob.ret = true) :
+    Ev id (.«while» c body) g l { ob with n := ob.n + 1 } := by
+  obtain ⟨f1, e1⟩ := hb
+  exact ⟨f1 + 1, by rw [evalS_while, e1]; simp [hc, hr]⟩
+
+theorem Ev.block {b : Stmt} {o : Out} (h : Ev id b g l o) :
+    Ev id (.block b) g l { o with ret := false } := by
+  obtain ⟨f, ef⟩ := h
+  exact ⟨f + 1, by rw [evalS_block, ef]⟩
+
+theorem Ev.call {tx : String} {b : Stmt} {o : Out} (h : Ev id b g l o) : Ev id (.call tx b) g l o := by
+  obtain ⟨f, ef⟩ := h
+  exact ⟨f + 1, by rw [evalS_call, ef]⟩
+
+theorem Ev.ghost {b : Stmt} {o : Out} (h : Ev id b g l o) : Ev id (.ghost b) g l o := by
+  obtain ⟨f, ef⟩ := h
+  exact ⟨f + 1, by rw [evalS_ghost, ef]⟩
 
 /-! ### Checked
 
