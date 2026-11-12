@@ -325,4 +325,581 @@ theorem ids2 (hn : N ≤ 4096) {s : Sys N} (h : Reach prog (init N) s) (a : Fin 
 
 end Carry
 
+/-! ## Each CPU's levels drain their own mailbox -/
+
+section Mb
+variable {n : Nat}
+
+def ThrMb (c : Fin n) (x : Cpu) : Prop := 33 ≤ x.pc → x.pc ≤ 48 → x.l "m" = c.val
+def StubMb (c : Fin n) (x : Cpu) : Prop := 55 ≤ x.pc → x.pc ≤ 68 → x.l "m" = c.val
+
+set_option maxHeartbeats 2000000 in
+theorem thrMb_step {s : Sys (n + n)} (c : Fin n) (v : Nat) (hid : (s.cpu (thr c)).id = c.val)
+    (h : ThrMb c (s.cpu (thr c))) : ThrMb c ((Model.step prog s (thr c) v).cpu (thr c)) := by
+  pc_cases (s.cpu (thr c)).pc : 0 .. 70 with hp
+  all_goals first
+    | omega
+    | (rw [step_halt _ v (by omega)]; exact h)
+    | (step_simp hp prog_eq; simp [ThrMb, upd_apply]; done)
+    | (step_simp hp prog_eq; simp [ThrMb, upd_apply, hid]; done)
+    | (step_simp hp prog_eq; have := h (by omega) (by omega); simp [ThrMb, upd_apply, this]; done)
+    | (step_simp hp prog_eq; split <;> simp [ThrMb, upd_apply]; done)
+    | (step_simp hp prog_eq; have := h (by omega) (by omega); split <;> simp [ThrMb, upd_apply, this]; done)
+
+set_option maxHeartbeats 2000000 in
+theorem stubMb_step {s : Sys (n + n)} (hn : n + n ≤ 4096) (c : Fin n) (v : Nat)
+    (hv : (s.cpu (stub c)).pc = 54 → v = c.val)
+    (h : StubMb c (s.cpu (stub c))) : StubMb c ((Model.step prog s (stub c) v).cpu (stub c)) := by
+  have hc : c.val < 4096 := by have := c.isLt; omega
+  pc_cases (s.cpu (stub c)).pc : 0 .. 70 with hp
+  all_goals first
+    | omega
+    | (rw [step_halt _ v (by omega)]; exact h)
+    | (step_simp hp prog_eq; simp [StubMb, upd_apply]; done)
+    | (step_simp hp prog_eq; simp [StubMb, upd_apply, hv hp, hc]; done)
+    | (step_simp hp prog_eq; have := h (by omega) (by omega); simp [StubMb, upd_apply, this]; done)
+    | (step_simp hp prog_eq; split <;> simp [StubMb, upd_apply]; done)
+    | (step_simp hp prog_eq; have := h (by omega) (by omega); split <;> simp [StubMb, upd_apply, this]; done)
+
+/-- Under the discipline, a CPU's thread level drains its own mailbox
+(it assigns `m` its CPU at pc 32), and so does its stub (its choice at
+pc 54 is its CPU). -/
+theorem IReach.mb {M : Nat → Prop} (hn : n + n ≤ 4096) {s : Sys (n + n)} (h : IReach M s)
+    (c : Fin n) : ThrMb c (s.cpu (thr c)) ∧ StubMb c (s.cpu (stub c)) := by
+  induction h with
+  | init => exact ⟨fun h1 _ => by simp [Model.init] at h1, fun h1 _ => by simp [Model.init] at h1⟩
+  | @next s a v hr hal ih =>
+    rcases hal with ⟨c', ha, _, _⟩ | ⟨c', ha, _, _, h54⟩
+    · subst ha
+      rw [step_other _ _ _ _ (fun e => thr_ne_stub c' c e.symm)]
+      by_cases hcc : c = c'
+      · subst hcc
+        exact ⟨thrMb_step c v (by rw [ids2 hn hr.reach]; rfl) ih.1, ih.2⟩
+      · rw [step_other _ _ _ _ (fun e => hcc (thr_inj e))]; exact ih
+    · subst ha
+      rw [step_other _ _ _ _ (thr_ne_stub c c')]
+      by_cases hcc : c = c'
+      · subst hcc; exact ⟨ih.1, stubMb_step hn c v h54 ih.2⟩
+      · rw [step_other _ _ _ _ (fun e => hcc (stub_inj e))]; exact ih
+
+end Mb
+
+/-! ## The ranking of a target's part, `W` -/
+
+section Defs
+variable {n : Nat}
+
+/-- What a request with a pending link costs a drain (xcall2_bound_sim.py's `H`). -/
+def H : Nat := 16
+/-- The request's own walk, from its loop's top to its acknowledgement. -/
+def OWN : Nat := 8
+/-- The bound on a target's part, from pc 30. -/
+def WAIT (IPI n : Nat) : Nat := IPI + 2 * H * (n - 2) + 21
+
+/-- What request `x` on mailbox `t` costs a drain from its loop's top
+(pc 35) back to it: `H` while its link reads pending, else 10. -/
+def full (g : Store) (t x : Nat) : Nat := if g "next" (x * 4096 + t) = 1 then H else 10
+
+/-- What the request in hand (`cur`) costs from walk pc `q` to the loop's top. -/
+def part (g : Store) (t : Nat) (c : Cpu) (q : Nat) : Nat :=
+  if q = 35 then (if g "next" (c.l "cur" * 4096 + t) = 1 then H else 10)
+  else if q = 36 then (if g "next" (c.l "cur" * 4096 + t) = 1 then H - 1 else 9)
+  else if 37 ≤ q ∧ q ≤ 40 ∧ c.l "nxt" = 1 ∧ g "next" (c.l "cur" * 4096 + t) = 1 then H - 2
+  else if q = 37 then (if c.l "nxt" = 1 then 12 else 8)
+  else if q = 38 then 11
+  else if q = 39 then 10
+  else if q = 40 then (if c.l "nxt" = 1 then 13 else 9)
+  else 48 - q
+
+/-- A chain's requests with their costs. -/
+def fl (g : Store) (t : Nat) (D : List Nat) : List (Nat × Nat) := D.map fun x => (x, full g t x)
+
+/-- A drain's walk (xcall2_bound_sim.py's `walk`): the requests it has
+yet to acknowledge, each with what it costs to the loop's top, the one
+in hand first from where the drain stands; 0 for a request already
+acknowledged. `D` is the drain's private chain (xcall2_lists.lean). -/
+def wl (g : Store) (t : Nat) (c : Cpu) (D : List Nat) : List (Nat × Nat) :=
+  if 35 ≤ dq c ∧ dq c ≤ 44 ∧ c.l "cur" ≠ 0 then (c.l "cur", part g t c (dq c)) :: fl g t D.tail
+  else if dq c = 45 then (c.l "cur", 3) :: fl g t D
+  else if dq c = 46 then (0, 2) :: fl g t D
+  else if dq c = 47 then (0, 1) :: fl g t D
+  else []
+
+def sumC (w : List (Nat × Nat)) : Nat := (w.map Prod.snd).sum
+
+/-- A walk to and including `r`'s acknowledgement. -/
+def wto (r : Nat) : List (Nat × Nat) → Nat
+  | [] => 0
+  | (x, k) :: w => if x = r then k - 2 else k + wto r w
+
+/-- A walk to the loop's exit (the thread level's pc 49, the stub's 0). -/
+def walkAll (c : Cpu) (w : List (Nat × Nat)) : Nat := if dq c = 0 then 1 else sumC w + 2
+
+/-- The requests ahead of `r` on a list. -/
+def pre (r : Nat) : List Nat → List Nat
+  | [] => []
+  | x :: l => if x = r then [] else x :: pre r l
+
+/-- CPU `t`'s thread level's walk and its stub's. -/
+def wT (s : Sys (n + n)) (L : Lists (n + n)) (t : Fin n) : List (Nat × Nat) :=
+  wl s.g t.val (s.cpu (thr t)) (L.LD (thr t))
+def wS (s : Sys (n + n)) (L : Lists (n + n)) (t : Fin n) : List (Nat × Nat) :=
+  wl s.g t.val (s.cpu (stub t)) (L.LD (stub t))
+
+/-- What holds off the taking of `t`'s mailbox, and the taking
+(xcall2_bound_sim.py's `front`): the stub's way in; a stub's walk of a
+chain taken before; the thread level's poll; xcall2_bound.lean's
+`front`, the arrival. -/
+def frontT (IPI : Nat) (s : Sys (n + n)) (m : Sent n) (L : Lists (n + n)) (t : Fin n) : Nat :=
+  if (s.cpu (stub t)).pc = 1 then 4
+  else if (s.cpu (stub t)).pc = 2 then 3
+  else if (s.cpu (stub t)).pc = 54 then 2
+  else if (s.cpu (stub t)).pc = 55 then 1
+  else if (s.cpu (stub t)).pc ≠ 0 then walkAll (s.cpu (stub t)) (wS s L t) + front IPI 0 0
+  else if 35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 48 then
+    walkAll (s.cpu (thr t)) (wT s L t) + front IPI (s.cpu (thr t)).pc ((m t).getD 0)
+  else front IPI (s.cpu (thr t)).pc ((m t).getD 0)
+
+/-- **What target `t` has left of issuer `i`'s request** `r = i + 2`
+(xcall2_bound_sim.py's `W`): held by one of `t`'s levels, its walk to
+`r`'s acknowledgement; on the mailbox, the front, the requests ahead
+of `r`, a budget `H` for each other initiator not ahead, and `r`'s own
+walk. The budget is written `H * (n - 2 - |ahead|)`, which is the
+simulator's count, since the requests ahead are distinct and
+another's. -/
+def W (IPI : Nat) (s : Sys (n + n)) (m : Sent n) (L : Lists (n + n)) (i t : Fin n) : Nat :=
+  if i.val + 2 ∈ (wT s L t).map Prod.fst then wto (i.val + 2) (wT s L t)
+  else if i.val + 2 ∈ (wS s L t).map Prod.fst then wto (i.val + 2) (wS s L t)
+  else frontT IPI s m L t + ((pre (i.val + 2) (L.LH t.val)).map (full s.g t.val)).sum +
+    H * (n - 2 - (pre (i.val + 2) (L.LH t.val)).length) + OWN
+
+/-- Target `t` still owes `r`: in one of its levels' walks, or on its mailbox. -/
+def Owes (s : Sys (n + n)) (L : Lists (n + n)) (i t : Fin n) : Prop :=
+  i.val + 2 ∈ (wT s L t).map Prod.fst ∨ i.val + 2 ∈ (wS s L t).map Prod.fst ∨
+    i.val + 2 ∈ L.LH t.val
+
+end Defs
+
+/-! ### Lists -/
+
+section ListLemmas
+
+theorem pre_mem {r x : Nat} : ∀ {l : List Nat}, x ∈ pre r l → x ∈ l ∧ x ≠ r
+  | [], h => by simp [pre] at h
+  | y :: l, h => by
+    simp only [pre] at h; split at h
+    · simp at h
+    · rcases List.mem_cons.1 h with e | h'
+      · subst e; exact ⟨List.mem_cons_self, by assumption⟩
+      · exact ⟨List.mem_cons_of_mem _ (pre_mem h').1, (pre_mem h').2⟩
+
+theorem pre_nodup {r : Nat} : ∀ {l : List Nat}, l.Nodup → (pre r l).Nodup
+  | [], _ => by simp [pre]
+  | y :: l, h => by
+    simp only [pre]; split
+    · simp
+    · have h' := List.nodup_cons.1 h
+      exact List.nodup_cons.2 ⟨fun hm => h'.1 (pre_mem hm).1, pre_nodup h'.2⟩
+
+theorem sum_le_mul {f : Nat → Nat} {b : Nat} : ∀ {l : List Nat}, (∀ x ∈ l, f x ≤ b) →
+    (l.map f).sum ≤ b * l.length
+  | [], _ => by simp
+  | y :: l, h => by
+    have h1 := h y List.mem_cons_self
+    have h2 := sum_le_mul (l := l) (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.mul_succ]; omega
+
+theorem full_le (g : Store) (t x : Nat) : full g t x ≤ H := by
+  unfold full H; split <;> omega
+
+theorem part_le (g : Store) (t : Nat) (c : Cpu) (q : Nat) (hq : 35 ≤ q) : part g t c q ≤ H := by
+  unfold part H; (repeat' split) <;> omega
+
+theorem sumC_fl (g : Store) (t : Nat) (D : List Nat) : sumC (fl g t D) = (D.map (full g t)).sum := by
+  induction D with
+  | nil => rfl
+  | cons x D ih => simp only [fl, sumC, List.map_cons, List.sum_cons] at ih ⊢; rw [ih]
+
+@[simp] theorem sumC_cons (x k : Nat) (w : List (Nat × Nat)) : sumC ((x, k) :: w) = k + sumC w := by
+  simp [sumC]
+
+@[simp] theorem sumC_nil : sumC [] = 0 := rfl
+
+theorem mem_fl {g : Store} {t r : Nat} {D : List Nat} : r ∈ (fl g t D).map Prod.fst ↔ r ∈ D := by
+  simp [fl]
+
+/-- A walk over a chain, to `r`: the requests ahead and `r`'s own part. -/
+theorem wto_fl (g : Store) (t r : Nat) : ∀ (D : List Nat), r ∈ D →
+    wto r (fl g t D) = ((pre r D).map (full g t)).sum + (full g t r - 2)
+  | [], h => by simp at h
+  | x :: D, h => by
+    simp only [fl, List.map_cons, wto, pre] at *
+    by_cases e : x = r
+    · subst e; simp
+    · simp only [e, ite_false, List.map_cons, List.sum_cons]
+      have := wto_fl g t r D ((List.mem_cons.1 h).resolve_left (fun e' => e e'.symm))
+      simp only [fl] at this; rw [this]; omega
+
+theorem wl_in {g : Store} {t : Nat} {c : Cpu} {D : List Nat}
+    (hq : 35 ≤ dq c ∧ dq c ≤ 44 ∧ c.l "cur" ≠ 0) :
+    wl g t c D = (c.l "cur", part g t c (dq c)) :: fl g t D.tail := by
+  unfold wl; split
+  · rfl
+  · contradiction
+
+theorem wl_45 {g : Store} {t : Nat} {c : Cpu} {D : List Nat} (hq : dq c = 45) :
+    wl g t c D = (c.l "cur", 3) :: fl g t D := by
+  unfold wl; split
+  · omega
+  · simp [hq]
+
+theorem wl_46 {g : Store} {t : Nat} {c : Cpu} {D : List Nat} (hq : dq c = 46) :
+    wl g t c D = (0, 2) :: fl g t D := by
+  unfold wl; split
+  · omega
+  · simp [hq]
+
+theorem wl_47 {g : Store} {t : Nat} {c : Cpu} {D : List Nat} (hq : dq c = 47) :
+    wl g t c D = (0, 1) :: fl g t D := by
+  unfold wl; split
+  · omega
+  · simp [hq]
+
+theorem wl_nil {g : Store} {t : Nat} {c : Cpu} {D : List Nat}
+    (hq : ¬ (35 ≤ dq c ∧ dq c ≤ 44 ∧ c.l "cur" ≠ 0)) (h4 : dq c ≠ 45 ∧ dq c ≠ 46 ∧ dq c ≠ 47) :
+    wl g t c D = [] := by
+  unfold wl; split
+  · contradiction
+  · simp [h4.1, h4.2.1, h4.2.2]
+
+/-- The four shapes of a walk. -/
+theorem wl_cases (g : Store) (t : Nat) (c : Cpu) (D : List Nat) :
+    (35 ≤ dq c ∧ dq c ≤ 44 ∧ c.l "cur" ≠ 0 ∧ wl g t c D = (c.l "cur", part g t c (dq c)) :: fl g t D.tail) ∨
+    (dq c = 45 ∧ wl g t c D = (c.l "cur", 3) :: fl g t D) ∨
+    (dq c = 46 ∧ wl g t c D = (0, 2) :: fl g t D) ∨
+    (dq c = 47 ∧ wl g t c D = (0, 1) :: fl g t D) ∨
+    (¬ (35 ≤ dq c ∧ dq c ≤ 44 ∧ c.l "cur" ≠ 0) ∧ dq c ≠ 45 ∧ dq c ≠ 46 ∧ dq c ≠ 47 ∧ wl g t c D = []) := by
+  by_cases hq : 35 ≤ dq c ∧ dq c ≤ 44 ∧ c.l "cur" ≠ 0
+  · exact Or.inl ⟨hq.1, hq.2.1, hq.2.2, wl_in hq⟩
+  by_cases h45 : dq c = 45
+  · exact Or.inr (Or.inl ⟨h45, wl_45 h45⟩)
+  by_cases h46 : dq c = 46
+  · exact Or.inr (Or.inr (Or.inl ⟨h46, wl_46 h46⟩))
+  by_cases h47 : dq c = 47
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨h47, wl_47 h47⟩)))
+  exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hq, h45, h46, h47, wl_nil hq ⟨h45, h46, h47⟩⟩)))
+
+end ListLemmas
+
+/-! ### What a target's levels hold -/
+
+section Facts
+variable {n : Nat} {s : Sys (n + n)} {L : Lists (n + n)}
+
+theorem wl_mem {g : Store} {t : Nat} {c : Cpu} {D : List Nat} {x : Nat}
+    (hD : 35 ≤ dq c → dq c ≤ 44 → c.l "cur" ≠ 0 → D = c.l "cur" :: D.tail)
+    (hx : x ∈ (wl g t c D).map Prod.fst) : x = 0 ∨ x ∈ D ∨ (dq c = 45 ∧ x = c.l "cur") := by
+  unfold wl at hx
+  split at hx
+  · rename_i hq
+    simp only [List.map_cons, List.mem_cons, mem_fl] at hx
+    rcases hx with e | hx
+    · rw [hD hq.1 hq.2.1 hq.2.2]; exact Or.inr (Or.inl (e ▸ List.mem_cons_self))
+    · exact Or.inr (Or.inl (List.mem_of_mem_tail hx))
+  · split at hx
+    · simp only [List.map_cons, List.mem_cons, mem_fl] at hx
+      rcases hx with e | hx
+      · exact Or.inr (Or.inr ⟨by assumption, e⟩)
+      · exact Or.inr (Or.inl hx)
+    · split at hx
+      · simp only [List.map_cons, List.mem_cons, mem_fl] at hx
+        rcases hx with e | hx
+        · exact Or.inl e
+        · exact Or.inr (Or.inl hx)
+      · split at hx
+        · simp only [List.map_cons, List.mem_cons, mem_fl] at hx
+          rcases hx with e | hx
+          · exact Or.inl e
+          · exact Or.inr (Or.inl hx)
+        · simp at hx
+
+variable (hn : n + n ≤ 4096) (h : IReach masked s) (hL : ListsOK (oldS s) L)
+include hn h hL
+
+omit hn h in
+theorem LD_nil (d : Fin (n + n)) (hq : dq (s.cpu d) < 35) : L.LD d = [] := by
+  have hc := hL.chD d
+  rw [droot_new] at hc
+  simp only [show ¬ ((35 ≤ dq (s.cpu d) ∧ dq (s.cpu d) ≤ 44) ∨ dq (s.cpu d) = 47) from by omega,
+    show ¬ (dq (s.cpu d) = 45 ∨ dq (s.cpu d) = 46) from by omega, ite_false] at hc
+  exact hc.zero
+
+omit hL in
+/-- A level of `t` in its walk drains `t`'s mailbox. -/
+theorem lv_m (t : Fin n) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t) (hq : 35 ≤ dq (s.cpu d)) :
+    (s.cpu d).l "m" = t.val := by
+  have hmb := h.mb hn t
+  rcases hd with rfl | rfl
+  · have ht := (h.thrAt t).1
+    exact hmb.1 (by revert hq; simp only [dq]; (repeat' split) <;> omega)
+      (by revert hq; simp only [dq]; (repeat' split) <;> omega)
+  · have hst := h.stubAt t
+    simp only [StubAt] at hst
+    exact hmb.2 (by revert hq; simp only [dq]; (repeat' split) <;> omega)
+      (by revert hq; simp only [dq]; (repeat' split) <;> omega)
+
+theorem ld_on (t : Fin n) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t) {x : Nat}
+    (hx : x ∈ L.LD d) : L.on (oldS s) x t.val := by
+  have hq : 35 ≤ dq (s.cpu d) := Classical.byContradiction fun hq => by
+    rw [LD_nil hL d (by omega)] at hx; simp at hx
+  exact Or.inr ⟨d, by rw [mb_old, lv_m hn h t d hd hq], hx⟩
+
+/-- A request on a chain of `t`'s is another CPU's thread level's. -/
+theorem ld_mem (t : Fin n) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t) {x : Nat}
+    (hx : x ∈ L.LD d) : ∃ j : Fin n, x = j.val + 2 ∧ j ≠ t := by
+  obtain ⟨j, e, hne⟩ := on_thr hn h hL (ld_on hn h hL t d hd hx)
+  exact ⟨j, e, fun e' => hne (by rw [e'])⟩
+
+theorem lh_mem (t : Fin n) {x : Nat} (hx : x ∈ L.LH t.val) : ∃ j : Fin n, x = j.val + 2 ∧ j ≠ t := by
+  obtain ⟨j, e, hne⟩ := on_thr hn h hL (Or.inl hx)
+  exact ⟨j, e, fun e' => hne (by rw [e'])⟩
+
+theorem lh_ld (t : Fin n) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t) {x : Nat}
+    (hx : x ∈ L.LH t.val) : x ∉ L.LD d := by
+  by_cases hq : 35 ≤ dq (s.cpu d)
+  · exact hL.HD t.val d x hx (by rw [mb_old, lv_m hn h t d hd hq])
+  · rw [LD_nil hL d (by omega)]; simp
+
+omit hn h in
+theorem ld_cons (d : Fin (n + n)) (hq : 35 ≤ dq (s.cpu d) ∧ dq (s.cpu d) ≤ 44)
+    (h0 : (s.cpu d).l "cur" ≠ 0) : L.LD d = (s.cpu d).l "cur" :: (L.LD d).tail := by
+  have hc := hL.chD d
+  rw [droot_new] at hc
+  simp only [show (35 ≤ dq (s.cpu d) ∧ dq (s.cpu d) ≤ 44) ∨ dq (s.cpu d) = 47 from Or.inl hq,
+    ite_true] at hc
+  obtain ⟨_, L', e, _, _⟩ := hc.uncons h0
+  rw [e]; rfl
+
+/-- The request in hand at the acknowledgement (pc 45 or 66) is on no
+list of its mailbox, and is another CPU's thread level's. -/
+theorem ack45 (t : Fin n) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t) (hq : dq (s.cpu d) = 45) :
+    ¬ L.on (oldS s) ((s.cpu d).l "cur") t.val ∧
+      ∃ j : Fin n, (s.cpu d).l "cur" = j.val + 2 ∧ j ≠ t := by
+  have hR := h.reach
+  have hA := ack2 hn hR
+  have hI := inv2 hn hR
+  have hq' : XCall.dq ((oldS s).cpu d) = 44 := (odq_iff s d 44 (by omega)).2 hq
+  have hm := lv_m hn h t d hd (by omega)
+  have hoff := hA.off d hq'
+  rw [oldS_g, oldS_l, oldS_l, hm] at hoff
+  refine ⟨fun hon => hoff (by have := hL.memO _ _ hon; rwa [oldS_g] at this), ?_⟩
+  obtain ⟨i, hi, h1, h2, _⟩ := hI.hold_live d hq'
+  rw [oldS_l] at hi
+  have hlt : i.val < n := by
+    refine Classical.byContradiction fun hge => ?_
+    have hst := h.stubAt (⟨i.val - n, by have := i.isLt; omega⟩ : Fin n)
+    have e : stub (⟨i.val - n, by have := i.isLt; omega⟩ : Fin n) = i := Fin.ext (by simp [stub]; omega)
+    rw [e] at hst
+    rw [oldS_pc] at h1 h2
+    simp only [StubAt] at hst; simp only [new2old] at h1 h2
+    rcases hst with e | e | ⟨e, _⟩ | ⟨e1, e2⟩ <;> (repeat' split at h1) <;> (repeat' split at h2) <;> omega
+  have hown := hA.own d hq'
+  rw [oldS_l, oldS_l, hm] at hown
+  exact ⟨⟨i.val, hlt⟩, hi.symm, fun e => hown (by rw [← hi, ← e])⟩
+
+omit hn h in
+/-- A level's walk, read off its chain. -/
+theorem lv_wl_mem {g : Store} {t : Nat} (d : Fin (n + n)) {x : Nat}
+    (hx : x ∈ (wl g t (s.cpu d) (L.LD d)).map Prod.fst) :
+    x = 0 ∨ x ∈ L.LD d ∨ (dq (s.cpu d) = 45 ∧ x = (s.cpu d).l "cur") :=
+  wl_mem (fun h1 h2 h0 => ld_cons hL d ⟨h1, h2⟩ h0) hx
+
+/-- The issuer of a request a target owes is not the target. -/
+theorem owes_ne {i t : Fin n} (ho : Owes s L i t) : i ≠ t := by
+  have key : ∀ d, (d = thr t ∨ d = stub t) →
+      i.val + 2 ∈ (wl s.g t.val (s.cpu d) (L.LD d)).map Prod.fst → i ≠ t := by
+    intro d hd hx
+    rcases lv_wl_mem hL d hx with e | hx | ⟨hq, e⟩
+    · omega
+    · obtain ⟨j, e, hne⟩ := ld_mem hn h hL t d hd hx
+      intro e'; exact hne (Fin.ext (by rw [← e']; omega))
+    · obtain ⟨_, j, e2, hne⟩ := ack45 hn h hL t d hd hq
+      intro e'; exact hne (Fin.ext (by rw [← e']; omega))
+  rcases ho with hx | hx | hx
+  · exact key _ (Or.inl rfl) hx
+  · exact key _ (Or.inr rfl) hx
+  · obtain ⟨j, e, hne⟩ := lh_mem hn h hL t hx
+    intro e'; exact hne (Fin.ext (by rw [← e']; omega))
+
+end Facts
+
+/-! ### The bound: from pc 30, `W ≤ WAIT` -/
+
+section Bound
+variable {n : Nat} {s : Sys (n + n)} {L : Lists (n + n)}
+
+/-- Distinct requests of initiators other than `i` and `t` number at most `n - 2`. -/
+theorem card_others {i t : Fin n} (hit : i ≠ t) {l : List Nat} (hnd : l.Nodup)
+    (hl : ∀ x ∈ l, ∃ j : Fin n, x = j.val + 2 ∧ j ≠ t ∧ j ≠ i) : l.length ≤ n - 2 := by
+  let S : List Nat := (((List.range n).erase t.val).erase i.val).map (· + 2)
+  have hS : S.length = n - 2 := by
+    simp only [S, List.length_map]
+    have hi : i.val ∈ (List.range n).erase t.val :=
+      (List.mem_erase_of_ne (fun e => hit (Fin.ext e))).2 (List.mem_range.2 i.isLt)
+    rw [List.length_erase_of_mem hi, List.length_erase_of_mem (List.mem_range.2 t.isLt),
+      List.length_range]; omega
+  rw [← hS]
+  refine nodup_len_le _ _ hnd fun x hx => ?_
+  obtain ⟨j, e, h1, h2⟩ := hl x hx
+  exact List.mem_map.2 ⟨j.val, (List.mem_erase_of_ne (fun e' => h2 (Fin.ext e'))).2
+    ((List.mem_erase_of_ne (fun e' => h1 (Fin.ext e'))).2 (List.mem_range.2 j.isLt)), e.symm⟩
+
+theorem fl_sum_le (g : Store) (t : Nat) (D : List Nat) : (D.map (full g t)).sum ≤ H * D.length :=
+  sum_le_mul (fun x _ => full_le g t x)
+
+variable (hn : n + n ≤ 4096) (h : IReach masked s) (hL : ListsOK (oldS s) L)
+include hn h hL
+
+/-- The requests ahead of `r` on a chain of `t`'s are at most `n - 2`. -/
+theorem pre_ld_len {i t : Fin n} (hit : i ≠ t) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t) :
+    (pre (i.val + 2) (L.LD d)).length ≤ n - 2 := by
+  refine card_others hit (pre_nodup (hL.nodD d)) fun x hx => ?_
+  obtain ⟨hx, hne⟩ := pre_mem hx
+  obtain ⟨j, e, hjt⟩ := ld_mem hn h hL t d hd hx
+  exact ⟨j, e, hjt, fun e' => hne (by rw [e, e'])⟩
+
+theorem pre_lh_len {i t : Fin n} (hit : i ≠ t) : (pre (i.val + 2) (L.LH t.val)).length ≤ n - 2 := by
+  refine card_others hit (pre_nodup (hL.nodH _)) fun x hx => ?_
+  obtain ⟨hx, hne⟩ := pre_mem hx
+  obtain ⟨j, e, hjt⟩ := lh_mem hn h hL t hx
+  exact ⟨j, e, hjt, fun e' => hne (by rw [e, e'])⟩
+
+/-- A chain of `t`'s without `r`: at most `n - 2` requests. -/
+theorem ld_len {i t : Fin n} (hit : i ≠ t) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t)
+    (hr : i.val + 2 ∉ L.LD d) : (L.LD d).length ≤ n - 2 := by
+  refine card_others hit (hL.nodD d) fun x hx => ?_
+  obtain ⟨j, e, hjt⟩ := ld_mem hn h hL t d hd hx
+  exact ⟨j, e, hjt, fun e' => hr (by rw [← e', ← e]; exact hx)⟩
+
+/-- A holder's walk to `r`'s acknowledgement. -/
+theorem wto_le {i t : Fin n} (hit : i ≠ t) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t)
+    (hx : i.val + 2 ∈ (wl s.g t.val (s.cpu d) (L.LD d)).map Prod.fst) :
+    wto (i.val + 2) (wl s.g t.val (s.cpu d) (L.LD d)) ≤ H * (n - 2) + H + 1 := by
+  have hpl := pre_ld_len hn h hL hit d hd
+  have hfl : ∀ D : List Nat, i.val + 2 ∈ D → (pre (i.val + 2) D).length ≤ n - 2 →
+      wto (i.val + 2) (fl s.g t.val D) ≤ H * (n - 2) + H - 2 := by
+    intro D hD hlen
+    rw [wto_fl _ _ _ D hD]
+    have := fl_sum_le s.g t.val (pre (i.val + 2) D)
+    have := full_le s.g t.val (i.val + 2)
+    have := Nat.mul_le_mul_left H hlen
+    unfold H at *; omega
+  rcases wl_cases s.g t.val (s.cpu d) (L.LD d) with ⟨h1, h2, h0, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ |
+    ⟨_, _, _, _, e⟩ <;> rw [e] at hx ⊢
+  · have hD := ld_cons hL d ⟨h1, h2⟩ h0
+    have hp := part_le s.g t.val (s.cpu d) (dq (s.cpu d)) h1
+    simp only [wto]
+    split
+    · unfold H at *; omega
+    · rename_i hne
+      have hmem : i.val + 2 ∈ (L.LD d).tail := by
+        simp only [List.map_cons, List.mem_cons, mem_fl] at hx
+        exact hx.resolve_left (fun e => hne e.symm)
+      rw [wto_fl _ _ _ _ hmem]
+      have hpre : pre (i.val + 2) (L.LD d) = (s.cpu d).l "cur" :: pre (i.val + 2) (L.LD d).tail := by
+        conv => lhs; rw [hD]
+        simp only [pre, hne, ite_false]
+      rw [hpre] at hpl
+      simp only [List.length_cons] at hpl
+      have := fl_sum_le s.g t.val (pre (i.val + 2) (L.LD d).tail)
+      have := full_le s.g t.val (i.val + 2)
+      have := Nat.mul_le_mul_left H hpl
+      unfold H at *; rw [Nat.mul_succ] at *; omega
+  · simp only [wto]; split
+    · omega
+    · rename_i hne
+      simp only [List.map_cons, List.mem_cons, mem_fl] at hx
+      have := hfl _ (hx.resolve_left (fun e => hne e.symm)) hpl
+      unfold H at *; omega
+  · simp only [wto, show ¬ (0 = i.val + 2) from by omega, ite_false]
+    simp only [List.map_cons, List.mem_cons, mem_fl] at hx
+    have := hfl _ (hx.resolve_left (by omega)) hpl
+    unfold H at *; omega
+  · simp only [wto, show ¬ (0 = i.val + 2) from by omega, ite_false]
+    simp only [List.map_cons, List.mem_cons, mem_fl] at hx
+    have := hfl _ (hx.resolve_left (by omega)) hpl
+    unfold H at *; omega
+  · simp at hx
+
+/-- A walk that does not hold `r`, to the loop's exit. -/
+theorem walkAll_le {i t : Fin n} (hit : i ≠ t) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t)
+    (hr : i.val + 2 ∈ L.LH t.val) :
+    walkAll (s.cpu d) (wl s.g t.val (s.cpu d) (L.LD d)) ≤ H * (n - 2) + 4 := by
+  have hnr := lh_ld hn h hL t d hd hr
+  have hlen := ld_len hn h hL hit d hd hnr
+  unfold walkAll; split
+  · omega
+  rcases wl_cases s.g t.val (s.cpu d) (L.LD d) with ⟨h1, h2, h0, e⟩ | ⟨h45, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ |
+    ⟨_, _, _, _, e⟩ <;> rw [e] <;> simp only [sumC_cons, sumC_fl, sumC_nil]
+  · have hD := ld_cons hL d ⟨h1, h2⟩ h0
+    have hp := part_le s.g t.val (s.cpu d) (dq (s.cpu d)) h1
+    rw [hD] at hlen; simp only [List.length_cons] at hlen
+    have := fl_sum_le s.g t.val (L.LD d).tail
+    have := Nat.mul_le_mul_left H hlen
+    unfold H at *; rw [Nat.mul_succ] at *; omega
+  · obtain ⟨hoff, j, ej, hjt⟩ := ack45 hn h hL t d hd h45
+    have hcd : (s.cpu d).l "cur" ∉ L.LD d := fun hx => hoff (ld_on hn h hL t d hd hx)
+    have hcr : (s.cpu d).l "cur" ≠ i.val + 2 := fun e => hoff (by rw [e]; exact Or.inl hr)
+    have hl2 : ((s.cpu d).l "cur" :: L.LD d).length ≤ n - 2 := by
+      refine card_others hit (List.nodup_cons.2 ⟨hcd, hL.nodD d⟩) fun x hx => ?_
+      rcases List.mem_cons.1 hx with ex | hx
+      · exact ⟨j, by rw [ex, ej], hjt, fun e' => hcr (by rw [ej, e'])⟩
+      · obtain ⟨j', e', hj't⟩ := ld_mem hn h hL t d hd hx
+        exact ⟨j', e', hj't, fun e'' => hnr (by rw [← e'', ← e']; exact hx)⟩
+    simp only [List.length_cons] at hl2
+    have := fl_sum_le s.g t.val (L.LD d)
+    have := Nat.mul_le_mul_left H hl2
+    unfold H at *; rw [Nat.mul_succ] at *; omega
+  all_goals
+    have := fl_sum_le s.g t.val (L.LD d)
+    have := Nat.mul_le_mul_left H hlen
+    unfold H at *; omega
+
+/-- The front, while `r` is on the mailbox. -/
+theorem frontT_le (IPI : Nat) (m : Sent n) {i t : Fin n} (hit : i ≠ t) (hr : i.val + 2 ∈ L.LH t.val) :
+    frontT IPI s m L t ≤ H * (n - 2) + 4 + (IPI + ARRIVE_MAX) := by
+  have h1 := walkAll_le hn h hL hit (stub t) (Or.inr rfl) hr
+  have h2 := walkAll_le hn h hL hit (thr t) (Or.inl rfl) hr
+  unfold frontT
+  repeat' split
+  all_goals first
+    | omega
+    | (have := front_le IPI 0 0; unfold wS at *; omega)
+    | (have := front_le IPI (s.cpu (thr t)).pc ((m t).getD 0); unfold wT at *; omega)
+    | (have := front_le IPI (s.cpu (thr t)).pc ((m t).getD 0); omega)
+
+/-- **A target's part is at most `WAIT`.** -/
+theorem W_le (IPI : Nat) (m : Sent n) {i t : Fin n} (ho : Owes s L i t) :
+    W IPI s m L i t ≤ WAIT IPI n := by
+  have hit := owes_ne hn h hL ho
+  unfold W WAIT
+  split
+  · have := wto_le hn h hL hit (thr t) (Or.inl rfl) (by assumption)
+    unfold wT at *; unfold H at *; omega
+  split
+  · have := wto_le hn h hL hit (stub t) (Or.inr rfl) (by assumption)
+    unfold wS at *; unfold H at *; omega
+  have hr : i.val + 2 ∈ L.LH t.val := by
+    rcases ho with h1 | h1 | h1
+    · contradiction
+    · contradiction
+    · exact h1
+  have hf := frontT_le hn h hL IPI m hit hr
+  have hp := pre_lh_len hn h hL hit
+  have := fl_sum_le s.g t.val (pre (i.val + 2) (L.LH t.val))
+  have := Nat.mul_le_mul_left H hp
+  unfold ARRIVE_MAX PW ARRIVE OWN at *; unfold H at *; omega
+
+end Bound
+
 end Concurrency.XCall2
