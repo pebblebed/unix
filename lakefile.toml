@@ -498,6 +498,7 @@ roots = [
   "files.path_gen",
   "files.path_run",
   "files.pipe",
+  "files.pipe_lock",
   "files.rw",
   "files.rw_gen",
   "files.vcount",

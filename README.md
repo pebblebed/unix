@@ -998,6 +998,10 @@ Map of the source tree:
                          pipe_sim.py runs it and checks what is to be
                          proved: the bytes in order, no lost wakeup,
                          no pipe touched after its free
+      pipe_lock.lean     the first layer of its invariant, proved:
+                         two CPUs in sections of one pipe's lock are
+                         one CPU (335 of the 366 instructions by one
+                         table over the program's text)
    network/
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer

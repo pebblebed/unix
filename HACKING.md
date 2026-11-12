@@ -1518,6 +1518,20 @@ Lean
   the old proof established inside a case (the donated turnstile's
   head is 0) are read off the next state's invariant instead of
   proved again.
+- Most instructions of a large program keep a per-pc invariant for a
+  reason in the program's text: every role the next pc has, this pc
+  has, and the instruction leaves the role's locals and words alone
+  (or is the assignment that makes the role true). Write that as a
+  Bool of one instruction and its successors, prove one lemma that a
+  checked instruction keeps the invariant (from `exec_keeps`,
+  `exec_g_frame` and `exec_pc_mem`, model/Wait.lean), and let
+  `decide +kernel` run the check over the program; give only the
+  instructions that fail it a case each. files/pipe_lock.lean keeps a
+  lock's invariant over 366 instructions so, 335 by the table, in ten
+  seconds and no pc window. A `while (true)`'s test has one
+  successor, not `nextPcs`' two (`succs`); a pc after an early return
+  is dead and the invariant must say no CPU is there (`deadPc`), or
+  its step into live code is unprovable.
 - That a property fails is a theorem too, and cheap: a schedule that
   returns to the facts it started from. State the facts as a
   structure (`Cyc`), the schedule as a list, and let one `simp` with

@@ -658,7 +658,16 @@ free, and a sleeper whose condition is true having a wake on its
 way. Found reading the C: its close freed the pipe under another
 closer's wake, a use after free between two CPUs each closing one
 end; mended in pipe.c by a pin, and the simulator without the pin
-finds it. Owed, all of it: the invariant and its step theorem, the
+finds it. The invariant's first layer is in (2026-11-12,
+files/pipe_lock.lean, `pipe_mutex`: two CPUs inside sections of one
+pipe's lock are one CPU, the holder's `l` its pipe and the owner word
+its thread; 335 of the 366 instructions kept by one lemma and a
+`decide` over the program's text, `edgeOK`, the 31 that exchange an
+owner word or test the result a case each), and the simulator checks
+the second by pc before it is stated (stakes in a pipe, the counts of
+ends and pins, no word touched without a stake). Owed: the rest of
+the invariant and its step theorem (stakes and counts; the ring and
+the ghost history; the wake owed to a sleeper), the
 theorems, the emission with pipe_alloc.c and pipe_prims.h trusted,
 the x86-TSO form, a bound on the section, cases for the reference
 kernel. The program waits for room for a whole write of at most
