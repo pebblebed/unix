@@ -280,9 +280,11 @@ uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
     default:
         r = ERR(ENOTTY);
     }
-    bool wake = (req == TCSETS || req == TCSETSW || req == TCSETSF) && t->len > 0;
+    bool wake = req == TCSETS || req == TCSETSW || req == TCSETSF;
     adaptive_release(&t->lock);
     if (wake)
-        wake_readers(t);                             /* a mode change may make a waiting read possible */
+        wake_readers(t);                             /* new settings may make a waiting read possible, with
+                                                      * nothing queued too: VMIN and VTIME set to 0
+                                                      * (devices/tty/ldisc_ready.lean, mode_wakes) */
     return r;
 }

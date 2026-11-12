@@ -4,7 +4,10 @@
 # under the terminal's lock on n CPUs, ldisc_real.lean, with the
 # lock's real bodies, and ldisc_tso.lean, under x86-TSO, are proof
 # only: the last imports the others and is named in the lake build
-# line. tty.c, the lock, the sleep
+# line, with ldisc_wait.lean, no lost wakeup around the discipline
+# (it imports ldisc_ready.lean, when a read becomes possible, on the
+# specification; ldisc_wait_sim.lean is its simulator, run by hand).
+# tty.c, the lock, the sleep
 # and the ioctls around it, is trusted C built by the root Makefile's
 # pattern rule. ldisc_sim.lean is the simulator, run by hand.
 ROOT := ../..
@@ -17,10 +20,10 @@ MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean
 all: ldisc.o
 
 $(GEN): ldisc.lean ldisc_ring.lean ldisc_input.lean ldisc_take.lean ldisc_lock.lean ldisc_real.lean \
-        ldisc_tso.lean ldisc_gen.lean \
+        ldisc_tso.lean ldisc_ready.lean ldisc_wait.lean ldisc_gen.lean \
         $(MODEL) $(ROOT)/model/Refine.lean $(ROOT)/model/DRF.lean \
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
-	cd $(ROOT) && $(LAKE) build ldisc_gen devices.tty.ldisc_tso
+	cd $(ROOT) && $(LAKE) build ldisc_gen devices.tty.ldisc_tso devices.tty.ldisc_wait
 
 ldisc.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

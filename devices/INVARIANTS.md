@@ -94,13 +94,28 @@ the lock). The interrupt thread and the readers are the lock's
 takers; no stub touches a terminal. The foreground group and the
 session words are proc_lock's, read by the discipline as one word.
 
-No lost wakeup. A reader that finds nothing to take reads the
-terminal's sequence word under the tty lock, drops it, and sleeps
-comparing the word under the sleep queue's lock; input that makes a
-read possible counts the word up under the sleep queue's lock and
-wakes the channel, after the tty lock is released. So input between
-a reader's test and its sleep is seen (the pipe's argument,
-files/pipe.c; the sleep queue's theorem is the proof backlog's).
+No lost wakeup (proved over the sleep queue's specification:
+devices/tty/ldisc_wait.lean, `no_lost_wakeup`). A reader that finds
+nothing to take reads the terminal's sequence word under the tty
+lock, drops it, and sleeps comparing the word under the sleep queue's
+lock; a byte that makes a read possible, and every change of
+settings, counts the word up under the sleep queue's lock and wakes
+the channel, after the tty lock is released. In every state with no
+CPU inside the discipline, a reader that was not answered, from its
+reading of the word to the end of its wait, while the terminal holds
+what a read of its size is answered with (`Spec.ready`: a line or an
+end of file; VMIN bytes, or the count asked if fewer), finds the word
+no longer the one it read, or a wake is on its way: a CPU between the
+end of a section that reported a wake and its count of the word. The
+discipline's half is devices/tty/ldisc_ready.lean: only an operation
+that reports a wake makes a read possible (`input_keeps`,
+`take_keeps`, `flush_keeps`, `take_unready`), new settings always
+may (`mode_wakes`), and what poll reports readable a read takes
+(`readable_ready`). Assumed: the sleep queue's wait returns once the
+word differs from the value given, and the count is one step with
+the wake (concurrency/INVARIANTS.md, "Sleep queue"; its proof over
+scheduler/sleepq.lean is owed there); that tty.c is the program
+proved; VTIME's part, below.
 
 The discipline is its specification (proved: devices/tty/
 ldisc_input.lean, `input_tr`; ldisc_take.lean, `take_tr`, `flush_tr`,
@@ -161,7 +176,9 @@ gone.
 Settings take effect at once. TCSETS and its forms replace the
 termios under the lock; leaving canonical mode makes every queued
 byte readable as raw bytes, entering it makes the queued bytes one
-line being edited; a waiting reader is woken to re-examine.
+line being edited; a waiting reader is woken to re-examine, whether
+or not anything is queued (new VMIN and VTIME can answer a read with
+nothing: devices/tty/ldisc_ready.lean, `mode_wakes`).
 
 Signals. With ISIG, the interrupt, quit and suspend characters flush
 the input (unless NOFLSH) and send SIGINT, SIGQUIT or SIGTSTP to the
@@ -177,8 +194,10 @@ multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
 Owed: orphaned process groups (a stop signal to one should be
-refused with EIO); the reader's
-wait and the wake as a program over scheduler/sleepq.lean's theorems
-(Serialisation and No lost wakeup above are still tty.c's, trusted);
-the signals' sending and the job-control checks against proc's
-interface; VTIME's timer over the callout.
+refused with EIO); tty.c's own functions emitted (that it takes the
+lock, reads the word and waits as the programs proved do is still
+its text, trusted); the signals' sending and the job-control checks
+against proc's interface; VTIME's timer: `vtime_left` is trusted and
+the wait's timeout is the callout's (time/callout_thm.lean: `fn_due`,
+not early; `cancel_sync`, none outlives its wait; that a due timer
+fires within a bound is owed in time/).

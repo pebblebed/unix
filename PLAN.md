@@ -575,7 +575,11 @@ day by a second session, still row F3b: each function's own
 post-state through the interleaving and "the run alone is what
 happens" as one theorem, `section_spec`; the same of the program with
 the lock's real bodies, devices/tty/ldisc_real.lean; and under
-x86-TSO, devices/tty/ldisc_tso.lean; next the wait and the wake, the
+x86-TSO, devices/tty/ldisc_tso.lean; and no lost wakeup, the
+reader's wait and the wake around the discipline, over the sleep
+queue's specification to a client stated by name:
+devices/tty/ldisc_wait.lean, with ldisc_ready.lean, which found that
+TCSETS on an empty queue woke nobody; mended in tty.c; next the
 interrupt side, the signals, then tty.c's own functions emitted); K1, the slab and
 the thread cache emitted, every dynamically allocated kernel object
 coming through them (memory_management/slab_alloc/slab*,
@@ -4478,10 +4482,40 @@ is SC-reachable from an earlier one is DRF.lean's induction and not
 its statement). For new settings `SectPost` says the state is
 `Spec.mode`'s between the settings that were and whatever the
 twenty-one words now hold, not that they hold the caller's (the
-copy is tty.c's). Owed, in order:
-(3) the reader's wait and the wake (tty.c's sequence word and
-sleepq_wait) as a program over scheduler/sleepq.lean's theorems: no
-lost wakeup, a reader woken when `Spec.readable`; (4) the interrupt
+copy is tty.c's). No lost wakeup, in (2026-11-12): on the
+specification first, devices/tty/ldisc_ready.lean: `Spec.ready t s
+n`, a read of n is answered now; a byte that reports no wake, another
+reader's read and a flush each leave a read that was not ready not
+ready (`input_keeps`, `take_keeps`, `flush_keeps`), a read that was
+not answered is not ready in the state it leaves (`take_unready`),
+and what poll calls readable any read takes (`readable_ready`). For
+new settings no such statement holds, and the attempt found a bug:
+`mode_wakes`, raw with VMIN 1 and nothing queued, a read waiting,
+VMIN set to 0, the read now answers 0; tty.c woke readers after
+TCSETS only when the queue was not empty, so that reader slept until
+the next byte. The reference kernel wakes on every change of
+settings and so does tty.c now. Then the protocol,
+devices/tty/ldisc_wait.lean: ldisc_lock.lean's program with what
+tty.c does after the call (the read's result and the sequence word
+read under the lock, the release, then the wait on the word or its
+count); `no_lost_wakeup`: with no CPU inside the discipline, a reader
+that was not answered, from its reading of the word to the end of its
+wait, while the terminal holds what a read of its size is answered
+with, finds the word moved or has a wake on its way (a CPU between
+the end of a section that reported one and its count);
+`no_lost_wakeup_held`, the same of the state a holder's run ends in.
+The sleep queue is its specification to a client, ASSUMED and stated
+there by name: the wait returns once the word differs from the value
+given, or earlier for any reason; the wake is the word's count in
+one step with the waking. That scheduler/sleepq.lean's program
+refines that is owed in scheduler/, for the pipe and the poll queue
+as much as for the terminal. The simulator is ldisc_wait_sim.lean
+(sleeps and wakes counted, the statement checked). VTIME is the
+wait's own timeout, the specification's "earlier for any reason":
+what it rests on in time/callout_thm.lean is `fn_due` (not early) and
+`cancel_sync` (none outlives its wait); that a due timer fires is
+time/'s owed bound on lateness, and tty.c's `vtime_left` is trusted.
+Owed, in order: (4) the interrupt
 side, the serial and keyboard threads as the lock's other takers;
 (5) VTIME's timer as an assumption on the callout stated by name,
 and the signals and job-control checks against proc's interface

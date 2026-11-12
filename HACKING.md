@@ -185,8 +185,9 @@ What builds what
       devices/tty/Makefile      proves ldisc.lean (with ldisc_ring,
                                 ldisc_input and ldisc_take, and the
                                 proof-only ldisc_lock, ldisc_real and
-                                ldisc_tso, the last named in its
-                                lake build line),
+                                ldisc_tso, and ldisc_ready and
+                                ldisc_wait, no lost wakeup, the two
+                                ends named in its lake build line),
                                 emits+checks ldisc.c; tty.c is trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
@@ -416,7 +417,8 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        model/Seq.lean: a `simp` per
                                        loop-free branch, no pc)
     devices/tty/ldisc_lock,
-      ldisc_real, ldisc_tso      <10 each (checks of the program's text
+      ldisc_real, ldisc_tso,
+      ldisc_ready, ldisc_wait    <10 each (checks of the program's text
                                        by decide +kernel: the region
                                        closed, the refinement's simOK
                                        over 446 instructions, the TSO

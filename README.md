@@ -1014,7 +1014,12 @@ Map of the source tree:
                          holder's run undisturbed, bounded and its
                          function's specification; ldisc_real.lean
                          the same with the lock's real bodies, and
-                         ldisc_tso.lean under x86-TSO
+                         ldisc_tso.lean under x86-TSO;
+                         ldisc_ready.lean when a read becomes
+                         possible, and ldisc_wait.lean no lost
+                         wakeup: the reader's wait and the wake
+                         around the discipline (ldisc_wait_sim.lean
+                         its simulator)
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
          tty.c           trusted: the lock around the discipline, the

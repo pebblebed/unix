@@ -317,5 +317,46 @@ theorem follows {n : Nat} {I : Sys n → Prop} {k : Fin n}
           rw [step_other t v hjk]; exact hfi
     · exact Or.inr ⟨u, hsu, hut.next j v, hu, hau⟩
 
+/-! ## A region as the program's first instructions -/
+
+/-- A step of the program cut short is a step of the program. -/
+theorem fstep_take {N : Nat} {g : Store} {c : Cpu} {r : Store × Cpu}
+    (h : fstep B (prog.take N) g c = some r) : fstep B prog g c = some r := by
+  unfold fstep at h ⊢
+  cases hi' : (prog.take N)[c.pc]? with
+  | none => simp [hi'] at h
+  | some ins =>
+    have : prog[c.pc]? = some ins := by
+      rw [List.getElem?_take] at hi'
+      split at hi'
+      · exact hi'
+      · cases hi'
+    simpa [hi', this] using h
+
+/-- Past its end the program cut short does not step: a region that
+is the first `N` instructions has its exit there, whatever the whole
+program holds at `N`. -/
+theorem fstep_cut {N : Nat} (g : Store) (c : Cpu) (hp : c.pc = N) :
+    fstep B (prog.take N) g c = none := by
+  unfold fstep
+  rw [List.getElem?_eq_none (by rw [List.length_take]; omega)]
+
+/-- A run in the region leaves the locals `K` as they were. -/
+theorem frun_keep (hc : closed prog D K inS hi = true)
+    (hexit : ∀ g c, c.pc = hi → fstep B prog g c = none) :
+    ∀ {m : Nat} {g : Store} {c : Cpu} {r : Store × Cpu},
+      (inS c.pc = true ∨ c.pc = hi) → frun B prog m g c = some r →
+      ∀ x, K x = true → r.2.l x = c.l x
+  | 0, g, c, r, _, h => by
+    simp only [frun, Option.some.injEq] at h
+    subst h; intro _ _; rfl
+  | m + 1, g, c, r, hp, h => by
+    obtain ⟨r1, hs, hr⟩ := frun_succ h
+    rcases hp with hp | hp
+    · intro x hx
+      have h1 := fstep_reg hc hp hs
+      rw [frun_keep hc hexit h1.1 hr x hx, h1.2.1 x hx]
+    · rw [hexit g c hp] at hs; cases hs
+
 end Seq
 end Model
