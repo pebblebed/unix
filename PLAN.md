@@ -1686,7 +1686,7 @@ store the cell 1. They replace the test program's two inline stores
 of 1. Statement: a slot is written only while its cell is clear and
 the lock is held. Imitate `actionS` and its `action_put`. Check: as
 G1, and proc/sigtake_sim.py's counts still balance.
-G3 (smaller model, beside G2): the fault's signal. Body
+G3 (smaller model, beside G2): the fault's signal. (taken, 2026-11-12) Body
 `sig_fault_action(t, p, sig, out)` for proc_fault_signal (proc/
 signal.c): load the handler and the mask's cell; handled when the
 handler is neither SIG_DFL nor SIG_IGN and the signal is not
