@@ -37,6 +37,12 @@
 #              windows on it; what a reader, a writer and the maker
 #              have loaded and copied, by pc; a write of at most
 #              PIPE_BUF the whole of its call.
+#   wake by pc stage three: a sleeper whose sequence word is still what
+#              it read has its condition false or a CPU owes its
+#              channel a wake (it is between the store that made the
+#              condition true and its count of the sequence); what a
+#              read, a write and a poll decide on is the pipe's word
+#              under the lock.
 #   counted    the runs did the things: bytes moved, readers and writers
 #              slept and were woken, pipes were freed, ends hung up.
 #
@@ -420,6 +426,62 @@ def check_ring_pc(m):
         if pc == 198: assert m.gw('wtot', p) == l('gt') + l('k')
 
 
+
+# ---- stage three: the wake by pc. A sleeper on a channel whose
+# sequence word is still what it read has its condition false, or some
+# CPU owes that channel a wake: it has stored what made the condition
+# true and has not yet counted the sequence up. And what a reader, a
+# writer and a poll decide on is the pipe's word, read under the lock.
+def owe_r(c, p):
+    """Owes rseq of p a wake: a writer from its store of len, the closer
+    of a write end from its store of the count (unless it is to free)."""
+    pc = c['pc']
+    return L(c, 'p') == p and (197 <= pc <= 200 or 282 <= pc <= 286 or pc == 289 or
+                               (pc in (290, 291) and L(c, 'last') == 0) or pc in (292, 295))
+
+
+def owe_w(c, p):
+    pc = c['pc']
+    return L(c, 'p') == p and (81 <= pc <= 83 or pc == 222 or 225 <= pc <= 229 or pc == 232 or
+                               (pc in (233, 234) and L(c, 'last') == 0) or pc in (235, 236))
+
+
+def check_wake_pc(m):
+    g = m.g
+    for c in m.cpus:
+        pc = c['pc']; p = L(c, 'p'); l = lambda x: L(c, x)
+        ln, wr, rd = m.gw('len', p), m.gw('writers', p), m.gw('readers', p)
+        # a reader with nothing to read
+        if pc in (87, 88, 89, 93, 94, 98, 99): assert ln == 0, ('e len', pc)
+        if pc in (88, 89, 93, 94, 98, 99): assert l('wr') == wr, ('e wr', pc)
+        if pc == 89: assert l('wr') == 0
+        if pc in (93, 94, 98, 99): assert l('wr') != 0
+        if 99 <= pc <= 108:
+            assert l('sq') <= m.gw('rseq', p), ('sq ahead', pc)
+            if m.gw('rseq', p) == l('sq'):
+                assert (ln == 0 and wr != 0) or any(owe_r(o, p) for o in m.cpus), \
+                    ('reader asleep, condition true, no wake owed', pc, p)
+        # a writer
+        hw = 149 <= pc <= 157 or 164 <= pc <= 165 or 183 <= pc <= 199     # the lock held
+        if 139 <= pc <= 140 or hw: assert l('rd') == rd, ('f rd', pc)
+        if pc == 140: assert l('rd') == 0
+        if hw: assert l('rd') != 0
+        if pc in (156, 157, 164, 165):
+            assert l('ln') == ln and l('room') == S - l('ln') and l('room') < l('need'), ('f room', pc)
+        if 165 <= pc <= 174:
+            assert l('sq') <= m.gw('wseq', p), ('sq ahead', pc)
+            if m.gw('wseq', p) == l('sq'):
+                assert (S - ln < l('need') and rd != 0) or any(owe_w(o, p) for o in m.cpus), \
+                    ('writer asleep, condition true, no wake owed', pc, p)
+        # the polls
+        if 332 <= pc <= 333: assert l('ln') == ln
+        if pc == 333: assert l('wr') == wr
+        if pc == 341: assert l('ev') == (1 if l('ln') != 0 else 0) + (16 if l('wr') == 0 else 0)
+        if 355 <= pc <= 356: assert l('ln') == ln
+        if pc == 356: assert l('rd') == rd
+        if pc == 364: assert l('ev') == (4 if l('ln') < S else 0) + (8 if l('rd') == 0 else 0)
+
+
 def T_step(prog, g, c, val):
     """model/Sem.lean's step: TSO's with an empty buffer, flushed at once."""
     buf = []
@@ -443,7 +505,7 @@ def run(prog, rng, n, steps, weights):
         m.step(k)
         m.check()
         if prog is PROG0:
-            check_pc(m); check_ring_pc(m)
+            check_pc(m); check_ring_pc(m); check_wake_pc(m)
     return m
 
 
