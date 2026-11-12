@@ -1999,13 +1999,17 @@ running thread) writes a nonzero `on`; with it `hon` is `onClr` at pc
 91 and T.7 calls `step_91` with it. turnstile2_sim.py's 40 runs keep
 the clause in every state at 70 to 91 (checked by a wrapper, not yet
 in the simulator's `check_inv`).
-T.2 (taken, 2026-11-12), the prologue, pcs 0 to 2. Files:
+T.2 (done, 2026-11-12, bdef882), the prologue, pcs 0 to 2. Files:
 turnstile2_w1.lean. They
 write `current`, `state` and `ts` of the CPU's own thread, and the
 thread becomes live at pc 3. Needs: a frame like `Inv.frameS` for
 one thread's `ts` (GSameL less `ts`; what `carry`, `ownInj`,
 `ownLiveT` and `ownDead` ask is asked of the step). Imitate:
 `ListsOK.congrS` and how `ListsOK.congr` is its instance.
+Landed: `step_0`, `step_1`, `step_2` by one frame, `Inv.prologue`.
+`ListsOK.congrT` is `congrS` with `ts` and liveness let go, the
+clauses that read them asked of the step; `ListsOK.prologue` is its
+instance. No clause added; the sim's 40 runs hold.
 T.3, the block's writes that change no list: 17 (`on`), 22 and 23
 (the donation: `lts`, `sobj`), 25 and 27 (the blocker's own links),
 33 (`tpri`), 35 (`cnt`), 37. Needs: for each word a frame "the store
