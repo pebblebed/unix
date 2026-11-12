@@ -339,6 +339,29 @@ The chunk is one array of bytes in the model and, for the record's
 four fields, four arrays indexed by the record's offset: that a
 field's bytes are the chunk's is the layout's, not a theorem.
 
+The mount table's readers (files/mtab.lean -> mtab.c; they were
+vfs.c's, trusted). mount_rooted_at(dir) and mount_covering(v) are
+what the walk asks of the table. Guarantees, of each as a function
+run from start to finish: rooted_tr, it ends with memory as it was
+and answers raOf, dir's mount when dir is that mount's root and NULL
+otherwise; covering_tr, over a table that is a list of records from
+`mounts` through next (Chain), it ends with memory as it was and
+answers cvOf, the first record that covers v or NULL. These are the
+walk theorem's `ra` and `cv`. boot_one (files/mtab_boot.lean): a
+table of one record that covers nothing, the root mount, with these
+two as `ra` and `cv`, is one of Boot for any caller's root; so for
+this kernel walk_arrives asks of the mount table only that it is
+that one. Relies on: the table is a list (vfs_mount, vfs.c, links a
+record at the head after mount_make has filled it, and nothing
+unlinks one); every vnode's mnt is a record of the table or NULL
+(the filesystem's, when it makes a vnode); the root's ".." is the
+root (initramfs.c's lookup). Owed: the two readers' bodies in the
+walk's program in place of its two choices (they are proved as
+statements, the walk's readers of the text as runs: one form for
+both would make Fair's half for the mount table a theorem of the
+program); the table as vfs_mount builds it (that after boot it is
+the one record: read in start.c and vfs.c).
+
 What a path names (files/naming.lean; no program is in it). Names is
 the reference kernel's rule, over the path's components, a tree and
 a mount table: "." stays; ".." stays at the caller's root, and at a

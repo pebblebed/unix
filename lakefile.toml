@@ -494,6 +494,9 @@ roots = [
   "files.mem",
   "files.mem_gen",
   "files.mem_tso",
+  "files.mtab",
+  "files.mtab_boot",
+  "files.mtab_gen",
   "files.naming",
   "files.pack",
   "files.pack_gen",
@@ -561,6 +564,11 @@ root = "files.path_gen"
 name = "pack_gen"
 srcDir = "."
 root = "files.pack_gen"
+
+[[lean_exe]]
+name = "mtab_gen"
+srcDir = "."
+root = "files.mtab_gen"
 
 [[lean_lib]]
 name = "devices"

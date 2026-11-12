@@ -4058,9 +4058,11 @@ path_prepend, path_root, path_out, each proved to end with every
 index inside its array; the two callers keep the loop over entries
 and over parents, with the references);
 then mount_covering and mount_rooted_at, which are the walk
-theorem's two choices `cv` and `ra` (emitted, Fair's half for the
-mount table is a theorem and Boot one of the table as vfs_mount
-builds it); then vfs_lookup and vfs_lookup_root, the references
+theorem's two choices `cv` and `ra` (in, 2026-11-12: files/mtab.lean
+-> mtab.c, each answers a function of the table, and
+files/mtab_boot.lean's boot_one, the table of one root mount is one
+of Boot; owed: their bodies in the walk's program in place of its
+two choices, and the table as vfs_mount builds it); then vfs_lookup and vfs_lookup_root, the references
 around the walk and its hypotheses; then the two lseeks' arithmetic;
 then calls.c, the calls that hand a kernel buffer's length to a copy
 first (getcwd, getdents64, readlink), the descriptor calls after.

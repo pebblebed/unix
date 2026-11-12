@@ -909,6 +909,13 @@ Map of the source tree:
                          pack_gen.lean prints pack.c; pack_prims.h
                          the record's layout and what vfs.c calls
       pack.c             generated
+      mtab.lean          the mount table's two readers the walk asks,
+                         mount_rooted_at and mount_covering: each
+                         answers a function of the table (raOf, cvOf);
+                         mtab_gen.lean prints mtab.c; mtab_boot.lean
+                         (proof-only) the table of one root mount is
+                         one of naming.lean's Boot (boot_one)
+      mtab.c             generated
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and
                          file_put, an open file's hold on its vnode

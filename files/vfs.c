@@ -38,6 +38,7 @@
 #include "files/rw_prims.h"
 #include "files/vnode_prims.h"
 #include "files/pack_prims.h"
+#include "files/mtab_prims.h"
 #include "syscall/syscall.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -50,7 +51,7 @@
 #include "lib/panic.h"
 
 static struct fs_type *fs_types;
-static struct mount *mounts;                         /* the root mount first */
+struct mount *mounts;                                /* the newest first, the root mount last; files/mtab.c reads it */
 static struct mount *root_mount;
 static uint64_t next_dev = 1;
 static const struct file_ops *cdevs[CDEV_MAJOR_MAX];
@@ -295,20 +296,9 @@ struct vnode *vfs_root(void)
     return mount_root_get(root_mount);
 }
 
-/* The mount whose root covers v, if any, and the mount v is the root
- * of (files/vnode_prims.h). */
-struct mount *mount_covering(struct vnode *v)
-{
-    for (struct mount *m = mounts; m != NULL; m = m->next)
-        if (m->covered == v)
-            return m;
-    return NULL;
-}
-
-struct mount *mount_rooted_at(struct vnode *dir)
-{
-    return dir->mnt != NULL && dir == dir->mnt->root ? dir->mnt : NULL;
-}
+/* The mount that covers v and the mount v is the root of are
+ * files/mtab.c's mount_covering and mount_rooted_at, generated from
+ * files/mtab.lean (files/vnode_prims.h). */
 
 /* --- Path resolution ------------------------------------------------ */
 

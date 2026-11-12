@@ -177,10 +177,12 @@ What builds what
                                 walk, walk_text, walk_j, walk_facts,
                                 walk_own, walk_inv, named in
                                 path_gen's lake build line),
-                                and pack.lean (pack_gen),
+                                and pack.lean (pack_gen), and
+                                mtab.lean (mtab_gen, with the
+                                proof-only mtab_boot),
                                 emits+checks rw.c, mem.c, fd.c,
-                                fscontext.c, vnode.c, path.c and
-                                pack.c;
+                                fscontext.c, vnode.c, path.c, pack.c
+                                and mtab.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
@@ -408,6 +410,7 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        scan by one loop lemma)
     files/naming               <1    (lists and relations; no program)
     files/pack                 <1    (four triples on statements)
+    files/mtab, mtab_boot      <1 each
     files/walk_own             ~3    (143 pcs, one small theorem each,
                                        and a dispatcher in windows of 25)
     files/walk_inv, walk_j,
