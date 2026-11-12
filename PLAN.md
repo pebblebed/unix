@@ -595,7 +595,21 @@ in, as for the FPU: the new program simulates whole2.lean's, its own
 instructions no step of it, the scheduler's facts read through that,
 and the lifetime invariant proved of the new program directly.
 whole2*.lean, loop.lean and thread_life.lean's statements are not
-edited); F1b, the vnode count's two shares as one
+edited. In, 2026-11-12: threads/life2.lean, the program (whole2's
+with the work at the head of the loop's body: a new thread's first
+act, the reaper's pass with thread_free's reset and the cache's push,
+thread_create's bookkeeping from thread_alloc, a waker that takes an
+enrolled thread by compare-and-swap, the floating-point code,
+thread_exit to its call of schedule; one copy of schedule; the
+loop's five choices made by the work, so an arrival is only of a
+record just made or a thread just taken) and `rel_reach`, its
+simulation onto whole2.lean's program; threads/life2_sim.py checks
+the lifetime theorem, the cache, the token and the floating-point
+clauses with the fork on executions, and three wrong programs fail.
+OWED, in this order: the lifetime invariant of this program with no
+discipline assumed; the cache's hands; the floating-point invariant
+with the first act and the reset, and the fork's theorem; x86-TSO);
+F1b, the vnode count's two shares as one
 theorem (in, 2026-11-11: files/vcount.lean, a composition of the two
 proofs that re-proves neither; the backlog has what is proved) and
 where the path walk arrives (files/; the reference kernel's

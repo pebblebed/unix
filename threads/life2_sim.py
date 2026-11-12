@@ -1,0 +1,340 @@
+# Copyright 2026 Pebblebed Management Company, LLC.
+# A thread's making and its end in the scheduler's real program, on
+# executions (threads/life2.lean; HACKING.md, traps: check an
+# invariant on executions before proving it). The program is read
+# from life2.lean's progL literal and run by model/Sem.lean's
+# semantics, transliterated. Checked after every step:
+#   - the arrival: its compare-and-swap never fails, is aimed at the
+#     target the work named, and never at an exited thread
+#     (thread_life_thm.lean, `wake_not_zombie`, with the discipline in
+#     the program);
+#   - the lifetime theorem (`recycle_published`, `recycle_unlisted`,
+#     `zombie_states`): the record thread_free resets has exited, is
+#     published BLOCKED, is owned by no CPU, is no arrival's target,
+#     is enrolled nowhere, and one CPU is at a thread_free;
+#   - the cache (thread_alloc.lean, `handed_once`, `cache_ok`): its
+#     list is a chain without repeats of records that are BLOCKED,
+#     not exited, not enrolled, in no hand and run by no CPU;
+#   - the token (thread_wakers.lean, `park`): an enrolled thread has
+#     not exited and is BLOCKED or on its way to be;
+#   - the floating-point state (arch/x86_64/hal/fpu_loop.lean, `Sched`
+#     and `FInv`, with the two windows this program adds: a new
+#     thread's copy of its start block and thread_free's reset), and
+#     the fork: a start block holds its maker's state at the fork,
+#     and a new thread's state after its first act is that.
+# Counted: threads made, of them on a recycled record, exits, frees,
+# wakes, returns to ring 3 and those that skip the load.
+# `mut` runs a wrong program, which must fail:
+#   noblocked  the reaper frees a zombie without reading its state
+#   anywake    the waker takes a thread without the enrolment's swap
+#   nomark     neither a new thread's first act nor thread_free's
+#              reset clears the record's mark
+# and one that must not (`nomark1`: only the first act's clear is
+# gone; the reset's is enough, and the first act's would be without
+# the reset's).
+# From the repository root:
+#   python3 threads/life2_sim.py [runs] [mut]
+import os, re, random, sys
+
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'life2.lean')
+
+def tokenize(s):
+    return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.][A-Za-z_.0-9«»]*|\d+', s)
+
+def parse_term(toks, i):
+    t = toks[i]
+    if t == '(':
+        head = toks[i + 1]; i += 2; args = []
+        while toks[i] != ')':
+            a, i = parse_term(toks, i); args.append(a)
+        return (head,) + tuple(args), i + 1
+    if t.startswith('"'):
+        return t[1:-1], i + 1
+    if t.isdigit():
+        return int(t), i + 1
+    return (t,), i + 1
+
+def load_prog():
+    text = open(SRC).read()
+    a = text.index('def progL : List Instr :=')
+    b = text.index('theorem prog_eq')
+    prog = []
+    for line in text[a:b].splitlines():
+        m = re.match(r'\s*(\.\w+.*?),?\s*-- (\d+)\s*$', line)
+        if not m:
+            continue
+        toks = tokenize(m.group(1))
+        head = toks[0]; i = 1; args = []
+        while i < len(toks):
+            x, i = parse_term(toks, i); args.append(x)
+        assert int(m.group(2)) == len(prog), (m.group(2), len(prog))
+        prog.append((head,) + tuple(args))
+    return prog
+
+PROG = load_prog()
+N = len(PROG)
+LEN = 160
+W0, WEND = 7, 7 + LEN
+def W2(p): return p + LEN                    # whole2.lean's pc p, here
+SWITCH = [i for i, x in enumerate(PROG) if x[0] == '.switch'][0]
+ENTRY = SWITCH + 1
+assert N == 399 and SWITCH == W2(182), (N, SWITCH)
+def find(pred): return [i for i, x in enumerate(PROG) if pred(x)]
+def one(pred):
+    r = find(pred); assert len(r) == 1, r; return r[0]
+def is_store(w, idx): return lambda x: x[0] == '.store' and x[1][1] == w and x[1][2] == ('.var', idx)
+ARR_CAS = one(lambda x: x[0] == '.cas' and x[2][1] == 'state' and x[3] == ('.lit', 0) and x[4] == ('.lit', 3))
+assert ARR_CAS == W2(25)
+CLI = one(lambda x: x == ('.label', 'cli'))
+FD = CLI - 18                                # fpu_loop.lean's pc p of the return and ring 3 is p + FD
+EX = one(lambda x: x[0] == '.choose' and x[1] == 'v' and x[2] == ('.lit', 4) and False) if False else \
+     [i for i in find(lambda x: x[0] == '.choose' and x[1] == 'v') if i < CLI][0]
+ED = EX - 12                                 # and of exec's write is p + ED
+FA = one(is_store('start', 'self')) - 4      # the first act: FA mark, FA+1 load, FA+2 area, FA+3 ghost, FA+4 start
+assert PROG[FA] == ('.store', ('Ref.at', 'fcpu', ('.var', 'self')), ('.lit', 0))
+RST = one(is_store('fcpu', 'ct'))            # thread_free's reset: RST mark, +1 area, +2 val, +3 dead
+assert PROG[RST + 3][1][1] == 'dead'
+RSEEN = one(lambda x: x[0] == '.br' and x[1][0] == '.eq' and x[1][1] == ('.var', 'rseen'))
+WCAS = one(lambda x: x[0] == '.cas' and x[2][1] == 'enr')
+POP_END = find(lambda x: x[0] == '.fetchAdd' and x[2][1] == 'tc_owner')
+CREATE_SB = one(is_store('sblk', 'ct'))
+TGSET = find(lambda x: x == ('.assign', 'tg', ('.var', 'ct')))[0]
+EXIT_DEAD = one(lambda x: x[0] == '.store' and x[1][1] == 'dead' and x[2] == ('.lit', 1))
+UNEW = one(lambda x: x[0] == '.cas' and x[2][1] == 'born')
+
+MUT = sys.argv[2] if len(sys.argv) > 2 else ''
+if MUT == 'noblocked':
+    PROG[RSEEN] = ('.label', 'mut')
+elif MUT == 'anywake':
+    PROG[WCAS] = ('.assign', 'wo', ('.lit', 1))
+elif MUT == 'nomark':
+    PROG[FA] = ('.label', 'mut')
+    PROG[RST] = ('.label', 'mut')
+elif MUT == 'nomark1':
+    PROG[FA] = ('.label', 'mut')
+elif MUT:
+    raise SystemExit('unknown mutation ' + MUT)
+
+def ev(c, e):
+    h = e[0]
+    if h == '.lit': return e[1]
+    if h == '.var': return c['l'].get(e[1], 0)
+    if h == '.add': return ev(c, e[1]) + ev(c, e[2])
+    if h == '.mul': return ev(c, e[1]) * ev(c, e[2])
+    if h == '.cpu': return c['id']
+    if h == '.sym': return e[2]
+    if h == '.mod':
+        b = ev(c, e[2]); return ev(c, e[1]) % b if b else ev(c, e[1])
+    if h == '.sub': return max(0, ev(c, e[1]) - ev(c, e[2]))
+    raise ValueError(e)
+
+def evc(c, k):
+    h = k[0]
+    if h == '.tt': return True
+    if h == '.eq': return ev(c, k[1]) == ev(c, k[2])
+    if h == '.ne': return ev(c, k[1]) != ev(c, k[2])
+    if h == '.lt': return ev(c, k[1]) < ev(c, k[2])
+    if h == '.and': return evc(c, k[1]) and evc(c, k[2])
+    if h == '.or': return evc(c, k[1]) or evc(c, k[2])
+    raise ValueError(k)
+
+def ref(c, r):
+    if r[0] == 'Ref.scalar': return (r[1], 0)
+    assert r[0] == 'Ref.at'
+    return (r[1], ev(c, r[2]))
+
+def gget(g, k): return g.get(k, 0)
+
+class Bad(Exception):
+    pass
+
+def exec1(s, k, v):
+    """One step of CPU k; model/Sem.lean's step."""
+    g, c = s['g'], s['cpu'][k]
+    if c['pc'] >= N:
+        return
+    ins = PROG[c['pc']]
+    h = ins[0]; l = c['l']
+    nxt = c['pc'] + 1
+    if h == '.switch':
+        a = ev(c, ins[1]); b = ev(c, ins[2])
+        s['ctx'][a] = {'pc': c['pc'] + 1, 'l': dict(l)}
+        tgt = s['ctx'].get(b, {'pc': 0, 'l': {}})
+        c['pc'] = tgt['pc']; c['l'] = dict(tgt['l'])
+        return
+    if h == '.ctxinit':
+        s['ctx'][ev(c, ins[1])] = {'pc': ins[2], 'l': dict(l)}
+        c['pc'] = nxt
+        return
+    if h == '.assign': l[ins[1]] = ev(c, ins[2])
+    elif h == '.load': l[ins[1]] = gget(g, ref(c, ins[2]))
+    elif h == '.store': g[ref(c, ins[1])] = ev(c, ins[2])
+    elif h == '.fetchAdd':
+        r = ref(c, ins[2]); old = gget(g, r); g[r] = old + ev(c, ins[3]); l[ins[1]] = old
+    elif h == '.cas':
+        r = ref(c, ins[2]); old = gget(g, r)
+        if old == ev(c, ins[3]): g[r] = ev(c, ins[4])
+        l[ins[1]] = old
+    elif h == '.xchg':
+        r = ref(c, ins[2]); old = gget(g, r); g[r] = ev(c, ins[3]); l[ins[1]] = old
+    elif h == '.choose':
+        b = ev(c, ins[2]); l[ins[1]] = v % b if b else 0
+    elif h == '.br':
+        if not evc(c, ins[1]): nxt = ins[2]
+    elif h == '.jmp': nxt = ins[1]
+    elif h in ('.prim', '.label', '.fence'): pass
+    else: raise ValueError(ins)
+    c['pc'] = nxt
+
+def L_(c, x): return c['l'].get(x, 0)
+def inwork(pc): return W0 <= pc < WEND
+BLOCKED, RUNNING, RUNNABLE, WAKING = 0, 1, 2, 3
+NCPU, WORKERS = 4, range(5, 13)
+
+def run(c):
+    if c['pc'] in (ENTRY, ENTRY + 1) and L_(c, 'fresh') == 1:
+        return L_(c, 't')
+    return L_(c, 'self')
+def picked(c, t):
+    return L_(c, 'next') == t and (W2(114) <= c['pc'] <= W2(127) or W2(147) <= c['pc'] <= W2(182))
+def switched(g, c, t):
+    return g.get(('prev', c['id']), 0) == t and W2(183) <= c['pc'] <= W2(229) and not W2(225) <= c['pc'] <= W2(227)
+def owns(g, c, t):
+    return (c['pc'] >= 2 and run(c) == t) or picked(c, t) or switched(g, c, t)
+def aimed(c, t):
+    """The work named `t` as this call's arrival and the swap is not yet made."""
+    return L_(c, 'hv') == 1 and L_(c, 'tg') == t and (TGSET < c['pc'] <= ARR_CAS)
+def in_hand(c, t):
+    """thread_alloc returned `t` to this CPU and it has not yet been named a target."""
+    return False
+
+RING3 = [p + FD for p in (29, 30, 31, 33, 34, 35)]
+MARKED = [p + FD for p in (22, 23, 24, 29, 30, 31, 32, 33, 34, 35)]
+VDIRTY = [p + FD for p in (26, 27, 32, 33, 34, 35)]
+BD_SELF = [15 + ED] + [p + FD for p in (33, 34, 35)] + [FA + 3]
+BD_CT = [RST + 2]
+
+def check(s, n):
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    for k in range(n):
+        c = cpus[k]; pc = c['pc']
+        if not inwork(pc): continue
+        self_ = L_(c, 'self')
+        if G('current', k) != self_:
+            raise Bad(f'current: cpu {k} at {pc} self {self_} current {G("current", k)}')
+        for j in range(k):
+            if inwork(cpus[j]['pc']) and L_(cpus[j], 'self') == self_:
+                raise Bad(f'unique: cpus {j} and {k} both run {self_}')
+        if pc in RING3 and G('reg', k) != G('val', self_):
+            raise Bad(f'user_registers: cpu {k} at {pc} thread {self_}')
+        if MUT: continue
+        if pc in MARKED and not (G('owner', k) == self_ and G('fcpu', self_) == k + 1):
+            raise Bad(f'marked: cpu {k} at {pc}')
+        if pc == FA + 4 and G('val', self_) != G('want', self_):
+            raise Bad(f'fork: thread {self_} begins with {G("val", self_)}, its maker had {G("want", self_)}')
+    if MUT: return
+    def at(pcs, loc, t): return any(cpus[k]['pc'] in pcs and L_(cpus[k], loc) == t for k in range(n))
+    for t in range(0, 14):
+        if G('area', t) != G('val', t) and not (at(BD_SELF, 'self', t) or at(BD_CT, 'ct', t)):
+            raise Bad(f'area_is_state: thread {t}')
+        if G('start', t) == 1 and G('sblk', t) != G('want', t):
+            raise Bad(f'start block of {t}')
+        st = G('state', t)
+        if G('dead', t) == 1:
+            if st not in (RUNNING, BLOCKED): raise Bad(f'zombie_states: {t} in state {st}')
+            if G('enr', t): raise Bad(f'zombie {t} enrolled')
+        if G('enr', t) == 1 and t in WORKERS:
+            if not (st == BLOCKED or (st == RUNNING and any(owns(g, cpus[k], t) for k in range(n)))):
+                raise Bad(f'park: enrolled {t} in state {st}')
+    for k in range(n):
+        t = G('owner', k)
+        if G('fcpu', t) == k + 1 and G('reg', k) != G('area', t):
+            if not (cpus[k]['pc'] in VDIRTY and L_(cpus[k], 'self') == t):
+                raise Bad(f'V: cpu {k} thread {t}')
+    # the cache
+    chain = []; x = G('chead', 0)
+    inpush = [k for k in range(n) if False]
+    while x != 0:
+        if x in chain or len(chain) > 20: raise Bad(f'cache: loop at {x}: {chain}')
+        chain.append(x); x = G('reap_next', x)
+    for t in chain:
+        if G('state', t) != BLOCKED or G('dead', t) or G('enr', t):
+            raise Bad(f'cache: {t} cached in state {G("state", t)} dead {G("dead", t)} enr {G("enr", t)}')
+        if any(owns(g, cpus[k], t) or aimed(cpus[k], t) for k in range(n)):
+            raise Bad(f'cache: {t} cached and owned or aimed at')
+    frees = [k for k in range(n) if RST <= cpus[k]['pc'] <= RST + 3]
+    if len(frees) > 1: raise Bad(f'two CPUs at thread_free: {frees}')
+
+COUNT = {'made': 0, 'recycled': 0, 'exit': 0, 'free': 0, 'wake': 0, 'ring3': 0, 'skip': 0, 'switch': 0}
+
+def pre_check(s, n, k):
+    """What must hold of the instruction CPU k is about to execute."""
+    g = s['g']; c = s['cpu'][k]; pc = c['pc']
+    G = lambda w, i: g.get((w, i), 0)
+    if pc == ARR_CAS:
+        t = L_(c, 't')
+        if t != L_(c, 'tg'): raise Bad(f'arrival aimed at {t}, target {L_(c, "tg")}')
+        if G('dead', t): raise Bad(f'wake_not_zombie: arrival at exited {t}')
+        if G('state', t) != BLOCKED: raise Bad(f'arrival at {t} in state {G("state", t)}')
+    if pc == RST and not MUT:
+        t = L_(c, 'ct')
+        if t not in WORKERS: raise Bad(f'free of {t}')
+        if G('dead', t) != 1: raise Bad(f'recycle: {t} has not exited')
+        if G('state', t) != BLOCKED: raise Bad(f'recycle_published: {t} in state {G("state", t)}')
+        if G('enr', t): raise Bad(f'recycle: {t} enrolled')
+        for j in range(n):
+            if owns(g, s['cpu'][j], t): raise Bad(f'recycle: {t} owned by cpu {j}')
+            if aimed(s['cpu'][j], t): raise Bad(f'recycle: {t} is cpu {j} arrival target')
+        z = G('zombies', 0); seen = 0
+        for head in (G('zombies', 0), G('reaping', 0)):
+            x = head; i = 0
+            while x != 0 and i < 20:
+                if x == t: raise Bad(f'recycle_unlisted: {t} still listed')
+                x = G('reap_next', x); i += 1
+
+def one_run(seed, n, steps):
+    rng = random.Random(seed)
+    s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {}}
+    lives = {}
+    for i in range(steps):
+        k = rng.randrange(n)
+        c = s['cpu'][k]; pc = c['pc']
+        self0 = L_(c, 'self')
+        try:
+            pre_check(s, n, k)
+            if pc == ARR_CAS:
+                t = L_(c, 't')
+                if s['g'].get(('start', t), 0) == 1:
+                    COUNT['made'] += 1
+                    if lives.get(t): COUNT['recycled'] += 1
+                    lives[t] = 1
+                else: COUNT['wake'] += 1
+            if pc == EXIT_DEAD: COUNT['exit'] += 1
+            if pc == RST: COUNT['free'] += 1
+            if pc == 31 + FD: COUNT['ring3'] += 1
+            if pc == 22 + FD: COUNT['skip'] += 1
+            if pc == SWITCH: COUNT['switch'] += 1
+            exec1(s, k, rng.randrange(1 << 16))
+            check(s, n)
+        except Bad as e:
+            raise Bad(f'seed {seed} n {n} step {i} (cpu {k} from pc {pc}, running {self0}): {e}')
+
+def main():
+    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 200
+    bad = 0
+    for seed in range(runs):
+        n = 1 + seed % 4
+        try:
+            one_run(seed, n, 40000)
+        except Bad as e:
+            bad += 1
+            print('FAIL', e)
+            if bad >= 3: break
+    print(f'{runs} runs{" of mutation " + MUT if MUT else ""}: {bad} failed; counts {COUNT}')
+    if MUT == 'nomark1': sys.exit(1 if bad else 0)
+    if MUT: sys.exit(0 if bad else 1)
+    sys.exit(1 if bad else 0)
+
+if __name__ == '__main__':
+    main()

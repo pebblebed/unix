@@ -401,6 +401,15 @@ Map of the source tree:
                          thread_life_gen.lean for thread_life.c;
                          thread_life_sim.py, the invariant on
                          executions
+      life2.lean         a thread's making and its end in the
+                         scheduler's real program (proof-only):
+                         scheduler/whole2.lean's loop with creation
+                         from the cache, the first act, the exit, the
+                         reaper's pass and a waker that takes what it
+                         wakes; rel_reach, the loop's theorems hold
+                         beneath it; the lifetime, cache, token and
+                         floating-point invariants of it are owed and
+                         checked on executions by life2_sim.py
       thread_wakers.lean the wakers' discipline (proof-only): a wake
                          token beside that program, enrolled, in one
                          waker's hand or the thread's own, and its
