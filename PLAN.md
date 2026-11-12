@@ -2412,7 +2412,7 @@ target, no step raised `W`, every awaited step lowered it, and only an
 awaited step ended a debt. Owed to C2.4d: that `Owes` and the
 simulator's `owed` (the `owe` word) agree in the wait, and that no step
 makes t owe r again.
-C2.4d, the call. Files: concurrency/xcall2_bound.lean,
+C2.4d, the call (taken, 2026-11-12). Files: concurrency/xcall2_bound.lean,
 concurrency/INVARIANTS.md ("Cross-calls"). Statement: `call_bounded`:
 on every schedule `arrive IPI` allows, issuer i's call (pc 3 to the
 return, pc 52) takes at most CALL(n) awaited steps; the ranking is the
