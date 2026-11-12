@@ -158,8 +158,9 @@ controlling terminal, stop and continue, SIGTTIN and SIGTTOU,
 syscall restart), user/t_job.c and a job-control shell session
 agreeing with the reference kernel. Item 16 is in (2026-11-09):
 poll's wait queue (event-driven, scheduler/pollwait.c), user/
-t_poll.c agreeing with the reference kernel; select and ppoll stay
-owed (the dispatcher cannot follow their doubly-indirect sigmask).
+t_poll.c agreeing with the reference kernel; select, pselect6 and
+ppoll are in (2026-11-12, row S2: the dispatcher reads pselect6's
+pair, checks the address in it and reads the set there).
 Item 17 is in (2026-11-09): the PS/2 keyboard on IRQ 1 feeds the
 console terminal, so the text-mode display is an interactive
 console. The descriptor table is emitted (2026-11-09, files/fd.lean
@@ -484,9 +485,17 @@ dispatcher's site through its body to the REP MOVSB;
 arch/x86_64/hal/sigframe.lean -> sigframe.c, the signal frame's
 placement and copy; user/t_fault.c, a bad pointer at each kind of
 site against the reference kernel; no trusted C calls a copy now,
-and the proof backlog has the count and what is still read; select,
-pselect6 and ppoll were not begun: they need sites in
-syscall/dispatch.lean, which this row does not edit unasked);
+and the proof backlog has the count and what is still read); S2,
+taken by the same session (in, 2026-11-12, one batch: select,
+pselect6 and ppoll in syscall/dispatch.lean, eighteen new sites
+appended so no pc moved, the dispatcher now 1023 instructions and
+seventy-six sites; writev's and readv's vector outside the user half
+is EFAULT and a count over the bound EINVAL, poll's likewise; the
+primitives in files/calls.c share poll's wait and its restart
+deadline; user/t_poll.c and t_fault.c have the new lines. The
+rebuild it costs every session: syscall.dispatch about three
+minutes here, with dispatch_copy, ucopy_sites and the two
+generators under half a minute more; nothing else imports it);
 and, taken by row M1 while its own steps wait on
 the run queue's change, the callouts emitted from Lean (time/callout*;
 proved of the model under sequential consistency, 2026-11-12: the
@@ -3250,12 +3259,18 @@ needs them.
       a byte waited for (a child writes after a pause, so the poll
       blocks and the event wakes it), a timeout that expires, a
       hang-up and an error on a closed end, POLLOUT, POLLNVAL and a
-      negative fd; 10 lines agree with the reference kernel. Owed:
-      select (pselect6) and ppoll. musl's select and pselect use
-      pselect6, whose sixth argument points to {sigmask, size}: the
-      sigmask is a pointer read only at run time, and the
-      dispatcher's static copies move a structure named before the
-      call, so they cannot follow it (syscall/ABI.md). A per-file
+      negative fd; 10 lines agree with the reference kernel.
+      select, pselect6 and ppoll are in (2026-11-12): pselect6's
+      sixth argument points to {sigmask, size}, a pointer read only
+      at run time, so the dispatcher reads the pair by its word
+      sites, checks the address so read like any other, and reads
+      the set there (syscall/dispatch.lean, "select, pselect6 and
+      ppoll"; the timeouts are read the same way and the time left
+      written back; the descriptor sets go through the scratch area,
+      kept between the sites in the thread's chunk buffer by
+      files/calls.c). user/t_poll.c has select, pselect and ppoll
+      over a pipe and a wait under a signal set that lets in a
+      blocked signal. A per-file
       wait list, which wakes only the interested poll rather than
       every one, is the wait queue's refinement.
   17  The keyboard and the display. IN (2026-11-09). The VGA
@@ -3895,7 +3910,8 @@ text gave. Read, not proved: the printer's seven mnemonics, that the
 trap is entry.S's and trap.c's, that the linker script gathers the
 section whole, and the wrappers' space install. The dispatcher's site theorems are carried through
 (2026-11-11, syscall/dispatch_copy.lean, proof-only, importing
-dispatch.lean): `sites` is a row for each of its fifty-eight sites
+dispatch.lean): `sites` is a row for each of its sites (fifty-eight
+then, seventy-six now)
 with the way its primitive copies and its range from the locals at
 the call; `copies_stay` (and `copies_stay_tso`): a CPU at a site
 holds that any copy inside the site's range, on the machine above,
@@ -3925,7 +3941,7 @@ copy, ending at the NUL). syscall/ucopy_sites.lean joins it to the
 dispatcher and to the machine: `prim_copy_in` and `prim_copy_out`
 (a site, its body at its copy with the site's arguments, the copy's
 run), `chunk_copy_in` and `chunk_copy_out` (through files/rw.lean's
-loop), and `rows_cover`, which accounts for each of the fifty-eight
+loop), and `rows_cover`, which accounts for each of the
 sites once. arch/x86_64/hal/sigframe.lean emits the signal frame's
 placement and copy (signal_frame_put), the one user address no
 system call names: for any 64-bit stack pointer no subtraction
@@ -3938,24 +3954,29 @@ uaccess_copy_out in the kernel (the boot exercise's six probes
 aside): twelve, none in trusted C; eleven emitted with a theorem
 on the range asked for (ucopy.c's ten, sigframe.c's one) and one
 emitted whose range is its caller's by its text (the sleep queue's
-read of a futex word). Of the dispatcher's fifty-eight sites:
-fifty-five are carried from the check to the copy through an
-emitted body, thirty-six of them called by the dispatcher's own
+read of a futex word). Of the dispatcher's seventy-six sites
+(fifty-eight until select, pselect6 and ppoll added eighteen,
+2026-11-12, each the dispatcher's own call of an emitted body):
+seventy-three are carried from the check to the copy through an
+emitted body, fifty-four of them called by the dispatcher's own
 text, five through the file layer's emitted loop, and fourteen
 behind one trusted line that hands the pointer on unchanged with a
 constant bound (vfs_path_in for ten, pack_str for two,
-clone_settid, copy_in_fpu, in hal/fpu_image.c); three have their pointer carried by
+clone_settid, copy_in_fpu, in hal/fpu_image.c); three have their
+pointer carried by
 trusted C to an emitted copy (sys_futex's word to the sleep queue,
 and the two kept pointers, stored in the thread and written at its
 exit). user/t_fault.c is the differential test: an unmapped
 address, a kernel address and a range across a page with no access
 at each kind of body, the futex word, and a handler whose frame
-cannot be written. Two cases it found are left out of the
-comparison and owed a look: writev with its vector in the kernel
-half is EINVAL here and EFAULT on the reference kernel (the
-dispatcher's check of the vector, syscall/dispatch.lean), and an
-execve argument with no NUL before a page with no access is EFAULT
-here while the reference kernel entered the image. Still read, not proved: those hand-ons
+cannot be written. Two cases it found: writev with its vector in
+the kernel half was EINVAL here and EFAULT on the reference kernel
+(mended 2026-11-12 in the dispatcher: the count's error and the
+vector's are told apart, in one instruction so no pc moved, and the
+line is compared again); and an execve argument with no NUL before a
+page with no access is EFAULT here while the reference kernel
+entered the image, which is left out of the comparison and owed a
+look. Still read, not proved: those hand-ons
 (syscall/INVARIANTS.md lists each), that a call's text passes `u`
 and `len`, the kernel buffers (syscall/ucopy_prims.h), and the
 stack pointer the frame is placed below. Owed: uaccess_fixup and

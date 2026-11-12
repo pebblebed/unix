@@ -161,6 +161,11 @@ void proc_start_init(const char *name);
  * have changed CPU. */
 void proc_return_to_user(struct trap_frame *f);
 
+/* Set the calling thread's signal mask for the length of a wait
+ * (ppoll, pselect6): its own is back at the return to ring 3
+ * (proc/signal.c). */
+void signal_wait_mask(uint64_t mask);
+
 /* A fault in ring 3 by the current thread, as signal sig with the
  * faulting address, error code and vector: true when the group
  * handles sig and the thread does not block it, with f rewritten to

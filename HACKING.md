@@ -364,7 +364,7 @@ ones (a full rebuild on 2026-11-01, seconds):
     memory_management/.../share  <10  (51 instructions; a count
                                        equation over the CPUs and the
                                        box, lend's shape)
-    syscall/dispatch            ~90  (765 instructions, 58 sites, 24
+    syscall/dispatch           ~170  (1023 instructions, 76 sites, 32
                                        pc windows)
     syscall/dispatch_copy,
       arch/x86_64/hal/uaccess,

@@ -19,8 +19,8 @@ proves each asks only for copies inside the range its arguments name
 ## The table
 
 `rows` pairs a site of the dispatcher with the copy call of the body
-its primitive runs (a pc of ucopy.lean's program): fifty of the
-dispatcher's fifty-eight sites. `chunkRows` has five more, the ranges
+its primitive runs (a pc of ucopy.lean's program): sixty-eight of
+the dispatcher's seventy-six sites. `chunkRows` has five more, the ranges
 handed to the file layer, whose chunk loop (files/rw.lean) calls a
 chunk copy of ucopy.lean for each chunk. `rows_cover`: every site of
 the dispatcher is in one of the two or is one of three named in
@@ -141,7 +141,25 @@ def rows : List (Nat × Nat) := [
   (Dispatch.sitePipeOut, Ucopy.siteScratchOut),
   (Dispatch.sitePollIn, Ucopy.siteScratchIn),
   (Dispatch.sitePollOut, Ucopy.siteScratchOut),
-  (Dispatch.siteSigsuspendIn, Ucopy.siteScratchIn)
+  (Dispatch.siteSigsuspendIn, Ucopy.siteScratchIn),
+  (Dispatch.siteSelPairA, Ucopy.siteWordIn),
+  (Dispatch.siteSelPairB, Ucopy.siteWordIn),
+  (Dispatch.siteSelTimeA, Ucopy.siteWordIn),
+  (Dispatch.siteSelTimeB, Ucopy.siteWordIn),
+  (Dispatch.siteSelMask, Ucopy.siteWordIn),
+  (Dispatch.siteSelIn0, Ucopy.siteScratchIn),
+  (Dispatch.siteSelIn1, Ucopy.siteScratchIn),
+  (Dispatch.siteSelIn2, Ucopy.siteScratchIn),
+  (Dispatch.siteSelOut0, Ucopy.siteScratchOut),
+  (Dispatch.siteSelOut1, Ucopy.siteScratchOut),
+  (Dispatch.siteSelOut2, Ucopy.siteScratchOut),
+  (Dispatch.siteSelTimeOut, Ucopy.siteScratchOut),
+  (Dispatch.sitePpTimeA, Ucopy.siteWordIn),
+  (Dispatch.sitePpTimeB, Ucopy.siteWordIn),
+  (Dispatch.sitePpMask, Ucopy.siteWordIn),
+  (Dispatch.sitePpIn, Ucopy.siteScratchIn),
+  (Dispatch.sitePpOut, Ucopy.siteScratchOut),
+  (Dispatch.sitePpTimeOut, Ucopy.siteScratchOut)
 ]
 
 /-- The sites whose range goes to the file layer, with the chunk
@@ -170,13 +188,14 @@ theorem rows_cover :
     all.length = pcs.length := by
   decide
 
-theorem rows_count : rows.length = 50 ∧ chunkRows.length = 5 ∧ outside.length = 3 := by decide
+theorem rows_count : rows.length = 68 ∧ chunkRows.length = 5 ∧ outside.length = 3 := by decide
 
 def dirOf (d : DispatchCopy.Dir) : Ucopy.Dir :=
   match d with
   | .fromUser => .fromUser
   | .toUser => .toUser
 
+set_option maxRecDepth 100000 in
 /-- A site and the body it is paired with copy the same way, and the
 body's copy call is one of ucopy.lean's sites. -/
 theorem rows_dir :
@@ -205,7 +224,10 @@ def callAt : Stmt → Nat → List (Nat × String)
 with a body is the callee named here (or, for `vfs_path_in`,
 `exec_arg`, `exec_env`, `clone_settid` and `copy_in_fpu`, the line
 of trusted C that hands on to it), and the arguments are the locals
-`DispatchCopy.sites` builds the range from. -/
+`DispatchCopy.sites` builds the range from. A call that compiles to
+no instruction shares the pc of the site after it: select's
+`sys_select_get` and the `sys_time_left` before a copy out, which
+fill the scratch area and are given no address. -/
 theorem site_calls :
     ((callAt Syscall.Dispatch.test 0).filter fun x =>
       (DispatchCopy.sites.map (·.pc)).contains x.1) = [
@@ -266,7 +288,30 @@ theorem site_calls :
   (736, "left = copy_out_scratch(q, 8)"),
   (748, "left = copy_in_scratch(p, n)"),
   (754, "left = copy_out_scratch(p, n)"),
-  (783, "left = copy_in_scratch(p, SIGSET_LEN)")] := by
+  (783, "left = copy_in_scratch(p, SIGSET_LEN)"),
+  (803, "left = copy_in_word(q, &w)"),
+  (811, "left = copy_in_word(q, &w)"),
+  (828, "left = copy_in_word(q, &w)"),
+  (836, "left = copy_in_word(q, &w)"),
+  (857, "left = copy_in_word(q, &w)"),
+  (875, "left = copy_in_scratch(p, n)"),
+  (889, "left = copy_in_scratch(p, n)"),
+  (903, "left = copy_in_scratch(p, n)"),
+  (918, "sys_select_get(0)"),
+  (918, "left = copy_out_scratch(p, n)"),
+  (925, "sys_select_get(1)"),
+  (925, "left = copy_out_scratch(p, n)"),
+  (932, "sys_select_get(2)"),
+  (932, "left = copy_out_scratch(p, n)"),
+  (940, "sys_time_left()"),
+  (940, "left = copy_out_scratch(q, TIMESPEC_LEN)"),
+  (956, "left = copy_in_word(q, &w)"),
+  (964, "left = copy_in_word(q, &w)"),
+  (985, "left = copy_in_word(q, &w)"),
+  (1001, "left = copy_in_scratch(p, n)"),
+  (1007, "left = copy_out_scratch(p, n)"),
+  (1014, "sys_time_left()"),
+  (1014, "left = copy_out_scratch(q, TIMESPEC_LEN)")] := by
   decide +kernel
 
 /-- The bodies' call at each of their sites: a copy routine, given

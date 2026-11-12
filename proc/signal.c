@@ -354,6 +354,18 @@ uint64_t sys_pause(void)
     return wait_for_signal();
 }
 
+/* A mask for the length of a wait (ppoll, pselect6; files/calls.c):
+ * set now, the thread's own kept in saved_sigmask for the handler's
+ * frame (its oldmask) and for the return to ring 3, which puts it
+ * back whether a handler ran or not. rt_sigsuspend's rule. */
+void signal_wait_mask(uint64_t mask)
+{
+    struct thread *t = me();
+    t->saved_sigmask = t->sigmask;
+    t->restore_sigmask = 1;
+    t->sigmask = mask & ~UNBLOCKABLE;
+}
+
 /* rt_sigsuspend(set, size): the mask is set for the wait, kept in
  * saved_sigmask for the handler's frame (its oldmask) and for the
  * return, when the handler has run or the call restarts. */

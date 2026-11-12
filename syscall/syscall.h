@@ -9,6 +9,9 @@
 /* Numbers (Linux x86_64, syscall/ABI.md). */
 #define SYS_read            0
 #define SYS_poll            7
+#define SYS_select          23
+#define SYS_pselect6        270
+#define SYS_ppoll           271
 #define SYS_write           1
 #define SYS_open            2
 #define SYS_close           3

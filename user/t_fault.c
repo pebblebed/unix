@@ -9,8 +9,11 @@
  * first byte). The kinds are syscall/ucopy.lean's bodies: a structure
  * in and out through the scratch area, a word in (an iovec) and out
  * (a status), a string (a path, an argument), a chunk in and out
- * through the file layer, getrandom's chunk, poll's array; then the
- * futex word and the signal frame, which are outside those bodies.
+ * through the file layer, getrandom's chunk, poll's array, and the
+ * words and sets of select, pselect6 and ppoll (pselect6's signal
+ * set is a pointer read from user memory and then followed); then
+ * the futex word and the signal frame, which are outside those
+ * bodies.
  * A string that ends exactly at the edge is copied whole, because no
  * byte past its NUL is asked for. One "t: " line per fact both agree
  * on; a line is the call's result, or minus its errno. It ends by
@@ -22,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/select.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
@@ -108,8 +112,10 @@ int main(void)
     /* a word in: an iovec */
     r = sc(syscall(SYS_writev, p[1], BAD, 1));
     line("writev vector unmapped", r);
-    /* not compared: a vector in the kernel half is EFAULT on the
-     * reference kernel and EINVAL here (PLAN.md, proof backlog) */
+    r = sc(syscall(SYS_writev, p[1], KERN, 1));
+    line("writev vector kernel", r);
+    r = sc(syscall(SYS_writev, p[1], (long)two, 5000));
+    line("writev count over the bound", r);
     r = sc(syscall(SYS_writev, p[1], (long)(edge - 8), 1));
     line("writev vector across the edge", r);
     r = sc(syscall(SYS_readv, p[0], BAD, 1));
@@ -188,6 +194,37 @@ int main(void)
     line("poll unmapped", r);
     r = sc(syscall(SYS_poll, (long)(edge - 8), 2, 0));
     line("poll across the edge", r);
+
+    /* select's sets and timeout, pselect6's pair and the set it
+     * names, ppoll's timeout, set and array: a word or a set each */
+    struct timeval tv0 = { 0, 0 };
+    struct timespec ts0 = { 0, 0 };
+    r = sc(syscall(SYS_select, 8, BAD, 0, 0, (long)&tv0));
+    line("select set unmapped", r);
+    r = sc(syscall(SYS_select, 8, KERN, 0, 0, (long)&tv0));
+    line("select set kernel", r);
+    r = sc(syscall(SYS_select, 0, 0, 0, 0, BAD));
+    line("select timeout unmapped", r);
+    r = sc(syscall(SYS_select, 0, 0, 0, 0, (long)(edge - 8)));
+    line("select timeout across the edge", r);
+    r = sc(syscall(SYS_pselect6, 0, 0, 0, 0, (long)&ts0, BAD));
+    line("pselect6 pair unmapped", r);
+    long pk[2] = { BAD, 8 };
+    r = sc(syscall(SYS_pselect6, 0, 0, 0, 0, (long)&ts0, (long)pk));
+    line("pselect6 set unmapped", r);
+    pk[0] = KERN;
+    r = sc(syscall(SYS_pselect6, 0, 0, 0, 0, (long)&ts0, (long)pk));
+    line("pselect6 set kernel", r);
+    pk[0] = (long)(edge - 4);
+    r = sc(syscall(SYS_pselect6, 0, 0, 0, 0, (long)&ts0, (long)pk));
+    line("pselect6 set across the edge", r);
+    struct pollfd pf = { .fd = p[0], .events = POLLIN };
+    r = sc(syscall(SYS_ppoll, (long)&pf, 1, BAD, 0, 8));
+    line("ppoll timeout unmapped", r);
+    r = sc(syscall(SYS_ppoll, (long)&pf, 1, (long)&ts0, BAD, 8));
+    line("ppoll set unmapped", r);
+    r = sc(syscall(SYS_ppoll, BAD, 1, (long)&ts0, 0, 8));
+    line("ppoll array unmapped", r);
 
     /* the futex word and its timeout */
     r = sc(syscall(SYS_futex, BAD, 0 /* FUTEX_WAIT */, 0, 0));

@@ -90,7 +90,16 @@ ucontext (SIGFRAME_UC_LEN bytes at the address a primitive reports
 as the user's stack pointer, checked like any pointer) and the
 floating-point image that ucontext names (FPSTATE_LEN bytes at a
 pointer read out of the copied ucontext and checked before the
-copy); and set_tid_address, whose pointer is not followed now but
+copy); select's, pselect6's and ppoll's arguments (2026-11-12): a
+timeout's two words and a signal set's one, each read by
+copy_in_word at an address checked for sixteen or eight bytes;
+pselect6's pair of a set's address and size, read the same way, and
+then the set at the address so read, which is checked like any
+pointer before its word is read: the pointer read from user memory
+and then followed; the descriptor sets, `n <= 16` bytes each from
+the primitive's answer, and ppoll's pollfds, in and out through the
+scratch area; and the time left written back where the timeout was
+read, its address checked again at the write; and set_tid_address, whose pointer is not followed now but
 kept for the write at exit, so the primitive receives NULL or a
 checked word. The invariant carries a checked pointer across
 the block that uses it by pc range, since the pointers are not
@@ -139,14 +148,14 @@ assigned, then the call with them. ucopy_sites.lean joins the three
 proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`): a site of the dispatcher, its body at its copy
 call with the site's arguments, and the copy run on the machine of
-arch/x86_64/hal/uaccess.lean; fifty-five of the fifty-eight sites
+arch/x86_64/hal/uaccess.lean; seventy-three of the seventy-six sites
 (`rows_cover`), the other three being the futex word and the two
 kept pointers. No trusted C calls uaccess_copy_in or
 uaccess_copy_out but the boot exercise's probes
 (arch/x86_64/boot/start.c). What the proofs do not cover, each a
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
-to the body's arguments, directly for thirty-six sites and through
+to the body's arguments, directly for fifty-four sites and through
 vfs_path_in (files/calls.c, to exec_path: ten sites), pack_str
 (proc/exec.c, exec_arg and exec_env to copy_in_str with EXEC_STR_MAX
 and that many bytes of the pack), clone_settid (proc/proc.c, to

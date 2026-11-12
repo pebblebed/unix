@@ -19,6 +19,7 @@
 #include "arch/x86_64/hal/apic.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
+#include "syscall/ucopy_prims.h"
 #include "proc/proc.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -564,31 +565,229 @@ static bool poll_block(uint64_t seq, uint64_t deadline, bool forever, uint64_t *
     return true;
 }
 
+/* The deadline a poll waits to: the one a first call left in
+ * sleep_deadline when a signal that ran no handler interrupted it
+ * (the restart resumes that wait, as Linux's restart block does;
+ * proc/sys.c's sleeps), else `fresh`. Forever and zero waits keep
+ * none. */
+static uint64_t poll_deadline(struct thread *t, uint64_t fresh, bool forever, bool zero)
+{
+    uint64_t deadline = fresh;
+    if (t->sleep_deadline != 0 && !forever && !zero)
+        deadline = t->sleep_deadline;
+    t->sleep_deadline = 0;
+    return deadline;
+}
+
+/* What a wait that ended without an event returns: 0 at the
+ * deadline, or the signal's restart code, the deadline kept for the
+ * restart (a handler run forgets it). */
+static uint64_t poll_ended(struct thread *t, uint64_t out, uint64_t deadline, bool forever)
+{
+    if (out == ERR(ERESTARTNOHAND) && !forever)
+        t->sleep_deadline = deadline;
+    return out;
+}
+
+/* The scan-and-wait loop over the pollfds in the scratch area. */
+static uint64_t poll_core(uint64_t nfds, uint64_t deadline, bool forever, bool zero)
+{
+    struct kpollfd *pf = (struct kpollfd *)scratch();
+    struct thread *t = me();
+    for (;;) {
+        uint64_t seq = poll_seq();                   /* before the scan: an event after it is not lost */
+        uint64_t ready = poll_scan(pf, nfds);
+        if (ready > 0 || zero)
+            return ready;
+        uint64_t out = 0;
+        if (!poll_block(seq, deadline, forever, &out))
+            return poll_ended(t, out, deadline, forever);
+    }
+}
+
 uint64_t sys_poll(uint64_t nfds, uint64_t timeout_ms)
 {
     if (nfds > POLL_MAX_FDS)
         return ERR(EINVAL);
-    struct kpollfd *pf = (struct kpollfd *)scratch();
     int64_t timeout = (int32_t)timeout_ms;           /* Linux's int: negative waits forever */
     bool forever = timeout < 0;
-    uint64_t deadline = deadline_ticks(timeout);
-    struct thread *t = me();
-    if (t->sleep_deadline != 0 && !forever && timeout != 0)
-        deadline = t->sleep_deadline;                /* restarted after a signal: the first call's deadline,
-                                                        as Linux's restart block (proc/sys.c's sleeps) */
-    t->sleep_deadline = 0;
-    for (;;) {
-        uint64_t seq = poll_seq();                   /* before the scan: an event after it is not lost */
-        uint64_t ready = poll_scan(pf, nfds);
-        if (ready > 0 || timeout == 0)
-            return ready;
-        uint64_t out = 0;
-        if (!poll_block(seq, deadline, forever, &out)) {
-            if (out == ERR(ERESTARTNOHAND) && !forever)
-                t->sleep_deadline = deadline;        /* kept for the restart; a handler run forgets it */
-            return out != 0 ? out : 0;               /* the deadline, or a signal */
+    uint64_t deadline = poll_deadline(me(), deadline_ticks(timeout), forever, timeout == 0);
+    return poll_core(nfds, deadline, forever, timeout == 0);
+}
+
+/* --- ppoll, select and pselect6 ------------------------------------- */
+
+/* The dispatcher reads their timeouts and signal sets a word at a
+ * time and hands them here as numbers (syscall/dispatch.lean). A
+ * timeout of sec seconds and frac nanoseconds (a timespec) or
+ * microseconds (select's timeval): its deadline in ticks, or false
+ * for a value Linux refuses. A timeval's microseconds may exceed a
+ * second; a timespec's nanoseconds may not. */
+#define POLL_TICK_NS ((uint64_t)TICK_MS * 1000000ull)
+
+static bool timeout_ticks(uint64_t sec, uint64_t frac, bool timeval, uint64_t *deadline, bool *zero)
+{
+    if ((int64_t)sec < 0 || (int64_t)frac < 0)
+        return false;
+    if (!timeval && frac >= 1000000000ull)
+        return false;
+    if (timeval) {
+        sec += frac / 1000000ull;
+        frac = (frac % 1000000ull) * 1000ull;
+    }
+    if (sec > (uint64_t)1 << 40)                     /* longer than the clock will run: as long as it can count */
+        sec = (uint64_t)1 << 40;
+    uint64_t ns = sec * 1000000000ull + frac;
+    *zero = ns == 0;
+    *deadline = boot_ticks() + (ns + POLL_TICK_NS - 1) / POLL_TICK_NS + 1;
+    return true;
+}
+
+/* Where the three calls keep what the dispatcher's copies deliver
+ * and collect, between its sites: the thread's chunk buffer (the file
+ * layer's, idle while the thread is in one of these calls): three
+ * descriptor sets in, three out, and the time left. */
+#define SEL_SET_BYTES 16                             /* FD_MAX bits */
+#define SEL_IN(k)   (ucopy_chunk() + (k) * SEL_SET_BYTES)
+#define SEL_OUT(k)  (ucopy_chunk() + (3 + (k)) * SEL_SET_BYTES)
+#define SEL_LEFT    (ucopy_chunk() + 6 * SEL_SET_BYTES)
+_Static_assert(FD_MAX <= 8 * SEL_SET_BYTES, "a descriptor set holds every descriptor");
+_Static_assert(7 * SEL_SET_BYTES <= EXEC_BUF_CHUNK, "the sets and the time fit the chunk buffer");
+
+/* The time left to the deadline, as the call's own kind of timeout,
+ * for the dispatcher to copy back where it read it. */
+static void time_left_set(uint64_t deadline, bool forever, bool zero, bool timeval)
+{
+    uint64_t left[2] = { 0, 0 };
+    uint64_t now = boot_ticks();
+    if (!forever && !zero && now < deadline) {
+        uint64_t ns = (deadline - now) * POLL_TICK_NS;
+        left[0] = ns / 1000000000ull;
+        left[1] = timeval ? (ns % 1000000000ull) / 1000ull : ns % 1000000000ull;
+    }
+    memcpy(SEL_LEFT, left, sizeof left);
+}
+
+void sys_time_left(void)
+{
+    memcpy(scratch(), SEL_LEFT, 16);
+}
+
+uint64_t sys_ppoll(uint64_t nfds, bool has_time, uint64_t sec, uint64_t nsec, bool has_mask, uint64_t mask)
+{
+    if (nfds > POLL_MAX_FDS)
+        return ERR(EINVAL);
+    uint64_t fresh = 0;
+    bool zero = false;
+    if (has_time && !timeout_ticks(sec, nsec, false, &fresh, &zero))
+        return ERR(EINVAL);
+    bool forever = !has_time;
+    uint64_t deadline = poll_deadline(me(), fresh, forever, zero);
+    if (has_mask)
+        signal_wait_mask(mask);                      /* for the wait; back at the return or after a handler */
+    uint64_t r = poll_core(nfds, deadline, forever, zero);
+    time_left_set(deadline, forever, zero, false);
+    return r;
+}
+
+/* The bytes of a descriptor set of n bits, n cut to the table's
+ * size as Linux cuts it to the open table's: 0, 8 or 16. A negative
+ * n is select's EINVAL, and has no bytes. */
+static uint64_t select_bits(uint64_t n)
+{
+    int64_t bits = (int32_t)n;
+    if (bits < 0)
+        return 0;
+    return bits > FD_MAX ? FD_MAX : (uint64_t)bits;
+}
+
+uint64_t sys_select_len(uint64_t n)
+{
+    return (select_bits(n) + 63) / 64 * 8;
+}
+
+void sys_select_set(uint64_t k)
+{
+    if (k > 2)
+        panic("sys_select_set: set %lu", k);
+    memcpy(SEL_IN(k), scratch(), SEL_SET_BYTES);
+}
+
+void sys_select_get(uint64_t k)
+{
+    if (k > 2)
+        panic("sys_select_get: set %lu", k);
+    memcpy(scratch(), SEL_OUT(k), SEL_SET_BYTES);
+}
+
+static bool set_bit(const uint8_t *set, uint64_t fd)
+{
+    return (set[fd / 8] >> (fd % 8)) & 1;
+}
+
+/* One scan of the descriptors below `bits` named in the sets given:
+ * the count of (descriptor, set) pairs ready, each marked in its set
+ * out; ERR(EBADF) for a descriptor named and not open. */
+static uint64_t select_scan(uint64_t bits, const bool has[3])
+{
+    static const uint64_t want[3] = { POLLIN | POLLHUP | POLLERR, POLLOUT | POLLERR, POLLPRI };
+    uint64_t ready = 0;
+    memset(SEL_OUT(0), 0, 3 * SEL_SET_BYTES);
+    for (uint64_t fd = 0; fd < bits; fd++) {
+        bool named = false;
+        for (int k = 0; k < 3; k++)
+            named = named || (has[k] && set_bit(SEL_IN(k), fd));
+        if (!named)
+            continue;
+        struct file *f = get(fd);
+        if (f == NULL)
+            return ERR(EBADF);
+        uint64_t ev = f->ops->poll != NULL ? f->ops->poll(f) : (POLLIN | POLLOUT);
+        file_put(f);
+        for (int k = 0; k < 3; k++) {
+            if (has[k] && set_bit(SEL_IN(k), fd) && (ev & want[k]) != 0) {
+                SEL_OUT(k)[fd / 8] |= (uint8_t)(1u << (fd % 8));
+                ready++;
+            }
         }
     }
+    return ready;
+}
+
+/* select and pselect6 over the sets the dispatcher delivered: the
+ * count of descriptors ready with the sets out holding them, 0 at
+ * the timeout with the sets empty, or an error with nothing for the
+ * dispatcher to copy back. */
+uint64_t sys_select(uint64_t n, bool has_r, bool has_w, bool has_e, bool has_time, uint64_t sec, uint64_t frac,
+                    bool pselect, bool has_mask, uint64_t mask)
+{
+    if ((int32_t)n < 0)
+        return ERR(EINVAL);
+    uint64_t bits = select_bits(n);
+    const bool has[3] = { has_r, has_w, has_e };
+    uint64_t fresh = 0;
+    bool zero = false;
+    if (has_time && !timeout_ticks(sec, frac, !pselect, &fresh, &zero))
+        return ERR(EINVAL);
+    bool forever = !has_time;
+    struct thread *t = me();
+    uint64_t deadline = poll_deadline(t, fresh, forever, zero);
+    if (has_mask)
+        signal_wait_mask(mask);
+    uint64_t r;
+    for (;;) {
+        uint64_t seq = poll_seq();
+        r = select_scan(bits, has);
+        if (r != 0 || zero)
+            break;
+        uint64_t out = 0;
+        if (!poll_block(seq, deadline, forever, &out)) {
+            r = poll_ended(t, out, deadline, forever);
+            break;
+        }
+    }
+    time_left_set(deadline, forever, zero, !pselect);
+    return r;
 }
 
 /* --- ioctl ---------------------------------------------------------- */

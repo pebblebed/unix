@@ -52,6 +52,24 @@ uint64_t sys_pipe2(uint64_t flags);
 /* poll: nfds pollfds of eight bytes in the scratch area, revents
  * written there; the count ready, or an error. */
 uint64_t sys_poll(uint64_t nfds, uint64_t timeout);
+/* ppoll: poll with its timeout as two words the dispatcher read
+ * (seconds, nanoseconds; has_time false waits for ever) and its
+ * signal set as one (has_mask false leaves the mask alone).
+ * select and pselect6: sys_select_len is the bytes of a descriptor
+ * set of n bits (0, 8 or 16); sys_select_set(k) keeps set k (0 read,
+ * 1 write, 2 exception) from the scratch area, sys_select_get(k)
+ * puts set k's answer there; sys_select scans and waits, its timeout
+ * a timeval's two words, or a timespec's when pselect is set; the
+ * count ready, or an error. sys_time_left puts the time left of the
+ * last of these calls in the scratch area, TIMESPEC_LEN bytes in the
+ * call's own form. None is given a user address. */
+uint64_t sys_ppoll(uint64_t nfds, bool has_time, uint64_t sec, uint64_t nsec, bool has_mask, uint64_t mask);
+uint64_t sys_select_len(uint64_t n);
+void sys_select_set(uint64_t k);
+void sys_select_get(uint64_t k);
+uint64_t sys_select(uint64_t n, bool has_r, bool has_w, bool has_e, bool has_time, uint64_t sec, uint64_t frac,
+                    bool pselect, bool has_mask, uint64_t mask);
+void sys_time_left(void);
 
 /* getrandom's source, one chunk: n random bytes to [p, p + n), the
  * same precondition. */

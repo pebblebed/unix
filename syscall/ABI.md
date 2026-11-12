@@ -34,10 +34,29 @@ bodies):
                        the timeout runs out (in ms, negative for
                        ever) or a signal (EINTR after a handler, a
                        restart to the first call's deadline
-                       otherwise); pselect6 and ppoll are
-                       ENOSYS (their sigmask is doubly indirect, which
-                       the dispatcher's static copies do not follow;
-                       PLAN.md item 16)
+                       otherwise); more than POLL_MAX_FDS is
+                       EINVAL (Linux's bound is RLIMIT_NOFILE)
+    select        23   n bits a set, n cut to the descriptor table's
+                       size (FD_MAX; Linux cuts it to the open
+                       table's), negative EINVAL; a descriptor ready
+                       to read (data, a hang-up or an error), to
+                       write (room, or an error), never exceptional;
+                       one named and not open is EBADF; the sets
+                       rewritten to the ready ones and their count
+                       returned, 0 with empty sets at the timeout;
+                       the timeval rewritten to the time left, as
+                       Linux does (not when the call fails before
+                       its wait); the wait and its restart are
+                       poll's
+    pselect6     270   select with a timespec and, through its sixth
+                       argument's pair {set, size}, a signal set for
+                       the length of the wait: the pair is read, then
+                       the set at the address read (EINVAL unless the
+                       size is 8); the thread's own set is back when
+                       the call returns or its handler does
+    ppoll        271   poll with a timespec (rewritten to the time
+                       left) and a signal set, as pselect6's but
+                       given directly
     read           0   any open descriptor with the read mode; the
                        whole range checked, then moved in chunks
                        by the file layer (files/rw.lean); a short
@@ -172,7 +191,8 @@ bodies):
                        structure is copied in and back out whole
                        whichever way it moves
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
-                       iovecs, else EINVAL;
+                       iovecs, else EINVAL; a vector outside the
+                       user half is EFAULT;
                        the count written so far on a fault
     sched_yield   24
     madvise       28   MADV_NORMAL, DONTNEED and FREE accepted and
