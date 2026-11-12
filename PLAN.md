@@ -1504,7 +1504,7 @@ pc in `Loc`, `CpuOK`, `holdsA`, the `st<N>` theorems, the site
 theorems and proc/sigtake_sim.py moves with them: renumber by a
 script, not by hand, then run the simulator, then `lake build
 sigtake_gen`.
-G1 (smaller model, alone): the sender's slot as modelled words.
+G1 (smaller model, alone): the sender's slot as modelled words. (taken, 2026-11-12)
 Files proc/sigtake.lean, sigtake_step.lean, sigtake_prims.h,
 sigtake_sim.py. Add words `gf[sig]` and `tf[t * 65 + sig]`; in
 `takeS` make the two clears calls whose bodies load the slot into a
