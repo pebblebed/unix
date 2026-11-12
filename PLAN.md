@@ -958,7 +958,7 @@ that sleepq_wait returns only so, and that `pipe_wake` (a fetchAdd
 then sleepq_wake_all) wakes whoever sleeps on the channel; then
 `no_lost_wakeup_*` with g1 says a sleeper whose condition is true is
 woken. Check: build, no sorry.
-(g6, smaller model, by HACKING's module recipe; after g2; taken, 2026-11-12) The pipe
+(g6, smaller model, by HACKING's module recipe; after g2; done, 2026-11-12, 670c372) The pipe
 emitted. New files/pipe_gen.lean in files/fd_gen.lean's shape (a
 `Ctx`, an `Fn` each for `read`, `write`, `release`, `readPoll`,
 `writePoll` of pipe.lean, not `test`; ghosts emit nothing); trusted
@@ -972,6 +972,20 @@ says so: the program waits for room for the whole of a write of at
 most PIPE_BUF where today's C puts in what fits. Check: the whole
 gate (make with every "matches" line, test/boot/run.sh,
 test/diff/run.sh with g2's cases).
+Landed: files/pipe.c is emitted from the five operations by
+files/pipe_gen.lean (imports pipe_tso, so every layer), checked by
+files/Makefile's "pipe.c matches pipe.lean"; files/pipe_alloc.c
+(pipe_create, pipe_free, the two file_ops tables, which pass
+`f->priv` and `f->flags & O_NONBLOCK`) and files/pipe_prims.h (the
+struct, the channels, pipe_wake, pipe_sigpipe, PIPE_SIZE and
+PIPE_BUF asserted 4096) are trusted, an entry each in
+arch/x86_64/INVARIANTS.md. The gate passed whole, the differential
+test included, with no difference from the reference kernel (g2's
+non-blocking fill writes 1024 at a time, so the whole-write rule
+changes none of its lines). Left stale, outside the grain's files:
+pipe.lean's docstring still says nothing is emitted (an edit there
+rebuilds every pipe module), and HACKING.md's "What builds what" does
+not list pipe.lean under files/Makefile.
 (g7, smaller model, by imitation; after g6; the ruling "of up to
 PIPE_BUF through a staging buffer" below) files/rw.lean: the chunk a
 stream pipe is handed is PIPE_BUF, through a staging buffer of that
