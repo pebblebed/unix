@@ -20,16 +20,13 @@ whose `spinMem` asks that no BLOCKED sleeper relied on it) and the
 other CPUs' clauses asked of the step (the woken CPU's by
 `CpuOK.sameW`).
 
-`step_92` is proved under one hypothesis, `hon`: the popped thread's
-`on` is 0. `Inv` does not say so at pc 92: `onPop` stops at the
-exchange (pc 70) that clears it, so nothing in `Inv` stops a move
-from holding the thread the wake pops (a move's thread is excused
-from `onMem` by `unlinked`), and then the swap would break the move's
-`movSpin`. With `hon`, a move's thread names its lock (`onT`) and is
-not the popped one. The clause that discharges it, owed to
-turnstile2_inv.lean (PLAN.md, B2's T.1): in `CpuOK`, `(71 ≤ c.pc ∧
-c.pc ≤ 91) → g "on" (poppedT c) = 0`; turnstile2_sim.py's runs keep
-it (40 runs, every state at 70 to 91).
+`step_92` needs the popped thread's `on` to be 0: `onPop` stops at
+the exchange (pc 70) that clears it, and without more nothing would
+stop a move from holding the thread the wake pops (a move's thread is
+excused from `onMem` by `unlinked`), whose `movSpin` the swap would
+break. `onClr` of `CpuOK` (PLAN.md, B2's T.1 and T.5b) says it from
+71 to 92, so a move's thread, which names its lock (`onT`), is not
+the popped one.
 -/
 
 set_option warningAsError true
@@ -651,13 +648,14 @@ set_option maxHeartbeats 1000000 in
 /-- The wake's compare-and-swap of BLOCKED to WAKING. Its thread is
 BLOCKED (`blockedT`), so the swap succeeds: the failing outcome is not
 reached from `Inv`. The popping role ends and the sleeper is woken.
-Under one fact `Inv` does not carry to pc 92, that the popped thread's
-`on` is cleared (`hon`): with it no move holds the thread (a move's
-thread names its lock, `onT`), so the move's `movSpin` survives. -/
+The popped thread's `on` is cleared (`onClr`), so no move holds the
+thread (a move's thread names its lock, `onT`), and the move's
+`movSpin` survives. -/
 theorem step_92 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 92)
-    (hon : s.g "on" ((s.cpu k).l "t") = 0) :
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 92) :
     Inv (step prog s k v) := by
+  have hon : s.g "on" ((s.cpu k).l "t") = 0 := by
+    have := (hC k).onClr (by omega); simpa [poppedT, hp] using this
   have hpk : popping (s.cpu k) := by unfold popping; omega
   have hpt : poppedT (s.cpu k) = (s.cpu k).l "t" := by simp [poppedT, hp]
   have hb0 : s.g "state" ((s.cpu k).l "t") = 0 := by

@@ -13,15 +13,13 @@ after 74 and the turnstile names no lock after 75.
 * `step_74` is proved: the store must know which turnstile it
   unnames, and `tsActive`'s range takes in 74 (PLAN.md, B2's T.5b),
   so the lock names the CPU's `ts` there.
-* `step_75` holds under `hon : on[t] = 0`, which `Inv` does not give
-  (turnstile2_sim.py's runs keep it): after the store of `sobj`
+* `step_75` is proved: after the store of `sobj`
   `inactive` asks that no lock name `ts`. Another lock `l'` that did
   would have a carrier naming `ts`, which by `ownInj` is the thread
   handed back, `t`; and `t`, on no list and no other waker's, is in
   `l'`'s transit only as a mover's thread. That a mover does not hold
   `t` is what `on[t] = 0` says (a mover's thread names its lock,
-  `onT`). The clause owed: T.1's `onClr`, `on` of the popped thread 0
-  from 71 to 92 (PLAN.md, B2's T.1).
+  `onT`), and `onClr` of `CpuOK` (PLAN.md, B2's T.5b) says it.
 -/
 
 set_option warningAsError true
@@ -334,8 +332,7 @@ theorem step_74 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 /-! ## The turnstile lets go of the lock (pc 75) -/
 
 /-- At 75 no lock names the turnstile handed back, given that the
-thread handed it names no lock (`hon`; PLAN.md, B2's T.5: T.1's
-`onClr`). Another lock that named it would have a carrier naming it,
+thread handed it names no lock (`hon`, which `onClr` gives). Another lock that named it would have a carrier naming it,
 which `ownInj` makes the thread handed back, and that thread is no
 sleeper, no blocker, no other waker's, and (by `hon`) no mover's. -/
 theorem no_lock_ts75 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
@@ -396,8 +393,10 @@ set_option maxHeartbeats 4000000 in
 /-- The store `sobj[ts] := 0`: `sobjWin` closes and the turnstile is
 inactive, empty, its count 0 and its tails 0. -/
 theorem step_75 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 75)
-    (hon : s.g "on" ((s.cpu k).l "t") = 0) : Inv (step prog s k v) := by
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 75) :
+    Inv (step prog s k v) := by
+  have hon : s.g "on" ((s.cpu k).l "t") = 0 := by
+    have := (hC k).onClr (by omega); simpa [poppedT, hp] using this
   have hnl := no_lock_ts75 h hL hC k hp hon
   obtain ⟨hcnt0, hempty⟩ := (hC k).lastOne (by omega)
   -- the turnstile's tails are its lists' ends: a CPU behind on one is in
@@ -475,7 +474,7 @@ theorem step_75 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       (by simp [Store.set_def]) (by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
       (fun _ => by simp [Store.set_def])
       (fun hh hm => by simp [Store.set_def]; exact (hC c).mOn hh hm)
-      (fun _ => by simp [Store.set_def])
+      (fun _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
 
 /-! No `sorry` beneath the steps. -/
 

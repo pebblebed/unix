@@ -51,7 +51,8 @@ theorem CpuOK.sameB2 {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK 
       g' "tprev" (c.l "t") = g "tprev" (c.l "t"))
     (h99 : c.pc = 100 → g' "tpri" (c.l "t") = g "tpri" (c.l "t"))
     (hm96 : c.pc = 97 → c.l "m" = c.l "l" → g' "on" (c.l "t") = c.l "l")
-    (hcnt : (c.pc = 36 ∨ (72 ≤ c.pc ∧ c.pc ≤ 91)) → g' "cnt" (c.l "ts") = g "cnt" (c.l "ts")) :
+    (hcnt : (c.pc = 36 ∨ (72 ≤ c.pc ∧ c.pc ≤ 91)) → g' "cnt" (c.l "ts") = g "cnt" (c.l "ts"))
+    (hpo : (71 ≤ c.pc ∧ c.pc ≤ 92) → g' "on" (poppedT c) = g "on" (poppedT c)) :
     CpuOK g' W c := by
   have e : ∀ ts m, emptyBelow g' ts m ↔ emptyBelow g ts m := fun ts m => by
     simp only [emptyBelow, hg.head]
@@ -92,6 +93,8 @@ theorem CpuOK.sameB2 {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK 
     rw [hcnt (Or.inr (by omega))]; exact h.left hh
   have hbT : popping c → g' "state" (poppedT c) = BLOCKED := fun hh => by
     rw [hg.state]; exact h.blockedT hh
+  have a19 : (71 ≤ c.pc ∧ c.pc ≤ 92) → g' "on" (poppedT c) = 0 := fun hh => by
+    rw [hpo hh]; exact h.onClr hh
   cases h
   constructor <;>
     first
@@ -182,6 +185,7 @@ theorem step_72 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       (by simp [Store.set_def]) (by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
       (fun _ => by simp [Store.set_def])
       (fun hh hm => by simp [Store.set_def]; exact (hC c).mOn hh hm) (fun hh => ?_)
+      (fun _ => by simp [Store.set_def])
     have hne : (s.cpu c).l "ts" ≠ (s.cpu k).l "ts" := fun e => by
       by_cases h73 : 74 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 77
       · have := ((hC c).lastOne h73).1
@@ -312,7 +316,11 @@ theorem step_70 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       (fun hh => by simp [Store.set_def, h.ids c, hck' hh]) (fun _ => by simp [Store.set_def])
       (fun _ => by simp [Store.set_def])
       (fun hh => by simp [Store.set_def, hoth c hck hh]) (fun _ => by simp [Store.set_def])
-      (fun hh hm => ?_) (fun _ => by simp [Store.set_def])
+      (fun hh hm => ?_) (fun _ => by simp [Store.set_def]) (fun hh => by
+        have hpc : popping (s.cpu c) := by unfold popping; omega
+        have hne : poppedT (s.cpu c) ≠ (s.cpu k).l "t" := fun e =>
+          hck (hL.popU c k hpc hpop (by rw [e, hpt]))
+        simp [Store.set_def, hne])
     have hmon := (hC c).mOn hh hm
     have ht : (s.cpu c).l "t" ≠ (s.cpu k).l "t" := fun e => by
       rw [e, honk] at hmon
@@ -444,7 +452,7 @@ theorem step_69 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       (fun hh => by simp [Store.set_def, h.ids c, hself c hck hh])
       (fun hh => by simp [Store.set_def, hoth c hck hh]) (fun _ => by simp [Store.set_def])
       (fun hh hm => by simp [Store.set_def]; exact (hC c).mOn hh hm)
-      (fun _ => by simp [Store.set_def])
+      (fun _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
 
 /-! No `sorry` beneath the steps. -/
 

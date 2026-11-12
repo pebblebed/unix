@@ -221,6 +221,10 @@ branch at 66 found `n` 0. -/
   /-- The thread a wake has unlinked still names the lock, up to the
   exchange that clears it. -/
   onPop  : (c.pc = 64 ∨ (66 ≤ c.pc ∧ c.pc ≤ 70)) → g "on" (c.l "t") = c.l "l"
+  /-- The thread a wake has unlinked names no lock from the exchange
+that cleared it to the compare-and-swap: only the thread's own block
+writes a nonzero `on`, and it is asleep. -/
+  onClr  : (71 ≤ c.pc ∧ c.pc ≤ 92) → g "on" (poppedT c) = 0
   cLoaded71 : c.pc = 72 → g "cnt" (c.l "ts") = c.l "c"
   c72    : c.pc = 73 → g "cnt" (c.l "ts") + 1 = c.l "c"
   /-- The last sleeper is gone: the turnstile goes back empty. -/
