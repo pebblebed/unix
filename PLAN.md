@@ -2191,13 +2191,13 @@ was written after T.3, T.3b and T.4 had been proved at the old pcs,
 and T.4b is in flight on the same files. So T.2b follows T.4b and
 renumbers what those grains proved by its table; T.5 and later wait
 for T.2b and are proved at the new pcs.
-T.5, the wake's writes: 62, 66, 68 (the unlink at a head: the witness
-loses its first thread; `Gap`), 69 (`on` cleared), 71 (`cnt`), 73 and
-74 (the turnstile handed back), 86 and 87 (the swap; `carry0` during
-87). Imitate: scheduler/runqueue2_inv.lean's pick for the unlink;
-`step_85` for how `carry` is used.
-T.6, the move's writes: 105 or 107, 109 or 111 (an unlink anywhere in
-a list, by `Gap`), 112, 114, 116 or 118, 119, 120 (the append at the
+T.5, the wake's writes: 63, 67, 69 (the unlink at a head: the witness
+loses its first thread; `Gap`), 70 (`on` cleared), 72 (`cnt`), 74 and
+75 (the turnstile handed back), 87 and 88 (the swap; `carry0` during
+88). Imitate: scheduler/runqueue2_inv.lean's pick for the unlink;
+`step_86` for how `carry` is used.
+T.6, the move's writes: 106 or 108, 110 or 112 (an unlink anywhere in
+a list, by `Gap`), 113, 115, 117 or 119, 120, 121 (the append at the
 new level, as T.4). Imitate: scheduler/runqueue2_inv.lean's requeue.
 T.7, the step theorem. Files: turnstile2_thm.lean. Statement:
 `inv_step` (every step keeps `Inv`: cases on the pc by model/
@@ -2208,7 +2208,7 @@ statements being in turnstile2_inv.lean already (`ChainExclusive`
 (in), `WakeFindsBlocked`, `Ownership`, `ActiveNamed`, `Fifos`,
 `PopUnlisted`, `PopExclusive`, `WakeTakesBest`, `OnUnderChain` (its
 core is `Inv.enrolled`), `AwakeOff`, `WakeCleared`, `MoveEnrolled`),
-and `turnstile_wakers` at the wake's pc 91. B1's walk relies on the
+and `turnstile_wakers` at the wake's pc 92. B1's walk relies on the
 last four and on a popped thread staying asleep until its popper
 wakes it (`popSpin`, `popU`).
 T.9, the exports B1b and B1 wait for. Statement: the best waiting
@@ -2231,8 +2231,8 @@ backlog: the online-count clause's bite as a theorem; the tighter
 constant for the root guarantee; the tick's own machine as a monitor
 refining `tick TS`; wakeup latency as one statement.
 Two answers from the owner (2026-11-12, to B2's questions), each a
-grain here. T.2b (taken, 2026-11-12), ahead of T.3: B1's "release
-wakes one" is CONFIRMED
+grain here. T.2b (done below), ahead of T.3: B1's "release wakes
+one" is CONFIRMED
 (lend_return, wake one, the releaser lending the best level left;
 concurrency/lend_walk2.lean's header has what it forces), and the
 block's text changes with it. Files: concurrency/turnstile2.lean,
@@ -2250,6 +2250,24 @@ scheduler/whole2.lean's `old2new`), the new instruction a local step
 by `t_local`. The check: the family builds with no sorry and the
 simulator passes; B1's session says its walk composes. Do this before
 T.3 to T.6, which would otherwise be proved at pcs that move.
+T.2b (done, 2026-11-12, 6cd9621 and 2f87bbb). 6cd9621: the
+simulator with the new program, every clause at its new pc, 40 runs
+hold (moving `enrolling`'s bound off the new pc fails at once, so the
+pc is reached). 2f87bbb: in turnstile_block the call
+`lend_return(l, self)` after the exchange on `on`, a primitive here
+(lending's words are not modelled; lend_walk2.lean has the body), now
+pc 18; nothing else in the program changed. The table is
+turnstile2.lean's `old2new` (`grown`, `fresh`, `fresh_is`,
+`old2new_mono`): pcs 0 to 17 the same, 18 to 124 one up, a range
+whose lower bound was 18 keeping it (the state at the new pc is the
+one the choice of `p` sees). turnstile2_inv.lean and every proved
+step file renumbered by it, `step_<pc>` names with them, and
+`step_18` the new local step by `t_local`; no clause added. The
+family builds with no sorry and no warning. Clause and lemma names
+that carry a pc (`blocked39`, `c72`, `more76`, `more91`, `m86`,
+`p87`, `Inv.at39`, `swap87`) keep their old names, as `pv104` did
+before; the pcs in T.1 to T.4b's paragraphs above are the old ones
+(`old2new` maps them), and T.5 to T.11's are the new.
 F.1, "Fairness": DECIDED, the lag bound is restricted to threads that
 use their slices (it is false as written of a thread that yields
 early, scheduler/root_fair2.lean's header). Files: a new
