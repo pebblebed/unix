@@ -284,6 +284,7 @@ name = "vm"
 srcDir = "."
 roots = [
   "vm.cow",
+  "vm.cow_inv",
   "vm.kva",
   "vm.kva_gen",
   "vm.kva_region",

@@ -299,9 +299,12 @@ statements; a checkpoint is in, 2026-11-12: vm/cow.lean, the three
 steps and their test as a program of 196 instructions with the
 share count inlined, and vm/cow_prog_sim.py, which runs that text and
 checks the count's equation, a writable frame's single reference and
-that no mapped frame is free; the invariant, its step theorem, the
-refinement, the x86-TSO form and the link to tlb.lean are owed, and
-nothing is emitted from it); P1, the thread
+that no mapped frame is free; vm/cow_inv.lean states the invariant,
+every clause checked by that simulator, with its initial case and
+what follows from it, a writable frame's single reference and a
+mapped frame's life; its step theorem, the refinement, the x86-TSO
+form and the link to tlb.lean are owed, and nothing is emitted from
+it); P1, the thread
 lifetime theorem (in, 2026-11-11: threads/thread_life, thread_exit
 and the reaper's pass emitted and proved over scheduler/loop.lean's
 invariant by a simulation, under a stated discipline on wakes; then

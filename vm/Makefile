@@ -29,9 +29,9 @@ $(KGEN): kva.lean kva_tso.lean kva_walk_tso.lean kva_gen.lean tlb.lean $(ROOT)/m
 kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
-$(SGEN): space.lean space_sim.lean space_tso.lean space_prot.lean space_gen.lean tlb.lean cow.lean \
+$(SGEN): space.lean space_sim.lean space_tso.lean space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
          $(ROOT)/memory_management/page_alloc/share.lean $(ROOT)/model/DRF.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.cow
+	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.cow_inv
 
 space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@

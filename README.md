@@ -822,8 +822,12 @@ Map of the source tree:
                          the shared unmap with the share count
                          inlined, and the flat program the proofs are
                          to be about; nothing proved of it yet and
-                         nothing emitted; cow_prog_sim.py runs that
-                         program's text and checks the statements owed
+                         nothing emitted; cow_inv.lean states its
+                         invariant (the count over entries, boxes and
+                         CPUs; a writable frame's single reference)
+                         with the initial case, the step theorem
+                         owed; cow_prog_sim.py runs the program's
+                         text and checks every clause of it
       cow_sim.py         copy-on-write on executions: fork's page, the
                          write fault and the unmap over the share
                          count, on random interleavings with stale
