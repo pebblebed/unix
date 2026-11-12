@@ -556,8 +556,8 @@ Check: every module over whole2 builds with no change of text.
 G7 (LARGER MODEL; after G5 and after root_fair2 is read whole).
 G1's sentence as theorems over G5's system, against root_fair2's
 definitions.
-G8 (waits on the owner's answer on the wake-one release, and on
-row B2's turnstile2 step theorem). The lending calls in
+G8 (the owner has confirmed the wake-one release, 2026-11-12,
+b93a2f2; it waits now only on row B2's turnstile2 step theorem). The lending calls in
 concurrency/adaptive.lean: lend_return(ts, self) at release and in
 the block path after enrolment (row B1's finding,
 concurrency/lend_walk2.lean's header), the walk, sched_requeue
@@ -1675,8 +1675,8 @@ block path returns that effective priority (lend_scan.lean's
 theorem, of this program); and the cover with no chain lock held,
 which waits on the release: the test's is lend_waive and wake all, and
 the release provisionally chosen by the coordinating session
-(2026-11-12, for the owner to confirm: lend_return, wake one, the
-releaser lending the best level left) changes `lends_to_owner` by a
+(2026-11-12; CONFIRMED by the owner the same day, b93a2f2:
+lend_return, wake one, the releaser lending the best level left) changes `lends_to_owner` by a
 third case, a thread popped and not yet owner. The proof assumes of the world around the
 walk what its test does: the woken thread's `on` word is cleared
 before it runs on (turnstile2_inv.lean's WakeCleared and AwakeOff
@@ -1756,7 +1756,10 @@ the block path returns lend.lean's `best`; then the first family
 (lend_walk*.lean) is deleted.
 B1's row (the walk), Owed, in order (grains; each is one session's;
 w1, w2 and w3 can run side by side, w4 follows w3, w5 follows w4, w6
-waits for the owner):
+waited for the owner, who has confirmed the release (2026-11-12,
+b93a2f2): the second family is no longer provisional, and w6 is open
+to a smaller model's session once the gate is green without the
+first family):
 w1, by imitation, a smaller model's (done, 2026-11-12, c95cfa9). The simulator's must-fail
 variants, which today exist nowhere on main. In
 concurrency/lend_walk2_sim.py add three options that edit the
@@ -2164,6 +2167,11 @@ must not name (86's is another popped thread, `popU`; 87's partner is
 on a list, that thread on none, `popNot`). T.5's `step_73` will want
 `tsActive` (or a clause like it) at 73 to know which turnstile its
 store of `lts` unnames; not added here.
+Order, from the coordinating session (2026-11-12, 15:20 UTC): T.2b
+was written after T.3, T.3b and T.4 had been proved at the old pcs,
+and T.4b is in flight on the same files. So T.2b follows T.4b and
+renumbers what those grains proved by its table; T.5 and later wait
+for T.2b and are proved at the new pcs.
 T.5, the wake's writes: 62, 66, 68 (the unlink at a head: the witness
 loses its first thread; `Gap`), 69 (`on` cleared), 71 (`cnt`), 73 and
 74 (the turnstile handed back), 86 and 87 (the swap; `carry0` during
