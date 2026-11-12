@@ -92,8 +92,9 @@ def inCrit (c : Cpu) : Prop := (14 ≤ c.pc ∧ c.pc ≤ 39) ∨ (47 ≤ c.pc �
 /-- Linked into its level, the chain lock still held: from the head or
 link store to the serve. -/
 def appended (c : Cpu) : Prop := c.pc = 30 ∨ (32 ≤ c.pc ∧ c.pc ≤ 39)
-/-- Asleep: off the CPU until a waker moves the state off BLOCKED. -/
-def sleeping (c : Cpu) : Prop := 40 ≤ c.pc ∧ c.pc ≤ 44
+/-- Asleep: off the CPU until a waker moves the state off BLOCKED, up
+to the thread's own store of RUNNING. -/
+def sleeping (c : Cpu) : Prop := 40 ≤ c.pc ∧ c.pc ≤ 45
 /-- A waker between unlinking its thread and the wake's
 compare-and-swap. -/
 def popping (c : Cpu) : Prop := c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 91)
@@ -168,6 +169,8 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   /-- The pcs no branch reaches: after a return's jump, and the wake's
   link store through a predecessor (the thread it takes is a head). -/
   dead   : c.pc ≠ 52 ∧ c.pc ≠ 64 ∧ c.pc ≠ 101
+  /-- The chosen lock, before the shift to 1..NLOCKS. -/
+  lChosen : c.pc = 5 → c.l "l" < NLOCKS
   lRange : 6 ≤ c.pc → 1 ≤ c.l "l" ∧ c.l "l" ≤ NLOCKS
   bChain : 7 ≤ c.pc → c.l "b" = chain (c.l "l")
   pRange : ((19 ≤ c.pc ∧ c.pc ≤ 46) ∨ (94 ≤ c.pc ∧ c.pc ≤ 121)) → c.l "p" < NPRIO
@@ -179,6 +182,8 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   running : ((2 ≤ c.pc ∧ c.pc ≤ 38) ∨ 46 ≤ c.pc) → g "state" (c.id + 1) = RUNNING
   blocked39 : c.pc = 39 → g "state" (c.id + 1) = BLOCKED
   spin   : sleeping c → g "state" (c.id + 1) = BLOCKED ∨ g "state" (c.id + 1) = WAKING
+  /-- What the sleep's test read: off BLOCKED means woken. -/
+  st2    : (c.pc = 41 ∨ c.pc = 44) → c.l "st2" ≠ BLOCKED → g "state" (c.id + 1) = WAKING
   woken  : c.pc = 45 → g "state" (c.id + 1) = WAKING
   /- the lock's turnstile -/
   tsLoaded : c.pc = 20 → c.l "ts" = g "lts" (c.l "l")
@@ -305,6 +310,9 @@ structure ListsOK (s : Sys n) (W : Nat → List Nat) : Prop where
   popU   : ∀ c c' : Fin n, popping (s.cpu c) → popping (s.cpu c') →
              poppedT (s.cpu c) = poppedT (s.cpu c') → c = c'
   movNot : ∀ c : Fin n, moving (s.cpu c) → ∀ i, (s.cpu c).l "t" ∉ W i
+  /-- A move's thread is asleep and BLOCKED: no waker can have it. -/
+  movSpin : ∀ c : Fin n, moving (s.cpu c) → s.g "state" ((s.cpu c).l "t") = BLOCKED ∧
+              ∃ c' : Fin n, c'.val + 1 = (s.cpu c).l "t" ∧ sleeping (s.cpu c')
   /-- The count is the lists' total, but for the windows. -/
   cntOK  : ∀ l, s.g "lts" l ≠ 0 → (∀ c, ¬ cntLow (s.cpu c) l) → (∀ c, ¬ cntHigh (s.cpu c) l) →
              s.g "cnt" (s.g "lts" l) = total W (s.g "lts" l)

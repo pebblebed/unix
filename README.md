@@ -296,6 +296,13 @@ Map of the source tree:
       turnstile2_lem.lean under its step theorem, which is owed: the
                          initial state satisfies the invariant, and
                          the chain's mutual exclusion from it
+      turnstile2_fr.lean its frame: states that agree on the eleven
+                         words and in every CPU's roles satisfy the
+                         lists' clauses together (ListsOK.congr,
+                         Inv.local)
+      turnstile2_step.lean the step theorem, in progress: so far the
+                         steps outside the chain section that write
+                         no word of the structure
       lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a

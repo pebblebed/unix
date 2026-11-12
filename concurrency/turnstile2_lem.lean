@@ -47,6 +47,7 @@ theorem inv_init (hn : n ≤ NTHREADS) : Inv (init n) where
         popNot := fun c h => by simp [init, popping] at h
         popU := fun c c' h => by simp [init, popping] at h
         movNot := fun c h => by simp [init, moving] at h
+        movSpin := fun c h => by simp [init, moving] at h
         cntOK := fun l h => by simp [init] at h
         cntLowOK := fun c l h => by simp [init, cntLow] at h
         cntHighOK := fun c l h => by simp [init, cntHigh, moving] at h

@@ -775,6 +775,22 @@ inv_init (the initial state satisfies Inv, so the statement is not
 vacuous there), Inv.chainExclusive, and each role inside the chain
 section. The step theorem proper is next, by window: the steps that
 write no word of the structure; the block; the wake; the move.
+First window in (2026-11-12): concurrency/turnstile2_fr.lean, the
+frame (ListsOK.congr: two states that agree on the eleven words and
+in every CPU's roles satisfy the lists' clauses together; CpuOK.same;
+Inv.local), and concurrency/turnstile2_step.lean with a tactic for a
+step that writes none of the words and crosses no window's edge
+(t_local, t_branch) and the eighteen such instructions outside the
+chain section proved with it (step_pre 4 to 7, step_spin 9 to 13,
+step_sleep 40 to 44, step_tail 3, 46, 123, 124). The proof asked the
+statement for three things, each added to turnstile2_inv.lean and to
+the simulator: lChosen (the lock before its shift), st2 (what the
+sleep's test read) and movSpin (a move's thread is asleep and
+BLOCKED); and `sleeping` now runs to the thread's own store of
+RUNNING (pc 45), so that leaving the sleep is one step, that store.
+Left of the 125: the prologue (0 to 2), the ticket (8), the block
+(14 to 39), the wake-up store (45), the wake (47 to 92), the move
+(93 to 121) and the release (122).
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,

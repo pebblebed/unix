@@ -121,7 +121,7 @@ def exec1(s, k, v):
 
 # The pcs of the sleep (the load and the pause loop of sched_block).
 SLEEP = [i for i, x in enumerate(PROG) if x[0] == '.load' and x[1] == 'st2']
-SLEEP_LO, SLEEP_HI = min(SLEEP), max(SLEEP) + 1
+SLEEP_LO, SLEEP_HI = min(SLEEP), max(SLEEP) + 2      # to the thread's own store of RUNNING
 
 def walk(g, ts, p, n):
     out = []; x = g.get(('head', ts * NPRIO + p), 0); prev = 0
@@ -301,6 +301,10 @@ def check_inv(s, n, stamp):
                     Tl = G('lts', L_(c, 'l'))
                     if not (Tl and G('tpri', y) < NPRIO and y in W[Tl * NPRIO + G('tpri', y)]):
                         raise Bad(f'on_under_chain: cpu {k} at pc {c["pc"]} finds on[{y}] = its lock, {y} not linked')
+        if c['pc'] in MOVING:
+            y = L_(c, 't')
+            if G('state', y) != BLOCKED or not SLEEP_LO <= cpus[y - 1]['pc'] <= SLEEP_HI:
+                raise Bad(f'movSpin: cpu {k} moves {y}, state {G("state", y)}, at pc {cpus[y - 1]["pc"]}')
         if c['pc'] in (54, 57, 80, 83) and L_(c, 'q') >= NPRIO:
             raise Bad(f'scan: cpu {k} loads level {L_(c, "q")}')
         if 54 <= c['pc'] <= 62 or 80 <= c['pc'] <= 85:
@@ -311,6 +315,7 @@ def check_inv(s, n, stamp):
         pc = c['pc']; l = L_(c, 'l'); T = L_(c, 'ts')
         def need(name, cond):
             if not cond: raise Bad(f'{name}: cpu {k} at pc {pc}: {c["l"]}')
+        if pc == 5: need('lChosen', l < NLOCKS)
         if pc >= 6: need('lRange', 1 <= l <= NLOCKS)
         if pc >= 7: need('bChain', L_(c, 'b') == l % NCHAIN + 1)
         if 19 <= pc <= 46 or 94 <= pc <= 121: need('pRange', L_(c, 'p') < NPRIO)
@@ -320,6 +325,7 @@ def check_inv(s, n, stamp):
         if 2 <= pc <= 38 or pc >= 46: need('running', G('state', x) == RUNNING)
         if pc == 39: need('blocked39', G('state', x) == BLOCKED)
         if SLEEP_LO <= pc <= SLEEP_HI: need('spin', G('state', x) in (BLOCKED, WAKING))
+        if pc in (41, 44) and L_(c, 'st2') != BLOCKED: need('st2', G('state', x) == WAKING)
         if pc == 45: need('woken', G('state', x) == WAKING)
         if 23 <= pc <= 39 or 53 <= pc <= 72 or 77 <= pc <= 90 or 98 <= pc <= 121:
             need('tsActive', G('lts', l) == T and T != 0)
