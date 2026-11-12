@@ -573,7 +573,21 @@ program, `rel_reach` the loop's theorems beneath them,
 hal/fpu_loop_tso.lean the same under x86-TSO over
 scheduler/loop_tso2.lean's argument; item 12 has the rest, what
 XSAVE and the AVX state would take, and what is the owner's to
-decide); F1b, the vnode count's two shares as one
+decide. Next on this row, assigned 2026-11-12: a thread's making and
+its end in the scheduler's real program. New modules that carry
+threads/thread_life.lean's exit and reaper's pass to
+scheduler/whole2.lean's program with creation in it (thread_create's
+bookkeeping and the first enqueue, the record from and back to the
+thread cache of threads/thread_alloc.lean), so that the lifetime
+theorem is of the program the C is with the wakers' discipline
+(threads/thread_wakers*.lean) discharged in it, and the two cases
+hal/fpu_loop.lean leaves to the stand-in close: a child's area is its
+parent's image, and thread_free's zeroing at a thread's end. The way
+in, as for the FPU: the new program simulates whole2.lean's, its own
+instructions no step of it, the scheduler's facts read through that,
+and the lifetime invariant proved of the new program directly.
+whole2*.lean, loop.lean and thread_life.lean's statements are not
+edited); F1b, the vnode count's two shares as one
 theorem (in, 2026-11-11: files/vcount.lean, a composition of the two
 proofs that re-proves neither; the backlog has what is proved) and
 where the path walk arrives (files/; the reference kernel's

@@ -1579,6 +1579,26 @@ Lean
 - `by_contra` and `tauto` are Mathlib's; this tree has core only:
   `Classical.byContradiction fun h => ...`, and the disjunction split
   by hand.
+- Under x86-TSO a window does not end at a switch. `ctx_switch`
+  drains nothing, and `sched_finish` switched to from the idle thread
+  makes only plain stores, so the stores of the thread switched from,
+  the save, the finish and whatever the resumed thread does up to its
+  first read-modify-write can all be pending at once: in the lagging
+  SC state the CPU is still the thread before the switch. A module
+  that plainly loads a per-thread word soon after a resume (an area,
+  a mark, any field of `current`) therefore needs it in the stable
+  set (model/Switch.lean, `Stable`) of the CPU that has claimed the
+  thread and is on its way to switch to it, keyed by `next`, as well
+  as of the CPU that runs it, keyed by the running thread; `own`
+  carries the second back over the switch into the first.
+  `Stable.own` is closed backwards, so the claim reaches to wherever
+  a window that holds the load can begin (in scheduler/whole2.lean's
+  program, the decision to switch or to keep on). The stand-in
+  scheduler of hal/fpu_tso.lean hid this by writing its words with
+  exchanges; the real loop does not (arch/x86_64/hal/fpu_loop_tso.lean,
+  `Stab`, `selfB`, `run_next`; the checker of `prog_check` found it,
+  at the three instructions that jump from before the work's window
+  into it).
 
 Build and boot
 - The reference kernel echoes typed input from its tty work queue,
