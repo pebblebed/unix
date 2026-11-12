@@ -7,12 +7,63 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "sigframe_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "thread_alloc_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "share_gen", "slab_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "ucopy_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "ldisc_gen", "proc_table_gen", "exec_load_gen", "vm", "arch", "concurrency", "proc"]
+defaultTargets = [
+  "intr_gen",
+  "fpu_gen",
+  "uaccess_gen",
+  "sigframe_gen",
+  "corelock_gen",
+  "adaptive_gen",
+  "turnstile_gen",
+  "lend_gen",
+  "xcall_gen",
+  "thread_gen",
+  "thread_life_gen",
+  "thread_alloc_gen",
+  "wakelist_gen",
+  "runqueue_gen",
+  "sleepq_gen",
+  "loop_gen",
+  "handoff_gen",
+  "frame_gen",
+  "share_gen",
+  "slab_gen",
+  "kva_gen",
+  "space_gen",
+  "kva_region_gen",
+  "dispatch_gen",
+  "ucopy_gen",
+  "rw_gen",
+  "mem_gen",
+  "fd_gen",
+  "fscontext_gen",
+  "vnode_gen",
+  "ldisc_gen",
+  "proc_table_gen",
+  "exec_load_gen",
+  "vm",
+  "arch",
+  "concurrency",
+  "proc",
+]
 
 [[lean_lib]]
 name = "arch"
 srcDir = "."
-roots = ["arch.x86_64.hal.intr", "arch.x86_64.hal.fpu", "arch.x86_64.hal.fpu_entry", "arch.x86_64.hal.fpu_tso", "arch.x86_64.hal.fpu_lazy", "arch.x86_64.hal.fpu_lazy_tso", "arch.x86_64.hal.fpu_gen", "arch.x86_64.hal.uaccess", "arch.x86_64.hal.uaccess_table", "arch.x86_64.hal.uaccess_gen", "arch.x86_64.hal.sigframe", "arch.x86_64.hal.sigframe_gen"]
+roots = [
+  "arch.x86_64.hal.fpu",
+  "arch.x86_64.hal.fpu_entry",
+  "arch.x86_64.hal.fpu_gen",
+  "arch.x86_64.hal.fpu_lazy",
+  "arch.x86_64.hal.fpu_lazy_tso",
+  "arch.x86_64.hal.fpu_tso",
+  "arch.x86_64.hal.intr",
+  "arch.x86_64.hal.sigframe",
+  "arch.x86_64.hal.sigframe_gen",
+  "arch.x86_64.hal.uaccess",
+  "arch.x86_64.hal.uaccess_gen",
+  "arch.x86_64.hal.uaccess_table",
+]
 
 [[lean_exe]]
 name = "fpu_gen"
@@ -32,17 +83,82 @@ root = "arch.x86_64.hal.sigframe_gen"
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.TSORun", "model.DRF", "model.DRFStart", "model.Lag", "model.Havoc", "model.Wait", "model.TSOIrq", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress", "model.Pace", "model.Seq", "model.SeqRegion", "model.Run"]
+roots = [
+  "model.Chain",
+  "model.Count",
+  "model.DRF",
+  "model.DRFStart",
+  "model.Havoc",
+  "model.Lag",
+  "model.Lang",
+  "model.Pace",
+  "model.Print",
+  "model.Progress",
+  "model.Refine",
+  "model.Run",
+  "model.Sem",
+  "model.Seq",
+  "model.SeqRegion",
+  "model.Sim",
+  "model.Switch",
+  "model.TSO",
+  "model.TSOIrq",
+  "model.TSORun",
+  "model.Tactics",
+  "model.Wait",
+]
 
 [[lean_lib]]
 name = "concurrency"
 srcDir = "."
-roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adaptive", "concurrency.adaptive_step", "concurrency.adaptive_spec", "concurrency.adaptive_gen", "concurrency.adaptive_live", "concurrency.adaptive_bound", "concurrency.adaptive_progress", "concurrency.adaptive_tso", "concurrency.turnstile", "concurrency.turnstile_step", "concurrency.turnstile_fifo", "concurrency.turnstile_wakers", "concurrency.turnstile_tso", "concurrency.turnstile_gen", "concurrency.turnstile2", "concurrency.lend_walk", "concurrency.lend_walk_inv", "concurrency.lend_walk_step", "concurrency.lend", "concurrency.lend_scan", "concurrency.lend_gen", "concurrency.xcall", "concurrency.xcall_irq", "concurrency.xcall_tso", "concurrency.xcall_tso_irq", "concurrency.xcall_gen"]
+roots = [
+  "concurrency.adaptive",
+  "concurrency.adaptive_bound",
+  "concurrency.adaptive_gen",
+  "concurrency.adaptive_live",
+  "concurrency.adaptive_progress",
+  "concurrency.adaptive_spec",
+  "concurrency.adaptive_step",
+  "concurrency.adaptive_tso",
+  "concurrency.corelock",
+  "concurrency.corelock_gen",
+  "concurrency.lend",
+  "concurrency.lend_gen",
+  "concurrency.lend_scan",
+  "concurrency.lend_walk",
+  "concurrency.lend_walk_inv",
+  "concurrency.lend_walk_step",
+  "concurrency.turnstile",
+  "concurrency.turnstile2",
+  "concurrency.turnstile_fifo",
+  "concurrency.turnstile_gen",
+  "concurrency.turnstile_step",
+  "concurrency.turnstile_tso",
+  "concurrency.turnstile_wakers",
+  "concurrency.xcall",
+  "concurrency.xcall_gen",
+  "concurrency.xcall_irq",
+  "concurrency.xcall_tso",
+  "concurrency.xcall_tso_irq",
+]
 
 [[lean_lib]]
 name = "memory_management"
 srcDir = "."
-roots = ["memory_management.page_alloc.frame", "memory_management.page_alloc.frame_tso", "memory_management.page_alloc.frame_gen", "memory_management.page_alloc.share", "memory_management.page_alloc.share_gen", "memory_management.slab_alloc.slab", "memory_management.slab_alloc.slab_list", "memory_management.slab_alloc.slab_inv", "memory_management.slab_alloc.slab_step", "memory_management.slab_alloc.slab_thm", "memory_management.slab_alloc.slab_tso", "memory_management.slab_alloc.slab_gen"]
+roots = [
+  "memory_management.page_alloc.frame",
+  "memory_management.page_alloc.frame_gen",
+  "memory_management.page_alloc.frame_tso",
+  "memory_management.page_alloc.share",
+  "memory_management.page_alloc.share_gen",
+  "memory_management.slab_alloc.slab",
+  "memory_management.slab_alloc.slab_gen",
+  "memory_management.slab_alloc.slab_inv",
+  "memory_management.slab_alloc.slab_list",
+  "memory_management.slab_alloc.slab_step",
+  "memory_management.slab_alloc.slab_thm",
+  "memory_management.slab_alloc.slab_tso",
+]
 
 [[lean_exe]]
 name = "frame_gen"
@@ -62,22 +178,145 @@ root = "memory_management.slab_alloc.slab_gen"
 [[lean_lib]]
 name = "threads"
 srcDir = "."
-roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen", "threads.thread_life", "threads.thread_life_inv", "threads.thread_life_step", "threads.thread_life_thm", "threads.thread_life_gen", "threads.thread_wakers", "threads.thread_wakers_step", "threads.thread_wakers_thm", "threads.thread_alloc", "threads.thread_alloc_list", "threads.thread_alloc_inv", "threads.thread_alloc_step", "threads.thread_alloc_tso", "threads.thread_alloc_gen"]
+roots = [
+  "threads.thread",
+  "threads.thread_alloc",
+  "threads.thread_alloc_gen",
+  "threads.thread_alloc_inv",
+  "threads.thread_alloc_list",
+  "threads.thread_alloc_step",
+  "threads.thread_alloc_tso",
+  "threads.thread_gen",
+  "threads.thread_life",
+  "threads.thread_life_gen",
+  "threads.thread_life_inv",
+  "threads.thread_life_step",
+  "threads.thread_life_thm",
+  "threads.thread_tso",
+  "threads.thread_wakers",
+  "threads.thread_wakers_step",
+  "threads.thread_wakers_thm",
+]
 
 [[lean_lib]]
 name = "scheduler"
 srcDir = "."
-roots = ["scheduler.wakelist", "scheduler.wakelist_tso", "scheduler.wakelist_irq", "scheduler.wakelist_tso_irq", "scheduler.wakelist_gen", "scheduler.runqueue", "scheduler.runqueue_tso", "scheduler.runqueue_gen", "scheduler.runqueue2", "scheduler.runqueue2_inv", "scheduler.runqueue2_lem", "scheduler.runqueue2_loc", "scheduler.runqueue2_lock", "scheduler.runqueue2_fr", "scheduler.runqueue2_w", "scheduler.runqueue2_st", "scheduler.runqueue2_q", "scheduler.runqueue2_qs", "scheduler.runqueue2_thm", "scheduler.runqueue2_bound", "scheduler.runqueue2_h", "scheduler.runqueue2_tso", "scheduler.loop", "scheduler.loop_tac", "scheduler.loop_w1", "scheduler.loop_w2", "scheduler.loop_w3", "scheduler.loop_w4", "scheduler.loop_w5", "scheduler.loop_w6", "scheduler.loop_w7", "scheduler.loop_w8", "scheduler.loop_w9", "scheduler.loop_w10", "scheduler.loop_w11", "scheduler.loop_w12", "scheduler.loop_step", "scheduler.loop_gen", "scheduler.loop_bound", "scheduler.fifo", "scheduler.whole", "scheduler.whole_j", "scheduler.whole_w", "scheduler.whole_r", "scheduler.whole_thm", "scheduler.whole_live", "scheduler.loop_irq", "scheduler.root_live", "scheduler.root_fair", "scheduler.loop_ipi", "scheduler.whole2", "scheduler.whole2_w", "scheduler.whole2_j", "scheduler.whole2_r", "scheduler.whole2_thm", "scheduler.whole2_live", "scheduler.loop_irq2", "scheduler.root_live2", "scheduler.root_fair2", "scheduler.loop_ipi2", "scheduler.loop_tso2", "scheduler.loop_tso", "scheduler.sleepq", "scheduler.sleepq_frame", "scheduler.sleepq_list", "scheduler.sleepq_step", "scheduler.sleepq_w1", "scheduler.sleepq_w2", "scheduler.sleepq_w3", "scheduler.sleepq_inv", "scheduler.sleepq_wakers", "scheduler.sleepq_tso", "scheduler.sleepq_gen"]
+roots = [
+  "scheduler.fifo",
+  "scheduler.loop",
+  "scheduler.loop_bound",
+  "scheduler.loop_gen",
+  "scheduler.loop_ipi",
+  "scheduler.loop_ipi2",
+  "scheduler.loop_irq",
+  "scheduler.loop_irq2",
+  "scheduler.loop_step",
+  "scheduler.loop_tac",
+  "scheduler.loop_tso",
+  "scheduler.loop_tso2",
+  "scheduler.loop_w1",
+  "scheduler.loop_w10",
+  "scheduler.loop_w11",
+  "scheduler.loop_w12",
+  "scheduler.loop_w2",
+  "scheduler.loop_w3",
+  "scheduler.loop_w4",
+  "scheduler.loop_w5",
+  "scheduler.loop_w6",
+  "scheduler.loop_w7",
+  "scheduler.loop_w8",
+  "scheduler.loop_w9",
+  "scheduler.root_fair",
+  "scheduler.root_fair2",
+  "scheduler.root_live",
+  "scheduler.root_live2",
+  "scheduler.runqueue",
+  "scheduler.runqueue2",
+  "scheduler.runqueue2_bound",
+  "scheduler.runqueue2_fr",
+  "scheduler.runqueue2_h",
+  "scheduler.runqueue2_inv",
+  "scheduler.runqueue2_lem",
+  "scheduler.runqueue2_loc",
+  "scheduler.runqueue2_lock",
+  "scheduler.runqueue2_q",
+  "scheduler.runqueue2_qs",
+  "scheduler.runqueue2_st",
+  "scheduler.runqueue2_thm",
+  "scheduler.runqueue2_tso",
+  "scheduler.runqueue2_w",
+  "scheduler.runqueue_gen",
+  "scheduler.runqueue_tso",
+  "scheduler.sleepq",
+  "scheduler.sleepq_frame",
+  "scheduler.sleepq_gen",
+  "scheduler.sleepq_inv",
+  "scheduler.sleepq_list",
+  "scheduler.sleepq_step",
+  "scheduler.sleepq_tso",
+  "scheduler.sleepq_w1",
+  "scheduler.sleepq_w2",
+  "scheduler.sleepq_w3",
+  "scheduler.sleepq_wakers",
+  "scheduler.wakelist",
+  "scheduler.wakelist_gen",
+  "scheduler.wakelist_irq",
+  "scheduler.wakelist_tso",
+  "scheduler.wakelist_tso_irq",
+  "scheduler.whole",
+  "scheduler.whole2",
+  "scheduler.whole2_j",
+  "scheduler.whole2_live",
+  "scheduler.whole2_r",
+  "scheduler.whole2_thm",
+  "scheduler.whole2_w",
+  "scheduler.whole_j",
+  "scheduler.whole_live",
+  "scheduler.whole_r",
+  "scheduler.whole_thm",
+  "scheduler.whole_w",
+]
 
 [[lean_lib]]
 name = "vm"
 srcDir = "."
-roots = ["vm.tlb", "vm.kva", "vm.kva_tso", "vm.kva_walk_tso", "vm.kva_gen", "vm.space_prot", "vm.space", "vm.space_sim", "vm.space_tso", "vm.space_gen", "vm.cow", "vm.kva_region", "vm.kva_region_list", "vm.kva_region_inv", "vm.kva_region_step", "vm.kva_region_tso", "vm.kva_region_count", "vm.kva_region_count_tso", "vm.kva_region_gen"]
+roots = [
+  "vm.cow",
+  "vm.kva",
+  "vm.kva_gen",
+  "vm.kva_region",
+  "vm.kva_region_count",
+  "vm.kva_region_count_tso",
+  "vm.kva_region_gen",
+  "vm.kva_region_inv",
+  "vm.kva_region_list",
+  "vm.kva_region_step",
+  "vm.kva_region_tso",
+  "vm.kva_tso",
+  "vm.kva_walk_tso",
+  "vm.space",
+  "vm.space_gen",
+  "vm.space_prot",
+  "vm.space_sim",
+  "vm.space_tso",
+  "vm.tlb",
+]
 
 [[lean_lib]]
 name = "proc"
 srcDir = "."
-roots = ["proc.proc_table", "proc.proc_table_inv", "proc.proc_table_step", "proc.proc_table_tso", "proc.proc_table_run", "proc.proc_table_gen", "proc.proc_tree", "proc.proc_tree_run", "proc.exec_load", "proc.exec_load_gen"]
+roots = [
+  "proc.exec_load",
+  "proc.exec_load_gen",
+  "proc.proc_table",
+  "proc.proc_table_gen",
+  "proc.proc_table_inv",
+  "proc.proc_table_run",
+  "proc.proc_table_step",
+  "proc.proc_table_tso",
+  "proc.proc_tree",
+  "proc.proc_tree_run",
+]
 
 [[lean_exe]]
 name = "proc_table_gen"
@@ -92,7 +331,20 @@ root = "proc.exec_load_gen"
 [[lean_lib]]
 name = "time"
 srcDir = "."
-roots = ["time.handoff", "time.callout", "time.callout_inv", "time.callout_list", "time.callout_step", "time.callout_loc", "time.callout_mem", "time.callout_st", "time.callout_ls", "time.callout_rmw", "time.callout_thm", "time.callout_tso"]
+roots = [
+  "time.callout",
+  "time.callout_inv",
+  "time.callout_list",
+  "time.callout_loc",
+  "time.callout_ls",
+  "time.callout_mem",
+  "time.callout_rmw",
+  "time.callout_st",
+  "time.callout_step",
+  "time.callout_thm",
+  "time.callout_tso",
+  "time.handoff",
+]
 
 [[lean_exe]]
 name = "kva_gen"
@@ -182,7 +434,14 @@ root = "scheduler.loop_gen"
 [[lean_lib]]
 name = "syscall"
 srcDir = "."
-roots = ["syscall.dispatch", "syscall.dispatch_gen", "syscall.dispatch_copy", "syscall.ucopy", "syscall.ucopy_gen", "syscall.ucopy_sites"]
+roots = [
+  "syscall.dispatch",
+  "syscall.dispatch_copy",
+  "syscall.dispatch_gen",
+  "syscall.ucopy",
+  "syscall.ucopy_gen",
+  "syscall.ucopy_sites",
+]
 
 [[lean_exe]]
 name = "dispatch_gen"
@@ -197,7 +456,45 @@ root = "syscall.ucopy_gen"
 [[lean_lib]]
 name = "files"
 srcDir = "."
-roots = ["files.rw", "files.pipe", "files.rw_gen", "files.mem", "files.mem_tso", "files.mem_gen", "files.fd", "files.fd_step", "files.fd_w1", "files.fd_w2", "files.fd_w3", "files.fd_inv", "files.fd_tso", "files.fd_gen", "files.fscontext", "files.fscontext_step", "files.fscontext_w1", "files.fscontext_w2", "files.fscontext_inv", "files.fscontext_tso", "files.fscontext_gen", "files.vnode", "files.vnode_step", "files.vnode_w1", "files.vnode_w2", "files.vnode_w3", "files.vnode_w4", "files.vnode_w5", "files.vnode_inv", "files.vnode_gen", "files.vnode_gauge", "files.fscontext_gauge", "files.vcount_model", "files.vcount", "files.vcount_step", "files.vcount_inv", "files.vcount_c"]
+roots = [
+  "files.fd",
+  "files.fd_gen",
+  "files.fd_inv",
+  "files.fd_step",
+  "files.fd_tso",
+  "files.fd_w1",
+  "files.fd_w2",
+  "files.fd_w3",
+  "files.fscontext",
+  "files.fscontext_gauge",
+  "files.fscontext_gen",
+  "files.fscontext_inv",
+  "files.fscontext_step",
+  "files.fscontext_tso",
+  "files.fscontext_w1",
+  "files.fscontext_w2",
+  "files.mem",
+  "files.mem_gen",
+  "files.mem_tso",
+  "files.pipe",
+  "files.rw",
+  "files.rw_gen",
+  "files.vcount",
+  "files.vcount_c",
+  "files.vcount_inv",
+  "files.vcount_model",
+  "files.vcount_step",
+  "files.vnode",
+  "files.vnode_gauge",
+  "files.vnode_gen",
+  "files.vnode_inv",
+  "files.vnode_step",
+  "files.vnode_w1",
+  "files.vnode_w2",
+  "files.vnode_w3",
+  "files.vnode_w4",
+  "files.vnode_w5",
+]
 
 [[lean_exe]]
 name = "rw_gen"
@@ -227,7 +524,14 @@ root = "files.vnode_gen"
 [[lean_lib]]
 name = "devices"
 srcDir = "."
-roots = ["devices.tty.ldisc", "devices.tty.ldisc_ring", "devices.tty.ldisc_input", "devices.tty.ldisc_take", "devices.tty.ldisc_lock", "devices.tty.ldisc_gen"]
+roots = [
+  "devices.tty.ldisc",
+  "devices.tty.ldisc_gen",
+  "devices.tty.ldisc_input",
+  "devices.tty.ldisc_lock",
+  "devices.tty.ldisc_ring",
+  "devices.tty.ldisc_take",
+]
 
 [[lean_exe]]
 name = "ldisc_gen"
