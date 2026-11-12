@@ -64,10 +64,12 @@ theorem (vm/cow_step.lean, with vm/cow_lem.lean's lemmas); the four
 statements under SC (vm/cow_thm.lean) and under x86-TSO by
 `drf_tso_foot` (vm/cow_tso.lean: a lock per space; the count's words
 are moved by locked instructions only); the refinement to the
-lock's real bodies (vm/cow_ref.lean, SC). Owed, in order: that
-concrete program's x86-TSO form; the link of each step to vm/tlb.lean's
-`narrow`, `unmap`, `map` and `widen`, a leaf of the machine being a
-mapping (a space and a frame); and only then the printer, which
+lock's real bodies (vm/cow_ref.lean, SC); the link of each step to
+vm/tlb.lean's `map`, `unmap`, `narrow`, `widen` and the cross-call's
+three, a leaf of the machine being a mapping (vm/cow_tlb.lean, SC:
+`sim`, and `share_clean`, no write through a stale entry once the
+protect has returned). Owed, in order: the concrete program's
+x86-TSO form and the link carried to it; then the printer, which
 replaces the trusted steps of vm/space.c. Nothing is emitted from
 this module yet.
 

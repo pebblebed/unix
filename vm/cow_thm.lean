@@ -31,9 +31,10 @@ number of CPUs under every interleaving (vm/cow_step.lean,
 
 The lock is its specification here (one compare-and-swap, one
 exchange), and these are theorems of SC; vm/cow_tso.lean carries them
-to x86-TSO. Owed: the refinement to the lock's real bodies, and the
-link to vm/tlb.lean's machine, which is where "no CPU writes through
-a stale entry" is stated. A frame's bytes are not in this model.
+to x86-TSO, vm/cow_ref.lean to the lock's real bodies, and
+vm/cow_tlb.lean links the program to vm/tlb.lean's machine, where "no
+CPU writes through a stale entry" is stated and proved. A frame's
+bytes are not in this model.
 -/
 
 set_option warningAsError true

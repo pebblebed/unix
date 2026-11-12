@@ -965,7 +965,11 @@ Map of the source tree:
                          cow_tso.lean carries them to x86-TSO (the
                          entries' stores under the space's lock);
                          cow_ref.lean to the program with the lock's
-                         real bodies, by refinement.
+                         real bodies, by refinement. cow_tlb.lean
+                         links the program to tlb.lean's machine, a
+                         leaf a mapping: sim, and share_clean (no
+                         write through a stale entry once the
+                         protect has returned).
                          cow_prog_sim.py runs the program's text and
                          checks every clause
       cow_sim.py         copy-on-write on executions: fork's page, the

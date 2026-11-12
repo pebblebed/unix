@@ -620,9 +620,19 @@ every CPU but the write-protect of a share and an unmap's clear by a
 CPU in a section of that entry's own space (`writable_kept`): another
 space's fork, fault or exit never takes a writable page away, which
 is what bounds the copy-out's retries (arch/x86_64/hal/user.c) by a
-race with the caller's own group. Not in that model: a frame's
-bytes, a CPU's TLB (the link to tlb.lean is owed, and with it "no
-write through a stale entry"). With the lock's real bodies in place
+race with the caller's own group. The same program is linked to
+tlb.lean's machine (cow_tlb.lean, SC; a leaf of the machine is a
+mapping, an entry of a space's table, since a shared frame has
+several): each step is a run of the machine's steps (`sim`), the
+cross-call one step as in space.lean, and along every trace of the
+program and the hardware together a cached pair that allows writing
+is of an entry mapped writable now or of a space with an operation in
+flight (`cached_write`); when the share is about to count its
+reference, after the write-protect and its cross-call, no CPU holds a
+pair for the entry that allows writing (`share_clean`); between the
+fault's cross-call and the store of the fresh frame no CPU remembers
+the entry's mapping (`fault_clean`). Not in that model: a frame's
+bytes. With the lock's real bodies in place
 of its specification the count, the single mapping of a writable
 frame and a mapped frame's life hold under SC (cow_ref.lean,
 `count_mappings_c`, `writable_single_c`, `mapped_live_c`,

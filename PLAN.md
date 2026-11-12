@@ -313,8 +313,12 @@ x86-TSO reaches, `cow_tso`, with nothing buffered outside a section;
 vm/cow_ref.lean, the count, a writable frame's single mapping and a
 mapped frame's life of the program with the lock's real bodies, SC,
 by refinement (`count_mappings_c`, `writable_single_c`,
-`mapped_live_c`); owed: that program's x86-TSO form, the link to
-tlb.lean, where the stale-entry statement lives, and then the
+`mapped_live_c`); vm/cow_tlb.lean, the link to tlb.lean's machine
+with a mapping for a leaf, `sim`, and the fifth statement,
+`share_clean`: after the share's write-protect and its cross-call no
+CPU holds a pair for the entry that allows writing (`cached_write`
+in general, `fault_clean` for the fault's copy); owed: the concrete
+program's x86-TSO form and the link carried to it, and then the
 printer, nothing being emitted from it yet); P1, the thread
 lifetime theorem (in, 2026-11-11: threads/thread_life, thread_exit
 and the reaper's pass emitted and proved over scheduler/loop.lean's
@@ -3871,12 +3875,13 @@ needs them.
       mapped or held frame is free (`mapped_live`, `ref_live`), and
       that the fault's copying path ends with the entry writable on
       a frame nothing else refers to, the old reference in hand
-      (`fault_private`). Of a model whose frames have no bytes and
-      whose CPUs have no TLB: the bytes' statements stay with
-      vm/cow_sim.py, and the stale-entry statement waits for the
-      link to tlb.lean. The lock's real bodies are in
-      (vm/cow_ref.lean, by refinement, SC). Then the printer in
-      place of vm/space.c's trusted steps. Nothing here forecloses memory objects: the
+      (`fault_private`). Of a model whose frames have no bytes: the
+      bytes' statements stay with vm/cow_sim.py. The link to tlb.lean is in (vm/cow_tlb.lean,
+      a mapping for a leaf, SC): each step a run of the machine's,
+      and the stale-entry statement a theorem, `share_clean`. The
+      lock's real bodies are in (vm/cow_ref.lean, by refinement,
+      SC). Then the concrete program's x86-TSO form, and the printer
+      in place of vm/space.c's trusted steps. Nothing here forecloses memory objects: the
       mappings of a frame stand for its owner together, the count is
       the object's when there is one, and the copy-on-write mark is
       on the entry only because no mapping record exists to carry
@@ -4632,7 +4637,8 @@ of copy-on-write's steps with the count is in, vm/cow.lean,
 vm/cow_step.lean and vm/cow_thm.lean, `count_mappings`,
 `writable_single`, `mapped_live`, `fault_private`, SC, and
 vm/cow_tso.lean, x86-TSO, and vm/cow_ref.lean, the lock's real
-bodies, SC, 2026-11-12; owed: its link to tlb.lean, and then the
+bodies, SC, and vm/cow_tlb.lean, its link to tlb.lean with
+`share_clean`, 2026-11-12; owed: the
 fork and fault steps, trusted in vm/space.c, emitted from it with
 the five statements vm/cow_sim.py checks on executions and item 9
 lists; the area's own paging-structure
