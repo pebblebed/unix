@@ -604,7 +604,73 @@ line in arch/x86_64/INVARIANTS.md; the model's set now masks before
 it reads its CPU, as the C always did). OWED: the count (every
 arming ends once: it wants ghost counters), tick.c's bookkeeping,
 and the bound on lateness, which is 7e's kind (time/INVARIANTS.md,
-"late by a bounded amount"));
+"late by a bounded amount"). M1's session stopped 2026-11-12 at
+d94e234 with everything pushed; its steps 1, 2 and 4 are in, and the
+walker (M3), the region count, the callouts' swap and the handoff's
+mend with them.
+M1's row, Owed, in order (grains; each is one session's):
+(g1, smaller model, by reading; alone) The stub's peek against the
+read-of-any-value lemma. When B1b's module lands (model/Havoc.lean
+or the name it took), read it and time/callout.lean's `due` (pcs 7
+and 10, two `choose`), and write three sentences into
+time/INVARIANTS.md after "The tick stub's unlocked peek": whether
+the lemma's designated loads are these two, and whether
+time/callout_tso.lean should cite it. No Lean changes unless the
+lemma needs the loads named, in which case stop and say so. Check:
+`make -C time check`.
+(g2, smaller model, by imitation; alone) scheduler/loop_tso_sim.py
+after the first family's deletion: make whole2.lean's program the
+default (today the argument `2` selects it), delete the branch that
+reads scheduler/whole.lean, and fix the header. Imitate
+scheduler/whole2_sim.py's loading. Check: the script ends "every
+check held" with no argument.
+(g3, smaller model, by imitation; alone) time/tick.c's bookkeeping
+emitted. New time/tick.lean and time/tick_gen.lean in
+time/callout_gen.lean's shape (a `Ctx`, one `Fn`, a header), the
+body `ticks[cpu] += 1` as load and store (time/callout.lean's test,
+pcs 3 and 4, is the model), then the calls of sched_tick and
+callout_tick_stub as `prim`s; tick.c becomes the emitted text and
+keeps its declarations in a tick_prims.h. No theorem beyond "the
+count is written by its own CPU alone" (`write_where` in
+time/callout_tso.lean says it of the test). scheduler/sched.c is not
+edited. Check: `make` with "tick.c matches tick.lean", boot and
+differential PASS.
+(g4, smaller model if the simulator is written first; after g3 or
+alone) The count of armings. Add three ghost words to
+time/callout.lean's program, sets[co], fires[co], cancels[co],
+incremented by `.ghost` statements beside the arming store (75),
+the timer's disarm (41) and the cancel's (122); state in
+time/callout_inv.lean `sets x = fires x + cancels x + armed x`;
+time/callout_sim.py already counts the three and checks the sum, so
+check there what a `.ghost` compiles to and whether pcs move (if
+they do, this is the larger model's: every `st_<pc>` name and range
+in callout_loc, _st, _ls, _rmw moves). The clause is kept by every
+instruction but those three, each by its own store. Check: `lake
+build time.callout_tso callout_gen`, `make -C time check` (the C
+must not change), no sorry.
+(g5, larger model: a ranking is to be found) The callouts' lateness
+bound: a `Ranked` (model/Progress.lean) for time/callout.lean's
+`runDue` and for a ticket's tenure of a list's lock, in
+scheduler/whole2_live.lean's shape (`rest`, `lockPart`, `mu_own`,
+`mu_other`), then its x86-TSO form by model/SwitchRun.lean exactly
+as scheduler/whole2_live_tso.lean does it (that half is imitation).
+Simulator first: the ranking checked on time/callout_sim.py's runs.
+(g6, larger model: a new composed program and a simulation) M1's
+step 3. The sleep queue's wait over the loop's schedule and finish
+with the serve a real release: a program beside scheduler/whole2.lean
+that inlines scheduler/sleepq.lean's `wait` where whole2 inlines the
+run queue, related to sleepq.lean's by a simulation in
+scheduler/whole2_r.lean's shape, so that `wake_blocked` holds of the
+real block under SC and, by scheduler/loop_tso2.lean's windows with
+the sleep queue's added (scheduler/sleepq_tso.lean has them), under
+x86-TSO. `pending_running` and `blocked_saved` (loop_tso2.lean) are
+the facts it starts from. Follows nothing; nothing here follows it.
+For the owner, not grains: whether "a store buffer drains within a
+bound" becomes a line of arch/x86_64/INVARIANTS.md (Fq of
+`schedule_fair_tso`); the three walker lines and the ctx.S wording
+there, still unchecked; whether model/Switch.lean's machine is
+folded into model/TSO.lean. g1, g2, g3 can run side by side; g4
+after g3 if both touch time/Makefile);
 S4, the FPU switch emitted and proved a refinement
 (arch/x86_64/hal/fpu*; in: hal/fpu.c is generated, `abs_reach` the
 eager program's refinement to the machine with a thread's end in it,
