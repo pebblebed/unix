@@ -23,12 +23,20 @@
 #     list's theorems) on the drained view.
 # The events the theorem is about are counted, and a run of the whole
 # that saw none of some kind fails. From the repository root:
-#   python3 scheduler/loop_tso_sim.py [runs]
+#   python3 scheduler/loop_tso_sim.py [2] [runs]
 import os, random, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import whole_sim as ws
-from whole_sim import PROG, N, ev, evc, ref, gget, Bad, SWITCH, ENTRY, L_
+# The program: whole.lean's, or with `2` as the first argument the
+# second family's (whole2.lean, the doubly linked level lists).
+FAMILY2 = len(sys.argv) > 1 and sys.argv[1] == '2'
+if FAMILY2:
+    del sys.argv[1]
+    import whole2_sim as ws
+else:
+    import whole_sim as ws
+PROG, N, ev, evc, ref, gget, Bad, SWITCH, ENTRY, L_ = (ws.PROG, ws.N, ws.ev, ws.evc, ws.ref, ws.gget,
+                                                       ws.Bad, ws.SWITCH, ws.ENTRY, ws.L_)
 
 PERCPU = ('current', 'pcount', 'prev', 'prevst', 'next', 'idle', 'blk', 'need_resched', 'slice')
 DRAINS = ('.fetchAdd', '.cas', '.xchg', '.fence')

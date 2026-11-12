@@ -414,7 +414,11 @@ drained view, `resume_saved`, and the block across the switch as
 decision and the proof backlog what is owed: the sleep queue's wait
 composed with the loop under it, and 7e's bounds; model/Switch.lean
 since says how the lagging state moves, `StepsBy`, at the cost of a
-rebuild of loop_tso; usable now by S4,
+rebuild of loop_tso; its port to the second run-queue family is
+begun, scheduler/loop_tso2.lean: the windows and the per-instruction
+facts at whole2.lean's pcs, checked, and the simulator run on that
+program; the facts from the SC invariant and the theorems wait on
+whole2_thm; usable now by S4,
 whose FPU switch composes with the loop's at pc 170 of
 scheduler/whole.lean's program); M2b, the cross-call and
 the wake list under x86-TSO with the two levels of a CPU sharing one
