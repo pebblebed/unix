@@ -335,7 +335,27 @@ the bound's trace forms under x86-TSO (in, adaptive_tso.lean),
 then the forward simulation
 from the lock's abstract turnstile to the real bodies, and, once the
 levelled turnstile is in, the lending calls in adaptive.lean with
-"Priority is lent" as the lock's invariant). One more grain makes
+"Priority is lent" as the lock's invariant; and meanwhile, from
+B1's list: the scan, in (lend_epri, concurrency/lend_scan.lean), and
+the requeue, (d), which needs a thread taken from the middle of its
+level and so the run queue's lists doubly linked. That lands as a
+second family beside the first, nothing existing rebuilt: phase 1,
+scheduler/runqueue2*.lean and the whole2 family over it, proved;
+phase 2, B2 and M1 port their modules to it; phase 3, the emission
+switches and the first family goes. Phase 1's first checkpoint is
+in (2026-11-12): scheduler/runqueue2.lean, the program (insert,
+take and a new remove keeping qprev, and per thread qof and qlv,
+the list it is on; sched_requeue(t, p): read qof with no lock, take
+that queue's lock, read it again, and move the thread to level p
+if it is still there, 143 instructions) with its listing, and
+scheduler/runqueue2_sim.py, which checks the lists' invariant and
+the requeue's four outcomes on executions (longest lock section
+seen: 41 of its holder's steps). OWED of phase 1, nothing of it
+proved yet: the invariant's step theorem, runqueue.lean's theorems
+under their names, the section bound, the requeue's theorem
+(after it returns 1 the thread is on its queue's list at the level
+asked, once; after 0 nothing was written), runqueue2_tso, and the
+whole2 family). One more grain makes
 the Lean build faster without changing what is proved, beginning
 with scheduler/loop_step.lean split into windows of pcs; it alone
 edits that module, and its landing costs each session one rebuild of
