@@ -2535,7 +2535,7 @@ acknowledgement 66) over xcall2_irq.lean's `masked`:
 concurrency/xcall2_tso_irq_sim.py` passes: 40 runs, no load across
 levels, and with the push window open (poll masked) 96 of 120 runs
 reach a drain waiting on a frozen linker.
-C2.6, the switch. Files: concurrency/xcall_gen.lean (print xcall2's
+C2.6, the switch (taken, 2026-11-12). Files: concurrency/xcall_gen.lean (print xcall2's
 program; `intr_off` and `intr_on` already print as `was =
 intr_disable()` and `intr_set(was)`), concurrency/xcall.c by `make
 check` and never by hand, concurrency/INVARIANTS.md, the root
