@@ -566,6 +566,23 @@ free frames; two exact-line checks). Checkpoints: a module whose
 every statement is proved may land before its headline theorem,
 checked by the build, with its clause here saying what is owed
 (HACKING.md, "Working in parallel").
+Lending's critical path is split again (2026-11-12, 01:20 UTC; B1's
+session had stood idle two hours with the levelled turnstile drafted
+and unproved): B2's session, its second-family work done (cfcdbab),
+has the levelled turnstile, as a second family beside the first by
+expand and contract (concurrency/turnstile2*: the queue by priority
+level with a head and tail per level, tprev and tpri per thread, the
+wake taking the head of the best non-empty level, and
+turnstile_change_pri; then its _step, _fifo and _tso, the names
+turnstile_step.lean exports kept: chain_exclusive,
+wake_finds_blocked, ownership, active_named, fifos, pop_unlisted,
+pop_exclusive, leaves_by_pop, and the per-lock membership as a
+function of the state with the count the sum over levels); B1's
+session pushes its draft of that program as a checkpoint if it still
+has it and then has the walk (concurrency/lend_walk*: hand over hand
+in ascending chain index, at most two chain locks held, the requeue
+called under one), written against turnstile2's program and
+lend.lean's counters.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant's statement is in,
