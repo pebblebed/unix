@@ -2444,8 +2444,23 @@ runs keep the three in every state at their pcs (a wrapper, not yet in
 `check_inv`: 12190 states at 67, 8043 at 74, 7653 at 75), and its own
 40 runs still hold. With the clauses added, T.7 calls the three with
 them.
-T.5b (taken, 2026-11-12; n67, tsActive to 74 and onClr added to the
-invariant by the coordinating session's ruling).
+T.5b (done, 2026-11-12; n67, tsActive to 74 and onClr added to the
+invariant by the coordinating session's ruling). 4b7df58: the three in
+turnstile2_sim.py's `check_inv` by name, 40 runs hold. f15e2a0: `n67`
+in `CpuOK`, made by `step_66_t` from its condition and kept by every
+proved step's own closer (it reads one local); `step_67` without `hn`.
+d8bbd89: `tsActive`'s second range to 74, made by `step_73_t`; the two
+places that spelled the range out (`CpuOK.sameD`, `other_ts`) take in
+74; `step_74` without `h74`. 82d7933: `onClr` in `CpuOK`, made by
+`step_70`; `CpuOK.sameB` and `sameB2`, the frames that let `on` go,
+ask it of the step (`hpo`), given by `popSpin` at 17 and by `popU` at
+70, trivially elsewhere; `step_75` and `step_92` (T.1's step_91, the
+clause it waited on) without `hon`. Owed by the unproved steps: none
+writes `on`, `lts` or a CPU's `n` at 67, so T.6's frames give `hpo` as
+the stores do and nothing else; T.7 calls 67, 74, 75 and 92 with no
+hypothesis. The docstrings of turnstile2.lean and turnstile2_inv.lean
+point at concurrency/lend_walk2.lean (0cce3ec). The family builds with
+no sorry and no warning.
 T.6, the move's writes: 106 or 108, 110 or 112 (an unlink anywhere in
 a list, by `Gap`), 113, 115, 117 or 119, 120, 121 (the append at the
 new level, as T.4). Imitate: scheduler/runqueue2_inv.lean's requeue.
