@@ -350,7 +350,14 @@ that queue's lock, read it again, and move the thread to level p
 if it is still there, 143 instructions) with its listing, and
 scheduler/runqueue2_sim.py, which checks the lists' invariant and
 the requeue's four outcomes on executions (longest lock section
-seen: 41 of its holder's steps). OWED of phase 1, nothing of it
+seen: 41 of its holder's steps); and scheduler/runqueue2_inv.lean,
+the invariant STATED, as definitions (the roles by pc, CpuOK, QOK,
+Inv, and the statements of runqueue.lean's theorems and the
+requeue's as Separate, RunnableIff, ActiveOwned, OwnedOffFifo,
+BlockedNowhere, TakeIsBest, ClaimWins, LockExclusive, Requeued),
+each clause checked by the simulator after every step and none
+proved; runnable_iff gains a third case, a thread a requeue is
+moving. OWED of phase 1, nothing of it
 proved yet: the invariant's step theorem, runqueue.lean's theorems
 under their names, the section bound, the requeue's theorem
 (after it returns 1 the thread is on its queue's list at the level
@@ -501,7 +508,8 @@ checked by the build, with its clause here saying what is owed
 (HACKING.md, "Working in parallel").
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
-membership words qof and qlv; then its invariant, step theorem, named
+membership words qof and qlv; its invariant's statement is in,
+runqueue2_inv.lean, unproved; then the step theorem, named
 theorems, bound, the requeue's theorem and the x86-TSO form), and
 B2's session has scheduler/whole2* (the loop's real program over
 runqueue2's bodies: the listing with the table of scheduler/
