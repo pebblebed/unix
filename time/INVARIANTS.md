@@ -19,7 +19,7 @@ scheduler's tick cannot depend on a thread being scheduled.
 
 Timer thread: the interrupt thread that runs expired callouts. One per
 CPU, pinned to it (scheduler/INVARIANTS.md, "Pinned threads"). Its
-priority is the top one (time/callout.c, TIMER_PRIO).
+priority is the top one (time/callout_glue.c, TIMER_PRIO).
 
 Callout: a function to be run no earlier than a given time, on a given
 CPU, by that CPU's timer thread. Callouts are how the kernel implements
@@ -106,11 +106,13 @@ Callouts run exactly once, or not at all if cancelled, and
 cancellation is synchronous: when cancel returns, the callout is not
 running and will not run.
 
-What is proved of this so far is of the model, time/callout.lean
-(callout_set, callout_cancel, callout_run_due and callout_due as one
-program, the core lock inlined, any number of CPUs, under sequential
-consistency), not yet of callout.c, which is trusted C until it is
-emitted from that program. time/callout_thm.lean: a function runs
+callout.c is generated from time/callout.lean (callout_set,
+callout_cancel and callout_run_due; with callout_due, one program,
+the core lock inlined, any number of CPUs), and what follows is
+proved of that program. callout_glue.c is the trusted remainder: the
+locks' storage, the stub's unlocked callout_due, the timer thread
+and sleep_ticks (arch/x86_64/INVARIANTS.md has its line).
+time/callout_thm.lean: a function runs
 only past its deadline, on a callout that is disarmed and off every
 list, inside its CPU's lock section (`fn_due`), and no two CPUs run
 one callout's function (`fn_alone`); every list is in deadline order,

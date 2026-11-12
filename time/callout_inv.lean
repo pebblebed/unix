@@ -221,7 +221,7 @@ def Walk (L : List Nat) (pv cu : Nat) (A B : List Nat) : Prop :=
 /-! ## One CPU's facts, by pc -/
 
 structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
-  me : ((19 ≤ c.pc ∧ c.pc ≤ 48) ∨ (57 ≤ c.pc ∧ c.pc ≤ 94)) → c.l "me" = c.id
+  me : ((19 ≤ c.pc ∧ c.pc ≤ 48) ∨ (58 ≤ c.pc ∧ c.pc ≤ 94)) → c.l "me" = c.id
   co : (52 ≤ c.pc ∧ c.pc ≤ 134) → 1 ≤ c.l "co" ∧ c.l "co" ≤ NCO
   co51 : c.pc = 51 → c.l "co" < NCO
   /-- `callout_set` never finds its callout armed. -/

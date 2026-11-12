@@ -526,11 +526,15 @@ walker's own stores pending, whose loads no other CPU's store
 touches, by the lock (`write_apart`); the tick stub's unlocked peek
 is a read of any value in the model and so no load there (the
 coordinator's ruling is that B1b's lemma for such a read, when it
-lands, is read against it). OWED before anything is claimed of
-callout.c, which is still the trusted C: the count (every arming
-ends once: it wants ghost counters), the generator and the swap of
-callout.c, tick.c's bookkeeping, and the bound on lateness, which
-is 7e's kind (time/INVARIANTS.md, "late by a bounded amount"));
+lands, is read against it); and callout.c is emitted from it,
+2026-11-12 (time/callout_gen.lean: callout_set, callout_cancel and
+callout_run_due; time/callout_glue.c is the trusted remainder, the
+stub's unlocked question, the timer thread and sleep_ticks, with its
+line in arch/x86_64/INVARIANTS.md; the model's set now masks before
+it reads its CPU, as the C always did). OWED: the count (every
+arming ends once: it wants ghost counters), tick.c's bookkeeping,
+and the bound on lateness, which is 7e's kind (time/INVARIANTS.md,
+"late by a bounded amount"));
 S4, the FPU switch emitted and proved a refinement
 (arch/x86_64/hal/fpu*; in: hal/fpu.c is generated, `abs_reach` the
 eager program's refinement to the machine with a thread's end in it,

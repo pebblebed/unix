@@ -62,6 +62,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         lib/string.o \
         time/tick.o \
         time/callout.o \
+        time/callout_glue.o \
         time/handoff.o \
         memory_management/boot_alloc.o \
         memory_management/page_alloc/frame.o \
@@ -133,8 +134,8 @@ threads/thread.c threads/thread_life.c threads/thread_alloc.c: FORCE
 scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: FORCE
 	$(GEN) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
 
-time/handoff.c: FORCE
-	$(GEN) -C time handoff.c check
+time/handoff.c time/callout.c: FORCE
+	$(GEN) -C time handoff.c callout.c check
 
 memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c: FORCE
 	$(GEN) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c check

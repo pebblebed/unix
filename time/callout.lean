@@ -72,10 +72,14 @@ def unlock (q : String) : Stmt :=
   .seq (.call s!"corelock_release(&callout_lock[{q}])" (Concurrency.CoreLock.release (lkOwner (v q))))
     (.prim "intr_restore")
 
-/-- `callout_set(co, dt, fn, arg)`. -/
+/-- `callout_set(co, dt, fn, arg)`. The mask comes first: the caller
+may be preemptible, and the CPU read is the one whose list and whose
+ticks are used. -/
 def set : Stmt := seqs [
+  .prim "intr_disable",
   .assign "me" .cpu,
-  lock "me",
+  .call "corelock_acquire(&callout_lock[me])"
+    (Concurrency.CoreLock.acquire (lkNext (v "me")) (lkOwner (v "me")) "tk" "sv"),
   .load "a" (armedOf (v "co")),
   .ite (.ne (v "a") (.lit 0)) (.prim "callout_bad_set") (seqs [
     .load "now" (ticksOf (v "me")),
@@ -235,8 +239,8 @@ def progL : List Instr :=
       .cas "o" (Ref.at "cown" (.var "co")) (.lit 0) (.lit 2),   -- 53
       .br (.eq (.var "o") (.lit 0)) 97,   -- 54
       .choose "dt" (.lit 3),   -- 55
-      .assign "me" .cpu,   -- 56
-      .prim "intr_disable",   -- 57
+      .prim "intr_disable",   -- 56
+      .assign "me" .cpu,   -- 57
       .prim "preempt_disable",   -- 58
       .fetchAdd "tk" (Ref.at "cl_next" (.var "me")) (.lit 1),   -- 59
       .load "sv" (Ref.at "cl_owner" (.var "me")),   -- 60

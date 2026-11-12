@@ -228,7 +228,7 @@ def check_inv(s, n):
             need(len(off) == 1, f'{x} armed, off its list, windows {off}')
     for k in range(n):
         c = cpus[k]; pc = c['pc']; l = lambda v: c['l'].get(v, 0); me = c['id']
-        if 19 <= pc <= 48 or 57 <= pc <= 94: need(l('me') == me, 'me')
+        if 19 <= pc <= 48 or 58 <= pc <= 94: need(l('me') == me, 'me')
         if 52 <= pc <= 134: need(1 <= l('co') <= NCO, 'co in range')
         if pc == 51: need(l('co') < NCO, 'the choice of a callout')
         need(pc not in (67, 68), 'callout_set found its callout armed')

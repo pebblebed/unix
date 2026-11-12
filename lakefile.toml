@@ -26,6 +26,7 @@ defaultTargets = [
   "sleepq_gen",
   "loop_gen",
   "handoff_gen",
+  "callout_gen",
   "frame_gen",
   "share_gen",
   "slab_gen",
@@ -351,6 +352,7 @@ name = "time"
 srcDir = "."
 roots = [
   "time.callout",
+  "time.callout_gen",
   "time.callout_inv",
   "time.callout_list",
   "time.callout_loc",
@@ -383,6 +385,11 @@ root = "vm.kva_region_gen"
 name = "handoff_gen"
 srcDir = "."
 root = "time.handoff"
+
+[[lean_exe]]
+name = "callout_gen"
+srcDir = "."
+root = "time.callout_gen"
 
 [[lean_exe]]
 name = "intr_gen"

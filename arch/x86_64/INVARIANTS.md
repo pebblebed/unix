@@ -834,17 +834,33 @@ establishes is taken as an axiom by everything that runs after it.
     only to push it, WAKING, on a wake list; make_runnable_here and
     thread_create_on (scheduler/sched.c) wake the record thread_alloc
     returned to this creator and no other; sleep_wake
-    (time/callout.c) wakes the thread that armed the callout for
+    (time/callout_glue.c) wakes the thread that armed the callout for
     itself and blocked under the same mask, once, callout_run_due
     having unlinked it. And of the stub's targets: ccb.timer_thread
-    (time/callout.c), serial_thread (hal/serial.c) and kbd_thread
+    (time/callout_glue.c), serial_thread (hal/serial.c) and kbd_thread
     (hal/keyboard.c) are each stored once, a thread whose entry is
     handoff_loop, which does not return, so none calls thread_exit.
     callout_cancel returns with the function neither running nor to
-    run (time/INVARIANTS.md), so no timeout's kick outlives its wait;
+    run (proved of the emitted callout.c's program:
+    time/callout_thm.lean, `cancel_sync`), so no timeout's kick
+    outlives its wait;
     a kick's caller hands sleepq_kick a record (records are never
     returned to the slab), and the kick wakes only what it finds on a
     list.
+  time/callout_glue.c, the callouts' primitives
+    (time/callout_prims.h). Trusted, of what the emitted callout.c
+    calls and of what calls it: the mask keeps a caller of
+    callout_set on its CPU from its read of cpu_id to the release,
+    and keeps a tick off a function run under the lock;
+    callout_lock[c] is one core lock per CPU and nothing else takes
+    it; a callout has one owner at a time, who sets it only knowing
+    it unarmed and cancels only what it set (the model's claim word:
+    sleep_ticks' callout is on its stack and set once, a thread's
+    sq_timer is its sleeper's alone, scheduler/sleepq.c);
+    callout_due reads the head and a deadline without the lock and
+    the stub acts rightly on any answer (the model reads any value
+    there); a callout's function takes no callout lock and arms no
+    callout.
   proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
     Trusted, of what the emitted exec_load.c calls: exec_image_size
     is the file's length; exec_read_ehdr, exec_read_phdrs and

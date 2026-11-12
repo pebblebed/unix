@@ -709,10 +709,13 @@ Map of the source tree:
       handoff.lean       the stub-to-thread handoff (proof 4): the
                          thread is never blocked with a post
                          pending; emits handoff.c
-      callout.c          callouts, the pinned timer thread per CPU,
-                         sleep_ticks (trusted C until emitted)
+      callout_glue.c     the callouts' trusted share: the stub's
+                         unlocked question, the pinned timer thread
+                         per CPU, sleep_ticks
       callout.lean       the callouts as a program, the core lock
-                         inlined; callout_inv.lean its invariant,
+                         inlined; emits callout.c (callout_gen.lean):
+                         callout_set, callout_cancel and the timer
+                         thread's pass; callout_inv.lean its invariant,
                          callout_loc, _st, _ls, _rmw.lean the step
                          at each of its 136 instructions (callout_step
                          and callout_mem.lean the tools,

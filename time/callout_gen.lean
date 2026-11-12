@@ -1,0 +1,86 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import model.Print
+import time.callout_tso
+
+/-! The printer's entry point for time/callout.c, kept apart from the
+proof modules so that an edit to model/Print.lean rebuilds the
+generators alone (HACKING.md, "Build times"). It imports the module
+that holds the theorems, so no C is emitted from a failed proof.
+
+Emitted: `callout_set`, `callout_cancel` and `callout_run_due`, the
+three bodies of time/callout.lean's program. Not emitted, and trusted
+C in time/callout_glue.c: the tick stub's unlocked question
+(`callout_due`, a read of any value in the program), the timer thread
+and its creation, and `sleep_ticks`. -/
+
+namespace Time.Callout
+open Model
+
+/-- A callout's fields. -/
+def coField (g : String) : Option String :=
+  if g = "dl" then some "deadline" else if g = "cfn" then some "fn"
+  else if g = "carg" then some "arg" else if g = "cnext" then some "next"
+  else if g = "ccpu" then some "cpu" else if g = "armed" then some "armed" else none
+
+def coLocals : List String := ["co", "rc", "cu", "pv", "nx"]
+
+def ctx : Ctx where
+  global  := fun g => g
+  indexed := fun g i =>
+    match coField g with
+    | some f => s!"{i}->{f}"
+    | none => if g = "chead" then s!"ccb[{i}].callouts" else if g = "ticks" then s!"ccb[{i}].ticks"
+              else s!"{g}[{i}]"
+  prim    := fun p =>
+    if p = "intr_disable" then "was = intr_disable()"
+    else if p = "intr_restore" then "intr_set(was)"
+    else if p = "callout_fn" then "rc->fn(rc->arg)"
+    else if p = "callout_bad_set" then "panic(\"callout_set: already armed\")" else s!"{p}()"
+  localType := fun x =>
+    if coLocals.contains x then "struct callout *"
+    else if x = "was" then "bool" else if x = "fn" then "void (*)(void *)"
+    else if x = "arg" then "void *" else "uint64_t"
+  wordType := fun x =>
+    if x = "chead" ∨ x = "cnext" then "struct callout *"
+    else if x = "cfn" then "void (*)(void *)" else if x = "carg" then "void *" else "uint64_t"
+  indexType := fun x => if (coField x).isSome then "struct callout *" else "uint64_t"
+  -- Plain: the words every access to which is under the list's lock,
+  -- and the CPU's own tick count, read masked on that CPU. The head
+  -- and a deadline are also read by the tick stub without the lock,
+  -- and the cpu word by a cancel before it has the lock: atomics.
+  plain := fun w => w = "cnext" ∨ w = "armed" ∨ w = "cfn" ∨ w = "carg" ∨ w = "ticks"
+
+def setFn : Fn :=
+  { name := "callout_set", params := "struct callout *co, uint64_t dt, void (*fn)(void *), void *arg",
+    paramNames := ["co", "dt", "fn", "arg"], body := set, extraLocals := ["was"] }
+def cancelFn : Fn :=
+  { name := "callout_cancel", params := "struct callout *co", paramNames := ["co"], body := cancel,
+    retType := "bool", retVal := some (.var "removed"), extraLocals := ["was"] }
+def runDueFn : Fn :=
+  { name := "callout_run_due", params := "void", body := runDue, extraLocals := ["was"] }
+
+def header : String :=
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from time/callout.lean by `lake build callout_gen`. Do
+ * not edit. The Lean files hold the callouts' operations, the proofs
+ * (time/callout_thm.lean: fn_due, fn_alone, listed, cancel_sync,
+ * set_unarmed, lock_exclusive; time/callout_tso.lean: the same under
+ * x86-TSO) and the printer that produced this text. The lock calls
+ * are concurrency/corelock.c inlined in the proofs; the mask, the
+ * panic and a callout's function are the model's primitives
+ * (time/callout_prims.h), time/callout.lean says how. The tick stub's
+ * unlocked question, the timer thread and sleep_ticks are
+ * time/callout_glue.c, trusted.
+ */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include \"time/callout.h\"
+#include \"time/callout_prims.h\"
+"
+
+end Time.Callout
+
+def main : IO Unit :=
+  IO.print (Model.emit Time.Callout.ctx Time.Callout.header
+    [Time.Callout.setFn, Time.Callout.cancelFn, Time.Callout.runDueFn])
