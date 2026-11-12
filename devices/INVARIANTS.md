@@ -1,8 +1,9 @@
 Device invariants.
 
 This directory is the console multiplexer (console/printk.c) and the
-terminal (tty/tty.c around the line discipline, tty/ldisc.c, which is
-emitted from tty/ldisc.lean and proved), fed by the device interrupt threads of the
+terminal (tty/tty.c around the line discipline, tty/ldisc.c, and the
+entries for a byte and a read, tty/tty_io.c, both emitted from Lean
+and proved), fed by the device interrupt threads of the
 serial port and the PS/2 keyboard (arch/x86_64/hal/serial.c,
 keyboard.c; root INVARIANTS.md, "Interrupts are threads"). In
 the three-part form of the root INVARIANTS.md. PLAN.md, item 13 and
@@ -216,8 +217,9 @@ in force and by the VMIN and VTIME that were in force when its call
 began, as the reference kernel's read does (proved:
 devices/tty/ldisc_latch.lean, `take_latched`: tty_ldisc_take is
 handed the two and is `Spec.take` at the terminal's settings with
-them, `Tio.read`; that tty_read hands it the two of its first look is
-tty.c's, trusted; `mode_wakes`, devices/tty/ldisc_ready.lean: a read
+them, `Tio.read`; tty_read, emitted, loads the two on its first turn
+under the lock and hands them to every call, devices/tty/tty_rw.lean,
+`take_run`, `ResT`; `mode_wakes`, devices/tty/ldisc_ready.lean: a read
 whose call began with VMIN and VTIME 0 in canonical mode is answered
 once ICANON is cleared, with nothing queued). Ruling of the
 coordinating session, 2026-11-12 (PLAN.md, Status).
@@ -247,15 +249,22 @@ display driver's newline is its own.
 
 Owed: orphaned process groups (a stop signal to one should be
 refused with EIO); the rest of tty.c's functions emitted, as
-tty_input is (devices/tty/tty_io.lean -> tty_io.c: the lock around
-the call, the group's word, the release, and the wake and the signal
-only as the discipline reported them: `mutex`, `section_run`,
-`wake_called`, `sig_sent`); for tty_read, tty_poll and tty_ioctl,
-that they take the lock, read the word and wait as the programs
-proved do is still tty.c's text, trusted; the signal's sending and the job-control checks
+tty_input and tty_read are (devices/tty/tty_rw.lean -> tty_io.c, one
+program of every CPU doing either: the lock around each call, the
+group's word, the releases, the wake and the signal only as the
+discipline reported them, and for the read the VMIN and VTIME of the
+first turn, the sequence word read under the lock and the wait on it
+after the release, a count returned only from a call that answered:
+`mutex`, `free_good`, `held_good`, `input_run`, `take_run`,
+`wake_called`, `sig_sent`, `read_answered`); `no_lost_wakeup` stated
+of that program (it is proved of devices/tty/ldisc_wait.lean's, whose
+reader's and byte's instructions are the same in the same order); for
+tty_poll and tty_ioctl, that they take the lock and wake as the
+programs proved do is still tty.c's text, trusted; the signal's sending and the job-control checks
 as theorems against proc's interface, once proc states one (proc/
 INVARIANTS.md has it in prose: proc_send_pgrp, proc_tty_check);
-VTIME's timer: `vtime_left` is trusted and
+VTIME's timer: `tty_vtime_left` is trusted (to tty_read's proof it
+answers anything) and
 the wait's timeout is the callout's (time/callout_thm.lean: `fn_due`,
 not early; `cancel_sync`, none outlives its wait; that a due timer
 fires within a bound is owed in time/).

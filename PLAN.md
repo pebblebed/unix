@@ -1347,6 +1347,9 @@ and the action as modelled words; a send's side in one program with
 the take). The terminal's row
 continues in a successor session, F3c, the first having reached its
 context limit (devices/tty: the lock, wakeups, the interrupt side).
+A third, F3d, has it since 2026-11-12, F3c having stopped at a
+boundary: tty_read emitted beside tty_input (devices/tty/tty_rw.lean),
+then down the row's "Owed, in order".
 Lending's critical path is split again (2026-11-12, 01:20 UTC; B1's
 session had stood idle two hours with the levelled turnstile drafted
 and unproved): B2's session, its second-family work done (cfcdbab),
@@ -6136,10 +6139,51 @@ alone (devices/tty/tty_lockA.lean, fourteen instructions, proved
 once for every function to come), the call a closed region cut at
 its end. tty_wake_readers and proc_send_pgrp are its primitives
 (arch/x86_64/INVARIANTS.md).
+tty_read emitted (2026-11-12, the row's third session, F3d):
+devices/tty/tty_rw.lean -> tty_io.c, the loop as it stood in tty.c
+(the emitted text beside the old, line for line: the check, the VMIN
+and VTIME of the first turn, the timer, the call, the two returns
+under the lock, the sequence word, the release, the wait, the
+signal's return), in one program with tty_input: every CPU, forever,
+does either. Proved of it, any number of CPUs: `mutex`, `free_good`,
+`held_good` (the terminal well formed at every line under the lock),
+`input_run`, `take_run` (each call alone to its end within its bound,
+in bounds, its results the specification's; the read's are
+`Spec.take`'s at the two locals its first turn loaded), tty_io.lean's
+`wake_called` and `sig_sent` again, and `read_answered`. The call's
+text assigns no local of the caller (`closed2`), which is what lets
+the model's one namespace stand for C's arguments by value across a
+loop. Two things were made for it and serve the functions to come.
+The lock alone as a flat program with one idle pc
+(devices/tty/tty_lockF.lean): tty_lockA.lean's shape cannot be
+refined by a function that takes the lock in a loop of its own,
+since Refine.lean wants every instruction leading to an abstract pc
+to come from the same one, and the read's loop head is reached both
+from before its first turn and from after a release. And the
+instructions outside the calls by a table instead of by name (`tbl`,
+`tbl_ok`, `step_out`: what each writes, where it goes, which locals
+it leaves; one `decide +kernel` over the text and one argument), so
+a function added is a region and rows, not pcs: 109 instructions
+here, three branches read by name. tty.c keeps, trusted, as
+primitives of the emitted code (tty_io_prims.h;
+arch/x86_64/INVARIANTS.md): tty_wait_readers (sleepq_wait on the
+channel), tty_vtime_left and tty_now_ticks; proc_tty_check is
+proc's. Not yet said of this program: `no_lost_wakeup` (proved of
+ldisc_wait.lean's, whose reader's and byte's instructions are these
+in this order), the lock's real bodies, x86-TSO. tty_io.lean's
+program of tty_input alone stays, its theorems now also tty_rw's.
 Owed, in order: (1) tty.c's other functions emitted, so that "tty.c
 is the program proved" stops being an assumption; in the order of
-what a wrong line would cost: tty_read's loop (the snapshot and the wait: the lines
-`no_lost_wakeup` is about), tty_ioctl's settings path (the copy that
+what a wrong line would cost: tty_ioctl's settings path first, into
+tty_rw.lean's program as a third choice, because until the settings
+can change no read of that program waits (from zeroed memory they are
+raw with VMIN and VTIME 0; `inv_from` carries the invariant from any
+well-formed terminal meanwhile) and `no_lost_wakeup` of it would be a
+theorem about nothing; then `no_lost_wakeup` of the three
+(ldisc_wait.lean's `Cov` and `ExitOK` over `InvR`'s run clauses; the
+reader's window is pcs 357 to 364 of today's listing, the byte's
+waker's 239 to 242), with a simulator that counts sleeps and fails on
+none; tty_ioctl's settings path (the copy that
 `SectPost` leaves as "whatever the words now hold", and the
 unconditional wake), tty_poll, then tty_write and `out`, then
 console/printk.c. The shape: ldisc_wait.lean's client cut into one

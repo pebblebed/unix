@@ -9,9 +9,11 @@
 # specification; ldisc_wait_sim.lean is its simulator, run by hand),
 # and with ldisc_sig.lean, the keyboard's signals on the specification.
 # tty_io.lean (over tty_lockA.lean, the lock alone) is tty_input, a
-# byte's entry, proved and emitted as tty_io.c by tty_io_gen.lean.
-# tty.c, the lock, the sleep
-# and the ioctls around it, is trusted C built by the root Makefile's
+# byte's entry; tty_rw.lean (over tty_lockF.lean, the lock as a flat
+# program) is tty_input and tty_read, a read's loop, in one program;
+# both functions are emitted as tty_io.c by tty_io_gen.lean.
+# tty.c, the ioctls, the poll, the output and the primitives the
+# emitted entries call, is trusted C built by the root Makefile's
 # pattern rule. ldisc_sim.lean is the simulator, run by hand.
 ROOT := ../..
 include $(ROOT)/mk/flags.mk
@@ -30,7 +32,8 @@ $(GEN): ldisc.lean ldisc_ring.lean ldisc_input.lean ldisc_take.lean ldisc_latch.
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 	cd $(ROOT) && $(LAKE) build ldisc_gen devices.tty.ldisc_tso devices.tty.ldisc_wait devices.tty.ldisc_sig
 
-$(GENIO): tty_io.lean tty_lockA.lean tty_io_gen.lean $(GEN)
+$(GENIO): tty_io.lean tty_lockA.lean tty_lockF.lean tty_rw.lean tty_io_gen.lean $(GEN) \
+          $(ROOT)/model/Wait.lean
 	cd $(ROOT) && $(LAKE) build tty_io_gen
 
 ldisc.c: $(GEN)

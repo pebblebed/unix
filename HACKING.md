@@ -203,10 +203,11 @@ What builds what
                                 ldisc_wait, no lost wakeup, and
                                 ldisc_sig, the ends named in its
                                 lake build line), and tty_io.lean
-                                (over the proof-only tty_lockA),
+                                (over the proof-only tty_lockA) and
+                                tty_rw.lean (over tty_lockF),
                                 emits+checks ldisc.c and tty_io.c
-                                (tty_input); the rest of tty.c is
-                                trusted
+                                (tty_input, tty_read); the rest of
+                                tty.c is trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
                                 module the kernel mounts as its root
@@ -478,6 +479,11 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        over 446 instructions, the TSO
                                        discipline; no pc inside the
                                        section is visited)
+    devices/tty/tty_rw           <5   (a hundred instructions outside
+                                       two closed regions by one table
+                                       of what each writes and where it
+                                       goes, a decide +kernel; no pc
+                                       argued but three branches)
     everything else together    <15
 
 The cloud containers of 2026-11-11 (four cores, 16 GB) ran Lean at

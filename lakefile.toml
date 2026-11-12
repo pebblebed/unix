@@ -699,6 +699,8 @@ roots = [
   "devices.tty.tty_io",
   "devices.tty.tty_io_gen",
   "devices.tty.tty_lockA",
+  "devices.tty.tty_lockF",
+  "devices.tty.tty_rw",
 ]
 
 [[lean_exe]]

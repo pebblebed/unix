@@ -3,9 +3,11 @@
  * discipline. The discipline itself, what a byte, a read, a flush and
  * a change of mode do to the queue, is devices/tty/ldisc.c, generated
  * from devices/tty/ldisc.lean and proved against its specification;
- * this file, trusted C, is the lock around it, the sleep and the
- * wake, the signal's sending, VTIME's clock, the output and the
- * ioctls' copies of the settings. The guarantees are
+ * the entries for a byte and for a read, the lock, the snapshot and
+ * the wait around its calls, are devices/tty/tty_io.c, generated from
+ * tty_io.lean and tty_rw.lean; this file, trusted C, is the wake and
+ * the wait as primitives, VTIME's clock, the poll, the output and the
+ * ioctls with their copies of the settings. The guarantees are
  * devices/INVARIANTS.md's.
  *
  * Input. The device's interrupt thread hands bytes to tty_input one
@@ -141,21 +143,22 @@ void tty_console_input(uint8_t c)
 /* --- read, write, ioctl --------------------------------------------- */
 
 /* The clock VTIME is kept on: the boot CPU's ticks, one per T. */
-static uint64_t now_ticks(void) { return __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED); }
+uint64_t tty_now_ticks(void) { return __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED); }
 
 /* VTIME's timer, under the lock, for a raw read with VTIME set: the
  * ticks still to wait, 0 for no limit, with *expired set when it has
  * run out. With VMIN 0 it runs from the call (start); with VMIN above
  * 0 from the last time the queue grew (*seen bytes at *mark), and not
  * at all while the queue is empty. A period is one tick more than
- * VTIME's, the first tick being partly gone (as nanosleep counts). */
-static uint64_t vtime_left(struct tty *t, uint64_t vmin, uint64_t vtime, uint64_t start, uint64_t *seen,
-                           uint64_t *mark, bool *expired)
+ * VTIME's, the first tick being partly gone (as nanosleep counts).
+ * The generated tty_read's primitive (devices/tty/tty_io_prims.h). */
+uint64_t tty_vtime_left(struct tty *t, uint64_t vmin, uint64_t vtime, uint64_t start, uint64_t *seen,
+                        uint64_t *mark, uint64_t *expired)
 {
-    uint64_t now = now_ticks();
+    uint64_t now = tty_now_ticks();
     uint64_t span = vtime * (TICK_HZ / 10) + 1;
     uint64_t from = start;
-    *expired = false;
+    *expired = 0;
     if (vmin != 0) {
         if (t->len != *seen) {
             *seen = t->len;
@@ -166,45 +169,24 @@ static uint64_t vtime_left(struct tty *t, uint64_t vmin, uint64_t vtime, uint64_
         from = *mark;
     }
     if (now - from >= span) {
-        *expired = true;
+        *expired = 1;
         return 0;
     }
     return span - (now - from);
 }
 
-uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
+/* tty_read, a read's loop around the discipline's call (the check
+ * for a background reader, the VMIN and VTIME of the first look, the
+ * call, the sequence word read under the lock and the wait on it), is
+ * devices/tty/tty_io.c, generated from tty_rw.lean. Its primitives
+ * here: the clock, VTIME's timer above, and the wait. */
+
+/* The sleep on the terminal's channel while its sequence word is
+ * still seq, for at most ticks (0: no limit): the generated
+ * tty_read's primitive (devices/tty/tty_io_prims.h). */
+uint64_t tty_wait_readers(struct tty *t, uint64_t seq, uint64_t ticks)
 {
-    uint64_t r = proc_tty_check(t, SIGTTIN);         /* a background reader is stopped, and restarts */
-    if (r != 0)
-        return r;
-    uint64_t start = now_ticks(), seen = 0, mark = start;
-    uint64_t vmin = 0, vtime = 0;
-    bool first = true;
-    for (;;) {
-        adaptive_acquire(&t->lock);
-        if (first) {                                 /* a read goes by the VMIN and VTIME of its call, */
-            vmin = t->tio.c_cc[VMIN];                /* whatever the settings become while it waits, as */
-            vtime = t->tio.c_cc[VTIME];              /* the reference kernel's does; ICANON it reads each */
-            first = false;                           /* time (devices/tty/ldisc_latch.lean) */
-        }
-        bool timed = !(t->tio.c_lflag & ICANON) && vtime != 0;
-        bool expired = false;
-        uint64_t ticks = timed ? vtime_left(t, vmin, vtime, start, &seen, &mark, &expired) : 0;
-        uint64_t ready;
-        uint64_t got = tty_ldisc_take(t, buf, n, expired, vmin, vtime, &ready);
-        if (ready) {
-            adaptive_release(&t->lock);
-            return got;
-        }
-        if (f->flags & O_NONBLOCK) {
-            adaptive_release(&t->lock);
-            return ERR(EAGAIN);
-        }
-        uint64_t seq = t->seq;
-        adaptive_release(&t->lock);
-        if (sleepq_wait(chan(t), &t->seq, seq, ticks, 0) == SLEEPQ_INTR)
-            return ERR(ERESTARTSYS);                 /* EINTR, or a restart after the handler (SA_RESTART) */
-    }
+    return sleepq_wait(chan(t), &t->seq, seq, ticks, 0);
 }
 
 uint64_t tty_poll(struct tty *t)

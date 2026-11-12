@@ -1230,14 +1230,17 @@ Map of the source tree:
                          ldisc_sig.lean the
                          keyboard's signals on the specification
          tty_io.lean     the terminal's entries, emitted: tty_input
-                         so far (tty_io.c, by tty_io_gen.lean; its
-                         primitives tty_io_prims.h); tty_lockA.lean
-                         the lock alone, which they refine
+                         alone (over tty_lockA.lean, the lock alone);
+                         tty_rw.lean tty_input and tty_read in one
+                         program (over tty_lockF.lean, the lock as a
+                         flat program with one idle pc); tty_io.c is
+                         both, by tty_io_gen.lean; their primitives
+                         tty_io_prims.h
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
-         tty.c           trusted: the lock around the discipline, the
-                         sleep and the wake, the signals' sending,
-                         VTIME's clock, the output, the ioctls
+         tty.c           trusted: the wake and the wait as
+                         primitives, VTIME's clock, the poll, the
+                         output, the ioctls
    lib/                  arch-independent C with no home above:
                          string.c, panic.c
    test/                 QEMU boot tests; differential tests against

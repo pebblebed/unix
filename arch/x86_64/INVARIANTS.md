@@ -597,7 +597,18 @@ establishes is taken as an axiom by everything that runs after it.
     a call with no effect on the terminal; that it delivers to the
     group is proc's. t->pgrp is proc's word, written under proc_lock
     and read by the emitted code as one atomic load under the
-    terminal's lock.
+    terminal's lock. For tty_read (tty_rw.lean): proc_tty_check(t,
+    sig) (proc/proc.c) answers 0 or an error and touches no word of
+    the terminal's queue or settings; tty_now_ticks() reads the boot
+    CPU's tick count; tty_vtime_left(...) (tty.c), called under the
+    terminal's lock, reads t->len and the clock and writes only the
+    three words its caller passes; tty_wait_readers(t, seq, ticks)
+    (tty.c) is sleepq_wait on the terminal's channel and sequence
+    word: it returns once the word differs from seq, compared under
+    the sleep queue's lock, or earlier (the timeout, a signal's kick:
+    SLEEPQ_INTR, a stray wake). To the model the first three answer
+    anything. `ffl[O_NONBLOCK]` is `(f->flags & O_NONBLOCK) != 0`,
+    files/'s word, read plainly.
   memory_management/slab_alloc/slab_prims.h, slab_table.c and the two
     casts of slab.h, the trusted parts of the slab whose protocol is
     the emitted slab_alloc/slab.c. In the model an object is its
