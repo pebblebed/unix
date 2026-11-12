@@ -1026,7 +1026,8 @@ changes none of its lines). Left stale, outside the grain's files:
 pipe.lean's docstring still says nothing is emitted (an edit there
 rebuilds every pipe module), and HACKING.md's "What builds what" does
 not list pipe.lean under files/Makefile.
-(g7, smaller model, by imitation; after g6; taken, 2026-11-12, stopped (below); the ruling "of up to
+(g7, smaller model, by imitation; after g6; taken, 2026-11-12,
+stopped (below) and replaced by g7a and g7b; the ruling "of up to
 PIPE_BUF through a staging buffer" below) files/rw.lean: the chunk a
 stream pipe is handed is PIPE_BUF, through a staging buffer of that
 size, where it is SYS_WRITE_MAX, 256, today; a differential test of
@@ -1060,6 +1061,42 @@ after it. The dispatcher does not carry SYS_WRITE_MAX to the write
 site: its write hands the whole checked range to `vfs_write_user`
 (dispatch.lean, `rangeCall`), and its SYS_WRITE_MAX is getrandom's
 `chunkLoop` alone. S1b has nothing to change there.
+DECIDED by the owner (2026-11-12, about 19:40 UTC): none of (a) to
+(c) as put. The stage is a frame taken for one write and given back
+at its end: no frame per thread, and a thread holds one only while
+it is inside a pipe write of more than SYS_WRITE_MAX bytes. The
+locks allow it: a pipe is FILE_STREAM, so calls.c's pos_lock is not
+taken; the copy from user memory comes before the pipe's lock, under
+which nothing is taken; frame is a leaf below files
+(concurrency/LOCKORDER); frame_alloc returns FRAME_NONE and never
+waits; and a write interrupted asleep returns ERESTARTSYS through
+the write path, which has the exit to free at. As grains:
+(g7a, smaller model with care; after g6) The staged write. Files:
+syscall/ucopy.lean (a second copy-in site, `vfs_copy_in_stage`, the
+chunk copy imitated at the cap PIPE_BUF, into a frame's bytes),
+files/vfs.c and vfs.h (trusted: `file_is_pipe(f)`, and
+`file_write_stage` handing the pipe one piece of up to PIPE_BUF),
+memory_management's owner list (a new FRAME_OWNER_STAGE),
+files/rw.lean (the write loop), user/t_file.c, syscall/ABI.md.
+Change: a write to a stream pipe of more than SYS_WRITE_MAX bytes
+takes one frame before its first copy; each piece of up to PIPE_BUF
+is copied in whole and handed to the pipe as one piece; the frame is
+freed on every way out (done, a fault in the copy, an error or
+ERESTARTSYS from the pipe). No frame: ENOMEM if nothing was
+written, else the count so far. Writes of at most SYS_WRITE_MAX go
+as today, with no frame. First a simulator of the loop that counts
+frames taken and freed on every exit, with a mutant that skips one
+free failing. Check: the whole gate; the differential test of two
+writers each writing 4096-byte records of one letter, the reader
+finding no record mixed; and what the reference kernel returns when
+its pipe write cannot get a page, cited from its source or tested,
+in ABI.md. If the write loop's proof does not go through by
+imitation, land the simulator and the trusted helpers, say what is
+missing, and stop.
+(g7b, smaller model; after g7a) The frame's ledger as a theorem:
+every run of rw.lean's staged write frees the frame it took exactly
+once, in the form memory_management/page_alloc/frame.lean's
+conservation is stated for its other owners. Check: build, no sorry.
 (g8, smaller model, by imitation if a model is found, else LARGER;
 alone) A bound on the pipe's lock section as a symbolic constant.
 Find how files/fd.lean or files/rw.lean states its section's bound
