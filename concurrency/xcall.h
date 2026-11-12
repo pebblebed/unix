@@ -2,9 +2,9 @@
 /* Cross-calls: one CPU asks a set of others to each run a handler in
  * interrupt context and acknowledge, and waits for every
  * acknowledgement (concurrency/INVARIANTS.md, "Cross-call" and
- * "Cross-calls (the Solaris discipline)"). The protocol, xcall_issue
- * and xcall_drain, is concurrency/xcall.c, generated from xcall.lean
- * and proved there; the handlers are the enumerated set in
+ * "Cross-calls (the Solaris discipline)"). The protocol, xcall_issue,
+ * xcall_poll and xcall_drain, is concurrency/xcall.c, generated from
+ * xcall2.lean and proved there and in the modules beside it; the handlers are the enumerated set in
  * arch/x86_64/INVARIANTS.md (concurrency/xcall_handlers.c, trusted). */
 #pragma once
 #include <stdint.h>
@@ -26,7 +26,7 @@ enum xcall_op {
  * target's mailbox at once. op, arg and arg2 are written before the
  * first push and read by a target before it acknowledges; done counts
  * acknowledgements, and the acknowledgement is a target's last access
- * to the request (xcall.lean, no_use_after_return). */
+ * to the request (xcall2.lean, no_use_after_return). */
 struct xcall {
     enum xcall_op op;
     uint64_t arg;
@@ -72,9 +72,13 @@ static inline void xcall2(enum xcall_op op, uint64_t arg, uint64_t arg2, uint64_
 static inline void xcall(enum xcall_op op, uint64_t arg, uint64_t cpus) { xcall2(op, arg, 0, cpus); }
 
 /* Drain this CPU's mailbox and run each request's handler, then
- * acknowledge it. The cross-call stub's body; also run by a waiting
- * initiator. Masked, or with preemption disabled. */
+ * acknowledge it. The cross-call stub's body, called masked. */
 void xcall_drain(void);
+
+/* The same drain as a waiting initiator runs it, from xcall_issue with
+ * preemption disabled: masked from before its exchange to the end of
+ * the chain it took (concurrency/xcall2.lean, `poll`). */
+void xcall_poll(void);
 
 /* Per-CPU words for the two test handlers. */
 extern uint64_t xcall_test_slot[MAX_CPUS];   /* the shootdown exercise's reads: one writer at a time */

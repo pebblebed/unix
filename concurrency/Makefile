@@ -2,20 +2,22 @@
 # core lock (corelock.lean -> corelock.c), the adaptive lock
 # (adaptive.lean -> adaptive.c) and the turnstile (turnstile.lean ->
 # turnstile.c), the lending record (lend.lean -> lend.c) and the
-# cross-call (xcall.lean -> xcall.c).
-# xcall_tso.lean is proof only (the cross-call under x86-TSO,
-# model/Wait.lean) and is named in the cross-call's lake build line;
-# xcall_tso_irq.lean likewise (the same on a stub's shared store
-# buffer, model/TSOIrq.lean), which imports it. xcall2.lean is the
-# second family's program and its safety (the wait's poll masked),
-# proof only until grain C2.6, named in the same line; xcall2_irq.lean
-# likewise (its interrupt discipline), xcall2_tso_irq.lean with
-# xcall2_tso.lean, which it imports (its x86-TSO forms), and
-# xcall2_bound.lean (the bound, grain C2.4; model/Pace.lean) and
-# xcall2_lists.lean (the lists as a function of the state, C2.4b) and
-# xcall2_bound_t.lean (a target's part of the bound, C2.4c) and
+# cross-call (xcall2.lean -> xcall.c, by xcall_gen.lean, since grain
+# C2.6). xcall2.lean is the cross-call's program (the wait's poll
+# masked) and its safety; it reads its theorems back by refinement
+# from xcall.lean, the first family's program, which is proof only
+# now, as are xcall_irq.lean (its interrupt discipline), xcall_tso.lean
+# (x86-TSO, model/Wait.lean) and xcall_tso_irq.lean (a stub's shared
+# store buffer, model/TSOIrq.lean), from which the second family's
+# forms are read back. All are named in the cross-call's lake build
+# line: xcall2_irq.lean (the discipline), xcall2_tso_irq.lean with
+# xcall2_tso.lean, which it imports (the x86-TSO forms), and
+# xcall2_bound.lean (the arrival; model/Pace.lean) and
+# xcall2_lists.lean (the lists as a function of the state) and
+# xcall2_bound_t.lean (a target's part of the bound) and
 # xcall2_owe.lean (an owe word read 1 is on a list) and
-# xcall2_call.lean (the bound on the whole call, C2.4d).
+# xcall2_call.lean (the bound on the whole call, call_bounded). The
+# generator imports xcall2_call.lean and xcall2_tso_irq.lean.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -97,7 +99,7 @@ check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
 	$(LGEN) | diff -u lend.c -
 	@echo "lend.c matches lend.lean"
 	$(XGEN) | diff -u xcall.c -
-	@echo "xcall.c matches xcall.lean"
+	@echo "xcall.c matches xcall2.lean"
 
 clean:
 	rm -f corelock.o corelock.c.tmp adaptive.o adaptive.c.tmp turnstile.o turnstile.c.tmp lend.o lend.c.tmp xcall.o xcall.c.tmp xcall_handlers.o

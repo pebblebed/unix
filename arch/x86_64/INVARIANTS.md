@@ -3,7 +3,11 @@ x86_64 bindings for arch/INVARIANTS.md.
 Constants: all symbolic, not yet bound. When a value is measured or
 chosen it is recorded here, with how it was obtained.
 
-  INTR_OFF_MAX   unbound
+  INTR_OFF_MAX   unbound; at least, besides a stub and a core-lock
+                 section, the cross-call's masked poll on n CPUs:
+                 n - 1 handler runs, each with H = 16 model steps
+                 of its request's walk (concurrency/INVARIANTS.md,
+                 "Cross-calls"; concurrency/xcall2_irq.lean)
   CORE_MAX       unbound; at least SECTION_MAX = 26 + 10 * NPRIO
                  model steps for the rq lock class and
                  KVAREGION_MAX = 30 + 7 * KVA_EXTENTS for the
@@ -73,11 +77,13 @@ one was, as an axiom here: that delivery drains the buffer and IRET
 is serializing, so that a stub would begin and end with it empty. It
 was never checked against the SDM and is retired, not confirmed: the
 TSO forms of the two protocols a stub takes part in,
-concurrency/xcall_tso_irq.lean and scheduler/wakelist_tso_irq.lean,
+concurrency/xcall2_tso_irq.lean (read back from xcall_tso_irq.lean)
+and scheduler/wakelist_tso_irq.lean,
 are proved of the shared buffer without it, and a machine that does
 drain there has only executions the model already has.) What the
 interrupt discipline assumed of an interrupt before is unchanged
-(concurrency/xcall_irq.lean, "read, not proved"): it is taken between
+(concurrency/xcall_irq.lean, "read, not proved", which
+xcall2_irq.lean keeps): it is taken between
 two instructions, never inside one. A context switch does not drain the buffer,
 and its save goes through it: ctx_switch (hal/ctx.S, below) executes no
 locked and no serializing instruction, so the stores the outgoing thread
@@ -102,7 +108,7 @@ a plain assignment (model/Print.lean, `Ctx.plain`). Porting the proofs to TSO is
 across locations emits `fence` (MFENCE).
 
 Cross-call handlers (run in the cross-call stub or by a waiting
-initiator; each bounded, lock-free, and initiating no cross-call), the
+initiator's masked poll; each bounded, lock-free, and initiating no cross-call), the
 enumeration in concurrency/xcall.h:
 
   XCALL_TLB_FLUSH   tlb_flush_local_run(arg, arg2): INVLPG of each
@@ -128,7 +134,8 @@ TLB primitives (tlb_flush_local, space_switch, tlb_unmap_fence; the
 cross-call over a CPU set) are specified on the generalized TLB of
 vm/tlb.lean and vm/INVARIANTS.md ("Relies"); their trusted C is
 hal/mmu.c, below, and the cross-call's protocol is proved
-(concurrency/xcall.lean), its handlers trusted.
+(concurrency/xcall2.lean and the modules beside it), its handlers
+trusted.
 
 Architecture-specific facts relied on by code in this directory. Each
 is an axiom of some model under arch/x86_64/; the model that uses it is
@@ -828,11 +835,12 @@ establishes is taken as an axiom by everything that runs after it.
     model; it is at least one when counted out, the caller being a
     thread of the group.
   The cross-call's glue, around concurrency/xcall.c (generated from
-    xcall.lean, proved there and in xcall_irq.lean). hal/apic.c's two
+    xcall2.lean, proved there and in xcall2_irq.lean, read back from
+    xcall.lean and xcall_irq.lean). hal/apic.c's two
     vectors: VECTOR_XCALL (0xF0, priority class 15, above every device
     vector) runs xcall_drain and EOIs, masked from entry to IRET, on
     the interrupted context, which does not run meanwhile (the
-    discipline of xcall_irq.lean); VECTOR_STOP (0xF1) halts masked.
+    discipline of xcall2_irq.lean); VECTOR_STOP (0xF1) halts masked.
     xcall.h's xcall2 (xcall passes a second argument of 0): the
     request is a local of its frame, handed to xcall_issue, which
     disables preemption before it publishes it and returns only when
@@ -842,8 +850,9 @@ establishes is taken as an axiom by everything that runs after it.
     below smp_online() and so below MAX_CPUS, the set's width (the
     proof holds for any set and any bound); xcall_run_self runs the
     handler on the initiator when it is a member; intr_disable and
-    intr_set around the push are hal/intr.lean's, and what they are
-    relied on for is that no stub starts on this CPU between them.
+    intr_set around the push, and around xcall_poll's walk of the
+    chain it took, are hal/intr.lean's, and what they are relied on
+    for is that no stub starts on this CPU between them.
     smp_send_xcall sends the cross-call IPI (hal/apic.c, below); a
     target that never takes it is a call that never returns, the
     bound IPI_MAX + INTR_OFF_MAX of concurrency/INVARIANTS.md, which

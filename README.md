@@ -386,10 +386,12 @@ Map of the source tree:
                          lend_scan_sim.py tried it first
       lend.c             generated; lend.h, lend_prims.h. Not called
                          yet
-      xcall.lean         cross-calls: the per-CPU mailbox and the
-                         counted wait; every counted mailbox runs the
-                         handler once, the wait returns after the last
-                         run, the request is not read after its frame
+      xcall.lean         cross-calls, the first family (proof only;
+                         the second reads its theorems back): the
+                         per-CPU mailbox and the counted wait; every
+                         counted mailbox runs the handler once, the
+                         wait returns after the last run, the request
+                         is not read after its frame
       xcall_irq.lean     the same program under interrupts: with the
                          push window masked no drain waits on a CPU
                          that cannot move; unmasked, a deadlock
@@ -401,17 +403,23 @@ Map of the source tree:
                          store buffer (model/TSOIrq.lean); the same
                          theorems, with no fact about interrupts
                          draining it; xcall_tso_irq_sim.py runs it
-      xcall.c            generated (xcall_gen.lean); xcall.h,
+      xcall.c            generated from xcall2.lean (xcall_gen.lean,
+                         since row C2's switch); xcall.h,
                          xcall_prims.h; xcall_handlers.c, trusted, is
                          the enumerated handlers; xcall_sim.py checks
                          the invariant and the deadlock on executions
       xcall_flood_sim.py a schedule on which a cross-call never
                          returns: why the wait's poll is to be masked
                          (PLAN.md, row C2)
-      xcall2.lean        the second family: the wait's poll masked;
-                         xcall.lean's theorems under their names, by
-                         stutter refinement onto its program. Proof
-                         only until row C2's switch
+      xcall2.lean        the second family, emitted: the wait's poll
+                         masked; xcall.lean's theorems under their
+                         names, by stutter refinement onto its
+                         program. xcall2_irq.lean its discipline
+                         (held_moves), xcall2_tso.lean and
+                         xcall2_tso_irq.lean its x86-TSO forms, and
+                         xcall2_bound, _lists, _bound_t, _owe and
+                         _call the bound: call_bounded, a call
+                         returns within CALL(n) awaited steps
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c

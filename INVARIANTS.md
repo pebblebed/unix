@@ -120,7 +120,8 @@ Interrupt latency. The kernel never runs with interrupts masked on a
 CPU for longer than INTR_OFF_MAX instructions. This constant is bound
 per architecture in arch/<arch>/INVARIANTS.md. It is the single bound
 from which all responsiveness guarantees in the tree are derived:
-a stub runs within it, and so does the longest spin-lock section.
+a stub runs within it, and so do the longest spin-lock section and a
+waiting cross-call initiator's masked poll.
 
 Preemptible and reentrant by default. Any kernel code may be preempted
 by a higher-priority thread, and any kernel entry may be entered by
@@ -137,10 +138,17 @@ all ordering among interrupt handlers is scheduler ordering.
 
 Stubs are bounded. A stub runs with interrupts masked and completes
 within INTR_OFF_MAX instructions, cross-call handlers included. This,
-masking core-lock sections, and the cross-call's push window (three
+masking core-lock sections, the cross-call's push window (three
 instructions for each target, from the exchange that puts a request
-on a mailbox to the store of its link; concurrency/xcall_irq.lean
-has why) are the only ways interrupts are ever masked.
+on a mailbox to the store of its link) and a waiting initiator's poll
+of its own mailbox (from the exchange that takes the mailbox's chain
+to that chain's end: at most one request for each other CPU, so on n
+CPUs n - 1 handler runs, each with its request's walk and at most
+one wait on another CPU's push window, H = 16 model steps beside the
+handler's own bound; concurrency/xcall2_irq.lean
+has why both are masked, and concurrency/INVARIANTS.md, "Cross-calls",
+the count) are the only ways interrupts are ever masked. A handler
+therefore stays code that never waits.
 
 Kernel-mode faults. A fault taken at supervisor privilege is fatal
 unless the faulting instruction is a user-access site. At a

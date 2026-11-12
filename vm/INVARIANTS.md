@@ -11,7 +11,7 @@ guarantee); and kva_region.lean, the area's region allocator
 (kva_region.c), proved over its own lists (the "Region allocator"
 guarantee). The
 HAL primitives relied on are arch/x86_64/hal/mmu.c, and the
-cross-call is concurrency/xcall.c, emitted from xcall.lean; the
+cross-call is concurrency/xcall.c, emitted from xcall2.lean; the
 kernel runs on tables built to the model's rules. The one client so
 far is the boot exercise in arch/x86_64/boot/start.c, which maps and
 unmaps a page and a run of the area across four CPUs, and the kernel
@@ -151,7 +151,7 @@ On the cross-call facility (concurrency/xcall.c): a call to a CPU set
 with XCALL_TLB_FLUSH (xcall2, the run's base and length) runs
 tlb_flush_local_run on each member and returns after every member has
 acknowledged, each acknowledgement after its flush (proved of the
-protocol: concurrency/xcall.lean, run_owed and wait_covers; that the
+protocol: concurrency/xcall2.lean, run_owed and wait_covers; that the
 handler is the flush is xcall_handlers.c, trusted). For a space, the
 set is its mask read after the fence: tlb.lean's `snapshot` then the
 members' `ack`s. An initiator holds no core lock

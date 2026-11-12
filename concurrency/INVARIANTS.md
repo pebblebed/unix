@@ -236,7 +236,9 @@ cross-call of its own) with an atomic exchange. A request carries one
 link per CPU, so the same request is on every target's mailbox at
 once; the push and the drain are the wake list's protocol over the
 target's link, with interrupts masked from the push's exchange to its
-link's store (concurrency/xcall.lean, emitted as xcall.c).
+link's store, and a waiting initiator's drain masked from its exchange
+to the end of the chain it took (concurrency/xcall2.lean, emitted as
+xcall.c).
 
 Cross-call handler: one of the functions enumerated in
 arch/<arch>/INVARIANTS.md (concurrency/xcall.h, `enum xcall_op`),
@@ -582,9 +584,8 @@ target of its own call), and then waits for the acknowledgement count
 to reach the number of targets. While waiting it drains its own
 mailbox and runs any handlers found there. Hence two CPUs that
 cross-call each other at once both complete, whether or not either is
-masked. A cross-call of the second family's program (xcall2.lean, the
-wait's poll masked; the emitted program from grain C2.6) returns
-within CALL(n) = ISSUE(n) + (n - 1) WAIT(n) + FIN(n) steps of the
+masked. A cross-call (the emitted program, xcall2.lean, whose wait's
+poll is masked) returns within CALL(n) = ISSUE(n) + (n - 1) WAIT(n) + FIN(n) steps of the
 agents it awaits, on every schedule of the arrival's discipline
 (concurrency/xcall2_call.lean, call_bounded; the discipline is
 xcall2_bound.lean's `arrive IPI`): ISSUE(n) = 19 + 14 (n - 1) for the
@@ -622,7 +623,10 @@ vm/space_vm.c under their locks, vm/space.c's evict and the boot
 exercise under none); an assertion needs a count of core locks held,
 which the CCB's preemption depth is not, the disciplines sharing it
 (PLAN.md, proof backlog). Realised by concurrency/xcall.c,
-emitted from xcall.lean, where it is proved for any number of agents,
+emitted from xcall2.lean, where it is proved for any number of agents
+(each theorem read back, under its name, by refinement from xcall.lean,
+the same program with the poll unmasked, whose two extra primitives
+store nothing),
 any of which may drain any mailbox at any time (a stub on a CPU that
 is itself pushing or draining is one such agent): a handler runs only
 where a counted mailbox still owes the request a run, with the
@@ -638,21 +642,29 @@ written waits for that one store, and the drain may be a stub: were
 the pusher interruptible there, two CPUs calling each other could
 each be interrupted inside the window by the cross-call's own stub,
 and each stub would wait for a store that only the code under the
-other stub can make. xcall_irq.lean proves both halves on the emitted
-program under an interrupt discipline: masked, the awaited CPU is
-never under a stub (spin_runnable); unmasked, that state is reached
+other stub can make. The wait's poll is masked too: its exchange
+takes the whole chain off the mailbox, and from there to each
+request's acknowledgement only that drain can answer it, so an
+interruptible poll could be kept from moving by a stub that a third
+CPU's calls keep running, and the initiators whose requests it holds
+with it (concurrency/xcall_flood_sim.py, on xcall.lean's program).
+xcall2_irq.lean proves the halves on the emitted program under an
+interrupt discipline: masked, the awaited CPU is never under a stub
+(spin_runnable), and a request off a mailbox and not yet
+acknowledged is held by an agent that the discipline lets move
+(held_moves); with the push window unmasked the deadlock is reached
 and never left (lax_deadlock, dead_forever), which is what the
-trusted C this replaced did (found 2026-11-10). Not proved: a bound
-on this program's call (it is proved of the second family's,
-call_bounded above, whose poll is masked), and the handlers (trusted,
-arch/x86_64/INVARIANTS.md). Under x86-TSO (xcall_tso.lean, by
-model/Wait.lean) the same theorems hold of the state with the store
+trusted C that xcall.c replaced did (found 2026-11-10). Not proved:
+the handlers (trusted, arch/x86_64/INVARIANTS.md). Under x86-TSO
+(xcall2_tso.lean, read back from xcall_tso.lean, by model/Wait.lean)
+the same theorems hold of the state with the store
 buffers drained, a drain spinning on a pending link counted as not
 having read it; and an initiator that counted a mailbox returns with
 its store buffer empty (return_drained), so no store to the request
 is pending when its frame goes. A stub shares its CPU's buffer with
 the code it interrupts, and the same is proved of that machine
-(xcall_tso_irq.lean, by model/TSOIrq.lean; return_drained_irq), with
+(xcall2_tso_irq.lean, read back from xcall_tso_irq.lean, by
+model/TSOIrq.lean; return_drained_irq), with
 nothing assumed of the hardware at an interrupt: the stub's first
 access is its mailbox's locked exchange and its last store is
 followed by the acknowledgement's locked add, so no load is ever

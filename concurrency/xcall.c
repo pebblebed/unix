@@ -1,9 +1,11 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
- * Generated from concurrency/xcall.lean by `lake build xcall_gen`.
- * Do not edit. The Lean file holds the model and the proofs (every
+ * Generated from concurrency/xcall2.lean by `lake build xcall_gen`.
+ * Do not edit. The Lean files hold the model and the proofs (every
  * counted mailbox runs the handler once, the wait returns after the
- * last run, a request is not read after its frame); xcall_irq.lean
- * holds why the push window is masked.
+ * last run, a request is not read after its frame: xcall2.lean, read
+ * back from xcall.lean); xcall2_irq.lean holds why the push window
+ * and the wait's poll are masked, and xcall2_call.lean the bound on
+ * a call.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -11,6 +13,7 @@
 #include "concurrency/xcall_prims.h"
 
 void xcall_drain(void);
+void xcall_poll(void);
 void xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg, uint64_t arg2, uint64_t cpus);
 
 void xcall_drain(void)
@@ -36,6 +39,34 @@ void xcall_drain(void)
         (void)__atomic_fetch_add(&cur->done, 1, __ATOMIC_ACQ_REL);
         cur = nxt;
     }
+}
+
+void xcall_poll(void)
+{
+    bool was;
+    struct ccb *m;
+    struct xcall *cur;
+    struct xcall *nxt;
+    enum xcall_op o;
+    uint64_t a1;
+    uint64_t a2;
+    m = this_ccb();
+    was = intr_disable();
+    cur = __atomic_exchange_n(&m->xcall_head, XCALL_NONE, __ATOMIC_ACQ_REL);
+    while (cur != XCALL_NONE) {
+        nxt = __atomic_load_n(&cur->next[ccb_index(m)], __ATOMIC_ACQUIRE);
+        while (nxt == XCALL_LINK_PENDING) {
+            pause();
+            nxt = __atomic_load_n(&cur->next[ccb_index(m)], __ATOMIC_ACQUIRE);
+        }
+        o = cur->op;
+        a1 = cur->arg;
+        a2 = cur->arg2;
+        xcall_run(o, a1, a2);
+        (void)__atomic_fetch_add(&cur->done, 1, __ATOMIC_ACQ_REL);
+        cur = nxt;
+    }
+    intr_set(was);
 }
 
 void xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg, uint64_t arg2, uint64_t cpus)
@@ -71,7 +102,7 @@ void xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg, uint64_t arg2,
     xcall_run_self(cpus, op, arg, arg2);
     d = __atomic_load_n(&r->done, __ATOMIC_ACQUIRE);
     while (d != k) {
-        xcall_drain();
+        xcall_poll();
         pause();
         d = __atomic_load_n(&r->done, __ATOMIC_ACQUIRE);
     }

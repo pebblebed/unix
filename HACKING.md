@@ -83,12 +83,15 @@ What builds what
                                 turnstile_wakers.lean, named likewise),
                                 lend.lean (and the proof-only
                                 lend_scan.lean, named likewise)
-                                and xcall.lean (with
-                                the proof-only xcall_irq.lean, which
-                                the generator imports, and
-                                xcall_tso.lean and xcall_tso_irq.lean,
-                                the second named in its lake build
-                                line), emits+checks
+                                and xcall2.lean (with the proof-only
+                                xcall.lean, xcall_irq.lean,
+                                xcall_tso.lean and xcall_tso_irq.lean
+                                it is read back from, and xcall2_irq,
+                                _tso, _tso_irq, _bound, _lists,
+                                _bound_t, _owe and _call, named in its
+                                lake build line; the generator imports
+                                xcall2_call and xcall2_tso_irq),
+                                emits+checks
                                 corelock.c, adaptive.c, turnstile.c
                                 and xcall.c; xcall_handlers.c is
                                 trusted
