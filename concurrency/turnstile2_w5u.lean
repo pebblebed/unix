@@ -22,10 +22,9 @@ lists, and one handing a turnstile back (74 to 77) has all its levels
 empty, which this one is not (`CpuOK.afterPop`).
 
 * `step_63` is proved.
-* `step_67` holds under `hn : n = 0`: the branch at 66 comes to 67
-  only then, but no clause of `CpuOK` says so at 67, and with `n` not
-  0 the level is not empty and the store of 0 would break `tail`. The
-  clause owed (PLAN.md, B2's T.5): `n = 0` at pc 67.
+* `step_67` is proved: the branch at 66 comes to 67 only with `n` 0
+  (`n67` of `CpuOK`, PLAN.md, B2's T.5b), so the level is empty and
+  the store of 0 keeps `tail`.
 -/
 
 set_option warningAsError true
@@ -921,13 +920,13 @@ theorem ListsOK.tailQ (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s
 end tailQ
 
 set_option maxHeartbeats 4000000 in
-/-- The tail store of a level left empty, given that the branch at 66
-found `n` 0 (`hn`; PLAN.md, B2's T.5: the clause owed is `n = 0` at
-67). No other CPU reads the index: one that reads a tail is in a
+/-- The tail store of a level left empty: the branch at 66 found `n`
+0 (`n67`). No other CPU reads the index: one that reads a tail is in a
 chain section for another lock, at another turnstile. -/
 theorem step_67 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 67)
-    (hn : (s.cpu k).l "n" = 0) : Inv (step prog s k v) := by
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 67) :
+    Inv (step prog s k v) := by
+  have hn := (hC k).n67 hp
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
   obtain ⟨hts, hT0⟩ := (hC k).tsActive (by omega)
   obtain ⟨-, hpv, hq⟩ := (hC k).gapW (by omega)

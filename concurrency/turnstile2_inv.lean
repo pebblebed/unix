@@ -215,6 +215,9 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   qLtW   : (60 ≤ c.pc ∧ c.pc ≤ 81) → c.l "q" < NPRIO
   gapW   : (c.pc = 64 ∨ (66 ≤ c.pc ∧ c.pc ≤ 69)) →
              g "head" (iQ c) = c.l "n" ∧ c.l "pv" = 0 ∧ c.l "q" < NPRIO
+  /-- The tail store at 67 is reached only with no successor: the
+branch at 66 found `n` 0. -/
+  n67    : c.pc = 67 → c.l "n" = 0
   /-- The thread a wake has unlinked still names the lock, up to the
   exchange that clears it. -/
   onPop  : (c.pc = 64 ∨ (66 ≤ c.pc ∧ c.pc ≤ 70)) → g "on" (c.l "t") = c.l "l"
