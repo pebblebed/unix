@@ -664,7 +664,7 @@ emitted, hal/entry.lean -> entry.S, with a landed fault's resumption
 proved).
 S1b's row, Owed, in order (grains; each is one session's; 1, 2 and 3
 can run side by side, 4 follows 3, 5 stands alone):
-(1) The execve difference, by experiment; the smaller model can do
+(1) (taken, 2026-11-12) The execve difference, by experiment; the smaller model can do
 it. user/t_fault.c leaves one line out of the comparison (the
 comment above "execve argument kernel"): argv = { edge - 3, 0 },
 three bytes with no NUL before a page with no access. Put the line
