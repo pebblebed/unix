@@ -5348,6 +5348,69 @@ frame_alloc and frame_free to frame.lean's program; the callers'
 discipline per caller, where callers are emitted (what is left of
 it: no free of a pointer that is not the caller's own into an object
 another thread holds).
+K1's row, Owed, in order (grains, written 2026-11-12 at the
+wind-down, the row stopped at b7e23f1; each is one session's. g1,
+g2 and g3 can run side by side; g4 follows nothing but is larger;
+g5 follows g4. Lean discipline as HACKING.md: LEAN_NUM_THREADS=2,
+one heavy job at a time).
+g1 (smaller model, by imitation). A mutant check of slab_sim.py in
+the tree. File: memory_management/slab_alloc/slab_sim.py. Change:
+add a `--mutants` mode that reruns the invariant with each of four
+edits of the parsed program (the walk at abstract pc 117 to 119
+skipped; the remainder test at 113 skipped; the owner test at 102
+skipped; the frame's return at 149 made unconditional) and exits
+nonzero unless every mutant fails; the four were run by hand on
+2026-11-12 and are not kept. Imitate
+memory_management/boot_alloc_sim.py's mutants. Check: the script
+passes plain and `--mutants` reports four failures; no Lean.
+g2 (smaller model). The section's bound of the program with the real
+lock's steps counted through the pc map. File:
+memory_management/slab_alloc/slab_thm.lean. Statement:
+`section_bounded`, the concrete form of `section_boundedA`: a run
+of one CPU of `progC` by `AllowedC` steps through which
+`holdsL (absCpu ..)` holds has at most SLAB_MAX steps whose image
+under `rmap.φ` moves (the stutter steps are the lock's own, bounded
+by concurrency/adaptive_spec.lean). Imitate the way
+threads/thread_alloc_step.lean states `section_bounded` over its
+concrete program, and `DReach_refines` here for carrying
+`Allowed`. Check: `lake build
+memory_management.slab_alloc.slab_tso` with no sorry, the axiom
+guard added.
+g3 (smaller model). A boot exercise of what kfree now catches and
+of a frame's return. File: arch/x86_64/boot/start.c, mem_selftest
+only (trusted C). Change: allocate FRAME_SIZE / 16 + 1 objects of
+16 bytes (two frames), free all, and assert frame_nfree rose by one
+(one frame kept, one returned); no deliberate bad free, which
+panics by design. Check: `make NOCHECK=1`, test/boot/run.sh PASS,
+test/diff/run.sh PASS.
+g4 (larger model: a new simulation between two programs with
+different step grain, no module to imitate closely). The join of
+the slab's one-step frame_alloc and frame_free to frame.lean's
+program. Do not edit page_alloc/frame*.lean (V1's). New file:
+memory_management/slab_alloc/slab_frame.lean. Statement: for the
+program that is slab.lean's `alloc`/`free` with `frameAlloc` and
+`frameFree` replaced by frame.lean's bodies under frame_lock, every
+reachable state projects (model/Refine.lean, an `RMap` whose φ
+sends frame.lean's section to the one abstract pc 31 or 149) to a
+`DReach` state of `progA`; consequences to state: a frame the slab
+is handed has no other owner (frame.lean `one_owner`), and a
+returned frame is not returned again (`freed_once`). The obstacle:
+frame.lean's owner word is its `owner`, written inside frame_lock,
+while slab.lean's test has other owners compare-and-swap `fown`
+with no lock; the composed test must make those other owners
+frame.lean's callers too. First step, small: write the composed
+program and a simulator for it (imitate slab_sim.py) before any
+proof.
+g5 (after g4; smaller model once g4's map exists). Delete from
+arch/x86_64/INVARIANTS.md's slab_prims.h line the sentence that
+reads frame.lean's theorems "as a specification", and from
+memory_management/INVARIANTS.md "Not proved: the simulation", citing
+slab_frame.lean. Check: the cited theorems exist with axiom guards.
+Not a grain of this row: thread_unit_new and thread_unit_reset
+(threads/thread_alloc_unit.c, trusted) against
+concurrency/turnstile_step.lean's `ownership`; the stale sentence
+in threads/thread_life.lean's docstring about the cache (P1's
+file); the reference side's flake in test/diff's t_abi.
 Trusted still: boot_map.c (the multiboot structures, the storage,
 the order of the calls, the zeroing) and boot_alloc_prims.h. Not
 proved: wrap (the map's sums are taken below 2^64), and that
