@@ -5303,8 +5303,14 @@ through the pc map, `AllowedC`, `DReachC`): `objects_disjoint`,
 `wild_never_pushes`, `frame_return_empty`. The whole section with
 its head is bounded (`section_boundedA`, SLAB_MAX = 36 + 7 *
 (FRAME_SIZE / 16) of the owner's allowed steps, eleven more than the
-old slab's). Owed before the emission is switched: the x86-TSO
-form, then the printer, the side table's storage and its allocation
+old slab's). Under x86-TSO (slab2_tso.lean, `slab_tso` and the
+theorems' `_tso` forms): every state reached by allowed steps has,
+drained, a state reached under SC by allowed steps; the theorem is
+model/DRFStep.lean's, DRF.lean's footprint form for runs under a
+discipline, new with this. The frame's return became an exchange in
+the model for it (frame_free takes a lock; a plain store of the
+owner word would have raced the test's other users of frames).
+Owed before the emission is switched: the printer, the side table's storage and its allocation
 at boot (one call in start_kernel), and the old family deleted.
 Trusted still: boot_map.c (the multiboot structures, the storage,
 the order of the calls, the zeroing) and boot_alloc_prims.h. Not

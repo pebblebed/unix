@@ -38,8 +38,8 @@ The same are then read off the program with the lock's real bodies
 (`progC`), by model/Refine.lean and a discipline read through the
 pc map (`AllowedC`, `DReachC`, `DReach_refines`).
 
-Not proved here: the x86-TSO form, and that a returned frame is not
-returned again, which is the frame
+The x86-TSO form is slab2_tso.lean. Not proved: that a returned
+frame is not returned again, which is the frame
 allocator's (frame.lean: a frame is freed once) and the owed
 simulation's.
 -/
