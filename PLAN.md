@@ -6091,7 +6091,7 @@ BOOT_ALLOC_SRC; the edits here are of the parsed program, and
 SLAB2_SRC still serves the other way. By hand, the walk's verdict
 lost instead (116 x := 0, every free not refused earlier goes on)
 fails by "a free of any number at all pushed".
-g2 (smaller model). The section's bound of the program with the real
+g2 (smaller model; taken, 2026-11-12). The section's bound of the program with the real
 lock's steps counted through the pc map. File:
 memory_management/slab_alloc/slab_thm.lean. Statement:
 `section_bounded`, the concrete form of `section_boundedA`: a run
