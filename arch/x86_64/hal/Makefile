@@ -39,6 +39,13 @@
 #   sigreturn.lean  --lake build-->  proofs checked, sigreturn_gen built
 #   sigreturn_gen   --run------->  sigreturn.c
 #   sigreturn.c     --clang----->  sigreturn.o
+#
+# And the exception and interrupt dispatch (trap.lean -> trap.c, the
+# function intr_dispatch; trap_glue.c is the trusted remainder):
+#
+#   trap.lean  --lake build-->  proofs checked, trap_gen built
+#   trap_gen   --run------->  trap.c
+#   trap.c     --clang----->  trap.o (the root Makefile)
 
 ROOT   := ../../..
 include $(ROOT)/mk/flags.mk
@@ -51,10 +58,11 @@ XGEN   := $(ROOT)/.lake/build/bin/uaccess_fixup_gen
 WGEN   := $(ROOT)/.lake/build/bin/uaccess_wrap_gen
 EGEN   := $(ROOT)/.lake/build/bin/entry_gen
 RGEN   := $(ROOT)/.lake/build/bin/sigreturn_gen
+TGEN   := $(ROOT)/.lake/build/bin/trap_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: intr.o fpu.c uaccess_site.S entry.S sigframe.o uaccess_fixup.o uaccess_wrap.o sigreturn.o
+all: intr.o fpu.c uaccess_site.S entry.S sigframe.o uaccess_fixup.o uaccess_wrap.o sigreturn.o trap.c
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen
@@ -130,13 +138,19 @@ sigreturn.c: $(RGEN)
 sigreturn.o: sigreturn.c sigreturn_prims.h user.h $(ROOT)/arch/x86_64/boot/layout.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(TGEN): trap.lean trap_gen.lean $(MODEL) $(ROOT)/model/TSO.lean
+	cd $(ROOT) && $(LAKE) build trap_gen
+
+trap.c: $(TGEN)
+	$(TGEN) > $@.tmp && mv $@.tmp $@
+
 intr.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
 
 intr.o: intr.c intr_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(EGEN) $(RGEN)
+check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(EGEN) $(RGEN) $(TGEN)
 	$(GEN) | diff -u intr.c -
 	@echo "intr.c matches intr.lean"
 	$(FGEN) | diff -u fpu.c -
@@ -153,8 +167,10 @@ check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(EGEN) $(RGEN)
 	@echo "entry.S matches entry.lean"
 	$(RGEN) | diff -u sigreturn.c -
 	@echo "sigreturn.c matches sigreturn.lean"
+	$(TGEN) | diff -u trap.c -
+	@echo "trap.c matches trap.lean"
 
 clean:
-	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp entry.S.tmp sigframe.o sigframe.c.tmp uaccess_fixup.o uaccess_fixup.c.tmp uaccess_wrap.o uaccess_wrap.c.tmp sigreturn.o sigreturn.c.tmp
+	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp entry.S.tmp sigframe.o sigframe.c.tmp uaccess_fixup.o uaccess_fixup.c.tmp uaccess_wrap.o uaccess_wrap.c.tmp sigreturn.o sigreturn.c.tmp trap.c.tmp
 
 .PHONY: all check clean

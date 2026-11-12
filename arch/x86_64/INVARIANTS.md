@@ -1115,12 +1115,36 @@ establishes is taken as an axiom by everything that runs after it.
     interrupted context with interrupts masked, exactly once per
     delivery, with the frame entry.S built. A CPU exception (vector
     below 32) whose frame's cs has RPL 3 goes to user_fault
-    (hal/user.c); a page fault at CPL 0 whose CR2 is below USER_TOP
-    goes to uaccess_fixup, which continues at the landing when rip is
-    a user-access site; every other CPU exception at CPL 0 stops the
+    (hal/user.c); a page fault at CPL 0 goes to uaccess_fixup, which
+    continues at the landing when CR2 is below USER_TOP and rip is a
+    user-access site; every other CPU exception at CPL 0 stops the
     other CPUs (smp_stop_others, so the unlocked dump is not
     interleaved), prints the frame and panics (root INVARIANTS.md,
-    "Kernel-mode faults").
+    "Kernel-mode faults"). Not trusted text since 2026-11-12:
+    hal/trap.c, the function intr_dispatch, is emitted from
+    hal/trap.lean and held to it by hal/Makefile's check. Proved of
+    its program, for any answers of the calls: of the three calls
+    handed the frame to write, fn(f) is made only with a handler
+    registered, user_fault(f) only with none for an exception from
+    ring 3, uaccess_fixup(f) only with none for a page fault
+    (VECTOR_PF) from ring 0 (writer_calls); a round made exactly one
+    of them, on its path, or none for an external vector
+    (dispatch_post); so with no handler an exception from ring 0
+    returns only as a page fault uaccess_fixup landed, that call the
+    one writer of the frame (kernel_fault), and every other one is
+    at the panic, which does not return (panic_held, panic_stays).
+    With hal/uaccess_fixup.lean (its one write is f->rip = land, the
+    table's landing) that is the frame entry.lean's fault_lands takes
+    as `hd`. Read of it: the texts `f->cs & 3`, `f->vector` and
+    `intr_handlers[vec]`, that no call but the three is handed the
+    frame to write (trap_frame_print takes it const), and that panic
+    does not return.
+  hal/trap_glue.c, the dispatch's trusted remainder
+    (hal/trap_prims.h): the exception names (trap_exception_name),
+    the dump (trap_frame_print, unlocked, printk_nolock), and the
+    handler table, which intr_register writes at bring-up and
+    intr_dispatch reads plainly (hal/ioapic.h: a vector's handler is
+    registered before its line is unmasked).
   hal/user_entry.S. syscall_entry is IA32_LSTAR (hal/user.c): on
     entry rcx is the user rip, r11 the user RFLAGS, RFLAGS has IF,
     TF, DF, NT and AC clear (IA32_FMASK), rsp is the user's. It executes
@@ -1192,7 +1216,9 @@ establishes is taken as an axiom by everything that runs after it.
     labels) and the assembler encodes it; kernel.ld gathers
     .uaccess_fixup whole and no other file adds to it; trap.c is
     the model's trap (a page fault at CPL 0 to uaccess_fixup, any
-    other exception a panic; that the registers and RFLAGS come
+    other exception a panic: emitted and proved since 2026-11-12,
+    hal/trap.lean's kernel_fault and panic_held, of an exception with
+    no handler registered; that the registers and RFLAGS come
     back by iretq with rip the landing is entry.lean's fault_lands,
     proved); the hardware facts above; the cmpb of
     smap_enabled and the ret do not fault; and no instruction
