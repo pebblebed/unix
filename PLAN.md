@@ -5802,7 +5802,7 @@ orphaned-group call is in the model (grain p6).
 P2's row (the process invariants), Owed, in order (grains; each is
 one session's; p1, p2, p3 and p4 can run side by side; p5 follows
 p2; p6 follows p5; p7 and p8 are each alone and the larger model's):
-(p1, smaller model, by imitation; alone) A recipe paragraph and a
+(p1, smaller model, by imitation; alone; taken, 2026-11-12) A recipe paragraph and a
 recount. HACKING.md, after recipe 13: one paragraph, "a section that
 writes a word another CPU writes outside the lock", naming
 model/Run.lean's `Wp`, `Wp.sim` and `Ev.wp`, and
