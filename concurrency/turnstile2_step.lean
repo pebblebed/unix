@@ -98,9 +98,9 @@ set_option maxHeartbeats 4000000 in
 /-- The sleep: the loads of the state word and the pause. -/
 theorem step_sleep (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat)
-    (hr : 40 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 44) : Inv (step prog s k v) := by
-  have hp : (s.cpu k).pc = 40 ∨ (s.cpu k).pc = 41 ∨ (s.cpu k).pc = 42 ∨ (s.cpu k).pc = 43 ∨
-      (s.cpu k).pc = 44 := by omega
+    (hr : 41 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 45) : Inv (step prog s k v) := by
+  have hp : (s.cpu k).pc = 41 ∨ (s.cpu k).pc = 42 ∨ (s.cpu k).pc = 43 ∨ (s.cpu k).pc = 44 ∨
+      (s.cpu k).pc = 45 := by omega
   rcases hp with hp | hp | hp | hp | hp
   · step_simp hp prog_eq; t_local hp
   · by_cases hc : (s.cpu k).l "st2" = 0
@@ -114,7 +114,7 @@ set_option maxHeartbeats 4000000 in
 /-- The way back to the loop's head. -/
 theorem step_tail (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 3 ∨ (s.cpu k).pc = 46 ∨ (s.cpu k).pc = 123 ∨ (s.cpu k).pc = 124) :
+    (hp : (s.cpu k).pc = 3 ∨ (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 124 ∨ (s.cpu k).pc = 125) :
     Inv (step prog s k v) := by
   rcases hp with hp | hp | hp | hp
   · step_simp hp prog_eq; t_local hp
@@ -144,64 +144,67 @@ theorem step_16 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
+/-- The blocker's `lend_return` (T.2b): a primitive, so a local step;
+the roles and clauses at 18 are those at 19, the state being the
+same. -/
 theorem step_18 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 18) :
+    Inv (step prog s k v) := by
+  step_simp hp prog_eq; t_local hp
+
+set_option maxHeartbeats 1000000 in
+theorem step_19 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 19) :
     Inv (step prog s k v) := by
   by_cases hv : v < 4
   · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
   · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_19 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 19) :
+theorem step_20 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 20) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_21 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 21) :
+theorem step_22 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 22) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_24 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 24) :
+theorem step_25 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 25) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_26 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 26) :
+theorem step_27 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 27) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_30 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 30) :
+theorem step_31 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 31) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_34 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 34) :
+theorem step_35 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 35) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_36 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 36) :
+theorem step_37 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 37) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_48 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 48) :
-    Inv (step prog s k v) := by
-  step_simp hp prog_eq; t_local hp
-
-set_option maxHeartbeats 1000000 in
-theorem step_50 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 50) :
+theorem step_49 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 49) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -212,8 +215,8 @@ theorem step_51 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_53 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 53) :
+theorem step_52 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 52) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -224,8 +227,8 @@ theorem step_54 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_57 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 57) :
+theorem step_55 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 55) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -242,38 +245,38 @@ theorem step_59 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_63 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 63) :
+theorem step_60 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 60) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_67 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 67) :
+theorem step_64 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 64) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_70 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 70) :
+theorem step_68 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 68) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_75 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 75) :
+theorem step_71 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 71) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_77 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 77) :
+theorem step_76 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 76) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_79 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 79) :
+theorem step_78 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 78) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -284,8 +287,8 @@ theorem step_80 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_83 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 83) :
+theorem step_81 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 81) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -296,8 +299,8 @@ theorem step_84 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_88 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 88) :
+theorem step_85 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 85) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -314,8 +317,8 @@ theorem step_90 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_92 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 92) :
+theorem step_91 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 91) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -323,15 +326,13 @@ set_option maxHeartbeats 1000000 in
 theorem step_93 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 93) :
     Inv (step prog s k v) := by
-  by_cases hv : v < 4
-  · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
-  · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
+  step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
 theorem step_94 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 94) :
     Inv (step prog s k v) := by
-  by_cases hv : v < 5
+  by_cases hv : v < 4
   · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
   · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
 
@@ -339,23 +340,25 @@ set_option maxHeartbeats 1000000 in
 theorem step_95 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 95) :
     Inv (step prog s k v) := by
-  step_simp hp prog_eq; t_local hp
+  by_cases hv : v < 5
+  · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
+  · step_simp hp prog_eq; simp only [hv, ↓reduceIte]; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_98 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 98) :
+theorem step_96 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 96) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_100 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 100) :
+theorem step_99 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 99) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_102 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 102) :
+theorem step_101 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 101) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -366,32 +369,38 @@ theorem step_103 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_106 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 106) :
+theorem step_104 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 104) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_110 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 110) :
+theorem step_107 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 107) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_113 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 113) :
+theorem step_111 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 111) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_117 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 117) :
+theorem step_114 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 114) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
 set_option maxHeartbeats 1000000 in
-theorem step_121 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 121) :
+theorem step_118 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 118) :
+    Inv (step prog s k v) := by
+  step_simp hp prog_eq; t_local hp
+
+set_option maxHeartbeats 1000000 in
+theorem step_122 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 122) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq; t_local hp
 
@@ -410,106 +419,106 @@ theorem step_15_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_20_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 20)
+theorem step_21_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 21)
     (hc : (s.cpu k).l "ts" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_47_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 47)
+theorem step_48_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 48)
     (hc : (s.cpu k).l "op" = 1) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_47_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 47)
+theorem step_48_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 48)
     (hc : ¬ (s.cpu k).l "op" = 1) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_49_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 49)
+theorem step_50_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 50)
     (hc : (s.cpu k).l "ts" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_49_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 49)
+theorem step_50_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 50)
     (hc : ¬ (s.cpu k).l "ts" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_55_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 55)
+theorem step_56_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 56)
     (hc : (s.cpu k).l "t" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_55_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 55)
+theorem step_56_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 56)
     (hc : ¬ (s.cpu k).l "t" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_61_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 61)
+theorem step_62_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 62)
     (hc : (s.cpu k).l "pv" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_61_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 61)
+theorem step_62_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 62)
     (hc : ¬ (s.cpu k).l "pv" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_78_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 78)
+theorem step_79_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 79)
     (hc : (s.cpu k).l "m" = (s.cpu k).l "ts") :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_81_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 81)
+theorem step_82_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 82)
     (hc : (s.cpu k).l "t" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_96_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 96)
+theorem step_97_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 97)
     (hc : ¬ (s.cpu k).l "m" = (s.cpu k).l "l") :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_99_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 99)
+theorem step_100_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 100)
     (hc : (s.cpu k).l "q" = (s.cpu k).l "p") :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_104_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 104)
+theorem step_105_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 105)
     (hc : (s.cpu k).l "pv" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc
 
 set_option maxHeartbeats 1000000 in
-theorem step_104_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 104)
+theorem step_105_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 105)
     (hc : ¬ (s.cpu k).l "pv" = 0) :
     Inv (step prog s k v) := by
   t_branch hp hc

@@ -103,26 +103,26 @@ theorem Inv.enrolled (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 /-! ## The unlink's second branch: the tail's store or the back link's -/
 
 set_option maxHeartbeats 1000000 in
-theorem step_65_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 65)
+theorem step_66_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 66)
     (hc : (s.cpu k).l "n" = 0) : Inv (step prog s k v) := by
   t_branchw hp hc [hc]
 
 set_option maxHeartbeats 1000000 in
-theorem step_65_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 65)
+theorem step_66_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 66)
     (hc : ¬ (s.cpu k).l "n" = 0) : Inv (step prog s k v) := by
   t_branchw hp hc [hc]
 
 set_option maxHeartbeats 1000000 in
-theorem step_108_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 108)
+theorem step_109_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 109)
     (hc : (s.cpu k).l "n" = 0) : Inv (step prog s k v) := by
   t_branchw hp hc [hc]
 
 set_option maxHeartbeats 1000000 in
-theorem step_108_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 108)
+theorem step_109_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 109)
     (hc : ¬ (s.cpu k).l "n" = 0) : Inv (step prog s k v) := by
   t_branchw hp hc [hc]
 
@@ -131,8 +131,8 @@ theorem step_108_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 set_option maxHeartbeats 1000000 in
 /-- The woken thread's word does not name the lock's turnstile: it
 is in transit no longer, and nothing is swapped. -/
-theorem step_78_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 78)
+theorem step_79_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 79)
     (hc : ¬ (s.cpu k).l "m" = (s.cpu k).l "ts") : Inv (step prog s k v) := by
   have hm := (hC k).mLoaded hp
   have hts := ((hC k).tsActive (by omega)).1
@@ -141,8 +141,8 @@ theorem step_78_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   t_branchw hp hc [hc, hne]
 
 set_option maxHeartbeats 1000000 in
-theorem step_76 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 76) :
+theorem step_77 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 77) :
     Inv (step prog s k v) := by
   have h0 := (hC k).ltsGone (by omega)
   step_simp hp prog_eq
@@ -153,8 +153,8 @@ theorem step_76 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 set_option maxHeartbeats 1000000 in
 /-- The caller read its own lock in `on[t]`: the move is entered with
 the thread enrolled. -/
-theorem step_96_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 96)
+theorem step_97_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 97)
     (hc : (s.cpu k).l "m" = (s.cpu k).l "l") : Inv (step prog s k v) := by
   have hon := (hC k).mOn hp hc
   have hl := (hC k).lRange (by omega)
@@ -165,8 +165,8 @@ theorem step_96_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 set_option maxHeartbeats 1000000 in
 /-- The move loads the lock's turnstile: the lock has one, its thread
 being asleep on it. -/
-theorem step_97 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 97) :
+theorem step_98 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 98) :
     Inv (step prog s k v) := by
   have hon := ((hC k).onT (by omega)).1
   have hen := h.enrolled hL hC k (by unfold inCrit; omega) _ hon
@@ -177,8 +177,8 @@ theorem step_97 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 set_option maxHeartbeats 1000000 in
 /-- The move goes on: its thread is on the level it read. -/
-theorem step_99_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 99)
+theorem step_100_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 100)
     (hc : ¬ (s.cpu k).l "q" = (s.cpu k).l "p") : Inv (step prog s k v) := by
   have hon := ((hC k).onT (by omega)).1
   have hen := h.enrolled hL hC k (by unfold inCrit; omega) _ hon
@@ -215,7 +215,7 @@ theorem tailStale_idx {g : Store} {W : Nat → List Nat} {c : Cpu} {i : Nat} (hc
   rcases h with ⟨rfl, hp⟩ | ⟨rfl, _, hp⟩
   · exact ⟨hc.tsActive (by omega), _, hc.pRange (by omega), rfl⟩
   · refine ⟨hc.tsActive (by omega), _, ?_, rfl⟩
-    by_cases h6 : c.pc ≤ 68
+    by_cases h6 : c.pc ≤ 69
     · exact (hc.gapW (by omega)).2.2
     · exact hc.qLt (by omega)
 
@@ -235,10 +235,10 @@ theorem prevStale_mem {g : Store} {W : Nat → List Nat} {c : Cpu} {b : Nat} (hc
     (g "lts" (c.l "l") = c.l "ts" ∧ c.l "ts" ≠ 0) ∧ c.l "q" < NPRIO ∧ b ∈ W (iQ c) := by
   obtain ⟨hb0, rfl, hp⟩ := h
   refine ⟨hc.tsActive (by omega), ?_, ?_⟩
-  · by_cases h6 : c.pc ≤ 68
+  · by_cases h6 : c.pc ≤ 69
     · exact (hc.gapW (by omega)).2.2
     · exact hc.qLt (by omega)
-  · by_cases h6 : c.pc ≤ 68
+  · by_cases h6 : c.pc ≤ 69
     · have hg := (hc.gapW (by omega)).1
       rw [hg] at hch; exact hch.head_mem hb0
     · obtain ⟨l1, l2, e, _, hn⟩ := hc.gap (by omega)
@@ -328,8 +328,8 @@ theorem Inv.scan_on (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   · omega
 
 set_option maxHeartbeats 1000000 in
-theorem step_56 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 56) :
+theorem step_57 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 57) :
     Inv (step prog s k v) := by
   obtain ⟨ht, hh, hq⟩ := (hC k).tNone (Or.inl hp)
   obtain ⟨hlt, hb'⟩ := h.scan_on hL hC k (by unfold inCrit; omega)
@@ -339,8 +339,8 @@ theorem step_56 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   t_localw hp []
 
 set_option maxHeartbeats 1000000 in
-theorem step_82 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 82) :
+theorem step_83 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 83) :
     Inv (step prog s k v) := by
   obtain ⟨ht, hh, hq⟩ := (hC k).tNone (Or.inr hp)
   obtain ⟨hlt, hb'⟩ := h.scan_on hL hC k (by unfold inCrit; omega)
@@ -351,8 +351,8 @@ theorem step_82 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 set_option maxHeartbeats 1000000 in
 /-- The second scan found the swap's partner: a sleeper of the lock. -/
-theorem step_81_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 81)
+theorem step_82_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 82)
     (hc : ¬ (s.cpu k).l "t" = 0) : Inv (step prog s k v) := by
   obtain ⟨hh, hq⟩ := (hC k).tHead (by omega)
   have hex : ∃ j, j < 4 ∧ (s.cpu k).l "t" ∈ W ((s.cpu k).l "ts" * 4 + j) := by
@@ -363,8 +363,8 @@ theorem step_81_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 /-! ## The wake's head has no thread before it -/
 
 set_option maxHeartbeats 1000000 in
-theorem step_60 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 60) :
+theorem step_61 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 61) :
     Inv (step prog s k v) := by
   obtain ⟨ht0, hq, hh⟩ := (hC k).found (by omega)
   have hch := hL.chain (iQ (s.cpu k)); rw [hh] at hch
@@ -379,8 +379,8 @@ theorem step_60 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 /-! ## The swap's partner names another turnstile -/
 
 set_option maxHeartbeats 1000000 in
-theorem step_85 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 85) :
+theorem step_86 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 86) :
     Inv (step prog s k v) := by
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
   obtain ⟨ht0, j, hj, hmem⟩ := (hC k).partner (by omega)
@@ -401,8 +401,8 @@ theorem step_85 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 /-! ## The block and the move test the tail -/
 
 set_option maxHeartbeats 1000000 in
-theorem step_28_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 28)
+theorem step_29_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 29)
     (hc : (s.cpu k).l "tl" = 0) : Inv (step prog s k v) := by
   have htl : s.g "tail" ((s.cpu k).l "ts" * NPRIO + (s.cpu k).l "p") = (s.cpu k).l "tl" :=
     (hC k).tlLoaded (by omega)
@@ -415,8 +415,8 @@ theorem step_28_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   t_branchw hp hc [hc]
 
 set_option maxHeartbeats 1000000 in
-theorem step_28_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 28)
+theorem step_29_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 29)
     (hc : ¬ (s.cpu k).l "tl" = 0) : Inv (step prog s k v) := by
   have htl : s.g "tail" ((s.cpu k).l "ts" * NPRIO + (s.cpu k).l "p") = (s.cpu k).l "tl" :=
     (hC k).tlLoaded (by omega)
@@ -429,8 +429,8 @@ theorem step_28_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   t_branchw hp hc [hc]
 
 set_option maxHeartbeats 1000000 in
-theorem step_115_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 115)
+theorem step_116_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 116)
     (hc : (s.cpu k).l "tl" = 0) : Inv (step prog s k v) := by
   have htl : s.g "tail" ((s.cpu k).l "ts" * NPRIO + (s.cpu k).l "p") = (s.cpu k).l "tl" :=
     (hC k).tlLoaded2 (by omega)
@@ -443,8 +443,8 @@ theorem step_115_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   t_branchw hp hc [hc]
 
 set_option maxHeartbeats 1000000 in
-theorem step_115_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 115)
+theorem step_116_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 116)
     (hc : ¬ (s.cpu k).l "tl" = 0) : Inv (step prog s k v) := by
   have htl : s.g "tail" ((s.cpu k).l "ts" * NPRIO + (s.cpu k).l "p") = (s.cpu k).l "tl" :=
     (hC k).tlLoaded2 (by omega)
@@ -474,11 +474,11 @@ theorem Inv.cnt_total (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   rw [tk.1] at this; exact this
 
 /-- The woken thread was the last: it is the lock's one carrier, so it
-still names the lock's turnstile (`lastKeeps` at 73). No other CPU is
+still names the lock's turnstile (`lastKeeps` at 74). No other CPU is
 in the lock's section, and the levels are empty, so the carrier `carry`
 gives is in this CPU's hand: the thread it unlinked. -/
 theorem Inv.lastCarrier (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (hp : (s.cpu k).pc = 72)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (hp : (s.cpu k).pc = 73)
     (hnil : ∀ j, j < NPRIO → W ((s.cpu k).l "ts" * NPRIO + j) = []) :
     s.g "ts" ((s.cpu k).l "t") = (s.cpu k).l "ts" := by
   have hkin : inCrit (s.cpu k) := by unfold inCrit; omega
@@ -502,8 +502,8 @@ theorem Inv.lastCarrier (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 set_option maxHeartbeats 1000000 in
 /-- The woken thread was the last: every level is empty. -/
-theorem step_72_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 72)
+theorem step_73_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 73)
     (hc : (s.cpu k).l "c" = 1) : Inv (step prog s k v) := by
   have h72 := (hC k).c72 hp
   have hct := h.cnt_total hL hC k (by unfold inCrit; omega) ((hC k).tsActive (by omega))
@@ -516,8 +516,8 @@ theorem step_72_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 set_option maxHeartbeats 1000000 in
 /-- Sleepers are left: the turnstile stays the lock's. -/
-theorem step_72_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 72)
+theorem step_73_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 73)
     (hc : ¬ (s.cpu k).l "c" = 1) : Inv (step prog s k v) := by
   have h72 := (hC k).c72 hp
   have hts := ((hC k).tsActive (by omega)).1
@@ -566,8 +566,8 @@ theorem Inv.awake_not_carrier (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s
     subst this; exact hc3.elim hna hns
 
 set_option maxHeartbeats 1000000 in
-theorem step_20_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 20)
+theorem step_21_f (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 21)
     (hc : ¬ (s.cpu k).l "ts" = 0) : Inv (step prog s k v) := by
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
   have hts := (hC k).tsLoaded (Or.inl hp)

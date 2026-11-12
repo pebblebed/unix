@@ -5,7 +5,7 @@ import concurrency.turnstile2_w3
 # concurrency/turnstile2_w3d.lean
 
 The step theorem of concurrency/turnstile2_inv.lean's invariant,
-continued (PLAN.md, B2's T.3 and T.3b): the donation, pc 22, the store
+continued (PLAN.md, B2's T.3 and T.3b): the donation, pc 23, the store
 `lts[l] := ts` by which a blocker that found its lock with no
 turnstile lends it its own. The last of the block's writes that
 change no list.
@@ -15,16 +15,16 @@ blocker's thread names `ts`. Two facts of the state carry the step:
 
 * `don_free`: no lock names `ts`. A lock that did would have a
   carrier (`carry`) other than the blocker's thread (which is no
-  sleeper and in no CPU's hand: pc 22 is before its transit), and two
+  sleeper and in no CPU's hand: pc 23 is before its transit), and two
   live threads would name one turnstile outside a swap (`ownInj`); or
   that lock would be in its swap's instruction, where no thread names
   the lock's turnstile (`swapFree`, the clause T.3b added).
 * `don_empty`: `ts`'s lists are empty and its count 0: `inactive`, or
-  `lastOne` for a turnstile just handed back at pc 74.
+  `lastOne` for a turnstile just handed back at pc 75.
 
 After it the lock names `ts`, which holds nobody: the lock's clauses
 hold vacuously (`memPri`, `memOn`, `mem`, `cntOK`) or are excused by
-the blocker's new roles at pc 23 (`emptyWin`, `sobjWin`), and its one
+the blocker's new roles at pc 24 (`emptyWin`, `sobjWin`), and its one
 carrier is the blocker's thread in transit. No other CPU reads the
 lock's word: one inside a chain section holds another lock
 (`Inv.sameLock`), and `lts` is read only there.
@@ -105,18 +105,18 @@ theorem CpuOK.sameD {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK g
   have ecu : ∀ i, g' "current" i = g "current" i := fun i => hg _ i (by decide)
   have e : ∀ ts m, emptyBelow g' ts m ↔ emptyBelow g ts m := fun ts m => by
     simp only [emptyBelow, eh]
-  have a1 : (c.pc = 20 ∨ c.pc = 49) → g' "lts" (c.l "l") = c.l "ts" := fun hh => by
+  have a1 : (c.pc = 21 ∨ c.pc = 50) → g' "lts" (c.l "l") = c.l "ts" := fun hh => by
     rw [hl (by unfold inCrit; omega)]; exact h.tsLoaded hh
-  have a2 : c.pc = 21 → g' "lts" (c.l "l") = 0 := fun hh => by
+  have a2 : c.pc = 22 → g' "lts" (c.l "l") = 0 := fun hh => by
     rw [hl (by unfold inCrit; omega)]; exact h.tsNone hh
-  have a3 : c.pc = 22 → g' "ts" (c.id + 1) = c.l "ts" ∧ g' "lts" (c.l "l") = 0 := fun hh => by
+  have a3 : c.pc = 23 → g' "ts" (c.id + 1) = c.l "ts" ∧ g' "lts" (c.l "l") = 0 := fun hh => by
     rw [hl (by unfold inCrit; omega), es]; exact h.tsOwn hh
-  have a4 : ((23 ≤ c.pc ∧ c.pc ≤ 39) ∨ (53 ≤ c.pc ∧ c.pc ≤ 72) ∨ (77 ≤ c.pc ∧ c.pc ≤ 90) ∨
-      (98 ≤ c.pc ∧ c.pc ≤ 121)) → g' "lts" (c.l "l") = c.l "ts" ∧ c.l "ts" ≠ 0 := fun hh => by
+  have a4 : ((24 ≤ c.pc ∧ c.pc ≤ 40) ∨ (54 ≤ c.pc ∧ c.pc ≤ 73) ∨ (78 ≤ c.pc ∧ c.pc ≤ 91) ∨
+      (99 ≤ c.pc ∧ c.pc ≤ 122)) → g' "lts" (c.l "l") = c.l "ts" ∧ c.l "ts" ≠ 0 := fun hh => by
     rw [hl (by unfold inCrit; omega)]; exact h.tsActive hh
-  have a5 : (74 ≤ c.pc ∧ c.pc ≤ 76) → g' "lts" (c.l "l") = 0 := fun hh => by
+  have a5 : (75 ≤ c.pc ∧ c.pc ≤ 77) → g' "lts" (c.l "l") = 0 := fun hh => by
     rw [hl (by unfold inCrit; omega)]; exact h.ltsGone hh
-  have a6 : c.pc = 91 → (c.l "more" = 0 ↔ g' "lts" (c.l "l") = 0) := fun hh => by
+  have a6 : c.pc = 92 → (c.l "more" = 0 ↔ g' "lts" (c.l "l") = 0) := fun hh => by
     rw [hl (by unfold inCrit; omega)]; exact h.more91 hh
   cases h
   constructor <;>
@@ -132,7 +132,7 @@ variable {W : Nat → List Nat}
 
 /-- No lock names the blocker's turnstile at the donation. -/
 theorem don_free (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n)
-    (hp : (s.cpu k).pc = 22) (l' : Nat) : s.g "lts" l' ≠ (s.cpu k).l "ts" := by
+    (hp : (s.cpu k).pc = 23) (l' : Nat) : s.g "lts" l' ≠ (s.cpu k).l "ts" := by
   intro e
   obtain ⟨hts, -⟩ := (hC k).tsOwn hp
   rw [h.ids k] at hts
@@ -182,7 +182,7 @@ theorem don_free (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu 
 
 /-- The blocker's turnstile holds nobody at the donation. -/
 theorem don_empty (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n)
-    (hp : (s.cpu k).pc = 22) :
+    (hp : (s.cpu k).pc = 23) :
     (∀ p, p < NPRIO → W ((s.cpu k).l "ts" * NPRIO + p) = []) ∧
       s.g "cnt" ((s.cpu k).l "ts") = 0 := by
   by_cases hw : ∃ c, sobjWin (s.cpu c) ((s.cpu k).l "ts")
@@ -204,7 +204,7 @@ theorem total_of_empty {W : Nat → List Nat} {u : Nat} (hz : ∀ p, p < NPRIO �
 /-! ## The lists after the donation -/
 
 set_option hygiene false in
-/-- A role the blocker plays at neither pc 22 nor pc 23 is the same of
+/-- A role the blocker plays at neither pc 23 nor pc 24 is the same of
 every CPU before and after. -/
 macro "d_role " fs:Lean.Parser.Tactic.simpLemma,* : tactic =>
   `(tactic| (intro c x
@@ -215,10 +215,10 @@ macro "d_role " fs:Lean.Parser.Tactic.simpLemma,* : tactic =>
 set_option maxHeartbeats 4000000 in
 /-- `ListsOK` after the donation, with the witness unchanged. -/
 theorem ListsOK.donate (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c))
-    (k : Fin n) (hp : (s.cpu k).pc = 22) (s' : Sys n)
+    (k : Fin n) (hp : (s.cpu k).pc = 23) (s' : Sys n)
     (hg : ∀ w i, s'.g w i = if w = "lts" ∧ i = (s.cpu k).l "l" then (s.cpu k).l "ts" else s.g w i)
     (hcpu : ∀ c, c ≠ k → s'.cpu c = s.cpu c)
-    (hk1 : (s'.cpu k).pc = 23) (hk2 : (s'.cpu k).l = (s.cpu k).l) : ListsOK s' W := by
+    (hk1 : (s'.cpu k).pc = 24) (hk2 : (s'.cpu k).l = (s.cpu k).l) : ListsOK s' W := by
   -- the words
   have ew : ∀ w i, w ≠ "lts" → s'.g w i = s.g w i := fun w i hw => by rw [hg]; simp [hw]
   have eh : ∀ i, s'.g "head" i = s.g "head" i := fun i => ew _ i (by decide)
@@ -264,13 +264,13 @@ theorem ListsOK.donate (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (
     · subst hck; unfold appended sleeping at hc; omega
     · exact hcpu c hck
   have rPop : ∀ c, popping (s'.cpu c) ∨ moving (s'.cpu c) ∨ sleeping (s'.cpu c) ∨
-      (s'.cpu c).pc = 87 → s'.cpu c = s.cpu c := by
+      (s'.cpu c).pc = 88 → s'.cpu c = s.cpu c := by
     intro c hc
     by_cases hck : c = k
     · subst hck; unfold popping moving sleeping at hc; omega
     · exact hcpu c hck
   have rPop' : ∀ c, popping (s.cpu c) ∨ moving (s.cpu c) ∨ sleeping (s.cpu c) ∨
-      (s.cpu c).pc = 87 → s'.cpu c = s.cpu c := by
+      (s.cpu c).pc = 88 → s'.cpu c = s.cpu c := by
     intro c hc
     by_cases hck : c = k
     · subst hck; unfold popping moving sleeping at hc; omega
@@ -491,13 +491,13 @@ theorem ListsOK.donate (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (
 
 end donation
 
-/-! ## The donation (pc 22) -/
+/-! ## The donation (pc 23) -/
 
 set_option maxHeartbeats 4000000 in
 /-- The store of `lts`: the lock names the blocker's turnstile, which
 no lock named and which holds nobody. -/
-theorem step_22 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 22) :
+theorem step_23 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 23) :
     Inv (step prog s k v) := by
   have hid := h.ids k
   have hlive : live s (k.val + 1) := ⟨k, rfl, by omega⟩
@@ -522,7 +522,7 @@ theorem step_22 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 /-! No `sorry` beneath the step. -/
 
-/-- info: 'Concurrency.Turnstile2.step_22' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms step_22
+/-- info: 'Concurrency.Turnstile2.step_23' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_23
 
 end Concurrency.Turnstile2

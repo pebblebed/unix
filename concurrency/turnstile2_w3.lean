@@ -6,16 +6,16 @@ import concurrency.turnstile2_w1
 
 The step theorem of concurrency/turnstile2_inv.lean's invariant,
 continued (PLAN.md, B2's T.3): the block's writes that change no
-list. Proved: 17 (`on`), 23 (`sobj`), 25 (`tnext`), 27 (`tprev`), 33
-(`tpri`), 35 (`cnt`), 37 (`blk`). 22 (`lts`), the donation, is
+list. Proved: 17 (`on`), 24 (`sobj`), 26 (`tnext`), 28 (`tprev`), 34
+(`tpri`), 36 (`cnt`), 38 (`blk`). 23 (`lts`), the donation, is
 concurrency/turnstile2_w3d.lean's.
 
 The frame. `ListsOK.congrB` is `ListsOK.congr`
 (concurrency/turnstile2_fr.lean) with six words let go: `on`,
 `tnext`, `tprev`, `tpri`, `cnt` and `sobj`. The twelve clauses that
 read them (`ListsW`) are asked of the step, and so are the roles
-those clauses alone read, which a step may end (`priStale` at 33,
-`cntLow` at 35, `sobjWin` at 23). `head`, `tail`, `lts`, `ts` and
+those clauses alone read, which a step may end (`priStale` at 34,
+`cntLow` at 36, `sobjWin` at 24). `head`, `tail`, `lts`, `ts` and
 `state` stay as they were (`GSameB`). `CpuOK.sameB` is
 `CpuOK.same` with the same words let go, asking of the step only the
 indices the clauses read at the CPU's pc. `Inv.frameB` puts them
@@ -36,15 +36,15 @@ turnstile2_sim.py's `check_inv` keeps both under their names):
   `inactive` speaks only of a turnstile no lock names, and every idle
   lock names 0, so without it nothing stops the blocker's thread from
   sitting on a list at an index below NPRIO, whose chain and mirror
-  the stores at 25 and 27 would then break.
-* For 22, at the swap no thread names the lock's turnstile: now
+  the stores at 26 and 28 would then break.
+* For 23, at the swap no thread names the lock's turnstile: now
   `swapFree` in `CpuOK`.
-  The donation at 22 makes the blocker's own turnstile the lock's;
+  The donation at 23 makes the blocker's own turnstile the lock's;
   that no other lock names it is `carry` and `ownInj` for every lock
   but one in its swap's instruction (`swapWin`), where `carry0` says
   only that no sleeper or thread in transit names it. Without the
   clause a state with the blocker's turnstile the swapping lock's
-  satisfies `Inv`, and the store at 22 breaks `ltsInj` in it.
+  satisfies `Inv`, and the store at 23 breaks `ltsInj` in it.
 -/
 
 set_option warningAsError true
@@ -76,16 +76,16 @@ structure RolesEqB (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rSwapWin   : ∀ l, swapWin c' l ↔ swapWin c l
   rAS        : appended c ∨ sleeping c → appended c' ∨ sleeping c'
   rSleeping  : sleeping c → sleeping c'
-  rSleepNew  : sleeping c' → sleeping c ∨ c.pc = 39
+  rSleepNew  : sleeping c' → sleeping c ∨ c.pc = 40
   rPopping   : popping c' ↔ popping c
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
-  pc39      : c'.pc = 39 → c.pc = 39
+  pc39      : c'.pc = 40 → c.pc = 40
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
-  swap87    : ∀ τ τ', (c'.pc = 87 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
-                (c.pc = 87 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
+  swap87    : ∀ τ τ', (c'.pc = 88 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
+                (c.pc = 88 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
 
 theorem RolesEq.toB {g : Store} {W : Nat → List Nat} {c c' : Cpu} (h : RolesEq g W c c') :
     RolesEqB g W c c' :=
@@ -143,7 +143,7 @@ theorem carrier_congrB (hg : GSameB s.g s'.g) (hr : ∀ c, RolesEqB s.g W (s.cpu
 them are asked of the step. -/
 theorem ListsOK.congrB (h : ListsOK s W) (hg : GSameB s.g s'.g)
     (hr : ∀ c, RolesEqB s.g W (s.cpu c) (s'.cpu c))
-    (h39 : ∀ c : Fin n, (s.cpu c).pc = 39 → ∃ i, c.val + 1 ∈ W i)
+    (h39 : ∀ c : Fin n, (s.cpu c).pc = 40 → ∃ i, c.val + 1 ∈ W i)
     (hw : ListsW s' W) : ListsOK s' W where
   chain := hw.chain
   nodup := h.nodup
@@ -329,49 +329,49 @@ theorem CpuOK.sameB {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK g
     (ho : g' "on" (c.id + 1) = g "on" (c.id + 1))
     (hn : g' "tnext" (c.id + 1) = g "tnext" (c.id + 1))
     (hp : g' "tprev" (c.id + 1) = g "tprev" (c.id + 1))
-    (hT : ((59 ≤ c.pc ∧ c.pc ≤ 69) ∨ (97 ≤ c.pc ∧ c.pc ≤ 121)) →
+    (hT : ((60 ≤ c.pc ∧ c.pc ≤ 70) ∨ (98 ≤ c.pc ∧ c.pc ≤ 122)) →
       g' "on" (c.l "t") = g "on" (c.l "t") ∧ g' "tnext" (c.l "t") = g "tnext" (c.l "t") ∧
       g' "tprev" (c.l "t") = g "tprev" (c.l "t"))
-    (h99 : c.pc = 99 → g' "tpri" (c.l "t") = g "tpri" (c.l "t"))
-    (hm96 : c.pc = 96 → c.l "m" = c.l "l" → g' "on" (c.l "t") = c.l "l")
-    (hcnt : (c.pc = 35 ∨ (71 ≤ c.pc ∧ c.pc ≤ 90)) → g' "cnt" (c.l "ts") = g "cnt" (c.l "ts")) :
+    (h99 : c.pc = 100 → g' "tpri" (c.l "t") = g "tpri" (c.l "t"))
+    (hm96 : c.pc = 97 → c.l "m" = c.l "l" → g' "on" (c.l "t") = c.l "l")
+    (hcnt : (c.pc = 36 ∨ (72 ≤ c.pc ∧ c.pc ≤ 91)) → g' "cnt" (c.l "ts") = g "cnt" (c.l "ts")) :
     CpuOK g' W c := by
   have e : ∀ ts m, emptyBelow g' ts m ↔ emptyBelow g ts m := fun ts m => by
     simp only [emptyBelow, hg.head]
-  have a1 : (18 ≤ c.pc ∧ c.pc ≤ 39) → g' "on" (c.id + 1) = c.l "l" := fun hh => by
+  have a1 : (18 ≤ c.pc ∧ c.pc ≤ 40) → g' "on" (c.id + 1) = c.l "l" := fun hh => by
     rw [ho]; exact h.onSelf hh
-  have a2 : (c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 69)) → g' "on" (c.l "t") = c.l "l" := fun hh => by
+  have a2 : (c.pc = 64 ∨ (66 ≤ c.pc ∧ c.pc ≤ 70)) → g' "on" (c.l "t") = c.l "l" := fun hh => by
     rw [(hT (Or.inl (by omega))).1]; exact h.onPop hh
-  have a4 : (97 ≤ c.pc ∧ c.pc ≤ 121) → g' "on" (c.l "t") = c.l "l" ∧ c.l "t" ≠ 0 := fun hh => by
+  have a4 : (98 ≤ c.pc ∧ c.pc ≤ 122) → g' "on" (c.l "t") = c.l "l" ∧ c.l "t" ≠ 0 := fun hh => by
     rw [(hT (Or.inr hh)).1]; exact h.onT hh
-  have a5 : (26 ≤ c.pc ∧ c.pc ≤ 39) → g' "tnext" (c.id + 1) = 0 := fun hh => by
+  have a5 : (27 ≤ c.pc ∧ c.pc ≤ 40) → g' "tnext" (c.id + 1) = 0 := fun hh => by
     rw [hn]; exact h.tnextSelf hh
-  have a6 : (60 ≤ c.pc ∧ c.pc ≤ 62) → g' "tnext" (c.l "t") = c.l "n" := fun hh => by
+  have a6 : (61 ≤ c.pc ∧ c.pc ≤ 63) → g' "tnext" (c.l "t") = c.l "n" := fun hh => by
     rw [(hT (Or.inl (by omega))).2.1]; exact h.nNext hh
-  have a7 : ((103 ≤ c.pc ∧ c.pc ≤ 105) ∨ c.pc = 107) → g' "tnext" (c.l "t") = c.l "n" :=
+  have a7 : ((104 ≤ c.pc ∧ c.pc ≤ 106) ∨ c.pc = 108) → g' "tnext" (c.l "t") = c.l "n" :=
     fun hh => by rw [(hT (Or.inr (by omega))).2.1]; exact h.nNext2 hh
-  have a8 : (113 ≤ c.pc ∧ c.pc ≤ 118) → g' "tnext" (c.l "t") = 0 := fun hh => by
+  have a8 : (114 ≤ c.pc ∧ c.pc ≤ 119) → g' "tnext" (c.l "t") = 0 := fun hh => by
     rw [(hT (Or.inr (by omega))).2.1]; exact h.tnextT hh
-  have a9 : (28 ≤ c.pc ∧ c.pc ≤ 31) → g' "tprev" (c.id + 1) = c.l "tl" := fun hh => by
+  have a9 : (29 ≤ c.pc ∧ c.pc ≤ 32) → g' "tprev" (c.id + 1) = c.l "tl" := fun hh => by
     rw [hp]; exact h.tprevSelf hh
-  have a10 : (c.pc = 61 ∨ c.pc = 62) → c.l "pv" = 0 ∧ g' "tprev" (c.l "t") = 0 := fun hh => by
+  have a10 : (c.pc = 62 ∨ c.pc = 63) → c.l "pv" = 0 ∧ g' "tprev" (c.l "t") = 0 := fun hh => by
     rw [(hT (Or.inl (by omega))).2.2]; exact h.pv0 hh
-  have a11 : (c.pc = 104 ∨ c.pc = 105 ∨ c.pc = 107) → g' "tprev" (c.l "t") = c.l "pv" :=
+  have a11 : (c.pc = 105 ∨ c.pc = 106 ∨ c.pc = 108) → g' "tprev" (c.l "t") = c.l "pv" :=
     fun hh => by rw [(hT (Or.inr (by omega))).2.2]; exact h.pvPrev hh
-  have a12 : (115 ≤ c.pc ∧ c.pc ≤ 118) → g' "tprev" (c.l "t") = c.l "tl" := fun hh => by
+  have a12 : (116 ≤ c.pc ∧ c.pc ≤ 119) → g' "tprev" (c.l "t") = c.l "tl" := fun hh => by
     rw [(hT (Or.inr (by omega))).2.2]; exact h.tprevT hh
-  have a13 : c.pc = 99 → g' "tpri" (c.l "t") = c.l "q" := fun hh => by
+  have a13 : c.pc = 100 → g' "tpri" (c.l "t") = c.l "q" := fun hh => by
     rw [h99 hh]; exact h.qPri hh
-  have a14 : c.pc = 35 → g' "cnt" (c.l "ts") = c.l "c" := fun hh => by
+  have a14 : c.pc = 36 → g' "cnt" (c.l "ts") = c.l "c" := fun hh => by
     rw [hcnt (Or.inl hh)]; exact h.cLoaded hh
-  have a15 : c.pc = 71 → g' "cnt" (c.l "ts") = c.l "c" := fun hh => by
+  have a15 : c.pc = 72 → g' "cnt" (c.l "ts") = c.l "c" := fun hh => by
     rw [hcnt (Or.inr (by omega))]; exact h.cLoaded71 hh
-  have a16 : c.pc = 72 → g' "cnt" (c.l "ts") + 1 = c.l "c" := fun hh => by
+  have a16 : c.pc = 73 → g' "cnt" (c.l "ts") + 1 = c.l "c" := fun hh => by
     rw [hcnt (Or.inr (by omega))]; exact h.c72 hh
-  have a17 : (73 ≤ c.pc ∧ c.pc ≤ 76) → g' "cnt" (c.l "ts") = 0 ∧
+  have a17 : (74 ≤ c.pc ∧ c.pc ≤ 77) → g' "cnt" (c.l "ts") = 0 ∧
       ∀ j, j < NPRIO → W (c.l "ts" * NPRIO + j) = [] := fun hh => by
     rw [hcnt (Or.inr (by omega))]; exact h.lastOne hh
-  have a18 : (77 ≤ c.pc ∧ c.pc ≤ 90) → 1 ≤ g' "cnt" (c.l "ts") := fun hh => by
+  have a18 : (78 ≤ c.pc ∧ c.pc ≤ 91) → 1 ≤ g' "cnt" (c.l "ts") := fun hh => by
     rw [hcnt (Or.inr (by omega))]; exact h.left hh
   have hbT : popping c → g' "state" (poppedT c) = BLOCKED := fun hh => by
     rw [hg.state]; exact h.blockedT hh
@@ -433,8 +433,8 @@ theorem Inv.frameB (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 set_option maxHeartbeats 1000000 in
 /-- The store of `blk`, which no clause reads. -/
-theorem step_37 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 37) :
+theorem step_38 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 38) :
     Inv (step prog s k v) := by
   step_simp hp prog_eq
   t_local hp
@@ -477,11 +477,11 @@ move is not the blocker's: a head is a sleeper, an unlinked thread a
 sleeping CPU's, and a move's names the mover's lock. -/
 theorem blk_not_t (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c)) {k : Fin n}
     (hna : ¬ appended (s.cpu k)) (hns : ¬ sleeping (s.cpu k)) (c : Fin n)
-    (hon : (97 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 121) → s.g "on" (k.val + 1) ≠ (s.cpu c).l "l")
-    (hpc : (59 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 69) ∨ (97 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 121)) :
+    (hon : (98 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 122) → s.g "on" (k.val + 1) ≠ (s.cpu c).l "l")
+    (hpc : (60 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 70) ∨ (98 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 122)) :
     (s.cpu c).l "t" ≠ k.val + 1 := by
   rcases hpc with hpc | hpc
-  · by_cases h62 : (s.cpu c).pc ≤ 62
+  · by_cases h62 : (s.cpu c).pc ≤ 63
     · obtain ⟨ht0, hq, hhd⟩ := (hC c).found ⟨hpc.1, h62⟩
       obtain ⟨hts, hts0⟩ := (hC c).tsActive (by omega)
       have hmem : (s.cpu c).l "t" ∈ W (iQ (s.cpu c)) := by
@@ -565,7 +565,7 @@ theorem Inv.on_zero (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       rcases hc with hc | hc | hc
       · exact blk_not_popped hL hns c (by unfold popping; omega) (by simp [poppedT, hc, e])
       · exact blk_not_popped hL hns c (by unfold popping; omega)
-          (by have : ¬ (80 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 88) := by omega
+          (by have : ¬ (81 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 89) := by omega
               simp [poppedT, this, e])
       · exact blk_not_moved hL hns c hc e)
     (fun c ⟨e, hc⟩ => by
@@ -642,8 +642,8 @@ theorem step_17 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     intro c hck
     have hg : GSameB s.g (s.g.set "on" (k.val + 1) ((s.cpu k).l "l")) := by
       constructor <;> intro _ <;> simp [Store.set_def]
-    have htk : ((59 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 69) ∨
-        (97 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 121)) → (s.cpu c).l "t" ≠ k.val + 1 :=
+    have htk : ((60 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 70) ∨
+        (98 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 122)) → (s.cpu c).l "t" ≠ k.val + 1 :=
       blk_not_t hL hC hna hns c (fun hh => by
         rw [hon0]; have := ((hC c).lRange (by omega)).1; omega)
     refine (hC c).sameB hg (by simp [Store.set_def]) (by
@@ -657,13 +657,13 @@ theorem step_17 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       rw [e, hon0] at hmon; have := ((hC c).lRange (by omega)).1; omega
     simp [Store.set_def, ht]; exact hmon
 
-/-! ## The donation's mark (pc 23) -/
+/-! ## The donation's mark (pc 24) -/
 
 set_option maxHeartbeats 4000000 in
 /-- The store of `sobj`: the donated turnstile names its lock, and the
 window `sobjWin` closes. No other lock names the turnstile. -/
-theorem step_23 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 23) :
+theorem step_24 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 24) :
     Inv (step prog s k v) := by
   have hid := h.ids k
   obtain ⟨hts, hts0⟩ := (hC k).tsActive (by omega)
@@ -727,17 +727,17 @@ theorem step_23 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       (fun hh hm => by simp [Store.set_def]; exact (hC c).mOn hh hm)
       (fun _ => by simp [Store.set_def])
 
-/-! ## The linked blocker's level (pc 33) and count (pc 35)
+/-! ## The linked blocker's level (pc 34) and count (pc 36)
 
-The blocker is linked from pc 29 or 31: its thread is the last of
+The blocker is linked from pc 30 or 32: its thread is the last of
 level `p` of the lock's turnstile (`last`). -/
 
 set_option maxHeartbeats 4000000 in
 /-- The store of `tpri`: the blocker's level is written and `priStale`
 closes. The level said is the level it is on, by `disj`; a mover in
 another chain section holds another lock's thread. -/
-theorem step_33 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 33) :
+theorem step_34 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 34) :
     Inv (step prog s k v) := by
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hid := h.ids k
@@ -840,8 +840,8 @@ set_option maxHeartbeats 4000000 in
 /-- The store of the count: `cntLow` closes, the count is the lists'
 total again. No other CPU reads this turnstile's count: one in
 another chain section has another lock's turnstile, or one emptied. -/
-theorem step_35 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 35) :
+theorem step_36 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 36) :
     Inv (step prog s k v) := by
   have hid := h.ids k
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
@@ -920,7 +920,7 @@ theorem step_35 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       (fun _ => by simp [Store.set_def])
       (fun hh hm => by simp [Store.set_def]; exact (hC c).mOn hh hm) (fun hh => ?_)
     have hne : (s.cpu c).l "ts" ≠ (s.cpu k).l "ts" := fun e => by
-      by_cases h73 : 73 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 76
+      by_cases h73 : 74 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 77
       · have := ((hC c).lastOne h73).2 _ hpr
         rw [e] at this; rw [this] at hmemk; simp at hmemk
       · obtain ⟨htc, htc0⟩ := (hC c).tsActive (by omega)
@@ -928,7 +928,7 @@ theorem step_35 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     simp [Store.set_def, hne]
 
 
-/-! ## The blocker's own links (pcs 25 and 27)
+/-! ## The blocker's own links (pcs 26 and 28)
 
 The blocker is on no list before its link: a list of an active
 turnstile holds sleepers (`mem`), one of a turnstile no lock names is
@@ -962,9 +962,9 @@ theorem blk_not_listed {W : Nat → List Nat} (hL : ListsOK s W) (hC : ∀ c, Cp
 set_option maxHeartbeats 4000000 in
 /-- The store of the blocker's link: no list holds it, so no chain
 reads its link. -/
-theorem step_25 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+theorem step_26 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 25) : Inv (step prog s k v) := by
+    (hp : (s.cpu k).pc = 26) : Inv (step prog s k v) := by
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hid := h.ids k
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
@@ -1009,8 +1009,8 @@ theorem step_25 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
           (fun _ _ => by simp [Store.set_def]) (by simp [Store.set_def])).2⟩
   · intro c hck
     have hck' : (c : Nat) ≠ k := fun e => hck (Fin.ext e)
-    have htk : ((59 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 69) ∨
-        (97 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 121)) → (s.cpu c).l "t" ≠ k.val + 1 :=
+    have htk : ((60 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 70) ∨
+        (98 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 122)) → (s.cpu c).l "t" ≠ k.val + 1 :=
       blk_not_t hL hC hna hns c (fun hh e => by
         rw [honk] at e
         exact hck (h.sameLock hC c k (by unfold inCrit; omega) hk e.symm))
@@ -1023,9 +1023,9 @@ theorem step_25 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 set_option maxHeartbeats 4000000 in
 /-- The store of the blocker's back link: no list holds it, so no
 mirror reads it. -/
-theorem step_27 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+theorem step_28 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat)
-    (hp : (s.cpu k).pc = 27) : Inv (step prog s k v) := by
+    (hp : (s.cpu k).pc = 28) : Inv (step prog s k v) := by
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hid := h.ids k
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
@@ -1070,8 +1070,8 @@ theorem step_27 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
           (fun _ _ => by simp [Store.set_def]) (by simp [Store.set_def])).2⟩
   · intro c hck
     have hck' : (c : Nat) ≠ k := fun e => hck (Fin.ext e)
-    have htk : ((59 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 69) ∨
-        (97 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 121)) → (s.cpu c).l "t" ≠ k.val + 1 :=
+    have htk : ((60 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 70) ∨
+        (98 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 122)) → (s.cpu c).l "t" ≠ k.val + 1 :=
       blk_not_t hL hC hna hns c (fun hh e => by
         rw [honk] at e
         exact hck (h.sameLock hC c k (by unfold inCrit; omega) hk e.symm))
@@ -1086,22 +1086,22 @@ theorem step_27 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 /-- info: 'Concurrency.Turnstile2.step_17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms step_17
 
-/-- info: 'Concurrency.Turnstile2.step_23' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms step_23
+/-- info: 'Concurrency.Turnstile2.step_24' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_24
 
-/-- info: 'Concurrency.Turnstile2.step_37' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms step_37
+/-- info: 'Concurrency.Turnstile2.step_38' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_38
 
-/-- info: 'Concurrency.Turnstile2.step_33' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms step_33
+/-- info: 'Concurrency.Turnstile2.step_34' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_34
 
-/-- info: 'Concurrency.Turnstile2.step_35' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms step_35
+/-- info: 'Concurrency.Turnstile2.step_36' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_36
 
-/-- info: 'Concurrency.Turnstile2.step_25' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms step_25
+/-- info: 'Concurrency.Turnstile2.step_26' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_26
 
-/-- info: 'Concurrency.Turnstile2.step_27' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms step_27
+/-- info: 'Concurrency.Turnstile2.step_28' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_28
 
 end Concurrency.Turnstile2

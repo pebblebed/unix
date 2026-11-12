@@ -15,8 +15,9 @@ level, a sleeper whose level changes going to the back of its new
 level). A second family beside concurrency/turnstile.lean, which
 stays the kernel's until this one is proved and emitted.
 
-A CHECKPOINT (HACKING.md): this file states the program and its
-listing (`prog_eq`) and nothing else. No invariant, no theorem about
+A CHECKPOINT (HACKING.md): this file states the program, its
+listing (`prog_eq`) and the table of its pcs against the listing
+before T.2b, and nothing else. No invariant, no theorem about
 the queue, no C. concurrency/turnstile2_sim.py runs the same program
 on random schedules and checks the structure the invariant will
 state; that is evidence, not proof. Owed: the invariant and step
@@ -29,13 +30,19 @@ What differs from turnstile.lean's program:
   `tail[...]`); per thread `tnext`, a back link `tprev`, and `tpri`,
   the level it is queued at.
 * `turnstile_block(l, b)` first writes `on[self] = l`, by an atomic
-  exchange; then reads the level `p` to sleep at, the caller's
-  effective priority (`lend_epri`, concurrency/lend.lean: here a
-  choice); then appends the caller at the tail of level `p`. The
-  order is the walk's (concurrency/lend_walk.lean): a blocker says
-  where it sleeps before it reads what it is lent, and a lender adds
-  to an owner's counts before it reads where the owner sleeps, so
-  one of the two sees the other.
+  exchange; then gives back what the lock's turnstile lends it
+  (`lend_return`, concurrency/lend.lean's `giveBack`, as
+  concurrency/lend_walk2.lean calls it: with the release that wakes
+  one, a thread woken and beaten to the lock again is no longer the
+  one to lend to); then reads the level `p` to sleep at, the caller's
+  effective priority (`lend_epri`); then appends the caller at the
+  tail of level `p`. Lending's words are not modelled here, so
+  `lend_return` is a primitive with no effect on modelled state and
+  `lend_epri` a choice. The order is the walk's
+  (concurrency/lend_walk.lean): a blocker says where it sleeps
+  before it reads what it is lent, and a lender adds to an owner's
+  counts before it reads where the owner sleeps, so one of the two
+  sees the other.
 * `turnstile_wakeone(l)` takes the head of the lowest-numbered level
   that has one (`best`, a scan of at most NPRIO heads; a lower number
   is a higher priority), unlinks it, counts down. "Last waiter" is
@@ -65,7 +72,20 @@ What differs from turnstile.lean's program:
   before the chain's acquire, a walker could hold the chain, read
   `on[t] = l` and find `t` on no list.
 
-All three run under the lock's chain lock, held by the caller. The
+All three run under the lock's chain lock, held by the caller.
+
+## The table of pcs, before and after the return (PLAN.md, T.2b)
+
+The return is pc 18, one instruction; every pc from 18 up before it
+is one more now, its jump targets with it (`old2new`, `fresh`). The
+step files were renumbered by that table: an old range from 18 keeps
+18 as its lower bound, since the return's pc is after the exchange
+and the state there is the state the choice of `p` sees.
+
+    before      now         what
+    0 .. 17     same        the prologue, the chain lock, the exchange
+    18 .. 124   + 1         from the choice of `p` to the loop's end
+                18          `lend_return(l, self)` (new) The
 scans index `head` at `q` without a bound test: that `q < NPRIO`
 whenever a scan loads is an obligation of the invariant (the count
 is positive, so some level below NPRIO has a head).
@@ -159,6 +179,7 @@ def best : Stmt := seqs [
 def block : Stmt := .block (seqs [
   .load "self" (curOf .cpu),
   .xchg "_" (onOf (.var "self")) (.var "l"),
+  .call "lend_return(l, self)" (.prim "lend_return"),
   .call "p = lend_epri(self, base)" (.choose "p" (.lit NPRIO)),
   .load "ts" (ltsOf (.var "l")),
   .ite (.eq (.var "ts") cTSNONE)
@@ -234,7 +255,7 @@ def test : Stmt :=
 def prog : List Instr := compile test 0
 
 set_option maxRecDepth 20000 in
-theorem prog_length : prog.length = 125 := by decide
+theorem prog_length : prog.length = 126 := by decide
 
 set_option maxRecDepth 20000 in
 theorem prog_eq : prog =
@@ -242,7 +263,7 @@ theorem prog_eq : prog =
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
       .xchg "_" (Ref.at "ts" (.add .cpu (.lit 1))) (.add .cpu (.lit 1)),   -- 2
-      .br .tt 125,   -- 3
+      .br .tt 126,   -- 3
       .choose "l" (.lit 2),   -- 4
       .assign "l" (.add (.var "l") (.lit 1)),   -- 5
       .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 6
@@ -254,117 +275,141 @@ theorem prog_eq : prog =
       .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 12
       .jmp 10,   -- 13
       .choose "op" (.lit 3),   -- 14
-      .br (.eq (.var "op") (.lit 0)) 47,   -- 15
+      .br (.eq (.var "op") (.lit 0)) 48,   -- 15
       .load "self" (Ref.at "current" .cpu),   -- 16
       .xchg "_" (Ref.at "on" (.var "self")) (.var "l"),   -- 17
-      .choose "p" (.lit 4),   -- 18
-      .load "ts" (Ref.at "lts" (.var "l")),   -- 19
-      .br (.eq (.var "ts") (.sym "TURNSTILE_NONE" 0)) 25,   -- 20
-      .load "ts" (Ref.at "ts" (.var "self")),   -- 21
-      .store (Ref.at "lts" (.var "l")) (.var "ts"),   -- 22
-      .store (Ref.at "sobj" (.var "ts")) (.var "l"),   -- 23
-      .jmp 25,   -- 24
-      .store (Ref.at "tnext" (.var "self")) (.sym "THREAD_NONE" 0),   -- 25
-      .load "tl" (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))),   -- 26
-      .store (Ref.at "tprev" (.var "self")) (.var "tl"),   -- 27
-      .br (.eq (.var "tl") (.sym "THREAD_NONE" 0)) 31,   -- 28
-      .store (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))) (.var "self"),   -- 29
-      .jmp 32,   -- 30
-      .store (Ref.at "tnext" (.var "tl")) (.var "self"),   -- 31
-      .store (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))) (.var "self"),   -- 32
-      .store (Ref.at "tpri" (.var "self")) (.var "p"),   -- 33
-      .load "c" (Ref.at "cnt" (.var "ts")),   -- 34
-      .store (Ref.at "cnt" (.var "ts")) (.add (.var "c") (.lit 1)),   -- 35
-      .prim "turnstile_count",   -- 36
-      .store (Ref.at "blk" .cpu) (.var "b"),   -- 37
-      .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 38
-      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 39
-      .load "st2" (Ref.at "state" (.var "self")),   -- 40
-      .br (.eq (.var "st2") (.lit 0)) 45,   -- 41
-      .prim "pause",   -- 42
-      .load "st2" (Ref.at "state" (.var "self")),   -- 43
-      .jmp 41,   -- 44
-      .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 45
-      .jmp 124,   -- 46
-      .br (.eq (.var "op") (.lit 1)) 93,   -- 47
-      .load "ts" (Ref.at "lts" (.var "l")),   -- 48
-      .br (.eq (.var "ts") (.sym "TURNSTILE_NONE" 0)) 53,   -- 49
-      .assign "more" (.lit 0),   -- 50
-      .jmp 92,   -- 51
-      .jmp 53,   -- 52
-      .assign "q" (.lit 0),   -- 53
-      .load "t" (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))),   -- 54
-      .br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 59,   -- 55
-      .assign "q" (.add (.var "q") (.lit 1)),   -- 56
-      .load "t" (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))),   -- 57
-      .jmp 55,   -- 58
-      .load "n" (Ref.at "tnext" (.var "t")),   -- 59
-      .load "pv" (Ref.at "tprev" (.var "t")),   -- 60
-      .br (.eq (.var "pv") (.sym "THREAD_NONE" 0)) 64,   -- 61
-      .store (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))) (.var "n"),   -- 62
-      .jmp 65,   -- 63
-      .store (Ref.at "tnext" (.var "pv")) (.var "n"),   -- 64
-      .br (.eq (.var "n") (.sym "THREAD_NONE" 0)) 68,   -- 65
-      .store (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))) (.var "pv"),   -- 66
-      .jmp 69,   -- 67
-      .store (Ref.at "tprev" (.var "n")) (.var "pv"),   -- 68
-      .xchg "_" (Ref.at "on" (.var "t")) (.lit 0),   -- 69
-      .load "c" (Ref.at "cnt" (.var "ts")),   -- 70
-      .store (Ref.at "cnt" (.var "ts")) (.sub (.var "c") (.lit 1)),   -- 71
-      .br (.eq (.var "c") (.lit 1)) 77,   -- 72
-      .store (Ref.at "lts" (.var "l")) (.sym "TURNSTILE_NONE" 0),   -- 73
-      .store (Ref.at "sobj" (.var "ts")) (.sym "NULL" 0),   -- 74
-      .assign "more" (.lit 0),   -- 75
-      .jmp 91,   -- 76
-      .load "m" (Ref.at "ts" (.var "t")),   -- 77
-      .br (.eq (.var "m") (.var "ts")) 90,   -- 78
-      .assign "w" (.var "t"),   -- 79
-      .load "t" (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))),   -- 80
-      .br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 85,   -- 81
-      .assign "q" (.add (.var "q") (.lit 1)),   -- 82
-      .load "t" (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))),   -- 83
-      .jmp 81,   -- 84
-      .load "m" (Ref.at "ts" (.var "t")),   -- 85
-      .store (Ref.at "ts" (.var "w")) (.var "m"),   -- 86
-      .store (Ref.at "ts" (.var "t")) (.var "ts"),   -- 87
-      .assign "t" (.var "w"),   -- 88
-      .jmp 90,   -- 89
-      .assign "more" (.lit 1),   -- 90
-      .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 91
-      .jmp 122,   -- 92
-      .choose "p" (.lit 4),   -- 93
-      .choose "t" (.lit 5),   -- 94
-      .load "m" (Ref.at "on" (.var "t")),   -- 95
-      .br (.eq (.var "m") (.var "l")) 122,   -- 96
-      .load "ts" (Ref.at "lts" (.var "l")),   -- 97
-      .load "q" (Ref.at "tpri" (.var "t")),   -- 98
-      .br (.eq (.var "q") (.var "p")) 102,   -- 99
-      .jmp 121,   -- 100
-      .jmp 102,   -- 101
-      .load "n" (Ref.at "tnext" (.var "t")),   -- 102
-      .load "pv" (Ref.at "tprev" (.var "t")),   -- 103
-      .br (.eq (.var "pv") (.sym "THREAD_NONE" 0)) 107,   -- 104
-      .store (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))) (.var "n"),   -- 105
-      .jmp 108,   -- 106
-      .store (Ref.at "tnext" (.var "pv")) (.var "n"),   -- 107
-      .br (.eq (.var "n") (.sym "THREAD_NONE" 0)) 111,   -- 108
-      .store (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))) (.var "pv"),   -- 109
-      .jmp 112,   -- 110
-      .store (Ref.at "tprev" (.var "n")) (.var "pv"),   -- 111
-      .store (Ref.at "tnext" (.var "t")) (.sym "THREAD_NONE" 0),   -- 112
-      .load "tl" (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))),   -- 113
-      .store (Ref.at "tprev" (.var "t")) (.var "tl"),   -- 114
-      .br (.eq (.var "tl") (.sym "THREAD_NONE" 0)) 118,   -- 115
-      .store (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))) (.var "t"),   -- 116
-      .jmp 119,   -- 117
-      .store (Ref.at "tnext" (.var "tl")) (.var "t"),   -- 118
-      .store (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))) (.var "t"),   -- 119
-      .store (Ref.at "tpri" (.var "t")) (.var "p"),   -- 120
-      .jmp 122,   -- 121
-      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 122
-      .prim "preempt_enable",   -- 123
-      .jmp 3   -- 124
+      .prim "lend_return",   -- 18
+      .choose "p" (.lit 4),   -- 19
+      .load "ts" (Ref.at "lts" (.var "l")),   -- 20
+      .br (.eq (.var "ts") (.sym "TURNSTILE_NONE" 0)) 26,   -- 21
+      .load "ts" (Ref.at "ts" (.var "self")),   -- 22
+      .store (Ref.at "lts" (.var "l")) (.var "ts"),   -- 23
+      .store (Ref.at "sobj" (.var "ts")) (.var "l"),   -- 24
+      .jmp 26,   -- 25
+      .store (Ref.at "tnext" (.var "self")) (.sym "THREAD_NONE" 0),   -- 26
+      .load "tl" (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))),   -- 27
+      .store (Ref.at "tprev" (.var "self")) (.var "tl"),   -- 28
+      .br (.eq (.var "tl") (.sym "THREAD_NONE" 0)) 32,   -- 29
+      .store (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))) (.var "self"),   -- 30
+      .jmp 33,   -- 31
+      .store (Ref.at "tnext" (.var "tl")) (.var "self"),   -- 32
+      .store (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))) (.var "self"),   -- 33
+      .store (Ref.at "tpri" (.var "self")) (.var "p"),   -- 34
+      .load "c" (Ref.at "cnt" (.var "ts")),   -- 35
+      .store (Ref.at "cnt" (.var "ts")) (.add (.var "c") (.lit 1)),   -- 36
+      .prim "turnstile_count",   -- 37
+      .store (Ref.at "blk" .cpu) (.var "b"),   -- 38
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 39
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 40
+      .load "st2" (Ref.at "state" (.var "self")),   -- 41
+      .br (.eq (.var "st2") (.lit 0)) 46,   -- 42
+      .prim "pause",   -- 43
+      .load "st2" (Ref.at "state" (.var "self")),   -- 44
+      .jmp 42,   -- 45
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 46
+      .jmp 125,   -- 47
+      .br (.eq (.var "op") (.lit 1)) 94,   -- 48
+      .load "ts" (Ref.at "lts" (.var "l")),   -- 49
+      .br (.eq (.var "ts") (.sym "TURNSTILE_NONE" 0)) 54,   -- 50
+      .assign "more" (.lit 0),   -- 51
+      .jmp 93,   -- 52
+      .jmp 54,   -- 53
+      .assign "q" (.lit 0),   -- 54
+      .load "t" (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))),   -- 55
+      .br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 60,   -- 56
+      .assign "q" (.add (.var "q") (.lit 1)),   -- 57
+      .load "t" (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))),   -- 58
+      .jmp 56,   -- 59
+      .load "n" (Ref.at "tnext" (.var "t")),   -- 60
+      .load "pv" (Ref.at "tprev" (.var "t")),   -- 61
+      .br (.eq (.var "pv") (.sym "THREAD_NONE" 0)) 65,   -- 62
+      .store (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))) (.var "n"),   -- 63
+      .jmp 66,   -- 64
+      .store (Ref.at "tnext" (.var "pv")) (.var "n"),   -- 65
+      .br (.eq (.var "n") (.sym "THREAD_NONE" 0)) 69,   -- 66
+      .store (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))) (.var "pv"),   -- 67
+      .jmp 70,   -- 68
+      .store (Ref.at "tprev" (.var "n")) (.var "pv"),   -- 69
+      .xchg "_" (Ref.at "on" (.var "t")) (.lit 0),   -- 70
+      .load "c" (Ref.at "cnt" (.var "ts")),   -- 71
+      .store (Ref.at "cnt" (.var "ts")) (.sub (.var "c") (.lit 1)),   -- 72
+      .br (.eq (.var "c") (.lit 1)) 78,   -- 73
+      .store (Ref.at "lts" (.var "l")) (.sym "TURNSTILE_NONE" 0),   -- 74
+      .store (Ref.at "sobj" (.var "ts")) (.sym "NULL" 0),   -- 75
+      .assign "more" (.lit 0),   -- 76
+      .jmp 92,   -- 77
+      .load "m" (Ref.at "ts" (.var "t")),   -- 78
+      .br (.eq (.var "m") (.var "ts")) 91,   -- 79
+      .assign "w" (.var "t"),   -- 80
+      .load "t" (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))),   -- 81
+      .br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 86,   -- 82
+      .assign "q" (.add (.var "q") (.lit 1)),   -- 83
+      .load "t" (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))),   -- 84
+      .jmp 82,   -- 85
+      .load "m" (Ref.at "ts" (.var "t")),   -- 86
+      .store (Ref.at "ts" (.var "w")) (.var "m"),   -- 87
+      .store (Ref.at "ts" (.var "t")) (.var "ts"),   -- 88
+      .assign "t" (.var "w"),   -- 89
+      .jmp 91,   -- 90
+      .assign "more" (.lit 1),   -- 91
+      .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 92
+      .jmp 123,   -- 93
+      .choose "p" (.lit 4),   -- 94
+      .choose "t" (.lit 5),   -- 95
+      .load "m" (Ref.at "on" (.var "t")),   -- 96
+      .br (.eq (.var "m") (.var "l")) 123,   -- 97
+      .load "ts" (Ref.at "lts" (.var "l")),   -- 98
+      .load "q" (Ref.at "tpri" (.var "t")),   -- 99
+      .br (.eq (.var "q") (.var "p")) 103,   -- 100
+      .jmp 122,   -- 101
+      .jmp 103,   -- 102
+      .load "n" (Ref.at "tnext" (.var "t")),   -- 103
+      .load "pv" (Ref.at "tprev" (.var "t")),   -- 104
+      .br (.eq (.var "pv") (.sym "THREAD_NONE" 0)) 108,   -- 105
+      .store (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))) (.var "n"),   -- 106
+      .jmp 109,   -- 107
+      .store (Ref.at "tnext" (.var "pv")) (.var "n"),   -- 108
+      .br (.eq (.var "n") (.sym "THREAD_NONE" 0)) 112,   -- 109
+      .store (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "q"))) (.var "pv"),   -- 110
+      .jmp 113,   -- 111
+      .store (Ref.at "tprev" (.var "n")) (.var "pv"),   -- 112
+      .store (Ref.at "tnext" (.var "t")) (.sym "THREAD_NONE" 0),   -- 113
+      .load "tl" (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))),   -- 114
+      .store (Ref.at "tprev" (.var "t")) (.var "tl"),   -- 115
+      .br (.eq (.var "tl") (.sym "THREAD_NONE" 0)) 119,   -- 116
+      .store (Ref.at "head" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))) (.var "t"),   -- 117
+      .jmp 120,   -- 118
+      .store (Ref.at "tnext" (.var "tl")) (.var "t"),   -- 119
+      .store (Ref.at "tail" (.add (.mul (.var "ts") (.lit 4)) (.var "p"))) (.var "t"),   -- 120
+      .store (Ref.at "tpri" (.var "t")) (.var "p"),   -- 121
+      .jmp 123,   -- 122
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 123
+      .prim "preempt_enable",   -- 124
+      .jmp 3   -- 125
     ] := by
   decide
+
+/-! ## The table of pcs -/
+
+/-- The pcs of the program before T.2b before which this one has an
+instruction more. -/
+def grown : List Nat := [18]
+
+/-- Where the program's pc `p` before T.2b is now. -/
+def old2new (p : Nat) : Nat := p + (grown.filter (· ≤ p)).length
+
+/-- The instruction this program has and the one before had not: the
+blocker's `lend_return`. -/
+def fresh : List Nat := [18]
+
+theorem fresh_is_return : prog[18]? = some (.prim "lend_return") := by
+  rw [prog_eq]; rfl
+
+/-- A pc is `old2new` of one before, or new, and not both. -/
+theorem fresh_is : ∀ p, p < 126 → (p ∈ fresh ↔ ∀ o, o < 125 → old2new o ≠ p) := by
+  decide +kernel
+
+/-- The map keeps order, so a range of the old pcs is a range here. -/
+theorem old2new_mono : ∀ p, p < 124 → old2new p < old2new (p + 1) := by decide +kernel
 
 end Concurrency.Turnstile2

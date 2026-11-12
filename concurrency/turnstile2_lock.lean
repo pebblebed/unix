@@ -6,28 +6,28 @@ import concurrency.turnstile2_step2
 
 The step theorem of concurrency/turnstile2_inv.lean's invariant,
 continued (PLAN.md, "In flight"): the chain lock's own steps. The
-ticket (pc 8) and the move's and the wake's release (pc 122) write
+ticket (pc 8) and the move's and the wake's release (pc 123) write
 only the lock's two words; the lists' clauses carry over by the
 frame, and the lock's three clauses are proved at each.
 
 Then the three writes of a thread's state, by `Inv.frameS`: the
-woken thread's store of RUNNING (pc 45), the blocker's exchange of
-BLOCKED (pc 38), and the wake's compare-and-swap of BLOCKED to
-WAKING (pc 91). At 91 the waker's popping role ends and a thread
+woken thread's store of RUNNING (pc 46), the blocker's exchange of
+BLOCKED (pc 39), and the wake's compare-and-swap of BLOCKED to
+WAKING (pc 92). At 92 the waker's popping role ends and a thread
 another CPU's clauses read changes state, so it goes by `Inv.frameW`,
 `frameS` with the role allowed to end (`RolesEqW`, `ListsOK.congrW`,
 whose `spinMem` asks that no BLOCKED sleeper relied on it) and the
 other CPUs' clauses asked of the step (the woken CPU's by
 `CpuOK.sameW`).
 
-`step_91` is proved under one hypothesis, `hon`: the popped thread's
-`on` is 0. `Inv` does not say so at pc 91: `onPop` stops at the
-exchange (pc 69) that clears it, so nothing in `Inv` stops a move
+`step_92` is proved under one hypothesis, `hon`: the popped thread's
+`on` is 0. `Inv` does not say so at pc 92: `onPop` stops at the
+exchange (pc 70) that clears it, so nothing in `Inv` stops a move
 from holding the thread the wake pops (a move's thread is excused
 from `onMem` by `unlinked`), and then the swap would break the move's
 `movSpin`. With `hon`, a move's thread names its lock (`onT`) and is
 not the popped one. The clause that discharges it, owed to
-turnstile2_inv.lean (PLAN.md, B2's T.1): in `CpuOK`, `(70 ≤ c.pc ∧
+turnstile2_inv.lean (PLAN.md, B2's T.1): in `CpuOK`, `(71 ≤ c.pc ∧
 c.pc ≤ 91) → g "on" (poppedT c) = 0`; turnstile2_sim.py's runs keep
 it (40 runs, every state at 70 to 91).
 -/
@@ -158,8 +158,8 @@ macro "t_release " hp:ident : tactic =>
 set_option maxHeartbeats 1000000 in
 /-- The wake's and the move's release: the fetch-and-add on
 `lk_owner`. Every window is closed by now. -/
-theorem step_122 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 122) :
+theorem step_123 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 123) :
     Inv (step prog s k v) := by
   have hkc : inCrit (s.cpu k) := by unfold inCrit; omega
   have hkh : holding (s.cpu k) := by unfold holding; omega
@@ -173,8 +173,8 @@ theorem step_122 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 set_option maxHeartbeats 1000000 in
 /-- The block's release: the thread, linked and BLOCKED, is asleep
 from here. -/
-theorem step_39 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 39) :
+theorem step_40 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 40) :
     Inv (step prog s k v) := by
   have hkc : inCrit (s.cpu k) := by unfold inCrit; omega
   have hkh : holding (s.cpu k) := by unfold holding; omega
@@ -202,8 +202,8 @@ theorem Inv.frameS {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK 
     (hoth : ∀ c, c ≠ k → g' "state" (c.val + 1) = s.g "state" (c.val + 1) ∧
       (popping (s.cpu c) → g' "state" (poppedT (s.cpu c)) = s.g "state" (poppedT (s.cpu c))))
     (hM : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
-      ((upd s.cpu k c' c).pc = 39 ∨ sleeping (upd s.cpu k c' c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      ((upd s.cpu k c' c).pc = 40 ∨ sleeping (upd s.cpu k c' c)) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       g' "state" τ = BLOCKED)
     (hSp : ∀ c : Fin n, sleeping (upd s.cpu k c' c) → g' "state" (c.val + 1) = BLOCKED →
       (sleeping (s.cpu c) ∧ s.g "state" (c.val + 1) = BLOCKED) ∨ ∃ i, c.val + 1 ∈ W i)
@@ -211,7 +211,7 @@ theorem Inv.frameS {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK 
       g' "state" ((s.cpu c).l "t") = BLOCKED)
     (hAS : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
       (appended (s.cpu c) ∨ sleeping (s.cpu c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       appended (upd s.cpu k c' c) ∨ sleeping (upd s.cpu k c' c))
     (hSlP : ∀ c c'' : Fin n, popping (s.cpu c) → c''.val + 1 = poppedT (s.cpu c) →
       sleeping (s.cpu c'') → sleeping (upd s.cpu k c' c''))
@@ -254,8 +254,8 @@ theorem Inv.frameS {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK 
 set_option maxHeartbeats 1000000 in
 /-- The woken thread's own store of RUNNING: its sleep ends. It is
 on no list and in no CPU's hand, its state being WAKING. -/
-theorem step_45 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 45) :
+theorem step_46 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 46) :
     Inv (step prog s k v) := by
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hw : s.g "state" (k.val + 1) = WAKING := by
@@ -325,8 +325,8 @@ theorem step_45 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 set_option maxHeartbeats 1000000 in
 /-- The blocker's exchange of BLOCKED: linked, it says it sleeps.
 Its thread was RUNNING, so it is in no waker's or mover's hand. -/
-theorem step_38 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 38) :
+theorem step_39 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 39) :
     Inv (step prog s k v) := by
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hr0 : s.g "state" (k.val + 1) = RUNNING := by
@@ -411,8 +411,8 @@ structure RolesEqW (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   movT      : moving c → c'.l "t" = c.l "t"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
-  swap87    : ∀ τ τ', (c'.pc = 87 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
-                (c.pc = 87 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
+  swap87    : ∀ τ τ', (c'.pc = 88 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
+                (c.pc = 88 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
 
 theorem RolesEqL.toW {g : Store} {W : Nat → List Nat} {c c' : Cpu} (h : RolesEqL g W c c') :
     RolesEqW g W c c' :=
@@ -441,8 +441,8 @@ BLOCKED sleeper relies on it (`hPop`). -/
 theorem ListsOK.congrW {s s' : Sys n} {W : Nat → List Nat} (h : ListsOK s W) (hg : GSameL s.g s'.g)
     (hr : ∀ c, RolesEqW s.g W (s.cpu c) (s'.cpu c))
     (hM : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
-      ((s'.cpu c).pc = 39 ∨ sleeping (s'.cpu c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      ((s'.cpu c).pc = 40 ∨ sleeping (s'.cpu c)) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       s'.g "state" τ = BLOCKED)
     (hSp : ∀ c : Fin n, sleeping (s'.cpu c) → s'.g "state" (c.val + 1) = BLOCKED →
       (sleeping (s.cpu c) ∧ s.g "state" (c.val + 1) = BLOCKED) ∨ ∃ i, c.val + 1 ∈ W i)
@@ -450,7 +450,7 @@ theorem ListsOK.congrW {s s' : Sys n} {W : Nat → List Nat} (h : ListsOK s W) (
       s'.g "state" ((s.cpu c).l "t") = BLOCKED)
     (hAS : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
       (appended (s.cpu c) ∨ sleeping (s.cpu c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       appended (s'.cpu c) ∨ sleeping (s'.cpu c))
     (hSlP : ∀ c c' : Fin n, popping (s.cpu c) → c'.val + 1 = poppedT (s.cpu c) →
       sleeping (s.cpu c') → sleeping (s'.cpu c'))
@@ -574,8 +574,8 @@ theorem Inv.frameW {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK 
     (hc' : CpuOK g' W c')
     (hCo : ∀ c, c ≠ k → CpuOK g' W (s.cpu c))
     (hM : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
-      ((upd s.cpu k c' c).pc = 39 ∨ sleeping (upd s.cpu k c' c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      ((upd s.cpu k c' c).pc = 40 ∨ sleeping (upd s.cpu k c' c)) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       g' "state" τ = BLOCKED)
     (hSp : ∀ c : Fin n, sleeping (upd s.cpu k c' c) → g' "state" (c.val + 1) = BLOCKED →
       (sleeping (s.cpu c) ∧ s.g "state" (c.val + 1) = BLOCKED) ∨ ∃ i, c.val + 1 ∈ W i)
@@ -583,7 +583,7 @@ theorem Inv.frameW {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK 
       g' "state" ((s.cpu c).l "t") = BLOCKED)
     (hAS : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
       (appended (s.cpu c) ∨ sleeping (s.cpu c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       appended (upd s.cpu k c' c) ∨ sleeping (upd s.cpu k c' c))
     (hSlP : ∀ c c'' : Fin n, popping (s.cpu c) → c''.val + 1 = poppedT (s.cpu c) →
       sleeping (s.cpu c'') → sleeping (upd s.cpu k c' c''))
@@ -651,11 +651,11 @@ set_option maxHeartbeats 1000000 in
 /-- The wake's compare-and-swap of BLOCKED to WAKING. Its thread is
 BLOCKED (`blockedT`), so the swap succeeds: the failing outcome is not
 reached from `Inv`. The popping role ends and the sleeper is woken.
-Under one fact `Inv` does not carry to pc 91, that the popped thread's
+Under one fact `Inv` does not carry to pc 92, that the popped thread's
 `on` is cleared (`hon`): with it no move holds the thread (a move's
 thread names its lock, `onT`), so the move's `movSpin` survives. -/
-theorem step_91 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 91)
+theorem step_92 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 92)
     (hon : s.g "on" ((s.cpu k).l "t") = 0) :
     Inv (step prog s k v) := by
   have hpk : popping (s.cpu k) := by unfold popping; omega
@@ -746,7 +746,7 @@ theorem step_91 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 /-! No `sorry` beneath the steps. -/
 
-/-- info: 'Concurrency.Turnstile2.step_91' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms step_91
+/-- info: 'Concurrency.Turnstile2.step_92' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_92
 
 end Concurrency.Turnstile2

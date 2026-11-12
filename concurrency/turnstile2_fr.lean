@@ -78,8 +78,8 @@ structure RolesEqL (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   movT      : moving c → c'.l "t" = c.l "t"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
-  swap87    : ∀ τ τ', (c'.pc = 87 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
-                (c.pc = 87 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
+  swap87    : ∀ τ τ', (c'.pc = 88 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
+                (c.pc = 88 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
 
 /-- A CPU plays the same roles before and after, as far as `ListsOK`
 can tell: a role that only excuses a clause may begin (the clause is
@@ -100,19 +100,19 @@ structure RolesEq (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rTransit   : ∀ l τ, g "lts" l ≠ 0 → g "ts" τ = g "lts" l → (transit c' l τ ↔ transit c l τ)
   rSwapWin   : ∀ l, swapWin c' l ↔ swapWin c l
   rSobjWin   : ∀ u, sobjWin c u → sobjWin c' u
-  /-- A linked blocker goes to sleep in one step, the release at 39. -/
+  /-- A linked blocker goes to sleep in one step, the release at 40. -/
   rAS        : appended c ∨ sleeping c → appended c' ∨ sleeping c'
   rSleeping  : sleeping c → sleeping c'
-  rSleepNew  : sleeping c' → sleeping c ∨ c.pc = 39
+  rSleepNew  : sleeping c' → sleeping c ∨ c.pc = 40
   rPopping   : popping c' ↔ popping c
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
-  pc39      : c'.pc = 39 → c.pc = 39
+  pc39      : c'.pc = 40 → c.pc = 40
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
-  swap87    : ∀ τ τ', (c'.pc = 87 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
-                (c.pc = 87 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
+  swap87    : ∀ τ τ', (c'.pc = 88 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
+                (c.pc = 88 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
 
 theorem RolesEq.toL {g : Store} {W : Nat → List Nat} {c c' : Cpu} (h : RolesEq g W c c') :
     RolesEqL g W c c' :=
@@ -152,8 +152,8 @@ satisfy `ListsOK` together. -/
 theorem ListsOK.congrS (h : ListsOK s W) (hg : GSameL s.g s'.g)
     (hr : ∀ c, RolesEqL s.g W (s.cpu c) (s'.cpu c))
     (hM : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
-      ((s'.cpu c).pc = 39 ∨ sleeping (s'.cpu c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      ((s'.cpu c).pc = 40 ∨ sleeping (s'.cpu c)) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       s'.g "state" τ = BLOCKED)
     (hSp : ∀ c : Fin n, sleeping (s'.cpu c) → s'.g "state" (c.val + 1) = BLOCKED →
       (sleeping (s.cpu c) ∧ s.g "state" (c.val + 1) = BLOCKED) ∨ ∃ i, c.val + 1 ∈ W i)
@@ -161,7 +161,7 @@ theorem ListsOK.congrS (h : ListsOK s W) (hg : GSameL s.g s'.g)
       s'.g "state" ((s.cpu c).l "t") = BLOCKED)
     (hAS : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
       (appended (s.cpu c) ∨ sleeping (s.cpu c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       appended (s'.cpu c) ∨ sleeping (s'.cpu c))
     (hSlP : ∀ c c' : Fin n, popping (s.cpu c) → c'.val + 1 = poppedT (s.cpu c) →
       sleeping (s.cpu c') → sleeping (s'.cpu c'))
@@ -272,7 +272,7 @@ theorem ListsOK.congrS (h : ListsOK s W) (hg : GSameL s.g s'.g)
 satisfy `ListsOK` together. -/
 theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
     (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c))
-    (h39 : ∀ c : Fin n, (s.cpu c).pc = 39 → ∃ i, c.val + 1 ∈ W i) : ListsOK s' W :=
+    (h39 : ∀ c : Fin n, (s.cpu c).pc = 40 → ∃ i, c.val + 1 ∈ W i) : ListsOK s' W :=
   h.congrS hg.toL (fun c => (hr c).toL)
     (fun l τ c _ _ _ hh hb => by
       rw [hg.state]; refine hb ?_
@@ -295,7 +295,7 @@ end congr
 none of its roles keeps `ListsOK`. -/
 theorem ListsOK.local {s : Sys n} {W : Nat → List Nat} (h : ListsOK s W) (k : Fin n) (c' : Cpu)
     (g' : Store) (ctx' : Nat → Ctxt) (hg : GSame s.g g') (hr : RolesEq s.g W (s.cpu k) c')
-    (h39 : ∀ c : Fin n, (s.cpu c).pc = 39 → ∃ i, c.val + 1 ∈ W i) :
+    (h39 : ∀ c : Fin n, (s.cpu c).pc = 40 → ∃ i, c.val + 1 ∈ W i) :
     ListsOK ({ g := g', cpu := upd s.cpu k c', ctx := ctx' } : Sys n) W :=
   h.congr hg (fun c => by
     by_cases hck : c = k
@@ -304,7 +304,7 @@ theorem ListsOK.local {s : Sys n} {W : Nat → List Nat} (h : ListsOK s W) (k : 
 
 /-- A blocker about to release is on its list. -/
 theorem Inv.at39 {s : Sys n} (h : Inv s) {W : Nat → List Nat}
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (c : Fin n) (h9 : (s.cpu c).pc = 39) :
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (c : Fin n) (h9 : (s.cpu c).pc = 40) :
     ∃ i, c.val + 1 ∈ W i :=
   ⟨_, by rw [← h.ids c]; exact mem_of_getLast? ((hC c).last (by omega))⟩
 

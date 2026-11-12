@@ -89,8 +89,8 @@ clauses that read them are asked of the step. -/
 theorem ListsOK.congrT (h : ListsOK s W) (hg : GSameT s.g s'.g)
     (hr : ∀ c, RolesEqT s.g W (s.cpu c) (s'.cpu c))
     (hM : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
-      ((s'.cpu c).pc = 39 ∨ sleeping (s'.cpu c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      ((s'.cpu c).pc = 40 ∨ sleeping (s'.cpu c)) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       s'.g "state" τ = BLOCKED)
     (hSp : ∀ c : Fin n, sleeping (s'.cpu c) → s'.g "state" (c.val + 1) = BLOCKED →
       (sleeping (s.cpu c) ∧ s.g "state" (c.val + 1) = BLOCKED) ∨ ∃ i, c.val + 1 ∈ W i)
@@ -98,7 +98,7 @@ theorem ListsOK.congrT (h : ListsOK s W) (hg : GSameT s.g s'.g)
       s'.g "state" ((s.cpu c).l "t") = BLOCKED)
     (hAS : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
       (appended (s.cpu c) ∨ sleeping (s.cpu c)) →
-      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      (((s.cpu c).pc = 40 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
       appended (s'.cpu c) ∨ sleeping (s'.cpu c))
     (hSlP : ∀ c c' : Fin n, popping (s.cpu c) → c'.val + 1 = poppedT (s.cpu c) →
       sleeping (s.cpu c') → sleeping (s'.cpu c'))
@@ -106,7 +106,7 @@ theorem ListsOK.congrT (h : ListsOK s W) (hg : GSameT s.g s'.g)
       sleeping (s.cpu c') → sleeping (s'.cpu c'))
     (hCar : ∀ l τ, s.g "lts" l ≠ 0 → (carrier s' W l τ ↔ carrier s W l τ))
     (hInj : ∀ τ τ', live s' τ → live s' τ' → τ ≠ τ' →
-      (∀ c, ¬ ((s'.cpu c).pc = 87 ∧ (((s'.cpu c).l "w" = τ ∧ (s'.cpu c).l "t" = τ') ∨
+      (∀ c, ¬ ((s'.cpu c).pc = 88 ∧ (((s'.cpu c).l "w" = τ ∧ (s'.cpu c).l "t" = τ') ∨
         ((s'.cpu c).l "w" = τ' ∧ (s'.cpu c).l "t" = τ)))) →
       s'.g "ts" τ ≠ s'.g "ts" τ')
     (hLT : ∀ τ, live s' τ → live s' (s'.g "ts" τ))
@@ -281,7 +281,7 @@ theorem early_not_transit (hL : ListsOK s W) (hids : ∀ c, (s.cpu c).id = c.val
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) {k : Fin n} (hk : (s.cpu k).pc ≤ 3) (c : Fin n) (l : Nat) :
     ¬ transit (s.cpu c) l (k.val + 1) := by
   intro ht
-  have hpop : ((s.cpu c).pc = 63 ∨ (65 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 86)) →
+  have hpop : ((s.cpu c).pc = 64 ∨ (66 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 87)) →
       popping (s.cpu c) := fun hh => by unfold popping; omega
   rcases ht with ⟨-, ⟨hpc, e⟩ | ⟨hpc, e⟩ | ⟨hm, e⟩⟩
   · have := (hC c).self (by omega)
@@ -430,30 +430,30 @@ theorem CpuOK.sameP {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK g
     (hs2 : popping c → g' "state" (poppedT c) = g "state" (poppedT c))
     (ht1 : g' "ts" (c.id + 1) = g "ts" (c.id + 1))
     (ht2 : popping c → g' "ts" (poppedT c) = g "ts" (poppedT c))
-    (ht3 : (85 ≤ c.pc ∧ c.pc ≤ 87) → g' "ts" (c.l "t") = g "ts" (c.l "t"))
-    (ht4 : c.pc = 87 → ∀ τ, g' "ts" τ ≠ c.l "ts") :
+    (ht3 : (86 ≤ c.pc ∧ c.pc ≤ 88) → g' "ts" (c.l "t") = g "ts" (c.l "t"))
+    (ht4 : c.pc = 88 → ∀ τ, g' "ts" τ ≠ c.l "ts") :
     CpuOK g' W c := by
   have e : ∀ ts m, emptyBelow g' ts m ↔ emptyBelow g ts m := fun ts m => by
     simp only [emptyBelow, hg.head]
   have hbT : popping c → g' "state" (poppedT c) = BLOCKED := fun hh => by
     rw [hs2 hh]; exact h.blockedT hh
-  have a1 : c.pc = 22 → g' "ts" (c.id + 1) = c.l "ts" ∧ g' "lts" (c.l "l") = 0 := fun hh => by
+  have a1 : c.pc = 23 → g' "ts" (c.id + 1) = c.l "ts" ∧ g' "lts" (c.l "l") = 0 := fun hh => by
     rw [ht1, hg.lts]; exact h.tsOwn hh
-  have a2 : c.pc = 78 → g' "ts" (c.l "t") = c.l "m" := fun hh => by
+  have a2 : c.pc = 79 → g' "ts" (c.l "t") = c.l "m" := fun hh => by
     have hp : popping c := by unfold popping; omega
     have e' : poppedT c = c.l "t" := by simp [poppedT, hh]
     have := ht2 hp; rw [e'] at this; rw [this]; exact h.mLoaded hh
-  have a3 : (79 ≤ c.pc ∧ c.pc ≤ 86) → g' "ts" (poppedT c) = c.l "ts" := fun hh => by
+  have a3 : (80 ≤ c.pc ∧ c.pc ≤ 87) → g' "ts" (poppedT c) = c.l "ts" := fun hh => by
     rw [ht2 (by unfold popping; omega)]; exact h.carries hh
-  have a4 : c.pc = 86 → g' "ts" (c.l "t") = c.l "m" ∧ c.l "m" ≠ c.l "ts" := fun hh => by
+  have a4 : c.pc = 87 → g' "ts" (c.l "t") = c.l "m" ∧ c.l "m" ≠ c.l "ts" := fun hh => by
     rw [ht3 (by omega)]; exact h.m86 hh
-  have a5 : c.pc = 87 → g' "ts" (c.l "w") = c.l "m" ∧ g' "ts" (c.l "t") = c.l "m" := fun hh => by
+  have a5 : c.pc = 88 → g' "ts" (c.l "w") = c.l "m" ∧ g' "ts" (c.l "t") = c.l "m" := fun hh => by
     have hp : popping c := by unfold popping; omega
     have e' : poppedT c = c.l "w" := by simp [poppedT, hh]
     have := ht2 hp; rw [e'] at this
     rw [this, ht3 (by omega)]; exact h.p87 hh
-  have a6 : (73 ≤ c.pc ∧ c.pc ≤ 76) → g' "ts" (c.l "t") = c.l "ts" := fun hh => by
-    have hn : ¬ (80 ≤ c.pc ∧ c.pc ≤ 88) := by omega
+  have a6 : (74 ≤ c.pc ∧ c.pc ≤ 77) → g' "ts" (c.l "t") = c.l "ts" := fun hh => by
+    have hn : ¬ (81 ≤ c.pc ∧ c.pc ≤ 89) := by omega
     have e' : poppedT c = c.l "t" := by simp [poppedT, hn]
     have := ht2 (by unfold popping; omega); rw [e'] at this; rw [this]; exact h.lastKeeps hh
   cases h

@@ -64,18 +64,8 @@ def load_prog():
         prog.append((head,) + tuple(args))
     return prog
 
-def lend_return(prog):
-    """T.2b's program from the listing before it (PLAN.md): the blocker's
-    lend_return, a primitive here, after the exchange on `on` (pc 17);
-    every pc from 18 up one more, jump targets with them (old2new)."""
-    f = lambda p: p + 1 if p >= 18 else p
-    out = [(h, x[1], f(x[2])) if h == '.br' else (h, f(x[1])) if h == '.jmp' else x
-           for x in prog for h in [x[0]]]
-    return out[:18] + [('.prim', 'lend_return')] + out[18:]
-
-PROG = load_prog()
-if len(PROG) == 125: PROG = lend_return(PROG)
-N = len(PROG); assert N == 126, N
+PROG = load_prog(); N = len(PROG); assert N == 126, N
+# T.2b: the blocker's lend_return right after its exchange on `on`
 assert PROG[17][:2] == ('.xchg', '_') and PROG[17][2][1] == 'on' and PROG[18] == ('.prim', 'lend_return')
 
 class Bad(Exception): pass
