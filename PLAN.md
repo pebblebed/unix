@@ -737,7 +737,7 @@ names, trap_frame_print, the table and intr_register, with its line.
 The docstrings of hal/entry.lean, uaccess.lean and uaccess_fixup.lean
 and README.md still call trap.c trusted; outside this grain's files,
 left for whoever next edits them. Gate and differential test PASS.
-(3) (taken, 2026-11-12) The join of the dispatcher's sites through the wrapper: today
+(3) The join of the dispatcher's sites through the wrapper: today
 syscall/ucopy_sites.lean's `SafeIn`/`SafeOut` speak of one raw copy
 at a body's call of uaccess_copy_in/out. State there, for a copy
 out, that the wrapper (hal/uaccess_wrap.lean) makes between one and
@@ -747,6 +747,20 @@ and that the value returned is the last one's (`result_is_last`).
 Proof-only, no C; imitate `prim_copy_out`. The check: `lake build
 syscall.ucopy_sites` with no sorry and the axioms guard. The smaller
 model can do it.
+DONE 2026-11-12, 3eba4c9: syscall/ucopy_sites.lean, `wrap_copy_out`:
+with prim_copy_out's hypotheses and the wrapper in any reachable
+state, the range facts; the wrapper writes none of dst, src, n and
+hands them to the raw call (`args_kept`, `calls_eq`); at the raw call
+the try is number `calls + 1` <= UACCESS_COW_TRIES + 1 and `SafeOut`
+of the site's range covers it, whatever memory it starts from; at
+the return between one and UACCESS_COW_TRIES + 1 tries
+(`raw_calls_between`: the lower bound is new, from `WrapInv`, the
+wrapper's InvCpu with the loop's exit added, proved in ucopy_sites
+so uaccess_wrap.lean is untouched); the result written only by the
+raw calls (`result_is_last`). Read, not proved: that the body's
+`uaccess_copy_out(u, buf, len)` enters the wrapper with dst = u,
+src = buf, n = len (the model's locals start at 0 and are never
+written, so no Lean theorem can tie them; docstring, "What is read").
 (4) After (3): what a retried copy out leaves in memory. Each raw
 copy writes a prefix of the same bytes from the same kernel buffer
 (hal/uaccess.lean, `copy_returns`: `copied m0 src dst (n - rax)`),
