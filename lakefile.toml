@@ -626,6 +626,7 @@ roots = [
   "files.pipe_ring",
   "files.pipe_ring_step",
   "files.pipe_safe",
+  "files.pipe_tso",
   "files.pipe_wake",
   "files.pipe_wake_step",
   "files.pipe_wakeup",
