@@ -52,7 +52,12 @@
 #   hands     a group or thread record a CPU took from its allocator
 #             and has not listed, or took off its list and has not
 #             freed, is allocated, on no list, and no other CPU's; a
-#             CPU's group is in T and LIVE.
+#             CPU's group is in T and LIVE;
+#   views     each CPU outside the sections: proc_tree_step.lean's
+#             `view`, computed from its pc and locals as the Lean
+#             does (`view` here), names what the shadow holds: owes,
+#             hand, and thand, a leaver's own thread counted as
+#             `tdead` while its mark is 2.
 # At events:
 #   a free    of a group: allocated, off the table, nobody's parent
 #             or child there, no CPU's group, no other CPU's hand; of
@@ -285,6 +290,70 @@ def stable(g, cpus):
         if W('trun', m) != 0: assert W('tused', m) == 1, f'thread {m} is marked and not allocated'
     return T
 
+def view(c):
+    """A CPU's view by its pc and locals, as proc_tree_step.lean's `view`
+    computes it: what the proof says a CPU holds that memory does not.
+    The pcs are the Lean's own literals, so this is the one place the
+    file follows the program's numbering (OLD_ORDER renumbers and skips
+    it)."""
+    pc, L = c['pc'], c['l']
+    l = lambda x: L.get(x, 0)
+    r = lambda a, b: a <= pc <= b
+    owes = l('p') if r(54, 70) or r(133, 149) or r(180, 195) else 0
+    if (pc == 18 and l('old') == 0) or r(20, 53) or (pc == 97 and l('old') == 0) or r(99, 132):
+        hand = l('np')
+    elif r(288, 291):
+        hand = l('p') if l('parent') == 0 else 0
+    elif pc in (349, 350):
+        hand = l('z')
+    else:
+        hand = 0
+    if (pc == 11 and l('old') == 0) or r(13, 70) or pc == 73 or (pc == 90 and l('old') == 0) or \
+            r(92, 149) or pc == 152 or (pc == 160 and l('old') == 0) or r(162, 195):
+        thand = l('nth')
+    elif pc == 289:
+        thand = l('th')
+    else:
+        thand = 0
+    tdead = l('th') if pc == 288 else 0
+    if (pc == 80 and l('old') == 1) or pc in (81, 82):
+        run_ = l('a')
+    elif r(288, 294):
+        run_ = 0
+    else:
+        run_ = l('th')
+    grp = 0 if r(288, 294) else l('grp')
+    gk = not ((pc == 80 and l('old') == 1) or pc == 81)
+    boot = c['id'] == 0 and (l('bt') == 0 or r(6, 53))
+    return {'owes': owes, 'hand': hand, 'thand': thand, 'tdead': tdead, 'run': run_, 'grp': grp,
+            'gk': gk, 'boot': boot}
+
+def check_views(g, cpus):
+    """At a stable state, each CPU outside the sections: the Lean's view
+    against the shadow, where both speak. A leaver's own thread, in the
+    shadow's thread hand from its unlink, is the view's `tdead` while
+    its mark is 2 and its `thand` after."""
+    if OLD_ORDER:
+        return
+    for j, x in enumerate(cpus):
+        if body(x['pc']) or x['pc'] in RELEASE:
+            continue                                  # inside a section the view is not read
+        V, sh = view(x), x['sh']
+        assert V['owes'] == sh['owes'], f'CPU {j} at {x["pc"]}: view owes {V["owes"]}, shadow {sh["owes"]}'
+        hand = sole(sh['hand'], j, 'hand')
+        assert V['hand'] == hand, f'CPU {j} at {x["pc"]}: view hand {V["hand"]}, shadow {sorted(sh["hand"])}'
+        th = x['l'].get('th', 0)
+        dead = {h for h in sh['thand'] if sh['left'] and h == th and g.get(('trun', h), 0) == 2}
+        tdead, thand = sole(dead, j, 'tdead'), sole(sh['thand'] - dead, j, 'thand')
+        assert V['tdead'] == tdead, f'CPU {j} at {x["pc"]}: view tdead {V["tdead"]}, shadow {sorted(dead)}'
+        assert V['thand'] == thand, \
+            f'CPU {j} at {x["pc"]}: view thand {V["thand"]}, shadow {sorted(sh["thand"] - dead)}'
+
+def sole(S, j, what):
+    """The one record of a shadow set, or 0: a view names at most one."""
+    assert len(S) <= 1, f'CPU {j}: shadow {what} {sorted(S)} holds more than the view can name'
+    return next(iter(S), 0)
+
 def section_max(t):
     """The bound a section's run is checked against: the exit's loop
     visits each child and may walk the table for each; a leave walks
@@ -408,6 +477,7 @@ def run(seed, n, steps):
         for x in cpus: assert x['pc'] not in DEAD, f'bad path at {x["pc"]}: {PROG[x["pc"]]}'
         if not any(body(x['pc']) for x in cpus):
             T = stable(g, cpus)
+            check_views(g, cpus)
             count['stable'] += 1
             depth = lambda p: 0 if g.get(('par', p), 0) == 0 else 1 + depth(g[('par', p)])
             if any(depth(p) >= 2 for p in T): count['forest3'] += 1
@@ -421,6 +491,7 @@ def run(seed, n, steps):
                 assert cpus2[k]['pc'] not in DEAD, f'bad path at {cpus2[k]["pc"]}'
             assert cpus2[k]['pc'] in RELEASE
             stable(g2, cpus2)
+            check_views(g2, cpus2)
             worst = max(worst, m)
     return count, worst
 
