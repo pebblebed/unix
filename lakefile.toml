@@ -530,6 +530,7 @@ roots = [
   "files.path_run",
   "files.pipe",
   "files.pipe_life",
+  "files.pipe_life_step",
   "files.pipe_lock",
   "files.rw",
   "files.rw_gen",
