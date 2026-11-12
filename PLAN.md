@@ -820,7 +820,7 @@ table's readers (files/mtab.lean) and the initramfs's lookup
 state it reaches with no choice left, and walk_arrives_boot for the
 table this kernel has; the writes at a computed offset and two
 pieces of arithmetic emitted, files/pack.lean; wound down
-2026-11-12 at 87ba375: "F1b's row, Owed, in order" below is what is
+2026-11-12 at 87ba375: "F1b's row, Owed, in order" above is what is
 left, as grains); F3b, the
 terminal's line discipline emitted (in, 2026-11-11: devices/tty/
 ldisc.lean -> ldisc.c, the five functions that run under the
