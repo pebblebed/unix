@@ -876,10 +876,15 @@ a lock with no owner the walk lends to the thread the turnstile
 lends to (a sleeper raised while the lock is free is otherwise left
 above what the thread in transit is lent, for its whole tenure);
 the walk lowers its level to the lock's best waiting level and
-carries that on. Owed: the invariant, the cover and the counts
-ported (ownerPinned gains the inheritor read at a free lock, and
-`lends_to_owner` the thread in transit, so the two invariants are
-proved together), then the cover with no chain lock held.
+carries that on. Its invariant is stated
+(concurrency/lend_walk2_inv.lean, unproved, every clause checked by
+the simulator): the first family's, with one predicate for whom a
+turnstile may lend to (`Cand`: the owner, a releaser not yet through
+lend_return, a thread in transit) and that a popped thread stays
+asleep until its popper wakes it (`Popped`). Owed: `inv_step`, the
+cover and the counts ported (the walk reads the inheritor at a free
+lock, so the invariant and the cover are proved together), then the
+cover with no chain lock held.
 The invariant is stated (2026-11-12, row B2, the second checkpoint):
 concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its

@@ -13,6 +13,9 @@
 #   - lend.lean's counts: back <= lent, and a turnstile that names an
 #     inheritor is counted at its level;
 #   - a wake finds its thread BLOCKED.
+#   - lend_walk2_inv.lean's roles against the tickets actually held,
+#     one holder a chain, and each of its clauses; and that a
+#     turnstile lends only to a candidate of its lock (the cover's).
 # And whenever every chain lock is free and no releaser stands between
 # its clear of the owner word and its chain lock, of each lock:
 #   - its turnstile lends to nobody, to the owner, or to a thread in
@@ -159,8 +162,103 @@ def epri(g, t):
         if back(g, t, q) != lent(g, t, q): return q
     return b
 
+# lend_walk2_inv.lean's roles and clauses, by pc.
+def L(c, x): return c['l'].get(x, 0)
+def outer(c): return 25 <= c['pc'] <= 27 or 33 <= c['pc'] <= 167
+def rel(c): return 192 <= c['pc'] <= 255
+def hop_new(c): return 150 <= c['pc'] <= 152 or 156 <= c['pc'] <= 159 or c['pc'] in (162, 163)
+def hop_old(c): return (c['pc'] == 164 or 59 <= c['pc'] <= 67 or 72 <= c['pc'] <= 136) and L(c, 'x') != L(c, 'l')
+def holds(c):
+    out = []
+    if outer(c) or rel(c): out.append(L(c, 'l'))
+    if hop_new(c): out.append(L(c, 'l2'))
+    if hop_old(c): out.append(L(c, 'x'))
+    return out
+def waiting(c): return 20 <= c['pc'] <= 24 or 145 <= c['pc'] <= 149 or 187 <= c['pc'] <= 191
+def blocking(c): return 34 <= c['pc'] <= 174
+def pushing(c):
+    return (c['pc'] in (12, 26) and L(c, 'old') == 0) or 13 <= c['pc'] <= 14 or 27 <= c['pc'] <= 30
+def clearing(c): return 184 <= c['pc'] <= 191
+def rel_win(c): return 184 <= c['pc'] <= 199
+def tran_win(g, c):
+    pc = c['pc']
+    return (168 <= pc <= 174 and g.get(('on', c['id'] + 1), 0) == 0) or 175 <= pc <= 176 or 10 <= pc <= 12 \
+        or 17 <= pc <= 26 or 33 <= pc <= 41
+def cand(s, t, b):
+    g = s['g']
+    if g.get(('owner', b), 0) == t: return True
+    if not 1 <= t <= len(s['cpu']): return False
+    k = s['cpu'][t - 1]
+    return L(k, 'l') == b and (rel_win(k) or tran_win(g, k))
+def pinning(c): return 61 <= c['pc'] <= 64 or 72 <= c['pc'] <= 133
+
+def check_inv(s, n):
+    g = s['g']; cpus = s['cpu']
+    seen = {}
+    for c in cpus:
+        pc = c['pc']
+        hs = holds(c)
+        if sorted(hs) != sorted(c['held'][:len(hs)]) and sorted(hs) != sorted(x for x in c['held'] if not waiting(c) or x != L(c, 'ch')):
+            raise Bad(f'roles {hs} against tickets {c["held"]} at pc {pc}')
+        for b in hs:
+            if b in seen: raise Bad(f'chain {b} held twice')
+            seen[b] = c['id']
+            if waiting(c) and not b < L(c, 'ch'): raise Bad('LockOrder')
+        if len(hs) == 2 and not (min(hs) == L(c, 'l') and outer(c)): raise Bad('TwoChains')
+        me = c['id'] + 1
+        if pc in (16, 32, 39, 52, 71, 89, 107, 118, 141, 155, 197, 238): raise Bad('a dead pc')
+        if 9 <= pc <= 178 and not 1 <= L(c, 'l') <= NLOCKS: raise Bad('lRange')
+        if L(c, 'top') > NLOCKS: raise Bad('topB')
+        if L(c, 'top') and (pc <= 183 or pc == 258) and g.get(('owner', L(c, 'top')), 0) != me: raise Bad('topOwned')
+        if pc == 181 and not L(c, 'top'): raise Bad('topPos')
+        if pushing(c) and g.get(('owner', L(c, 'l')), 0) != me: raise Bad('won')
+        if pc in (14, 30) and g.get(('below', L(c, 'l')), 0) != L(c, 'top'): raise Bad('pushed')
+        if 184 <= pc <= 257 and g.get(('owner', L(c, 'l')), 0) == me: raise Bad('gave')
+        if 182 <= pc <= 257 and not (L(c, 'l') == L(c, 'top') and L(c, 'l')): raise Bad('relL')
+        on_me = g.get(('on', me), 0); st_me = g.get(('state', me), 0)
+        if on_me and not (blocking(c) and on_me == L(c, 'l')): raise Bad('asleepAbove')
+        if 166 <= pc <= 173 and on_me and st_me != BLOCKED: raise Bad('sleepSt')
+        if pc in (170, 173) and L(c, 'st') and not (on_me == 0 and st_me != BLOCKED): raise Bad('stOn')
+        if 174 <= pc <= 176 and on_me: raise Bad('woke')
+        if (18 <= pc <= 28 or 185 <= pc <= 256) and L(c, 'ch') != L(c, 'l'): raise Bad('chOuter')
+        if 143 <= pc <= 163 and L(c, 'ch') != L(c, 'l2'): raise Bad('chHop')
+        if (66 <= pc <= 67 or 135 <= pc <= 136) and L(c, 'x') == L(c, 'l'): raise Bad('xNe')
+        if pc in (67, 136) and L(c, 'ch') != L(c, 'x'): raise Bad('chDrop')
+        if pc == 167 and L(c, 'ch') != L(c, 'l'): raise Bad('chOwn')
+        if (10 <= pc <= 14 or 17 <= pc <= 30 or 33 <= pc <= 176) and not L(c, 'top') < L(c, 'l'): raise Bad('lAbove')
+        for y in range(1, NLOCKS + 1):
+            if g.get(('owner', y), 0) == me and not (y <= L(c, 'top') or (pushing(c) and y == L(c, 'l'))):
+                raise Bad(f'ownsBelow: {me} owns {y} at pc {pc}')
+        mine = [y for y in range(1, NLOCKS + 1) if g.get(('owner', y), 0) == me]
+        for y in mine:
+            if y <= L(c, 'top'):
+                bl = g.get(('below', y), 0)
+                if not (bl < y and (bl == 0 or bl in mine) and all(z <= bl for z in mine if z < y)):
+                    raise Bad(f'stackOK at {y}')
+        if 183 <= pc <= 257:
+            nb = L(c, 'nb')
+            if not (nb < L(c, 'l') and (nb == 0 or nb in mine) and all(z <= nb for z in mine if z < L(c, 'l'))):
+                raise Bad('nbOK')
+        if 59 <= pc <= 164 and not (L(c, 'l') <= L(c, 'x') <= NLOCKS): raise Bad('xAbove')
+        if 134 <= pc <= 163 and not (L(c, 'l2') == 0 or L(c, 'x') < L(c, 'l2') <= NLOCKS): raise Bad('l2Above')
+        if 142 <= pc <= 163 and not L(c, 'l2'): raise Bad('l2Pos')
+        if pc == 207 and L(c, 'm') == L(c, 'l') and g.get(('on', L(c, 'w')), 0) != L(c, 'l'): raise Bad('mRd')
+        if 208 <= pc <= 211 and g.get(('on', L(c, 'w')), 0) != L(c, 'l'): raise Bad('mOn')
+        if 203 <= pc <= 217 and L(c, 'wk') and g.get(('on', L(c, 'wk')), 0) != L(c, 'l'): raise Bad('wkOn')
+        if pinning(c) and L(c, 'o') and not cand(s, L(c, 'o'), L(c, 'x')):
+            raise Bad(f'ownerPinned: {L(c, "o")} is no candidate of {L(c, "x")} at pc {pc}')
+        if 218 <= pc <= 253 and L(c, 'wk'):
+            wk = L(c, 'wk'); k = cpus[wk - 1] if 1 <= wk <= n else None
+            if not (k and 168 <= k['pc'] <= 173 and L(k, 'l') == L(c, 'l') and g.get(('on', wk), 0) == 0
+                    and g.get(('state', wk), 0) == BLOCKED):
+                raise Bad(f'Popped: {wk} at pc {k and k["pc"]}')
+    for b in range(1, NLOCKS + 1):
+        i = g.get(('inh', b), 0)
+        if i and not cand(s, i, b): raise Bad(f'turnstile {b} lends to {i}, no candidate')
+
 def check(s, n, stats):
     g = s['g']
+    check_inv(s, n)
     for t in range(1, n + 1):
         for p in range(NPRIO):
             if back(g, t, p) > lent(g, t, p): raise Bad(f'back above lent at {t},{p}')

@@ -310,7 +310,8 @@ Map of the source tree:
       lend_walk2.lean    the walk under the release that wakes one
                          (provisional): the program only, a
                          checkpoint; lend_walk2_sim.py checks it on
-                         executions
+                         executions; lend_walk2_inv.lean states its
+                         invariant
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet
