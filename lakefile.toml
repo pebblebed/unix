@@ -494,6 +494,8 @@ roots = [
   "files.mem_gen",
   "files.mem_tso",
   "files.naming",
+  "files.pack",
+  "files.pack_gen",
   "files.path",
   "files.path_gen",
   "files.path_run",
@@ -553,6 +555,11 @@ root = "files.vnode_gen"
 name = "path_gen"
 srcDir = "."
 root = "files.path_gen"
+
+[[lean_exe]]
+name = "pack_gen"
+srcDir = "."
+root = "files.pack_gen"
 
 [[lean_lib]]
 name = "devices"

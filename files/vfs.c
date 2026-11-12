@@ -37,6 +37,7 @@
 #include "files/vfs.h"
 #include "files/rw_prims.h"
 #include "files/vnode_prims.h"
+#include "files/pack_prims.h"
 #include "syscall/syscall.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
@@ -126,14 +127,9 @@ static const struct file_ops regfile_ops = {
 };
 
 /* A directory's readdir: pack whole linux_dirent64 records from the
- * entry index f->pos. */
-struct linux_dirent64 {
-    uint64_t ino;
-    int64_t off;
-    uint16_t reclen;
-    uint8_t type;
-    char name[];
-} __attribute__((packed));
+ * entry index f->pos. The record is written by files/pack.c's
+ * dirent_pack, generated from files/pack.lean with the proof that it
+ * stays inside buf's n bytes. */
 
 static uint64_t dir_readdir(struct file *f, void *buf, uint64_t n)
 {
@@ -149,17 +145,9 @@ static uint64_t dir_readdir(struct file *f, void *buf, uint64_t n)
             return done != 0 ? done : r;
         if (r == 0)
             return done;                             /* the end */
-        uint64_t reclen = (offsetof(struct linux_dirent64, name) + de.namelen + 1 + 7) & ~(uint64_t)7;
-        if (done + reclen > n)
+        uint64_t reclen = dirent_pack(buf, done, n, de.ino, pos, de.type, de.name, de.namelen);
+        if (reclen == 0)
             return done != 0 ? done : ERR(EINVAL);   /* Linux: the first record must fit */
-        struct linux_dirent64 *d = (struct linux_dirent64 *)((uint8_t *)buf + done);
-        memset(d, 0, reclen);
-        d->ino = de.ino;
-        d->off = (int64_t)pos;
-        d->reclen = (uint16_t)reclen;
-        d->type = de.type;
-        memcpy(d->name, de.name, de.namelen);
-        d->name[de.namelen] = 0;
         done += reclen;
         f->pos = pos;
     }
@@ -406,14 +394,13 @@ uint64_t vfs_path_of(struct vnode *v, char *buf, uint64_t n)
             vnode_put(parent);
             break;
         }
-        if (end < (uint64_t)de.namelen + 1) {
+        uint64_t ne = path_prepend(tmp, end, de.name, de.namelen);
+        if (ne == UINT64_MAX) {
             vnode_put(parent);
             r = ERR(ERANGE);
             break;
         }
-        end -= de.namelen;
-        memcpy(&tmp[end], de.name, de.namelen);
-        tmp[--end] = '/';
+        end = ne;
         vnode_put(cur);
         cur = parent;
     }
@@ -421,12 +408,10 @@ uint64_t vfs_path_of(struct vnode *v, char *buf, uint64_t n)
     vnode_put(root);
     if (IS_ERR(r))
         return r;
-    if (tmp[end] == 0)                               /* the root itself */
-        tmp[--end] = '/';
-    uint64_t len = sizeof tmp - end;                 /* with the NUL */
-    if (len > n)
+    end = path_root(tmp, end);                       /* the root itself is "/" */
+    uint64_t len = path_out(buf, n, tmp, end);       /* with the NUL */
+    if (len == 0)
         return ERR(ERANGE);
-    memcpy(buf, &tmp[end], len);
     return len;
 }
 

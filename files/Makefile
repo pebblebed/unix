@@ -26,6 +26,7 @@ FDGEN  := $(ROOT)/.lake/build/bin/fd_gen
 FSGEN  := $(ROOT)/.lake/build/bin/fscontext_gen
 VNGEN  := $(ROOT)/.lake/build/bin/vnode_gen
 PGEN   := $(ROOT)/.lake/build/bin/path_gen
+KGEN   := $(ROOT)/.lake/build/bin/pack_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -49,7 +50,7 @@ VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vc
 PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk.lean walk_text.lean \
           walk_j.lean walk_facts.lean walk_own.lean walk_inv.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o path.o
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o
 
 # pipe.lean is a checkpoint (the pipe's program and its flat form; no
 # C is emitted from it yet, files/pipe.c is trusted), named here so
@@ -90,6 +91,12 @@ $(PGEN): $(PLEAN) vnode.lean vcount_model.lean $(MODEL)
 path.c: $(PGEN)
 	$(PGEN) > $@.tmp && mv $@.tmp $@
 
+$(KGEN): pack.lean pack_gen.lean $(MODEL) $(ROOT)/model/Seq.lean
+	cd $(ROOT) && $(LAKE) build pack_gen
+
+pack.c: $(KGEN)
+	$(KGEN) > $@.tmp && mv $@.tmp $@
+
 rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -108,7 +115,10 @@ vnode.o: vnode.c vfs.h vnode_prims.h
 path.o: path.c vfs.h vnode_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN)
+pack.o: pack.c vfs.h pack_prims.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -121,8 +131,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN)
 	@echo "vnode.c matches vnode.lean"
 	$(PGEN) | diff -u path.c -
 	@echo "path.c matches path.lean"
+	$(KGEN) | diff -u pack.c -
+	@echo "pack.c matches pack.lean"
 
 clean:
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o path.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o path.c.tmp pack.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 
 .PHONY: all check clean

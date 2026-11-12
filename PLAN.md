@@ -4035,7 +4035,11 @@ files/vfs.c and files/calls.c, in the order a wrong line costs
 that write kernel memory at a computed offset, vfs_path_of (a path
 built from the end of a buffer on the stack) and dir_readdir (records
 packed into the caller's chunk), a wrong bound in either being an
-overwrite, both sequential and so model/Seq.lean's kind of proof;
+overwrite, both sequential and so model/Seq.lean's kind of proof
+(in, 2026-11-12: files/pack.lean -> pack.c, dirent_pack and
+path_prepend, path_root, path_out, each proved to end with every
+index inside its array; the two callers keep the loop over entries
+and over parents, with the references);
 then mount_covering and mount_rooted_at, which are the walk
 theorem's two choices `cv` and `ra` (emitted, Fair's half for the
 mount table is a theorem and Boot one of the table as vfs_mount

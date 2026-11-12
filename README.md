@@ -894,6 +894,15 @@ Map of the source tree:
                          function proved as run alone, carried to a
                          CPU that runs it among others
       path.c             generated
+      pack.lean          where the core writes kernel memory at an
+                         offset it computes: dirent_pack (a directory
+                         record into a caller's chunk), path_prepend,
+                         path_root, path_out (a path built from the
+                         end of a buffer); each proved to end with
+                         every index inside its array;
+                         pack_gen.lean prints pack.c; pack_prims.h
+                         the record's layout and what vfs.c calls
+      pack.c             generated
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and
                          file_put, an open file's hold on its vnode

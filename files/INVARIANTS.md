@@ -312,6 +312,33 @@ literals), which is why alone is how a reader runs; the walk state
 and the two outputs are the caller's own stack. Not yet joined to
 vnode.lean's walk, whose model still takes any answer in their place.
 
+Kernel memory written at a computed offset (files/pack.lean ->
+pack.c; these lines were vfs.c's, trusted). dirent_pack writes one
+getdents64 record into a caller's chunk of n bytes at done;
+path_prepend, path_root and path_out build a path from the end of a
+buffer of PATH_MAX_KERNEL bytes and hand it out. Guarantees, of each
+as a function run from start to finish (model/Seq.lean: a run that
+exists is one in which no index left its array): direntPack_tr, from
+done at most n it ends, a record that does not fit is not begun
+(the answer is 0 and memory is as it was), one that fits is the
+header, the name and its NUL rounded up to eight bytes, ends at or
+before n, and holds the name and the NUL; pathPrepend_tr, from end at
+most PATH_MAX_KERNEL it ends, a name that does not fit is not begun,
+one that fits is before the old end after its slash, and nothing at
+or after the old end is written; pathRoot_tr, from end below
+PATH_MAX_KERNEL it reads and writes inside the buffer; pathOut_tr, it
+reads from end to the buffer's end and writes that many of the
+caller's n bytes, or none when n is fewer. Relies on: the caller's
+done at most n and end below PATH_MAX_KERNEL (dir_readdir adds what
+dirent_pack answers to a done that began at 0; vfs_path_of begins at
+PATH_MAX_KERNEL - 1 and takes only what the three answer: read there,
+vfs.c, trusted); the name's namelen bytes readable (a struct
+kdirent's, the filesystem's); the record's layout
+(pack_prims.h, static asserts); sums below 2^64 (n a chunk's size).
+The chunk is one array of bytes in the model and, for the record's
+four fields, four arrays indexed by the record's offset: that a
+field's bytes are the chunk's is the layout's, not a theorem.
+
 What a path names (files/naming.lean; no program is in it). Names is
 the reference kernel's rule, over the path's components, a tree and
 a mount table: "." stays; ".." stays at the caller's root, and at a

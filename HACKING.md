@@ -177,8 +177,10 @@ What builds what
                                 walk, walk_text, walk_j, walk_facts,
                                 walk_own, walk_inv, named in
                                 path_gen's lake build line),
+                                and pack.lean (pack_gen),
                                 emits+checks rw.c, mem.c, fd.c,
-                                fscontext.c, vnode.c and path.c;
+                                fscontext.c, vnode.c, path.c and
+                                pack.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
@@ -403,6 +405,7 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        straight stretch by simp, each
                                        scan by one loop lemma)
     files/naming               <1    (lists and relations; no program)
+    files/pack                 <1    (four triples on statements)
     files/walk_own             ~3    (143 pcs, one small theorem each,
                                        and a dispatcher in windows of 25)
     files/walk_inv, walk_j,
