@@ -4,7 +4,7 @@ import scheduler.root_live2
 /-!
 # scheduler/root_fair2.lean
 
-scheduler/root_fair.lean over the second family's program
+the first root_fair.lean over the second family's program
 (scheduler/whole2.lean, the loop over the doubly linked run queue;
 PLAN.md, "In flight"): its statements and proofs at this program's
 pcs, in `Scheduler.Whole2`.

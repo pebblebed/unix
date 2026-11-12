@@ -179,7 +179,7 @@ thread_cache_init makes the first thread records.
 
 On the core lock (concurrency/corelock.lean): kva_region.lean inlines
 its program with `call` and re-proves its tickets for the instance
-kva_region_lock, as scheduler/runqueue.lean does; and on
+kva_region_lock, as scheduler/runqueue2.lean does; and on
 arch/x86_64/INVARIANTS.md, "vm/kva_region_prims.h", for the storage,
 its start and the bad paths.
 

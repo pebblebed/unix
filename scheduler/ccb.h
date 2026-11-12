@@ -16,7 +16,7 @@ struct space;
 struct xcall;
 
 #define CACHE_LINE 128            /* two 64-byte lines: adjacent-line prefetch */
-#define NPRIO 4                   /* priority levels; runqueue.lean */
+#define NPRIO 4                   /* priority levels; runqueue2.lean */
 
 struct ccb {
     /* Lines 0 and 1: owner-written, hot. */
@@ -50,7 +50,7 @@ struct ccb {
     struct xcall *xcall_head;                /* the cross-call mailbox (concurrency/xcall.c) */
 
     /* Line 3: the stealable run queue (queue index cpu), under rq_lock.
-     * runqueue.lean */
+     * runqueue2.lean */
     _Alignas(CACHE_LINE) struct corelock rq_lock;
     struct thread *rq_head[NPRIO];
     struct thread *rq_tail[NPRIO];
@@ -69,7 +69,7 @@ struct ccb {
 };
 
 #define MAX_CPUS 8
-#define NQUEUES (2 * MAX_CPUS)             /* NQUEUES in runqueue.lean */
+#define NQUEUES (2 * MAX_CPUS)             /* NQUEUES in runqueue2.lean */
 #define PINNED_QUEUE(cpu) (MAX_CPUS + (cpu))
 extern struct ccb ccb[MAX_CPUS];
 

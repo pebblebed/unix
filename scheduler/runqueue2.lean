@@ -9,15 +9,17 @@ import concurrency.corelock
 
 The run queue with doubly linked lists, and the requeue (PLAN.md,
 "Lending", (d): a RUNNABLE thread whose effective priority changed is
-requeued under its run queue's lock). The second family, beside
-scheduler/runqueue.lean, which stays the source of runqueue.c until
-the modules built on it have moved here (PLAN.md, "In flight": expand,
-port, contract).
+requeued under its run queue's lock). The source of runqueue.c
+(scheduler/runqueue_gen.lean). It is the second family: the first,
+runqueue.lean with singly linked FIFOs, stood beside it until the
+modules built on it had moved here, and is deleted (PLAN.md, "In
+flight": expand, port, contract; git has it). Where a module of this
+family says "the first X.lean", it means that family's.
 
-Why a second structure. runqueue.lean's FIFOs are singly linked, so a
-thread can leave one only at its head. A requeue takes a named thread
-from wherever it stands in its level. Walking the level to find its
-predecessor would make the lock section's bound grow with the number
+Why a second structure. The first family's FIFOs were singly linked, so
+a thread could leave one only at its head. A requeue takes a named
+thread from wherever it stands in its level. Walking the level to find
+its predecessor would make the lock section's bound grow with the number
 of threads queued, and a core lock's tenure is a constant
 (concurrency/INVARIANTS.md, "Spinning is bounded"). So each thread
 carries its predecessor too, and removal is a fixed number of stores.
@@ -31,12 +33,12 @@ its level. All five are written only inside the queue's lock section.
     runqueue_insert(q, t, p)  append t to level p of q; links, then
                               the tail, then qlv and qof
     runqueue_take(q)          pop the head of the lowest non-empty
-                              level, or 0, as runqueue.lean's; the
+                              level, or 0, as the first family's; the
                               new head's qprev and the thread's qof
                               are cleared
     runqueue_remove(q, t)     unlink t from its level of q, wherever
                               it stands; clear qof
-    sched_enqueue, sched_pick as runqueue.lean's, on these bodies
+    sched_enqueue, sched_pick as the first family's, on these bodies
     sched_requeue(t, p)       read qof[t] with no lock; if t is on no
                               list, return 0. Take that queue's lock
                               and read qof[t] again: if t has left
@@ -51,23 +53,28 @@ on its way (its next enqueue reads its effective priority afresh), or
 it changed queues between the two reads; the caller retries a bounded
 number of times or leaves it to the next call (PLAN.md, "Lending",
 (d)). The first read of `qof` is the one read of a list word outside
-its lock, and it decides only which lock to take.
+its lock, and it decides only which lock to take. The caller holds no
+run queue lock, and at most two sleep queue locks, in ascending index
+(the lending walk's: the hop's chain lock and the next; rq is
+innermost, concurrency/INVARIANTS.md, "Rank order"). That is relied
+on, of the caller, and not checked here.
 
 ## What is here
 
 This module is the program: the bodies, the test and its listing
 (`prog_eq`). scheduler/runqueue2_sim.py runs the listing on random
-interleavings and checks the invariant the proof will state: lists
+interleavings and checks the invariant the proof states: lists
 duplicate-free and disjoint, each `qprev` the mirror of `qnext`, the
 tail the last element, `qof` and `qlv` naming the list a thread is
-on, a requeue's return telling the truth. The invariant's step
-theorem, the theorems of runqueue.lean under their names, the
-section bound and the requeue's own theorem are owed, in modules
-beside this one (PLAN.md).
+on, a requeue's return telling the truth. The invariant is
+runqueue2_inv.lean's, its step theorem runqueue2_loc, _lock, _w, _st
+and _qs.lean's; the theorems under the first family's names and the
+requeue's own are runqueue2_thm.lean's, the section bound
+runqueue2_bound.lean's, x86-TSO runqueue2_h and _tso.lean's.
 
 The test: every CPU forever arrives a thread (wins the wake CAS and
 enqueues it), or picks from some queue, runs the thread and yields or
-blocks it, as in runqueue.lean; or requeues some thread at some
+blocks it, as in the first family; or requeues some thread at some
 level.
 -/
 
@@ -85,7 +92,7 @@ def WAKING   : Nat := 3
 
 /-- Threads are 1..NTHREADS; 0 means "no thread". -/
 def NTHREADS : Nat := 64
-/-- Queues are 0..NQUEUES-1 (scheduler/runqueue.lean). -/
+/-- Queues are 0..NQUEUES-1 (scheduler/ccb.h). -/
 def NQUEUES : Nat := 16
 /-- Priority levels; lower is higher priority. -/
 def NPRIO : Nat := 4

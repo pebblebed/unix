@@ -9,7 +9,7 @@ the three fetch-adds that take a ticket (pcs 13, 75, 119) and the
 five that serve the next (21, 28, 59, 103, 139). Each keeps the
 invariant of scheduler/runqueue2_inv.lean (`inv_pcN`). The list
 facts do not read the lock words (`QOK.g_congr`), and the lock
-invariant is scheduler/runqueue.lean's, taken and served.
+invariant is the first runqueue.lean's, taken and served.
 -/
 
 set_option warningAsError true

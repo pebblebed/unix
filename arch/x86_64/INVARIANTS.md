@@ -13,7 +13,7 @@ chosen it is recorded here, with how it was obtained.
                  lock, the spin's exit included, is at most CORE = 49
                  (scheduler/whole_live.lean)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
-  S              unbound; at least SCHED_MAX n = 827 + 882 * n model
+  S              unbound; at least SCHED_MAX n = 899 + 954 * n model
                  steps on n CPUs, the lock waits and the drain of
                  twelve threads inside it, counted in steps of the
                  CPUs waited on (scheduler/whole_live.lean,
@@ -27,7 +27,7 @@ chosen it is recorded here, with how it was obtained.
   TS             50 ms: the timeslice, SLICE_TICKS = 5 periods T
                  (scheduler/sched.h; scheduler/INVARIANTS.md,
                  "Timeslice"); the proofs take it as a parameter
-                 (scheduler/loop_irq.lean, `tick TS`)
+                 (scheduler/loop_irq2.lean, `tick TS`)
   TIMER_SLOP     unbound (no one-shot source yet)
   COUNTER_SKEW   unbound
   COPY_STEPS     8 (hal/uaccess.lean): a raw copy of n bytes ends
@@ -75,7 +75,7 @@ buffer, in order, behind them. No further fact about the processor is
 assumed for this: it is the first sentence above applied to ctx.S's
 text. model/Switch.lean is the model with the save as a buffer entry
 (model/TSO.lean's switch writes the context table at once), and
-scheduler/loop_tso.lean proves of the scheduler loop on it that no CPU
+scheduler/loop_tso2.lean proves of the scheduler loop on it that no CPU
 resumes a thread whose save is still in another CPU's buffer
 (`resume_saved`) and that a thread is visible as BLOCKED only once its
 save is in memory (`blocked_saved`). ctx_stack_init's stores to a fresh
@@ -797,7 +797,7 @@ establishes is taken as an axiom by everything that runs after it.
     and neither writes a word of the cache; so thread_alloc returns a
     zeroed record (every
     word 0 but ts, stack and tid: BLOCKED, on no queue, list or chain,
-    the initial state of thread.lean, wakelist.lean, runqueue.lean
+    the initial state of thread.lean, wakelist.lean, runqueue2.lean
     and turnstile.lean) that no other CPU can name until its creator
     publishes it; thread_may_block is true only of a thread that is
     not idle with preemption and interrupts on; thread_cache_empty

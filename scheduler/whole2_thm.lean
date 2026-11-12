@@ -4,7 +4,7 @@ import scheduler.whole2_r
 /-!
 # scheduler/whole2_thm.lean
 
-scheduler/whole_thm.lean over the second family's program:
+the first whole_thm.lean over the second family's program:
 scheduler/loop.lean's theorems, of the program that has the doubly
 linked run queue and the wake list in the loop's calls (`prog`,
 scheduler/whole2.lean), and what the queue's and the list's words say

@@ -10,7 +10,7 @@ import scheduler.runqueue2_qs
 
 The invariant of scheduler/runqueue2_inv.lean holds of every state
 scheduler/runqueue2.lean's program reaches, and what follows from it
-under scheduler/runqueue.lean's names: the lists are duplicate-free
+under the first runqueue.lean's names: the lists are duplicate-free
 and disjoint (`queues_separate`), RUNNABLE is on a list, popped or
 being moved (`runnable_iff`), an active thread has one owner
 (`active_owned`, `owned_off_fifo`, `blocked_nowhere`), the pop takes
@@ -358,7 +358,7 @@ theorem Inv.requeue_moves {s : Sys n} (hi : Inv s) : Requeued s := by
 Each theorem above is stated of a state that satisfies the invariant,
 so that it can be read of the states another program reaches too
 (scheduler/runqueue2_tso.lean); these are the same of this
-program's, under scheduler/runqueue.lean's names. -/
+program's, under the first runqueue.lean's names. -/
 
 theorem queues_separate {s : Sys n} (h : Reach prog (init n) s) : Separate s :=
   (inv_reach h).queues_separate

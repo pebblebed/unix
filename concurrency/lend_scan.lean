@@ -102,12 +102,12 @@ theorem words_step (s : Sys n) (k : Fin n) (v : Nat) :
     (∀ i, s.g "lent" i ≤ (step prog s k v).g "lent" i) ∧
     ((∀ i, (step prog s k v).g "back" i = s.g "back" i) ∨
      (∀ i, (step prog s k v).g "lent" i = s.g "lent" i)) := by
-  by_cases h55 : 55 ≤ (s.cpu k).pc
+  by_cases h55 : 69 ≤ (s.cpu k).pc
   · have hnone : prog[(s.cpu k).pc]? = none := by
       apply List.getElem?_eq_none; rw [prog_length]; omega
     have e : step prog s k v = s := by simp only [step, hnone]
     rw [e]; exact ⟨fun _ => Nat.le_refl _, fun _ => Nat.le_refl _, Or.inl fun _ => rfl⟩
-  pc_cases (s.cpu k).pc : 55 with hp
+  pc_cases (s.cpu k).pc : 69 with hp
   all_goals first | omega | wd_k hp
 
 theorem words_run (σ : Trace n) : ∀ s : Sys n,
@@ -341,7 +341,7 @@ theorem J.own {s0 : Sys n} {t b : Nat} {σ : Trace n} (hr0 : Reach prog (init n)
     constructor
     case res => intro _; exact h1
     all_goals j_auto
-  · exact absurd hp (hI.cpu k).dead.2.2   -- 49
+  · exact absurd hp (hI.cpu k).dead.2.2.1   -- 49
   · step_simp hp prog_eq   -- 50: q := q + 1
     have hq := hqB (by omega)
     have hp' := hpas (by omega)

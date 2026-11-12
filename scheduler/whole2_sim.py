@@ -5,9 +5,10 @@
 # the second family's program: the program is read from whole2.lean's
 # progL literal and run by model/Sem.lean's semantics, transliterated,
 # contexts and switches included. Checked after every step:
-#   - what whole_sim.py checks of whole.lean's program and
-#     scheduler/whole_j.lean, whole_w.lean and whole_r.lean prove of
-#     it: the FIFOs and wake lists as chains, the one account of who
+#   - what scheduler/whole2_j.lean, whole2_w.lean and whole2_r.lean
+#     prove of it (and the first family's whole_sim.py checked of
+#     the first program): the FIFOs and wake lists as chains, the
+#     one account of who
 #     has a worker by its state word, and the simulation's relation
 #     with scheduler/loop.lean's program run in lockstep (the abstract
 #     pc of a pc is whole_sim.py's of the pc it came from, by
@@ -197,7 +198,7 @@ def chain(g, word, start, bound=40):
 def check(s, n):
     g = s['g']; cpus = s['cpu']
     st = lambda t: gget(g, ('state', t))
-    # runqueue.lean, queues_separate: the FIFOs are chains, duplicate-free, disjoint.
+    # runqueue2_thm.lean, queues_separate: the FIFOs are chains, duplicate-free, disjoint.
     where = {}
     for i in range(NQUEUES * NPRIO):
         q, _ = chain(g, 'qnext', gget(g, ('qhead', i)))
@@ -243,7 +244,7 @@ def check(s, n):
     for t in range(1, NCPU + 1):
         if t in where:
             raise Bad(f'idle_honest: idle {t} on FIFO {where[t]}')
-    # runqueue.lean, runnable_iff (one direction each): a thread on a FIFO is
+    # runqueue2_thm.lean, runnable_iff (one direction each): a thread on a FIFO is
     # RUNNABLE unless a CPU is inserting it; a RUNNABLE worker is on a FIFO or
     # was just popped.
     for t, i in where.items():
@@ -560,9 +561,9 @@ SECTION = [0]
 # Liveness (PLAN.md, 7e): a CPU's trip through schedule, from the
 # drain's exchange to the return, is bounded in the steps of whoever
 # it is waiting on. `mu` is the ranking function
-# scheduler/whole_live.lean proves about of whole.lean's program,
-# redone for this one (the lock sections are four steps longer, so
-# CORE is 53 where it was 49): no step of any CPU raises it, and every
+# scheduler/whole2_live.lean proves about (the lock sections are
+# four steps longer than the first family's, so CORE is 53 where it
+# was 49): no step of any CPU raises it, and every
 # step of the awaited CPU lowers it. Awaited is the CPU
 # itself, or the holder of the ticket being served while it spins for
 # a lock, or the pusher about to write the link it reads as PENDING.

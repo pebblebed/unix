@@ -6,7 +6,7 @@ import model.Count
 /-!
 # scheduler/whole2_live.lean
 
-scheduler/whole_live.lean over the second family's program: liveness
+the first whole_live.lean over the second family's program: liveness
 of the scheduler loop with the doubly linked run queue and the wake
 list (`prog`, scheduler/whole2.lean), as bounds; "eventually" is not
 one (INVARIANTS.md). scheduler/whole2_thm.lean says where a thread is;
@@ -63,7 +63,7 @@ What is not here. That a CPU reaches its drain: in the test a CPU may
 go on arriving threads for ever, as a thread may run for ever; what
 brings it to `schedule` is the tick and the reschedule interrupt (T,
 IPI_MAX; arch/x86_64/INVARIANTS.md), which this model does not have.
-Nor which thread the pick returns (scheduler/runqueue.lean,
+Nor which thread the pick returns (scheduler/runqueue2_thm.lean,
 `take_is_best`). The bounds are counts of this program's instructions
 on a sequentially consistent machine of at most NCPU CPUs.
 
@@ -2039,7 +2039,7 @@ theorem Aw_self (d k : Fin n)
   rw [ite_eq_right_of_eq_false _ _ (eq_false c1), ite_eq_right_of_eq_false _ _ (eq_false c2)]
 
 /-- Whatever `d` is doing: nothing below reads the goal, so this is of
-every goal whose awaited CPU is `Aw d`'s (scheduler/loop_irq.lean's is
+every goal whose awaited CPU is `Aw d`'s (scheduler/loop_irq2.lean's is
 "`d` is at its drain"). -/
 theorem waits_of (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n) (P : Sys n → Prop) :
     Waits prog (init n) P (Aw d) where

@@ -5,7 +5,7 @@ import scheduler.runqueue2_thm
 # scheduler/runqueue2_bound.lean
 
 The section bound of scheduler/runqueue2.lean's program, as
-scheduler/runqueue.lean's: a ranking function over the pcs of a lock
+the first runqueue.lean's: a ranking function over the pcs of a lock
 section that every step inside the section decreases, so a CPU takes
 at most `SECTION_MAX` of its own steps between its ticket being
 served and its release (`section_bounded`). The scan is the only

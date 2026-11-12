@@ -417,10 +417,19 @@ _thm, _live, loop_tso.lean, loop_irq.lean, loop_ipi.lean,
 root_live.lean, root_fair.lean, whole_sim.py, loop_irq_sim.py),
 whole2.lean keeping the six definitions it took from whole.lean in
 scheduler/whole_defs.lean and the old-to-new table as a record. The
-"2" names stay for now. Still naming the first family: scheduler/
-INVARIANTS.md's citations and constants (CORE is 53 and SECTION_MAX
-30 + 10 * NPRIO now), and the prose of some modules' docstrings and
-of this file's history. OWED of phase 1:
+"2" names stay for now. The INVARIANTS.md files cite the second
+family and its constants (CORE 53, SECTION_MAX 30 + 10 * NPRIO,
+WORK n = 47 + 53 * n, DRAIN_MAX n = 482 + 636 * n, SCHED_MAX n =
+899 + 954 * n), and a module of the second family that names "the
+first X.lean" means the deleted one. Still naming the first family
+as if it stood: a comment each in model/Chain.lean,
+concurrency/corelock.lean, threads/thread.lean, thread_life.lean,
+scheduler/wakelist.lean, wakelist_tso.lean, fifo.lean,
+loop_bound.lean, loop.lean, vm/kva_region_step.lean and
+time/callout.lean, left because an edit to any rebuilds most of the
+tree for a word (loop.lean is not this row's to edit); each goes
+with that module's next edit. This file's history keeps the old
+names. OWED of phase 1:
 "after 0 nothing was written" as a theorem; and the
 whole2 family; and two things for the composition with the loop:
 the store lemmas restated over a store and a witness with the
@@ -785,6 +794,26 @@ walk what its test does: the woken thread's `on` word is cleared
 before it runs on (turnstile2_inv.lean's WakeCleared and AwakeOff
 discharge that at composition), and a thread is enrolled only under
 its lock's chain (OnUnderChain, MoveEnrolled).
+The release gives back with lend_return(ts, self), not
+lend_waive(ts) (2026-11-12, row B1b: concurrency/lend.lean, lend.c,
+lend.h; pcs 54 to 68 of the record's test, the count ahead of the
+words at pc 65, under the same invariant and x86-TSO form). The
+releaser cleared the owner word before it took the chain lock, so
+by then a barger may own the lock and a blocker have made the
+turnstile lend to it; lend_waive would end that loan with its
+sleepers asleep (concurrency/lend_return_sim.py; --waive shows it).
+lend_waive stays for the walk, which waives a stale loan before it
+inherits. Nothing calls either yet. PROVISIONAL, the owner's to
+decide (the decision list): with a release that wakes one, the
+sleepers left behind lent to the releaser and not to the lock's next
+owner, so the working assumption is that the releaser lends the
+turnstile's best waiting level to the thread it wakes, and every
+lender lends the turnstile's best level and not its own; "Priority
+is lent" would then read: while a lock has sleepers its turnstile
+lends its best waiting level to the owner or to the thread woken to
+take it, except from a barger's taking to that woken thread's walk.
+adaptive.lean is not edited for it before turnstile2's step theorem
+is in and the owner has answered.
 The invariant is stated (2026-11-12, row B2, the second checkpoint):
 concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its
@@ -953,8 +982,9 @@ the second, and the contract (phase 3) can take the first family's
 away without losing a theorem of this row. Owed on this family: the
 tighter constant for the root guarantee's second SCHED_MAX and the
 online clause's bite as a theorem (both held for this family since
-7e; "Proof backlog"), and at the contract, moving scheduler/
-INVARIANTS.md's citations from the first family's modules to these.
+7e; "Proof backlog"). (At the contract, 2026-11-12, scheduler/
+INVARIANTS.md's citations moved from the first family's modules to
+these.)
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.

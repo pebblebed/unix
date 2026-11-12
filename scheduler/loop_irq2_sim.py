@@ -2,8 +2,8 @@
 # What brings a CPU to schedule, on executions of the second family's
 # program (scheduler/loop_irq2.lean, scheduler/root_live2.lean;
 # HACKING.md, recipe 11: check a ranking on executions before proving
-# it). scheduler/loop_irq_sim.py at scheduler/whole2.lean's pcs, the
-# program run by scheduler/whole2_sim.py; an arrival's enqueue is four
+# it). The first family's loop_irq_sim.py at scheduler/whole2.lean's
+# pcs, the program run by scheduler/whole2_sim.py; an arrival's enqueue is four
 # steps longer, so WORK is 47 + n * CORE where it was 43 + n * CORE.
 #
 # The tick is a discipline on the schedules: each CPU has a clock, the

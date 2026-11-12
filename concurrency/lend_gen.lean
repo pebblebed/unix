@@ -49,6 +49,9 @@ def inheritFn : Fn :=
     retVal := some (.var "ok") }
 def waiveFn : Fn :=
   { name := "lend_waive", params := "struct turnstile *ts", paramNames := ["ts"], body := waive }
+def returnFn : Fn :=
+  { name := "lend_return", params := "struct turnstile *ts, struct thread *t",
+    paramNames := ["ts", "t"], body := giveBack }
 def scanFn : Fn :=
   { name := "lend_epri", params := "struct thread *t, uint64_t b", paramNames := ["t", "b"],
     body := scan, retType := "uint64_t", retVal := some (.var "r") }
@@ -69,4 +72,5 @@ end Concurrency.Lend
 
 def main : IO Unit :=
   IO.print (Model.emit Concurrency.Lend.ctx Concurrency.Lend.header
-    [Concurrency.Lend.inheritFn, Concurrency.Lend.waiveFn, Concurrency.Lend.scanFn])
+    [Concurrency.Lend.inheritFn, Concurrency.Lend.waiveFn, Concurrency.Lend.returnFn,
+     Concurrency.Lend.scanFn])

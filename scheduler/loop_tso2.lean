@@ -5,7 +5,7 @@ import model.Switch
 /-!
 # scheduler/loop_tso2.lean
 
-scheduler/loop_tso.lean over the second family
+the first loop_tso.lean over the second family
 (scheduler/whole2.lean: the loop with the doubly linked level lists of
 scheduler/runqueue2.lean in its calls): the loop's theorems under
 x86-TSO with a switch's save in the store buffer (model/Switch.lean).

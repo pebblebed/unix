@@ -10,6 +10,7 @@
 
 uint64_t lend_inherit(struct turnstile *ts, struct thread *t, uint64_t p);
 void lend_waive(struct turnstile *ts);
+void lend_return(struct turnstile *ts, struct thread *t);
 uint64_t lend_epri(struct thread *t, uint64_t b);
 
 uint64_t lend_inherit(struct turnstile *ts, struct thread *t, uint64_t p)
@@ -52,6 +53,20 @@ void lend_waive(struct turnstile *ts)
     (void)__atomic_exchange_n(&ts->inheritor, THREAD_NONE, __ATOMIC_ACQ_REL);
     (void)__atomic_fetch_add(&i->back[e], 1, __ATOMIC_ACQ_REL);
     t = i;
+    lend_changed(t);
+}
+
+void lend_return(struct turnstile *ts, struct thread *t)
+{
+    struct thread *i;
+    uint64_t e;
+    i = __atomic_load_n(&ts->inheritor, __ATOMIC_ACQUIRE);
+    if (i != t) {
+        return;
+    }
+    e = __atomic_load_n(&ts->epri, __ATOMIC_ACQUIRE);
+    (void)__atomic_exchange_n(&ts->inheritor, THREAD_NONE, __ATOMIC_ACQ_REL);
+    (void)__atomic_fetch_add(&t->back[e], 1, __ATOMIC_ACQ_REL);
     lend_changed(t);
 }
 

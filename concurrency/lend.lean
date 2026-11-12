@@ -40,6 +40,13 @@ a higher priority.
                              caller waives first.
     lend_waive(ts)           `ts` stops lending: clear the inheritor,
                              then give its level back.
+    lend_return(ts, t)       `t` gives back what `ts` lends it: as
+                             `lend_waive` if the inheritor is `t`,
+                             nothing otherwise. The releaser's: it
+                             cleared the owner word before it took
+                             the chain lock, and by then `ts` may
+                             lend to the lock's next owner
+                             (concurrency/lend_return_sim.py).
 
 `lend_changed` is the place of Solaris's `thread_change_epri`: a
 primitive called after a thread's counts moved. The model gives it
@@ -54,7 +61,7 @@ state x86-TSO reaches, the program being free of plain stores
     lent_counts    lent[t][p] is back[t][p] plus what the turnstiles
                    add (`H`): one for each whose words say it lends
                    `p` to `t`, one for each whose count is ahead of
-                   its words (pcs 15, 16, 21, 22 and 33)
+                   its words (pcs 15, 16, 21, 22, 33 and 65)
     lent_covers    so a turnstile whose words say it lends is counted,
                    at every instant: never less than is lent
     lent_attained  and a count that stands has a turnstile behind it
@@ -70,7 +77,7 @@ the counts move, so it is not a snapshot: concurrency/lend_scan.lean
 proves what it is instead (never better than the base or a level
 lent at some instant of the scan, never worse than a level lent
 throughout), and why `back` is read before `lent`. The test runs it
-beside the two procedures, on any thread and any base up to NPRIO;
+beside the three procedures, on any thread and any base up to NPRIO;
 it writes nothing, so the invariant's step theorem takes its
 instructions as it takes any that only move a CPU. What its caller
 does with the result, under a lock these theorems do not know, is
@@ -82,8 +89,8 @@ PLAN.md's "Lending", (d).
 its locals (`CpuOK`); a turnstile that lends, lends a level below
 NPRIO and is some CPU's; and the count equation, a sum over the CPUs
 (model/Count.lean). A step moves one CPU's share and at most one
-count (`Inv.step'`, `cpuSum_step`): forty-seven instructions write
-no memory, eight write, and each of the eight is the same three
+count (`Inv.step'`, `cpuSum_step`): fifty-nine instructions write
+no memory, ten write, and each of the ten is the same three
 lines but for the pair it moves.
 
 ## Assumptions
@@ -156,6 +163,21 @@ def waive : Stmt := .block (seqs [
   .assign "t" (.var "i"),
   .prim "lend_changed"])
 
+/-- `lend_return(ts, t)`: `t` gives back what `ts` lends it: as
+`lend_waive`, if the inheritor is `t`, and nothing otherwise. Chain
+lock of `ts` held. For a releaser, which cleared the owner word
+before it took the chain lock: by now another thread may own the
+lock and the turnstile lend to it, and that loan is not the
+releaser's to stop (concurrency/lend_return_sim.py runs the
+schedule). -/
+def giveBack : Stmt := .block (seqs [
+  .load "i" (inhOf (.var "ts")),
+  .ite (.ne (.var "i") (.var "t")) .ret .skip,
+  .load "e" (tepriOf (.var "ts")),
+  .xchg "_" (inhOf (.var "ts")) cNONE,
+  .fetchAdd "_" (backAt (.var "t") (.var "e")) (.lit 1),
+  .prim "lend_changed"])
+
 /-- `r = lend_epri(t, b)`: the effective priority of thread `t` whose
 base is `b`: the first level below `b` at which `t`'s two counts
 differ, or `b`. No lock is held and the counts move under it; `back`
@@ -187,16 +209,21 @@ def test : Stmt :=
       (seqs [.choose "t" (.lit NT1),
              .choose "b" (.lit (NPRIO + 1)),
              .ite (.eq (.var "t") cNONE) .skip scan])
+      .skip,
+    .choose "rt" (.lit 2),
+    .ite (.eq (.var "rt") (.lit 1))
+      (seqs [.choose "t" (.lit NT1),
+             .ite (.eq (.var "t") cNONE) .skip giveBack])
       .skip])
 
 def prog : List Instr := compile test 0
 
-theorem prog_length : prog.length = 55 := by decide
+theorem prog_length : prog.length = 69 := by decide
 
 set_option maxRecDepth 8000 in
 theorem prog_eq : prog =
     [
-      .br .tt 55,   -- 0
+      .br .tt 69,   -- 0
       .assign "ts" (.add .cpu (.lit 1)),   -- 1
       .choose "op" (.lit 2),   -- 2
       .br (.eq (.var "op") (.lit 0)) 27,   -- 3
@@ -250,7 +277,21 @@ theorem prog_eq : prog =
       .jmp 43,   -- 51
       .assign "r" (.var "b"),   -- 52
       .jmp 54,   -- 53
-      .jmp 0   -- 54
+      .choose "rt" (.lit 2),   -- 54
+      .br (.eq (.var "rt") (.lit 1)) 68,   -- 55
+      .choose "t" (.lit 5),   -- 56
+      .br (.eq (.var "t") (.sym "THREAD_NONE" 0)) 59,   -- 57
+      .jmp 67,   -- 58
+      .load "i" (Ref.at "inh" (.var "ts")),   -- 59
+      .br (.ne (.var "i") (.var "t")) 63,   -- 60
+      .jmp 67,   -- 61
+      .jmp 63,   -- 62
+      .load "e" (Ref.at "tepri" (.var "ts")),   -- 63
+      .xchg "_" (Ref.at "inh" (.var "ts")) (.sym "THREAD_NONE" 0),   -- 64
+      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "e"))) (.lit 1),   -- 65
+      .prim "lend_changed",   -- 66
+      .jmp 68,   -- 67
+      .jmp 0   -- 68
     ] := by
   decide
 
@@ -267,12 +308,13 @@ def H (g : Store) (t p : Nat) (c : Cpu) : Nat :=
   (if t = g "inh" (c.id + 1) ∧ p = g "tepri" (c.id + 1) then 1 else 0) +
   (if ((c.pc = 15 ∨ c.pc = 16 ∨ c.pc = 21) ∧ t = c.l "t" ∧ p = c.l "p") ∨
       (c.pc = 22 ∧ t = c.l "t" ∧ p = c.l "e") ∨
-      (c.pc = 33 ∧ t = c.l "i" ∧ p = c.l "e") then 1 else 0)
+      (c.pc = 33 ∧ t = c.l "i" ∧ p = c.l "e") ∨
+      (c.pc = 65 ∧ t = c.l "t" ∧ p = c.l "e") then 1 else 0)
 
 /-- The per-CPU clauses. The CPU's turnstile is `c.id + 1`. -/
 structure CpuOK (g : Store) (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 54
-  dead : c.pc ≠ 12 ∧ c.pc ≠ 30 ∧ c.pc ≠ 49
+  pcMax : c.pc ≤ 68
+  dead : c.pc ≠ 12 ∧ c.pc ≠ 30 ∧ c.pc ≠ 49 ∧ c.pc ≠ 62
   tsId : 2 ≤ c.pc → c.l "ts" = c.id + 1
   pB : (6 ≤ c.pc ∧ c.pc ≤ 25) → c.l "p" < NPRIO
   tNe : (8 ≤ c.pc ∧ c.pc ≤ 25) → c.l "t" ≠ 0
@@ -292,6 +334,13 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   NPRIO. -/
   sT : (42 ≤ c.pc ∧ c.pc ≤ 52) → c.l "t" ≠ 0
   sB : (40 ≤ c.pc ∧ c.pc ≤ 52) → c.l "b" ≤ NPRIO
+  /-- The return's thread, and what it has read under the chain lock:
+  the inheritor is the thread, then nobody with the count owed. -/
+  rT : (59 ≤ c.pc ∧ c.pc ≤ 66) → c.l "t" ≠ 0
+  rI : c.pc = 60 → c.l "i" = g "inh" (c.id + 1)
+  rInh : (63 ≤ c.pc ∧ c.pc ≤ 64) → g "inh" (c.id + 1) = c.l "t"
+  rE : c.pc = 64 → c.l "e" = g "tepri" (c.id + 1)
+  r65 : c.pc = 65 → g "inh" (c.id + 1) = 0 ∧ c.l "e" < NPRIO
 
 structure Inv {n : Nat} (s : Sys n) : Prop where
   ids   : ∀ c, (s.cpu c).id = c.val
@@ -371,6 +420,11 @@ theorem CpuOK.congr {g g' : Store} {c : Cpu} (h : CpuOK g c)
   w33 := fun x => by rw [hi]; exact h.w33 x
   sT := h.sT
   sB := h.sB
+  rT := h.rT
+  rI := fun x => by rw [hi]; exact h.rI x
+  rInh := fun x => by rw [hi]; exact h.rInh x
+  rE := fun x => by rw [ht]; exact h.rE x
+  r65 := fun x => by rw [hi]; exact h.r65 x
 
 /-- A step of CPU `k`: it writes no word of another CPU's turnstile,
 its own clauses hold after, and each count moves as its own share
@@ -439,6 +493,11 @@ macro "cpu_close " hp:ident : tactic => `(tactic| (
       | (have hf := hk.w33; simp [$hp:ident] at hf; simpa [upd_apply, $hp:ident] using hf)
       | (have hf := hk.sT; simp [$hp:ident] at hf; simpa [upd_apply, $hp:ident] using hf)
       | (have hf := hk.sB; simp [$hp:ident] at hf; simpa [upd_apply, $hp:ident] using hf)
+      | (have hf := hk.rT; simp [$hp:ident] at hf; simpa [upd_apply, $hp:ident] using hf)
+      | (have hf := hk.rI; simp [$hp:ident] at hf; simpa [upd_apply, $hp:ident] using hf)
+      | (have hf := hk.rInh; simp [$hp:ident] at hf; simpa [upd_apply, $hp:ident] using hf)
+      | (have hf := hk.rE; simp [$hp:ident] at hf; simpa [upd_apply, $hp:ident] using hf)
+      | (have hf := hk.r65; simp [$hp:ident] at hf; simpa [upd_apply, $hp:ident] using hf)
       | skip)))
 
 set_option hygiene false in
@@ -467,7 +526,7 @@ set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 theorem inv_step (h : Inv s) (k : Fin n) (v : Nat) : Inv (step prog s k v) := by
   have hpm := (h.cpu k).pcMax
-  pc_cases (s.cpu k).pc : 55 with hp
+  pc_cases (s.cpu k).pc : 69 with hp
   · lb_k hp   -- 0
     · lc_fin hp
     · simp at hc
@@ -658,12 +717,65 @@ theorem inv_step (h : Inv s) (k : Fin n) (v : Nat) : Inv (step prog s k v) := by
     · lc_fin hp
   · lc_k hp   -- 47
   · lc_k hp   -- 48
-  · exact absurd hp (h.cpu k).dead.2.2   -- 49
+  · exact absurd hp (h.cpu k).dead.2.2.1   -- 49
   · lc_k hp   -- 50
   · lc_k hp   -- 51
   · lc_k hp   -- 52
   · lc_k hp   -- 53
   · lc_k hp   -- 54
+  · lb_k hp   -- 55
+    · lc_fin hp
+    · lc_fin hp
+  · lc_k hp   -- 56
+  · lb_k hp   -- 57
+    · lc_fin hp
+    · lc_fin hp
+  · lc_k hp   -- 58
+  · lc_k hp   -- 59
+    intro _
+    simp [upd_apply, hk.tsId (by omega)]
+  · lb_k hp   -- 60
+    · lc_fin hp
+    · lc_fin hp
+      intro _
+      have a := hk.rI hp
+      simp [upd_apply] at hc ⊢; omega
+  · lc_k hp   -- 61
+  · exact absurd hp (h.cpu k).dead.2.2.2   -- 62
+  · lc_k hp   -- 63
+    intro _
+    simp [upd_apply, hk.tsId (by omega)]
+  · have hk := h.cpu k   -- 64
+    have hts := hk.tsId (by omega)
+    have hwi := hk.rInh (by omega)
+    have ht0 := hk.rT (by omega)
+    have he := hk.rE hp
+    have hel : (s.cpu k).l "e" < NPRIO := by
+      rw [he]; exact h.lvl _ (by rw [hwi]; exact ht0)
+    step_simp hp prog_eq
+    refine h.step' k _ _ rfl (fun u hu => by simp [Store.set_def, hts, hu]) ?_
+      (fun hne => absurd (by simp [Store.set_def, hts]) hne) ?_
+    · cpu_close hp
+    · intro t p ht hpp
+      simp [H, hp, Store.set_def, upd_apply, hts, hwi, ← he, ht]
+  · have hk := h.cpu k   -- 65
+    have hw := hk.r65 hp
+    have ht0 := hk.rT (by omega)
+    step_simp hp prog_eq
+    refine h.step' k _ _ rfl (fun u hu => by simp [Store.set_def]) ?_
+      (by simpa [Store.set_def] using h.lvl _) ?_
+    · cpu_close hp
+    · intro t p ht hpp
+      have hel := hw.2
+      simp only [NPRIO] at hel hpp ⊢
+      by_cases e : t = (s.cpu k).l "t" ∧ p = (s.cpu k).l "e"
+      · obtain ⟨rfl, rfl⟩ := e
+        simp [H, hp, Store.set_def, upd_apply]; omega
+      · have hne : t * 4 + p ≠ (s.cpu k).l "t" * 4 + (s.cpu k).l "e" := by omega
+        simp [H, hp, Store.set_def, upd_apply, hne, e]
+  · lc_k hp   -- 66
+  · lc_k hp   -- 67
+  · lc_k hp   -- 68
   · omega
 
 theorem inv_reach (h : Reach prog (init n) s) : Inv s :=

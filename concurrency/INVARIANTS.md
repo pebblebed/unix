@@ -140,7 +140,13 @@ lend_inherit(ts, t, p) has `ts` lend level p to t: counted, then
 recorded, if it lent to nobody; raised, the new level counted before
 the old is given back, if it lent to t at a lower one; refused if it
 lends to another thread. lend_waive(ts) clears the inheritor and
-then gives the level back. Proved in concurrency/lend.lean, emitted
+then gives the level back. lend_return(ts, t) does that if the
+inheritor is t and nothing otherwise: it is the releaser's, which
+cleared the lock's owner word before it took the chain lock, so that
+by then the lock may have a new owner and the turnstile lend to it;
+lend_waive there would stop the new owner's loan with its sleepers
+still asleep (concurrency/lend_return_sim.py runs the schedule, and
+with --waive shows the failure). Proved in concurrency/lend.lean, emitted
 as lend.c, under SC and (every write being a read-modify-write)
 under x86-TSO: a thread's count at a level is the turnstiles whose
 words say they lend it that level, and those whose count is ahead of
@@ -299,8 +305,9 @@ holder has preemption off; it is released on that CPU, by the same
 thread except for the sleepq lock, which the thread switched to
 releases after the switch. For the core lock this is
 corelock.lean; the run queue inlines that lock's program and re-proves
-exclusion for its per-queue instances (runqueue.lean, lock_exclusive),
-which is how a proved module composes with the lock it takes; the
+exclusion for its per-queue instances (runqueue2_thm.lean,
+lock_exclusive), which is how a proved module composes with the
+lock it takes; the
 adaptive lock does the same for the chain locks (adaptive.lean,
 chain_exclusive) and proves its own exclusion over the owner word
 (mutual_exclusion), under SC and under x86-TSO.
@@ -344,8 +351,8 @@ assertion over a per-thread held-lock stack.
 Core sections are bounded. No core lock is held for more than CORE_MAX
 instructions, proved per critical section by step counting. The first
 instance is the run queue lock: a ranking function over the section's
-pcs that every step decreases (scheduler/runqueue.lean,
-section_bounded), giving SECTION_MAX = 26 + 10 * NPRIO model steps.
+pcs that every step decreases (scheduler/runqueue2_bound.lean,
+section_bounded), giving SECTION_MAX = 30 + 10 * NPRIO model steps.
 The second is the region allocator's lock, whose sections walk a
 list: KVAREGION_MAX = 30 + 7 * KVA_EXTENTS model steps, the run to
 the release that its invariant carries for a CPU inside a section
@@ -431,7 +438,18 @@ reads again under that lock before it acts; so the walk may call it
 with its own stores pending, and under x86-TSO the first read is a
 read of any value (scheduler/runqueue2_h.lean, over
 model/Havoc.lean; runqueue2_tso.lean has the theorems of the
-program's own TSO runs).
+program's own TSO runs). Its caller holds no run queue lock and at
+most two sleep queue locks, in ascending index (scheduler/
+runqueue.h). And the walk's two properties that no theorem of the
+lending modules gives: that it ends, and that the chain locks it
+takes ascend. Both rest on "Rank order" below, through the order of
+the adaptive classes (concurrency/adaptive.h: a thread asleep on a
+lock of one class holds only locks of earlier classes, and a lock's
+chain index follows its class), so a chain of blocked owners climbs
+the classes and has at most one hop for each. In the walk's model
+that is an assumption on the chain it is given; in the kernel it is
+relied on, of every caller of adaptive_acquire, and not checked at
+run time outside a debug build's held-lock stack.
 
 Release wakes one. Releasing a contended adaptive lock clears
 ownership and makes runnable one waiter, which then contends again:

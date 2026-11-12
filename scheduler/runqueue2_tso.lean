@@ -6,7 +6,7 @@ import model.Lag
 # scheduler/runqueue2_tso.lean
 
 The run queue's second family under x86-TSO (PLAN.md, "Memory
-model"), as scheduler/runqueue_tso.lean is the first's. The theorems
+model"), as the first runqueue_tso.lean is the first's. The theorems
 of scheduler/runqueue2_thm.lean are proved under the sequentially
 consistent semantics; this module carries them to every x86-TSO
 state the program reaches, read of `T.view`, the state with every

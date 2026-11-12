@@ -32,6 +32,13 @@ uint64_t lend_inherit(struct turnstile *ts, struct thread *t, uint64_t p);
  * nobody. */
 void lend_waive(struct turnstile *ts);
 
+/* Chain lock of ts held; t a thread. t gives back what ts lends it:
+ * as lend_waive if the inheritor is t, nothing otherwise. For a
+ * releaser, which cleared the lock's owner word before it took the
+ * chain lock: by then another thread may own the lock and ts lend to
+ * it, and that loan is not the releaser's to stop. */
+void lend_return(struct turnstile *ts, struct thread *t);
+
 /* No lock held. The effective priority of t, whose base is b <=
  * NPRIO: the first level below b at which t's two counts differ, or
  * b. The counts move under the scan, so this is not a snapshot: the

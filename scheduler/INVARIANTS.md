@@ -133,7 +133,7 @@ pick. From the CPU's thread's own code the bound is TS + INTR_OFF_MAX
 + CORE_MAX + S; the second S is the pass a CPU may be finishing,
 having picked already, when the count begins. The thread claimed is
 the oldest of the best level of the queue it is taken from. This
-holds regardless of priority. Proved (scheduler/root_live.lean:
+holds regardless of priority. Proved (scheduler/root_live2.lean:
 claim_bounded, claim_from_work, claim_in_pass, claim_fair;
 claimed_running, pick_best) of the scheduler's program on n CPUs (n
 at most NCPU), on the schedules of "The tick brings a CPU to the
@@ -146,7 +146,7 @@ at its last store, queued_runnable), and "claimed" is the pick's
 compare-and-swap done, the thread RUNNING and the CPU's own. Without
 the clause the guarantee fails: an idle CPU that reads an online
 count of 0 makes one round of its pick, the pinned queue's, and never
-looks at its own (scheduler/loop_irq_sim.py, --nc0). Until 2026-11-11
+looks at its own (scheduler/loop_irq2_sim.py, --nc0). Until 2026-11-11
 this read "within T + INTR_OFF_MAX + CORE_MAX + S some CPU is running
 a thread that was runnable": T for TS (Definitions), one S where the
 worst case has two, and no word of which CPU or of the online count.
@@ -161,7 +161,7 @@ the pop of a pick that then claims it, and a thread is added to a
 level at its tail, so the levels are FIFOs in fact. Threads of lower
 priority than some runnable thread may be starved by it; that is by
 design, and is the only form of starvation the scheduler permits.
-Proved (scheduler/root_fair.lean: peers_bounded, peers_fair;
+Proved (scheduler/root_fair2.lean: peers_bounded, peers_fair;
 fifo_step, leaves_by_pop) of the same program on Liveness's
 schedules, in steps of the CPUs waited on: (p + 2) * (LIVE_MAX n TS +
 1), a round of Liveness for each thread ahead, one for the thread
@@ -179,7 +179,7 @@ running at a lent priority counts as its own CPU time for this
 purpose. This is the whole of the fairness guarantee. Statements about
 long-run averages follow from it and are not stated separately. Not
 proved, and not provable of the tick's discipline as it stands
-(scheduler/loop_irq.lean), which bounds a slice from above only: a
+(scheduler/loop_irq2.lean), which bounds a slice from above only: a
 thread that yields before its slice is up, or whose slice a tick
 cuts short, gets less than its share, and as written the guarantee
 is false of such a thread. What is proved of peers is the guarantee
@@ -205,7 +205,7 @@ idle thread never blocks and holds core locks only.
 
 Stealing is atomic. An idle CPU, on waking from its tick, may pop a
 runnable thread from another CPU's run queue and run it, holding that
-queue's lock alone (sched_pick on another queue, runqueue.lean); the
+queue's lock alone (sched_pick on another queue, runqueue2.lean); the
 thread is never on two queues because it is on none while running.
 A runnable thread does not wait on one CPU's run queue while another
 CPU has been idle for longer than BALANCE_MAX. BALANCE_MAX is a
@@ -221,10 +221,10 @@ program in loop.lean (context_running, owner_unique,
 current_running, preempt_one_at_switch) and emitted from it as
 loop.c (schedule, sched_finish). In loop.lean the run queue pick, the
 home enqueue and the wake-list drain are calls whose bodies abstract
-runqueue.lean and wakelist.lean; the two sides are linked by a proved
-simulation (whole_r.lean, `rel_reach`), so the same theorems hold of
+runqueue2.lean and wakelist.lean; the two sides are linked by a proved
+simulation (whole2_r.lean, `rel_reach`), so the same theorems hold of
 the loop with the real pick, enqueue, push and drain in its calls
-(whole_thm.lean). Of that one program: a RUNNABLE worker is on a FIFO
+(whole2_thm.lean). Of that one program: a RUNNABLE worker is on a FIFO
 or popped by a pick about to claim it (`runnable_queued`); a thread on
 a FIFO is RUNNABLE, or its enqueue is between its link and its state
 store (`queued_runnable`); a WAKING worker is held by the CPU that won
@@ -232,8 +232,7 @@ its wake, or is on a wake list or a drainer's chain (`waking_held`); a
 thread on a wake list or a drainer's chain is WAKING
 (`listed_waking`); no thread is on two FIFOs or two lists
 (`queues_separate`, `lists_separate`); the idle thread is on neither
-(`idle_honest`). Under x86-TSO (loop_tso.lean, and loop_tso2.lean
-over the second family's program, on model/Switch.lean:
+(`idle_honest`). Under x86-TSO (loop_tso2.lean, on model/Switch.lean:
 the store buffer stays with the CPU across the switch and the
 switch's save is an entry in it) the same theorems hold of that
 program's state with the buffers drained and the pending saves in the
@@ -274,7 +273,7 @@ it as sleepq.c; and under x86-TSO (sleepq_tso.lean, the same theorems
 of the state with the store buffers drained, and the lists in memory
 well formed with the buffers as they are). The TSO form is of the
 queues' own program, whose block is an exchange and a spin; the
-block across the switch is the loop's (loop_tso.lean, above: the
+block across the switch is the loop's (loop_tso2.lean, above: the
 BLOCKED store is behind the save in the blocker's CPU's buffer, and
 the serve, a read-modify-write in the C, drains both before the lock
 is free). The two programs composed, the queues' wait with the loop's
@@ -311,14 +310,14 @@ that CPU's wake list onto its run queues before selecting, so a waking
 thread is runnable within one scheduler entry of its wake. The drain's
 RUNNABLE store is the home enqueue (sched_enqueue_home: pinned or
 stealable queue of this CPU, under its lock), which is where
-wakelist.lean's proof hands over to runqueue.lean's. And the entry
+wakelist.lean's proof hands over to runqueue2.lean's. And the entry
 comes: a CPU with a thread on its wake list is at its drain's
 exchange within SCHED_MAX n + IPI_MAX + WORK n + 1 steps of the CPUs
 it waits on, IPI_MAX + WORK n + 1 from its thread's own code
-(scheduler/loop_ipi.lean: listed_enter_bounded, wake_enter_bounded,
+(scheduler/loop_ipi2.lean: listed_enter_bounded, wake_enter_bounded,
 wake_work_bounded, wake_enter_fair); the exchange takes the whole
 list, and the drain has every thread of it RUNNABLE on a FIFO within
-DRAIN_MAX n more (whole_live.lean: drain_takes, drain_bounded,
+DRAIN_MAX n more (whole2_live.lean: drain_takes, drain_bounded,
 drained), where Liveness takes over, that pass claiming within
 SCHED_MAX n of the exchange (claim_in_pass). Proved of the same
 program on the schedules of a second discipline, the reschedule
@@ -339,8 +338,9 @@ is the longest the running thread can hold preemption off.
 
 Conservation. The scheduler never duplicates or drops a thread: a
 thread is on at most one run queue, is running on at most one CPU, and
-is never both. Proved in runqueue.lean (queues_separate, runnable_iff,
-active_owned, owned_off_fifo, blocked_nowhere) over sched_enqueue and
+is never both. Proved in runqueue2_thm.lean (queues_separate,
+runnable_iff, active_owned, owned_off_fifo, blocked_nowhere) over
+sched_enqueue and
 sched_pick for any number of CPUs, with threads/thread.lean's state
 word as the spine; the pop is of the oldest thread at the highest
 non-empty level (take_is_best) and its claim never fails
@@ -373,16 +373,16 @@ loads through (`drainer_alone`).
 The scheduler is bounded. A pass through schedule and sched_finish,
 from the wake-list drain to the return, takes a bounded number of
 steps, and so does each part of it that waits on another CPU. Proved
-over the program of the conservation theorems (whole.lean), on n CPUs
-(n at most NCPU, twelve threads, NPRIO = 4), in whole_live.lean. A
+over the program of the conservation theorems (whole2.lean), on n CPUs
+(n at most NCPU, twelve threads, NPRIO = 4), in whole2_live.lean. A
 ticket at a run queue lock is released within (n + 1) * CORE steps of
-being taken (tenure_bounded; CORE = 49). The drain is over within
-DRAIN_MAX n = 434 + 588 * n (drain_bounded), with every thread that
+being taken (tenure_bounded; CORE = 53). The drain is over within
+DRAIN_MAX n = 482 + 636 * n (drain_bounded), with every thread that
 was on the list RUNNABLE and on a FIFO: the exchange takes the whole
 list (drain_takes), a thread leaves the drainer's chain only by the
 store that makes it RUNNABLE, after its insert (drained), and the
 chain is empty outside the drain (chain_out). The whole pass is over
-within SCHED_MAX n = 827 + 882 * n (schedule_bounded): the model's
+within SCHED_MAX n = 899 + 954 * n (schedule_bounded): the model's
 value for S, lock waits included. The steps counted are those of the
 CPU waited on at the time: the CPU itself, or the holder of the
 ticket being served while it spins, or the pusher of a link it reads
@@ -397,7 +397,7 @@ code is at its drain's exchange within TS + WORK n + 1 steps, and a
 CPU anywhere within ENTER_MAX n TS = SCHED_MAX n + TS + WORK n + 1:
 the rest of the pass it is in, the slice, and the stretch the tick
 finds it in, which it finishes. Proved of the same program (n at most
-NCPU) on the schedules the tick allows (scheduler/loop_irq.lean,
+NCPU) on the schedules the tick allows (scheduler/loop_irq2.lean,
 enter_bounded, work_bounded; enter_fair, F times as many steps of all
 CPUs where every CPU steps in every F). The tick is a discipline on
 the schedules, since the program has no interrupt: each CPU has a
@@ -408,7 +408,7 @@ thread's work is made for the drain. The steps counted, and the
 clock's, are those of the CPU waited on at the time, as above. In the
 program a thread's work is the test's arrivals (a thread made
 runnable here, or pushed to another CPU's wake list), a tick ends it
-between two of them, and WORK n = 43 + 49 * n is one arrival with its
+between two of them, and WORK n = 47 + 53 * n is one arrival with its
 run queue's lock and the waits for it: the model's value, outside
 schedule, for the stretch INTR_OFF_MAX and CORE_MAX bound. Without
 the discipline there is no bound: on one CPU a schedule that never

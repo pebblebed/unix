@@ -29,7 +29,7 @@ is owed (PLAN.md) and checked on executions (scheduler/whole2_sim.py).
 `JQ` is the structure the queue code maintains by itself: the FIFOs
 (scheduler/fifo.lean's `QS`), the core lock's tickets, and what each
 CPU's locals say inside an enqueue or a pick. It is not the whole of
-scheduler/runqueue.lean's invariant. That module's test owns its
+the first runqueue.lean's invariant. That module's test owns its
 threads, so its invariant can say a thread being enqueued is on no
 queue; here the thread comes from the scheduler loop, and that it is
 on no queue is the loop's theorem (one owner per thread), not the

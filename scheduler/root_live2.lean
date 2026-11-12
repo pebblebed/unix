@@ -5,7 +5,7 @@ import scheduler.whole2_thm
 /-!
 # scheduler/root_live2.lean
 
-scheduler/root_live.lean over the second family's program
+the first root_live.lean over the second family's program
 (scheduler/whole2.lean, the loop over the doubly linked run queue;
 PLAN.md, "In flight"): its statements and proofs at this program's
 pcs, in `Scheduler.Whole2`.
@@ -44,8 +44,8 @@ of `d`'s queues (`qOf d pin`: its pinned queue or its stealable one).
   steps, within `F * LIVE_MAX n TS` steps of all CPUs.
 * `pick_best`: at its pop the pick holds the head of a FIFO of its
   queue with every better level of that queue empty: the oldest
-  thread of the best level that has one (scheduler/runqueue.lean's
-  `take_is_best`, of this program).
+  thread of the best level that has one (scheduler/runqueue2_thm.lean's
+  `take_is_best`, over this program).
 
 Why `2 * SCHED_MAX`. A CPU that has just claimed one thread, with
 another still on the queue, finishes its pass (the switch, the
