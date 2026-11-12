@@ -3955,7 +3955,21 @@ CPU's walk state its own; want_last not zero. Owed: the walk to the
 parent (vfs_lookup_parent, which nothing calls today); the arrival
 under x86-TSO; the counts and the arrival of one program; vfs.c's
 callers of the walk and vfs_path_in, which are where the text's and
-the walk state's hypotheses are discharged; the sleep queues'
+the walk state's hypotheses are discharged. What is left trusted in
+files/vfs.c and files/calls.c, in the order a wrong line costs
+(F1b's third step, begun as this list, 2026-11-12): first the two
+that write kernel memory at a computed offset, vfs_path_of (a path
+built from the end of a buffer on the stack) and dir_readdir (records
+packed into the caller's chunk), a wrong bound in either being an
+overwrite, both sequential and so model/Seq.lean's kind of proof;
+then mount_covering and mount_rooted_at, which are the walk
+theorem's two choices `cv` and `ra` (emitted, Fair's half for the
+mount table is a theorem and Boot one of the table as vfs_mount
+builds it); then vfs_lookup and vfs_lookup_root, the references
+around the walk and its hypotheses; then the two lseeks' arithmetic;
+then calls.c, the calls that hand a kernel buffer's length to a copy
+first (getcwd, getdents64, readlink), the descriptor calls after.
+files/pipe.c is M2b's; the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);
