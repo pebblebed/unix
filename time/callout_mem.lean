@@ -195,18 +195,20 @@ theorem Inv.store {Q Q' : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
     (harmedOn : ∀ x, g' "armed" x = 1 →
       x ∈ Q' (g' "ccpu" x) ∨ offWin c' x ∨ ∃ j, j ≠ k ∧ offWin (s.cpu j) x)
     (harmed01 : ∀ x, g' "armed" x = 0 ∨ g' "armed" x = 1)
-    (hpop : ∀ x, popped c' x → popped (s.cpu k) x)
+    (hpop : ∀ x, popped c' x →
+      popped (s.cpu k) x ∨ (s.g "armed" x = 1 ∧ ¬ setting c' x ∧ ¬ cancelling c' x))
     (hact : ∀ x, acting c' x ↔ acting (s.cpu k) x)
     (harm0 : ∀ x, s.g "armed" x = 0 → g' "armed" x = 0 ∨ acting (s.cpu k) x)
     (hsetk : ∀ x, setting c' x → c'.pc ≤ 75 → g' "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)
     (hcank : ∀ x, cancelling c' x → cancelDone c' →
       g' "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x) :
     Inv ({ s with g := g', cpu := upd s.cpu k c' } : Sys n) Q' := by
-  have hpop' : ∀ j x, popped (upd s.cpu k c' j) x → popped (s.cpu j) x := by
+  have hpop' : ∀ j x, popped (upd s.cpu k c' j) x →
+      popped (s.cpu j) x ∨ (s.g "armed" x = 1 ∧ ¬ setting c' x ∧ ¬ cancelling c' x) := by
     intro j x hj
     by_cases hjk : j = k
     · subst hjk; simp only [upd_same] at hj; exact hpop x hj
-    · simpa [upd_ne _ _ _ _ hjk] using hj
+    · exact Or.inl (by simpa [upd_ne _ _ _ _ hjk] using hj)
   have hact' : ∀ j x, acting (upd s.cpu k c' j) x ↔ acting (s.cpu j) x := by
     intro j x
     by_cases hjk : j = k
@@ -241,26 +243,39 @@ theorem Inv.store {Q Q' : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
   · show g' "cown" x = 0 ∨ g' "cown" x = 1 ∨ g' "cown" x = 2
     rw [hown]; exact h.cown x
   · have hx' : s.g "cown" x = 0 := by rw [← hown]; exact hx
-    refine ⟨?_, fun j hj => (h.free x hx').2 j (hpop' j x hj)⟩
-    rcases harm0 x (h.free x hx').1 with h1 | h1
-    · exact h1
-    · have := (h.claim x).2 ⟨k, h1⟩; omega
+    refine ⟨?_, fun j hj => ?_⟩
+    · rcases harm0 x (h.free x hx').1 with h1 | h1
+      · exact h1
+      · have := (h.claim x).2 ⟨k, h1⟩; omega
+    · rcases hpop' j x hj with h1 | h1
+      · exact (h.free x hx').2 j h1
+      · have := (h.free x hx').1; omega
   · have hj' : setting (upd s.cpu k c' j) x := hj
     have hp' : (upd s.cpu k c' j).pc ≤ 75 := hp
     by_cases hjk : j = k
     · subst hjk; simp only [upd_same] at hj' hp'
-      exact ⟨(hsetk x hj' hp').1, fun i hi => (hsetk x hj' hp').2 i (hpop' i x hi)⟩
+      refine ⟨(hsetk x hj' hp').1, fun i hi => ?_⟩
+      rcases hpop' i x hi with h1 | h1
+      · exact (hsetk x hj' hp').2 i h1
+      · exact h1.2.1 hj'
     · simp only [upd_ne _ _ _ _ hjk] at hj' hp'
-      exact ⟨harm0' j x hjk (Or.inl hj') (h.setFresh j x hj' hp').1,
-        fun i hi => (h.setFresh j x hj' hp').2 i (hpop' i x hi)⟩
+      refine ⟨harm0' j x hjk (Or.inl hj') (h.setFresh j x hj' hp').1, fun i hi => ?_⟩
+      rcases hpop' i x hi with h1 | h1
+      · exact (h.setFresh j x hj' hp').2 i h1
+      · have := (h.setFresh j x hj' hp').1; omega
   · have hj' : cancelling (upd s.cpu k c' j) x := hj
     have hd' : cancelDone (upd s.cpu k c' j) := hd
     by_cases hjk : j = k
     · subst hjk; simp only [upd_same] at hj' hd'
-      exact ⟨(hcank x hj' hd').1, fun i hi => (hcank x hj' hd').2 i (hpop' i x hi)⟩
+      refine ⟨(hcank x hj' hd').1, fun i hi => ?_⟩
+      rcases hpop' i x hi with h1 | h1
+      · exact (hcank x hj' hd').2 i h1
+      · exact h1.2.2 hj'
     · simp only [upd_ne _ _ _ _ hjk] at hj' hd'
-      exact ⟨harm0' j x hjk (Or.inr hj') (h.cancDone j x hj' hd').1,
-        fun i hi => (h.cancDone j x hj' hd').2 i (hpop' i x hi)⟩
+      refine ⟨harm0' j x hjk (Or.inr hj') (h.cancDone j x hj' hd').1, fun i hi => ?_⟩
+      rcases hpop' i x hi with h1 | h1
+      · exact (h.cancDone j x hj' hd').2 i h1
+      · have := (h.cancDone j x hj' hd').1; omega
 
 /-! ## The lists across a write that leaves them alone -/
 
@@ -407,14 +422,17 @@ theorem Inv.popped_co_ne {Q : Nat → List Nat} (h : Inv s Q) {j k : Fin n} {x :
 
 /-! ## The closers for a store -/
 
-set_option hygiene false in
-/-- The step at a store, as `Inv.store`'s fifteen goals; the lock's,
-the claim word's and the roles' are tried. -/
-macro "cl_store " hp:ident : tactic =>
+/-- The step at pc `hp`, as its post-state. -/
+macro "cl_step " hp:ident : tactic =>
   `(tactic| (step_simp $hp progL_eq'
              simp only [progL, List.getElem?_cons_succ, List.getElem?_cons_zero, execInstr, Expr.eval,
-               Cond.eval, Ref.eval, Ref.at, $hp:ident]
-             refine Inv.store h k _ _ rfl ?lock ?own ?cpu ?oth ?chain ?nodup ?sorted ?mem ?armedOn
+               Cond.eval, Ref.eval, Ref.at, $hp:ident]))
+
+set_option hygiene false in
+/-- A store's post-state as `Inv.store`'s fifteen goals; the lock's,
+the claim word's and the roles' are tried. -/
+macro "cl_goals " hp:ident : tactic =>
+  `(tactic| (refine Inv.store h k _ _ rfl ?lock ?own ?cpu ?oth ?chain ?nodup ?sorted ?mem ?armedOn
                ?armed01 ?pop ?act ?arm0 ?setk ?cank
              case' lock =>
                (refine h.lock.local k _ _ (fun q => by simp [Store.set_def])
@@ -426,6 +444,9 @@ macro "cl_store " hp:ident : tactic =>
              case' own => (intro x; simp [Store.set_def])
              case' pop => cl_roles $hp
              case' act => cl_roles $hp))
+
+/-- The step at a store: `cl_step`, then `cl_goals`. -/
+macro "cl_store " hp:ident : tactic => `(tactic| (cl_step $hp; cl_goals $hp))
 
 set_option hygiene false in
 /-- After `cl_store`, for a store that is not of `armed`: the four
