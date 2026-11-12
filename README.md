@@ -462,6 +462,13 @@ Map of the source tree:
       whole2_live.lean   whole_live.lean over it: the bounds, a
                          tenure now 53 steps to those behind it
                          (CORE), the pass SCHED_MAX with that
+      loop_irq2.lean,    loop_irq, root_live, root_fair and
+      root_live2.lean,   loop_ipi over it: what brings a CPU to
+      root_fair2.lean,   schedule, the root guarantee, starvation
+      loop_ipi2.lean     freedom among peers and the reschedule
+                         interrupt, of this program;
+                         loop_irq2_sim.py checks their rankings on
+                         executions first
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

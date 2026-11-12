@@ -110,8 +110,9 @@ What builds what
                                 interrupt's (loop_ipi) and the
                                 second family's program (whole2,
                                 on runqueue2.lean, whole2_w,
-                                whole2_j, whole2_r, whole2_thm and
-                                whole2_live),
+                                whole2_j, whole2_r, whole2_thm,
+                                whole2_live, and loop_irq2,
+                                root_live2, root_fair2, loop_ipi2),
                                 and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
@@ -261,6 +262,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     scheduler/whole2_r           <1   (whole_r's, the same)
     scheduler/whole2_thm         <1
     scheduler/whole2_live        <1
+    scheduler/loop_irq2 .. loop_ipi2  <1 each (the first family's
+                                       four, at the new pcs)
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each

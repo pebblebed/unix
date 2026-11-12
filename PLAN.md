@@ -641,10 +641,27 @@ constants the simulator found: CORE = 53 (SEC 47 for the pick, 15 for
 an enqueue), TB n = 40 + n * CORE, RB n = 64 + n * CORE, FIN n = 56 +
 LK n, and SCHED_MAX n = 12 * TB n + 2 + B108 n as before in form
 (whole_live's B146 and B100 are B158 and B108 here, named for the
-pcs). So the whole2 family stands where the whole family does. Owed
-here: the port of loop_irq, loop_ipi, root_live and root_fair (as
-loop_irq2, loop_ipi2, root_live2, root_fair2), with the tighter
-constant and the online clause's bite done on this family.
+pcs). So the whole2 family stands where the whole family does. Row
+B2's four are ported too (2026-11-12): scheduler/loop_irq2.lean,
+root_live2.lean, root_fair2.lean and loop_ipi2.lean, the first
+family's statements and proofs at this program's pcs under the same
+names in Scheduler.Whole2 (enter_bounded, work_bounded, enter_fair,
+lax_runs_on; claim_bounded, claim_from_work, claim_in_pass,
+claim_fair, pick_best, claimed_running; peers_bounded, peers_fair;
+wake_enter_bounded, wake_work_bounded, listed_enter_bounded,
+wake_enter_fair), scheduler/loop_irq2_sim.py checking the rankings on
+executions first. What changed besides pcs: WORK n = 47 + n * CORE
+(43 before: an arrival's enqueue is four steps longer), ENTER_MAX and
+LIVE_MAX the same expressions over the new SCHED_MAX and WORK; the
+pop's flag in root_fair2 stands from pc 140 to the claim, the pop
+being followed by the stores of qprev and qof. So phase 2 is done for
+this row: every module of row B2 on the first family has its twin on
+the second, and the contract (phase 3) can take the first family's
+away without losing a theorem of this row. Owed on this family: the
+tighter constant for the root guarantee's second SCHED_MAX and the
+online clause's bite as a theorem (both held for this family since
+7e; "Proof backlog"), and at the contract, moving scheduler/
+INVARIANTS.md's citations from the first family's modules to these.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.

@@ -18,8 +18,9 @@
 # reschedule interrupt: loop_ipi; the loop's program over the doubly
 # linked run queue, runqueue2.lean, with the table of whole.lean's pcs:
 # whole2, and whole_w, _j, _r, _thm and _live over it: whole2_w,
-# whole2_j, whole2_r, whole2_thm, whole2_live) and are named in the
-# loop's lake build line.
+# whole2_j, whole2_r, whole2_thm, whole2_live; and loop_irq, root_live,
+# root_fair and loop_ipi over those: loop_irq2, root_live2, root_fair2,
+# loop_ipi2) and are named in the loop's lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -49,7 +50,7 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
 SIM_LEAN := loop_bound.lean fifo.lean whole.lean whole_j.lean whole_w.lean whole_r.lean whole_thm.lean \
             whole_live.lean loop_tso.lean loop_irq.lean root_live.lean root_fair.lean loop_ipi.lean \
             whole2.lean whole2_w.lean whole2_j.lean whole2_r.lean whole2_thm.lean \
-            whole2_live.lean loop_tso2.lean
+            whole2_live.lean loop_irq2.lean root_live2.lean root_fair2.lean loop_ipi2.lean loop_tso2.lean
 
 $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue.lean runqueue2.lean wakelist.lean \
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
@@ -57,7 +58,7 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue.lean runqueue2.lean
              $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean \
              $(ROOT)/model/Switch.lean $(ROOT)/model/Pace.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole_thm scheduler.whole_live scheduler.loop_tso \
-	  scheduler.loop_irq scheduler.root_live scheduler.root_fair scheduler.loop_ipi scheduler.whole2_thm scheduler.whole2_live scheduler.loop_tso2
+	  scheduler.loop_irq scheduler.root_live scheduler.root_fair scheduler.loop_ipi scheduler.whole2_thm scheduler.root_fair2 scheduler.loop_ipi2 scheduler.loop_tso2
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
