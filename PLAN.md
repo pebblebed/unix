@@ -508,7 +508,28 @@ runqueue2's bodies: the listing with the table of scheduler/
 whole.lean's pcs old to new first, since M1's, B2's and S4's ports
 read it; then whole2_j, _r, _w, _thm and _live as runqueue2's
 invariant and theorem names are fixed), and after it the port of its
-own four modules.
+own four modules. whole2's first checkpoint is in (2026-11-12):
+scheduler/whole2.lean, the program (239 instructions, prog_eq;
+whole.lean's with runqueue2's pick and enqueue in its calls and
+nothing else changed; sched_requeue is not in it, the loop does not
+call it) and the table: old2new, whole.lean's pc to this program's,
+with `table` (every instruction of whole.lean's program is here at
+old2new of its pc, its targets moved by old2new), `fresh_is` (the
+sixteen new pcs: the stores of qprev, qlv and qof and the branch
+around the pick's) and ENTRY 183. A port reads the module's header
+for the ranges in words. scheduler/whole2_sim.py runs it with
+whole_sim.py's checks, the simulation's relation with loop.lean's
+program included (the abstract pc of a pc is that of the pc it came
+from: the relation and its linearization points do not change), and
+runqueue2_sim.py's of the new words; the longest lock section seen is
+41 steps (whole.lean's bound is CORE = 49 with the spin; the new one
+is whole2_live's to state). One thing the simulator found for
+runqueue2's invariant: in this program, which has no remove, a thread
+arrives at an insert with qprev already 0 (the store of qprev at an
+empty list is needed by the requeue only). Owed here: whole2_j, _w,
+_r, _thm, _live, written against runqueue2's invariant when B1b has
+pushed its statement; then the port of loop_irq, loop_ipi, root_live
+and root_fair.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.

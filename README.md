@@ -429,6 +429,14 @@ Map of the source tree:
                          drain within the rest of a pass, the
                          interrupt's delivery and one arrival
                          (listed_enter_bounded)
+      whole2.lean        the second family's program: the loop with
+                         runqueue2.lean's pick and enqueue (lists
+                         doubly linked, qof and qlv) in its calls,
+                         and the table of whole.lean's pcs old to
+                         new (old2new, table); whole2_sim.py runs
+                         it as whole_sim.py runs whole.lean's and
+                         checks the new words too. Its invariants
+                         and theorems are owed (PLAN.md)
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

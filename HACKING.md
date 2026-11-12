@@ -106,8 +106,10 @@ What builds what
                                 x86-TSO (loop_tso), the tick's
                                 (loop_irq), the root guarantee's
                                 (root_live), the peers'
-                                (root_fair) and the reschedule
-                                interrupt's (loop_ipi), and
+                                (root_fair), the reschedule
+                                interrupt's (loop_ipi) and the
+                                second family's program (whole2,
+                                on runqueue2.lean), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
                                 and the proof-only sleepq_tso and
@@ -243,6 +245,8 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        ranking on root_live's)
     scheduler/loop_ipi           <5   (loop_irq's ranking against a
                                        second clock)
+    scheduler/whole2             <1   (a listing and its table, by
+                                       decide)
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
