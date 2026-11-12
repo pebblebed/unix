@@ -612,6 +612,94 @@ and the bound on lateness, which is 7e's kind (time/INVARIANTS.md,
 d94e234 with everything pushed; its steps 1, 2 and 4 are in, and the
 walker (M3), the region count, the callouts' swap and the handoff's
 mend with them.
+F1b's row, Owed, in order (grains; each is one session's; g1 to g4
+can run side by side, g5 follows g4, g6 to g9 are each alone):
+(g1, smaller model, by imitation; alone) A directory's SEEK_CUR
+through the proved arithmetic. files/vfs.c, dir_lseek: replace
+`f->pos += off; return f->pos;` by `np = seek_pos(f->pos, off)`,
+EINVAL when it answers UINT64_MAX, else store and return np, as
+regfile_lseek does twenty lines above it. No Lean changes
+(files/pack.lean's seekPos_tr is the theorem). Then strike "a
+directory's SEEK_CUR is unchecked still" here and "dir_lseek's
+SEEK_CUR is an unchecked sum still" in files/INVARIANTS.md. Check:
+`make`, the boot test, the differential test (user/t_file.c's lseek
+lines agree; if a line differs, the reference kernel allows what
+this refuses: put the old line back and say so here).
+(g2, smaller model, by imitation; alone) getcwd's clamp emitted.
+files/calls.c, sys_getcwd: `if (n > SCRATCH_LEN) n = SCRATCH_LEN`
+becomes `n = clamp_len(n, SCRATCH_LEN)`, a sixth function of
+files/pack.lean beside span_len (statement, a Tr.wp triple saying
+the answer is at most both arguments and is n when n is at most the
+bound, a Fn in pack_gen.lean, a prototype in pack_prims.h). Imitate
+spanLenS and spanLen_tr line for line. Check: `make` with "pack.c
+matches pack.lean" and no warning, boot, differential.
+(g3, smaller model, by imitation; alone) The initramfs's entry by
+index. files/initramfs.c, ifs_readdir, walks `d->children` to the
+(i - 2)th child: emit it as `ifs_child_at(dir, i)` in files/ifs.lean
+(a second statement; the model words ichild and inext are there),
+with a triple or a run that says: over Sib g (g "ichild" dir) L the
+answer is L[i - 2] or NULL. Imitate files/mtab.lean's coveringS,
+search_exec and covering_tr (a list walked by induction on the
+list), not ifs_run. A Fn in ifs_gen.lean, a prototype in
+ifs_prims.h; ifs_readdir calls it and keeps the copy into the
+kdirent. Check: `make` with "ifs.c matches ifs.lean", boot,
+differential (user/t_file.c's directory listings).
+(g4, smaller model, by imitation; alone) The mount table as
+vfs_mount links it. files/mtab.lean: a third statement, mount_link
+(`m->next = mounts; mounts = m`, two stores), and a triple: from
+Chain g (g "mounts" 0) L, m not 0 and not in L, the memory after has
+Chain (m :: L). files/vfs.c's vfs_mount calls it where it has the
+two assignments. Imitate rootedS and rooted_tr (Tr.wp, no loop);
+Chain's frame under a store to mnext at a record outside the list is
+one induction, as chain_congr in files/walk_inv.lean. Check: `make`
+with "mtab.c matches mtab.lean", boot, differential.
+(g5, smaller model, by reading then imitation; after g4) The boot
+table is the one record. With g4's triple, state in
+files/mtab_boot.lean that one mount_link from the empty table
+(mounts NULL) leaves Chain [M], and say in files/INVARIANTS.md, under
+"The mount table's readers", which of boot_one's hypotheses that
+discharges and which stay read in the C (mcov M = 0: mount_make with
+at NULL, files/vnode.lean's mountS; every vnode's mnt is M:
+files/initramfs.c's node_new). No new C. Check: `make -C files
+check`.
+(g6, larger model: a new naming function and new arms of the pc
+table, or the owner deletes the function instead) The walk to the
+parent. vfs_lookup_parent has no caller; want_last = 0 is the one
+hypothesis of walk_arrives that excludes code in the tree. Either
+delete vfs_lookup_parent from files/vfs.c and vfs.h (then
+path_component's want_last arm is dead and says so), or extend
+files/naming.lean with the parent's walk (the directory and the last
+component's name) and files/walk_regen.py's table at the three arms
+of K80 where want_last is read. The owner chooses; deleting is a
+smaller-model grain.
+(g7, larger model: the count invariant's roles at new pcs)
+vfs_lookup and vfs_lookup_root's references. An operation of
+files/vnode.lean's test in their shape (the root from the context,
+the start or the working directory, the walk, the root put), then
+files/vnode_regen.py and the five windows rebuilt (HACKING, "Build
+times": hours). What it buys: walk_result's "exactly its result, or
+nothing" for the two callers every system call's path goes through.
+(g8, larger model) The counts and the arrival of one program:
+files/vcount_c.lean's program with the readers', the mount readers'
+and the lookup's bodies as files/walk.lean has them, and the two
+theorems of it. And the arrival under x86-TSO (the walk stores only
+to its own walk state and to counts; files/fd_tso.lean is the form).
+(g9, the owner's to shape first, then smaller-model grains per
+call) files/calls.c. Its calls are glue over proved pieces; a wrong
+line is a wrong errno or a reference not put. The references are
+the count theorems' subject and calls.c is outside their programs.
+Two ways: each call's shape as an operation of the fd and vnode
+tests (precise, a rebuild of hours per call family), or calls.c
+rewritten so each call is one of the shapes already in those tests
+(get, use, put) through emitted wrappers. Recommended: the second,
+one call family a grain, starting with read, write and getdents64.
+poll's and select's bodies last, through the coordinating session
+(S1b owns their user-copy sites).
+Not F1b's, seen on the way: test/diff's reference side sometimes
+prints the kernel's own line (a segfault notice, a panic) inside a
+test's line (t_abi line 34, t_cow line 16), and the comparison fails
+on it; a rerun passes.
+
 M1's row, Owed, in order (grains; each is one session's):
 (g1, smaller model, by reading; alone) The stub's peek against the
 read-of-any-value lemma. When B1b's module lands (model/Havoc.lean
@@ -726,9 +814,14 @@ files/naming.lean, what a path names by the reference kernel's rules
 and walk_names, the walk's function of the text arrives there under
 the boot mount table, and files/walk_inv.lean, vnode.c's walk
 computes that function: walk_arrives_names, whenever a CPU's walk
-ends, r and w are what the path names; next: the walk to the
-parent, the callers in vfs.c, then calls.c; the backlog has the
-list); F3b, the
+ends, r and w are what the path names, since with the mount
+table's readers (files/mtab.lean) and the initramfs's lookup
+(files/ifs.lean) emitted and in the program, a theorem of every
+state it reaches with no choice left, and walk_arrives_boot for the
+table this kernel has; the writes at a computed offset and two
+pieces of arithmetic emitted, files/pack.lean; wound down
+2026-11-12 at 87ba375: "F1b's row, Owed, in order" below is what is
+left, as grains); F3b, the
 terminal's line discipline emitted (in, 2026-11-11: devices/tty/
 ldisc.lean -> ldisc.c, the five functions that run under the
 terminal's lock, each proved to be a pure specification on lists,
