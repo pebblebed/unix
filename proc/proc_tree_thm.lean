@@ -20,8 +20,9 @@ proc/proc_tree_exit.lean) from `Stable`.
 The theorems, of every state reached from zeroed memory: `tree_ok`
 (with no CPU inside a section the table, the tree, the groups'
 threads and the records in hand are in order), `pids_unique`,
-`parentage`, `group_threads`, `hand_exclusive`, `lock_exclusive`, and
-`run_ends` (a CPU inside a section reaches its release alone).
+`parentage`, `group_threads`, `hand_exclusive`, `lock_exclusive`,
+`run_ends` (a CPU inside a section reaches its release alone) and
+`run_bounded` (in at most `BODY_MAX` of its own steps).
 -/
 
 set_option warningAsError true
@@ -64,14 +65,14 @@ set_option hygiene false in
 macro "ok_pc" hp:ident : tactic =>
   `(tactic| (
       have hk := h.cpus k
-      (simp [CpuOK, secPc, Table.NPROC, $hp:ident, upd_apply] at hk ⊢) <;> first | omega | grind))
+      (simp [CpuOK, secPc, Table.NPROC, NTHR, $hp:ident, upd_apply] at hk ⊢) <;> first | omega | grind))
 
 set_option hygiene false in
 /-- Its view, unchanged. -/
 macro "view_pc" hp:ident : tactic =>
   `(tactic| (
       have hk := h.cpus k
-      (simp [CpuOK, secPc, Table.NPROC, $hp:ident] at hk)
+      (simp [CpuOK, secPc, Table.NPROC, NTHR, $hp:ident] at hk)
       (simp [view, $hp:ident, upd_apply]) <;> first | omega | grind))
 
 set_option hygiene false in
@@ -172,7 +173,7 @@ up booting. -/
 macro "unboot_pc" hp:ident cond:term : tactic =>
   `(tactic| (
       have hk := h.cpus k
-      (simp [CpuOK, secPc, Table.NPROC, $hp:ident] at hk)
+      (simp [CpuOK, secPc, Table.NPROC, NTHR, $hp:ident] at hk)
       cases hcv : Cond.eval (s.cpu k) $cond <;>
         (simp [step, $hp:ident, execInstr, hcv]) <;>
         (simp [Cond.eval, Expr.eval] at hcv)
@@ -188,8 +189,9 @@ set_option hygiene false in
 macro "cfact" hp:ident : tactic =>
   `(tactic| (
       have hk := h.cpus k
-      (simp [CpuOK, secPc, Table.NPROC, $hp:ident] at hk)
-      first | exact hk | omega | grind | (simp [hk]; done) | (simp only [Table.NPROC]; omega)))
+      (simp [CpuOK, secPc, Table.NPROC, NTHR, $hp:ident] at hk)
+      first | exact hk | omega | grind | (simp [hk]; done) | (simp only [Table.NPROC]; omega) |
+        (unfold NTHR; omega)))
 
 set_option hygiene false in
 /-- The free of the thread record in hand, named by local `x`. -/
@@ -212,7 +214,7 @@ set_option hygiene false in
 macro "freep_pc" hp:ident x:str : tactic =>
   `(tactic| (
       have hk := h.cpus k
-      (simp [CpuOK, secPc, Table.NPROC, $hp:ident] at hk)
+      (simp [CpuOK, secPc, Table.NPROC, NTHR, $hp:ident] at hk)
       have e : (views s k).hand = (s.cpu k).l $x := by simp [views, view, $hp:ident, hk]
       have hx0 : (s.cpu k).l $x ≠ 0 := by first | exact hk | simp [hk] | grind
       have he := Env.freeP (k := k) (g := s.g) (V := views s) (by rw [e]; exact hx0)
@@ -234,6 +236,7 @@ macro "join_into" hp:ident b:num a1:ident a2:ident emb:ident rel:num : tactic =>
       intro hst
       have knth : (s.cpu k).l "nth" ≠ 0 := by cfact $hp
       have ktj : (s.cpu k).l "tj" = (s.cpu k).l "nth" := by cfact $hp
+      have knthr : (s.cpu k).l "nth" ≤ NTHR := by cfact $hp
       have hl1 : (s.cpu k).l "l" = 1 := (h.lock k).1 (by simp [lOn, $hp:ident])
       have kp0 : (s.cpu k).l "p" ≠ 0 := by
         obtain ⟨⟨T, hT⟩, -⟩ := hst
@@ -246,11 +249,12 @@ macro "join_into" hp:ident b:num a1:ident a2:ident emb:ident rel:num : tactic =>
              (by simp [views, view, $hp:ident])).2.1
            simpa [views, view, $hp:ident, kpg] using this)
       rw [h.ids k]
-      refine Exists.imp (fun m hm => hm.2) (join_run (V := views s) (k := k) (b := $b) $a1 $a2 $emb
-        (by decide) hst hl1 ?_ kp0 ?_ ?_ ?_)
+      refine (join_run (V := views s) (k := k) (b := $b) $a1 $a2 $emb
+        (by decide) hst hl1 ?_ kp0 ?_ ?_ ?_ ?_)
       · simp [views, view, $hp:ident]
       · simp [views, view, $hp:ident, ktj]
       · rw [ktj]; exact knth
+      · rw [ktj]; exact knthr
       · intro l' w hfr
         show CpuOK (afterRel ⟨$rel, k, l'⟩ w) ∧ view (afterRel ⟨$rel, k, l'⟩ w) = _
         have f3 := hfr "th" (by decide) (by decide)
@@ -317,10 +321,10 @@ theorem step_w0 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hhi : (s.cpu k).p
     intro hst
     have hk := h.cpus k
     simp [CpuOK, secPc, hp] at hk
-    obtain ⟨k0, kbt, kpar, knth, knp, knp0, kp⟩ := hk
+    obtain ⟨k0, kbt, kpar, knth, knp, knp0, kp, knthr⟩ := hk
     have hl1 : (s.cpu k).l "l" = 1 := (h.lock k).1 (by simp [lOn, hp])
     rw [h.ids k] at k0 ⊢
-    refine Exists.imp (fun m hm => hm.2) (enter_run (V := views s) (k := k) (b := 32) enter_emb1
+    refine (enter_run (V := views s) (k := k) (b := 32) enter_emb1
       (by decide) hst hl1 ?_ ?_ ?_ ?_ ?_ ?_ ?_)
     · simp [views, view, hp, kp]
     · rw [kp]; exact knp0
@@ -336,7 +340,7 @@ theorem step_w0 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hhi : (s.cpu k).p
       have f4 := hfr "grp" (by decide) (by decide)
       have f5 := hfr "bt" (by decide) (by decide)
       refine ⟨?_, ?_⟩
-      · simp [CpuOK, afterRel, secPc, upd_apply, f1, f2, kp, knp0, knth]
+      · simp [CpuOK, afterRel, secPc, upd_apply, f1, f2, kp, knp0, knth, knthr]
       · simp [views, view, afterRel, hp, upd_apply, f1, f2, f3, f4, f5, kbt, h.ids k, k0]
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
@@ -360,8 +364,8 @@ theorem step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 54 ≤ (s.c
   · omega
 
 theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 71 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 111) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 71 .. 111 with hp
+    (hhi : (s.cpu k).pc < 90) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 71 .. 90 with hp
   · omega
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
@@ -403,6 +407,12 @@ theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 71 ≤ (s.c
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
   · alloct_pc hp
+  · omega
+
+theorem step_w2b (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 90 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 111) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 90 .. 111 with hp
+  · omega
   · br_pc hp (.ne (.var "old") (.lit 0))
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
@@ -426,6 +436,7 @@ theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 71 ≤ (s.c
     into_pc hp
     intro hst
     have knth : (s.cpu k).l "nth" ≠ 0 := by cfact hp
+    have knthr : (s.cpu k).l "nth" ≤ NTHR := by cfact hp
     have knp : (s.cpu k).l "np" ≤ Table.NPROC := by cfact hp
     have knp0 : (s.cpu k).l "np" ≠ 0 := by cfact hp
     have kp : (s.cpu k).l "p" = (s.cpu k).l "np" := by cfact hp
@@ -439,7 +450,7 @@ theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 71 ≤ (s.c
     have hb : (views s k).boot = false := no_boot hB hT hrg.1 k
     simp [views, view, hp, h.ids k] at hb
     rw [h.ids k]
-    refine Exists.imp (fun m hm => hm.2) (enter_run (V := views s) (k := k) (b := 111) enter_emb2
+    refine (enter_run (V := views s) (k := k) (b := 111) enter_emb2
       (by decide) hst' hl1 ?_ ?_ ?_ ?_ ?_ ?_ ?_)
     · simp [views, view, hp, kp]
     · rw [kp]; exact knp0
@@ -457,7 +468,7 @@ theorem step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 71 ≤ (s.c
       have f4 := hfr "grp" (by decide) (by decide)
       have f5 := hfr "bt" (by decide) (by decide)
       refine ⟨?_, ?_⟩
-      · simp [CpuOK, afterRel, secPc, upd_apply, f1, f2, f3, kp, knp0, knth, kth]
+      · simp [CpuOK, afterRel, secPc, upd_apply, f1, f2, f3, kp, knp0, knth, knthr, kth]
       · simp [views, view, afterRel, hp, upd_apply, f1, f2, f3, f4, f5, h.ids k] <;> exact hb
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
@@ -510,11 +521,12 @@ theorem step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 150 ≤ (s.
     into_pc hp
     intro hst
     have knth : (s.cpu k).l "nth" ≠ 0 := by cfact hp
+    have knthr : (s.cpu k).l "nth" ≤ NTHR := by cfact hp
     have kth : (s.cpu k).l "th" ≠ 0 := by cfact hp
     have kpg : (s.cpu k).l "p" = (s.cpu k).l "grp" := by cfact hp
     have hl1 : (s.cpu k).l "l" = 1 := (h.lock k).1 (by simp [lOn, hp])
     rw [h.ids k]
-    refine Exists.imp (fun m hm => hm.2) (threadIn_run (V := views s) (k := k) (b := 174) threadIn_emb
+    refine (threadIn_run (V := views s) (k := k) (b := 174) threadIn_emb
       (by decide) hst hl1 ?_ ?_ ?_ ?_ ?_)
     · simpa [views, view, hp] using kth
     · simp [views, view, hp]
@@ -528,7 +540,7 @@ theorem step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 150 ≤ (s.
       have f4 := hfr "grp" (by decide) (by decide)
       have f5 := hfr "bt" (by decide) (by decide)
       refine ⟨?_, ?_⟩
-      · simp [CpuOK, afterRel, secPc, upd_apply, f1, f2, f3, f4, kth, kpg, knth]
+      · simp [CpuOK, afterRel, secPc, upd_apply, f1, f2, f3, f4, kth, kpg, knth, knthr]
       · simp [views, view, afterRel, hp, upd_apply, f1, f2, f3, f4, f5, h.ids k]
   · qstep hp; local_pc hp
   · qstep hp; local_pc hp
@@ -635,7 +647,7 @@ theorem step_w7 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 288 ≤ (s.
     have kpg : (s.cpu k).l "p" = (s.cpu k).l "grp" := by cfact hp
     have hl1 : (s.cpu k).l "l" = 1 := (h.lock k).1 (by simp [lOn, hp])
     rw [h.ids k]
-    refine Exists.imp (fun m hm => hm.2) (wait_run (V := views s) (k := k) (b := 308) wait_emb
+    refine (wait_run (V := views s) (k := k) (b := 308) wait_emb
       (by decide) hst hl1 ?_ ?_ ?_ ?_ ?_)
     · simpa [views, view, hp] using kth
     · simp [views, view, hp]
@@ -675,7 +687,7 @@ theorem step_w8 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 349 ≤ (s.
     intro hst
     have hl1 : (s.cpu k).l "l" = 1 := (h.lock k).1 (by simp [lOn, hp])
     rw [h.ids k]
-    refine Exists.imp (fun m hm => hm.2) (find_run (V := views s) (k := k) (b := 364) find_emb
+    refine (find_run (V := views s) (k := k) (b := 364) find_emb
       (by decide) hst hl1 ?_)
     intro l' w hfr
     show CpuOK (afterRel ⟨374, k, l'⟩ w) ∧ view (afterRel ⟨374, k, l'⟩ w) = _
@@ -699,8 +711,10 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
     · exact step_w0 s k v h h0
     by_cases h1 : (s.cpu k).pc < 65
     · exact step_w1 s k v h (by omega) h1
-    by_cases h2 : (s.cpu k).pc < 111
+    by_cases h2 : (s.cpu k).pc < 90
     · exact step_w2 s k v h (by omega) h2
+    by_cases h2b : (s.cpu k).pc < 111
+    · exact step_w2b s k v h (by omega) h2b
     by_cases h3 : (s.cpu k).pc < 144
     · exact step_w3 s k v h (by omega) h3
     by_cases h4 : (s.cpu k).pc < 174
@@ -760,7 +774,15 @@ instructions, with everything in order there under the view it has
 after it. -/
 theorem run_ends {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (hk : secPc (s.cpu k).pc) :
     ∃ m, Wp prog (G (views s) k) m (s.g, s.cpu k) (Post (views s) k) :=
-  (inv_reach h).run k hk
+  Exists.imp (fun _ hm => hm.2) ((inv_reach h).run k hk)
+
+/-- The section bound: a CPU inside a section is at most `BODY_MAX`
+of its own steps from its release. -/
+theorem run_bounded {s : Sys n} (h : Reach prog (init n) s) (k : Fin n)
+    (hk : secPc (s.cpu k).pc) :
+    ∃ m, m ≤ BODY_MAX ∧ Wp prog (G (views s) k) m (s.g, s.cpu k) (fun s' => relPc s'.2.pc) := by
+  obtain ⟨m, hm, hw⟩ := (inv_reach h).run k hk
+  exact ⟨m, hm, Wp.mono (fun _ hp => hp.1) hw⟩
 
 /-- Pids are unique among the records on the table, live and zombie. -/
 theorem pids_unique {s : Sys n} (h : Reach prog (init n) s) (hq : ∀ k, ¬ secPc (s.cpu k).pc) :
@@ -813,5 +835,8 @@ theorem hand_exclusive {s : Sys n} (h : Reach prog (init n) s) (hq : ∀ k, ¬ s
 
 /-- info: 'Proc.Tree.run_ends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms run_ends
+
+/-- info: 'Proc.Tree.run_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms run_bounded
 
 end Proc.Tree

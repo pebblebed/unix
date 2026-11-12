@@ -153,6 +153,7 @@ structure ThandOK {n : Nat} (g : Store) (V : Fin n → View) : Prop where
   run   : ∀ c, (V c).run ≠ 0 → g "trun" (V c).run = 2 ∧ (∀ c', (V c').tdead ≠ (V c).run) ∧
             ((V c).gk = true → g "tgrp" (V c).run = (V c).grp)
   rinj  : ∀ c c', (V c).run = (V c').run → (V c).run ≠ 0 → c = c'
+  rng   : ∀ m, g "trun" m ≠ 0 → m ≤ NTHR
 
 /-- Everything in order outside the sections. -/
 structure TreeOK {n : Nat} (g : Store) (V : Fin n → View) (T : List Nat) : Prop where
@@ -243,7 +244,7 @@ theorem ThandOK.congr {n : Nat} {g g' : Store} {V V' : Fin n → View} (h : Than
     (e3 : ∀ a, g' "tgrp" a = g "tgrp" a) (v1 : ∀ c, (V' c).thand = (V c).thand)
     (v2 : ∀ c, (V' c).tdead = (V c).tdead) (v3 : ∀ c, (V' c).run = (V c).run)
     (v4 : ∀ c, (V' c).gk = true → (V c).gk = true ∧ (V' c).grp = (V c).grp) : ThandOK g' V' := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro m; rw [e1, e2]; exact h.tused m
   · intro c; rw [v1, e1, e2]; exact h.th0 c
   · intro c c'; rw [v1, v1]; exact h.thinj c c'
@@ -256,6 +257,7 @@ theorem ThandOK.congr {n : Nat} {g g' : Store} {V V' : Fin n → View} (h : Than
     obtain ⟨hk', hg⟩ := v4 c hk
     rw [e3, hg]; exact d hk'
   · intro c c'; rw [v3, v3]; exact h.rinj c c'
+  · intro m; rw [e1]; exact h.rng m
 
 /-- Zeroed memory, every view empty: nothing on the table. -/
 theorem TreeOK.init {n : Nat} (V : Fin n → View) (hv : ∀ c, (V c).owes = 0 ∧ (V c).hand = 0 ∧
@@ -267,7 +269,7 @@ theorem TreeOK.init {n : Nat} (V : Fin n → View) (hv : ∀ c, (V c).owes = 0 �
     fun c _ _ hc => absurd (hv c).2.1 hc⟩
   tha := ⟨by simp, fun c hc => absurd (hv c).2.2.1 hc, fun c _ _ hc => absurd (hv c).2.2.1 hc,
     fun c hc => absurd (hv c).2.2.2.1 hc, fun c _ _ hc => absurd (hv c).2.2.2.1 hc,
-    fun c hc => absurd (hv c).2.2.2.2 hc, fun c _ _ hc => absurd (hv c).2.2.2.2 hc⟩
+    fun c hc => absurd (hv c).2.2.2.2 hc, fun c _ _ hc => absurd (hv c).2.2.2.2 hc, by simp⟩
 
 /-! ## Another CPU's step outside the sections -/
 
@@ -376,7 +378,7 @@ theorem TreeOK.regrp {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (
     h.thr.congr (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
       (fun _ => Alive.congr Iff.rfl v2) (updV_keep V k _ (·.owes) rfl),
     h.hand.congr (fun _ => rfl) (updV_keep V k _ (·.hand) rfl), ?_⟩
-  refine ⟨h.tha.tused, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨h.tha.tused, ?_, ?_, ?_, ?_, ?_, ?_, h.tha.rng⟩
   · intro c; rw [v1]; exact h.tha.th0 c
   · intro c c'; rw [v1, v1]; exact h.tha.thinj c c'
   · intro c; rw [v2]; exact h.tha.td2 c
@@ -420,7 +422,7 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
     have v4 := updV_keep V k { V k with thand := m } (·.gk) rfl
     have v5 := updV_keep V k { V k with thand := m } (·.grp) rfl
     simp only at v2 v3 v4 v5
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro x hx
       have hx' : g "trun" x ≠ 0 := by simpa using hx
       by_cases e : x = m
@@ -452,6 +454,7 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
       obtain ⟨a, b, d⟩ := h.tha.run c hc
       exact ⟨by simpa using a, fun c' => by rw [v2]; exact b c', by rw [v4, v5]; simpa using d⟩
     · intro c c'; rw [v3, v3]; exact h.tha.rinj c c'
+    · intro x hx; exact h.tha.rng x (by simpa using hx)
   | freeT hm =>
     obtain ⟨h0, -⟩ := h.tha.th0 k hm
     refine ⟨h.tab.congr (by simp) (by simp) (by simp) (by simp),
@@ -465,7 +468,7 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
     have v4 := updV_keep V k { V k with thand := 0 } (·.gk) rfl
     have v5 := updV_keep V k { V k with thand := 0 } (·.grp) rfl
     simp only at v2 v3 v4 v5
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro x hx
       have hx' : g "trun" x ≠ 0 := by simpa using hx
       have e : x ≠ (V k).thand := fun e => hx' (e ▸ h0)
@@ -490,6 +493,7 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
       obtain ⟨a, b, d⟩ := h.tha.run c hc
       exact ⟨by simpa using a, fun c' => by rw [v2]; exact b c', by rw [v4, v5]; simpa using d⟩
     · intro c c'; rw [v3, v3]; exact h.tha.rinj c c'
+    · intro x hx; exact h.tha.rng x (by simpa using hx)
   | allocP p hp =>
     refine ⟨h.tab.congr (by simp) (by simp) (by simp) (by simp),
       h.fam.congr (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
@@ -580,7 +584,7 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
       h.thr.congr (by simp) (by simp) (by simp) (by simp) (by simp)
         (fun x => Alive.congr (hz x) v2) (updV_keep V k _ (·.owes) rfl),
       h.hand.congr (by simp) (updV_keep V k _ (·.hand) rfl), ?_⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro x hx; simpa using h.tha.tused x ((hz x).1 hx)
     · intro c; rw [v1]; intro hc
       have := h.tha.th0 c hc
@@ -614,6 +618,7 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
           exact absurd hcc (key c hc)
         · simp only [upd_ne _ _ _ _ hck, upd_ne _ _ _ _ hck'] at hcc hc
           exact h.tha.rinj c c' hcc hc
+    · intro x hx; exact h.tha.rng x ((hz x).1 hx)
   | grp v hv =>
     have v1 := updV_keep V k { V k with grp := v, gk := true } (·.thand) rfl
     have v2 := updV_keep V k { V k with grp := v, gk := true } (·.tdead) rfl
@@ -623,7 +628,7 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
       h.thr.congr (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
         (fun x => Alive.congr Iff.rfl v2) (updV_keep V k _ (·.owes) rfl),
       h.hand.congr (fun _ => rfl) (updV_keep V k _ (·.hand) rfl), ?_⟩
-    refine ⟨h.tha.tused, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨h.tha.tused, ?_, ?_, ?_, ?_, ?_, ?_, h.tha.rng⟩
     · intro c; rw [v1]; exact h.tha.th0 c
     · intro c c'; rw [v1, v1]; exact h.tha.thinj c c'
     · intro c; rw [v2]; exact h.tha.td2 c
@@ -666,7 +671,7 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
       h.thr.congr (by simp) (by simp) (by simp) (by simp) (by simp) hea
         (updV_keep V k _ (·.owes) rfl),
       h.hand.congr (by simp) (updV_keep V k _ (·.hand) rfl), ?_⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro x hx
       have e : x ≠ (V k).tdead := fun e => hx (by simp [e])
       rw [hother x e] at hx; simpa using h.tha.tused x hx
@@ -712,6 +717,9 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
       · rw [hck]; simpa using fun e' : 0 = (V c).run => hc e'.symm
       · rw [htd c' hck]; exact y c'
     · intro c c'; rw [v3, v3]; exact h.tha.rinj c c'
+    · intro x hx
+      have e : x ≠ (V k).tdead := fun e => hx (by simp [e])
+      rw [hother x e] at hx; exact h.tha.rng x hx
 
 /-- No step outside the sections writes the id counter or makes a CPU
 the booting one. -/

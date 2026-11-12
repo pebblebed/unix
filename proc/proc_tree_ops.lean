@@ -164,7 +164,7 @@ theorem TreeOK.threadIn {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat
 
 theorem TreeOK.join {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (h : TreeOK g V T)
     (k : Fin n) {p tj : Nat} (ho : (V k).owes = p) (hp0 : p ≠ 0) (ht : (V k).thand = tj)
-    (ht0 : tj ≠ 0) :
+    (ht0 : tj ≠ 0) (htn : tj ≤ NTHR) :
     TreeOK ((((g.set "tgrp" tj p).set "trun" tj 1).set "gnext" tj (g "thr" p)).set "thr" p tj)
       (upd V k { V k with owes := 0, thand := 0 }) T := by
   have hp : p ∈ T := ho ▸ h.thr.owes k (ho ▸ hp0)
@@ -194,7 +194,7 @@ theorem TreeOK.join {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (h
         exact ⟨a, by simpa [e] using b, fun c' => by rw [v2]; exact c c'⟩
   refine ⟨h.tab.congr (by simp) (by simp) (by simp) (by simp),
     h.fam.congr (by simp) (by simp) (by simp) (by simp) (by simp) (by simp), ⟨?_, ?_, ?_, ?_⟩,
-    h.hand.congr (by simp) (updV_keep V k _ (·.hand) rfl), ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
+    h.hand.congr (by simp) (updV_keep V k _ (·.hand) rfl), ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
   · intro q hq
     obtain ⟨L, hc, hnd, hm, hn⟩ := h.thr.thr q hq
     have hq0 : q ≠ 0 := h.tab.ch.mem_ne_zero hq
@@ -267,6 +267,10 @@ theorem TreeOK.join {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (h
     have e := hrun c hc
     exact ⟨by simpa [e] using x, fun c' => by rw [v2]; exact y c', by rw [v4, v5]; simpa [e] using z⟩
   · intro c c'; rw [v3, v3]; exact h.tha.rinj c c'
+  · intro m hm
+    by_cases e : m = tj
+    · rw [e]; exact htn
+    · exact h.tha.rng m (by simpa [e] using hm)
 
 /-! ## A thread off its list: `proc_tree_thread_out` and `proc_tree_thread_leave` -/
 
@@ -317,7 +321,7 @@ theorem TreeOK.leave {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (
     (k : Fin n) {th p : Nat} (hr : (V k).run = th) (h0 : th ≠ 0) (hk : (V k).gk = true)
     (hg : (V k).grp = p) (htd0 : (V k).tdead = 0) :
     ∃ A B, Seg (Lnk g "gnext") (g "thr" p) A th ∧ (∀ a, a ∈ A → a ≠ th) ∧ (∀ a, a ∈ A → a ≠ 0) ∧
-      g "nthr" p = (A ++ B).length + 1 + owing V p ∧ p ∈ T ∧ g "st" p = 1 ∧
+      A.length ≤ NTHR ∧ g "nthr" p = (A ++ B).length + 1 + owing V p ∧ p ∈ T ∧ g "st" p = 1 ∧
       TabOK (leaveMem (g.set "nthr" p (g "nthr" p - 1)) p th A) T ∧
       FamOK (leaveMem (g.set "nthr" p (g "nthr" p - 1)) p th A) T ∧
       RecOK (leaveMem (g.set "nthr" p (g "nthr" p - 1)) p th A)
@@ -337,7 +341,12 @@ theorem TreeOK.leave {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (
   have hin : th ∈ L := (hm th).2 ⟨hal, htg⟩
   obtain ⟨A, B, rfl, hseg, hAne, hA0⟩ := mem_split_seg hc hnd hin
   have hlen : (A ++ th :: B).length = (A ++ B).length + 1 := by simp; omega
-  refine ⟨A, B, hseg, hAne, hA0, by omega, hpT, hst, ?_, ?_, ?_, ?_, ?_⟩
+  have hLn : (A ++ th :: B).length ≤ NTHR :=
+    VM.KvaRegion.nodup_length_le NTHR _ hnd fun e he =>
+      have ha := ((hm e).1 he).1
+      ⟨Nat.pos_of_ne_zero ha.1, h.tha.rng e ha.2.1⟩
+  have hAn : A.length ≤ NTHR := by simp at hLn; omega
+  refine ⟨A, B, hseg, hAne, hA0, hAn, by omega, hpT, hst, ?_, ?_, ?_, ?_, ?_⟩
   · exact h.tab.congr (by rw [leaveMem_other _ _ _ _ _ _ (by decide) (by decide)]; simp)
       (fun a => by rw [leaveMem_other _ _ _ _ _ _ (by decide) (by decide)]; simp)
       (fun a => by rw [leaveMem_other _ _ _ _ _ _ (by decide) (by decide)]; simp)
@@ -355,7 +364,7 @@ theorem TreeOK.leave {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (
     have v5 := updV_keep V k { V k with run := 0, tdead := th } (·.grp) rfl
     simp only at v1 v4 v5
     have hx : ThandOK g (upd V k { V k with run := 0, tdead := th }) := by
-      refine ⟨h.tha.tused, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨h.tha.tused, ?_, ?_, ?_, ?_, ?_, ?_, h.tha.rng⟩
       · intro c; rw [v1]; exact h.tha.th0 c
       · intro c c'; rw [v1, v1]; exact h.tha.thinj c c'
       · intro c hc

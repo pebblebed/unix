@@ -6017,7 +6017,7 @@ whose length the invariant does not bound (thread ids in range is a
 clause it lacks; `run_bounded` for the tree waits on it). Owed, in
 this order: its x86-TSO form; proc_tree_gen.lean and proc_tree.c).
 proc/proc_tree_thm.lean, 2026-11-12: the step theorem. The 177 pcs
-outside the sections in ten windows, a pc at a time, each an
+outside the sections in eleven windows, a pc at a time, each an
 `Inv.out` with its `Env` case; the nine jumps into a body are
 `Inv.into` with the section's run; `inv_init`, `inv_reach`. The
 theorems, of every state reached from zeroed memory by any number of
@@ -6028,7 +6028,8 @@ naming the parent), `group_threads` (the list, the count, live while
 the count is not 0), `hand_exclusive` (a record in hand allocated,
 off the table and no other CPU's: reaped once, freed once),
 `lock_exclusive`, `run_ends` (a CPU inside a section reaches its
-release alone). proc/proc_tree_tso.lean, the same day: `drf_tso` on
+release alone), `run_bounded` (in at most `BODY_MAX` of its own
+steps; grain p2). proc/proc_tree_tso.lean, the same day: `drf_tso` on
 the program, the nine sections as the pc set and the twelve words
 under the lock as the protected ones, the discipline checked on the
 program's text (every other shared write is a locked instruction), so
@@ -6037,7 +6038,7 @@ and a CPU outside every section has nothing buffered. Assumed: the
 callers hold
 proc_lock around each function; the kernel starts init once, on CPU
 0, before any thread exists; a thread leaves only its own group.
-Not yet: a bound on a section's run (thread ids in range), the tree's
+Not yet: the tree's
 functions emitted. proc/proc_tree_gen.lean, 2026-11-12, prints six
 of them (`proc_tree_enter`, `proc_tree_thread_in`, `_join`, `_leave`,
 `_out`, `proc_tree_reap`); the generated file, its two headers and

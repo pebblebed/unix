@@ -80,7 +80,7 @@ theorem join_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → Na
     (he : Emb prog (compileAt joinS (b + 2) (b + 2)) (b + 2)) (hr : relPc (b + 5))
     (hst : Stable g V) (hl : l "l" = 1)
     (ho : (V k).owes = l "p") (hp0 : l "p" ≠ 0) (ht : (V k).thand = l "tj") (ht0 : l "tj" ≠ 0)
-    (hpost : ∀ l' w, (∀ x, x ≠ "_" → x ≠ "tf" → l' x = l x) →
+    (htn : l "tj" ≤ NTHR) (hpost : ∀ l' w, (∀ x, x ≠ "_" → x ≠ "tf" → l' x = l x) →
       CpuOK (afterRel ⟨b + 5, k, l'⟩ w) ∧
       view (afterRel ⟨b + 5, k, l'⟩ w) = { V k with owes := 0, thand := 0 }) :
     ∃ m, m ≤ BODY_MAX ∧ Wp prog (G V k) m (g, ⟨b, k, l⟩) (Post V k) := by
@@ -123,7 +123,7 @@ theorem join_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → Na
     (fun x h1 h2 => by simp [upd_apply, h2, f x h1])
   refine ⟨hok, ?_⟩
   rw [hv]
-  exact ⟨⟨T, hT.join k ho hp0 ht ht0⟩, hB.congr (by simp) (updV_keep V k _ (·.boot) rfl)⟩
+  exact ⟨⟨T, hT.join k ho hp0 ht ht0 htn⟩, hB.congr (by simp) (updV_keep V k _ (·.boot) rfl)⟩
 
 /-! ## Sections with no blind write: the body's big step -/
 
