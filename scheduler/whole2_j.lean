@@ -23,8 +23,8 @@ held between two of whole.lean's instructions holds at the new one
 between them. What the new words themselves say (`qprev` the mirror
 of the chain, `qof` and `qlv` naming the list: scheduler/
 runqueue2_inv.lean's `mirror`, `memOf`, `ofMem`) is not stated here:
-it is runqueue2's invariant, of its own test, and of this program it
-is owed (PLAN.md) and checked on executions (scheduler/whole2_sim.py).
+it is stated and proved of this program in scheduler/whole2_d.lean
+(`JD`, `jd_reach`: of every reachable state, at this file's witness).
 
 `JQ` is the structure the queue code maintains by itself: the FIFOs
 (scheduler/fifo.lean's `QS`), the core lock's tickets, and what each

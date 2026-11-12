@@ -35,10 +35,51 @@ structure GSame (g g' : Store) : Prop where
   ts    : ∀ i, g' "ts" i = g "ts" i
   state : ∀ i, g' "state" i = g "state" i
 
+/-- The words the lists' clauses read apart from `state`: a step that
+writes a thread's state keeps these. -/
+structure GSameL (g g' : Store) : Prop where
+  head  : ∀ i, g' "head" i = g "head" i
+  tnext : ∀ i, g' "tnext" i = g "tnext" i
+  tail  : ∀ i, g' "tail" i = g "tail" i
+  tprev : ∀ i, g' "tprev" i = g "tprev" i
+  tpri  : ∀ i, g' "tpri" i = g "tpri" i
+  on    : ∀ i, g' "on" i = g "on" i
+  lts   : ∀ i, g' "lts" i = g "lts" i
+  cnt   : ∀ i, g' "cnt" i = g "cnt" i
+  sobj  : ∀ i, g' "sobj" i = g "sobj" i
+  ts    : ∀ i, g' "ts" i = g "ts" i
+
+theorem GSame.toL {g g' : Store} (h : GSame g g') : GSameL g g' :=
+  ⟨h.head, h.tnext, h.tail, h.tprev, h.tpri, h.on, h.lts, h.cnt, h.sobj, h.ts⟩
+
 theorem GSame.rfl {g : Store} : GSame g g :=
   ⟨fun _ => Eq.refl _, fun _ => Eq.refl _, fun _ => Eq.refl _, fun _ => Eq.refl _,
    fun _ => Eq.refl _, fun _ => Eq.refl _, fun _ => Eq.refl _, fun _ => Eq.refl _,
    fun _ => Eq.refl _, fun _ => Eq.refl _, fun _ => Eq.refl _⟩
+
+/-- `RolesEq` without what it says of sleep: for a step that puts a
+thread to sleep or ends its sleep. -/
+structure RolesEqL (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
+  rTailStale : ∀ i, tailStale c i → tailStale c' i
+  rPrevStale : ∀ b, prevStale c b → prevStale c' b
+  rPriStale  : ∀ τ, priStale c τ → priStale c' τ
+  rEnrolling : ∀ τ, enrolling c τ → enrolling c' τ
+  rUnlinked  : ∀ τ, unlinked c τ → unlinked c' τ
+  rCntLow    : ∀ l, cntLow c' l ↔ cntLow c l
+  rCntHigh   : ∀ l, cntHigh c' l ↔ cntHigh c l
+  /-- The empty window may end where the lock has a sleeper. -/
+  rEmptyWin  : ∀ l, emptyWin c l → emptyWin c' l ∨ 0 < total W (g "lts" l)
+  rTransit   : ∀ l τ, g "lts" l ≠ 0 → g "ts" τ = g "lts" l → (transit c' l τ ↔ transit c l τ)
+  rSwapWin   : ∀ l, swapWin c' l ↔ swapWin c l
+  rSobjWin   : ∀ u, sobjWin c u → sobjWin c' u
+  rPopping   : popping c' ↔ popping c
+  rMoving    : moving c' ↔ moving c
+  rPoppedT   : popping c → poppedT c' = poppedT c
+  movT      : moving c → c'.l "t" = c.l "t"
+  lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
+  live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
+  swap87    : ∀ τ τ', (c'.pc = 87 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
+                (c.pc = 87 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
 
 /-- A CPU plays the same roles before and after, as far as `ListsOK`
 can tell: a role that only excuses a clause may begin (the clause is
@@ -73,6 +114,10 @@ structure RolesEq (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   swap87    : ∀ τ τ', (c'.pc = 87 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
                 (c.pc = 87 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
 
+theorem RolesEq.toL {g : Store} {W : Nat → List Nat} {c c' : Cpu} (h : RolesEq g W c c') :
+    RolesEqL g W c c' :=
+  ⟨h.rTailStale, h.rPrevStale, h.rPriStale, h.rEnrolling, h.rUnlinked, h.rCntLow, h.rCntHigh, h.rEmptyWin, h.rTransit, h.rSwapWin, h.rSobjWin, h.rPopping, h.rMoving, h.rPoppedT, h.movT, h.lockL, h.live, h.swap87⟩
+
 theorem RolesEq.rfl {g : Store} {W : Nat → List Nat} {c : Cpu} : RolesEq g W c c :=
   ⟨fun _ => id, fun _ => id, fun _ => id, fun _ => id, fun _ => id,
    fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ => Or.inl, fun _ _ _ _ => Iff.rfl, fun _ => Iff.rfl,
@@ -83,13 +128,13 @@ section congr
 
 variable {s s' : Sys n} {W : Nat → List Nat}
 
-theorem live_congr (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c)) (τ : Nat) : live s' τ ↔ live s τ :=
+theorem live_congr (hr : ∀ c, RolesEqL s.g W (s.cpu c) (s'.cpu c)) (τ : Nat) : live s' τ ↔ live s τ :=
   ⟨fun ⟨c, e, h⟩ => ⟨c, e, (hr c).live.1 h⟩, fun ⟨c, e, h⟩ => ⟨c, e, (hr c).live.2 h⟩⟩
 
-theorem member_congr (hg : GSame s.g s'.g) (l τ : Nat) : member s' W l τ ↔ member s W l τ := by
+theorem member_congr (hg : GSameL s.g s'.g) (l τ : Nat) : member s' W l τ ↔ member s W l τ := by
   unfold member; rw [hg.lts]
 
-theorem carrier_congr (hg : GSame s.g s'.g) (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c)) (l τ : Nat)
+theorem carrier_congr (hg : GSameL s.g s'.g) (hr : ∀ c, RolesEqL s.g W (s.cpu c) (s'.cpu c)) (l τ : Nat)
     (hl : s.g "lts" l ≠ 0) : carrier s' W l τ ↔ carrier s W l τ := by
   unfold carrier
   rw [member_congr hg, hg.ts, hg.lts]
@@ -99,14 +144,29 @@ theorem carrier_congr (hg : GSame s.g s'.g) (hr : ∀ c, RolesEq s.g W (s.cpu c)
   · rintro ⟨h1, e⟩
     refine ⟨h1.imp id (fun ⟨c, h⟩ => ⟨c, ((hr c).rTransit l τ hl e).2 h⟩), e⟩
 
-theorem Nxt_congr (hg : GSame s.g s'.g) (a b : Nat) : Nxt s'.g a b ↔ Nxt s.g a b := by
+theorem Nxt_congr (hg : GSameL s.g s'.g) (a b : Nat) : Nxt s'.g a b ↔ Nxt s.g a b := by
   unfold Nxt; rw [hg.tnext]
 
 /-- Two states that agree on the words and in every CPU's roles
 satisfy `ListsOK` together. -/
-theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
-    (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c))
-    (h39 : ∀ c : Fin n, (s.cpu c).pc = 39 → ∃ i, c.val + 1 ∈ W i) : ListsOK s' W where
+theorem ListsOK.congrS (h : ListsOK s W) (hg : GSameL s.g s'.g)
+    (hr : ∀ c, RolesEqL s.g W (s.cpu c) (s'.cpu c))
+    (hM : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
+      ((s'.cpu c).pc = 39 ∨ sleeping (s'.cpu c)) →
+      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      s'.g "state" τ = BLOCKED)
+    (hSp : ∀ c : Fin n, sleeping (s'.cpu c) → s'.g "state" (c.val + 1) = BLOCKED →
+      (sleeping (s.cpu c) ∧ s.g "state" (c.val + 1) = BLOCKED) ∨ ∃ i, c.val + 1 ∈ W i)
+    (hMv : ∀ c : Fin n, moving (s.cpu c) → s.g "state" ((s.cpu c).l "t") = BLOCKED →
+      s'.g "state" ((s.cpu c).l "t") = BLOCKED)
+    (hAS : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
+      (appended (s.cpu c) ∨ sleeping (s.cpu c)) →
+      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      appended (s'.cpu c) ∨ sleeping (s'.cpu c))
+    (hSlP : ∀ c c' : Fin n, popping (s.cpu c) → c'.val + 1 = poppedT (s.cpu c) →
+      sleeping (s.cpu c') → sleeping (s'.cpu c'))
+    (hSlM : ∀ c c' : Fin n, moving (s.cpu c) → c'.val + 1 = (s.cpu c).l "t" →
+      sleeping (s.cpu c') → sleeping (s'.cpu c')) : ListsOK s' W where
   chain i := by
     rw [hg.head]
     exact (h.chain i).congr_on (fun a _ b => by simp only [Nxt, hg.tnext])
@@ -132,16 +192,11 @@ theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
     obtain ⟨c, e, hll, ha, hb⟩ := h.mem l τ hl ((member_congr hg l τ).1 hm)
     refine ⟨c, e, ?_, ?_, ?_⟩
     · rw [(hr c).lockL ha]; exact hll
-    · exact (hr c).rAS ha
-    · intro hh; rw [hg.state]
-      refine hb ?_
-      rcases hh with hh | hh
-      · exact Or.inl ((hr c).pc39 hh)
-      · exact ((hr c).rSleepNew hh).symm
+    · exact hAS l τ c hl ((member_congr hg l τ).1 hm) e ha hb
+    · intro hh; exact hM l τ c hl ((member_congr hg l τ).1 hm) e hh hb
   spinMem c hs hb := by
-    rw [hg.state] at hb
-    rcases (hr c).rSleepNew hs with hs' | h9
-    case inr => exact Or.inl (h39 c h9)
+    rcases hSp c hs hb with ⟨hs', hb⟩ | hi
+    case inr => exact Or.inl hi
     rcases h.spinMem c hs' hb with h1 | ⟨c', hp, e⟩ | ⟨c', hm, e⟩
     · exact Or.inl h1
     · exact Or.inr (Or.inl ⟨c', (hr c').rPopping.2 hp, by rw [(hr c').rPoppedT hp]; exact e⟩)
@@ -149,7 +204,7 @@ theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
   popSpin c hp := by
     have hp' := (hr c).rPopping.1 hp
     obtain ⟨c', e, hs⟩ := h.popSpin c hp'
-    exact ⟨c', by rw [(hr c).rPoppedT hp']; exact e, (hr c').rSleeping hs⟩
+    exact ⟨c', by rw [(hr c).rPoppedT hp']; exact e, hSlP c c' hp' e hs⟩
   popNot c hp i := by
     have hp' := (hr c).rPopping.1 hp
     rw [(hr c).rPoppedT hp']; exact h.popNot c hp' i
@@ -164,8 +219,8 @@ theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
   movSpin c hm := by
     have hm' := (hr c).rMoving.1 hm
     obtain ⟨hb, c', e, hs⟩ := h.movSpin c hm'
-    rw [(hr c).movT hm', hg.state]
-    exact ⟨hb, c', e, (hr c').rSleeping hs⟩
+    rw [(hr c).movT hm']
+    exact ⟨hMv c hm' hb, c', e, hSlM c c' hm' e hs⟩
   cntOK l hl hlo hhi := by
     rw [hg.lts] at hl ⊢; rw [hg.cnt]
     exact h.cntOK l hl (fun c hc => hlo c (((hr c).rCntLow l).2 hc))
@@ -212,6 +267,27 @@ theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
     simp only [hg.ts, hg.on]; exact h.ownDead τ (fun hh => hl ((live_congr hr τ).2 hh))
   ltsDead l hl := by rw [hg.lts]; exact h.ltsDead l hl
 
+/-- Two states that agree on the words and in every CPU's roles
+satisfy `ListsOK` together. -/
+theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
+    (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c))
+    (h39 : ∀ c : Fin n, (s.cpu c).pc = 39 → ∃ i, c.val + 1 ∈ W i) : ListsOK s' W :=
+  h.congrS hg.toL (fun c => (hr c).toL)
+    (fun l τ c _ _ _ hh hb => by
+      rw [hg.state]; refine hb ?_
+      rcases hh with hh | hh
+      · exact Or.inl ((hr c).pc39 hh)
+      · exact ((hr c).rSleepNew hh).symm)
+    (fun c hs hb => by
+      rw [hg.state] at hb
+      rcases (hr c).rSleepNew hs with hs' | h9
+      · exact Or.inl ⟨hs', hb⟩
+      · exact Or.inr (h39 c h9))
+    (fun c _ hb => by rw [hg.state]; exact hb)
+    (fun _ _ c _ _ _ ha _ => (hr c).rAS ha)
+    (fun _ c' _ _ hs => (hr c').rSleeping hs)
+    (fun _ c' _ _ hs => (hr c').rSleeping hs)
+
 end congr
 
 /-- A step of CPU `k` alone that writes none of the words and changes
@@ -241,6 +317,21 @@ theorem CpuOK.same {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK g 
   constructor <;>
     (try simp only [hg.head, hg.tnext, hg.tail, hg.tprev, hg.tpri, hg.on, hg.lts, hg.cnt,
       hg.ts, hg.state, hcur, e]) <;> assumption
+
+/-- `CpuOK.same` across a step that writes a state word this CPU's
+clauses do not read. -/
+theorem CpuOK.sameS {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK g W c)
+    (hg : GSameL g g') (hcur : ∀ i, g' "current" i = g "current" i)
+    (hs1 : g' "state" (c.id + 1) = g "state" (c.id + 1))
+    (hs2 : popping c → g' "state" (poppedT c) = g "state" (poppedT c)) : CpuOK g' W c := by
+  have e : ∀ ts m, emptyBelow g' ts m ↔ emptyBelow g ts m := fun ts m => by
+    simp only [emptyBelow, hg.head]
+  have hbT : popping c → g' "state" (poppedT c) = BLOCKED := fun hh => by
+    rw [hs2 hh]; exact h.blockedT hh
+  cases h
+  constructor <;>
+    (try simp only [hg.head, hg.tnext, hg.tail, hg.tprev, hg.tpri, hg.on, hg.lts, hg.cnt,
+      hg.ts, hs1, hcur, e]) <;> assumption
 
 /-- The invariant survives a step of CPU `k` alone that writes none of
 the words, keeps its roles and its ticket, and lands where its own

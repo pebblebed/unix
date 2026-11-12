@@ -363,8 +363,9 @@ Map of the source tree:
                          `on` names a lock, seen from inside that
                          lock's chain section, is on the level its
                          `tpri` says)
-      turnstile2_lock.lean the chain lock's own steps: the ticket
-                         and the two releases
+      turnstile2_lock.lean the chain lock's own steps (the ticket
+                         and the two releases) and the woken
+                         thread's store of RUNNING
       lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a
@@ -502,8 +503,8 @@ Map of the source tree:
                          an enqueue or a pick; kept by every step
                          given callers that enqueue only what is on
                          no queue. Of the heads, tails and forward
-                         links; what qprev, qof and qlv say is
-                         runqueue2's, not stated of this program
+                         links; what qprev, qof and qlv say of
+                         this program is whole2_d.lean's (jd_reach)
       whole2_d.lean      what qprev, qof and qlv say of it, in
                          every reachable state (jd_reach): the
                          mirror, a listed thread names its list, a

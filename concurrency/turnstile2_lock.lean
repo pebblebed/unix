@@ -164,4 +164,141 @@ theorem step_39 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   t_lists hp []
   t_release hp
 
+/-! ## A thread's state -/
+
+/-- The frame for a step of CPU `k` that writes a thread's state word
+and none of the others: what the lists' clauses ask of states is
+asked of the step. -/
+theorem Inv.frameS {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (c' : Cpu) (g' : Store) (ctx' : Nat → Ctxt)
+    (hg : GSameL s.g g') (hcur : ∀ i, g' "current" i = s.g "current" i)
+    (hlo : ∀ b, g' "lk_owner" b = s.g "lk_owner" b) (hln : ∀ b, g' "lk_next" b = s.g "lk_next" b)
+    (hid : c'.id = (s.cpu k).id) (hr : RolesEqL s.g W (s.cpu k) c')
+    (hlk : LockCpu (s.g "lk_owner" (c'.l "b")) (s.g "lk_next" (c'.l "b")) c')
+    (hhold : holding c' → holding (s.cpu k) ∧ c'.l "tk" = (s.cpu k).l "tk" ∧
+      c'.l "b" = (s.cpu k).l "b")
+    (hc' : CpuOK g' W c')
+    (hoth : ∀ c, c ≠ k → g' "state" (c.val + 1) = s.g "state" (c.val + 1) ∧
+      (popping (s.cpu c) → g' "state" (poppedT (s.cpu c)) = s.g "state" (poppedT (s.cpu c))))
+    (hM : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
+      ((upd s.cpu k c' c).pc = 39 ∨ sleeping (upd s.cpu k c' c)) →
+      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      g' "state" τ = BLOCKED)
+    (hSp : ∀ c : Fin n, sleeping (upd s.cpu k c' c) → g' "state" (c.val + 1) = BLOCKED →
+      (sleeping (s.cpu c) ∧ s.g "state" (c.val + 1) = BLOCKED) ∨ ∃ i, c.val + 1 ∈ W i)
+    (hMv : ∀ c : Fin n, moving (s.cpu c) → s.g "state" ((s.cpu c).l "t") = BLOCKED →
+      g' "state" ((s.cpu c).l "t") = BLOCKED)
+    (hAS : ∀ l τ (c : Fin n), s.g "lts" l ≠ 0 → member s W l τ → c.val + 1 = τ →
+      (appended (s.cpu c) ∨ sleeping (s.cpu c)) →
+      (((s.cpu c).pc = 39 ∨ sleeping (s.cpu c)) → s.g "state" τ = BLOCKED) →
+      appended (upd s.cpu k c' c) ∨ sleeping (upd s.cpu k c' c))
+    (hSlP : ∀ c c'' : Fin n, popping (s.cpu c) → c''.val + 1 = poppedT (s.cpu c) →
+      sleeping (s.cpu c'') → sleeping (upd s.cpu k c' c''))
+    (hSlM : ∀ c c'' : Fin n, moving (s.cpu c) → c''.val + 1 = (s.cpu c).l "t" →
+      sleeping (s.cpu c'') → sleeping (upd s.cpu k c' c'')) :
+    Inv ({ g := g', cpu := upd s.cpu k c', ctx := ctx' } : Sys n) where
+  ids c := by
+    by_cases hck : c = k
+    · subst hck; simp only [upd_same]; rw [hid]; exact h.ids c
+    · simp only [upd_ne _ _ _ _ hck]; exact h.ids c
+  small := h.small
+  lkLe b := by show g' "lk_owner" b ≤ g' "lk_next" b; rw [hlo, hln]; exact h.lkLe b
+  lkCpu c := by
+    show LockCpu (g' "lk_owner" _) (g' "lk_next" _) _
+    rw [hlo, hln]
+    by_cases hck : c = k
+    · subst hck; simp only [upd_same]; exact hlk
+    · simp only [upd_ne _ _ _ _ hck]; exact h.lkCpu c
+  lkTk c c'' hne hc hc'' hb := by
+    by_cases hck : c = k <;> by_cases hck' : c'' = k
+    · exact absurd (hck.trans hck'.symm) hne
+    · subst hck; simp only [upd_same, upd_ne _ _ _ _ hck'] at hc hc'' hb ⊢
+      obtain ⟨hk, htk, hbb⟩ := hhold hc
+      rw [htk]; exact h.lkTk _ c'' hne hk hc'' (hbb ▸ hb)
+    · subst hck'; simp only [upd_same, upd_ne _ _ _ _ hck] at hc hc'' hb ⊢
+      obtain ⟨hk, htk, hbb⟩ := hhold hc''
+      rw [htk]; exact h.lkTk c _ hne hc hk (hbb ▸ hb)
+    · simp only [upd_ne _ _ _ _ hck, upd_ne _ _ _ _ hck'] at hc hc'' hb ⊢
+      exact h.lkTk c c'' hne hc hc'' hb
+  lists := ⟨W, hL.congrS (s' := { g := g', cpu := upd s.cpu k c', ctx := ctx' }) hg (fun c => by
+      by_cases hck : c = k
+      · subst hck; simp only [upd_same]; exact hr
+      · simp only [upd_ne _ _ _ _ hck]; exact RolesEq.rfl.toL) hM hSp hMv hAS hSlP hSlM,
+    fun c => by
+      by_cases hck : c = k
+      · subst hck; simp only [upd_same]; exact hc'
+      · simp only [upd_ne _ _ _ _ hck]
+        exact (hC c).sameS hg hcur (by rw [h.ids c]; exact (hoth c hck).1) (hoth c hck).2⟩
+
+set_option maxHeartbeats 1000000 in
+/-- The woken thread's own store of RUNNING: its sleep ends. It is
+on no list and in no CPU's hand, its state being WAKING. -/
+theorem step_45 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 45) :
+    Inv (step prog s k v) := by
+  have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
+  have hw : s.g "state" (k.val + 1) = WAKING := by
+    have := (hC k).woken hp; rw [h.ids k] at this; exact this
+  have hsl : sleeping (s.cpu k) := by unfold sleeping; omega
+  have nv : ∀ c : Fin n, c ≠ k → ¬ c.val = k.val := fun c hck e => hck (Fin.ext e)
+  step_simp hp prog_eq
+  rw [hself]
+  refine Inv.frameS h hL hC k _ _ _ ?_ ?_ ?_ ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · constructor <;> intro _ <;> simp [Store.set_def]
+  · intro _; simp [Store.set_def]
+  · intro _; simp [Store.set_def]
+  · intro _; simp [Store.set_def]
+  · (constructor <;>
+      simp [tailStale, prevStale, priStale, enrolling, unlinked, cntLow, cntHigh, emptyWin,
+        transit, swapWin, sobjWin, appended, sleeping, popping, moving, poppedT, iP, iQ,
+        hp, upd_apply]) <;> (try omega)
+  · (have hl0 := h.lkCpu k
+     simp only [LockCpu, holding, freshSv, inCrit, hp, upd_apply] at hl0 ⊢
+     simp_all <;> omega)
+  · simp [holding, hp, upd_apply]
+  · (have hq := hC k
+     cases hq
+     constructor <;> (try intro hh) <;>
+       simp only [hp, upd_apply, Store.set_def, sleeping, popping, poppedT, iP, iQ,
+         chain, NLOCKS, NCHAIN, NPRIO, BLOCKED, WAKING, RUNNING, emptyBelow] at * <;>
+       simp_all <;> omega)
+  · intro c hck
+    refine ⟨by simp [Store.set_def, nv c hck], fun hpop => ?_⟩
+    have hb := (hC c).blockedT hpop
+    have : poppedT (s.cpu c) ≠ k.val + 1 := fun e => by
+      rw [e, hw] at hb; simp [WAKING, BLOCKED] at hb
+    simp [Store.set_def, this]
+  · intro l τ c hl hm e hh hb
+    by_cases hck : c = k
+    · subst hck; simp [upd_same, sleeping] at hh
+    · simp only [upd_ne _ _ _ _ hck] at hh
+      rw [← e]; simp [Store.set_def, nv c hck]; rw [e]; exact hb hh
+  · intro c hs hb
+    by_cases hck : c = k
+    · subst hck; simp [upd_same, sleeping] at hs
+    · simp only [upd_ne _ _ _ _ hck] at hs
+      simp [Store.set_def, nv c hck] at hb
+      exact Or.inl ⟨hs, hb⟩
+  · intro c hm hb
+    have : (s.cpu c).l "t" ≠ k.val + 1 := fun e => by
+      rw [e, hw] at hb; simp [WAKING, BLOCKED] at hb
+    simp [Store.set_def, this]; exact hb
+  · intro l τ c hl hm e ha hb
+    by_cases hck : c = k
+    · subst hck
+      have := hb (Or.inr hsl); rw [← e, hw] at this; simp [WAKING, BLOCKED] at this
+    · simp only [upd_ne _ _ _ _ hck]; exact ha
+  · intro c c'' hpop e hs
+    by_cases hck : c'' = k
+    · subst hck
+      have hb := (hC c).blockedT hpop
+      rw [← e, hw] at hb; simp [WAKING, BLOCKED] at hb
+    · simp only [upd_ne _ _ _ _ hck]; exact hs
+  · intro c c'' hm e hs
+    by_cases hck : c'' = k
+    · subst hck
+      have hb := (hL.movSpin c hm).1
+      rw [← e, hw] at hb; simp [WAKING, BLOCKED] at hb
+    · simp only [upd_ne _ _ _ _ hck]; exact hs
+
 end Concurrency.Turnstile2

@@ -1503,8 +1503,12 @@ chain lock's own steps: the ticket (8) and the releases (122, 39),
 by Inv.frame (Inv.local with the lock's three clauses left to the
 step). For the block's release the frame was loosened: a linked
 blocker goes to sleep in that one step (RolesEq.rAS, rSleepNew), its
-place on a list read off the invariant (Inv.at39). Left of the 125:
-the prologue (0 to 2), the wake-up store (45), and the writes.
+place on a list read off the invariant (Inv.at39). The wake-up store
+(45) followed, by a frame for a step that writes one thread's state
+(ListsOK.congrS, CpuOK.sameS, Inv.frameS: what the lists' clauses ask
+of states and of sleep is asked of the step; RolesEqL is RolesEq
+without what it says of sleep). Left of the 125: the prologue (0 to
+2) and the writes.
 Also owed on this family, asked by the coordinating session for
 lend_inherit's argument (the owner's working assumption for "sleepers
 left behind at a release": the releaser lends the turnstile's best
