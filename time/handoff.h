@@ -10,10 +10,15 @@
 
 struct thread;
 
-/* The stub side: set the flag, stub-wake thread t onto this CPU.
- * Masked, in a stub. */
+/* The stub side: set the flag's pending bit and, if t is waiting in
+ * handoff_loop, stub-wake it onto this CPU. A thread blocked inside
+ * its handler (on a lock, say) is left to whoever it waits for; the
+ * post stays in the flag for the loop's next exchange. Masked, in a
+ * stub. *flag is the protocol's alone: one bit pending, one bit
+ * waiting; start it at 0. */
 void handoff_post(uint64_t *flag, struct thread *t);
 
-/* The thread side: forever, handle while posted, then block under the
- * mask if still clear. Never returns. */
+/* The thread side: forever, handle while posted, then under the mask,
+ * if still clear, mark itself waiting, block, and clear the mark.
+ * handle may block. Never returns. */
 void handoff_loop(uint64_t *flag, void (*handle)(void *), void *arg);

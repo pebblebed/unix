@@ -93,7 +93,14 @@ handoff.lean, proof 4). Nothing else.
 No lost posts. Every post by the tick stub is followed by a handling
 pass of the timer thread that begins after the post: handoff.lean,
 blocked_clean and block_clean, with the thread pinned to the stub's
-CPU.
+CPU. And a post wakes its thread only out of handoff_loop's own
+block (`post_wakes_waiter`), never out of a block inside the handler
+(`post_spares_handler`): the loop marks itself waiting under its mask
+and the stub tests the mark. An interrupt thread's handler may
+therefore take an adaptive lock (the terminal's input does); before
+2026-11-12 a second interrupt could wake it off the lock's turnstile
+while it was still queued there. time/handoff_sim.py explores every
+state of the protocol, and of the one before, where it finds that.
 
 Callouts are late by a bounded amount. A callout set for time t runs no
 earlier than t, and no later than t + TIMER_SLOP + INTR_OFF_MAX + S +

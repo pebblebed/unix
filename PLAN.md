@@ -4989,7 +4989,12 @@ The interrupt side (the brief's step 3) is devices/INVARIANTS.md,
 "The interrupt side": the serial and keyboard threads are takers of
 the lock like any other and so CPUs of the programs proved; a stub
 touches no word of the terminal's. FOUND there, by reading what an
-interrupt may find, NOT MENDED, and not this row's files: a stub's
+interrupt may find, and MENDED 2026-11-12 by option (a) below
+(time/handoff.lean re-proved with a handler that may block:
+`post_spares_handler`, `post_wakes_waiter`; time/handoff_sim.py finds
+the fault in the old protocol and none in the new; the mark is a
+second bit of the flag word, so no caller changed), not this row's
+files: a stub's
 post wakes its interrupt thread whenever the thread is BLOCKED
 (time/handoff.c, handoff_post -> sched_stub_wake -> thread_wake's
 compare-and-swap of BLOCKED for WAKING), and the thread may be
