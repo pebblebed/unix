@@ -7,3 +7,7 @@ wake lists, adaptive locks and turnstiles (spin while the holder runs,
 else block and lend priority). Open it in a browser; it is a teaching
 model of concurrency/INVARIANTS.md, not derived from the proofs or the
 C, and does not track them.
+
+lean-build-report.md: where the Lean build's time goes, measured: the
+twenty slowest modules, the critical path of the imports, and the
+splits that would save the most.
