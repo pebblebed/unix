@@ -1657,9 +1657,12 @@ and with CR0.WP set ring 0 obeys read-only, confirmed; the local
 APIC timer's delivery is timely up to a model-dependent limit, and
 a store buffer is drained eventually (TIMER_SLOP and Fq there, both
 symbolic and without a number). Still the
-owner's: the slab's per-frame state (K1); the NT
-flag (P1); copy-on-write's three choices; the files and vm layering;
-the lock order checked at run time; the microkernel write-up.
+owner's: the slab's per-frame state (K1); copy-on-write's three
+choices; the files and vm layering; the lock order checked at run
+time; the microkernel write-up. Answered since (19:40 to 21:00 UTC):
+the pipe's staging frame is taken per write (b9e08f7, g7a and g7b),
+and NT at rt_sigreturn is kept as the reference kernel keeps it
+(P1's G6).
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
@@ -1804,7 +1807,8 @@ G6 (smaller model, any time): what is cheap of the rest. The handler
 mask's operand (`a->mask | SIGBIT(sig)` unless SA_NODEFER, in
 enter_handler) as one more emitted line of proc/sigmask.lean's
 `blockS`, the union and the bit being trusted prims; and NT kept
-from the calling frame at rt_sigreturn as Linux does (one `keep
+from the calling frame at rt_sigreturn as Linux does (DECIDED by
+the owner, 2026-11-12: match the reference kernel; one `keep
 "cur" "RFLAGS_NT" 16384` in arch/x86_64/hal/sigreturn.lean, whose
 proofs regenerate by the pattern of `k11`; then delete the
 difference from syscall/ABI.md and add NT to t_sigret's "nt" line).
