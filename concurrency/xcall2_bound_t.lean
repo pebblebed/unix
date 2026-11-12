@@ -1859,4 +1859,344 @@ theorem W_other (hn : n + n ≤ 4096) (hr : PReach prog (arrive IPI) (fun _ => n
 
 end CaseA
 
+/-! ### A target's own levels -/
+
+section Own
+variable {n : Nat} {IPI : Nat}
+
+/-- Once its issuer waits (pc 30 on), a request on a mailbox has its
+link stored: a pending link has its linker at pc 23, and the request's
+linker is its issuer. -/
+theorem link_stored (hn : n + n ≤ 4096) {s : Sys (n + n)} (h : IReach masked s) {L : Lists (n + n)}
+    (hL : ListsOK (oldS s) L) {i : Fin n} (hi : 30 ≤ (s.cpu (thr i)).pc ∧ (s.cpu (thr i)).pc ≤ 51)
+    {t : Nat} (hon : L.on (oldS s) (i.val + 2) t) : s.g "next" ((i.val + 2) * 4096 + t) ≠ 1 := by
+  have hI := inv2 hn h.reach
+  have hsucc : ∃ b, Succ (oldS s) t (i.val + 2) b := by
+    rcases hon with hx | ⟨c, hc, hx⟩
+    · exact (hL.chH t).succ_of_mem hx
+    · have := (hL.chD c).succ_of_mem hx; rw [hc] at this; exact this
+  obtain ⟨b, hb⟩ := hsucc
+  rcases hb with ⟨hne, _⟩ | ⟨_, c, hp, hr, _, _⟩
+  · rw [oldS_g] at hne; exact hne
+  · exfalso
+    have hself := (hI.ini c).self (by rw [hp]; omega)
+    rw [hI.ids c, hr] at hself
+    have : c = thr i := Fin.ext (by simp [thr]; omega)
+    subst this
+    rw [oldS_pc, new2old_eq _ 23 (by omega)] at hp
+    omega
+
+/-- A step that leaves `r` on the mailbox, out of both walks, lowers
+`W` with the front. -/
+theorem W_front {s s' : Sys (n + n)} {m m' : Sent n} {L L' : Lists (n + n)} {i t : Fin n}
+    (c1 : i.val + 2 ∉ (wT s L t).map Prod.fst) (c2 : i.val + 2 ∉ (wS s L t).map Prod.fst)
+    (c1' : i.val + 2 ∉ (wT s' L' t).map Prod.fst) (c2' : i.val + 2 ∉ (wS s' L' t).map Prod.fst)
+    (hH : L'.LH t.val = L.LH t.val) (hP : PendLe s'.g s.g t.val (L.LH t.val))
+    (hf : frontT IPI s' m' L' t ≤ frontT IPI s m L t) :
+    W IPI s' m' L' i t ≤ W IPI s m L i t ∧
+      (frontT IPI s' m' L' t < frontT IPI s m L t → W IPI s' m' L' i t < W IPI s m L i t) := by
+  have := sum_pre_le (r := i.val + 2) hP
+  unfold W; simp only [c1, c2, c1', c2', ite_false, hH]
+  exact ⟨by omega, fun h => by omega⟩
+
+/-- A holder's own step moves its walk by `WStep`. -/
+theorem W_hold {s s' : Sys (n + n)} {m m' : Sent n} {L L' : Lists (n + n)} {i t : Fin n} {sp : Prop}
+    (hT : (i.val + 2 ∈ (wT s L t).map Prod.fst ∧ WStep (wT s L t) (wT s' L' t) sp) ∨
+      (i.val + 2 ∉ (wT s L t).map Prod.fst ∧ i.val + 2 ∉ (wT s' L' t).map Prod.fst ∧
+        i.val + 2 ∈ (wS s L t).map Prod.fst ∧ WStep (wS s L t) (wS s' L' t) sp))
+    (hin : (i.val + 2 ∈ (wT s L t).map Prod.fst → i.val + 2 ∈ (wT s' L' t).map Prod.fst) ∧
+      (i.val + 2 ∈ (wS s L t).map Prod.fst → i.val + 2 ∈ (wS s' L' t).map Prod.fst)) :
+    W IPI s' m' L' i t < W IPI s m L i t ∨ (W IPI s' m' L' i t = W IPI s m L i t ∧ sp) := by
+  rcases hT with ⟨h1, hw⟩ | ⟨h1, h1', h2, hw⟩
+  · have h1' := hin.1 h1
+    unfold W; simp only [h1, h1', ite_true]
+    rcases hw.to_lt (by omega) h1' with h | ⟨e, hs⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨by rw [e], hs⟩
+  · have h2' := hin.2 h2
+    unfold W; simp only [h1, h1', h2, h2', ite_true, ite_false]
+    rcases hw.to_lt (by omega) h2' with h | ⟨e, hs⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨by rw [e], hs⟩
+
+theorem wl_out {g : Store} {t : Nat} {c : Cpu} {D : List Nat} (hq : dq c < 35) : wl g t c D = [] :=
+  wl_nil (by omega) ⟨by omega, by omega, by omega⟩
+
+theorem front_mid (IPI : Nat) {p : Nat} (x : Nat) (h1 : 35 ≤ p) (h2 : p ≤ 49) :
+    front IPI p x = front IPI 35 x := by
+  simp [front, show ¬ p = 34 from by omega, show ¬ (21 ≤ p ∧ p ≤ 24) from by omega]
+
+theorem front_le0 (IPI : Nat) {p : Nat} (hp : ¬ masked p) (x : Nat) : front IPI p x ≤ front IPI 0 0 := by
+  unfold masked at hp
+  simp only [front, show ¬ p = 34 from by omega, show ¬ (21 ≤ p ∧ p ≤ 24) from by omega,
+    show ¬ ((0 : Nat) = 34) from by omega, show ¬ (21 ≤ 0 ∧ 0 ≤ 24) from by omega, and_self,
+    ↓reduceIte, PW, ARRIVE]
+  split <;> split <;> omega
+
+set_option maxHeartbeats 2000000 in
+/-- A walk's step stays in the walk or leaves at its exit. -/
+theorem walk_pc {s : Sys (n + n)} (d : Fin (n + n)) (v : Nat) :
+    ((35 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 47) →
+      35 ≤ ((Model.step prog s d v).cpu d).pc ∧ ((Model.step prog s d v).cpu d).pc ≤ 48) ∧
+    ((56 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 68) →
+      56 ≤ ((Model.step prog s d v).cpu d).pc ∧ ((Model.step prog s d v).cpu d).pc ≤ 69) := by
+  constructor <;> intro hq
+  · pc_cases (s.cpu d).pc : 35 .. 48 with hp
+    all_goals first
+      | omega
+      | (step_simp hp prog_eq; simp [upd_apply]; done)
+      | (step_simp hp prog_eq; simp [upd_apply]; split <;> simp)
+  · pc_cases (s.cpu d).pc : 56 .. 69 with hp
+    all_goals first
+      | omega
+      | (step_simp hp prog_eq; simp [upd_apply]; done)
+      | (step_simp hp prog_eq; simp [upd_apply]; split <;> simp)
+
+variable {m m' : Sent n} {s : Sys (n + n)} {L : Lists (n + n)}
+
+/-- A level spinning on its link holds another CPU's request. -/
+theorem spin_other (hn : n + n ≤ 4096) (h : IReach masked s) (hL : ListsOK (oldS s) L) {t : Fin n}
+    {d : Fin (n + n)} (hd : d = thr t ∨ d = stub t) (hs : Spin s.g t.val (s.cpu d)) :
+    ∃ j : Fin n, (s.cpu d).l "cur" = j.val + 2 ∧ j ≠ t := by
+  have hq1 := hs.1; have hq2 := hs.2.1
+  have hI := inv2 hn h.reach
+  have h0 : (s.cpu d).l "cur" ≠ 0 := by
+    have := (hI.drn d).cur0; rw [odq_eq s d (by omega), oldS_l] at this
+    exact this ⟨by omega, by omega⟩
+  have hD := ld_cons hL d ⟨by omega, by omega⟩ h0
+  exact ld_mem hn h hL t d hd (by rw [hD]; exact List.mem_cons_self)
+
+/-- Res names the level itself only when it does not spin. -/
+theorem res_self (hn : n + n ≤ 4096) (h : IReach masked s) (hL : ListsOK (oldS s) L) {t : Fin n}
+    {d : Fin (n + n)} (hd : d = thr t ∨ d = stub t) (hr : Res s t d d) : ¬ Spin s.g t.val (s.cpu d) := by
+  rcases hr with ⟨hs, e⟩ | ⟨hs, _⟩
+  · obtain ⟨j, ej, hjt⟩ := spin_other hn h hL hd hs
+    exfalso
+    rcases hd with rfl | rfl
+    · exact hjt (Fin.ext (by have : (thr t).val = t.val := rfl; omega))
+    · have : (stub t).val = n + t.val := rfl
+      have := j.isLt; omega
+  · exact hs
+
+/-- A thread level counting or pushing does not target its own mailbox. -/
+theorem own_t (hn : n + n ≤ 4096) (h : IReach masked s) (t : Fin n)
+    (hp : 19 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 22) :
+    (s.cpu (thr t)).l "t" ≠ t.val ∧ (s.cpu (thr t)).l "t" < 4096 := by
+  have hR := h.reach
+  have hI := inv2 hn hR
+  have hini := hI.ini (thr t)
+  have ho := (own_reach hn (reach_oldS hR)).owe ⟨t.val, by omega⟩
+  have h1 := hini.owe1 (by rw [oldS_pc]; simp only [new2old]; split <;> omega)
+  have h2 := hini.onl (by rw [oldS_pc]; simp only [new2old]; split <;> omega)
+  have h3 := hini.tlt (by rw [oldS_pc]; simp only [new2old]; split <;> omega)
+  rw [oldS_g, oldS_id, ids2 hn hR, oldS_l] at h1
+  rw [oldS_l] at h2; rw [oldS_l, oldS_l] at h3
+  rw [oldS_g] at ho
+  refine ⟨fun e => ho ?_, by omega⟩
+  rw [e] at h1; simpa [thr] using h1
+
+/-- The exchange of a drain of `t`'s mailbox takes its list as the
+drain's chain: the walk is the list's. -/
+theorem take_wl {g g' : Store} {t : Nat} {c' : Cpu} {D : List Nat} (hg : ∀ x, g' "next" x = g "next" x)
+    (hq : dq c' = 35) (h0 : c'.l "cur" ≠ 0) (hD : D = c'.l "cur" :: D.tail) :
+    wl g' t c' D = fl g t D := by
+  rw [wl_in ⟨by omega, by omega, h0⟩, fl_congr hg, part_congr hg, hq]
+  conv => rhs; rw [hD]
+  simp [fl, part, full]
+
+theorem W_thr (hn : n + n ≤ 4096) (hr : PReach prog (arrive IPI) (fun _ => none) (init (n + n)) m s)
+    (hL : ListsOK (oldS s) L) {i t : Fin n}
+    (hi : 30 ≤ (s.cpu (thr i)).pc ∧ (s.cpu (thr i)).pc ≤ 51) (ho : Owes s L i t) (v : Nat)
+    (hok : (arrive IPI : Pace (n + n) (Sent n)).ok m s (thr t) v)
+    (hnx : (arrive IPI : Pace (n + n) (Sent n)).next m s (thr t) v m')
+    (ho' : Owes (Model.step prog s (thr t) v) (Lstep s (thr t) L) i t) :
+    W IPI (Model.step prog s (thr t) v) m' (Lstep s (thr t) L) i t ≤ W IPI s m L i t ∧
+    (Aw IPI s m L i t (thr t) →
+      W IPI (Model.step prog s (thr t) v) m' (Lstep s (thr t) L) i t < W IPI s m L i t) := by
+  have h := ireach_of hr
+  have hR := h.reach
+  have hL' := lists_step_irq hn h hL (thr t) v
+  have hsp : (s.cpu (stub t)).pc = 0 := by
+    rcases hok.1 with ⟨c', e, h0, _⟩ | ⟨c', e, _⟩
+    · have := thr_inj e; subst this; exact h0
+    · exact absurd e (thr_ne_stub t c')
+  have e2 : (Model.step prog s (thr t) v).cpu (stub t) = s.cpu (stub t) :=
+    step_other _ _ _ _ (fun e => thr_ne_stub t t e.symm)
+  have hwS : wS s L t = [] := by unfold wS; exact wl_out (by simp [dq, hsp])
+  have hwS' : wS (Model.step prog s (thr t) v) (Lstep s (thr t) L) t = [] := by
+    unfold wS; rw [e2]; exact wl_out (by simp [dq, hsp])
+  have ht := (h.thrAt t).1
+  by_cases c1 : i.val + 2 ∈ (wT s L t).map Prod.fst
+  · -- the thread level holds `r`
+    have hq : 35 ≤ dq (s.cpu (thr t)) := Classical.byContradiction fun hq => by
+      unfold wT at c1; rw [wl_out (by omega)] at c1; simp at c1
+    obtain ⟨_, _, hws⟩ := walk_step hn h hL t (thr t) (Or.inl rfl) hq v
+    have hp : 35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 47 := by
+      revert hq; simp only [dq]; (repeat' split) <;> omega
+    have hLH := (Lstep_walk (s := s) (L := L) (d := thr t) ⟨by omega, by omega, by omega⟩).1
+    have hnot : i.val + 2 ∉ L.LH t.val := fun hx => by
+      rcases lv_wl_mem hL (thr t) c1 with e | hx' | ⟨h45, e⟩
+      · omega
+      · exact lh_ld hn h hL t _ (Or.inl rfl) hx hx'
+      · exact (ack45 hn h hL t _ (Or.inl rfl) h45).1 (by rw [← e]; exact Or.inl hx)
+    rcases hws with hw | ⟨he, _⟩
+    · have hT' : i.val + 2 ∈ (wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t).map Prod.fst := by
+        rcases ho' with h1 | h1 | h1
+        · exact h1
+        · rw [hwS'] at h1; simp at h1
+        · rw [hLH] at h1; exact absurd h1 hnot
+      have := W_hold (IPI := IPI) (m := m) (m' := m') (Or.inl ⟨c1, hw⟩)
+        ⟨fun _ => hT', fun hh => by rw [hwS] at hh; simp at hh⟩
+      refine ⟨by rcases this with h1 | ⟨h1, _⟩ <;> omega, fun hA => ?_⟩
+      unfold Aw at hA; simp only [c1, ite_true] at hA
+      have hns := res_self hn h hL (Or.inl rfl) hA
+      rcases this with h1 | ⟨_, hs⟩
+      · exact h1
+      · exact absurd hs hns
+    · unfold wT at c1; rw [he] at c1; simp at c1
+  · -- `r` on the mailbox
+    have c2 : i.val + 2 ∉ (wS s L t).map Prod.fst := by rw [hwS]; simp
+    have hrL : i.val + 2 ∈ L.LH t.val := by
+      rcases ho with h1 | h1 | h1
+      · exact absurd h1 c1
+      · exact absurd h1 c2
+      · exact h1
+    have hb : busy s t := ⟨head_ne hL hrL, hsp⟩
+    obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.1 (busy_sent hr t hb)
+    have hclk : busy (Model.step prog s (thr t) v) t → ∃ x', m' t = some x' ∧ x < x' := fun hb' => by
+      obtain ⟨x', h1, _, h3⟩ := (hnx t hb').1 x hb hx
+      exact ⟨x', h1, h3 rfl⟩
+    have c2' : i.val + 2 ∉ (wS (Model.step prog s (thr t) v) (Lstep s (thr t) L) t).map Prod.fst := by
+      rw [hwS']; simp
+    have hfr : frontT IPI s m L t = if 35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 48 then
+        walkAll (s.cpu (thr t)) (wT s L t) + front IPI (s.cpu (thr t)).pc x
+        else front IPI (s.cpu (thr t)).pc x := by
+      simp [frontT, hsp, hx]
+    have hfr' : frontT IPI (Model.step prog s (thr t) v) m' (Lstep s (thr t) L) t =
+        if 35 ≤ ((Model.step prog s (thr t) v).cpu (thr t)).pc ∧
+            ((Model.step prog s (thr t) v).cpu (thr t)).pc ≤ 48 then
+          walkAll ((Model.step prog s (thr t) v).cpu (thr t)) (wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t) +
+            front IPI ((Model.step prog s (thr t) v).cpu (thr t)).pc ((m' t).getD 0)
+        else front IPI ((Model.step prog s (thr t) v).cpu (thr t)).pc ((m' t).getD 0) := by
+      simp [frontT, e2, hsp]
+    have hfull : full s.g t.val (i.val + 2) = 10 := by
+      simp [full, link_stored hn h hL hi (Or.inl hrL)]
+    by_cases h34 : (s.cpu (thr t)).pc = 34
+    · -- the take: `r` goes with the list into the thread level's chain
+      have hm := (h.mb hn t).1 (by omega) (by omega)
+      have hh0 := head_ne hL hrL
+      have hD : L.LH t.val = s.g "head" t.val :: (L.LH t.val).tail := by
+        have hc := hL.chH t.val; rw [oldS_g] at hc
+        obtain ⟨_, L'', e, _, _⟩ := hc.uncons hh0; rw [e]; rfl
+      have hLd : (Lstep s (thr t) L).LD (thr t) = L.LH t.val := by simp [Lstep, h34, ltake, hm]
+      have f1 : ((Model.step prog s (thr t) v).cpu (thr t)).pc = 35 := by
+        step_simp h34 prog_eq; simp [upd_apply]
+      have f2 : ((Model.step prog s (thr t) v).cpu (thr t)).l "cur" = s.g "head" t.val := by
+        step_simp h34 prog_eq; simp [upd_apply, hm]
+      have f3 : ∀ y, (Model.step prog s (thr t) v).g "next" y = s.g "next" y := by
+        intro y; step_simp h34 prog_eq; simp [Store.set_def]
+      have hwT' : wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t = fl s.g t.val (L.LH t.val) := by
+        unfold wT; rw [hLd]
+        exact take_wl f3 (by simp [dq, f1]) (by rw [f2]; exact hh0) (by rw [f2]; exact hD)
+      have hin : i.val + 2 ∈ (wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t).map Prod.fst := by
+        rw [hwT', mem_fl]; exact hrL
+      have hW' : W IPI (Model.step prog s (thr t) v) m' (Lstep s (thr t) L) i t =
+          ((pre (i.val + 2) (L.LH t.val)).map (full s.g t.val)).sum + 8 := by
+        unfold W; simp only [hin, ite_true]; rw [hwT', wto_fl _ _ _ _ hrL, hfull]
+      have hW : W IPI s m L i t = 1 + ((pre (i.val + 2) (L.LH t.val)).map (full s.g t.val)).sum +
+          H * (n - 2 - (pre (i.val + 2) (L.LH t.val)).length) + OWN := by
+        unfold W; simp only [c1, c2, ite_false, hfr, h34]; simp [front]
+      rw [hW', hW]; unfold OWN; exact ⟨by omega, fun _ => by omega⟩
+    by_cases hw : 35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 47
+    · -- a walk of a chain taken before `r`
+      have hq : 35 ≤ dq (s.cpu (thr t)) := by simp only [dq]; split <;> omega
+      have hq0 : dq (s.cpu (thr t)) ≠ 0 := by omega
+      obtain ⟨hgn, hgh, hws⟩ := walk_step hn h hL t (thr t) (Or.inl rfl) hq v
+      have hLH := (Lstep_walk (s := s) (L := L) (d := thr t) ⟨by omega, by omega, by omega⟩).1
+      have hpc' := (walk_pc (s := s) (thr t) v).1 hw
+      have c1' : i.val + 2 ∉ (wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t).map Prod.fst := by
+        intro hx
+        rcases hws with hw' | ⟨_, hd0⟩
+        · exact c1 (hw'.mem (by omega) hx)
+        · unfold wT at hx; rw [wl_out (by omega)] at hx; simp at hx
+      have hP : PendLe (Model.step prog s (thr t) v).g s.g t.val (L.LH t.val) :=
+        fun y _ h1 => by rw [hgn] at h1; exact h1
+      obtain ⟨x', hx', hlt⟩ := hclk ⟨by rw [hgh]; exact head_ne hL hrL, by rw [e2]; exact hsp⟩
+      have hfa : front IPI ((Model.step prog s (thr t) v).cpu (thr t)).pc x' ≤
+          front IPI (s.cpu (thr t)).pc x := by
+        rw [front_mid IPI x' hpc'.1 (by omega), front_mid IPI x hw.1 (by omega)]
+        exact front_anti IPI 35 (Nat.le_of_lt hlt)
+      have key : walkAll ((Model.step prog s (thr t) v).cpu (thr t))
+            (wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t) ≤ walkAll (s.cpu (thr t)) (wT s L t) ∧
+          (¬ Spin s.g t.val (s.cpu (thr t)) → walkAll ((Model.step prog s (thr t) v).cpu (thr t))
+            (wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t) < walkAll (s.cpu (thr t)) (wT s L t)) := by
+        unfold wT; unfold walkAll; simp only [hq0, ite_false]
+        rcases hws with hw' | ⟨he, hd0⟩
+        · rcases hw'.sum_lt with hl | ⟨he, hs⟩
+          · constructor <;> (try intro) <;> split <;> omega
+          · rw [he]; exact ⟨by split <;> omega, fun hns => absurd hs hns⟩
+        · rw [he, hd0]; simp
+      have hf : frontT IPI (Model.step prog s (thr t) v) m' (Lstep s (thr t) L) t ≤ frontT IPI s m L t ∧
+          (¬ Spin s.g t.val (s.cpu (thr t)) →
+            frontT IPI (Model.step prog s (thr t) v) m' (Lstep s (thr t) L) t < frontT IPI s m L t) := by
+        rw [hfr, hfr', hx']; simp only [hpc', hw, and_self, ite_true, Option.getD_some,
+          show 35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 48 from ⟨hw.1, by omega⟩]
+        exact ⟨by omega, fun hns => by have := key.2 hns; omega⟩
+      obtain ⟨w1, w2⟩ := W_front (m := m) c1 c2 c1' c2' (congrFun hLH _) hP hf.1
+      refine ⟨w1, fun hA => w2 (hf.2 ?_)⟩
+      unfold Aw at hA
+      simp only [c1, c2, ite_false, hsp, ne_eq, not_true_eq_false,
+        show masked (s.cpu (thr t)).pc from Or.inr ⟨by omega, by omega⟩, ite_true] at hA
+      exact res_self hn h hL (Or.inl rfl) hA
+    by_cases h48 : (s.cpu (thr t)).pc = 48
+    · -- the poll's end
+      have f1 : ((Model.step prog s (thr t) v).cpu (thr t)).pc = 49 := by
+        step_simp h48 prog_eq; simp [upd_apply]
+      have f3 : (Model.step prog s (thr t) v).g = s.g := by step_simp h48 prog_eq
+      have hLH : (Lstep s (thr t) L).LH = L.LH := by rw [Lstep_same (by omega)]
+      have c1' : i.val + 2 ∉ (wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t).map Prod.fst := by
+        unfold wT; rw [wl_out (by simp [dq, f1])]; simp
+      obtain ⟨x', hx', hlt⟩ := hclk ⟨by rw [f3]; exact head_ne hL hrL, by rw [e2]; exact hsp⟩
+      have hf : frontT IPI (Model.step prog s (thr t) v) m' (Lstep s (thr t) L) t < frontT IPI s m L t := by
+        rw [hfr, hfr', hx', f1]
+        simp only [h48, show ¬ (35 ≤ 49 ∧ 49 ≤ 48) from by omega, show (35 ≤ 48 ∧ 48 ≤ 48) from by omega,
+          ite_true, ite_false, Option.getD_some, walkAll, show dq (s.cpu (thr t)) = 0 from by simp [dq, h48],
+          and_self]
+        rw [front_mid IPI x' (by omega) (by omega), front_mid IPI x (by omega) (by omega)]
+        have := front_anti IPI 35 (Nat.le_of_lt hlt); omega
+      obtain ⟨w1, w2⟩ := W_front (m := m) c1 c2 c1' c2' (congrFun hLH _)
+        (fun y _ h1 => by rw [f3] at h1; exact h1) (Nat.le_of_lt hf)
+      exact ⟨w1, fun _ => w2 hf⟩
+    · -- elsewhere: the arrival's front, as xcall2_bound.lean's `front_thr`
+      have hout : ¬ (35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 48) := by omega
+      have htn := tnext_step (s := s) (thr t) v (by omega)
+      have hout' : ¬ (35 ≤ ((Model.step prog s (thr t) v).cpu (thr t)).pc ∧
+          ((Model.step prog s (thr t) v).cpu (thr t)).pc ≤ 48) := fun hh => by
+        have := htn.2.2.2.2.2.2.2 hh.1 hh.2; omega
+      have h' : IReach masked (Model.step prog s (thr t) v) := h.next _ v hok.1
+      have ht' := (h'.thrAt t).1
+      have c1' : i.val + 2 ∉ (wT (Model.step prog s (thr t) v) (Lstep s (thr t) L) t).map Prod.fst := by
+        unfold wT; rw [wl_out (by simp only [dq]; (repeat' split) <;> omega)]; simp
+      have hLH : (Lstep s (thr t) L).LH t.val = L.LH t.val := by
+        rcases LH_step s (thr t) L t.val with e | ⟨hp22, htt⟩ | ⟨hp34, _⟩
+        · exact e
+        · exact absurd htt (own_t hn h t (by omega)).1
+        · omega
+      have hP : PendLe (Model.step prog s (thr t) v).g s.g t.val (L.LH t.val) := by
+        intro y _ h1
+        rcases next_one hn hR (thr t) v _ h1 with h2 | ⟨hp21, hslot⟩
+        · exact h2
+        · obtain ⟨o1, o2⟩ := own_t hn h t (by omega)
+          exfalso; omega
+      obtain ⟨x', hx', hlt⟩ := hclk ⟨head_ne hL' (by rw [hLH]; exact hrL), by rw [e2]; exact hsp⟩
+      have hun : ¬ masked (s.cpu (thr t)).pc → x < IPI := fun hm =>
+        Classical.byContradiction fun hge => hm (hok.2.1 t rfl x hx (by omega) hb)
+      have hf : frontT IPI (Model.step prog s (thr t) v) m' (Lstep s (thr t) L) t < frontT IPI s m L t := by
+        rw [hfr, hfr', hx']; simp only [hout, hout', ite_false, Option.getD_some]
+        exact front_thr htn hlt hout hout' hun
+      obtain ⟨w1, w2⟩ := W_front (m := m) c1 c2 c1' c2' hLH hP (Nat.le_of_lt hf)
+      exact ⟨w1, fun _ => w2 hf⟩
+
+end Own
+
 end Concurrency.XCall2
