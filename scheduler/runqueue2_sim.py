@@ -226,6 +226,8 @@ def cpu_ok(g, Q, c):
         return any((Qi[k - 1] if k else 0) == pv and (Qi[k] if k < len(Qi) else 0) == nx
                    for k in range(len(Qi) + 1))
     cl = [
+        ('dead', True, lambda: pc not in (10, 25, 32)),
+        ('mode63', pc == 63, lambda: l('mode') == 0),
         ('t4', pc in (4, 66), lambda: t < NT),
         ('t5', rg(pc, 5, 61) or rg(pc, 67, 72), lambda: 1 <= t),
         ('pRq', rg(pc, 6, 61), lambda: p < NPRIO),
@@ -261,6 +263,7 @@ def cpu_ok(g, Q, c):
         ('s32', pc == 94, lambda: found(g, c) and nx == G('qnext', t)),
         ('nx95', pc in (95, 96), lambda: G('qhead', i) == nx),
         ('nx96', pc == 96, lambda: nx != 0),
+        ('iPop', pc in (95, 96), lambda: i == q * NPRIO + l('lvl') and l('lvl') < NPRIO),
         ('ofPop', rg(pc, 95, 98), lambda: G('qof', t) == q + 1),
         ('tPop', rg(pc, 95, 99) or pc == 101, lambda: t != 0),
         ('old102', pc == 102, lambda: l('old') == RUNNABLE),

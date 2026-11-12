@@ -132,6 +132,8 @@ def Gap (L : List Nat) (pv nx : Nat) : Prop :=
 /-- What one CPU's locals satisfy at each pc, against the globals and
 the list witness. -/
 structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
+  /-- The pcs after a jump that no branch targets are never reached. -/
+  dead   : c.pc ≠ 10 ∧ c.pc ≠ 25 ∧ c.pc ≠ 32
   /- thread and level chosen -/
   t4     : (c.pc = 4 ∨ c.pc = 66) → c.l "t" < NTHREADS
   t5     : ((5 ≤ c.pc ∧ c.pc ≤ 61) ∨ (67 ≤ c.pc ∧ c.pc ≤ 72)) → 1 ≤ c.l "t"
@@ -139,6 +141,7 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   t49    : (c.pc = 115 ∧ c.l "mode" = 1) → c.l "t" ≠ 0
   tEnq   : (116 ≤ c.pc ∧ c.pc ≤ 138) → c.l "t" ≠ 0
   tRun   : (106 ≤ c.pc ∧ c.pc ≤ 113) → c.l "t" ≠ 0
+  mode63 : c.pc = 63 → c.l "mode" = 0
   /- the requeue: the second read of `qof`, under the lock -/
   on20   : (c.pc = 20 ∧ c.l "on" = c.l "q" + 1) → g "qof" (c.l "t") = c.l "q" + 1
   ofRq   : ((26 ≤ c.pc ∧ c.pc ≤ 28) ∨ (33 ≤ c.pc ∧ c.pc ≤ 45)) → g "qof" (c.l "t") = c.l "q" + 1
@@ -174,6 +177,7 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   s32    : c.pc = 94 → found g c ∧ c.l "nx" = g "qnext" (c.l "t")
   nx95   : (c.pc = 95 ∨ c.pc = 96) → g "qhead" (c.l "i") = c.l "nx"
   nx96   : c.pc = 96 → c.l "nx" ≠ 0
+  iPop   : (c.pc = 95 ∨ c.pc = 96) → c.l "i" = c.l "q" * NPRIO + c.l "lvl" ∧ c.l "lvl" < NPRIO
   ofPop  : (95 ≤ c.pc ∧ c.pc ≤ 98) → g "qof" (c.l "t") = c.l "q" + 1
   tPop   : ((95 ≤ c.pc ∧ c.pc ≤ 99) ∨ c.pc = 101) → c.l "t" ≠ 0
   old102 : c.pc = 102 → c.l "old" = RUNNABLE
