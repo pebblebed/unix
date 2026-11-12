@@ -73,8 +73,12 @@ record "is not in the cache before thread_free". This module's side:
 a record handed out is in one hand and not on the cache until that
 hand pushes it (`handed_once`, `cache_ok`), given that thread_free is
 called with a record its caller holds, once, which is
-`recycle_unlisted`'s statement of the reaper. No program has both;
-what joins them is this pair of statements.
+`recycle_unlisted`'s statement of the reaper. Of a run: a record in
+a hand stays in it through every step of every CPU until its
+holder's push enters its section (`hand_kept`), and a record that
+comes into a hand is in no other (`hand_new`), so no `thread_alloc`
+returns a record between its hand-out and its holder's `thread_free`.
+No program has both; what joins them is these statements.
 
 A `call`'s text names the function whose body is the inlined
 statement (model/Lang.lean).

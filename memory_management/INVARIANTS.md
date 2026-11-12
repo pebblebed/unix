@@ -171,7 +171,10 @@ lists (`lock_exclusive`), and the section is at most SLAB_MAX = 25 +
 7 * (FRAME_SIZE / 16) model steps of its own instructions
 (`section_boundedA`), plus the frame allocator's inside a grow.
 Sizes of 0 and above KMALLOC_MAX return NULL: whole frames come from
-frame_alloc. The slab never returns a frame to the frame allocator.
+frame_alloc. The slab never returns a frame to the frame allocator,
+and never shares one: it calls neither frame_free, frame_share nor
+frame_drop, so the share count's two words of a slab frame stay
+equal and the slab is no party to "Share count" above.
 Under x86-TSO (slab_alloc/slab_tso.lean, `slab_tso`,
 `objects_disjoint_tso`, `lists_ok_tso`): the lists' words are plain
 stores under slab_lock, and the one store outside it is a holder's to

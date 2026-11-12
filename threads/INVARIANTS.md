@@ -217,8 +217,20 @@ record is out, and the sections touch no record in another's hand.
 This is the cache's side of the lifetime theorem's assumption that an
 exiting thread's record is not in the cache before thread_free; the
 lifetime theorem's side is that thread_free is called with a record
-on neither list, by one CPU (`recycle_unlisted`). No program has
-both. Trusted: making and resetting a unit (thread_alloc_unit.c).
+on neither list, by one CPU (`recycle_unlisted`). Of a run, not only
+of a state: a record in a hand stays in that hand through every step
+of every CPU until its holder's own push enters its section, the
+pop's section being entered with no record in hand (`hand_kept`), and
+a record that comes into a hand is in no other (`hand_new`); so from
+a hand-out to its holder's thread_free no thread_alloc returns the
+record, which is the discipline's "a creation names no thread that
+has exited unrecycled" given that an exited thread's record is in a
+hand until the reaper frees it. No program has both. Trusted: making
+and resetting a unit (thread_alloc_unit.c). Its frames (the exec
+buffer's and the save area's) are never passed to frame_share, so
+the frame_free of its failure path is the share count's "a frame
+never shared is given up by either" (memory_management/INVARIANTS.md,
+"Share count").
 Under x86-TSO too (thread_alloc_tso.lean, `cache_tso`,
 `handed_once_tso`, `cache_ok_tso`): the cache's words are plain
 stores under the lock and the one store outside it is to the link of

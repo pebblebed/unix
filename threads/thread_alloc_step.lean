@@ -977,4 +977,83 @@ theorem view_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hb : ¬ critBod
       rw [this]
     rw [this]; exact Or.inl rfl
 
+/-! ## A hand, step by step: the interface with the lifetime theorem
+
+threads/thread_life_thm.lean assumes of the cache that an exited
+thread's record "is not in the cache before thread_free", and of a
+creation that it names a record `thread_alloc` returned, which is
+then not an exited, unrecycled thread's. `handed_once` and `cache_ok`
+are that of one state. These are the same of a run: a record in a
+hand stays in it, whatever any CPU does, until its holder's own push
+enters its section (`hand_kept`), and a record that comes into a hand
+is in no other (`hand_new`). So from the hand-out to the holder's
+`thread_free` (the reaper's, with the zombie off both lists:
+`recycle_unlisted`) no `thread_alloc` returns the record. -/
+
+/-- A section's body is entered from its acquire's test of the
+ticket. -/
+theorem enter_pc (s : Sys n) (k : Fin n) (v : Nat) (hb : ¬ critBody (s.cpu k).pc)
+    (hb' : critBody ((step prog s k v).cpu k).pc) :
+    (s.cpu k).pc = 14 ∨ (s.cpu k).pc = 30 ∨ (s.cpu k).pc = 66 := by
+  pc_cases (s.cpu k).pc : 0 .. 80 with hp
+  all_goals first
+    | omega
+    | exact absurd (by unfold critBody; omega) hb
+    | (exfalso; revert hb'
+       simp [step, hp, execInstr, critBody, upd_apply]
+       try (split <;> simp)
+       done)
+    | (exfalso
+       have : step prog s k v = s := by
+         unfold step
+         have : prog[(s.cpu k).pc]? = none := by
+           rw [List.getElem?_eq_none_iff, prog_eq]; simpa using hp
+         rw [this]
+       rw [this] at hb'; exact hb hb')
+
+/-- A step of one CPU leaves another's registers as they were. -/
+theorem step_other (s : Sys n) (k j : Fin n) (v : Nat) (hjk : j ≠ k) :
+    (step prog s k v).cpu j = s.cpu j := by
+  unfold step
+  rcases hins : prog[(s.cpu k).pc]? with _ | ins
+  · rfl
+  · cases ins <;> simp [upd_apply, hjk]
+
+/-- A record in a hand stays in that hand through any step of any
+CPU, until its holder enters a push's section with it: the pop's
+section is entered with no record in hand. -/
+theorem hand_kept {s : Sys n} (h : Reach prog (init n) s) {c : Fin n} {t : Nat}
+    (ht : Handed (s.cpu c) t) (k : Fin n) (v : Nat) :
+    Handed ((step prog s k v).cpu c) t ∨
+      (k = c ∧ ((s.cpu c).pc = 14 ∨ (s.cpu c).pc = 66) ∧
+        critBody ((step prog s k v).cpu c).pc) := by
+  obtain ⟨hb, hv, h0⟩ := ht
+  by_cases hkc : c = k
+  · subst hkc
+    by_cases hb' : critBody ((step prog s c v).cpu c).pc
+    · refine Or.inr ⟨rfl, ?_, hb'⟩
+      rcases enter_pc s c v hb hb' with e | e | e
+      · exact Or.inl e
+      · exact absurd (by simp [view, heldPc, e] : view (s.cpu c) = 0) (hv ▸ h0)
+      · exact Or.inr e
+    · refine Or.inl ⟨hb', ?_, h0⟩
+      rcases view_step s c v (inv_reach h) hb with e | ⟨e, -⟩
+      · rw [e]; exact hv
+      · exact absurd (hv ▸ e) h0
+  · rw [step_other s k c v hkc]
+    exact Or.inl ⟨hb, hv, h0⟩
+
+/-- A record that is in a CPU's hand after its step is in no other
+CPU's hand before it: `thread_alloc` returns no record another holds. -/
+theorem hand_new {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (v : Nat) {t : Nat}
+    (ht : Handed ((step prog s k v).cpu k) t) {c : Fin n} (hck : c ≠ k) :
+    ¬ Handed (s.cpu c) t := fun hc =>
+  handed_once (Reach.next k v h) hck (by rw [step_other s k c v hck]; exact hc) ht rfl
+
+/-- info: 'Threads.Alloc.hand_kept' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms hand_kept
+
+/-- info: 'Threads.Alloc.hand_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms hand_new
+
 end Threads.Alloc

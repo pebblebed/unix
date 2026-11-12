@@ -3784,7 +3784,11 @@ theorem: thread_life.lean assumes an exiting thread's record "is not
 in the cache before thread_free", and proves that thread_free is
 called with a record on neither of its lists by one CPU
 (`recycle_unlisted`); this module proves the first of callers that do
-the second. No program has both, and the token of thread_wakers.lean
+the second, and of a run as well as a state: `hand_kept`, a record in
+a hand stays there through every step until its holder's own push
+enters its section, and `hand_new`, a record that comes into a hand
+is in no other, so no thread_alloc returns a record between its
+hand-out and its holder's thread_free. No program has both, and the token of thread_wakers.lean
 "returned to the cache by thread_free" is not this module's `Handed`
 by any theorem. Under x86-TSO too (thread_alloc_tso.lean, the
 footprint form again: the link's store by a holder outside the lock
