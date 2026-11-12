@@ -10,7 +10,11 @@ initial state, and the chain locks' clauses across the four kinds of
 step: one that gains its CPU no role (`Chains.keep`), a ticket drawn
 (`Chains.draw`), a chain entered (`Chains.enter`: nobody holds it,
 since a holder's presence keeps every waiter's ticket off the owner
-word) and a chain served (`Chains.serve`). Owed: `inv_step` (187
+word) and a chain served (`Chains.serve`); the assembly of a step
+from its parts (`Inv.mk'`), the pinned owners across a step that
+writes no owner word (`ownerPinned.keep`) and another CPU's clauses
+across a write that is not its business (`CpuOK.frame`). Owed:
+`inv_step` (187
 instructions, each one of these four for the chain locks, plus the
 per-CPU clauses and the pinned owner) and, from it, LockOrder,
 TwoChains and HopBound of every reachable state.
@@ -318,5 +322,96 @@ theorem Chains.serve (h : Chains s) (k : Fin n) (c' : Cpu) (g' : Store) (b : Nat
     · rw [upd_ne _ _ _ _ e] at hc ⊢
       rw [ho]; have := h.sv c hc
       split <;> omega
+
+/-! ## Assembling a step -/
+
+/-- The invariant after a step of CPU `k`, from its parts. -/
+theorem Inv.mk' (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store)
+    (hid : c'.id = (s.cpu k).id) (hcpu : CpuOK g' c')
+    (hoth : ∀ c, c ≠ k → CpuOK g' (s.cpu c))
+    (hch : Chains { g := g', cpu := upd s.cpu k c', ctx := s.ctx })
+    (hpin : ownerPinned { g := g', cpu := upd s.cpu k c', ctx := s.ctx })
+    (hon : ∀ t, (t = 0 ∨ n < t) → g' "on" t = 0) (hor : ∀ y, g' "owner" y ≤ n) :
+    Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } where
+  ids := forall_upd (P := fun c x => x.id = c.val) h.ids (hid.trans (h.ids k))
+  small := h.small
+  cpu := fun c => by
+    show CpuOK g' (upd s.cpu k c' c)
+    by_cases e : c = k
+    · subst e; rw [upd_same]; exact hcpu
+    · rw [upd_ne _ _ _ _ e]; exact hoth c e
+  chains := hch
+  pinned := hpin
+  onDead := hon
+  ownerRange := hor
+
+/-- The pinned owners across a step that writes no owner word: the
+stepping CPU's own pin is as it was, and if it was a clearing witness
+it still is. -/
+theorem ownerPinned.keep (h : ownerPinned s) (k : Fin n) (c' : Cpu) (g' : Store)
+    (hw : ∀ y, g' "owner" y = s.g "owner" y)
+    (hP : pinning c' → c'.l "o" ≠ 0 →
+      pinning (s.cpu k) ∧ c'.l "x" = (s.cpu k).l "x" ∧ c'.l "o" = (s.cpu k).l "o")
+    (hC : clearing (s.cpu k) → clearing c' ∧ c'.l "l" = (s.cpu k).l "l") :
+    ownerPinned { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
+  intro c hp ho
+  replace hp : pinning (upd s.cpu k c' c) := hp
+  replace ho : (upd s.cpu k c' c).l "o" ≠ 0 := ho
+  show g' "owner" ((upd s.cpu k c' c).l "x") = (upd s.cpu k c' c).l "o" ∨
+    ∃ c2 : Fin n, c2.val + 1 = (upd s.cpu k c' c).l "o" ∧ clearing (upd s.cpu k c' c2) ∧
+      (upd s.cpu k c' c2).l "l" = (upd s.cpu k c' c).l "x"
+  have key : ∀ x o, (s.g "owner" x = o ∨ ∃ c2 : Fin n, c2.val + 1 = o ∧ clearing (s.cpu c2) ∧
+      (s.cpu c2).l "l" = x) →
+      g' "owner" x = o ∨ ∃ c2 : Fin n, c2.val + 1 = o ∧ clearing (upd s.cpu k c' c2) ∧
+        (upd s.cpu k c' c2).l "l" = x := by
+    intro x o hx
+    rcases hx with e | ⟨c2, e1, e2, e3⟩
+    · exact Or.inl (by rw [hw]; exact e)
+    · refine Or.inr ⟨c2, e1, ?_⟩
+      by_cases e : c2 = k
+      · subst e; rw [upd_same]
+        obtain ⟨a1, a2⟩ := hC e2
+        exact ⟨a1, a2.trans e3⟩
+      · rw [upd_ne _ _ _ _ e]; exact ⟨e2, e3⟩
+  by_cases e : c = k
+  · subst e
+    rw [upd_same] at hp ho ⊢
+    obtain ⟨a1, a2, a3⟩ := hP hp ho
+    rw [a2, a3]
+    exact key _ _ (h c a1 (by rw [← a3]; exact ho))
+  · rw [upd_ne _ _ _ _ e] at hp ho ⊢
+    exact key _ _ (h c hp ho)
+
+/-- Another CPU's clauses across a write that leaves its thread's
+words, the owner words it reads and the `below` words of its locks
+alone. -/
+theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
+    (hown : ∀ y, g' "owner" y = c.id + 1 ↔ g "owner" y = c.id + 1)
+    (hbel : ∀ y, g "owner" y = c.id + 1 → g' "below" y = g "below" y)
+    (hon : g' "on" (c.id + 1) ≠ 0 → g' "on" (c.id + 1) = g "on" (c.id + 1)) : CpuOK g' c where
+  pcMax := h.pcMax
+  self := h.self
+  lRange := h.lRange
+  lAbove := h.lAbove
+  topOwned := fun a b => (hown _).2 (h.topOwned a b)
+  relL := h.relL
+  ownsBelow := fun y hy => h.ownsBelow y ((hown y).1 hy)
+  stackOK := fun y hy hle => by
+    have hy' := (hown y).1 hy
+    obtain ⟨a1, a2, a3⟩ := h.stackOK y hy' hle
+    rw [hbel y hy']
+    exact ⟨a1, fun hne => (hown _).2 (a2 hne), fun z hz hlt => a3 z ((hown z).1 hz) hlt⟩
+  nbOK := fun hp => by
+    obtain ⟨a1, a2, a3⟩ := h.nbOK hp
+    exact ⟨a1, fun hne => (hown _).2 (a2 hne), fun z hz hlt => a3 z ((hown z).1 hz) hlt⟩
+  asleepAbove := fun hne => by
+    have e := hon hne
+    rw [e] at hne ⊢
+    exact h.asleepAbove hne
+  chOuter := h.chOuter
+  chHop := h.chHop
+  xAbove := h.xAbove
+  l2Above := h.l2Above
+  l2Pos := h.l2Pos
 
 end Concurrency.LendWalk
