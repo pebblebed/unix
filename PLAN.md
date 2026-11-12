@@ -4635,8 +4635,25 @@ run from one memory is its run from the other, to memories the same
 step apart. `BootOK` beside `TreeOK`: one CPU at most is the one the
 kernel starts init on, and until it has entered init the id counter
 is 0, which is what makes init's entry an entry onto an empty table.
-Next: the sections' runs from `Stable` by the `_ev` theorems, and the
-step theorem). The terminal's row
+proc/proc_tree_step.lean, begun 2026-11-12: `view`, a CPU's view by
+its pc and locals outside the sections; `CpuOK`, its facts about its
+own locals there; `Inv` (ids, the lock, `CpuOK`, a CPU inside a
+section reaches its release within `BODY_MAX` of its own steps with
+`Post` there, and with no CPU inside one `Stable`); and the three
+kinds of step that are the same at every pc: `Inv.secStep` (inside a
+section, the next instruction of the run or the release at its end:
+199 of the program's 376 pcs, by a check of the program's text),
+`Inv.out` (outside and staying outside, by one of `Env`'s nine ways,
+a section another CPU is in carried across by `frame`) and
+`Inv.into` (the jump into a body, with the section's run from
+`Stable`). Owed, in this order: the nine sections' runs from
+`Stable` (enter twice, thread creation three times, thread_in, the
+leave with the exit's loop, the wait, the lookup), each `Wp` from the
+`_ev` theorem and the op lemma, the exit's loop composed at the pcs
+with `ExitOK`; the 177 pcs outside the sections in windows, each an
+`Inv.out` with its `Env` case (the allocations and frees, the
+take-up, the lock's nine sites); `inv_init`; the theorems; the
+x86-TSO form; then proc_tree_gen.lean and proc_tree.c). The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module.
 Side by side for now (the coordinating session, 2026-11-12): neither

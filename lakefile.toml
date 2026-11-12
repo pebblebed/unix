@@ -360,6 +360,8 @@ roots = [
   "proc.proc_tree_inv",
   "proc.proc_tree_ops",
   "proc.proc_tree_frame",
+  "proc.proc_tree_at",
+  "proc.proc_tree_step",
 ]
 
 [[lean_exe]]

@@ -36,9 +36,9 @@ runs (`run`), and that thread's group once it has read it (`grp`,
 yet entered it (`boot`). Each is 0 for none.
 
 A CPU outside the sections changes memory and its view together in
-eight ways (`Env`): it allocates or frees a record of either kind,
-takes up a runnable thread, reads its group, or clears the mark of
-the thread it has ended. `TreeOK.env` is that each keeps the
+nine ways (`Env`): it allocates or frees a record of either kind,
+takes up a runnable thread, reads its group, clears the mark of the
+thread it has ended, or gives up starting init. `TreeOK.env` is that each keeps the
 invariant; a section's result is stated over the views, so the same
 theorem carries it past another CPU's step.
 -/
@@ -302,6 +302,7 @@ inductive Env {n : Nat} (k : Fin n) (g : Store) (V : Fin n → View) : Store →
       Env k g V g (upd V k { V k with grp := v, gk := true })
   | dead : (V k).tdead ≠ 0 →
       Env k g V (g.set "trun" (V k).tdead 0) (upd V k { V k with tdead := 0, thand := (V k).tdead })
+  | unboot : Env k g V g (upd V k { V k with boot := false })
 
 theorem upd_comm {α β : Type} [DecidableEq α] (f : α → β) {a b : α} (hab : a ≠ b) (x y : β) :
     upd (upd f a x) b y = upd (upd f b y) a x := by
@@ -334,6 +335,7 @@ theorem Env.upd {n : Nat} {k me : Fin n} {g g' : Store} {V V' : Fin n → View}
     rw [hc]; simpa only [e] using Env.grp (k := k) (g := g) (V := Model.upd V me v) w (by rwa [e])
   | dead hm =>
     rw [hc]; simpa only [e] using Env.dead (k := k) (g := g) (V := Model.upd V me v) (by rwa [e])
+  | unboot => rw [hc]; simpa only [e] using Env.unboot (k := k) (g := g) (V := Model.upd V me v)
 
 /-- A field of a view that the new view of `k` keeps is the same on
 every CPU. -/
@@ -348,11 +350,26 @@ theorem Alive.congr {n : Nat} {g g' : Store} {V V' : Fin n → View} {m : Nat}
     Alive g' V' m ↔ Alive g V m := by
   unfold Alive; rw [e]; simp only [v]
 
+/-- The tree's invariant does not read which CPU boots. -/
+theorem TreeOK.reboot {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (h : TreeOK g V T)
+    (k : Fin n) (b : Bool) : TreeOK g (Model.upd V k { V k with boot := b }) T :=
+  ⟨h.tab, h.fam,
+    h.thr.congr (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+      (fun _ => Alive.congr Iff.rfl (updV_keep V k _ (·.tdead) rfl)) (updV_keep V k _ (·.owes) rfl),
+    h.hand.congr (fun _ => rfl) (updV_keep V k _ (·.hand) rfl),
+    h.tha.congr (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (updV_keep V k _ (·.thand) rfl)
+      (updV_keep V k _ (·.tdead) rfl) (updV_keep V k _ (·.run) rfl) (fun c hk => by
+        have a := updV_keep V k { V k with boot := b } (·.gk) rfl c
+        have d := updV_keep V k { V k with boot := b } (·.grp) rfl c
+        simp only at a d
+        exact ⟨a ▸ hk, d⟩)⟩
+
 /-- A step of another CPU outside the sections keeps the invariant,
 with the same table. -/
 theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} {T : List Nat}
     (h : TreeOK g V T) (he : Env k g V g' V') : TreeOK g' V' T := by
   cases he with
+  | unboot => exact h.reboot k false
   | other hs =>
     exact ⟨h.tab.congr (hs _ _ rfl) (fun _ => hs _ _ rfl) (fun _ => hs _ _ rfl) (hs _ _ rfl),
       h.fam.congr (fun _ => hs _ _ rfl) (fun _ => hs _ _ rfl) (fun _ => hs _ _ rfl) (fun _ => hs _ _ rfl)
@@ -684,6 +701,16 @@ theorem BootOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View}
   | take a ha h1 => exact h.congr (by simp) (updV_keep V k _ (·.boot) rfl)
   | grp v hv => exact h.congr rfl (updV_keep V k _ (·.boot) rfl)
   | dead hm => exact h.congr (by simp) (updV_keep V k _ (·.boot) rfl)
+  | unboot =>
+    refine ⟨fun c hc => ?_, fun c c' hc hc' => ?_⟩
+    · by_cases hck : c = k
+      · subst hck; simp at hc
+      · rw [upd_ne _ _ _ _ hck] at hc; exact h.zero c hc
+    · by_cases hck : c = k
+      · subst hck; simp at hc
+      · by_cases hck' : c' = k
+        · subst hck'; simp at hc'
+        · rw [upd_ne _ _ _ _ hck] at hc; rw [upd_ne _ _ _ _ hck'] at hc'; exact h.one c c' hc hc'
 
 theorem Stable.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View}
     (h : Stable g V) (he : Env k g V g' V') : Stable g' V' :=

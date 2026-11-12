@@ -101,6 +101,7 @@ theorem Env.lock_eq (h : Env j g V g' V') {x : String} (hx : lockWord x = true) 
   | take a ha h1 => simp [n3]
   | grp v hv => rfl
   | dead hm => simp [n3]
+  | unboot => rfl
 
 theorem Same.set {g g' : Store} (hs : Same g g') (x : String) (i v : Nat) :
     Same (g.set x i v) (g'.set x i v) := by
@@ -135,6 +136,7 @@ theorem Env.set_lock (h : Env j g V g' V') {x : String} (hx : lockWord x = true)
   | dead hm =>
     rw [set_comm g 0 v (Or.inl n3.symm)]
     exact .dead hm
+  | unboot => exact .unboot
 
 /-- A step of another CPU against the guard of a group record's free:
 the guard holds after it, the cell is as it was, and the free can be
@@ -183,6 +185,7 @@ theorem Env.gu (h : Env j g V g' V') (hj : j ≠ me) {i : Nat} (hg : GU V me g i
     refine ⟨⟨i0, by simpa using iu, keep _ rfl⟩, by simp, fun v => ?_⟩
     rw [set_comm g 0 v (Or.inl (by decide))]
     exact .dead hm
+  | unboot => exact ⟨⟨i0, iu, keep _ rfl⟩, rfl, fun v => .unboot⟩
 
 /-- The same against the guard of a thread record's two writes. -/
 theorem Env.gt (h : Env j g V g' V') (hj : j ≠ me) {i : Nat} (hg : GT V me g i) :
@@ -246,6 +249,7 @@ theorem Env.gt (h : Env j g V g' V') (hj : j ≠ me) {i : Nat} (hg : GT V me g i
       (fun e => i0 e.symm) j3⟩, by simp [him], by simp, fun v => ?_, fun v => ?_⟩
     · rw [set_comm g 0 v (Or.inr him.symm)]; exact .dead hm
     · rw [set_comm g 0 v (Or.inl (by decide))]; exact .dead hm
+  | unboot => exact ⟨⟨i0, it, iu, keep _ rfl rfl rfl⟩, rfl, rfl, fun v => .unboot, fun v => .unboot⟩
 
 /-! ## The frame -/
 
