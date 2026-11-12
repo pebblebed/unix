@@ -390,6 +390,9 @@ Map of the source tree:
                          save; loop_tso_sim.py runs the machine
                          beside the lagging SC state and checks the
                          hypotheses on executions
+      loop_tso2.lean     loop_tso.lean over whole2.lean's program
+                         (the second run-queue family): the same
+                         theorems, the switch at pc 182
       whole_live.lean    PLAN's 7e, its bounds: a pass through
                          schedule, the drain and a ticket's tenure
                          each take a bounded number of steps of the

@@ -232,7 +232,8 @@ its wake, or is on a wake list or a drainer's chain (`waking_held`); a
 thread on a wake list or a drainer's chain is WAKING
 (`listed_waking`); no thread is on two FIFOs or two lists
 (`queues_separate`, `lists_separate`); the idle thread is on neither
-(`idle_honest`). Under x86-TSO (loop_tso.lean, on model/Switch.lean:
+(`idle_honest`). Under x86-TSO (loop_tso.lean, and loop_tso2.lean
+over the second family's program, on model/Switch.lean:
 the store buffer stays with the CPU across the switch and the
 switch's save is an entry in it) the same theorems hold of that
 program's state with the buffers drained and the pending saves in the
