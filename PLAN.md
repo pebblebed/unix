@@ -841,7 +841,7 @@ list), not ifs_run. A Fn in ifs_gen.lean, a prototype in
 ifs_prims.h; ifs_readdir calls it and keeps the copy into the
 kdirent. Check: `make` with "ifs.c matches ifs.lean", boot,
 differential (user/t_file.c's directory listings).
-(g4, smaller model, by imitation; alone; taken, 2026-11-12) The mount table as
+(g4, smaller model, by imitation; alone; done, 2026-11-12, 69a5e5a) The mount table as
 vfs_mount links it. files/mtab.lean: a third statement, mount_link
 (`m->next = mounts; mounts = m`, two stores), and a triple: from
 Chain g (g "mounts" 0) L, m not 0 and not in L, the memory after has
