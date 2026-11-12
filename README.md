@@ -194,6 +194,11 @@ Map of the source tree:
                          below the pointer and inside the user half
           sigframe.c     generated (sigframe_gen.lean);
                          sigframe_prims.h (the sizes, the fill)
+          uaccess_fixup.lean the fix-up table's walk: its answer is
+                         uaccess.lean's fixup over the table;
+                         uaccess_fixup_gen.lean prints
+                         uaccess_fixup.c; uaccess_fixup_prims.h
+                         (the table's declaration)
           user_entry.S   syscall/sysret, the first entry into ring 3
           uaccess.lean   the two raw copies, the fault and the fix-up
                          as a machine: a copy of a checked range

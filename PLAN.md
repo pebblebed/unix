@@ -4041,9 +4041,15 @@ entered the image, which is left out of the comparison and owed a
 look. Still read, not proved: those hand-ons
 (syscall/INVARIANTS.md lists each), that a call's text passes `u`
 and `len`, the kernel buffers (syscall/ucopy_prims.h), and the
-stack pointer the frame is placed below. Owed: uaccess_fixup and
-the two wrappers emitted (hal/user.c: the table's walk, the space
-install under preemption off), the trap's path to the fix-up as
+stack pointer the frame is placed below. uaccess_fixup is emitted
+(2026-11-12, hal/uaccess_fixup.lean -> uaccess_fixup.c): the walk's
+answer is hal/uaccess.lean's `fixup` over the table, for any table
+(`walk_is_fixup`), so the model's trap is the C's. Owed: the two
+wrappers (hal/user.c: the space install under preemption off, and,
+since copy-on-write, the copy out's loop that makes a faulting page
+the thread's own and copies again, which is row V1's to state: the
+machine of hal/uaccess.lean is one raw copy, and a retried copy out
+is several), the trap's path to the fix-up as
 part of a model of entry.S, and the hand-ons as call texts of
 emitted callers, which is proc's and the file calls' bookkeeping
 emitted (rows P2 and F1b); the

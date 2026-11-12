@@ -12,6 +12,7 @@ defaultTargets = [
   "fpu_gen",
   "uaccess_gen",
   "sigframe_gen",
+  "uaccess_fixup_gen",
   "corelock_gen",
   "adaptive_gen",
   "turnstile_gen",
@@ -61,6 +62,8 @@ roots = [
   "arch.x86_64.hal.intr",
   "arch.x86_64.hal.sigframe",
   "arch.x86_64.hal.sigframe_gen",
+  "arch.x86_64.hal.uaccess_fixup",
+  "arch.x86_64.hal.uaccess_fixup_gen",
   "arch.x86_64.hal.uaccess",
   "arch.x86_64.hal.uaccess_gen",
   "arch.x86_64.hal.uaccess_table",
@@ -80,6 +83,11 @@ root = "arch.x86_64.hal.uaccess_gen"
 name = "sigframe_gen"
 srcDir = "."
 root = "arch.x86_64.hal.sigframe_gen"
+
+[[lean_exe]]
+name = "uaccess_fixup_gen"
+srcDir = "."
+root = "arch.x86_64.hal.uaccess_fixup_gen"
 
 [[lean_lib]]
 name = "model"

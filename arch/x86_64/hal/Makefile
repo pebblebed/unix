@@ -27,6 +27,9 @@
 #   sigframe.lean  --lake build-->  proofs checked, sigframe_gen built
 #   sigframe_gen   --run------->  sigframe.c
 #   sigframe.c     --clang----->  sigframe.o
+#
+# And the fix-up table's walk (uaccess_fixup.lean -> uaccess_fixup.c),
+# the same way.
 
 ROOT   := ../../..
 include $(ROOT)/mk/flags.mk
@@ -35,10 +38,11 @@ GEN    := $(ROOT)/.lake/build/bin/intr_gen
 UGEN   := $(ROOT)/.lake/build/bin/uaccess_gen
 FGEN   := $(ROOT)/.lake/build/bin/fpu_gen
 SGEN   := $(ROOT)/.lake/build/bin/sigframe_gen
+XGEN   := $(ROOT)/.lake/build/bin/uaccess_fixup_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: intr.o fpu.c uaccess_site.S sigframe.o
+all: intr.o fpu.c uaccess_site.S sigframe.o uaccess_fixup.o
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen
@@ -69,13 +73,22 @@ sigframe.c: $(SGEN)
 sigframe.o: sigframe.c sigframe_prims.h user.h fpu.h $(ROOT)/arch/x86_64/boot/layout.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(XGEN): uaccess_fixup.lean uaccess_fixup_gen.lean uaccess.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build uaccess_fixup_gen
+
+uaccess_fixup.c: $(XGEN)
+	$(XGEN) > $@.tmp && mv $@.tmp $@
+
+uaccess_fixup.o: uaccess_fixup.c uaccess_fixup_prims.h user.h trap.h cpu_prims.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 intr.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
 
 intr.o: intr.c intr_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(FGEN) $(UGEN) $(SGEN)
+check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN)
 	$(GEN) | diff -u intr.c -
 	@echo "intr.c matches intr.lean"
 	$(FGEN) | diff -u fpu.c -
@@ -84,8 +97,10 @@ check: $(GEN) $(FGEN) $(UGEN) $(SGEN)
 	@echo "uaccess_site.S matches uaccess.lean"
 	$(SGEN) | diff -u sigframe.c -
 	@echo "sigframe.c matches sigframe.lean"
+	$(XGEN) | diff -u uaccess_fixup.c -
+	@echo "uaccess_fixup.c matches uaccess_fixup.lean"
 
 clean:
-	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp sigframe.o sigframe.c.tmp
+	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp sigframe.o sigframe.c.tmp uaccess_fixup.o uaccess_fixup.c.tmp
 
 .PHONY: all check clean

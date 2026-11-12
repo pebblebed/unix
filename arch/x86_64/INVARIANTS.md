@@ -1029,8 +1029,16 @@ establishes is taken as an axiom by everything that runs after it.
     through proc_fault_exit with that signal when it has a group,
     else counting in user_killed and thread_exit()ing.
     uaccess_fixup(frame): CR2 below USER_TOP and rip equal to a
-    site's address moves rip to the site's landing and returns true
-    (hal/uaccess.lean's `fixup` is this loop, by reading).
+    site's address moves rip to the site's landing and returns true.
+    Not trusted text since 2026-11-12: hal/uaccess_fixup.c is
+    emitted from hal/uaccess_fixup.lean and held to it by
+    hal/Makefile's check, and its answer is proved to be
+    hal/uaccess.lean's `fixup` over the table, for any table
+    (walk_is_fixup: the first entry whose site is the frame's rip,
+    its landing the value written; none for CR2 at or above
+    USER_TOP or a rip no entry has). Read of it: the texts
+    `read_cr2()`, `f->rip` and the count between the linker's two
+    symbols, and that nothing writes the section.
     uaccess_copy_in and uaccess_copy_out wrap the raw sites with
     preemption off and the calling thread's space installed
     (space_switch if ccb.space is another; a thread with no space

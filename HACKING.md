@@ -62,7 +62,8 @@ What builds what
                                 proof-only fpu_lazy_tso.lean,
                                 emits+checks fpu.c (by fpu_gen.lean);
                                 proves sigframe.lean, emits+checks
-                                sigframe.c;
+                                sigframe.c; proves uaccess_fixup.lean,
+                                emits+checks uaccess_fixup.c;
                                 fpu_image.c is trusted
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,

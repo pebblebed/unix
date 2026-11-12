@@ -150,28 +150,9 @@ void user_fault(struct trap_frame *f)
     thread_exit();
 }
 
-/* The fix-up table: a user-access site and where its faulting
- * instruction continues (hal/uaccess_site.S, emitted from
- * hal/uaccess.lean, whose `fixup` is the loop below; the section is
- * gathered by boot/kernel.ld). */
-struct uaccess_site {
-    uint64_t site;
-    uint64_t landing;
-};
-extern const struct uaccess_site uaccess_fixup_start[], uaccess_fixup_end[];
-
-bool uaccess_fixup(struct trap_frame *f)
-{
-    if (read_cr2() >= USER_TOP)
-        return false;
-    for (const struct uaccess_site *s = uaccess_fixup_start; s < uaccess_fixup_end; s++) {
-        if (s->site == f->rip) {
-            f->rip = s->landing;
-            return true;
-        }
-    }
-    return false;
-}
+/* The fix-up table's walk, uaccess_fixup, is emitted
+ * (hal/uaccess_fixup.c, from hal/uaccess_fixup.lean: its answer is
+ * hal/uaccess.lean's `fixup` over the table). */
 
 /* --- The copies: the sites with the thread's space installed ------- */
 
