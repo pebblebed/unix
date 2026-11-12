@@ -154,19 +154,20 @@ has no reap; its run needs none.)
   -mgeneral-regs-only and the kernel's assembly have no instruction
   touching the registers.
 * That `self` is the thread `this_ccb()->current` names, and the `t`
-  user_return_prepare passes: that `current` is the thread running on
-  the CPU is scheduler/loop.lean's theorem (`current_running`) of
-  its own program, not composed with this one.
+  user_return_prepare passes: not of this program. hal/fpu_loop.lean
+  has the four statements in the scheduler's own program and proves
+  it there (`current_is_self`), with the specification.
 * The primitives: the hardware lines of arch/x86_64/INVARIANTS.md
   ("hal/fpu_prims.h"), and hal/fpu_image.c (the bring-up, the bytes,
   rt_sigreturn's image).
 * The scheduler here is the idle's pick of any parked thread, not
-  scheduler/loop.lean's program; the two meet by the reading that
-  the switch in loop.lean's `schedule` is `park`'s switch here and
-  `sched_finish`'s publication is the idle's at 11. Its words (`st`,
-  `prev`) are written by compare-and-swap and exchange, so that a
-  CPU's store buffer is empty at a switch (hal/fpu_tso.lean, "What
-  is assumed").
+  scheduler/loop.lean's program. Its words (`st`, `prev`) are
+  written by compare-and-swap and exchange, so that a CPU's store
+  buffer is empty at a switch (hal/fpu_tso.lean, "What is assumed").
+  The four statements under the real loop, its switch with stores
+  pending included, are hal/fpu_loop.lean and hal/fpu_loop_tso.lean;
+  what stays this program's alone is `spawn` (the child's image is
+  the parent's) and `reap` (a thread's end and its record's reuse).
 
 XSAVE and the AVX state are not here. The model needs nothing new for
 them: `Val` is the whole image whatever its size, and the area's

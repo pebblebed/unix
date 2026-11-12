@@ -63,6 +63,7 @@ roots = [
   "arch.x86_64.hal.fpu_lazy",
   "arch.x86_64.hal.fpu_lazy_tso",
   "arch.x86_64.hal.fpu_loop",
+  "arch.x86_64.hal.fpu_loop_tso",
   "arch.x86_64.hal.fpu_tso",
   "arch.x86_64.hal.intr",
   "arch.x86_64.hal.sigframe",

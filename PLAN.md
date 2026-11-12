@@ -566,7 +566,13 @@ S4, the FPU switch emitted and proved a refinement
 eager program's refinement to the machine with a thread's end in it,
 `fpu_tso` the same under x86-TSO, and the lazy restore, which is the
 C now, a second refinement, `lazy_refines`, with the eager program
-its specification; item 12 has the rest, and what is the owner's to
+its specification; and, 2026-11-12, composed with the loop's switch:
+hal/fpu_loop.lean has the four statements in scheduler/whole2.lean's
+program, `rel_reach` the loop's theorems beneath them,
+`current_is_self`, and the specification of that program,
+hal/fpu_loop_tso.lean the same under x86-TSO over
+scheduler/loop_tso2.lean's argument; item 12 has the rest, what
+XSAVE and the AVX state would take, and what is the owner's to
 decide); F1b, the vnode count's two shares as one
 theorem (in, 2026-11-11: files/vcount.lean, a composition of the two
 proofs that re-proves neither; the backlog has what is proved) and
@@ -3379,18 +3385,80 @@ needs them.
       it the initial state (MXCSR 0x1f80, FCW 0x37f, the registers
       zero; run on the reference kernel), a divergence of
       hal/signal.c's, mended the same day: the push resets the area
-      after the frame is written, and user/t_musl.c compares. Owed
-      on it: its composition with
-      scheduler/loop.lean's switch (the stand-in's exchanges are
-      where the loop's stores before a switch would be; row M1);
+      after the frame is written, and user/t_musl.c compares.
+      2026-11-12, (e) composed with the loop's switch
+      (hal/fpu_loop.lean): the program is scheduler/whole2.lean's
+      test with the four statements at the head of the loop's body
+      (the read of ccb.current, a thread's write of its own area, the
+      return, ring 3, the entry's save), so a thread is switched out
+      by the real scheduler, onto a run queue or a wake list, and
+      resumed by any CPU. rel_reach: it simulates whole2.lean's
+      program, the floating-point code no step of it (the read of
+      current is no step because the loop's invariant says it is
+      self already), so the loop's theorems hold beneath;
+      current_is_self and one_cpu are what the stand-in assumed.
+      FInv, the invariant of the five words, is proved of this
+      program directly (the loop's 239 instructions by one argument:
+      none writes one of the words), and gives user_registers_loop,
+      area_is_state_loop, off_cpu_saved, skip_sound_loop and
+      val_step_loop: each thread's register file is changed only by
+      its own ring-3 instruction and its own write of its area in the
+      kernel (exec's reset, a signal's, rt_sigreturn's image, a new
+      thread's start block), by no step of the scheduler or of
+      another CPU. Under x86-TSO (hal/fpu_loop_tso.lean):
+      fpu_loop_tso, the drained view SC-reachable; off_cpu_saved_tso,
+      in memory itself the area of a thread memory shows not RUNNING
+      is its state; and loop_tso2.lean's resume_saved,
+      pending_running, blocked_saved of this program. The stable set
+      had to name the area and the mark of the thread a CPU has
+      claimed and is about to resume, not only of the one it runs:
+      ctx_switch drains nothing, so the window that holds a thread's
+      return to ring 3 can begin in the thread switched from.
+      hal/fpu_loop_sim.py ran the invariant and those clauses on
+      executions first; three wrong programs break the theorem
+      there. Not composed: fork's parent (in that program a thread's
+      making is its own write of its area, any image; that the image
+      is the parent's is the stand-in's spawn) and a thread's end
+      and its record's reuse (the stand-in's reap;
+      threads/thread_life.lean has the end over the first family's
+      loop). Owed
+      on it: those two, over the second family with
+      thread_life's program; the harness, which is still read;
       the save deferred to the switch, OPEN for the owner (it saves
       the FXSAVE64 too, needs a hook in the switch and a sync before
       each read of an area in the kernel, and is a third refinement
       on the same two words; CR0.TS is not proposed: it leaves
       another thread's registers in the CPU under ring 3, the
-      LazyFP disclosure); XSAVE and the AVX state (the model's
-      value is the whole image: new primitives, their lines, and
-      the signal frame's layout),
+      LazyFP disclosure); XSAVE and the AVX state. What they would
+      take. In the proofs, little: the model's value is the whole
+      image whatever its size, so hal/fpu.lean, the two refinements
+      and the composition stand, with the call texts renamed and
+      hal/fpu.c regenerated; one thing must be said that FXSAVE64
+      let pass, that the area holds an encoding (XSTATE_BV follows
+      the processor's in-use tracking, which is not a function of
+      the register values), so `area = val` becomes `dec(area) =
+      val` with one law, XRSTOR of an XSAVE is the registers, and
+      the proofs carry `dec` through unchanged. In the trusted
+      lines, most of it: XSAVE64 and XRSTOR64 with a fixed mask
+      equal to XCR0 in place of the two primitives (plain XSAVE, not
+      XSAVEOPT or XSAVES: their modified-optimization skips a
+      component by the processor's own record of the last XRSTOR,
+      which is our mark kept by hardware that does not see the
+      kernel's writes of an area, and would be a further refinement
+      with a hidden per-CPU word); CR4.OSXSAVE and XSETBV per CPU at
+      bring-up and CPUID leaf 0xD for the size, with the area, the
+      mark's offset behind it, the start block and the reset image
+      (now with a valid header) sized from it; rt_sigreturn's image
+      checked before it reaches XRSTOR, which faults in ring 0 on a
+      header with a bit outside XCR0, a compacted form or a reserved
+      byte set, as FXRSTOR64 does on MXCSR's reserved bits today;
+      the signal frame in Linux's layout (the software bytes with
+      FP_XSTATE_MAGIC1 and the sizes, MAGIC2 after, UC_FP_XSTATE,
+      and AT_MINSIGSTKSZ since the frame outgrows MINSIGSTKSZ with
+      AVX-512), which is hal/sigframe.lean's layout proof again; and
+      the tests (init's exercise and t_musl's handler lines on the
+      upper halves; musl uses AVX once CPUID shows OSXSAVE, so every
+      differential line is behind it),
       a real clock (an epoch and a finer source than the tick), the
       proofs over proc/sys.c's and proc/signal.c's bookkeeping.
   13  Files and the console. A small VFS over a read-only initramfs,

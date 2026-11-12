@@ -1167,13 +1167,43 @@ establishes is taken as an axiom by everything that runs after it.
     (exec's, rt_sigreturn's through copy_in_fpu, the child's first
     act), which is why clearing the caller's mark is clearing the
     written area's.
-    The current thread. ccb.current is the thread running on the
-    CPU: the program's ghost `self`. scheduler/loop.lean proves it of
-    its own program (current_running); the two programs are not
-    composed, and the scheduler in the FPU's is a stand-in whose
-    words are written by exchanges (hal/fpu_tso.lean, "What is
-    assumed": the real loop's stores before its switch are the
-    loop's TSO form's to cover).
+    The current thread and the scheduler: no longer read
+    (2026-11-12). hal/fpu_loop.lean has the four statements in the
+    scheduler's own program, scheduler/whole2.lean's loop with the
+    real run queue, wake list and drain, at the head of the loop's
+    body, with the read of ccb.current (thread_self) an instruction.
+    rel_reach: that program simulates whole2.lean's, the
+    floating-point code no step of it, so the loop's theorems hold
+    beneath it; current_is_self: at every instruction of the
+    floating-point code ccb.current is the thread whose context the
+    CPU runs, and a thread is in that code on one CPU (one_cpu).
+    FInv is the invariant of the registers, the areas, the owner and
+    the mark, proved of that program directly; hence
+    user_registers_loop (a CPU in ring 3 has in its registers the
+    state of the thread its ccb.current names, whichever CPU the
+    loop resumed it on, loaded or skipped), area_is_state_loop and
+    off_cpu_saved (the area of a thread that is not RUNNING is its
+    state), skip_sound_loop, and val_step_loop (a step changes a
+    thread's register file only if it is that thread's own ring-3
+    write or its own write of its area in the kernel: no step of the
+    scheduler or of another CPU does). Under x86-TSO
+    hal/fpu_loop_tso.lean (model/Switch.lean, as
+    scheduler/loop_tso2.lean): the drained view of every state is
+    SC-reachable with the five words in it (fpu_loop_tso); in memory
+    itself the area of a thread that memory shows not RUNNING is its
+    state (off_cpu_saved_tso); and loop_tso2.lean's resume_saved,
+    pending_running and blocked_saved hold of this program. What
+    that needed beyond loop_tso2.lean: the window that holds a
+    thread's return to ring 3 can begin before the switch that
+    resumed it (ctx_switch drains nothing), so a CPU's stable set has
+    the area and the mark of the thread it has claimed and is about
+    to resume as well as of the one it runs. In that program a
+    thread's making is its own write of its area, with any image
+    (as in the C: the child copies its start block), and no thread
+    ends: that the child's image is the parent's state at the fork,
+    and a dead thread's record and its reuse, are still the stand-in
+    program's theorems (hal/fpu_entry.lean's spawn and reap), not
+    composed.
     No kernel instruction touches the registers: the kernel is
     compiled -mgeneral-regs-only and its assembly uses no x87 or SSE
     instruction, so between an entry from ring 3 and the next return

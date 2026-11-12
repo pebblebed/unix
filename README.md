@@ -179,6 +179,14 @@ Map of the source tree:
                          same under x86-TSO; fpu_lazy_sim.py checks
                          its invariant on executions and runs the bug
                          the mark's clear prevents
+          fpu_loop.lean  fpu.c's statements in the scheduler's own
+                         program (scheduler/whole2.lean's loop) in
+                         place of the stand-in scheduler: the loop's
+                         theorems hold beneath them, ccb.current is
+                         the running thread, and the specification
+                         holds across the real switch; under x86-TSO
+                         fpu_loop_tso.lean; fpu_loop_sim.py checks
+                         the invariant on executions
           fpu.c          generated (fpu_gen.lean): saved at every
                          entry from ring 3, loaded at a return unless
                          the registers are the thread's already;

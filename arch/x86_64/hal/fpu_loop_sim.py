@@ -13,7 +13,11 @@
 #     owner and the mark naming each other mean the registers are the
 #     area (`V`), and the locals the stores read;
 #   - the frame: `val[t]` is changed only by the CPU running `t`, at
-#     the two instructions that write it.
+#     the two instructions that write it;
+#   - of fpu_loop_tso.lean's `stable`, the clauses about the five
+#     words: no CPU writes an area or a mark that another may plainly
+#     load before its store buffer drains (scheduler/loop_tso_sim.py
+#     checks the loop's own).
 # Counted, so the checks are known to have been tried: switches,
 # returns to ring 3 that skip the load, returns of a thread on a CPU
 # other than the one it last loaded on, and area writes in the kernel.
@@ -156,6 +160,13 @@ def exec1(s, k, v):
 
 def L_(c, x): return c['l'].get(x, 0)
 def inwork(pc): return W0 <= pc < WEND
+def selfB(pc): return 3 <= pc <= 36 or 197 <= pc
+def csB(pc): return 197 <= pc <= 201 or pc == 204 or 206 <= pc <= 212
+def run(c):
+    """The thread whose context this CPU runs (loop.lean's `run`)."""
+    if c['pc'] in (ENTRY, ENTRY + 1) and L_(c, 'fresh') == 1:
+        return L_(c, 't')
+    return L_(c, 'self')
 
 RING3 = (29, 30, 31, 33, 34)          # loaded, computing, crossed and not yet saved
 BDIRTY = (15, 33, 34, 35)             # the area is not the thread's state
@@ -206,6 +217,34 @@ def check(s, n):
                 raise Bad(f'V: cpu {k} thread {t}')
     for t, cx in s['ctx'].items():
         if cx['pc'] != ENTRY: raise Bad(f'ctx: thread {t} saved at {cx["pc"]}')
+    # fpu_loop_tso.lean, `stable`: what a CPU may plainly load before
+    # its buffer drains is written by no other CPU meanwhile. Of the
+    # five words: its own registers and owner; the area and the mark
+    # of the thread it runs, from the boot context's first store or
+    # the decision to switch or keep on (`selfB`); and those of the
+    # thread it is about to resume (`csB`), since the window runs
+    # across the switch into the resumed thread's work.
+    for i in range(n):
+        ci = cpus[i]
+        if ci['pc'] >= N: continue
+        ins = PROG[ci['pc']]
+        if ins[0] in ('.store', '.xchg', '.cas', '.fetchAdd'):
+            w, x = ref(ci, ins[1] if ins[0] == '.store' else ins[2])
+            if w in ('reg', 'owner') and x != i:
+                raise Bad(f'apart: cpu {i} at {ci["pc"]} writes {w}[{x}]')
+            if w in ('area', 'fcpu'):
+                for j in range(n):
+                    if j != i and selfB(cpus[j]['pc']) and run(cpus[j]) == x:
+                        raise Bad(f'apart: cpu {i} at {ci["pc"]} writes {w}[{x}], '
+                                  f'cpu {j} at {cpus[j]["pc"]} runs it')
+                    if j != i and csB(cpus[j]['pc']) and L_(cpus[j], 'next') == x:
+                        raise Bad(f'apart: cpu {i} at {ci["pc"]} writes {w}[{x}], '
+                                  f'cpu {j} at {cpus[j]["pc"]} is about to resume it')
+        if ins[0] == '.load':
+            w, x = ref(ci, ins[2])
+            if w in ('reg', 'owner') and x != i: raise Bad(f'load: {w}[{x}] by cpu {i}')
+            if w in ('area', 'fcpu') and not (selfB(ci['pc']) and x == L_(ci, 'self')):
+                raise Bad(f'load: {w}[{x}] by cpu {i} at {ci["pc"]}')
 
 COUNT = {'switch': 0, 'skip': 0, 'load': 0, 'moved': 0, 'areawrite': 0, 'ring3': 0}
 

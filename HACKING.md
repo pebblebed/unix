@@ -60,6 +60,7 @@ What builds what
                                 fpu_entry.lean and the proof-only
                                 fpu_tso.lean, fpu_lazy.lean and the
                                 proof-only fpu_lazy_tso.lean,
+                                fpu_loop.lean and fpu_loop_tso.lean,
                                 emits+checks fpu.c (by fpu_gen.lean);
                                 proves sigframe.lean, emits+checks
                                 sigframe.c; proves uaccess_fixup.lean,
