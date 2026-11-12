@@ -568,8 +568,14 @@ n = 12 * (40 + n * CORE) + 2 + (81 + n * CORE + 6) + 5 * (64 + n *
 CORE) + 10: the constants whole2_live is to prove. One thing the simulator found for
 runqueue2's invariant: in this program, which has no remove, a thread
 arrives at an insert with qprev already 0 (the store of qprev at an
-empty list is needed by the requeue only). Owed here: whole2_j, _w,
-_r, _thm, _live, written against runqueue2's invariant when B1b has
+empty list is needed by the requeue only). scheduler/whole2_w.lean is
+in (2026-11-12): the wake-list invariant JW and its step theorem over
+this program, whole_w.lean's statements and proofs with the pcs moved
+by the table (the names are whole_w's, in Scheduler.Whole2; its step
+macros are w2_local, w2_branch). A module of this family sets
+maxRecDepth 2000: the default is not enough for a simp that walks a
+listing of 239 instructions to a pc, where 223 passed. Owed here:
+whole2_j, _r, _thm, _live, written against runqueue2's invariant when B1b has
 pushed its statement; then the port of loop_irq, loop_ipi, root_live
 and root_fair.
 Update this line and the milestone table as work lands. Decisions

@@ -435,8 +435,13 @@ Map of the source tree:
                          and the table of whole.lean's pcs old to
                          new (old2new, table); whole2_sim.py runs
                          it as whole_sim.py runs whole.lean's and
-                         checks the new words too. Its invariants
-                         and theorems are owed (PLAN.md)
+                         checks the new words too. Its queue
+                         invariant, simulation, theorems and
+                         bounds are owed (PLAN.md)
+      whole2_w.lean      whole_w.lean over whole2.lean's program:
+                         the wake-list invariant, kept by every
+                         step given callers that push only what
+                         is on no list
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

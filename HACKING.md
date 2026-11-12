@@ -109,7 +109,8 @@ What builds what
                                 (root_fair), the reschedule
                                 interrupt's (loop_ipi) and the
                                 second family's program (whole2,
-                                on runqueue2.lean), and
+                                on runqueue2.lean, and whole2_w),
+                                and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
                                 and the proof-only sleepq_tso and
@@ -249,6 +250,7 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        second clock)
     scheduler/whole2             <1   (a listing and its table, by
                                        decide)
+    scheduler/whole2_w           <1   (whole_w's proofs at the new pcs)
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
