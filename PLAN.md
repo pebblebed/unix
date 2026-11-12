@@ -1962,14 +1962,33 @@ its theorems in a file of its own (turnstile2_w<n>.lean) and leaves
 turnstile2_inv.lean's statement alone; a grain that finds a clause
 missing adds it to turnstile2_inv.lean and to the simulator first,
 alone, and says so here.
-T.1 (taken, 2026-11-12), the two other state writes. Files: turnstile2_lock.lean.
+T.1 (done, 2026-11-12, d826db6; step_91 under one hypothesis, a
+clause owed), the two other state writes. Files: turnstile2_lock.lean.
 Statement: `step_38` (the blocker's exchange of BLOCKED) and
 `step_91` (the wake's compare-and-swap of BLOCKED to WAKING, both
 outcomes). Imitate: `step_45`, by `Inv.frameS`. For 91 the popping
 role ends: RolesEqL's `rPopping` is an iff and must become "popping
 after implies popping before", with the one use of the other
 direction (ListsOK.congrS's `spinMem`) taking a hypothesis, as hSlP
-was made. The check: the build.
+was made. The check: the build. Landed: `step_38`, by `Inv.frameS`.
+`step_91`, by a new `Inv.frameW` beside it in turnstile2_lock.lean
+(`RolesEqW` with `rPopping` one way, `ListsOK.congrW` whose `spinMem`
+takes the hypothesis `hPop`, the other CPUs' `CpuOK` asked of the step,
+the woken CPU's by `CpuOK.sameW`), so turnstile2_fr.lean is unchanged.
+The swap always succeeds there (`blockedT`), so the failing outcome is
+not reached. But `step_91` holds under `hon : s.g "on" ((s.cpu k).l
+"t") = 0`, which `Inv` does not give: `onPop` ends at the exchange at
+69 that clears `on`, and nothing else stops a move from holding the
+thread a wake has popped (the move's thread is excused from `onMem`
+by `unlinked`); the store of WAKING would then break the move's
+`movSpin`. The clause to add, in turnstile2_inv.lean's `CpuOK` (the
+grain did not add it, by its rules): `onClr : (70 ≤ c.pc ∧ c.pc ≤ 91)
+→ g "on" (poppedT c) = 0`, established by the exchange at 69 (T.5's
+`step_69`) and kept since only the blocker's own exchange (pc 17, a
+running thread) writes a nonzero `on`; with it `hon` is `onClr` at pc
+91 and T.7 calls `step_91` with it. turnstile2_sim.py's 40 runs keep
+the clause in every state at 70 to 91 (checked by a wrapper, not yet
+in the simulator's `check_inv`).
 T.2, the prologue, pcs 0 to 2. Files: turnstile2_w1.lean. They
 write `current`, `state` and `ts` of the CPU's own thread, and the
 thread becomes live at pc 3. Needs: a frame like `Inv.frameS` for
