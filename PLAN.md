@@ -2346,7 +2346,7 @@ proved with the poll masked and the push window open (`pollOnly`), and
 `laxTrace` unchanged. `python3 -B concurrency/xcall2_sim.py` passes:
 `held_moves` in every masked state (5254 thread-level states holding
 a request), failing in 6522 with the poll open.
-C2.4, the bound (taken, 2026-11-12). Files: concurrency/xcall2_bound.lean (new),
+C2.4, the bound (done, 2026-11-12). Files: concurrency/xcall2_bound.lean (new),
 concurrency/INVARIANTS.md ("Cross-calls"). Statement: under two
 named clauses of discipline, a call returns within a sum of symbols.
 The clauses: the interrupt's arrival, a clock in model/Pace.lean's
@@ -2470,7 +2470,7 @@ target, no step raised `W`, every awaited step lowered it, and only an
 awaited step ended a debt. Owed to C2.4d: that `Owes` and the
 simulator's `owed` (the `owe` word) agree in the wait, and that no step
 makes t owe r again.
-C2.4d, the call (taken, 2026-11-12). Files: concurrency/xcall2_bound.lean,
+C2.4d, the call (done, 2026-11-12). Files: concurrency/xcall2_bound.lean,
 concurrency/INVARIANTS.md ("Cross-calls"). Statement: `call_bounded`:
 on every schedule `arrive IPI` allows, issuer i's call (pc 3 to the
 return, pc 52) takes at most CALL(n) awaited steps; the ranking is the
@@ -2478,14 +2478,34 @@ simulator's `mu`, over C2.4c's parts. Then INVARIANTS.md's "A
 cross-call completes within ..." cites it, in its symbols. Imitate
 scheduler/loop_ipi2.lean (`wake_enter_bounded`) and model/Pace.lean's
 `PRanked.bound`. The check: `lake build`, no sorry, the simulator.
-IN PART (2026-11-12): concurrency/xcall2_owe.lean, `OweP` (an `owe`
-word that reads 1 has its request on that mailbox's lists, or its
-initiator between the count and the push: xcall.lean's `memO` the
-other way), on xcall.lean's program, read at xcall2.lean's pcs
-(`owe2`). With it "nothing owed" in the wait gives `done = k` by
-`count_eq`. The call's ranking is owed, in a module of its own:
-xcall2_bound.lean is imported by xcall2_bound_t.lean, so the call
-cannot be proved there.
+DONE (2026-11-12, in 900342d). `lake build concurrency.xcall2_call` is
+clean, and `#print axioms call_bounded` is propext, Classical.choice
+and Quot.sound. `call_bounded`: from any state `arrive IPI` reaches
+with issuer i at pc 3, on every schedule it allows, the agents the call
+awaits take at most CALL IPI n = ISSUE n + (n - 1) WAIT IPI n + FIN n
+steps before the return. `mu` is the simulator's. C2.4c's two debts
+are paid: `done_eq` (in the wait, no target owing the request means
+`done` reads k) and `owes_back` (no step makes a target owe the request
+again). `done_eq` needed a new invariant, concurrency/xcall2_owe.lean's
+`OweP` (an `owe` word that reads 1 has its request on that mailbox's
+lists, or its initiator between the count and the push: xcall.lean's
+`memO` the other way), and the discipline's `PInv` (the online count
+is at most n while it is used, so no `owe` word beyond the CPUs is
+set). Changed from the brief: the module, concurrency/xcall2_call.lean,
+since xcall2_bound.lean is imported by C2.4c's module, whose parts the
+ranking sums. And the awaited set: Pace.lean's awaited predicate cannot
+read the monitor, and C2.4c's `Aw` reads the clock where an unmasked
+CPU's stub is idle, so `AwX` names both levels there. Each lowers the
+part: the thread level steps only while the clock is short of IPI, and
+the stub's first step lowers the front (`W_stub0`). The bound counts
+more steps, not fewer. Tried on executions first, by a scratch script
+over xcall2_bound_sim.py (n = 2, 3, 4): every step of an agent the
+wider set names lowered `mu`, the lists' `Owes` equalled the `owe`
+word in the wait, and `done` read k when nothing was owed. `python3 -B
+concurrency/xcall2_bound_sim.py` passes, as before. concurrency/
+INVARIANTS.md's "A cross-call completes within ..." now cites
+`call_bounded` in its symbols, for the second family's program; the
+first family's call stays unbounded until C2.6 switches.
 C2.5, x86-TSO (done, 2026-11-12). Files: concurrency/xcall2_tso.lean,
 concurrency/xcall2_tso_irq.lean, concurrency/xcall2_tso_irq_sim.py
 (new). Statement: the theorems of xcall_tso.lean and
