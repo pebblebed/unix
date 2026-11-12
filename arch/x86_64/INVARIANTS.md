@@ -1312,7 +1312,8 @@ establishes is taken as an axiom by everything that runs after it.
     no instruction writes dst, src or n, so every raw copy is of the
     range the wrapper was given (args_kept); the result is the last
     raw copy's (result_is_last); a copy out makes at most
-    UACCESS_COW_TRIES + 1 raw copies (raw_calls_bounded) and asks
+    UACCESS_COW_TRIES + 1 raw copies (raw_calls_bounded), at least
+    one (syscall/ucopy_sites.lean, raw_calls_between), and asks
     for the fault-in only after a raw copy left a residue, the leave
     said a retry is allowed, and fewer than UACCESS_COW_TRIES
     retries were made (fault_in_asked). Trusted, each a few lines of

@@ -26,7 +26,8 @@ $(DGEN): dispatch.lean dispatch_gen.lean $(COPY) $(MODEL)
 	cd $(ROOT) && $(LAKE) build dispatch_gen syscall.dispatch_copy
 
 $(UGEN): ucopy.lean ucopy_gen.lean ucopy_sites.lean dispatch.lean \
-         $(ROOT)/arch/x86_64/hal/sigframe.lean $(COPY) $(MODEL)
+         $(ROOT)/arch/x86_64/hal/sigframe.lean \
+         $(ROOT)/arch/x86_64/hal/uaccess_wrap.lean $(COPY) $(MODEL)
 	cd $(ROOT) && $(LAKE) build ucopy_gen syscall.ucopy_sites
 
 dispatch.c: $(DGEN)
