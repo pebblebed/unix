@@ -335,12 +335,37 @@ of this kernel because its table is the one mount made at boot
 system call mounts: nothing is covered and nothing is climbed) and
 by initramfs.c's lookup of ".." (trusted). A mount system call, or a
 chroot, would have to re-establish Boot or the walk would have to
-follow stacks and stop at the root as Names does. Owed: that
-vnode.c's walk computes walkP (walkP is that program read by hand:
-the loop over path_run.lean's compSpec and stepKindSpec with the
-lookup and the two mount readers as World's functions), which needs
-the readers' bodies in place of the any-answer in vnode.lean's
-model.
+follow stacks and stop at the root as Names does.
+
+That vnode.c's walk computes walkP (files/walk.lean, walk_j.lean,
+walk_own.lean, walk_inv.lean). The program is vnode.lean's walkS,
+the statement vfs_walk and vfs_step are printed from, with each
+reader's call given path.lean's statement for its body, the call of
+vfs_step loading ws.comp and ws.len into the callee's name and len,
+and the walk's two errors their numbers; the printer's text of it is
+vnode.c's (same_text). Every CPU walks forever, in any interleaving.
+Guarantees: walk_arrives, whenever a CPU's walk ends its r and w are
+walkP's answer for the root, the start and the text it was given
+(r zero and w the vnode, or r the error); walk_arrives_names, so
+they are what the path Names. Relies on: Boot, above; Fair, the
+lookup's answers and the mount table's two readers' are functions of
+their arguments through the walk (the tree does not change: the
+initramfs is read-only; nothing mounts); the text a NUL-terminated
+string in memory no CPU writes, and each CPU's walk state its own
+(the program writes neither: calm); want_last not zero. How: one
+predicate per pc outside the readers (Jp, with the turn of the loop
+as its ghost), and inside a reader that the CPU runs it alone from
+an entry where Jp held (files/alone.lean: a function that reads only
+memory nobody writes and words of its caller's own is not disturbed
+by other CPUs' steps, and its own steps are path_run.lean's run), so
+that at the reader's end its theorem gives Jp again. Owed: the walk
+to the parent (want_last zero, vfs_lookup_parent: path_component's
+theorem has it, naming.lean's function does not); the references and
+the arrival as one theorem (the counts are vnode_count's, of
+vnode.lean's program, where the readers are any answer; this
+program has the same instructions around them); vfs.c's three
+callers and vfs_path_in, which pass the root, the start and the
+buffer.
 
 Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
 carries it to x86-TSO by the data-race-freedom theorem's footprint
@@ -555,7 +580,8 @@ Proofs: the joined vnode count under x86-TSO (files/vcount_c.lean
 is under SC; each half has its own TSO form); where the walk arrives (the
 readers of a path's text are emitted and proved alone, path_run.lean;
 what a path names and that the walk's function arrives there under
-Boot, naming.lean; owed: that vnode.c's walk computes that function); the references of vfs.c's three lookups and of
+Boot, naming.lean; that vnode.c's walk computes that function,
+walk_inv.lean; owed: the walk to the parent, and the callers); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c;
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,

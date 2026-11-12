@@ -546,8 +546,11 @@ in, 2026-11-12: the four readers of a path's text emitted,
 files/path.lean -> path.c, each proved alone in path_run.lean, and
 files/naming.lean, what a path names by the reference kernel's rules
 and walk_names, the walk's function of the text arrives there under
-the boot mount table; next: that vnode.c's walk computes that
-function; the backlog has the list); F3b, the
+the boot mount table, and files/walk_inv.lean, vnode.c's walk
+computes that function: walk_arrives_names, whenever a CPU's walk
+ends, r and w are what the path names; next: the walk to the
+parent, the callers in vfs.c, then calls.c; the backlog has the
+list); F3b, the
 terminal's line discipline emitted (in, 2026-11-11: devices/tty/
 ldisc.lean -> ldisc.c, the five functions that run under the
 terminal's lock, each proved to be a pure specification on lists,
@@ -3939,11 +3942,18 @@ chroot would have to re-establish them. In, 2026-11-12:
 files/naming.lean has the relation (Names: components, ".", "..",
 mounts followed up and down through stacks, the three errors, the
 trailing slash), the walk as a function of the text (walkP), the
-hypothesis (Boot) and walk_names. Owed: the program's side, that
-vfs_walk and vfs_step with the readers' bodies compute walkP, as an
-invariant of the walking CPU's own locals over memory no CPU writes
-(the text, the tree, a table whose words are written once), so that
-it holds among other CPUs as it stands; the sleep queues'
+hypothesis (Boot) and walk_names. The program's side is in too
+(2026-11-12, files/walk.lean, walk_j.lean, walk_own.lean,
+walk_inv.lean): vfs_walk and vfs_step with the readers' bodies
+compute walkP, as an invariant of the walking CPU's own locals over
+memory no CPU writes, so it holds among other CPUs as it stands
+(walk_arrives; files/alone.lean is the lemma that carries a reader
+proved alone into the concurrent program, and is not about files).
+Its hypotheses, by name: Boot; Fair, the lookup and the two mount
+readers answer as functions; the text a string nobody writes; each
+CPU's walk state its own; want_last not zero. Owed: the walk to the
+parent (vfs_lookup_parent); the counts and the arrival of one
+program; vfs.c's callers of the walk and vfs_path_in; the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);

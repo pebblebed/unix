@@ -178,7 +178,9 @@ What builds what
                                 vcount_step, vcount_inv and vcount_c,
                                 named in vnode's lake build line),
                                 and path.lean (with path_run and
-                                the proof-only naming, named in
+                                the proof-only naming, alone and
+                                walk, walk_text, walk_j, walk_facts,
+                                walk_own, walk_inv, named in
                                 path_gen's lake build line),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c and path.c;
@@ -416,6 +418,11 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        straight stretch by simp, each
                                        scan by one loop lemma)
     files/naming               <1    (lists and relations; no program)
+    files/walk_own             ~3    (143 pcs, one small theorem each,
+                                       and a dispatcher in windows of 25)
+    files/walk_inv, walk_j,
+      walk_facts, walk_text,
+      alone, walk              <2 each
     scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
                                        every pc by its kind's macro;
                                        3.8 GB peak)
@@ -836,6 +843,31 @@ and scheduler/runqueue.lean. The recipe:
    of another leaves it standing (`frun_congr`), and the run at the
    entry is the triple through `Tr.flat`. Only the dozen pcs outside
    the section are argued one at a time.
+
+16. A function proved alone, used inside a program many CPUs run
+   (files/alone.lean, with files/walk_inv.lean as its user). When a
+   function reads only memory nobody writes and words that are its
+   caller's own (a structure on the stack: one index, the caller's
+   local `X`), prove it as a function of one CPU alone (`run`: its
+   answer, the memory it leaves, the locals it does not touch) and do
+   not write an invariant for its pcs. `Alone.enter`, `Alone.self`
+   and `Alone.other` carry "this CPU is m instructions into the
+   function, entered where the precondition held" across every step,
+   from three checks that are each a `decide` over a listing (the
+   function's instructions are `quietI`, the whole program's are
+   `calmI`, the function sits at its address: `embOK`) and one fact of
+   the states (no two CPUs have the same `X`, which nothing assigns);
+   `Alone.exit` hands the function's theorem back at its last pc.
+   The caller's invariant is then one predicate per pc outside the
+   function. Three things cost time in walk_own.lean: `simp_all` on a
+   predicate that holds `m = f x` and `m ≠ 0` rewrites the second and
+   loses it, so close a frame step with `simpa ... using hJ` (both
+   sides to the same normal form, no hypothesis used as a rule) and
+   give the steps that add a fact by name; a doc comment goes after
+   `set_option ... in`, not before it; and a `match` on the pc with a
+   default arm takes minutes to refute at a pc that is in no arm, so
+   the dispatcher over all pcs is cut into windows with the heartbeat
+   limit raised.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

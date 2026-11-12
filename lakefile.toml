@@ -475,6 +475,7 @@ root = "syscall.ucopy_gen"
 name = "files"
 srcDir = "."
 roots = [
+  "files.alone",
   "files.fd",
   "files.fd_gen",
   "files.fd_inv",
@@ -516,6 +517,12 @@ roots = [
   "files.vnode_w3",
   "files.vnode_w4",
   "files.vnode_w5",
+  "files.walk",
+  "files.walk_facts",
+  "files.walk_inv",
+  "files.walk_j",
+  "files.walk_own",
+  "files.walk_text",
 ]
 
 [[lean_exe]]

@@ -46,7 +46,8 @@ VNLEAN := vnode.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean v
 VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vcount_step.lean \
           vcount_inv.lean vcount_c.lean $(ROOT)/model/Sim.lean
 
-PLEAN  := path.lean path_gen.lean path_run.lean naming.lean
+PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk.lean walk_text.lean \
+          walk_j.lean walk_facts.lean walk_own.lean walk_inv.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o
 
@@ -83,8 +84,8 @@ $(VNGEN): $(VNLEAN) $(VCLEAN) $(FSLEAN) $(MODEL)
 vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@
 
-$(PGEN): $(PLEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build path_gen files.path_run files.naming
+$(PGEN): $(PLEAN) vnode.lean vcount_model.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build path_gen files.path_run files.naming files.walk_inv
 
 path.c: $(PGEN)
 	$(PGEN) > $@.tmp && mv $@.tmp $@

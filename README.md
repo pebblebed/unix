@@ -889,6 +889,18 @@ Map of the source tree:
                          names by the reference kernel's rules, and
                          that the walk's function of the text arrives
                          there under the boot mount table (walk_names)
+      walk.lean          vnode.c's walk with the readers' bodies in
+                         it (proof-only): walk_inv.lean, whenever a
+                         CPU's walk ends, r and w are what the path
+                         names (walk_arrives, walk_arrives_names);
+                         walk_j.lean the predicate at each pc,
+                         walk_text.lean the text in memory as a
+                         list, walk_facts.lean and walk_own.lean the
+                         step at each pc outside the readers
+                         (walk_own is written by walk_regen.py from
+                         its table and walk_custom.py); alone.lean a
+                         function proved as run alone, carried to a
+                         CPU that runs it among others
       path.c             generated
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and
