@@ -6509,7 +6509,7 @@ there). The bad paths are not proved dead of the tree's model, which
 has them as no-ops, so the prims' comment says that rather than
 "dead". Owed: proc/INVARIANTS.md's sentence "No C is emitted from the
 tree's model yet" is now stale (outside this grain's files).
-(p6, smaller model with care, or the larger; follows p5; taken, 2026-11-12) The exit's
+(p6, smaller model with care, or the larger; follows p5; done, 2026-11-12, 3a05dc6) The exit's
 loop emitted. proc.c calls `kill_orphaned_locked(c, p, NULL)` for
 each child inside the loop, which proc_tree.lean's `exitS` does not
 have. Add `.prim "proc_tree_orphaned"` after the store of
@@ -6525,6 +6525,17 @@ the text and needs no change. Then `proc_tree_exit(p)` (body
 the orphaned-group call, and proc.c's loop goes. The larger model's
 if the shift does not go through mechanically. Check: the whole
 gate, and proc/proc_tree_sim.py `ok`.
+Landed (2026-11-12): the shift went through by script and the whole
+gate and the differential test pass (every program's lines agree);
+the simulator ends `ok`. Three notes. The simulator did need a
+change: p3's `view` names six pcs (shifted), and it took every prim
+for a bad path (now the `_bad_` ones only). proc.c's exit now clears
+init_proc and takes a parentless group off the table before its own
+orphaned-group check, SIGCHLD and hangup rather than after; none of
+the three reads either (the check and SIGCHLD return at once with no
+parent, the hangup's signals skip a zombie). proc_tree_orphaned and
+proc_tree_free are proc.c's, declared in proc/proc_tree_prims.h, in
+arch/x86_64/INVARIANTS.md's entry.
 (p7, the larger model's: an invariant to design) The address space's
 reference: one per group, released once, by the last thread's exit
 after the section (`space_put(S)` with `p->space` cleared under the
