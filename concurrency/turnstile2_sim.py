@@ -354,6 +354,7 @@ def check_inv(s, n, stamp):
         if pc == 71: need('cLoaded71', L_(c, 'c') == G('cnt', T))
         if pc == 72: need('c72', L_(c, 'c') == G('cnt', T) + 1)
         if 73 <= pc <= 76: need('lastOne', all(W[T * NPRIO + j] == [] for j in range(NPRIO)) and G('cnt', T) == 0)
+        if 73 <= pc <= 76: need('lastKeeps', G('ts', L_(c, 't')) == T)
         if 74 <= pc <= 76: need('ltsGone', G('lts', l) == 0)
         if pc == 76: need('more76', L_(c, 'more') == 0)
         if 77 <= pc <= 90: need('left', G('cnt', T) >= 1)
