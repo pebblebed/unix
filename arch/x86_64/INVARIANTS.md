@@ -402,7 +402,8 @@ establishes is taken as an axiom by everything that runs after it.
     its fault lands (hal/user.c), and nowhere does a kernel
     instruction write through a read-only entry. The kernel's own
     image and direct map are mapped writable, so no kernel write
-    depended on WP being clear. space_switch is tlb.lean's join then load: the CPU's bit
+    depended on WP being clear. (New with copy-on-write,
+    2026-11-12, and not yet checked by the owner: PLAN.md, item 9.) space_switch is tlb.lean's join then load: the CPU's bit
     goes into kernel_cpus and the space's set by locked instructions,
     the root is loaded, and the bit leaves the previous space's set;
     ccb.space names the loaded space. tlb_flush_local is INVLPG;

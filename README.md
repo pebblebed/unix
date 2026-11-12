@@ -761,6 +761,13 @@ Map of the source tree:
                          of a user half and the write fault's private
                          copy; trusted; space.h (the root, the
                          CPU set, the lock and the in-flight record)
+      cow.lean           copy-on-write's steps as a program, a
+                         checkpoint: fork's page, the write fault and
+                         the shared unmap with the share count
+                         inlined, and the flat program the proofs are
+                         to be about; nothing proved of it yet and
+                         nothing emitted; cow_prog_sim.py runs that
+                         program's text and checks the statements owed
       cow_sim.py         copy-on-write on executions: fork's page, the
                          write fault and the unmap over the share
                          count, on random interleavings with stale
