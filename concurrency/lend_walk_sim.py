@@ -12,6 +12,9 @@
 #   - lend.lean's counts: back <= lent, and a turnstile that names an
 #     inheritor is counted at its level;
 #   - a wake finds its thread BLOCKED.
+#   - lend_walk_inv.lean's roles against the tickets actually held,
+#     one holder a chain, and its clauses lAbove, ownsBelow,
+#     asleepAbove, xAbove, l2Above and ownerPinned.
 # And whenever every chain lock is free and no releaser stands between
 # its clear of the owner and its chain lock:
 #   A. a thread asleep on lock l, l owned: l's turnstile lends to the
@@ -131,8 +134,54 @@ def epri(g, t):
         if back(g, t, q) != lent(g, t, q): return q
     return b
 
+# lend_walk_inv.lean's roles and some of its clauses, by pc.
+def L(c, x): return c['l'].get(x, 0)
+def outer(c): return 23 <= c['pc'] <= 25 or 30 <= c['pc'] <= 141
+def rel(c): return 164 <= c['pc'] <= 183
+def hop_new(c): return 124 <= c['pc'] <= 126 or 130 <= c['pc'] <= 133 or c['pc'] in (136, 137)
+def hop_old(c): return (c['pc'] == 138 or 47 <= c['pc'] <= 52 or 57 <= c['pc'] <= 110) and L(c, 'x') != L(c, 'l')
+def holds(c):
+    out = []
+    if outer(c) or rel(c): out.append(L(c, 'l'))
+    if hop_new(c): out.append(L(c, 'l2'))
+    if hop_old(c): out.append(L(c, 'x'))
+    return out
+def waiting(c): return 18 <= c['pc'] <= 22 or 119 <= c['pc'] <= 123 or 159 <= c['pc'] <= 163
+def blocking(c): return 31 <= c['pc'] <= 148
+def pushing(c):
+    return (c['pc'] in (11, 24) and L(c, 'old') == 0) or 12 <= c['pc'] <= 13 or 25 <= c['pc'] <= 28
+def clearing(c): return 156 <= c['pc'] <= 163
+def pinning(c): return 49 <= c['pc'] <= 50 or 57 <= c['pc'] <= 107
+
+def check_inv(s, n):
+    g = s['g']; cpus = s['cpu']
+    seen = {}
+    for c in cpus:
+        hs = holds(c)
+        if sorted(hs) != sorted(c['held'][:len(hs)]) and sorted(hs) != sorted(x for x in c['held'] if not waiting(c) or x != L(c, 'ch')):
+            raise Bad(f'roles {hs} against tickets {c["held"]} at pc {c["pc"]}')
+        for b in hs:
+            if b in seen: raise Bad(f'chain {b} held twice')
+            seen[b] = c['id']
+            if waiting(c) and not b < L(c, 'ch'): raise Bad('LockOrder')
+        if len(hs) == 2 and not (min(hs) == L(c, 'l') and outer(c)): raise Bad('TwoChains')
+        me = c['id'] + 1
+        if (10 <= c['pc'] <= 13 or 15 <= c['pc'] <= 28 or 30 <= c['pc'] <= 148) and not L(c, 'top') < L(c, 'l'):
+            raise Bad('lAbove')
+        for y in range(1, NLOCKS + 1):
+            if g.get(('owner', y), 0) == me and not (y <= L(c, 'top') or (pushing(c) and y == L(c, 'l'))):
+                raise Bad(f'ownsBelow: {me} owns {y} at pc {c["pc"]}')
+        if g.get(('on', me), 0) and not (blocking(c) and g[('on', me)] == L(c, 'l')): raise Bad('asleepAbove')
+        if 47 <= c['pc'] <= 138 and not (L(c, 'l') <= L(c, 'x') <= NLOCKS): raise Bad('xAbove')
+        if 108 <= c['pc'] <= 137 and not (L(c, 'l2') == 0 or L(c, 'x') < L(c, 'l2') <= NLOCKS): raise Bad('l2Above')
+        if pinning(c) and L(c, 'o'):
+            o = L(c, 'o'); co = cpus[o - 1]
+            if not (g.get(('owner', L(c, 'x')), 0) == o or (clearing(co) and L(co, 'l') == L(c, 'x'))):
+                raise Bad('ownerPinned')
+
 def check(s, n, stats):
     g = s['g']
+    check_inv(s, n)
     for t in range(1, n + 1):
         for p in range(NPRIO):
             if back(g, t, p) > lent(g, t, p): raise Bad(f'back above lent at {t},{p}')

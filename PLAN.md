@@ -640,7 +640,11 @@ two held; and, when no chain lock is held, a sleeper's level is at
 most what its lock's turnstile lends the owner, an owner asleep is
 queued at least at what it is lent, and so the owner's effective
 priority read from the counts is at least the sleeper's level along
-the whole chain.
+the whole chain. Its invariant is stated
+(concurrency/lend_walk_inv.lean, unproved: the chain locks by role,
+one ticket local serving two chains; the rank facts; the pinned
+owner), its clauses checked by the simulator; `inv_init`,
+`inv_step` and the three goals from it are owed.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
