@@ -371,11 +371,12 @@ block. Which signal a thread takes at its return to ring 3, the
 clearing of its bit and what the group's action makes of it are
 sig_take's, rt_sigaction's change is sig_action_swap's, and a
 send's noting of its sender and setting of the bit are
-sig_post_group's or sig_post_thread's (proc/sigtake.c, emitted from proc/sigtake.lean and proved in
+sig_post_group's or sig_post_thread's, and a fault's reading of its
+action and SA_RESETHAND's reset are sig_fault_action's (proc/sigtake.c, emitted from proc/sigtake.lean and proved in
 proc/sigtake_step.lean, with a pending set and a mask as a cell per
 signal). In every reachable state of any number of threads of a
-group taking, sending, cancelling and changing actions and their own
-masks: the signal taken is pending in the set its bit is cleared in
+group taking, sending, cancelling, changing actions and their own
+masks and acting on faults' signals: the signal taken is pending in the set its bit is cleared in
 and is not in the taker's mask, so a blocked signal stays pending
 (take_own, take_group); it is the lowest such, a thread's own before
 the group's; sig_take answers none only when none is deliverable
@@ -395,12 +396,15 @@ ignored, and never SIGKILL or SIGSTOP (outcome_drop); a handler is
 entered only for a handler's address and never for SIGKILL or
 SIGSTOP (outcome_handler); rt_sigaction stores an action only for a
 signal that is neither, and both have SIG_DFL always (action_put,
-unblockable). On executions (proc/sigtake_sim.py): each send that
+unblockable); a fault's signal is handled only for a handler's
+address and a signal the faulting thread does not block, never
+SIGKILL or SIGSTOP, and its SA_RESETHAND reset is made only then
+(fault_handled, fault_reset; writes_locked covers the reset). On executions (proc/sigtake_sim.py): each send that
 finds its bit clear is matched by one take or one cancel, and the
 sender a take hands out is the one that send wrote. Read, not
 proved: that a word read and written whole under proc_lock is
 sixty-four cells (proc/sigtake_prims.h's one-bit reads and writes);
-that take_one and sys_rt_sigaction hold proc_lock around the calls
+that take_one, proc_fault_signal and sys_rt_sigaction hold proc_lock around the calls
 and that proc/proc.c's callers of the sends, its cancels and exec's
 reset of the actions hold it too and store no handler for SIGKILL or SIGSTOP; the
 carrying of the action to the caller, and of the sender beyond the

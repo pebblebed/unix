@@ -42,6 +42,11 @@ read of them.
                            rt_sigaction's change: refused for a
                            number that is no signal, and for a new
                            action for SIGKILL or SIGSTOP.
+    sig_fault_action(t, p, sig, out)
+                           a fault's signal (proc/signal.c's
+                           proc_fault_signal): handled when the
+                           handler is an address and the signal is not
+                           blocked, SA_RESETHAND then resetting it.
     sig_post_group(p, sig, from), sig_post_thread(t, sig, pid)
                            a send (proc/proc.c's post_signal,
                            notify_parent, kill_thread): the cell
@@ -62,7 +67,9 @@ under the lock, `sig_take`; `sig_action_swap` with any handler; a
 send to the group or to any thread (`sig_post_group`,
 `sig_post_thread`, from any sender); a cancel (the group's cell and a
 thread's cleared: a stop and a continue cancel each other as they are
-sent, proc/proc.c). The cancel stands for proc/proc.c's, which is
+sent, proc/proc.c); a fault's action for any signal
+(`sig_fault_action`; the faults' are SIGSEGV, SIGBUS, SIGFPE and
+SIGILL). The cancel stands for proc/proc.c's, which is
 trusted.
 
 Assumptions beyond the model. One thread per CPU; the semantics is
@@ -219,19 +226,41 @@ def postThreadS : Stmt := seqs
       .skip,
     .call "sig_thread_set(t, sig)" (.store (tpOf (.var "to") (.var "sig")) (.lit 1)) ]
 
+/-- `sig_fault_action(t, p, sig, out)`: a fault's signal for the
+faulting thread (proc/signal.c's proc_fault_signal; SIGSEGV, SIGBUS,
+SIGFPE or SIGILL, arch/x86_64/hal/user.c). The action copied out; the
+handler and the thread's mask read; handled (`hdl`) when the handler
+is neither SIG_DFL nor SIG_IGN and the signal is not blocked, and
+then SA_RESETHAND resets the handler, as `takeS`'s last branch does.
+Not handled, the caller ends the group with the signal. -/
+def faultS : Stmt := seqs
+  [ .assign "hdl" (.lit 0),
+    .prim "sig_action_old(p, sig, out)",
+    .call "h = sig_handler(p, sig)" (.load "h" (hdOf (.var "sig"))),
+    .call "bl = sig_blocked(t, sig)" (.load "bl" (mkOf .cpu (.var "sig"))),
+    .ite (.and (.and (.ne (.var "h") sigDfl) (.ne (.var "h") sigIgn)) (.eq (.var "bl") (.lit 0)))
+      (seqs
+        [ .call "rh = sig_resethand(p, sig)" (.choose "rh" (.lit 2)),
+          .ite (.ne (.var "rh") (.lit 0))
+            (.call "sig_handler_reset(p, sig)" (.store (hdOf (.var "sig")) sigDfl))
+            .skip,
+          .assign "hdl" (.lit 1) ])
+      .skip ]
+
 /-! ## The test program -/
 
 /-- What every CPU in the proof runs, forever: a thread of the group
 changes its own mask (never SIGKILL's cell or SIGSTOP's:
 proc/sigmask.lean), or under proc_lock takes a signal, sends one to
 the group or to a thread (the sends emitted), cancels one (a stop and a continue cancel
-each other as they are sent), or changes an action. -/
+each other as they are sent), changes an action, or acts on a fault's
+signal. -/
 def test (acq rel : Stmt) : Stmt :=
   let lock : Stmt := .seq (.assign "l" lockSym) (.call "adaptive_acquire(&proc_lock)" acq)
   let unlock : Stmt := .call "adaptive_release(&proc_lock)" rel
   .seq initCpu
   (.«while» .tt (seqs
-    [ .choose "op" (.lit 6),
+    [ .choose "op" (.lit 7),
       .choose "sig" (.lit 66),
       .choose "to" (.lit 65536),
       .choose "has_act" (.lit 2),
@@ -248,8 +277,10 @@ def test (acq rel : Stmt) : Stmt :=
                 (.ite (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") nsig1))
                   (.ite (.eq (.var "op") (.lit 3)) (.call "sig_post_group(p, sig, from)" postGroupS)
                     (.ite (.eq (.var "op") (.lit 4)) (.call "sig_post_thread(t, sig, pid)" postThreadS)
-                      (.seq (.store (gpOf (.var "sig")) (.lit 0))
-                            (.store (tpOf (.var "to") (.var "sig")) (.lit 0)))))
+                      (.ite (.eq (.var "op") (.lit 5))
+                        (.seq (.store (gpOf (.var "sig")) (.lit 0))
+                              (.store (tpOf (.var "to") (.var "sig")) (.lit 0)))
+                        (.call "sig_fault_action(t, p, sig, out)" faultS))))
                   .skip)),
             unlock ]) ]))
 
@@ -262,8 +293,8 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 105,   -- 2
-      .choose "op" (.lit 6),   -- 3
+      .br .tt 118,   -- 2
+      .choose "op" (.lit 7),   -- 3
       .choose "sig" (.lit 66),   -- 4
       .choose "to" (.lit 65536),   -- 5
       .choose "has_act" (.lit 2),   -- 6
@@ -272,7 +303,7 @@ theorem prog_eq : prog =
       .choose "bv" (.lit 2),   -- 9
       .store (Ref.at "mk" (.add (.mul .cpu (.lit 65)) (.var "sig"))) (.var "bv"),   -- 10
       .jmp 12,   -- 11
-      .jmp 104,   -- 12
+      .jmp 117,   -- 12
       .assign "l" (.sym "&proc_lock" 1),   -- 13
       .assign "me" .cpu,   -- 14
       .load "self" (Ref.at "current" (.var "me")),   -- 15
@@ -329,7 +360,7 @@ theorem prog_eq : prog =
       .jmp 67,   -- 66
       .assign "act" (.sym "SIG_TAKE_HANDLER" 3),   -- 67
       .jmp 69,   -- 68
-      .jmp 103,   -- 69
+      .jmp 116,   -- 69
       .br (.eq (.var "op") (.lit 2)) 83,   -- 70
       .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 71
       .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 82,   -- 72
@@ -342,8 +373,8 @@ theorem prog_eq : prog =
       .jmp 80,   -- 79
       .assign "r" (.lit 0),   -- 80
       .jmp 82,   -- 81
-      .jmp 103,   -- 82
-      .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 103,   -- 83
+      .jmp 116,   -- 82
+      .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 116,   -- 83
       .br (.eq (.var "op") (.lit 3)) 92,   -- 84
       .load "pd" (Ref.at "gp" (.var "sig")),   -- 85
       .br (.eq (.var "pd") (.lit 0)) 90,   -- 86
@@ -351,7 +382,7 @@ theorem prog_eq : prog =
       .store (Ref.at "gf" (.var "sig")) (.var "fv"),   -- 88
       .jmp 90,   -- 89
       .store (Ref.at "gp" (.var "sig")) (.lit 1),   -- 90
-      .jmp 102,   -- 91
+      .jmp 115,   -- 91
       .br (.eq (.var "op") (.lit 4)) 100,   -- 92
       .load "pd" (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))),   -- 93
       .br (.eq (.var "pd") (.lit 0)) 98,   -- 94
@@ -359,12 +390,25 @@ theorem prog_eq : prog =
       .store (Ref.at "tf" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.var "fv"),   -- 96
       .jmp 98,   -- 97
       .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 1),   -- 98
-      .jmp 102,   -- 99
-      .store (Ref.at "gp" (.var "sig")) (.lit 0),   -- 100
-      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 0),   -- 101
-      .jmp 103,   -- 102
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 103
-      .jmp 2   -- 104
+      .jmp 115,   -- 99
+      .br (.eq (.var "op") (.lit 5)) 104,   -- 100
+      .store (Ref.at "gp" (.var "sig")) (.lit 0),   -- 101
+      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 0),   -- 102
+      .jmp 115,   -- 103
+      .assign "hdl" (.lit 0),   -- 104
+      .prim "sig_action_old(p, sig, out)",   -- 105
+      .load "h" (Ref.at "hd" (.var "sig")),   -- 106
+      .load "bl" (Ref.at "mk" (.add (.mul .cpu (.lit 65)) (.var "sig"))),   -- 107
+      .br (.and (.and (.ne (.var "h") (.sym "SIG_DFL" 0)) (.ne (.var "h") (.sym "SIG_IGN" 1))) (.eq (.var "bl") (.lit 0))) 115,   -- 108
+      .choose "rh" (.lit 2),   -- 109
+      .br (.ne (.var "rh") (.lit 0)) 113,   -- 110
+      .store (Ref.at "hd" (.var "sig")) (.sym "SIG_DFL" 0),   -- 111
+      .jmp 113,   -- 112
+      .assign "hdl" (.lit 1),   -- 113
+      .jmp 115,   -- 114
+      .jmp 116,   -- 115
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 116
+      .jmp 2   -- 117
     ] := by
   decide
 

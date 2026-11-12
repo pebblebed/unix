@@ -6,7 +6,7 @@
 # of one group and, on random interleavings with one CPU now and then
 # stalled for hundreds of steps, changes its own mask or, under
 # proc_lock, takes a signal, sends one to the group or to a thread,
-# cancels one, or changes an action. The sends are the emitted
+# cancels one, changes an action, or acts on a fault's signal. The sends are the emitted
 # sig_post_group and sig_post_thread: the cell read, the sender's slot
 # written if it is clear, the cell set.
 #
@@ -37,22 +37,26 @@
 #       for SIGKILL or SIGSTOP, and its word is neither SIG_DFL nor
 #       SIG_IGN;
 #   an action stored (pc 78) is not SIGKILL's or SIGSTOP's and its
-#       index is a signal's.
+#       index is a signal's;
+#   a fault's signal handled (pc 113; its SA_RESETHAND reset, pc 111):
+#       a signal's, never SIGKILL or SIGSTOP, its handler neither
+#       SIG_DFL nor SIG_IGN, and the thread's mask's cell clear.
 # Counted, per cell: raises (a send that finds the cell clear), takes
 #   and cancels (a clear that finds it set). After every step, raises
 #   = takes + cancels + (1 if the cell is set): a pending signal is
 #   delivered once.
 # The events the theorems are about are counted and a run fails if
 # one never happened. With `late` the group loop starts at signal 2,
-# and with `blind` the mask is not read: a run must then fail.
+# and with `blind` the mask is not read by the group's scan, with
+# `fblind` not by the fault's action: a run must then fail.
 #
 # Keep it in step with the Lean when a clause changes. From the root:
-#   python3 proc/sigtake_sim.py [runs] [steps] [late|blind]
+#   python3 proc/sigtake_sim.py [runs] [steps] [late|blind|fblind]
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sigtake.lean')
 NSIG = 64
-MODE = next((m for m in ('late', 'blind') if m in sys.argv), 'plain')
+MODE = next((m for m in ('late', 'blind', 'fblind') if m in sys.argv), 'plain')
 
 def tokenize(s):
     return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.][A-Za-z_.0-9]*|\d+', s)
@@ -87,13 +91,16 @@ def load_prog():
     return prog
 
 PROG = load_prog()
-assert len(PROG) == 105
+assert len(PROG) == 118
 if MODE == 'late':
     assert PROG[37] == ('.assign', 's', ('.lit', 1))
     PROG[37] = ('.assign', 's', ('.lit', 2))
 if MODE == 'blind':
     assert PROG[40][0] == '.load' and PROG[40][1] == 'bl'
     PROG[40] = ('.assign', 'bl', ('.lit', 0))
+if MODE == 'fblind':
+    assert PROG[107][0] == '.load' and PROG[107][1] == 'bl'
+    PROG[107] = ('.assign', 'bl', ('.lit', 0))
 
 def ev(c, e):
     h = e[0]
@@ -140,7 +147,7 @@ def step(g, c, v):
     else: raise ValueError(ins)
     c['pc'] = nxt
 
-CAS, RELEASE = 17, 103
+CAS, RELEASE = 17, 116
 def holds(c):
     pc = c['pc']
     return (pc == CAS + 1 and c['l'].get('old', 0) == 0) or pc == CAS + 2 or CAS + 5 <= pc <= RELEASE
@@ -177,7 +184,7 @@ def before(g, cpus, c, cnt, ev_count):
         need(1 <= sig <= NSIG, 'a sender\'s slot that is no signal\'s', c)
         need(g.get(cellp, 0) == 0, 'a sender\'s slot written while the signal is pending', c)
         ev_count['slot_g' if pc == 88 else 'slot_t'] += 1
-    if ins[0] == '.store' and ins[1][1] in ('gp', 'tp') and pc not in (51, 54, 100, 101):
+    if ins[0] == '.store' and ins[1][1] in ('gp', 'tp') and pc not in (51, 54, 101, 102):
         r = ref(c, ins[1])
         if g.get(r, 0) == 0:
             slot = ('gf' if r[0] == 'gp' else 'tf', r[1])
@@ -219,6 +226,14 @@ def before(g, cpus, c, cnt, ev_count):
         need(1 <= sig <= NSIG and sig not in (9, 19), 'an action stored for a signal that takes none', c)
         ev_count['action'] += 1
     if pc == 65: ev_count['reset'] += 1
+    if pc in (111, 113):
+        sig, h = l.get('sig', 0), l.get('h', 0)
+        need(1 <= sig <= NSIG and sig not in (9, 19), 'a fault handled for a signal that takes none', c)
+        need(h not in (0, 1), 'a fault handled with no handler', c)
+        need(g.get(('mk', c['id'] * 65 + sig), 0) == 0, 'a fault handled while the signal is blocked', c)
+        ev_count['fault_reset' if pc == 111 else 'fault'] += 1
+    if pc == 115 and l.get('op', 0) == 6 and l.get('hdl', 0) == 0:
+        ev_count['fault_unhandled'] += 1
 
 def after(g, cpus, k, cnt):
     hs = [c for c in cpus if holds(c)]
@@ -241,7 +256,7 @@ def run(seed, n, steps):
     cpus = [{'id': i, 'pc': 0, 'l': {}} for i in range(n)]
     cnt = {'raise': {}, 'take': {}, 'cancel': {}, 'from': {}}
     evs = dict(own=0, group=0, none=0, drop=0, default=0, handler=0, action=0, reset=0,
-               slot_g=0, slot_t=0)
+               slot_g=0, slot_t=0, fault=0, fault_reset=0, fault_unhandled=0)
     stalled, until = -1, 0
     for i in range(steps):
         if i >= until:
@@ -255,7 +270,7 @@ def run(seed, n, steps):
         v = 0
         if ins[0] == '.choose':
             x = ins[1]
-            if x == 'op': v = rng.choice((0, 0, 1, 1, 1, 1, 2, 3, 3, 4, 4, 5))
+            if x == 'op': v = rng.choice((0, 0, 1, 1, 1, 1, 2, 3, 3, 4, 4, 5, 6, 6))
             elif x == 'sig': v = rng.choice((0, 65, 9, 19, 17, 18)) if rng.random() < 0.2 else rng.randrange(1, 12)
             elif x == 'to': v = rng.randrange(n)
             elif x == 'hv': v = rng.choice((0, 1, 4096, 8192))

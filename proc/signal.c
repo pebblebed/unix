@@ -2,9 +2,9 @@
 /* Signal delivery (proc/INVARIANTS.md; syscall/ABI.md). Trusted C over
  * the HAL's frame (arch/x86_64/hal/signal.h), but for the writes of
  * a thread's mask (proc/sigmask.c, from proc/sigmask.lean: SIGKILL
- * and SIGSTOP are never in one) and the choice and taking of a
- * pending signal (proc/sigtake.c, from proc/sigtake.lean), which are
- * emitted.
+ * and SIGSTOP are never in one), the choice and taking of a pending
+ * signal and a fault's action (proc/sigtake.c, from
+ * proc/sigtake.lean), which are emitted.
  *
  * A signal sent to a group is a bit in the group's pending set
  * (kill; a child's exit when the parent handles SIGCHLD). Nothing
@@ -236,11 +236,10 @@ bool proc_fault_signal(uint64_t sig, uint64_t addr, uint64_t error, uint64_t tra
 {
     struct thread *t = me();
     struct proc *p = t->proc;
+    struct sigact a;
     adaptive_acquire(&proc_lock);
-    struct sigact a = p->sig[sig - 1];
-    bool handled = a.handler != SIG_DFL && a.handler != SIG_IGN && (t->sigmask & SIGBIT(sig)) == 0;
-    if (handled && (a.flags & SA_RESETHAND))
-        p->sig[sig - 1].handler = SIG_DFL;
+    bool handled = sig_fault_action(t, p, sig, &a) != 0;   /* proc/sigtake.c: a handler's address and
+                                                               unblocked; SA_RESETHAND resets it */
     adaptive_release(&proc_lock);
     if (!handled)
         return false;                                /* the caller ends the group with it */

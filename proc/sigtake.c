@@ -1,12 +1,15 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from proc/sigtake.lean by `lake build sigtake_gen`. Do
  * not edit. The Lean files hold the taking of a pending signal,
- * rt_sigaction's change and the sends as a program (sigtake.lean),
+ * rt_sigaction's change, the sends and a fault's action as a program
+ * (sigtake.lean),
  * the proofs that the signal taken is pending and not blocked, the
  * lowest such, the thread's own before the group's, that none is
  * passed over, that a handler is never entered for SIGKILL or SIGSTOP
  * nor an action stored for them, that a send writes the sender's
- * slot only while the signal is not pending, and that every cell
+ * slot only while the signal is not pending, that a fault's signal is
+ * handled only for a handler's address and an unblocked signal, never
+ * SIGKILL or SIGSTOP, and that every cell
  * touched is a signal's (sigtake_step.lean), and the printer that
  * produced this text. Every function is called with proc_lock held:
  * the proofs take the lock around each, and that the callers in
@@ -20,6 +23,7 @@ uint64_t sig_take(struct thread *t, struct proc *p, struct sig_taken *out);
 uint64_t sig_action_swap(struct proc *p, uint64_t sig, uint64_t has_act, const struct sigact *act, struct sigact *old);
 void sig_post_group(struct proc *p, uint64_t sig, struct sigsender from);
 void sig_post_thread(struct thread *t, uint64_t sig, uint32_t pid);
+uint64_t sig_fault_action(struct thread *t, struct proc *p, uint64_t sig, struct sigact *out);
 
 uint64_t sig_take(struct thread *t, struct proc *p, struct sig_taken *out)
 {
@@ -118,4 +122,24 @@ void sig_post_thread(struct thread *t, uint64_t sig, uint32_t pid)
         sig_thread_from(t, sig, pid);
     }
     sig_thread_set(t, sig);
+}
+
+uint64_t sig_fault_action(struct thread *t, struct proc *p, uint64_t sig, struct sigact *out)
+{
+    uint64_t h;
+    uint64_t bl;
+    uint64_t rh;
+    uint64_t hdl;
+    hdl = 0;
+    sig_action_old(p, sig, out);
+    h = sig_handler(p, sig);
+    bl = sig_blocked(t, sig);
+    if (h != SIG_DFL && h != SIG_IGN && bl == 0) {
+        rh = sig_resethand(p, sig);
+        if (rh != 0) {
+            sig_handler_reset(p, sig);
+        }
+        hdl = 1;
+    }
+    return hdl;
 }

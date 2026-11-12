@@ -42,16 +42,28 @@ def postThreadFn : Fn :=
   { name := "sig_post_thread", params := "struct thread *t, uint64_t sig, uint32_t pid",
     paramNames := ["t", "sig", "pid"], body := postThreadS, extraLocals := ["pd"] }
 
+/-- A fault's signal (proc_fault_signal): the action copied to `out`;
+the result is 1 when the handler is to be entered, 0 when the caller
+ends the group. The handler's and the mask's reads are assigned by
+their calls' texts. -/
+def faultFn : Fn :=
+  { name := "sig_fault_action", params := "struct thread *t, struct proc *p, uint64_t sig, struct sigact *out",
+    paramNames := ["t", "p", "sig", "out"], body := faultS, retType := "uint64_t",
+    retVal := some (.var "hdl"), extraLocals := ["h", "bl", "rh"] }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from proc/sigtake.lean by `lake build sigtake_gen`. Do
  * not edit. The Lean files hold the taking of a pending signal,
- * rt_sigaction's change and the sends as a program (sigtake.lean),
+ * rt_sigaction's change, the sends and a fault's action as a program
+ * (sigtake.lean),
  * the proofs that the signal taken is pending and not blocked, the
  * lowest such, the thread's own before the group's, that none is
  * passed over, that a handler is never entered for SIGKILL or SIGSTOP
  * nor an action stored for them, that a send writes the sender's
- * slot only while the signal is not pending, and that every cell
+ * slot only while the signal is not pending, that a fault's signal is
+ * handled only for a handler's address and an unblocked signal, never
+ * SIGKILL or SIGSTOP, and that every cell
  * touched is a signal's (sigtake_step.lean), and the printer that
  * produced this text. Every function is called with proc_lock held:
  * the proofs take the lock around each, and that the callers in
@@ -67,4 +79,4 @@ end Proc.Sigtake
 def main : IO Unit :=
   IO.print (Model.emit Proc.Sigtake.ctx Proc.Sigtake.header
     [Proc.Sigtake.takeFn, Proc.Sigtake.actionFn, Proc.Sigtake.postGroupFn,
-     Proc.Sigtake.postThreadFn])
+     Proc.Sigtake.postThreadFn, Proc.Sigtake.faultFn])

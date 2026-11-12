@@ -75,7 +75,8 @@ static inline void sig_group_set(struct proc *p, uint64_t sig) { p->sigpending |
 static inline void sig_thread_from(struct thread *t, uint64_t sig, uint32_t pid) { t->sigfrom[sig - 1] = pid; }
 static inline void sig_thread_set(struct thread *t, uint64_t sig) { t->sigpending |= SIG_CELL(sig); }
 
-/* rt_sigaction's two copies: the action as it is, and the new one. */
+/* rt_sigaction's two copies: the action as it is, and the new one. The
+ * first is also a fault's copy of its action (sig_fault_action). */
 static inline void sig_action_old(struct proc *p, uint64_t sig, struct sigact *old) { *old = p->sig[sig - 1]; }
 static inline void sig_action_put(struct proc *p, uint64_t sig, const struct sigact *act) { p->sig[sig - 1] = *act; }
 
@@ -85,3 +86,4 @@ uint64_t sig_action_swap(struct proc *p, uint64_t sig, uint64_t has_act, const s
                          struct sigact *old);
 void sig_post_group(struct proc *p, uint64_t sig, struct sigsender from);
 void sig_post_thread(struct thread *t, uint64_t sig, uint32_t pid);
+uint64_t sig_fault_action(struct thread *t, struct proc *p, uint64_t sig, struct sigact *out);

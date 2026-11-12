@@ -1099,7 +1099,8 @@ establishes is taken as an axiom by everything that runs after it.
     sig_take_sender and sig_take_action copy the signal and its
     action to the caller's record and write nothing else;
     sig_action_old and sig_action_put copy an action out of and into
-    the table; sig_group_from and sig_thread_from store the sender
+    the table (sig_action_old is also sig_fault_action's copy of a
+    fault's action to proc_fault_signal's record); sig_group_from and sig_thread_from store the sender
     given in the signal's slot (p->sigfrom, t->sigfrom: the model's
     word `gf` or `tf`) and nothing else, and sig_group_set and
     sig_thread_set set that bit of the pending word and no other.
