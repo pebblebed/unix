@@ -172,6 +172,13 @@ masked stretch, the preemption-off stretch and the scheduler's pass
 recur at every slice, not once, so they multiply with the slice; and
 "peers" did not say that a pinned thread of any level outranks the
 stealable queue.
+Under requeues (sched_requeue, scheduler/runqueue2.lean): a requeue
+moves a thread to the tail of another level of its queue, so the
+bound runs from the last instant the thread itself was enqueued or
+requeued, with p the threads ahead of it at its level at that
+instant; other threads' moves into its level land behind it. Not
+proved; root_fair2's peers_bounded is of the program without a
+requeue (PLAN.md, row B1b, grain G7).
 
 Fairness. Among peers that are continuously runnable or running on one
 CPU, no thread's lag ever exceeds TS in magnitude. Time a thread spends
