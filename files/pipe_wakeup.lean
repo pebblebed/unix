@@ -16,6 +16,9 @@ reachable from `init`. Whence:
   for what it needs or no read end open), has a wake on its way: some
   CPU has stored what made the condition true and is on the path to
   its count of the sequence word (`oweR`, `oweW`);
+* `oweR_paid`, `oweW_paid`: the debt is paid: a CPU that owes a wake
+  still owes it after its own next step, or that step counted the
+  sequence word up, or made it the one to free the pipe;
 * `eof_exact`: a read returns 0 under a lock hold in which the pipe is
   empty and no write end is open, in any CPU's hands or in the box;
   `read_waits_right`: it waits, or says EAGAIN, in a hold in which the
@@ -258,9 +261,155 @@ theorem poll_write {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
   exact ⟨fun e => ⟨hk.q1 (by rw [e]; decide), hk.q2 (by rw [e]; decide)⟩,
     fun e => hk.q9 (by rw [e]; decide)⟩
 
+/-! ## The debt of a wake is paid
+
+A CPU that owes a pipe's readers a wake (`oweR`) still owes it after
+its own next step, or that step is the wake (the pipe's `rseq` one
+more), or the step made it the one to free the pipe, whom nobody else
+has a stake in (`WI.s286`). The same of `oweW` and `wseq`. With
+`no_lost_wakeup_reader` and `_writer`: a sleeper whose condition is
+true is owed a wake by a CPU on a path, a step at a time, to the count
+that wakes it, unless the pipe is freed. -/
+
+set_option maxRecDepth 100000 in
+theorem ii81 : prog[81]? = some (.store (Ref.at "rtot" (.var "p")) (.add (.var "gt") (.var "got"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii82 : prog[82]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii197 : prog[197]? = some (.store (Ref.at "wtot" (.var "p")) (.add (.var "gt") (.var "k"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii198 : prog[198]? = some (.assign "done" (.add (.var "done") (.var "k"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii199 : prog[199]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii222 : prog[222]? = some (.jmp 225) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii225 : prog[225]? = some (.load "rd" (Ref.at "readers" (.var "p"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii226 : prog[226]? = some (.load "wr" (Ref.at "writers" (.var "p"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii227 : prog[227]? = some (.load "pn" (Ref.at "pins" (.var "p"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii228 : prog[228]? = some (.assign "last" (.lit 0)) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii233 : prog[233]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii282 : prog[282]? = some (.load "rd" (Ref.at "readers" (.var "p"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii283 : prog[283]? = some (.load "wr" (Ref.at "writers" (.var "p"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii284 : prog[284]? = some (.load "pn" (Ref.at "pins" (.var "p"))) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii285 : prog[285]? = some (.assign "last" (.lit 0)) := by rw [prog_eq]; rfl
+set_option maxRecDepth 100000 in
+theorem ii290 : prog[290]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [prog_eq]; rfl
+
+set_option hygiene false in
+/-- The step of a CPU in debt at a pc whose instruction is `pn`. -/
+macro "paid " hp:ident pn:ident : tactic =>
+  `(tactic| (
+    have hinsN := $pn
+    rw [← $hp] at hinsN
+    rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]))
+
+set_option hygiene false in
+macro "paid_close " hp:ident : tactic =>
+  `(tactic| simp [execInstr, upd_same, upd_apply, oweR, oweW, inR, $hp:ident, Expr.eval,
+      Store.set_def, view, fRd, Src.eval, *])
+
+/-- **A reader's wake owed is paid.** A CPU `k` that owes the readers
+of `P` a wake: after its next step it still does, or `rseq P` is one
+more, or it is the one to free `P`. -/
+theorem oweR_paid {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (P v : Nat)
+    (ho : oweR (s.cpu k) P) :
+    oweR ((step prog s k v).cpu k) P ∨ (step prog s k v).g "rseq" P = s.g "rseq" P + 1 ∨
+      (view ((step prog s k v).cpu k)).fr = P := by
+  obtain ⟨-, hJ, -, -⟩ := all4_reach h
+  have hl := hJ.loc k
+  obtain ⟨rfl, hr | ⟨hr, hl0⟩⟩ := ho
+  · have hb : (s.cpu k).pc = 197 ∨ (s.cpu k).pc = 198 ∨ (s.cpu k).pc = 199 ∨
+        (s.cpu k).pc = 200 ∨ (s.cpu k).pc = 282 ∨ (s.cpu k).pc = 283 ∨ (s.cpu k).pc = 284 ∨
+        (s.cpu k).pc = 285 ∨ (s.cpu k).pc = 286 ∨ (s.cpu k).pc = 289 ∨ (s.cpu k).pc = 292 ∨
+        (s.cpu k).pc = 295 := by
+      simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+        Bool.and_eq_true, decide_eq_true_eq] at hr
+      omega
+    rcases hb with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
+    · paid hp ii197; paid_close hp
+    · paid hp ii198; paid_close hp
+    · paid hp ii199; paid_close hp
+    · paid hp ii200; paid_close hp
+    · paid hp ii282; paid_close hp
+    · paid hp ii283; paid_close hp
+    · paid hp ii284; paid_close hp
+    · paid hp ii285; paid_close hp
+    · paid hp ii286
+      by_cases hcnd : (s.cpu k).l "rd" = 0 ∧ (s.cpu k).l "wr" = 0 ∧ (s.cpu k).l "pn" = 0
+      · wbr hcnd hp; paid_close hp
+      · wbr hcnd hp; paid_close hp
+    · have hl1 := hl.last0 (by rw [hp]; decide)
+      paid hp ii289; paid_close hp
+    · have hcnd : (s.cpu k).l "rdr" = 0 := hl.rdr0 (by rw [hp]; decide)
+      paid hp ii292; wbr hcnd hp; paid_close hp
+    · paid hp ii295; paid_close hp
+  · have hb : (s.cpu k).pc = 290 ∨ (s.cpu k).pc = 291 := by
+      simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+        Bool.and_eq_true, decide_eq_true_eq] at hr
+      omega
+    rcases hb with hp | hp
+    · paid hp ii290; paid_close hp
+    · paid hp ii291; wbr hl0 hp; paid_close hp
+
+/-- **A writer's wake owed is paid.** A CPU `k` that owes the writers
+of `P` a wake: after its next step it still does, or `wseq P` is one
+more, or it is the one to free `P`. -/
+theorem oweW_paid {s : Sys n} (h : Reach prog (init n) s) (k : Fin n) (P v : Nat)
+    (ho : oweW (s.cpu k) P) :
+    oweW ((step prog s k v).cpu k) P ∨ (step prog s k v).g "wseq" P = s.g "wseq" P + 1 ∨
+      (view ((step prog s k v).cpu k)).fr = P := by
+  obtain ⟨-, hJ, -, -⟩ := all4_reach h
+  have hl := hJ.loc k
+  obtain ⟨rfl, hr | ⟨hr, hl0⟩⟩ := ho
+  · have hb : (s.cpu k).pc = 81 ∨ (s.cpu k).pc = 82 ∨ (s.cpu k).pc = 83 ∨
+        (s.cpu k).pc = 222 ∨ (s.cpu k).pc = 225 ∨ (s.cpu k).pc = 226 ∨ (s.cpu k).pc = 227 ∨
+        (s.cpu k).pc = 228 ∨ (s.cpu k).pc = 229 ∨ (s.cpu k).pc = 232 ∨ (s.cpu k).pc = 235 ∨
+        (s.cpu k).pc = 236 := by
+      simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+        Bool.and_eq_true, decide_eq_true_eq] at hr
+      omega
+    rcases hb with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
+    · paid hp ii81; paid_close hp
+    · paid hp ii82; paid_close hp
+    · paid hp ii83; paid_close hp
+    · paid hp ii222; paid_close hp
+    · paid hp ii225; paid_close hp
+    · paid hp ii226; paid_close hp
+    · paid hp ii227; paid_close hp
+    · paid hp ii228; paid_close hp
+    · paid hp ii229
+      by_cases hcnd : (s.cpu k).l "rd" = 0 ∧ (s.cpu k).l "wr" = 0 ∧ (s.cpu k).l "pn" = 0
+      · wbr hcnd hp; paid_close hp
+      · wbr hcnd hp; paid_close hp
+    · have hl1 := hl.last0 (by rw [hp]; decide)
+      paid hp ii232; paid_close hp
+    · have hcnd : (s.cpu k).l "rdr" = 1 := hl.rdr1 (by rw [hp]; decide)
+      paid hp ii235; wbr hcnd hp; paid_close hp
+    · paid hp ii236; paid_close hp
+  · have hb : (s.cpu k).pc = 233 ∨ (s.cpu k).pc = 234 := by
+      simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+        Bool.and_eq_true, decide_eq_true_eq] at hr
+      omega
+    rcases hb with hp | hp
+    · paid hp ii233; paid_close hp
+    · paid hp ii234; wbr hl0 hp; paid_close hp
+
 /-- info: 'Files.Pipe.no_lost_wakeup_reader' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms no_lost_wakeup_reader
 /-- info: 'Files.Pipe.eof_exact' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms eof_exact
+/-- info: 'Files.Pipe.oweR_paid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms oweR_paid
+/-- info: 'Files.Pipe.oweW_paid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms oweW_paid
 
 end Files.Pipe
