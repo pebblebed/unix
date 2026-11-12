@@ -786,6 +786,14 @@ free frames; two exact-line checks). Checkpoints: a module whose
 every statement is proved may land before its headline theorem,
 checked by the build, with its clause here saying what is owed
 (HACKING.md, "Working in parallel").
+P1's session, signal delivery's first landing being in (76231de,
+2ef0fc7: the restore of a context handed back, the mask's writes,
+the take), goes on in the same row (2026-11-12, 04:25 UTC): the
+send's side in one program with the take (proc.c's sends, kicks and
+cancels, and the fault's signal, emitted; each send met by one take
+or one cancel as a theorem, not only on the simulator), and the take
+under x86-TSO, for which model/DRF.lean's discipline wants a
+thread's private words; the extension goes in a new model module.
 Two more, the same way (2026-11-12, 03:25 UTC), both about items
 written in the terminal row's entry of the proof backlog below, to
 be read there: of its "DECISION FOR THE OWNER" (a waiting read and
