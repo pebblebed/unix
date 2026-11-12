@@ -54,11 +54,11 @@ uint64_t sig_take(struct thread *t, struct proc *p, struct sig_taken *out)
         }
     }
     if (sg != 0) {
-        sig_take_sender(t, p, sg, own, out);
+        sig_take_sender(sg, out);
         if (own != 0) {
-            sig_thread_clear(t, sg);
+            sig_thread_take(t, sg, out);
         } else {
-            sig_group_clear(p, sg);
+            sig_group_take(p, sg, out);
         }
         sig_take_action(p, sg, out);
         h = sig_handler(p, sg);

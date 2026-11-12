@@ -984,12 +984,14 @@ establishes is taken as an axiom by everything that runs after it.
     what the emitted sigtake.c calls, each under proc_lock:
     sig_thread_has, sig_group_has and sig_blocked read bit sig - 1 of
     the thread's pending word, the group's and the thread's mask, as
-    0 or 1; sig_thread_clear and sig_group_clear clear that bit and
-    no other; sig_handler reads the action's handler word,
-    sig_resethand its SA_RESETHAND flag as 0 or 1, and
+    0 or 1; sig_thread_take and sig_group_take copy the sender's
+    slot of that signal (t->sigfrom, as SI_TKILL, or p->sigfrom: the
+    model's word `tf` or `gf`) to the caller's record, then clear
+    that bit and no other; sig_handler reads the action's handler
+    word, sig_resethand its SA_RESETHAND flag as 0 or 1, and
     sig_handler_reset stores SIG_DFL in the handler word;
-    sig_take_sender and sig_take_action copy the signal, its sender
-    and its action to the caller's record and write nothing else;
+    sig_take_sender and sig_take_action copy the signal and its
+    action to the caller's record and write nothing else;
     sig_action_old and sig_action_put copy an action out of and into
     the table. A pending word is written only under proc_lock and
     read whole, so its sixty-four bits are the model's sixty-four

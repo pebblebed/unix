@@ -16,18 +16,22 @@
 #   every write of a pending cell or of a handler is by the lock's
 #       holder.
 # At events:
-#   a clear by sig_take (pc 50 a thread's own cell, 52 the group's):
+#   a clear by sig_take (pc 51 a thread's own cell, 54 the group's):
 #       the cell is set and the taker's mask does not block the signal
 #       (a blocked signal stays pending); no lower signal of the same
 #       set is pending and unblocked; a group signal is taken only
-#       when no signal of the thread's own is deliverable;
+#       when no signal of the thread's own is deliverable; the
+#       sender's slot read just before (pc 50, 53, under the lock)
+#       is the slot's content: `fr` is tf's or gf's word for the
+#       signal (the slots start at random words, since nothing in
+#       the program writes them yet);
 #   sig_take finds none (pc 47 with sg 0): none is deliverable;
-#   the outcome (pc 67 by the taken path): dropped only when the
+#   the outcome (pc 69 by the taken path): dropped only when the
 #       handler is SIG_IGN, or SIG_DFL for a signal ignored by
 #       default, and never SIGKILL or SIGSTOP; a handler entered never
 #       for SIGKILL or SIGSTOP, and its word is neither SIG_DFL nor
 #       SIG_IGN;
-#   an action stored (pc 76) is not SIGKILL's or SIGSTOP's and its
+#   an action stored (pc 78) is not SIGKILL's or SIGSTOP's and its
 #       index is a signal's.
 # Counted, per cell: raises (a send that finds the cell clear), takes
 #   and cancels (a clear that finds it set). After every step, raises
@@ -78,7 +82,7 @@ def load_prog():
     return prog
 
 PROG = load_prog()
-assert len(PROG) == 93
+assert len(PROG) == 95
 if MODE == 'late':
     assert PROG[37] == ('.assign', 's', ('.lit', 1))
     PROG[37] = ('.assign', 's', ('.lit', 2))
@@ -131,7 +135,7 @@ def step(g, c, v):
     else: raise ValueError(ins)
     c['pc'] = nxt
 
-CAS, RELEASE = 17, 91
+CAS, RELEASE = 17, 93
 def holds(c):
     pc = c['pc']
     return (pc == CAS + 1 and c['l'].get('old', 0) == 0) or pc == CAS + 2 or CAS + 5 <= pc <= RELEASE
@@ -151,47 +155,51 @@ def before(g, cpus, c, cnt, ev_count):
     """Checks at the instruction CPU c is about to run."""
     pc, l = c['pc'], c['l']
     ins = PROG[pc]
-    if ins[0] == '.store' and ins[1][1] in ('gp', 'tp', 'hd'):
+    if ins[0] == '.store' and ins[1][1] in ('gp', 'tp', 'hd', 'gf', 'tf'):
         need(holds(c), 'a write of %s without proc_lock' % ins[1][1], c)
         r = ref(c, ins[1]); old = g.get(r, 0); new = ev(c, ins[2])
         if ins[1][1] in ('gp', 'tp'):
             need(1 <= r[1] % 65 <= NSIG, 'a pending cell that is no signal\'s', c)
             if new != 0 and old == 0: cnt['raise'][r] = cnt['raise'].get(r, 0) + 1
             if new == 0 and old != 0:
-                kind = 'take' if pc in (50, 52) else 'cancel'
+                kind = 'take' if pc in (51, 54) else 'cancel'
                 cnt[kind][r] = cnt[kind].get(r, 0) + 1
-    if pc in (50, 52):
-        sg = l.get('sg', 0); kind = 'tp' if pc == 50 else 'gp'
+    if ins[0] == '.load' and ins[2][1] in ('tf', 'gf'):
+        need(holds(c), 'a read of a sender\'s slot without proc_lock', c)
+    if pc in (51, 54):
+        sg = l.get('sg', 0); kind = 'tp' if pc == 51 else 'gp'
+        slot = ('tf', c['id'] * 65 + sg) if pc == 51 else ('gf', sg)
+        need(l.get('fr', 0) == g.get(slot, 0), 'the sender taken is not the slot\'s', c)
         need(1 <= sg <= NSIG, 'a signal taken that is none', c)
-        need((pc == 50) == (l.get('own', 0) != 0), 'the wrong set cleared', c)
+        need((pc == 51) == (l.get('own', 0) != 0), 'the wrong set cleared', c)
         need(deliverable(g, kind, c, sg), 'a signal taken that is not pending or is blocked', c)
         need(not any(deliverable(g, kind, c, s) for s in range(1, sg)), 'a lower signal passed over', c)
-        if pc == 52:
+        if pc == 54:
             need(not any(deliverable(g, 'tp', c, s) for s in range(1, NSIG + 1)),
                  'the group\'s signal taken before the thread\'s own', c)
-        ev_count['own' if pc == 50 else 'group'] += 1
+        ev_count['own' if pc == 51 else 'group'] += 1
     if pc == 47 and l.get('sg', 0) == 0:
         need(not any(deliverable(g, k, c, s) for k in ('tp', 'gp') for s in range(1, NSIG + 1)),
              'none taken while one is deliverable', c)
         ev_count['none'] += 1
-    if pc in (56, 59, 65):
+    if pc in (58, 61, 67):
         sg, h = l.get('sg', 0), l.get('h', 0)
-        if pc == 56:
+        if pc == 58:
             need(sg not in (9, 19), 'SIGKILL or SIGSTOP dropped', c)
             need(h == 1 or (h == 0 and sg in IGNORED_BY_DEFAULT), 'a signal dropped that is not ignored', c)
             ev_count['drop'] += 1
-        if pc == 59:
+        if pc == 61:
             need(h == 0 and sg not in IGNORED_BY_DEFAULT, 'a default that is not the default', c)
             ev_count['default'] += 1
-        if pc == 65:
+        if pc == 67:
             need(sg not in (9, 19), 'a handler for SIGKILL or SIGSTOP', c)
             need(h not in (0, 1), 'a handler that is none', c)
             ev_count['handler'] += 1
-    if pc == 76:
+    if pc == 78:
         sig = l.get('sig', 0)
         need(1 <= sig <= NSIG and sig not in (9, 19), 'an action stored for a signal that takes none', c)
         ev_count['action'] += 1
-    if pc == 63: ev_count['reset'] += 1
+    if pc == 65: ev_count['reset'] += 1
 
 def after(g, cpus, k, cnt):
     hs = [c for c in cpus if holds(c)]
@@ -208,6 +216,9 @@ def after(g, cpus, k, cnt):
 def run(seed, n, steps):
     rng = random.Random(seed)
     g = {}
+    for s in range(1, NSIG + 1):
+        g[('gf', s)] = rng.randrange(1 << 20)
+        for t in range(n): g[('tf', t * 65 + s)] = rng.randrange(1 << 20)
     cpus = [{'id': i, 'pc': 0, 'l': {}} for i in range(n)]
     cnt = {'raise': {}, 'take': {}, 'cancel': {}}
     evs = dict(own=0, group=0, none=0, drop=0, default=0, handler=0, action=0, reset=0)

@@ -375,9 +375,12 @@ masks: the signal taken is pending in the set its bit is cleared in
 and is not in the taker's mask, so a blocked signal stays pending
 (take_own, take_group); it is the lowest such, a thread's own before
 the group's; sig_take answers none only when none is deliverable
-(take_none); every write of a pending bit or a handler is by
-proc_lock's one holder (writes_locked, lock_exclusive), so the bit
-taken was set and was cleared by no other in between; a signal is
+(take_none); every write of a pending bit or a handler, and every
+read of a sender's slot, is by proc_lock's one holder (writes_locked,
+lock_exclusive), so the bit taken was set and was cleared by no
+other in between; the sender handed out at the clear is the slot's
+content for that signal, the thread's own or the group's
+(sender_own, sender_group); a signal is
 dropped only for SIG_IGN, or SIG_DFL when its default is to be
 ignored, and never SIGKILL or SIGSTOP (outcome_drop); a handler is
 entered only for a handler's address and never for SIGKILL or
@@ -390,7 +393,8 @@ sixty-four cells (proc/sigtake_prims.h's one-bit reads and writes);
 that take_one and sys_rt_sigaction hold proc_lock around the calls
 and that proc/proc.c's sends and cancels and exec's reset of the
 actions hold it too and store no handler for SIGKILL or SIGSTOP; the
-carrying of the sender and the action to the caller; what take_one
+carrying of the action to the caller, and of the sender beyond the
+slot's word (the slot as a word, its copy to out->from); what take_one
 then does with the outcome (the stop, the death, the frame). Under
 the sequentially consistent semantics, one thread per CPU; the
 x86-TSO form is owed (a mask is its thread's own word, written

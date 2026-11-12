@@ -39,19 +39,25 @@ _Static_assert(SIG_DFL == 0 && SIG_IGN == 1, "sigtake.lean's handlers");
 static inline uint64_t sig_thread_has(struct thread *t, uint64_t s) { return (t->sigpending & SIG_CELL(s)) != 0; }
 static inline uint64_t sig_group_has(struct proc *p, uint64_t s) { return (p->sigpending & SIG_CELL(s)) != 0; }
 static inline uint64_t sig_blocked(struct thread *t, uint64_t s) { return (t->sigmask & SIG_CELL(s)) != 0; }
-static inline void sig_thread_clear(struct thread *t, uint64_t sg) { t->sigpending &= ~SIG_CELL(sg); }
-static inline void sig_group_clear(struct proc *p, uint64_t sg) { p->sigpending &= ~SIG_CELL(sg); }
+/* The signal taken. Who sent it is copied by the take that clears it,
+ * below: sigtake.lean models the slot as a word (`tf[t * 65 + sig]`, a
+ * thread's own, sent by tkill or tgkill; `gf[sig]`, the group's) that
+ * the take loads into `fr` before the clear, and sigtake_step.lean's
+ * sender_own and sender_group say `fr` is the slot as it is then. */
+static inline void sig_take_sender(uint64_t sg, struct sig_taken *out) { out->sig = sg; }
 
-/* The signal and who sent it: a thread's own was sent by tkill or
- * tgkill (the pid kept beside its bit), the group's as its slot says. */
-static inline void sig_take_sender(struct thread *t, struct proc *p, uint64_t sg, uint64_t own,
-                                   struct sig_taken *out)
+/* The clear of the signal's cell and the copy of its sender's slot,
+ * read under proc_lock in the same section. */
+static inline void sig_thread_take(struct thread *t, uint64_t sg, struct sig_taken *out)
 {
-    out->sig = sg;
-    if (own != 0)
-        out->from = (struct sigsender){ SI_TKILL, t->sigfrom[sg - 1] };
-    else
-        out->from = p->sigfrom[sg - 1];
+    out->from = (struct sigsender){ SI_TKILL, t->sigfrom[sg - 1] };
+    t->sigpending &= ~SIG_CELL(sg);
+}
+
+static inline void sig_group_take(struct proc *p, uint64_t sg, struct sig_taken *out)
+{
+    out->from = p->sigfrom[sg - 1];
+    p->sigpending &= ~SIG_CELL(sg);
 }
 
 static inline void sig_take_action(struct proc *p, uint64_t sg, struct sig_taken *out) { out->a = p->sig[sg - 1]; }
