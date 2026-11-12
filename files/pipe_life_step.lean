@@ -5,23 +5,33 @@ import files.pipe_life
 # files/pipe_life_step.lean
 
 The steps of files/pipe_life.lean's invariant `J` that its table does
-not cover. A CHECKPOINT: 66 of the 84 are here, and `J` of the
-reachable states is still owed (PLAN.md).
+not cover, the 84 of `special2`, a lemma each (`J.s5` ...).
+files/pipe_safe.lean puts them together.
 
 * 62 instructions that write none of the lifetime's words and leave
   their CPU's view as it was (an assignment or a test that moves a
   role from one local to another, a load of a count under the lock):
-  `J.k1`, a case each (`J.s5` ...), closed by one macro with the
-  CPU's own facts opened at the pc.
+  `J.k1`, closed by one macro with the CPU's own facts opened at the
+  pc.
 * The closer's two verdicts in each copy (`J.s229`, `J.s252`,
   `J.s286`, `J.s309`): having read the three counts zero under the
   lock, it is the one who frees, alone with the pipe (`J.verdict`).
+* The releases after which a closer that does not free has nothing of
+  the pipe (`J.drop`: 255, 312).
+* The stores of a count under the lock (`J.recount`: an end's count
+  down, the pin up, the pin down), which need the lock's mutual
+  exclusion (files/pipe_lock.lean's `Inv`).
+* The free (`J.free`: 258, 315).
+* The allocator: its claim of a pipe that is not live (`J.claim`: 8),
+  its stores of the two counts (`J.mkstore`: 12, 13) and its last
+  store, after which the pipe has two ends in the maker's hands
+  (`J.mkdone`: 14).
+* The box: an end given to it (`J.giveR`, `J.giveW`: 26, 39) and
+  taken from it (`J.takeR`, `J.takeW`: 34, 47).
 
-`J.change` is the lemma the rest go through: a step that changes one
+`J.change` is the lemma they go through: a step that changes one
 pipe's roles or counts keeps the invariant if its clauses hold of
-that pipe afterwards. Owed: the stores of the counts under the lock,
-the release that gives up a closer's place, the allocator's claim and
-its stores, the free, and the boxes.
+that pipe afterwards.
 -/
 
 set_option warningAsError true
@@ -808,5 +818,834 @@ theorem J.s252 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc =
 theorem J.s309 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 309) :
     J (step prog s k v) := by
   verdict hp p309 (s.g "readers" ((s.cpu k).l "p") = 0 ∧ s.g "writers" ((s.cpu k).l "p") = 0 ∧ s.g "pins" ((s.cpu k).l "p") = 0)
+
+/-! ## A closer's place given up at its release -/
+
+theorem life_frame {ins : Instr} (g : Store) (c : Cpu) (v : Nat)
+    (h : (match ins.wref? with | some r => !lifeWord r.name | none => true) = true) :
+    ∀ w i, lifeWord w = true → (execInstr g c v ins).1 w i = g w i := by
+  intro w i hlw
+  refine exec_g_frame ins _ _ v (fun r hr e => ?_)
+  rw [hr] at h
+  simp only [Bool.not_eq_true'] at h
+  rw [← e.1, hlw] at h; cases h
+
+theorem J.drop (h : J s) (k : Fin n) (c' : Cpu) (g' : Store)
+    (hv : (view c').r = (view (s.cpu k)).r ∧ (view c').w = (view (s.cpu k)).w ∧
+      (view c').pn = (view (s.cpu k)).pn ∧ (view c').cl = 0 ∧
+      (view c').fr = (view (s.cpu k)).fr ∧ (view c').mkr = (view (s.cpu k)).mkr)
+    (hw : ∀ w i, lifeWord w = true → g' w i = s.g w i)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } :=
+  h.same' k c' g' hv.1 hv.2.1 hv.2.2.1 (Or.inr hv.2.2.2.1) hv.2.2.2.2.1 hv.2.2.2.2.2 hw
+    hown.1 hown.2.1 hown.2.2
+
+set_option hygiene false in
+macro "drop " hp:ident pn:ident : tactic =>
+  `(tactic| (
+    have hinsN := $pn
+    rw [← $hp] at hinsN
+    rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
+    open_k $hp
+    refine h.drop k _ _ ?_ (life_frame _ _ v (by decide)) ?_
+    · simp [view, rEd, wEd, pNd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident, upd_apply,
+        Expr.eval, Cond.eval, *]
+    · own_close $hp))
+
+theorem J.s255 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 255) : J (step prog s k v) := by
+  drop hp p255
+theorem J.s312 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 312) : J (step prog s k v) := by
+  drop hp p312
+
+/-! ## A count's store under the lock -/
+
+/-- A role that is as it was, or has moved between `P` and none. -/
+def moved (a b P : Nat) : Prop := a = b ∨ (a = 0 ∧ b = P) ∨ (a = P ∧ b = 0)
+
+theorem moved_iff {a b P q : Nat} (h : moved a b P) (hq : q ≠ P) (hq0 : q ≠ 0) : a = q ↔ b = q := by
+  unfold moved at h; omega
+
+theorem J.pos (h : J s) (k : Fin n) {P : Nat} (hst : (view (s.cpu k)).stake P)
+    (hmk : (view (s.cpu k)).mkr ≠ P) :
+    ((view (s.cpu k)).r = P → 1 ≤ s.g "readers" P) ∧ ((view (s.cpu k)).w = P → 1 ≤ s.g "writers" P) ∧
+    ((view (s.cpu k)).pn = P → 1 ≤ s.g "pins" P) := by
+  have hlv := h.live k P hst
+  have hnm : ∀ c, (view (s.cpu c)).mkr ≠ P := fun c => by
+    by_cases hck : c = k
+    · rw [hck]; exact hmk
+    · exact (h.no_fm k hst c hck).2
+  refine ⟨fun e => ?_, fun e => ?_, fun e => ?_⟩
+  · have := h.cntR P hst.1 hlv hnm
+    have := cpuSum_ge s.cpu (fun c => if (view c).r = P then 1 else 0) k
+    simp only [e, ite_true] at this
+    omega
+  · have := h.cntW P hst.1 hlv hnm
+    have := cpuSum_ge s.cpu (fun c => if (view c).w = P then 1 else 0) k
+    simp only [e, ite_true] at this
+    omega
+  · have := h.cntP P hst.1 hlv hnm
+    have := cpuSum_ge s.cpu (fun c => if (view c).pn = P then 1 else 0) k
+    simp only [e, ite_true] at this
+    omega
+
+/-- **A count moves with its role.** Under `P`'s lock, a step that
+changes `P`'s counts by what its CPU's roles for `P` change by. -/
+theorem J.recount (hI : Inv s) (h : J s) (k : Fin n) (c' : Cpu) (g' : Store)
+    (hheld : heldPc (s.cpu k).pc = true)
+    (hst : (view (s.cpu k)).stake ((s.cpu k).l "p"))
+    (hfrP : (view (s.cpu k)).fr = 0) (hmkP : (view (s.cpu k)).mkr = 0)
+    (hv : moved (view c').r (view (s.cpu k)).r ((s.cpu k).l "p") ∧
+      moved (view c').w (view (s.cpu k)).w ((s.cpu k).l "p") ∧
+      moved (view c').pn (view (s.cpu k)).pn ((s.cpu k).l "p") ∧
+      ((view c').cl = (view (s.cpu k)).cl ∨ (view c').cl = 0 ∨ (view c').cl = (s.cpu k).l "p") ∧
+      (view c').fr = 0 ∧ (view c').mkr = 0)
+    (hpl : ∀ i, g' "plive" i = s.g "plive" i)
+    (hbxr : g' "boxr" 0 = s.g "boxr" 0) (hbxw : g' "boxw" 0 = s.g "boxw" 0)
+    (hwo : ∀ w i, (w = "readers" ∨ w = "writers" ∨ w = "pins") → i ≠ (s.cpu k).l "p" →
+      g' w i = s.g w i)
+    (hcnt : g' "readers" ((s.cpu k).l "p") + ind (view (s.cpu k)).r ((s.cpu k).l "p") =
+        s.g "readers" ((s.cpu k).l "p") + ind (view c').r ((s.cpu k).l "p") ∧
+      g' "writers" ((s.cpu k).l "p") + ind (view (s.cpu k)).w ((s.cpu k).l "p") =
+        s.g "writers" ((s.cpu k).l "p") + ind (view c').w ((s.cpu k).l "p") ∧
+      g' "pins" ((s.cpu k).l "p") + ind (view (s.cpu k)).pn ((s.cpu k).l "p") =
+        s.g "pins" ((s.cpu k).l "p") + ind (view c').pn ((s.cpu k).l "p"))
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hP := hst.1
+  obtain ⟨hr, hwv, hpn, hcl, hfr', hmk'⟩ := hv
+  have hnofm := h.no_fm k hst
+  have hlv := h.live k _ hst
+  have hnm : ∀ c, (view (s.cpu c)).mkr ≠ (s.cpu k).l "p" := by
+    intro c
+    by_cases hck : c = k
+    · rw [hck, hmkP]; exact Ne.symm hP
+    · exact (hnofm c hck).2
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  have hw4 : ∀ w i, (w = "plive" ∨ w = "readers" ∨ w = "writers" ∨ w = "pins") →
+      i ≠ (s.cpu k).l "p" → g' w i = s.g w i := by
+    rintro w i (rfl | hh) hi
+    · exact hpl i
+    · exact hwo w i hh hi
+  refine h.change k c' g' ((s.cpu k).l "p") hown.1 hown.2.1 hown.2.2 hw4
+    (fun _ _ _ => by rw [hbxr]) (fun _ _ _ => by rw [hbxw]) (fun q hq hq0 => ?_)
+    (h.others_ctl k g' _ hw4 (ctl_of_lock hI k hheld) (fun c hck => (hnofm c hck).2))
+    (fun _ => by rw [hpl]; exact hlv) (fun _ _ => ?_) (fun c hf => ?_) (fun c hf => ?_)
+  · refine ⟨moved_iff hr hq hq0, moved_iff hwv hq hq0, moved_iff hpn hq hq0, fun e => ?_, ?_, ?_⟩
+    · rcases hcl with e' | e' | e'
+      · rw [← e']; exact e
+      · rw [e'] at e; exact absurd e.symm hq0
+      · rw [e'] at e; exact absurd e.symm hq
+    · rw [hfr', hfrP]
+    · rw [hmk', hmkP]
+  · have b1 := h.cntR _ hP hlv hnm
+    have b2 := h.cntW _ hP hlv hnm
+    have b3 := h.cntP _ hP hlv hnm
+    have c1 : cpuSum (upd s.cpu k c') (fun c => if (view c).r = (s.cpu k).l "p" then 1 else 0) +
+          ind (view (s.cpu k)).r ((s.cpu k).l "p") =
+        cpuSum s.cpu (fun c => if (view c).r = (s.cpu k).l "p" then 1 else 0) +
+          ind (view c').r ((s.cpu k).l "p") := cpuSum_upd s.cpu k c' _
+    have c2 : cpuSum (upd s.cpu k c') (fun c => if (view c).w = (s.cpu k).l "p" then 1 else 0) +
+          ind (view (s.cpu k)).w ((s.cpu k).l "p") =
+        cpuSum s.cpu (fun c => if (view c).w = (s.cpu k).l "p" then 1 else 0) +
+          ind (view c').w ((s.cpu k).l "p") := cpuSum_upd s.cpu k c' _
+    have c3 : cpuSum (upd s.cpu k c') (fun c => if (view c).pn = (s.cpu k).l "p" then 1 else 0) +
+          ind (view (s.cpu k)).pn ((s.cpu k).l "p") =
+        cpuSum s.cpu (fun c => if (view c).pn = (s.cpu k).l "p" then 1 else 0) +
+          ind (view c').pn ((s.cpu k).l "p") := cpuSum_upd s.cpu k c' _
+    rw [hbxr, hbxw]
+    refine ⟨?_, ?_, ?_⟩ <;> omega
+  · exfalso
+    by_cases hck : c = k
+    · rw [hck] at hf; simp only [upd_same] at hf
+      rw [hfr', hmk'] at hf
+      rcases hf with e | e <;> exact hP e.symm
+    · rw [hvk c hck] at hf
+      rcases hf with e | e
+      · exact (hnofm c hck).1 e
+      · exact (hnofm c hck).2 e
+  · exfalso
+    by_cases hck : c = k
+    · rw [hck] at hf; simp only [upd_same] at hf
+      rw [hfr'] at hf; exact hP hf.symm
+    · rw [hvk c hck] at hf
+      exact (hnofm c hck).1 hf
+
+set_option hygiene false in
+macro "recount " hp:ident pn:ident : tactic =>
+  `(tactic| (
+    have hinsN := $pn
+    rw [← $hp] at hinsN
+    rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
+    open_k $hp
+    have hst : (view (s.cpu k)).stake ((s.cpu k).l "p") := by
+      simp [View.stake, view, rEd, wEd, pNd, cLd, fRd, mKd, inR, $hp:ident, Src.eval, *]
+    have hpos := h.pos k hst (by
+      simp [view, mKd, inR, $hp:ident, Src.eval] <;> omega)
+    simp [view, rEd, wEd, pNd, inR, $hp:ident, Src.eval, *] at hpos
+    refine J.recount hI h k _ _ (by simp [$hp:ident, heldPc, inR]) hst
+      (by simp [view, fRd, inR, $hp:ident, Src.eval]) (by simp [view, mKd, inR, $hp:ident, Src.eval])
+      ?_ (by intro i; simp [execInstr, Store.set_def, Expr.eval])
+      (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
+      (by intro w i hw hi; simp [execInstr, Store.set_def, Expr.eval, hi]) ?_ ?_
+    · simp [moved, view, rEd, wEd, pNd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident,
+        upd_apply, Expr.eval, *] <;> omega
+    · simp [ind, view, rEd, wEd, pNd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident,
+        upd_apply, Expr.eval, Store.set_def, *] <;> omega
+    · own_close $hp))
+
+theorem J.s221 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 221) :
+    J (step prog s k v) := by
+  recount hp p221
+theorem J.s281 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 281) :
+    J (step prog s k v) := by
+  recount hp p281
+theorem J.s232 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 232) :
+    J (step prog s k v) := by
+  recount hp p232
+theorem J.s289 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 289) :
+    J (step prog s k v) := by
+  recount hp p289
+theorem J.s249 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 249) :
+    J (step prog s k v) := by
+  recount hp p249
+theorem J.s306 (hI : Inv s) (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 306) :
+    J (step prog s k v) := by
+  recount hp p306
+
+/-! ## A pipe nobody else has a stake in -/
+
+/-- Whoever has read a pipe's counts under its lock has a stake in it. -/
+theorem gfact_stake {c : Cpu} (hl : LocOK c) :
+    ∀ t ∈ gfacts, inR t.rng c.pc = true → (view c).stake (c.l "p") := by
+  intro t ht hr
+  have hpc : c.pc = 221 ∨ (226 ≤ c.pc ∧ c.pc ≤ 232) ∨ (249 ≤ c.pc ∧ c.pc ≤ 252) ∨ c.pc = 281 ∨
+      (283 ≤ c.pc ∧ c.pc ≤ 289) ∨ (306 ≤ c.pc ∧ c.pc ≤ 309) := by
+    simp only [gfacts, List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      (simp only [inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+        Bool.and_eq_true, decide_eq_true_eq] at hr
+       omega)
+  have hpnz : c.l "p" ≠ 0 := hl.pnz (by
+    simp only [pnzPc, inR, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true,
+      Bool.and_eq_true, decide_eq_true_eq]
+    omega)
+  refine ⟨hpnz, ?_⟩
+  have hl0 := hl.last0
+  have : c.pc = 221 ∨ c.pc = 226 ∨ c.pc = 227 ∨ c.pc = 228 ∨ c.pc = 229 ∨ c.pc = 230 ∨ c.pc = 231 ∨
+      c.pc = 232 ∨ c.pc = 249 ∨ c.pc = 250 ∨ c.pc = 251 ∨ c.pc = 252 ∨ c.pc = 281 ∨ c.pc = 283 ∨
+      c.pc = 284 ∨ c.pc = 285 ∨ c.pc = 286 ∨ c.pc = 287 ∨ c.pc = 288 ∨ c.pc = 289 ∨ c.pc = 306 ∨
+      c.pc = 307 ∨ c.pc = 308 ∨ c.pc = 309 := by omega
+  rcases this with e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e | e |
+      e | e | e | e <;>
+    simp [e, last0Pc, inR] at hl0 <;>
+    simp [view, rEd, wEd, pNd, cLd, fRd, mKd, inR, e, Src.eval, hl0]
+
+/-- If nobody else has a stake in `P`, nobody else has read its counts
+or is making it. -/
+theorem J.ctl_of_alone (h : J s) (k : Fin n) {P : Nat} (hP : P ≠ 0)
+    (hno : ∀ c, c ≠ k → ¬ (view (s.cpu c)).stake P) :
+    (∀ c, c ≠ k → ∀ t ∈ gfacts, inR t.rng (s.cpu c).pc = true → (s.cpu c).l "p" ≠ P) ∧
+    (∀ c, c ≠ k → (view (s.cpu c)).mkr ≠ P) := by
+  refine ⟨fun c hck t ht hr e => hno c hck ?_, fun c hck e => hno c hck ?_⟩
+  · rw [← e]; exact gfact_stake (h.loc c) t ht hr
+  · exact ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))⟩
+
+/-! ## The free -/
+
+theorem J.free (h : J s) (k : Fin n) (c' : Cpu) (g' : Store) {P : Nat} (hP : P ≠ 0)
+    (hfr : (view (s.cpu k)).fr = P) (hcl0 : (view (s.cpu k)).cl = 0)
+    (hmk0 : (view (s.cpu k)).mkr = 0)
+    (hv : view c' = { view (s.cpu k) with fr := 0 })
+    (hgg : g' = s.g.set "plive" P 0)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hst : (view (s.cpu k)).stake P := ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hfr))))⟩
+  obtain ⟨hno, hb1, hb2⟩ := h.alone k P hP (Or.inl hfr)
+  have hz := h.frz k P hP hfr
+  have hlv := h.live k P hst
+  have hnm : ∀ c, (view (s.cpu c)).mkr ≠ P := fun c => by
+    by_cases hck : c = k
+    · rw [hck, hmk0]; exact Ne.symm hP
+    · exact fun e => hno c hck ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))⟩
+  obtain ⟨hzero, -, -⟩ := h.zero hP hlv hnm hz
+  obtain ⟨hctl, hnomk⟩ := h.ctl_of_alone k hP hno
+  have hw4 : ∀ w i, (w = "plive" ∨ w = "readers" ∨ w = "writers" ∨ w = "pins") → i ≠ P →
+      g' w i = s.g w i := by
+    intro w i _ hi; rw [hgg]; simp [Store.set_def, hi]
+  have hbr : g' "boxr" 0 = s.g "boxr" 0 := by rw [hgg]; simp [Store.set_def]
+  have hbw : g' "boxw" 0 = s.g "boxw" 0 := by rw [hgg]; simp [Store.set_def]
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  have hk' : ¬ (view c').stake P := by
+    rintro ⟨-, hs⟩
+    rw [hv] at hs
+    obtain ⟨z1, z2, z3⟩ := hzero k
+    simp only [hcl0, hmk0] at hs
+    rcases hs with hs | hs | hs | hs | hs | hs
+    · exact z1 hs
+    · exact z2 hs
+    · exact z3 hs
+    · exact hP hs.symm
+    · exact hP hs.symm
+    · exact hP hs.symm
+  have hnone : ∀ c, ¬ (view (upd s.cpu k c' c)).stake P := fun c => by
+    by_cases hck : c = k
+    · rw [hck]; simpa using hk'
+    · rw [hvk c hck]; exact hno c hck
+  refine h.change k c' g' P hown.1 hown.2.1 hown.2.2 hw4 (fun _ _ _ => by rw [hbr])
+    (fun _ _ _ => by rw [hbw]) (fun q hq hq0 => ?_) (h.others_ctl k g' P hw4 hctl hnomk)
+    (fun hh => ?_) (fun hl _ => ?_) (fun c hf => ?_) (fun c hf => ?_)
+  · rw [hv]
+    refine ⟨Iff.rfl, Iff.rfl, Iff.rfl, id, ?_, Iff.rfl⟩
+    simp only
+    rw [hfr]
+    exact ⟨fun e => absurd e.symm hq0, fun e => absurd e.symm hq⟩
+  · exfalso
+    rcases hh with ⟨c, hc⟩ | hh | hh
+    · exact hnone c hc
+    · rw [hbr] at hh; exact hb1 hh
+    · rw [hbw] at hh; exact hb2 hh
+  · exfalso; rw [hgg] at hl; simp [Store.set_def] at hl
+  · exfalso
+    rcases hf with e | e
+    · exact hnone c ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e))))⟩
+    · exact hnone c ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))⟩
+  · exfalso
+    exact hnone c ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hf))))⟩
+
+set_option hygiene false in
+macro "free " hp:ident pn:ident : tactic =>
+  `(tactic| (
+    have hinsN := $pn
+    rw [← $hp] at hinsN
+    rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
+    open_k $hp
+    refine J.free h k _ _ (P := (s.cpu k).l "p") (by assumption)
+      (by simp [view, fRd, inR, $hp:ident, Src.eval, *])
+      (by simp [view, cLd, inR, $hp:ident, Src.eval])
+      (by simp [view, mKd, inR, $hp:ident, Src.eval]) ?_
+      (by simp [execInstr, Expr.eval]) ?_
+    · simp [view, rEd, wEd, pNd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident, upd_apply,
+        Expr.eval, *]
+    · own_close $hp))
+
+theorem J.s258 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 258) : J (step prog s k v) := by
+  free hp p258
+theorem J.s315 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 315) : J (step prog s k v) := by
+  free hp p315
+
+/-! ## The allocator -/
+
+/-- The claim: a pipe that was not live has its maker, alone. -/
+theorem J.claim (h : J s) (k : Fin n) (c' : Cpu) (g' : Store) {P : Nat} (hP : P ≠ 0)
+    (hdead : s.g "plive" P = 0) (hfr0 : (view (s.cpu k)).fr = 0)
+    (hmk0 : (view (s.cpu k)).mkr = 0)
+    (hv : view c' = { view (s.cpu k) with mkr := P })
+    (hgg : g' = s.g.set "plive" P 1)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hno : ∀ c, ¬ (view (s.cpu c)).stake P := fun c hs => by
+    have := h.live c P hs; omega
+  obtain ⟨hctl, hnomk⟩ := h.ctl_of_alone k hP (fun c _ => hno c)
+  have hw4 : ∀ w i, (w = "plive" ∨ w = "readers" ∨ w = "writers" ∨ w = "pins") → i ≠ P →
+      g' w i = s.g w i := by
+    intro w i _ hi; rw [hgg]; simp [Store.set_def, hi]
+  have hbr : g' "boxr" 0 = s.g "boxr" 0 := by rw [hgg]; simp [Store.set_def]
+  have hbw : g' "boxw" 0 = s.g "boxw" 0 := by rw [hgg]; simp [Store.set_def]
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  have hb1 : s.g "boxr" 0 ≠ P := fun e => by
+    have := h.boxr (by rw [e]; exact hP); rw [e] at this; omega
+  have hb2 : s.g "boxw" 0 ≠ P := fun e => by
+    have := h.boxw (by rw [e]; exact hP); rw [e] at this; omega
+  refine h.change k c' g' P hown.1 hown.2.1 hown.2.2 hw4 (fun _ _ _ => by rw [hbr])
+    (fun _ _ _ => by rw [hbw]) (fun q hq hq0 => ?_) (h.others_ctl k g' P hw4 hctl hnomk)
+    (fun _ => by rw [hgg]; simp [Store.set_def]) (fun _ hmm => ?_) (fun c hf => ?_) (fun c hf => ?_)
+  · rw [hv]
+    refine ⟨Iff.rfl, Iff.rfl, Iff.rfl, id, Iff.rfl, ?_⟩
+    simp only
+    rw [hmk0]
+    exact ⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩
+  · exfalso
+    have := hmm k
+    simp only [upd_same] at this
+    rw [hv] at this
+    exact this rfl
+  · by_cases hck : c = k
+    · rw [hck]
+      refine ⟨fun c'' hcc hs => ?_, by rw [hbr]; exact hb1, by rw [hbw]; exact hb2⟩
+      rw [hvk c'' hcc] at hs
+      exact hno c'' hs
+    · exfalso
+      rw [hvk c hck] at hf
+      rcases hf with e | e
+      · exact hno c ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e))))⟩
+      · exact hno c ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))⟩
+  · exfalso
+    by_cases hck : c = k
+    · rw [hck] at hf; simp only [upd_same] at hf
+      rw [hv] at hf; simp only at hf
+      rw [hfr0] at hf; exact hP hf.symm
+    · rw [hvk c hck] at hf
+      exact hno c ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hf))))⟩
+
+/-- The maker's stores of the two counts of ends. -/
+theorem J.mkstore (h : J s) (k : Fin n) (c' : Cpu) (g' : Store) {P : Nat} (hP : P ≠ 0)
+    (hmk : (view (s.cpu k)).mkr = P) (hfr0 : (view (s.cpu k)).fr = 0)
+    (hv : view c' = view (s.cpu k))
+    (hw4 : ∀ w i, (w = "plive" ∨ w = "readers" ∨ w = "writers" ∨ w = "pins") → i ≠ P →
+      g' w i = s.g w i)
+    (hpl : g' "plive" P = s.g "plive" P)
+    (hbr : g' "boxr" 0 = s.g "boxr" 0) (hbw : g' "boxw" 0 = s.g "boxw" 0)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hst : (view (s.cpu k)).stake P := ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hmk))))⟩
+  obtain ⟨hno, hb1, hb2⟩ := h.alone k P hP (Or.inr hmk)
+  obtain ⟨hctl, hnomk⟩ := h.ctl_of_alone k hP hno
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  refine h.change k c' g' P hown.1 hown.2.1 hown.2.2 hw4 (fun _ _ _ => by rw [hbr])
+    (fun _ _ _ => by rw [hbw]) (fun q _ _ => by rw [hv]; simp)
+    (h.others_ctl k g' P hw4 hctl hnomk)
+    (fun _ => by rw [hpl]; exact h.live k P hst) (fun _ hmm => ?_) (fun c hf => ?_) (fun c hf => ?_)
+  · exfalso
+    have := hmm k
+    simp only [upd_same] at this
+    rw [hv] at this
+    exact this hmk
+  · by_cases hck : c = k
+    · rw [hck]
+      refine ⟨fun c'' hcc hs => ?_, by rw [hbr]; exact hb1, by rw [hbw]; exact hb2⟩
+      rw [hvk c'' hcc] at hs
+      exact hno c'' hcc hs
+    · exfalso
+      rw [hvk c hck] at hf
+      rcases hf with e | e
+      · exact hno c hck ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e))))⟩
+      · exact hno c hck ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))⟩
+  · exfalso
+    by_cases hck : c = k
+    · rw [hck] at hf; simp only [upd_same] at hf
+      rw [hv, hfr0] at hf; exact hP hf.symm
+    · rw [hvk c hck] at hf
+      exact hno c hck ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hf))))⟩
+
+/-- The maker's last store: the pipe has its two ends, in the maker's
+hands, and no pin. -/
+theorem J.mkdone (h : J s) (k : Fin n) (c' : Cpu) (g' : Store) {P : Nat} (hP : P ≠ 0)
+    (hmk : (view (s.cpu k)).mkr = P) (hfr0 : (view (s.cpu k)).fr = 0)
+    (hr0 : (view (s.cpu k)).r = 0) (hw0 : (view (s.cpu k)).w = 0) (hpn0 : (view (s.cpu k)).pn = 0)
+    (hv : view c' = { view (s.cpu k) with r := P, w := P, mkr := 0 })
+    (hgg : g' = s.g.set "pins" P 0)
+    (hR1 : s.g "readers" P = 1) (hW1 : s.g "writers" P = 1)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hst : (view (s.cpu k)).stake P := ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hmk))))⟩
+  obtain ⟨hno, hb1, hb2⟩ := h.alone k P hP (Or.inr hmk)
+  obtain ⟨hctl, hnomk⟩ := h.ctl_of_alone k hP hno
+  have hw4 : ∀ w i, (w = "plive" ∨ w = "readers" ∨ w = "writers" ∨ w = "pins") → i ≠ P →
+      g' w i = s.g w i := by
+    intro w i _ hi; rw [hgg]; simp [Store.set_def, hi]
+  have hbr : g' "boxr" 0 = s.g "boxr" 0 := by rw [hgg]; simp [Store.set_def]
+  have hbw : g' "boxw" 0 = s.g "boxw" 0 := by rw [hgg]; simp [Store.set_def]
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  have hsum0 : ∀ (f : View → Nat), f (view (s.cpu k)) = 0 →
+      (∀ c, c ≠ k → f (view (s.cpu c)) ≠ P) →
+      cpuSum s.cpu (fun c => if f (view c) = P then 1 else 0) = 0 := by
+    intro f hk hoth
+    refine cpuSum_eq_zero (fun c => ?_)
+    by_cases hck : c = k
+    · rw [hck, hk]; simp [Ne.symm hP]
+    · simp [hoth c hck]
+  have nr : ∀ c, c ≠ k → (view (s.cpu c)).r ≠ P := fun c hck e => hno c hck ⟨hP, Or.inl e⟩
+  have nw : ∀ c, c ≠ k → (view (s.cpu c)).w ≠ P := fun c hck e => hno c hck ⟨hP, Or.inr (Or.inl e)⟩
+  have np' : ∀ c, c ≠ k → (view (s.cpu c)).pn ≠ P := fun c hck e =>
+    hno c hck ⟨hP, Or.inr (Or.inr (Or.inl e))⟩
+  refine h.change k c' g' P hown.1 hown.2.1 hown.2.2 hw4 (fun _ _ _ => by rw [hbr])
+    (fun _ _ _ => by rw [hbw]) (fun q hq hq0 => ?_) (h.others_ctl k g' P hw4 hctl hnomk)
+    (fun _ => by rw [hgg]; simpa [Store.set_def] using h.live k P hst) (fun _ _ => ?_)
+    (fun c hf => ?_) (fun c hf => ?_)
+  · rw [hv]
+    simp only
+    rw [hr0, hw0, hmk]
+    exact ⟨⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩,
+      ⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩, trivial, id, trivial,
+      ⟨fun e => absurd e.symm hq0, fun e => absurd e.symm hq⟩⟩
+  · have c1 := cpuSum_upd s.cpu k c' (fun c => if (view c).r = P then 1 else 0)
+    have c2 := cpuSum_upd s.cpu k c' (fun c => if (view c).w = P then 1 else 0)
+    have c3 := cpuSum_upd s.cpu k c' (fun c => if (view c).pn = P then 1 else 0)
+    rw [hsum0 (fun V => V.r) hr0 nr] at c1
+    rw [hsum0 (fun V => V.w) hw0 nw] at c2
+    rw [hsum0 (fun V => V.pn) hpn0 np'] at c3
+    rw [hv] at c1 c2 c3
+    simp only [hr0, hw0, hpn0, Ne.symm hP, ite_true, ite_false] at c1 c2 c3
+    rw [hbr, hbw]
+    simp only [hb1, hb2, ite_false]
+    rw [hgg]
+    simp only [Store.set_def, String.reduceEq, false_and, true_and, ite_true, ite_false, hR1, hW1]
+    omega
+  · exfalso
+    by_cases hck : c = k
+    · rw [hck] at hf; simp only [upd_same] at hf
+      rw [hv] at hf; simp only at hf
+      rw [hfr0] at hf
+      rcases hf with e | e <;> exact hP e.symm
+    · rw [hvk c hck] at hf
+      rcases hf with e | e
+      · exact hno c hck ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl e))))⟩
+      · exact hno c hck ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr e))))⟩
+  · exfalso
+    by_cases hck : c = k
+    · rw [hck] at hf; simp only [upd_same] at hf
+      rw [hv] at hf; simp only at hf
+      rw [hfr0] at hf; exact hP hf.symm
+    · rw [hvk c hck] at hf
+      exact hno c hck ⟨hP, Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hf))))⟩
+
+/-! ## The box -/
+
+/-- An end goes into the BOX: its holder has it no more, the box has. -/
+theorem J.giveR (h : J s) (k : Fin n) (c' : Cpu) (g' : Store) {P : Nat} (hP : P ≠ 0)
+    (hr : (view (s.cpu k)).r = P) (hfr0 : (view (s.cpu k)).fr = 0)
+    (hmk0 : (view (s.cpu k)).mkr = 0) (hb0 : s.g "boxr" 0 = 0)
+    (hv : view c' = { view (s.cpu k) with r := 0 })
+    (hgg : g' = s.g.set "boxr" 0 P)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hst : (view (s.cpu k)).stake P := ⟨hP, Or.inl hr⟩
+  have hgw : ∀ w i, w ≠ "boxr" → g' w i = s.g w i := by
+    intro w i hw; rw [hgg]; simp [Store.set_def, hw]
+  have hgb : g' "boxr" 0 = P := by rw [hgg]; simp [Store.set_def]
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  refine h.change k c' g' P hown.1 hown.2.1 hown.2.2
+    (fun w i hw _ => hgw w i (by rcases hw with e | e | e | e <;> rw [e] <;> decide))
+    (fun q hq hq0 => ?_) (fun q hq hq0 => ?_) (fun q hq hq0 => ?_)
+    (h.others_same k g' (fun w i hw => hgw w i (by rcases hw with e | e | e <;> rw [e] <;> decide)))
+    (fun _ => by rw [hgw _ _ (by decide)]; exact h.live k P hst)
+    (fun _ hmm => ?_) (fun c hf => ?_) (fun c hf => ?_)
+  · first
+      | (rw [hgb, hb0]; exact ⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩)
+      | rw [hgw _ _ (by decide)]
+  · first
+      | (rw [hgb, hb0]; exact ⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩)
+      | rw [hgw _ _ (by decide)]
+  · rw [hv]
+    simp only
+    rw [hr]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      first | trivial | exact Iff.rfl | exact id | exact ⟨fun e => absurd e.symm hq0, fun e => absurd e.symm hq⟩
+  · have hmm' : ∀ c, (view (s.cpu c)).mkr ≠ P := fun c => by
+      by_cases hck : c = k
+      · rw [hck, hmk0]; exact Ne.symm hP
+      · have := hmm c; rwa [hvk c hck] at this
+    have hl' : s.g "plive" P = 1 := h.live k P hst
+    have e1 := h.cntR P hP hl' hmm'
+    have e2 := h.cntW P hP hl' hmm'
+    have e3 := h.cntP P hP hl' hmm'
+    have c1 := cpuSum_upd s.cpu k c' (fun c => if (view c).r = P then 1 else 0)
+    have c2 := cpuSum_upd s.cpu k c' (fun c => if (view c).w = P then 1 else 0)
+    have c3 := cpuSum_upd s.cpu k c' (fun c => if (view c).pn = P then 1 else 0)
+    rw [hv] at c1 c2 c3
+    simp only [hr, Ne.symm hP, ite_false, ↓reduceIte] at c1 c2 c3
+    rw [hgb, hgw "readers" _ (by decide), hgw "writers" _ (by decide), hgw "pins" _ (by decide),
+      hgw "boxw" _ (by decide)]
+    rw [hb0] at e1
+    simp only [Ne.symm hP, ite_false, ↓reduceIte] at e1 e2 e3 ⊢
+    omega
+  · exfalso
+    by_cases hck : c = k
+    · subst hck; simp only [upd_same] at hf; rw [hv] at hf; simp only at hf
+      rw [hfr0, hmk0] at hf
+      rcases hf with e | e <;> exact hP e.symm
+    · rw [hvk c hck] at hf
+      exact (h.alone c P hP hf).1 k (Ne.symm hck) hst
+  · exfalso
+    by_cases hck : c = k
+    · subst hck; simp only [upd_same] at hf; rw [hv] at hf; simp only at hf
+      rw [hfr0] at hf; exact hP hf.symm
+    · rw [hvk c hck] at hf
+      exact (h.alone c P hP (Or.inl hf)).1 k (Ne.symm hck) hst
+
+/-- An end comes out of the BOX. -/
+theorem J.takeR (h : J s) (k : Fin n) (c' : Cpu) (g' : Store) {P : Nat} (hP : P ≠ 0)
+    (hbx : s.g "boxr" 0 = P) (hr0 : (view (s.cpu k)).r = 0)
+    (hv : view c' = { view (s.cpu k) with r := P })
+    (hgg : g' = s.g.set "boxr" 0 0)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hgw : ∀ w i, w ≠ "boxr" → g' w i = s.g w i := by
+    intro w i hw; rw [hgg]; simp [Store.set_def, hw]
+  have hgb : g' "boxr" 0 = 0 := by rw [hgg]; simp [Store.set_def]
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  have hl' : s.g "plive" P = 1 := by
+    have := h.boxr (by rw [hbx]; exact hP); rwa [hbx] at this
+  have hold : ∀ c, (view (upd s.cpu k c' c)).fr = P ∨ (view (upd s.cpu k c' c)).mkr = P →
+      (view (s.cpu c)).fr = P ∨ (view (s.cpu c)).mkr = P := by
+    intro c hf
+    by_cases hck : c = k
+    · subst hck; simp only [upd_same] at hf; rw [hv] at hf; exact hf
+    · rwa [hvk c hck] at hf
+  refine h.change k c' g' P hown.1 hown.2.1 hown.2.2
+    (fun w i hw _ => hgw w i (by rcases hw with e | e | e | e <;> rw [e] <;> decide))
+    (fun q hq hq0 => ?_) (fun q hq hq0 => ?_) (fun q hq hq0 => ?_)
+    (h.others_same k g' (fun w i hw => hgw w i (by rcases hw with e | e | e <;> rw [e] <;> decide)))
+    (fun _ => by rw [hgw _ _ (by decide)]; exact hl')
+    (fun _ hmm => ?_) (fun c hf => ?_) (fun c hf => ?_)
+  · first
+      | (rw [hgb, hbx]; exact ⟨fun e => absurd e.symm hq0, fun e => absurd e.symm hq⟩)
+      | rw [hgw _ _ (by decide)]
+  · first
+      | (rw [hgb, hbx]; exact ⟨fun e => absurd e.symm hq0, fun e => absurd e.symm hq⟩)
+      | rw [hgw _ _ (by decide)]
+  · rw [hv]
+    simp only
+    rw [hr0]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      first | trivial | exact Iff.rfl | exact id | exact ⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩
+  · have hmm' : ∀ c, (view (s.cpu c)).mkr ≠ P := fun c e =>
+      (h.alone c P hP (Or.inr e)).2.1 hbx
+    have e1 := h.cntR P hP hl' hmm'
+    have e2 := h.cntW P hP hl' hmm'
+    have e3 := h.cntP P hP hl' hmm'
+    have c1 := cpuSum_upd s.cpu k c' (fun c => if (view c).r = P then 1 else 0)
+    have c2 := cpuSum_upd s.cpu k c' (fun c => if (view c).w = P then 1 else 0)
+    have c3 := cpuSum_upd s.cpu k c' (fun c => if (view c).pn = P then 1 else 0)
+    rw [hv] at c1 c2 c3
+    simp only [hr0, Ne.symm hP, ite_false, ↓reduceIte] at c1 c2 c3
+    rw [hgb, hgw "readers" _ (by decide), hgw "writers" _ (by decide), hgw "pins" _ (by decide),
+      hgw "boxw" _ (by decide)]
+    rw [hbx] at e1
+    simp only [Ne.symm hP, ite_false, ↓reduceIte] at e1 e2 e3 ⊢
+    omega
+  · exact absurd hbx (h.alone c P hP (hold c hf)).2.1
+  · exact absurd hbx (h.alone c P hP (hold c (Or.inl hf))).2.1
+
+/-- An end goes into the BOX: its holder has it no more, the box has. -/
+theorem J.giveW (h : J s) (k : Fin n) (c' : Cpu) (g' : Store) {P : Nat} (hP : P ≠ 0)
+    (hr : (view (s.cpu k)).w = P) (hfr0 : (view (s.cpu k)).fr = 0)
+    (hmk0 : (view (s.cpu k)).mkr = 0) (hb0 : s.g "boxw" 0 = 0)
+    (hv : view c' = { view (s.cpu k) with w := 0 })
+    (hgg : g' = s.g.set "boxw" 0 P)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hst : (view (s.cpu k)).stake P := ⟨hP, Or.inr (Or.inl hr)⟩
+  have hgw : ∀ w i, w ≠ "boxw" → g' w i = s.g w i := by
+    intro w i hw; rw [hgg]; simp [Store.set_def, hw]
+  have hgb : g' "boxw" 0 = P := by rw [hgg]; simp [Store.set_def]
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  refine h.change k c' g' P hown.1 hown.2.1 hown.2.2
+    (fun w i hw _ => hgw w i (by rcases hw with e | e | e | e <;> rw [e] <;> decide))
+    (fun q hq hq0 => ?_) (fun q hq hq0 => ?_) (fun q hq hq0 => ?_)
+    (h.others_same k g' (fun w i hw => hgw w i (by rcases hw with e | e | e <;> rw [e] <;> decide)))
+    (fun _ => by rw [hgw _ _ (by decide)]; exact h.live k P hst)
+    (fun _ hmm => ?_) (fun c hf => ?_) (fun c hf => ?_)
+  · first
+      | (rw [hgb, hb0]; exact ⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩)
+      | rw [hgw _ _ (by decide)]
+  · first
+      | (rw [hgb, hb0]; exact ⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩)
+      | rw [hgw _ _ (by decide)]
+  · rw [hv]
+    simp only
+    rw [hr]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      first | trivial | exact Iff.rfl | exact id | exact ⟨fun e => absurd e.symm hq0, fun e => absurd e.symm hq⟩
+  · have hmm' : ∀ c, (view (s.cpu c)).mkr ≠ P := fun c => by
+      by_cases hck : c = k
+      · rw [hck, hmk0]; exact Ne.symm hP
+      · have := hmm c; rwa [hvk c hck] at this
+    have hl' : s.g "plive" P = 1 := h.live k P hst
+    have e1 := h.cntR P hP hl' hmm'
+    have e2 := h.cntW P hP hl' hmm'
+    have e3 := h.cntP P hP hl' hmm'
+    have c1 := cpuSum_upd s.cpu k c' (fun c => if (view c).r = P then 1 else 0)
+    have c2 := cpuSum_upd s.cpu k c' (fun c => if (view c).w = P then 1 else 0)
+    have c3 := cpuSum_upd s.cpu k c' (fun c => if (view c).pn = P then 1 else 0)
+    rw [hv] at c1 c2 c3
+    simp only [hr, Ne.symm hP, ite_false, ↓reduceIte] at c1 c2 c3
+    rw [hgb, hgw "readers" _ (by decide), hgw "writers" _ (by decide), hgw "pins" _ (by decide),
+      hgw "boxr" _ (by decide)]
+    rw [hb0] at e2
+    simp only [Ne.symm hP, ite_false, ↓reduceIte] at e1 e2 e3 ⊢
+    omega
+  · exfalso
+    by_cases hck : c = k
+    · subst hck; simp only [upd_same] at hf; rw [hv] at hf; simp only at hf
+      rw [hfr0, hmk0] at hf
+      rcases hf with e | e <;> exact hP e.symm
+    · rw [hvk c hck] at hf
+      exact (h.alone c P hP hf).1 k (Ne.symm hck) hst
+  · exfalso
+    by_cases hck : c = k
+    · subst hck; simp only [upd_same] at hf; rw [hv] at hf; simp only at hf
+      rw [hfr0] at hf; exact hP hf.symm
+    · rw [hvk c hck] at hf
+      exact (h.alone c P hP (Or.inl hf)).1 k (Ne.symm hck) hst
+
+/-- An end comes out of the BOX. -/
+theorem J.takeW (h : J s) (k : Fin n) (c' : Cpu) (g' : Store) {P : Nat} (hP : P ≠ 0)
+    (hbx : s.g "boxw" 0 = P) (hr0 : (view (s.cpu k)).w = 0)
+    (hv : view c' = { view (s.cpu k) with w := P })
+    (hgg : g' = s.g.set "boxw" 0 0)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } := by
+  have hgw : ∀ w i, w ≠ "boxw" → g' w i = s.g w i := by
+    intro w i hw; rw [hgg]; simp [Store.set_def, hw]
+  have hgb : g' "boxw" 0 = 0 := by rw [hgg]; simp [Store.set_def]
+  have hvk : ∀ c, c ≠ k → view (upd s.cpu k c' c) = view (s.cpu c) := fun c hck => by
+    simp [upd_ne _ _ _ _ hck]
+  have hl' : s.g "plive" P = 1 := by
+    have := h.boxw (by rw [hbx]; exact hP); rwa [hbx] at this
+  have hold : ∀ c, (view (upd s.cpu k c' c)).fr = P ∨ (view (upd s.cpu k c' c)).mkr = P →
+      (view (s.cpu c)).fr = P ∨ (view (s.cpu c)).mkr = P := by
+    intro c hf
+    by_cases hck : c = k
+    · subst hck; simp only [upd_same] at hf; rw [hv] at hf; exact hf
+    · rwa [hvk c hck] at hf
+  refine h.change k c' g' P hown.1 hown.2.1 hown.2.2
+    (fun w i hw _ => hgw w i (by rcases hw with e | e | e | e <;> rw [e] <;> decide))
+    (fun q hq hq0 => ?_) (fun q hq hq0 => ?_) (fun q hq hq0 => ?_)
+    (h.others_same k g' (fun w i hw => hgw w i (by rcases hw with e | e | e <;> rw [e] <;> decide)))
+    (fun _ => by rw [hgw _ _ (by decide)]; exact hl')
+    (fun _ hmm => ?_) (fun c hf => ?_) (fun c hf => ?_)
+  · first
+      | (rw [hgb, hbx]; exact ⟨fun e => absurd e.symm hq0, fun e => absurd e.symm hq⟩)
+      | rw [hgw _ _ (by decide)]
+  · first
+      | (rw [hgb, hbx]; exact ⟨fun e => absurd e.symm hq0, fun e => absurd e.symm hq⟩)
+      | rw [hgw _ _ (by decide)]
+  · rw [hv]
+    simp only
+    rw [hr0]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      first | trivial | exact Iff.rfl | exact id | exact ⟨fun e => absurd e.symm hq, fun e => absurd e.symm hq0⟩
+  · have hmm' : ∀ c, (view (s.cpu c)).mkr ≠ P := fun c e =>
+      (h.alone c P hP (Or.inr e)).2.2 hbx
+    have e1 := h.cntR P hP hl' hmm'
+    have e2 := h.cntW P hP hl' hmm'
+    have e3 := h.cntP P hP hl' hmm'
+    have c1 := cpuSum_upd s.cpu k c' (fun c => if (view c).r = P then 1 else 0)
+    have c2 := cpuSum_upd s.cpu k c' (fun c => if (view c).w = P then 1 else 0)
+    have c3 := cpuSum_upd s.cpu k c' (fun c => if (view c).pn = P then 1 else 0)
+    rw [hv] at c1 c2 c3
+    simp only [hr0, Ne.symm hP, ite_false, ↓reduceIte] at c1 c2 c3
+    rw [hgb, hgw "readers" _ (by decide), hgw "writers" _ (by decide), hgw "pins" _ (by decide),
+      hgw "boxr" _ (by decide)]
+    rw [hbx] at e2
+    simp only [Ne.symm hP, ite_false, ↓reduceIte] at e1 e2 e3 ⊢
+    omega
+  · exact absurd hbx (h.alone c P hP (hold c hf)).2.2
+  · exact absurd hbx (h.alone c P hP (hold c (Or.inl hf))).2.2
+
+/-! ## Their instructions -/
+
+theorem J.same3 (h : J s) (k : Fin n) (c' : Cpu) (g' : Store)
+    (hv : view c' = view (s.cpu k))
+    (hw : ∀ w i, lifeWord w = true → g' w i = s.g w i)
+    (hown : LocOK c' ∧ GlobOK g' c' ∧ MkOK g' c') :
+    J { s with g := g', cpu := upd s.cpu k c' } :=
+  h.same k c' g' hv hw hown.1 hown.2.1 hown.2.2
+
+set_option hygiene false in
+macro "stepk " hp:ident pn:ident : tactic =>
+  `(tactic| (
+    have hinsN := $pn
+    rw [← $hp] at hinsN
+    rw [Model.step_exec prog s k v hinsN (by intro a b e; cases e) (by intro a b e; cases e)]
+    open_k $hp))
+
+set_option hygiene false in
+macro "vw " hp:ident : tactic =>
+  `(tactic| (simp [view, rEd, wEd, pNd, cLd, fRd, mKd, inR, Src.eval, execInstr, $hp:ident,
+      upd_apply, Expr.eval, *]))
+
+theorem J.s8 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 8) : J (step prog s k v) := by
+  stepk hp p8
+  by_cases hd : s.g "plive" ((s.cpu k).l "np") = 0
+  · refine h.claim k _ _ (P := (s.cpu k).l "np") (by assumption) hd (by vw hp) (by vw hp) ?_
+      (by simp [execInstr, Expr.eval, hd]) ?_
+    · vw hp
+    · own_close hp
+  · refine h.same3 k _ _ ?_ (by intro w i _; simp [execInstr, Expr.eval, hd]) ?_
+    · vw hp
+    · own_close hp
+
+theorem J.s12 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 12) : J (step prog s k v) := by
+  stepk hp p12
+  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
+    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
+    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
+    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
+  own_close hp
+
+theorem J.s13 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 13) : J (step prog s k v) := by
+  stepk hp p13
+  refine h.mkstore k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
+    (by intro w i _ hi; simp [execInstr, Store.set_def, Expr.eval, hi])
+    (by simp [execInstr, Store.set_def, Expr.eval]) (by simp [execInstr, Store.set_def, Expr.eval])
+    (by simp [execInstr, Store.set_def, Expr.eval]) ?_
+  own_close hp
+
+theorem J.s14 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 14) : J (step prog s k v) := by
+  stepk hp p14
+  refine h.mkdone k _ _ (P := (s.cpu k).l "np") (by assumption) (by vw hp) (by vw hp) (by vw hp)
+    (by vw hp) (by vw hp) ?_ (by simp [execInstr, Expr.eval]) (by assumption) (by assumption) ?_
+  · vw hp
+  · own_close hp
+
+theorem J.s26 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 26) : J (step prog s k v) := by
+  stepk hp p26
+  by_cases hb : s.g "boxr" 0 = 0
+  · refine h.giveR k _ _ (P := (s.cpu k).l "re") (by assumption) (by vw hp) (by vw hp) (by vw hp) hb
+      ?_ (by simp [execInstr, Expr.eval, hb]) ?_
+    · vw hp
+    · own_close hp
+  · refine h.same3 k _ _ ?_ (by intro w i _; simp [execInstr, Expr.eval, hb]) ?_
+    · vw hp
+    · own_close hp
+
+theorem J.s39 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 39) : J (step prog s k v) := by
+  stepk hp p39
+  by_cases hb : s.g "boxw" 0 = 0
+  · refine h.giveW k _ _ (P := (s.cpu k).l "we") (by assumption) (by vw hp) (by vw hp) (by vw hp) hb
+      ?_ (by simp [execInstr, Expr.eval, hb]) ?_
+    · vw hp
+    · own_close hp
+  · refine h.same3 k _ _ ?_ (by intro w i _; simp [execInstr, Expr.eval, hb]) ?_
+    · vw hp
+    · own_close hp
+
+theorem J.s34 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 34) : J (step prog s k v) := by
+  stepk hp p34
+  by_cases hb : s.g "boxr" 0 = 0
+  · refine h.same3 k _ _ ?_ ?_ ?_
+    · vw hp
+    · intro w i _
+      by_cases e : w = "boxr" ∧ i = 0
+      · rw [e.1, e.2]; simp [execInstr, Expr.eval, Store.set_def, hb]
+      · simp [execInstr, Expr.eval, Store.set_def, e]
+    · own_close hp
+  · refine h.takeR k _ _ (P := s.g "boxr" 0) hb rfl (by vw hp) ?_ (by simp [execInstr, Expr.eval]) ?_
+    · vw hp
+    · own_close hp
+
+theorem J.s47 (h : J s) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 47) : J (step prog s k v) := by
+  stepk hp p47
+  by_cases hb : s.g "boxw" 0 = 0
+  · refine h.same3 k _ _ ?_ ?_ ?_
+    · vw hp
+    · intro w i _
+      by_cases e : w = "boxw" ∧ i = 0
+      · rw [e.1, e.2]; simp [execInstr, Expr.eval, Store.set_def, hb]
+      · simp [execInstr, Expr.eval, Store.set_def, e]
+    · own_close hp
+  · refine h.takeW k _ _ (P := s.g "boxw" 0) hb rfl (by vw hp) ?_ (by simp [execInstr, Expr.eval]) ?_
+    · vw hp
+    · own_close hp
 
 end Files.Pipe

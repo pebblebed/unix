@@ -540,6 +540,7 @@ roots = [
   "files.pipe_life",
   "files.pipe_life_step",
   "files.pipe_lock",
+  "files.pipe_safe",
   "files.rw",
   "files.rw_gen",
   "files.vcount",

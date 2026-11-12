@@ -1080,6 +1080,13 @@ Map of the source tree:
                          two CPUs in sections of one pipe's lock are
                          one CPU (335 of the 366 instructions by one
                          table over the program's text)
+      pipe_life.lean     the second layer, stated: who has a stake
+                         in a pipe, and the counts of its ends
+      pipe_life_step.lean  its 84 instructions that need a lemma each
+      pipe_safe.lean     the second layer of every reachable state:
+                         no word of a pipe is touched after its free,
+                         the counts are the ends, the one who frees
+                         is alone
    network/
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer

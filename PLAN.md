@@ -704,12 +704,18 @@ files/pipe_lock.lean, `pipe_mutex`: two CPUs inside sections of one
 pipe's lock are one CPU, the holder's `l` its pipe and the owner word
 its thread; 335 of the 366 instructions kept by one lemma and a
 `decide` over the program's text, `edgeOK`, the 31 that exchange an
-owner word or test the result a case each), and the simulator checks
-the second by pc before it is stated (stakes in a pipe, the counts of
-ends and pins, no word touched without a stake). Owed: the rest of
-the invariant and its step theorem (stakes and counts; the ring and
-the ghost history; the wake owed to a sleeper), the
-theorems, the emission with pipe_alloc.c and pipe_prims.h trusted,
+owner word or test the result a case each). The second is in
+(2026-11-12, files/pipe_life.lean, pipe_life_step.lean, pipe_safe.lean:
+of every reachable state, `touch_live`, an instruction that reads or
+writes a word of a pipe names one that is allocated and not freed;
+`counts_exact`, the counts are the ends in hand and in the box and
+the closers pinned; `free_alone`, the one who frees has found them
+zero and nobody else has anything of the pipe; over the lock's
+specification, sequentially consistent). Owed: the rest of the
+invariant and its step theorem (the ring and the ghost history; the
+wake owed to a sleeper), the theorems of the bytes, of the wakeup and
+of end of file and EPIPE, the refinement to the lock's code, the
+emission with pipe_alloc.c and pipe_prims.h trusted,
 the x86-TSO form, a bound on the section, cases for the reference
 kernel. The program waits for room for a whole write of at most
 PIPE_BUF where the C puts in what fits; but the file layer hands a

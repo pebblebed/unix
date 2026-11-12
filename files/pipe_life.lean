@@ -7,18 +7,17 @@ import model.Count
 
 The pipe's program (files/pipe.lean): who may touch a pipe, and the
 counts of its ends. The second layer of the invariant, over
-files/pipe_lock.lean's; a CHECKPOINT, not yet a theorem of the
-reachable states. files/pipe.c is the trusted C and PLAN.md says what
-is owed.
+files/pipe_lock.lean's: its statement, and the instructions a table
+covers. files/pipe_life_step.lean has the others and
+files/pipe_safe.lean the theorem of the reachable states.
 
-What is here: the invariant `J`, stated; that it holds initially
-(`J_init`); and that 282 of the 366 instructions keep it (`J.quiet`,
-by `quiet2_table`, a `decide` over the program's text, in
-pipe_lock.lean's manner). What is owed: the other 84 (`special2`: the
-stores of the three counts, the allocator's claim and the free, the
-boxes, the closer's two verdicts, and the assignments and tests that
-move a role from one local to another), and with them `J` of every
-reachable state, whence: no word of a pipe is touched after its free.
+What is here: the invariant `J`; that it holds initially (`J_init`);
+and that 282 of the 366 instructions keep it (`J.quiet`, by
+`quiet2_table`, a `decide` over the program's text, in
+pipe_lock.lean's manner). The other 84 are `special2`: the stores of
+the three counts, the allocator's claim and the free, the boxes, the
+closer's two verdicts, and the assignments and tests that move a role
+from one local to another.
 
 `J` says, in a CPU's `view` (what it has of a pipe at its pc: a read
 end, a write end, a pin, a closer's place under the lock, the place

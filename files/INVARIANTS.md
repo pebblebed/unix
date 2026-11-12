@@ -620,10 +620,13 @@ Implementations:
     whoever finds no end open and no pin (2026-11-12: before, two
     closers on two CPUs could free it under the first's wake). The
     pipe is the sleep queue's third client (decision 12) and shares
-    its no-lost-wakeup obligation. Its proof is owed: pipe.lean is
-    the program (a checkpoint, with pipe_sim.py checking on
-    executions what is to be proved of it), and the C is trusted
-    until it is emitted from there.
+    its no-lost-wakeup obligation. Its proof is in part: pipe.lean is
+    the program, and of it, over the lock's specification, are
+    proved the lock's mutual exclusion (pipe_lock.lean) and that no
+    word of a pipe is touched after its free, with the counts exact
+    (pipe_safe.lean). The bytes, the wakeup, end of file and EPIPE
+    are checked on executions only (pipe_sim.py), and the C is
+    trusted until it is emitted from there.
 
 
 Devices
