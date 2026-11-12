@@ -2352,7 +2352,7 @@ was written after T.3, T.3b and T.4 had been proved at the old pcs,
 and T.4b is in flight on the same files. So T.2b follows T.4b and
 renumbers what those grains proved by its table; T.5 and later wait
 for T.2b and are proved at the new pcs.
-T.5 (done, 2026-11-12, 4f508ad and e55f571; 67, 74 and 75 under one hypothesis
+T.5 (done, 2026-11-12, 4f508ad and 3f3282c; 67, 74 and 75 under one hypothesis
 each, three clauses owed), the wake's writes: 63, 67, 69 (the unlink at a head: the witness
 loses its first thread; `Gap`), 70 (`on` cleared), 72 (`cnt`), 74 and
 75 (the turnstile handed back), 87 and 88 (the swap; `carry0` during
