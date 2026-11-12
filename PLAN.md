@@ -509,7 +509,7 @@ the thread itself was enqueued or requeued, with p the threads
 ahead at that instant, other threads' moves into its level landing
 behind it; mark it "not proved; root_fair2's peers_bounded is of
 the program without a requeue". Check: the text only; no build.
-G2 (small model; alone; after nothing; done, 1dfcb82). whole2_d_sim.py and
+G2 (small model; alone; after nothing; done, 731d94a). whole2_d_sim.py and
 whole2_rq_sim.py into scheduler/Makefile's `sim` target if one
 exists, else into HACKING.md's list of simulators with their run
 times (30 s; 3 min). Check: both run and print their last line.
