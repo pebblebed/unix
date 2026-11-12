@@ -3952,8 +3952,10 @@ proved alone into the concurrent program, and is not about files).
 Its hypotheses, by name: Boot; Fair, the lookup and the two mount
 readers answer as functions; the text a string nobody writes; each
 CPU's walk state its own; want_last not zero. Owed: the walk to the
-parent (vfs_lookup_parent); the counts and the arrival of one
-program; vfs.c's callers of the walk and vfs_path_in; the sleep queues'
+parent (vfs_lookup_parent, which nothing calls today); the arrival
+under x86-TSO; the counts and the arrival of one program; vfs.c's
+callers of the walk and vfs_path_in, which are where the text's and
+the walk state's hypotheses are discharged; the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);

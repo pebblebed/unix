@@ -359,8 +359,10 @@ an entry where Jp held (files/alone.lean: a function that reads only
 memory nobody writes and words of its caller's own is not disturbed
 by other CPUs' steps, and its own steps are path_run.lean's run), so
 that at the reader's end its theorem gives Jp again. Owed: the walk
-to the parent (want_last zero, vfs_lookup_parent: path_component's
-theorem has it, naming.lean's function does not); the references and
+to the parent (want_last zero, vfs_lookup_parent, which nothing calls
+today: path_component's theorem has it, naming.lean's function does
+not); the arrival under x86-TSO (the walk's only stores are to its
+own walk state and to counts it does not read back); the references and
 the arrival as one theorem (the counts are vnode_count's, of
 vnode.lean's program, where the readers are any answer; this
 program has the same instructions around them); vfs.c's three
