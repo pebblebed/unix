@@ -2053,7 +2053,36 @@ may not start while thread level 0 is in its masked poll) and, run
 with the thread level allowed its steps, issuer 2 returns; and the
 simulator prints, for 2, 3 and 4 CPUs, the longest call seen in
 awaited steps beside the expression C2.4 will prove, with a run that
-attains it.
+attains it. DONE (2026-11-12, commit below). `python3 -B
+concurrency/xcall2_sim.py` builds the 70 instructions from xcall.lean's
+literal (and checks xcall2.lean's `prog_eq` against them once it is in)
+and runs every clause of xcall_sim.py's `check`. Each new pc is checked
+as the old pc it comes before (33 as 33, 48 as 47). It shows that, with
+the push window and the poll masked, no drainer waits on a frozen
+linker. It also checks C2.3's `held_moves` in every state, and that
+the check fails with the poll unmasked. With the push window open it
+still reaches the deadlock. xcall2_flood_sim.py shows the flood's first
+stub refused, request 4 drained by thread level 0 in 11 steps, issuer 2
+returning, and then CPU 1 answered. The bound is checked under the two
+clauses C2.4 will state. The arrival is a clock per CPU, ticked by its
+thread level's steps while the mailbox is not empty and the stub is
+idle; at IPI on an unmasked CPU the stub is the CPU's only move. The
+online count is at most n. Every call is asserted within CALL(n) =
+19 + 14(n-1) + (n-1)(IPI + 30(n-2) + 19) + 10 + 15(n-1) awaited steps.
+That is the issue, then per target a stub that took a chain without
+the request, the arrival (IPI plus the push window), and its chain;
+then the issuer's own last poll. Each request on a chain is costed
+with a pending link (15 steps). At IPI = 12 the longest seen is 82
+(CALL 89) for 2 CPUs, 117 (209) for 3 and 131 (389) for 4, each
+printed with its seed. Changed from the brief: CALL(n) is a ranking's
+sum and is not attained. A pusher parked on its link is parked on one
+chain at a time, so not every link is pending at once. `directed2`
+builds the longest two-CPU call by hand, CALL(2) - 5, and its docstring
+says why the last 5 cannot be taken. The arrival's masked stretch is the
+push window, not INTR_OFF_MAX's poll, because the poll's exchange takes
+the mailbox. Owed to C2.4: its ranking checked step by step on these
+executions, as loop_irq2_sim.py does; a tight constant for 3 and 4
+CPUs, if one is wanted.
 C2.2, the program and its safety. Files: concurrency/xcall2.lean
 (new), lakefile.toml, concurrency/Makefile, README.md. Change:
 xcall.lean's `test` with `.prim "intr_off"` after the assignment of
