@@ -1071,7 +1071,7 @@ which nothing is taken; frame is a leaf below files
 (concurrency/LOCKORDER); frame_alloc returns FRAME_NONE and never
 waits; and a write interrupted asleep returns ERESTARTSYS through
 the write path, which has the exit to free at. As grains:
-(g7a, smaller model with care; after g6; done, 2026-11-12, 988e82e) The staged write. Files:
+(g7a, smaller model with care; after g6; done, 2026-11-12, 5a105dc) The staged write. Files:
 syscall/ucopy.lean (a second copy-in site, `vfs_copy_in_stage`, the
 chunk copy imitated at the cap PIPE_BUF, into a frame's bytes),
 files/vfs.c and vfs.h (trusted: `file_is_pipe(f)`, and
