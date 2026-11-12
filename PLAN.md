@@ -2393,6 +2393,8 @@ runs keep the three in every state at their pcs (a wrapper, not yet in
 `check_inv`: 12190 states at 67, 8043 at 74, 7653 at 75), and its own
 40 runs still hold. With the clauses added, T.7 calls the three with
 them.
+T.5b (taken, 2026-11-12; n67, tsActive to 74 and onClr added to the
+invariant by the coordinating session's ruling).
 T.6, the move's writes: 106 or 108, 110 or 112 (an unlink anywhere in
 a list, by `Gap`), 113, 115, 117 or 119, 120, 121 (the append at the
 new level, as T.4). Imitate: scheduler/runqueue2_inv.lean's requeue.
