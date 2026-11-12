@@ -2,7 +2,10 @@
 /* The boot allocator: a bump allocator over the multiboot memory map,
  * for the few allocations made before the frame allocator exists (the
  * frame table itself), and the hand-over of every other usable page
- * to the frame allocator. Trusted; memory_management/INVARIANTS.md.
+ * to the frame allocator. The regions, the bump and the hand-over are
+ * boot_alloc.c, generated from boot_alloc.lean and proved
+ * (boot_alloc_inv.lean); reading the boot loader's structures is
+ * boot_map.c, trusted. memory_management/INVARIANTS.md.
  * Single-threaded: the boot CPU, before smp_start. */
 #pragma once
 #include <stdint.h>
@@ -14,7 +17,8 @@
 void boot_mem_init(uint32_t magic, uint32_t info_phys);
 
 /* n zeroed pages from the region the kernel ends in; their virtual
- * address. Panics when the region is exhausted. Until boot_mem_release. */
+ * address. Panics when the region is exhausted, and for any page
+ * asked after boot_mem_release. */
 void *boot_alloc_pages(uint64_t n);
 
 /* One more than the highest usable page frame number: the frame table's size. */

@@ -139,8 +139,11 @@ What builds what
                                 proof-only slab_tso, named in its lake
                                 build line),
                                 emits+checks slab_alloc/slab.c;
-                                boot_alloc.c, frame_table.c and
-                                slab_table.c are trusted
+                                proves boot_alloc.lean (with
+                                boot_alloc_inv), emits+checks
+                                boot_alloc.c; boot_map.c,
+                                frame_table.c and slab_table.c are
+                                trusted
       vm/Makefile               proves kva.lean and space.lean (both import
                                 tlb.lean, so the TLB machine is checked too)
                                 and the proof-only kva_tso.lean and
@@ -364,6 +367,11 @@ ones (a full rebuild on 2026-11-01, seconds):
       _step                     <10 each (the sections run by simp to
                                        an explicit memory; 59 pcs
                                        outside them by a macro each)
+    memory_management/boot_alloc_inv <6 (one CPU, an assertion at
+                                       each of 204 pcs: 77 clauses,
+                                       each step closing every clause
+                                       once; seventeen windows of
+                                       twelve pcs)
     memory_management/.../slab_list,
       slab_inv, slab_step,
       slab_thm, slab_tso        <15 each (recipe 13 with a section cut
@@ -882,6 +890,23 @@ and scheduler/runqueue2.lean. The recipe:
    program, closed against every word the real bodies write; the pcs
    outside the section are then two checks of the text (what they
    write, where they go) and none is argued by name.
+
+    Where the code is one CPU's, with nested loops and a ghost count
+   (the boot allocator: memory_management/boot_alloc_inv.lean), an
+   assertion at each pc is less to write than the triples: a
+   structure `I pc l g` with one clause per fact, each guarded by the
+   pcs it holds at. A step takes every clause in force at the old pc
+   as a hypothesis (`pull`: one `have` per clause, `by omega` on the
+   guard), runs the instruction, and closes each clause at the new
+   pc: out of force (`omega` on the guard), unchanged (`simpa` from
+   its hypothesis), or arithmetic from the hypotheses (`omega`); what
+   is left is the new facts, by hand. Two traps. Run the closer once
+   per step, by clause name (`case`), not once per goal after
+   `constructor <;>`: seventy clauses squared per pc is gigabytes. And
+   split a branch before `Expr.eval` is unfolded (a lemma `I_ite`
+   and `Cond.eval` rewritten to a proposition in the hypothesis),
+   or the test's `Decidable` instance keeps an unevaluated
+   `Expr.eval` that no `decide_eq_true_eq` matches.
 
 16. A function proved alone, used inside a program many CPUs run
    (files/alone.lean, with files/walk_inv.lean as its user). When a
@@ -1704,8 +1729,8 @@ Build and boot
 - QEMU puts a multiboot module (the initramfs, `-initrd`) right after
   the kernel image, so the module cuts the usable region the bump
   allocator used to carve the frame table from down to one page;
-  boot_alloc.c starts the bump past the module when the kernel's
-  region ends at it. A boot with no `-initrd` panics by design.
+  boot_alloc.c (boot_bump_init) starts the bump past the module when
+  the kernel's region ends at it. A boot with no `-initrd` panics by design.
 - The CCB's owner-written part was exactly one 128-byte line; a field
   added there moves every later line, and the `_Static_assert`s on
   the line offsets in scheduler/ccb.h say so. Renumber them (the

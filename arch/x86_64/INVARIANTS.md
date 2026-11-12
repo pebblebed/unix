@@ -783,12 +783,24 @@ establishes is taken as an axiom by everything that runs after it.
     (turnstile_step.lean: fifos, wake_finds_blocked, ownership). These
     are the effects concurrency/adaptive.lean assumes of its two
     abstract call bodies (PLAN.md, item 7c).
-  memory_management/boot_alloc.c. The multiboot memory map's type-1
-    entries are RAM; the kernel image is [KERNEL_LMA, _kernel_end);
-    physical addresses below 1 GB are readable and writable at
-    phys_to_virt (boot/boot.S's tables). boot_mem_release frees each
-    usable page not in the image or a boot allocation exactly once,
-    on the boot CPU, after sched_init and before smp_start. The frame
+  memory_management/boot_map.c and boot_alloc_prims.h, the trusted
+    half of the boot allocator whose regions, bump and hand-over are
+    the emitted memory_management/boot_alloc.c (boot_alloc.lean: no
+    page freed twice, none of the image, the module or a boot
+    allocation, whatever the map says). The multiboot memory map's
+    type-1 entries are RAM; the kernel image is
+    [KERNEL_LMA, _kernel_end); physical addresses below 1 GB are
+    readable and writable at phys_to_virt (boot/boot.S's tables).
+    boot_mem_init sets the module before it adds a region and adds
+    every region before it starts the bump, at the image's end
+    rounded up to a page; boot_alloc_pages zeroes what boot_bump
+    returned; start_kernel calls boot_mem_release once, on the boot
+    CPU, after sched_init and before smp_start, and no
+    boot_alloc_pages after it. boot_frame_release is frame_free of
+    the frame at the page's number, marked owned by boot first; the
+    four primitives that panic do not return; the header's
+    _Static_asserts hold the constants to the numbers the proof is
+    over. The frame
     table's storage, lock and counters (page_alloc/frame_table.c) are
     zero until frame_init; frame_bad_free (page_alloc/frame_prims.h)
     does not return. vm/kstack.c: a stack is KSTACK_PAGES frames

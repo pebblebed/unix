@@ -2,20 +2,23 @@
 # (page_alloc/frame.lean -> page_alloc/frame.c), a frame's share
 # count (page_alloc/share.lean -> page_alloc/share.c) and the slab
 # (slab_alloc/slab.lean -> slab_alloc/slab.c) are proved, emitted and
-# checked; the boot allocator and the two allocators' storage
-# (frame_table.c, slab_table.c) are trusted C.
+# checked, and so is the boot allocator (boot_alloc.lean ->
+# boot_alloc.c); reading the boot loader's map (boot_map.c) and the
+# allocators' storage (frame_table.c, slab_table.c) are trusted C.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
 FGEN  := $(ROOT)/.lake/build/bin/frame_gen
 SGEN  := $(ROOT)/.lake/build/bin/share_gen
 KGEN  := $(ROOT)/.lake/build/bin/slab_gen
+BGEN  := $(ROOT)/.lake/build/bin/boot_alloc_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: page_alloc/frame.o page_alloc/share.o page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o \
+all: page_alloc/frame.o page_alloc/share.o page_alloc/frame_table.o boot_alloc.o boot_map.o \
+     slab_alloc/slab.o \
      slab_alloc/slab_table.o
 
 $(FGEN): page_alloc/frame.lean page_alloc/frame_tso.lean page_alloc/frame_gen.lean \
@@ -41,7 +44,16 @@ page_alloc/share.o: page_alloc/share.c page_alloc/frame.h
 page_alloc/frame_table.o: page_alloc/frame_table.c page_alloc/frame.h $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-boot_alloc.o: boot_alloc.c boot_alloc.h page_alloc/frame.h
+$(BGEN): boot_alloc.lean boot_alloc_inv.lean boot_alloc_gen.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build boot_alloc_gen
+
+boot_alloc.c: $(BGEN)
+	$(BGEN) > $@.tmp && mv $@.tmp $@
+
+boot_alloc.o: boot_alloc.c boot_alloc.h boot_alloc_prims.h page_alloc/frame.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+boot_map.o: boot_map.c boot_alloc.h boot_alloc_prims.h page_alloc/frame.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(KGEN): slab_alloc/slab.lean slab_alloc/slab_list.lean slab_alloc/slab_inv.lean \
@@ -60,16 +72,18 @@ slab_alloc/slab_table.o: slab_alloc/slab_table.c slab_alloc/slab_prims.h page_al
                          $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(FGEN) $(SGEN) $(KGEN)
+check: $(FGEN) $(SGEN) $(KGEN) $(BGEN)
 	$(FGEN) | diff -u page_alloc/frame.c -
 	@echo "frame.c matches frame.lean"
 	$(SGEN) | diff -u page_alloc/share.c -
 	@echo "share.c matches share.lean"
 	$(KGEN) | diff -u slab_alloc/slab.c -
 	@echo "slab.c matches slab.lean"
+	$(BGEN) | diff -u boot_alloc.c -
+	@echo "boot_alloc.c matches boot_alloc.lean"
 
 clean:
-	rm -f page_alloc/frame.o page_alloc/frame.c.tmp page_alloc/share.o page_alloc/share.c.tmp page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o \
+	rm -f page_alloc/frame.o page_alloc/frame.c.tmp page_alloc/share.o page_alloc/share.c.tmp page_alloc/frame_table.o boot_alloc.o boot_alloc.c.tmp boot_map.o slab_alloc/slab.o \
 	      slab_alloc/slab.c.tmp slab_alloc/slab_table.o
 
 .PHONY: all check clean

@@ -68,6 +68,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         time/callout_glue.o \
         time/handoff.o \
         memory_management/boot_alloc.o \
+        memory_management/boot_map.o \
         memory_management/page_alloc/frame.o \
         memory_management/page_alloc/share.o \
         memory_management/page_alloc/frame_table.o \
@@ -145,8 +146,8 @@ scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: F
 time/handoff.c time/callout.c: FORCE
 	$(GEN) -C time handoff.c callout.c check
 
-memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c: FORCE
-	$(GEN) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c check
+memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c memory_management/boot_alloc.c: FORCE
+	$(GEN) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c boot_alloc.c check
 
 vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
 	$(GEN) -C vm kva.c space_vm.c kva_region.c check

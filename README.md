@@ -814,8 +814,19 @@ Map of the source tree:
                          invariant on executions
    memory_management/    INVARIANTS.md: one owner per frame, freed once,
                          no slab object handed out twice
-      boot_alloc.c       bump allocator over the multiboot map; hands
-                         every other usable page to the frame allocator
+      boot_alloc.lean    the boot allocator: the usable regions of the
+                         boot loader's map, a bump over the region the
+                         image ends in, and the hand-over of every
+                         other usable page to the frame allocator;
+                         boot_alloc_inv.lean proves, for any map at
+                         all, that the regions are apart, that no page
+                         is freed twice and none of the image, the
+                         module or a boot allocation;
+                         boot_alloc_gen.lean emits boot_alloc.c;
+                         boot_alloc_sim.py checks the invariant on
+                         executions; boot_map.c (reading the multiboot
+                         structures, the storage) and
+                         boot_alloc_prims.h are trusted
       page_alloc/
          frame.lean      the page frame allocator: a free list under the
                          adaptive lock, proved against the lock's

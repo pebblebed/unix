@@ -138,17 +138,44 @@ by frame_drop and never by frame_free directly, and no wrap of the
 two words. A frame never shared is given up by either: its words are
 equal and frame_drop frees it at once.
 
-Boot population (boot_alloc.c, trusted). Every usable page of the map
-above 1 MB and below PHYSMAP_MAX that is not the kernel image, a boot
-allocation or a page of the boot loader's first module is freed
-exactly once, by the boot CPU, after frame_init and sched_init and
-before smp_start; the module's pages (boot_module reports the
-range, page-aligned) are in no region, so they are never handed out
-and never freed: the archive is read in place for the kernel's
-life. The frame table is
+Boot population (boot_alloc.lean -> boot_alloc.c, emitted;
+boot_alloc_inv.lean has the theorems, of one CPU: the boot CPU,
+after frame_init and sched_init and before smp_start). Every usable
+page of the map above 1 MB and below PHYSMAP_MAX that is not in
+[KERNEL_LMA, the bump), which holds the kernel image and every boot
+allocation, and not a page of the boot loader's first module is
+freed exactly once. Proved, whatever the map's entries and the
+module's range are:
+
+  the recorded regions are non-empty, page-aligned, inside
+    [1 MB, PHYSMAP_MAX), below the frame table's end, at most
+    BOOT_MAX_REGIONS, apart from one another and from the module
+    (`regions_ok`); an entry that overlaps a recorded region stops
+    the kernel, which the trusted C before it did not: it would have
+    freed the frames twice;
+  the bump is at or above KERNEL_LMA, page-aligned and inside one
+    region to that region's end (`bump_inside`); an allocation is
+    whole pages from the bump, made before any page is freed
+    (`bump_grant`), and after the release one that asks for a page
+    stops the kernel (`late_empty`);
+  no page is freed twice (`freed_once`); a freed page is a
+    page-aligned address of a region, so not of the module, outside
+    [KERNEL_LMA, the bump) and inside the frame table
+    (`freed_usable`); once the release is done every such page has
+    been freed (`release_complete`).
+
+The module's pages (boot_module reports the range, page-aligned) are
+in no region, so they are never handed out and never freed: the
+archive is read in place for the kernel's life. The frame table is
 the boot allocator's first and last allocation but for what the
-kernel asks before boot_mem_release; after it, boot_alloc_pages
-panics.
+kernel asks before boot_mem_release. Pages between the image's end
+and a module that does not start there are in [KERNEL_LMA, the bump)
+when the bump starts past the module, and are neither allocated nor
+freed. Taken as given: the order of the calls (start_kernel's), that
+the image's end passed to boot_bump_init is page-aligned and at or
+above KERNEL_LMA, no wrap of the map's sums, and that
+boot_frame_release is frame_free of the page's frame (boot_map.c and
+boot_alloc_prims.h, trusted: arch/x86_64/INVARIANTS.md).
 
 Slab (slab_alloc/slab.lean, emitted as slab.c; slab_thm.lean has the
 theorems, of the program with the adaptive lock's real bodies for

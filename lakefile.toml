@@ -31,6 +31,7 @@ defaultTargets = [
   "callout_gen",
   "frame_gen",
   "share_gen",
+  "boot_alloc_gen",
   "slab_gen",
   "kva_gen",
   "space_gen",
@@ -195,6 +196,9 @@ roots = [
   "memory_management.page_alloc.frame_tso",
   "memory_management.page_alloc.share",
   "memory_management.page_alloc.share_gen",
+  "memory_management.boot_alloc",
+  "memory_management.boot_alloc_inv",
+  "memory_management.boot_alloc_gen",
   "memory_management.slab_alloc.slab",
   "memory_management.slab_alloc.slab_gen",
   "memory_management.slab_alloc.slab_inv",
@@ -213,6 +217,11 @@ root = "memory_management.page_alloc.frame_gen"
 name = "share_gen"
 srcDir = "."
 root = "memory_management.page_alloc.share_gen"
+
+[[lean_exe]]
+name = "boot_alloc_gen"
+srcDir = "."
+root = "memory_management.boot_alloc_gen"
 
 [[lean_exe]]
 name = "slab_gen"

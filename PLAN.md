@@ -687,7 +687,13 @@ and thread_free, a record handed out once and not cached while out,
 the count the list, the section bounded, a unit made only for a
 caller that may block, under SC and x86-TSO; thread_alloc_unit.c
 keeps what is trusted; the row's proofs are in, and what they leave
-is the backlog's). HACKING.md,
+is the backlog's; and, the coordinator adding it to the row, in for
+the boot allocator, 2026-11-12: boot_alloc.lean -> boot_alloc.c, the
+regions, the bump and the hand-over to the frame allocator, proved
+for any map: the regions apart, no page freed twice, none of the
+image, the module or a boot allocation, every other usable page
+once; boot_map.c keeps the reading of the multiboot structures).
+HACKING.md,
 "Working in parallel", has what the first two waves taught.
 Assignments made since by the coordinating session, under the
 owner's instruction of 2026-11-11 to favour certainty of timely
@@ -3061,6 +3067,8 @@ needs them.
       2026-11-11 (scheduler/loop_irq.lean, row B2: "Proof backlog").
   8   Memory. Boot bump allocator over the multiboot map; page frame
       allocator (proof: one owner per frame, freed once); slab.
+      (2026-11-12: the regions, the bump and the hand-over are emitted
+      from boot_alloc.lean and proved; boot_map.c reads the map.)
       DONE 2026-10-31: memory_management/boot_alloc.c reads the map,
       carves the frame table and frees every other usable page below
       the boot mapping; page_alloc/frame.lean is the frame allocator,
@@ -4177,7 +4185,33 @@ by any theorem. Under x86-TSO too (thread_alloc_tso.lean, the
 footprint form again: the link's store by a holder outside the lock
 is drained by the ticket's fetch-and-add, and a record that comes
 into a hand outside the lock was not made before, `view_step`, so no
-section has a store pending to it). Owed: the three trusted wakers'
+section has a store pending to it). Of a run as of a state:
+`hand_kept` and `hand_new` (above, "In flight"). The boot allocator
+is in beside them (2026-11-12, the coordinator's addition to row K1:
+memory_management/boot_alloc.lean -> boot_alloc.c, with
+boot_alloc_inv.lean; one CPU, an assertion at each pc, HACKING.md
+recipe 15's last paragraph). Proved for any module range and any
+map entries: `regions_ok`, `bump_inside`, `bump_grant`, `late_empty`,
+`freed_once`, `freed_usable`, `release_complete`
+(memory_management/INVARIANTS.md, "Boot population").
+memory_management/boot_alloc_sim.py checked the invariant on
+executions first, and three mutants (the overlap test dropped, the
+release's test of the bump dropped, the bump left open) fail it.
+What the proof found in the trusted C. It recorded whatever the map
+said: two overlapping type-1 entries would have put frames on the
+free list twice, unseen by frame_free, the frame being marked owned
+by boot before each free; the emitted put refuses the overlap and
+the kernel stops. Its release had a clause that was never true
+(`p >= module_end && ... && p < module_end`), so the pages between
+the image's end and a module that does not start there are skipped
+with the image: neither allocated nor freed, a loss of memory and
+not of safety; the emitted release says what the C did, and whether
+to free those pages is a change for whoever owns the boot path.
+Trusted still: boot_map.c (the multiboot structures, the storage,
+the order of the calls, the zeroing) and boot_alloc_prims.h. Not
+proved: wrap (the map's sums are taken below 2^64), and that
+frame_free's list is empty of these frames before the release, which
+is frame.lean's with the boot's owner mark. Owed: the three trusted wakers'
 creation with the cache; a unit's turnstile and stack against turnstile_step.lean's
 `ownership`;
 the cross-call
