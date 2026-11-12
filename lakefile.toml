@@ -315,6 +315,7 @@ roots = [
   "vm.space_prot",
   "vm.space_sim",
   "vm.space_tso",
+  "vm.space_walk_tso",
   "vm.tlb",
 ]
 

@@ -624,7 +624,7 @@ message): row C2, a bound on the whole cross-call, is B2's session's
 agents, by model/Pace.lean), while its own remaining pieces wait for
 the run queue's second family; M1's session has, while its steps 3
 and 4 wait for the same, board row M3 (the page walker as an x86-TSO
-participant: vm/kva_walk_tso, in; vm/space's after V1's edits), the
+participant: vm/kva_walk_tso and vm/space_walk_tso, in), the
 region count's x86-TSO form (vm/kva_region_count_tso, in) and time/
 (the callouts and the tick's bookkeeping emitted; tick.c calls
 sched_tick and does not take its body); B1b's session has, with
@@ -3607,8 +3607,15 @@ unmap_clean_c of that trace. It rests on three new lines about the
 walker in arch/x86_64/INVARIANTS.md, "Page walks and the store
 buffer", NOT YET CHECKED by the owner (a walk does not read another
 CPU's buffer; nor its own; its accessed and dirty updates cannot
-resurrect a cleared entry). Owed: the same for vm/space_tso.lean,
-after row V1's edits to vm/space.lean land; and 7e's bounds
+resurrect a cleared entry). The same for the space program is in
+(2026-11-12, vm/space_walk_tso.lean: `unmap_clean_walk`,
+`destroy_clean_walk`, `narrow_clean_walk`; the lag theorem applies
+because the one unprotected word loaded with stores pending is the
+CPU's own `current`; the static windows hold the destroy's pc 248,
+which no run reaches with a store pending, `run_dyn`; the switch's
+`cr3` is a ghost word stored plainly, so the machine of this trace
+changes space when that store drains, which allows more than the
+processor's serializing MOV does). Owed: 7e's bounds
 under x86-TSO (the section bound's trace form is in, item 7e's
 `tenure_bounded`, of SC steps). That is not a transfer of the state
 theorem: an instruction of the machine is an SC step made later, at

@@ -297,9 +297,14 @@ are in no TLB and in no table of memory. It relies on three lines
 about the walker in arch/x86_64/INVARIANTS.md ("Page walks and the
 store buffer"), new and not yet checked: a walk reads memory, not
 another CPU's buffer, nor its own, and writes nothing but accessed
-and dirty bits of an entry it found present. Owed: the same for a
-space's user half (space_tso.lean), and the mapping CPU's own walk
-if the second line is false.
+and dirty bits of an entry it found present. The same holds for a
+space's user half (space_walk_tso.lean, 2026-11-12:
+`unmap_clean_walk`, `destroy_clean_walk`, `narrow_clean_walk`, each
+vm/space_sim.lean's theorem along a trace in which the hardware
+fills from memory with the buffers as they are; the switch's `cr3`
+is a plain store of a ghost word there, so the trace's machine
+changes space when it drains). Owed: the mapping CPU's own walk if
+the second line is false.
 
 Kernel stacks (kstack.c, trusted). A kernel stack is KSTACK_PAGES
 frames mapped at consecutive pages of a run of KSTACK_PAGES + 1 pages

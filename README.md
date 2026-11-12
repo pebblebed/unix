@@ -815,6 +815,9 @@ Map of the source tree:
                          state (model/Switch.lean); the frames a run
                          returns in no TLB and no table of memory
                          itself
+      space_walk_tso.lean the same for the space program: its three
+                         clean theorems with the walker reading
+                         memory
       kva.c              generated; kva.h, kva_prims.h (the entry
                          encodings, trusted), kva_table.c (the lock and
                          the in-flight record)

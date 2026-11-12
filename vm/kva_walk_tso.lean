@@ -74,7 +74,8 @@ buffer", each marked as checked or not:
 
 ## What it does not cover
 
-* The address-space program (vm/space.lean), owed in the same form.
+* The address-space program (vm/space.lean): vm/space_walk_tso.lean
+  has it in the same form.
 * The map's own CPU, as above.
 * What vm/kva_tso.lean lists: one lock, the frame allocator's use of
   `next`, the compiler.
