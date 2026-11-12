@@ -31,7 +31,9 @@
  *             in the kernel half, and on a frame of zeros.
  *   nt        the nested-task flag set by popfq before a system call
  *             that ends in a handler: an interrupt return made with
- *             NT set faults in ring 0 unless the entry cleared it.
+ *             NT set faults in ring 0 unless the entry cleared it;
+ *             and NT after rt_sigreturn, the handler's (Linux keeps
+ *             it from the calling frame, not the context).
  *
  * One "t: " line per fact both kernels agree on. It ends by sleeping,
  * so neither kernel has an init exit to react to. */
@@ -169,8 +171,12 @@ static void child(int c)
                                                        entry and return on top of it */
         __asm__ volatile ("pushfq\n\torq $0x4000, (%rsp)\n\tpopfq");
     syscall(SYS_kill, getpid(), SIGUSR1);
-    if (c == C_NT)
-        __asm__ volatile ("pushfq\n\tandq $~0x4000, (%rsp)\n\tpopfq");
+    if (c == C_NT) {
+        unsigned long fl;
+        __asm__ volatile ("pushfq\n\tmov (%%rsp), %0\n\tandq $~0x4000, (%%rsp)\n\tpopfq" : "=r"(fl));
+        printf("t: %s nt %d\n", names[c], (fl & 0x4000ul) != 0);
+        fflush(stdout);
+    }
     if (c == C_MASK_ALL) {
         unsigned long m = 0;
         syscall(SYS_rt_sigprocmask, SIG_BLOCK, 0, &m, 8);

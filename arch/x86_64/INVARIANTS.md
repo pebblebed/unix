@@ -1607,17 +1607,18 @@ establishes is taken as an axiom by everything that runs after it.
     the privilege bits aside, is not USER_SS; otherwise the frame's
     rip is the image's and below USER_TOP, its selectors are
     USER_CS and USER_SS, and its RFLAGS have IF and the reserved
-    bit 1 set, IOPL 0, NT, VM, VIF, VIP and everything from bit 22
+    bit 1 set, IOPL 0, VM, VIF, VIP and everything from bit 22
     up clear, of the image's the ten flags of Linux's FIX_EFLAGS
-    (the arithmetic flags, TF, DF, RF, AC) and ID as the calling
-    frame has it. The refusals and the flags are the reference
+    (the arithmetic flags, TF, DF, RF, AC) and ID and NT as the
+    calling frame has them. The refusals and the flags are the reference
     kernel's, on whose return a selector that is no user segment and
     an address that is not canonical fault: user/t_sigret.c hands
     twenty-one hostile contexts and frames to both kernels and they
     agree on each (the trusted text this replaced forced the
-    selectors, took ID from the image and dropped RF); NT, which
-    Linux leaves as the handler had it, is cleared here
-    (syscall/ABI.md, rt_sigreturn).
+    selectors, took ID from the image and dropped RF); NT is the
+    handler's, as Linux leaves it (t_sigret's nt), the interrupt
+    return that carries it being made with the kernel's NT clear
+    (IA32_FMASK, syscall_entry's line).
     proc/sigmask_sim.py compares the arithmetic with the bitwise
     operators. rsp is the image's, any value: the processor checks
     a stack pointer when ring 3 uses it, not at the return

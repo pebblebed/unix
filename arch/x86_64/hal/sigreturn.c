@@ -51,6 +51,7 @@ bool signal_frame_restore(struct trap_frame *f, const uint8_t *uc, uint64_t *mas
         fl = fl + (raw) % (2 * RFLAGS_RF) - (raw) % (RFLAGS_RF);
         fl = fl + (raw) % (2 * RFLAGS_AC) - (raw) % (RFLAGS_AC);
         fl = fl + (cur) % (2 * RFLAGS_ID) - (cur) % (RFLAGS_ID);
+        fl = fl + (cur) % (2 * RFLAGS_NT) - (cur) % (RFLAGS_NT);
         cs = USER_CS;
         ss = USER_SS;
         sigctx_regs(f, uc);

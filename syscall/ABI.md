@@ -178,15 +178,11 @@ bodies):
                        the mask and the floating-point image as the
                        ucontext says; of its flags the arithmetic
                        ones, TF, DF, RF and AC (Linux's FIX_EFLAGS),
-                       ID staying the handler's; a frame that cannot
-                       be read, whose rip is not a user address, or
-                       whose cs (or, with UC_STRICT_RESTORE_SS, ss)
-                       is not the user selector, is SIGSEGV. A
-                       difference: the nested-task flag is clear
-                       after the return, where Linux leaves it as
-                       the handler had it; the restored flags are
-                       then a function of the context and of ID
-                       alone, and no program reads NT
+                       ID and NT staying the handler's; a frame that
+                       cannot be read, whose rip is not a user
+                       address, or whose cs (or, with
+                       UC_STRICT_RESTORE_SS, ss) is not the user
+                       selector, is SIGSEGV
     rt_sigprocmask 14  per thread; a blocked fatal signal waits for a
                        thread that does not block it; SIGKILL and
                        SIGSTOP cannot be blocked; sigsetsize 8

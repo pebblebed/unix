@@ -30,8 +30,8 @@
 struct trap_frame;
 
 /* The flags rt_sigreturn takes from the context, Linux's FIX_EFLAGS:
- * the arithmetic flags, TF, DF, RF and AC. ID stays as the handler
- * had it, IF set, IOPL 0, and the rest clear. */
+ * the arithmetic flags, TF, DF, RF and AC. ID and NT stay as the
+ * handler had them, IF set, IOPL 0, and the rest clear. */
 #define RFLAGS_CF UINT64_C(0x1)
 #define RFLAGS_PF UINT64_C(0x4)
 #define RFLAGS_AF UINT64_C(0x10)
@@ -43,6 +43,7 @@ struct trap_frame;
 #define RFLAGS_RF UINT64_C(0x10000)
 #define RFLAGS_AC UINT64_C(0x40000)
 #define RFLAGS_ID UINT64_C(0x200000)
+#define RFLAGS_NT UINT64_C(0x4000)
 
 /* uc_flags: the context's ss is to be restored as it is, and a
  * context whose ss is no user segment refused (Linux's name). */
@@ -52,7 +53,7 @@ _Static_assert((RFLAGS_CF | RFLAGS_PF | RFLAGS_AF | RFLAGS_ZF | RFLAGS_SF | RFLA
                 RFLAGS_OF | RFLAGS_RF | RFLAGS_AC) == UINT64_C(0x50dd5), "FIX_EFLAGS");
 _Static_assert(RFLAGS_CF == 1 && RFLAGS_PF == 4 && RFLAGS_AF == 16 && RFLAGS_ZF == 64 && RFLAGS_SF == 128 &&
                RFLAGS_TF == 256 && RFLAGS_DF == 1024 && RFLAGS_OF == 2048 && RFLAGS_RF == 65536 &&
-               RFLAGS_AC == 262144 && RFLAGS_ID == 2097152, "sigreturn.lean's flags");
+               RFLAGS_AC == 262144 && RFLAGS_ID == 2097152 && RFLAGS_NT == 16384, "sigreturn.lean's flags");
 _Static_assert(UC_STRICT_RESTORE_SS == 4, "sigreturn.lean's UC_STRICT_RESTORE_SS");
 _Static_assert(RFLAGS_USER == 514, "sigreturn.lean's RFLAGS_USER");
 _Static_assert(USER_CS == 35 && USER_SS == 27, "sigreturn.lean's selectors");

@@ -7,7 +7,7 @@
 # trusted code had:
 #
 #   sigmask_clean(set)        set & ~(SIGBIT(SIGKILL) | SIGBIT(SIGSTOP))
-#   signal_frame_restore's    (raw & FIX_EFLAGS) | (cur & ID) | RFLAGS_USER
+#   signal_frame_restore's    (raw & FIX_EFLAGS) | (cur & (ID | NT)) | RFLAGS_USER
 #   flags                     (FIX_EFLAGS 0x50dd5, Linux's)
 #   and its selector's index  sel & ~3
 #
@@ -21,6 +21,7 @@ M64 = (1 << 64) - 1
 KILL, STOP = 1 << 8, 1 << 18
 FLAGS = (0x1, 0x4, 0x10, 0x40, 0x80, 0x100, 0x400, 0x800, 0x10000, 0x40000)
 ID = 0x200000
+NT = 0x4000
 RFLAGS_USER = 0x202
 
 def clean(s):
@@ -39,6 +40,7 @@ def flags(raw, cur):
         fl += d
         assert fl <= M64
     fl += cur % (2 * ID) - cur % ID
+    fl += cur % (2 * NT) - cur % NT
     return fl
 
 def index(sel):
@@ -63,14 +65,14 @@ def main():
         if clean(w) != w & ~(KILL | STOP) & M64:
             print('FAIL clean(%#x) = %#x' % (w, clean(w))); sys.exit(1)
         cur = rng.getrandbits(64) if n % 3 else M64 ^ w
-        if flags(w, cur) != (w & 0x50dd5) | (cur & ID) | RFLAGS_USER:
+        if flags(w, cur) != (w & 0x50dd5) | (cur & (ID | NT)) | RFLAGS_USER:
             print('FAIL flags(%#x, %#x) = %#x' % (w, cur, flags(w, cur))); sys.exit(1)
         if index(w & 0xffff) != (w & 0xffff) & ~3:
             print('FAIL index(%#x)' % (w & 0xffff)); sys.exit(1)
         n += 1
     assert sum(FLAGS) == 0x50dd5
     print('%d words: sigmask_clean is & ~UNBLOCKABLE, the restored flags are '
-          '(raw & 0x50dd5) | (cur & ID) | 0x202, a selector\'s index is & ~3' % n)
+          '(raw & 0x50dd5) | (cur & (ID | NT)) | 0x202, a selector\'s index is & ~3' % n)
     print('ok')
 
 main()
