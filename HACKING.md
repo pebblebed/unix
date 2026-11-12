@@ -186,8 +186,9 @@ What builds what
                                 ldisc_input and ldisc_take, and the
                                 proof-only ldisc_lock, ldisc_real and
                                 ldisc_tso, and ldisc_ready and
-                                ldisc_wait, no lost wakeup, the two
-                                ends named in its lake build line),
+                                ldisc_wait, no lost wakeup, and
+                                ldisc_sig, the ends named in its
+                                lake build line),
                                 emits+checks ldisc.c; tty.c is trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot

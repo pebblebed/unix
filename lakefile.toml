@@ -564,6 +564,7 @@ roots = [
   "devices.tty.ldisc_ready",
   "devices.tty.ldisc_real",
   "devices.tty.ldisc_ring",
+  "devices.tty.ldisc_sig",
   "devices.tty.ldisc_take",
   "devices.tty.ldisc_tso",
   "devices.tty.ldisc_wait",

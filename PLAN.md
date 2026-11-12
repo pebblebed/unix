@@ -4553,6 +4553,16 @@ echo and the signal off the interrupt thread too; (c) the turnstile
 tolerates a foreign wake (un-enrol on return). Recommended: (a),
 smallest, and it restores what the lock's proofs assume for every
 client at once; it is the session's that has time/.
+The signals (the brief's step 4), the terminal's half:
+devices/tty/ldisc_sig.lean, on the specification: `sig_iff`,
+`sig_isig`, `sig_which`, `sig_cases`, `sig_state` (which bytes
+report a signal, which signal, and that the byte is not queued, the
+input flushed unless NOFLSH, no reader woken). The sending and the
+job-control checks stay tty.c's lines over proc's interface, which
+proc/INVARIANTS.md states in prose and no module yet as a
+specification; when row P2 has one, the program to prove is
+ldisc_wait.lean's with the group's word read under the lock and the
+call after the release.
 Owed, in order: (4) the interrupt
 side, the serial and keyboard threads as the lock's other takers;
 (5) VTIME's timer as an assumption on the callout stated by name,

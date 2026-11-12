@@ -1019,7 +1019,8 @@ Map of the source tree:
                          possible, and ldisc_wait.lean no lost
                          wakeup: the reader's wait and the wake
                          around the discipline (ldisc_wait_sim.lean
-                         its simulator)
+                         its simulator); ldisc_sig.lean the
+                         keyboard's signals on the specification
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
          tty.c           trusted: the lock around the discipline, the

@@ -213,7 +213,17 @@ nothing: devices/tty/ldisc_ready.lean, `mode_wakes`).
 
 Signals. With ISIG, the interrupt, quit and suspend characters flush
 the input (unless NOFLSH) and send SIGINT, SIGQUIT or SIGTSTP to the
-foreground process group; with none set, nothing is sent. A read by
+foreground process group; with none set, nothing is sent. Proved, of
+what the discipline reports (devices/tty/ldisc_sig.lean, on `Spec`,
+which tty_ldisc_input stores in its caller's result word:
+`section_spec`): a byte reports a signal exactly when, mapped, it is
+one of the three characters, not 0, under ISIG (`sig_iff`,
+`sig_isig`); which signal (`sig_which`, `sig_cases`); and that the
+byte is not queued, the input flushed or with NOFLSH untouched, and
+no reader woken (`sig_state`). Trusted, tty.c's three lines over
+proc's interface: the foreground group read as one word under the
+lock and, the lock released, proc_send_pgrp(pgrp, sig) when neither
+is 0; and of proc, that it delivers to every process of that group. A read by
 a background group of the terminal's session is refused before any
 byte moves: the group is stopped by SIGTTIN and the read restarts
 after SIGCONT, or EIO when the group would not stop; a write with
@@ -227,8 +237,10 @@ display driver's newline is its own.
 Owed: orphaned process groups (a stop signal to one should be
 refused with EIO); tty.c's own functions emitted (that it takes the
 lock, reads the word and waits as the programs proved do is still
-its text, trusted); the signals' sending and the job-control checks
-against proc's interface; VTIME's timer: `vtime_left` is trusted and
+its text, trusted); the signal's sending and the job-control checks
+as theorems against proc's interface, once proc states one (proc/
+INVARIANTS.md has it in prose: proc_send_pgrp, proc_tty_check);
+VTIME's timer: `vtime_left` is trusted and
 the wait's timeout is the callout's (time/callout_thm.lean: `fn_due`,
 not early; `cancel_sync`, none outlives its wait; that a due timer
 fires within a bound is owed in time/).
