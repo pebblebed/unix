@@ -928,7 +928,7 @@ state it reaches projects to one `prog` reaches, and the theorems of
 pipe_safe, pipe_bytes and pipe_wakeup restated of `progC`. Check:
 `lake build files.pipe_c`, no sorry.
 (g4b, LARGER model unless g3 says fd_tso's form fits as it is; after
-g3) files/pipe_tso.lean: the footprint form of model/DRF.lean for the
+g3; taken, 2026-11-12) files/pipe_tso.lean: the footprint form of model/DRF.lean for the
 pipe (a pipe's cells are its lock holder's, its maker's or its
 freer's: pipe_ring.lean's `act`, `foot`, `act_excl` are the
 sequentially consistent statement of it), so the theorems hold on
