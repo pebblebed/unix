@@ -208,7 +208,7 @@ def run(prog, seed, ncpu, steps, stats):
                      rng(pc, (26, 33), (55, 70), (96, 103), (126, 157), (177, 186)))
             if holds:
                 need(G('owner', L('S')) == k + 1, 'holds')
-            if rng(pc, (27, 30), (56, 69), (97, 100), (127, 152), (178, 181)):
+            if rng(pc, (27, 30), (56, 69), (97, 100), (127, 152), (178, 184)):
                 need(L('e') == L('S') * 2 + L('va'), 'e')
             e = L('e')
             # the map and the map from a box
@@ -269,6 +269,8 @@ def run(prog, seed, ncpu, steps, stats):
                 need(G('pte', e) == L('x') and L('x') != 0, 'unX')
             if pc == 181:
                 need(L('f') == L('x'), 'unF')
+            if rng(pc, (182, 184)):
+                need(G('pte', e) == 0, 'unE')
             # a drop: counted, and its reading of `shared`
             for b in (36, 74, 106, 160, 188):
                 if pc == b:

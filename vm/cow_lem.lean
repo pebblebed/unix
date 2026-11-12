@@ -26,7 +26,7 @@ variable {n : Nat} {s : Sys n}
 last use of it, in a section of its space's lock. -/
 def inE (c : Cpu) : Prop :=
   (27 ≤ c.pc ∧ c.pc ≤ 30) ∨ (56 ≤ c.pc ∧ c.pc ≤ 69) ∨ (97 ≤ c.pc ∧ c.pc ≤ 100) ∨ (127 ≤ c.pc ∧ c.pc ≤ 152) ∨
-  (178 ≤ c.pc ∧ c.pc ≤ 181)
+  (178 ≤ c.pc ∧ c.pc ≤ 184)
 
 /-- A range of the entry clauses is inside `inE`. -/
 macro "in_entry" : tactic => `(tactic| (unfold inE; omega))
@@ -138,6 +138,9 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
     have hh : inE c := by in_entry
     simp only [hpte hh, hprm hh]; exact h.unX a0
   unF := h.unF
+  unE := fun a0 => by
+    have hh : inE c := by in_entry
+    simp only [hpte hh, hprm hh]; exact h.unE a0
   dropF := h.dropF
   win := fun a0 => by
     simp only [hsn, hdn, hsf, hdf]; exact h.win a0
@@ -245,6 +248,9 @@ theorem CpuOK.write {g g' : Store} {c : Cpu} (h : CpuOK g c) (x : Nat) (hns : ¬
     have hh : inE c := by in_entry
     simp only [hpte hh, hprm hh]; exact h.unX a0
   unF := h.unF
+  unE := fun a0 => by
+    have hh : inE c := by in_entry
+    simp only [hpte hh, hprm hh]; exact h.unE a0
   dropF := h.dropF
   win := fun a0 => by
     have := h.win a0

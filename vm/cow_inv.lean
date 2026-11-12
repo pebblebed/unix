@@ -87,7 +87,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
           (171 ≤ c.pc ∧ c.pc ≤ 186)) → c.l "self" = c.id + 1
   holds : holdsL c → g "owner" (c.l "S") = c.id + 1
   eE : ((27 ≤ c.pc ∧ c.pc ≤ 30) ∨ (56 ≤ c.pc ∧ c.pc ≤ 69) ∨ (97 ≤ c.pc ∧ c.pc ≤ 100) ∨ (127 ≤ c.pc ∧ c.pc ≤ 152) ∨
-        (178 ≤ c.pc ∧ c.pc ≤ 181)) → c.l "e" = c.l "S" * 2 + c.l "va"
+        (178 ≤ c.pc ∧ c.pc ≤ 184)) → c.l "e" = c.l "S" * 2 + c.l "va"
   -- the two maps: a frame in hand, an entry found empty
   nNe : ((16 ≤ c.pc ∧ c.pc ≤ 30) ∨ c.pc = 35 ∨ (87 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 105 ∨ (146 ≤ c.pc ∧ c.pc ≤ 152)) →
     c.l "n" ≠ 0
@@ -132,6 +132,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   unX0 : c.pc = 179 → c.l "x" = g "pte" (c.l "e")
   unX : (c.pc = 180 ∨ c.pc = 181) → g "pte" (c.l "e") = c.l "x" ∧ c.l "x" ≠ 0
   unF : c.pc = 181 → c.l "f" = c.l "x"
+  unE : (182 ≤ c.pc ∧ c.pc ≤ 184) → g "pte" (c.l "e") = 0
   -- a drop, at each place it is inlined
   dropF : (c.pc = 36 ∨ c.pc = 72 ∨ c.pc = 74 ∨ c.pc = 106 ∨ c.pc = 160 ∨ c.pc = 188 ∨ inWin c.pc ∨
            c.pc = 40 ∨ c.pc = 78 ∨ c.pc = 110 ∨ c.pc = 164 ∨ c.pc = 192 ∨ (182 ≤ c.pc ∧ c.pc ≤ 184)) → c.l "f" ≠ 0

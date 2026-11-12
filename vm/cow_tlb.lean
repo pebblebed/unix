@@ -49,7 +49,10 @@ it:
                   write through a stale entry once the protect has
                   returned;
   `fault_clean`   between the fault's cross-call and the store of the
-                  fresh frame no CPU remembers the entry's mapping.
+                  fresh frame no CPU remembers the entry's mapping;
+  `unmap_clean`   after the unmap's cross-call (pc 184) no CPU
+                  remembers the cleared entry's mapping, so none
+                  reaches the frame the unmap then drops through it.
 
 The cross-call is one step here, as in vm/space.lean (`.prim`, the
 trusted primitive's contract: every member of the space's set has
@@ -1313,6 +1316,23 @@ theorem fault_clean {st : St CPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (h
   have hk := hI.cpu k
   have hE := hk.eE (by omega)
   have hem := hk.empty (by omega)
+  have hkl : holdsL (s.cpu k) := by unfold holdsL; omega
+  have hnd : ¬ detOf s ((s.cpu k).l "e") := fun hd => by
+    have := (hI.det_own hkl (hk.vaR (by omega)) hd (by have := hk.vaR (by omega); omega)).1
+    unfold inDet at this; omega
+  refine free_uncached hV _ ?_ c p
+  rw [hA.status]; simp only [statusOf, hem, ne_eq, not_true_eq_false, and_false, ite_false, hnd]
+
+/-- The unmap, after its cross-call has returned (pc 184): no CPU
+remembers the cleared entry's old mapping at all, so none can reach
+the dropped frame through it. -/
+theorem unmap_clean {st : St CPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 184)
+    (c : Fin n) (p : Path) : ¬ st.tlb c p (.leaf ((s.cpu k).l "e")) := by
+  obtain ⟨hr, hA, hV⟩ := creach_inv h
+  have hI := inv_reach hr
+  have hk := hI.cpu k
+  have hE := hk.eE (by omega)
+  have hem := hk.unE (by omega)
   have hkl : holdsL (s.cpu k) := by unfold holdsL; omega
   have hnd : ¬ detOf s ((s.cpu k).l "e") := fun hd => by
     have := (hI.det_own hkl (hk.vaR (by omega)) hd (by have := hk.vaR (by omega); omega)).1

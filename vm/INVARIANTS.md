@@ -631,7 +631,9 @@ flight (`cached_write`); when the share is about to count its
 reference, after the write-protect and its cross-call, no CPU holds a
 pair for the entry that allows writing (`share_clean`); between the
 fault's cross-call and the store of the fresh frame no CPU remembers
-the entry's mapping (`fault_clean`). Not in that model: a frame's
+the entry's mapping (`fault_clean`); after the unmap's cross-call,
+before it drops the frame, no CPU remembers the cleared entry's
+mapping (`unmap_clean`). Not in that model: a frame's
 bytes. With the lock's real bodies in place
 of its specification the count, the single mapping of a writable
 frame and a mapped frame's life hold under SC (cow_ref.lean,

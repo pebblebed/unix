@@ -47,7 +47,7 @@ def SecB (pc : Nat) : Bool :=
 /-- The pcs at which the CPU has an entry (`inE`). -/
 def inEB (pc : Nat) : Bool :=
   decide ((27 ≤ pc ∧ pc ≤ 30) ∨ (56 ≤ pc ∧ pc ≤ 69) ∨ (97 ≤ pc ∧ pc ≤ 100) ∨ (127 ≤ pc ∧ pc ≤ 152) ∨
-          (178 ≤ pc ∧ pc ≤ 181))
+          (178 ≤ pc ∧ pc ≤ 184))
 
 /-- The words stored plainly. -/
 def protW (x : String) : Bool := x == "pte" || x == "prm"
