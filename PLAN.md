@@ -1268,6 +1268,29 @@ want[self]`. Can start after (1); its reset case waits for (4).
 (model/Switch.lean): the larger model, for the stable set (the
 plain loads of `start`, `sblk`, `reaping`, `reap_next`, `chead`,
 `state` of another thread at 34 and 116).
+(7) The save deferred to the switch, the simulator first: DECIDED
+by the owner (2026-11-12, "go"). The smaller model, by imitation.
+Files: a new arch/x86_64/hal/fpu_defer_sim.py from fpu_lazy_sim.py
+and fpu_loop_sim.py, and a paragraph here. Change modelled: entry
+from user mode no longer saves; the registers stay live across a
+system call; the switch saves the outgoing thread's registers if
+they are live in this CPU; every kernel read of a thread's save
+area forces that save first. The grain lists every such read in
+the tree (the signal frame's build, sigreturn's restore, clone's
+copy, exec's reset, and whatever else a search for the area's
+uses finds), each with its file and line. Check: the simulator's
+runs keep fpu_lazy's invariant (a thread in ring 3 runs on its
+own registers, and no CPU holds another thread's under ring 3)
+and a mutant that drops any one forced save fails. Changes no
+Lean and no C.
+(8) After (7), the larger model's: the third refinement in Lean
+(a new hal/fpu_defer.lean beside fpu_lazy.lean, on the same two
+words), the hook in the scheduler's switch composed as
+fpu_loop.lean composes today's, hal/fpu.c regenerated, and the
+forced saves at (7)'s sites. It edits the loop's program, so it
+takes its turn with whoever holds scheduler/whole2.lean. Check:
+the gate, and a differential case that reads the registers back
+across a signal and a fork.
 The stand-in to say wherever these are cited: `enr` stands for the
 queues a waker pops, and the stub's wake of handoff threads
 (thread_wakers.lean's `M`) is outside it);
@@ -5061,7 +5084,8 @@ needs them.
       loop). Owed
       on it: those two, over the second family with
       thread_life's program; the harness, which is still read;
-      the save deferred to the switch, OPEN for the owner (it saves
+      the save deferred to the switch, DECIDED by the owner
+      (2026-11-12: go; grains (7) and (8) of S4's list) (it saves
       the FXSAVE64 too, needs a hook in the switch and a sync before
       each read of an area in the kernel, and is a third refinement
       on the same two words; CR0.TS is not proposed: it leaves
