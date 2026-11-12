@@ -13,7 +13,11 @@ since a holder's presence keeps every waiter's ticket off the owner
 word) and a chain served (`Chains.serve`); the assembly of a step
 from its parts (`Inv.mk'`), the pinned owners across a step that
 writes no owner word (`ownerPinned.keep`) and another CPU's clauses
-across a write that is not its business (`CpuOK.frame`). Owed:
+across a write that is not its business (`CpuOK.frame`); a step
+that writes no memory (`Inv.local`) and the branch that enters a
+chain (`Inv.enter`), with the closers the per-instruction proof
+uses. That proof stands at 147 of 187 instructions, every one that
+writes no memory, and is not in this file until it is whole. Owed:
 `inv_step` (187
 instructions, each one of these four for the chain locks, plus the
 per-CPU clauses and the pinned owner) and, from it, LockOrder,
@@ -422,5 +426,129 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   xAbove := h.xAbove
   l2Above := h.l2Above
   l2Pos := h.l2Pos
+
+/-- A step that writes no memory. -/
+theorem Inv.local (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s.cpu k).id)
+    (hcpu : CpuOK s.g c')
+    (hH : ∀ b, Holds c' b → Holds (s.cpu k) b)
+    (hW : waiting c' → waiting (s.cpu k) ∧ c'.l "ch" = (s.cpu k).l "ch" ∧
+      c'.l "tk" = (s.cpu k).l "tk")
+    (hF : freshSv c' → c'.l "sv" ≤ s.g "lk_owner" (c'.l "ch"))
+    (hP : pinning c' → c'.l "o" ≠ 0 →
+      (pinning (s.cpu k) ∧ c'.l "x" = (s.cpu k).l "x" ∧ c'.l "o" = (s.cpu k).l "o") ∨
+      s.g "owner" (c'.l "x") = c'.l "o")
+    (hC : clearing (s.cpu k) → clearing c' ∧ c'.l "l" = (s.cpu k).l "l") :
+    Inv { g := s.g, cpu := upd s.cpu k c', ctx := s.ctx } :=
+  h.mk' k c' s.g hid hcpu (fun c _ => h.cpu c)
+    (h.chains.keep k c' s.g (fun _ => ⟨rfl, rfl⟩) hH hW hF)
+    (h.pinned.keep k c' s.g (fun _ => rfl) hP hC) h.onDead h.ownerRange
+
+set_option hygiene false in
+macro "cpu_close " hp:ident : tactic => `(tactic| (
+  constructor
+  all_goals (first
+      | (simp [upd_apply, pushing, blocking, $hp:ident]; done)
+      | (simp [upd_apply, pushing, blocking, $hp:ident] <;> omega)
+      | (have hf := hk.self; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.lChosen; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.lRange; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.lAbove; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.topOwned; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.topPos; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.won; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.pushed; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.gave; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.relL; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.ownsBelow; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.stackOK; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.nbOK; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.asleepAbove; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.chOuter; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.chHop; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.xAbove; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.l2Above; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.l2Pos; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | skip)))
+
+set_option hygiene false in
+macro "lc_fin " hp:ident : tactic => `(tactic| (
+  refine h.local k _ rfl ?_ ?_ ?_ ?_ ?_ ?_
+  rotate_left 1
+  · simp [Holds, outer, rel, hopNew, hopOld, $hp:ident, upd_apply]
+  · simp [waiting, $hp:ident, upd_apply]
+  · first
+    | (simp [freshSv, $hp:ident, upd_apply]; done)
+    | (intro _; have hs := h.chains.sv k (by simp [freshSv, $hp:ident]); simpa [upd_apply] using hs)
+    | (intro _; simp [upd_apply])
+  · simp [pinning, $hp:ident, upd_apply]
+  · simp [clearing, $hp:ident, upd_apply]
+  cpu_close $hp))
+
+set_option hygiene false in
+macro "lc_k " hp:ident : tactic => `(tactic| (
+  have hk := h.cpu k
+  step_simp $hp prog_eq
+  lc_fin $hp))
+
+set_option hygiene false in
+macro "lb_k " hp:ident : tactic => `(tactic| (
+  have hk := h.cpu k
+  step_simp $hp prog_eq
+  split <;> rename_i hc))
+
+
+theorem pinning_holds {c : Cpu} (h : pinning c) : Holds c (c.l "x") := by
+  by_cases e : c.l "x" = c.l "l"
+  · exact Or.inl ⟨Or.inl (by unfold pinning at h; unfold outer; omega), e⟩
+  · exact Or.inr (Or.inr ⟨⟨by unfold pinning at h; omega, e⟩, rfl⟩)
+
+/-- A chain entered, whole: the invariant after the branch that finds
+the ticket served. -/
+theorem Inv.enter (h : Inv s) (k : Fin n) (c' : Cpu) (hid : c'.id = (s.cpu k).id)
+    (hcpu : CpuOK s.g c')
+    (hw : waiting (s.cpu k)) (hf : freshSv (s.cpu k))
+    (hsv : (s.cpu k).l "sv" = (s.cpu k).l "tk")
+    (hnw : ¬ waiting c') (hnf : ¬ freshSv c')
+    (hH : ∀ x, Holds c' x → Holds (s.cpu k) x ∨ x = (s.cpu k).l "ch")
+    (hnp : ¬ pinning c') (hnk : ¬ pinning (s.cpu k))
+    (hCl : clearing (s.cpu k) → (s.cpu k).l "l" = (s.cpu k).l "ch") :
+    Inv { g := s.g, cpu := upd s.cpu k c', ctx := s.ctx } := by
+  have hsvk := h.chains.sv k hf
+  have htkk := h.chains.tk k hw
+  have hown : (s.cpu k).l "tk" = s.g "lk_owner" ((s.cpu k).l "ch") := by omega
+  have hfree : ∀ c, ¬ Holds (s.cpu c) ((s.cpu k).l "ch") := fun c hc =>
+    h.chains.tkNot c k _ hc hw rfl hown
+  refine h.mk' k c' s.g hid hcpu (fun c _ => h.cpu c)
+    (h.chains.enter k c' hw hf hsv hnw hnf hH) ?_ h.onDead h.ownerRange
+  intro c hp ho
+  replace hp : pinning (upd s.cpu k c' c) := hp
+  replace ho : (upd s.cpu k c' c).l "o" ≠ 0 := ho
+  show s.g "owner" ((upd s.cpu k c' c).l "x") = (upd s.cpu k c' c).l "o" ∨
+    ∃ c2 : Fin n, c2.val + 1 = (upd s.cpu k c' c).l "o" ∧ clearing (upd s.cpu k c' c2) ∧
+      (upd s.cpu k c' c2).l "l" = (upd s.cpu k c' c).l "x"
+  by_cases e : c = k
+  · subst e; rw [upd_same] at hp; exact absurd hp hnp
+  · rw [upd_ne _ _ _ _ e] at hp ho ⊢
+    rcases h.pinned c hp ho with a | ⟨c2, e1, e2, e3⟩
+    · exact Or.inl a
+    · have hck : c2 ≠ k := fun ek => by
+        subst ek
+        have := pinning_holds hp
+        rw [← e3, hCl e2] at this
+        exact hfree c this
+      exact Or.inr ⟨c2, e1, by rw [upd_ne _ _ _ _ hck]; exact ⟨e2, e3⟩⟩
+
+set_option hygiene false in
+/-- The branch that finds the ticket served. -/
+macro "enter_k " hp:ident : tactic => `(tactic| (
+  have hsv : (s.cpu k).l "sv" = (s.cpu k).l "tk" := by simpa using hc
+  refine h.enter k _ rfl ?_ (by simp [waiting, $hp:ident]) (by simp [freshSv, $hp:ident]) hsv
+    (by simp [waiting]) (by simp [freshSv]) ?_ (by simp [pinning]) (by simp [pinning, $hp:ident])
+    (by first | (simp [clearing, $hp:ident]; done) | (intro _; exact (hk.chOuter (by omega)).symm))
+  rotate_left 1
+  · have h1 := hk.chOuter; have h2 := hk.chHop
+    simp [Holds, outer, rel, hopNew, hopOld, $hp:ident, upd_apply] at h1 h2 ⊢
+    try omega
+  cpu_close $hp))
 
 end Concurrency.LendWalk
