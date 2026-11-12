@@ -5976,7 +5976,7 @@ the condition as a `have` first). Then count the trusted lines left
 in proc/ (`wc -l` of proc.c, sys.c, signal*.c, exec.c less the
 generated files) and put the number in proc/INVARIANTS.md's opening
 paragraph. No Lean changes. Check: `make -C proc check`.
-(p2, smaller model, by imitation; alone) Thread ids in range, so a
+(p2, smaller model, by imitation; alone; taken, 2026-11-12) Thread ids in range, so a
 section's run is bounded again. proc/proc_tree_inv.lean: `ThandOK`
 gains `rng : ∀ m, g "trun" m ≠ 0 → m ≤ NTHR` (move `NTHR`'s use, it
 is proc_tree.lean's); every construction of `ThandOK` gains the
