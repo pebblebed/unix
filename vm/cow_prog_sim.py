@@ -180,6 +180,101 @@ def run(prog, seed, ncpu, steps, stats):
                 if G('prm', e) == 1 and G('shared', f) != G('dropped', f):
                     raise Fail("writable_single: step %d entry %d frame %d" % (t, e, f))
 
+    def rng(pc, *ranges):
+        return any(lo <= pc <= hi for lo, hi in ranges)
+
+    def clauses(t):
+        """The per-CPU clauses of the invariant, by pc, as the Lean module is to state them."""
+        sh = lambda f: G('shared', f)
+        dr = lambda f: G('dropped', f)
+        latest = {}
+        for k, c in enumerate(cpus):
+            pc = c['pc']
+            L = lambda x: c['l'].get(x, 0)
+            def need(cond, name):
+                if not cond:
+                    raise Fail("clause %s fails at pc %d (step %d)" % (name, pc, t))
+            if pc >= 4:
+                need(1 <= L('S') <= 2, 'sR')
+            if pc >= 7:
+                need(L('va') < 2, 'vaR')
+            holds = ((pc in (22, 51, 92, 122, 173) and L('old') == 0) or pc in (23, 52, 93, 123, 174) or
+                     rng(pc, (26, 33), (55, 70), (96, 103), (126, 157), (177, 186)))
+            if holds:
+                need(G('owner', L('S')) == k + 1, 'holds')
+            if rng(pc, (27, 30), (56, 69), (97, 100), (127, 152), (178, 181)):
+                need(L('e') == L('S') * 2 + L('va'), 'e')
+            e = L('e')
+            # the map and the map from a box
+            if rng(pc, (16, 30), (87, 100)) or pc in (146, 147):
+                need(L('n') != 0, 'nNe')
+            if pc in (29, 30, 99, 100):
+                need(G('pte', e) == 0, 'empty')
+            if rng(pc, (17, 30)):
+                need(L('prot') < 2, 'mapProt')
+            if rng(pc, (85, 100)):
+                need(L('k') < 2, 'kR')
+            # a frame fresh from the allocator: its words are equal until it is mapped
+            if (pc in (11, 141) and L('al') == 0 and L('n')) or pc == 12 or (rng(pc, (14, 30)) and L('n')) or \
+               pc == 142 or (rng(pc, (144, 152)) and L('n')):
+                need(sh(L('n')) == dr(L('n')), 'nFresh')
+            # the share
+            if rng(pc, (61, 69)):
+                need(G('pte', e) == L('f') and L('f') != 0, 'shF')
+            if pc == 62 or pc == 69:
+                need(G('prm', e) == L('prot'), 'shProt')
+            if pc == 63:
+                need(G('prm', e) == 1, 'shW')
+            if rng(pc, (66, 68)):
+                need(G('prm', e) == 8 and L('prot') == 8, 'shCow')
+            if rng(pc, (69, 72)) and L('f') != 0:
+                need(L('prot') in (0, 8), 'shCode')
+            # the fault
+            if rng(pc, (117, 152)):
+                need(L('g') == 0, 'g0')
+            if rng(pc, (129, 146)):
+                need(G('pte', e) == L('x') and L('x') != 0, 'cwX')
+            if rng(pc, (131, 136), (138, 146)):
+                need(G('prm', e) == 8, 'cwCow')
+            if rng(pc, (132, 153)):
+                need(L('f') == L('x') and L('f') != 0, 'cwF')
+            if pc == 133:
+                need(L('d') <= dr(L('f')), 'so1')
+            if pc == 134 and L('s') == L('d'):
+                need(sh(L('f')) == L('d') and dr(L('f')) == L('d'), 'so2')
+            if pc in (135, 136):
+                need(sh(L('f')) == dr(L('f')), 'so3')
+            if rng(pc, (148, 152)):
+                need(G('pte', e) == 0, 'cwEmpty')
+            if pc == 152:
+                need(L('word') == L('n') and G('prm', e) == 1, 'cwWord')
+            # the unmap
+            if pc in (180, 181):
+                need(G('pte', e) == L('x') and L('x') != 0, 'unX')
+            if pc == 181:
+                need(L('f') == L('x'), 'unF')
+            # a drop: counted, and its reading of `shared`
+            for b in (36, 74, 106, 160, 188):
+                if pc == b:
+                    need(L('f') != 0, 'dropF')
+                if pc in (b + 1, b + 2):
+                    need(L('f') != 0 and L('d') + 1 <= dr(L('f')), 'win')
+                if pc == b + 2 and L('s') == L('d'):
+                    need(sh(L('f')) == L('d') and dr(L('f')) == L('d') + 1, 'last')
+                if pc == b + 3:
+                    need(sh(L('f')) == L('d') and dr(L('f')) == L('d') + 1, 'rest')
+                if pc == b + 4:
+                    need(L('f') != 0 and sh(L('f')) == dr(L('f')), 'fr')
+                if pc in (b + 1, b + 2, b + 3) and L('d') + 1 == dr(L('f')):
+                    if L('f') in latest:
+                        raise Fail("clause recent fails: two latest droppers of frame %d" % L('f'))
+                    latest[L('f')] = k
+        for (w, i), v in g.items():
+            if w == 'prm' and v not in (0, 1, 8):
+                raise Fail("clause prmC fails: entry %d has code %d" % (i, v))
+            if w == 'pte' and v and not 2 <= i < 6:
+                raise Fail("clause entB fails: entry %d" % i)
+
     for t in range(steps):
         k = R.randrange(ncpu)
         c = cpus[k]
@@ -264,6 +359,7 @@ def run(prog, seed, ncpu, steps, stats):
         c['pc'] = nxt
         try:
             check(t)
+            clauses(t)
         except Fail as e:
             raise Fail("%s (cpu %d after pc %d)" % (e, k, pc))
 
