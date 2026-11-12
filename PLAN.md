@@ -2461,7 +2461,7 @@ the stores do and nothing else; T.7 calls 67, 74, 75 and 92 with no
 hypothesis. The docstrings of turnstile2.lean and turnstile2_inv.lean
 point at concurrency/lend_walk2.lean (0cce3ec). The family builds with
 no sorry and no warning.
-T.6, the move's writes: 106 or 108, 110 or 112 (an unlink anywhere in
+T.6 (taken, 2026-11-12), the move's writes: 106 or 108, 110 or 112 (an unlink anywhere in
 a list, by `Gap`), 113, 115, 117 or 119, 120, 121 (the append at the
 new level, as T.4). Imitate: scheduler/runqueue2_inv.lean's requeue.
 T.7, the step theorem. Files: turnstile2_thm.lean. Statement:
