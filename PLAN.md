@@ -2250,10 +2250,10 @@ scheduler/whole2.lean's `old2new`), the new instruction a local step
 by `t_local`. The check: the family builds with no sorry and the
 simulator passes; B1's session says its walk composes. Do this before
 T.3 to T.6, which would otherwise be proved at pcs that move.
-T.2b (done, 2026-11-12, 6cd9621 and 2f87bbb). 6cd9621: the
+T.2b (done, 2026-11-12, 6cd9621 and bb396fe). 6cd9621: the
 simulator with the new program, every clause at its new pc, 40 runs
 hold (moving `enrolling`'s bound off the new pc fails at once, so the
-pc is reached). 2f87bbb: in turnstile_block the call
+pc is reached). bb396fe: in turnstile_block the call
 `lend_return(l, self)` after the exchange on `on`, a primitive here
 (lending's words are not modelled; lend_walk2.lean has the body), now
 pc 18; nothing else in the program changed. The table is
