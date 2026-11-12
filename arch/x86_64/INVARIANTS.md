@@ -753,6 +753,21 @@ establishes is taken as an axiom by everything that runs after it.
     a kick's caller hands sleepq_kick a record (records are never
     returned to the slab), and the kick wakes only what it finds on a
     list.
+  proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
+    Trusted, of what the emitted exec_load.c calls: exec_image_size
+    is the file's length; exec_read_ehdr, exec_read_phdrs and
+    exec_image_read read exactly the bytes they are asked for, at the
+    offset given, into the buffer or the frame given, or report
+    failure, and touch nothing else (the file's `read`, files/
+    INVARIANTS.md); the elf_eh_ and elf_ph_ getters return the fields
+    as read, _w and _x a flag bit as 0 or 1; elf_ehdr_static compares
+    the header with constants; exec_page_frame returns the frame
+    mapped at the page with the permission, making and mapping a
+    zeroed one if none is and the image has fewer than
+    EXEC_MAX_PAGES, or NULL; exec_load_set stores its arguments. The
+    header's static assertions are that the numbers exec_load.lean
+    holds (the sizes, PAGE_SIZE, USER_TOP, the stack's base, the
+    errors) are the C's.
     The idle thread is the record in the CCB, written by sched_init on
     the CPU running it before it takes interrupts.
   hal/smp.c, smp_online. Returns the number of CPUs that have reached

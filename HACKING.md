@@ -179,7 +179,9 @@ What builds what
                                 and the proof-only proc_table_tso.lean
                                 and proc_tree.lean (named in its
                                 lake build line),
-                                emits+checks proc_table.c
+                                emits+checks proc_table.c; proves
+                                exec_load.lean, emits+checks
+                                exec_load.c (exec_elf_load)
       proc/proc.c, exec.c, sys.c, signal.c
                                 trusted: groups, clone, wait, exec,
                                 the user half beyond the image, signals

@@ -9,7 +9,11 @@
  * through its filesystem's `read`: the headers into kernel buffers,
  * each segment's bytes straight into the frames that will hold it.
  *
- * Loading. ET_EXEC for x86-64 with PT_LOAD segments only; each
+ * Loading. The walk of the image, every check of what it says and
+ * all the arithmetic on its fields are exec_elf_load (exec_load.c,
+ * emitted from exec_load.lean, where they are proved for every
+ * image); this file has its primitives, which read the image and
+ * make the pages. ET_EXEC for x86-64 with PT_LOAD segments only; each
  * segment's pages get a frame apiece (zeroed, the file's bytes
  * copied), mapped with the segment's permission, readable always,
  * writable or executable but not both; two segments sharing a page
@@ -25,6 +29,7 @@
 #include <stddef.h>
 #include "proc/proc.h"
 #include "proc/elf.h"
+#include "proc/exec_load_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "syscall/ucopy_prims.h"
@@ -119,31 +124,26 @@ static bool image_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
     return !IS_ERR(got) && got == n;
 }
 
-/* --- The loader ----------------------------------------------------- */
+/* --- The loader's primitives (proc/exec_load_prims.h) ---------------- */
 
-struct load {
-    struct space *S;
-    uint64_t entry;
-    uint64_t phdr;                                   /* AT_PHDR, 0 if the headers are not mapped */
-    uint64_t phnum, phent;
-    uint64_t pages;                                  /* mapped so far, for the bound */
-    uint64_t end;                                    /* the highest address of a segment: the heap starts
-                                                        at the page above */
-};
-
-static uint64_t prot_of(uint32_t pflags)
+uint64_t exec_image_size(struct vnode *img)
 {
-    uint64_t prot = SPACE_PROT_R;
-    if (pflags & PF_W)
-        prot |= SPACE_PROT_W;
-    if (pflags & PF_X)
-        prot |= SPACE_PROT_X;
-    return prot;
+    return img->size;
+}
+
+uint64_t exec_read_ehdr(struct vnode *img, struct elf64_ehdr *eh)
+{
+    return image_read(img, 0, eh, sizeof *eh);
+}
+
+uint64_t exec_read_phdrs(struct vnode *img, struct elf64_phdr *ph, uint64_t phoff, uint64_t phnum)
+{
+    return image_read(img, phoff, ph, phnum * sizeof *ph);
 }
 
 /* The frame mapped at page va of L->S, made and mapped with prot if
  * absent; NULL if present with another permission or memory is short. */
-static struct frame *page_frame(struct load *L, uintptr_t va, uint64_t prot)
+struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
 {
     uint64_t have;
     struct frame *f = space_lookup(L->S, va, &have);
@@ -160,91 +160,30 @@ static struct frame *page_frame(struct load *L, uintptr_t va, uint64_t prot)
     return f;
 }
 
-/* Copy len bytes of the image from file offset src (or zeros, with
- * no image) to user address va of L->S, page by page, the pages made
- * with prot as needed. */
-static bool load_bytes(struct load *L, uintptr_t va, struct vnode *img, uint64_t src, uint64_t len,
-                       uint64_t prot)
+uint64_t exec_image_read(struct vnode *img, uint64_t src, struct frame *fr, uint64_t po, uint64_t nb)
 {
-    while (len > 0) {
-        uintptr_t page = va & ~(uintptr_t)(PAGE_SIZE - 1);
-        uint64_t off = va - page;
-        uint64_t n = PAGE_SIZE - off;
-        if (n > len)
-            n = len;
-        struct frame *f = page_frame(L, page, prot);
-        if (f == NULL)
-            return false;
-        if (img != NULL && !image_read(img, src, (uint8_t *)frame_virt(f) + off, n))
-            return false;
-        va += n;
-        len -= n;
-        src += n;
-    }
-    return true;
+    return image_read(img, src, (uint8_t *)frame_virt(fr) + po, nb);
 }
 
-#define ELF_PHNUM_MAX 16                             /* program headers read: a page holds them */
+void exec_load_set(struct load *L, uint64_t entry, uint64_t phdr, uint64_t end, uint64_t phnum)
+{
+    L->entry = entry;
+    L->phdr = phdr;
+    L->end = end;
+    L->phnum = phnum;
+    L->phent = ELF_PHDR_SIZE;
+}
 
+/* The image into L's space: the emitted walk, with its two buffers. */
 static uint64_t elf_load(struct load *L, struct vnode *img)
 {
-    uint64_t len = img->size;
     struct elf64_ehdr eh;
-    if (len < sizeof eh || !image_read(img, 0, &eh, sizeof eh))
-        return ERR(ENOEXEC);
-    if (eh.e_ident[0] != 0x7f || eh.e_ident[1] != 'E' || eh.e_ident[2] != 'L' || eh.e_ident[3] != 'F')
-        return ERR(ENOEXEC);
-    if (eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_ident[EI_DATA] != ELFDATA2LSB)
-        return ERR(ENOEXEC);
-    if (eh.e_type != ET_EXEC || eh.e_machine != EM_X86_64 || eh.e_phentsize != sizeof(struct elf64_phdr))
-        return ERR(ENOEXEC);
-    if (eh.e_phnum > ELF_PHNUM_MAX || eh.e_phoff > len ||
-        (uint64_t)eh.e_phnum * sizeof(struct elf64_phdr) > len - eh.e_phoff)
-        return ERR(ENOEXEC);
     struct elf64_phdr *ph = kmalloc(ELF_PHNUM_MAX * sizeof *ph);
     if (ph == NULL)
         return ERR(ENOMEM);
-    if (!image_read(img, eh.e_phoff, ph, (uint64_t)eh.e_phnum * sizeof *ph)) {
-        kfree(ph);
-        return ERR(ENOEXEC);
-    }
-    L->entry = eh.e_entry;
-    L->phnum = eh.e_phnum;
-    L->phent = eh.e_phentsize;
-    uint64_t r = 0;
-    for (unsigned i = 0; i < eh.e_phnum && r == 0; i++) {
-        if (ph[i].p_type != PT_LOAD)
-            continue;
-        if ((ph[i].p_flags & PF_W) && (ph[i].p_flags & PF_X)) {
-            r = ERR(ENOEXEC);                        /* W^X */
-            break;
-        }
-        if (ph[i].p_filesz > ph[i].p_memsz || ph[i].p_offset > len || ph[i].p_filesz > len - ph[i].p_offset) {
-            r = ERR(ENOEXEC);
-            break;
-        }
-        if (ph[i].p_vaddr >= USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE ||
-            ph[i].p_memsz > USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE - ph[i].p_vaddr) {
-            r = ERR(ENOEXEC);
-            break;
-        }
-        uint64_t prot = prot_of(ph[i].p_flags);
-        if (ph[i].p_vaddr + ph[i].p_memsz > L->end)
-            L->end = ph[i].p_vaddr + ph[i].p_memsz;
-        if (!load_bytes(L, ph[i].p_vaddr, img, ph[i].p_offset, ph[i].p_filesz, prot) ||
-            !load_bytes(L, ph[i].p_vaddr + ph[i].p_filesz, NULL, 0, ph[i].p_memsz - ph[i].p_filesz, prot)) {
-            r = ERR(ENOMEM);
-            break;
-        }
-        if (eh.e_phoff >= ph[i].p_offset && eh.e_phoff < ph[i].p_offset + ph[i].p_filesz)
-            L->phdr = ph[i].p_vaddr + (eh.e_phoff - ph[i].p_offset);
-    }
+    uint64_t r = exec_elf_load(L, img, &eh, ph);
     kfree(ph);
-    if (r != 0)
-        return r;
-    if (L->entry == 0 || L->entry >= USER_TOP)
-        return ERR(ENOEXEC);                         /* ring 3 could not be entered there */
-    return 0;
+    return r;
 }
 
 /* The initial stack: strings at the top, then the vectors, as the
@@ -282,7 +221,7 @@ static uint64_t build_stack(struct load *L, struct exec_buf *b, uint64_t argc, u
 {
     struct stack_build sb = { .L = L, .base = USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE };
     for (unsigned i = 0; i < EXEC_STACK_PAGES; i++) {
-        sb.frames[i] = page_frame(L, sb.base + i * PAGE_SIZE, SPACE_PROT_W);
+        sb.frames[i] = exec_page_frame(L, sb.base + i * PAGE_SIZE, SPACE_PROT_W);
         if (sb.frames[i] == NULL)
             return ERR(ENOMEM);
     }

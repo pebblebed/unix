@@ -7,7 +7,7 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "sigframe_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "ucopy_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "ldisc_gen", "proc_table_gen", "vm", "arch", "concurrency", "proc"]
+defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "sigframe_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "ucopy_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "ldisc_gen", "proc_table_gen", "exec_load_gen", "vm", "arch", "concurrency", "proc"]
 
 [[lean_lib]]
 name = "arch"
@@ -67,12 +67,17 @@ roots = ["vm.tlb", "vm.kva", "vm.kva_tso", "vm.kva_walk_tso", "vm.kva_gen", "vm.
 [[lean_lib]]
 name = "proc"
 srcDir = "."
-roots = ["proc.proc_table", "proc.proc_table_inv", "proc.proc_table_step", "proc.proc_table_tso", "proc.proc_table_run", "proc.proc_table_gen", "proc.proc_tree", "proc.proc_tree_run"]
+roots = ["proc.proc_table", "proc.proc_table_inv", "proc.proc_table_step", "proc.proc_table_tso", "proc.proc_table_run", "proc.proc_table_gen", "proc.proc_tree", "proc.proc_tree_run", "proc.exec_load", "proc.exec_load_gen"]
 
 [[lean_exe]]
 name = "proc_table_gen"
 srcDir = "."
 root = "proc.proc_table_gen"
+
+[[lean_exe]]
+name = "exec_load_gen"
+srcDir = "."
+root = "proc.exec_load_gen"
 
 [[lean_lib]]
 name = "time"

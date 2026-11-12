@@ -501,7 +501,14 @@ Further assignments (2026-11-12, the same authority), to sessions
 whose rows are in: P1's session has the program loader, proc/exec.c,
 emitted and proved (no arithmetic on a hostile image's fields wraps
 or maps outside the user range; segments that share a page with
-different permissions, board row P4); M2b's session has the pipe,
+different permissions, board row P4; in, 2026-11-12, as a first
+checkpoint: the walk of the image, proc/exec_load.lean ->
+exec_load.c, `exec_elf_load`, with `no_wrap`, the reads inside the
+file and their buffers and `frame_page`, for every image, the
+loader's behaviour unchanged; owed: the initial stack's layout
+emitted likewise, hostile images in the differential test with the
+reference kernel as the oracle and the loader's refusals brought to
+Linux's, death after the point of no return, and P4); M2b's session has the pipe,
 files/pipe.c, emitted and proved (bytes conserved and in order, no
 lost wakeup of a blocked reader or writer, end of file and EPIPE;
 a checkpoint is in, 2026-11-12: files/pipe.lean, the program and its

@@ -241,6 +241,26 @@ returns an error in the old image with nothing changed. Nothing in
 between is observable from user space, including by other threads in
 the group, which are terminated before the switch.
 
+An image is hostile. Whatever an executable file holds, the loader's
+arithmetic on its header and program-header fields does not wrap;
+every read of the image is inside the file, and inside the buffer or
+the frame it is read into; a program header is read at an index
+below the count read; and every page the loader asks of the new
+space is a page of the segment it is placing, below the initial
+stack's base and so inside the user half, with the segment's
+permission, never writable and executable both. Proved for every
+image (exec_load.lean, emitted as exec_load.c: no_wrap, ehdr_within,
+phdrs_within, field_index, read_within, frame_page, set_result;
+under SC and x86-TSO, the program being store-free), with each field
+the image supplies drawn as any value its type holds;
+exec_load_sim.py fuzzed the same statements first. Relies:
+exec_load_prims.h's primitives read what they are asked and no more
+(arch/x86_64/INVARIANTS.md, "proc/exec.c"), and exec_page_frame
+gives an image at most EXEC_MAX_PAGES pages, which is what ends the
+loader's loops. Not yet of the emitted code: the initial stack's
+layout (exec.c, build_stack, trusted), and the loader's agreement
+with Linux on which images it refuses.
+
 vfork suspends the caller until the child's address space is no longer
 the caller's. The caller cannot run while the child can modify its
 memory.

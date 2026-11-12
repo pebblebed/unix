@@ -528,9 +528,19 @@ Map of the source tree:
                          table's list, a parent's children and a
                          group's threads; the straight-line bodies
       exec.c             the thread's exec buffer the dispatcher's
-                         sites fill, the embedded image table, the
-                         static ELF loader, the switch to the new
-                         image; elf.h
+                         sites fill, the image's file, the loader's
+                         primitives, the initial stack, the switch to
+                         the new image; elf.h
+      exec_load.lean     the ELF loader's walk of an image a user
+                         supplies: for every image no arithmetic
+                         wraps, every read is inside the file and its
+                         buffer or frame, every page asked for is a
+                         page of its segment below the stack, under
+                         SC and x86-TSO; exec_load_gen.lean prints
+                         exec_load.c; exec_load_sim.py fuzzes the
+                         invariant with hostile headers
+      exec_load.c        generated; exec_load_prims.h (the header's
+                         fields, the reads, the page: trusted)
       signal.c           signal delivery: the pending set, the
                          dispositions' effect, handlers on the HAL's
                          frame, rt_sigreturn, sigaltstack
