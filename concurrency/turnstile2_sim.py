@@ -331,7 +331,7 @@ def check_inv(s, n, stamp):
         if SLEEP_LO <= pc <= SLEEP_HI: need('spin', G('state', x) in (BLOCKED, WAKING))
         if pc in (42, 45) and L_(c, 'st2') != BLOCKED: need('st2', G('state', x) == WAKING)
         if pc == 46: need('woken', G('state', x) == WAKING)
-        if 24 <= pc <= 40 or 54 <= pc <= 73 or 78 <= pc <= 91 or 99 <= pc <= 122:
+        if 24 <= pc <= 40 or 54 <= pc <= 74 or 78 <= pc <= 91 or 99 <= pc <= 122:
             need('tsActive', G('lts', l) == T and T != 0)
         if pc in (21, 22): need('tsLoaded', (T == G('lts', l)) if pc == 21 else G('lts', l) == 0)
         if pc == 50: need('tsLoaded', T == G('lts', l))
@@ -353,6 +353,8 @@ def check_inv(s, n, stamp):
         if 60 <= pc <= 81: need('qLtW', L_(c, 'q') < NPRIO)
         if pc == 64 or 66 <= pc <= 69: need('gapW', G('head', iQ(c)) == L_(c, 'n') and L_(c, 'pv') == 0)
         if pc == 64 or 66 <= pc <= 70: need('onPop', G('on', L_(c, 't')) == l)
+        if pc == 67: need('n67', L_(c, 'n') == 0)
+        if 71 <= pc <= 92: need('onClr', G('on', popped_thread(c)) == 0)
         if pc == 72: need('cLoaded71', L_(c, 'c') == G('cnt', T))
         if pc == 73: need('c72', L_(c, 'c') == G('cnt', T) + 1)
         if 74 <= pc <= 77: need('lastOne', all(W[T * NPRIO + j] == [] for j in range(NPRIO)) and G('cnt', T) == 0)
