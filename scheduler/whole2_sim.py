@@ -18,9 +18,10 @@
 #     mirror of qnext, a non-empty list's tail its last thread, a
 #     listed thread's qof and qlv naming its list, and a thread whose
 #     qof names a queue on one of its lists.
-# The longest lock section seen is printed: the constant the bound
-# will state. The ranking of scheduler/whole_live.lean is not here:
-# it is redone with that module's port (PLAN.md).
+#   - the ranking of scheduler/whole_live.lean, redone for this
+#     program (`mu`, CORE 53, SCHED_MAX): raised by no step, lowered
+#     by every step of the CPU awaited.
+# The longest lock section seen is printed.
 # Random interleavings of 1 to 4 CPUs, a CPU now and then stalled for
 # hundreds of steps. From the repository root:
 #   python3 scheduler/whole2_sim.py [runs]
@@ -555,6 +556,172 @@ def check_links(s, n):
 
 SECTION = [0]
 
+# ---------------------------------------------------------------------
+# Liveness (PLAN.md, 7e): a CPU's trip through schedule, from the
+# drain's exchange to the return, is bounded in the steps of whoever
+# it is waiting on. `mu` is the ranking function
+# scheduler/whole_live.lean proves about of whole.lean's program,
+# redone for this one (the lock sections are four steps longer, so
+# CORE is 53 where it was 49): no step of any CPU raises it, and every
+# step of the awaited CPU lowers it. Awaited is the CPU
+# itself, or the holder of the ticket being served while it spins for
+# a lock, or the pusher about to write the link it reads as PENDING.
+TAKES = [a for a, _ in ENQ]
+PTAKE = PICK[0][0]
+assert TAKES == [40, 84, 205] and PTAKE == 120 and PICK[0][1] == 148
+CORE = 53
+def LOCKB(n): return n * CORE + 6
+def site_of(pc):
+    "the take pc of the lock code this pc is in, if it holds a ticket"
+    for a in TAKES:
+        if a + 1 <= pc <= a + 20: return a
+    if PTAKE + 1 <= pc <= PTAKE + 28: return PTAKE
+    return None
+def lk(c):
+    return (L_(c, 'q'), L_(c, 'pk'), L_(c, 'ps')) if 119 <= c['pc'] <= 150 else \
+           (L_(c, 'eq'), L_(c, 'ek'), L_(c, 'es'))
+def spinning(c):
+    a = site_of(c['pc'])
+    return a is not None and c['pc'] <= a + 5
+def notice(c):
+    "steps for a spinner whose ticket is being served to see it"
+    a = site_of(c['pc']); o = c['pc'] - a; _, tk, sv = lk(c)
+    if o == 1: return 2
+    if o == 2: return 1 if sv == tk else 5
+    if o == 3: return 4
+    if o == 4: return 3
+    return 2 if sv == tk else 6
+def rk_sec(c):
+    "steps left in the lock section, the release included"
+    pc = c['pc']; a = site_of(pc)
+    if a != PTAKE: return a + 21 - pc
+    pp = L_(c, 'pp'); lv = 8 * max(0, 4 - pp)
+    if pc == 126: return 47
+    if pc == 127: return 46
+    if pc == 128: return 13 + lv
+    if pc == 129: return 12 + lv
+    if pc == 130: return 11 + lv
+    if pc == 131: return 10 + lv
+    if pc == 132: return 17
+    if pc == 133: return 16
+    if pc == 134: return 15
+    if pc == 135: return 15 + 8 * max(0, 3 - pp)
+    if pc == 136: return 14 + lv
+    return 149 - pc
+def rk_owner(c):
+    a = site_of(c['pc'])
+    if c['pc'] >= a + 6: return rk_sec(c)
+    return notice(c) + (47 if a == PTAKE else 15)
+def turn(s, c):
+    q, tk, _ = lk(c)
+    return gget(s['g'], ('lk_owner', q)) == tk
+def wlen(s, n, start):
+    "the length of the wake chain from `start`, pending links read off their pushers"
+    g = s['g']; x = start; out = 0
+    while x != 0:
+        out += 1
+        if out > 40: raise Bad('wake chain loops')
+        nx = gget(g, ('wnext', x))
+        if nx == PENDING:
+            ls = [k for k in range(n) if linking(s['cpu'][k], x)]
+            if len(ls) != 1: raise Bad(f'pending link of {x} has linkers {ls}')
+            nx = L_(s['cpu'][ls[0]], 'wp')
+        x = nx
+    return out
+def mu(s, n, d):
+    g = s['g']; c = s['cpu'][d]; pc = c['pc']
+    LK = LOCKB(n); nC = n * CORE
+    sp = spinning(c); tn = sp and turn(s, c)
+    nt = (notice(c) if tn else 6) if sp else 0
+    wait = 0
+    if sp and not tn:
+        q, tk, _ = lk(c); o = gget(g, ('lk_owner', q))
+        for j in range(n):
+            cj = s['cpu'][j]
+            if site_of(cj['pc']) is not None:
+                qj, tj, _ = lk(cj)
+                if qj == q and tj < tk:
+                    wait += rk_owner(cj) if tj == o else CORE
+    F = 56 + LK
+    b158 = 25 + F
+    RB = 64 + nC
+    b108 = b158 + 5 * RB + 10
+    TB = 40 + nC
+    if 183 <= pc <= 238:
+        if pc <= 205: base = 239 - pc + LK
+        elif pc <= 210: base = 28 + nt
+        else: base = 239 - pc
+    elif 158 <= pc <= 182:
+        base = 183 - pc + F
+    elif 117 <= pc <= 157:
+        lim = L_(c, 'lim'); rnd = L_(c, 'rnd')
+        if pc == 117: base = b158 + max(0, lim - rnd) * RB + 1
+        elif pc >= 152:
+            base = b158 + max(0, lim - rnd) * RB + {152: 5, 153: 4, 154: 3, 155: 4, 156: 3, 157: 2}[pc]
+        else:
+            if pc <= 120: r = 182 + nC - pc
+            elif pc <= 125: r = 55 + nt
+            elif pc <= 148: r = 8 + rk_sec(c)
+            else: r = 157 - pc
+            base = b158 + max(0, lim - rnd - 1) * RB + r
+    elif 108 <= pc <= 116:
+        base = b158 + 5 * RB + 1 + 117 - pc
+    elif 71 <= pc <= 107:
+        ell = wlen(s, n, droot(c))
+        if pc == 71: base = ell * TB + 1 + b108
+        else:
+            if pc <= 75:
+                if gget(g, ('wnext', L_(c, 'wc'))) == PENDING: r = 6
+                elif pc == 72: r = 2
+                elif pc == 74: r = 3
+                elif pc == 73: r = 4 if L_(c, 'wn') == PENDING else 1
+                else: r = 5 if L_(c, 'wn') == PENDING else 2
+                r += 33 + nC
+            elif pc <= 84: r = 25 + nC + 84 - pc
+            elif pc <= 89: r = 18 + nt
+            else: r = 108 - pc
+            base = (max(0, ell - 1) if pc <= 103 else ell) * TB + r + 1 + b108
+    else:
+        assert pc == 70
+        base = 12 * TB + 2 + b108
+    return base + wait
+def SCHED_MAX(n):
+    nC = n * CORE
+    return 12 * (40 + nC) + 2 + (25 + 56 + LOCKB(n)) + 5 * (64 + nC) + 10
+def awaited(s, n, d):
+    c = s['cpu'][d]; pc = c['pc']
+    if spinning(c) and not turn(s, c):
+        q, tk, _ = lk(c); o = gget(s['g'], ('lk_owner', q))
+        return [j for j in range(n) if site_of(s['cpu'][j]['pc']) is not None and
+                lk(s['cpu'][j])[0] == q and lk(s['cpu'][j])[1] == o]
+    if 72 <= pc <= 75 and gget(s['g'], ('wnext', L_(c, 'wc'))) == PENDING:
+        return [j for j in range(n) if linking(s['cpu'][j], L_(c, 'wc'))]
+    return [d]
+def in_sched(c): return 70 <= c['pc'] <= 238
+def live_before(s, n):
+    out = {}
+    for d in range(n):
+        c = s['cpu'][d]
+        if in_sched(c):
+            aw = awaited(s, n, d)
+            if len(aw) != 1: raise Bad(f'liveness: cpu {d} pc {c["pc"]} awaits {aw}')
+            m = mu(s, n, d)
+            if c['pc'] == 70 and m > SCHED_MAX(n):
+                raise Bad(f'liveness: cpu {d} enters with {m} > {SCHED_MAX(n)}')
+            if 112 <= c['pc'] <= 157 and L_(c, 'lim') > 5: raise Bad('liveness: lim')
+            out[d] = (m, aw[0], c['pc'])
+    return out
+def live_after(s, n, k, before):
+    for d, (m, aw, pc) in before.items():
+        c = s['cpu'][d]
+        if not in_sched(c):
+            continue
+        m2 = mu(s, n, d)
+        if m2 > m or (k == aw and m2 >= m):
+            raise Bad(f'liveness: cpu {d} at {pc} awaiting {aw}: step of {k} took {m} to {m2} (pc {c["pc"]})')
+        if k != aw and awaited(s, n, d) != [aw]:
+            raise Bad(f'liveness: cpu {d} at {pc} awaited {aw}, a step of {k} changed it')
+
 def one_run(seed, n, steps):
     rnd = random.Random(seed)
     s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {}}
@@ -585,7 +752,9 @@ def one_run(seed, n, steps):
                 # the model's value: below the bound, or 0 (the same in both programs)
                 v = v % ev(s['cpu'][k], ins[2])
             v_last[0] = v
+            before = live_before(s, n)
             exec1(s, k, v)
+            live_after(s, n, k, before)
             insec[k] = insec[k] + 1 if section_q(s['cpu'][k]) is not None else 0
             SECTION[0] = max(SECTION[0], insec[k])
             check_links(s, n)

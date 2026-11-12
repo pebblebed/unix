@@ -534,8 +534,10 @@ whole_sim.py's checks, the simulation's relation with loop.lean's
 program included (the abstract pc of a pc is that of the pc it came
 from: the relation and its linearization points do not change), and
 runqueue2_sim.py's of the new words; the longest lock section seen is
-41 steps (whole.lean's bound is CORE = 49 with the spin; the new one
-is whole2_live's to state). One thing the simulator found for
+41 steps, and whole_live's ranking redone for this program holds on
+executions with CORE = 53 (49 in whole.lean; 52 fails) and SCHED_MAX
+n = 12 * (40 + n * CORE) + 2 + (81 + n * CORE + 6) + 5 * (64 + n *
+CORE) + 10: the constants whole2_live is to prove. One thing the simulator found for
 runqueue2's invariant: in this program, which has no remove, a thread
 arrives at an insert with qprev already 0 (the store of qprev at an
 empty list is needed by the requeue only). Owed here: whole2_j, _w,
