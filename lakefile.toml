@@ -301,6 +301,8 @@ roots = [
   "scheduler.wakelist_tso",
   "scheduler.wakelist_tso_irq",
   "scheduler.whole2",
+  "scheduler.whole2_d",
+  "scheduler.whole2_dw",
   "scheduler.whole2_j",
   "scheduler.whole2_live",
   "scheduler.whole2_r",

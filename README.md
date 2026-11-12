@@ -494,6 +494,15 @@ Map of the source tree:
                          no queue. Of the heads, tails and forward
                          links; what qprev, qof and qlv say is
                          runqueue2's, not stated of this program
+      whole2_d.lean      what qprev, qof and qlv say of it, in
+                         every reachable state (jd_reach): the
+                         mirror, a listed thread names its list, a
+                         thread that names a list is on it, up to
+                         the excuses of dlist.lean as this
+                         program's roles; whole2_dw.lean the two
+                         facts of every instruction it needs, by
+                         evaluation; whole2_d_sim.py checks the
+                         clauses after every step
       whole2_w.lean      the wake-list invariant over it: each
                          CPU's list and each drainer's chain;
                          kept by every step given callers that

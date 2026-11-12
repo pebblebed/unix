@@ -444,10 +444,22 @@ Q X`, the seven clauses of QOK that read the list's words;
 `QOK.toDL`; `DL.frame` for a store inside the excuses, `DL.erase`,
 `DL.append`, `DL.linked` for the three that change the witness or
 end an excuse; the state word's clauses stay with the client, and
-nothing is built on it yet). OWED of phase 1, for the composition
-with the loop:
-a row of its own, after the walk and the lending calls, for "a
-requeue beside the loop keeps the loop's theorems", which today is
+nothing is built on it yet). The row "a requeue beside the loop
+keeps the loop's theorems" is B1b's, begun 2026-11-12, in three
+parts. (1) IN: the loop's own program keeps the list facts the
+requeue reads (scheduler/whole2_d.lean, `jd_reach`: in every
+reachable state of whole2's program, at JQ's witness, qprev is the
+mirror of each list, a listed thread's qof and qlv name its list,
+and a thread whose qof names a list is on it, up to the excuses of
+dlist.lean as that program's roles; `JD_step` beside `JQ_step`,
+given `Fresh` before and after the step; whole2_dw.lean has the two
+facts of each instruction by evaluation, whole2_d_sim.py the clauses
+on executions, run first). whole2_j.lean's header still says these
+are owed of that program; the module is row B2's. (2) OWED: one
+program with the loop and sched_requeue called beside it, with JQ,
+whole2_thm's theorems and requeue_moves holding of it. (3) OWED:
+what root_live2 and root_fair2 say once a requeue can move a thread
+between levels under them. Until (2) the composition is
 argued by the lock and the frame and proved of runqueue2's test
 only). One more grain makes
 the Lean build faster without changing what is proved, beginning

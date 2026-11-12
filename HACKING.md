@@ -273,6 +273,9 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        instructions by decide +kernel
                                        on the program text)
     scheduler/whole2_thm         <1
+    scheduler/whole2_dw          ~210 (two facts of each of the 239
+                                       instructions, by evaluation;
+                                       whole2_d, the assembly, <5)
     scheduler/whole2_live        <1   (the ranking: step_simp where
                                        a CPU's own step is in schedule
                                        or holds a ticket; another CPU's
