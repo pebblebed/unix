@@ -6418,7 +6418,7 @@ there). The bad paths are not proved dead of the tree's model, which
 has them as no-ops, so the prims' comment says that rather than
 "dead". Owed: proc/INVARIANTS.md's sentence "No C is emitted from the
 tree's model yet" is now stale (outside this grain's files).
-(p6, smaller model with care, or the larger; follows p5) The exit's
+(p6, smaller model with care, or the larger; follows p5; taken, 2026-11-12) The exit's
 loop emitted. proc.c calls `kill_orphaned_locked(c, p, NULL)` for
 each child inside the loop, which proc_tree.lean's `exitS` does not
 have. Add `.prim "proc_tree_orphaned"` after the store of
