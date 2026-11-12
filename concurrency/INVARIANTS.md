@@ -347,8 +347,15 @@ in ascending CPU id. Hence the held-lock set of any thread is a chain
 in a fixed order, and no cycle of waiting exists. Code in a lower layer
 never calls up into a higher layer while holding a lock; an upward
 callback is made after release. In Lean-emitted code the rank order is
-a theorem over the program text; in trusted C it is a debug-build
-assertion over a per-thread held-lock stack.
+a theorem over the program text. For the adaptive classes it is also
+checked at run time, on every acquire from emitted and trusted C
+alike, by concurrency/lockorder.c under LOCKORDER_CHECK (on unless a
+build says LOCKORDER_CHECK=0, and on in all testing): each thread
+keeps the set of classes it holds, and taking a class at or before
+one held, or the other of kva and space, panics naming both, as does
+an adaptive lock taken masked and a return to ring 3 or an exit with
+the set not empty. The core classes are not checked yet (PLAN.md,
+L2). Nothing proved relies on the check.
 
 Core sections are bounded. No core lock is held for more than CORE_MAX
 instructions, proved per critical section by step counting. The first

@@ -1793,6 +1793,23 @@ default for `make`, the boot test and the differential test; a
 boot exercise that takes two classes out of order in a build made
 for it and sees the panic; and one build with LOCKORDER_CHECK=0
 that compiles and boots.
+The way chosen (L1). The link, not a header: under the option the
+root Makefile passes ld.lld --wrap for adaptive_acquire,
+adaptive_release, thread_exit, user_return_prepare and
+intr_dispatch, so every reference from another object (emitted C,
+trusted C, entry.S) is bound to concurrency/lockorder.c's
+__wrap_<name>, which checks and calls __real_<name>, the
+definition. No source of an emitted file is read differently: with
+the option on, all 101 objects but lockorder.o have the .text they
+have with it off, and with it off kernel.bin is byte for byte
+today's. Two words end struct thread's line 2 (lock_classes, the
+set; lock_entries, the intr_dispatch entries the thread is inside),
+where the record's size, 896, and every offset stay. "From an
+interrupt stub" is masked inside an entry: a fault from ring 3
+unmasks and may take space, and the boot CPU takes frame masked on
+its idle thread before it first unmasks (start.c), outside any
+entry; both are let through. The lock has no try, so nothing to
+leave unset. `make lockorder-selftest` is the boot exercise.
 L2 (smaller model; after L1). The core locks the same way, per CPU,
 from LOCKORDER's ranks for them, with the count of core locks held
 that the cross-call's assertion wants ("an initiator holds no core

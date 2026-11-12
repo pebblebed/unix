@@ -9,7 +9,10 @@
  * lock, and only by a thread: the owner word is the holder's id and
  * THREAD_NONE is free, so a caller whose ccb.current is still
  * THREAD_NONE (before the scheduler is up) must not take one. Lock class and rank: registered
- * per instance in concurrency/LOCKORDER. */
+ * per instance in concurrency/LOCKORDER. Under LOCKORDER_CHECK, on by
+ * default, the link binds every caller of the two functions below to
+ * concurrency/lockorder.c's checks of that order, which then call
+ * these; adaptive.c is built as emitted (concurrency/lockorder.h). */
 #pragma once
 #include <stdint.h>
 #include "threads/thread.h"

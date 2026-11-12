@@ -150,6 +150,13 @@ struct thread {
                                             the call is restarted (proc/sys.c, files/calls.c), 0 none;
                                             cleared when a handler runs instead (proc/signal.c). The
                                             thread's own */
+#if LOCKORDER_CHECK
+    uint64_t lock_classes;               /* the adaptive classes it holds, bit enum adaptive_class,
+                                            and the interrupt and exception entries it is inside
+                                            (concurrency/lockorder.c, a debug check); last, where no
+                                            offset moves. The thread's own */
+    uint64_t lock_entries;
+#endif
 };
 
 /* The exec buffer: the path and the packed argument and environment

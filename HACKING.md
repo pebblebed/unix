@@ -246,6 +246,21 @@ What builds what
                                 reaper's loop
       then clang, ld.lld, llvm-objcopy
 
+The lock order is checked at run time unless a build says
+LOCKORDER_CHECK=0 (mk/flags.mk; concurrency/lockorder.h): `make`, and
+so the boot and differential tests, have it on, and every test runs
+with it on. The link wraps adaptive_acquire, adaptive_release,
+thread_exit, user_return_prepare and intr_dispatch (ld.lld --wrap)
+with concurrency/lockorder.c; the emitted objects are built as
+emitted.
+A change of the value rebuilds every object (a stamp in build/).
+`make lockorder-selftest` builds build/lockorder-selftest/kernel.bin,
+whose wrappers take a tty-class lock under the demo lock, boots it
+and passes on "panic: lock order: tty taken holding demo". A panic
+"lock order: ..." in any other boot names the class taken, the class
+held, the caller's address (llvm-addr2line -e build/kernel.elf) and
+the thread.
+
 A theorem that fails stops the build before any C is compiled. A
 hand edit to a generated .c fails its `check` target. `lake build`
 alone type-checks all Lean; the lakefile lists every module.

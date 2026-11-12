@@ -37,3 +37,14 @@ CFLAGS  := $(TARGET) -std=c11 -ffreestanding -fno-builtin -nostdlib \
            -fno-asynchronous-unwind-tables \
            -O2 -g -Wall -Wextra -Werror -I$(ROOT)
 ASFLAGS := $(TARGET) -c -g -I$(ROOT)
+
+# The lock order checked at run time (concurrency/lockorder.h), a
+# debug option: on unless the build says LOCKORDER_CHECK=0, and left
+# on in all testing. The root Makefile adds the wrappers and the link
+# flags that bind callers to them, and rebuilds every object when the
+# value changes (the thread record has a word under it).
+LOCKORDER_CHECK ?= 1
+ifeq ($(filter 0 1,$(LOCKORDER_CHECK)),)
+$(error LOCKORDER_CHECK is 0 or 1, not $(LOCKORDER_CHECK))
+endif
+CFLAGS  += -DLOCKORDER_CHECK=$(LOCKORDER_CHECK)

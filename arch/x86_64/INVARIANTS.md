@@ -1071,6 +1071,24 @@ establishes is taken as an axiom by everything that runs after it.
     the stub acts rightly on any answer (the model reads any value
     there); a callout's function takes no callout lock and arms no
     callout.
+  concurrency/lockorder.c, the lock order checked at run time
+    (LOCKORDER_CHECK, on unless a build says 0; lockorder.h). Trusted
+    C around the emitted calls, bound to every caller of
+    adaptive_acquire, adaptive_release, thread_exit,
+    user_return_prepare and intr_dispatch by ld.lld's --wrap (the
+    root Makefile; entry.S's two calls among them). Nothing proved
+    relies on it: it is a check. Relied on only for this, by the
+    tests that run with it: each wrapper calls the function it wraps
+    once, with the same argument, and does nothing else but read
+    ccb.current and the interrupt flag, read and write the current
+    thread's lock_classes and lock_entries (threads/thread.h, the
+    record's last two words, written only by that thread or by a
+    stub on its CPU while it is current), or panic; so with the check
+    passing the kernel's behaviour is the unwrapped kernel's. The
+    wrappers of user_return_prepare and intr_dispatch unmask nothing
+    and return masked when the function they wrap does (entry.lean's
+    call sites' assumption), and intr_dispatch's counts on the thread
+    it read before the call, which a stub does not switch from.
   proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
     Trusted, of what the emitted exec_load.c calls: exec_image_size
     is the file's length; exec_read_ehdr, exec_read_phdrs and
