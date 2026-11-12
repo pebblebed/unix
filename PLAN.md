@@ -1007,7 +1007,7 @@ changes none of its lines). Left stale, outside the grain's files:
 pipe.lean's docstring still says nothing is emitted (an edit there
 rebuilds every pipe module), and HACKING.md's "What builds what" does
 not list pipe.lean under files/Makefile.
-(g7, smaller model, by imitation; after g6; taken, 2026-11-12; the ruling "of up to
+(g7, smaller model, by imitation; after g6; taken, 2026-11-12, stopped (below); the ruling "of up to
 PIPE_BUF through a staging buffer" below) files/rw.lean: the chunk a
 stream pipe is handed is PIPE_BUF, through a staging buffer of that
 size, where it is SYS_WRITE_MAX, 256, today; a differential test of
@@ -1016,6 +1016,31 @@ finding no record mixed (add to user/t_file.c); and tell the
 coordinating session the constant and the site if the dispatcher's
 proof carries SYS_WRITE_MAX there (S1b changes it). Check: the whole
 gate.
+Stopped, 2026-11-12, nothing changed: three things the grain needs
+are outside files/rw.lean and one is an invention, not an imitation.
+(1) Where the staging buffer of PIPE_BUF lives. The chunk buffer is
+256 bytes in the exec buffer (threads/thread.h, struct exec_buf),
+which is one frame and full. (2) How it is filled from user memory.
+The one copy-in site is syscall/ucopy.lean's `vfs_copy_in_chunk`,
+proved with the cap SYS_WRITE_MAX; it panics above that. (3) How
+rw.lean tells a stream pipe from any other file. It has no primitive
+that says so, and vfs.c's `file_write_chunk` panics above
+SYS_WRITE_MAX. Options for (1): (a) a stage frame per thread, kept
+with the unit as the exec buffer and FPU area are
+(thread_alloc_unit.c, a new FRAME_OWNER_, a field of struct thread
+placed so that no offset moves), filled by a second ucopy.lean site
+`vfs_copy_in_stage` with cap PIPE_BUF (the chunk copy imitated at a
+second cap), and handed over by a vfs.c `file_write_stage` beside a
+`file_is_pipe(f)` test; costs a frame per thread. (b) A frame taken
+and freed per write to a pipe in vfs.c: no memory per thread, but
+the write either fails for memory where Linux's does not, or falls
+back to 256-byte chunks and loses atomicity. (c) 4 KiB on the 16 KiB
+kernel stack, on a path that sleeps. Recommended: (a). It is a grain
+for syscall/ucopy* and threads/ plus vfs.c, with rw.lean's write loop
+after it. The dispatcher does not carry SYS_WRITE_MAX to the write
+site: its write hands the whole checked range to `vfs_write_user`
+(dispatch.lean, `rangeCall`), and its SYS_WRITE_MAX is getrandom's
+`chunkLoop` alone. S1b has nothing to change there.
 (g8, smaller model, by imitation if a model is found, else LARGER;
 alone) A bound on the pipe's lock section as a symbolic constant.
 Find how files/fd.lean or files/rw.lean states its section's bound
