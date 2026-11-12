@@ -16,6 +16,34 @@
 #   - lend_walk2_inv.lean's roles against the tickets actually held,
 #     one holder a chain, and each of its clauses; and that a
 #     turnstile lends only to a candidate of its lock (the cover's).
+#   - the level clause (PLAN.md, B1's w3; failure `L:`): for a lock b
+#     and a thread w with on[w] = b whose CPU is at 58 to 174
+#     (enrolled, its level written at 57), if inh[b] is not 0 and no
+#     CPU is in one of b's windows, then tepri[b] <= tpri[w]. The
+#     windows, by pc, as the failures left them:
+#       lending  a CPU holding b's chain at 58 with l = b, or at 59
+#                to 109 with x = b (a blocker or walker that has not
+#                finished lending at b: the scan 72 to 82, the lend
+#                85 to 98, the refusal's return of a stale loan 103
+#                to 109). Dropped (`drop=lending`): fails, seed 2000,
+#                step 8006, pc 57: a sleeper's level, written
+#                before its own walk lends it.
+#       raised   a walker at 163 to 164 with l2 = b (it has raised a
+#                sleeper of b at 162 and not yet lent at b). Dropped:
+#                fails, seed 2000, step 29429, pc 162.
+#     The grain's other starting windows were never needed and are
+#     gone: a CPU at 110 to 133 or at 33 to 57, a walker at 162, a
+#     releaser of b at 184 to 252, and a turnstile lending to a thread
+#     neither b's owner nor in transit for b. `probe` lists, for every
+#     state a window excused, the windows open: over 60 runs each
+#     excused state has a `lending` or a `raised` window open, and the
+#     others only ever came with one of those.
+#     Counted, not a failure: `unlent_step`, a state with such
+#     sleepers, no window open and a turnstile lending to nobody. Each
+#     one has a CPU holding b's chain or a releaser of b between its
+#     clear of the owner word and its chain lock (`probe` lists their
+#     pcs; never neither), so none is quiet (`unlent_owner`,
+#     `unlent_free`, both 0).
 # And whenever every chain lock is free and no releaser stands between
 # its clear of the owner word and its chain lock, of each lock:
 #   - its turnstile lends to nobody, to the owner, or to a thread in
@@ -34,6 +62,9 @@
 # From the repository root:
 #   python3 concurrency/lend_walk2_sim.py [runs] [n=4] [stall=0.01]
 #       [seed=N] [strict] [noreturn | noinherit | ownlevel] [noinv]
+#       [nolevel] [drop=lending | drop=raised] [probe]
+# `nolevel` turns the level clause off; `drop=` removes a window;
+# `probe` prints the excused states' windows.
 # The variants edit the program after load_prog (imitating
 # lend_release_sim.py's --own and --waive); with 60 n=4 stall=0.01:
 #   noreturn   pcs 36 to 43, the block path's lend_return, become
@@ -50,14 +81,22 @@
 #              (a free lock's inheritor read as nobody). Must fail,
 #              and does with `A:` (seed 2004, step 49062): lock 2
 #              lends at 3 to sleepers whose best is 2, the case (2) of
-#              lend_walk2.lean's header.
+#              lend_walk2.lean's header. That is with `nolevel`; with
+#              the level clause it fails earlier, with `L:` (seed 2000,
+#              step 16034, pc 70: lock 1 lends 2, a sleeper at 1).
 #   ownlevel   pcs 72 to 82, the walk's turnstile_best, become jumps
-#              to 83 (the walk lends its own level). Expected NOT to
-#              fail: `A:` is then a counter, `below`, of the quiet
-#              states in which a turnstile lends below a sleeper; it
-#              reads 0 (lend_inherit only ever lowers a loan, so the
-#              blockers before have lent their levels already).
-# The plain run passes with every check.
+#              to 83 (the walk lends its own level). With `nolevel`,
+#              does NOT fail: `A:` is then a counter, `below`, of the
+#              quiet states in which a turnstile lends below a sleeper;
+#              it reads 0 (lend_inherit only ever lowers a loan, so the
+#              blockers before have lent their levels already). The
+#              level clause, checked at every step, does fail without
+#              the scan: `L:` (seed 2003, step 3620, pc 122: the walk's
+#              second lend, after returning a stale loan, puts lock 3
+#              at 3 with a sleeper at 2). So turnstile_best is needed
+#              for the clause, though not for the check at quiescence.
+# The plain run passes with every check (150 n=4 stall=0.01, 2026-11-12:
+# the level clause held in 10.9 million states).
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lend_walk2.lean')
@@ -113,10 +152,13 @@ if 'ownlevel' in OPTS:                  # the walk's turnstile_best
 SEED0 = 2000
 STALL = 0.003
 NFIX = 0
+DROP = set()
+PROBE = {}
 for o in OPTS:
     if o.startswith('seed='): SEED0 = int(o[5:])
     if o.startswith('stall='): STALL = float(o[6:])
     if o.startswith('n='): NFIX = int(o[2:])
+    if o.startswith('drop='): DROP.add(o[5:])
 
 class Bad(Exception): pass
 
@@ -294,9 +336,48 @@ def check_inv(s, n):
         i = g.get(('inh', b), 0)
         if i and not cand(s, i, b): raise Bad(f'turnstile {b} lends to {i}, no candidate')
 
+# The level clause (PLAN.md, B1's w3), at every step: a sleeper w of
+# lock b (on[w] = b, w's CPU at 58 to 174, its level written) is lent
+# at least its level, tepri[b] <= tpri[w], whenever b's turnstile lends
+# and no CPU is in one of b's exception windows (the header's list).
+def level_windows(s, b):
+    out = []
+    for c in s['cpu']:
+        pc = c['pc']
+        if b in holds(c) and ((pc == 58 and L(c, 'l') == b) or (59 <= pc <= 109 and L(c, 'x') == b)):
+            out.append(('lending', pc))
+        if 163 <= pc <= 164 and L(c, 'l2') == b: out.append(('raised', pc))
+    return [w for w in out if w[0] not in DROP]
+
+def check_level(s, n, stats):
+    g = s['g']
+    for b in range(1, NLOCKS + 1):
+        W = [w for w in range(1, n + 1) if g.get(('on', w), 0) == b and 58 <= s['cpu'][w - 1]['pc'] <= 174]
+        if not W: continue
+        i = g.get(('inh', b), 0)
+        ws = level_windows(s, b)
+        if not i:
+            if not ws:
+                stats['unlent_step'] += 1
+                if 'probe' in OPTS:
+                    k = ('unlent',) + tuple(sorted(c['pc'] for c in s['cpu'] if b in holds(c) or (rel_win(c) and L(c, 'l') == b)))
+                    PROBE[k] = PROBE.get(k, 0) + 1
+            continue
+        e = g.get(('tepri', b), 0)
+        if ws:
+            if 'probe' in OPTS and any(e > g.get(('tpri', w), 0) for w in W):
+                PROBE[tuple(sorted(ws))] = PROBE.get(tuple(sorted(ws)), 0) + 1
+            continue
+        stats['level_checked'] += 1
+        for w in W:
+            if e > g.get(('tpri', w), 0):
+                raise Bad(f'L: lock {b} lends {e} to {i}, below sleeper {w} at {g.get(("tpri", w), 0)}, '
+                          f'pcs {[c["pc"] for c in s["cpu"]]}')
+
 def check(s, n, stats):
     g = s['g']
     if 'noinv' not in OPTS: check_inv(s, n)
+    if 'nolevel' not in OPTS: check_level(s, n, stats)
     for t in range(1, n + 1):
         for p in range(NPRIO):
             if back(g, t, p) > lent(g, t, p): raise Bad(f'back above lent at {t},{p}')
@@ -357,9 +438,11 @@ def run(seed, n, steps, stats):
 if __name__ == '__main__':
     runs = RUNS
     stats = {'hops': 0, 'raised': 0, 'quiet': 0, 'lends': 0, 'refused': 0, 'rel_refused': 0, 'pops': 0,
-             'window': 0, 'transit_lent': 0, 'unlent_owner': 0, 'unlent_free': 0, 'below': 0}
+             'window': 0, 'transit_lent': 0, 'unlent_owner': 0, 'unlent_free': 0, 'below': 0,
+             'level_checked': 0, 'unlent_step': 0}
     for r in range(runs):
         run(SEED0 + r, NFIX or 2 + r % 3, 80000, stats)
     if not (stats['hops'] and stats['raised'] and stats['lends'] and stats['pops'] and stats['transit_lent']):
         print(f'nothing exercised: {stats}'); sys.exit(1)
     print(f'{runs} runs, {N} instructions, {stats}: every check held')
+    for k in sorted(PROBE, key=str): print('excused', k, PROBE[k])
