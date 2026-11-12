@@ -4,16 +4,13 @@ import concurrency.lend_walk2_inv
 /-!
 # concurrency/lend_walk2_step.lean
 
-The invariant of lend_walk2_inv.lean across a step. A CHECKPOINT
-(HACKING.md): `inv_init` and `inv_step` are whole lemmas, and
-`inv_step` has one hypothesis that is not the invariant's: that every
-turnstile lends only to a candidate of its lock (`Cand`). That is
-the cover's clause (lend_walk2_cover.lean, owed, to be proved
-together with this one, each step using the other's state before the
-step); the walk needs it at one instruction, 62, where at a free
-lock it reads the turnstile's inheritor. Owed: the cover, then
-`inv_reach` and the goals (`LockOrder`, `TwoChains`, `HopBound`,
-`WakeFindsBlocked`) of every reachable state.
+The invariant of lend_walk2_inv.lean across a step: `inv_init` and
+`inv_step`. `inv_step` has one hypothesis that is not the
+invariant's: that every turnstile lends only to a candidate of its
+lock (`Cand`). That is the cover's clause; the walk needs it at one
+instruction, 62, where at a free lock it reads the turnstile's
+inheritor. lend_walk2_cover.lean proves the two together and has
+`inv_reach` and the goals of every reachable state.
 
 The layout is lend_walk_step.lean's. The chain locks' clauses cross
 four kinds of step (`Chains.keep`, `.draw`, `.enter`, `.serve`,

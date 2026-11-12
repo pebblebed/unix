@@ -312,6 +312,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/lend_walk2_step  ~3   (259 instructions in eight
                                        windows, the first family's
                                        cases carried by a pc map)
+    concurrency/lend_walk2_cover ~1   (the second invariant; the
+                                       two proved together)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)

@@ -5,10 +5,11 @@ import concurrency.lend_walk2
 # concurrency/lend_walk2_inv.lean
 
 The invariant of lend_walk2.lean, stated: lend_walk_inv.lean's,
-carried to the program whose release wakes one. A CHECKPOINT
-(HACKING.md): definitions only. Nothing here is proved;
-concurrency/lend_walk2_sim.py checks the clauses on executions.
-Owed: `inv_init`, `inv_step`, and the goals at the end as theorems.
+carried to the program whose release wakes one. Definitions only;
+lend_walk2_step.lean proves it across a step and
+lend_walk2_cover.lean of every reachable state, with the goals at
+the end as theorems. concurrency/lend_walk2_sim.py checks the
+clauses on executions.
 
 As in the first family: which chain a CPU holds is read off its pc
 and locals (`outer`, `hopNew`, `hopOld`, `rel`), since one ticket
@@ -30,7 +31,7 @@ through its own lend_return. A candidate stays one while anyone who
 relies on it holds b's chain lock: its only ways out are its own
 lend_return, under that chain lock, and owning the lock. `Cand`
 does not read the lending words; that a turnstile lends only to a
-candidate is the cover's (lend_walk2_cover.lean, owed), and the walk
+candidate is the cover's (lend_walk2_cover.lean), and the walk
 needs it at one instruction, where it reads the inheritor.
 
 A popped thread stays asleep until its popper wakes it (`Popped`):

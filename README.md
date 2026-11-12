@@ -327,11 +327,17 @@ Map of the source tree:
                          at every instant, so the owner's effective
                          priority from the counts covers the walker
       lend_walk2.lean    the walk under the release that wakes one
-                         (provisional): the program only, a
-                         checkpoint; lend_walk2_sim.py checks it on
-                         executions; lend_walk2_inv.lean states its
-                         invariant and lend_walk2_step.lean proves
-                         it across a step, given the cover's clause
+                         (provisional), a second family beside the
+                         first; lend_walk2_sim.py checks it on
+                         executions
+      lend_walk2_inv.lean, lend_walk2_step.lean
+                         its invariant, and across a step
+      lend_walk2_cover.lean the invariant and what a hop leaves lent
+                         of every reachable state: lock order, hop
+                         bound, a wake finds its thread BLOCKED, a
+                         turnstile lends only to the owner, a
+                         releaser not yet done, or a thread in
+                         transit. The counts are owed
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet
