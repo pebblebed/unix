@@ -5271,8 +5271,10 @@ off the program with the lock's real bodies (slab2_thm.lean, `progC`,
 308 instructions, `sim_ok`, `DReach_refines`: the discipline is read
 through the pc map, `AllowedC`, `DReachC`): `objects_disjoint`,
 `object_placed`, `lists_ok`, `lock_exclusive`, `own_never_bad`,
-`wild_never_pushes`, `frame_return_empty`. Owed before the emission
-is switched: the whole section's bound with its head, the x86-TSO
+`wild_never_pushes`, `frame_return_empty`. The whole section with
+its head is bounded (`section_boundedA`, SLAB_MAX = 36 + 7 *
+(FRAME_SIZE / 16) of the owner's allowed steps, eleven more than the
+old slab's). Owed before the emission is switched: the x86-TSO
 form, then the printer, the side table's storage and its allocation
 at boot (one call in start_kernel), and the old family deleted.
 Trusted still: boot_map.c (the multiboot structures, the storage,

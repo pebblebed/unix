@@ -31,13 +31,15 @@ specification.
   frame allocator no hand holds an object of it.
 * `body_boundedA`: a CPU inside a body is at most BODY_MAX of its own
   steps from its release.
+* `section_boundedA`: a CPU that owns the lock gives it up within
+  `SLAB_MAX = 36 + 7 * (FRAME_SIZE / SLAB_MIN)` of its own steps.
 
 The same are then read off the program with the lock's real bodies
 (`progC`), by model/Refine.lean and a discipline read through the
 pc map (`AllowedC`, `DReachC`, `DReach_refines`).
 
-Not proved here: the x86-TSO form, the bound of a whole section with
-its head, and that a returned frame is not returned again, which is the frame
+Not proved here: the x86-TSO form, and that a returned frame is not
+returned again, which is the frame
 allocator's (frame.lean: a frame is freed once) and the owed
 simulation's.
 -/
@@ -200,6 +202,144 @@ there. -/
 theorem body_boundedA {s : Sys n} (h : DReach s) (k : Fin n) (hb : critBody (s.cpu k).pc) :
     ∃ m, m ≤ BODY_MAX ∧ Wp (Others (views s) k) m s.g (s.cpu k) (Post (views s) k) :=
   (inv_reach h).run k hb
+
+/-- The bound on a section, in model steps: the slab lock class's
+(concurrency/LOCKORDER). The body's BODY_MAX, twelve before it (the
+lock's last two, the list's head, the frame allocator's one-step
+call and its test) and the release. -/
+def SLAB_MAX : Nat := 36 + 7 * 256
+
+/-- Running CPU `k` alone for the choices `vs`. -/
+def runK (k : Fin n) : Sys n → List Nat → Sys n
+  | s, [] => s
+  | s, v :: vs => runK k (step progA s k v) vs
+
+/-- `k` owns the lock at every state the run passes through, the
+start included and the end excluded, and each of its steps is
+allowed. -/
+def allIn (k : Fin n) : Sys n → List Nat → Prop
+  | _, [] => True
+  | s, v :: vs => holdsL (s.cpu k) ∧ Allowed s k ∧ allIn k (step progA s k v) vs
+
+/-- The release leaves the section. -/
+theorem rel_leaves {s : Sys n} {k : Fin n} (v : Nat) (h : Inv s) (hr : relPc (s.cpu k).pc) :
+    ¬ holdsL ((step progA s k v).cpu k) := by
+  have hl1 := (h.cpus k).l1 (by unfold relPc at hr; omega)
+  rcases hr with hp | hp <;>
+    simp [step, hp, execInstr, Expr.eval, Ref.eval, Ref.at, hl1, holdsL]
+
+/-- A run that needs `m` steps to its release owns the lock for no
+more than `m + 1`. -/
+theorem run_len {k : Fin n} : ∀ (vs : List Nat) (s : Sys n) (m : Nat), Inv s →
+    Wp (Others (views s) k) m s.g (s.cpu k) (fun _ c' => relPc c'.pc) → allIn k s vs →
+    holdsL ((runK k s vs).cpu k) → vs.length ≤ m
+  | [], _, _, _, _, _, _ => Nat.zero_le _
+  | v :: vs, s, m, hi, hw, hin, hend => by
+    have hnext : holdsL ((step progA s k v).cpu k) := by
+      cases vs with
+      | nil => simpa [runK] using hend
+      | cons v' vs' => exact hin.2.2.1
+    cases m with
+    | zero => exact absurd hnext (rel_leaves v hi hw)
+    | succ m =>
+      obtain ⟨r, he, -, hw'⟩ := hw.succ
+      have hb := exec1_body he
+      have hi' := hi.bodyStep k v hb
+      have hw2 : Wp (Others (views (step progA s k v)) k) m (step progA s k v).g
+          ((step progA s k v).cpu k) (fun _ c' => relPc c'.pc) := by
+        rw [exec1_step he v, views_upd, Others_upd]; simpa using hw'
+      have := run_len vs (step progA s k v) m hi' hw2 hin.2.2 (by simpa [runK] using hend)
+      simp only [List.length_cons]; omega
+
+/-- The instructions of a section before its body, ranked by how many
+are left. -/
+def headRank (pc : Nat) : Nat :=
+  if pc = 23 then 12 else if pc = 24 then 11 else if 27 ≤ pc ∧ pc ≤ 36 then 37 - pc
+  else if pc = 97 then 6 else if pc = 98 then 5 else if 101 ≤ pc ∧ pc ≤ 104 then 105 - pc else 0
+
+/-- A step of the lock's owner before a body: on through the head,
+into a body, to the release after a bad path, or out by the release
+that gives up. -/
+theorem head_step {s : Sys n} {k : Fin n} (v : Nat) (hL : holdsL (s.cpu k))
+    (hb : ¬ critBody (s.cpu k).pc) (hr : ¬ relPc (s.cpu k).pc) :
+    ¬ holdsL ((step progA s k v).cpu k) ∨ critBody ((step progA s k v).cpu k).pc ∨
+      relPc ((step progA s k v).cpu k).pc ∨
+      (¬ critBody ((step progA s k v).cpu k).pc ∧ ¬ relPc ((step progA s k v).cpu k).pc ∧
+        headRank ((step progA s k v).cpu k).pc < headRank (s.cpu k).pc) := by
+  unfold holdsL critBody relPc at *
+  have hpc : ((s.cpu k).pc = 23 ∧ (s.cpu k).l "old" = 0) ∨ (s.cpu k).pc = 24 ∨
+      (s.cpu k).pc = 27 ∨ (s.cpu k).pc = 28 ∨ (s.cpu k).pc = 29 ∨ (s.cpu k).pc = 30 ∨
+      (s.cpu k).pc = 31 ∨ (s.cpu k).pc = 32 ∨ (s.cpu k).pc = 33 ∨ (s.cpu k).pc = 34 ∨
+      (s.cpu k).pc = 35 ∨ (s.cpu k).pc = 36 ∨ ((s.cpu k).pc = 97 ∧ (s.cpu k).l "old" = 0) ∨
+      (s.cpu k).pc = 98 ∨ (s.cpu k).pc = 101 ∨ (s.cpu k).pc = 102 ∨ (s.cpu k).pc = 103 ∨
+      (s.cpu k).pc = 104 := by
+    omega
+  rcases hpc with ⟨hp, ho⟩ | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | ⟨hp, ho⟩ | hp |
+    hp | hp | hp | hp
+  · simp [step, hp, execInstr, headRank, Cond.eval, Expr.eval, ho]
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]; split <;> simp
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]; split <;> simp
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]; split <;> simp
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank, Cond.eval, Expr.eval, ho]
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]; split <;> simp
+  · simp [step, hp, execInstr, headRank]
+  · simp [step, hp, execInstr, headRank]
+
+/-- The run from a head of rank at most `r`. -/
+theorem head_len {k : Fin n} : ∀ (r : Nat) (vs : List Nat) (s : Sys n), Inv s →
+    ¬ critBody (s.cpu k).pc → ¬ relPc (s.cpu k).pc → headRank (s.cpu k).pc ≤ r → allIn k s vs →
+    holdsL ((runK k s vs).cpu k) → vs.length ≤ r + BODY_MAX + 1
+  | _, [], _, _, _, _, _, _, _ => Nat.zero_le _
+  | r, v :: vs, s, hi, hb, hr, hrk, hin, hend => by
+    have hnext : holdsL ((step progA s k v).cpu k) := by
+      cases vs with
+      | nil => simpa [runK] using hend
+      | cons v' vs' => exact hin.2.2.1
+    have hi' := inv_step s k v hi hin.2.1
+    rcases head_step v hin.1 hb hr with h1 | h1 | h1 | ⟨h1, h2, h3⟩
+    · exact absurd hnext h1
+    · obtain ⟨m, hm, hw⟩ := hi'.run k h1
+      have := run_len vs (step progA s k v) m hi' (Wp.mono (fun _ _ hp => hp.1) hw) hin.2.2
+        (by simpa [runK] using hend)
+      simp only [List.length_cons]; omega
+    · have := run_len vs (step progA s k v) 0 hi' h1 hin.2.2 (by simpa [runK] using hend)
+      simp only [List.length_cons]; omega
+    · cases r with
+      | zero => omega
+      | succ r =>
+        have := head_len r vs (step progA s k v) hi' h1 h2 (by omega) hin.2.2
+          (by simpa [runK] using hend)
+        simp only [List.length_cons]; omega
+
+/-- A CPU that owns the lock gives it up within `SLAB_MAX` of its own
+steps: a run of `k` alone, by allowed steps, through which it owns
+the lock is that short. -/
+theorem section_boundedA {s : Sys n} (h : DReach s) (k : Fin n) (vs : List Nat)
+    (hin : allIn k s vs) (hend : holdsL ((runK k s vs).cpu k)) : vs.length ≤ SLAB_MAX := by
+  have hi := inv_reach h
+  cases vs with
+  | nil => exact Nat.zero_le _
+  | cons v vs =>
+    by_cases hb : critBody (s.cpu k).pc
+    · obtain ⟨m, hm, hw⟩ := hi.run k hb
+      have := run_len (v :: vs) s m hi (Wp.mono (fun _ _ hp => hp.1) hw) hin hend
+      unfold SLAB_MAX; unfold BODY_MAX at hm; omega
+    · by_cases hr : relPc (s.cpu k).pc
+      · have := run_len (v :: vs) s 0 hi hr hin hend
+        unfold SLAB_MAX; omega
+      · have hrk : headRank (s.cpu k).pc ≤ 12 := by unfold headRank; (repeat' split) <;> omega
+        have := head_len 12 (v :: vs) s hi hb hr hrk hin hend
+        unfold SLAB_MAX; unfold BODY_MAX at this; omega
 
 /-! ## The theorems, read off the program with the real lock -/
 
@@ -401,6 +541,9 @@ theorem bad_pcs : rmap.φ 225 = 103 ∧ rmap.φ 236 = 114 ∧ rmap.φ 243 = 121 
 
 /-- info: 'MemoryManagement.Slab2.body_boundedA' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms body_boundedA
+
+/-- info: 'MemoryManagement.Slab2.section_boundedA' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms section_boundedA
 
 /-- info: 'MemoryManagement.Slab2.objects_disjoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms objects_disjoint
