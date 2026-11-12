@@ -123,7 +123,15 @@ callout armed (`set_unarmed`); two CPUs inside one list's section are
 one (`lock_exclusive`). The model Relies on its caller for one thing,
 stated as the test's claim word: a callout has one owner at a time,
 who sets it only knowing it unarmed and cancels it only having set
-it. Owed: "exactly once" as a count, the x86-TSO form, the bound.
+it. Under x86-TSO (time/callout_tso.lean, by model/Lag.lean) the
+same theorems hold of the state with the store buffers drained
+(`callout_tso`), and a CPU has nothing pending at a lock acquire or
+after a release (`callout_buffers_tso`): the plain loads made with
+stores pending are of the CPU's own tick count and, under a list's
+lock, of that list, which the lock keeps other CPUs from writing.
+The tick stub's unlocked peek of the head and its deadline is a read
+of any value in the model, and nothing is proved of its answer but
+that the stub goes on. Owed: "exactly once" as a count, the bound.
 
 The monotonic clock never goes backwards, on any CPU, as seen by any
 thread, including a thread migrated between CPUs.

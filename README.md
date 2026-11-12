@@ -672,8 +672,9 @@ Map of the source tree:
                          runs only past its deadline on a callout
                          disarmed and off every list, cancel is
                          synchronous, the set's panic is dead;
-                         callout_sim.py checks the invariant on
-                         executions
+                         callout_tso.lean the same under x86-TSO
+                         (model/Lag.lean); callout_sim.py checks the
+                         invariant on executions
    memory_management/    INVARIANTS.md: one owner per frame, freed once
       boot_alloc.c       bump allocator over the multiboot map; hands
                          every other usable page to the frame allocator

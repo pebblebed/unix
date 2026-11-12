@@ -31,7 +31,8 @@ CPU's `chead`, and there is one (`Chain.unique`).
 
 Not here, and owed (PLAN.md): the count (every arming ends once, by
 its function or by a cancel that found it), which is of a history and
-wants ghost counters; the x86-TSO form; the generator.
+wants ghost counters; the generator. time/callout_tso.lean has the
+x86-TSO form.
 -/
 
 set_option warningAsError true
