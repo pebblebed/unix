@@ -358,7 +358,7 @@ then three straight-line instructions, and the drain that observes it
 is exactly one. Stub wake is called only from a stub or with
 preemption disabled; this is what bounds the drainer's wait on a
 pending link (concurrency/INVARIANTS.md, "Wake list"): one step of
-the pusher, in the model (whole_live.lean, `pn`). Preemption off does
+the pusher, in the model (whole2_live.lean, `pn`). Preemption off does
 not keep a stub out of the push; the wait is bounded under interrupts
 because the drain runs only in schedule, masked, and a stub never
 drains, so a pusher interrupted at its link store waits only for the

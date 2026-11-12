@@ -11,12 +11,12 @@ chosen it is recorded here, with how it was obtained.
                  (concurrency/LOCKORDER); in the scheduler loop's own
                  program a tenure of that
                  lock, the spin's exit included, is at most CORE = 49
-                 (scheduler/whole_live.lean)
+                 (scheduler/whole2_live.lean)
   NPRIO          4 (scheduler/runqueue.h); the proofs are parametric
   S              unbound; at least SCHED_MAX n = 899 + 954 * n model
                  steps on n CPUs, the lock waits and the drain of
                  twelve threads inside it, counted in steps of the
-                 CPUs waited on (scheduler/whole_live.lean,
+                 CPUs waited on (scheduler/whole2_live.lean,
                  schedule_bounded)
   IPI_MAX        unbound
   T              10 ms (TICK_HZ = 100, hal/apic.h): the APIC timer's

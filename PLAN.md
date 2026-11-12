@@ -920,6 +920,14 @@ instruction that writes a word (block 17, 22, 23, 25, 27, 29, 31 to
 local steps that need a fact of the whole structure (the scans'
 advance 56 and 82, the loads 60, 85, 97, the window edges at the
 branches 20, 28, 65, 72, 78, 81, 96, 99, 108, 115 and the jump 76).
+Also owed on this family, asked by the coordinating session for
+lend_inherit's argument (the owner's working assumption for "sleepers
+left behind at a release": the releaser lends the turnstile's best
+remaining waiting level to the thread it wakes): the best waiting
+level of a lock as a function of the state, readable under the lock's
+chain lock (the scan the wake makes for the swap's partner), with its
+theorem: it is the least level with a head, and after the pop the
+best remaining.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
