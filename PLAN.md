@@ -5022,8 +5022,13 @@ The simulator holds the invariant on executions with every such
 free tried, under one discipline: no CPU enters kfree's section with
 an object in another CPU's hand, which no allocator can see. Four
 mutants fail it (the walk dropped, the alignment test dropped, the
-count not lowered, a head not moved on unlink). Next: the lists as
-chains in frames and the class lists as doubly linked (slab2_list),
+count not lowered, a head not moved on unlink). In: the lists
+(slab2_list.lean: a frame's free objects as a chain of its slots
+with the count, a class's frames doubly linked, `Stable`, and one
+lemma for each thing a section does: the pop that keeps the frame
+listed and the one that takes its last free object, the carved
+frame's joining, the push, the full frame's joining, and the frame's
+return, where a count shows no hand holds an object of it). Next:
 the invariant with the walk as a run, the step theorem under the
 discipline (a `DReach`, as threads/thread_life_step.lean's), the
 theorems (the old names that survive, and `bad_free_stops`,
