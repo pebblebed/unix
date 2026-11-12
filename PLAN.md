@@ -1481,7 +1481,7 @@ returns to ring 3 on its stale area). At the head of fpu_area_init
 it also covers sched.c:166's clear; at the whole writes it costs one
 FXSAVE64 that changes nothing. The design as written held on every
 run with this placement.
-(8) After (7), the larger model's: the third refinement in Lean
+(8) [taken, 2026-11-12] After (7), the larger model's: the third refinement in Lean
 (a new hal/fpu_defer.lean beside fpu_lazy.lean, on the same two
 words), the hook in the scheduler's switch composed as
 fpu_loop.lean composes today's, hal/fpu.c regenerated, and the
