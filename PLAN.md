@@ -1121,7 +1121,7 @@ grain's files: syscall/ucopy_sites.lean's join of the stage's copy to
 the dispatcher's write (a row like chunk_copy_in through
 `copy_stage_within` and `stage_within`), and rw_sim.py's line in
 HACKING.md's list of simulators.
-(g7b, smaller model; after g7a) The frame's ledger as a theorem:
+(g7b, smaller model; after g7a; taken, 2026-11-12) The frame's ledger as a theorem:
 every run of rw.lean's staged write frees the frame it took exactly
 once, in the form memory_management/page_alloc/frame.lean's
 conservation is stated for its other owners. Check: build, no sorry.
