@@ -60,7 +60,9 @@ Map of the source tree:
                          or a lock per chain by per-CPU footprints,
                          have an SC view; DRFStart.lean: the
                          footprint form from any start, for a test
-                         that begins with threads made), Lag.lean (the same for
+                         that begins with threads made; DRFStep.lean:
+                         the footprint form for runs under a
+                         discipline on callers), Lag.lean (the same for
                          a word its owner stores plainly while others
                          compare-and-swap it, the thread state word:
                          the SC execution that puts each store at its

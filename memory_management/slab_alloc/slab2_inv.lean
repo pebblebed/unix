@@ -250,7 +250,7 @@ without walking `progA_eq` (generated from it). -/
 @[simp] theorem at_146 : progA[146]? = some (.br (.ne (.var "nx") (.sym "FRAME_NONE" 0)) 149) := by rw [progA_eq]; rfl
 @[simp] theorem at_147 : progA[147]? = some (.store (Ref.at "mprev" (.var "nx")) (.var "pv")) := by rw [progA_eq]; rfl
 @[simp] theorem at_148 : progA[148]? = some (.jmp 149) := by rw [progA_eq]; rfl
-@[simp] theorem at_149 : progA[149]? = some (.store (Ref.at "fown" (.var "f")) (.lit 0)) := by rw [progA_eq]; rfl
+@[simp] theorem at_149 : progA[149]? = some (.xchg "_" (Ref.at "fown" (.var "f")) (.lit 0)) := by rw [progA_eq]; rfl
 @[simp] theorem at_150 : progA[150]? = some (.jmp 151) := by rw [progA_eq]; rfl
 @[simp] theorem at_151 : progA[151]? = some (.jmp 152) := by rw [progA_eq]; rfl
 @[simp] theorem at_152 : progA[152]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by rw [progA_eq]; rfl
@@ -264,23 +264,32 @@ def regName (x : String) : Bool :=
   x == "pl" || x == "onext" || x == "faux" || x == "mhead" || x == "minuse" || x == "mprev" ||
   x == "mnext"
 
-/-- An instruction a body may hold: no choice, no switch, no
-read-modify-write, loads only of the slab's words, stores only to
-them and to a frame's owner word (the frame's return), and the lock's
-locals left alone. A bad path's primitive is a step that does
-nothing. -/
+/-- An instruction a body may hold: no choice, no switch, loads only
+of the slab's words, stores only to them, the lock's locals left
+alone, and one read-modify-write: the exchange that clears a frame's
+owner word (the frame's return). A bad path's primitive is a step
+that does nothing. -/
 def seqOK : Instr → Bool
   | .assign x _ => x != "l" && x != "me" && x != "self" && x != "old"
   | .load x r => x != "l" && x != "me" && x != "self" && x != "old" && regName r.name
-  | .store r _ => regName r.name || r.name == "fown"
+  | .store r _ => regName r.name
+  | .xchg x r _ => x == "_" && r.name == "fown"
   | .br _ _ | .jmp _ | .prim _ => true
   | _ => false
+
+/-- What a body's exchange reads: the owner word of a frame that is
+the slab's. A run is of steps that read so; that is what lets a run
+be carried over other CPUs' steps, which change the owner words of
+frames that are not the slab's (`Agree`). -/
+def rdOK (g : Store) (c : Cpu) : Instr → Bool
+  | .xchg _ r _ => g r.name (r.eval c) == 2
+  | _ => true
 
 /-- One step of a CPU inside a body, on memory and the CPU alone. -/
 def exec1 (g : Store) (c : Cpu) : Option (Store × Cpu) :=
   if critBody c.pc then
     match progA[c.pc]? with
-    | some ins => if seqOK ins then some (execInstr g c 0 ins) else none
+    | some ins => if seqOK ins && rdOK g c ins then some (execInstr g c 0 ins) else none
     | none => none
   else none
 
@@ -348,7 +357,7 @@ theorem Wp.seq {post Q : Store → Cpu → Prop} {B1 B2 B' : Nat} {g : Store} {c
 
 /-- Run the next steps of a body by computation. -/
 macro "run_simp" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, regName, execInstr, Expr.eval,
+  `(tactic| simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, rdOK, regName, execInstr, Expr.eval,
       Cond.eval, Ref.eval, Ref.scalar, Ref.at, upd_apply, Store.set_def, $ls,*])
 
 theorem exec1_body {g : Store} {c : Cpu} {r : Store × Cpu} (h : exec1 g c = some r) :
@@ -369,9 +378,11 @@ theorem exec1_step {n : Nat} {s : Sys n} {k : Fin n} {r : Store × Cpu}
     | some ins =>
       simp only [hi] at h
       by_cases hs : seqOK ins = true
-      · simp only [hs, ite_true, Option.some.injEq] at h
-        subst h
-        cases ins <;> simp [seqOK] at hs <;> simp [step, hi, execInstr]
+      · by_cases hrd : rdOK s.g (s.cpu k) ins = true
+        · simp only [hs, hrd, Bool.and_self, ite_true, Option.some.injEq] at h
+          subst h
+          cases ins <;> simp [seqOK] at hs <;> simp [step, hi, execInstr]
+        · simp [hs, hrd] at h
       · simp [hs] at h
   · cases h
 
@@ -394,19 +405,20 @@ theorem exec1_frame {g : Store} {c : Cpu} {r : Store × Cpu} (h : exec1 g c = so
     | some ins =>
       simp only [hi] at h
       by_cases hs : seqOK ins = true
-      · simp only [hs, ite_true, Option.some.injEq] at h
-        subst h
-        cases ins <;> simp [seqOK] at hs <;> simp [execInstr, upd_apply, hs]
-        case assign x e => exact ⟨fun h => absurd h.symm hs.1.1.1, fun h => absurd h.symm hs.2⟩
-        case load x r =>
-          exact ⟨fun h => absurd h.symm hs.1.1.1.1, fun h => absurd h.symm hs.1.2⟩
-        case store r e =>
-          intro x i hx hx'
-          have : x ≠ r.name := fun e => by
-            rcases hs with hs | hs
-            · rw [e, hs] at hx; cases hx
-            · exact hx' (e.trans hs)
-          simp [Store.set_def, this]
+      · by_cases hrd : rdOK g c ins = true
+        · simp only [hs, hrd, Bool.and_self, ite_true, Option.some.injEq] at h
+          subst h
+          cases ins <;> simp [seqOK] at hs <;> simp [execInstr, upd_apply, hs]
+          case assign x e => exact ⟨fun h => absurd h.symm hs.1.1.1, fun h => absurd h.symm hs.2⟩
+          case load x r =>
+            exact ⟨fun h => absurd h.symm hs.1.1.1.1, fun h => absurd h.symm hs.1.2⟩
+          case store r e =>
+            intro x i hx hx'
+            have : x ≠ r.name := fun e => by rw [e, hs] at hx; cases hx
+            simp [Store.set_def, this]
+          case xchg x r e =>
+            exact fun y i _ hy' e _ => absurd e hy'
+        · simp [hs, hrd] at h
       · simp [hs] at h
   · cases h
 
@@ -430,25 +442,44 @@ theorem exec1_congr {g g2 : Store} {c : Cpu} {r : Store × Cpu} (ha : Agree F g 
     | some ins =>
       simp only [hi] at h ⊢
       by_cases hs : seqOK ins = true
-      · simp only [hs, ite_true, Option.some.injEq] at h ⊢
-        subst h
-        refine ⟨_, rfl, ?_, ?_⟩
-        · cases ins <;> simp [seqOK] at hs <;> simp [execInstr]
-          case load x r =>
-            by_cases e : r.name = "onext"
-            · have hf := hsafe (r.eval c) (by simp [touched, hi, touch, e])
-              rw [e, ha.2.1 _ hf]
-            · rw [ha.1 _ _ hs.2 e]
-        · cases ins <;> simp [seqOK] at hs <;> simp only [execInstr] <;> try exact ha
-          case store r e =>
-            obtain ⟨h1, h2, h3⟩ := ha
-            refine ⟨fun x i hx hx' => ?_, fun i hi' => ?_, fun f => ?_⟩
-            · simp only [Store.set_def]; rw [h1 x i hx hx']
-            · simp only [Store.set_def]; rw [h2 i hi']
-            · simp only [Store.set_def]
-              by_cases e1 : "fown" = r.name ∧ f = r.eval c
-              · simp [e1]
-              · simp only [e1, ite_false]; exact h3 f
+      · by_cases hrd : rdOK g c ins = true
+        · have hrd2 : rdOK g2 c ins = true := by
+            cases ins <;> simp [seqOK] at hs <;> simp [rdOK] at hrd ⊢
+            case xchg x r e => rw [hs.2] at hrd ⊢; exact (ha.2.2 _).2 hrd
+          simp only [hs, hrd, hrd2, Bool.and_self, ite_true, Option.some.injEq] at h ⊢
+          subst h
+          refine ⟨_, rfl, ?_, ?_⟩
+          · cases ins <;> simp [seqOK] at hs <;> simp [execInstr]
+            case load x r =>
+              by_cases e : r.name = "onext"
+              · have hf := hsafe (r.eval c) (by simp [touched, hi, touch, e])
+                rw [e, ha.2.1 _ hf]
+              · rw [ha.1 _ _ hs.2 e]
+            case xchg x r e =>
+              simp only [rdOK, beq_iff_eq] at hrd hrd2
+              rw [hrd, hrd2]
+          · cases ins <;> simp [seqOK] at hs <;> simp only [execInstr] <;> try exact ha
+            case store r e =>
+              obtain ⟨h1, h2, h3⟩ := ha
+              have hne : "fown" ≠ r.name := fun e => by rw [← e] at hs; revert hs; decide
+              refine ⟨fun x i hx hx' => ?_, fun i hi' => ?_, fun f => ?_⟩
+              · simp only [Store.set_def]; rw [h1 x i hx hx']
+              · simp only [Store.set_def]; rw [h2 i hi']
+              · simp only [Store.set_def, hne, false_and, ite_false]; exact h3 f
+            case xchg x r e =>
+              obtain ⟨h1, h2, h3⟩ := ha
+              have hn : r.name = "fown" := hs.2
+              refine ⟨fun y i hy hy' => ?_, fun i hi' => ?_, fun f => ?_⟩
+              · have : y ≠ r.name := fun e => by rw [e, hn] at hy; revert hy; decide
+                simp only [Store.set_def, this, false_and, ite_false]; exact h1 y i hy hy'
+              · simp only [Store.set_def, hn]
+                have hne : ¬ ("onext" = "fown") := by decide
+                simp only [hne, false_and, ite_false]; exact h2 i hi'
+              · simp only [Store.set_def, hn]
+                by_cases e1 : f = r.eval c
+                · simp [e1]
+                · simp only [e1, and_false, ite_false]; exact h3 f
+        · simp [hs, hrd] at h
       · simp [hs] at h
   · cases h
 
@@ -998,7 +1029,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
           exact hL.push_keep k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
         · -- the head of the list goes back
           refine ⟨20, by omega, ?_⟩
-          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd']
+          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd', hsf.2.1]
           refine free_post k rfl (by simpa [upd_apply] using hl') ?_
           rw [hvv]
           exact hL.push_ret k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 hn (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
@@ -1008,7 +1039,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
       · by_cases hnx : g' "mnext" (frameOf (c.l "p")) = 0
         · -- the last of the list goes back
           refine ⟨19, by omega, ?_⟩
-          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd']
+          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd', hsf.2.1]
           refine free_post k rfl (by simpa [upd_apply] using hl') ?_
           rw [hvv]
           exact hL.push_ret k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 hn (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
@@ -1017,7 +1048,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
             (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
         · -- a frame between two goes back
           refine ⟨21, by omega, ?_⟩
-          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd']
+          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd', hsf.2.1]
           refine free_post k rfl (by simpa [upd_apply] using hl') ?_
           rw [hvv]
           exact hL.push_ret k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 hn (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])

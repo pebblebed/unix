@@ -130,6 +130,7 @@ roots = [
   "model.Count",
   "model.DRF",
   "model.DRFStart",
+  "model.DRFStep",
   "model.Havoc",
   "model.Lag",
   "model.Lang",

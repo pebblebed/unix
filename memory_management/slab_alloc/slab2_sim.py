@@ -136,7 +136,7 @@ BADPC = [i for i, ins in enumerate(PROG) if ins == ('.prim', 'slab_bad_free')]
 BAD = dict(zip(BADPC, ('foreign', 'interior', 'double')))
 PC_POP = find(lambda i: i == ('.store', R('mhead', 'f'), V('h')))
 PC_PUSH = find(lambda i: i == ('.store', R('mhead', 'f'), V('p')))
-PC_RET = find(lambda i: i[0] == '.store' and i[1] == R('fown', 'f'))
+PC_RET = find(lambda i: i[0] == '.xchg' and i[2] == R('fown', 'f'))
 PC_GROW = find(lambda i: i == ('.store', R('faux', 'f'), V('c')))
 PC_FILLED = find(lambda i: i == ('.load', 'nx', R('mnext', 'f')), 0)
 PC_JOIN = find(lambda i: i == ('.load', 'nx', R('pl', 'c')))

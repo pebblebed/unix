@@ -170,23 +170,29 @@ theorem frame_return_emptyA {s : Sys n} (h : DReach s) (k : Fin n) (hp : (s.cpu 
   have hb : critBody (s.cpu k).pc := by unfold critBody; omega
   have hjk : j ≠ k := fun e => hj (by rw [e]; exact view_body hb)
   obtain ⟨m, -, hw⟩ := hi.run k hb
-  -- the run from here: the store, two jumps, the release
+  -- the run from here: the exchange, two jumps, the release
   have key : Stable (s.g.set "fown" ((s.cpu k).l "f") 0)
       (upd (views s) k View.idle) := by
-    rcases m with _ | _ | _ | _ | m
-    · exact absurd hw.1 (by simp [relPc, hp])
-    · simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, regName, execInstr, Expr.eval,
-        Ref.eval, Ref.at, hp, Post, relPc] at hw
-    · simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, regName, execInstr, Expr.eval,
-        Ref.eval, Ref.at, hp, Post, relPc] at hw
-    · simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, regName, execInstr, Expr.eval,
-        Ref.eval, Ref.at, hp, Post, relPc] at hw
-      have hvv : view { pc := 152, id := (s.cpu k).id, l := (s.cpu k).l } = View.idle := by
-        simp [view, hv, View.idle]
-      rw [hvv] at hw
-      exact hw.2
-    · simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, regName, execInstr, Expr.eval,
-        Ref.eval, Ref.at, hp, Post, relPc] at hw
+    by_cases hrd : s.g "fown" ((s.cpu k).l "f") = 2
+    · rcases m with _ | _ | _ | _ | m
+      · exact absurd hw.1 (by simp [relPc, hp])
+      · simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, rdOK, regName, execInstr,
+          Expr.eval, Ref.eval, Ref.at, hp, hrd, Post, relPc] at hw
+      · simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, rdOK, regName, execInstr,
+          Expr.eval, Ref.eval, Ref.at, hp, hrd, Post, relPc] at hw
+      · simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, rdOK, regName, execInstr,
+          Expr.eval, Ref.eval, Ref.at, hp, hrd, Post, relPc] at hw
+        have hvv : view { pc := 152, id := (s.cpu k).id, l := upd (s.cpu k).l "_" 2 } =
+            View.idle := by
+          simp [view, hv, View.idle]
+        rw [hvv] at hw
+        exact hw.2
+      · simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, rdOK, regName, execInstr,
+          Expr.eval, Ref.eval, Ref.at, hp, hrd, Post, relPc] at hw
+    · cases m with
+      | zero => exact absurd hw.1 (by simp [relPc, hp])
+      | succ m =>
+        simp [Wp, exec1, critBody, seqOK, rdOK, Ref.eval, Ref.at, Expr.eval, hp, hrd] at hw
   obtain ⟨L, P, hL⟩ := key
   have hh : (upd (views s) k View.idle j).hold = (views s j).hold := by simp [upd_apply, hjk]
   obtain ⟨a, -, -, -⟩ := hL.held j (by rw [hh]; exact hj)

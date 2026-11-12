@@ -137,8 +137,11 @@ def frameAlloc : Stmt := seqs
     .ite (.ne (.var "ow") (.lit 0)) (.assign "f" cFNONE) .skip ]
 
 /-- `frame_free(f)` to the slab: the owner word of a frame it owns is
-cleared, in one step. -/
-def frameFree : Stmt := .store (fownOf (.var "f")) (.lit 0)
+cleared, in one step. The step is an exchange, not a plain store:
+frame_free takes and gives up the frame allocator's lock, so the
+call leaves nothing of the caller's in a store buffer, and the word
+is one that other users of frames read outside the slab's lock. -/
+def frameFree : Stmt := .xchg "_" (fownOf (.var "f")) (.lit 0)
 
 /-- `slab_alloc(size)`; the object is `o`, 0 when the size is not one
 the slab serves or no frame is to be had. -/
@@ -422,7 +425,7 @@ theorem progA_eq : progA =
       .br (.ne (.var "nx") (.sym "FRAME_NONE" 0)) 149,   -- 146
       .store (Ref.at "mprev" (.var "nx")) (.var "pv"),   -- 147
       .jmp 149,   -- 148
-      .store (Ref.at "fown" (.var "f")) (.lit 0),   -- 149
+      .xchg "_" (Ref.at "fown" (.var "f")) (.lit 0),   -- 149
       .jmp 151,   -- 150
       .jmp 152,   -- 151
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 152
