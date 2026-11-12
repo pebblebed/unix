@@ -364,9 +364,9 @@ EVENTS = {87: 'refused open closed', 154: 'file closed by its last put', 210: 'm
           381: 'walk refused at its end', 296: 'step from a non-directory', 248: 'walk from the root'}
 
 
-def run(steps, ncpu, seed):
+def run(steps, ncpu, seed, prog=None):
     rng = random.Random(seed)
-    prog = read_prog()
+    prog = prog or read_prog()
     read_defs()
     loc, glob = read_struct('LocOK'), read_struct('GlobOK')
     seen = {pc: 0 for pc in EVENTS}

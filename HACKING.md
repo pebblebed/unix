@@ -1381,6 +1381,21 @@ Lean
   one. A simulator finds a wrong clause and never a missing one (a
   fact the next step needs and no clause states): those the windows
   find.
+- A check that never fails is no evidence; whether a simulator's
+  checks bite is measured. tools/sim_mutate.py makes mutants of a
+  simulator's program, one change each (an instruction deleted, two
+  swapped, a stored value replaced, a branch negated, a jump moved
+  by one), and runs each under the simulator's own random runs at a
+  fixed seed and budget: `python3 tools/sim_mutate.py --all` prints
+  the counts and checks them against tools/sim_mutate_report.md,
+  `python3 tools/sim_mutate.py NAME --mutant K --deep` runs one, and
+  `--all --write` reruns everything and rewrites the report, which
+  lists every survivor and its reading. A survivor is a question,
+  not a finding: the change keeps what the invariant states, or the
+  runs do not reach it (`--deep`, four times the budget on other
+  seeds, often says so), or no clause states what it breaks, and
+  only that is a gap. Mutant numbers move with the program, so a
+  change to it means a rerun and a rereading.
 - A definition that is one long `++` of twenty conditional lists
   (what a CPU holds, by pc) outgrows the generation of its unfolding
   lemma: `simp only [heldV]` timed out in `whnf` at the default

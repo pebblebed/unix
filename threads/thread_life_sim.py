@@ -347,4 +347,5 @@ def main():
             print('FAIL: an event the theorem is about never happened'); sys.exit(1)
     print('ok')
 
-main()
+if __name__ == '__main__':
+    main()
