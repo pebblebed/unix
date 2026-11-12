@@ -453,8 +453,8 @@ with that module's next edit. This file's history keeps the old
 names. "After 0 nothing was written" is a theorem (2026-11-12,
 scheduler/runqueue2_zero.lean, `requeue_zero`: of the run of one
 call on any interleaving, its own steps wrote no word but its queue
-lock's two; of the program's text, no invariant; SC, the x86-TSO
-form not stated). The store lemmas are restated over a store and
+lock's two; of the program's text, no invariant; under x86-TSO,
+`requeue_zero_tso`, it appended nothing to its store buffer, B1b G3). The store lemmas are restated over a store and
 a witness with the excuses passed in as predicates, as
 scheduler/fifo.lean's are (2026-11-12, scheduler/dlist.lean: `DL g
 Q X`, the seven clauses of QOK that read the list's words;
@@ -513,7 +513,7 @@ G2 (small model; alone; after nothing; done, 731d94a). whole2_d_sim.py and
 whole2_rq_sim.py into scheduler/Makefile's `sim` target if one
 exists, else into HACKING.md's list of simulators with their run
 times (30 s; 3 min). Check: both run and print their last line.
-G3 (small model by imitation; alone; taken, 2026-11-12). `requeue_zero` under x86-TSO:
+G3 (small model by imitation; alone; done, e5c3098). `requeue_zero` under x86-TSO:
 in scheduler/runqueue2_zero.lean add the statement that a requeue
 returning 0 appended nothing to its store buffer. Imitate
 concurrency/lend_scan.lean's `scan_bounds_tso` (a TSO run from a
