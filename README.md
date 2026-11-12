@@ -1186,6 +1186,14 @@ Map of the source tree:
                          the bytes read are the bytes written, in
                          order, each once; a write of at most
                          PIPE_BUF goes in whole
+      pipe_wake.lean     the fourth layer, stated: the wake owed to
+                         a sleeper, and what a read, a write and a
+                         poll decide on
+      pipe_wake_step.lean  its 45 instructions that need a lemma each
+      pipe_wakeup.lean   the fourth layer of every reachable state:
+                         no lost wakeup of a reader or a writer; end
+                         of file and EPIPE exactly when no end is
+                         open; what the polls report
    network/
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer

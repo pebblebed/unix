@@ -1025,10 +1025,19 @@ the ring holds in order the history's bytes from `rtot`;
 put its `k` bytes into the history at `wtot` and a reader having
 taken its `got` bytes from the history at `rtot`; `hist_stable`, no
 step changes the history below `wtot`; `write_atomic`, a write of at
-most PIPE_BUF bytes is one section's, whole). Owed: the rest of the
-invariant and its step theorem (the wake owed to a
-sleeper), the theorems of the wakeup and of end of file and EPIPE,
-the refinement to the lock's code, the emission with pipe_alloc.c
+most PIPE_BUF bytes is one section's, whole). The fourth is in
+(2026-11-12, files/pipe_wake.lean, pipe_wake_step.lean,
+pipe_wakeup.lean, the wait a loop on a sequence word read under the
+lock and a wake its count up: `no_lost_wakeup_reader` and `_writer`, a
+sleeper whose word is still what it read and whose condition is true
+has a CPU between the store that made it true and its wake;
+`eof_exact` and `epipe_exact`, a read returns 0 and a write gives up
+in a hold in which no end of the other kind is open, in a CPU's hands
+or in the box, and `read_waits_right`, `write_goes_on`, they wait or
+go on in a hold in which one is; `poll_read`, `poll_write`, what a
+poll reports is what the words said under its hold). All four are of
+the program over the lock's specification, sequentially consistent.
+Owed: the refinement to the lock's code, the emission with pipe_alloc.c
 and pipe_prims.h trusted, the x86-TSO form, a bound on the section, cases for the reference
 kernel. The program waits for room for a whole write of at most
 PIPE_BUF where the C puts in what fits; but the file layer hands a

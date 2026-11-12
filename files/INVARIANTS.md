@@ -651,9 +651,12 @@ Implementations:
     word of a pipe is touched after its free, with the counts exact
     (pipe_safe.lean), and that the bytes read are the bytes written,
     in order, each once, a write of at most PIPE_BUF going in whole
-    (pipe_bytes.lean). The wakeup, end of file and EPIPE are checked
-    on executions only (pipe_sim.py), and the C is trusted until it
-    is emitted from there.
+    (pipe_bytes.lean), and that no sleeper's wakeup is lost, with
+    end of file and EPIPE exactly when no end of the other kind is
+    open (pipe_wakeup.lean). These are of the program over the
+    lock's specification, sequentially consistent; the refinement to
+    the lock's code, the x86-TSO form and the emission are owed, and
+    the C is trusted until it is emitted from there.
 
 
 Devices
