@@ -1551,6 +1551,12 @@ Lean
   that constrains the choice (the wake names no zombie) and the
   other party (a thread a wake is aimed at does not exit) kept the
   run alive, and is the one proved.
+  arch/x86_64/hal/fpu_defer_sim.py is the FPU save deferred to the
+  switch (S4's grain (7)), on fpu_loop.lean's program with its work
+  replaced, about 100 s, last line "200 runs: 0 failed; counts
+  {...}"; with a mutation (`noswitch`, `nosig`, `noclone`, `late`:
+  one forced save dropped or misplaced) it must fail, and does
+  within two seconds.
   files/vnode_sim.py transliterates nothing: it parses the program
   literal, the role definitions and the fields of LocOK and GlobOK
   out of the Lean file and translates them (the clauses are written

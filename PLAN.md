@@ -1305,6 +1305,63 @@ runs keep fpu_lazy's invariant (a thread in ring 3 runs on its
 own registers, and no CPU holds another thread's under ring 3)
 and a mutant that drops any one forced save fails. Changes no
 Lean and no C.
+In, 2026-11-12: arch/x86_64/hal/fpu_defer_sim.py. fpu_loop.lean's
+progL, read from the file, with the work replaced and a hook before
+the loop's switch: no save at the entry; `sync(x)`, the forced save
+(FXSAVE64 into x's area when this CPU's owner is x and x's mark
+names this CPU: the same two words, no third), run by the switch on
+the outgoing thread on the path that switches, before sched_finish
+publishes it; the area's uses as the C has them, through
+fpu_area_copy and fpu_area_init, which clear the caller's mark and
+then write. 200 runs of 1 to 4 CPUs hold, after every step: a CPU
+in ring 3 has its thread's state and holds no other thread's (its
+owner and the mark name the thread and the CPU); every kernel read
+of an area reads the thread's state; a thread's state is the
+registers of the CPU owner and mark both name, else its area,
+outside its own CPU's windows; a held thread whose area is stale is
+the one that CPU runs; a RUNNABLE or BLOCKED thread's area is its
+state; fpu_loop_sim.py's Sched, frame and stable-set clauses. Each
+forced save dropped fails: the switch's (`noswitch`) and clone's
+(`noclone`) break the ring-3 theorem itself; the signal frame's
+(`nosig`) and the same save after the clear (`late`) break only the
+read, the handler's reset hiding it from ring 3.
+The kernel's reads and writes of a thread's save area (paths from
+the root, lines at 49384cb). Reads of the image, each to have its
+forced save: arch/x86_64/hal/signal.c:106, the signal frame's copy
+(t the current thread: proc/signal.c:209 and 237); scheduler/
+sched.c:164, clone's copy into the start block (the parent's
+t->fpu, proc/proc.c:461, t = me() at proc/proc.c:391); and
+arch/x86_64/hal/fpu.c:34, the return's FXRSTOR64, which needs none:
+it runs only when owner and mark do not both name this CPU, and then
+the area is the state (the simulator checks the read). Whole writes
+of the caller's own area, which need none (the clear lets the live
+registers go, as it must): arch/x86_64/hal/signal.c:120, the
+handler's reset; proc/exec.c:354, exec's; arch/x86_64/hal/
+fpu_image.c:79, rt_sigreturn's image (from syscall/dispatch.c:480);
+scheduler/sched.c:140, a new thread's first act. Not a thread's area
+but a clear of the caller's mark: scheduler/sched.c:166, a start
+block's reset (thread_create_user, called from arch/x86_64/boot/
+start.c:481 alone). The save that goes: arch/x86_64/hal/fpu.c:21,
+fpu_user_entered, called at arch/x86_64/hal/user_entry.S:71 and
+arch/x86_64/hal/trap.c:72; its new place is before ctx_switch at
+scheduler/loop.c:84 (emitted). The mark, in the area's frame past
+the image: arch/x86_64/hal/fpu.c:29 (read), 35 (write), and
+arch/x86_64/hal/fpu_prims.h:90 (the clear, from fpu.c:43 and 51).
+The frame: threads/thread_alloc_unit.c:95 (made), 130 and 138 (kept
+across a record's reuse, its bytes and its mark not reset). Nothing
+else in the tree reads a thread's area (no core dump, no ptrace),
+so no save of a thread live on another CPU is needed, which would
+take a cross-call.
+Added by this grain, for the owner to see: the forced save comes
+before the mark's clear, at the head of fpu_area_copy and of
+fpu_area_init, not inside fpu_image_copy. Both clear the caller's
+mark first, so a save after it finds no pair and saves nothing
+(`late`), and the read-only copies clear the mark too, so without
+the save the live registers are lost (`noclone`: clone's parent
+returns to ring 3 on its stale area). At the head of fpu_area_init
+it also covers sched.c:166's clear; at the whole writes it costs one
+FXSAVE64 that changes nothing. The design as written held on every
+run with this placement.
 (8) After (7), the larger model's: the third refinement in Lean
 (a new hal/fpu_defer.lean beside fpu_lazy.lean, on the same two
 words), the hook in the scheduler's switch composed as
