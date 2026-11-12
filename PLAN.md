@@ -6098,7 +6098,7 @@ follow), and proc_tree_thm.lean gains `run_bounded` as
 proc_table_step.lean has it. Check: `lake build proc.proc_tree_tso`
 with no sorry and the `#guard_msgs` axiom lines unchanged; strike
 "Not yet: a bound" here.
-(p3, smaller model, by imitation; alone) The tree's simulator checks
+(p3, smaller model, by imitation; alone; taken, 2026-11-12) The tree's simulator checks
 the proof's own views. proc/proc_tree_sim.py keeps a shadow
 (`sh`: left, owes, hand, thand, adopt); proc_tree_step.lean's `view`
 is the same thing by pc and locals. Add a function that computes
