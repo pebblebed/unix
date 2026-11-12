@@ -4557,9 +4557,27 @@ another CPU's writes to words it does not read, those two changes of
 another CPU's view and word: the frame is `Post g V c -> Post g' V' c`
 for `(g', V')` reached by such steps, proved once, where the table's
 frame had `V` fixed. Written, 2026-11-12: proc/proc_tree_inv.lean,
-`Stable` as four parts by the words each reads (`TabOK`, `FamOK`,
-`ThrOK`, `HandOK`), their congruences and the initial case; what each
-body's memory does to it is next). The terminal's row
+`Stable` as five parts by the words each reads (`TabOK`, `FamOK`,
+`ThrOK`, `RecOK`, `ThandOK`) over a view of seven words (what a CPU
+holds that memory does not say: the group it has counted a thread
+for, the group record and the thread record in its hand, the thread
+it has taken off its list and not yet unmarked, the thread it runs
+and that thread's group once read), and `Env`, the eight ways a CPU
+outside the sections changes memory and its view together, with
+`TreeOK.env`: each keeps the invariant with the same table.
+proc/proc_tree_ops.lean, the same day: what each body's memory does
+to the invariant (`TreeOK.threadIn`, `.join`, `.leave`, `.enter`,
+`.reap`), and the exit's loop as `ExitOK`, what holds between the
+exit's first store and its last, kept by each child's visit
+(`reparent`, `orphan_live`, `orphan_zombie`) and ended by
+`finish_stay` and `finish_go`. Three words a section writes are also
+written outside the lock (`used` by the allocator, `trun` and `tgrp`
+of a thread record), so a section's run is a function of memory only
+while no other CPU writes the cells it will write: model/Run.lean's
+`Wp` is a run in which each instruction is allowed by a guard in the
+memory it executes in, and `Wp.sim` its frame. Next: the guard and
+the frame for this program, the sections' runs from `TreeOK` by the
+`_ev` theorems, and the step theorem). The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module.
 Side by side for now (the coordinating session, 2026-11-12): neither
