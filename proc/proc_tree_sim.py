@@ -42,7 +42,13 @@
 #             before it can first run until its own exit takes it
 #             off, once; nthr[p] is the length of L(p) plus the
 #             creators between their count and their listing; p is
-#             LIVE exactly when nthr[p] is not 0;
+#             LIVE exactly when nthr[p] is not 0; said without the
+#             CPUs, which is the form the proof takes: L(p) is exactly
+#             the threads created in p whose `trun` is not 0 and that
+#             are in no CPU's hand (a leaver's own, from its unlink to
+#             the free; "that no leaver has taken off" is false: the
+#             record is free and may be another thread before the
+#             leaver forgets it);
 #   hands     a group or thread record a CPU took from its allocator
 #             and has not listed, or took off its list and has not
 #             freed, is allocated, on no list, and no other CPU's; a
@@ -245,6 +251,10 @@ def stable(g, cpus):
             assert (W('trun', m) == 1 and not owners) or (W('trun', m) == 2 and len(owners) == 1), \
                 f'thread {m} of {p}: trun {W("trun", m)}, CPUs {owners}'
         listed += L
+        inhand = [h for x in cpus for h in x['sh']['thand']]
+        assert sorted(L) == sorted(m for m in range(1, NTHR + 1)
+                                   if W('tgrp', m) == p and W('trun', m) != 0 and m not in inhand), \
+            f'list of {p} is {L}: not its runnable and running threads that are in no hand'
         owes = sum(1 for x in cpus if x['sh']['owes'] == p)
         assert W('nthr', p) == len(L) + owes, f'nthr[{p}] = {W("nthr", p)}, listed {L}, creators {owes}'
         assert (W('st', p) == LIVE) == (W('nthr', p) != 0), f'{p}: state {W("st", p)}, nthr {W("nthr", p)}'

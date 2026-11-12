@@ -4240,11 +4240,14 @@ it). The invariant's shape, settled before it is written: `Stable`
 reads the words under the lock and three of the test's own, and of a
 CPU only a view that its steps outside a section change in two
 places. A group's list is exactly the threads `m` with `tgrp[m]` the
-group and `trun[m]` not 0 that no CPU has taken off (the view's
-`left`), so the list clause says nothing of which CPU a thread is on;
+group and `trun[m]` not 0 that are in no CPU's hand (a leaver holds
+its own record from its unlink to the free; the simulator refuted
+"that no leaver has taken off", the record being free and another
+thread before the leaver forgets it), so the list clause says nothing
+of which CPU a thread is on;
 `trun` is written outside the lock by the take-up (1 to 2, which the
 clause cannot see) and by the leaver after its release (to 0, of the
-thread its own view already exempts), and inside it by the creator
+thread in its own hand), and inside it by the creator
 (the blind write). So a section's `Post` must survive, besides
 another CPU's writes to words it does not read, those two changes of
 another CPU's view and word: the frame is `Post g V c -> Post g' V' c`
