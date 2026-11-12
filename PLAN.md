@@ -1020,8 +1020,15 @@ its `tpri` says, of the lock's turnstile (on_under_chain, of one
 state). New clauses, each in the simulator: ltsGone (74 to 76),
 more76, onPop (the thread a wake unlinked names the lock until the
 exchange that clears it); the frame's emptyWin may end where the
-turnstile holds a sleeper. Left of the twenty-one: 56, 82, 60, 85,
-20 not taken, 28, 72, 81 not taken, 115.
+turnstile holds a sleeper. The other twelve followed in the same file
+(56, 82, 60, 85, 20 not taken, 28, 72, 81 not taken, 115), on lemmas
+that say one lock's turnstile is one CPU's (Inv.idx_own,
+Inv.no_tailStale, Inv.no_prevStale), that a scan which found a level
+empty is not at the last (Inv.scan_on), that the count is the total
+outside its windows (Inv.cnt_total), and that an awake thread in no
+CPU's hand does not name a lock's turnstile (Inv.awake_not_carrier).
+Left of the 125: the prologue, the ticket and the releases, the
+wake-up store, and the writes.
 Also owed on this family, asked by the coordinating session for
 lend_inherit's argument (the owner's working assumption for "sleepers
 left behind at a release": the releaser lends the turnstile's best
