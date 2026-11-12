@@ -361,14 +361,21 @@ moving. Of the step theorem, in: runqueue2_lem.lean (the frame
 lemmas), runqueue2_loc.lean (inv_pcN for the 107 of the 143 pcs
 that write no global word), runqueue2_lock.lean (the lock's 8),
 runqueue2_fr.lean (where a thread is, and the clauses across a
-store) and runqueue2_w.lean (the 17 stores that leave every list
-as it was). OWED of phase 1: the step theorem's other 11 pcs (the
-state word's 4, the 7 stores that link or unlink) and with them
-the invariant; then runqueue.lean's theorems
+store), runqueue2_w.lean (the 17 stores that leave every list
+as it was) and runqueue2_st.lean (the state word's 4). OWED of
+phase 1: the step theorem's other 7 pcs (the stores that link or
+unlink: 38, 40, 51, 55, 94, 130, 134) and with them the invariant;
+then runqueue.lean's theorems
 under their names, the section bound, the requeue's theorem
 (after it returns 1 the thread is on its queue's list at the level
 asked, once; after 0 nothing was written), runqueue2_tso, and the
-whole2 family). One more grain makes
+whole2 family; and two things for the composition with the loop:
+the store lemmas restated over a store and a witness with the
+excuses passed in as predicates, as scheduler/fifo.lean's are, and
+a row of its own, after the walk and the lending calls, for "a
+requeue beside the loop keeps the loop's theorems", which today is
+argued by the lock and the frame and proved of runqueue2's test
+only). One more grain makes
 the Lean build faster without changing what is proved, beginning
 with scheduler/loop_step.lean split into windows of pcs; it alone
 edits that module, and its landing costs each session one rebuild of
