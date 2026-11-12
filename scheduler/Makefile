@@ -41,10 +41,10 @@ $(WAKE_GEN): wakelist.lean wakelist_tso.lean wakelist_irq.lean wakelist_tso_irq.
 $(RQ_GEN): runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean \
            runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean \
            runqueue2_qs.lean runqueue2_thm.lean runqueue2_bound.lean runqueue2_h.lean runqueue2_tso.lean \
-           runqueue2_zero.lean $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
+           runqueue2_zero.lean dlist.lean $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
            $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Havoc.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue2_bound scheduler.runqueue2_tso scheduler.runqueue2_zero
+	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue2_bound scheduler.runqueue2_tso scheduler.runqueue2_zero scheduler.dlist
 
 LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop_w4.lean loop_w5.lean \
              loop_w6.lean loop_w7.lean loop_w8.lean loop_w9.lean loop_w10.lean loop_w11.lean loop_w12.lean \

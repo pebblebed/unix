@@ -588,7 +588,11 @@ Map of the source tree:
                          runqueue2_tso.lean the theorems under
                          x86-TSO, of the program's own TSO runs;
                          runqueue2_zero.lean a requeue that returns
-                         0 wrote nothing but its lock's two words
+                         0 wrote nothing but its lock's two words;
+                         dlist.lean the list facts over a store
+                         alone, the excuses as predicates, a lemma
+                         a kind of store (for a second program
+                         that runs the same bodies)
    proc/                 clone, thread groups, exec and binfmts.
                          INVARIANTS.md: references counted, the
                          parentage tree, exec atomic

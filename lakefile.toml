@@ -227,6 +227,7 @@ roots = [
 name = "scheduler"
 srcDir = "."
 roots = [
+  "scheduler.dlist",
   "scheduler.fifo",
   "scheduler.loop",
   "scheduler.loop_bound",

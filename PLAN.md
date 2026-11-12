@@ -433,10 +433,15 @@ names. "After 0 nothing was written" is a theorem (2026-11-12,
 scheduler/runqueue2_zero.lean, `requeue_zero`: of the run of one
 call on any interleaving, its own steps wrote no word but its queue
 lock's two; of the program's text, no invariant; SC, the x86-TSO
-form not stated). OWED of phase 1: two things for the composition
+form not stated). The store lemmas are restated over a store and
+a witness with the excuses passed in as predicates, as
+scheduler/fifo.lean's are (2026-11-12, scheduler/dlist.lean: `DL g
+Q X`, the seven clauses of QOK that read the list's words;
+`QOK.toDL`; `DL.frame` for a store inside the excuses, `DL.erase`,
+`DL.append`, `DL.linked` for the three that change the witness or
+end an excuse; the state word's clauses stay with the client, and
+nothing is built on it yet). OWED of phase 1, for the composition
 with the loop:
-the store lemmas restated over a store and a witness with the
-excuses passed in as predicates, as scheduler/fifo.lean's are, and
 a row of its own, after the walk and the lending calls, for "a
 requeue beside the loop keeps the loop's theorems", which today is
 argued by the lock and the frame and proved of runqueue2's test
