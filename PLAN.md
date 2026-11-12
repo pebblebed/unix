@@ -2116,7 +2116,7 @@ them. Imitate: scheduler/whole2.lean (`old2new` and how a port keeps
 names), HACKING.md's traps for a longer listing (maxRecDepth). The
 check: `lake build concurrency.xcall2`, no sorry, `#print axioms` of
 each exported theorem as xcall.lean's.
-C2.3, the interrupt discipline. Files: concurrency/xcall2_irq.lean
+C2.3, the interrupt discipline (taken, 2026-11-12). Files: concurrency/xcall2_irq.lean
 (new). Statement: xcall_irq.lean's `IReach` with `masked` the push
 window and the poll's stretch in xcall2's pcs; `spin_runnable` as
 there; `lax_deadlock` kept for the open push window; and new,
