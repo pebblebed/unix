@@ -349,9 +349,10 @@ right; the parentage tree and the groups' threads over it proved of
 their model, 2026-11-12, proc/proc_tree.lean with
 proc/proc_tree_thm.lean's `tree_ok`, `parentage`, `group_threads`,
 `hand_exclusive` and `run_ends`, under sequential consistency and,
-by proc/proc_tree_tso.lean, of the drained state under x86-TSO; next:
-the tree emitted, proc_tree.c for proc.c's exit loop, child
-unlinking, counts and thread list; the backlog has
+by proc/proc_tree_tso.lean, of the drained state under x86-TSO; the
+printer for six of its functions is written (proc_tree_gen.lean) and
+their C not yet landed; what is owed is in the proof backlog's item
+as grains, "P2's row, Owed, in order"; the backlog has
 the sequence and what executions refuted). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
 vm/space.lean, whose rebuilds everyone would pay. A second wave the
@@ -5631,10 +5632,136 @@ callers hold
 proc_lock around each function; the kernel starts init once, on CPU
 0, before any thread exists; a thread leaves only its own group.
 Not yet: a bound on a section's run (thread ids in range), the tree's
-functions emitted (proc_tree_gen.lean -> proc_tree.c with
-proc_tree_prims.h for the three bad paths and the free, replacing
-proc.c's exit loop, `unlink_child`, the counts and the thread list;
-the whole gate, since C changes). The terminal's row
+functions emitted. proc/proc_tree_gen.lean, 2026-11-12, prints six
+of them (`proc_tree_enter`, `proc_tree_thread_in`, `_join`, `_leave`,
+`_out`, `proc_tree_reap`); the generated file, its two headers and
+proc.c's calls were written and built but the whole gate did not
+finish before this session wound down, so no C changed: grain p5
+below lands them. The exit's loop stays proc.c's own until its
+orphaned-group call is in the model (grain p6).
+P2's row (the process invariants), Owed, in order (grains; each is
+one session's; p1, p2, p3 and p4 can run side by side; p5 follows
+p2; p6 follows p5; p7 and p8 are each alone and the larger model's):
+(p1, smaller model, by imitation; alone) A recipe paragraph and a
+recount. HACKING.md, after recipe 13: one paragraph, "a section that
+writes a word another CPU writes outside the lock", naming
+model/Run.lean's `Wp`, `Wp.sim` and `Ev.wp`, and
+proc/proc_tree_frame.lean (`GU`, `GT`, `Env.gu`, `Env.gt`, `frame`)
+as the worked example, with the two traps met: a structure instance
+continued on a second line must start its fields at or right of the
+first field's column, and a `by simp` argument given to an `Ev.ite_*`
+before its implicit condition is known leaves metavariables (state
+the condition as a `have` first). Then count the trusted lines left
+in proc/ (`wc -l` of proc.c, sys.c, signal*.c, exec.c less the
+generated files) and put the number in proc/INVARIANTS.md's opening
+paragraph. No Lean changes. Check: `make -C proc check`.
+(p2, smaller model, by imitation; alone) Thread ids in range, so a
+section's run is bounded again. proc/proc_tree_inv.lean: `ThandOK`
+gains `rng : ∀ m, g "trun" m ≠ 0 → m ≤ NTHR` (move `NTHR`'s use, it
+is proc_tree.lean's); every construction of `ThandOK` gains the
+component (`TreeOK.init`, `ThandOK.congr`, the five direct cases of
+`TreeOK.env`, `TreeOK.regrp`, and in proc_tree_ops.lean
+`TreeOK.join`, which needs a new hypothesis `tj ≤ NTHR`, and
+`TreeOK.leave`); `take` keeps it because the mark was not 0.
+proc/proc_tree_step.lean: `CpuOK` gains `l "nth" ≤ NTHR` over the
+ranges where it has `l "nth" ≠ 0` (the `choose` is below 4 and one is
+added, as `np`'s clause is), and `join_run` passes it. Then
+`TreeOK.leave` can give `A.length ≤ NTHR` (the list has no thread
+twice and each is between 1 and NTHR:
+`VM.KvaRegion.nodup_length_le`, as `table_len` in proc_tree_sec.lean
+uses it), `exit_loop` and `leave_run` in proc_tree_exit.lean return
+`m ≤ BODY_MAX` (count the instructions as `wait_run` does; raise
+`BODY_MAX`'s formula if the count asks), `Inv.run` gets its
+`m ≤ BODY_MAX ∧` back (proc_tree_step.lean; the three generic steps
+and proc_tree_thm.lean's `Exists.imp (fun m hm => hm.2)` lines
+follow), and proc_tree_thm.lean gains `run_bounded` as
+proc_table_step.lean has it. Check: `lake build proc.proc_tree_tso`
+with no sorry and the `#guard_msgs` axiom lines unchanged; strike
+"Not yet: a bound" here.
+(p3, smaller model, by imitation; alone) The tree's simulator checks
+the proof's own views. proc/proc_tree_sim.py keeps a shadow
+(`sh`: left, owes, hand, thand, adopt); proc_tree_step.lean's `view`
+is the same thing by pc and locals. Add a function that computes
+`view` from a CPU's pc and locals exactly as the Lean definition
+does (seven numeric fields and `boot`), and at each stable state
+assert it against the shadow where both speak (owes, hand, and thand
+with the leaver's own thread counted as `tdead` while its mark is 2).
+Check: the script ends `ok` on the default 200 runs; if a clause
+fails, the Lean `view` is the suspect and the grain stops with the
+trace here.
+(p4, smaller model, by reading; alone) What of sys.c and signal*.c is
+still P2's. Since this row was written S1b emitted the signal frame's
+placement and copy (arch/x86_64/hal/sigframe.lean) and P1 has signal
+delivery (proc/signal*, sigmask, sigtake). Read sys.c and signal.c
+against proc/INVARIANTS.md and list here, as further grains in this
+form, each function that still writes a word under proc_lock and is
+not emitted, with the module to imitate (proc/sigmask.lean for a
+word read and written whole; proc/proc_table.lean for a list). No
+code changes. Check: every function named exists (`grep -n`).
+(p5, smaller model, by imitation; follows p2 only to avoid two
+sessions in proc_tree_step.lean) The emitted functions landed, if
+the commit that added proc/proc_tree_gen.lean did not also land
+proc/proc_tree.c. `lake build proc_tree_gen` and
+`.lake/build/bin/proc_tree_gen > proc/proc_tree.c`. Write
+proc/proc_tree.h (the six prototypes the generated file declares,
+each with a comment as proc/proc_table.h has) and
+proc/proc_tree_prims.h (imitate proc_table_prims.h: `extern struct
+proc *init_proc;` and two noreturn inline panics,
+`proc_tree_bad_child(p, z)` and `proc_tree_bad_thread(p, tj)`, with
+proc.c's old messages). proc/Makefile and Makefile: a `proc_tree.o`
+beside every `proc_table.o`, a generate rule and a `check` line as
+the table's. proc/proc.c: `init_proc` loses `static`; delete
+`thread_join_group`, `thread_leave_group` and `unlink_child`;
+proc_new drops its `p->state = PROC_LIVE; p->nthreads = 1;` and
+replaces `proc_table_enter(p)` through `init_proc = p` by
+`proc_tree_enter(p, parent)`, keeping the three pgid, sid, ctty
+lines under `if (parent != NULL)`; do_clone's `p->nthreads++; id =
+proc_table_next_id();` becomes `id = proc_tree_thread_in(p);`; the
+two `thread_join_group` calls become `proc_tree_thread_join`; the
+exit's `bool last = --p->nthreads == 0; thread_leave_group(p, t);`
+becomes `bool last = proc_tree_thread_out(p) == 0;
+proc_tree_thread_leave(p, t);`; wait4's `unlink_child(p, z);
+proc_table_remove(z);` becomes `proc_tree_reap(p, z);`. Add the
+trusted entry to arch/x86_64/INVARIANTS.md after
+proc/proc_table_prims.h's (what proc.c is taken to do: the lock
+held; the entered group fresh and zeroed, its parent the caller's
+live group or NULL for the one the kernel starts; a thread listed by
+its creator in the section that makes it runnable and unlisted by
+itself once; the reaped group a zombie child the same section's scan
+found). Check: `make` with no warning and every "matches" line, the
+boot test, the differential test.
+(p6, smaller model with care, or the larger; follows p5) The exit's
+loop emitted. proc.c calls `kill_orphaned_locked(c, p, NULL)` for
+each child inside the loop, which proc_tree.lean's `exitS` does not
+have. Add `.prim "proc_tree_orphaned"` after the store of
+`kids[ip]` in `exitS`'s reparenting branch; regenerate `prog_eq` and
+proc_tree_at.lean; every pc after 241 moves by one, so shift the
+ranges in proc_tree_step.lean (`secPc`, `relPc`, `holds`, `lOn`,
+`meOn`, `selfOn`, `view`, `CpuOK`), the pcs in proc_tree_exit.lean
+(a `wp_prim` step after `at_241`, as `wp_jmp`) and the windows and
+`Emb` lines of proc_tree_thm.lean; the simulator finds its pcs from
+the text and needs no change. Then `proc_tree_exit(p)` (body
+`exitS`, returns `parent`) joins proc_tree_gen.lean, with
+`proc_tree_free(c)` a prim for `proc_free(c)` and the new prim for
+the orphaned-group call, and proc.c's loop goes. The larger model's
+if the shift does not go through mechanically. Check: the whole
+gate, and proc/proc_tree_sim.py `ok`.
+(p7, the larger model's: an invariant to design) The address space's
+reference: one per group, released once, by the last thread's exit
+after the section (`space_put(S)` with `p->space` cleared under the
+lock). Model and simulator first (the words `space`, a count per
+space; the program: fork with and without CLONE_VM, exec's switch,
+the exit), then the proof by the tree's method. vm/space.lean is not
+to be edited; say what is assumed of it.
+(p8, the larger model's: an invariant to design) No lost wakeup on
+the wait channel: a waiter reads `wake_seq` under proc_lock when it
+tests and blocks only if the word is unchanged
+(proc.c, chan_block and chan_wake). threads/thread_wakers* and the
+sleep queue's proofs are the modules to build on; the model and its
+simulator come first. After it: the process groups' words (pgid,
+sid, ctty), which p6's prim then reads.
+model/Seq.lean and model/Run.lean stay side by side; their
+unification is a grain of its own, the coordinator's to place. The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module.
 Side by side for now (the coordinating session, 2026-11-12): neither

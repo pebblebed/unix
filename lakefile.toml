@@ -46,6 +46,7 @@ defaultTargets = [
   "ldisc_gen",
   "tty_io_gen",
   "proc_table_gen",
+  "proc_tree_gen",
   "exec_load_gen",
   "exec_stack_gen",
   "sigmask_gen",
@@ -398,12 +399,18 @@ roots = [
   "proc.proc_tree_exit",
   "proc.proc_tree_thm",
   "proc.proc_tree_tso",
+  "proc.proc_tree_gen",
 ]
 
 [[lean_exe]]
 name = "proc_table_gen"
 srcDir = "."
 root = "proc.proc_table_gen"
+
+[[lean_exe]]
+name = "proc_tree_gen"
+srcDir = "."
+root = "proc.proc_tree_gen"
 
 [[lean_exe]]
 name = "exec_load_gen"
