@@ -1470,7 +1470,8 @@ across a record's reuse, its bytes and its mark not reset). Nothing
 else in the tree reads a thread's area (no core dump, no ptrace),
 so no save of a thread live on another CPU is needed, which would
 take a cross-call.
-Added by this grain, for the owner to see: the forced save comes
+Added by this grain, and ACCEPTED by the owner (2026-11-12): the
+forced save comes
 before the mark's clear, at the head of fpu_area_copy and of
 fpu_area_init, not inside fpu_image_copy. Both clear the caller's
 mark first, so a save after it finds no pair and saves nothing
@@ -1695,8 +1696,9 @@ a store buffer is drained eventually (TIMER_SLOP and Fq there, both
 symbolic and without a number). Still the
 owner's: copy-on-write's three choices; the files and vm layering;
 the lock order checked at run time; the microkernel write-up.
-Answered since (19:40 to 21:10 UTC): the slab's per-frame state is
-confirmed (K1's row);
+Answered since (19:40 to 21:20 UTC): the slab's per-frame state is
+confirmed (K1's row); the forced FPU save's place is as S4's grain
+(7) put it;
 the pipe's staging frame is taken per write (b9e08f7, g7a and g7b),
 and NT at rt_sigreturn is kept as the reference kernel keeps it
 (P1's G6).
