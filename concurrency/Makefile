@@ -8,7 +8,8 @@
 # xcall_tso_irq.lean likewise (the same on a stub's shared store
 # buffer, model/TSOIrq.lean), which imports it. xcall2.lean is the
 # second family's program and its safety (the wait's poll masked),
-# proof only until grain C2.6, named in the same line.
+# proof only until grain C2.6, named in the same line; xcall2_irq.lean
+# likewise (its interrupt discipline).
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -52,9 +53,9 @@ $(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lea
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@
 
-$(XGEN): xcall.lean xcall2.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
+$(XGEN): xcall.lean xcall2.lean xcall2_irq.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2
+	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2 concurrency.xcall2_irq
 
 xcall.c: $(XGEN)
 	$(XGEN) > $@.tmp && mv $@.tmp $@
