@@ -309,6 +309,8 @@ def check_inv(s, n, stamp):
             y = L_(c, 't')
             if G('state', y) != BLOCKED or not SLEEP_LO <= cpus[y - 1]['pc'] <= SLEEP_HI:
                 raise Bad(f'movSpin: cpu {k} moves {y}, state {G("state", y)}, at pc {cpus[y - 1]["pc"]}')
+            if L_(cpus[y - 1], 'l') != L_(c, 'l'):
+                raise Bad(f'movSpin: cpu {k} moves {y} for lock {L_(c, "l")}, asleep on {L_(cpus[y - 1], "l")}')
         if c['pc'] in (55, 58, 81, 84) and L_(c, 'q') >= NPRIO:
             raise Bad(f'scan: cpu {k} loads level {L_(c, "q")}')
         if 55 <= c['pc'] <= 86:
@@ -377,6 +379,7 @@ def check_inv(s, n, stamp):
         if pc in (105, 106, 108): need('pvPrev', L_(c, 'pv') == G('tprev', L_(c, 't')))
         if pc == 106: need('pv104', L_(c, 'pv') == 0)
         if pc == 108: need('pv106', L_(c, 'pv') != 0)
+        if pc == 110: need('n110', L_(c, 'n') == 0)
         if pc in (107, 109, 110, 112):
             Lq = W[iQ(c)]; pv = L_(c, 'pv'); nn = L_(c, 'n')
             cut = Lq.index(pv) + 1 if pv in Lq else 0
