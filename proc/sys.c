@@ -153,16 +153,26 @@ uint64_t sys_clock_gettime(uint64_t clk)
  * (proc/signal.c, which forgets the deadline); otherwise (a stop and
  * a continue, or a signal another thread took) the call is restarted
  * and sleeps to the deadline kept, not for its whole time again, as
- * Linux's restart block does. */
+ * Linux's restart block does. The deadline is the boot CPU's tick,
+ * the clock clock_gettime reads; a timeout counts the sleeping CPU's
+ * own ticks, which can run ahead of the boot CPU's (under QEMU each
+ * CPU's timer keeps its own pace), so the sleep goes on until the
+ * boot CPU's clock has reached the deadline. */
 static uint64_t sleep_for(uint64_t ticks)
 {
     struct thread *t = me();
     uint64_t deadline = __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED) + ticks;
     struct wchan c = { (uint64_t)t, 2 };
-    if (sleepq_wait(c, NULL, 0, ticks, 0) != SLEEPQ_INTR)
-        return 0;
-    t->sleep_deadline = deadline;
-    return ERR(ERESTARTNOHAND);
+    for (;;) {
+        if (sleepq_wait(c, NULL, 0, ticks, 0) == SLEEPQ_INTR) {
+            t->sleep_deadline = deadline;
+            return ERR(ERESTARTNOHAND);
+        }
+        uint64_t now = __atomic_load_n(&ccb[0].ticks, __ATOMIC_RELAXED);
+        if (now >= deadline)
+            return 0;
+        ticks = deadline - now;
+    }
 }
 
 /* The restart of an interrupted sleep: true with *ticks the time left

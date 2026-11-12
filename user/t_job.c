@@ -86,6 +86,11 @@ static void interrupt_child(int tty)
         _exit(9);
     }
     setpgid(c, c);
+    struct termios tio;                              /* no echo: Linux echoes the typed bytes from a work
+                                                        queue, which can land inside the line below */
+    tcgetattr(tty, &tio);
+    tio.c_lflag &= ~(tcflag_t)ECHO;
+    tcsetattr(tty, TCSANOW, &tio);
     tcsetpgrp(tty, c);
     say("t: ready\n");                               /* the harness types ^C, then lines */
     int st;
@@ -146,10 +151,30 @@ static void interrupted_read(void)
 
 /* SIGCHLD with and without SA_NOCLDSTOP: without, a child's stop
  * sends one; with, neither its stop nor its continue does, and its
- * termination still does. SA_RESTART, so a wait the signal lands in
- * goes on. */
+ * termination still does. SIGCHLD stays blocked while the child
+ * changes and is unblocked only to count (taken_chld): a signal
+ * already sent is delivered as rt_sigprocmask returns, on both
+ * kernels, so the count does not depend on when a handler happens
+ * to run. Each count follows an event that comes after the
+ * notification on Linux too: the wait4 report for a stop and an exit
+ * (the parent is signalled before it is woken), and for a continue
+ * the child's own SIGCONT handler writing to a pipe (Linux notifies
+ * the parent of a continue from the child, before its handlers). */
 static volatile sig_atomic_t chlds;
 static void count_chld(int sig) { (void)sig; chlds++; }
+static int cont_pipe[2];
+static void cont_note(int sig) { (void)sig; if (write(cont_pipe[1], "c", 1) < 0) _exit(2); }
+
+static int taken_chld(void)
+{
+    sigset_t chld;
+    sigemptyset(&chld);
+    sigaddset(&chld, SIGCHLD);
+    chlds = 0;
+    sigprocmask(SIG_UNBLOCK, &chld, NULL);           /* a pending SIGCHLD runs its handler here */
+    sigprocmask(SIG_BLOCK, &chld, NULL);
+    return chlds;
+}
 
 static pid_t paused_child(void)
 {
@@ -162,37 +187,50 @@ static pid_t paused_child(void)
 
 static void nocldstop(void)
 {
+    sigset_t chld, old;
+    sigemptyset(&chld);
+    sigaddset(&chld, SIGCHLD);
+    sigprocmask(SIG_BLOCK, &chld, &old);
+    if (pipe(cont_pipe) < 0)
+        return;
     struct sigaction sa = { .sa_handler = count_chld, .sa_flags = SA_RESTART };
+    struct sigaction sc = { .sa_handler = cont_note, .sa_flags = SA_RESTART };
     sigaction(SIGCHLD, &sa, NULL);
+    sigaction(SIGCONT, &sc, NULL);                   /* the children's, inherited by fork */
     int st;
-    chlds = 0;
     pid_t c = paused_child();
     kill(c, SIGSTOP);
     waitpid(c, &st, WUNTRACED);
-    int n = chlds;
+    int n = taken_chld();
     printf("t: cldstop sent %d\n", n);
     kill(c, SIGKILL);
     waitpid(c, &st, 0);
+    taken_chld();                                    /* the kill's */
     sa.sa_flags = SA_RESTART | SA_NOCLDSTOP;
     sigaction(SIGCHLD, &sa, NULL);
-    chlds = 0;
     c = paused_child();
     kill(c, SIGSTOP);
     pid_t w = waitpid(c, &st, WUNTRACED);
     int b1 = w == c && WIFSTOPPED(st);
-    n = chlds;
+    n = taken_chld();
     printf("t: nocldstop stop %d %d\n", b1, n);
     kill(c, SIGCONT);
     w = waitpid(c, &st, WCONTINUED);
-    b1 = w == c && WIFCONTINUED(st);
-    n = chlds;
+    char x;
+    long r = read(cont_pipe[0], &x, 1);              /* the child has run since its continue */
+    b1 = w == c && WIFCONTINUED(st) && r == 1;
+    n = taken_chld();
     printf("t: nocldstop continue %d %d\n", b1, n);
-    kill(c, SIGTERM);                                /* a continue's SIGCHLD would come first */
+    kill(c, SIGTERM);
     w = waitpid(c, &st, 0);
     b1 = w == c && WIFSIGNALED(st);
-    n = chlds;
+    n = taken_chld();
     printf("t: nocldstop exit %d %d\n", b1, n);
     signal(SIGCHLD, SIG_DFL);
+    signal(SIGCONT, SIG_DFL);
+    sigprocmask(SIG_SETMASK, &old, NULL);
+    close(cont_pipe[0]);
+    close(cont_pipe[1]);
 }
 
 /* The sender a handler with SA_SIGINFO sees: si_code SI_USER for
@@ -232,20 +270,25 @@ static void siginfo_sender(void)
     say_info("tkill", 0);
     syscall(SYS_tgkill, getpid(), gettid(), SIGUSR2);
     say_info("tgkill", 0);
+    sigset_t usr2, old;                              /* blocked across the fork, taken by sigsuspend */
+    sigemptyset(&usr2);
+    sigaddset(&usr2, SIGUSR2);
+    sigprocmask(SIG_BLOCK, &usr2, &old);
     pid_t c = fork();
     if (c == 0) {
         kill(getppid(), SIGUSR2);                    /* to the parent, then waits for one back */
-        for (int i = 0; i < 100 && si_code_ == 99; i++)
-            usleep(10000);
+        while (si_code_ == 99)
+            sigsuspend(&old);
         say_info("from parent", 0);
         fflush(stdout);
         _exit(0);
     }
-    for (int i = 0; i < 100 && si_code_ == 99; i++)
-        usleep(10000);
+    while (si_code_ == 99)
+        sigsuspend(&old);
     say_info("from child", c);
     kill(c, SIGUSR2);
     waitpid(c, NULL, 0);
+    sigprocmask(SIG_SETMASK, &old, NULL);
     int p[2];
     if (pipe(p) == 0) {
         close(p[0]);

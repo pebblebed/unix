@@ -1503,6 +1503,19 @@ Build and boot
   Job control wants `setsid -c sh` (busybox's setsid takes the
   terminal with TIOCSCTTY); the differential session does that for
   its job-control part (user/jobs.session).
+- Three tick counts, three clocks: time/tick.c's ticks_read is every
+  CPU's ticks together (n times as fast), ccb[0].ticks the boot CPU's
+  (clock_gettime), and a sleep's timeout the sleeping CPU's own,
+  which under QEMU can run ahead of the boot CPU's. A deadline in
+  one and a wait in another ended a poll at once after a stop and a
+  nanosleep up to a second early under load (2026-11-12); keep a
+  deadline in ccb[0].ticks and wait again until it is reached
+  (proc/sys.c, sleep_for; files/calls.c, poll_block).
+- A line that reads what a handler recorded waits for the handler
+  first: block the signal, wait for the event, unblock it (a pending
+  signal is delivered as rt_sigprocmask returns), or sigsuspend.
+  Reading right after the call that caused it raced on the reference
+  kernel about once in ten runs (user/t_job.c, taken_chld).
 - A differential program computes every fact of a line before the
   printf: C does not fix the order a call's arguments are evaluated
   in, so `printf("%d %d", setsid(), errno == EPERM)` compares
