@@ -488,6 +488,16 @@ free frames; two exact-line checks). Checkpoints: a module whose
 every statement is proved may land before its headline theorem,
 checked by the build, with its clause here saying what is owed
 (HACKING.md, "Working in parallel").
+The run queue's second family is split in two: B1b's session has
+scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
+membership words qof and qlv; then its invariant, step theorem, named
+theorems, bound, the requeue's theorem and the x86-TSO form), and
+B2's session has scheduler/whole2* (the loop's real program over
+runqueue2's bodies: the listing with the table of scheduler/
+whole.lean's pcs old to new first, since M1's, B2's and S4's ports
+read it; then whole2_j, _r, _w, _thm and _live as runqueue2's
+invariant and theorem names are fixed), and after it the port of its
+own four modules.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
