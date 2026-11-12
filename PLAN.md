@@ -4600,9 +4600,18 @@ written outside the lock (`used` by the allocator, `trun` and `tgrp`
 of a thread record), so a section's run is a function of memory only
 while no other CPU writes the cells it will write: model/Run.lean's
 `Wp` is a run in which each instruction is allowed by a guard in the
-memory it executes in, and `Wp.sim` its frame. Next: the guard and
-the frame for this program, the sections' runs from `TreeOK` by the
-`_ev` theorems, and the step theorem). The terminal's row
+memory it executes in, and `Wp.sim` its frame.
+proc/proc_tree_frame.lean is the guard for this program (`GU`: a
+group record a section frees is allocated and in no other CPU's hand;
+`GT`: a thread record it makes runnable is allocated, unmarked and no
+other CPU's in any way) and `frame`: a step of another CPU never
+writes a cell whose guard holds and keeps the guard, so a section's
+run from one memory is its run from the other, to memories the same
+step apart. `BootOK` beside `TreeOK`: one CPU at most is the one the
+kernel starts init on, and until it has entered init the id counter
+is 0, which is what makes init's entry an entry onto an empty table.
+Next: the sections' runs from `Stable` by the `_ev` theorems, and the
+step theorem). The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module.
 Side by side for now (the coordinating session, 2026-11-12): neither

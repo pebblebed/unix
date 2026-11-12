@@ -32,7 +32,8 @@ record in its hand (`hand`); the thread record it has allocated and
 not listed, or has ended (`thand`); the thread it runs and has taken
 off its group's list, still marked running (`tdead`); the thread it
 runs (`run`), and that thread's group once it has read it (`grp`,
-`gk`). Each is 0 for none.
+`gk`); and that it is the CPU the kernel starts init on and has not
+yet entered it (`boot`). Each is 0 for none.
 
 A CPU outside the sections changes memory and its view together in
 eight ways (`Env`): it allocates or frees a record of either kind,
@@ -60,6 +61,7 @@ structure View where
   run   : Nat
   grp   : Nat
   gk    : Bool
+  boot  : Bool
 
 /-- The sum over the CPUs of `f` of each one's view. -/
 def vsum {n : Nat} (V : Fin n → View) (f : View → Nat) : Nat :=
@@ -160,7 +162,24 @@ structure TreeOK {n : Nat} (g : Store) (V : Fin n → View) (T : List Nat) : Pro
   hand : RecOK g V T
   tha  : ThandOK g V
 
-def Stable {n : Nat} (g : Store) (V : Fin n → View) : Prop := ∃ T, TreeOK g V T
+/-- Before the kernel has entered init nothing has an id, and one CPU
+at most is the one that will. -/
+structure BootOK {n : Nat} (g : Store) (V : Fin n → View) : Prop where
+  zero : ∀ c, (V c).boot = true → g "npid" 0 = 0
+  one  : ∀ c c', (V c).boot = true → (V c').boot = true → c = c'
+
+def Stable {n : Nat} (g : Store) (V : Fin n → View) : Prop := (∃ T, TreeOK g V T) ∧ BootOK g V
+
+theorem BootOK.congr {n : Nat} {g g' : Store} {V V' : Fin n → View} (h : BootOK g V)
+    (e : g' "npid" 0 = g "npid" 0) (v : ∀ c, (V' c).boot = (V c).boot) : BootOK g' V' :=
+  ⟨fun c hc => by rw [e]; exact h.zero c (by rw [← v]; exact hc),
+   fun c c' hc hc' => h.one c c' (by rw [← v]; exact hc) (by rw [← v]; exact hc')⟩
+
+/-- With no CPU about to boot, nothing to keep. -/
+theorem BootOK.none {n : Nat} {g : Store} {V : Fin n → View} (h : ∀ c, (V c).boot = false) :
+    BootOK g V :=
+  ⟨fun c hc => by rw [h c] at hc; exact absurd hc (by decide),
+   fun c _ hc => by rw [h c] at hc; exact absurd hc (by decide)⟩
 
 /-! ## Each part reads its own words -/
 
@@ -239,21 +258,28 @@ theorem ThandOK.congr {n : Nat} {g g' : Store} {V V' : Fin n → View} (h : Than
   · intro c c'; rw [v3, v3]; exact h.rinj c c'
 
 /-- Zeroed memory, every view empty: nothing on the table. -/
-theorem TreeOK.init (n : Nat) :
-    TreeOK (n := n) (fun _ _ => 0) (fun _ => ⟨0, 0, 0, 0, 0, 0, false⟩) [] where
+theorem TreeOK.init {n : Nat} (V : Fin n → View) (hv : ∀ c, (V c).owes = 0 ∧ (V c).hand = 0 ∧
+    (V c).thand = 0 ∧ (V c).tdead = 0 ∧ (V c).run = 0) : TreeOK (fun _ _ => 0) V [] where
   tab := ⟨.nil, List.nodup_nil, by simp, by simp, by simp⟩
   fam := ⟨by simp, by simp, by simp, by simp, by simp, by simp⟩
-  thr := ⟨by simp, by simp, fun m hm => absurd rfl hm.2.1, by simp⟩
-  hand := ⟨by simp, by simp, by simp, by simp⟩
-  tha := ⟨by simp, by simp, by simp, by simp, by simp, by simp, by simp⟩
+  thr := ⟨by simp, by simp, fun m hm => absurd rfl hm.2.1, fun c hc => absurd (hv c).1 hc⟩
+  hand := ⟨fun c hc => absurd (hv c).2.1 hc, by simp, fun c hc => absurd (hv c).2.1 hc,
+    fun c _ _ hc => absurd (hv c).2.1 hc⟩
+  tha := ⟨by simp, fun c hc => absurd (hv c).2.2.1 hc, fun c _ _ hc => absurd (hv c).2.2.1 hc,
+    fun c hc => absurd (hv c).2.2.2.1 hc, fun c _ _ hc => absurd (hv c).2.2.2.1 hc,
+    fun c hc => absurd (hv c).2.2.2.2 hc, fun c _ _ hc => absurd (hv c).2.2.2.2 hc⟩
 
 /-! ## Another CPU's step outside the sections -/
 
-/-- The words the invariant reads. -/
-def treeWord (x : String) : Bool :=
+/-- The words only a section reads or writes. -/
+def lockWord (x : String) : Bool :=
   x == "all" || x == "nall" || x == "pid" || x == "npid" || x == "st" || x == "nthr" || x == "thr" ||
-  x == "gnext" || x == "par" || x == "kids" || x == "sib" || x == "initp" || x == "tgrp" ||
-  x == "trun" || x == "used" || x == "tused"
+  x == "gnext" || x == "par" || x == "kids" || x == "sib" || x == "initp"
+
+/-- The words the invariant reads: those, and four a CPU outside the
+sections reads or writes too. -/
+def treeWord (x : String) : Bool :=
+  lockWord x || x == "tgrp" || x == "trun" || x == "used" || x == "tused"
 
 /-- Two memories that agree on them. -/
 def Same (g g' : Store) : Prop := ∀ x i, treeWord x = true → g' x i = g x i
@@ -644,5 +670,23 @@ theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} 
       · rw [hck]; simpa using fun e' : 0 = (V c).run => hc e'.symm
       · rw [htd c' hck]; exact y c'
     · intro c c'; rw [v3, v3]; exact h.tha.rinj c c'
+
+/-- No step outside the sections writes the id counter or makes a CPU
+the booting one. -/
+theorem BootOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View}
+    (h : BootOK g V) (he : Env k g V g' V') : BootOK g' V' := by
+  cases he with
+  | other hs => exact h.congr (hs _ _ rfl) (fun _ => rfl)
+  | allocT m hm => exact h.congr (by simp) (updV_keep V k _ (·.boot) rfl)
+  | freeT hm => exact h.congr (by simp) (updV_keep V k _ (·.boot) rfl)
+  | allocP p hp => exact h.congr (by simp) (updV_keep V k _ (·.boot) rfl)
+  | freeP hp => exact h.congr (by simp) (updV_keep V k _ (·.boot) rfl)
+  | take a ha h1 => exact h.congr (by simp) (updV_keep V k _ (·.boot) rfl)
+  | grp v hv => exact h.congr rfl (updV_keep V k _ (·.boot) rfl)
+  | dead hm => exact h.congr (by simp) (updV_keep V k _ (·.boot) rfl)
+
+theorem Stable.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View}
+    (h : Stable g V) (he : Env k g V g' V') : Stable g' V' :=
+  ⟨h.1.imp fun _ hT => hT.env he, h.2.env he⟩
 
 end Proc.Tree
