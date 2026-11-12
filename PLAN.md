@@ -1768,7 +1768,7 @@ kernel runs today: concurrency/LOCKORDER says debug-build
 assertions read it, and none exists. The lending walk's
 termination and freedom from deadlock assume the order of the
 sleeping locks, so those come first. Owed, in order, as grains:
-L1 (smaller model with care; alone; taken, 2026-11-12). The
+L1 (smaller model with care; alone; done, 8219a74). The
 sleeping locks. Files:
 a new trusted concurrency/lockorder.h and lockorder.c,
 concurrency/adaptive.h, threads/thread.h, the Makefiles,
