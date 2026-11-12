@@ -656,6 +656,7 @@ roots = [
   "files.pipe_wakeup",
   "files.rw",
   "files.rw_gen",
+  "files.rw_ledger",
   "files.vcount",
   "files.vcount_c",
   "files.vcount_inv",

@@ -42,7 +42,7 @@ at its alloc_page). The frame is given back at the one way out of the
 loop, whichever way it ended (`frame_free`); the ghost `held` counts
 the stage frames the CPU holds, up at the take and down at the free,
 for the ledger (files/rw_sim.py counts both on every exit; that each
-run frees what it took is PLAN.md's g7b). A write of at most
+run frees what it took is files/rw_ledger.lean, `returned`). A write of at most
 SYS_WRITE_MAX, or to any other file, goes through the chunk buffer as
 before and takes no frame.
 

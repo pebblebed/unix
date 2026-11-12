@@ -1,5 +1,6 @@
 # Lockstep build for the files directory's proved modules: the user
-# copies (rw.lean -> rw.c), the memory devices (mem.lean -> mem.c, with
+# copies (rw.lean -> rw.c, with the proof-only rw_ledger.lean named in
+# the lake build line), the memory devices (mem.lean -> mem.c, with
 # the proof-only mem_tso.lean named in the lake build line) and
 # the descriptor tables (fd.lean with fd_step.lean, fd_w1..3.lean and
 # fd_inv.lean -> fd.c) are proved, emitted and checked; fd_tso.lean,
@@ -62,8 +63,8 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o
 
-$(RWGEN): rw.lean rw_gen.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build rw_gen
+$(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
 
 # The pipe (pipe.lean with its invariant's layers, pipe_lock to
 # pipe_wakeup, and the proof-only pipe_tso.lean, which pipe_gen
