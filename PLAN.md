@@ -1482,6 +1482,20 @@ a paragraph: the files, the statement or change, the module to
 imitate, and the check that decides it: a simulator, the
 differential test, or a build with no sorry), and stops. New work
 is taken from those lists.
+From the owner, later the same day (2026-11-12, 15:00 to 16:40 UTC),
+each recorded where its row reads it: the cross-call's masked wait
+confirmed again (f974d81); the release that wakes one confirmed, and
+fairness restricted to threads that use their slices (b93a2f2,
+4a44b52, 9a0c412); a writable filesystem is in the MVP, so the walk
+to a parent stays and is proved (2ed5ee9); the FPU save deferred to
+the switch is a go (49384cb, grains (7) and (8) of S4's list); and of
+the page walk's hardware lines in arch/x86_64/INVARIANTS.md, (a) is
+confirmed and (b) is the owner's belief, with the remark that INVLPG
+and a write of CR3 are write fences, so the difference is hard for
+software to observe. Still the owner's: line (c) of those, CR0.WP,
+the timer's delivery and Fq; the slab's per-frame state (K1); the NT
+flag (P1); copy-on-write's three choices; the files and vm layering;
+the lock order checked at run time; the microkernel write-up.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the

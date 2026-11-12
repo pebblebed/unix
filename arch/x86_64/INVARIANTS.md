@@ -164,10 +164,13 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     page walk on any CPU: an entry reads as the
     old word or the new one.                      vm/tlb.lean: map, unmap
   Page walks and the store buffer. Three lines,
-    NEW 2026-11-11 and NOT YET CHECKED by the
-    owner; the SDM was not at hand when they
-    were written, so the sections are cited from
-    memory and are to be verified:
+    NEW 2026-11-11. (a) and (b) were answered by
+    the owner on 2026-11-12, from knowledge of
+    the hardware and not from a reading of the
+    SDM's text; (c) is NOT YET CHECKED. The SDM
+    was not at hand when they were written, so
+    the sections are cited from memory and are
+    still to be verified:
     (a) A page walk reads paging-structure
     entries from memory or from its own CPU's
     paging-structure caches, never from another
@@ -175,7 +178,9 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     above (a buffered store is invisible to other
     CPUs) applied to the walker; believed implicit
     in SDM vol. 3, 4.10.2 and 4.10.3, which speak
-    of entries "in memory".                       vm/kva_walk_tso.lean: fill
+    of entries "in memory". CONFIRMED by the
+    owner (2026-11-12): the hardware walker does
+    not fetch out of store buffers.               vm/kva_walk_tso.lean: fill
     (b) A page walk does not read its own CPU's
     store buffer either: the model fills from
     memory alone. If a processor's walker does
@@ -185,7 +190,15 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     to be stated in the SDM either way; 4.10.4.3
     (a new mapping needs no invalidation) is the
     nearest text. For a clear the model's choice
-    is the adverse one.                           vm/kva_walk_tso.lean: fill
+    is the adverse one. The owner (2026-11-12)
+    believes the model's choice is the
+    hardware's, the local CPU's buffer being
+    unexamined too, and that software can hardly
+    observe the difference either way: INVLPG
+    and a write of CR3 are both write fences
+    (serializing, 9.3), so every invalidation
+    this kernel makes drains the buffer first.
+    Held as the owner's belief, not as checked.   vm/kva_walk_tso.lean: fill
     (c) The walker's accessed and dirty updates
     are locked read-modify-writes of the entry
     that set those bits only (SDM vol. 3, 4.8),
