@@ -174,6 +174,9 @@ def check_inv(s, n):
         if 157 <= c['pc'] <= 186 and g.get(('owner', L(c, 'l')), 0) == me: raise Bad('gave')
         on_me = g.get(('on', me), 0)
         if c['pc'] == 149 and on_me: raise Bad('woke')
+        if (51 <= c['pc'] <= 52 or 109 <= c['pc'] <= 110) and L(c, 'x') == L(c, 'l'): raise Bad('xNe')
+        if c['pc'] in (52, 110) and L(c, 'ch') != L(c, 'x'): raise Bad('chDrop')
+        if c['pc'] == 141 and L(c, 'ch') != L(c, 'l'): raise Bad('chOwn')
         if (10 <= c['pc'] <= 13 or 15 <= c['pc'] <= 28 or 30 <= c['pc'] <= 148) and not L(c, 'top') < L(c, 'l'):
             raise Bad('lAbove')
         for y in range(1, NLOCKS + 1):

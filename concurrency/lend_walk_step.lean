@@ -16,9 +16,11 @@ writes no owner word (`ownerPinned.keep`) and another CPU's clauses
 across a write that is not its business (`CpuOK.frame`); a step
 that writes no memory (`Inv.local`) and the branch that enters a
 chain (`Inv.enter`), with the closers the per-instruction proof
-uses. That proof stood at 147 of 187 instructions, every one that
-wrote no memory, before the test gained an instruction; it is not
-in this file until it is whole. Owed: `inv_step` (188
+uses; a write the invariant does not read (`Inv.other`), a ticket
+drawn and a chain served, whole (`Inv.draw`, `Inv.serve`). The
+per-instruction proof stands at 180 of 188 and is not in this file
+until it is whole; the eight left write an owner word, a `below`
+word or an `on` word. Owed: `inv_step` (188
 instructions, each one of these four for the chain locks, plus the
 per-CPU clauses and the pinned owner) and, from it, LockOrder,
 TwoChains and HopBound of every reachable state.
@@ -425,6 +427,9 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
     exact h.asleepAbove hne
   chOuter := h.chOuter
   chHop := h.chHop
+  xNe := h.xNe
+  chDrop := h.chDrop
+  chOwn := h.chOwn
   xAbove := h.xAbove
   l2Above := h.l2Above
   l2Pos := h.l2Pos
@@ -467,6 +472,10 @@ macro "cpu_close " hp:ident : tactic => `(tactic| (
       | (have hf := hk.asleepAbove; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
       | (have hf := hk.chOuter; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
       | (have hf := hk.chHop; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.xNe; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.chDrop; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.chOwn; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
+      | (have hf := hk.woke; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
       | (have hf := hk.xAbove; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
       | (have hf := hk.l2Above; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
       | (have hf := hk.l2Pos; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, pushing, blocking, $hp:ident] using hf)
@@ -550,6 +559,144 @@ macro "enter_k " hp:ident : tactic => `(tactic| (
   rotate_left 1
   · have h1 := hk.chOuter; have h2 := hk.chHop
     simp [Holds, outer, rel, hopNew, hopOld, $hp:ident, upd_apply] at h1 h2 ⊢
+    try omega
+  cpu_close $hp))
+
+/-- A step that writes a word the invariant does not read: not an
+owner word, a `below` word, an `on` word or a chain lock's. -/
+theorem Inv.other (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store) (hid : c'.id = (s.cpu k).id)
+    (hg : ∀ nm b, nm = "owner" ∨ nm = "below" ∨ nm = "on" ∨ nm = "lk_owner" ∨ nm = "lk_next" →
+      g' nm b = s.g nm b)
+    (hcpu : CpuOK s.g c')
+    (hH : ∀ b, Holds c' b → Holds (s.cpu k) b)
+    (hW : waiting c' → waiting (s.cpu k) ∧ c'.l "ch" = (s.cpu k).l "ch" ∧
+      c'.l "tk" = (s.cpu k).l "tk")
+    (hF : freshSv c' → c'.l "sv" ≤ s.g "lk_owner" (c'.l "ch"))
+    (hP : pinning c' → c'.l "o" ≠ 0 →
+      (pinning (s.cpu k) ∧ c'.l "x" = (s.cpu k).l "x" ∧ c'.l "o" = (s.cpu k).l "o") ∨
+      s.g "owner" (c'.l "x") = c'.l "o")
+    (hC : clearing (s.cpu k) → clearing c' ∧ c'.l "l" = (s.cpu k).l "l") :
+    Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
+  have hO : ∀ b, g' "owner" b = s.g "owner" b := fun b => hg _ b (Or.inl rfl)
+  have hB : ∀ b, g' "below" b = s.g "below" b := fun b => hg _ b (Or.inr (Or.inl rfl))
+  have hN : ∀ b, g' "on" b = s.g "on" b := fun b => hg _ b (Or.inr (Or.inr (Or.inl rfl)))
+  have fr : ∀ x, CpuOK s.g x → CpuOK g' x := fun x hx =>
+    hx.frame (fun y => by rw [hO]) (fun y _ => hB y) (fun _ => hN _)
+  refine h.mk' k c' g' hid (fr _ hcpu) (fun c _ => fr _ (h.cpu c))
+    (h.chains.keep k c' g'
+      (fun b => ⟨hg _ b (Or.inr (Or.inr (Or.inr (Or.inl rfl)))),
+                 hg _ b (Or.inr (Or.inr (Or.inr (Or.inr rfl))))⟩) hH hW hF)
+    (h.pinned.keep k c' g' hO (fun a b => by
+      rcases hP a b with x | x
+      · exact Or.inl x
+      · exact Or.inr (by rw [hO]; exact x)) hC)
+    (fun t ht => by rw [hN]; exact h.onDead t ht)
+    (fun y => by rw [hO]; exact h.ownerRange y)
+
+set_option hygiene false in
+macro "wo_fin " hp:ident : tactic => `(tactic| (
+  refine h.other k _ _ rfl
+    (fun nm b hn => by rcases hn with e | e | e | e | e <;> subst e <;> simp [Store.set_def])
+    ?_ ?_ ?_ ?_ ?_ ?_
+  rotate_left 1
+  · simp [Holds, outer, rel, hopNew, hopOld, $hp:ident, upd_apply]
+  · simp [waiting, $hp:ident, upd_apply]
+  · simp [freshSv, $hp:ident, upd_apply]
+  · simp [pinning, $hp:ident, upd_apply]
+  · simp [clearing, $hp:ident, upd_apply]
+  cpu_close $hp))
+
+set_option hygiene false in
+macro "wo_k " hp:ident : tactic => `(tactic| (
+  have hk := h.cpu k
+  step_simp $hp prog_eq
+  wo_fin $hp))
+
+/-- A ticket drawn, whole. -/
+theorem Inv.draw (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store) (b : Nat)
+    (hid : c'.id = (s.cpu k).id)
+    (hg : ∀ nm x, nm ≠ "lk_next" → g' nm x = s.g nm x)
+    (hn : ∀ x, g' "lk_next" x = if x = b then s.g "lk_next" x + 1 else s.g "lk_next" x)
+    (hcpu : CpuOK s.g c')
+    (hnw : ¬ waiting (s.cpu k)) (hnf : ¬ freshSv c')
+    (hH : ∀ x, Holds c' x → Holds (s.cpu k) x)
+    (hch : c'.l "ch" = b) (htk : c'.l "tk" = s.g "lk_next" b)
+    (hP : pinning c' → c'.l "o" ≠ 0 →
+      (pinning (s.cpu k) ∧ c'.l "x" = (s.cpu k).l "x" ∧ c'.l "o" = (s.cpu k).l "o") ∨
+      s.g "owner" (c'.l "x") = c'.l "o")
+    (hC : clearing (s.cpu k) → clearing c' ∧ c'.l "l" = (s.cpu k).l "l") :
+    Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
+  have hO : ∀ x, g' "owner" x = s.g "owner" x := fun x => hg _ x (by decide)
+  have hB : ∀ x, g' "below" x = s.g "below" x := fun x => hg _ x (by decide)
+  have hN : ∀ x, g' "on" x = s.g "on" x := fun x => hg _ x (by decide)
+  have fr : ∀ x, CpuOK s.g x → CpuOK g' x := fun x hx =>
+    hx.frame (fun y => by rw [hO]) (fun y _ => hB y) (fun _ => hN _)
+  exact h.mk' k c' g' hid (fr _ hcpu) (fun c _ => fr _ (h.cpu c))
+    (h.chains.draw k c' g' b (fun x => hg _ x (by decide)) hn hnw hnf hH hch htk)
+    (h.pinned.keep k c' g' hO (fun a b => by
+      rcases hP a b with x | x
+      · exact Or.inl x
+      · exact Or.inr (by rw [hO]; exact x)) hC)
+    (fun t ht => by rw [hN]; exact h.onDead t ht)
+    (fun y => by rw [hO]; exact h.ownerRange y)
+
+/-- A chain served, whole. -/
+theorem Inv.serve (h : Inv s) (k : Fin n) (c' : Cpu) (g' : Store) (b : Nat)
+    (hid : c'.id = (s.cpu k).id)
+    (hg : ∀ nm x, nm ≠ "lk_owner" → g' nm x = s.g nm x)
+    (ho : ∀ x, g' "lk_owner" x = if x = b then s.g "lk_owner" x + 1 else s.g "lk_owner" x)
+    (hcpu : CpuOK s.g c')
+    (hb : Holds (s.cpu k) b) (hnw : ¬ waiting c') (hnf : ¬ freshSv c')
+    (hH : ∀ x, Holds c' x → Holds (s.cpu k) x ∧ x ≠ b)
+    (hP : pinning c' → c'.l "o" ≠ 0 →
+      (pinning (s.cpu k) ∧ c'.l "x" = (s.cpu k).l "x" ∧ c'.l "o" = (s.cpu k).l "o") ∨
+      s.g "owner" (c'.l "x") = c'.l "o")
+    (hC : clearing (s.cpu k) → clearing c' ∧ c'.l "l" = (s.cpu k).l "l") :
+    Inv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
+  have hO : ∀ x, g' "owner" x = s.g "owner" x := fun x => hg _ x (by decide)
+  have hB : ∀ x, g' "below" x = s.g "below" x := fun x => hg _ x (by decide)
+  have hN : ∀ x, g' "on" x = s.g "on" x := fun x => hg _ x (by decide)
+  have fr : ∀ x, CpuOK s.g x → CpuOK g' x := fun x hx =>
+    hx.frame (fun y => by rw [hO]) (fun y _ => hB y) (fun _ => hN _)
+  exact h.mk' k c' g' hid (fr _ hcpu) (fun c _ => fr _ (h.cpu c))
+    (h.chains.serve k c' g' b ho (fun x => hg _ x (by decide)) hb hnw hnf hH)
+    (h.pinned.keep k c' g' hO (fun a b => by
+      rcases hP a b with x | x
+      · exact Or.inl x
+      · exact Or.inr (by rw [hO]; exact x)) hC)
+    (fun t ht => by rw [hN]; exact h.onDead t ht)
+    (fun y => by rw [hO]; exact h.ownerRange y)
+
+set_option hygiene false in
+macro "draw_k " hp:ident : tactic => `(tactic| (
+  have hk := h.cpu k
+  step_simp $hp prog_eq
+  refine h.draw k _ _ ((s.cpu k).l "ch") rfl (fun nm x hn => by simp [Store.set_def, hn])
+    (fun x => by by_cases e : x = (s.cpu k).l "ch" <;> simp [Store.set_def, e])
+    ?_ (by simp [waiting, $hp:ident]) (by simp [freshSv]) ?_ (by simp [upd_apply])
+    (by simp [upd_apply]) (by simp [pinning, $hp:ident]) (by simp [clearing, $hp:ident, upd_apply])
+  rotate_left 1
+  · simp [Holds, outer, rel, hopNew, hopOld, $hp:ident, upd_apply]
+  cpu_close $hp))
+
+set_option hygiene false in
+/-- A serve: the chain held is `ch`; what is left to show is that it
+is held, and that what is held after is held before and is another
+chain. -/
+macro "serve_k " hp:ident : tactic => `(tactic| (
+  have hk := h.cpu k
+  step_simp $hp prog_eq
+  refine h.serve k _ _ ((s.cpu k).l "ch") rfl (fun nm x hn => by simp [Store.set_def, hn])
+    (fun x => by by_cases e : x = (s.cpu k).l "ch" <;> simp [Store.set_def, e])
+    ?_ ?_ (by simp [waiting]) (by simp [freshSv]) ?_ (by simp [pinning, $hp:ident])
+    (by simp [clearing, $hp:ident, upd_apply])
+  rotate_left 1
+  · have h1 := hk.chOuter; have h2 := hk.chHop; have h3 := hk.chDrop; have h4 := hk.chOwn
+    simp [Holds, outer, rel, hopNew, hopOld, $hp:ident] at h1 h2 h3 h4 ⊢
+    try omega
+  · have h1 := hk.chOuter; have h2 := hk.chHop; have h3 := hk.chDrop; have h4 := hk.chOwn
+    have h5 := hk.xAbove; have h6 := hk.l2Above; have h7 := hk.l2Pos; have h8 := hk.xNe
+    simp [Holds, outer, rel, hopNew, hopOld, $hp:ident, upd_apply] at h1 h2 h3 h4 h5 h6 h7 h8 ⊢
     try omega
   cpu_close $hp))
 

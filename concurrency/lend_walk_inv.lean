@@ -126,6 +126,9 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   /-- The chain a ticket is for. -/
   chOuter : ((16 ≤ c.pc ∧ c.pc ≤ 26) ∨ (158 ≤ c.pc ∧ c.pc ≤ 185)) → c.l "ch" = c.l "l"
   chHop : (117 ≤ c.pc ∧ c.pc ≤ 137) → c.l "ch" = c.l "l2"
+  xNe : ((51 ≤ c.pc ∧ c.pc ≤ 52) ∨ (109 ≤ c.pc ∧ c.pc ≤ 110)) → c.l "x" ≠ c.l "l"
+  chDrop : (c.pc = 52 ∨ c.pc = 110) → c.l "ch" = c.l "x"
+  chOwn : c.pc = 141 → c.l "ch" = c.l "l"
   /-- The walk stands at or above its own lock, and the next hop is
   above where it stands. -/
   xAbove : (47 ≤ c.pc ∧ c.pc ≤ 138) → c.l "l" ≤ c.l "x" ∧ c.l "x" ≤ NLOCKS
