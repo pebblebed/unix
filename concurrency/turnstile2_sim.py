@@ -268,6 +268,8 @@ def check_inv(s, n, stamp):
             if not any(x in W[T * NPRIO + q] for q in range(NPRIO)): raise Bad(f'onMem: thread {x} says lock {l}, on none of its lists')
         elif not (p < NPRIO and T != 0 and x in W[T * NPRIO + p]):
             raise Bad(f'onMem: thread {x} says lock {l} level {p} and is not there')
+    for p in range(NPRIO):
+        if W[p]: raise Bad(f'zero: level {p} of turnstile 0 holds {W[p]}')
     for u in range(0, n + 1):
         if u in named or any(sobjWin(c, u) for c in cpus): continue
         if any(W[u * NPRIO + p] or G('tail', u * NPRIO + p) for p in range(NPRIO)) or G('cnt', u) or G('sobj', u):
@@ -359,6 +361,7 @@ def check_inv(s, n, stamp):
         if 79 <= pc <= 86: need('carries', G('ts', popped_thread(c)) == T)
         if pc in (85, 86, 87): need('partner', L_(c, 't') != 0 and L_(c, 't') in [y for j in range(NPRIO) for y in W[T * NPRIO + j]])
         if pc == 86: need('m86', L_(c, 'm') == G('ts', L_(c, 't')) and L_(c, 'm') != T)
+        if pc == 87: need('swapFree', all(G('ts', y) != T for y in range(0, n + 2)))
         if pc == 87: need('p87', G('ts', L_(c, 'w')) == L_(c, 'm') and G('ts', L_(c, 't')) == L_(c, 'm'))
         if 90 <= pc <= 91: need('more', L_(c, 'more') == (1 if G('lts', l) else 0) or pc == 90)
         if 97 <= pc <= 121: need('onT', G('on', L_(c, 't')) == l and L_(c, 't') != 0)
