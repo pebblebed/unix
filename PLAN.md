@@ -958,7 +958,7 @@ that sleepq_wait returns only so, and that `pipe_wake` (a fetchAdd
 then sleepq_wake_all) wakes whoever sleeps on the channel; then
 `no_lost_wakeup_*` with g1 says a sleeper whose condition is true is
 woken. Check: build, no sorry.
-(g6, smaller model, by HACKING's module recipe; after g2; done, 2026-11-12, 670c372) The pipe
+(g6, smaller model, by HACKING's module recipe; after g2; done, 2026-11-12, 88a6f17) The pipe
 emitted. New files/pipe_gen.lean in files/fd_gen.lean's shape (a
 `Ctx`, an `Fn` each for `read`, `write`, `release`, `readPoll`,
 `writePoll` of pipe.lean, not `test`; ghosts emit nothing); trusted
