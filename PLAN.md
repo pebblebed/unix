@@ -4776,9 +4776,17 @@ a section another CPU is in carried across by `frame`) and
 for any pc the body is inlined at: `join_run` (thread creation, its
 two blind writes under `GT`), `threadIn_run`, `enter_run` (by a
 thread of the parent, or by the booting CPU with none), `find_run`,
-`wait_run` (the scan, and the reap of what it found). Owed, in this
-order: the leave's run with the exit's loop composed at the pcs with
-`ExitOK` (its free of an orphaned zombie under `GU`); the 177 pcs
+`wait_run` (the scan, and the reap of what it found).
+proc/proc_tree_exit.lean: `leave_run`, the leave's section at its
+pcs, 212 to 287: the count and the list as one big step, then, for
+the last thread, the exit, whose loop (`exit_loop`) is composed one
+instruction at a time with `ExitOK` kept by each child's visit, the
+table's removal a big step where it is inlined and the free of an
+orphaned zombie under `GU`. So every section's run is proved. `Inv`
+no longer bounds a run: the leave walks its group's thread list,
+whose length the invariant does not bound (thread ids in range is a
+clause it lacks; `run_bounded` for the tree waits on it). Owed, in
+this order: the 177 pcs
 outside the sections in windows, each an
 `Inv.out` with its `Env` case (the allocations and frees, the
 take-up, the lock's nine sites); `inv_init`; the theorems; the

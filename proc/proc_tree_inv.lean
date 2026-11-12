@@ -364,6 +364,31 @@ theorem TreeOK.reboot {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} 
         simp only at a d
         exact ⟨a ▸ hk, d⟩)⟩
 
+/-- Nor the group a CPU that runs no thread has read. -/
+theorem TreeOK.regrp {n : Nat} {g : Store} {V : Fin n → View} {T : List Nat} (h : TreeOK g V T)
+    (k : Fin n) (hr : (V k).run = 0) (x : Nat) :
+    TreeOK g (Model.upd V k { V k with grp := x }) T := by
+  have v3 := updV_keep V k { V k with grp := x } (·.run) rfl
+  have v2 := updV_keep V k { V k with grp := x } (·.tdead) rfl
+  have v1 := updV_keep V k { V k with grp := x } (·.thand) rfl
+  simp only at v1 v2 v3
+  refine ⟨h.tab, h.fam,
+    h.thr.congr (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+      (fun _ => Alive.congr Iff.rfl v2) (updV_keep V k _ (·.owes) rfl),
+    h.hand.congr (fun _ => rfl) (updV_keep V k _ (·.hand) rfl), ?_⟩
+  refine ⟨h.tha.tused, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro c; rw [v1]; exact h.tha.th0 c
+  · intro c c'; rw [v1, v1]; exact h.tha.thinj c c'
+  · intro c; rw [v2]; exact h.tha.td2 c
+  · intro c c'; rw [v2, v2]; exact h.tha.tdinj c c'
+  · intro c; rw [v3]; intro hc
+    obtain ⟨a, b, d⟩ := h.tha.run c hc
+    refine ⟨a, fun c' => by rw [v2]; exact b c', ?_⟩
+    by_cases hck : c = k
+    · subst hck; exact absurd hr hc
+    · rw [upd_ne _ _ _ _ hck]; exact d
+  · intro c c'; rw [v3, v3]; exact h.tha.rinj c c'
+
 /-- A step of another CPU outside the sections keeps the invariant,
 with the same table. -/
 theorem TreeOK.env {n : Nat} {k : Fin n} {g g' : Store} {V V' : Fin n → View} {T : List Nat}

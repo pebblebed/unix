@@ -215,18 +215,19 @@ def Post (V : Fin n → View) (k : Fin n) (s1 : Store × Cpu) : Prop :=
   relPc s1.2.pc ∧ s1.2.id = k.val ∧ s1.2.l "l" = 1 ∧
     ∀ w, CpuOK (afterRel s1.2 w) ∧ Stable s1.1 (upd V k (view (afterRel s1.2 w)))
 
-/-- A bound on a section's run: the exit visits each child and may
-walk the table for each; a leave walks its group's threads. -/
+/-- A bound on the run of a section that walks no thread list: the
+table's walk, a parent's children. (The leave walks its group's
+threads, which the invariant does not yet bound.) -/
 def BODY_MAX : Nat := 60 + 30 * Table.NPROC + 8 * Table.NPROC * Table.NPROC + 8 * NTHR
 
 structure Inv (s : Sys n) : Prop where
   ids   : ∀ c, (s.cpu c).id = c.val
   lock  : LockInv s
   cpus  : ∀ c, CpuOK (s.cpu c)
-  /-- A CPU inside a section reaches its release alone, soon, with
-  everything in order there. -/
+  /-- A CPU inside a section reaches its release alone, with everything
+  in order there. -/
   run   : ∀ k, secPc (s.cpu k).pc →
-            ∃ m, m ≤ BODY_MAX ∧ Wp prog (G (views s) k) m (s.g, s.cpu k) (Post (views s) k)
+            ∃ m, Wp prog (G (views s) k) m (s.g, s.cpu k) (Post (views s) k)
   /-- With no CPU inside a section, everything is in order now. -/
   quiet : (∀ k, ¬ secPc (s.cpu k).pc) → Stable s.g (views s)
 
@@ -344,7 +345,7 @@ theorem Same.rfl' (g : Store) : Same g g := fun _ _ _ => rfl
 release at its end. -/
 theorem Inv.secStep {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat) (hsec : secPc (s.cpu k).pc) :
     Inv (step prog s k v) := by
-  obtain ⟨m, hm, hw⟩ := h.run k hsec
+  obtain ⟨m, hw⟩ := h.run k hsec
   have hothers : ∀ j, j ≠ k → ¬ holds (s.cpu j) :=
     fun j hj hbj => h.lock.mutex h.ids hj hbj (sec_holds hsec)
   have hlk := h.lock k
@@ -411,7 +412,7 @@ theorem Inv.secStep {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat) (hsec : secPc 
       · subst hj
         simp only [upd_same]
         rw [views_upd, G_self, Post_self]
-        exact ⟨m, by omega, hw'⟩
+        exact ⟨m, hw'⟩
       · simp only [upd_apply, hj, ite_false] at hbj
         exact absurd (sec_holds hbj) (hothers j hj)
     · have := hq k
@@ -434,9 +435,9 @@ theorem Inv.out {s : Sys n} (h : Inv s) (k : Fin n) (g' : Store) (c' : Cpu)
   · by_cases hj : j = k
     · subst hj; simp only [upd_same] at hbj; exact absurd hbj hns'
     · simp only [upd_apply, hj, ite_false] at hbj ⊢
-      obtain ⟨m, hm, hw⟩ := h.run j hbj
+      obtain ⟨m, hw⟩ := h.run j hbj
       rw [views_upd]
-      refine ⟨m, hm, Wp.mono ?_ (frame (fun e => hj e.symm) henv hw)⟩
+      refine ⟨m, Wp.mono ?_ (frame (fun e => hj e.symm) henv hw)⟩
       rintro ⟨g1', c1⟩ ⟨g1, he1, hp1⟩
       exact hp1.env he1 (fun e => hj e.symm)
   · rw [views_upd]
@@ -459,7 +460,7 @@ theorem Inv.into {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu)
     (hid : c'.id = (s.cpu k).id)
     (hlock : LockInv { s with cpu := upd s.cpu k c' })
     (hrun : Stable s.g (views s) →
-      ∃ m, m ≤ BODY_MAX ∧ Wp prog (G (views s) k) m (s.g, c') (Post (views s) k)) :
+      ∃ m, Wp prog (G (views s) k) m (s.g, c') (Post (views s) k)) :
     Inv { s with cpu := upd s.cpu k c' } := by
   have hothers : ∀ j, j ≠ k → ¬ secPc (s.cpu j).pc :=
     fun j hj hbj => h.lock.mutex h.ids hj (sec_holds hbj) hh

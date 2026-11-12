@@ -383,6 +383,7 @@ roots = [
   "proc.proc_tree_at",
   "proc.proc_tree_step",
   "proc.proc_tree_sec",
+  "proc.proc_tree_exit",
 ]
 
 [[lean_exe]]
