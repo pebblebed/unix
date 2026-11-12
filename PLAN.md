@@ -680,6 +680,23 @@ NUL: `copies_within` says no byte past the range is asked for), so
 a wrong answer here would be in proc/exec.c's pack_str or in
 proc/exec_stack.lean (row P1's), not in the copy. The check: the
 differential test PASS with the line compared.
+DONE 2026-11-12, 451f8f1: the difference was the test's twice over.
+Linux entered the image because the line before, clock_gettime across
+the edge, faults after writing tv_sec, NULs among it, into the last
+eight bytes (this kernel writes them too), so `edge - 3` was a
+terminated string; and this kernel's EFAULT came from the NULL envp,
+not the argument. The line now fills the page again and passes an
+empty environment, and both kernels print 14. What the experiment
+found that is this kernel's: a NULL argv or envp is EFAULT here and
+an empty vector on Linux (for a NULL argv it also supplies an empty
+argv[0], so argc is 1); the dispatcher's `vecLoop` reads the word at
+0 and faults. Mending it is a test of the vector pointer around each
+loop in syscall/dispatch.lean's `execve`, which inserts instructions
+and moves every later pc of the 1023 (the site numbers, the windows,
+dispatch_copy and ucopy_sites), and Expr has no conditional to make
+it in place; left owed as its own grain, not compared. And a string
+of more than EXEC_STR_MAX bytes is E2BIG here, EFAULT or accepted
+there, which is the bound's own choice (syscall/syscall.h).
 (2) hal/trap.c's intr_dispatch emitted; imitate
 arch/x86_64/hal/uaccess_fixup.lean and its generator (a short body
 of calls, `calls_eq`, a per-pc invariant). The statement that
@@ -5845,9 +5862,10 @@ the kernel half was EINVAL here and EFAULT on the reference kernel
 (mended 2026-11-12 in the dispatcher: the count's error and the
 vector's are told apart, in one instruction so no pc moved, and the
 line is compared again); and an execve argument with no NUL before a
-page with no access is EFAULT here while the reference kernel
-entered the image, which is left out of the comparison and owed a
-look. Still read, not proved: those hand-ons
+page with no access, which looked EFAULT here and accepted there:
+the test's, mended 2026-11-12 (S1b's grain 1; a NULL argv or envp,
+empty on the reference kernel and EFAULT here, is what it found and
+is owed). Still read, not proved: those hand-ons
 (syscall/INVARIANTS.md lists each), that a call's text passes `u`
 and `len`, the kernel buffers (syscall/ucopy_prims.h), and the
 stack pointer the frame is placed below. uaccess_fixup is emitted
