@@ -358,6 +358,9 @@ structure ListsOK (s : Sys n) (W : Nat → List Nat) : Prop where
   dead   : s.g "tnext" 0 = 0 ∧ s.g "ts" 0 = 0 ∧ s.g "on" 0 = 0
   ownDead : ∀ τ, ¬ live s τ → s.g "ts" τ = 0 ∧ s.g "on" τ = 0
   ltsDead : ∀ l, (l = 0 ∨ NLOCKS < l) → s.g "lts" l = 0
+  /-- Turnstile 0 is no thread's and holds nobody: every idle lock
+  names it, so `inactive` does not speak of it. -/
+  zero   : ∀ p, p < NPRIO → W p = []
 
 structure Inv (s : Sys n) : Prop where
   ids   : ∀ c, (s.cpu c).id = c.val

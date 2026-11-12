@@ -557,6 +557,7 @@ theorem ListsOK.congrW {s s' : Sys n} {W : Nat → List Nat} (h : ListsOK s W) (
   ownDead τ hl := by
     simp only [hg.ts, hg.on]; exact h.ownDead τ (fun hh => hl ((live_congrW hr τ).2 hh))
   ltsDead l hl := by rw [hg.lts]; exact h.ltsDead l hl
+  zero := h.zero
 
 /-- `Inv.frameS` for a step that may end CPU `k`'s popping role and
 write the state of a thread another CPU's clauses read: the other

@@ -62,7 +62,8 @@ theorem inv_init (hn : n ≤ NTHREADS) : Inv (init n) where
         ltsInj := fun l l' h => by simp [init] at h
         dead := ⟨rfl, rfl, rfl⟩
         ownDead := fun τ _ => ⟨rfl, rfl⟩
-        ltsDead := fun l _ => rfl }
+        ltsDead := fun l _ => rfl
+        zero := fun _ _ => rfl }
     · constructor <;> simp [init, sleeping, popping] <;> omega⟩
 
 /-! ## The chain lock -/

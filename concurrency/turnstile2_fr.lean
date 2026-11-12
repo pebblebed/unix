@@ -266,6 +266,7 @@ theorem ListsOK.congrS (h : ListsOK s W) (hg : GSameL s.g s'.g)
   ownDead τ hl := by
     simp only [hg.ts, hg.on]; exact h.ownDead τ (fun hh => hl ((live_congr hr τ).2 hh))
   ltsDead l hl := by rw [hg.lts]; exact h.ltsDead l hl
+  zero := h.zero
 
 /-- Two states that agree on the words and in every CPU's roles
 satisfy `ListsOK` together. -/

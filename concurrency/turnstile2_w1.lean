@@ -208,6 +208,7 @@ theorem ListsOK.congrT (h : ListsOK s W) (hg : GSameT s.g s'.g)
     obtain ⟨h1, e⟩ := hOD τ hl
     rw [e, hg.on]; exact h.ownDead τ h1
   ltsDead l hl := by rw [hg.lts]; exact h.ltsDead l hl
+  zero := h.zero
 
 end congrT
 

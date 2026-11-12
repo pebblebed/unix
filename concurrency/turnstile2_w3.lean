@@ -6,9 +6,9 @@ import concurrency.turnstile2_w1
 
 The step theorem of concurrency/turnstile2_inv.lean's invariant,
 continued (PLAN.md, B2's T.3): the block's writes that change no
-list. Proved: 17 (`on`), 23 (`sobj`), 33 (`tpri`), 35 (`cnt`), 37
-(`blk`); 25 (`tnext`) and 27 (`tprev`) under one hypothesis, `hz`.
-Not proved: 22 (`lts`), for a clause `Inv` lacks.
+list. Proved: 17 (`on`), 23 (`sobj`), 25 (`tnext`), 27 (`tprev`), 33
+(`tpri`), 35 (`cnt`), 37 (`blk`). Not proved: 22 (`lts`), for a
+clause `Inv` lacks.
 
 The frame. `ListsOK.congrB` is `ListsOK.congr`
 (concurrency/turnstile2_fr.lean) with six words let go: `on`,
@@ -29,14 +29,14 @@ thread (`popSpin`, `movSpin`), and names no lock (`Inv.on_zero`); a
 CPU in another chain section holds another lock, whose turnstile is
 not this one (`ltsInj`) or is emptied (`lastOne`).
 
-The two clauses owed (PLAN.md, B2's T.3; neither is in `Inv`, and
-turnstile2_sim.py's 40 runs keep both, checked by a wrapper):
+The two clauses T.3 found owed (PLAN.md, B2's T.3 and T.3b;
+turnstile2_sim.py's `check_inv` keeps both under their names):
 
-* `hz`, the lists of turnstile 0 are empty: in `ListsOK`,
-  `∀ p, p < NPRIO → W p = []`. `inactive` speaks only of a turnstile
-  no lock names, and every idle lock names 0, so nothing stops the
-  blocker's thread from sitting on a list at an index below NPRIO,
-  whose chain and mirror the stores at 25 and 27 would then break.
+* `zero`, the lists of turnstile 0 are empty, now in `ListsOK`.
+  `inactive` speaks only of a turnstile no lock names, and every idle
+  lock names 0, so without it nothing stops the blocker's thread from
+  sitting on a list at an index below NPRIO, whose chain and mirror
+  the stores at 25 and 27 would then break.
 * For 22, at the swap no thread names the lock's turnstile: in
   `ListsOK`, `∀ c τ, (s.cpu c).pc = 87 → s.g "ts" τ ≠ (s.cpu c).l "ts"`.
   The donation at 22 makes the blocker's own turnstile the lock's;
@@ -225,6 +225,7 @@ theorem ListsOK.congrB (h : ListsOK s W) (hg : GSameB s.g s'.g)
   dead := hw.dead
   ownDead := hw.ownDead
   ltsDead l hl := by rw [hg.lts]; exact h.ltsDead l hl
+  zero := h.zero
 
 /-! ### The clauses of `ListsW` across a step that keeps what each reads -/
 
@@ -934,21 +935,19 @@ turnstile holds sleepers (`mem`), one of a turnstile no lock names is
 empty (`inactive`, and `lastOne` for one just handed back). But the
 lists of turnstile 0 (`TURNSTILE_NONE`, indices below NPRIO) no clause
 of `Inv` speaks of: `inactive` asks that no lock name the turnstile,
-and every idle lock names 0. So the two stores are proved under `hz`,
-those lists empty, the clause owed to turnstile2_inv.lean's `ListsOK`
-(PLAN.md, B2's T.3). -/
+and every idle lock names 0. Those lists are empty by `ListsOK`'s
+`zero` (PLAN.md, B2's T.3b). -/
 
-/-- A blocker before its link is on no list, given turnstile 0 has
-none. -/
+/-- A blocker before its link is on no list. -/
 theorem blk_not_listed {W : Nat → List Nat} (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c))
-    (hz : ∀ p, p < NPRIO → W p = []) {k : Fin n} (hna : ¬ appended (s.cpu k))
+    {k : Fin n} (hna : ¬ appended (s.cpu k))
     (hns : ¬ sleeping (s.cpu k)) (i : Nat) : k.val + 1 ∉ W i := by
   intro hm
   have hi : i = (i / NPRIO) * NPRIO + i % NPRIO := by simp only [NPRIO]; omega
   have hp : i % NPRIO < NPRIO := by simp only [NPRIO]; omega
   rw [hi] at hm
   by_cases hu0 : i / NPRIO = 0
-  · rw [hu0, Nat.zero_mul, Nat.zero_add, hz _ hp] at hm; simp at hm
+  · rw [hu0, Nat.zero_mul, Nat.zero_add, hL.zero _ hp] at hm; simp at hm
   by_cases hn : ∃ l, s.g "lts" l = i / NPRIO
   · obtain ⟨l, hl⟩ := hn
     exact blk_not_member hL hna hns l (by rw [hl]; exact hu0) ⟨_, hp, by rw [hl]; exact hm⟩
@@ -962,16 +961,16 @@ theorem blk_not_listed {W : Nat → List Nat} (hL : ListsOK s W) (hC : ∀ c, Cp
 
 set_option maxHeartbeats 4000000 in
 /-- The store of the blocker's link: no list holds it, so no chain
-reads its link. Under `hz`, the clause owed. -/
+reads its link. -/
 theorem step_25 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (hz : ∀ p, p < NPRIO → W p = []) (k : Fin n) (v : Nat)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 25) : Inv (step prog s k v) := by
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hid := h.ids k
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
   have hna : ¬ appended (s.cpu k) := by unfold appended; omega
   have hns : ¬ sleeping (s.cpu k) := by unfold sleeping; omega
-  have hnl := blk_not_listed hL hC hz hna hns
+  have hnl := blk_not_listed hL hC hna hns
   have honk : s.g "on" (k.val + 1) = (s.cpu k).l "l" := by
     have := (hC k).onSelf (by omega); rw [hid] at this; exact this
   step_simp hp prog_eq
@@ -1023,16 +1022,16 @@ theorem step_25 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 set_option maxHeartbeats 4000000 in
 /-- The store of the blocker's back link: no list holds it, so no
-mirror reads it. Under `hz`, the clause owed. -/
+mirror reads it. -/
 theorem step_27 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (hz : ∀ p, p < NPRIO → W p = []) (k : Fin n) (v : Nat)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat)
     (hp : (s.cpu k).pc = 27) : Inv (step prog s k v) := by
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hid := h.ids k
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
   have hna : ¬ appended (s.cpu k) := by unfold appended; omega
   have hns : ¬ sleeping (s.cpu k) := by unfold sleeping; omega
-  have hnl := blk_not_listed hL hC hz hna hns
+  have hnl := blk_not_listed hL hC hna hns
   have honk : s.g "on" (k.val + 1) = (s.cpu k).l "l" := by
     have := (hC k).onSelf (by omega); rw [hid] at this; exact this
   step_simp hp prog_eq
