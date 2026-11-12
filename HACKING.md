@@ -363,7 +363,10 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        in four pc windows, the simulation)
     vm/space                     75   (the same shape over a space's user
                                        half, with the switch steps and
-                                       the create and destroy)
+                                       the create and destroy; the six
+                                       windows are vm/space_step_a to
+                                       _f, modules lake builds side by
+                                       side, joined in vm/space_step)
     vm/tlb                       <1   (abstract machine, no decide)
     vm/kva_region_list, _inv,
       _step                     <10 each (the sections run by simp to
