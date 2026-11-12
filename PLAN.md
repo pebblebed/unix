@@ -6304,7 +6304,7 @@ left: make_fatal (signal.c:110) and proc_fault_signal (signal.c:235).
 Its other functions take no proc_lock; the proc.c functions they call
 (proc_stop_group, proc_park_stopped, proc_wake) are proc.c's and
 outside this list.
-(p5, smaller model, by imitation; follows p2 only to avoid two
+(p5, smaller model, by imitation; taken, 2026-11-12; follows p2 only to avoid two
 sessions in proc_tree_step.lean) The emitted functions landed, if
 the commit that added proc/proc_tree_gen.lean did not also land
 proc/proc_tree.c. `lake build proc_tree_gen` and
