@@ -1777,7 +1777,7 @@ not a case per pc; and lend_walk2_cover's `tSelf` gives t = self only
 to pc 43, so a small invariant `TS` carries it over 44 to 56, again
 by a check of the text (`prog_tsOK`). The statements are not
 weakened.
-w3, a smaller model's with care (taken, 2026-11-12). The level clause on executions,
+w3, a smaller model's with care (done, 2026-11-12, 7429e49). The level clause on executions,
 before any proof (HACKING: check on executions first). In
 lend_walk2_sim.py check AT EVERY STEP, not only at quiescence, for
 each lock b and each thread w with on[w] = b whose CPU is at pcs
@@ -1794,7 +1794,22 @@ with the loan fresh (the stale cases `lends_to_cand` allows). Also
 count, as the simulator does at quiescence, sleepers behind a
 turnstile that lends to nobody. Decided by: 150 runs, n=4,
 stall=0.01, every check held, and the final list of windows written
-in the simulator's header by pc.
+in the simulator's header by pc. What the runs showed (2026-11-12):
+the 150 runs hold every check, the clause checked in 10.9 million
+states, with two windows only: `lending`, a CPU holding b's chain at
+58 with l = b or at 59 to 109 with x = b (the scan, the lend, and
+the refused path's return of a stale loan); and `raised`, a walker
+at 163 to 164 with l2 = b. Each fails when dropped (`drop=`). The
+other starting windows (110 to 133, 33 to 57, a walker at 162, a
+releaser at 184 to 252, the stale inheritor) never excused a state
+alone (`probe`) and are gone, so w4's exceptions are these two.
+Sleepers behind a turnstile that lends to nobody with no window open
+(`unlent_step`) occur, always with b's chain held or a releaser
+between its clear and its chain lock, never with neither: w5's
+statement, on executions. And `ownlevel` (the walk's scan removed),
+which holds at quiescence, fails this clause (`L:`, seed 2003): the
+scan is needed for the clause, which is (a) of w4. `nolevel` turns the
+clause off and gives back w1's results.
 w4, the larger model's: the exception list is design, and the proof
 needs three frames that do not exist yet. State and prove the level
 invariant, concurrency/lend_walk2_level.lean, a fourth invariant
