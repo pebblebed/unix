@@ -367,6 +367,7 @@ roots = [
   "proc.proc_tree_frame",
   "proc.proc_tree_at",
   "proc.proc_tree_step",
+  "proc.proc_tree_sec",
 ]
 
 [[lean_exe]]

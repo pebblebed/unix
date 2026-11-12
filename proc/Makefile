@@ -6,10 +6,11 @@
 # with no theorem yet, and proc_table_run.lean and proc_tree_run.lean,
 # the table's bodies and the tree's as statements over model/Run.lean,
 # and proc_tree_inv.lean, proc_tree_ops.lean, proc_tree_frame.lean,
-# proc_tree_at.lean and proc_tree_step.lean, the tree's invariant,
-# what each body does to it, the sections' frame, the program an
-# instruction at a time and the invariant on it, toward its proof:
-# the lake build line names proc_tree_step,
+# proc_tree_at.lean, proc_tree_step.lean and proc_tree_sec.lean, the
+# tree's invariant, what each body does to it, the sections' frame,
+# the program an instruction at a time, the invariant on it and the
+# sections' runs, toward its proof: the lake build line names
+# proc_tree_sec,
 # which imports the others, and proc_table_tso
 # (PLAN.md, proof backlog, "the process invariants"). The ELF
 # loader's walk of an image (exec_load.lean -> exec_load.c) and the
@@ -30,13 +31,13 @@ MGEN := $(ROOT)/.lake/build/bin/sigmask_gen
 all: proc_table.o exec_load.o exec_stack.o sigmask.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
-        proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
+        proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
         $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
         $(ROOT)/model/Tactics.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Refine.lean \
         $(ROOT)/vm/kva_region_list.lean \
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build proc_table_gen proc.proc_table_tso proc.proc_tree_step
+	cd $(ROOT) && $(LAKE) build proc_table_gen proc.proc_table_tso proc.proc_tree_sec
 
 $(XGEN): exec_load.lean exec_load_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
          $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \

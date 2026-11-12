@@ -4679,11 +4679,15 @@ section, the next instruction of the run or the release at its end:
 `Inv.out` (outside and staying outside, by one of `Env`'s nine ways,
 a section another CPU is in carried across by `frame`) and
 `Inv.into` (the jump into a body, with the section's run from
-`Stable`). Owed, in this order: the nine sections' runs from
-`Stable` (enter twice, thread creation three times, thread_in, the
-leave with the exit's loop, the wait, the lookup), each `Wp` from the
-`_ev` theorem and the op lemma, the exit's loop composed at the pcs
-with `ExitOK`; the 177 pcs outside the sections in windows, each an
+`Stable`). proc/proc_tree_sec.lean, the sections' runs from
+`Stable`, each `Wp` from the `_ev` theorem and the op lemma, stated
+for any pc the body is inlined at: `join_run` (thread creation, its
+two blind writes under `GT`), `threadIn_run`, `enter_run` (by a
+thread of the parent, or by the booting CPU with none), `find_run`,
+`wait_run` (the scan, and the reap of what it found). Owed, in this
+order: the leave's run with the exit's loop composed at the pcs with
+`ExitOK` (its free of an orphaned zombie under `GU`); the 177 pcs
+outside the sections in windows, each an
 `Inv.out` with its `Env` case (the allocations and frees, the
 take-up, the lock's nine sites); `inv_init`; the theorems; the
 x86-TSO form; then proc_tree_gen.lean and proc_tree.c). The terminal's row
