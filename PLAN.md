@@ -2202,7 +2202,7 @@ exchange. The check: `lake build`, no sorry, and the simulator
 attaining the constant. Only when this is in does
 concurrency/INVARIANTS.md's sentence "A cross-call completes within
 ..." cite a theorem; reword it to the theorem's constant.
-IN PART (2026-11-12, in COMMIT). C2.4a, the arrival, is proved
+IN PART (2026-11-12, in d64fc46). C2.4a, the arrival, is proved
 (concurrency/xcall2_bound.lean): `arrive IPI`, the discipline in
 model/Pace.lean's form (xcall2_irq.lean's `Allowed masked`; a clock per
 CPU, running while its mailbox is not empty and its stub idle, ticked
