@@ -185,23 +185,25 @@ def CpuOK (c : Cpu) : Prop :=
   ((56 ≤ c.pc ∧ c.pc ≤ 64 ∨ 135 ≤ c.pc ∧ c.pc ≤ 143 ∨ 181 ≤ c.pc ∧ c.pc ≤ 189) →
     c.l "tj" = c.l "nth") ∧
   (c.pc = 79 → c.l "a" ≠ 0) ∧
-  ((85 ≤ c.pc ∧ c.pc ≤ 294 ∧ ¬ secPc c.pc) → c.l "th" ≠ 0) ∧
+  (((85 ≤ c.pc ∧ c.pc ≤ 294 ∨ 296 ≤ c.pc ∧ c.pc ≤ 374) ∧ ¬ secPc c.pc) → c.l "th" ≠ 0) ∧
   ((87 ≤ c.pc ∧ c.pc ≤ 110) → c.l "parent" = c.l "grp") ∧
   ((165 ≤ c.pc ∧ c.pc ≤ 173 ∨ 180 ≤ c.pc ∧ c.pc ≤ 189 ∨ 201 ≤ c.pc ∧ c.pc ≤ 211 ∨
     298 ≤ c.pc ∧ c.pc ≤ 307) → c.l "p" = c.l "grp") ∧
   ((202 ≤ c.pc ∧ c.pc ≤ 211) → c.l "parent" = c.l "grp") ∧
   ((203 ≤ c.pc ∧ c.pc ≤ 211) → c.l "tj" = c.l "th") ∧
   ((288 ≤ c.pc ∧ c.pc ≤ 291) → c.l "parent" = 0 → c.l "p" ≠ 0) ∧
+  (c.pc = 291 → c.l "parent" = 0) ∧
   (c.pc = 294 → c.l "grp" = 0) ∧
   (c.pc = 350 → c.l "z" ≠ 0)
 
 theorem CpuOK_sec {c : Cpu} (h : secPc c.pc) : CpuOK c := by
   unfold secPc at h
   unfold CpuOK
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro hh <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    intro hh <;>
     first
     | omega
-    | exact absurd (show secPc c.pc by unfold secPc; exact h) hh.2.2
+    | exact absurd (show secPc c.pc by unfold secPc; exact h) hh.2
 
 /-! ## The invariant -/
 

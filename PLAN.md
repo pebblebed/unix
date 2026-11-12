@@ -340,10 +340,13 @@ or read of the initramfs and the two devices; owed: where the walk
 arrives); P2, the process invariants (proc/: the sections of
 proc_lock as programs; in: the table of groups proved and emitted,
 proc/proc_table.lean -> proc_table.c, pids unique and the lookup
-right, and the model of the parentage tree and the thread count over
-it, proc/proc_tree.lean, its invariant holding on executions; next:
-the tree proved and emitted; the backlog has the sequence and what
-executions refuted). No row edits
+right; the parentage tree and the groups' threads over it proved of
+their model, 2026-11-12, proc/proc_tree.lean with
+proc/proc_tree_thm.lean's `tree_ok`, `parentage`, `group_threads`,
+`hand_exclusive` and `run_ends`, under sequential consistency; next:
+its x86-TSO form, then the tree emitted, proc_tree.c for proc.c's
+exit loop, child unlinking, counts and thread list; the backlog has
+the sequence and what executions refuted). No row edits
 scheduler/loop.lean, concurrency/adaptive.lean, vm/tlb.lean or
 vm/space.lean, whose rebuilds everyone would pay. A second wave the
 same day, of grains small enough to state whole, one session each:
@@ -4901,11 +4904,25 @@ orphaned zombie under `GU`. So every section's run is proved. `Inv`
 no longer bounds a run: the leave walks its group's thread list,
 whose length the invariant does not bound (thread ids in range is a
 clause it lacks; `run_bounded` for the tree waits on it). Owed, in
-this order: the 177 pcs
-outside the sections in windows, each an
-`Inv.out` with its `Env` case (the allocations and frees, the
-take-up, the lock's nine sites); `inv_init`; the theorems; the
-x86-TSO form; then proc_tree_gen.lean and proc_tree.c). The terminal's row
+this order: its x86-TSO form; proc_tree_gen.lean and proc_tree.c).
+proc/proc_tree_thm.lean, 2026-11-12: the step theorem. The 177 pcs
+outside the sections in ten windows, a pc at a time, each an
+`Inv.out` with its `Env` case; the nine jumps into a body are
+`Inv.into` with the section's run; `inv_init`, `inv_reach`. The
+theorems, of every state reached from zeroed memory by any number of
+CPUs: `tree_ok` (with no CPU inside a section, `Stable`),
+`pids_unique`, `parentage` (a parent on the table, live, of the lower
+pid; a zombie with a parent; a children's list exactly the records
+naming the parent), `group_threads` (the list, the count, live while
+the count is not 0), `hand_exclusive` (a record in hand allocated,
+off the table and no other CPU's: reaped once, freed once),
+`lock_exclusive`, `run_ends` (a CPU inside a section reaches its
+release alone). Assumed: sequential consistency (the x86-TSO form is
+next, by model/DRF.lean as the table's was); the callers hold
+proc_lock around each function; the kernel starts init once, on CPU
+0, before any thread exists; a thread leaves only its own group.
+Not yet: a bound on a section's run (thread ids in range), the tree's
+functions emitted. The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module.
 Side by side for now (the coordinating session, 2026-11-12): neither

@@ -139,11 +139,18 @@ The table is proved and emitted (proc/proc_table.lean ->
 proc_table.c: the list of groups, the pids and thread ids, the
 lookup; "Pids are unique" below). The tree over it is modelled
 (proc/proc_tree.lean: the sections of proc_lock that keep the parent
-and children words and a group's thread count, as a program with the
-table's bodies in its calls), and the clauses marked "On executions"
-below are what its simulator checks of that program
-(proc/proc_tree_sim.py); no theorem of it yet, and no C is emitted
-from it, so the rest of proc.c is as trusted as it was. The emitted
+and children words, a group's thread count and its thread list, as a
+program with the table's bodies in its calls) and proved of that
+model (proc/proc_tree_thm.lean): the clauses marked "On executions"
+below are what its simulator checks of the program
+(proc/proc_tree_sim.py), and "Proved of the model" names the theorem
+that has them of every reachable state, under sequential consistency
+(the x86-TSO form is owed), the callers holding proc_lock around each
+function, the kernel starting init once before any thread exists, and
+a thread leaving only its own group. No C is emitted from the tree's
+model yet, so the rest of proc.c is as trusted as it was: the proof
+is of the model's bodies, which proc.c's are written to match and no
+check compares. The emitted
 functions are called with proc_lock held, which proc.c's callers do
 and no proof checks.
 
@@ -197,6 +204,9 @@ is the length of the list plus the threads counted and not yet
 listed, the group is live
 exactly while the count is not 0, and the thread that takes it to 0
 is the one that makes the zombie.
+Proved of the model: `group_threads` (the list is exactly the threads
+created in the group that are marked and that the CPU running them
+has not taken off; the count; live while it is not 0).
 
 Parentage is a tree. Every thread group except the first has exactly
 one parent group. A group whose parent exits is reparented, so the
@@ -212,6 +222,13 @@ on the table has a parent, and a zombie has one always (a group that
 exits with none leaves the table in the same section); a record is
 freed once, when it is off the table and is nobody's parent, child or
 group.
+Proved of the model: `parentage` (a record with a parent has it on
+the table, live and of the lower pid; a zombie has a parent; a
+children's list is exactly the records that name the parent, each
+once), `hand_exclusive` (a record between its removal and its free is
+allocated, off the table and in one CPU's hand: a zombie is reaped
+once and a record freed once), and `tree_ok`, which has the rest
+(init's clauses among them) as `TreeOK`'s fields.
 
 Pids are unique. A pid and a thread's id come from one counter that
 only counts up, so no two groups on the table have the same pid and
