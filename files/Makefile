@@ -14,7 +14,9 @@
 # vcount_c.lean) are proof only, named in vnode's lake build line.
 # What the walk reads of a path's text (path.lean -> path.c) is
 # emitted and checked likewise.
-# vfs.c, fd_alloc.c,
+# The pipe's operations (pipe.lean with its proof modules -> pipe.c)
+# likewise.
+# vfs.c, fd_alloc.c, pipe_alloc.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
 ROOT := ..
@@ -29,6 +31,7 @@ PGEN   := $(ROOT)/.lake/build/bin/path_gen
 KGEN   := $(ROOT)/.lake/build/bin/pack_gen
 MTGEN  := $(ROOT)/.lake/build/bin/mtab_gen
 IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
+PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -52,14 +55,21 @@ VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vc
 PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk.lean walk_text.lean \
           walk_j.lean walk_facts.lean walk_own.lean walk_inv.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o
+PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.lean pipe_ring.lean \
+          pipe_ring_step.lean pipe_bytes.lean pipe_wake.lean pipe_wake_step.lean pipe_wakeup.lean \
+          pipe_tso.lean pipe_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean \
+          $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-# pipe.lean is a checkpoint (the pipe's program and its flat form; no
-# C is emitted from it yet, files/pipe.c is trusted), named here so
-# that every build checks it; pipe_tso.lean, its x86-TSO form, is
-# proof-only and named likewise.
-$(RWGEN): rw.lean rw_gen.lean pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.lean pipe_ring.lean pipe_ring_step.lean pipe_bytes.lean pipe_wake.lean pipe_wake_step.lean pipe_wakeup.lean pipe_tso.lean $(MODEL) $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean
-	cd $(ROOT) && $(LAKE) build rw_gen files.pipe_wakeup files.pipe_tso
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o
+
+$(RWGEN): rw.lean rw_gen.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build rw_gen
+
+# The pipe (pipe.lean with its invariant's layers, pipe_lock to
+# pipe_wakeup, and the proof-only pipe_tso.lean, which pipe_gen
+# imports) -> pipe.c; pipe_alloc.c and pipe_prims.h are trusted.
+$(PIGEN): $(PILEAN) $(MODEL)
+	cd $(ROOT) && $(LAKE) build pipe_gen
 
 $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso
@@ -112,6 +122,9 @@ $(IGEN): ifs.lean ifs_gen.lean path.lean path_run.lean $(MODEL)
 ifs.c: $(IGEN)
 	$(IGEN) > $@.tmp && mv $@.tmp $@
 
+pipe.c: $(PIGEN)
+	$(PIGEN) > $@.tmp && mv $@.tmp $@
+
 rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -139,7 +152,10 @@ mtab.o: mtab.c vfs.h vnode_prims.h mtab_prims.h
 ifs.o: ifs.c vfs.h ifs_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN)
+pipe.o: pipe.c pipe_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/syscall/syscall.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -158,8 +174,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "mtab.c matches mtab.lean"
 	$(IGEN) | diff -u ifs.c -
 	@echo "ifs.c matches ifs.lean"
+	$(PIGEN) | diff -u pipe.c -
+	@echo "pipe.c matches pipe.lean"
 
 clean:
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 
 .PHONY: all check clean

@@ -123,10 +123,15 @@ bodies):
                        Linux's holds 65536; a read returns what is
                        there, the end of the file once no write end
                        is open, EAGAIN non-blocking; a write takes
-                       every byte, sleeping for room, atomic per
-                       chunk of SYS_WRITE_MAX where Linux keeps a
-                       write of up to PIPE_BUF whole (observable by
-                       concurrent writers alone); with no read end
+                       every byte, sleeping for room; a chunk of at
+                       most PIPE_BUF waits for room for all of it
+                       and goes in whole (EAGAIN non-blocking if it
+                       does not fit), where until 2026-11-12 it put
+                       in what fitted; the file layer hands a pipe
+                       chunks of SYS_WRITE_MAX, so a write is atomic
+                       per such chunk where Linux keeps a write of up
+                       to PIPE_BUF whole (observable by concurrent
+                       writers alone); with no read end
                        open SIGPIPE to the caller's group and EPIPE
                        (the count so far when some bytes went);
                        fstat says a fifo, lseek ESPIPE

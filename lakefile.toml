@@ -42,6 +42,7 @@ defaultTargets = [
   "rw_gen",
   "mem_gen",
   "fd_gen",
+  "pipe_gen",
   "fscontext_gen",
   "vnode_gen",
   "ldisc_gen",
@@ -622,6 +623,7 @@ roots = [
   "files.path_gen",
   "files.path_run",
   "files.pipe",
+  "files.pipe_gen",
   "files.pipe_bytes",
   "files.pipe_life",
   "files.pipe_life_step",
@@ -672,6 +674,11 @@ root = "files.mem_gen"
 name = "fd_gen"
 srcDir = "."
 root = "files.fd_gen"
+
+[[lean_exe]]
+name = "pipe_gen"
+srcDir = "."
+root = "files.pipe_gen"
 
 [[lean_exe]]
 name = "fscontext_gen"

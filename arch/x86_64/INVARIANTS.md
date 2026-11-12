@@ -641,6 +641,41 @@ establishes is taken as an axiom by everything that runs after it.
     t->tio, t->ws and t->len out or t->ws in and touch no word of the
     model's. buf is the caller's copy of the ioctl's argument, of
     tty_ioctl_len(req) bytes (files/calls.c).
+  files/pipe_alloc.c, the trusted making and freeing of a pipe whose
+    operations are the emitted files/pipe.c (files/pipe.lean: read,
+    write, release, readPoll, writePoll). pipe_create is the model's
+    `allocBody`: a `struct pipe` from the slab, zeroed, its lock
+    ADAPTIVE_INIT, a frame for the ring (`p->ring` its direct-map
+    address, PIPE_SIZE bytes), head and len 0, one read end and one
+    write end, no pin, both sequence words 0; or nothing allocated
+    and ENOMEM. pipe_free(p) frees the frame and the record and is
+    the model's exchange of `plive` to 0; it is called only by the
+    emitted release, with no end open and no pin. The file_ops
+    tables call the emitted functions with `f->priv`, the pipe of
+    the open file the caller holds a reference to, a buffer of at
+    least n bytes (files/rw.c's chunk) and nb nonzero exactly when
+    O_NONBLOCK is in `f->flags`; the read end's table releases with
+    rdr 1, the write end's with 0.
+  files/pipe_prims.h, what the emitted files/pipe.c calls beside the
+    lock (adaptive_acquire, adaptive_release, through
+    concurrency/adaptive_spec.lean). pipe_wake(c, seq) takes the
+    sleep queue's lock for the channel, counts the sequence word up
+    by an atomic add, wakes every sleeper on the channel, releases,
+    and notifies the poll queue; to the model it is the fetchAdd
+    alone, one step, and it touches no other word of the pipe.
+    sleepq_wait(c, seq, sq, 0, 0) on a pipe's channel and its word
+    is the model's `waitBody`: it returns SLEEPQ_INTR, or returns
+    once the word, compared under the sleep queue's lock, may differ
+    from sq; that it returns only so, and that a wake wakes whoever
+    sleeps on the channel, is owed (PLAN.md, the pipe's row, g5).
+    pipe_sigpipe() sends SIGPIPE to the caller's group (proc/proc.c)
+    and touches no word of a pipe. The values the proofs read
+    (PIPE_SIZE and PIPE_BUF, 4096 each) are asserted there. A pipe
+    is a number in the model and its address in the C; the ring's
+    cell `p * PIPE_SIZE + i` is `p->ring[i]` and a caller's buffer's
+    cell `cpu * CHUNK + i` is `buf[i]`, each a byte. The emitted
+    accesses are plain but for the two sequence words, atomic: every
+    other word is the pipe lock's or the caller's.
   memory_management/slab_alloc/slab_prims.h, slab_table.c and the two
     casts of slab.h, the trusted parts of the slab whose protocol is
     the emitted slab_alloc/slab.c. In the model an object is its

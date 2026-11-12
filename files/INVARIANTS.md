@@ -629,7 +629,9 @@ Implementations:
     the pipe's shape); write to the console multiplexer; ioctl on
     the termios, the window size and the foreground group over the
     scratch area, tty_ioctl_len bytes.
-  pipe (pipe.c, two tables: the read end's and the write end's): a
+  pipe (pipe.c, emitted from pipe.lean; pipe_alloc.c, trusted, makes
+    and frees it and holds two tables, the read end's and the write
+    end's, that call the emitted operations): a
     ring of PIPE_SIZE bytes in a frame under the pipe's lock (class
     pipe), counts of open ends, and two wait channels on the sleep
     queue with a sequence word each, in the shape of proc's wait
@@ -638,7 +640,8 @@ Implementations:
     queue's lock), so no wake between a test and a sleep is lost;
     read returns what the ring holds, 0 with no write end open,
     EAGAIN non-blocking, else sleeps interruptibly; write takes all
-    n bytes, sleeping for room, EPIPE and SIGPIPE to the caller's
+    n bytes, sleeping for room, a write of at most PIPE_BUF waiting
+    for room for all of it and going in whole, EPIPE and SIGPIPE to the caller's
     group with no read end open; the last end's release frees the
     pipe, an earlier one wakes the other side. No lock of the layer
     is held across the sleep or the wake, so a closer that is not the
@@ -655,9 +658,13 @@ Implementations:
     (pipe_bytes.lean), and that no sleeper's wakeup is lost, with
     end of file and EPIPE exactly when no end of the other kind is
     open (pipe_wakeup.lean). These are of the program over the
-    lock's specification, sequentially consistent; the refinement to
-    the lock's code, the x86-TSO form and the emission are owed, and
-    the C is trusted until it is emitted from there.
+    lock's specification, sequentially consistent, and under x86-TSO
+    (pipe_tso.lean, below); the refinement to the lock's code is
+    owed (PLAN.md, the pipe's row, g4). pipe.c is emitted from the
+    program's five operations (pipe_gen.lean); what they call beside
+    the lock, the wait, the wake, the signal and the free, is
+    pipe_prims.h's and pipe_alloc.c's, trusted (arch/x86_64/
+    INVARIANTS.md).
     The x86-TSO form is model/DRF.lean's footprint form as
     files/fd_tso.lean applies it, unchanged (PLAN.md, the pipe's row,
     g3; read 2026-11-12, at pipe.lean's 366 instructions). By the

@@ -108,6 +108,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/consdev.o \
         files/calls.o \
         files/pipe.o \
+        files/pipe_alloc.o \
         files/rw.o \
         files/mem.o
 
@@ -159,8 +160,8 @@ syscall/dispatch.c syscall/ucopy.c: FORCE
 devices/tty/ldisc.c devices/tty/tty_io.c: FORCE
 	$(GEN) -C devices/tty ldisc.c tty_io.c check
 
-files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c: FORCE
-	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c check
+files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c: FORCE
+	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c pipe.c check
 
 proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c: FORCE
 	$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c check
