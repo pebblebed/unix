@@ -338,6 +338,12 @@ Map of the source tree:
       turnstile2_step.lean the step theorem, in progress: so far the
                          steps outside the chain section that write
                          no word of the structure
+      turnstile2_step2.lean more of it: the steps that cross a
+                         window's edge or need a fact about the
+                         lists, and Inv.enrolled (a thread whose
+                         `on` names a lock, seen from inside that
+                         lock's chain section, is on the level its
+                         `tpri` says)
       lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a

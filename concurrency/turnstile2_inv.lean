@@ -215,11 +215,16 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   qLtW   : (59 ≤ c.pc ∧ c.pc ≤ 80) → c.l "q" < NPRIO
   gapW   : (c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 68)) →
              g "head" (iQ c) = c.l "n" ∧ c.l "pv" = 0 ∧ c.l "q" < NPRIO
+  /-- The thread a wake has unlinked still names the lock, up to the
+  exchange that clears it. -/
+  onPop  : (c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 69)) → g "on" (c.l "t") = c.l "l"
   cLoaded71 : c.pc = 71 → g "cnt" (c.l "ts") = c.l "c"
   c72    : c.pc = 72 → g "cnt" (c.l "ts") + 1 = c.l "c"
   /-- The last sleeper is gone: the turnstile goes back empty. -/
   lastOne : (73 ≤ c.pc ∧ c.pc ≤ 76) → g "cnt" (c.l "ts") = 0 ∧
               ∀ j, j < NPRIO → W (c.l "ts" * NPRIO + j) = []
+  /-- The lock names no turnstile once the last sleeper's is taken back. -/
+  ltsGone : (74 ≤ c.pc ∧ c.pc ≤ 76) → g "lts" (c.l "l") = 0
   left   : (77 ≤ c.pc ∧ c.pc ≤ 90) → 1 ≤ g "cnt" (c.l "ts")
   /- the swap -/
   mLoaded : c.pc = 78 → g "ts" (c.l "t") = c.l "m"
@@ -228,6 +233,7 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
               ∃ j, j < NPRIO ∧ c.l "t" ∈ W (c.l "ts" * NPRIO + j)
   m86    : c.pc = 86 → g "ts" (c.l "t") = c.l "m" ∧ c.l "m" ≠ c.l "ts"
   p87    : c.pc = 87 → g "ts" (c.l "w") = c.l "m" ∧ g "ts" (c.l "t") = c.l "m"
+  more76 : c.pc = 76 → c.l "more" = 0
   more91 : c.pc = 91 → (c.l "more" = 0 ↔ g "lts" (c.l "l") = 0)
   /-- The thread a waker has unlinked is BLOCKED until the
   compare-and-swap. -/

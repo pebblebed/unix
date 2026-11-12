@@ -1000,6 +1000,18 @@ instruction that writes a word (block 17, 22, 23, 25, 27, 29, 31 to
 local steps that need a fact of the whole structure (the scans'
 advance 56 and 82, the loads 60, 85, 97, the window edges at the
 branches 20, 28, 65, 72, 78, 81, 96, 99, 108, 115 and the jump 76).
+Third window in (2026-11-12): concurrency/turnstile2_step2.lean, nine
+of those twenty-one (the branches at 65 and 108, both sides; 78 not
+taken; 96 taken; the jump 76; the load 97; 99 not taken), with a
+tactic that takes the facts a step needs (t_localw, t_branchw), and
+Inv.enrolled: from inside a lock's chain section and outside the
+CPU's own windows, a thread whose `on` names the lock is on the level
+its `tpri` says, of the lock's turnstile (on_under_chain, of one
+state). New clauses, each in the simulator: ltsGone (74 to 76),
+more76, onPop (the thread a wake unlinked names the lock until the
+exchange that clears it); the frame's emptyWin may end where the
+turnstile holds a sleeper. Left of the twenty-one: 56, 82, 60, 85,
+20 not taken, 28, 72, 81 not taken, 115.
 Also owed on this family, asked by the coordinating session for
 lend_inherit's argument (the owner's working assumption for "sleepers
 left behind at a release": the releaser lends the turnstile's best

@@ -46,7 +46,7 @@ then asked of less); a role a clause is asked of is the same; and the
 thread in transit is the same where it matters, for a lock that names
 a turnstile and a thread whose word names that turnstile. `g` is the
 store before. -/
-structure RolesEq (g : Store) (c c' : Cpu) : Prop where
+structure RolesEq (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rTailStale : ∀ i, tailStale c i → tailStale c' i
   rPrevStale : ∀ b, prevStale c b → prevStale c' b
   rPriStale  : ∀ τ, priStale c τ → priStale c' τ
@@ -54,7 +54,8 @@ structure RolesEq (g : Store) (c c' : Cpu) : Prop where
   rUnlinked  : ∀ τ, unlinked c τ → unlinked c' τ
   rCntLow    : ∀ l, cntLow c' l ↔ cntLow c l
   rCntHigh   : ∀ l, cntHigh c' l ↔ cntHigh c l
-  rEmptyWin  : ∀ l, emptyWin c l → emptyWin c' l
+  /-- The empty window may end where the lock has a sleeper. -/
+  rEmptyWin  : ∀ l, emptyWin c l → emptyWin c' l ∨ 0 < total W (g "lts" l)
   rTransit   : ∀ l τ, g "lts" l ≠ 0 → g "ts" τ = g "lts" l → (transit c' l τ ↔ transit c l τ)
   rSwapWin   : ∀ l, swapWin c' l ↔ swapWin c l
   rSobjWin   : ∀ u, sobjWin c u → sobjWin c' u
@@ -70,9 +71,9 @@ structure RolesEq (g : Store) (c c' : Cpu) : Prop where
   swap87    : ∀ τ τ', (c'.pc = 87 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
                 (c.pc = 87 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
 
-theorem RolesEq.rfl {g : Store} {c : Cpu} : RolesEq g c c :=
+theorem RolesEq.rfl {g : Store} {W : Nat → List Nat} {c : Cpu} : RolesEq g W c c :=
   ⟨fun _ => id, fun _ => id, fun _ => id, fun _ => id, fun _ => id,
-   fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ => id, fun _ _ _ _ => Iff.rfl, fun _ => Iff.rfl,
+   fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ => Or.inl, fun _ _ _ _ => Iff.rfl, fun _ => Iff.rfl,
    fun _ => id, Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl, fun _ => Eq.refl _, fun _ => Eq.refl _,
    fun _ => Eq.refl _, Iff.rfl, Iff.rfl, fun _ _ => Iff.rfl⟩
 
@@ -80,13 +81,13 @@ section congr
 
 variable {s s' : Sys n} {W : Nat → List Nat}
 
-theorem live_congr (hr : ∀ c, RolesEq s.g (s.cpu c) (s'.cpu c)) (τ : Nat) : live s' τ ↔ live s τ :=
+theorem live_congr (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c)) (τ : Nat) : live s' τ ↔ live s τ :=
   ⟨fun ⟨c, e, h⟩ => ⟨c, e, (hr c).live.1 h⟩, fun ⟨c, e, h⟩ => ⟨c, e, (hr c).live.2 h⟩⟩
 
 theorem member_congr (hg : GSame s.g s'.g) (l τ : Nat) : member s' W l τ ↔ member s W l τ := by
   unfold member; rw [hg.lts]
 
-theorem carrier_congr (hg : GSame s.g s'.g) (hr : ∀ c, RolesEq s.g (s.cpu c) (s'.cpu c)) (l τ : Nat)
+theorem carrier_congr (hg : GSame s.g s'.g) (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c)) (l τ : Nat)
     (hl : s.g "lts" l ≠ 0) : carrier s' W l τ ↔ carrier s W l τ := by
   unfold carrier
   rw [member_congr hg, hg.ts, hg.lts]
@@ -102,7 +103,7 @@ theorem Nxt_congr (hg : GSame s.g s'.g) (a b : Nat) : Nxt s'.g a b ↔ Nxt s.g a
 /-- Two states that agree on the words and in every CPU's roles
 satisfy `ListsOK` together. -/
 theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
-    (hr : ∀ c, RolesEq s.g (s.cpu c) (s'.cpu c)) : ListsOK s' W where
+    (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c)) : ListsOK s' W where
   chain i := by
     rw [hg.head]
     exact (h.chain i).congr_on (fun a _ b => by simp only [Nxt, hg.tnext])
@@ -169,7 +170,12 @@ theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
     rw [hg.lts, hg.cnt]; exact h.cntHighOK c l (((hr c).rCntHigh l).1 hc)
   actNE l hl hw := by
     rw [hg.lts] at hl ⊢
-    exact h.actNE l hl (fun c hc => hw c ((hr c).rEmptyWin l hc))
+    apply Classical.byContradiction
+    intro hn
+    exact hn (h.actNE l hl (fun c hc => by
+      rcases (hr c).rEmptyWin l hc with h1 | h1
+      · exact hw c h1
+      · exact hn h1))
   carry l hl hw := by
     rw [hg.lts] at hl
     obtain ⟨τ, h1, h2⟩ := h.carry l hl (fun c hc => hw c (((hr c).rSwapWin l).2 hc))
@@ -205,7 +211,7 @@ end congr
 /-- A step of CPU `k` alone that writes none of the words and changes
 none of its roles keeps `ListsOK`. -/
 theorem ListsOK.local {s : Sys n} {W : Nat → List Nat} (h : ListsOK s W) (k : Fin n) (c' : Cpu)
-    (g' : Store) (ctx' : Nat → Ctxt) (hg : GSame s.g g') (hr : RolesEq s.g (s.cpu k) c') :
+    (g' : Store) (ctx' : Nat → Ctxt) (hg : GSame s.g g') (hr : RolesEq s.g W (s.cpu k) c') :
     ListsOK ({ g := g', cpu := upd s.cpu k c', ctx := ctx' } : Sys n) W :=
   h.congr hg (fun c => by
     by_cases hck : c = k
@@ -230,7 +236,7 @@ theorem Inv.local {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (c' : Cpu) (g' : Store) (ctx' : Nat → Ctxt)
     (hg : GSame s.g g') (hcur : ∀ i, g' "current" i = s.g "current" i)
     (hlo : ∀ b, g' "lk_owner" b = s.g "lk_owner" b) (hln : ∀ b, g' "lk_next" b = s.g "lk_next" b)
-    (hid : c'.id = (s.cpu k).id) (hr : RolesEq s.g (s.cpu k) c')
+    (hid : c'.id = (s.cpu k).id) (hr : RolesEq s.g W (s.cpu k) c')
     (hlk : LockCpu (s.g "lk_owner" (c'.l "b")) (s.g "lk_next" (c'.l "b")) c')
     (hhold : holding c' → holding (s.cpu k) ∧ c'.l "tk" = (s.cpu k).l "tk" ∧
       c'.l "b" = (s.cpu k).l "b")
@@ -266,7 +272,7 @@ theorem Inv.local {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s
 
 /-! No `sorry` beneath the lemmas. -/
 
-/-- info: 'Concurrency.Turnstile2.Inv.local' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'Concurrency.Turnstile2.Inv.local' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Inv.local
 
 end Concurrency.Turnstile2
