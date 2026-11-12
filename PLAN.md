@@ -1737,7 +1737,7 @@ but first at the cover's clause (a turnstile lending to the blocker
 itself, no candidate), from which the lock-order failure follows:
 the option `noinv` (lend_walk2_inv's checks off) shows that, same
 seed, "chain 1 wanted under [1]". The header says so.
-w2, by imitation, a smaller model's (taken, 2026-11-12). The scan inlined in the block
+w2, by imitation, a smaller model's (done, 2026-11-12, 568501b). The scan inlined in the block
 path returns lend.lean's `best`. New file
 concurrency/lend_walk2_scan.lean importing lend_walk2_count: carry
 concurrency/lend_scan.lean's `scan_bounds` and `scan_covers` from
@@ -1750,7 +1750,16 @@ come from lend_walk2_count.lean's `Cnt` (every write to `lent` and
 `back` is a fetch-add: state and prove `words_step` for this
 program first, as lend_scan.lean does). Decided by: `lake build
 concurrency.lend_walk2_scan`, no sorry, axioms pinned, zero
-warnings.
+warnings. What landed (2026-11-12):
+`scan_bounds`, `scan_covers`, `scan_bounds_tso`, as lend_scan.lean
+states them, and `scan_self` (the scan's `t` is CPU k's thread
+k + 1). Two facts came otherwise than by imitation, neither an
+invention: `words_step` is proved by a check of the program's text
+(`prog_countsAdd`: every write to `back` or `lent` is a fetch-add),
+not a case per pc; and lend_walk2_cover's `tSelf` gives t = self only
+to pc 43, so a small invariant `TS` carries it over 44 to 56, again
+by a check of the text (`prog_tsOK`). The statements are not
+weakened.
 w3, a smaller model's with care. The level clause on executions,
 before any proof (HACKING: check on executions first). In
 lend_walk2_sim.py check AT EVERY STEP, not only at quiescence, for
