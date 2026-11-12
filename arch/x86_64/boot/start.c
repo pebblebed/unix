@@ -124,6 +124,26 @@ static void mem_selftest(void)
             panic("mem selftest: object %d overwritten", i);
         kfree(ob[i]);
     }
+    /* A frame's return: one frame's worth of 16-byte objects and one
+     * more span two frames; with all freed, the class keeps one and
+     * gives the other back (INVARIANTS.md, "Slab": "A frame goes
+     * back"). A deliberate bad free would stop the kernel by design,
+     * so none is made here. */
+    enum { M = FRAME_SIZE / 16 + 1 };
+    static void *sm[M];
+    for (int i = 0; i < M; i++) {
+        sm[i] = kmalloc(16);
+        if (!sm[i] || (uint64_t)sm[i] % 16 != 0)
+            panic("mem selftest: kmalloc(16) %d failed or misaligned", i);
+        for (int j = 0; j < i; j++)
+            if (sm[j] == sm[i])
+                panic("mem selftest: 16-byte object %d handed out twice", i);
+    }
+    uint64_t held = frame_nfree;
+    for (int i = 0; i < M; i++)
+        kfree(sm[i]);
+    if (frame_nfree != held + 1)
+        panic("mem selftest: count %lu after freeing two frames of objects, expected %lu", frame_nfree, held + 1);
     printk("mem: selftest ok, %lu frames free\n", frame_nfree);
 }
 

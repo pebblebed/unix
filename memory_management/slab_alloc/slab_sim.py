@@ -6,7 +6,12 @@
 # written and freed by their holders, any number at all freed (a
 # second free, an interior pointer, a foreign frame's address), and
 # other owners taking and returning frames, across CPUs, one CPU now
-# and then stalled.
+# and then stalled. One run in ten adds a crowd: eight CPUs allocating
+# 1024-byte objects (four to a frame), each holder parked with its
+# object for a while, so that several objects of one frame are out at
+# once with another frame of the class listed (each CPU of the
+# program holds one object at a time, and without the crowd that
+# state was never reached).
 #
 # The discipline (slab.lean): a CPU does not enter slab_free's
 # section with an object that is in another CPU's hand. The scheduler
@@ -35,7 +40,7 @@
 #
 # From the root: python3 memory_management/slab_alloc/slab_sim.py [runs] [steps]
 #
-# With --mutants, the same runs on each of four edits of the parsed
+# With --mutants, the same runs on each of five edits of the parsed
 # program, one at a time, and every one must fail (a check that never
 # fails is no evidence, HACKING.md): the walk of the free chain skipped
 # (its loop test made a jump past it, so x is the chain's head), the
@@ -44,8 +49,10 @@
 # made unconditional (the test that minuse is zero made a jump toward
 # the return, and the test that keeps a class's one frame made a jump
 # into the unlink: both tests that stand between a free and the
-# return). Each prints the check that caught it; the exit is
-# nonzero if a mutant survives. SLAB2_SRC, as boot_alloc_sim.py's
+# return), and the count test alone made the same jump (the frame
+# returned with objects still out; only the crowd reaches it). Each
+# prints the check that caught it; the exit is nonzero if a mutant
+# survives. SLAB2_SRC, as boot_alloc_sim.py's
 # BOOT_ALLOC_SRC, still names another copy of the program's text.
 import os, re, random, sys
 
@@ -157,6 +164,7 @@ PC_UNL_MID = find(lambda i: i == ('.store', R('mnext', 'pv'), V('nx')))
 PC_UNL_HEAD = find(lambda i: i == ('.store', R('pl', 'c'), V('nx')), 1)
 PC_KEEP = find(lambda i: i[0] == '.br' and i[1][0] == '.or' and i[1][1] == ('.ne', V('pv'), ('.sym', 'FRAME_NONE', 0)))
 PC_REFUSED = find(lambda i: i[0] == '.br' and i[1][0] == '.or' and i[1][1][0] == '.eq') + 1
+PC_NTEST = find(lambda i: i[0] == '.br' and i[1] == ('.eq', V('n'), ('.lit', 0)))
 PC_SCRIB = find(lambda i: i == ('.store', R('onext', 'o'), V('x')))
 SLABW = ('pl', 'onext', 'faux', 'mhead', 'minuse', 'mprev', 'mnext')
 
@@ -197,19 +205,23 @@ def stable(g, hands):
             lst.append(f); prev = f; f = g.get(('mnext', f), 0)
         assert set(lst) == {f for f in fs if g.get(('mhead', f), 0) != 0}, 'a frame with a free object off its list'
 
-def run(rng, ncpu, steps, evc_):
+def run(rng, ncpu, steps, evc_, crowd=False):
     g = {}
     cpus = [{'pc': 0, 'id': i, 'l': {}} for i in range(ncpu)]
     hands = [0] * ncpu          # the object in each CPU's hand
     last = [0] * ncpu           # the last object each CPU freed
     snap = [None] * ncpu; bad = [None] * ncpu; nsec = [0] * ncpu
     stall = -1; stall_left = 0
+    park = [0] * ncpu           # in a crowd, a holder parked with its object
     sizes = [1, 16, 17, 100, 600, 1024, 1025, 2048, 2048, 2048, 0, 2049]
+    if crowd: sizes = [600, 1024]
     def holder(): return g.get(('owner', 1), 0)
     for _ in range(steps):
         if stall_left == 0 and rng.random() < .002:
             stall = rng.randrange(ncpu); stall_left = rng.randrange(50, 400)
         k = rng.randrange(ncpu)
+        if park[k] > 0:
+            park[k] -= 1; continue
         if stall_left > 0:
             stall_left -= 1
             if k == stall: continue
@@ -260,6 +272,8 @@ def run(rng, ncpu, steps, evc_):
         if pc == PC_UNL_HEAD: evc_['unlinked at the head'] += 1
         if pc == PC_KEEP and l.get('pv', 0) == 0 and l.get('nx', 0) == 0: evc_['the one frame kept'] += 1
         if pc == PC_POP: evc_['allocated'] += 1
+        if pc == PC_NTEST and l.get('n', 0) != 0 and (g.get(('mprev', l['f']), 0) or g.get(('mnext', l['f']), 0)):
+            evc_['freed into a frame with objects out, another listed'] += 1
         if pc == PC_SCRIB: assert hands[k] == l['o'] != 0
         step(g, c, v)
         now_in = holder() == k + 1
@@ -269,7 +283,9 @@ def run(rng, ncpu, steps, evc_):
             nsec[k] += 1
             assert nsec[k] <= SLAB2_MAX, 'a section too long'
         if was_in and not now_in:
-            if pc == REL[1]: hands[k] = l.get('o', 0)          # slab_alloc's release
+            if pc == REL[1]:                                    # slab_alloc's release
+                hands[k] = l.get('o', 0)
+                if hands[k] and crowd: park[k] = rng.randrange(200, 3000)
             if pc == REL[2] and not bad[k] and l.get('hd', 0) == 1 and l.get('p', 0): hands[k] = 0
             if bad[k]:
                 # a holder may have written its own object's first word meanwhile
@@ -283,7 +299,7 @@ def run(rng, ncpu, steps, evc_):
 
 KEYS = ['allocated', 'freed', 'grow', 'no frame to be had', 'size refused', 'frame filled, off the list',
         'full frame freed into, onto the list', 'frame returned', 'the one frame kept',
-        'unlinked after another', 'unlinked at the head', 'bad: foreign', 'bad: interior', 'bad: double',
+        'unlinked after another', 'unlinked at the head', 'freed into a frame with objects out, another listed', 'bad: foreign', 'bad: interior', 'bad: double',
         'discipline held a free back']
 
 def simulate(runs, steps, quiet=False):
@@ -291,11 +307,12 @@ def simulate(runs, steps, quiet=False):
     evc_ = {k: 0 for k in KEYS}
     for r in range(runs):
         run(rng, 2 + r % 5, steps, evc_)
+        if r % 10 == 9: run(rng, 8, steps, evc_, crowd=True)
     for k in KEYS:
         if not quiet: print(f'{k}: {evc_[k]}')
         assert evc_[k] > 0, f'never happened: {k}'
 
-# The four mutants, each a list of tests replaced by jumps, found by
+# The five mutants, each a list of tests replaced by jumps, found by
 # their instructions as the places above are.
 def br_to_jmp(pred, to_next=False):
     pc = find(lambda i: i[0] == '.br' and pred(i[1]))
@@ -307,6 +324,7 @@ MUTANTS = {
     "the frame's return unconditional": [br_to_jmp(lambda k: k == ('.eq', V('n'), ('.lit', 0)), to_next=True),
                                          br_to_jmp(lambda k: k == ('.or', ('.ne', V('pv'), ('.sym', 'FRAME_NONE', 0)),
                                                                     ('.ne', V('nx'), ('.sym', 'FRAME_NONE', 0))), to_next=True)],
+    'the count test skipped': [br_to_jmp(lambda k: k == ('.eq', V('n'), ('.lit', 0)), to_next=True)],
 }
 
 def mutants(runs, steps):
