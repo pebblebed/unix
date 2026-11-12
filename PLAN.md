@@ -2010,7 +2010,7 @@ Landed: `step_0`, `step_1`, `step_2` by one frame, `Inv.prologue`.
 `ListsOK.congrT` is `congrS` with `ts` and liveness let go, the
 clauses that read them asked of the step; `ListsOK.prologue` is its
 instance. No clause added; the sim's 40 runs hold.
-T.3, the block's writes that change no list: 17 (`on`), 22 and 23
+T.3 (taken, 2026-11-12), the block's writes that change no list: 17 (`on`), 22 and 23
 (the donation: `lts`, `sobj`), 25 and 27 (the blocker's own links),
 33 (`tpri`), 35 (`cnt`), 37. Needs: for each word a frame "the store
 differs at one index, and no clause reads that index now" (the
