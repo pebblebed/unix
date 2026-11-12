@@ -2675,7 +2675,7 @@ lemma and none takes a hypothesis beyond its pc and, at a branch, its
 condition. The pcs with no lemma are 53, 65 and 102, which
 `CpuOK.dead` says no CPU reaches. T.7 calls 110, 117 and 119 with no
 hypothesis. The family builds with no sorry and no warning.
-T.7, the step theorem. Files: turnstile2_thm.lean. Statement:
+T.7, the step theorem (taken, 2026-11-12). Files: turnstile2_thm.lean. Statement:
 `inv_step` (every step keeps `Inv`: cases on the pc by model/
 Tactics.lean's `pc_cases`, a branch's sides by cases on its
 condition) and `inv_reach`. Imitate: concurrency/turnstile_step.lean.
