@@ -280,6 +280,19 @@ is free). The two programs composed, the queues' wait with the loop's
 switch and finish under it and the serve the lock's real release, is
 owed: `wake_blocked` under x86-TSO is of the queues' own program
 until then.
+
+The bounds under x86-TSO (whole2_live_tso.lean, on
+model/SwitchRun.lean). Along any run of the machine the lagging
+states are an SC run made of steps of the CPUs whose instructions and
+flushes they are, and in it the CPUs waited on take at most
+SCHED_MAX n, DRAIN_MAX n and (n + 1) * CORE steps while a CPU is in
+schedule, in its drain, holds a ticket (`schedule_bounded_tso`,
+`drain_bounded_tso`, `tenure_bounded_tso`). If in every Fq
+consecutive events every CPU executes an instruction and every buffer
+flushes, a CPU has returned from schedule, in the lagging state,
+within 2 * Fq * SCHED_MAX n events of its drain's exchange
+(`schedule_fair_tso`). Relies: Fq, that a store buffer drains within
+a bound, is not yet a line of arch/x86_64/INVARIANTS.md.
 What the thread lifetime theorem takes of a wake
 (threads/INVARIANTS.md, Relies) is stated in its shape
 (sleepq_wakers.lean, of the same invariant): the thread in hand at

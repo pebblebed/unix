@@ -529,6 +529,12 @@ Map of the source tree:
                          save; loop_tso_sim.py runs the machine
                          beside the lagging SC state and checks the
                          hypotheses on executions
+      whole2_live_tso.lean 7e's bounds on that machine
+                         (model/SwitchRun.lean): the lagging run is
+                         an SC run of the CPUs that moved, so the
+                         rankings bound it; and a machine that keeps
+                         executing and flushing leaves schedule
+                         within 2 * Fq * SCHED_MAX events
       whole2_live.lean   PLAN's 7e, its bounds: a pass through
                          schedule, the drain and a ticket's tenure
                          (53 steps to those behind it, CORE) each

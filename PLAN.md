@@ -511,7 +511,8 @@ loop's real program on it, `loop_tso` and whole_thm's theorems of the
 drained view, `resume_saved`, and the block across the switch as
 `pending_running` and `blocked_saved`; "Memory model" has the
 decision and the proof backlog what is owed: the sleep queue's wait
-composed with the loop under it, and 7e's bounds; model/Switch.lean
+composed with the loop under it (7e's bounds under x86-TSO are in,
+2026-11-12, scheduler/whole2_live_tso.lean); model/Switch.lean
 since says how the lagging state moves, `StepsBy`, at the cost of a
 rebuild of loop_tso; its port to the second run-queue family is in,
 2026-11-12, scheduler/loop_tso2.lean: every theorem of loop_tso.lean
@@ -3809,19 +3810,27 @@ CPU's own `current`; the static windows hold the destroy's pc 248,
 which no run reaches with a store pending, `run_dyn`; the switch's
 `cr3` is a ghost word stored plainly, so the machine of this trace
 changes space when that store drains, which allows more than the
-processor's serializing MOV does). Owed: 7e's bounds
-under x86-TSO (the section bound's trace form is in, item 7e's
-`tenure_bounded`, of SC steps). That is not a transfer of the state
-theorem: an instruction of the machine is an SC step made later, at
-its flush or its CPU's next drain, so a count of steps wants the
-simulation as a relation of traces; and one bound changes. The
-drain's wait for a PENDING link ends, under SC, at its pusher's link
-store (pc 62); on the machine it ends when that store leaves the
-pusher's buffer, at the pusher's next read-modify-write (the loop's
-next wake at pc 25 or its drain's exchange at 66, at most seven
-instructions on) unless a flush comes first, so the awaited CPU is
-the pusher for those instructions too and `drain_bounded`'s term for
-a pending link grows by them; lending
+processor's serializing MOV does). 7e's bounds
+under x86-TSO are in (2026-11-12, model/SwitchRun.lean and
+scheduler/whole2_live_tso.lean; board row B3). They are not a
+transfer of the state theorem: an instruction of the machine is an SC
+step made later, at its flush or its CPU's next drain. What carries a
+count is how the lagging state moves: along any run of the machine
+the lagging states are an SC run made of steps of the CPUs whose
+events they are (`lag_run`), so a ranking bounds it as it stands
+(`schedule_bounded_tso`, `drain_bounded_tso`, `tenure_bounded_tso`:
+SCHED_MAX, DRAIN_MAX and the tenure's bound, unchanged, of SC steps
+of the lagging run); and a machine in which every CPU executes and
+every buffer flushes in every Fq events reaches the goal, in the
+lagging state, within 2 * Fq * m events (`lag_fair_exit`,
+`schedule_fair_tso`). The drain's wait for a PENDING link, which
+under SC ends at its pusher's link store (pc 62), ends on the machine
+when that store leaves the pusher's buffer: in the lagging state the
+pusher stands at that store, awaited, until then, and its flush is
+its event; that is the 2, and no constant of 7e's changes. OWED and
+a question for the owner: Fq in the hardware's terms, that a store
+buffer drains within a bound, which is a line of
+arch/x86_64/INVARIANTS.md's kind and not yet one. Also: lending
 once a lock needs it (designed, not decided: "Lending", among the
 decisions); the adaptive lock's progress: its invariant
 is in (2026-11-11, concurrency/adaptive_live.lean, `wake_coming`:

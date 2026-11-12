@@ -302,6 +302,20 @@ theorem StepsBy.reach {prog : List Instr} {i : Fin n} {s0 s s' : Sys n} (h : Ste
   | refl s => exact hr
   | cons v _ ih => exact ih (Reach.next i v hr)
 
+/-- At least one SC step of CPU `i`, then more of its steps. -/
+def Moves (prog : List Instr) (i : Fin n) (s s' : Sys n) : Prop :=
+  ∃ v, StepsBy prog i (step prog s i v) s'
+
+theorem Moves.steps {prog : List Instr} {i : Fin n} {s s' : Sys n} (h : Moves prog i s s') :
+    StepsBy prog i s s' := by
+  obtain ⟨v, h⟩ := h; exact StepsBy.cons v h
+
+theorem StepsBy.snoc_moves {prog : List Instr} {i : Fin n} {s s' : Sys n} (h : StepsBy prog i s s')
+    (v : Nat) : Moves prog i s (step prog s' i v) := by
+  induction h with
+  | refl s => exact ⟨v, StepsBy.refl _⟩
+  | cons v' h _ => exact ⟨v', h.snoc v⟩
+
 /-! ## The hypotheses -/
 
 /-- The windows: every pc that makes an entry is in `W`, and `W` is
@@ -746,12 +760,13 @@ structure LagInv (prog : List Instr) (W : Nat → Prop) (F : SysF n) (s : Sys n)
 
 /-- A flush is the SC step of the oldest entry, and the advance after
 it. -/
-theorem LagInv.flush (hS : Stable prog W Stab CStab) {F : SysF n} {s : Sys n}
+theorem LagInv.flush_moves (hS : Stable prog W Stab CStab) {F : SysF n} {s : Sys n}
     (h : LagInv prog W F s) (i : Fin n) :
-    ∃ s', LagInv prog W (flushF F i) s' ∧ StepsBy prog i s s' := by
+    ∃ s', LagInv prog W (flushF F i) s' ∧ StepsBy prog i s s' ∧
+      (F.buf i ≠ [] → Moves prog i s s') := by
   rcases hb : F.buf i with _ | ⟨e, rest⟩
   · have : flushF F i = F := by simp [flushF, hb]
-    exact ⟨s, by rw [this]; exact h, StepsBy.refl s⟩
+    exact ⟨s, by rw [this]; exact h, StepsBy.refl s, fun hne => absurd rfl hne⟩
   · have hF : flushF F i = { F with g := (e.app (F.g, F.ctx)).1, ctx := (e.app (F.g, F.ctx)).2,
                                      buf := upd F.buf i rest } := by
       simp [flushF, hb]
@@ -762,7 +777,7 @@ theorem LagInv.flush (hS : Stable prog W Stab CStab) {F : SysF n} {s : Sys n}
       have hr1 : Reach prog (init n) (step prog s i 0) := Reach.next i 0 h.reach
       obtain ⟨s', hr', hg', hx', ho, hlag, hsb⟩ :=
         hrest.advance hWe (step prog s i 0) i hr1 rfl hg1 hx1
-      refine ⟨s', ⟨hr', ?_, ?_, fun j => ?_⟩, StepsBy.cons 0 hsb⟩
+      refine ⟨s', ⟨hr', ?_, ?_, fun j => ?_⟩, StepsBy.cons 0 hsb, fun _ => ⟨0, hsb⟩⟩
       · rw [hF, hg']
       · rw [hF, hx']
       · rw [hF]
@@ -777,6 +792,14 @@ theorem LagInv.flush (hS : Stable prog W Stab CStab) {F : SysF n} {s : Sys n}
           have := Run.other hS h.reach (Ne.symm hj) 0 (by rw [h.g, h.ctx]; exact hrj)
           rw [hg1, hx1] at this
           exact this
+
+/-- A flush is the SC step of the oldest entry, and the advance after
+it. -/
+theorem LagInv.flush (hS : Stable prog W Stab CStab) {F : SysF n} {s : Sys n}
+    (h : LagInv prog W F s) (i : Fin n) :
+    ∃ s', LagInv prog W (flushF F i) s' ∧ StepsBy prog i s s' := by
+  obtain ⟨s', h1, h2, -⟩ := h.flush_moves hS i
+  exact ⟨s', h1, h2⟩
 
 theorem stepF_none {F : SysF n} {i : Fin n} (v : Nat) (hins : prog[(F.cpu i).pc]? = none) :
     stepF prog F i v = F := by
@@ -802,11 +825,18 @@ theorem stepF_drain {F : SysF n} {i : Fin n} (v : Nat) {ins : Instr}
 /-- A step of the machine is matched: nothing, the same step, an
 extension of the stepping CPU's run, or its replay and then the
 step. -/
-theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : SysF n} {s : Sys n}
-    (h : LagInv prog W F s) (i : Fin n) (v : Nat) :
-    ∃ s', LagInv prog W (stepF prog F i v) s' ∧ StepsBy prog i s s' := by
+theorem LagInv.exec_moves (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : SysF n}
+    {s : Sys n} (h : LagInv prog W F s) (i : Fin n) (v : Nat) :
+    ∃ s', LagInv prog W (stepF prog F i v) s' ∧ StepsBy prog i s s' ∧
+      (Moves prog i s s' ∨ ((stepF prog F i v).buf i ≠ [] ∧ s' = s) ∨
+        (step prog s i v = s ∧ s' = s)) := by
   rcases hins : prog[(F.cpu i).pc]? with _ | ins
-  · exact ⟨s, by rw [stepF_none v hins]; exact h, StepsBy.refl s⟩
+  · refine ⟨s, by rw [stepF_none v hins]; exact h, StepsBy.refl s, ?_⟩
+    rcases h.cpu i with ⟨-, hc⟩ | ⟨hne, -, -, -⟩
+    · refine Or.inr (Or.inr ⟨?_, rfl⟩)
+      have : prog[(s.cpu i).pc]? = none := by rw [hc]; exact hins
+      unfold step; rw [this]
+    · exact Or.inr (Or.inl ⟨by rw [stepF_none v hins]; exact hne, rfl⟩)
   · have hrun := (h.cpu i).run
     -- where the SC CPU stands, an entry is made, once the machine's CPU makes one
     have hen : enters ins = true → ∃ ins0, prog[(s.cpu i).pc]? = some ins0 ∧ enters ins0 = true := by
@@ -835,7 +865,8 @@ theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : S
       rw [step_switch s1 i v hins1] at hres
       simp only [upd_same] at hres
       rw [hc1, hx1] at hres
-      refine ⟨s, ⟨h.reach, by rw [hF]; exact h.g, by rw [hF]; exact h.ctx, fun j => ?_⟩, StepsBy.refl s⟩
+      refine ⟨s, ⟨h.reach, by rw [hF]; exact h.g, by rw [hF]; exact h.ctx, fun j => ?_⟩, StepsBy.refl s,
+        Or.inr (Or.inl ⟨by rw [hF]; simp, rfl⟩)⟩
       rw [hF]
       by_cases hj : j = i
       · subst hj
@@ -851,7 +882,8 @@ theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : S
       have hWi := hWc (Or.inr rfl)
       have hWn : W ((F.cpu i).pc + 1) :=
         hw.closed _ _ hins hWi rfl (fun a b hh => nomatch hh) _ (by simp [Instr.nextPcs])
-      refine ⟨s, ⟨h.reach, by rw [hF]; exact h.g, by rw [hF]; exact h.ctx, fun j => ?_⟩, StepsBy.refl s⟩
+      refine ⟨s, ⟨h.reach, by rw [hF]; exact h.g, by rw [hF]; exact h.ctx, fun j => ?_⟩, StepsBy.refl s,
+        Or.inr (Or.inl ⟨by rw [hF]; simp, rfl⟩)⟩
       rw [hF]
       by_cases hj : j = i
       · subst hj
@@ -867,7 +899,8 @@ theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : S
       have hWi := hWc (Or.inr rfl)
       have hWn : W ((F.cpu i).pc + 1) :=
         hw.closed _ _ hins hWi rfl (fun a b hh => nomatch hh) _ (by simp [Instr.nextPcs])
-      refine ⟨s, ⟨h.reach, by rw [hF]; exact h.g, by rw [hF]; exact h.ctx, fun j => ?_⟩, StepsBy.refl s⟩
+      refine ⟨s, ⟨h.reach, by rw [hF]; exact h.g, by rw [hF]; exact h.ctx, fun j => ?_⟩, StepsBy.refl s,
+        Or.inr (Or.inl ⟨by rw [hF]; simp, rfl⟩)⟩
       rw [hF]
       by_cases hj : j = i
       · subst hj
@@ -882,7 +915,7 @@ theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : S
         have hins' : prog[(s.cpu i).pc]? = some ins := by rw [hc]; exact hins
         have hstep := step_local (prog := prog) s i v hins' hl
         refine ⟨step prog s i v, ⟨Reach.next i v h.reach, ?_, ?_, fun j => ?_⟩,
-          StepsBy.cons v (StepsBy.refl _)⟩
+          StepsBy.cons v (StepsBy.refl _), Or.inl ⟨v, StepsBy.refl _⟩⟩
         · rw [hF, hstep]; exact h.g
         · rw [hF, hstep]; exact h.ctx
         · rw [hF, hstep]
@@ -896,7 +929,8 @@ theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : S
         have hWn : W (execInstr (drain (F.g, F.ctx) (F.buf i)).1 (F.cpu i) v ins).2.pc :=
           hw.closed _ _ hins hWe (Instr.isLocal_drains hl) (Instr.isLocal_noCtx hl).1 _
             (exec_pc_mem _ _ _ _)
-        refine ⟨s, ⟨h.reach, by rw [hF]; exact h.g, by rw [hF]; exact h.ctx, fun j => ?_⟩, StepsBy.refl s⟩
+        refine ⟨s, ⟨h.reach, by rw [hF]; exact h.g, by rw [hF]; exact h.ctx, fun j => ?_⟩, StepsBy.refl s,
+          Or.inr (Or.inl ⟨by rw [hF]; exact hne, rfl⟩)⟩
         rw [hF]
         by_cases hj : j = i
         · subst hj
@@ -912,7 +946,8 @@ theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : S
       obtain ⟨s1, hr1, hg1, hx1, hc1, ho1, hrun1, hsb1⟩ := hrun.replay hS s i h.reach rfl h.g h.ctx
       have hins1 : prog[(s1.cpu i).pc]? = some ins := by rw [hc1]; exact hins
       have hstep := step_exec prog s1 i v hins1 hnc.1 hnc.2
-      refine ⟨step prog s1 i v, ⟨Reach.next i v hr1, ?_, ?_, fun j => ?_⟩, hsb1.snoc v⟩
+      refine ⟨step prog s1 i v, ⟨Reach.next i v hr1, ?_, ?_, fun j => ?_⟩, hsb1.snoc v,
+        Or.inl (hsb1.snoc_moves v)⟩
       · rw [hF, hstep, hg1, hc1]
       · rw [hF, hstep, hx1]
       · rw [hF]
@@ -936,6 +971,13 @@ theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : S
             rw [hstep, hx1]
           rw [hgF, hxF] at h2
           exact h2
+
+/-- An instruction moves the lagging state by SC steps of its CPU. -/
+theorem LagInv.exec (hw : Windows prog W) (hS : Stable prog W Stab CStab) {F : SysF n} {s : Sys n}
+    (h : LagInv prog W F s) (i : Fin n) (v : Nat) :
+    ∃ s', LagInv prog W (stepF prog F i v) s' ∧ StepsBy prog i s s' := by
+  obtain ⟨s', h1, h2, -⟩ := h.exec_moves hw hS i v
+  exact ⟨s', h1, h2⟩
 
 end sys
 
