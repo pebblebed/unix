@@ -616,6 +616,26 @@ program and for the proof to discharge: the scans load a level's
 head with no bound test, so `q < NPRIO` at each load is the
 invariant's; `on`, the lock a thread is enrolled on, is a ghost
 word.
+The walk's program is in too (2026-11-12, B1's session, a
+checkpoint): concurrency/lend_walk.lean, 187 instructions, no plain
+store, with lend_walk_sim.py; no invariant and no theorem yet. The
+walk keeps its caller's chain lock to the caller's sleep and holds
+at most one more, the hop's, released before the next is taken (so
+lend_inherit and the requeue under it are called under one chain at
+the first hop and two after). What the simulator settled, each a
+failure before it was fixed: a blocker writes its `on` word before
+it reads its own effective priority and a lender adds to the counts
+before it reads `on`, so one of the two sees the other; and
+lend_inherit can refuse, when the turnstile still lends to an owner
+that has cleared the owner word and not reached its lend_waive and
+another thread has taken the lock, so the walk waives and inherits
+again. Checked on executions and owed as theorems: at most NLOCKS
+hops; a chain is waited for only above every chain held, at most
+two held; and, when no chain lock is held, a sleeper's level is at
+most what its lock's turnstile lends the owner, an owner asleep is
+queued at least at what it is lent, and so the owner's effective
+priority read from the counts is at least the sleeper's level along
+the whole chain.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
