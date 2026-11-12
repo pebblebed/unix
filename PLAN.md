@@ -6399,8 +6399,8 @@ The tree's
 functions emitted (grain p5, 2026-11-12): proc/proc_tree_gen.lean
 prints six of them (`proc_tree_enter`, `proc_tree_thread_in`,
 `_join`, `_leave`, `_out`, `proc_tree_reap`) into proc/proc_tree.c,
-which proc.c calls. The exit's loop stays proc.c's own until its
-orphaned-group call is in the model (grain p6).
+which proc.c calls; the exit, its orphaned-group call a primitive,
+the seventh (grain p6).
 P2's row (the process invariants), Owed, in order (grains; each is
 one session's; p1, p2, p3 and p4 can run side by side; p5 follows
 p2; p6 follows p5; p7 and p8 are each alone and the larger model's):

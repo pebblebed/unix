@@ -4,7 +4,7 @@ import proc.proc_tree_sec
 /-!
 # proc/proc_tree_exit.lean
 
-The run of the leave's section, pcs 212 to 287: a thread comes off
+The run of the leave's section, pcs 212 to 288: a thread comes off
 its group's count and list (`proc_tree_thread_out`,
 `proc_tree_thread_leave`); if it was the last, `proc_tree_exit`.
 
@@ -84,6 +84,11 @@ theorem wp_jmp {b id t : Nat} {l : String → Nat} {g : Store} (hi : prog[b]? = 
     Wp prog (G V k) 1 (g, ⟨b, id, l⟩) (fun s' => s' = (g, ⟨t, id, l⟩)) :=
   Wp.one (s := (g, ⟨b, id, l⟩)) (ins := .jmp t) hi rfl (G.plain rfl _ _)
 
+theorem wp_prim {b id : Nat} {l : String → Nat} {g : Store} {p : String}
+    (hi : prog[b]? = some (.prim p)) :
+    Wp prog (G V k) 1 (g, ⟨b, id, l⟩) (fun s' => s' = (g, ⟨b + 1, id, l⟩)) :=
+  Wp.one (s := (g, ⟨b, id, l⟩)) (ins := .prim p) hi rfl (G.plain rfl _ _)
+
 theorem wp_br_true {b id t : Nat} {l : String → Nat} {g : Store} {c : Cond}
     (hi : prog[b]? = some (.br c t)) (hc : c.eval ⟨b, id, l⟩ = true) :
     Wp prog (G V k) 1 (g, ⟨b, id, l⟩) (fun s' => s' = (g, ⟨b + 1, id, l⟩)) := by
@@ -115,9 +120,9 @@ theorem wp_ev {g : Store} {l : String → Nat} {b r : Nat} {s : Stmt} {o : Out} 
 
 end
 
-/-! ## The exit's loop, pcs 235 to 264 -/
+/-! ## The exit's loop, pcs 235 to 265 -/
 
-theorem rm1_emb : Emb prog (compileAt Table.removeS 247 247) 247 := Emb.of_eq (by decide +kernel)
+theorem rm1_emb : Emb prog (compileAt Table.removeS 248 248) 248 := Emb.of_eq (by decide +kernel)
 
 /-- The locals the loop writes. -/
 def loopTemps : List String := ["c", "nx", "h", "cs", "z", "zn", "prev", "q", "_"]
@@ -126,7 +131,7 @@ theorem exit_loop {V V' : Fin n → View} {k : Fin n} (hV : ∀ j, j ≠ k → V
     ∀ (K2 : List Nat) (g : Store) (l : String → Nat) (T : List Nat),
       ExitOK g V' T p ip (l "c") K2 → l "ip" = ip → l "p" = p →
       ∃ m, m ≤ 1 + K2.length * (19 + 4 * Table.NPROC) ∧
-        Wp prog (G V k) m (g, ⟨235, k, l⟩) (fun s' => ∃ g' l' T', s' = (g', ⟨265, k, l'⟩) ∧
+        Wp prog (G V k) m (g, ⟨235, k, l⟩) (fun s' => ∃ g' l' T', s' = (g', ⟨266, k, l'⟩) ∧
         ExitOK g' V' T' p ip 0 [] ∧ ∀ x, x ∉ loopTemps → l' x = l x)
   | [], g, l, T, h, _, _ => by
     have hc0 : l "c" = 0 := h.rem.1.nil_inv
@@ -156,9 +161,11 @@ theorem exit_loop {V V' : Fin n → View} {k : Fin n} (hV : ∀ j, j ≠ k → V
       refine Wp.nextB (wp_store (w := "kids") (i := ip) (v := c) at_241 rfl rfl
         (by simp [Ref.eval, Ref.at, Expr.eval, upd_apply, hip])
         (by simp [Expr.eval, upd_apply, hlc])) ?_
-      refine Wp.nextB (wp_jmp at_242) ?_
-      refine Wp.nextB (wp_assign (v := g "sib" c) at_263 (by simp [Expr.eval, upd_apply])) ?_
-      refine Wp.nextB (wp_jmp at_264) ?_
+      -- 242: the child's process group told, if the exit orphans it
+      refine Wp.nextB (wp_prim at_242) ?_
+      refine Wp.nextB (wp_jmp at_243) ?_
+      refine Wp.nextB (wp_assign (v := g "sib" c) at_264 (by simp [Expr.eval, upd_apply])) ?_
+      refine Wp.nextB (wp_jmp at_265) ?_
       have h' := h.reparent hi0 hipp
       obtain ⟨m, hm, hw⟩ := exit_loop hV K2 _
         (upd (upd (upd l "nx" (g "sib" c)) "h" ((g.set "par" c ip) "kids" ip)) "c" (g "sib" c)) T
@@ -178,24 +185,24 @@ theorem exit_loop {V V' : Fin n → View} {k : Fin n} (hV : ∀ j, j ≠ k → V
           · exact absurd ⟨a, b⟩ hreg
       refine Wp.nextB (wp_br_false at_237 (by
         rcases hreg' with a | a <;> simp [Cond.eval, Expr.eval, upd_apply, hip, hp, a])) ?_
-      refine Wp.nextB (wp_store (w := "par") (i := c) (v := 0) at_243 rfl rfl
+      refine Wp.nextB (wp_store (w := "par") (i := c) (v := 0) at_244 rfl rfl
         (by simp [Ref.eval, Ref.at, Expr.eval, upd_apply, hlc]) rfl) ?_
-      refine Wp.nextB (wp_load (w := "st") (i := c) at_244 rfl rfl
+      refine Wp.nextB (wp_load (w := "st") (i := c) at_245 rfl rfl
         (by simp [Ref.eval, Ref.at, Expr.eval, upd_apply, hlc])) ?_
       have est : (g.set "par" c 0) "st" c = g "st" c := by simp
       rw [est]
       by_cases hz : g "st" c = 2
       · -- a zombie: off the table and freed
         obtain ⟨TA, TB, rfl, hsT, hTne, hT0, -, hused, h'⟩ := h.orphan_zombie hreg' hz
-        refine Wp.nextB (wp_br_true at_245 (by simp [Cond.eval, Expr.eval, upd_apply, hz])) ?_
-        refine Wp.nextB (wp_assign (v := c) at_246 (by simp [Expr.eval, upd_apply, hlc])) ?_
+        refine Wp.nextB (wp_br_true at_246 (by simp [Cond.eval, Expr.eval, upd_apply, hz])) ?_
+        refine Wp.nextB (wp_assign (v := c) at_247 (by simp [Expr.eval, upd_apply, hlc])) ?_
         have hTA : TA.length + 1 ≤ 4 := by
           have := table_len h.tab; simp only [List.length_append, List.length_cons, Table.NPROC] at this; omega
         obtain ⟨l2, n2, hrm, hn2, hfr2⟩ := Table.remove_ev k (g.set "par" c 0)
           (upd (upd (upd l "nx" (g "sib" c)) "cs" (g "st" c)) "z" c) TA (by simp [upd_apply]) hc0
           hsT hTne hT0
-        refine Wp.nextB (wp_ev (e := 261) hrm rfl rm1_emb (by decide +kernel) rfl) ?_
-        show ∃ m, _ ∧ Wp prog (G V k) m (tableOff (g.set "par" c 0) c TA, ⟨261, k, l2⟩) _
+        refine Wp.nextB (wp_ev (e := 262) hrm rfl rm1_emb (by decide +kernel) rfl) ?_
+        show ∃ m, _ ∧ Wp prog (G V k) m (tableOff (g.set "par" c 0) c TA, ⟨262, k, l2⟩) _
         have hl2c : l2 "c" = c := by
           rw [hfr2 "c" (by decide) (by decide) (by decide)]; simp [upd_apply, hlc]
         have hl2n : l2 "nx" = g "sib" c := by
@@ -205,12 +212,12 @@ theorem exit_loop {V V' : Fin n → View} {k : Fin n} (hV : ∀ j, j ≠ k → V
             fun j hj e => ?_⟩
           have hne : (V' j).hand ≠ 0 := by rw [hV j hj, e]; exact hc0
           exact h.hand.off j hne (by rw [hV j hj, e]; simp)
-        refine Wp.nextB (wp_xchg' (w := "used") (i := c) (v := 0) at_261 rfl
+        refine Wp.nextB (wp_xchg' (w := "used") (i := c) (v := 0) at_262 rfl
           (by simp [Ref.eval, Ref.at, Expr.eval, hl2c]) rfl
           (G.used rfl rfl (by simpa [Ref.eval, Ref.at, Expr.eval, hl2c] using hgu))) ?_
-        refine Wp.nextB (wp_jmp at_262) ?_
-        refine Wp.nextB (wp_assign (v := g "sib" c) at_263 (by simp [Expr.eval, upd_apply, hl2n])) ?_
-        refine Wp.nextB (wp_jmp at_264) ?_
+        refine Wp.nextB (wp_jmp at_263) ?_
+        refine Wp.nextB (wp_assign (v := g "sib" c) at_264 (by simp [Expr.eval, upd_apply, hl2n])) ?_
+        refine Wp.nextB (wp_jmp at_265) ?_
         obtain ⟨m, hm, hw⟩ := exit_loop hV K2 _
           (upd (upd l2 "_" ((tableOff (g.set "par" c 0) c TA) "used" c)) "c" (g "sib" c)) (TA ++ TB)
           (by simpa [upd_apply] using h')
@@ -228,9 +235,9 @@ theorem exit_loop {V V' : Fin n → View} {k : Fin n} (hV : ∀ j, j ≠ k → V
         obtain ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9⟩ := hx
         simp [upd_apply, x1, x9, hfr2 x x6 x7 x8, x2, x4, x5]
       · -- alive: an orphan
-        refine Wp.nextB (wp_br_false at_245 (by simp [Cond.eval, Expr.eval, upd_apply, hz])) ?_
-        refine Wp.nextB (wp_assign (v := g "sib" c) at_263 (by simp [Expr.eval, upd_apply])) ?_
-        refine Wp.nextB (wp_jmp at_264) ?_
+        refine Wp.nextB (wp_br_false at_246 (by simp [Cond.eval, Expr.eval, upd_apply, hz])) ?_
+        refine Wp.nextB (wp_assign (v := g "sib" c) at_264 (by simp [Expr.eval, upd_apply])) ?_
+        refine Wp.nextB (wp_jmp at_265) ?_
         have h' := h.orphan_live hreg' hz
         obtain ⟨m, hm, hw⟩ := exit_loop hV K2 _
           (upd (upd (upd l "nx" (g "sib" c)) "cs" (g "st" c)) "c" (g "sib" c)) T
@@ -242,7 +249,7 @@ theorem exit_loop {V V' : Fin n → View} {k : Fin n} (hV : ∀ j, j ≠ k → V
         simp only [loopTemps, List.mem_cons, List.not_mem_nil, or_false, not_or] at hx
         simp [upd_apply, hx.1, hx.2.1, hx.2.2.2.1]
 
-/-! ## The whole section, pcs 212 to 287 -/
+/-! ## The whole section, pcs 212 to 288 -/
 
 theorem Wp.det {prog : List Instr} {G : Store → Cpu → Instr → Prop} {Q : Store × Cpu → Prop} :
     ∀ {j : Nat} {s : Store × Cpu}, Wp prog G j s Q → ∃ s1, Q s1 ∧ Wp prog G j s (fun s' => s' = s1)
@@ -278,7 +285,7 @@ def exitTail : Stmt :=
       (.ite (.eq (.var "parent") Table.cNULL) (tableRemove "p") .skip))
 
 theorem head_emb : Emb prog (compileAt leaveHead 212 212) 212 := Emb.of_eq (by decide +kernel)
-theorem tail_emb : Emb prog (compileAt exitTail 265 265) 265 := Emb.of_eq (by decide +kernel)
+theorem tail_emb : Emb prog (compileAt exitTail 266 266) 266 := Emb.of_eq (by decide +kernel)
 
 /-- The locals the section writes. -/
 def leaveTemps : List String :=
@@ -308,8 +315,8 @@ theorem leave_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → N
     (hgk : (V k).gk = true) (hg : (V k).grp = l "p") (htd0 : (V k).tdead = 0)
     (hh0 : (V k).hand = 0) (htj : l "tj" = l "th") (hpar : l "parent" = l "p")
     (hpost : l "p" ≠ 0 → ∀ l' w, (∀ x, x ∉ leaveTemps → l' x = l x) →
-      CpuOK (afterRel ⟨287, k, l'⟩ w) ∧
-      view (afterRel ⟨287, k, l'⟩ w) =
+      CpuOK (afterRel ⟨288, k, l'⟩ w) ∧
+      view (afterRel ⟨288, k, l'⟩ w) =
         { V k with run := 0, tdead := l "th", grp := 0,
                    hand := if l' "parent" = 0 then l "p" else 0 }) :
     ∃ m, m ≤ BODY_MAX ∧ Wp prog (G V k) m (g, ⟨212, k, l⟩) (Post V k) := by
@@ -318,7 +325,7 @@ theorem leave_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → N
     hT.leave k hr h0 hgk hg htd0
   have hp0 : l "p" ≠ 0 := hT.tab.ch.mem_ne_zero hpT
   have hnb : ∀ c, (V c).boot = false := no_boot hB hT hpT
-  have hrel : relPc 287 := by unfold relPc; omega
+  have hrel : relPc 288 := by unfold relPc; omega
   -- the head: the count, then the list
   have e1 := threadOut_eval k g l
   have hs1 : Seg (Lnk (g.set "nthr" (l "p") (g "nthr" (l "p") - 1)) "gnext")
@@ -419,8 +426,8 @@ theorem leave_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → N
           (cpuOf k (upd l' "parent" (g' "par" (l "p")))) = true := by
         simp [Cond.eval, Expr.eval, Table.cNULL, cpuOf, upd_apply, hpp]
       have hall := Ev.seq e1 rfl (Ev.seq hev1 rfl (Ev.ite_true (e := .skip) hc2 hrm'))
-      refine Wp.nextB (wp_ev (e := 286) hall rfl tail_emb (by decide +kernel) (by decide)) ?_
-      refine ⟨1, by dsimp only; (try simp only [Bool.false_eq_true, ite_false, ite_true]); omega, Wp.mono ?_ (wp_jmp at_286)⟩
+      refine Wp.nextB (wp_ev (e := 287) hall rfl tail_emb (by decide +kernel) (by decide)) ?_
+      refine ⟨1, by dsimp only; (try simp only [Bool.false_eq_true, ite_false, ite_true]); omega, Wp.mono ?_ (wp_jmp at_287)⟩
       rintro s2 rfl
       have hl8 : ∀ x, x ∉ leaveTemps → l8 x = l x := fun x hx' => by
         simp only [leaveTemps, List.mem_cons, List.not_mem_nil, or_false, not_or] at hx'
@@ -432,10 +439,10 @@ theorem leave_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → N
         exact hl2 x x1 x2 x3 x4
       have hl8par : l8 "parent" = 0 := by
         rw [hfr8 "parent" (by decide) (by decide) (by decide)]; simp [upd_apply, hpp]
-      show Post V k (tableOff gx (l "p") TA, ⟨287, k, l8⟩)
+      show Post V k (tableOff gx (l "p") TA, ⟨288, k, l8⟩)
       refine ⟨hrel, rfl, by show l8 "l" = 1; rw [hl8 "l" (by decide)]; exact hl, fun w => ?_⟩
-      show CpuOK (afterRel ⟨287, k, l8⟩ w) ∧
-        Stable (tableOff gx (l "p") TA) (upd V k (view (afterRel ⟨287, k, l8⟩ w)))
+      show CpuOK (afterRel ⟨288, k, l8⟩ w) ∧
+        Stable (tableOff gx (l "p") TA) (upd V k (view (afterRel ⟨288, k, l8⟩ w)))
       obtain ⟨hok, hv⟩ := hpost hp0 l8 w hl8
       refine ⟨hok, ?_⟩
       have e0 : (if l8 "parent" = 0 then l "p" else 0) = l "p" := by simp [hl8par]
@@ -451,8 +458,8 @@ theorem leave_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → N
       have hsk : Ev k .skip gx (upd l' "parent" (g' "par" (l "p")))
           ⟨gx, upd l' "parent" (g' "par" (l "p")), false, 0⟩ := ⟨1, rfl⟩
       have hall := Ev.seq e1 rfl (Ev.seq hev1 rfl (Ev.ite_false (t := tableRemove "p") hc2 hsk))
-      refine Wp.nextB (wp_ev (e := 286) hall rfl tail_emb (by decide +kernel) (by decide)) ?_
-      refine ⟨1, by dsimp only; (try simp only [Bool.false_eq_true, ite_false, ite_true]); omega, Wp.mono ?_ (wp_jmp at_286)⟩
+      refine Wp.nextB (wp_ev (e := 287) hall rfl tail_emb (by decide +kernel) (by decide)) ?_
+      refine ⟨1, by dsimp only; (try simp only [Bool.false_eq_true, ite_false, ite_true]); omega, Wp.mono ?_ (wp_jmp at_287)⟩
       rintro s2 rfl
       have hl9 : ∀ x, x ∉ leaveTemps → upd l' "parent" (g' "par" (l "p")) x = l x := fun x hx' => by
         simp only [leaveTemps, List.mem_cons, List.not_mem_nil, or_false, not_or] at hx'
@@ -461,12 +468,12 @@ theorem leave_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → N
         rw [hfr' x (by simp [loopTemps, x6, x7, x8, x9, x10, x11, x12, x13, x14])]
         simp only [upd_apply, x5, x6, ite_false]
         exact hl2 x x1 x2 x3 x4
-      show Post V k (gx, ⟨287, k, upd l' "parent" (g' "par" (l "p"))⟩)
+      show Post V k (gx, ⟨288, k, upd l' "parent" (g' "par" (l "p"))⟩)
       refine ⟨hrel, rfl, by
         show upd l' "parent" (g' "par" (l "p")) "l" = 1
         rw [hl9 "l" (by decide)]; exact hl, fun w => ?_⟩
-      show CpuOK (afterRel ⟨287, k, upd l' "parent" (g' "par" (l "p"))⟩ w) ∧
-        Stable gx (upd V k (view (afterRel ⟨287, k, upd l' "parent" (g' "par" (l "p"))⟩ w)))
+      show CpuOK (afterRel ⟨288, k, upd l' "parent" (g' "par" (l "p"))⟩ w) ∧
+        Stable gx (upd V k (view (afterRel ⟨288, k, upd l' "parent" (g' "par" (l "p"))⟩ w)))
       obtain ⟨hok, hv⟩ := hpost hp0 _ w hl9
       refine ⟨hok, ?_⟩
       have e0 : (if upd l' "parent" (g' "par" (l "p")) "parent" = 0 then l "p" else 0) = 0 := by
@@ -483,9 +490,9 @@ theorem leave_run {V : Fin n → View} {k : Fin n} {g : Store} {l : String → N
       exact hl2 x hx'.1 hx'.2.1 hx'.2.2.1 hx'.2.2.2.1
     have hl2par : l2 "parent" ≠ 0 := by
       rw [hl2 "parent" (by decide) (by decide) (by decide) (by decide), hpar]; exact hp0
-    show Post V k (ga, ⟨287, k, l2⟩)
+    show Post V k (ga, ⟨288, k, l2⟩)
     refine ⟨hrel, rfl, by show l2 "l" = 1; rw [hl2' "l" (by decide)]; exact hl, fun w => ?_⟩
-    show CpuOK (afterRel ⟨287, k, l2⟩ w) ∧ Stable ga (upd V k (view (afterRel ⟨287, k, l2⟩ w)))
+    show CpuOK (afterRel ⟨288, k, l2⟩ w) ∧ Stable ga (upd V k (view (afterRel ⟨288, k, l2⟩ w)))
     obtain ⟨hok, hv⟩ := hpost hp0 l2 w hl2'
     refine ⟨hok, ?_⟩
     have e0 : (if l2 "parent" = 0 then l "p" else 0) = 0 := by simp [hl2par]

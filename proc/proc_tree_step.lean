@@ -37,12 +37,12 @@ variable {n : Nat}
 /-- Inside a section: its body or its release. -/
 def secPc (pc : Nat) : Prop :=
   (32 ≤ pc ∧ pc ≤ 53) ∨ (65 ≤ pc ∧ pc ≤ 70) ∨ (111 ≤ pc ∧ pc ≤ 132) ∨ (144 ≤ pc ∧ pc ≤ 149) ∨
-  (174 ≤ pc ∧ pc ≤ 179) ∨ (190 ≤ pc ∧ pc ≤ 195) ∨ (212 ≤ pc ∧ pc ≤ 287) ∨ (308 ≤ pc ∧ pc ≤ 348) ∨
-  (364 ≤ pc ∧ pc ≤ 374)
+  (174 ≤ pc ∧ pc ≤ 179) ∨ (190 ≤ pc ∧ pc ≤ 195) ∨ (212 ≤ pc ∧ pc ≤ 288) ∨ (309 ≤ pc ∧ pc ≤ 349) ∨
+  (365 ≤ pc ∧ pc ≤ 375)
 
 /-- At a release. -/
 def relPc (pc : Nat) : Prop :=
-  pc = 53 ∨ pc = 70 ∨ pc = 132 ∨ pc = 149 ∨ pc = 179 ∨ pc = 195 ∨ pc = 287 ∨ pc = 348 ∨ pc = 374
+  pc = 53 ∨ pc = 70 ∨ pc = 132 ∨ pc = 149 ∨ pc = 179 ∨ pc = 195 ∨ pc = 288 ∨ pc = 349 ∨ pc = 375
 
 instance : DecidablePred secPc := fun pc => by unfold secPc; infer_instance
 instance : DecidablePred relPc := fun pc => by unfold relPc; infer_instance
@@ -55,22 +55,22 @@ compare-and-swap that took the lock and the jump into the body. -/
 def holds (c : Cpu) : Prop :=
   secPc c.pc ∨
   (c.pc = 29 ∨ c.pc = 62 ∨ c.pc = 108 ∨ c.pc = 141 ∨ c.pc = 171 ∨ c.pc = 187 ∨ c.pc = 209 ∨
-    c.pc = 305 ∨ c.pc = 361) ∨
+    c.pc = 306 ∨ c.pc = 362) ∨
   ((c.pc = 28 ∨ c.pc = 61 ∨ c.pc = 107 ∨ c.pc = 140 ∨ c.pc = 170 ∨ c.pc = 186 ∨ c.pc = 208 ∨
-    c.pc = 304 ∨ c.pc = 360) ∧ c.l "old" = 0)
+    c.pc = 305 ∨ c.pc = 361) ∧ c.l "old" = 0)
 
 def lOn (pc : Nat) : Prop :=
   (24 ≤ pc ∧ pc ≤ 31) ∨ (57 ≤ pc ∧ pc ≤ 64) ∨ (103 ≤ pc ∧ pc ≤ 110) ∨ (136 ≤ pc ∧ pc ≤ 143) ∨
-  (166 ≤ pc ∧ pc ≤ 173) ∨ (182 ≤ pc ∧ pc ≤ 189) ∨ (204 ≤ pc ∧ pc ≤ 211) ∨ (300 ≤ pc ∧ pc ≤ 307) ∨
-  (356 ≤ pc ∧ pc ≤ 363)
+  (166 ≤ pc ∧ pc ≤ 173) ∨ (182 ≤ pc ∧ pc ≤ 189) ∨ (204 ≤ pc ∧ pc ≤ 211) ∨ (301 ≤ pc ∧ pc ≤ 308) ∨
+  (357 ≤ pc ∧ pc ≤ 364)
 
 def meOn (pc : Nat) : Prop :=
-  pc = 25 ∨ pc = 58 ∨ pc = 104 ∨ pc = 137 ∨ pc = 167 ∨ pc = 183 ∨ pc = 205 ∨ pc = 301 ∨ pc = 357
+  pc = 25 ∨ pc = 58 ∨ pc = 104 ∨ pc = 137 ∨ pc = 167 ∨ pc = 183 ∨ pc = 205 ∨ pc = 302 ∨ pc = 358
 
 def selfOn (pc : Nat) : Prop :=
   (26 ≤ pc ∧ pc ≤ 31) ∨ (59 ≤ pc ∧ pc ≤ 64) ∨ (105 ≤ pc ∧ pc ≤ 110) ∨ (138 ≤ pc ∧ pc ≤ 143) ∨
-  (168 ≤ pc ∧ pc ≤ 173) ∨ (184 ≤ pc ∧ pc ≤ 189) ∨ (206 ≤ pc ∧ pc ≤ 211) ∨ (302 ≤ pc ∧ pc ≤ 307) ∨
-  (358 ≤ pc ∧ pc ≤ 363)
+  (168 ≤ pc ∧ pc ≤ 173) ∨ (184 ≤ pc ∧ pc ≤ 189) ∨ (206 ≤ pc ∧ pc ≤ 211) ∨ (303 ≤ pc ∧ pc ≤ 308) ∨
+  (359 ≤ pc ∧ pc ≤ 364)
 
 /-- One CPU's part in the lock. -/
 def LockCpu (g : Store) (c : Cpu) : Prop :=
@@ -140,16 +140,16 @@ def view (c : Cpu) : View :=
             then c.l "p" else 0,
     hand := if (c.pc = 18 ∧ c.l "old" = 0) ∨ (20 ≤ c.pc ∧ c.pc ≤ 53) ∨ (c.pc = 97 ∧ c.l "old" = 0) ∨
                (99 ≤ c.pc ∧ c.pc ≤ 132) then c.l "np"
-            else if 288 ≤ c.pc ∧ c.pc ≤ 291 then (if c.l "parent" = 0 then c.l "p" else 0)
-            else if c.pc = 349 ∨ c.pc = 350 then c.l "z" else 0,
+            else if 289 ≤ c.pc ∧ c.pc ≤ 292 then (if c.l "parent" = 0 then c.l "p" else 0)
+            else if c.pc = 350 ∨ c.pc = 351 then c.l "z" else 0,
     thand := if (c.pc = 11 ∧ c.l "old" = 0) ∨ (13 ≤ c.pc ∧ c.pc ≤ 70) ∨ c.pc = 73 ∨
                 (c.pc = 90 ∧ c.l "old" = 0) ∨ (92 ≤ c.pc ∧ c.pc ≤ 149) ∨ c.pc = 152 ∨
                 (c.pc = 160 ∧ c.l "old" = 0) ∨ (162 ≤ c.pc ∧ c.pc ≤ 195) then c.l "nth"
-             else if c.pc = 289 then c.l "th" else 0,
-    tdead := if c.pc = 288 then c.l "th" else 0,
+             else if c.pc = 290 then c.l "th" else 0,
+    tdead := if c.pc = 289 then c.l "th" else 0,
     run := if (c.pc = 80 ∧ c.l "old" = 1) ∨ c.pc = 81 ∨ c.pc = 82 then c.l "a"
-           else if 288 ≤ c.pc ∧ c.pc ≤ 294 then 0 else c.l "th",
-    grp := if 288 ≤ c.pc ∧ c.pc ≤ 294 then 0 else c.l "grp",
+           else if 289 ≤ c.pc ∧ c.pc ≤ 295 then 0 else c.l "th",
+    grp := if 289 ≤ c.pc ∧ c.pc ≤ 295 then 0 else c.l "grp",
     gk := !decide ((c.pc = 80 ∧ c.l "old" = 1) ∨ c.pc = 81),
     boot := decide (c.id = 0 ∧ (c.l "bt" = 0 ∨ (6 ≤ c.pc ∧ c.pc ≤ 53))) }
 
@@ -185,16 +185,16 @@ def CpuOK (c : Cpu) : Prop :=
   ((56 ≤ c.pc ∧ c.pc ≤ 64 ∨ 135 ≤ c.pc ∧ c.pc ≤ 143 ∨ 181 ≤ c.pc ∧ c.pc ≤ 189) →
     c.l "tj" = c.l "nth") ∧
   (c.pc = 79 → c.l "a" ≠ 0) ∧
-  (((85 ≤ c.pc ∧ c.pc ≤ 294 ∨ 296 ≤ c.pc ∧ c.pc ≤ 374) ∧ ¬ secPc c.pc) → c.l "th" ≠ 0) ∧
+  (((85 ≤ c.pc ∧ c.pc ≤ 295 ∨ 297 ≤ c.pc ∧ c.pc ≤ 375) ∧ ¬ secPc c.pc) → c.l "th" ≠ 0) ∧
   ((87 ≤ c.pc ∧ c.pc ≤ 110) → c.l "parent" = c.l "grp") ∧
   ((165 ≤ c.pc ∧ c.pc ≤ 173 ∨ 180 ≤ c.pc ∧ c.pc ≤ 189 ∨ 201 ≤ c.pc ∧ c.pc ≤ 211 ∨
-    298 ≤ c.pc ∧ c.pc ≤ 307) → c.l "p" = c.l "grp") ∧
+    299 ≤ c.pc ∧ c.pc ≤ 308) → c.l "p" = c.l "grp") ∧
   ((202 ≤ c.pc ∧ c.pc ≤ 211) → c.l "parent" = c.l "grp") ∧
   ((203 ≤ c.pc ∧ c.pc ≤ 211) → c.l "tj" = c.l "th") ∧
-  ((288 ≤ c.pc ∧ c.pc ≤ 291) → c.l "parent" = 0 → c.l "p" ≠ 0) ∧
-  (c.pc = 291 → c.l "parent" = 0) ∧
-  (c.pc = 294 → c.l "grp" = 0) ∧
-  (c.pc = 350 → c.l "z" ≠ 0) ∧
+  ((289 ≤ c.pc ∧ c.pc ≤ 292) → c.l "parent" = 0 → c.l "p" ≠ 0) ∧
+  (c.pc = 292 → c.l "parent" = 0) ∧
+  (c.pc = 295 → c.l "grp" = 0) ∧
+  (c.pc = 351 → c.l "z" ≠ 0) ∧
   ((c.pc = 9 ∨ c.pc = 88 ∨ c.pc = 158) → c.l "nth" < NTHR) ∧
   ((10 ≤ c.pc ∧ c.pc ≤ 31 ∨ 54 ≤ c.pc ∧ c.pc ≤ 64 ∨ c.pc = 73 ∨ 89 ≤ c.pc ∧ c.pc ≤ 110 ∨
     133 ≤ c.pc ∧ c.pc ≤ 143 ∨ c.pc = 152 ∨ 159 ≤ c.pc ∧ c.pc ≤ 173 ∨ 180 ≤ c.pc ∧ c.pc ≤ 189) →
@@ -286,7 +286,7 @@ theorem execInstr_id (g : Store) (c : Cpu) (v : Nat) (ins : Instr) :
 /-- No instruction of a section's body leaves the sections, and every
 release is the lock's exchange. -/
 def textCheck : Bool :=
-  (List.range 376).all fun pc =>
+  (List.range 377).all fun pc =>
     if relPc pc then
       prog[pc]? == some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0))
     else if secPc pc then
@@ -295,19 +295,19 @@ def textCheck : Bool :=
       | none => false
     else true
 
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 100001 in
 theorem textCheck_ok : textCheck = true := by decide +kernel
 
 theorem rel_text {pc : Nat} (h : relPc pc) :
     prog[pc]? = some (.xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0)) := by
-  have hlt : pc < 376 := by unfold relPc at h; omega
+  have hlt : pc < 377 := by unfold relPc at h; omega
   have h1 := List.all_eq_true.1 textCheck_ok pc (List.mem_range.2 hlt)
   simp only [h, ite_true] at h1
   exact eq_of_beq h1
 
 theorem body_next {pc : Nat} {ins : Instr} (hs : secPc pc) (hr : ¬ relPc pc)
     (hi : prog[pc]? = some ins) : ∀ t, t ∈ nextPcs ins pc → secPc t := by
-  have hlt : pc < 376 := by unfold secPc at hs; omega
+  have hlt : pc < 377 := by unfold secPc at hs; omega
   have h1 := List.all_eq_true.1 textCheck_ok pc (List.mem_range.2 hlt)
   simp only [hr, hs, ite_false, ite_true, hi] at h1
   intro t ht

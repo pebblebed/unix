@@ -738,10 +738,9 @@ establishes is taken as an axiom by everything that runs after it.
     NULL and THREAD_NONE the model's 0. init_proc (defined in proc.c)
     is NULL at boot, as the model's memory is; with a group's state,
     nthreads, threads, parent, children and sibling and a thread's
-    group_next it is written by the emitted code and by proc.c's exit
-    (its reparenting loop, the model's exitS, not yet emitted: PLAN.md,
-    P2's row, p6), as plain assignments. What the proofs take from
-    proc.c unproved: every call of the six functions is made with
+    group_next it is written by the emitted code alone, as plain
+    assignments. What the proofs take from
+    proc.c unproved: every call of the seven functions is made with
     proc_lock held, and every other read of those words likewise; the
     group handed to proc_tree_enter is fresh from kmalloc and zeroed,
     on no list, and its parent is the caller's live group, or NULL for
@@ -751,7 +750,14 @@ establishes is taken as an axiom by everything that runs after it.
     listed by its creator with proc_tree_thread_join in the
     section that makes it runnable, and counted out and unlisted by
     itself, once, in its exit; the group reaped by proc_tree_reap is a
-    zombie child of the caller that the same section's scan found.
+    zombie child of the caller that the same section's scan found;
+    proc_tree_exit is called by the last thread out of its group, in
+    the section that counted it out, once. The exit's two calls out of
+    the model, defined in proc.c: proc_tree_orphaned (proc.c's
+    kill_orphaned_locked for a child just given to init) writes none
+    of the tree's words, in the model a primitive that writes nothing;
+    proc_tree_free frees a record the exit took off the table, in the
+    model the allocator's exchange of `used`.
     The two bad paths (proc_tree_bad_child, proc_tree_bad_thread) do
     not return; in the model they are primitives that write nothing.
     The thread count is 64-bit in the C and a natural number in the

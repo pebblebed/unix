@@ -200,7 +200,9 @@ if OLD_ORDER: PROG = old_order(PROG)
 CAS = [i for i, ins in enumerate(PROG) if ins[0] == '.cas' and is_ref(ins[2], 'owner')]
 RELEASE = [min(j for j, ins in enumerate(PROG) if j > c and ins[0] == '.xchg' and is_ref(ins[2], 'owner')) for c in CAS]
 BODIES = [(c + 5, r - 1) for c, r in zip(CAS, RELEASE)]
-DEAD = [j for i, ins in enumerate(PROG) if ins[0] == '.prim' for j in (i, i + 1)]
+# The bad paths (a prim named _bad_) and the jump after each; the
+# exit's orphaned-group check is a prim that returns.
+DEAD = [j for i, ins in enumerate(PROG) if ins[0] == '.prim' and '_bad_' in ins[1] for j in (i, i + 1)]
 
 def body(pc): return any(a <= pc <= b for a, b in BODIES)
 def holds(c):
@@ -302,27 +304,27 @@ def view(c):
     owes = l('p') if r(54, 70) or r(133, 149) or r(180, 195) else 0
     if (pc == 18 and l('old') == 0) or r(20, 53) or (pc == 97 and l('old') == 0) or r(99, 132):
         hand = l('np')
-    elif r(288, 291):
+    elif r(289, 292):
         hand = l('p') if l('parent') == 0 else 0
-    elif pc in (349, 350):
+    elif pc in (350, 351):
         hand = l('z')
     else:
         hand = 0
     if (pc == 11 and l('old') == 0) or r(13, 70) or pc == 73 or (pc == 90 and l('old') == 0) or \
             r(92, 149) or pc == 152 or (pc == 160 and l('old') == 0) or r(162, 195):
         thand = l('nth')
-    elif pc == 289:
+    elif pc == 290:
         thand = l('th')
     else:
         thand = 0
-    tdead = l('th') if pc == 288 else 0
+    tdead = l('th') if pc == 289 else 0
     if (pc == 80 and l('old') == 1) or pc in (81, 82):
         run_ = l('a')
-    elif r(288, 294):
+    elif r(289, 295):
         run_ = 0
     else:
         run_ = l('th')
-    grp = 0 if r(288, 294) else l('grp')
+    grp = 0 if r(289, 295) else l('grp')
     gk = not ((pc == 80 and l('old') == 1) or pc == 81)
     boot = c['id'] == 0 and (l('bt') == 0 or r(6, 53))
     return {'owes': owes, 'hand': hand, 'thand': thand, 'tdead': tdead, 'run': run_, 'grp': grp,

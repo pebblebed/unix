@@ -24,9 +24,11 @@ def ctx : Ctx where
   prim := fun p =>
     if p = "proc_tree_bad_child" then "proc_tree_bad_child(p, z)"
     else if p = "proc_tree_bad_thread" then "proc_tree_bad_thread(p, tj)"
+    else if p = "proc_tree_orphaned" then "proc_tree_orphaned(c, p)"
     else s!"{p}()"
   localType := fun x =>
-    if x = "p" ∨ x = "parent" ∨ x = "z" ∨ x = "q" ∨ x = "prev" ∨ x = "zn" ∨ x = "h" then "struct proc *"
+    if x = "p" ∨ x = "parent" ∨ x = "z" ∨ x = "q" ∨ x = "prev" ∨ x = "zn" ∨ x = "h" ∨ x = "ip" ∨
+        x = "c" ∨ x = "nx" then "struct proc *"
     else if x = "tj" ∨ x = "tf" ∨ x = "tn" ∨ x = "tprev" ∨ x = "tq" then "struct thread *"
     else "uint64_t"
   wordType := fun x =>
@@ -55,6 +57,9 @@ def leaveFn : Fn :=
 def threadOutFn : Fn :=
   { name := "proc_tree_thread_out", params := "struct proc *p", paramNames := ["p"],
     body := threadOutS, retType := "uint64_t", retVal := some (.var "nt") }
+def exitFn : Fn :=
+  { name := "proc_tree_exit", params := "struct proc *p", paramNames := ["p"], body := exitS,
+    retType := "struct proc *", retVal := some (.var "parent") }
 def reapFn : Fn :=
   { name := "proc_tree_reap", params := "struct proc *p, struct proc *z", paramNames := ["p", "z"],
     body := reapS }
@@ -71,10 +76,9 @@ def header : String :=
  * proc_tree_tso for x86-TSO), and the printer that produced this
  * text. Every function here is called with proc_lock held: the proofs
  * take the lock around each, and that the callers in proc/proc.c do
- * is trusted. The exit's reparenting loop is in the model
- * (proc_tree_exit) and proved there; proc.c's is still its own, the
- * orphaned-group check being inside it. The storage's names and the
- * bad paths are proc/proc_tree_prims.h's.
+ * is trusted. The storage's names, the bad paths and the two calls
+ * the exit makes out of the model (the orphaned-group check and the
+ * free) are proc/proc_tree_prims.h's.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -88,4 +92,4 @@ end Proc.Tree
 def main : IO Unit :=
   IO.print (Model.emit Proc.Tree.ctx Proc.Tree.header
     [Proc.Tree.enterFn, Proc.Tree.threadInFn, Proc.Tree.joinFn, Proc.Tree.leaveFn,
-     Proc.Tree.threadOutFn, Proc.Tree.reapFn])
+     Proc.Tree.threadOutFn, Proc.Tree.exitFn, Proc.Tree.reapFn])

@@ -5,8 +5,8 @@ is a particular pattern of sharing among threads, address spaces, and
 the other resources listed below; it is not a kernel object of its own.
 fork, vfork and pthread_create are all clone with particular flags, and
 nothing in the kernel treats them as distinct beyond their flags.
-The trusted C left in this directory is 2685 lines (proc.c, sys.c,
-signal.c and exec.c, 2026-11-12).
+The trusted C left in this directory is 2639 lines (proc.c, sys.c,
+signal.c and exec.c, 2026-11-12, after P2's p6).
 
 
 Definitions
@@ -150,10 +150,13 @@ that has them of every reachable state under sequential consistency
 and, by proc/proc_tree_tso.lean, of the drained view of every
 x86-TSO-reachable one; assumed: the callers holding proc_lock around each
 function, the kernel starting init once before any thread exists, and
-a thread leaving only its own group. No C is emitted from the tree's
-model yet, so the rest of proc.c is as trusted as it was: the proof
-is of the model's bodies, which proc.c's are written to match and no
-check compares. The emitted
+a thread leaving only its own group. The model's seven functions are
+emitted (proc/proc_tree_gen.lean -> proc_tree.c: proc_tree_enter,
+_thread_in, _thread_join, _thread_leave, _thread_out, _exit and
+_reap), and proc.c writes none of the tree's words itself; what the
+emitted exit calls out of the model (the orphaned-group check and the
+free of an orphaned zombie, proc/proc_tree_prims.h) is proc.c's and
+trusted. The emitted
 functions are called with proc_lock held, which proc.c's callers do
 and no proof checks.
 

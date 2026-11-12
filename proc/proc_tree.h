@@ -13,8 +13,7 @@
  * Every function here is called with proc_lock held (proc/proc.h);
  * the tree's words (a group's state, nthreads, threads, parent,
  * children and sibling, a thread's group_next, and init_proc) are
- * written here and in proc.c's exit, and read elsewhere only under
- * the same lock. */
+ * written here alone, and read elsewhere only under the same lock. */
 #pragma once
 #include <stdint.h>
 
@@ -41,6 +40,15 @@ void proc_tree_thread_leave(struct proc *p, struct thread *tj);
 
 /* One thread fewer in p, the caller's group: the threads left. */
 uint64_t proc_tree_thread_out(struct proc *p);
+
+/* p, whose last thread has just been counted out, is a zombie. Its
+ * children go to init (each through proc_tree_orphaned, p being the
+ * link its group may lose), or, when init is gone or is p, lose
+ * their parent, the zombies among them leaving the table and freed
+ * (proc_tree_free); init_proc is cleared if p is init; a p with no
+ * parent leaves the table, for the caller to free after the release.
+ * The parent. */
+struct proc *proc_tree_exit(struct proc *p);
 
 /* z, a zombie child of p that the same section's scan found, comes
  * off p's children and off the table; the caller frees it. */

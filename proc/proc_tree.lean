@@ -35,7 +35,9 @@ under proc_lock and nowhere else.
                                  last.
     proc_tree_thread_leave(p, tj) thread tj comes off p's list.
     proc_tree_exit(p)            the last thread is out: p is a
-                                 zombie; its children go to init, or,
+                                 zombie; its children go to init
+                                 (each told if the exit orphans its
+                                 process group), or,
                                  init gone, lose their parent, the
                                  zombies among them leaving the table
                                  and freed; init's word is cleared if
@@ -51,7 +53,12 @@ that is all the proofs know of the callers' locking. The bad paths,
 an unlink of a group that is not among its parent's children or of a
 thread that is not on its group's list, are primitives that do not
 return in the C (proc/proc_tree_prims.h) and no-ops in the model, and
-write nothing, as the table's is.
+write nothing, as the table's is. So is the exit's orphaned-group
+check of a child given to init (`proc_tree_orphaned`, proc.c's
+kill_orphaned_locked: it signals the child's process group and
+writes none of the tree's words), and the exit's free of an orphaned
+zombie is the allocator's exchange (`proc_tree_free`, proc.c's
+proc_free).
 
 The test program. A CPU is a thread (`th`) of a group (`grp`), or no
 thread. CPU 0, once, as the kernel does: a record from the allocator
@@ -210,7 +217,8 @@ def exitS : Stmt := seqs
             [ .store (parOf (.var "c")) (.var "ip"),
               .load "h" (kidsOf (.var "ip")),
               .store (sibOf (.var "c")) (.var "h"),
-              .store (kidsOf (.var "ip")) (.var "c") ])
+              .store (kidsOf (.var "ip")) (.var "c"),
+              .prim "proc_tree_orphaned" ])
           (seqs
             [ .store (parOf (.var "c")) cNULL,
               .load "cs" (stOf (.var "c")),
@@ -389,7 +397,7 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 376,   -- 2
+      .br .tt 377,   -- 2
       .choose "op" (.lit 5),   -- 3
       .br (.eq (.var "th") (.sym "THREAD_NONE" 0)) 85,   -- 4
       .br (.and (.eq .cpu (.lit 0)) (.eq (.var "bt") (.lit 0))) 77,   -- 5
@@ -471,7 +479,7 @@ theorem prog_eq : prog =
       .load "grp" (Ref.at "tgrp" (.var "a")),   -- 81
       .assign "th" (.var "a"),   -- 82
       .jmp 84,   -- 83
-      .jmp 375,   -- 84
+      .jmp 376,   -- 84
       .br (.eq (.var "op") (.lit 0)) 156,   -- 85
       .assign "parent" (.var "grp"),   -- 86
       .choose "nth" (.lit 4),   -- 87
@@ -542,7 +550,7 @@ theorem prog_eq : prog =
       .xchg "_" (Ref.at "tused" (.var "nth")) (.lit 0),   -- 152
       .assign "nth" (.sym "THREAD_NONE" 0),   -- 153
       .jmp 155,   -- 154
-      .jmp 375,   -- 155
+      .jmp 376,   -- 155
       .br (.eq (.var "op") (.lit 1)) 199,   -- 156
       .choose "nth" (.lit 4),   -- 157
       .assign "nth" (.add (.var "nth") (.lit 1)),   -- 158
@@ -585,8 +593,8 @@ theorem prog_eq : prog =
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 195
       .assign "nth" (.sym "THREAD_NONE" 0),   -- 196
       .jmp 198,   -- 197
-      .jmp 375,   -- 198
-      .br (.eq (.var "op") (.lit 2)) 296,   -- 199
+      .jmp 376,   -- 198
+      .br (.eq (.var "op") (.lit 2)) 297,   -- 199
       .assign "p" (.var "grp"),   -- 200
       .assign "parent" (.var "grp"),   -- 201
       .assign "tj" (.var "th"),   -- 202
@@ -617,152 +625,153 @@ theorem prog_eq : prog =
       .jmp 229,   -- 227
       .store (Ref.at "gnext" (.var "tprev")) (.var "tn"),   -- 228
       .store (Ref.at "gnext" (.var "tj")) (.sym "THREAD_NONE" 0),   -- 229
-      .br (.eq (.var "nt") (.lit 0)) 287,   -- 230
+      .br (.eq (.var "nt") (.lit 0)) 288,   -- 230
       .store (Ref.at "st" (.var "p")) (.sym "PROC_ZOMBIE" 2),   -- 231
       .load "ip" (Ref.scalar "initp"),   -- 232
       .load "c" (Ref.at "kids" (.var "p")),   -- 233
       .store (Ref.at "kids" (.var "p")) (.sym "NULL" 0),   -- 234
-      .br (.ne (.var "c") (.sym "NULL" 0)) 265,   -- 235
+      .br (.ne (.var "c") (.sym "NULL" 0)) 266,   -- 235
       .load "nx" (Ref.at "sib" (.var "c")),   -- 236
-      .br (.and (.ne (.var "ip") (.sym "NULL" 0)) (.ne (.var "ip") (.var "p"))) 243,   -- 237
+      .br (.and (.ne (.var "ip") (.sym "NULL" 0)) (.ne (.var "ip") (.var "p"))) 244,   -- 237
       .store (Ref.at "par" (.var "c")) (.var "ip"),   -- 238
       .load "h" (Ref.at "kids" (.var "ip")),   -- 239
       .store (Ref.at "sib" (.var "c")) (.var "h"),   -- 240
       .store (Ref.at "kids" (.var "ip")) (.var "c"),   -- 241
-      .jmp 263,   -- 242
-      .store (Ref.at "par" (.var "c")) (.sym "NULL" 0),   -- 243
-      .load "cs" (Ref.at "st" (.var "c")),   -- 244
-      .br (.eq (.var "cs") (.sym "PROC_ZOMBIE" 2)) 263,   -- 245
-      .assign "z" (.var "c"),   -- 246
-      .load "zn" (Ref.at "nall" (.var "z")),   -- 247
-      .assign "prev" (.sym "NULL" 0),   -- 248
-      .load "q" (Ref.scalar "all"),   -- 249
-      .br (.and (.ne (.var "q") (.sym "NULL" 0)) (.ne (.var "q") (.var "z"))) 254,   -- 250
-      .assign "prev" (.var "q"),   -- 251
-      .load "q" (Ref.at "nall" (.var "q")),   -- 252
-      .jmp 250,   -- 253
-      .br (.eq (.var "q") (.sym "NULL" 0)) 257,   -- 254
-      .prim "proc_table_bad_remove",   -- 255
-      .jmp 261,   -- 256
-      .br (.eq (.var "prev") (.sym "NULL" 0)) 260,   -- 257
-      .store (Ref.scalar "all") (.var "zn"),   -- 258
-      .jmp 261,   -- 259
-      .store (Ref.at "nall" (.var "prev")) (.var "zn"),   -- 260
-      .xchg "_" (Ref.at "used" (.var "c")) (.lit 0),   -- 261
-      .jmp 263,   -- 262
-      .assign "c" (.var "nx"),   -- 263
-      .jmp 235,   -- 264
-      .load "parent" (Ref.at "par" (.var "p")),   -- 265
-      .br (.eq (.var "ip") (.var "p")) 269,   -- 266
-      .store (Ref.scalar "initp") (.sym "NULL" 0),   -- 267
-      .jmp 269,   -- 268
-      .br (.eq (.var "parent") (.sym "NULL" 0)) 286,   -- 269
-      .assign "z" (.var "p"),   -- 270
-      .load "zn" (Ref.at "nall" (.var "z")),   -- 271
-      .assign "prev" (.sym "NULL" 0),   -- 272
-      .load "q" (Ref.scalar "all"),   -- 273
-      .br (.and (.ne (.var "q") (.sym "NULL" 0)) (.ne (.var "q") (.var "z"))) 278,   -- 274
-      .assign "prev" (.var "q"),   -- 275
-      .load "q" (Ref.at "nall" (.var "q")),   -- 276
-      .jmp 274,   -- 277
-      .br (.eq (.var "q") (.sym "NULL" 0)) 281,   -- 278
-      .prim "proc_table_bad_remove",   -- 279
-      .jmp 285,   -- 280
-      .br (.eq (.var "prev") (.sym "NULL" 0)) 284,   -- 281
-      .store (Ref.scalar "all") (.var "zn"),   -- 282
-      .jmp 285,   -- 283
-      .store (Ref.at "nall" (.var "prev")) (.var "zn"),   -- 284
-      .jmp 286,   -- 285
+      .prim "proc_tree_orphaned",   -- 242
+      .jmp 264,   -- 243
+      .store (Ref.at "par" (.var "c")) (.sym "NULL" 0),   -- 244
+      .load "cs" (Ref.at "st" (.var "c")),   -- 245
+      .br (.eq (.var "cs") (.sym "PROC_ZOMBIE" 2)) 264,   -- 246
+      .assign "z" (.var "c"),   -- 247
+      .load "zn" (Ref.at "nall" (.var "z")),   -- 248
+      .assign "prev" (.sym "NULL" 0),   -- 249
+      .load "q" (Ref.scalar "all"),   -- 250
+      .br (.and (.ne (.var "q") (.sym "NULL" 0)) (.ne (.var "q") (.var "z"))) 255,   -- 251
+      .assign "prev" (.var "q"),   -- 252
+      .load "q" (Ref.at "nall" (.var "q")),   -- 253
+      .jmp 251,   -- 254
+      .br (.eq (.var "q") (.sym "NULL" 0)) 258,   -- 255
+      .prim "proc_table_bad_remove",   -- 256
+      .jmp 262,   -- 257
+      .br (.eq (.var "prev") (.sym "NULL" 0)) 261,   -- 258
+      .store (Ref.scalar "all") (.var "zn"),   -- 259
+      .jmp 262,   -- 260
+      .store (Ref.at "nall" (.var "prev")) (.var "zn"),   -- 261
+      .xchg "_" (Ref.at "used" (.var "c")) (.lit 0),   -- 262
+      .jmp 264,   -- 263
+      .assign "c" (.var "nx"),   -- 264
+      .jmp 235,   -- 265
+      .load "parent" (Ref.at "par" (.var "p")),   -- 266
+      .br (.eq (.var "ip") (.var "p")) 270,   -- 267
+      .store (Ref.scalar "initp") (.sym "NULL" 0),   -- 268
+      .jmp 270,   -- 269
+      .br (.eq (.var "parent") (.sym "NULL" 0)) 287,   -- 270
+      .assign "z" (.var "p"),   -- 271
+      .load "zn" (Ref.at "nall" (.var "z")),   -- 272
+      .assign "prev" (.sym "NULL" 0),   -- 273
+      .load "q" (Ref.scalar "all"),   -- 274
+      .br (.and (.ne (.var "q") (.sym "NULL" 0)) (.ne (.var "q") (.var "z"))) 279,   -- 275
+      .assign "prev" (.var "q"),   -- 276
+      .load "q" (Ref.at "nall" (.var "q")),   -- 277
+      .jmp 275,   -- 278
+      .br (.eq (.var "q") (.sym "NULL" 0)) 282,   -- 279
+      .prim "proc_table_bad_remove",   -- 280
+      .jmp 286,   -- 281
+      .br (.eq (.var "prev") (.sym "NULL" 0)) 285,   -- 282
+      .store (Ref.scalar "all") (.var "zn"),   -- 283
+      .jmp 286,   -- 284
+      .store (Ref.at "nall" (.var "prev")) (.var "zn"),   -- 285
       .jmp 287,   -- 286
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 287
-      .xchg "_" (Ref.at "trun" (.var "th")) (.lit 0),   -- 288
-      .xchg "_" (Ref.at "tused" (.var "th")) (.lit 0),   -- 289
-      .br (.eq (.var "parent") (.sym "NULL" 0)) 293,   -- 290
-      .xchg "_" (Ref.at "used" (.var "p")) (.lit 0),   -- 291
-      .jmp 293,   -- 292
-      .assign "grp" (.sym "NULL" 0),   -- 293
-      .assign "th" (.sym "THREAD_NONE" 0),   -- 294
-      .jmp 375,   -- 295
-      .br (.eq (.var "op") (.lit 3)) 354,   -- 296
-      .assign "p" (.var "grp"),   -- 297
-      .choose "w" (.lit 5),   -- 298
-      .assign "l" (.sym "&proc_lock" 1),   -- 299
-      .assign "me" .cpu,   -- 300
-      .load "self" (Ref.at "current" (.var "me")),   -- 301
-      .br .tt 308,   -- 302
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 303
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 307,   -- 304
-      .jmp 308,   -- 305
-      .jmp 307,   -- 306
-      .jmp 302,   -- 307
-      .assign "z" (.sym "NULL" 0),   -- 308
-      .load "c" (Ref.at "kids" (.var "p")),   -- 309
-      .br (.ne (.var "c") (.sym "NULL" 0)) 318,   -- 310
-      .load "cs" (Ref.at "st" (.var "c")),   -- 311
-      .br (.and (.eq (.var "cs") (.sym "PROC_ZOMBIE" 2)) (.or (.eq (.var "w") (.sym "NULL" 0)) (.eq (.var "c") (.var "w")))) 316,   -- 312
-      .assign "z" (.var "c"),   -- 313
-      .assign "c" (.sym "NULL" 0),   -- 314
-      .jmp 317,   -- 315
-      .load "c" (Ref.at "sib" (.var "c")),   -- 316
-      .jmp 310,   -- 317
-      .br (.ne (.var "z") (.sym "NULL" 0)) 348,   -- 318
-      .load "zn" (Ref.at "sib" (.var "z")),   -- 319
-      .assign "prev" (.sym "NULL" 0),   -- 320
-      .load "q" (Ref.at "kids" (.var "p")),   -- 321
-      .br (.and (.ne (.var "q") (.sym "NULL" 0)) (.ne (.var "q") (.var "z"))) 326,   -- 322
-      .assign "prev" (.var "q"),   -- 323
-      .load "q" (Ref.at "sib" (.var "q")),   -- 324
-      .jmp 322,   -- 325
-      .br (.eq (.var "q") (.sym "NULL" 0)) 329,   -- 326
-      .prim "proc_tree_bad_child",   -- 327
-      .jmp 333,   -- 328
-      .br (.eq (.var "prev") (.sym "NULL" 0)) 332,   -- 329
-      .store (Ref.at "kids" (.var "p")) (.var "zn"),   -- 330
-      .jmp 333,   -- 331
-      .store (Ref.at "sib" (.var "prev")) (.var "zn"),   -- 332
-      .load "zn" (Ref.at "nall" (.var "z")),   -- 333
-      .assign "prev" (.sym "NULL" 0),   -- 334
-      .load "q" (Ref.scalar "all"),   -- 335
-      .br (.and (.ne (.var "q") (.sym "NULL" 0)) (.ne (.var "q") (.var "z"))) 340,   -- 336
-      .assign "prev" (.var "q"),   -- 337
-      .load "q" (Ref.at "nall" (.var "q")),   -- 338
-      .jmp 336,   -- 339
-      .br (.eq (.var "q") (.sym "NULL" 0)) 343,   -- 340
-      .prim "proc_table_bad_remove",   -- 341
-      .jmp 347,   -- 342
-      .br (.eq (.var "prev") (.sym "NULL" 0)) 346,   -- 343
-      .store (Ref.scalar "all") (.var "zn"),   -- 344
-      .jmp 347,   -- 345
-      .store (Ref.at "nall" (.var "prev")) (.var "zn"),   -- 346
-      .jmp 348,   -- 347
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 348
-      .br (.ne (.var "z") (.sym "NULL" 0)) 353,   -- 349
-      .xchg "_" (Ref.at "used" (.var "z")) (.lit 0),   -- 350
-      .assign "z" (.sym "NULL" 0),   -- 351
-      .jmp 353,   -- 352
-      .jmp 375,   -- 353
-      .choose "want" (.add (.var "wb") (.lit 2)),   -- 354
-      .assign "l" (.sym "&proc_lock" 1),   -- 355
-      .assign "me" .cpu,   -- 356
-      .load "self" (Ref.at "current" (.var "me")),   -- 357
-      .br .tt 364,   -- 358
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 359
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 363,   -- 360
-      .jmp 364,   -- 361
-      .jmp 363,   -- 362
-      .jmp 358,   -- 363
-      .load "wb" (Ref.scalar "npid"),   -- 364
-      .load "q" (Ref.scalar "all"),   -- 365
-      .br (.ne (.var "q") (.sym "NULL" 0)) 373,   -- 366
-      .load "qp" (Ref.at "pid" (.var "q")),   -- 367
-      .br (.eq (.var "qp") (.var "want")) 371,   -- 368
-      .jmp 373,   -- 369
-      .jmp 371,   -- 370
-      .load "q" (Ref.at "nall" (.var "q")),   -- 371
-      .jmp 366,   -- 372
-      .label "found",   -- 373
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 374
-      .jmp 2   -- 375
+      .jmp 288,   -- 287
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 288
+      .xchg "_" (Ref.at "trun" (.var "th")) (.lit 0),   -- 289
+      .xchg "_" (Ref.at "tused" (.var "th")) (.lit 0),   -- 290
+      .br (.eq (.var "parent") (.sym "NULL" 0)) 294,   -- 291
+      .xchg "_" (Ref.at "used" (.var "p")) (.lit 0),   -- 292
+      .jmp 294,   -- 293
+      .assign "grp" (.sym "NULL" 0),   -- 294
+      .assign "th" (.sym "THREAD_NONE" 0),   -- 295
+      .jmp 376,   -- 296
+      .br (.eq (.var "op") (.lit 3)) 355,   -- 297
+      .assign "p" (.var "grp"),   -- 298
+      .choose "w" (.lit 5),   -- 299
+      .assign "l" (.sym "&proc_lock" 1),   -- 300
+      .assign "me" .cpu,   -- 301
+      .load "self" (Ref.at "current" (.var "me")),   -- 302
+      .br .tt 309,   -- 303
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 304
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 308,   -- 305
+      .jmp 309,   -- 306
+      .jmp 308,   -- 307
+      .jmp 303,   -- 308
+      .assign "z" (.sym "NULL" 0),   -- 309
+      .load "c" (Ref.at "kids" (.var "p")),   -- 310
+      .br (.ne (.var "c") (.sym "NULL" 0)) 319,   -- 311
+      .load "cs" (Ref.at "st" (.var "c")),   -- 312
+      .br (.and (.eq (.var "cs") (.sym "PROC_ZOMBIE" 2)) (.or (.eq (.var "w") (.sym "NULL" 0)) (.eq (.var "c") (.var "w")))) 317,   -- 313
+      .assign "z" (.var "c"),   -- 314
+      .assign "c" (.sym "NULL" 0),   -- 315
+      .jmp 318,   -- 316
+      .load "c" (Ref.at "sib" (.var "c")),   -- 317
+      .jmp 311,   -- 318
+      .br (.ne (.var "z") (.sym "NULL" 0)) 349,   -- 319
+      .load "zn" (Ref.at "sib" (.var "z")),   -- 320
+      .assign "prev" (.sym "NULL" 0),   -- 321
+      .load "q" (Ref.at "kids" (.var "p")),   -- 322
+      .br (.and (.ne (.var "q") (.sym "NULL" 0)) (.ne (.var "q") (.var "z"))) 327,   -- 323
+      .assign "prev" (.var "q"),   -- 324
+      .load "q" (Ref.at "sib" (.var "q")),   -- 325
+      .jmp 323,   -- 326
+      .br (.eq (.var "q") (.sym "NULL" 0)) 330,   -- 327
+      .prim "proc_tree_bad_child",   -- 328
+      .jmp 334,   -- 329
+      .br (.eq (.var "prev") (.sym "NULL" 0)) 333,   -- 330
+      .store (Ref.at "kids" (.var "p")) (.var "zn"),   -- 331
+      .jmp 334,   -- 332
+      .store (Ref.at "sib" (.var "prev")) (.var "zn"),   -- 333
+      .load "zn" (Ref.at "nall" (.var "z")),   -- 334
+      .assign "prev" (.sym "NULL" 0),   -- 335
+      .load "q" (Ref.scalar "all"),   -- 336
+      .br (.and (.ne (.var "q") (.sym "NULL" 0)) (.ne (.var "q") (.var "z"))) 341,   -- 337
+      .assign "prev" (.var "q"),   -- 338
+      .load "q" (Ref.at "nall" (.var "q")),   -- 339
+      .jmp 337,   -- 340
+      .br (.eq (.var "q") (.sym "NULL" 0)) 344,   -- 341
+      .prim "proc_table_bad_remove",   -- 342
+      .jmp 348,   -- 343
+      .br (.eq (.var "prev") (.sym "NULL" 0)) 347,   -- 344
+      .store (Ref.scalar "all") (.var "zn"),   -- 345
+      .jmp 348,   -- 346
+      .store (Ref.at "nall" (.var "prev")) (.var "zn"),   -- 347
+      .jmp 349,   -- 348
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 349
+      .br (.ne (.var "z") (.sym "NULL" 0)) 354,   -- 350
+      .xchg "_" (Ref.at "used" (.var "z")) (.lit 0),   -- 351
+      .assign "z" (.sym "NULL" 0),   -- 352
+      .jmp 354,   -- 353
+      .jmp 376,   -- 354
+      .choose "want" (.add (.var "wb") (.lit 2)),   -- 355
+      .assign "l" (.sym "&proc_lock" 1),   -- 356
+      .assign "me" .cpu,   -- 357
+      .load "self" (Ref.at "current" (.var "me")),   -- 358
+      .br .tt 365,   -- 359
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 360
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 364,   -- 361
+      .jmp 365,   -- 362
+      .jmp 364,   -- 363
+      .jmp 359,   -- 364
+      .load "wb" (Ref.scalar "npid"),   -- 365
+      .load "q" (Ref.scalar "all"),   -- 366
+      .br (.ne (.var "q") (.sym "NULL" 0)) 374,   -- 367
+      .load "qp" (Ref.at "pid" (.var "q")),   -- 368
+      .br (.eq (.var "qp") (.var "want")) 372,   -- 369
+      .jmp 374,   -- 370
+      .jmp 372,   -- 371
+      .load "q" (Ref.at "nall" (.var "q")),   -- 372
+      .jmp 367,   -- 373
+      .label "found",   -- 374
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 375
+      .jmp 2   -- 376
     ] := by
   decide +kernel
 

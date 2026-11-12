@@ -9,10 +9,9 @@
  * proc_tree_tso for x86-TSO), and the printer that produced this
  * text. Every function here is called with proc_lock held: the proofs
  * take the lock around each, and that the callers in proc/proc.c do
- * is trusted. The exit's reparenting loop is in the model
- * (proc_tree_exit) and proved there; proc.c's is still its own, the
- * orphaned-group check being inside it. The storage's names and the
- * bad paths are proc/proc_tree_prims.h's.
+ * is trusted. The storage's names, the bad paths and the two calls
+ * the exit makes out of the model (the orphaned-group check and the
+ * free) are proc/proc_tree_prims.h's.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -25,6 +24,7 @@ uint64_t proc_tree_thread_in(struct proc *p);
 void proc_tree_thread_join(struct proc *p, struct thread *tj);
 void proc_tree_thread_leave(struct proc *p, struct thread *tj);
 uint64_t proc_tree_thread_out(struct proc *p);
+struct proc * proc_tree_exit(struct proc *p);
 void proc_tree_reap(struct proc *p, struct proc *z);
 
 uint64_t proc_tree_enter(struct proc *p, struct proc *parent)
@@ -99,6 +99,49 @@ uint64_t proc_tree_thread_out(struct proc *p)
     nt = nt - 1;
     p->nthreads = nt;
     return nt;
+}
+
+struct proc * proc_tree_exit(struct proc *p)
+{
+    struct proc *ip;
+    struct proc *c;
+    struct proc *nx;
+    struct proc *h;
+    uint64_t cs;
+    struct proc *z;
+    struct proc *parent;
+    p->state = PROC_ZOMBIE;
+    ip = init_proc;
+    c = p->children;
+    p->children = NULL;
+    while (c != NULL) {
+        nx = c->sibling;
+        if (ip != NULL && ip != p) {
+            c->parent = ip;
+            h = ip->children;
+            c->sibling = h;
+            ip->children = c;
+            proc_tree_orphaned(c, p);
+        } else {
+            c->parent = NULL;
+            cs = c->state;
+            if (cs == PROC_ZOMBIE) {
+                z = c;
+                proc_table_remove(z);
+                proc_tree_free(c);
+            }
+        }
+        c = nx;
+    }
+    parent = p->parent;
+    if (ip == p) {
+        init_proc = NULL;
+    }
+    if (parent == NULL) {
+        z = p;
+        proc_table_remove(z);
+    }
+    return parent;
 }
 
 void proc_tree_reap(struct proc *p, struct proc *z)

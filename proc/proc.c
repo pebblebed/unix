@@ -295,6 +295,19 @@ static void kill_orphaned_locked(struct proc *p, struct proc *parent, const stru
     }
 }
 
+/* The exit's two calls out of the tree's model (proc_tree_prims.h):
+ * a child just given to init, whose group the exit may orphan, p
+ * being its group's link; and an orphaned zombie's record freed. */
+void proc_tree_orphaned(struct proc *c, struct proc *p)
+{
+    kill_orphaned_locked(c, p, NULL);
+}
+
+void proc_tree_free(struct proc *p)
+{
+    proc_free(p);                                    /* slab: thread context, lock order proc > slab */
+}
+
 void proc_thread_exit(uint64_t code)
 {
     struct thread *t = me();
@@ -318,48 +331,27 @@ void proc_thread_exit(uint64_t code)
     struct fscontext *fs = NULL;
     bool wake_exec = p->exec_pending != 0 && !last;
     if (last) {
-        p->state = PROC_ZOMBIE;
         if (p->pending != 0)
             p->exit_status = W_SIGNALED(p->pending);
         else if (p->group_exit)
             p->exit_status = W_EXITCODE(p->group_exit_code);
         else
             p->exit_status = W_EXITCODE(code);
-        /* The children go to init, or, when init is gone, vanish. */
-        struct proc *c = p->children;
-        p->children = NULL;
-        while (c != NULL) {
-            struct proc *n = c->sibling;
-            if (init_proc != NULL && init_proc != p) {
-                c->parent = init_proc;
-                c->sibling = init_proc->children;
-                init_proc->children = c;
-                kill_orphaned_locked(c, p, NULL);        /* p was its group's link */
-            } else {
-                c->parent = NULL;
-                if (c->state == PROC_ZOMBIE) {
-                    proc_table_remove(c);
-                    proc_free(c);                        /* slab: thread context, lock order proc > slab */
-                }
-            }
-            c = n;
-        }
+        /* A zombie; the children go to init, each group the exit
+         * orphans told, or, init gone, lose their parent, the zombies
+         * among them freed; init_proc cleared if p is init; p off the
+         * table if nobody waits (freed below). */
+        parent = proc_tree_exit(p);
         S = p->space;
         p->space = NULL;
         files = p->files;
         fs = p->fs;
         p->files = NULL;
         p->fs = NULL;
-        parent = p->parent;
         kill_orphaned_locked(p, parent, p);          /* p was its own group's link */
         notify_parent(p, false);
         if (p->sid == p->pid && p->ctty != NULL && p->ctty->session == p->pid)
             hangup_locked(p->ctty);                  /* the session's leader is gone */
-        if (p == init_proc)
-            init_proc = NULL;
-        if (parent == NULL) {
-            proc_table_remove(p);                    /* nobody waits: freed below */
-        }
         p->vfork_done = 1;
     }
     adaptive_release(&proc_lock);

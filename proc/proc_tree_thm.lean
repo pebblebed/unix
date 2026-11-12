@@ -43,8 +43,8 @@ theorem enter_emb2 : Emb prog (compileAt enterS 111 111) 111 := Emb.of_eq (by de
 theorem join_emb2 : Emb prog (compileAt joinS 146 146) 146 := Emb.of_eq (by decide +kernel)
 theorem threadIn_emb : Emb prog (compileAt threadInS 174 174) 174 := Emb.of_eq (by decide +kernel)
 theorem join_emb3 : Emb prog (compileAt joinS 192 192) 192 := Emb.of_eq (by decide +kernel)
-theorem wait_emb : Emb prog (compileAt waitSec 308 308) 308 := Emb.of_eq (by decide +kernel)
-theorem find_emb : Emb prog (compileAt findSec 364 364) 364 := Emb.of_eq (by decide +kernel)
+theorem wait_emb : Emb prog (compileAt waitSec 309 309) 309 := Emb.of_eq (by decide +kernel)
+theorem find_emb : Emb prog (compileAt findSec 365 365) 365 := Emb.of_eq (by decide +kernel)
 
 /-! ## The steps by kind -/
 
@@ -607,11 +607,11 @@ theorem step_w6 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 196 ≤ (s.
   · qstep hp; local_pc hp
   · omega
 
-theorem step_w7 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 288 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 308) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 288 .. 308 with hp
+theorem step_w7 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 289 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 309) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 289 .. 309 with hp
   · omega
-  · -- 288: the ended thread's mark cleared
+  · -- 289: the ended thread's mark cleared
     have e : (views s k).tdead = (s.cpu k).l "th" := by simp [views, view, hp]
     have hx0 : (s.cpu k).l "th" ≠ 0 := by cfact hp
     have he := Env.dead (k := k) (g := s.g) (V := views s) (by rw [e]; exact hx0)
@@ -639,7 +639,7 @@ theorem step_w7 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 288 ≤ (s.
   · qstep hp; local_pc hp
   · cas_pc hp
   · br_pc hp (.eq (.var "old") (.sym "THREAD_NONE" 0))
-  · -- 305: into the wait
+  · -- 306: into the wait
     qstep hp
     into_pc hp
     intro hst
@@ -647,14 +647,14 @@ theorem step_w7 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 288 ≤ (s.
     have kpg : (s.cpu k).l "p" = (s.cpu k).l "grp" := by cfact hp
     have hl1 : (s.cpu k).l "l" = 1 := (h.lock k).1 (by simp [lOn, hp])
     rw [h.ids k]
-    refine (wait_run (V := views s) (k := k) (b := 308) wait_emb
+    refine (wait_run (V := views s) (k := k) (b := 309) wait_emb
       (by decide) hst hl1 ?_ ?_ ?_ ?_ ?_)
     · simpa [views, view, hp] using kth
     · simp [views, view, hp]
     · simp [views, view, hp, kpg]
     · simp [views, view, hp]
     · intro l' w hfr
-      show CpuOK (afterRel ⟨348, k, l'⟩ w) ∧ view (afterRel ⟨348, k, l'⟩ w) = _
+      show CpuOK (afterRel ⟨349, k, l'⟩ w) ∧ view (afterRel ⟨349, k, l'⟩ w) = _
       have f3 := hfr "th" (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       have f4 := hfr "grp" (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       have f5 := hfr "bt" (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -665,9 +665,9 @@ theorem step_w7 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 288 ≤ (s.
   · qstep hp; local_pc hp
   · omega
 
-theorem step_w8 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 349 ≤ (s.cpu k).pc)
-    (hhi : (s.cpu k).pc < 364) : Inv (step prog s k v) := by
-  pc_cases (s.cpu k).pc : 349 .. 364 with hp
+theorem step_w8 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 350 ≤ (s.cpu k).pc)
+    (hhi : (s.cpu k).pc < 365) : Inv (step prog s k v) := by
+  pc_cases (s.cpu k).pc : 350 .. 365 with hp
   · omega
   · br_pc hp (.ne (.var "z") (.sym "NULL" 0))
   · freep_pc hp "z"
@@ -681,16 +681,16 @@ theorem step_w8 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 349 ≤ (s.
   · qstep hp; local_pc hp
   · cas_pc hp
   · br_pc hp (.eq (.var "old") (.sym "THREAD_NONE" 0))
-  · -- 361: into the lookup
+  · -- 362: into the lookup
     qstep hp
     into_pc hp
     intro hst
     have hl1 : (s.cpu k).l "l" = 1 := (h.lock k).1 (by simp [lOn, hp])
     rw [h.ids k]
-    refine (find_run (V := views s) (k := k) (b := 364) find_emb
+    refine (find_run (V := views s) (k := k) (b := 365) find_emb
       (by decide) hst hl1 ?_)
     intro l' w hfr
-    show CpuOK (afterRel ⟨374, k, l'⟩ w) ∧ view (afterRel ⟨374, k, l'⟩ w) = _
+    show CpuOK (afterRel ⟨375, k, l'⟩ w) ∧ view (afterRel ⟨375, k, l'⟩ w) = _
     have f3 := hfr "th" (by decide) (by decide) (by decide)
     have f4 := hfr "grp" (by decide) (by decide) (by decide)
     have f5 := hfr "bt" (by decide) (by decide) (by decide)
@@ -723,11 +723,11 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
     · exact step_w5 s k v h (by omega) h5
     by_cases h6 : (s.cpu k).pc < 212
     · exact step_w6 s k v h (by omega) h6
-    by_cases h7 : (s.cpu k).pc < 308
+    by_cases h7 : (s.cpu k).pc < 309
     · exact step_w7 s k v h (by omega) h7
-    by_cases h8 : (s.cpu k).pc < 364
+    by_cases h8 : (s.cpu k).pc < 365
     · exact step_w8 s k v h (by omega) h8
-    by_cases h9 : (s.cpu k).pc = 375
+    by_cases h9 : (s.cpu k).pc = 376
     · have hp := h9
       qstep hp; local_pc hp
     · have hnone : prog[(s.cpu k).pc]? = none := List.getElem?_eq_none (by rw [prog_len]; omega)
