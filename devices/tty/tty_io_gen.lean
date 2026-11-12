@@ -22,7 +22,11 @@ def ctx : Ctx where
       if g = "lfl" then some s!"((t->tio.c_lflag & {name}) != 0)"
       else if g = "ffl" then some s!"((f->flags & {name}) != 0)" else none
     | _ => none
-  prim := fun p => if p = "proc_send_pgrp" then "proc_send_pgrp(pg, sg)" else s!"{p}()"
+  prim := fun p =>
+    if p = "proc_send_pgrp" then "proc_send_pgrp(pg, sg)"
+    else if p = "tty_get_termios" ∨ p = "tty_get_winsize" ∨ p = "tty_set_winsize" ∨
+        p = "tty_fionread" then s!"{p}(t, buf)"
+    else s!"{p}()"
   -- the terminal's own words, read under its lock, and the open
   -- file's flags are plain reads; the foreground group is proc's
   -- word and stays one atomic load
@@ -38,13 +42,23 @@ def readFn : Fn :=
     retType := "uint64_t", retVal := some (.var "r"),
     extraLocals := ["r", "start", "got", "rdo", "w"] }
 
+def pollFn : Fn :=
+  { name := "tty_poll", params := "struct tty *t", paramNames := ["t"],
+    body := RW.ttyPoll Spec.absAcquire Spec.absRelease,
+    retType := "uint64_t", retVal := some (.var "ev"), extraLocals := ["rd"] }
+
+def ioctlFn : Fn :=
+  { name := "tty_ioctl", params := "struct tty *t, uint64_t req, uint64_t arg, void *buf",
+    paramNames := ["t", "req", "arg", "buf"], body := RW.ttyIoctl Spec.absAcquire Spec.absRelease,
+    retType := "uint64_t", retVal := some (.var "r") }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from devices/tty/tty_io.lean and tty_rw.lean by
  * `lake build tty_io_gen`. Do not edit. The Lean files hold the
  * program, the terminal's entries for a byte from a device's
- * interrupt thread and for a read, and the proofs
- * (devices/tty/tty_rw.lean, of every CPU doing either): one CPU at a
+ * interrupt thread, for a read, for a poll and for an ioctl, and the
+ * proofs (devices/tty/tty_rw.lean, of every CPU doing any): one CPU at a
  * time is between the lock's two calls; a call of the discipline
  * runs undisturbed and leaves the terminal well formed;
  * tty_wake_readers is called only after a call that reported a wake
@@ -53,7 +67,9 @@ def header : String :=
  * the byte (devices/tty/ldisc.lean, `Spec.input`); tty_read returns
  * a count only from a call that answered the read, the answer and
  * the count the specification's for the VMIN and VTIME of its first
- * look (`Spec.take`). The primitives are trusted (tty_io_prims.h).
+ * look (`Spec.take`); tty_poll and tty_ioctl make the discipline's
+ * calls under the lock, and new settings are followed by a wake.
+ * The primitives are trusted (tty_io_prims.h).
  */
 #include <stdint.h>
 #include \"devices/tty/tty.h\"
@@ -68,4 +84,5 @@ def header : String :=
 end Devices.Tty.Io
 
 def main : IO Unit :=
-  IO.print (Model.emit Devices.Tty.Io.ctx Devices.Tty.Io.header [Devices.Tty.Io.inputFn, Devices.Tty.Io.readFn])
+  IO.print (Model.emit Devices.Tty.Io.ctx Devices.Tty.Io.header [Devices.Tty.Io.inputFn, Devices.Tty.Io.readFn, Devices.Tty.Io.pollFn,
+     Devices.Tty.Io.ioctlFn])

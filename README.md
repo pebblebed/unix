@@ -1231,16 +1231,17 @@ Map of the source tree:
                          keyboard's signals on the specification
          tty_io.lean     the terminal's entries, emitted: tty_input
                          alone (over tty_lockA.lean, the lock alone);
-                         tty_rw.lean tty_input and tty_read in one
-                         program (over tty_lockF.lean, the lock as a
-                         flat program with one idle pc); tty_io.c is
-                         both, by tty_io_gen.lean; their primitives
+                         tty_rw.lean tty_input, tty_read, tty_poll
+                         and tty_ioctl in one program (over
+                         tty_lockF.lean, the lock as a flat program
+                         with one idle pc); tty_io.c is the four, by
+                         tty_io_gen.lean; their primitives
                          tty_io_prims.h
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
          tty.c           trusted: the wake and the wait as
-                         primitives, VTIME's clock, the poll, the
-                         output, the ioctls
+                         primitives, VTIME's clock, the output, the
+                         ioctls' copies
    lib/                  arch-independent C with no home above:
                          string.c, panic.c
    test/                 QEMU boot tests; differential tests against

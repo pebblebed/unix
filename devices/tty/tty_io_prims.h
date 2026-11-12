@@ -28,3 +28,15 @@ uint64_t tty_now_ticks(void);
 uint64_t tty_vtime_left(struct tty *t, uint64_t vmin, uint64_t vtime, uint64_t start, uint64_t *seen,
                         uint64_t *mark, uint64_t *expired);
 uint64_t tty_wait_readers(struct tty *t, uint64_t seq, uint64_t ticks);
+
+/* tty_ioctl's copies, each under the terminal's lock (devices/tty/
+ * tty.c): the termios out and in, the window size out and in, the
+ * count of queued bytes out. To the model tty_set_termios stores the
+ * twenty-one words the discipline reads (devices/tty/ldisc_lock.lean,
+ * `storeTio`) from the caller's argument, and the others touch no
+ * word of the model's. */
+void tty_get_termios(struct tty *t, void *buf);
+void tty_set_termios(struct tty *t, const void *buf);
+void tty_get_winsize(struct tty *t, void *buf);
+void tty_set_winsize(struct tty *t, const void *buf);
+void tty_fionread(struct tty *t, void *buf);

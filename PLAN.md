@@ -1348,8 +1348,9 @@ the take). The terminal's row
 continues in a successor session, F3c, the first having reached its
 context limit (devices/tty: the lock, wakeups, the interrupt side).
 A third, F3d, has it since 2026-11-12, F3c having stopped at a
-boundary: tty_read emitted beside tty_input (devices/tty/tty_rw.lean),
-then down the row's "Owed, in order".
+boundary: tty_read, tty_poll and tty_ioctl emitted beside tty_input
+(devices/tty/tty_rw.lean, one program of the four), then down the
+row's "Owed, in order".
 Lending's critical path is split again (2026-11-12, 01:20 UTC; B1's
 session had stood idle two hours with the levelled turnstile drafted
 and unproved): B2's session, its second-family work done (cfcdbab),
@@ -6172,27 +6173,38 @@ proc's. Not yet said of this program: `no_lost_wakeup` (proved of
 ldisc_wait.lean's, whose reader's and byte's instructions are these
 in this order), the lock's real bodies, x86-TSO. tty_io.lean's
 program of tty_input alone stays, its theorems now also tty_rw's.
-Owed, in order: (1) tty.c's other functions emitted, so that "tty.c
-is the program proved" stops being an assumption; in the order of
-what a wrong line would cost: tty_ioctl's settings path first, into
-tty_rw.lean's program as a third choice, because until the settings
-can change no read of that program waits (from zeroed memory they are
-raw with VMIN and VTIME 0; `inv_from` carries the invariant from any
-well-formed terminal meanwhile) and `no_lost_wakeup` of it would be a
-theorem about nothing; then `no_lost_wakeup` of the three
-(ldisc_wait.lean's `Cov` and `ExitOK` over `InvR`'s run clauses; the
-reader's window is pcs 357 to 364 of today's listing, the byte's
-waker's 239 to 242), with a simulator that counts sleeps and fails on
-none; tty_ioctl's settings path (the copy that
-`SectPost` leaves as "whatever the words now hold", and the
-unconditional wake), tty_poll, then tty_write and `out`, then
-console/printk.c. The shape: ldisc_wait.lean's client cut into one
-statement per function, each with the lock's calls and its own tail,
-the test a choice between them; the section is then five regions
-with five exits, which model/SeqRegion.lean takes as it is (a region
-is a set of pcs) once `closed` and `follows` are stated for a set of
-exits; the generator is a second Ctx beside ldisc_gen.lean's, in
-which the callee's result word `sigout` is the caller's local.
+tty_poll and tty_ioctl emitted (the same day, the same session), into
+the same program: tty_rw.lean's test is now a choice of four, tty_io.c
+the four functions. Until the settings could change no read of that
+program waited (from zeroed memory they are raw with VMIN and VTIME
+0), so the settings' path came before the wakeup's theorem. The
+calls are a list (`regions`, `RegOK`): six closed regions, the
+byte's, the read's, the poll's `readable`, and tty_ioctl's flush
+before new settings, the settings with the mode's fix-up
+(ldisc_lock.lean's `setTio`, by `setTio_spec`) and TCFLSH's flush.
+The same theorems hold of the 518 instructions with no new argument:
+the regions' rows, the classification's rows, and the checks run
+again (`sim_ok`, six `closed`, `tbl_ok`); `poll_run` and `call_run`
+are new. tty_ioctl is a chain of tests where tty.c had a switch with
+a fall-through, the requests' effects the same; its copies are five
+trusted primitives in tty.c (tty_set_termios: to the model the
+twenty-one words; arch/x86_64/INVARIANTS.md). tty.c is now the
+primitives, tty_write and `out`.
+Owed, in order: (1) `no_lost_wakeup` of tty_rw.lean's program, so
+that "tty.c is the program proved" stops being an assumption of it:
+ldisc_wait.lean's argument over this invariant (its `Cov`, `ExitOK`
+and `RunW` beside `InvR`'s run clause, or as a second invariant
+proved with it; the reader's window is pcs 358 to 365, the wakers'
+239 to 242 for a byte that reported one and 489 to 514 for new
+settings; `Spec.input_keeps`, `take_keeps`, `flush_keeps`,
+`take_unready` of ldisc_ready.lean are what a region's exit needs),
+with a simulator first that counts sleeps and fails on none
+(ldisc_wait_sim.lean is the model; its `progW` becomes `progR`), and
+that the wake after new settings is made (`wake_called`'s like at pc
+514); then tty_write and `out`, then console/printk.c; then this
+program with the lock's real bodies and under x86-TSO, as
+ldisc_real.lean and ldisc_tso.lean are of ldisc_lock.lean's
+(`follows` for a list of regions is the generic half still to state).
 (2) `section_spec`'s second half between two TSO states, and the
 terminal's state as the fold of `Spec` over the sections in lock
 order (a ghost history). (3) The signal's sending and the

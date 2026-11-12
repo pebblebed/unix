@@ -608,7 +608,16 @@ establishes is taken as an axiom by everything that runs after it.
     the sleep queue's lock, or earlier (the timeout, a signal's kick:
     SLEEPQ_INTR, a stray wake). To the model the first three answer
     anything. `ffl[O_NONBLOCK]` is `(f->flags & O_NONBLOCK) != 0`,
-    files/'s word, read plainly.
+    files/'s word, read plainly. For tty_ioctl: proc_tty_ioctl
+    (proc/proc.c) answers anything and touches no word of the queue
+    or settings; tty_set_termios(t, buf) (tty.c) copies the caller's
+    termios over t->tio, to the model the stores of the twenty-one
+    words the discipline reads (ldisc_lock.lean, `storeTio`), the
+    rest of the termios being words no proof reads; tty_get_termios,
+    tty_get_winsize, tty_set_winsize and tty_fionread (tty.c) copy
+    t->tio, t->ws and t->len out or t->ws in and touch no word of the
+    model's. buf is the caller's copy of the ioctl's argument, of
+    tty_ioctl_len(req) bytes (files/calls.c).
   memory_management/slab_alloc/slab_prims.h, slab_table.c and the two
     casts of slab.h, the trusted parts of the slab whose protocol is
     the emitted slab_alloc/slab.c. In the model an object is its

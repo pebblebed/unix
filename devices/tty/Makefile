@@ -10,11 +10,10 @@
 # and with ldisc_sig.lean, the keyboard's signals on the specification.
 # tty_io.lean (over tty_lockA.lean, the lock alone) is tty_input, a
 # byte's entry; tty_rw.lean (over tty_lockF.lean, the lock as a flat
-# program) is tty_input and tty_read, a read's loop, in one program;
-# both functions are emitted as tty_io.c by tty_io_gen.lean.
-# tty.c, the ioctls, the poll, the output and the primitives the
-# emitted entries call, is trusted C built by the root Makefile's
-# pattern rule. ldisc_sim.lean is the simulator, run by hand.
+# program) is tty_input, tty_read, tty_poll and tty_ioctl in one
+# program; the four are emitted as tty_io.c by tty_io_gen.lean.
+# tty.c, the output and the primitives the emitted entries call, is
+# trusted C built by the root Makefile's pattern rule. ldisc_sim.lean is the simulator, run by hand.
 ROOT := ../..
 include $(ROOT)/mk/flags.mk
 

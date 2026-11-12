@@ -5,9 +5,9 @@
  * from devices/tty/ldisc.lean and proved against its specification;
  * the entries for a byte and for a read, the lock, the snapshot and
  * the wait around its calls, are devices/tty/tty_io.c, generated from
- * tty_io.lean and tty_rw.lean; this file, trusted C, is the wake and
- * the wait as primitives, VTIME's clock, the poll, the output and the
- * ioctls with their copies of the settings. The guarantees are
+ * tty_io.lean and tty_rw.lean, with tty_poll and tty_ioctl; this
+ * file, trusted C, is the wake and the wait as primitives, VTIME's
+ * clock, the output and the ioctls' copies of the settings. The guarantees are
  * devices/INVARIANTS.md's.
  *
  * Input. The device's interrupt thread hands bytes to tty_input one
@@ -189,13 +189,8 @@ uint64_t tty_wait_readers(struct tty *t, uint64_t seq, uint64_t ticks)
     return sleepq_wait(chan(t), &t->seq, seq, ticks, 0);
 }
 
-uint64_t tty_poll(struct tty *t)
-{
-    adaptive_acquire(&t->lock);
-    bool readable = tty_ldisc_readable(t) != 0;
-    adaptive_release(&t->lock);
-    return (readable ? POLLIN : 0) | POLLOUT;
-}
+/* tty_poll is devices/tty/tty_io.c too: the lock around the
+ * discipline's answer. */
 
 uint64_t tty_write(struct tty *t, const void *buf, uint64_t n)
 {
@@ -218,58 +213,36 @@ uint64_t tty_ioctl_len(uint64_t req)
     }
 }
 
-uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
+/* tty_ioctl, the requests' order under the lock, the flush, the
+ * mode's fix-up after new settings and the wake that follows them, is
+ * devices/tty/tty_io.c, generated from tty_rw.lean. The copies it
+ * makes are these, its primitives (devices/tty/tty_io_prims.h): each
+ * is called with the terminal's lock held, and buf is the caller's
+ * copy of the argument, of tty_ioctl_len(req) bytes. */
+void tty_get_termios(struct tty *t, void *buf)
 {
-    uint64_t r = 0;
-    if (req == TIOCGPGRP || req == TIOCSPGRP || req == TIOCGSID || req == TIOCSCTTY || req == TIOCNOTTY)
-        return proc_tty_ioctl(t, req, arg, buf);     /* job control: proc's, under its lock */
-    if (req == TCSETS || req == TCSETSW || req == TCSETSF || req == TCFLSH) {
-        r = proc_tty_check(t, SIGTTOU);              /* a background caller may not change the terminal */
-        if (r != 0)
-            return r;
-    }
-    adaptive_acquire(&t->lock);
-    switch (req) {
-    case TCGETS:
-        memcpy(buf, &t->tio, sizeof t->tio);
-        break;
-    case TCSETSF:
-        tty_ldisc_flush(t);
-        /* fall through */
-    case TCSETS:
-    case TCSETSW: {
-        struct ktermios nt;
-        memcpy(&nt, buf, sizeof nt);
-        bool was_canon = (t->tio.c_lflag & ICANON) != 0;
-        t->tio = nt;
-        tty_ldisc_mode(t, was_canon, (nt.c_lflag & ICANON) != 0);
-        break;
-    }
-    case TIOCGWINSZ:
-        memcpy(buf, &t->ws, sizeof t->ws);
-        break;
-    case TIOCSWINSZ:
-        memcpy(&t->ws, buf, sizeof t->ws);
-        break;
-    case FIONREAD: {
-        uint32_t n = (uint32_t)t->len;
-        memcpy(buf, &n, sizeof n);
-        break;
-    }
-    case TCFLSH:
-        if (arg == 0 || arg == 2)                    /* TCIFLUSH, TCIOFLUSH */
-            tty_ldisc_flush(t);
-        else if (arg != 1)
-            r = ERR(EINVAL);
-        break;
-    default:
-        r = ERR(ENOTTY);
-    }
-    bool wake = req == TCSETS || req == TCSETSW || req == TCSETSF;
-    adaptive_release(&t->lock);
-    if (wake)
-        tty_wake_readers(t);                         /* new settings may make a waiting read possible, with
-                                                      * nothing queued too: VMIN and VTIME set to 0
-                                                      * (devices/tty/ldisc_ready.lean, mode_wakes) */
-    return r;
+    memcpy(buf, &t->tio, sizeof t->tio);
+}
+
+/* The whole termios replaced: the settings the discipline reads (the
+ * model's twenty-one words) and those it does not. */
+void tty_set_termios(struct tty *t, const void *buf)
+{
+    memcpy(&t->tio, buf, sizeof t->tio);
+}
+
+void tty_get_winsize(struct tty *t, void *buf)
+{
+    memcpy(buf, &t->ws, sizeof t->ws);
+}
+
+void tty_set_winsize(struct tty *t, const void *buf)
+{
+    memcpy(&t->ws, buf, sizeof t->ws);
+}
+
+void tty_fionread(struct tty *t, void *buf)
+{
+    uint32_t n = (uint32_t)t->len;
+    memcpy(buf, &n, sizeof n);
 }

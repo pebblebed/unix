@@ -107,6 +107,9 @@ uint64_t tty_ioctl_len(uint64_t req);
 #define TCSETSW    0x5403
 #define TCSETSF    0x5404
 #define TCFLSH     0x540B
+#define TCIFLUSH   0                     /* TCFLSH's argument: the input, */
+#define TCOFLUSH   1                     /* the output, both */
+#define TCIOFLUSH  2
 #define TIOCSCTTY  0x540E
 #define TIOCGPGRP  0x540F
 #define TIOCSPGRP  0x5410

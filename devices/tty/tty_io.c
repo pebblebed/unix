@@ -2,8 +2,8 @@
  * Generated from devices/tty/tty_io.lean and tty_rw.lean by
  * `lake build tty_io_gen`. Do not edit. The Lean files hold the
  * program, the terminal's entries for a byte from a device's
- * interrupt thread and for a read, and the proofs
- * (devices/tty/tty_rw.lean, of every CPU doing either): one CPU at a
+ * interrupt thread, for a read, for a poll and for an ioctl, and the
+ * proofs (devices/tty/tty_rw.lean, of every CPU doing any): one CPU at a
  * time is between the lock's two calls; a call of the discipline
  * runs undisturbed and leaves the terminal well formed;
  * tty_wake_readers is called only after a call that reported a wake
@@ -12,7 +12,9 @@
  * the byte (devices/tty/ldisc.lean, `Spec.input`); tty_read returns
  * a count only from a call that answered the read, the answer and
  * the count the specification's for the VMIN and VTIME of its first
- * look (`Spec.take`). The primitives are trusted (tty_io_prims.h).
+ * look (`Spec.take`); tty_poll and tty_ioctl make the discipline's
+ * calls under the lock, and new settings are followed by a wake.
+ * The primitives are trusted (tty_io_prims.h).
  */
 #include <stdint.h>
 #include "devices/tty/tty.h"
@@ -25,6 +27,8 @@
 
 void tty_input(struct tty *t, uint8_t c);
 uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n);
+uint64_t tty_poll(struct tty *t);
+uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf);
 
 void tty_input(struct tty *t, uint8_t c)
 {
@@ -102,6 +106,81 @@ uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
             r = ERR(ERESTARTSYS);
             return r;
         }
+    }
+    return r;
+}
+
+uint64_t tty_poll(struct tty *t)
+{
+    uint64_t rd;
+    uint64_t ev;
+    adaptive_acquire(&t->lock);
+    rd = tty_ldisc_readable(t);
+    adaptive_release(&t->lock);
+    ev = POLLOUT;
+    if (rd != 0) {
+        ev = POLLIN | POLLOUT;
+    }
+    return ev;
+}
+
+uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
+{
+    uint64_t r;
+    uint64_t was;
+    uint64_t now;
+    r = 0;
+    if (req == TIOCGPGRP || req == TIOCSPGRP || req == TIOCGSID || req == TIOCSCTTY || req == TIOCNOTTY) {
+        r = proc_tty_ioctl(t, req, arg, buf);
+        return r;
+    }
+    if (req == TCSETS || req == TCSETSW || req == TCSETSF || req == TCFLSH) {
+        r = proc_tty_check(t, SIGTTOU);
+        if (r != 0) {
+            return r;
+        }
+    }
+    adaptive_acquire(&t->lock);
+    if (req == TCGETS) {
+        tty_get_termios(t, buf);
+    } else {
+        if (req == TCSETS || req == TCSETSW || req == TCSETSF) {
+            if (req == TCSETSF) {
+                tty_ldisc_flush(t);
+            }
+            was = ((t->tio.c_lflag & ICANON) != 0);
+            tty_set_termios(t, buf);
+            now = ((t->tio.c_lflag & ICANON) != 0);
+            tty_ldisc_mode(t, was, now);
+        } else {
+            if (req == TIOCGWINSZ) {
+                tty_get_winsize(t, buf);
+            } else {
+                if (req == TIOCSWINSZ) {
+                    tty_set_winsize(t, buf);
+                } else {
+                    if (req == FIONREAD) {
+                        tty_fionread(t, buf);
+                    } else {
+                        if (req == TCFLSH) {
+                            if (arg == TCIFLUSH || arg == TCIOFLUSH) {
+                                tty_ldisc_flush(t);
+                            } else {
+                                if (arg != TCOFLUSH) {
+                                    r = ERR(EINVAL);
+                                }
+                            }
+                        } else {
+                            r = ERR(ENOTTY);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    adaptive_release(&t->lock);
+    if (req == TCSETS || req == TCSETSW || req == TCSETSF) {
+        tty_wake_readers(t);
     }
     return r;
 }
