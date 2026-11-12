@@ -30,24 +30,19 @@ chain section for another lock reads another turnstile's words
 on another turnstile's list, so not the old tail whose link 31 writes.
 One clause escapes that: `lastOne`, at pcs 73 to 76, where a waker has
 handed back the last sleeper's turnstile and `tsActive` no longer
-speaks. That its turnstile is not the blocker's `Inv` does not say.
+speaks. That its turnstile is not the blocker's is `lastKeeps` at 29
+(`no_last_ts`) and the level's old tail at 31.
 
 * `step_31` and `step_32` are proved. At 31 the level is not empty, so
   a waker at 73 to 76, all of whose levels are empty, has another
   turnstile.
-* `step_29` holds under `h73`: no CPU at pcs 73 to 76 has the
-  blocker's turnstile. The clause it wants, owed and not added by the
-  grain's rules (PLAN.md, B2's T.4): in `CpuOK`,
-  `lastKeeps : (73 ≤ c.pc ∧ c.pc ≤ 76) → g "ts" (c.l "t") = c.l "ts"`,
-  the last sleeper keeps the turnstile it is given back (made at 72 by
-  `carry`: the count was 1, so the unlinked thread is the lock's one
-  carrier; kept since only 2, 86 and 87 write `ts`). With it, a
+* `step_29` is proved by `no_last_ts`: no CPU at pcs 73 to 76 has the
+  blocker's turnstile. That is `CpuOK`'s `lastKeeps` (added by T.4b,
+  PLAN.md): the last sleeper keeps the turnstile it is given back. A
   blocker at 29 whose lock named the waker's turnstile would have its
   own thread as that lock's one carrier (the levels are empty, and no
   other CPU is in the lock's section), naming the same turnstile as
-  the woken thread, which `ownInj` forbids. turnstile2_sim.py's 40
-  runs keep the clause in every state at 73 to 76 (a wrapper, not yet
-  in `check_inv`).
+  the woken thread, which `ownInj` forbids.
 -/
 
 set_option warningAsError true
@@ -712,15 +707,72 @@ macro "k_own " hp:ident : tactic =>
                  wlink_self] at * <;>
                simp_all <;> omega))
 
+/-- No CPU handing back a turnstile (pcs 73 to 76) has the turnstile of
+a blocker at 29. If it had, the blocker's lock's levels would be empty
+(`lastOne`), and no other CPU is in the lock's section, so the lock's
+one carrier (`carry`) is the blocker's own thread, naming the
+turnstile; the woken thread names it too (`lastKeeps`), and the two
+are live, distinct and in no swap, which `ownInj` forbids. -/
+theorem no_last_ts (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (hp : (s.cpu k).pc = 29) :
+    ∀ c : Fin n, (73 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 76) → (s.cpu c).l "ts" ≠ (s.cpu k).l "ts" := by
+  intro c hc e
+  have hid := h.ids k
+  have hkin : inCrit (s.cpu k) := by unfold inCrit; omega
+  obtain ⟨hts, hT0⟩ := (hC k).tsActive (by omega)
+  have hsw : ∀ c', ¬ swapWin (s.cpu c') ((s.cpu k).l "l") := fun c' ⟨hl, h87⟩ => by
+    have := h.sameLock hC c' k (by unfold inCrit; omega) hkin hl
+    subst this; omega
+  obtain ⟨τ, ⟨hτm, hτts⟩, -⟩ := hL.carry _ (by rw [hts]; exact hT0) hsw
+  -- the carrier is the blocker's thread
+  have hτ : τ = k.val + 1 := by
+    rcases hτm with ⟨p, hp', hm⟩ | ⟨c'', hl, hwin⟩
+    · rw [hts, ← e, ((hC c).lastOne hc).2 p hp'] at hm; simp at hm
+    · have hin : inCrit (s.cpu c'') := by unfold inCrit; unfold moving at hwin; omega
+      have := h.sameLock hC c'' k hin hkin hl
+      subst this
+      have hself := (hC c'').self (by omega)
+      rcases hwin with ⟨-, hw⟩ | ⟨hw, -⟩ | ⟨hw, -⟩
+      · rw [← hw, hself, hid]
+      · omega
+      · unfold moving at hw; omega
+  subst hτ
+  -- the woken thread is another CPU's, asleep
+  have hpop : popping (s.cpu c) := by unfold popping; omega
+  have hpt : poppedT (s.cpu c) = (s.cpu c).l "t" := by
+    have : ¬ (80 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 88) := by omega
+    simp [poppedT, this]
+  obtain ⟨cw, ecw, hsl⟩ := hL.popSpin c hpop
+  rw [hpt] at ecw
+  have hne : (s.cpu c).l "t" ≠ k.val + 1 := fun e' => by
+    have : cw = k := Fin.ext (by omega)
+    subst this; unfold sleeping at hsl; omega
+  have hlw : live s ((s.cpu c).l "t") := ⟨cw, ecw, by unfold sleeping at hsl; omega⟩
+  have hlk : live s (k.val + 1) := ⟨k, rfl, by omega⟩
+  have hna : ¬ appended (s.cpu k) := by unfold appended; omega
+  have hns : ¬ sleeping (s.cpu k) := by unfold sleeping; omega
+  refine hL.ownInj _ _ hlw hlk hne (fun c3 ⟨h87, hsw3⟩ => ?_)
+    (((hC c).lastKeeps hc).trans (e.trans (hts.symm.trans hτts.symm)))
+  rcases hsw3 with ⟨-, ht3⟩ | ⟨hw3, -⟩
+  · -- the swap's partner is on a list, and the blocker's thread is not
+    obtain ⟨-, j, -, hm⟩ := (hC c3).partner (by omega)
+    rw [ht3] at hm
+    exact blk_not_listed hL hC hna hns _ hm
+  · -- the swap's woken thread is asleep, and the blocker is not
+    have hpop3 : popping (s.cpu c3) := by unfold popping; omega
+    obtain ⟨c4, e4, hsl4⟩ := hL.popSpin c3 hpop3
+    have : poppedT (s.cpu c3) = (s.cpu c3).l "w" := by simp [poppedT, h87]
+    rw [this, hw3] at e4
+    have : c4 = k := Fin.ext (by omega)
+    subst this; unfold sleeping at hsl4; omega
+
 set_option maxHeartbeats 4000000 in
 /-- The head store of an empty level: the blocker's thread is the
-level's one sleeper. Under `h73`, which the clause `lastKeeps` owed
-to `CpuOK` would give (the module's docstring). -/
+level's one sleeper. -/
 theorem step_29 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 29)
-    (h73 : ∀ c : Fin n, (73 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 76) →
-      (s.cpu c).l "ts" ≠ (s.cpu k).l "ts") :
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 29) :
     Inv (step prog s k v) := by
+  have h73 := no_last_ts h hL hC k hp
   have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
   have hid := h.ids k
   have htnx : s.g "tnext" (k.val + 1) = 0 := by
@@ -752,7 +804,7 @@ theorem step_29 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     dsimp only
     rw [e1]
     exact .cons (by omega) (by simp [Nxt, Store.set_def, htnx]) .nil
-  · clear hg hhd htn
+  · clear hg hhd htn h73
     k_own hp
   · intro c hck
     exact CpuOK.afterLink h hL hC k (Or.inl hp) h73 c hck _ hg hhd htn
