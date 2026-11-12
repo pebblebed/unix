@@ -1657,9 +1657,10 @@ and with CR0.WP set ring 0 obeys read-only, confirmed; the local
 APIC timer's delivery is timely up to a model-dependent limit, and
 a store buffer is drained eventually (TIMER_SLOP and Fq there, both
 symbolic and without a number). Still the
-owner's: the slab's per-frame state (K1); copy-on-write's three
-choices; the files and vm layering; the lock order checked at run
-time; the microkernel write-up. Answered since (19:40 to 21:00 UTC):
+owner's: copy-on-write's three choices; the files and vm layering;
+the lock order checked at run time; the microkernel write-up.
+Answered since (19:40 to 21:10 UTC): the slab's per-frame state is
+confirmed (K1's row);
 the pipe's staging frame is taken per write (b9e08f7, g7a and g7b),
 and NT at rt_sigreturn is kept as the reference kernel keeps it
 (P1's G6).
@@ -1681,7 +1682,8 @@ as recommended there, assigned to M1's session, which has time/,
 ahead of its other work.
 Two rulings by the coordinating session in the owner's absence
 (2026-11-12, 02:35 UTC; the owner may overrule, and the plan board
-lists them): the slab gains per-frame state in a side table of its
+lists them; the first, the slab's, the owner has since CONFIRMED,
+2026-11-12): the slab gains per-frame state in a side table of its
 own (a count and a free list or bitmap per frame), so that a double
 free and a pointer that is not an object's are detected and an empty
 frame goes back to the frame allocator once; kmalloc and kfree keep
@@ -5989,7 +5991,8 @@ with the image: neither allocated nor freed, a loss of memory and
 not of safety; the emitted release says what the C did, and whether
 to free those pages is a change for whoever owns the boot path.
 The slab's redesign (the coordinating session's ruling of
-2026-11-12 above, the owner's to overrule) is the kernel's slab since 2026-11-12
+2026-11-12 above, CONFIRMED by the owner the same day) is the
+kernel's slab since 2026-11-12
 (memory_management/slab_alloc/slab.lean -> slab.c, with slab_list,
 slab_inv, slab_step, slab_thm and slab_tso; slab_sim.py checked the
 invariant on executions first; the first slab's files are deleted). Four words per frame in a side table of the slab's own, 32
