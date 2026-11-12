@@ -3846,8 +3846,10 @@ so it and the initiator would wait for each other. Every core class
 is or may be waited for masked, no caller held one (vm's hold
 adaptive locks), and the rule is now in concurrency/INVARIANTS.md and
 LOCKORDER; the push window joined the root's list of masked code.
-DECIDED (2026-11-12, by the owner, on B2's analysis): the wait's
-poll is masked. As emitted today a cross-call has no bound. An
+DECIDED (2026-11-12, by the owner, on B2's analysis; confirmed by the
+owner a second time the same day, about 15:00 UTC, in the words
+"mask interrupts from request to ack"): the wait's poll is masked.
+As emitted today a cross-call has no bound. An
 initiator waiting for its acknowledgements drains its own mailbox at
 thread level with interrupts on; the drain's exchange takes the whole
 chain off the mailbox, and from there to the acknowledgement of each
