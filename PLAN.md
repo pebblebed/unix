@@ -5185,8 +5185,12 @@ with the count, a class's frames doubly linked, `Stable`, and one
 lemma for each thing a section does: the pop that keeps the frame
 listed and the one that takes its last free object, the carved
 frame's joining, the push, the full frame's joining, and the frame's
-return, where a count shows no hand holds an object of it). Next:
-the invariant with the walk as a run, the step theorem under the
+return, where a count shows no hand holds an object of it), and the
+sections' bodies as runs (slab2_inv.lean: the pop in its three
+endings, the carve and the grow, slab_free's scan with the walk,
+its bad paths for any number at all that is in no other hand, and
+the caller's own object pushed in seven endings, the frame's return
+among them; a body is at most BODY_MAX = 23 + 7 * 256 steps). Next: the step theorem under the
 discipline (a `DReach`, as threads/thread_life_step.lean's), the
 theorems (the old names that survive, and `bad_free_stops`,
 `frame_returned_empty`), then the emission switched, the side

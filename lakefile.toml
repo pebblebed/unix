@@ -205,6 +205,7 @@ roots = [
   "memory_management.slab_alloc.slab",
   "memory_management.slab_alloc.slab2",
   "memory_management.slab_alloc.slab2_list",
+  "memory_management.slab_alloc.slab2_inv",
   "memory_management.slab_alloc.slab_gen",
   "memory_management.slab_alloc.slab_inv",
   "memory_management.slab_alloc.slab_list",
