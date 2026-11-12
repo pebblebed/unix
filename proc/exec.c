@@ -31,6 +31,7 @@
 #include "proc/proc.h"
 #include "proc/elf.h"
 #include "proc/exec_load_prims.h"
+#include "proc/exec_stack_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "syscall/ucopy_prims.h"
@@ -198,20 +199,20 @@ static uint64_t elf_load(struct load *L, struct vnode *img)
     return r;
 }
 
-/* The initial stack: strings at the top, then the vectors, as the
- * SysV x86-64 ABI lays them out; rsp at argc, 16-byte aligned. */
-struct stack_build {
-    struct load *L;
-    struct frame *frames[EXEC_STACK_PAGES];
-    uintptr_t base;
-};
+/* --- The stack's primitives (proc/exec_stack_prims.h) ---------------- */
 
-static bool stack_write(struct stack_build *sb, uintptr_t va, const void *src, uint64_t len)
+/* The layout itself, its limits and all its arithmetic are
+ * exec_stack_build (exec_stack.c, emitted from exec_stack.lean):
+ * strings at the top, then the vectors, as the SysV x86-64 ABI lays
+ * them out; rsp at argc, 16-byte aligned. Every address these are
+ * given is proved inside the stack; a write outside it is a broken
+ * proof, and panics. */
+static void stack_write(struct stack_build *sb, uintptr_t va, const void *src, uint64_t len)
 {
     while (len > 0) {
-        if (va < sb->base || va >= USER_STACK_TOP)
-            return false;
-        uint64_t idx = (va - sb->base) >> PAGE_SHIFT;
+        if (va < EXEC_STACK_BASE || va >= USER_STACK_TOP)
+            panic("exec: a stack write at %lx", (unsigned long)va);
+        uint64_t idx = (va - EXEC_STACK_BASE) >> PAGE_SHIFT;
         uint64_t off = va & (PAGE_SIZE - 1);
         uint64_t n = PAGE_SIZE - off;
         if (n > len)
@@ -221,78 +222,69 @@ static bool stack_write(struct stack_build *sb, uintptr_t va, const void *src, u
         src = (const uint8_t *)src + n;
         len -= n;
     }
-    return true;
 }
 
-static bool stack_word(struct stack_build *sb, uintptr_t va, uint64_t w)
+uint64_t exec_stack_frame(struct stack_build *sb, uint64_t i, uint64_t page)
 {
-    return stack_write(sb, va, &w, sizeof w);
+    sb->frames[i] = exec_page_frame(sb->L, page, SPACE_PROT_W);
+    return sb->frames[i] != NULL;
+}
+
+uint64_t exec_str_size(struct exec_buf *b, uint64_t slot)
+{
+    return strlen(&b->pack[b->off[slot]]) + 1;
+}
+
+void exec_stack_put(struct stack_build *sb, uint64_t sp, struct exec_buf *b, uint64_t slot, uint64_t n)
+{
+    stack_write(sb, sp, &b->pack[b->off[slot]], n);
+}
+
+void exec_stack_note(struct stack_build *sb, uint64_t slot, uint64_t sp)
+{
+    sb->noted[slot] = sp;
+}
+
+uint64_t exec_stack_noted(struct stack_build *sb, uint64_t slot)
+{
+    return sb->noted[slot];
+}
+
+void exec_stack_random(struct stack_build *sb, uint64_t sp)
+{
+    static const uint8_t random[16] = { 0x50, 0x65, 0x62, 0x62, 0x6c, 0x65, 0x62, 0x65,
+                                        0x64, 0x20, 0x55, 0x4e, 0x49, 0x58, 0x21, 0x00 };
+    stack_write(sb, sp, random, 16);
+}
+
+void exec_stack_word(struct stack_build *sb, uint64_t at, uint64_t w)
+{
+    stack_write(sb, at, &w, sizeof w);
+}
+
+void exec_stack_auxv(struct stack_build *sb, uint64_t at, uint64_t rnd)
+{
+    struct load *L = sb->L;
+    uint64_t auxv[EXEC_AUXV_PAIRS][2] = {
+        { AT_PHDR, L->phdr }, { AT_PHENT, L->phent }, { AT_PHNUM, L->phnum },
+        { AT_PAGESZ, PAGE_SIZE }, { AT_ENTRY, L->entry }, { AT_RANDOM, rnd },
+        { AT_NULL, 0 },
+    };
+    stack_write(sb, at, auxv, sizeof auxv);
+}
+
+void exec_stack_done(struct stack_build *sb, uint64_t sp)
+{
+    sb->rsp = sp;
 }
 
 static uint64_t build_stack(struct load *L, struct exec_buf *b, uint64_t argc, uint64_t envc, uint64_t *rsp)
 {
-    struct stack_build sb = { .L = L, .base = USER_STACK_TOP - EXEC_STACK_PAGES * PAGE_SIZE };
-    for (unsigned i = 0; i < EXEC_STACK_PAGES; i++) {
-        sb.frames[i] = exec_page_frame(L, sb.base + i * PAGE_SIZE, SPACE_PROT_W);
-        if (sb.frames[i] == NULL)
-            return ERR(ENOMEM);
-    }
-    /* Strings, top down: the packed args and envs, then 16 random bytes. */
-    uintptr_t sp = USER_STACK_TOP;
-    uint64_t argp[EXEC_ARGV_MAX], envp[EXEC_ARGV_MAX];
-    for (uint64_t i = 0; i < argc; i++) {
-        const char *s = &b->pack[b->off[i]];
-        uint64_t n = strlen(s) + 1;
-        sp -= n;
-        if (!stack_write(&sb, sp, s, n))
-            return ERR(E2BIG);
-        argp[i] = sp;
-    }
-    for (uint64_t i = 0; i < envc; i++) {
-        const char *s = &b->pack[b->off[EXEC_ARGV_MAX + i]];
-        uint64_t n = strlen(s) + 1;
-        sp -= n;
-        if (!stack_write(&sb, sp, s, n))
-            return ERR(E2BIG);
-        envp[i] = sp;
-    }
-    static const uint8_t random[16] = { 0x50, 0x65, 0x62, 0x62, 0x6c, 0x65, 0x62, 0x65,
-                                        0x64, 0x20, 0x55, 0x4e, 0x49, 0x58, 0x21, 0x00 };
-    sp -= 16;
-    if (!stack_write(&sb, sp, random, 16))
-        return ERR(E2BIG);
-    uint64_t at_random = sp;
-    /* The vectors: argc, argv[argc + 1], envp[envc + 1], auxv pairs. */
-    uint64_t auxv[][2] = {
-        { AT_PHDR, L->phdr }, { AT_PHENT, L->phent }, { AT_PHNUM, L->phnum },
-        { AT_PAGESZ, PAGE_SIZE }, { AT_ENTRY, L->entry }, { AT_RANDOM, at_random },
-        { AT_NULL, 0 },
-    };
-    uint64_t nauxv = sizeof auxv / sizeof auxv[0];
-    uint64_t words = 1 + (argc + 1) + (envc + 1) + 2 * nauxv;
-    sp &= ~(uintptr_t)15;
-    if ((words & 1) != 0)
-        sp -= 8;                                     /* argc lands 16-byte aligned */
-    sp -= words * 8;
-    uintptr_t at = sp;
-    bool ok = stack_word(&sb, at, argc);
-    at += 8;
-    for (uint64_t i = 0; i < argc; i++, at += 8)
-        ok = ok && stack_word(&sb, at, argp[i]);
-    ok = ok && stack_word(&sb, at, 0);
-    at += 8;
-    for (uint64_t i = 0; i < envc; i++, at += 8)
-        ok = ok && stack_word(&sb, at, envp[i]);
-    ok = ok && stack_word(&sb, at, 0);
-    at += 8;
-    for (uint64_t i = 0; i < nauxv; i++, at += 16) {
-        ok = ok && stack_word(&sb, at, auxv[i][0]);
-        ok = ok && stack_word(&sb, at + 8, auxv[i][1]);
-    }
-    if (!ok)
-        return ERR(E2BIG);
-    *rsp = sp;
-    return 0;
+    struct stack_build sb = { .L = L };
+    uint64_t r = exec_stack_build(&sb, b, argc, envc);
+    if (r == 0)
+        *rsp = sb.rsp;
+    return r;
 }
 
 /* Build the buffer's image in a fresh space and make it the calling

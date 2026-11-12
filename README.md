@@ -614,7 +614,7 @@ Map of the source tree:
                          group's threads; the straight-line bodies
       exec.c             the thread's exec buffer the dispatcher's
                          sites fill, the image's file, the loader's
-                         primitives, the initial stack, the switch to
+                         and the stack's primitives, the switch to
                          the new image; elf.h
       exec_load.lean     the ELF loader's walk of an image a user
                          supplies, segments placed as Linux's
@@ -628,6 +628,14 @@ Map of the source tree:
                          invariant with hostile headers
       exec_load.c        generated; exec_load_prims.h (the header's
                          fields, the reads, the page: trusted)
+      exec_stack.lean    the initial stack's layout: counts and
+                         string sizes checked before any copy, every
+                         write inside the stack's mapping, the vectors
+                         below the strings, rsp aligned, under SC and
+                         x86-TSO; exec_stack_gen.lean prints
+                         exec_stack.c; exec_stack_sim.py fuzzes it
+      exec_stack.c       generated; exec_stack_prims.h (the copies
+                         into the stack's frames: trusted)
       signal.c           signal delivery: the pending set, the
                          dispositions' effect, handlers on the HAL's
                          frame, rt_sigreturn, sigaltstack

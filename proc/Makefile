@@ -8,18 +8,20 @@
 # toward the tree's proof: the lake build line names proc_tree_run,
 # which imports the others, and proc_table_tso
 # (PLAN.md, proof backlog, "the process invariants"). The ELF
-# loader's walk of an image (exec_load.lean -> exec_load.c) is proved,
+# loader's walk of an image (exec_load.lean -> exec_load.c) and the
+# initial stack's layout (exec_stack.lean -> exec_stack.c) are proved,
 # emitted and checked likewise. proc.c, exec.c, sys.c and signal.c are
 # trusted C built by the root Makefile's pattern rule. The simulators
 # beside the models (proc_table_sim.py, proc_tree_sim.py,
-# exec_load_sim.py) are run by hand.
+# exec_load_sim.py, exec_stack_sim.py) are run by hand.
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
 GEN := $(ROOT)/.lake/build/bin/proc_table_gen
 XGEN := $(ROOT)/.lake/build/bin/exec_load_gen
+SGEN := $(ROOT)/.lake/build/bin/exec_stack_gen
 
-all: proc_table.o exec_load.o
+all: proc_table.o exec_load.o exec_stack.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
         proc_table_gen.lean proc_tree.lean proc_tree_run.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
@@ -35,6 +37,17 @@ $(XGEN): exec_load.lean exec_load_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build exec_load_gen
 
+$(SGEN): exec_stack.lean exec_stack_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
+         $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \
+         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build exec_stack_gen
+
+exec_stack.c: $(SGEN)
+	$(SGEN) > $@.tmp && mv $@.tmp $@
+
+exec_stack.o: exec_stack.c exec_stack_prims.h exec_load_prims.h elf.h proc.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 exec_load.c: $(XGEN)
 	$(XGEN) > $@.tmp && mv $@.tmp $@
 
@@ -47,13 +60,15 @@ proc_table.c: $(GEN)
 proc_table.o: proc_table.c proc_table.h proc_table_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(XGEN)
+check: $(GEN) $(XGEN) $(SGEN)
 	$(GEN) | diff -u proc_table.c -
 	@echo "proc_table.c matches proc_table.lean"
 	$(XGEN) | diff -u exec_load.c -
 	@echo "exec_load.c matches exec_load.lean"
+	$(SGEN) | diff -u exec_stack.c -
+	@echo "exec_stack.c matches exec_stack.lean"
 
 clean:
-	rm -f proc_table.o proc_table.c.tmp exec_load.o exec_load.c.tmp
+	rm -f proc_table.o proc_table.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp
 
 .PHONY: all check clean

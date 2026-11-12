@@ -605,10 +605,14 @@ where Linux gives it and death by SIGSEGV past the point of no
 return where Linux kills; the theorems re-proved of the new program.
 Found on the way: Linux reads EI_CLASS and EI_DATA nowhere, refuses
 an image with no program headers, and places nothing below
-mmap_min_addr. Owed: the initial stack's layout emitted likewise
-(build_stack is trusted C still); a page past the file's end that
-raises SIGBUS when touched, which needs vm/; that the loader's loops
-end, today exec_page_frame's page bound); M2b's session has the pipe,
+mmap_min_addr. The initial stack's layout is in too (2026-11-12,
+proc/exec_stack.lean -> exec_stack.c, `exec_stack_build`): the
+counts and every string's size checked before any copy, every write
+inside the stack's mapping, the vectors below the strings, rsp
+aligned, for any counts and sizes. Owed: a page past the file's end
+that raises SIGBUS when touched, which needs vm/; that the loader's
+loops end, today exec_page_frame's page bound; the exec buffer's
+fill (pack_str) and exec_into's switch, trusted C still); M2b's session has the pipe,
 files/pipe.c, emitted and proved (bytes conserved and in order, no
 lost wakeup of a blocked reader or writer, end of file and EPIPE;
 a checkpoint is in, 2026-11-12: files/pipe.lean, the program and its

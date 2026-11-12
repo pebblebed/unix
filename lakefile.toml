@@ -41,6 +41,7 @@ defaultTargets = [
   "ldisc_gen",
   "proc_table_gen",
   "exec_load_gen",
+  "exec_stack_gen",
   "vm",
   "arch",
   "concurrency",
@@ -309,6 +310,8 @@ srcDir = "."
 roots = [
   "proc.exec_load",
   "proc.exec_load_gen",
+  "proc.exec_stack",
+  "proc.exec_stack_gen",
   "proc.proc_table",
   "proc.proc_table_gen",
   "proc.proc_table_inv",
@@ -328,6 +331,11 @@ root = "proc.proc_table_gen"
 name = "exec_load_gen"
 srcDir = "."
 root = "proc.exec_load_gen"
+
+[[lean_exe]]
+name = "exec_stack_gen"
+srcDir = "."
+root = "proc.exec_stack_gen"
 
 [[lean_lib]]
 name = "time"

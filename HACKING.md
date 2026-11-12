@@ -202,8 +202,10 @@ What builds what
                                 and proc_tree.lean (named in its
                                 lake build line),
                                 emits+checks proc_table.c; proves
-                                exec_load.lean, emits+checks
-                                exec_load.c (exec_elf_load)
+                                exec_load.lean and exec_stack.lean,
+                                emits+checks exec_load.c
+                                (exec_elf_load) and exec_stack.c
+                                (exec_stack_build)
       proc/proc.c, exec.c, sys.c, signal.c
                                 trusted: groups, clone, wait, exec,
                                 the user half beyond the image, signals

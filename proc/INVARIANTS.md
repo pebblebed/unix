@@ -259,8 +259,22 @@ fuzzed the same statements first. Relies: exec_load_prims.h's
 primitives read what they are asked and no more
 (arch/x86_64/INVARIANTS.md, "proc/exec.c"), and exec_page_frame
 gives an image at most EXEC_MAX_PAGES pages, which is what ends the
-loader's loops. Not yet of the emitted code: the initial stack's
-layout (exec.c, build_stack, trusted).
+loader's loops.
+
+The initial stack fits, whatever the arguments. The argument and
+environment counts and every string's size are checked before any
+byte is copied (more than EXEC_ARGV_MAX of either, or a string of
+size 0 or over EXEC_STR_MAX, is E2BIG); every write of the layout
+lies inside the stack's EXEC_STACK_PAGES pages; the vectors (argc,
+argv, envp, the auxiliary vector) lie at or above rsp and below the
+strings; rsp is 16-byte aligned. Proved for any counts and sizes
+(exec_stack.lean, emitted as exec_stack.c: no_wrap, put_within,
+random_within, word_within, auxv_within, arg_slot, env_slot,
+frame_site, done_rsp; under SC and x86-TSO); exec_stack_sim.py
+fuzzed them first. Relies: exec_stack_prims.h's primitives
+(arch/x86_64/INVARIANTS.md, "proc/exec.c"). Not yet of emitted
+code: the exec buffer's fill (pack_str) and the switch to the new
+image (exec_into).
 
 An image is placed as Linux places it, and fails as it fails there.
 Each PT_LOAD segment's file pages are whole pages of the file, then

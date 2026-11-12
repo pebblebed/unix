@@ -861,7 +861,17 @@ establishes is taken as an axiom by everything that runs after it.
     CPU has loaded; exec_frame_zero zeroes the frame from the offset
     to its end; exec_load_set stores its arguments. exec_into, on
     ERR(EINVAL) from the loader, makes the caller its group's only
-    thread and ends it with SIGSEGV (proc_fault_exit). The
+    thread and ends it with SIGSEGV (proc_fault_exit). Of what the
+    emitted exec_stack.c calls (proc/exec_stack_prims.h):
+    exec_stack_frame makes the stack's page it is given, writable,
+    and keeps its frame at the index given; exec_str_size is the size
+    of the string in the pack's slot, terminator counted;
+    exec_stack_put, exec_stack_random, exec_stack_word and
+    exec_stack_auxv copy the bytes their names say to the user
+    address given, through the stack's frames, and panic on an
+    address outside the stack (which exec_stack.lean proves is not
+    given); exec_stack_note and exec_stack_noted store and load one
+    slot of the build record; exec_stack_done stores rsp. The
     header's static assertions are that the numbers exec_load.lean
     holds (the sizes, PAGE_SIZE, USER_TOP, the stack's base, the
     errors) are the C's.
