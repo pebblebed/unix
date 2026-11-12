@@ -6091,7 +6091,7 @@ BOOT_ALLOC_SRC; the edits here are of the parsed program, and
 SLAB2_SRC still serves the other way. By hand, the walk's verdict
 lost instead (116 x := 0, every free not refused earlier goes on)
 fails by "a free of any number at all pushed".
-g2 (smaller model; taken, 2026-11-12). The section's bound of the program with the real
+g2 (smaller model; done, 9bbe31c). The section's bound of the program with the real
 lock's steps counted through the pc map. File:
 memory_management/slab_alloc/slab_thm.lean. Statement:
 `section_bounded`, the concrete form of `section_boundedA`: a run
@@ -6104,6 +6104,15 @@ concrete program, and `DReach_refines` here for carrying
 `Allowed`. Check: `lake build
 memory_management.slab_alloc.slab_tso` with no sorry, the axiom
 guard added.
+Done (9bbe31c): slab_thm.lean, `section_bounded`: from a `DReachC`
+state, a run of one CPU of `progC` (`runKC`) by `AllowedC` steps
+through which `holdsL (absCpu ..)` holds (`allInC`) has at most
+SLAB_MAX steps whose image under `rmap.φ` moves (`movesC`).
+`run_refines` matches the run by one of `progA` from the state
+`DReach_refines` gives, the steps that leave the abstract state
+alone dropped, so `section_boundedA` applies. The stutters, the real
+acquire's own steps inside one abstract instruction, are not counted
+or bounded here; the axiom guard is added.
 g3 (smaller model). A boot exercise of what kfree now catches and
 of a frame's return. File: arch/x86_64/boot/start.c, mem_selftest
 only (trusted C). Change: allocate FRAME_SIZE / 16 + 1 objects of
