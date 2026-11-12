@@ -2185,7 +2185,7 @@ exchange. The check: `lake build`, no sorry, and the simulator
 attaining the constant. Only when this is in does
 concurrency/INVARIANTS.md's sentence "A cross-call completes within
 ..." cite a theorem; reword it to the theorem's constant.
-C2.5, x86-TSO. Files: concurrency/xcall2_tso.lean,
+C2.5, x86-TSO (taken, 2026-11-12). Files: concurrency/xcall2_tso.lean,
 concurrency/xcall2_tso_irq.lean, concurrency/xcall2_tso_irq_sim.py
 (new). Statement: the theorems of xcall_tso.lean and
 xcall_tso_irq.lean under their names over xcall2's program
