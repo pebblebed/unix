@@ -33,7 +33,31 @@
 # failures).
 # From the repository root:
 #   python3 concurrency/lend_walk2_sim.py [runs] [n=4] [stall=0.01]
-#       [seed=N] [strict]
+#       [seed=N] [strict] [noreturn | noinherit | ownlevel] [noinv]
+# The variants edit the program after load_prog (imitating
+# lend_release_sim.py's --own and --waive); with 60 n=4 stall=0.01:
+#   noreturn   pcs 36 to 43, the block path's lend_return, become
+#              jumps to 44. Must fail, and does: first (seed 2000,
+#              step 4870) at the cover's clause, a turnstile that lends
+#              to a thread that is no candidate (the blocker itself,
+#              left inheritor of the lock it now sleeps on). The lock
+#              order message the change is about follows from that
+#              state: with `noinv` (lend_walk2_inv.lean's checks off)
+#              the same seed fails at step 52798, pc 144, "chain 1
+#              wanted under [1]": the walk reads itself as inheritor
+#              and asks for the chain lock it holds.
+#   noinherit  pc 62, `o = inh[x]`, loads from a word that is always 0
+#              (a free lock's inheritor read as nobody). Must fail,
+#              and does with `A:` (seed 2004, step 49062): lock 2
+#              lends at 3 to sleepers whose best is 2, the case (2) of
+#              lend_walk2.lean's header.
+#   ownlevel   pcs 72 to 82, the walk's turnstile_best, become jumps
+#              to 83 (the walk lends its own level). Expected NOT to
+#              fail: `A:` is then a counter, `below`, of the quiet
+#              states in which a turnstile lends below a sleeper; it
+#              reads 0 (lend_inherit only ever lowers a loan, so the
+#              blockers before have lent their levels already).
+# The plain run passes with every check.
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lend_walk2.lean')
@@ -72,6 +96,20 @@ PROG = load_prog(); N = len(PROG)
 ARGS = sys.argv[1:]
 RUNS = int(ARGS[0]) if ARGS and ARGS[0].isdigit() else 16
 OPTS = set(a for a in ARGS if not a.isdigit())
+
+# The must-fail variants: each edits the program after load_prog, so
+# that a check above is seen to bite on the line it is about.
+def jumps(lo, hi, to):
+    for pc in range(lo, hi + 1): PROG[pc] = ('.jmp', to)
+if 'noreturn' in OPTS:                  # the block path's lend_return
+    assert PROG[36] == ('.load', 'i', ('Ref.at', 'inh', ('.var', 'ts')))
+    jumps(36, 43, 44)
+if 'noinherit' in OPTS:                 # a free lock's inheritor, read as nobody
+    assert PROG[62] == ('.load', 'o', ('Ref.at', 'inh', ('.var', 'x')))
+    PROG[62] = ('.load', 'o', ('Ref.at', 'unset', ('.var', 'x')))
+if 'ownlevel' in OPTS:                  # the walk's turnstile_best
+    assert PROG[72] == ('.assign', 'w', ('.lit', 1)) and PROG[83] == ('.assign', 'ts', ('.var', 'x'))
+    jumps(72, 82, 83)
 SEED0 = 2000
 STALL = 0.003
 NFIX = 0
@@ -258,7 +296,7 @@ def check_inv(s, n):
 
 def check(s, n, stats):
     g = s['g']
-    check_inv(s, n)
+    if 'noinv' not in OPTS: check_inv(s, n)
     for t in range(1, n + 1):
         for p in range(NPRIO):
             if back(g, t, p) > lent(g, t, p): raise Bad(f'back above lent at {t},{p}')
@@ -284,7 +322,9 @@ def check(s, n, stats):
             else: stats['unlent_free'] += 1
             if 'strict' in OPTS: raise Bad(f'lock {l}: sleepers {S}, owner {o}, transit {intr}, lends to nobody')
             continue
-        if g.get(('tepri', l), 0) > best: raise Bad(f'A: lock {l} lends {g.get(("tepri", l), 0)}, below sleepers {S} best {best}')
+        if g.get(('tepri', l), 0) > best:
+            if 'ownlevel' in OPTS: stats['below'] += 1; continue
+            raise Bad(f'A: lock {l} lends {g.get(("tepri", l), 0)}, below sleepers {S} best {best}')
         if epri(g, i) > best: raise Bad(f'C: {i} runs below sleepers of {l}')
         if i == o:
             l2 = g.get(('on', o), 0)
@@ -317,7 +357,7 @@ def run(seed, n, steps, stats):
 if __name__ == '__main__':
     runs = RUNS
     stats = {'hops': 0, 'raised': 0, 'quiet': 0, 'lends': 0, 'refused': 0, 'rel_refused': 0, 'pops': 0,
-             'window': 0, 'transit_lent': 0, 'unlent_owner': 0, 'unlent_free': 0}
+             'window': 0, 'transit_lent': 0, 'unlent_owner': 0, 'unlent_free': 0, 'below': 0}
     for r in range(runs):
         run(SEED0 + r, NFIX or 2 + r % 3, 80000, stats)
     if not (stats['hops'] and stats['raised'] and stats['lends'] and stats['pops'] and stats['transit_lent']):

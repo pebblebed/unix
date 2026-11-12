@@ -1729,7 +1729,13 @@ into a counter). Imitate concurrency/lend_release_sim.py's `--own`
 and `--waive`. Decided by: `python3 concurrency/lend_walk2_sim.py
 60 n=4 stall=0.01 noreturn` fails with the lock-order message,
 `noinherit` with `A:`, and the plain run still passes; the header
-says so.
+says so. What the runs showed (2026-11-12): `noinherit` fails with
+`A:` and the plain run passes, as stated; `ownlevel` holds every
+check and counts 0 quiet states below a sleeper; `noreturn` fails,
+but first at the cover's clause (a turnstile lending to the blocker
+itself, no candidate), from which the lock-order failure follows:
+the option `noinv` (lend_walk2_inv's checks off) shows that, same
+seed, "chain 1 wanted under [1]". The header says so.
 w2, by imitation, a smaller model's. The scan inlined in the block
 path returns lend.lean's `best`. New file
 concurrency/lend_walk2_scan.lean importing lend_walk2_count: carry
