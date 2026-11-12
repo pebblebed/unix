@@ -1730,7 +1730,7 @@ store the cell 1. They replace the test program's two inline stores
 of 1. Statement: a slot is written only while its cell is clear and
 the lock is held. Imitate `actionS` and its `action_put`. Check: as
 G1, and proc/sigtake_sim.py's counts still balance.
-G3 (smaller model, beside G2): the fault's signal. (taken, 2026-11-12) Body
+G3 (smaller model, beside G2): the fault's signal. (done, c4e7c47: sig_fault_action emitted, proc_fault_signal calls it under the lock; fault_handled and fault_reset proved, writes_locked gains the reset's pc; 118 pcs; the simulator checks both and its fblind mutation fails; diff test PASS, t_fault's 59 lines agree) Body
 `sig_fault_action(t, p, sig, out)` for proc_fault_signal (proc/
 signal.c): load the handler and the mask's cell; handled when the
 handler is neither SIG_DFL nor SIG_IGN and the signal is not
@@ -6863,7 +6863,7 @@ post_signal (`target->pending`); those are proc.c's and called there
 only if P2's tree row agrees. Say in the module's docstring that
 the read outside the lock is model/DRF.lean's open case, as for
 sigmask. Check: the whole gate with the differential test.
-(p10, smaller model with care, or the larger; alone; from p4) A
+(p10, smaller model with care, or the larger; alone; from p4; done as P1's G3, c4e7c47) A
 fault's action, inside sigtake's proof. proc_fault_signal
 (signal.c:235) reads `p->sig[sig - 1]` under proc_lock and, when the
 handler is an address, the signal is not blocked and SA_RESETHAND is
