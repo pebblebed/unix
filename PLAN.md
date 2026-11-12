@@ -2185,7 +2185,7 @@ exchange. The check: `lake build`, no sorry, and the simulator
 attaining the constant. Only when this is in does
 concurrency/INVARIANTS.md's sentence "A cross-call completes within
 ..." cite a theorem; reword it to the theorem's constant.
-C2.5, x86-TSO (taken, 2026-11-12). Files: concurrency/xcall2_tso.lean,
+C2.5, x86-TSO (done, 2026-11-12). Files: concurrency/xcall2_tso.lean,
 concurrency/xcall2_tso_irq.lean, concurrency/xcall2_tso_irq_sim.py
 (new). Statement: the theorems of xcall_tso.lean and
 xcall_tso_irq.lean under their names over xcall2's program
@@ -2194,6 +2194,25 @@ two new instructions are primitives that store nothing, and the
 masked poll only removes interleavings of a stub with its own thread
 level. Imitate: the two first-family files, ported by the pc table
 of C2.2. The check: `lake build`, no sorry; the ported simulator.
+DONE (2026-11-12, in 5ad34d7). `lake build concurrency.xcall2_tso_irq`
+is clean, and `#print axioms` of each theorem is the first family's
+(`reachT_old`: propext and Quot.sound). Changed from the brief: model/
+Wait.lean's obligations are not re-proved at moved pcs. A `prim`
+neither stores nor drains under model/TSO.lean, so C2.2's stutter
+refinement holds of the TSO machine with the buffers kept
+(`reachT_old`, from a table `okAt` checked by decide), and
+xcall_tso.lean's theorems read back under their names at the moved
+pcs: `run_owed_tso`, `push_fresh_tso`, `no_use_after_return_tso`,
+`wait_covers_tso`, `count_eq_tso`, `pending_has_linker_tso`,
+`spin_waits_tso`, `return_drained` (pc 52). `xcall_view` is therefore
+of an SC state of xcall.lean's program, agents read at `new2old`. The
+theorems are of `T` itself. xcall2_tso_irq.lean is xcall_tso_irq.lean
+by the table (stub pcs 54 to 69, past the exchange 56 to 68, the
+acknowledgement 66) over xcall2_irq.lean's `masked`:
+`return_drained_irq`, `spin_runnable_irq`, `stub_drains`. `python3 -B
+concurrency/xcall2_tso_irq_sim.py` passes: 40 runs, no load across
+levels, and with the push window open (poll masked) 96 of 120 runs
+reach a drain waiting on a frozen linker.
 C2.6, the switch. Files: concurrency/xcall_gen.lean (print xcall2's
 program; `intr_off` and `intr_on` already print as `was =
 intr_disable()` and `intr_set(was)`), concurrency/xcall.c by `make
