@@ -408,10 +408,16 @@ from an invariant and no instruction is added. Phase 3, begun
 runqueue_insert, runqueue_take, runqueue_remove, sched_enqueue,
 sched_pick, sched_requeue; struct thread gains qprev, qof and qlv
 beside qnext, no assembly reading an offset of the struct; nothing
-calls sched_requeue yet). The first family's modules are still in
-the tree: whole2.lean imports whole.lean for six definitions and
-its table, and whole.lean imports runqueue.lean, so the family goes
-when that import does. OWED of phase 1:
+calls sched_requeue yet); and the first family is deleted
+(runqueue.lean, runqueue_tso.lean, whole.lean and whole_j, _w, _r,
+_thm, _live, loop_tso.lean, loop_irq.lean, loop_ipi.lean,
+root_live.lean, root_fair.lean, whole_sim.py, loop_irq_sim.py),
+whole2.lean keeping the six definitions it took from whole.lean in
+scheduler/whole_defs.lean and the old-to-new table as a record. The
+"2" names stay for now. Still naming the first family: scheduler/
+INVARIANTS.md's citations and constants (CORE is 53 and SECTION_MAX
+30 + 10 * NPRIO now), and the prose of some modules' docstrings and
+of this file's history. OWED of phase 1:
 "after 0 nothing was written" as a theorem; and the
 whole2 family; and two things for the composition with the loop:
 the store lemmas restated over a store and a witness with the

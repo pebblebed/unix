@@ -1,19 +1,22 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import scheduler.whole
+import scheduler.loop
+import scheduler.whole_defs
 import scheduler.runqueue2
 
 /-!
 # scheduler/whole2.lean
 
 The scheduler loop with the real bodies in its calls, over the run
-queue with doubly linked lists (scheduler/runqueue2.lean). The second
-family beside scheduler/whole.lean, which stays until the modules
-built on it have moved here (PLAN.md, "In flight": expand, port,
-contract). The program and the table of pcs only; the invariants, the
-simulation, the theorems and the bounds are owed, in modules beside
-this one, as runqueue2's invariant is stated.
+queue with doubly linked lists (scheduler/runqueue2.lean). It was the
+second family, beside scheduler/whole.lean, the loop over the singly
+linked run queue; that family was deleted once every module built on
+it had its twin here (2026-11-12; PLAN.md, "In flight": expand, port,
+contract). The program and the table of pcs; the invariants, the
+simulation, the theorems and the bounds are in the modules beside
+this one.
 
-The program is whole.lean's with two bodies changed and nothing else:
+The program is what whole.lean's was, with two bodies changed and
+nothing else:
 
 * `sched_pick(q)` is scheduler/runqueue2.lean's `pick`: after the pop
   it clears the new head's `qprev` and the taken thread's `qof`.
@@ -21,9 +24,8 @@ The program is whole.lean's with two bodies changed and nothing else:
   insert stores `qprev` beside each link, and `qlv` and `qof` after
   the tail.
 
-The renamings, the drain, the push, the arrival's two ends and the
-replacement of the loop's calls are whole.lean's own definitions, used
-here, not restated. `sched_requeue` is not in this program: the loop
+The renamings, the drain, the push and the replacement of the loop's
+calls are scheduler/whole_defs.lean's, which were whole.lean's. `sched_requeue` is not in this program: the loop
 does not call it; its caller is the turnstile's (PLAN.md, "Lending",
 (d)). So what this family proves is of the loop with no requeue
 beside it. A requeue writes a queue's list words under that queue's
@@ -34,9 +36,12 @@ requeue beside the loop is argued from that and proved by no module
 
 ## The table of pcs, whole.lean's to this program's
 
-Every instruction of whole.lean's program is in this one, in order,
-its jump targets moved with it (`table`); sixteen instructions are
-new (`fresh`, `fresh_is`). `old2new` is the map. In words:
+A record: whole.lean is gone. Every instruction of its program was
+in this one, in order, its jump targets moved with it; that was a
+theorem here, `table`, with `entry_old` for the entry, while both
+programs stood (from commit 5a1cd8e), and the ports of the modules
+built on whole.lean were made by it. Sixteen instructions are new
+(`fresh`, `fresh_is`). `old2new` is the map. In words:
 
     whole.lean          here        what
     0 .. 49             same        to the first insert's branch
@@ -383,19 +388,6 @@ stores of `qprev`, `qlv` and `qof`, and the branch and jump around
 the pick's store of the new head's `qprev`. -/
 def fresh : List Nat := [50, 54, 57, 58, 94, 98, 101, 102, 140, 141, 142, 143, 215, 219, 222, 223]
 
-/-- An instruction with its targets moved. -/
-def retarget (f : Nat → Nat) : Instr → Instr
-  | .br c t => .br c (f t)
-  | .jmp t => .jmp (f t)
-  | .ctxinit t pc => .ctxinit t (f pc)
-  | i => i
-
-set_option maxRecDepth 100000 in
-/-- Every instruction of whole.lean's program is in this one at
-`old2new` of its pc, its targets moved by `old2new`. -/
-theorem table : ∀ p, p < 223 →
-    progL[old2new p]? = (Scheduler.Whole.progL[p]?).map (retarget old2new) := by decide +kernel
-
 /-- The rest of this program is `fresh`: a pc is `old2new` of one of
 whole.lean's, or new, and not both. -/
 theorem fresh_is : ∀ p, p < 239 → (p ∈ fresh ↔ ∀ o, o < 223 → old2new o ≠ p) := by decide +kernel
@@ -403,7 +395,5 @@ theorem fresh_is : ∀ p, p < 239 → (p ∈ fresh ↔ ∀ o, o < 223 → old2ne
 /-- The map keeps order, so a range of whole.lean's pcs is a range
 here. -/
 theorem old2new_mono : ∀ p, p < 223 → old2new p < old2new (p + 1) := by decide +kernel
-
-theorem entry_old : old2new Scheduler.Whole.ENTRY = ENTRY := by decide
 
 end Scheduler.Whole2

@@ -2,25 +2,23 @@
 # compile. Four modules emit C: the wake list, the run queue, the loop
 # (loop.lean -> loop.c: schedule and sched_finish) and the sleep queues
 # (sleepq.lean -> sleepq.c). sched.c is the trusted glue around them and
-# is built by the root Makefile. runqueue_tso.lean is proof only (the
-# run queue under x86-TSO, model/Lag.lean) and is named in the run
-# queue's lake build line; wakelist_tso.lean likewise (the wake list
+# is built by the root Makefile. The run queue's proofs are modules
+# beside its program (runqueue2.lean: the invariant, a theorem a pc,
+# the theorems, the section bound, the x86-TSO form) and are named in
+# the run queue's lake build line through runqueue_gen's imports;
+# wakelist_tso.lean likewise (the wake list
 # under x86-TSO, model/Wait.lean), wakelist_irq.lean (the wake list
 # under interrupts) and wakelist_tso_irq.lean (both at once, a stub on
 # its CPU's store buffer, model/TSOIrq.lean; it imports the other two),
 # in the wake list's.
 # The 7b and 7e modules are proof only too (the loop proved of the
-# real run queue and wake list: loop_bound, fifo, whole, whole_j,
-# whole_w, whole_r, whole_thm; its bounds: whole_live; that program
-# under x86-TSO: loop_tso, on model/Switch.lean; what brings a CPU to
-# schedule: loop_irq, over model/Pace.lean; the root liveness
-# guarantee: root_live; starvation freedom among peers: root_fair; the
-# reschedule interrupt: loop_ipi; the loop's program over the doubly
-# linked run queue, runqueue2.lean, with the table of whole.lean's pcs:
-# whole2, and whole_w, _j, _r, _thm and _live over it: whole2_w,
-# whole2_j, whole2_r, whole2_thm, whole2_live; and loop_irq, root_live,
-# root_fair and loop_ipi over those: loop_irq2, root_live2, root_fair2,
-# loop_ipi2) and are named in the loop's lake build line.
+# real run queue and wake list: loop_bound, fifo, whole_defs, whole2,
+# whole2_j, whole2_w, whole2_r, whole2_thm; its bounds: whole2_live;
+# that program under x86-TSO: loop_tso2, on model/Switch.lean; what
+# brings a CPU to schedule: loop_irq2, over model/Pace.lean; the root
+# liveness guarantee: root_live2; starvation freedom among peers:
+# root_fair2; the reschedule interrupt: loop_ipi2) and are named in
+# the loop's lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -40,25 +38,27 @@ $(WAKE_GEN): wakelist.lean wakelist_tso.lean wakelist_irq.lean wakelist_tso_irq.
              $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Tactics.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build wakelist_gen scheduler.wakelist_tso_irq
 
-$(RQ_GEN): runqueue.lean runqueue_tso.lean runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean runqueue2_qs.lean runqueue2_thm.lean runqueue2_bound.lean runqueue2_h.lean runqueue2_tso.lean $(ROOT)/model/Havoc.lean $(ROOT)/concurrency/corelock.lean \
+$(RQ_GEN): runqueue_gen.lean runqueue2.lean runqueue2_inv.lean runqueue2_lem.lean runqueue2_loc.lean \
+           runqueue2_lock.lean runqueue2_fr.lean runqueue2_w.lean runqueue2_st.lean runqueue2_q.lean \
+           runqueue2_qs.lean runqueue2_thm.lean runqueue2_bound.lean runqueue2_h.lean runqueue2_tso.lean \
+           $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Havoc.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue_tso scheduler.runqueue2_bound scheduler.runqueue2_tso
+	cd $(ROOT) && $(LAKE) build runqueue_gen scheduler.runqueue2_bound scheduler.runqueue2_tso
 
 LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop_w4.lean loop_w5.lean \
              loop_w6.lean loop_w7.lean loop_w8.lean loop_w9.lean loop_w10.lean loop_w11.lean loop_w12.lean \
              loop_step.lean
-SIM_LEAN := loop_bound.lean fifo.lean whole.lean whole_j.lean whole_w.lean whole_r.lean whole_thm.lean \
-            whole_live.lean loop_tso.lean loop_irq.lean root_live.lean root_fair.lean loop_ipi.lean \
+SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             whole2.lean whole2_w.lean whole2_j.lean whole2_r.lean whole2_thm.lean \
             whole2_live.lean loop_irq2.lean root_live2.lean root_fair2.lean loop_ipi2.lean loop_tso2.lean
 
-$(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue.lean runqueue2.lean wakelist.lean \
+$(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean \
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
              $(ROOT)/model/Sim.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Progress.lean \
              $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean \
              $(ROOT)/model/Switch.lean $(ROOT)/model/Pace.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole_thm scheduler.whole_live scheduler.loop_tso \
-	  scheduler.loop_irq scheduler.root_live scheduler.root_fair scheduler.loop_ipi scheduler.whole2_thm scheduler.root_fair2 scheduler.loop_ipi2 scheduler.loop_tso2
+	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole2_thm scheduler.whole2_live \
+	  scheduler.root_fair2 scheduler.loop_ipi2 scheduler.loop_tso2
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)

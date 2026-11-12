@@ -101,25 +101,20 @@ What builds what
                                 thread_alloc, thread_free)
       scheduler/Makefile        proves wakelist.lean and the proof-only
                                 wakelist_tso.lean, wakelist_irq.lean
-                                and wakelist_tso_irq.lean, runqueue.lean and
-                                the proof-only runqueue_tso.lean,
+                                and wakelist_tso_irq.lean,
+                                runqueue2.lean with its proof modules
+                                (runqueue2_inv to runqueue2_tso),
                                 loop.lean with loop_tac, loop_w1..12
                                 and loop_step.lean, the
                                 proof-only 7b modules (loop_bound,
-                                fifo, whole, whole_j, whole_w,
-                                whole_r, whole_thm), 7e's
-                                (whole_live), the loop under
-                                x86-TSO (loop_tso), the tick's
-                                (loop_irq), the root guarantee's
-                                (root_live), the peers'
-                                (root_fair), the reschedule
-                                interrupt's (loop_ipi) and the
-                                second family's program (whole2,
-                                on runqueue2.lean, whole2_w,
-                                whole2_j, whole2_r, whole2_thm,
-                                whole2_live, and loop_irq2,
-                                root_live2, root_fair2, loop_ipi2),
-                                and
+                                fifo, whole_defs, whole2, whole2_j,
+                                whole2_w, whole2_r, whole2_thm),
+                                7e's (whole2_live), the loop under
+                                x86-TSO (loop_tso2), the tick's
+                                (loop_irq2), the root guarantee's
+                                (root_live2), the peers'
+                                (root_fair2), the reschedule
+                                interrupt's (loop_ipi2), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
                                 and the proof-only sleepq_tso and
@@ -248,42 +243,26 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/xcall_irq        <5   (the discipline; a 65-step
                                        schedule by decide +kernel)
     scheduler/loop               17   (model, invariant, lemmas)
-    scheduler/whole_j           ~23   (the queue invariant over 223
+    scheduler/loop_bound         <8
+    scheduler/whole2             <1   (a listing and the record of a
+                                       table, by decide)
+    scheduler/whole2_w           <1   (the wake-list invariant)
+    scheduler/whole2_j           1    (the queue invariant over 239
                                        instructions; step_simp only on
-                                       the 99 inside an enqueue or the
+                                       those inside an enqueue or the
                                        pick)
-    scheduler/whole_w, whole_r,
-      whole_thm, loop_bound      <8 each (the simulation: 197 of 223
+    scheduler/whole2_r           <1   (the simulation: most
                                        instructions by decide +kernel
                                        on the program text)
-    scheduler/whole_live         ~7   (the ranking: step_simp where
-                                       a CPU's own step is in schedule
-                                       or holds a ticket, about 180
-                                       cases; another CPU's step by a
-                                       table)
-    scheduler/loop_irq           <10  (the ranking before the drain:
-                                       66 pcs by one macro, the lock by
-                                       whole_live's lemmas; a 35-step
-                                       schedule by decide +kernel)
-    scheduler/root_live          ~25  (three small invariants, each a
-                                       table over the program text and
-                                       a dozen pcs by step_simp; the
-                                       ranking is loop_irq's and
-                                       whole_live's, composed)
-    scheduler/root_fair          <10  (the FIFOs' order from the next
-                                       state's chains; a product
-                                       ranking on root_live's)
-    scheduler/loop_ipi           <5   (loop_irq's ranking against a
-                                       second clock)
-    scheduler/whole2             <1   (a listing and its table, by
-                                       decide)
-    scheduler/whole2_w           <1   (whole_w's proofs at the new pcs)
-    scheduler/whole2_j           1    (whole_j's, the same)
-    scheduler/whole2_r           <1   (whole_r's, the same)
     scheduler/whole2_thm         <1
-    scheduler/whole2_live        <1
-    scheduler/loop_irq2 .. loop_ipi2  <1 each (the first family's
-                                       four, at the new pcs)
+    scheduler/whole2_live        <1   (the ranking: step_simp where
+                                       a CPU's own step is in schedule
+                                       or holds a ticket; another CPU's
+                                       step by a table)
+    scheduler/loop_irq2 .. loop_ipi2  <1 each (the ranking before the
+                                       drain, the root guarantee's
+                                       three invariants, the FIFOs'
+                                       order, a second clock)
     memory_management/.../frame  35
     concurrency/turnstile        21
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
@@ -309,7 +288,6 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        by simp from a state's facts,
                                        a 61-step one from the initial
                                        state by decide +kernel)
-    scheduler/runqueue           10
     scheduler/runqueue2_loc      ~25  (107 pcs, a theorem each, by
                                        evaluation at the pc)
     scheduler/runqueue2_thm      ~60  (the case split over 143 pcs)
@@ -322,15 +300,15 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        what they write; 76 a theorem
                                        each, by a dozen macros)
     model/Lag, threads/thread_tso,
-      scheduler/runqueue_tso     <5 each (the simulation is structural;
+      scheduler/runqueue2_tso     <5 each (the simulation is structural;
                                        the clients' checks are decide
                                        +kernel on the program text)
     model/Switch,
-      scheduler/loop_tso         <5 each (Lag.lean's simulation with
+      scheduler/loop_tso2         <5 each (Lag.lean's simulation with
                                        saves among the entries; the
                                        client's checks decide +kernel
                                        on the 223 instructions, its
-                                       facts read across whole_r's
+                                       facts read across whole2_r's
                                        relation)
     model/Wait,
       scheduler/wakelist_tso,
@@ -534,7 +512,7 @@ the theorems are about, checked like generated C.
 
 Shared-memory, n CPUs: model/Lang.lean + model/Sem.lean, used by
 concurrency/corelock.lean, threads/thread.lean, scheduler/wakelist.lean
-and scheduler/runqueue.lean. The recipe:
+and scheduler/runqueue2.lean. The recipe:
 
 1. Write each C function's body as a `Stmt`. Shared memory only
    through load/store/fetchAdd/cas/xchg on a `Ref`. Opaque calls are
@@ -594,7 +572,7 @@ and scheduler/runqueue.lean. The recipe:
    with `call`: the proof sees the lock's instructions at new pcs and
    re-proves its invariant for them; the printer emits the C call.
    The module says in its docstring that the call text names the
-   function whose body is the inlined statement (runqueue.lean).
+   function whose body is the inlined statement (runqueue2.lean).
 9. Or, for a procedure that has a specification, prove against the
    specification and transfer (model/Refine.lean; the adaptive lock's
    is concurrency/adaptive_spec.lean, which is also the worked
@@ -617,7 +595,7 @@ and scheduler/runqueue.lean. The recipe:
 10. Or, where the specification keeps state the real body lacks (a
    membership word for a FIFO) or one real step stands for several
    abstract ones, prove a forward simulation (model/Sim.lean;
-   scheduler/whole_r.lean is the worked example). The relation is
+   scheduler/whole2_r.lean is the worked example). The relation is
    Refine.lean's equation of projections, a structural invariant of
    the real body's own words, and what the abstract program's own
    words say of them. Per real instruction: `stutter_rel` (no
@@ -637,7 +615,7 @@ and scheduler/runqueue.lean. The recipe:
    packed in one conjunction, so give each equation of an invariant
    its own field.
 11. A bound on how long something takes (model/Progress.lean;
-   scheduler/whole_live.lean is the worked example). The model has
+   scheduler/whole2_live.lean is the worked example). The model has
    no scheduler, so the bound is in steps of the CPU waited on:
    say who that is at every state (`Aw`: the CPU itself, or the
    one it spins behind, or the one whose store it polls for), and
@@ -650,7 +628,7 @@ and scheduler/runqueue.lean. The recipe:
    with each wait ahead of it budgeted at its worst, plus the wait
    it is in; a wait behind several CPUs is a `cpuSum` compared term
    by term (`cpuSum_mono`, `cpuSum_lt`). Check the ranking on
-   executions first (scheduler/whole_sim.py, `mu`): a wrong
+   executions first (scheduler/whole2_sim.py, `mu`): a wrong
    constant fails in seconds there and in minutes here. A step of
    the CPU itself is a `step_simp` per pc; a step of another is a
    frame, so classify what it can touch by a table. Three traps:
@@ -707,7 +685,7 @@ and scheduler/runqueue.lean. The recipe:
    thread's run ends), there is no second agent to schedule: the
    interrupt is a condition on a choice the program already has,
    with a clock beside the system (model/Pace.lean: `Pace`, `Paced`,
-   `PRanked`; scheduler/loop_irq.lean is the worked example). Count
+   `PRanked`; scheduler/loop_irq2.lean is the worked example). Count
    the clock in the steps of the CPU waited on, as the bound is
    counted: a clock in the CPU's own steps does not see the steps of
    the holder it spins behind, and the waits then multiply the slice
@@ -883,7 +861,7 @@ files/fd_tso.lean do. Plain stores read remotely through RMWs (the
 thread state word): model/Lag.lean (`lag_view`), with the windows by
 `decide` and, where a window holds plain loads, the lock's words as
 the stable set, as threads/thread_tso.lean and
-scheduler/runqueue_tso.lean do (and files/mem_tso.lean, the
+scheduler/runqueue2_tso.lean do (and files/mem_tso.lean, the
 degenerate case: stores, and no load at all). A plain load, inside a
 window, of a word another CPU writes is neither, unless the reader
 waits out the one value it can read stale (the wake list's link under
@@ -907,7 +885,7 @@ stale read the protocol
 does not wait out is still a port of its own. A program that switches
 contexts with stores pending (the scheduler loop): model/Switch.lean
 (`switch_view`), whose machine keeps the buffer with the CPU across a
-switch and puts the switch's save in it, as scheduler/loop_tso.lean
+switch and puts the switch's save in it, as scheduler/loop_tso2.lean
 does. Beside model/Lag.lean's hypotheses the module gives the
 contexts a windowed switch may resume (`CStab`: none another CPU
 saves or prepares meanwhile) and where a switch resumes (`resume`),
@@ -1104,7 +1082,7 @@ Lean
   that did not; a later binder with the same name (`fun c hc =>`
   under an outer `hc`) ends up shadowed. Give outer hypotheses
   distinct names (`hchain`, `hsucc`).
-- A per-CPU invariant with many clauses (`CpuOK` in runqueue.lean)
+- A per-CPU invariant with many clauses (`CpuOK` in runqueue2.lean)
   is a conjunction, so `simp [CpuOK, hp]` evaluates it at a known pc,
   plus one accessor theorem per clause, generated from the same
   list, so lemmas can name a clause instead of counting `.2`s.
@@ -1154,10 +1132,10 @@ Lean
   its RUNNABLE store; loop.lean's three calls to sched_pick,
   sched_enqueue_home and wakelist_drain have the phase 1 abstractions
   as bodies). Say so in the docstring, and name the proof that covers
-  the rest (runqueue.lean, wakelist.lean). The honest end state is a
+  the rest (runqueue2.lean, wakelist.lean). The honest end state is a
   contract the real body is proved to meet and a simulation theorem
   that links the two (PLAN.md item 7b; the loop's three calls have
-  it, scheduler/whole_r.lean).
+  it, scheduler/whole2_r.lean).
 - A `call` body's locals are the callee's and are not declared in the
   caller's C; a result the caller reads (`next = sched_pick(q)`) must
   also be assigned by the caller's own text, or listed in the `Fn`'s

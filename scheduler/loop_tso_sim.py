@@ -1,8 +1,8 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
-# The scheduler loop under x86-TSO on executions (scheduler/loop_tso.lean;
+# The scheduler loop under x86-TSO on executions (scheduler/loop_tso2.lean;
 # HACKING.md: check a statement on executions before proving it). The
-# program is scheduler/whole.lean's, the loop with the real run queue and
-# wake list in its calls, read by scheduler/whole_sim.py's parser. It is
+# program is scheduler/whole2.lean's, the loop with the real run queue and
+# wake list in its calls, read by scheduler/whole2_sim.py's parser. It is
 # run on model/Switch.lean's machine, transliterated: a store buffer per
 # CPU whose entries are stores and context saves, a switch that leaves
 # the buffer where it is and resumes what its own CPU sees.
@@ -14,12 +14,12 @@
 #     after every step, and a CPU that catches up (at a drain, or when its
 #     buffer empties) is the machine's CPU, every load of its run having
 #     read what the machine read;
-#   - the hypotheses loop_tso.lean proves of the SC states (`Stab`,
+#   - the hypotheses loop_tso2.lean proves of the SC states (`Stab`,
 #     `CStab`, `resume`, `Excl`), on the lagging state after every step;
 #   - no_stale_load on the machine: no switch resumes a thread whose save
 #     is in another CPU's buffer; and pending_running: a thread whose
 #     save is in a buffer is RUNNING (or WAKING) in memory itself;
-#   - scheduler/whole_sim.py's checks (the loop's, the queue's and the
+#   - scheduler/whole2_sim.py's checks (the loop's, the queue's and the
 #     list's theorems) on the drained view.
 # The events the theorem is about are counted, and a run of the whole
 # that saw none of some kind fails. From the repository root:
@@ -27,14 +27,12 @@
 import os, random, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-# The program: whole.lean's, or with `2` as the first argument the
-# second family's (whole2.lean, the doubly linked level lists).
-FAMILY2 = len(sys.argv) > 1 and sys.argv[1] == '2'
-if FAMILY2:
+# The program: whole2.lean's (the doubly linked level lists). A first
+# argument `2` is accepted and means the same: it once chose this
+# program over whole.lean's, the first family's, which is gone.
+if len(sys.argv) > 1 and sys.argv[1] == '2':
     del sys.argv[1]
-    import whole2_sim as ws
-else:
-    import whole_sim as ws
+import whole2_sim as ws
 PROG, N, ev, evc, ref, gget, Bad, SWITCH, ENTRY, L_ = (ws.PROG, ws.N, ws.ev, ws.evc, ws.ref, ws.gget,
                                                        ws.Bad, ws.SWITCH, ws.ENTRY, ws.L_)
 

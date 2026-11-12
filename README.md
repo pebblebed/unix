@@ -409,33 +409,45 @@ Map of the source tree:
       fifo.lean          the run queues' FIFOs as memory: one lemma
                          per store the queue code makes, the caller's
                          obligations as hypotheses
-      whole.lean         PLAN's 7b, the real program: the loop with
-                         runqueue.lean's pick and enqueue and
+      whole_defs.lean    what the real program is built with:
+                         renaming a statement's locals and words,
+                         the wake list's drain and push in the
+                         loop's namespace, replacing the bodies of
+                         a statement's calls
+      whole2.lean        PLAN's 7b, the real program: the loop with
+                         runqueue2.lean's pick and enqueue (lists
+                         doubly linked, qof and qlv) and
                          wakelist.lean's push and drain in its
-                         calls; whole_sim.py runs it on random
+                         calls; whole2_sim.py runs it on random
                          interleavings beside loop.lean's abstract
                          program and checks the relation after
-                         every step
-      whole_j.lean       the queue invariant over it: FIFOs, the
+                         every step. (The "2": until 2026-11-12 a
+                         first family stood beside this one, over a
+                         singly linked run queue; the module keeps
+                         the table of that program's pcs as a
+                         record)
+      whole2_j.lean      the queue invariant over it: FIFOs, the
                          core lock's tickets, each CPU's locals in
                          an enqueue or a pick; kept by every step
                          given callers that enqueue only what is on
-                         no queue
-      whole_w.lean       the wake-list invariant over it: each
+                         no queue. Of the heads, tails and forward
+                         links; what qprev, qof and qlv say is
+                         runqueue2's, not stated of this program
+      whole2_w.lean      the wake-list invariant over it: each
                          CPU's list and each drainer's chain;
                          kept by every step given callers that
                          push only what is on no list
-      whole_r.lean       the simulation: every state of it is
+      whole2_r.lean      the simulation: every state of it is
                          related to a state of loop.lean's program
                          (rel_reach); a wake to another CPU is an
                          arrival there
-      whole_thm.lean     loop.lean's five theorems of it, and
+      whole2_thm.lean    loop.lean's five theorems of it, and
                          that a RUNNABLE worker is on a FIFO or
                          popped, a queued thread RUNNABLE or being
                          inserted, a WAKING worker held by its
                          waker, a list or a drainer, a listed
                          thread WAKING
-      loop_tso.lean      the same program under x86-TSO:
+      loop_tso2.lean     the same program under x86-TSO:
                          model/Switch.lean applied (the switch with
                          five stores to the CPU's control block
                          pending, loaded back by the resumed
@@ -447,16 +459,14 @@ Map of the source tree:
                          save; loop_tso_sim.py runs the machine
                          beside the lagging SC state and checks the
                          hypotheses on executions
-      loop_tso2.lean     loop_tso.lean over whole2.lean's program
-                         (the second run-queue family): the same
-                         theorems, the switch at pc 182
-      whole_live.lean    PLAN's 7e, its bounds: a pass through
+      whole2_live.lean   PLAN's 7e, its bounds: a pass through
                          schedule, the drain and a ticket's tenure
-                         each take a bounded number of steps of the
+                         (53 steps to those behind it, CORE) each
+                         take a bounded number of steps of the
                          CPUs waited on (schedule_bounded,
                          drain_bounded, tenure_bounded); under a
                          scheduler, of all steps (schedule_fair)
-      loop_irq.lean      what brings a CPU to schedule: the tick as
+      loop_irq2.lean     what brings a CPU to schedule: the tick as
                          a discipline on the loop's schedules (a
                          clock per CPU, and the choice that keeps a
                          CPU at its thread's work forced once the
@@ -464,9 +474,9 @@ Map of the source tree:
                          within the rest of a pass, the slice and
                          one arrival (enter_bounded), and without
                          the discipline never (lax_runs_on);
-                         loop_irq_sim.py checks the ranking, and
+                         loop_irq2_sim.py checks the ranking, and
                          the root guarantee's, on executions
-      root_live.lean     the root liveness guarantee: on those
+      root_live2.lean    the root liveness guarantee: on those
                          schedules, with an online count of at
                          least 1, a run queue is not left with a
                          thread on it, its CPU claiming none, for
@@ -476,53 +486,19 @@ Map of the source tree:
                          thread claimed is RUNNING and the head of
                          its queue's best level (claimed_running,
                          pick_best)
-      root_fair.lean     starvation freedom among peers: a step
+      root_fair2.lean    starvation freedom among peers: a step
                          pops a FIFO's head or leaves it, or adds
                          at its tail (fifo_step); a thread with p
                          ahead of it and nothing outranking its
                          level is taken within p + 2 rounds of the
                          root guarantee (peers_bounded)
-      loop_ipi.lean      the reschedule interrupt as a second
+      loop_ipi2.lean     the reschedule interrupt as a second
                          discipline: a clock a push onto a CPU's
                          wake list starts and its drain stops; a
                          CPU with a thread on its list is at its
                          drain within the rest of a pass, the
                          interrupt's delivery and one arrival
                          (listed_enter_bounded)
-      whole2.lean        the second family's program: the loop with
-                         runqueue2.lean's pick and enqueue (lists
-                         doubly linked, qof and qlv) in its calls,
-                         and the table of whole.lean's pcs old to
-                         new (old2new, table); whole2_sim.py runs
-                         it as whole_sim.py runs whole.lean's and
-                         checks the new words too. Its queue
-                         invariant, simulation, theorems and
-                         bounds are owed (PLAN.md)
-      whole2_w.lean      whole_w.lean over whole2.lean's program:
-                         the wake-list invariant, kept by every
-                         step given callers that push only what
-                         is on no list
-      whole2_j.lean      whole_j.lean over whole2.lean's program:
-                         the queue invariant of the three words
-                         whole_j reads (the new instructions leave
-                         them alone); what qprev, qof and qlv say
-                         is runqueue2's, not stated of this program
-      whole2_r.lean      whole_r.lean over it: the simulation with
-                         loop.lean's program, the same relation and
-                         linearization points (rel_reach)
-      whole2_thm.lean    whole_thm.lean over it: loop.lean's five
-                         theorems and the seven of the queues and
-                         lists, of this program
-      whole2_live.lean   whole_live.lean over it: the bounds, a
-                         tenure now 53 steps to those behind it
-                         (CORE), the pass SCHED_MAX with that
-      loop_irq2.lean,    loop_irq, root_live, root_fair and
-      root_live2.lean,   loop_ipi over it: what brings a CPU to
-      root_fair2.lean,   schedule, the root guarantee, starvation
-      loop_ipi2.lean     freedom among peers and the reschedule
-                         interrupt, of this program;
-                         loop_irq2_sim.py checks their rankings on
-                         executions first
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h
@@ -553,7 +529,7 @@ Map of the source tree:
       sleepq.c           generated; sleepq.h (the hash and the wait
                          wrappers, trusted), sleepq_prims.h (the
                          storage, the block, the callout's kick)
-      wakelist.lean, runqueue.lean  proved; emit wakelist.c, runqueue.c
+      wakelist.lean, runqueue2.lean  proved; emit wakelist.c, runqueue.c
       wakelist.lean      per-CPU wake list: exchange push, drain-all;
                          proofs that a thread is on at most one list
                          and every push is drained once; printer
@@ -570,25 +546,21 @@ Map of the source tree:
                          wakelist_tso_irq_sim.py runs it
       wakelist.c         generated (wakelist_gen.lean); wakelist.h,
                          wakelist_prims.h
-      runqueue.lean      per-CPU FIFOs per priority under the core
-                         lock, inlined by `call`; proofs of
-                         separation, RUNNABLE = on a FIFO, best-first
-                         pop, and the section bound; printer
-      runqueue_tso.lean  the same under x86-TSO: model/Lag.lean applied,
-                         the stable words a FIFO's head and tail under
-                         its queue's lock
       runqueue.c         generated (runqueue_gen.lean); runqueue.h,
                          runqueue_prims.h
-      runqueue2.lean     the second family: the levels doubly
+      runqueue2.lean     per-CPU lists per priority under the core
+                         lock, inlined by `call`: the levels doubly
                          linked (qprev), membership words (qof, qlv),
-                         runqueue_remove and sched_requeue; the
-                         program, with runqueue2_sim.py. Not yet the
-                         source of runqueue.c (PLAN.md, "In flight")
+                         insert, take, remove, sched_enqueue,
+                         sched_pick and sched_requeue; the program,
+                         with runqueue2_sim.py; the source of
+                         runqueue.c (printer: runqueue_gen.lean)
       runqueue2_inv.lean its invariant; _lem, _fr, _q.lean the frame
                          lemmas; _loc, _lock, _w, _st, _qs.lean a
                          theorem a pc; runqueue2_thm.lean inv_reach,
-                         runqueue.lean's theorems under their names
-                         and the requeue's; runqueue2_bound.lean the
+                         separation, RUNNABLE = on a list, popped or
+                         being moved, best-first pop, the claim, and
+                         the requeue's; runqueue2_bound.lean the
                          section bound; runqueue2_h.lean the requeue's
                          unlocked first read as a read of any value;
                          runqueue2_tso.lean the theorems under
@@ -1108,7 +1080,7 @@ own small machine (the interrupt flag). Modules that share memory
 across CPUs are written in model/Lang.lean and proved against
 model/Sem.lean; concurrency/corelock.lean is the first, then
 threads/thread.lean, scheduler/wakelist.lean,
-scheduler/runqueue.lean, which inlines the core lock's program with
+scheduler/runqueue2.lean, which inlines the core lock's program with
 `call` and so composes with it (as vm/kva_region.lean does, whose
 sections are proved as sequential runs under the lock rather than pc
 by pc), and scheduler/loop.lean, the first
