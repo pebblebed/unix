@@ -6212,12 +6212,60 @@ program does come to wait is the simulator's count and not a theorem
 (a schedule from the initial state by `decide +kernel`, as
 concurrency/adaptive_progress.lean's `block_reached`, would make it
 one).
-Owed, in order: (1) tty_write and `out` emitted, then
-console/printk.c; then tty_rw.lean's program with the lock's real
-bodies and under x86-TSO, as ldisc_real.lean and ldisc_tso.lean are
-of ldisc_lock.lean's (`follows` for a list of regions is the generic
-half still to state; the refinement's map is `phi` with the real
-bodies' pcs for LockF's).
+Owed, in order, as grains (2026-11-12, at the wind-down; each for one
+small session; G1, G2, G3, G6 and G7 can run side by side, G4 follows
+G1, G5 follows G4):
+G1. A reader does come to wait. File: a new proof-only
+devices/tty/tty_rw_reach.lean (lakefile root; named in
+devices/tty/Makefile's lake build line beside tty_rw_wait). Statement:
+a state reached from `init 2` in `RW.progR` with CPU 0 satisfying
+`RWait.waitPh` at pc 362 with `cur = sq`, by an explicit schedule
+(CPU 1: an ioctl TCSETS choosing ICANON 1; CPU 0: a read of 1) whose
+end state's facts are `decide +kernel`. Imitate
+concurrency/adaptive_progress.lean, `block_reached`. Check: the build,
+no sorry. Smaller model.
+G2. tty_write emitted. Files: devices/tty/tty_rw.lean (a fifth choice
+in `clientR`, `chooseCtl`'s place taken as it is: `f` below 5),
+tty_io_gen.lean, tty.c (`out` stays, becomes non-static
+`tty_out(t, buf, n)`, a line in tty_io_prims.h and in
+arch/x86_64/INVARIANTS.md). The statement: `ttyWrite`: load `lfl`
+TOSTOP; if set, `r = proc_tty_check(t, SIGTTOU)` and return it if not
+0; prim `tty_out`; `r = n`. No region, no lock: every pc is quiet, so
+the change is `phi`'s last rows (all 2), the ranges 518 in tty_rw.lean
+and tty_rw_wait.lean, and the checks run again; the function sits last
+so no pc moves. Imitate `ttyPoll`'s addition (commit a0667b4). Checks:
+`make -C devices/tty check`, test/diff (t_tty, t_job, sh). Note for
+G5: this read of `c_lflag` is outside the lock, as tty.c's was and the
+reference kernel's is. Smaller model.
+G3. tty_rw_sim.lean under tools/sim_mutate.py: add the program to the
+tool's list as the other simulators are, run `--all --write`, read the
+survivors. Imitate the entry for scheduler/sleepq_sim.py. Smaller
+model.
+G4. tty_rw.lean's program with the lock's real bodies. File: a new
+devices/tty/tty_rw_real.lean. `progC := compile (clientR
+Spec.realAcquire-and-release as ldisc_real.lean names them) 0`;
+`simOK` onto `RW.progR` in chunks of a hundred pcs
+(files/fd_inv.lean's way; the program passes nine hundred
+instructions), the runs taken again from the triples at the regions'
+places in `progC` (HACKING recipe 15's last paragraph). Imitate
+devices/tty/ldisc_real.lean line for line; the callee's locals that
+clash are listed there (`b` became `ch`). Check: build, no sorry.
+Larger model, or a careful smaller one: the pc map is long.
+G5. That program under x86-TSO: devices/tty/tty_rw_tso.lean by
+`drf_tso`, imitating devices/tty/ldisc_tso.lean. Two loads are outside
+the discipline and need a decision or an argument first: tty_read's
+`f->flags` (files/'s word, not the terminal's: outside `prot`) and,
+after G2, tty_write's `c_lflag`. Larger model.
+G6. console/printk.c emitted: read devices/console first; the lock is
+the console's (class console, under tty's for the echo), the body a
+loop over bytes to the drivers' putc. Its own module
+devices/console/printk.lean on tty_lockF's shape with the console's
+lock; imitate devices/tty/tty_io.lean (one function, one region or
+none). Check: boot test (every line of it goes through printk) and
+test/diff. Smaller model if the loop has no early return.
+G7. devices/INVARIANTS.md, "The interrupt side": when time/'s mend of
+handoff_post's wake lands (this entry, FOUND), say there what the
+interrupt thread now relies on; a paragraph, no Lean.
 (2) `section_spec`'s second half between two TSO states, and the
 terminal's state as the fold of `Spec` over the sections in lock
 order (a ghost history). (3) The signal's sending and the
