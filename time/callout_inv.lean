@@ -244,6 +244,7 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   sA : c.pc = 66 → c.l "a" = g "armed" (c.l "co")
   sNow : c.pc = 70 → c.l "now" = g "ticks" c.id
   sDl : (72 ≤ c.pc ∧ c.pc ≤ 91) → g "dl" (c.l "co") = c.l "d"
+  sCc : c.pc = 75 → g "ccpu" (c.l "co") = c.id
   sOff : ((76 ≤ c.pc ∧ c.pc ≤ 89) ∨ c.pc = 91) →
            g "armed" (c.l "co") = 1 ∧ g "ccpu" (c.l "co") = c.id ∧ ∀ q, c.l "co" ∉ Q q
   sPv0 : c.pc = 77 → c.l "pv" = 0

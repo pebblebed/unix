@@ -143,14 +143,14 @@ macro "cl_roles " hp:ident : tactic =>
 set_option hygiene false in
 macro "cl_fields " hp:ident : tactic =>
   `(tactic| (have ⟨me, co, co51, dead, pcMax, rcHead, rcNZ, due01, due0, rd, now, isDue, nx, pop, sA, sNow,
-               sDl, sOff, sPv0, sGo, sWalk, sWalk85, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
+               sDl, sCc, sOff, sPv0, sGo, sWalk, sWalk85, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
                cA, cArmed, cGo, cWalk, cWalk127, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
                cEnd⟩ := h.cpu k
              have hid := h.ids k
              simp only [$hp:ident, cancelDone, NCO, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
                false_and, and_false, or_false, false_or, true_or, or_true, false_implies, implies_true,
                forall_const, not_false_eq_true, not_true_eq_false, and_self, or_self, reduceCtorEq,
-               ne_eq] at me co co51 dead pcMax rcHead rcNZ due01 due0 rd now isDue nx pop sA sNow sDl sOff sPv0 sGo sWalk sWalk85 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk127 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd))
+               ne_eq] at me co co51 dead pcMax rcHead rcNZ due01 due0 rd now isDue nx pop sA sNow sDl sCc sOff sPv0 sGo sWalk sWalk85 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk127 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd))
 
 set_option hygiene false in
 macro "cl_clause" : tactic =>

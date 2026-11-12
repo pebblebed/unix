@@ -87,7 +87,7 @@ root = "proc.exec_load_gen"
 [[lean_lib]]
 name = "time"
 srcDir = "."
-roots = ["time.handoff", "time.callout", "time.callout_inv", "time.callout_list", "time.callout_step", "time.callout_loc"]
+roots = ["time.handoff", "time.callout", "time.callout_inv", "time.callout_list", "time.callout_step", "time.callout_loc", "time.callout_mem", "time.callout_st"]
 
 [[lean_exe]]
 name = "kva_gen"

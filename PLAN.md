@@ -475,9 +475,11 @@ inlined, time/callout.lean; time/callout_sim.py, which checks the
 candidate invariant after every step; the lock's ticket invariant,
 time/callout_inv.lean, and the sorted list's stores,
 time/callout_list.lean, proved; the invariant, and its step at the
-112 instructions that write no memory, time/callout_loc.lean, proved;
-OWED before anything is claimed of callout.c, which is still the
-trusted C: the step at the 14 stores and the 10 locked instructions,
+112 instructions that write no memory, time/callout_loc.lean, and at
+the nine stores that leave the lists as they were,
+time/callout_st.lean, proved; OWED before anything is claimed of
+callout.c, which is still the trusted C: the step at the five stores
+of a list (40, 89, 91, 119, 121) and the 10 locked instructions,
 the theorems (a function runs only past
 its deadline and off its list, every arming ends once, cancel is
 synchronous), the x86-TSO form, the generator); S4, the FPU switch
