@@ -868,15 +868,17 @@ the program and its listing, 259 instructions, no plain store, with
 lend_walk2_sim.py; nothing proved of it yet, and lend_walk*.lean
 stays until it is. The release gives back its own loan
 (lend_return), pops the best sleeper, lends it the best level left
-and wakes it; take is a loop. Three things more, found on the finer
-model: a blocker gives back what the turnstile lends it when it
+and wakes it; take is a loop. Three things more (PROVISIONAL with
+the release, for the owner's list; lend_walk2.lean's header has
+them at length), found on the finer model: (1) a blocker gives back what the turnstile lends it when it
 enrols (a thread in transit that lost the lock; without it the walk
-reads itself as inheritor and asks for the chain lock it holds); at
-a lock with no owner the walk lends to the thread the turnstile
-lends to (a sleeper raised while the lock is free is otherwise left
-above what the thread in transit is lent, for its whole tenure);
-the walk lowers its level to the lock's best waiting level and
-carries that on. Its invariant is stated
+reads itself as inheritor and asks for the chain lock it holds);
+(2) at a lock with no owner the walk lends to the thread the
+turnstile lends to (a sleeper raised while the lock is free is
+otherwise left above what the thread in transit is lent, for its
+whole tenure); (3) the walk lowers its level to the lock's best
+waiting level and carries that on (the simulator does not fail
+without this one). Its invariant is stated
 (concurrency/lend_walk2_inv.lean, unproved, every clause checked by
 the simulator): the first family's, with one predicate for whom a
 turnstile may lend to (`Cand`: the owner, a releaser not yet through
