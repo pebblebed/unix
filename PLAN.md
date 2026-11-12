@@ -2117,7 +2117,18 @@ clause that held between two old pcs holds at the new one between
 them. Imitate: scheduler/whole2.lean (`old2new` and how a port keeps
 names), HACKING.md's traps for a longer listing (maxRecDepth). The
 check: `lake build concurrency.xcall2`, no sorry, `#print axioms` of
-each exported theorem as xcall.lean's.
+each exported theorem as xcall.lean's. DONE (2026-11-12, 5913a8a and
+393443c): the program as stated, the table (`old2new`, `fresh`,
+`fresh_is`, `old2new_mono`, `table`, and back, `new2old`), and the six
+theorems under their names, unweakened, with the pcs moved by the
+table (the call 13 to 51, a drain's walk 36 to 45 through `dq`). They
+are not re-proved: the two primitives stutter, so model/Refine.lean
+maps the program onto xcall.lean's (`simOK`, `respects` by decide;
+`reach_old`: the same store and locals, each pc by `new2old`), and
+each theorem is xcall.lean's read back. Later grains reason about a
+state through `reach_old` and xcall.lean's `Inv`. The wait's drain is
+its own body, `poll`, called as `xcall_poll()`, for C2.6 to print.
+C2.1's simulator checks its program against this `prog_eq`.
 C2.3, the interrupt discipline (taken, 2026-11-12). Files: concurrency/xcall2_irq.lean
 (new). Statement: xcall_irq.lean's `IReach` with `masked` the push
 window and the poll's stretch in xcall2's pcs; `spin_runnable` as
