@@ -1538,4 +1538,179 @@ theorem W_frame (IPI : Nat) {s s' : Sys (n + n)} {m m' : Sent n} {L L' : Lists (
 
 end Frame
 
+/-! ### What another agent's step writes -/
+
+section Others
+variable {N : Nat}
+
+set_option maxHeartbeats 4000000 in
+/-- A link reads pending after a step only if it did before, or the
+step is the pending mark (pc 21) of that link. -/
+theorem next_one (hn : N ≤ 4096) {s : Sys N} (h : Reach prog (init N) s) (a : Fin N) (v y : Nat)
+    (hy : (Model.step prog s a v).g "next" y = 1) :
+    s.g "next" y = 1 ∨ ((s.cpu a).pc = 21 ∧ y = (s.cpu a).l "r" * 4096 + (s.cpu a).l "t") := by
+  have hI := inv2 hn h
+  have hold : (s.cpu a).pc = 23 → (s.cpu a).l "old" ≠ 1 := fun hp => by
+    have := (hI.ini a).oldne; rw [oldS_pc, oldS_l] at this; exact this (by simp [new2old, hp])
+  revert hy
+  pc_cases (s.cpu a).pc : 0 .. 70 with hp
+  all_goals first
+    | (rw [step_halt _ v (by omega)]; exact Or.inl)
+    | (step_simp hp prog_eq; intro hy; exact Or.inl (by simpa [Store.set_def] using hy))
+    | (step_simp hp prog_eq; intro hy; split at hy <;> exact Or.inl (by simpa [Store.set_def] using hy))
+    | (step_simp hp prog_eq; intro hy
+       simp only [Store.set_def] at hy
+       split at hy
+       · rename_i hc
+         right; constructor
+         · trivial
+         · simp at hc; omega
+       · exact Or.inl hy)
+    | (step_simp hp prog_eq; intro hy
+       simp only [Store.set_def] at hy
+       split at hy
+       · exact absurd hy (hold hp)
+       · exact Or.inl hy)
+
+/-- A step of agent `a` changes `t`'s mailbox list only if it pushes
+onto it (pc 22) or takes it (pcs 34, 55, with `m = t`). -/
+theorem LH_step (s : Sys N) (a : Fin N) (L : Lists N) (t : Nat) :
+    (Lstep s a L).LH t = L.LH t ∨ ((s.cpu a).pc = 22 ∧ (s.cpu a).l "t" = t) ∨
+      (((s.cpu a).pc = 34 ∨ (s.cpu a).pc = 55) ∧ (s.cpu a).l "m" = t) := by
+  unfold Lstep
+  split
+  · by_cases e : t = (s.cpu a).l "t"
+    · exact Or.inr (Or.inl ⟨by assumption, e.symm⟩)
+    · left; simp [lpush, e]
+  split
+  · by_cases e : t = (s.cpu a).l "m"
+    · exact Or.inr (Or.inr ⟨by assumption, e.symm⟩)
+    · left; simp [ltake, e]
+  split
+  · left; simp [ldrop]
+  · left; rfl
+
+theorem LD_step (s : Sys N) (a : Fin N) (L : Lists N) (d : Fin N) (hd : d ≠ a) :
+    (Lstep s a L).LD d = L.LD d := by
+  unfold Lstep
+  split
+  · rfl
+  split
+  · simp [ltake, hd]
+  split
+  · simp [ldrop, hd]
+  · rfl
+
+end Others
+
+/-! ### Another agent's step -/
+
+section CaseA
+variable {n : Nat} {IPI : Nat}
+
+theorem head_ne {N : Nat} {s : Sys N} {L : Lists N} (hL : ListsOK (oldS s) L) {t x : Nat}
+    (hx : x ∈ L.LH t) : s.g "head" t ≠ 0 := by
+  intro e
+  have hc := hL.chH t
+  rw [oldS_g, e] at hc
+  rw [hc.zero] at hx; simp at hx
+
+theorem wl_congr {g' g : Store} {t : Nat} (hg : ∀ x, g' "next" x = g "next" x) (c : Cpu) (D : List Nat) :
+    wl g' t c D = wl g t c D := by
+  unfold wl; simp only [fl_congr hg, part_congr hg]
+
+/-- The clock does not run back while the CPU stays busy. -/
+theorem clk_mono {m m' : Sent n} {s : Sys (n + n)} {a : Fin (n + n)} {v : Nat}
+    (hnx : (arrive IPI : Pace (n + n) (Sent n)).next m s a v m') (t : Fin n)
+    (hb : busy s t) (hb' : busy (Model.step prog s a v) t) : (m t).getD 0 ≤ (m' t).getD 0 := by
+  rcases hm : m t with _ | x
+  · simp
+  · obtain ⟨x', h1, h2, -⟩ := (hnx t hb').1 x hb hm
+    rw [h1]; simpa using h2
+
+theorem frontT_le_of {s s' : Sys (n + n)} {m m' : Sent n} {L L' : Lists (n + n)} {t : Fin n}
+    (e1 : s'.cpu (thr t) = s.cpu (thr t)) (e2 : s'.cpu (stub t) = s.cpu (stub t))
+    (hT : WLe (wT s' L' t) (wT s L t)) (hS : WLe (wS s' L' t) (wS s L t))
+    (hc : (s.cpu (stub t)).pc = 0 → (m t).getD 0 ≤ (m' t).getD 0) :
+    frontT IPI s' m' L' t ≤ frontT IPI s m L t := by
+  have a1 := walkAll_le_of (c := s.cpu (stub t)) rfl hS
+  have a2 := walkAll_le_of (c := s.cpu (thr t)) rfl hT
+  unfold frontT; rw [e1, e2]
+  by_cases b1 : (s.cpu (stub t)).pc = 1; · simp [b1]
+  by_cases b2 : (s.cpu (stub t)).pc = 2; · simp [b2]
+  by_cases b3 : (s.cpu (stub t)).pc = 54; · simp [b3]
+  by_cases b4 : (s.cpu (stub t)).pc = 55; · simp [b4]
+  by_cases b5 : (s.cpu (stub t)).pc ≠ 0
+  · simp only [b1, b2, b3, b4, b5, ite_false, ite_true, ne_eq, not_false_eq_true]; omega
+  · have b0 : (s.cpu (stub t)).pc = 0 := by omega
+    have := front_anti IPI (s.cpu (thr t)).pc (hc b0)
+    simp only [b0, ite_false, ne_eq, not_true_eq_false, show ¬ ((0 : Nat) = 1) from by omega,
+      show ¬ ((0 : Nat) = 2) from by omega, show ¬ ((0 : Nat) = 54) from by omega,
+      show ¬ ((0 : Nat) = 55) from by omega]
+    split <;> omega
+
+variable {m m' : Sent n} {s : Sys (n + n)} {L : Lists (n + n)}
+
+/-- The push onto `t`'s mailbox (pc 22) of another initiator's request:
+it is ahead of `r` now, at its cost, and the budget it had is spent. -/
+theorem W_push (hn : n + n ≤ 4096) (h : IReach masked s) (hL : ListsOK (oldS s) L) {i t : Fin n}
+    (hi : 30 ≤ (s.cpu (thr i)).pc ∧ (s.cpu (thr i)).pc ≤ 51) (ho : Owes s L i t) (a : Fin (n + n))
+    (v : Nat) (hal : Allowed masked s a v) (ha1 : a ≠ thr t) (ha2 : a ≠ stub t)
+    (hp : (s.cpu a).pc = 22) (htt : (s.cpu a).l "t" = t.val)
+    (hc : (s.cpu (stub t)).pc = 0 → busy s t → busy (Model.step prog s a v) t →
+      (m t).getD 0 ≤ (m' t).getD 0) :
+    W IPI (Model.step prog s a v) m' (Lstep s a L) i t ≤ W IPI s m L i t := by
+  have hR := h.reach
+  have hI := inv2 hn hR
+  have hit := owes_ne hn h hL ho
+  have hini := hI.ini a
+  have hra : (s.cpu a).l "r" = a.val + 2 := by
+    have := hini.self (by rw [oldS_pc]; simp [new2old, hp])
+    rw [oldS_l, oldS_id, ids2 hn hR] at this; exact this
+  have hpend : s.g "next" ((a.val + 2) * 4096 + t.val) = 1 := by
+    have := hini.pend (by rw [oldS_pc]; simp [new2old, hp])
+    rw [oldS_g, oldS_id, ids2 hn hR, oldS_l, htt] at this; exact this
+  have hai : a.val ≠ i.val := fun e => by
+    have : a = thr i := Fin.ext (by simp [thr, e])
+    rw [this] at hp; omega
+  have e1 : (Model.step prog s a v).cpu (thr t) = s.cpu (thr t) := step_other _ _ _ _ (Ne.symm ha1)
+  have e2 : (Model.step prog s a v).cpu (stub t) = s.cpu (stub t) := step_other _ _ _ _ (Ne.symm ha2)
+  have hg : ∀ x, (Model.step prog s a v).g "next" x = s.g "next" x := by
+    intro x; step_simp hp prog_eq; simp [Store.set_def]
+  have hLH : (Lstep s a L).LH t.val = (a.val + 2) :: L.LH t.val := by
+    simp [Lstep, hp, lpush, htt, hra]
+  have hT : wT (Model.step prog s a v) (Lstep s a L) t = wT s L t := by
+    unfold wT; rw [e1, LD_step _ _ _ _ (Ne.symm ha1), wl_congr hg]
+  have hS : wS (Model.step prog s a v) (Lstep s a L) t = wS s L t := by
+    unfold wS; rw [e2, LD_step _ _ _ _ (Ne.symm ha2), wl_congr hg]
+  have hL' := lists_step_irq hn h hL a v
+  have h' : IReach masked (Model.step prog s a v) := h.next a v hal
+  have hlen' := pre_lh_len hn h' hL' hit
+  rw [hLH] at hlen'
+  simp only [pre, show ¬ (a.val + 2 = i.val + 2) from by omega, ite_false, List.length_cons] at hlen'
+  unfold W; rw [hT, hS, hLH]
+  split
+  · exact Nat.le_refl _
+  split
+  · exact Nat.le_refl _
+  rename_i c1 c2
+  have hr : i.val + 2 ∈ L.LH t.val := by
+    rcases ho with h1 | h1 | h1
+    · exact absurd h1 c1
+    · exact absurd h1 c2
+    · exact h1
+  have hf : frontT IPI (Model.step prog s a v) m' (Lstep s a L) t ≤ frontT IPI s m L t := by
+    refine frontT_le_of e1 e2 (by rw [hT]; exact WLe.refl _) (by rw [hS]; exact WLe.refl _) fun b0 => ?_
+    refine hc b0 ⟨head_ne hL hr, b0⟩ ⟨?_, by rw [e2]; exact b0⟩
+    exact head_ne hL' (by rw [hLH]; exact List.mem_cons_self)
+  have hfull : full (Model.step prog s a v).g t.val = full s.g t.val :=
+    funext fun x => by simp only [full, hg]
+  have hfa : full s.g t.val (a.val + 2) = H := by simp [full, hpend]
+  rw [hfull]
+  simp only [pre, show ¬ (a.val + 2 = i.val + 2) from by omega, ite_false, List.map_cons,
+    List.sum_cons, List.length_cons, hfa]
+  unfold H at *; omega
+
+end CaseA
+
 end Concurrency.XCall2
