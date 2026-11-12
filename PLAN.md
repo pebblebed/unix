@@ -6263,13 +6263,11 @@ and a CPU outside every section has nothing buffered. Assumed: the
 callers hold
 proc_lock around each function; the kernel starts init once, on CPU
 0, before any thread exists; a thread leaves only its own group.
-Not yet: the tree's
-functions emitted. proc/proc_tree_gen.lean, 2026-11-12, prints six
-of them (`proc_tree_enter`, `proc_tree_thread_in`, `_join`, `_leave`,
-`_out`, `proc_tree_reap`); the generated file, its two headers and
-proc.c's calls were written and built but the whole gate did not
-finish before this session wound down, so no C changed: grain p5
-below lands them. The exit's loop stays proc.c's own until its
+The tree's
+functions emitted (grain p5, 2026-11-12): proc/proc_tree_gen.lean
+prints six of them (`proc_tree_enter`, `proc_tree_thread_in`,
+`_join`, `_leave`, `_out`, `proc_tree_reap`) into proc/proc_tree.c,
+which proc.c calls. The exit's loop stays proc.c's own until its
 orphaned-group call is in the model (grain p6).
 P2's row (the process invariants), Owed, in order (grains; each is
 one session's; p1, p2, p3 and p4 can run side by side; p5 follows
@@ -6340,7 +6338,7 @@ left: make_fatal (signal.c:110) and proc_fault_signal (signal.c:235).
 Its other functions take no proc_lock; the proc.c functions they call
 (proc_stop_group, proc_park_stopped, proc_wake) are proc.c's and
 outside this list.
-(p5, smaller model, by imitation; taken, 2026-11-12; follows p2 only to avoid two
+(p5, smaller model, by imitation; done, 2026-11-12, 42ead90; follows p2 only to avoid two
 sessions in proc_tree_step.lean) The emitted functions landed, if
 the commit that added proc/proc_tree_gen.lean did not also land
 proc/proc_tree.c. `lake build proc_tree_gen` and
@@ -6372,6 +6370,13 @@ its creator in the section that makes it runnable and unlisted by
 itself once; the reaped group a zombie child the same section's scan
 found). Check: `make` with no warning and every "matches" line, the
 boot test, the differential test.
+Landed (2026-11-12): the whole gate and the differential test pass
+(every program's lines agree). Two notes. proc_tree_prims.h also
+holds INIT_PID (the generated code names it; proc.c's #define went
+there). The bad paths are not proved dead of the tree's model, which
+has them as no-ops, so the prims' comment says that rather than
+"dead". Owed: proc/INVARIANTS.md's sentence "No C is emitted from the
+tree's model yet" is now stale (outside this grain's files).
 (p6, smaller model with care, or the larger; follows p5) The exit's
 loop emitted. proc.c calls `kill_orphaned_locked(c, p, NULL)` for
 each child inside the loop, which proc_tree.lean's `exitS` does not
