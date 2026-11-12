@@ -1341,10 +1341,87 @@ the frame's composition at delivery (hal/signal.c,
 signal_frame_fill) and the nine reads and writes of the restore;
 take_one's acting on the outcome, the stop, the death and the
 restart of an interrupted call; proc.c's sends, kicks and cancels;
-proc_fault_signal. Owed: sig_take under x86-TSO (a mask is its
-thread's own word, outside model/DRF.lean's discipline); the sender
-and the action as modelled words; a send's side in one program with
-the take). The terminal's row
+proc_fault_signal. Found on the way and mended (529781c): the
+syscall entry's flag mask lacked NT, so a call made with NT set that
+left by the interrupt return panicked the kernel; t_sigret's "nt").
+P1's row, owed, in order (2026-11-12, the session winding down as
+the owner asks; each grain is for one small session; a grain's
+check decides it). Common to all: the module recipe is HACKING.md's;
+proc/sigtake.lean is the program, proc/sigtake_step.lean its proof
+(seventy pcs by `plain_pc`, seven by `held_store`, sixteen by name);
+adding instructions before the program's end moves pcs, and every
+pc in `Loc`, `CpuOK`, `holdsA`, the `st<N>` theorems, the site
+theorems and proc/sigtake_sim.py moves with them: renumber by a
+script, not by hand, then run the simulator, then `lake build
+sigtake_gen`.
+G1 (smaller model, alone): the sender's slot as modelled words.
+Files proc/sigtake.lean, sigtake_step.lean, sigtake_prims.h,
+sigtake_sim.py. Add words `gf[sig]` and `tf[t * 65 + sig]`; in
+`takeS` make the two clears calls whose bodies load the slot into a
+local `fr` and then store 0 (texts `sig_thread_take(t, sg, out)` and
+`sig_group_take(p, sg, out)`, the prims copying the slot to
+out->from; `sig_take_sender` then only records out->sig). Statement:
+at each clear, `fr` is the slot's content, under the lock
+(`writes_locked` extended to the slot's pcs). Imitate `lpd_o`. Check:
+simulator, build, differential test.
+G2 (smaller model, after G1): the sends emitted. Same files and
+proc/proc.c (P2's file: replace only post_signal's four lines that
+note the sender and set the bit, kill_thread's four, and
+notify_parent's three; say so to the coordinating session first).
+Bodies `sig_post_group(p, sig, from)` and `sig_post_thread(t, sig,
+pid)`: load the cell; if clear, store the sender's slot (any word);
+store the cell 1. They replace the test program's two inline stores
+of 1. Statement: a slot is written only while its cell is clear and
+the lock is held. Imitate `actionS` and its `action_put`. Check: as
+G1, and proc/sigtake_sim.py's counts still balance.
+G3 (smaller model, beside G2): the fault's signal. Body
+`sig_fault_action(t, p, sig, out)` for proc_fault_signal (proc/
+signal.c): load the handler and the mask's cell; handled when the
+handler is neither SIG_DFL nor SIG_IGN and the signal is not
+blocked; then copy the action out and reset the handler on
+SA_RESETHAND, as `takeS`'s last branch does. A new op of the test.
+Statement: handled only for a handler's address and an unblocked
+signal, never SIGKILL or SIGSTOP (from `unblockable`). Check: build;
+user/t_fault.c and t_abi's signal lines in the differential test.
+G4 (larger model, or a careful smaller one; after G2): each send is
+met by one take or one cancel, as a theorem. No ghost instruction is
+needed: in a new module proc/sigtake_count.lean define counters
+beside the run (`ReachC`: a state and three maps raise, take,
+cancel by cell, stepped by the pc: a send's store that finds its
+cell 0 raises, sig_take's clear takes, the cancel's store that finds
+it set cancels), prove `ReachC s c -> Reach prog (init n) s`, a
+lemma giving `(step prog s k v).g` at each pc (by `pc_cases` and
+simp, as the step theorems open the step), and then, by induction,
+`c.raise x i = c.take x i + c.cancel x i + (if s.g x i = 0 then 0
+else 1)` for x "gp" and "tp". `take_own` and `take_group` give that
+a take's cell is set. The simulator already checks this statement
+(its `cnt`). Needs the larger model only for the per-pc memory
+lemma's shape; the rest is by imitation.
+G5 (larger model: a new model module): sig_take under x86-TSO.
+model/DRF.lean's `Discipline.plain` wants every plain store to be to
+a word the lock protects; the test's store of a mask cell (pc 10) is
+to the thread's own word, outside the lock. In a new module (do not
+edit DRF.lean; read model/Havoc.lean and model/SwitchRun.lean
+first) extend the discipline with private words: a name and an
+index a CPU alone reads and writes (`mk` at `cpu * 65 + s`), whose
+buffered stores only that CPU's loads see; prove the drained view
+reachable under SC as `drf_tso` does; then proc/sigtake_tso.lean as
+proc/proc_table_tso.lean. Check: build with no sorry.
+G6 (smaller model, any time): what is cheap of the rest. The handler
+mask's operand (`a->mask | SIGBIT(sig)` unless SA_NODEFER, in
+enter_handler) as one more emitted line of proc/sigmask.lean's
+`blockS`, the union and the bit being trusted prims; and NT kept
+from the calling frame at rt_sigreturn as Linux does (one `keep
+"cur" "RFLAGS_NT" 16384` in arch/x86_64/hal/sigreturn.lean, whose
+proofs regenerate by the pattern of `k11`; then delete the
+difference from syscall/ABI.md and add NT to t_sigret's "nt" line).
+Check: build, proc/sigmask_sim.py, t_sigret on both kernels.
+Not grains, trusted and listed: kick_threads and the thread list
+(P2's tree), the stop and the continue, take_one's acting on the
+outcome, the frame's composition. Of the loader, from before: the
+SIGBUS page past a file's end (with memory objects, V1's), a proved
+bound on the loader's loops, pack_str and exec_into emitted.
+The terminal's row
 continues in a successor session, F3c, the first having reached its
 context limit (devices/tty: the lock, wakeups, the interrupt side).
 A third, F3d, has it since 2026-11-12, F3c having stopped at a
