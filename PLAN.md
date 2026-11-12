@@ -301,8 +301,10 @@ and the lock its specification; vm/cow_inv.lean, its invariant, every
 clause checked first by vm/cow_prog_sim.py on the program's text;
 vm/cow_lem.lean and vm/cow_step.lean, the invariant of every
 reachable state for any number of CPUs; vm/cow_thm.lean, from it
-`count_mappings`, `writable_single`, `mapped_live`, `section_excl`
-and `fault_private`; vm/cow_tso.lean, the same of every state
+`count_mappings`, `writable_single`, `mapped_live`, `section_excl`,
+`fault_private`, `fault_widen` and `writable_kept` (a writable entry
+is taken away only by its own space's share or unmap, the shape the
+copy-out's retry bound needs); vm/cow_tso.lean, the same of every state
 x86-TSO reaches, `cow_tso`, with nothing buffered outside a section;
 owed: the refinement to the lock's real bodies, the link to
 tlb.lean, where the stale-entry statement lives, and then the

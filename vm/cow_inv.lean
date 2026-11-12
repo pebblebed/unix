@@ -118,7 +118,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   cwX0 : c.pc = 128 → c.l "x" = g "pte" (c.l "e")
   cwX : (129 ≤ c.pc ∧ c.pc ≤ 147) → g "pte" (c.l "e") = c.l "x" ∧ c.l "x" ≠ 0
   cwP : c.pc = 130 → c.l "prot" = g "prm" (c.l "e")
-  cwCow : ((131 ≤ c.pc ∧ c.pc ≤ 136) ∨ (138 ≤ c.pc ∧ c.pc ≤ 146)) → g "prm" (c.l "e") = 8
+  cwCow : ((131 ≤ c.pc ∧ c.pc ≤ 136) ∨ (138 ≤ c.pc ∧ c.pc ≤ 147)) → g "prm" (c.l "e") = 8
   cwF : (132 ≤ c.pc ∧ c.pc ≤ 153) → c.l "f" = c.l "x" ∧ c.l "f" ≠ 0
   so1 : c.pc = 133 → c.l "d" ≤ g "dropped" (c.l "f")
   so2 : c.pc = 134 → c.l "s" = c.l "d" →

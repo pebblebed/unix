@@ -612,7 +612,14 @@ frame, or one a reference to which is in transit, is not free
 (`mapped_live`, `ref_live`); two CPUs in sections of one space's lock
 are one (`section_excl`); the fault's copying path ends with the
 entry writable on a frame nothing else refers to, the old frame's
-reference in hand (`fault_private`). Not in that model: a frame's
+reference in hand (`fault_private`), and its sole-holder path with
+the entry writable on the frame it had (`fault_widen`); an entry
+mapped writable stays so, on the same frame, across every step of
+every CPU but the write-protect of a share and an unmap's clear by a
+CPU in a section of that entry's own space (`writable_kept`): another
+space's fork, fault or exit never takes a writable page away, which
+is what bounds the copy-out's retries (arch/x86_64/hal/user.c) by a
+race with the caller's own group. Not in that model: a frame's
 bytes, a CPU's TLB (the link to tlb.lean is owed, and with it "no
 write through a stale entry"), the lock's real bodies.
 

@@ -250,7 +250,7 @@ def run(prog, seed, ncpu, steps, stats):
                 need(G('pte', e) == L('x') and L('x') != 0, 'cwX')
             if pc == 159:
                 need(L('g') != 0, 'gNe')
-            if rng(pc, (131, 136), (138, 146)):
+            if rng(pc, (131, 136), (138, 147)):
                 need(G('prm', e) == 8, 'cwCow')
             if rng(pc, (132, 153)):
                 need(L('f') == L('x') and L('f') != 0, 'cwF')
