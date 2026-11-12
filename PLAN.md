@@ -1182,7 +1182,7 @@ section, a lock body included), `cow_mutex_c_tso` and
 space_tso.lean does for the lock's words: no plain store but to
 `pte`/`prm`. vm/cow_ref.lean's docstring still calls this owed (not
 the grain's file; a one-line fix for whoever next edits it).
-(g2, smaller model, by imitation; alone, beside g1; taken, 2026-11-12) The unmap's
+(g2, smaller model, by imitation; alone, beside g1; DONE 2026-11-12, 1640047) The unmap's
 cleanness. vm/cow_tlb.lean has `fault_clean` at pc 150; the same at
 pc 184 (after the unmap's cross-call) wants the entry empty there,
 which no clause says: `unX` stops at 181. Widen `eE` (cow_inv) and
@@ -1191,6 +1191,9 @@ which no clause says: `unX` stops at 181. Widen `eE` (cow_inv) and
 it, regenerate, rebuild; then `unmap_clean` in cow_tlb.lean, a copy
 of `fault_clean` with 184 and `unE`. Check: the simulator prints
 `ok`; the build has no sorry.
+Landed as stated (vm/cow_tlb.lean, `unmap_clean`; `unE` in
+vm/cow_inv.lean, the three ranges to 184; the simulator prints `ok`
+and fails on the clause negated, so pcs 182 to 184 are visited).
 (g3, smaller model, by imitation; alone, after g1 or beside it)
 `writable_kept` and `share_clean` of the concrete program. In
 vm/cow_ref.lean, by `refines` and `refines_pc`/`refines_local`
