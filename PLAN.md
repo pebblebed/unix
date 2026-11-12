@@ -1289,6 +1289,107 @@ section open on it: its turnstile lends, at a level at least every
 sleeper's; the simulator checks it), and that the scan inlined in
 the block path returns lend.lean's `best`; then the first family
 (lend_walk*.lean) is deleted.
+B1's row (the walk), Owed, in order (grains; each is one session's;
+w1, w2 and w3 can run side by side, w4 follows w3, w5 follows w4, w6
+waits for the owner):
+w1, by imitation, a smaller model's. The simulator's must-fail
+variants, which today exist nowhere on main. In
+concurrency/lend_walk2_sim.py add three options that edit the
+program after load_prog and must each end in a failure: `noreturn`
+(replace pcs 36 to 43, the block path's lend_return, by jumps to
+44), `noinherit` (make pc 62, `o = inh[x]`, load from a word that
+is always 0) and `ownlevel` (replace pcs 72 to 82, the walk's
+turnstile_best, by jumps to 83; this one is expected NOT to fail,
+and the option then reports the count of quiet states in which a
+turnstile lends below a sleeper, which needs the check `A:` turned
+into a counter). Imitate concurrency/lend_release_sim.py's `--own`
+and `--waive`. Decided by: `python3 concurrency/lend_walk2_sim.py
+60 n=4 stall=0.01 noreturn` fails with the lock-order message,
+`noinherit` with `A:`, and the plain run still passes; the header
+says so.
+w2, by imitation, a smaller model's. The scan inlined in the block
+path returns lend.lean's `best`. New file
+concurrency/lend_walk2_scan.lean importing lend_walk2_count: carry
+concurrency/lend_scan.lean's `scan_bounds` and `scan_covers` from
+lend.lean's pcs 42 to 53 to lend_walk2's 45 to 56 (same body,
+`Concurrency.Lend.scan`; the locals are t, b, q, bk, ln, r; here
+t = self). lend_scan.lean's proof is by induction on the run with
+what the scan knows at each pc (`J`, `scan_J`); it uses lend.lean's
+`back_le_lent` and the monotonicity of the two words, which here
+come from lend_walk2_count.lean's `Cnt` (every write to `lent` and
+`back` is a fetch-add: state and prove `words_step` for this
+program first, as lend_scan.lean does). Decided by: `lake build
+concurrency.lend_walk2_scan`, no sorry, axioms pinned, zero
+warnings.
+w3, a smaller model's with care. The level clause on executions,
+before any proof (HACKING: check on executions first). In
+lend_walk2_sim.py check AT EVERY STEP, not only at quiescence, for
+each lock b and each thread w with on[w] = b whose CPU is at pcs
+58 to 174 (enrolled and its level written): if inh[b] is not 0 and
+no CPU is in an exception window for b, then tepri[b] <= tpri[w].
+Start with these windows and let the failures correct the list: a
+CPU holding b's chain at pcs 33 to 133 with x = b or l = b (a
+blocker or walker that has not finished lending at b); a walker at
+162 to 164 with l2 = b (it has raised a sleeper of b and not yet
+lent); a releaser of b at 192 to 252; a releaser that has cleared
+b's owner word and not yet returned its loan (pcs 184 to 199, l =
+b); and inh[b] a thread that is neither b's owner nor in transit
+with the loan fresh (the stale cases `lends_to_cand` allows). Also
+count, as the simulator does at quiescence, sleepers behind a
+turnstile that lends to nobody. Decided by: 150 runs, n=4,
+stall=0.01, every check held, and the final list of windows written
+in the simulator's header by pc.
+w4, the larger model's: the exception list is design, and the proof
+needs three frames that do not exist yet. State and prove the level
+invariant, concurrency/lend_walk2_level.lean, a fourth invariant
+beside Inv, Cov and Cnt, by lend_walk2_cover.lean's method (a
+per-CPU structure by pc, a frame by chain exclusion, the windows of
+w3 as its exceptions). It needs (a) the loop invariants of the
+three scans: turnstile_best in the walk (pcs 72 to 82: p <= tpri[w']
+for every w' below w with on[w'] = x) and in the release (221 to
+231), and the pop (204 to 215: bq is the least such tpri, wk has
+it); (b) that under a lock's chain lock the set of threads with
+on = that lock only shrinks by a pop of the holder and grows by
+nobody (lend_walk2_step.lean's `CpuOK.frame`, hypothesis `honl`,
+is this for a releaser; the walker needs the same); (c) that
+tpri[w] is written only by w before it sleeps (pc 57) and by a
+walker holding the chain of the lock w sleeps on (pc 162, after
+the check at 150 and 151 that on[o] is still l2). Decided by:
+build, no sorry, axioms pinned; the theorem `level_covers`: of
+every reachable state, for a lock b with no window open, a
+turnstile that lends, lends at least every sleeper's level.
+w5, the larger model's, after w4: the cover with no chain lock
+held, the theorem the row exists for. From Inv, Cov, Cnt and the
+level invariant: when no chain lock section is open on b and no
+releaser stands between its clear and its lend_return, (1)
+sleepers on b and a turnstile that lends: the effective priority
+(lend.lean's `best`, w2 connects it to the scan) of the thread
+lent to is at least as good as every sleeper's level; (2) an owner
+that is lent to and is itself asleep on b2 is queued there at
+least at what b lends it (the walk's hop: `hop_lends` and the
+exchange at 162); (3) sleepers on b imply b's turnstile lends, or
+the lock is free with a thread in transit (the simulator's
+`unlent_owner`, never seen in 2.5 million quiet states: this one
+needs its own invariant, that a blocker that enrols behind an
+owner always leaves the turnstile lending, and is the hardest).
+State (1) and (2) first; (3) may be left as checked.
+w6, mechanical, a smaller model's, when the owner has confirmed the
+release (PROVISIONAL until then): delete the first family
+(concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
+lend_walk_cover.lean, lend_walk_count.lean, lend_walk_sim.py), their
+five lakefile roots, and their lines in README.md and HACKING.md's
+build table; rename nothing. If the owner chooses another release,
+the second family is the one to change: its release is pcs 181 to
+257 of lend_walk2.lean, and the per-pc proofs were made by a
+generator (classify each instruction, close the common cases with
+the macros at the head of each file, write the rest by hand), so a
+changed release costs its own cases and the pc map of what follows.
+Decided by: `make test`.
+How the per-pc files were made, for whoever continues: each of
+lend_walk2_step, _cover and _count is lemmas, closer macros, then
+one case per instruction in windows; write the cases to a scratch
+file, compile it alone with `lake env lean` (two to three minutes),
+read the leftover goals, and write only those by hand.
 The invariant is stated (2026-11-12, row B2, the second checkpoint):
 concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its
