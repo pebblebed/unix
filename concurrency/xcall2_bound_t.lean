@@ -382,6 +382,34 @@ theorem IReach.mb {M : Nat → Prop} (hn : n + n ≤ 4096) {s : Sys (n + n)} (h 
       · subst hcc; exact ⟨ih.1, stubMb_step hn c v h54 ih.2⟩
       · rw [step_other _ _ _ _ (fun e => hcc (stub_inj e))]; exact ih
 
+/-- Between the spin's test and its reload (pcs 38, 39 and the stub's
+59, 60), the link read was pending. -/
+def ThrNx (x : Cpu) : Prop := 38 ≤ x.pc → x.pc ≤ 39 → x.l "nxt" = 1
+def StubNx (x : Cpu) : Prop := 59 ≤ x.pc → x.pc ≤ 60 → x.l "nxt" = 1
+
+set_option maxHeartbeats 2000000 in
+theorem nx_step {s : Sys (n + n)} (a : Fin (n + n)) (v : Nat)
+    (h : ThrNx (s.cpu a) ∧ StubNx (s.cpu a)) :
+    ThrNx ((Model.step prog s a v).cpu a) ∧ StubNx ((Model.step prog s a v).cpu a) := by
+  obtain ⟨h1, h2⟩ := h
+  pc_cases (s.cpu a).pc : 0 .. 70 with hp
+  all_goals first
+    | omega
+    | (rw [step_halt _ v (by omega)]; exact ⟨h1, h2⟩)
+    | (step_simp hp prog_eq; simp [ThrNx, StubNx, upd_apply]; done)
+    | (step_simp hp prog_eq; have := h1 (by omega) (by omega); simp [ThrNx, StubNx, upd_apply, this]; done)
+    | (step_simp hp prog_eq; have := h2 (by omega) (by omega); simp [ThrNx, StubNx, upd_apply, this]; done)
+    | (step_simp hp prog_eq; split <;> simp_all [ThrNx, StubNx, upd_apply]; done)
+
+theorem reach_nx {s : Sys (n + n)} (h : Reach prog (init (n + n)) s) (a : Fin (n + n)) :
+    ThrNx (s.cpu a) ∧ StubNx (s.cpu a) := by
+  induction h with
+  | refl => exact ⟨fun h1 _ => by simp [Model.init] at h1, fun h1 _ => by simp [Model.init] at h1⟩
+  | @next s k v _ ih =>
+    by_cases hak : a = k
+    · subst hak; exact nx_step a v ih
+    · rw [step_other _ _ _ _ hak]; exact ih
+
 end Mb
 
 /-! ## The ranking of a target's part, `W` -/
@@ -680,6 +708,23 @@ theorem ld_cons (d : Fin (n + n)) (hq : 35 ≤ dq (s.cpu d) ∧ dq (s.cpu d) ≤
   obtain ⟨_, L', e, _, _⟩ := hc.uncons h0
   rw [e]; rfl
 
+omit hn h in
+theorem ld_cons' (d : Fin (n + n)) (hq : (35 ≤ dq (s.cpu d) ∧ dq (s.cpu d) ≤ 44) ∨ dq (s.cpu d) = 47)
+    (h0 : (s.cpu d).l "cur" ≠ 0) : L.LD d = (s.cpu d).l "cur" :: (L.LD d).tail := by
+  have hc := hL.chD d
+  rw [droot_new] at hc
+  simp only [hq, ite_true] at hc
+  obtain ⟨_, L', e, _, _⟩ := hc.uncons h0
+  rw [e]; rfl
+
+omit hn h in
+theorem ld_zero (d : Fin (n + n)) (hq : (35 ≤ dq (s.cpu d) ∧ dq (s.cpu d) ≤ 44) ∨ dq (s.cpu d) = 47)
+    (h0 : (s.cpu d).l "cur" = 0) : L.LD d = [] := by
+  have hc := hL.chD d
+  rw [droot_new] at hc
+  simp only [hq, ite_true, h0] at hc
+  exact hc.zero
+
 /-- The request in hand at the acknowledgement (pc 45 or 66) is on no
 list of its mailbox, and is another CPU's thread level's. -/
 theorem ack45 (t : Fin n) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t) (hq : dq (s.cpu d) = 45) :
@@ -901,5 +946,361 @@ theorem W_le (IPI : Nat) (m : Sent n) {i t : Fin n} (ho : Owes s L i t) :
   unfold ARRIVE_MAX PW ARRIVE OWN at *; unfold H at *; omega
 
 end Bound
+
+/-! ### How a walk moves -/
+
+section WStep
+
+/-- A drain's own step on its walk: the cost in hand down by one; the
+acknowledgement (the request leaves, the cost of the advance stays);
+the advance done (its entry dropped); or the spin on a pending link,
+which changes nothing. -/
+def WStep (w w' : List (Nat × Nat)) (sp : Prop) : Prop :=
+  (∃ x k tl, w = (x, k) :: tl ∧ w' = (x, k - 1) :: tl ∧ 2 ≤ k ∧ (x = 0 ∨ 4 ≤ k)) ∨
+  (∃ x tl, w = (x, 3) :: tl ∧ w' = (0, 2) :: tl ∧ x ∉ tl.map Prod.fst) ∨
+  w = (0, 1) :: w' ∨
+  (w' = w ∧ sp)
+
+theorem wto_cons_ne {r x k : Nat} {w : List (Nat × Nat)} (h : x ≠ r) :
+    wto r ((x, k) :: w) = k + wto r w := by simp [wto, h]
+
+theorem WStep.mem {w w' : List (Nat × Nat)} {sp : Prop} (h : WStep w w' sp) {r : Nat} (hr0 : r ≠ 0)
+    (hr : r ∈ w'.map Prod.fst) : r ∈ w.map Prod.fst := by
+  rcases h with ⟨x, k, tl, rfl, rfl, _⟩ | ⟨x, tl, rfl, rfl, _⟩ | rfl | ⟨rfl, _⟩
+  · simpa using hr
+  · simp only [List.map_cons, List.mem_cons] at hr ⊢
+    exact Or.inr (hr.resolve_left (fun e => hr0 e))
+  · simp only [List.map_cons, List.mem_cons]; exact Or.inr hr
+  · exact hr
+
+theorem WStep.to_lt {w w' : List (Nat × Nat)} {sp : Prop} (h : WStep w w' sp) {r : Nat} (hr0 : r ≠ 0)
+    (hr : r ∈ w'.map Prod.fst) : wto r w' < wto r w ∨ (w' = w ∧ sp) := by
+  rcases h with ⟨x, k, tl, rfl, rfl, h2, h4⟩ | ⟨x, tl, rfl, rfl, hx⟩ | rfl | hs
+  · left
+    by_cases e : x = r
+    · subst e; simp only [wto, ite_true]; omega
+    · rw [wto_cons_ne e, wto_cons_ne e]; omega
+  · left
+    have hr' : r ∈ tl.map Prod.fst := by
+      simp only [List.map_cons, List.mem_cons] at hr; exact hr.resolve_left (fun e => hr0 e)
+    have e : x ≠ r := fun e => hx (e ▸ hr')
+    rw [wto_cons_ne e, wto_cons_ne (fun e => hr0 e.symm)]; omega
+  · left; rw [wto_cons_ne (fun e => hr0 e.symm)]; omega
+  · exact Or.inr hs
+
+theorem WStep.sum_lt {w w' : List (Nat × Nat)} {sp : Prop} (h : WStep w w' sp) :
+    sumC w' < sumC w ∨ (w' = w ∧ sp) := by
+  rcases h with ⟨x, k, tl, rfl, rfl, h2, _⟩ | ⟨x, tl, rfl, rfl, _⟩ | rfl | hs
+  · left; simp only [sumC_cons]; omega
+  · left; simp only [sumC_cons]; omega
+  · left; simp only [sumC_cons]; omega
+  · exact Or.inr hs
+
+/-- The acknowledgement drops the request in hand, and only it. -/
+theorem WStep.mem_back {w w' : List (Nat × Nat)} {sp : Prop} (h : WStep w w' sp) {r : Nat}
+    (hr0 : r ≠ 0) (hr : r ∈ w.map Prod.fst) :
+    r ∈ w'.map Prod.fst ∨ (∃ tl, w = (r, 3) :: tl ∧ w' = (0, 2) :: tl ∧ r ∉ tl.map Prod.fst) := by
+  rcases h with ⟨x, k, tl, rfl, rfl, _⟩ | ⟨x, tl, rfl, rfl, hx⟩ | rfl | ⟨rfl, _⟩
+  · left; simpa using hr
+  · simp only [List.map_cons, List.mem_cons] at hr
+    rcases hr with e | hr
+    · subst e; exact Or.inr ⟨tl, rfl, rfl, hx⟩
+    · left; simp only [List.map_cons, List.mem_cons]; exact Or.inr hr
+  · left; simp only [List.map_cons, List.mem_cons] at hr; exact hr.resolve_left hr0
+  · exact Or.inl hr
+
+end WStep
+
+/-! ### A drain's own step -/
+
+section Walk
+variable {n : Nat}
+
+/-- The drain spins on a pending link. -/
+def Spin (g : Store) (t : Nat) (c : Cpu) : Prop :=
+  37 ≤ dq c ∧ dq c ≤ 40 ∧ c.l "nxt" = 1 ∧ g "next" (c.l "cur" * 4096 + t) = 1
+
+theorem fl_congr {g g' : Store} {t : Nat} (hg : ∀ x, g' "next" x = g "next" x) (D : List Nat) :
+    fl g' t D = fl g t D := by
+  simp [fl, full, hg]
+
+theorem part_ge (g : Store) (t : Nat) (c : Cpu) {q : Nat} (h1 : 35 ≤ q) (h2 : q ≤ 44) :
+    4 ≤ part g t c q := by
+  unfold part H; (repeat' split) <;> omega
+
+theorem part_congr {g g' : Store} {t : Nat} (hg : ∀ x, g' "next" x = g "next" x) (c : Cpu) (q : Nat) :
+    part g' t c q = part g t c q := by
+  simp [part, hg]
+
+theorem part_hi (g : Store) (t : Nat) (c : Cpu) {q : Nat} (h : 41 ≤ q) : part g t c q = 48 - q := by
+  unfold part
+  simp only [show ¬ q = 35 from by omega, show ¬ q = 36 from by omega, show ¬ q = 37 from by omega,
+    show ¬ q = 38 from by omega, show ¬ q = 39 from by omega, show ¬ q = 40 from by omega,
+    show ¬ (37 ≤ q ∧ q ≤ 40 ∧ c.l "nxt" = 1 ∧ g "next" (c.l "cur" * 4096 + t) = 1) from by omega,
+    ite_false]
+
+/-- A step inside the walk of one request. -/
+theorem ws_in {g g' : Store} {t : Nat} {c c' : Cpu} {D D' : List Nat} {sp : Prop}
+    (hq : 35 ≤ dq c ∧ dq c ≤ 44) (hq' : 35 ≤ dq c' ∧ dq c' ≤ 44) (h0 : c.l "cur" ≠ 0)
+    (hcur : c'.l "cur" = c.l "cur") (hD : D' = D) (hg : ∀ x, g' "next" x = g "next" x)
+    (hpart : part g t c' (dq c') + 1 = part g t c (dq c) ∨
+      (part g t c' (dq c') = part g t c (dq c) ∧ sp)) :
+    WStep (wl g t c D) (wl g' t c' D') sp := by
+  rw [wl_in ⟨hq.1, hq.2, h0⟩, wl_in ⟨hq'.1, hq'.2, by rw [hcur]; exact h0⟩, hD, fl_congr hg,
+    part_congr hg, hcur]
+  have := part_ge g t c hq.1 hq.2
+  rcases hpart with e | ⟨e, hs⟩
+  · left; exact ⟨_, _, _, rfl, by rw [← e]; rfl, by omega, Or.inr this⟩
+  · right; right; right; exact ⟨by rw [e], hs⟩
+
+theorem Lstep_walk {N : Nat} {s : Sys N} {L : Lists N} {d : Fin N}
+    (hp : (s.cpu d).pc ≠ 22 ∧ (s.cpu d).pc ≠ 34 ∧ (s.cpu d).pc ≠ 55) :
+    (Lstep s d L).LH = L.LH ∧ ∀ d', d' ≠ d → (Lstep s d L).LD d' = L.LD d' := by
+  obtain ⟨h1, h2, h3⟩ := hp
+  unfold Lstep
+  simp only [h1, h2, h3, false_or, ite_false]
+  split
+  · exact ⟨rfl, fun d' hd => by simp [ldrop, hd]⟩
+  · exact ⟨rfl, fun _ _ => rfl⟩
+
+theorem odq_eq {N : Nat} (s : Sys N) (a : Fin N) (hq : 35 ≤ dq (s.cpu a)) :
+    XCall.dq ((oldS s).cpu a) = dq (s.cpu a) - 1 :=
+  (odq_iff s a (dq (s.cpu a) - 1) (by omega)).2 (by omega)
+
+set_option maxHeartbeats 8000000 in
+/-- **A drain's own step on its walk**, either level of CPU `t`: the
+walk moves by `WStep`, or the drain leaves an empty walk; the links
+and the heads are as they were. -/
+theorem walk_step (hn : n + n ≤ 4096) {s : Sys (n + n)} (h : IReach masked s) {L : Lists (n + n)}
+    (hL : ListsOK (oldS s) L) (t : Fin n) (d : Fin (n + n)) (hd : d = thr t ∨ d = stub t)
+    (hq : 35 ≤ dq (s.cpu d)) (v : Nat) :
+    (Model.step prog s d v).g "next" = s.g "next" ∧ (Model.step prog s d v).g "head" = s.g "head" ∧
+    (WStep (wl s.g t.val (s.cpu d) (L.LD d))
+        (wl (Model.step prog s d v).g t.val ((Model.step prog s d v).cpu d) ((Lstep s d L).LD d))
+        (Spin s.g t.val (s.cpu d)) ∨
+      (wl s.g t.val (s.cpu d) (L.LD d) = [] ∧ dq ((Model.step prog s d v).cpu d) = 0)) := by
+  have hm := lv_m hn h t d hd hq
+  have hI := inv2 hn h.reach
+  have hdr := hI.drn d
+  have hcur0 : 36 ≤ dq (s.cpu d) → dq (s.cpu d) ≤ 44 → (s.cpu d).l "cur" ≠ 0 := fun h1 h2 => by
+    have := hdr.cur0; rw [odq_eq s d hq, oldS_l] at this; exact this ⟨by omega, by omega⟩
+  have hnx := reach_nx h.reach d
+  have hnxp : ∀ {p}, (s.cpu d).pc = p → (p = 38 ∨ p = 39 ∨ p = 59 ∨ p = 60) → (s.cpu d).l "nxt" = 1 :=
+    fun hp hpp => by rcases hpp with e | e | e | e <;> subst e
+                     · exact hnx.1 (by omega) (by omega)
+                     · exact hnx.1 (by omega) (by omega)
+                     · exact hnx.2 (by omega) (by omega)
+                     · exact hnx.2 (by omega) (by omega)
+  have h45 : dq (s.cpu d) = 45 → (s.cpu d).l "cur" ∉ L.LD d := fun hq45 hx =>
+    (ack45 hn h hL t d hd hq45).1 (ld_on hn h hL t d hd hx)
+  have hpc : (35 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 47) ∨ (56 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 68) := by
+    revert hq; simp only [dq]; (repeat' split) <;> omega
+  pc_cases (s.cpu d).pc : 35 .. 69 with hp
+  · omega
+  · -- 35
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    by_cases h0 : (s.cpu d).l "cur" = 0
+    · step_simp hp prog_eq; simp only [upd_same]
+      exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inr ⟨wl_nil (by simp [dq, hp, h0]) (by simp [dq, hp]), by simp [dq, h0]⟩⟩
+    · step_simp hp prog_eq; simp only [upd_same]
+      exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq, h0]) h0 (by simp)
+        rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, h0]))⟩
+  · -- 36
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd]))⟩
+  · -- 37
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    by_cases hx1 : (s.cpu d).l "nxt" = 1
+    · step_simp hp prog_eq; simp only [upd_same]
+      exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq, hx1]) h0 (by simp [upd_apply])
+        rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, hx1]))⟩
+    · step_simp hp prog_eq; simp only [upd_same]
+      exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq, hx1]) h0 (by simp [upd_apply])
+        rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, hx1]))⟩
+  · -- 38
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, hnxp hp (by omega)]))⟩
+  · -- 39
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, hnxp hp (by omega)]))⟩
+  · -- 40
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl)
+      (by simp only [dq, hp, part, Spin, upd_apply, hm, H]
+          by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;>
+          by_cases hx1 : (s.cpu d).l "nxt" = 1 <;> simp [hpd, hx1]))⟩
+  · -- 41
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (Or.inl (by rw [part_hi _ _ _ (by simp [dq]), part_hi _ _ _ (by simp [dq, hp])]; simp [dq, hp])))⟩
+  · -- 42
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (Or.inl (by rw [part_hi _ _ _ (by simp [dq]), part_hi _ _ _ (by simp [dq, hp])]; simp [dq, hp])))⟩
+  · -- 43
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (Or.inl (by rw [part_hi _ _ _ (by simp [dq]), part_hi _ _ _ (by simp [dq, hp])]; simp [dq, hp])))⟩
+  · -- 44
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    have hLd : (Lstep s d L).LD d = (L.LD d).tail := by simp [Lstep, hp, ldrop]
+    rw [hLd]
+    step_simp hp prog_eq; simp only [upd_same]
+    refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inl ⟨(s.cpu d).l "cur", 4, fl s.g t.val (L.LD d).tail, ?_, ?_, by omega, Or.inr (by omega)⟩)⟩
+    · rw [wl_in ⟨by simp [dq, hp], by simp [dq, hp], h0⟩]; simp [dq, hp, part]
+    · rw [wl_45 (by simp [dq])]; simp [fl, full, Store.set_def]
+  · -- 45
+    have hnot := h45 (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inr (Or.inl ⟨(s.cpu d).l "cur", fl s.g t.val (L.LD d), ?_, ?_, by rw [mem_fl]; exact hnot⟩))⟩
+    · rw [wl_45 (by simp [dq, hp])]
+    · rw [wl_46 (by simp [dq])]; simp [fl, full, Store.set_def]
+  · -- 46
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inl ⟨0, 2, fl s.g t.val (L.LD d), ?_, ?_, by omega, Or.inl rfl⟩)⟩
+    · rw [wl_46 (by simp [dq, hp])]
+    · rw [wl_47 (by simp [dq])]
+  · -- 47
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    by_cases h0 : (s.cpu d).l "cur" = 0
+    · have hz := ld_zero hL d (Or.inr (by simp [dq, hp])) h0
+      step_simp hp prog_eq; simp only [upd_same]
+      refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inr (Or.inr (Or.inl ?_)))⟩
+      rw [wl_47 (by simp [dq, hp]), wl_nil (by simp [dq, h0]) (by simp [dq]), hz]; rfl
+    · have hD := ld_cons' hL d (Or.inr (by simp [dq, hp])) h0
+      step_simp hp prog_eq; simp only [upd_same]
+      refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inr (Or.inr (Or.inl ?_)))⟩
+      rw [wl_47 (by simp [dq, hp]), wl_in ⟨by simp [dq], by simp [dq], by simpa using h0⟩]
+      conv => lhs; rw [hD]
+      simp [fl, part, full, dq, hm]
+  · omega   -- 48
+  · omega   -- 49
+  · omega   -- 50
+  · omega   -- 51
+  · omega   -- 52
+  · omega   -- 53
+  · omega   -- 54
+  · omega   -- 55
+  · -- 56
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    by_cases h0 : (s.cpu d).l "cur" = 0
+    · step_simp hp prog_eq; simp only [upd_same]
+      exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inr ⟨wl_nil (by simp [dq, hp, h0]) (by simp [dq, hp]), by simp [dq, h0]⟩⟩
+    · step_simp hp prog_eq; simp only [upd_same]
+      exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq, h0]) h0 (by simp)
+        rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, h0]))⟩
+  · -- 57
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd]))⟩
+  · -- 58
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    by_cases hx1 : (s.cpu d).l "nxt" = 1
+    · step_simp hp prog_eq; simp only [upd_same]
+      exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq, hx1]) h0 (by simp [upd_apply])
+        rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, hx1]))⟩
+    · step_simp hp prog_eq; simp only [upd_same]
+      exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq, hx1]) h0 (by simp [upd_apply])
+        rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, hx1]))⟩
+  · -- 59
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, hnxp hp (by omega)]))⟩
+  · -- 60
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (by simp only [dq, hp, part, Spin, upd_apply, hm, H]; by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;> simp [hpd, hnxp hp (by omega)]))⟩
+  · -- 61
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl)
+      (by simp only [dq, hp, part, Spin, upd_apply, hm, H]
+          by_cases hpd : s.g "next" ((s.cpu d).l "cur" * 4096 + t.val) = 1 <;>
+          by_cases hx1 : (s.cpu d).l "nxt" = 1 <;> simp [hpd, hx1]))⟩
+  · -- 62
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (Or.inl (by rw [part_hi _ _ _ (by simp [dq]), part_hi _ _ _ (by simp [dq, hp])]; simp [dq, hp])))⟩
+  · -- 63
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (Or.inl (by rw [part_hi _ _ _ (by simp [dq]), part_hi _ _ _ (by simp [dq, hp])]; simp [dq, hp])))⟩
+  · -- 64
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    exact ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (ws_in (by simp [dq, hp]) (by simp [dq]) h0 (by simp [upd_apply])
+      rfl (fun x => rfl) (Or.inl (by rw [part_hi _ _ _ (by simp [dq]), part_hi _ _ _ (by simp [dq, hp])]; simp [dq, hp])))⟩
+  · -- 65
+    have h0 := hcur0 (by simp [dq, hp]) (by simp [dq, hp])
+    have hLd : (Lstep s d L).LD d = (L.LD d).tail := by simp [Lstep, hp, ldrop]
+    rw [hLd]
+    step_simp hp prog_eq; simp only [upd_same]
+    refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inl ⟨(s.cpu d).l "cur", 4, fl s.g t.val (L.LD d).tail, ?_, ?_, by omega, Or.inr (by omega)⟩)⟩
+    · rw [wl_in ⟨by simp [dq, hp], by simp [dq, hp], h0⟩]; simp [dq, hp, part]
+    · rw [wl_45 (by simp [dq])]; simp [fl, full, Store.set_def]
+  · -- 66
+    have hnot := h45 (by simp [dq, hp])
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inr (Or.inl ⟨(s.cpu d).l "cur", fl s.g t.val (L.LD d), ?_, ?_, by rw [mem_fl]; exact hnot⟩))⟩
+    · rw [wl_45 (by simp [dq, hp])]
+    · rw [wl_46 (by simp [dq])]; simp [fl, full, Store.set_def]
+  · -- 67
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    step_simp hp prog_eq; simp only [upd_same]
+    refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inl ⟨0, 2, fl s.g t.val (L.LD d), ?_, ?_, by omega, Or.inl rfl⟩)⟩
+    · rw [wl_46 (by simp [dq, hp])]
+    · rw [wl_47 (by simp [dq])]
+  · -- 68
+    rw [Lstep_same (s := s) (k := d) (L := L) (by omega)]
+    by_cases h0 : (s.cpu d).l "cur" = 0
+    · have hz := ld_zero hL d (Or.inr (by simp [dq, hp])) h0
+      step_simp hp prog_eq; simp only [upd_same]
+      refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inr (Or.inr (Or.inl ?_)))⟩
+      rw [wl_47 (by simp [dq, hp]), wl_nil (by simp [dq, h0]) (by simp [dq]), hz]; rfl
+    · have hD := ld_cons' hL d (Or.inr (by simp [dq, hp])) h0
+      step_simp hp prog_eq; simp only [upd_same]
+      refine ⟨by first | trivial | (funext x; simp [Store.set_def]), by first | trivial | (funext x; simp [Store.set_def]), Or.inl (Or.inr (Or.inr (Or.inl ?_)))⟩
+      rw [wl_47 (by simp [dq, hp]), wl_in ⟨by simp [dq], by simp [dq], by simpa using h0⟩]
+      conv => lhs; rw [hD]
+      simp [fl, part, full, dq, hm]
+  · omega
+
+end Walk
 
 end Concurrency.XCall2
