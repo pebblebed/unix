@@ -144,8 +144,9 @@ program with the table's bodies in its calls) and proved of that
 model (proc/proc_tree_thm.lean): the clauses marked "On executions"
 below are what its simulator checks of the program
 (proc/proc_tree_sim.py), and "Proved of the model" names the theorem
-that has them of every reachable state, under sequential consistency
-(the x86-TSO form is owed), the callers holding proc_lock around each
+that has them of every reachable state under sequential consistency
+and, by proc/proc_tree_tso.lean, of the drained view of every
+x86-TSO-reachable one; assumed: the callers holding proc_lock around each
 function, the kernel starting init once before any thread exists, and
 a thread leaving only its own group. No C is emitted from the tree's
 model yet, so the rest of proc.c is as trusted as it was: the proof

@@ -394,6 +394,7 @@ roots = [
   "proc.proc_tree_sec",
   "proc.proc_tree_exit",
   "proc.proc_tree_thm",
+  "proc.proc_tree_tso",
 ]
 
 [[lean_exe]]
