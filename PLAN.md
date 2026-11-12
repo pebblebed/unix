@@ -1658,7 +1658,7 @@ the block path returns lend.lean's `best`; then the first family
 B1's row (the walk), Owed, in order (grains; each is one session's;
 w1, w2 and w3 can run side by side, w4 follows w3, w5 follows w4, w6
 waits for the owner):
-w1, by imitation, a smaller model's. The simulator's must-fail
+w1, by imitation, a smaller model's (taken, 2026-11-12). The simulator's must-fail
 variants, which today exist nowhere on main. In
 concurrency/lend_walk2_sim.py add three options that edit the
 program after load_prog and must each end in a failure: `noreturn`
