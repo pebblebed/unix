@@ -130,7 +130,10 @@ the differential harness against Linux 6.12 is in and passing
 with Linux (user/t_musl.c), and the floating-point discipline is
 a machine with its theorems (arch/x86_64/hal/fpu.lean) and the
 entry code a proved program of that machine
-(arch/x86_64/hal/fpu_entry.lean). Item 9's
+(arch/x86_64/hal/fpu_entry.lean; since 2026-11-12 hal/fpu.c is
+generated, nothing is saved at the entry and the save is deferred to
+the switch, proved in the scheduler's own loop:
+arch/x86_64/hal/fpu_defer.lean, S4's grain (8)). Item 9's
 two worktrees are merged (2026-11-06: space_protect, and DRF
 applied to the turnstile and kva), and DRF is applied to the space
 program too (2026-11-06, vm/space_tso.lean), closing item 9's TSO
@@ -1321,7 +1324,13 @@ hal/fpu_loop.lean has the four statements in scheduler/whole2.lean's
 program, `rel_reach` the loop's theorems beneath them,
 `current_is_self`, and the specification of that program,
 hal/fpu_loop_tso.lean the same under x86-TSO over
-scheduler/loop_tso2.lean's argument; item 12 has the rest, what
+scheduler/loop_tso2.lean's argument; and, the same day, the save
+deferred to the switch, which is the C now: hal/fpu_defer.lean is
+the loop's program with the work and a forced save before its switch,
+`rel_reach` its simulation onto whole2.lean's with no pc of the loop
+moved, hal/fpu_defer_inv.lean, _step.lean and _thm.lean the invariant
+and the specification of that program, hal/fpu_defer_tso.lean the
+same under x86-TSO, grain (8) below; item 12 has the rest, what
 XSAVE and the AVX state would take, and what is the owner's to
 decide. Next on this row, assigned 2026-11-12: a thread's making and
 its end in the scheduler's real program. New modules that carry
@@ -5571,13 +5580,30 @@ needs them.
       loop). Owed
       on it: those two, over the second family with
       thread_life's program; the harness, which is still read;
-      the save deferred to the switch, DECIDED by the owner
-      (2026-11-12: go; grains (7) and (8) of S4's list) (it saves
-      the FXSAVE64 too, needs a hook in the switch and a sync before
-      each read of an area in the kernel, and is a third refinement
-      on the same two words; CR0.TS is not proposed: it leaves
-      another thread's registers in the CPU under ring 3, the
-      LazyFP disclosure); XSAVE and the AVX state. What they would
+      XSAVE and the AVX state. The save deferred to the switch,
+      DECIDED by the owner (2026-11-12: go), is IN the same day
+      (grains (7) and (8) of S4's list): nothing is saved at an
+      entry from ring 3; fpu_sync, the forced save, is called by
+      schedule before ctx_switch and by fpu_area_init and
+      fpu_area_copy before they clear the caller's mark; on the same
+      two words, no third. hal/fpu_defer.lean is the loop's program
+      with that in it, simulating whole2.lean's (the hook no step of
+      the loop, so no proved pc moved); the invariant is that a
+      thread's state is the registers of the CPU that holds it, else
+      its area (hal/fpu_defer_inv.lean, _step.lean), and the
+      theorems are hal/fpu.lean's specification of that program,
+      with read_is_state (a copy out of an area reads the state) and
+      off_cpu_saved (hal/fpu_defer_thm.lean; x86-TSO,
+      hal/fpu_defer_tso.lean). hal/fpu.c and the calls in
+      scheduler/loop.c and hal/trap.c are emitted from it;
+      user/t_musl.c reads the registers back from a signal frame,
+      after the handler and in a forked child, against the
+      reference kernel. Fork's image and a thread's end are proved
+      of the scheme with the save at the entry only (the stand-in's
+      spawn and reap); of this one they are read (the copy's forced
+      save; the hook at a thread's last switch). CR0.TS is not
+      proposed: it leaves another thread's registers in the CPU
+      under ring 3, the LazyFP disclosure. What they would
       take. In the proofs, little: the model's value is the whole
       image whatever its size, so hal/fpu.lean, the two refinements
       and the composition stand, with the call texts renamed and

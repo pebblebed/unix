@@ -1,6 +1,6 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The trusted primitives of hal/fpu.c, which is generated from
- * hal/fpu_entry.lean. Each is the C a `call` of that program names;
+ * hal/fpu_defer.lean. Each is the C a `call` of that program names;
  * what the proof takes each to do to the model's words (`reg[c]`, CPU
  * c's x87, SSE and MXCSR state as one value; `area[t]`, thread t's
  * save area as one value) is beside it. The hardware facts are axiom
@@ -8,8 +8,9 @@
  *
  *   fpu_fxsave(a)     FXSAVE64: area := reg of the executing CPU. The
  *                     model's load of reg and store of the area are
- *                     this one instruction; it runs masked, so the
- *                     CPU is the one the thread entered on.
+ *                     this one instruction; it runs masked (fpu_sync's
+ *                     intr_disable), so the CPU is the one whose owner
+ *                     word and whose index the test just read.
  *   fpu_fxrstor(a)    FXRSTOR64: reg of the executing CPU := area.
  *                     Faults in ring 0 only on a reserved MXCSR bit,
  *                     which no area holds (fpu_image.c cuts what
@@ -33,6 +34,11 @@
  *                     past the image (the frame is a page, the image
  *                     512 bytes): the CPU the area was last loaded
  *                     on, plus one, or 0.
+ *   fpu_mark_peek(t)  fcpu[t] read in fpu_sync, which is handed any
+ *                     thread schedule switches from: 0, "loaded on no
+ *                     CPU", for a thread with no area (a CPU's idle)
+ *                     and for no thread, so the save's test fails and
+ *                     no area is touched; the mark otherwise.
  *   fpu_mark_clear(t) fcpu[t] := 0. A thread with no area (a CPU's
  *                     idle, which never returns to ring 3) has no
  *                     mark, and the call does nothing: fpu_area_init
@@ -82,6 +88,13 @@ _Static_assert(FPU_MARK_OFFSET % sizeof(uint64_t) == 0 &&
 static inline uint64_t *fpu_mark(struct thread *t)
 {
     return (uint64_t *)((uint8_t *)fpu_area_of(t) + FPU_MARK_OFFSET);
+}
+
+static inline uint64_t fpu_mark_peek(struct thread *t)
+{
+    if (t == NULL || t->fpu == NULL)
+        return 0;
+    return *fpu_mark(t);
 }
 
 static inline void fpu_mark_clear(struct thread *t)

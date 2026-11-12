@@ -10,10 +10,12 @@
 #
 # The user floating-point state goes the same way:
 #
-#   fpu.lean, fpu_entry.lean, fpu_tso.lean, fpu_lazy.lean, fpu_lazy_tso.lean
+#   fpu.lean, fpu_entry.lean, fpu_tso.lean, fpu_lazy.lean, fpu_lazy_tso.lean,
+#   fpu_defer.lean with fpu_defer_inv, _step, _thm and _tso (the save
+#   deferred to the switch, in scheduler/whole2.lean's loop: what fpu.c is)
 #                             --lake build-->  proofs checked, fpu_gen built
-#   fpu_loop.lean, fpu_loop_tso.lean (proof-only: fpu.c's statements in
-#   scheduler/whole2.lean's loop), named in the same lake build line
+#   fpu_loop.lean, fpu_loop_tso.lean (proof-only: the save at every
+#   entry, in that loop), named in the same lake build line
 #   fpu_gen                   --run------->  fpu.c
 #   fpu.c                     --clang----->  fpu.o (the root Makefile)
 #
@@ -67,12 +69,12 @@ all: intr.o fpu.c uaccess_site.S entry.S sigframe.o uaccess_fixup.o uaccess_wrap
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen
 
-# The generator imports fpu_lazy_tso.lean, which imports fpu_lazy.lean,
-# fpu_tso.lean, fpu_entry.lean and fpu.lean: no C from a failed proof.
+# The generator imports fpu_defer_tso.lean (fpu_defer.lean,
+# fpu_defer_inv.lean, fpu_defer_step.lean and fpu_defer_thm.lean beneath
+# it) and fpu_lazy_tso.lean, which imports fpu_lazy.lean, fpu_tso.lean,
+# fpu_entry.lean and fpu.lean: no C from a failed proof.
 # fpu_loop_tso.lean (which imports fpu_loop.lean) is proof-only, over
-# the scheduler's second family, and is built here by name; so is
-# fpu_defer_tso.lean (the save deferred to the switch: fpu_defer.lean,
-# fpu_defer_inv.lean, fpu_defer_step.lean and fpu_defer_thm.lean beneath it).
+# the scheduler's second family, and is built here by name.
 $(FGEN): fpu.lean fpu_entry.lean fpu_tso.lean fpu_lazy.lean fpu_lazy_tso.lean fpu_gen.lean \
          fpu_loop.lean fpu_loop_tso.lean \
          fpu_defer.lean fpu_defer_inv.lean fpu_defer_step.lean fpu_defer_thm.lean \
@@ -158,7 +160,7 @@ check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(EGEN) $(RGEN) $(TGEN)
 	$(GEN) | diff -u intr.c -
 	@echo "intr.c matches intr.lean"
 	$(FGEN) | diff -u fpu.c -
-	@echo "fpu.c matches fpu_lazy.lean"
+	@echo "fpu.c matches fpu_defer.lean"
 	$(UGEN) | diff -u uaccess_site.S -
 	@echo "uaccess_site.S matches uaccess.lean"
 	$(SGEN) | diff -u sigframe.c -

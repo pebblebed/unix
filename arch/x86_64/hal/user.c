@@ -120,7 +120,7 @@ void user_return_prepare(struct trap_frame *f)
     c->kstack_top = top;
     if (c->space != t->space)
         space_switch(t->space);                /* masked: the entry code's state */
-    fpu_user_return(t);                        /* the area to the registers */
+    fpu_user_return(t);                        /* the area to the registers, unless they are live */
     wrmsr(IA32_FS_BASE, t->fs_base);           /* the thread's TLS base (arch_prctl) */
 }
 

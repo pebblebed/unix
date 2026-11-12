@@ -19,8 +19,11 @@ the handler table and intr_register stay trusted C
 
 ## The dispatch
 
+Nothing is saved at an entry from ring 3: the floating-point
+registers stay live in the CPU and are saved when the thread is
+switched from or its area is read (hal/fpu_defer.lean).
+
     ring = f->cs & 3; vec = f->vector
-    from ring 3: fpu_user_entered()     before any handler can switch
     fn = intr_handlers[vec]
     a handler:              fn(f); return
     an exception (vec < FIRST_EXTERNAL):
@@ -66,7 +69,7 @@ top of the loop:
 ## What is read, not proved
 
 * The texts of the calls (hal/trap_prims.h, hal/trap_glue.c,
-  hal/user.h, hal/fpu.h, hal/smp.h): `ring = f->cs & 3` and
+  hal/user.h, hal/smp.h): `ring = f->cs & 3` and
   `vec = f->vector` read the frame entry.S built; `fn =
   intr_handlers[vec]` reads the table intr_register writes at
   bring-up; the calls not given `f` do not write the frame; panic
@@ -85,7 +88,6 @@ def vectorPF : Expr := .sym "VECTOR_PF" 14
 
 def ringCall : String := "ring = f->cs & 3"
 def vecCall : String := "vec = f->vector"
-def fpuCall : String := "fpu_user_entered()"
 def fnLoadCall : String := "fn = intr_handlers[vec]"
 def fnCall : String := "fn(f)"
 def userCall : String := "user_fault(f)"
@@ -106,7 +108,6 @@ def dispatchBody : Stmt := .block (
   .seq (.ghost (.assign "w" (.lit 0)))
   (.seq (.call ringCall (any "ring" 4))
   (.seq (.call vecCall (any "vec" (2 ^ 64)))
-  (.seq (.ite (.eq (.var "ring") (.lit 3)) (.call fpuCall .skip) .skip)
   (.seq (.call fnLoadCall (any "fn" (2 ^ 64)))
   (.seq (.ite (.ne (.var "fn") (.lit 0)) (.seq (writer fnCall 1) .ret) .skip)
   (.ite (.lt (.var "vec") firstExternal)
@@ -119,7 +120,7 @@ def dispatchBody : Stmt := .block (
     (.seq (.call dumpCall .skip)
     (.seq (.call printCall .skip)
     (.call panicCall (.«while» .tt .skip)))))))
-    (.call strayCall .skip))))))))
+    (.call strayCall .skip)))))))
 
 /-- What every CPU in the proof runs, forever: the dispatch, under
 any frame, vector, handler and fix-up answer (the calls' results). -/
@@ -129,41 +130,39 @@ def prog : List Instr := compile test 0
 
 theorem prog_eq : prog =
     [
-      .br .tt 27,   -- 0
+      .br .tt 25,   -- 0
       .assign "w" (.lit 0),   -- 1
       .choose "ring" (.lit 4),   -- 2
       .choose "vec" (.lit 18446744073709551616),   -- 3
-      .br (.eq (.var "ring") (.lit 3)) 6,   -- 4
-      .jmp 6,   -- 5
-      .choose "fn" (.lit 18446744073709551616),   -- 6
-      .br (.ne (.var "fn") (.lit 0)) 11,   -- 7
-      .assign "w" (.lit 1),   -- 8
-      .jmp 26,   -- 9
-      .jmp 11,   -- 10
-      .br (.lt (.var "vec") (.sym "FIRST_EXTERNAL" 32)) 26,   -- 11
-      .br (.eq (.var "ring") (.lit 3)) 16,   -- 12
-      .assign "w" (.lit 2),   -- 13
-      .jmp 26,   -- 14
-      .jmp 16,   -- 15
-      .br (.eq (.var "vec") (.sym "VECTOR_PF" 14)) 23,   -- 16
-      .choose "fixed" (.lit 2),   -- 17
-      .assign "w" (.lit 3),   -- 18
-      .br (.eq (.var "fixed") (.lit 1)) 22,   -- 19
-      .jmp 26,   -- 20
-      .jmp 22,   -- 21
-      .jmp 23,   -- 22
-      .br .tt 25,   -- 23
-      .jmp 23,   -- 24
-      .jmp 26,   -- 25
-      .jmp 0   -- 26
+      .choose "fn" (.lit 18446744073709551616),   -- 4
+      .br (.ne (.var "fn") (.lit 0)) 9,   -- 5
+      .assign "w" (.lit 1),   -- 6
+      .jmp 24,   -- 7
+      .jmp 9,   -- 8
+      .br (.lt (.var "vec") (.sym "FIRST_EXTERNAL" 32)) 24,   -- 9
+      .br (.eq (.var "ring") (.lit 3)) 14,   -- 10
+      .assign "w" (.lit 2),   -- 11
+      .jmp 24,   -- 12
+      .jmp 14,   -- 13
+      .br (.eq (.var "vec") (.sym "VECTOR_PF" 14)) 21,   -- 14
+      .choose "fixed" (.lit 2),   -- 15
+      .assign "w" (.lit 3),   -- 16
+      .br (.eq (.var "fixed") (.lit 1)) 20,   -- 17
+      .jmp 24,   -- 18
+      .jmp 20,   -- 19
+      .jmp 21,   -- 20
+      .br .tt 23,   -- 21
+      .jmp 21,   -- 22
+      .jmp 24,   -- 23
+      .jmp 0   -- 24
     ] := by
   decide
 
 /-! ## The invariant
 
-The pcs that matter (prog_eq): 8 is `fn(f)`, 13 `user_fault(f)`, 17
-and 18 `uaccess_fixup(f)` (its answer, then its record), 23 and 24
-the panic's loop, 26 the body's end. 10, 15, 21 and 25 are the jumps
+The pcs that matter (prog_eq): 6 is `fn(f)`, 11 `user_fault(f)`, 15
+and 16 `uaccess_fixup(f)` (its answer, then its record), 21 and 22
+the panic's loop, 24 the body's end. 8, 13, 19 and 23 are the jumps
 that end a branch after a `return` or the panic, and no CPU is there.
 -/
 
@@ -185,21 +184,21 @@ def Post (c : Cpu) : Prop :=
 
 /-- The dispatch's bookkeeping, by pc (prog_eq). -/
 def InvCpu (c : Cpu) : Prop :=
-  (2 ≤ c.pc ∧ c.pc ≤ 7 → c.l "w" = 0) ∧
-  (c.pc = 8 → c.l "w" = 0 ∧ c.l "fn" ≠ 0) ∧
-  (c.pc = 9 → c.l "w" = 1 ∧ c.l "fn" ≠ 0) ∧
-  (c.pc = 11 → c.l "w" = 0 ∧ c.l "fn" = 0) ∧
-  (c.pc = 12 → c.l "w" = 0 ∧ c.l "fn" = 0 ∧ c.l "vec" < 32) ∧
-  (c.pc = 13 → c.l "w" = 0 ∧ c.l "fn" = 0 ∧ c.l "vec" < 32 ∧ c.l "ring" = 3) ∧
-  (c.pc = 14 → c.l "w" = 2 ∧ c.l "fn" = 0 ∧ c.l "vec" < 32 ∧ c.l "ring" = 3) ∧
-  (c.pc = 16 → c.l "w" = 0 ∧ KX c) ∧
-  (17 ≤ c.pc ∧ c.pc ≤ 18 → c.l "w" = 0 ∧ KX c ∧ c.l "vec" = 14) ∧
-  (c.pc = 19 → c.l "w" = 3 ∧ KX c ∧ c.l "vec" = 14) ∧
-  (c.pc = 20 → c.l "w" = 3 ∧ KX c ∧ c.l "vec" = 14 ∧ c.l "fixed" = 1) ∧
-  (c.pc = 22 → c.l "w" = 3 ∧ KX c ∧ c.l "vec" = 14 ∧ c.l "fixed" ≠ 1) ∧
-  (23 ≤ c.pc ∧ c.pc ≤ 24 → Panic c) ∧
-  (c.pc = 10 ∨ c.pc = 15 ∨ c.pc = 21 ∨ c.pc = 25 → False) ∧
-  (c.pc = 26 → Post c)
+  (2 ≤ c.pc ∧ c.pc ≤ 5 → c.l "w" = 0) ∧
+  (c.pc = 6 → c.l "w" = 0 ∧ c.l "fn" ≠ 0) ∧
+  (c.pc = 7 → c.l "w" = 1 ∧ c.l "fn" ≠ 0) ∧
+  (c.pc = 9 → c.l "w" = 0 ∧ c.l "fn" = 0) ∧
+  (c.pc = 10 → c.l "w" = 0 ∧ c.l "fn" = 0 ∧ c.l "vec" < 32) ∧
+  (c.pc = 11 → c.l "w" = 0 ∧ c.l "fn" = 0 ∧ c.l "vec" < 32 ∧ c.l "ring" = 3) ∧
+  (c.pc = 12 → c.l "w" = 2 ∧ c.l "fn" = 0 ∧ c.l "vec" < 32 ∧ c.l "ring" = 3) ∧
+  (c.pc = 14 → c.l "w" = 0 ∧ KX c) ∧
+  (15 ≤ c.pc ∧ c.pc ≤ 16 → c.l "w" = 0 ∧ KX c ∧ c.l "vec" = 14) ∧
+  (c.pc = 17 → c.l "w" = 3 ∧ KX c ∧ c.l "vec" = 14) ∧
+  (c.pc = 18 → c.l "w" = 3 ∧ KX c ∧ c.l "vec" = 14 ∧ c.l "fixed" = 1) ∧
+  (c.pc = 20 → c.l "w" = 3 ∧ KX c ∧ c.l "vec" = 14 ∧ c.l "fixed" ≠ 1) ∧
+  (21 ≤ c.pc ∧ c.pc ≤ 22 → Panic c) ∧
+  (c.pc = 8 ∨ c.pc = 13 ∨ c.pc = 19 ∨ c.pc = 23 → False) ∧
+  (c.pc = 24 → Post c)
 
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
@@ -217,8 +216,8 @@ theorem step_other (s : Sys n) (k c : Fin n) (v : Nat) (hck : c ≠ k) :
 theorem inv_step_cpu (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s) :
     InvCpu ((step prog s c v).cpu c) := by
   have hi := h c
-  by_cases hlt : (s.cpu c).pc < 27
-  · pc_cases (s.cpu c).pc : 27 with hp
+  by_cases hlt : (s.cpu c).pc < 25
+  · pc_cases (s.cpu c).pc : 25 with hp
     all_goals first
       | (exfalso; omega)
       | (simp only [InvCpu, hp, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and,
@@ -256,25 +255,25 @@ theorem inv_reach {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0) (h : Reach prog
 /-! ## The theorems -/
 
 /-- The three calls that may write the frame are each made on their
-own path only: `fn(f)` (pc 8) with a handler; `user_fault(f)` (pc 13)
-with none, for an exception from ring 3; `uaccess_fixup(f)` (pc 17)
+own path only: `fn(f)` (pc 6) with a handler; `user_fault(f)` (pc 11)
+with none, for an exception from ring 3; `uaccess_fixup(f)` (pc 15)
 with none, for a page fault from ring 0. -/
 theorem writer_calls {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0) (h : Reach prog s0 s)
     (c : Fin n) :
-    ((s.cpu c).pc = 8 → (s.cpu c).l "fn" ≠ 0) ∧
-    ((s.cpu c).pc = 13 → (s.cpu c).l "fn" = 0 ∧ (s.cpu c).l "vec" < 32 ∧
+    ((s.cpu c).pc = 6 → (s.cpu c).l "fn" ≠ 0) ∧
+    ((s.cpu c).pc = 11 → (s.cpu c).l "fn" = 0 ∧ (s.cpu c).l "vec" < 32 ∧
        (s.cpu c).l "ring" = 3) ∧
-    ((s.cpu c).pc = 17 → KX (s.cpu c) ∧ (s.cpu c).l "vec" = 14) := by
+    ((s.cpu c).pc = 15 → KX (s.cpu c) ∧ (s.cpu c).l "vec" = 14) := by
   have hc := inv_reach h0 h c
   simp only [InvCpu] at hc
-  obtain ⟨_, h8, _, _, _, h13, _, _, h17, _⟩ := hc
-  exact ⟨fun hp => (h8 hp).2, fun hp => (h13 hp).2,
-         fun hp => ((h17 ⟨by omega, by omega⟩).2)⟩
+  obtain ⟨_, h6, _, _, _, h11, _, _, h15, _⟩ := hc
+  exact ⟨fun hp => (h6 hp).2, fun hp => (h11 hp).2,
+         fun hp => ((h15 ⟨by omega, by omega⟩).2)⟩
 
 /-- A CPU at the body's end has made exactly one writer's call, on
 that writer's path, or none for an external vector. -/
 theorem dispatch_post {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0) (h : Reach prog s0 s)
-    (c : Fin n) (hpc : (s.cpu c).pc = 26) : Post (s.cpu c) := by
+    (c : Fin n) (hpc : (s.cpu c).pc = 24) : Post (s.cpu c) := by
   have hc := inv_reach h0 h c
   simp only [InvCpu] at hc
   exact hc.2.2.2.2.2.2.2.2.2.2.2.2.2.2 hpc
@@ -284,7 +283,7 @@ FIRST_EXTERNAL and a frame of ring 0 returns only as a page fault
 (VECTOR_PF) that uaccess_fixup landed, and uaccess_fixup is the one
 call made in it that may write the frame (`w = 3`). -/
 theorem kernel_fault {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0) (h : Reach prog s0 s)
-    (c : Fin n) (hpc : (s.cpu c).pc = 26) (hk : KX (s.cpu c)) :
+    (c : Fin n) (hpc : (s.cpu c).pc = 24) (hk : KX (s.cpu c)) :
     (s.cpu c).l "w" = 3 ∧ (s.cpu c).l "vec" = 14 ∧ (s.cpu c).l "fixed" = 1 := by
   have hp := dispatch_post h0 h c hpc
   simp only [Post, KX] at hp hk
@@ -293,7 +292,7 @@ theorem kernel_fault {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0) (h : Reach p
 /-- Every other exception on that path is at the panic, with no
 writer made but an unlanded uaccess_fixup at a page fault. -/
 theorem panic_held {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0) (h : Reach prog s0 s)
-    (c : Fin n) (hpc : 23 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 24) : Panic (s.cpu c) := by
+    (c : Fin n) (hpc : 21 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 22) : Panic (s.cpu c) := by
   have hc := inv_reach h0 h c
   simp only [InvCpu] at hc
   exact hc.2.2.2.2.2.2.2.2.2.2.2.2.1 hpc
@@ -301,11 +300,11 @@ theorem panic_held {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0) (h : Reach pro
 /-- The panic does not end the round: a CPU in its loop is there
 after any step. -/
 theorem panic_stays (s : Sys n) (k c : Fin n) (v : Nat)
-    (hpc : 23 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 24) :
-    23 ≤ ((step prog s k v).cpu c).pc ∧ ((step prog s k v).cpu c).pc ≤ 24 := by
+    (hpc : 21 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 22) :
+    21 ≤ ((step prog s k v).cpu c).pc ∧ ((step prog s k v).cpu c).pc ≤ 22 := by
   by_cases hck : c = k
   · subst hck
-    have hp : (s.cpu c).pc = 23 ∨ (s.cpu c).pc = 24 := by omega
+    have hp : (s.cpu c).pc = 21 ∨ (s.cpu c).pc = 22 := by omega
     rcases hp with hp | hp
     · step_simp hp prog_eq
       simp
@@ -339,7 +338,7 @@ def callTexts : Stmt → List String
 /-- The calls, in the order of the text; the frame's writers are
 `fnCall`, `userCall` and `fixupCall`. -/
 theorem calls_eq : callTexts dispatchBody =
-    [ringCall, vecCall, fpuCall, fnLoadCall, fnCall, userCall, fixupCall, stopCall, dumpCall,
+    [ringCall, vecCall, fnLoadCall, fnCall, userCall, fixupCall, stopCall, dumpCall,
      printCall, panicCall, strayCall] := by decide
 
 end Arch.Trap

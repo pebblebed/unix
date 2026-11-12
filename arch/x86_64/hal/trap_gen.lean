@@ -38,7 +38,6 @@ def header : String :=
 #include \"arch/x86_64/hal/trap_prims.h\"
 #include \"arch/x86_64/hal/user.h\"
 #include \"arch/x86_64/hal/smp.h\"
-#include \"arch/x86_64/hal/fpu.h\"
 #include \"devices/console/console.h\"
 #include \"lib/panic.h\"
 "

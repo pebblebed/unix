@@ -13,7 +13,6 @@
 #include "arch/x86_64/hal/trap_prims.h"
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/smp.h"
-#include "arch/x86_64/hal/fpu.h"
 #include "devices/console/console.h"
 #include "lib/panic.h"
 
@@ -27,9 +26,6 @@ void intr_dispatch(struct trap_frame *f)
     uint64_t fixed;
     ring = f->cs & 3;
     vec = f->vector;
-    if (ring == 3) {
-        fpu_user_entered();
-    }
     fn = intr_handlers[vec];
     if (fn != 0) {
         fn(f);

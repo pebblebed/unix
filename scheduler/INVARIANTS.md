@@ -226,7 +226,14 @@ that keeps "current names a thread, so it is RUNNING" true at every
 store (scheduler/loop.c, sched_finish). Proved over the loop
 program in loop.lean (context_running, owner_unique,
 current_running, preempt_one_at_switch) and emitted from it as
-loop.c (schedule, sched_finish). In loop.lean the run queue pick, the
+loop.c (schedule, sched_finish). The emitted switch is two calls:
+fpu_sync(cur), which saves the outgoing thread's floating-point
+registers if this CPU holds them, then ctx_switch. In loop.lean the
+switch is one instruction; the loop with the save's instructions
+before it is arch/x86_64/hal/fpu_defer.lean's program, which
+simulates this one with those instructions no step of it
+(`rel_reach` there), so every theorem here holds of the C as
+emitted and no pc of the loop moved. In loop.lean the run queue pick, the
 home enqueue and the wake-list drain are calls whose bodies abstract
 runqueue2.lean and wakelist.lean; the two sides are linked by a proved
 simulation (whole2_r.lean, `rel_reach`), so the same theorems hold of

@@ -16,6 +16,14 @@ statements here (`restore`, `areaInit`, `areaCopy`) and from
 fpu_entry.lean's `save`. PLAN.md, item 12 ("a lazy switch ... as a
 refinement"), row S4 of the plan board.
 
+Since 2026-11-12 hal/fpu.c is printed from hal/fpu_defer.lean, the
+save deferred to the switch ("Not this scheme", below, is that one).
+Of this module's statements it still prints `restore`, unchanged:
+fpu_user_return. `areaInit` and `areaCopy` here are the ones the C
+had, without the forced save that hal/fpu_defer.lean's begin with,
+and the program is the scheme with the save at every entry, which
+stays as proved.
+
 ## The scheme
 
 Two words beside the eager program's. `owner[c]`: the thread whose

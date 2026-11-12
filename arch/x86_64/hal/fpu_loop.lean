@@ -16,6 +16,13 @@ scheduler hal/fpu_entry.lean and hal/fpu_lazy.lean ran them under
 (an idle that claims any parked thread, its words written by
 exchanges). PLAN.md, item 12, and row S4 of the plan board.
 
+Since 2026-11-12 hal/fpu.c is hal/fpu_defer.lean's program, this
+one with no save at the entry from ring 3 and a forced save before
+the loop's switch; hal/fpu_defer.lean is built as this module is.
+This module stays as proved: the scheme with the save at every
+entry, in the loop. Where the text below says hal/fpu.c has these
+statements, read that it had them until then.
+
 ## The program
 
 `prog` is scheduler/whole2.lean's test with `work` at the head of the

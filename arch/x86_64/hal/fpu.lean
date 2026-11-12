@@ -5,8 +5,14 @@
 
 The user floating-point state, as an abstract machine. This file is
 the specification hal/fpu.c and the entry code (hal/entry.S,
-hal/user_entry.S, hal/trap.c, hal/user.c) are written against; they
-are trusted, and nothing here emits C. PLAN.md, item 12.
+hal/user_entry.S, hal/trap.c, hal/user.c) are written against;
+nothing here emits C. PLAN.md, item 12. (The machine's steps are the
+scheme that saves at every entry, which hal/fpu_entry.lean's program
+refines. Since 2026-11-12 the C defers the save to the switch,
+hal/fpu_defer.lean: of that program the theorems below,
+`user_registers` and `val_step`, are proved directly, with the
+thread's state in the registers of the CPU that holds it where this
+machine has it in the area.)
 
 ## The machine
 

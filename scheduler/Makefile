@@ -58,7 +58,8 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
              $(ROOT)/model/Sim.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Progress.lean \
              $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean \
-             $(ROOT)/model/Switch.lean $(ROOT)/model/SwitchRun.lean $(ROOT)/model/Pace.lean $(MODEL)
+             $(ROOT)/model/Switch.lean $(ROOT)/model/SwitchRun.lean $(ROOT)/model/Pace.lean $(MODEL) \
+             $(wildcard $(ROOT)/arch/x86_64/hal/fpu_defer*.lean) $(ROOT)/arch/x86_64/hal/fpu_lazy.lean
 	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole2_thm scheduler.whole2_live \
 	  scheduler.root_fair2 scheduler.loop_ipi2 scheduler.loop_tso2 scheduler.whole2_live_tso scheduler.whole2_d \
 	  scheduler.whole2_jf

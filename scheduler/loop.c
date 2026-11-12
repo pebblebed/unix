@@ -7,11 +7,15 @@
  * count is 1 at the switch and that idle is honest, and the printer
  * that produced this text. sched_pick, sched_enqueue_home and
  * wakelist_drain are the proved modules this loop composes; their
- * bodies are abstracted in the proofs (see the Lean file).
+ * bodies are abstracted in the proofs (see the Lean file). fpu_sync
+ * before ctx_switch saves the outgoing thread's floating-point
+ * registers if this CPU holds them: arch/x86_64/hal/fpu_defer.lean
+ * is this loop with that call's instructions in it (rel_reach).
  */
 #include <stdint.h>
 #include "scheduler/sched.h"
 #include "scheduler/loop_prims.h"
+#include "arch/x86_64/hal/fpu.h"
 
 void schedule(uint64_t st);
 void sched_finish(void);
@@ -81,6 +85,7 @@ void schedule(uint64_t st)
         __atomic_store_n(&me->next, next, __ATOMIC_RELEASE);
         __atomic_store_n(&me->need_resched, 0, __ATOMIC_RELEASE);
         __atomic_store_n(&me->slice, SLICE_TICKS, __ATOMIC_RELEASE);
+        fpu_sync(cur);
         ctx_switch(&cur->rsp, next->rsp);
         sched_finish();
     }

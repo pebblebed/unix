@@ -180,14 +180,15 @@ Map of the source tree:
                          areas of the threads it holds); a parked
                          thread's area is in memory
           fpu_lazy.lean  the lazy restore, a second refinement: the
-                         program fpu.c is, which skips the load when
+                         program that skips the load when
                          the CPU's owner word and the thread's mark
                          name each other, every state of it a state
                          of the eager program; fpu_lazy_tso.lean the
                          same under x86-TSO; fpu_lazy_sim.py checks
                          its invariant on executions and runs the bug
                          the mark's clear prevents
-          fpu_loop.lean  fpu.c's statements in the scheduler's own
+          fpu_loop.lean  the lazy program's statements in the
+                         scheduler's own
                          program (scheduler/whole2.lean's loop) in
                          place of the stand-in scheduler: the loop's
                          theorems hold beneath them, ccb.current is
@@ -195,9 +196,28 @@ Map of the source tree:
                          holds across the real switch; under x86-TSO
                          fpu_loop_tso.lean; fpu_loop_sim.py checks
                          the invariant on executions
-          fpu.c          generated (fpu_gen.lean): saved at every
-                         entry from ring 3, loaded at a return unless
-                         the registers are the thread's already;
+          fpu_defer.lean the save deferred to the switch, which is
+                         what fpu.c is: nothing saved at an entry
+                         from ring 3, the registers live in the CPU
+                         that holds the thread, a forced save before
+                         the loop's switch and before a read of an
+                         area. The loop's program with that save in
+                         it simulates the loop's own, so no proved
+                         pc moved; fpu_defer_inv.lean, _step.lean
+                         and _thm.lean are the invariant (a thread's
+                         state is the registers of the CPU that
+                         holds it, else its area) and the theorems
+                         (in ring 3 a thread has its own registers
+                         and the CPU no other's; a read of an area
+                         reads the state; a thread not running is
+                         saved); fpu_defer_tso.lean the same under
+                         x86-TSO; fpu_defer_sim.py checks every
+                         clause on executions
+          fpu.c          generated (fpu_gen.lean): the forced save
+                         (fpu_sync, which schedule calls before
+                         ctx_switch), the load at a return unless
+                         the CPU holds the thread already, the two
+                         writes of an area;
                          fpu.h, fpu_prims.h (FXSAVE64 and FXRSTOR64,
                          the owner word and the mark; trusted),
                          fpu_image.c (the bring-up, an image's bytes,

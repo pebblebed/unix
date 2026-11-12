@@ -15,7 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <sys/utsname.h>
+#include <sys/wait.h>
+#include <ucontext.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -68,6 +71,85 @@ static void fp_in_handler(void)
     int h_xmm = (int)(fp_xmm7 * 2);
     printf("t: handler's fp state: mxcsr %x fcw %x xmm7 %d\n", h_mxcsr, h_fcw, h_xmm);
     printf("t: after the handler: mxcsr %x fcw %x\n", after, a_fcw);
+}
+
+/* The registers read back across a signal and across a fork. The
+ * kernel saves nothing when a thread enters it: the registers stay
+ * in the CPU, and what a signal frame and a child get is what the
+ * kernel saves when it reads the thread's area. So xmm7 is set, the
+ * system call made and xmm7 read back by three instructions in a
+ * row, with no library code between that could hide a stale image. */
+static long fp_call(double in, long nr, long a, long b, double *out)
+{
+    long r;
+    register long r10 __asm__("r10") = 0;
+    register long r8 __asm__("r8") = 0;
+    __asm__ volatile("movsd %[in], %%xmm7\n\tsyscall\n\tmovsd %%xmm7, %[out]"
+                     : "=a"(r), [out] "=m"(*out)
+                     : "a"(nr), "D"(a), "S"(b), "d"(0L), "r"(r10), "r"(r8), [in] "m"(in)
+                     : "rcx", "r11", "xmm7", "memory");
+    return r;
+}
+
+static double fr_xmm7;
+static unsigned fr_mxcsr, fr_cwd;
+
+static void on_fp_frame(int sig, siginfo_t *si, void *ctx)
+{
+    ucontext_t *uc = ctx;
+    struct _fpstate *fp = (struct _fpstate *)uc->uc_mcontext.fpregs;
+    (void)sig;
+    (void)si;
+    memcpy(&fr_xmm7, &fp->_xmm[7], sizeof fr_xmm7);   /* the interrupted code's, in the frame */
+    fr_mxcsr = fp->mxcsr;
+    fr_cwd = fp->cwd;
+    double one = 1.0;                                 /* and the handler's own do not outlive it */
+    unsigned mine = 0x5f80;
+    __asm__ volatile("movsd %0, %%xmm7" : : "m"(one) : "xmm7");
+    __asm__ volatile("ldmxcsr %0" : : "m"(mine));
+}
+
+static void fp_across(void)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_fp_frame;
+    sa.sa_flags = SA_SIGINFO;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGUSR2, &sa, NULL);
+    long pid = getpid();
+    unsigned down = 0x3f80, calm = 0x1f80, after;
+    unsigned short cwdown = 0x077f, cwcalm = 0x037f, cwafter;
+    double back = 0;
+
+    __asm__ volatile("ldmxcsr %0" : : "m"(down));
+    __asm__ volatile("fldcw %0" : : "m"(cwdown));
+    fp_call(7.5, SYS_kill, pid, SIGUSR2, &back);
+    __asm__ volatile("stmxcsr %0" : "=m"(after));
+    __asm__ volatile("fnstcw %0" : "=m"(cwafter));
+    __asm__ volatile("ldmxcsr %0" : : "m"(calm));
+    __asm__ volatile("fldcw %0" : : "m"(cwcalm));
+    int f_xmm = (int)(fr_xmm7 * 2), b_xmm = (int)(back * 2);
+    unsigned f_mxcsr = fr_mxcsr, f_cwd = fr_cwd, b_cw = cwafter;
+    printf("t: fp in the signal frame: xmm7 %d mxcsr %x cwd %x\n", f_xmm, f_mxcsr, f_cwd);
+    printf("t: fp back from the handler: xmm7 %d mxcsr %x fcw %x\n", b_xmm, after, b_cw);
+
+    back = 0;
+    __asm__ volatile("ldmxcsr %0" : : "m"(down));
+    __asm__ volatile("fldcw %0" : : "m"(cwdown));
+    long child = fp_call(6.25, SYS_clone, SIGCHLD, 0, &back);
+    __asm__ volatile("stmxcsr %0" : "=m"(after));
+    __asm__ volatile("fnstcw %0" : "=m"(cwafter));
+    if (child == 0)                                   /* the child has its parent's registers */
+        _exit((back == 6.25) | (after == down) << 1 | (cwafter == cwdown) << 2);
+    __asm__ volatile("ldmxcsr %0" : : "m"(calm));
+    __asm__ volatile("fldcw %0" : : "m"(cwcalm));
+    int st = 0;
+    waitpid((pid_t)child, &st, 0);
+    int c_ok = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    b_xmm = (int)(back * 4);
+    b_cw = cwafter;
+    printf("t: fp across a fork: child %d parent xmm7 %d mxcsr %x fcw %x\n", c_ok, b_xmm, after, b_cw);
 }
 
 static int by_value(const void *a, const void *b)
@@ -166,6 +248,7 @@ int main(void)
     printf("t: kill self %d\n", kill(getpid(), SIGUSR1));
     printf("t: handler saw %d\n", (int)got);
     fp_in_handler();
+    fp_across();
     sigaction(SIGUSR1, &sa, NULL);
     sigset_t set, old;
     sigemptyset(&set);

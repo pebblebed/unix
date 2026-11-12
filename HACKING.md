@@ -63,6 +63,11 @@ What builds what
                                 fpu_tso.lean, fpu_lazy.lean and the
                                 proof-only fpu_lazy_tso.lean,
                                 fpu_loop.lean and fpu_loop_tso.lean,
+                                fpu_defer.lean (with fpu_defer_inv,
+                                _step, _thm and _tso: the save
+                                deferred to the switch, which
+                                fpu_gen.lean and scheduler/
+                                loop_gen.lean import),
                                 emits+checks fpu.c (by fpu_gen.lean);
                                 proves sigframe.lean, emits+checks
                                 sigframe.c; proves uaccess_fixup.lean,
@@ -1441,6 +1446,19 @@ Lean
   special lemmas by role (`Inv.wakeCas`, `Inv.switch`), not by pc, and
   let `prog_landmarks` catch the rest. loop.lean's phase 2 did this
   for 87 -> 119 instructions in one scripted pass plus compile errors.
+- To put a call into a proved program whose pcs many modules cite,
+  do not renumber it. Write a second program that is the proved
+  statement with the new instructions added by a function of the
+  statement (arch/x86_64/hal/fpu_defer.lean's `withHook`: a forced
+  save before the loop's switch), and prove that it simulates the
+  proved one with the new instructions as stutters at the pc they
+  stand before (model/Sim.lean; `stutterOK` over the text by
+  `decide`). They may write no word and no local the proved program
+  has. The proved program's theorems then hold of the new one, the
+  new instructions' own invariant is proved of the new one directly,
+  and the printer emits the call as part of the instruction it
+  precedes (`Ctx.switchC` in scheduler/loop_gen.lean, which imports
+  the simulation so the C is not emitted without it).
 - The run queue's queue index is a parameter of the generated
   functions and a `choose` in the test program; the pinned queues
   cost no proof change, only RQ_HEAD/RQ_TAIL/RQ_LOCK in ccb.h.
@@ -1564,17 +1582,11 @@ Lean
   other party (a thread a wake is aimed at does not exit) kept the
   run alive, and is the one proved.
   arch/x86_64/hal/fpu_defer_sim.py is the FPU save deferred to the
-  switch (S4's grain (7)), on fpu_loop.lean's program with its work
-  replaced, about 100 s, last line "200 runs: 0 failed; counts
-  {...}"; with a mutation (`noswitch`, `nosig`, `noclone`, `late`:
-  one forced save dropped or misplaced) it must fail, and does
-  within two seconds.
-  memory_management/slab_alloc/slab_sim.py is the slab's, about 12 s,
-  last line "slab_sim: 60 runs of 40000 steps, the invariant held";
-  with `--mutants` it reruns the same runs on four edits of the parsed
-  program (the free's chain walk, remainder test and owner test each
-  skipped, the frame's return made unconditional) and exits nonzero
-  unless all four fail, last line "slab_sim --mutants: 4 of 4 failed".
+  switch (S4's grains (7) and (8)), on hal/fpu_defer.lean's program,
+  every clause of `CpuF`, `FInv` and `Sched`, about two minutes, last
+  line "200 runs: 0 failed; counts {...}"; with a mutation
+  (`noswitch`, `nocopy`, `late`: one forced save dropped or
+  misplaced) it must fail, and does within seconds.
   files/vnode_sim.py transliterates nothing: it parses the program
   literal, the role definitions and the fields of LocOK and GlobOK
   out of the Lean file and translates them (the clauses are written

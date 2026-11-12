@@ -103,7 +103,7 @@ void signal_frame_fill(uint8_t *buf, const struct trap_frame *f, const struct th
         s->info.f.kill.pid = d->pid;
         s->info.f.kill.uid = d->uid;
     }
-    fpu_area_copy(buf + (fp - fr), t->fpu);          /* as saved on this entry from ring 3 */
+    fpu_area_copy(buf + (fp - fr), t->fpu);          /* the live registers, saved first (fpu_sync) */
 }
 
 bool signal_frame_push(struct trap_frame *f, struct thread *t, const struct signal_delivery *d)

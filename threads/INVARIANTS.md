@@ -254,14 +254,15 @@ root carries the kernel half); vm/space.c's space_evict takes such a
 root back before a destroy.
 
 The floating-point state is the thread's. A user thread's x87, SSE
-and MXCSR registers are in the hardware only while it is in ring 3:
-the HAL saves them into the thread's own area (`fpu`, a frame of the
-unit, threads/thread_alloc.c) at every entry from ring 3 and loads
-them at every return (arch/x86_64/hal/fpu.h), and no kernel code
-touches them, so the state follows the thread across a switch or a
-migration. The area is written by the kernel only for a new image
-(exec: the reset state) and a new thread (clone: the parent's, as
-saved at that entry; the ring-3 selftest's bare threads: the reset
+and MXCSR registers stay in the hardware while it is in the kernel,
+which never touches them: `schedule` saves them into the thread's
+own area (`fpu`, a frame of the unit, threads/thread_alloc.c) when it
+switches from the thread, and a return to ring 3 loads the area
+unless the CPU still has them (arch/x86_64/hal/fpu.h), so the state
+follows the thread across a switch or a migration. The area is
+written by the kernel only for a new image (exec: the reset state)
+and a new thread (clone: the parent's registers, saved by the copy
+that reads them; the ring-3 selftest's bare threads: the reset
 state), both before the thread next returns to ring 3.
 
 The TLS base and the mask are the thread's. `utid` is the id user
@@ -331,8 +332,8 @@ the code):
   hal/user.c uaccess_enter (current,    after preempt_disable    safe
     space), hal/mmu.c space_switch,
     tlb_flush_local_nonglobal
-  hal/fpu.c fpu_user_entered,           masked (the entry and    safe
-    fpu_user_return                       return paths)
+  hal/fpu.c fpu_sync,                   masked (its own mask;    safe
+    fpu_user_return                       the return path)
   hal/serial.c, keyboard.c (apic_id),   boot, on the boot CPU's  safe
     boot/start.c's selftests              idle; or preemption
                                           off; or a printed

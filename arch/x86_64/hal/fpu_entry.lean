@@ -13,6 +13,16 @@ hal/fpu.lean. hal/fpu_gen.lean prints hal/fpu.c from the statements
 here. PLAN.md, item 12, and row S4 of the plan board: the FPU switch
 emitted, and its refinement to the specification.
 
+Since 2026-11-12 hal/fpu.c is not this program's text: the save at
+every entry from ring 3 (`save`, fpu_user_entered) is gone, deferred
+to the switch, and hal/fpu.c is printed from hal/fpu_defer.lean,
+which is proved of the scheduler's own loop. This module stays as
+proved: it is the scheme with the save at the entry, the refinement
+of hal/fpu.lean's machine by a program, and the one place where a
+fork's image and a thread's end are in the program (`spawn`, `reap`,
+under the stand-in scheduler). Where the text below says hal/fpu.c
+has these statements, read that it had them until then.
+
 ## The program
 
 Every CPU and every thread's context runs `prog`, a program over

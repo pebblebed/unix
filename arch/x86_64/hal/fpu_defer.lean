@@ -125,7 +125,7 @@ def sync (x : String) : Stmt :=
 
 /-- The text of the hook's call, as scheduler/loop_gen.lean prints it
 before `ctx_switch`. -/
-def hookCall (cur : String) : String := s!"fpu_sync({cur});"
+def hookCall (cur : String) : String := s!"fpu_sync({cur})"
 
 /-- The switch's hook: the outgoing thread's registers go to its area
 if this CPU holds them. -/

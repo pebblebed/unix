@@ -1206,8 +1206,9 @@ establishes is taken as an axiom by everything that runs after it.
     ccb.kstack_top (asm_offsets.h names both; ccb.h asserts them),
     pushes a struct trap_frame with ss USER_SS, the parked rsp, r11
     as rflags, cs USER_CS, rcx as rip, error 0 and vector
-    FRAME_SYSCALL, then the registers as entry.S does, calls
-    fpu_user_entered (hal/fpu.c) while still masked, executes STI,
+    FRAME_SYSCALL, then the registers as entry.S does, saves no
+    floating-point state (hal/fpu.c: the registers stay live in the
+    CPU), executes STI,
     and calls syscall_glue(frame) with the stack 16-byte aligned: the
     dispatcher runs in thread context with interrupts on. Then CLI,
     sched_irq_exit (the thread may be switched out and resume on
@@ -1415,117 +1416,121 @@ establishes is taken as an axiom by everything that runs after it.
     hands the checked pointer on unchanged (syscall/INVARIANTS.md
     lists each such line: vfs_path_in, pack_str, clone_settid,
     copy_in_fpu, sys_futex's word, the kept clear_child_tid).
-  hal/fpu.c. Not trusted text: generated from hal/fpu_lazy.lean and
-    hal/fpu_entry.lean by fpu_gen.lean, and held to them by
-    hal/Makefile's check on every build (2026-11-11; until then it
-    was hand-written and the model read beside it). Its four
-    functions are four statements of fpu_lazy.lean's program:
-    fpu_user_entered is FXSAVE64 into the current thread's area;
-    fpu_user_return(t) is FXRSTOR64 from t's, skipped when this
-    CPU's owner word names t and t's mark names this CPU, and
+  hal/fpu.c. Not trusted text: generated from hal/fpu_defer.lean
+    (and hal/fpu_lazy.lean's `restore`) by fpu_gen.lean, and held
+    to them by hal/Makefile's check on every build (hand-written
+    until 2026-11-11; a save at every entry from ring 3 until
+    2026-11-12, when the owner decided to defer it to the switch).
+    The rule: a thread's state is the registers of the CPU that
+    holds it, else its area; a CPU holds a thread when its owner
+    word names the thread and the thread's mark names the CPU.
+    Nothing is saved at an entry from ring 3. The four functions
+    are four statements of fpu_defer.lean's program: fpu_sync(t),
+    the forced save, is FXSAVE64 into t's area if this CPU holds t,
+    masked from the test to the save; fpu_user_return(t) is
+    FXRSTOR64 from t's area, skipped when this CPU holds t, and
     otherwise the owner word set, the load, the mark set, in that
-    order; fpu_area_init(a) and fpu_area_copy(d, s) clear the
-    calling thread's mark and then write the reset image, or one
-    image to another. Proved in two refinements. The eager program,
-    which loads at every return (hal/fpu_entry.lean, abs_reach):
-    every state it reaches is a state of hal/fpu.lean's machine
-    under Step False, each step one of the machine's or a stutter.
-    The lazy program, which is the C (hal/fpu_lazy.lean,
-    lazy_refines): every state it reaches projects to a state the
-    eager one reaches, each instruction the eager one's or a
-    stutter, the skip's jump standing for the eager load because an
-    owner word and a mark that name each other imply registers
-    equal to area (the invariant V, skip_sound); so the theorems
-    below are the lazy program's too (user_registers_lazy,
-    area_is_state_lazy). The machine is the
-    specification: each thread has a register file of its own (the
-    ghost val), which only its own instructions in ring 3, its own
-    exec or rt_sigreturn, its making and its end change (val_step),
-    and a thread in ring 3 on any CPU has the CPU's registers equal
-    to it (user_registers), with lax_breaks the counterexample when
-    a switch may precede the save. So of the program: a thread in
-    ring 3 has the registers it left or was made with, on whichever
-    CPU, whatever ran between (user_registers_prog); in the kernel
-    after its save its area is its registers, which is what clone
-    and a signal frame copy (area_is_state_prog); so is a parked
-    thread's, which the next CPU to claim it loads
-    (parked_area_is_state). The program covers preemption and a
-    blocking call (the switch to the idle), migration (the claim by
-    any CPU), fork, exec and rt_sigreturn (a thread's write of its
-    own area), signal delivery (a read of the area), and a thread's
-    end and the reuse of its record (a parked thread freed, then
-    made again). The same under x86-TSO (hal/fpu_tso.lean and
-    hal/fpu_lazy_tso.lean, by model/DRFStart.lean's footprint
-    theorem): the theorems hold of every TSO-reachable state's view,
-    and a parked thread's area and mark are in memory with no store
-    to either in any CPU's buffer (parked_area_in_memory,
-    parked_in_memory), so the CPU that claims it reads the mark its
-    last CPU left. The order the syscall path had before
-    2026-11-06, the save after the unmask, reaches a thread in ring
-    3 holding another's registers (lax_breaks_prog,
-    lax_not_simulated). What is trusted, each read:
-    The harness. The program's instructions around the four bodies
-    are the code's: syscall_entry calls fpu_user_entered before it
-    unmasks and intr_dispatch calls it first of all when the frame's
-    cs has RPL 3; user_return_prepare calls fpu_user_return last,
-    after the space is installed. Interrupts are off from each entry
-    to its save and from the load to the return (IA32_FMASK and the
-    interrupt gates on the way in; the exit path, and
-    proc_return_to_user and user_fault mask again before they come
-    back to it), so no switch falls between a crossing and its save
-    or load. exec resets the thread's own area at its point of no
-    return (proc/exec.c); clone copies the parent's, which that
-    entry's save filled, into the start block the child's first act
-    copies into its own area (scheduler/sched.c, the program's one
-    copy by the maker); signal_frame_push copies the thread's area
-    into the frame and then resets it, so the handler starts with
-    the reset state as Linux's does (hal/signal.c; user/t_musl.c has
-    the lines that compare). No other code writes an area,
-    and every write of a thread's own area is by that thread
-    (exec's, rt_sigreturn's through copy_in_fpu, the child's first
-    act), which is why clearing the caller's mark is clearing the
-    written area's.
-    The current thread and the scheduler: no longer read
-    (2026-11-12). hal/fpu_loop.lean has the four statements in the
-    scheduler's own program, scheduler/whole2.lean's loop with the
-    real run queue, wake list and drain, at the head of the loop's
-    body, with the read of ccb.current (thread_self) an instruction.
-    rel_reach: that program simulates whole2.lean's, the
-    floating-point code no step of it, so the loop's theorems hold
-    beneath it; current_is_self: at every instruction of the
-    floating-point code ccb.current is the thread whose context the
-    CPU runs, and a thread is in that code on one CPU (one_cpu).
-    FInv is the invariant of the registers, the areas, the owner and
-    the mark, proved of that program directly; hence
-    user_registers_loop (a CPU in ring 3 has in its registers the
-    state of the thread its ccb.current names, whichever CPU the
-    loop resumed it on, loaded or skipped), area_is_state_loop and
-    off_cpu_saved (the area of a thread that is not RUNNING is its
-    state), skip_sound_loop, and val_step_loop (a step changes a
-    thread's register file only if it is that thread's own ring-3
-    write or its own write of its area in the kernel: no step of the
-    scheduler or of another CPU does). Under x86-TSO
-    hal/fpu_loop_tso.lean (model/Switch.lean, as
+    order; fpu_area_init(a) and fpu_area_copy(d, s) call fpu_sync
+    for the calling thread, clear its mark, and then write the
+    reset image, or one image to another. The fifth call is in
+    scheduler/loop.c, emitted: schedule calls fpu_sync(cur) before
+    ctx_switch (scheduler/loop_gen.lean prints it as part of the
+    switch; the text is fpu_defer.lean's hookCall).
+    Proved of the scheduler's own program. hal/fpu_defer.lean:
+    scheduler/whole2.lean's loop with the real run queue, wake list
+    and drain, the floating-point code (the work) at the head of the
+    loop's body and the forced save of cur before its one switch.
+    rel_reach: that program simulates whole2.lean's, the work and
+    the hook no step of it (the hook at the switch's pc), so the
+    loop's theorems hold beneath it and no pc of the loop or of the
+    families proved over it moved to put the save there. Sched,
+    read of the loop's invariant through the simulation: in the
+    work ccb.current is the thread whose context the CPU runs
+    (current_is_self), at the hook cur is that thread, a thread's
+    context is on one CPU, and it is RUNNING. hal/fpu_defer_inv.lean
+    and hal/fpu_defer_step.lean: FInv, the invariant of the
+    registers, the areas, the ghost, the owner and the mark, kept
+    by every step (finv): a CPU that holds a thread has its state in
+    its registers (V), and a thread's area is its state unless the
+    CPU that runs it holds it (area). hal/fpu_defer_thm.lean, of
+    every reachable state: a CPU in ring 3 has in its registers the
+    state of the thread its ccb.current names
+    (user_registers_defer), and its owner word and that thread's
+    mark name each other, so they are no other thread's
+    (no_other_in_ring3); what a copy out of the calling thread's
+    area reads is its state (read_is_state: the signal frame's
+    image, clone's start block); at the switch the outgoing thread's
+    area is its state (switch_saved), and so is the area of every
+    thread that is not RUNNING (off_cpu_saved); the skipped load is
+    sound (skip_sound_defer); the state function (state_is_val);
+    and a step changes a thread's register file only if it is that
+    thread's own ring-3 write or its own whole write of its area in
+    the kernel (val_step_defer: hal/fpu.lean's val_step). Under
+    x86-TSO hal/fpu_defer_tso.lean (model/Switch.lean, as
     scheduler/loop_tso2.lean): the drained view of every state is
-    SC-reachable with the five words in it (fpu_loop_tso); in memory
-    itself the area of a thread that memory shows not RUNNING is its
-    state (off_cpu_saved_tso); and loop_tso2.lean's resume_saved,
-    pending_running and blocked_saved hold of this program. What
-    that needed beyond loop_tso2.lean: the window that holds a
-    thread's return to ring 3 can begin before the switch that
-    resumed it (ctx_switch drains nothing), so a CPU's stable set has
-    the area and the mark of the thread it has claimed and is about
-    to resume as well as of the one it runs. In that program a
-    thread's making is its own write of its area, with any image
-    (as in the C: the child copies its start block), and no thread
-    ends: that the child's image is the parent's state at the fork,
-    and a dead thread's record and its reuse, are still the stand-in
-    program's theorems (hal/fpu_entry.lean's spawn and reap), not
-    composed.
+    SC-reachable (fpu_defer_tso); in memory itself the area of a
+    thread that memory shows not RUNNING is its state
+    (off_cpu_saved_tso), though the hook's save is a plain store
+    that ctx_switch does not drain; resume_saved, pending_running
+    and blocked_saved hold of this program. hal/fpu_defer_sim.py
+    checks every clause on executions; a forced save dropped or made
+    after the mark's clear fails there.
+    The specification is hal/fpu.lean's machine: each thread has a
+    register file of its own (the ghost val), which only its own
+    instructions in ring 3, its own exec or rt_sigreturn, its making
+    and its end change (val_step), and a thread in ring 3 on any CPU
+    has the CPU's registers equal to it (user_registers). The
+    programs that save at every entry are still proved and are no
+    longer the C: hal/fpu_entry.lean (abs_reach: the eager program
+    is that machine's), hal/fpu_lazy.lean (lazy_refines: the skipped
+    load), hal/fpu_loop.lean and hal/fpu_loop_tso.lean (the lazy
+    program in the loop), with their x86-TSO modules. They are where
+    two cases are proved that the loop's program does not have: that
+    a child's image is its parent's state at the fork, and a dead
+    thread's record and its reuse (hal/fpu_entry.lean's spawn and
+    reap, under a stand-in scheduler, with the save at the entry).
+    Of the deferred save these two are read, below.
+    What is trusted, each read:
+    The harness. syscall_entry and intr_dispatch save nothing;
+    user_return_prepare calls fpu_user_return last, after the space
+    is installed, with interrupts off from there to the crossing
+    (the exit path, and proc_return_to_user and user_fault mask
+    again before they come back to it), so no switch falls between
+    the test or the load and the return. fpu_sync masks interrupts
+    from its test to its save (intr_disable and intr_set in its
+    text), so the CPU whose registers it saves is the one whose
+    owner word it read. Every switch from a thread is schedule's
+    ctx_switch (a blocking call, a preemption at sched_irq_exit,
+    thread_exit's last), so the hook runs for each. The model takes
+    no switch inside the work; in the C fpu_area_init and
+    fpu_area_copy run in thread context, and a preemption between
+    their fpu_sync and their clear, or between the clear and the
+    bytes, is a switch whose own fpu_sync saves again or finds the
+    mark clear, the thread making no return to ring 3 between.
+    exec resets the thread's own area at its point of no return
+    (proc/exec.c); clone copies the parent's area into the start
+    block by fpu_area_copy called by the parent, whose forced save
+    is what makes the area the parent's registers (read_is_state),
+    and the child's first act copies that block into its own area
+    (scheduler/sched.c); signal_frame_push copies the thread's area
+    into the frame, forced save first, and then resets it, so the
+    handler starts with the reset state as Linux's does
+    (hal/signal.c; user/t_musl.c has the lines that compare, and
+    reads the registers back from the frame, after the handler and
+    in a forked child). No other code reads or writes an area
+    (PLAN.md, S4's grain (7), lists every use with its file and
+    line: no core dump, no ptrace), and every read or write of a
+    thread's own area is by that thread, which is why saving and
+    clearing for the caller is saving and clearing for the area's
+    thread. A thread that ends is switched from like any other; its
+    record's next thread clears the mark by its first act before it
+    first returns to ring 3 (hal/fpu_prims.h).
     No kernel instruction touches the registers: the kernel is
     compiled -mgeneral-regs-only and its assembly uses no x87 or SSE
-    instruction, so between an entry from ring 3 and the next return
-    the hardware state is dead and the area is the thread's state.
+    instruction but fpu_fxsave and fpu_fxrstor, so from an entry
+    from ring 3 the registers are as ring 3 left them, the thread's
+    state, until fpu_user_return on that CPU loads others: which is
+    what lets the save wait for the switch.
     The printer (model/Print.lean), as for every generated file.
   hal/fpu_prims.h. fpu_fxsave(a) is FXSAVE64 m512: it writes the
     x87, SSE and MXCSR state of the executing CPU, whole, to the 512
@@ -1536,8 +1541,14 @@ establishes is taken as an axiom by everything that runs after it.
     MXCSR_MASK; every image it is given was written by FXSAVE64 or
     is the reset image, or had its MXCSR cut by copy_in_fpu; the
     program's load of the area and store of reg. (Intel SDM vol. 2,
-    FXSAVE and FXRSTOR; vol. 1, 10.5.) Both run masked, so the CPU
-    whose registers they move is the one the thread crossed on.
+    FXSAVE and FXRSTOR; vol. 1, 10.5.) Both run masked (fpu_sync's
+    own mask; the return path's), so the CPU whose registers they
+    move is the one whose owner word the test beside them read.
+    Under x86-TSO the model takes FXSAVE64's write of the area as a
+    plain store that waits in the CPU's buffer (the hook's is still
+    there across ctx_switch: hal/fpu_defer_tso.lean); nothing is
+    assumed of the instruction for that, and a processor that
+    drains at it has only executions the model already has.
     fpu_area_of(t) is t->fpu, a frame of the thread's unit
     (threads/thread_alloc_unit.c), checked not NULL. The calling thread,
     where a function wants it from a thread context, is
@@ -1548,14 +1559,20 @@ establishes is taken as an axiom by everything that runs after it.
     fpu_mark(t) is the program's fcpu[t], a word at offset 512 of
     t's area frame (a page; FXSAVE64 writes the 512 bytes below it
     and no more), read and written by the thread itself, masked, or
-    cleared by it in thread context; fpu_mark_clear does nothing
-    for a thread with no area (a CPU's idle, from which the boot
-    resets a start block). A new thread's mark is cleared by its
-    own first act, user_thread_start's fpu_area_copy into its area
-    (scheduler/sched.c), before its first return to ring 3: the
-    program's store at pc 47, without which a recycled record
-    returns with its predecessor's registers (hal/fpu_lazy_sim.py,
-    nomark).
+    cleared by it in thread context, and read on the thread's own
+    CPU by fpu_sync, in schedule too, through fpu_mark_peek, which
+    is 0 for a thread with no area (a CPU's idle, which schedule
+    switches from like any thread) and for no thread; fpu_mark_clear
+    does nothing for a thread with no area (the idle, from which the
+    boot resets a start block). A new thread's mark is cleared by
+    its own first act, user_thread_start's fpu_area_copy into its
+    area (scheduler/sched.c), before its first return to ring 3:
+    without it a recycled record, whose frame and mark are kept
+    across the reuse, returns with its predecessor's registers
+    (hal/fpu_lazy.lean's store at pc 47; hal/fpu_lazy_sim.py,
+    nomark). The fpu_sync before that clear saves whatever the CPU
+    holds into the new thread's area, which the copy then
+    overwrites whole.
   hal/fpu_image.c. Trusted C. fpu_init_cpu, per CPU at bring-up:
     CR4.OSFXSR and CR4.OSXMMEXCPT set, CR0.EM and CR0.TS clear,
     CR0.MP and CR0.NE set (so FXSAVE64, FXRSTOR64 and ring 3's x87
@@ -1574,7 +1591,7 @@ establishes is taken as an axiom by everything that runs after it.
     local buffer of that size), MXCSR cut to the mask the
     reset image reports, then into the current thread's area through
     fpu_area_copy, which the return loads: the program's write of a
-    thread's own area (fpu_lazy.lean, pcs 34 and 35) with the image
+    thread's own area (fpu_defer.lean, pcs 32 and 33) with the image
     for its value, by reading. The array fpu_owner is here.
   hal/signal.c. The signal frame is Linux x86_64's struct
     rt_sigframe: the return address (the handler's restorer), a
