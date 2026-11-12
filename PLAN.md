@@ -1693,17 +1693,18 @@ by then a barger may own the lock and a blocker have made the
 turnstile lend to it; lend_waive would end that loan with its
 sleepers asleep (concurrency/lend_return_sim.py; --waive shows it).
 lend_waive stays for the walk, which waives a stale loan before it
-inherits. Nothing calls either yet. PROVISIONAL, the owner's to
-decide (the decision list): with a release that wakes one, the
+inherits. Nothing calls either yet. CONFIRMED by the owner
+(2026-11-12, b93a2f2, and again to row B1b's session with the two
+caveats below put to them): with a release that wakes one, the
 sleepers left behind lent to the releaser and not to the lock's next
-owner, so the working assumption is that the releaser lends the
+owner, so the releaser lends the
 turnstile's best waiting level to the thread it wakes, and every
 lender lends the turnstile's best level and not its own; "Priority
 is lent" would then read: while a lock has sleepers its turnstile
 lends its best waiting level to the owner or to the thread woken to
 take it, except from a barger's taking to that woken thread's walk.
 adaptive.lean is not edited for it before turnstile2's step theorem
-is in and the owner has answered. That course on executions
+is in. That course on executions
 (concurrency/lend_release_sim.py, one lock, five threads): the cover
 holds at every step in the form "while the lock has sleepers its
 turnstile lends, at least at the best waiting level, to the owner,
