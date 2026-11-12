@@ -3580,7 +3580,12 @@ run as a statement, once, wherever it is inlined: a big-step
 semantics of the choice-free statements of model/Lang.lean and one
 theorem that the compiled instructions at a body's base run to its
 result (a new module beside model/Sem.lean, editing neither it nor
-Lang.lean), with recipe 13's `Wp` got from it. And the exit frees an
+Lang.lean), with recipe 13's `Wp` got from it. In (2026-11-12):
+model/Run.lean, `evalS` and `evalS_run`, for every statement without
+a `choose`, a `fence` or a switch, early returns and
+read-modify-writes included; nothing uses it yet. The terminal's row
+landed model/Seq.lean the same day, the same idea as a logic of
+triples for statements with neither; the two want to be one module. And the exit frees an
 orphaned zombie inside the section (proc.c's proc_free under
 proc_lock, the model's exchange of `used`), a write under the lock to
 a word other CPUs write outside it, which recipe 13's frame does not

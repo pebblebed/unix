@@ -103,6 +103,11 @@ Map of the source tree:
                          weakest preconditions and triples, and the
                          theorem that such a run is the flat
                          program's own steps),
+                         Run.lean (the same for statements that return
+                         early or hold a read-modify-write, as an
+                         evaluator: the big step computed, and the
+                         theorem that the compiled form does the same
+                         wherever it is inlined),
                          Tactics.lean (the step-theorem machinery)
    arch/
       INVARIANTS.md      the HAL contract every architecture meets

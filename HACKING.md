@@ -671,7 +671,17 @@ and scheduler/runqueue.lean. The recipe:
    newer name; `omega` over multiples of 4096 needs
    `set_option maxRecDepth 20000`, and fails outright on a pair's
    projections left under many disjunctions, which is the same
-   limit.
+   limit. A body that is inlined at more than one place is proved
+   once as a statement, not once a place by pc: model/Run.lean's
+   `evalS` is the statement's big step (memory, locals, whether it
+   returned, the instructions executed) and `evalS_run` carries it
+   to the compiled instructions at any base where the program holds
+   them (`Emb`, a fact about the program's text); `run1_step` makes
+   each of those instructions the system's step. Loops are an
+   induction on the list with `evalS_while` unfolding one pass and
+   `evalS_fuel` for the fuel (model/Seq.lean is the logic for bodies
+   with no early return and no read-modify-write; Run.lean computes
+   the ones that have them).
 
 14. Two proved modules that share a word (files/vcount.lean and
    vcount_step.lean are the worked example: a reference count two
