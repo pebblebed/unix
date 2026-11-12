@@ -3,7 +3,8 @@
 #define FILES_PACK_PRIMS_H
 
 /* What files/pack.c, generated from files/pack.lean, is written
- * against, and what files/vfs.c calls of it. */
+ * against, and what files/vfs.c, files/initramfs.c and files/calls.c
+ * call of it. */
 
 #include <stdint.h>
 
@@ -44,6 +45,9 @@ uint64_t path_out(void *buf, uint64_t n, char *tmp, uint64_t end);
  * bytes: at most n, with off + the answer at most size; 0 at or past
  * the end. */
 uint64_t span_len(uint64_t size, uint64_t off, uint64_t n);
+
+/* n cut to lim: at most both, and n when n <= lim. */
+uint64_t clamp_len(uint64_t n, uint64_t lim);
 
 /* The file position base moved by off, a signed 64-bit offset in an
  * unsigned word: the new position, or UINT64_MAX when it would be

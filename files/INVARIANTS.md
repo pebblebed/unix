@@ -339,11 +339,14 @@ one that fits is before the old end after its slash, and nothing at
 or after the old end is written; pathRoot_tr, from end below
 PATH_MAX_KERNEL it reads and writes inside the buffer; pathOut_tr, it
 reads from end to the buffer's end and writes that many of the
-caller's n bytes, or none when n is fewer. And two pieces of
+caller's n bytes, or none when n is fewer. And three pieces of
 arithmetic. span_len, how much the initramfs's read copies out of
 the archive: spanLen_tr, the answer is at most n and off plus it at
 most size (the copy itself is lib's memcpy, from the archive's bytes
-that initramfs.c found at mount). seek_pos, regfile_lseek's new
+that initramfs.c found at mount). clamp_len, getcwd's size cut to
+the scratch area's SCRATCH_LEN (calls.c, sys_getcwd): clampLen_tr,
+the answer is at most both arguments and is n when n is at most the
+bound. seek_pos, regfile_lseek's new
 position: seekPos_tr, for
 any 64-bit base and off it answers seekSpec, base moved by off read
 as a signed offset when the result is a position (not negative, at

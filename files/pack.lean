@@ -20,10 +20,11 @@ files/pack.c:
   is too few.
   `vfs_path_of` calls these three.
 
-And two pieces of arithmetic that are not writes: `span_len`, how
+And three pieces of arithmetic that are not writes: `span_len`, how
 many of `n` bytes a read at `off` of an object of `size` bytes may
 take (files/initramfs.c's read copies that many from the archive);
-and `seek_pos`, a file
+`clamp_len`, `n` cut to a bound (files/calls.c's getcwd cuts the
+caller's size to its scratch area's); and `seek_pos`, a file
 position moved by a signed offset, or UINT64_MAX when the result is
 negative or past INT64_MAX. It is written without a sum or a
 difference that can wrap, so the model's numbers are the C's.
@@ -460,6 +461,23 @@ theorem spanLen_tr (l0 : Loc) :
       · simp [spanLenS, wp, v, Expr.eval, Cond.eval, upd_apply, h1, h2]; omega
       · simp [spanLenS, wp, v, Expr.eval, Cond.eval, upd_apply, h1, h2]; omega
     · simp [spanLenS, wp, v, Expr.eval, Cond.eval, upd_apply, h1])
+
+/-! ## clamp_len -/
+
+/-- `k = clamp_len(n, lim)`. -/
+def clampLenS : Stmt :=
+  .ite (.lt (v "lim") (v "n")) (.assign "k" (v "lim")) (.assign "k" (v "n"))
+
+/-- `clamp_len`: the answer is at most both arguments, and is `n`
+when `n` is at most the bound. -/
+theorem clampLen_tr (l0 : Loc) :
+    Tr B id clampLenS.size (fun _ l => l = l0) clampLenS
+      (fun _ l => l "k" ≤ l0 "n" ∧ l "k" ≤ l0 "lim" ∧ (l0 "n" ≤ l0 "lim" → l "k" = l0 "n")) :=
+  Tr.wp (fun g l hl => by
+    subst hl
+    by_cases h1 : l "lim" < l "n"
+    · simp [clampLenS, wp, v, Expr.eval, Cond.eval, upd_apply, h1]; omega
+    · simp [clampLenS, wp, v, Expr.eval, Cond.eval, upd_apply, h1]; omega)
 
 /-! ## seek_pos -/
 

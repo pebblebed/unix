@@ -11,6 +11,7 @@
 #include "files/vfs.h"
 #include "files/fd.h"
 #include "files/rw_prims.h"
+#include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
 #include "scheduler/sleepq.h"
@@ -405,8 +406,7 @@ uint64_t sys_getcwd(uint64_t n, uint64_t *len)
     *len = 0;
     if (p == NULL || p->fs == NULL)
         return ERR(EPERM);
-    if (n > SCRATCH_LEN)
-        n = SCRATCH_LEN;
+    n = clamp_len(n, SCRATCH_LEN);
     struct vnode *cwd = fscontext_cwd(p->fs);
     uint64_t r = vfs_path_of(cwd, (char *)scratch(), n);
     vnode_put(cwd);

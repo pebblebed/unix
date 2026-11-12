@@ -3,7 +3,7 @@ import model.Print
 import files.pack
 
 /-! The generator for files/pack.c: the printer's context and the
-four functions of files/pack.lean. -/
+six functions of files/pack.lean. -/
 
 namespace Files.Pack
 open Model
@@ -44,6 +44,10 @@ def spanLenFn : Fn :=
   { name := "span_len", params := "uint64_t size, uint64_t off, uint64_t n", paramNames := ["size", "off", "n"],
     body := spanLenS, retType := "uint64_t", retVal := some (.var "k") }
 
+def clampLenFn : Fn :=
+  { name := "clamp_len", params := "uint64_t n, uint64_t lim", paramNames := ["n", "lim"], body := clampLenS,
+    retType := "uint64_t", retVal := some (.var "k") }
+
 def seekPosFn : Fn :=
   { name := "seek_pos", params := "uint64_t base, uint64_t off", paramNames := ["base", "off"], body := seekPosS,
     retType := "uint64_t", retVal := some (.var "np") }
@@ -55,10 +59,11 @@ def header : String :=
  * core writes kernel memory at an offset it computes: a directory
  * record into a caller's chunk, and a path built from the end of a
  * buffer and handed out; the proofs that every index is inside its
- * array; how much of an object a read may take, and a file position
- * moved by a signed offset; and the printer that produced this text.
- * Their callers are files/vfs.c's dir_readdir, vfs_path_of and
- * regfile_lseek, and files/initramfs.c's ifs_read.
+ * array; how much of an object a read may take, a size cut to a
+ * bound, and a file position moved by a signed offset; and the
+ * printer that produced this text. Their callers are files/vfs.c's
+ * dir_readdir, vfs_path_of and regfile_lseek, files/initramfs.c's
+ * ifs_read and files/calls.c's sys_getcwd.
  */
 #include <stdint.h>
 #include \"files/vfs.h\"
@@ -70,4 +75,4 @@ end Files.Pack
 def main : IO Unit :=
   IO.print (Model.emit Files.Pack.ctx Files.Pack.header
     [Files.Pack.direntPackFn, Files.Pack.pathPrependFn, Files.Pack.pathRootFn, Files.Pack.pathOutFn,
-     Files.Pack.spanLenFn, Files.Pack.seekPosFn])
+     Files.Pack.spanLenFn, Files.Pack.clampLenFn, Files.Pack.seekPosFn])
