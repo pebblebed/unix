@@ -2,6 +2,7 @@
 import model.SeqRegion
 import concurrency.adaptive_spec
 import devices.tty.ldisc_take
+import devices.tty.ldisc_latch
 
 /-!
 # devices/tty/ldisc_lock.lean
@@ -80,10 +81,15 @@ def setPre : Stmt := seqs
 
 def setTio : Stmt := seqs [ setPre, mode ]
 
+/-- A read's call: the caller hands the discipline the VMIN and VTIME
+its own call began with, here any two values (the two chosen for a
+change of settings, which a read does not otherwise use). -/
+def takeCall : Stmt := seqs [ .assign "vmin" (v "s18"), .assign "vtime" (v "s17"), take ]
+
 /-- What is done under the lock: one of the five. -/
 def sect : Stmt :=
   .ite (.eq (.var "op") (.lit 0)) input
-    (.ite (.eq (.var "op") (.lit 1)) take
+    (.ite (.eq (.var "op") (.lit 1)) takeCall
       (.ite (.eq (.var "op") (.lit 2)) flush
         (.ite (.eq (.var "op") (.lit 3)) setTio readable)))
 
@@ -113,6 +119,23 @@ variable {id : Nat}
 /-- A bound on the section's instructions. -/
 def SECT : Nat := INPUT_MAX + 8
 
+/-- The read's call is `Spec.take` at the terminal's settings with the
+caller's VMIN and VTIME. -/
+theorem takeCall_tr (g0 : Store) (l0 : Loc) :
+    Tr bounds id (TAKE_MAX + 2) (fun g l => Good g ∧ g = g0 ∧ l = l0) takeCall
+      (TakePostL (absTio g0) (absSt g0) (logOf g0) (l0 "n") (l0 "expired") (l0 "s18")
+        (l0 "s17")) := by
+  intro g l ⟨hg, hg0, hl0⟩
+  subst hg0 hl0
+  obtain ⟨g', l', m, e, hm, hq⟩ :=
+    take_latched (id := id) (t := absTio g) (s := absSt g) (log := logOf g) (n := l "n")
+      (ex := l "expired") (vm := l "s18") (vt := l "s17") g
+      (upd (upd l "vmin" ((v "s18").eval ⟨0, id, l⟩)) "vtime"
+        ((v "s17").eval ⟨0, id, upd l "vmin" ((v "s18").eval ⟨0, id, l⟩)⟩))
+      ⟨hg, rfl, rfl, rfl, by simp [upd_apply], by simp [upd_apply],
+        by simp [upd_apply, v, Expr.eval], by simp [upd_apply, v, Expr.eval]⟩
+  exact ⟨g', l', 1 + (1 + m), .seq .assign (.seq .assign e), by omega, hq⟩
+
 theorem setTio_tr : Tr bounds id (setPre.size + mode.size) (fun g _ => Good g) setTio
     (fun g _ => Good g) := by
   intro g l hg
@@ -131,8 +154,8 @@ theorem sect_tr : Tr bounds id SECT (fun g _ => Good g) sect (fun g _ => Good g)
     (Tr.ite (N := INPUT_MAX + 2) ?_ (Tr.ite (N := INPUT_MAX) ?_ ?_)))).mono (by decide)
   · exact Tr.pt fun g l hg => ⟨InPre (absTio g) (absSt g) (logOf g) (l "c"),
       ⟨hg.1, rfl, rfl, rfl, rfl⟩, (input_tr.post fun _ _ h => h.1).mono (by decide)⟩
-  · exact Tr.pt fun g l hg => ⟨TakePre (absTio g) (absSt g) (logOf g) (l "n") (l "expired"),
-      ⟨hg.1.1, rfl, rfl, rfl, rfl, rfl⟩, (take_tr.post fun _ _ h => h.1).mono (by decide)⟩
+  · exact Tr.pt fun g l hg => ⟨fun g1 l1 => Good g1 ∧ g1 = g ∧ l1 = l, ⟨hg.1.1, rfl, rfl⟩,
+      ((takeCall_tr g l).post fun _ _ h => h.1).mono (by decide)⟩
   · exact Tr.pt fun g l hg => ⟨fun g1 _ => Mem (absTio g) (absSt g) (logOf g) g1,
       Mem.ofGood hg.1.1.1,
       (flush_tr.post fun _ _ h => Mem.good h flush_wf).mono (by decide)⟩
@@ -144,13 +167,15 @@ theorem sect_tr : Tr bounds id SECT (fun g _ => Good g) sect (fun g _ => Good g)
 /-- What the section leaves, by what was chosen, as a function of the
 memory `g0` and the locals `l0` it was entered with: each of the five
 functions' own post-state (`InPost`, `TakePost` and the three `Mem`s),
-`Spec`'s state, results and echo. For new settings the state is
+`Spec`'s state, results and echo; for a read, at the terminal's
+settings with the VMIN and VTIME of its call (`TakePostL`). For new settings the state is
 `Spec.mode`'s between the settings that were and the settings that
 are, `t1`: whatever the twenty-one words now hold. -/
 def SectPost (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop :=
   Good g ∧
   (l0 "op" = 0 → InPost (absTio g0) (absSt g0) (logOf g0) (l0 "c") g l) ∧
-  (l0 "op" = 1 → TakePost (absTio g0) (absSt g0) (logOf g0) (l0 "n") (l0 "expired") g l) ∧
+  (l0 "op" = 1 → TakePostL (absTio g0) (absSt g0) (logOf g0) (l0 "n") (l0 "expired")
+    (l0 "s18") (l0 "s17") g l) ∧
   (l0 "op" = 2 → Mem (absTio g0) (Spec.flush (absSt g0)) (logOf g0) g) ∧
   (l0 "op" = 3 →
     ∃ t1, Mem t1 (Spec.mode (absSt g0) (absTio g0).icanon t1.icanon) (logOf g0) g) ∧
@@ -190,9 +215,8 @@ theorem sect_spec (g0 : Store) (l0 : Loc) :
     obtain ⟨⟨⟨hgd, rfl, rfl⟩, h0⟩, h1⟩ := hg
     have h0' : l "op" ≠ 0 := by simpa [Cond.eval, Expr.eval] using h0
     have h1' : l "op" = 1 := by simpa [Cond.eval, Expr.eval] using h1
-    exact ⟨TakePre (absTio g) (absSt g) (logOf g) (l "n") (l "expired"),
-      ⟨hgd, rfl, rfl, rfl, rfl, rfl⟩,
-      (take_tr.post fun _ _ h => ⟨h.1, fun h1 => by omega, fun _ => h, fun h1 => by omega,
+    exact ⟨fun g1 l1 => Good g1 ∧ g1 = g ∧ l1 = l, ⟨hgd, rfl, rfl⟩,
+      ((takeCall_tr g l).post fun _ _ h => ⟨h.1, fun h1 => by omega, fun _ => h, fun h1 => by omega,
         fun h1 => by omega, fun h1 => by omega⟩).mono (by decide)⟩
   · refine Tr.pt fun g l hg => ?_
     obtain ⟨⟨⟨⟨hgd, rfl, rfl⟩, h0⟩, h1⟩, h2⟩ := hg

@@ -1107,7 +1107,9 @@ Map of the source tree:
                          possible, and ldisc_wait.lean no lost
                          wakeup: the reader's wait and the wake
                          around the discipline (ldisc_wait_sim.lean
-                         its simulator); ldisc_sig.lean the
+                         its simulator); ldisc_latch.lean a read
+                         goes by the VMIN and VTIME of its call;
+                         ldisc_sig.lean the
                          keyboard's signals on the specification
          tty_io.lean     the terminal's entries, emitted: tty_input
                          so far (tty_io.c, by tty_io_gen.lean; its

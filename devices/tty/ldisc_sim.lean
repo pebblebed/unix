@@ -189,7 +189,8 @@ def sequence (seed len : Nat) (heavy : Bool) (cnt : Counts) : IO Counts := do
       r := next r
       let expired := pick r 3 == 0
       let (s', bytes, ready) := Spec.take t s n expired
-      match run 0 take g (fun x => if x = "n" then n else if x = "expired" then b2n expired else 0) with
+      match run 0 take g (fun x => if x = "n" then n else if x = "expired" then b2n expired
+          else if x = "vmin" then t.vmin else if x = "vtime" then t.vtime else 0) with
       | none => fail s!"seed {seed} step {step}: take stopped (index out of bounds?)"
       | some (g', l') =>
         unless absSt g' == s' do

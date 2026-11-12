@@ -16,7 +16,7 @@ struct tty;
 uint64_t tty_ldisc_input(struct tty *t, uint64_t c, uint64_t *sig);
 /* The bytes a read of n takes, into buf, or 0 with *ready 0 when it
  * must wait; expired says VTIME's timer has run out. */
-uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expired, uint64_t *ready);
+uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expired, uint64_t vmin, uint64_t vtime, uint64_t *ready);
 /* The queue emptied. */
 void tty_ldisc_flush(struct tty *t);
 /* The queue after ICANON went from was to now. */

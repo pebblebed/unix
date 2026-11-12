@@ -190,7 +190,8 @@ What builds what
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
       devices/tty/Makefile      proves ldisc.lean (with ldisc_ring,
-                                ldisc_input and ldisc_take, and the
+                                ldisc_input, ldisc_take and
+                                ldisc_latch, and the
                                 proof-only ldisc_lock, ldisc_real and
                                 ldisc_tso, and ldisc_ready and
                                 ldisc_wait, no lost wakeup, and

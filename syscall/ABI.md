@@ -328,7 +328,13 @@ init, HOME=/ and TERM=linux; init's descriptors
 discipline with the reference kernel's default termios, ICANON,
 ECHO, ICRNL, OPOST and ONLCR among them; ^C and ^\ signal the group
 TIOCSPGRP named, none by default; a raw read keeps VMIN and VTIME
-as termios(3) defines them); the device nodes carry
+as termios(3) defines them, and goes by the two as they were when
+its call began, whatever another thread sets while it waits, as the
+reference kernel's n_tty_read does, ICANON being read each time it
+looks; no differential test reaches that: it wants a second thread
+changing the settings under a blocked read and a byte typed after,
+and the harness types its one line when the program starts, so the
+case is covered by proof alone, devices/tty/ldisc_latch.lean); the device nodes carry
 Linux's numbers (/dev/null 1:3, /dev/zero 1:5, /dev/console 5:1,
 /dev/tty 5:0). clone shares the descriptor table with CLONE_FILES
 and the filesystem context with CLONE_FS and copies them otherwise;

@@ -178,6 +178,8 @@ structure TA (t : Tio) (s : St) (log : List Nat) (n ex : Nat) (g : Store) (l : L
   got : l "got" = 0
   rd : g "readyout" 0 = 1
   canon : t.icanon = (l "icanon" != 0)
+  vm : l "vmin" = t.vmin
+  vt : l "vtime" = t.vtime
 
 /-- What `take` ends with, before `WF` is asked of it. -/
 structure TP (t : Tio) (s : St) (log : List Nat) (n ex : Nat) (g : Store) (l : Loc) : Prop where
@@ -186,12 +188,13 @@ structure TP (t : Tio) (s : St) (log : List Nat) (n ex : Nat) (g : Store) (l : L
   ready : (g "readyout" 0 != 0) = (Spec.take t s n (ex != 0)).2.2
 
 theorem takeInit_tr {t : Tio} {s : St} {log : List Nat} {n ex : Nat} :
-    Tr bounds id takeInit.size (fun g l => Mem t s log g ∧ l "n" = n ∧ l "expired" = ex) takeInit
+    Tr bounds id takeInit.size (fun g l => Mem t s log g ∧ l "n" = n ∧ l "expired" = ex ∧
+      l "vmin" = t.vmin ∧ l "vtime" = t.vtime) takeInit
       (TA t s log n ex) := by
   apply Tr.wp
-  intro g l ⟨hm, hn, hex⟩
+  intro g l ⟨hm, hn, hex, hvm, hvt⟩
   wp_simp [takeInit]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, by simp [upd_apply, hvm], by simp [upd_apply, hvt]⟩
   · mem_to hm
   · simp [upd_apply, hn]
   · simp [upd_apply, hex]
@@ -218,13 +221,14 @@ theorem takeCanon_tr {t : Tio} {s : St} {log : List Nat} {n ex : Nat} (hwf : WF 
     refine (Tr.seq (R := fun g l => TA t s log n ex g l ∧ l "nn" = 0) (Tr.wp ?_)
       (Tr.ite_true (fun g l h => by simp [z, Cond.eval, Expr.eval, h.2]) (Tr.wp ?_))).mono
       (by decide)
-    · intro g l ⟨hm, hn, hex, hgot, hrd, hc⟩
+    · intro g l ⟨hm, hn, hex, hgot, hrd, hc, hvm, hvt⟩
       have hnn : g "nl" 0 = 0 := by
         have := congrArg List.length hm.lines; simpa [hl] using this
       wp_simp [hnn]
       exact ⟨hm, by simp [upd_apply, hn], by simp [upd_apply, hex], by simp [upd_apply, hgot], hrd,
-        by simpa [upd_apply] using hc⟩
-    · intro g l ⟨⟨hm, hn, hex, hgot, hrd, hc⟩, _⟩
+        by simpa [upd_apply] using hc, by simpa [upd_apply] using hvm,
+        by simpa [upd_apply] using hvt⟩
+    · intro g l ⟨⟨hm, hn, hex, hgot, hrd, hc, hvm, hvt⟩, _⟩
       wp_simp []
       refine ⟨?_, ?_, ?_⟩ <;> rw [hsp]
       · mem_to hm
@@ -244,13 +248,14 @@ theorem takeCanon_tr {t : Tio} {s : St} {log : List Nat} {n ex : Nat} (hwf : WF 
         ((Tr.seq (R := CB t s log n L rest.length) (Tr.wp ?_)
           (Tr.seq (copyOut_tr (P := CB t s log n L rest.length) ?_) (Tr.wp ?_))).mono
             (by decide)))).mono (by decide)
-    · intro g l ⟨hm, hn, hex, hgot, hrd, hc⟩
+    · intro g l ⟨hm, hn, hex, hgot, hrd, hc, hvm, hvt⟩
       have hnn : g "nl" 0 = rest.length + 1 := by
         have := congrArg List.length hm.lines; simpa [hl] using this
       wp_simp [hnn]
       exact ⟨hm, by simp [upd_apply, hn], by simp [upd_apply, hex], by simp [upd_apply, hgot], hrd,
-        by simpa [upd_apply] using hc⟩
-    · intro g l ⟨⟨hm, hn, hex, hgot, hrd, hc⟩, hnn⟩
+        by simpa [upd_apply] using hc, by simpa [upd_apply] using hvm,
+        by simpa [upd_apply] using hvt⟩
+    · intro g l ⟨⟨hm, hn, hex, hgot, hrd, hc, hvm, hvt⟩, hnn⟩
       have hnl : g "nl" 0 = rest.length + 1 := by
         have := congrArg List.length hm.lines; simpa [hl] using this
       have hcons := ringOf_cons (f := g "ll") (N := 256) (h := g "lh" 0) (n := g "nl" 0) (by omega)
@@ -317,6 +322,7 @@ structure RB (t : Tio) (s : St) (log : List Nat) (n ex : Nat) (g : Store) (l : L
   avail : l "avail" = s.ring.length
   mn : l "min" = min t.vmin n
   enough : l "enough" ≠ 0 ↔ (s.ring.length ≠ 0 ∧ (min t.vmin n ≤ s.ring.length ∨ ex ≠ 0))
+  vt : l "vtime" = t.vtime
 
 /-- After `rawPick`. -/
 structure RC (t : Tio) (s : St) (log : List Nat) (n : Nat) (g : Store) (l : Loc) : Prop where
@@ -329,14 +335,13 @@ structure RC (t : Tio) (s : St) (log : List Nat) (n : Nat) (g : Store) (l : Loc)
 theorem rawTest_tr {t : Tio} {s : St} {log : List Nat} {n ex : Nat} :
     Tr bounds id rawTest.size (TA t s log n ex) rawTest (RB t s log n ex) := by
   apply Tr.wp
-  intro g l ⟨hm, hn, hex, hgot, hrd, _⟩
+  intro g l ⟨hm, hn, hex, hgot, hrd, _, hvmin, hvt⟩
   have hlen : g "len" 0 = s.ring.length := by rw [← hm.ring]; simp
-  have hvmin : g "cc" 6 = t.vmin := by rw [← hm.tio]; rfl
   wp_simp [rawTest, hn, hex, hlen, hvmin]
   wp_leaves
   all_goals
     (refine ⟨hm, by simp [upd_apply, hn], by simp [upd_apply, hex], by simp [upd_apply, hgot], hrd,
-      by simp [upd_apply], ?_, ?_⟩ <;> simp [upd_apply] <;>
+      by simp [upd_apply], ?_, ?_, by simp [upd_apply, hvt]⟩ <;> simp [upd_apply] <;>
         first | omega | exact ⟨‹_›, by omega⟩ | (intro h; exact absurd ‹s.ring = []› h))
 
 theorem takeRaw_tr {t : Tio} {s : St} {log : List Nat} {n ex : Nat} (hwf : WF t s)
@@ -359,7 +364,7 @@ theorem takeRaw_tr {t : Tio} {s : St} {log : List Nat} {n ex : Nat} (hwf : WF t 
       ((Tr.seq (R := RC t s log n) (Tr.wp ?_)
         (Tr.seq (copyOut_tr (P := RC t s log n) ?_) (Tr.wp ?_))).mono
           (N' := COPY + 20) (by decide)))).mono (by decide)
-    · intro g l ⟨hm, hn, _, _, hrd, hav, _, _⟩
+    · intro g l ⟨hm, hn, _, _, hrd, hav, _, _, _⟩
       wp_simp [rawPick, hn, hav]
       wp_leaves
       all_goals
@@ -401,8 +406,7 @@ theorem takeRaw_tr {t : Tio} {s : St} {log : List Nat} {n ex : Nat} (hwf : WF t 
       (fun g l h => by simpa [Cond.eval, Expr.eval, nz] using mt h.enough.1 hen')
       ((Tr.wp ?_ : Tr bounds id rawWait.size (RB t s log n ex) rawWait (TP t s log n ex)).mono
         (N' := COPY + 20) (by decide)))).mono (by decide)
-    intro g l ⟨hm, _, hex, hgot, hrd, _, hmn, _⟩
-    have hvtime : g "cc" 5 = t.vtime := by rw [← hm.tio]; rfl
+    intro g l ⟨hm, _, hex, hgot, hrd, _, hmn, _, hvtime⟩
     wp_simp [rawWait, hmn, hvtime, hex]
     wp_leaves
     all_goals
@@ -440,7 +444,8 @@ theorem take_wf {t : Tio} {s : St} {n : Nat} {e : Bool} (hwf : WF t s) :
 /-- What `take` is entered with: memory holding a well-formed state,
 the count asked and whether VTIME has run out. -/
 def TakePre (t : Tio) (s : St) (log : List Nat) (n ex : Nat) (g : Store) (l : Loc) : Prop :=
-  Good g ∧ absTio g = t ∧ absSt g = s ∧ logOf g = log ∧ l "n" = n ∧ l "expired" = ex
+  Good g ∧ absTio g = t ∧ absSt g = s ∧ logOf g = log ∧ l "n" = n ∧ l "expired" = ex ∧
+    l "vmin" = t.vmin ∧ l "vtime" = t.vtime
 
 /-- What it ends with: the specification's state, well formed; the
 bytes in the caller's buffer and their count the specification's; and
@@ -466,10 +471,11 @@ theorem take_tr {t : Tio} {s : St} {log : List Nat} {n ex : Nat} :
     exact absurd hg.wf hwf
   have hpost : ∀ g l, TP t s log n ex g l → TakePost t s log n ex g l := fun g l h =>
     ⟨h.mem.good (take_wf hwf), h.mem.tio, Mem.absSt h.mem, h.mem.log, h.bytes, h.ready⟩
-  have hpre : ∀ g l, TakePre t s log n ex g l → Mem t s log g ∧ l "n" = n ∧ l "expired" = ex := by
-    intro g l ⟨hg, ht, hs, hlog, hn, hex⟩
+  have hpre : ∀ g l, TakePre t s log n ex g l → Mem t s log g ∧ l "n" = n ∧ l "expired" = ex ∧
+      l "vmin" = t.vmin ∧ l "vtime" = t.vtime := by
+    intro g l ⟨hg, ht, hs, hlog, hn, hex, hvm, hvt⟩
     subst ht hs hlog
-    exact ⟨Mem.ofGood hg, hn, hex⟩
+    exact ⟨Mem.ofGood hg, hn, hex, hvm, hvt⟩
   by_cases hcan : t.icanon = true
   · exact ((Tr.seq (takeInit_tr.pre hpre) (Tr.ite_true
       (fun g l h => by simpa [Cond.eval, Expr.eval, nz, h.canon] using hcan)

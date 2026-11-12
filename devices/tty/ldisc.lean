@@ -348,7 +348,6 @@ if fewer) are there, or once VTIME has run out with any; with VMIN 0
 and no VTIME, or VTIME run out, an empty queue answers 0. -/
 def rawTest : Stmt := seqs
   [ .load "avail" lenR,
-    .load "vmin" (ccAt "VMIN" 6),
     .ite (.lt (v "vmin") (v "n")) (.assign "min" (v "vmin")) (.assign "min" (v "n")),
     .assign "enough" (.lit 0),
     .ite (nz "avail")
@@ -365,14 +364,17 @@ def rawDone : Stmt := seqs
     .store lenR (.sub (v "avail") (v "got")),
     .store editR (.sub (v "avail") (v "got")) ]
 
-def rawWait : Stmt := seqs
-  [ .load "vtime" (ccAt "VTIME" 5),
-    .ite (.and (z "min") (.or (z "vtime") (nz "expired"))) .skip (.store readyR (.lit 0)) ]
+def rawWait : Stmt :=
+  .ite (.and (z "min") (.or (z "vtime") (nz "expired"))) .skip (.store readyR (.lit 0))
 
 def takeRaw : Stmt := seqs
   [ rawTest, .ite (nz "enough") (seqs [ rawPick, copyOut, rawDone ]) rawWait ]
 
-/-- `tty_ldisc_take(t, buf, n, expired, ready)`; the answer is `got`. -/
+/-- `tty_ldisc_take(t, buf, n, expired, vmin, vtime, ready)`; the
+answer is `got`. `vmin` and `vtime` are the caller's: the VMIN and
+VTIME a read goes by are those in force when its call began, as on
+the reference kernel, whatever the settings have become since (PLAN.md,
+Status, the ruling of 2026-11-12); ICANON is read here, each time. -/
 def takeInit : Stmt := seqs
   [ .store readyR (.lit 1), .assign "got" (.lit 0), .load "icanon" (lflag "ICANON" 0o2) ]
 
@@ -435,6 +437,10 @@ structure Tio where
   vmin : Nat
   vtime : Nat
   deriving DecidableEq, Repr
+
+/-- The settings a read goes by: the terminal's, with the VMIN and
+VTIME of the read's call. -/
+def Tio.read (t : Tio) (vm vt : Nat) : Tio := { t with vmin := vm, vtime := vt }
 
 /-- A terminal's input: the queued bytes, oldest first; how many of
 the last of them are the line being edited; the lengths of the

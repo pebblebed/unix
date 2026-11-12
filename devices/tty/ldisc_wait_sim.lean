@@ -92,7 +92,7 @@ def run (ncpu steps seed : Nat) : IO Unit := do
       for c in cs do
         if waitB c then
           checks := checks + 1
-          if Spec.ready (absTio g) (absSt g) (c.l "n") then
+          if Spec.ready ((absTio g).read (c.l "s18") (c.l "s17")) (absSt g) (c.l "n") then
             if !(g "seq" 0 != c.l "sq" || cs.any inWinB) then bad := bad + 1
   IO.println s!"cpus {ncpu} steps {steps}: spins asleep {sleeps}, bumps {bumps}, checks {checks}, violations {bad}"
 

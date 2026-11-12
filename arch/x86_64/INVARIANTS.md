@@ -577,8 +577,9 @@ establishes is taken as an axiom by everything that runs after it.
     TTY_LINES, the masks, the c_cc indexes, SIGINT, SIGQUIT, SIGTSTP)
     are devices/tty/tty.h's and syscall/syscall.h's. The emitted
     functions are called with the terminal's lock held and with a
-    byte below 256, a buffer of at least n bytes and result words of
-    the caller's own (tty.c: tty_input, tty_read, tty_poll,
+    byte below 256, a buffer of at least n bytes, for a read the
+    VMIN and VTIME the terminal held when the read's call began, and
+    result words of the caller's own (tty.c: tty_input, tty_read, tty_poll,
     tty_ioctl); the theorems are of a function run alone
     (model/Seq.lean), and the lock that makes it so, the sleep, the
     wake, the signal's sending, VTIME's clock and the ioctls' copies

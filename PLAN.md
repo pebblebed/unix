@@ -4833,7 +4833,26 @@ or a read keeps the VMIN and VTIME of its call, which is two more
 arguments to tty_ldisc_take, `Spec.take` over them, and
 `Spec.ready` with them, the proofs' shape unchanged. No differential
 test reaches it: it takes a second thread changing the settings
-under a blocked read. Then the protocol,
+under a blocked read. RULED by the coordinating session in the
+owner's absence, 2026-11-12 (Status, "Two more, the same way"): the
+second option, as the reference kernel. Done the same day:
+tty_ldisc_take takes `vmin` and `vtime` and reads neither from the
+terminal; tty_read hands it the two of its first look under the
+lock, and `vtime_left` goes by them too (tty.c, trusted); `Spec.take`
+is as it was, read at `Tio.read t vmin vtime`, the terminal's
+settings with the call's two. devices/tty/ldisc_latch.lean,
+`take_latched`: the function is that, for any two arguments, the
+terminal's settings untouched; by ldisc_take.lean's theorem, which
+is of arguments that are the terminal's own, and
+model/SeqRegion.lean's `Exec.off`: the function names no word of
+`cc`, so it runs the same in the memory that differs in VMIN and
+VTIME alone. Carried through: `SectPost`'s read is `TakePostL`
+(ldisc_lock.lean, the reader's two being any values), the readiness
+lemmas are of a reader's own settings beside the terminal's
+(ldisc_ready.lean; `mode_wakes` is now ICANON's case), and
+`no_lost_wakeup` is of a reader keyed by its count and its two
+(ldisc_wait.lean). syscall/ABI.md says no differential test reaches
+it and why. Then the protocol,
 devices/tty/ldisc_wait.lean: ldisc_lock.lean's program with what
 tty.c does after the call (the read's result and the sequence word
 read under the lock, the release, then the wait on the word or its

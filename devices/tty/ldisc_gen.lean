@@ -41,8 +41,8 @@ def inputFn : Fn :=
     retVal := some (.var "wake") }
 def takeFn : Fn :=
   { name := "tty_ldisc_take",
-    params := "struct tty *t, uint8_t *buf, uint64_t n, uint64_t expired, uint64_t *ready",
-    paramNames := ["t", "buf", "n", "expired", "ready"], body := take, retType := "uint64_t",
+    params := "struct tty *t, uint8_t *buf, uint64_t n, uint64_t expired, uint64_t vmin, uint64_t vtime, uint64_t *ready",
+    paramNames := ["t", "buf", "n", "expired", "vmin", "vtime", "ready"], body := take, retType := "uint64_t",
     retVal := some (.var "got") }
 def flushFn : Fn :=
   { name := "tty_ldisc_flush", params := "struct tty *t", paramNames := ["t"], body := flush }

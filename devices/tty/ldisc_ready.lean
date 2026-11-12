@@ -9,7 +9,8 @@ lost wakeup" that is the discipline's own (devices/INVARIANTS.md).
 Proof only.
 
 `Spec.ready t s n` is whether a read of `n` bytes is answered now,
-its timer not run out. A reader that found it false sleeps; so every
+its timer not run out, `t` being the settings the read goes by: the
+terminal's, with the VMIN and VTIME of the read's call (`Tio.read`). A reader that found it false sleeps; so every
 operation after which it may be true must report a wake. Proved:
 
 * `input_keeps`: a byte for which `Spec.input` reports no wake leaves
@@ -23,16 +24,13 @@ operation after which it may be true must report a wake. Proved:
 
 New settings are the fourth operation, and there no such statement
 holds: `mode_wakes`, a terminal with nothing queued in which a read
-that was waiting is ready after TCSETS (VMIN and VTIME set to 0: the
-read now answers 0). So the terminal wakes its readers on every
-change of settings, queue empty or not (tty.c's ioctl; it tested the
-queue's length until 2026-11-12, and a reader asleep across such a
-change slept until the next byte, against "Settings take effect at
-once", devices/INVARIANTS.md). The reference kernel wakes on every
-change too, but its reader took VMIN and VTIME when its call began
-and, woken, sleeps again; here a read is answered by the settings in
-force when it looks, which is `Spec.take`'s reading and the owner's
-to keep or change (PLAN.md, the proof backlog).
+that was waiting is ready after TCSETS. So the terminal wakes its
+readers on every change of settings, queue empty or not (tty.c's
+ioctl; it tested the queue's length until 2026-11-12). Since the
+ruling of that day (PLAN.md, Status) a read keeps the VMIN and VTIME
+of its call, as the reference kernel's does, so a change of VMIN is
+no longer a change a waiting read sees; ICANON it does see, which is
+`mode_wakes`'s case, and the wake is what the reference kernel does.
 
 What is not here: VTIME running out, which makes a read ready with
 no operation of the discipline's at all; that wake is the wait's own
@@ -102,28 +100,36 @@ theorem input_ring {t : Tio} {s : St} {c : Nat} (hc : t.icanon = false)
     simp only [hm] at hw ⊢
     exact disc_ring hc hw
 
-/-- A byte that reports no wake makes no read possible. -/
-theorem input_keeps {t : Tio} {s : St} {c n : Nat} (h : ready t s n = false)
-    (hw : (input t s c).2.wake = false) : ready t (input t s c).1 n = false := by
+/-- A byte that reports no wake makes no read possible: for a reader
+that goes by the settings `u`, the terminal's `t` but for the VMIN and
+VTIME of its call. -/
+theorem input_keeps {t u : Tio} {s : St} {c n : Nat} (hu : u.icanon = t.icanon)
+    (h : ready u s n = false) (hw : (input t s c).2.wake = false) :
+    ready u (input t s c).1 n = false := by
   by_cases hc : t.icanon = true
-  · rw [ready_canon hc] at h ⊢
+  · have hcu : u.icanon = true := hu.trans hc
+    rw [ready_canon hcu] at h ⊢
     have hl : s.lines = [] := by simpa using h
     simp [input_lines hc hl hw]
   · have hc' : t.icanon = false := by simpa using hc
-    rw [ready_raw hc'] at h ⊢
+    have hcu : u.icanon = false := hu.trans hc'
+    rw [ready_raw hcu] at h ⊢
     have := input_ring (c := c) hc' hw
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at h ⊢
     exact ⟨fun h2 => h.1 ⟨by omega, by omega⟩, h.2⟩
 
-/-- Another read, whatever it took, makes no read possible. -/
-theorem take_keeps {t : Tio} {s : St} {n n' : Nat} {ex : Bool} (h : ready t s n = false) :
-    ready t (take t s n' ex).1 n = false := by
+/-- Another read, whatever it took and whatever VMIN and VTIME it
+goes by, makes no read possible. -/
+theorem take_keeps {t u : Tio} {s : St} {n n' : Nat} {ex : Bool} (hu : u.icanon = t.icanon)
+    (h : ready u s n = false) : ready u (take t s n' ex).1 n = false := by
   by_cases hc : t.icanon = true
-  · rw [ready_canon hc] at h ⊢
+  · have hcu : u.icanon = true := hu.trans hc
+    rw [ready_canon hcu] at h ⊢
     have hl : s.lines = [] := by simpa using h
     simp [take, hc, hl]
   · have hc' : t.icanon = false := by simpa using hc
-    rw [ready_raw hc'] at h ⊢
+    have hcu : u.icanon = false := hu.trans hc'
+    rw [ready_raw hcu] at h ⊢
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at h ⊢
     refine ⟨fun h2 => h.1 ?_, h.2⟩
     have hle : (take t s n' ex).1.ring.length ≤ s.ring.length := by
@@ -178,14 +184,14 @@ theorem readable_ready {t : Tio} {s : St} {n : Nat} (h : readable t s = true) :
     exact Or.inl ⟨h.1, by omega⟩
 
 /-- New settings can make a waiting read possible with nothing queued:
-raw, VMIN 1, an empty queue and a read of eight bytes waiting; VMIN
-set to 0, and the read answers 0. -/
+canonical, no line, a read of eight bytes waiting whose call began
+with VMIN and VTIME 0; ICANON cleared, and the read answers 0. -/
 theorem mode_wakes : ∃ (t t' : Tio) (s : St) (n : Nat), s.ring = [] ∧ ready t s n = false ∧
     ready t' (mode s t.icanon t'.icanon) n = true :=
-  ⟨{ igncr := false, icrnl := true, inlcr := false, isig := true, icanon := false, echo := true,
+  ⟨{ igncr := false, icrnl := true, inlcr := false, isig := true, icanon := true, echo := true,
      echoe := true, echok := true, echonl := false, noflsh := false, echoctl := true,
      echoke := true, vintr := 3, vquit := 28, verase := 127, vkill := 21, veof := 4, vsusp := 26,
-     veol := 0, vmin := 1, vtime := 0 },
+     veol := 0, vmin := 0, vtime := 0 },
    { igncr := false, icrnl := true, inlcr := false, isig := true, icanon := false, echo := true,
      echoe := true, echok := true, echonl := false, noflsh := false, echoctl := true,
      echoke := true, vintr := 3, vquit := 28, verase := 127, vkill := 21, veof := 4, vsusp := 26,

@@ -204,12 +204,23 @@ asked for keeps its remainder first in the queue for the next read;
 a zero-length line (an end of file) is returned as 0 once and then
 gone.
 
-Settings take effect at once. TCSETS and its forms replace the
-termios under the lock; leaving canonical mode makes every queued
-byte readable as raw bytes, entering it makes the queued bytes one
-line being edited; a waiting reader is woken to re-examine, whether
-or not anything is queued (new VMIN and VTIME can answer a read with
-nothing: devices/tty/ldisc_ready.lean, `mode_wakes`).
+Settings take effect at once for input; a read in progress keeps the
+VMIN and VTIME of its call. TCSETS and its forms replace the termios
+under the lock, and every byte that arrives after is handled by the
+new settings (the mapping, the editing, the echo, the signals:
+`Spec.input` reads the terminal's own). Leaving canonical mode makes
+every queued byte readable as raw bytes, entering it makes the queued
+bytes one line being edited; a waiting reader is woken to re-examine,
+whether or not anything is queued, and re-examines by the ICANON now
+in force and by the VMIN and VTIME that were in force when its call
+began, as the reference kernel's read does (proved:
+devices/tty/ldisc_latch.lean, `take_latched`: tty_ldisc_take is
+handed the two and is `Spec.take` at the terminal's settings with
+them, `Tio.read`; that tty_read hands it the two of its first look is
+tty.c's, trusted; `mode_wakes`, devices/tty/ldisc_ready.lean: a read
+whose call began with VMIN and VTIME 0 in canonical mode is answered
+once ICANON is cleared, with nothing queued). Ruling of the
+coordinating session, 2026-11-12 (PLAN.md, Status).
 
 Signals. With ISIG, the interrupt, quit and suspend characters flush
 the input (unless NOFLSH) and send SIGINT, SIGQUIT or SIGTSTP to the

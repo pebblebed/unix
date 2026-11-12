@@ -149,13 +149,14 @@ static uint64_t now_ticks(void) { return __atomic_load_n(&ccb[0].ticks, __ATOMIC
  * 0 from the last time the queue grew (*seen bytes at *mark), and not
  * at all while the queue is empty. A period is one tick more than
  * VTIME's, the first tick being partly gone (as nanosleep counts). */
-static uint64_t vtime_left(struct tty *t, uint64_t start, uint64_t *seen, uint64_t *mark, bool *expired)
+static uint64_t vtime_left(struct tty *t, uint64_t vmin, uint64_t vtime, uint64_t start, uint64_t *seen,
+                           uint64_t *mark, bool *expired)
 {
     uint64_t now = now_ticks();
-    uint64_t span = (uint64_t)t->tio.c_cc[VTIME] * (TICK_HZ / 10) + 1;
+    uint64_t span = vtime * (TICK_HZ / 10) + 1;
     uint64_t from = start;
     *expired = false;
-    if (t->tio.c_cc[VMIN] != 0) {
+    if (vmin != 0) {
         if (t->len != *seen) {
             *seen = t->len;
             *mark = now;
@@ -177,13 +178,20 @@ uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n)
     if (r != 0)
         return r;
     uint64_t start = now_ticks(), seen = 0, mark = start;
+    uint64_t vmin = 0, vtime = 0;
+    bool first = true;
     for (;;) {
         adaptive_acquire(&t->lock);
-        bool timed = !(t->tio.c_lflag & ICANON) && t->tio.c_cc[VTIME] != 0;
+        if (first) {                                 /* a read goes by the VMIN and VTIME of its call, */
+            vmin = t->tio.c_cc[VMIN];                /* whatever the settings become while it waits, as */
+            vtime = t->tio.c_cc[VTIME];              /* the reference kernel's does; ICANON it reads each */
+            first = false;                           /* time (devices/tty/ldisc_latch.lean) */
+        }
+        bool timed = !(t->tio.c_lflag & ICANON) && vtime != 0;
         bool expired = false;
-        uint64_t ticks = timed ? vtime_left(t, start, &seen, &mark, &expired) : 0;
+        uint64_t ticks = timed ? vtime_left(t, vmin, vtime, start, &seen, &mark, &expired) : 0;
         uint64_t ready;
-        uint64_t got = tty_ldisc_take(t, buf, n, expired, &ready);
+        uint64_t got = tty_ldisc_take(t, buf, n, expired, vmin, vtime, &ready);
         if (ready) {
             adaptive_release(&t->lock);
             return got;

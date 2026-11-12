@@ -358,5 +358,83 @@ theorem frun_keep (hc : closed prog D K inS hi = true)
       rw [frun_keep hc hexit h1.1 hr x hx, h1.2.1 x hx]
     · rw [hexit g c hp] at hs; cases hs
 
+/-! ## A statement that names no word of a set -/
+
+/-- `s` loads and stores no word named in `D`. -/
+def noName (D : String → Bool) : Stmt → Bool
+  | .seq a b => noName D a && noName D b
+  | .load _ r | .store r _ => !D r.name
+  | .ite _ t e => noName D t && noName D e
+  | .«while» _ b | .call _ b | .ghost b | .block b => noName D b
+  | .skip | .assign _ _ | .label _ | .prim _ => true
+  | _ => false
+
+/-- Such a statement leaves those words as they were, and runs the
+same in a memory that differs only there: the same instructions, the
+same locals, the memories differing only there. -/
+theorem Exec.off {id : Nat} (D : String → Bool) {s : Stmt} {g : Store} {l : Loc} {g' : Store}
+    {l' : Loc} {m : Nat} (h : Exec B id s g l g' l' m) : noName D s = true →
+    (∀ x i, D x = true → g' x i = g x i) ∧
+    ∀ g2, AgreeOff D g g2 → ∃ g2', Exec B id s g2 l g2' l' m ∧ AgreeOff D g' g2' := by
+  induction h with
+  | skip => exact fun _ => ⟨fun _ _ _ => rfl, fun g2 ha => ⟨g2, .skip, ha⟩⟩
+  | seq _ _ ih1 ih2 =>
+    intro hn
+    simp only [noName, Bool.and_eq_true] at hn
+    obtain ⟨f1, c1⟩ := ih1 hn.1
+    obtain ⟨f2, c2⟩ := ih2 hn.2
+    refine ⟨fun x i hx => (f2 x i hx).trans (f1 x i hx), fun g2 ha => ?_⟩
+    obtain ⟨ga, ea, haa⟩ := c1 g2 ha
+    obtain ⟨gb, eb, hab⟩ := c2 ga haa
+    exact ⟨gb, .seq ea eb, hab⟩
+  | assign => exact fun _ => ⟨fun _ _ _ => rfl, fun g2 ha => ⟨g2, .assign, ha⟩⟩
+  | @load x r g l hb =>
+    intro hn
+    simp only [noName, Bool.not_eq_true'] at hn
+    refine ⟨fun _ _ _ => rfl, fun g2 ha => ?_⟩
+    have e := ha r.name (r.eval ⟨0, id, l⟩) hn
+    rw [← e]
+    exact ⟨g2, .load hb, ha⟩
+  | @store r e g l hb =>
+    intro hn
+    simp only [noName, Bool.not_eq_true'] at hn
+    refine ⟨fun x i hx => ?_, fun g2 ha => ⟨_, .store hb, fun x i hx => ?_⟩⟩
+    · have hne : x ≠ r.name := fun e => by rw [e, hn] at hx; cases hx
+      simp [Store.set_def, hne]
+    · simp only [Store.set_def]; rw [ha x i hx]
+  | iteT hc _ ih =>
+    intro hn
+    simp only [noName, Bool.and_eq_true] at hn
+    obtain ⟨f, c⟩ := ih hn.1
+    exact ⟨f, fun g2 ha => let ⟨g2', e, ha'⟩ := c g2 ha; ⟨g2', .iteT hc e, ha'⟩⟩
+  | iteF hc _ ih =>
+    intro hn
+    simp only [noName, Bool.and_eq_true] at hn
+    obtain ⟨f, c⟩ := ih hn.2
+    exact ⟨f, fun g2 ha => let ⟨g2', e, ha'⟩ := c g2 ha; ⟨g2', .iteF hc e, ha'⟩⟩
+  | whileT hc _ _ ih1 ih2 =>
+    intro hn
+    obtain ⟨f1, c1⟩ := ih1 (by simpa [noName] using hn)
+    obtain ⟨f2, c2⟩ := ih2 hn
+    refine ⟨fun x i hx => (f2 x i hx).trans (f1 x i hx), fun g2 ha => ?_⟩
+    obtain ⟨ga, ea, haa⟩ := c1 g2 ha
+    obtain ⟨gb, eb, hab⟩ := c2 ga haa
+    exact ⟨gb, .whileT hc ea eb, hab⟩
+  | whileF hc => exact fun _ => ⟨fun _ _ _ => rfl, fun g2 ha => ⟨g2, .whileF hc, ha⟩⟩
+  | label => exact fun _ => ⟨fun _ _ _ => rfl, fun g2 ha => ⟨g2, .label, ha⟩⟩
+  | prim => exact fun _ => ⟨fun _ _ _ => rfl, fun g2 ha => ⟨g2, .prim, ha⟩⟩
+  | call _ ih =>
+    intro hn
+    obtain ⟨f, c⟩ := ih (by simpa [noName] using hn)
+    exact ⟨f, fun g2 ha => let ⟨g2', e, ha'⟩ := c g2 ha; ⟨g2', .call e, ha'⟩⟩
+  | ghost _ ih =>
+    intro hn
+    obtain ⟨f, c⟩ := ih (by simpa [noName] using hn)
+    exact ⟨f, fun g2 ha => let ⟨g2', e, ha'⟩ := c g2 ha; ⟨g2', .ghost e, ha'⟩⟩
+  | block _ ih =>
+    intro hn
+    obtain ⟨f, c⟩ := ih (by simpa [noName] using hn)
+    exact ⟨f, fun g2 ha => let ⟨g2', e, ha'⟩ := c g2 ha; ⟨g2', .block e, ha'⟩⟩
+
 end Seq
 end Model

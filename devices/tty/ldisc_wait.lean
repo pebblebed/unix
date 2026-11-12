@@ -40,7 +40,8 @@ What is proved, of every state reached from zeroed memory
 * `no_lost_wakeup`: with no CPU inside the discipline, take a reader
   that was not answered, anywhere from its reading of the sequence
   word to the end of its wait, and suppose the terminal now holds
-  what a read of its size is answered with (`Spec.ready`: a completed
+  what a read of its size, with the VMIN and VTIME of its call, is
+  answered with (`Spec.ready`: a completed
   line or an end of file in canonical mode; in raw mode VMIN bytes,
   or the count asked if fewer, or anything at all asked with VMIN and
   VTIME both 0). Then the sequence word is no longer the one the
@@ -149,7 +150,8 @@ theorem sim_ok : simOK rmap progW Lock.progA = true := by decide +kernel
 def DWW (x : String) : Bool := x == "current" || x == "state" || x == "owner" || x == "seq"
 /-- The locals the section leaves alone: the lock's, and what was
 asked. -/
-def KW (x : String) : Bool := x == "l" || x == "self" || x == "n" || x == "op"
+def KW (x : String) : Bool :=
+  x == "l" || x == "self" || x == "n" || x == "op" || x == "s18" || x == "s17"
 
 theorem closedP : closed progP DWW KW Lock.inS 383 = true := by decide +kernel
 theorem sect_embP : Emb progP 38 (compileAt sect 38 0) := emb_of_eq (by decide +kernel)
@@ -206,8 +208,13 @@ theorem quiet_next :
 
 variable {N : Nat}
 
-/-- A read of `n` bytes would be answered, of the terminal in memory. -/
-def rdy (g : Store) (n : Nat) : Bool := Spec.ready (absTio g) (absSt g) n
+/-- What a reader asks by: the count, and the VMIN and VTIME of its
+call (the program's `s18` and `s17`, ldisc_lock.lean's `takeCall`). -/
+def key (l : Loc) : Nat × Nat × Nat := (l "n", l "s18", l "s17")
+
+/-- A read so keyed would be answered, of the terminal in memory. -/
+def rdy (g : Store) (k : Nat × Nat × Nat) : Bool :=
+  Spec.ready ((absTio g).read k.2.1 k.2.2) (absSt g) k.1
 
 theorem abs_words {g g2 : Store} (e : ∀ x, x ∈ Real.tw → g2 x = g x) :
     absTio g2 = absTio g ∧ absSt g2 = absSt g := by
@@ -241,19 +248,19 @@ def waitPh (c : Cpu) : Prop := c.l "op" = 1 ∧ c.l "rdo" = 0 ∧ 385 ≤ c.pc �
 
 /-- Every waiting reader that `R` says could be answered is covered:
 the word has moved since it read it, or a wake is on its way. -/
-def Cov (s : Sys N) (R : Nat → Bool) : Prop :=
-  ∀ r : Fin N, waitPh (s.cpu r) → R ((s.cpu r).l "n") = true →
+def Cov (s : Sys N) (R : Nat × Nat × Nat → Bool) : Prop :=
+  ∀ r : Fin N, waitPh (s.cpu r) → R (key (s.cpu r).l) = true →
     s.g "seq" 0 ≠ (s.cpu r).l "sq" ∨ ∃ k : Fin N, inWin (s.cpu k)
 
 /-- What the section's run leaves, `R0` being what could be answered
 when it was entered: only a section that reports a wake makes a read
 possible, and a read that was not answered is not ready. -/
-structure ExitOK (R0 : Nat → Bool) (g : Store) (l : Loc) : Prop where
+structure ExitOK (R0 : Nat × Nat × Nat → Bool) (g : Store) (l : Loc) : Prop where
   good : Good g
   mono : ∀ n, rdy g n = true → R0 n = true ∨ wakes l
-  unready : l "op" = 1 → g "readyout" 0 = 0 → rdy g (l "n") = false
+  unready : l "op" = 1 → g "readyout" 0 = 0 → rdy g (key l) = false
 
-theorem ExitOK.congr {R0 : Nat → Bool} {g g2 : Store} {l : Loc} (ha : AgreeOff DWW g g2)
+theorem ExitOK.congr {R0 : Nat × Nat × Nat → Bool} {g g2 : Store} {l : Loc} (ha : AgreeOff DWW g g2)
     (h : ExitOK R0 g l) : ExitOK R0 g2 l := by
   have e := rdy_agree ha
   exact ⟨good_agree ha h.good, fun n hn => h.mono n (by rw [← e]; exact hn),
@@ -261,7 +268,8 @@ theorem ExitOK.congr {R0 : Nat → Bool} {g g2 : Store} {l : Loc} (ha : AgreeOff
 
 /-- The section's specification gives it. -/
 theorem exit_of_post {g : Store} {l : Loc} {g' : Store} {l' : Loc} (hq : SectPost g l g' l')
-    (hop : l' "op" = l "op") (hn : l' "n" = l "n") : ExitOK (rdy g) g' l' := by
+    (hop : l' "op" = l "op") (hn : l' "n" = l "n") (h18 : l' "s18" = l "s18")
+    (h17 : l' "s17" = l "s17") : ExitOK (rdy g) g' l' := by
   obtain ⟨hgd, h0, h1, h2, h3, h4⟩ := hq
   refine ⟨hgd, ?_, ?_⟩
   · intro n hr
@@ -278,7 +286,8 @@ theorem exit_of_post {g : Store} {l : Loc} {g' : Store} {l' : Loc} (hq : SectPos
         cases hR : rdy g n with
         | true => rfl
         | false =>
-          have := Spec.input_keeps (n := n) hR hwk
+          have := Spec.input_keeps (t := absTio g) (u := (absTio g).read n.2.1 n.2.2)
+            (n := n.1) rfl hR hwk
           simp only [rdy, ht, hs] at hr
           rw [this] at hr; cases hr
     · obtain ⟨_, ht, hs, _, _, _⟩ := h1 hc
@@ -286,7 +295,9 @@ theorem exit_of_post {g : Store} {l : Loc} {g' : Store} {l' : Loc} (hq : SectPos
       cases hR : rdy g n with
       | true => rfl
       | false =>
-        have := Spec.take_keeps (n := n) (n' := l "n") (ex := (l "expired" != 0)) hR
+        have := Spec.take_keeps (u := (absTio g).read n.2.1 n.2.2)
+          (t := (absTio g).read (l "s18") (l "s17")) (n := n.1) (n' := l "n")
+          (ex := (l "expired" != 0)) rfl hR
         simp only [rdy, ht, hs] at hr
         rw [this] at hr; cases hr
     · have hm := h2 hc
@@ -294,7 +305,7 @@ theorem exit_of_post {g : Store} {l : Loc} {g' : Store} {l' : Loc} (hq : SectPos
       cases hR : rdy g n with
       | true => rfl
       | false =>
-        have := Spec.flush_keeps (n := n) hR
+        have := Spec.flush_keeps (t := (absTio g).read n.2.1 n.2.2) (n := n.1) hR
         simp only [rdy, hm.tio, Mem.absSt hm] at hr
         rw [this] at hr; cases hr
     · right; right; rw [hop]; exact hc
@@ -304,10 +315,11 @@ theorem exit_of_post {g : Store} {l : Loc} {g' : Store} {l' : Loc} (hq : SectPos
   · intro ho hz
     have hc : l "op" = 1 := by rw [← hop]; exact ho
     obtain ⟨_, ht, hs, _, _, hrd⟩ := h1 hc
-    have hf : (Spec.take (absTio g) (absSt g) (l "n") (l "expired" != 0)).2.2 = false := by
+    have hf : (Spec.take ((absTio g).read (l "s18") (l "s17")) (absSt g) (l "n")
+        (l "expired" != 0)).2.2 = false := by
       rw [← hrd, hz]; rfl
     have := Spec.take_unready hf
-    simp only [rdy, ht, hs, hn]
+    simp only [rdy, key, ht, hs, hn, h18, h17]
     exact this
 
 /-! ## The section's run -/
@@ -332,13 +344,14 @@ theorem run_specW {g : Store} {c : Cpu} (hp : c.pc = 34) (hg : Good g) :
   have hrun := frun_add (frun_add h1 h2) hr
   have hk := frun_keep closedP exit_stopsP (Or.inl (show Lock.inS 34 = true by decide)) hrun
   exact ⟨1 + 1 + m, g', ⟨383, idn, l'⟩, by omega, hrun, rfl,
-    exit_of_post hq (hk "op" (by decide)) (hk "n" (by decide))⟩
+    exit_of_post hq (hk "op" (by decide)) (hk "n" (by decide)) (hk "s18" (by decide))
+      (hk "s17" (by decide))⟩
 
 /-- CPU `k`, in the section: there is what could be answered when it
 entered, every waiting reader covered for that; and its run alone
 ends with only a reported wake having added to it. -/
 def RunW (s : Sys N) (k : Fin N) : Prop :=
-  ∃ R0 : Nat → Bool, Cov s R0 ∧ ∃ m g' c', m ≤ SECT + 2 ∧
+  ∃ R0 : Nat × Nat × Nat → Bool, Cov s R0 ∧ ∃ m g' c', m ≤ SECT + 2 ∧
     frun bounds progP m s.g (s.cpu k) = some (g', c') ∧ c'.pc = 383 ∧ ExitOK R0 g' c'.l
 
 structure InvW (s : Sys N) : Prop where
@@ -346,9 +359,9 @@ structure InvW (s : Sys N) : Prop where
   run : ∀ k : Fin N, Lock.inS (s.cpu k).pc = true → RunW s k
   quiet : (∀ k : Fin N, Lock.inS (s.cpu k).pc = false) → Cov s (rdy s.g)
   ex1 : ∀ k : Fin N, (s.cpu k).pc = 383 → (s.cpu k).l "op" = 1 → s.g "readyout" 0 = 0 →
-    rdy s.g ((s.cpu k).l "n") = false
+    rdy s.g (key (s.cpu k).l) = false
   ex2 : ∀ k : Fin N, (s.cpu k).pc = 384 → (s.cpu k).l "op" = 1 → (s.cpu k).l "rdo" = 0 →
-    rdy s.g ((s.cpu k).l "n") = false
+    rdy s.g (key (s.cpu k).l) = false
   sqle : ∀ k : Fin N, waitPh (s.cpu k) → (s.cpu k).l "sq" ≤ s.g "seq" 0
 
 theorem phi_own {p : Nat} (h : Lock.inS p = true ∨ (383 ≤ p ∧ p ≤ 385)) :
@@ -377,18 +390,18 @@ theorem exclW {s : Sys N} (ha : ∃ s', Reach Lock.progA (init N) s' ∧ rmap.ab
 
 /-- A step that changes one CPU and counts the word up at most once
 keeps every waiting reader covered. -/
-theorem Cov.step {s : Sys N} {R : Nat → Bool} (hc : Cov s R)
+theorem Cov.step {s : Sys N} {R : Nat × Nat × Nat → Bool} (hc : Cov s R)
     (hsq : ∀ k : Fin N, waitPh (s.cpu k) → (s.cpu k).l "sq" ≤ s.g "seq" 0)
     (j : Fin N) (g' : Store) (c' : Cpu)
     (hseq : g' "seq" 0 = s.g "seq" 0 ∨ g' "seq" 0 = s.g "seq" 0 + 1)
     (hwin : g' "seq" 0 = s.g "seq" 0 → inWin (s.cpu j) → inWin c')
-    (hwt : waitPh c' → (waitPh (s.cpu j) ∧ c'.l "n" = (s.cpu j).l "n" ∧
-      c'.l "sq" = (s.cpu j).l "sq") ∨ R (c'.l "n") = false) :
+    (hwt : waitPh c' → (waitPh (s.cpu j) ∧ key c'.l = key (s.cpu j).l ∧
+      c'.l "sq" = (s.cpu j).l "sq") ∨ R (key c'.l) = false) :
     Cov { s with g := g', cpu := upd s.cpu j c' } R := by
-  intro r (hw : waitPh (upd s.cpu j c' r)) (hR : R ((upd s.cpu j c' r).l "n") = true)
+  intro r (hw : waitPh (upd s.cpu j c' r)) (hR : R (key (upd s.cpu j c' r).l) = true)
   show g' "seq" 0 ≠ (upd s.cpu j c' r).l "sq" ∨ ∃ k, inWin (upd s.cpu j c' k)
   have key : waitPh (s.cpu r) ∧ (upd s.cpu j c' r).l "sq" = (s.cpu r).l "sq" ∧
-      R ((s.cpu r).l "n") = true := by
+      R (key (s.cpu r).l) = true := by
     by_cases hrj : r = j
     · subst hrj
       simp only [upd_apply, ite_true] at hw hR ⊢
@@ -417,10 +430,10 @@ theorem InvW.move {s : Sys N} (h : InvW s) (j : Fin N) (g' : Store) (c' : Cpu)
     (hseq : g' "seq" 0 = s.g "seq" 0 ∨ g' "seq" 0 = s.g "seq" 0 + 1)
     (hwin : g' "seq" 0 = s.g "seq" 0 → inWin (s.cpu j) → inWin c')
     (hwt : waitPh c' → c'.l "sq" ≤ g' "seq" 0 ∧
-      ((waitPh (s.cpu j) ∧ c'.l "n" = (s.cpu j).l "n" ∧ c'.l "sq" = (s.cpu j).l "sq") ∨
-       ((∀ k : Fin N, Lock.inS (s.cpu k).pc = false) ∧ rdy s.g (c'.l "n") = false)))
-    (he1 : c'.pc = 383 → c'.l "op" = 1 → g' "readyout" 0 = 0 → rdy g' (c'.l "n") = false)
-    (he2 : c'.pc = 384 → c'.l "op" = 1 → c'.l "rdo" = 0 → rdy g' (c'.l "n") = false) :
+      ((waitPh (s.cpu j) ∧ key c'.l = key (s.cpu j).l ∧ c'.l "sq" = (s.cpu j).l "sq") ∨
+       ((∀ k : Fin N, Lock.inS (s.cpu k).pc = false) ∧ rdy s.g (key c'.l) = false)))
+    (he1 : c'.pc = 383 → c'.l "op" = 1 → g' "readyout" 0 = 0 → rdy g' (key c'.l) = false)
+    (he2 : c'.pc = 384 → c'.l "op" = 1 → c'.l "rdo" = 0 → rdy g' (key c'.l) = false) :
     InvW { s with g := g', cpu := upd s.cpu j c' } := by
   have hrd := rdy_agree hag
   have hro : g' "readyout" 0 = s.g "readyout" 0 := hag "readyout" 0 (by decide)
@@ -451,7 +464,7 @@ theorem InvW.move {s : Sys N} (h : InvW s) (j : Fin N) (g' : Store) (c' : Cpu)
     show Cov _ (rdy g'); rw [hrd]; exact this
   · intro k (hk : (upd s.cpu j c' k).pc = 383)
     show (upd s.cpu j c' k).l "op" = 1 → g' "readyout" 0 = 0 →
-      rdy g' ((upd s.cpu j c' k).l "n") = false
+      rdy g' (key (upd s.cpu j c' k).l) = false
     by_cases hkj : k = j
     · subst hkj; simp only [upd_apply, ite_true] at hk ⊢; exact he1 hk
     · simp only [upd_apply, hkj, ite_false] at hk ⊢
@@ -459,7 +472,7 @@ theorem InvW.move {s : Sys N} (h : InvW s) (j : Fin N) (g' : Store) (c' : Cpu)
       rw [hrd]; exact h.ex1 k hk h1 (by rw [← hro]; exact h2)
   · intro k (hk : (upd s.cpu j c' k).pc = 384)
     show (upd s.cpu j c' k).l "op" = 1 → (upd s.cpu j c' k).l "rdo" = 0 →
-      rdy g' ((upd s.cpu j c' k).l "n") = false
+      rdy g' (key (upd s.cpu j c' k).l) = false
     by_cases hkj : k = j
     · subst hkj; simp only [upd_apply, ite_true] at hk ⊢; exact he2 hk
     · simp only [upd_apply, hkj, ite_false] at hk ⊢
@@ -513,7 +526,7 @@ theorem step_region {s : Sys N} (h : InvW s) (j : Fin N) (v : Nat)
         exact absurd (Or.inl hk) (hothers k hkj)
     · intro hq
       have hj' : Lock.inS r1.2.pc = false := by
-        have := hq j; simpa [upd_apply] using this
+        have := hq j; simpa [key, upd_apply] using this
       have hx : r1.2.pc = 383 := by
         rcases hpc1 with h1 | h1
         · rw [hj'] at h1; cases h1
@@ -530,7 +543,7 @@ theorem step_region {s : Sys N} (h : InvW s) (j : Fin N) (v : Nat)
         exact ⟨by rw [← e.2]; exact h1, Or.inl hx⟩
     · intro k (hk : (upd s.cpu j r1.2 k).pc = 383)
       show (upd s.cpu j r1.2 k).l "op" = 1 → r1.1 "readyout" 0 = 0 →
-        rdy r1.1 ((upd s.cpu j r1.2 k).l "n") = false
+        rdy r1.1 (key (upd s.cpu j r1.2 k).l) = false
       by_cases hkj : k = j
       · subst hkj
         simp only [upd_apply, ite_true] at hk ⊢
@@ -730,7 +743,7 @@ theorem inv_stepW (s : Sys N) (j : Fin N) (v : Nat) (h : InvW s) :
     · intro hpc; simp at hpc
     · intro _ h1 h2
       have := h.ex1 j hp (by simpa [upd_apply] using h1) (by simpa [upd_apply] using h2)
-      simpa [upd_apply] using this
+      simpa [key, upd_apply] using this
   · -- 384: the sequence word read, under the lock
     at_stepW hp at_384
     refine InvW.move h j _ _ habs hSf (by simp [Lock.inS]) (AgreeOff.refl _ _) (Or.inl rfl) ?_ ?_ ?_ ?_
@@ -746,7 +759,7 @@ theorem inv_stepW (s : Sys N) (j : Fin N) (v : Nat) (h : InvW s) :
           have := exclW h.abs (j := k) (k := j) (Or.inl hc) (Or.inr ⟨by omega, by omega⟩)
           subst this; rw [hSf] at hc; cases hc
       · have := h.ex2 j hp (by simpa [upd_apply] using h1) (by simpa [upd_apply] using h2)
-        simpa [upd_apply] using this
+        simpa [key, upd_apply] using this
     · intro hpc; simp at hpc
     · intro hpc; simp at hpc
   · -- 385: the release
@@ -761,7 +774,7 @@ theorem inv_stepW (s : Sys N) (j : Fin N) (v : Nat) (h : InvW s) :
       have hw0 : waitPh (s.cpu j) :=
         ⟨by simpa [upd_apply] using h1, by simpa [upd_apply] using h2, by omega, by omega⟩
       exact ⟨by simpa [upd_apply, Store.set_def] using h.sqle j hw0,
-        Or.inl ⟨hw0, by simp [upd_apply], by simp [upd_apply]⟩⟩
+        Or.inl ⟨hw0, by simp [key, upd_apply], by simp [upd_apply]⟩⟩
     · intro hpc; simp at hpc
     · intro hpc; simp at hpc
   · -- 386: wait, or not
@@ -788,7 +801,7 @@ theorem inv_stepW (s : Sys N) (j : Fin N) (v : Nat) (h : InvW s) :
       have hw0 : waitPh (s.cpu j) :=
         ⟨by simpa [upd_apply] using h1, by simpa [upd_apply] using h2, by omega, by omega⟩
       exact ⟨by simpa [upd_apply] using h.sqle j hw0,
-        Or.inl ⟨hw0, by simp [upd_apply], by simp [upd_apply]⟩⟩
+        Or.inl ⟨hw0, by simp [key, upd_apply], by simp [upd_apply]⟩⟩
     · intro hpc; simp at hpc
     · intro hpc; simp at hpc
   · -- 388: or is ended some other way
@@ -800,7 +813,7 @@ theorem inv_stepW (s : Sys N) (j : Fin N) (v : Nat) (h : InvW s) :
       have hw0 : waitPh (s.cpu j) :=
         ⟨by simpa [upd_apply] using h1, by simpa [upd_apply] using h2, by omega, by omega⟩
       exact ⟨by simpa [upd_apply] using h.sqle j hw0,
-        Or.inl ⟨hw0, by simp [upd_apply], by simp [upd_apply]⟩⟩
+        Or.inl ⟨hw0, by simp [key, upd_apply], by simp [upd_apply]⟩⟩
     · intro hpc; simp at hpc
     · intro hpc; simp at hpc
   · -- 389: asleep while the word is the one it read
@@ -823,7 +836,7 @@ theorem inv_stepW (s : Sys N) (j : Fin N) (v : Nat) (h : InvW s) :
       have hw0 : waitPh (s.cpu j) :=
         ⟨by simpa [upd_apply] using h1, by simpa [upd_apply] using h2, by omega, by omega⟩
       exact ⟨by simpa [upd_apply] using h.sqle j hw0,
-        Or.inl ⟨hw0, by simp [upd_apply], by simp [upd_apply]⟩⟩
+        Or.inl ⟨hw0, by simp [key, upd_apply], by simp [upd_apply]⟩⟩
     · intro hpc; simp at hpc
     · intro hpc; simp at hpc
   · -- 391
@@ -835,7 +848,7 @@ theorem inv_stepW (s : Sys N) (j : Fin N) (v : Nat) (h : InvW s) :
       have hw0 : waitPh (s.cpu j) :=
         ⟨by simpa [upd_apply] using h1, by simpa [upd_apply] using h2, by omega, by omega⟩
       exact ⟨by simpa [upd_apply] using h.sqle j hw0,
-        Or.inl ⟨hw0, by simp [upd_apply], by simp [upd_apply]⟩⟩
+        Or.inl ⟨hw0, by simp [key, upd_apply], by simp [upd_apply]⟩⟩
     · intro hpc; simp at hpc
     · intro hpc; simp at hpc
   · -- 392
@@ -890,7 +903,8 @@ is not left asleep: the sequence word is no longer the one it read
 between the end of a section that reported one and the count). -/
 theorem no_lost_wakeup {s : Sys N} (h : Reach progW (init N) s)
     (hq : ∀ k : Fin N, Lock.inS (s.cpu k).pc = false) (r : Fin N) (hr : waitPh (s.cpu r))
-    (hrd : Spec.ready (absTio s.g) (absSt s.g) ((s.cpu r).l "n") = true) :
+    (hrd : Spec.ready ((absTio s.g).read ((s.cpu r).l "s18") ((s.cpu r).l "s17")) (absSt s.g)
+      (((s.cpu r).l) "n") = true) :
     s.g "seq" 0 ≠ (s.cpu r).l "sq" ∨ ∃ k : Fin N, inWin (s.cpu k) :=
   (reach_invW h).quiet hq r hr hrd
 
@@ -900,11 +914,12 @@ section reported one. -/
 theorem no_lost_wakeup_held {s : Sys N} (h : Reach progW (init N) s) (k : Fin N)
     (hk : Lock.inS (s.cpu k).pc = true) (r : Fin N) (hr : waitPh (s.cpu r)) :
     ∃ m g' c', m ≤ SECT + 2 ∧ frun bounds progP m s.g (s.cpu k) = some (g', c') ∧ c'.pc = 383 ∧
-      (Spec.ready (absTio g') (absSt g') ((s.cpu r).l "n") = true →
+      (Spec.ready ((absTio g').read ((s.cpu r).l "s18") ((s.cpu r).l "s17")) (absSt g')
+          (((s.cpu r).l) "n") = true →
         s.g "seq" 0 ≠ (s.cpu r).l "sq" ∨ (∃ k' : Fin N, inWin (s.cpu k')) ∨ wakes c'.l) := by
   obtain ⟨R0, hcov, m, g', c', hm, hrun, hpc, hex⟩ := (reach_invW h).run k hk
   refine ⟨m, g', c', hm, hrun, hpc, fun hrd => ?_⟩
-  rcases hex.mono _ hrd with h1 | h1
+  rcases hex.mono (key (s.cpu r).l) hrd with h1 | h1
   · rcases hcov r hr h1 with h2 | h2
     · exact Or.inl h2
     · exact Or.inr (Or.inl h2)

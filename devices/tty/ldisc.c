@@ -17,7 +17,7 @@
 #include "syscall/syscall.h"
 
 uint64_t tty_ldisc_input(struct tty *t, uint64_t c, uint64_t *sig);
-uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expired, uint64_t *ready);
+uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expired, uint64_t vmin, uint64_t vtime, uint64_t *ready);
 void tty_ldisc_flush(struct tty *t);
 void tty_ldisc_mode(struct tty *t, uint64_t was, uint64_t now);
 uint64_t tty_ldisc_readable(struct tty *t);
@@ -276,7 +276,7 @@ uint64_t tty_ldisc_input(struct tty *t, uint64_t c, uint64_t *sig)
     return wake;
 }
 
-uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expired, uint64_t *ready)
+uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expired, uint64_t vmin, uint64_t vtime, uint64_t *ready)
 {
     uint64_t got;
     uint64_t icanon;
@@ -288,10 +288,8 @@ uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expire
     uint64_t ch;
     uint64_t ln;
     uint64_t avail;
-    uint64_t vmin;
     uint64_t min;
     uint64_t enough;
-    uint64_t vtime;
     *ready = 1;
     got = 0;
     icanon = ((t->tio.c_lflag & ICANON) != 0);
@@ -326,7 +324,6 @@ uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expire
         }
     } else {
         avail = t->len;
-        vmin = t->tio.c_cc[VMIN];
         if (vmin < n) {
             min = vmin;
         } else {
@@ -359,7 +356,6 @@ uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expire
             t->len = avail - got;
             t->edit = avail - got;
         } else {
-            vtime = t->tio.c_cc[VTIME];
             if (min == 0 && (vtime == 0 || expired != 0)) {
             } else {
                 *ready = 0;
