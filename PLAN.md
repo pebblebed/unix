@@ -5992,7 +5992,7 @@ wind-down, the row stopped at b7e23f1; each is one session's. g1,
 g2 and g3 can run side by side; g4 follows nothing but is larger;
 g5 follows g4. Lean discipline as HACKING.md: LEAN_NUM_THREADS=2,
 one heavy job at a time).
-g1 (smaller model, by imitation). A mutant check of slab_sim.py in
+g1 (smaller model, by imitation; taken, 2026-11-12). A mutant check of slab_sim.py in
 the tree. File: memory_management/slab_alloc/slab_sim.py. Change:
 add a `--mutants` mode that reruns the invariant with each of four
 edits of the parsed program (the walk at abstract pc 117 to 119
