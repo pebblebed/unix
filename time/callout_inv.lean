@@ -24,6 +24,15 @@ variable {n : Nat} {s : Sys n}
 elsewhere. -/
 def lq (c : Cpu) : Nat := if 102 ≤ c.pc ∧ c.pc ≤ 132 then c.l "cc" else c.l "me"
 
+theorem lq_cc {c : Cpu} (h1 : 102 ≤ c.pc) (h2 : c.pc ≤ 132) : lq c = c.l "cc" := by
+  unfold lq; split
+  · rfl
+  · omega
+theorem lq_me {c : Cpu} (h : c.pc < 102 ∨ 132 < c.pc) : lq c = c.l "me" := by
+  unfold lq; split
+  · omega
+  · rfl
+
 /-- Holds a ticket: from the fetch-add to the release. -/
 def holding (c : Cpu) : Prop :=
   (24 ≤ c.pc ∧ c.pc ≤ 45) ∨ (60 ≤ c.pc ∧ c.pc ≤ 92) ∨ (105 ≤ c.pc ∧ c.pc ≤ 130)
@@ -214,6 +223,7 @@ def Walk (L : List Nat) (pv cu : Nat) (A B : List Nat) : Prop :=
 structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   me : ((19 ≤ c.pc ∧ c.pc ≤ 48) ∨ (57 ≤ c.pc ∧ c.pc ≤ 94)) → c.l "me" = c.id
   co : (52 ≤ c.pc ∧ c.pc ≤ 134) → 1 ≤ c.l "co" ∧ c.l "co" ≤ NCO
+  co51 : c.pc = 51 → c.l "co" < NCO
   /-- `callout_set` never finds its callout armed. -/
   dead : c.pc ≠ 67 ∧ c.pc ≠ 68
   pcMax : c.pc ≤ 135
@@ -240,12 +250,12 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   sGo : (79 ≤ c.pc ∧ c.pc ≤ 86) → c.l "go" = 0 ∨ c.l "go" = 1
   sWalk : ((78 ≤ c.pc ∧ c.pc ≤ 84) ∨ (86 ≤ c.pc ∧ c.pc ≤ 89) ∨ c.pc = 91) →
             ∃ A B, Walk (Q c.id) (c.l "pv") (c.l "cu") A B ∧ (∀ a ∈ A, g "dl" a ≤ c.l "d") ∧
-              ((c.pc = 82 ∨ c.pc = 83 ∨ (c.pc = 79 ∧ c.l "go" = 0) ∨ (87 ≤ c.pc ∧ B ≠ [])) →
+              ((c.pc = 82 ∨ c.pc = 83 ∨ ((c.pc = 79 ∨ c.pc = 86) ∧ c.l "go" = 0) ∨ (87 ≤ c.pc ∧ B ≠ [])) →
                 B ≠ [] ∧ c.l "d" < g "dl" (head0 B))
   sWalk85 : c.pc = 85 → c.l "cu" = c.l "pv" ∧
             ∃ A B, Q c.id = A ++ B ∧ A ≠ [] ∧ c.l "pv" = last0 A ∧ (∀ a ∈ A, g "dl" a ≤ c.l "d")
   sCuNZ : (c.pc = 80 ∨ c.pc = 81 ∨ c.pc = 82 ∨ c.pc = 84) → c.l "cu" ≠ 0
-  sGo1 : (c.pc = 80 ∨ c.pc = 81 ∨ c.pc = 84 ∨ c.pc = 85 ∨ c.pc = 86) → c.l "go" = 1
+  sGo1 : (c.pc = 80 ∨ c.pc = 81 ∨ c.pc = 84 ∨ c.pc = 85) → c.l "go" = 1
   sCd : c.pc = 81 → c.l "cd" = g "dl" (c.l "cu")
   sLe : c.pc = 84 → g "dl" (c.l "cu") ≤ c.l "d"
   sLink : (c.pc = 88 ∨ c.pc = 89 ∨ c.pc = 91) → g "cnext" (c.l "co") = c.l "cu"
@@ -266,6 +276,8 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
   cCuNZ : (c.pc = 116 ∨ c.pc = 117 ∨ c.pc = 126) → c.l "cu" ≠ 0 ∧ c.l "go" = 1
   cFound : (c.pc = 117 ∨ c.pc = 118 ∨ c.pc = 119 ∨ c.pc = 121) → c.l "cu" = c.l "co"
   cNe : c.pc = 126 → c.l "cu" ≠ c.l "co"
+  cGo1 : c.pc = 127 → c.l "go" = 1
+  cGo0 : c.pc = 125 → c.l "go" = 0
   cNx : (c.pc = 118 ∨ c.pc = 119 ∨ c.pc = 121) → c.l "nx" = g "cnext" (c.l "co")
   cPvH : c.pc = 119 → c.l "pv" = 0
   cPvM : c.pc = 121 → c.l "pv" ≠ 0

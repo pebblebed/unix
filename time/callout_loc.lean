@@ -1,0 +1,559 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import time.callout_step
+
+/-!
+# time/callout_loc.lean
+
+The callouts' step theorem at the 112 instructions that write no
+memory, one theorem a pc (`st_<pc>`). Ninety-six are the closer's;
+sixteen need a word: the set's and the cancel's walks (77 to 85, 113
+to 127), the dead branch of the set (66 to 68), the two ends of the
+cancel that leave it disarmed (111, 129), and the choice of a callout
+(50). The fourteen stores and ten locked instructions are owed
+(PLAN.md, "In flight").
+-/
+
+set_option warningAsError true
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+set_option maxRecDepth 100000
+
+namespace Time.Callout
+open Model
+
+variable {n : Nat} {s : Sys n}
+
+theorem st_0 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 0) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_1 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 1) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_2 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 2) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_3 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 3) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_5 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 5) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_6 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 6) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_7 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 7) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_8 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 8) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_9 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 9) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_10 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 10) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_11 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 11) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_12 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 12) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_13 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 13) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_14 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 14) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_15 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 15) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_16 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 16) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_17 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 17) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_18 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 18) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_19 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 19) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_20 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 20) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_21 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 21) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_22 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 22) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_24 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 24) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_25 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 25) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_26 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 26) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_27 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 27) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_28 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 28) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_29 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 29) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_30 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 30) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_31 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 31) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_32 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 32) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_33 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 33) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_34 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 34) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_35 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 35) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_36 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 36) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_37 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 37) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_38 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 38) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_39 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 39) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_42 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 42) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_43 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 43) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_44 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 44) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_46 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 46) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_47 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 47) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_48 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 48) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_49 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 49) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_50 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 50) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  by_cases hv : v < 4 <;> simp [hv]
+
+theorem st_51 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 51) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_52 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 52) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_54 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 54) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_55 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 55) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_56 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 56) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_57 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 57) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_58 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 58) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_60 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 60) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_61 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 61) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_62 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 62) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_63 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 63) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_64 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 64) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_65 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 65) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_66 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 66) :
+    Inv (step prog s k v) Q := by
+  cl_obr hp
+  have hf := (h.setFresh k _ ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩ (by omega)).1
+  rw [← sA] at hf; exact absurd hf hc
+
+theorem st_67 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 67) :
+    Inv (step prog s k v) Q := absurd hp (h.cpu k).dead.1
+
+theorem st_68 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 68) :
+    Inv (step prog s k v) Q := absurd hp (h.cpu k).dead.2
+
+theorem st_69 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 69) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_70 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 70) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_76 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 76) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_77 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 77) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  exact ⟨[], Q (s.cpu k).id, ⟨rfl, sPv0, me ▸ (h.chain _).head_eq⟩, by simp⟩
+
+theorem st_78 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 78) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_79 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 79) :
+    Inv (step prog s k v) Q := by
+  cl_obr hp
+  obtain ⟨A, B, hw, hA, hB⟩ := sWalk
+  refine ⟨A, B, hw, hA, fun hne => ?_⟩
+  rcases sGo with hg | hg
+  · exact hB hg
+  · have hcu : (s.cpu k).l "cu" = 0 := by omega
+    exfalso
+    obtain ⟨hq, _, hcuB⟩ := hw
+    have hm : head0 B ∈ Q (s.cpu k).id := by
+      rw [hq]; cases B with
+      | nil => exact absurd rfl hne
+      | cons b B' => simp [head0]
+    exact (h.chain _).mem_ne_zero hm (hcuB ▸ hcu)
+
+theorem st_80 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 80) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_81 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 81) :
+    Inv (step prog s k v) Q := by
+  cl_obr hp
+  obtain ⟨A, B, hw, hA⟩ := sWalk
+  have hB : B ≠ [] := by
+    intro hB; subst hB; exact sCuNZ hw.2.2
+  refine ⟨A, B, hw, hA, hB, ?_⟩
+  rw [← hw.2.2, ← sCd]; exact of_decide_eq_true hc
+
+theorem st_82 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 82) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_83 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 83) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  obtain ⟨A, B, hw, hA, hB⟩ := sWalk
+  exact ⟨A, B, hw, hA, fun _ => hB⟩
+
+theorem st_84 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 84) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  obtain ⟨A, B, ⟨hq, _, hcu⟩, hA⟩ := sWalk
+  cases B with
+  | nil => exact absurd hcu sCuNZ
+  | cons b B' =>
+    have hb : (s.cpu k).l "cu" = b := hcu
+    refine ⟨A ++ [b], B', by rw [hq]; simp, by simp, by rw [last0_snoc, hb], fun a ha => ?_⟩
+    rcases List.mem_append.1 ha with ha | ha
+    · exact hA a ha
+    · have : a = b := by simpa using ha
+      subst this; rw [← hb]; exact sLe
+
+theorem st_85 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 85) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  obtain ⟨hcp, A, B, hq, hne, hpv, hA⟩ := sWalk85
+  refine ⟨A, B, ⟨hq, hpv, ?_⟩, hA, fun hg => ?_⟩
+  · have := (hq ▸ h.chain (s.cpu k).id).last_link hne
+    rw [hcp, hpv]; exact this
+  · omega
+
+theorem st_86 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 86) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_88 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 88) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_90 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 90) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_93 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 93) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_94 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 94) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_96 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 96) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_97 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 97) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_99 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 99) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_100 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 100) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_101 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 101) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_102 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 102) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_103 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 103) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_105 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 105) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_106 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 106) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_107 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 107) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_108 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 108) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_109 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 109) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_110 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 110) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_111 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 111) :
+    Inv (step prog s k v) Q := by
+  cl_obr hp
+  · rcases h.armed01 ((s.cpu k).l "co") with h0 | h1
+    · rw [← cA] at h0; exact absurd h0 hc
+    · exact h1
+  · intro hx _
+    subst hx
+    have hk := h.cpu k
+    have hA := hk.cA hp
+    refine ⟨by rw [← hA]; exact hc, ?_⟩
+    have := h.no_pop k ((s.cpu k).l "co") (Or.inr (Or.inr ⟨by omega, by omega⟩))
+      ((lq_cc (by omega) (by omega)).trans (hk.cCc (by omega)))
+      (by unfold popped; omega)
+    intro j h1 h2 h3
+    exact this j ⟨h1, h2, h3⟩
+
+theorem st_112 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 112) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_113 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 113) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  exact ⟨[], Q ((s.cpu k).l "cc"), ⟨rfl, cPv0, (h.chain _).head_eq⟩, by simp⟩
+
+theorem st_114 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 114) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_115 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 115) :
+    Inv (step prog s k v) Q := by
+  cl_obr hp
+  rcases cGo with hg | hg
+  · exact hg
+  · exfalso
+    have hcu : (s.cpu k).l "cu" = 0 := by omega
+    obtain ⟨A, B, ⟨hq, _, hcuB⟩, hA⟩ := cWalk (by omega)
+    have hB : B = [] := by
+      cases B with
+      | nil => rfl
+      | cons b B' =>
+        exact absurd (hcuB.symm.trans hcu) ((h.chain ((s.cpu k).l "cc")).mem_ne_zero (a := b) (by rw [hq]; simp))
+    subst hB
+    have hon := h.on_list k ((s.cpu k).l "co") (Or.inr ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩)
+      (Or.inr (Or.inr ⟨by omega, by omega⟩))
+      ((lq_cc (by omega) (by omega)).trans cCc)
+      (cArmed (by omega)) (by unfold offWin; omega) (by unfold popped; omega)
+    rw [← cCc, hq, List.append_nil] at hon
+    exact hA hon
+
+theorem st_116 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 116) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_117 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 117) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_118 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 118) :
+    Inv (step prog s k v) Q := by
+  cl_br hp
+
+theorem st_120 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 120) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_123 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 123) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_124 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 124) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_125 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 125) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_126 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 126) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  obtain ⟨A, B, ⟨hq, _, hcu⟩, hA⟩ := cWalk
+  refine ⟨cNe, ?_⟩
+  cases B with
+  | nil => exact absurd hcu cCuNZ.1
+  | cons b B' =>
+    have hb : (s.cpu k).l "cu" = b := hcu
+    refine ⟨A ++ [b], B', by rw [hq]; simp, by simp, by rw [last0_snoc, hb], fun ha => ?_⟩
+    rcases List.mem_append.1 ha with ha | ha
+    · exact hA ha
+    · have : (s.cpu k).l "co" = b := by simpa using ha
+      exact cNe (hb.trans this.symm)
+
+theorem st_127 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 127) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  · intro _ hg; have := (h.cpu k).cGo1 hp; omega
+  · intro _
+    obtain ⟨hcp, _, A, B, hq, hne, hpv, hA⟩ := cWalk127
+    refine ⟨A, B, ⟨hq, hpv, ?_⟩, hA⟩
+    have := (hq ▸ h.chain ((s.cpu k).l "cc")).last_link hne
+    rw [hcp, hpv]; exact this
+
+theorem st_128 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 128) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_129 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 129) :
+    Inv (step prog s k v) Q := by
+  cl_olocal hp
+  intro hx _; exact Or.inl ⟨hx, (h.cpu k).cEnd hp⟩
+
+theorem st_131 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 131) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_132 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 132) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_134 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 134) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+theorem st_135 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 135) :
+    Inv (step prog s k v) Q := by
+  cl_local hp
+
+end Time.Callout

@@ -4,13 +4,18 @@ import time.callout_inv
 /-!
 # time/callout_step.lean
 
-The callouts' step theorem, begun: the frame lemma for an
-instruction that writes no memory (`Inv.local`). The per-instruction
-cases are owed (PLAN.md, "In flight").
+The callouts' step theorem, its tools: the frame lemma for an
+instruction that writes no memory (`Inv.local`), two consequences of
+the lock (`Inv.no_pop`, `Inv.on_list`), and the closers the
+per-instruction cases use. `cl_local hp` and `cl_br hp` prove the step
+at a memory-free instruction (a branch splits first); `cl_olocal` and
+`cl_obr` do the same and leave what they could not close, with CPU
+`k`'s facts in the context under their clause names.
 -/
 
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
 
 namespace Time.Callout
 open Model
@@ -86,5 +91,144 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
       · exact ⟨h1, fun i hi => h2 i (hpop' i x hi)⟩
     · simp only [upd_ne _ _ _ _ hjk] at hj' hd'
       exact ⟨(h.cancDone j x hj' hd').1, fun i hi => (h.cancDone j x hj' hd').2 i (hpop' i x hi)⟩
+
+/-- A CPU inside the section of `x`'s lock that has not popped `x`:
+nobody has. -/
+theorem Inv.no_pop {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (x : Nat) (hc : inCrit (s.cpu k))
+    (hq : lq (s.cpu k) = s.g "ccpu" x) (hk : ¬ popped (s.cpu k) x) : ∀ j, ¬ popped (s.cpu j) x := by
+  intro j hj
+  obtain ⟨hrc, h1, h2⟩ := hj
+  have hpj := (h.cpu j).pop ⟨h1, h2⟩
+  have hme := (h.cpu j).me (Or.inl ⟨by omega, by omega⟩)
+  have hlq : lq (s.cpu j) = (s.cpu j).id := (lq_me (Or.inl (by omega))).trans hme
+  have : k = j := h.lock.mutex k j hc (Or.inl ⟨by omega, by omega⟩) (by rw [hq, hlq, ← hrc, hpj.2.1])
+  subst this; exact hk ⟨hrc, h1, h2⟩
+
+/-- The owner's actor inside the section of an armed callout's lock,
+outside its own window: the callout is on its list. -/
+theorem Inv.on_list {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (x : Nat) (ha : acting (s.cpu k) x)
+    (hc : inCrit (s.cpu k)) (hq : lq (s.cpu k) = s.g "ccpu" x) (harm : s.g "armed" x = 1)
+    (hoff : ¬ offWin (s.cpu k) x) (hpop : ¬ popped (s.cpu k) x) : x ∈ Q (s.g "ccpu" x) := by
+  rcases h.armedOn x harm with h1 | ⟨j, hj⟩
+  · exact h1
+  · exfalso
+    by_cases hjk : j = k
+    · subst hjk; exact hoff hj
+    · rcases hj with ⟨hpc, hrc⟩ | ⟨hpc, hco⟩ | ⟨hpc, hco⟩
+      · exact h.no_pop k x hc hq hpop j ⟨hrc, by omega, by omega⟩
+      · exact hjk (h.claimU j k x (Or.inr ⟨hco, Or.inr (by omega)⟩) ha)
+      · exact hjk (h.claimU j k x (Or.inl ⟨hco, Or.inr (by omega)⟩) ha)
+
+/-! ## The closers -/
+
+theorem progL_eq' : prog = progL := prog_eq
+
+theorem ite_cond (b : Bool) (x y : Nat) : (if b = true then x else y) = cond b x y := by
+  cases b <;> rfl
+theorem cond_cases {b : Bool} {x y p : Nat} (h : cond b x y = p) :
+    (b = true ∧ p = x) ∨ (b = false ∧ p = y) := by
+  cases b <;> simp_all
+
+set_option hygiene false in
+macro "cl_roles " hp:ident : tactic =>
+  `(tactic| (intro x
+             simp only [popped, offWin, acting, setting, cancelling, cancelDone, holding, lq,
+               $hp:ident, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
+               Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or,
+               true_or, or_true, false_implies, implies_true, not_false_eq_true, not_true_eq_false,
+               iff_self, and_self, or_self, Nat.reduceAdd, reduceCtorEq, false_iff, iff_false,
+               not_and, not_or, Nat.succ_ne_self, ne_eq, Nat.reduceBEq]
+             try first | omega | (simp_all; done) | (intros; simp_all; done) | (intros; simp_all; omega)))
+
+set_option hygiene false in
+macro "cl_fields " hp:ident : tactic =>
+  `(tactic| (have ⟨me, co, co51, dead, pcMax, rcHead, rcNZ, due01, due0, rd, now, isDue, nx, pop, sA, sNow,
+               sDl, sOff, sPv0, sGo, sWalk, sWalk85, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
+               cA, cArmed, cGo, cWalk, cWalk127, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
+               cEnd⟩ := h.cpu k
+             have hid := h.ids k
+             simp only [$hp:ident, cancelDone, NCO, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
+               false_and, and_false, or_false, false_or, true_or, or_true, false_implies, implies_true,
+               forall_const, not_false_eq_true, not_true_eq_false, and_self, or_self, reduceCtorEq,
+               ne_eq] at me co co51 dead pcMax rcHead rcNZ due01 due0 rd now isDue nx pop sA sNow sDl sOff sPv0 sGo sWalk sWalk85 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk127 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd))
+
+set_option hygiene false in
+macro "cl_clause" : tactic =>
+  `(tactic| (first
+      | (intro hh; exfalso; simp only [upd_apply] at hh; omega)
+      | (simp only [cancelDone, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
+           Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or, true_or,
+           or_true, false_implies, implies_true, forall_const, not_false_eq_true,
+           not_true_eq_false, and_self, or_self, reduceCtorEq, ne_eq, Nat.reduceAdd]; done)
+      | omega
+      | (simp_all [upd_apply, cancelDone, NCO]; done)
+      | (simp_all [upd_apply, cancelDone, NCO]; omega)
+      | (intros; simp_all [upd_apply, cancelDone, NCO]; omega)))
+
+set_option hygiene false in
+macro "cl_rest " hp:ident : tactic =>
+  `(tactic| (refine Inv.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             · cl_fields $hp
+               constructor <;> cl_clause
+             · have hl := h.lock.2.1 k
+               simp only [LockCpu, holding, freshSv, inCrit, lq, $hp:ident, upd_apply] at hl ⊢
+               simp at hl ⊢ <;> first | omega | exact hl | simp_all
+             · simp [holding, lq, $hp:ident, upd_apply]
+             · cl_roles $hp
+             · cl_roles $hp
+             · cl_roles $hp
+             · cl_roles $hp
+             · cl_roles $hp))
+
+macro "cl_norm" : tactic =>
+  `(tactic| simp only [cancelDone, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
+           Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or, true_or,
+           or_true, false_implies, implies_true, forall_const, not_false_eq_true,
+           not_true_eq_false, and_self, or_self, reduceCtorEq, ne_eq, Nat.reduceAdd])
+
+set_option hygiene false in
+macro "cl_orest " hp:ident : tactic =>
+  `(tactic| (refine Inv.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+             case' refine_1 => (cl_fields $hp; constructor <;> try cl_clause) <;> try cl_norm
+             case' refine_2 =>
+               (have hl := h.lock.2.1 k
+                simp only [LockCpu, holding, freshSv, inCrit, lq, $hp:ident, upd_apply] at hl ⊢
+                simp at hl ⊢ <;> try first | omega | exact hl | simp_all)
+             case' refine_3 => try simp [holding, lq, $hp:ident, upd_apply]
+             case' refine_4 => cl_roles $hp
+             case' refine_5 => cl_roles $hp
+             case' refine_6 => cl_roles $hp
+             case' refine_7 => cl_roles $hp
+             case' refine_8 => cl_roles $hp))
+
+set_option hygiene false in
+macro "cl_olocal " hp:ident : tactic =>
+  `(tactic| (step_simp $hp progL_eq'
+             simp only [progL, List.getElem?_cons_succ, List.getElem?_cons_zero, execInstr, Expr.eval,
+               Cond.eval, Ref.eval, Ref.at, $hp:ident]
+             cl_orest $hp))
+
+set_option hygiene false in
+macro "cl_obr " hp:ident : tactic =>
+  `(tactic| (simp only [step, progL_eq', $hp:ident, progL, List.getElem?_cons_succ,
+               List.getElem?_cons_zero, execInstr, ite_cond]
+             generalize hb : cond _ _ _ = pc'
+             obtain ⟨hc, rfl⟩ | ⟨hc, rfl⟩ := cond_cases hb <;> clear hb <;>
+               simp only [Cond.eval, Expr.eval, beq_iff_eq, bne_iff_ne, Bool.and_eq_true, Bool.and_eq_false_iff, beq_eq_false_iff_ne, bne_eq_false_iff_eq, decide_eq_true_eq, decide_eq_false_iff_not, ne_eq, Decidable.not_not, reduceCtorEq] at hc <;> cl_orest $hp))
+
+set_option hygiene false in
+macro "cl_local " hp:ident : tactic =>
+  `(tactic| (step_simp $hp progL_eq'
+             simp only [progL, List.getElem?_cons_succ, List.getElem?_cons_zero, execInstr, Expr.eval,
+               Cond.eval, Ref.eval, Ref.at, $hp:ident]
+             cl_rest $hp))
+
+set_option hygiene false in
+macro "cl_br " hp:ident : tactic =>
+  `(tactic| (simp only [step, progL_eq', $hp:ident, progL, List.getElem?_cons_succ,
+               List.getElem?_cons_zero, execInstr, ite_cond]
+             generalize hb : cond _ _ _ = pc'
+             obtain ⟨hc, rfl⟩ | ⟨hc, rfl⟩ := cond_cases hb <;> clear hb <;>
+               simp only [Cond.eval, Expr.eval, beq_iff_eq, bne_iff_ne, Bool.and_eq_true, Bool.and_eq_false_iff, beq_eq_false_iff_ne, bne_eq_false_iff_eq, decide_eq_true_eq, decide_eq_false_iff_not, ne_eq, Decidable.not_not, reduceCtorEq] at hc <;> cl_rest $hp))
 
 end Time.Callout
