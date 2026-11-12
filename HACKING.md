@@ -796,6 +796,14 @@ What the first two waves taught (2026-11-11).
   with fields at offsets that assembly or emitted C reads
   (`struct thread`, `struct proc`, the CCB) gains fields only where
   no offset moves.
+- Containers are ephemeral, and "whole proofs" does not mean nothing
+  until the headline. A module whose every statement is proved (a
+  lock's invariant, a list's store lemmas, a program with its
+  `prog_eq` and simulator) is a whole proof of what it states: push
+  it at each such checkpoint, in the lakefile so every build checks
+  it, with PLAN.md saying what is owed and the trusted C still the
+  trusted C. What may not land is a `sorry`, a statement left open,
+  or a document claiming more than is proved.
 - No `sorry` and no new axiom lands. `#print axioms` of a headline
   theorem shows `propext` and `Quot.sound`, and `Classical.choice`
   only where the module already had it.

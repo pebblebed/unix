@@ -452,6 +452,22 @@ second module family beside the old (a second runqueue family and a
 second whole family, nothing emitted from them), then B2 and M1 port
 the modules of theirs that quote scheduler/whole.lean's pcs, then
 B1b switches the emission and deletes the first family.
+Further assignments (2026-11-12, the same authority), to sessions
+whose rows are in: P1's session has the program loader, proc/exec.c,
+emitted and proved (no arithmetic on a hostile image's fields wraps
+or maps outside the user range; segments that share a page with
+different permissions, board row P4); M2b's session has the pipe,
+files/pipe.c, emitted and proved (bytes conserved and in order, no
+lost wakeup of a blocked reader or writer, end of file and EPIPE);
+S4's session has the audit of `this_ccb()->current` read in thread
+context, which is two loads a migration can come between, with a
+masked accessor in threads/thread_prims.h, and the handler's initial
+FPU state as the reference kernel has it (hal/signal.c). A small
+session mends two races in the boot test (the vm selftest's count of
+free frames; two exact-line checks). Checkpoints: a module whose
+every statement is proved may land before its headline theorem,
+checked by the build, with its clause here saying what is owed
+(HACKING.md, "Working in parallel").
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
