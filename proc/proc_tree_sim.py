@@ -6,11 +6,19 @@
 # threads, leave, wait and look pids up, on random interleavings, one
 # CPU now and then stalled for hundreds of steps.
 #
+# The pcs are found from the program's text (the lock's
+# compare-and-swaps and releases, the stores that link and unlink), so
+# a change to the program does not renumber this file. What a clause
+# reads of a CPU besides its locals is kept beside it as the program
+# runs (`sh`): whether its thread has come off its group's list, the
+# group it has counted a thread for and not yet listed, and the
+# records in its hand. The proofs will say the same by pc.
+#
 # After every step:
 #   the lock: at most one CPU between its compare-and-swap and its
 #       release, and the owner word names it;
-#   no CPU at a dead pc (the bad paths: an unlink of a record that is
-#       not on its list).
+#   no CPU at a dead pc (the bad paths: an unlink of a group or a
+#       thread that is not on its list).
 # Stable, when no CPU is inside a section's body:
 #   table     the chain T from `all` through `nall` has no record
 #             twice; each record of it is allocated (`used`), LIVE or
@@ -24,32 +32,45 @@
 #             parent, and every other record of T has a parent; with
 #             it clear no LIVE record has pid 1; a ZOMBIE always has a
 #             parent (one with none left the table as it exited);
-#   threads   for p in T: nthr[p] is unborn[p] plus the CPUs that are
-#             threads of p plus the creators between their count and
-#             their `unborn`; LIVE exactly when it is not 0; a record
-#             off T has unborn 0;
-#   hands     a record a CPU took from the allocator and has not
-#             entered, or took off the table and has not freed, is
-#             allocated, off T, and no other CPU's; a CPU's group is
-#             in T and LIVE.
+#   threads   for p in T the chain L(p) from thr[p] through gnext has
+#             no thread twice and no thread of another list; each
+#             thread of it is allocated, was created in p, and is
+#             runnable and not yet running or is the thread of
+#             exactly one CPU, which has not left; a CPU's thread,
+#             until it leaves, is on its group's list, and so is a
+#             runnable thread: a thread is on its group's list from
+#             before it can first run until its own exit takes it
+#             off, once; nthr[p] is the length of L(p) plus the
+#             creators between their count and their listing; p is
+#             LIVE exactly when nthr[p] is not 0;
+#   hands     a group or thread record a CPU took from its allocator
+#             and has not listed, or took off its list and has not
+#             freed, is allocated, on no list, and no other CPU's; a
+#             CPU's group is in T and LIVE.
 # At events:
-#   a free    the record is allocated, off the table, nobody's parent
-#             or child there, no CPU's group, and no other CPU's hand:
-#             freed once, and no orphan is left naming it;
+#   a free    of a group: allocated, off the table, nobody's parent
+#             or child there, no CPU's group, no other CPU's hand; of
+#             a thread: allocated and on no list. Freed once, and no
+#             orphan and no list is left naming it;
 #   a pid or a thread id is never handed out twice;
 #   thread_out's count is not 0 before its decrement;
-#   proc_tree_find returns the record of T with the pid, or NULL and
+#   proc_table_find returns the record of T with the pid, or NULL and
 #             none has it.
 # At every entry to a section: the CPU run alone reaches its release
-#   within SECTION_MAX(|T|) steps and Stable holds there.
+#   within SECTION_MAX steps and Stable holds there.
 #
-# What the row's brief expected and executions refute (set the name
-# in the environment to see the failing run):
+# What executions refute (set the name in the environment to see the
+# failing run):
 #   LIVE_PARENT=1  "every live process but init has a parent that is
 #       live": false once init has exited, when a group's children
 #       lose their parent (proc/INVARIANTS.md says so in a
 #       parenthesis); true while init lives, which is the clause
 #       above.
+#   OLD_ORDER=1  proc.c's order before the mend of 2026-11-11: a new
+#       thread made runnable before proc_lock is taken to list it.
+#       The thread is taken up and leaves first: its leave finds it
+#       on no list (the bad path, which the C passed in silence), and
+#       it is listed after it is gone.
 # The events the theorems are about are counted and a run fails if
 # one never happened.
 #
@@ -58,8 +79,9 @@
 import copy, os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'proc_tree.lean')
-NPROC, LIVE, ZOMBIE = 4, 1, 2
+NPROC, NTHR, LIVE, ZOMBIE = 4, 4, 1, 2
 LIVE_PARENT = os.environ.get('LIVE_PARENT') == '1'
+OLD_ORDER = os.environ.get('OLD_ORDER') == '1'
 
 def tokenize(s):
     return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.][A-Za-z_.0-9]*|\d+', s)
@@ -94,7 +116,6 @@ def load_prog():
     return prog
 
 PROG = load_prog()
-assert len(PROG) == 281
 
 def ev(c, e):
     h = e[0]
@@ -142,56 +163,66 @@ def step(g, c, v):
     else: raise ValueError(ins)
     c['pc'] = nxt
 
-# Roles by pc. A section's body is from the instruction after the lock
-# is taken to the one before its release.
-BODIES = ((25, 44), (79, 98), (115, 119), (135, 194), (213, 252), (269, 278))
-RELEASE = (45, 99, 120, 195, 253, 279)
-CAS = (20, 74, 110, 130, 208, 264)
-DEAD = (163, 164, 187, 188, 232, 233, 246, 247)
+def is_ref(r, name): return r[0] in ('Ref.at', 'Ref.scalar') and r[1] == name
+def ref_var(r): return r[2][1] if r[0] == 'Ref.at' and r[2][0] == '.var' else None
+
+def old_order(prog):
+    """The program with each thread made runnable before the lock is
+    taken to list it: the two exchanges moved ahead of the acquire."""
+    prog = list(prog)
+    for x in [i for i, ins in enumerate(prog) if ins[0] == '.xchg' and is_ref(ins[2], 'tgrp')]:
+        lo = x - 9                                   # the acquire: nine instructions
+        assert prog[lo][0] == '.assign' and prog[lo][1] == 'l'
+        fix = lambda t: t + 2 if lo <= t <= x else t
+        lock = []
+        for ins in prog[lo:x]:
+            if ins[0] == '.br': ins = ('.br', ins[1], fix(ins[2]))
+            if ins[0] == '.jmp': ins = ('.jmp', fix(ins[1]))
+            lock.append(ins)
+        prog[lo:x + 2] = [prog[x], prog[x + 1]] + lock
+    return prog
+
+if OLD_ORDER: PROG = old_order(PROG)
+
+# Roles by pc, from the text. A section's body is from the instruction
+# after the lock is taken to the one before its release.
+CAS = [i for i, ins in enumerate(PROG) if ins[0] == '.cas' and is_ref(ins[2], 'owner')]
+RELEASE = [min(j for j, ins in enumerate(PROG) if j > c and ins[0] == '.xchg' and is_ref(ins[2], 'owner')) for c in CAS]
+BODIES = [(c + 5, r - 1) for c, r in zip(CAS, RELEASE)]
+DEAD = [j for i, ins in enumerate(PROG) if ins[0] == '.prim' for j in (i, i + 1)]
 
 def body(pc): return any(a <= pc <= b for a, b in BODIES)
 def holds(c):
     pc = c['pc']
     return body(pc) or pc in RELEASE or (pc - 1 in CAS and c['l'].get('old', 0) == 0) or (pc - 2 in CAS)
 
-def view(c):
-    """What the shared clauses read of a CPU outside a section's body:
-    the group it is a thread of, the group it has counted a thread
-    for and not yet made unborn, and the record in its hand."""
-    pc, l = c['pc'], c['l']
-    grp = l.get('grp', 0)
-    if 138 <= pc <= 199: grp = 0                     # thread_out has counted it out
-    owes = 0
-    if 34 <= pc <= 46 or 88 <= pc <= 100: owes = l.get('np', 0)
-    if 117 <= pc <= 121: owes = l.get('grp', 0)
-    if pc == 56 or (pc == 55 and l.get('old', 0) == l.get('u', 0)): owes = l.get('a', 0)
-    hand = 0
-    if (pc in (10, 64) and l.get('old', 0) == 0) or 11 <= pc <= 31 or 65 <= pc <= 85:
-        hand = l.get('np', 0)                        # allocated, not yet on the table
-        if pc in (11, 12, 65, 66): hand = 0          # the record tried was in use
-    if 253 <= pc <= 255: hand = l.get('z', 0)        # reaped, not yet freed
-    if 195 <= pc <= 197 and l.get('parent', 0) == 0: hand = l.get('p', 0)
-    return grp, owes, hand
+def new_shadow(): return {'left': False, 'owes': 0, 'hand': set(), 'thand': set(), 'adopt': 0}
 
-def chain(g, h, link):
+def thread_of(c):
+    """The thread a CPU is, until it has come off its group's list."""
+    if c['sh']['left']: return 0
+    return c['l'].get('th', 0) or c['sh']['adopt']
+
+def chain(g, h, link, n):
     out = []
     while h != 0:
         assert h not in out, f'{link} chain loops at {h}'
-        assert 1 <= h <= NPROC, f'{link} chain leaves the records at {h}'
+        assert 1 <= h <= n, f'{link} chain leaves the records at {h}'
         out.append(h); h = g.get((link, h), 0)
     return out
 
-def stable(g, views):
+def stable(g, cpus):
     W = lambda w, p: g.get((w, p), 0)
-    T = chain(g, W('all', 0), 'nall')
+    T = chain(g, W('all', 0), 'nall', NPROC)
     npid, ip = W('npid', 0), W('initp', 0)
     pids = [W('pid', p) for p in T]
     assert len(set(pids)) == len(pids), f'a pid twice: {pids}'
+    listed = []
     for p in T:
         assert W('used', p) == 1, f'{p} on the table and not allocated'
         assert W('st', p) in (LIVE, ZOMBIE), f'{p} has state {W("st", p)}'
         assert 1 <= W('pid', p) <= npid, f'pid {W("pid", p)} beyond the counter {npid}'
-        K = chain(g, W('kids', p), 'sib')
+        K = chain(g, W('kids', p), 'sib', NPROC)
         assert sorted(K) == sorted(c for c in T if W('par', c) == p), f'children of {p}: {K}'
         if K: assert W('st', p) == LIVE, f'zombie {p} has children'
         q = W('par', p)
@@ -206,59 +237,136 @@ def stable(g, views):
             assert q != 0, f'{p} has no parent while init lives'
         if ip == 0:
             assert not (W('pid', p) == 1 and W('st', p) == LIVE), 'init lives and initp is clear'
-        members = sum(1 for v in views if v[0] == p) + sum(1 for v in views if v[1] == p)
-        assert W('nthr', p) == W('unborn', p) + members, \
-            f'nthr[{p}] = {W("nthr", p)}, unborn {W("unborn", p)}, threads and creators {members}'
+        L = chain(g, W('thr', p), 'gnext', NTHR)
+        for m in L:
+            assert m not in listed, f'thread {m} on two lists'
+            assert W('tused', m) == 1 and W('tgrp', m) == p, f'thread {m} on the list of {p}: not its thread'
+            owners = [j for j, x in enumerate(cpus) if thread_of(x) == m]
+            assert (W('trun', m) == 1 and not owners) or (W('trun', m) == 2 and len(owners) == 1), \
+                f'thread {m} of {p}: trun {W("trun", m)}, CPUs {owners}'
+        listed += L
+        owes = sum(1 for x in cpus if x['sh']['owes'] == p)
+        assert W('nthr', p) == len(L) + owes, f'nthr[{p}] = {W("nthr", p)}, listed {L}, creators {owes}'
         assert (W('st', p) == LIVE) == (W('nthr', p) != 0), f'{p}: state {W("st", p)}, nthr {W("nthr", p)}'
     if ip != 0:
         assert ip in T and W('st', ip) == LIVE and W('pid', ip) == 1 and W('par', ip) == 0, 'initp'
-    for p in range(1, NPROC + 1):
-        if p not in T: assert W('unborn', p) == 0, f'{p} off the table with unborn threads'
-    hands = [v[2] for v in views if v[2] != 0]
+    for j, x in enumerate(cpus):
+        m = thread_of(x)
+        if m != 0:
+            grp = W('tgrp', m)
+            assert m in listed and grp in T and W('st', grp) == LIVE, f'CPU {j} is thread {m}, on no list'
+            if x['l'].get('th', 0): assert x['l'].get('grp', 0) == grp, f'CPU {j}: grp'
+        if x['sh']['owes']:
+            assert x['sh']['owes'] in T and W('st', x['sh']['owes']) == LIVE
+    for m in range(1, NTHR + 1):
+        if W('trun', m) == 1: assert m in listed, f'thread {m} is runnable and on no list'
+    hands = [h for x in cpus for h in x['sh']['hand']]
     assert len(set(hands)) == len(hands), f'a record in two hands: {hands}'
-    for h in hands:
-        assert W('used', h) == 1 and h not in T, f'hand {h}'
-    for v in views:
-        for x in (v[0], v[1]):
-            if x != 0: assert x in T and W('st', x) == LIVE, f'group {x} of a thread is not live'
+    for h in hands: assert W('used', h) == 1 and h not in T, f'hand {h}'
+    thands = [h for x in cpus for h in x['sh']['thand']]
+    assert len(set(thands)) == len(thands), f'a thread in two hands: {thands}'
+    for h in thands: assert W('tused', h) == 1 and h not in listed, f'thread hand {h}'
     return T
 
 def section_max(t):
     """The bound a section's run is checked against: the exit's loop
-    visits each child and may walk the table for each."""
-    return 30 + 14 * t + 4 * t * t
+    visits each child and may walk the table for each; a leave walks
+    its group's threads."""
+    return 40 + 14 * t + 4 * t * t + 4 * NTHR
 
-def freed(g, cpus, k, p):
-    """Record p is being freed by CPU k (the exchange is its next step)."""
+def freed(g, cpus, k, p, in_exit):
+    """Group record p is being freed by CPU k (the exchange is its next step)."""
     W = lambda w, x: g.get((w, x), 0)
     assert W('used', p) == 1, f'free of {p}, not allocated'
-    in_exit = cpus[k]['pc'] == 169
-    T = chain(g, W('all', 0), 'nall')
+    T = chain(g, W('all', 0), 'nall', NPROC)
     assert p not in T, f'free of {p}, on the table'
     for c in T:
         if in_exit and c == cpus[k]['l'].get('p', 0):
             continue                                  # the exiting group's own words are mid-section
         assert W('par', c) != p, f'free of {p}, the parent of {c}'
-        assert p not in chain(g, W('kids', c), 'sib'), f'free of {p}, a child of {c}'
+        assert p not in chain(g, W('kids', c), 'sib', NPROC), f'free of {p}, a child of {c}'
     for j, x in enumerate(cpus):
-        grp, owes, hand = view(x)
-        assert grp != p and owes != p, f'free of {p}, the group of CPU {j}'
-        if j != k: assert hand != p, f'free of {p}, in the hand of CPU {j}'
+        m = thread_of(x)
+        assert not (m and W('tgrp', m) == p), f'free of {p}, the group of CPU {j}'
+        assert x['sh']['owes'] != p, f'free of {p}, counted for by CPU {j}'
+        if j != k: assert p not in x['sh']['hand'], f'free of {p}, in the hand of CPU {j}'
+
+def do_step(g, cpus, k, v, count, handed):
+    """One step of CPU k, with the bookkeeping kept beside it and the
+    checks made at events."""
+    c = cpus[k]; pc = c['pc']; l = c['l']; sh = c['sh']
+    ins = PROG[pc]; op = ins[0]
+    W = lambda w, x: g.get((w, x), 0)
+    ev_ = lambda e: ev(c, e)
+    bump = (lambda n: count.__setitem__(n, count.get(n, 0) + 1)) if count is not None else (lambda n: None)
+    if op == '.cas' and is_ref(ins[2], 'used') and W('used', l.get('np', 0)) == 0:
+        sh['hand'].add(l['np'])
+    if op == '.cas' and is_ref(ins[2], 'tused') and W('tused', l.get('nth', 0)) == 0:
+        sh['thand'].add(l['nth'])
+    if op == '.cas' and is_ref(ins[2], 'trun') and W('trun', l.get('a', 0)) == 1:
+        sh['adopt'] = l['a']; bump('adopt')
+    if op == '.assign' and ins[1] == 'th':
+        sh['adopt'] = 0
+        if ev_(ins[2]) == 0: sh['left'] = False
+    if op == '.xchg' and is_ref(ins[2], 'used'):
+        x = l.get(ref_var(ins[2]), 0)
+        if handed is not None: freed(g, cpus, k, x, ref_var(ins[2]) == 'c')
+        sh['hand'].discard(x)
+        bump({'c': 'orphan_freed', 'p': 'parentless', 'z': 'reap'}[ref_var(ins[2])])
+    if op == '.xchg' and is_ref(ins[2], 'tused'):
+        x = l.get(ref_var(ins[2]), 0)
+        assert W('tused', x) == 1, f'free of thread {x}, not allocated'
+        for p in range(1, NPROC + 1):
+            assert x not in chain(g, W('thr', p), 'gnext', NTHR) or W('used', p) == 0 or \
+                p not in chain(g, W('all', 0), 'nall', NPROC), f'free of thread {x}, on the list of {p}'
+        sh['thand'].discard(x)
+    if op == '.store':
+        r = ins[1]; val = ev_(ins[2])
+        if is_ref(r, 'all') and ins[2] == ('.var', 'p'): sh['hand'].discard(l.get('p', 0))
+        if (is_ref(r, 'all') or is_ref(r, 'nall')) and ins[2] == ('.var', 'zn'):
+            sh['hand'].add(l.get('z', 0))
+            if is_ref(r, 'nall'): bump('unlink_mid')
+        if is_ref(r, 'sib') and ins[2] == ('.var', 'zn'): bump('reap_mid')
+        if is_ref(r, 'nthr') and (ins[2] == ('.lit', 1) or ins[2][0] == '.add'):
+            sh['owes'] = l.get('p', 0)
+        if is_ref(r, 'thr') and ins[2] == ('.var', 'tj'):
+            sh['owes'] = 0; sh['thand'].discard(l.get('tj', 0)); bump('join')
+        if (is_ref(r, 'thr') or is_ref(r, 'gnext')) and ins[2] == ('.var', 'tn'):
+            sh['left'] = True; sh['thand'].add(l.get('tj', 0))
+            if is_ref(r, 'gnext'): bump('leave_mid')
+        if is_ref(r, 'st') and val == ZOMBIE: bump('exit')
+        if is_ref(r, 'par') and ins[2] == ('.var', 'ip'): bump('to_init')
+        if is_ref(r, 'par') and ref_var(r) == 'c' and val == 0: bump('orphan')
+        if is_ref(r, 'initp') and val == 0: bump('init_exit')
+        if (is_ref(r, 'pid') or (is_ref(r, 'npid') and PROG[pc + 1][0] != '.store')) and handed is not None:
+            assert l['id'] not in handed, f'id {l["id"]} handed out twice'
+            handed.add(l['id'])
+            bump('enter' if is_ref(r, 'pid') else 'thread')
+    if op == '.assign' and ins[1] == 'nt' and ins[2][0] == '.sub':
+        assert l.get('nt', 0) >= 1, 'thread_out of a group with no thread'
+        bump('out')
+    if op == '.label' and ins[1] == 'found':
+        T = chain(g, W('all', 0), 'nall', NPROC)
+        have = [p for p in T if W('pid', p) == l.get('want', 0)]
+        q = l.get('q', 0)
+        assert (have == [q]) if q != 0 else (have == []), f'find({l.get("want", 0)}) = {q}, table has {have}'
+        bump('find_hit' if q != 0 else 'find_miss')
+    step(g, c, v)
 
 def run(seed, n, steps):
     rng = random.Random(seed)
     g = {}
-    cpus = [{'pc': 0, 'id': i, 'l': {}} for i in range(n)]
-    count = dict.fromkeys(('boot', 'fork', 'thread', 'adopt', 'out', 'exit', 'to_init', 'orphan', 'orphan_freed',
+    cpus = [{'pc': 0, 'id': i, 'l': {}, 'sh': new_shadow()} for i in range(n)]
+    count = dict.fromkeys(('enter', 'thread', 'join', 'adopt', 'out', 'exit', 'to_init', 'orphan', 'orphan_freed',
                            'init_exit', 'parentless', 'reap', 'reap_mid', 'find_hit', 'find_miss', 'stable',
-                           'unlink_mid', 'forest3'), 0)
+                           'unlink_mid', 'leave_mid', 'forest3'), 0)
     handed = set()
     stalled, until = -1, 0
     worst = 0
     for t in range(steps):
-        if g.get(('all', 0), 0) == 0 and cpus[0]['l'].get('bt', 0) == 1 and all(x['pc'] <= 5 or x['pc'] >= 50 for x in cpus) \
-                and all(x['l'].get('grp', 0) == 0 for x in cpus):
-            break                                     # every group is gone: nothing more can happen
+        if g.get(('all', 0), 0) == 0 and count['enter'] > 0 and not any(holds(x) for x in cpus) \
+                and all(g.get(('tused', m), 0) == 0 for m in range(1, NTHR + 1)):
+            break                                     # every group and thread is gone: nothing more can happen
         if t >= until:
             stalled = rng.randrange(n) if rng.random() < 0.5 else -1
             until = t + rng.randrange(50, 600)
@@ -269,61 +377,33 @@ def run(seed, n, steps):
         ins = PROG[pc]
         v = 0
         if ins[0] == '.choose':
-            if ins[1] == 'op': v = rng.choice((0, 0, 0, 0, 1, 2, 2, 3, 3, 3, 4))
+            if ins[1] == 'op': v = rng.choice((0, 0, 0, 0, 0, 1, 1, 1, 2, 3, 3, 3, 3, 4, 4))
             elif ins[1] == 'want':
                 v = rng.randrange(l.get('wb', 0) + 3)
                 if rng.random() < 0.5: v = g.get(('pid', rng.randrange(1, NPROC + 1)), 0)
             else: v = rng.randrange(6)
-        # events and the checks made at them, by the pc about to run
-        if pc in (169, 197, 255):
-            p = l.get('c' if pc == 169 else 'p' if pc == 197 else 'z', 0)
-            freed(g, cpus, k, p)
-            count['orphan_freed' if pc == 169 else 'parentless' if pc == 197 else 'reap'] += 1
-        if pc in (28, 82, 119):
-            assert l['id'] not in handed, f'id {l["id"]} handed out twice'
-            handed.add(l['id'])
-            count['boot' if pc == 28 else 'fork' if pc == 82 else 'thread'] += 1
-        if pc == 136:
-            assert l.get('nt', 0) >= 1, 'thread_out of a group with no thread'
-            count['out'] += 1
-        if pc == 139: count['exit'] += 1
-        if pc == 146: count['to_init'] += 1
-        if pc == 151: count['orphan'] += 1
-        if pc == 175: count['init_exit'] += 1
-        if pc == 56: count['adopt'] += 1
-        if pc in (168, 192, 251): count['unlink_mid'] += 1
-        if pc == 237: count['reap_mid'] += 1
-        if pc == 278:
-            T = chain(g, g.get(('all', 0), 0), 'nall')
-            have = [p for p in T if g.get(('pid', p), 0) == l.get('want', 0)]
-            q = l.get('q', 0)
-            assert (have == [q]) if q != 0 else (have == []), f'find({l.get("want", 0)}) = {q}, table has {have}'
-            count['find_hit' if q != 0 else 'find_miss'] += 1
         was_body = body(pc)
-        step(g, c, v)
-        # the invariant
+        do_step(g, cpus, k, v, count, handed)
         hs = [j for j in range(n) if holds(cpus[j])]
         assert len(hs) <= 1, f'two CPUs hold proc_lock: {hs}'
         own = g.get(('owner', 1), 0)
         assert own == (hs[0] + 1 if hs else 0), f'owner word {own}, holders {hs}'
-        for x in cpus: assert x['pc'] not in DEAD, f'bad path at {x["pc"]}'
-        views = [view(x) for x in cpus]
+        for x in cpus: assert x['pc'] not in DEAD, f'bad path at {x["pc"]}: {PROG[x["pc"]]}'
         if not any(body(x['pc']) for x in cpus):
-            T = stable(g, views)
+            T = stable(g, cpus)
             count['stable'] += 1
             depth = lambda p: 0 if g.get(('par', p), 0) == 0 else 1 + depth(g[('par', p)])
             if any(depth(p) >= 2 for p in T): count['forest3'] += 1
         elif body(c['pc']) and not was_body:
             # just entered: the run to the release, alone
-            T = chain(g, g.get(('all', 0), 0), 'nall')
-            g2, c2, m = dict(g), copy.deepcopy(c), 0
-            while body(c2['pc']):
-                step(g2, c2, rng.randrange(6)); m += 1
+            T = chain(g, g.get(('all', 0), 0), 'nall', NPROC)
+            g2, cpus2, m = dict(g), copy.deepcopy(cpus), 0
+            while body(cpus2[k]['pc']):
+                do_step(g2, cpus2, k, 0, None, None); m += 1
                 assert m <= section_max(len(T)), f'section of {m} steps over a table of {len(T)}'
-                assert c2['pc'] not in DEAD
-            assert c2['pc'] in RELEASE
-            views[k] = view(c2)
-            stable(g2, views)
+                assert cpus2[k]['pc'] not in DEAD, f'bad path at {cpus2[k]["pc"]}'
+            assert cpus2[k]['pc'] in RELEASE
+            stable(g2, cpus2)
             worst = max(worst, m)
     return count, worst
 

@@ -188,9 +188,12 @@ life. The group is reaped exactly once, after its last thread exits.
 A thread is on its group's list (p->threads) from before it can
 first run until its own exit takes it off, once: its creator makes
 it and lists it in one section of proc_lock, which its exit takes
-(proc.c, argued there; the list is not yet in the model).
-On executions: a group's count of live threads is its threads
-running plus those created and not yet running, the group is live
+(proc.c, argued there).
+On executions (the list is in proc/proc_tree.lean's model): a group's
+list holds exactly its threads that are runnable or running and have
+not left, each once and on no other list; its count of live threads
+is the length of the list plus the threads counted and not yet
+listed, the group is live
 exactly while the count is not 0, and the thread that takes it to 0
 is the one that makes the zombie.
 

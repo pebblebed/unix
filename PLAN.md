@@ -3556,10 +3556,16 @@ before the listing wrote it. A user program reaches it with a child
 that exits at once, by losing a race no test can force. Now the
 thread is made and listed in one section of proc_lock (its exit waits
 at the lock), init's likewise, and an unlisted leaver panics. The
-group's list of threads is not in the tree's model yet: "a thread is
-on its group's list from before it first runs until its own exit
-takes it off, once" is a clause owed with the tree's proof, the list
-modelled beside the count. Two things stand before it. The table's four sequential
+group's list of threads is in the tree's model since 2026-11-12
+(proc_tree_thread_join and _leave; thread records from a cache, made
+runnable and listed in one section, taken up by a CPU by a
+compare-and-swap), and "a thread is on its group's list from before
+it can first run until its own exit takes it off, once" is a clause
+of the invariant its simulator checks: a group's count is the length
+of its list plus the creators between their count and their listing.
+With proc.c's old order (OLD_ORDER=1) the simulator fails in a few
+runs: a thread runnable and on no list. The clause is proved when the
+tree is. Two things stand before that. The table's four sequential
 theorems are of the table's program by pc, and the tree's program
 has proc_table_remove inlined three times at other pcs: proved by pc
 again that is three more walks. What is wanted is a section's body
@@ -3574,7 +3580,10 @@ a word other CPUs write outside it, which recipe 13's frame does not
 allow as it stands: either the freed records are handed back to the
 caller and freed after the release, which is a change to proc.c's
 order worth making for the slab's sake too, or the frame is widened
-to a blind write of a word no section reads; the group's one reference to its space (taken for
+to a blind write of a word no section reads. Decided for the second
+(2026-11-12): thread creation under proc_lock is such a write too
+(the model's `trun`, the scheduler's words in the C), so the frame
+has to carry blind writes anyway, and proc.c keeps its order; the group's one reference to its space (taken for
 proc_new, dropped by the last thread out and by exec; clone reads
 p->space with no lock, as a thread of the group); the wait channel's
 no lost wakeup (wake_seq counted under the sleep-queue lock, on
