@@ -1120,7 +1120,7 @@ rewrites `CpuOK.frame` and `CpuOK.write` in vm/cow_lem.lean; then
 table's scale, vm/cow_step is the cost). And a step case that ends
 with only "declaration uses sorry" is a missing clause (HACKING,
 "Rules that follow").
-(g1, smaller model, by imitation; alone) The concrete program under
+(g1, smaller model, by imitation; alone; taken, 2026-11-12) The concrete program under
 x86-TSO. New vm/cow_ref_tso.lean in vm/space_tso.lean's shape, over
 vm/cow_ref.lean's `progC` and `rmap`: the sections by `rmap.φ` (the
 abstract ranges are vm/cow_tso.lean's `SecB`), the access table at
