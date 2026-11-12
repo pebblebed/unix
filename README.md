@@ -337,7 +337,8 @@ Map of the source tree:
                          bound, a wake finds its thread BLOCKED, a
                          turnstile lends only to the owner, a
                          releaser not yet done, or a thread in
-                         transit. The counts are owed
+                         transit
+      lend_walk2_count.lean the lending counted in that program
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet

@@ -19,8 +19,8 @@ has no plain store (`prog_storeFree`). Its invariant is
 lend_walk2_inv.lean, proved in lend_walk2_step.lean and
 lend_walk2_cover.lean, where the theorems are.
 concurrency/lend_walk2_sim.py runs the program on random schedules.
-Owed: the counts ported (lend_walk_count.lean), and the cover with
-no chain lock held.
+The counts are lend_walk2_count.lean's. Owed: the cover with no
+chain lock held.
 
 What differs from lend_walk.lean, each forced, the last three found
 or confirmed by the simulator:

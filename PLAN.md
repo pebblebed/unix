@@ -1281,10 +1281,14 @@ every reachable state), and from them, under SC and x86-TSO:
 `wake_finds_blocked`, `hop_lends`, `second_inherit_accepts`,
 `own_lent`, and `lends_to_cand` (a turnstile lends to the owner, to
 a releaser that has not yet given its loan back, or to a thread in
-transit). Owed: the counts ported; then the cover with no chain
-lock held (sleepers on a lock and no section open on it: its
-turnstile lends, at a level at least every sleeper's), after which
-the first family (lend_walk*.lean) is deleted.
+transit). The counts are ported too (lend_walk2_count.lean:
+`walk_counts`, `lends_counted`, `epri_covers`, `hop_covers`, with
+the count sites of lend_return and of the release's lend_inherit).
+Owed: the cover with no chain lock held (sleepers on a lock and no
+section open on it: its turnstile lends, at a level at least every
+sleeper's; the simulator checks it), and that the scan inlined in
+the block path returns lend.lean's `best`; then the first family
+(lend_walk*.lean) is deleted.
 The invariant is stated (2026-11-12, row B2, the second checkpoint):
 concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its

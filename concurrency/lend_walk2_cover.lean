@@ -40,8 +40,8 @@ Of every reachable state, on n ≤ NTHREADS CPUs:
 and `lock_order`, `hop_bound`, `wake_finds_blocked`, `lends_to_cand`
 under x86-TSO.
 
-Owed: the counts in this program (lend_walk_count.lean, ported), and
-the cover with no chain lock held: while a lock has sleepers and no
+The counts in this program are lend_walk2_count.lean's. Owed: the
+cover with no chain lock held: while a lock has sleepers and no
 chain lock section is open on it, its turnstile lends, at a level at
 least every sleeper's (lend_walk2_sim.py checks it at quiescence).
 -/

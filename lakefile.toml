@@ -168,6 +168,7 @@ roots = [
   "concurrency.lend_walk2_inv",
   "concurrency.lend_walk2_step",
   "concurrency.lend_walk2_cover",
+  "concurrency.lend_walk2_count",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",
