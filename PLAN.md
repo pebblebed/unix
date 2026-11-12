@@ -1182,7 +1182,7 @@ section, a lock body included), `cow_mutex_c_tso` and
 space_tso.lean does for the lock's words: no plain store but to
 `pte`/`prm`. vm/cow_ref.lean's docstring still calls this owed (not
 the grain's file; a one-line fix for whoever next edits it).
-(g2, smaller model, by imitation; alone, beside g1) The unmap's
+(g2, smaller model, by imitation; alone, beside g1; taken, 2026-11-12) The unmap's
 cleanness. vm/cow_tlb.lean has `fault_clean` at pc 150; the same at
 pc 184 (after the unmap's cross-call) wants the entry empty there,
 which no clause says: `unX` stops at 181. Widen `eE` (cow_inv) and
