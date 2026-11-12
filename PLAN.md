@@ -1537,7 +1537,7 @@ out->from; `sig_take_sender` then only records out->sig). Statement:
 at each clear, `fr` is the slot's content, under the lock
 (`writes_locked` extended to the slot's pcs). Imitate `lpd_o`. Check:
 simulator, build, differential test.
-G2 (smaller model, after G1): the sends emitted. (taken, 2026-11-12) Same files and
+G2 (smaller model, after G1): the sends emitted. (done, 6b7818e: post_group_slot and post_thread_slot proved; the simulator also checks that a take hands out the sender the raising send wrote; diff test PASS) Same files and
 proc/proc.c (P2's file: replace only post_signal's four lines that
 note the sender and set the bit, kill_thread's four, and
 notify_parent's three; say so to the coordinating session first).
