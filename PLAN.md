@@ -1493,9 +1493,11 @@ the page walk's hardware lines in arch/x86_64/INVARIANTS.md, (a) is
 confirmed and (b) is the owner's belief, with the remark that INVLPG
 and a write of CR3 are write fences, so the difference is hard for
 software to observe; (c), the accessed and dirty bits, is confirmed;
-and with CR0.WP set ring 0 obeys read-only, confirmed. Still the
-owner's: the timer's delivery and Fq; the slab's per-frame state
-(K1); the NT
+and with CR0.WP set ring 0 obeys read-only, confirmed; the local
+APIC timer's delivery is timely up to a model-dependent limit, and
+a store buffer is drained eventually (TIMER_SLOP and Fq there, both
+symbolic and without a number). Still the
+owner's: the slab's per-frame state (K1); the NT
 flag (P1); copy-on-write's three choices; the files and vm layering;
 the lock order checked at run time; the microkernel write-up.
 P1's session, signal delivery's first landing being in (76231de,
@@ -5405,10 +5407,11 @@ lagging state, within 2 * Fq * m events (`lag_fair_exit`,
 under SC ends at its pusher's link store (pc 62), ends on the machine
 when that store leaves the pusher's buffer: in the lagging state the
 pusher stands at that store, awaited, until then, and its flush is
-its event; that is the 2, and no constant of 7e's changes. OWED and
-a question for the owner: Fq in the hardware's terms, that a store
-buffer drains within a bound, which is a line of
-arch/x86_64/INVARIANTS.md's kind and not yet one. Also: lending
+its event; that is the 2, and no constant of 7e's changes. Fq in the
+hardware's terms, that a store buffer drains within a bound, was a
+question for the owner and is answered (2026-11-12): the buffer is
+drained eventually. It is now a line of arch/x86_64/INVARIANTS.md,
+with Fq a symbolic constant that has no number. Also: lending
 once a lock needs it (designed, not decided: "Lending", among the
 decisions); the adaptive lock's progress: its invariant
 is in (2026-11-11, concurrency/adaptive_live.lean, `wake_coming`:

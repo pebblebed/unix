@@ -299,7 +299,9 @@ consecutive events every CPU executes an instruction and every buffer
 flushes, a CPU has returned from schedule, in the lagging state,
 within 2 * Fq * SCHED_MAX n events of its drain's exchange
 (`schedule_fair_tso`). Relies: Fq, that a store buffer drains within
-a bound, is not yet a line of arch/x86_64/INVARIANTS.md.
+a bound (arch/x86_64/INVARIANTS.md, the constants and "Memory
+model": the owner's word, 2026-11-12, is that it drains eventually;
+the bound is a symbolic constant with no number).
 What the thread lifetime theorem takes of a wake
 (threads/INVARIANTS.md, Relies) is stated in its shape
 (sleepq_wakers.lean, of the same invariant): the thread in hand at

@@ -28,7 +28,15 @@ chosen it is recorded here, with how it was obtained.
                  (scheduler/sched.h; scheduler/INVARIANTS.md,
                  "Timeslice"); the proofs take it as a parameter
                  (scheduler/loop_irq2.lean, `tick TS`)
-  TIMER_SLOP     unbound (no one-shot source yet)
+  TIMER_SLOP     unbound (no one-shot source yet). The local APIC
+                 timer's interrupt is delivered timely once raised
+                 and unmasked, up to a limit that depends on the
+                 processor model (the owner, 2026-11-12): the limit
+                 is this constant's to carry, and has no number
+  Fq             unbound: within Fq consecutive events of the
+                 machine every CPU executes an instruction and
+                 every store buffer flushes ("Memory model"
+                 below; scheduler/INVARIANTS.md, schedule_fair_tso)
   COUNTER_SKEW   unbound
   COPY_STEPS     8 (hal/uaccess.lean): a raw copy of n bytes ends
                  within n + COPY_STEPS instructions and iterations,
@@ -51,7 +59,12 @@ chosen it is recorded here, with how it was obtained.
 
 Memory model. x86 is total store order: stores may be delayed in a
 per-CPU buffer past later loads of other locations; locked
-instructions and MFENCE drain it. model/TSO.lean is this model,
+instructions and MFENCE drain it, and a store left in it is drained
+eventually (the owner, 2026-11-12). The bounded theorems under this
+model take more than that: a bound Fq on the wait, a symbolic
+constant above, which no manual states as a number; with "eventually"
+alone they give that the awaited step comes, not when.
+model/TSO.lean is this model,
 operationally, with a buffer an agent; model/TSOIrq.lean is the same
 with one buffer a CPU, shared by its thread level and its stub, and
 drains nothing when an interrupt is delivered or returned from. No
