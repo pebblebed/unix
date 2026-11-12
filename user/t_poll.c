@@ -164,16 +164,19 @@ static void select_tests(void)
     printf("t: ppoll signal %d %d %d %d\n", n, e == EINTR, ran, back);
     waitpid(c, NULL, 0);
 
-    long rr = syscall(SYS_ppoll, &pf, 1, 0, &none, 4);  /* a set of the wrong size */
+    /* raw calls: every argument a long, as syscall() reads them (an
+     * int in the sixth place, which is passed on the stack, leaves
+     * the upper half of its word whatever was there) */
+    long rr = syscall(SYS_ppoll, &pf, 1L, 0L, &none, 4L);  /* a set of the wrong size */
     e = rr < 0 ? errno : 0;
     printf("t: ppoll set size %ld %d\n", rr, e == EINVAL);
     long pack[2] = { (long)&none, 4 };
     ts = (struct timespec){ 0, 0 };
-    rr = syscall(SYS_pselect6, 0, 0, 0, 0, &ts, pack);
+    rr = syscall(SYS_pselect6, 0L, 0L, 0L, 0L, &ts, pack);
     e = rr < 0 ? errno : 0;
     printf("t: pselect set size %ld %d\n", rr, e == EINVAL);
     ts = (struct timespec){ 0, 2000000000 };
-    rr = syscall(SYS_pselect6, 0, 0, 0, 0, &ts, 0);     /* a timespec no clock has */
+    rr = syscall(SYS_pselect6, 0L, 0L, 0L, 0L, &ts, 0L);  /* a timespec no clock has */
     e = rr < 0 ? errno : 0;
     printf("t: pselect bad time %ld %d\n", rr, e == EINVAL);
     sigprocmask(SIG_UNBLOCK, &block, NULL);

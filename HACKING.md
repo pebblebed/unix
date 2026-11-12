@@ -1591,6 +1591,15 @@ Build and boot
   signal is delivered as rt_sigprocmask returns), or sigsuspend.
   Reading right after the call that caused it raced on the reference
   kernel about once in ten runs (user/t_job.c, taken_chld).
+- A differential program that makes a raw call passes every
+  argument of syscall() as a long (`0L`, not `0`): the sixth goes on
+  the stack, where an int fills half a word and the other half is
+  whatever the last call left, here the upper half of a stack
+  address. user/t_poll.c's pselect6 with "no sixth argument" passed
+  a pointer into nowhere, EFAULT on both kernels unless the reference
+  kernel's randomized layout happened to map it (2026-11-12: seen as
+  an intermittent difference and taken for a kernel's order of
+  checks; a probe with the argument spelled out agreed on both).
 - A differential program computes every fact of a line before the
   printf: C does not fix the order a call's arguments are evaluated
   in, so `printf("%d %d", setsid(), errno == EPERM)` compares
