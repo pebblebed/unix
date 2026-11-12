@@ -13,7 +13,9 @@
 # program) is tty_input, tty_read, tty_poll and tty_ioctl in one
 # program; the four are emitted as tty_io.c by tty_io_gen.lean.
 # tty.c, the output and the primitives the emitted entries call, is
-# trusted C built by the root Makefile's pattern rule. ldisc_sim.lean is the simulator, run by hand.
+# trusted C built by the root Makefile's pattern rule. tty_rw_sim.lean
+# is the four entries' simulator (no lost wakeup, the events counted),
+# run by hand. ldisc_sim.lean is the simulator, run by hand.
 ROOT := ../..
 include $(ROOT)/mk/flags.mk
 

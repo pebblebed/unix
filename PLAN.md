@@ -6194,12 +6194,16 @@ Owed, in order: (1) `no_lost_wakeup` of tty_rw.lean's program, so
 that "tty.c is the program proved" stops being an assumption of it:
 ldisc_wait.lean's argument over this invariant (its `Cov`, `ExitOK`
 and `RunW` beside `InvR`'s run clause, or as a second invariant
-proved with it; the reader's window is pcs 358 to 365, the wakers'
-239 to 242 for a byte that reported one and 489 to 514 for new
+proved with it; the reader's window is pcs 359 to 365, the wakers'
+239 to 242 for a byte that reported one and 489, 512 to 514 for new
 settings; `Spec.input_keeps`, `take_keeps`, `flush_keeps`,
-`take_unready` of ldisc_ready.lean are what a region's exit needs),
-with a simulator first that counts sleeps and fails on none
-(ldisc_wait_sim.lean is the model; its `progW` becomes `progR`), and
+`take_unready` of ldisc_ready.lean are what a region's exit needs,
+and the mode's region is the one that may make a read possible with
+no report, covered by its unconditional wake). The statement ran
+first: devices/tty/tty_rw_sim.lean, by hand, 200000 steps on three
+and on four CPUs with stalls, sleeps and both kinds of wake counted
+(the run fails on none), 95 and 142 checks of a read that could be
+answered, no violation. And
 that the wake after new settings is made (`wake_called`'s like at pc
 514); then tty_write and `out`, then console/printk.c; then this
 program with the lock's real bodies and under x86-TSO, as
