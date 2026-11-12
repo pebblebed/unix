@@ -177,7 +177,7 @@ root = "syscall.ucopy_gen"
 [[lean_lib]]
 name = "files"
 srcDir = "."
-roots = ["files.rw", "files.rw_gen", "files.mem", "files.mem_tso", "files.mem_gen", "files.fd", "files.fd_step", "files.fd_w1", "files.fd_w2", "files.fd_w3", "files.fd_inv", "files.fd_tso", "files.fd_gen", "files.fscontext", "files.fscontext_step", "files.fscontext_w1", "files.fscontext_w2", "files.fscontext_inv", "files.fscontext_tso", "files.fscontext_gen", "files.vnode", "files.vnode_step", "files.vnode_w1", "files.vnode_w2", "files.vnode_w3", "files.vnode_w4", "files.vnode_w5", "files.vnode_inv", "files.vnode_gen", "files.vnode_gauge", "files.fscontext_gauge", "files.vcount_model", "files.vcount", "files.vcount_step", "files.vcount_inv", "files.vcount_c"]
+roots = ["files.rw", "files.pipe", "files.rw_gen", "files.mem", "files.mem_tso", "files.mem_gen", "files.fd", "files.fd_step", "files.fd_w1", "files.fd_w2", "files.fd_w3", "files.fd_inv", "files.fd_tso", "files.fd_gen", "files.fscontext", "files.fscontext_step", "files.fscontext_w1", "files.fscontext_w2", "files.fscontext_inv", "files.fscontext_tso", "files.fscontext_gen", "files.vnode", "files.vnode_step", "files.vnode_w1", "files.vnode_w2", "files.vnode_w3", "files.vnode_w4", "files.vnode_w5", "files.vnode_inv", "files.vnode_gen", "files.vnode_gauge", "files.fscontext_gauge", "files.vcount_model", "files.vcount", "files.vcount_step", "files.vcount_inv", "files.vcount_c"]
 
 [[lean_exe]]
 name = "rw_gen"

@@ -81,6 +81,8 @@ def ev(c, e):
     if h == '.mul': return ev(c, e[1]) * ev(c, e[2])
     if h == '.cpu': return c['id']
     if h == '.sym': return e[2]
+    if h == '.mod': return ev(c, e[1]) % ev(c, e[2])
+    if h == '.sub': return max(ev(c, e[1]) - ev(c, e[2]), 0)
     raise ValueError(e)
 
 
@@ -91,10 +93,13 @@ def evc(c, k):
     if h == '.ne': return ev(c, k[1]) != ev(c, k[2])
     if h == '.lt': return ev(c, k[1]) < ev(c, k[2])
     if h == '.and': return evc(c, k[1]) and evc(c, k[2])
+    if h == '.or': return evc(c, k[1]) or evc(c, k[2])
     raise ValueError(k)
 
 
 def ref(c, r):
+    if r[0] == 'Ref.scalar':
+        return (r[1], 0)
     assert r[0] == 'Ref.at', r
     return (r[1], ev(c, r[2]))
 

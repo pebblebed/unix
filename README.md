@@ -799,6 +799,12 @@ Map of the source tree:
                          calls
       pipe.c             pipes: a ring in a frame, two wait channels
                          on the sleep queue; the first blocking file
+      pipe.lean          the pipe as a program, a checkpoint: its
+                         operations and their flat form, nothing
+                         proved or emitted yet (pipe.c is trusted);
+                         pipe_sim.py runs it and checks what is to be
+                         proved: the bytes in order, no lost wakeup,
+                         no pipe touched after its free
    network/
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer

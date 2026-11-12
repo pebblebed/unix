@@ -500,7 +500,24 @@ emitted and proved (no arithmetic on a hostile image's fields wraps
 or maps outside the user range; segments that share a page with
 different permissions, board row P4); M2b's session has the pipe,
 files/pipe.c, emitted and proved (bytes conserved and in order, no
-lost wakeup of a blocked reader or writer, end of file and EPIPE);
+lost wakeup of a blocked reader or writer, end of file and EPIPE;
+a checkpoint is in, 2026-11-12: files/pipe.lean, the program and its
+flat form, 366 instructions over the lock's specification, and
+files/pipe_sim.py, which checks on executions the ring's content and
+order through ghost counts of the bytes written and read, a write of
+at most PIPE_BUF going in whole, no word of a pipe touched after its
+free, and a sleeper whose condition is true having a wake on its
+way. Found reading the C: its close freed the pipe under another
+closer's wake, a use after free between two CPUs each closing one
+end; mended in pipe.c by a pin, and the simulator without the pin
+finds it. Owed, all of it: the invariant and its step theorem, the
+theorems, the emission with pipe_alloc.c and pipe_prims.h trusted,
+the x86-TSO form, a bound on the section, cases for the reference
+kernel. The program waits for room for a whole write of at most
+PIPE_BUF where the C puts in what fits; but the file layer hands a
+pipe chunks of at most SYS_WRITE_MAX, 256, so a longer write is
+atomic per chunk only until files/rw.lean passes a pipe the whole of
+it: the owner's to decide, asked);
 S4's session has the audit of `this_ccb()->current` read in thread
 context, which is two loads a migration can come between, with a
 masked accessor in threads/thread_prims.h, and the handler's initial
