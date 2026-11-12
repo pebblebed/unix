@@ -2287,7 +2287,7 @@ its loop's top. The ranking's constant is CALL(n) = 19 + 14(n-1) +
 for 2, 3 and 4 CPUs (the longest seen in `python3 -B
 concurrency/xcall2_bound_sim.py 25`: 81, 125, 110; `directed2`'s 84).
 The rest is too large for one session; owed, in order, a session each:
-C2.4b, the lists as a function of the state (taken, 2026-11-12). Files:
+C2.4b, the lists as a function of the state (done, 2026-11-12). Files:
 concurrency/xcall2_lists.lean (new). Statement: xcall.lean's
 `ListsOK` over xcall2's program on n + n agents with the lists
 computed, `Lstep s a L` (a push's exchange conses the request onto the
@@ -2300,6 +2300,27 @@ per other initiator. Imitate scheduler/whole2_w.lean (`Lists.push`,
 `take`, `drop`, `Lstep`, `JW.xchgPushStep` to `advanceStep`) over
 xcall.lean's `Succ`, reading xcall.lean's `Inv.push`, `take`, `run`.
 The check: `lake build`, no sorry.
+DONE (2026-11-12, in f9bd559). `lake build concurrency.xcall2_lists`
+is clean, and `#print axioms` of each theorem is propext,
+Classical.choice and Quot.sound. A state is read as xcall.lean's
+through C2.2's refinement (`oldS`). The theorems: `lists_exist`,
+`lists_unique` (the lists are a function of the state) and
+`lists_init`; `lists_step`, for any agent count up to 4096, and
+`lists_step_irq` on n + n agents; `not_own`; `on_thr`, under the
+discipline every request on a mailbox is `c + 2` for a thread level c
+other than the mailbox's; and `len_le`, each list holds at most n - 1.
+Proved on xcall.lean's program, then carried over: each instruction
+except the two primitives is `matchOK` (by decide), and the primitives
+stutter. The chains are unique, so only `Lstep`'s chains are shown to
+be chains of the next state (one frame lemma and five chain lemmas);
+`Inv.step` supplies the rest. Changed from the brief: the head leaves
+the chain at the handler's run (pcs 44 and 65), not at the advance,
+since `droot` is `nxt` from the run on. `not_own` needed a small
+invariant of its own (`OwnOK`: at the count, pc 18, `t` is not the
+agent's own CPU). Tried on executions first, by a scratch script over
+xcall2_sim.py (n = 2, 3, 4, plain and disciplined): `Lstep` matched
+every step, and no own request and no list longer than n - 1 was
+seen.
 C2.4c, a target's part. Files: concurrency/xcall2_bound_t.lean (new).
 Statement: for issuer i and a target t still owed, the simulator's
 `W(t)` as a function of the state, the clocks and C2.4b's lists; no
