@@ -711,6 +711,27 @@ discharges the hypothesis `hd` of hal/entry.lean's `fault_lands`
 and the name table stay trusted C behind prims. The check: `make`
 with the new "trap.c matches trap.lean" line, boot and differential
 tests. The smaller model can do it.
+DONE 2026-11-12, 10cc8b8: hal/trap.lean (a Lang program of 27
+instructions, a per-pc invariant) prints trap.c by trap_gen.lean; the
+three calls handed the frame writable (fn(f), user_fault(f),
+uaccess_fixup(f)) record themselves in a ghost `w`, and panic is a
+call whose body never exits. Proved: `writer_calls` (each writer only
+on its own path, uaccess_fixup only with no handler, from ring 0, at
+VECTOR_PF), `dispatch_post` (exactly one writer a round, or none for
+an external vector), `kernel_fault` (with no handler, an exception
+from ring 0 returns only as a page fault uaccess_fixup landed, that
+call its one writer) and `panic_held`/`panic_stays` (every other one
+is held at the panic). With uaccess_fixup.lean's one frame write
+(`f->rip = land`, the table's landing by `walk_is_fixup`) that is
+fault_lands' `hd`, joined in prose (arch/x86_64/INVARIANTS.md,
+"hal/trap.c"), not by a Lean theorem over entry.lean's `Env`. Read:
+the texts `f->cs & 3`, `f->vector` and `intr_handlers[vec]`, that no
+other call is handed the frame to write, that panic does not return.
+hal/trap_glue.c (hal/trap_prims.h) is the trusted remainder: the
+names, trap_frame_print, the table and intr_register, with its line.
+The docstrings of hal/entry.lean, uaccess.lean and uaccess_fixup.lean
+and README.md still call trap.c trusted; outside this grain's files,
+left for whoever next edits them. Gate and differential test PASS.
 (3) The join of the dispatcher's sites through the wrapper: today
 syscall/ucopy_sites.lean's `SafeIn`/`SafeOut` speak of one raw copy
 at a body's call of uaccess_copy_in/out. State there, for a copy
