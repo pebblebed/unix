@@ -4494,7 +4494,21 @@ new settings no such statement holds, and the attempt found a bug:
 VMIN set to 0, the read now answers 0; tty.c woke readers after
 TCSETS only when the queue was not empty, so that reader slept until
 the next byte. The reference kernel wakes on every change of
-settings and so does tty.c now. Then the protocol,
+settings and so does tty.c now. DECISION FOR THE OWNER, not
+blocking: on the reference kernel that woken reader sleeps again,
+because n_tty_read takes VMIN and VTIME once, when the call begins;
+here a waiting read is answered by the settings in force each time
+it looks (devices/INVARIANTS.md, "Settings take effect at once",
+which is `Spec.take`'s reading and predates this row), so after the
+mend it returns 0 where Linux goes on waiting for a byte, and before
+the mend it agreed with Linux in that one case by not being woken,
+against its own guarantee. Options: keep (recommended: one rule,
+already the stated guarantee, and the wake is right under either);
+or a read keeps the VMIN and VTIME of its call, which is two more
+arguments to tty_ldisc_take, `Spec.take` over them, and
+`Spec.ready` with them, the proofs' shape unchanged. No differential
+test reaches it: it takes a second thread changing the settings
+under a blocked read. Then the protocol,
 devices/tty/ldisc_wait.lean: ldisc_lock.lean's program with what
 tty.c does after the call (the read's result and the sequence word
 read under the lock, the release, then the wait on the word or its

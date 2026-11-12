@@ -25,9 +25,14 @@ New settings are the fourth operation, and there no such statement
 holds: `mode_wakes`, a terminal with nothing queued in which a read
 that was waiting is ready after TCSETS (VMIN and VTIME set to 0: the
 read now answers 0). So the terminal wakes its readers on every
-change of settings, queue empty or not, as the reference kernel does
-(tty.c's ioctl; it tested the queue's length until 2026-11-12, and a
-reader asleep across such a change slept until the next byte).
+change of settings, queue empty or not (tty.c's ioctl; it tested the
+queue's length until 2026-11-12, and a reader asleep across such a
+change slept until the next byte, against "Settings take effect at
+once", devices/INVARIANTS.md). The reference kernel wakes on every
+change too, but its reader took VMIN and VTIME when its call began
+and, woken, sleeps again; here a read is answered by the settings in
+force when it looks, which is `Spec.take`'s reading and the owner's
+to keep or change (PLAN.md, the proof backlog).
 
 What is not here: VTIME running out, which makes a read ready with
 no operation of the discipline's at all; that wake is the wait's own
