@@ -4305,6 +4305,30 @@ the image's end and a module that does not start there are skipped
 with the image: neither allocated nor freed, a loss of memory and
 not of safety; the emitted release says what the C did, and whether
 to free those pages is a change for whoever owns the boot path.
+The slab's redesign (the coordinating session's ruling of
+2026-11-12 above, the owner's to overrule) has its program and its
+simulator (memory_management/slab_alloc/slab2.lean, slab2_sim.py; not
+emitted, slab.lean's program is the kernel's until the proofs are
+in). Four words per frame in a side table of the slab's own, 32
+bytes for every frame of memory, under one percent: a frame's free
+objects, its count of objects out, and its links on its class's
+list of frames with a free object. kfree walks the frame's free list
+(at most the frame's objects) and takes the bad path, writing
+nothing, for a second free, an interior pointer and a frame that is
+not the slab's; a frame whose last object comes back goes to the
+frame allocator unless it is the only frame on its class's list.
+The simulator holds the invariant on executions with every such
+free tried, under one discipline: no CPU enters kfree's section with
+an object in another CPU's hand, which no allocator can see. Four
+mutants fail it (the walk dropped, the alignment test dropped, the
+count not lowered, a head not moved on unlink). Next: the lists as
+chains in frames and the class lists as doubly linked (slab2_list),
+the invariant with the walk as a run, the step theorem under the
+discipline (a `DReach`, as threads/thread_life_step.lean's), the
+theorems (the old names that survive, and `bad_free_stops`,
+`frame_returned_empty`), then the emission switched, the side
+table's allocation at boot (one call in start_kernel) and the old
+family deleted.
 Trusted still: boot_map.c (the multiboot structures, the storage,
 the order of the calls, the zeroing) and boot_alloc_prims.h. Not
 proved: wrap (the map's sums are taken below 2^64), and that

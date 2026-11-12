@@ -56,10 +56,10 @@ boot_alloc.o: boot_alloc.c boot_alloc.h boot_alloc_prims.h page_alloc/frame.h
 boot_map.o: boot_map.c boot_alloc.h boot_alloc_prims.h page_alloc/frame.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(KGEN): slab_alloc/slab.lean slab_alloc/slab_list.lean slab_alloc/slab_inv.lean \
+$(KGEN): slab_alloc/slab.lean slab_alloc/slab2.lean slab_alloc/slab_list.lean slab_alloc/slab_inv.lean \
          slab_alloc/slab_step.lean slab_alloc/slab_thm.lean slab_alloc/slab_tso.lean \
          slab_alloc/slab_gen.lean $(ROOT)/model/DRF.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build slab_gen memory_management.slab_alloc.slab_tso
+	cd $(ROOT) && $(LAKE) build slab_gen memory_management.slab_alloc.slab_tso memory_management.slab_alloc.slab2
 
 slab_alloc/slab.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
