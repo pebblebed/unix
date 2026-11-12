@@ -1502,6 +1502,49 @@ forced saves at (7)'s sites. It edits the loop's program, so it
 takes its turn with whoever holds scheduler/whole2.lean. Check:
 the gate, and a differential case that reads the registers back
 across a signal and a fork.
+The design constraint, settled first (2026-11-12): the hook moves
+no proved pc. scheduler/loop.lean and scheduler/whole2.lean are not
+edited, and none of the families over their pcs (whole2*, loop_irq2,
+loop_ipi2, loop_tso2, root_live2, root_fair2, threads/life2*,
+hal/fpu_loop*) is ported. The program with the save before the switch
+is a third program, hal/fpu_defer.lean's: whole2.lean's test with
+the work at the head of the loop's body, as hal/fpu_loop.lean has it,
+and `sync cur` put before the loop's one switch by a function of the
+statement (`withHook`). It simulates whole2.lean's program
+(`rel_reach`, model/Sim.lean): the hook's six instructions are no
+step of the loop, at the switch's pc (`phi` sends 239 to 245 to
+whole2's 182), since they write one floating-point word and three
+locals the loop does not have. So the loop's theorems hold of the
+program that has the hook, by the same argument that put the work at
+the loop's head, and the emitted scheduler/loop.c is loop.lean's
+statement with the hook's call printed as part of the switch
+(scheduler/loop_gen.lean's `switchC`, the text from
+hal/fpu_defer.lean's `hookCall`): what the existing switch step
+calls, with the refinement saying so. Sound because the loop's
+proofs take nothing from the switch being one instruction of C: its
+facts at the switch (the count is 1, `cur` is the running thread,
+`next` is claimed) are facts of the state, which the hook's
+instructions leave as it is.
+What changed from the brief, and why: the third refinement is not a
+projection onto hal/fpu_lazy.lean's program, and cannot be: there a
+thread's area is its state throughout the kernel, here it is stale
+from ring 3 to the next forced save. What takes the area's place is
+the state function (the registers of the CPU whose owner word and the
+thread's mark name each other, else the area), and the invariant,
+proved of the composed program directly as hal/fpu_loop.lean's is,
+says that it is the ghost: hal/fpu_defer_inv.lean (`FInv`: `V`, a CPU
+that holds a thread has its state in its registers; `area`, a stale
+area is of a thread that is running on the CPU that holds it),
+hal/fpu_defer_step.lean (`finv`) and hal/fpu_defer_thm.lean
+(`user_registers_defer`, `no_other_in_ring3`, `state_is_val`,
+`read_is_state`, `switch_saved`, `off_cpu_saved`, `val_step_defer`).
+The model is the C's: fpu_area_init and fpu_area_copy both begin with
+the forced save, so the whole writes have it too (grain (7)'s
+simulator gave it to the reads only); a signal's delivery is a copy
+out and a reset in two rounds of the work, with `schedule` allowed
+between. hal/fpu_defer_sim.py now reads this program and checks every
+clause of the invariant; its mutants are `noswitch`, `nocopy`,
+`late`.
 The stand-in to say wherever these are cited: `enr` stands for the
 queues a waker pops, and the stub's wake of handoff threads
 (thread_wakers.lean's `M`) is outside it);

@@ -1,57 +1,45 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
-# The save deferred to the switch, on executions (PLAN.md, S4's grain
-# (7); HACKING.md, traps: check an invariant on executions before
-# proving it). No Lean states this program yet: grain (8) will. It is
-# fpu_loop.lean's progL, read from the file, with its work replaced
-# and a hook put before the loop's switch; the rest is the loop's own
-# text, its jumps moved by the inserted lengths. Changed from
-# fpu_loop.lean:
-#   - entry from ring 3 no longer saves: the registers stay live in
-#     the CPU across the system call (the work's old 34, 35 are gone);
-#   - `sync(x)`, the forced save: if this CPU's owner is x and x's
-#     mark names this CPU, FXSAVE64 into x's area. Same two words as
-#     the lazy restore (`owner`, `fcpu`), no third;
-#   - the switch runs sync(cur) before the switch, on the path that
-#     switches (dosw 1), so before sched_finish on this CPU publishes
-#     the outgoing thread to a run queue or as BLOCKED;
-#   - the kernel's uses of the thread's own area, as the C has them
-#     (hal/fpu.c's fpu_area_copy and fpu_area_init clear the caller's
-#     mark, then write): exec's reset and the handler's reset
-#     (fk 1), rt_sigreturn's image (fk 5), both whole writes with no
-#     save; the signal frame's copy (fk 3: sync, clear, read, then
-#     the handler's reset) and clone's copy into the start block
-#     (fk 4: sync, clear, read), each a read with its forced save
-#     first, before the clear. fk 2 is the return to ring 3 as the
-#     lazy restore has it, then ring 3, then the entry.
-# Checked after every step, of the deferred scheme:
-#   - the theorem (fpu_lazy.lean's, fpu_loop.lean's
-#     user_registers_loop): a CPU in ring 3 has its thread's state in
-#     its registers, and holds no other thread's: owner and mark name
-#     the thread and this CPU;
-#   - every kernel read of an area (the two copies, the return's load)
-#     reads the thread's state (fpu.lean's area_is_state, where read);
-#   - the state function: a thread's state is the registers of the
-#     CPU its owner and mark both name (`held`), else its area,
-#     outside its own CPU's windows (ring 3's write, a write of its
-#     area, the load between the owner and the registers);
-#   - live implies here: a held thread whose area is stale is the one
-#     the holding CPU runs, before that CPU's switch;
-#   - off_cpu_saved: a RUNNABLE or BLOCKED thread's area is its state;
-#   - fpu_loop_sim.py's Sched, frame and x86-TSO stable-set clauses.
-# `mut` runs a wrong program, one forced save dropped, and checks
-# only the theorem and the reads, which must fail:
-#   noswitch  the switch does not save (the hook gone)
-#   nosig     the signal frame's copy does not save first
-#   noclone   clone's copy does not save first
-#   late      the signal frame's save after the mark clear, which is
-#             where a sync inside fpu_image_copy would put it
+# The save deferred to the switch, on executions (PLAN.md, S4's grains
+# (7) and (8); HACKING.md, traps: check an invariant on executions
+# before proving it). The program is hal/fpu_defer.lean's progL, read
+# from the file: scheduler/whole2.lean's loop with the work at the
+# head of its body and the hook before its switch.
+#   - entry from ring 3 does not save: the registers stay live in the
+#     CPU across the system call;
+#   - `sync x`, the forced save (13..18, 25..30, 36..41 of `self`,
+#     239..244 of `cur`): if this CPU's owner is x and x's mark names
+#     this CPU, FXSAVE64 into x's area. The same two words as the lazy
+#     restore (`owner`, `fcpu`), no third;
+#   - the kernel's uses of the thread's own area, as hal/fpu.c has
+#     them: fpu_area_init and fpu_area_copy sync, clear the caller's
+#     mark, then write the area (20, 21; 32, 33) or read it (43, 44).
+# Checked after every step, clause for clause what hal/fpu_defer_inv.lean
+# proves (`CpuF`, `FInv`) and what hal/fpu_defer.lean reads of the loop
+# (`Sched`):
+#   - the theorem: a CPU in ring 3 has its thread's state in its
+#     registers and holds no other thread's: owner and mark name the
+#     thread and this CPU;
+#   - every kernel read of an area reads the thread's state (44, 55);
+#   - `area`: a thread's area is its state unless the CPU that runs it
+#     holds it, or is between a whole write and its ghost;
+#   - `V`: a CPU that holds a thread has the thread's state in its
+#     registers, outside the load's and ring 3's two windows;
+#   - off_cpu_saved: a thread that is not RUNNING has its state in
+#     its area;
+#   - hal/fpu_defer_tso.lean's stable set: no CPU writes an area or a
+#     mark that another may plainly load in its window.
+# `mut` runs a wrong program, one forced save dropped or misplaced,
+# and checks only the theorem and the reads, which must fail:
+#   noswitch  the switch does not save (243 gone)
+#   nocopy    the copy out does not save first (40 gone)
+#   late      the copy out's save after the mark's clear
 # Random interleavings of 1 to 4 CPUs, one now and then stalled. From
-# the repository root (about 100 s for the default 200 runs; a
-# mutation stops at its third failure, within two seconds):
+# the repository root (about two minutes for the default 200 runs; a
+# mutation stops at its third failure, within seconds):
 #   python3 arch/x86_64/hal/fpu_defer_sim.py [runs] [mut]
 import os, re, random, sys
 
-SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fpu_loop.lean')
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fpu_defer.lean')
 
 def tokenize(s):
     return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.][A-Za-z_.0-9«»]*|\d+', s)
@@ -86,163 +74,30 @@ def load_prog():
         prog.append((head,) + tuple(args))
     return prog
 
-OLD = load_prog()
-assert len(OLD) == 269
-OW0, OWEND, OSWITCH = 10, 37, 212     # the old work's body, the loop, the switch
-assert OLD[7] == ('.load', 'self', ('Ref.at', 'current', ('.cpu',)))
-assert OLD[OWEND][0] == '.choose' and OLD[OWEND][1] == 'op'
-assert OLD[OSWITCH] == ('.switch', ('.var', 'cur'), ('.var', 'next'))
-assert OLD[206] == ('.br', ('.eq', ('.var', 'dosw'), ('.lit', 1)), 268)
+PROG = load_prog()
+N = len(PROG)
+assert N == 302
+SWITCH, ENTRY = 245, 246
+assert PROG[SWITCH] == ('.switch', ('.var', 'cur'), ('.var', 'next'))
+assert [x for x in PROG if x[0] == '.ctxinit'][0][2] == ENTRY
+assert PROG[7] == ('.load', 'self', ('Ref.at', 'current', ('.cpu',)))
+for b_, x in ((13, 'self'), (25, 'self'), (36, 'self'), (239, 'cur')):
+    assert PROG[b_ + 4] == ('.store', ('Ref.at', 'area', ('.var', x)), ('.var', 'sr')), b_
+for b_ in (19, 31, 42):
+    assert PROG[b_] == ('.store', ('Ref.at', 'fcpu', ('.var', 'self')), ('.lit', 0)), b_
+assert PROG[43][0] == '.load' and PROG[43][1] == 'cp'
+assert PROG[61] == ('.store', ('Ref.at', 'val', ('.var', 'self')), ('.var', 'v'))
 
 MUT = sys.argv[2] if len(sys.argv) > 2 else ''
-if MUT not in ('', 'noswitch', 'nosig', 'noclone', 'late'):
+if MUT not in ('', 'noswitch', 'nocopy', 'late'):
     raise SystemExit('unknown mutation ' + MUT)
-
-# Expressions and references, in model/Lang.lean's terms.
-def V(x): return ('.var', x)
-def L(n): return ('.lit', n)
-CPU = ('.cpu',)
-def at(w, e): return ('Ref.at', w, e)
-def eq(a, b): return ('.eq', a, b)
-def AND(a, b): return ('.and', a, b)
-def CPU1(): return ('.add', CPU, L(1))
-
-def sync(x, tag, keep=True):
-    """fpu_sync(x): FXSAVE64 into x's area if this CPU holds x's
-    registers. `keep` False is the mutant: the save is dropped."""
-    end = '@sync_end_' + tag
-    body = [
-        ('.load', 'so', at('owner', CPU)),
-        ('.load', 'sf', at('fcpu', V(x))),
-        ('.br', AND(eq(V('so'), V(x)), eq(V('sf'), CPU1())), end),
-        ('.load', 'sr', at('reg', V('me'))),
-        ('#', 'save_' + tag),
-        ('.store', at('area', V(x)), V('sr')),
-        ('@', end[1:]),
-    ]
-    return body if keep else [('.label', 'mut')]
-
-def clear():
-    return [('.store', at('fcpu', V('self')), L(0))]   # fpu_mark_clear(self)
-
-def whole(tag):
-    """A whole write of the thread's own area: fpu_area_init's or
-    fpu_area_copy's, the mark cleared first."""
-    return [('#', 'clear_' + tag)] + clear() + [
-        ('.choose', 'v', L(4)),
-        ('#', 'write_' + tag),
-        ('.store', at('area', V('self')), V('v')),
-        ('.store', at('val', V('self')), V('v')),
-    ]
-
-def read(tag, word):
-    """A kernel read of the thread's own area into `word` (the frame
-    on the user stack, the start block)."""
-    return [
-        ('#', 'read_' + tag),
-        ('.load', 'cp', at('area', V('self'))),
-        ('.store', at(word, V('self')), V('cp')),
-    ]
-
-def nosig():
-    return MUT == 'nosig' or MUT == 'late'
-
-WORK = (
-    [('.choose', 'fk', L(6)),
-     ('.br', eq(V('fk'), L(1)), '@w2')] + whole('reset') + [('.jmp', '@wend'),
-     ('@', 'w2'),
-     ('.br', eq(V('fk'), L(2)), '@w3'),
-     ('.label', 'cli'),
-     ('.load', 'o', at('owner', CPU)),
-     ('.load', 'f', at('fcpu', V('self'))),
-     ('.br', AND(eq(V('o'), V('self')), eq(V('f'), CPU1())), '@load'),
-     ('#', 'skip'),
-     ('.label', "this CPU's registers are the thread's"),
-     ('.load', 'a', at('area', V('self'))),     # the ghost load of fpu_lazy.lean
-     ('.jmp', '@leave'),
-     ('@', 'load'),
-     ('#', 'load0'),
-     ('.store', at('owner', CPU), V('self')),
-     ('#', 'load1'),
-     ('.load', 'a', at('area', V('self'))),
-     ('#', 'load2'),
-     ('.store', at('reg', V('me')), V('a')),
-     ('.store', at('fcpu', V('self')), CPU1()),
-     ('@', 'leave'),
-     ('#', 'r3a'),
-     ('.label', 'leave'),
-     ('#', 'r3b'),
-     ('.choose', 'v', L(4)),
-     ('#', 'r3c'),
-     ('.store', at('reg', V('me')), V('v')),
-     ('#', 'r3w'),
-     ('.store', at('val', V('self')), V('v')),
-     ('#', 'r3d'),
-     ('.label', 'enter'),                          # and no save
-     ('.jmp', '@wend'),
-     ('@', 'w3'),
-     ('.br', eq(V('fk'), L(3)), '@w4')]
-    + (clear() + sync('self', 'sig') if MUT == 'late' else sync('self', 'sig', not nosig()) + clear())
-    + read('sig', 'frame') + whole('handler') + [('.jmp', '@wend'),
-     ('@', 'w4'),
-     ('.br', eq(V('fk'), L(4)), '@w5')]
-    + sync('self', 'clone', MUT != 'noclone') + clear() + read('clone', 'sblk') + [('.jmp', '@wend'),
-     ('@', 'w5'),
-     ('.br', eq(V('fk'), L(5)), '@wend')]
-    + whole('sigreturn') + [
-     ('@', 'wend')])
-
-HOOK = [('#', 'hook')] + sync('cur', 'switch', MUT != 'noswitch')
-
-def assemble():
-    """The new program: old 0..9, WORK, old 37..211, HOOK, old 212..
-    Returns the program and the pcs of the '#' marks."""
-    def items(seq, kind):
-        return [(kind, x) for x in seq]
-    seq = ([('old', i) for i in range(OW0)] + items(WORK, 'new')
-           + [('old', i) for i in range(OWEND, OSWITCH)] + items(HOOK, 'new')
-           + [('old', i) for i in range(OSWITCH, len(OLD))])
-    newpc, labels, marks, pc = {}, {}, {}, 0
-    for kind, x in seq:
-        if kind == 'old':
-            newpc[x] = pc; pc += 1
-        elif x[0] == '@':
-            labels[x[1]] = pc
-        elif x[0] == '#':
-            marks.setdefault(x[1], pc)
-        else:
-            pc += 1
-    newpc[OW0] = newpc[OW0 - 1] + 1          # the old work's head is the new one's
-    newpc[len(OLD)] = pc
-    newpc[OSWITCH] = labels.get('hook', marks['hook'])   # into the switch through the hook
-    marks['switch'] = pc - (len(OLD) - OSWITCH)
-    def tgt(x, old):
-        if isinstance(x, str):
-            return labels[x[1:]]
-        assert old, x
-        return newpc[x]
-    prog = []
-    for kind, x in seq:
-        if kind == 'new' and x[0] in ('@', '#'):
-            continue
-        old = kind == 'old'
-        if old:
-            x = OLD[x]
-        h = x[0]
-        if h == '.br': x = (h, x[1], tgt(x[2], old))
-        elif h == '.jmp': x = (h, tgt(x[1], old))
-        elif h == '.ctxinit': x = (h, x[1], tgt(x[2], old))
-        prog.append(x)
-    return prog, marks, newpc
-
-PROG, MARK, NEWPC = assemble()
-N = len(PROG)
-SWITCH = MARK['switch']
-ENTRY = SWITCH + 1
-HOOK0 = MARK['hook']
-assert PROG[SWITCH][0] == '.switch'
-assert [x for x in PROG if x[0] == '.ctxinit'][0][2] == ENTRY
-W0, WEND = 7, NEWPC[OWEND]                 # the work: W0 .. WEND - 1
+if MUT == 'noswitch':
+    PROG[243] = ('.label', 'mut')
+if MUT == 'nocopy':
+    PROG[40] = ('.label', 'mut')
+if MUT == 'late':
+    o = PROG[36:43]
+    PROG[36:43] = [o[6], o[0], o[1], ('.br', o[2][1], 43), o[3], o[4], ('.jmp', 43)]
 
 def ev(c, e):
     h = e[0]
@@ -316,82 +171,84 @@ def exec1(s, k, v):
     c['pc'] = nxt
 
 def L_(c, x): return c['l'].get(x, 0)
-def inwork(pc): return W0 <= pc < WEND
-OLD197 = NEWPC[197]
-def selfB(pc): return 3 <= pc < WEND or OLD197 <= pc
-def csB(pc):
-    o = {NEWPC[i] for i in (197, 198, 199, 200, 201, 204)}
-    return pc in o or NEWPC[206] <= pc <= SWITCH
+def inwork(pc): return 7 <= pc <= 64
+def inhook(pc): return 239 <= pc <= 245
+def selfB(pc): return 3 <= pc <= 63 or 224 <= pc
+def csB(pc): return 224 <= pc <= 228 or pc == 231 or 233 <= pc <= 245
 def run(c):
-    """The thread whose context this CPU runs (loop.lean's `run`)."""
+    """The thread whose context this CPU runs (fpu_defer.lean's `runC`)."""
     if c['pc'] in (ENTRY, ENTRY + 1) and L_(c, 'fresh') == 1:
         return L_(c, 't')
     return L_(c, 'self')
 
-RING3 = {MARK[x] for x in ('r3a', 'r3b', 'r3c', 'r3d')}
-R3W = MARK['r3w']                       # ring 3's write: reg is new, val not yet
-LOADW = {MARK['load1'], MARK['load2']}  # the owner set, the registers not yet
-# A whole write's window: from the mark's clear (the live registers
-# are let go) to the ghost's store (the new image is the state).
-VALW = {MARK['r3w']} | {pc for x in ('reset', 'handler', 'sigreturn')
-                        for pc in range(MARK['clear_' + x] + 1, MARK['write_' + x] + 2)}
-READS = {MARK['read_sig']: 'sig', MARK['read_clone']: 'clone', MARK['load1']: 'load'}
+RING3 = (58, 59, 60, 62, 63)
+BDIRTY = (21, 33)
+VDIRTY = (55, 56, 61)
 NTHREADS = 12
-RUNNABLE, BLOCKED = 2, 0
-
-def held(G, n, t):
-    """The CPU whose registers are t's: its owner is t and t's mark
-    names it. One at most, the mark being one word."""
-    f = G('fcpu', t)
-    if 1 <= f <= n and G('owner', f - 1) == t:
-        return f - 1
-    return None
+RUNNING = 1
 
 def check(s, n):
     g = s['g']; cpus = s['cpu']
     G = lambda w, i: gget(g, (w, i))
+    def need(ok, what, k):
+        if not ok:
+            raise Bad(f'{what}: cpu {k} at {cpus[k]["pc"]} thread {L_(cpus[k], "self")}')
     for k in range(n):
-        c = cpus[k]; pc = c['pc']
-        self_ = L_(c, 'self')
+        c = cpus[k]; pc = c['pc']; S = L_(c, 'self'); l = lambda x: L_(c, x)
         if pc in RING3:
-            if G('reg', k) != G('val', self_):
-                raise Bad(f'user_registers: cpu {k} at {pc} thread {self_}')
-            if G('owner', k) != self_ or G('fcpu', self_) != k + 1:
-                raise Bad(f'another\'s registers: cpu {k} at {pc} in ring 3 for {self_}, '
-                          f'owner {G("owner", k)}, mark {G("fcpu", self_)}')
-        if pc in READS and G('area', self_) != G('val', self_):
-            raise Bad(f'read of a stale area ({READS[pc]}): cpu {k} at {pc} thread {self_}')
+            need(G('reg', k) == G('val', S), 'user_registers', k)
+            need(G('owner', k) == S and G('fcpu', S) == k + 1, "another's registers", k)
+        if pc == 44: need(l('cp') == G('val', S), 'read of a stale area', k)
         if MUT:
             continue
+        # CpuF
+        if pc in (14, 15, 26, 27, 37, 38, 240, 241): need(l('so') == G('owner', k), 'soLoc', k)
+        if pc in (15, 27, 38, 241): need(l('sf') == G('fcpu', S), 'sfLoc', k)
+        if pc in (16, 17, 28, 29, 39, 40, 242, 243):
+            need(G('owner', k) == S and G('fcpu', S) == k + 1, 'sv', k)
+        if pc in (17, 29, 40, 243): need(l('sr') == G('reg', k), 'srLoc', k)
+        if pc in (18, 19, 30, 31, 41, 42, 43, 244, 245): need(G('area', S) == G('val', S), 'syn', k)
+        if pc in (20, 21, 32, 33): need(G('fcpu', S) == 0, 'clr', k)
+        if pc in (21, 33): need(G('area', S) == l('v'), 'a21', k)
+        if pc in (49, 50): need(l('o') == G('owner', k), 'oLoc', k)
+        if pc == 50: need(l('f') == G('fcpu', S), 'fLoc', k)
+        if 51 <= pc <= 53 or 58 <= pc <= 63:
+            need(G('owner', k) == S and G('fcpu', S) == k + 1, 'marked', k)
+        if pc == 61: need(G('reg', k) == l('v'), 'r61', k)
+        if 54 <= pc <= 57: need(G('area', S) == G('val', S), 'fresh', k)
+        if 55 <= pc <= 57: need(G('owner', k) == S, 'own', k)
+        if pc == 56: need(l('a') == G('val', S), 'a56', k)
+        if pc == 57: need(G('reg', k) == G('val', S), 'r57', k)
+        if pc == 247: need(l('fresh') == 1, 'f247', k)
+        # Sched
         if inwork(pc):
-            if L_(c, 'me') != k: raise Bad(f'me: cpu {k} at {pc}')
-            if G('current', k) != self_:
-                raise Bad(f'current: cpu {k} at {pc} has self {self_}, current {G("current", k)}')
-            for j in range(k):
-                if inwork(cpus[j]['pc']) and L_(cpus[j], 'self') == self_:
-                    raise Bad(f'unique: cpus {j} and {k} both run {self_}')
-        if HOOK0 <= pc <= SWITCH and L_(c, 'cur') != self_:
-            raise Bad(f'hook: cpu {k} at {pc} switches {L_(c, "cur")} out, runs {self_}')
-        if pc == MARK['skip'] and G('reg', k) != G('val', self_):
-            raise Bad(f'skip: cpu {k} thread {self_}')
+            need(l('me') == k, 'me', k)
+            need(G('current', k) == S, 'current', k)
+        if inhook(pc): need(l('cur') == S, 'hook', k)
+        if pc >= 4:
+            need(G('state', run(c)) == RUNNING, 'running', k)
+            for j in range(n):
+                if j != k and run(cpus[j]) == run(c):
+                    raise Bad(f'uniq: cpus {j} and {k} both run {run(c)}')
     if MUT:
         return
-    for t in range(1, NTHREADS + 1):
-        k = held(G, n, t)
-        mine = [j for j in range(n) if cpus[j]['pc'] >= 3 and run(cpus[j]) == t]
-        win = any(cpus[j]['pc'] in VALW | LOADW for j in mine)
-        state = G('reg', k) if k is not None else G('area', t)
-        if state != G('val', t) and not win:
-            raise Bad(f'state: thread {t} held by {k}, state {state}, val {G("val", t)}')
-        if k is not None and G('area', t) != G('val', t) and k not in mine and not win:
-            raise Bad(f'live not here: thread {t} live on cpu {k}, which runs '
-                      f'{L_(cpus[k], "self")} at {cpus[k]["pc"]}')
-        if G('state', t) in (RUNNABLE, BLOCKED) and t > 4 and G('area', t) != G('val', t):
+    for t in range(0, NTHREADS + 2):
+        # FInv.area
+        if G('area', t) != G('val', t):
+            if not any(cpus[k]['pc'] >= 4 and run(cpus[k]) == t and
+                       ((G('owner', k) == t and G('fcpu', t) == k + 1) or cpus[k]['pc'] in BDIRTY)
+                       for k in range(n)):
+                raise Bad(f'area: thread {t} stale and neither held by its CPU nor in a write')
+        # FInv.V
+        for k in range(n):
+            if G('owner', k) == t and G('fcpu', t) == k + 1 and G('reg', k) != G('val', t):
+                if not (cpus[k]['pc'] in VDIRTY and run(cpus[k]) == t):
+                    raise Bad(f'V: cpu {k} holds {t}, registers not its state')
+        if G('state', t) != RUNNING and G('area', t) != G('val', t):
             raise Bad(f'off_cpu_saved: thread {t} in state {G("state", t)}')
     for t, cx in s['ctx'].items():
         if cx['pc'] != ENTRY: raise Bad(f'ctx: thread {t} saved at {cx["pc"]}')
-    # fpu_loop_tso.lean's `stable`, as fpu_loop_sim.py has it, with
-    # the hook inside the window of the thread being switched out.
+    # fpu_defer_tso.lean's `Stab`
     for i in range(n):
         ci = cpus[i]
         if ci['pc'] >= N: continue
@@ -411,18 +268,18 @@ def check(s, n):
         if ins[0] == '.load':
             w, x = ref(ci, ins[2])
             if w in ('reg', 'owner') and x != i: raise Bad(f'load: {w}[{x}] by cpu {i}')
-            if w in ('area', 'fcpu') and not (selfB(ci['pc']) and x == L_(ci, 'self')):
+            if w in ('area', 'fcpu') and not (selfB(ci['pc']) and x == run(ci)):
                 raise Bad(f'load: {w}[{x}] by cpu {i} at {ci["pc"]}')
 
-COUNT = {'switch': 0, 'switchsave': 0, 'skip': 0, 'load': 0, 'moved': 0, 'live': 0,
-         'sig': 0, 'sigsave': 0, 'clone': 0, 'clonesave': 0, 'reset': 0, 'sigreturn': 0}
+COUNT = {'switch': 0, 'switchsave': 0, 'live': 0, 'skip': 0, 'load': 0, 'moved': 0,
+         'copyout': 0, 'copysave': 0, 'reset': 0, 'resetsave': 0, 'copyin': 0}
+VSTORE = (21, 33, 61)
 
 def one_run(seed, n, steps):
     rng = random.Random(seed)
     s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {}}
     lastcpu = {}
     stall = -1; stall_left = 0
-    VSTORE = {MARK['r3w']} | {MARK['write_' + x] + 1 for x in ('reset', 'handler', 'sigreturn')}
     for i in range(steps):
         if stall_left == 0 and rng.random() < 0.002:
             stall = rng.randrange(n); stall_left = rng.randrange(50, 400)
@@ -435,20 +292,19 @@ def one_run(seed, n, steps):
         val0 = {t: gget(s['g'], ('val', t)) for t in range(NTHREADS + 2)}
         self0 = L_(c, 'self')
         if pc == SWITCH: COUNT['switch'] += 1
-        if pc == HOOK0:
+        if pc == 239:
             t = L_(c, 'cur')
             if gget(s['g'], ('area', t)) != gget(s['g'], ('val', t)): COUNT['live'] += 1
         exec1(s, k, rng.randrange(1 << 16))
-        if pc == MARK.get('save_switch'): COUNT['switchsave'] += 1
-        if pc == MARK.get('save_sig'): COUNT['sigsave'] += 1
-        if pc == MARK.get('save_clone'): COUNT['clonesave'] += 1
-        if pc == MARK['skip']: COUNT['skip'] += 1
-        if pc == MARK['load1']: COUNT['load'] += 1
-        if pc == MARK['read_sig']: COUNT['sig'] += 1
-        if pc == MARK['read_clone']: COUNT['clone'] += 1
-        if pc == MARK['write_reset']: COUNT['reset'] += 1
-        if pc == MARK['write_sigreturn']: COUNT['sigreturn'] += 1
-        if pc == MARK['r3b']:
+        if pc == 243: COUNT['switchsave'] += 1
+        if pc == 40: COUNT['copysave'] += 1
+        if pc == 17: COUNT['resetsave'] += 1
+        if pc == 52: COUNT['skip'] += 1
+        if pc == 55: COUNT['load'] += 1
+        if pc == 43: COUNT['copyout'] += 1
+        if pc == 20: COUNT['reset'] += 1
+        if pc == 32: COUNT['copyin'] += 1
+        if pc == 59:
             if lastcpu.get(self0, k) != k: COUNT['moved'] += 1
             lastcpu[self0] = k
         for t in range(NTHREADS + 2):
