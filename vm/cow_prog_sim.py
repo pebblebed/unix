@@ -14,7 +14,8 @@ module is to prove:
                    takes and gives them: a frame allocated and not
                    yet mapped, shared and not yet boxed, taken from a
                    box, unmapped and not yet dropped, about to be
-                   freed)
+                   freed), which is also checked to be `hold_by_pc`,
+                   the definition by pc the invariant will use
   writable_single  an entry that maps f writable is f's only
                    reference: shared[f] = dropped[f]
   mapped_live      a mapped frame is live; a free frame's words are
@@ -112,6 +113,32 @@ class Fail(Exception):
     pass
 
 
+# The references a CPU holds in hand, by pc: the definition the Lean
+# invariant is to use (`H`). `n` holds one from a won allocation or a
+# box until it is mapped or handed to the drop; `f` from the share to
+# the box and from the box to the drop, from an unmap to the drop, and
+# at the drop's first instruction and its free; `g` carries a fault's
+# old frame from the section to the drop.
+NSET = set([12] + list(range(14, 31)) + [33, 34, 35] + list(range(86, 101)) + [103, 104, 105, 142] +
+           list(range(144, 153)))
+FSET = set([36, 40, 70, 71, 72, 73, 74, 78, 106, 110, 148, 149, 150, 151, 152, 153, 160, 164,
+            182, 183, 184, 186, 187, 188, 192])
+GSET = set(range(154, 160))
+
+
+def hold_by_pc(c):
+    pc = c['pc']
+    L = c['l']
+    out = []
+    if (pc in NSET or (pc in (11, 141) and L.get('al', 0) == 0)) and L.get('n', 0):
+        out.append(L['n'])
+    if pc in FSET and L.get('f', 0):
+        out.append(L['f'])
+    if pc in GSET and L.get('g', 0):
+        out.append(L['g'])
+    return sorted(out)
+
+
 def run(prog, seed, ncpu, steps, stats):
     R = random.Random(seed)
     g = {}
@@ -133,6 +160,9 @@ def run(prog, seed, ncpu, steps, stats):
                 boxes[b] = boxes.get(b, 0) + 1
         holds = {}
         for c in cpus:
+            if hold_by_pc(c) != sorted(c['hold']):
+                raise Fail("H: at pc %d the definition gives %r, the program holds %r" %
+                           (c['pc'], hold_by_pc(c), sorted(c['hold'])))
             for f in c['hold']:
                 holds[f] = holds.get(f, 0) + 1
         for f in frames | set(ents) | set(boxes) | set(holds):
