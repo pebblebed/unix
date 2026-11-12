@@ -1736,7 +1736,7 @@ but first at the cover's clause (a turnstile lending to the blocker
 itself, no candidate), from which the lock-order failure follows:
 the option `noinv` (lend_walk2_inv's checks off) shows that, same
 seed, "chain 1 wanted under [1]". The header says so.
-w2, by imitation, a smaller model's. The scan inlined in the block
+w2, by imitation, a smaller model's (taken, 2026-11-12). The scan inlined in the block
 path returns lend.lean's `best`. New file
 concurrency/lend_walk2_scan.lean importing lend_walk2_count: carry
 concurrency/lend_scan.lean's `scan_bounds` and `scan_covers` from
