@@ -1007,7 +1007,7 @@ changes none of its lines). Left stale, outside the grain's files:
 pipe.lean's docstring still says nothing is emitted (an edit there
 rebuilds every pipe module), and HACKING.md's "What builds what" does
 not list pipe.lean under files/Makefile.
-(g7, smaller model, by imitation; after g6; the ruling "of up to
+(g7, smaller model, by imitation; after g6; taken, 2026-11-12; the ruling "of up to
 PIPE_BUF through a staging buffer" below) files/rw.lean: the chunk a
 stream pipe is handed is PIPE_BUF, through a staging buffer of that
 size, where it is SYS_WRITE_MAX, 256, today; a differential test of
