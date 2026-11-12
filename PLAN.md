@@ -6705,7 +6705,7 @@ tests and blocks only if the word is unchanged
 sleep queue's proofs are the modules to build on; the model and its
 simulator come first. After it: the process groups' words (pgid,
 sid, ctty), which p6's prim then reads.
-(p9, smaller model, by imitation; alone; from p4) The group's fatal
+(p9, smaller model, by imitation; alone; from p4; taken, 2026-11-12) The group's fatal
 signal, emitted. signal.c's make_fatal writes `p->pending` under
 proc_lock, the first fatal signal kept (`if (p->pending == 0)
 p->pending = sig;`), and leaving() reads it outside the lock with an
