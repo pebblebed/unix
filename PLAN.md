@@ -2321,7 +2321,7 @@ agent's own CPU). Tried on executions first, by a scratch script over
 xcall2_sim.py (n = 2, 3, 4, plain and disciplined): `Lstep` matched
 every step, and no own request and no list longer than n - 1 was
 seen.
-C2.4c, a target's part. Files: concurrency/xcall2_bound_t.lean (new).
+C2.4c, a target's part (taken, 2026-11-12). Files: concurrency/xcall2_bound_t.lean (new).
 Statement: for issuer i and a target t still owed, the simulator's
 `W(t)` as a function of the state, the clocks and C2.4b's lists; no
 step `arrive IPI` allows raises it, a step of the agent the simulator's
