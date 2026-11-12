@@ -1760,7 +1760,7 @@ not a case per pc; and lend_walk2_cover's `tSelf` gives t = self only
 to pc 43, so a small invariant `TS` carries it over 44 to 56, again
 by a check of the text (`prog_tsOK`). The statements are not
 weakened.
-w3, a smaller model's with care. The level clause on executions,
+w3, a smaller model's with care (taken, 2026-11-12). The level clause on executions,
 before any proof (HACKING: check on executions first). In
 lend_walk2_sim.py check AT EVERY STEP, not only at quiescence, for
 each lock b and each thread w with on[w] = b whose CPU is at pcs
