@@ -161,8 +161,10 @@ expect serial "a narrowed page refuses the next write, a widened one takes it" g
 expect serial "no stale translation" sh -c "! grep -q 'stale' '$serial'"
 expect serial "smep and smap on" grep -q "^cpu: smep on, smap on$" "$serial"
 expect serial "the i/o apic is mapped" grep -q "^ioapic: id [0-9]*, version [0-9a-f]*, [0-9]* lines, at ffff8080" "$serial"
-expect serial "the serial interrupt thread" grep -q "^serial: receive on irq 4, vector 34, cpu 0, thread [0-9]*$" "$serial"
-expect serial "the keyboard interrupt thread" grep -q "^keyboard: receive on irq 1, vector 35, cpu 0, thread [0-9]*$" "$serial"
+# The vmtest thread routes both lines to the CPU it is on and prints
+# that CPU; it is not pinned and is on cpu 1 or 2 in some boots.
+expect serial "the serial interrupt thread" grep -q "^serial: receive on irq 4, vector 34, cpu [0-3], thread [0-9]*$" "$serial"
+expect serial "the keyboard interrupt thread" grep -q "^keyboard: receive on irq 1, vector 35, cpu [0-3], thread [0-9]*$" "$serial"
 expect serial "ring 3 runs and writes" sh -c "[ \$(grep -c '^user: hello from ring 3\$' '$serial') -eq 2 ]"
 expect serial "a kernel pointer is refused" grep -q "^user: the kernel refused a kernel pointer$" "$serial"
 expect serial "an unmapped pointer is refused by the fix-up" grep -q "^user: the kernel refused an unmapped pointer$" "$serial"
@@ -181,11 +183,12 @@ expect serial "exit_group ends a group with a spinning thread" grep -q "^init: e
 expect serial "fpu state survives switches" grep -q "^init: fpu state kept across switches in 4 processes$" "$serial"
 expect serial "fpu state survives syscalls" grep -q "^init: fpu state kept across syscalls in 8 processes$" "$serial"
 # writev's two pieces reach the console as two writes, and a kernel
-# thread's line can land between them (one boot in twelve, 2026-11-11):
-# the kernel does not make a writev to the terminal one write
-# (HACKING.md, traps). Either the line whole, or its halves with a
-# kernel line between; init's own check counts the bytes.
-expect serial "writev gathers" sh -c "grep -q '^init: writev works\$' '$serial' || { grep -q '^init: writev kthread ' '$serial' && grep -q '^works\$' '$serial'; }"
+# thread's line can land between them (one boot in twelve, 2026-11-11;
+# a kthread's line, and in another boot the spawner's): the kernel
+# does not make a writev to the terminal one write (HACKING.md,
+# traps). Either the line whole, or its halves with any kernel line
+# between; init's own check counts the bytes.
+expect serial "writev gathers" sh -c "grep -q '^init: writev works\$' '$serial' || { grep -q '^init: writev .' '$serial' && grep -q '^works\$' '$serial'; }"
 expect serial "item 12 calls" grep -q "^init: item 12 checks: 27 of 27 ok$" "$serial"
 expect serial "no failed check" sh -c "! grep -q '^init: check failed' '$serial'"
 expect serial "execve refuses a kernel pointer" grep -q "^init: exec of a kernel pointer returned -14$" "$serial"

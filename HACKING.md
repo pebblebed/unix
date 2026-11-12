@@ -1495,10 +1495,11 @@ Build and boot
 - A line the boot harness greps must reach the console in one
   write. init's writev sent "init: writev " and "works" as two, and
   a kernel thread's printk landed between them once in twelve boots
-  (2026-11-11): the check now takes the line whole or in its two
-  halves. The kernel does not make a writev to a terminal one write
-  against other writers, as Linux does; that is owed, and until it
-  is in, a test prints a line it will be judged by with one write.
+  (2026-11-11), and the spawner's in a later boot: the check now
+  takes the line whole or in its two halves with any line between.
+  The kernel does not make a writev to a terminal one write against
+  other writers, as Linux does; that is owed, and until it is in, a
+  test prints a line it will be judged by with one write.
 - The boot harness's plain case waits for init's last line
   ("init: done", up to settle_max seconds) and not for a fixed time.
   init's exercise ends between 2.3 and 3.8 seconds into a boot on a
@@ -1507,6 +1508,23 @@ Build and boot
   (2026-11-11: "item 12 calls" and "init finishes" failing together
   is that). A case whose work has no fixed length names the line
   that ends it: `boot <cmdline> <pattern>`.
+- A line printed by a thread that is not pinned names whatever CPU
+  the thread was on. The serial and keyboard interrupt threads'
+  lines come from the vmtest thread, which other CPUs steal; the
+  harness wanted "cpu 0" and failed in five boots of sixty
+  (2026-11-11), each log showing both lines whole with "cpu 1" or
+  "cpu 2". printk holds the console lock for one message and every
+  kernel printk ends its own line, so a kernel line is never cut;
+  a failing exact-line check is the pattern's first suspect. The
+  check now takes cpu [0-3].
+- A boot exercise that checks a global count across a window in
+  which other CPUs run is checking theirs too. The user-half
+  selftest compared frame_nfree before the space and after its
+  destroy while the busy threads, the spawner and the interrupt
+  threads allocated, and panicked one frame short on another
+  session's container (2026-11-11). It now marks each frame the
+  space holds (its free-list link, which only frame_free writes) and
+  checks each mark was overwritten by the destroy.
 - An `if` the model states on an abstract type is decided classically
   (`Classical.propDecidable`); the same `if` written in a client module
   on `Fin n` or `Nat` picks the decidable-equality instance and is not

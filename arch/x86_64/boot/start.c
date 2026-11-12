@@ -303,9 +303,50 @@ static uint64_t user_word(uintptr_t va)
  * read-only mapping, which is how the exercise below probes write
  * permission from the kernel, through the user-access site. */
 
+/* Whether the destroy gave back the space's own frames. Not the free
+ * count: the busy threads, the spawner and the interrupt threads take
+ * and return frames on the other CPUs throughout, so a count read
+ * before the space and after the destroy differs by theirs (a boot of
+ * 2026-11-11 panicked one frame short). Instead each frame the space
+ * holds (the root, every table of the user half, every frame mapped)
+ * has its free-list link set to a mark before the destroy. Only
+ * frame_free writes that link (frame.c; frame_alloc reads the head's),
+ * so a frame whose link is still the mark afterwards was not freed,
+ * and one whose link is not was, whether or not another CPU has
+ * allocated it since. */
+#define USER_TEST_FRAMES_MAX 16u
+static struct frame user_test_unfreed;
+static struct frame *user_test_frame[USER_TEST_FRAMES_MAX];
+static uint64_t user_test_nframes;
+
+static void user_test_mark(struct frame *f)
+{
+    if (user_test_nframes == USER_TEST_FRAMES_MAX)
+        panic("vm selftest: the space holds more than %u frames", USER_TEST_FRAMES_MAX);
+    __atomic_store_n(&f->fnext, &user_test_unfreed, __ATOMIC_RELAXED);
+    user_test_frame[user_test_nframes++] = f;
+}
+
+/* The tables below `table` (at `level`; 3 is the root, whose user half
+ * alone is walked) and the frames their leaves name. */
+static void user_test_mark_below(pte_t *table, unsigned level)
+{
+    uint64_t end = level == 3 ? pt_index(USER_TOP, 3) : PT_ENTRIES;
+    for (uint64_t i = 0; i < end; i++) {
+        pte_t v = pte_read(&table[i]);
+        if (!(v & (level == 0 ? PTE_MAPPED : PTE_P)))
+            continue;
+        if (level > 0 && (v & PTE_PS))
+            panic("vm selftest: a large page in the user half");
+        struct frame *f = frame_at((v & PTE_ADDR) >> FRAME_SHIFT);
+        if (level > 0)
+            user_test_mark_below(frame_virt(f), level - 1);
+        user_test_mark(f);
+    }
+}
+
 static void user_selftest(void)
 {
-    uint64_t before = frame_nfree;
     struct space *S = space_create();
     if (S == NULL)
         panic("vm selftest: no space");
@@ -385,13 +426,17 @@ static void user_selftest(void)
         memset(frame_virt(old[i]), 0, FRAME_SIZE);
         frame_free(old[i]);
     }
-    uint64_t populated = frame_nfree;
+    user_test_nframes = 0;
+    user_test_mark_below(frame_virt(S->root_frame), 3);
+    user_test_mark(S->root_frame);
     space_destroy(S);                                  /* the run's new frames still mapped */
-    if (frame_nfree != before)
-        panic("vm selftest: %lu frames free after the destroy, %lu before the space", frame_nfree, before);
+    for (uint64_t i = 0; i < user_test_nframes; i++)
+        if (__atomic_load_n(&user_test_frame[i]->fnext, __ATOMIC_RELAXED) == &user_test_unfreed)
+            panic("vm selftest: frame %lx of the space was not freed by its destroy",
+                  frame_phys(user_test_frame[i]));
     printk("vm: user-half selftest ok, %lu pages mapped, unmapped as one shootdown and remapped in space %lx, "
            "destroyed populated with %lu frames back\n",
-           (uint64_t)USER_TEST_PAGES, root, frame_nfree - populated);
+           (uint64_t)USER_TEST_PAGES, root, user_test_nframes);
 }
 
 /* Ring 3 (PLAN.md, item 10): a space with the test program
