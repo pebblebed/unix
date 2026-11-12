@@ -291,6 +291,16 @@ def check_inv(s, n, stamp):
             if y in where: raise Bad(f'popNot: cpu {k} popped {y}, still at index {where[y]}')
             if G('state', y) != BLOCKED: raise Bad(f'blockedT: cpu {k} popped {y} in state {G("state", y)}')
             if not SLEEP_LO <= cpus[y - 1]['pc'] <= SLEEP_HI: raise Bad(f'popSpin: popped {y} at pc {cpus[y - 1]["pc"]}')
+        if (c['pc'] <= 17 or c['pc'] >= 45) and G('on', x) != 0:
+            raise Bad(f'awake_off: thread {x} at pc {c["pc"]} says lock {G("on", x)}')
+        if 70 <= c['pc'] <= 91 and G('on', popped_thread(c)) != 0:
+            raise Bad(f'wake_cleared: cpu {k} at pc {c["pc"]}, on[{popped_thread(c)}] = {G("on", popped_thread(c))}')
+        if inCrit(c):
+            for y in range(1, n + 1):
+                if G('on', y) == L_(c, 'l') and not (unlinked(c, y) or enrolling(c, y) or priStale(c, y)):
+                    Tl = G('lts', L_(c, 'l'))
+                    if not (Tl and G('tpri', y) < NPRIO and y in W[Tl * NPRIO + G('tpri', y)]):
+                        raise Bad(f'on_under_chain: cpu {k} at pc {c["pc"]} finds on[{y}] = its lock, {y} not linked')
         if c['pc'] in (54, 57, 80, 83) and L_(c, 'q') >= NPRIO:
             raise Bad(f'scan: cpu {k} loads level {L_(c, "q")}')
         if 54 <= c['pc'] <= 62 or 80 <= c['pc'] <= 85:

@@ -58,6 +58,12 @@ What differs from turnstile.lean's program:
   chain to take. Between the block's exchange and its link the word
   names the lock and the thread is on no list yet; the chain lock is
   held throughout, so no mover sees that.
+  The exchange is made with the lock's chain lock already held, and
+  the walk rests on that: a walker that takes the chain after reading
+  `on[t] = l` with no lock finds, at its second read under the chain,
+  `t` linked on `l` or `on[t]` changed. Were the exchange moved to
+  before the chain's acquire, a walker could hold the chain, read
+  `on[t] = l` and find `t` on no list.
 
 All three run under the lock's chain lock, held by the caller. The
 scans index `head` at `q` without a bound test: that `q < NPRIO`

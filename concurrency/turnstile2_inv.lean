@@ -409,4 +409,42 @@ def WakeTakesBest (s : Sys n) : Prop :=
     (∃ L, Chain (Nxt s.g) (s.g "head" (iQ (s.cpu c))) ((s.cpu c).l "t" :: L)) ∧
     ∀ j, j < (s.cpu c).l "q" → s.g "head" ((s.cpu c).l "ts" * NPRIO + j) = 0
 
+/-! ## What the walk reads (concurrency/lend_walk.lean)
+
+Three statements for the walk, owed with the others. -/
+
+/-- `on_under_chain`: a CPU inside the chain section of lock `l`,
+outside its own block's enrolment, wake's unlink and move, that finds
+`on[τ] = l` finds `τ` asleep on `l`, at the level its `tpri` says.
+So the walk's second read of `on`, under the chain, is of a linked
+thread. It holds because the blocker's exchange on `on` is made under
+the chain lock. -/
+def OnUnderChain (s : Sys n) : Prop :=
+  ∀ (c : Fin n) (τ : Nat), inCrit (s.cpu c) → s.g "on" τ = (s.cpu c).l "l" →
+    ¬ unlinked (s.cpu c) τ → ¬ enrolling (s.cpu c) τ → ¬ priStale (s.cpu c) τ →
+    ∀ W : Nat → List Nat, (∀ i, Chain (Nxt s.g) (s.g "head" i) (W i)) →
+      s.g "lts" ((s.cpu c).l "l") ≠ 0 ∧ s.g "tpri" τ < NPRIO ∧
+      τ ∈ W (s.g "lts" ((s.cpu c).l "l") * NPRIO + s.g "tpri" τ)
+
+/-- `awake_off`: a thread that is not in its block (before its
+exchange on `on`, or running again after its wake) sleeps on no lock:
+the wake cleared `on` under the chain lock before its
+compare-and-swap, and only the thread's own block sets it. -/
+def AwakeOff (s : Sys n) : Prop :=
+  ∀ c : Fin n, ((s.cpu c).pc ≤ 17 ∨ 45 ≤ (s.cpu c).pc) → s.g "on" (c.val + 1) = 0
+
+/-- `wake_cleared`: at the wake's compare-and-swap the thread's `on`
+is already 0. -/
+def WakeCleared (s : Sys n) : Prop :=
+  ∀ c : Fin n, (70 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 91) → s.g "on" (poppedT (s.cpu c)) = 0
+
+/-- `move_enrolled`: inside `turnstile_change_pri`, called as the walk
+calls it (the thread's `on` read as the lock under the lock's chain),
+the thread stays enrolled on the lock throughout. That the move
+leaves it the last of level `p` is `last2` of `CpuOK` at pcs 117 to
+120, and a statement of the step, made with the step theorem. -/
+def MoveEnrolled (s : Sys n) : Prop :=
+  ∀ c : Fin n, (97 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 121) →
+    s.g "on" ((s.cpu c).l "t") = (s.cpu c).l "l" ∧ (s.cpu c).l "t" ≠ 0
+
 end Concurrency.Turnstile2

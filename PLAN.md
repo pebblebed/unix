@@ -744,6 +744,16 @@ the lock and it is on no list yet, pcs 18 to 29 and 31), under the
 chain lock, so no mover sees it; the statement and the simulator's
 clauses are at the new pcs (the wake's are unchanged, 48 to 92; the
 move's are one higher; the block's link is at 29 or 31).
+For the walk, stated in turnstile2_inv.lean and checked by the
+simulator, owed as theorems with the rest: OnUnderChain (inside l's
+chain section, on[t] = l means t is linked on l at the level tpri[t]
+says, the holder's own windows aside: the blocker's exchange is made
+under the chain lock, and turnstile2.lean's header says what breaks
+if it moves out), AwakeOff (a thread not in its block has on = 0)
+and WakeCleared (on[t] is 0 before the wake's compare-and-swap):
+lend_walk.lean's test has the woken thread clear its own `on` in
+place of these, to be discharged against them when the two are
+composed. MoveEnrolled is the move's precondition kept through it.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
