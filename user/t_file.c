@@ -13,6 +13,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -68,6 +69,44 @@ static void list_dir(const char *path)
         printf(" %s", names[i]);
     printf("\n");
     close(fd);
+}
+
+/* Which of the four events a pipe end reports now, with a zero
+ * timeout; the rest (POLLRDNORM, POLLWRNORM) masked off, Linux's own. */
+static int pipe_events(int fd)
+{
+    struct pollfd pf = { .fd = fd, .events = POLLIN | POLLOUT };
+    if (poll(&pf, 1, 0) < 0)
+        return -1;
+    return pf.revents & (POLLIN | POLLOUT | POLLHUP | POLLERR);
+}
+
+/* The byte at position i of a stream: a pattern that shows a byte
+ * out of place. */
+static unsigned char pat(long i)
+{
+    return (unsigned char)(i * 7 + 3);
+}
+
+/* Read exactly n bytes, by as many reads as it takes: how a pipe
+ * splits a stream between reads is each kernel's own. Whether the
+ * bytes are positions from..from+n-1 of the pattern, or -1 on an
+ * early end. */
+static int read_pat(int fd, long from, long n)
+{
+    static unsigned char in[4096];
+    long have = 0;
+    int ok = 1;
+    while (have < n) {
+        long want = n - have < (long)sizeof in ? n - have : (long)sizeof in;
+        long got = read(fd, in, (size_t)want);
+        if (got <= 0)
+            return -1;
+        for (long i = 0; i < got; i++)
+            ok &= in[i] == pat(from + have + i);
+        have += got;
+    }
+    return ok;
 }
 
 /* The exec'd child: its argument descriptors' state, then exit 7. */
@@ -364,6 +403,79 @@ int main(int argc, char **argv)
     int dupped = dup(0);
     printf("t: dup over a pipe's descriptors %d\n", dupped >= 0);
     close(dupped);
+
+    /* the pipe as files/pipe.lean has it (PLAN.md, the pipe's row,
+     * g2). A 5000-byte write, more than this kernel's ring holds, from
+     * a child, read back in three parts, in order, after 3000 bytes
+     * have moved the ring's start so the write wraps it; then the end
+     * of the file once the writer is gone and the bytes drained. */
+    static unsigned char out[5000];
+    pipe(pfd);
+    for (long i = 0; i < 3000; i++)
+        out[i] = pat(i);
+    printf("t: pipe 3000 in %ld, back in order %d\n", write(pfd[1], out, 3000), read_pat(pfd[0], 0, 3000));
+    fflush(stdout);
+    pw = fork();
+    if (pw == 0) {
+        close(pfd[0]);
+        for (long i = 0; i < 5000; i++)
+            out[i] = pat(3000 + i);
+        _exit(write(pfd[1], out, 5000) == 5000 ? 4 : 5);
+    }
+    close(pfd[1]);
+    int r1 = read_pat(pfd[0], 3000, 1700);
+    int r2 = read_pat(pfd[0], 4700, 1700);
+    int r3 = read_pat(pfd[0], 6400, 1600);
+    printf("t: pipe 5000 across the wrap, in order %d %d %d\n", r1, r2, r3);
+    waitpid(pw, &status, 0);
+    printf("t: wrap writer exited %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    printf("t: drained, no writer: read %ld\n", read(pfd[0], buf, 10));
+    close(pfd[0]);
+
+    /* EPIPE on a blocking end, SIGPIPE ignored, with bytes still in
+     * the pipe when the last reader goes */
+    pipe(pfd);
+    write(pfd[1], "abc", 3);
+    close(pfd[0]);
+    errno = 0;
+    printf("t: blocking write with no reader %ld errno %d\n", write(pfd[1], "x", 1), errno);
+    close(pfd[1]);
+
+    /* EAGAIN at both edges of a non-blocking pipe: empty for a read,
+     * full for a write (how much it holds is each kernel's own) */
+    pipe2(pfd, O_NONBLOCK);
+    errno = 0;
+    printf("t: nonblocking read of an empty pipe %ld errno %d\n", read(pfd[0], buf, 10), errno);
+    memset(out, 'f', 1024);
+    long filled = 0, wr = 0;
+    int odd = 0;
+    errno = 0;
+    while ((wr = write(pfd[1], out, 1024)) > 0) {
+        odd |= wr != 1024;
+        filled += wr;
+        if (filled > (1L << 24))
+            break;
+    }
+    printf("t: nonblocking fill %d, then %ld errno %d, short writes %d\n", filled > 0, wr, errno, odd);
+
+    /* poll on each end in the four states: full, bytes, empty, and
+     * each with the other side gone */
+    printf("t: poll full: read end %d write end %d\n", pipe_events(pfd[0]), pipe_events(pfd[1]));
+    close(pfd[0]);
+    close(pfd[1]);
+    pipe(pfd);
+    printf("t: poll empty: read end %d write end %d\n", pipe_events(pfd[0]), pipe_events(pfd[1]));
+    write(pfd[1], "xy", 2);
+    printf("t: poll bytes: read end %d write end %d\n", pipe_events(pfd[0]), pipe_events(pfd[1]));
+    close(pfd[1]);
+    printf("t: poll bytes, no writer: read end %d\n", pipe_events(pfd[0]));
+    read(pfd[0], buf, 2);
+    printf("t: poll drained, no writer: read end %d\n", pipe_events(pfd[0]));
+    close(pfd[0]);
+    pipe(pfd);
+    close(pfd[0]);
+    printf("t: poll no reader: write end %d\n", pipe_events(pfd[1]));
+    close(pfd[1]);
 
     /* descriptors across fork and exec: a child inherits the copy,
      * exec drops the close-on-exec one */
