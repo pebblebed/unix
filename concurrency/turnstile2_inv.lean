@@ -447,7 +447,7 @@ def WakeTakesBest (s : Sys n) : Prop :=
     (∃ L, Chain (Nxt s.g) (s.g "head" (iQ (s.cpu c))) ((s.cpu c).l "t" :: L)) ∧
     ∀ j, j < (s.cpu c).l "q" → s.g "head" ((s.cpu c).l "ts" * NPRIO + j) = 0
 
-/-! ## What the walk reads (concurrency/lend_walk.lean)
+/-! ## What the walk reads (concurrency/lend_walk2.lean)
 
 Three statements for the walk, owed with the others. -/
 

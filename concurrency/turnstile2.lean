@@ -39,7 +39,7 @@ What differs from turnstile.lean's program:
   tail of level `p`. Lending's words are not modelled here, so
   `lend_return` is a primitive with no effect on modelled state and
   `lend_epri` a choice. The order is the walk's
-  (concurrency/lend_walk.lean): a blocker says where it sleeps
+  (concurrency/lend_walk2.lean): a blocker says where it sleeps
   before it reads what it is lent, and a lender adds to an owner's
   counts before it reads where the owner sleeps, so one of the two
   sees the other.
