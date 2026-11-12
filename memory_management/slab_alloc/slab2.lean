@@ -28,7 +28,8 @@ the frame allocator's table does not move):
 
 `pl[c]` is class `c`'s list of the frames that have a free object,
 doubly linked. A frame all of whose objects are out is on no list.
-`taken[c]` counts the frames class `c` holds.
+slab.lean's count of the frames a class holds is gone: nothing read
+it, and the count that matters is each frame's.
 
     slab_alloc(size)   under the lock: the first frame on the class's
                        list, or, the list being empty, a frame taken
@@ -75,7 +76,8 @@ ranks before frame). To this proof `frame_alloc(FRAME_OWNER_SLAB)` is
 `frame_free(f)` is `frameFree`, one store of 0 to the owner word of a
 frame the slab owns.
 
-The test program. Every CPU, forever, one of four things. It
+The test program. Every CPU, forever, one of four things, and then
+a free of `p` (0, and so nothing, where it has none). It
 allocates an object of a chosen size and, if it got one, writes a
 chosen value to the object's first word, as a holder may, and frees
 exactly that object. Or it frees a chosen number, any at all: a
@@ -109,7 +111,6 @@ def lockSym : Expr := .sym "&slab_lock" 1
 def NFR : Nat := 1024
 
 def plOf (c : Expr) : Ref := Ref.at "pl" c
-def takenOf (c : Expr) : Ref := Ref.at "taken" c
 def onextOf (o : Expr) : Ref := Ref.at "onext" o
 def fownOf (f : Expr) : Ref := Ref.at "fown" f
 def fauxOf (f : Expr) : Ref := Ref.at "faux" f
@@ -168,8 +169,6 @@ def alloc (acq rel : Stmt) : Stmt := .block (seqs
         .store (minuseOf (.var "f")) (.lit 0),
         .store (mprevOf (.var "f")) cFNONE,
         .store (mnextOf (.var "f")) cFNONE,
-        .load "nt" (takenOf (.var "c")),
-        .store (takenOf (.var "c")) (.add (.var "nt") (.lit 1)),
         .store (plOf (.var "c")) (.var "f") ]) .skip,
     .load "o" (mheadOf (.var "f")),
     .load "h" (onextOf (.var "o")),
@@ -228,15 +227,16 @@ def free (acq rel : Stmt) : Stmt :=
                               (.store (mnextOf (.var "pv")) (.var "nx"))
                               (.store (plOf (.var "c")) (.var "nx")),
                             .ite (.ne (.var "nx") cFNONE) (.store (mprevOf (.var "nx")) (.var "pv")) .skip,
-                            .load "nt" (takenOf (.var "c")),
-                            .store (takenOf (.var "c")) (.sub (.var "nt") (.lit 1)),
                             .call "frame_free(f)" frameFree ]) .skip ]) .skip) ]) ]) ]),
       releaseCall rel ]) .skip
 
-/-- What every CPU in the proof runs, forever. -/
+/-- What every CPU in the proof runs, forever. `hd` says whether `p`
+is the CPU's own object or any number at all. -/
 def test (acq rel : Stmt) : Stmt :=
   .seq initCpu (.«while» .tt (seqs
-    [ .choose "op" (.lit 4),
+    [ .assign "p" (.lit 0),
+      .assign "hd" (.lit 0),
+      .choose "op" (.lit 4),
       .ite (.eq (.var "op") (.lit 0))
         (seqs
           [ .choose "size" (.add cMAX (.lit 2)),
@@ -246,19 +246,18 @@ def test (acq rel : Stmt) : Stmt :=
                 .choose "x" (.lit 18446744073709551616),
                 .store (onextOf (.var "o")) (.var "x"),
                 .assign "p" (.var "o"),
-                .assign "o" (.lit 0),
-                .call "slab_free(p)" (free acq rel) ]) .skip ])
+                .assign "hd" (.lit 1) ]) .skip ])
         (.ite (.eq (.var "op") (.lit 1))
           (seqs
             [ .choose "p" (.lit 18446744073709551616),
-              .label "wild",
-              .call "slab_free(p)" (free acq rel) ])
+              .label "wild" ])
           (seqs
             [ .choose "ef" (.lit NFR),
               .assign "ef" (.mul (.add (.var "ef") (.lit 1)) cFRAME),
               .ite (.eq (.var "op") (.lit 2))
                 (.cas "eo" (fownOf (.var "ef")) (.lit 0) cOTHER)
-                (.cas "eo" (fownOf (.var "ef")) cOTHER (.lit 0)) ])) ]))
+                (.cas "eo" (fownOf (.var "ef")) cOTHER (.lit 0)) ])),
+      .call "slab_free(p)" (free acq rel) ]))
 
 /-- The program as the C has it, the real lock inlined. -/
 def progC : List Instr := compile (test acquire release) 0
@@ -266,68 +265,67 @@ def progC : List Instr := compile (test acquire release) 0
 def progA : List Instr := compile (test absAcquire absRelease) 0
 
 set_option maxRecDepth 16000 in
-/-- The flat form, so pcs can be named. `slab_alloc` is 6 to 68 (its
-section 25 to 68, the grow 27 to 53, the pop 55 to 59); the holder's
-store is 72; its `slab_free` is 75 to 142 (the section 89 to 142,
-the walk 104 to 107, the push 111 to 116, the frame's return 127 to
-139); the free of any number at all is 149 to 216, the same
-instructions 74 higher; the bad path is 91, 102 and 109, and 165,
-176 and 183. -/
+/-- The flat form, so pcs can be named. `slab_alloc` is 8 to 68 (its
+section 27 to 68, the frame taken at 31, the carve 39 to 53, the pop
+55 to 59, the full frame's leaving 61 to 66); the holder's store is
+72; `slab_free` is 87 to 152 (the section 101 to 152, the walk 116
+to 119, the push 123 to 128, a full frame's joining 130 to 136, the
+frame's return 139 to 149); the bad path is 103, 114 and 121. -/
 theorem progA_eq : progA =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 226,   -- 2
-      .choose "op" (.lit 4),   -- 3
-      .br (.eq (.var "op") (.lit 0)) 146,   -- 4
-      .choose "size" (.add (.sym "KMALLOC_MAX" 2048) (.lit 2)),   -- 5
-      .assign "o" (.lit 0),   -- 6
-      .br (.or (.eq (.var "size") (.lit 0)) (.lt (.sym "KMALLOC_MAX" 2048) (.var "size"))) 10,   -- 7
-      .jmp 69,   -- 8
-      .jmp 10,   -- 9
-      .assign "c" (.lit 0),   -- 10
-      .assign "sz" (.sym "SLAB_MIN" 16),   -- 11
-      .br (.lt (.var "sz") (.var "size")) 16,   -- 12
-      .assign "c" (.add (.var "c") (.lit 1)),   -- 13
-      .assign "sz" (.add (.var "sz") (.var "sz")),   -- 14
-      .jmp 12,   -- 15
-      .assign "l" (.sym "&slab_lock" 1),   -- 16
-      .assign "me" .cpu,   -- 17
-      .load "self" (Ref.at "current" (.var "me")),   -- 18
-      .br .tt 25,   -- 19
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 20
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 24,   -- 21
-      .jmp 25,   -- 22
-      .jmp 24,   -- 23
-      .jmp 19,   -- 24
-      .load "f" (Ref.at "pl" (.var "c")),   -- 25
-      .br (.eq (.var "f") (.sym "FRAME_NONE" 0)) 55,   -- 26
-      .choose "f" (.lit 1024),   -- 27
-      .assign "f" (.mul (.add (.var "f") (.lit 1)) (.sym "FRAME_SIZE" 4096)),   -- 28
-      .cas "ow" (Ref.at "fown" (.var "f")) (.lit 0) (.sym "FRAME_OWNER_SLAB" 2),   -- 29
-      .br (.ne (.var "ow") (.lit 0)) 33,   -- 30
-      .assign "f" (.sym "FRAME_NONE" 0),   -- 31
-      .jmp 33,   -- 32
-      .br (.eq (.var "f") (.sym "FRAME_NONE" 0)) 37,   -- 33
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 34
-      .jmp 69,   -- 35
-      .jmp 37,   -- 36
-      .store (Ref.at "faux" (.var "f")) (.var "c"),   -- 37
-      .assign "base" (.var "f"),   -- 38
-      .store (Ref.at "mhead" (.var "f")) (.lit 0),   -- 39
-      .assign "off" (.lit 0),   -- 40
-      .br (.lt (.add (.var "off") (.var "sz")) (.add (.sym "FRAME_SIZE" 4096) (.lit 1))) 48,   -- 41
-      .assign "o" (.add (.var "base") (.var "off")),   -- 42
-      .load "h" (Ref.at "mhead" (.var "f")),   -- 43
-      .store (Ref.at "onext" (.var "o")) (.var "h"),   -- 44
-      .store (Ref.at "mhead" (.var "f")) (.var "o"),   -- 45
-      .assign "off" (.add (.var "off") (.var "sz")),   -- 46
-      .jmp 41,   -- 47
-      .store (Ref.at "minuse" (.var "f")) (.lit 0),   -- 48
-      .store (Ref.at "mprev" (.var "f")) (.sym "FRAME_NONE" 0),   -- 49
-      .store (Ref.at "mnext" (.var "f")) (.sym "FRAME_NONE" 0),   -- 50
-      .load "nt" (Ref.at "taken" (.var "c")),   -- 51
-      .store (Ref.at "taken" (.var "c")) (.add (.var "nt") (.lit 1)),   -- 52
+      .br .tt 155,   -- 2
+      .assign "p" (.lit 0),   -- 3
+      .assign "hd" (.lit 0),   -- 4
+      .choose "op" (.lit 4),   -- 5
+      .br (.eq (.var "op") (.lit 0)) 77,   -- 6
+      .choose "size" (.add (.sym "KMALLOC_MAX" 2048) (.lit 2)),   -- 7
+      .assign "o" (.lit 0),   -- 8
+      .br (.or (.eq (.var "size") (.lit 0)) (.lt (.sym "KMALLOC_MAX" 2048) (.var "size"))) 12,   -- 9
+      .jmp 69,   -- 10
+      .jmp 12,   -- 11
+      .assign "c" (.lit 0),   -- 12
+      .assign "sz" (.sym "SLAB_MIN" 16),   -- 13
+      .br (.lt (.var "sz") (.var "size")) 18,   -- 14
+      .assign "c" (.add (.var "c") (.lit 1)),   -- 15
+      .assign "sz" (.add (.var "sz") (.var "sz")),   -- 16
+      .jmp 14,   -- 17
+      .assign "l" (.sym "&slab_lock" 1),   -- 18
+      .assign "me" .cpu,   -- 19
+      .load "self" (Ref.at "current" (.var "me")),   -- 20
+      .br .tt 27,   -- 21
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 22
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 26,   -- 23
+      .jmp 27,   -- 24
+      .jmp 26,   -- 25
+      .jmp 21,   -- 26
+      .load "f" (Ref.at "pl" (.var "c")),   -- 27
+      .br (.eq (.var "f") (.sym "FRAME_NONE" 0)) 55,   -- 28
+      .choose "f" (.lit 1024),   -- 29
+      .assign "f" (.mul (.add (.var "f") (.lit 1)) (.sym "FRAME_SIZE" 4096)),   -- 30
+      .cas "ow" (Ref.at "fown" (.var "f")) (.lit 0) (.sym "FRAME_OWNER_SLAB" 2),   -- 31
+      .br (.ne (.var "ow") (.lit 0)) 35,   -- 32
+      .assign "f" (.sym "FRAME_NONE" 0),   -- 33
+      .jmp 35,   -- 34
+      .br (.eq (.var "f") (.sym "FRAME_NONE" 0)) 39,   -- 35
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 36
+      .jmp 69,   -- 37
+      .jmp 39,   -- 38
+      .store (Ref.at "faux" (.var "f")) (.var "c"),   -- 39
+      .assign "base" (.var "f"),   -- 40
+      .store (Ref.at "mhead" (.var "f")) (.lit 0),   -- 41
+      .assign "off" (.lit 0),   -- 42
+      .br (.lt (.add (.var "off") (.var "sz")) (.add (.sym "FRAME_SIZE" 4096) (.lit 1))) 50,   -- 43
+      .assign "o" (.add (.var "base") (.var "off")),   -- 44
+      .load "h" (Ref.at "mhead" (.var "f")),   -- 45
+      .store (Ref.at "onext" (.var "o")) (.var "h"),   -- 46
+      .store (Ref.at "mhead" (.var "f")) (.var "o"),   -- 47
+      .assign "off" (.add (.var "off") (.var "sz")),   -- 48
+      .jmp 43,   -- 49
+      .store (Ref.at "minuse" (.var "f")) (.lit 0),   -- 50
+      .store (Ref.at "mprev" (.var "f")) (.sym "FRAME_NONE" 0),   -- 51
+      .store (Ref.at "mnext" (.var "f")) (.sym "FRAME_NONE" 0),   -- 52
       .store (Ref.at "pl" (.var "c")) (.var "f"),   -- 53
       .jmp 55,   -- 54
       .load "o" (Ref.at "mhead" (.var "f")),   -- 55
@@ -344,163 +342,92 @@ theorem progA_eq : progA =
       .store (Ref.at "mnext" (.var "f")) (.sym "FRAME_NONE" 0),   -- 66
       .jmp 68,   -- 67
       .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 68
-      .br (.ne (.var "o") (.lit 0)) 145,   -- 69
+      .br (.ne (.var "o") (.lit 0)) 76,   -- 69
       .label "held",   -- 70
       .choose "x" (.lit 18446744073709551616),   -- 71
       .store (Ref.at "onext" (.var "o")) (.var "x"),   -- 72
       .assign "p" (.var "o"),   -- 73
-      .assign "o" (.lit 0),   -- 74
-      .br (.ne (.var "p") (.lit 0)) 144,   -- 75
-      .assign "off" (.mod (.var "p") (.sym "FRAME_SIZE" 4096)),   -- 76
-      .assign "f" (.sub (.var "p") (.var "off")),   -- 77
-      .assign "base" (.var "f"),   -- 78
-      .assign "off" (.sub (.var "p") (.var "base")),   -- 79
-      .assign "l" (.sym "&slab_lock" 1),   -- 80
-      .assign "me" .cpu,   -- 81
-      .load "self" (Ref.at "current" (.var "me")),   -- 82
-      .br .tt 89,   -- 83
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 84
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 88,   -- 85
-      .jmp 89,   -- 86
-      .jmp 88,   -- 87
-      .jmp 83,   -- 88
-      .load "ow" (Ref.at "fown" (.var "f")),   -- 89
-      .br (.ne (.var "ow") (.sym "FRAME_OWNER_SLAB" 2)) 93,   -- 90
-      .prim "slab_bad_free",   -- 91
-      .jmp 142,   -- 92
-      .load "c" (Ref.at "faux" (.var "f")),   -- 93
-      .assign "sz" (.sym "SLAB_MIN" 16),   -- 94
-      .assign "i" (.lit 0),   -- 95
-      .br (.lt (.var "i") (.var "c")) 100,   -- 96
-      .assign "sz" (.add (.var "sz") (.var "sz")),   -- 97
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 98
-      .jmp 96,   -- 99
-      .assign "r" (.mod (.var "off") (.var "sz")),   -- 100
-      .br (.ne (.var "r") (.lit 0)) 104,   -- 101
-      .prim "slab_bad_free",   -- 102
-      .jmp 142,   -- 103
-      .load "x" (Ref.at "mhead" (.var "f")),   -- 104
-      .br (.and (.ne (.var "x") (.lit 0)) (.ne (.var "x") (.var "p"))) 108,   -- 105
-      .load "x" (Ref.at "onext" (.var "x")),   -- 106
-      .jmp 105,   -- 107
-      .br (.ne (.var "x") (.lit 0)) 111,   -- 108
-      .prim "slab_bad_free",   -- 109
-      .jmp 142,   -- 110
-      .load "h" (Ref.at "mhead" (.var "f")),   -- 111
-      .store (Ref.at "onext" (.var "p")) (.var "h"),   -- 112
-      .store (Ref.at "mhead" (.var "f")) (.var "p"),   -- 113
-      .load "n" (Ref.at "minuse" (.var "f")),   -- 114
-      .assign "n" (.sub (.var "n") (.lit 1)),   -- 115
-      .store (Ref.at "minuse" (.var "f")) (.var "n"),   -- 116
-      .br (.eq (.var "h") (.lit 0)) 126,   -- 117
-      .load "nx" (Ref.at "pl" (.var "c")),   -- 118
-      .store (Ref.at "mnext" (.var "f")) (.var "nx"),   -- 119
-      .store (Ref.at "mprev" (.var "f")) (.sym "FRAME_NONE" 0),   -- 120
-      .br (.ne (.var "nx") (.sym "FRAME_NONE" 0)) 124,   -- 121
-      .store (Ref.at "mprev" (.var "nx")) (.var "f"),   -- 122
-      .jmp 124,   -- 123
-      .store (Ref.at "pl" (.var "c")) (.var "f"),   -- 124
-      .jmp 142,   -- 125
-      .br (.eq (.var "n") (.lit 0)) 142,   -- 126
-      .load "pv" (Ref.at "mprev" (.var "f")),   -- 127
-      .load "nx" (Ref.at "mnext" (.var "f")),   -- 128
-      .br (.or (.ne (.var "pv") (.sym "FRAME_NONE" 0)) (.ne (.var "nx") (.sym "FRAME_NONE" 0))) 141,   -- 129
-      .br (.ne (.var "pv") (.sym "FRAME_NONE" 0)) 133,   -- 130
-      .store (Ref.at "mnext" (.var "pv")) (.var "nx"),   -- 131
-      .jmp 134,   -- 132
-      .store (Ref.at "pl" (.var "c")) (.var "nx"),   -- 133
-      .br (.ne (.var "nx") (.sym "FRAME_NONE" 0)) 137,   -- 134
-      .store (Ref.at "mprev" (.var "nx")) (.var "pv"),   -- 135
-      .jmp 137,   -- 136
-      .load "nt" (Ref.at "taken" (.var "c")),   -- 137
-      .store (Ref.at "taken" (.var "c")) (.sub (.var "nt") (.lit 1)),   -- 138
-      .store (Ref.at "fown" (.var "f")) (.lit 0),   -- 139
-      .jmp 141,   -- 140
-      .jmp 142,   -- 141
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 142
-      .jmp 144,   -- 143
-      .jmp 145,   -- 144
-      .jmp 225,   -- 145
-      .br (.eq (.var "op") (.lit 1)) 219,   -- 146
-      .choose "p" (.lit 18446744073709551616),   -- 147
-      .label "wild",   -- 148
-      .br (.ne (.var "p") (.lit 0)) 218,   -- 149
-      .assign "off" (.mod (.var "p") (.sym "FRAME_SIZE" 4096)),   -- 150
-      .assign "f" (.sub (.var "p") (.var "off")),   -- 151
-      .assign "base" (.var "f"),   -- 152
-      .assign "off" (.sub (.var "p") (.var "base")),   -- 153
-      .assign "l" (.sym "&slab_lock" 1),   -- 154
-      .assign "me" .cpu,   -- 155
-      .load "self" (Ref.at "current" (.var "me")),   -- 156
-      .br .tt 163,   -- 157
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 158
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 162,   -- 159
-      .jmp 163,   -- 160
-      .jmp 162,   -- 161
-      .jmp 157,   -- 162
-      .load "ow" (Ref.at "fown" (.var "f")),   -- 163
-      .br (.ne (.var "ow") (.sym "FRAME_OWNER_SLAB" 2)) 167,   -- 164
-      .prim "slab_bad_free",   -- 165
-      .jmp 216,   -- 166
-      .load "c" (Ref.at "faux" (.var "f")),   -- 167
-      .assign "sz" (.sym "SLAB_MIN" 16),   -- 168
-      .assign "i" (.lit 0),   -- 169
-      .br (.lt (.var "i") (.var "c")) 174,   -- 170
-      .assign "sz" (.add (.var "sz") (.var "sz")),   -- 171
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 172
-      .jmp 170,   -- 173
-      .assign "r" (.mod (.var "off") (.var "sz")),   -- 174
-      .br (.ne (.var "r") (.lit 0)) 178,   -- 175
-      .prim "slab_bad_free",   -- 176
-      .jmp 216,   -- 177
-      .load "x" (Ref.at "mhead" (.var "f")),   -- 178
-      .br (.and (.ne (.var "x") (.lit 0)) (.ne (.var "x") (.var "p"))) 182,   -- 179
-      .load "x" (Ref.at "onext" (.var "x")),   -- 180
-      .jmp 179,   -- 181
-      .br (.ne (.var "x") (.lit 0)) 185,   -- 182
-      .prim "slab_bad_free",   -- 183
-      .jmp 216,   -- 184
-      .load "h" (Ref.at "mhead" (.var "f")),   -- 185
-      .store (Ref.at "onext" (.var "p")) (.var "h"),   -- 186
-      .store (Ref.at "mhead" (.var "f")) (.var "p"),   -- 187
-      .load "n" (Ref.at "minuse" (.var "f")),   -- 188
-      .assign "n" (.sub (.var "n") (.lit 1)),   -- 189
-      .store (Ref.at "minuse" (.var "f")) (.var "n"),   -- 190
-      .br (.eq (.var "h") (.lit 0)) 200,   -- 191
-      .load "nx" (Ref.at "pl" (.var "c")),   -- 192
-      .store (Ref.at "mnext" (.var "f")) (.var "nx"),   -- 193
-      .store (Ref.at "mprev" (.var "f")) (.sym "FRAME_NONE" 0),   -- 194
-      .br (.ne (.var "nx") (.sym "FRAME_NONE" 0)) 198,   -- 195
-      .store (Ref.at "mprev" (.var "nx")) (.var "f"),   -- 196
-      .jmp 198,   -- 197
-      .store (Ref.at "pl" (.var "c")) (.var "f"),   -- 198
-      .jmp 216,   -- 199
-      .br (.eq (.var "n") (.lit 0)) 216,   -- 200
-      .load "pv" (Ref.at "mprev" (.var "f")),   -- 201
-      .load "nx" (Ref.at "mnext" (.var "f")),   -- 202
-      .br (.or (.ne (.var "pv") (.sym "FRAME_NONE" 0)) (.ne (.var "nx") (.sym "FRAME_NONE" 0))) 215,   -- 203
-      .br (.ne (.var "pv") (.sym "FRAME_NONE" 0)) 207,   -- 204
-      .store (Ref.at "mnext" (.var "pv")) (.var "nx"),   -- 205
-      .jmp 208,   -- 206
-      .store (Ref.at "pl" (.var "c")) (.var "nx"),   -- 207
-      .br (.ne (.var "nx") (.sym "FRAME_NONE" 0)) 211,   -- 208
-      .store (Ref.at "mprev" (.var "nx")) (.var "pv"),   -- 209
-      .jmp 211,   -- 210
-      .load "nt" (Ref.at "taken" (.var "c")),   -- 211
-      .store (Ref.at "taken" (.var "c")) (.sub (.var "nt") (.lit 1)),   -- 212
-      .store (Ref.at "fown" (.var "f")) (.lit 0),   -- 213
-      .jmp 215,   -- 214
-      .jmp 216,   -- 215
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 216
-      .jmp 218,   -- 217
-      .jmp 225,   -- 218
-      .choose "ef" (.lit 1024),   -- 219
-      .assign "ef" (.mul (.add (.var "ef") (.lit 1)) (.sym "FRAME_SIZE" 4096)),   -- 220
-      .br (.eq (.var "op") (.lit 2)) 224,   -- 221
-      .cas "eo" (Ref.at "fown" (.var "ef")) (.lit 0) (.sym "FRAME_OWNER_TEST" 3),   -- 222
-      .jmp 225,   -- 223
-      .cas "eo" (Ref.at "fown" (.var "ef")) (.sym "FRAME_OWNER_TEST" 3) (.lit 0),   -- 224
-      .jmp 2   -- 225
+      .assign "hd" (.lit 1),   -- 74
+      .jmp 76,   -- 75
+      .jmp 87,   -- 76
+      .br (.eq (.var "op") (.lit 1)) 81,   -- 77
+      .choose "p" (.lit 18446744073709551616),   -- 78
+      .label "wild",   -- 79
+      .jmp 87,   -- 80
+      .choose "ef" (.lit 1024),   -- 81
+      .assign "ef" (.mul (.add (.var "ef") (.lit 1)) (.sym "FRAME_SIZE" 4096)),   -- 82
+      .br (.eq (.var "op") (.lit 2)) 86,   -- 83
+      .cas "eo" (Ref.at "fown" (.var "ef")) (.lit 0) (.sym "FRAME_OWNER_TEST" 3),   -- 84
+      .jmp 87,   -- 85
+      .cas "eo" (Ref.at "fown" (.var "ef")) (.sym "FRAME_OWNER_TEST" 3) (.lit 0),   -- 86
+      .br (.ne (.var "p") (.lit 0)) 154,   -- 87
+      .assign "off" (.mod (.var "p") (.sym "FRAME_SIZE" 4096)),   -- 88
+      .assign "f" (.sub (.var "p") (.var "off")),   -- 89
+      .assign "base" (.var "f"),   -- 90
+      .assign "off" (.sub (.var "p") (.var "base")),   -- 91
+      .assign "l" (.sym "&slab_lock" 1),   -- 92
+      .assign "me" .cpu,   -- 93
+      .load "self" (Ref.at "current" (.var "me")),   -- 94
+      .br .tt 101,   -- 95
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 96
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 100,   -- 97
+      .jmp 101,   -- 98
+      .jmp 100,   -- 99
+      .jmp 95,   -- 100
+      .load "ow" (Ref.at "fown" (.var "f")),   -- 101
+      .br (.ne (.var "ow") (.sym "FRAME_OWNER_SLAB" 2)) 105,   -- 102
+      .prim "slab_bad_free",   -- 103
+      .jmp 152,   -- 104
+      .load "c" (Ref.at "faux" (.var "f")),   -- 105
+      .assign "sz" (.sym "SLAB_MIN" 16),   -- 106
+      .assign "i" (.lit 0),   -- 107
+      .br (.lt (.var "i") (.var "c")) 112,   -- 108
+      .assign "sz" (.add (.var "sz") (.var "sz")),   -- 109
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 110
+      .jmp 108,   -- 111
+      .assign "r" (.mod (.var "off") (.var "sz")),   -- 112
+      .br (.ne (.var "r") (.lit 0)) 116,   -- 113
+      .prim "slab_bad_free",   -- 114
+      .jmp 152,   -- 115
+      .load "x" (Ref.at "mhead" (.var "f")),   -- 116
+      .br (.and (.ne (.var "x") (.lit 0)) (.ne (.var "x") (.var "p"))) 120,   -- 117
+      .load "x" (Ref.at "onext" (.var "x")),   -- 118
+      .jmp 117,   -- 119
+      .br (.ne (.var "x") (.lit 0)) 123,   -- 120
+      .prim "slab_bad_free",   -- 121
+      .jmp 152,   -- 122
+      .load "h" (Ref.at "mhead" (.var "f")),   -- 123
+      .store (Ref.at "onext" (.var "p")) (.var "h"),   -- 124
+      .store (Ref.at "mhead" (.var "f")) (.var "p"),   -- 125
+      .load "n" (Ref.at "minuse" (.var "f")),   -- 126
+      .assign "n" (.sub (.var "n") (.lit 1)),   -- 127
+      .store (Ref.at "minuse" (.var "f")) (.var "n"),   -- 128
+      .br (.eq (.var "h") (.lit 0)) 138,   -- 129
+      .load "nx" (Ref.at "pl" (.var "c")),   -- 130
+      .store (Ref.at "mnext" (.var "f")) (.var "nx"),   -- 131
+      .store (Ref.at "mprev" (.var "f")) (.sym "FRAME_NONE" 0),   -- 132
+      .br (.ne (.var "nx") (.sym "FRAME_NONE" 0)) 136,   -- 133
+      .store (Ref.at "mprev" (.var "nx")) (.var "f"),   -- 134
+      .jmp 136,   -- 135
+      .store (Ref.at "pl" (.var "c")) (.var "f"),   -- 136
+      .jmp 152,   -- 137
+      .br (.eq (.var "n") (.lit 0)) 152,   -- 138
+      .load "pv" (Ref.at "mprev" (.var "f")),   -- 139
+      .load "nx" (Ref.at "mnext" (.var "f")),   -- 140
+      .br (.or (.ne (.var "pv") (.sym "FRAME_NONE" 0)) (.ne (.var "nx") (.sym "FRAME_NONE" 0))) 151,   -- 141
+      .br (.ne (.var "pv") (.sym "FRAME_NONE" 0)) 145,   -- 142
+      .store (Ref.at "mnext" (.var "pv")) (.var "nx"),   -- 143
+      .jmp 146,   -- 144
+      .store (Ref.at "pl" (.var "c")) (.var "nx"),   -- 145
+      .br (.ne (.var "nx") (.sym "FRAME_NONE" 0)) 149,   -- 146
+      .store (Ref.at "mprev" (.var "nx")) (.var "pv"),   -- 147
+      .jmp 149,   -- 148
+      .store (Ref.at "fown" (.var "f")) (.lit 0),   -- 149
+      .jmp 151,   -- 150
+      .jmp 152,   -- 151
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 152
+      .jmp 154,   -- 153
+      .jmp 2   -- 154
     ] := by
   decide
 
