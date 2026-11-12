@@ -2420,6 +2420,14 @@ simulator's `mu`, over C2.4c's parts. Then INVARIANTS.md's "A
 cross-call completes within ..." cites it, in its symbols. Imitate
 scheduler/loop_ipi2.lean (`wake_enter_bounded`) and model/Pace.lean's
 `PRanked.bound`. The check: `lake build`, no sorry, the simulator.
+IN PART (2026-11-12): concurrency/xcall2_owe.lean, `OweP` (an `owe`
+word that reads 1 has its request on that mailbox's lists, or its
+initiator between the count and the push: xcall.lean's `memO` the
+other way), on xcall.lean's program, read at xcall2.lean's pcs
+(`owe2`). With it "nothing owed" in the wait gives `done = k` by
+`count_eq`. The call's ranking is owed, in a module of its own:
+xcall2_bound.lean is imported by xcall2_bound_t.lean, so the call
+cannot be proved there.
 C2.5, x86-TSO (done, 2026-11-12). Files: concurrency/xcall2_tso.lean,
 concurrency/xcall2_tso_irq.lean, concurrency/xcall2_tso_irq_sim.py
 (new). Statement: the theorems of xcall_tso.lean and

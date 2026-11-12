@@ -13,7 +13,8 @@
 # xcall2_tso.lean, which it imports (its x86-TSO forms), and
 # xcall2_bound.lean (the bound, grain C2.4; model/Pace.lean) and
 # xcall2_lists.lean (the lists as a function of the state, C2.4b) and
-# xcall2_bound_t.lean (a target's part of the bound, C2.4c).
+# xcall2_bound_t.lean (a target's part of the bound, C2.4c) and
+# xcall2_owe.lean (an owe word read 1 is on a list, for C2.4d).
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
@@ -59,9 +60,9 @@ $(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lea
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@
 
-$(XGEN): xcall.lean xcall2.lean xcall2_irq.lean xcall2_tso.lean xcall2_tso_irq.lean xcall2_bound.lean xcall2_lists.lean xcall2_bound_t.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
+$(XGEN): xcall.lean xcall2.lean xcall2_irq.lean xcall2_tso.lean xcall2_tso_irq.lean xcall2_bound.lean xcall2_lists.lean xcall2_bound_t.lean xcall2_owe.lean xcall_irq.lean xcall_tso.lean xcall_tso_irq.lean xcall_gen.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Count.lean \
          $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(ROOT)/model/Wait.lean $(ROOT)/model/TSOIrq.lean $(ROOT)/model/Pace.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2 concurrency.xcall2_irq concurrency.xcall2_tso_irq concurrency.xcall2_bound concurrency.xcall2_lists concurrency.xcall2_bound_t
+	cd $(ROOT) && $(LAKE) build xcall_gen concurrency.xcall_tso_irq concurrency.xcall2 concurrency.xcall2_irq concurrency.xcall2_tso_irq concurrency.xcall2_bound concurrency.xcall2_lists concurrency.xcall2_bound_t concurrency.xcall2_owe
 
 xcall.c: $(XGEN)
 	$(XGEN) > $@.tmp && mv $@.tmp $@
