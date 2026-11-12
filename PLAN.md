@@ -792,6 +792,20 @@ free frames; two exact-line checks). Checkpoints: a module whose
 every statement is proved may land before its headline theorem,
 checked by the build, with its clause here saying what is owed
 (HACKING.md, "Working in parallel").
+From the owner (2026-11-12, 04:30 UTC), two things. First, the
+decision the plan board lists first, on the wait of a cross-call, is
+RATIFIED as recommended there (the first of its three options); the
+session that analysed it, B2's, writes the decision's text into the
+decisions below, beside "Cross-calls, realised", and the work as
+small grains under row C2. Second, the week's usage is nearly spent:
+the work turns to small, well-scoped sessions on the smaller model,
+one grain each, and every session in flight on the larger one winds
+down: it finishes the piece in hand to a proved, pushed checkpoint,
+writes its row's "Owed, in order" in its clause here as grains (each
+a paragraph: the files, the statement or change, the module to
+imitate, and the check that decides it: a simulator, the
+differential test, or a build with no sorry), and stops. New work
+is taken from those lists.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
