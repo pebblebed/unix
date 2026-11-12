@@ -737,7 +737,7 @@ names, trap_frame_print, the table and intr_register, with its line.
 The docstrings of hal/entry.lean, uaccess.lean and uaccess_fixup.lean
 and README.md still call trap.c trusted; outside this grain's files,
 left for whoever next edits them. Gate and differential test PASS.
-(3) The join of the dispatcher's sites through the wrapper: today
+(3) (taken, 2026-11-12) The join of the dispatcher's sites through the wrapper: today
 syscall/ucopy_sites.lean's `SafeIn`/`SafeOut` speak of one raw copy
 at a body's call of uaccess_copy_in/out. State there, for a copy
 out, that the wrapper (hal/uaccess_wrap.lean) makes between one and
