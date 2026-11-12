@@ -24,10 +24,13 @@ The program is whole.lean's with two bodies changed and nothing else:
 The renamings, the drain, the push, the arrival's two ends and the
 replacement of the loop's calls are whole.lean's own definitions, used
 here, not restated. `sched_requeue` is not in this program: the loop
-does not call it. It is a caller's of the turnstile (PLAN.md,
-"Lending", (d)), and its composition with the loop is runqueue2's
-frame: a requeue writes the list words of a queue under that queue's
-lock, as an enqueue and a pick do.
+does not call it; its caller is the turnstile's (PLAN.md, "Lending",
+(d)). So what this family proves is of the loop with no requeue
+beside it. A requeue writes a queue's list words under that queue's
+lock, as an enqueue and a pick do, and scheduler/runqueue2.lean's own
+test runs the three together; that the loop's theorems stand with a
+requeue beside the loop is argued from that and proved by no module
+(PLAN.md).
 
 ## The table of pcs, whole.lean's to this program's
 

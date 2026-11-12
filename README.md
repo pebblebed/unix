@@ -442,6 +442,11 @@ Map of the source tree:
                          the wake-list invariant, kept by every
                          step given callers that push only what
                          is on no list
+      whole2_j.lean      whole_j.lean over whole2.lean's program:
+                         the queue invariant of the three words
+                         whole_j reads (the new instructions leave
+                         them alone); what qprev, qof and qlv say
+                         is runqueue2's, not stated of this program
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

@@ -576,8 +576,23 @@ this program, whole_w.lean's statements and proofs with the pcs moved
 by the table (the names are whole_w's, in Scheduler.Whole2; its step
 macros are w2_local, w2_branch). A module of this family sets
 maxRecDepth 2000: the default is not enough for a simp that walks a
-listing of 239 instructions to a pc, where 223 passed. Owed here:
-whole2_j, _r, _thm, _live, written against runqueue2's invariant when B1b has
+listing of 239 instructions to a pc, where 223 passed.
+scheduler/whole2_j.lean is in (2026-11-12): the queue invariant JQ and
+JQ_step over this program, whole_j.lean's statement and proof.
+whole_j does not rest on runqueue.lean's invariant: it states the
+FIFOs with scheduler/fifo.lean's QS, which reads qhead, qnext and
+qtail only, and the sixteen new instructions write none of the three,
+so they are frame steps and each clause holds at a new pc as at the
+old one after it. So this family and the ports on it do not wait on
+runqueue2's step theorem. What that leaves unstated of this program:
+the new words' own facts (runqueue2_inv.lean's mirror, memOf, ofMem
+at these pcs), checked on executions by whole2_sim.py and to be
+proved of runqueue2's test, which runs the same bodies; and, proved
+by no module, that the loop's theorems stand with a requeue beside
+the loop (no program has both: argued from the queue's lock and
+runqueue2's test; an owner's or coordinator's call whether a module
+is wanted). Owed here:
+whole2_r, _thm, _live, written against runqueue2's invariant when B1b has
 pushed its statement; then the port of loop_irq, loop_ipi, root_live
 and root_fair.
 Update this line and the milestone table as work lands. Decisions
