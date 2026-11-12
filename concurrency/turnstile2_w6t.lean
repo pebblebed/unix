@@ -23,14 +23,9 @@ last thread was moved), 112 (`tprev` of the thread after the gap), 113
   thread-0 word, which no clause reads.
 * 110, `tail[iQ] := pv`: `tailStale` closes; the level ends at the
   gap, whose last thread is `pv` (`ListsOK.tailM`, from
-  concurrency/turnstile2_w5u.lean's `tailQ`). Proved under `hn : n =
-  0`: the branch at 109 comes to 110 only with `n` 0, but no clause of
-  `CpuOK` says so there, and with `n` not 0 the store breaks `tail`.
-  The clause owed (the grain did not add it, by its rules): `n110 :
-  c.pc = 110 → c.l "n" = 0` in `CpuOK`, made by `step_109_t` from its
-  condition, as T.5b's `n67` is by `step_66_t`.
-  concurrency/turnstile2_sim.py's 40 runs keep it in every state at 110
-  (5172 of them; a wrapper, not yet in `check_inv`).
+  concurrency/turnstile2_w5u.lean's `tailQ`). The branch at 109 comes
+  to 110 only with `n` 0 (`n110` of `CpuOK`, PLAN.md, B2's T.6b), so
+  the level ends at the gap and the store of `pv` keeps `tail`.
 -/
 
 set_option warningAsError true
@@ -587,14 +582,14 @@ theorem ListsOK.tailM (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s
 end tailM
 
 set_option maxHeartbeats 4000000 in
-/-- The tail store of a level whose last thread was moved, under `hn`:
-the branch at 109 found `n` 0, which `CpuOK` does not record at 110
-(the clause owed is `n110`, this file's header). No other CPU reads
-the index: one that reads a tail is in a chain section for another
-lock, at another turnstile. -/
+/-- The tail store of a level whose last thread was moved: the branch
+at 109 found `n` 0 (`n110`). No other CPU reads the index: one that
+reads a tail is in a chain section for another lock, at another
+turnstile. -/
 theorem step_110 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 110)
-    (hn : (s.cpu k).l "n" = 0) : Inv (step prog s k v) := by
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 110) :
+    Inv (step prog s k v) := by
+  have hn := (hC k).n110 hp
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
   obtain ⟨hts, hT0⟩ := (hC k).tsActive (by omega)
   have hq := (hC k).qLt (by omega)

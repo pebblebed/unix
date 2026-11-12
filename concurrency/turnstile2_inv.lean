@@ -266,6 +266,9 @@ writes a nonzero `on`, and it is asleep. -/
   pv106  : c.pc = 108 → c.l "pv" ≠ 0
   gap    : (c.pc = 107 ∨ c.pc = 109 ∨ c.pc = 110 ∨ c.pc = 112) →
              Gap (W (iQ c)) (c.l "pv") (c.l "n")
+  /-- The tail store at 110 is reached only with no successor: the
+branch at 109 found `n` 0. -/
+  n110   : c.pc = 110 → c.l "n" = 0
   tnextT : (114 ≤ c.pc ∧ c.pc ≤ 119) → g "tnext" (c.l "t") = 0
   tlLoaded2 : (c.pc = 115 ∨ c.pc = 116) → g "tail" (iP c) = c.l "tl"
   tprevT : (116 ≤ c.pc ∧ c.pc ≤ 119) → g "tprev" (c.l "t") = c.l "tl"
