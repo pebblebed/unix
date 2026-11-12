@@ -368,6 +368,7 @@ roots = [
   "vm.cow_inv",
   "vm.cow_lem",
   "vm.cow_ref",
+  "vm.cow_ref_tso",
   "vm.cow_step",
   "vm.cow_thm",
   "vm.cow_tlb",
