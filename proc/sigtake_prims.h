@@ -8,7 +8,8 @@
  * and are called with a signal of 1 to NSIG (sigtake_step.lean,
  * scan_index and taken_index), so no shift is out of range and no
  * array index outside. A pending word is written only under
- * proc_lock (here, and proc/proc.c's sends and cancels); a thread's
+ * proc_lock (here, by the emitted sends, and by proc/proc.c's
+ * cancels); a thread's
  * mask is written by the thread alone (proc/sigmask.c), which is the
  * one running this. */
 #pragma once
@@ -65,6 +66,15 @@ static inline uint64_t sig_handler(struct proc *p, uint64_t sg) { return p->sig[
 static inline uint64_t sig_resethand(struct proc *p, uint64_t sg) { return (p->sig[sg - 1].flags & SA_RESETHAND) != 0; }
 static inline void sig_handler_reset(struct proc *p, uint64_t sg) { p->sig[sg - 1].handler = SIG_DFL; }
 
+/* The sends' halves (sig_post_group, sig_post_thread): the sender
+ * noted in the signal's slot, which the emitted send does only while
+ * the signal is not pending (sigtake_step.lean, post_group_slot and
+ * post_thread_slot), and the bit set. */
+static inline void sig_group_from(struct proc *p, uint64_t sig, struct sigsender from) { p->sigfrom[sig - 1] = from; }
+static inline void sig_group_set(struct proc *p, uint64_t sig) { p->sigpending |= SIG_CELL(sig); }
+static inline void sig_thread_from(struct thread *t, uint64_t sig, uint32_t pid) { t->sigfrom[sig - 1] = pid; }
+static inline void sig_thread_set(struct thread *t, uint64_t sig) { t->sigpending |= SIG_CELL(sig); }
+
 /* rt_sigaction's two copies: the action as it is, and the new one. */
 static inline void sig_action_old(struct proc *p, uint64_t sig, struct sigact *old) { *old = p->sig[sig - 1]; }
 static inline void sig_action_put(struct proc *p, uint64_t sig, const struct sigact *act) { p->sig[sig - 1] = *act; }
@@ -73,3 +83,5 @@ static inline void sig_action_put(struct proc *p, uint64_t sig, const struct sig
 uint64_t sig_take(struct thread *t, struct proc *p, struct sig_taken *out);
 uint64_t sig_action_swap(struct proc *p, uint64_t sig, uint64_t has_act, const struct sigact *act,
                          struct sigact *old);
+void sig_post_group(struct proc *p, uint64_t sig, struct sigsender from);
+void sig_post_thread(struct thread *t, uint64_t sig, uint32_t pid);

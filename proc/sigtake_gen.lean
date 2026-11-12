@@ -31,19 +31,32 @@ def actionFn : Fn :=
     paramNames := ["p", "sig", "has_act", "act", "old"], body := actionS, retType := "uint64_t",
     retVal := some (.var "r") }
 
+/-- The sends: the group's (post_signal, notify_parent) and one
+thread's (kill_thread). The cell's read is assigned by its call's
+text. -/
+def postGroupFn : Fn :=
+  { name := "sig_post_group", params := "struct proc *p, uint64_t sig, struct sigsender from",
+    paramNames := ["p", "sig", "from"], body := postGroupS, extraLocals := ["pd"] }
+
+def postThreadFn : Fn :=
+  { name := "sig_post_thread", params := "struct thread *t, uint64_t sig, uint32_t pid",
+    paramNames := ["t", "sig", "pid"], body := postThreadS, extraLocals := ["pd"] }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from proc/sigtake.lean by `lake build sigtake_gen`. Do
- * not edit. The Lean files hold the taking of a pending signal and
- * rt_sigaction's change as a program (sigtake.lean), the proofs that
- * the signal taken is pending and not blocked, the lowest such, the
- * thread's own before the group's, that none is passed over, that a
- * handler is never entered for SIGKILL or SIGSTOP nor an action
- * stored for them, and that every cell touched is a signal's
- * (sigtake_step.lean), and the printer that produced this text. Both
- * functions are called with proc_lock held: the proofs take the lock
- * around each, and that the callers in proc/signal.c and proc/sys.c
- * do is trusted. The cells are proc/sigtake_prims.h's.
+ * not edit. The Lean files hold the taking of a pending signal,
+ * rt_sigaction's change and the sends as a program (sigtake.lean),
+ * the proofs that the signal taken is pending and not blocked, the
+ * lowest such, the thread's own before the group's, that none is
+ * passed over, that a handler is never entered for SIGKILL or SIGSTOP
+ * nor an action stored for them, that a send writes the sender's
+ * slot only while the signal is not pending, and that every cell
+ * touched is a signal's (sigtake_step.lean), and the printer that
+ * produced this text. Every function is called with proc_lock held:
+ * the proofs take the lock around each, and that the callers in
+ * proc/signal.c, proc/sys.c and proc/proc.c do is trusted. The cells
+ * are proc/sigtake_prims.h's.
  */
 #include <stdint.h>
 #include \"proc/sigtake_prims.h\"
@@ -53,4 +66,5 @@ end Proc.Sigtake
 
 def main : IO Unit :=
   IO.print (Model.emit Proc.Sigtake.ctx Proc.Sigtake.header
-    [Proc.Sigtake.takeFn, Proc.Sigtake.actionFn])
+    [Proc.Sigtake.takeFn, Proc.Sigtake.actionFn, Proc.Sigtake.postGroupFn,
+     Proc.Sigtake.postThreadFn])

@@ -42,6 +42,13 @@ read of them.
                            rt_sigaction's change: refused for a
                            number that is no signal, and for a new
                            action for SIGKILL or SIGSTOP.
+    sig_post_group(p, sig, from), sig_post_thread(t, sig, pid)
+                           a send (proc/proc.c's post_signal,
+                           notify_parent, kill_thread): the cell
+                           read; if it is clear, the sender's slot
+                           written; the cell set. A second send while
+                           the signal is pending keeps the first's
+                           sender.
 
 Each is called with proc_lock held, which is the caller's to do
 (proc/signal.c and proc/sys.c, trusted): the test takes the lock
@@ -52,10 +59,11 @@ The test program. Every CPU is a thread of one group and, forever,
 one of: outside the lock, a change of one cell of its own mask, never
 SIGKILL's or SIGSTOP's (proc/sigmask.lean proves that of the word);
 under the lock, `sig_take`; `sig_action_swap` with any handler; a
-send to the group or to any thread (a cell set); a cancel (the
-group's cell and a thread's cleared: a stop and a continue cancel
-each other as they are sent, proc/proc.c). The sends and the cancel
-stand for proc/proc.c's, which are trusted.
+send to the group or to any thread (`sig_post_group`,
+`sig_post_thread`, from any sender); a cancel (the group's cell and a
+thread's cleared: a stop and a continue cancel each other as they are
+sent, proc/proc.c). The cancel stands for proc/proc.c's, which is
+trusted.
 
 Assumptions beyond the model. One thread per CPU; the semantics is
 sequentially consistent (the mask's cell is the thread's own word,
@@ -63,7 +71,9 @@ written outside the lock, which model/DRF.lean's discipline does not
 cover: the x86-TSO form is owed). The primitives that carry the
 signal and the action to the caller touch no modelled word; that
 sig_thread_take's and sig_group_take's copy to out->from is the
-model's `fr` is read, not proved.
+model's `fr`, and that sig_group_from's and sig_thread_from's store
+of the sender is the model's store of a word to the slot, is read,
+not proved.
 -/
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
@@ -186,12 +196,35 @@ def actionS : Stmt := seqs
             .assign "r" (.lit 0) ]))
       .skip ]
 
+/-- `sig_post_group(p, sig, from)`: a send to the group (proc/proc.c's
+post_signal and notify_parent). The cell read; if it is clear, the
+sender's slot written (any word: who sent it); the cell set. A second
+send while the signal is pending keeps the first's sender. -/
+def postGroupS : Stmt := seqs
+  [ .call "pd = sig_group_has(p, sig)" (.load "pd" (gpOf (.var "sig"))),
+    .ite (.eq (.var "pd") (.lit 0))
+      (.call "sig_group_from(p, sig, from)"
+        (.seq (.choose "fv" (.lit (2 ^ 64))) (.store (gfOf (.var "sig")) (.var "fv"))))
+      .skip,
+    .call "sig_group_set(p, sig)" (.store (gpOf (.var "sig")) (.lit 1)) ]
+
+/-- `sig_post_thread(t, sig, pid)`: a send to one thread (proc/proc.c's
+kill_thread, for tkill and tgkill), the thread being `to`; as the
+group's. -/
+def postThreadS : Stmt := seqs
+  [ .call "pd = sig_thread_has(t, sig)" (.load "pd" (tpOf (.var "to") (.var "sig"))),
+    .ite (.eq (.var "pd") (.lit 0))
+      (.call "sig_thread_from(t, sig, pid)"
+        (.seq (.choose "fv" (.lit (2 ^ 64))) (.store (tfOf (.var "to") (.var "sig")) (.var "fv"))))
+      .skip,
+    .call "sig_thread_set(t, sig)" (.store (tpOf (.var "to") (.var "sig")) (.lit 1)) ]
+
 /-! ## The test program -/
 
 /-- What every CPU in the proof runs, forever: a thread of the group
 changes its own mask (never SIGKILL's cell or SIGSTOP's:
 proc/sigmask.lean), or under proc_lock takes a signal, sends one to
-the group or to a thread, cancels one (a stop and a continue cancel
+the group or to a thread (the sends emitted), cancels one (a stop and a continue cancel
 each other as they are sent), or changes an action. -/
 def test (acq rel : Stmt) : Stmt :=
   let lock : Stmt := .seq (.assign "l" lockSym) (.call "adaptive_acquire(&proc_lock)" acq)
@@ -213,8 +246,8 @@ def test (acq rel : Stmt) : Stmt :=
               (.ite (.eq (.var "op") (.lit 2))
                 (.call "sig_action_swap(p, sig, has_act, act, old)" actionS)
                 (.ite (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") nsig1))
-                  (.ite (.eq (.var "op") (.lit 3)) (.store (gpOf (.var "sig")) (.lit 1))
-                    (.ite (.eq (.var "op") (.lit 4)) (.store (tpOf (.var "to") (.var "sig")) (.lit 1))
+                  (.ite (.eq (.var "op") (.lit 3)) (.call "sig_post_group(p, sig, from)" postGroupS)
+                    (.ite (.eq (.var "op") (.lit 4)) (.call "sig_post_thread(t, sig, pid)" postThreadS)
                       (.seq (.store (gpOf (.var "sig")) (.lit 0))
                             (.store (tpOf (.var "to") (.var "sig")) (.lit 0)))))
                   .skip)),
@@ -229,7 +262,7 @@ theorem prog_eq : prog =
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 95,   -- 2
+      .br .tt 105,   -- 2
       .choose "op" (.lit 6),   -- 3
       .choose "sig" (.lit 66),   -- 4
       .choose "to" (.lit 65536),   -- 5
@@ -239,7 +272,7 @@ theorem prog_eq : prog =
       .choose "bv" (.lit 2),   -- 9
       .store (Ref.at "mk" (.add (.mul .cpu (.lit 65)) (.var "sig"))) (.var "bv"),   -- 10
       .jmp 12,   -- 11
-      .jmp 94,   -- 12
+      .jmp 104,   -- 12
       .assign "l" (.sym "&proc_lock" 1),   -- 13
       .assign "me" .cpu,   -- 14
       .load "self" (Ref.at "current" (.var "me")),   -- 15
@@ -296,7 +329,7 @@ theorem prog_eq : prog =
       .jmp 67,   -- 66
       .assign "act" (.sym "SIG_TAKE_HANDLER" 3),   -- 67
       .jmp 69,   -- 68
-      .jmp 93,   -- 69
+      .jmp 103,   -- 69
       .br (.eq (.var "op") (.lit 2)) 83,   -- 70
       .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 71
       .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 82,   -- 72
@@ -309,19 +342,29 @@ theorem prog_eq : prog =
       .jmp 80,   -- 79
       .assign "r" (.lit 0),   -- 80
       .jmp 82,   -- 81
-      .jmp 93,   -- 82
-      .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 93,   -- 83
-      .br (.eq (.var "op") (.lit 3)) 87,   -- 84
-      .store (Ref.at "gp" (.var "sig")) (.lit 1),   -- 85
-      .jmp 92,   -- 86
-      .br (.eq (.var "op") (.lit 4)) 90,   -- 87
-      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 1),   -- 88
-      .jmp 92,   -- 89
-      .store (Ref.at "gp" (.var "sig")) (.lit 0),   -- 90
-      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 0),   -- 91
-      .jmp 93,   -- 92
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 93
-      .jmp 2   -- 94
+      .jmp 103,   -- 82
+      .br (.and (.lt (.lit 0) (.var "sig")) (.lt (.var "sig") (.sym "NSIG + 1" 65))) 103,   -- 83
+      .br (.eq (.var "op") (.lit 3)) 92,   -- 84
+      .load "pd" (Ref.at "gp" (.var "sig")),   -- 85
+      .br (.eq (.var "pd") (.lit 0)) 90,   -- 86
+      .choose "fv" (.lit 18446744073709551616),   -- 87
+      .store (Ref.at "gf" (.var "sig")) (.var "fv"),   -- 88
+      .jmp 90,   -- 89
+      .store (Ref.at "gp" (.var "sig")) (.lit 1),   -- 90
+      .jmp 102,   -- 91
+      .br (.eq (.var "op") (.lit 4)) 100,   -- 92
+      .load "pd" (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))),   -- 93
+      .br (.eq (.var "pd") (.lit 0)) 98,   -- 94
+      .choose "fv" (.lit 18446744073709551616),   -- 95
+      .store (Ref.at "tf" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.var "fv"),   -- 96
+      .jmp 98,   -- 97
+      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 1),   -- 98
+      .jmp 102,   -- 99
+      .store (Ref.at "gp" (.var "sig")) (.lit 0),   -- 100
+      .store (Ref.at "tp" (.add (.mul (.var "to") (.lit 65)) (.var "sig"))) (.lit 0),   -- 101
+      .jmp 103,   -- 102
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 103
+      .jmp 2   -- 104
     ] := by
   decide
 

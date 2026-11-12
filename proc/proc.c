@@ -41,6 +41,7 @@
 #include "proc/proc_table_prims.h"
 #include "proc/proc_tree.h"
 #include "proc/proc_tree_prims.h"
+#include "proc/sigtake_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "threads/thread.h"
@@ -158,9 +159,7 @@ static void notify_parent(struct proc *p, bool cldstop)
     struct proc *parent = p->parent;
     if (parent != NULL && !proc_signal_ignored(parent, SIGCHLD) &&
         !(cldstop && (parent->sig[SIGCHLD - 1].flags & SA_NOCLDSTOP) != 0)) {
-        if ((parent->sigpending & SIGBIT(SIGCHLD)) == 0)
-            parent->sigfrom[SIGCHLD - 1] = KERNEL_SENDER;   /* Linux's CLD_* codes are owed */
-        parent->sigpending |= SIGBIT(SIGCHLD);
+        sig_post_group(parent, SIGCHLD, KERNEL_SENDER);   /* Linux's CLD_* codes are owed */
         kick_threads(parent, SIGCHLD);
     }
 }
@@ -678,9 +677,8 @@ static bool post_signal(struct proc *target, uint64_t sig, struct sigsender from
             target->pending = sig;                   /* fatal now: it cannot be caught or blocked */
         kick_threads(target, 0);
     } else {
-        if ((target->sigpending & SIGBIT(sig)) == 0)
-            target->sigfrom[sig - 1] = from;         /* a second while pending keeps the first's */
-        target->sigpending |= SIGBIT(sig);           /* taken by a thread that does not block it */
+        sig_post_group(target, sig, from);           /* a second while pending keeps the first's sender;
+                                                        taken by a thread that does not block it */
         kick_threads(target, sig);
     }
     return true;
@@ -818,9 +816,7 @@ static uint64_t kill_thread(uint64_t tgid, uint64_t tid, uint64_t sig)
         kick_threads(g, 0);
     } else {
         struct proc *me_p = me()->proc;
-        if ((t->sigpending & SIGBIT(sig)) == 0)
-            t->sigfrom[sig - 1] = me_p != NULL ? (uint32_t)me_p->pid : 0;   /* si_code SI_TKILL */
-        t->sigpending |= SIGBIT(sig);
+        sig_post_thread(t, sig, me_p != NULL ? (uint32_t)me_p->pid : 0);   /* si_code SI_TKILL */
         if ((t->sigmask & (UINT64_C(1) << (sig - 1))) == 0)
             sleepq_kick(t, SLEEPQ_INTR);
     }

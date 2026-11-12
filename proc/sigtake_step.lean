@@ -20,8 +20,13 @@ state of any number of CPUs, and the theorems read off it.
   deliverable to the thread: a pending signal it does not block is
   never passed over. SIGKILL and SIGSTOP are in no mask
   (`unblockable`), so neither is ever passed over.
-* `lock_exclusive`, `writes_locked`: every write of a pending cell or
-  a handler is by proc_lock's holder, and there is one holder. So the
+* `post_group_slot`, `post_thread_slot`: a send (sig_post_group,
+  sig_post_thread) writes the sender's slot only while the signal's
+  cell is clear, by proc_lock's holder: a second send while the
+  signal is pending keeps the first's sender.
+* `lock_exclusive`, `writes_locked`: every write of a pending cell, a
+  sender's slot or a handler is by proc_lock's holder, and there is
+  one holder. So the
   cell `sig_take` clears was set when it was read and was cleared by
   no other since: a pending signal is taken once.
 * `outcome_drop`, `outcome_default`, `outcome_handler`: a signal is
@@ -41,14 +46,15 @@ is proc/exec_stack.lean's kind of clause, closed the same way.
 `CpuOK` adds what the locals say of memory: while the thread scans
 under the lock, the cells below its counter are not deliverable
 (`scan_o`, `scan_g`), what it read is what is there (`lpd_o` and the
-like, and `lfr_o`, `lfr_g` of a sender's slot), and what it found is deliverable and the lowest (`found_o`,
+like, `lfr_o`, `lfr_g` of a sender's slot, and `lps_g`, `lps_t` of
+the cell a send sets), and what it found is deliverable and the lowest (`found_o`,
 `found_g`). These survive another CPU's step because that CPU does
 not hold the lock and so writes no pending cell (`mutex`), and
 writes no cell of this thread's mask (`CpuOK.set`).
 
-Ninety-five pcs: seventy by one tactic (`plain_pc`: no shared
-word written, every clause carried), seven stores by the holder by
-another (`held_store`), and eighteen by name.
+A hundred and five pcs: seventy-six by one tactic (`plain_pc`: no
+shared word written, every clause carried), nine stores by the
+holder by another (`held_store`), and twenty by name.
 -/
 
 set_option warningAsError true
@@ -73,11 +79,11 @@ def Dgrp (g : Store) (id s' : Nat) : Prop :=
 /-- This CPU's thread owns proc_lock: from the successful CAS to the
 release. -/
 def holdsA (c : Cpu) : Prop :=
-  (c.pc = 18 ∧ c.l "old" = 0) ∨ c.pc = 19 ∨ (22 ≤ c.pc ∧ c.pc ≤ 93)
+  (c.pc = 18 ∧ c.l "old" = 0) ∨ c.pc = 19 ∨ (22 ≤ c.pc ∧ c.pc ≤ 103)
 
 /-- What a CPU's locals say by its pc alone. -/
 def Loc (c : Cpu) : Prop :=
-  (14 ≤ c.pc ∧ c.pc ≤ 93 → c.l "l" = 1) ∧
+  (14 ≤ c.pc ∧ c.pc ≤ 103 → c.l "l" = 1) ∧
   (c.pc = 15 → c.l "me" = c.id) ∧
   (16 ≤ c.pc ∧ c.pc ≤ 21 → c.l "self" = c.id + 1) ∧
   (c.pc = 9 ∨ c.pc = 10 → 1 ≤ c.l "sig" ∧ c.l "sig" ≤ 64 ∧ c.l "sig" ≠ 9 ∧ c.l "sig" ≠ 19) ∧
@@ -113,7 +119,8 @@ def Loc (c : Cpu) : Prop :=
   (73 ≤ c.pc ∧ c.pc ≤ 81 → 1 ≤ c.l "sig" ∧ c.l "sig" ≤ 64) ∧
   (75 ≤ c.pc ∧ c.pc ≤ 79 → (c.l "has_act" ≠ 0 → c.l "sig" ≠ 9 ∧ c.l "sig" ≠ 19)) ∧
   (c.pc = 77 ∨ c.pc = 78 → c.l "has_act" ≠ 0) ∧
-  (84 ≤ c.pc ∧ c.pc ≤ 91 → 1 ≤ c.l "sig" ∧ c.l "sig" ≤ 64)
+  (84 ≤ c.pc ∧ c.pc ≤ 101 → 1 ≤ c.l "sig" ∧ c.l "sig" ≤ 64) ∧
+  (c.pc = 87 ∨ c.pc = 88 ∨ c.pc = 95 ∨ c.pc = 96 → c.l "pd" = 0)
 
 structure CpuOK (g : Store) (c : Cpu) : Prop where
   loc : Loc c
@@ -130,6 +137,10 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   own, and the group's. -/
   lfr_o : c.pc = 51 → c.l "fr" = g "tf" (c.id * 65 + c.l "sg")
   lfr_g : c.pc = 54 → c.l "fr" = g "gf" (c.l "sg")
+  /-- What a send read of the cell it sets: the group's, and a
+  thread's. -/
+  lps_g : 86 ≤ c.pc ∧ c.pc ≤ 88 → c.l "pd" = g "gp" (c.l "sig")
+  lps_t : 94 ≤ c.pc ∧ c.pc ≤ 96 → c.l "pd" = g "tp" (c.l "to" * 65 + c.l "sig")
   /-- The thread's own signals below `s` are not deliverable. -/
   scan_o : 27 ≤ c.pc ∧ c.pc ≤ 35 ∧ c.l "sg" = 0 →
     ∀ s', 1 ≤ s' → s' < c.l "s" → s' ≤ 64 → ¬ Down g c.id s'
@@ -202,6 +213,12 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   lfr_g := fun hh => by
     have hA : holdsA c := Or.inr (Or.inr (by omega))
     rw [hgf hA]; exact h.lfr_g hh
+  lps_g := fun hh => by
+    have hA : holdsA c := Or.inr (Or.inr (by omega))
+    rw [hgp hA]; exact h.lps_g hh
+  lps_t := fun hh => by
+    have hA : holdsA c := Or.inr (Or.inr (by omega))
+    rw [htp hA]; exact h.lps_t hh
   scan_o := fun hh s' h1 h2 h3 => by
     have hA : holdsA c := Or.inr (Or.inr (by omega))
     have := h.scan_o hh s' h1 h2 h3
@@ -338,7 +355,7 @@ macro "carry " f:ident : tactic =>
 macro "carry_any" : tactic =>
   `(tactic| first
       | carry cur | carry holds | carry lpd_o | carry lbl_o | carry lpd_g | carry lbl_g
-      | carry lfr_o | carry lfr_g
+      | carry lfr_o | carry lfr_g | carry lps_g | carry lps_t
       | carry scan_o | carry found_o | carry none_o | carry scan_g | carry found_g | carry none_g)
 
 set_option hygiene false in
@@ -961,7 +978,19 @@ theorem st84 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
     Inv (step prog s k v) := by plain_pc
 
 theorem st85 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 85) :
-    Inv (step prog s k v) := by held_store
+    Inv (step prog s k v) := by
+  have hk := h.cpu k
+  loc_facts
+  sstep
+  evals
+  refine ⟨ids_upd' h k _ rfl, fun c => ?_, h.hd9, h.hd19, h.mk9⟩
+  by_cases hck : c = k
+  · rw [hck]; simp only [upd_same]
+    constructor
+    case loc => loc_tail
+    case lps_g => intro _; nfg
+    all_goals carry_any
+  · simp only [upd_ne _ _ _ _ hck]; exact h.cpu c
 
 theorem st86 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 86) :
     Inv (step prog s k v) := by plain_pc
@@ -979,24 +1008,66 @@ theorem st90 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 
     Inv (step prog s k v) := by held_store
 
 theorem st91 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 91) :
-    Inv (step prog s k v) := by held_store
+    Inv (step prog s k v) := by plain_pc
 
 theorem st92 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 92) :
     Inv (step prog s k v) := by plain_pc
 
 theorem st93 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 93) :
-    Inv (step prog s k v) := by held_store
+    Inv (step prog s k v) := by
+  have hk := h.cpu k
+  loc_facts
+  sstep
+  evals
+  refine ⟨ids_upd' h k _ rfl, fun c => ?_, h.hd9, h.hd19, h.mk9⟩
+  by_cases hck : c = k
+  · rw [hck]; simp only [upd_same]
+    constructor
+    case loc => loc_tail
+    case lps_t => intro _; nfg
+    all_goals carry_any
+  · simp only [upd_ne _ _ _ _ hck]; exact h.cpu c
 
 theorem st94 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 94) :
+    Inv (step prog s k v) := by plain_pc
+
+theorem st95 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 95) :
+    Inv (step prog s k v) := by plain_pc
+
+theorem st96 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 96) :
+    Inv (step prog s k v) := by held_store
+
+theorem st97 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 97) :
+    Inv (step prog s k v) := by plain_pc
+
+theorem st98 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 98) :
+    Inv (step prog s k v) := by held_store
+
+theorem st99 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 99) :
+    Inv (step prog s k v) := by plain_pc
+
+theorem st100 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 100) :
+    Inv (step prog s k v) := by held_store
+
+theorem st101 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 101) :
+    Inv (step prog s k v) := by held_store
+
+theorem st102 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 102) :
+    Inv (step prog s k v) := by plain_pc
+
+theorem st103 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 103) :
+    Inv (step prog s k v) := by held_store
+
+theorem st104 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 104) :
     Inv (step prog s k v) := by plain_pc
 
 
 /-! ## The invariant of every reachable state -/
 
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog s k v) := by
-  by_cases h95 : 95 ≤ (s.cpu k).pc
+  by_cases h105 : 105 ≤ (s.cpu k).pc
   · step_halted prog prog_eq h (s.cpu k).pc
-  pc_cases (s.cpu k).pc : 95 with hp
+  pc_cases (s.cpu k).pc : 105 with hp
   · exact st0 s k v h hp
   · exact st1 s k v h hp
   · exact st2 s k v h hp
@@ -1092,6 +1163,16 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · exact st92 s k v h hp
   · exact st93 s k v h hp
   · exact st94 s k v h hp
+  · exact st95 s k v h hp
+  · exact st96 s k v h hp
+  · exact st97 s k v h hp
+  · exact st98 s k v h hp
+  · exact st99 s k v h hp
+  · exact st100 s k v h hp
+  · exact st101 s k v h hp
+  · exact st102 s k v h hp
+  · exact st103 s k v h hp
+  · exact st104 s k v h hp
   · omega
 
 theorem take_inv {s : Sys n} (h : Reach prog (init n) s) : Inv s :=
@@ -1104,10 +1185,13 @@ theorem lock_exclusive {s : Sys n} (h : Reach prog (init n) s) (c c' : Fin n)
     (hc : holdsA (s.cpu c)) (hc' : holdsA (s.cpu c')) : c = c' :=
   mutex (take_inv h) c c' hc hc'
 
-/-- The pcs that write a pending cell or a handler: sig_take's two
-clears (inside sig_thread_take and sig_group_take) and its reset, rt_sigaction's store, the sends and the cancel. -/
+/-- The pcs that write a pending cell, a sender's slot or a handler:
+sig_take's two clears (inside sig_thread_take and sig_group_take)
+and its reset, rt_sigaction's store, the sends' slots and cells
+(sig_post_group, sig_post_thread) and the cancel. -/
 def WritePc (pc : Nat) : Prop :=
-  pc = 51 ∨ pc = 54 ∨ pc = 65 ∨ pc = 78 ∨ pc = 85 ∨ pc = 88 ∨ pc = 90 ∨ pc = 91
+  pc = 51 ∨ pc = 54 ∨ pc = 65 ∨ pc = 78 ∨ pc = 88 ∨ pc = 90 ∨ pc = 96 ∨ pc = 98 ∨
+    pc = 100 ∨ pc = 101
 
 /-- The pcs that read a sender's slot: sig_take's two takes, the
 thread's own and the group's. -/
@@ -1166,6 +1250,29 @@ theorem sender_own {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hs : (s.
 theorem sender_group {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) (hs : (s.cpu c).pc = 54) :
     (s.cpu c).l "fr" = s.g "gf" ((s.cpu c).l "sg") :=
   ((take_inv h).cpu c).lfr_g hs
+
+/-- A send to the group writes the sender's slot only while the
+signal's cell is clear, and by proc_lock's holder: a second send
+while the signal is pending keeps the first's sender, which the take
+then hands out (`sender_group`). -/
+theorem post_group_slot {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 88) :
+    holdsA (s.cpu c) ∧ s.g "owner" 1 = (s.cpu c).id + 1 ∧ 1 ≤ (s.cpu c).l "sig" ∧
+    (s.cpu c).l "sig" ≤ 64 ∧ s.g "gp" ((s.cpu c).l "sig") = 0 := by
+  at_loc h c hs
+  have hA : holdsA (s.cpu c) := Or.inr (Or.inr (by omega))
+  have e := ((take_inv h).cpu c).lps_g (by omega)
+  exact ⟨hA, ((take_inv h).cpu c).holds hA, by omega, by omega, by rw [← e]; omega⟩
+
+/-- And a send to a thread (`to`), its own slot and cell. -/
+theorem post_thread_slot {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 96) :
+    holdsA (s.cpu c) ∧ s.g "owner" 1 = (s.cpu c).id + 1 ∧ 1 ≤ (s.cpu c).l "sig" ∧
+    (s.cpu c).l "sig" ≤ 64 ∧ s.g "tp" ((s.cpu c).l "to" * 65 + (s.cpu c).l "sig") = 0 := by
+  at_loc h c hs
+  have hA : holdsA (s.cpu c) := Or.inr (Or.inr (by omega))
+  have e := ((take_inv h).cpu c).lps_t (by omega)
+  exact ⟨hA, ((take_inv h).cpu c).holds hA, by omega, by omega, by rw [← e]; omega⟩
 
 /-- sig_take finds none only when none is deliverable: no pending
 signal the thread does not block is passed over. -/

@@ -6,15 +6,17 @@
 # of one group and, on random interleavings with one CPU now and then
 # stalled for hundreds of steps, changes its own mask or, under
 # proc_lock, takes a signal, sends one to the group or to a thread,
-# cancels one, or changes an action.
+# cancels one, or changes an action. The sends are the emitted
+# sig_post_group and sig_post_thread: the cell read, the sender's slot
+# written if it is clear, the cell set.
 #
 # After every step:
 #   the lock: at most one CPU between its compare-and-swap and its
 #       release, and the owner word names it;
 #   SIGKILL and SIGSTOP have no handler but SIG_DFL and are in no
 #       thread's mask;
-#   every write of a pending cell or of a handler is by the lock's
-#       holder.
+#   every write of a pending cell, a sender's slot or a handler is by
+#       the lock's holder.
 # At events:
 #   a clear by sig_take (pc 51 a thread's own cell, 54 the group's):
 #       the cell is set and the taker's mask does not block the signal
@@ -23,8 +25,11 @@
 #       when no signal of the thread's own is deliverable; the
 #       sender's slot read just before (pc 50, 53, under the lock)
 #       is the slot's content: `fr` is tf's or gf's word for the
-#       signal (the slots start at random words, since nothing in
-#       the program writes them yet);
+#       signal, and is the word the send that raised the cell wrote
+#       (the slots start at random words, written by the sends);
+#   a sender's slot written (pc 88 the group's, 96 a thread's): the
+#       signal's cell is clear, so a second send while it is pending
+#       keeps the first's sender;
 #   sig_take finds none (pc 47 with sg 0): none is deliverable;
 #   the outcome (pc 69 by the taken path): dropped only when the
 #       handler is SIG_IGN, or SIG_DFL for a signal ignored by
@@ -82,7 +87,7 @@ def load_prog():
     return prog
 
 PROG = load_prog()
-assert len(PROG) == 95
+assert len(PROG) == 105
 if MODE == 'late':
     assert PROG[37] == ('.assign', 's', ('.lit', 1))
     PROG[37] = ('.assign', 's', ('.lit', 2))
@@ -135,7 +140,7 @@ def step(g, c, v):
     else: raise ValueError(ins)
     c['pc'] = nxt
 
-CAS, RELEASE = 17, 93
+CAS, RELEASE = 17, 103
 def holds(c):
     pc = c['pc']
     return (pc == CAS + 1 and c['l'].get('old', 0) == 0) or pc == CAS + 2 or CAS + 5 <= pc <= RELEASE
@@ -166,10 +171,24 @@ def before(g, cpus, c, cnt, ev_count):
                 cnt[kind][r] = cnt[kind].get(r, 0) + 1
     if ins[0] == '.load' and ins[2][1] in ('tf', 'gf'):
         need(holds(c), 'a read of a sender\'s slot without proc_lock', c)
+    if pc in (88, 96):
+        sig = l.get('sig', 0)
+        cellp = ('gp', sig) if pc == 88 else ('tp', l.get('to', 0) * 65 + sig)
+        need(1 <= sig <= NSIG, 'a sender\'s slot that is no signal\'s', c)
+        need(g.get(cellp, 0) == 0, 'a sender\'s slot written while the signal is pending', c)
+        ev_count['slot_g' if pc == 88 else 'slot_t'] += 1
+    if ins[0] == '.store' and ins[1][1] in ('gp', 'tp') and pc not in (51, 54, 100, 101):
+        r = ref(c, ins[1])
+        if g.get(r, 0) == 0:
+            slot = ('gf' if r[0] == 'gp' else 'tf', r[1])
+            cnt['from'][r] = g.get(slot, 0)
     if pc in (51, 54):
         sg = l.get('sg', 0); kind = 'tp' if pc == 51 else 'gp'
         slot = ('tf', c['id'] * 65 + sg) if pc == 51 else ('gf', sg)
         need(l.get('fr', 0) == g.get(slot, 0), 'the sender taken is not the slot\'s', c)
+        cellt = ('tp', c['id'] * 65 + sg) if pc == 51 else ('gp', sg)
+        need(cellt not in cnt['from'] or cnt['from'][cellt] == l.get('fr', 0),
+             'the sender taken is not the one the raising send wrote', c)
         need(1 <= sg <= NSIG, 'a signal taken that is none', c)
         need((pc == 51) == (l.get('own', 0) != 0), 'the wrong set cleared', c)
         need(deliverable(g, kind, c, sg), 'a signal taken that is not pending or is blocked', c)
@@ -220,8 +239,9 @@ def run(seed, n, steps):
         g[('gf', s)] = rng.randrange(1 << 20)
         for t in range(n): g[('tf', t * 65 + s)] = rng.randrange(1 << 20)
     cpus = [{'id': i, 'pc': 0, 'l': {}} for i in range(n)]
-    cnt = {'raise': {}, 'take': {}, 'cancel': {}}
-    evs = dict(own=0, group=0, none=0, drop=0, default=0, handler=0, action=0, reset=0)
+    cnt = {'raise': {}, 'take': {}, 'cancel': {}, 'from': {}}
+    evs = dict(own=0, group=0, none=0, drop=0, default=0, handler=0, action=0, reset=0,
+               slot_g=0, slot_t=0)
     stalled, until = -1, 0
     for i in range(steps):
         if i >= until:
@@ -239,6 +259,7 @@ def run(seed, n, steps):
             elif x == 'sig': v = rng.choice((0, 65, 9, 19, 17, 18)) if rng.random() < 0.2 else rng.randrange(1, 12)
             elif x == 'to': v = rng.randrange(n)
             elif x == 'hv': v = rng.choice((0, 1, 4096, 8192))
+            elif x == 'fv': v = rng.randrange(1 << 20)
             else: v = rng.randrange(ev(c, ins[2]))
         before(g, cpus, c, cnt, evs)
         step(g, c, v)

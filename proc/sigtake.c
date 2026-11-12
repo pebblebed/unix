@@ -1,21 +1,25 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from proc/sigtake.lean by `lake build sigtake_gen`. Do
- * not edit. The Lean files hold the taking of a pending signal and
- * rt_sigaction's change as a program (sigtake.lean), the proofs that
- * the signal taken is pending and not blocked, the lowest such, the
- * thread's own before the group's, that none is passed over, that a
- * handler is never entered for SIGKILL or SIGSTOP nor an action
- * stored for them, and that every cell touched is a signal's
- * (sigtake_step.lean), and the printer that produced this text. Both
- * functions are called with proc_lock held: the proofs take the lock
- * around each, and that the callers in proc/signal.c and proc/sys.c
- * do is trusted. The cells are proc/sigtake_prims.h's.
+ * not edit. The Lean files hold the taking of a pending signal,
+ * rt_sigaction's change and the sends as a program (sigtake.lean),
+ * the proofs that the signal taken is pending and not blocked, the
+ * lowest such, the thread's own before the group's, that none is
+ * passed over, that a handler is never entered for SIGKILL or SIGSTOP
+ * nor an action stored for them, that a send writes the sender's
+ * slot only while the signal is not pending, and that every cell
+ * touched is a signal's (sigtake_step.lean), and the printer that
+ * produced this text. Every function is called with proc_lock held:
+ * the proofs take the lock around each, and that the callers in
+ * proc/signal.c, proc/sys.c and proc/proc.c do is trusted. The cells
+ * are proc/sigtake_prims.h's.
  */
 #include <stdint.h>
 #include "proc/sigtake_prims.h"
 
 uint64_t sig_take(struct thread *t, struct proc *p, struct sig_taken *out);
 uint64_t sig_action_swap(struct proc *p, uint64_t sig, uint64_t has_act, const struct sigact *act, struct sigact *old);
+void sig_post_group(struct proc *p, uint64_t sig, struct sigsender from);
+void sig_post_thread(struct thread *t, uint64_t sig, uint32_t pid);
 
 uint64_t sig_take(struct thread *t, struct proc *p, struct sig_taken *out)
 {
@@ -94,4 +98,24 @@ uint64_t sig_action_swap(struct proc *p, uint64_t sig, uint64_t has_act, const s
         }
     }
     return r;
+}
+
+void sig_post_group(struct proc *p, uint64_t sig, struct sigsender from)
+{
+    uint64_t pd;
+    pd = sig_group_has(p, sig);
+    if (pd == 0) {
+        sig_group_from(p, sig, from);
+    }
+    sig_group_set(p, sig);
+}
+
+void sig_post_thread(struct thread *t, uint64_t sig, uint32_t pid)
+{
+    uint64_t pd;
+    pd = sig_thread_has(t, sig);
+    if (pd == 0) {
+        sig_thread_from(t, sig, pid);
+    }
+    sig_thread_set(t, sig);
 }

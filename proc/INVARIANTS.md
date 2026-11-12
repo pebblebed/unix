@@ -366,8 +366,9 @@ mended in arch/x86_64/hal/user.c).
 A pending signal is taken once, the lowest the thread does not
 block. Which signal a thread takes at its return to ring 3, the
 clearing of its bit and what the group's action makes of it are
-sig_take's, and rt_sigaction's change is sig_action_swap's
-(proc/sigtake.c, emitted from proc/sigtake.lean and proved in
+sig_take's, rt_sigaction's change is sig_action_swap's, and a
+send's noting of its sender and setting of the bit are
+sig_post_group's or sig_post_thread's (proc/sigtake.c, emitted from proc/sigtake.lean and proved in
 proc/sigtake_step.lean, with a pending set and a mask as a cell per
 signal). In every reachable state of any number of threads of a
 group taking, sending, cancelling and changing actions and their own
@@ -380,19 +381,25 @@ read of a sender's slot, is by proc_lock's one holder (writes_locked,
 lock_exclusive), so the bit taken was set and was cleared by no
 other in between; the sender handed out at the clear is the slot's
 content for that signal, the thread's own or the group's
-(sender_own, sender_group); a signal is
+(sender_own, sender_group); a send (sig_post_group for kill's,
+notify_parent's and the terminal's, sig_post_thread for tkill's and
+tgkill's) writes the sender's slot only while the signal's bit is
+clear, under the lock, so a second send while the signal is pending
+keeps the first's sender (post_group_slot, post_thread_slot); a
+signal is
 dropped only for SIG_IGN, or SIG_DFL when its default is to be
 ignored, and never SIGKILL or SIGSTOP (outcome_drop); a handler is
 entered only for a handler's address and never for SIGKILL or
 SIGSTOP (outcome_handler); rt_sigaction stores an action only for a
 signal that is neither, and both have SIG_DFL always (action_put,
 unblockable). On executions (proc/sigtake_sim.py): each send that
-finds its bit clear is matched by one take or one cancel. Read, not
+finds its bit clear is matched by one take or one cancel, and the
+sender a take hands out is the one that send wrote. Read, not
 proved: that a word read and written whole under proc_lock is
 sixty-four cells (proc/sigtake_prims.h's one-bit reads and writes);
 that take_one and sys_rt_sigaction hold proc_lock around the calls
-and that proc/proc.c's sends and cancels and exec's reset of the
-actions hold it too and store no handler for SIGKILL or SIGSTOP; the
+and that proc/proc.c's callers of the sends, its cancels and exec's
+reset of the actions hold it too and store no handler for SIGKILL or SIGSTOP; the
 carrying of the action to the caller, and of the sender beyond the
 slot's word (the slot as a word, its copy to out->from); what take_one
 then does with the outcome (the stop, the death, the frame). Under
