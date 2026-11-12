@@ -862,6 +862,24 @@ things it counts and the wording must own: the transit window, in
 which a barger owns the lock unlent; and a loan with no sleeper
 left, the popped thread keeping the level it was lent for sleepers
 woken since, until it releases or blocks.
+The walk under the provisional release is begun as a second family
+(2026-11-12, B1's session, a checkpoint): concurrency/lend_walk2.lean,
+the program and its listing, 259 instructions, no plain store, with
+lend_walk2_sim.py; nothing proved of it yet, and lend_walk*.lean
+stays until it is. The release gives back its own loan
+(lend_return), pops the best sleeper, lends it the best level left
+and wakes it; take is a loop. Three things more, found on the finer
+model: a blocker gives back what the turnstile lends it when it
+enrols (a thread in transit that lost the lock; without it the walk
+reads itself as inheritor and asks for the chain lock it holds); at
+a lock with no owner the walk lends to the thread the turnstile
+lends to (a sleeper raised while the lock is free is otherwise left
+above what the thread in transit is lent, for its whole tenure);
+the walk lowers its level to the lock's best waiting level and
+carries that on. Owed: the invariant, the cover and the counts
+ported (ownerPinned gains the inheritor read at a free lock, and
+`lends_to_owner` the thread in transit, so the two invariants are
+proved together), then the cover with no chain lock held.
 The invariant is stated (2026-11-12, row B2, the second checkpoint):
 concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its
