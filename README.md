@@ -199,6 +199,13 @@ Map of the source tree:
                          uaccess_fixup_gen.lean prints
                          uaccess_fixup.c; uaccess_fixup_prims.h
                          (the table's declaration)
+          sigreturn.lean what rt_sigreturn makes of a context the
+                         user wrote: rip in the user half, ring 3's
+                         selectors, flags with IF set, IOPL 0 and
+                         only the ten ring 3 may set, for any frame
+          sigreturn.c    generated (sigreturn_gen.lean);
+                         sigreturn_prims.h (the reads of the copy,
+                         the writes of the frame: trusted)
           user_entry.S   syscall/sysret, the first entry into ring 3
           uaccess.lean   the two raw copies, the fault and the fix-up
                          as a machine: a copy of a checked range
@@ -640,6 +647,13 @@ Map of the source tree:
                          exec_stack.c; exec_stack_sim.py fuzzes it
       exec_stack.c       generated; exec_stack_prims.h (the copies
                          into the stack's frames: trusted)
+      sigmask.lean       every write of a thread's signal mask: no
+                         value written has SIGKILL's bit or SIGSTOP's,
+                         whatever is asked; sigmask_gen.lean prints
+                         sigmask.c; sigmask_sim.py compares the
+                         remainders with the bitwise operators
+      sigmask.c          generated; sigmask_prims.h (the mask's word,
+                         the kept mask: trusted)
       signal.c           signal delivery: the pending set, the
                          dispositions' effect, handlers on the HAL's
                          frame, rt_sigreturn, sigaltstack

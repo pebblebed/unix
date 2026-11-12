@@ -1254,11 +1254,25 @@ establishes is taken as an axiom by everything that runs after it.
     rewrites f: rip the handler, rsp the frame, rdi the signal, rsi
     the siginfo, rdx the ucontext, rax 0, DF and TF clear, the user
     selectors, and vector 0. signal_frame_restore(f, uc, mask), over
-    an image the dispatcher's checked site copied in: refuses a rip
-    at or above USER_TOP; sets every general register, rip and rsp
-    from it, RFLAGS to its eflags cut to the bits ring 3 may set
-    (the arithmetic flags, TF, DF, AC, ID) with IF set, the user
-    selectors whatever it says, and vector 0. A frame whose vector
+    an image the dispatcher's checked site copied in, is not trusted
+    text either: hal/sigreturn.c is emitted from hal/sigreturn.lean
+    and held to it by hal/Makefile's check. Proved there, for any
+    rip and eflags in the image (restore_user, write_checked): a rip
+    at or above USER_TOP is refused before any word of f is written;
+    the frame's rip is below USER_TOP, its selectors are ring 3's
+    whatever the image says, and its RFLAGS have IF and the reserved
+    bit 1 set, IOPL 0, NT, RF, VM, VIF, VIP and everything from bit
+    22 up clear, and of the image's only the ten flags ring 3 may set
+    itself (the arithmetic flags, TF, DF, AC, ID); the refusals and
+    the mask are the trusted text's ("The check is the old one";
+    proc/sigmask_sim.py compares the arithmetic with 0x240dd5).
+    What is trusted of it is five small functions of hal/signal.c
+    (hal/sigreturn_prims.h): the two reads of the image
+    (sigctx_rip, sigctx_rflags), the copy of the sixteen general
+    registers and of no other word (sigctx_regs), the write of
+    rip, rflags, cs and ss as given with vector 0 (sigctx_enter),
+    and the hand-back of uc_sigmask (sigctx_mask), which
+    proc/sigmask.c cuts. A frame whose vector
     is not FRAME_SYSCALL leaves the syscall path by entry.S's
     intr_return_user (user_entry.S compares after
     user_return_prepare): IRETQ restores rcx and r11, which SYSRETQ

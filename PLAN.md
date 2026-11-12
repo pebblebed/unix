@@ -719,7 +719,22 @@ rt_sigreturn's check of the frame a user hands back, emitted and
 proved (a pending signal is delivered once; a blocked one stays
 pending; SIGKILL and SIGSTOP are neither caught nor blocked; the
 context restored by rt_sigreturn can name no privileged segment,
-flag or address, whatever the frame holds). The terminal's row
+flag or address, whatever the frame holds; a checkpoint is in,
+2026-11-12: arch/x86_64/hal/sigreturn.lean -> sigreturn.c,
+`signal_frame_restore`, with `restore_user` for any context, an
+instruction pointer below USER_TOP, ring 3's selectors, IF set, IOPL
+0 and of the context's flags only the ten ring 3 may set, and
+`write_checked`, a refused context changes nothing; and
+proc/sigmask.lean -> sigmask.c, every write of a thread's mask, with
+`put_clean`, no value written has SIGKILL's bit or SIGSTOP's,
+whatever rt_sigprocmask, a wait's mask, a handler's sa_mask or a
+frame's uc_sigmask asks. Both are arithmetic on words, the bits
+kept or cleared by remainders, the language having no bitwise
+operators; proc/sigmask_sim.py compares them with the operators the
+trusted C had. Owed, and in hand: the pending sets' bookkeeping, the
+lowest unblocked signal taken, a thread's own before the group's,
+its cell cleared once under proc_lock, never a handler for SIGKILL
+or SIGSTOP, and rt_sigaction's refusal). The terminal's row
 continues in a successor session, F3c, the first having reached its
 context limit (devices/tty: the lock, wakeups, the interrupt side).
 Lending's critical path is split again (2026-11-12, 01:20 UTC; B1's

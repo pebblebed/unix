@@ -30,6 +30,12 @@
 #
 # And the fix-up table's walk (uaccess_fixup.lean -> uaccess_fixup.c),
 # the same way.
+#
+# And what rt_sigreturn makes of a context the user wrote, likewise:
+#
+#   sigreturn.lean  --lake build-->  proofs checked, sigreturn_gen built
+#   sigreturn_gen   --run------->  sigreturn.c
+#   sigreturn.c     --clang----->  sigreturn.o
 
 ROOT   := ../../..
 include $(ROOT)/mk/flags.mk
@@ -39,10 +45,11 @@ UGEN   := $(ROOT)/.lake/build/bin/uaccess_gen
 FGEN   := $(ROOT)/.lake/build/bin/fpu_gen
 SGEN   := $(ROOT)/.lake/build/bin/sigframe_gen
 XGEN   := $(ROOT)/.lake/build/bin/uaccess_fixup_gen
+RGEN   := $(ROOT)/.lake/build/bin/sigreturn_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: intr.o fpu.c uaccess_site.S sigframe.o uaccess_fixup.o
+all: intr.o fpu.c uaccess_site.S sigframe.o uaccess_fixup.o sigreturn.o
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen
@@ -82,13 +89,22 @@ uaccess_fixup.c: $(XGEN)
 uaccess_fixup.o: uaccess_fixup.c uaccess_fixup_prims.h user.h trap.h cpu_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(RGEN): sigreturn.lean sigreturn_gen.lean $(MODEL) $(ROOT)/model/TSO.lean
+	cd $(ROOT) && $(LAKE) build sigreturn_gen
+
+sigreturn.c: $(RGEN)
+	$(RGEN) > $@.tmp && mv $@.tmp $@
+
+sigreturn.o: sigreturn.c sigreturn_prims.h user.h $(ROOT)/arch/x86_64/boot/layout.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 intr.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
 
 intr.o: intr.c intr_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN)
+check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(RGEN)
 	$(GEN) | diff -u intr.c -
 	@echo "intr.c matches intr.lean"
 	$(FGEN) | diff -u fpu.c -
@@ -99,8 +115,10 @@ check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN)
 	@echo "sigframe.c matches sigframe.lean"
 	$(XGEN) | diff -u uaccess_fixup.c -
 	@echo "uaccess_fixup.c matches uaccess_fixup.lean"
+	$(RGEN) | diff -u sigreturn.c -
+	@echo "sigreturn.c matches sigreturn.lean"
 
 clean:
-	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp sigframe.o sigframe.c.tmp uaccess_fixup.o uaccess_fixup.c.tmp
+	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp sigframe.o sigframe.c.tmp uaccess_fixup.o uaccess_fixup.c.tmp sigreturn.o sigreturn.c.tmp
 
 .PHONY: all check clean

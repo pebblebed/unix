@@ -1,6 +1,8 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Signal delivery (proc/INVARIANTS.md; syscall/ABI.md). Trusted C over
- * the HAL's frame (arch/x86_64/hal/signal.h).
+ * the HAL's frame (arch/x86_64/hal/signal.h), but for the writes of
+ * a thread's mask, which are emitted (proc/sigmask.c, from
+ * proc/sigmask.lean: SIGKILL and SIGSTOP are never in one).
  *
  * A signal sent to a group is a bit in the group's pending set
  * (kill; a child's exit when the parent handles SIGCHLD). Nothing
@@ -48,6 +50,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "proc/proc.h"
+#include "proc/sigmask_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "threads/thread.h"
@@ -63,8 +66,6 @@
 #include "lib/string.h"
 #include "lib/panic.h"
 
-#define SIGBIT(sig) (UINT64_C(1) << ((sig) - 1))
-#define UNBLOCKABLE (SIGBIT(SIGKILL) | SIGBIT(SIGSTOP))
 
 static struct thread *me(void) { return thread_self(); }
 
@@ -129,8 +130,7 @@ static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, 
     };
     if (!signal_frame_push(f, t, &d))
         return false;
-    uint64_t add = a->mask | ((a->flags & SA_NODEFER) ? 0 : SIGBIT(sig));
-    t->sigmask = (t->sigmask | add) & ~UNBLOCKABLE;
+    sigmask_block(t, a->mask | ((a->flags & SA_NODEFER) ? 0 : SIGBIT(sig)));
     return true;
 }
 
@@ -169,10 +169,7 @@ static void syscall_no_handler(struct thread *t, struct trap_frame *f)
         return;
     if (f->rax == ERR(ERESTARTSYS) || f->rax == ERR(ERESTARTNOHAND))
         restart_call(t, f);
-    if (t->restore_sigmask) {                        /* rt_sigsuspend ends with its mask back */
-        t->sigmask = t->saved_sigmask;
-        t->restore_sigmask = 0;
-    }
+    sigmask_resume(t);                               /* rt_sigsuspend ends with its mask back */
     t->sys_nr = 0;
 }
 
@@ -320,7 +317,7 @@ uint64_t sys_rt_sigreturn(void)
     uint64_t mask;
     if (!signal_frame_restore(f, t->exec->scratch, &mask))
         return sys_sigreturn_fail();
-    t->sigmask = mask & ~UNBLOCKABLE;
+    sigmask_set(t, mask);                            /* less SIGKILL and SIGSTOP, whatever the frame says */
     t->sys_nr = 0;                                   /* the restored rax is the context's, never a restart */
     return f->rax;                                   /* the dispatcher's result goes to rax: the context's */
 }
@@ -360,10 +357,7 @@ uint64_t sys_pause(void)
  * back whether a handler ran or not. rt_sigsuspend's rule. */
 void signal_wait_mask(uint64_t mask)
 {
-    struct thread *t = me();
-    t->saved_sigmask = t->sigmask;
-    t->restore_sigmask = 1;
-    t->sigmask = mask & ~UNBLOCKABLE;
+    sigmask_wait(me(), mask);
 }
 
 /* rt_sigsuspend(set, size): the mask is set for the wait, kept in
@@ -376,8 +370,6 @@ uint64_t sys_rt_sigsuspend(uint64_t setsize)
         return ERR(EINVAL);
     uint64_t set;
     memcpy(&set, t->exec->scratch, sizeof set);
-    t->saved_sigmask = t->sigmask;
-    t->restore_sigmask = 1;
-    t->sigmask = set & ~UNBLOCKABLE;
+    sigmask_wait(t, set);
     return wait_for_signal();
 }

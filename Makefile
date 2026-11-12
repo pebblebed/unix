@@ -39,6 +39,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/signal.o \
         arch/$(ARCH)/hal/sigframe.o \
         arch/$(ARCH)/hal/uaccess_fixup.o \
+        arch/$(ARCH)/hal/sigreturn.o \
         arch/$(ARCH)/hal/user_entry.o \
         arch/$(ARCH)/hal/uaccess_site.o \
         concurrency/corelock.o \
@@ -82,6 +83,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/proc_table.o \
         proc/exec_load.o \
         proc/exec_stack.o \
+        proc/sigmask.o \
         proc/proc.o \
         proc/exec.o \
         proc/sys.o \
@@ -124,8 +126,8 @@ GEN := @true
 else
 GEN := $(MAKE)
 endif
-arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/sigframe.c arch/$(ARCH)/hal/uaccess_fixup.c: FORCE
-	$(GEN) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S sigframe.c uaccess_fixup.c check
+arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/sigframe.c arch/$(ARCH)/hal/uaccess_fixup.c arch/$(ARCH)/hal/sigreturn.c: FORCE
+	$(GEN) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S sigframe.c uaccess_fixup.c sigreturn.c check
 
 concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: FORCE
 	$(GEN) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
@@ -154,8 +156,8 @@ devices/tty/ldisc.c: FORCE
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c: FORCE
 	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c check
 
-proc/proc_table.c proc/exec_load.c proc/exec_stack.c: FORCE
-	$(GEN) -C proc proc_table.c exec_load.c exec_stack.c check
+proc/proc_table.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c: FORCE
+	$(GEN) -C proc proc_table.c exec_load.c exec_stack.c sigmask.c check
 
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/

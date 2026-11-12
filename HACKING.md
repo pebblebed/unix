@@ -63,7 +63,9 @@ What builds what
                                 emits+checks fpu.c (by fpu_gen.lean);
                                 proves sigframe.lean, emits+checks
                                 sigframe.c; proves uaccess_fixup.lean,
-                                emits+checks uaccess_fixup.c;
+                                emits+checks uaccess_fixup.c; proves
+                                sigreturn.lean, emits+checks
+                                sigreturn.c;
                                 fpu_image.c is trusted
       concurrency/Makefile      proves corelock.lean, adaptive.lean
                                 (and the proof-only adaptive_live.lean,
@@ -210,7 +212,8 @@ What builds what
                                 exec_load.lean and exec_stack.lean,
                                 emits+checks exec_load.c
                                 (exec_elf_load) and exec_stack.c
-                                (exec_stack_build)
+                                (exec_stack_build); proves
+                                sigmask.lean, emits+checks sigmask.c
       proc/proc.c, exec.c, sys.c, signal.c
                                 trusted: groups, clone, wait, exec,
                                 the user half beyond the image, signals
@@ -1357,6 +1360,18 @@ Lean
   `if v < k + 1 then v else 0` it leaves in the local's value needs
   a `split` after the simp that opens `upd_apply`, before `omega`
   (files/rw.lean's closer; dispatch.lean's gained the same line).
+- A sum or product of two large named constants in a program
+  (`.add (.sym "F" 262144) (.sym "F" 262144)`) passes `simp` and
+  fails in the kernel with "deep recursion detected": the proof
+  term's definitional check meets `Expr.eval` of the sum against the
+  literal and unfolds the addition in unary. Give the value its own
+  symbol with its own text (`.sym "2 * F" 524288`;
+  arch/x86_64/hal/sigreturn.lean's `keep`). Small constants never
+  show it. And keep a local that is a long sum of remainders opaque
+  in the invariant (sigreturn.lean's `k0` to `k10`, each one
+  definition unfolded at the one pc that needs it): `omega` splits
+  on every truncated subtraction it sees, and ten of them in one
+  clause cost gigabytes.
 
 - A `simp` that rewrites the condition of an `if` leaves the `Decidable`
   instance stated over the old condition, so the term prints right and

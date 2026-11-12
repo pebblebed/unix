@@ -316,6 +316,28 @@ is in user mode when the stop is taken parks at its next entry, at
 the latest the next tick. A stop and a continue are each reported to
 wait4 once.
 
+SIGKILL and SIGSTOP are never blocked. Every write of a thread's
+mask after its creation is one of proc/sigmask.c's six functions,
+emitted from proc/sigmask.lean: rt_sigprocmask's three changes, the
+mask for a wait (rt_sigsuspend, ppoll, pselect6) and its putting
+back, a handler's entry (the handler's sa_mask and the signal), and
+rt_sigreturn's restoring of the mask a frame the user wrote names.
+Proved for any set, any mask read and any union or difference
+(put_clean, put_rest): the value written has bit SIGKILL - 1 and bit
+SIGSTOP - 1 clear and is otherwise the set asked for. Read, not
+proved: that sigmask_put is the only such write (signal.c and sys.c
+call nothing else; a new thread's mask is its creator's,
+scheduler/sched.c), and the eight one-line primitives of
+proc/sigmask_prims.h. Relies on: nothing; the proof asks nothing of
+what is read.
+
+What rt_sigreturn restores is ring 3's. The context a handler
+returns through is the user's to write; the frame the thread then
+leaves by has an instruction pointer below USER_TOP, ring 3's
+selectors and flags ring 3 could have set itself, for any context
+(arch/x86_64/hal/sigreturn.lean, restore_user; arch/x86_64/
+INVARIANTS.md, "hal/signal.c"), and a mask as above.
+
 A call interrupted by a signal is restarted or fails, never both.
 A primitive that returns ERESTARTSYS or ERESTARTNOHAND has done
 nothing the caller can observe (no bytes moved, no child reaped);

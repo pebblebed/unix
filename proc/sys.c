@@ -28,6 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "proc/proc.h"
+#include "proc/sigmask_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "syscall/ucopy_prims.h"
@@ -95,15 +96,9 @@ uint64_t sys_rt_sigprocmask(uint64_t how, bool has_set, bool has_oset, uint64_t 
     uint64_t old = t->sigmask, set = 0;
     if (has_set) {
         memcpy(&set, scratch(), sizeof set);
-        set &= ~((1ull << (SIGKILL - 1)) | (1ull << (SIGSTOP - 1)));   /* never blockable */
-        if (how == SIG_BLOCK)
-            t->sigmask = old | set;
-        else if (how == SIG_UNBLOCK)
-            t->sigmask = old & ~set;
-        else if (how == SIG_SETMASK)
-            t->sigmask = set;
-        else
-            return ERR(EINVAL);
+        uint64_t r = sigmask_how(t, how, set);       /* emitted: SIGKILL and SIGSTOP never blocked */
+        if (r != 0)
+            return r;
     }
     if (has_oset)
         memcpy(scratch(), &old, sizeof old);

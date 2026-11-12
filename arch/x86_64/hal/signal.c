@@ -1,8 +1,10 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The signal frame (hal/signal.h). Trusted; axiom in
  * arch/x86_64/INVARIANTS.md ("hal/signal.c"), but for the frame's
- * placement and its copy to user memory, which are emitted
- * (hal/sigframe.c, from hal/sigframe.lean). The layouts are
+ * placement and its copy to user memory (hal/sigframe.c, from
+ * hal/sigframe.lean) and for what rt_sigreturn makes of a context
+ * the user wrote (hal/sigreturn.c, from hal/sigreturn.lean), which
+ * are emitted. The layouts are
  * Linux's for x86_64 (arch/x86/include/uapi/asm/sigcontext.h,
  * ucontext.h; syscall/ABI.md), because the handler and the libc's
  * restorer are Linux binaries' code. */
@@ -10,6 +12,7 @@
 #include <stdint.h>
 #include "arch/x86_64/hal/signal.h"
 #include "arch/x86_64/hal/sigframe_prims.h"
+#include "arch/x86_64/hal/sigreturn_prims.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/fpu.h"
@@ -20,11 +23,6 @@
 
 #define REDZONE 128                     /* the SysV ABI's, below rsp */
 
-/* RFLAGS bits ring 3 may set by sigreturn: the arithmetic flags, TF,
- * DF, AC and ID. IF stays set, IOPL 0, and the rest clear. */
-#define RFLAGS_USER_MASK UINT64_C(0x240dd5)
-#define RFLAGS_DF (UINT64_C(1) << 10)
-#define RFLAGS_TF (UINT64_C(1) << 8)
 
 #define UC_SIGCONTEXT_SS       2
 #define UC_STRICT_RESTORE_SS   4
@@ -147,22 +145,46 @@ uint64_t signal_frame_fpstate(const uint8_t *uc)
     return u.mc.fpstate;
 }
 
-bool signal_frame_restore(struct trap_frame *f, const uint8_t *uc, uint64_t *mask)
+/* rt_sigreturn's reads and writes, for the emitted
+ * signal_frame_restore (hal/sigreturn.c, from hal/sigreturn.lean),
+ * which decides what the frame's privileged words become. */
+static struct ucontext uc_copy(const uint8_t *uc)
 {
     struct ucontext u;
     memcpy(&u, uc, sizeof u);
+    return u;
+}
+
+uint64_t sigctx_rip(const uint8_t *uc)
+{
+    return uc_copy(uc).mc.rip;
+}
+
+uint64_t sigctx_rflags(const uint8_t *uc)
+{
+    return uc_copy(uc).mc.eflags;
+}
+
+void sigctx_regs(struct trap_frame *f, const uint8_t *uc)
+{
+    struct ucontext u = uc_copy(uc);
     const struct sigcontext *m = &u.mc;
-    if (m->rip >= USER_TOP)
-        return false;                                /* iretq would fault in ring 0 */
     f->r8 = m->r8; f->r9 = m->r9; f->r10 = m->r10; f->r11 = m->r11;
     f->r12 = m->r12; f->r13 = m->r13; f->r14 = m->r14; f->r15 = m->r15;
     f->rdi = m->rdi; f->rsi = m->rsi; f->rbp = m->rbp; f->rbx = m->rbx;
     f->rdx = m->rdx; f->rax = m->rax; f->rcx = m->rcx; f->rsp = m->rsp;
-    f->rip = m->rip;
-    f->rflags = (m->eflags & RFLAGS_USER_MASK) | RFLAGS_USER;
-    f->cs = USER_CS;
-    f->ss = USER_SS;
+}
+
+void sigctx_enter(struct trap_frame *f, uint64_t rip, uint64_t fl, uint64_t cs, uint64_t ss)
+{
+    f->rip = rip;
+    f->rflags = fl;
+    f->cs = cs;
+    f->ss = ss;
     f->vector = 0;                                   /* leave by iretq: rcx and r11 are the context's */
-    *mask = u.sigmask;
-    return true;
+}
+
+void sigctx_mask(const uint8_t *uc, uint64_t *mask)
+{
+    *mask = uc_copy(uc).sigmask;
 }
