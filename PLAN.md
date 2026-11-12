@@ -6848,7 +6848,7 @@ tests and blocks only if the word is unchanged
 sleep queue's proofs are the modules to build on; the model and its
 simulator come first. After it: the process groups' words (pgid,
 sid, ctty), which p6's prim then reads.
-(p9, smaller model, by imitation; alone; from p4; taken, 2026-11-12) The group's fatal
+(p9, smaller model, by imitation; alone; from p4; done, 2026-11-12, dc0c83e) The group's fatal
 signal, emitted. signal.c's make_fatal writes `p->pending` under
 proc_lock, the first fatal signal kept (`if (p->pending == 0)
 p->pending = sig;`), and leaving() reads it outside the lock with an
@@ -6863,6 +6863,19 @@ post_signal (`target->pending`); those are proc.c's and called there
 only if P2's tree row agrees. Say in the module's docstring that
 the read outside the lock is model/DRF.lean's open case, as for
 sigmask. Check: the whole gate with the differential test.
+Landed (2026-11-12): the whole gate and the differential test pass
+(every program's lines agree), and again after the rebase over G3
+(make NOCHECK=1, boot, differential). What G1 and G2 had done of it:
+nothing; they emitted the pending bits and the senders' slots
+(`sigpending`, `sigfrom`), not this word. Three notes. The emitted
+function also tests that sig is 1 to NSIG, so the proof asks nothing
+of the caller, as sigmask_clean asks nothing of a set. sig_fatal_put
+is a release store, which leaving()'s acquire load pairs with (the
+old line was a plain store). The model's frame fact is the module's
+own (`step_noPf`) rather than model/SeqRegion.lean's `step_writesD`,
+to keep the import set sigtake's. Owed: proc.c's three writes
+(proc_fault_exit, post_signal, kill_thread) as calls of it, which
+proc/INVARIANTS.md now lists as read, not proved.
 (p10, smaller model with care, or the larger; alone; from p4; done as P1's G3, c4e7c47) A
 fault's action, inside sigtake's proof. proc_fault_signal
 (signal.c:235) reads `p->sig[sig - 1]` under proc_lock and, when the
