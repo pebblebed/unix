@@ -22,7 +22,7 @@
 # of concurrency/turnstile2_inv.lean under their names there
 # (`check_inv`): what the words say against the lists while a CPU is
 # inside the chain's section, each lag excused by the role that CPU
-# plays at its pc (tailStale, prevStale, priStale, onStale, unlinked,
+# plays at its pc (tailStale, prevStale, priStale, enrolling, unlinked,
 # cntLow, cntHigh, emptyWin, the thread in transit, the swap). Of the
 # order: within a level the sleepers stand in the order they were
 # appended (a ghost stamp); at the wake's unlink the thread taken is
@@ -64,7 +64,7 @@ def load_prog():
         prog.append((head,) + tuple(args))
     return prog
 
-PROG = load_prog(); N = len(PROG); assert N == 124, N
+PROG = load_prog(); N = len(PROG); assert N == 125, N
 
 class Bad(Exception): pass
 
@@ -171,34 +171,34 @@ def check(s, n):
 # The roles are that module's, by pc.
 def L_(c, x): return c['l'].get(x, 0)
 def at(c, *pcs): return c['pc'] in pcs
-def inCrit(c): return 15 <= c['pc'] <= 39 or 47 <= c['pc'] <= 121
+def inCrit(c): return 14 <= c['pc'] <= 39 or 47 <= c['pc'] <= 122
 def iP(c): return L_(c, 'ts') * NPRIO + L_(c, 'p')
 def iQ(c): return L_(c, 'ts') * NPRIO + L_(c, 'q')
 def popped_thread(c): return L_(c, 'w') if 80 <= c['pc'] <= 88 else L_(c, 't')
 def tailStale(c, i):
-    return (iP(c) == i and at(c, 29, 31, 116, 118)) or \
-           (iQ(c) == i and L_(c, 'n') == 0 and at(c, 63, 65, 66, 105, 107, 108))
-def prevStale(c, b): return b != 0 and L_(c, 'n') == b and at(c, 63, 65, 68, 105, 107, 110)
+    return (iP(c) == i and at(c, 30, 32, 117, 119)) or \
+           (iQ(c) == i and L_(c, 'n') == 0 and at(c, 63, 65, 66, 106, 108, 109))
+def prevStale(c, b): return b != 0 and L_(c, 'n') == b and at(c, 63, 65, 68, 106, 108, 111)
 def priStale(c, x):
-    return (L_(c, 'self') == x and at(c, 29, 31, 32)) or (L_(c, 't') == x and at(c, 116, 118, 119))
-def onStale(c, x): return L_(c, 'self') == x and at(c, 29, 31, 32, 33)
-MOVING = (105, 107, 108, 109, 110, 111, 112, 113, 114, 115, 117)
+    return (L_(c, 'self') == x and at(c, 30, 32, 33)) or (L_(c, 't') == x and at(c, 117, 119, 120))
+def enrolling(c, x): return L_(c, 'self') == x and (18 <= c['pc'] <= 29 or c['pc'] == 31)
+MOVING = (106, 108, 109, 110, 111, 112, 113, 114, 115, 116, 118)
 def moving(c, x): return L_(c, 't') == x and c['pc'] in MOVING
 def unlinked(c, x): return (L_(c, 't') == x and at(c, 63, 65, 66, 67, 68, 69)) or moving(c, x)
 def popping(c, x): return 63 <= c['pc'] <= 91 and popped_thread(c) == x
-def appended(c, x): return L_(c, 'self') == x and (c['pc'] == 29 or 31 <= c['pc'] <= 39)
-def cntLow(c, l): return L_(c, 'l') == l and at(c, 29, 31, 32, 33, 34, 35)
+def appended(c, x): return L_(c, 'self') == x and (c['pc'] == 30 or 32 <= c['pc'] <= 39)
+def cntLow(c, l): return L_(c, 'l') == l and at(c, 30, 32, 33, 34, 35)
 def cntHigh(c, l): return L_(c, 'l') == l and (c['pc'] == 63 or 65 <= c['pc'] <= 71 or c['pc'] in MOVING)
-def emptyWin(c, l): return L_(c, 'l') == l and (22 <= c['pc'] <= 28 or c['pc'] == 63 or 65 <= c['pc'] <= 73 or c['pc'] in MOVING)
+def emptyWin(c, l): return L_(c, 'l') == l and (23 <= c['pc'] <= 29 or c['pc'] == 63 or 65 <= c['pc'] <= 73 or c['pc'] in MOVING)
 def transit(c, l):
     "the thread this CPU has between the lock's lists and elsewhere, if any"
     if L_(c, 'l') != l: return 0
-    if 22 <= c['pc'] <= 28: return L_(c, 'self')
+    if 23 <= c['pc'] <= 29: return L_(c, 'self')
     if c['pc'] == 63 or 65 <= c['pc'] <= 86: return popped_thread(c)
     if c['pc'] in MOVING: return L_(c, 't')
     return 0
 def swapWin(c, l): return L_(c, 'l') == l and c['pc'] == 87
-def sobjWin(c, u): return L_(c, 'ts') == u and at(c, 22, 74)
+def sobjWin(c, u): return L_(c, 'ts') == u and at(c, 23, 74)
 
 def check_inv(s, n, stamp):
     g = s['g']; cpus = s['cpu'][:n]
@@ -238,7 +238,7 @@ def check_inv(s, n, stamp):
         for x, p in mem:
             if not any(priStale(c, x) for c in cpus) and G('tpri', x) != p:
                 raise Bad(f'memPri: lock {l}: thread {x} at level {p} says {G("tpri", x)}')
-            if not any(onStale(c, x) for c in cpus) and G('on', x) != l:
+            if G('on', x) != l:
                 raise Bad(f'memOn: lock {l}: thread {x} says lock {G("on", x)}')
             own = cpus[x - 1]
             if not (appended(own, x) or SLEEP_LO <= own['pc'] <= SLEEP_HI) or L_(own, 'l') != l:
@@ -262,7 +262,7 @@ def check_inv(s, n, stamp):
         l = G('on', x)
         if l == 0: continue
         T = G('lts', l)
-        if any(unlinked(c, x) for c in cpus): continue
+        if any(unlinked(c, x) or enrolling(c, x) for c in cpus): continue
         p = G('tpri', x)
         if any(priStale(c, x) for c in cpus):
             if not any(x in W[T * NPRIO + q] for q in range(NPRIO)): raise Bad(f'onMem: thread {x} says lock {l}, on none of its lists')
@@ -296,30 +296,31 @@ def check_inv(s, n, stamp):
         if 54 <= c['pc'] <= 62 or 80 <= c['pc'] <= 85:
             if any(G('head', L_(c, 'ts') * NPRIO + j) for j in range(L_(c, 'q'))):
                 raise Bad(f'emptyBelow: cpu {k} at level {L_(c, "q")} past a head')
-        if c['pc'] == 64 or c['pc'] in (52, 100): raise Bad(f'dead: cpu {k} at pc {c["pc"]}')
+        if c['pc'] == 64 or c['pc'] in (52, 101): raise Bad(f'dead: cpu {k} at pc {c["pc"]}')
         # CpuOK, the clauses about this CPU's locals
         pc = c['pc']; l = L_(c, 'l'); T = L_(c, 'ts')
         def need(name, cond):
             if not cond: raise Bad(f'{name}: cpu {k} at pc {pc}: {c["l"]}')
         if pc >= 6: need('lRange', 1 <= l <= NLOCKS)
         if pc >= 7: need('bChain', L_(c, 'b') == l % NCHAIN + 1)
-        if pc >= 8: need('pRange', L_(c, 'p') < NPRIO)
-        if 18 <= pc <= 46: need('self', L_(c, 'self') == k + 1)
+        if 19 <= pc <= 46 or 94 <= pc <= 121: need('pRange', L_(c, 'p') < NPRIO)
+        if 17 <= pc <= 46: need('self', L_(c, 'self') == k + 1)
+        if 18 <= pc <= 39: need('onSelf', G('on', x) == l)
         if pc >= 1: need('cur', G('current', k) == k + 1)
         if 2 <= pc <= 38 or pc >= 46: need('running', G('state', x) == RUNNING)
         if pc == 39: need('blocked39', G('state', x) == BLOCKED)
         if SLEEP_LO <= pc <= SLEEP_HI: need('spin', G('state', x) in (BLOCKED, WAKING))
         if pc == 45: need('woken', G('state', x) == WAKING)
-        if 22 <= pc <= 39 or 53 <= pc <= 72 or 77 <= pc <= 90 or 97 <= pc <= 120:
+        if 23 <= pc <= 39 or 53 <= pc <= 72 or 77 <= pc <= 90 or 98 <= pc <= 121:
             need('tsActive', G('lts', l) == T and T != 0)
-        if pc in (19, 20): need('tsLoaded', (T == G('lts', l)) if pc == 19 else G('lts', l) == 0)
-        if pc == 21: need('tsOwn', T == G('ts', x) and G('lts', l) == 0)
-        if 25 <= pc <= 39: need('tnextSelf', G('tnext', x) == 0)
-        if pc in (26, 27): need('tlLoaded', L_(c, 'tl') == G('tail', iP(c)))
-        if 27 <= pc <= 30: need('tprevSelf', G('tprev', x) == L_(c, 'tl'))
-        if pc == 28: need('tl0', L_(c, 'tl') == 0 and W[iP(c)] == [])
-        if pc == 30: need('tlLast', L_(c, 'tl') != 0 and W[iP(c)][-1:] == [L_(c, 'tl')])
-        if pc == 29 or 31 <= pc <= 39: need('last', W[iP(c)][-1:] == [x])
+        if pc in (20, 21): need('tsLoaded', (T == G('lts', l)) if pc == 20 else G('lts', l) == 0)
+        if pc == 22: need('tsOwn', T == G('ts', x) and G('lts', l) == 0)
+        if 26 <= pc <= 39: need('tnextSelf', G('tnext', x) == 0)
+        if pc in (27, 28): need('tlLoaded', L_(c, 'tl') == G('tail', iP(c)))
+        if 28 <= pc <= 31: need('tprevSelf', G('tprev', x) == L_(c, 'tl'))
+        if pc == 29: need('tl0', L_(c, 'tl') == 0 and W[iP(c)] == [])
+        if pc == 31: need('tlLast', L_(c, 'tl') != 0 and W[iP(c)][-1:] == [L_(c, 'tl')])
+        if pc == 30 or 32 <= pc <= 39: need('last', W[iP(c)][-1:] == [x])
         if pc == 35: need('cLoaded', L_(c, 'c') == G('cnt', T))
         if pc in (55, 58, 81, 84): need('tHead', L_(c, 't') == G('head', iQ(c)) and L_(c, 'q') < NPRIO)
         if pc in (56, 82): need('tNone', L_(c, 't') == 0 and G('head', iQ(c)) == 0 and L_(c, 'q') < NPRIO)
@@ -339,24 +340,24 @@ def check_inv(s, n, stamp):
         if pc == 86: need('m86', L_(c, 'm') == G('ts', L_(c, 't')) and L_(c, 'm') != T)
         if pc == 87: need('p87', G('ts', L_(c, 'w')) == L_(c, 'm') and G('ts', L_(c, 't')) == L_(c, 'm'))
         if 90 <= pc <= 91: need('more', L_(c, 'more') == (1 if G('lts', l) else 0) or pc == 90)
-        if 96 <= pc <= 120: need('onT', G('on', L_(c, 't')) == l and L_(c, 't') != 0)
-        if pc == 98: need('qPri', L_(c, 'q') == G('tpri', L_(c, 't')))
-        if 99 <= pc <= 110: need('qLt2', L_(c, 'q') < NPRIO)
-        if 101 <= pc <= 104 or pc == 106: need('inLevel', L_(c, 't') in W[iQ(c)])
-        if pc in (102, 103, 104, 106): need('nNext2', L_(c, 'n') == G('tnext', L_(c, 't')))
-        if pc in (103, 104, 106): need('pvPrev', L_(c, 'pv') == G('tprev', L_(c, 't')))
-        if pc == 104: need('pv104', L_(c, 'pv') == 0)
-        if pc == 106: need('pv106', L_(c, 'pv') != 0)
-        if pc in (105, 107, 108, 110):
+        if 97 <= pc <= 121: need('onT', G('on', L_(c, 't')) == l and L_(c, 't') != 0)
+        if pc == 99: need('qPri', L_(c, 'q') == G('tpri', L_(c, 't')))
+        if 100 <= pc <= 111: need('qLt2', L_(c, 'q') < NPRIO)
+        if 102 <= pc <= 105 or pc == 107: need('inLevel', L_(c, 't') in W[iQ(c)])
+        if pc in (103, 104, 105, 107): need('nNext2', L_(c, 'n') == G('tnext', L_(c, 't')))
+        if pc in (104, 105, 107): need('pvPrev', L_(c, 'pv') == G('tprev', L_(c, 't')))
+        if pc == 105: need('pv104', L_(c, 'pv') == 0)
+        if pc == 107: need('pv106', L_(c, 'pv') != 0)
+        if pc in (106, 108, 109, 111):
             Lq = W[iQ(c)]; pv = L_(c, 'pv'); nn = L_(c, 'n')
             cut = Lq.index(pv) + 1 if pv in Lq else 0
             need('gap', (pv == 0 or pv in Lq) and (Lq[cut - 1] if cut else 0) == pv and (Lq[cut] if cut < len(Lq) else 0) == nn)
-        if 112 <= pc <= 119: need('tnextT', G('tnext', L_(c, 't')) == 0 or pc >= 118)
-        if pc in (113, 114): need('tlLoaded2', L_(c, 'tl') == G('tail', iP(c)))
-        if 114 <= pc <= 117: need('tprevT', G('tprev', L_(c, 't')) == L_(c, 'tl'))
-        if pc == 115: need('tl0b', L_(c, 'tl') == 0 and W[iP(c)] == [])
-        if pc == 117: need('tlLastb', L_(c, 'tl') != 0 and W[iP(c)][-1:] == [L_(c, 'tl')])
-        if pc in (116, 118, 119): need('last2', W[iP(c)][-1:] == [L_(c, 't')])
+        if 113 <= pc <= 120: need('tnextT', G('tnext', L_(c, 't')) == 0 or pc >= 119)
+        if pc in (114, 115): need('tlLoaded2', L_(c, 'tl') == G('tail', iP(c)))
+        if 115 <= pc <= 118: need('tprevT', G('tprev', L_(c, 't')) == L_(c, 'tl'))
+        if pc == 116: need('tl0b', L_(c, 'tl') == 0 and W[iP(c)] == [])
+        if pc == 118: need('tlLastb', L_(c, 'tl') != 0 and W[iP(c)][-1:] == [L_(c, 'tl')])
+        if pc in (117, 119, 120): need('last2', W[iP(c)][-1:] == [L_(c, 't')])
         if c['pc'] in (59, 60, 61, 62) and (L_(c, 't') == 0 or G('head', iQ(c)) != L_(c, 't')):
             raise Bad(f'wake_takes_best: cpu {k} takes {L_(c, "t")}, head {G("head", iQ(c))}')
 
@@ -377,7 +378,7 @@ def run(seed, n, steps, stats):
             v = v % ev(c, ins[2])
             # steer the mix, so that a run does not end with every CPU asleep: a wake of
             # a lock with nobody on it finds no turnstile, and the last CPU awake wakes
-            awake = sum(1 for j in range(n) if not 17 <= s['cpu'][j]['pc'] <= SLEEP_HI)   # not asleep, not about to be
+            awake = sum(1 for j in range(n) if not 16 <= s['cpu'][j]['pc'] <= SLEEP_HI)   # not asleep, not about to be
             full = [l for l in range(1, NLOCKS + 1) if s['g'].get(('lts', l), 0)]
             if ins[1] == 'l' and full and (awake <= 1 or rnd.random() < 0.5):
                 v = rnd.choice(full) - 1
@@ -393,7 +394,7 @@ def run(seed, n, steps, stats):
         before = (ins[0], ins[1] if len(ins) > 1 else None)
         try:
             exec1(s, k, v)
-            if pc in (28, 30, 115, 117):          # the append's link store
+            if pc in (29, 31, 116, 118):          # the append's link store
                 clock += 1; stamp[L_(c, 'self') if pc < 100 else L_(c, 't')] = clock
             check(s, n); check_inv(s, n, stamp)
         except Bad as e:

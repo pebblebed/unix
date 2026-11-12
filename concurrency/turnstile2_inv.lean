@@ -36,10 +36,11 @@ role that excuses the clause:
     prevStale  `tprev` of the thread now following the gap, after an
                unlink
     priStale   `tpri` of a thread just linked
-    onStale    `on` of a blocker just linked
+    enrolling  `on` names the lock of a blocker not yet linked: from
+               its exchange, the first thing a block does, to its link
     unlinked   `on` still names the lock of a thread just unlinked:
-               a wake's, until its ghost store, or a move's, until it
-               is linked again
+               a wake's, until its exchange, or a move's, until it is
+               linked again
     cntLow     the count, after a block's link and before its store
     cntHigh    the count, after a wake's unlink and before its store,
                and while a move's thread is off the lists
@@ -82,15 +83,15 @@ variable {n : Nat}
 def chain (l : Nat) : Nat := l % NCHAIN + 1
 
 /-- Holds a ticket for chain `b`: from the fetch-add to the serve. The
-block's serve is pc 39, the wake's and the move's pc 121. -/
-def holding (c : Cpu) : Prop := (10 ≤ c.pc ∧ c.pc ≤ 39) ∨ (47 ≤ c.pc ∧ c.pc ≤ 121)
+block's serve is pc 39, the wake's and the move's pc 122. -/
+def holding (c : Cpu) : Prop := (9 ≤ c.pc ∧ c.pc ≤ 39) ∨ (47 ≤ c.pc ∧ c.pc ≤ 122)
 /-- `sv` was just read from `lk_owner[b]`. -/
-def freshSv (c : Cpu) : Prop := c.pc = 11 ∨ c.pc = 14
+def freshSv (c : Cpu) : Prop := c.pc = 10 ∨ c.pc = 13
 /-- Inside chain `b`'s lock section. -/
-def inCrit (c : Cpu) : Prop := (15 ≤ c.pc ∧ c.pc ≤ 39) ∨ (47 ≤ c.pc ∧ c.pc ≤ 121)
+def inCrit (c : Cpu) : Prop := (14 ≤ c.pc ∧ c.pc ≤ 39) ∨ (47 ≤ c.pc ∧ c.pc ≤ 122)
 /-- Linked into its level, the chain lock still held: from the head or
 link store to the serve. -/
-def appended (c : Cpu) : Prop := c.pc = 29 ∨ (31 ≤ c.pc ∧ c.pc ≤ 39)
+def appended (c : Cpu) : Prop := c.pc = 30 ∨ (32 ≤ c.pc ∧ c.pc ≤ 39)
 /-- Asleep: off the CPU until a waker moves the state off BLOCKED. -/
 def sleeping (c : Cpu) : Prop := 40 ≤ c.pc ∧ c.pc ≤ 44
 /-- A waker between unlinking its thread and the wake's
@@ -100,7 +101,7 @@ def popping (c : Cpu) : Prop := c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 91)
 which finds the partner in `t` and keeps the thread in `w`. -/
 def poppedT (c : Cpu) : Nat := if 80 ≤ c.pc ∧ c.pc ≤ 88 then c.l "w" else c.l "t"
 /-- A move's thread is off the lists: from its unlink to its link. -/
-def moving (c : Cpu) : Prop := c.pc = 105 ∨ (107 ≤ c.pc ∧ c.pc ≤ 115) ∨ c.pc = 117
+def moving (c : Cpu) : Prop := c.pc = 106 ∨ (108 ≤ c.pc ∧ c.pc ≤ 116) ∨ c.pc = 118
 
 /-- The index of the level a CPU appends to, and of the level it
 scans or unlinks from. -/
@@ -112,41 +113,42 @@ def Nxt (g : Store) (a b : Nat) : Prop := g "tnext" a = b
 
 /-- List `i`'s tail word is behind its chain. -/
 def tailStale (c : Cpu) (i : Nat) : Prop :=
-  (iP c = i ∧ (c.pc = 29 ∨ c.pc = 31 ∨ c.pc = 116 ∨ c.pc = 118)) ∨
+  (iP c = i ∧ (c.pc = 30 ∨ c.pc = 32 ∨ c.pc = 117 ∨ c.pc = 119)) ∨
   (iQ c = i ∧ c.l "n" = 0 ∧
-    (c.pc = 63 ∨ c.pc = 65 ∨ c.pc = 66 ∨ c.pc = 105 ∨ c.pc = 107 ∨ c.pc = 108))
+    (c.pc = 63 ∨ c.pc = 65 ∨ c.pc = 66 ∨ c.pc = 106 ∨ c.pc = 108 ∨ c.pc = 109))
 /-- `tprev[b]` is behind the chain: the thread before `b` was just
 unlinked. -/
 def prevStale (c : Cpu) (b : Nat) : Prop :=
-  c.l "n" = b ∧ (c.pc = 63 ∨ c.pc = 65 ∨ c.pc = 68 ∨ c.pc = 105 ∨ c.pc = 107 ∨ c.pc = 110)
+  c.l "n" = b ∧ (c.pc = 63 ∨ c.pc = 65 ∨ c.pc = 68 ∨ c.pc = 106 ∨ c.pc = 108 ∨ c.pc = 111)
 /-- `τ` is linked and its `tpri` is not yet written. -/
 def priStale (c : Cpu) (τ : Nat) : Prop :=
-  (c.l "self" = τ ∧ (c.pc = 29 ∨ c.pc = 31 ∨ c.pc = 32)) ∨
-  (c.l "t" = τ ∧ (c.pc = 116 ∨ c.pc = 118 ∨ c.pc = 119))
-/-- `τ` is linked by its block and its `on` is not yet written. -/
-def onStale (c : Cpu) (τ : Nat) : Prop :=
-  c.l "self" = τ ∧ (c.pc = 29 ∨ (31 ≤ c.pc ∧ c.pc ≤ 33))
+  (c.l "self" = τ ∧ (c.pc = 30 ∨ c.pc = 32 ∨ c.pc = 33)) ∨
+  (c.l "t" = τ ∧ (c.pc = 117 ∨ c.pc = 119 ∨ c.pc = 120))
+/-- `τ` has said where it sleeps and is not yet linked: from the
+block's exchange on `on` to its link. -/
+def enrolling (c : Cpu) (τ : Nat) : Prop :=
+  c.l "self" = τ ∧ ((18 ≤ c.pc ∧ c.pc ≤ 29) ∨ c.pc = 31)
 /-- `τ` is off the lists and its `on` still names the lock. -/
 def unlinked (c : Cpu) (τ : Nat) : Prop :=
   c.l "t" = τ ∧ (c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 69) ∨ moving c)
 /-- The count is behind the lists by one, either way. -/
-def cntLow (c : Cpu) (l : Nat) : Prop := c.l "l" = l ∧ (c.pc = 29 ∨ (31 ≤ c.pc ∧ c.pc ≤ 35))
+def cntLow (c : Cpu) (l : Nat) : Prop := c.l "l" = l ∧ (c.pc = 30 ∨ (32 ≤ c.pc ∧ c.pc ≤ 35))
 def cntHigh (c : Cpu) (l : Nat) : Prop :=
   c.l "l" = l ∧ (c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 71) ∨ moving c)
 /-- The lock may name a turnstile with no sleeper. -/
 def emptyWin (c : Cpu) (l : Nat) : Prop :=
-  c.l "l" = l ∧ ((22 ≤ c.pc ∧ c.pc ≤ 28) ∨ c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 73) ∨ moving c)
+  c.l "l" = l ∧ ((23 ≤ c.pc ∧ c.pc ≤ 29) ∨ c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 73) ∨ moving c)
 /-- `τ` is in this CPU's hand for lock `l`, on none of its lists: a
 blocker before its link, a thread a wake has unlinked up to the swap,
 a move's thread. -/
 def transit (c : Cpu) (l τ : Nat) : Prop :=
-  c.l "l" = l ∧ (((22 ≤ c.pc ∧ c.pc ≤ 28) ∧ c.l "self" = τ) ∨
+  c.l "l" = l ∧ (((23 ≤ c.pc ∧ c.pc ≤ 29) ∧ c.l "self" = τ) ∨
     ((c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 86)) ∧ poppedT c = τ) ∨ (moving c ∧ c.l "t" = τ))
 /-- The one instruction of the swap: the woken thread and its partner
 both name the partner's turnstile, and nobody the lock's. -/
 def swapWin (c : Cpu) (l : Nat) : Prop := c.l "l" = l ∧ c.pc = 87
 /-- `sobj` lags `lts`: just donated, or just handed back. -/
-def sobjWin (c : Cpu) (u : Nat) : Prop := c.l "ts" = u ∧ (c.pc = 22 ∨ c.pc = 74)
+def sobjWin (c : Cpu) (u : Nat) : Prop := c.l "ts" = u ∧ (c.pc = 23 ∨ c.pc = 74)
 
 /-! ## The invariant -/
 
@@ -162,14 +164,16 @@ def Gap (L : List Nat) (pv nx : Nat) : Prop :=
 /-- What one CPU's locals satisfy at each pc, against the globals and
 the witness. The CPU's thread is `c.id + 1`. -/
 structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
-  pcMax  : c.pc ≤ 123
+  pcMax  : c.pc ≤ 124
   /-- The pcs no branch reaches: after a return's jump, and the wake's
   link store through a predecessor (the thread it takes is a head). -/
-  dead   : c.pc ≠ 52 ∧ c.pc ≠ 64 ∧ c.pc ≠ 100
+  dead   : c.pc ≠ 52 ∧ c.pc ≠ 64 ∧ c.pc ≠ 101
   lRange : 6 ≤ c.pc → 1 ≤ c.l "l" ∧ c.l "l" ≤ NLOCKS
   bChain : 7 ≤ c.pc → c.l "b" = chain (c.l "l")
-  pRange : 8 ≤ c.pc → c.l "p" < NPRIO
-  self   : (18 ≤ c.pc ∧ c.pc ≤ 46) → c.l "self" = c.id + 1
+  pRange : ((19 ≤ c.pc ∧ c.pc ≤ 46) ∨ (94 ≤ c.pc ∧ c.pc ≤ 121)) → c.l "p" < NPRIO
+  self   : (17 ≤ c.pc ∧ c.pc ≤ 46) → c.l "self" = c.id + 1
+  /-- A blocker has said where it sleeps. -/
+  onSelf : (18 ≤ c.pc ∧ c.pc ≤ 39) → g "on" (c.id + 1) = c.l "l"
   cur    : 1 ≤ c.pc → g "current" c.id = c.id + 1
   /- the thread's state: RUNNING except through the block -/
   running : ((2 ≤ c.pc ∧ c.pc ≤ 38) ∨ 46 ≤ c.pc) → g "state" (c.id + 1) = RUNNING
@@ -177,18 +181,18 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   spin   : sleeping c → g "state" (c.id + 1) = BLOCKED ∨ g "state" (c.id + 1) = WAKING
   woken  : c.pc = 45 → g "state" (c.id + 1) = WAKING
   /- the lock's turnstile -/
-  tsLoaded : c.pc = 19 → c.l "ts" = g "lts" (c.l "l")
-  tsNone : c.pc = 20 → g "lts" (c.l "l") = 0
-  tsOwn  : c.pc = 21 → c.l "ts" = g "ts" (c.id + 1) ∧ g "lts" (c.l "l") = 0
-  tsActive : ((22 ≤ c.pc ∧ c.pc ≤ 39) ∨ (53 ≤ c.pc ∧ c.pc ≤ 72) ∨ (77 ≤ c.pc ∧ c.pc ≤ 90) ∨
-              (97 ≤ c.pc ∧ c.pc ≤ 120)) → g "lts" (c.l "l") = c.l "ts" ∧ c.l "ts" ≠ 0
+  tsLoaded : c.pc = 20 → c.l "ts" = g "lts" (c.l "l")
+  tsNone : c.pc = 21 → g "lts" (c.l "l") = 0
+  tsOwn  : c.pc = 22 → c.l "ts" = g "ts" (c.id + 1) ∧ g "lts" (c.l "l") = 0
+  tsActive : ((23 ≤ c.pc ∧ c.pc ≤ 39) ∨ (53 ≤ c.pc ∧ c.pc ≤ 72) ∨ (77 ≤ c.pc ∧ c.pc ≤ 90) ∨
+              (98 ≤ c.pc ∧ c.pc ≤ 121)) → g "lts" (c.l "l") = c.l "ts" ∧ c.l "ts" ≠ 0
   /- the block's append -/
-  tnextSelf : (25 ≤ c.pc ∧ c.pc ≤ 39) → g "tnext" (c.id + 1) = 0
-  tlLoaded : (c.pc = 26 ∨ c.pc = 27) → c.l "tl" = g "tail" (iP c)
-  tprevSelf : (27 ≤ c.pc ∧ c.pc ≤ 30) → g "tprev" (c.id + 1) = c.l "tl"
-  tl0    : c.pc = 28 → c.l "tl" = 0 ∧ W (iP c) = []
-  tlLast : c.pc = 30 → c.l "tl" ≠ 0 ∧ (W (iP c)).getLast? = some (c.l "tl")
-  last   : (c.pc = 29 ∨ (31 ≤ c.pc ∧ c.pc ≤ 39)) → (W (iP c)).getLast? = some (c.id + 1)
+  tnextSelf : (26 ≤ c.pc ∧ c.pc ≤ 39) → g "tnext" (c.id + 1) = 0
+  tlLoaded : (c.pc = 27 ∨ c.pc = 28) → c.l "tl" = g "tail" (iP c)
+  tprevSelf : (28 ≤ c.pc ∧ c.pc ≤ 31) → g "tprev" (c.id + 1) = c.l "tl"
+  tl0    : c.pc = 29 → c.l "tl" = 0 ∧ W (iP c) = []
+  tlLast : c.pc = 31 → c.l "tl" ≠ 0 ∧ (W (iP c)).getLast? = some (c.l "tl")
+  last   : (c.pc = 30 ∨ (32 ≤ c.pc ∧ c.pc ≤ 39)) → (W (iP c)).getLast? = some (c.id + 1)
   cLoaded : c.pc = 35 → c.l "c" = g "cnt" (c.l "ts")
   /- the scans -/
   below  : ((54 ≤ c.pc ∧ c.pc ≤ 62) ∨ (80 ≤ c.pc ∧ c.pc ≤ 85)) → emptyBelow g (c.l "ts") (c.l "q")
@@ -220,22 +224,22 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   compare-and-swap. -/
   blockedT : popping c → g "state" (poppedT c) = BLOCKED
   /- the move -/
-  onT    : (96 ≤ c.pc ∧ c.pc ≤ 120) → g "on" (c.l "t") = c.l "l" ∧ c.l "t" ≠ 0
-  qPri   : c.pc = 98 → c.l "q" = g "tpri" (c.l "t")
-  qLt    : (99 ≤ c.pc ∧ c.pc ≤ 110) → c.l "q" < NPRIO
-  inLevel : ((101 ≤ c.pc ∧ c.pc ≤ 104) ∨ c.pc = 106) → c.l "t" ∈ W (iQ c)
-  nNext2 : ((102 ≤ c.pc ∧ c.pc ≤ 104) ∨ c.pc = 106) → c.l "n" = g "tnext" (c.l "t")
-  pvPrev : (c.pc = 103 ∨ c.pc = 104 ∨ c.pc = 106) → c.l "pv" = g "tprev" (c.l "t")
-  pv104  : c.pc = 104 → c.l "pv" = 0
-  pv106  : c.pc = 106 → c.l "pv" ≠ 0
-  gap    : (c.pc = 105 ∨ c.pc = 107 ∨ c.pc = 108 ∨ c.pc = 110) →
+  onT    : (97 ≤ c.pc ∧ c.pc ≤ 121) → g "on" (c.l "t") = c.l "l" ∧ c.l "t" ≠ 0
+  qPri   : c.pc = 99 → c.l "q" = g "tpri" (c.l "t")
+  qLt    : (100 ≤ c.pc ∧ c.pc ≤ 111) → c.l "q" < NPRIO
+  inLevel : ((102 ≤ c.pc ∧ c.pc ≤ 105) ∨ c.pc = 107) → c.l "t" ∈ W (iQ c)
+  nNext2 : ((103 ≤ c.pc ∧ c.pc ≤ 105) ∨ c.pc = 107) → c.l "n" = g "tnext" (c.l "t")
+  pvPrev : (c.pc = 104 ∨ c.pc = 105 ∨ c.pc = 107) → c.l "pv" = g "tprev" (c.l "t")
+  pv104  : c.pc = 105 → c.l "pv" = 0
+  pv106  : c.pc = 107 → c.l "pv" ≠ 0
+  gap    : (c.pc = 106 ∨ c.pc = 108 ∨ c.pc = 109 ∨ c.pc = 111) →
              Gap (W (iQ c)) (c.l "pv") (c.l "n")
-  tnextT : (112 ≤ c.pc ∧ c.pc ≤ 117) → g "tnext" (c.l "t") = 0
-  tlLoaded2 : (c.pc = 113 ∨ c.pc = 114) → c.l "tl" = g "tail" (iP c)
-  tprevT : (114 ≤ c.pc ∧ c.pc ≤ 117) → g "tprev" (c.l "t") = c.l "tl"
-  tl0b   : c.pc = 115 → c.l "tl" = 0 ∧ W (iP c) = []
-  tlLastb : c.pc = 117 → c.l "tl" ≠ 0 ∧ (W (iP c)).getLast? = some (c.l "tl")
-  last2  : (c.pc = 116 ∨ c.pc = 118 ∨ c.pc = 119) → (W (iP c)).getLast? = some (c.l "t")
+  tnextT : (113 ≤ c.pc ∧ c.pc ≤ 118) → g "tnext" (c.l "t") = 0
+  tlLoaded2 : (c.pc = 114 ∨ c.pc = 115) → c.l "tl" = g "tail" (iP c)
+  tprevT : (115 ≤ c.pc ∧ c.pc ≤ 118) → g "tprev" (c.l "t") = c.l "tl"
+  tl0b   : c.pc = 116 → c.l "tl" = 0 ∧ W (iP c) = []
+  tlLastb : c.pc = 118 → c.l "tl" ≠ 0 ∧ (W (iP c)).getLast? = some (c.l "tl")
+  last2  : (c.pc = 117 ∨ c.pc = 119 ∨ c.pc = 120) → (W (iP c)).getLast? = some (c.l "t")
 
 /-- One CPU's ticket, against its chain's two words. -/
 def LockCpu (owner next : Nat) (c : Cpu) : Prop :=
@@ -275,11 +279,11 @@ structure ListsOK (s : Sys n) (W : Nat → List Nat) : Prop where
   /-- A sleeper says its level and its lock. -/
   memPri : ∀ l p τ, p < NPRIO → s.g "lts" l ≠ 0 → τ ∈ W (s.g "lts" l * NPRIO + p) →
              (∀ c, ¬ priStale (s.cpu c) τ) → s.g "tpri" τ = p
-  memOn  : ∀ l τ, s.g "lts" l ≠ 0 → member s W l τ → (∀ c, ¬ onStale (s.cpu c) τ) →
-             s.g "on" τ = l
+  memOn  : ∀ l τ, s.g "lts" l ≠ 0 → member s W l τ → s.g "on" τ = l
   /-- A thread that names a lock sleeps on it, at the level it says
   once that is written. -/
   onMem  : ∀ τ, s.g "on" τ ≠ 0 → (∀ c, ¬ unlinked (s.cpu c) τ) →
+             (∀ c, ¬ enrolling (s.cpu c) τ) →
              s.g "lts" (s.g "on" τ) ≠ 0 ∧ member s W (s.g "on" τ) τ ∧
              ((∀ c, ¬ priStale (s.cpu c) τ) → s.g "tpri" τ < NPRIO ∧
                τ ∈ W (s.g "lts" (s.g "on" τ) * NPRIO + s.g "tpri" τ))

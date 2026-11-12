@@ -694,7 +694,7 @@ concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its
 head at every instant; each other word may lag inside a chain lock
 section, excused by the role the CPU there plays at its pc
-(tailStale, prevStale, priStale, onStale, unlinked, cntLow, cntHigh,
+(tailStale, prevStale, priStale, enrolling, unlinked, cntLow, cntHigh,
 emptyWin, sobjWin). turnstile.lean's `donor` (the head's word names
 the lock's turnstile) is `carry` here: of a lock's sleepers and the
 thread a CPU has in transit for it, exactly one has ts equal to the
@@ -704,11 +704,11 @@ empty). The statements owed are there as definitions under
 turnstile_step's names (ChainExclusive, WakeFindsBlocked, Ownership,
 ActiveNamed, Fifos, PopUnlisted, PopExclusive) with WakeTakesBest.
 turnstile2_sim.py's check_inv checks every clause under its name
-after every step (40 runs: 3455 wakes, 1385 moves, 763 swaps, 1989
+after every step (40 runs: 3638 wakes, 1463 moves, 784 swaps, 2174
 wakes of a last sleeper), and for every pc of every role that
-dropping it fails a run, three aside (emptyWin at 110 and 117, where
-another sleeper stands; pc 64, which no run reaches: the wake's
-thread is a head, so its unlink never goes through a predecessor);
+dropping it fails a run, two aside (emptyWin at 111 and 118, where
+another sleeper stands); pc 64 no run reaches (the wake's thread is
+a head, so its unlink never goes through a predecessor);
 it also checks first in first out within a level by a ghost stamp.
 Its driver was changed so that a run does not end with every CPU
 asleep (B1's ran 199 wakes in 40 runs). Owed, in order: the step
@@ -717,6 +717,20 @@ theorem (turnstile2_step); the named theorems; the order
 position i of level p taken within i + 1 pops that find the better
 levels empty; the per-lock membership as a function of the state);
 the x86-TSO form; turnstile_wakers at the wake's pc, 91 here.
+The program changed once since B1's draft, for the walk (2026-11-12,
+row B2; 125 instructions): `on` is a real word per thread, written by
+an atomic exchange, the first thing turnstile_block does after it
+reads the current thread, and cleared by an exchange in the wake
+after the unlink; and the level a blocker sleeps at is read inside
+turnstile_block after that exchange (in the model a choice under the
+call's text, `p = lend_epri(self, base)`), not passed in:
+turnstile_block(l, b). The walk's argument needs that order (a
+blocker says where it sleeps before it reads what it is lent). In
+the invariant the blocker's own window is `enrolling` (its `on` names
+the lock and it is on no list yet, pcs 18 to 29 and 31), under the
+chain lock, so no mover sees it; the statement and the simulator's
+clauses are at the new pcs (the wake's are unchanged, 48 to 92; the
+move's are one higher; the block's link is at 29 or 31).
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
