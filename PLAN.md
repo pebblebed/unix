@@ -4577,11 +4577,28 @@ proc/INVARIANTS.md states in prose and no module yet as a
 specification; when row P2 has one, the program to prove is
 ldisc_wait.lean's with the group's word read under the lock and the
 call after the release.
-Owed, in order: (4) the interrupt
-side, the serial and keyboard threads as the lock's other takers;
-(5) VTIME's timer as an assumption on the callout stated by name,
-and the signals and job-control checks against proc's interface
-once row P2 states it. Decision for the owner, not blocking: the
+Owed, in order: (1) tty.c's own functions emitted, so that "tty.c
+is the program proved" stops being an assumption; in the order of
+what a wrong line would cost: tty_input (every byte, on the interrupt
+threads: the lock, the call, the group's word, the release, the wake,
+the signal), tty_read's loop (the snapshot and the wait: the lines
+`no_lost_wakeup` is about), tty_ioctl's settings path (the copy that
+`SectPost` leaves as "whatever the words now hold", and the
+unconditional wake), tty_poll, then tty_write and `out`, then
+console/printk.c. The shape: ldisc_wait.lean's client cut into one
+statement per function, each with the lock's calls and its own tail,
+the test a choice between them; the section is then five regions
+with five exits, which model/SeqRegion.lean takes as it is (a region
+is a set of pcs) once `closed` and `follows` are stated for a set of
+exits; the generator is a second Ctx beside ldisc_gen.lean's, in
+which the callee's result word `sigout` is the caller's local.
+(2) `section_spec`'s second half between two TSO states, and the
+terminal's state as the fold of `Spec` over the sections in lock
+order (a ghost history). (3) The signal's sending and the
+job-control checks against proc's interface, when it is a
+specification. (4) VTIME: `vtime_left` emitted, and the bound on a
+due timer's lateness from time/. (5) Orphaned process groups.
+Decision for the owner, not blocking: the
 emitted `tty_emit` takes a token where tty.c's `out` took bytes, so
 the echo's bytes are trusted C's reading of a token (three lines);
 the alternative, the bytes themselves in the model, costs three
