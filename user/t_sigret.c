@@ -1,6 +1,7 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The eleventh differential test (test/diff/run.sh, syscall/ABI.md):
- * hostile contexts handed to rt_sigreturn. Hosted C against musl
+ * hostile contexts handed to rt_sigreturn, and a call made with the
+ * nested-task flag set. Hosted C against musl
  * 1.2.5, run as init on the reference kernel and on this one; it
  * needs no typed input. A handler's ucontext is the user's to write,
  * and what the kernel restores from it must be ring 3's whatever it
@@ -28,6 +29,9 @@
  *             half; an image whose MXCSR has reserved bits.
  *   frame     rt_sigreturn on a stack pointer nothing is mapped at,
  *             in the kernel half, and on a frame of zeros.
+ *   nt        the nested-task flag set by popfq before a system call
+ *             that ends in a handler: an interrupt return made with
+ *             NT set faults in ring 0 unless the entry cleared it.
  *
  * One "t: " line per fact both kernels agree on. It ends by sleeping,
  * so neither kernel has an init exit to react to. */
@@ -53,7 +57,7 @@ enum {
     C_CS_NULL, C_CS_RPL0, C_SS_NULL_STRICT, C_SS_NULL_LAX, C_SS_RPL0,
     C_RSP_NONCANON, C_MASK_ALL,
     C_FP_NULL, C_FP_BAD, C_FP_KERN, C_FP_MXCSR,
-    C_FRAME_BAD, C_FRAME_KERN, C_FRAME_ZERO,
+    C_FRAME_BAD, C_FRAME_KERN, C_FRAME_ZERO, C_NT,
     NCASES
 };
 static const char *const names[NCASES] = {
@@ -62,7 +66,7 @@ static const char *const names[NCASES] = {
     "cs_null", "cs_rpl0", "ss_null_strict", "ss_null_lax", "ss_rpl0",
     "rsp_noncanon", "mask_all",
     "fp_null", "fp_bad", "fp_kern", "fp_mxcsr",
-    "frame_bad", "frame_kern", "frame_zero",
+    "frame_bad", "frame_kern", "frame_zero", "nt",
 };
 
 static int which;
@@ -161,7 +165,12 @@ static void child(int c)
     sigaction(SIGUSR1, &sa, 0);
     if (c == C_ID_KEPT)                             /* the handler and the context both have ID */
         __asm__ volatile ("pushfq\n\torq $0x200000, (%rsp)\n\tpopfq");
+    if (c == C_NT)                                  /* a system call made with NT set, and a handler's
+                                                       entry and return on top of it */
+        __asm__ volatile ("pushfq\n\torq $0x4000, (%rsp)\n\tpopfq");
     syscall(SYS_kill, getpid(), SIGUSR1);
+    if (c == C_NT)
+        __asm__ volatile ("pushfq\n\tandq $~0x4000, (%rsp)\n\tpopfq");
     if (c == C_MASK_ALL) {
         unsigned long m = 0;
         syscall(SYS_rt_sigprocmask, SIG_BLOCK, 0, &m, 8);

@@ -48,10 +48,15 @@
 
 /* RFLAGS bits the syscall entry needs clear (IA32_FMASK): interrupts
  * off until the frame is built, no single step, string moves upward,
- * and no alignment-check flag, which is SMAP's override. */
+ * no alignment-check flag, which is SMAP's override, and no
+ * nested-task flag: ring 3 can set NT with popfq, and an iretq made
+ * with NT set faults in ring 0 (a call that leaves by the interrupt
+ * return, into a signal's handler or a new image; user/t_sigret.c's
+ * "nt" panicked the kernel before this). Linux masks it likewise. */
 #define RFLAGS_TF (UINT64_C(1) << 8)
 #define RFLAGS_IF (UINT64_C(1) << 9)
 #define RFLAGS_DF (UINT64_C(1) << 10)
+#define RFLAGS_NT (UINT64_C(1) << 14)
 #define RFLAGS_AC (UINT64_C(1) << 18)
 
 #define EFER_SCE  (UINT64_C(1) << 0)
@@ -72,7 +77,7 @@ void syscall_init_cpu(void)
      * with 0x10 that is USER_CS 0x23 and USER_SS 0x1b (hal/gdt.c). */
     wrmsr(IA32_STAR, (UINT64_C(0x10) << 48) | (UINT64_C(0x08) << 32));
     wrmsr(IA32_LSTAR, (uint64_t)syscall_entry);
-    wrmsr(IA32_FMASK, RFLAGS_IF | RFLAGS_TF | RFLAGS_DF | RFLAGS_AC);
+    wrmsr(IA32_FMASK, RFLAGS_IF | RFLAGS_TF | RFLAGS_DF | RFLAGS_NT | RFLAGS_AC);
     /* In the kernel GS_BASE is this CPU's CCB (cpu_set_percpu_base)
      * and KERNEL_GS_BASE is the user's base, zero; every crossing
      * swaps them (hal/user_entry.S, hal/entry.S). */

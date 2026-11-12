@@ -357,7 +357,9 @@ for any context (arch/x86_64/hal/sigreturn.lean, restore_user;
 arch/x86_64/INVARIANTS.md, "hal/signal.c"), and a mask as above. On
 executions: user/t_sigret.c hands twenty-one hostile contexts and
 frames to the reference kernel and to this one, and they agree on
-each.
+each; its last case, a call made with the nested-task flag set that
+ends in a handler, found the entry's flag mask without NT (a panic,
+mended in arch/x86_64/hal/user.c).
 
 A pending signal is taken once, the lowest the thread does not
 block. Which signal a thread takes at its return to ring 3, the

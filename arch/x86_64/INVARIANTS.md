@@ -981,7 +981,7 @@ establishes is taken as an axiom by everything that runs after it.
     "Kernel-mode faults").
   hal/user_entry.S. syscall_entry is IA32_LSTAR (hal/user.c): on
     entry rcx is the user rip, r11 the user RFLAGS, RFLAGS has IF,
-    TF, DF and AC clear (IA32_FMASK), rsp is the user's. It executes
+    TF, DF, NT and AC clear (IA32_FMASK), rsp is the user's. It executes
     SWAPGS, parks rsp in ccb.user_rsp through %gs, loads rsp from
     ccb.kstack_top (asm_offsets.h names both; ccb.h asserts them),
     pushes a struct trap_frame with ss USER_SS, the parked rsp, r11
@@ -1071,7 +1071,11 @@ establishes is taken as an axiom by everything that runs after it.
   hal/user.c. syscall_init_cpu, per CPU after cpu_set_percpu_base:
     EFER.SCE, IA32_STAR = 0x10 << 48 | 0x08 << 32 (so SYSCALL loads
     CS 0x08, SS 0x10 and SYSRETQ CS 0x23, SS 0x1b), IA32_LSTAR =
-    syscall_entry, IA32_FMASK = IF | TF | DF | AC, IA32_KERNEL_GS_BASE
+    syscall_entry, IA32_FMASK = IF | TF | DF | NT | AC (NT because
+    ring 3 can set it with POPFQ and an IRETQ executed with NT set
+    faults, SDM vol. 2, IRET: a call that left by the interrupt
+    return, into a handler or a new image, panicked the kernel until
+    2026-11-12; user/t_sigret.c, "nt"), IA32_KERNEL_GS_BASE
     = 0. Hence in every kernel context IA32_GS_BASE is this CPU's CCB
     and IA32_KERNEL_GS_BASE is 0, and in ring 3 the reverse: the
     crossings are the SWAPGS pairs in entry.S and user_entry.S, and
@@ -1406,7 +1410,8 @@ establishes is taken as an axiom by everything that runs after it.
     twenty-one hostile contexts and frames to both kernels and they
     agree on each (the trusted text this replaced forced the
     selectors, took ID from the image and dropped RF); NT, which
-    Linux leaves as the handler had it, is cleared here.
+    Linux leaves as the handler had it, is cleared here
+    (syscall/ABI.md, rt_sigreturn).
     proc/sigmask_sim.py compares the arithmetic with the bitwise
     operators. rsp is the image's, any value: the processor checks
     a stack pointer when ring 3 uses it, not at the return
