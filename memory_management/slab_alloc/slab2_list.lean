@@ -18,8 +18,8 @@ slot of the frame, and `minuse` is the rest of its slots (`FrOK`).
 A class's list is the frames of the class that have a free object,
 doubly linked from `pl` (`DLs`).
 
-A view is what the lists read of a CPU: the object in its hand
-(`hold`), the frame it has taken from the frame allocator and not yet
+A view is what the lists read of a CPU: the object in its hand and
+its class (`hold`, `hc`), the frame it has taken from the frame allocator and not yet
 carved (`grow`), the head of a class's list it has just read (`top`)
 and the frame whose owner word it has just read as the slab's
 (`own`).
@@ -35,12 +35,13 @@ open Model
 /-- What the lists read of a CPU. -/
 structure View where
   hold : Nat
+  hc : Nat
   grow : Nat
   top : Option (Nat × Nat)
   own : Nat
 
 /-- A CPU that holds nothing. -/
-def View.idle : View := ⟨0, 0, none, 0⟩
+def View.idle : View := ⟨0, 0, 0, none, 0⟩
 
 /-! ## Sizes and slots -/
 
@@ -315,7 +316,9 @@ structure Lists {n : Nat} (g : Store) (V : Fin n → View) (L P : Nat → List N
   /-- an object in a hand is a slot of a frame the slab holds, and not free -/
   held : ∀ k, (V k).hold ≠ 0 → SF g V (frameOf (V k).hold) ∧
     Slot (g "faux" (frameOf (V k).hold)) (frameOf (V k).hold) (V k).hold ∧
-    (V k).hold ∉ L (frameOf (V k).hold)
+    (V k).hold ∉ L (frameOf (V k).hold) ∧ g "faux" (frameOf (V k).hold) = (V k).hc
+  /-- every object of a frame the slab holds is free or in a hand -/
+  cover : ∀ f, SF g V f → ∀ o, Slot (g "faux" f) f o → o ∈ L f ∨ ∃ j, (V j).hold = o
   /-- no object is in two hands -/
   apart : ∀ j k, j ≠ k → (V j).hold ≠ 0 → (V j).hold ≠ (V k).hold
   /-- each class's list is doubly linked, without repeats -/
@@ -361,8 +364,12 @@ theorem Lists.congr (h : Lists g V L P)
       have := hfr f hf'.2.1
       exact (h.fr f hf').congr this.2.1 this.1 this.2.2.1 (fun o ho => hon f o hf' ho)
     held := fun k hk => by
-      obtain ⟨a, b, c⟩ := h.held k hk
-      exact ⟨(sf _).2 a, by rw [(hfr _ a.2.1).1]; exact b, c⟩
+      obtain ⟨a, b, c, d⟩ := h.held k hk
+      exact ⟨(sf _).2 a, by rw [(hfr _ a.2.1).1]; exact b, c, by rw [(hfr _ a.2.1).1]; exact d⟩
+    cover := fun f hf o ho => by
+      have hf' := (sf f).1 hf
+      rw [(hfr f hf'.2.1).1] at ho
+      exact h.cover f hf' o ho
     apart := h.apart
     dl := fun c hc => by
       obtain ⟨a, b⟩ := h.dl c hc
@@ -392,7 +399,7 @@ theorem Lists.congr (h : Lists g V L P)
 /-- One CPU's view changing in what it has read, not in what it
 holds or carves. -/
 theorem Lists.setRead (h : Lists g V L P) (k : Fin n) (v' : View) (hh : v'.hold = (V k).hold)
-    (hg : v'.grow = (V k).grow) (ht : ∀ c f, v'.top = some (c, f) → c < 8 ∧ g "pl" c = f)
+    (hhc : v'.hc = (V k).hc) (hg : v'.grow = (V k).grow) (ht : ∀ c f, v'.top = some (c, f) → c < 8 ∧ g "pl" c = f)
     (ho : v'.own ≠ 0 → SF g V v'.own) : Lists g (upd V k v') L P := by
   have gr : ∀ j, (upd V k v' j).grow = (V j).grow := fun j => by
     by_cases e : j = k
@@ -404,12 +411,18 @@ theorem Lists.setRead (h : Lists g V L P) (k : Fin n) (v' : View) (hh : v'.hold 
     · simp [e]
   have sf : ∀ f, SF g (upd V k v') f ↔ SF g V f := fun f => by
     unfold SF; simp only [gr]
+  have hcl : ∀ j, (upd V k v' j).hc = (V j).hc := fun j => by
+    by_cases e : j = k
+    · subst e; simp [hhc]
+    · simp [e]
   exact
   { fr := fun f hf => h.fr f ((sf f).1 hf)
     held := fun j hj => by
       rw [hd] at hj ⊢
-      obtain ⟨a, b, c⟩ := h.held j hj
-      exact ⟨(sf _).2 a, b, c⟩
+      obtain ⟨a, b, c, d⟩ := h.held j hj
+      exact ⟨(sf _).2 a, b, c, by rw [hcl]; exact d⟩
+    cover := fun f hf o ho =>
+      (h.cover f ((sf f).1 hf) o ho).imp id (fun ⟨j, hj⟩ => ⟨j, by rw [hd]; exact hj⟩)
     apart := fun i j hij hi => by rw [hd] at hi ⊢; rw [hd]; exact h.apart i j hij hi
     dl := h.dl
     mem := fun c f hc => by rw [sf]; exact h.mem c f hc
@@ -432,7 +445,7 @@ from another value to the slab's, and it is the taker's to carve. -/
 theorem Lists.claim (h : Lists g V L P) (k : Fin n) {f : Nat} (hf : IsFrame f)
     (h0 : g "fown" f ≠ 2) (hq : ∀ j, (V j).grow = 0)
     (hw : ∀ x i, g' x i = if x = "fown" ∧ i = f then 2 else g x i) (v' : View)
-    (hh : v'.hold = (V k).hold) (hg : v'.grow = f) (ht : v'.top = none) (ho : v'.own = 0) :
+    (hh : v'.hold = (V k).hold) (hhc : v'.hc = (V k).hc) (hg : v'.grow = f) (ht : v'.top = none) (ho : v'.own = 0) :
     Lists g' (upd V k v') L P := by
   have hf0 : f ≠ 0 := hf.1
   have gr : ∀ j, (upd V k v' j).grow = if j = k then f else 0 := fun j => by
@@ -457,6 +470,10 @@ theorem Lists.claim (h : Lists g V L P) (k : Fin n) {f : Nat} (hf : IsFrame f)
       simp [hxf]
       exact ⟨a, b, c, fun j => by by_cases e : j = k <;> simp [e, Ne.symm hxf, Ne.symm a.1]⟩
   have same : ∀ w x, w ≠ "fown" → g' w x = g w x := fun w x hne => by rw [hw]; simp [hne]
+  have hcl : ∀ j, (upd V k v' j).hc = (V j).hc := fun j => by
+    by_cases e : j = k
+    · subst e; simp [hhc]
+    · simp [e]
   exact
   { fr := fun x hx => by
       have hx' := (sf x).1 hx
@@ -464,8 +481,12 @@ theorem Lists.claim (h : Lists g V L P) (k : Fin n) {f : Nat} (hf : IsFrame f)
         (fun o _ => same _ _ (by decide))
     held := fun j hj => by
       rw [hd] at hj ⊢
-      obtain ⟨a, b, c⟩ := h.held j hj
-      exact ⟨(sf _).2 a, by rw [same _ _ (by decide)]; exact b, c⟩
+      obtain ⟨a, b, c, d⟩ := h.held j hj
+      exact ⟨(sf _).2 a, by rw [same _ _ (by decide)]; exact b, c,
+        by rw [same _ _ (by decide), hcl]; exact d⟩
+    cover := fun x hx o ho => by
+      rw [same _ _ (by decide)] at ho
+      exact (h.cover x ((sf x).1 hx) o ho).imp id (fun ⟨j, hj⟩ => ⟨j, by rw [hd]; exact hj⟩)
     apart := fun i j hij hi => by rw [hd] at hi ⊢; rw [hd]; exact h.apart i j hij hi
     dl := fun c hc => by
       obtain ⟨a, b⟩ := h.dl c hc
@@ -519,7 +540,8 @@ theorem Lists.ofQuiet {V' : Fin n → View} {L' P' : Nat → List Nat}
     (fr : ∀ x, SF0 g' x → FrOK g' x (L' x))
     (held : ∀ j, (V' j).hold ≠ 0 → SF0 g' (frameOf (V' j).hold) ∧
       Slot (g' "faux" (frameOf (V' j).hold)) (frameOf (V' j).hold) (V' j).hold ∧
-      (V' j).hold ∉ L' (frameOf (V' j).hold))
+      (V' j).hold ∉ L' (frameOf (V' j).hold) ∧ g' "faux" (frameOf (V' j).hold) = (V' j).hc)
+    (cover : ∀ f, SF0 g' f → ∀ o, Slot (g' "faux" f) f o → o ∈ L' f ∨ ∃ j, (V' j).hold = o)
     (apart : ∀ i j, i ≠ j → (V' i).hold ≠ 0 → (V' i).hold ≠ (V' j).hold)
     (dl : ∀ c, c < 8 → DLs g' 0 (g' "pl" c) (P' c) ∧ (P' c).Nodup)
     (mem : ∀ c x, c < 8 → (x ∈ P' c ↔ SF0 g' x ∧ g' "faux" x = c ∧ g' "mhead" x ≠ 0))
@@ -527,8 +549,9 @@ theorem Lists.ofQuiet {V' : Fin n → View} {L' P' : Nat → List Nat}
   have gq : ∀ j, (V' j).grow = 0 := fun j => (hq j).1
   { fr := fun x hx => fr x hx.sf0
     held := fun j hj => by
-      obtain ⟨a, b, c⟩ := held j hj
-      exact ⟨a.sfq gq, b, c⟩
+      obtain ⟨a, b, c, d⟩ := held j hj
+      exact ⟨a.sfq gq, b, c, d⟩
+    cover := fun f hf => cover f hf.sf0
     apart := apart
     dl := dl
     mem := fun c x hc => by
@@ -574,14 +597,14 @@ read a head or an owner word (they are outside the lock). -/
 frame goes to `k`'s hand. -/
 theorem Lists.pop_core (h : Lists g V L P) (k : Fin n)
     (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
-    {f : Nat} (hsf : SF g V f) (hmh : g "mhead" f ≠ 0)
+    (hk0 : (V k).hold = 0) {f : Nat} (hsf : SF g V f) (hmh : g "mhead" f ≠ 0)
     (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
     (w3 : ∀ x, g' "onext" x = g "onext" x)
     (w4 : ∀ x, g' "mhead" x = if x = f then g "onext" (g "mhead" f) else g "mhead" x)
     (w5 : ∀ x, g' "minuse" x = if x = f then g "minuse" f + 1 else g "minuse" x)
     {P' : Nat → List Nat} (dl' : ∀ c, c < 8 → DLs g' 0 (g' "pl" c) (P' c) ∧ (P' c).Nodup)
     (mem' : ∀ c x, c < 8 → (x ∈ P' c ↔ SF0 g x ∧ g "faux" x = c ∧ g' "mhead" x ≠ 0)) :
-    Stable g' (upd V k ⟨g "mhead" f, 0, none, 0⟩) := by
+    Stable g' (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩) := by
   have gq : ∀ j, (V j).grow = 0 := fun j => by
     by_cases e : j = k
     · exact e ▸ hk
@@ -595,11 +618,14 @@ theorem Lists.pop_core (h : Lists g V L P) (k : Fin n)
   have hslot := hfr.slot _ hoL
   have hfo : frameOf (g "mhead" f) = f := hslot.frame hsf.2.2.1 hsf.1
   have sf0 : ∀ x, SF0 g' x ↔ SF0 g x := fun x => by unfold SF0; rw [w1, w2]
-  have hd : ∀ j, (upd V k ⟨g "mhead" f, 0, none, 0⟩ j).hold =
+  have hd : ∀ j, (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩ j).hold =
       if j = k then g "mhead" f else (V j).hold := fun j => by
     by_cases e : j = k <;> simp [e]
+  have hcl : ∀ j, (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩ j).hc =
+      if j = k then g "faux" f else (V j).hc := fun j => by
+    by_cases e : j = k <;> simp [e]
   refine ⟨upd L f T, P', Lists.ofQuiet (fun j => ?_) (fun x hx => ?_) (fun j hj => ?_)
-    (fun i j hij hi => ?_) dl' (fun c' x hc' => ?_) (fun x hx => ?_)⟩
+    (fun x hx o ho => ?_) (fun i j hij hi => ?_) dl' (fun c' x hc' => ?_) (fun x hx => ?_)⟩
   · by_cases e : j = k
     · subst e; simp
     · simp only [upd_ne _ _ _ _ e]; exact hq j e
@@ -619,31 +645,46 @@ theorem Lists.pop_core (h : Lists g V L P) (k : Fin n)
             have := hfr.cnt; rw [hL] at this; simp at this; omega }
     · simp only [upd_ne _ _ _ _ e]
       exact (h.fr x hx').congr (by rw [w4]; simp [e]) (w2 x) (by rw [w5]; simp [e]) (fun o _ => w3 o)
-  · rw [hd] at hj ⊢
+  · rw [hd] at hj ⊢; rw [hcl]
     by_cases e : j = k
     · simp only [e, ↓reduceIte]
       rw [hfo]
-      exact ⟨(sf0 f).2 hsf.sf0, by rw [w2]; exact hslot, by simp only [upd_same]; exact hnd''.1⟩
+      exact ⟨(sf0 f).2 hsf.sf0, by rw [w2]; exact hslot, by simp only [upd_same]; exact hnd''.1,
+        w2 f⟩
     · simp only [e, ↓reduceIte] at hj ⊢
-      obtain ⟨a, b, d⟩ := h.held j hj
-      refine ⟨(sf0 _).2 a.sf0, by rw [w2]; exact b, ?_⟩
+      obtain ⟨a, b, d, d4⟩ := h.held j hj
+      refine ⟨(sf0 _).2 a.sf0, by rw [w2]; exact b, ?_, by rw [w2]; exact d4⟩
       by_cases e2 : frameOf (V j).hold = f
       · rw [e2] at d ⊢; simp only [upd_same]; rw [hL] at d
         exact fun hm => d (List.mem_cons_of_mem _ hm)
       · simp only [upd_ne _ _ _ _ e2]; exact d
+  · rw [w2] at ho
+    have hx' := ((sf0 x).1 hx).sfq gq
+    rcases h.cover x hx' o ho with hm | ⟨j, hj⟩
+    · by_cases e : x = f
+      · subst e
+        rw [hL] at hm
+        rcases List.mem_cons.1 hm with e1 | hm
+        · exact Or.inr ⟨k, by rw [hd]; simp [e1]⟩
+        · exact Or.inl (by simp only [upd_same]; exact hm)
+      · exact Or.inl (by simp only [upd_ne _ _ _ _ e]; exact hm)
+    · have hjk : j ≠ k := fun e => by
+        rw [e, hk0] at hj
+        exact ho.ne_zero hx'.2.2.1 hx'.1 hj.symm
+      exact Or.inr ⟨j, by rw [hd]; simp [hjk]; exact hj⟩
   · rw [hd] at hi ⊢; rw [hd]
     by_cases ei : i = k
     · have ej : j ≠ k := fun e => hij (ei.trans e.symm)
       simp only [ei, ↓reduceIte, ej]
       intro e
       have hjh : (V j).hold ≠ 0 := e ▸ hmh
-      obtain ⟨-, -, d⟩ := h.held j hjh
+      obtain ⟨-, -, d, -⟩ := h.held j hjh
       rw [← e, hfo] at d; exact d hoL
     · simp only [ei, ↓reduceIte] at hi ⊢
       by_cases ej : j = k
       · simp only [ej, ↓reduceIte]
         intro e
-        obtain ⟨-, -, d⟩ := h.held i hi
+        obtain ⟨-, -, d, -⟩ := h.held i hi
         rw [e, hfo] at d; exact d hoL
       · simp only [ej, ↓reduceIte]; exact h.apart i j hij hi
   · rw [sf0, w2]; exact mem' c' x hc'
@@ -656,7 +697,7 @@ theorem Lists.pop_core (h : Lists g V L P) (k : Fin n)
 keeps a free object. -/
 theorem Lists.pop_keep (h : Lists g V L P) (k : Fin n)
     (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
-    {c f : Nat} (hc : c < 8) (hpl : g "pl" c = f) (hf0 : f ≠ 0)
+    (hk0 : (V k).hold = 0) {c f : Nat} (hc : c < 8) (hpl : g "pl" c = f) (hf0 : f ≠ 0)
     (hh : g "onext" (g "mhead" f) ≠ 0)
     (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
     (w3 : ∀ x, g' "onext" x = g "onext" x)
@@ -664,7 +705,7 @@ theorem Lists.pop_keep (h : Lists g V L P) (k : Fin n)
     (w5 : ∀ x, g' "minuse" x = if x = f then g "minuse" f + 1 else g "minuse" x)
     (w6 : ∀ x, g' "pl" x = g "pl" x) (w7 : ∀ x, g' "mnext" x = g "mnext" x)
     (w8 : ∀ x, g' "mprev" x = g "mprev" x) :
-    Stable g' (upd V k ⟨g "mhead" f, 0, none, 0⟩) := by
+    Stable g' (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩) := by
   have gq : ∀ j, (V j).grow = 0 := fun j => by
     by_cases e : j = k
     · exact e ▸ hk
@@ -675,7 +716,7 @@ theorem Lists.pop_keep (h : Lists g V L P) (k : Fin n)
     · exact absurd (hpl ▸ e) hf0
     · rw [hr, hpl]; exact List.mem_cons_self
   obtain ⟨hsf, hfc, hmh⟩ := h.cls hc hfP
-  refine h.pop_core k hq hk hsf hmh w1 w2 w3 w4 w5 (P' := P)
+  refine h.pop_core k hq hk hk0 hsf hmh w1 w2 w3 w4 w5 (P' := P)
     (fun c' hc' => h.dl_other hc' (w6 c') (fun x _ => ⟨w8 x, w7 x⟩)) (fun c' x hc' => ?_)
   rw [w4, h.mem c' x hc']
   by_cases e : x = f
@@ -689,7 +730,7 @@ theorem Lists.pop_keep (h : Lists g V L P) (k : Fin n)
 frame's last free one: the frame leaves the list. -/
 theorem Lists.pop_last (h : Lists g V L P) (k : Fin n)
     (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
-    {c f : Nat} (hc : c < 8) (hpl : g "pl" c = f) (hf0 : f ≠ 0)
+    (hk0 : (V k).hold = 0) {c f : Nat} (hc : c < 8) (hpl : g "pl" c = f) (hf0 : f ≠ 0)
     (hh : g "onext" (g "mhead" f) = 0)
     (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
     (w3 : ∀ x, g' "onext" x = g "onext" x)
@@ -699,7 +740,7 @@ theorem Lists.pop_last (h : Lists g V L P) (k : Fin n)
     (w7 : ∀ x, g' "mnext" x = if x = f then 0 else g "mnext" x)
     (w8 : ∀ x, g' "mprev" x =
       if x = g "mnext" f ∧ g "mnext" f ≠ 0 then 0 else g "mprev" x) :
-    Stable g' (upd V k ⟨g "mhead" f, 0, none, 0⟩) := by
+    Stable g' (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩) := by
   have gq : ∀ j, (V j).grow = 0 := fun j => by
     by_cases e : j = k
     · exact e ▸ hk
@@ -721,7 +762,7 @@ theorem Lists.pop_last (h : Lists g V L P) (k : Fin n)
     rcases e4.head with ⟨e, -⟩ | ⟨-, r, hr⟩
     · exact Or.inl e
     · exact Or.inr (by rw [hr]; exact List.mem_cons_self)
-  refine h.pop_core k hq hk hsf hmh w1 w2 w3 w4 w5 (P' := upd P c rest)
+  refine h.pop_core k hq hk hk0 hsf hmh w1 w2 w3 w4 w5 (P' := upd P c rest)
     (fun c' hc' => ?_) (fun c' x hc' => ?_)
   · by_cases e : c' = c
     · subst e
@@ -782,7 +823,7 @@ theorem Lists.grown (h : Lists g V L P) (k : Fin n)
     (w8 : ∀ x, g' "mprev" x = if x = f then 0 else g "mprev" x)
     (hch : Chain (Nxt g') hd Lf) (hnd : Lf.Nodup) (hsl : ∀ o, o ∈ Lf → Slot c f o)
     (hlen : Lf.length = NO c) :
-    Lists g' (upd V k ⟨(V k).hold, 0, none, 0⟩) (upd L f Lf) (upd P c [f]) := by
+    Lists g' (upd V k ⟨(V k).hold, (V k).hc, 0, none, 0⟩) (upd L f Lf) (upd P c [f]) := by
   obtain ⟨hfr, hfown, -⟩ := h.grow k (hg ▸ hf0)
   rw [hg] at hfr hfown
   have sfold : ∀ x, SF g V x ↔ SF0 g x ∧ x ≠ f := fun x =>
@@ -803,11 +844,15 @@ theorem Lists.grown (h : Lists g V L P) (k : Fin n)
   have hno := SZ_cases hc
   have hhd : hd ≠ 0 := fun e => by
     rw [e] at hch; have := hch.zero; rw [this] at hlen; simp at hlen; omega
-  have hd' : ∀ j, (upd V k ⟨(V k).hold, 0, none, 0⟩ j).hold = (V j).hold := fun j => by
+  have hd' : ∀ j, (upd V k ⟨(V k).hold, (V k).hc, 0, none, 0⟩ j).hold = (V j).hold := fun j => by
     by_cases e : j = k
     · subst e; simp
     · simp [e]
-  refine Lists.ofQuiet (fun j => ?_) (fun x hx => ?_) (fun j hj => ?_)
+  have hcl : ∀ j, (upd V k ⟨(V k).hold, (V k).hc, 0, none, 0⟩ j).hc = (V j).hc := fun j => by
+    by_cases e : j = k
+    · subst e; simp
+    · simp [e]
+  refine Lists.ofQuiet (fun j => ?_) (fun x hx => ?_) (fun j hj => ?_) (fun x hx o ho => ?_)
     (fun i j hij hi => ?_) (fun c' hc' => ?_) (fun c' x hc' => ?_) (fun x hx => ?_)
   · by_cases e : j = k
     · subst e; simp
@@ -824,11 +869,20 @@ theorem Lists.grown (h : Lists g V L P) (k : Fin n)
       have hx' : SF g V x := (sfold x).2 (((sf0' x).1 hx).resolve_right e)
       exact (h.fr x hx').congr (by rw [w4]; simp [e]) (by rw [w2]; simp [e]) (by rw [w5]; simp [e])
         (fun o ho => w3 o (fun hs => e ((h.free_frame hx' ho).symm.trans (hs.frame hc hfr))))
-  · rw [hd'] at hj ⊢
-    obtain ⟨a, b, d⟩ := h.held j hj
+  · rw [hd'] at hj ⊢; rw [hcl]
+    obtain ⟨a, b, d, d4⟩ := h.held j hj
     have hne := ((sfold _).1 a).2
-    refine ⟨(sf0' _).2 (Or.inl ((sfold _).1 a)), by rw [w2]; simp [hne]; exact b, ?_⟩
+    refine ⟨(sf0' _).2 (Or.inl ((sfold _).1 a)), by rw [w2]; simp [hne]; exact b, ?_,
+      by rw [w2]; simp [hne]; exact d4⟩
     simp only [upd_ne _ _ _ _ hne]; exact d
+  · by_cases e : x = f
+    · subst e
+      rw [w2] at ho; simp only [↓reduceIte] at ho
+      exact Or.inl (by simp only [upd_same]; exact slots_full hnd hsl (by omega) ho)
+    · rw [w2] at ho; simp only [e, ↓reduceIte] at ho
+      have hx' : SF g V x := (sfold x).2 (((sf0' x).1 hx).resolve_right e)
+      refine (h.cover x hx' o ho).imp (fun hm => by simp only [upd_ne _ _ _ _ e]; exact hm)
+        (fun ⟨j, hj⟩ => ⟨j, by rw [hd']; exact hj⟩)
   · rw [hd'] at hi ⊢; rw [hd']; exact h.apart i j hij hi
   · by_cases e : c' = c
     · subst e
@@ -886,7 +940,7 @@ theorem Lists.push_core (h : Lists g V L P) (k : Fin n)
     by_cases e : j = k
     · exact e ▸ hk
     · exact (hq j e).1
-  obtain ⟨hsf, hslot, hnl⟩ := h.held k (hp ▸ hp0)
+  obtain ⟨hsf, hslot, hnl, -⟩ := h.held k (hp ▸ hp0)
   rw [hp] at hsf hslot hnl
   have hfr := h.fr _ hsf
   have hcnt : (L (frameOf p)).length + 1 ≤ NO (g "faux" (frameOf p)) := by
@@ -900,7 +954,8 @@ theorem Lists.push_core (h : Lists g V L P) (k : Fin n)
   have hd : ∀ j, (upd V k View.idle j).hold = if j = k then 0 else (V j).hold := fun j => by
     by_cases e : j = k <;> simp [e, View.idle]
   refine ⟨upd L (frameOf p) (p :: L (frameOf p)), P', Lists.ofQuiet (fun j => ?_) (fun x hx => ?_)
-    (fun j hj => ?_) (fun i j hij hi => ?_) dl' (fun c' x hc' => ?_) (fun x hx => ?_)⟩
+    (fun j hj => ?_) (fun x hx o ho => ?_) (fun i j hij hi => ?_) dl' (fun c' x hc' => ?_)
+    (fun x hx => ?_)⟩
   · by_cases e : j = k
     · subst e; simp [View.idle]
     · simp only [upd_ne _ _ _ _ e]; exact hq j e
@@ -933,8 +988,8 @@ theorem Lists.push_core (h : Lists g V L P) (k : Fin n)
     by_cases e : j = k
     · simp [e] at hj
     · simp only [e, ↓reduceIte] at hj ⊢
-      obtain ⟨a, b, d⟩ := h.held j hj
-      refine ⟨(sf0 _).2 a.sf0, by rw [w2]; exact b, ?_⟩
+      obtain ⟨a, b, d, d4⟩ := h.held j hj
+      refine ⟨(sf0 _).2 a.sf0, by rw [w2]; exact b, ?_, by rw [w2]; simp [e]; exact d4⟩
       by_cases e2 : frameOf (V j).hold = frameOf p
       · rw [e2] at d ⊢; simp only [upd_same]
         intro hm
@@ -942,6 +997,22 @@ theorem Lists.push_core (h : Lists g V L P) (k : Fin n)
         · exact h.apart j k e hj (e3.trans hp.symm)
         · exact d hm
       · simp only [upd_ne _ _ _ _ e2]; exact d
+  · rw [w2] at ho
+    have hx' := ((sf0 x).1 hx).sfq gq
+    by_cases e : x = frameOf p
+    · subst e
+      simp only [upd_same]
+      rcases h.cover _ hx' o ho with hm | ⟨j, hj⟩
+      · exact Or.inl (List.mem_cons_of_mem _ hm)
+      · by_cases ej : j = k
+        · exact Or.inl (by rw [← hj, ej, hp]; exact List.mem_cons_self)
+        · exact Or.inr ⟨j, by rw [hd]; simp [ej]; exact hj⟩
+    · simp only [upd_ne _ _ _ _ e]
+      rcases h.cover _ hx' o ho with hm | ⟨j, hj⟩
+      · exact Or.inl hm
+      · have ej : j ≠ k := fun ej => e (by
+          rw [← ho.frame hx'.2.2.1 hx'.1, ← hj, ej, hp])
+        exact Or.inr ⟨j, by rw [hd]; simp [ej]; exact hj⟩
   · rw [hd] at hi ⊢; rw [hd]
     by_cases ei : i = k
     · simp [ei] at hi
@@ -1083,7 +1154,7 @@ theorem Lists.push_ret (h : Lists g V L P) (k : Fin n)
     by_cases e : j = k
     · exact e ▸ hk
     · exact (hq j e).1
-  obtain ⟨hsf, hslot, hnl⟩ := h.held k (hp ▸ hp0)
+  obtain ⟨hsf, hslot, hnl, -⟩ := h.held k (hp ▸ hp0)
   rw [hp] at hsf hslot hnl
   have hc := hsf.2.2.1
   have hfr := h.fr _ hsf
@@ -1101,7 +1172,7 @@ theorem Lists.push_ret (h : Lists g V L P) (k : Fin n)
     simp only [List.length_cons] at h1 ⊢; omega
   -- no other hand in the frame
   have hnone : ∀ j, j ≠ k → (V j).hold ≠ 0 → frameOf (V j).hold ≠ frameOf p := fun j hj hj0 e => by
-    obtain ⟨-, b, d⟩ := h.held j hj0
+    obtain ⟨-, b, d, -⟩ := h.held j hj0
     rw [e] at b d
     rcases List.mem_cons.1 (slots_full hnd1 hsl1 hfull b) with e3 | hm'
     · exact h.apart j k hj hj0 (e3.trans hp.symm)
@@ -1121,8 +1192,8 @@ theorem Lists.push_ret (h : Lists g V L P) (k : Fin n)
        rw [e] at this; exact this,
      fun e => hdl.head_of_prev hfP e h0P⟩
   refine ⟨L, upd P (g "faux" (frameOf p)) ((P (g "faux" (frameOf p))).erase (frameOf p)),
-    Lists.ofQuiet (fun j => ?_) (fun x hx => ?_) (fun j hj => ?_) (fun i j hij hi => ?_)
-    (fun c' hc' => ?_) (fun c' x hc' => ?_) (fun x hx => ?_)⟩
+    Lists.ofQuiet (fun j => ?_) (fun x hx => ?_) (fun j hj => ?_) (fun x hx o ho => ?_)
+    (fun i j hij hi => ?_) (fun c' hc' => ?_) (fun c' x hc' => ?_) (fun x hx => ?_)⟩
   · by_cases e : j = k
     · subst e; simp [View.idle]
     · simp only [upd_ne _ _ _ _ e]; exact hq j e
@@ -1134,8 +1205,17 @@ theorem Lists.push_ret (h : Lists g V L P) (k : Fin n)
     by_cases e : j = k
     · simp [e] at hj
     · simp only [e, ↓reduceIte] at hj ⊢
-      obtain ⟨a, b, d⟩ := h.held j hj
-      exact ⟨(sf0' _).2 ⟨a.sf0, hnone j e hj⟩, by rw [w2]; exact b, d⟩
+      obtain ⟨a, b, d, d4⟩ := h.held j hj
+      exact ⟨(sf0' _).2 ⟨a.sf0, hnone j e hj⟩, by rw [w2]; exact b, d,
+        by rw [w2]; simp [e]; exact d4⟩
+  · rw [w2] at ho
+    obtain ⟨a, e⟩ := (sf0' x).1 hx
+    have hx' := a.sfq gq
+    rcases h.cover _ hx' o ho with hm | ⟨j, hj⟩
+    · exact Or.inl hm
+    · have ej : j ≠ k := fun ej => e (by
+        rw [← ho.frame hx'.2.2.1 hx'.1, ← hj, ej, hp])
+      exact Or.inr ⟨j, by rw [hd]; simp [ej]; exact hj⟩
   · rw [hd] at hi ⊢; rw [hd]
     by_cases ei : i = k
     · simp [ei] at hi
@@ -1211,8 +1291,8 @@ theorem Lists.hands_apart (h : Lists g V L P) {i j : Fin n} (hij : i ≠ j)
     (hi : (V i).hold ≠ 0) (hj : (V j).hold ≠ 0) :
     (V i).hold + SZ (g "faux" (frameOf (V i).hold)) ≤ (V j).hold ∨
     (V j).hold + SZ (g "faux" (frameOf (V j).hold)) ≤ (V i).hold := by
-  obtain ⟨a, b, -⟩ := h.held i hi
-  obtain ⟨a', b', -⟩ := h.held j hj
+  obtain ⟨a, b, -, -⟩ := h.held i hi
+  obtain ⟨a', b', -, -⟩ := h.held j hj
   have hne := h.apart i j hij hi
   by_cases e : frameOf (V i).hold = frameOf (V j).hold
   · rw [e] at b ⊢
