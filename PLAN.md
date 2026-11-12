@@ -2052,8 +2052,9 @@ Landed: `step_0`, `step_1`, `step_2` by one frame, `Inv.prologue`.
 `ListsOK.congrT` is `congrS` with `ts` and liveness let go, the
 clauses that read them asked of the step; `ListsOK.prologue` is its
 instance. No clause added; the sim's 40 runs hold.
-T.3 (taken, 2026-11-12; stopped, two clauses owed: 17, 23, 33, 35,
-37 proved, 25 and 27 under one hypothesis, 22 not), the block's writes that change no list: 17 (`on`), 22 and 23
+T.3 (done, 2026-11-12, aac0bc5, 45c03ba, 629a9f3, with T.3b's
+ec0ab5b and 6fbc6cf: 17, 22, 23, 25, 27, 33, 35, 37 proved, no
+hypothesis left), the block's writes that change no list: 17 (`on`), 22 and 23
 (the donation: `lts`, `sobj`), 25 and 27 (the blocker's own links),
 33 (`tpri`), 35 (`cnt`), 37. Needs: for each word a frame "the store
 differs at one index, and no clause reads that index now" (the
@@ -2086,8 +2087,17 @@ new lock's clauses from `inactive` (or `lastOne`, a turnstile just
 handed back at 74) and the blocker as the one carrier; `onMem` holds
 since a thread naming the lock is enrolling or unlinked, so this
 CPU's.
-T.3b (taken, 2026-11-12; the two clauses added to the invariant by the
-coordinating session's ruling)
+T.3b (done, 2026-11-12; the two clauses added to the invariant by the
+coordinating session's ruling). b402eb8: `zero` and `swapFree` in
+turnstile2_sim.py's `check_inv` by name, 40 runs hold. ec0ab5b: `zero`
+in `ListsOK`, kept by every frame (none changes the witness);
+`step_25`, `step_27` without `hz`. 719e10b: `swapFree` in `CpuOK`, the
+prologue's store of `ts` asked it by `CpuOK.sameP` (a thread not yet
+live, the lock's turnstile a live one's). 6fbc6cf: `step_22` in
+concurrency/turnstile2_w3d.lean (`don_free`, `don_empty`,
+`ListsOK.donate`, `Inv.frameL`, `CpuOK.sameD`). Owed to T.5: the step
+into pc 87 (`step_86`) must establish `swapFree`, from `carries` and
+`ownInj`.
 T.4, the block's link: 29 or 31, and 32. The witness changes: the
 level's list gains the blocker at its end. Needs: model/Chain.lean's
 `append_last`; `tl0` and `tlLast` (proved at 28); the lemma that the
