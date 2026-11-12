@@ -1268,7 +1268,8 @@ want[self]`. Can start after (1); its reset case waits for (4).
 (model/Switch.lean): the larger model, for the stable set (the
 plain loads of `start`, `sblk`, `reaping`, `reap_next`, `chead`,
 `state` of another thread at 34 and 116).
-(7) The save deferred to the switch, the simulator first: DECIDED
+(7) [taken, 2026-11-12] The save deferred to the switch, the
+simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
 Files: a new arch/x86_64/hal/fpu_defer_sim.py from fpu_lazy_sim.py
 and fpu_loop_sim.py, and a paragraph here. Change modelled: entry
