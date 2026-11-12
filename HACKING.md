@@ -1552,6 +1552,12 @@ Lean
   {...}"; with a mutation (`noswitch`, `nosig`, `noclone`, `late`:
   one forced save dropped or misplaced) it must fail, and does
   within two seconds.
+  memory_management/slab_alloc/slab_sim.py is the slab's, about 12 s,
+  last line "slab_sim: 60 runs of 40000 steps, the invariant held";
+  with `--mutants` it reruns the same runs on four edits of the parsed
+  program (the free's chain walk, remainder test and owner test each
+  skipped, the frame's return made unconditional) and exits nonzero
+  unless all four fail, last line "slab_sim --mutants: 4 of 4 failed".
   files/vnode_sim.py transliterates nothing: it parses the program
   literal, the role definitions and the fields of LocOK and GlobOK
   out of the Lean file and translates them (the clauses are written

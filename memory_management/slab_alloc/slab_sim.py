@@ -34,6 +34,19 @@
 # The events are counted and a run fails if one never happened.
 #
 # From the root: python3 memory_management/slab_alloc/slab_sim.py [runs] [steps]
+#
+# With --mutants, the same runs on each of four edits of the parsed
+# program, one at a time, and every one must fail (a check that never
+# fails is no evidence, HACKING.md): the walk of the free chain skipped
+# (its loop test made a jump past it, so x is the chain's head), the
+# remainder test skipped (an interior pointer goes on), the owner test
+# skipped (a foreign frame's address goes on), and the frame's return
+# made unconditional (the test that minuse is zero made a jump toward
+# the return, and the test that keeps a class's one frame made a jump
+# into the unlink: both tests that stand between a free and the
+# return). Each prints the check that caught it; the exit is
+# nonzero if a mutant survives. SLAB2_SRC, as boot_alloc_sim.py's
+# BOOT_ALLOC_SRC, still names another copy of the program's text.
 import os, re, random, sys
 
 SRC = os.environ.get('SLAB2_SRC') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'slab.lean')
@@ -231,7 +244,7 @@ def run(rng, ncpu, steps, evc_):
             last[k] = l['p']; evc_['freed'] += 1
         if pc == PC_RET:
             f = l['f']; cl = g.get(('faux', f), 0)
-            assert g.get(('minuse', f), 0) == 0
+            assert g.get(('minuse', f), 0) == 0, 'a frame returned with its count not zero'
             assert len(chain(g, g.get(('mhead', f), 0))) == FRAME // (16 << cl), 'a frame returned with an object out'
             assert all(h - h % FRAME != f for j, h in enumerate(hands) if h and j != k), 'a frame returned under a held object'
             for cc in range(8):
@@ -268,20 +281,57 @@ def run(rng, ncpu, steps, evc_):
         if holder() == 0:
             stable(g, hands)
 
-def main():
-    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 60
-    steps = int(sys.argv[2]) if len(sys.argv) > 2 else 40000
+KEYS = ['allocated', 'freed', 'grow', 'no frame to be had', 'size refused', 'frame filled, off the list',
+        'full frame freed into, onto the list', 'frame returned', 'the one frame kept',
+        'unlinked after another', 'unlinked at the head', 'bad: foreign', 'bad: interior', 'bad: double',
+        'discipline held a free back']
+
+def simulate(runs, steps, quiet=False):
     rng = random.Random(7)
-    keys = ['allocated', 'freed', 'grow', 'no frame to be had', 'size refused', 'frame filled, off the list',
-            'full frame freed into, onto the list', 'frame returned', 'the one frame kept',
-            'unlinked after another', 'unlinked at the head', 'bad: foreign', 'bad: interior', 'bad: double',
-            'discipline held a free back']
-    evc_ = {k: 0 for k in keys}
+    evc_ = {k: 0 for k in KEYS}
     for r in range(runs):
         run(rng, 2 + r % 5, steps, evc_)
-    for k in keys:
-        print(f'{k}: {evc_[k]}')
+    for k in KEYS:
+        if not quiet: print(f'{k}: {evc_[k]}')
         assert evc_[k] > 0, f'never happened: {k}'
+
+# The four mutants, each a list of tests replaced by jumps, found by
+# their instructions as the places above are.
+def br_to_jmp(pred, to_next=False):
+    pc = find(lambda i: i[0] == '.br' and pred(i[1]))
+    return pc, ('.jmp', pc + 1 if to_next else PROG[pc][2])
+MUTANTS = {
+    'the walk skipped': [br_to_jmp(lambda k: k == ('.and', ('.ne', V('x'), ('.lit', 0)), ('.ne', V('x'), V('p'))))],
+    'the remainder test skipped': [br_to_jmp(lambda k: k == ('.ne', V('r'), ('.lit', 0)))],
+    'the owner test skipped': [br_to_jmp(lambda k: k == ('.ne', V('ow'), ('.sym', 'FRAME_OWNER_SLAB', SLAB)))],
+    "the frame's return unconditional": [br_to_jmp(lambda k: k == ('.eq', V('n'), ('.lit', 0)), to_next=True),
+                                         br_to_jmp(lambda k: k == ('.or', ('.ne', V('pv'), ('.sym', 'FRAME_NONE', 0)),
+                                                                    ('.ne', V('nx'), ('.sym', 'FRAME_NONE', 0))), to_next=True)],
+}
+
+def mutants(runs, steps):
+    survived = 0
+    for name, edits in MUTANTS.items():
+        orig = list(PROG)
+        for pc, ins in edits: PROG[pc] = ins
+        pcs = ', '.join(str(pc) for pc, _ in edits)
+        try:
+            simulate(runs, steps, quiet=True)
+            print(f'mutant {name} (pc {pcs}): SURVIVED'); survived += 1
+        except AssertionError as e:
+            print(f'mutant {name} (pc {pcs}): failed: {e}')
+        finally:
+            PROG[:] = orig
+    print(f'slab_sim --mutants: {len(MUTANTS) - survived} of {len(MUTANTS)} failed')
+    return survived == 0
+
+def main():
+    args = [a for a in sys.argv[1:] if a != '--mutants']
+    runs = int(args[0]) if len(args) > 0 else 60
+    steps = int(args[1]) if len(args) > 1 else 40000
+    if '--mutants' in sys.argv:
+        sys.exit(0 if mutants(runs, steps) else 1)
+    simulate(runs, steps)
     print(f'slab_sim: {runs} runs of {steps} steps, the invariant held')
 
 main()
