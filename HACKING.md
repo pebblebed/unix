@@ -176,8 +176,10 @@ What builds what
                                 vnode_gauge, fscontext_gauge,
                                 vcount_step, vcount_inv and vcount_c,
                                 named in vnode's lake build line),
+                                and path.lean (with path_run, named
+                                in path_gen's lake build line),
                                 emits+checks rw.c, mem.c, fd.c,
-                                fscontext.c and vnode.c;
+                                fscontext.c, vnode.c and path.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
@@ -406,6 +408,9 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/fscontext_gauge      ~12   (one simp_all over LocOK)
     files/vcount_c             ~60   (the simOK check over 864
                                        instructions, in nine kernel chunks)
+    files/path_run             ~40   (four functions run alone: each
+                                       straight stretch by simp, each
+                                       scan by one loop lemma)
     scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
                                        every pc by its kind's macro;
                                        3.8 GB peak)

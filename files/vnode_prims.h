@@ -114,7 +114,8 @@ uint64_t step_kind(struct vnode *dir, const char *name, uint64_t len, struct vno
 struct mount *mount_rooted_at(struct vnode *dir);
 struct mount *mount_covering(struct vnode *v);
 
-/* A path's text as the walk reads it (vfs.c): path_begin says whether
+/* A path's text as the walk reads it (files/path.c, generated from
+ * files/path.lean, with step_kind above): path_begin says whether
  * the path is absolute; path_component finds the next component and
  * says what the walk does with it: the path is at its end, or what
  * is left is the last component and the caller wants its parent (the
@@ -138,6 +139,6 @@ struct path_walk {
 #define PATH_LAST    3
 #define PATH_STEP    4
 uint64_t path_begin(struct path_walk *ws, const char *path);
-uint64_t path_component(struct path_walk *ws, struct vnode *cur, bool want_last, const char **name,
-                        uint64_t *namelen);
+uint64_t path_component(struct path_walk *ws, struct vnode *cur, bool want_last, const char **nmout,
+                        uint64_t *nlout);
 uint64_t path_wants_dir(const struct path_walk *ws, struct vnode *w);

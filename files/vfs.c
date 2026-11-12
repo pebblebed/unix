@@ -329,72 +329,8 @@ struct mount *mount_rooted_at(struct vnode *dir)
  * down from a directory with mounts crossed (".." at a mount's root
  * goes to the covered vnode's parent; a vnode a mount covers is
  * replaced by that mount's root), and vfs_walk, a path from a vnode
- * to a vnode. What is here is what they read of the path's text
- * (files/vnode_prims.h). */
-
-uint64_t step_kind(struct vnode *dir, const char *name, uint64_t len, struct vnode *root)
-{
-    if (!S_ISDIR(dir->mode))
-        return STEP_NOTDIR;
-    if (len == 1 && name[0] == '.')
-        return STEP_SELF;
-    if (len == 2 && name[0] == '.' && name[1] == '.')
-        return dir == root ? STEP_SELF : STEP_UP;    /* the namespace's root is its own parent */
-    return STEP_DOWN;
-}
-
-uint64_t path_begin(struct path_walk *ws, const char *path)
-{
-    ws->p = path;
-    ws->comp = path;
-    ws->len = 0;
-    ws->end = path;
-    if (*path != '/')
-        return 0;
-    while (*ws->p == '/')
-        ws->p++;
-    return 1;
-}
-
-uint64_t path_component(struct path_walk *ws, struct vnode *cur, bool want_last, const char **name,
-                        uint64_t *namelen)
-{
-    const char *p = ws->p;
-    if (*p == 0) {                                   /* "/" or "" */
-        if (!want_last && name != NULL) {
-            *name = p;
-            *namelen = 0;
-        }
-        return PATH_END;
-    }
-    const char *q = p;
-    while (*q != 0 && *q != '/')
-        q++;
-    uint64_t len = (uint64_t)(q - p);
-    if (len > NAME_MAX)                              /* of a directory's entry; what is not one has none */
-        return S_ISDIR(cur->mode) ? PATH_TOOLONG : PATH_NOTDIR;
-    const char *next = q;
-    while (*next == '/')
-        next++;
-    bool last = *next == 0;
-    if (last && !want_last) {                        /* the parent, and the last component's name */
-        if (!S_ISDIR(cur->mode))
-            return PATH_NOTDIR;
-        *name = p;
-        *namelen = len;
-        return PATH_END;
-    }
-    ws->comp = p;
-    ws->len = len;
-    ws->end = q;
-    ws->p = next;
-    return last ? PATH_LAST : PATH_STEP;
-}
-
-uint64_t path_wants_dir(const struct path_walk *ws, struct vnode *w)
-{
-    return *ws->end == '/' && !S_ISDIR(w->mode);     /* "file/" names a directory that is not */
-}
+ * to a vnode. What they read of the path's text is files/path.c's,
+ * generated from files/path.lean (files/vnode_prims.h). */
 
 uint64_t vfs_lookup(struct vnode *start, const char *path, struct vnode **out)
 {

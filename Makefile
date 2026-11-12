@@ -85,6 +85,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/signal.o \
         files/vfs.o \
         files/vnode.o \
+        files/path.o \
         files/fd.o \
         files/fd_alloc.o \
         files/fscontext.o \
@@ -145,8 +146,8 @@ syscall/dispatch.c syscall/ucopy.c: FORCE
 devices/tty/ldisc.c: FORCE
 	$(GEN) -C devices/tty ldisc.c check
 
-files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c: FORCE
-	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c check
+files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c: FORCE
+	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c check
 
 proc/proc_table.c proc/exec_load.c: FORCE
 	$(GEN) -C proc proc_table.c exec_load.c check

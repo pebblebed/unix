@@ -12,6 +12,8 @@
 # count joined (vcount.lean with vcount_model.lean, vnode_gauge.lean,
 # fscontext_gauge.lean, vcount_step.lean, vcount_inv.lean and
 # vcount_c.lean) are proof only, named in vnode's lake build line.
+# What the walk reads of a path's text (path.lean -> path.c) is
+# emitted and checked likewise.
 # vfs.c, fd_alloc.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
@@ -23,6 +25,7 @@ MEMGEN := $(ROOT)/.lake/build/bin/mem_gen
 FDGEN  := $(ROOT)/.lake/build/bin/fd_gen
 FSGEN  := $(ROOT)/.lake/build/bin/fscontext_gen
 VNGEN  := $(ROOT)/.lake/build/bin/vnode_gen
+PGEN   := $(ROOT)/.lake/build/bin/path_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -43,7 +46,9 @@ VNLEAN := vnode.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean v
 VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vcount_step.lean \
           vcount_inv.lean vcount_c.lean $(ROOT)/model/Sim.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o
+PLEAN  := path.lean path_gen.lean path_run.lean
+
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o
 
 # pipe.lean is a checkpoint (the pipe's program and its flat form; no
 # C is emitted from it yet, files/pipe.c is trusted), named here so
@@ -78,6 +83,12 @@ $(VNGEN): $(VNLEAN) $(VCLEAN) $(FSLEAN) $(MODEL)
 vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@
 
+$(PGEN): $(PLEAN) $(MODEL)
+	cd $(ROOT) && $(LAKE) build path_gen files.path_run
+
+path.c: $(PGEN)
+	$(PGEN) > $@.tmp && mv $@.tmp $@
+
 rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -93,7 +104,10 @@ fscontext.o: fscontext.c fd.h vfs.h $(ROOT)/concurrency/adaptive.h
 vnode.o: vnode.c vfs.h vnode_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN)
+path.o: path.c vfs.h vnode_prims.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -104,8 +118,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN)
 	@echo "fscontext.c matches fscontext.lean"
 	$(VNGEN) | diff -u vnode.c -
 	@echo "vnode.c matches vnode.lean"
+	$(PGEN) | diff -u path.c -
+	@echo "path.c matches path.lean"
 
 clean:
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o path.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 
 .PHONY: all check clean

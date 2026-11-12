@@ -862,9 +862,15 @@ Map of the source tree:
                          three tables of operations and their
                          contracts, references, descriptors
       vfs.h, vfs.c       the core: vnodes, open files, mounts, the
-                         cdev table, a path's text for the walk, the
-                         lookups around it, the chunk primitives;
-                         trusted
+                         cdev table, the lookups around the walk, the
+                         chunk primitives; trusted
+      path.lean          a path's text as the walk reads it:
+                         step_kind, path_begin, path_component,
+                         path_wants_dir; path_run.lean each one's
+                         theorem, run alone (its answer, the cursor,
+                         the bytes it reads); path_gen.lean prints
+                         path.c
+      path.c             generated
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and
                          file_put, an open file's hold on its vnode

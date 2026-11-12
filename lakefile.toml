@@ -477,6 +477,9 @@ roots = [
   "files.mem",
   "files.mem_gen",
   "files.mem_tso",
+  "files.path",
+  "files.path_gen",
+  "files.path_run",
   "files.pipe",
   "files.rw",
   "files.rw_gen",
@@ -521,6 +524,11 @@ root = "files.fscontext_gen"
 name = "vnode_gen"
 srcDir = "."
 root = "files.vnode_gen"
+
+[[lean_exe]]
+name = "path_gen"
+srcDir = "."
+root = "files.path_gen"
 
 [[lean_lib]]
 name = "devices"

@@ -287,8 +287,30 @@ lookup returns a child with a reference the caller owns or fails with
 none, and that the releases act on nothing the counts read. What the
 walk reads of a path's text (which kind of component comes next) and
 of the mount table (which mount a vnode is the root of, which covers
-it) is vfs.c's and the model takes any answer: the proof is of the
-references, not of where the walk arrives.
+it) the model of the references takes as any answer: that proof is of
+the references, not of where the walk arrives.
+
+A path's text. The four functions that read it for the walk are
+emitted (files/path.lean -> path.c; they were vfs.c's, trusted):
+step_kind, path_begin, path_component, path_wants_dir. Guarantees
+(files/path_run.lean), of each run alone on a CPU from its first
+instruction to its last, over any memory: it ends; step_kind's answer
+is stepKindSpec (a non-directory; "." or ".." at the caller's root;
+".."; a name); path_begin leaves the cursor past the leading slashes
+and says absolute exactly when there was one (begin_run);
+path_component's answer and what it stores are compSpec of the
+component of k bytes at the cursor and the m slashes after it
+(component_run: the end of the path; a name over NAME_MAX, ENOTDIR
+under a non-directory and ENAMETOOLONG under a directory; the last
+component, with whether the walk is to stop before it; a step);
+each changes no local of its caller's and loads only bytes between
+the cursor and the first byte that ends what it reads, so inside the
+string and its terminator. Relies on: the string is NUL-terminated
+in memory no CPU writes during the walk (the thread's path buffer,
+filled by syscall/ucopy's copy before the walk; kernel callers pass
+literals), which is why alone is how a reader runs; the walk state
+and the two outputs are the caller's own stack. Not yet joined to
+vnode.lean's walk, whose model still takes any answer in their place.
 
 Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
 carries it to x86-TSO by the data-race-freedom theorem's footprint
@@ -501,8 +523,9 @@ Owed
 
 Proofs: the joined vnode count under x86-TSO (files/vcount_c.lean
 is under SC; each half has its own TSO form); where the walk arrives (the
-path's text and the mount table are vfs.c's to read: the proof is of
-the references); the references of vfs.c's three lookups and of
+readers of a path's text are emitted and proved alone, path_run.lean;
+owed: the mount table in the model, naming as a relation, and the
+walk's result in it); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c;
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,

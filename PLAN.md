@@ -531,9 +531,12 @@ its specification; item 12 has the rest, and what is the owner's to
 decide); F1b, the vnode count's two shares as one
 theorem (in, 2026-11-11: files/vcount.lean, a composition of the two
 proofs that re-proves neither; the backlog has what is proved) and
-where the path walk arrives (files/; next: the reference kernel's
-answers for forty-one forms of path are in user/t_file.c and agree,
-and the backlog has what the proof needs); F3b, the
+where the path walk arrives (files/; the reference kernel's
+answers for forty-one forms of path are in user/t_file.c and agree;
+in, 2026-11-12: the four readers of a path's text emitted,
+files/path.lean -> path.c, each proved alone in path_run.lean; next:
+the mount table in the model under the boot-table hypothesis, naming
+as a relation, the walk's result in it; the backlog has the list); F3b, the
 terminal's line discipline emitted (in, 2026-11-11: devices/tty/
 ldisc.lean -> ldisc.c, the five functions that run under the
 terminal's lock, each proved to be a pure specification on lists,
@@ -3860,19 +3863,26 @@ objects, or which error) and they agree; a name too long under a file
 was ENAMETOOLONG in vfs.c's path_component where Linux says ENOTDIR,
 mended, though no system call can reach it while a path is at most
 255 bytes. What the proof needs, in order: path_begin,
-path_component, path_wants_dir and step_kind emitted (they are
-vfs.c's, trusted, and the walk's answer is theirs as much as the
-loop's), with the path's bytes and the cursor as memory; the
+path_component, path_wants_dir and step_kind emitted, with the
+path's bytes and the cursor as memory (in, 2026-11-12:
+files/path.lean -> path.c; path_run.lean has each one's theorem as
+a function run alone: stepKind_run, begin_run, component_run,
+wantsDir_run, the answer a pure function of the text, the cursor,
+the bytes read inside the string, no caller's local changed; not
+yet put in place of the any-answer the walk's model takes); the
 directory tree and the mount table as functions of the model (the
 tree never changes; a mount's words are written once, and the theorem
 is of a walk during which no mount is made, since Linux's own answer
 moves with a concurrent mount); naming as a relation over components
 with Linux's rules; and the walk's result in that relation. Two
 places where the emitted walk is not Linux's on tables this kernel
-cannot yet build, to be decided there: it crosses into a mount once
-where Linux follows a stack of mounts to the top (nothing mounts
-after boot), and its climb out of a mount does not stop at the
-caller's root (there is no chroot); the sleep queues'
+cannot yet build are to be hypotheses of the theorem, by name, not
+changes to the walk (decided 2026-11-12): it crosses into a mount
+once where Linux follows a stack of mounts to the top, so the table
+is the one built at boot with no mount on another; and its climb out
+of a mount does not stop at the caller's root, so the caller's root
+is under no mount (there is no chroot). A mount system call or a
+chroot would have to re-establish them; the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);
