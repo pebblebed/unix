@@ -2202,6 +2202,70 @@ exchange. The check: `lake build`, no sorry, and the simulator
 attaining the constant. Only when this is in does
 concurrency/INVARIANTS.md's sentence "A cross-call completes within
 ..." cite a theorem; reword it to the theorem's constant.
+IN PART (2026-11-12, in COMMIT). C2.4a, the arrival, is proved
+(concurrency/xcall2_bound.lean): `arrive IPI`, the discipline in
+model/Pace.lean's form (xcall2_irq.lean's `Allowed masked`; a clock per
+CPU, running while its mailbox is not empty and its stub idle, ticked
+by its thread level's steps; the thread level refused at an unmasked
+pc once its clock reads IPI; the online choice at most n), `busy_sent`
+(a busy CPU's clock runs), and `arrival_bounded`: a CPU whose mailbox
+is not empty and not yet taken has it taken, by its stub's exchange or
+its poll's, within IPI + ARRIVE_MAX of its two levels' steps
+(ARRIVE_MAX = 9: the push window the clock may run out in, and the
+stub's five steps to its exchange). The whole call's ranking is
+written and checked step by step on executions,
+concurrency/xcall2_bound_sim.py (`mu`, `W`, `awaited`; n = 2, 3, 4: no
+step raises it, every awaited step lowers it): in the issue, the
+issue's remainder and each target budgeted at WAIT; from pc 30, the sum
+over the targets still owed of what each has left of the request (held:
+the holder's walk to its fetch-and-add; on the mailbox: the front, as
+`front` here or a drain that took its chain before the request, the
+requests ahead, a budget H for each other initiator not ahead, which
+may be answered, return and push again ahead, and the request's own
+walk), and the issuer's remainder once nothing is owed. Changed from
+the brief: the constant. C2.1's CALL(n) is a sum by hand, and three of
+its terms are short of what a ranking must count: a request with a
+pending link costs H = 16, not 15 (a drainer that read PENDING at the
+spin's jump, pc 40, takes six steps once the link is stored); the
+issuer that read `done` stale at pc 51 has a step more than from pc
+31; and a drain that took its chain before the request was pushed may
+hold the issuer's own earlier request, answered, two steps short of
+its loop's top. The ranking's constant is CALL(n) = 19 + 14(n-1) +
+(n-1)(IPI + 32(n-2) + 21) + 11 + 16(n-1): 93, 220 and 411 at IPI = 12
+for 2, 3 and 4 CPUs (the longest seen in `python3 -B
+concurrency/xcall2_bound_sim.py 25`: 81, 125, 110; `directed2`'s 84).
+The rest is too large for one session; owed, in order, a session each:
+C2.4b, the lists as a function of the state. Files:
+concurrency/xcall2_lists.lean (new). Statement: xcall.lean's
+`ListsOK` over xcall2's program on n + n agents with the lists
+computed, `Lstep s a L` (a push's exchange conses the request onto the
+target's list; a drain's exchange, pc 34 or 55, moves the mailbox's
+list to the agent's chain; the advance drops the chain's head;
+otherwise unchanged) and `ListsOK s L -> ListsOK (step s a v) (Lstep s
+a L)`; and that no CPU's own request is on its mailbox (`owe` of
+(m + 2) * 4096 + m is never 1), so a chain holds at most one request
+per other initiator. Imitate scheduler/whole2_w.lean (`Lists.push`,
+`take`, `drop`, `Lstep`, `JW.xchgPushStep` to `advanceStep`) over
+xcall.lean's `Succ`, reading xcall.lean's `Inv.push`, `take`, `run`.
+The check: `lake build`, no sorry.
+C2.4c, a target's part. Files: concurrency/xcall2_bound_t.lean (new).
+Statement: for issuer i and a target t still owed, the simulator's
+`W(t)` as a function of the state, the clocks and C2.4b's lists; no
+step `arrive IPI` allows raises it, a step of the agent the simulator's
+`awaited` names for t lowers it (on a pending link, the linker:
+xcall2_irq.lean's `spin_runnable`), and from pc 30 it is at most
+WAIT(n) = IPI + 32(n-2) + 21. Imitate scheduler/whole2_live.lean
+(`rest` and `pn`, a chain's walk in the ranking, another CPU's step by
+a table) and this module's `front` and `arrive_ranked`. The check:
+`lake build`, no sorry; xcall2_bound_sim.py's `W` is the definition.
+C2.4d, the call. Files: concurrency/xcall2_bound.lean,
+concurrency/INVARIANTS.md ("Cross-calls"). Statement: `call_bounded`:
+on every schedule `arrive IPI` allows, issuer i's call (pc 3 to the
+return, pc 52) takes at most CALL(n) awaited steps; the ranking is the
+simulator's `mu`, over C2.4c's parts. Then INVARIANTS.md's "A
+cross-call completes within ..." cites it, in its symbols. Imitate
+scheduler/loop_ipi2.lean (`wake_enter_bounded`) and model/Pace.lean's
+`PRanked.bound`. The check: `lake build`, no sorry, the simulator.
 C2.5, x86-TSO (done, 2026-11-12). Files: concurrency/xcall2_tso.lean,
 concurrency/xcall2_tso_irq.lean, concurrency/xcall2_tso_irq_sim.py
 (new). Statement: the theorems of xcall_tso.lean and
