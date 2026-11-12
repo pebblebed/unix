@@ -1252,7 +1252,12 @@ time/INVARIANTS.md after "The tick stub's unlocked peek": whether
 the lemma's designated loads are these two, and whether
 time/callout_tso.lean should cite it. No Lean changes unless the
 lemma needs the loads named, in which case stop and say so. Check:
-`make -C time check`.
+`make -C time check`. Read, 2026-11-12 (time/INVARIANTS.md, after
+"The tick stub's unlocked peek"): not these two, pcs 7 and 10 are
+already `choose`s for the trusted callout_due, so callout_tso.lean
+does not cite it; were callout_due emitted, pc 7 would be a havocked
+load (bound NCO + 1) but pc 10's `choose` below 8 is no true bound,
+the deadline being ticks + dt. No Lean change.
 (g2, smaller model, by imitation; alone) scheduler/loop_tso_sim.py
 after the first family's deletion: make whole2.lean's program the
 default (today the argument `2` selects it), delete the branch that

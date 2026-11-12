@@ -141,6 +141,23 @@ lock, of that list, which the lock keeps other CPUs from writing.
 The tick stub's unlocked peek of the head and its deadline is a read
 of any value in the model, and nothing is proved of its answer but
 that the stub goes on. Owed: "exactly once" as a count, the bound.
+Read against model/Havoc.lean (2026-11-12): its designated reads are
+`.load`s of the program the C is emitted from, each replaced by a
+`choose` below a bound proved of every x86-TSO state (`havoc_reachT`),
+whereas time/callout.lean's pcs 7 and 10 are already `choose`s
+standing for the trusted callout_due of time/callout_glue.c, so there
+is no load to replace and time/callout_tso.lean's windows rightly
+never meet them. Were callout_due emitted, pc 7 would be such a load,
+the head `chead[cpu]` with the bound NCO + 1 (every head written is a
+callout or NULL, an invariant `reachT_range` is shaped for), but pc 10
+would not as written: `dl` holds `ticks + dt` and a CPU's ticks grow
+without bound, so no bound holds of the deadline read, and the
+model's `choose` below 8 is narrower than the C's read, harmless only
+because no instruction or proof reads the answer `r`. So
+time/callout_tso.lean should not cite the lemma now; it should when
+callout_due is emitted, with pc 7 a havocked load and pc 10's read
+modelled so that its bound is true (the comparison's answer chosen,
+or the deadline's bound taken from the tick count's).
 
 The monotonic clock never goes backwards, on any CPU, as seen by any
 thread, including a thread migrated between CPUs.
