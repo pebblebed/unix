@@ -1899,7 +1899,7 @@ its theorems in a file of its own (turnstile2_w<n>.lean) and leaves
 turnstile2_inv.lean's statement alone; a grain that finds a clause
 missing adds it to turnstile2_inv.lean and to the simulator first,
 alone, and says so here.
-T.1, the two other state writes. Files: turnstile2_lock.lean.
+T.1 (taken, 2026-11-12), the two other state writes. Files: turnstile2_lock.lean.
 Statement: `step_38` (the blocker's exchange of BLOCKED) and
 `step_91` (the wake's compare-and-swap of BLOCKED to WAKING, both
 outcomes). Imitate: `step_45`, by `Inv.frameS`. For 91 the popping
