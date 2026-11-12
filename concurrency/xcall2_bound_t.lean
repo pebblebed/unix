@@ -1303,4 +1303,239 @@ theorem walk_step (hn : n + n ≤ 4096) {s : Sys (n + n)} (h : IReach masked s) 
 
 end Walk
 
+/-! ### Monotone in the pending links -/
+
+section Mono
+
+/-- A walk no dearer, request by request. -/
+inductive WLe : List (Nat × Nat) → List (Nat × Nat) → Prop
+  | nil : WLe [] []
+  | cons {x k' k : Nat} {w' w : List (Nat × Nat)} : k' ≤ k → WLe w' w → WLe ((x, k') :: w') ((x, k) :: w)
+
+theorem WLe.refl (w : List (Nat × Nat)) : WLe w w := by
+  induction w with
+  | nil => exact .nil
+  | cons p w ih => obtain ⟨x, k⟩ := p; exact .cons (Nat.le_refl _) ih
+
+theorem WLe.fst {w' w : List (Nat × Nat)} (h : WLe w' w) : w'.map Prod.fst = w.map Prod.fst := by
+  induction h with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+
+theorem WLe.wto {w' w : List (Nat × Nat)} (h : WLe w' w) (r : Nat) : wto r w' ≤ wto r w := by
+  induction h with
+  | nil => exact Nat.le_refl _
+  | cons hk _ ih => simp only [_root_.Concurrency.XCall2.wto]; split <;> omega
+
+theorem WLe.sum {w' w : List (Nat × Nat)} (h : WLe w' w) : sumC w' ≤ sumC w := by
+  induction h with
+  | nil => exact Nat.le_refl _
+  | cons hk _ ih => simp only [sumC_cons]; omega
+
+/-- Dearer in hand, no dearer after. -/
+def WLt (w' w : List (Nat × Nat)) : Prop :=
+  ∃ x k k' tl' tl, w = (x, k) :: tl ∧ w' = (x, k') :: tl' ∧ k' < k ∧ 3 ≤ k ∧ WLe tl' tl
+
+theorem WLt.le {w' w : List (Nat × Nat)} (h : WLt w' w) : WLe w' w := by
+  obtain ⟨x, k, k', tl', tl, rfl, rfl, hk, _, hl⟩ := h
+  exact .cons (Nat.le_of_lt hk) hl
+
+theorem WLt.wto {w' w : List (Nat × Nat)} (h : WLt w' w) {r : Nat} (hr : r ∈ w.map Prod.fst) :
+    wto r w' < wto r w := by
+  obtain ⟨x, k, k', tl', tl, rfl, rfl, hk, h3, hl⟩ := h
+  simp only [_root_.Concurrency.XCall2.wto]
+  have := hl.wto r
+  split <;> omega
+
+theorem WLt.sum {w' w : List (Nat × Nat)} (h : WLt w' w) : sumC w' < sumC w := by
+  obtain ⟨x, k, k', tl', tl, rfl, rfl, hk, _, hl⟩ := h
+  have := hl.sum; simp only [sumC_cons]; omega
+
+theorem walkAll_le_of {c c' : Cpu} {w' w : List (Nat × Nat)} (hc : dq c' = dq c) (h : WLe w' w) :
+    walkAll c' w' ≤ walkAll c w := by
+  have := h.sum; unfold walkAll; rw [hc]; split <;> omega
+
+theorem walkAll_lt_of {c c' : Cpu} {w' w : List (Nat × Nat)} (hc : dq c' = dq c) (hq : dq c ≠ 0)
+    (h : WLt w' w) : walkAll c' w' < walkAll c w := by
+  have := h.sum; unfold walkAll; rw [hc]; simp only [hq, ite_false]; omega
+
+/-- Pending links of `t`'s requests only clear. -/
+def PendLe (g' g : Store) (t : Nat) (D : List Nat) : Prop :=
+  ∀ x ∈ D, g' "next" (x * 4096 + t) = 1 → g "next" (x * 4096 + t) = 1
+
+theorem full_mono {g' g : Store} {t x : Nat}
+    (h : g' "next" (x * 4096 + t) = 1 → g "next" (x * 4096 + t) = 1) : full g' t x ≤ full g t x := by
+  unfold full H; split
+  · simp [h (by assumption)]
+  · split <;> omega
+
+theorem fl_le {g' g : Store} {t : Nat} {D : List Nat} (h : PendLe g' g t D) : WLe (fl g' t D) (fl g t D) := by
+  induction D with
+  | nil => exact .nil
+  | cons x D ih =>
+    exact .cons (full_mono (h x List.mem_cons_self))
+      (ih (fun y hy => h y (List.mem_cons_of_mem _ hy)))
+
+theorem sum_pre_le {g' g : Store} {t r : Nat} {D : List Nat} (h : PendLe g' g t D) :
+    ((pre r D).map (full g' t)).sum ≤ ((pre r D).map (full g t)).sum := by
+  induction D with
+  | nil => simp [pre]
+  | cons x D ih =>
+    simp only [pre]; split
+    · simp
+    · simp only [List.map_cons, List.sum_cons]
+      have := full_mono (h x List.mem_cons_self)
+      have := ih (fun y hy => h y (List.mem_cons_of_mem _ hy)); omega
+
+theorem part_mono {g' g : Store} {t : Nat} {c : Cpu} {q : Nat}
+    (h : g' "next" (c.l "cur" * 4096 + t) = 1 → g "next" (c.l "cur" * 4096 + t) = 1) :
+    part g' t c q ≤ part g t c q := by
+  by_cases h1 : g' "next" (c.l "cur" * 4096 + t) = 1
+  · have h2 := h h1; unfold part; simp only [h1, h2]; exact Nat.le_refl _
+  · by_cases h2 : g "next" (c.l "cur" * 4096 + t) = 1
+    · unfold part; simp only [h1, h2, and_false, false_and, and_true, true_and, ↓reduceIte]; unfold H; (repeat' split) <;> omega
+    · unfold part; simp only [h1, h2]; exact Nat.le_refl _
+
+theorem wl_le {g' g : Store} {t : Nat} {c : Cpu} {D : List Nat}
+    (hD : 35 ≤ dq c → dq c ≤ 44 → c.l "cur" ≠ 0 → D = c.l "cur" :: D.tail) (h : PendLe g' g t D) :
+    WLe (wl g' t c D) (wl g t c D) := by
+  rcases wl_cases g t c D with ⟨h1, h2, h0, e⟩ | ⟨h45, e⟩ | ⟨h46, e⟩ | ⟨h47, e⟩ | ⟨hq, a, b, d, e⟩
+  · rw [e, wl_in ⟨h1, h2, h0⟩]
+    have hc : c.l "cur" ∈ D := by rw [hD h1 h2 h0]; exact List.mem_cons_self
+    exact .cons (part_mono (h _ hc)) (fl_le fun x hx => h x (List.mem_of_mem_tail hx))
+  · rw [e, wl_45 h45]; exact .cons (Nat.le_refl _) (fl_le h)
+  · rw [e, wl_46 h46]; exact .cons (Nat.le_refl _) (fl_le h)
+  · rw [e, wl_47 h47]; exact .cons (Nat.le_refl _) (fl_le h)
+  · rw [e, wl_nil hq ⟨a, b, d⟩]; exact .nil
+
+/-- The linker's store clears the link a spinning drain waits on. -/
+theorem wl_lt_spin {g' g : Store} {t : Nat} {c : Cpu} {D : List Nat} (h : PendLe g' g t D)
+    (hs : Spin g t c) (h0 : c.l "cur" ≠ 0) (hc' : g' "next" (c.l "cur" * 4096 + t) ≠ 1) :
+    WLt (wl g' t c D) (wl g t c D) := by
+  obtain ⟨h1, h2, hx, hp⟩ := hs
+  rw [wl_in ⟨by omega, by omega, h0⟩, wl_in ⟨by omega, by omega, h0⟩]
+  refine ⟨_, _, _, _, _, rfl, rfl, ?_, ?_, fl_le fun x hx => h x (List.mem_of_mem_tail hx)⟩
+  · unfold part; simp only [hc', hp, hx, and_false, false_and, and_true, true_and, ↓reduceIte]; unfold H; (repeat' split) <;> omega
+  · unfold part; simp only [hp, hx, and_false, false_and, and_true, true_and, ↓reduceIte]; unfold H; (repeat' split) <;> omega
+
+end Mono
+
+/-! ### Who is awaited, and the frame -/
+
+section Frame
+variable {n : Nat}
+
+instance (p : Nat) : Decidable (masked p) := by unfold masked; infer_instance
+
+/-- Whom drain `d` waits on: the linker of the request in hand while
+it spins on its pending link (xcall2_irq.lean's `spin_runnable`: the
+thread level whose request it is), else itself. -/
+def Res (s : Sys (n + n)) (t : Fin n) (d a : Fin (n + n)) : Prop :=
+  (Spin s.g t.val (s.cpu d) ∧ a.val + 2 = (s.cpu d).l "cur") ∨ (¬ Spin s.g t.val (s.cpu d) ∧ a = d)
+
+/-- **The agent awaited for target `t`** (xcall2_bound_sim.py's
+`awaited`, for one target): the holder of `r`; else the stub in its
+way or its walk; else the thread level while masked; else the stub
+once the clock has run out; else the thread level. -/
+def Aw (IPI : Nat) (s : Sys (n + n)) (m : Sent n) (L : Lists (n + n)) (i t : Fin n)
+    (a : Fin (n + n)) : Prop :=
+  if i.val + 2 ∈ (wT s L t).map Prod.fst then Res s t (thr t) a
+  else if i.val + 2 ∈ (wS s L t).map Prod.fst then Res s t (stub t) a
+  else if (s.cpu (stub t)).pc ≠ 0 then Res s t (stub t) a
+  else if masked (s.cpu (thr t)).pc then Res s t (thr t) a
+  else if IPI ≤ (m t).getD 0 then a = stub t
+  else a = thr t
+
+theorem front_anti' (IPI p : Nat) {x x' : Nat} (h : x ≤ x') : front IPI p x' ≤ front IPI p x :=
+  front_anti IPI p h
+
+/-- **The frame.** With `t`'s two levels as they were, their walks no
+dearer, the mailbox's list the same with its links no dearer, and the
+clock not run back, `W` does not rise; it falls if the walk it reads
+falls in hand. -/
+theorem W_frame (IPI : Nat) {s s' : Sys (n + n)} {m m' : Sent n} {L L' : Lists (n + n)} {i t : Fin n}
+    (ho : Owes s L i t)
+    (e1 : s'.cpu (thr t) = s.cpu (thr t)) (e2 : s'.cpu (stub t) = s.cpu (stub t))
+    (hT : WLe (wT s' L' t) (wT s L t)) (hS : WLe (wS s' L' t) (wS s L t))
+    (hH : L'.LH t.val = L.LH t.val) (hP : PendLe s'.g s.g t.val (L.LH t.val))
+    (hclk : i.val + 2 ∈ L.LH t.val → (s.cpu (stub t)).pc = 0 → (m t).getD 0 ≤ (m' t).getD 0) :
+    W IPI s' m' L' i t ≤ W IPI s m L i t ∧
+    ((WLt (wT s' L' t) (wT s L t) ∧ (i.val + 2 ∈ (wT s L t).map Prod.fst ∨
+        (i.val + 2 ∉ (wS s L t).map Prod.fst ∧ (s.cpu (stub t)).pc = 0 ∧
+          35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 48 ∧ dq (s.cpu (thr t)) ≠ 0))) ∨
+     (WLt (wS s' L' t) (wS s L t) ∧ i.val + 2 ∉ (wT s L t).map Prod.fst ∧
+        (i.val + 2 ∈ (wS s L t).map Prod.fst ∨
+          ((s.cpu (stub t)).pc ≠ 0 ∧ (s.cpu (stub t)).pc ≠ 1 ∧
+            (s.cpu (stub t)).pc ≠ 2 ∧ (s.cpu (stub t)).pc ≠ 54 ∧ (s.cpu (stub t)).pc ≠ 55 ∧
+            dq (s.cpu (stub t)) ≠ 0))) →
+      W IPI s' m' L' i t < W IPI s m L i t) := by
+  have fT := hT.fst; have fS := hS.fst
+  have hpre := sum_pre_le (r := i.val + 2) hP
+  have a1 := walkAll_le_of (c := s.cpu (stub t)) rfl hS
+  have a2 := walkAll_le_of (c := s.cpu (thr t)) rfl hT
+  -- the front, while `r` is on the mailbox: no rise, and a fall with the walk it reads
+  have hfr : i.val + 2 ∈ L.LH t.val → frontT IPI s' m' L' t ≤ frontT IPI s m L t ∧
+      ((WLt (wT s' L' t) (wT s L t) ∧ (s.cpu (stub t)).pc = 0 ∧
+          35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 48 ∧ dq (s.cpu (thr t)) ≠ 0) ∨
+        (WLt (wS s' L' t) (wS s L t) ∧ (s.cpu (stub t)).pc ≠ 0 ∧ (s.cpu (stub t)).pc ≠ 1 ∧
+            (s.cpu (stub t)).pc ≠ 2 ∧ (s.cpu (stub t)).pc ≠ 54 ∧ (s.cpu (stub t)).pc ≠ 55 ∧
+            dq (s.cpu (stub t)) ≠ 0) →
+        frontT IPI s' m' L' t < frontT IPI s m L t) := fun hr => by
+    have hc := hclk hr
+    unfold frontT; rw [e1, e2]
+    refine ⟨?_, fun hlt => ?_⟩
+    · by_cases b1 : (s.cpu (stub t)).pc = 1; · simp [b1]
+      by_cases b2 : (s.cpu (stub t)).pc = 2; · simp [b2]
+      by_cases b3 : (s.cpu (stub t)).pc = 54; · simp [b3]
+      by_cases b4 : (s.cpu (stub t)).pc = 55; · simp [b4]
+      by_cases b5 : (s.cpu (stub t)).pc ≠ 0
+      · simp only [b1, b2, b3, b4, b5, ite_false, ite_true, ne_eq, not_false_eq_true]; omega
+      · have b0 : (s.cpu (stub t)).pc = 0 := by omega
+        have := front_anti IPI (s.cpu (thr t)).pc (hc b0)
+        simp only [b0, ite_false, ne_eq, not_true_eq_false, show ¬ ((0 : Nat) = 1) from by omega,
+          show ¬ ((0 : Nat) = 2) from by omega, show ¬ ((0 : Nat) = 54) from by omega,
+          show ¬ ((0 : Nat) = 55) from by omega]
+        split <;> omega
+    · rcases hlt with ⟨hw, b0, h1, h2, hq⟩ | ⟨hw, b0, b1, b2, b3, b4, hq⟩
+      · have := walkAll_lt_of (c := s.cpu (thr t)) rfl hq hw
+        have := front_anti IPI (s.cpu (thr t)).pc (hc b0)
+        simp only [b0, ite_false, ne_eq, not_true_eq_false, show ¬ ((0 : Nat) = 1) from by omega,
+          show ¬ ((0 : Nat) = 2) from by omega, show ¬ ((0 : Nat) = 54) from by omega,
+          show ¬ ((0 : Nat) = 55) from by omega, h1, h2, and_self, ite_true]
+        omega
+      · have := walkAll_lt_of (c := s.cpu (stub t)) rfl hq hw
+        simp only [b0, b1, b2, b3, b4, ite_false, ne_eq, not_false_eq_true, ite_true]
+        omega
+  unfold W; rw [fT, fS, hH]
+  by_cases c1 : i.val + 2 ∈ (wT s L t).map Prod.fst
+  · simp only [c1, ite_true]
+    exact ⟨hT.wto _, fun h => by
+      rcases h with ⟨hw, _⟩ | ⟨_, hn, _⟩
+      · exact hw.wto c1
+      · exact absurd trivial hn⟩
+  by_cases c2 : i.val + 2 ∈ (wS s L t).map Prod.fst
+  · simp only [c1, c2, ite_true, ite_false]
+    exact ⟨hS.wto _, fun h => by
+      rcases h with ⟨_, hT' | hT'⟩ | ⟨hw, _⟩
+      · exact hT'.elim
+      · exact absurd trivial hT'.1
+      · exact hw.wto c2⟩
+  simp only [c1, c2, ite_false]
+  have hr : i.val + 2 ∈ L.LH t.val := by
+    rcases ho with h | h | h
+    · exact absurd h c1
+    · exact absurd h c2
+    · exact h
+  obtain ⟨f1, f2⟩ := hfr hr
+  refine ⟨by omega, fun h => ?_⟩
+  have : frontT IPI s' m' L' t < frontT IPI s m L t := by
+    rcases h with ⟨hw, hT' | ⟨_, b0, h1, h2, hq⟩⟩ | ⟨hw, _, hS' | ⟨b0, b1, b2, b3, b4, hq⟩⟩
+    · exact hT'.elim
+    · exact f2 (Or.inl ⟨hw, b0, h1, h2, hq⟩)
+    · exact hS'.elim
+    · exact f2 (Or.inr ⟨hw, b0, b1, b2, b3, b4, hq⟩)
+  omega
+
+end Frame
+
 end Concurrency.XCall2
