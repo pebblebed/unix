@@ -402,7 +402,16 @@ invariant is proved of progH (one pc differs), and model/Havoc.lean,
 new, says every TSO run of the program is a TSO run of progH given
 the range of the value read, which it proves of every value of qof,
 in memory or pending, directly on the TSO steps. The bound comes
-from an invariant and no instruction is added. OWED of phase 1:
+from an invariant and no instruction is added. Phase 3, begun
+(2026-11-12): runqueue.c is emitted from the second family
+(runqueue_gen.lean over runqueue2.lean and its proofs:
+runqueue_insert, runqueue_take, runqueue_remove, sched_enqueue,
+sched_pick, sched_requeue; struct thread gains qprev, qof and qlv
+beside qnext, no assembly reading an offset of the struct; nothing
+calls sched_requeue yet). The first family's modules are still in
+the tree: whole2.lean imports whole.lean for six definitions and
+its table, and whole.lean imports runqueue.lean, so the family goes
+when that import does. OWED of phase 1:
 "after 0 nothing was written" as a theorem; and the
 whole2 family; and two things for the composition with the loop:
 the store lemmas restated over a store and a witness with the

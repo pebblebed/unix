@@ -40,7 +40,7 @@ struct exec_buf;
 #define LEND_LEVELS 4
 
 struct thread {
-    /* Line 0: remotely written. */
+    /* Lines 0 and 1: remotely written. */
     /* Guard: the CAS discipline in thread.c. Only thread_claim and
      * thread_wake move a thread out of RUNNABLE or BLOCKED; only the
      * CPU running or draining it writes its state otherwise. */
@@ -51,6 +51,16 @@ struct thread {
     /* Guard: the lock of the queue the thread is on, or, off every
      * queue, the CPU that owns it; scheduler/runqueue.h. */
     struct thread *qnext;
+    /* The thread before it on its level, THREAD_NONE at the head, so
+     * that a requeue unlinks it without a walk. Guard: as qnext. */
+    struct thread *qprev;
+    /* The run queue the thread is on, plus one; 0 on no list. Guard:
+     * written under that queue's lock (scheduler/runqueue.c). Read
+     * under it, and once with no lock by sched_requeue, to learn
+     * which lock to take: any value is a right answer to that read. */
+    uint64_t qof;
+    /* Its level on that queue, while qof is not 0. Guard: as qnext. */
+    uint64_t qlv;
     /* Base priority: assigned at creation and never changed. */
     uint64_t prio;
     /* Effective priority: the base, or a higher one lent by a thread

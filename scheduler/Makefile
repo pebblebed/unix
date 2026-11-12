@@ -94,7 +94,7 @@ check: $(WAKE_GEN) $(RQ_GEN) $(LOOP_GEN) $(SQ_GEN)
 	$(WAKE_GEN) | diff -u wakelist.c -
 	@echo "wakelist.c matches wakelist.lean"
 	$(RQ_GEN) | diff -u runqueue.c -
-	@echo "runqueue.c matches runqueue.lean"
+	@echo "runqueue.c matches runqueue2.lean"
 	$(LOOP_GEN) | diff -u loop.c -
 	@echo "loop.c matches loop.lean"
 	$(SQ_GEN) | diff -u sleepq.c -
