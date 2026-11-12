@@ -184,7 +184,8 @@ What builds what
                                 calls.c are trusted
       devices/tty/Makefile      proves ldisc.lean (with ldisc_ring,
                                 ldisc_input and ldisc_take, and the
-                                proof-only ldisc_lock, named in its
+                                proof-only ldisc_lock, ldisc_real and
+                                ldisc_tso, the last named in its
                                 lake build line),
                                 emits+checks ldisc.c; tty.c is trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
@@ -414,6 +415,13 @@ ones (a full rebuild on 2026-11-01, seconds):
       ldisc_take                 <15 each (triples on the statement,
                                        model/Seq.lean: a `simp` per
                                        loop-free branch, no pc)
+    devices/tty/ldisc_lock,
+      ldisc_real, ldisc_tso      <10 each (checks of the program's text
+                                       by decide +kernel: the region
+                                       closed, the refinement's simOK
+                                       over 446 instructions, the TSO
+                                       discipline; no pc inside the
+                                       section is visited)
     everything else together    <15
 
 The cloud containers of 2026-11-11 (four cores, 16 GB) ran Lean at
@@ -820,7 +828,18 @@ and scheduler/runqueue2.lean. The recipe:
    the holder is that run's first (`frun_succ`, `fstep_step`), a step
    of another leaves it standing (`frun_congr`), and the run at the
    entry is the triple through `Tr.flat`. Only the dozen pcs outside
-   the section are argued one at a time.
+   the section are argued one at a time. `follows` then says the run
+   is what happens: give it the invariant and that no other CPU is at
+   an instruction writing the structure's words, and every state
+   reached from the entry has the holder at some step of its run
+   alone. With the lock's real bodies (devices/tty/ldisc_real.lean)
+   do not push the run through Refine.lean's projection, which drops
+   locals and moves pcs: refine for the facts about words and places
+   (mutual exclusion, well-formedness at the entry), and take the run
+   again from the triple at the section's place in the concrete
+   program, closed against every word the real bodies write; the pcs
+   outside the section are then two checks of the text (what they
+   write, where they go) and none is argued by name.
 
 16. A function proved alone, used inside a program many CPUs run
    (files/alone.lean, with files/walk_inv.lean as its user). When a

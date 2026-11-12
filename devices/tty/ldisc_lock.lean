@@ -141,6 +141,86 @@ theorem sect_tr : Tr bounds id SECT (fun g _ => Good g) sect (fun g _ => Good g)
       Mem.ofGood hg.1.1.1.1,
       (readable_tr.post fun _ _ h => Mem.good h.1 hg.1.1.1.1.wf).mono (by decide)⟩
 
+/-- What the section leaves, by what was chosen, as a function of the
+memory `g0` and the locals `l0` it was entered with: each of the five
+functions' own post-state (`InPost`, `TakePost` and the three `Mem`s),
+`Spec`'s state, results and echo. For new settings the state is
+`Spec.mode`'s between the settings that were and the settings that
+are, `t1`: whatever the twenty-one words now hold. -/
+def SectPost (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop :=
+  Good g ∧
+  (l0 "op" = 0 → InPost (absTio g0) (absSt g0) (logOf g0) (l0 "c") g l) ∧
+  (l0 "op" = 1 → TakePost (absTio g0) (absSt g0) (logOf g0) (l0 "n") (l0 "expired") g l) ∧
+  (l0 "op" = 2 → Mem (absTio g0) (Spec.flush (absSt g0)) (logOf g0) g) ∧
+  (l0 "op" = 3 →
+    ∃ t1, Mem t1 (Spec.mode (absSt g0) (absTio g0).icanon t1.icanon) (logOf g0) g) ∧
+  (4 ≤ l0 "op" → Mem (absTio g0) (absSt g0) (logOf g0) g ∧
+    (l "rd" != 0) = Spec.readable (absTio g0) (absSt g0))
+
+theorem setTio_spec (g0 : Store) :
+    Tr bounds id (setPre.size + mode.size) (fun g _ => Good g ∧ g = g0) setTio
+      (fun g _ => Good g ∧
+        ∃ t1, Mem t1 (Spec.mode (absSt g0) (absTio g0).icanon t1.icanon) (logOf g0) g) := by
+  intro g l ⟨hg, he⟩
+  subst he
+  have h1 : wp bounds id setPre (fun g1 l1 =>
+      Mem (absTio g1) (absSt g) (logOf g) g1 ∧ (l1 "was" != 0) = (absTio g).icanon ∧
+        (l1 "now" != 0) = (absTio g1).icanon) g l := by
+    wp_simp [setPre, storeTio, tioWords]
+    refine ⟨⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;>
+      simp [absSt, absTio, logOf, set_other, Store.set_def, upd_apply, hg.head, hg.lh]
+  obtain ⟨g1, l1, m1, e1, hm1, hq, hw, hn⟩ := wp_sound _ _ g l h1
+  obtain ⟨g2, l2, m2, e2, hm2, hq2⟩ := mode_tr (id := id) g1 l1 ⟨hq, hw, hn⟩
+  exact ⟨g2, l2, m1 + m2, .seq e1 e2, by omega, Mem.good hq2 (mode_wf hg.wf), _, hq2⟩
+
+/-- The section is `Spec`: entered with memory `g0`, well formed, and
+locals `l0`, it ends with what the chosen function's specification
+says of them. -/
+theorem sect_spec (g0 : Store) (l0 : Loc) :
+    Tr bounds id SECT (fun g l => Good g ∧ g = g0 ∧ l = l0) sect (SectPost g0 l0) := by
+  refine (Tr.ite (N := INPUT_MAX + 6) ?_ (Tr.ite (N := INPUT_MAX + 4) ?_
+    (Tr.ite (N := INPUT_MAX + 2) ?_ (Tr.ite (N := INPUT_MAX) ?_ ?_)))).mono (by decide)
+  · refine Tr.pt fun g l hg => ?_
+    obtain ⟨⟨hgd, rfl, rfl⟩, h0⟩ := hg
+    have h0' : l "op" = 0 := by simpa [Cond.eval, Expr.eval] using h0
+    exact ⟨InPre (absTio g) (absSt g) (logOf g) (l "c"), ⟨hgd, rfl, rfl, rfl, rfl⟩,
+      (input_tr.post fun _ _ h => ⟨h.1, fun _ => h, fun h1 => by omega, fun h1 => by omega,
+        fun h1 => by omega, fun h1 => by omega⟩).mono (by decide)⟩
+  · refine Tr.pt fun g l hg => ?_
+    obtain ⟨⟨⟨hgd, rfl, rfl⟩, h0⟩, h1⟩ := hg
+    have h0' : l "op" ≠ 0 := by simpa [Cond.eval, Expr.eval] using h0
+    have h1' : l "op" = 1 := by simpa [Cond.eval, Expr.eval] using h1
+    exact ⟨TakePre (absTio g) (absSt g) (logOf g) (l "n") (l "expired"),
+      ⟨hgd, rfl, rfl, rfl, rfl, rfl⟩,
+      (take_tr.post fun _ _ h => ⟨h.1, fun h1 => by omega, fun _ => h, fun h1 => by omega,
+        fun h1 => by omega, fun h1 => by omega⟩).mono (by decide)⟩
+  · refine Tr.pt fun g l hg => ?_
+    obtain ⟨⟨⟨⟨hgd, rfl, rfl⟩, h0⟩, h1⟩, h2⟩ := hg
+    have h0' : l "op" ≠ 0 := by simpa [Cond.eval, Expr.eval] using h0
+    have h1' : l "op" ≠ 1 := by simpa [Cond.eval, Expr.eval] using h1
+    have h2' : l "op" = 2 := by simpa [Cond.eval, Expr.eval] using h2
+    exact ⟨fun g1 _ => Mem (absTio g) (absSt g) (logOf g) g1, Mem.ofGood hgd,
+      (flush_tr.post fun _ _ h => ⟨Mem.good h flush_wf, fun h1 => by omega, fun h1 => by omega,
+        fun _ => h, fun h1 => by omega, fun h1 => by omega⟩).mono (by decide)⟩
+  · refine Tr.pt fun g l hg => ?_
+    obtain ⟨⟨⟨⟨⟨hgd, rfl, rfl⟩, h0⟩, h1⟩, h2⟩, h3⟩ := hg
+    have h0' : l "op" ≠ 0 := by simpa [Cond.eval, Expr.eval] using h0
+    have h1' : l "op" ≠ 1 := by simpa [Cond.eval, Expr.eval] using h1
+    have h2' : l "op" ≠ 2 := by simpa [Cond.eval, Expr.eval] using h2
+    have h3' : l "op" = 3 := by simpa [Cond.eval, Expr.eval] using h3
+    exact ⟨fun g1 _ => Good g1 ∧ g1 = g, ⟨hgd, rfl⟩,
+      ((setTio_spec g).post fun _ _ h => ⟨h.1, fun h1 => by omega, fun h1 => by omega,
+        fun h1 => by omega, fun _ => h.2, fun h1 => by omega⟩).mono (by decide)⟩
+  · refine Tr.pt fun g l hg => ?_
+    obtain ⟨⟨⟨⟨⟨hgd, rfl, rfl⟩, h0⟩, h1⟩, h2⟩, h3⟩ := hg
+    have h0' : l "op" ≠ 0 := by simpa [Cond.eval, Expr.eval] using h0
+    have h1' : l "op" ≠ 1 := by simpa [Cond.eval, Expr.eval] using h1
+    have h2' : l "op" ≠ 2 := by simpa [Cond.eval, Expr.eval] using h2
+    have h3' : l "op" ≠ 3 := by simpa [Cond.eval, Expr.eval] using h3
+    exact ⟨fun g1 _ => Mem (absTio g) (absSt g) (logOf g) g1, Mem.ofGood hgd,
+      (readable_tr.post fun _ _ h => ⟨Mem.good h.1 hgd.wf, fun h1 => by omega, fun h1 => by omega,
+        fun h1 => by omega, fun h1 => by omega, fun _ => h⟩).mono (by decide)⟩
+
 /-! ## The program's text -/
 
 /-- The words CPUs outside the section write. -/
@@ -192,6 +272,26 @@ theorem at_choose : (List.range 25).all (fun i => isChoose progA[3 + i]?) = true
 theorem exit_stops (g : Store) (c : Cpu) (hp : c.pc = 383) : fstep bounds progA g c = none := by
   simp [fstep, hp, at_383, okInstr]
 
+/-- An instruction that does not go back before the section's first
+instruction. -/
+def fwd : Option Instr → Bool
+  | some (.br _ t) => decide (38 ≤ t)
+  | some (.jmp t) => decide (38 ≤ t)
+  | _ => true
+
+theorem sect_fwd :
+    (List.range 385).all (fun p => !(decide (38 ≤ p) && decide (p < 383)) || fwd progA[p]?)
+      = true := by decide +kernel
+
+/-- Past the label the section does not come back to it. -/
+theorem fstep_fwd {g : Store} {c : Cpu} {r : Store × Cpu} (h1 : 38 ≤ c.pc) (h2 : c.pc < 383)
+    (h : fstep bounds progA g c = some r) : 38 ≤ r.2.pc := by
+  obtain ⟨ins, hi, _, rfl⟩ := fstep_inv h
+  have hf := (List.all_eq_true.1 sect_fwd) c.pc (List.mem_range.2 (by omega))
+  simp only [hi, h1, h2, decide_true, Bool.and_self, Bool.not_true, Bool.false_or] at hf
+  cases ins <;> simp [fwd] at hf <;> simp [execInstr] <;> try omega
+  case br cnd t => split <;> omega
+
 /-! ## The invariant -/
 
 theorem good_congr {g g2 : Store} (ha : AgreeOff DW g g2) (hg : Good g) : Good g2 := by
@@ -212,13 +312,14 @@ def owns (c : Cpu) : Prop := (c.pc = 33 ∧ c.l "old" = 0) ∨ inS c.pc = true �
 section's bound, no index out of its array, with the terminal well
 formed there. -/
 def RunC (g : Store) (c : Cpu) : Prop :=
-  ∃ m g' c', m ≤ SECT + 2 ∧ frun bounds progA m g c = some (g', c') ∧ c'.pc = 383 ∧ Good g'
+  ∃ m g' c', m ≤ SECT + 2 ∧ frun bounds progA m g c = some (g', c') ∧ c'.pc = 383 ∧ Good g' ∧
+    ((c.pc = 34 ∨ c.pc = 37) → Good g)
 
 theorem RunC.congr {g g2 : Store} {c : Cpu} (hp : inS c.pc = true ∨ c.pc = 383)
     (ha : AgreeOff DW g g2) (h : RunC g c) : RunC g2 c := by
-  obtain ⟨m, g', c', hm, hr, hpc, hg⟩ := h
+  obtain ⟨m, g', c', hm, hr, hpc, hg, he⟩ := h
   obtain ⟨g2', hr2, ha'⟩ := frun_congr closedA exit_stops hp ha hr
-  exact ⟨m, g2', c', hm, hr2, hpc, good_congr ha' hg⟩
+  exact ⟨m, g2', c', hm, hr2, hpc, good_congr ha' hg, fun hc => good_congr ha (he hc)⟩
 
 structure Inv {n : Nat} (s : Sys n) : Prop where
   idc : ∀ k : Fin n, (s.cpu k).id = k.val
@@ -351,6 +452,21 @@ theorem run_enter {g : Store} {idn : Nat} {l : Loc} (hg : Good g) : RunC g ⟨34
     rw [frun_one (c := ⟨34, idn, l⟩) at_34 rfl]; rfl
   have h2 : frun bounds progA 1 g ⟨37, idn, l⟩ = some (g, ⟨38, idn, l⟩) := by
     rw [frun_one (c := ⟨37, idn, l⟩) at_37 rfl]; rfl
+  exact ⟨1 + 1 + m, g', ⟨383, idn, l'⟩, by omega, frun_add (frun_add h1 h2) hr, rfl, hq,
+    fun _ => hg⟩
+
+/-- The same run, with what it leaves: the chosen function's
+specification of the memory and the locals at the entry. -/
+theorem run_spec {g : Store} {idn : Nat} {l : Loc} (hg : Good g) :
+    ∃ m g' c', m ≤ SECT + 2 ∧ frun bounds progA m g ⟨34, idn, l⟩ = some (g', c') ∧ c'.pc = 383 ∧
+      SectPost g l g' c'.l := by
+  obtain ⟨g', l', m, hm, hr, hq⟩ :=
+    (sect_spec (id := idn) g l).flat 38 0 sect_emb g l ⟨hg, rfl, rfl⟩
+  rw [sect_len] at hr
+  have h1 : frun bounds progA 1 g ⟨34, idn, l⟩ = some (g, ⟨37, idn, l⟩) := by
+    rw [frun_one (c := ⟨34, idn, l⟩) at_34 rfl]; rfl
+  have h2 : frun bounds progA 1 g ⟨37, idn, l⟩ = some (g, ⟨38, idn, l⟩) := by
+    rw [frun_one (c := ⟨37, idn, l⟩) at_37 rfl]; rfl
   exact ⟨1 + 1 + m, g', ⟨383, idn, l'⟩, by omega, frun_add (frun_add h1 h2) hr, rfl, hq⟩
 
 theorem good_zero : Good (fun _ _ => 0) := by
@@ -370,7 +486,7 @@ macro "at_step " hp:ident at_p:ident : tactic =>
 
 theorem step_sect {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat)
     (hS : inS (s.cpu k).pc = true) : Inv (step progA s k v) := by
-  obtain ⟨m, g', c', hm, hr, hpc, hg⟩ := h.run k (Or.inl hS)
+  obtain ⟨m, g', c', hm, hr, hpc, hg, hent⟩ := h.run k (Or.inl hS)
   have hS' := (inS_true _).1 hS
   cases m with
   | zero =>
@@ -381,9 +497,19 @@ theorem step_sect {s : Sys n} (h : Inv s) (k : Fin n) (v : Nat)
     obtain ⟨r1, hs1, hr1⟩ := frun_succ hr
     obtain ⟨hpc1, hK, hid1, hD⟩ := fstep_reg closedA hS hs1
     rw [fstep_step hs1 v]
-    exact Inv.mine h k r1.1 r1.2 (Or.inr (Or.inl hS)) (by omega)
+    refine Inv.mine h k r1.1 r1.2 (Or.inr (Or.inl hS)) (by omega)
       (fun x i hx => hD x i (by simp [hx])) hpc1 (hid1.trans (h.idc k))
-      (hK "self" (by decide)) (hK "l" (by decide)) ⟨m, g', c', by omega, hr1, hpc, hg⟩
+      (hK "self" (by decide)) (hK "l" (by decide)) ⟨m, g', c', by omega, hr1, hpc, hg, ?_⟩
+    intro he
+    have h3 : (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 37 ∨ 38 ≤ (s.cpu k).pc := by omega
+    rcases h3 with hp | hp | hp
+    · have e : r1 = execInstr s.g (s.cpu k) 0 (.jmp 37) := by
+        have := hs1; simp [fstep, hp, at_34, okInstr] at this; exact this.symm
+      rw [e]; exact hent (Or.inl hp)
+    · have e : r1 = execInstr s.g (s.cpu k) 0 (.label "crit") := by
+        have := hs1; simp [fstep, hp, at_37, okInstr] at this; exact this.symm
+      rw [e] at he; simp [execInstr, hp] at he
+    · have := fstep_fwd hp (by omega) hs1; omega
 
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA s k v) := by
   by_cases hS : inS (s.cpu k).pc = true
@@ -516,7 +642,7 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA
     have hl := h.lc k (by omega) (by omega)
     have hko : owns (s.cpu k) := Or.inr (Or.inr hp)
     have hothers : ∀ j, j ≠ k → ¬ owns (s.cpu j) := fun j hj ho => hj (owns_unique h ho hko)
-    obtain ⟨m, g', c', _, hr, _, hg⟩ := h.run k (Or.inr hp)
+    obtain ⟨m, g', c', _, hr, _, hg, _⟩ := h.run k (Or.inr hp)
     have hgood : Good s.g := by
       cases m with
       | zero =>
@@ -583,8 +709,16 @@ the terminal well formed. -/
 theorem section_run {s : Sys n} (h : Reach progA (init n) s) (k : Fin n)
     (hS : inS (s.cpu k).pc = true) :
     ∃ m g' c', m ≤ SECT + 2 ∧ frun bounds progA m s.g (s.cpu k) = some (g', c') ∧ c'.pc = 383 ∧
-      Good g' :=
-  (reach_inv h).run k (Or.inl hS)
+      Good g' := by
+  obtain ⟨m, g', c', hm, hr, hpc, hg, _⟩ := (reach_inv h).run k (Or.inl hS)
+  exact ⟨m, g', c', hm, hr, hpc, hg⟩
+
+/-- The terminal is well formed when a CPU has just taken the lock. -/
+theorem enter_good {s : Sys n} (h : Reach progA (init n) s) (k : Fin n)
+    (hp : (s.cpu k).pc = 34 ∨ (s.cpu k).pc = 37) : Good s.g := by
+  obtain ⟨_, _, _, _, _, _, _, he⟩ :=
+    (reach_inv h).run k (Or.inl (by rcases hp with hp | hp <;> rw [hp] <;> decide))
+  exact he hp
 
 /-- Every instruction outside the section writes only the lock's and
 the thread table's words. -/
@@ -611,6 +745,47 @@ theorem others_keep {s : Sys n} (h : Reach progA (init n) s) {j k : Fin n} (v : 
     unfold step
     split <;> simp [upd_apply, hkj]
 
+/-- No CPU but the holder is at an instruction that writes a word of
+the terminal's. -/
+theorem inv_out {s : Sys n} (hi : Inv s) {j k : Fin n} (hS : inS (s.cpu k).pc = true)
+    (hjk : j ≠ k) : writesD DW progA[(s.cpu j).pc]? = true := by
+  have hnot : inS (s.cpu j).pc = false := by
+    cases hc : inS (s.cpu j).pc with
+    | false => rfl
+    | true => exact absurd (owns_unique hi (Or.inr (Or.inl hc)) (Or.inr (Or.inl hS))) hjk
+  by_cases hlt : (s.cpu j).pc < 385
+  · have := (List.all_eq_true.1 outside_writes) _ (List.mem_range.2 hlt)
+    simpa [hnot] using this
+  · rw [List.getElem?_eq_none (by rw [progA_len]; omega)]; rfl
+
+/-- The section is its specification, on any number of CPUs. Let CPU
+`k` have just taken the lock in a reachable state `s`. Then the
+terminal is well formed, and there is the run of `k` alone from `s`:
+within SECT + 2 instructions, every index in its array, to the
+release, leaving what the chosen function's specification says of the
+terminal as it is in `s` (`SectPost`). And that run is what happens:
+in every state `t` reached from `s`, whatever the other CPUs did,
+either `k` is where `i` of the run's steps put it and the terminal's
+words are what they made them, or `k` went through the run's last
+state, the terminal's words the run's last. -/
+theorem section_spec {s t : Sys n} (h : Reach progA (init n) s) (k : Fin n)
+    (hp : (s.cpu k).pc = 34) (ht : Reach progA s t) :
+    ∃ m g' c', m ≤ SECT + 2 ∧ frun bounds progA m s.g (s.cpu k) = some (g', c') ∧ c'.pc = 383 ∧
+      SectPost s.g (s.cpu k).l g' c'.l ∧
+      ((∃ i gi, i ≤ m ∧ frun bounds progA i s.g (s.cpu k) = some (gi, t.cpu k) ∧
+          AgreeOff DW gi t.g) ∨
+       (∃ u, Reach progA s u ∧ Reach progA u t ∧ u.cpu k = c' ∧ AgreeOff DW g' u.g)) := by
+  have hg := enter_good h k (Or.inl hp)
+  obtain ⟨m, g', c', hm, hr, hpc, hq⟩ :=
+    run_spec (g := s.g) (idn := (s.cpu k).id) (l := (s.cpu k).l) hg
+  have hc : (⟨34, (s.cpu k).id, (s.cpu k).l⟩ : Cpu) = s.cpu k := by
+    rw [← hp]
+  rw [hc] at hr
+  exact ⟨m, g', c', hm, hr, hpc, hq,
+    (follows (I := fun s => Inv s) closedA exit_stops (fun s j v hs => inv_step s j v hs)
+      (fun s j hs hS hjk => inv_out hs hS hjk) (reach_inv h) (Or.inl (by rw [hp]; decide)) hr hpc
+      ht).2⟩
+
 /-- The holder's step is its run's first: the system does what the
 function, alone, does. -/
 theorem holder_step {s : Sys n} {k : Fin n} {r : Store × Cpu} (v : Nat)
@@ -623,5 +798,8 @@ theorem holder_step {s : Sys n} {k : Fin n} {r : Store × Cpu} (v : Nat)
 
 /-- info: 'Devices.Tty.Lock.others_keep' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms others_keep
+
+/-- info: 'Devices.Tty.Lock.section_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms section_spec
 
 end Devices.Tty.Lock

@@ -561,8 +561,10 @@ roots = [
   "devices.tty.ldisc_gen",
   "devices.tty.ldisc_input",
   "devices.tty.ldisc_lock",
+  "devices.tty.ldisc_real",
   "devices.tty.ldisc_ring",
   "devices.tty.ldisc_take",
+  "devices.tty.ldisc_tso",
 ]
 
 [[lean_exe]]

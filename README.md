@@ -1011,7 +1011,10 @@ Map of the source tree:
                          the five under the terminal's lock on n
                          CPUs (proof only): one holder, the terminal
                          well formed whenever the lock is free, a
-                         holder's run undisturbed and bounded
+                         holder's run undisturbed, bounded and its
+                         function's specification; ldisc_real.lean
+                         the same with the lock's real bodies, and
+                         ldisc_tso.lean under x86-TSO
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
          tty.c           trusted: the lock around the discipline, the

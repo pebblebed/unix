@@ -125,10 +125,23 @@ lock, doing one of the five and releasing; `mutex`, one holder;
 `free_good`, the terminal well formed whenever the lock is free;
 `section_run`, a holder alone reaches the release within SECT + 2 =
 INPUT_MAX + 10 instructions; `others_keep`, no other CPU's step
-changes a word the section reads). Assumed, not proved: that tty.c
+changes a word the section reads), and of the program with the lock's
+real bodies (devices/tty/ldisc_real.lean, `progC`: `mutex`,
+`free_good`, `section_run`). What a call does on n CPUs is one
+theorem there, `section_spec`: a CPU that has just taken the lock
+finds the terminal well formed; its run alone from that state reaches
+the release within the bound and leaves what `Spec` says of the
+terminal as it then was (`SectPost`: the state, the wake, the signal,
+the echo, the bytes); and in every state reached meanwhile, whatever
+the other CPUs do, the CPU is at some step of that run with the
+terminal's words what the run made them, until it leaves through the
+run's last state. Under x86-TSO (devices/tty/ldisc_tso.lean,
+`ldisc_tso`): the state with every store buffer drained is one the
+sequentially consistent program reaches, and a CPU outside the
+section has nothing buffered, so what a call did is in memory when
+its release has returned. Assumed, not proved: that tty.c
 takes and releases the lock around each call as that program does,
-the lock's real bodies in place of its specification, and tty_emit
-(arch/x86_64/INVARIANTS.md).
+and tty_emit (arch/x86_64/INVARIANTS.md).
 The simulator, devices/tty/ldisc_sim.lean, ran the program beside
 the specification first.
 
@@ -164,10 +177,7 @@ multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
 Owed: orphaned process groups (a stop signal to one should be
-refused with EIO); the lock's composition carried to the real bodies
-(model/Refine.lean) and to x86-TSO (model/DRF.lean, every word being
-under the one lock), and each function's own post-state through the
-interleaving, as `Good` is now; the reader's
+refused with EIO); the reader's
 wait and the wake as a program over scheduler/sleepq.lean's theorems
 (Serialisation and No lost wakeup above are still tty.c's, trusted);
 the signals' sending and the job-control checks against proc's

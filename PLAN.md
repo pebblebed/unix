@@ -570,8 +570,13 @@ terminal's lock, each proved to be a pure specification on lists,
 in bounds and bounded, as a function run alone; model/Seq.lean is
 the form of proof, new; the proof backlog has what is proved and
 what is owed; the lock on n CPUs in, 2026-11-12, against the
-lock's specification: devices/tty/ldisc_lock.lean; next the real
-bodies, x86-TSO, the wait and the wake, the signals); K1, the slab and
+lock's specification: devices/tty/ldisc_lock.lean; continued the same
+day by a second session, still row F3b: each function's own
+post-state through the interleaving and "the run alone is what
+happens" as one theorem, `section_spec`; the same of the program with
+the lock's real bodies, devices/tty/ldisc_real.lean; and under
+x86-TSO, devices/tty/ldisc_tso.lean; next the wait and the wake, the
+interrupt side, the signals, then tty.c's own functions emitted); K1, the slab and
 the thread cache emitted, every dynamically allocated kernel object
 coming through them (memory_management/slab_alloc/slab*,
 threads/thread_alloc*; in for the slab, 2026-11-11: slab.lean ->
@@ -4443,13 +4448,37 @@ steps; `others_keep` and `holder_step`: no other CPU's step changes
 a word the section reads, and the holder's step is its run's first,
 so the run alone is what happens. The section is a closed region
 (a check on the program's text), and only the dozen pcs outside it
-are argued one by one. Owed, in order: (1) the refinement of that
-program to the lock's real bodies (model/Refine.lean; the copy
-loop's local `b` collides with a private local of the real acquire
-and is renamed first, which changes ldisc.c's text and nothing
-else), and each function's own post-state (`InPost`, `TakePost`)
-carried through the interleaving as `Good` is; (2) its x86-TSO form by
-model/DRF.lean's footprint, every word being under the one lock;
+are argued one by one. In since (2026-11-12, the row's second
+session). Each function's own post-state through the interleaving:
+`Lock.section_spec`, of a CPU that has just taken the lock in a
+reachable state s: the terminal is well formed in s; the CPU's run
+alone from s reaches the release within the bound leaving
+`SectPost`, which is `InPost`, `TakePost` or the three `Mem`s by what
+was chosen, of the terminal as it is in s; and in every state reached
+from s, whatever the other CPUs did, the CPU is where some number of
+that run's steps put it with the terminal's words what they made
+them, or it left through the run's last state (model/SeqRegion.lean,
+`follows`, generic: a run in a closed region is what happens). The
+lock's real bodies: devices/tty/ldisc_real.lean, `progC`, 446
+instructions, stutter-refines the program above (`sim_ok`), which
+carries `mutex` and `free_good`; the run's theorems do not come
+through a projection and are proved of `progC`'s own instructions,
+the section being the same statement at another place and closed
+against every word the real bodies write (`section_run`,
+`section_spec`, as above). The copy loop's local `b` was one of the
+real acquire's private names and is `ch` (ldisc.c's text changed in
+five lines and nothing else did). x86-TSO: devices/tty/ldisc_tso.lean,
+`ldisc_tso`, by `drf_tso` (one lock, so not the footprint form): the
+drained view of every TSO-reachable state of `progC` is SC-reachable,
+a CPU outside the section has nothing buffered (`buffers_tso`), and
+`mutex_tso`, `free_good_tso`, `enter_good_tso`, `section_run_tso`.
+Not said under TSO: `section_spec`'s second half between two TSO
+states (each view is SC-reachable from the start; that a later view
+is SC-reachable from an earlier one is DRF.lean's induction and not
+its statement). For new settings `SectPost` says the state is
+`Spec.mode`'s between the settings that were and whatever the
+twenty-one words now hold, not that they hold the caller's (the
+copy is tty.c's). Owed, in order:
 (3) the reader's wait and the wake (tty.c's sequence word and
 sleepq_wait) as a program over scheduler/sleepq.lean's theorems: no
 lost wakeup, a reader woken when `Spec.readable`; (4) the interrupt

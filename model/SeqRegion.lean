@@ -21,7 +21,11 @@ Then, of a CPU in the region:
   differs only there. A step of another CPU that writes only `D`
   therefore leaves a run standing, which is all a module needs to
   carry "from here this CPU, alone, reaches the release with the
-  structure well formed" across every interleaving.
+  structure well formed" across every interleaving;
+* `follows`: and that run is what happens. In every state the system
+  reaches while the CPU is in the region, the CPU is where some number
+  of the run's steps put it and memory is what they made it, but for
+  `D`; once it has left, it left through the run's last state.
 -/
 
 set_option warningAsError true
@@ -196,6 +200,122 @@ theorem step_writesD {n : Nat} {s : Sys n} {j : Fin n} (v : Nat)
     case cas y r a b =>
       have hne : x ≠ r.name := fun e => by rw [e, h] at hx; cases hx
       split <;> simp [Store.set_def, hne]
+
+/-! ## The run is what happens -/
+
+theorem AgreeOff.trans {a b c : Store} (h1 : AgreeOff D a b) (h2 : AgreeOff D b c) :
+    AgreeOff D a c := fun x i hx => (h2 x i hx).trans (h1 x i hx)
+
+/-- A run of `a + b` steps is one of `a` and one of `b`. -/
+theorem frun_split : ∀ {a b : Nat} {g : Store} {c : Cpu} {r : Store × Cpu},
+    frun B prog (a + b) g c = some r →
+    ∃ r1, frun B prog a g c = some r1 ∧ frun B prog b r1.1 r1.2 = some r
+  | 0, b, g, c, r, h => ⟨(g, c), rfl, by simpa using h⟩
+  | a + 1, b, g, c, r, h => by
+    have e : a + 1 + b = (a + b) + 1 := by omega
+    rw [e] at h
+    obtain ⟨r1, hs, hr⟩ := frun_succ h
+    obtain ⟨r2, h2, h3⟩ := frun_split hr
+    exact ⟨r2, by unfold frun; simp only [hs]; exact h2, h3⟩
+
+/-- A run and one more step. -/
+theorem frun_snoc {m : Nat} {g : Store} {c : Cpu} {r1 r : Store × Cpu}
+    (h : frun B prog m g c = some r1) (hs : fstep B prog r1.1 r1.2 = some r) :
+    frun B prog (m + 1) g c = some r :=
+  frun_add (g1 := r1.1) (c1 := r1.2) h (by simp [frun, hs])
+
+/-- A run from the region stays in it or is at its exit. -/
+theorem frun_reg (hc : closed prog D K inS hi = true)
+    (hexit : ∀ g c, c.pc = hi → fstep B prog g c = none) :
+    ∀ {m : Nat} {g : Store} {c : Cpu} {r : Store × Cpu},
+      (inS c.pc = true ∨ c.pc = hi) → frun B prog m g c = some r →
+      (inS r.2.pc = true ∨ r.2.pc = hi)
+  | 0, g, c, r, hp, h => by
+    simp only [frun, Option.some.injEq] at h
+    subst h; exact hp
+  | m + 1, g, c, r, hp, h => by
+    obtain ⟨r1, hs, hr⟩ := frun_succ h
+    rcases hp with hp | hp
+    · exact frun_reg hc hexit (fstep_reg hc hp hs).1 hr
+    · rw [hexit g c hp] at hs; cases hs
+
+/-- A run that is at the exit has no more steps. -/
+theorem frun_exit (hexit : ∀ g c, c.pc = hi → fstep B prog g c = none) {m : Nat} {g : Store}
+    {c : Cpu} {r : Store × Cpu} (hp : c.pc = hi) (h : frun B prog m g c = some r) :
+    r = (g, c) := by
+  cases m with
+  | zero => simpa [frun] using h.symm
+  | succ m =>
+    obtain ⟨r1, hs, _⟩ := frun_succ h
+    rw [hexit g c hp] at hs; cases hs
+
+/-- Another CPU's step leaves this one as it was. -/
+theorem step_other {n : Nat} (s : Sys n) {j k : Fin n} (v : Nat) (hjk : j ≠ k) :
+    (step prog s j v).cpu k = s.cpu k := by
+  have hkj : k ≠ j := fun e => hjk e.symm
+  unfold step
+  split <;> simp [upd_apply, hkj]
+
+/-- The run is what happens. Let CPU `k` be in a closed region from
+which, alone, it reaches the exit in `m` steps, in a system with an
+invariant `I` under which no other CPU, while `k` is in the region,
+is at an instruction that writes a word outside `D`. Then in every
+state `t` the system reaches from there, whatever the other CPUs did
+in between: either `k` is where `i` steps of that run put it, with
+memory what those steps made it but for `D`; or `k` passed through
+the run's last state, exactly, memory the run's last but for `D`. -/
+theorem follows {n : Nat} {I : Sys n → Prop} {k : Fin n}
+    (hc : closed prog D K inS hi = true)
+    (hexit : ∀ g c, c.pc = hi → fstep B prog g c = none)
+    (hI : ∀ s j v, I s → I (step prog s j v))
+    (hout : ∀ s j, I s → inS (s.cpu k).pc = true → j ≠ k →
+      writesD D prog[(s.cpu j).pc]? = true)
+    {s : Sys n} {m : Nat} {g' : Store} {c' : Cpu}
+    (hs : I s) (hS : inS (s.cpu k).pc = true ∨ (s.cpu k).pc = hi)
+    (hr : frun B prog m s.g (s.cpu k) = some (g', c')) (hc' : c'.pc = hi)
+    {t : Sys n} (ht : Reach prog s t) :
+    I t ∧
+    ((∃ i gi, i ≤ m ∧ frun B prog i s.g (s.cpu k) = some (gi, t.cpu k) ∧ AgreeOff D gi t.g) ∨
+     (∃ u, Reach prog s u ∧ Reach prog u t ∧ u.cpu k = c' ∧ AgreeOff D g' u.g)) := by
+  induction ht with
+  | refl => exact ⟨hs, Or.inl ⟨0, s.g, Nat.zero_le _, rfl, AgreeOff.refl _ _⟩⟩
+  | @next t j v htr ih =>
+    obtain ⟨hIt, ih⟩ := ih
+    refine ⟨hI _ j v hIt, ?_⟩
+    rcases ih with ⟨i, gi, hle, hfi, ha⟩ | ⟨u, hsu, hut, hu, hau⟩
+    · -- the rest of the run from where `k` is
+      have hrest : frun B prog (m - i) gi (t.cpu k) = some (g', c') := by
+        have e : m = i + (m - i) := by omega
+        rw [e] at hr
+        obtain ⟨r1, h1, h2⟩ := frun_split hr
+        rw [hfi] at h1
+        cases h1; exact h2
+      have hreg := frun_reg hc hexit hS hfi
+      by_cases hx : (t.cpu k).pc = hi
+      · -- at the exit: the run is over
+        have e := frun_exit hexit hx hrest
+        simp only [Prod.mk.injEq] at e
+        exact Or.inr ⟨t, htr, (Reach.refl).next j v, e.2.symm,
+          by rw [e.1]; exact ha⟩
+      · have hin : inS (t.cpu k).pc = true := hreg.resolve_right hx
+        by_cases hjk : j = k
+        · subst hjk
+          have hlt : m - i ≠ 0 := by
+            intro h0
+            rw [h0] at hrest
+            simp only [frun, Option.some.injEq, Prod.mk.injEq] at hrest
+            exact hx (by rw [hrest.2]; exact hc')
+          obtain ⟨p, hp⟩ := Nat.exists_eq_succ_of_ne_zero hlt
+          rw [hp] at hrest
+          obtain ⟨r1, hs1, _⟩ := frun_succ hrest
+          obtain ⟨r2, hs2, hc2, ha2⟩ := fstep_congr hc hin ha hs1
+          rw [fstep_step hs2 v]
+          refine Or.inl ⟨i + 1, r1.1, by omega, ?_, ha2⟩
+          have : frun B prog (i + 1) s.g (s.cpu j) = some r1 := frun_snoc hfi hs1
+          simpa [upd_apply, hc2] using this
+        · refine Or.inl ⟨i, gi, hle, ?_, ha.trans (step_writesD v (hout t j hIt hin hjk))⟩
+          rw [step_other t v hjk]; exact hfi
+    · exact Or.inr ⟨u, hsu, hut.next j v, hu, hau⟩
 
 end Seq
 end Model

@@ -314,8 +314,8 @@ def input : Stmt := seqs
 def copyInit : Stmt := seqs [ .load "hd" headR, .assign "i" (.lit 0) ]
 
 def copyStep : Stmt := seqs
-  [ .load "b" (inAt (.mod (.add (v "hd") (v "i")) cINPUT)),
-    .store (bufAt (v "i")) (v "b"),
+  [ .load "ch" (inAt (.mod (.add (v "hd") (v "i")) cINPUT)),
+    .store (bufAt (v "i")) (v "ch"),
     .assign "i" (.add (v "i") (.lit 1)) ]
 
 def copyLoop : Stmt := .«while» (.lt (v "i") (v "got")) copyStep

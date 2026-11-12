@@ -285,7 +285,7 @@ uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expire
     uint64_t ll0;
     uint64_t hd;
     uint64_t i;
-    uint64_t b;
+    uint64_t ch;
     uint64_t ln;
     uint64_t avail;
     uint64_t vmin;
@@ -310,8 +310,8 @@ uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expire
             hd = t->head;
             i = 0;
             while (i < got) {
-                b = t->in[(hd + i) % (TTY_INPUT)];
-                buf[i] = b;
+                ch = t->in[(hd + i) % (TTY_INPUT)];
+                buf[i] = ch;
                 i = i + 1;
             }
             t->head = (hd + got) % (TTY_INPUT);
@@ -351,8 +351,8 @@ uint64_t tty_ldisc_take(struct tty *t, uint8_t *buf, uint64_t n, uint64_t expire
             hd = t->head;
             i = 0;
             while (i < got) {
-                b = t->in[(hd + i) % (TTY_INPUT)];
-                buf[i] = b;
+                ch = t->in[(hd + i) % (TTY_INPUT)];
+                buf[i] = ch;
                 i = i + 1;
             }
             t->head = (hd + got) % (TTY_INPUT);

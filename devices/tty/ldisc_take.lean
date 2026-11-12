@@ -85,14 +85,14 @@ buffer, nothing else in memory moved, and three locals did. -/
 def CopyRel (g : Store) (l : Loc) (g' : Store) (l' : Loc) : Prop :=
   (∀ x, x ≠ "buf" → g' x = g x) ∧
   (∀ j, j < l "got" → g' "buf" j = g "in" ((g "head" 0 + j) % 4096)) ∧
-  l' "hd" = g "head" 0 ∧ (∀ x, x ≠ "hd" → x ≠ "i" → x ≠ "b" → l' x = l x)
+  l' "hd" = g "head" 0 ∧ (∀ x, x ≠ "hd" → x ≠ "i" → x ≠ "ch" → l' x = l x)
 
 /-- The loop's invariant, from the state `(g0, l0)` it was entered in. -/
 def CI (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop :=
   (∀ x, x ≠ "buf" → g x = g0 x) ∧
   (∀ j, j < l "i" → g "buf" j = g0 "in" ((g0 "head" 0 + j) % 4096)) ∧
   l "i" ≤ l0 "got" ∧ l "hd" = g0 "head" 0 ∧
-  (∀ x, x ≠ "hd" → x ≠ "i" → x ≠ "b" → l x = l0 x)
+  (∀ x, x ≠ "hd" → x ≠ "i" → x ≠ "ch" → l x = l0 x)
 
 theorem copy_step (g0 : Store) (l0 : Loc) (hn : l0 "got" ≤ l0 "n") (vv : Nat) :
     Tr bounds id copyStep.size
