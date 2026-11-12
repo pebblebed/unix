@@ -2642,8 +2642,22 @@ turnstile2_sim.py's 40 runs keep both (a wrapper, not yet in
 `check_inv`: 5172 states at 110, 49988 moving), and its own 40 runs
 still hold. With the clauses added, T.7 calls 110, 117 and 119 with
 them. The family builds with no sorry and no warning.
-T.6b (taken, 2026-11-12; n110 and movSpin's lock conjunct added to the
-invariant by the coordinating session's ruling).
+T.6b (done, 2026-11-12; n110 and movSpin's lock conjunct added to the
+invariant by the coordinating session's ruling). bed5fdc: the two in
+turnstile2_sim.py's `check_inv` by name, 40 runs hold. a87ed1e: `n110`
+in `CpuOK`, made by `step_109_t` from its condition and kept by every
+proved step's own closer (it reads one local); `step_110` without `hn`.
+80c10a0: `ListsOK.movSpin`'s `(s.cpu c').l "l" = (s.cpu c).l "l"`,
+made at 106 and 108 by `mem` of the thread taken (`ListsOK.cut`), kept
+by every frame as `sleeping` is: the sleeper's `l` by `lockL`, the
+mover's by `movL`, a field new beside `movT` in the six roles
+structures and proved where `movT` is (`rMovL` beside `rMovT` in w5h,
+w5u and w6t); `ListsOK.linkM`, `step_117` and `step_119` without
+`hlk`. Owed by the unproved steps: none; every live pc has its step
+lemma and none takes a hypothesis beyond its pc and, at a branch, its
+condition. The pcs with no lemma are 53, 65 and 102, which
+`CpuOK.dead` says no CPU reaches. T.7 calls 110, 117 and 119 with no
+hypothesis. The family builds with no sorry and no warning.
 T.7, the step theorem. Files: turnstile2_thm.lean. Statement:
 `inv_step` (every step keeps `Inv`: cases on the pc by model/
 Tactics.lean's `pc_cases`, a branch's sides by cases on its
