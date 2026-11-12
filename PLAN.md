@@ -697,7 +697,7 @@ dispatch_copy and ucopy_sites), and Expr has no conditional to make
 it in place; left owed as its own grain, not compared. And a string
 of more than EXEC_STR_MAX bytes is E2BIG here, EFAULT or accepted
 there, which is the bound's own choice (syscall/syscall.h).
-(2) hal/trap.c's intr_dispatch emitted; imitate
+(2) (taken, 2026-11-12) hal/trap.c's intr_dispatch emitted; imitate
 arch/x86_64/hal/uaccess_fixup.lean and its generator (a short body
 of calls, `calls_eq`, a per-pc invariant). The statement that
 matters: on the path with no registered handler, a vector below
