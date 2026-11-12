@@ -701,6 +701,14 @@ free frames; two exact-line checks). Checkpoints: a module whose
 every statement is proved may land before its headline theorem,
 checked by the build, with its clause here saying what is owed
 (HACKING.md, "Working in parallel").
+Two more, the same way (2026-11-12, 03:25 UTC), both about items
+written in the terminal row's entry of the proof backlog below, to
+be read there: of its "DECISION FOR THE OWNER" (a waiting read and
+new settings), the second option, as the reference kernel does, a
+read keeping the VMIN and VTIME of its call (the terminal row's
+session); and of its item marked FOUND and NOT MENDED, option (a)
+as recommended there, assigned to M1's session, which has time/,
+ahead of its other work.
 Two rulings by the coordinating session in the owner's absence
 (2026-11-12, 02:35 UTC; the owner may overrule, and the plan board
 lists them): the slab gains per-frame state in a side table of its
