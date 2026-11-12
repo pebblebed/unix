@@ -151,7 +151,7 @@ def blocking(c): return 31 <= c['pc'] <= 148
 def pushing(c):
     return (c['pc'] in (11, 24) and L(c, 'old') == 0) or 12 <= c['pc'] <= 13 or 25 <= c['pc'] <= 28
 def clearing(c): return 156 <= c['pc'] <= 163
-def pinning(c): return 49 <= c['pc'] <= 50 or 57 <= c['pc'] <= 107
+def pinning(c): return c['pc'] == 49 or 57 <= c['pc'] <= 107
 
 def check_inv(s, n):
     g = s['g']; cpus = s['cpu']
@@ -166,6 +166,7 @@ def check_inv(s, n):
             if waiting(c) and not b < L(c, 'ch'): raise Bad('LockOrder')
         if len(hs) == 2 and not (min(hs) == L(c, 'l') and outer(c)): raise Bad('TwoChains')
         me = c['id'] + 1
+        if c['pc'] in (40, 56, 63, 81, 92, 115, 129, 168): raise Bad('a dead pc')
         if (10 <= c['pc'] <= 13 or 15 <= c['pc'] <= 28 or 30 <= c['pc'] <= 148) and not L(c, 'top') < L(c, 'l'):
             raise Bad('lAbove')
         for y in range(1, NLOCKS + 1):

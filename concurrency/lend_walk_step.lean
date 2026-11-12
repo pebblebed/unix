@@ -51,15 +51,14 @@ theorem inv_init (hn : n ≤ NTHREADS) : Inv (init n) where
 /-! ## The chain locks across a step -/
 
 /-- A step of CPU `k` that writes neither word of any chain lock and
-gains `k` no role: what it holds, waits for or has freshly read after
-the step it did before, with the same ticket. -/
+gains `k` no role: what it holds or waits for after the step it did
+before, with the same ticket, and a fresh read is of the owner word. -/
 theorem Chains.keep (h : Chains s) (k : Fin n) (c' : Cpu) (g' : Store)
     (hw : ∀ b, g' "lk_owner" b = s.g "lk_owner" b ∧ g' "lk_next" b = s.g "lk_next" b)
     (hH : ∀ b, Holds c' b → Holds (s.cpu k) b)
     (hW : waiting c' → waiting (s.cpu k) ∧ c'.l "ch" = (s.cpu k).l "ch" ∧
       c'.l "tk" = (s.cpu k).l "tk")
-    (hF : freshSv c' → freshSv (s.cpu k) ∧ c'.l "ch" = (s.cpu k).l "ch" ∧
-      c'.l "sv" = (s.cpu k).l "sv") :
+    (hF : freshSv c' → c'.l "sv" ≤ s.g "lk_owner" (c'.l "ch")) :
     Chains { g := g', cpu := upd s.cpu k c', ctx := s.ctx } := by
   have HH : ∀ c b, Holds (upd s.cpu k c' c) b → Holds (s.cpu c) b := fun c b hb => by
     by_cases e : c = k
@@ -106,8 +105,7 @@ theorem Chains.keep (h : Chains s) (k : Fin n) (c' : Cpu) (g' : Store)
     by_cases e : c = k
     · subst e
       rw [upd_same] at hc ⊢
-      obtain ⟨a1, a2, a3⟩ := hF hc
-      rw [a2, a3, (hw _).1]; exact h.sv c a1
+      rw [(hw _).1]; exact hF hc
     · rw [upd_ne _ _ _ _ e] at hc ⊢
       rw [(hw _).1]; exact h.sv c hc
 
@@ -390,7 +388,9 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
     (hbel : ∀ y, g "owner" y = c.id + 1 → g' "below" y = g "below" y)
     (hon : g' "on" (c.id + 1) ≠ 0 → g' "on" (c.id + 1) = g "on" (c.id + 1)) : CpuOK g' c where
   pcMax := h.pcMax
+  dead := h.dead
   self := h.self
+  lChosen := h.lChosen
   lRange := h.lRange
   lAbove := h.lAbove
   topOwned := fun a b => (hown _).2 (h.topOwned a b)

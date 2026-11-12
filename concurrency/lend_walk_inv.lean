@@ -81,15 +81,19 @@ def clearing (c : Cpu) : Prop := 156 ≤ c.pc ∧ c.pc ≤ 163
 
 /-- Read the owner `o` of hop `x` under its chain and not yet read
 what `o` sleeps on. -/
-def pinning (c : Cpu) : Prop := (49 ≤ c.pc ∧ c.pc ≤ 50) ∨ (57 ≤ c.pc ∧ c.pc ≤ 107)
+def pinning (c : Cpu) : Prop := c.pc = 49 ∨ (57 ≤ c.pc ∧ c.pc ≤ 107)
 
 /-! ## The invariant -/
 
 /-- The per-CPU clauses. The CPU's thread is `c.id + 1`. -/
 structure CpuOK (g : Store) (c : Cpu) : Prop where
   pcMax : c.pc ≤ 186
+  /-- The else-jumps after a `ret` or a jump are never reached. -/
+  dead : c.pc ≠ 40 ∧ c.pc ≠ 56 ∧ c.pc ≠ 63 ∧ c.pc ≠ 81 ∧ c.pc ≠ 92 ∧ c.pc ≠ 115 ∧ c.pc ≠ 129 ∧
+    c.pc ≠ 168
   self : 1 ≤ c.pc → c.l "self" = c.id + 1
   /-- The lock in hand is a lock, and above the stack when taken. -/
+  lChosen : c.pc = 8 → c.l "l" < NLOCKS
   lRange : 9 ≤ c.pc → c.pc ≤ 150 → 1 ≤ c.l "l" ∧ c.l "l" ≤ NLOCKS
   lAbove : ((10 ≤ c.pc ∧ c.pc ≤ 13) ∨ (15 ≤ c.pc ∧ c.pc ≤ 28) ∨ (30 ≤ c.pc ∧ c.pc ≤ 148)) →
     c.l "top" < c.l "l"
