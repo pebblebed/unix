@@ -557,7 +557,8 @@ G7 (LARGER MODEL; after G5 and after root_fair2 is read whole).
 G1's sentence as theorems over G5's system, against root_fair2's
 definitions.
 G8 (the owner has confirmed the wake-one release, 2026-11-12,
-b93a2f2; it waits now only on row B2's turnstile2 step theorem). The lending calls in
+b93a2f2; it waits now only on row B2's turnstile2 step theorem).
+The lending calls in
 concurrency/adaptive.lean: lend_return(ts, self) at release and in
 the block path after enrolment (row B1's finding,
 concurrency/lend_walk2.lean's header), the walk, sched_requeue
@@ -1676,7 +1677,8 @@ theorem, of this program); and the cover with no chain lock held,
 which waits on the release: the test's is lend_waive and wake all, and
 the release provisionally chosen by the coordinating session
 (2026-11-12; CONFIRMED by the owner the same day, b93a2f2:
-lend_return, wake one, the releaser lending the best level left) changes `lends_to_owner` by a
+lend_return, wake one, the releaser lending the best level left)
+changes `lends_to_owner` by a
 third case, a thread popped and not yet owner. The proof assumes of the world around the
 walk what its test does: the woken thread's `on` word is cleared
 before it runs on (turnstile2_inv.lean's WakeCleared and AwakeOff
