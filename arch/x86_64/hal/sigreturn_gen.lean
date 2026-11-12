@@ -16,14 +16,14 @@ def ctx : Ctx where
   prim   := fun p => p
 
 /-- The thread's ring-3 frame, the kernel's copy of the user's
-ucontext, and where uc_sigmask goes. `rip` and `raw` are assigned by
-their calls' texts. The result is whether the frame was rewritten. -/
+ucontext, and where uc_sigmask goes. What the calls read is assigned
+by their texts. The result is whether the frame was rewritten. -/
 def restoreFn : Fn :=
   { name := "signal_frame_restore",
     params := "struct trap_frame *f, const uint8_t *uc, uint64_t *mask",
     paramNames := ["f", "uc", "mask"],
     body := restore, retType := "bool", returns := some (.ne (.var "ret") (.lit 0)),
-    extraLocals := ["rip", "raw"] }
+    extraLocals := ["rip", "ucs", "uss", "ucf", "raw", "cur"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -32,10 +32,11 @@ def header : String :=
  * rewriting of a thread's ring-3 frame from a context the user
  * wrote, the proof that whatever that context holds the frame gets
  * an instruction pointer below USER_TOP, ring 3's selectors, and
- * flags with IF set, IOPL 0 and nothing but the ten flags ring 3
- * may set itself (restore_user), that a refused context changes
- * nothing (write_checked), and the printer that produced this text.
- * (raw) % (2 * F) - (raw) % (F) is raw & F. The reads and writes are
+ * flags with IF set, IOPL 0 and of the context's nothing but the
+ * ten flags of Linux's FIX_EFLAGS (restore_user), that a refused
+ * context changes nothing (write_checked), and the printer that
+ * produced this text. (x) % (2 * F) - (x) % (F) is x & F, and
+ * x - (x) % (4) is x & ~3. The reads and writes are
  * hal/sigreturn_prims.h (hal/signal.c).
  */
 #include <stdbool.h>

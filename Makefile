@@ -86,6 +86,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         proc/exec_load.o \
         proc/exec_stack.o \
         proc/sigmask.o \
+        proc/sigtake.o \
         proc/proc.o \
         proc/exec.o \
         proc/sys.o \
@@ -159,15 +160,15 @@ devices/tty/ldisc.c devices/tty/tty_io.c: FORCE
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c: FORCE
 	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c check
 
-proc/proc_table.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c: FORCE
-	$(GEN) -C proc proc_table.c exec_load.c exec_stack.c sigmask.c check
+proc/proc_table.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c: FORCE
+	$(GEN) -C proc proc_table.c exec_load.c exec_stack.c sigmask.c sigtake.c check
 
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/x/ok
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/x/ok
 $(USER_PROGS): FORCE
 	$(MAKE) -C user
 

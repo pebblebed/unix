@@ -24,8 +24,7 @@
 #define REDZONE 128                     /* the SysV ABI's, below rsp */
 
 
-#define UC_SIGCONTEXT_SS       2
-#define UC_STRICT_RESTORE_SS   4
+#define UC_SIGCONTEXT_SS       2             /* UC_STRICT_RESTORE_SS: hal/sigreturn_prims.h */
 #define SS_ONSTACK 1
 #define SS_DISABLE 2
 
@@ -163,6 +162,26 @@ uint64_t sigctx_rip(const uint8_t *uc)
 uint64_t sigctx_rflags(const uint8_t *uc)
 {
     return uc_copy(uc).mc.eflags;
+}
+
+uint64_t sigctx_cs(const uint8_t *uc)
+{
+    return uc_copy(uc).mc.cs;
+}
+
+uint64_t sigctx_ss(const uint8_t *uc)
+{
+    return uc_copy(uc).mc.ss;
+}
+
+uint64_t sigctx_uc_flags(const uint8_t *uc)
+{
+    return uc_copy(uc).flags;
+}
+
+uint64_t sigctx_frame_rflags(const struct trap_frame *f)
+{
+    return f->rflags;
 }
 
 void sigctx_regs(struct trap_frame *f, const uint8_t *uc)

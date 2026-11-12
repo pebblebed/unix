@@ -904,6 +904,28 @@ establishes is taken as an axiom by everything that runs after it.
     header's static assertions are that the numbers exec_load.lean
     holds (the sizes, PAGE_SIZE, USER_TOP, the stack's base, the
     errors) are the C's.
+  proc/sigmask_prims.h and proc/sigtake_prims.h, the signal words.
+    Trusted, of what the emitted sigmask.c calls: sigmask_put writes
+    t->sigmask as given and sigmask_get reads it; sigset_or and
+    sigset_minus are `|` and `& ~` (the proof asks nothing of their
+    results); sigmask_save, sigmask_saved_p, sigmask_saved and
+    sigmask_unsave are the mask kept across a wait and its flag. Of
+    what the emitted sigtake.c calls, each under proc_lock:
+    sig_thread_has, sig_group_has and sig_blocked read bit sig - 1 of
+    the thread's pending word, the group's and the thread's mask, as
+    0 or 1; sig_thread_clear and sig_group_clear clear that bit and
+    no other; sig_handler reads the action's handler word,
+    sig_resethand its SA_RESETHAND flag as 0 or 1, and
+    sig_handler_reset stores SIG_DFL in the handler word;
+    sig_take_sender and sig_take_action copy the signal, its sender
+    and its action to the caller's record and write nothing else;
+    sig_action_old and sig_action_put copy an action out of and into
+    the table. A pending word is written only under proc_lock and
+    read whole, so its sixty-four bits are the model's sixty-four
+    cells; a mask is written by its thread alone. The headers'
+    static assertions are that the numbers the Lean holds (NSIG, the
+    six signals named, SIG_DFL, SIG_IGN, the two bits, SIG_BLOCK and
+    the rest) are the C's.
     The idle thread is the record in the CCB, written by sched_init on
     the CPU running it before it takes interrupts.
   hal/smp.c, smp_online. Returns the number of CPUs that have reached
@@ -1335,18 +1357,33 @@ establishes is taken as an axiom by everything that runs after it.
     an image the dispatcher's checked site copied in, is not trusted
     text either: hal/sigreturn.c is emitted from hal/sigreturn.lean
     and held to it by hal/Makefile's check. Proved there, for any
-    rip and eflags in the image (restore_user, write_checked): a rip
-    at or above USER_TOP is refused before any word of f is written;
-    the frame's rip is below USER_TOP, its selectors are ring 3's
-    whatever the image says, and its RFLAGS have IF and the reserved
-    bit 1 set, IOPL 0, NT, RF, VM, VIF, VIP and everything from bit
-    22 up clear, and of the image's only the ten flags ring 3 may set
-    itself (the arithmetic flags, TF, DF, AC, ID); the refusals and
-    the mask are the trusted text's ("The check is the old one";
-    proc/sigmask_sim.py compares the arithmetic with 0x240dd5).
-    What is trusted of it is five small functions of hal/signal.c
-    (hal/sigreturn_prims.h): the two reads of the image
-    (sigctx_rip, sigctx_rflags), the copy of the sixteen general
+    rip, eflags, selectors and uc_flags in the image and any rflags
+    in the calling frame (restore_user, write_checked): an image is
+    refused, before any word of f is written, when its rip is at or
+    above USER_TOP, when its cs, the privilege bits aside, is not
+    USER_CS, or when uc_flags has UC_STRICT_RESTORE_SS and its ss,
+    the privilege bits aside, is not USER_SS; otherwise the frame's
+    rip is the image's and below USER_TOP, its selectors are
+    USER_CS and USER_SS, and its RFLAGS have IF and the reserved
+    bit 1 set, IOPL 0, NT, VM, VIF, VIP and everything from bit 22
+    up clear, of the image's the ten flags of Linux's FIX_EFLAGS
+    (the arithmetic flags, TF, DF, RF, AC) and ID as the calling
+    frame has it. The refusals and the flags are the reference
+    kernel's, on whose return a selector that is no user segment and
+    an address that is not canonical fault: user/t_sigret.c hands
+    twenty-one hostile contexts and frames to both kernels and they
+    agree on each (the trusted text this replaced forced the
+    selectors, took ID from the image and dropped RF); NT, which
+    Linux leaves as the handler had it, is cleared here.
+    proc/sigmask_sim.py compares the arithmetic with the bitwise
+    operators. rsp is the image's, any value: the processor checks
+    a stack pointer when ring 3 uses it, not at the return
+    (t_sigret's rsp_noncanon).
+    What is trusted of it is nine small functions of hal/signal.c
+    (hal/sigreturn_prims.h): the five reads of the image
+    (sigctx_rip, sigctx_rflags, sigctx_cs, sigctx_ss,
+    sigctx_uc_flags) and the one of the calling frame
+    (sigctx_frame_rflags), the copy of the sixteen general
     registers and of no other word (sigctx_regs), the write of
     rip, rflags, cs and ss as given with vector 0 (sigctx_enter),
     and the hand-back of uc_sigmask (sigctx_mask), which

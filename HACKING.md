@@ -221,7 +221,10 @@ What builds what
                                 emits+checks exec_load.c
                                 (exec_elf_load) and exec_stack.c
                                 (exec_stack_build); proves
-                                sigmask.lean, emits+checks sigmask.c
+                                sigmask.lean, emits+checks sigmask.c;
+                                proves sigtake.lean with
+                                sigtake_step.lean, emits+checks
+                                sigtake.c
       proc/proc.c, exec.c, sys.c, signal.c
                                 trusted: groups, clone, wait, exec,
                                 the user half beyond the image, signals
@@ -1395,10 +1398,22 @@ Lean
   symbol with its own text (`.sym "2 * F" 524288`;
   arch/x86_64/hal/sigreturn.lean's `keep`). Small constants never
   show it. And keep a local that is a long sum of remainders opaque
-  in the invariant (sigreturn.lean's `k0` to `k10`, each one
+  in the invariant (sigreturn.lean's `k0` to `k11`, each one
   definition unfolded at the one pc that needs it): `omega` splits
   on every truncated subtraction it sees, and ten of them in one
   clause cost gigabytes.
+
+- Open a program's expressions after its branch is split, not in the
+  simp that rewrites the step: with `Expr.eval` in that first simp
+  set, a `decide (a < b) = true` keeps an instance over the unopened
+  comparison and `decide_eq_true_eq` no longer matches it, and with
+  `Expr.eval` in a second simp before the split the `if` is the one
+  of the next item (proc/sigtake_step.lean, `sstep` then `split`
+  then `evals`).
+- The printer parenthesises a disjunction under a conjunction and
+  not the reverse, and the compiler's -Wlogical-op-parentheses is an
+  error: write a condition as a conjunction of disjunctions
+  (proc/sigtake.lean's test for an ignored signal).
 
 - A `simp` that rewrites the condition of an `if` leaves the `Decidable`
   instance stated over the old condition, so the term prints right and

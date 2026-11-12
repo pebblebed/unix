@@ -332,11 +332,50 @@ proc/sigmask_prims.h. Relies on: nothing; the proof asks nothing of
 what is read.
 
 What rt_sigreturn restores is ring 3's. The context a handler
-returns through is the user's to write; the frame the thread then
-leaves by has an instruction pointer below USER_TOP, ring 3's
-selectors and flags ring 3 could have set itself, for any context
-(arch/x86_64/hal/sigreturn.lean, restore_user; arch/x86_64/
-INVARIANTS.md, "hal/signal.c"), and a mask as above.
+returns through is the user's to write; it is refused (SIGSEGV), or
+the frame the thread then leaves by has an instruction pointer below
+USER_TOP, ring 3's selectors and flags ring 3 could have set itself,
+for any context (arch/x86_64/hal/sigreturn.lean, restore_user;
+arch/x86_64/INVARIANTS.md, "hal/signal.c"), and a mask as above. On
+executions: user/t_sigret.c hands twenty-one hostile contexts and
+frames to the reference kernel and to this one, and they agree on
+each.
+
+A pending signal is taken once, the lowest the thread does not
+block. Which signal a thread takes at its return to ring 3, the
+clearing of its bit and what the group's action makes of it are
+sig_take's, and rt_sigaction's change is sig_action_swap's
+(proc/sigtake.c, emitted from proc/sigtake.lean and proved in
+proc/sigtake_step.lean, with a pending set and a mask as a cell per
+signal). In every reachable state of any number of threads of a
+group taking, sending, cancelling and changing actions and their own
+masks: the signal taken is pending in the set its bit is cleared in
+and is not in the taker's mask, so a blocked signal stays pending
+(take_own, take_group); it is the lowest such, a thread's own before
+the group's; sig_take answers none only when none is deliverable
+(take_none); every write of a pending bit or a handler is by
+proc_lock's one holder (writes_locked, lock_exclusive), so the bit
+taken was set and was cleared by no other in between; a signal is
+dropped only for SIG_IGN, or SIG_DFL when its default is to be
+ignored, and never SIGKILL or SIGSTOP (outcome_drop); a handler is
+entered only for a handler's address and never for SIGKILL or
+SIGSTOP (outcome_handler); rt_sigaction stores an action only for a
+signal that is neither, and both have SIG_DFL always (action_put,
+unblockable). On executions (proc/sigtake_sim.py): each send that
+finds its bit clear is matched by one take or one cancel. Read, not
+proved: that a word read and written whole under proc_lock is
+sixty-four cells (proc/sigtake_prims.h's one-bit reads and writes);
+that take_one and sys_rt_sigaction hold proc_lock around the calls
+and that proc/proc.c's sends and cancels and exec's reset of the
+actions hold it too and store no handler for SIGKILL or SIGSTOP; the
+carrying of the sender and the action to the caller; what take_one
+then does with the outcome (the stop, the death, the frame). Under
+the sequentially consistent semantics, one thread per CPU; the
+x86-TSO form is owed (a mask is its thread's own word, written
+outside the lock, which model/DRF.lean's discipline does not cover).
+Relies on: concurrency/'s adaptive lock, by its specification;
+"SIGKILL and SIGSTOP are never blocked" above, for the masks the
+test program writes.
 
 A call interrupted by a signal is restarted or fails, never both.
 A primitive that returns ERESTARTSYS or ERESTARTNOHAND has done

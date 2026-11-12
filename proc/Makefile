@@ -16,10 +16,12 @@
 # loader's walk of an image (exec_load.lean -> exec_load.c) and the
 # initial stack's layout (exec_stack.lean -> exec_stack.c) are proved,
 # emitted and checked likewise, and so are the writes of a thread's
-# signal mask (sigmask.lean -> sigmask.c). proc.c, exec.c, sys.c and
+# signal mask (sigmask.lean -> sigmask.c) and the taking of a pending
+# signal (sigtake.lean with sigtake_step.lean -> sigtake.c). proc.c, exec.c, sys.c and
 # signal.c are trusted C built by the root Makefile's pattern rule. The simulators
 # beside the models (proc_table_sim.py, proc_tree_sim.py,
-# exec_load_sim.py, exec_stack_sim.py, sigmask_sim.py) are run by hand.
+# exec_load_sim.py, exec_stack_sim.py, sigmask_sim.py, sigtake_sim.py)
+# are run by hand.
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
@@ -27,8 +29,9 @@ GEN := $(ROOT)/.lake/build/bin/proc_table_gen
 XGEN := $(ROOT)/.lake/build/bin/exec_load_gen
 SGEN := $(ROOT)/.lake/build/bin/exec_stack_gen
 MGEN := $(ROOT)/.lake/build/bin/sigmask_gen
+TGEN := $(ROOT)/.lake/build/bin/sigtake_gen
 
-all: proc_table.o exec_load.o exec_stack.o sigmask.o
+all: proc_table.o exec_load.o exec_stack.o sigmask.o sigtake.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
         proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
@@ -60,6 +63,18 @@ sigmask.c: $(MGEN)
 sigmask.o: sigmask.c sigmask_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(TGEN): sigtake.lean sigtake_step.lean sigtake_gen.lean $(ROOT)/model/Lang.lean \
+         $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Tactics.lean \
+         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
+         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build sigtake_gen
+
+sigtake.c: $(TGEN)
+	$(TGEN) > $@.tmp && mv $@.tmp $@
+
+sigtake.o: sigtake.c sigtake_prims.h proc.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 exec_stack.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@
 
@@ -78,7 +93,7 @@ proc_table.c: $(GEN)
 proc_table.o: proc_table.c proc_table.h proc_table_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(XGEN) $(SGEN) $(MGEN)
+check: $(GEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN)
 	$(GEN) | diff -u proc_table.c -
 	@echo "proc_table.c matches proc_table.lean"
 	$(XGEN) | diff -u exec_load.c -
@@ -87,8 +102,10 @@ check: $(GEN) $(XGEN) $(SGEN) $(MGEN)
 	@echo "exec_stack.c matches exec_stack.lean"
 	$(MGEN) | diff -u sigmask.c -
 	@echo "sigmask.c matches sigmask.lean"
+	$(TGEN) | diff -u sigtake.c -
+	@echo "sigtake.c matches sigtake.lean"
 
 clean:
-	rm -f proc_table.o proc_table.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp
+	rm -f proc_table.o proc_table.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp sigtake.o sigtake.c.tmp
 
 .PHONY: all check clean

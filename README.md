@@ -218,9 +218,10 @@ Map of the source tree:
                          fault-in is one raw copy and whole, over
                          vm/cow_thm.lean's writable_kept
           sigreturn.lean what rt_sigreturn makes of a context the
-                         user wrote: rip in the user half, ring 3's
-                         selectors, flags with IF set, IOPL 0 and
-                         only the ten ring 3 may set, for any frame
+                         user wrote: refused, or rip in the user
+                         half, ring 3's selectors, flags with IF set,
+                         IOPL 0 and of the context's only Linux's
+                         FIX_EFLAGS, for any frame
           sigreturn.c    generated (sigreturn_gen.lean);
                          sigreturn_prims.h (the reads of the copy,
                          the writes of the frame: trusted)
@@ -712,6 +713,18 @@ Map of the source tree:
                          remainders with the bitwise operators
       sigmask.c          generated; sigmask_prims.h (the mask's word,
                          the kept mask: trusted)
+      sigtake.lean       the taking of a pending signal and
+                         rt_sigaction's change, as a program over
+                         proc_lock's specification; sigtake_sim.py
+                         runs it
+      sigtake_step.lean  its invariant: the signal taken is pending
+                         and not blocked, the lowest, the thread's
+                         own first; none is passed over; every write
+                         by the lock's one holder; no handler and no
+                         action for SIGKILL or SIGSTOP
+      sigtake.c          generated (sigtake_gen.lean);
+                         sigtake_prims.h (a set's one bit, the
+                         sender, the action: trusted)
       signal.c           signal delivery: the pending set, the
                          dispositions' effect, handlers on the HAL's
                          frame, rt_sigreturn, sigaltstack
@@ -756,12 +769,14 @@ Map of the source tree:
                          the initramfs (initramfs.manifest, the
                          archive both kernels boot); t_abi.c,
                          t_musl.c, t_thread.c, t_file.c, t_tty.c,
-                         t_job.c, t_poll.c, t_fault.c, t_cow.c and
-                         t_exec.c (the last nine hosted C against
-                         musl; t_fault hands each kind of user copy a
-                         bad pointer, t_cow forks and writes on both
-                         sides, t_exec execs the hostile images
-                         tools/mkhostile.py makes of hello.elf) are
+                         t_job.c, t_poll.c, t_fault.c, t_cow.c,
+                         t_exec.c and t_sigret.c (the last ten hosted
+                         C against musl; t_fault hands each kind of
+                         user copy a bad pointer, t_cow forks and
+                         writes on both sides, t_exec execs the
+                         hostile images tools/mkhostile.py makes of
+                         hello.elf, t_sigret hands rt_sigreturn
+                         hostile contexts) are
                          the differential harness's
                          programs (test/diff); t_tty and t_job read
                          what the harness feeds the serial port

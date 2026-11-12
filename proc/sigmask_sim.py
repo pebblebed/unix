@@ -7,8 +7,9 @@
 # trusted code had:
 #
 #   sigmask_clean(set)        set & ~(SIGBIT(SIGKILL) | SIGBIT(SIGSTOP))
-#   signal_frame_restore's    (raw & 0x240dd5) | RFLAGS_USER
-#   flags
+#   signal_frame_restore's    (raw & FIX_EFLAGS) | (cur & ID) | RFLAGS_USER
+#   flags                     (FIX_EFLAGS 0x50dd5, Linux's)
+#   and its selector's index  sel & ~3
 #
 # on the corners (each bit alone, each bit missing, 0, all ones) and
 # on random words. Keep it in step with the Lean when a clause
@@ -18,7 +19,8 @@ import random, sys
 
 M64 = (1 << 64) - 1
 KILL, STOP = 1 << 8, 1 << 18
-FLAGS = (0x1, 0x4, 0x10, 0x40, 0x80, 0x100, 0x400, 0x800, 0x40000, 0x200000)
+FLAGS = (0x1, 0x4, 0x10, 0x40, 0x80, 0x100, 0x400, 0x800, 0x10000, 0x40000)
+ID = 0x200000
 RFLAGS_USER = 0x202
 
 def clean(s):
@@ -29,14 +31,18 @@ def clean(s):
     assert 0 <= sb <= m
     return m - sb
 
-def flags(raw):
+def flags(raw, cur):
     fl = RFLAGS_USER
     for f in FLAGS:
         d = raw % (2 * f) - raw % f
         assert d >= 0
         fl += d
         assert fl <= M64
+    fl += cur % (2 * ID) - cur % ID
     return fl
+
+def index(sel):
+    return sel - sel % 4
 
 def words(runs, rng):
     yield 0
@@ -56,11 +62,15 @@ def main():
     for w in words(runs, rng):
         if clean(w) != w & ~(KILL | STOP) & M64:
             print('FAIL clean(%#x) = %#x' % (w, clean(w))); sys.exit(1)
-        if flags(w) != (w & 0x240dd5) | RFLAGS_USER:
-            print('FAIL flags(%#x) = %#x' % (w, flags(w))); sys.exit(1)
+        cur = rng.getrandbits(64) if n % 3 else M64 ^ w
+        if flags(w, cur) != (w & 0x50dd5) | (cur & ID) | RFLAGS_USER:
+            print('FAIL flags(%#x, %#x) = %#x' % (w, cur, flags(w, cur))); sys.exit(1)
+        if index(w & 0xffff) != (w & 0xffff) & ~3:
+            print('FAIL index(%#x)' % (w & 0xffff)); sys.exit(1)
         n += 1
-    assert sum(FLAGS) == 0x240dd5
-    print('%d words: sigmask_clean is & ~UNBLOCKABLE, the restored flags are (raw & 0x240dd5) | 0x202' % n)
+    assert sum(FLAGS) == 0x50dd5
+    print('%d words: sigmask_clean is & ~UNBLOCKABLE, the restored flags are '
+          '(raw & 0x50dd5) | (cur & ID) | 0x202, a selector\'s index is & ~3' % n)
     print('ok')
 
 main()

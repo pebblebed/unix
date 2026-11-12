@@ -29,6 +29,7 @@
 #include <stdint.h>
 #include "proc/proc.h"
 #include "proc/sigmask_prims.h"
+#include "proc/sigtake_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "syscall/ucopy_prims.h"
@@ -71,18 +72,18 @@ uint64_t sys_rt_sigaction(uint64_t sig, bool has_act, bool has_oact, uint64_t se
     struct proc *p = me()->proc;
     if (p == NULL)
         return ERR(EPERM);
-    if (setsize != SIGSET_LEN || sig == 0 || sig > NSIG)
+    if (setsize != SIGSET_LEN)
         return ERR(EINVAL);
-    if (has_act && (sig == SIGKILL || sig == SIGSTOP))
-        return ERR(EINVAL);
-    struct sigact act;
+    struct sigact act = { 0 }, old = { 0 };
     if (has_act)
         memcpy(&act, scratch(), sizeof act);
     adaptive_acquire(&proc_lock);
-    struct sigact old = p->sig[sig - 1];
-    if (has_act)
-        p->sig[sig - 1] = act;
+    /* Emitted (proc/sigtake.c): refused for a number that is no
+     * signal, and for a new action for SIGKILL or SIGSTOP. */
+    uint64_t r = sig_action_swap(p, sig, has_act, &act, &old);
     adaptive_release(&proc_lock);
+    if (r != 0)
+        return r;
     if (has_oact)
         memcpy(scratch(), &old, sizeof old);
     return 0;

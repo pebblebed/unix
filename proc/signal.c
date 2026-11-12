@@ -1,8 +1,10 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* Signal delivery (proc/INVARIANTS.md; syscall/ABI.md). Trusted C over
  * the HAL's frame (arch/x86_64/hal/signal.h), but for the writes of
- * a thread's mask, which are emitted (proc/sigmask.c, from
- * proc/sigmask.lean: SIGKILL and SIGSTOP are never in one).
+ * a thread's mask (proc/sigmask.c, from proc/sigmask.lean: SIGKILL
+ * and SIGSTOP are never in one) and the choice and taking of a
+ * pending signal (proc/sigtake.c, from proc/sigtake.lean), which are
+ * emitted.
  *
  * A signal sent to a group is a bit in the group's pending set
  * (kill; a child's exit when the parent handles SIGCHLD). Nothing
@@ -51,6 +53,7 @@
 #include <stdint.h>
 #include "proc/proc.h"
 #include "proc/sigmask_prims.h"
+#include "proc/sigtake_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "threads/thread.h"
@@ -173,34 +176,20 @@ static void syscall_no_handler(struct thread *t, struct trap_frame *f)
     t->sys_nr = 0;
 }
 
-/* Take one deliverable signal of the group for thread t. */
+/* Take one deliverable signal of the group for thread t. Which one,
+ * the clearing of its bit and what the group's action makes of it
+ * are sig_take's (proc/sigtake.c, emitted from proc/sigtake.lean):
+ * the lowest the thread does not block, its own before the group's. */
 static void take_one(struct thread *t, struct proc *p, struct trap_frame *f)
 {
+    struct sig_taken tk;
     adaptive_acquire(&proc_lock);
-    uint64_t own = t->sigpending & ~t->sigmask;
-    uint64_t set = own != 0 ? own : p->sigpending & ~t->sigmask;
-    if (set == 0) {
-        adaptive_release(&proc_lock);
-        return;
-    }
-    uint64_t sig = (uint64_t)__builtin_ctzll(set) + 1;
-    struct sigsender from;
-    if (own != 0) {
-        t->sigpending &= ~SIGBIT(sig);
-        from = (struct sigsender){ SI_TKILL, t->sigfrom[sig - 1] };
-    } else {
-        p->sigpending &= ~SIGBIT(sig);
-        from = p->sigfrom[sig - 1];
-    }
-    struct sigact a = p->sig[sig - 1];
-    if (proc_signal_ignored(p, sig)) {
-        adaptive_release(&proc_lock);
-        return;
-    }
-    if (a.handler != SIG_DFL && (a.flags & SA_RESETHAND))
-        p->sig[sig - 1].handler = SIG_DFL;
+    uint64_t act = sig_take(t, p, &tk);
     adaptive_release(&proc_lock);
-    if (a.handler == SIG_DFL) {
+    if (act == SIG_TAKE_NONE || act == SIG_TAKE_DROP)
+        return;
+    uint64_t sig = tk.sig;
+    if (act == SIG_TAKE_DEFAULT) {
         if (default_stops(sig) && sig != SIGSTOP && proc_pgrp_orphaned(p))
             return;                                  /* an orphaned group is not stopped by the
                                                         terminal's stop signals (POSIX; Linux) */
@@ -210,8 +199,8 @@ static void take_one(struct thread *t, struct proc *p, struct trap_frame *f)
             make_fatal(p, sig);
         return;
     }
-    syscall_interrupted(t, f, (a.flags & SA_RESTART) != 0);
-    if (!enter_handler(t, f, sig, &a, from.code, from.pid, 0, 0, 0))
+    syscall_interrupted(t, f, (tk.a.flags & SA_RESTART) != 0);
+    if (!enter_handler(t, f, sig, &tk.a, tk.from.code, tk.from.pid, 0, 0, 0))
         make_fatal(p, SIGSEGV);
 }
 

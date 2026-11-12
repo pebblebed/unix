@@ -45,9 +45,12 @@ uint64_t signal_frame_sp(const struct trap_frame *f);
  * image uc (SIGFRAME_UC_LEN bytes, in kernel memory); 0 for none. */
 uint64_t signal_frame_fpstate(const uint8_t *uc);
 
-/* Rewrite f from the ucontext image uc: every register, with the
- * selectors forced to ring 3's, RFLAGS cut to the bits ring 3 may
- * set, and the frame marked to leave by the interrupt return so rcx
- * and r11 are restored too. *mask receives uc_sigmask. False, with
- * f unchanged, when the context's rip is outside the user half. */
+/* Rewrite f from the ucontext image uc: every register, ring 3's
+ * selectors, of the image's RFLAGS the bits Linux's FIX_EFLAGS names
+ * (ID stays f's, IF set, IOPL 0), and the frame marked to leave by
+ * the interrupt return so rcx and r11 are restored too. *mask
+ * receives uc_sigmask. False, with f unchanged, when the context's
+ * rip is outside the user half, its cs is not the user selector, or
+ * (with UC_STRICT_RESTORE_SS in uc_flags) its ss is not. Emitted
+ * (hal/sigreturn.c, from hal/sigreturn.lean). */
 bool signal_frame_restore(struct trap_frame *f, const uint8_t *uc, uint64_t *mask);
