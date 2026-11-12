@@ -2111,7 +2111,7 @@ concurrency/turnstile2_w3d.lean (`don_free`, `don_empty`,
 `ListsOK.donate`, `Inv.frameL`, `CpuOK.sameD`). Owed to T.5: the step
 into pc 87 (`step_86`) must establish `swapFree`, from `carries` and
 `ownInj`.
-T.4 (taken, 2026-11-12), the block's link: 29 or 31, and 32. The witness changes: the
+T.4 (done, 2026-11-12, 0ab07ac; step_29 under one hypothesis, a clause owed), the block's link: 29 or 31, and 32. The witness changes: the
 level's list gains the blocker at its end. Needs: model/Chain.lean's
 `append_last`; `tl0` and `tlLast` (proved at 28); the lemma that the
 new list is duplicate-free and disjoint from the others (the blocker
