@@ -589,6 +589,17 @@ has it and then has the walk (concurrency/lend_walk*: hand over hand
 in ascending chain index, at most two chain locks held, the requeue
 called under one), written against turnstile2's program and
 lend.lean's counters.
+The draft is in (2026-11-12, B1's session, a checkpoint):
+concurrency/turnstile2.lean is the program and its listing, 124
+instructions, and turnstile2_sim.py checks the queue's structure on
+random schedules; no invariant and no theorem yet. The simulator
+found one thing the draft had wrong: the woken thread swaps
+turnstiles only if it is the one whose turnstile the lock is using,
+which with levels is no longer always the thread woken. Also in the
+program and for the proof to discharge: the scans load a level's
+head with no bound test, so `q < NPRIO` at each load is the
+invariant's; `on`, the lock a thread is enrolled on, is a ghost
+word.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,

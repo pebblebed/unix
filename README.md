@@ -269,6 +269,10 @@ Map of the source tree:
                          thread a wake pops is asleep in its block, on
                          no FIFO, in no other waker's hand
       turnstile.c        generated; turnstile.h, turnstile_prims.h
+      turnstile2.lean    the turnstile with its queue by priority
+                         level: the program only, a checkpoint;
+                         turnstile2_sim.py checks its structure on
+                         executions. Nothing proved or emitted yet
       lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a
