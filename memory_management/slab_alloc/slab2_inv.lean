@@ -91,6 +91,9 @@ def CpuOK (c : Cpu) : Prop :=
   ((88 ≤ c.pc ∧ c.pc ≤ 104) → c.l "p" ≠ 0) ∧
   (c.pc = 34 → c.l "f" = 0) ∧
   (c.pc = 13 → c.l "c" = 0) ∧
+  (c.pc = 102 → c.l "hd" ≠ 0 → c.l "ow" = 2) ∧
+  (c.pc = 91 → c.l "base" = c.l "f") ∧
+  (c.pc = 102 → c.l "ow" = 2 → c.l "f" ≠ 0) ∧
   ((c.pc = 11 ∨ c.pc = 25 ∨ c.pc = 38 ∨ c.pc = 99) → False)
 
 /-! ## The program by pc
@@ -289,20 +292,27 @@ def touch (c : Cpu) : Instr → Option Nat
 
 def touched (c : Cpu) : Option Nat := (progA[c.pc]?).bind (touch c)
 
+/-- What a body's pcs say of whose pointer slab_free was given: a
+bad path is taken only for one that is not the caller's own, and the
+push is begun only for one that is. -/
+def bodyOK (c : Cpu) : Prop :=
+  ((c.pc = 114 ∨ c.pc = 121) → c.l "hd" = 0) ∧ (c.pc = 124 → c.l "hd" ≠ 0)
+
 /-- After exactly `m` steps of the body, none of which touches an
-object of `F`, `post`. -/
+object of `F` and each at a pc `bodyOK` allows, `post`. -/
 def Wp (F : Nat → Prop) : Nat → Store → Cpu → (Store → Cpu → Prop) → Prop
   | 0, g, c, post => post g c
   | m + 1, g, c, post =>
     match exec1 g c with
-    | some r => (∀ i, touched c = some i → ¬ F i) ∧ Wp F m r.1 r.2 post
+    | some r => ((∀ i, touched c = some i → ¬ F i) ∧ bodyOK c) ∧ Wp F m r.1 r.2 post
     | none => False
 
 variable {F : Nat → Prop}
 
 theorem Wp.succ {m : Nat} {g : Store} {c : Cpu} {post : Store → Cpu → Prop}
     (h : Wp F (m + 1) g c post) :
-    ∃ r, exec1 g c = some r ∧ (∀ i, touched c = some i → ¬ F i) ∧ Wp F m r.1 r.2 post := by
+    ∃ r, exec1 g c = some r ∧ ((∀ i, touched c = some i → ¬ F i) ∧ bodyOK c) ∧
+      Wp F m r.1 r.2 post := by
   unfold Wp at h
   cases he : exec1 g c with
   | none => simp [he] at h
@@ -338,7 +348,7 @@ theorem Wp.seq {post Q : Store → Cpu → Prop} {B1 B2 B' : Nat} {g : Store} {c
 
 /-- Run the next steps of a body by computation. -/
 macro "run_simp" "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp [Wp, exec1, touched, touch, critBody, seqOK, regName, execInstr, Expr.eval,
+  `(tactic| simp [Wp, exec1, touched, touch, bodyOK, critBody, seqOK, regName, execInstr, Expr.eval,
       Cond.eval, Ref.eval, Ref.scalar, Ref.at, upd_apply, Store.set_def, $ls,*])
 
 theorem exec1_body {g : Store} {c : Cpu} {r : Store × Cpu} (h : exec1 g c = some r) :
@@ -448,7 +458,7 @@ theorem Wp.congr {post : Store → Cpu → Prop}
   | 0, _, _, _, ha, h => hpost _ _ _ ha h
   | m + 1, g, g2, c, ha, h => by
     obtain ⟨r, he, hs, hw⟩ := h.succ
-    obtain ⟨r2, he2, hc, ha2⟩ := exec1_congr ha he hs
+    obtain ⟨r2, he2, hc, ha2⟩ := exec1_congr ha he hs.1
     unfold Wp; simp only [he2]; rw [hc]; exact ⟨hs, Wp.congr hpost ha2 hw⟩
 
 /-! ## The invariant's clause for a CPU in a body -/
@@ -816,7 +826,7 @@ theorem free_scan {F : Nat → Prop} {g : Store} {c : Cpu} {f p cl : Nat} {Lf : 
     (hp : c.pc = 105) (hf : c.l "f" = f) (hpp : c.l "p" = p) (hcl : g "faux" f = cl)
     (hc8 : cl < 8) (hch : Chain (Nxt g) (g "mhead" f) Lf) (hF : ∀ o, o ∈ Lf → ¬ F o)
     (hlen : Lf.length ≤ 256) :
-    (c.l "off" % SZ cl ≠ 0 → ∃ m, m ≤ 36 ∧ Wp F m g c (ScanBad g c)) ∧
+    (c.l "hd" = 0 → c.l "off" % SZ cl ≠ 0 → ∃ m, m ≤ 36 ∧ Wp F m g c (ScanBad g c)) ∧
     (c.l "off" % SZ cl = 0 → ∃ m, m ≤ 36 + 3 * 256 ∧ Wp F m g c (ScanEnd g c cl p Lf)) := by
   have key : ∃ m, m ≤ 3 + (4 * cl + 1) ∧ Wp F m g c (fun g' c' => g' = g ∧ c'.pc = 112 ∧
       c'.id = c.id ∧ c'.l "sz" = SZ cl ∧ c'.l "c" = cl ∧
@@ -830,13 +840,14 @@ theorem free_scan {F : Nat → Prop} {g : Store} {c : Cpu} {f p cl : Nat} {Lf : 
       by rw [q "c" (by decide) (by decide)]; simp [upd_apply],
       fun x h1 h2 h3 => by rw [q x h1 h2]; simp [upd_apply, h1, h2, h3]⟩) hw⟩
   constructor
-  · intro hr
+  · intro hhd hr
     refine Wp.seq (B1 := 3 + (4 * cl + 1)) (B2 := 4) (by omega) key ?_
     rintro g' c' ⟨rfl, hp', hid', hs', hc', hfr'⟩
     refine ⟨4, Nat.le_refl _, ?_⟩
     have ho : c'.l "off" = c.l "off" := hfr' "off" (by decide) (by decide) (by decide)
+    have hhd' : c'.l "hd" = 0 := by rw [hfr' "hd" (by decide) (by decide) (by decide)]; exact hhd
     have hne : ¬ c'.l "off" % SZ cl = 0 := by rw [ho]; exact hr
-    run_simp [hp', hs', hne]
+    run_simp [hp', hs', hne, hhd']
     exact ⟨rfl, rfl, hid', by simpa [upd_apply] using hfr' "l" (by decide) (by decide) (by decide)⟩
   · intro hr
     refine Wp.seq (B1 := 3 + (4 * cl + 1)) (B2 := 3 + (3 * 256 + 1)) (by omega) key ?_
@@ -870,7 +881,7 @@ theorem free_run_wild {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P 
     (k : Fin n) (hp : c.pc = 105) (hL : Lists g (upd V k View.idle) L P)
     (hsf : SF g (upd V k View.idle) (c.l "f")) (hfp : c.l "f" = frameOf (c.l "p"))
     (hoff : c.l "off" = c.l "p" - c.l "f") (hp0 : c.l "p" ≠ 0) (hl : c.l "l" = 1)
-    (hdisc : ∀ j, j ≠ k → (V j).hold ≠ c.l "p") :
+    (hhd : c.l "hd" = 0) (hdisc : ∀ j, j ≠ k → (V j).hold ≠ c.l "p") :
     ∃ m, m ≤ BODY_MAX ∧ Wp (Others V k) m g c (Post V k) := by
   have hfr := hL.fr _ hsf
   have hc8 := hsf.2.2.1
@@ -897,9 +908,11 @@ theorem free_run_wild {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P 
         · subst ej; simp [View.idle] at hj; exact hp0 hj.symm
         · simp [upd_apply, ej] at hj; exact hdisc j ej hj
     · refine ⟨3, Nat.le_refl _, ?_⟩
-      run_simp [hp', hx0]
+      have hhd' : c'.l "hd" = 0 := by
+        rw [hfr' "hd" (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hhd
+      run_simp [hp', hx0, hhd']
       exact free_post k rfl (by simpa using hl') ⟨L, P, hL⟩
-  · refine Wp.seq (B2 := 0) (by unfold BODY_MAX; omega) (hbad hr) ?_
+  · refine Wp.seq (B2 := 0) (by unfold BODY_MAX; omega) (hbad hhd hr) ?_
     rintro g' c' ⟨rfl, hp', hid', hl'⟩
     exact ⟨0, Nat.le_refl _, free_post k hp' (by rw [hl', hl]) ⟨L, P, hL⟩⟩
 
@@ -911,7 +924,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
     (hL : Lists g (upd V k ⟨c.l "p", hc0, 0, none, 0⟩) L P)
     (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0)
     (hfp : c.l "f" = frameOf (c.l "p")) (hoff : c.l "off" = c.l "p" - c.l "f")
-    (hp0 : c.l "p" ≠ 0) (hl : c.l "l" = 1) :
+    (hp0 : c.l "p" ≠ 0) (hl : c.l "l" = 1) (hhd : c.l "hd" ≠ 0) :
     ∃ m, m ≤ BODY_MAX ∧ Wp (Others V k) m g c (Post V k) := by
   have hq' : ∀ j, j ≠ k → (upd V k ⟨c.l "p", hc0, 0, none, 0⟩ j).grow = 0 ∧
       (upd V k ⟨c.l "p", hc0, 0, none, 0⟩ j).top = none ∧
@@ -946,6 +959,8 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
   have hp2 : c'.l "p" = c.l "p" := hfr' "p" (by decide) (by decide) (by decide) (by decide) (by decide)
   have hl' : c'.l "l" = 1 := by
     rw [hfr' "l" (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hl
+  have hhd' : c'.l "hd" ≠ 0 := by
+    rw [hfr' "hd" (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hhd
   have hvv : upd V k View.idle = upd (upd V k ⟨c.l "p", hc0, 0, none, 0⟩) k View.idle := by
     rw [upd_upd]
   by_cases hm0 : g' "mhead" (frameOf (c.l "p")) = 0
@@ -954,7 +969,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
       (hL.cls hc8 hx).2.2 hm0
     by_cases hnx : g' "pl" (g' "faux" (frameOf (c.l "p"))) = 0
     · refine ⟨14, by omega, ?_⟩
-      run_simp [hp', hx0, hf', hp2, hc', hm0, hnx, hnFp]
+      run_simp [hp', hx0, hf', hp2, hc', hm0, hnx, hnFp, hhd']
       refine free_post k rfl (by simpa [upd_apply] using hl') ?_
       rw [hvv]
       exact hL.push_join k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx])
@@ -964,7 +979,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
         · exact hnx e0
         · exact hfn (by rw [hr, e]; exact List.mem_cons_self)
       refine ⟨16, by omega, ?_⟩
-      run_simp [hp', hx0, hf', hp2, hc', hm0, hnx, hnFp]
+      run_simp [hp', hx0, hf', hp2, hc', hm0, hnx, hnFp, hhd']
       refine free_post k rfl (by simpa [upd_apply] using hl') ?_
       rw [hvv]
       exact hL.push_join k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx]) (fun x => by simp [Store.set_def, hm0, hnx])
@@ -977,13 +992,13 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
       · by_cases hnx : g' "mnext" (frameOf (c.l "p")) = 0
         · -- the class's only listed frame: kept
           refine ⟨13, by omega, ?_⟩
-          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp]
+          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd']
           refine free_post k rfl (by simpa [upd_apply] using hl') ?_
           rw [hvv]
           exact hL.push_keep k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
         · -- the head of the list goes back
           refine ⟨20, by omega, ?_⟩
-          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp]
+          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd']
           refine free_post k rfl (by simpa [upd_apply] using hl') ?_
           rw [hvv]
           exact hL.push_ret k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 hn (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
@@ -993,7 +1008,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
       · by_cases hnx : g' "mnext" (frameOf (c.l "p")) = 0
         · -- the last of the list goes back
           refine ⟨19, by omega, ?_⟩
-          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp]
+          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd']
           refine free_post k rfl (by simpa [upd_apply] using hl') ?_
           rw [hvv]
           exact hL.push_ret k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 hn (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
@@ -1002,7 +1017,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
             (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
         · -- a frame between two goes back
           refine ⟨21, by omega, ?_⟩
-          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp]
+          run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hpv, hnx, hnFp, hhd']
           refine free_post k rfl (by simpa [upd_apply] using hl') ?_
           rw [hvv]
           exact hL.push_ret k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 hn (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
@@ -1011,7 +1026,7 @@ theorem free_run_own {n : Nat} {g : Store} {c : Cpu} {V : Fin n → View} {L P :
             (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx]) (fun x => by simp [Store.set_def, hm0, hn, hpv, hnx])
     · -- the frame keeps an object out
       refine ⟨9, by omega, ?_⟩
-      run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hnFp]
+      run_simp [hp', hx0, hf', hp2, hc', hm0, hn, hnFp, hhd']
       refine free_post k rfl (by simpa [upd_apply] using hl') ?_
       rw [hvv]
       exact hL.push_keep k hq' (by simp) (p := c.l "p") (by simp) hp0 hm0 (fun x => by simp [Store.set_def, hm0, hn]) (fun x => by simp [Store.set_def, hm0, hn]) (fun x => by simp [Store.set_def, hm0, hn]) (fun x => by simp [Store.set_def, hm0, hn]) (fun x => by simp [Store.set_def, hm0, hn]) (fun x => by simp [Store.set_def, hm0, hn]) (fun x => by simp [Store.set_def, hm0, hn]) (fun x => by simp [Store.set_def, hm0, hn])
