@@ -806,9 +806,82 @@ that had run and enrolled again, still running, and its arrival
 failed (found while stating the invariant, then on executions with a
 waker stalled at its take); the read is after the take, and an
 enrolment taken too early is given back.
-OWED, in this order: the lifetime invariant of this program with no
-discipline assumed; the cache's hands; the floating-point invariant
-with the first act and the reset, and the fork's theorem; x86-TSO);
+Owed, in order, as grains (written 2026-11-12 at the wind-down; the
+pcs are threads/life2.lean's `progL`, 400 instructions, the work 7 to
+167, scheduler/whole2.lean's pc p at p + 161: its arrival's
+compare-and-swap is 186, its switch 343, the entry 344; every grain
+is new modules under threads/ or arch/x86_64/hal/, edits no module
+named above, and is decided by a build with no sorry, `#print
+axioms` pinned, and threads/life2_sim.py still passing):
+(1) threads/life2_inv.lean, the key. By imitation, the smaller model.
+thread_life_inv.lean's `LL (G) (κ : Fin n → Key)` and every lemma
+after it are stated with no program in sight; define `key2 : Cpu →
+Key` for this program and `L2 s := LL (gR s.g) (fun c => key2 (s.cpu
+c))`. The roles: `rp` is thread_life.lean's pc: p - 13 for 23..37,
+25 for 38..42 (thread_free: the reset, its `dead` store at 42), 26
+for 43..58 (the cache's push; 58 is `rz = rn`), p - 32 for 59..67,
+p - 107 for the exit's 151..161, 55 for 162..164, else 0; `ex` is
+154..164, or 168..343 with the local `role` 6 and `self` not id + 1
+(one copy of schedule: an exiting thread is known by its role);
+`st` 175..339 and `pst` 340..343 with the same; `pub`, `a24`, `a25`
+thread_life_inv.lean's formulas on `Scheduler.Whole2.phi (phi p)`.
+Then `neutral` and `neutral_step` as there (an instruction that
+writes no `readW` word, no `readL` local nor `role`, and whose
+successors have the pc's classes keeps `L2`), the table by `decide
++kernel`: 332 or so of the 400 are neutral. Check: the module
+builds; `#eval` lists the pcs left.
+(2) threads/life2_tok.lean, the token: needs the larger model for
+the statement, the smaller for the cases once it is fixed.
+thread_wakers.lean's token made of the program's own words. A
+worker is in one place: unborn (`born` 0); cached (on the chain from
+`chead` through `reap_next`); in a CPU's hand; enrolled (`enr` 1);
+its own; exited (`dead` 1). The hands, by pc and local: `ct` at
+80..108 (and `u` at 93 with `ub` 0, 94); `tg` with `hv` 1 at
+109..182, at 183 with `more` 1, and 184..186; the taker's `wx` at
+115 with `wo` 1 and 116..119, tentative until 117 reads BLOCKED
+(the thread may still be running towards its block; 121 gives the
+enrolment back); the reaper's `ct` at 43..52. Clauses: unborn,
+cached or firmly held implies BLOCKED, not exited, not enrolled;
+hands are of one CPU and off the cache; enrolled implies not exited
+and BLOCKED or still its own on the way to a SCHED_BLOCK switch;
+at 184..186 `hv` is 1 and `t` (+5 at 184) is `tg`. Only the
+holder's compare-and-swap at 186 moves a BLOCKED thread; an owned
+thread is RUNNING (`ownS` through life2.lean's `rel_reach`, as
+arch/x86_64/hal/fpu_loop_tso.lean's `loop_of`, `run_uniq`,
+`run_ne_next` read loop.lean's invariant). life2_sim.py's `check`
+has each clause as executable text; add any clause there first.
+(3) threads/life2_cache.lean, the cache in this program: by
+imitation of thread_alloc_inv.lean and thread_alloc_step.lean (the
+ticket lock `tc_next`, `tc_owner` inlined at 43..56 and 69..85; the
+sections 50..55 and 76..84 exclude each other; the chain from
+`chead` has no repeat and its members are (2)'s cached). Side by
+side with (1) and (2) once (2)'s statement exists.
+(4) threads/life2_step*.lean, the step theorem of `L2` with (2) and
+(3), in pc windows: the 68 or so pcs (1) leaves, each by
+thread_life_step.lean's macros (`l_local`, `l_br`, `l_sched`) on
+`key2`; the exit's mark at 153 and the arrival at 184..186 use (2)
+where thread_life_step.lean used `Allowed`; the links written at 51
+and 80 are of records not exited, so they touch no zombie list
+(`Lists.md`). Also the three facts that send an exiting thread down
+the block arm: `xop` 1 at 163, 164, 168; `op` 1 at 169, 170; `idl`
+is id + 1 at 172. After (1) to (3). Then threads/life2_thm.lean:
+thread_life_thm.lean's five theorems, of `Reach prog (init n)` with
+no discipline assumed.
+(5) arch/x86_64/hal/fpu_life.lean: fpu_loop.lean's `FInv` of this
+program, by imitation (its pcs are fpu_loop.lean's + 113 from the
+`cli` label at 131; exec's write is 125..128), with two windows
+more: a new thread's first act (13 mark, 14 load, 15 area, 16
+ghost) and the reset (39 mark, 40 area, 41 ghost, of `ct`, which
+needs (4)'s `recycle_published`: no CPU runs it), and the fork:
+`start[t] = 1 → sblk[t] = want[t]`, and at 17 `val[self] =
+want[self]`. Can start after (1); its reset case waits for (4).
+(6) x86-TSO for the whole, as arch/x86_64/hal/fpu_loop_tso.lean
+(model/Switch.lean): the larger model, for the stable set (the
+plain loads of `start`, `sblk`, `reaping`, `reap_next`, `chead`,
+`state` of another thread at 34 and 116).
+The stand-in to say wherever these are cited: `enr` stands for the
+queues a waker pops, and the stub's wake of handoff threads
+(thread_wakers.lean's `M`) is outside it);
 F1b, the vnode count's two shares as one
 theorem (in, 2026-11-11: files/vcount.lean, a composition of the two
 proofs that re-proves neither; the backlog has what is proved) and
