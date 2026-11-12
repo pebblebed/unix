@@ -1289,8 +1289,8 @@ want[self]`. Can start after (1); its reset case waits for (4).
 (model/Switch.lean): the larger model, for the stable set (the
 plain loads of `start`, `sblk`, `reaping`, `reap_next`, `chead`,
 `state` of another thread at 34 and 116).
-(7) [taken, 2026-11-12] The save deferred to the switch, the
-simulator first: DECIDED
+(7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
+the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
 Files: a new arch/x86_64/hal/fpu_defer_sim.py from fpu_lazy_sim.py
 and fpu_loop_sim.py, and a paragraph here. Change modelled: entry
@@ -1326,7 +1326,7 @@ forced save dropped fails: the switch's (`noswitch`) and clone's
 (`nosig`) and the same save after the clear (`late`) break only the
 read, the handler's reset hiding it from ring 3.
 The kernel's reads and writes of a thread's save area (paths from
-the root, lines at 49384cb). Reads of the image, each to have its
+the root, lines at 2cd5031). Reads of the image, each to have its
 forced save: arch/x86_64/hal/signal.c:106, the signal frame's copy
 (t the current thread: proc/signal.c:209 and 237); scheduler/
 sched.c:164, clone's copy into the start block (the parent's
@@ -1343,8 +1343,9 @@ but a clear of the caller's mark: scheduler/sched.c:166, a start
 block's reset (thread_create_user, called from arch/x86_64/boot/
 start.c:481 alone). The save that goes: arch/x86_64/hal/fpu.c:21,
 fpu_user_entered, called at arch/x86_64/hal/user_entry.S:71 and
-arch/x86_64/hal/trap.c:72; its new place is before ctx_switch at
-scheduler/loop.c:84 (emitted). The mark, in the area's frame past
+arch/x86_64/hal/trap.c:31 (emitted from hal/trap.lean's
+`fpuCall`); its new place is before ctx_switch at scheduler/
+loop.c:84 (emitted). The mark, in the area's frame past
 the image: arch/x86_64/hal/fpu.c:29 (read), 35 (write), and
 arch/x86_64/hal/fpu_prims.h:90 (the clear, from fpu.c:43 and 51).
 The frame: threads/thread_alloc_unit.c:95 (made), 130 and 138 (kept
