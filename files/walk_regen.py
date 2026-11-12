@@ -6,6 +6,16 @@ the readers, from the tables below. Run from the tree's root after
 changing a table: python3 files/walk_regen.py"""
 import re, sys
 
+# The table is written by the walk's pcs as they were with the three
+# calls of the mount table's readers one instruction each (159, 177,
+# 200); `phi` gives the pc with the readers' bodies in the program.
+def phi(p):
+    return p + (6 if p > 159 else 0) + (6 if p > 177 else 0) + (11 if p > 200 else 0)
+
+# The pc at which mount_covering's body begins, after its argument is
+# loaded at phi(200).
+EXTRA = [(213, "L183 E K G l P C N En ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0 ∧ l \"v\" = l \"w\"")]
+
 # pc ranges (inclusive) -> the predicate there, over E K G l P C N En.
 RANGES = [
     (0, 1, "Fx K l"),
@@ -76,13 +86,17 @@ RANGES = [
 def table():
     out = []
     for a, b, body in RANGES:
-        pat = " | ".join(str(p) for p in range(a, b + 1))
+        pat = " | ".join(str(phi(p)) for p in range(a, b + 1))
         out.append(f"  | {pat} => {body}")
+    for p, body in EXTRA:
+        out.append(f"  | {p} => {body}")
     out.append("  | _ => False")
     return "\n".join(out)
 
 
-ENTRIES = [2, 32, 114, 224]          # the readers' first pcs: stepped by files/alone.lean
+ENTRIES = [2, 32, 114, 159, 183, 213, 247]   # the readers' first pcs: stepped by files/alone.lean
+HNE = ["1", "2.1", "2.2.1", "2.2.2.1", "2.2.2.2.1", "2.2.2.2.2.1", "2.2.2.2.2.2"]
+NPC = 272
 # pcs whose step needs more than the default; the tactic after `wopen`.
 CUSTOM = {}
 exec(open("files/walk_custom.py").read())
@@ -111,7 +125,7 @@ def kinds():
     a = t.index("def progL : List Instr :=")
     body = t[a:t.index("set_option maxRecDepth", a)]
     ins = re.findall(r"^\s+(?:\[ )?\.(\w+)", body, re.M)
-    assert len(ins) == 249, len(ins)
+    assert len(ins) == NPC, len(ins)
     return ins
 
 def own():
@@ -119,11 +133,12 @@ def own():
     out = [HEAD]
     pcs = []
     for a, b, _ in RANGES:
-        for p in range(a, b + 1):
+        for q in range(a, b + 1):
+            p = phi(q)
             if p in ENTRIES:
                 continue
             pcs.append(p)
-            tac = CUSTOM.get(p, "wbr" if ks[p] in ("br", "cas") else "wdef")
+            tac = CUSTOM.get(q, "wbr" if ks[p] in ("br", "cas") else "wdef")
             out.append(f"""theorem o{p} (hB : Boot E.W K.root) (hR : InRange E) (hS : Str E.g0 K.path K.s)
     (hA : walkP E.W K.root K.start K.s = K.A) {{g : Store}} {{c : Cpu}} {{v : Nat}} {{G : Gh}} (hpc : c.pc = {p})
     (hro : RO E g) (hJ : Jg E K G g c) (hf : Fair E g c v) {{ins : Instr}} (hi : progL[{p}]? = some ins) :
@@ -134,18 +149,18 @@ def own():
     live = set(pcs)
     def line(p):
         if p in ENTRIES:
-            return f"  · exact absurd hp hne.{['1', '2.1', '2.2.1', '2.2.2'][ENTRIES.index(p)]}   -- {p}"
+            return f"  · exact absurd hp hne.{HNE[ENTRIES.index(p)]}   -- {p}"
         if p in live:
             return f"  · exact o{p} hB hR hS hA hp hro hJ hf (by rw [hp] at hi; exact hi)   -- {p}"
         return f"  · simp only [Jg, hp, Jp] at hJ   -- {p}"
     W = 25
-    wins = [(a, min(a + W, 249)) for a in range(0, 249, W)]
+    wins = [(a, min(a + W, NPC)) for a in range(0, NPC, W)]
     for a, b in wins:
         out.append(f"""set_option maxHeartbeats 4000000 in
 theorem own_w{a} (hB : Boot E.W K.root) (hR : InRange E) (hS : Str E.g0 K.path K.s)
     (hA : walkP E.W K.root K.start K.s = K.A) {{g : Store}} {{c : Cpu}} {{v : Nat}} {{G : Gh}} (hro : RO E g)
     (hJ : Jg E K G g c) (hf : Fair E g c v) {{ins : Instr}} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 224) (hlo : {a} ≤ c.pc) (hhi : c.pc < {b}) :
+    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 159 ∧ c.pc ≠ 183 ∧ c.pc ≠ 213 ∧\n      c.pc ≠ 247) (hlo : {a} ≤ c.pc) (hhi : c.pc < {b}) :
     Nx E K g c v ins := by
   pc_cases c.pc : {a} .. {b} with hp
   · omega
@@ -158,10 +173,10 @@ theorem own_w{a} (hB : Boot E.W K.root) (hR : InRange E) (hS : Str E.g0 K.path K
 theorem own (hB : Boot E.W K.root) (hR : InRange E) (hS : Str E.g0 K.path K.s)
     (hA : walkP E.W K.root K.start K.s = K.A) {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
     (hJ : Jg E K G g c) (hf : Fair E g c v) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 224) : Nx E K g c v ins := by
-  have hlen : progL.length = 249 := by decide
-  have hlt : c.pc < 249 := by
-    rcases Nat.lt_or_ge c.pc 249 with h | h
+    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 159 ∧ c.pc ≠ 183 ∧ c.pc ≠ 213 ∧\n      c.pc ≠ 247) : Nx E K g c v ins := by
+  have hlen : progL.length = 272 := by decide
+  have hlt : c.pc < 272 := by
+    rcases Nat.lt_or_ge c.pc 272 with h | h
     · exact h
     · rw [List.getElem?_eq_none (by rw [hlen]; exact h)] at hi; cases hi
 """ + chain + f"  exact own_w{la} hB hR hS hA hro hJ hf hi hne (by omega) hlt\n")

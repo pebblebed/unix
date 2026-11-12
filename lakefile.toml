@@ -515,6 +515,7 @@ roots = [
   "files.mtab",
   "files.mtab_boot",
   "files.mtab_gen",
+  "files.mtab_run",
   "files.naming",
   "files.pack",
   "files.pack_gen",

@@ -86,7 +86,7 @@ $(VNGEN): $(VNLEAN) $(VCLEAN) $(FSLEAN) $(MODEL)
 vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@
 
-$(PGEN): $(PLEAN) vnode.lean vcount_model.lean $(MODEL)
+$(PGEN): $(PLEAN) vnode.lean vcount_model.lean mtab.lean mtab_run.lean $(MODEL) $(ROOT)/model/Seq.lean
 	cd $(ROOT) && $(LAKE) build path_gen files.path_run files.naming files.walk_inv
 
 path.c: $(PGEN)

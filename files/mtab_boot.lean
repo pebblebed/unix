@@ -1,6 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import files.walk_j
-import files.mtab
+import files.walk_inv
 
 /-!
 # files/mtab_boot.lean
@@ -11,9 +10,9 @@ After boot the table is one record, the root mount: it covers nothing
 and its root is the root of the namespace (arch/x86_64/boot/start.c
 mounts the initramfs once; no system call mounts). `boot_one`: over
 such a table, with files/mtab.lean's two readers as the walk's `ra`
-and `cv`, `Boot` holds for any caller's root. So files/walk_inv.lean's
-theorem has, for this kernel, no hypothesis on the mount table but
-that it is this one.
+and `cv`, `Boot` holds for any caller's root. `walk_arrives_boot` is
+files/walk_inv.lean's theorem for this kernel: no hypothesis on the
+mount table but that it is this one.
 
 What is asked of memory besides the record: every vnode's `mnt` is
 that record or NULL (a vnode belongs to a mount in the table: the
@@ -68,8 +67,26 @@ theorem boot_one (g : Store) (lk : Nat → List Nat → Nat) (M R root : Nat)
     · exact absurd e hx'
     · subst e; simp [Env.W, hdd, hR]
 
-/-- info: 'Files.Walk.boot_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+variable {n : Nat}
+
+/-- The walk's theorem over the table this kernel has: whenever a
+CPU's walk ends, `r` and `w` are what the path names. -/
+theorem walk_arrives_boot (lk : Nat → List Nat → Nat) (M R : Nat) (s0 : Sys n) (k : Fin n) (text : List Nat)
+    (hpc : (s0.cpu k).pc = 0)
+    (hwl : (s0.cpu k).l "want_last" ≠ 0)
+    (hS : Str s0.g ((s0.cpu k).l "path") text)
+    (hX : ∀ j, j ≠ k → (s0.cpu j).l "ws" ≠ (s0.cpu k).l "ws")
+    (htab : Chain s0.g (s0.g "mounts" 0) [M]) (hcov : s0.g "mcov" M = 0) (hroot : s0.g "mroot" M = R)
+    (hR0 : R ≠ 0) (hRm : s0.g "vmnt" R = M) (hv : ∀ x, s0.g "vmnt" x = 0 ∨ s0.g "vmnt" x = M)
+    (hr : (s0.cpu k).l "root" ≠ 0) (hdd : lk R Naming.DOTDOT = R) (hR : ∀ d nm, lk d nm < 4)
+    {s : Sys n} (h : ReachF (envOf s0.g lk [M]) k s0 s) (hend : (s.cpu k).pc = 271) :
+    ∃ A, Names (envOf s0.g lk [M]).W ((s0.cpu k).l "root") ((s0.cpu k).l "start") text A ∧
+      Arrived A (s.cpu k).l :=
+  walk_arrives_names lk [M] s0 k text hpc hwl hS hX htab hR
+    (boot_one s0.g lk M R _ htab hcov hroot hR0 hRm hv hr hdd) h hend
+
+/-- info: 'Files.Walk.walk_arrives_boot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms boot_one
+#print axioms walk_arrives_boot
 
 end Files.Walk

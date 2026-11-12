@@ -4131,8 +4131,10 @@ compute walkP, as an invariant of the walking CPU's own locals over
 memory no CPU writes, so it holds among other CPUs as it stands
 (walk_arrives; files/alone.lean is the lemma that carries a reader
 proved alone into the concurrent program, and is not about files).
-Its hypotheses, by name: Boot; Fair, the lookup and the two mount
-readers answer as functions; the text a string nobody writes; each
+Its hypotheses, by name: Boot (a theorem for the table of one root
+mount, files/mtab_boot.lean); Fair, the lookup answers as a function;
+the mount table a list nobody writes; the text a string nobody
+writes; each
 CPU's walk state its own; want_last not zero. Owed: the walk to the
 parent (vfs_lookup_parent, which nothing calls today); the arrival
 under x86-TSO; the counts and the arrival of one program; vfs.c's
@@ -4152,8 +4154,10 @@ then mount_covering and mount_rooted_at, which are the walk
 theorem's two choices `cv` and `ra` (in, 2026-11-12: files/mtab.lean
 -> mtab.c, each answers a function of the table, and
 files/mtab_boot.lean's boot_one, the table of one root mount is one
-of Boot; owed: their bodies in the walk's program in place of its
-two choices, and the table as vfs_mount builds it); then vfs_lookup and vfs_lookup_root, the references
+of Boot; their bodies are in the walk's program in place of its two
+choices, so the walk's theorem assumes nothing of what they answer,
+and walk_arrives_boot is that theorem for this kernel's table; owed:
+the table as vfs_mount builds it); then vfs_lookup and vfs_lookup_root, the references
 around the walk and its hypotheses; then the two lseeks' arithmetic;
 then calls.c, the calls that hand a kernel buffer's length to a copy
 first (getcwd, getdents64, readlink), the descriptor calls after.

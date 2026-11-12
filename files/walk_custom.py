@@ -1,6 +1,6 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 # The steps of files/walk_own.lean that the default tactics do not close,
-# by pc: read by files/walk_regen.py. Each is the tactic after `wopen`:
+# by pc as files/walk_regen.py's table numbers them: read by that script. Each is the tactic after `wopen`:
 # `hJ` is the predicate at the pc, the goal is the predicate after the
 # instruction.
 
@@ -44,7 +44,6 @@ CUSTOM.update({
             "have h3 := sk_three (by rw [← hJ.2.2.1]; exact hJ.2.2.2.1) (by rw [← hJ.2.2.1]; exact hJ.2.2.2.2) "
             "(by rw [← hJ.2.2.1]; exact h)\n    "
             + jmp("⟨⟨hJ.1, h3.1, h3.2.1, fun e => h3.2.2 e.1⟩, by rw [hJ.2.1, dd_name h3.2.2]⟩")),
-    159: choose("v = E.ra G.cur := by rw [hf.1 (Or.inl hpc), hJ.2]", "hR.2.1 G.cur"),
     160: br("have hd : c.l \"dir\" = G.cur ∧ c.l \"m\" = E.ra G.cur := by\n      rcases hJ.2 with h' | h'\n      · exact h'\n      · exact absurd h'.2 h\n    "
             + jmp("⟨hJ.1, hd.1, hd.2, h⟩"),
             jmp("⟨hJ.1, u160_out hJ.2 h⟩")),
@@ -54,13 +53,12 @@ CUSTOM.update({
           "  refine ⟨G, ?_⟩; simp only [Jp]\n"
           "  refine ⟨?_, by simp [upd_apply, Expr.eval, hc, h1], by rw [h1]; exact h2⟩\n"
           "  have := hJ.1.1; simp_all [upd_apply, Uc, Sn, Sc, Fx]"),
-    177: "have hv : v = 0 := by rw [hf.1 (Or.inr hpc), hJ.2.1, hJ.2.2]\n  subst hv\n  refine ⟨G, ?_⟩; wclose",
     179: ("have hm := hJ.1.2.2.1\n  have hc := hJ.2.1\n  rw [hJ.2.2, hm] at hc\n"
           "  have h1 := dd_none (E := E) (G := G) hc.symm\n  refine ⟨G, ?_⟩; wclose"),
     181: ("have h1 : G.wd ≠ DOT := by rw [hJ.1.2.2.1]; decide\n"
           "  " + jmp("⟨⟨hJ.1.1, hJ.1.2.1, h1, fun e => hJ.1.2.2.2 e.2⟩, hJ.2⟩")),
-    182: choose("v = E.lk (Dd E G) G.wd := by rw [hf.2.1 hpc, hJ.2, hJ.1.1.2.1, hJ.1.1.2.2, bytes_wd hro hJ.1.1.1.2.1]",
-                "hR.1 (Dd E G) G.wd"),
+    182: choose("v = E.lk (Dd E G) G.wd := by rw [hf hpc, hJ.2, hJ.1.1.2.1, hJ.1.1.2.2, bytes_wd hro hJ.1.1.1.2.1]",
+                "hR (Dd E G) G.wd"),
     185: ("refine ⟨G, ?_⟩; simp only [Jp]\n"
           "  exact ⟨by simpa [upd_apply, L183, Lc, Sn, Sc, Fx] using hJ.1, by simpa [upd_apply] using hJ.2, "
           "by simp [upd_apply, Expr.eval]⟩"),
@@ -72,8 +70,6 @@ CUSTOM.update({
     197: br(jmp("⟨hJ.1, hJ.2.resolve_left (fun h' => h h'.2)⟩"),
             jmp("⟨hJ.1, hJ.2.resolve_right (fun h' => by have := h'.2; omega)⟩")),
     198: jmp("⟨hJ.1.1.1.1, .inr ⟨.fs 1, l183_fail hJ.1 hJ.2.1, by simp [code, hJ.2.2], by omega⟩⟩"),
-    200: ("have hv : v = E.cv (c.l \"w\") := hf.2.2 hpc\n  have hlt := hR.2.2 (c.l \"w\")\n"
-          "  have h1 := l183_found hJ.1 hJ.2.1\n  subst hv\n  refine ⟨G, ?_⟩; wclose"),
     201: br(DEF, jmp("m201_none hJ h")),
     207: br(jmp("⟨hJ.1, hJ.2.1, hJ.2.2, h⟩"), jmp("m201_zero hJ.1 (by rw [← hJ.2.2]; exact h)")),
     217: ("have h1 := m201_cross hJ.1 hJ.2.1 (by rw [← hJ.2.2.1]; exact hJ.2.2.2)\n"

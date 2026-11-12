@@ -27,16 +27,16 @@ def Nx (E : Env) (K : Kc) (g : Store) (c : Cpu) (v : Nat) (ins : Instr) : Prop :
 
 /-- Memory nobody writes is as it was. -/
 def RO (E : Env) (g : Store) : Prop :=
-  g "pbyte" = E.g0 "pbyte" ∧ g "isdir" = E.g0 "isdir" ∧ g "mcov" = E.g0 "mcov" ∧ g "mroot" = E.g0 "mroot"
+  g "pbyte" = E.g0 "pbyte" ∧ g "isdir" = E.g0 "isdir" ∧ g "mcov" = E.g0 "mcov" ∧ g "mroot" = E.g0 "mroot" ∧
+  g "vmnt" = E.g0 "vmnt" ∧ g "mnext" = E.g0 "mnext" ∧ g "mounts" = E.g0 "mounts"
 
-/-- The choices are the filesystem's and the mount table's answers. -/
+/-- The lookup's choice is the filesystem's answer: a function of the
+directory and the name. -/
 def Fair (E : Env) (g : Store) (c : Cpu) (v : Nat) : Prop :=
-  ((c.pc = 159 ∨ c.pc = 177) → v = E.ra (c.l "dir")) ∧
-  (c.pc = 182 → v = E.lk (c.l "dir") (bytesAt g (c.l "name") (c.l "len"))) ∧
-  (c.pc = 200 → v = E.cv (c.l "w"))
+  c.pc = 194 → v = E.lk (c.l "dir") (bytesAt g (c.l "name") (c.l "len"))
 
-/-- The answers name vnodes and mounts the model has. -/
-def InRange (E : Env) : Prop := (∀ d nm, E.lk d nm < 4) ∧ (∀ x, E.ra x < 3) ∧ (∀ x, E.cv x < 3)
+/-- The answers name vnodes the model has. -/
+def InRange (E : Env) : Prop := ∀ d nm, E.lk d nm < 4
 
 variable {E : Env} {K : Kc} {G : Gh}
 
@@ -309,7 +309,7 @@ macro "wclose" : tactic =>
   `(tactic| (simp only [Jp]
              first
              | simpa [upd_apply, Store.set_def, Fx, Expr.eval, Cond.eval, Ref.eval, B18, B19, H31, K80, Sc, Sn, Uc,
-                      U161, Lc, L183, M201, SD, T223, T231, hro.1, hro.2.1, hro.2.2.1, hro.2.2.2] using hJ
+                      U161, Lc, L183, M201, SD, T223, T231, hro.1, hro.2.1, hro.2.2.1, hro.2.2.2.1] using hJ
              | simp_all [upd_apply, Store.set_def, store_ite, cas_other, RO, Fx, Expr.eval, Cond.eval, Ref.eval,
                          B18, B19, H31, K80, Sc, Sn, Uc, U161, Lc, L183, M201, SD, T223, T231]))
 
@@ -319,9 +319,9 @@ macro "wcloseh" : tactic =>
   `(tactic| (simp only [Jp]
              first
              | simpa [upd_apply, Store.set_def, Fx, Expr.eval, Cond.eval, Ref.eval, B18, B19, H31, K80, Sc, Sn, Uc,
-                      U161, Lc, L183, M201, SD, T223, T231, hro.1, hro.2.1, hro.2.2.1, hro.2.2.2, h] using hJ
+                      U161, Lc, L183, M201, SD, T223, T231, hro.1, hro.2.1, hro.2.2.1, hro.2.2.2.1, h] using hJ
              | simpa [upd_apply, Store.set_def, Fx, Expr.eval, Cond.eval, Ref.eval, B18, B19, H31, K80, Sc, Sn, Uc,
-                      U161, Lc, L183, M201, SD, T223, T231, hro.1, hro.2.1, hro.2.2.1, hro.2.2.2] using hJ
+                      U161, Lc, L183, M201, SD, T223, T231, hro.1, hro.2.1, hro.2.2.1, hro.2.2.2.1] using hJ
              | simp_all [upd_apply, Store.set_def, store_ite, cas_other, RO, Fx, Expr.eval, Cond.eval, Ref.eval,
                          B18, B19, H31, K80, Sc, Sn, Uc, U161, Lc, L183, M201, SD, T223, T231]))
 

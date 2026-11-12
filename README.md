@@ -933,7 +933,10 @@ Map of the source tree:
                          answers a function of the table (raOf, cvOf);
                          mtab_gen.lean prints mtab.c; mtab_boot.lean
                          (proof-only) the table of one root mount is
-                         one of naming.lean's Boot (boot_one)
+                         one of naming.lean's Boot (boot_one), and
+                         the walk's theorem over it
+                         (walk_arrives_boot); mtab_run.lean the two
+                         readers as runs, for walk_inv.lean
       mtab.c             generated
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and

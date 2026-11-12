@@ -355,12 +355,13 @@ that one. Relies on: the table is a list (vfs_mount, vfs.c, links a
 record at the head after mount_make has filled it, and nothing
 unlinks one); every vnode's mnt is a record of the table or NULL
 (the filesystem's, when it makes a vnode); the root's ".." is the
-root (initramfs.c's lookup). Owed: the two readers' bodies in the
-walk's program in place of its two choices (they are proved as
-statements, the walk's readers of the text as runs: one form for
-both would make Fair's half for the mount table a theorem of the
-program); the table as vfs_mount builds it (that after boot it is
-the one record: read in start.c and vfs.c).
+root (initramfs.c's lookup). The two readers' bodies are in the
+walk's program (files/mtab_run.lean has them as runs, the form
+files/alone.lean carries into it), so what they answer is no
+hypothesis of the walk's theorem, and walk_arrives_boot is that
+theorem for the table of one root mount. Owed: the table as
+vfs_mount builds it (that after boot it is the one record: read in
+start.c and vfs.c).
 
 What a path names (files/naming.lean; no program is in it). Names is
 the reference kernel's rule, over the path's components, a tree and
@@ -390,17 +391,20 @@ follow stacks and stop at the root as Names does.
 That vnode.c's walk computes walkP (files/walk.lean, walk_j.lean,
 walk_own.lean, walk_inv.lean). The program is vnode.lean's walkS,
 the statement vfs_walk and vfs_step are printed from, with each
-reader's call given path.lean's statement for its body, the call of
-vfs_step loading ws.comp and ws.len into the callee's name and len,
-and the walk's two errors their numbers; the printer's text of it is
+call of a reader of the text given path.lean's statement for its
+body and each call of a reader of the mount table mtab.lean's, the
+calls of vfs_step and mount_covering loading their arguments into
+the callee's locals, and the walk's two errors their numbers; the printer's text of it is
 vnode.c's (same_text). Every CPU walks forever, in any interleaving.
 Guarantees: walk_arrives, whenever a CPU's walk ends its r and w are
 walkP's answer for the root, the start and the text it was given
 (r zero and w the vnode, or r the error); walk_arrives_names, so
-they are what the path Names. Relies on: Boot, above; Fair, the
-lookup's answers and the mount table's two readers' are functions of
-their arguments through the walk (the tree does not change: the
-initramfs is read-only; nothing mounts); the text a NUL-terminated
+they are what the path Names. Relies on: Boot, above, of the mount
+table with mtab.lean's two readers (boot_one, below, for the table
+this kernel has), the table a list no CPU writes during the walk;
+Fair, the lookup's answers are a function of the directory and the
+name through the walk (the tree does not change: the initramfs is
+read-only); the text a NUL-terminated
 string in memory no CPU writes, and each CPU's walk state its own
 (the program writes neither: calm); want_last not zero. How: one
 predicate per pc outside the readers (Jp, with the turn of the loop

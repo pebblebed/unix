@@ -181,7 +181,7 @@ What builds what
                                 path_gen's lake build line),
                                 and pack.lean (pack_gen), and
                                 mtab.lean (mtab_gen, with the
-                                proof-only mtab_boot),
+                                proof-only mtab_run and mtab_boot),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c, path.c, pack.c
                                 and mtab.c;
@@ -415,8 +415,9 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        scan by one loop lemma)
     files/naming               <1    (lists and relations; no program)
     files/pack                 <1    (four triples on statements)
-    files/mtab, mtab_boot      <1 each
-    files/walk_own             ~3    (143 pcs, one small theorem each,
+    files/mtab, mtab_run,
+      mtab_boot                <1 each
+    files/walk_own             ~3    (141 pcs, one small theorem each,
                                        and a dispatcher in windows of 25)
     files/walk_inv, walk_j,
       walk_facts, walk_text,
