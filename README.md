@@ -459,6 +459,9 @@ Map of the source tree:
       whole2_thm.lean    whole_thm.lean over it: loop.lean's five
                          theorems and the seven of the queues and
                          lists, of this program
+      whole2_live.lean   whole_live.lean over it: the bounds, a
+                         tenure now 53 steps to those behind it
+                         (CORE), the pass SCHED_MAX with that
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

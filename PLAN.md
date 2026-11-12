@@ -631,9 +631,19 @@ state_of_abs, run_eq) are unchanged. What differs in a statement:
 ranges where whole.lean's family had lists of pcs (popped is 140 to
 146; linked and linkedB take in the stores of qlv and qof; phi_eq_31
 and phi_eq_106 give a range), and whole_r's answers named by pc carry
-the old pc in their names (ans_170 is the switch, at 182). Owed here:
-whole2_live (the ranking with the constants whole2_sim.py checks);
-then the port of loop_irq, loop_ipi, root_live and root_fair.
+the old pc in their names (ans_170 is the switch, at 182).
+scheduler/whole2_live.lean is in (2026-11-12): whole_live's ranking
+and theorems of this program (schedule_bounded, drain_bounded,
+drain_takes, drained, chain_out, tenure_bounded, schedule_fair, waits,
+waits_of, good_reach, lock_cases, mu_own, mu_other), with the
+constants the simulator found: CORE = 53 (SEC 47 for the pick, 15 for
+an enqueue), TB n = 40 + n * CORE, RB n = 64 + n * CORE, FIN n = 56 +
+LK n, and SCHED_MAX n = 12 * TB n + 2 + B108 n as before in form
+(whole_live's B146 and B100 are B158 and B108 here, named for the
+pcs). So the whole2 family stands where the whole family does. Owed
+here: the port of loop_irq, loop_ipi, root_live and root_fair (as
+loop_irq2, loop_ipi2, root_live2, root_fair2), with the tighter
+constant and the online clause's bite done on this family.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
