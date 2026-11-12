@@ -44,7 +44,8 @@ there, which is a fact about its program's text.
 
 Nothing here is about more than one CPU. That a section's run is what
 happens when other CPUs step in between is the client's frame
-argument, as before.
+argument; `Wp` and `Wp.sim` are its general part, for sections that
+write a word other CPUs also write outside the lock.
 -/
 
 set_option warningAsError true
@@ -665,6 +666,151 @@ theorem Ev.call {tx : String} {b : Stmt} {o : Out} (h : Ev id b g l o) : Ev id (
 theorem Ev.ghost {b : Stmt} {o : Out} (h : Ev id b g l o) : Ev id (.ghost b) g l o := by
   obtain ⟨f, ef⟩ := h
   exact ⟨f + 1, by rw [evalS_ghost, ef]⟩
+
+/-! ## Guarded runs
+
+A section's body may write a word other CPUs write outside the lock
+(an allocator's mark, cleared for a record the section itself frees).
+Then the section's effect is a function of memory only while no other
+CPU writes the cells the section will write, which is a fact about
+each such write when it happens: a guard. `Wp prog G m s post` is a
+run of exactly `m` instructions from `s`, each allowed by `G` in the
+memory it executes in, ending in `post`. A client's frame argument is
+`Wp.sim`: another CPU's step relates two memories by `R`; if every
+guarded instruction keeps them related, the run from the one is a run
+from the other. A statement none of whose instructions needs a guard
+runs guarded as it runs alone (`Ev.wp`). -/
+
+/-- After exactly `m` instructions of a CPU alone, each allowed by
+`G`, `post`. -/
+def Wp (prog : List Instr) (G : Store → Cpu → Instr → Prop) :
+    Nat → Store × Cpu → (Store × Cpu → Prop) → Prop
+  | 0, s, post => post s
+  | m + 1, s, post => ∃ ins, prog[s.2.pc]? = some ins ∧ seqInstr ins = true ∧ G s.1 s.2 ins ∧
+      Wp prog G m (execInstr s.1 s.2 0 ins) post
+
+section
+variable {prog : List Instr} {G : Store → Cpu → Instr → Prop}
+
+theorem Wp.mono {post post' : Store × Cpu → Prop} (hpp : ∀ s, post s → post' s) :
+    ∀ {m : Nat} {s : Store × Cpu}, Wp prog G m s post → Wp prog G m s post'
+  | 0, _, h => hpp _ h
+  | m + 1, _, h => by
+    obtain ⟨ins, hi, hs, hg, hw⟩ := h
+    exact ⟨ins, hi, hs, hg, Wp.mono hpp hw⟩
+
+/-- A run of `j` into a run of at most `B` is a run of at most
+`j + B`. -/
+theorem Wp.bind {post : Store × Cpu → Prop} {B B' : Nat} :
+    ∀ {j : Nat} {s : Store × Cpu}, j + B ≤ B' →
+      Wp prog G j s (fun s' => ∃ m, m ≤ B ∧ Wp prog G m s' post) → ∃ m, m ≤ B' ∧ Wp prog G m s post
+  | 0, _, hB, h => by
+    obtain ⟨m, hm, hw⟩ := h
+    exact ⟨m, by omega, hw⟩
+  | j + 1, _, hB, h => by
+    obtain ⟨ins, hi, hs, hg, hw⟩ := h
+    obtain ⟨m, hm, hw'⟩ := Wp.bind (B' := B' - 1) (by omega) hw
+    exact ⟨m + 1, by omega, ins, hi, hs, hg, hw'⟩
+
+/-- A run of at most `B1` into a run of at most `B2`. -/
+theorem Wp.seq {post Q : Store × Cpu → Prop} {B1 B2 B' : Nat} {s : Store × Cpu}
+    (hB : B1 + B2 ≤ B') (h1 : ∃ m, m ≤ B1 ∧ Wp prog G m s Q)
+    (h2 : ∀ s', Q s' → ∃ m, m ≤ B2 ∧ Wp prog G m s' post) : ∃ m, m ≤ B' ∧ Wp prog G m s post := by
+  obtain ⟨m, hm, hw⟩ := h1
+  exact Wp.bind (j := m) (B := B2) (by omega) (Wp.mono h2 hw)
+
+/-- One guarded instruction. -/
+theorem Wp.one {s : Store × Cpu} {ins : Instr} (hi : prog[s.2.pc]? = some ins)
+    (hs : seqInstr ins = true) (hg : G s.1 s.2 ins) :
+    Wp prog G 1 s (fun s' => s' = execInstr s.1 s.2 0 ins) :=
+  ⟨ins, hi, hs, hg, rfl⟩
+
+/-- The first instruction of a guarded run is the system's step. -/
+theorem Wp.step {n m : Nat} {s : Sys n} {k : Fin n} {post : Store × Cpu → Prop}
+    (h : Wp prog G (m + 1) (s.g, s.cpu k) post) (v : Nat) :
+    ∃ ins, prog[(s.cpu k).pc]? = some ins ∧ G s.g (s.cpu k) ins ∧
+      step prog s k v = { s with g := (execInstr s.g (s.cpu k) 0 ins).1,
+                                 cpu := upd s.cpu k (execInstr s.g (s.cpu k) 0 ins).2 } ∧
+      Wp prog G m (execInstr s.g (s.cpu k) 0 ins) post := by
+  obtain ⟨ins, hi, hs, hg, hw⟩ := h
+  have hr : run1 prog (s.g, s.cpu k) = some (execInstr s.g (s.cpu k) 0 ins) := by
+    simp only [run1]; rw [hi]; simp [hs]
+  exact ⟨ins, hi, hg, run1_step hr v, hw⟩
+
+/-- Two memories related by `R`, which every guarded instruction
+keeps: a run from the one is a run from the other, to related
+memories and the same CPU. -/
+theorem Wp.sim {G' : Store → Cpu → Instr → Prop} {R : Store → Store → Prop}
+    (hsim : ∀ g g' c ins, R g g' → seqInstr ins = true → G g c ins →
+      G' g' c ins ∧ (execInstr g' c 0 ins).2 = (execInstr g c 0 ins).2 ∧
+        R (execInstr g c 0 ins).1 (execInstr g' c 0 ins).1) {post : Store × Cpu → Prop} :
+    ∀ {m : Nat} {g g' : Store} {c : Cpu}, R g g' → Wp prog G m (g, c) post →
+      Wp prog G' m (g', c) (fun s' => ∃ g1, R g1 s'.1 ∧ post (g1, s'.2))
+  | 0, g, _, _, hR, h => ⟨g, hR, h⟩
+  | m + 1, g, g', c, hR, h => by
+    obtain ⟨ins, hi, hs, hg, hw⟩ := h
+    obtain ⟨hg', hc, hR'⟩ := hsim g g' c ins hR hs hg
+    refine ⟨ins, hi, hs, hg', ?_⟩
+    have e : execInstr g' c 0 ins = ((execInstr g' c 0 ins).1, (execInstr g c 0 ins).2) :=
+      Prod.ext rfl hc
+    rw [e]
+    exact Wp.sim hsim hR' hw
+
+/-- A run alone of code that is in `prog` at `b`, on the program that
+holds nothing else, is a guarded run on `prog` when the guard allows
+every instruction of the code. The other program's padding is not
+runnable, so the run never left the code. -/
+theorem runN_wp {code : List Instr} {b : Nat} (he : Emb prog code b)
+    (hG : ∀ ins, ins ∈ code → ∀ g c, G g c ins) :
+    ∀ (m : Nat) (s s' : Store × Cpu), runN (List.replicate b .fence ++ code) m s = some s' →
+      Wp prog G m s (fun r => r = s')
+  | 0, s, s', h => by simp only [runN, Option.some.injEq] at h; exact h
+  | m + 1, s, s', h => by
+    simp only [runN] at h
+    cases h1 : run1 (List.replicate b .fence ++ code) s with
+    | none => simp [h1] at h
+    | some s1 =>
+      simp only [h1] at h
+      simp only [run1] at h1
+      cases hi : (List.replicate b Instr.fence ++ code)[s.2.pc]? with
+      | none => simp [hi] at h1
+      | some ins =>
+        simp only [hi] at h1
+        by_cases hs : seqInstr ins = true
+        · simp only [hs, ite_true, Option.some.injEq] at h1
+          by_cases hlt : s.2.pc < b
+          · rw [List.getElem?_append_left (by simpa using hlt)] at hi
+            simp only [List.getElem?_replicate, hlt, ite_true, Option.some.injEq] at hi
+            subst hi; cases hs
+          · rw [List.getElem?_append_right (by simpa using Nat.le_of_not_lt hlt)] at hi
+            simp only [List.length_replicate] at hi
+            have hlen : s.2.pc - b < code.length := by
+              cases hl : decide (s.2.pc - b < code.length) with
+              | true => exact of_decide_eq_true hl
+              | false =>
+                have := of_decide_eq_false hl
+                rw [List.getElem?_eq_none (Nat.le_of_not_lt this)] at hi; cases hi
+            have hp := he (s.2.pc - b) hlen
+            have epc : b + (s.2.pc - b) = s.2.pc := by omega
+            rw [epc, hi] at hp
+            have hmem : ins ∈ code := List.mem_of_getElem? hi
+            subst h1
+            exact ⟨ins, hp, hs, hG ins hmem s.1 s.2, runN_wp he hG m _ s' h⟩
+        · simp [hs] at h1
+
+/-- A statement's big step as a guarded run, where it is inlined. -/
+theorem Ev.wp {id : Nat} {s : Stmt} {g : Store} {l : String → Nat} {o : Out} (h : Ev id s g l o)
+    {b r : Nat} (he : Emb prog (compileAt s b r) b)
+    (hG : ∀ ins, ins ∈ compileAt s b r → ∀ g c, G g c ins) :
+    Wp prog G o.n (g, ⟨b, id, l⟩)
+      (fun s' => s' = (o.g, ⟨if o.ret then r else b + s.size, id, o.l⟩)) := by
+  have he' : Emb (List.replicate b Instr.fence ++ compileAt s b r) (compileAt s b r) b := by
+    intro i _
+    rw [List.getElem?_append_right (by simp)]
+    simp
+  exact runN_wp he hG _ _ _ (h.run he')
+
+end
 
 /-! ### Checked
 

@@ -276,6 +276,13 @@ def stable(g, cpus):
     thands = [h for x in cpus for h in x['sh']['thand']]
     assert len(set(thands)) == len(thands), f'a thread in two hands: {thands}'
     for h in thands: assert W('tused', h) == 1 and h not in listed, f'thread hand {h}'
+    for j, x in enumerate(cpus):
+        for h in x['sh']['thand']:
+            # a creator's thread has not run; a leaver's own is still marked running until it clears the mark
+            dead = x['sh']['left'] and h == x['l'].get('th', 0)
+            assert W('trun', h) == 0 or (dead and W('trun', h) == 2), f'thread hand {h} of CPU {j}: trun {W("trun", h)}'
+    for m in range(1, NTHR + 1):
+        if W('trun', m) != 0: assert W('tused', m) == 1, f'thread {m} is marked and not allocated'
     return T
 
 def section_max(t):
