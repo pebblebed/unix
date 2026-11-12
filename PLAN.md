@@ -1810,7 +1810,8 @@ unmasks and may take space, and the boot CPU takes frame masked on
 its idle thread before it first unmasks (start.c), outside any
 entry; both are let through. The lock has no try, so nothing to
 leave unset. `make lockorder-selftest` is the boot exercise.
-L2 (smaller model; after L1). The core locks the same way, per CPU,
+L2 (smaller model; after L1; taken, 2026-11-12). The core locks
+the same way, per CPU,
 from LOCKORDER's ranks for them, with the count of core locks held
 that the cross-call's assertion wants ("an initiator holds no core
 lock"): a spinning lock taken out of rank order, or an adaptive
