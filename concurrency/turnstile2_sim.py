@@ -189,11 +189,11 @@ def popping(c, x): return 63 <= c['pc'] <= 91 and popped_thread(c) == x
 def appended(c, x): return L_(c, 'self') == x and (c['pc'] == 30 or 32 <= c['pc'] <= 39)
 def cntLow(c, l): return L_(c, 'l') == l and at(c, 30, 32, 33, 34, 35)
 def cntHigh(c, l): return L_(c, 'l') == l and (c['pc'] == 63 or 65 <= c['pc'] <= 71 or c['pc'] in MOVING)
-def emptyWin(c, l): return L_(c, 'l') == l and (23 <= c['pc'] <= 29 or c['pc'] == 63 or 65 <= c['pc'] <= 73 or c['pc'] in MOVING)
+def emptyWin(c, l): return L_(c, 'l') == l and (23 <= c['pc'] <= 29 or c['pc'] == 31 or c['pc'] == 63 or 65 <= c['pc'] <= 73 or c['pc'] in MOVING)
 def transit(c, l):
     "the thread this CPU has between the lock's lists and elsewhere, if any"
     if L_(c, 'l') != l: return 0
-    if 23 <= c['pc'] <= 29: return L_(c, 'self')
+    if 23 <= c['pc'] <= 29 or c['pc'] == 31: return L_(c, 'self')
     if c['pc'] == 63 or 65 <= c['pc'] <= 86: return popped_thread(c)
     if c['pc'] in MOVING: return L_(c, 't')
     return 0
@@ -307,7 +307,7 @@ def check_inv(s, n, stamp):
                 raise Bad(f'movSpin: cpu {k} moves {y}, state {G("state", y)}, at pc {cpus[y - 1]["pc"]}')
         if c['pc'] in (54, 57, 80, 83) and L_(c, 'q') >= NPRIO:
             raise Bad(f'scan: cpu {k} loads level {L_(c, "q")}')
-        if 54 <= c['pc'] <= 62 or 80 <= c['pc'] <= 85:
+        if 54 <= c['pc'] <= 85:
             if any(G('head', L_(c, 'ts') * NPRIO + j) for j in range(L_(c, 'q'))):
                 raise Bad(f'emptyBelow: cpu {k} at level {L_(c, "q")} past a head')
         if c['pc'] == 64 or c['pc'] in (52, 101): raise Bad(f'dead: cpu {k} at pc {c["pc"]}')
@@ -330,6 +330,8 @@ def check_inv(s, n, stamp):
         if 23 <= pc <= 39 or 53 <= pc <= 72 or 77 <= pc <= 90 or 98 <= pc <= 121:
             need('tsActive', G('lts', l) == T and T != 0)
         if pc in (20, 21): need('tsLoaded', (T == G('lts', l)) if pc == 20 else G('lts', l) == 0)
+        if pc == 49: need('tsLoaded', T == G('lts', l))
+        if pc == 96 and L_(c, 'm') == l: need('mOn', G('on', L_(c, 't')) == l)
         if pc == 22: need('tsOwn', T == G('ts', x) and G('lts', l) == 0)
         if 26 <= pc <= 39: need('tnextSelf', G('tnext', x) == 0)
         if pc in (27, 28): need('tlLoaded', L_(c, 'tl') == G('tail', iP(c)))
@@ -344,7 +346,7 @@ def check_inv(s, n, stamp):
             need('found', L_(c, 't') != 0 and L_(c, 'q') < NPRIO and G('head', iQ(c)) == L_(c, 't'))
         if pc in (60, 61, 62): need('nNext', L_(c, 'n') == G('tnext', L_(c, 't')))
         if pc in (61, 62): need('pv0', L_(c, 'pv') == 0 and G('tprev', L_(c, 't')) == 0)
-        if pc == 63 or 65 <= pc <= 91: need('qLt', L_(c, 'q') < NPRIO or pc >= 73)
+        if 59 <= pc <= 80: need('qLtW', L_(c, 'q') < NPRIO)
         if pc == 63 or 65 <= pc <= 68: need('gapW', G('head', iQ(c)) == L_(c, 'n') and L_(c, 'pv') == 0)
         if pc == 71: need('cLoaded71', L_(c, 'c') == G('cnt', T))
         if pc == 72: need('c72', L_(c, 'c') == G('cnt', T) + 1)

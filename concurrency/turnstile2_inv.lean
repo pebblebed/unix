@@ -120,7 +120,8 @@ def tailStale (c : Cpu) (i : Nat) : Prop :=
 /-- `tprev[b]` is behind the chain: the thread before `b` was just
 unlinked. -/
 def prevStale (c : Cpu) (b : Nat) : Prop :=
-  c.l "n" = b ∧ (c.pc = 63 ∨ c.pc = 65 ∨ c.pc = 68 ∨ c.pc = 106 ∨ c.pc = 108 ∨ c.pc = 111)
+  b ≠ 0 ∧ c.l "n" = b ∧
+    (c.pc = 63 ∨ c.pc = 65 ∨ c.pc = 68 ∨ c.pc = 106 ∨ c.pc = 108 ∨ c.pc = 111)
 /-- `τ` is linked and its `tpri` is not yet written. -/
 def priStale (c : Cpu) (τ : Nat) : Prop :=
   (c.l "self" = τ ∧ (c.pc = 30 ∨ c.pc = 32 ∨ c.pc = 33)) ∨
@@ -138,12 +139,13 @@ def cntHigh (c : Cpu) (l : Nat) : Prop :=
   c.l "l" = l ∧ (c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 71) ∨ moving c)
 /-- The lock may name a turnstile with no sleeper. -/
 def emptyWin (c : Cpu) (l : Nat) : Prop :=
-  c.l "l" = l ∧ ((23 ≤ c.pc ∧ c.pc ≤ 29) ∨ c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 73) ∨ moving c)
+  c.l "l" = l ∧ ((23 ≤ c.pc ∧ c.pc ≤ 29) ∨ c.pc = 31 ∨ c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 73) ∨
+    moving c)
 /-- `τ` is in this CPU's hand for lock `l`, on none of its lists: a
 blocker before its link, a thread a wake has unlinked up to the swap,
 a move's thread. -/
 def transit (c : Cpu) (l τ : Nat) : Prop :=
-  c.l "l" = l ∧ (((23 ≤ c.pc ∧ c.pc ≤ 29) ∧ c.l "self" = τ) ∨
+  c.l "l" = l ∧ ((((23 ≤ c.pc ∧ c.pc ≤ 29) ∨ c.pc = 31) ∧ c.l "self" = τ) ∨
     ((c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 86)) ∧ poppedT c = τ) ∨ (moving c ∧ c.l "t" = τ))
 /-- The one instruction of the swap: the woken thread and its partner
 both name the partner's turnstile, and nobody the lock's. -/
@@ -186,61 +188,67 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   st2    : (c.pc = 41 ∨ c.pc = 44) → c.l "st2" ≠ BLOCKED → g "state" (c.id + 1) = WAKING
   woken  : c.pc = 45 → g "state" (c.id + 1) = WAKING
   /- the lock's turnstile -/
-  tsLoaded : c.pc = 20 → c.l "ts" = g "lts" (c.l "l")
+  tsLoaded : (c.pc = 20 ∨ c.pc = 49) → g "lts" (c.l "l") = c.l "ts"
   tsNone : c.pc = 21 → g "lts" (c.l "l") = 0
-  tsOwn  : c.pc = 22 → c.l "ts" = g "ts" (c.id + 1) ∧ g "lts" (c.l "l") = 0
+  tsOwn  : c.pc = 22 → g "ts" (c.id + 1) = c.l "ts" ∧ g "lts" (c.l "l") = 0
   tsActive : ((23 ≤ c.pc ∧ c.pc ≤ 39) ∨ (53 ≤ c.pc ∧ c.pc ≤ 72) ∨ (77 ≤ c.pc ∧ c.pc ≤ 90) ∨
               (98 ≤ c.pc ∧ c.pc ≤ 121)) → g "lts" (c.l "l") = c.l "ts" ∧ c.l "ts" ≠ 0
   /- the block's append -/
   tnextSelf : (26 ≤ c.pc ∧ c.pc ≤ 39) → g "tnext" (c.id + 1) = 0
-  tlLoaded : (c.pc = 27 ∨ c.pc = 28) → c.l "tl" = g "tail" (iP c)
+  tlLoaded : (c.pc = 27 ∨ c.pc = 28) → g "tail" (iP c) = c.l "tl"
   tprevSelf : (28 ≤ c.pc ∧ c.pc ≤ 31) → g "tprev" (c.id + 1) = c.l "tl"
   tl0    : c.pc = 29 → c.l "tl" = 0 ∧ W (iP c) = []
   tlLast : c.pc = 31 → c.l "tl" ≠ 0 ∧ (W (iP c)).getLast? = some (c.l "tl")
   last   : (c.pc = 30 ∨ (32 ≤ c.pc ∧ c.pc ≤ 39)) → (W (iP c)).getLast? = some (c.id + 1)
-  cLoaded : c.pc = 35 → c.l "c" = g "cnt" (c.l "ts")
+  cLoaded : c.pc = 35 → g "cnt" (c.l "ts") = c.l "c"
   /- the scans -/
-  below  : ((54 ≤ c.pc ∧ c.pc ≤ 62) ∨ (80 ≤ c.pc ∧ c.pc ≤ 85)) → emptyBelow g (c.l "ts") (c.l "q")
+  below  : (54 ≤ c.pc ∧ c.pc ≤ 85) → emptyBelow g (c.l "ts") (c.l "q")
   tHead  : (c.pc = 55 ∨ c.pc = 58 ∨ c.pc = 81 ∨ c.pc = 84) →
-             c.l "t" = g "head" (iQ c) ∧ c.l "q" < NPRIO
+             g "head" (iQ c) = c.l "t" ∧ c.l "q" < NPRIO
   tNone  : (c.pc = 56 ∨ c.pc = 82) → c.l "t" = 0 ∧ g "head" (iQ c) = 0 ∧ c.l "q" < NPRIO
   scanLt : (c.pc = 54 ∨ c.pc = 57 ∨ c.pc = 80 ∨ c.pc = 83) → c.l "q" < NPRIO
   /- the wake's unlink -/
   found  : (59 ≤ c.pc ∧ c.pc ≤ 62) → c.l "t" ≠ 0 ∧ c.l "q" < NPRIO ∧ g "head" (iQ c) = c.l "t"
-  nNext  : (60 ≤ c.pc ∧ c.pc ≤ 62) → c.l "n" = g "tnext" (c.l "t")
+  nNext  : (60 ≤ c.pc ∧ c.pc ≤ 62) → g "tnext" (c.l "t") = c.l "n"
   pv0    : (c.pc = 61 ∨ c.pc = 62) → c.l "pv" = 0 ∧ g "tprev" (c.l "t") = 0
+  /-- The level found stays below NPRIO to the second scan. -/
+  qLtW   : (59 ≤ c.pc ∧ c.pc ≤ 80) → c.l "q" < NPRIO
   gapW   : (c.pc = 63 ∨ (65 ≤ c.pc ∧ c.pc ≤ 68)) →
              g "head" (iQ c) = c.l "n" ∧ c.l "pv" = 0 ∧ c.l "q" < NPRIO
-  cLoaded71 : c.pc = 71 → c.l "c" = g "cnt" (c.l "ts")
-  c72    : c.pc = 72 → c.l "c" = g "cnt" (c.l "ts") + 1
+  cLoaded71 : c.pc = 71 → g "cnt" (c.l "ts") = c.l "c"
+  c72    : c.pc = 72 → g "cnt" (c.l "ts") + 1 = c.l "c"
   /-- The last sleeper is gone: the turnstile goes back empty. -/
   lastOne : (73 ≤ c.pc ∧ c.pc ≤ 76) → g "cnt" (c.l "ts") = 0 ∧
               ∀ j, j < NPRIO → W (c.l "ts" * NPRIO + j) = []
   left   : (77 ≤ c.pc ∧ c.pc ≤ 90) → 1 ≤ g "cnt" (c.l "ts")
   /- the swap -/
-  mLoaded : c.pc = 78 → c.l "m" = g "ts" (c.l "t")
+  mLoaded : c.pc = 78 → g "ts" (c.l "t") = c.l "m"
   carries : (79 ≤ c.pc ∧ c.pc ≤ 86) → g "ts" (poppedT c) = c.l "ts"
   partner : (85 ≤ c.pc ∧ c.pc ≤ 87) → c.l "t" ≠ 0 ∧
               ∃ j, j < NPRIO ∧ c.l "t" ∈ W (c.l "ts" * NPRIO + j)
-  m86    : c.pc = 86 → c.l "m" = g "ts" (c.l "t") ∧ c.l "m" ≠ c.l "ts"
+  m86    : c.pc = 86 → g "ts" (c.l "t") = c.l "m" ∧ c.l "m" ≠ c.l "ts"
   p87    : c.pc = 87 → g "ts" (c.l "w") = c.l "m" ∧ g "ts" (c.l "t") = c.l "m"
   more91 : c.pc = 91 → (c.l "more" = 0 ↔ g "lts" (c.l "l") = 0)
   /-- The thread a waker has unlinked is BLOCKED until the
   compare-and-swap. -/
   blockedT : popping c → g "state" (poppedT c) = BLOCKED
   /- the move -/
+  /-- What the move's caller read: if it was this lock, the thread is
+  enrolled on it, and stays so under this chain lock. (Another value
+  may be stale: a block under another chain writes the word.) -/
+  mOn    : c.pc = 96 → c.l "m" = c.l "l" → g "on" (c.l "t") = c.l "l"
   onT    : (97 ≤ c.pc ∧ c.pc ≤ 121) → g "on" (c.l "t") = c.l "l" ∧ c.l "t" ≠ 0
-  qPri   : c.pc = 99 → c.l "q" = g "tpri" (c.l "t")
+  qPri   : c.pc = 99 → g "tpri" (c.l "t") = c.l "q"
   qLt    : (100 ≤ c.pc ∧ c.pc ≤ 111) → c.l "q" < NPRIO
   inLevel : ((102 ≤ c.pc ∧ c.pc ≤ 105) ∨ c.pc = 107) → c.l "t" ∈ W (iQ c)
-  nNext2 : ((103 ≤ c.pc ∧ c.pc ≤ 105) ∨ c.pc = 107) → c.l "n" = g "tnext" (c.l "t")
-  pvPrev : (c.pc = 104 ∨ c.pc = 105 ∨ c.pc = 107) → c.l "pv" = g "tprev" (c.l "t")
+  nNext2 : ((103 ≤ c.pc ∧ c.pc ≤ 105) ∨ c.pc = 107) → g "tnext" (c.l "t") = c.l "n"
+  pvPrev : (c.pc = 104 ∨ c.pc = 105 ∨ c.pc = 107) → g "tprev" (c.l "t") = c.l "pv"
   pv104  : c.pc = 105 → c.l "pv" = 0
   pv106  : c.pc = 107 → c.l "pv" ≠ 0
   gap    : (c.pc = 106 ∨ c.pc = 108 ∨ c.pc = 109 ∨ c.pc = 111) →
              Gap (W (iQ c)) (c.l "pv") (c.l "n")
   tnextT : (113 ≤ c.pc ∧ c.pc ≤ 118) → g "tnext" (c.l "t") = 0
-  tlLoaded2 : (c.pc = 114 ∨ c.pc = 115) → c.l "tl" = g "tail" (iP c)
+  tlLoaded2 : (c.pc = 114 ∨ c.pc = 115) → g "tail" (iP c) = c.l "tl"
   tprevT : (115 ≤ c.pc ∧ c.pc ≤ 118) → g "tprev" (c.l "t") = c.l "tl"
   tl0b   : c.pc = 116 → c.l "tl" = 0 ∧ W (iP c) = []
   tlLastb : c.pc = 118 → c.l "tl" ≠ 0 ∧ (W (iP c)).getLast? = some (c.l "tl")
@@ -323,7 +331,7 @@ structure ListsOK (s : Sys n) (W : Nat → List Nat) : Prop where
   the lock's turnstile; none during the swap. -/
   carry  : ∀ l, s.g "lts" l ≠ 0 → (∀ c, ¬ swapWin (s.cpu c) l) →
              ∃ τ, carrier s W l τ ∧ ∀ τ', carrier s W l τ' → τ' = τ
-  carry0 : ∀ c l, swapWin (s.cpu c) l → ∀ τ, ¬ carrier s W l τ
+  carry0 : ∀ c l, s.g "lts" l ≠ 0 → swapWin (s.cpu c) l → ∀ τ, ¬ carrier s W l τ
   sobjOK : ∀ l, s.g "lts" l ≠ 0 → (∀ c, ¬ sobjWin (s.cpu c) (s.g "lts" l)) →
              s.g "sobj" (s.g "lts" l) = l
   /-- Turnstiles no lock names are empty and unmarked. -/

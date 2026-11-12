@@ -53,7 +53,7 @@ theorem inv_init (hn : n ≤ NTHREADS) : Inv (init n) where
         cntHighOK := fun c l h => by simp [init, cntHigh, moving] at h
         actNE := fun l h => by simp [init] at h
         carry := fun l h => by simp [init] at h
-        carry0 := fun c l h => by simp [init, swapWin] at h
+        carry0 := fun c l h => by simp [init] at h
         sobjOK := fun l h => by simp [init] at h
         inactive := fun u _ _ => ⟨fun p _ => ⟨rfl, rfl⟩, rfl, rfl⟩
         ownInj := fun τ τ' h => absurd h (nolive τ)

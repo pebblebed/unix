@@ -899,9 +899,27 @@ the simulator: lChosen (the lock before its shift), st2 (what the
 sleep's test read) and movSpin (a move's thread is asleep and
 BLOCKED); and `sleeping` now runs to the thread's own store of
 RUNNING (pc 45), so that leaving the sleep is one step, that store.
-Left of the 125: the prologue (0 to 2), the ticket (8), the block
-(14 to 39), the wake-up store (45), the wake (47 to 92), the move
-(93 to 121) and the release (122).
+Second window in (2026-11-12): inside the chain section, the sixty
+instructions and sides of branches that write no word and cross no
+window's edge, each by the same tactic (step_14 ... step_121,
+step_15_t ... step_104_f). For it the frame's RolesEq was loosened to
+what ListsOK can tell (a role that only excuses may begin; the thread
+in transit need agree only for a lock that names a turnstile and a
+thread whose word names it), and the statement changed in form, not
+in content, where the proof asked: every clause that equates a local
+with a word reads "word = local" (two orientations made the
+simplifier loop); prevStale is of a thread, not of 0; `below` runs
+through the whole wake (54 to 85); the block's emptyWin and transit
+take in pc 31; carry0 is asked of a lock that names a turnstile; new
+clauses tsLoaded at 49, mOn at 96, qLtW (59 to 80). All checked by
+the simulator. Left of the 125: the prologue (0 to 2), the ticket
+(8), the releases (39, 122), the wake-up store (45); every
+instruction that writes a word (block 17, 22, 23, 25, 27, 29, 31 to
+33, 35, 37, 38; wake 62, 66, 68, 69, 71, 73, 74, 86, 87, 91; move
+105, 107, 109, 111, 112, 114, 116, 118 to 120); and the twenty-one
+local steps that need a fact of the whole structure (the scans'
+advance 56 and 82, the loads 60, 85, 97, the window edges at the
+branches 20, 28, 65, 72, 78, 81, 96, 99, 108, 115 and the jump 76).
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
