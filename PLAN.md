@@ -2164,7 +2164,7 @@ proved with the poll masked and the push window open (`pollOnly`), and
 `laxTrace` unchanged. `python3 -B concurrency/xcall2_sim.py` passes:
 `held_moves` in every masked state (5254 thread-level states holding
 a request), failing in 6522 with the poll open.
-C2.4, the bound. Files: concurrency/xcall2_bound.lean (new),
+C2.4, the bound (taken, 2026-11-12). Files: concurrency/xcall2_bound.lean (new),
 concurrency/INVARIANTS.md ("Cross-calls"). Statement: under two
 named clauses of discipline, a call returns within a sum of symbols.
 The clauses: the interrupt's arrival, a clock in model/Pace.lean's
