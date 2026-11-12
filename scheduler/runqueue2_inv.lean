@@ -158,7 +158,8 @@ structure CpuOK (g : Store) (Q : Nat → List Nat) (c : Cpu) : Prop where
              Gap (Q (c.l "i")) (c.l "pv") (c.l "nx")
   nx42   : c.pc = 42 → c.l "nx" = 0
   nx44   : c.pc = 44 → c.l "nx" ≠ 0
-  of0    : (46 ≤ c.pc ∧ c.pc ≤ 58) → g "qof" (c.l "t") = 0
+  of0    : ((46 ≤ c.pc ∧ c.pc ≤ 58) ∨ c.pc = 131 ∨ (135 ≤ c.pc ∧ c.pc ≤ 137)) →
+             g "qof" (c.l "t") = 0
   /- the scan and the pop -/
   p82    : c.pc = 82 → c.l "p" = 0
   s21    : (c.pc = 83 ∨ c.pc = 91) → notFound g c ∨ found g c
@@ -249,6 +250,8 @@ structure Inv (s : Sys n) : Prop where
   ownU  : ∀ c c' τ, own (s.cpu c) τ → own (s.cpu c') τ → c = c'
   /-- A thread a requeue is moving is owned by no CPU. -/
   movO  : ∀ c c' τ, moving (s.cpu c) τ → ¬ own (s.cpu c') τ
+  /-- And moved by one CPU. -/
+  movU  : ∀ c c' τ, moving (s.cpu c) τ → moving (s.cpu c') τ → c = c'
   q     : ∃ Q : Nat → List Nat, QOK s Q
 
 /-! ## The statements owed

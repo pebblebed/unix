@@ -244,7 +244,7 @@ def cpu_ok(g, Q, c):
         ('gap', pc in (39, 41, 42, 44), gap),
         ('nx42', pc == 42, lambda: nx == 0),
         ('nx44', pc == 44, lambda: nx != 0),
-        ('of0', rg(pc, 46, 58), lambda: G('qof', t) == 0),
+        ('of0', rg(pc, 46, 58) or pc == 131 or rg(pc, 135, 137), lambda: G('qof', t) == 0),
         ('t49', pc == 115 and l('mode') == 1, lambda: t != 0),
         ('tEnq', rg(pc, 116, 138), lambda: t != 0),
         ('tRun', rg(pc, 106, 113), lambda: t != 0),
@@ -340,6 +340,7 @@ def inv(s, n):
             if a == b: continue
             if own(c) and own(d) and t == T(d): raise Bad(f'Inv.ownU: cpus {a} {b}')
             if moving(c) and own(d) and t == T(d): raise Bad(f'Inv.movO: cpus {a} {b}')
+            if moving(c) and moving(d) and t == T(d): raise Bad(f'Inv.movU: cpus {a} {b}')
             if holding(c) and holding(d) and q == L_(d, 'q') and L_(c, 'tk') == L_(d, 'tk'):
                 raise Bad(f'LockInv tickets: cpus {a} {b}')
     for q in range(NQ + 1):

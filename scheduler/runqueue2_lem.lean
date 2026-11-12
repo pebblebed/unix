@@ -41,7 +41,7 @@ theorem cpuOK_iff {g : Store} {Q : Nat → List Nat} {c : Cpu} : CpuOK g Q c ↔
     ((c.pc = 39 ∨ c.pc = 41 ∨ c.pc = 42 ∨ c.pc = 44) → Gap (Q (c.l "i")) (c.l "pv") (c.l "nx")) ∧
     (c.pc = 42 → c.l "nx" = 0) ∧
     (c.pc = 44 → c.l "nx" ≠ 0) ∧
-    ((46 ≤ c.pc ∧ c.pc ≤ 58) → g "qof" (c.l "t") = 0) ∧
+    (((46 ≤ c.pc ∧ c.pc ≤ 58) ∨ c.pc = 131 ∨ (135 ≤ c.pc ∧ c.pc ≤ 137)) → g "qof" (c.l "t") = 0) ∧
     (c.pc = 82 → c.l "p" = 0) ∧
     ((c.pc = 83 ∨ c.pc = 91) → notFound g c ∨ found g c) ∧
     (c.pc = 84 → notFound g c ∧ c.l "p" < NPRIO) ∧
@@ -222,6 +222,19 @@ theorem QOK.local {s : Sys n} {Q : Nat → List Nat} (k : Fin n) (c' : Cpu) (h :
     · simp only [upd_ne _ _ _ _ hck] at hm; exact h.movNQ c τ i hm
   cpus := all_upd (P := fun c => CpuOK s.g Q c) h.cpus hcpu
 
+theorem movU_upd {s : Sys n} (k : Fin n) (c' : Cpu)
+    (h : ∀ c c' τ, moving (s.cpu c) τ → moving (s.cpu c') τ → c = c')
+    (hmov : ∀ τ, moving c' τ ↔ moving (s.cpu k) τ) :
+    ∀ c c'' τ, moving (upd s.cpu k c' c) τ → moving (upd s.cpu k c' c'') τ → c = c'' := by
+  intro c c'' τ h1 h2
+  by_cases hck : c = k <;> by_cases hck' : c'' = k
+  · exact hck.trans hck'.symm
+  · subst hck; simp only [upd_same, upd_ne _ _ _ _ hck'] at h1 h2
+    exact h _ _ τ ((hmov τ).1 h1) h2
+  · subst hck'; simp only [upd_same, upd_ne _ _ _ _ hck] at h1 h2
+    exact h _ _ τ h1 ((hmov τ).1 h2)
+  · simp only [upd_ne _ _ _ _ hck, upd_ne _ _ _ _ hck'] at h1 h2; exact h _ _ τ h1 h2
+
 /-- A step that changes only CPU `k`, leaving the globals alone and
 `k`'s roles as they were. -/
 theorem Inv.local {s : Sys n} (k : Fin n) (c' : Cpu) (h : Inv s)
@@ -243,7 +256,7 @@ theorem Inv.local {s : Sys n} (k : Fin n) (c' : Cpu) (h : Inv s)
   obtain ⟨Q, hQ⟩ := h.q
   refine ⟨ids_upd k c' h.ids hid, LockInv.local k c' s.g h.lock (fun _ => ⟨rfl, rfl⟩) hlk hhold,
           all_upd (P := fun c => RoleOK s.g c) h.roles hrole, fun τ hs => ?_, fun c c'' τ h1 h2 => ?_,
-          fun c c'' τ h1 h2 => ?_, Q,
+          fun c c'' τ h1 h2 => ?_, fun c c'' τ h1 h2 => ?_, Q,
           hQ.local k c' hown hpop hmov hins hstale hprev hlink hunl (hcpu Q hQ)⟩
   · exact ex_upd (P := fun c => own c τ) (h.actO τ hs) (hown τ).2
   · by_cases hck : c = k <;> by_cases hck' : c'' = k
@@ -260,6 +273,7 @@ theorem Inv.local {s : Sys n} (k : Fin n) (c' : Cpu) (h : Inv s)
     · subst hck'; simp only [upd_same, upd_ne _ _ _ _ hck] at h1 h2
       exact h.movO _ _ τ h1 ((hown τ).1 h2)
     · simp only [upd_ne _ _ _ _ hck, upd_ne _ _ _ _ hck'] at h1 h2; exact h.movO _ _ τ h1 h2
+  · exact movU_upd k c' h.movU hmov c c'' τ h1 h2
 
 /-! ## Who can excuse a clause
 
