@@ -6289,7 +6289,7 @@ SLAB_MAX steps whose image under `rmap.φ` moves (`movesC`).
 alone dropped, so `section_boundedA` applies. The stutters, the real
 acquire's own steps inside one abstract instruction, are not counted
 or bounded here; the axiom guard is added.
-g3 (smaller model). A boot exercise of what kfree now catches and
+g3 (smaller model; taken, 2026-11-12). A boot exercise of what kfree now catches and
 of a frame's return. File: arch/x86_64/boot/start.c, mem_selftest
 only (trusted C). Change: allocate FRAME_SIZE / 16 + 1 objects of
 16 bytes (two frames), free all, and assert frame_nfree rose by one
