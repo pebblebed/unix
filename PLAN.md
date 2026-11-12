@@ -455,9 +455,25 @@ dlist.lean as that program's roles; `JD_step` beside `JQ_step`,
 given `Fresh` before and after the step; whole2_dw.lean has the two
 facts of each instruction by evaluation, whole2_d_sim.py the clauses
 on executions, run first). whole2_j.lean's header still says these
-are owed of that program; the module is row B2's. (2) OWED: one
-program with the loop and sched_requeue called beside it, with JQ,
-whole2_thm's theorems and requeue_moves holding of it. (3) OWED:
+are owed of that program; the module is row B2's. (2) On
+executions, IN (scheduler/whole2_rq_sim.py: whole2's program with
+agents beside its CPUs, each forever calling runqueue2's
+sched_requeue on the same store and locks): the list facts hold
+with the agents' excuses beside the loop's, one CPU or agent is
+inside a queue's section, a requeue about to return 1 has its
+thread RUNNABLE on the list asked, one that returned 0 wrote no
+list word, and at every instant with no agent inside a section
+whole2_sim.py's own checks hold, its simulation relation to
+loop.lean's program among them, an agent's steps being no step of
+that program. So the proof's shape is: a requeue's steps are
+stutters of loop.lean's program, and the loop's theorems come
+across the simulation as they do today. As theorems, OWED, and the
+cost is where the proofs live: JQ, JW and the simulation are stated
+of whole2's program text and of excuses read off its CPUs alone, so
+either those modules take a second source of excuses and of lock
+tickets as parameters (row B2's modules), or the family is proved
+again of a program that has the requeue in it. The coordinator's
+to route. (3) OWED:
 what root_live2 and root_fair2 say once a requeue can move a thread
 between levels under them. Until (2) the composition is
 argued by the lock and the frame and proved of runqueue2's test
