@@ -1803,7 +1803,7 @@ index a CPU alone reads and writes (`mk` at `cpu * 65 + s`), whose
 buffered stores only that CPU's loads see; prove the drained view
 reachable under SC as `drf_tso` does; then proc/sigtake_tso.lean as
 proc/proc_table_tso.lean. Check: build with no sorry.
-G6 (smaller model, any time): what is cheap of the rest. The handler
+G6 (smaller model, any time): what is cheap of the rest. (taken, 2026-11-12) The handler
 mask's operand (`a->mask | SIGBIT(sig)` unless SA_NODEFER, in
 enter_handler) as one more emitted line of proc/sigmask.lean's
 `blockS`, the union and the bit being trusted prims; and NT kept
