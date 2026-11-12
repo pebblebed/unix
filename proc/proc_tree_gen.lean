@@ -2,8 +2,7 @@
 import model.Print
 import proc.proc_tree_tso
 
-/-! The printer's entry point for proc/proc_tree.c (not yet landed:
-PLAN.md, P2's row, grain p5), kept apart from
+/-! The printer's entry point for proc/proc_tree.c, kept apart from
 the proof modules so that an edit to model/Print.lean rebuilds the
 generators alone (HACKING.md, "Build times"). It imports the proof's
 last module, so the C is never emitted from a failed proof. -/

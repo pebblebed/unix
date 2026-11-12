@@ -730,6 +730,33 @@ establishes is taken as an axiom by everything that runs after it.
     callers and its own falls through writing nothing. The counter is
     64-bit in the C and a natural number in the model: it is assumed
     not to wrap.
+  proc/proc_tree_prims.h and the callers in proc/proc.c, the trusted
+    parts of the parentage tree and the groups' threads whose code is
+    the emitted proc/proc_tree.c (proc_tree.lean, proved in
+    proc_tree_thm.lean and proc_tree_tso.lean). Groups and threads are
+    named in the model by numbers and in the C by their addresses,
+    NULL and THREAD_NONE the model's 0. init_proc (defined in proc.c)
+    is NULL at boot, as the model's memory is; with a group's state,
+    nthreads, threads, parent, children and sibling and a thread's
+    group_next it is written by the emitted code and by proc.c's exit
+    (its reparenting loop, the model's exitS, not yet emitted: PLAN.md,
+    P2's row, p6), as plain assignments. What the proofs take from
+    proc.c unproved: every call of the six functions is made with
+    proc_lock held, and every other read of those words likewise; the
+    group handed to proc_tree_enter is fresh from kmalloc and zeroed,
+    on no list, and its parent is the caller's live group, or NULL for
+    the one the kernel starts (proc_start_init, once, before any other
+    group); a group's first thread is counted by proc_tree_enter and
+    each later one by proc_tree_thread_in before it is made; each is
+    listed by its creator with proc_tree_thread_join in the
+    section that makes it runnable, and counted out and unlisted by
+    itself, once, in its exit; the group reaped by proc_tree_reap is a
+    zombie child of the caller that the same section's scan found.
+    The two bad paths (proc_tree_bad_child, proc_tree_bad_thread) do
+    not return; in the model they are primitives that write nothing.
+    The thread count is 64-bit in the C and a natural number in the
+    model; it is at least one when counted out, the caller being a
+    thread of the group.
   The cross-call's glue, around concurrency/xcall.c (generated from
     xcall.lean, proved there and in xcall_irq.lean). hal/apic.c's two
     vectors: VECTOR_XCALL (0xF0, priority class 15, above every device

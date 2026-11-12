@@ -84,6 +84,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         syscall/dispatch.o \
         syscall/ucopy.o \
         proc/proc_table.o \
+        proc/proc_tree.o \
         proc/exec_load.o \
         proc/exec_stack.o \
         proc/sigmask.o \
@@ -161,8 +162,8 @@ devices/tty/ldisc.c devices/tty/tty_io.c: FORCE
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c: FORCE
 	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c check
 
-proc/proc_table.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c: FORCE
-	$(GEN) -C proc proc_table.c exec_load.c exec_stack.c sigmask.c sigtake.c check
+proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c: FORCE
+	$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c check
 
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/

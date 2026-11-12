@@ -12,7 +12,8 @@
 # proc_tree_thm.lean (the step theorem and the theorems), and
 # proc_tree_tso.lean, its x86-TSO form, which the lake build line
 # names and which imports the others
-# (PLAN.md, proof backlog, "the process invariants"). The ELF
+# (PLAN.md, proof backlog, "the process invariants"); its functions
+# are emitted by proc_tree_gen.lean -> proc_tree.c and checked. The ELF
 # loader's walk of an image (exec_load.lean -> exec_load.c) and the
 # initial stack's layout (exec_stack.lean -> exec_stack.c) are proved,
 # emitted and checked likewise, and so are the writes of a thread's
@@ -26,12 +27,13 @@ ROOT := ..
 include $(ROOT)/mk/flags.mk
 
 GEN := $(ROOT)/.lake/build/bin/proc_table_gen
+PGEN := $(ROOT)/.lake/build/bin/proc_tree_gen
 XGEN := $(ROOT)/.lake/build/bin/exec_load_gen
 SGEN := $(ROOT)/.lake/build/bin/exec_stack_gen
 MGEN := $(ROOT)/.lake/build/bin/sigmask_gen
 TGEN := $(ROOT)/.lake/build/bin/sigtake_gen
 
-all: proc_table.o exec_load.o exec_stack.o sigmask.o sigtake.o
+all: proc_table.o proc_tree.o exec_load.o exec_stack.o sigmask.o sigtake.o
 
 $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.lean proc_table_run.lean \
         proc_table_gen.lean proc_tree.lean proc_tree_run.lean proc_tree_inv.lean proc_tree_ops.lean proc_tree_frame.lean proc_tree_at.lean proc_tree_step.lean proc_tree_sec.lean proc_tree_exit.lean proc_tree_thm.lean proc_tree_tso.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Run.lean \
@@ -41,6 +43,9 @@ $(GEN): proc_table.lean proc_table_inv.lean proc_table_step.lean proc_table_tso.
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build proc_table_gen proc.proc_table_tso proc.proc_tree_tso
+
+$(PGEN): $(GEN) proc_tree_gen.lean
+	cd $(ROOT) && $(LAKE) build proc_tree_gen
 
 $(XGEN): exec_load.lean exec_load_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
          $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \
@@ -93,9 +98,17 @@ proc_table.c: $(GEN)
 proc_table.o: proc_table.c proc_table.h proc_table_prims.h proc.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN)
+proc_tree.c: $(PGEN)
+	$(PGEN) > $@.tmp && mv $@.tmp $@
+
+proc_tree.o: proc_tree.c proc_tree.h proc_tree_prims.h proc_table.h proc.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(GEN) $(PGEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN)
 	$(GEN) | diff -u proc_table.c -
 	@echo "proc_table.c matches proc_table.lean"
+	$(PGEN) | diff -u proc_tree.c -
+	@echo "proc_tree.c matches proc_tree.lean"
 	$(XGEN) | diff -u exec_load.c -
 	@echo "exec_load.c matches exec_load.lean"
 	$(SGEN) | diff -u exec_stack.c -
@@ -106,6 +119,6 @@ check: $(GEN) $(XGEN) $(SGEN) $(MGEN) $(TGEN)
 	@echo "sigtake.c matches sigtake.lean"
 
 clean:
-	rm -f proc_table.o proc_table.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp sigtake.o sigtake.c.tmp
+	rm -f proc_table.o proc_table.c.tmp proc_tree.o proc_tree.c.tmp exec_load.o exec_load.c.tmp exec_stack.o exec_stack.c.tmp sigmask.o sigmask.c.tmp sigtake.o sigtake.c.tmp
 
 .PHONY: all check clean

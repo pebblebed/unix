@@ -39,6 +39,8 @@
 #include "proc/proc.h"
 #include "proc/proc_table.h"
 #include "proc/proc_table_prims.h"
+#include "proc/proc_tree.h"
+#include "proc/proc_tree_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
 #include "threads/thread.h"
@@ -63,7 +65,6 @@
 #define SIGSEGV 11
 #define SA_NOCLDSTOP 1                               /* rt_sigaction's flag, Linux's value */
 #define KERNEL_SENDER ((struct sigsender){ SI_KERNEL, 0 })
-#define INIT_PID 1
 #define USER_THREAD_PRIO 1
 
 struct adaptive proc_lock = ADAPTIVE_INIT(ADAPTIVE_PROC);           /* class proc, concurrency/LOCKORDER */
@@ -71,7 +72,7 @@ struct adaptive proc_lock = ADAPTIVE_INIT(ADAPTIVE_PROC);           /* class pro
  * by proc/proc_table.c (generated) alone, walked here. */
 struct proc *all_procs;
 uint64_t next_pid;
-static struct proc *init_proc;                       /* pid 1 while it lives, under proc_lock */
+struct proc *init_proc;                              /* pid 1 while it lives, under proc_lock */
 
 static struct thread *me(void) { return thread_self(); }
 
@@ -116,24 +117,6 @@ static void chan_wake(struct proc *p)
  * its exit), so the list never names a thread that has left, whose
  * record the reaper recycles. A thread that is not listed when it
  * leaves is a broken invariant, not an event. */
-static void thread_join_group(struct proc *p, struct thread *t)
-{
-    t->group_next = p->threads;
-    p->threads = t;
-}
-
-static void thread_leave_group(struct proc *p, struct thread *t)
-{
-    for (struct thread **pp = &p->threads; *pp != THREAD_NONE; pp = &(*pp)->group_next) {
-        if (*pp == t) {
-            *pp = t->group_next;
-            t->group_next = THREAD_NONE;
-            return;
-        }
-    }
-    panic("proc: thread %lu is not listed in pid %lu", thread_tid(t), p->pid);
-}
-
 /* Under proc_lock: end the sleep of every thread of p that must act
  * on what the caller has just recorded, the group leaving (every
  * thread) or a signal (the threads that do not block it; sig 0:
@@ -216,8 +199,6 @@ static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtabl
     if (p == NULL)
         return NULL;
     memset(p, 0, sizeof *p);
-    p->state = PROC_LIVE;
-    p->nthreads = 1;
     p->space = S;
     p->files = files;
     p->fs = fs;
@@ -240,31 +221,14 @@ static struct proc *proc_new(struct proc *parent, struct space *S, struct fdtabl
         p->nreserve = parent->nreserve;
         memcpy(p->reserve, parent->reserve, parent->nreserve * sizeof *p->reserve);
     }
-    proc_table_enter(p);                             /* its pid, and its place on the table */
-    p->parent = parent;
+    proc_tree_enter(p, parent);                      /* its pid, its place on the table and the tree, live */
     if (parent != NULL) {
-        p->sibling = parent->children;
-        parent->children = p;
         p->pgid = parent->pgid;                      /* the process group, the session and the terminal go with a fork */
         p->sid = parent->sid;
         p->ctty = parent->ctty;
     }
-    if (p->pid == INIT_PID)
-        init_proc = p;
     adaptive_release(&proc_lock);
     return p;
-}
-
-/* Unlink a group from its parent's children; proc_lock held. */
-static void unlink_child(struct proc *parent, struct proc *z)
-{
-    struct proc **pp = &parent->children;
-    while (*pp != z) {
-        if (*pp == NULL)
-            panic("proc: pid %lu is not a child of pid %lu", z->pid, parent->pid);
-        pp = &(*pp)->sibling;
-    }
-    *pp = z->sibling;
 }
 
 /* The group is leaving: every thread of it exits at its next return
@@ -347,8 +311,8 @@ void proc_thread_exit(uint64_t code)
         t->clear_child_tid = 0;
     }
     adaptive_acquire(&proc_lock);
-    bool last = --p->nthreads == 0;
-    thread_leave_group(p, t);
+    bool last = proc_tree_thread_out(p) == 0;
+    proc_tree_thread_leave(p, t);
     struct proc *parent = NULL;
     struct space *S = NULL;
     struct fdtable *files = NULL;
@@ -487,8 +451,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
     uint64_t id = thread ? 0 : child_proc->pid;      /* a group's first thread has its pid */
     if (thread) {
         adaptive_acquire(&proc_lock);
-        p->nthreads++;
-        id = proc_table_next_id();                   /* a thread's id is from the pids' counter, as on Linux */
+        id = proc_tree_thread_in(p);                 /* a thread's id is from the pids' counter, as on Linux */
         adaptive_release(&proc_lock);
     }
     struct user_init u = {
@@ -506,7 +469,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
     c = thread_create_user_frame(thread ? "thread" : "proc", child_proc, S, &f,
                                  t->fpu,                     /* saved on this entry: the parent's registers */
                                  &u, USER_THREAD_PRIO);
-    thread_join_group(child_proc, c);                /* listed before it can leave, and before clone returns its id */
+    proc_tree_thread_join(child_proc, c);            /* listed before it can leave, and before clone returns its id */
     adaptive_release(&proc_lock);
     uint64_t result = id;
     if (flags & CLONE_VFORK) {
@@ -662,8 +625,7 @@ uint64_t sys_wait4(uint64_t pid, uint64_t options, uint64_t rusage, uint64_t *st
             }
         }
         if (z != NULL) {
-            unlink_child(p, z);
-            proc_table_remove(z);
+            proc_tree_reap(p, z);
             uint64_t zpid = z->pid, status = z->exit_status;
             adaptive_release(&proc_lock);
             proc_free(z);
@@ -1206,6 +1168,6 @@ void proc_start_init(const char *name)
         panic("init: could not make pid %u", INIT_PID);
     adaptive_acquire(&proc_lock);                    /* made and listed in one section, as clone's */
     struct thread *t = thread_create_proc("init", p, S, p->pid, init_main, USER_THREAD_PRIO);
-    thread_join_group(p, t);
+    proc_tree_thread_join(p, t);
     adaptive_release(&proc_lock);
 }
