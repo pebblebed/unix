@@ -206,6 +206,7 @@ roots = [
   "concurrency.xcall2_bound",
   "concurrency.xcall2_bound_t",
   "concurrency.xcall2_owe",
+  "concurrency.xcall2_call",
   "concurrency.xcall_gen",
   "concurrency.xcall_irq",
   "concurrency.xcall_tso",

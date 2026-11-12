@@ -12,8 +12,9 @@ grain C2.4). This module is the grain's first checkpoint: the
 interrupt's arrival, as a discipline with a clock in model/Pace.lean's
 form (scheduler/loop_ipi2.lean is the worked example of a clock per
 target), and its bound. The ranking of the whole call is checked on
-executions by concurrency/xcall2_bound_sim.py and is owed here, as
-grains C2.4b to C2.4d (the grain's paragraph in PLAN.md). Its constant
+executions by concurrency/xcall2_bound_sim.py and proved by grains
+C2.4b to C2.4d, the call in concurrency/xcall2_call.lean
+(`call_bounded`), which imports this module. Its constant
 is not the one grain C2.1 printed: that was a sum by hand, and a
 ranking counts a pending link as 16 steps, not 15, and two steps C2.1
 did not see (the simulator's header says which), so

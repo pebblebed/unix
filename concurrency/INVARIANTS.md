@@ -582,9 +582,20 @@ target of its own call), and then waits for the acknowledgement count
 to reach the number of targets. While waiting it drains its own
 mailbox and runs any handlers found there. Hence two CPUs that
 cross-call each other at once both complete, whether or not either is
-masked. A cross-call completes within IPI_MAX + INTR_OFF_MAX + the
-handler's bound, since every target is masked for at most
-INTR_OFF_MAX and a target that is itself waiting polls. Every target
+masked. A cross-call of the second family's program (xcall2.lean, the
+wait's poll masked; the emitted program from grain C2.6) returns
+within CALL(n) = ISSUE(n) + (n - 1) WAIT(n) + FIN(n) steps of the
+agents it awaits, on every schedule of the arrival's discipline
+(concurrency/xcall2_call.lean, call_bounded; the discipline is
+xcall2_bound.lean's `arrive IPI`): ISSUE(n) = 19 + 14 (n - 1) for the
+pushes, WAIT(n) = IPI + 2 H (n - 2) + 21 for each target (the
+arrival, its drain of a chain of at most one request per other
+initiator, H = 16 a request), FIN(n) = 11 + H (n - 1) for the
+initiator's own last poll, since every target is masked only in the
+push window or the poll, and a target that is itself waiting polls.
+Read for the kernel, IPI is IPI_MAX with the masked stretch outside
+the model that delays the interrupt, INTR_OFF_MAX, and a handler's
+run is one step of the model, its own bound the handler's. Every target
 runs the handler exactly once per request, and the initiator's wait
 returns only after the last of those runs has finished, with
 acquire/release ordering so the initiator observes the handlers'
@@ -632,8 +643,8 @@ program under an interrupt discipline: masked, the awaited CPU is
 never under a stub (spin_runnable); unmasked, that state is reached
 and never left (lax_deadlock, dead_forever), which is what the
 trusted C this replaced did (found 2026-11-10). Not proved: a bound
-on the call, which needs the interrupt's arrival and the targets'
-masked sections in the model, and the handlers (trusted,
+on this program's call (it is proved of the second family's,
+call_bounded above, whose poll is masked), and the handlers (trusted,
 arch/x86_64/INVARIANTS.md). Under x86-TSO (xcall_tso.lean, by
 model/Wait.lean) the same theorems hold of the state with the store
 buffers drained, a drain spinning on a pending link counted as not
