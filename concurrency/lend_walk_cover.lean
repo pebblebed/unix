@@ -33,10 +33,9 @@ lock, so another CPU's clauses cross a write by chain exclusion
 
 and `hop_lends`, `lends_to_owner` under x86-TSO.
 
-Not here, and owed: that the lending is counted (lend.lean's
-equation, of this program), from which the owner's effective
-priority read from the counts covers the sleeper's; and the cover
-with no chain lock held, which depends on the release. The release
+That the lending is counted is lend_walk_count.lean's. Not here,
+and owed: the cover with no chain lock held, which depends on the
+release. The release
 here is the test's, lend_waive and wake all; PLAN has the release
 that is to replace it (lend_return, wake one, the releaser lending
 the best level left), and `LendsOwner` gains a third case with it:
@@ -60,16 +59,18 @@ structure CovOK (inh tep : Nat → Nat) (c : Cpu) : Prop where
   tO : ((59 ≤ c.pc ∧ c.pc ≤ 77) ∨ (88 ≤ c.pc ∧ c.pc ≤ 106)) → c.l "t" = c.l "o"
   oPos : (57 ≤ c.pc ∧ c.pc ≤ 138) → c.l "o" ≠ 0
   oNone : (50 ≤ c.pc ∧ c.pc ≤ 55) → c.l "o" = 0
-  iRd : (c.pc = 60 ∨ c.pc = 64 ∨ c.pc = 79 ∨ c.pc = 82 ∨ c.pc = 89 ∨ c.pc = 93) →
+  iRd : (c.pc = 60 ∨ c.pc = 64 ∨ c.pc = 79 ∨ c.pc = 82 ∨ c.pc = 83 ∨ c.pc = 89 ∨ c.pc = 93) →
     c.l "i" = inh (c.l "x")
-  iRel : c.pc = 167 → c.l "i" = inh (c.l "l")
+  iRel : (167 ≤ c.pc ∧ c.pc ≤ 171) → c.l "i" = inh (c.l "l")
+  eRel : c.pc = 171 → c.l "e" = tep (c.l "l")
   relNone : c.pc = 168 → inh (c.l "l") = 0
   iOk : c.pc = 64 → c.l "i" = 0 ∨ c.l "i" = c.l "o"
   none : ((65 ≤ c.pc ∧ c.pc ≤ 67) ∨ c.pc = 80 ∨ (84 ≤ c.pc ∧ c.pc ≤ 89) ∨
     (93 ≤ c.pc ∧ c.pc ≤ 96)) → inh (c.l "x") = 0
   tepEq : (c.pc = 67 ∨ c.pc = 73 ∨ c.pc = 96) → tep (c.l "x") = c.l "p"
   mine : (69 ≤ c.pc ∧ c.pc ≤ 73) → inh (c.l "x") = c.l "o"
-  eRd : c.pc = 70 → c.l "e" = tep (c.l "x")
+  eRd : (70 ≤ c.pc ∧ c.pc ≤ 72) → c.l "e" = tep (c.l "x")
+  eW : c.pc = 83 → c.l "e" = tep (c.l "x")
   good : (c.pc = 68 ∨ (74 ≤ c.pc ∧ c.pc ≤ 76) ∨ c.pc = 97 ∨ (104 ≤ c.pc ∧ c.pc ≤ 107) ∨
     (108 ≤ c.pc ∧ c.pc ≤ 110 ∧ c.l "x" ≠ c.l "l")) →
     inh (c.l "x") = c.l "o" ∧ tep (c.l "x") ≤ c.l "p"
@@ -123,12 +124,14 @@ theorem CovOK.frame {inh tep inh' tep' : Nat → Nat} {c : Cpu} (h : CovOK inh t
   · exact h.oNone
   · intro hp; rw [(hx (by omega)).1]; exact h.iRd hp
   · intro hp; rw [(hr (by omega)).1]; exact h.iRel hp
+  · intro hp; rw [(hr (by omega)).2]; exact h.eRel hp
   · intro hp; rw [(hr (by omega)).1]; exact h.relNone hp
   · exact h.iOk
   · intro hp; rw [(hx (by omega)).1]; exact h.none hp
   · intro hp; rw [(hx (by omega)).2]; exact h.tepEq hp
   · intro hp; rw [(hx (by omega)).1]; exact h.mine hp
   · intro hp; rw [(hx (by omega)).2]; exact h.eRd hp
+  · intro hp; rw [(hx (by omega)).2]; exact h.eW hp
   · intro hp
     obtain ⟨e1, e2⟩ := hx (by omega)
     rw [e1, e2]; exact h.good hp
@@ -242,6 +245,8 @@ macro "cv_close " hp:ident : tactic => `(tactic| (
       | (have hf := hk.tepEq; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.mine; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.eRd; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_def, $hp:ident] using hf)
+      | (have hf := hk.eW; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_def, $hp:ident] using hf)
+      | (have hf := hk.eRel; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.good; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.ok; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.moved; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_def, $hp:ident] using hf)
@@ -477,7 +482,7 @@ theorem cov_step_47_80 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
     · cv_fin hp
       · intro _
         have a := hk.mine (by omega)
-        have b := hk.eRd hp
+        have b := hk.eRd (by omega)
         have hc' : ¬ (s.cpu k).l "p" < (s.cpu k).l "e" := fun hlt => hc (decide_eq_true hlt)
         exact ⟨a, by show s.g "tepri" ((s.cpu k).l "x") ≤ (s.cpu k).l "p"; omega⟩
   · cv_k hp   -- 71
@@ -525,6 +530,7 @@ theorem cov_step_80_112 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · cv_k hp   -- 80
   · exact absurd hp (by have := hik.dead; omega)   -- 81
   · cv_k hp   -- 82
+    · intro _; simp [upd_apply, hk.ts (by omega)]
   · have hk := h.cpu k   -- 83
     have hts := hk.ts (by omega)
     step_simp hp prog_eq
@@ -736,7 +742,7 @@ theorem cov_step_160_188 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · cb_k hp   -- 167
     · cv_fin hp
       · intro _
-        have e := hk.iRel hp
+        have e := hk.iRel (by omega)
         have h0 : (s.cpu k).l "i" = 0 := by simpa using hc
         show s.g "inh" ((s.cpu k).l "l") = 0
         omega
@@ -747,6 +753,7 @@ theorem cov_step_160_188 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
     cv_close hp
   · exact absurd hp (by have := hik.dead; omega)   -- 169
   · cv_k hp   -- 170
+    · intro _; simp [upd_apply, hk.tsR (by omega)]
   · have hk := h.cpu k   -- 171
     have hts := hk.tsR (by omega)
     step_simp hp prog_eq

@@ -295,8 +295,11 @@ Map of the source tree:
                          lends to the owner read, at the walker's
                          level or better; one refusal to a hop; a
                          turnstile lends to its lock's owner or to
-                         a releaser not yet done. The counts are
-                         owed
+                         a releaser not yet done
+      lend_walk_count.lean the lending counted in the walk's
+                         program: a turnstile that lends is counted
+                         at every instant, so the owner's effective
+                         priority from the counts covers the walker
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet

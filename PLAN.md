@@ -784,11 +784,16 @@ at a level at least as good as the walker's), `hop_owner`,
 `second_inherit_accepts` (at most one refusal to a hop),
 `own_lent` (the caller's own lock stays lent to its sleep) and
 `lends_to_owner` (at every instant a turnstile lends to its lock's
-owner or to a releaser on its way to stop the lending). Owed of the
-walk: that the lending is counted in this program (lend.lean's
-equation), so that the effective priority read from the counts
-covers the sleeper's; and the cover with no chain lock held, which
-waits on the release: the test's is lend_waive and wake all, and
+owner or to a releaser on its way to stop the lending). And the
+lending is counted in this program (lend_walk_count.lean, a third
+invariant: lend.lean's equation over the locks' turnstiles):
+`walk_counts`, `lends_counted`, `epri_covers`, and `hop_covers`
+(when a hop is done with lend_inherit, the owner's effective
+priority computed from the counts is at least as good as the
+walker's level). Owed of the walk: that the scan inlined in the
+block path returns that effective priority (lend_scan.lean's
+theorem, of this program); and the cover with no chain lock held,
+which waits on the release: the test's is lend_waive and wake all, and
 the release provisionally chosen by the coordinating session
 (2026-11-12, for the owner to confirm: lend_return, wake one, the
 releaser lending the best level left) changes `lends_to_owner` by a
