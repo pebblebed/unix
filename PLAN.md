@@ -1517,6 +1517,178 @@ level of a lock as a function of the state, readable under the lock's
 chain lock (the scan the wake makes for the swap's partner), with its
 theorem: it is the least level with a head, and after the pop the
 best remaining.
+B2's row, owed, in order, as grains (2026-11-12, at the wind-down the
+owner asked for; one grain to a session; each ends pushed, with the
+simulator concurrency/turnstile2_sim.py still passing 40 runs and
+`lake build` of the family with no sorry). Where the family stands:
+of turnstile2.lean's 125 instructions, every step that writes none of
+the structure's words is proved (turnstile2_step.lean,
+turnstile2_step2.lean), and the ticket, the two releases and the
+woken thread's store of RUNNING (turnstile2_lock.lean). A step's
+theorem has the shape `step_<pc>` (or `_t`, `_f` for a branch's
+sides): from `Inv s`, its witness's `ListsOK s W` and `CpuOK` of
+every CPU, and the pc, `Inv (step prog s k v)`. Grains T.1 to T.6
+touch different instructions and can run side by side if each puts
+its theorems in a file of its own (turnstile2_w<n>.lean) and leaves
+turnstile2_inv.lean's statement alone; a grain that finds a clause
+missing adds it to turnstile2_inv.lean and to the simulator first,
+alone, and says so here.
+T.1, the two other state writes. Files: turnstile2_lock.lean.
+Statement: `step_38` (the blocker's exchange of BLOCKED) and
+`step_91` (the wake's compare-and-swap of BLOCKED to WAKING, both
+outcomes). Imitate: `step_45`, by `Inv.frameS`. For 91 the popping
+role ends: RolesEqL's `rPopping` is an iff and must become "popping
+after implies popping before", with the one use of the other
+direction (ListsOK.congrS's `spinMem`) taking a hypothesis, as hSlP
+was made. The check: the build.
+T.2, the prologue, pcs 0 to 2. Files: turnstile2_w1.lean. They
+write `current`, `state` and `ts` of the CPU's own thread, and the
+thread becomes live at pc 3. Needs: a frame like `Inv.frameS` for
+one thread's `ts` (GSameL less `ts`; what `carry`, `ownInj`,
+`ownLiveT` and `ownDead` ask is asked of the step). Imitate:
+`ListsOK.congrS` and how `ListsOK.congr` is its instance.
+T.3, the block's writes that change no list: 17 (`on`), 22 and 23
+(the donation: `lts`, `sobj`), 25 and 27 (the blocker's own links),
+33 (`tpri`), 35 (`cnt`), 37. Needs: for each word a frame "the store
+differs at one index, and no clause reads that index now" (the
+blocker is `enrolling`, on no list: from `onMem` and `mem`); for 22
+the turnstile becomes active (`inactive`, `ltsInj`, `ltsLive`,
+`carry` with the blocker in transit). Imitate: `ListsOK.congrS`.
+T.4, the block's link: 29 or 31, and 32. The witness changes: the
+level's list gains the blocker at its end. Needs: model/Chain.lean's
+`append_last`; `tl0` and `tlLast` (proved at 28); the lemma that the
+new list is duplicate-free and disjoint from the others (the blocker
+on no list). Imitate: scheduler/fifo.lean's push and
+scheduler/runqueue2_inv.lean's enqueue (a doubly linked list with a
+mirror).
+T.5, the wake's writes: 62, 66, 68 (the unlink at a head: the witness
+loses its first thread; `Gap`), 69 (`on` cleared), 71 (`cnt`), 73 and
+74 (the turnstile handed back), 86 and 87 (the swap; `carry0` during
+87). Imitate: scheduler/runqueue2_inv.lean's pick for the unlink;
+`step_85` for how `carry` is used.
+T.6, the move's writes: 105 or 107, 109 or 111 (an unlink anywhere in
+a list, by `Gap`), 112, 114, 116 or 118, 119, 120 (the append at the
+new level, as T.4). Imitate: scheduler/runqueue2_inv.lean's requeue.
+T.7, the step theorem. Files: turnstile2_thm.lean. Statement:
+`inv_step` (every step keeps `Inv`: cases on the pc by model/
+Tactics.lean's `pc_cases`, a branch's sides by cases on its
+condition) and `inv_reach`. Imitate: concurrency/turnstile_step.lean.
+T.8, the named theorems, each from `Inv` of a reachable state, their
+statements being in turnstile2_inv.lean already (`ChainExclusive`
+(in), `WakeFindsBlocked`, `Ownership`, `ActiveNamed`, `Fifos`,
+`PopUnlisted`, `PopExclusive`, `WakeTakesBest`, `OnUnderChain` (its
+core is `Inv.enrolled`), `AwakeOff`, `WakeCleared`, `MoveEnrolled`),
+and `turnstile_wakers` at the wake's pc 91. B1's walk relies on the
+last four and on a popped thread staying asleep until its popper
+wakes it (`popSpin`, `popU`).
+T.9, the exports B1b and B1 wait for. Statement: the best waiting
+level of a lock as a function of the state (the least level whose
+list in the witness is not empty), equal to what the wake's scan
+finds (`below`, `tHead`), and after a pop the best remaining; and the
+body's theorem for turnstile_change_pri under the walk's precondition
+(the thread enrolled on the lock, the lock's chain held).
+T.10, the order: turnstile2_fifo.lean (first in first out within a
+level; a sleeper at position i of its level is taken within i + 1
+pops that find the better levels empty; membership per lock as a
+function of the state, the count the sum over levels). Imitate:
+concurrency/turnstile_fifo.lean. The simulator already carries the
+ghost stamps.
+T.11, x86-TSO: turnstile2_tso.lean, by model/DRF.lean's footprint
+form (`on` and `state` are read-modify-written and are not in the
+plain-store footprint). Imitate: scheduler/runqueue2_tso.lean.
+Then, on the scheduler's second family and unchanged from the
+backlog: the online-count clause's bite as a theorem; the tighter
+constant for the root guarantee; the tick's own machine as a monitor
+refining `tick TS`; wakeup latency as one statement. Not to start
+without the owner's word: the block's text under B1's provisional
+"release wakes one" (a blocker's lend_return after its exchange on
+`on` and before lend_epri), and the "Fairness" question (the lag
+bound is false of a thread that yields; B2 recommends restricting it
+to threads that use their slices).
+Row C2, the bound on the whole cross-call, cut into grains
+(2026-11-12; the decision is in the decisions below, "Cross-calls,
+realised", its second DECIDED of 2026-11-12). One grain to a session.
+Grain C2.1 runs first; C2.2 may run beside it; C2.3 and C2.5 run side
+by side once C2.2 is in; C2.4 needs C2.2 and C2.3; C2.6 is last and
+alone.
+C2.1, the simulator. Files: concurrency/xcall2_sim.py (new), from
+concurrency/xcall_sim.py, and concurrency/xcall2_flood_sim.py from
+xcall_flood_sim.py. Change: in the wait's drain (xcall.lean's pcs 32
+to 47) a step "intr_off" before the exchange of pc 33 and a step
+"intr_on" where the drain's loop leaves with `cur` empty, before the
+pause of pc 47; the interrupt mode's masked set becomes the push
+window and that stretch. Imitate: xcall_sim.py's `run_irq`. The
+check that decides it: every check of xcall_sim.py holds on the new
+program; the flood's schedule is refused by the discipline (stub 0
+may not start while thread level 0 is in its masked poll) and, run
+with the thread level allowed its steps, issuer 2 returns; and the
+simulator prints, for 2, 3 and 4 CPUs, the longest call seen in
+awaited steps beside the expression C2.4 will prove, with a run that
+attains it.
+C2.2, the program and its safety. Files: concurrency/xcall2.lean
+(new), lakefile.toml, concurrency/Makefile, README.md. Change:
+xcall.lean's `test` with `.prim "intr_off"` after the assignment of
+`m` (pc 32) and `.prim "intr_on"` at the drain's exit; `prog_eq` (70
+instructions); the table from xcall.lean's pcs (to 32 the same, 33 to
+46 one more, 47 on two more) as theorems, and every theorem of
+xcall.lean under its name in namespace Xcall2 (`run_owed`,
+`push_fresh`, `wait_covers`, `no_use_after_return`, `count_eq`,
+`pending_has_linker`). The two new instructions write nothing, so a
+clause that held between two old pcs holds at the new one between
+them. Imitate: scheduler/whole2.lean (`old2new` and how a port keeps
+names), HACKING.md's traps for a longer listing (maxRecDepth). The
+check: `lake build concurrency.xcall2`, no sorry, `#print axioms` of
+each exported theorem as xcall.lean's.
+C2.3, the interrupt discipline. Files: concurrency/xcall2_irq.lean
+(new). Statement: xcall_irq.lean's `IReach` with `masked` the push
+window and the poll's stretch in xcall2's pcs; `spin_runnable` as
+there; `lax_deadlock` kept for the open push window; and new,
+`held_moves`: in every state the discipline reaches, a request that
+is off a mailbox and not yet acknowledged (some agent's `cur`,
+between its exchange and its fetch-and-add) is a stub's or a thread
+level's at a masked pc, so its holder's CPU runs no other agent.
+Imitate: concurrency/xcall_irq.lean, `IReach.unmasked` and
+`spin_runnable`. The check: `lake build`, no sorry; the simulator of
+C2.1 asserting `held_moves` at every state.
+C2.4, the bound. Files: concurrency/xcall2_bound.lean (new),
+concurrency/INVARIANTS.md ("Cross-calls"). Statement: under two
+named clauses of discipline, a call returns within a sum of symbols.
+The clauses: the interrupt's arrival, a clock in model/Pace.lean's
+form as scheduler/loop_ipi2.lean has for the reschedule interrupt (an
+unmasked CPU whose mailbox is not empty has its stub started within
+IPI awaited steps); and the initiator's online count is at most the
+CPUs that exist (else it counts a mailbox nobody drains). The sum:
+the pushes, one window per target; then per target the arrival, the
+target's longest masked stretch (INTR_OFF_MAX, of which the masked
+poll is now one case) and its drain of a chain of at most one request
+per initiator, each a handler's run. Symbols only (IPI, INTR_OFF_MAX,
+a handler's bound, a per-request constant like scheduler/
+whole2_live.lean's CORE); the constant is the one C2.1 printed.
+Imitate: scheduler/loop_ipi2.lean (`listed_enter_bounded`) for the
+arrival and model/Progress.lean's `PRanked.bound` for the ranking;
+concurrency/adaptive_bound.lean for a bound over a lock-free
+exchange. The check: `lake build`, no sorry, and the simulator
+attaining the constant. Only when this is in does
+concurrency/INVARIANTS.md's sentence "A cross-call completes within
+..." cite a theorem; reword it to the theorem's constant.
+C2.5, x86-TSO. Files: concurrency/xcall2_tso.lean,
+concurrency/xcall2_tso_irq.lean, concurrency/xcall2_tso_irq_sim.py
+(new). Statement: the theorems of xcall_tso.lean and
+xcall_tso_irq.lean under their names over xcall2's program
+(`return_drained`, `return_drained_irq` and the footprint facts); the
+two new instructions are primitives that store nothing, and the
+masked poll only removes interleavings of a stub with its own thread
+level. Imitate: the two first-family files, ported by the pc table
+of C2.2. The check: `lake build`, no sorry; the ported simulator.
+C2.6, the switch. Files: concurrency/xcall_gen.lean (print xcall2's
+program; `intr_off` and `intr_on` already print as `was =
+intr_disable()` and `intr_set(was)`), concurrency/xcall.c by `make
+check` and never by hand, concurrency/INVARIANTS.md, the root
+INVARIANTS.md and arch/x86_64/INVARIANTS.md (the poll among the
+masked code, its length in symbols), concurrency/LOCKORDER if it lists
+masked code, lakefile.toml, the Makefile; then the first family deleted and
+citations moved. The check: the whole gate (`make` with no warning
+and "xcall.c matches xcall.lean", the boot test PASS).
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
@@ -2883,6 +3055,39 @@ so it and the initiator would wait for each other. Every core class
 is or may be waited for masked, no caller held one (vm's hold
 adaptive locks), and the rule is now in concurrency/INVARIANTS.md and
 LOCKORDER; the push window joined the root's list of masked code.
+DECIDED (2026-11-12, by the owner, on B2's analysis): the wait's
+poll is masked. As emitted today a cross-call has no bound. An
+initiator waiting for its acknowledgements drains its own mailbox at
+thread level with interrupts on; the drain's exchange takes the whole
+chain off the mailbox, and from there to the acknowledgement of each
+request only that thread level can answer it. Its CPU's interrupt
+stub can run in between, and a third CPU that keeps calling keeps the
+stub running: concurrency/xcall_flood_sim.py is the schedule, allowed
+by concurrency/xcall_irq.lean's discipline, on which 200 calls are
+answered by the stub while the thread level, holding another
+initiator's request, takes no step and that initiator waits. Three
+ways out were put: assume that between two stubs a thread level takes
+a step (an assumption about hardware that x86 does not give); mask
+the poll; or bound only calls whose targets are not themselves
+waiting. The second is taken: the wait's drain disables interrupts
+before its exchange and restores them when the chain it took is
+empty, so a request off a mailbox is always in the hands of code that
+moves (a stub, which runs to its end, or a masked thread level), and
+the bound is a sum, not a product. What it costs, and what a session
+doing the work must write down, not discover: the masked stretch is
+the whole chain the exchange took, at most one request per other
+initiator, so the poll joins the root's list of masked code with
+(the number of CPUs less one) handler runs as its length, in symbols,
+and INTR_OFF_MAX's account in the root INVARIANTS.md and
+arch/x86_64/INVARIANTS.md is reworded with it; a handler therefore
+stays code that never waits. The spin on a pending link inside the
+masked poll is safe by the push window being masked
+(xcall_irq.lean's `spin_runnable`): the pusher is on another CPU,
+takes no interrupt and stores its link. The safety theorems do not
+change in statement. The work lands by expand and contract (a second
+family, concurrency/xcall2*, beside the first, nothing emitted from
+it until the last grain), cut into grains under row C2 in "In
+flight". B2's session does not make the edit.
 
 Linker. DECIDED (milestone 1): ld.lld and llvm-objcopy from Homebrew
 (formulae lld and llvm), Apple clang as the compiler. mk/flags.mk

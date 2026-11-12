@@ -397,6 +397,9 @@ Map of the source tree:
                          xcall_prims.h; xcall_handlers.c, trusted, is
                          the enumerated handlers; xcall_sim.py checks
                          the invariant and the deadlock on executions
+      xcall_flood_sim.py a schedule on which a cross-call never
+                         returns: why the wait's poll is to be masked
+                         (PLAN.md, row C2)
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c
