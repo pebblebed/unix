@@ -7,8 +7,8 @@ import concurrency.turnstile2_w1
 The step theorem of concurrency/turnstile2_inv.lean's invariant,
 continued (PLAN.md, B2's T.3): the block's writes that change no
 list. Proved: 17 (`on`), 23 (`sobj`), 25 (`tnext`), 27 (`tprev`), 33
-(`tpri`), 35 (`cnt`), 37 (`blk`). Not proved: 22 (`lts`), for a
-clause `Inv` lacks.
+(`tpri`), 35 (`cnt`), 37 (`blk`). 22 (`lts`), the donation, is
+concurrency/turnstile2_w3d.lean's.
 
 The frame. `ListsOK.congrB` is `ListsOK.congr`
 (concurrency/turnstile2_fr.lean) with six words let go: `on`,
@@ -37,14 +37,14 @@ turnstile2_sim.py's `check_inv` keeps both under their names):
   lock names 0, so without it nothing stops the blocker's thread from
   sitting on a list at an index below NPRIO, whose chain and mirror
   the stores at 25 and 27 would then break.
-* For 22, at the swap no thread names the lock's turnstile: in
-  `ListsOK`, `∀ c τ, (s.cpu c).pc = 87 → s.g "ts" τ ≠ (s.cpu c).l "ts"`.
+* For 22, at the swap no thread names the lock's turnstile: now
+  `swapFree` in `CpuOK`.
   The donation at 22 makes the blocker's own turnstile the lock's;
   that no other lock names it is `carry` and `ownInj` for every lock
   but one in its swap's instruction (`swapWin`), where `carry0` says
-  only that no sleeper or thread in transit names it. A state with
-  the blocker's turnstile the swapping lock's satisfies `Inv`, and
-  the store at 22 breaks `ltsInj` in it.
+  only that no sleeper or thread in transit names it. Without the
+  clause a state with the blocker's turnstile the swapping lock's
+  satisfies `Inv`, and the store at 22 breaks `ltsInj` in it.
 -/
 
 set_option warningAsError true
