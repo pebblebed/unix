@@ -6,7 +6,9 @@ import concurrency.turnstile2_w1
 
 The step theorem of concurrency/turnstile2_inv.lean's invariant,
 continued (PLAN.md, B2's T.3): the block's writes that change no
-list.
+list. Proved: 17 (`on`), 23 (`sobj`), 33 (`tpri`), 35 (`cnt`), 37
+(`blk`); 25 (`tnext`) and 27 (`tprev`) under one hypothesis, `hz`.
+Not proved: 22 (`lts`), for a clause `Inv` lacks.
 
 The frame. `ListsOK.congrB` is `ListsOK.congr`
 (concurrency/turnstile2_fr.lean) with six words let go: `on`,
@@ -17,7 +19,32 @@ those clauses alone read, which a step may end (`priStale` at 33,
 `state` stay as they were (`GSameB`). `CpuOK.sameB` is
 `CpuOK.same` with the same words let go, asking of the step only the
 indices the clauses read at the CPU's pc. `Inv.frameB` puts them
-together; each step is one application of it.
+together; each step is one application of it, the clauses of
+`ListsW` the step leaves alone carried by `ListsOK.chainB` and its
+siblings.
+
+Why each store is read by no clause but the ones argued: the
+blocker before its link is no sleeper (`mem`), no waker's or mover's
+thread (`popSpin`, `movSpin`), and names no lock (`Inv.on_zero`); a
+CPU in another chain section holds another lock, whose turnstile is
+not this one (`ltsInj`) or is emptied (`lastOne`).
+
+The two clauses owed (PLAN.md, B2's T.3; neither is in `Inv`, and
+turnstile2_sim.py's 40 runs keep both, checked by a wrapper):
+
+* `hz`, the lists of turnstile 0 are empty: in `ListsOK`,
+  `∀ p, p < NPRIO → W p = []`. `inactive` speaks only of a turnstile
+  no lock names, and every idle lock names 0, so nothing stops the
+  blocker's thread from sitting on a list at an index below NPRIO,
+  whose chain and mirror the stores at 25 and 27 would then break.
+* For 22, at the swap no thread names the lock's turnstile: in
+  `ListsOK`, `∀ c τ, (s.cpu c).pc = 87 → s.g "ts" τ ≠ (s.cpu c).l "ts"`.
+  The donation at 22 makes the blocker's own turnstile the lock's;
+  that no other lock names it is `carry` and `ownInj` for every lock
+  but one in its swap's instruction (`swapWin`), where `carry0` says
+  only that no sleeper or thread in transit names it. A state with
+  the blocker's turnstile the swapping lock's satisfies `Inv`, and
+  the store at 22 breaks `ltsInj` in it.
 -/
 
 set_option warningAsError true
@@ -900,6 +927,161 @@ theorem step_35 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     simp [Store.set_def, hne]
 
 
+/-! ## The blocker's own links (pcs 25 and 27)
+
+The blocker is on no list before its link: a list of an active
+turnstile holds sleepers (`mem`), one of a turnstile no lock names is
+empty (`inactive`, and `lastOne` for one just handed back). But the
+lists of turnstile 0 (`TURNSTILE_NONE`, indices below NPRIO) no clause
+of `Inv` speaks of: `inactive` asks that no lock name the turnstile,
+and every idle lock names 0. So the two stores are proved under `hz`,
+those lists empty, the clause owed to turnstile2_inv.lean's `ListsOK`
+(PLAN.md, B2's T.3). -/
+
+/-- A blocker before its link is on no list, given turnstile 0 has
+none. -/
+theorem blk_not_listed {W : Nat → List Nat} (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c))
+    (hz : ∀ p, p < NPRIO → W p = []) {k : Fin n} (hna : ¬ appended (s.cpu k))
+    (hns : ¬ sleeping (s.cpu k)) (i : Nat) : k.val + 1 ∉ W i := by
+  intro hm
+  have hi : i = (i / NPRIO) * NPRIO + i % NPRIO := by simp only [NPRIO]; omega
+  have hp : i % NPRIO < NPRIO := by simp only [NPRIO]; omega
+  rw [hi] at hm
+  by_cases hu0 : i / NPRIO = 0
+  · rw [hu0, Nat.zero_mul, Nat.zero_add, hz _ hp] at hm; simp at hm
+  by_cases hn : ∃ l, s.g "lts" l = i / NPRIO
+  · obtain ⟨l, hl⟩ := hn
+    exact blk_not_member hL hna hns l (by rw [hl]; exact hu0) ⟨_, hp, by rw [hl]; exact hm⟩
+  by_cases hw : ∃ c, sobjWin (s.cpu c) (i / NPRIO)
+  · obtain ⟨c, e, hc⟩ := hw
+    rcases hc with hc | hc
+    · exact hn ⟨_, ((hC c).tsActive (by omega)).1.trans e⟩
+    · rw [← e, ((hC c).lastOne (by omega)).2 _ hp] at hm; simp at hm
+  · have := ((hL.inactive _ (fun l hl => hn ⟨l, hl⟩) (fun c hc => hw ⟨c, hc⟩)).1 _ hp).1
+    rw [this] at hm; simp at hm
+
+set_option maxHeartbeats 4000000 in
+/-- The store of the blocker's link: no list holds it, so no chain
+reads its link. Under `hz`, the clause owed. -/
+theorem step_25 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (hz : ∀ p, p < NPRIO → W p = []) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 25) : Inv (step prog s k v) := by
+  have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
+  have hid := h.ids k
+  have hk : inCrit (s.cpu k) := by unfold inCrit; omega
+  have hna : ¬ appended (s.cpu k) := by unfold appended; omega
+  have hns : ¬ sleeping (s.cpu k) := by unfold sleeping; omega
+  have hnl := blk_not_listed hL hC hz hna hns
+  have honk : s.g "on" (k.val + 1) = (s.cpu k).l "l" := by
+    have := (hC k).onSelf (by omega); rw [hid] at this; exact this
+  step_simp hp prog_eq
+  rw [hself]
+  have hg : GSameB s.g (s.g.set "tnext" (k.val + 1) 0) := by
+    constructor <;> intro _ <;> simp [Store.set_def]
+  refine Inv.frameB h hL hC k _ _ _ hg ?_ ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_
+  · intro _; simp [Store.set_def]
+  · intro _; simp [Store.set_def]
+  · b_roles hp
+  · b_lock hp
+  · simp [holding, hp, upd_apply]
+  · clear hnl hg hk
+    b_own hp
+  · exact ⟨hL.chainB hg (fun a i ha => by
+        have : a ≠ k.val + 1 := fun e => hnl i (e ▸ ha)
+        simp [Store.set_def, this]),
+      hL.mirrorB (fun _ _ _ => by simp [Store.set_def]) (by b_keep hp [prevStale]),
+      hL.memPriB hg (fun _ _ _ _ => by simp [Store.set_def]) (by b_keep hp [priStale]),
+      hL.memOnB hg (fun _ _ _ _ => by simp [Store.set_def]),
+      hL.onMemB hg (fun τ hne => absurd (by simp [Store.set_def]) hne)
+        (fun _ => by simp [Store.set_def]) (by b_keep hp [unlinked, moving])
+        (by b_keep hp [enrolling]) (by b_keep hp [priStale]),
+      (hL.cntOKB hg (fun _ => by simp [Store.set_def]) (by b_same hp [cntLow])
+          (by b_same hp [cntHigh, moving])).1,
+      (hL.cntOKB hg (fun _ => by simp [Store.set_def]) (by b_same hp [cntLow])
+          (by b_same hp [cntHigh, moving])).2.1,
+      (hL.cntOKB hg (fun _ => by simp [Store.set_def]) (by b_same hp [cntLow])
+          (by b_same hp [cntHigh, moving])).2.2,
+      hL.sobjOKB hg (fun _ => by simp [Store.set_def]) (by b_keep hp [sobjWin]),
+      hL.inactiveB hg (fun _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
+          (by b_keep hp [sobjWin]),
+      (hL.deadB hg (by b_rolesB hp) (by simp [Store.set_def])
+          (fun _ _ => by simp [Store.set_def]) (by simp [Store.set_def])).1,
+      (hL.deadB hg (by b_rolesB hp) (by simp [Store.set_def])
+          (fun _ _ => by simp [Store.set_def]) (by simp [Store.set_def])).2⟩
+  · intro c hck
+    have hck' : (c : Nat) ≠ k := fun e => hck (Fin.ext e)
+    have htk : ((59 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 69) ∨
+        (97 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 121)) → (s.cpu c).l "t" ≠ k.val + 1 :=
+      blk_not_t hL hC hna hns c (fun hh e => by
+        rw [honk] at e
+        exact hck (h.sameLock hC c k (by unfold inCrit; omega) hk e.symm))
+    exact (hC c).sameB hg (by simp [Store.set_def]) (by simp [Store.set_def])
+      (by simp [Store.set_def, h.ids c, hck']) (by simp [Store.set_def])
+      (fun hh => by simp [Store.set_def, htk hh]) (fun _ => by simp [Store.set_def])
+      (fun hh hm => by simp [Store.set_def]; exact (hC c).mOn hh hm)
+      (fun _ => by simp [Store.set_def])
+
+set_option maxHeartbeats 4000000 in
+/-- The store of the blocker's back link: no list holds it, so no
+mirror reads it. Under `hz`, the clause owed. -/
+theorem step_27 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (hz : ∀ p, p < NPRIO → W p = []) (k : Fin n) (v : Nat)
+    (hp : (s.cpu k).pc = 27) : Inv (step prog s k v) := by
+  have hself : (s.cpu k).l "self" = k.val + 1 := by rw [(hC k).self (by omega), h.ids k]
+  have hid := h.ids k
+  have hk : inCrit (s.cpu k) := by unfold inCrit; omega
+  have hna : ¬ appended (s.cpu k) := by unfold appended; omega
+  have hns : ¬ sleeping (s.cpu k) := by unfold sleeping; omega
+  have hnl := blk_not_listed hL hC hz hna hns
+  have honk : s.g "on" (k.val + 1) = (s.cpu k).l "l" := by
+    have := (hC k).onSelf (by omega); rw [hid] at this; exact this
+  step_simp hp prog_eq
+  rw [hself]
+  have hg : GSameB s.g (s.g.set "tprev" (k.val + 1) ((s.cpu k).l "tl")) := by
+    constructor <;> intro _ <;> simp [Store.set_def]
+  refine Inv.frameB h hL hC k _ _ _ hg ?_ ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_
+  · intro _; simp [Store.set_def]
+  · intro _; simp [Store.set_def]
+  · b_roles hp
+  · b_lock hp
+  · simp [holding, hp, upd_apply]
+  · clear hnl hg hk
+    b_own hp
+  · exact ⟨hL.chainB hg (fun _ _ _ => by simp [Store.set_def]),
+      hL.mirrorB (fun b i hb => by
+        have : b ≠ k.val + 1 := fun e => hnl i (e ▸ hb)
+        simp [Store.set_def, this]) (by b_keep hp [prevStale]),
+      hL.memPriB hg (fun _ _ _ _ => by simp [Store.set_def]) (by b_keep hp [priStale]),
+      hL.memOnB hg (fun _ _ _ _ => by simp [Store.set_def]),
+      hL.onMemB hg (fun τ hne => absurd (by simp [Store.set_def]) hne)
+        (fun _ => by simp [Store.set_def]) (by b_keep hp [unlinked, moving])
+        (by b_keep hp [enrolling]) (by b_keep hp [priStale]),
+      (hL.cntOKB hg (fun _ => by simp [Store.set_def]) (by b_same hp [cntLow])
+          (by b_same hp [cntHigh, moving])).1,
+      (hL.cntOKB hg (fun _ => by simp [Store.set_def]) (by b_same hp [cntLow])
+          (by b_same hp [cntHigh, moving])).2.1,
+      (hL.cntOKB hg (fun _ => by simp [Store.set_def]) (by b_same hp [cntLow])
+          (by b_same hp [cntHigh, moving])).2.2,
+      hL.sobjOKB hg (fun _ => by simp [Store.set_def]) (by b_keep hp [sobjWin]),
+      hL.inactiveB hg (fun _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
+          (by b_keep hp [sobjWin]),
+      (hL.deadB hg (by b_rolesB hp) (by simp [Store.set_def])
+          (fun _ _ => by simp [Store.set_def]) (by simp [Store.set_def])).1,
+      (hL.deadB hg (by b_rolesB hp) (by simp [Store.set_def])
+          (fun _ _ => by simp [Store.set_def]) (by simp [Store.set_def])).2⟩
+  · intro c hck
+    have hck' : (c : Nat) ≠ k := fun e => hck (Fin.ext e)
+    have htk : ((59 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 69) ∨
+        (97 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 121)) → (s.cpu c).l "t" ≠ k.val + 1 :=
+      blk_not_t hL hC hna hns c (fun hh e => by
+        rw [honk] at e
+        exact hck (h.sameLock hC c k (by unfold inCrit; omega) hk e.symm))
+    exact (hC c).sameB hg (by simp [Store.set_def]) (by simp [Store.set_def])
+      (by simp [Store.set_def]) (by simp [Store.set_def, h.ids c, hck'])
+      (fun hh => by simp [Store.set_def, htk hh]) (fun _ => by simp [Store.set_def])
+      (fun hh hm => by simp [Store.set_def]; exact (hC c).mOn hh hm)
+      (fun _ => by simp [Store.set_def])
+
 /-! No `sorry` beneath the steps. -/
 
 /-- info: 'Concurrency.Turnstile2.step_17' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -916,5 +1098,11 @@ theorem step_35 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 
 /-- info: 'Concurrency.Turnstile2.step_35' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms step_35
+
+/-- info: 'Concurrency.Turnstile2.step_25' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_25
+
+/-- info: 'Concurrency.Turnstile2.step_27' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms step_27
 
 end Concurrency.Turnstile2

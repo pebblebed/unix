@@ -2052,13 +2052,40 @@ Landed: `step_0`, `step_1`, `step_2` by one frame, `Inv.prologue`.
 `ListsOK.congrT` is `congrS` with `ts` and liveness let go, the
 clauses that read them asked of the step; `ListsOK.prologue` is its
 instance. No clause added; the sim's 40 runs hold.
-T.3 (taken, 2026-11-12), the block's writes that change no list: 17 (`on`), 22 and 23
+T.3 (taken, 2026-11-12; stopped, two clauses owed: 17, 23, 33, 35,
+37 proved, 25 and 27 under one hypothesis, 22 not), the block's writes that change no list: 17 (`on`), 22 and 23
 (the donation: `lts`, `sobj`), 25 and 27 (the blocker's own links),
 33 (`tpri`), 35 (`cnt`), 37. Needs: for each word a frame "the store
 differs at one index, and no clause reads that index now" (the
 blocker is `enrolling`, on no list: from `onMem` and `mem`); for 22
 the turnstile becomes active (`inactive`, `ltsInj`, `ltsLive`,
 `carry` with the blocker in transit). Imitate: `ListsOK.congrS`.
+Landed, concurrency/turnstile2_w3.lean: one frame for all of them,
+`Inv.frameB` (`ListsOK.congrB`: `congr` with `on`, `tnext`, `tprev`,
+`tpri`, `cnt`, `sobj` let go, the twelve clauses that read them,
+`ListsW`, asked of the step; `CpuOK.sameB`), and `step_17`,
+`step_23`, `step_33`, `step_35`, `step_37`. `step_25` and `step_27`
+hold under `hz : ∀ p, p < NPRIO → W p = []`. Owed, by the grain's
+rules not added: (1) in turnstile2_inv.lean's `ListsOK`, `zero : ∀ p,
+p < NPRIO → W p = []`, the lists of turnstile 0 empty. `inactive`
+speaks only of a turnstile no lock names, and every idle lock names
+0, so `Inv` admits the blocker's thread on a list below NPRIO, whose
+chain and mirror the stores at 25 and 27 break; with it `hz` is the
+clause. (2) For 22, in `CpuOK`, `swapFree : c.pc = 87 → ∀ τ, g "ts" τ
+≠ c.l "ts"`: at the swap no thread names the lock's turnstile (made
+at 86, whose store takes it from the woken thread, `carries`, the
+others not having it by `ownInj`). The donation needs the blocker's
+turnstile named by no lock; for every lock but one in its swap's
+instruction that is `carry` with `ownInj`, but there `carry0` says
+only that no sleeper or thread in transit names it, so `Inv` admits
+the blocker's turnstile as the swapping lock's, and the store at 22
+breaks `ltsInj`. turnstile2_sim.py's 40 runs keep both clauses in
+every state (a wrapper, not yet in `check_inv`; 3686 states at 87).
+Then `step_22`: a frame with `lts` let go (most clauses read it); the
+new lock's clauses from `inactive` (or `lastOne`, a turnstile just
+handed back at 74) and the blocker as the one carrier; `onMem` holds
+since a thread naming the lock is enrolling or unlinked, so this
+CPU's.
 T.4, the block's link: 29 or 31, and 32. The witness changes: the
 level's list gains the blocker at its end. Needs: model/Chain.lean's
 `append_last`; `tl0` and `tlLast` (proved at 28); the lemma that the
