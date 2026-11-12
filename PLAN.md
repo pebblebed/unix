@@ -2146,8 +2146,23 @@ clause in every state at 73 to 76 (38217 states, 150 of them with a
 blocker at 29 beside; a wrapper, not yet in `check_inv`), and its own
 40 runs still hold. T.5 may want `tsActive` at 73 too (the
 store of `lts` there must know which turnstile it unnames).
-T.4b (taken, 2026-11-12; lastKeeps added to the invariant by the
-coordinating session's ruling)
+T.4b (done, 2026-11-12; lastKeeps added to the invariant by the
+coordinating session's ruling). e4ae977: `lastKeeps` in
+turnstile2_sim.py's `check_inv` by name, 40 runs hold. e991720:
+`lastKeeps` in `CpuOK`, initially by the constructor; kept by every
+frame that keeps `ts`, and by the prologue's (`CpuOK.sameP`, from its
+existing hypothesis on a popped thread's `ts`). Step 72 was already
+proved, so it was mended: `step_72_t` makes the clause by
+`Inv.lastCarrier` (turnstile2_step2.lean: the levels empty and no
+other CPU in the lock's section, the one carrier `carry` gives is the
+thread in this CPU's hand). ada97b0: `step_29` without `h73`, by
+`no_last_ts` (turnstile2_w4.lean). Owed by the unproved steps: 73 and
+74 keep it for their own CPU (no `ts` written, the pc stays in 73 to
+76); 86 and 87 keep it for a CPU at 73 to 76 whose woken thread they
+must not name (86's is another popped thread, `popU`; 87's partner is
+on a list, that thread on none, `popNot`). T.5's `step_73` will want
+`tsActive` (or a clause like it) at 73 to know which turnstile its
+store of `lts` unnames; not added here.
 T.5, the wake's writes: 62, 66, 68 (the unlink at a head: the witness
 loses its first thread; `Gap`), 69 (`on` cleared), 71 (`cnt`), 73 and
 74 (the turnstile handed back), 86 and 87 (the swap; `carry0` during
