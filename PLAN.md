@@ -2352,11 +2352,47 @@ was written after T.3, T.3b and T.4 had been proved at the old pcs,
 and T.4b is in flight on the same files. So T.2b follows T.4b and
 renumbers what those grains proved by its table; T.5 and later wait
 for T.2b and are proved at the new pcs.
-T.5 (taken, 2026-11-12), the wake's writes: 63, 67, 69 (the unlink at a head: the witness
+T.5 (done, 2026-11-12, 4f508ad and e55f571; 67, 74 and 75 under one hypothesis
+each, three clauses owed), the wake's writes: 63, 67, 69 (the unlink at a head: the witness
 loses its first thread; `Gap`), 70 (`on` cleared), 72 (`cnt`), 74 and
 75 (the turnstile handed back), 87 and 88 (the swap; `carry0` during
 88). Imitate: scheduler/runqueue2_inv.lean's pick for the unlink;
-`step_86` for how `carry` is used.
+`step_86` for how `carry` is used. Landed:
+concurrency/turnstile2_w5.lean, 69, 70, 72 by `Inv.frameB`
+(`CpuOK.sameB2` asks of a CPU's own thread's `on`, `tnext`, `tprev`
+only at the pcs that read them: the word these steps write is a
+sleeping CPU's thread's). turnstile2_w5s.lean, 87 and 88 by
+`ListsOK.congrU` (`congrT` with the swap's window let go too, `carry`
+and `carry0` asked of the step) and `CpuOK.sameU`; 87 makes `swapFree`
+from `carries` and `ownInj` (T.3b's note), and no lock names the
+partner's turnstile (`no_lock_m`). turnstile2_w5u.lean, 63: the
+witness after it is `wpop W i`, list `i` less its head
+(`ListsOK.popHead`, `CpuOK.samePop`, `CpuOK.afterPop`), and 67
+(`ListsOK.tailQ`). turnstile2_w5h.lean, 74 and 75
+(`ListsOK.handBack`, `no_lock_ts75`). `lastKeeps` (T.4b's note) is
+kept by 74 and 75 for their own CPU and by 87 and 88 for a CPU at 74
+to 77 (`CpuOK.sameU`: its thread is no other waker's, `popU`, and on
+no list, `popNot`). Three steps hold under a hypothesis `Inv` does not
+give; the clauses that give it, in turnstile2_inv.lean's `CpuOK` (the
+grain did not add them, by its rules): (1) `step_67` under `hn : n =
+0`: the branch at 66 comes to 67 only with `n` 0, but no clause says
+so there, and with `n` not 0 the store of 0 at the level's tail breaks
+`tail`. The clause: `n67 : c.pc = 67 → c.l "n" = 0`, made by
+`step_66_t` (its condition). (2) `step_74` under `h74 : lts[l] = ts`:
+`tsActive` stops at 73, and with another turnstile named there the
+store would leave that one named by no lock with its sleepers
+(`inactive`). The clause: `tsActive`'s second range to 74 (`54 ≤ pc ≤
+74`), made by `step_73_t`, which writes no word. (3) `step_75` under
+`hon : on[t] = 0`: after the store of `sobj` `inactive` asks that no
+lock name `ts`; another lock that did would have the handed-back
+thread as its carrier (`ownInj`), in that lock's transit only as a
+mover's thread, and a mover's thread names its lock (`onT`). The
+clause: T.1's `onClr`, at this program's pcs `(71 ≤ c.pc ∧ c.pc ≤ 92)
+→ g "on" (poppedT c) = 0`, made by `step_70`. turnstile2_sim.py's 40
+runs keep the three in every state at their pcs (a wrapper, not yet in
+`check_inv`: 12190 states at 67, 8043 at 74, 7653 at 75), and its own
+40 runs still hold. With the clauses added, T.7 calls the three with
+them.
 T.6, the move's writes: 106 or 108, 110 or 112 (an unlink anywhere in
 a list, by `Gap`), 113, 115, 117 or 119, 120, 121 (the append at the
 new level, as T.4). Imitate: scheduler/runqueue2_inv.lean's requeue.
