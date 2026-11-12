@@ -23,7 +23,7 @@ address to the local `u` and the length to the local `len`, and its
 next statement is the call `left = uaccess_copy_in(kbuf, (const void
 *)u, len)` or `left = uaccess_copy_out((void *)u, kbuf, len)`. So the
 range a copy is asked for is two locals of the model at the call, and
-what is read of the C is one line's shape, the same at all ten sites.
+what is read of the C is one line's shape, the same at all eleven sites.
 
 ## The bodies
 
@@ -43,6 +43,9 @@ what is read of the C is one line's shape, the same at all ten sites.
   path buffer with EXEC_STR_MAX.
 * `fpu_image_in(img, p)`: rt_sigreturn's floating-point image,
   FPSTATE_LEN bytes at `p` into the buffer hal/fpu_image.c gives it.
+* `vfs_copy_in_stage(fr, p, n)`: the chunk copy in at the cap
+  PIPE_BUF, into the frame `fr` a pipe write took for its stage
+  (files/rw.lean); more than PIPE_BUF is a panic and no copy.
 
 ## What is proved
 
@@ -64,6 +67,10 @@ has every `u` and every `u + len` below 2^47, and the only arithmetic
 on a user address in the bodies is `src + i` with `i < max`.
 `calls_eq`: the ten are the only calls of the copy routines in the
 bodies, and the bodies' other calls take no user address.
+`stage_within` and `calls_stage` are the same for the eleventh, the
+stage's copy, with `[p, p + n)` and the cap PIPE_BUF; it is kept out of
+`sites`, whose rows syscall/ucopy_sites.lean joins to the dispatcher's
+one by one, until that join has a row for it.
 
 The program has no shared memory (the buffers are the calling
 thread's own and are reached by the calls' text), so it is store-free
@@ -76,7 +83,8 @@ and the theorem holds under x86-TSO as under SC (`copies_within_tso`).
   bytes, the thread's own and mapped (threads/thread.h, `struct
   exec_buf`; the eight bytes `w` points to and the four of the local
   `word`; `&dst[i]` inside the `max` bytes the caller gave; `img`,
-  FPSTATE_LEN bytes of hal/fpu_image.c's).
+  FPSTATE_LEN bytes of hal/fpu_image.c's; `frame_virt(fr)`, the
+  FRAME_SIZE bytes of a frame the caller took and holds).
 * `left` is the HAL's residue, zero or not; `c = dst[i]` reads the
   byte the copy just wrote.
 * A panic does not return (the model continues past it having made
@@ -188,6 +196,15 @@ thread's area takes it. -/
 def fpstateLen : Expr := .sym "FPSTATE_LEN" 512
 def copyInImage : Stmt := copyIn "img" (.var "p") fpstateLen
 
+/-- A pipe write's stage (files/rw.lean's staged write; PLAN.md, the
+pipe's row, g7a): the chunk copy in imitated at the cap PIPE_BUF, into
+the bytes of the frame `fr` the write took for itself
+(`frame_virt(fr)`, one frame of FRAME_SIZE bytes, mapped by the
+direct map, held by the calling thread alone until it gives it back). -/
+def stageMax : Expr := .sym "PIPE_BUF" 4096
+def copyInStage : Stmt :=
+  bounded stageMax "panic_stage_in" (copyIn "frame_virt(fr)" (.var "p") (.var "n"))
+
 /-- Any 64-bit value. -/
 def anyWord (x : String) : Stmt := .choose x (.lit (2 ^ 64))
 
@@ -198,14 +215,14 @@ def test : Stmt :=
     (.seq (anyWord "p") (.seq (anyWord "n") (.seq (anyWord "src") (.seq (anyWord "max")
     (.seq copyInScratch (.seq copyOutScratch (.seq copyInChunk (.seq copyOutChunk
     (.seq copyOutRandom (.seq copyInWord (.seq copyOutWord (.seq copyInStr
-    (.seq (anyWord "p") (.seq execPath copyInImage))))))))))))))
+    (.seq (anyWord "p") (.seq execPath (.seq copyInImage copyInStage)))))))))))))))
 
 def prog : List Instr := compile test 0
 
 set_option maxRecDepth 8000 in
 theorem prog_eq : prog =
     [
-      .br .tt 93,   -- 0
+      .br .tt 100,   -- 0
       .choose "p" (.lit 18446744073709551616),   -- 1
       .choose "n" (.lit 18446744073709551616),   -- 2
       .choose "src" (.lit 18446744073709551616),   -- 3
@@ -297,7 +314,14 @@ theorem prog_eq : prog =
       .assign "u" (.var "p"),   -- 89
       .assign "len" (.sym "FPSTATE_LEN" 512),   -- 90
       .choose "left" (.lit 2),   -- 91
-      .jmp 0   -- 92
+      .br (.lt (.sym "PIPE_BUF" 4096) (.var "n")) 96,   -- 92
+      .prim "panic_stage_in",   -- 93
+      .assign "left" (.var "n"),   -- 94
+      .jmp 99,   -- 95
+      .assign "u" (.var "p"),   -- 96
+      .assign "len" (.var "n"),   -- 97
+      .choose "left" (.lit 2),   -- 98
+      .jmp 0   -- 99
     ] := by
   decide
 
@@ -404,7 +428,10 @@ def InvCpu (c : Cpu) : Prop :=
   (76 ≤ c.pc ∧ c.pc ≤ 77 → c.l "u" = c.l "src" + c.l "i") ∧
   (c.pc = 77 → c.l "len" = 1) ∧
   (90 ≤ c.pc ∧ c.pc ≤ 91 → c.l "u" = c.l "p") ∧
-  (c.pc = 91 → c.l "len" = 512)
+  (c.pc = 91 → c.l "len" = 512) ∧
+  (96 ≤ c.pc ∧ c.pc ≤ 98 → c.l "n" ≤ 4096) ∧
+  (97 ≤ c.pc ∧ c.pc ≤ 98 → c.l "u" = c.l "p") ∧
+  (c.pc = 98 → c.l "len" = c.l "n")
 
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
@@ -470,7 +497,7 @@ set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w2 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     (hlo : 60 ≤ (s.cpu c).pc) : InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 60 .. 93 with hp
+  pc_cases (s.cpu c).pc : 60 .. 100 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -517,6 +544,31 @@ theorem copies_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin
     {σ : Site} (hσ : σ ∈ sites) (hpc : (s.cpu c).pc = σ.pc) : Within σ (s.cpu c) :=
   within_of_inv (inv_reach n h c) hσ hpc
 
+/-- The stage's copy (`vfs_copy_in_stage`), kept apart from `sites`,
+whose ten rows syscall/ucopy_sites.lean pairs with the dispatcher's
+sites one by one; the join of this one to files/rw.lean's staged write
+and the dispatcher's write is owed there (PLAN.md, the pipe's row). -/
+def siteStage : Nat := 98        -- vfs_copy_in_stage
+def stageSite : Site := ⟨siteStage, .fromUser, fun c => c.l "p", fun c => c.l "n", 4096⟩
+
+theorem stage_is_call :
+    prog[siteStage]? = some (.choose "left" (.lit 2)) ∧
+    (∃ e, prog[siteStage - 1]? = some (.assign "len" e)) ∧
+    (∃ e, prog[siteStage - 2]? = some (.assign "u" e)) := by
+  rw [prog_eq]; exact ⟨rfl, ⟨_, rfl⟩, ⟨_, rfl⟩⟩
+
+/-- In every reachable state, a CPU at the stage's copy asks for a
+copy inside `[p, p + n)`, at most PIPE_BUF bytes: the frame's. -/
+theorem stage_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hpc : (s.cpu c).pc = siteStage) : Within stageSite (s.cpu c) := by
+  have hc := inv_reach n h c
+  simp only [InvCpu] at hc
+  simp only [siteStage] at hpc
+  simp only [hpc, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false,
+             true_implies, false_implies, implies_true, and_self] at hc
+  simp only [Within, stageSite]
+  omega
+
 /-- The string loops' kernel side: the byte written is `dst[i]` with
 `i < max`, inside the `max` bytes the caller gave (`exec_path`'s
 path buffer has EXEC_STR_MAX). -/
@@ -533,6 +585,8 @@ theorem str_index (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) 
 
 /-- info: 'Syscall.Ucopy.copies_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms copies_within
+/-- info: 'Syscall.Ucopy.stage_within' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms stage_within
 
 /-! ## Memory ordering -/
 
@@ -579,6 +633,11 @@ theorem calls_eq :
        ["left = uaccess_copy_in(&ucopy_path()[i], (const void *)u, len)",
         "c = (uint8_t)ucopy_path()[i]"],
        ["left = uaccess_copy_in(img, (const void *)u, len)"]] := by
+  decide
+
+/-- The stage's one call: a copy in, of the one shape, into the frame. -/
+theorem calls_stage :
+    callTexts copyInStage = ["left = uaccess_copy_in(frame_virt(fr), (const void *)u, len)"] := by
   decide
 
 end Syscall.Ucopy

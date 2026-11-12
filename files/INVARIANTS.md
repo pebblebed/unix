@@ -77,7 +77,13 @@ relative and absolute, the empty path.
 
 Chunk: the calling thread's chunk buffer of SYS_WRITE_MAX bytes
 (threads/thread.h, exec_buf::chunk), through which every byte between
-user memory and a file passes.
+user memory and a file passes, but for a staged write's.
+
+Stage: a frame (FRAME_OWNER_STAGE) a write of more than SYS_WRITE_MAX
+bytes to a pipe takes for itself before its first copy and gives back
+on its one way out (files/rw.lean's writeLoop), through which its
+bytes pass in pieces of up to PIPE_BUF, each handed to the pipe as
+one write and so kept whole. No frame: ENOMEM, nothing written.
 
 Modes of an open file: derived from the access mode at open as Linux
 derives them, by (flags + 1) & O_ACCMODE: O_RDONLY reads, O_WRONLY
@@ -103,7 +109,8 @@ user range through the user-access sites, reporting a fault as a
 count (arch/INVARIANTS.md, "User memory access"), with the calling
 thread's space installed.
 
-The slab gives and takes objects (memory_management/INVARIANTS.md);
+The slab gives and takes objects, and the frame allocator frames,
+answering FRAME_NONE rather than waiting (memory_management/INVARIANTS.md);
 the adaptive lock gives mutual exclusion (concurrency/INVARIANTS.md).
 
 The boot loader places the initramfs in memory and the boot
@@ -117,15 +124,17 @@ and drops them when its last thread leaves (proc/INVARIANTS.md).
 Guarantees
 ----------
 
-User memory. The file layer touches user memory at exactly two
-sites, the copies of rw.c (vfs_copy_out_chunk, vfs_copy_in_chunk),
-through the HAL's primitives, with the chunk buffer as the kernel
+User memory. The file layer touches user memory at exactly three
+sites, the copies of rw.c (vfs_copy_out_chunk, vfs_copy_in_chunk,
+vfs_copy_in_stage), through the HAL's primitives, with the chunk
+buffer, or for the third the write's stage frame, as the kernel
 side; every other function of the layer, and every filesystem's and
 device's operation, sees kernel buffers only. Proved for the copies
 (files/rw.lean, copy_within): in every reachable state, at the copy
 out the chunk `[p + i, p + i + got)` has `i + got ≤ n` and
 `got ≤ SYS_WRITE_MAX`, and at the copy in `[p + i, p + i + k)` has
-`i + k ≤ n` and `k ≤ SYS_WRITE_MAX`, so with the dispatcher's
+`i + k ≤ n` and `k ≤ SYS_WRITE_MAX`, and at the stage's copy in
+`i + k ≤ n` and `k ≤ PIPE_BUF` (copy_stage_within), so with the dispatcher's
 `p + n ≤ USER_TOP` (dispatch.lean, read_checked, write_checked)
 every byte copied lies inside the user half and inside the range the
 program named. The three loops are the one text (readLoop for read
@@ -138,7 +147,9 @@ vfs_copy_in_chunk: the chunk they are given is the range they ask
 the HAL for, at most the chunk buffer), and
 syscall/ucopy_sites.lean joins the dispatcher's check, the loop's
 chunk and the body's copy to the HAL's machine (chunk_copy_out,
-chunk_copy_in).
+chunk_copy_in); the stage's body is emitted and proved alike
+(ucopy.lean, vfs_copy_in_stage, stage_within: at most PIPE_BUF, the
+frame's), and its join there is owed (PLAN.md, the pipe's row).
 
 References. A vnode's count is the number of open files over it,
 filesystem contexts naming it as root or cwd, mounts naming it as

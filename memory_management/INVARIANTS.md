@@ -31,8 +31,12 @@ FRAME_OWNER_TEST, FRAME_OWNER_PT (a page table of the kernel virtual
 area, arch/x86_64/hal/mmu.c), FRAME_OWNER_USER (a page of a user
 half: an image's, a stack's, a fork's copy; proc/), FRAME_OWNER_EXEC
 (a thread's exec buffer, threads/thread_alloc.c), FRAME_OWNER_FPU (a
-thread's floating-point save area, threads/thread_alloc.c) and
-FRAME_OWNER_KSTACK (a page of a kernel stack, vm/kstack.c); in the
+thread's floating-point save area, threads/thread_alloc.c),
+FRAME_OWNER_KSTACK (a page of a kernel stack, vm/kstack.c),
+FRAME_OWNER_PIPE (a pipe's ring, files/pipe_alloc.c) and
+FRAME_OWNER_STAGE (a pipe write's stage, taken by files/rw.c's
+vfs_write_user before its first copy and given back on its one way
+out, so held by a thread only inside one write); in the
 proof's test program a
 tag is the thread id of the CPU holding the frame.
 

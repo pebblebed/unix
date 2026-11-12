@@ -6,7 +6,8 @@
  * buffer (copies_within), and the printer that produced this text.
  * Each copy is asked for in one shape: u and len assigned, then the
  * call with them. The buffers and the chunk's fill are
- * syscall/ucopy_prims.h; the callers are the dispatcher
+ * syscall/ucopy_prims.h, and a pipe write's stage frame
+ * (files/rw.lean); the callers are the dispatcher
  * (syscall/dispatch.lean), the file layer's chunk loops
  * (files/rw.lean) and the glue syscall/INVARIANTS.md lists.
  */
@@ -15,6 +16,8 @@
 #include "syscall/ucopy_prims.h"
 #include "arch/x86_64/hal/user.h"
 #include "lib/panic.h"
+#include "memory_management/page_alloc/frame.h"
+#include "files/pipe_prims.h"   /* PIPE_BUF */
 
 uint64_t copy_in_scratch(uint64_t p, uint64_t n);
 uint64_t copy_out_scratch(uint64_t p, uint64_t n);
@@ -26,6 +29,7 @@ uint64_t copy_out_word(uint64_t p, uint64_t st);
 uint64_t copy_in_str(char *dst, uint64_t src, uint64_t max);
 uint64_t exec_path(uint64_t p);
 uint64_t fpu_image_in(uint8_t *img, uint64_t p);
+uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
 
 uint64_t copy_in_scratch(uint64_t p, uint64_t n)
 {
@@ -213,5 +217,21 @@ uint64_t fpu_image_in(uint8_t *img, uint64_t p)
     u = p;
     len = FPSTATE_LEN;
     left = uaccess_copy_in(img, (const void *)u, len);
+    return left;
+}
+
+uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n)
+{
+    uint64_t left;
+    uint64_t u;
+    uint64_t len;
+    if (PIPE_BUF < n) {
+        panic("vfs_copy_in_stage: %lu bytes", n);
+        left = n;
+    } else {
+        u = p;
+        len = n;
+        left = uaccess_copy_in(frame_virt(fr), (const void *)u, len);
+    }
     return left;
 }

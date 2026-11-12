@@ -689,7 +689,8 @@ establishes is taken as an axiom by everything that runs after it.
     emitted release, with no end open and no pin. The file_ops
     tables call the emitted functions with `f->priv`, the pipe of
     the open file the caller holds a reference to, a buffer of at
-    least n bytes (files/rw.c's chunk) and nb nonzero exactly when
+    least n bytes (files/rw.c's chunk, or its stage frame) and nb
+    nonzero exactly when
     O_NONBLOCK is in `f->flags`; the read end's table releases with
     rdr 1, the write end's with 0.
   files/pipe_prims.h, what the emitted files/pipe.c calls beside the
@@ -712,6 +713,25 @@ establishes is taken as an axiom by everything that runs after it.
     cell `cpu * CHUNK + i` is `buf[i]`, each a byte. The emitted
     accesses are plain but for the two sequence words, atomic: every
     other word is the pipe lock's or the caller's.
+  files/vfs.c's file_is_pipe and file_write_stage, the trusted parts
+    of a pipe write's stage (files/rw.lean's staged write, emitted as
+    files/rw.c; PLAN.md, the pipe's row, g7a). file_is_pipe(f) is
+    nonzero exactly for a pipe's end: FILE_STREAM and no vnode, a
+    pair only pipe_create makes (file_for_vnode's file gains its
+    vnode in file_open_vnode before any descriptor names it); to the
+    model it is a choice of zero or not, so a wrong answer would cost
+    atomicity or a frame, never a bound. file_write_stage(f, fr, k,
+    &err) is file_write_chunk with the frame's bytes (frame_virt(fr),
+    FRAME_SIZE, the caller's from its frame_alloc to its frame_free)
+    for the chunk buffer and PIPE_BUF for SYS_WRITE_MAX: k above
+    PIPE_BUF or no frame is a panic, and the implementation's count is
+    checked against k (a panic above it), which is what lets rw.lean
+    draw `got` below k + 1. Neither takes a lock; the pipe's write
+    takes only the pipe's. rw.c calls frame_alloc(FRAME_OWNER_STAGE)
+    and frame_free, the emitted allocator's
+    (memory_management/page_alloc/frame.lean), with no lock held and
+    before any lock of the files layer (concurrency/LOCKORDER: frame
+    is a leaf), and frame_alloc answers FRAME_NONE rather than wait.
   memory_management/slab_alloc/slab_prims.h, slab_table.c and the two
     casts of slab.h, the trusted parts of the slab whose protocol is
     the emitted slab_alloc/slab.c. In the model an object is its

@@ -109,6 +109,32 @@ static int read_pat(int fd, long from, long n)
     return ok;
 }
 
+/* Read up to n bytes into buf, by as many reads as it takes, ending
+ * early only at the end of the file: the count read. */
+static long read_full(int fd, unsigned char *buf, long n)
+{
+    long have = 0;
+    while (have < n) {
+        long got = read(fd, buf + have, (size_t)(n - have));
+        if (got <= 0)
+            break;
+        have += got;
+    }
+    return have;
+}
+
+/* A writer of `recs` records of PIPE_BUF bytes, each all `letter`;
+ * exits 6 when every write took its whole record, else 7. */
+static void record_writer(int fd, int letter, int recs)
+{
+    static unsigned char rec[4096];
+    memset(rec, letter, sizeof rec);
+    int ok = 1;
+    for (int i = 0; i < recs; i++)
+        ok &= write(fd, rec, sizeof rec) == (long)sizeof rec;
+    _exit(ok ? 6 : 7);
+}
+
 /* The exec'd child: its argument descriptors' state, then exit 7. */
 static void child_check(char **argv)
 {
@@ -431,6 +457,44 @@ int main(int argc, char **argv)
     printf("t: wrap writer exited %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     printf("t: drained, no writer: read %ld\n", read(pfd[0], buf, 10));
     close(pfd[0]);
+
+    /* two writers at once, each writing records of PIPE_BUF bytes of
+     * one letter: a write of at most PIPE_BUF goes in whole on both
+     * kernels (here through the write's stage frame, files/rw.lean,
+     * PLAN.md g7a), so every record the reader finds at a multiple of
+     * PIPE_BUF in the stream is one letter throughout */
+    pipe(pfd);
+    fflush(stdout);
+    pid_t wa = fork();
+    if (wa == 0) {
+        close(pfd[0]);
+        record_writer(pfd[1], 'a', 16);
+    }
+    pid_t wb = fork();
+    if (wb == 0) {
+        close(pfd[0]);
+        record_writer(pfd[1], 'b', 16);
+    }
+    close(pfd[1]);
+    static unsigned char rec[4096];
+    long recs = 0, mixed = 0, as = 0, bs = 0, tail;
+    while ((tail = read_full(pfd[0], rec, sizeof rec)) == (long)sizeof rec) {
+        long same = 1;
+        for (long i = 1; i < tail; i++)
+            same &= rec[i] == rec[0];
+        recs++;
+        mixed += !same;
+        as += same && rec[0] == 'a';
+        bs += same && rec[0] == 'b';
+    }
+    close(pfd[0]);
+    int sa, sb;
+    waitpid(wa, &sa, 0);
+    waitpid(wb, &sb, 0);
+    printf("t: two writers: %ld records of 4096, %ld mixed, %ld a, %ld b, tail %ld\n",
+           recs, mixed, as, bs, tail);
+    printf("t: record writers exited %d %d\n", WIFEXITED(sa) ? WEXITSTATUS(sa) : -1,
+           WIFEXITED(sb) ? WEXITSTATUS(sb) : -1);
 
     /* EPIPE on a blocking end, SIGPIPE ignored, with bytes still in
      * the pipe when the last reader goes */

@@ -127,11 +127,19 @@ bodies):
                        most PIPE_BUF waits for room for all of it
                        and goes in whole (EAGAIN non-blocking if it
                        does not fit), where until 2026-11-12 it put
-                       in what fitted; the file layer hands a pipe
-                       chunks of SYS_WRITE_MAX, so a write is atomic
-                       per such chunk where Linux keeps a write of up
-                       to PIPE_BUF whole (observable by concurrent
-                       writers alone); with no read end
+                       in what fitted; a write of more than
+                       SYS_WRITE_MAX to a pipe takes one frame for
+                       the write's length (the stage, files/rw.lean)
+                       and hands the pipe pieces of PIPE_BUF through
+                       it, so a write of up to PIPE_BUF is whole
+                       against other writers as on Linux (until
+                       2026-11-12 the file layer handed a pipe chunks
+                       of SYS_WRITE_MAX and a write was whole per
+                       such chunk; user/t_file.c's two writers); no
+                       frame for the stage is ENOMEM, nothing having
+                       been written, as Linux's pipe_write returns
+                       when its alloc_page fails (fs/pipe.c, v6.12:
+                       `ret = ret ? : -ENOMEM`); with no read end
                        open SIGPIPE to the caller's group and EPIPE
                        (the count so far when some bytes went);
                        fstat says a fifo, lseek ESPIPE

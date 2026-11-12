@@ -3,7 +3,8 @@
  * registry and the mount table, the storage of files and mounts, the
  * operations of regular files and directories over a filesystem's
  * vnode_ops, the character-device table, path resolution, and the
- * chunk primitives behind the emitted copies (rw.c). Trusted C.
+ * chunk primitives behind the emitted copies (rw.c) with a pipe
+ * write's stage beside them. Trusted C.
  *
  * References. A vnode's count is held by every open file over it,
  * by every filesystem context's root and cwd, by every mount, and
@@ -49,6 +50,8 @@
 #include "arch/x86_64/hal/user.h"
 #include "lib/string.h"
 #include "lib/panic.h"
+#include "memory_management/page_alloc/frame.h"
+#include "files/pipe_prims.h"
 
 static struct fs_type *fs_types;
 struct mount *mounts;                                /* the newest first, the root mount last; files/mtab.c reads it */
@@ -484,6 +487,39 @@ uint64_t file_write_chunk(struct file *f, uint64_t k, uint64_t *err)
 /* The chunk's copies to and from user memory, vfs_copy_out_chunk and
  * vfs_copy_in_chunk, are emitted (syscall/ucopy.c, from
  * syscall/ucopy.lean). */
+
+/* --- A pipe write's stage (files/vfs.h; files/rw.lean) -------------- */
+
+_Static_assert(PIPE_BUF <= FRAME_SIZE, "a stage frame holds a piece of PIPE_BUF");
+
+uint64_t file_is_pipe(struct file *f)
+{
+    return (f->flags & FILE_STREAM) != 0 && __atomic_load_n(&f->v, __ATOMIC_ACQUIRE) == NULL;
+}
+
+uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t *err)
+{
+    if (k > PIPE_BUF)
+        panic("file_write_stage: %lu bytes", k);
+    if (fr == FRAME_NONE)
+        panic("file_write_stage: no frame");
+    if (f->ops->write == NULL) {
+        *err = ERR(EBADF);
+        return 0;
+    }
+    uint64_t got = f->ops->write(f, frame_virt(fr), k);
+    if (IS_ERR(got)) {
+        *err = got;
+        return 0;
+    }
+    if (got > k)
+        panic("file_write_stage: an implementation accepted %lu of %lu bytes", got, k);
+    *err = 0;
+    return got;
+}
+
+/* The stage's copy from user memory, vfs_copy_in_stage, is emitted
+ * (syscall/ucopy.c, from syscall/ucopy.lean). */
 
 void vfs_init(void)
 {

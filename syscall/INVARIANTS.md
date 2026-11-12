@@ -164,7 +164,12 @@ vfs_path_in (files/calls.c, to exec_path: ten sites), pack_str
 and that many bytes of the pack), clone_settid (proc/proc.c, to
 copy_out_word) and copy_in_fpu (arch/x86_64/hal/fpu_image.c, to
 fpu_image_in with a buffer of FPSTATE_LEN bytes); the file layer's
-loop to its chunk copies (files/rw.lean's call texts); sys_futex's
+loop to its chunk copies (files/rw.lean's call texts), and its
+staged write to vfs_copy_in_stage, whose body is proved
+(syscall/ucopy.lean, stage_within) but not yet joined to the
+dispatcher's write in ucopy_sites.lean (PLAN.md, the pipe's row);
+the stage's frame being the caller's own and FRAME_SIZE bytes
+(files/vfs.h); sys_futex's
 word through proc/sys.c to the sleep queue's emitted wait
 (scheduler/sleepq.c reads four bytes at the address it is given);
 the kept pointers, stored in the thread (clear_child_tid) and

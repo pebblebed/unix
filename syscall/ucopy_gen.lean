@@ -19,8 +19,10 @@ def ctx : Ctx where
     else if p = "panic_chunk_in" then "panic(\"vfs_copy_in_chunk: %lu bytes\", n)"
     else if p = "panic_chunk_out" then "panic(\"vfs_copy_out_chunk: %lu bytes\", n)"
     else if p = "panic_random" then "panic(\"copy_out_random: %lu bytes\", n)"
+    else if p = "panic_stage_in" then "panic(\"vfs_copy_in_stage: %lu bytes\", n)"
     else s!"{p}()"
-  localType := fun x => if x = "word" then "uint32_t" else "uint64_t"
+  localType := fun x =>
+    if x = "word" then "uint32_t" else if x = "fr" then "struct frame *" else "uint64_t"
 
 /-- A body over `(p, n)` that returns the HAL's residue. `left` is
 assigned by the call's text. -/
@@ -49,6 +51,10 @@ def fns : List Fn := [
     extraLocals := ["left", "c"] },
   { name := "fpu_image_in", params := "uint8_t *img, uint64_t p", paramNames := ["img", "p"],
     body := copyInImage, retType := "uint64_t", retVal := some (.var "left"),
+    extraLocals := ["left"] },
+  { name := "vfs_copy_in_stage", params := "struct frame *fr, uint64_t p, uint64_t n",
+    paramNames := ["fr", "p", "n"],
+    body := copyInStage, retType := "uint64_t", retVal := some (.var "left"),
     extraLocals := ["left"] }
 ]
 
@@ -61,7 +67,8 @@ def header : String :=
  * buffer (copies_within), and the printer that produced this text.
  * Each copy is asked for in one shape: u and len assigned, then the
  * call with them. The buffers and the chunk's fill are
- * syscall/ucopy_prims.h; the callers are the dispatcher
+ * syscall/ucopy_prims.h, and a pipe write's stage frame
+ * (files/rw.lean); the callers are the dispatcher
  * (syscall/dispatch.lean), the file layer's chunk loops
  * (files/rw.lean) and the glue syscall/INVARIANTS.md lists.
  */
@@ -70,6 +77,8 @@ def header : String :=
 #include \"syscall/ucopy_prims.h\"
 #include \"arch/x86_64/hal/user.h\"
 #include \"lib/panic.h\"
+#include \"memory_management/page_alloc/frame.h\"
+#include \"files/pipe_prims.h\"   /* PIPE_BUF */
 "
 
 end Syscall.Ucopy

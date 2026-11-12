@@ -14,7 +14,8 @@ open Model
 def ctx : Ctx where
   global := fun g => g
   prim   := fun p => s!"{p}()"
-  localType := fun x => if x = "f" then "struct file *" else "uint64_t"
+  localType := fun x =>
+    if x = "f" then "struct file *" else if x = "fr" then "struct frame *" else "uint64_t"
 
 /-- The three functions: a file, the user range's base and length.
 `got`, `err` and `left` are assigned by the calls' texts. -/
@@ -37,13 +38,16 @@ def header : String :=
  * The Lean file holds the chunk loops, the proof that every copy
  * lies inside the range the dispatcher checked (copy_within), and
  * the printer that produced this text. The primitives are
- * files/rw_prims.h (files/vfs.c); the dispatcher calls these three
- * with a checked range (syscall/dispatch.lean).
+ * files/rw_prims.h (files/vfs.c) and, for a pipe write's stage,
+ * files/vfs.h and the frame allocator; the dispatcher calls these
+ * three with a checked range (syscall/dispatch.lean).
  */
 #include <stdint.h>
 #include \"files/vfs.h\"
 #include \"files/rw_prims.h\"
 #include \"syscall/syscall.h\"
+#include \"memory_management/page_alloc/frame.h\"
+#include \"files/pipe_prims.h\"   /* PIPE_BUF */
 "
 
 end Files.RW

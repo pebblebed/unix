@@ -191,6 +191,21 @@ struct vnode *file_vnode_get(struct file *f);
 /* A file over its own operations and no vnode (a pipe end); vfs.c. */
 struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv);
 
+/* A pipe write's stage (files/rw.lean's staged write; vfs.c, trusted,
+ * and syscall/ucopy.c, emitted). file_is_pipe: nonzero for a pipe's
+ * end (FILE_STREAM and no vnode: only pipe_create makes such a file,
+ * file_for_vnode's file gaining its vnode before any descriptor names
+ * it). file_write_stage: file_write_chunk over the bytes of the frame
+ * fr, k <= PIPE_BUF, handed to the file's write as one piece; the
+ * count accepted, at most k, or 0 with *err the error. Neither takes
+ * a lock of the files layer before the write itself; the frame is the
+ * caller's. vfs_copy_in_stage: k bytes at user address p into the
+ * frame's first k, k <= PIPE_BUF; the bytes not copied. */
+struct frame;
+uint64_t file_is_pipe(struct file *f);
+uint64_t file_write_stage(struct file *f, struct frame *fr, uint64_t k, uint64_t *err);
+uint64_t vfs_copy_in_stage(struct frame *fr, uint64_t p, uint64_t n);
+
 /* --- fs_ops and mounts ---------------------------------------------- */
 
 /* The contract (files/INVARIANTS.md, "fs_ops"): `mount` builds the
