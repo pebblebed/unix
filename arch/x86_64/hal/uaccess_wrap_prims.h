@@ -1,0 +1,24 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The trusted side of the emitted hal/uaccess_wrap.c
+ * (hal/uaccess_wrap.lean names each by the text of its call), all in
+ * hal/user.c. uaccess_enter: preemption off and the calling thread's
+ * space installed on this CPU, for the length of a raw copy.
+ * uaccess_leave: preemption on again. uaccess_leave_retry: the same,
+ * and 1 if a copy out that faulted may be tried again: the thread
+ * has a space and its caller did not have preemption off already.
+ * uaccess_fault_in(dst, n): thread context, preemption on; asks vm
+ * to make every page of [dst, dst + n) the thread's own
+ * (vm/space.h, space_fault_in); 1 if every page is writable after.
+ * The raw routines are hal/uaccess_site.S's, emitted. */
+#pragma once
+#include <stdint.h>
+
+#define UACCESS_COW_TRIES 4
+
+void uaccess_enter(void);
+void uaccess_leave(void);
+uint64_t uaccess_leave_retry(void);
+uint64_t uaccess_fault_in(void *dst, uint64_t n);
+
+uint64_t uaccess_copy_in_raw(void *dst, const void *src, uint64_t n);
+uint64_t uaccess_copy_out_raw(void *dst, const void *src, uint64_t n);

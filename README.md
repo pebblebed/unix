@@ -207,6 +207,13 @@ Map of the source tree:
                          uaccess_fixup_gen.lean prints
                          uaccess_fixup.c; uaccess_fixup_prims.h
                          (the table's declaration)
+          uaccess_wrap.lean the two copy wrappers around the raw
+                         sites: the range passed on unchanged, a
+                         copy out's retries bounded and asked only
+                         after a residue; uaccess_wrap_gen.lean
+                         prints uaccess_wrap.c;
+                         uaccess_wrap_prims.h (enter, leaves,
+                         fault-in: hal/user.c)
           sigreturn.lean what rt_sigreturn makes of a context the
                          user wrote: rip in the user half, ring 3's
                          selectors, flags with IF set, IOPL 0 and

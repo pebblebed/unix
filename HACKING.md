@@ -65,6 +65,8 @@ What builds what
                                 proves sigframe.lean, emits+checks
                                 sigframe.c; proves uaccess_fixup.lean,
                                 emits+checks uaccess_fixup.c; proves
+                                uaccess_wrap.lean, emits+checks
+                                uaccess_wrap.c; proves
                                 sigreturn.lean, emits+checks
                                 sigreturn.c;
                                 fpu_image.c is trusted

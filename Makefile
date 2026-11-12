@@ -40,6 +40,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/signal.o \
         arch/$(ARCH)/hal/sigframe.o \
         arch/$(ARCH)/hal/uaccess_fixup.o \
+        arch/$(ARCH)/hal/uaccess_wrap.o \
         arch/$(ARCH)/hal/sigreturn.o \
         arch/$(ARCH)/hal/user_entry.o \
         arch/$(ARCH)/hal/uaccess_site.o \
@@ -127,8 +128,8 @@ GEN := @true
 else
 GEN := $(MAKE)
 endif
-arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/sigframe.c arch/$(ARCH)/hal/uaccess_fixup.c arch/$(ARCH)/hal/sigreturn.c: FORCE
-	$(GEN) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S sigframe.c uaccess_fixup.c sigreturn.c check
+arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/sigframe.c arch/$(ARCH)/hal/uaccess_fixup.c arch/$(ARCH)/hal/uaccess_wrap.c arch/$(ARCH)/hal/sigreturn.c: FORCE
+	$(GEN) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S sigframe.c uaccess_fixup.c uaccess_wrap.c sigreturn.c check
 
 concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: FORCE
 	$(GEN) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check

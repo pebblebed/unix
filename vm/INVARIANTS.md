@@ -559,7 +559,8 @@ it does not, or if no frame could be had.
 The kernel's own write to a copy-on-write page faults as a user's
 does (CR0.WP, arch/x86_64/INVARIANTS.md) at a user-access site, whose
 landing reports it; the copy primitive, back in thread context, calls
-space_fault_in on the range and copies again (hal/user.c). The locks
+space_fault_in on the range and copies again (hal/uaccess_wrap.c,
+emitted; the calls around the raw copy are hal/user.c's). The locks
 the fault path takes are the space's and, under it, frame: a copy
 primitive's caller holds neither (root INVARIANTS.md, "Kernel-mode
 faults"), and both rank below every lock of files and proc

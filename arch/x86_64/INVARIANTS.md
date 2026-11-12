@@ -1069,25 +1069,48 @@ establishes is taken as an axiom by everything that runs after it.
     `read_cr2()`, `f->rip` and the count between the linker's two
     symbols, and that nothing writes the section.
     uaccess_copy_in and uaccess_copy_out wrap the raw sites with
-    preemption off and the calling thread's space installed
-    (space_switch if ccb.space is another; a thread with no space
-    keeps the CPU's), because a thread that blocked or was preempted
-    inside a syscall resumes on whatever root its CPU last loaded and
-    the user half a copy reaches must be its own; a fault at the
-    site under preemption off takes no lock (the fix-up path).
-    uaccess_copy_out, when the raw copy reports a fault and the
-    thread has a space and preemption is on again, calls
-    space_fault_in on the destination range (a write fault's answer
-    for each page: copy-on-write pages become the thread's own) and
-    makes the whole copy again, at most UACCESS_COW_TRIES times: with
-    CR0.WP the kernel's write to a copy-on-write page faults at the
-    site as any refused write does, and this is where it is
-    answered, in thread context and holding only what the caller
-    holds, of which space_fault needs none (vm/INVARIANTS.md,
-    "Copy-on-write"). A copy that still faults is reported. The
-    wrappers pass their three arguments on, which is hal/uaccess.lean's
-    `Entry`; that, the install and the caller's buffer being its own
-    and mapped are what its theorems take from this file, unproved.
+    preemption off and the calling thread's space installed. Not
+    trusted text since 2026-11-12: hal/uaccess_wrap.c is emitted
+    from hal/uaccess_wrap.lean and held to it by hal/Makefile's
+    check. Proved of the two bodies, for any answers of the calls:
+    no instruction writes dst, src or n, so every raw copy is of the
+    range the wrapper was given (args_kept); the result is the last
+    raw copy's (result_is_last); a copy out makes at most
+    UACCESS_COW_TRIES + 1 raw copies (raw_calls_bounded) and asks
+    for the fault-in only after a raw copy left a residue, the leave
+    said a retry is allowed, and fewer than UACCESS_COW_TRIES
+    retries were made (fault_in_asked). Trusted, each a few lines of
+    hal/user.c (hal/uaccess_wrap_prims.h): uaccess_enter
+    (preempt_disable, then space_switch if ccb.space is not the
+    thread's; a thread with no space keeps the CPU's), because a
+    thread that blocked or was preempted inside a syscall resumes on
+    whatever root its CPU last loaded and the user half a copy
+    reaches must be its own, and a fault at the site under
+    preemption off takes no lock (the fix-up path); uaccess_leave
+    (preempt_enable); uaccess_leave_retry (the same, answering
+    whether the thread has a space and the caller did not already
+    have preemption off, read before the enable); and
+    uaccess_fault_in (space_fault_in on the destination range for
+    the calling thread's space: a write fault's answer for each
+    page, copy-on-write pages become the thread's own). With CR0.WP
+    the kernel's write to a copy-on-write page faults at the site as
+    any refused write does, and the loop is where it is answered,
+    in thread context and holding only what the caller holds, of
+    which space_fault needs none (vm/INVARIANTS.md,
+    "Copy-on-write"). A copy that still faults is reported. Not
+    proved here, and vm's to state (row V1): that a fault-in that
+    answers 1 leaves every page of the range writable by the thread
+    unless that space's own operations fork, unmap or protect the
+    page (another space's fork, fault or exit never takes it away;
+    vm/cow_thm.lean is the model, its statements of the two halves
+    owed), which is what makes UACCESS_COW_TRIES retries enough
+    unless the group itself keeps forking, and each retried copy
+    the one raw copy hal/uaccess.lean's machine models. A fault-in
+    that answers 0 (a page unmapped or read-only, or no frame) is
+    final. The wrappers
+    pass their three arguments on, which is hal/uaccess.lean's
+    `Entry`; the install and the caller's buffer being its own and
+    mapped are what its theorems take from this file, unproved.
     syscall_glue is the Linux x86_64 register convention:
     rax = syscall_dispatch(rax, rdi, rsi, rdx, r10, r8, r9). The
     dispatcher's primitives are proc/proc.c's, proc/exec.c's,

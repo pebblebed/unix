@@ -26,6 +26,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "arch/x86_64/hal/user.h"
+#include "arch/x86_64/hal/uaccess_wrap_prims.h"
 #include "arch/x86_64/hal/trap.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "arch/x86_64/hal/intr.h"
@@ -156,15 +157,16 @@ void user_fault(struct trap_frame *f)
 
 /* --- The copies: the sites with the thread's space installed ------- */
 
-uint64_t uaccess_copy_in_raw(void *dst, const void *src, uint64_t n);
-uint64_t uaccess_copy_out_raw(void *dst, const void *src, uint64_t n);
+/* uaccess_copy_in and uaccess_copy_out are emitted
+ * (hal/uaccess_wrap.c, from hal/uaccess_wrap.lean); these are what
+ * they call around the raw routines (hal/uaccess_wrap_prims.h). */
 
 /* The thread's own user half, on this CPU, for the duration: the
  * same lazy install as the return to ring 3, held by preemption off
  * so the CPU does not change under the copy. A thread with no space
  * (the boot exercise's kernel thread probing a space it loaded
  * itself) keeps what the CPU has. */
-static void uaccess_enter(void)
+void uaccess_enter(void)
 {
     preempt_disable();
     struct thread *t = this_ccb()->current;
@@ -172,44 +174,39 @@ static void uaccess_enter(void)
         space_switch(t->space);
 }
 
-static void uaccess_leave(void)
+void uaccess_leave(void)
 {
     preempt_enable();
 }
 
-uint64_t uaccess_copy_in(void *dst, const void *src, uint64_t n)
+/* The leave after a copy out, and whether a fault it met may be a
+ * copy-on-write page's to mend and try again: the thread has a space,
+ * and the caller did not have preemption off already (then the
+ * fault-in, which takes the space's lock, is not ours to call).
+ * Read before the leave: preemption is off, the block is this
+ * CPU's. */
+uint64_t uaccess_leave_retry(void)
 {
-    uaccess_enter();
-    uint64_t left = uaccess_copy_in_raw(dst, src, n);
-    uaccess_leave();
-    return left;
+    struct thread *t = this_ccb()->current;
+    bool nested = this_ccb()->preempt_count > 1;
+    bool again = t->space != 0 && !nested;
+    preempt_enable();
+    return again;
 }
 
 /* A copy out that faulted may have met a copy-on-write page: the
  * kernel's write faults there as a user's does (CR0.WP), the site's
  * landing reports it, and here, in thread context with preemption on
- * again, the pages are made the thread's own (space_fault_in) and the
- * copy is made once more, whole: its bytes are the caller's and have
- * not changed. A page can be shared again between the two only by a
- * fork of the same group meanwhile, so the tries are few;
- * UACCESS_COW_TRIES bounds them, and past it the fault is reported as
- * any other. */
-#define UACCESS_COW_TRIES 4
-
-uint64_t uaccess_copy_out(void *dst, const void *src, uint64_t n)
+ * again, the pages are made the thread's own (space_fault_in) for
+ * the emitted wrapper to copy once more, whole: its bytes are the
+ * caller's and have not changed. A page can be shared again between
+ * the two only by a fork of the same space meanwhile, so the tries
+ * are few; UACCESS_COW_TRIES bounds them. Called only after
+ * uaccess_leave_retry said 1, so the thread has a space. */
+uint64_t uaccess_fault_in(void *dst, uint64_t n)
 {
-    uint64_t left;
-    for (unsigned tries = 0;; tries++) {
-        uaccess_enter();
-        left = uaccess_copy_out_raw(dst, src, n);
-        struct thread *t = this_ccb()->current;            /* preemption is off here: the block is this CPU's */
-        bool nested = this_ccb()->preempt_count > 1;       /* the caller had preemption off already */
-        uaccess_leave();
-        if (left == 0 || tries == UACCESS_COW_TRIES || t->space == 0 || nested)
-            return left;
-        if (!space_fault_in(t->space, (uintptr_t)dst, n))
-            return left;
-    }
+    struct thread *t = thread_self();
+    return space_fault_in(t->space, (uintptr_t)dst, n);
 }
 
 /* The file calls' primitives are files/calls.c's; the copies they

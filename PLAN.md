@@ -534,7 +534,11 @@ primitives in files/calls.c share poll's wait and its restart
 deadline; user/t_poll.c and t_fault.c have the new lines. The
 rebuild it costs every session: syscall.dispatch about three
 minutes here, with dispatch_copy, ucopy_sites and the two
-generators under half a minute more; nothing else imports it);
+generators under half a minute more; nothing else imports it; and
+the HAL's side: uaccess_fixup and the two copy wrappers emitted,
+hal/uaccess_fixup.lean and hal/uaccess_wrap.lean, the copy out's
+retry a loop bounded by UACCESS_COW_TRIES with the fault-in's
+contract row V1's to state);
 and, taken by row M1 while its own steps wait on
 the run queue's change, the callouts emitted from Lean (time/callout*;
 proved of the model under sequential consistency, 2026-11-12: the
@@ -4453,12 +4457,18 @@ and `len`, the kernel buffers (syscall/ucopy_prims.h), and the
 stack pointer the frame is placed below. uaccess_fixup is emitted
 (2026-11-12, hal/uaccess_fixup.lean -> uaccess_fixup.c): the walk's
 answer is hal/uaccess.lean's `fixup` over the table, for any table
-(`walk_is_fixup`), so the model's trap is the C's. Owed: the two
-wrappers (hal/user.c: the space install under preemption off, and,
-since copy-on-write, the copy out's loop that makes a faulting page
-the thread's own and copies again, which is row V1's to state: the
-machine of hal/uaccess.lean is one raw copy, and a retried copy out
-is several), the trap's path to the fix-up as
+(`walk_is_fixup`), so the model's trap is the C's. The two wrappers
+are emitted (2026-11-12, hal/uaccess_wrap.lean -> uaccess_wrap.c):
+every raw copy is of the range the wrapper was given, a copy out
+makes at most UACCESS_COW_TRIES + 1 of them and asks vm to break the
+range's shares only after a residue (`args_kept`,
+`raw_calls_bounded`, `fault_in_asked`); the enter, the two leaves
+and the fault-in are four short trusted functions of hal/user.c.
+Owed by row V1: that a fault-in answering 1 leaves the range
+writable unless that space's own operations fork, unmap or protect
+a page of it (vm/cow_thm.lean's model), which joins a retried copy out to
+the one raw copy of hal/uaccess.lean's machine. Owed here: the
+trap's path to the fix-up as
 part of a model of entry.S, and the hand-ons as call texts of
 emitted callers, which is proc's and the file calls' bookkeeping
 emitted (rows P2 and F1b); the

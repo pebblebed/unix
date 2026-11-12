@@ -1,0 +1,50 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import model.Print
+import arch.x86_64.hal.uaccess_wrap
+
+/-! The printer's entry point for arch/x86_64/hal/uaccess_wrap.c,
+kept apart from the proof module so that an edit to model/Print.lean
+rebuilds the generators alone (HACKING.md, "Build times"). -/
+
+namespace Arch.UaccessWrap
+open Model
+
+/-! ## Emitting C -/
+
+def ctx : Ctx where
+  global := fun g => g
+  prim   := fun p => s!"{p}()"
+
+/-- The two wrappers: a kernel buffer and a user range, as the raw
+routines take them. `left`, `again` and `ok` are assigned by the
+calls' texts; `calls` is the proof's and has no C. -/
+def inFn : Fn :=
+  { name := "uaccess_copy_in", params := "void *dst, const void *src, uint64_t n",
+    paramNames := ["dst", "src", "n"], body := copyInBody, retType := "uint64_t",
+    retVal := some (.var "left"), extraLocals := ["left"] }
+def outFn : Fn :=
+  { name := "uaccess_copy_out", params := "void *dst, const void *src, uint64_t n",
+    paramNames := ["dst", "src", "n"], body := copyOutBody, retType := "uint64_t",
+    retVal := some (.var "left"), extraLocals := ["left", "again", "ok"] }
+
+def header : String :=
+"/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from arch/x86_64/hal/uaccess_wrap.lean by `lake build
+ * uaccess_wrap_gen`. Do not edit. The Lean file holds the two copy
+ * wrappers, the proof that a copy out makes at most
+ * UACCESS_COW_TRIES + 1 raw copies, each of the range it was given,
+ * asking vm to break the range's shares only after a residue
+ * (raw_calls_bounded, fault_in_asked, args_kept), and the printer
+ * that produced this text. The enter, the leaves and the fault-in
+ * are hal/uaccess_wrap_prims.h (hal/user.c).
+ */
+#include <stdint.h>
+#include \"arch/x86_64/hal/uaccess_wrap_prims.h\"
+#include \"arch/x86_64/hal/user.h\"
+"
+
+end Arch.UaccessWrap
+
+def main : IO Unit :=
+  IO.print (Model.emit Arch.UaccessWrap.ctx Arch.UaccessWrap.header
+    [Arch.UaccessWrap.inFn, Arch.UaccessWrap.outFn])

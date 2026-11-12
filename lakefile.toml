@@ -13,6 +13,7 @@ defaultTargets = [
   "uaccess_gen",
   "sigframe_gen",
   "uaccess_fixup_gen",
+  "uaccess_wrap_gen",
   "sigreturn_gen",
   "corelock_gen",
   "adaptive_gen",
@@ -70,6 +71,8 @@ roots = [
   "arch.x86_64.hal.sigframe_gen",
   "arch.x86_64.hal.uaccess_fixup",
   "arch.x86_64.hal.uaccess_fixup_gen",
+  "arch.x86_64.hal.uaccess_wrap",
+  "arch.x86_64.hal.uaccess_wrap_gen",
   "arch.x86_64.hal.sigreturn",
   "arch.x86_64.hal.sigreturn_gen",
   "arch.x86_64.hal.uaccess",
@@ -96,6 +99,11 @@ root = "arch.x86_64.hal.sigframe_gen"
 name = "uaccess_fixup_gen"
 srcDir = "."
 root = "arch.x86_64.hal.uaccess_fixup_gen"
+
+[[lean_exe]]
+name = "uaccess_wrap_gen"
+srcDir = "."
+root = "arch.x86_64.hal.uaccess_wrap_gen"
 
 [[lean_exe]]
 name = "sigreturn_gen"
