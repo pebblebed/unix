@@ -489,8 +489,83 @@ cost is where the proofs live: JQ, JW and the simulation are stated
 of whole2's program text and of excuses read off its CPUs alone, so
 either those modules take a second source of excuses and of lock
 tickets as parameters (row B2's modules), or the family is proved
-again of a program that has the requeue in it. The coordinator's
-to route. (3) OWED:
+again of a program that has the requeue in it. Routed
+(2026-11-12, the coordinating session): the parameters, general
+enough for a second program's source too. First of it IN:
+scheduler/whole2_jf.lean, `JQF s Q F` and `JQF_step` (whole2_j's
+invariant with the tail's excuse taken from a source `F` as well,
+the source consistent with the locks; every step of the program
+keeps it at a fixed source; `JQF_none`: with no source it is JQ;
+`JQ_step_none`: whole2_j's step theorem as that instance). It is a
+module beside whole2_j, which is unchanged, so nothing over whole2
+rebuilt and no rebuild is charged to anyone.
+ROW B1b, OWED, IN ORDER, as grains (2026-11-12; a grain is one
+session; "imitate" names the module whose text to follow):
+G1 (small model; alone). Restate liveness under requeues, as text
+only: in scheduler/INVARIANTS.md, "Starvation freedom among peers",
+add the sentence that a requeue moves a thread to the tail of
+another level of its queue, so the bound runs from the last instant
+the thread itself was enqueued or requeued, with p the threads
+ahead at that instant, other threads' moves into its level landing
+behind it; mark it "not proved; root_fair2's peers_bounded is of
+the program without a requeue". Check: the text only; no build.
+G2 (small model; alone; after nothing). whole2_d_sim.py and
+whole2_rq_sim.py into scheduler/Makefile's `sim` target if one
+exists, else into HACKING.md's list of simulators with their run
+times (30 s; 3 min). Check: both run and print their last line.
+G3 (small model by imitation; alone). `requeue_zero` under x86-TSO:
+in scheduler/runqueue2_zero.lean add the statement that a requeue
+returning 0 appended nothing to its store buffer. Imitate
+concurrency/lend_scan.lean's `scan_bounds_tso` (a TSO run from a
+reached state as the SC run of its instructions) and
+runqueue2_tso.lean. Check: `lake build scheduler.runqueue2_zero`,
+`#print axioms` pinned, no sorry.
+G4 (LARGER MODEL: a 2000-line simulation proof to re-read and
+generalise, where the right excuse has to be found, not copied).
+scheduler/whole2_rf.lean beside whole2_r.lean, as whole2_jf.lean is
+beside whole2_j.lean: `RelF c a F` with `JQF` in place of `JQ`, and
+`rel_stepF` for a step of the program at a fixed source. The queue
+clauses J2 and LQ (a thread on a FIFO against the abstract
+membership word) need one more excuse in `Src`, a thread the source
+has off its list in mid-move (`moving`); add the field to
+whole2_jf.lean's `Src` (JQF does not read it). Generate the text
+from whole2_r.lean as scratch did for whole2_jf (rename, add ` F`,
+fix what the compiler rejects). Check: `rel_stepF` with no sorry,
+and `RelF c a Src.none ↔ Rel c a`.
+G5 (LARGER MODEL; after G4). scheduler/whole2_q.lean: the requeue
+beside the loop as one transition system. State: a `Sys n` of
+whole2's program and a `Sys m` of runqueue2's (agents at pcs 3 to
+62), sharing `g`; a step is a step of either. The source `F` is
+read off the agents: `stale` and `held` from runqueue2_inv.lean's
+`stale` and its tickets, `moving` from its `moving`. Prove: an
+agent's step keeps `JQF` (new F), `JD` with the agents' excuses
+(scheduler/whole2_d.lean's `JD.local` shape; dlist.lean's `erase`,
+`append`, `linked`, `frame` for the agent's stores), `JW`
+(unchanged words) and `RelF` (a stutter of loop.lean's program);
+a program step keeps them by JQF_step, JD_step and rel_stepF. Then
+whole2_thm's twelve theorems and runqueue2_thm's `requeue_moves` of
+every reachable pair. scheduler/whole2_rq_sim.py is the check that
+every clause is true; run it first after any change of statement.
+Tell the coordinating session the system's name and that there is
+no simulation to whole2 to retarget (S4 asked).
+G6 (small model; after G5). whole2_j.lean's own step proofs are
+duplicates of whole2_jf.lean's at `Src.none`: split whole2_j into
+its definitions and its proofs, import the definitions from
+whole2_jf, and replace `JQ_step`'s proof by `JQ_step_none`'s.
+Check: every module over whole2 builds with no change of text.
+G7 (LARGER MODEL; after G5 and after root_fair2 is read whole).
+G1's sentence as theorems over G5's system, against root_fair2's
+definitions.
+G8 (waits on the owner's answer on the wake-one release, and on
+row B2's turnstile2 step theorem). The lending calls in
+concurrency/adaptive.lean: lend_return(ts, self) at release and in
+the block path after enrolment (row B1's finding,
+concurrency/lend_walk2.lean's header), the walk, sched_requeue
+where the walk changes a RUNNABLE thread's level; and the
+simulation from adaptive.lean's abstract turnstile to turnstile2's
+bodies. concurrency/lend_release_sim.py and lend_walk2_sim.py are
+the checks. Larger model.
+G1, G2 and G3 can run side by side with anything. (3) OWED:
 what root_live2 and root_fair2 say once a requeue can move a thread
 between levels under them. Until (2) the composition is
 argued by the lock and the frame and proved of runqueue2's test

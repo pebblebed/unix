@@ -508,6 +508,11 @@ Map of the source tree:
                          no queue. Of the heads, tails and forward
                          links; what qprev, qof and qlv say of
                          this program is whole2_d.lean's (jd_reach)
+      whole2_jf.lean     whole2_j's invariant and step theorem
+                         beside a second source of excuses and
+                         lock tickets (a requeue, a second
+                         program); whole2_j's is the instance with
+                         none
       whole2_d.lean      what qprev, qof and qlv say of it, in
                          every reachable state (jd_reach): the
                          mirror, a listed thread names its list, a
