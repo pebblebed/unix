@@ -5266,16 +5266,15 @@ with the lock's specification (slab2_thm.lean): `objects_disjointA`,
 own), `wild_never_pushesA` (the push only with the caller's own
 object, so a second free, an interior pointer and a foreign frame's
 address write no word) and `frame_return_emptyA` (at the step that
-gives a frame back no hand holds an object of it). Owed before the
-emission is switched: the same of the program with the lock's real
-bodies (the refinement, as slab_thm.lean's `sim_ok`), the whole
-section's bound with its head, the x86-TSO form, then the printer,
-the side table's storage and its allocation at boot. Then: the step theorem under the
-discipline (a `DReach`, as threads/thread_life_step.lean's), the
-theorems (the old names that survive, and `bad_free_stops`,
-`frame_returned_empty`), then the emission switched, the side
-table's allocation at boot (one call in start_kernel) and the old
-family deleted.
+gives a frame back no hand holds an object of it). The same are read
+off the program with the lock's real bodies (slab2_thm.lean, `progC`,
+308 instructions, `sim_ok`, `DReach_refines`: the discipline is read
+through the pc map, `AllowedC`, `DReachC`): `objects_disjoint`,
+`object_placed`, `lists_ok`, `lock_exclusive`, `own_never_bad`,
+`wild_never_pushes`, `frame_return_empty`. Owed before the emission
+is switched: the whole section's bound with its head, the x86-TSO
+form, then the printer, the side table's storage and its allocation
+at boot (one call in start_kernel), and the old family deleted.
 Trusted still: boot_map.c (the multiboot structures, the storage,
 the order of the calls, the zeroing) and boot_alloc_prims.h. Not
 proved: wrap (the map's sums are taken below 2^64), and that

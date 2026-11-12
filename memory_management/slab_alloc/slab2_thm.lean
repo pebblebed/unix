@@ -1,4 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
+import model.Refine
 import memory_management.slab_alloc.slab2_step
 
 /-!
@@ -31,9 +32,12 @@ specification.
 * `body_boundedA`: a CPU inside a body is at most BODY_MAX of its own
   steps from its release.
 
-Not proved here: the same of the program with the lock's real bodies
-(the refinement, as slab_thm.lean's `sim_ok`), the x86-TSO form, and
-that a returned frame is not returned again, which is the frame
+The same are then read off the program with the lock's real bodies
+(`progC`), by model/Refine.lean and a discipline read through the
+pc map (`AllowedC`, `DReachC`, `DReach_refines`).
+
+Not proved here: the x86-TSO form, the bound of a whole section with
+its head, and that a returned frame is not returned again, which is the frame
 allocator's (frame.lean: a frame is freed once) and the owed
 simulation's.
 -/
@@ -43,7 +47,7 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 20000
 
 namespace MemoryManagement.Slab2
-open Model
+open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
 variable {n : Nat}
 
@@ -197,6 +201,178 @@ theorem body_boundedA {s : Sys n} (h : DReach s) (k : Fin n) (hb : critBody (s.c
     ∃ m, m ≤ BODY_MAX ∧ Wp (Others (views s) k) m s.g (s.cpu k) (Post (views s) k) :=
   (inv_reach h).run k hb
 
+/-! ## The theorems, read off the program with the real lock -/
+
+/-- The pc map of the whole concrete program: the slab's own
+instructions shift by the bodies' sizes, the bodies by their maps
+(concurrency/adaptive_spec.lean). -/
+def phiTable : List Nat :=
+  (List.range 19) ++ acquireMap.map (· + 19) ++ (List.range 9).map (· + 27) ++
+  releaseMap.map (· + 36) ++ (List.range 31).map (· + 37) ++ releaseMap.map (· + 68) ++
+  (List.range 24).map (· + 69) ++ acquireMap.map (· + 93) ++ (List.range 51).map (· + 101) ++
+  releaseMap.map (· + 152) ++ (List.range 2).map (· + 153)
+
+def rmap : RMap :=
+  { keepW := fun w => w == "current" || w == "owner" || w == "pl" || w == "onext" ||
+                      w == "fown" || w == "faux" || w == "mhead" || w == "minuse" ||
+                      w == "mprev" || w == "mnext"
+    keepL := fun x => x == "l" || x == "me" || x == "self" || x == "old" || x == "op" ||
+                      x == "size" || x == "o" || x == "c" || x == "sz" || x == "f" || x == "ow" ||
+                      x == "base" || x == "off" || x == "h" || x == "n" || x == "nx" ||
+                      x == "pv" || x == "x" || x == "p" || x == "hd" || x == "i" || x == "r" ||
+                      x == "ef" || x == "eo"
+    φ := fun p => phiTable.getD p 155 }
+
+theorem respects_ok : respects rmap progA = true := by decide
+set_option maxRecDepth 100000 in
+theorem sim_ok : simOK rmap progC progA = true := by decide
+
+/-- A concrete CPU's roles, read through the pc map. -/
+abbrev absCpu (c : Cpu) : Cpu := rmap.abs c
+
+/-- The views of the concrete program's CPUs. -/
+def viewsC (s : Sys n) : Fin n → View := fun c => view (absCpu (s.cpu c))
+
+theorem holdsL_proj (c : Cpu) : holdsL (rmap.proj c) ↔ holdsL c := by
+  simp [holdsL, RMap.proj, RMap.locals, rmap]
+theorem view_proj (c : Cpu) : view (rmap.proj c) = view c := by
+  simp [view, hv, RMap.proj, RMap.locals, rmap]
+
+theorem views_projS (s : Sys n) : views (rmap.projS s) = views s := by
+  funext c; exact view_proj (s.cpu c)
+
+/-- The discipline reads kept state only. -/
+theorem allowed_proj (s : Sys n) (k : Fin n) : Allowed (rmap.projS s) k ↔ Allowed s k := by
+  unfold Allowed
+  rw [views_projS]
+  simp [RMap.projS, RMap.proj, RMap.locals, rmap]
+
+/-- The discipline, of the concrete program: read through the map. -/
+def AllowedC (s : Sys n) (k : Fin n) : Prop := Allowed (rmap.absS s) k
+
+/-- Reachable by allowed steps of the program with the real lock. -/
+inductive DReachC : Sys n → Prop
+  | refl : DReachC (init n)
+  | next {s : Sys n} (k : Fin n) (v : Nat) : DReachC s → AllowedC s k → DReachC (step progC s k v)
+
+/-- Every state the concrete program reaches by allowed steps
+projects to one the abstract program reaches by allowed steps. -/
+theorem DReach_refines {s : Sys n} (h : DReachC s) :
+    ∃ s', DReach s' ∧ rmap.absS s = rmap.projS s' := by
+  induction h with
+  | refl =>
+    refine ⟨init n, DReach.refl, Sys.ext' rfl ?_ ?_⟩
+    · funext i; simp [RMap.absS, RMap.projS, RMap.abs, RMap.proj, init]; decide
+    · funext t; simp [RMap.absS, RMap.projS, RMap.absT, RMap.projT, init]; decide
+  | next k v _ ha ih =>
+    obtain ⟨s', hd', he⟩ := ih
+    rcases sim_step rmap sim_ok _ k v with hs | hm
+    · exact ⟨s', hd', hs.trans he⟩
+    · refine ⟨step progA s' k v, DReach.next k v hd' ?_, by
+        rw [hm, he]; exact (projS_step rmap respects_ok s' k v).symm⟩
+      have : Allowed (rmap.projS s') k := by rw [← he]; exact ha
+      exact (allowed_proj s' k).1 this
+
+theorem viewsC_eq {s s' : Sys n} (he : rmap.absS s = rmap.projS s') : viewsC s = views s' := by
+  funext c
+  have hcpu : rmap.abs (s.cpu c) = rmap.proj (s'.cpu c) := congrArg (fun t => t.cpu c) he
+  show view (rmap.abs (s.cpu c)) = view (s'.cpu c)
+  rw [hcpu, view_proj]
+
+/-- CPU `c` of the concrete program holds the object `o` of class `cl`. -/
+def HoldsC (s : Sys n) (c : Fin n) (o cl : Nat) : Prop :=
+  (viewsC s c).hold = o ∧ o ≠ 0 ∧ (viewsC s c).hc = cl
+
+/-- No object is handed out twice: two objects in hands do not
+overlap. -/
+theorem objects_disjoint {s : Sys n} (h : DReachC s) {c c' : Fin n} (hcc : c ≠ c')
+    {o cl o' cl' : Nat} (ho : HoldsC s c o cl) (ho' : HoldsC s c' o' cl') :
+    o + SZ cl ≤ o' ∨ o' + SZ cl' ≤ o := by
+  obtain ⟨s', hr, he⟩ := DReach_refines h
+  have hV := viewsC_eq he
+  unfold HoldsC at ho ho'
+  rw [hV] at ho ho'
+  exact objects_disjointA hr hcc ho ho'
+
+/-- An object in a hand is of one of the eight classes, at a multiple
+of its class's size from the start of a frame (so aligned to it) and
+whole inside the frame. -/
+theorem object_placed {s : Sys n} (h : DReachC s) {c : Fin n} {o cl : Nat} (ho : HoldsC s c o cl) :
+    cl < 8 ∧ IsFrame (frameOf o) ∧ frameOf o ≤ o ∧ o + SZ cl ≤ frameOf o + 4096 ∧
+      (o - frameOf o) % SZ cl = 0 := by
+  obtain ⟨s', hr, he⟩ := DReach_refines h
+  unfold HoldsC at ho
+  rw [viewsC_eq he] at ho
+  exact object_placedA hr ho
+
+/-- With no CPU inside a body, the lists are in order (`Stable`). -/
+theorem lists_ok {s : Sys n} (h : DReachC s) (hq : ∀ k, ¬ critBody (absCpu (s.cpu k)).pc) :
+    Stable s.g (viewsC s) := by
+  obtain ⟨s', hr, he⟩ := DReach_refines h
+  have hcpu : ∀ c, rmap.abs (s.cpu c) = rmap.proj (s'.cpu c) := fun c =>
+    congrArg (fun t => t.cpu c) he
+  have hS := lists_okA hr (fun k => by
+    have := hq k; rw [show absCpu (s.cpu k) = rmap.proj (s'.cpu k) from hcpu k] at this
+    simpa [RMap.proj] using this)
+  rw [viewsC_eq he]
+  obtain ⟨L, P, hL⟩ := hS
+  exact ⟨L, P, hL.congr
+    (fun f => by rw [refines_word rmap he (w := "fown") (by decide) f])
+    (fun f _ => ⟨(refines_word rmap he (w := "faux") (by decide) f),
+      (refines_word rmap he (w := "mhead") (by decide) f),
+      (refines_word rmap he (w := "minuse") (by decide) f),
+      (refines_word rmap he (w := "mnext") (by decide) f),
+      (refines_word rmap he (w := "mprev") (by decide) f)⟩)
+    (fun c => refines_word rmap he (w := "pl") (by decide) c)
+    (fun f o _ _ => refines_word rmap he (w := "onext") (by decide) o)⟩
+
+/-- No two CPUs own the slab's lock at once. -/
+theorem lock_exclusive {s : Sys n} (h : DReachC s) {i j : Fin n} (hij : i ≠ j) :
+    ¬ (holdsL (absCpu (s.cpu i)) ∧ holdsL (absCpu (s.cpu j))) := by
+  obtain ⟨s', hr, he⟩ := DReach_refines h
+  have hcpu : ∀ c, rmap.abs (s.cpu c) = rmap.proj (s'.cpu c) := fun c =>
+    congrArg (fun t => t.cpu c) he
+  intro hh
+  refine lock_exclusiveA hr hij ⟨(holdsL_proj _).1 ?_, (holdsL_proj _).1 ?_⟩
+  · rw [← hcpu]; exact hh.1
+  · rw [← hcpu]; exact hh.2
+
+/-- A bad path (the three calls of `slab_bad_free`) is taken only
+with a pointer that is not the caller's own. -/
+theorem own_never_bad {s : Sys n} (h : DReachC s) (k : Fin n)
+    (hp : (absCpu (s.cpu k)).pc = 103 ∨ (absCpu (s.cpu k)).pc = 114 ∨
+      (absCpu (s.cpu k)).pc = 121) : (s.cpu k).l "hd" = 0 := by
+  obtain ⟨s', hr, he⟩ := DReach_refines h
+  have hpc := refines_pc rmap he k
+  have := own_never_badA hr k (by rw [← hpc]; exact hp)
+  rw [refines_local rmap he k (x := "hd") (by decide)]
+  exact this
+
+/-- The push is begun only with the caller's own object. -/
+theorem wild_never_pushes {s : Sys n} (h : DReachC s) (k : Fin n)
+    (hp : (absCpu (s.cpu k)).pc = 124) : (s.cpu k).l "hd" ≠ 0 := by
+  obtain ⟨s', hr, he⟩ := DReach_refines h
+  have hpc := refines_pc rmap he k
+  have := wild_never_pushesA hr k (by rw [← hpc]; exact hp)
+  rw [refines_local rmap he k (x := "hd") (by decide)]
+  exact this
+
+/-- At the step that gives a frame back to the frame allocator no
+hand holds an object of it. -/
+theorem frame_return_empty {s : Sys n} (h : DReachC s) (k : Fin n)
+    (hp : (absCpu (s.cpu k)).pc = 149) (j : Fin n) (hj : (viewsC s j).hold ≠ 0) :
+    frameOf (viewsC s j).hold ≠ (s.cpu k).l "f" := by
+  obtain ⟨s', hr, he⟩ := DReach_refines h
+  have hpc := refines_pc rmap he k
+  rw [viewsC_eq he] at hj ⊢
+  rw [refines_local rmap he k (x := "f") (by decide)]
+  exact frame_return_emptyA hr k (by rw [← hpc]; exact hp) j hj
+
+/-- The concrete program's three bad paths and its return of a frame,
+by pc. -/
+theorem bad_pcs : rmap.φ 225 = 103 ∧ rmap.φ 236 = 114 ∧ rmap.φ 243 = 121 ∧ rmap.φ 246 = 124 ∧
+    rmap.φ 271 = 149 := by decide
+
 /-! No `sorry` beneath the theorems. -/
 
 /-- info: 'MemoryManagement.Slab2.objects_disjointA' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -225,5 +401,26 @@ theorem body_boundedA {s : Sys n} (h : DReach s) (k : Fin n) (hb : critBody (s.c
 
 /-- info: 'MemoryManagement.Slab2.body_boundedA' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms body_boundedA
+
+/-- info: 'MemoryManagement.Slab2.objects_disjoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms objects_disjoint
+
+/-- info: 'MemoryManagement.Slab2.object_placed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms object_placed
+
+/-- info: 'MemoryManagement.Slab2.lists_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lists_ok
+
+/-- info: 'MemoryManagement.Slab2.lock_exclusive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lock_exclusive
+
+/-- info: 'MemoryManagement.Slab2.own_never_bad' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms own_never_bad
+
+/-- info: 'MemoryManagement.Slab2.wild_never_pushes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wild_never_pushes
+
+/-- info: 'MemoryManagement.Slab2.frame_return_empty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms frame_return_empty
 
 end MemoryManagement.Slab2
