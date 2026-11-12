@@ -445,7 +445,8 @@ from another value to the slab's, and it is the taker's to carve. -/
 theorem Lists.claim (h : Lists g V L P) (k : Fin n) {f : Nat} (hf : IsFrame f)
     (h0 : g "fown" f ≠ 2) (hq : ∀ j, (V j).grow = 0)
     (hw : ∀ x i, g' x i = if x = "fown" ∧ i = f then 2 else g x i) (v' : View)
-    (hh : v'.hold = (V k).hold) (hhc : v'.hc = (V k).hc) (hg : v'.grow = f) (ht : v'.top = none) (ho : v'.own = 0) :
+    (hh : v'.hold = (V k).hold) (hhc : v'.hc = (V k).hc) (hg : v'.grow = f)
+    (ht : v'.top = (V k).top) (ho : v'.own = 0) :
     Lists g' (upd V k v') L P := by
   have hf0 : f ≠ 0 := hf.1
   have gr : ∀ j, (upd V k v' j).grow = if j = k then f else 0 := fun j => by
@@ -502,11 +503,12 @@ theorem Lists.claim (h : Lists g V L P) (k : Fin n) {f : Nat} (hf : IsFrame f)
         exact ⟨hf, by rw [hw]; simp, fun i hi => by rw [gr]; simp [hi]⟩
       · simp [e] at hj
     top := fun j c x hj => by
-      by_cases e : j = k
-      · subst e; simp [ht] at hj
-      · simp [e] at hj
-        obtain ⟨a, b⟩ := h.top j c x hj
-        exact ⟨a, by rw [same _ _ (by decide)]; exact b⟩
+      have hj' : (V j).top = some (c, x) := by
+        by_cases e : j = k
+        · subst e; simpa [ht] using hj
+        · simpa [e] using hj
+      obtain ⟨a, b⟩ := h.top j c x hj'
+      exact ⟨a, by rw [same _ _ (by decide)]; exact b⟩
     own := fun j hj => by
       by_cases e : j = k
       · subst e; simp [ho] at hj
