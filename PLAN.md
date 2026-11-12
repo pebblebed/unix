@@ -2343,7 +2343,7 @@ WAIT(n) = IPI + 32(n-2) + 21. Imitate scheduler/whole2_live.lean
 (`rest` and `pn`, a chain's walk in the ranking, another CPU's step by
 a table) and this module's `front` and `arrive_ranked`. The check:
 `lake build`, no sorry; xcall2_bound_sim.py's `W` is the definition.
-DONE (2026-11-12, in de00628). `lake build concurrency.xcall2_bound_t`
+DONE (2026-11-12, in dec2d5b). `lake build concurrency.xcall2_bound_t`
 is clean, and `#print axioms` of each theorem is propext,
 Classical.choice and Quot.sound. `W` is the simulator's, over C2.4b's
 lists. `W_wait`: a target that owes r has `W` at most WAIT(n), in every
