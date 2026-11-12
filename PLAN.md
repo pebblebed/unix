@@ -1424,7 +1424,8 @@ free and a pointer that is not an object's are detected and an empty
 frame goes back to the frame allocator once; kmalloc and kfree keep
 their interface, what callers may rely on only grows, no file of the
 frame allocator's moves, and about half the slab's proof is redone
-(K1's session). And a write to a pipe of at most PIPE_BUF bytes is
+(K1's session; done the same day, emitted, the first slab's files
+deleted: "Proof backlog", "The slab's redesign"). And a write to a pipe of at most PIPE_BUF bytes is
 to be whole, as on Linux: today the file layer hands a pipe chunks
 of SYS_WRITE_MAX = 256 bytes, each its own section, so two writers'
 records can interleave; the file layer is to pass a pipe one chunk
@@ -5150,7 +5151,10 @@ also bound the count by KVA_PAGES, so that free's addition to it
 does not wrap); and the clients,
 vm/kstack.c and the boot exercise, which are trusted C and of which
 the theorems assume that they free exactly what they were handed);
-the slab is in (2026-11-11, row K1:
+the slab is in (2026-11-11, row K1; replaced on 2026-11-12 by the
+slab with per-frame state, "The slab's redesign" below, under the
+same file names, so what follows to "the callers' discipline" is of
+the first slab, whose files are gone:
 memory_management/slab_alloc/slab.lean -> slab.c, with slab_list,
 slab_inv, slab_step and slab_thm; kmalloc and kfree are slab.h's
 casts around the emitted slab_alloc and slab_free, an object being
@@ -5276,10 +5280,10 @@ with the image: neither allocated nor freed, a loss of memory and
 not of safety; the emitted release says what the C did, and whether
 to free those pages is a change for whoever owns the boot path.
 The slab's redesign (the coordinating session's ruling of
-2026-11-12 above, the owner's to overrule) has its program and its
-simulator (memory_management/slab_alloc/slab2.lean, slab2_sim.py; not
-emitted, slab.lean's program is the kernel's until the proofs are
-in). Four words per frame in a side table of the slab's own, 32
+2026-11-12 above, the owner's to overrule) is the kernel's slab since 2026-11-12
+(memory_management/slab_alloc/slab.lean -> slab.c, with slab_list,
+slab_inv, slab_step, slab_thm and slab_tso; slab_sim.py checked the
+invariant on executions first; the first slab's files are deleted). Four words per frame in a side table of the slab's own, 32
 bytes for every frame of memory, under one percent: a frame's free
 objects, its count of objects out, and its links on its class's
 list of frames with a free object. kfree walks the frame's free list
@@ -5292,23 +5296,23 @@ free tried, under one discipline: no CPU enters kfree's section with
 an object in another CPU's hand, which no allocator can see. Four
 mutants fail it (the walk dropped, the alignment test dropped, the
 count not lowered, a head not moved on unlink). In: the lists
-(slab2_list.lean: a frame's free objects as a chain of its slots
+(slab_list.lean: a frame's free objects as a chain of its slots
 with the count, a class's frames doubly linked, `Stable`, and one
 lemma for each thing a section does: the pop that keeps the frame
 listed and the one that takes its last free object, the carved
 frame's joining, the push, the full frame's joining, and the frame's
 return, where a count shows no hand holds an object of it), and the
-sections' bodies as runs (slab2_inv.lean: the pop in its three
+sections' bodies as runs (slab_inv.lean: the pop in its three
 endings, the carve and the grow, slab_free's scan with the walk,
 its bad paths for any number at all that is in no other hand, and
 the caller's own object pushed in seven endings, the frame's return
 among them; a body is at most BODY_MAX = 23 + 7 * 256 steps), and
-the step theorem (slab2_step.lean, `inv_step`, `inv_reach`): the
+the step theorem (slab_step.lean, `inv_step`, `inv_reach`): the
 invariant holds at every state reached by allowed steps, for any
 number of CPUs, a step being allowed unless it enters slab_free's
 body with a pointer that is not the caller's own and is in another
 CPU's hand (`Allowed`, `DReach`), and the theorems of the program
-with the lock's specification (slab2_thm.lean): `objects_disjointA`,
+with the lock's specification (slab_thm.lean): `objects_disjointA`,
 `object_placedA`, `object_fitsA`, `lists_okA`, `lock_exclusiveA`,
 `body_boundedA`, and the three the old slab could not state:
 `own_never_badA` (a bad path only with a pointer not the caller's
@@ -5316,22 +5320,34 @@ own), `wild_never_pushesA` (the push only with the caller's own
 object, so a second free, an interior pointer and a foreign frame's
 address write no word) and `frame_return_emptyA` (at the step that
 gives a frame back no hand holds an object of it). The same are read
-off the program with the lock's real bodies (slab2_thm.lean, `progC`,
+off the program with the lock's real bodies (slab_thm.lean, `progC`,
 308 instructions, `sim_ok`, `DReach_refines`: the discipline is read
 through the pc map, `AllowedC`, `DReachC`): `objects_disjoint`,
 `object_placed`, `lists_ok`, `lock_exclusive`, `own_never_bad`,
 `wild_never_pushes`, `frame_return_empty`. The whole section with
 its head is bounded (`section_boundedA`, SLAB_MAX = 36 + 7 *
 (FRAME_SIZE / 16) of the owner's allowed steps, eleven more than the
-old slab's). Under x86-TSO (slab2_tso.lean, `slab_tso` and the
+old slab's). Under x86-TSO (slab_tso.lean, `slab_tso` and the
 theorems' `_tso` forms): every state reached by allowed steps has,
 drained, a state reached under SC by allowed steps; the theorem is
 model/DRFStep.lean's, DRF.lean's footprint form for runs under a
 discipline, new with this. The frame's return became an exchange in
 the model for it (frame_free takes a lock; a plain store of the
 owner word would have raced the test's other users of frames).
-Owed before the emission is switched: the printer, the side table's storage and its allocation
-at boot (one call in start_kernel), and the old family deleted.
+The emission: slab_gen.lean prints slab.c from it; the four words
+are `struct slab_meta` (slab_prims.h), an entry per frame in a table
+allocated by slab_table_init from the boot allocator (one call in
+start_kernel, after frame_init); slab_frame_of answers for every
+address, slab_no_frame for one outside the frame table, so a wild
+kfree reaches the bad path and not a stray table entry. What it
+changes for callers: a second kfree, a kfree of an interior pointer
+and of a pointer outside the slab's frames now stop the kernel
+instead of corrupting the lists, and memory comes back to the frame
+allocator. Owed: the simulation joining the slab's one-step
+frame_alloc and frame_free to frame.lean's program; the callers'
+discipline per caller, where callers are emitted (what is left of
+it: no free of a pointer that is not the caller's own into an object
+another thread holds).
 Trusted still: boot_map.c (the multiboot structures, the storage,
 the order of the calls, the zeroing) and boot_alloc_prims.h. Not
 proved: wrap (the map's sums are taken below 2^64), and that

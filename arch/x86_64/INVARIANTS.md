@@ -652,20 +652,36 @@ establishes is taken as an axiom by everything that runs after it.
     and puts no frame at address 0 (boot/layout.h, PHYSMAP_BASE), so
     frame_virt of the entry frame_of_virt(p) names is p rounded down,
     two frames' pages are disjoint, and an object's alignment in its
-    frame is its alignment as an address. The model's `fown` and
+    frame is its alignment as an address. kfree may be handed any
+    number: for one that is not a direct-map address of a frame in
+    the table slab_frame_of answers slab_no_frame, an entry outside
+    the table whose owner word is 0 and is never written, and
+    slab_frame_base of it is 0; the model's frame of such a number is
+    one whose owner word is not the slab's, which is all the emitted
+    code reads of it before its bad path. The model's `fown` and
     `faux` are the entry's `owner` and `aux`; `aux` is the slab's
-    alone while the owner tag is FRAME_OWNER_SLAB. frame_alloc
-    (emitted, frame.c) is to the slab's proof one step that turns
-    some free frame's owner word into the tag or returns FRAME_NONE:
-    frame.lean's `one_owner`, read as a specification, with no
-    theorem yet joining the two programs; and every other owner of
-    frames is assumed to leave a frame tagged FRAME_OWNER_SLAB alone
-    (the model's other owners change only words that read 0 or their
-    own tag). The lock, the eight list heads and the eight counts
-    are zero at boot, the proofs' start. slab_bad_free does not
-    return; it is dead for callers that free what kmalloc returned,
-    unfreed, which is assumed of every caller: a second free or an
-    interior pointer is not detected. kmalloc and kfree are the casts
+    alone while the owner tag is FRAME_OWNER_SLAB. The model's
+    `mhead`, `minuse`, `mprev` and `mnext` of a frame are the four
+    fields of slab_meta_of(f), its entry in a table indexed as the
+    frame table is, allocated zeroed by slab_table_init from the boot
+    allocator (start_kernel, after frame_init and before
+    boot_mem_release) and never freed; `pl` is slab_partial.
+    frame_alloc (emitted, frame.c) is to the slab's proof one step
+    that turns some free frame's owner word into the tag or returns
+    FRAME_NONE, and frame_free one step that turns the word of a
+    frame the slab owns back to 0: frame.lean's `one_owner` and
+    `freed_once`, read as a specification, with no theorem yet
+    joining the two programs; and every other owner of frames is
+    assumed to leave a frame tagged FRAME_OWNER_SLAB alone (the
+    model's other owners change only words that read 0 or their own
+    tag). The lock, the eight list heads and the table are zero at
+    boot, the proofs' start. slab_bad_free does not return; it is
+    reached by a second free, an interior pointer and a pointer into
+    a frame that is not the slab's, with nothing written, and never
+    by a caller's own object. What is assumed of every caller is that
+    it does not free a pointer that is not its own object and lies in
+    an object another thread holds (memory_management/INVARIANTS.md,
+    "Relies"). kmalloc and kfree are the casts
     between an object's address and a pointer. The emitted accesses
     to the lists and to a free object's first word are plain
     assignments under slab_lock; the owner word is loaded. Sizes and

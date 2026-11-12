@@ -5,30 +5,24 @@ import model.Chain
 /-!
 # memory_management/slab_alloc/slab_list.lean
 
-The slab's lists as chains of objects in frames, and one lemma for
-each thing a section does to them. No program here: memory, a view
-of each CPU, and what `Stable` says of the two.
+The lists of the slab with per-frame state (slab.lean), and one
+lemma for each thing a section does to them. No program here: memory,
+a view of each CPU, and what `Stable` says of the two.
 
-An object is its address. Its frame is the address rounded down to
-FRAME_SIZE (`frameOf`); the frame's two words the slab reads are
-`fown`, the owner tag the frame allocator keeps, and `faux`, the size
-class the slab carved it into. An object of class `c` is `SZ c` bytes
-at a multiple of `SZ c` inside its frame (`Obj`), so two objects of
-one frame are apart by arithmetic and two of different frames by the
-frames (`Obj.apart`).
+A frame is its address, a nonzero multiple of FRAME_SIZE; an object
+of class `c` in frame `f` is `f + i * SZ c` for an `i` below the
+frame's `NO c` objects (`Slot`). A frame the slab holds (`SF`: its
+owner word the slab's, its class below 8, no CPU still carving it)
+has its free objects on a chain from `mhead` without repeats, each a
+slot of the frame, and `minuse` is the rest of its slots (`FrOK`).
+A class's list is the frames of the class that have a free object,
+doubly linked from `pl` (`DLs`).
 
-A view is what the lists read of a CPU: the object it holds and the
-class it was asked for (`hold`, `hc`), the frame it has claimed and
-is carving and the mark below which the frame's objects are on a
-list (`grow`, `goff`), and the head it has just read (`top`).
-
-`Stable`: each class's free objects are a chain from its head with
-no repeats, every free and every held object is an `Obj` of its
-class below every carve mark, no held object is free or held twice,
-a claimed frame is the slab's, a head just read is the head, and the
-count: the bytes of the frames taken for a class, with the frame
-being carved counted up to its mark, are the class's objects, free
-and held.
+A view is what the lists read of a CPU: the object in its hand and
+its class (`hold`, `hc`), the frame it has taken from the frame allocator and not yet
+carved (`grow`), the head of a class's list it has just read (`top`)
+and the frame whose owner word it has just read as the slab's
+(`own`).
 -/
 
 set_option warningAsError true
@@ -43,756 +37,1272 @@ structure View where
   hold : Nat
   hc : Nat
   grow : Nat
-  goff : Nat
   top : Option (Nat × Nat)
+  own : Nat
 
 /-- A CPU that holds nothing. -/
-def View.idle : View := ⟨0, 0, 0, 0, none⟩
+def View.idle : View := ⟨0, 0, 0, none, 0⟩
+
+/-! ## Sizes and slots -/
 
 /-- The size of class `c`'s objects: 16, 32, ..., 2048. -/
 def SZ (c : Nat) : Nat := 16 * 2 ^ c
+/-- The objects of a frame of class `c`: 256, 128, ..., 2. -/
+def NO (c : Nat) : Nat := 256 / 2 ^ c
 
 theorem SZ_zero : SZ 0 = 16 := rfl
 theorem SZ_succ (c : Nat) : SZ (c + 1) = SZ c + SZ c := by
   simp only [SZ, Nat.pow_succ]; omega
 
 theorem SZ_cases {c : Nat} (h : c < 8) :
-    (c = 0 ∧ SZ c = 16) ∨ (c = 1 ∧ SZ c = 32) ∨ (c = 2 ∧ SZ c = 64) ∨ (c = 3 ∧ SZ c = 128) ∨
-    (c = 4 ∧ SZ c = 256) ∨ (c = 5 ∧ SZ c = 512) ∨ (c = 6 ∧ SZ c = 1024) ∨
-    (c = 7 ∧ SZ c = 2048) := by
+    (c = 0 ∧ SZ c = 16 ∧ NO c = 256) ∨ (c = 1 ∧ SZ c = 32 ∧ NO c = 128) ∨
+    (c = 2 ∧ SZ c = 64 ∧ NO c = 64) ∨ (c = 3 ∧ SZ c = 128 ∧ NO c = 32) ∨
+    (c = 4 ∧ SZ c = 256 ∧ NO c = 16) ∨ (c = 5 ∧ SZ c = 512 ∧ NO c = 8) ∨
+    (c = 6 ∧ SZ c = 1024 ∧ NO c = 4) ∨ (c = 7 ∧ SZ c = 2048 ∧ NO c = 2) := by
   have : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7 := by omega
-  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [SZ]
-
-theorem SZ_le {c : Nat} (h : c < 8) : 16 ≤ SZ c ∧ SZ c ≤ 2048 := by
-  have := SZ_cases h; omega
+  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [SZ, NO]
 
 /-- A frame, by its address: a nonzero multiple of FRAME_SIZE. -/
 def IsFrame (f : Nat) : Prop := f ≠ 0 ∧ f % 4096 = 0
 /-- The frame an address lies in. -/
 def frameOf (o : Nat) : Nat := o - o % 4096
 
-/-- `o` is an object of class `c`: in a frame the slab owns and carved
-for that class, at a multiple of the class's size, whole inside the
-frame, and below the mark of whoever is carving the frame. -/
-def Obj {n : Nat} (g : Store) (V : Fin n → View) (c o : Nat) : Prop :=
-  c < 8 ∧ IsFrame (frameOf o) ∧ g "fown" (frameOf o) = 2 ∧ g "faux" (frameOf o) = c ∧
-  (o % 4096) % SZ c = 0 ∧ o % 4096 + SZ c ≤ 4096 ∧
-  ∀ j, (V j).grow = frameOf o → o % 4096 < (V j).goff
+/-- `o` is an object of a frame `f` of class `c`. -/
+def Slot (c f o : Nat) : Prop := ∃ i, i < NO c ∧ o = f + i * SZ c
 
-/-- The sum over the CPUs of `h` of each one's view. -/
-def vsum {n : Nat} (V : Fin n → View) (h : View → Nat) : Nat :=
-  ((List.finRange n).map (fun j => h (V j))).sum
+theorem Slot.bounds {c f o : Nat} (hc : c < 8) (h : Slot c f o) :
+    f ≤ o ∧ o + SZ c ≤ f + 4096 ∧ (o - f) % SZ c = 0 := by
+  obtain ⟨i, hi, rfl⟩ := h
+  rcases SZ_cases hc with ⟨-, e, e'⟩ | ⟨-, e, e'⟩ | ⟨-, e, e'⟩ | ⟨-, e, e'⟩ | ⟨-, e, e'⟩ |
+    ⟨-, e, e'⟩ | ⟨-, e, e'⟩ | ⟨-, e, e'⟩ <;> rw [e] <;> rw [e'] at hi <;> omega
 
-theorem vsum_congr {n : Nat} {V V' : Fin n → View} {h h' : View → Nat}
-    (e : ∀ j, h' (V' j) = h (V j)) : vsum V' h' = vsum V h := by
-  unfold vsum; congr 1; exact List.map_congr_left (fun j _ => e j)
+theorem Slot.frame {c f o : Nat} (hc : c < 8) (hf : IsFrame f) (h : Slot c f o) :
+    frameOf o = f := by
+  have := h.bounds hc
+  have := SZ_cases hc
+  unfold frameOf; unfold IsFrame at hf; omega
 
-theorem sum_map_upd {n : Nat} (V : Fin n → View) (k : Fin n) (v' : View) (h : View → Nat) :
-    ∀ (L : List (Fin n)), L.Nodup →
-      (L.map (fun j => h (upd V k v' j))).sum + (if k ∈ L then h (V k) else 0) =
-      (L.map (fun j => h (V j))).sum + (if k ∈ L then h v' else 0)
-  | [], _ => by simp
-  | a :: L, hnd => by
-    have ih := sum_map_upd V k v' h L (List.nodup_cons.1 hnd).2
-    have hna := (List.nodup_cons.1 hnd).1
-    by_cases hak : a = k
-    · subst hak
-      have hk : ¬ a ∈ L := hna
-      simp only [hk, ite_false, Nat.add_zero] at ih
-      simp only [List.map_cons, List.sum_cons, List.mem_cons, true_or, ite_true, upd_same]
-      omega
-    · have hu : upd V k v' a = V a := upd_ne _ _ _ _ hak
-      have hmem : (k ∈ a :: L) ↔ (k ∈ L) := by
-        simp only [List.mem_cons]; exact ⟨fun h => h.resolve_left (fun e => hak e.symm), Or.inr⟩
-      simp only [List.map_cons, List.sum_cons, hu]
-      by_cases hk : k ∈ L
-      · simp only [hmem, hk, ite_true] at ih ⊢; omega
-      · simp only [hmem, hk, ite_false, Nat.add_zero] at ih ⊢; omega
+theorem Slot.ne_zero {c f o : Nat} (hc : c < 8) (hf : IsFrame f) (h : Slot c f o) : o ≠ 0 := by
+  have := h.bounds hc; unfold IsFrame at hf; omega
 
-/-- One CPU's view changing moves the sum by the difference. -/
-theorem vsum_upd {n : Nat} (V : Fin n → View) (k : Fin n) (v' : View) (h : View → Nat) :
-    vsum (upd V k v') h + h (V k) = vsum V h + h v' := by
-  have := sum_map_upd V k v' h (List.finRange n) (List.nodup_finRange n)
-  simp only [List.mem_finRange, ite_true] at this
-  exact this
+/-- An address inside a frame at a multiple of the class's size is a
+slot: what slab_free's test of the remainder finds. -/
+theorem Slot.of_mod {c f p : Nat} (hc : c < 8) (h1 : f ≤ p) (h2 : p < f + 4096)
+    (h3 : (p - f) % SZ c = 0) : Slot c f p := by
+  rcases SZ_cases hc with ⟨-, e, e'⟩ | ⟨-, e, e'⟩ | ⟨-, e, e'⟩ | ⟨-, e, e'⟩ | ⟨-, e, e'⟩ |
+    ⟨-, e, e'⟩ | ⟨-, e, e'⟩ | ⟨-, e, e'⟩ <;> rw [e] at h3 <;>
+    refine ⟨(p - f) / SZ c, ?_, ?_⟩ <;> rw [e] <;> (try rw [e']) <;> omega
 
-theorem vsum_zero {n : Nat} {V : Fin n → View} {h : View → Nat} (hz : ∀ j, h (V j) = 0) :
-    vsum V h = 0 := by
-  unfold vsum
-  have : ∀ (L : List (Fin n)), (L.map (fun j => h (V j))).sum = 0 := by
-    intro L
-    induction L with
-    | nil => rfl
-    | cons a L ih => simp [hz a, ih]
-  exact this _
+/-- Two objects of one frame and class are apart. -/
+theorem Slot.apart {c f o o' : Nat} (hc : c < 8) (h : Slot c f o) (h' : Slot c f o')
+    (hne : o ≠ o') : o + SZ c ≤ o' ∨ o' + SZ c ≤ o := by
+  obtain ⟨i, -, rfl⟩ := h
+  obtain ⟨j, -, rfl⟩ := h'
+  rcases SZ_cases hc with ⟨-, e, -⟩ | ⟨-, e, -⟩ | ⟨-, e, -⟩ | ⟨-, e, -⟩ | ⟨-, e, -⟩ |
+    ⟨-, e, -⟩ | ⟨-, e, -⟩ | ⟨-, e, -⟩ <;> rw [e] at hne ⊢ <;> omega
 
-theorem vsum_upd_eq {n : Nat} (V : Fin n → View) (k : Fin n) (v' : View) (h : View → Nat)
-    (e : h v' = h (V k)) : vsum (upd V k v') h = vsum V h := by
-  have := vsum_upd V k v' h; omega
+/-- Distinct slots of a frame are at most its objects. -/
+theorem slots_le {c f : Nat} : ∀ (N : Nat) (L : List Nat), L.Nodup →
+    (∀ o, o ∈ L → ∃ i, i < N ∧ o = f + i * SZ c) → L.length ≤ N
+  | 0, L, _, h => by
+    cases L with
+    | nil => simp
+    | cons a _ => obtain ⟨i, hi, -⟩ := h a List.mem_cons_self; omega
+  | N + 1, L, hnd, h => by
+    have ih := slots_le N (L.erase (f + N * SZ c)) (hnd.erase _) (fun o ho => by
+      have hne : o ≠ f + N * SZ c := fun e => by
+        rw [e] at ho; exact (List.Nodup.not_mem_erase hnd) ho
+      obtain ⟨i, hi, e⟩ := h o (List.mem_of_mem_erase ho)
+      refine ⟨i, ?_, e⟩
+      by_cases hiN : i = N
+      · subst hiN; exact absurd e hne
+      · omega)
+    have := List.length_erase_le (a := f + N * SZ c) (l := L)
+    by_cases hm : f + N * SZ c ∈ L
+    · have := List.length_erase_of_mem hm; omega
+    · rw [List.erase_of_not_mem hm] at ih; omega
 
-/-- What a view counts as carved of a frame of class `c`: its mark,
-while it carves one. -/
-def carvedOf (g : Store) (c : Nat) (v : View) : Nat :=
-  if v.grow ≠ 0 ∧ g "faux" v.grow = c then v.goff else 0
+/-- A frame whose free objects are all its objects has none out. -/
+theorem slots_full {c f o : Nat} {L : List Nat} (hnd : L.Nodup) (hs : ∀ x, x ∈ L → Slot c f x)
+    (hlen : NO c ≤ L.length) (ho : Slot c f o) : o ∈ L := by
+  apply Classical.byContradiction
+  intro hno
+  have := slots_le (c := c) (f := f) (NO c) (o :: L) (List.nodup_cons.2 ⟨hno, hnd⟩) (fun x hx => by
+    rcases List.mem_cons.1 hx with e | hx
+    · exact e ▸ ho
+    · exact hs x hx)
+  simp at this; omega
 
-/-- What a view counts as held of class `c`. -/
-def heldOf (c : Nat) (v : View) : Nat := if v.hold ≠ 0 ∧ v.hc = c then 1 else 0
+/-! ## A frame's free objects -/
 
-/-- The link of a free object: its first word. -/
+/-- The link of a free object. -/
 def Nxt (g : Store) (a b : Nat) : Prop := g "onext" a = b
 
-theorem Nxt_functional {g : Store} {a b b' : Nat} (h1 : Nxt g a b) (h2 : Nxt g a b') : b = b' :=
-  h1.symm.trans h2
+/-- One frame's free objects: a chain from its head without repeats,
+each a slot of the frame, the count the rest of its slots. -/
+structure FrOK (g : Store) (f : Nat) (L : List Nat) : Prop where
+  ch : Chain (Nxt g) (g "mhead" f) L
+  nd : L.Nodup
+  slot : ∀ o, o ∈ L → Slot (g "faux" f) f o
+  cnt : g "minuse" f + L.length = NO (g "faux" f)
 
-structure Lists {n : Nat} (g : Store) (V : Fin n → View) (Lf : Nat → List Nat) : Prop where
-  ch : ∀ c, c < 8 → Chain (Nxt g) (g "fl" c) (Lf c)
-  nd : ∀ c, c < 8 → (Lf c).Nodup
-  obj : ∀ c, c < 8 → ∀ o, o ∈ Lf c → Obj g V c o
-  held : ∀ j, (V j).hold ≠ 0 → Obj g V (V j).hc (V j).hold
-  heldNL : ∀ j c, c < 8 → (V j).hold ≠ 0 → (V j).hold ∉ Lf c
-  apart : ∀ i j, i ≠ j → (V i).hold ≠ 0 → (V i).hold ≠ (V j).hold
-  grow : ∀ j, (V j).grow ≠ 0 → IsFrame (V j).grow ∧ g "fown" (V j).grow = 2
-  top : ∀ j c o, (V j).top = some (c, o) → g "fl" c = o
-  /-- The count: the bytes of the frames taken for a class, and of
-  the one being carved up to its mark, are the class's objects, free
-  and held. -/
-  cnt : ∀ c, c < 8 → g "taken" c * 4096 + vsum V (carvedOf g c) =
-    SZ c * ((Lf c).length + vsum V (heldOf c))
-
-/-- The slab's words outside every section's body. -/
-def Stable {n : Nat} (g : Store) (V : Fin n → View) : Prop := ∃ Lf, Lists g V Lf
-
-/-! ## Objects apart -/
-
-/-- Two objects that are not one do not overlap. -/
-theorem Obj.apart {n : Nat} {g : Store} {V : Fin n → View} {c c' o o' : Nat}
-    (h : Obj g V c o) (h' : Obj g V c' o') (hne : o ≠ o') :
-    o + SZ c ≤ o' ∨ o' + SZ c' ≤ o := by
-  obtain ⟨hc, -, -, ha, hal, hfit, -⟩ := h
-  obtain ⟨hc', -, -, ha', hal', hfit', -⟩ := h'
-  by_cases hf : frameOf o = frameOf o'
-  · have hcc : c = c' := by rw [← ha, ← ha', hf]
-    subst hcc
-    unfold frameOf at hf
-    rcases SZ_cases hc with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;>
-      rw [e] at hal hal' hfit hfit' ⊢ <;> omega
-  · unfold frameOf at hf
-    omega
-
-/-- An object's class is its frame's. -/
-theorem Obj.cls {n : Nat} {g : Store} {V : Fin n → View} {c c' o : Nat}
-    (h : Obj g V c o) (h' : Obj g V c' o) : c = c' := by
-  rw [← h.2.2.2.1, ← h'.2.2.2.1]
-
-theorem Obj.ne_zero {n : Nat} {g : Store} {V : Fin n → View} {c o : Nat} (h : Obj g V c o) :
-    o ≠ 0 := by
-  have := h.2.1.1; unfold frameOf at this; omega
-
-/-- An object under another memory and other views that agree on what
-it reads. -/
-theorem Obj.congr {n : Nat} {g g' : Store} {V V' : Fin n → View} {c o : Nat} (h : Obj g V c o)
-    (hown : g' "fown" (frameOf o) = 2) (haux : g' "faux" (frameOf o) = g "faux" (frameOf o))
-    (hV : ∀ j, (V' j).grow = frameOf o → o % 4096 < (V' j).goff) : Obj g' V' c o :=
-  ⟨h.1, h.2.1, hown, haux.trans h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, hV⟩
-
-/-! ## Steps that keep the lists as they are -/
-
-/-- Memory changed off the lists: the heads are the same, the links of
-the free objects are the same, and a frame the slab owns is still the
-slab's with its class. -/
-theorem Lists.congr {n : Nat} {g g' : Store} {V : Fin n → View} {Lf : Nat → List Nat}
-    (h : Lists g V Lf) (hfl : ∀ c, g' "fl" c = g "fl" c)
-    (hnx : ∀ c, c < 8 → ∀ o, o ∈ Lf c → g' "onext" o = g "onext" o)
-    (hown : ∀ f, g "fown" f = 2 → g' "fown" f = 2)
-    (haux : ∀ f, g "fown" f = 2 → g' "faux" f = g "faux" f)
-    (htk : ∀ c, g' "taken" c = g "taken" c) : Lists g' V Lf where
-  ch := fun c hc => by
-    rw [hfl]
-    exact (h.ch c hc).congr_on fun a ha b => by simp only [Nxt, hnx c hc a ha]
+theorem FrOK.congr {g g' : Store} {f : Nat} {L : List Nat} (h : FrOK g f L)
+    (h1 : g' "mhead" f = g "mhead" f) (h2 : g' "faux" f = g "faux" f)
+    (h3 : g' "minuse" f = g "minuse" f) (h4 : ∀ o, o ∈ L → g' "onext" o = g "onext" o) :
+    FrOK g' f L where
+  ch := by
+    rw [h1]
+    exact h.ch.congr_on (fun a ha b => by unfold Nxt; rw [h4 a ha])
   nd := h.nd
-  obj := fun c hc o ho =>
-    (h.obj c hc o ho).congr (hown _ (h.obj c hc o ho).2.2.1) (haux _ (h.obj c hc o ho).2.2.1)
-      (h.obj c hc o ho).2.2.2.2.2.2
-  held := fun j hj =>
-    (h.held j hj).congr (hown _ (h.held j hj).2.2.1) (haux _ (h.held j hj).2.2.1)
-      (h.held j hj).2.2.2.2.2.2
-  heldNL := h.heldNL
-  apart := h.apart
-  grow := fun j hj => ⟨(h.grow j hj).1, hown _ (h.grow j hj).2⟩
-  top := fun j c o ht => by rw [hfl]; exact h.top j c o ht
-  cnt := fun c hc => by
-    rw [htk, ← h.cnt c hc]
-    congr 1
-    refine vsum_congr fun j => ?_
-    by_cases hg : (V j).grow = 0
-    · simp [carvedOf, hg]
-    · simp only [carvedOf, haux _ (h.grow j hg).2]
+  slot := by rw [h2]; exact h.slot
+  cnt := by rw [h2, h3]; exact h.cnt
 
-/-- One CPU's view changed in its `top` alone. -/
-theorem Lists.setTop {n : Nat} {g : Store} {V : Fin n → View} {Lf : Nat → List Nat}
-    (h : Lists g V Lf) (k : Fin n) (v' : View) (h1 : v'.hold = (V k).hold)
-    (h2 : v'.hc = (V k).hc) (h3 : v'.grow = (V k).grow) (h4 : v'.goff = (V k).goff)
-    (ht : ∀ c o, v'.top = some (c, o) → g "fl" c = o) : Lists g (upd V k v') Lf := by
-  have hV : ∀ c o, Obj g V c o → Obj g (upd V k v') c o := fun c o ho =>
-    ho.congr ho.2.2.1 rfl fun j hj => by
-      by_cases hjk : j = k
-      · subst hjk; simp only [upd_same] at hj ⊢; rw [h4]; exact ho.2.2.2.2.2.2 j (h3 ▸ hj)
-      · simp only [upd_apply, hjk, ite_false] at hj ⊢; exact ho.2.2.2.2.2.2 j hj
-  have hh : ∀ j, (upd V k v' j).hold = (V j).hold := fun j => by
-    by_cases hjk : j = k
-    · subst hjk; simp [h1]
-    · simp [upd_apply, hjk]
-  have hhc : ∀ j, (upd V k v' j).hc = (V j).hc := fun j => by
-    by_cases hjk : j = k
-    · subst hjk; simp [h2]
-    · simp [upd_apply, hjk]
-  have hcnt : ∀ (f : View → Nat), f v' = f (V k) → vsum (upd V k v') f = vsum V f := fun f e => by
-    have := vsum_upd V k v' f; omega
-  refine ⟨h.ch, h.nd, fun c hc o ho => hV c o (h.obj c hc o ho), fun j hj => ?_, fun j c hc hj => ?_,
-    fun i j hij hi => ?_, fun j hj => ?_, fun j c o ht' => ?_, fun c hc => ?_⟩
-  rotate_right
-  · rw [hcnt _ (by simp [carvedOf, h3, h4]), hcnt _ (by simp [heldOf, h1, h2])]; exact h.cnt c hc
-  · rw [hh] at hj ⊢; rw [hhc]; exact hV _ _ (h.held j hj)
-  · rw [hh] at hj ⊢; exact h.heldNL j c hc hj
-  · rw [hh] at hi ⊢; rw [hh]; exact h.apart i j hij hi
-  · by_cases hjk : j = k
-    · subst hjk; simp only [upd_same] at hj ⊢; rw [h3] at hj ⊢; exact h.grow j hj
-    · simp only [upd_apply, hjk, ite_false] at hj ⊢; exact h.grow j hj
-  · by_cases hjk : j = k
-    · subst hjk; simp only [upd_same] at ht'; exact ht c o ht'
-    · simp only [upd_apply, hjk, ite_false] at ht'; exact h.top j c o ht'
+/-! ## A class's frames, doubly linked -/
 
-theorem carvedOf_congr {g g' : Store} (c : Nat) (e : ∀ f, g' "faux" f = g "faux" f) :
-    carvedOf g' c = carvedOf g c := by
-  funext v; simp only [carvedOf, e]
+/-- From `h`, with `prev` behind it, the frames `P` and then 0. -/
+def DLs (g : Store) : Nat → Nat → List Nat → Prop
+  | _, h, [] => h = 0
+  | prev, h, f :: rest => h = f ∧ f ≠ 0 ∧ g "mprev" f = prev ∧ DLs g f (g "mnext" f) rest
 
-theorem Nxt_set {g : Store} {x : String} {i v : Nat} (hx : x ≠ "onext") :
-    Nxt (g.set x i v) = Nxt g := by
-  funext a b; simp [Nxt, Store.set_def, Ne.symm hx]
+theorem DLs.congr {g g' : Store} : ∀ {P : List Nat} {prev h : Nat}, DLs g prev h P →
+    (∀ f, f ∈ P → g' "mprev" f = g "mprev" f ∧ g' "mnext" f = g "mnext" f) → DLs g' prev h P
+  | [], _, _, hd, _ => hd
+  | f :: rest, _, _, hd, he => by
+    obtain ⟨e1, e2, e3, e4⟩ := hd
+    have := he f List.mem_cons_self
+    refine ⟨e1, e2, by rw [this.1]; exact e3, ?_⟩
+    rw [this.2]
+    exact DLs.congr e4 (fun x hx => he x (List.mem_cons_of_mem _ hx))
 
-theorem frameOf_add {f off : Nat} (hf : IsFrame f) (ho : off < 4096) :
-    frameOf (f + off) = f ∧ (f + off) % 4096 = off := by
-  obtain ⟨-, h2⟩ := hf
-  unfold frameOf
-  omega
+/-- The first frame's back link is the only word that says what is
+behind the list. -/
+theorem DLs.reprev {g g' : Store} {prev' : Nat} : ∀ {P : List Nat} {prev h : Nat}, DLs g prev h P →
+    (∀ f, f ∈ P → g' "mnext" f = g "mnext" f) →
+    (∀ f, f ∈ P → f ≠ h → g' "mprev" f = g "mprev" f) → (h ≠ 0 → g' "mprev" h = prev') →
+    P.Nodup → DLs g' prev' h P
+  | [], _, _, hd, _, _, _, _ => hd
+  | f :: rest, _, _, hd, hn, hp, hh, hnd => by
+    obtain ⟨e1, e2, e3, e4⟩ := hd
+    subst e1
+    have hnd' := List.nodup_cons.1 hnd
+    refine ⟨rfl, e2, hh e2, ?_⟩
+    rw [hn _ List.mem_cons_self]
+    exact DLs.congr e4 (fun x hx =>
+      ⟨hp x (List.mem_cons_of_mem _ hx) (fun e => hnd'.1 (e ▸ hx)), hn x (List.mem_cons_of_mem _ hx)⟩)
 
-/-- The step that claims a frame: its owner word was 0 and is the
-slab's, and the claimer's view names it with nothing carved. -/
-theorem Stable.claim {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) (k : Fin n)
-    {f : Nat} (hf : IsFrame f) (h0 : g "fown" f = 0) (hk : V k = View.idle) :
-    Stable (g.set "fown" f 2) (upd V k ⟨0, 0, f, 0, none⟩) := by
-  obtain ⟨Lf, h⟩ := h
-  have hO : ∀ c o, Obj g V c o → Obj (g.set "fown" f 2) (upd V k ⟨0, 0, f, 0, none⟩) c o := by
-    intro c o ho
-    have hne : frameOf o ≠ f := fun e => by have := ho.2.2.1; rw [e, h0] at this; cases this
-    refine ho.congr (by simp [Store.set_def, hne, ho.2.2.1]) (by simp [Store.set_def]) fun j hj => ?_
-    by_cases hjk : j = k
-    · subst hjk; simp only [upd_same] at hj; exact absurd hj.symm hne
-    · simp only [upd_apply, hjk, ite_false] at hj ⊢; exact ho.2.2.2.2.2.2 j hj
-  have hV : ∀ j, j ≠ k → upd V k ⟨0, 0, f, 0, none⟩ j = V j := fun j hjk => by simp [upd_apply, hjk]
-  have hk0 : (V k).hold = 0 := by rw [hk]; rfl
-  refine ⟨Lf, fun c hc => ?_, h.nd, fun c hc o ho => hO c o (h.obj c hc o ho), fun j hj => ?_,
-    fun j c hc hj => ?_, fun i j hij hi => ?_, fun j hj => ?_, fun j c o ht => ?_, fun c hc => ?_⟩
-  rotate_right
-  · have hcar : carvedOf (g.set "fown" f 2) c = carvedOf g c :=
-      carvedOf_congr c (fun _ => by simp [Store.set_def])
-    rw [hcar, vsum_upd_eq _ _ _ (carvedOf g c) (by simp [carvedOf, hk, View.idle]),
-      vsum_upd_eq _ _ _ (heldOf c) (by simp [heldOf, hk, View.idle])]
-    simpa [Store.set_def] using h.cnt c hc
-  · rw [Nxt_set (by decide)]; simpa [Store.set_def] using h.ch c hc
-  · by_cases hjk : j = k
-    · subst hjk; simp at hj
-    · rw [hV j hjk] at hj ⊢; exact hO _ _ (h.held j hj)
-  · by_cases hjk : j = k
-    · subst hjk; simp at hj
-    · rw [hV j hjk] at hj ⊢; exact h.heldNL j c hc hj
-  · by_cases hik : i = k
-    · subst hik; simp at hi
-    · rw [hV i hik] at hi ⊢
-      by_cases hjk : j = k
-      · subst hjk; simpa using hi
-      · rw [hV j hjk]; exact h.apart i j hij hi
-  · by_cases hjk : j = k
-    · subst hjk; simp [Store.set_def, hf]
-    · rw [hV j hjk] at hj ⊢
-      have := h.grow j hj
-      refine ⟨this.1, ?_⟩
-      simp only [Store.set_def]; split
-      · rfl
-      · exact this.2
-  · by_cases hjk : j = k
-    · subst hjk; simp at ht
-    · rw [hV j hjk] at ht; simpa [Store.set_def] using h.top j c o ht
+theorem DLs.head {g : Store} {prev h : Nat} {P : List Nat} (hd : DLs g prev h P) :
+    (h = 0 ∧ P = []) ∨ (h ≠ 0 ∧ ∃ rest, P = h :: rest) := by
+  cases P with
+  | nil => exact Or.inl ⟨hd, rfl⟩
+  | cons f rest => obtain ⟨e1, e2, -, -⟩ := hd; subst e1; exact Or.inr ⟨e2, rest, rfl⟩
 
-/-- The store of a claimed frame's class, before any of it is carved. -/
-theorem Stable.setAux {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) (k : Fin n)
-    {f c : Nat} (hk : (V k).grow = f) (hg : (V k).goff = 0)
-    (hT : ∀ j, j ≠ k → (V j).grow = 0) : Stable (g.set "faux" f c) V := by
-  obtain ⟨Lf, h⟩ := h
-  have hO : ∀ c' o, Obj g V c' o → Obj (g.set "faux" f c) V c' o := by
-    intro c' o ho
-    have hne : frameOf o ≠ f := fun e => by
-      have := ho.2.2.2.2.2.2 k (hk.trans e.symm); omega
-    exact ho.congr (by simp [Store.set_def, ho.2.2.1]) (by simp [Store.set_def, hne])
-      ho.2.2.2.2.2.2
-  refine ⟨Lf, fun c' hc => ?_, h.nd, fun c' hc o ho => hO c' o (h.obj c' hc o ho),
-    fun j hj => hO _ _ (h.held j hj), h.heldNL, h.apart, fun j hj => ?_, fun j c' o ht => ?_,
-    fun c' hc' => ?_⟩
-  rotate_right
-  · have e : vsum V (carvedOf (g.set "faux" f c) c') = vsum V (carvedOf g c') := by
-      refine vsum_congr fun j => ?_
-      by_cases hjk : j = k
-      · subst hjk; simp [carvedOf, hg]
-      · simp [carvedOf, hT j hjk]
-    rw [e]; simpa [Store.set_def] using h.cnt c' hc'
-  · rw [Nxt_set (by decide)]; simpa [Store.set_def] using h.ch c' hc
-  · simpa [Store.set_def] using h.grow j hj
-  · simpa [Store.set_def] using h.top j c' o ht
+theorem DLs.ne_zero {g : Store} : ∀ {P : List Nat} {prev h : Nat}, DLs g prev h P →
+    ∀ f, f ∈ P → f ≠ 0
+  | [], _, _, _, f, hf => by simp at hf
+  | a :: rest, _, _, hd, f, hf => by
+    obtain ⟨-, e2, -, e4⟩ := hd
+    rcases List.mem_cons.1 hf with e | hf
+    · exact e ▸ e2
+    · exact DLs.ne_zero e4 f hf
 
-/-- One more object of a frame being carved: pushed on its class's
-list, the carve mark past it. -/
-theorem Stable.carve {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) (k : Fin n)
-    {f c off : Nat} (hk : V k = ⟨0, 0, f, off, none⟩) (hf0 : f ≠ 0)
-    (hT : ∀ j, j ≠ k → (V j).top = none ∧ (V j).grow = 0)
-    (hc : c < 8) (haux : g "faux" f = c) (hal : off % SZ c = 0) (hfit : off + SZ c ≤ 4096) :
-    Stable ((g.set "onext" (f + off) (g "fl" c)).set "fl" c (f + off))
-      (upd V k ⟨0, 0, f, off + SZ c, none⟩) := by
-  obtain ⟨Lf, h⟩ := h
-  have hsz := SZ_le hc
-  have hgk : (V k).grow = f := by rw [hk]
-  have hgo : (V k).goff = off := by rw [hk]
-  obtain ⟨hfr, hown⟩ := h.grow k (by rw [hgk]; exact hf0)
-  rw [hgk] at hfr hown
-  obtain ⟨hfo, hmod⟩ := frameOf_add hfr (show off < 4096 by omega)
-  -- the new object is on no list and in no hand
-  have hfresh : ∀ c', ¬ Obj g V c' (f + off) := fun c' ho => by
-    have := ho.2.2.2.2.2.2 k (hgk.trans hfo.symm); rw [hgo, hmod] at this; omega
-  have hV : ∀ j, j ≠ k → upd V k ⟨0, 0, f, off + SZ c, none⟩ j = V j := fun j hjk => by
-    simp [upd_apply, hjk]
-  have hO : ∀ c' o, Obj g V c' o →
-      Obj ((g.set "onext" (f + off) (g "fl" c)).set "fl" c (f + off))
-        (upd V k ⟨0, 0, f, off + SZ c, none⟩) c' o := by
-    intro c' o ho
-    refine ho.congr (by simp [Store.set_def, ho.2.2.1]) (by simp [Store.set_def]) fun j hj => ?_
-    by_cases hjk : j = k
-    · subst hjk; simp only [upd_same] at hj ⊢
-      have := ho.2.2.2.2.2.2 j (hgk.trans hj); rw [hgo] at this; omega
-    · rw [hV j hjk] at hj ⊢; exact ho.2.2.2.2.2.2 j hj
-  have hnx : ∀ c', c' < 8 → ∀ a, a ∈ Lf c' → ∀ b,
-      Nxt g a b ↔ Nxt ((g.set "onext" (f + off) (g "fl" c)).set "fl" c (f + off)) a b := by
-    intro c' hc' a ha b
-    have hne : a ≠ f + off := fun e => hfresh c' (e ▸ h.obj c' hc' a ha)
-    simp [Nxt, Store.set_def, hne]
-  refine ⟨fun c' => if c' = c then (f + off) :: Lf c else Lf c', fun c' hc' => ?_, fun c' hc' => ?_,
-    fun c' hc' o ho => ?_, fun j hj => ?_, fun j c' hc' hj => ?_, fun i j hij hi => ?_,
-    fun j hj => ?_, fun j c' o ht => ?_, fun c' hc' => ?_⟩
-  rotate_right
-  · have hold := h.cnt c' hc'
-    have e1 := vsum_upd V k ⟨0, 0, f, off + SZ c, none⟩ (carvedOf g c')
-    have hcar : carvedOf ((g.set "onext" (f + off) (g "fl" c)).set "fl" c (f + off)) c'
-        = carvedOf g c' := carvedOf_congr c' (fun _ => by simp [Store.set_def])
-    rw [hcar, vsum_upd_eq _ _ _ (heldOf c') (by simp [heldOf, hk])]
-    have ht : ((g.set "onext" (f + off) (g "fl" c)).set "fl" c (f + off)) "taken" c'
-        = g "taken" c' := by simp [Store.set_def]
-    rw [ht]
-    by_cases hcc : c' = c
-    · subst hcc
-      simp only [carvedOf, hk, ne_eq, hf0, not_false_eq_true, haux, and_self, ite_true] at e1
-      simp only [ite_true, List.length_cons]
-      have e3 : SZ c' * ((Lf c').length + 1 + vsum V (heldOf c'))
-          = SZ c' * ((Lf c').length + vsum V (heldOf c')) + SZ c' := by
-        rw [show (Lf c').length + 1 + vsum V (heldOf c')
-          = ((Lf c').length + vsum V (heldOf c')) + 1 by omega, Nat.mul_succ]
-      rw [e3]; omega
-    · have hne : ¬ (g "faux" f = c') := fun e => hcc (e.symm.trans haux)
-      simp only [carvedOf, hk, hne, and_false, ite_false] at e1
-      simp only [hcc, ite_false]
-      omega
-  · by_cases hcc : c' = c
-    · subst hcc
-      simp only [ite_true]
-      have e : ((g.set "onext" (f + off) (g "fl" c')).set "fl" c' (f + off)) "fl" c' = f + off := by
-        simp [Store.set_def]
-      rw [e]
-      refine .cons (by omega) (by simp [Nxt, Store.set_def]) ((h.ch c' hc').congr_on (hnx c' hc'))
-    · simp only [hcc, ite_false]
-      have e : ((g.set "onext" (f + off) (g "fl" c)).set "fl" c (f + off)) "fl" c' = g "fl" c' := by
-        simp [Store.set_def, hcc]
-      rw [e]; exact (h.ch c' hc').congr_on (hnx c' hc')
-  · by_cases hcc : c' = c
-    · subst hcc
-      simp only [ite_true]
-      exact List.nodup_cons.2 ⟨fun hm => hfresh c' (h.obj c' hc' _ hm), h.nd c' hc'⟩
-    · simp only [hcc, ite_false]; exact h.nd c' hc'
-  · by_cases hcc : c' = c
-    · subst hcc
-      simp only [ite_true] at ho
-      rcases List.mem_cons.1 ho with rfl | ho
-      · refine ⟨hc, by rw [hfo]; exact hfr, by rw [hfo]; simp [Store.set_def, hown],
-          by rw [hfo]; simp [Store.set_def, haux], by rw [hmod]; exact hal, by rw [hmod]; exact hfit,
-          fun j hj => ?_⟩
-        by_cases hjk : j = k
-        · subst hjk; simp only [upd_same]; rw [hmod]; omega
-        · rw [hV j hjk] at hj; rw [(hT j hjk).2, hfo] at hj; exact absurd hj.symm hf0
-      · exact hO _ _ (h.obj c' hc' o ho)
-    · simp only [hcc, ite_false] at ho; exact hO _ _ (h.obj c' hc' o ho)
-  · by_cases hjk : j = k
-    · subst hjk; simp at hj
-    · rw [hV j hjk] at hj ⊢; exact hO _ _ (h.held j hj)
-  · by_cases hjk : j = k
-    · subst hjk; simp at hj
-    · rw [hV j hjk] at hj ⊢
-      by_cases hcc : c' = c
-      · subst hcc
-        simp only [ite_true]
-        intro hm
-        rcases List.mem_cons.1 hm with e | hm
-        · exact hfresh _ (e ▸ h.held j hj)
-        · exact h.heldNL j c' hc' hj hm
-      · simp only [hcc, ite_false]; exact h.heldNL j c' hc' hj
-  · by_cases hik : i = k
-    · subst hik; simp at hi
-    · rw [hV i hik] at hi ⊢
-      by_cases hjk : j = k
-      · subst hjk; simpa using hi
-      · rw [hV j hjk]; exact h.apart i j hij hi
-  · by_cases hjk : j = k
-    · subst hjk; simp only [upd_same]; exact ⟨hfr, by simp [Store.set_def, hown]⟩
-    · rw [hV j hjk] at hj; exact absurd (hT j hjk).2 hj
-  · by_cases hjk : j = k
-    · subst hjk; simp at ht
-    · rw [hV j hjk, (hT j hjk).1] at ht; cases ht
+/-- What is behind a frame of the list and ahead of it: 0, or frames
+of the list. -/
+theorem DLs.links {g : Store} : ∀ {P : List Nat} {prev h : Nat}, DLs g prev h P →
+    ∀ f, f ∈ P → (g "mprev" f = prev ∨ g "mprev" f ∈ P) ∧ (g "mnext" f = 0 ∨ g "mnext" f ∈ P)
+  | [], _, _, _, f, hf => by simp at hf
+  | a :: rest, _, _, hd, f, hf => by
+    obtain ⟨e1, e2, e3, e4⟩ := hd
+    rcases List.mem_cons.1 hf with e | hf
+    · subst e
+      refine ⟨Or.inl e3, ?_⟩
+      rcases e4.head with ⟨h0, -⟩ | ⟨-, r, hr⟩
+      · exact Or.inl h0
+      · exact Or.inr (by rw [hr]; simp)
+    · have := DLs.links e4 f hf
+      refine ⟨?_, this.2.imp id (List.mem_cons_of_mem _)⟩
+      rcases this.1 with e | e
+      · exact Or.inr (by rw [e]; exact List.mem_cons_self)
+      · exact Or.inr (List.mem_cons_of_mem _ e)
 
-/-- The carve's end: the frame is counted, and its carver's view
-drops it. -/
-theorem Stable.carved {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) (k : Fin n)
-    {f c : Nat} (hk : V k = ⟨0, 0, f, 4096, none⟩) (hf0 : f ≠ 0) (haux : g "faux" f = c) :
-    Stable (g.set "taken" c (g "taken" c + 1)) (upd V k View.idle) := by
-  obtain ⟨Lf, h⟩ := h
-  have hV : ∀ j, j ≠ k → upd V k View.idle j = V j := fun j hjk => by simp [upd_apply, hjk]
-  have hkh : (V k).hold = 0 := by rw [hk]
-  have hO : ∀ c' o, Obj g V c' o →
-      Obj (g.set "taken" c (g "taken" c + 1)) (upd V k View.idle) c' o := fun c' o ho =>
-    ho.congr (by simp [Store.set_def, ho.2.2.1]) (by simp [Store.set_def]) fun j hj => by
-      by_cases hjk : j = k
-      · subst hjk; simp only [upd_same, View.idle] at hj
-        have := ho.2.1.1; omega
-      · rw [hV j hjk] at hj ⊢; exact ho.2.2.2.2.2.2 j hj
-  refine ⟨Lf, fun c' hc' => ?_, h.nd, fun c' hc' o ho => hO c' o (h.obj c' hc' o ho),
-    fun j hj => ?_, fun j c' hc' hj => ?_, fun i j hij hi => ?_, fun j hj => ?_,
-    fun j c' o ht => ?_, fun c' hc' => ?_⟩
-  · rw [Nxt_set (by decide)]; simpa [Store.set_def] using h.ch c' hc'
-  · by_cases hjk : j = k
-    · subst hjk; simp [View.idle] at hj
-    · rw [hV j hjk] at hj ⊢; exact hO _ _ (h.held j hj)
-  · by_cases hjk : j = k
-    · subst hjk; simp [View.idle] at hj
-    · rw [hV j hjk] at hj ⊢; exact h.heldNL j c' hc' hj
-  · by_cases hik : i = k
-    · subst hik; simp [View.idle] at hi
-    · rw [hV i hik] at hi ⊢
-      by_cases hjk : j = k
-      · subst hjk; simpa [View.idle, hkh] using hi
-      · rw [hV j hjk]; exact h.apart i j hij hi
-  · by_cases hjk : j = k
-    · subst hjk; simp [View.idle] at hj
-    · rw [hV j hjk] at hj ⊢; simpa [Store.set_def] using h.grow j hj
-  · by_cases hjk : j = k
-    · subst hjk; simp [View.idle] at ht
-    · rw [hV j hjk] at ht; simpa [Store.set_def] using h.top j c' o ht
-  · have hold := h.cnt c' hc'
-    have e1 := vsum_upd V k View.idle (carvedOf g c')
-    have hcar : carvedOf (g.set "taken" c (g "taken" c + 1)) c' = carvedOf g c' :=
-      carvedOf_congr c' (fun _ => by simp [Store.set_def])
-    rw [hcar, vsum_upd_eq _ _ _ (heldOf c') (by simp [heldOf, hk, View.idle])]
-    by_cases hcc : c' = c
-    · subst hcc
-      have c1 : carvedOf g c' (V k) = 4096 := by simp [carvedOf, hk, hf0, haux]
-      have c2 : carvedOf g c' View.idle = 0 := by simp [carvedOf, View.idle]
-      rw [c1, c2] at e1
-      simp only [Store.set_def, and_self, ite_true]
-      rw [Nat.add_mul]; omega
-    · have hne : ¬ (g "faux" f = c') := fun e => hcc (e.symm.trans haux)
-      have c1 : carvedOf g c' (V k) = 0 := by simp [carvedOf, hk, hne]
-      have c2 : carvedOf g c' View.idle = 0 := by simp [carvedOf, View.idle]
-      rw [c1, c2] at e1
-      have ht : (g.set "taken" c (g "taken" c + 1)) "taken" c' = g "taken" c' := by
-        simp [Store.set_def, hcc]
-      rw [ht]; omega
+/-- A frame taken out of the list: its neighbours linked to each
+other, and the head moved on if it was the head. -/
+theorem DLs.remove {g g' : Store} {f : Nat} : ∀ {P : List Nat} {prev h : Nat}, DLs g prev h P →
+    P.Nodup → f ∈ P → prev ∉ P →
+    (∀ x, x ∈ P → x ≠ f → g' "mnext" x = if x = g "mprev" f then g "mnext" f else g "mnext" x) →
+    (∀ x, x ∈ P → x ≠ f → g' "mprev" x = if x = g "mnext" f then g "mprev" f else g "mprev" x) →
+    DLs g' prev (if h = f then g "mnext" f else h) (P.erase f)
+  | [], _, _, _, _, hf, _, _, _ => by simp at hf
+  | a :: rest, prev, h, hd, hnd, hf, hpv, hn, hp => by
+    obtain ⟨e1, e2, e3, e4⟩ := hd
+    subst e1
+    have hnd' := List.nodup_cons.1 hnd
+    by_cases haf : h = f
+    · subst haf
+      simp only [ite_true, List.erase_cons_head]
+      -- the rest, its first frame's back link now `prev`
+      refine DLs.reprev e4 (fun x hx => ?_) (fun x hx hxh => ?_) (fun h0 => ?_) hnd'.2
+      · have hxf : x ≠ h := fun e => hnd'.1 (e ▸ hx)
+        rw [hn x (List.mem_cons_of_mem _ hx) hxf, e3]
+        have : x ≠ prev := fun e => hpv (e ▸ List.mem_cons_of_mem _ hx)
+        simp [this]
+      · have hxf : x ≠ h := fun e => hnd'.1 (e ▸ hx)
+        rw [hp x (List.mem_cons_of_mem _ hx) hxf]
+        simp [hxh]
+      · rcases e4.head with ⟨h0', -⟩ | ⟨-, r, hr⟩
+        · exact absurd h0' h0
+        · have hm : g "mnext" h ∈ rest := by rw [hr]; exact List.mem_cons_self
+          have hxf : g "mnext" h ≠ h := fun e => hnd'.1 (e ▸ hm)
+          rw [hp _ (List.mem_cons_of_mem _ hm) hxf]
+          simp [e3]
+    · have hfr : f ∈ rest := (List.mem_cons.1 hf).resolve_left (fun e => haf e.symm)
+      simp only [haf, ite_false]
+      rw [List.erase_cons_tail (by simpa using haf)]
+      have hlf := DLs.links e4 f hfr
+      -- `h` is not ahead of `f`
+      have hne1 : h ≠ g "mnext" f := fun e => by
+        rcases hlf.2 with e0 | hm
+        · exact e2 (e.trans e0)
+        · exact hnd'.1 (e ▸ hm)
+      refine ⟨rfl, e2, ?_, ?_⟩
+      · rw [hp h List.mem_cons_self haf]; simp [hne1, e3]
+      · rw [hn h List.mem_cons_self haf]
+        have ih := DLs.remove (g' := g') (f := f) e4 hnd'.2 hfr hnd'.1
+          (fun x hx hxf => hn x (List.mem_cons_of_mem _ hx) hxf)
+          (fun x hx hxf => hp x (List.mem_cons_of_mem _ hx) hxf)
+        by_cases hpf : h = g "mprev" f
+        · -- `f` is next after `h`
+          have hnf : g "mnext" h = f := by
+            cases rest with
+            | nil => simp at hfr
+            | cons b r =>
+              obtain ⟨b1, -, b3, b4⟩ := e4
+              rcases List.mem_cons.1 hfr with e | hfr'
+              · rw [b1, e]
+              · have := (DLs.links b4 f hfr').1
+                have hnd'' := List.nodup_cons.1 hnd'.2
+                rcases this with e | hm
+                · exact absurd (hpf.trans e) (fun e' => hnd'.1 (e' ▸ List.mem_cons_self))
+                · exact absurd (List.mem_cons_of_mem _ hm) (hpf ▸ hnd'.1)
+          simp only [hpf, ite_true]
+          rw [← hpf]
+          simpa [hnf] using ih
+        · simp only [hpf, ite_false]
+          have hnf : g "mnext" h ≠ f := fun e => by
+            cases rest with
+            | nil => simp at hfr
+            | cons b r =>
+              obtain ⟨b1, -, b3, -⟩ := e4
+              rw [e] at b1; subst b1
+              exact hpf b3.symm
+          simpa [hnf] using ih
 
-/-- The pop: the head of class `c`'s list leaves it for `k`'s hand. -/
-theorem Stable.pop {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) (k : Fin n)
-    {c o : Nat} (hk : (V k).hold = 0) (hkg : (V k).grow = 0) (hT : ∀ j, j ≠ k → (V j).top = none)
-    (hc : c < 8) (hfl : g "fl" c = o) (ho : o ≠ 0) :
-    Stable (g.set "fl" c (g "onext" o)) (upd V k ⟨o, c, 0, 0, none⟩) := by
-  obtain ⟨Lf, h⟩ := h
-  obtain ⟨h', L', hL, hr, hch⟩ := (h.ch c hc).uncons (by rw [hfl]; exact ho)
-  rw [hfl] at hL hr
-  have hr' : g "onext" o = h' := hr
-  have hobj : Obj g V c o := h.obj c hc o (by rw [hL]; exact List.mem_cons_self)
-  have hnd := h.nd c hc
-  rw [hL] at hnd
-  obtain ⟨hnotin, hnd'⟩ := List.nodup_cons.1 hnd
-  have hV : ∀ j, j ≠ k → upd V k ⟨o, c, 0, 0, none⟩ j = V j := fun j hjk => by
-    simp [upd_apply, hjk]
-  have hO : ∀ c' o', Obj g V c' o' →
-      Obj (g.set "fl" c (g "onext" o)) (upd V k ⟨o, c, 0, 0, none⟩) c' o' := fun c' o' ho' =>
-    ho'.congr (by simp [Store.set_def, ho'.2.2.1]) (by simp [Store.set_def]) fun j hj => by
-      by_cases hjk : j = k
-      · subst hjk; simp only [upd_same] at hj
-        have := ho'.2.1.1; omega
-      · rw [hV j hjk] at hj ⊢; exact ho'.2.2.2.2.2.2 j hj
-  have hsub : ∀ c', c' < 8 → ∀ a, a ∈ (if c' = c then L' else Lf c') → a ∈ Lf c' := by
-    intro c' _ a ha
-    by_cases hcc : c' = c
-    · subst hcc; simp only [ite_true] at ha; rw [hL]; exact List.mem_cons_of_mem _ ha
-    · simpa [hcc] using ha
-  refine ⟨fun c' => if c' = c then L' else Lf c', fun c' hc' => ?_, fun c' hc' => ?_,
-    fun c' hc' a ha => hO _ _ (h.obj c' hc' a (hsub c' hc' a ha)), fun j hj => ?_,
-    fun j c' hc' hj => ?_, fun i j hij hi => ?_, fun j hj => ?_, fun j c' o' ht => ?_,
-    fun c' hc' => ?_⟩
-  rotate_right
-  · have hold := h.cnt c' hc'
-    have e2 := vsum_upd V k ⟨o, c, 0, 0, none⟩ (heldOf c')
-    have hcar : carvedOf (g.set "fl" c (g "onext" o)) c' = carvedOf g c' :=
-      carvedOf_congr c' (fun _ => by simp [Store.set_def])
-    rw [hcar, vsum_upd_eq _ _ _ (carvedOf g c') (by simp [carvedOf, hkg])]
-    have ht : (g.set "fl" c (g "onext" o)) "taken" c' = g "taken" c' := by simp [Store.set_def]
-    rw [ht]
-    by_cases hcc : c' = c
-    · subst hcc
-      simp only [heldOf, hk, ne_eq, not_true_eq_false, false_and, ite_false, ho, not_false_eq_true,
-        and_self, ite_true] at e2
-      simp only [ite_true]
-      rw [hL, List.length_cons] at hold
-      rw [show L'.length + vsum (upd V k ⟨o, c', 0, 0, none⟩) (heldOf c')
-        = L'.length + 1 + vsum V (heldOf c') by omega]
-      exact hold
-    · have hne : ¬ (c = c') := fun e => hcc e.symm
-      simp only [heldOf, hk, ne_eq, not_true_eq_false, false_and, ite_false, hne, and_false] at e2
-      simp only [hcc, ite_false]
-      rw [show vsum (upd V k ⟨o, c, 0, 0, none⟩) (heldOf c') = vsum V (heldOf c') by omega]
-      exact hold
-  · rw [Nxt_set (by decide)]
-    by_cases hcc : c' = c
-    · subst hcc; simp only [ite_true, Store.set_def, and_self]; rw [hr']; exact hch
-    · simp only [hcc, ite_false, Store.set_def, false_and]; exact h.ch c' hc'
-  · by_cases hcc : c' = c
-    · subst hcc; simpa using hnd'
-    · simpa [hcc] using h.nd c' hc'
-  · by_cases hjk : j = k
-    · subst hjk; simp only [upd_same]; exact hO _ _ hobj
-    · rw [hV j hjk] at hj ⊢; exact hO _ _ (h.held j hj)
-  · by_cases hjk : j = k
-    · subst hjk; simp only [upd_same]
-      by_cases hcc : c' = c
-      · subst hcc; simpa using hnotin
-      · simp only [hcc, ite_false]
-        exact fun hm => hcc ((h.obj c' hc' o hm).cls hobj)
-    · rw [hV j hjk] at hj ⊢
-      exact fun hm => h.heldNL j c' hc' hj (hsub c' hc' _ hm)
-  · have hin : o ∈ Lf c := by rw [hL]; exact List.mem_cons_self
-    by_cases hik : i = k
-    · subst hik
-      have hjk : j ≠ i := fun e => hij e.symm
-      rw [hV j hjk]; simp only [upd_same]
+/-! ## The slab's frames and `Stable` -/
+
+/-- A frame the slab holds: its owner word the slab's, a class, and
+no CPU still carving it. -/
+def SF {n : Nat} (g : Store) (V : Fin n → View) (f : Nat) : Prop :=
+  IsFrame f ∧ g "fown" f = 2 ∧ g "faux" f < 8 ∧ ∀ j, (V j).grow ≠ f
+
+theorem SF.congr {n : Nat} {g g' : Store} {V V' : Fin n → View} {f : Nat} (h : SF g V f)
+    (h1 : g' "fown" f = g "fown" f) (h2 : g' "faux" f = g "faux" f)
+    (h3 : ∀ j, (V' j).grow ≠ f) : SF g' V' f :=
+  ⟨h.1, by rw [h1]; exact h.2.1, by rw [h2]; exact h.2.2.1, h3⟩
+
+/-- The lists, with each frame's free objects `L` and each class's
+frames `P` named. -/
+structure Lists {n : Nat} (g : Store) (V : Fin n → View) (L P : Nat → List Nat) : Prop where
+  /-- every frame the slab holds has its free objects in order -/
+  fr : ∀ f, SF g V f → FrOK g f (L f)
+  /-- an object in a hand is a slot of a frame the slab holds, and not free -/
+  held : ∀ k, (V k).hold ≠ 0 → SF g V (frameOf (V k).hold) ∧
+    Slot (g "faux" (frameOf (V k).hold)) (frameOf (V k).hold) (V k).hold ∧
+    (V k).hold ∉ L (frameOf (V k).hold) ∧ g "faux" (frameOf (V k).hold) = (V k).hc
+  /-- every object of a frame the slab holds is free or in a hand -/
+  cover : ∀ f, SF g V f → ∀ o, Slot (g "faux" f) f o → o ∈ L f ∨ ∃ j, (V j).hold = o
+  /-- no object is in two hands -/
+  apart : ∀ j k, j ≠ k → (V j).hold ≠ 0 → (V j).hold ≠ (V k).hold
+  /-- each class's list is doubly linked, without repeats -/
+  dl : ∀ c, c < 8 → DLs g 0 (g "pl" c) (P c) ∧ (P c).Nodup
+  /-- and is the class's frames that have a free object -/
+  mem : ∀ c f, c < 8 → (f ∈ P c ↔ SF g V f ∧ g "faux" f = c ∧ g "mhead" f ≠ 0)
+  /-- a frame taken and not yet carved is the slab's, and one CPU's -/
+  grow : ∀ k, (V k).grow ≠ 0 → IsFrame (V k).grow ∧ g "fown" (V k).grow = 2 ∧
+    ∀ j, j ≠ k → (V j).grow = 0
+  /-- a head just read is the head -/
+  top : ∀ k c f, (V k).top = some (c, f) → c < 8 ∧ g "pl" c = f
+  /-- a frame just read as the slab's is one the slab holds -/
+  own : ∀ k, (V k).own ≠ 0 → SF g V (V k).own
+  /-- every frame whose owner word is the slab's is held or being carved -/
+  all : ∀ f, g "fown" f = 2 → SF g V f ∨ (f ≠ 0 ∧ ∃ k, (V k).grow = f)
+
+/-- The lists are in order. -/
+def Stable {n : Nat} (g : Store) (V : Fin n → View) : Prop := ∃ L P, Lists g V L P
+
+variable {n : Nat} {g g' : Store} {V : Fin n → View} {L P : Nat → List Nat}
+
+theorem Lists.cls (h : Lists g V L P) {c f : Nat} (hc : c < 8) (hf : f ∈ P c) :
+    SF g V f ∧ g "faux" f = c ∧ g "mhead" f ≠ 0 := (h.mem c f hc).1 hf
+
+/-- A free object's frame. -/
+theorem Lists.free_frame (h : Lists g V L P) {f o : Nat} (hf : SF g V f) (ho : o ∈ L f) :
+    frameOf o = f := ((h.fr f hf).slot o ho).frame hf.2.2.1 hf.1
+
+/-- A memory that agrees on the slab's words, but for the first words
+of objects that are not free, and on which frames are the slab's. -/
+theorem Lists.congr (h : Lists g V L P)
+    (hown : ∀ f, g' "fown" f = 2 ↔ g "fown" f = 2)
+    (hfr : ∀ f, g "fown" f = 2 → g' "faux" f = g "faux" f ∧ g' "mhead" f = g "mhead" f ∧
+      g' "minuse" f = g "minuse" f ∧ g' "mnext" f = g "mnext" f ∧ g' "mprev" f = g "mprev" f)
+    (hpl : ∀ c, g' "pl" c = g "pl" c)
+    (hon : ∀ f o, SF g V f → o ∈ L f → g' "onext" o = g "onext" o) : Lists g' V L P := by
+  have sf : ∀ f, SF g' V f ↔ SF g V f := fun f =>
+    ⟨fun ⟨a, b, c, d⟩ => ⟨a, (hown f).1 b, by rw [← (hfr f ((hown f).1 b)).1]; exact c, d⟩,
+     fun ⟨a, b, c, d⟩ => ⟨a, (hown f).2 b, by rw [(hfr f b).1]; exact c, d⟩⟩
+  exact
+  { fr := fun f hf => by
+      have hf' := (sf f).1 hf
+      have := hfr f hf'.2.1
+      exact (h.fr f hf').congr this.2.1 this.1 this.2.2.1 (fun o ho => hon f o hf' ho)
+    held := fun k hk => by
+      obtain ⟨a, b, c, d⟩ := h.held k hk
+      exact ⟨(sf _).2 a, by rw [(hfr _ a.2.1).1]; exact b, c, by rw [(hfr _ a.2.1).1]; exact d⟩
+    cover := fun f hf o ho => by
+      have hf' := (sf f).1 hf
+      rw [(hfr f hf'.2.1).1] at ho
+      exact h.cover f hf' o ho
+    apart := h.apart
+    dl := fun c hc => by
+      obtain ⟨a, b⟩ := h.dl c hc
+      refine ⟨?_, b⟩
+      rw [hpl]
+      exact a.congr (fun f hf => by
+        have := hfr f (h.cls hc hf).1.2.1
+        exact ⟨this.2.2.2.2, this.2.2.2.1⟩)
+    mem := fun c f hc => by
+      rw [h.mem c f hc, sf]
+      constructor
+      · rintro ⟨a, b, d⟩
+        have := hfr f a.2.1
+        exact ⟨a, by rw [this.1]; exact b, by rw [this.2.1]; exact d⟩
+      · rintro ⟨a, b, d⟩
+        have := hfr f a.2.1
+        exact ⟨a, by rw [← this.1]; exact b, by rw [← this.2.1]; exact d⟩
+    grow := fun k hk => by
+      obtain ⟨a, b, c⟩ := h.grow k hk
+      exact ⟨a, (hown _).2 b, c⟩
+    top := fun k c f hk => by
+      obtain ⟨a, b⟩ := h.top k c f hk
+      exact ⟨a, by rw [hpl]; exact b⟩
+    own := fun k hk => (sf _).2 (h.own k hk)
+    all := fun f hf => (h.all f ((hown f).1 hf)).imp (sf f).2 id }
+
+/-- One CPU's view changing in what it has read, not in what it
+holds or carves. -/
+theorem Lists.setRead (h : Lists g V L P) (k : Fin n) (v' : View) (hh : v'.hold = (V k).hold)
+    (hhc : v'.hc = (V k).hc) (hg : v'.grow = (V k).grow) (ht : ∀ c f, v'.top = some (c, f) → c < 8 ∧ g "pl" c = f)
+    (ho : v'.own ≠ 0 → SF g V v'.own) : Lists g (upd V k v') L P := by
+  have gr : ∀ j, (upd V k v' j).grow = (V j).grow := fun j => by
+    by_cases e : j = k
+    · subst e; simp [hg]
+    · simp [e]
+  have hd : ∀ j, (upd V k v' j).hold = (V j).hold := fun j => by
+    by_cases e : j = k
+    · subst e; simp [hh]
+    · simp [e]
+  have sf : ∀ f, SF g (upd V k v') f ↔ SF g V f := fun f => by
+    unfold SF; simp only [gr]
+  have hcl : ∀ j, (upd V k v' j).hc = (V j).hc := fun j => by
+    by_cases e : j = k
+    · subst e; simp [hhc]
+    · simp [e]
+  exact
+  { fr := fun f hf => h.fr f ((sf f).1 hf)
+    held := fun j hj => by
+      rw [hd] at hj ⊢
+      obtain ⟨a, b, c, d⟩ := h.held j hj
+      exact ⟨(sf _).2 a, b, c, by rw [hcl]; exact d⟩
+    cover := fun f hf o ho =>
+      (h.cover f ((sf f).1 hf) o ho).imp id (fun ⟨j, hj⟩ => ⟨j, by rw [hd]; exact hj⟩)
+    apart := fun i j hij hi => by rw [hd] at hi ⊢; rw [hd]; exact h.apart i j hij hi
+    dl := h.dl
+    mem := fun c f hc => by rw [sf]; exact h.mem c f hc
+    grow := fun j hj => by
+      rw [gr] at hj ⊢
+      obtain ⟨a, b, c⟩ := h.grow j hj
+      exact ⟨a, b, fun i hi => by rw [gr]; exact c i hi⟩
+    top := fun j c f hj => by
+      by_cases e : j = k
+      · subst e; simp at hj; exact ht c f hj
+      · simp [e] at hj; exact h.top j c f hj
+    own := fun j hj => by
+      by_cases e : j = k
+      · subst e; simp at hj ⊢; exact (sf _).2 (ho hj)
+      · simp [e] at hj ⊢; exact (sf _).2 (h.own j hj)
+    all := fun f hf => (h.all f hf).imp (sf f).2 (fun ⟨f0, i, hi⟩ => ⟨f0, i, by rw [gr]; exact hi⟩) }
+
+/-- A frame taken from the frame allocator: its owner word turned
+from another value to the slab's, and it is the taker's to carve. -/
+theorem Lists.claim (h : Lists g V L P) (k : Fin n) {f : Nat} (hf : IsFrame f)
+    (h0 : g "fown" f ≠ 2) (hq : ∀ j, (V j).grow = 0)
+    (hw : ∀ x i, g' x i = if x = "fown" ∧ i = f then 2 else g x i) (v' : View)
+    (hh : v'.hold = (V k).hold) (hhc : v'.hc = (V k).hc) (hg : v'.grow = f)
+    (ht : v'.top = (V k).top) (ho : v'.own = 0) :
+    Lists g' (upd V k v') L P := by
+  have hf0 : f ≠ 0 := hf.1
+  have gr : ∀ j, (upd V k v' j).grow = if j = k then f else 0 := fun j => by
+    by_cases e : j = k
+    · subst e; simp [hg]
+    · simp [e, hq j]
+  have hd : ∀ j, (upd V k v' j).hold = (V j).hold := fun j => by
+    by_cases e : j = k
+    · subst e; simp [hh]
+    · simp [e]
+  have sfne : ∀ x, SF g V x → x ≠ f := fun x hx e => h0 (e ▸ hx.2.1)
+  have sf : ∀ x, SF g' (upd V k v') x ↔ SF g V x := fun x => by
+    unfold SF
+    simp only [gr, hw, hq]
+    constructor
+    · rintro ⟨a, b, c, d⟩
+      have hxf : x ≠ f := fun e => by have := d k; simp [e] at this
+      simp [hxf] at b c
+      exact ⟨a, b, c, fun _ e => a.1 e.symm⟩
+    · rintro ⟨a, b, c, -⟩
+      have hxf : x ≠ f := fun e => h0 (e ▸ b)
+      simp [hxf]
+      exact ⟨a, b, c, fun j => by by_cases e : j = k <;> simp [e, Ne.symm hxf, Ne.symm a.1]⟩
+  have same : ∀ w x, w ≠ "fown" → g' w x = g w x := fun w x hne => by rw [hw]; simp [hne]
+  have hcl : ∀ j, (upd V k v' j).hc = (V j).hc := fun j => by
+    by_cases e : j = k
+    · subst e; simp [hhc]
+    · simp [e]
+  exact
+  { fr := fun x hx => by
+      have hx' := (sf x).1 hx
+      exact (h.fr x hx').congr (same _ _ (by decide)) (same _ _ (by decide)) (same _ _ (by decide))
+        (fun o _ => same _ _ (by decide))
+    held := fun j hj => by
+      rw [hd] at hj ⊢
+      obtain ⟨a, b, c, d⟩ := h.held j hj
+      exact ⟨(sf _).2 a, by rw [same _ _ (by decide)]; exact b, c,
+        by rw [same _ _ (by decide), hcl]; exact d⟩
+    cover := fun x hx o ho => by
+      rw [same _ _ (by decide)] at ho
+      exact (h.cover x ((sf x).1 hx) o ho).imp id (fun ⟨j, hj⟩ => ⟨j, by rw [hd]; exact hj⟩)
+    apart := fun i j hij hi => by rw [hd] at hi ⊢; rw [hd]; exact h.apart i j hij hi
+    dl := fun c hc => by
+      obtain ⟨a, b⟩ := h.dl c hc
+      refine ⟨?_, b⟩
+      rw [same _ _ (by decide)]
+      exact a.congr (fun x _ => ⟨same _ _ (by decide), same _ _ (by decide)⟩)
+    mem := fun c x hc => by
+      rw [sf, same _ _ (by decide), same _ _ (by decide)]; exact h.mem c x hc
+    grow := fun j hj => by
+      rw [gr] at hj ⊢
+      by_cases e : j = k
+      · simp only [e, ite_true]
+        exact ⟨hf, by rw [hw]; simp, fun i hi => by rw [gr]; simp [hi]⟩
+      · simp [e] at hj
+    top := fun j c x hj => by
+      have hj' : (V j).top = some (c, x) := by
+        by_cases e : j = k
+        · subst e; simpa [ht] using hj
+        · simpa [e] using hj
+      obtain ⟨a, b⟩ := h.top j c x hj'
+      exact ⟨a, by rw [same _ _ (by decide)]; exact b⟩
+    own := fun j hj => by
+      by_cases e : j = k
+      · subst e; simp [ho] at hj
+      · simp [e] at hj ⊢; exact (sf _).2 (h.own j hj)
+    all := fun x hx => by
+      rw [hw] at hx
+      by_cases e : x = f
+      · exact Or.inr ⟨e ▸ hf0, k, by rw [gr]; simp [e]⟩
+      · simp [e] at hx
+        rcases h.all x hx with a | ⟨x0, i, hi⟩
+        · exact Or.inl ((sf x).2 a)
+        · rw [hq i] at hi; exact absurd hi.symm x0 }
+
+/-! ## With no frame being carved -/
+
+/-- A frame the slab holds, when no CPU is carving one. -/
+def SF0 (g : Store) (f : Nat) : Prop := IsFrame f ∧ g "fown" f = 2 ∧ g "faux" f < 8
+
+theorem SF.sf0 {f : Nat} (h : SF g V f) : SF0 g f := ⟨h.1, h.2.1, h.2.2.1⟩
+
+theorem SF0.sf {f : Nat} (h : SF0 g f) (hq : ∀ j, (V j).grow ≠ f) : SF g V f :=
+  ⟨h.1, h.2.1, h.2.2, hq⟩
+
+theorem SF0.sfq {f : Nat} (h : SF0 g f) (hq : ∀ j, (V j).grow = 0) : SF g V f :=
+  h.sf (fun j e => h.1.1 (by rw [← e, hq j]))
+
+/-- `Lists` from its parts when no CPU carves, has read a head or has
+read an owner word. -/
+theorem Lists.ofQuiet {V' : Fin n → View} {L' P' : Nat → List Nat}
+    (hq : ∀ j, (V' j).grow = 0 ∧ (V' j).top = none ∧ (V' j).own = 0)
+    (fr : ∀ x, SF0 g' x → FrOK g' x (L' x))
+    (held : ∀ j, (V' j).hold ≠ 0 → SF0 g' (frameOf (V' j).hold) ∧
+      Slot (g' "faux" (frameOf (V' j).hold)) (frameOf (V' j).hold) (V' j).hold ∧
+      (V' j).hold ∉ L' (frameOf (V' j).hold) ∧ g' "faux" (frameOf (V' j).hold) = (V' j).hc)
+    (cover : ∀ f, SF0 g' f → ∀ o, Slot (g' "faux" f) f o → o ∈ L' f ∨ ∃ j, (V' j).hold = o)
+    (apart : ∀ i j, i ≠ j → (V' i).hold ≠ 0 → (V' i).hold ≠ (V' j).hold)
+    (dl : ∀ c, c < 8 → DLs g' 0 (g' "pl" c) (P' c) ∧ (P' c).Nodup)
+    (mem : ∀ c x, c < 8 → (x ∈ P' c ↔ SF0 g' x ∧ g' "faux" x = c ∧ g' "mhead" x ≠ 0))
+    (all : ∀ x, g' "fown" x = 2 → SF0 g' x) : Lists g' V' L' P' :=
+  have gq : ∀ j, (V' j).grow = 0 := fun j => (hq j).1
+  { fr := fun x hx => fr x hx.sf0
+    held := fun j hj => by
+      obtain ⟨a, b, c, d⟩ := held j hj
+      exact ⟨a.sfq gq, b, c, d⟩
+    cover := fun f hf => cover f hf.sf0
+    apart := apart
+    dl := dl
+    mem := fun c x hc => by
+      rw [mem c x hc]
+      exact ⟨fun ⟨a, b, d⟩ => ⟨a.sfq gq, b, d⟩, fun ⟨a, b, d⟩ => ⟨a.sf0, b, d⟩⟩
+    grow := fun j hj => absurd (gq j) hj
+    top := fun j c f hj => by rw [(hq j).2.1] at hj; cases hj
+    own := fun j hj => absurd (hq j).2.2 hj
+    all := fun x hx => Or.inl ((all x hx).sfq gq) }
+
+/-- A class's list, when its words did not move. -/
+theorem Lists.dl_other (h : Lists g V L P) {c : Nat} (hc : c < 8) (hpl : g' "pl" c = g "pl" c)
+    (hw : ∀ x, x ∈ P c → g' "mprev" x = g "mprev" x ∧ g' "mnext" x = g "mnext" x) :
+    DLs g' 0 (g' "pl" c) (P c) ∧ (P c).Nodup := by
+  obtain ⟨a, b⟩ := h.dl c hc
+  exact ⟨by rw [hpl]; exact a.congr hw, b⟩
+
+/-- A frame of a list is the head exactly when nothing is behind it. -/
+theorem DLs.head_of_prev {g : Store} {f : Nat} : ∀ {P : List Nat} {prev h : Nat}, DLs g prev h P →
+    f ∈ P → g "mprev" f = prev → prev ∉ P → h = f
+  | [], _, _, _, hf, _, _ => by simp at hf
+  | a :: rest, prev, h, hd, hf, hp, hnp => by
+    obtain ⟨e1, -, -, e4⟩ := hd
+    rcases List.mem_cons.1 hf with e | hf'
+    · rw [e1, e]
+    · rcases (DLs.links e4 f hf').1 with e | e
+      · exact absurd (by rw [← hp, e]; exact List.mem_cons_self) hnp
+      · exact absurd (by rw [← hp]; exact List.mem_cons_of_mem _ e) hnp
+
+/-- The head of a non-empty list has nothing behind it. -/
+theorem DLs.head_prev {g : Store} {prev h : Nat} {P : List Nat} (hd : DLs g prev h P)
+    (hh : h ∈ P) : g "mprev" h = prev := by
+  cases P with
+  | nil => simp at hh
+  | cons a rest => obtain ⟨e1, -, e3, -⟩ := hd; rw [e1]; exact e3
+
+/-! ## What the sections do
+
+`k` is the CPU in the section; no other CPU carves a frame or has
+read a head or an owner word (they are outside the lock). -/
+
+/-- The pop, but for the class's list: the first free object of a
+frame goes to `k`'s hand. -/
+theorem Lists.pop_core (h : Lists g V L P) (k : Fin n)
+    (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
+    (hk0 : (V k).hold = 0) {f : Nat} (hsf : SF g V f) (hmh : g "mhead" f ≠ 0)
+    (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
+    (w3 : ∀ x, g' "onext" x = g "onext" x)
+    (w4 : ∀ x, g' "mhead" x = if x = f then g "onext" (g "mhead" f) else g "mhead" x)
+    (w5 : ∀ x, g' "minuse" x = if x = f then g "minuse" f + 1 else g "minuse" x)
+    {P' : Nat → List Nat} (dl' : ∀ c, c < 8 → DLs g' 0 (g' "pl" c) (P' c) ∧ (P' c).Nodup)
+    (mem' : ∀ c x, c < 8 → (x ∈ P' c ↔ SF0 g x ∧ g "faux" x = c ∧ g' "mhead" x ≠ 0)) :
+    Stable g' (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩) := by
+  have gq : ∀ j, (V j).grow = 0 := fun j => by
+    by_cases e : j = k
+    · exact e ▸ hk
+    · exact (hq j e).1
+  have hfr := h.fr f hsf
+  obtain ⟨h', T, hL, hr, hch⟩ := hfr.ch.uncons hmh
+  have hr' : g "onext" (g "mhead" f) = h' := hr
+  have hnd' := hfr.nd; rw [hL] at hnd'
+  have hnd'' := List.nodup_cons.1 hnd'
+  have hoL : g "mhead" f ∈ L f := by rw [hL]; exact List.mem_cons_self
+  have hslot := hfr.slot _ hoL
+  have hfo : frameOf (g "mhead" f) = f := hslot.frame hsf.2.2.1 hsf.1
+  have sf0 : ∀ x, SF0 g' x ↔ SF0 g x := fun x => by unfold SF0; rw [w1, w2]
+  have hd : ∀ j, (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩ j).hold =
+      if j = k then g "mhead" f else (V j).hold := fun j => by
+    by_cases e : j = k <;> simp [e]
+  have hcl : ∀ j, (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩ j).hc =
+      if j = k then g "faux" f else (V j).hc := fun j => by
+    by_cases e : j = k <;> simp [e]
+  refine ⟨upd L f T, P', Lists.ofQuiet (fun j => ?_) (fun x hx => ?_) (fun j hj => ?_)
+    (fun x hx o ho => ?_) (fun i j hij hi => ?_) dl' (fun c' x hc' => ?_) (fun x hx => ?_)⟩
+  · by_cases e : j = k
+    · subst e; simp
+    · simp only [upd_ne _ _ _ _ e]; exact hq j e
+  · have hx' := ((sf0 x).1 hx).sfq gq
+    by_cases e : x = f
+    · subst e
+      simp only [upd_same]
+      exact
+        { ch := by
+            rw [w4]; simp only [↓reduceIte]; rw [hr']
+            exact hch.congr_on (fun a _ b => by unfold Nxt; rw [w3])
+          nd := hnd''.2
+          slot := fun o ho => by
+            rw [w2]; exact hfr.slot o (by rw [hL]; exact List.mem_cons_of_mem _ ho)
+          cnt := by
+            rw [w5, w2]; simp only [↓reduceIte]
+            have := hfr.cnt; rw [hL] at this; simp at this; omega }
+    · simp only [upd_ne _ _ _ _ e]
+      exact (h.fr x hx').congr (by rw [w4]; simp [e]) (w2 x) (by rw [w5]; simp [e]) (fun o _ => w3 o)
+  · rw [hd] at hj ⊢; rw [hcl]
+    by_cases e : j = k
+    · simp only [e, ↓reduceIte]
+      rw [hfo]
+      exact ⟨(sf0 f).2 hsf.sf0, by rw [w2]; exact hslot, by simp only [upd_same]; exact hnd''.1,
+        w2 f⟩
+    · simp only [e, ↓reduceIte] at hj ⊢
+      obtain ⟨a, b, d, d4⟩ := h.held j hj
+      refine ⟨(sf0 _).2 a.sf0, by rw [w2]; exact b, ?_, by rw [w2]; exact d4⟩
+      by_cases e2 : frameOf (V j).hold = f
+      · rw [e2] at d ⊢; simp only [upd_same]; rw [hL] at d
+        exact fun hm => d (List.mem_cons_of_mem _ hm)
+      · simp only [upd_ne _ _ _ _ e2]; exact d
+  · rw [w2] at ho
+    have hx' := ((sf0 x).1 hx).sfq gq
+    rcases h.cover x hx' o ho with hm | ⟨j, hj⟩
+    · by_cases e : x = f
+      · subst e
+        rw [hL] at hm
+        rcases List.mem_cons.1 hm with e1 | hm
+        · exact Or.inr ⟨k, by rw [hd]; simp [e1]⟩
+        · exact Or.inl (by simp only [upd_same]; exact hm)
+      · exact Or.inl (by simp only [upd_ne _ _ _ _ e]; exact hm)
+    · have hjk : j ≠ k := fun e => by
+        rw [e, hk0] at hj
+        exact ho.ne_zero hx'.2.2.1 hx'.1 hj.symm
+      exact Or.inr ⟨j, by rw [hd]; simp [hjk]; exact hj⟩
+  · rw [hd] at hi ⊢; rw [hd]
+    by_cases ei : i = k
+    · have ej : j ≠ k := fun e => hij (ei.trans e.symm)
+      simp only [ei, ↓reduceIte, ej]
       intro e
-      by_cases hj0 : (V j).hold = 0
-      · exact ho (e.trans hj0)
-      · exact h.heldNL j c hc hj0 (e ▸ hin)
-    · rw [hV i hik] at hi ⊢
-      by_cases hjk : j = k
-      · subst hjk; simp only [upd_same]
-        exact fun e => h.heldNL i c hc hi (e ▸ hin)
-      · rw [hV j hjk]; exact h.apart i j hij hi
-  · by_cases hjk : j = k
-    · subst hjk; simp at hj
-    · rw [hV j hjk] at hj ⊢; simpa [Store.set_def] using h.grow j hj
-  · by_cases hjk : j = k
-    · subst hjk; simp at ht
-    · rw [hV j hjk, hT j hjk] at ht; cases ht
+      have hjh : (V j).hold ≠ 0 := e ▸ hmh
+      obtain ⟨-, -, d, -⟩ := h.held j hjh
+      rw [← e, hfo] at d; exact d hoL
+    · simp only [ei, ↓reduceIte] at hi ⊢
+      by_cases ej : j = k
+      · simp only [ej, ↓reduceIte]
+        intro e
+        obtain ⟨-, -, d, -⟩ := h.held i hi
+        rw [e, hfo] at d; exact d hoL
+      · simp only [ej, ↓reduceIte]; exact h.apart i j hij hi
+  · rw [sf0, w2]; exact mem' c' x hc'
+  · rw [w1] at hx
+    rcases h.all x hx with a | ⟨x0, i, hi⟩
+    · exact (sf0 x).2 a.sf0
+    · exact absurd ((gq i).symm.trans hi).symm x0
 
-/-- The free: `k`'s object goes back on its class's list. -/
-theorem Stable.free {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) (k : Fin n)
-    {p c : Nat} (hk : V k = ⟨p, c, 0, 0, none⟩) (hp : p ≠ 0)
-    (hT : ∀ j, j ≠ k → (V j).top = none) :
-    Stable ((g.set "onext" p (g "fl" c)).set "fl" c p) (upd V k View.idle) := by
-  obtain ⟨Lf, h⟩ := h
-  have hkh : (V k).hold = p := by rw [hk]
-  have hkc : (V k).hc = c := by rw [hk]
-  have hobj : Obj g V c p := by have := h.held k (by rw [hkh]; exact hp); rwa [hkh, hkc] at this
-  have hc := hobj.1
-  have hnl : ∀ c', c' < 8 → p ∉ Lf c' := fun c' hc' => by
-    have := h.heldNL k c' hc' (by rw [hkh]; exact hp); rwa [hkh] at this
-  have hV : ∀ j, j ≠ k → upd V k View.idle j = V j := fun j hjk => by simp [upd_apply, hjk]
-  have hO : ∀ c' o', Obj g V c' o' →
-      Obj ((g.set "onext" p (g "fl" c)).set "fl" c p) (upd V k View.idle) c' o' := fun c' o' ho' =>
-    ho'.congr (by simp [Store.set_def, ho'.2.2.1]) (by simp [Store.set_def]) fun j hj => by
-      by_cases hjk : j = k
-      · subst hjk; simp only [upd_same, View.idle] at hj
-        have := ho'.2.1.1; omega
-      · rw [hV j hjk] at hj ⊢; exact ho'.2.2.2.2.2.2 j hj
-  have hnx : ∀ c', c' < 8 → ∀ a, a ∈ Lf c' → ∀ b,
-      Nxt g a b ↔ Nxt ((g.set "onext" p (g "fl" c)).set "fl" c p) a b := by
-    intro c' hc' a ha b
-    have hne : a ≠ p := fun e => hnl c' hc' (e ▸ ha)
-    simp [Nxt, Store.set_def, hne]
-  refine ⟨fun c' => if c' = c then p :: Lf c else Lf c', fun c' hc' => ?_, fun c' hc' => ?_,
-    fun c' hc' o ho => ?_, fun j hj => ?_, fun j c' hc' hj => ?_, fun i j hij hi => ?_,
-    fun j hj => ?_, fun j c' o ht => ?_, fun c' hc' => ?_⟩
-  rotate_right
-  · have hold := h.cnt c' hc'
-    have e2 := vsum_upd V k View.idle (heldOf c')
-    have hcar : carvedOf ((g.set "onext" p (g "fl" c)).set "fl" c p) c' = carvedOf g c' :=
-      carvedOf_congr c' (fun _ => by simp [Store.set_def])
-    rw [hcar, vsum_upd_eq _ _ _ (carvedOf g c') (by simp [carvedOf, hk, View.idle])]
-    have ht : ((g.set "onext" p (g "fl" c)).set "fl" c p) "taken" c' = g "taken" c' := by
-      simp [Store.set_def]
-    rw [ht]
-    by_cases hcc : c' = c
-    · subst hcc
-      have d1 : heldOf c' (V k) = 1 := by simp [heldOf, hk, hp]
-      have d2 : heldOf c' View.idle = 0 := by simp [heldOf, View.idle]
-      rw [d1, d2] at e2
-      simp only [ite_true, List.length_cons]
-      rw [show (Lf c').length + 1 + vsum (upd V k View.idle) (heldOf c')
-        = (Lf c').length + vsum V (heldOf c') by omega]
-      exact hold
-    · have hne : ¬ (c = c') := fun e => hcc e.symm
-      have d1 : heldOf c' (V k) = 0 := by simp [heldOf, hk, hne]
-      have d2 : heldOf c' View.idle = 0 := by simp [heldOf, View.idle]
-      rw [d1, d2] at e2
-      simp only [hcc, ite_false]
-      rw [show vsum (upd V k View.idle) (heldOf c') = vsum V (heldOf c') by omega]
-      exact hold
-  · by_cases hcc : c' = c
-    · subst hcc
-      simp only [ite_true]
-      have e : ((g.set "onext" p (g "fl" c')).set "fl" c' p) "fl" c' = p := by simp [Store.set_def]
-      rw [e]
-      exact .cons hp (by simp [Nxt, Store.set_def]) ((h.ch c' hc').congr_on (hnx c' hc'))
-    · simp only [hcc, ite_false]
-      have e : ((g.set "onext" p (g "fl" c)).set "fl" c p) "fl" c' = g "fl" c' := by
-        simp [Store.set_def, hcc]
-      rw [e]; exact (h.ch c' hc').congr_on (hnx c' hc')
-  · by_cases hcc : c' = c
-    · subst hcc; simp only [ite_true]; exact List.nodup_cons.2 ⟨hnl c' hc', h.nd c' hc'⟩
-    · simp only [hcc, ite_false]; exact h.nd c' hc'
-  · by_cases hcc : c' = c
-    · subst hcc
-      simp only [ite_true] at ho
-      rcases List.mem_cons.1 ho with rfl | ho
-      · exact hO _ _ hobj
-      · exact hO _ _ (h.obj c' hc' o ho)
-    · simp only [hcc, ite_false] at ho; exact hO _ _ (h.obj c' hc' o ho)
-  · by_cases hjk : j = k
-    · subst hjk; simp [View.idle] at hj
-    · rw [hV j hjk] at hj ⊢; exact hO _ _ (h.held j hj)
-  · by_cases hjk : j = k
-    · subst hjk; simp [View.idle] at hj
-    · rw [hV j hjk] at hj ⊢
-      have hne : (V j).hold ≠ p := fun e => by
-        have := h.apart j k hjk hj; rw [hkh] at this; exact this e
-      by_cases hcc : c' = c
-      · subst hcc
-        simp only [ite_true]
+/-- An object taken from the first frame of its class's list, which
+keeps a free object. -/
+theorem Lists.pop_keep (h : Lists g V L P) (k : Fin n)
+    (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
+    (hk0 : (V k).hold = 0) {c f : Nat} (hc : c < 8) (hpl : g "pl" c = f) (hf0 : f ≠ 0)
+    (hh : g "onext" (g "mhead" f) ≠ 0)
+    (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
+    (w3 : ∀ x, g' "onext" x = g "onext" x)
+    (w4 : ∀ x, g' "mhead" x = if x = f then g "onext" (g "mhead" f) else g "mhead" x)
+    (w5 : ∀ x, g' "minuse" x = if x = f then g "minuse" f + 1 else g "minuse" x)
+    (w6 : ∀ x, g' "pl" x = g "pl" x) (w7 : ∀ x, g' "mnext" x = g "mnext" x)
+    (w8 : ∀ x, g' "mprev" x = g "mprev" x) :
+    Stable g' (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩) := by
+  have gq : ∀ j, (V j).grow = 0 := fun j => by
+    by_cases e : j = k
+    · exact e ▸ hk
+    · exact (hq j e).1
+  obtain ⟨hdl, -⟩ := h.dl c hc
+  have hfP : f ∈ P c := by
+    rcases hdl.head with ⟨e, -⟩ | ⟨-, r, hr⟩
+    · exact absurd (hpl ▸ e) hf0
+    · rw [hr, hpl]; exact List.mem_cons_self
+  obtain ⟨hsf, hfc, hmh⟩ := h.cls hc hfP
+  refine h.pop_core k hq hk hk0 hsf hmh w1 w2 w3 w4 w5 (P' := P)
+    (fun c' hc' => h.dl_other hc' (w6 c') (fun x _ => ⟨w8 x, w7 x⟩)) (fun c' x hc' => ?_)
+  rw [w4, h.mem c' x hc']
+  by_cases e : x = f
+  · subst e
+    simp only [↓reduceIte]
+    exact ⟨fun ⟨a, b, _⟩ => ⟨a.sf0, b, hh⟩, fun ⟨a, b, _⟩ => ⟨a.sfq gq, b, hmh⟩⟩
+  · simp only [e, ↓reduceIte]
+    exact ⟨fun ⟨a, b, d⟩ => ⟨a.sf0, b, d⟩, fun ⟨a, b, d⟩ => ⟨a.sfq gq, b, d⟩⟩
+
+/-- An object taken from the first frame of its class's list, the
+frame's last free one: the frame leaves the list. -/
+theorem Lists.pop_last (h : Lists g V L P) (k : Fin n)
+    (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
+    (hk0 : (V k).hold = 0) {c f : Nat} (hc : c < 8) (hpl : g "pl" c = f) (hf0 : f ≠ 0)
+    (hh : g "onext" (g "mhead" f) = 0)
+    (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
+    (w3 : ∀ x, g' "onext" x = g "onext" x)
+    (w4 : ∀ x, g' "mhead" x = if x = f then g "onext" (g "mhead" f) else g "mhead" x)
+    (w5 : ∀ x, g' "minuse" x = if x = f then g "minuse" f + 1 else g "minuse" x)
+    (w6 : ∀ x, g' "pl" x = if x = c then g "mnext" f else g "pl" x)
+    (w7 : ∀ x, g' "mnext" x = if x = f then 0 else g "mnext" x)
+    (w8 : ∀ x, g' "mprev" x =
+      if x = g "mnext" f ∧ g "mnext" f ≠ 0 then 0 else g "mprev" x) :
+    Stable g' (upd V k ⟨g "mhead" f, g "faux" f, 0, none, 0⟩) := by
+  have gq : ∀ j, (V j).grow = 0 := fun j => by
+    by_cases e : j = k
+    · exact e ▸ hk
+    · exact (hq j e).1
+  obtain ⟨hdl, hnd⟩ := h.dl c hc
+  obtain ⟨rest, hP⟩ : ∃ rest, P c = f :: rest := by
+    rcases hdl.head with ⟨e, -⟩ | ⟨-, r, hr⟩
+    · exact absurd (hpl ▸ e) hf0
+    · exact ⟨r, by rw [hr, hpl]⟩
+  have hfP : f ∈ P c := by rw [hP]; exact List.mem_cons_self
+  obtain ⟨hsf, hfc, hmh⟩ := h.cls hc hfP
+  rw [hP, hpl] at hdl
+  obtain ⟨-, -, -, e4⟩ := hdl
+  rw [hP] at hnd
+  have hnd' := List.nodup_cons.1 hnd
+  have hrP : ∀ x, x ∈ rest → x ∈ P c := fun x hx => by rw [hP]; exact List.mem_cons_of_mem _ hx
+  -- the frame ahead is of the rest, or there is none
+  have hnx : g "mnext" f = 0 ∨ g "mnext" f ∈ rest := by
+    rcases e4.head with ⟨e, -⟩ | ⟨-, r, hr⟩
+    · exact Or.inl e
+    · exact Or.inr (by rw [hr]; exact List.mem_cons_self)
+  refine h.pop_core k hq hk hk0 hsf hmh w1 w2 w3 w4 w5 (P' := upd P c rest)
+    (fun c' hc' => ?_) (fun c' x hc' => ?_)
+  · by_cases e : c' = c
+    · subst e
+      simp only [upd_same]
+      rw [w6]; simp only [↓reduceIte]
+      refine ⟨e4.reprev (fun x hx => ?_) (fun x hx hxh => ?_) (fun h0 => ?_) hnd'.2, hnd'.2⟩
+      · rw [w7]; simp [show x ≠ f from fun e => hnd'.1 (e ▸ hx)]
+      · rw [w8]; simp [hxh]
+      · rw [w8]; simp [h0]
+    · simp only [upd_ne _ _ _ _ e]
+      refine h.dl_other hc' (by rw [w6]; simp [e]) (fun x hx => ?_)
+      have hxc := h.cls hc' hx
+      have hxf : x ≠ f := fun e' => e (by rw [← hxc.2.1, e', hfc])
+      have hxn : ¬ (x = g "mnext" f ∧ g "mnext" f ≠ 0) := fun ⟨e1, e2⟩ => by
+        rcases hnx with e0 | hm
+        · exact e2 e0
+        · exact e (by rw [← hxc.2.1, e1, (h.cls hc (hrP _ hm)).2.1])
+      rw [w7, w8]; simp [hxf, hxn]
+  · rw [w4]
+    by_cases e : c' = c
+    · subst e
+      simp only [upd_same]
+      constructor
+      · intro hx
+        have hxf : x ≠ f := fun e => hnd'.1 (e ▸ hx)
+        obtain ⟨a, b, d⟩ := h.cls hc' (hrP x hx)
+        exact ⟨a.sf0, b, by simp [hxf]; exact d⟩
+      · rintro ⟨a, b, d⟩
+        have hxf : x ≠ f := fun e => by simp [e, hh] at d
+        simp [hxf] at d
+        have := (h.mem c' x hc').2 ⟨a.sfq gq, b, d⟩
+        rw [hP] at this
+        exact (List.mem_cons.1 this).resolve_left hxf
+    · simp only [upd_ne _ _ _ _ e]
+      rw [h.mem c' x hc']
+      constructor
+      · rintro ⟨a, b, d⟩
+        have hxf : x ≠ f := fun e' => e (by rw [← b, e', hfc])
+        exact ⟨a.sf0, b, by simp [hxf]; exact d⟩
+      · rintro ⟨a, b, d⟩
+        have hxf : x ≠ f := fun e' => e (by rw [← b, e', hfc])
+        simp [hxf] at d
+        exact ⟨a.sfq gq, b, d⟩
+
+/-- A frame taken from the frame allocator, carved and put on its
+class's list, which was empty. -/
+theorem Lists.grown (h : Lists g V L P) (k : Fin n)
+    (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0)
+    {c f hd : Nat} {Lf : List Nat} (hg : (V k).grow = f) (hf0 : f ≠ 0) (hc : c < 8)
+    (hpl : g "pl" c = 0)
+    (w1 : ∀ x, g' "fown" x = g "fown" x)
+    (w2 : ∀ x, g' "faux" x = if x = f then c else g "faux" x)
+    (w3 : ∀ x, ¬ Slot c f x → g' "onext" x = g "onext" x)
+    (w4 : ∀ x, g' "mhead" x = if x = f then hd else g "mhead" x)
+    (w5 : ∀ x, g' "minuse" x = if x = f then 0 else g "minuse" x)
+    (w6 : ∀ x, g' "pl" x = if x = c then f else g "pl" x)
+    (w7 : ∀ x, g' "mnext" x = if x = f then 0 else g "mnext" x)
+    (w8 : ∀ x, g' "mprev" x = if x = f then 0 else g "mprev" x)
+    (hch : Chain (Nxt g') hd Lf) (hnd : Lf.Nodup) (hsl : ∀ o, o ∈ Lf → Slot c f o)
+    (hlen : Lf.length = NO c) :
+    Lists g' (upd V k ⟨(V k).hold, (V k).hc, 0, none, 0⟩) (upd L f Lf) (upd P c [f]) := by
+  obtain ⟨hfr, hfown, -⟩ := h.grow k (hg ▸ hf0)
+  rw [hg] at hfr hfown
+  have sfold : ∀ x, SF g V x ↔ SF0 g x ∧ x ≠ f := fun x =>
+    ⟨fun hx => ⟨hx.sf0, fun e => hx.2.2.2 k (hg.trans e.symm)⟩,
+     fun ⟨a, b⟩ => a.sf (fun j e => by
+       by_cases ej : j = k
+       · exact b (by rw [← e, ej, hg])
+       · exact a.1.1 (by rw [← e, (hq j ej).1]))⟩
+  have sf0' : ∀ x, SF0 g' x ↔ (SF0 g x ∧ x ≠ f) ∨ x = f := fun x => by
+    unfold SF0; rw [w1, w2]
+    by_cases e : x = f
+    · subst e; simp [hfr, hfown, hc]
+    · simp [e]
+  have hPc : P c = [] := by
+    rcases (h.dl c hc).1.head with ⟨-, e⟩ | ⟨e, -⟩
+    · exact e
+    · exact absurd hpl e
+  have hno := SZ_cases hc
+  have hhd : hd ≠ 0 := fun e => by
+    rw [e] at hch; have := hch.zero; rw [this] at hlen; simp at hlen; omega
+  have hd' : ∀ j, (upd V k ⟨(V k).hold, (V k).hc, 0, none, 0⟩ j).hold = (V j).hold := fun j => by
+    by_cases e : j = k
+    · subst e; simp
+    · simp [e]
+  have hcl : ∀ j, (upd V k ⟨(V k).hold, (V k).hc, 0, none, 0⟩ j).hc = (V j).hc := fun j => by
+    by_cases e : j = k
+    · subst e; simp
+    · simp [e]
+  refine Lists.ofQuiet (fun j => ?_) (fun x hx => ?_) (fun j hj => ?_) (fun x hx o ho => ?_)
+    (fun i j hij hi => ?_) (fun c' hc' => ?_) (fun c' x hc' => ?_) (fun x hx => ?_)
+  · by_cases e : j = k
+    · subst e; simp
+    · simp only [upd_ne _ _ _ _ e]; exact hq j e
+  · by_cases e : x = f
+    · subst e
+      simp only [upd_same]
+      exact
+        { ch := by rw [w4]; simp only [↓reduceIte]; exact hch
+          nd := hnd
+          slot := by rw [w2]; simp only [↓reduceIte]; exact hsl
+          cnt := by rw [w5, w2]; simp only [↓reduceIte]; omega }
+    · simp only [upd_ne _ _ _ _ e]
+      have hx' : SF g V x := (sfold x).2 (((sf0' x).1 hx).resolve_right e)
+      exact (h.fr x hx').congr (by rw [w4]; simp [e]) (by rw [w2]; simp [e]) (by rw [w5]; simp [e])
+        (fun o ho => w3 o (fun hs => e ((h.free_frame hx' ho).symm.trans (hs.frame hc hfr))))
+  · rw [hd'] at hj ⊢; rw [hcl]
+    obtain ⟨a, b, d, d4⟩ := h.held j hj
+    have hne := ((sfold _).1 a).2
+    refine ⟨(sf0' _).2 (Or.inl ((sfold _).1 a)), by rw [w2]; simp [hne]; exact b, ?_,
+      by rw [w2]; simp [hne]; exact d4⟩
+    simp only [upd_ne _ _ _ _ hne]; exact d
+  · by_cases e : x = f
+    · subst e
+      rw [w2] at ho; simp only [↓reduceIte] at ho
+      exact Or.inl (by simp only [upd_same]; exact slots_full hnd hsl (by omega) ho)
+    · rw [w2] at ho; simp only [e, ↓reduceIte] at ho
+      have hx' : SF g V x := (sfold x).2 (((sf0' x).1 hx).resolve_right e)
+      refine (h.cover x hx' o ho).imp (fun hm => by simp only [upd_ne _ _ _ _ e]; exact hm)
+        (fun ⟨j, hj⟩ => ⟨j, by rw [hd']; exact hj⟩)
+  · rw [hd'] at hi ⊢; rw [hd']; exact h.apart i j hij hi
+  · by_cases e : c' = c
+    · subst e
+      simp only [upd_same]
+      exact ⟨⟨by rw [w6]; simp, hf0, by rw [w8]; simp, by show g' "mnext" f = 0; rw [w7]; simp⟩,
+        by simp⟩
+    · simp only [upd_ne _ _ _ _ e]
+      refine h.dl_other hc' (by rw [w6]; simp [e]) (fun x hx => ?_)
+      have hxf := ((sfold x).1 (h.cls hc' hx).1).2
+      rw [w7, w8]; simp [hxf]
+  · rw [w2, w4]
+    by_cases e : c' = c
+    · subst e
+      simp only [upd_same, List.mem_singleton]
+      constructor
+      · intro ex; subst ex
+        exact ⟨(sf0' x).2 (Or.inr rfl), by simp, by simp; exact hhd⟩
+      · rintro ⟨a, b, d⟩
+        apply Classical.byContradiction
+        intro ex
+        simp [ex] at b d
+        have := (h.mem c' x hc').2 ⟨(sfold x).2 (((sf0' x).1 a).resolve_right ex), b, d⟩
+        rw [hPc] at this; simp at this
+    · simp only [upd_ne _ _ _ _ e]
+      constructor
+      · intro hx
+        obtain ⟨a, b, d⟩ := h.cls hc' hx
+        have hxf := ((sfold x).1 a).2
+        exact ⟨(sf0' x).2 (Or.inl ((sfold x).1 a)), by simp [hxf]; exact b, by simp [hxf]; exact d⟩
+      · rintro ⟨a, b, d⟩
+        have hxf : x ≠ f := fun ex => by simp [ex] at b; exact e b.symm
+        simp [hxf] at b d
+        exact (h.mem c' x hc').2 ⟨(sfold x).2 (((sf0' x).1 a).resolve_right hxf), b, d⟩
+  · rw [w1] at hx
+    rcases h.all x hx with a | ⟨x0, i, hi⟩
+    · exact (sf0' x).2 (Or.inl ((sfold x).1 a))
+    · by_cases ei : i = k
+      · exact (sf0' x).2 (Or.inr (by rw [← hi, ei, hg]))
+      · exact absurd ((hq i ei).1.symm.trans hi).symm x0
+
+/-- The push, but for the class's list: `k`'s object goes back on
+its frame's free objects. -/
+theorem Lists.push_core (h : Lists g V L P) (k : Fin n)
+    (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
+    {p : Nat} (hp : (V k).hold = p) (hp0 : p ≠ 0)
+    (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
+    (w3 : ∀ x, g' "onext" x = if x = p then g "mhead" (frameOf p) else g "onext" x)
+    (w4 : ∀ x, g' "mhead" x = if x = frameOf p then p else g "mhead" x)
+    (w5 : ∀ x, g' "minuse" x =
+      if x = frameOf p then g "minuse" (frameOf p) - 1 else g "minuse" x)
+    {P' : Nat → List Nat} (dl' : ∀ c, c < 8 → DLs g' 0 (g' "pl" c) (P' c) ∧ (P' c).Nodup)
+    (mem' : ∀ c x, c < 8 → (x ∈ P' c ↔ SF0 g x ∧ g "faux" x = c ∧ g' "mhead" x ≠ 0)) :
+    Stable g' (upd V k View.idle) := by
+  have gq : ∀ j, (V j).grow = 0 := fun j => by
+    by_cases e : j = k
+    · exact e ▸ hk
+    · exact (hq j e).1
+  obtain ⟨hsf, hslot, hnl, -⟩ := h.held k (hp ▸ hp0)
+  rw [hp] at hsf hslot hnl
+  have hfr := h.fr _ hsf
+  have hcnt : (L (frameOf p)).length + 1 ≤ NO (g "faux" (frameOf p)) := by
+    have := slots_le (c := g "faux" (frameOf p)) (f := frameOf p) (NO (g "faux" (frameOf p)))
+      (p :: L (frameOf p)) (List.nodup_cons.2 ⟨hnl, hfr.nd⟩) (fun x hx => by
+        rcases List.mem_cons.1 hx with e | hx
+        · exact e ▸ hslot
+        · exact hfr.slot x hx)
+    simpa using this
+  have sf0 : ∀ x, SF0 g' x ↔ SF0 g x := fun x => by unfold SF0; rw [w1, w2]
+  have hd : ∀ j, (upd V k View.idle j).hold = if j = k then 0 else (V j).hold := fun j => by
+    by_cases e : j = k <;> simp [e, View.idle]
+  refine ⟨upd L (frameOf p) (p :: L (frameOf p)), P', Lists.ofQuiet (fun j => ?_) (fun x hx => ?_)
+    (fun j hj => ?_) (fun x hx o ho => ?_) (fun i j hij hi => ?_) dl' (fun c' x hc' => ?_)
+    (fun x hx => ?_)⟩
+  · by_cases e : j = k
+    · subst e; simp [View.idle]
+    · simp only [upd_ne _ _ _ _ e]; exact hq j e
+  · have hx' := ((sf0 x).1 hx).sfq gq
+    by_cases e : x = frameOf p
+    · subst e
+      simp only [upd_same]
+      exact
+        { ch := by
+            rw [w4]; simp only [↓reduceIte]
+            refine Chain.cons (h' := g "mhead" (frameOf p)) hp0
+              (by show g' "onext" p = g "mhead" (frameOf p); simp [w3]) ?_
+            exact hfr.ch.congr_on (R' := Nxt g') (fun a ha b => by
+              show g "onext" a = b ↔ g' "onext" a = b
+              rw [w3]; simp [show a ≠ p from fun e => hnl (e ▸ ha)])
+          nd := List.nodup_cons.2 ⟨hnl, hfr.nd⟩
+          slot := fun o ho => by
+            rw [w2]
+            rcases List.mem_cons.1 ho with e | ho
+            · exact e ▸ hslot
+            · exact hfr.slot o ho
+          cnt := by
+            rw [w5, w2]; simp only [↓reduceIte, List.length_cons]
+            have := hfr.cnt; omega }
+    · simp only [upd_ne _ _ _ _ e]
+      exact (h.fr x hx').congr (by rw [w4]; simp [e]) (w2 x) (by rw [w5]; simp [e])
+        (fun o ho => by
+          rw [w3]; simp [show o ≠ p from fun eo => e (by rw [← h.free_frame hx' ho, eo])])
+  · rw [hd] at hj ⊢
+    by_cases e : j = k
+    · simp [e] at hj
+    · simp only [e, ↓reduceIte] at hj ⊢
+      obtain ⟨a, b, d, d4⟩ := h.held j hj
+      refine ⟨(sf0 _).2 a.sf0, by rw [w2]; exact b, ?_, by rw [w2]; simp [e]; exact d4⟩
+      by_cases e2 : frameOf (V j).hold = frameOf p
+      · rw [e2] at d ⊢; simp only [upd_same]
         intro hm
-        rcases List.mem_cons.1 hm with e | hm
-        · exact hne e
-        · exact h.heldNL j c' hc' hj hm
-      · simp only [hcc, ite_false]; exact h.heldNL j c' hc' hj
-  · by_cases hik : i = k
-    · subst hik; simp [View.idle] at hi
-    · rw [hV i hik] at hi ⊢
-      by_cases hjk : j = k
-      · subst hjk; simpa [View.idle] using hi
-      · rw [hV j hjk]; exact h.apart i j hij hi
-  · by_cases hjk : j = k
-    · subst hjk; simp [View.idle] at hj
-    · rw [hV j hjk] at hj ⊢; simpa [Store.set_def] using h.grow j hj
-  · by_cases hjk : j = k
-    · subst hjk; simp [View.idle] at ht
-    · rw [hV j hjk, hT j hjk] at ht; cases ht
+        rcases List.mem_cons.1 hm with e3 | hm
+        · exact h.apart j k e hj (e3.trans hp.symm)
+        · exact d hm
+      · simp only [upd_ne _ _ _ _ e2]; exact d
+  · rw [w2] at ho
+    have hx' := ((sf0 x).1 hx).sfq gq
+    by_cases e : x = frameOf p
+    · subst e
+      simp only [upd_same]
+      rcases h.cover _ hx' o ho with hm | ⟨j, hj⟩
+      · exact Or.inl (List.mem_cons_of_mem _ hm)
+      · by_cases ej : j = k
+        · exact Or.inl (by rw [← hj, ej, hp]; exact List.mem_cons_self)
+        · exact Or.inr ⟨j, by rw [hd]; simp [ej]; exact hj⟩
+    · simp only [upd_ne _ _ _ _ e]
+      rcases h.cover _ hx' o ho with hm | ⟨j, hj⟩
+      · exact Or.inl hm
+      · have ej : j ≠ k := fun ej => e (by
+          rw [← ho.frame hx'.2.2.1 hx'.1, ← hj, ej, hp])
+        exact Or.inr ⟨j, by rw [hd]; simp [ej]; exact hj⟩
+  · rw [hd] at hi ⊢; rw [hd]
+    by_cases ei : i = k
+    · simp [ei] at hi
+    · simp only [ei, ↓reduceIte] at hi ⊢
+      by_cases ej : j = k
+      · simp only [ej, ↓reduceIte]; exact hi
+      · simp only [ej, ↓reduceIte]; exact h.apart i j hij hi
+  · rw [sf0, w2]; exact mem' c' x hc'
+  · rw [w1] at hx
+    rcases h.all x hx with a | ⟨x0, i, hi⟩
+    · exact (sf0 x).2 a.sf0
+    · exact absurd ((gq i).symm.trans hi).symm x0
 
-theorem Stable.congr {n : Nat} {g g' : Store} {V : Fin n → View} (h : Stable g V)
-    (hfl : ∀ c, g' "fl" c = g "fl" c)
-    (hnx : ∀ o, (∀ j, (V j).hold ≠ o) → g' "onext" o = g "onext" o)
-    (hown : ∀ f, g "fown" f = 2 → g' "fown" f = 2)
-    (haux : ∀ f, g "fown" f = 2 → g' "faux" f = g "faux" f)
-    (htk : ∀ c, g' "taken" c = g "taken" c) : Stable g' V := by
-  obtain ⟨Lf, h⟩ := h
-  refine ⟨Lf, h.congr hfl (fun c hc o ho => hnx o fun j e => ?_) hown haux htk⟩
-  have ho0 : o ≠ 0 := (h.obj c hc o ho).ne_zero
-  exact h.heldNL j c hc (by rw [e]; exact ho0) (e ▸ ho)
+/-- An object back in a frame that had a free one already and keeps
+one out, or is its class's only listed frame. -/
+theorem Lists.push_keep (h : Lists g V L P) (k : Fin n)
+    (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
+    {p : Nat} (hp : (V k).hold = p) (hp0 : p ≠ 0) (hm : g "mhead" (frameOf p) ≠ 0)
+    (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
+    (w3 : ∀ x, g' "onext" x = if x = p then g "mhead" (frameOf p) else g "onext" x)
+    (w4 : ∀ x, g' "mhead" x = if x = frameOf p then p else g "mhead" x)
+    (w5 : ∀ x, g' "minuse" x =
+      if x = frameOf p then g "minuse" (frameOf p) - 1 else g "minuse" x)
+    (w6 : ∀ x, g' "pl" x = g "pl" x) (w7 : ∀ x, g' "mnext" x = g "mnext" x)
+    (w8 : ∀ x, g' "mprev" x = g "mprev" x) : Stable g' (upd V k View.idle) := by
+  have gq : ∀ j, (V j).grow = 0 := fun j => by
+    by_cases e : j = k
+    · exact e ▸ hk
+    · exact (hq j e).1
+  refine h.push_core k hq hk hp hp0 w1 w2 w3 w4 w5 (P' := P)
+    (fun c' hc' => h.dl_other hc' (w6 c') (fun x _ => ⟨w8 x, w7 x⟩)) (fun c' x hc' => ?_)
+  rw [w4, h.mem c' x hc']
+  by_cases e : x = frameOf p
+  · subst e
+    simp only [↓reduceIte]
+    exact ⟨fun ⟨a, b, _⟩ => ⟨a.sf0, b, hp0⟩, fun ⟨a, b, _⟩ => ⟨a.sfq gq, b, hm⟩⟩
+  · simp only [e, ↓reduceIte]
+    exact ⟨fun ⟨a, b, d⟩ => ⟨a.sf0, b, d⟩, fun ⟨a, b, d⟩ => ⟨a.sfq gq, b, d⟩⟩
 
-theorem Stable.setTop {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) (k : Fin n)
-    (v' : View) (h1 : v'.hold = (V k).hold) (h2 : v'.hc = (V k).hc) (h3 : v'.grow = (V k).grow)
-    (h4 : v'.goff = (V k).goff) (ht : ∀ c o, v'.top = some (c, o) → g "fl" c = o) :
-    Stable g (upd V k v') := by
-  obtain ⟨Lf, h⟩ := h
-  exact ⟨Lf, h.setTop k v' h1 h2 h3 h4 ht⟩
+/-- An object back in a frame that had none free: the frame joins
+its class's list at the head. -/
+theorem Lists.push_join (h : Lists g V L P) (k : Fin n)
+    (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
+    {p : Nat} (hp : (V k).hold = p) (hp0 : p ≠ 0) (hm : g "mhead" (frameOf p) = 0)
+    (w1 : ∀ x, g' "fown" x = g "fown" x) (w2 : ∀ x, g' "faux" x = g "faux" x)
+    (w3 : ∀ x, g' "onext" x = if x = p then g "mhead" (frameOf p) else g "onext" x)
+    (w4 : ∀ x, g' "mhead" x = if x = frameOf p then p else g "mhead" x)
+    (w5 : ∀ x, g' "minuse" x =
+      if x = frameOf p then g "minuse" (frameOf p) - 1 else g "minuse" x)
+    (w6 : ∀ x, g' "pl" x = if x = g "faux" (frameOf p) then frameOf p else g "pl" x)
+    (w7 : ∀ x, g' "mnext" x =
+      if x = frameOf p then g "pl" (g "faux" (frameOf p)) else g "mnext" x)
+    (w8 : ∀ x, g' "mprev" x = if x = frameOf p then 0
+      else if x = g "pl" (g "faux" (frameOf p)) ∧ g "pl" (g "faux" (frameOf p)) ≠ 0 then frameOf p
+      else g "mprev" x) : Stable g' (upd V k View.idle) := by
+  have gq : ∀ j, (V j).grow = 0 := fun j => by
+    by_cases e : j = k
+    · exact e ▸ hk
+    · exact (hq j e).1
+  obtain ⟨hsf, -, -⟩ := h.held k (hp ▸ hp0)
+  rw [hp] at hsf
+  have hc := hsf.2.2.1
+  obtain ⟨hdl, hnd⟩ := h.dl _ hc
+  have hfn : frameOf p ∉ P (g "faux" (frameOf p)) := fun hx => (h.cls hc hx).2.2 hm
+  have hf0 : frameOf p ≠ 0 := hsf.1.1
+  have hnx : g "pl" (g "faux" (frameOf p)) = 0 ∨
+      g "pl" (g "faux" (frameOf p)) ∈ P (g "faux" (frameOf p)) := by
+    rcases hdl.head with ⟨e, -⟩ | ⟨-, r, hr⟩
+    · exact Or.inl e
+    · exact Or.inr (by rw [hr]; exact List.mem_cons_self)
+  refine h.push_core k hq hk hp hp0 w1 w2 w3 w4 w5
+    (P' := upd P (g "faux" (frameOf p)) (frameOf p :: P (g "faux" (frameOf p))))
+    (fun c' hc' => ?_) (fun c' x hc' => ?_)
+  · by_cases e : c' = g "faux" (frameOf p)
+    · subst e
+      simp only [upd_same]
+      refine ⟨⟨by rw [w6]; simp, hf0, by rw [w8]; simp, ?_⟩, List.nodup_cons.2 ⟨hfn, hnd⟩⟩
+      rw [w7]; simp only [↓reduceIte]
+      refine hdl.reprev (fun x hx => ?_) (fun x hx hxh => ?_) (fun h0 => ?_) hnd
+      · rw [w7]; simp [show x ≠ frameOf p from fun e => hfn (e ▸ hx)]
+      · rw [w8]; simp [show x ≠ frameOf p from fun e => hfn (e ▸ hx), hxh]
+      · have hne : g "pl" (g "faux" (frameOf p)) ≠ frameOf p := fun e => by
+          have := hnx.resolve_left h0
+          rw [e] at this; exact hfn this
+        rw [w8]; simp [hne, h0]
+    · simp only [upd_ne _ _ _ _ e]
+      refine h.dl_other hc' (by rw [w6]; simp [e]) (fun x hx => ?_)
+      have hxc := h.cls hc' hx
+      have hxf : x ≠ frameOf p := fun e' => e (by rw [← hxc.2.1, e'])
+      have hxn : ¬ (x = g "pl" (g "faux" (frameOf p)) ∧ g "pl" (g "faux" (frameOf p)) ≠ 0) :=
+        fun ⟨e1, e2⟩ => e (by rw [← hxc.2.1, e1, (h.cls hc (hnx.resolve_left e2)).2.1])
+      rw [w7, w8]; simp [hxf, hxn]
+  · rw [w4]
+    by_cases e : c' = g "faux" (frameOf p)
+    · subst e
+      simp only [upd_same, List.mem_cons]
+      constructor
+      · rintro (ex | hx)
+        · subst ex; exact ⟨hsf.sf0, rfl, by simp; exact hp0⟩
+        · obtain ⟨a, b, d⟩ := h.cls hc' hx
+          have hxf : x ≠ frameOf p := fun e => hfn (e ▸ hx)
+          exact ⟨a.sf0, b, by simp [hxf]; exact d⟩
+      · rintro ⟨a, b, d⟩
+        by_cases ex : x = frameOf p
+        · exact Or.inl ex
+        · simp [ex] at d
+          exact Or.inr ((h.mem _ x hc').2 ⟨a.sfq gq, b, d⟩)
+    · simp only [upd_ne _ _ _ _ e]
+      rw [h.mem c' x hc']
+      constructor
+      · rintro ⟨a, b, d⟩
+        have hxf : x ≠ frameOf p := fun e' => e (by rw [← b, e'])
+        exact ⟨a.sf0, b, by simp [hxf]; exact d⟩
+      · rintro ⟨a, b, d⟩
+        have hxf : x ≠ frameOf p := fun e' => e (by rw [← b, e'])
+        simp [hxf] at d
+        exact ⟨a.sfq gq, b, d⟩
 
-theorem upd_upd {α β : Type} [DecidableEq α] (f : α → β) (a : α) (b b' : β) :
-    upd (upd f a b) a b' = upd f a b' := by
-  funext x; by_cases h : x = a <;> simp [upd_apply, h]
+/-- The last object of a frame comes back and the frame goes to the
+frame allocator: it leaves its class's list, its neighbours linked
+to each other, and its owner word is cleared. No hand holds an
+object of it: its free objects are all its objects. -/
+theorem Lists.push_ret (h : Lists g V L P) (k : Fin n)
+    (hq : ∀ j, j ≠ k → (V j).grow = 0 ∧ (V j).top = none ∧ (V j).own = 0) (hk : (V k).grow = 0)
+    {p : Nat} (hp : (V k).hold = p) (hp0 : p ≠ 0) (hm : g "mhead" (frameOf p) ≠ 0)
+    (hn : g "minuse" (frameOf p) - 1 = 0)
+    (w1 : ∀ x, g' "fown" x = if x = frameOf p then 0 else g "fown" x)
+    (w2 : ∀ x, g' "faux" x = g "faux" x)
+    (w3 : ∀ x, x ≠ p → g' "onext" x = g "onext" x)
+    (w4 : ∀ x, x ≠ frameOf p → g' "mhead" x = g "mhead" x)
+    (w5 : ∀ x, x ≠ frameOf p → g' "minuse" x = g "minuse" x)
+    (w6 : ∀ x, g' "pl" x = if x = g "faux" (frameOf p) ∧ g "mprev" (frameOf p) = 0
+      then g "mnext" (frameOf p) else g "pl" x)
+    (w7 : ∀ x, g' "mnext" x = if x = g "mprev" (frameOf p) ∧ g "mprev" (frameOf p) ≠ 0
+      then g "mnext" (frameOf p) else g "mnext" x)
+    (w8 : ∀ x, g' "mprev" x = if x = g "mnext" (frameOf p) ∧ g "mnext" (frameOf p) ≠ 0
+      then g "mprev" (frameOf p) else g "mprev" x) : Stable g' (upd V k View.idle) := by
+  have gq : ∀ j, (V j).grow = 0 := fun j => by
+    by_cases e : j = k
+    · exact e ▸ hk
+    · exact (hq j e).1
+  obtain ⟨hsf, hslot, hnl, -⟩ := h.held k (hp ▸ hp0)
+  rw [hp] at hsf hslot hnl
+  have hc := hsf.2.2.1
+  have hfr := h.fr _ hsf
+  obtain ⟨hdl, hnd⟩ := h.dl _ hc
+  have hfP : frameOf p ∈ P (g "faux" (frameOf p)) := (h.mem _ _ hc).2 ⟨hsf, rfl, hm⟩
+  have hnd1 : (p :: L (frameOf p)).Nodup := List.nodup_cons.2 ⟨hnl, hfr.nd⟩
+  have hsl1 : ∀ x, x ∈ p :: L (frameOf p) → Slot (g "faux" (frameOf p)) (frameOf p) x :=
+    fun x hx => by
+      rcases List.mem_cons.1 hx with e | hx
+      · exact e ▸ hslot
+      · exact hfr.slot x hx
+  have hfull : NO (g "faux" (frameOf p)) ≤ (p :: L (frameOf p)).length := by
+    have h1 := slots_le (c := g "faux" (frameOf p)) (f := frameOf p) _ _ hnd1 hsl1
+    have h2 := hfr.cnt
+    simp only [List.length_cons] at h1 ⊢; omega
+  -- no other hand in the frame
+  have hnone : ∀ j, j ≠ k → (V j).hold ≠ 0 → frameOf (V j).hold ≠ frameOf p := fun j hj hj0 e => by
+    obtain ⟨-, b, d, -⟩ := h.held j hj0
+    rw [e] at b d
+    rcases List.mem_cons.1 (slots_full hnd1 hsl1 hfull b) with e3 | hm'
+    · exact h.apart j k hj hj0 (e3.trans hp.symm)
+    · exact d hm'
+  have sf0' : ∀ x, SF0 g' x ↔ SF0 g x ∧ x ≠ frameOf p := fun x => by
+    unfold SF0; rw [w1, w2]
+    by_cases e : x = frameOf p <;> simp [e]
+  have hd : ∀ j, (upd V k View.idle j).hold = if j = k then 0 else (V j).hold := fun j => by
+    by_cases e : j = k <;> simp [e, View.idle]
+  have h0P : (0 : Nat) ∉ P (g "faux" (frameOf p)) := fun h0 => hdl.ne_zero 0 h0 rfl
+  have hlinks := hdl.links _ hfP
+  have hhead : g "pl" (g "faux" (frameOf p)) = frameOf p ↔ g "mprev" (frameOf p) = 0 :=
+    ⟨fun e => by
+       have hm' : g "pl" (g "faux" (frameOf p)) ∈ P (g "faux" (frameOf p)) := by
+         rw [e]; exact hfP
+       have := hdl.head_prev hm'
+       rw [e] at this; exact this,
+     fun e => hdl.head_of_prev hfP e h0P⟩
+  refine ⟨L, upd P (g "faux" (frameOf p)) ((P (g "faux" (frameOf p))).erase (frameOf p)),
+    Lists.ofQuiet (fun j => ?_) (fun x hx => ?_) (fun j hj => ?_) (fun x hx o ho => ?_)
+    (fun i j hij hi => ?_) (fun c' hc' => ?_) (fun c' x hc' => ?_) (fun x hx => ?_)⟩
+  · by_cases e : j = k
+    · subst e; simp [View.idle]
+    · simp only [upd_ne _ _ _ _ e]; exact hq j e
+  · obtain ⟨a, e⟩ := (sf0' x).1 hx
+    have hx' := a.sfq gq
+    exact (h.fr x hx').congr (w4 x e) (w2 x) (w5 x e) (fun o ho =>
+      w3 o (fun eo => e (by rw [← h.free_frame hx' ho, eo])))
+  · rw [hd] at hj ⊢
+    by_cases e : j = k
+    · simp [e] at hj
+    · simp only [e, ↓reduceIte] at hj ⊢
+      obtain ⟨a, b, d, d4⟩ := h.held j hj
+      exact ⟨(sf0' _).2 ⟨a.sf0, hnone j e hj⟩, by rw [w2]; exact b, d,
+        by rw [w2]; simp [e]; exact d4⟩
+  · rw [w2] at ho
+    obtain ⟨a, e⟩ := (sf0' x).1 hx
+    have hx' := a.sfq gq
+    rcases h.cover _ hx' o ho with hm | ⟨j, hj⟩
+    · exact Or.inl hm
+    · have ej : j ≠ k := fun ej => e (by
+        rw [← ho.frame hx'.2.2.1 hx'.1, ← hj, ej, hp])
+      exact Or.inr ⟨j, by rw [hd]; simp [ej]; exact hj⟩
+  · rw [hd] at hi ⊢; rw [hd]
+    by_cases ei : i = k
+    · simp [ei] at hi
+    · simp only [ei, ↓reduceIte] at hi ⊢
+      by_cases ej : j = k
+      · simp only [ej, ↓reduceIte]; exact hi
+      · simp only [ej, ↓reduceIte]; exact h.apart i j hij hi
+  · by_cases e : c' = g "faux" (frameOf p)
+    · subst e
+      simp only [upd_same]
+      refine ⟨?_, hnd.erase _⟩
+      have := hdl.remove (g' := g') hnd hfP h0P (fun x hx hxf => ?_) (fun x hx hxf => ?_)
+      · rw [w6]; simp only [true_and]
+        by_cases e0 : g "mprev" (frameOf p) = 0
+        · simp only [e0, ↓reduceIte]; simpa [hhead.2 e0] using this
+        · simp only [e0, ↓reduceIte]
+          simpa [show g "pl" (g "faux" (frameOf p)) ≠ frameOf p from fun e => e0 (hhead.1 e)]
+            using this
+      · have hx0 := hdl.ne_zero x hx
+        rw [w7]
+        by_cases e1 : x = g "mprev" (frameOf p)
+        · simp [e1, show g "mprev" (frameOf p) ≠ 0 from e1 ▸ hx0]
+        · simp [e1]
+      · have hx0 := hdl.ne_zero x hx
+        rw [w8]
+        by_cases e1 : x = g "mnext" (frameOf p)
+        · simp [e1, show g "mnext" (frameOf p) ≠ 0 from e1 ▸ hx0]
+        · simp [e1]
+    · simp only [upd_ne _ _ _ _ e]
+      refine h.dl_other hc' (by rw [w6]; simp [e]) (fun x hx => ?_)
+      have hxc := h.cls hc' hx
+      have hcls : ∀ y, y ∈ P (g "faux" (frameOf p)) → x ≠ y := fun y hy exy =>
+        e (by rw [← hxc.2.1, exy, (h.cls hc hy).2.1])
+      have hx0 := (h.dl c' hc').1.ne_zero x hx
+      have h7 : ¬ (x = g "mprev" (frameOf p) ∧ g "mprev" (frameOf p) ≠ 0) := fun ⟨e1, e2⟩ =>
+        hcls _ (hlinks.1.resolve_left e2) e1
+      have h8 : ¬ (x = g "mnext" (frameOf p) ∧ g "mnext" (frameOf p) ≠ 0) := fun ⟨e1, e2⟩ =>
+        hcls _ (hlinks.2.resolve_left e2) e1
+      rw [w7, w8]; simp [h7, h8]
+  · rw [sf0', w2]
+    by_cases e : c' = g "faux" (frameOf p)
+    · subst e
+      simp only [upd_same]
+      rw [hnd.mem_erase_iff]
+      constructor
+      · rintro ⟨hxf, hx⟩
+        obtain ⟨a, b, d⟩ := h.cls hc' hx
+        exact ⟨⟨a.sf0, hxf⟩, b, by rw [w4 x hxf]; exact d⟩
+      · rintro ⟨⟨a, hxf⟩, b, d⟩
+        rw [w4 x hxf] at d
+        exact ⟨hxf, (h.mem _ x hc').2 ⟨a.sfq gq, b, d⟩⟩
+    · simp only [upd_ne _ _ _ _ e]
+      rw [h.mem c' x hc']
+      constructor
+      · rintro ⟨a, b, d⟩
+        have hxf : x ≠ frameOf p := fun e' => e (by rw [← b, e'])
+        exact ⟨⟨a.sf0, hxf⟩, b, by rw [w4 x hxf]; exact d⟩
+      · rintro ⟨⟨a, hxf⟩, b, d⟩
+        rw [w4 x hxf] at d
+        exact ⟨a.sfq gq, b, d⟩
+  · rw [w1] at hx
+    by_cases e : x = frameOf p
+    · simp [e] at hx
+    · simp only [e, ↓reduceIte] at hx
+      rcases h.all x hx with a | ⟨x0, i, hi⟩
+      · exact (sf0' x).2 ⟨a.sf0, e⟩
+      · exact absurd ((gq i).symm.trans hi).symm x0
 
-theorem upd_self' {α β : Type} [DecidableEq α] (f : α → β) (a : α) : upd f a (f a) = f := by
-  funext x; by_cases h : x = a <;> simp [upd_apply, h]
+/-! ## What the theorems read -/
 
-/-- A class's head is in nobody's hand. -/
-theorem Stable.head_free {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) {c : Nat}
-    (hc : c < 8) (h0 : g "fl" c ≠ 0) (j : Fin n) : (V j).hold ≠ g "fl" c := by
-  obtain ⟨Lf, h⟩ := h
-  intro e
-  exact h.heldNL j c hc (by rw [e]; exact h0) (e ▸ (h.ch c hc).head_mem h0)
-
-/-- The next object of a frame being carved is in nobody's hand. -/
-theorem Stable.fresh {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) {k : Fin n}
-    {f off : Nat} (hk : V k = ⟨0, 0, f, off, none⟩) (hf0 : f ≠ 0) (ho : off < 4096) (j : Fin n) :
-    (V j).hold ≠ f + off := by
-  obtain ⟨Lf, h⟩ := h
-  have hgk : (V k).grow = f := by rw [hk]
-  have hgo : (V k).goff = off := by rw [hk]
-  obtain ⟨hfr, -⟩ := h.grow k (by rw [hgk]; exact hf0)
-  rw [hgk] at hfr
-  obtain ⟨hfo, hmod⟩ := frameOf_add hfr ho
-  intro e
-  have hobj := h.held j (by rw [e]; omega)
-  rw [e] at hobj
-  have := hobj.2.2.2.2.2.2 k (hgk.trans hfo.symm)
-  rw [hgo, hmod] at this; omega
-
-/-- A held object is an object of the class it was asked for. -/
-theorem Stable.held_obj {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) (j : Fin n)
-    (hj : (V j).hold ≠ 0) : Obj g V (V j).hc (V j).hold := by
-  obtain ⟨Lf, h⟩ := h
-  exact h.held j hj
-
-/-- The count, with no frame being carved: the frames taken for a
-class hold exactly its free and held objects. -/
-theorem Lists.count {n : Nat} {g : Store} {V : Fin n → View} {Lf : Nat → List Nat}
-    (h : Lists g V Lf) (hz : ∀ j, (V j).goff = 0) {c : Nat} (hc : c < 8) :
-    g "taken" c * 4096 = SZ c * ((Lf c).length + vsum V (heldOf c)) := by
-  have := h.cnt c hc
-  rw [vsum_zero (h := carvedOf g c) (fun j => by simp [carvedOf, hz j])] at this
-  simpa using this
-
-theorem Stable.held_apart {n : Nat} {g : Store} {V : Fin n → View} (h : Stable g V) {i j : Fin n}
-    (hij : i ≠ j) (hi : (V i).hold ≠ 0) : (V i).hold ≠ (V j).hold := by
-  obtain ⟨Lf, h⟩ := h
-  exact h.apart i j hij hi
-
-/-- A frame of class `c` holds a whole number of objects, from 2 to 256. -/
-theorem SZ_per {c : Nat} (h : c < 8) : ∃ r, r * SZ c = 4096 ∧ 2 ≤ r ∧ r ≤ 256 := by
-  rcases SZ_cases h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;>
-    rw [e]
-  · exact ⟨256, by omega, by omega, by omega⟩
-  · exact ⟨128, by omega, by omega, by omega⟩
-  · exact ⟨64, by omega, by omega, by omega⟩
-  · exact ⟨32, by omega, by omega, by omega⟩
-  · exact ⟨16, by omega, by omega, by omega⟩
-  · exact ⟨8, by omega, by omega, by omega⟩
-  · exact ⟨4, by omega, by omega, by omega⟩
-  · exact ⟨2, by omega, by omega, by omega⟩
+/-- Two objects in hands do not overlap. -/
+theorem Lists.hands_apart (h : Lists g V L P) {i j : Fin n} (hij : i ≠ j)
+    (hi : (V i).hold ≠ 0) (hj : (V j).hold ≠ 0) :
+    (V i).hold + SZ (g "faux" (frameOf (V i).hold)) ≤ (V j).hold ∨
+    (V j).hold + SZ (g "faux" (frameOf (V j).hold)) ≤ (V i).hold := by
+  obtain ⟨a, b, -, -⟩ := h.held i hi
+  obtain ⟨a', b', -, -⟩ := h.held j hj
+  have hne := h.apart i j hij hi
+  by_cases e : frameOf (V i).hold = frameOf (V j).hold
+  · rw [e] at b ⊢
+    exact b.apart a'.2.2.1 b' hne
+  · have b1 := b.bounds a.2.2.1
+    have b2 := b'.bounds a'.2.2.1
+    have f1 := a.1.2
+    have f2 := a'.1.2
+    omega
 
 end MemoryManagement.Slab

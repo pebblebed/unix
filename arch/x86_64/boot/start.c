@@ -886,6 +886,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     uint64_t nframes = boot_mem_frames();
     struct frame *table = boot_alloc_pages((nframes * sizeof(struct frame) + FRAME_SIZE - 1) / FRAME_SIZE);
     frame_init(table, nframes);
+    slab_table_init();                       /* the slab's word per frame, sized as the frame table is */
     uint64_t freed = boot_mem_release();
     printk("mem: %lu frames freed to the allocator, %lu in the table\n", freed, nframes);
     mem_selftest();

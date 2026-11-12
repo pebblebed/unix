@@ -1,44 +1,45 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
-# The slab's invariant on executions (HACKING.md, traps: check an
-# invariant on executions before proving it). The program is read from
-# memory_management/slab_alloc/slab.lean's progA_eq literal and run by
-# model/Sem.lean's semantics, transliterated: random allocations and
-# frees of objects of every class across CPUs, each holder writing its
-# object's first word, the other owners of frames taking and returning
-# them, one CPU now and then stalled for hundreds of steps.
+# The invariant of the slab with per-frame state, on executions
+# (HACKING.md, traps: check an invariant on executions before proving
+# it). The program is read from slab.lean's progA_eq literal and run
+# by model/Sem.lean's semantics, transliterated: objects allocated,
+# written and freed by their holders, any number at all freed (a
+# second free, an interior pointer, a foreign frame's address), and
+# other owners taking and returning frames, across CPUs, one CPU now
+# and then stalled.
+#
+# The discipline (slab.lean): a CPU does not enter slab_free's
+# section with an object that is in another CPU's hand. The scheduler
+# here does not run the step that would.
 #
 # After every step:
-#   the lock: no two CPUs hold it, and the owner word names the holder;
-#   CpuOK: each CPU's facts by pc, and no CPU at a dead pc (the free of
-#       a null pointer inside the test, the free of a pointer outside a
-#       slab frame);
-#   Stable, when no CPU is inside a section's body: each class's free
-#       objects are a chain from its head with no repeats; every free
-#       and every held object lies in a frame the slab owns whose class
-#       is the object's, at a multiple of the class size, whole inside
-#       the frame, and below the carve mark of a frame being carved; no
-#       held object is free or held twice; a frame being claimed is the
-#       slab's; a head a CPU has just read is the head;
-#   the consequences the theorems state: no two of the held and free
-#       objects overlap; a held object is at least the size asked;
-#   the count, when no CPU is inside a body: frames_taken[c] times the
-#       objects a frame of class c holds is the class's free objects
-#       plus its held ones.
-# At every entry to a section's body: the CPU run alone reaches its
-#   release within SLAB_MAX steps (the witness of the invariant's
-#   clause for a CPU in a section) and Stable holds there.
-# The events the theorems are about are counted and a run fails if one
-# never happened.
+#   the lock: at most one CPU in a section;
+# and when no CPU is in a section (Stable):
+#   every frame the slab owns has a class; its free objects are a
+#       chain from mhead without repeats, each at a multiple of the
+#       class's size in the frame; minuse plus the chain's length is
+#       the frame's objects; minuse is the number of objects of the
+#       frame in hands;
+#   an object in a hand is at a multiple of its class's size in a
+#       frame the slab owns, on no chain, and in no other hand;
+#   each class's list is doubly linked without repeats, and its
+#       frames are exactly the class's frames that have a free object;
+# In a section:
+#   a bad path stores nothing;
+#   a free of any number at all never pushes (it takes the bad path),
+#       and a holder's free of its own object always does;
+#   a frame goes back only with no object out and every object of it
+#       on its chain, and is then on no list;
+#   the section is at most SLAB2_MAX steps.
+# The events are counted and a run fails if one never happened.
 #
-# Keep it in step with the Lean when a clause changes. From the root:
-#   python3 memory_management/slab_alloc/slab_sim.py [runs] [steps]
-import copy, os, re, random, sys
+# From the root: python3 memory_management/slab_alloc/slab_sim.py [runs] [steps]
+import os, re, random, sys
 
-# SLAB_SRC names another copy of the program's text: a mutant, to see
-# that the checks bite.
-SRC = os.environ.get('SLAB_SRC') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'slab.lean')
-FRAME, SLAB, OTHER, NFR = 4096, 2, 3, 1024
-SLAB_MAX = 10 + 7 * 256
+SRC = os.environ.get('SLAB2_SRC') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'slab.lean')
+FRAME = 4096
+SLAB, OTHER = 2, 3
+SLAB2_MAX = 60 + 7 * 256
 
 def tokenize(s):
     return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.&][A-Za-z_.0-9&]*|\d+', s)
@@ -73,7 +74,7 @@ def load_prog():
     return prog
 
 PROG = load_prog()
-assert len(PROG) == 91
+assert len(PROG) == 155
 
 def ev(c, e):
     h = e[0]
@@ -102,19 +103,17 @@ def ref(c, r):
     return (r[1], ev(c, r[2]))
 
 def step(g, c, v):
-    """One instruction of CPU c on memory g; v is the environment's value."""
-    if c['pc'] >= len(PROG):
-        return
     ins = PROG[c['pc']]; op = ins[0]; l = c['l']
     nxt = c['pc'] + 1
+    wrote = None
     if op == '.assign': l[ins[1]] = ev(c, ins[2])
     elif op == '.load': l[ins[1]] = g.get(ref(c, ins[2]), 0)
-    elif op == '.store': g[ref(c, ins[1])] = ev(c, ins[2])
+    elif op == '.store': wrote = ref(c, ins[1]); g[wrote] = ev(c, ins[2])
     elif op == '.xchg':
-        r = ref(c, ins[2]); old = g.get(r, 0); g[r] = ev(c, ins[3]); l[ins[1]] = old
+        r = ref(c, ins[2]); old = g.get(r, 0); g[r] = ev(c, ins[3]); l[ins[1]] = old; wrote = r
     elif op == '.cas':
         r = ref(c, ins[2]); old = g.get(r, 0)
-        if old == ev(c, ins[3]): g[r] = ev(c, ins[4])
+        if old == ev(c, ins[3]): g[r] = ev(c, ins[4]); wrote = r
         l[ins[1]] = old
     elif op == '.choose': l[ins[1]] = v if v < ev(c, ins[2]) else 0
     elif op == '.br': nxt = c['pc'] + 1 if evc(c, ins[1]) else ins[2]
@@ -122,180 +121,167 @@ def step(g, c, v):
     elif op in ('.label', '.prim'): pass
     else: raise ValueError(ins)
     c['pc'] = nxt
+    return wrote
 
-# Roles by pc and the view (slab_inv.lean).
-def crit_body(pc): return 37 <= pc <= 52 or 77 <= pc <= 80
-def rel_pc(pc): return pc == 53 or pc == 81
-def holds(c):
-    pc = c['pc']; old = c['l'].get('old', 0)
-    return (pc == 21 and old == 0) or pc == 22 or 25 <= pc <= 34 or 37 <= pc <= 53 or \
-           (pc == 69 and old == 0) or pc == 70 or 73 <= pc <= 81
-DEAD = (60, 61, 75, 76)
+# Places in the program, found by their instructions.
+def find(pred, nth=0):
+    hits = [i for i, ins in enumerate(PROG) if pred(ins)]
+    return hits[nth]
+def R(name, var): return ('Ref.at', name, ('.var', var))
+V = lambda x: ('.var', x)
+ACQ = [i for i, ins in enumerate(PROG) if ins[0] == '.cas' and ins[1] == 'old']
+REL = [i for i, ins in enumerate(PROG) if ins[0] == '.xchg' and ins[2] == R('owner', 'l')]
+assert len(ACQ) == 2 and len(REL) == 3
+BADPC = [i for i, ins in enumerate(PROG) if ins == ('.prim', 'slab_bad_free')]
+BAD = dict(zip(BADPC, ('foreign', 'interior', 'double')))
+PC_POP = find(lambda i: i == ('.store', R('mhead', 'f'), V('h')))
+PC_PUSH = find(lambda i: i == ('.store', R('mhead', 'f'), V('p')))
+PC_RET = find(lambda i: i[0] == '.xchg' and i[2] == R('fown', 'f'))
+PC_GROW = find(lambda i: i == ('.store', R('faux', 'f'), V('c')))
+PC_FILLED = find(lambda i: i == ('.load', 'nx', R('mnext', 'f')), 0)
+PC_JOIN = find(lambda i: i == ('.load', 'nx', R('pl', 'c')))
+PC_UNL_MID = find(lambda i: i == ('.store', R('mnext', 'pv'), V('nx')))
+PC_UNL_HEAD = find(lambda i: i == ('.store', R('pl', 'c'), V('nx')), 1)
+PC_KEEP = find(lambda i: i[0] == '.br' and i[1][0] == '.or' and i[1][1] == ('.ne', V('pv'), ('.sym', 'FRAME_NONE', 0)))
+PC_REFUSED = find(lambda i: i[0] == '.br' and i[1][0] == '.or' and i[1][1][0] == '.eq') + 1
+PC_SCRIB = find(lambda i: i == ('.store', R('onext', 'o'), V('x')))
+SLABW = ('pl', 'onext', 'faux', 'mhead', 'minuse', 'mprev', 'mnext')
 
-def view(c):
-    l = c['l']; pc = c['pc']
-    hold = l.get('o', 0) if 53 <= pc <= 80 else 0
-    grow = l.get('f', 0) if (pc == 30 and l.get('ow', 0) == 0) or pc == 33 else 0
-    top = (l.get('c', 0), l.get('o', 0)) if pc == 26 else None
-    return {'hold': hold, 'hc': l.get('c', 0), 'grow': grow, 'goff': 0, 'top': top}
-
-def szof(c): return 16 << c
-def is_frame(f): return f != 0 and f % FRAME == 0
-def cls_ok(c, sz): return c <= 7 and sz == szof(c)
-
-def cpu_ok(g, c):
-    l = c['l']; pc = c['pc']; L = lambda x: l.get(x, 0)
-    assert pc not in DEAD, ('dead pc', pc)
-    assert pc <= 90
-    if pc >= 2: assert g.get(('current', c['id']), 0) == c['id'] + 1
-    if holds(c): assert g.get(('owner', 1), 0) == c['id'] + 1, 'holder is not the owner'
-    if 17 <= pc <= 53 or 65 <= pc <= 81: assert L('l') == 1
-    if 18 <= pc <= 53 or 66 <= pc <= 81: assert L('me') == c['id']
-    if 19 <= pc <= 53 or 67 <= pc <= 81: assert L('self') == c['id'] + 1
-    if 10 <= pc <= 53: assert 1 <= L('size') <= 2048
-    if pc in (12, 13) or 15 <= pc <= 53: assert cls_ok(L('c'), L('sz'))
-    if pc in (13, 14): assert L('sz') < L('size')
-    if pc == 14: assert L('c') >= 1 and cls_ok(L('c') - 1, L('sz'))
-    if 16 <= pc <= 53: assert L('size') <= L('sz')
-    if pc == 28: assert L('f') < NFR
-    if pc in (29, 30): assert is_frame(L('f'))
-    if pc == 31: assert L('ow') != 0
-    if pc == 33: assert L('f') == 0 or is_frame(L('f'))
-    if pc in (34, 35): assert L('o') == 0
-    if pc in (8, 9): assert L('o') == 0
-    if 55 <= pc <= 76: assert L('o') != 0
-    if 59 <= pc <= 76: assert L('p') == L('o')
-    if pc == 63: assert L('off') == L('p') % FRAME
-    if 64 <= pc <= 76: assert L('f') == L('p') - L('p') % FRAME
-    if pc == 74: assert L('ow') == SLAB
-    if pc == 85: assert L('ef') < NFR
-    if 86 <= pc <= 89: assert is_frame(L('ef'))
-
-def chain(g, h):
+def chain(g, h, lim=4096):
     out = []
     while h != 0:
-        assert h not in out, 'chain loops'
+        assert h not in out, 'a free list loops'
         out.append(h); h = g.get(('onext', h), 0)
+        assert len(out) <= lim
     return out
 
-def obj_ok(g, V, c, o):
-    f = o - o % FRAME
-    assert c <= 7
-    assert is_frame(f), ('object in no frame', o)
-    assert g.get(('fown', f), 0) == SLAB, ('object in a frame not the slab\'s', o)
-    assert g.get(('faux', f), 0) == c, ('object of another class', o, c)
-    assert (o % FRAME) % szof(c) == 0 and o % FRAME + szof(c) <= FRAME, ('misplaced object', o)
-    for v in V:
-        if v['grow'] == f: assert o % FRAME < v['goff'], ('object above the carve mark', o)
-
-def stable(g, V, count=True):
-    lists = [chain(g, g.get(('fl', c), 0)) for c in range(8)]
+def stable(g, hands):
+    frames = [f for (w, f), v in g.items() if w == 'fown' and v == SLAB]
+    hands = [h for h in hands if h]
+    assert len(set(hands)) == len(hands), 'an object in two hands'
+    per = {}
+    for f in frames:
+        c = g.get(('faux', f), 0); assert c < 8
+        sz = 16 << c; nobj = FRAME // sz
+        ch = chain(g, g.get(('mhead', f), 0))
+        for x in ch:
+            assert x - x % FRAME == f and (x - f) % sz == 0, 'a free object out of place'
+        out = [h for h in hands if h - h % FRAME == f]
+        for h in out:
+            assert (h - f) % sz == 0 and h not in ch, 'a held object free or out of place'
+        assert g.get(('minuse', f), 0) == len(out), 'the count is not the objects out'
+        assert len(ch) + len(out) == nobj, 'an object lost'
+        per.setdefault(c, []).append(f)
+    for h in hands:
+        assert h - h % FRAME in frames, 'a held object in no frame of the slab'
     for c in range(8):
-        for o in lists[c]: obj_ok(g, V, c, o)
-    allfree = [o for L in lists for o in L]
-    assert len(set(allfree)) == len(allfree), 'an object free twice'
-    helds = []
-    for v in V:
-        if v['hold'] != 0:
-            obj_ok(g, V, v['hc'], v['hold'])
-            assert v['hold'] not in allfree, 'a held object is free'
-            helds.append((v['hold'], v['hc']))
-        if v['grow'] != 0:
-            assert is_frame(v['grow']) and g.get(('fown', v['grow']), 0) == SLAB
-        if v['top'] is not None:
-            assert g.get(('fl', v['top'][0]), 0) == v['top'][1], 'a stale head'
-    assert len(set(o for o, _ in helds)) == len(helds), 'an object held twice'
-    # no two of the held and free objects overlap
-    ivs = sorted([(o, o + szof(c)) for o, c in helds] +
-                 [(o, o + szof(c)) for c in range(8) for o in lists[c]])
-    for a, b in zip(ivs, ivs[1:]):
-        assert a[1] <= b[0], ('objects overlap', a, b)
-    if count:
-        for c in range(8):
-            per = FRAME // szof(c)
-            nheld = sum(1 for _, hc in helds if hc == c)
-            assert g.get(('taken', c), 0) * per == len(lists[c]) + nheld, ('count', c)
-    return lists
+        fs = per.get(c, [])
+        lst = []; f = g.get(('pl', c), 0); prev = 0
+        while f != 0:
+            assert f not in lst, 'a class list loops'
+            assert f in fs and g.get(('mhead', f), 0) != 0, 'a frame on a list it should not be on'
+            assert g.get(('mprev', f), 0) == prev, 'a back link is wrong'
+            lst.append(f); prev = f; f = g.get(('mnext', f), 0)
+        assert set(lst) == {f for f in fs if g.get(('mhead', f), 0) != 0}, 'a frame with a free object off its list'
 
-SIZES = [0, 1, 15, 16, 17, 32, 33, 64, 100, 128, 200, 256, 500, 512, 1000, 1024, 1025, 2047, 2048, 2049]
-
-def run(seed, ncpu, steps, ev_count):
-    rnd = random.Random(seed)
+def run(rng, ncpu, steps, evc_):
     g = {}
     cpus = [{'pc': 0, 'id': i, 'l': {}} for i in range(ncpu)]
-    stalled, until = None, 0
-    nframes = rnd.choice([3, 6, 40])
-    for n in range(steps):
-        if stalled is not None and n >= until: stalled = None
-        if stalled is None and rnd.random() < 0.002:
-            stalled, until = rnd.randrange(ncpu), n + rnd.randrange(50, 600)
-        k = rnd.randrange(ncpu)
-        if k == stalled: continue
-        c = cpus[k]; pc = c['pc']
-        ins = PROG[pc]
-        v = rnd.randrange(1 << 20)
-        if pc == 3: v = rnd.choice([0, 0, 0, 0, 1, 2])
-        elif pc == 5: v = rnd.choice(SIZES) if rnd.random() < 0.5 else rnd.choice([2048, 1025, 2000])
-        elif pc in (27, 84): v = rnd.randrange(nframes)
-        elif pc == 56:
-            # write what would hurt most: an object's address, or anything
-            objs = [x['l'].get('o', 0) for x in cpus] + [g.get(('fl', i), 0) for i in range(8)]
-            v = rnd.choice(objs + [0, 1, rnd.randrange(1 << 64)])
-        was_body = crit_body(pc)
-        before = dict(c['l'])
-        view_before = view(c)
+    hands = [0] * ncpu          # the object in each CPU's hand
+    last = [0] * ncpu           # the last object each CPU freed
+    snap = [None] * ncpu; bad = [None] * ncpu; nsec = [0] * ncpu
+    stall = -1; stall_left = 0
+    sizes = [1, 16, 17, 100, 600, 1024, 1025, 2048, 2048, 2048, 0, 2049]
+    def holder(): return g.get(('owner', 1), 0)
+    for _ in range(steps):
+        if stall_left == 0 and rng.random() < .002:
+            stall = rng.randrange(ncpu); stall_left = rng.randrange(50, 400)
+        k = rng.randrange(ncpu)
+        if stall_left > 0:
+            stall_left -= 1
+            if k == stall: continue
+        c = cpus[k]; pc = c['pc']; ins = PROG[pc]; l = c['l']
+        # the discipline
+        if pc == ACQ[1] and holder() == 0:
+            if any(hands[j] == l.get('p', 0) for j in range(ncpu) if j != k):
+                evc_['discipline held a free back'] += 1
+                continue
+        v = 0
+        if ins[0] == '.choose':
+            x = ins[1]
+            if x == 'op': v = rng.choice([0, 0, 0, 0, 1, 1, 2, 3])
+            elif x == 'size': v = rng.choice(sizes)
+            elif x == 'f': v = rng.randrange(0, 10)
+            elif x == 'ef': v = rng.randrange(0, 10)
+            elif x == 'x': v = rng.randrange(0, 1 << 64)
+            elif x == 'p':
+                r = rng.random()
+                frames = [f for (w, f), vv in g.items() if w == 'fown' and vv == SLAB]
+                if r < .3 and last[k]: v = last[k]
+                elif r < .5 and frames: v = rng.choice(frames) + rng.randrange(0, FRAME)
+                elif r < .7 and frames: v = rng.choice(frames) + 16 * rng.randrange(0, 256)
+                elif r < .85: v = FRAME * rng.randrange(0, 14) + 16 * rng.randrange(0, 256)
+                else: v = rng.randrange(0, 1 << 64)
+        was_in = holder() == k + 1
+        if pc in BAD:
+            bad[k] = BAD[pc]; evc_['bad: ' + BAD[pc]] += 1
+            assert l.get('hd', 0) == 0, "a holder's own free took the bad path"
+        if pc == PC_PUSH:
+            assert l.get('hd', 0) == 1 and hands[k] == l['p'], 'a free of any number at all pushed'
+            last[k] = l['p']; evc_['freed'] += 1
+        if pc == PC_RET:
+            f = l['f']; cl = g.get(('faux', f), 0)
+            assert g.get(('minuse', f), 0) == 0
+            assert len(chain(g, g.get(('mhead', f), 0))) == FRAME // (16 << cl), 'a frame returned with an object out'
+            assert all(h - h % FRAME != f for j, h in enumerate(hands) if h and j != k), 'a frame returned under a held object'
+            for cc in range(8):
+                x = g.get(('pl', cc), 0)
+                while x: assert x != f, 'a returned frame still on a list'; x = g.get(('mnext', x), 0)
+            evc_['frame returned'] += 1
+        if pc == PC_GROW: evc_['grow'] += 1
+        if pc == REL[0]: evc_['no frame to be had'] += 1
+        if pc == PC_REFUSED: evc_['size refused'] += 1
+        if pc == PC_FILLED: evc_['frame filled, off the list'] += 1
+        if pc == PC_JOIN: evc_['full frame freed into, onto the list'] += 1
+        if pc == PC_UNL_MID: evc_['unlinked after another'] += 1
+        if pc == PC_UNL_HEAD: evc_['unlinked at the head'] += 1
+        if pc == PC_KEEP and l.get('pv', 0) == 0 and l.get('nx', 0) == 0: evc_['the one frame kept'] += 1
+        if pc == PC_POP: evc_['allocated'] += 1
+        if pc == PC_SCRIB: assert hands[k] == l['o'] != 0
         step(g, c, v)
-        npc = c['pc']
-        # Stable reads memory and the views: it is checked again only
-        # when one of them may have moved
-        moved = ins[0] in ('.store', '.xchg', '.cas') or view(c) != view_before or was_body
-        # events
-        if pc == 29 and c['l']['ow'] == 0: ev_count['grow'] += 1
-        if pc == 29 and c['l']['ow'] != 0: ev_count['nomem'] += 1
-        if pc == 52: ev_count['alloc'] += 1
-        if pc == 80: ev_count['free'] += 1
-        if pc == 57: ev_count['scribble'] += 1
-        if pc == 7 and npc == 8: ev_count['badsize'] += 1
-        if pc == 87 and c['l']['eo'] == 0: ev_count['other_take'] += 1
-        if pc == 89 and c['l']['eo'] == OTHER: ev_count['other_give'] += 1
-        if pc == 20 and c['l']['old'] != 0: ev_count['contended'] += 1
-        # checks
-        hs = [x for x in cpus if holds(x)]
-        assert len(hs) <= 1, 'two holders'
-        for x in cpus: cpu_ok(g, x)
-        V = [view(x) for x in cpus]
-        if moved and not any(crit_body(x['pc']) for x in cpus):
-            lists = stable(g, V)
-            if g.get(('taken', 7), 0) >= 2: ev_count['two_frames'] += 1
-            for x in cpus:
-                if 53 <= x['pc'] <= 76 and x['l'].get('o', 0) != 0:
-                    assert x['l']['size'] <= szof(x['l']['c']), 'object smaller than asked'
-        if crit_body(npc) and not was_body:
-            # the run to the release, alone
-            g2 = copy.deepcopy(g); c2 = copy.deepcopy(c); m = 0
-            while not rel_pc(c2['pc']):
-                assert crit_body(c2['pc']), ('run left the body', c2['pc'])
-                assert PROG[c2['pc']][0] in ('.assign', '.load', '.store', '.br', '.jmp'), c2['pc']
-                step(g2, c2, 0); m += 1
-                assert m <= SLAB_MAX, 'section too long'
-            ev_count['maxrun'] = max(ev_count['maxrun'], m)
-            V2 = list(V); V2[k] = view(c2)
-            stable(g2, V2)
-            if c2['pc'] == 81:
-                # the freed object is its class's head
-                assert g2.get(('fl', before.get('c', 0)), 0) == before['p'], 'freed to another class'
+        now_in = holder() == k + 1
+        if not was_in and now_in:
+            snap[k] = {kk: vv for kk, vv in g.items() if kk[0] in SLABW}; bad[k] = None; nsec[k] = 0
+        if now_in:
+            nsec[k] += 1
+            assert nsec[k] <= SLAB2_MAX, 'a section too long'
+        if was_in and not now_in:
+            if pc == REL[1]: hands[k] = l.get('o', 0)          # slab_alloc's release
+            if pc == REL[2] and not bad[k] and l.get('hd', 0) == 1 and l.get('p', 0): hands[k] = 0
+            if bad[k]:
+                # a holder may have written its own object's first word meanwhile
+                hs = {('onext', h) for h in hands if h}
+                cur = {kk: vv for kk, vv in g.items() if kk[0] in SLABW and kk not in hs}
+                old = {kk: vv for kk, vv in snap[k].items() if kk not in hs}
+                assert cur == old, 'a bad path wrote'
+        assert holder() in range(0, ncpu + 1)
+        if holder() == 0:
+            stable(g, hands)
 
 def main():
-    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    steps = int(sys.argv[2]) if len(sys.argv) > 2 else 100000
-    names = ['grow', 'nomem', 'alloc', 'free', 'scribble', 'badsize', 'other_take', 'other_give',
-             'contended', 'two_frames', 'maxrun']
-    ev_count = {x: 0 for x in names}
-    for seed in range(runs):
-        run(seed, 2 + seed % 4, steps, ev_count)
-    print(ev_count)
-    for x in names:
-        assert ev_count[x] > 0, ('never happened', x)
-    print('ok')
+    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 60
+    steps = int(sys.argv[2]) if len(sys.argv) > 2 else 40000
+    rng = random.Random(7)
+    keys = ['allocated', 'freed', 'grow', 'no frame to be had', 'size refused', 'frame filled, off the list',
+            'full frame freed into, onto the list', 'frame returned', 'the one frame kept',
+            'unlinked after another', 'unlinked at the head', 'bad: foreign', 'bad: interior', 'bad: double',
+            'discipline held a free back']
+    evc_ = {k: 0 for k in keys}
+    for r in range(runs):
+        run(rng, 2 + r % 5, steps, evc_)
+    for k in keys:
+        print(f'{k}: {evc_[k]}')
+        assert evc_[k] > 0, f'never happened: {k}'
+    print(f'slab_sim: {runs} runs of {steps} steps, the invariant held')
 
 main()

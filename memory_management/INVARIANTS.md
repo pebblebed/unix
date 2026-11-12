@@ -1,8 +1,8 @@
 Memory management: the boot allocator, the page frame allocator, a
 frame's share count and the slab. Written in the three-part form of
-the root INVARIANTS.md. The frame allocator, the share count and the
-slab are emitted from Lean; the boot allocator and the two
-allocators' storage are trusted C.
+the root INVARIANTS.md. The frame allocator, the share count, the
+boot population and the slab are emitted from Lean; the multiboot
+parsing and the allocators' storage are trusted C.
 
 
 Definitions
@@ -81,12 +81,15 @@ in a stub or with interrupts masked.
 On the scheduler: a thread that blocks on frame_lock or slab_lock is
 woken (concurrency/INVARIANTS.md, "No lost wakeups").
 
-On the slab's callers: kfree is handed a pointer kmalloc returned
-that has not been freed since. The slab's proof is of callers that
-do (slab_alloc/slab.lean, the test program); a second free, or a
-pointer into the middle of an object, is not detected and breaks the
-lists. Every caller is trusted C or emitted C whose own proof does
-not yet name its objects.
+On the slab's callers: kfree is not handed a pointer that is not the
+caller's own object and lies in an object another thread holds (a
+free of storage reallocated to another holder, a stray pointer into
+live storage). The slab's proof is of runs that never do that at the
+step that enters kfree's section (slab_alloc/slab_step.lean,
+`Allowed`); every other bad pointer is the slab's to catch
+(Guarantees, "Slab"). A holder may write its object at will. Every
+caller is trusted C or emitted C whose own proof does not yet name
+its objects.
 
 
 Guarantees
@@ -179,45 +182,70 @@ boot_alloc_prims.h, trusted: arch/x86_64/INVARIANTS.md).
 
 Slab (slab_alloc/slab.lean, emitted as slab.c; slab_thm.lean has the
 theorems, of the program with the adaptive lock's real bodies for
-any number of CPUs). kmalloc returns storage of at least the size
-asked, of one of eight power-of-two classes from 16 to KMALLOC_MAX
-bytes, at a multiple of its class size from the start of a frame
-whose owner word is the slab's (so a 256-byte record is
-256-aligned) and whole inside that frame (`object_placed`). No two
-outstanding objects overlap (`objects_disjoint`): an object is not
-handed out again until it is freed. The slab's own bookkeeping is the
-first word of each free object and two arrays (slab_table.c); a free
-object overlaps no outstanding one (`lists_ok`, `free_apartA`), and
-the proof's callers write the first word of what they hold at will,
-so a holder cannot reach a link and the slab reads no word of a held
-object. kfree returns an object to the list of the class it was
-allocated from (`free_returnsA`); kfree of a pointer into a frame the
-slab does not own stops the kernel, and is dead for callers that free
-what they were handed (`bad_dead`). No two threads are inside the
-lists (`lock_exclusive`), and the section is at most SLAB_MAX = 25 +
-7 * (FRAME_SIZE / 16) model steps of its own instructions
-(`section_boundedA`), plus the frame allocator's inside a grow.
-Sizes of 0 and above KMALLOC_MAX return NULL: whole frames come from
-frame_alloc. The slab never returns a frame to the frame allocator,
-and never shares one: it calls neither frame_free, frame_share nor
-frame_drop, so the share count's two words of a slab frame stay
-equal and the slab is no party to "Share count" above.
+any number of CPUs, of every state reached by steps the callers'
+discipline allows: "Relies"). kmalloc returns storage of at least the
+size asked, of one of eight power-of-two classes from 16 to
+KMALLOC_MAX bytes, at a multiple of its class size from the start of
+a frame (so a 256-byte record is 256-aligned) and whole inside that
+frame (`object_placed`, `object_fitsA`). No two objects in hands
+overlap (`objects_disjoint`): an object is not handed out again
+until it is freed. Sizes of 0 and above KMALLOC_MAX return NULL:
+whole frames come from frame_alloc.
+
+The slab's bookkeeping is the first word of each free object, a
+list of frames per class, and four words for each frame in a table
+of its own beside the frame table (slab_table.c: a frame's free
+objects, how many of its objects are out, its two neighbours on its
+class's list; 32 bytes a frame of memory, under one percent; the
+frame's class is the frame table's aux word). With no thread inside
+the lists they are in order (`lists_ok`, `Stable`): every frame
+whose owner word is the slab's has a class, its free list is a chain
+of distinct slots of it, each slot is free or in exactly one hand,
+the count is the slots out, and a class's list is exactly its frames
+with a free object. A holder writes its object at will; the slab
+reads no word of an object in a hand.
+
+kfree checks its pointer. A pointer into a frame the slab does not
+own, a pointer that is not at an object's start, and an object
+already free each reach slab_bad_free, which stops the kernel, with
+no word written: the push is begun only with the caller's own object
+(`wild_never_pushes`), and a caller's own object never reaches a bad
+path (`own_never_bad`). The check for a second free walks the
+frame's free list, at most FRAME_SIZE / 16 objects.
+
+A frame goes back. When the last object of a frame is freed and
+another frame of its class has a free object, the frame leaves the
+class's list and is given to frame_free under the slab's lock; at
+that step no hand holds an object of it (`frame_return_empty`). The
+one frame a class keeps is so that an allocation and a free at a
+boundary do not take and return a frame each time. The slab calls
+neither frame_share nor frame_drop, so the share count's two words
+of a slab frame stay equal and the slab is no party to "Share count"
+above.
+
+No two threads are inside the lists (`lock_exclusive`), and the
+section is at most SLAB_MAX = 36 + 7 * (FRAME_SIZE / 16) model steps
+of its own instructions (`section_boundedA`), plus the frame
+allocator's inside a grow or a return.
+
 Under x86-TSO (slab_alloc/slab_tso.lean, `slab_tso`,
-`objects_disjoint_tso`, `lists_ok_tso`): the lists' words are plain
-stores under slab_lock, and the one store outside it is a holder's to
-its own object, whose first word the slab links free objects
-through; by the footprint form of the data-race-freedom theorem every
-state the program reaches under TSO has, drained, a state reached
-under SC, no two CPUs are in the section, a pending store to an
+`objects_disjoint_tso`, `lists_ok_tso`, `frame_return_empty_tso` and
+the rest): the lists' words are plain stores under slab_lock, and the
+one store outside it is a holder's to its own object, whose first
+word the slab links free objects through; by the footprint form of
+the data-race-freedom theorem for runs under a discipline
+(model/DRFStep.lean) every state the program reaches under TSO by
+allowed steps has, drained, a state reached under SC by allowed
+steps, no two CPUs are in the section, a pending store to an
 object's first word is the section's to an object in no other hand
 or its holder's, and a CPU past the lock's compare-and-swap in kfree
 has its last store to the object in memory.
-The count agrees with the lists (`count_ok`): with no thread writing
-the lists, frames_taken[c] times FRAME_SIZE is the class's size
-times its objects, free and held.
-Not proved: the simulation that joins the slab's one-step view of
-frame_alloc to frame.lean's program; assumed: what "Relies" says of
-callers.
+
+Not proved: the simulation that joins the slab's one-step views of
+frame_alloc and frame_free to frame.lean's program (so "a returned
+frame is not returned again" is frame.lean's `freed_once`, not yet
+this module's); assumed: what "Relies" says of callers, and
+slab_prims.h (arch/x86_64/INVARIANTS.md).
 
 Memory ordering. The allocator's words (the head, the links, the
 owners, the count) are plain stores under frame_lock, read only under

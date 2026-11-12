@@ -878,30 +878,38 @@ Map of the source tree:
       slab_alloc/
          slab.lean       the slab, the program: kmalloc and kfree,
                          power-of-two size classes carved from frames,
-                         a list of free objects per class through
-                         their first words, under the adaptive lock's
-                         specification, the frame allocator a
-                         one-step claim of a free frame;
+                         a list of free objects per frame through
+                         their first words and a list of frames with
+                         a free object per class, the per-frame words
+                         in a table of the slab's own; kfree checks
+                         its pointer (the frame the slab's, an
+                         object's start, not already free) and gives
+                         an empty frame back; under the adaptive
+                         lock's specification, the frame allocator a
+                         one-step claim and a one-step return;
                          slab_list.lean the lists as chains of
-                         objects in frames, slab_inv.lean the
+                         slots in frames, slab_inv.lean the
                          invariant and the bodies of the sections as
                          sequential runs that touch no object in
                          another's hand, slab_step.lean the step
-                         theorem, slab_thm.lean the theorems (no two
-                         outstanding objects overlap, none overlaps a
-                         free object's link, a freed object returns to
-                         its class, the bad free dead, the section
-                         bound) read off the program with the real
-                         lock; slab_tso.lean the same under x86-TSO
-                         (drf_tso_foot: the lists under the lock, a
-                         held object's first word its holder's);
-                         slab_gen.lean prints slab.c;
+                         theorem under the callers' discipline,
+                         slab_thm.lean the theorems (no two objects
+                         in hands overlap, a pointer not the
+                         caller's own reaches the bad path with
+                         nothing written, a frame goes back with no
+                         object of it in a hand, the section bound)
+                         read off the program with the real lock;
+                         slab_tso.lean the same under x86-TSO
+                         (model/DRFStep.lean: the lists under the
+                         lock, a held object's first word its
+                         holder's); slab_gen.lean prints slab.c;
                          slab_sim.py checks the invariant on random
                          interleavings
          slab.c          generated; slab.h (kmalloc and kfree, the
                          casts), slab_prims.h (a frame and its
-                         address, the bad path) and slab_table.c (the
-                         storage), trusted
+                         address, its entry in the slab's table, the
+                         bad path) and slab_table.c (the storage, the
+                         table's allocation at boot), trusted
    vm/                   virtual memory. INVARIANTS.md: the generalized
                          TLB, the CPU set, the shootdown protocol, the
                          kernel virtual area

@@ -208,12 +208,14 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             frame.lean); nothing taken
                                             under it
   memory_management 0 adaptive SLAB_MAX slab  the slab's class lists
+                                            and per-frame table
                                             (slab_alloc/slab.lean; its
                                             own instructions are at
-                                            most 25 + 7 * (FRAME_SIZE /
+                                            most 36 + 7 * (FRAME_SIZE /
                                             16) model steps,
                                             slab_thm.lean); takes
                                             frame under it to grow
+                                            and to give a frame back
   threads    0     core  TCACHE_MAX   tcache  the thread cache's free
                                             list (threads/thread_alloc.lean,
                                             TCACHE_MAX = 8 model steps);

@@ -8,7 +8,7 @@ import model.DRF
 
 `drf_tso_foot` there asks its footprint discipline of every state the
 program reaches under SC, by any steps. A program proved under an
-assumption on its callers (memory_management/slab_alloc/slab2_step.lean:
+assumption on its callers (memory_management/slab_alloc/slab_step.lean:
 a step does not enter `slab_free`'s body with a pointer that is not
 the caller's own and is in another CPU's hand) has an invariant only
 of the states reached by allowed steps, and its footprint is a fact

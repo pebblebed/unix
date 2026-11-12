@@ -137,9 +137,8 @@ What builds what
                                 page_alloc/share.lean, emits+checks
                                 page_alloc/share.c; proves
                                 slab_alloc/slab.lean (with slab_list,
-                                slab_inv, slab_step, slab_thm and the
-                                proof-only slab_tso, named in its lake
-                                build line),
+                                slab_inv, slab_step, slab_thm and
+                                slab_tso, which slab_gen imports),
                                 emits+checks slab_alloc/slab.c;
                                 proves boot_alloc.lean (with
                                 boot_alloc_inv), emits+checks
