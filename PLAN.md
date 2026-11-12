@@ -1121,10 +1121,23 @@ grain's files: syscall/ucopy_sites.lean's join of the stage's copy to
 the dispatcher's write (a row like chunk_copy_in through
 `copy_stage_within` and `stage_within`), and rw_sim.py's line in
 HACKING.md's list of simulators.
-(g7b, smaller model; after g7a; taken, 2026-11-12) The frame's ledger as a theorem:
+(g7b, smaller model; after g7a; done, 2026-11-12, 152d695) The frame's ledger as a theorem:
 every run of rw.lean's staged write frees the frame it took exactly
 once, in the form memory_management/page_alloc/frame.lean's
 conservation is stated for its other owners. Check: build, no sorry.
+Landed (g7b, 152d695): files/rw_ledger.lean, proof only, named in files/Makefile's
+lake line beside rw_gen. The ledger is rw.lean's ghost `held`, read by
+pc as frame.lean's clients read theirs: `LedgerCpu` holds in every
+reachable state of any number of CPUs (`ledger`; x86-TSO `ledger_tso`,
+the program being store-free). It says `held` is 0 up to the take
+(`take_fresh`: no take while a stage is held), and 1 exactly while
+the take's frame is held, through every way out of the loop. It is 1
+with `fr ≠ 0` at the free (`free_holds`), 0 at the result (`returned`)
+and never above 1 (`held_le_one`). `held_writes` and `fr_writes` check
+the listing: only pcs 43 and 93 assign `held`, and only 35 and 41
+assign `fr`. Two windows, under a minute. Left stale, outside the
+grain's files: HACKING.md's "What builds what" does not list
+rw_ledger.lean under files/Makefile.
 (g8, smaller model, by imitation if a model is found, else LARGER;
 alone) A bound on the pipe's lock section as a symbolic constant.
 Find how files/fd.lean or files/rw.lean states its section's bound
