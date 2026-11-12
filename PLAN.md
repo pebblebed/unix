@@ -641,6 +641,15 @@ free frames; two exact-line checks). Checkpoints: a module whose
 every statement is proved may land before its headline theorem,
 checked by the build, with its clause here saying what is owed
 (HACKING.md, "Working in parallel").
+P1's session, the loader's list being in (c74b971), has signal
+delivery next (2026-11-12): proc/signal.c's bookkeeping and
+rt_sigreturn's check of the frame a user hands back, emitted and
+proved (a pending signal is delivered once; a blocked one stays
+pending; SIGKILL and SIGSTOP are neither caught nor blocked; the
+context restored by rt_sigreturn can name no privileged segment,
+flag or address, whatever the frame holds). The terminal's row
+continues in a successor session, F3c, the first having reached its
+context limit (devices/tty: the lock, wakeups, the interrupt side).
 Lending's critical path is split again (2026-11-12, 01:20 UTC; B1's
 session had stood idle two hours with the levelled turnstile drafted
 and unproved): B2's session, its second-family work done (cfcdbab),
