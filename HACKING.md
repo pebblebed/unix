@@ -170,7 +170,9 @@ What builds what
                                 likewise; it imports dispatch_copy and
                                 arch/x86_64/hal/sigframe), emits+checks
                                 ucopy.c
-      files/Makefile            proves rw.lean, mem.lean (with the
+      files/Makefile            proves rw.lean (with the proof-only
+                                rw_ledger.lean, the staged write's
+                                frame freed once), mem.lean (with the
                                 proof-only mem_tso.lean) and fd.lean
                                 (with fd_step, fd_w1..3 and fd_inv) and
                                 the proof-only fd_tso.lean, and
