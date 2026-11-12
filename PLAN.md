@@ -238,6 +238,11 @@ translation block under QEMU, which is why no boot ever hit it. The
 guarantee beside it was tightened (2026-11-11): a cross-call is
 issued holding no core lock, since a CPU waiting for one masked
 takes no interrupt (concurrency/INVARIANTS.md, "Cross-calls").
+Since 2026-11-12 (8509a3e, row C2's grain C2.6) xcall.c is emitted from
+the second family, concurrency/xcall2.lean. The wait's poll is masked
+(xcall_poll), and a call returns within CALL(n) awaited steps
+(xcall2_call.lean, `call_bounded`). The first family stays, proof only:
+the second is proved by refinement onto it.
 Next:
 the proof backlog at the end of the milestone table: the wake
 list's TSO form, which was neither theorem's case (in, 2026-11-11,
@@ -2713,7 +2718,7 @@ acknowledgement 66) over xcall2_irq.lean's `masked`:
 concurrency/xcall2_tso_irq_sim.py` passes: 40 runs, no load across
 levels, and with the push window open (poll masked) 96 of 120 runs
 reach a drain waiting on a frozen linker.
-C2.6, the switch (taken, 2026-11-12). Files: concurrency/xcall_gen.lean (print xcall2's
+C2.6, the switch (first step done, 2026-11-12; the second blocked). Files: concurrency/xcall_gen.lean (print xcall2's
 program; `intr_off` and `intr_on` already print as `was =
 intr_disable()` and `intr_set(was)`), concurrency/xcall.c by `make
 check` and never by hand, concurrency/INVARIANTS.md, the root
@@ -2722,6 +2727,34 @@ masked code, its length in symbols), concurrency/LOCKORDER if it lists
 masked code, lakefile.toml, the Makefile; then the first family deleted and
 citations moved. The check: the whole gate (`make` with no warning
 and "xcall.c matches xcall.lean", the boot test PASS).
+IN PART (2026-11-12, in 8509a3e). The first step is in.
+concurrency/xcall.c is printed from xcall2.lean by xcall_gen.lean, which
+imports xcall2_call.lean and xcall2_tso_irq.lean. The stub's
+xcall_drain is unchanged. The new xcall_poll is masked from before its
+exchange to the end of its chain, and xcall_issue's wait calls it. The
+check line is now "xcall.c matches xcall2.lean". The gate passed:
+`make` with no warning, boot PASS, differential PASS. The documents
+moved to the second family: the root INVARIANTS.md lists the poll among
+masked code, at most n - 1 handler runs at H = 16 model steps each.
+arch/x86_64/INVARIANTS.md has the poll in INTR_OFF_MAX's binding, and
+its trusted intr_disable/intr_set cover xcall_poll. concurrency/
+INVARIANTS.md has the bound of the emitted program and held_moves. So
+do vm/INVARIANTS.md, README, HACKING, paper/README.md and the Makefile.
+LOCKORDER lists no masked code. lakefile.toml needed no change.
+The second step, the first family deleted, is not done. It is not
+mechanical: the second family is proved by refinement onto the first.
+xcall2.lean reads xcall.lean's theorems back (`reach_old`),
+xcall2_irq.lean imports xcall_irq.lean (`laxTrace`, the discipline),
+and xcall2_tso.lean and xcall2_tso_irq.lean read back xcall_tso.lean
+and xcall_tso_irq.lean. The simulators xcall2_sim.py,
+xcall2_bound_sim.py and xcall2_tso_irq_sim.py import xcall_sim.py.
+Nothing outside the cross-call imports a first-family module. So
+xcall.lean, xcall_irq.lean, xcall_tso.lean, xcall_tso_irq.lean and
+xcall_sim.py stay, as the abstract program the emitted one refines,
+proof only. Retiring them means proving xcall2's theorems directly,
+and that is the owner's call. Only xcall_flood_sim.py (the decision's
+evidence, on the first program) and xcall_tso_irq_sim.py (superseded
+by xcall2_tso_irq_sim.py) are imported by nothing.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
