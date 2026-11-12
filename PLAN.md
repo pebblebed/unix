@@ -2146,6 +2146,8 @@ clause in every state at 73 to 76 (38217 states, 150 of them with a
 blocker at 29 beside; a wrapper, not yet in `check_inv`), and its own
 40 runs still hold. T.5 may want `tsActive` at 73 too (the
 store of `lts` there must know which turnstile it unnames).
+T.4b (taken, 2026-11-12; lastKeeps added to the invariant by the
+coordinating session's ruling)
 T.5, the wake's writes: 62, 66, 68 (the unlink at a head: the witness
 loses its first thread; `Gap`), 69 (`on` cleared), 71 (`cnt`), 73 and
 74 (the turnstile handed back), 86 and 87 (the swap; `carry0` during
