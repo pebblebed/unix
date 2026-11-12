@@ -1071,7 +1071,7 @@ which nothing is taken; frame is a leaf below files
 (concurrency/LOCKORDER); frame_alloc returns FRAME_NONE and never
 waits; and a write interrupted asleep returns ERESTARTSYS through
 the write path, which has the exit to free at. As grains:
-(g7a, smaller model with care; after g6; taken, 2026-11-12) The staged write. Files:
+(g7a, smaller model with care; after g6; done, 2026-11-12, 988e82e) The staged write. Files:
 syscall/ucopy.lean (a second copy-in site, `vfs_copy_in_stage`, the
 chunk copy imitated at the cap PIPE_BUF, into a frame's bytes),
 files/vfs.c and vfs.h (trusted: `file_is_pipe(f)`, and
@@ -1093,6 +1093,34 @@ its pipe write cannot get a page, cited from its source or tested,
 in ABI.md. If the write loop's proof does not go through by
 imitation, land the simulator and the trusted helpers, say what is
 missing, and stop.
+Landed (g7a): files/rw.lean's write loop is the staged write: a
+write of more than SYS_WRITE_MAX to a pipe (`file_is_pipe`) takes a
+frame (FRAME_OWNER_STAGE) before its first copy, ENOMEM with nothing
+written when there is none, moves pieces of up to PIPE_BUF through it
+(`vfs_copy_in_stage`, then `file_write_stage`), and gives it back at
+the loop's one way out; any other write goes through the chunk buffer
+as before. Proved: `copy_within` on the new program (99
+instructions, three windows), and `copy_stage_within` (at the
+stage's copy `i + k ≤ n`, `k ≤ PIPE_BUF`, `SYS_WRITE_MAX < n`);
+syscall/ucopy.lean's eleventh body `vfs_copy_in_stage` with
+`stage_within` and `calls_stage`, kept out of `sites`. The
+simulator, files/rw_sim.py, reads rw.lean's literal and counts frames
+taken and given back on every exit (done, short, fault, error, no
+frame, on both paths), about a second, last line "200 runs of 200
+writes: 0 failed; exits {...}"; `--all-mutants` (the free skipped,
+the stage's fault or error leaving past it, a short write asking for
+the stage) fails each. Trusted, an entry in arch/x86_64/INVARIANTS.md:
+vfs.c's `file_is_pipe` (FILE_STREAM and no vnode) and
+`file_write_stage`. Linux's answer without a page is its
+pipe_write's `ret ? : -ENOMEM` (fs/pipe.c, v6.12), cited in
+syscall/ABI.md. user/t_file.c's two writers of sixteen 4096-byte
+records each: no record mixed on either kernel (the same build with
+the old rw.c mixed all 32: the test bites). The gate passed whole.
+Owed, outside the
+grain's files: syscall/ucopy_sites.lean's join of the stage's copy to
+the dispatcher's write (a row like chunk_copy_in through
+`copy_stage_within` and `stage_within`), and rw_sim.py's line in
+HACKING.md's list of simulators.
 (g7b, smaller model; after g7a) The frame's ledger as a theorem:
 every run of rw.lean's staged write frees the frame it took exactly
 once, in the form memory_management/page_alloc/frame.lean's
