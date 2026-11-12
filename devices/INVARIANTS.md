@@ -160,6 +160,37 @@ and tty_emit (arch/x86_64/INVARIANTS.md).
 The simulator, devices/tty/ldisc_sim.lean, ran the program beside
 the specification first.
 
+The interrupt side. The serial and the keyboard interrupt threads are
+two of the lock's takers and nothing else: each drains its device and
+calls tty_input a byte at a time, in thread context with interrupts
+on (time/handoff.c: the handler runs outside the mask), holding no
+lock; the keyboard's decoder state is its thread's own. So they are
+CPUs of the programs proved, each choosing a byte's arrival: bytes
+from the two devices and the readers' and ioctls' sections are
+serialised by the lock (`mutex`), and each byte's effect is
+`Spec.input` of the terminal the previous taker left
+(`section_spec`), in the order the lock was taken; a device's own
+bytes are in arrival order because one thread hands them over. What
+an interrupt finds: a stub may arrive at any instruction of the
+section, on the holder's CPU or another; it posts to its thread and
+acknowledges, and reads and writes no word of the terminal
+(arch/x86_64/INVARIANTS.md, "hal/serial.c", "hal/keyboard.c"), so the
+holder's run from where it stands is the same run afterwards
+(`frun_congr`: the run reads only the terminal's words); the
+interrupt thread it wakes may preempt the holder and then waits for
+the lock as any taker. Stated, not proved as one theorem: the
+terminal's state as the fold of `Spec` over the sections in lock
+order (it wants a ghost history; `section_spec` is its step).
+FOUND, NOT MENDED (2026-11-12; PLAN.md, the proof backlog, "The
+terminal's line discipline"): an interrupt thread that blocks on an
+adaptive lock inside its handler (the terminal's here; the console's
+for the echo and proc's for a signal are taken the same way) can be
+woken by its own device's stub, because handoff_post wakes its thread
+whenever it is BLOCKED, wherever it blocked. The thread then returns
+from turnstile_block still on the lock's FIFO, which the lock's
+proofs exclude by assumption (a thread on a FIFO is woken by the
+turnstile alone). The mend is in time/handoff, not here.
+
 Bounded input (proved, the same theorems: a run exists only with
 every index inside its array, model/Seq.lean). The ring holds
 TTY_INPUT bytes and the line queue TTY_LINES lines; a byte that does

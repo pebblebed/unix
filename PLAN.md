@@ -4515,6 +4515,44 @@ wait's own timeout, the specification's "earlier for any reason":
 what it rests on in time/callout_thm.lean is `fn_due` (not early) and
 `cancel_sync` (none outlives its wait); that a due timer fires is
 time/'s owed bound on lateness, and tty.c's `vtime_left` is trusted.
+The interrupt side (the brief's step 3) is devices/INVARIANTS.md,
+"The interrupt side": the serial and keyboard threads are takers of
+the lock like any other and so CPUs of the programs proved; a stub
+touches no word of the terminal's. FOUND there, by reading what an
+interrupt may find, NOT MENDED, and not this row's files: a stub's
+post wakes its interrupt thread whenever the thread is BLOCKED
+(time/handoff.c, handoff_post -> sched_stub_wake -> thread_wake's
+compare-and-swap of BLOCKED for WAKING), and the thread may be
+BLOCKED not in handoff_loop's own wait but on an adaptive lock inside
+its handler: tty_input takes the terminal's lock, under it the
+console's for the echo, and after it proc's for a signal, and an
+adaptive lock's waiter blocks when the holder is off its CPU, which
+is what the interrupt thread's own preemption of a reader on the boot
+CPU causes. A second byte's interrupt then wakes the thread out of
+turnstile_block while it is still on the lock's FIFO
+(concurrency/turnstile.c enrols and blocks; only turnstile_wakeone
+takes a thread off). The thread loops in adaptive_acquire: it enrols
+a second time (its tsnext cleared, the count one too many), or takes
+the lock while enrolled, and a later turnstile_wakeone hands
+sched_wake a thread that is not BLOCKED, which panics. The lock's
+proofs do not see it because they assume it away, rightly for every
+other thread: turnstile_wakers.lean's `queued_in_block`, and
+thread_wakers.lean's discipline, which lets the stub's wake name a
+thread "doing anything" for the lifetime's purposes only.
+time/handoff.lean's theorem is of a handler that does not block. Not
+reproduced on a boot: it needs a byte to arrive while the interrupt
+thread sleeps on the lock. Options: (a) the stub wakes only a thread
+that is in handoff_loop's wait: a word the loop sets under its mask
+before schedule(SCHED_BLOCK) and clears after, tested by the stub,
+which shares the CPU and so the mask (time/handoff.lean, re-proved;
+a post that finds the thread elsewhere leaves the flag for the
+loop's next exchange, which is the protocol already); (b) interrupt
+threads take no adaptive lock: the terminal's input by a core lock
+or a queue the stub-side fills and a worker drains, which moves the
+echo and the signal off the interrupt thread too; (c) the turnstile
+tolerates a foreign wake (un-enrol on return). Recommended: (a),
+smallest, and it restores what the lock's proofs assume for every
+client at once; it is the session's that has time/.
 Owed, in order: (4) the interrupt
 side, the serial and keyboard threads as the lock's other takers;
 (5) VTIME's timer as an assumption on the callout stated by name,

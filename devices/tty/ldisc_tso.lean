@@ -43,10 +43,18 @@ what happens between two states, is stated of SC runs: each view is
 SC-reachable, and that the view of a later TSO state is SC-reachable
 from the view of an earlier one is model/DRF.lean's induction but not
 its statement. The section bound is a count of SC steps; a TSO run's
-flushes are not counted. One thread per CPU, no interrupt or
-preemption inside a section, and the C compiler, which may reorder
-the plain assignments within a section: no other CPU sees that, by
-data-race freedom, but it is a C argument. Only x86-TSO.
+flushes are not counted. A CPU of the model is a thread with a store
+buffer of its own, and the terminal's lock is adaptive: its holder
+can be interrupted and preempted inside the section. Argued, not
+proved: a stub reads and writes no word of the terminal's, and before
+another CPU can resume a thread taken off its CPU the switch has made
+a locked instruction there (the run queue's lock), which drains that
+CPU's buffer, the thread's stores with it; both are flushes this
+machine already makes at any time (model/TSOIrq.lean and
+model/Switch.lean are the proved forms, for the modules whose loads
+need them). And the C compiler, which may reorder the plain
+assignments within a section: no other CPU sees that, by data-race
+freedom, but it is a C argument. Only x86-TSO.
 -/
 
 set_option warningAsError true
