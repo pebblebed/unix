@@ -4233,8 +4233,9 @@ straight-line bodies by `rfl`), each shown to sit in the table's
 program (`Emb`, by `decide`). The tree's bodies follow
 (proc/proc_tree_run.lean, begun: `unlink_ev`, one unlink for any head
 word, link word and locals, of which the table's removal, a child's
-unlinking and a thread's leaving are instances; join and the counts.
-Owed there: enter, the scan, the reap and the exit's loop). The terminal's row
+unlinking and a thread's leaving are instances; join and the counts;
+`enter_ev`, `scan_ev` and `reap_ev`, 2026-11-12. Owed there: the
+exit's loop). The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module.
 Side by side for now (the coordinating session, 2026-11-12): neither
