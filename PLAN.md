@@ -4235,7 +4235,21 @@ program (`Emb`, by `decide`). The tree's bodies follow
 word, link word and locals, of which the table's removal, a child's
 unlinking and a thread's leaving are instances; join and the counts;
 `enter_ev`, `scan_ev` and `reap_ev`, 2026-11-12. Owed there: the
-exit's loop). The terminal's row
+exit's loop, which is stated against the invariant and so comes with
+it). The invariant's shape, settled before it is written: `Stable`
+reads the words under the lock and three of the test's own, and of a
+CPU only a view that its steps outside a section change in two
+places. A group's list is exactly the threads `m` with `tgrp[m]` the
+group and `trun[m]` not 0 that no CPU has taken off (the view's
+`left`), so the list clause says nothing of which CPU a thread is on;
+`trun` is written outside the lock by the take-up (1 to 2, which the
+clause cannot see) and by the leaver after its release (to 0, of the
+thread its own view already exempts), and inside it by the creator
+(the blind write). So a section's `Post` must survive, besides
+another CPU's writes to words it does not read, those two changes of
+another CPU's view and word: the frame is `Post g V c -> Post g' V' c`
+for `(g', V')` reached by such steps, proved once, where the table's
+frame had `V` fixed). The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module.
 Side by side for now (the coordinating session, 2026-11-12): neither
