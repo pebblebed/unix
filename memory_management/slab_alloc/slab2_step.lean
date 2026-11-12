@@ -994,5 +994,38 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hd : Allowed s k
           · exact step_w4 s k v h hd (by omega) h4
           · exact step_w5 s k v h (by omega)
 
+theorem inv_init (n : Nat) : Inv (init n) where
+  ids := fun _ => rfl
+  lock := fun c => by simp [init, LockCpu, holdsL]
+  cpus := fun c => by simp [init, CpuOK]
+  run := fun k hb => by simp [init, critBody] at hb
+  quiet := fun _ => by
+    refine ⟨fun _ => [], fun _ => [], ?_⟩
+    exact
+      { fr := fun f hf => absurd hf.2.1 (by simp [init])
+        held := fun k hk => by simp [views, view, hv, init] at hk
+        cover := fun f hf => absurd hf.2.1 (by simp [init])
+        apart := fun i j _ hi => by simp [views, view, hv, init] at hi
+        dl := fun c _ => ⟨by simp [DLs, init], List.nodup_nil⟩
+        mem := fun c f _ => ⟨fun hx => by simp at hx, fun hx => absurd hx.1.2.1 (by simp [init])⟩
+        grow := fun k hk => by simp [views, view, init] at hk
+        top := fun k c f hk => by simp [views, view, init] at hk
+        own := fun k hk => by simp [views, view, init] at hk
+        all := fun f hf => by simp [init] at hf }
+
+/-- Reachable by allowed steps. -/
+inductive DReach : Sys n → Prop
+  | refl : DReach (init n)
+  | next {s : Sys n} (k : Fin n) (v : Nat) : DReach s → Allowed s k → DReach (step progA s k v)
+
+theorem DReach.reach {s : Sys n} (h : DReach s) : Reach progA (init n) s := by
+  induction h with
+  | refl => exact .refl
+  | next k v _ _ ih => exact .next k v ih
+
+theorem inv_reach {s : Sys n} (h : DReach s) : Inv s := by
+  induction h with
+  | refl => exact inv_init n
+  | next k v _ ha ih => exact inv_step _ k v ih ha
 
 end MemoryManagement.Slab2

@@ -5190,7 +5190,12 @@ sections' bodies as runs (slab2_inv.lean: the pop in its three
 endings, the carve and the grow, slab_free's scan with the walk,
 its bad paths for any number at all that is in no other hand, and
 the caller's own object pushed in seven endings, the frame's return
-among them; a body is at most BODY_MAX = 23 + 7 * 256 steps). Next: the step theorem under the
+among them; a body is at most BODY_MAX = 23 + 7 * 256 steps), and
+the step theorem (slab2_step.lean, `inv_step`, `inv_reach`): the
+invariant holds at every state reached by allowed steps, for any
+number of CPUs, a step being allowed unless it enters slab_free's
+body with a pointer that is not the caller's own and is in another
+CPU's hand (`Allowed`, `DReach`). Next: the step theorem under the
 discipline (a `DReach`, as threads/thread_life_step.lean's), the
 theorems (the old names that survive, and `bad_free_stops`,
 `frame_returned_empty`), then the emission switched, the side
