@@ -37,9 +37,7 @@ a write the invariant does not read (`Inv.other`), a ticket drawn
 and a chain served (`Inv.draw`, `Inv.serve`). The steps that write
 an owner word, a `below` word or an `on` word are done by hand.
 
-Owed, and not here: what a walk leaves true of the holder's
-counters at each hop (the cover lend_walk_sim.py checks at
-quiescence), which needs lend.lean's counts beside this invariant.
+What a hop leaves lent is lend_walk_cover.lean's.
 The test's woken thread clears its own `on` word; in the kernel
 that is turnstile2's wake, and composition discharges it by
 turnstile2_inv.lean's WakeCleared and AwakeOff.

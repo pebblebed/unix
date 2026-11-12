@@ -138,6 +138,7 @@ roots = [
   "concurrency.lend_walk",
   "concurrency.lend_walk_inv",
   "concurrency.lend_walk_step",
+  "concurrency.lend_walk_cover",
   "concurrency.turnstile",
   "concurrency.turnstile2",
   "concurrency.turnstile2_inv",

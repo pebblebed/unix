@@ -764,10 +764,23 @@ facts; the pinned owner) is proved of every reachable state
 and from it, under SC and under x86-TSO: `lock_order` (a chain lock
 is waited for only above every chain lock held: no deadlock by the
 ranks), `two_chains`, `hop_bound` with `hop_up` (fewer than NLOCKS
-hops), `chain_exclusive`. Owed of the walk: the cover, what a walk
-leaves true of the holder's counters at each hop, as a theorem (the
-simulator checks it at quiescence); it needs lend.lean's counts
-beside this invariant. The proof assumes of the world around the
+hops), `chain_exclusive`. What a hop leaves is proved too
+(lend_walk_cover.lean, a second invariant beside the first):
+`hop_lends` (done with lend_inherit at a lock, and while it holds
+that lock's chain, the turnstile lends to the owner the walk read,
+at a level at least as good as the walker's), `hop_owner`,
+`second_inherit_accepts` (at most one refusal to a hop),
+`own_lent` (the caller's own lock stays lent to its sleep) and
+`lends_to_owner` (at every instant a turnstile lends to its lock's
+owner or to a releaser on its way to stop the lending). Owed of the
+walk: that the lending is counted in this program (lend.lean's
+equation), so that the effective priority read from the counts
+covers the sleeper's; and the cover with no chain lock held, which
+waits on the release: the test's is lend_waive and wake all, and
+the release provisionally chosen by the coordinating session
+(2026-11-12, for the owner to confirm: lend_return, wake one, the
+releaser lending the best level left) changes `lends_to_owner` by a
+third case, a thread popped and not yet owner. The proof assumes of the world around the
 walk what its test does: the woken thread's `on` word is cleared
 before it runs on (turnstile2_inv.lean's WakeCleared and AwakeOff
 discharge that at composition), and a thread is enrolled only under

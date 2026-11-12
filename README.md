@@ -290,7 +290,13 @@ Map of the source tree:
       lend_walk_step.lean the invariant of every reachable state;
                          no deadlock by the ranks, at most two chain
                          locks, fewer than NLOCKS hops, under SC and
-                         x86-TSO. What a walk leaves lent is owed
+                         x86-TSO
+      lend_walk_cover.lean what a hop leaves lent: the turnstile
+                         lends to the owner read, at the walker's
+                         level or better; one refusal to a hop; a
+                         turnstile lends to its lock's owner or to
+                         a releaser not yet done. The counts are
+                         owed
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet
