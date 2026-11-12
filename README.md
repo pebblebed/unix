@@ -1171,9 +1171,14 @@ Map of the source tree:
                          no word of a pipe is touched after its free,
                          the counts are the ends, the one who frees
                          is alone
-      pipe_ring.lean     the third layer, a checkpoint: the ring and
-                         the history of its bytes, stated, with 302
-                         of the 366 instructions by a table
+      pipe_ring.lean     the third layer, stated: the ring and the
+                         history of its bytes (301 of the 366
+                         instructions by a table)
+      pipe_ring_step.lean  its 65 instructions that need a lemma each
+      pipe_bytes.lean    the third layer of every reachable state:
+                         the bytes read are the bytes written, in
+                         order, each once; a write of at most
+                         PIPE_BUF goes in whole
    network/
    devices/              INVARIANTS.md: the console and the terminal
       console/           printk and the console multiplexer

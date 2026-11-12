@@ -643,9 +643,11 @@ Implementations:
     the program, and of it, over the lock's specification, are
     proved the lock's mutual exclusion (pipe_lock.lean) and that no
     word of a pipe is touched after its free, with the counts exact
-    (pipe_safe.lean). The bytes, the wakeup, end of file and EPIPE
-    are checked on executions only (pipe_sim.py), and the C is
-    trusted until it is emitted from there.
+    (pipe_safe.lean), and that the bytes read are the bytes written,
+    in order, each once, a write of at most PIPE_BUF going in whole
+    (pipe_bytes.lean). The wakeup, end of file and EPIPE are checked
+    on executions only (pipe_sim.py), and the C is trusted until it
+    is emitted from there.
 
 
 Devices

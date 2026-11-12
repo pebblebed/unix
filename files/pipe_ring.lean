@@ -6,8 +6,9 @@ import files.pipe_safe
 
 The pipe's program (files/pipe.lean): its ring and the history of its
 bytes. The third layer of the invariant, over files/pipe_lock.lean's
-and files/pipe_safe.lean's; a CHECKPOINT, not yet a theorem of the
-reachable states (PLAN.md says what is owed).
+and files/pipe_safe.lean's: its statement and the instructions a
+table covers. files/pipe_ring_step.lean has the others and
+files/pipe_bytes.lean the theorems of the reachable states.
 
 `hist[k * 3 + p]` is a ghost: the `k`th byte ever written to pipe `p`;
 `wtot` and `rtot` count the bytes written and read. `RingOK`: head and
@@ -26,14 +27,13 @@ the history's from `rtot`. The invariant `RI`:
   will leave; a write of at most PIPE_BUF bytes is the whole of its
   call (`w2`, `w8`, `w13`).
 
-What is here: `RI_init`; `RI.quiet`, 302 of the 366 instructions by
+What is here: `RI_init`; `RI.quiet`, 301 of the 366 instructions by
 `quiet3_table` (an instruction that writes none of the words, assigns
 no name of a pipe, and keeps every fact's locals); `act_excl`, two
 CPUs are not both at one pipe's cells (a maker is alone, two sections
 are one CPU's), whence another CPU's facts survive a step
 (`SecOK.frame`, `foot_excl`); `RI.pure` and `RI.write`, the lemmas the
-other 64 instructions (`special3`) are to go through. Owed: those 64,
-and with them `RI` of every reachable state and what it says of a run.
+other 65 instructions (`special3`) go through.
 files/pipe_sim.py's `check_ring_pc` checks the same clauses on
 executions.
 -/
@@ -64,7 +64,7 @@ def dirtyOn (c : Cpu) (p : Nat) : Prop :=
   (c.l "np" = p ∧ inR [(11, 13)] c.pc = true) ∨ (c.l "p" = p ∧ inR [(80, 81), (197, 197)] c.pc = true)
 
 /-- Where a CPU's facts read its pipe's words: inside a section. -/
-def secPc (pc : Nat) : Bool := inR [(66, 82), (150, 155), (183, 199)] pc
+def secPc (pc : Nat) : Bool := inR [(65, 82), (149, 155), (183, 199)] pc
 
 /-- What a CPU knows at its pc: the bound of a pipe's name; the
 maker's stores; a reader's and a writer's loads, counts and copies. -/
@@ -131,6 +131,8 @@ structure SecOK (g : Store) (c : Cpu) : Prop where
     RingOK g (c.l "p") (g "head" (c.l "p")) (c.l "ln" + c.l "k") (g "rtot" (c.l "p"))
       (c.l "gt" + c.l "k")
   w24 : inR [(198, 198)] c.pc = true → g "wtot" (c.l "p") = c.l "gt" + c.l "k"
+  r16 : inR [(69, 70)] c.pc = true → c.l "ln" < c.l "n"
+  w25 : inR [(154, 154)] c.pc = true → c.l "need" = c.l "n"
 
 /-- The ring's invariant: every CPU's facts, the boxes' bound, and
 every pipe outside the three windows clean. -/
@@ -200,7 +202,7 @@ theorem SecOK.frame {g g' : Store} {c : Cpu} (h : SecOK g c)
     ⟨hg _ _ (Or.inr ⟨Or.inl rfl, by omega⟩), hg _ _ (Or.inr ⟨Or.inr rfl, by omega⟩)⟩
   refine ⟨h.b_re, h.b_we, h.b_np, h.b_p, ?_, ?_, ?_, h.r0, ?_, h.r2, h.r3, h.r4, ?_, ?_, h.r7,
     h.r8, h.r9, ?_, ?_, ?_, ?_, ?_, ?_, h.w0, h.w1, h.w2, h.w3, ?_, h.w5, h.w6, h.w7, h.w8, h.w9,
-    h.w10, h.w11, h.w12, h.w13, ?_, ?_, h.w16, h.w17, h.w18, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    h.w10, h.w11, h.w12, h.w13, ?_, ?_, h.w16, h.w17, h.w18, ?_, ?_, ?_, ?_, ?_, ?_, h.r16, h.w25⟩
   · intro hr; rw [(hM hr).1]; exact h.m1 hr
   · intro hr; rw [(hM (by sub_sec)).2.1]; exact h.m2 hr
   · intro hr; rw [(hM (by sub_sec)).2.2]; exact h.m3 hr
@@ -342,7 +344,7 @@ def checks3 : List (List (Nat × Nat) × List String) :=
    ([(194, 194)], ["gt", "i", "p", "c"]),
    ([(197, 197)], ["p", "ln", "k", "gt"]),
    ([(198, 198)], ["p", "gt", "k"]),
-   ]
+   ([(69, 70)], ["ln", "n"]), ([(154, 154)], ["need", "n"])]
 
 /-- An instruction does not leave the range `R` and keeps `xs`. -/
 def stayL (ins : Instr) (R : Nat → Bool) (xs : List String) (pc q : Nat) : Bool :=
@@ -376,7 +378,7 @@ def edge3 (pc : Nat) (ins : Instr) : Bool :=
 /-- The instructions with a case of their own. -/
 def special3 (pc : Nat) : Bool :=
   [6, 10, 11, 12, 13, 18, 20, 21, 26, 28, 34, 39, 41, 47, 52, 53, 65, 67, 68, 69, 70, 71, 72, 73,
-   74, 75, 76, 77, 79, 80, 81, 118, 119, 122, 124, 127, 128, 149, 150, 151, 152, 154, 155, 183,
+   74, 75, 76, 77, 79, 80, 81, 118, 119, 122, 124, 127, 128, 149, 150, 151, 152, 153, 154, 155, 183,
    184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 207, 208, 264, 265, 321,
    344].contains pc
 
@@ -436,7 +438,7 @@ theorem RI.quiet (h : RI s) (k : Fin n) (v : Nat) {ins : Instr}
       exact Or.inr ⟨by rw [hx "p" (by simp)]; exact e, hp⟩
   refine ⟨by rw [hb' "re" (by simp)]; exact hk.b_re, by rw [hb' "we" (by simp)]; exact hk.b_we,
     by rw [hb' "np" (by simp)]; exact hk.b_np, by rw [hb' "p" (by simp)]; exact hk.b_p,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hr
     obtain ⟨hp, hx⟩ := keepL_use (hch ([(11, 13)], ["np"]) (by decide)) hr s.g (s.cpu k) v
     have := hk.m1 hp
@@ -659,6 +661,14 @@ theorem RI.quiet (h : RI s) (k : Fin n) (v : Nat) {ins : Instr}
     have := hk.w24 hp
     simpa only [hx "p" (by simp), hx "gt" (by simp), hx "k" (by simp), eid, hhead, hlen, hrtot, hwtot, hring, hhist,
       hrbuf, hwbuf] using this
+  · intro hr
+    obtain ⟨hp, hx⟩ := keepL_use (hch ([(69, 70)], ["ln", "n"]) (by decide)) hr s.g (s.cpu k) v
+    have := hk.r16 hp
+    simpa only [hx "ln" (by simp), hx "n" (by simp)] using this
+  · intro hr
+    obtain ⟨hp, hx⟩ := keepL_use (hch ([(154, 154)], ["need", "n"]) (by decide)) hr s.g (s.cpu k) v
+    have := hk.w25 hp
+    simpa only [hx "need" (by simp), hx "n" (by simp)] using this
 
 /-! ## Two CPUs on one pipe's cells -/
 

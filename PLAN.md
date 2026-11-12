@@ -839,18 +839,21 @@ writes a word of a pipe names one that is allocated and not freed;
 `counts_exact`, the counts are the ends in hand and in the box and
 the closers pinned; `free_alone`, the one who frees has found them
 zero and nobody else has anything of the pipe; over the lock's
-specification, sequentially consistent). The third is stated and
-checked on executions by pc (files/pipe_ring.lean, pipe_sim.py's
-`check_ring_pc`: a pipe's ring is its history from rtot outside three
-windows, and what each reader, writer and maker knows at its pc),
-with 302 of the 366 instructions proved to keep it by a table and the
-lemma that two CPUs are not at one pipe's cells; its other 64
-instructions are owed. Owed: the rest of the
-invariant and its step theorem (the ring's 64; the wake owed to a
-sleeper), the theorems of the bytes, of the wakeup and
-of end of file and EPIPE, the refinement to the lock's code, the
-emission with pipe_alloc.c and pipe_prims.h trusted,
-the x86-TSO form, a bound on the section, cases for the reference
+specification, sequentially consistent). The third is in
+(2026-11-12, files/pipe_ring.lean, pipe_ring_step.lean,
+pipe_bytes.lean, with `hist` the proof's record of every byte written
+to a pipe and `wtot`, `rtot` its counts: `ring_clean`, outside three
+windows a pipe's head and len are in range, `wtot = rtot + len` and
+the ring holds in order the history's bytes from `rtot`;
+`write_bytes` and `read_bytes`, a writer leaves its section having
+put its `k` bytes into the history at `wtot` and a reader having
+taken its `got` bytes from the history at `rtot`; `hist_stable`, no
+step changes the history below `wtot`; `write_atomic`, a write of at
+most PIPE_BUF bytes is one section's, whole). Owed: the rest of the
+invariant and its step theorem (the wake owed to a
+sleeper), the theorems of the wakeup and of end of file and EPIPE,
+the refinement to the lock's code, the emission with pipe_alloc.c
+and pipe_prims.h trusted, the x86-TSO form, a bound on the section, cases for the reference
 kernel. The program waits for room for a whole write of at most
 PIPE_BUF where the C puts in what fits; but the file layer hands a
 pipe chunks of at most SYS_WRITE_MAX, 256, so a longer write is

@@ -367,6 +367,7 @@ def check_ring_pc(m):
         if 66 <= pc <= 80: assert l('ln') == m.gw('len', p), ('r ln', pc)
         if pc == 68: assert l('got') == l('n')
         if pc == 70: assert l('got') == l('ln')
+        if pc in (69, 70): assert l('ln') < l('n')
         if 71 <= pc <= 82: assert l('got') <= l('ln') and l('got') <= l('n'), ('r got', pc)
         if 72 <= pc <= 79: assert l('hd') == m.gw('head', p), ('r hd', pc)
         if 73 <= pc <= 81: assert l('gt') == m.gw('rtot', p), ('r gt', pc)
@@ -392,6 +393,7 @@ def check_ring_pc(m):
         if 151 <= pc <= 199: assert l('room') == S - l('ln'), ('w room', pc)
         if pc == 152: assert l('need') == 1
         if pc == 153: assert l('n') <= S
+        if pc == 154: assert l('need') == l('n')
         if 155 <= pc <= 199 and l('n') <= S: assert l('need') == l('n'), ('w need', pc)
         if 183 <= pc <= 199: assert l('need') <= l('room'), ('w fits', pc)
         if pc == 184: assert l('k') == l('n') - l('done')
