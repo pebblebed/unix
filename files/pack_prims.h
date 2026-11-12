@@ -40,4 +40,9 @@ uint64_t path_prepend(char *tmp, uint64_t end, const char *name, uint64_t namele
 uint64_t path_root(char *tmp, uint64_t end);
 uint64_t path_out(void *buf, uint64_t n, char *tmp, uint64_t end);
 
+/* The file position base moved by off, a signed 64-bit offset in an
+ * unsigned word: the new position, or UINT64_MAX when it would be
+ * negative or past INT64_MAX (a position is never UINT64_MAX). */
+uint64_t seek_pos(uint64_t base, uint64_t off);
+
 #endif

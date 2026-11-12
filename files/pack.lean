@@ -20,6 +20,11 @@ files/pack.c:
   is too few.
   `vfs_path_of` calls these three.
 
+And one piece of arithmetic that is not a write: `seek_pos`, a file
+position moved by a signed offset, or UINT64_MAX when the result is
+negative or past INT64_MAX. It is written without a sum or a
+difference that can wrap, so the model's numbers are the C's.
+
 Each is sequential and is proved as its statement (model/Seq.lean): a
 run exists from every state of the precondition, and a run that
 exists is one in which no index left its array (`B`), so "the record
@@ -429,6 +434,63 @@ theorem pathOut_tr (g0 : Store) (l0 : Loc) (he : l0 "end" ≤ 256) :
     obtain ⟨⟨_, _, h3, _, h5, h6⟩, hc2⟩ := q2
     simp only [Cond.eval, v, Expr.eval, decide_eq_false_iff_not, h3] at hc2
     exact ⟨h3, fun j hj => h6 j (by omega)⟩
+
+/-! ## seek_pos -/
+
+def IMAX : Expr := .sym "(uint64_t)INT64_MAX" 9223372036854775807
+def HALF : Expr := .sym "((uint64_t)1 << 63)" 9223372036854775808
+def UMAX : Expr := .sym "UINT64_MAX" 18446744073709551615
+
+/-- `np = seek_pos(base, off)`: `off` is a signed 64-bit offset in an
+unsigned word. -/
+def seekPosS : Stmt :=
+  .ite (.lt IMAX (v "base")) (.assign "np" NOFIT)
+    (.ite (.lt (v "off") HALF)
+      (.ite (.lt (.sub IMAX (v "base")) (v "off")) (.assign "np" NOFIT)
+        (.assign "np" (.add (v "base") (v "off"))))
+      (.seq (.assign "mag" (.add (.sub UMAX (v "off")) (.lit 1)))
+        (.ite (.lt (v "base") (v "mag")) (.assign "np" NOFIT) (.assign "np" (.sub (v "base") (v "mag"))))))
+
+/-- The position `base` moved by the signed offset whose 64-bit word is
+`off`, when it is a position (not negative, at most INT64_MAX). -/
+def seekSpec (base off : Nat) : Nat :=
+  if 9223372036854775808 ≤ base then 18446744073709551615
+  else if off < 9223372036854775808 then (if base + off < 9223372036854775808 then base + off else 18446744073709551615)
+  else (if 18446744073709551616 - off ≤ base then base - (18446744073709551616 - off) else 18446744073709551615)
+
+theorem seek_cases (base off : Nat) (ho : off < 18446744073709551616) :
+    (9223372036854775807 < base → seekSpec base off = 18446744073709551615) ∧
+    (¬ 9223372036854775807 < base → off < 9223372036854775808 → 9223372036854775807 - base < off →
+      seekSpec base off = 18446744073709551615) ∧
+    (¬ 9223372036854775807 < base → off < 9223372036854775808 → ¬ 9223372036854775807 - base < off →
+      seekSpec base off = base + off) ∧
+    (¬ 9223372036854775807 < base → ¬ off < 9223372036854775808 → base < 18446744073709551615 - off + 1 →
+      seekSpec base off = 18446744073709551615) ∧
+    (¬ 9223372036854775807 < base → ¬ off < 9223372036854775808 → ¬ base < 18446744073709551615 - off + 1 →
+      seekSpec base off = base - (18446744073709551615 - off + 1)) := by
+  unfold seekSpec
+  refine ⟨fun _ => ?_, fun _ _ _ => ?_, fun _ _ _ => ?_, fun _ _ _ => ?_, fun _ _ _ => ?_⟩ <;>
+    (repeat' split) <;> omega
+
+/-- `seek_pos`: it ends with `seekSpec`; no sum it forms reaches 2^64
+and no difference goes below zero, for any 64-bit `base` and `off`
+(2^63 and 2^64 are written out: the arithmetic's decision procedure
+reads numerals). -/
+theorem seekPos_tr (l0 : Loc) (ho : l0 "off" < 18446744073709551616) :
+    Tr B id seekPosS.size (fun _ l => l = l0) seekPosS
+      (fun _ l => l "np" = seekSpec (l0 "base") (l0 "off")) :=
+  Tr.wp (fun g l hl => by
+    subst hl
+    obtain ⟨c1, c2, c3, c4, c5⟩ := seek_cases (l "base") (l "off") ho
+    by_cases h1 : 9223372036854775807 < l "base"
+    · simp [seekPosS, wp, v, IMAX, HALF, UMAX, NOFIT, Expr.eval, Cond.eval, upd_apply, h1, c1 h1]
+    by_cases h2 : l "off" < 9223372036854775808
+    · by_cases h3 : 9223372036854775807 - l "base" < l "off"
+      · simp [seekPosS, wp, v, IMAX, HALF, UMAX, NOFIT, Expr.eval, Cond.eval, upd_apply, h1, h2, h3, c2 h1 h2 h3]
+      · simp [seekPosS, wp, v, IMAX, HALF, UMAX, NOFIT, Expr.eval, Cond.eval, upd_apply, h1, h2, h3, c3 h1 h2 h3]
+    · by_cases h3 : l "base" < 18446744073709551615 - l "off" + 1
+      · simp [seekPosS, wp, v, IMAX, HALF, UMAX, NOFIT, Expr.eval, Cond.eval, upd_apply, h1, h2, h3, c4 h1 h2 h3]
+      · simp [seekPosS, wp, v, IMAX, HALF, UMAX, NOFIT, Expr.eval, Cond.eval, upd_apply, h1, h2, h3, c5 h1 h2 h3])
 
 /-- info: 'Files.Pack.direntPack_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

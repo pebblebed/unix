@@ -116,9 +116,9 @@ static uint64_t regfile_lseek(struct file *f, uint64_t off, uint64_t whence)
     case 2: base = f->v->size; break;                /* SEEK_END */
     default: return ERR(EINVAL);
     }
-    uint64_t np = base + off;
-    if ((int64_t)np < 0 || ((int64_t)off < 0 && np > base) || ((int64_t)off >= 0 && np < base))
-        return ERR(EINVAL);                          /* a negative result, or a wrap */
+    uint64_t np = seek_pos(base, off);               /* files/pack.c: base moved by the signed off */
+    if (np == UINT64_MAX)
+        return ERR(EINVAL);                          /* a negative result, or one past INT64_MAX */
     f->pos = np;
     return np;
 }

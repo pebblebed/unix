@@ -4,8 +4,9 @@
  * core writes kernel memory at an offset it computes: a directory
  * record into a caller's chunk, and a path built from the end of a
  * buffer and handed out; the proofs that every index is inside its
- * array; and the printer that produced this text. Their callers are
- * files/vfs.c's dir_readdir and vfs_path_of.
+ * array; a file position moved by a signed offset; and the printer
+ * that produced this text. Their callers are files/vfs.c's
+ * dir_readdir, vfs_path_of and regfile_lseek.
  */
 #include <stdint.h>
 #include "files/vfs.h"
@@ -15,6 +16,7 @@ uint64_t dirent_pack(void *buf, uint64_t done, uint64_t n, uint64_t ino, uint64_
 uint64_t path_prepend(char *tmp, uint64_t end, const char *name, uint64_t namelen);
 uint64_t path_root(char *tmp, uint64_t end);
 uint64_t path_out(void *buf, uint64_t n, char *tmp, uint64_t end);
+uint64_t seek_pos(uint64_t base, uint64_t off);
 
 uint64_t dirent_pack(void *buf, uint64_t done, uint64_t n, uint64_t ino, uint64_t off, uint64_t type, const char *name, uint64_t namelen)
 {
@@ -97,4 +99,29 @@ uint64_t path_out(void *buf, uint64_t n, char *tmp, uint64_t end)
         }
     }
     return len;
+}
+
+uint64_t seek_pos(uint64_t base, uint64_t off)
+{
+    uint64_t np;
+    uint64_t mag;
+    if ((uint64_t)INT64_MAX < base) {
+        np = UINT64_MAX;
+    } else {
+        if (off < ((uint64_t)1 << 63)) {
+            if ((uint64_t)INT64_MAX - base < off) {
+                np = UINT64_MAX;
+            } else {
+                np = base + off;
+            }
+        } else {
+            mag = UINT64_MAX - off + 1;
+            if (base < mag) {
+                np = UINT64_MAX;
+            } else {
+                np = base - mag;
+            }
+        }
+    }
+    return np;
 }

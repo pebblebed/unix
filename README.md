@@ -944,7 +944,8 @@ Map of the source tree:
                          record into a caller's chunk), path_prepend,
                          path_root, path_out (a path built from the
                          end of a buffer); each proved to end with
-                         every index inside its array;
+                         every index inside its array; and seek_pos,
+                         a position moved by a signed offset;
                          pack_gen.lean prints pack.c; pack_prims.h
                          the record's layout and what vfs.c calls
       pack.c             generated

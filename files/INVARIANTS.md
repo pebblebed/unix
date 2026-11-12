@@ -328,7 +328,14 @@ one that fits is before the old end after its slash, and nothing at
 or after the old end is written; pathRoot_tr, from end below
 PATH_MAX_KERNEL it reads and writes inside the buffer; pathOut_tr, it
 reads from end to the buffer's end and writes that many of the
-caller's n bytes, or none when n is fewer. Relies on: the caller's
+caller's n bytes, or none when n is fewer. And one piece of
+arithmetic, seek_pos, regfile_lseek's new position: seekPos_tr, for
+any 64-bit base and off it answers seekSpec, base moved by off read
+as a signed offset when the result is a position (not negative, at
+most INT64_MAX) and UINT64_MAX otherwise, and forms no sum that
+reaches 2^64 and no difference below zero, so the model's numbers
+are the C's (dir_lseek's SEEK_CUR is an unchecked sum still, vfs.c:
+its position is an index a filesystem bounds). Relies on: the caller's
 done at most n and end below PATH_MAX_KERNEL (dir_readdir adds what
 dirent_pack answers to a done that began at 0; vfs_path_of begins at
 PATH_MAX_KERNEL - 1 and takes only what the three answer: read there,

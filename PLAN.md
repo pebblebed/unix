@@ -4287,7 +4287,10 @@ of Boot; their bodies are in the walk's program in place of its two
 choices, so the walk's theorem assumes nothing of what they answer,
 and walk_arrives_boot is that theorem for this kernel's table; owed:
 the table as vfs_mount builds it); then vfs_lookup and vfs_lookup_root, the references
-around the walk and its hypotheses; then the two lseeks' arithmetic;
+around the walk and its hypotheses; then the two lseeks' arithmetic
+(in, 2026-11-12, for a regular file: files/pack.lean's seek_pos,
+written without a wrapping sum; a directory's SEEK_CUR is unchecked
+still);
 then calls.c, the calls that hand a kernel buffer's length to a copy
 first (getcwd, getdents64, readlink), the descriptor calls after.
 files/pipe.c is M2b's; the sleep queues'
