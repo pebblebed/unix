@@ -799,15 +799,20 @@ establishes is taken as an axiom by everything that runs after it.
   proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
     Trusted, of what the emitted exec_load.c calls: exec_image_size
     is the file's length; exec_read_ehdr, exec_read_phdrs and
-    exec_image_read read exactly the bytes they are asked for, at the
-    offset given, into the buffer or the frame given, or report
-    failure, and touch nothing else (the file's `read`, files/
-    INVARIANTS.md); the elf_eh_ and elf_ph_ getters return the fields
-    as read, _w and _x a flag bit as 0 or 1; elf_ehdr_static compares
-    the header with constants; exec_page_frame returns the frame
-    mapped at the page with the permission, making and mapping a
-    zeroed one if none is and the image has fewer than
-    EXEC_MAX_PAGES, or NULL; exec_load_set stores its arguments. The
+    exec_page_fill read exactly the bytes they are asked for, at the
+    offset given, into the buffer or the frame given (the frame's
+    other bytes zeroed), or report failure, and touch nothing else
+    (the file's `read`, files/INVARIANTS.md); the elf_eh_ and elf_ph_
+    getters return the fields as read, _w and _x a flag bit as 0 or
+    1; elf_ehdr_static compares the header with constants;
+    exec_page_frame returns the frame mapped at the page, with the
+    permission, making and mapping a zeroed one if none is and the
+    image has fewer than EXEC_MAX_PAGES, or NULL, and changes the
+    permission of one already there with space_protect, in a space no
+    CPU has loaded; exec_frame_zero zeroes the frame from the offset
+    to its end; exec_load_set stores its arguments. exec_into, on
+    ERR(EINVAL) from the loader, makes the caller its group's only
+    thread and ends it with SIGSEGV (proc_fault_exit). The
     header's static assertions are that the numbers exec_load.lean
     holds (the sizes, PAGE_SIZE, USER_TOP, the stack's base, the
     errors) are the C's.

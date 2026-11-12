@@ -36,9 +36,10 @@ def header : String :=
  * Do not edit. The Lean file holds the loader's walk of an image, the
  * proofs that for every image no arithmetic wraps (no_wrap), every
  * read is inside the file and its buffer or frame (ehdr_within,
- * phdrs_within, field_index, read_within) and every page asked for
- * is a page of its segment below the stack (frame_page), and the
- * printer that produced this text. The primitives are
+ * phdrs_within, field_index, fill_within) and every page asked for
+ * is a page of its segment between EXEC_MIN_ADDR and the stack
+ * (frame_page, tail_page), and the printer that produced this text.
+ * Segments are placed as Linux's mappings place them. The primitives are
  * proc/exec_load_prims.h (proc/exec.c).
  */
 #include <stdint.h>

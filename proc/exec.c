@@ -13,12 +13,13 @@
  * all the arithmetic on its fields are exec_elf_load (exec_load.c,
  * emitted from exec_load.lean, where they are proved for every
  * image); this file has its primitives, which read the image and
- * make the pages. ET_EXEC for x86-64 with PT_LOAD segments only; each
- * segment's pages get a frame apiece (zeroed, the file's bytes
- * copied), mapped with the segment's permission, readable always,
- * writable or executable but not both; two segments sharing a page
- * must agree on the permission (lld's default layout keeps them
- * apart). The stack is EXEC_STACK_PAGES pages below USER_STACK_TOP,
+ * make the pages. ET_EXEC for x86-64 with PT_LOAD segments only,
+ * placed as Linux's mappings place them: each segment's file pages
+ * are whole pages of the file (zero past its end), then zero pages
+ * to its memory size, with the segment's permission, readable
+ * always, writable or executable but not both; a later segment's
+ * pages replace an earlier one's. An image whose segments cannot be
+ * placed kills the caller with SIGSEGV, as there. The stack is EXEC_STACK_PAGES pages below USER_STACK_TOP,
  * with argc, argv, envp and the auxiliary vector laid out as the SysV
  * ABI has them and the strings above. Everything is built in a fresh
  * space; only when it is complete does the thread take it: the
@@ -141,14 +142,19 @@ uint64_t exec_read_phdrs(struct vnode *img, struct elf64_phdr *ph, uint64_t phof
     return image_read(img, phoff, ph, phnum * sizeof *ph);
 }
 
-/* The frame mapped at page va of L->S, made and mapped with prot if
- * absent; NULL if present with another permission or memory is short. */
+/* The frame mapped at page va of L->S with prot: made and mapped if
+ * absent, given prot if it had another; NULL if memory is short. The
+ * space is not yet any thread's, so the change of permission reaches
+ * no CPU. */
 struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
 {
     uint64_t have;
     struct frame *f = space_lookup(L->S, va, &have);
-    if (f != FRAME_NONE)
-        return have == prot ? f : NULL;
+    if (f != FRAME_NONE) {
+        if (have != prot)
+            space_protect(L->S, va, prot);
+        return f;
+    }
     if (L->pages >= EXEC_MAX_PAGES)
         return NULL;
     f = frame_alloc(FRAME_OWNER_USER);
@@ -160,9 +166,15 @@ struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
     return f;
 }
 
-uint64_t exec_image_read(struct vnode *img, uint64_t src, struct frame *fr, uint64_t po, uint64_t nb)
+uint64_t exec_page_fill(struct vnode *img, uint64_t fo, struct frame *fr, uint64_t nb)
 {
-    return image_read(img, src, (uint8_t *)frame_virt(fr) + po, nb);
+    memset(frame_virt(fr), 0, FRAME_SIZE);
+    return nb == 0 || image_read(img, fo, frame_virt(fr), nb);
+}
+
+void exec_frame_zero(struct frame *fr, uint64_t from)
+{
+    memset((uint8_t *)frame_virt(fr) + from, 0, FRAME_SIZE - from);
 }
 
 void exec_load_set(struct load *L, uint64_t entry, uint64_t phdr, uint64_t end, uint64_t phnum)
@@ -178,11 +190,11 @@ void exec_load_set(struct load *L, uint64_t entry, uint64_t phdr, uint64_t end, 
 static uint64_t elf_load(struct load *L, struct vnode *img)
 {
     struct elf64_ehdr eh;
-    struct elf64_phdr *ph = kmalloc(ELF_PHNUM_MAX * sizeof *ph);
-    if (ph == NULL)
+    struct frame *pf = frame_alloc(FRAME_OWNER_EXEC);   /* ELF_PHNUM_MAX program headers: a page holds them */
+    if (pf == FRAME_NONE)
         return ERR(ENOMEM);
-    uint64_t r = exec_elf_load(L, img, &eh, ph);
-    kfree(ph);
+    uint64_t r = exec_elf_load(L, img, &eh, frame_virt(pf));
+    frame_free(pf);
     return r;
 }
 
@@ -307,6 +319,16 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
     }
     r = elf_load(&L, img);
     vnode_put(img);
+    if (r == ERR(EINVAL)) {
+        /* An executable that cannot be placed. Linux finds this out
+         * past its point of no return and the caller dies of SIGSEGV;
+         * so here: the group's other threads leave, and this one
+         * takes the signal. Nothing of the old image is observed
+         * after. */
+        space_put(L.S);
+        proc_exec_sole_thread(p);
+        proc_fault_exit(SIGSEGV);
+    }
     uint64_t rsp = 0;
     if (r == 0)
         r = build_stack(&L, b, argc, envc, &rsp);

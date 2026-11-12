@@ -8,12 +8,18 @@ import model.Tactics
 # proc/exec_load.lean
 
 The ELF loader's walk of an image a user supplies (proc/INVARIANTS.md,
-"exec"): `exec_elf_load`, written in the shared language of
-model/Lang.lean, proved against model/Sem.lean, and printed to
-exec_load.c by exec_load_gen.lean. It reads the ELF header and the
-program headers, checks them, and for each PT_LOAD segment asks for
-the pages of the segment in the new space and reads the segment's
-file bytes into their frames, a page at a time.
+"An image is hostile"): `exec_elf_load`, written in the shared
+language of model/Lang.lean, proved against model/Sem.lean, and
+printed to exec_load.c by exec_load_gen.lean. It reads the ELF header
+and the program headers, checks them, and places each PT_LOAD segment
+in the new space as Linux's mappings place it: the segment's file
+pages are whole pages of the file, from the page of its address to
+the page of its last file byte, each the file's page at the congruent
+offset (zero past the file's end); the rest of the last file page is
+zeroed if the segment is writable; and zero pages follow to its
+memory size. A page takes the permission of the segment that placed
+it last, and a later segment's pages replace an earlier one's
+contents, as a later mapping does.
 
 Every value the image supplies is hostile: the model draws each
 header field and each program header's field as any number its C
@@ -26,45 +32,54 @@ state:
   and product in it is below 2^64 and every difference has its
   subtrahend at most its minuend, so the model's natural numbers and
   the C's uint64_t compute the same values.
-* `ehdr_within`, `phdrs_within`, `read_within`: every read of the
+* `ehdr_within`, `phdrs_within`, `fill_within`: every read of the
   image is inside the file: the header's 64 bytes, the program
-  headers' `phnum * 56` at `phoff`, and each chunk of a segment
-  `[src, src + nb)`, which is also inside the segment's file bytes,
-  lands at the address the segment gives it (`src - p_offset =
-  a - p_vaddr`) and fits the frame from its offset `po`
-  (`po + nb ≤ PAGE_SIZE`).
+  headers' `phnum * 56` at `phoff`, and each file page, at most a
+  page from a page boundary of the file `fo`, inside the file or
+  nothing at all, and the page of the file the segment puts at that
+  address (`fo + p_vaddr = page + p_offset`).
 * `field_index`: a program header's field is read at an index below
   the count read, at most ELF_PHNUM_MAX, the buffer's size.
-* `frame_page`: every page asked of the new space is a page (a
-  multiple of PAGE_SIZE), lies below the initial stack's base, hence
-  inside the user half, and inside the segment's page-rounded
-  extent, with the segment's permission, which is never writable and
-  executable both.
+* `frame_page`, `tail_page`: every page asked of the new space is a
+  page (a multiple of PAGE_SIZE), at or above EXEC_MIN_ADDR, below
+  the initial stack's base, hence inside the user half, and inside
+  the segment's page-rounded extent, with the segment's permission,
+  which is never writable and executable both.
+* `zero_tail`: the tail zeroed begins inside its page, where the
+  segment's file bytes end.
 * `set_result`: what a successful load reports: an entry in the user
-  half and not 0, the image's end at most the stack's base, the
-  program headers' address below it.
+  half, the image's end at most the stack's base, the program
+  headers' address below it.
 
-What the checks refuse, with ENOEXEC and nothing mapped beyond the
-segments before: a file shorter than a header; a header that is not
-an x86-64 ET_EXEC's (`elf_ehdr_static`); more than ELF_PHNUM_MAX
-program headers, or headers past the file's end; a segment writable
-and executable, with more file bytes than memory, with file bytes
-past the file's end, or reaching the stack's base. A page that cannot
-be had (memory, the image's page bound, or a page two segments share
-with different permissions) or a read that fails is ENOMEM. Segments
-may overlap and come in any order: a page two segments share with one
-permission is the same frame, the later segment's file bytes over the
-earlier's. What Linux does with each of these is the differential
-test's (PLAN.md, the proof backlog, has what is owed).
+The outcomes are Linux's, the reference kernel being the oracle
+(user/t_exec.c over tools/mkhostile.py's images, in the differential
+test). ERR(ENOEXEC), with nothing changed for the caller: a file
+shorter than a header; a header without the magic or not an x86-64
+ET_EXEC's (`elf_ehdr_static`); no program headers, more than a page
+of them, or headers past the file's end. ERR(EINVAL), which the
+caller turns into its death by SIGSEGV past the point of no return,
+as Linux does where it finds these: a segment with more file bytes
+than memory; reaching the stack's base or wrapping; below
+EXEC_MIN_ADDR; with a file offset at or past EXEC_OFF_MAX or not
+congruent to its address in the page; an entry outside the user
+half. ERR(ENOMEM): a page that cannot be had (memory, or the image's
+page bound), or a read that fails. Segments may overlap, share pages
+and come in any order. Three things differ from Linux, the first by
+choice: a segment writable and executable is ERR(ENOEXEC) where
+Linux runs it; the zero pages past a segment's file bytes take the
+segment's permission where Linux makes them writable; and a file
+page wholly past the file's end is a zero page where Linux's raises
+SIGBUS when touched (owed: vm/ has no such page).
 
 What is assumed beyond the model, stated once here:
 
 * The primitives (proc/exec_load_prims.h, trusted): the field
   getters return the fields of the header and of program header `i`
-  as read; `exec_read_ehdr`, `exec_read_phdrs` and `exec_image_read`
+  as read; `exec_read_ehdr`, `exec_read_phdrs` and `exec_page_fill`
   read exactly the bytes asked for or report failure;
-  `exec_page_frame` returns the frame mapped at `page` with `prot`,
-  making and mapping a zeroed one if none is, or nothing.
+  `exec_page_frame` returns the frame mapped at `page`, with `prot`,
+  making and mapping a zeroed one if none is, or nothing;
+  `exec_frame_zero` zeroes its frame from an offset.
 * The loops end because `exec_page_frame` gives at most
   EXEC_MAX_PAGES new pages to an image and each iteration moves to
   the next page: a bound in the primitive, not a theorem here.
@@ -82,11 +97,18 @@ open Model
 
 def enoexec : Expr := .sym "ERR(ENOEXEC)" (2 ^ 64 - 8)
 def enomem : Expr := .sym "ERR(ENOMEM)" (2 ^ 64 - 12)
+/-- The image cannot be placed: the caller dies of SIGSEGV past its
+point of no return, as on Linux. -/
+def einval : Expr := .sym "ERR(EINVAL)" (2 ^ 64 - 22)
 def pageSize : Expr := .sym "PAGE_SIZE" 4096
 /-- The lowest address of the initial stack: no segment reaches it. -/
 def stackBase : Expr := .sym "EXEC_STACK_BASE" 140737488285696
 def userTop : Expr := .sym "USER_TOP" 140737488355328
-def phMax : Expr := .sym "ELF_PHNUM_MAX" 16
+/-- The lowest address a segment may have (Linux's mmap_min_addr). -/
+def minAddr : Expr := .sym "EXEC_MIN_ADDR" 65536
+/-- File offsets are below this (Linux's loff_t is signed). -/
+def offMax : Expr := .sym "EXEC_OFF_MAX" (2 ^ 63)
+def phMax : Expr := .sym "ELF_PHNUM_MAX" 73
 def ehSize : Expr := .sym "ELF_EHDR_SIZE" 64
 def phSize : Expr := .sym "ELF_PHDR_SIZE" 56
 def ptLoad : Expr := .sym "PT_LOAD" 1
@@ -111,37 +133,41 @@ def pvaCall : String := "pva = elf_ph_vaddr(ph, i)"
 def pfszCall : String := "pfsz = elf_ph_filesz(ph, i)"
 def pmszCall : String := "pmsz = elf_ph_memsz(ph, i)"
 def frameCall : String := "fr = exec_page_frame(L, page, prot)"
-def readCall : String := "rd = exec_image_read(img, src, fr, po, nb)"
+def tailFrameCall : String := "fr = exec_page_frame(L, zpage, prot)"
+def fillCall : String := "rd = exec_page_fill(img, fo, fr, nb)"
+def zeroTailCall : String := "exec_frame_zero(fr, zo)"
+def zeroCall : String := "exec_frame_zero(fr, 0)"
 def setCall : String := "exec_load_set(L, entry, phdr, end, phnum)"
 
-/-- Cut the part of `[a, a + left)` in `a`'s page: `po` the offset in
-the page, `page` its base, `nb` the bytes. -/
+/-- The bytes the file has for the page at file offset `fo`: what is
+left of the file there, a page at most, none past its end. -/
 def cut : Stmt :=
-  .seq (.assign "po" (.mod (.var "a") pageSize))
-  (.seq (.assign "page" (.sub (.var "a") (.var "po")))
-  (.seq (.assign "nb" (.sub pageSize (.var "po")))
-        (.ite (.lt (.var "left") (.var "nb")) (.assign "nb" (.var "left")) .skip)))
+  .seq (.assign "nb" (.lit 0))
+    (.ite (.lt (.var "fo") (.var "len"))
+      (.seq (.assign "nb" (.sub (.var "len") (.var "fo")))
+            (.ite (.lt pageSize (.var "nb")) (.assign "nb" pageSize) .skip))
+      .skip)
 
-def advance : Stmt :=
-  .seq (.assign "a" (.add (.var "a") (.var "nb")))
-       (.assign "left" (.sub (.var "left") (.var "nb")))
-
-/-- The segment's file bytes, page by page into the frames. -/
+/-- The segment's file pages, whole, as a mapping of the file has
+them: each page of `[page, fe)` takes the file's page at `fo`, with
+the segment's permission, whatever was there before. -/
 def fileLoop : Stmt :=
-  .«while» (.and (.lt (.lit 0) (.var "left")) (.eq (.var "ok") (.lit 1)))
-    (.seq cut
+  .«while» (.and (.lt (.var "page") (.var "fe")) (.eq (.var "ok") (.lit 1)))
     (.seq (.call frameCall (flag "fr"))
     (.ite (.eq (.var "fr") (.lit 0)) (.assign "ok" (.lit 0))
-      (.seq (.call readCall (flag "rd"))
+      (.seq cut
+      (.seq (.call fillCall (flag "rd"))
       (.ite (.eq (.var "rd") (.lit 0)) (.assign "ok" (.lit 0))
-        (.seq advance (.assign "src" (.add (.var "src") (.var "nb")))))))))
+        (.seq (.assign "page" (.add (.var "page") pageSize))
+              (.assign "fo" (.add (.var "fo") pageSize))))))))
 
-/-- The rest of the segment: pages made, zero as made. -/
+/-- The pages past the file's: zero, with the segment's permission,
+whatever was there before. -/
 def zeroLoop : Stmt :=
-  .«while» (.and (.lt (.lit 0) (.var "left")) (.eq (.var "ok") (.lit 1)))
-    (.seq cut
+  .«while» (.and (.lt (.var "page") (.var "top")) (.eq (.var "ok") (.lit 1)))
     (.seq (.call frameCall (flag "fr"))
-    (.ite (.eq (.var "fr") (.lit 0)) (.assign "ok" (.lit 0)) advance)))
+    (.ite (.eq (.var "fr") (.lit 0)) (.assign "ok" (.lit 0))
+      (.seq (.prim zeroCall) (.assign "page" (.add (.var "page") pageSize)))))
 
 /-- Statements in sequence. -/
 def seqs : List Stmt → Stmt
@@ -162,8 +188,26 @@ def notePhdr : Stmt :=
                 (.lt (.var "phoff") (.var "fend")))
       (.assign "phdr" (.add (.var "pva") (.sub (.var "phoff") (.var "poff")))) .skip)
 
+/-- The memory past the file bytes: the rest of the last file page is
+zeroed if the segment is writable, and the pages after it are zero
+pages. -/
+def zeroPart : Stmt :=
+  seqs [
+    .assign "zs" (.add (.var "pva") (.var "pfsz")),
+    .assign "zo" (.mod (.var "zs") pageSize),
+    .ite (.and (.lt (.lit 0) (.var "pfsz")) (.and (.eq (.var "pw") (.lit 1)) (.ne (.var "zo") (.lit 0))))
+      (seqs [
+        .assign "zpage" (.sub (.var "zs") (.var "zo")),
+        .call tailFrameCall (flag "fr"),
+        .ite (.eq (.var "fr") (.lit 0)) (.assign "ok" (.lit 0)) (.prim zeroTailCall) ])
+      .skip,
+    .assign "page" (.var "zs"),
+    .ite (.ne (.var "zo") (.lit 0))
+      (.assign "page" (.add (.sub (.var "zs") (.var "zo")) pageSize)) .skip,
+    zeroLoop ]
+
 /-- A segment that passed its checks: its permission, the image's
-end, its file bytes, the rest. -/
+end, its file pages, the rest. -/
 def place : Stmt :=
   seqs [
     .assign "prot" (.lit 0),
@@ -171,24 +215,35 @@ def place : Stmt :=
     .ite (.eq (.var "px") (.lit 1)) (.assign "prot" protX) .skip,
     .assign "top" (.add (.var "pva") (.var "pmsz")),
     .ite (.lt (.var "end") (.var "top")) (.assign "end" (.var "top")) .skip,
-    .assign "a" (.var "pva"),
-    .assign "left" (.var "pfsz"),
-    .assign "src" (.var "poff"),
+    .assign "page" (.sub (.var "pva") (.var "vo")),
     .assign "ok" (.lit 1),
-    fileLoop,
-    .ite (.eq (.var "ok") (.lit 1))
-      (.seq (.assign "left" (.sub (.var "pmsz") (.var "pfsz"))) zeroLoop) .skip,
+    .ite (.lt (.lit 0) (.var "pfsz"))
+      (seqs [
+        .assign "fo" (.sub (.var "poff") (.var "vo")),
+        .assign "fe" (.add (.var "pva") (.var "pfsz")),
+        fileLoop ])
+      .skip,
+    .ite (.and (.eq (.var "ok") (.lit 1)) (.lt (.var "pfsz") (.var "pmsz"))) zeroPart .skip,
     .ite (.eq (.var "ok") (.lit 0)) (.assign "r" enomem) notePhdr ]
 
-/-- One PT_LOAD segment, its fields read. -/
+/-- One PT_LOAD segment, its fields read. A segment writable and
+executable is refused; one that cannot be placed (more file bytes
+than memory, reaching the stack's base or wrapping, below
+EXEC_MIN_ADDR, a file offset past EXEC_OFF_MAX or not congruent to
+its address in the page) is ERR(EINVAL). -/
 def segment : Stmt :=
-  chain [
-    (.and (.eq (.var "pw") (.lit 1)) (.eq (.var "px") (.lit 1)), .assign "r" enoexec),
-    (.or (.lt (.var "pmsz") (.var "pfsz")) (.lt (.var "len") (.var "poff")), .assign "r" enoexec),
-    (.lt (.sub (.var "len") (.var "poff")) (.var "pfsz"), .assign "r" enoexec),
-    (.or (.lt stackBase (.var "pva")) (.eq (.var "pva") stackBase), .assign "r" enoexec),
-    (.lt (.sub stackBase (.var "pva")) (.var "pmsz"), .assign "r" enoexec) ]
-    place
+  seqs [
+    .assign "vo" (.mod (.var "pva") pageSize),
+    .assign "fo" (.mod (.var "poff") pageSize),
+    chain [
+      (.and (.eq (.var "pw") (.lit 1)) (.eq (.var "px") (.lit 1)), .assign "r" enoexec),
+      (.lt (.var "pmsz") (.var "pfsz"), .assign "r" einval),
+      (.or (.lt stackBase (.var "pva")) (.eq (.var "pva") stackBase), .assign "r" einval),
+      (.lt (.sub stackBase (.var "pva")) (.var "pmsz"), .assign "r" einval),
+      (.lt (.var "pva") minAddr, .assign "r" einval),
+      (.or (.lt offMax (.var "poff")) (.eq (.var "poff") offMax), .assign "r" einval),
+      (.ne (.var "vo") (.var "fo"), .assign "r" einval) ]
+      place ]
 
 /-- The program headers, in order, until one fails. -/
 def segments : Stmt :=
@@ -204,15 +259,16 @@ def segments : Stmt :=
       .assign "i" (.add (.var "i") (.lit 1)) ]))
 
 /-- The header read and found an x86-64 executable: its program
-headers, bounded and inside the file, then the segments and the
-entry. -/
+headers, at least one and at most a page of them, inside the file,
+then the segments; an entry outside the user half cannot be entered. -/
 def body : Stmt :=
   seqs [
     .call phoffCall (word "phoff"),
     .call phnumCall (.choose "phnum" (.lit (2 ^ 16))),
     .call entryCall (word "entry"),
     chain [
-      (.or (.lt phMax (.var "phnum")) (.lt (.var "len") (.var "phoff")), .assign "r" enoexec) ]
+      (.or (.eq (.var "phnum") (.lit 0))
+           (.or (.lt phMax (.var "phnum")) (.lt (.var "len") (.var "phoff"))), .assign "r" enoexec) ]
       (.seq (.assign "phbytes" (.mul (.var "phnum") phSize))
       (chain [
         (.lt (.sub (.var "len") (.var "phoff")) (.var "phbytes"), .assign "r" enoexec) ]
@@ -220,9 +276,8 @@ def body : Stmt :=
         (.ite (.eq (.var "ok") (.lit 0)) (.assign "r" enoexec)
           (.seq segments
           (.ite (.and (.eq (.var "r") (.lit 0))
-                      (.or (.eq (.var "entry") (.lit 0))
-                           (.or (.lt userTop (.var "entry")) (.eq (.var "entry") userTop))))
-            (.assign "r" enoexec) .skip)))))) ]
+                      (.or (.lt userTop (.var "entry")) (.eq (.var "entry") userTop)))
+            (.assign "r" einval) .skip)))))) ]
 
 /-- `exec_elf_load(L, img, eh, ph)`. -/
 def elfLoad : Stmt :=
@@ -247,197 +302,214 @@ def prog : List Instr := compile test 0
 what proc/exec_load_sim.py reads. -/
 def progL : List Instr :=
     [
-      .br .tt 123,   -- 0
+      .br .tt 140,   -- 0
       .assign "r" (.lit 0),   -- 1
       .assign "end" (.lit 0),   -- 2
       .assign "phdr" (.lit 0),   -- 3
       .choose "len" (.lit 18446744073709551616),   -- 4
       .br (.lt (.var "len") (.sym "ELF_EHDR_SIZE" 64)) 8,   -- 5
       .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 6
-      .jmp 119,   -- 7
+      .jmp 136,   -- 7
       .choose "ok" (.lit 2),   -- 8
       .br (.eq (.var "ok") (.lit 0)) 12,   -- 9
       .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 10
-      .jmp 119,   -- 11
+      .jmp 136,   -- 11
       .choose "ok" (.lit 2),   -- 12
       .br (.eq (.var "ok") (.lit 0)) 16,   -- 13
       .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 14
-      .jmp 119,   -- 15
+      .jmp 136,   -- 15
       .choose "phoff" (.lit 18446744073709551616),   -- 16
       .choose "phnum" (.lit 65536),   -- 17
       .choose "entry" (.lit 18446744073709551616),   -- 18
-      .br (.or (.lt (.sym "ELF_PHNUM_MAX" 16) (.var "phnum")) (.lt (.var "len") (.var "phoff"))) 22,   -- 19
+      .br (.or (.eq (.var "phnum") (.lit 0)) (.or (.lt (.sym "ELF_PHNUM_MAX" 73) (.var "phnum")) (.lt (.var "len") (.var "phoff")))) 22,   -- 19
       .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 20
-      .jmp 119,   -- 21
+      .jmp 136,   -- 21
       .assign "phbytes" (.mul (.var "phnum") (.sym "ELF_PHDR_SIZE" 56)),   -- 22
       .br (.lt (.sub (.var "len") (.var "phoff")) (.var "phbytes")) 26,   -- 23
       .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 24
-      .jmp 119,   -- 25
+      .jmp 136,   -- 25
       .choose "ok" (.lit 2),   -- 26
       .br (.eq (.var "ok") (.lit 0)) 30,   -- 27
       .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 28
-      .jmp 119,   -- 29
+      .jmp 136,   -- 29
       .assign "i" (.lit 0),   -- 30
-      .br (.and (.lt (.var "i") (.var "phnum")) (.eq (.var "r") (.lit 0))) 116,   -- 31
+      .br (.and (.lt (.var "i") (.var "phnum")) (.eq (.var "r") (.lit 0))) 133,   -- 31
       .choose "ptype" (.lit 18446744073709551616),   -- 32
-      .br (.eq (.var "ptype") (.sym "PT_LOAD" 1)) 114,   -- 33
+      .br (.eq (.var "ptype") (.sym "PT_LOAD" 1)) 131,   -- 33
       .choose "pw" (.lit 2),   -- 34
       .choose "px" (.lit 2),   -- 35
       .choose "poff" (.lit 18446744073709551616),   -- 36
       .choose "pva" (.lit 18446744073709551616),   -- 37
       .choose "pfsz" (.lit 18446744073709551616),   -- 38
       .choose "pmsz" (.lit 18446744073709551616),   -- 39
-      .br (.and (.eq (.var "pw") (.lit 1)) (.eq (.var "px") (.lit 1))) 43,   -- 40
-      .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 41
-      .jmp 113,   -- 42
-      .br (.or (.lt (.var "pmsz") (.var "pfsz")) (.lt (.var "len") (.var "poff"))) 46,   -- 43
-      .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 44
-      .jmp 113,   -- 45
-      .br (.lt (.sub (.var "len") (.var "poff")) (.var "pfsz")) 49,   -- 46
-      .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 47
-      .jmp 113,   -- 48
-      .br (.or (.lt (.sym "EXEC_STACK_BASE" 140737488285696) (.var "pva")) (.eq (.var "pva") (.sym "EXEC_STACK_BASE" 140737488285696))) 52,   -- 49
-      .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 50
-      .jmp 113,   -- 51
-      .br (.lt (.sub (.sym "EXEC_STACK_BASE" 140737488285696) (.var "pva")) (.var "pmsz")) 55,   -- 52
-      .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 53
-      .jmp 113,   -- 54
-      .assign "prot" (.lit 0),   -- 55
-      .br (.eq (.var "pw") (.lit 1)) 59,   -- 56
-      .assign "prot" (.sym "SPACE_PROT_W" 1),   -- 57
-      .jmp 59,   -- 58
-      .br (.eq (.var "px") (.lit 1)) 62,   -- 59
-      .assign "prot" (.sym "SPACE_PROT_X" 2),   -- 60
-      .jmp 62,   -- 61
-      .assign "top" (.add (.var "pva") (.var "pmsz")),   -- 62
-      .br (.lt (.var "end") (.var "top")) 66,   -- 63
-      .assign "end" (.var "top"),   -- 64
-      .jmp 66,   -- 65
-      .assign "a" (.var "pva"),   -- 66
-      .assign "left" (.var "pfsz"),   -- 67
-      .assign "src" (.var "poff"),   -- 68
-      .assign "ok" (.lit 1),   -- 69
-      .br (.and (.lt (.lit 0) (.var "left")) (.eq (.var "ok") (.lit 1))) 89,   -- 70
-      .assign "po" (.mod (.var "a") (.sym "PAGE_SIZE" 4096)),   -- 71
-      .assign "page" (.sub (.var "a") (.var "po")),   -- 72
-      .assign "nb" (.sub (.sym "PAGE_SIZE" 4096) (.var "po")),   -- 73
-      .br (.lt (.var "left") (.var "nb")) 77,   -- 74
-      .assign "nb" (.var "left"),   -- 75
-      .jmp 77,   -- 76
-      .choose "fr" (.lit 2),   -- 77
-      .br (.eq (.var "fr") (.lit 0)) 81,   -- 78
-      .assign "ok" (.lit 0),   -- 79
-      .jmp 88,   -- 80
-      .choose "rd" (.lit 2),   -- 81
-      .br (.eq (.var "rd") (.lit 0)) 85,   -- 82
-      .assign "ok" (.lit 0),   -- 83
-      .jmp 88,   -- 84
-      .assign "a" (.add (.var "a") (.var "nb")),   -- 85
-      .assign "left" (.sub (.var "left") (.var "nb")),   -- 86
-      .assign "src" (.add (.var "src") (.var "nb")),   -- 87
-      .jmp 70,   -- 88
-      .br (.eq (.var "ok") (.lit 1)) 106,   -- 89
-      .assign "left" (.sub (.var "pmsz") (.var "pfsz")),   -- 90
-      .br (.and (.lt (.lit 0) (.var "left")) (.eq (.var "ok") (.lit 1))) 105,   -- 91
-      .assign "po" (.mod (.var "a") (.sym "PAGE_SIZE" 4096)),   -- 92
-      .assign "page" (.sub (.var "a") (.var "po")),   -- 93
-      .assign "nb" (.sub (.sym "PAGE_SIZE" 4096) (.var "po")),   -- 94
-      .br (.lt (.var "left") (.var "nb")) 98,   -- 95
-      .assign "nb" (.var "left"),   -- 96
-      .jmp 98,   -- 97
-      .choose "fr" (.lit 2),   -- 98
-      .br (.eq (.var "fr") (.lit 0)) 102,   -- 99
-      .assign "ok" (.lit 0),   -- 100
-      .jmp 104,   -- 101
-      .assign "a" (.add (.var "a") (.var "nb")),   -- 102
-      .assign "left" (.sub (.var "left") (.var "nb")),   -- 103
-      .jmp 91,   -- 104
-      .jmp 106,   -- 105
-      .br (.eq (.var "ok") (.lit 0)) 109,   -- 106
-      .assign "r" (.sym "ERR(ENOMEM)" 18446744073709551604),   -- 107
-      .jmp 113,   -- 108
-      .assign "fend" (.add (.var "poff") (.var "pfsz")),   -- 109
-      .br (.and (.or (.lt (.var "poff") (.var "phoff")) (.eq (.var "poff") (.var "phoff"))) (.lt (.var "phoff") (.var "fend"))) 113,   -- 110
-      .assign "phdr" (.add (.var "pva") (.sub (.var "phoff") (.var "poff"))),   -- 111
-      .jmp 113,   -- 112
+      .assign "vo" (.mod (.var "pva") (.sym "PAGE_SIZE" 4096)),   -- 40
+      .assign "fo" (.mod (.var "poff") (.sym "PAGE_SIZE" 4096)),   -- 41
+      .br (.and (.eq (.var "pw") (.lit 1)) (.eq (.var "px") (.lit 1))) 45,   -- 42
+      .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 43
+      .jmp 130,   -- 44
+      .br (.lt (.var "pmsz") (.var "pfsz")) 48,   -- 45
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 46
+      .jmp 130,   -- 47
+      .br (.or (.lt (.sym "EXEC_STACK_BASE" 140737488285696) (.var "pva")) (.eq (.var "pva") (.sym "EXEC_STACK_BASE" 140737488285696))) 51,   -- 48
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 49
+      .jmp 130,   -- 50
+      .br (.lt (.sub (.sym "EXEC_STACK_BASE" 140737488285696) (.var "pva")) (.var "pmsz")) 54,   -- 51
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 52
+      .jmp 130,   -- 53
+      .br (.lt (.var "pva") (.sym "EXEC_MIN_ADDR" 65536)) 57,   -- 54
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 55
+      .jmp 130,   -- 56
+      .br (.or (.lt (.sym "EXEC_OFF_MAX" 9223372036854775808) (.var "poff")) (.eq (.var "poff") (.sym "EXEC_OFF_MAX" 9223372036854775808))) 60,   -- 57
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 58
+      .jmp 130,   -- 59
+      .br (.ne (.var "vo") (.var "fo")) 63,   -- 60
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 61
+      .jmp 130,   -- 62
+      .assign "prot" (.lit 0),   -- 63
+      .br (.eq (.var "pw") (.lit 1)) 67,   -- 64
+      .assign "prot" (.sym "SPACE_PROT_W" 1),   -- 65
+      .jmp 67,   -- 66
+      .br (.eq (.var "px") (.lit 1)) 70,   -- 67
+      .assign "prot" (.sym "SPACE_PROT_X" 2),   -- 68
+      .jmp 70,   -- 69
+      .assign "top" (.add (.var "pva") (.var "pmsz")),   -- 70
+      .br (.lt (.var "end") (.var "top")) 74,   -- 71
+      .assign "end" (.var "top"),   -- 72
+      .jmp 74,   -- 73
+      .assign "page" (.sub (.var "pva") (.var "vo")),   -- 74
+      .assign "ok" (.lit 1),   -- 75
+      .br (.lt (.lit 0) (.var "pfsz")) 99,   -- 76
+      .assign "fo" (.sub (.var "poff") (.var "vo")),   -- 77
+      .assign "fe" (.add (.var "pva") (.var "pfsz")),   -- 78
+      .br (.and (.lt (.var "page") (.var "fe")) (.eq (.var "ok") (.lit 1))) 98,   -- 79
+      .choose "fr" (.lit 2),   -- 80
+      .br (.eq (.var "fr") (.lit 0)) 84,   -- 81
+      .assign "ok" (.lit 0),   -- 82
+      .jmp 97,   -- 83
+      .assign "nb" (.lit 0),   -- 84
+      .br (.lt (.var "fo") (.var "len")) 91,   -- 85
+      .assign "nb" (.sub (.var "len") (.var "fo")),   -- 86
+      .br (.lt (.sym "PAGE_SIZE" 4096) (.var "nb")) 90,   -- 87
+      .assign "nb" (.sym "PAGE_SIZE" 4096),   -- 88
+      .jmp 90,   -- 89
+      .jmp 91,   -- 90
+      .choose "rd" (.lit 2),   -- 91
+      .br (.eq (.var "rd") (.lit 0)) 95,   -- 92
+      .assign "ok" (.lit 0),   -- 93
+      .jmp 97,   -- 94
+      .assign "page" (.add (.var "page") (.sym "PAGE_SIZE" 4096)),   -- 95
+      .assign "fo" (.add (.var "fo") (.sym "PAGE_SIZE" 4096)),   -- 96
+      .jmp 79,   -- 97
+      .jmp 99,   -- 98
+      .br (.and (.eq (.var "ok") (.lit 1)) (.lt (.var "pfsz") (.var "pmsz"))) 123,   -- 99
+      .assign "zs" (.add (.var "pva") (.var "pfsz")),   -- 100
+      .assign "zo" (.mod (.var "zs") (.sym "PAGE_SIZE" 4096)),   -- 101
+      .br (.and (.lt (.lit 0) (.var "pfsz")) (.and (.eq (.var "pw") (.lit 1)) (.ne (.var "zo") (.lit 0)))) 110,   -- 102
+      .assign "zpage" (.sub (.var "zs") (.var "zo")),   -- 103
+      .choose "fr" (.lit 2),   -- 104
+      .br (.eq (.var "fr") (.lit 0)) 108,   -- 105
+      .assign "ok" (.lit 0),   -- 106
+      .jmp 109,   -- 107
+      .prim "exec_frame_zero(fr, zo)",   -- 108
+      .jmp 110,   -- 109
+      .assign "page" (.var "zs"),   -- 110
+      .br (.ne (.var "zo") (.lit 0)) 114,   -- 111
+      .assign "page" (.add (.sub (.var "zs") (.var "zo")) (.sym "PAGE_SIZE" 4096)),   -- 112
       .jmp 114,   -- 113
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 114
-      .jmp 31,   -- 115
-      .br (.and (.eq (.var "r") (.lit 0)) (.or (.eq (.var "entry") (.lit 0)) (.or (.lt (.sym "USER_TOP" 140737488355328) (.var "entry")) (.eq (.var "entry") (.sym "USER_TOP" 140737488355328))))) 119,   -- 116
-      .assign "r" (.sym "ERR(ENOEXEC)" 18446744073709551608),   -- 117
-      .jmp 119,   -- 118
-      .br (.eq (.var "r") (.lit 0)) 122,   -- 119
-      .prim "exec_load_set(L, entry, phdr, end, phnum)",   -- 120
-      .jmp 122,   -- 121
-      .jmp 0   -- 122
+      .br (.and (.lt (.var "page") (.var "top")) (.eq (.var "ok") (.lit 1))) 122,   -- 114
+      .choose "fr" (.lit 2),   -- 115
+      .br (.eq (.var "fr") (.lit 0)) 119,   -- 116
+      .assign "ok" (.lit 0),   -- 117
+      .jmp 121,   -- 118
+      .prim "exec_frame_zero(fr, 0)",   -- 119
+      .assign "page" (.add (.var "page") (.sym "PAGE_SIZE" 4096)),   -- 120
+      .jmp 114,   -- 121
+      .jmp 123,   -- 122
+      .br (.eq (.var "ok") (.lit 0)) 126,   -- 123
+      .assign "r" (.sym "ERR(ENOMEM)" 18446744073709551604),   -- 124
+      .jmp 130,   -- 125
+      .assign "fend" (.add (.var "poff") (.var "pfsz")),   -- 126
+      .br (.and (.or (.lt (.var "poff") (.var "phoff")) (.eq (.var "poff") (.var "phoff"))) (.lt (.var "phoff") (.var "fend"))) 130,   -- 127
+      .assign "phdr" (.add (.var "pva") (.sub (.var "phoff") (.var "poff"))),   -- 128
+      .jmp 130,   -- 129
+      .jmp 131,   -- 130
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 131
+      .jmp 31,   -- 132
+      .br (.and (.eq (.var "r") (.lit 0)) (.or (.lt (.sym "USER_TOP" 140737488355328) (.var "entry")) (.eq (.var "entry") (.sym "USER_TOP" 140737488355328)))) 136,   -- 133
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 134
+      .jmp 136,   -- 135
+      .br (.eq (.var "r") (.lit 0)) 139,   -- 136
+      .prim "exec_load_set(L, entry, phdr, end, phnum)",   -- 137
+      .jmp 139,   -- 138
+      .jmp 0   -- 139
     ]
 
 set_option maxRecDepth 16000 in
 theorem prog_eq : prog = progL := by decide
 
-theorem prog_length : progL.length = 123 := by decide
+set_option maxRecDepth 16000 in
+theorem prog_length : progL.length = 140 := by decide
 
 /-! ## The invariant
 
 By pc (`progL`). What the image supplies is any number; what the
 checks leave is what the clauses say: the program headers inside the
-file and the buffer (22 to 118), a segment's file bytes inside the
-file and its extent below the stack's base (46 to 112), the
-permission (56 to 112), and in the two loops (70 to 88, 91 to 104)
-the part of the segment still to place, cut at a page boundary. -/
+file and the buffer (22 to 135), a segment's extent between
+EXEC_MIN_ADDR and the stack's base with its file offset congruent to
+its address (48 to 129), the permission (64 to 129), and in the two
+loops (79 to 98, 114 to 122) the page being placed, a page of the
+segment, and the file's page for it. -/
 def InvCpu (c : Cpu) : Prop :=
-  (5 ≤ c.pc ∧ c.pc ≤ 121 → c.l "len" < 18446744073709551616) ∧
-  (3 ≤ c.pc ∧ c.pc ≤ 121 → c.l "end" ≤ 140737488285696) ∧
-  (4 ≤ c.pc ∧ c.pc ≤ 121 → c.l "phdr" < 140737488285696) ∧
+  (5 ≤ c.pc ∧ c.pc ≤ 138 → c.l "len" < 18446744073709551616) ∧
+  (3 ≤ c.pc ∧ c.pc ≤ 138 → c.l "end" ≤ 140737488285696) ∧
+  (4 ≤ c.pc ∧ c.pc ≤ 138 → c.l "phdr" < 140737488285696) ∧
   (c.pc = 8 → 64 ≤ c.l "len") ∧
-  (c.pc = 7 ∨ c.pc = 11 ∨ c.pc = 15 ∨ c.pc = 21 ∨ c.pc = 25 ∨ c.pc = 29 ∨ c.pc = 118 → c.l "r" ≠ 0) ∧
-  (22 ≤ c.pc ∧ c.pc ≤ 118 → c.l "phnum" ≤ 16 ∧ c.l "phoff" ≤ c.l "len") ∧
+  (c.pc = 7 ∨ c.pc = 11 ∨ c.pc = 15 ∨ c.pc = 21 ∨ c.pc = 25 ∨ c.pc = 29 ∨ c.pc = 135 → c.l "r" ≠ 0) ∧
+  (22 ≤ c.pc ∧ c.pc ≤ 135 → 1 ≤ c.l "phnum" ∧ c.l "phnum" ≤ 73 ∧ c.l "phoff" ≤ c.l "len") ∧
   (c.pc = 23 → c.l "phbytes" = c.l "phnum" * 56) ∧
-  (26 ≤ c.pc ∧ c.pc ≤ 118 → c.l "phoff" + c.l "phnum" * 56 ≤ c.l "len") ∧
-  (32 ≤ c.pc ∧ c.pc ≤ 114 → c.l "i" < c.l "phnum") ∧
-  (35 ≤ c.pc ∧ c.pc ≤ 113 → c.l "pw" ≤ 1) ∧
-  (36 ≤ c.pc ∧ c.pc ≤ 113 → c.l "px" ≤ 1) ∧
-  (43 ≤ c.pc ∧ c.pc ≤ 112 → c.l "pw" + c.l "px" ≤ 1) ∧
-  (46 ≤ c.pc ∧ c.pc ≤ 112 → c.l "pfsz" ≤ c.l "pmsz" ∧ c.l "poff" ≤ c.l "len") ∧
-  (49 ≤ c.pc ∧ c.pc ≤ 112 → c.l "poff" + c.l "pfsz" ≤ c.l "len") ∧
-  (52 ≤ c.pc ∧ c.pc ≤ 112 → c.l "pva" < 140737488285696) ∧
-  (55 ≤ c.pc ∧ c.pc ≤ 112 → c.l "pva" + c.l "pmsz" ≤ 140737488285696) ∧
-  (c.pc = 56 → c.l "prot" = 0) ∧
-  (c.pc = 57 → c.l "pw" = 1) ∧
-  (c.pc = 58 ∨ c.pc = 59 → c.l "prot" = c.l "pw") ∧
-  (c.pc = 60 → c.l "px" = 1 ∧ c.l "prot" = c.l "pw") ∧
-  (61 ≤ c.pc ∧ c.pc ≤ 112 → c.l "prot" = c.l "pw" + 2 * c.l "px") ∧
-  (63 ≤ c.pc ∧ c.pc ≤ 64 → c.l "top" = c.l "pva" + c.l "pmsz") ∧
-  (67 ≤ c.pc ∧ c.pc ≤ 105 → c.l "pva" ≤ c.l "a") ∧
-  (c.pc = 67 → c.l "a" = c.l "pva") ∧
-  (c.pc = 68 → c.l "a" = c.l "pva" ∧ c.l "left" = c.l "pfsz") ∧
-  (c.pc = 69 → c.l "a" = c.l "pva" ∧ c.l "left" = c.l "pfsz" ∧ c.l "src" = c.l "poff") ∧
-  ((70 ≤ c.pc ∧ c.pc ≤ 85) ∨ c.pc = 88 →
-    c.l "a" + c.l "left" = c.l "pva" + c.l "pfsz" ∧ c.l "src" + c.l "left" = c.l "poff" + c.l "pfsz") ∧
-  (c.pc = 86 → c.l "a" + c.l "left" = c.l "pva" + c.l "pfsz" + c.l "nb" ∧
-    c.l "src" + c.l "left" = c.l "poff" + c.l "pfsz" ∧ c.l "nb" ≤ c.l "left") ∧
-  (c.pc = 87 → c.l "a" + c.l "left" = c.l "pva" + c.l "pfsz" ∧
-    c.l "src" + c.l "left" + c.l "nb" = c.l "poff" + c.l "pfsz") ∧
-  (71 ≤ c.pc ∧ c.pc ≤ 85 → 0 < c.l "left") ∧
-  (72 ≤ c.pc ∧ c.pc ≤ 85 → c.l "po" = c.l "a" % 4096) ∧
-  (73 ≤ c.pc ∧ c.pc ≤ 85 → c.l "page" + c.l "po" = c.l "a") ∧
-  (c.pc = 74 → c.l "nb" + c.l "po" = 4096) ∧
-  (c.pc = 75 → c.l "po" + c.l "left" < 4096) ∧
-  (76 ≤ c.pc ∧ c.pc ≤ 85 → c.l "po" + c.l "nb" ≤ 4096 ∧ 1 ≤ c.l "nb" ∧ c.l "nb" ≤ c.l "left") ∧
-  (c.pc = 89 → c.l "a" + c.l "left" = c.l "pva" + c.l "pfsz" ∧ (c.l "ok" = 1 → c.l "left" = 0)) ∧
-  (c.pc = 90 → c.l "a" = c.l "pva" + c.l "pfsz") ∧
-  ((91 ≤ c.pc ∧ c.pc ≤ 102) ∨ c.pc = 104 → c.l "a" + c.l "left" = c.l "pva" + c.l "pmsz") ∧
-  (c.pc = 103 → c.l "a" + c.l "left" = c.l "pva" + c.l "pmsz" + c.l "nb" ∧ c.l "nb" ≤ c.l "left") ∧
-  (92 ≤ c.pc ∧ c.pc ≤ 102 → 0 < c.l "left") ∧
-  (93 ≤ c.pc ∧ c.pc ≤ 102 → c.l "po" = c.l "a" % 4096) ∧
-  (94 ≤ c.pc ∧ c.pc ≤ 102 → c.l "page" + c.l "po" = c.l "a") ∧
-  (c.pc = 95 → c.l "nb" + c.l "po" = 4096) ∧
-  (c.pc = 96 → c.l "po" + c.l "left" < 4096) ∧
-  (97 ≤ c.pc ∧ c.pc ≤ 102 → c.l "po" + c.l "nb" ≤ 4096 ∧ 1 ≤ c.l "nb" ∧ c.l "nb" ≤ c.l "left") ∧
-  (c.pc = 110 → c.l "fend" = c.l "poff" + c.l "pfsz") ∧
-  (c.pc = 111 → c.l "poff" ≤ c.l "phoff" ∧ c.l "phoff" < c.l "poff" + c.l "pfsz") ∧
-  (c.pc = 119 → (c.l "r" = 0 → 0 < c.l "entry" ∧ c.l "entry" < 140737488355328 ∧ c.l "phnum" ≤ 16)) ∧
-  (c.pc = 120 → 0 < c.l "entry" ∧ c.l "entry" < 140737488355328 ∧ c.l "phnum" ≤ 16)
+  (26 ≤ c.pc ∧ c.pc ≤ 135 → c.l "phoff" + c.l "phnum" * 56 ≤ c.l "len") ∧
+  (32 ≤ c.pc ∧ c.pc ≤ 131 → c.l "i" < c.l "phnum") ∧
+  (35 ≤ c.pc ∧ c.pc ≤ 130 → c.l "pw" ≤ 1) ∧
+  (36 ≤ c.pc ∧ c.pc ≤ 130 → c.l "px" ≤ 1) ∧
+  (41 ≤ c.pc ∧ c.pc ≤ 129 → c.l "vo" = c.l "pva" % 4096) ∧
+  (42 ≤ c.pc ∧ c.pc ≤ 60 → c.l "fo" = c.l "poff" % 4096) ∧
+  (45 ≤ c.pc ∧ c.pc ≤ 129 → c.l "pw" + c.l "px" ≤ 1) ∧
+  (48 ≤ c.pc ∧ c.pc ≤ 129 → c.l "pfsz" ≤ c.l "pmsz") ∧
+  (51 ≤ c.pc ∧ c.pc ≤ 129 → c.l "pva" < 140737488285696) ∧
+  (54 ≤ c.pc ∧ c.pc ≤ 129 → c.l "pva" + c.l "pmsz" ≤ 140737488285696) ∧
+  (57 ≤ c.pc ∧ c.pc ≤ 129 → 65536 ≤ c.l "pva") ∧
+  (60 ≤ c.pc ∧ c.pc ≤ 129 → c.l "poff" < 9223372036854775808) ∧
+  (63 ≤ c.pc ∧ c.pc ≤ 129 → c.l "poff" % 4096 = c.l "pva" % 4096) ∧
+  (c.pc = 64 → c.l "prot" = 0) ∧
+  (c.pc = 65 → c.l "pw" = 1) ∧
+  (c.pc = 66 ∨ c.pc = 67 → c.l "prot" = c.l "pw") ∧
+  (c.pc = 68 → c.l "px" = 1 ∧ c.l "prot" = c.l "pw") ∧
+  (69 ≤ c.pc ∧ c.pc ≤ 129 → c.l "prot" = c.l "pw" + 2 * c.l "px") ∧
+  (71 ≤ c.pc ∧ c.pc ≤ 129 → c.l "top" = c.l "pva" + c.l "pmsz") ∧
+  ((75 ≤ c.pc ∧ c.pc ≤ 110) ∨ (113 ≤ c.pc ∧ c.pc ≤ 123) → c.l "page" % 4096 = 0 ∧ c.l "pva" ≤ c.l "page" + c.l "pva" % 4096) ∧
+  (75 ≤ c.pc ∧ c.pc ≤ 77 → c.l "page" + c.l "vo" = c.l "pva") ∧
+  ((78 ≤ c.pc ∧ c.pc ≤ 95) ∨ c.pc = 97 ∨ c.pc = 98 → c.l "fo" + c.l "pva" = c.l "page" + c.l "poff") ∧
+  (c.pc = 96 → c.l "fo" + c.l "pva" + 4096 = c.l "page" + c.l "poff" ∧
+    c.l "page" ≤ 140737488285696) ∧
+  (79 ≤ c.pc ∧ c.pc ≤ 98 → c.l "fe" = c.l "pva" + c.l "pfsz") ∧
+  (80 ≤ c.pc ∧ c.pc ≤ 95 → c.l "page" < c.l "fe") ∧
+  (c.pc = 85 → c.l "nb" = 0) ∧
+  (c.pc = 86 → c.l "fo" < c.l "len") ∧
+  (c.pc = 87 → c.l "nb" + c.l "fo" = c.l "len" ∧ 0 < c.l "nb") ∧
+  (c.pc = 88 → c.l "fo" + 4096 < c.l "len") ∧
+  (89 ≤ c.pc ∧ c.pc ≤ 95 → c.l "nb" ≤ 4096 ∧ (c.l "nb" = 0 ∨ c.l "fo" + c.l "nb" ≤ c.l "len")) ∧
+  (101 ≤ c.pc ∧ c.pc ≤ 122 → c.l "zs" = c.l "pva" + c.l "pfsz" ∧ c.l "pfsz" < c.l "pmsz") ∧
+  (c.pc = 100 → c.l "pfsz" < c.l "pmsz") ∧
+  (102 ≤ c.pc ∧ c.pc ≤ 122 → c.l "zo" = c.l "zs" % 4096) ∧
+  (c.pc = 103 → c.l "zo" ≠ 0 ∧ 0 < c.l "pfsz") ∧
+  (104 ≤ c.pc ∧ c.pc ≤ 109 → c.l "zpage" + c.l "zo" = c.l "zs" ∧ c.l "zo" ≠ 0 ∧ 0 < c.l "pfsz") ∧
+  (c.pc = 111 → c.l "page" = c.l "zs") ∧
+  (c.pc = 112 → c.l "page" = c.l "zs" ∧ c.l "zo" ≠ 0) ∧
+  (115 ≤ c.pc ∧ c.pc ≤ 120 → c.l "page" < c.l "top") ∧
+  (c.pc = 127 → c.l "fend" = c.l "poff" + c.l "pfsz") ∧
+  (c.pc = 128 → c.l "poff" ≤ c.l "phoff" ∧ c.l "phoff" < c.l "poff" + c.l "pfsz") ∧
+  (c.pc = 136 → (c.l "r" = 0 → c.l "entry" < 140737488355328 ∧ 1 ≤ c.l "phnum" ∧ c.l "phnum" ≤ 73)) ∧
+  (c.pc = 137 → c.l "entry" < 140737488355328 ∧ 1 ≤ c.l "phnum" ∧ c.l "phnum" ≤ 73)
 
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
 
@@ -481,9 +553,9 @@ macro "ld_closer " hp:ident hi:ident : tactic =>
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 0 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 31) :
+    (hlo : 0 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 28) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 0 .. 31 with hp
+  pc_cases (s.cpu c).pc : 0 .. 28 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -493,9 +565,9 @@ theorem inv_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 31 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 62) :
+    (hlo : 28 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 56) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 31 .. 62 with hp
+  pc_cases (s.cpu c).pc : 28 .. 56 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -505,9 +577,9 @@ theorem inv_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w2 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 62 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 93) :
+    (hlo : 56 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 84) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 62 .. 93 with hp
+  pc_cases (s.cpu c).pc : 56 .. 84 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -517,9 +589,21 @@ theorem inv_step_w2 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w3 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 93 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 100000) :
+    (hlo : 84 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 112) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 93 .. 123 with hp
+  pc_cases (s.cpu c).pc : 84 .. 112 with hp
+  all_goals first
+    | (exfalso; omega)
+    | (have hi := h c
+       simp only [InvCpu] at hi
+       ld_closer hp hi)
+
+set_option maxHeartbeats 8000000 in
+set_option maxRecDepth 100000 in
+theorem inv_step_w4 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
+    (hlo : 112 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 100000) :
+    InvCpu ((step prog s c v).cpu c) := by
+  pc_cases (s.cpu c).pc : 112 .. 140 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -534,14 +618,16 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   intro c
   by_cases hck : c = k
   · subst hck
-    by_cases h0 : (s.cpu c).pc < 31
+    by_cases h0 : (s.cpu c).pc < 28
     · exact inv_step_w0 s c v h (by omega) h0
-    by_cases h1 : (s.cpu c).pc < 62
+    by_cases h1 : (s.cpu c).pc < 56
     · exact inv_step_w1 s c v h (by omega) h1
-    by_cases h2 : (s.cpu c).pc < 93
+    by_cases h2 : (s.cpu c).pc < 84
     · exact inv_step_w2 s c v h (by omega) h2
-    by_cases h3 : (s.cpu c).pc < 100000
+    by_cases h3 : (s.cpu c).pc < 112
     · exact inv_step_w3 s c v h (by omega) h3
+    by_cases h4 : (s.cpu c).pc < 100000
+    · exact inv_step_w4 s c v h (by omega) h4
     · have hc := h c
       have hnone : prog[(s.cpu c).pc]? = none := by
         rw [prog_eq]; apply List.getElem?_eq_none; rw [prog_length]; omega
@@ -553,6 +639,7 @@ satisfies the invariant. -/
 theorem load_inv (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
     InvCpu (s.cpu c) :=
   Reach.inv (inv_init n) (fun s k v hs => inv_step s k v hs) h c
+
 
 /-! ## The sites -/
 
@@ -574,7 +661,7 @@ theorem ehdr_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n
 /-- The program headers' read is inside the file and the buffer. -/
 theorem phdrs_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : (s.cpu c).pc = 26) :
-    (s.cpu c).l "phnum" ≤ 16 ∧
+    1 ≤ (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 ∧
     (s.cpu c).l "phoff" + (s.cpu c).l "phnum" * 56 ≤ (s.cpu c).l "len" := by
   have hc := load_inv n h c
   at_site hc hs
@@ -582,17 +669,19 @@ theorem phdrs_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin 
 /-- A program header's field is read at an index that was read. -/
 theorem field_index (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     (hs : 32 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 39) :
-    (s.cpu c).l "i" < (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 16 := by
+    (s.cpu c).l "i" < (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 := by
   have hc := load_inv n h c
   have hp : (s.cpu c).pc = 32 ∨ (s.cpu c).pc = 33 ∨ (s.cpu c).pc = 34 ∨ (s.cpu c).pc = 35 ∨
       (s.cpu c).pc = 36 ∨ (s.cpu c).pc = 37 ∨ (s.cpu c).pc = 38 ∨ (s.cpu c).pc = 39 := by omega
   rcases hp with hp | hp | hp | hp | hp | hp | hp | hp <;> at_site hc hp
 
-/-- A page asked of the new space: a page, below the stack's base,
-inside the segment's page-rounded extent, with its permission. -/
+/-- A page asked of the new space, for a file page or a zero page:
+a page, at or above EXEC_MIN_ADDR, below the stack's base, inside
+the segment's page-rounded extent, with its permission. -/
 theorem frame_page (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 77 ∨ (s.cpu c).pc = 98) :
+    (hs : (s.cpu c).pc = 80 ∨ (s.cpu c).pc = 115) :
     (s.cpu c).l "page" % 4096 = 0 ∧
+    65536 ≤ (s.cpu c).l "page" ∧
     (s.cpu c).l "page" + 4096 ≤ 140737488285696 ∧
     (s.cpu c).l "pva" - (s.cpu c).l "pva" % 4096 ≤ (s.cpu c).l "page" ∧
     (s.cpu c).l "page" < (s.cpu c).l "pva" + (s.cpu c).l "pmsz" ∧
@@ -601,26 +690,45 @@ theorem frame_page (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
   have hc := load_inv n h c
   rcases hs with hs | hs <;> at_site hc hs
 
-/-- A read of a segment's file bytes: inside the file and the
-segment's bytes, to the address the segment gives them, inside the
-frame. -/
-theorem read_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 81) :
-    (s.cpu c).l "src" + (s.cpu c).l "nb" ≤ (s.cpu c).l "len" ∧
-    (s.cpu c).l "poff" ≤ (s.cpu c).l "src" ∧
-    (s.cpu c).l "src" + (s.cpu c).l "nb" ≤ (s.cpu c).l "poff" + (s.cpu c).l "pfsz" ∧
-    (s.cpu c).l "src" + (s.cpu c).l "pva" = (s.cpu c).l "a" + (s.cpu c).l "poff" ∧
-    (s.cpu c).l "page" + (s.cpu c).l "po" = (s.cpu c).l "a" ∧
-    (s.cpu c).l "po" + (s.cpu c).l "nb" ≤ 4096 := by
+/-- The page whose tail past the file bytes is zeroed: likewise, and
+one of the segment's file pages. -/
+theorem tail_page (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 104) :
+    (s.cpu c).l "zpage" % 4096 = 0 ∧
+    65536 ≤ (s.cpu c).l "zpage" ∧
+    (s.cpu c).l "zpage" + 4096 ≤ 140737488285696 ∧
+    (s.cpu c).l "pva" - (s.cpu c).l "pva" % 4096 ≤ (s.cpu c).l "zpage" ∧
+    (s.cpu c).l "zpage" < (s.cpu c).l "pva" + (s.cpu c).l "pfsz" ∧
+    (s.cpu c).l "prot" = (s.cpu c).l "pw" + 2 * (s.cpu c).l "px" := by
+  have hc := load_inv n h c
+  at_site hc hs
+
+/-- A file page read into its frame: at most a page, inside the file
+or nothing, from a page boundary of the file, the page of the file
+that the segment puts at this address. -/
+theorem fill_within (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 91) :
+    (s.cpu c).l "nb" ≤ 4096 ∧
+    ((s.cpu c).l "nb" = 0 ∨ (s.cpu c).l "fo" + (s.cpu c).l "nb" ≤ (s.cpu c).l "len") ∧
+    (s.cpu c).l "fo" % 4096 = 0 ∧
+    (s.cpu c).l "fo" + (s.cpu c).l "pva" = (s.cpu c).l "page" + (s.cpu c).l "poff" := by
+  have hc := load_inv n h c
+  at_site hc hs
+
+/-- The tail zeroed starts inside its page, where the file bytes end. -/
+theorem zero_tail (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 108) :
+    0 < (s.cpu c).l "zo" ∧ (s.cpu c).l "zo" < 4096 ∧
+    (s.cpu c).l "zpage" + (s.cpu c).l "zo" = (s.cpu c).l "pva" + (s.cpu c).l "pfsz" := by
   have hc := load_inv n h c
   at_site hc hs
 
 /-- What a successful load reports. -/
 theorem set_result (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hs : (s.cpu c).pc = 120) :
-    0 < (s.cpu c).l "entry" ∧ (s.cpu c).l "entry" < 140737488355328 ∧
+    (hs : (s.cpu c).pc = 137) :
+    (s.cpu c).l "entry" < 140737488355328 ∧
     (s.cpu c).l "end" ≤ 140737488285696 ∧ (s.cpu c).l "phdr" < 140737488285696 ∧
-    (s.cpu c).l "phnum" ≤ 16 := by
+    1 ≤ (s.cpu c).l "phnum" ∧ (s.cpu c).l "phnum" ≤ 73 := by
   have hc := load_inv n h c
   at_site hc hs
 
@@ -654,7 +762,7 @@ theorem no_wrap (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) {i
   have hi := load_inv n h c
   simp only [InvCpu] at hi
   rw [prog_eq] at hins
-  pc_cases (s.cpu c).pc : 123 with hp
+  pc_cases (s.cpu c).pc : 140 with hp
   all_goals first
     | (simp only [progL, hp, List.getElem?_cons_succ, List.getElem?_cons_zero,
         Option.some.injEq] at hins
@@ -701,7 +809,7 @@ def callTexts : Stmt → List String
 theorem calls_eq : callTexts elfLoad =
     [sizeCall, readEhdrCall, staticCall, phoffCall, phnumCall, entryCall, readPhdrsCall,
      ptypeCall, pwCall, pxCall, poffCall, pvaCall, pfszCall, pmszCall,
-     frameCall, readCall, frameCall, setCall] := by
+     frameCall, fillCall, tailFrameCall, zeroTailCall, frameCall, zeroCall, setCall] := by
   decide
 
 end Proc.ExecLoad

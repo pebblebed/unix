@@ -247,20 +247,38 @@ arithmetic on its header and program-header fields does not wrap;
 every read of the image is inside the file, and inside the buffer or
 the frame it is read into; a program header is read at an index
 below the count read; and every page the loader asks of the new
-space is a page of the segment it is placing, below the initial
-stack's base and so inside the user half, with the segment's
-permission, never writable and executable both. Proved for every
-image (exec_load.lean, emitted as exec_load.c: no_wrap, ehdr_within,
-phdrs_within, field_index, read_within, frame_page, set_result;
-under SC and x86-TSO, the program being store-free), with each field
-the image supplies drawn as any value its type holds;
-exec_load_sim.py fuzzed the same statements first. Relies:
-exec_load_prims.h's primitives read what they are asked and no more
+space is a page of the segment it is placing, at or above
+EXEC_MIN_ADDR and below the initial stack's base, so inside the user
+half, with the segment's permission, never writable and executable
+both. Proved for every image (exec_load.lean, emitted as
+exec_load.c: no_wrap, ehdr_within, phdrs_within, field_index,
+fill_within, frame_page, tail_page, zero_tail, set_result; under SC
+and x86-TSO, the program being store-free), with each field the
+image supplies drawn as any value its type holds; exec_load_sim.py
+fuzzed the same statements first. Relies: exec_load_prims.h's
+primitives read what they are asked and no more
 (arch/x86_64/INVARIANTS.md, "proc/exec.c"), and exec_page_frame
 gives an image at most EXEC_MAX_PAGES pages, which is what ends the
 loader's loops. Not yet of the emitted code: the initial stack's
-layout (exec.c, build_stack, trusted), and the loader's agreement
-with Linux on which images it refuses.
+layout (exec.c, build_stack, trusted).
+
+An image is placed as Linux places it, and fails as it fails there.
+Each PT_LOAD segment's file pages are whole pages of the file, then
+zero pages to its memory size; a page takes the permission and the
+contents of the segment placed on it last, so segments that overlap
+or share a page (board row P4) end as a later mapping leaves them.
+A file that is not an x86-64 executable with a page of program
+headers inside it is ERR(ENOEXEC) and the caller's image is whole.
+An executable whose segments cannot be placed, or whose entry is
+outside the user half, kills the caller with SIGSEGV after the
+group's other threads are gone: Linux has passed its point of no
+return there, and nothing of the old image is seen again. On
+executions: user/t_exec.c runs thirty-three such images
+(tools/mkhostile.py) on both kernels and the differential test
+compares what became of each. Three differences stand
+(exec_load.lean's header): a segment writable and executable is
+refused, by choice; zero pages take the segment's permission; a file
+page wholly past the file's end is zero, not a SIGBUS.
 
 vfork suspends the caller until the child's address space is no longer
 the caller's. The caller cannot run while the child can modify its

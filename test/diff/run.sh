@@ -19,7 +19,7 @@ initrd=${INITRD:-$(dirname "$kernel")/initramfs.cpio}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
-progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow sh}
+progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow t_exec sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
 
 if [ ! -f "$linux" ]; then

@@ -543,14 +543,23 @@ Further assignments (2026-11-12, the same authority), to sessions
 whose rows are in: P1's session has the program loader, proc/exec.c,
 emitted and proved (no arithmetic on a hostile image's fields wraps
 or maps outside the user range; segments that share a page with
-different permissions, board row P4; in, 2026-11-12, as a first
-checkpoint: the walk of the image, proc/exec_load.lean ->
-exec_load.c, `exec_elf_load`, with `no_wrap`, the reads inside the
-file and their buffers and `frame_page`, for every image, the
-loader's behaviour unchanged; owed: the initial stack's layout
-emitted likewise, hostile images in the differential test with the
-reference kernel as the oracle and the loader's refusals brought to
-Linux's, death after the point of no return, and P4); M2b's session has the pipe,
+different permissions, board row P4; in, 2026-11-12: the walk of
+the image, proc/exec_load.lean -> exec_load.c, `exec_elf_load`, with
+`no_wrap`, the reads inside the file and their buffers and
+`frame_page`, for every image; then, the reference kernel being the
+oracle, thirty-three hostile images in the differential test
+(user/t_exec.c, tools/mkhostile.py) and the loader reshaped until
+both kernels agree on every one: segments placed as Linux's mappings
+place them, whole file pages and then zero pages, a later segment's
+page and permission over an earlier one's, which is P4; ENOEXEC
+where Linux gives it and death by SIGSEGV past the point of no
+return where Linux kills; the theorems re-proved of the new program.
+Found on the way: Linux reads EI_CLASS and EI_DATA nowhere, refuses
+an image with no program headers, and places nothing below
+mmap_min_addr. Owed: the initial stack's layout emitted likewise
+(build_stack is trusted C still); a page past the file's end that
+raises SIGBUS when touched, which needs vm/; that the loader's loops
+end, today exec_page_frame's page bound); M2b's session has the pipe,
 files/pipe.c, emitted and proved (bytes conserved and in order, no
 lost wakeup of a blocked reader or writer, end of file and EPIPE;
 a checkpoint is in, 2026-11-12: files/pipe.lean, the program and its

@@ -579,11 +579,13 @@ Map of the source tree:
                          primitives, the initial stack, the switch to
                          the new image; elf.h
       exec_load.lean     the ELF loader's walk of an image a user
-                         supplies: for every image no arithmetic
-                         wraps, every read is inside the file and its
-                         buffer or frame, every page asked for is a
-                         page of its segment below the stack, under
-                         SC and x86-TSO; exec_load_gen.lean prints
+                         supplies, segments placed as Linux's
+                         mappings place them: for every image no
+                         arithmetic wraps, every read is inside the
+                         file and its buffer or frame, every page
+                         asked for is a page of its segment between
+                         EXEC_MIN_ADDR and the stack, under SC and
+                         x86-TSO; exec_load_gen.lean prints
                          exec_load.c; exec_load_sim.py fuzzes the
                          invariant with hostile headers
       exec_load.c        generated; exec_load_prims.h (the header's
@@ -632,10 +634,12 @@ Map of the source tree:
                          the initramfs (initramfs.manifest, the
                          archive both kernels boot); t_abi.c,
                          t_musl.c, t_thread.c, t_file.c, t_tty.c,
-                         t_job.c, t_poll.c, t_fault.c and t_cow.c (the
-                         last eight hosted C against musl; t_fault
-                         hands each kind of user copy a bad pointer,
-                         t_cow forks and writes on both sides) are
+                         t_job.c, t_poll.c, t_fault.c, t_cow.c and
+                         t_exec.c (the last nine hosted C against
+                         musl; t_fault hands each kind of user copy a
+                         bad pointer, t_cow forks and writes on both
+                         sides, t_exec execs the hostile images
+                         tools/mkhostile.py makes of hello.elf) are
                          the differential harness's
                          programs (test/diff); t_tty and t_job read
                          what the harness feeds the serial port

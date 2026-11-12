@@ -3,9 +3,10 @@
  * Do not edit. The Lean file holds the loader's walk of an image, the
  * proofs that for every image no arithmetic wraps (no_wrap), every
  * read is inside the file and its buffer or frame (ehdr_within,
- * phdrs_within, field_index, read_within) and every page asked for
- * is a page of its segment below the stack (frame_page), and the
- * printer that produced this text. The primitives are
+ * phdrs_within, field_index, fill_within) and every page asked for
+ * is a page of its segment between EXEC_MIN_ADDR and the stack
+ * (frame_page, tail_page), and the printer that produced this text.
+ * Segments are placed as Linux's mappings place them. The primitives are
  * proc/exec_load_prims.h (proc/exec.c).
  */
 #include <stdint.h>
@@ -34,14 +35,16 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
     uint64_t phdr;
     uint64_t phbytes;
     uint64_t i;
+    uint64_t vo;
+    uint64_t fo;
     uint64_t prot;
     uint64_t top;
-    uint64_t a;
-    uint64_t left;
-    uint64_t src;
-    uint64_t po;
     uint64_t page;
+    uint64_t fe;
     uint64_t nb;
+    uint64_t zs;
+    uint64_t zo;
+    uint64_t zpage;
     uint64_t fend;
     r = 0;
     end = 0;
@@ -61,7 +64,7 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
                 phoff = elf_eh_phoff(eh);
                 phnum = elf_eh_phnum(eh);
                 entry = elf_eh_entry(eh);
-                if (ELF_PHNUM_MAX < phnum || len < phoff) {
+                if (phnum == 0 || ELF_PHNUM_MAX < phnum || len < phoff) {
                     r = ERR(ENOEXEC);
                 } else {
                     phbytes = phnum * ELF_PHDR_SIZE;
@@ -82,81 +85,101 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
                                     pva = elf_ph_vaddr(ph, i);
                                     pfsz = elf_ph_filesz(ph, i);
                                     pmsz = elf_ph_memsz(ph, i);
+                                    vo = (pva) % (PAGE_SIZE);
+                                    fo = (poff) % (PAGE_SIZE);
                                     if (pw == 1 && px == 1) {
                                         r = ERR(ENOEXEC);
                                     } else {
-                                        if (pmsz < pfsz || len < poff) {
-                                            r = ERR(ENOEXEC);
+                                        if (pmsz < pfsz) {
+                                            r = ERR(EINVAL);
                                         } else {
-                                            if (len - poff < pfsz) {
-                                                r = ERR(ENOEXEC);
+                                            if (EXEC_STACK_BASE < pva || pva == EXEC_STACK_BASE) {
+                                                r = ERR(EINVAL);
                                             } else {
-                                                if (EXEC_STACK_BASE < pva || pva == EXEC_STACK_BASE) {
-                                                    r = ERR(ENOEXEC);
+                                                if (EXEC_STACK_BASE - pva < pmsz) {
+                                                    r = ERR(EINVAL);
                                                 } else {
-                                                    if (EXEC_STACK_BASE - pva < pmsz) {
-                                                        r = ERR(ENOEXEC);
+                                                    if (pva < EXEC_MIN_ADDR) {
+                                                        r = ERR(EINVAL);
                                                     } else {
-                                                        prot = 0;
-                                                        if (pw == 1) {
-                                                            prot = SPACE_PROT_W;
-                                                        }
-                                                        if (px == 1) {
-                                                            prot = SPACE_PROT_X;
-                                                        }
-                                                        top = pva + pmsz;
-                                                        if (end < top) {
-                                                            end = top;
-                                                        }
-                                                        a = pva;
-                                                        left = pfsz;
-                                                        src = poff;
-                                                        ok = 1;
-                                                        while (0 < left && ok == 1) {
-                                                            po = (a) % (PAGE_SIZE);
-                                                            page = a - po;
-                                                            nb = PAGE_SIZE - po;
-                                                            if (left < nb) {
-                                                                nb = left;
-                                                            }
-                                                            fr = exec_page_frame(L, page, prot);
-                                                            if (fr == 0) {
-                                                                ok = 0;
-                                                            } else {
-                                                                rd = exec_image_read(img, src, fr, po, nb);
-                                                                if (rd == 0) {
-                                                                    ok = 0;
-                                                                } else {
-                                                                    a = a + nb;
-                                                                    left = left - nb;
-                                                                    src = src + nb;
-                                                                }
-                                                            }
-                                                        }
-                                                        if (ok == 1) {
-                                                            left = pmsz - pfsz;
-                                                            while (0 < left && ok == 1) {
-                                                                po = (a) % (PAGE_SIZE);
-                                                                page = a - po;
-                                                                nb = PAGE_SIZE - po;
-                                                                if (left < nb) {
-                                                                    nb = left;
-                                                                }
-                                                                fr = exec_page_frame(L, page, prot);
-                                                                if (fr == 0) {
-                                                                    ok = 0;
-                                                                } else {
-                                                                    a = a + nb;
-                                                                    left = left - nb;
-                                                                }
-                                                            }
-                                                        }
-                                                        if (ok == 0) {
-                                                            r = ERR(ENOMEM);
+                                                        if (EXEC_OFF_MAX < poff || poff == EXEC_OFF_MAX) {
+                                                            r = ERR(EINVAL);
                                                         } else {
-                                                            fend = poff + pfsz;
-                                                            if ((poff < phoff || poff == phoff) && phoff < fend) {
-                                                                phdr = pva + phoff - poff;
+                                                            if (vo != fo) {
+                                                                r = ERR(EINVAL);
+                                                            } else {
+                                                                prot = 0;
+                                                                if (pw == 1) {
+                                                                    prot = SPACE_PROT_W;
+                                                                }
+                                                                if (px == 1) {
+                                                                    prot = SPACE_PROT_X;
+                                                                }
+                                                                top = pva + pmsz;
+                                                                if (end < top) {
+                                                                    end = top;
+                                                                }
+                                                                page = pva - vo;
+                                                                ok = 1;
+                                                                if (0 < pfsz) {
+                                                                    fo = poff - vo;
+                                                                    fe = pva + pfsz;
+                                                                    while (page < fe && ok == 1) {
+                                                                        fr = exec_page_frame(L, page, prot);
+                                                                        if (fr == 0) {
+                                                                            ok = 0;
+                                                                        } else {
+                                                                            nb = 0;
+                                                                            if (fo < len) {
+                                                                                nb = len - fo;
+                                                                                if (PAGE_SIZE < nb) {
+                                                                                    nb = PAGE_SIZE;
+                                                                                }
+                                                                            }
+                                                                            rd = exec_page_fill(img, fo, fr, nb);
+                                                                            if (rd == 0) {
+                                                                                ok = 0;
+                                                                            } else {
+                                                                                page = page + PAGE_SIZE;
+                                                                                fo = fo + PAGE_SIZE;
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                                if (ok == 1 && pfsz < pmsz) {
+                                                                    zs = pva + pfsz;
+                                                                    zo = (zs) % (PAGE_SIZE);
+                                                                    if (0 < pfsz && pw == 1 && zo != 0) {
+                                                                        zpage = zs - zo;
+                                                                        fr = exec_page_frame(L, zpage, prot);
+                                                                        if (fr == 0) {
+                                                                            ok = 0;
+                                                                        } else {
+                                                                            exec_frame_zero(fr, zo);
+                                                                        }
+                                                                    }
+                                                                    page = zs;
+                                                                    if (zo != 0) {
+                                                                        page = zs - zo + PAGE_SIZE;
+                                                                    }
+                                                                    while (page < top && ok == 1) {
+                                                                        fr = exec_page_frame(L, page, prot);
+                                                                        if (fr == 0) {
+                                                                            ok = 0;
+                                                                        } else {
+                                                                            exec_frame_zero(fr, 0);
+                                                                            page = page + PAGE_SIZE;
+                                                                        }
+                                                                    }
+                                                                }
+                                                                if (ok == 0) {
+                                                                    r = ERR(ENOMEM);
+                                                                } else {
+                                                                    fend = poff + pfsz;
+                                                                    if ((poff < phoff || poff == phoff) && phoff < fend) {
+                                                                        phdr = pva + phoff - poff;
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -167,8 +190,8 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
                                 }
                                 i = i + 1;
                             }
-                            if (r == 0 && (entry == 0 || USER_TOP < entry || entry == USER_TOP)) {
-                                r = ERR(ENOEXEC);
+                            if (r == 0 && (USER_TOP < entry || entry == USER_TOP)) {
+                                r = ERR(EINVAL);
                             }
                         }
                     }

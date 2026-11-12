@@ -15,6 +15,7 @@ file bin/t_job 755 user/bin/t_job.elf
 file bin/t_poll 755 user/bin/t_poll.elf
 file bin/t_fault 755 user/bin/t_fault.elf
 file bin/t_cow 755 user/bin/t_cow.elf
+file bin/t_exec 755 user/bin/t_exec.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)
@@ -66,3 +67,38 @@ text etc/hostname 644 punix
 file etc/session.sh 644 user/sh.session
 dir  etc/empty 755
 file etc/noexec 644 user/initramfs.manifest
+# the hostile images of the exec test (tools/mkhostile.py, user/t_exec.c)
+dir  x 755
+file x/ok 755 user/bin/x/ok
+file x/short32 755 user/bin/x/short32
+file x/short63 755 user/bin/x/short63
+file x/magic 755 user/bin/x/magic
+file x/class32 755 user/bin/x/class32
+file x/bigendian 755 user/bin/x/bigendian
+file x/type_rel 755 user/bin/x/type_rel
+file x/machine 755 user/bin/x/machine
+file x/phentsize 755 user/bin/x/phentsize
+file x/phnum0 755 user/bin/x/phnum0
+file x/phnum_huge 755 user/bin/x/phnum_huge
+file x/phoff_eof 755 user/bin/x/phoff_eof
+file x/phoff_wrap 755 user/bin/x/phoff_wrap
+file x/entry0 755 user/bin/x/entry0
+file x/entry_unmap 755 user/bin/x/entry_unmap
+file x/entry_top 755 user/bin/x/entry_top
+file x/entry_kernel 755 user/bin/x/entry_kernel
+file x/fsz_gt_msz 755 user/bin/x/fsz_gt_msz
+file x/off_wrap 755 user/bin/x/off_wrap
+file x/fsz_eof 755 user/bin/x/fsz_eof
+file x/fsz_wrap 755 user/bin/x/fsz_wrap
+file x/misalign 755 user/bin/x/misalign
+file x/va_zero 755 user/bin/x/va_zero
+file x/va_top 755 user/bin/x/va_top
+file x/va_kernel 755 user/bin/x/va_kernel
+file x/va_wrap 755 user/bin/x/va_wrap
+file x/msz_huge 755 user/bin/x/msz_huge
+file x/msz_wrap 755 user/bin/x/msz_wrap
+file x/msz_stack 755 user/bin/x/msz_stack
+file x/unsorted 755 user/bin/x/unsorted
+file x/overlap 755 user/bin/x/overlap
+file x/share_bss 755 user/bin/x/share_bss
+file x/share_file 755 user/bin/x/share_file
