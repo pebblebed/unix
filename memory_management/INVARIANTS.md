@@ -225,7 +225,9 @@ above.
 
 No two threads are inside the lists (`lock_exclusive`), and the
 section is at most SLAB_MAX = 36 + 7 * (FRAME_SIZE / 16) model steps
-of its own instructions (`section_boundedA`), plus the frame
+of its own instructions (`section_boundedA`; of the program with the
+real lock, `section_bounded`, counting the steps whose image under the
+pc map moves, the lock's own stutters not counted), plus the frame
 allocator's inside a grow or a return.
 
 Under x86-TSO (slab_alloc/slab_tso.lean, `slab_tso`,

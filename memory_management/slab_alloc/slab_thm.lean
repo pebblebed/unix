@@ -37,6 +37,12 @@ specification.
 The same are then read off the program with the lock's real bodies
 (`progC`), by model/Refine.lean and a discipline read through the
 pc map (`AllowedC`, `DReachC`, `DReach_refines`).
+`section_bounded` is `section_boundedA` read the same way: a run of
+one CPU of `progC` by allowed steps through which it owns the lock
+(read through the map) has at most SLAB_MAX steps whose image under
+`rmap.φ` moves (`movesC`); the run is matched step for step by a run
+of `progA` (`run_refines`), the stutters dropped. The stutters, the
+real lock's own steps, are not bounded here.
 
 The x86-TSO form is slab_tso.lean. Not proved: that a returned
 frame is not returned again, which is the frame
@@ -419,6 +425,71 @@ theorem DReach_refines {s : Sys n} (h : DReachC s) :
       have : Allowed (rmap.projS s') k := by rw [← he]; exact ha
       exact (allowed_proj s' k).1 this
 
+/-- Running CPU `k` of the concrete program alone for the choices `vs`. -/
+def runKC (k : Fin n) : Sys n → List Nat → Sys n
+  | s, [] => s
+  | s, v :: vs => runKC k (step progC s k v) vs
+
+/-- `k` owns the lock, read through the map, at every state the run of
+the concrete program passes through, the start included and the end
+excluded, and each of its steps is allowed. -/
+def allInC (k : Fin n) : Sys n → List Nat → Prop
+  | _, [] => True
+  | s, v :: vs => holdsL (absCpu (s.cpu k)) ∧ AllowedC s k ∧ allInC k (step progC s k v) vs
+
+/-- The steps of the run whose image under the pc map moves: those
+that are a step of the abstract program. The others are stutters, the
+real lock's own instructions inside the specification's one. -/
+def movesC (k : Fin n) : Sys n → List Nat → Nat
+  | _, [] => 0
+  | s, v :: vs => (if rmap.φ ((step progC s k v).cpu k).pc = rmap.φ (s.cpu k).pc then 0 else 1) +
+      movesC k (step progC s k v) vs
+
+/-- A run of the concrete program, beside a state of the abstract one
+it projects to, is matched by a run of the abstract program at least
+as long as its moving steps, through which the abstract CPU owns the
+lock by allowed steps, to a state the concrete end projects to. -/
+theorem run_refines {k : Fin n} : ∀ (vs : List Nat) (s s' : Sys n), DReach s' →
+    rmap.absS s = rmap.projS s' → allInC k s vs →
+    ∃ ws, allIn k s' ws ∧ rmap.absS (runKC k s vs) = rmap.projS (runK k s' ws) ∧
+      movesC k s vs ≤ ws.length
+  | [], s, s', _, he, _ => ⟨[], trivial, he, Nat.zero_le _⟩
+  | v :: vs, s, s', hd, he, hin => by
+    by_cases hs : rmap.absS (step progC s k v) = rmap.absS s
+    · obtain ⟨ws, hw, he', hm⟩ := run_refines vs (step progC s k v) s' hd (hs.trans he) hin.2.2
+      refine ⟨ws, hw, by simpa [runKC] using he', ?_⟩
+      have hpc : rmap.φ ((step progC s k v).cpu k).pc = rmap.φ (s.cpu k).pc :=
+        congrArg (fun t => (t.cpu k).pc) hs
+      simp only [movesC, hpc, ite_true, Nat.zero_add]; exact hm
+    · have hm : rmap.absS (step progC s k v) = rmap.projS (step progA s' k v) := by
+        rcases sim_step rmap sim_ok s k v with h1 | h1
+        · exact absurd h1 hs
+        · rw [h1, he]; exact (projS_step rmap respects_ok s' k v).symm
+      have hA : Allowed s' k := (allowed_proj s' k).1 (by rw [← he]; exact hin.2.1)
+      have hL : holdsL (s'.cpu k) := by
+        have hc : rmap.abs (s.cpu k) = rmap.proj (s'.cpu k) := congrArg (fun t => t.cpu k) he
+        exact (holdsL_proj _).1 (hc ▸ hin.1)
+      obtain ⟨ws, hw, he', hmv⟩ :=
+        run_refines vs (step progC s k v) (step progA s' k v) (DReach.next k v hd hA) hm hin.2.2
+      refine ⟨v :: ws, ⟨hL, hA, hw⟩, by simpa [runKC, runK] using he', ?_⟩
+      simp only [movesC, List.length_cons]; split <;> omega
+
+/-- The section's bound, of the program with the real lock: a run of
+one CPU by allowed steps, through which it owns the lock, has at most
+`SLAB_MAX` steps whose image under the pc map moves. The steps that do
+not move are the real lock's own, run inside one of the
+specification's instructions (concurrency/adaptive_spec.lean,
+`acquireMap`); this theorem does not count them. -/
+theorem section_bounded {s : Sys n} (h : DReachC s) (k : Fin n) (vs : List Nat)
+    (hin : allInC k s vs) (hend : holdsL (absCpu ((runKC k s vs).cpu k))) :
+    movesC k s vs ≤ SLAB_MAX := by
+  obtain ⟨s', hd, he⟩ := DReach_refines h
+  obtain ⟨ws, hw, he', hm⟩ := run_refines vs s s' hd he hin
+  have hc : rmap.abs ((runKC k s vs).cpu k) = rmap.proj ((runK k s' ws).cpu k) :=
+    congrArg (fun t => t.cpu k) he'
+  have := section_boundedA hd k ws hw ((holdsL_proj _).1 (hc ▸ hend))
+  omega
+
 theorem viewsC_eq {s s' : Sys n} (he : rmap.absS s = rmap.projS s') : viewsC s = views s' := by
   funext c
   have hcpu : rmap.abs (s.cpu c) = rmap.proj (s'.cpu c) := congrArg (fun t => t.cpu c) he
@@ -571,5 +642,8 @@ theorem bad_pcs : rmap.φ 225 = 103 ∧ rmap.φ 236 = 114 ∧ rmap.φ 243 = 121 
 
 /-- info: 'MemoryManagement.Slab.frame_return_empty' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms frame_return_empty
+
+/-- info: 'MemoryManagement.Slab.section_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms section_bounded
 
 end MemoryManagement.Slab
