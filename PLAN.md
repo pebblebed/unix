@@ -2117,7 +2117,35 @@ level's list gains the blocker at its end. Needs: model/Chain.lean's
 new list is duplicate-free and disjoint from the others (the blocker
 on no list). Imitate: scheduler/fifo.lean's push and
 scheduler/runqueue2_inv.lean's enqueue (a doubly linked list with a
-mirror).
+mirror). Landed, concurrency/turnstile2_w4.lean: the witness after a
+link is `wlink W i x` (list `i` with `x` at its end); `ListsOK.link`
+is the lists after either link store, given the level's new chain
+(at 29 the one node, by `tl0` and `tnextSelf`; at 31 `append_last`
+from `tlLast`), the blocker's transit traded for membership in
+`carry`; `CpuOK.sameK` and `CpuOK.afterLink` carry the other CPUs'
+clauses (another lock's section reads another turnstile, `other_ts`);
+`ListsOK.tailK` and `CpuOK.sameTail` the tail store. `step_31` and
+`step_32` are proved. `step_29` holds under `h73 : ∀ c, 73 ≤ pc ≤ 76
+→ (s.cpu c).l "ts" ≠ (s.cpu k).l "ts"`, which `Inv` does not give:
+`lastOne` reads the lists of a turnstile a waker has just handed back,
+where `tsActive` no longer speaks, and nothing stops that turnstile
+from being the blocker's lock's (`inactive` and `don_free` let a lock
+take it once 73 has cleared `lts`, since nothing says the woken thread
+still holds it); the head store at 29 then breaks `lastOne`. At 31
+the level is not empty, so the hypothesis is proved there. The clause
+to add, in turnstile2_inv.lean's `CpuOK` (the grain did not add it,
+by its rules): `lastKeeps : (73 ≤ c.pc ∧ c.pc ≤ 76) → g "ts" (c.l "t")
+= c.l "ts"`, the last sleeper keeps the turnstile handed back (made at
+72: the count was 1, so the unlinked thread is the lock's one carrier;
+kept since only 2, 86 and 87 write `ts`). With it `h73` follows: a
+blocker whose lock named the waker's turnstile would be that lock's
+one carrier (its levels empty by `lastOne`, no other CPU in the lock's
+section), naming the woken thread's turnstile, which `ownInj` forbids;
+T.7 calls `step_29` with that. turnstile2_sim.py's 40 runs keep the
+clause in every state at 73 to 76 (38217 states, 150 of them with a
+blocker at 29 beside; a wrapper, not yet in `check_inv`), and its own
+40 runs still hold. T.5 may want `tsActive` at 73 too (the
+store of `lts` there must know which turnstile it unnames).
 T.5, the wake's writes: 62, 66, 68 (the unlink at a head: the witness
 loses its first thread; `Gap`), 69 (`on` cleared), 71 (`cnt`), 73 and
 74 (the turnstile handed back), 86 and 87 (the swap; `carry0` during

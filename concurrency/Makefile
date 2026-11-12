@@ -43,10 +43,11 @@ adaptive.c: $(AGEN)
 $(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
          turnstile2.lean turnstile2_inv.lean turnstile2_lem.lean turnstile2_fr.lean \
          turnstile2_step.lean turnstile2_step2.lean turnstile2_lock.lean turnstile2_w1.lean turnstile2_w3.lean \
-         turnstile2_w3d.lean corelock.lean $(MODEL) \
+         turnstile2_w3d.lean turnstile2_w4.lean corelock.lean $(MODEL) \
          $(ROOT)/model/Chain.lean $(ROOT)/model/Progress.lean
 	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_fifo concurrency.turnstile_wakers \
-	  concurrency.turnstile2_lock concurrency.turnstile2_w1 concurrency.turnstile2_w3d
+	  concurrency.turnstile2_lock concurrency.turnstile2_w1 concurrency.turnstile2_w3d \
+	  concurrency.turnstile2_w4
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
