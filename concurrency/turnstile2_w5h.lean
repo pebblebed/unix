@@ -132,6 +132,11 @@ theorem ListsOK.handBack (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W
     by_cases hck : c = k
     · rw [hck] at hm; unfold moving at hm; omega
     · rw [hcpu c hck]
+  have rMovL : ∀ c, moving (s.cpu c) → (s'.cpu c).l "l" = (s.cpu c).l "l" := by
+    intro c hm
+    by_cases hck : c = k
+    · rw [hck] at hm; unfold moving at hm; omega
+    · rw [hcpu c hck]
   have rSl : ∀ c, sleeping (s'.cpu c) ↔ sleeping (s.cpu c) := by
     intro c
     by_cases hck : c = k
@@ -232,9 +237,10 @@ theorem ListsOK.handBack (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W
       rw [rMovT c hm']; exact hL.movNot c hm' i
     movSpin := fun c hm => by
       have hm' := (rMovI c).1 hm
-      obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm'
+      obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm'
       rw [rMovT c hm', est]
-      exact ⟨hb, c', e, (rSl c').2 hs⟩
+      exact ⟨hb, c', e, (rSl c').2 hs,
+        (congrArg (fun x => x.l "l") (rAS c' (Or.inr hs))).trans (hl.trans (rMovL c hm').symm)⟩
     cntOK := fun l hl hlo hhi => by
       have hl1 := hne l hl
       rw [hl' l hl1] at hl ⊢; rw [ec]

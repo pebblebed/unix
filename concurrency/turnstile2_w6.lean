@@ -537,12 +537,12 @@ theorem ListsOK.cut (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.c
       by_cases hck : c = k
       · subst hck
         rw [hmtK, est]
-        exact ⟨hblk, c0, e0, by rw [hcpu c0 hc0k]; exact hsl0⟩
+        exact ⟨hblk, c0, e0, by rw [hcpu c0 hc0k, hk2]; exact ⟨hsl0, hl0⟩⟩
       · rw [hcpu c hck] at hm ⊢
-        obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm
+        obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm
         have hck' := hkNot c' (Or.inr (Or.inr (Or.inl hs)))
         rw [est]
-        exact ⟨hb, c', e, by rw [hcpu c' hck']; exact hs⟩
+        exact ⟨hb, c', e, by rw [hcpu c' hck']; exact ⟨hs, hl⟩⟩
     cntOK := fun l hl hlo hhi => by
       rw [el] at hl ⊢; rw [ec]
       have hlk : l ≠ (s.cpu k).l "l" := fun e => hhi k ((rHighK l).2 e)

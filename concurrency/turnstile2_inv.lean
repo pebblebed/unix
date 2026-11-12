@@ -340,9 +340,11 @@ structure ListsOK (s : Sys n) (W : Nat → List Nat) : Prop where
   popU   : ∀ c c' : Fin n, popping (s.cpu c) → popping (s.cpu c') →
              poppedT (s.cpu c) = poppedT (s.cpu c') → c = c'
   movNot : ∀ c : Fin n, moving (s.cpu c) → ∀ i, (s.cpu c).l "t" ∉ W i
-  /-- A move's thread is asleep and BLOCKED: no waker can have it. -/
+  /-- A move's thread is asleep and BLOCKED, on the mover's lock: no
+  waker can have it. -/
   movSpin : ∀ c : Fin n, moving (s.cpu c) → s.g "state" ((s.cpu c).l "t") = BLOCKED ∧
-              ∃ c' : Fin n, c'.val + 1 = (s.cpu c).l "t" ∧ sleeping (s.cpu c')
+              ∃ c' : Fin n, c'.val + 1 = (s.cpu c).l "t" ∧ sleeping (s.cpu c') ∧
+                (s.cpu c').l "l" = (s.cpu c).l "l"
   /-- The count is the lists' total, but for the windows. -/
   cntOK  : ∀ l, s.g "lts" l ≠ 0 → (∀ c, ¬ cntLow (s.cpu c) l) → (∀ c, ¬ cntHigh (s.cpu c) l) →
              s.g "cnt" (s.g "lts" l) = total W (s.g "lts" l)

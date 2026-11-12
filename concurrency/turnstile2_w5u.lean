@@ -417,10 +417,10 @@ theorem ListsOK.popHead (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W 
     movSpin := fun c hm => by
       have hck := hkNot' c (Or.inl hm)
       rw [hcpu c hck] at hm ⊢
-      obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm
+      obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm
       have hck' := hkNot c' (Or.inr (Or.inr (Or.inl hs)))
       rw [est]
-      exact ⟨hb, c', e, by rw [hcpu c' hck']; exact hs⟩
+      exact ⟨hb, c', e, by rw [hcpu c' hck']; exact ⟨hs, hl⟩⟩
     cntOK := fun l hl hlo hhi => by
       rw [el] at hl ⊢; rw [ec]
       have hlk : l ≠ (s.cpu k).l "l" := fun e => hhi k ((rHighK l).2 e)
@@ -782,6 +782,11 @@ theorem ListsOK.tailQ (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s
     by_cases hck : c = k
     · rw [hck] at hm; unfold moving at hm; omega
     · rw [hcpu c hck]
+  have rMovL : ∀ c, moving (s.cpu c) → (s'.cpu c).l "l" = (s.cpu c).l "l" := by
+    intro c hm
+    by_cases hck : c = k
+    · rw [hck] at hm; unfold moving at hm; omega
+    · rw [hcpu c hck]
   have rSl : ∀ c, sleeping (s'.cpu c) ↔ sleeping (s.cpu c) := by
     intro c
     by_cases hck : c = k
@@ -871,9 +876,10 @@ theorem ListsOK.tailQ (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s
       rw [rMovT c hm']; exact hL.movNot c hm' i
     movSpin := fun c hm => by
       have hm' := (rMovI c).1 hm
-      obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm'
+      obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm'
       rw [rMovT c hm', est]
-      exact ⟨hb, c', e, (rSl c').2 hs⟩
+      exact ⟨hb, c', e, (rSl c').2 hs,
+        (congrArg (fun x => x.l "l") (rAS c' (Or.inr hs))).trans (hl.trans (rMovL c hm').symm)⟩
     cntOK := fun l hl hlo hhi => by
       rw [el] at hl ⊢; rw [ec]
       exact hL.cntOK l hl (fun c hc => hlo c ((rLow c l).2 hc)) (fun c hc => hhi c ((rHigh c l).2 hc))

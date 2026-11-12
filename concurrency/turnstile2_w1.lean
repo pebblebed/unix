@@ -70,12 +70,13 @@ structure RolesEqT (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
+  movL      : moving c → c'.l "l" = c.l "l"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
 
 theorem RolesEqL.toT {g : Store} {W : Nat → List Nat} {c c' : Cpu} (h : RolesEqL g W c c') :
     RolesEqT g W c c' :=
   ⟨h.rTailStale, h.rPrevStale, h.rPriStale, h.rEnrolling, h.rUnlinked, h.rCntLow, h.rCntHigh,
-   h.rEmptyWin, h.rSwapWin, h.rSobjWin, h.rPopping, h.rMoving, h.rPoppedT, h.movT, h.lockL⟩
+   h.rEmptyWin, h.rSwapWin, h.rSobjWin, h.rPopping, h.rMoving, h.rPoppedT, h.movT, h.movL, h.lockL⟩
 
 section congrT
 
@@ -164,9 +165,10 @@ theorem ListsOK.congrT (h : ListsOK s W) (hg : GSameT s.g s'.g)
     rw [(hr c).movT hm']; exact h.movNot c hm' i
   movSpin c hm := by
     have hm' := (hr c).rMoving.1 hm
-    obtain ⟨hb, c', e, hs⟩ := h.movSpin c hm'
+    obtain ⟨hb, c', e, hs, hl⟩ := h.movSpin c hm'
     rw [(hr c).movT hm']
-    exact ⟨hMv c hm' hb, c', e, hSlM c c' hm' e hs⟩
+    exact ⟨hMv c hm' hb, c', e, hSlM c c' hm' e hs,
+      ((hr c').lockL (Or.inr hs)).trans (hl.trans ((hr c).movL hm').symm)⟩
   cntOK l hl hlo hhi := by
     rw [hg.lts] at hl ⊢; rw [hg.cnt]
     exact h.cntOK l hl (fun c hc => hlo c (((hr c).rCntLow l).2 hc))
@@ -236,7 +238,7 @@ theorem RolesEqT.early {g : Store} {W : Nat → List Nat} {c c' : Cpu} (hc : c.p
     fun l => iff_of_false (b6 l) (a6 l), fun l => iff_of_false (b7 l) (a7 l),
     fun l h => absurd h (a8 l), fun l => iff_of_false (b10 l) (a10 l), fun u h => absurd h (a11 u),
     iff_of_false b14 a14, iff_of_false b15 a15, fun h => absurd h a14, fun h => absurd h a15,
-    fun h => absurd h (not_or.2 ⟨a12, a13⟩)⟩
+    fun h => absurd h a15, fun h => absurd h (not_or.2 ⟨a12, a13⟩)⟩
 
 /-! ## The prologue's thread is nobody's -/
 
@@ -266,7 +268,7 @@ theorem early_not_popped (hL : ListsOK s W) {k : Fin n} (hk : (s.cpu k).pc ≤ 3
 theorem early_not_moved (hL : ListsOK s W) {k : Fin n} (hk : (s.cpu k).pc ≤ 3) (c : Fin n)
     (hm : moving (s.cpu c)) : (s.cpu c).l "t" ≠ k.val + 1 := by
   intro e
-  obtain ⟨-, c', e', hs⟩ := hL.movSpin c hm
+  obtain ⟨-, c', e', hs, -⟩ := hL.movSpin c hm
   exact early_not_sleep hk c' hs (Fin.ext (by omega))
 
 /-- It sleeps on no lock. -/

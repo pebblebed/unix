@@ -20,21 +20,12 @@ enters the lock's sleepers, `priStale` and `tailStale`: its level and
 the tail are behind until 121 and 120, and the count is the lists'
 total again. The carrier it was in transit it is now as a sleeper.
 
-* `step_117` and `step_119` are proved under one hypothesis, `hlk`:
-  the thread moved is the thread of a CPU asleep on the mover's lock.
-  `mem` asks that of every sleeper, and `Inv` does not give it of a
-  thread off the lists: `movSpin` says only that the thread is
-  BLOCKED and some CPU's, asleep, not on which lock. Without it a
-  state where the moved thread's CPU sleeps on another lock satisfies
-  `Inv`, and the link breaks `mem`. The clause owed (the grain did not
-  add it, by its rules): in turnstile2_inv.lean's `ListsOK.movSpin`,
-  `(s.cpu c').l "l" = (s.cpu c).l "l"` beside `sleeping (s.cpu c')`,
-  made at the unlink (106, 108) by `mem` of the thread taken (as
-  `ListsOK.cut` makes `movSpin` now) and kept since: a sleeping CPU's
-  `l` is not written (`RolesEqB.lockL`) and the mover's is not
-  either. concurrency/turnstile2_sim.py's 40 runs keep it in every
-  moving state (49988 of them; a wrapper, not yet in `check_inv`).
-  With it `hlk` is the clause, and T.7 calls the two with it.
+* `step_117` and `step_119` are proved: `mem` asks of every sleeper a
+  CPU asleep on its lock, and `movSpin` says the moved thread's CPU
+  sleeps on the mover's (its lock conjunct, PLAN.md, B2's T.6b), made
+  at the unlink (106, 108) by `mem` of the thread taken
+  (`ListsOK.cut`) and kept since: a sleeping CPU's `l` is not written
+  (`lockL`) and the mover's is not either (`movL`).
 * At 117 the level is empty, so a waker handing back a turnstile (74
   to 77, all its levels empty) may have the mover's; `no_last_tsM`
   says it has not, as `no_last_ts` does for the block: the lock's one
@@ -131,7 +122,7 @@ theorem no_last_tsM (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   have hne : (s.cpu c).l "t" ≠ (s.cpu k).l "t" := by
     rw [← hpt]; exact popped_not_moved h hL hC (by omega) hpop
   have hlw : live s ((s.cpu c).l "t") := ⟨cw, ecw, by unfold sleeping at hsl; omega⟩
-  obtain ⟨-, cm, ecm, hslm⟩ := hL.movSpin k hmv
+  obtain ⟨-, cm, ecm, hslm, -⟩ := hL.movSpin k hmv
   have hlk : live s ((s.cpu k).l "t") := ⟨cm, ecm, by unfold sleeping at hslm; omega⟩
   refine hL.ownInj _ _ hlw hlk hne (fun c3 ⟨h87, hsw3⟩ => ?_)
     (((hC c).lastKeeps hc).trans (e.trans (hts.symm.trans hτts.symm)))
@@ -163,14 +154,12 @@ macro "l_role " fs:Lean.Parser.Tactic.simpLemma,* : tactic =>
 
 set_option maxHeartbeats 4000000 in
 /-- `ListsOK` after the link at 117 or 119, with the thread moved
-appended to its new level, given that the thread's CPU sleeps on the
-mover's lock (`hlk`, the clause owed: this file's header). The step
+appended to its new level: the thread's CPU sleeps on the mover's lock
+(`movSpin`), so it is a sleeper of that lock as `mem` asks. The step
 gives the new chain of the level (`hch`) and says it changes `head`
 only there and `tnext` only off the other lists. -/
 theorem ListsOK.linkM (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c))
     (k : Fin n) (hp : (s.cpu k).pc = 117 ∨ (s.cpu k).pc = 119)
-    (hlk : ∀ c0 : Fin n, c0.val + 1 = (s.cpu k).l "t" → sleeping (s.cpu c0) →
-      (s.cpu c0).l "l" = (s.cpu k).l "l")
     (s' : Sys n)
     (hg : ∀ w i, w ≠ "head" → w ≠ "tnext" → s'.g w i = s.g w i)
     (hhd : ∀ i, i ≠ iP (s.cpu k) → s'.g "head" i = s.g "head" i)
@@ -197,8 +186,7 @@ theorem ListsOK.linkM (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s
   have hpr := (hC k).pRange (by omega)
   obtain ⟨honk, ht0⟩ := (hC k).onT (by omega)
   have hnl := hL.movNot k hmv
-  obtain ⟨hblk, c0, e0, hsl0⟩ := hL.movSpin k hmv
-  have hl0 := hlk c0 e0 hsl0
+  obtain ⟨hblk, c0, e0, hsl0, hl0⟩ := hL.movSpin k hmv
   have hc0k : c0 ≠ k := by intro e; rw [e] at hsl0; unfold sleeping at hsl0; omega
   have hkin : inCrit (s.cpu k) := by unfold inCrit; omega
   have hsame : ∀ c, inCrit (s.cpu c) → (s.cpu c).l "l" = (s.cpu k).l "l" → c = k :=
@@ -450,9 +438,9 @@ theorem ListsOK.linkM (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s
     movSpin := fun c hm => by
       obtain ⟨hck, q⟩ := rMov c hm
       rw [q] at hm ⊢
-      obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm
+      obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm
       rw [est]
-      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inl hs))]; exact hs⟩
+      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inl hs))]; exact ⟨hs, hl⟩⟩
     cntOK := fun l hl hlo hhi => by
       rw [el] at hl ⊢; rw [ec]
       by_cases e : l = (s.cpu k).l "l"
@@ -773,9 +761,9 @@ theorem ListsOK.tailK2 (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (
     movSpin := fun c hm => by
       have q := rPop c (Or.inr (Or.inl hm))
       rw [q] at hm ⊢
-      obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm
+      obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm
       rw [est]
-      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inr (Or.inl hs)))]; exact hs⟩
+      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inr (Or.inl hs)))]; exact ⟨hs, hl⟩⟩
     cntOK := fun l hl hlo hhi => by
       rw [el] at hl ⊢; rw [ec]
       exact hL.cntOK l hl (fun c hc => hlo c ((rLow c l).2 hc)) (fun c hc => hhi c ((rHigh c l).2 hc))
@@ -837,11 +825,10 @@ macro "l_own " hp:ident : tactic =>
 
 set_option maxHeartbeats 4000000 in
 /-- The head store of an empty level: the thread moved is the level's
-one sleeper. Under `hlk`, the clause owed (this file's header). -/
+one sleeper. -/
 theorem step_117 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 117)
-    (hlk : ∀ c0 : Fin n, c0.val + 1 = (s.cpu k).l "t" → sleeping (s.cpu c0) →
-      (s.cpu c0).l "l" = (s.cpu k).l "l") :
+ :
     Inv (step prog s k v) := by
   have h73 := no_last_tsM h hL hC k hp
   have htnx := (hC k).tnextT (by omega)
@@ -864,7 +851,7 @@ theorem step_117 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   · intro _; simp [Store.set_def]
   · b_lock hp
   · simp [holding, hp, upd_apply]
-  · refine ListsOK.linkM h hL hC k (Or.inl hp) hlk _ hg hhd htn
+  · refine ListsOK.linkM h hL hC k (Or.inl hp) _ hg hhd htn
       (by simp [Store.set_def]; exact hL.dead.1)
       ?_ (fun c hck => by simp only [upd_ne _ _ _ _ hck]) (by simp [hp]) (by simp)
     rw [hW0]
@@ -873,7 +860,7 @@ theorem step_117 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     dsimp only
     rw [e1]
     exact .cons ht0 (by simp [Nxt, Store.set_def, htnx]) .nil
-  · clear hg hhd htn h73 hlk
+  · clear hg hhd htn h73
     l_own hp
   · intro c hck
     exact CpuOK.afterLinkM h hL hC k (Or.inl hp) h73 c hck _ hg hhd htn
@@ -881,12 +868,10 @@ theorem step_117 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
 set_option maxHeartbeats 4000000 in
 /-- The old tail's link: the thread moved follows it, the last of its
 new level. A CPU handing back a turnstile has all its levels empty,
-and this one is not. Under `hlk`, the clause owed (this file's
-header). -/
+and this one is not. -/
 theorem step_119 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 119)
-    (hlk : ∀ c0 : Fin n, c0.val + 1 = (s.cpu k).l "t" → sleeping (s.cpu c0) →
-      (s.cpu c0).l "l" = (s.cpu k).l "l") :
+ :
     Inv (step prog s k v) := by
   have hmv : moving (s.cpu k) := by unfold moving; omega
   have htnx := (hC k).tnextT (by omega)
@@ -918,7 +903,7 @@ theorem step_119 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
   · intro _; simp [Store.set_def]
   · b_lock hp
   · simp [holding, hp, upd_apply]
-  · refine ListsOK.linkM h hL hC k (Or.inr hp) hlk _ hg hhd htn ?_ ?_
+  · refine ListsOK.linkM h hL hC k (Or.inr hp) _ hg hhd htn ?_ ?_
       (fun c hck => by simp only [upd_ne _ _ _ _ hck]) (by simp [hp]) (by simp)
     · have : ¬ ((0 : Nat) = (s.cpu k).l "tl") := fun e => htl0 e.symm
       simp [Store.set_def, this]; exact hL.dead.1
@@ -929,7 +914,7 @@ theorem step_119 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       have e1 : s.g.set "tnext" ((s.cpu k).l "tl") ((s.cpu k).l "t") "head" (iP (s.cpu k)) =
           s.g "head" (iP (s.cpu k)) := by simp [Store.set_def]
       dsimp only; rw [e1]; exact this
-  · clear hg hhd htn h73 hlk
+  · clear hg hhd htn h73
     l_own hp
   · intro c hck
     exact CpuOK.afterLinkM h hL hC k (Or.inr hp) h73 c hck _ hg hhd htn

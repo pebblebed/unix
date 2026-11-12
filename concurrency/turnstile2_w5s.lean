@@ -57,6 +57,7 @@ structure RolesEqU (c c' : Cpu) : Prop where
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
+  movL      : moving c → c'.l "l" = c.l "l"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
   rApp      : appended c' ↔ appended c
   rSleep    : sleeping c' ↔ sleeping c
@@ -66,7 +67,7 @@ structure RolesEqU (c c' : Cpu) : Prop where
 theorem RolesEqU.rfl {c : Cpu} : RolesEqU c c :=
   ⟨fun _ => id, fun _ => id, fun _ => id, fun _ => id, fun _ => id, fun _ => Iff.rfl,
    fun _ => Iff.rfl, fun _ => id, fun _ => id, Iff.rfl, Iff.rfl, fun _ => Eq.refl _,
-   fun _ => Eq.refl _, fun _ => Eq.refl _, Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl⟩
+   fun _ => Eq.refl _, fun _ => Eq.refl _, fun _ => Eq.refl _, Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl⟩
 
 section congrU
 
@@ -146,9 +147,9 @@ theorem ListsOK.congrU (h : ListsOK s W)
     rw [(hr c).movT hm']; exact h.movNot c hm' i
   movSpin c hm := by
     have hm' := (hr c).rMoving.1 hm
-    obtain ⟨hb, c', e, hs⟩ := h.movSpin c hm'
+    obtain ⟨hb, c', e, hs, hl⟩ := h.movSpin c hm'
     rw [(hr c).movT hm', hst]
-    exact ⟨hb, c', e, (hr c').rSleep.2 hs⟩
+    exact ⟨hb, c', e, (hr c').rSleep.2 hs, ((hr c').lockL (Or.inr hs)).trans (hl.trans ((hr c).movL hm').symm)⟩
   cntOK l hl hlo hhi := by
     rw [hgT.lts] at hl ⊢; rw [hgT.cnt]
     exact h.cntOK l hl (fun c hc => hlo c (((hr c).rCntLow l).2 hc))

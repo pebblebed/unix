@@ -390,9 +390,9 @@ theorem ListsOK.donate (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (
     movSpin := fun c hm => by
       have q := rPop c (Or.inr (Or.inl hm))
       rw [q] at hm ⊢
-      obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm
+      obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm
       rw [est]
-      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inr (Or.inl hs)))]; exact hs⟩
+      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inr (Or.inl hs)))]; exact ⟨hs, hl⟩⟩
     cntOK := fun l hl hlo hhi => by
       by_cases e : l = (s.cpu k).l "l"
       · rw [hlts, ite_eq_left e, ec, hcnt0, total_of_empty hemp]

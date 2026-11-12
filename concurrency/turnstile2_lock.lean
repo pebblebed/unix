@@ -406,6 +406,7 @@ structure RolesEqW (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
+  movL      : moving c → c'.l "l" = c.l "l"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
   swap87    : ∀ τ τ', (c'.pc = 88 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
@@ -414,7 +415,7 @@ structure RolesEqW (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
 theorem RolesEqL.toW {g : Store} {W : Nat → List Nat} {c c' : Cpu} (h : RolesEqL g W c c') :
     RolesEqW g W c c' :=
   ⟨h.rTailStale, h.rPrevStale, h.rPriStale, h.rEnrolling, h.rUnlinked, h.rCntLow, h.rCntHigh,
-   h.rEmptyWin, h.rTransit, h.rSwapWin, h.rSobjWin, h.rPopping.1, h.rMoving, h.rPoppedT, h.movT,
+   h.rEmptyWin, h.rTransit, h.rSwapWin, h.rSobjWin, h.rPopping.1, h.rMoving, h.rPoppedT, h.movT, h.movL,
    h.lockL, h.live, h.swap87⟩
 
 theorem live_congrW {s s' : Sys n} {W : Nat → List Nat}
@@ -506,9 +507,10 @@ theorem ListsOK.congrW {s s' : Sys n} {W : Nat → List Nat} (h : ListsOK s W) (
     rw [(hr c).movT hm']; exact h.movNot c hm' i
   movSpin c hm := by
     have hm' := (hr c).rMoving.1 hm
-    obtain ⟨hb, c', e, hs⟩ := h.movSpin c hm'
+    obtain ⟨hb, c', e, hs, hl⟩ := h.movSpin c hm'
     rw [(hr c).movT hm']
-    exact ⟨hMv c hm' hb, c', e, hSlM c c' hm' e hs⟩
+    exact ⟨hMv c hm' hb, c', e, hSlM c c' hm' e hs,
+      ((hr c').lockL (Or.inr hs)).trans (hl.trans ((hr c).movL hm').symm)⟩
   cntOK l hl hlo hhi := by
     rw [hg.lts] at hl ⊢; rw [hg.cnt]
     exact h.cntOK l hl (fun c hc => hlo c (((hr c).rCntLow l).2 hc))

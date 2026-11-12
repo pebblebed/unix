@@ -428,9 +428,9 @@ theorem ListsOK.link (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.
     movSpin := fun c hm => by
       have q := rPop c (Or.inr (Or.inl hm))
       rw [q] at hm ⊢
-      obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm
+      obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm
       rw [est]
-      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inr (Or.inl hs)))]; exact hs⟩
+      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inr (Or.inl hs)))]; exact ⟨hs, hl⟩⟩
     cntOK := fun l hl hlo hhi => by
       rw [el] at hl ⊢; rw [ec]
       by_cases e : l = (s.cpu k).l "l"
@@ -1027,9 +1027,9 @@ theorem ListsOK.tailK (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s
     movSpin := fun c hm => by
       have q := rPop c (Or.inr (Or.inl hm))
       rw [q] at hm ⊢
-      obtain ⟨hb, c', e, hs⟩ := hL.movSpin c hm
+      obtain ⟨hb, c', e, hs, hl⟩ := hL.movSpin c hm
       rw [est]
-      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inr (Or.inl hs)))]; exact hs⟩
+      exact ⟨hb, c', e, by rw [rPop' c' (Or.inr (Or.inr (Or.inl hs)))]; exact ⟨hs, hl⟩⟩
     cntOK := fun l hl hlo hhi => by
       rw [el] at hl ⊢; rw [ec]
       exact hL.cntOK l hl (fun c hc => hlo c ((rLow c l).2 hc)) (fun c hc => hhi c ((rHigh c l).2 hc))

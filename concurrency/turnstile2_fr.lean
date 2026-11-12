@@ -76,6 +76,7 @@ structure RolesEqL (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
+  movL      : moving c → c'.l "l" = c.l "l"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
   swap87    : ∀ τ τ', (c'.pc = 88 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
@@ -108,6 +109,7 @@ structure RolesEq (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
+  movL      : moving c → c'.l "l" = c.l "l"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
   pc39      : c'.pc = 40 → c.pc = 40
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
@@ -116,13 +118,13 @@ structure RolesEq (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
 
 theorem RolesEq.toL {g : Store} {W : Nat → List Nat} {c c' : Cpu} (h : RolesEq g W c c') :
     RolesEqL g W c c' :=
-  ⟨h.rTailStale, h.rPrevStale, h.rPriStale, h.rEnrolling, h.rUnlinked, h.rCntLow, h.rCntHigh, h.rEmptyWin, h.rTransit, h.rSwapWin, h.rSobjWin, h.rPopping, h.rMoving, h.rPoppedT, h.movT, h.lockL, h.live, h.swap87⟩
+  ⟨h.rTailStale, h.rPrevStale, h.rPriStale, h.rEnrolling, h.rUnlinked, h.rCntLow, h.rCntHigh, h.rEmptyWin, h.rTransit, h.rSwapWin, h.rSobjWin, h.rPopping, h.rMoving, h.rPoppedT, h.movT, h.movL, h.lockL, h.live, h.swap87⟩
 
 theorem RolesEq.rfl {g : Store} {W : Nat → List Nat} {c : Cpu} : RolesEq g W c c :=
   ⟨fun _ => id, fun _ => id, fun _ => id, fun _ => id, fun _ => id,
    fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ => Or.inl, fun _ _ _ _ => Iff.rfl, fun _ => Iff.rfl,
    fun _ => id, id, id, Or.inl, Iff.rfl, Iff.rfl, fun _ => Eq.refl _, fun _ => Eq.refl _,
-   fun _ => Eq.refl _, id, Iff.rfl, fun _ _ => Iff.rfl⟩
+   fun _ => Eq.refl _, fun _ => Eq.refl _, id, Iff.rfl, fun _ _ => Iff.rfl⟩
 
 section congr
 
@@ -218,9 +220,10 @@ theorem ListsOK.congrS (h : ListsOK s W) (hg : GSameL s.g s'.g)
     rw [(hr c).movT hm']; exact h.movNot c hm' i
   movSpin c hm := by
     have hm' := (hr c).rMoving.1 hm
-    obtain ⟨hb, c', e, hs⟩ := h.movSpin c hm'
+    obtain ⟨hb, c', e, hs, hl⟩ := h.movSpin c hm'
     rw [(hr c).movT hm']
-    exact ⟨hMv c hm' hb, c', e, hSlM c c' hm' e hs⟩
+    exact ⟨hMv c hm' hb, c', e, hSlM c c' hm' e hs,
+      ((hr c').lockL (Or.inr hs)).trans (hl.trans ((hr c).movL hm').symm)⟩
   cntOK l hl hlo hhi := by
     rw [hg.lts] at hl ⊢; rw [hg.cnt]
     exact h.cntOK l hl (fun c hc => hlo c (((hr c).rCntLow l).2 hc))

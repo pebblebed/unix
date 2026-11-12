@@ -81,6 +81,7 @@ structure RolesEqB (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
+  movL      : moving c → c'.l "l" = c.l "l"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
   pc39      : c'.pc = 40 → c.pc = 40
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
@@ -90,7 +91,7 @@ structure RolesEqB (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
 theorem RolesEq.toB {g : Store} {W : Nat → List Nat} {c c' : Cpu} (h : RolesEq g W c c') :
     RolesEqB g W c c' :=
   ⟨h.rTailStale, h.rEmptyWin, h.rTransit, h.rSwapWin, h.rAS, h.rSleeping, h.rSleepNew,
-   h.rPopping, h.rMoving, h.rPoppedT, h.movT, h.lockL, h.pc39, h.live, h.swap87⟩
+   h.rPopping, h.rMoving, h.rPoppedT, h.movT, h.movL, h.lockL, h.pc39, h.live, h.swap87⟩
 
 /-- The clauses of `ListsOK` that read `on`, `tnext`, `tprev`, `tpri`,
 `cnt` or `sobj`: asked of a step that writes one of them. -/
@@ -188,9 +189,9 @@ theorem ListsOK.congrB (h : ListsOK s W) (hg : GSameB s.g s'.g)
     rw [(hr c).movT hm']; exact h.movNot c hm' i
   movSpin c hm := by
     have hm' := (hr c).rMoving.1 hm
-    obtain ⟨hb, c', e, hs⟩ := h.movSpin c hm'
+    obtain ⟨hb, c', e, hs, hl⟩ := h.movSpin c hm'
     rw [(hr c).movT hm', hg.state]
-    exact ⟨hb, c', e, (hr c').rSleeping hs⟩
+    exact ⟨hb, c', e, (hr c').rSleeping hs, ((hr c').lockL (Or.inr hs)).trans (hl.trans ((hr c).movL hm').symm)⟩
   cntOK := hw.cntOK
   cntLowOK := hw.cntLowOK
   cntHighOK := hw.cntHighOK
@@ -471,7 +472,7 @@ theorem blk_not_popped (hL : ListsOK s W) {k : Fin n} (hns : ¬ sleeping (s.cpu 
 theorem blk_not_moved (hL : ListsOK s W) {k : Fin n} (hns : ¬ sleeping (s.cpu k)) (c : Fin n)
     (hm : moving (s.cpu c)) : (s.cpu c).l "t" ≠ k.val + 1 := by
   intro e
-  obtain ⟨-, c', e', hs⟩ := hL.movSpin c hm
+  obtain ⟨-, c', e', hs, -⟩ := hL.movSpin c hm
   have : c' = k := Fin.ext (by omega)
   subst this; exact hns hs
 
