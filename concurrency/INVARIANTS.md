@@ -429,8 +429,10 @@ not yet kept. Owed: the turnstile's queue by level, the blocker's
 walk, the calls from the adaptive lock's block and release, and the
 requeue of a thread whose level changes (the scan it will use,
 lend_epri, is in: "Lending record", above). The requeue itself is
-proved, of the run queue's second family, not yet the emitted one
-(scheduler/runqueue2_thm.lean, requeue_moves: where it returns 1
+proved, of the run queue as emitted
+(scheduler/runqueue2_zero.lean, requeue_zero: where it returns 0 it
+wrote no word but its queue lock's two; scheduler/
+runqueue2_thm.lean, requeue_moves: where it returns 1
 the thread stands RUNNABLE on its queue's list at the level asked).
 It is correct for any value of its first read: it reads which queue
 the thread is on with no lock, to learn which lock to take, and

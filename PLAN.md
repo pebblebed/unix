@@ -429,9 +429,12 @@ loop_bound.lean, loop.lean, vm/kva_region_step.lean and
 time/callout.lean, left because an edit to any rebuilds most of the
 tree for a word (loop.lean is not this row's to edit); each goes
 with that module's next edit. This file's history keeps the old
-names. OWED of phase 1:
-"after 0 nothing was written" as a theorem; and the
-whole2 family; and two things for the composition with the loop:
+names. "After 0 nothing was written" is a theorem (2026-11-12,
+scheduler/runqueue2_zero.lean, `requeue_zero`: of the run of one
+call on any interleaving, its own steps wrote no word but its queue
+lock's two; of the program's text, no invariant; SC, the x86-TSO
+form not stated). OWED of phase 1: two things for the composition
+with the loop:
 the store lemmas restated over a store and a witness with the
 excuses passed in as predicates, as scheduler/fifo.lean's are, and
 a row of its own, after the walk and the lending calls, for "a
@@ -813,7 +816,19 @@ is lent" would then read: while a lock has sleepers its turnstile
 lends its best waiting level to the owner or to the thread woken to
 take it, except from a barger's taking to that woken thread's walk.
 adaptive.lean is not edited for it before turnstile2's step theorem
-is in and the owner has answered.
+is in and the owner has answered. That course on executions
+(concurrency/lend_release_sim.py, one lock, five threads): the cover
+holds at every step in the form "while the lock has sleepers its
+turnstile lends, at least at the best waiting level, to the owner,
+to a thread in transit, or to a releaser between its two steps";
+the releaser's own lend_inherit is refused where a walker lent to a
+barger first, and it must then do nothing (--waive: it takes the
+owner's loan); a blocker must lend the turnstile's best level
+(--own fails the level); a blocker is refused at most once. Two
+things it counts and the wording must own: the transit window, in
+which a barger owns the lock unlent; and a loan with no sleeper
+left, the popped thread keeping the level it was lent for sleepers
+woken since, until it releases or blocks.
 The invariant is stated (2026-11-12, row B2, the second checkpoint):
 concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its

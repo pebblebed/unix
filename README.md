@@ -576,7 +576,9 @@ Map of the source tree:
                          section bound; runqueue2_h.lean the requeue's
                          unlocked first read as a read of any value;
                          runqueue2_tso.lean the theorems under
-                         x86-TSO, of the program's own TSO runs
+                         x86-TSO, of the program's own TSO runs;
+                         runqueue2_zero.lean a requeue that returns
+                         0 wrote nothing but its lock's two words
    proc/                 clone, thread groups, exec and binfmts.
                          INVARIANTS.md: references counted, the
                          parentage tree, exec atomic

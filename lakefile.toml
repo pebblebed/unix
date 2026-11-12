@@ -254,6 +254,7 @@ roots = [
   "scheduler.runqueue2_thm",
   "scheduler.runqueue2_tso",
   "scheduler.runqueue2_w",
+  "scheduler.runqueue2_zero",
   "scheduler.runqueue_gen",
   "scheduler.sleepq",
   "scheduler.sleepq_frame",
