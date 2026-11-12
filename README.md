@@ -149,8 +149,14 @@ Map of the source tree:
           ioapic.c       the I/O APIC: a device's line to a CPU's
                          vector, mapped uncached in the area
           vga.c          text-mode console, a console sink
-          entry.S        interrupt stubs; builds the trap frame;
-                         swapgs and the return to ring 3
+          entry.lean     the interrupt entry as a stack machine's
+                         program: the frame at the call of
+                         intr_dispatch, and what a delivery resumes
+                         (the interrupted context exactly; a landed
+                         fault at its landing, registers kept)
+          entry.S        generated (entry_gen.lean): interrupt stubs;
+                         builds the trap frame; swapgs and the
+                         return to ring 3
           gdt.c, idt.c   descriptor tables; the user segments; a TSS
                          per CPU whose IST1 is the double-fault stack
                          and whose rsp0 is the current thread's stack

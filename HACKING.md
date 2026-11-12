@@ -56,7 +56,9 @@ What builds what
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c;
                                 proves uaccess.lean and uaccess_table.lean,
                                 emits+checks uaccess_site.S (assembly,
-                                by uaccess_gen.lean); proves fpu.lean,
+                                by uaccess_gen.lean) and entry.S (by
+                                entry_gen.lean, from entry.lean);
+                                proves fpu.lean,
                                 fpu_entry.lean and the proof-only
                                 fpu_tso.lean, fpu_lazy.lean and the
                                 proof-only fpu_lazy_tso.lean,

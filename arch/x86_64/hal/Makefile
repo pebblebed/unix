@@ -49,11 +49,12 @@ FGEN   := $(ROOT)/.lake/build/bin/fpu_gen
 SGEN   := $(ROOT)/.lake/build/bin/sigframe_gen
 XGEN   := $(ROOT)/.lake/build/bin/uaccess_fixup_gen
 WGEN   := $(ROOT)/.lake/build/bin/uaccess_wrap_gen
+EGEN   := $(ROOT)/.lake/build/bin/entry_gen
 RGEN   := $(ROOT)/.lake/build/bin/sigreturn_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: intr.o fpu.c uaccess_site.S sigframe.o uaccess_fixup.o uaccess_wrap.o sigreturn.o
+all: intr.o fpu.c uaccess_site.S entry.S sigframe.o uaccess_fixup.o uaccess_wrap.o sigreturn.o
 
 $(GEN): intr.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build intr_gen
@@ -106,6 +107,14 @@ $(WGEN): uaccess_wrap.lean uaccess_wrap_gen.lean uaccess_retry.lean uaccess.lean
          $(ROOT)/vm/cow_thm.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build uaccess_wrap_gen arch.x86_64.hal.uaccess_retry
 
+# The interrupt entry (entry.lean -> entry.S), assembled by the root
+# Makefile like uaccess_site.S.
+$(EGEN): entry.lean entry_gen.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build entry_gen
+
+entry.S: $(EGEN)
+	$(EGEN) > $@.tmp && mv $@.tmp $@
+
 uaccess_wrap.c: $(WGEN)
 	$(WGEN) > $@.tmp && mv $@.tmp $@
 
@@ -127,7 +136,7 @@ intr.c: $(GEN)
 intr.o: intr.c intr_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(RGEN)
+check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(EGEN) $(RGEN)
 	$(GEN) | diff -u intr.c -
 	@echo "intr.c matches intr.lean"
 	$(FGEN) | diff -u fpu.c -
@@ -140,10 +149,12 @@ check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(RGEN)
 	@echo "uaccess_fixup.c matches uaccess_fixup.lean"
 	$(WGEN) | diff -u uaccess_wrap.c -
 	@echo "uaccess_wrap.c matches uaccess_wrap.lean"
+	$(EGEN) | diff -u entry.S -
+	@echo "entry.S matches entry.lean"
 	$(RGEN) | diff -u sigreturn.c -
 	@echo "sigreturn.c matches sigreturn.lean"
 
 clean:
-	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp sigframe.o sigframe.c.tmp uaccess_fixup.o uaccess_fixup.c.tmp uaccess_wrap.o uaccess_wrap.c.tmp sigreturn.o sigreturn.c.tmp
+	rm -f intr.o intr.c.tmp fpu.c.tmp uaccess_site.S.tmp entry.S.tmp sigframe.o sigframe.c.tmp uaccess_fixup.o uaccess_fixup.c.tmp uaccess_wrap.o uaccess_wrap.c.tmp sigreturn.o sigreturn.c.tmp
 
 .PHONY: all check clean

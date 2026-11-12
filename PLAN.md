@@ -658,8 +658,65 @@ minutes here, with dispatch_copy, ucopy_sites and the two
 generators under half a minute more; nothing else imports it; and
 the HAL's side: uaccess_fixup and the two copy wrappers emitted,
 hal/uaccess_fixup.lean and hal/uaccess_wrap.lean, the copy out's
-retry a loop bounded by UACCESS_COW_TRIES with the fault-in's
-contract row V1's to state);
+retry a loop bounded by UACCESS_COW_TRIES and joined to vm's
+`writable_kept` (hal/uaccess_retry.lean), and the interrupt entry
+emitted, hal/entry.lean -> entry.S, with a landed fault's resumption
+proved).
+S1b's row, Owed, in order (grains; each is one session's; 1, 2 and 3
+can run side by side, 4 follows 3, 5 stands alone):
+(1) The execve difference, by experiment; the smaller model can do
+it. user/t_fault.c leaves one line out of the comparison (the
+comment above "execve argument kernel"): argv = { edge - 3, 0 },
+three bytes with no NUL before a page with no access. Put the line
+back (`try_exec((long)"/bin/hello", (long)av, 0)` with `char *av[] =
+{ edge - 3, 0 }`), run `test/diff/run.sh build/kernel.bin t_fault`,
+and read both kernels' lines. Linux's fs/exec.c takes the string's
+length with strnlen_user and should answer EFAULT (child status 14)
+as this kernel does; if the two agree the line stays in and the
+"not compared" comment and this backlog's sentence go. If they
+differ, say in the commit what each printed; the string is read by
+syscall/ucopy.lean's `copy_in_str` (a byte a copy, stopping at the
+NUL: `copies_within` says no byte past the range is asked for), so
+a wrong answer here would be in proc/exec.c's pack_str or in
+proc/exec_stack.lean (row P1's), not in the copy. The check: the
+differential test PASS with the line compared.
+(2) hal/trap.c's intr_dispatch emitted; imitate
+arch/x86_64/hal/uaccess_fixup.lean and its generator (a short body
+of calls, `calls_eq`, a per-pc invariant). The statement that
+matters: on the path with no registered handler, a vector below
+FIRST_EXTERNAL and a frame of ring 0, the only call that may write
+the frame is `uaccess_fixup(f)`, made only when the vector is
+VECTOR_PF, and every other such fault reaches the panic. That
+discharges the hypothesis `hd` of hal/entry.lean's `fault_lands`
+(arch/x86_64/INVARIANTS.md, "hal/entry.S", "Read"). trap_frame_print
+and the name table stay trusted C behind prims. The check: `make`
+with the new "trap.c matches trap.lean" line, boot and differential
+tests. The smaller model can do it.
+(3) The join of the dispatcher's sites through the wrapper: today
+syscall/ucopy_sites.lean's `SafeIn`/`SafeOut` speak of one raw copy
+at a body's call of uaccess_copy_in/out. State there, for a copy
+out, that the wrapper (hal/uaccess_wrap.lean) makes between one and
+UACCESS_COW_TRIES + 1 raw copies of the same three arguments
+(`args_kept`, `raw_calls_bounded`), each of which `SafeOut` covers,
+and that the value returned is the last one's (`result_is_last`).
+Proof-only, no C; imitate `prim_copy_out`. The check: `lake build
+syscall.ucopy_sites` with no sorry and the axioms guard. The smaller
+model can do it.
+(4) After (3): what a retried copy out leaves in memory. Each raw
+copy writes a prefix of the same bytes from the same kernel buffer
+(hal/uaccess.lean, `copy_returns`: `copied m0 src dst (n - rax)`),
+so after any number of them the range holds a prefix of the buffer
+at least as long as the last copy's, and memory outside it is
+untouched (`copy_safe`). State it over a list of runs in
+hal/uaccess_retry.lean. Needs care with `copied`'s definition under
+overlap of successive prefixes; I judge it within the smaller model
+with hal/uaccess.lean's `Mid` lemmas open beside it.
+(5) The larger model's, and not urgent: hal/uaccess_retry.lean's
+hypothesis `hhw` (the processor faults a kernel write to a user
+address only where its entry was not writable at some moment)
+needs vm/cow.lean's entries tied to vm/tlb.lean's machine and to
+the lock's real bodies, which is row V1's refinement and a design
+question (where the address-to-entry walk lives), not an imitation.
 and, taken by row M1 while its own steps wait on
 the run queue's change, the callouts emitted from Lean (time/callout*;
 proved of the model under sequential consistency, 2026-11-12: the
@@ -5617,9 +5674,18 @@ of the range mapped writable (the model has no return value), the
 processor faults a write only where an entry was not writable at
 some moment of the copy (the model has no TLB and no bytes, the lock
 a specification), and the space's own operations leave the range
-alone meanwhile. Owed here: the
-trap's path to the fix-up as
-part of a model of entry.S, and the hand-ons as call texts of
+alone meanwhile. The trap's path is a model too (2026-11-12,
+hal/entry.lean -> entry.S, emitted, the bytes assembled the ones the
+hand-written text gave): a page fault in ring 0 whose dispatch writes
+a landing to the frame's rip resumes at the landing with every
+register, rflags and rsp as at the fault (`fault_lands`), which is
+hal/uaccess.lean's `trap`; and an interrupt whose handler leaves the
+frame alone resumes the interrupted context exactly (`entry_exit`).
+Read there: the processor's delivery, the three callees' contract
+(they write the frame or below it and return with rsp where it was),
+and that trap.c's intr_dispatch hands a ring-0 page fault to
+uaccess_fixup and nothing else writes the frame. Owed here: trap.c's
+dispatch emitted, and the hand-ons as call texts of
 emitted callers, which is proc's and the file calls' bookkeeping
 emitted (rows P2 and F1b); the
 process invariants over proc/ (row P2, in flight since 2026-11-11).

@@ -328,24 +328,47 @@ establishes is taken as an axiom by everything that runs after it.
     attribute) byte pairs that the text-mode display shows; ports
     0x3D4/0x3D5 are the CRT controller's index and data registers.
   hal/entry.S. On any interrupt or exception, the CPU pushes ss, rsp,
-    rflags, cs, rip and, for the vectors listed in the file, an error
-    code; the stub completes a struct trap_frame (hal/trap.h) and
-    calls intr_dispatch with interrupts masked and the stack 16-byte
-    aligned at the call. On return every general register is restored
-    to its value in the frame and iretq resumes the interrupted
-    context. This is the realisation of the HAL "entry and exit"
-    guarantee, and is what the model in hal/intr.lean relies on when
-    it says an interrupt changes nothing but a count. An entry whose
-    frame's cs has RPL 3 came from ring 3 on the TSS's rsp0: the stub
-    executes SWAPGS first, so %gs is this CPU's CCB as in every other
-    kernel context, and CLAC when SMAP is on, so a user that set AC
-    gets no supervisor access; the return to such a frame, after
-    sched_irq_exit, calls user_return_prepare(frame) (hal/user.c) and
-    executes SWAPGS before iretq. hal/user_entry.S's user_enter joins
-    this path at intr_return_user with a frame it built. The exit path
-    is masked throughout: every gate is an interrupt gate and
-    intr_dispatch returns masked (a ring-3 fault's handler unmasks
-    and never returns).
+    rflags, cs, rip and, for the vectors of hal/entry.lean's
+    `hasErr`, an error code, and starts the vector's stub (SDM vol.
+    3, 6.14; `deliver` in the model). The text is not trusted since
+    2026-11-12: entry.S is emitted from hal/entry.lean (by
+    entry_gen.lean) and held to it by hal/Makefile's check, and the
+    bytes it assembles to are the ones the hand-written file gave.
+    Proved of the program on a machine whose kernel stack is a list
+    of words: at the call of intr_dispatch the stack's first
+    twenty-two words are struct trap_frame (hal/trap.h) of the
+    interrupted context with the vector and the error code, 0 where
+    the CPU pushed none, and rdi is their address; an entry whose
+    frame's cs is not ring 0's has executed SWAPGS first, so %gs is
+    this CPU's CCB as in every other kernel context, and CLAC when
+    SMAP is on, so a user that set AC gets no supervisor access
+    (frame_built). A delivery from ring 0 whose dispatch leaves a
+    frame of ring 0 resumes the context that frame names, GS and the
+    interrupted stack as they were, having called intr_dispatch and
+    sched_irq_exit and nothing else (kernel_path); so a handler that
+    leaves the frame alone resumes the interrupted context exactly,
+    every register, rflags and rsp (entry_exit: the HAL "entry and
+    exit" guarantee, and what the model in hal/intr.lean relies on
+    when it says an interrupt changes nothing but a count), and a
+    page fault whose dispatch writes a landing to the frame's rip
+    resumes at the landing with the registers, rflags and rsp of the
+    fault (fault_lands: hal/uaccess.lean's `trap`). A delivery from
+    ring 3 whose dispatch leaves a frame of ring 3 calls
+    user_return_prepare(frame) (hal/user.c) after sched_irq_exit and
+    executes SWAPGS before iretq (user_path). Trusted, and built
+    into the model's step: that each of the three C callees writes
+    only the frame it is handed or its own stack below it and
+    returns with rsp where it was (sched_irq_exit may switch
+    threads, and returns on this stack when this one runs again);
+    the printer's thirteen mnemonics; that the stack is 16-byte
+    aligned at each call (the CPU aligns before its five words; 48
+    bytes with the error code and 128 for the vector and fifteen
+    registers); and that the IDT sends vector v to stub v (hal/idt.c,
+    from the table the printer emits). hal/user_entry.S's
+    user_enter joins this path at intr_return_user with a frame it
+    built. The exit path is masked throughout: every gate is an
+    interrupt gate and intr_dispatch returns masked (a ring-3
+    fault's handler unmasks and never returns).
   hal/gdt.c. After gdt_init, CS is a flat 64-bit code segment and
     DS/ES/SS a flat data segment, both at a virtual address; FS and GS
     are null. (LGDT; far return reloads CS.) Descriptors 3 and 4 are
@@ -1048,10 +1071,11 @@ establishes is taken as an axiom by everything that runs after it.
     printer's text for an instruction is that instruction
     (uaccess_gen.lean, `Instr.asm`, seven mnemonics, and its
     labels) and the assembler encodes it; kernel.ld gathers
-    .uaccess_fixup whole and no other file adds to it; entry.S and
-    trap.c are the model's trap (a page fault at CPL 0 to
-    uaccess_fixup, registers and RFLAGS back by iretq, any other
-    exception a panic); the hardware facts above; the cmpb of
+    .uaccess_fixup whole and no other file adds to it; trap.c is
+    the model's trap (a page fault at CPL 0 to uaccess_fixup, any
+    other exception a panic; that the registers and RFLAGS come
+    back by iretq with rip the landing is entry.lean's fault_lands,
+    proved); the hardware facts above; the cmpb of
     smap_enabled and the ret do not fault; and no instruction
     outside these two routines addresses user memory (every other
     kernel access to it is a call of uaccess_copy_in or
