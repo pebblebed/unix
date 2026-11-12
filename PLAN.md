@@ -1120,7 +1120,7 @@ rewrites `CpuOK.frame` and `CpuOK.write` in vm/cow_lem.lean; then
 table's scale, vm/cow_step is the cost). And a step case that ends
 with only "declaration uses sorry" is a missing clause (HACKING,
 "Rules that follow").
-(g1, smaller model, by imitation; alone; taken, 2026-11-12) The concrete program under
+(g1, smaller model, by imitation; alone; DONE 2026-11-12, 8d9688d) The concrete program under
 x86-TSO. New vm/cow_ref_tso.lean in vm/space_tso.lean's shape, over
 vm/cow_ref.lean's `progC` and `rmap`: the sections by `rmap.φ` (the
 abstract ranges are vm/cow_tso.lean's `SecB`), the access table at
@@ -1133,6 +1133,14 @@ ReachT progC (initT n) T → Reach progC (init n) T.view ∧ BufIn Pend
 T`, and `count_mappings_c`, `writable_single_c`, `mapped_live_c` of
 `T.view`. Check: `lake build vm.cow_ref_tso`, no sorry; add the root
 to lakefile.toml and the name to vm/Makefile's lake line.
+Landed as stated (vm/cow_ref_tso.lean, namespace VM.Cow.RefT): the
+sections `SecC` are `SecB` at `rmap.φ`; beside `cow_c_tso` and the
+three of `T.view`, `cow_buffers_c_tso` (nothing buffered outside a
+section, a lock body included), `cow_mutex_c_tso` and
+`cow_owner_c_tso` (the owner word in `T.g` names the holder), as
+space_tso.lean does for the lock's words: no plain store but to
+`pte`/`prm`. vm/cow_ref.lean's docstring still calls this owed (not
+the grain's file; a one-line fix for whoever next edits it).
 (g2, smaller model, by imitation; alone, beside g1) The unmap's
 cleanness. vm/cow_tlb.lean has `fault_clean` at pc 150; the same at
 pc 184 (after the unmap's cross-call) wants the entry empty there,
