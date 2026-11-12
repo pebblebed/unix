@@ -92,7 +92,12 @@ What builds what
                                 thread_life.c (thread_exit, thread_reap);
                                 proves the proof-only thread_wakers
                                 (with _step and _thm), named in its
-                                lake build line
+                                lake build line; proves
+                                thread_alloc.lean (with _list, _inv,
+                                _step and the proof-only _tso, named
+                                in its lake build line), emits+checks
+                                thread_alloc.c (the thread cache,
+                                thread_alloc, thread_free)
       scheduler/Makefile        proves wakelist.lean and the proof-only
                                 wakelist_tso.lean, wakelist_irq.lean
                                 and wakelist_tso_irq.lean, runqueue.lean and
@@ -127,8 +132,14 @@ What builds what
                                 lake build line), emits+checks
                                 page_alloc/frame.c; proves
                                 page_alloc/share.lean, emits+checks
-                                page_alloc/share.c; boot_alloc.c and
-                                slab.c are trusted
+                                page_alloc/share.c; proves
+                                slab_alloc/slab.lean (with slab_list,
+                                slab_inv, slab_step, slab_thm and the
+                                proof-only slab_tso, named in its lake
+                                build line),
+                                emits+checks slab_alloc/slab.c;
+                                boot_alloc.c, frame_table.c and
+                                slab_table.c are trusted
       vm/Makefile               proves kva.lean and space.lean (both import
                                 tlb.lean, so the TLB machine is checked too)
                                 and the proof-only kva_tso.lean and
@@ -193,8 +204,9 @@ What builds what
       proc/proc.c, exec.c, sys.c, signal.c
                                 trusted: groups, clone, wait, exec,
                                 the user half beyond the image, signals
-      threads/thread_alloc.c    trusted: the thread cache, thread_free,
-                                the reaper's loop
+      threads/thread_alloc_unit.c  trusted: a unit made and reset, the
+                                cache's storage and boot fill, the
+                                reaper's loop
       then clang, ld.lld, llvm-objcopy
 
 A theorem that fails stops the build before any C is compiled. A
@@ -331,6 +343,18 @@ ones (a full rebuild on 2026-11-01, seconds):
       _step                     <10 each (the sections run by simp to
                                        an explicit memory; 59 pcs
                                        outside them by a macro each)
+    memory_management/.../slab_list,
+      slab_inv, slab_step,
+      slab_thm, slab_tso        <15 each (recipe 13 with a section cut
+                                       in two where it calls the frame
+                                       allocator; 59 pcs outside the
+                                       bodies by a macro each; the
+                                       refinement to the real lock, 244
+                                       instructions, by decide)
+    threads/thread_alloc_list,
+      _inv, _step, _tso         <20 each (the slab's shape with the core
+                                       lock inlined; 62 pcs outside the
+                                       sections by a macro each)
     vm/space_tso                 <5   (the TSO discipline over 379
                                        instructions by decide +kernel;
                                        the footprint's facts come
@@ -711,7 +735,21 @@ and scheduler/runqueue.lean. The recipe:
    induction on the list with `evalS_while` unfolding one pass and
    `evalS_fuel` for the fuel (model/Seq.lean is the logic for bodies
    with no early return and no read-modify-write; Run.lean computes
-   the ones that have them).
+   the ones that have them). Two more
+   extensions (memory_management/slab_alloc/slab_inv.lean
+   and slab_step.lean). A section that calls out in the middle (the
+   slab's grow asks the frame allocator for a frame: a choice, and a
+   word others write) is cut at the last test before the structure is
+   written: the head by pc, with `Stable` holding and the CPU's view
+   saying what it has read or claimed, the body a run; a step of the
+   lock's owner in the head restates `Stable` under its new view, and
+   mutual exclusion says no run is pending then. And where a word of
+   the structure is also a client's (a free object's link is the
+   first word of an object its holder writes), the run carries the
+   set of things in other hands and proves at each step that it
+   touches none (`Wp F`, `touched`): `Agree F` then lets a client's
+   store through `Wp.congr`. A hypothesis `¬ F o` given to
+   `run_simp` discharges that conjunct where the run touches `o`.
 
 14. Two proved modules that share a word (files/vcount.lean and
    vcount_step.lean are the worked example: a reference count two

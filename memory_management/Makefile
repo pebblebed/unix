@@ -1,19 +1,22 @@
 # Lockstep build for the memory directory: the frame allocator
-# (page_alloc/frame.lean -> page_alloc/frame.c) and a frame's share
-# count (page_alloc/share.lean -> page_alloc/share.c) are proved,
-# emitted and checked; the boot allocator, the frame table's storage
-# and the slab are trusted C.
+# (page_alloc/frame.lean -> page_alloc/frame.c), a frame's share
+# count (page_alloc/share.lean -> page_alloc/share.c) and the slab
+# (slab_alloc/slab.lean -> slab_alloc/slab.c) are proved, emitted and
+# checked; the boot allocator and the two allocators' storage
+# (frame_table.c, slab_table.c) are trusted C.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
 FGEN  := $(ROOT)/.lake/build/bin/frame_gen
 SGEN  := $(ROOT)/.lake/build/bin/share_gen
+KGEN  := $(ROOT)/.lake/build/bin/slab_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: page_alloc/frame.o page_alloc/share.o page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o
+all: page_alloc/frame.o page_alloc/share.o page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o \
+     slab_alloc/slab_table.o
 
 $(FGEN): page_alloc/frame.lean page_alloc/frame_tso.lean page_alloc/frame_gen.lean \
          $(ROOT)/model/DRF.lean $(MODEL)
@@ -41,16 +44,32 @@ page_alloc/frame_table.o: page_alloc/frame_table.c page_alloc/frame.h $(ROOT)/co
 boot_alloc.o: boot_alloc.c boot_alloc.h page_alloc/frame.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-slab_alloc/slab.o: slab_alloc/slab.c slab_alloc/slab.h page_alloc/frame.h
+$(KGEN): slab_alloc/slab.lean slab_alloc/slab_list.lean slab_alloc/slab_inv.lean \
+         slab_alloc/slab_step.lean slab_alloc/slab_thm.lean slab_alloc/slab_tso.lean \
+         slab_alloc/slab_gen.lean $(ROOT)/model/DRF.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build slab_gen memory_management.slab_alloc.slab_tso
+
+slab_alloc/slab.c: $(KGEN)
+	$(KGEN) > $@.tmp && mv $@.tmp $@
+
+slab_alloc/slab.o: slab_alloc/slab.c slab_alloc/slab.h slab_alloc/slab_prims.h page_alloc/frame.h \
+                   $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(FGEN) $(SGEN)
+slab_alloc/slab_table.o: slab_alloc/slab_table.c slab_alloc/slab_prims.h page_alloc/frame.h \
+                         $(ROOT)/concurrency/adaptive.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(FGEN) $(SGEN) $(KGEN)
 	$(FGEN) | diff -u page_alloc/frame.c -
 	@echo "frame.c matches frame.lean"
 	$(SGEN) | diff -u page_alloc/share.c -
 	@echo "share.c matches share.lean"
+	$(KGEN) | diff -u slab_alloc/slab.c -
+	@echo "slab.c matches slab.lean"
 
 clean:
-	rm -f page_alloc/frame.o page_alloc/frame.c.tmp page_alloc/share.o page_alloc/share.c.tmp page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o
+	rm -f page_alloc/frame.o page_alloc/frame.c.tmp page_alloc/share.o page_alloc/share.c.tmp page_alloc/frame_table.o boot_alloc.o slab_alloc/slab.o \
+	      slab_alloc/slab.c.tmp slab_alloc/slab_table.o
 
 .PHONY: all check clean

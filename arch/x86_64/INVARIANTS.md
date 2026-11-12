@@ -585,6 +585,36 @@ establishes is taken as an axiom by everything that runs after it.
     of the settings are tty.c's, trusted. The emitted accesses are
     plain: every word is the terminal's, under its lock, or the
     caller's.
+  memory_management/slab_alloc/slab_prims.h, slab_table.c and the two
+    casts of slab.h, the trusted parts of the slab whose protocol is
+    the emitted slab_alloc/slab.c. In the model an object is its
+    address and a frame is named by its address in the direct map: a
+    nonzero multiple of FRAME_SIZE, the frame of an address the
+    address rounded down. slab_frame_base and slab_frame_of are
+    frame.h's frame_virt and frame_of_virt, and what is assumed of
+    them is that: the direct map's offset is a multiple of FRAME_SIZE
+    and puts no frame at address 0 (boot/layout.h, PHYSMAP_BASE), so
+    frame_virt of the entry frame_of_virt(p) names is p rounded down,
+    two frames' pages are disjoint, and an object's alignment in its
+    frame is its alignment as an address. The model's `fown` and
+    `faux` are the entry's `owner` and `aux`; `aux` is the slab's
+    alone while the owner tag is FRAME_OWNER_SLAB. frame_alloc
+    (emitted, frame.c) is to the slab's proof one step that turns
+    some free frame's owner word into the tag or returns FRAME_NONE:
+    frame.lean's `one_owner`, read as a specification, with no
+    theorem yet joining the two programs; and every other owner of
+    frames is assumed to leave a frame tagged FRAME_OWNER_SLAB alone
+    (the model's other owners change only words that read 0 or their
+    own tag). The lock, the eight list heads and the eight counts
+    are zero at boot, the proofs' start. slab_bad_free does not
+    return; it is dead for callers that free what kmalloc returned,
+    unfreed, which is assumed of every caller: a second free or an
+    interior pointer is not detected. kmalloc and kfree are the casts
+    between an object's address and a pointer. The emitted accesses
+    to the lists and to a free object's first word are plain
+    assignments under slab_lock; the owner word is loaded. Sizes and
+    addresses are 64-bit in the C and natural numbers in the model
+    (slab.lean, "Assumptions").
   vm/kva_region_prims.h and vm/kva_region_table.c, the trusted parts
     of the region allocator whose protocol is the emitted
     vm/kva_region.c. A record is a `struct extent` of the static pool
@@ -718,7 +748,7 @@ establishes is taken as an axiom by everything that runs after it.
     it.
   The lending record's glue, around concurrency/lend.c (generated
     from lend.lean): lend_prims.h's lend_changed, which does
-    nothing, as in the model; threads/thread_alloc.c, which zeroes
+    nothing, as in the model; threads/thread_alloc_unit.c, which zeroes
     a thread's record and its turnstile at birth and at recycling,
     the model's init (no inheritor, counts equal). The model's word
     t * NPRIO + p of a count is the C's t->lent[p] or t->back[p]
@@ -730,7 +760,7 @@ establishes is taken as an axiom by everything that runs after it.
   The turnstile's glue, around concurrency/turnstile.c (generated
     from turnstile.lean, proved in turnstile_step.lean): turnstile_prims.h's
     sched_block (mask, schedule(SCHED_BLOCK), unmask) and
-    turnstile_count; threads/thread_alloc.c, which gives every
+    turnstile_count; threads/thread_alloc_unit.c, which gives every
     thread its own zeroed turnstile at birth, the model's init, and
     recycles it zeroed with the thread. With them, turnstile_block enrols the
     current thread on l's turnstile and blocks with l's chain in
@@ -748,20 +778,37 @@ establishes is taken as an axiom by everything that runs after it.
     on the boot CPU, after sched_init and before smp_start. The frame
     table's storage, lock and counters (page_alloc/frame_table.c) are
     zero until frame_init; frame_bad_free (page_alloc/frame_prims.h)
-    does not return. slab_alloc/slab.c is trusted C over frame_alloc
-    (memory_management/INVARIANTS.md); its objects are aligned to
-    their class size. vm/kstack.c: a stack is KSTACK_PAGES frames
+    does not return. vm/kstack.c: a stack is KSTACK_PAGES frames
     mapped through kva_map above an unmapped guard page in a run from
     vm/kva_region.c, handed to at most one live thread at a time from
     a cache under a core lock, and unmapped as one batch through
     kva_unmap_run when freed; the first KSTACK_BOOT are mapped by the
     boot CPU after boot_mem_release.
-  threads/thread_alloc.c. thread_alloc returns a zeroed record (every
+  threads/thread_alloc_unit.c and thread_alloc_prims.h, the trusted
+    half of the thread cache whose list, thread_alloc and thread_free
+    are the emitted threads/thread_alloc.c (thread_alloc.lean: a
+    record is handed out once, is not on the cache while out, the
+    count is the list, and thread_unit_new is called only under
+    thread_may_block()). Trusted: thread_unit_new returns a unit in
+    no one else's hands (a record and a turnstile from the slab,
+    slab_thm.lean's objects_disjoint; a stack; two frames), zeroed
+    but for those four pointers, or THREAD_NONE; thread_unit_reset
+    zeroes a record keeping them and panics on a turnstile in use,
+    and neither writes a word of the cache; so thread_alloc returns a
+    zeroed record (every
     word 0 but ts, stack and tid: BLOCKED, on no queue, list or chain,
     the initial state of thread.lean, wakelist.lean, runqueue.lean
     and turnstile.lean) that no other CPU can name until its creator
-    publishes it, taking core locks only, and panics rather than
-    return nothing. thread_exit and the reaper's pass, thread_reap,
+    publishes it; thread_may_block is true only of a thread that is
+    not idle with preemption and interrupts on; thread_cache_empty
+    does not return (the model's caller goes on with no record);
+    thread_unit_name stores a tid from the counter; thread_cache_init
+    pushes THREAD_CACHE_BOOT units, each made once; the cache's lock,
+    head and count are zero at boot. The record's reap_next is the
+    cache's while the record is cached and the zombie list's while it
+    is out (thread_life.c), and the emitted accesses to it, to the
+    head and to the count are plain assignments under
+    thread_cache_lock. thread_exit and the reaper's pass, thread_reap,
     are no longer trusted: threads/thread_life.c is generated from
     thread_life.lean, and that a record reaches thread_free only
     after its thread's final switch-out is published, off every run
@@ -769,7 +816,8 @@ establishes is taken as an axiom by everything that runs after it.
     thread_life_thm.lean's (recycle_published, recycle_unlisted,
     zombie_states), with scheduler/loop.lean's invariant brought to
     that program by a simulation. Trusted still, around it:
-    thread_free zeroes the record it is handed and caches it, touches
+    thread_free (emitted; its reset is thread_unit_reset, trusted)
+    zeroes the record it is handed and caches it, touches
     no other, and its effect on that model is that the record may be
     made a thread again; reaper_main calls thread_reap and keeps no
     reference to a zombie between calls; thread_zombies,
@@ -1097,7 +1145,7 @@ establishes is taken as an axiom by everything that runs after it.
     FXSAVE and FXRSTOR; vol. 1, 10.5.) Both run masked, so the CPU
     whose registers they move is the one the thread crossed on.
     fpu_area_of(t) is t->fpu, a frame of the thread's unit
-    (threads/thread_alloc.c), checked not NULL. The calling thread,
+    (threads/thread_alloc_unit.c), checked not NULL. The calling thread,
     where a function wants it from a thread context, is
     thread_self() (threads/thread_prims.h; threads/INVARIANTS.md,
     "Reading the CPU's block"). fpu_owner[c].t is the program's owner[c], a
@@ -1122,7 +1170,7 @@ establishes is taken as an axiom by everything that runs after it.
     and an AVX instruction in ring 3 is #UD. The boot CPU records
     that reset state by FXSAVE64 as the image every new area starts
     from. A thread's area is 512 bytes, 16-byte aligned, in a frame
-    of its unit (threads/thread_alloc.c, t->fpu). fpu_image_reset(a)
+    of its unit (threads/thread_alloc_unit.c, t->fpu). fpu_image_reset(a)
     copies the reset image to a and fpu_image_copy(d, s) one image to
     another, 512 bytes each by memcpy: the program takes an area as
     one value, so that these move all of it is read here.

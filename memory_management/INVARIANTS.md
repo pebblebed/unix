@@ -1,6 +1,8 @@
 Memory management: the boot allocator, the page frame allocator, a
 frame's share count and the slab. Written in the three-part form of
-the root INVARIANTS.md.
+the root INVARIANTS.md. The frame allocator, the share count and the
+slab are emitted from Lean; the boot allocator and the two
+allocators' storage are trusted C.
 
 
 Definitions
@@ -79,6 +81,13 @@ in a stub or with interrupts masked.
 On the scheduler: a thread that blocks on frame_lock or slab_lock is
 woken (concurrency/INVARIANTS.md, "No lost wakeups").
 
+On the slab's callers: kfree is handed a pointer kmalloc returned
+that has not been freed since. The slab's proof is of callers that
+do (slab_alloc/slab.lean, the test program); a second free, or a
+pointer into the middle of an object, is not detected and breaks the
+lists. Every caller is trusted C or emitted C whose own proof does
+not yet name its objects.
+
 
 Guarantees
 ----------
@@ -141,15 +150,44 @@ the boot allocator's first and last allocation but for what the
 kernel asks before boot_mem_release; after it, boot_alloc_pages
 panics.
 
-Slab (slab.c, trusted). kmalloc returns storage of at least the size
-asked, aligned to its power-of-two class size (objects are carved
-from offset 0 of a frame at class-size strides, so a 256-byte record
-is 256-aligned), from a frame the slab owns, distinct from every
-other outstanding object; kfree returns it to its size class. An
-object is never split across frames; a frame's class is recorded in
-its table entry, so kfree of a pointer outside a slab frame panics.
-Sizes above KMALLOC_MAX return NULL: whole frames come from
-frame_alloc.
+Slab (slab_alloc/slab.lean, emitted as slab.c; slab_thm.lean has the
+theorems, of the program with the adaptive lock's real bodies for
+any number of CPUs). kmalloc returns storage of at least the size
+asked, of one of eight power-of-two classes from 16 to KMALLOC_MAX
+bytes, at a multiple of its class size from the start of a frame
+whose owner word is the slab's (so a 256-byte record is
+256-aligned) and whole inside that frame (`object_placed`). No two
+outstanding objects overlap (`objects_disjoint`): an object is not
+handed out again until it is freed. The slab's own bookkeeping is the
+first word of each free object and two arrays (slab_table.c); a free
+object overlaps no outstanding one (`lists_ok`, `free_apartA`), and
+the proof's callers write the first word of what they hold at will,
+so a holder cannot reach a link and the slab reads no word of a held
+object. kfree returns an object to the list of the class it was
+allocated from (`free_returnsA`); kfree of a pointer into a frame the
+slab does not own stops the kernel, and is dead for callers that free
+what they were handed (`bad_dead`). No two threads are inside the
+lists (`lock_exclusive`), and the section is at most SLAB_MAX = 25 +
+7 * (FRAME_SIZE / 16) model steps of its own instructions
+(`section_boundedA`), plus the frame allocator's inside a grow.
+Sizes of 0 and above KMALLOC_MAX return NULL: whole frames come from
+frame_alloc. The slab never returns a frame to the frame allocator.
+Under x86-TSO (slab_alloc/slab_tso.lean, `slab_tso`,
+`objects_disjoint_tso`, `lists_ok_tso`): the lists' words are plain
+stores under slab_lock, and the one store outside it is a holder's to
+its own object, whose first word the slab links free objects
+through; by the footprint form of the data-race-freedom theorem every
+state the program reaches under TSO has, drained, a state reached
+under SC, no two CPUs are in the section, a pending store to an
+object's first word is the section's to an object in no other hand
+or its holder's, and a CPU past the lock's compare-and-swap in kfree
+has its last store to the object in memory.
+The count agrees with the lists (`count_ok`): with no thread writing
+the lists, frames_taken[c] times FRAME_SIZE is the class's size
+times its objects, free and held.
+Not proved: the simulation that joins the slab's one-step view of
+frame_alloc to frame.lean's program; assumed: what "Relies" says of
+callers.
 
 Memory ordering. The allocator's words (the head, the links, the
 owners, the count) are plain stores under frame_lock, read only under

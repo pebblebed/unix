@@ -169,7 +169,8 @@ static inline uint64_t thread_tid(const struct thread *t)
     return t->tid;
 }
 
-/* The thread cache (thread_alloc.c, trusted). thread_alloc hands out
+/* The thread cache (thread_alloc.c, generated from thread_alloc.lean;
+ * thread_alloc_unit.c, trusted). thread_alloc hands out
  * a zeroed record (BLOCKED, never created) with a turnstile in ts, a
  * stack in stack and a fresh tid; never blocks (core lock), so it is
  * callable from idle at bring-up, and refills the cache from the slab

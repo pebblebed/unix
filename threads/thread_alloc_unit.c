@@ -1,0 +1,156 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The trusted half of the thread cache: its storage, making and
+ * resetting a unit, the boot fill and the reaper's loop.
+ * threads/INVARIANTS.md ("Thread cache", "Exit is terminal"). The
+ * cache's list, thread_alloc and thread_free are thread_alloc.c,
+ * generated from thread_alloc.lean; the exit path and the reaper's
+ * pass are thread_life.c, generated from thread_life.lean.
+ *
+ * A unit is a `struct thread` with the turnstile it was born with and
+ * a kernel stack. Units come from the slab and the stack cache
+ * (vm/kstack.c), which is thread context only (the slab takes an
+ * adaptive lock), and sit
+ * in a cache under a core lock, so thread_create itself never blocks:
+ * the idle thread creates threads at bring-up (its CPU's timer thread,
+ * the boot CPU's test threads) and may take core locks only. The
+ * cache is filled at boot and refilled inline by any creator that is a
+ * thread; a creator that is not finds the cache empty only if
+ * THREAD_CACHE_BOOT was too small, and panics.
+ *
+ * Exit (thread_life.c, thread_exit). A thread exits by pushing itself
+ * on the zombie list (one CAS on the head, interrupts masked so the
+ * push and the final switch are one step to everyone else) and
+ * blocking for good. Its state becomes BLOCKED only when the thread
+ * switched to publishes it, after the switch has completed
+ * (scheduler/INVARIANTS.md, "Switches publish late"), so a zombie
+ * whose state reads BLOCKED is on no CPU and its stack is dead. The
+ * reaper, a kernel thread, calls thread_reap every REAP_TICKS and
+ * again after a yield while a zombie it holds is not yet published;
+ * thread_reap (thread_life.c) takes the list, and hands each zombie
+ * whose state reads BLOCKED to thread_free (thread_alloc.c), which
+ * resets the unit here (the record zeroed: BLOCKED, never created, as
+ * the proofs' initial state has it) and puts it back on the cache
+ * with its turnstile and stack. A thread id (tid) is never reused. */
+#include <stddef.h>
+#include "threads/thread.h"
+#include "threads/thread_prims.h"
+#include "threads/thread_life_prims.h"
+#include "threads/thread_alloc_prims.h"
+#include "scheduler/ccb.h"
+#include "scheduler/sched.h"
+#include "concurrency/corelock.h"
+#include "concurrency/turnstile.h"
+#include "memory_management/slab_alloc/slab.h"
+#include "memory_management/page_alloc/frame.h"
+#include "vm/kstack.h"
+#include "time/callout.h"
+#include "arch/x86_64/hal/intr.h"
+#include "lib/string.h"
+#include "lib/panic.h"
+
+#define THREAD_CACHE_BOOT 32         /* units made at boot, before any creator exists */
+#define REAP_TICKS 20                /* the reaper's period */
+#define REAPER_PRIO 1
+
+struct corelock thread_cache_lock = CORELOCK_INIT;   /* class tcache, concurrency/LOCKORDER */
+struct thread *thread_cache_head;                    /* free units, through reap_next */
+struct thread *thread_zombies;                       /* exited, not yet taken; CAS push, exchange take */
+struct thread *thread_reaping;                       /* taken, not yet recycled; under thread_reap_busy */
+uint64_t thread_reap_busy;                           /* 1 while a thread is in thread_reap */
+static uint64_t next_tid;
+uint64_t thread_cache_free, thread_reaped;
+uint64_t turnstile_blocks;                           /* concurrency/turnstile.h */
+
+uint64_t thread_next_tid(void)
+{
+    return __atomic_fetch_add(&next_tid, 1, __ATOMIC_ACQ_REL) + 1;
+}
+
+/* A fresh unit, or NULL when memory is short. Thread context. The
+ * exec buffer and the floating-point save area are a frame each
+ * (FRAME_OWNER_EXEC, FRAME_OWNER_FPU). */
+struct thread *thread_unit_new(void)
+{
+    struct thread *t = kmalloc(sizeof *t);
+    struct turnstile *ts = kmalloc(sizeof *ts);
+    void *stack = kstack_alloc();
+    struct frame *ef = frame_alloc(FRAME_OWNER_EXEC);
+    struct frame *ff = frame_alloc(FRAME_OWNER_FPU);
+    if (t == NULL || ts == NULL || stack == NULL || ef == FRAME_NONE || ff == FRAME_NONE) {
+        kfree(t);
+        kfree(ts);
+        if (stack != NULL)
+            kstack_free(stack);
+        if (ef != FRAME_NONE)
+            frame_free(ef);
+        if (ff != FRAME_NONE)
+            frame_free(ff);
+        return NULL;
+    }
+    memset(t, 0, sizeof *t);
+    memset(ts, 0, sizeof *ts);
+    t->ts = ts;
+    t->stack = stack;
+    t->exec = frame_virt(ef);
+    t->fpu = frame_virt(ff);
+    return t;
+}
+
+/* Thread context: a thread that is not idle, preemption on,
+ * interrupts on, so an adaptive lock may be taken. */
+bool thread_may_block(void)
+{
+    bool was = intr_disable();
+    struct ccb *c = this_ccb();
+    bool ok = was && c->current != THREAD_NONE && c->current != c->idle && c->preempt_count == 0;
+    intr_set(was);
+    return ok;
+}
+
+void thread_cache_init(void)
+{
+    for (unsigned i = 0; i < THREAD_CACHE_BOOT; i++) {
+        struct thread *t = thread_unit_new();
+        if (t == NULL)
+            panic("thread cache: out of memory at boot");
+        thread_cache_push(t);
+    }
+}
+
+/* Make a published zombie's unit a fresh one: zero the record, keep
+ * its turnstile and stack. Called by thread_free alone, which
+ * thread_reap calls with the zombie off both lists, BLOCKED and owned
+ * by no CPU (thread_life_thm.lean, recycle_published,
+ * recycle_unlisted). */
+void thread_unit_reset(struct thread *t)
+{
+    struct turnstile *ts = t->ts;
+    void *stack = t->stack;
+    struct exec_buf *exec = t->exec;
+    void *fpu = t->fpu;
+    if (ts == NULL || ts->sobj != NULL || ts->waiters != 0)
+        panic("thread %lu exited with its turnstile in use", t->tid);
+    memset(t, 0, sizeof *t);
+    memset(ts, 0, sizeof *ts);
+    t->ts = ts;
+    t->stack = stack;
+    t->exec = exec;
+    t->fpu = fpu;
+}
+
+/* The reaper: a pass every REAP_TICKS, and again after a yield while
+ * the pass left a zombie whose final switch-out is not yet published. */
+static void reaper_main(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        sleep_ticks(REAP_TICKS);
+        while (thread_reap())
+            sched_yield();
+    }
+}
+
+void thread_reaper_start(void)
+{
+    thread_create("reaper", reaper_main, NULL, REAPER_PRIO);
+}

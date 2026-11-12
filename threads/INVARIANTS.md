@@ -31,7 +31,8 @@ cache; a CPU's idle thread is the record embedded in its CCB
 Unit: a record together with the turnstile it was born with and a
 kernel stack (vm/kstack.h). Units are made from the slab and the
 stack cache and live, when free, on the thread cache
-(thread_alloc.c), a list under the core lock tcache.
+(thread_alloc.c, generated from thread_alloc.lean), a list under the
+core lock tcache.
 
 Zombie: a thread that has called thread_exit and not yet been
 recycled. It is on the zombie list, a push-only list taken whole by
@@ -196,6 +197,34 @@ Creation never blocks. thread_alloc takes the core lock tcache only,
 so the idle thread may create threads at bring-up; the cache holds
 THREAD_CACHE_BOOT units from boot and is refilled from the slab only
 by a creator that is a thread with preemption and interrupts on.
+Proved of the emitted thread_alloc (thread_alloc_step.lean,
+`refill_may_block`): it is at thread_unit_new(), the one call under
+it that takes a lock that blocks, only with thread_may_block() true;
+what thread_may_block answers is trusted (thread_alloc_unit.c).
+
+Thread cache. thread_alloc.c is emitted from thread_alloc.lean: the
+cache's list (thread_cache_push, thread_cache_pop), thread_alloc and
+thread_free. For any number of CPUs (thread_alloc_step.lean): a
+record is handed out once, in one hand from the step that made it or
+the pop that returned it to the push that caches it (`handed_once`);
+with no CPU inside a section the cached units are a chain from the
+head without repeats, no record in a hand is cached, and
+thread_cache_free is the chain's length (`cache_ok`); no two CPUs are
+inside a section (`lock_exclusive`), and a section is at most
+TCACHE_MAX = 8 model steps (`section_bounded`). The proof's holders
+write their record's link at will, as the zombie list does while a
+record is out, and the sections touch no record in another's hand.
+This is the cache's side of the lifetime theorem's assumption that an
+exiting thread's record is not in the cache before thread_free; the
+lifetime theorem's side is that thread_free is called with a record
+on neither list, by one CPU (`recycle_unlisted`). No program has
+both. Trusted: making and resetting a unit (thread_alloc_unit.c).
+Under x86-TSO too (thread_alloc_tso.lean, `cache_tso`,
+`handed_once_tso`, `cache_ok_tso`): the cache's words are plain
+stores under the lock and the one store outside it is to the link of
+a record in its storer's hand, drained by the ticket's fetch-and-add
+before thread_free's section; every state reached under TSO has,
+drained, a state reached under SC.
 
 Attachment is explicit. A user thread's address space is set at
 creation (sched.c, thread_create_user_frame: `space` in the record)

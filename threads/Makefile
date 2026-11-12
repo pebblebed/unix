@@ -4,14 +4,19 @@
 # build line; thread_life_gen imports thread_life_thm, the lifetime
 # theorems, over thread_life, _inv and _step and scheduler/loop_step.
 # thread_wakers, _step and _thm are proof only (the wakers' discipline
-# and the join) and are named in the lake build line.
+# and the join) and are named in the lake build line. The thread
+# cache (thread_alloc.lean -> thread_alloc.c: the cache's list under
+# the core lock, thread_alloc and thread_free) likewise, with the
+# proof-only thread_alloc_tso named in its lake build line;
+# thread_alloc_unit.c is its trusted half.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
 GEN := $(ROOT)/.lake/build/bin/thread_gen
 LGEN := $(ROOT)/.lake/build/bin/thread_life_gen
+AGEN := $(ROOT)/.lake/build/bin/thread_alloc_gen
 
-all: thread.o thread_life.o
+all: thread.o thread_life.o thread_alloc.o thread_alloc_unit.o
 
 $(GEN): thread.lean thread_tso.lean thread_gen.lean $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean \
         $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
@@ -26,6 +31,17 @@ $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build thread_life_gen threads.thread_wakers_thm
 
+$(AGEN): thread_alloc.lean thread_alloc_list.lean thread_alloc_inv.lean thread_alloc_step.lean \
+         thread_alloc_tso.lean thread_alloc_gen.lean $(ROOT)/concurrency/corelock.lean \
+         $(ROOT)/model/DRF.lean \
+         $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
+         $(ROOT)/model/Chain.lean $(ROOT)/model/Tactics.lean \
+         $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+	cd $(ROOT) && $(LAKE) build thread_alloc_gen threads.thread_alloc_tso
+
+thread_alloc.c: $(AGEN)
+	$(AGEN) > $@.tmp && mv $@.tmp $@
+
 thread.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
 
@@ -38,13 +54,23 @@ thread.o: thread.c thread.h thread_prims.h
 thread_life.o: thread_life.c thread.h thread_prims.h thread_life_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN) $(LGEN)
+thread_alloc.o: thread_alloc.c thread.h thread_alloc_prims.h $(ROOT)/concurrency/corelock.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+thread_alloc_unit.o: thread_alloc_unit.c thread.h thread_prims.h thread_life_prims.h \
+                     thread_alloc_prims.h $(ROOT)/concurrency/corelock.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(GEN) $(LGEN) $(AGEN)
 	$(GEN) | diff -u thread.c -
 	@echo "thread.c matches thread.lean"
 	$(LGEN) | diff -u thread_life.c -
 	@echo "thread_life.c matches thread_life.lean"
+	$(AGEN) | diff -u thread_alloc.c -
+	@echo "thread_alloc.c matches thread_alloc.lean"
 
 clean:
-	rm -f thread.o thread.c.tmp thread_life.o thread_life.c.tmp
+	rm -f thread.o thread.c.tmp thread_life.o thread_life.c.tmp thread_alloc.o thread_alloc.c.tmp \
+	      thread_alloc_unit.o
 
 .PHONY: all check clean

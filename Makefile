@@ -49,6 +49,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         threads/thread.o \
         threads/thread_life.o \
         threads/thread_alloc.o \
+        threads/thread_alloc_unit.o \
         scheduler/wakelist.o \
         scheduler/runqueue.o \
         scheduler/ccb.o \
@@ -66,6 +67,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         memory_management/page_alloc/share.o \
         memory_management/page_alloc/frame_table.o \
         memory_management/slab_alloc/slab.o \
+        memory_management/slab_alloc/slab_table.o \
         vm/kva.o \
         vm/kva_table.o \
         vm/kva_region.o \
@@ -114,8 +116,8 @@ arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S a
 concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: FORCE
 	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
 
-threads/thread.c threads/thread_life.c: FORCE
-	$(MAKE) -C threads thread.c thread_life.c check
+threads/thread.c threads/thread_life.c threads/thread_alloc.c: FORCE
+	$(MAKE) -C threads thread.c thread_life.c thread_alloc.c check
 
 scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: FORCE
 	$(MAKE) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
@@ -123,8 +125,8 @@ scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: F
 time/handoff.c: FORCE
 	$(MAKE) -C time handoff.c check
 
-memory_management/page_alloc/frame.c memory_management/page_alloc/share.c: FORCE
-	$(MAKE) -C memory_management page_alloc/frame.c page_alloc/share.c check
+memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c: FORCE
+	$(MAKE) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c check
 
 vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
 	$(MAKE) -C vm kva.c space_vm.c kva_region.c check

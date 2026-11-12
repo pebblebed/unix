@@ -532,7 +532,24 @@ in bounds and bounded, as a function run alone; model/Seq.lean is
 the form of proof, new; the proof backlog has what is proved and
 what is owed; the lock on n CPUs in, 2026-11-12, against the
 lock's specification: devices/tty/ldisc_lock.lean; next the real
-bodies, x86-TSO, the wait and the wake, the signals). HACKING.md,
+bodies, x86-TSO, the wait and the wake, the signals); K1, the slab and
+the thread cache emitted, every dynamically allocated kernel object
+coming through them (memory_management/slab_alloc/slab*,
+threads/thread_alloc*; in for the slab, 2026-11-11: slab.lean ->
+slab.c, kmalloc, kfree and the grow, with no two outstanding objects
+overlapping, none overlapping a free object's link, a freed object
+back on the list of its class, the bad free dead and the section
+bounded, read off the program with the adaptive lock's real bodies,
+the frame allocator beneath it a one-step specification; the proof
+backlog has which of the row's statements are false of this slab,
+what is owed and what is the owner's to decide; its x86-TSO form
+in too, slab_tso.lean; and in for the thread cache, 2026-11-12:
+thread_alloc.lean -> thread_alloc.c, the cache's list, thread_alloc
+and thread_free, a record handed out once and not cached while out,
+the count the list, the section bounded, a unit made only for a
+caller that may block, under SC and x86-TSO; thread_alloc_unit.c
+keeps what is trusted; the row's proofs are in, and what they leave
+is the backlog's). HACKING.md,
 "Working in parallel", has what the first two waves taught.
 Assignments made since by the coordinating session, under the
 owner's instruction of 2026-11-11 to favour certainty of timely
@@ -804,7 +821,7 @@ bound on the program, not on the kernel.
     allocator (item 8)
   Page frame allocator (free list under the  memory_management   Lean-emitted
     adaptive lock)
-  Slab (kmalloc, kfree)                      memory_management   C, trusted
+  Slab (kmalloc, kfree)                      memory_management   Lean-emitted
   Kernel stacks mapped into the area with a  vm                  C, trusted
     guard page below each, cached (kstack.c)
   Per-CPU TSS with the double-fault stack    arch/x86_64/hal     C, trusted
@@ -825,8 +842,10 @@ bound on the program, not on the kernel.
   Cross-calls: mailbox, counted wait         concurrency         Lean-emitted
     (xcall.lean -> xcall.c); the handlers
     (xcall_handlers.c) trusted
-  Thread cache, thread_free, the reaper's    threads             C, trusted
-    loop (thread_alloc.c)
+  Thread cache, thread_alloc, thread_free    threads             Lean-emitted
+    (thread_alloc.c)
+  A unit made and reset, the reaper's loop   threads             C, trusted
+    (thread_alloc_unit.c)
   Thread exit and the reaper's pass          threads             Lean-emitted
     (thread_life.lean -> thread_life.c)
   Core lock (ticket spin, preempt off)       concurrency         Lean-emitted
@@ -2598,9 +2617,10 @@ needs them.
       whose members have owner 0; a frame with a nonzero owner is off
       the list and its owner names the one CPU holding it; the count
       is the list's length outside the two-instruction windows after
-      a head store), one_owner, freed_once. The boot population and
-      the slab (slab_alloc/slab.c, kmalloc and kfree over whole
-      frames) are trusted C. Exercised at boot (mem selftest; the busy
+      a head store), one_owner, freed_once. The boot population is
+      trusted C; the slab (kmalloc and kfree over whole frames) was
+      until 2026-11-11 and is emitted since (slab_alloc/slab.lean ->
+      slab.c; "Proof backlog"). Exercised at boot (mem selftest; the busy
       threads take and return a frame and an object every round).
       Memory above 1 GB arrived with vm's page tables (item 9,
       2026-11-02): the direct map covers the whole map. The proof
@@ -3495,6 +3515,108 @@ also bound the count by KVA_PAGES, so that free's addition to it
 does not wrap); and the clients,
 vm/kstack.c and the boot exercise, which are trusted C and of which
 the theorems assume that they free exactly what they were handed);
+the slab is in (2026-11-11, row K1:
+memory_management/slab_alloc/slab.lean -> slab.c, with slab_list,
+slab_inv, slab_step and slab_thm; kmalloc and kfree are slab.h's
+casts around the emitted slab_alloc and slab_free, an object being
+its address). Recipe 13 again, with two things the region allocator
+did not have. A section is not all sequential: the grow calls
+frame_alloc in the middle of it, to this proof a `choose` and a
+compare-and-swap of a frame's owner word from 0 to the slab's tag,
+which other owners of frames also write; so a section is cut at the
+last test before the lists are written, its head proved by pc with
+`Stable` holding and the CPU's view saying what it has read or
+claimed, its body a run. And a word of the lists is also a client's:
+a free object's link is the object's first word, which its holder
+writes at will once it is handed out (the test's holders do, with
+any value, a free object's address among them); so a run carries the
+set of objects in other hands and proves at each step that it
+touches none (`Wp`'s first conjunct, `Others`), which is what lets a
+holder's store leave the run of a CPU inside a body standing.
+Proved, of the program with the adaptive lock's real bodies, 244
+instructions, through its specification (91; `sim_ok` a decide), for
+any number of CPUs: `objects_disjoint`, no two outstanding objects
+overlap; `object_placed`, an outstanding object is at least the size
+asked, of one of the eight classes, at a multiple of its class size
+in a frame whose owner word is the slab's; `lists_ok` with
+`free_apartA`, the free objects of a class are a chain without
+repeats, each an object of the class, none in a hand, none
+overlapping an outstanding object; `lock_exclusive`; `bad_dead`, no
+CPU is at slab_bad_free; and of the program with the specification,
+`free_returnsA`, a freed object is the head of the list of the class
+it was allocated from four steps later, and `section_boundedA`, the
+lock is given up within SLAB_MAX = 25 + 7 * (FRAME_SIZE / 16) of its
+owner's steps. memory_management/slab_alloc/slab_sim.py checked the
+invariant on executions first, the count included. What the row's
+brief stated that is false of this slab, or true for nothing: "a
+slab's frame goes back to the frame allocator only when every object
+in it is free, exactly once" holds of no step, since the slab never
+returns a frame (it keeps no count per frame and its free objects of
+a class are one list, so it cannot tell when a frame is whole); and
+"a double free or a free of a foreign pointer is a dead path or a
+stated bad path that stops" is true of a pointer into a frame the
+slab does not own (the bad path, dead for the test's callers) and
+false of the rest: a second free of an object, or a pointer into the
+middle of one, is not detected by this slab, pushes the object
+twice or a non-object once, and hands it out twice. The theorems
+are therefore of callers that free what they were handed, once,
+which is assumed of every caller (memory_management/INVARIANTS.md,
+"Relies"), as the frame allocator's theorems assume of its callers
+that they free what they own, though frame_free does check. Both
+want a slab that keeps per-frame state (a count of objects out and a
+free list or a bitmap per frame, where struct frame has one word,
+`aux`): OPEN, the owner's, since it changes what the kernel
+guarantees and what a frame's entry holds, a struct row V1 is
+editing this wave. Under x86-TSO too (slab_tso.lean, the footprint
+form of model/DRF.lean, `slab_tso`): the lists' words are the
+lock's, and the one store outside the section is a holder's to its
+own object, pending at most until the lock's compare-and-swap in
+kfree; a CPU's footprint is every protected word but the first words
+of objects in other hands inside the section, and its own object's
+first word after its store, and what keeps a section's accesses out
+of a holder's footprint is the same `Others` (`body_safe`). The count is in too (`count_ok`: frames_taken[c] times
+FRAME_SIZE is the class's size times its free and held objects when
+no CPU is writing the lists; inside a section the frame being carved
+is counted up to its mark, a sum over the CPUs' views). Owed: the
+simulation from the slab's
+one-step frame_alloc to frame.lean's program, without which "the
+frame the slab was handed is no one else's" is frame.lean's
+`one_owner` read as a specification, not a theorem of one program;
+that every other owner of frames leaves the slab's alone, likewise;
+the callers' discipline, per caller, where callers are emitted. The
+thread cache above it is in (2026-11-12, row K1:
+threads/thread_alloc.lean -> thread_alloc.c, with thread_alloc_list,
+_inv and _step; thread_cache_push, thread_cache_pop, thread_alloc and
+thread_free emitted, the core lock tcache inlined by `call`; making
+and resetting a unit, the storage, the boot fill and the reaper's
+loop stay trusted in thread_alloc_unit.c). The slab's shape again,
+the record's link being the zombie list's while the record is out of
+the cache as an object's first word is its holder's, and one thing
+more: a record comes into a hand outside the lock (thread_unit_new,
+to this proof a compare-and-swap of a ghost `born` word from 0), so
+a run also proves that it touches only records that were made, and
+the claim leaves it standing (`Wp.claim`). Proved for any number of
+CPUs: `handed_once`, a record is in at most one hand; `cache_ok`,
+the cached units are a chain without repeats, no record in a hand
+among them, and thread_cache_free its length; `lock_exclusive`;
+`section_bounded`, TCACHE_MAX = 8; `refill_may_block`, thread_alloc
+is at thread_unit_new only with thread_may_block() true, which is
+"Creation never blocks" of the emitted code, what thread_may_block
+answers being trusted. threads/thread_alloc_sim.py checked the
+invariant on executions first. The interface with the lifetime
+theorem: thread_life.lean assumes an exiting thread's record "is not
+in the cache before thread_free", and proves that thread_free is
+called with a record on neither of its lists by one CPU
+(`recycle_unlisted`); this module proves the first of callers that do
+the second. No program has both, and the token of thread_wakers.lean
+"returned to the cache by thread_free" is not this module's `Handed`
+by any theorem. Under x86-TSO too (thread_alloc_tso.lean, the
+footprint form again: the link's store by a holder outside the lock
+is drained by the ticket's fetch-and-add, and a record that comes
+into a hand outside the lock was not made before, `view_step`, so no
+section has a store pending to it). Owed: the three trusted wakers'
+creation with the cache; a unit's turnstile and stack against turnstile_step.lean's
+`ownership`;
 the cross-call
 protocol is in (2026-11-10, concurrency/xcall.lean -> xcall.c: every
 counted mailbox runs the handler exactly once per request, the wait
@@ -3634,8 +3756,9 @@ that thread_exit does not return (`keep` and `dosw` through the
 exit's copy of schedule; the model halts a thread that returns, so
 nothing above rests on it); a `lax` run as a theorem, not only the
 simulator's; the x86-TSO form, with the loop's; the cache and
-thread_free emitted (a list under the core lock tcache, the unit's
-turnstile and stack against turnstile_step.lean's `ownership`);
+thread_free are emitted since 2026-11-12 (row K1, below; the unit's
+turnstile and stack against turnstile_step.lean's `ownership` still
+owed);
 the rest of the vnode count (files/fscontext_inv.lean, 2026-11-10,
 has the contexts' share of it: a vnode's count against the contexts'
 words and the references callers hold; that a context's root and

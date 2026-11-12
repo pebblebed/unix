@@ -1,10 +1,10 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* What threads/thread_life.c (generated from thread_life.lean) is
  * written over: the zombie list's head, the reaper's list and its
- * flag (storage in thread_alloc.c), the scheduler's entry, the mask,
- * thread_free (thread_alloc.c, trusted) and the panic of a
+ * flag (storage in thread_alloc_unit.c), the scheduler's entry, the mask,
+ * thread_free (thread_alloc.c, generated) and the panic of a
  * thread_exit that came back. Axioms in arch/x86_64/INVARIANTS.md
- * ("threads/thread_alloc.c").
+ * ("threads/thread_alloc_unit.c").
  *
  * thread_zombies    exited threads not yet taken by the reaper,
  *                   through reap_next; pushed by compare-and-swap,

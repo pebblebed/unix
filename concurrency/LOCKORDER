@@ -208,10 +208,15 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             frame.lean); nothing taken
                                             under it
   memory_management 0 adaptive SLAB_MAX slab  the slab's class lists
-                                            (slab_alloc/slab.c); takes
+                                            (slab_alloc/slab.lean; its
+                                            own instructions are at
+                                            most 25 + 7 * (FRAME_SIZE /
+                                            16) model steps,
+                                            slab_thm.lean); takes
                                             frame under it to grow
   threads    0     core  TCACHE_MAX   tcache  the thread cache's free
-                                            list (threads/thread_alloc.c);
+                                            list (threads/thread_alloc.lean,
+                                            TCACHE_MAX = 8 model steps);
                                             nothing taken under it; a
                                             refill takes slab and kstack
                                             before it, never under it

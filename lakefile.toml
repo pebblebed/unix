@@ -7,7 +7,7 @@ name = "punix"
 # module today peaks under 4 GB on two threads. A weak argument, so
 # changing it rebuilds nothing.
 weakLeanArgs = ["--memory=6144"]
-defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "sigframe_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "share_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "ucopy_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "ldisc_gen", "proc_table_gen", "exec_load_gen", "vm", "arch", "concurrency", "proc"]
+defaultTargets = ["intr_gen", "fpu_gen", "uaccess_gen", "sigframe_gen", "corelock_gen", "adaptive_gen", "turnstile_gen", "lend_gen", "xcall_gen", "thread_gen", "thread_life_gen", "thread_alloc_gen", "wakelist_gen", "runqueue_gen", "sleepq_gen", "loop_gen", "handoff_gen", "frame_gen", "share_gen", "slab_gen", "kva_gen", "space_gen", "kva_region_gen", "dispatch_gen", "ucopy_gen", "rw_gen", "mem_gen", "fd_gen", "fscontext_gen", "vnode_gen", "ldisc_gen", "proc_table_gen", "exec_load_gen", "vm", "arch", "concurrency", "proc"]
 
 [[lean_lib]]
 name = "arch"
@@ -42,7 +42,7 @@ roots = ["concurrency.corelock", "concurrency.corelock_gen", "concurrency.adapti
 [[lean_lib]]
 name = "memory_management"
 srcDir = "."
-roots = ["memory_management.page_alloc.frame", "memory_management.page_alloc.frame_tso", "memory_management.page_alloc.frame_gen", "memory_management.page_alloc.share", "memory_management.page_alloc.share_gen"]
+roots = ["memory_management.page_alloc.frame", "memory_management.page_alloc.frame_tso", "memory_management.page_alloc.frame_gen", "memory_management.page_alloc.share", "memory_management.page_alloc.share_gen", "memory_management.slab_alloc.slab", "memory_management.slab_alloc.slab_list", "memory_management.slab_alloc.slab_inv", "memory_management.slab_alloc.slab_step", "memory_management.slab_alloc.slab_thm", "memory_management.slab_alloc.slab_tso", "memory_management.slab_alloc.slab_gen"]
 
 [[lean_exe]]
 name = "frame_gen"
@@ -54,10 +54,15 @@ name = "share_gen"
 srcDir = "."
 root = "memory_management.page_alloc.share_gen"
 
+[[lean_exe]]
+name = "slab_gen"
+srcDir = "."
+root = "memory_management.slab_alloc.slab_gen"
+
 [[lean_lib]]
 name = "threads"
 srcDir = "."
-roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen", "threads.thread_life", "threads.thread_life_inv", "threads.thread_life_step", "threads.thread_life_thm", "threads.thread_life_gen", "threads.thread_wakers", "threads.thread_wakers_step", "threads.thread_wakers_thm"]
+roots = ["threads.thread", "threads.thread_tso", "threads.thread_gen", "threads.thread_life", "threads.thread_life_inv", "threads.thread_life_step", "threads.thread_life_thm", "threads.thread_life_gen", "threads.thread_wakers", "threads.thread_wakers_step", "threads.thread_wakers_thm", "threads.thread_alloc", "threads.thread_alloc_list", "threads.thread_alloc_inv", "threads.thread_alloc_step", "threads.thread_alloc_tso", "threads.thread_alloc_gen"]
 
 [[lean_lib]]
 name = "scheduler"
@@ -148,6 +153,11 @@ root = "threads.thread_gen"
 name = "thread_life_gen"
 srcDir = "."
 root = "threads.thread_life_gen"
+
+[[lean_exe]]
+name = "thread_alloc_gen"
+srcDir = "."
+root = "threads.thread_alloc_gen"
 
 [[lean_exe]]
 name = "wakelist_gen"

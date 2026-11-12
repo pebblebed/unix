@@ -1,72 +1,97 @@
-/* Copyright 2026 Pebblebed Management Company, LLC. */
-/* The slab allocator; memory_management/slab_alloc/slab.h. */
+/* Copyright 2026 Pebblebed Management Company, LLC.
+ * Generated from memory_management/slab_alloc/slab.lean by `lake build slab_gen`.
+ * Do not edit. The Lean files hold the lists' protocol, the proofs
+ * that no two outstanding objects overlap, that none overlaps a free
+ * object's link, that a freed object returns to its class and that
+ * the section is bounded (slab_thm.lean), and the printer that
+ * produced this text. An object is its address, a uint64_t here;
+ * kmalloc and kfree are slab.h's casts around these two. The lock is
+ * the adaptive lock through its specification
+ * (concurrency/adaptive_spec.lean); the frame allocator is called
+ * under it (frame_alloc, to the proof a frame whose owner word turns
+ * from 0 to the slab's in one step). The lock, the lists and the
+ * counters are slab_table.c; the conversions between a frame and its
+ * address and the bad path are slab_prims.h.
+ */
+#include <stdint.h>
 #include "memory_management/slab_alloc/slab.h"
+#include "memory_management/slab_alloc/slab_prims.h"
 #include "memory_management/page_alloc/frame.h"
 #include "concurrency/adaptive.h"
-#include "lib/panic.h"
 
-#define NCLASSES 8                       /* 16, 32, ..., 2048 */
-#define CLASS_MIN_SHIFT 4
+uint64_t slab_alloc(uint64_t size);
+void slab_free(uint64_t p);
 
-struct object { struct object *next; };  /* a free object's first word */
-
-static struct adaptive slab_lock = ADAPTIVE_INIT(ADAPTIVE_SLAB);
-static struct object *free_list[NCLASSES];
-static uint64_t frames_taken[NCLASSES];
-
-static unsigned class_of(uint64_t size)
+uint64_t slab_alloc(uint64_t size)
 {
-    unsigned c = 0;
-    while (((uint64_t)1 << (c + CLASS_MIN_SHIFT)) < size)
-        c++;
-    return c;
-}
-
-/* Carve one new frame into the class's free list. Under slab_lock. */
-static int grow(unsigned c)
-{
-    struct frame *f = frame_alloc(FRAME_OWNER_SLAB);
-    if (f == FRAME_NONE)
-        return 0;
-    f->aux = c;
-    uint64_t size = (uint64_t)1 << (c + CLASS_MIN_SHIFT);
-    char *base = frame_virt(f);
-    for (uint64_t off = 0; off + size <= FRAME_SIZE; off += size) {
-        struct object *o = (struct object *)(base + off);
-        o->next = free_list[c];
-        free_list[c] = o;
+    struct frame *f;
+    uint64_t base;
+    uint64_t o;
+    uint64_t c;
+    uint64_t sz;
+    struct adaptive *l;
+    uint64_t off;
+    uint64_t h;
+    uint64_t nt;
+    o = 0;
+    if (size == 0 || KMALLOC_MAX < size) {
+        return o;
     }
-    frames_taken[c]++;
-    return 1;
-}
-
-void *kmalloc(uint64_t size)
-{
-    if (size == 0 || size > KMALLOC_MAX)
-        return 0;
-    unsigned c = class_of(size);
-    adaptive_acquire(&slab_lock);
-    if (!free_list[c] && !grow(c)) {
-        adaptive_release(&slab_lock);
-        return 0;
+    c = 0;
+    sz = SLAB_MIN;
+    while (sz < size) {
+        c = c + 1;
+        sz = sz + sz;
     }
-    struct object *o = free_list[c];
-    free_list[c] = o->next;
-    adaptive_release(&slab_lock);
+    l = &slab_lock;
+    adaptive_acquire(l);
+    o = slab_free_list[c];
+    if (o == 0) {
+        f = frame_alloc(FRAME_OWNER_SLAB);
+        if (f == FRAME_NONE) {
+            adaptive_release(l);
+            return o;
+        }
+        f->aux = c;
+        base = slab_frame_base(f);
+        off = 0;
+        while (off + sz < FRAME_SIZE + 1) {
+            o = base + off;
+            h = slab_free_list[c];
+            ((struct slab_object *)o)->next = h;
+            slab_free_list[c] = o;
+            off = off + sz;
+        }
+        nt = slab_frames_taken[c];
+        slab_frames_taken[c] = nt + 1;
+        o = slab_free_list[c];
+    }
+    h = ((struct slab_object *)o)->next;
+    slab_free_list[c] = h;
+    adaptive_release(l);
     return o;
 }
 
-void kfree(void *p)
+void slab_free(uint64_t p)
 {
-    if (!p)
+    struct frame *f;
+    struct adaptive *l;
+    uint64_t ow;
+    uint64_t c;
+    uint64_t h;
+    if (p == 0) {
         return;
-    struct frame *f = frame_of_virt(p);
-    if (f->owner != FRAME_OWNER_SLAB)
-        panic("kfree: %p is not in a slab frame", p);
-    unsigned c = (unsigned)f->aux;
-    struct object *o = p;
-    adaptive_acquire(&slab_lock);
-    o->next = free_list[c];
-    free_list[c] = o;
-    adaptive_release(&slab_lock);
+    }
+    f = slab_frame_of(p);
+    l = &slab_lock;
+    adaptive_acquire(l);
+    ow = __atomic_load_n(&f->owner, __ATOMIC_ACQUIRE);
+    if (ow != FRAME_OWNER_SLAB) {
+        slab_bad_free();
+    }
+    c = f->aux;
+    h = slab_free_list[c];
+    ((struct slab_object *)p)->next = h;
+    slab_free_list[c] = p;
+    adaptive_release(l);
 }

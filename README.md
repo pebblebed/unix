@@ -342,10 +342,30 @@ Map of the source tree:
                          discipline the lifetime theorem assumed, from
                          "a waker names an enrolled thread";
                          thread_wakers_sim.py checks it on executions
-      thread_alloc.c     the thread cache (records from the slab, each
-                         with its turnstile and stack, under a core
-                         lock), thread_free and the reaper's loop;
-                         trusted
+      thread_alloc.lean  the thread cache, the program: the units no
+                         thread is using on a list under the core
+                         lock, thread_alloc (a new unit only for a
+                         caller that may block) and thread_free;
+                         thread_alloc_list.lean the list as a chain,
+                         thread_alloc_inv.lean the invariant and the
+                         sections as sequential runs that touch no
+                         record in another's hand,
+                         thread_alloc_step.lean the step theorem and
+                         the theorems (a record is handed out once and
+                         is not cached while out, the count is the
+                         list, the section bound, creation never
+                         blocks where its caller may not);
+                         thread_alloc_tso.lean the same under x86-TSO
+                         (drf_tso_foot: a record's link is its
+                         holder's outside the lock);
+                         thread_alloc_gen.lean prints thread_alloc.c;
+                         thread_alloc_sim.py checks the invariant on
+                         random interleavings
+      thread_alloc.c     generated; thread_alloc_prims.h and
+                         thread_alloc_unit.c (a unit made from the
+                         slab with its turnstile, stack and frames,
+                         and reset; the storage; the boot fill; the
+                         reaper's loop), trusted
    scheduler/
       ccb.h, ccb.c       the CPU control block (design 2)
       loop.lean          the scheduler loop as a program over saved
@@ -684,7 +704,8 @@ Map of the source tree:
                          callout_tso.lean the same under x86-TSO
                          (model/Lag.lean); callout_sim.py checks the
                          invariant on executions
-   memory_management/    INVARIANTS.md: one owner per frame, freed once
+   memory_management/    INVARIANTS.md: one owner per frame, freed once,
+                         no slab object handed out twice
       boot_alloc.c       bump allocator over the multiboot map; hands
                          every other usable page to the frame allocator
       page_alloc/
@@ -708,8 +729,32 @@ Map of the source tree:
                          invariant on random interleavings
          share.c         generated
       slab_alloc/
-         slab.c          kmalloc and kfree: power-of-two size classes
-                         carved from frames
+         slab.lean       the slab, the program: kmalloc and kfree,
+                         power-of-two size classes carved from frames,
+                         a list of free objects per class through
+                         their first words, under the adaptive lock's
+                         specification, the frame allocator a
+                         one-step claim of a free frame;
+                         slab_list.lean the lists as chains of
+                         objects in frames, slab_inv.lean the
+                         invariant and the bodies of the sections as
+                         sequential runs that touch no object in
+                         another's hand, slab_step.lean the step
+                         theorem, slab_thm.lean the theorems (no two
+                         outstanding objects overlap, none overlaps a
+                         free object's link, a freed object returns to
+                         its class, the bad free dead, the section
+                         bound) read off the program with the real
+                         lock; slab_tso.lean the same under x86-TSO
+                         (drf_tso_foot: the lists under the lock, a
+                         held object's first word its holder's);
+                         slab_gen.lean prints slab.c;
+                         slab_sim.py checks the invariant on random
+                         interleavings
+         slab.c          generated; slab.h (kmalloc and kfree, the
+                         casts), slab_prims.h (a frame and its
+                         address, the bad path) and slab_table.c (the
+                         storage), trusted
    vm/                   virtual memory. INVARIANTS.md: the generalized
                          TLB, the CPU set, the shootdown protocol, the
                          kernel virtual area
