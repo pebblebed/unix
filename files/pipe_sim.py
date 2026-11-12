@@ -25,6 +25,13 @@
 #              true and not yet counted the reader channel's word up.
 #              The same for a writer asleep with room for what it needs,
 #              or with no read end open.
+#   by pc      the invariant as the proof is to state it, stage one: who
+#              holds a pipe's lock; who has a stake in a pipe (an end, a
+#              pin, a closer under the lock, the one who frees it, the
+#              one who makes it), every stake in a live pipe and every
+#              instruction on a pipe's word at a pc with one; the counts
+#              of ends and pins as sums over the CPUs and the boxes; a
+#              freer or a maker alone with its pipe.
 #   counted    the runs did the things: bytes moved, readers and writers
 #              slept and were woken, pipes were freed, ends hung up.
 #
@@ -209,6 +216,107 @@ class Model:
                     ('wakeup: asleep with its condition true and no wake coming', chan, p, c['pc'])
 
 
+
+# ---- the invariant by pc, as files/pipe.lean is to state it (stage one:
+# who may touch a pipe, and the three counts)
+
+def rng_(lo, hi): return set(range(lo, hi + 1))
+
+HELD_PLAIN = (rng_(65, 82) | rng_(87, 89) | {93, 94, 98, 99} | {62} |
+              rng_(138, 140) | rng_(149, 157) | {164, 165} | rng_(183, 199) | {135} |
+              rng_(219, 233) | rng_(248, 255) | {216, 245} |
+              rng_(276, 290) | rng_(305, 312) | {273, 302} |
+              rng_(331, 333) | {328} | rng_(354, 356) | {351})
+HELD_CAS = {61, 134, 215, 244, 272, 301, 327, 350}     # holding if the exchange found it free
+MAKING = rng_(9, 14)                                     # the allocator's stores, `ok` zero
+MAKER_R = {15, 16, 17, 19, 20}                           # made, the read end not yet in `re`
+MAKER_W = {15, 16, 17, 19, 20, 21}
+REL1, REL2 = rng_(210, 260), rng_(267, 317)
+
+
+def holds(c):
+    return c['pc'] in HELD_PLAIN or (c['pc'] in HELD_CAS and L(c, 'old') == 0)
+
+
+def r_end(c, p):
+    pc = c['pc']
+    given = pc == 28 or (pc == 27 and L(c, 'bx') == 0)      # in the box already
+    return (L(c, 're') == p and not given) or (209 <= pc <= 221 and L(c, 'p') == p) or \
+        (pc in MAKER_R and L(c, 'np') == p)
+
+
+def w_end(c, p):
+    pc = c['pc']
+    given = pc == 41 or (pc == 40 and L(c, 'bx') == 0)
+    return (L(c, 'we') == p and not given) or (266 <= pc <= 281 and L(c, 'p') == p) or \
+        (pc in MAKER_W and L(c, 'np') == p)
+
+
+def pinned(c, p):
+    pc = c['pc']
+    return (233 <= pc <= 249 or 290 <= pc <= 306) and L(c, 'last') == 0 and L(c, 'p') == p
+
+
+def closing(c, p):
+    """A closer under the lock, between its count's store and its pin
+    or its verdict, and again after its unpin."""
+    pc = c['pc']
+    return (222 <= pc <= 232 or 250 <= pc <= 255 or 279 <= pc <= 289 or 307 <= pc <= 312) \
+        and L(c, 'p') == p
+
+
+def freer(c, p):
+    pc = c['pc']
+    return L(c, 'p') == p and (pc in (230, 231, 287, 288) or
+                               (pc in (233, 234, 256, 257, 258, 290, 291, 313, 314, 315)
+                                and L(c, 'last') == 1))
+
+
+def making(c, p):
+    return c['pc'] in MAKING and (c['pc'] != 9 or L(c, 'ok') == 0) and L(c, 'np') == p \
+        and (c['pc'] != 9 or True)
+
+
+def stake(c, p):
+    return r_end(c, p) or w_end(c, p) or pinned(c, p) or closing(c, p) or freer(c, p) or making(c, p)
+
+
+def check_pc(m):
+    g = m.g
+    for c in m.cpus:
+        pc = c['pc']
+        if pc in REL1: assert L(c, 'rdr') == 1, ('rdr', pc)
+        if pc in REL2: assert L(c, 'rdr') == 0, ('rdr', pc)
+        if holds(c):
+            assert L(c, 'l') == L(c, 'p') and m.gw('owner', L(c, 'l')) == c['id'] + 1, ('held', pc)
+    for p in range(1, NP + 1):
+        hs = [c for c in m.cpus if holds(c) and L(c, 'p') == p]
+        assert len(hs) <= 1, ('mutex', p)
+        if m.gw('owner', p) != 0: assert len(hs) == 1, ('owner without a holder', p)
+        st = [c for c in m.cpus if stake(c, p)]
+        boxed = (g.get(('boxr', 0), 0) == p) + (g.get(('boxw', 0), 0) == p)
+        if st or boxed:
+            assert m.gw('plive', p) == 1, ('a stake in a pipe not live', p, [c['pc'] for c in st])
+        fr = [c for c in m.cpus if freer(c, p)]
+        mk = [c for c in m.cpus if making(c, p)]
+        if fr or mk:
+            assert len(st) == 1 and not boxed, ('a freer or a maker with company', p,
+                                                 [c['pc'] for c in st])
+        if fr:
+            assert m.gw('readers', p) == 0 and m.gw('writers', p) == 0 and m.gw('pins', p) == 0
+        if m.gw('plive', p) == 1 and not mk:
+            assert m.gw('readers', p) == sum(r_end(c, p) for c in m.cpus) + \
+                (g.get(('boxr', 0), 0) == p), ('readers', p)
+            assert m.gw('writers', p) == sum(w_end(c, p) for c in m.cpus) + \
+                (g.get(('boxw', 0), 0) == p), ('writers', p)
+            assert m.gw('pins', p) == sum(pinned(c, p) for c in m.cpus), ('pins', p)
+    # every instruction that names a pipe's word is at a pc with a stake in it
+    for c in m.cpus:
+        ins = m.prog[c['pc']]
+        p = m.pipe_of(ins, c)
+        if p is not None and not (ins[0] == '.xchg' and ins[2][1] == 'plive' and False):
+            assert 1 <= p <= NP and stake(c, p), ('access without a stake', c['pc'], ins)
+
 def T_step(prog, g, c, val):
     """model/Sem.lean's step: TSO's with an empty buffer, flushed at once."""
     buf = []
@@ -231,6 +339,7 @@ def run(prog, rng, n, steps, weights):
         if rng.random() < 0.002: stall[k] = rng.randrange(300)
         m.step(k)
         m.check()
+        if prog is PROG0: check_pc(m)
     return m
 
 
