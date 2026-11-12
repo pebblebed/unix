@@ -754,6 +754,11 @@ and WakeCleared (on[t] is 0 before the wake's compare-and-swap):
 lend_walk.lean's test has the woken thread clear its own `on` in
 place of these, to be discharged against them when the two are
 composed. MoveEnrolled is the move's precondition kept through it.
+concurrency/turnstile2_lem.lean (2026-11-12) begins the proof:
+inv_init (the initial state satisfies Inv, so the statement is not
+vacuous there), Inv.chainExclusive, and each role inside the chain
+section. The step theorem proper is next, by window: the steps that
+write no word of the structure; the block; the wake; the move.
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,

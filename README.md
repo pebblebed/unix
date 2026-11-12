@@ -288,6 +288,9 @@ Map of the source tree:
                          the theorems' statements; no theorem.
                          turnstile2_sim.py checks every clause under
                          its name on executions
+      turnstile2_lem.lean under its step theorem, which is owed: the
+                         initial state satisfies the invariant, and
+                         the chain's mutual exclusion from it
       lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a
