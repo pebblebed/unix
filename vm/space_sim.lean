@@ -18,13 +18,16 @@ The permission of an entry is the second half of its word: `prm[v]`
 is the HAL's `SPACE_PROT_*` code of the permission, and the machine's
 `perm` array reads it by `permOfProt` (vm/space_prot.lean), so the
 relation of the code `space_word` encodes to `Perm` is a theorem
-there (`permOfWord_wordOf`). The `space_map` of this model takes the
-permission its slot holds (the test maps pages with the permission
-they last had, read-only at first); the general `prot` of the C map
-is related to `Perm` by the same theorem and the step is `map` with
-that `Perm`. The narrowing is `narrow` to read-only under the batch
-protocol, then, if the page is to gain a right, `widen`; a change that
-only gives rights is `widen` alone.
+there (`permOfWord_wordOf`). `space_map` writes the permission half
+of its word, `prot`, while the entry is empty (pc 28, a stutter: `Abs`
+reads the permission of a mapped entry only, and the machine's
+permission of an empty entry is nobody's) and then the frame half (pc
+29), which is the machine's `map` with `permOfProt prot` (`map_step`):
+the map's own `prot` is the permission the machine maps with. The
+narrowing is `narrow`, to read-only, to copy-on-write (read-only to
+the machine) or to none, under the batch protocol, then, if the page
+is to gain a right, `widen`; a change that only gives rights is
+`widen` alone, copy-on-write to writable among them.
 -/
 
 set_option warningAsError true
@@ -61,7 +64,7 @@ instance to be the machine's. -/
 
 /-- Space `S` exists: the kernel space always; a CPU's own space from
 its `space_create` (the step at pc 4) until its `space_half_free` (the
-step at pc 94) sets `dead`. -/
+step at pc 95) sets `dead`. -/
 def liveOf (s : Sys n) (S : Nat) : Prop :=
   S = 0 ∨ ∃ c : Fin n, (s.cpu c).id + 1 = S ∧ 4 < (s.cpu c).pc ∧ (s.cpu c).l "dead" = 0
 
@@ -124,25 +127,25 @@ def joinedSp (s : Sys n) (c : Fin n) : Option Nat :=
 /-- The entries a batch has cleared so far, from the pc and the loop
 counter of its CPU. -/
 def clearedOf (c : Cpu) : Nat :=
-  if (53 ≤ c.pc ∧ c.pc ≤ 62) ∨ c.pc = 66 ∨ (67 ≤ c.pc ∧ c.pc ≤ 69) then c.l "i"
-  else if 63 ≤ c.pc ∧ c.pc ≤ 65 then c.l "i" + 1 else 0
+  if (54 ≤ c.pc ∧ c.pc ≤ 63) ∨ c.pc = 67 ∨ (68 ≤ c.pc ∧ c.pc ≤ 70) then c.l "i"
+  else if 64 ≤ c.pc ∧ c.pc ≤ 66 then c.l "i" + 1 else 0
 
 /-- The phase of the batch, from the pc of its CPU: 1 (written) from
 the first clear to the cross-call, 3 (every member has acknowledged)
 after it, 0 when no entry is cleared yet or the batch is done. The
 cross-call is the snapshot and the acknowledgements at once. A
-narrowing is a batch of one entry: written from its store (pc 121) to
-the cross-call (pc 123), acknowledged at pc 124 where it is done. -/
+narrowing is a batch of one entry: written from its store (pc 122) to
+the cross-call (pc 124), acknowledged at pc 125 where it is done. -/
 def phaseOf (c : Cpu) : Nat :=
-  if 53 ≤ c.pc ∧ c.pc ≤ 68 then (if clearedOf c = 0 then 0 else 1)
-  else if c.pc = 69 then 3
-  else if 122 ≤ c.pc ∧ c.pc ≤ 123 then 1
-  else if c.pc = 124 then 3 else 0
+  if 54 ≤ c.pc ∧ c.pc ≤ 69 then (if clearedOf c = 0 then 0 else 1)
+  else if c.pc = 70 then 3
+  else if 123 ≤ c.pc ∧ c.pc ≤ 124 then 1
+  else if c.pc = 125 then 3 else 0
 
 /-- The paths of the batch: the cleared pages of the run, in order; the
 narrowed page's for a narrowing. -/
 def pathsOf (c : Cpu) : List Path :=
-  if 122 ≤ c.pc ∧ c.pc ≤ 124 then [[0, pg c.id 0]] else (List.range (clearedOf c)).map (fun j => [0, pg c.id j])
+  if 123 ≤ c.pc ∧ c.pc ≤ 125 then [[0, pg c.id 0]] else (List.range (clearedOf c)).map (fun j => [0, pg c.id j])
 
 /-- The owner's operation, for the CPU that owns the space, agrees
 with the program. -/
@@ -167,8 +170,10 @@ structure Abs (s : Sys n) (st : St KPage Nat (Fin n)) : Prop where
   live : ∀ S, st.live S ↔ liveOf s S
   /-- The permission word of entry `v` is the entry's permission:
 `prm[v]`, the HAL's `SPACE_PROT_*` code, read by `permOfProt`
-(vm/space_prot.lean). -/
-  perm : ∀ v, st.perm (.utab (spaceOf v)) v = permOfProt (s.g "prm" v)
+(vm/space_prot.lean), while the entry is mapped: `space_map` writes
+the permission half of an empty entry's word before the frame half,
+and the machine's permission of an empty entry is nobody's. -/
+  perm : ∀ v, s.g "pte" v ≠ 0 → st.perm (.utab (spaceOf v)) v = permOfProt (s.g "prm" v)
 
 /-- The TLB machine's state for `s` with TLB contents `t`, no
 operation in flight. -/
@@ -192,7 +197,7 @@ theorem absOf_abs (hno : ∀ c, phaseOf (s.cpu c) = 0) (t : Fin n → Path → K
   opsUser := fun c => Or.inl ⟨rfl, hno c⟩
   opsOther := fun _ _ => rfl
   live := fun _ => Iff.rfl
-  perm := fun _ => rfl
+  perm := fun _ _ => rfl
 
 theorem inRec_init (f : Nat) : ¬ inRec (init n) f := fun ⟨_, h, _, _⟩ => by simp [init] at h
 
@@ -317,7 +322,8 @@ theorem OpsOK.same {c c' : Cpu} {o : Option (Op (Fin n))} (h : OpsOK c o)
 entries, the records, every CPU's loaded and joined space, and every
 CPU's phase and paths alone. -/
 theorem Abs.stutter {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hprm : ∀ v, s'.g "prm" v = s.g "prm" v) (hopn : ∀ S, s'.g "opn" S = s.g "opn" S)
+    (hpte : ∀ v, s'.g "pte" v = s.g "pte" v) (hprm : ∀ v, s.g "pte" v ≠ 0 → s'.g "prm" v = s.g "prm" v)
+    (hopn : ∀ S, s'.g "opn" S = s.g "opn" S)
     (hopf : ∀ j, s'.g "opframe" j = s.g "opframe" j)
     (hcr3 : ∀ c, s'.g "cr3" c = s.g "cr3" c) (hjoined : ∀ c : Fin n, joinedSp s' c = joinedSp s c)
     (hl : ∀ S, liveOf s' S ↔ liveOf s S)
@@ -330,29 +336,34 @@ theorem Abs.stutter {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs s st)
    fun c => by rw [hid]; exact (hA.opsUser c).same (hph c) (hpa c),
    fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c),
    fun S => (hA.live S).trans (hl S).symm,
-   fun v => (hA.perm v).trans (by rw [hprm v])⟩
+   fun v hv => by
+     have hv' : s.g "pte" v ≠ 0 := by rw [← hpte v]; exact hv
+     exact (hA.perm v hv').trans (by rw [hprm v hv'])⟩
 
-/-- The permission words unchanged: the machine's permissions are the new state's. -/
+/-- The permission words unchanged, and no entry newly mapped: the
+machine's permissions are the new state's. -/
 theorem Abs.perm_same {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hprm : ∀ v, s'.g "prm" v = s.g "prm" v) : ∀ v, st.perm (.utab (spaceOf v)) v = permOfProt (s'.g "prm" v) :=
-  fun v => (hA.perm v).trans (by rw [hprm v])
+    (hprm : ∀ v, s'.g "prm" v = s.g "prm" v)
+    (hpte : ∀ v, s.g "pte" v = 0 → s'.g "pte" v = 0 := by intro v hz; simp [Store.set_def, hz]) :
+    ∀ v, s'.g "pte" v ≠ 0 → st.perm (.utab (spaceOf v)) v = permOfProt (s'.g "prm" v) :=
+  fun v hv => (hA.perm v (fun hz => hv (hpte v hz))).trans (by rw [hprm v])
 
 theorem pathsOf_same {c c' : Cpu} (hid : c'.id = c.id) (hcl : clearedOf c' = clearedOf c)
-    (hw : (122 ≤ c'.pc ∧ c'.pc ≤ 124) ↔ (122 ≤ c.pc ∧ c.pc ≤ 124)) :
+    (hw : (123 ≤ c'.pc ∧ c'.pc ≤ 125) ↔ (123 ≤ c.pc ∧ c.pc ≤ 125)) :
     pathsOf c' = pathsOf c := by
   unfold pathsOf
-  by_cases h1 : 122 ≤ c'.pc ∧ c'.pc ≤ 124
+  by_cases h1 : 123 ≤ c'.pc ∧ c'.pc ≤ 125
   · have h2 := hw.1 h1
     simp only [h1, h2, hid, and_self, ite_true]
-  · have h2 : ¬ (122 ≤ c.pc ∧ c.pc ≤ 124) := fun h => h1 (hw.2 h)
+  · have h2 : ¬ (123 ≤ c.pc ∧ c.pc ≤ 125) := fun h => h1 (hw.2 h)
     simp only [h1, h2, hid, hcl, ite_false]
 
 theorem phaseOf_same {c c' : Cpu} (hcl : clearedOf c' = clearedOf c)
-    (h : (53 ≤ c'.pc ∧ c'.pc ≤ 68 ∧ 53 ≤ c.pc ∧ c.pc ≤ 68) ∨
-         (¬ (53 ≤ c'.pc ∧ c'.pc ≤ 69) ∧ ¬ (53 ≤ c.pc ∧ c.pc ≤ 69) ∧
-          ¬ (122 ≤ c'.pc ∧ c'.pc ≤ 124) ∧ ¬ (122 ≤ c.pc ∧ c.pc ≤ 124)) ∨
-         (c.pc = 52 ∧ c'.pc = 53 ∧ clearedOf c' = 0) ∨
-         (122 ≤ c'.pc ∧ c'.pc ≤ 123 ∧ 122 ≤ c.pc ∧ c.pc ≤ 123)) :
+    (h : (54 ≤ c'.pc ∧ c'.pc ≤ 69 ∧ 54 ≤ c.pc ∧ c.pc ≤ 69) ∨
+         (¬ (54 ≤ c'.pc ∧ c'.pc ≤ 70) ∧ ¬ (54 ≤ c.pc ∧ c.pc ≤ 70) ∧
+          ¬ (123 ≤ c'.pc ∧ c'.pc ≤ 125) ∧ ¬ (123 ≤ c.pc ∧ c.pc ≤ 125)) ∨
+         (c.pc = 53 ∧ c'.pc = 54 ∧ clearedOf c' = 0) ∨
+         (123 ≤ c'.pc ∧ c'.pc ≤ 124 ∧ 123 ≤ c.pc ∧ c.pc ≤ 124)) :
     phaseOf c' = phaseOf c := by
   unfold phaseOf
   rw [hcl]
@@ -376,10 +387,10 @@ macro "sp_cl " hpc:ident : tactic =>
 set_option hygiene false in
 /-- Close a stutter goal after `step_simp`: the post-state's entries,
 records, switch words, phases and paths are the old ones. -/
-macro "sp_stutter " hpc:ident : tactic =>
+macro "sp_stutter_with " hpc:ident tac:tactic : tactic =>
   `(tactic| (refine hA.stutter ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun c => ?_) (fun c => ?_)
              · intro v; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
-             · intro v; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
+             · intro v; $tac
              · intro S; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
              · intro j; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
              · intro c; first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]
@@ -398,26 +409,31 @@ macro "sp_stutter " hpc:ident : tactic =>
                  (try split) <;> (refine pathsOf_same rfl ?_ ?_ <;> sp_cl $hpc)
                · simp [upd_ne _ _ _ _ hck]))
 
+set_option hygiene false in
+/-- The same where the permission words are untouched too. -/
+macro "sp_stutter " hpc:ident : tactic =>
+  `(tactic| sp_stutter_with $hpc (first | (simp only [sp_ite_app]; simp [Store.set_def]) | simp [Store.set_def]))
+
 set_option maxHeartbeats 8000000 in
 /-- A step by `k` from a pc that is none of the protocol's (the create
-at 4, the entry write at 28, the record's writes at 60 and 61, the
-clear at 62, the cross-call at 68, the done at 69, the switch's stores
-at 79, 80 and 81, the destroy at 94, the narrowing's store at 121, its
-cross-call at 123 and its done at 124, the widening's store at 129) is a
-stutter of the machine. -/
+at 4, the entry write at 29, the record's writes at 61 and 62, the
+clear at 63, the cross-call at 69, the done at 70, the switch's stores
+at 80, 81 and 82, the destroy at 95, the narrowing's store at 122, its
+cross-call at 124 and its done at 125, the widening's store at 130) is a
+stutter of the machine; so is the store at 28, below. -/
 theorem stutter_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc ≠ 4 ∧ (s.cpu k).pc ≠ 28 ∧ (s.cpu k).pc ≠ 60 ∧ (s.cpu k).pc ≠ 61 ∧ (s.cpu k).pc ≠ 62 ∧
-          (s.cpu k).pc ≠ 68 ∧ (s.cpu k).pc ≠ 69 ∧ (s.cpu k).pc ≠ 79 ∧ (s.cpu k).pc ≠ 80 ∧ (s.cpu k).pc ≠ 81 ∧
-          (s.cpu k).pc ≠ 94 ∧ (s.cpu k).pc ≠ 121 ∧ (s.cpu k).pc ≠ 123 ∧ (s.cpu k).pc ≠ 124 ∧
-          (s.cpu k).pc ≠ 129) :
+    (hp : (s.cpu k).pc ≠ 4 ∧ (s.cpu k).pc ≠ 28 ∧ (s.cpu k).pc ≠ 29 ∧ (s.cpu k).pc ≠ 61 ∧ (s.cpu k).pc ≠ 62 ∧ (s.cpu k).pc ≠ 63 ∧
+          (s.cpu k).pc ≠ 69 ∧ (s.cpu k).pc ≠ 70 ∧ (s.cpu k).pc ≠ 80 ∧ (s.cpu k).pc ≠ 81 ∧ (s.cpu k).pc ≠ 82 ∧
+          (s.cpu k).pc ≠ 95 ∧ (s.cpu k).pc ≠ 122 ∧ (s.cpu k).pc ≠ 124 ∧ (s.cpu k).pc ≠ 125 ∧
+          (s.cpu k).pc ≠ 130) :
     Abs (step progA s k v) st := by
   have hk := h.cpu k
-  by_cases h99 : 135 ≤ (s.cpu k).pc
+  by_cases h99 : 136 ≤ (s.cpu k).pc
   · have hnone : progA[(s.cpu k).pc]? = none := by
       rw [progA_eq]; apply List.getElem?_eq_none; simp; omega
     simp only [step, hnone]; exact hA
   -- the three CAS pcs: the lock word's write is to an irrelevant word either way
-  by_cases hcas : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 46 ∨ (s.cpu k).pc = 88 ∨ (s.cpu k).pc = 107
+  by_cases hcas : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 89 ∨ (s.cpu k).pc = 108
   · rcases hcas with hpc | hpc | hpc | hpc
     all_goals
       step_simp hpc progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
@@ -426,13 +442,28 @@ theorem stutter_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n
         sp_stutter hpc
       · simp only [e, ite_false]
         sp_stutter hpc
-  pc_cases (s.cpu k).pc : 135 with hpc
+  pc_cases (s.cpu k).pc : 136 with hpc
   all_goals first
     | omega
     | (have hdead := hk.dead; omega)
     | (have hdead := hk.dead2; omega)
     | (step_simp hpc progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
        sp_stutter hpc)
+
+/-- pc 28, the permission half of the word `space_map` is about to
+store: the entry is empty, so the machine, which gives an empty entry
+no permission anyone reads, does not move. -/
+theorem prm_map_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
+    (hp : (s.cpu k).pc = 28) : Abs (step progA s k v) st := by
+  have hk := h.cpu k
+  have he := hk.mapE (by omega)
+  have hi := hk.mapI (by omega)
+  have hpte : s.g "pte" (pg (s.cpu k).id ((s.cpu k).l "i")) = 0 := (hk.mapHi (by omega)).h _ (Nat.le_refl _) hi
+  step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
+  simp only [he]
+  sp_stutter_with hp (intro hv
+                      have hne : v ≠ pg (s.cpu k).id ((s.cpu k).l "i") := fun e => hv (e ▸ hpte)
+                      simp [Store.set_def, hne])
 
 /-! ### The protocol's steps -/
 
@@ -704,12 +735,12 @@ theorem ops_same {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs s st)
   ⟨fun c => by rw [hid]; exact (hA.opsUser c).same (hph c) (hpa c),
    fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c)⟩
 
-/-- pc 28, the entry write: tlb.lean's `map`. -/
+/-- pc 29, the entry write: tlb.lean's `map`. -/
 theorem map_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 28) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 29) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have he := hk.mapE (by omega)
-  have hw := hk.mapW hp
+  have hw := hk.mapW (Or.inr hp)
   have hi := hk.mapI (by omega)
   have hpte : s.g "pte" (pg (s.cpu k).id ((s.cpu k).l "i")) = 0 := (hk.mapHi (by omega)).h _ (Nat.le_refl _) hi
   have hop0 : s.g "opn" ((s.cpu k).id + 1) = 0 := hk.opnZero (by omega)
@@ -741,7 +772,7 @@ theorem map_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (
     · intro j; simp [Store.set_def]
   rotate_left 2
   · intro S; refine (hA.live S).trans (Iff.symm ?_); sp_hl hp
-  · intro v
+  · intro v hv
     by_cases hc : v = pg (s.cpu k).id ((s.cpu k).l "i")
     · subst hc
       show (if KPage.utab (spaceOf (pg (s.cpu k).id ((s.cpu k).l "i"))) = KPage.utab ((s.cpu k).id + 1) ∧
@@ -752,7 +783,8 @@ theorem map_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (
     · show (if KPage.utab (spaceOf v) = KPage.utab ((s.cpu k).id + 1) ∧ v = pg (s.cpu k).id ((s.cpu k).l "i")
             then permOfProt (s.g "prm" (pg (s.cpu k).id ((s.cpu k).l "i"))) else st.perm (.utab (spaceOf v)) v) = _
       rw [ite_eq_right (fun hh => hc hh.2)]
-      exact hA.perm_same (fun v => by simp [Store.set_def]) v
+      have hv0 : s.g "pte" v ≠ 0 := by simpa [Store.set_def, hc] using hv
+      exact (hA.perm v hv0).trans (by simp [Store.set_def])
   all_goals
     first
     | refine (ops_same hA (fun c => ?_) (fun c => ?_) (fun c => ?_)).1
@@ -791,9 +823,9 @@ macro "sp_ops " hp:ident : tactic =>
                  | (simp only [upd_same]; refine pathsOf_same rfl ?_ ?_ <;> simp [clearedOf, $hp:ident])
                · simp [upd_ne _ _ _ _ hck]))
 
-/-- pc 60, the slot's store: a stutter; the slot is beyond the count. -/
+/-- pc 61, the slot's store: a stutter; the slot is beyond the count. -/
 theorem opset_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 60) : Abs (step progA s k v) st := by
+    (hp : (s.cpu k).pc = 61) : Abs (step progA s k v) st := by
   have hk := h.cpu k
   have hf := hk.unF (by omega)
   have hS := hk.sp (by omega)
@@ -817,9 +849,9 @@ theorem opset_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
   · intro S; refine (hA.live S).trans (Iff.symm ?_); sp_hl hp
   sp_ops hp
 
-/-- pc 61, the count's store: a stutter; the slot's frame is still mapped. -/
+/-- pc 62, the count's store: a stutter; the slot's frame is still mapped. -/
 theorem opgrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 61) : Abs (step progA s k v) st := by
+    (hp : (s.cpu k).pc = 62) : Abs (step progA s k v) st := by
   have hk := h.cpu k
   have hS := hk.sp (by omega)
   have hi := hk.unI (by omega)
@@ -853,10 +885,10 @@ theorem pathsOf_succ (id i : Nat) :
     (List.range (i + 1)).map (fun j => [0, pg id j]) = (List.range i).map (fun j => [0, pg id j]) ++ [[0, pg id i]] := by
   rw [List.range_succ, List.map_append]; rfl
 
-/-- pc 62, the clear: tlb.lean's `unmap` by the space's user half,
+/-- pc 63, the clear: tlb.lean's `unmap` by the space's user half,
 opening the batch at its first clear and growing it after. -/
 theorem unmap_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 62) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 63) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have he := hk.unE (by omega)
   have hi := hk.unI (by omega)
@@ -989,11 +1021,11 @@ theorem acks (o : Owner Nat) (st : St KPage Nat (Fin n)) (paths : List Path) (r 
         exact ⟨⟨hr', fun e => hnm (List.mem_cons.2 (Or.inl e))⟩, fun hm => hnm (List.mem_cons.2 (Or.inr hm))⟩
     rw [hfun]
 
-/-- pc 68, the cross-call: tlb.lean's `snapshot` of the space's set,
+/-- pc 69, the cross-call: tlb.lean's `snapshot` of the space's set,
 then every member's `ack`. On return every member of the snapshot has
 flushed. -/
 theorem flush_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 68) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 69) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hi4 := hk.unIEnd (by omega)
   have hph : phaseOf (s.cpu k) = 1 := by simp [phaseOf, clearedOf, hp, hi4]
@@ -1027,7 +1059,7 @@ theorem flush_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
           fun c => (congrFun h5 c).trans (congrFun hst1.2.2.2.2.1 c ▸ hA.cr3 c),
           fun c => (congrFun h6 c).trans (congrFun hst1.2.2.2.2.2.1 c ▸ hA.joined c),
           fun S' c => by rw [h7, hst1.2.2.2.2.2.2.1, h5, hst1.2.2.2.2.1, h6, hst1.2.2.2.2.2.1]; exact hA.cpuset S' c,
-          ?_, ?_, ?_, ?_, ?_, fun v => by rw [h12]; exact hA.perm_same (fun v => rfl) v⟩
+          ?_, ?_, ?_, ?_, ?_, fun v => by rw [h12]; exact hA.perm_same (fun v => rfl) (fun _ hz => hz) v⟩
   · rw [h4, hst1.2.2.2.1, hA.mem]; refine (memOf_same ?_ ?_).symm
     · intro v; rfl
     · sp_hl hp
@@ -1057,9 +1089,9 @@ theorem flush_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
     rw [h9 _ hne]; simp only [st1, hne, ite_false]
     exact hA.opsOther S' (ne_ids_upd hS' rfl)
 
-/-- pc 69, the record's clear: tlb.lean's `done` for the space's user half. -/
+/-- pc 70, the record's clear: tlb.lean's `done` for the space's user half. -/
 theorem done_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 69) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 70) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hS := hk.sp (by omega)
   have hph : phaseOf (s.cpu k) = 3 := by simp [phaseOf, hp]
@@ -1095,10 +1127,10 @@ theorem done_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} 
     simp only [hne, ite_false]
     exact hA.opsOther S' (ne_ids_upd hS' rfl)
 
-/-- pc 123, the narrowing's cross-call: the same snapshot and acks as
-pc 68's, over the one path of the narrowed page. -/
+/-- pc 124, the narrowing's cross-call: the same snapshot and acks as
+pc 69's, over the one path of the narrowed page. -/
 theorem flush_one_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 123) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 124) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hph : phaseOf (s.cpu k) = 1 := by simp [phaseOf, hp]
   rcases hA.opsUser k with ⟨-, hw⟩ | ⟨-, ho⟩ | ⟨r, hw, -, -⟩
@@ -1131,7 +1163,7 @@ theorem flush_one_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin
           fun c => (congrFun h5 c).trans (congrFun hst1.2.2.2.2.1 c ▸ hA.cr3 c),
           fun c => (congrFun h6 c).trans (congrFun hst1.2.2.2.2.2.1 c ▸ hA.joined c),
           fun S' c => by rw [h7, hst1.2.2.2.2.2.2.1, h5, hst1.2.2.2.2.1, h6, hst1.2.2.2.2.2.1]; exact hA.cpuset S' c,
-          ?_, ?_, ?_, ?_, ?_, fun v => by rw [h12]; exact hA.perm_same (fun v => rfl) v⟩
+          ?_, ?_, ?_, ?_, ?_, fun v => by rw [h12]; exact hA.perm_same (fun v => rfl) (fun _ hz => hz) v⟩
   · rw [h4, hst1.2.2.2.1, hA.mem]; refine (memOf_same ?_ ?_).symm
     · intro v; rfl
     · sp_hl hp
@@ -1161,23 +1193,24 @@ theorem flush_one_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin
     rw [h9 _ hne]; simp only [st1, hne, ite_false]
     exact hA.opsOther S' (ne_ids_upd hS' rfl)
 
-/-- pc 121, the narrowing's store: tlb.lean's `narrow` of the run's first
+/-- pc 122, the narrowing's store: tlb.lean's `narrow` of the run's first
 page to read-only, which opens the batch of one entry. The page is mapped
 (the run is, outside the map and unmap windows), the space exists, and
 no batch of the space's is in flight. -/
 theorem narrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 121) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 122) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have he := hk.pE (by omega)
   have hw := hk.pWord1 hp
   have hpl := hk.pLive (by omega)
-  have hprot := hk.pProt (by omega)
+  have hprot := hk.protC
   have hold0 := hk.pOld0 (by omega)
   have hold1 := hk.pOld1 (by omega)
   have hcode : VM.Prot.Code ((s.cpu k).l "old") := by
     have := hk.pPrm0; rw [hold1] at this; exact this
   have hperm : st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = permOfProt ((s.cpu k).l "old") := by
-    have := hA.perm (pg (s.cpu k).id 0)
+    have := hA.perm (pg (s.cpu k).id 0) (by
+      rw [(hk.ownM (by omega) (by omega) (by omega) hpl.1).h 0 (Nat.le_refl _) (by omega)]; exact pg_pos _ _)
     rw [spaceOf_pg (s.cpu k).id 0 (by omega), hold1] at this; exact this
   have hpte : s.g "pte" (pg (s.cpu k).id 0) = pg (s.cpu k).id 0 :=
     (hk.ownM (by omega) (by omega) (by omega) hpl.1).h 0 (Nat.le_refl _) (by omega)
@@ -1227,7 +1260,7 @@ theorem narrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)
     simp only [this, ite_false]
     exact hA.opsOther S (ne_ids_upd hS rfl)
   · intro S; refine (hA.live S).trans (Iff.symm ?_); sp_hl hp
-  · intro v'
+  · intro v' hv'
     by_cases hc : v' = pg (s.cpu k).id 0
     · subst hc
       show (if KPage.utab (spaceOf (pg (s.cpu k).id 0)) = KPage.utab ((s.cpu k).id + 1) ∧
@@ -1238,7 +1271,7 @@ theorem narrow_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)
     · show (if KPage.utab (spaceOf v') = KPage.utab ((s.cpu k).id + 1) ∧ v' = pg (s.cpu k).id 0
             then permOfProt ((s.cpu k).l "prot" - (s.cpu k).l "prot" % 4) else st.perm (.utab (spaceOf v')) v') = _
       rw [ite_eq_right (fun hh => hc hh.2)]
-      exact (hA.perm v').trans (by simp [Store.set_def, hc])
+      exact (hA.perm v' (by simpa [Store.set_def] using hv')).trans (by simp [Store.set_def, hc])
 
 /-- No page is detached by the space's user half when its record is empty. -/
 theorem statusOf_no_detached (S : Nat) (hop : s.g "opn" S = 0) (y : KPage) : statusOf s y ≠ .detached (.user S) := by
@@ -1258,10 +1291,10 @@ theorem statusOf_no_detached (S : Nat) (hop : s.g "opn" S = 0) (y : KPage) : sta
   | uroot S' => simp only [statusOf]; split <;> intro h <;> cases h
   | utab S' => simp only [statusOf]; split <;> intro h <;> cases h
 
-/-- pc 124, the narrowing's completion: tlb.lean's `done`; the record is
+/-- pc 125, the narrowing's completion: tlb.lean's `done`; the record is
 empty, so nothing is detached and no page is freed. -/
 theorem done_one_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 124) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 125) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hop0 : s.g "opn" ((s.cpu k).id + 1) = 0 := hk.opnZero (by omega)
   have hph : phaseOf (s.cpu k) = 3 := by simp [phaseOf, hp]
@@ -1297,16 +1330,17 @@ theorem done_one_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin 
     simp only [hne, ite_false]
     exact hA.opsOther S' (ne_ids_upd hS' rfl)
 
-/-- pc 129, the widening's store: tlb.lean's `widen` of the run's first
+/-- pc 130, the widening's store: tlb.lean's `widen` of the run's first
 page from read-only to `prot`, with no operation and no flush. -/
 theorem widen_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 129) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 130) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have he := hk.pE (by omega)
   have hw := hk.pWord2 hp
   have hpl := hk.pLive (by omega)
-  have hprot := hk.pProt (by omega)
-  have hprm : s.g "prm" (pg (s.cpu k).id 0) = 4 ∨ (s.g "prm" (pg (s.cpu k).id 0) = 0 ∧ (s.cpu k).l "prot" ≠ 4) := by
+  have hprot := hk.protC
+  have hprm : s.g "prm" (pg (s.cpu k).id 0) = 4 ∨
+      ((s.g "prm" (pg (s.cpu k).id 0) = 0 ∨ s.g "prm" (pg (s.cpu k).id 0) = 8) ∧ (s.cpu k).l "prot" ≠ 4) := by
     have h1 := hk.pOld3 (by omega); have h2 := hk.pOld6 (by omega); omega
   have hpte : s.g "pte" (pg (s.cpu k).id 0) = pg (s.cpu k).id 0 :=
     (hk.ownM (by omega) (by omega) (by omega) hpl.1).h 0 (Nat.le_refl _) (by omega)
@@ -1315,11 +1349,12 @@ theorem widen_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
   have hmem : st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) := by
     rw [hA.mem]; simp [memOf, hpte, hsp, pg_pos, hlive]
   have hle : Perm.le (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0)) (permOfProt ((s.cpu k).l "prot")) := by
-    have := hA.perm (pg (s.cpu k).id 0)
+    have := hA.perm (pg (s.cpu k).id 0) (by rw [hpte]; exact pg_pos _ _)
     rw [hsp] at this; rw [this]
-    rcases hprm with h4 | ⟨h0, hne⟩
+    rcases hprm with h4 | ⟨h0 | h8, hne⟩
     · rw [h4]; exact Perm.none_le _
     · rw [h0]; exact VM.Prot.ro_le_prot _ hprot hne
+    · rw [h8]; exact VM.Prot.ro_le_prot _ hprot hne
   refine ⟨_, VM.Step.widen (.utab ((s.cpu k).id + 1)) (.frame (pg (s.cpu k).id 0)) (pg (s.cpu k).id 0)
             (permOfProt ((s.cpu k).l "prot")) hmem hle, ?_⟩
   step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
@@ -1335,7 +1370,7 @@ theorem widen_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
     · intro j; simp [Store.set_def]
   rotate_left 2
   · intro S; refine (hA.live S).trans (Iff.symm ?_); sp_hl hp
-  · intro v'
+  · intro v' hv'
     by_cases hc : v' = pg (s.cpu k).id 0
     · subst hc
       show (if KPage.utab (spaceOf (pg (s.cpu k).id 0)) = KPage.utab ((s.cpu k).id + 1) ∧
@@ -1345,7 +1380,7 @@ theorem widen_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)}
     · show (if KPage.utab (spaceOf v') = KPage.utab ((s.cpu k).id + 1) ∧ v' = pg (s.cpu k).id 0
             then permOfProt ((s.cpu k).l "prot") else st.perm (.utab (spaceOf v')) v') = _
       rw [ite_eq_right (fun hh => hc hh.2)]
-      exact (hA.perm v').trans (by simp [Store.set_def, hc])
+      exact (hA.perm v' (by simpa [Store.set_def] using hv')).trans (by simp [Store.set_def, hc])
   sp_ops hp
 
 /-! ### The switch -/
@@ -1366,7 +1401,7 @@ theorem Abs.switch_stutter {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs 
     by_cases hck : c = k
     · subst hck; exact hid
     · rw [hcpu c hck]
-  refine hA.stutter hpte hprm hopn hopf hcr3 hjoined hl hid' (fun c => ?_) (fun c => ?_)
+  refine hA.stutter hpte (fun v _ => hprm v) hopn hopf hcr3 hjoined hl hid' (fun c => ?_) (fun c => ?_)
   · by_cases hck : c = k
     · subst hck; exact hph
     · rw [hcpu c hck]
@@ -1378,14 +1413,14 @@ theorem Abs.switch_stutter {s s' : Sys n} {st : St KPage Nat (Fin n)} (hA : Abs 
 theorem val_ne_of_ne (h : Inv s) {c k : Fin n} (hck : c ≠ k) : c.val ≠ (s.cpu k).id := fun e =>
   hck (Fin.ext (by rw [e, h.ids k]))
 
-/-- pc 79, the switch's first store: tlb.lean's `join` when the
+/-- pc 80, the switch's first store: tlb.lean's `join` when the
 target differs from the loaded space, a stutter when it is the same.
 The target exists: the kernel space, or this CPU's own, which it has
 not destroyed. The `if`s on CPUs below are the machine's, decided
 classically, so the fields are proved in place rather than through
 stated lemmas. -/
 theorem join_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 79) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 80) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hj0 := hk.joined0 (by omega)
@@ -1445,10 +1480,10 @@ theorem join_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} 
       · intro j; simp [Store.set_def]
     sp_ops hp
 
-/-- pc 80, the switch's second store: tlb.lean's `load` when the
+/-- pc 81, the switch's second store: tlb.lean's `load` when the
 target differs from the loaded space, a stutter when it is the same. -/
 theorem load_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 80) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 81) : ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hjT := hk.joinedT (by omega)
@@ -1516,10 +1551,10 @@ theorem load_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} 
       · intro j; simp [Store.set_def]
     sp_ops hp
 
-/-- pc 81, the switch's third store: the joined word is cleared, which
+/-- pc 82, the switch's third store: the joined word is cleared, which
 the abstraction already read as none, since it named the loaded space. -/
 theorem unjoin_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 81) : Abs (step progA s k v) st := by
+    (hp : (s.cpu k).pc = 82) : Abs (step progA s k v) st := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hjT := hk.joinedT (by omega)
@@ -1841,7 +1876,7 @@ theorem destroy_abs {s s' : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA :
     simp only
     rw [hA.live, hl']
 
-/-- pc 94, `space_half_free`: tlb.lean's `destroy` of this CPU's
+/-- pc 95, `space_half_free`: tlb.lean's `destroy` of this CPU's
 space. The space exists, its set is empty (this CPU has the kernel
 space loaded and is not joining; every other CPU only ever loads or
 joins its own space or the kernel's) and no batch of its is in
@@ -1850,7 +1885,7 @@ the root's subtree is free after: the root and table because the
 space no longer exists, the frames because no existing space's entry
 names them and the record is empty. -/
 theorem destroy_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : Abs s st)
-    (hp : (s.cpu k).pc = 94) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
+    (hp : (s.cpu k).pc = 95) : ∃ st', VM.Step st st' ∧ Abs (step progA s k v) st' := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hd0 := hk.dead0 (by omega)
@@ -1879,7 +1914,7 @@ theorem destroy_step (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n
         split at hc
         · cases hc
         · rename_i hnz
-          have hpc : (s.cpu c).pc = 80 ∨ (s.cpu c).pc = 81 :=
+          have hpc : (s.cpu c).pc = 81 ∨ (s.cpu c).pc = 82 :=
             Classical.byContradiction fun hn => hnz (Or.inl (hcc.joined0 hn))
           have hjT := hcc.joinedT hpc
           have hc' := Option.some.inj hc
@@ -1904,35 +1939,37 @@ theorem sim (k : Fin n) (v : Nat) (h : Inv s) {st : St KPage Nat (Fin n)} (hA : 
     ∃ st', VM.Reach st st' ∧ Abs (step progA s k v) st' := by
   by_cases h4 : (s.cpu k).pc = 4
   · exact create_step k v h hA h4
-  by_cases h28 : (s.cpu k).pc = 28
+  by_cases h28' : (s.cpu k).pc = 28
+  · exact ⟨st, VM.Reach.refl, prm_map_step k v h hA h28'⟩
+  by_cases h28 : (s.cpu k).pc = 29
   · obtain ⟨st', hs, hA'⟩ := map_step k v h hA h28; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
-  by_cases h60 : (s.cpu k).pc = 60
+  by_cases h60 : (s.cpu k).pc = 61
   · exact ⟨st, VM.Reach.refl, opset_step k v h hA h60⟩
-  by_cases h61 : (s.cpu k).pc = 61
+  by_cases h61 : (s.cpu k).pc = 62
   · exact ⟨st, VM.Reach.refl, opgrow_step k v h hA h61⟩
-  by_cases h62 : (s.cpu k).pc = 62
+  by_cases h62 : (s.cpu k).pc = 63
   · obtain ⟨st', hs, hA'⟩ := unmap_step k v h hA h62; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
-  by_cases h68 : (s.cpu k).pc = 68
+  by_cases h68 : (s.cpu k).pc = 69
   · exact flush_step k v h hA h68
-  by_cases h69 : (s.cpu k).pc = 69
+  by_cases h69 : (s.cpu k).pc = 70
   · obtain ⟨st', hs, hA'⟩ := done_step k v h hA h69; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
-  by_cases h79 : (s.cpu k).pc = 79
+  by_cases h79 : (s.cpu k).pc = 80
   · exact join_step k v h hA h79
-  by_cases h80 : (s.cpu k).pc = 80
+  by_cases h80 : (s.cpu k).pc = 81
   · exact load_step k v h hA h80
-  by_cases h81 : (s.cpu k).pc = 81
+  by_cases h81 : (s.cpu k).pc = 82
   · exact ⟨st, VM.Reach.refl, unjoin_step k v h hA h81⟩
-  by_cases h94 : (s.cpu k).pc = 94
+  by_cases h94 : (s.cpu k).pc = 95
   · obtain ⟨st', hs, hA'⟩ := destroy_step k v h hA h94; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
-  by_cases h121 : (s.cpu k).pc = 121
+  by_cases h121 : (s.cpu k).pc = 122
   · obtain ⟨st', hs, hA'⟩ := narrow_step k v h hA h121; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
-  by_cases h123 : (s.cpu k).pc = 123
+  by_cases h123 : (s.cpu k).pc = 124
   · exact flush_one_step k v h hA h123
-  by_cases h124 : (s.cpu k).pc = 124
+  by_cases h124 : (s.cpu k).pc = 125
   · obtain ⟨st', hs, hA'⟩ := done_one_step k v h hA h124; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
-  by_cases h129 : (s.cpu k).pc = 129
+  by_cases h129 : (s.cpu k).pc = 130
   · obtain ⟨st', hs, hA'⟩ := widen_step k v h hA h129; exact ⟨st', VM.Reach.step VM.Reach.refl hs, hA'⟩
-  exact ⟨st, VM.Reach.refl, stutter_step k v h hA ⟨h4, h28, h60, h61, h62, h68, h69, h79, h80, h81, h94, h121, h123, h124, h129⟩⟩
+  exact ⟨st, VM.Reach.refl, stutter_step k v h hA ⟨h4, h28', h28, h60, h61, h62, h68, h69, h79, h80, h81, h94, h121, h123, h124, h129⟩⟩
 
 /-! ## The kernel and the hardware together -/
 
@@ -2000,12 +2037,12 @@ theorem chain_run {g : Store} {id : Nat} (hc : chainBelow (g "next") id 4) :
 
 /-! ## The theorems -/
 
-/-- At pc 71, where `space_unmap_run` returns: each frame of the run is
+/-- At pc 72, where `space_unmap_run` returns: each frame of the run is
 free to the machine, so in no CPU's TLB and in no table (tlb.lean,
 free_uncached, free_unreferenced), and the chain from `head` is the
 run's frames. -/
 theorem clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : Abs s st) (hI : VM.Inv st)
-    (k : Fin n) (hp : (s.cpu k).pc = 71) :
+    (k : Fin n) (hp : (s.cpu k).pc = 72) :
     (∀ j, j < (s.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((s.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
@@ -2034,7 +2071,7 @@ theorem clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : A
   · rw [hn, hhead, hi4]
     exact chain_run (by rw [← hi4]; exact hchain) 4 (Nat.le_refl _)
 
-theorem unmap_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 71) :
+theorem unmap_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 72) :
     (∀ j, j < (s.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((s.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
@@ -2044,12 +2081,12 @@ theorem unmap_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k
 
 /-! ## The destroy's headline -/
 
-/-- At pc 95, where `space_half_free` has returned: the space's root,
+/-- At pc 96, where `space_half_free` has returned: the space's root,
 its table and every frame of its run (mapped or not when the space was
 destroyed) are free to the machine, so in no CPU's TLB and in no
 table, with no flush having been done. -/
 theorem destroy_clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : Abs s st) (hI : VM.Inv st)
-    (k : Fin n) (hp : (s.cpu k).pc = 95) :
+    (k : Fin n) (hp : (s.cpu k).pc = 96) :
     ((∀ c p, ¬ st.tlb c p (.uroot ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((s.cpu k).id + 1)))) ∧
     ((∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1)))) ∧
     ∀ j, j < 4 →
@@ -2079,7 +2116,7 @@ theorem destroy_clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s)
 
 /-! ## The narrowing's headline -/
 
-/-- At pc 125, where the narrowing of the run's first page has completed
+/-- At pc 126, where the narrowing of the run's first page has completed
 (`done`): the table still holds the narrowed word, the page mapped with
 read-only, and no CPU that owns a path through the space's user half
 holds a pair for the page with a permission read-only does not allow:
@@ -2088,7 +2125,7 @@ none that can write and none that can execute. This is tlb.lean's
 `permOK` leaves only the table's word to grant a cached permission,
 and the table's word is the narrowed one. -/
 theorem narrow_clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) (hA : Abs s st) (hI : VM.Inv st)
-    (k : Fin n) (hp : (s.cpu k).pc = 125) :
+    (k : Fin n) (hp : (s.cpu k).pc = 126) :
     st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) ∧
     (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
      st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none) ∧
@@ -2100,9 +2137,10 @@ theorem narrow_clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) 
         ∀ w, ¬ st.cache c p (.frame (pg (s.cpu k).id 0)) w) := by
   have hk := h.cpu k
   have hpl := hk.pLive (by omega)
-  have hprot := hk.pProt (by omega)
-  have hprm : s.g "prm" (pg (s.cpu k).id 0) = 0 ∨ s.g "prm" (pg (s.cpu k).id 0) = 4 := by
-    have := hk.pOld2 (by omega); omega
+  have hprot := hk.protC
+  have hprm : s.g "prm" (pg (s.cpu k).id 0) = 0 ∨ s.g "prm" (pg (s.cpu k).id 0) = 4 ∨
+      s.g "prm" (pg (s.cpu k).id 0) = 8 := by
+    have := hk.pOld2 (by omega); have := VM.Prot.floor_code _ hprot; omega
   have hpte : s.g "pte" (pg (s.cpu k).id 0) = pg (s.cpu k).id 0 :=
     (hk.ownM (by omega) (by omega) (by omega) hpl.1).h 0 (Nat.le_refl _) (by omega)
   have hsp := spaceOf_pg (s.cpu k).id 0 (by omega)
@@ -2111,11 +2149,12 @@ theorem narrow_clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) 
     rw [hA.mem]; simp [memOf, hpte, hsp, pg_pos, hlive]
   have hperm : st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
       st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none := by
-    have := hA.perm (pg (s.cpu k).id 0)
+    have := hA.perm (pg (s.cpu k).id 0) (by rw [hpte]; exact pg_pos _ _)
     rw [hsp] at this; rw [this]
-    rcases hprm with h0 | h4
+    rcases hprm with h0 | h4 | h8
     · left; rw [h0]; rfl
     · right; rw [h4]; rfl
+    · left; rw [h8]; rfl
   have hops : st.ops (.user ((s.cpu k).id + 1)) = none := by
     rcases hA.opsUser k with ⟨ho, -⟩ | ⟨hph, -⟩ | ⟨r, hph, -, -⟩
     · exact ho
@@ -2132,7 +2171,7 @@ theorem narrow_clean_of_abs {s : Sys n} {st : St KPage Nat (Fin n)} (h : Inv s) 
   refine ⟨hmem, hperm, hclean, fun hnone c p hown w hc => ?_⟩
   exact hclean c p hown w (hnone ▸ Perm.not_le_none (hI.cacheR c p _ w hc)) hc
 
-theorem narrow_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 125) :
+theorem narrow_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 126) :
     st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) ∧
     (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
      st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none) ∧
@@ -2145,7 +2184,7 @@ theorem narrow_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (
   obtain ⟨hr, hA, hI⟩ := creach_inv h
   exact narrow_clean_of_abs (inv_reach hr) hA hI k hp
 
-theorem destroy_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 95) :
+theorem destroy_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) (k : Fin n) (hp : (s.cpu k).pc = 96) :
     ((∀ c p, ¬ st.tlb c p (.uroot ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((s.cpu k).id + 1)))) ∧
     ((∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1)))) ∧
     ∀ j, j < 4 →
@@ -2158,13 +2197,13 @@ theorem destroy_clean {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReach s st) 
 Concrete 14..51, 104..141, 207..244 and 321..358 (the protection's) are
 `acquire`, and the `release`s follow each. -/
 def phiTable : List Nat :=
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] ++ acquireMap.map (· + 14) ++ [22, 23, 24, 25, 26, 27, 28] ++
-  releaseMap.map (· + 29) ++ [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42] ++ acquireMap.map (· + 43) ++
-  [51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69] ++ releaseMap.map (· + 70) ++
-  [71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84] ++ acquireMap.map (· + 85) ++ [93, 94] ++
-  releaseMap.map (· + 95) ++ [96, 97, 98, 99, 100, 101, 102, 103] ++ acquireMap.map (· + 104) ++
-  [112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130] ++
-  releaseMap.map (· + 131) ++ [132, 133, 134]
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] ++ acquireMap.map (· + 14) ++ [22, 23, 24, 25, 26, 27, 28, 29] ++
+  releaseMap.map (· + 30) ++ [31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43] ++ acquireMap.map (· + 44) ++
+  [52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70] ++ releaseMap.map (· + 71) ++
+  [72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85] ++ acquireMap.map (· + 86) ++ [94, 95] ++
+  releaseMap.map (· + 96) ++ [97, 98, 99, 100, 101, 102, 103, 104] ++ acquireMap.map (· + 105) ++
+  [113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131] ++
+  releaseMap.map (· + 132) ++ [133, 134, 135]
 
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "owner" || w == "pte" || w == "opframe" || w == "opn" ||
@@ -2173,7 +2212,7 @@ def rmap : RMap :=
                       x == "x" || x == "word" || x == "op" || x == "held" || x == "run" ||
                       x == "i" || x == "n" || x == "head" || x == "S" || x == "T" || x == "dead" ||
                       x == "pr" || x == "prot" || x == "pdone"
-    φ := fun p => phiTable.getD p 135 }
+    φ := fun p => phiTable.getD p 136 }
 
 theorem respects_ok : respects rmap progA = true := by decide +kernel
 set_option maxRecDepth 100000 in
@@ -2202,13 +2241,15 @@ theorem Abs.congr {s s' : Sys n} {st : St KPage Nat (Fin n)}
            fun c => (hA.joined c).trans (hj c), hA.cpuset, hA.status.trans hst, hA.opsKern,
            fun c => by rw [← hid]; exact (hA.opsUser c).same (hph c).symm (hpa c).symm,
            fun S hS => hA.opsOther S (fun c => by rw [hid]; exact hS c),
-           fun S => (hA.live S).trans (hl S), fun v => (hA.perm v).trans (by rw [hprm v])⟩
+           fun S => (hA.live S).trans (hl S),
+           fun v hv => (hA.perm v (by first | (rw [← hpte v]; exact hv) | (rw [hpte v]; exact hv))).trans (by rw [hprm v])⟩
   · intro hA
     exact ⟨hA.split, hA.root, hA.kroot, hA.mem.trans hmem.symm, fun c => (hA.cr3 c).trans (hcr3 c.val).symm,
            fun c => (hA.joined c).trans (hj c).symm, hA.cpuset, hA.status.trans hst.symm, hA.opsKern,
            fun c => by rw [hid]; exact (hA.opsUser c).same (hph c) (hpa c),
            fun S hS => hA.opsOther S (fun c => by rw [← hid]; exact hS c),
-           fun S => (hA.live S).trans (hl S).symm, fun v => (hA.perm v).trans (by rw [hprm v])⟩
+           fun S => (hA.live S).trans (hl S).symm,
+           fun v hv => (hA.perm v (by first | (rw [hpte v]; exact hv) | (rw [← hpte v]; exact hv))).trans (by rw [hprm v])⟩
 
 theorem Abs.proj {s : Sys n} {st : St KPage Nat (Fin n)} : Abs (rmap.projS s) st ↔ Abs s st :=
   Abs.congr (fun v => by simp [RMap.projS, RMap.store, rmap]) (fun v => by simp [RMap.projS, RMap.store, rmap])
@@ -2275,11 +2316,11 @@ theorem chainOf_congr {g g' : Store} (hn : ∀ f, g' "next" f = g "next" f) (f :
   | succ m ih => simp only [chainOf, hn]; split <;> simp [ih]
 
 /-- The theorem the C has: when `space_unmap_run` is about to return
-`head` (concrete pc 193, after the release), each of the `n` frames of
+`head` (concrete pc 194, after the release), each of the `n` frames of
 the run from `va` is in no CPU's TLB and in no table, and the chain
 from `head` through `vnext` is those frames, last first. -/
 theorem unmap_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
-    (hp : (s.cpu k).pc = 193) :
+    (hp : (s.cpu k).pc = 194) :
     (∀ j, j < (s.cpu k).l "n" →
       (∀ c p, ¬ st.tlb c p (.frame ((s.cpu k).l "va" + j))) ∧
       (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
@@ -2287,7 +2328,7 @@ theorem unmap_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st)
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 71 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 72 := by rw [← refines_pc rmap he k, hp]; decide
   have hva : (s'.cpu k).l "va" = (s.cpu k).l "va" := (refines_local rmap he k (by decide)).symm
   have hn : (s'.cpu k).l "n" = (s.cpu k).l "n" := (refines_local rmap he k (by decide)).symm
   have hhead : (s'.cpu k).l "head" = (s.cpu k).l "head" := (refines_local rmap he k (by decide)).symm
@@ -2298,11 +2339,11 @@ theorem unmap_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st)
   exact clean_of_abs (inv_reach hr') (Abs.proj.1 hA) hI k hpc
 
 /-- The theorem the C has for the destroy: when `space_destroy` has
-freed the user half (concrete pc 247, after `space_half_free`), the
+freed the user half (concrete pc 248, after `space_half_free`), the
 space's root, its table and every frame of its run are in no CPU's
 TLB and in no table, and no flush was done. -/
 theorem destroy_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
-    (hp : (s.cpu k).pc = 247) :
+    (hp : (s.cpu k).pc = 248) :
     ((∀ c p, ¬ st.tlb c p (.uroot ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((s.cpu k).id + 1)))) ∧
     ((∀ c p, ¬ st.tlb c p (.utab ((s.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((s.cpu k).id + 1)))) ∧
     ∀ j, j < 4 →
@@ -2310,7 +2351,7 @@ theorem destroy_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s s
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 95 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 96 := by rw [← refines_pc rmap he k, hp]; decide
   have hid : (s'.cpu k).id = (s.cpu k).id := by
     have := congrArg (fun t => (t.cpu k).id) he; simpa [RMap.absS, RMap.projS, RMap.abs, RMap.proj] using this.symm
   rw [← hid]
@@ -2333,7 +2374,7 @@ theorem destroy_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s s
 
 /-- The theorem the C has for the narrowing: when `space_protect` has
 narrowed the run's first page and the cross-call has returned and the
-operation is done (concrete pc 338, the assignment of `old` after the
+operation is done (concrete pc 339, the assignment of `old` after the
 flush), the table holds the page's frame with the narrowed permission,
 read-only or none, and no CPU that owns a path through the space's user
 half holds a pair for the page with a right that permission lacks; for
@@ -2342,7 +2383,7 @@ none, no pair at all (every cached pair is readable, tlb.lean's
 widening, if any, and before `space_protect` returns. tlb.lean's `narrow_done_clean`, read off the
 program through the lock's refinement map. -/
 theorem narrow_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st) (k : Fin n)
-    (hp : (s.cpu k).pc = 338) :
+    (hp : (s.cpu k).pc = 339) :
     st.mem (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = some (.frame (pg (s.cpu k).id 0)) ∧
     (st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.ro ∨
      st.perm (.utab ((s.cpu k).id + 1)) (pg (s.cpu k).id 0) = Perm.none) ∧
@@ -2355,7 +2396,7 @@ theorem narrow_clean_c {s : Sys n} {st : St KPage Nat (Fin n)} (h : CReachC s st
   obtain ⟨hr, hA, hI⟩ := creachC_inv h
   obtain ⟨s', hr', he⟩ := Reach_refines rmap respects_ok sim_ok phi_zero hr
   rw [he] at hA
-  have hpc : (s'.cpu k).pc = 125 := by rw [← refines_pc rmap he k, hp]; decide
+  have hpc : (s'.cpu k).pc = 126 := by rw [← refines_pc rmap he k, hp]; decide
   have hid : (s'.cpu k).id = (s.cpu k).id := by
     have := congrArg (fun t => (t.cpu k).id) he; simpa [RMap.absS, RMap.projS, RMap.abs, RMap.proj] using this.symm
   rw [← hid]

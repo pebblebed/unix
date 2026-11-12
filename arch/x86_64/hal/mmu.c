@@ -81,6 +81,11 @@ static void enable_features(void)
         }
     }
     write_cr4(cr4);
+    /* CR0.WP: ring 0 honours a read-only entry as ring 3 does, so the
+     * kernel's own write to a copy-on-write user page faults at its
+     * user-access site and is answered there, never made through to a
+     * frame another space maps (arch/x86_64/INVARIANTS.md, "hal/mmu.c"). */
+    write_cr0(read_cr0() | CR0_WP);
 }
 
 void mmu_init_boot(void)
@@ -178,7 +183,10 @@ static void free_below(pte_t *table, unsigned level)
             memset(frame_virt(f), 0, PAGE_SIZE);     /* a free page has no entries */
         }
         table[i] = 0;
-        frame_free(f);
+        if (level == 0)
+            frame_drop(f);                           /* a mapped frame: this mapping's reference (share.c) */
+        else
+            frame_free(f);
     }
 }
 

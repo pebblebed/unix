@@ -70,26 +70,195 @@ struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot)
     if ((x & PTE_MAPPED) == 0)
         return FRAME_NONE;
     *prot = space_prot(x);
+    if (*prot == SPACE_PROT_COW)
+        *prot = SPACE_PROT_W;                        /* what the page is to its program */
     return space_frame(x);
 }
 
-struct fork_walk {
-    struct space *to;
-    bool ok;
-};
+/* --- Copy-on-write (PLAN.md, item 9) --------------------------------
+ *
+ * A frame mapped in more than one space is held by each mapping
+ * (frame_share, frame_drop: memory_management/page_alloc/share.lean),
+ * and is writable in none: a writable page shared by a fork goes to
+ * SPACE_PROT_COW in the parent, under the narrowing's protocol, and
+ * is mapped SPACE_PROT_COW in the child. A write fault on such a page
+ * makes it private: the sole holder's entry goes back to writable
+ * (a widening, no flush); a sharer gets a copy in a fresh frame, the
+ * old translation flushed from the space's set before the new one is
+ * written, and its reference to the old frame dropped after.
+ *
+ * The fault's step and the fork's are each one section of the space's
+ * lock, so a fault's "sole, so writable" and a fork's "share" of one
+ * page never interleave. They write entries by hand, with the
+ * protocols of the emitted code (space_vm.c: the narrowing of
+ * space_protect, the batch of one of space_unmap_run, the store of
+ * space_map), and are trusted until space.lean emits them
+ * (arch/x86_64/INVARIANTS.md, "vm/space.c"). */
 
-static void fork_page(uintptr_t va, pte_t x, void *arg)
+static bool fault_allowed(uint64_t prot, uint64_t kind)
 {
-    struct fork_walk *w = arg;
-    if (!w->ok)
-        return;
-    struct frame *f = frame_alloc(FRAME_OWNER_USER);
-    if (f == FRAME_NONE) {
-        w->ok = false;
+    if (kind & SPACE_FAULT_WRITE)
+        return prot == SPACE_PROT_W;
+    if (kind & SPACE_FAULT_EXEC)
+        return prot == SPACE_PROT_X;
+    return prot != SPACE_PROT_NONE;
+}
+
+bool space_fault(struct space *S, uintptr_t va, uint64_t kind)
+{
+    if (va >= USER_TOP)
+        return false;                                /* the kernel half is nobody's to fault in */
+    adaptive_acquire(&S->lock);
+    pte_t *e = mmu_upte(S, va);
+    pte_t x = pte_read(e);
+    if ((x & PTE_MAPPED) == 0) {
+        adaptive_release(&S->lock);
+        return false;
+    }
+    uint64_t prot = space_prot(x);
+    if (prot != SPACE_PROT_COW || !(kind & SPACE_FAULT_WRITE)) {
+        adaptive_release(&S->lock);
+        if (prot == SPACE_PROT_COW)
+            prot = SPACE_PROT_R;
+        return fault_allowed(prot, kind);            /* a stale pair, or another thread got here first */
+    }
+    struct frame *f = space_frame(x);
+    if (frame_sole(f)) {
+        pte_write(e, space_word(f, SPACE_PROT_W));   /* tlb.lean's widen: no flush */
+        adaptive_release(&S->lock);
+        return true;
+    }
+    struct frame *n = frame_alloc(FRAME_OWNER_USER);
+    if (n == FRAME_NONE) {
+        adaptive_release(&S->lock);
+        return false;
+    }
+    memcpy(frame_virt(n), frame_virt(f), FRAME_SIZE);        /* f is writable nowhere: its bytes stand still */
+    pte_write(e, 0);                                         /* unmap: the batch of one */
+    tlb_unmap_fence();
+    xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
+    pte_write(e, space_word(n, SPACE_PROT_W));               /* map: the entry was empty, no flush */
+    adaptive_release(&S->lock);
+    frame_drop(f);                                           /* after the shootdown: this mapping's reference */
+    return true;
+}
+
+bool space_fault_in(struct space *S, uintptr_t va, uint64_t n)
+{
+    bool all = true;
+    uintptr_t end = va + n;
+    if (end < va || end > USER_TOP)
+        return false;
+    for (uintptr_t p = va & ~(uintptr_t)(PAGE_SIZE - 1); p < end; p += PAGE_SIZE)
+        if (!space_fault(S, p, SPACE_FAULT_WRITE))
+            all = false;
+    return all;
+}
+
+/* A mapped page whose frame another space maps too: the unmap's
+ * protocol on the one entry, by hand, and this mapping's reference
+ * dropped after the shootdown. Not space_unmap_run: its chain is
+ * linked through frame->vnext, a word of the frame, which two spaces
+ * unmapping one frame under their two locks would both write. */
+static void unmap_shared_page(struct space *S, uintptr_t va)
+{
+    adaptive_acquire(&S->lock);
+    pte_t *e = mmu_upte(S, va);
+    pte_t x = pte_read(e);
+    if ((x & PTE_MAPPED) == 0) {
+        adaptive_release(&S->lock);
         return;
     }
-    memcpy(frame_virt(f), frame_virt(space_frame(x)), FRAME_SIZE);
-    space_map(w->to, va, f, space_prot(x));              /* a kept page is copied kept */
+    struct frame *f = space_frame(x);
+    pte_write(e, 0);
+    tlb_unmap_fence();
+    xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
+    adaptive_release(&S->lock);
+    frame_drop(f);
+}
+
+void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n)
+{
+    uint64_t i = 0;
+    while (i < n) {
+        uintptr_t p = va + i * PAGE_SIZE;
+        uint64_t prot;
+        struct frame *f = space_lookup(S, p, &prot);
+        if (f == FRAME_NONE) {
+            i++;
+            continue;
+        }
+        if (!frame_sole(f)) {
+            unmap_shared_page(S, p);
+            i++;
+            continue;
+        }
+        uint64_t run = 1;                            /* a run of pages whose frames are this space's alone */
+        while (i + run < n && run < SPACE_RUN_MAX) {
+            struct frame *g = space_lookup(S, p + run * PAGE_SIZE, &prot);
+            if (g == FRAME_NONE || !frame_sole(g))
+                break;
+            run++;
+        }
+        struct frame *chain = space_unmap_run(S, p, run);
+        while (chain != FRAME_NONE) {
+            struct frame *next = chain->vnext;
+            frame_drop(chain);
+            chain = next;
+        }
+        i += run;
+    }
+}
+
+void space_protect_user(struct space *S, uintptr_t va, uint64_t prot)
+{
+    if (prot == SPACE_PROT_W) {
+        adaptive_acquire(&S->lock);
+        pte_t x = pte_read(mmu_upte(S, va));
+        adaptive_release(&S->lock);
+        if ((x & PTE_MAPPED) != 0 && !frame_sole(space_frame(x)))
+            prot = SPACE_PROT_COW;                   /* shared: writable on its first write */
+    }
+    space_protect(S, va, prot);
+}
+
+
+struct fork_walk {
+    struct space *from;
+    struct space *to;
+};
+
+/* One page of a fork: the parent's entry read again under its lock
+ * (the walk read it under none), narrowed to copy-on-write if it is
+ * writable, and the frame shared, in one section; then the same frame
+ * mapped in the child with the same code. The narrowing is tlb.lean's
+ * `narrow` as the emitted space_protect runs it: the store, the fence,
+ * one cross-call over the parent's set; when it returns no CPU of the
+ * parent holds the page writable, and only then does a second mapping
+ * of the frame exist. */
+static void fork_page(uintptr_t va, pte_t seen, void *arg)
+{
+    struct fork_walk *w = arg;
+    struct space *S = w->from;
+    (void)seen;
+    adaptive_acquire(&S->lock);
+    pte_t *e = mmu_upte(S, va);
+    pte_t x = pte_read(e);
+    if ((x & PTE_MAPPED) == 0) {
+        adaptive_release(&S->lock);
+        return;
+    }
+    struct frame *f = space_frame(x);
+    uint64_t prot = space_prot(x);
+    if (prot == SPACE_PROT_W) {
+        prot = SPACE_PROT_COW;
+        pte_write(e, space_word(f, prot));
+        tlb_unmap_fence();
+        xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));
+    }
+    frame_share(f);                                  /* the child's mapping's reference */
+    adaptive_release(&S->lock);
+    space_map(w->to, va, f, prot);                   /* a kept page is shared kept */
 }
 
 struct space *space_fork(struct space *S)
@@ -97,12 +266,8 @@ struct space *space_fork(struct space *S)
     struct space *to = space_create();
     if (to == NULL)
         return NULL;
-    struct fork_walk w = { .to = to, .ok = true };
+    struct fork_walk w = { .from = S, .to = to };
     mmu_user_walk((pte_t *)phys_to_virt(S->root), fork_page, &w);
-    if (!w.ok) {
-        space_put(to);
-        return NULL;
-    }
     return to;
 }
 

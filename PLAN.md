@@ -93,7 +93,9 @@ tlb.lean carries permissions (an entry and a cached pair have one;
 `narrow` is the unmap protocol on a page that stays mapped, `widen`
 needs no flush) and space_protect is its program (2026-11-06,
 vm/space.lean -> space_vm.c; `narrow_clean_c`); item 9 keeps
-copy-on-write, memory objects and the TSO work open. 7b is done
+copy-on-write's proof (fork is copy-on-write since 2026-11-12, by
+trusted steps over the proved protocols and a proved share count),
+memory objects and the TSO work open. 7b is done
 (2026-11-10: the loop proved of its real pick and enqueue and of the
 wake list's real push and drain, scheduler/whole_thm.lean), and 7e,
 its liveness as bounds (2026-11-10, scheduler/whole_live.lean).
@@ -109,7 +111,7 @@ runs two ring-3 threads that write, are refused a kernel pointer
 and an unmapped one, and end by exit and by a page fault. Processes
 are in (item 11, 2026-11-05): proc/proc.c and proc/exec.c, trusted,
 give thread groups with the parentage tree, clone (threads, fork by
-an eager copy, vfork), exit and exit_group, wait4, kill with fatal
+an eager copy until 2026-11-12 and copy-on-write since, vfork), exit and exit_group, wait4, kill with fatal
 default signals, and execve of static ELF images embedded in the
 kernel; the dispatcher's proof grew to the seven calls that take a
 user pointer (write, exec's path, vectors and strings, wait4's
@@ -279,7 +281,20 @@ leaves is in the proof backlog);
 V4, the region allocator emitted (in, 2026-11-11: vm/kva_region.lean
 -> kva_region.c, no two outstanding runs overlapping, the free
 extents merged, the section bounded, under SC and x86-TSO; the proof
-backlog has what is owed); P1, the thread
+backlog has what is owed); V1, the open part of item 9 (this row
+alone edits vm/space.lean and vm/tlb.lean for the wave): in,
+2026-11-12, one push that changed
+vm/space.lean, so expect the rebuild of vm/space, space_sim and
+space_tso (tlb.lean is untouched; the pcs of space.lean's program at
+or after 28 are one higher, the concrete program's likewise): the
+map's permission is threaded through the test program and
+SPACE_PROT_COW is a code of the proved encoding; a frame's share
+count is emitted (memory_management/page_alloc/share.lean ->
+share.c); fork is copy-on-write (vm/space.c, user/t_cow.c agreeing
+with the reference kernel; vm/cow_sim.py checks the statements on
+executions); owed, and next: the fork's and the fault's steps emitted
+from Lean with the count in the program's state (item 9 has the
+statements); P1, the thread
 lifetime theorem (in, 2026-11-11: threads/thread_life, thread_exit
 and the reaper's pass emitted and proved over scheduler/loop.lean's
 invariant by a simulation, under a stated discipline on wakes; then
@@ -1491,8 +1506,8 @@ zombie is freed by the wait that collects it; children of a dead
 group go to init, and after init to nobody. Images are embedded
 until files exist; exec builds the whole image in a fresh space and
 only then takes it, so failure leaves the old image. The eager fork
-is a stopgap the copy-on-write work replaces without changing the
-syscall surface.
+was a stopgap; copy-on-write replaced it (2026-11-12, item 9) without
+changing the syscall surface.
 
 (9) DECIDED (2026-11-05): user mode's shape. A thread's space is set
 once at creation and installed lazily: the HAL's return to ring 3
@@ -2575,9 +2590,65 @@ needs them.
       `destroy_clean_c` and `narrow_clean_c` hold of it
       (`unmap_clean_tso`, `destroy_clean_tso`, `narrow_clean_tso`),
       with no two CPUs in a section of one lock and nothing but the
-      switch's ghost words buffered outside the sections. Open in
-      this item: copy-on-write, memory objects, the map's own `prot`
-      threaded through the test program, and the walker's reads of
+      switch's ghost words buffered outside the sections. The
+      map's own `prot` is threaded through the test program
+      (2026-11-12): space_map's word carries the permission, whose
+      model word is written in the body of the space_word call while
+      the entry is empty, and the test's maps take the code its last
+      protection chose, so `map_step` gives the machine's `map` the
+      permission the C stores; the abstraction reads a permission
+      only of a mapped entry. Copy-on-write (2026-11-12), in three
+      layers. (a) The code: SPACE_PROT_COW is read-only to the
+      walker with a software bit (PTE_COW), in the proved encoding
+      (space_prot.lean: `Code`, `takes_right_iff`, `floor_le`) and
+      in the emitted space_map and space_protect, whose test maps
+      and protects with it: writable to copy-on-write is a narrowing
+      with its flush, copy-on-write to writable a widening with
+      none; proved under SC and carried to x86-TSO by space_tso.lean
+      as before. (b) The count: memory_management/page_alloc/
+      share.lean -> share.c, two words a frame that only grow, by
+      atomic adds, no lock: the count is the references held
+      (`count_refs`), no frame is freed while one is held
+      (`held_live`), the last drop alone frees (`freed_alone`), and
+      a holder that reads itself sole is (`sole_sound`); for any
+      number of CPUs, under SC and x86-TSO, the program store-free.
+      (c) The kernel: vm/space.c, trusted. space_fork shares each
+      page, a writable one narrowed to copy-on-write and flushed
+      before its frame has a second mapping; space_fault makes a
+      written copy-on-write page private (the sole holder's entry
+      writable again; a sharer's replaced by a copy, the old
+      translation flushed first, the old frame's reference dropped
+      after) and answers any other fault by what the entry says now,
+      so a spurious fault is run again; the kernel's own write
+      faults too (CR0.WP is set) and is answered from the copy
+      primitive; mprotect to writable of a shared frame gives
+      copy-on-write; munmap, exit and exec drop references. Each of
+      (c)'s steps is one section of the space's lock and a protocol
+      the emitted code already runs, written by hand; user/t_cow.c
+      agrees with the reference kernel (a fork writing on both
+      sides, with and without exec, a page written by the kernel
+      while shared, mprotect of a shared page, three sharers, a run
+      of forks), and vm/cow_sim.py runs the steps and the count's
+      protocol on random interleavings with stalls and stale
+      translations and checks, with five mutations it must catch,
+      the statements owed as theorems: a frame mapped writable is
+      mapped by one space; a frame's count is its mappings and the
+      references in flight; no frame is free while mapped; what a
+      space reads at a page is what it or its parent before the fork
+      last wrote; a write fault on a shared frame ends with a
+      private frame of the same bytes. Not proved: those five, of
+      the kernel's steps. The route: the steps as programs of
+      space.lean (or a module beside it, the test program's frames
+      no longer one space's each, and a leaf of the machine a
+      mapping, the pair of a space and a frame, since tlb.lean's
+      forest gives a page one parent), with share.lean's count in
+      the state. Nothing here forecloses memory objects: the
+      mappings of a frame stand for its owner together, the count is
+      the object's when there is one, and the copy-on-write mark is
+      on the entry only because no mapping record exists to carry
+      it. Open in
+      this item: copy-on-write's theorems of the kernel's steps,
+      memory objects and the pager, and the walker's reads of
       the entry as a TSO participant (the TLB-side form of the two
       orderings, the join's and the initiator's fence).
   10  User mode. TSS and interrupt stacks, syscall/sysret with
@@ -2629,8 +2700,8 @@ needs them.
       group-exit and exec flags, under one adaptive lock, with a wait
       channel per group on a sleep-queue lock by the permit protocol;
       clone makes a thread of the group (CLONE_THREAD) or a new group
-      sharing the space (CLONE_VM) or holding an eager copy of it
-      (vm/space.c, space_fork, until copy-on-write), vfork blocks the
+      sharing the space (CLONE_VM) or sharing its pages copy-on-write
+      (vm/space.c, space_fork; item 9), vfork blocks the
       parent until the child execs or exits; exit and exit_group,
       wait4 (a pid or any, WNOHANG), kill with every signal fatal by
       default and SIGCHLD ignored, getpid and gettid; the last thread
@@ -2661,7 +2732,8 @@ needs them.
       2026-11-06, item 12: proc/signal.c), the FPU and SSE state
       across a switch (DONE 2026-11-06, item 12:
       arch/x86_64/hal/fpu.c), copy-on-write
-      in place of the eager fork (item 9), and a loader for segments
+      in place of the eager fork (DONE 2026-11-12, item 9: trusted
+      steps, the proof owed there), and a loader for segments
       that share a page with different permissions.
   12  The syscall surface for a static shell. ABI target decided
       (x86_64, a named Linux version, static musl first); about
@@ -3235,8 +3307,14 @@ the kernel virtual area's map and unmap are related to its steps by
 vm/kva.lean's simulation, and a space's user half, its creation and
 its destruction by vm/space.lean's, and permissions in the model by
 its `narrow` and `widen`, and space_protect's program by
-`narrow_clean_c`; owed: copy-on-write, the map's `prot` in the test
-program, the area's own paging-structure pages as
+`narrow_clean_c`, the map's `prot` through the test program and
+the copy-on-write code in the encoding, 2026-11-12; a frame's share
+count is in, memory_management/page_alloc/share.lean, `count_refs`,
+`held_live`, `freed_alone`, `sole_sound`, SC and x86-TSO; owed:
+copy-on-write's fork and fault steps, trusted in vm/space.c, as an
+emitted program with its five statements, which vm/cow_sim.py checks
+on executions and item 9 lists; the area's own paging-structure
+pages as
 pages of the model rather than one table made by the trusted
 mmu_kpte, and the TSO forms of its two orderings, the join's and
 the initiator's fence); the kernel virtual area's region allocator

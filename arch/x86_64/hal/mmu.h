@@ -27,6 +27,9 @@ typedef uint64_t pte_t;
                                            vm/space_prot.lean). Bits 9 to 11 are ignored by
                                            the walker whatever P is */
 /* A user leaf that names a frame: present, or kept with no access. */
+#define PTE_COW  (UINT64_C(1) << 10)    /* software, a read-only user leaf: copy-on-write. The frame
+                                          may be shared with another space; a write fault is
+                                          answered with a private copy (vm/space.h, SPACE_PROT_COW) */
 #define PTE_MAPPED (PTE_P | PTE_KEPT)
 #define PTE_NX   (UINT64_C(1) << 63)    /* no execute (EFER.NXE is on) */
 #define PTE_ADDR UINT64_C(0x000ffffffffff000)

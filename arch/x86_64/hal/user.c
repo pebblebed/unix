@@ -41,6 +41,7 @@
 #include "proc/proc.h"
 #include "concurrency/corelock_prims.h"
 #include "vm/kstack.h"
+#include "vm/space.h"
 #include "devices/console/console.h"
 #include "lib/panic.h"
 
@@ -55,6 +56,8 @@
 #define EFER_SCE  (UINT64_C(1) << 0)
 
 #define VECTOR_PF 14
+#define PF_ERR_WRITE (UINT64_C(1) << 1)   /* the page fault's error code: the access was a write, */
+#define PF_ERR_FETCH (UINT64_C(1) << 4)   /* an instruction fetch */
 
 extern void syscall_entry(void);
 
@@ -123,6 +126,14 @@ void user_fault(struct trap_frame *f)
     uint64_t sig = f->vector == VECTOR_PF ? SIGSEGV : f->vector == 6 ? SIGILL :
                    f->vector == 0 || f->vector == 16 || f->vector == 19 ? SIGFPE :
                    f->vector == 17 ? SIGBUS : SIGSEGV;
+    if (f->vector == VECTOR_PF && t->space != 0 && va < USER_TOP &&
+        space_fault(t->space, va & ~(uint64_t)(PAGE_SIZE - 1),
+                    ((f->error & PF_ERR_WRITE) ? SPACE_FAULT_WRITE : 0) |
+                    ((f->error & PF_ERR_FETCH) ? SPACE_FAULT_EXEC : 0))) {
+        intr_disable();                        /* the page is the thread's now (copy-on-write), or the
+                                                  fault was stale: the instruction runs again */
+        return;
+    }
     if (t->proc != NULL &&
         proc_fault_signal(sig, f->vector == VECTOR_PF ? va : f->rip, f->error, f->vector, f)) {
         intr_disable();                        /* a handler takes it: back through the entry code */
@@ -193,12 +204,31 @@ uint64_t uaccess_copy_in(void *dst, const void *src, uint64_t n)
     return left;
 }
 
+/* A copy out that faulted may have met a copy-on-write page: the
+ * kernel's write faults there as a user's does (CR0.WP), the site's
+ * landing reports it, and here, in thread context with preemption on
+ * again, the pages are made the thread's own (space_fault_in) and the
+ * copy is made once more, whole: its bytes are the caller's and have
+ * not changed. A page can be shared again between the two only by a
+ * fork of the same group meanwhile, so the tries are few;
+ * UACCESS_COW_TRIES bounds them, and past it the fault is reported as
+ * any other. */
+#define UACCESS_COW_TRIES 4
+
 uint64_t uaccess_copy_out(void *dst, const void *src, uint64_t n)
 {
-    uaccess_enter();
-    uint64_t left = uaccess_copy_out_raw(dst, src, n);
-    uaccess_leave();
-    return left;
+    uint64_t left;
+    for (unsigned tries = 0;; tries++) {
+        uaccess_enter();
+        left = uaccess_copy_out_raw(dst, src, n);
+        struct thread *t = this_ccb()->current;            /* preemption is off here: the block is this CPU's */
+        bool nested = this_ccb()->preempt_count > 1;       /* the caller had preemption off already */
+        uaccess_leave();
+        if (left == 0 || tries == UACCESS_COW_TRIES || t->space == 0 || nested)
+            return left;
+        if (!space_fault_in(t->space, (uintptr_t)dst, n))
+            return left;
+    }
 }
 
 /* The file calls' primitives are files/calls.c's; the copies they

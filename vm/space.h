@@ -43,6 +43,13 @@ struct space {
 #define SPACE_PROT_W    1
 #define SPACE_PROT_X    2
 #define SPACE_PROT_NONE 4
+/* Copy-on-write: read-only to the hardware, marked (PTE_COW) as a
+ * page whose frame may be shared with another space and which a write
+ * fault makes private and writable (space_cow, below). To the model
+ * it is read-only (vm/space_prot.lean, PROT_COW): writable to
+ * copy-on-write is a narrowing, with its flush; copy-on-write to
+ * writable a widening, with none. */
+#define SPACE_PROT_COW  8
 
 /* The user half's mappings and the destroy: emitted from
  * vm/space.lean (space_vm.c). space_map writes the entry of an
@@ -71,6 +78,9 @@ void space_map(struct space *S, uintptr_t va, struct frame *f, uint64_t prot);
  * the smaller permission faults and refills (tlb.lean, widen_noflush).
  * Under the space's lock; thread context. */
 void space_protect(struct space *S, uintptr_t va, uint64_t prot);
+/* space_unmap_run's frames come back chained through frame->vnext,
+ * so its caller names only pages whose frames no other space maps
+ * (space_unmap_pages, above, is the general unmap). */
 struct frame *space_unmap_run(struct space *S, uintptr_t va, uint64_t n);
 void space_destroy(struct space *S);
 
@@ -91,16 +101,59 @@ struct space *space_get(struct space *S);
 void space_put(struct space *S);
 
 /* The frame mapped at user page va of S and its permission
- * (SPACE_PROT_*), or FRAME_NONE. Under S's lock. Thread context. */
+ * (SPACE_PROT_*), or FRAME_NONE. A copy-on-write page reads as
+ * writable: the permission is the program's, not the entry's. Under
+ * S's lock. Thread context. */
 struct frame *space_lookup(struct space *S, uintptr_t va, uint64_t *prot);
 
-/* A new space whose user half holds a copy of S's: every mapped page
- * copied into a fresh frame with the same permission (fork, eagerly,
- * until copy-on-write arrives: PLAN.md, item 9). NULL when memory is
- * short, with nothing kept. S's user half must not change meanwhile:
- * the caller's threads are the only mappers and none maps now.
- * Thread context. */
+/* A new space whose user half shares S's, copy-on-write (fork): every
+ * mapped page of S is mapped at the same address in the new space,
+ * the same frame with the same permission, the frame's share count
+ * one higher (frame_share); a writable page goes to SPACE_PROT_COW in
+ * both, in S by a narrowing whose flush is done before the frame has
+ * its second mapping. NULL when memory is short, with nothing kept.
+ * The caller holds S's group's mm lock, so no mapper of S runs
+ * meanwhile; S's threads may fault. Thread context. */
 struct space *space_fork(struct space *S);
+
+/* A page fault at user page va of S: what the access was
+ * (SPACE_FAULT_*). True if the access is possible now and the
+ * faulting instruction is to be run again: a write to a
+ * copy-on-write page was made private (the sole holder's entry made
+ * writable; a sharer's page replaced by a copy in a fresh frame, the
+ * old translation flushed from S's set first), or the entry already
+ * allows the access (a stale pair, which a fault drops; another
+ * thread's fault resolved first: vm/INVARIANTS.md, "Copy-on-write").
+ * False if the page is not mapped or does not allow it, or no frame
+ * could be had for the copy: the fault is the program's. Takes S's
+ * lock and, under it, frame; may cross-call. Thread context, holding
+ * no lock ranked at or below space. */
+#define SPACE_FAULT_WRITE 1
+#define SPACE_FAULT_EXEC  2
+_Bool space_fault(struct space *S, uintptr_t va, uint64_t kind);
+
+/* space_fault for a write to each page of [va, va + n): true if every
+ * page is writable after. For the kernel's own copy to user memory,
+ * whose write to a copy-on-write page faults at a user-access site
+ * and is tried again after this (arch/x86_64/hal/user.c). */
+_Bool space_fault_in(struct space *S, uintptr_t va, uint64_t n);
+
+/* Unmap whatever is mapped in the n pages from va and give up each
+ * mapping's reference to its frame (frame_drop: a frame no other
+ * space maps is freed), every translation flushed from S's set
+ * first. Pages whose frames are S's alone go in batches through
+ * space_unmap_run; a page whose frame is shared is unmapped by
+ * itself, since the batch's chain runs through a word of the frame
+ * (frame->vnext) that only a sole mapper may write. The caller holds
+ * the group's mm lock: no other mapper of S and no fork of S
+ * meanwhile, so a frame found S's alone stays so. Thread context. */
+void space_unmap_pages(struct space *S, uintptr_t va, uint64_t n);
+
+/* space_protect for a program's own request (mprotect): a page asked
+ * writable whose frame is shared becomes copy-on-write instead, and
+ * writable on its first write. The caller holds the group's mm lock
+ * (no fork of S meanwhile). */
+void space_protect_user(struct space *S, uintptr_t va, uint64_t prot);
 
 /* A new space: a root whose kernel half is the kernel's and whose user
  * half is empty, in no CPU's set (tlb.lean's create and the map of

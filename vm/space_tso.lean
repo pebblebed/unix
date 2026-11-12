@@ -113,11 +113,11 @@ variable {n : Nat}
 
 /-- The sections of `progC`: the pcs whose abstract image is between
 the acquire's success and the release's exchange, in the map path
-(abstract 22 to 29), the batch (51 to 70), the destroy (93 to 95) and
-the protection (112 to 131). -/
+(abstract 22 to 30), the batch (52 to 71), the destroy (94 to 96) and
+the protection (113 to 132). -/
 def Hc (pc : Nat) : Bool :=
-  decide ((22 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 29) ∨ (51 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 70) ∨
-          (93 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 95) ∨ (112 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 131))
+  decide ((22 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 30) ∨ (52 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 71) ∨
+          (94 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 96) ∨ (113 ≤ rmap.φ pc ∧ rmap.φ pc ≤ 132))
 
 /-- The words stored plainly under a space's lock. -/
 def lockW (x : String) : Bool :=
@@ -134,12 +134,12 @@ instruction names. The entry loads and stores name the entry `e`, the
 record slot is `S * SPACE_RUN_MAX + i`, the count is `S`'s, the link
 is `f`'s, the switch words are this CPU's. -/
 def accTable : List (Nat × Ref) :=
-  [(23, pteOf (.var "e")), (28, pteOf (.var "e")),
-   (55, pteOf (.var "e")), (60, opAt (.var "S") (.var "i")), (61, opnOf (.var "S")),
-   (62, pteOf (.var "e")), (63, nextOf (.var "f")), (69, opnOf (.var "S")),
-   (79, joinedOf .cpu), (80, cr3Of .cpu), (81, joinedOf .cpu),
-   (113, pteOf (.var "e")), (118, prmOf (.var "e")), (121, prmOf (.var "e")),
-   (129, prmOf (.var "e"))]
+  [(23, pteOf (.var "e")), (28, prmOf (.var "e")), (29, pteOf (.var "e")),
+   (56, pteOf (.var "e")), (61, opAt (.var "S") (.var "i")), (62, opnOf (.var "S")),
+   (63, pteOf (.var "e")), (64, nextOf (.var "f")), (70, opnOf (.var "S")),
+   (80, joinedOf .cpu), (81, cr3Of .cpu), (82, joinedOf .cpu),
+   (114, pteOf (.var "e")), (119, prmOf (.var "e")), (122, prmOf (.var "e")),
+   (130, prmOf (.var "e"))]
 
 /-- The per-instruction discipline: an access to a protected word is
 the table's at its abstract pc; a plain store is to a protected word,
@@ -295,7 +295,7 @@ theorem acc_own {s : Sys n} (hr : Model.Reach progC (init n) s) (i : Fin n) {ins
   have hf : (s.cpu i).l "f" = (s'.cpu i).l "f" := refines_local rmap he i (by decide)
   subst hpr
   simp only [accTable, List.mem_cons, List.mem_nil_iff, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, prmOf, runMax, Ref.at_name, Ref.eval_at,
       Expr.eval] at hpc1 ⊢
   · -- 23: the map's load
@@ -303,64 +303,69 @@ theorem acc_own {s : Sys n} (hr : Model.Reach progC (init n) s) (i : Fin n) {ins
     left; left
     refine ⟨by simp, (s'.cpu i).l "i", hk.mapI (by omega), ?_⟩
     rw [he', hid]; exact hk.mapE (by omega)
-  · -- 28: the map's store
+  · -- 28: the map's permission half
     have hp' : (s'.cpu i).pc = 28 := by rw [← hpc, ← hpc1]
     left; left
     refine ⟨by simp, (s'.cpu i).l "i", hk.mapI (by omega), ?_⟩
     rw [he', hid]; exact hk.mapE (by omega)
-  · -- 55: the batch's load
-    have hp' : (s'.cpu i).pc = 55 := by rw [← hpc, ← hpc1]
+  · -- 29: the map's store
+    have hp' : (s'.cpu i).pc = 29 := by rw [← hpc, ← hpc1]
+    left; left
+    refine ⟨by simp, (s'.cpu i).l "i", hk.mapI (by omega), ?_⟩
+    rw [he', hid]; exact hk.mapE (by omega)
+  · -- 56: the batch's load
+    have hp' : (s'.cpu i).pc = 56 := by rw [← hpc, ← hpc1]
     left; left
     refine ⟨by simp, (s'.cpu i).l "i", hk.unI (by omega), ?_⟩
     rw [he', hid]; exact hk.unE (by omega)
-  · -- 60: the record slot
-    have hp' : (s'.cpu i).pc = 60 := by rw [← hpc, ← hpc1]
+  · -- 61: the record slot
+    have hp' : (s'.cpu i).pc = 61 := by rw [← hpc, ← hpc1]
     left; right; left
     refine ⟨rfl, (s'.cpu i).l "i", by have := hk.unI (by omega); omega, ?_⟩
     rw [hS, hi, hid, hk.sp (by omega)]
-  · -- 61: the count
-    have hp' : (s'.cpu i).pc = 61 := by rw [← hpc, ← hpc1]
+  · -- 62: the count
+    have hp' : (s'.cpu i).pc = 62 := by rw [← hpc, ← hpc1]
     left; right; right
     refine ⟨rfl, ?_⟩
     rw [hS, hid, hk.sp (by omega)]
-  · -- 62: the clear
-    have hp' : (s'.cpu i).pc = 62 := by rw [← hpc, ← hpc1]
-    left; left
-    refine ⟨by simp, (s'.cpu i).l "i", hk.unI (by omega), ?_⟩
-    rw [he', hid]; exact hk.unE (by omega)
-  · -- 63: the link
+  · -- 63: the clear
     have hp' : (s'.cpu i).pc = 63 := by rw [← hpc, ← hpc1]
     left; left
     refine ⟨by simp, (s'.cpu i).l "i", hk.unI (by omega), ?_⟩
+    rw [he', hid]; exact hk.unE (by omega)
+  · -- 64: the link
+    have hp' : (s'.cpu i).pc = 64 := by rw [← hpc, ← hpc1]
+    left; left
+    refine ⟨by simp, (s'.cpu i).l "i", hk.unI (by omega), ?_⟩
     rw [hf, hid]; exact hk.unF (by omega)
-  · -- 69: the record's clear
-    have hp' : (s'.cpu i).pc = 69 := by rw [← hpc, ← hpc1]
+  · -- 70: the record's clear
+    have hp' : (s'.cpu i).pc = 70 := by rw [← hpc, ← hpc1]
     left; right; right
     refine ⟨rfl, ?_⟩
     rw [hS, hid, hk.sp (by omega)]
-  · -- 79: the join
+  · -- 80: the join
     right; exact ⟨by simp, rfl⟩
-  · -- 80: the load
+  · -- 81: the load
     right; exact ⟨by simp, rfl⟩
-  · -- 81: the join's clear
+  · -- 82: the join's clear
     right; exact ⟨by simp, rfl⟩
-  · -- 113: the protection's load
-    have hp' : (s'.cpu i).pc = 113 := by rw [← hpc, ← hpc1]
+  · -- 114: the protection's load
+    have hp' : (s'.cpu i).pc = 114 := by rw [← hpc, ← hpc1]
     left; left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
-  · -- 118: the permission's load
-    have hp' : (s'.cpu i).pc = 118 := by rw [← hpc, ← hpc1]
+  · -- 119: the permission's load
+    have hp' : (s'.cpu i).pc = 119 := by rw [← hpc, ← hpc1]
     left; left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
-  · -- 121: the narrowing's store
-    have hp' : (s'.cpu i).pc = 121 := by rw [← hpc, ← hpc1]
+  · -- 122: the narrowing's store
+    have hp' : (s'.cpu i).pc = 122 := by rw [← hpc, ← hpc1]
     left; left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
-  · -- 129: the widening's store
-    have hp' : (s'.cpu i).pc = 129 := by rw [← hpc, ← hpc1]
+  · -- 130: the widening's store
+    have hp' : (s'.cpu i).pc = 130 := by rw [← hpc, ← hpc1]
     left; left
     refine ⟨by simp, 0, by omega, ?_⟩
     rw [he', hid]; exact hk.pE (by omega)
@@ -509,10 +514,10 @@ theorem reach_creachC {s : Sys n} (h : Model.Reach progC (init n) s) : ∃ st, C
     exact creachC_sim hst k v
 
 /-- `unmap_clean_c` under TSO, of the drained state: a CPU about to
-return from `space_unmap_run` (concrete pc 193) finds each frame of its
+return from `space_unmap_run` (concrete pc 194) finds each frame of its
 run in no TLB and in no table of the machine the drained memory
 abstracts to, and the chain from `head` through the links is the run. -/
-theorem unmap_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 193) :
+theorem unmap_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 194) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       (∀ j, j < (T.cpu k).l "n" →
         (∀ c p, ¬ st.tlb c p (.frame ((T.cpu k).l "va" + j))) ∧
@@ -522,9 +527,9 @@ theorem unmap_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu 
   exact ⟨st, hst, unmap_clean_c hst k hp⟩
 
 /-- `destroy_clean_c` under TSO: a CPU that has freed its space's user
-half (concrete pc 247) finds the root, the table and every frame of
+half (concrete pc 248) finds the root, the table and every frame of
 its run in no TLB and in no table, no flush having been done. -/
-theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 247) :
+theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 248) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       ((∀ c p, ¬ st.tlb c p (.uroot ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.uroot ((T.cpu k).id + 1)))) ∧
       ((∀ c p, ¬ st.tlb c p (.utab ((T.cpu k).id + 1))) ∧ (∀ P i, st.mem P i ≠ some (.utab ((T.cpu k).id + 1)))) ∧
@@ -534,11 +539,11 @@ theorem destroy_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cp
   exact ⟨st, hst, destroy_clean_c hst k hp⟩
 
 /-- `narrow_clean_c` under TSO: a CPU whose narrowing is done (concrete
-pc 338) finds the table holding the page's frame with the narrowed
+pc 339) finds the table holding the page's frame with the narrowed
 permission, read-only or none, and no CPU that owns a path through the
 space's user half holds a pair for the page with a right that
 permission lacks (for none, no pair at all). -/
-theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 338) :
+theorem narrow_clean_tso (h : ReachT progC (initT n) T) (k : Fin n) (hp : (T.cpu k).pc = 339) :
     ∃ st : St KPage Nat (Fin n), CReachC T.view st ∧
       st.mem (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = some (.frame (pg (T.cpu k).id 0)) ∧
       (st.perm (.utab ((T.cpu k).id + 1)) (pg (T.cpu k).id 0) = Perm.ro ∨

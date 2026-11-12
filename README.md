@@ -506,7 +506,7 @@ Map of the source tree:
    proc/                 clone, thread groups, exec and binfmts.
                          INVARIANTS.md: references counted, the
                          parentage tree, exec atomic
-      proc.c             groups, clone (threads, fork by an eager copy,
+      proc.c             groups, clone (threads, fork copy-on-write,
                          vfork), exit and exit_group, wait4, kill, the
                          wait channel on a sleep-queue lock, init
       proc_table.lean    the table of groups: every live and zombie
@@ -595,9 +595,10 @@ Map of the source tree:
                          the initramfs (initramfs.manifest, the
                          archive both kernels boot); t_abi.c,
                          t_musl.c, t_thread.c, t_file.c, t_tty.c,
-                         t_job.c, t_poll.c and t_fault.c (the last
-                         seven hosted C against musl; t_fault hands
-                         each kind of user copy a bad pointer) are
+                         t_job.c, t_poll.c, t_fault.c and t_cow.c (the
+                         last eight hosted C against musl; t_fault
+                         hands each kind of user copy a bad pointer,
+                         t_cow forks and writes on both sides) are
                          the differential harness's
                          programs (test/diff); t_tty and t_job read
                          what the harness feeds the serial port
@@ -628,6 +629,16 @@ Map of the source tree:
                          the footprint every word under the lock but
                          an unborn thread's frame's owner
          frame.c         generated; frame.h, frame_prims.h, frame_table.c
+         share.lean      a frame's share count, for the mappings
+                         copy-on-write makes of one frame: two words
+                         that only grow, moved by atomic adds; the
+                         count is the references held, no frame is
+                         freed while one is, the last drop frees it,
+                         and a sole holder knows it; under SC and
+                         x86-TSO (no plain store); share_gen.lean
+                         prints share.c; share_sim.py checks the
+                         invariant on random interleavings
+         share.c         generated
       slab_alloc/
          slab.c          kmalloc and kfree: power-of-two size classes
                          carved from frames
@@ -687,11 +698,20 @@ Map of the source tree:
       space.c            address spaces as objects: a root with the
                          kernel half copied in, made (the machine's
                          create), and the two frees the emitted
-                         destroy calls; trusted; space.h (the root, the
+                         destroy calls; copy-on-write: fork's sharing
+                         of a user half and the write fault's private
+                         copy; trusted; space.h (the root, the
                          CPU set, the lock and the in-flight record)
+      cow_sim.py         copy-on-write on executions: fork's page, the
+                         write fault and the unmap over the share
+                         count, on random interleavings with stale
+                         translations; checks the five statements
+                         owed as theorems (PLAN.md, item 9) and that
+                         five mutations of the protocol break them
       space_prot.lean    the HAL's permission encoding against tlb.lean's
                          Perm (space_word's prot is a Perm; the test
-                         space_protect makes is "takes a right away")
+                         space_protect makes is "takes a right away";
+                         copy-on-write is read-only to the walker)
       space_sim.lean     the second half of space.lean's proof: the
                          simulation of the TLB machine and the
                          headlines; space.lean holds the program, the

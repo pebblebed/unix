@@ -393,8 +393,16 @@ establishes is taken as an axiom by everything that runs after it.
     2026-11-02); mmu_root_init is that copy, with entries 0..255
     zero. Each CPU sets EFER.NXE and CR4.PGE, and CR4.SMEP and
     CR4.SMAP when CPUID.07H:EBX reports them (smep_enabled and
-    smap_enabled say so; every CPU alike), before loading
-    the root. space_switch is tlb.lean's join then load: the CPU's bit
+    smap_enabled say so; every CPU alike), and CR0.WP, before loading
+    the root. With CR0.WP set a supervisor-mode write through an
+    entry with RW clear takes a page fault as a user-mode one would
+    (SDM vol. 3, 4.6.1): the walker's `Perm` of a word is then what
+    binds ring 0 too, so the kernel's write to a read-only or
+    copy-on-write user page happens only at a user-access site, where
+    its fault lands (hal/user.c), and nowhere does a kernel
+    instruction write through a read-only entry. The kernel's own
+    image and direct map are mapped writable, so no kernel write
+    depended on WP being clear. space_switch is tlb.lean's join then load: the CPU's bit
     goes into kernel_cpus and the space's set by locked instructions,
     the root is loaded, and the bit leaves the previous space's set;
     ccb.space names the loaded space. tlb_flush_local is INVLPG;
@@ -416,14 +424,18 @@ establishes is taken as an axiom by everything that runs after it.
     iff it has loaded S or is joining it), and the mask read by
     space_vm.c's flush is a read of that word with acquire after
     MFENCE. mmu_user_free walks the root's user entries and frees
-    every table page (zeroed first) and every leaf frame below them
-    to the frame allocator, zeroing each entry as it goes; it is
+    every table page (zeroed first) to the frame allocator and gives
+    up the mapping's reference to every leaf frame below them
+    (frame_drop, memory_management/page_alloc/share.c: the frame is
+    freed if no other space maps it), zeroing each entry as it goes; it is
     called with the space's set empty and under the space's lock, so
     nothing walks or edits the tables meanwhile, and it is
     vm/tlb.lean's `destroy` for the subtree below the root.
     mmu_user_walk calls a function for every present leaf of a
-    root's user half, in address order, reading each entry once; its
-    caller (vm/space.c's fork) keeps the half still.
+    root's user half, in address order, reading each entry once,
+    under no lock; its caller (vm/space.c's fork) reads each entry
+    again under the space's lock before acting on it, and the tables
+    themselves are freed only by the destroy.
   vm/space.c: a space's root is a frame (owner FRAME_OWNER_PT) made a
     root by mmu_root_init, so its kernel half is the kernel's and its
     user half empty: tlb.lean's `create` and the `map` of the half's
@@ -437,18 +449,46 @@ establishes is taken as an axiom by everything that runs after it.
     returns to ring 3 again (its threads have exited, or, in exec,
     the one thread has taken another space). space_get and space_put
     count references atomically; the last put evicts and destroys.
-    space_lookup reads a page's entry under the space's lock.
-    space_fork makes a space and, by mmu_user_walk over the source's
-    root, copies every mapped page into a fresh frame
-    (FRAME_OWNER_USER) mapped with the same permission: an eager copy
-    until copy-on-write (PLAN.md, item 9), sound only while nothing
-    maps into the source meanwhile, which is the caller's discipline
-    (proc/proc.c: the group's threads are its only mappers and clone
-    is not concurrent with an exec of the same group).
+    space_lookup reads a page's entry under the space's lock and
+    reports a copy-on-write page as writable. Copy-on-write
+    (vm/INVARIANTS.md, "Copy-on-write") is four functions, three of
+    which write user entries by hand, each in one section of the
+    space's lock, each a protocol the emitted space_vm.c already runs
+    and each trusted to be that protocol until space.lean emits it:
+    space_fork's step for a page (if the entry is writable,
+    pte_write of space_word(f, SPACE_PROT_COW), tlb_unmap_fence,
+    xcall2(XCALL_TLB_FLUSH) over the space's mask: space_protect's
+    narrowing; then frame_share; then, outside the section, the
+    emitted space_map into the new space), which the caller runs
+    under the group's mm lock so that no mapper of the source runs
+    meanwhile (proc/proc.c); space_fault (a sole holder's
+    copy-on-write entry rewritten writable by one pte_write, a
+    widening; a sharer's entry cleared, fenced and flushed from the
+    space's mask, then written to name a fresh frame holding a copy
+    of the old one's bytes, and the old frame's reference dropped
+    after the section: space_unmap_run's batch of one, then
+    space_map's store); space_unmap_pages' step for a page whose
+    frame is shared (the same batch of one, then frame_drop; pages
+    whose frames are the space's alone go through the emitted
+    space_unmap_run, whose chain through frame->vnext a second
+    mapper of the frame would race); and space_protect_user, which reads the
+    entry and the frame's count and calls the emitted space_protect
+    with SPACE_PROT_COW in place of SPACE_PROT_W for a shared frame.
+    Assumed of them, beyond the protocols: that the frame's bytes do
+    not change during the copy, the frame being writable in no space
+    (every writable-to-copy-on-write narrowing flushed before a
+    second mapping existed) and written by no kernel code through
+    the direct map; and that frame_sole's yes, read under the
+    space's lock, holds until the entry is rewritten, the frame's
+    only mapping being this space's and a fork of this space taking
+    the same lock for the page.
   vm/space_prims.h, the trusted parts of a space's user half whose
     protocol is the emitted vm/space_vm.c. space_word(f, prot) is
     frame_phys(f) | P | US with RW for SPACE_PROT_W and NX unless
-    SPACE_PROT_X (both at once panics: W^X), or for SPACE_PROT_NONE
+    SPACE_PROT_X (both at once panics: W^X), or for SPACE_PROT_COW
+    frame_phys(f) | P | US | COW | NX (PTE_COW, bit 10, a bit the
+    walker ignores: read-only to the hardware, and the mark that a
+    write fault on the page is copy-on-write's), or for SPACE_PROT_NONE
     frame_phys(f) | KEPT with P clear (PTE_KEPT, bit 9, a bit the
     walker ignores: the page is kept with no access, and the walker,
     seeing P clear, caches nothing for it and faults with the
@@ -457,6 +497,7 @@ establishes is taken as an axiom by everything that runs after it.
     PTE_ADDR): inverses on mapped entries (P or KEPT set), so the
     model's identification of a mapped word with its frame holds.
     space_prot(x) is the code of a mapped word, NONE when P is clear,
+    COW when PTE_COW is set,
     else (RW ? W : 0) | (NX ? 0 : X), the same bits as space_lookup's;
     mmu_user_free and mmu_user_walk treat a leaf with KEPT as a
     mapping (its frame is freed, forked, counted). The model carries
@@ -471,12 +512,14 @@ establishes is taken as an axiom by everything that runs after it.
     space_word makes for prot, a write iff RW and a fetch iff not NX,
     is permOfProt prot), protOfWord_wordOf (space_prot inverts it),
     le_iff and takes_right_iff (for the codes space_word accepts,
-    `old != prot && old != NONE && (old != R || prot == NONE)` is
+    `old != prot && old != NONE && ((old != R && old != COW) || prot
+    == NONE)` is
     exactly "the change takes a right away", the test of
-    space_protect), floor_le (its first store, NONE or read-only, is
+    space_protect), floor_le (its first store, NONE, COW or
+    read-only, is
     a narrowing) and wx (no accepted code is both writable and
     executable); what is assumed is the reading of the bits, P, US,
-    RW, KEPT and NX as mmu.h defines
+    RW, KEPT, COW and NX as mmu.h defines
     them and the walker as the architecture does, and that a frame's
     address has bits 0 to 11 and 63 clear (frame_phys). A rewrite
     of the permission of a present entry is one aligned 64-bit
@@ -905,7 +948,16 @@ establishes is taken as an axiom by everything that runs after it.
     (IRETQ and SYSRETQ fault in ring 0 on a non-canonical rip): the
     thread's group gets SIGSEGV instead. user_fault(frame), for
     a CPU exception at CPL 3: reads CR2, unmasks (this is the
-    thread's context: its stack, preemption on), and either hands
+    thread's context: its stack, preemption on), and, for a page
+    fault below USER_TOP of a thread with a space, first asks the
+    space (vm/space.c, space_fault, with the error code's write and
+    fetch bits, 1 and 4, as the kind): if it answers that the access
+    is possible now (a copy-on-write page made the thread's own, or
+    a fault the entry no longer warrants), masks and returns to the
+    entry code, which runs the instruction again; a page fault
+    invalidates the faulting translation in this CPU's TLB (SDM vol.
+    3, 4.10.4.3), so the retry walks the tables as they now are.
+    Otherwise it either hands
     the fault to the group's handler for the signal the vector means
     (SIGSEGV for a page fault, SIGILL, SIGFPE, SIGBUS;
     proc_fault_signal rewrites the frame, and user_fault masks and
@@ -921,7 +973,17 @@ establishes is taken as an axiom by everything that runs after it.
     keeps the CPU's), because a thread that blocked or was preempted
     inside a syscall resumes on whatever root its CPU last loaded and
     the user half a copy reaches must be its own; a fault at the
-    site under preemption off takes no lock (the fix-up path). The
+    site under preemption off takes no lock (the fix-up path).
+    uaccess_copy_out, when the raw copy reports a fault and the
+    thread has a space and preemption is on again, calls
+    space_fault_in on the destination range (a write fault's answer
+    for each page: copy-on-write pages become the thread's own) and
+    makes the whole copy again, at most UACCESS_COW_TRIES times: with
+    CR0.WP the kernel's write to a copy-on-write page faults at the
+    site as any refused write does, and this is where it is
+    answered, in thread context and holding only what the caller
+    holds, of which space_fault needs none (vm/INVARIANTS.md,
+    "Copy-on-write"). A copy that still faults is reported. The
     wrappers pass their three arguments on, which is hal/uaccess.lean's
     `Entry`; that, the install and the caller's buffer being its own
     and mapped are what its theorems take from this file, unproved.

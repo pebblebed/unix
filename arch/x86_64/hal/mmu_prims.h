@@ -26,6 +26,7 @@
 #include <stdint.h>
 
 #define CR4_PGE  (UINT64_C(1) << 7)
+#define CR0_WP   (UINT64_C(1) << 16)   /* ring 0 honours read-only entries */
 #define CR4_SMEP (UINT64_C(1) << 20)
 #define CR4_SMAP (UINT64_C(1) << 21)
 

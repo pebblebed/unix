@@ -1,6 +1,6 @@
-Memory management: the boot allocator, the page frame allocator and
-the slab. Written in the three-part form of the root
-INVARIANTS.md.
+Memory management: the boot allocator, the page frame allocator, a
+frame's share count and the slab. Written in the three-part form of
+the root INVARIANTS.md.
 
 
 Definitions
@@ -33,6 +33,16 @@ thread's floating-point save area, threads/thread_alloc.c) and
 FRAME_OWNER_KSTACK (a page of a kernel stack, vm/kstack.c); in the
 proof's test program a
 tag is the thread id of the CPU holding the frame.
+
+Reference: a hold on an owned frame. The holder of a frame from
+frame_alloc holds one. A frame that copy-on-write maps in several
+address spaces is held once by each mapping (vm/INVARIANTS.md,
+"Copy-on-write"); until memory objects exist (PLAN.md, "Frame
+ownership") the holders together stand for the owner, and the frame
+goes back to the allocator when the last reference is given up. The
+count is two words of the frame's table entry, `shared` and `dropped`,
+each only ever incremented: the references to an owned frame number
+1 + shared - dropped, and a free frame's two words are equal.
 
 Direct map: every physical page below PHYSMAP_MAX at phys_to_virt of
 its address (arch/x86_64/boot/layout.h), built by the HAL
@@ -90,6 +100,34 @@ with owner 0 panics (frame_prims.h).
 The count is the list (frame.lean, frames, last conjunct). frame_nfree
 is the length of the free list whenever no CPU is between a head store
 and the count store that follows it, two instructions under the lock.
+
+Share count (page_alloc/share.lean -> share.c, emitted). frame_share
+takes a reference and is called only by a holder of one; frame_drop
+gives one up, and the call that gives up the last frees the frame;
+frame_sole answers whether the caller's reference is the only one.
+All three are atomic adds and loads with no lock, so a caller may
+hold any. Proved of any number of CPUs holding, passing, sharing and
+dropping references to the same frames under every interleaving, and
+of every state x86-TSO reaches (the program has no plain store):
+
+  the count is the references (`count_refs`): shared + 1 for a live
+    frame is dropped plus the references held;
+  no frame is freed while a reference to it is held (`held_live`),
+    and the caller that reaches frame_free holds the only one
+    (`freed_alone`): the last reference is given up exactly once;
+  a frame_sole that reads the two words equal holds the only
+    reference (`sole_sound`), and it stays the only one until that
+    holder shares, since only a holder can;
+  a free frame's two words are equal (`free_equal`), so the next
+    owner's one reference counts as one.
+
+Taken as given: that frame_alloc and frame_free are the allocator's
+(the model has a ghost word for "allocated", taken by a
+compare-and-swap and cleared by an exchange; frame.lean's theorems
+are about that side), that a frame which was ever shared is given up
+by frame_drop and never by frame_free directly, and no wrap of the
+two words. A frame never shared is given up by either: its words are
+equal and frame_drop frees it at once.
 
 Boot population (boot_alloc.c, trusted). Every usable page of the map
 above 1 MB and below PHYSMAP_MAX that is not the kernel image, a boot

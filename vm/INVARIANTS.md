@@ -1,7 +1,7 @@
 Virtual memory: generalized TLBs and the shootdown protocol; the
 kernel virtual area's map and unmap, its region allocator and the
-kernel stacks mapped in it; address spaces, made, mapped, unmapped
-and destroyed. In the three-part form of the root INVARIANTS.md. The directory is the
+kernel stacks mapped in it; address spaces, made, mapped, unmapped,
+shared copy-on-write and destroyed. In the three-part form of the root INVARIANTS.md. The directory is the
 model, tlb.lean (PLAN.md item 9, theory first), whose terms are the
 definitions below; space.h, the root and CPU set of a space as the
 HAL keeps them; and kva.lean, the first emitted vm code: kva_map and
@@ -34,7 +34,11 @@ last.
 Permission (`Perm`): what a mapping allows: writing, executing, and
 reading at all (`r`; `Perm.none`, with every bit clear, is a page kept
 behind a word the walker treats as not present, mprotect's PROT_NONE,
-PLAN.md decision 14). `le a b`: `a` allows nothing `b` does not. The
+PLAN.md decision 14). `le a b`: `a` allows nothing `b` does not.
+Copy-on-write (SPACE_PROT_COW) is a code of the HAL's, not a
+permission of the model's: to the walker and to `Perm` it is
+read-only, and the software bit that marks it says only what a write
+fault on the page is to do ("Copy-on-write", below). The
 hardware caches no entry whose permission lacks `r` (`fill` asks it),
 so every cached pair is readable (`Inv.cacheR`). A table entry is a
 page and a permission (`mem`, `perm`); a
@@ -154,6 +158,11 @@ members' `ack`s. An initiator holds no core lock
 (concurrency/INVARIANTS.md, "Cross-calls"): vm issues its cross-calls
 under kva or a space's lock, both adaptive and so never taken under a
 core lock, and space_evict's under no lock at all, from a thread.
+
+On the share count (memory_management/INVARIANTS.md, "Share count"):
+the count of a frame is the references held, the last frame_drop
+frees it, and a frame_sole that says yes holds the only reference
+until its holder shares.
 
 On the frame allocator (memory_management/INVARIANTS.md): a page the
 vm layer receives is owned by it alone. The vm layer zeroes it before
@@ -372,7 +381,8 @@ table. space_switch (the HAL's join then load) moves this CPU into
 the space's set and out of its previous one; a CPU joins only an
 existing space (`join` asks `live`), so a space with a member exists
 (`setLive`). The destroy is emitted (below). The frames mapped in a
-space's user half are the space's: the destroy frees them. A CPU
+space's user half are the space's by reference: the destroy drops each mapping's reference
+(frame_drop), which frees a frame no other space maps. A CPU
 loads a space lazily, on a thread's return to ring 3 and around a
 copy to or from user memory (threads/INVARIANTS.md, "Attachment is
 explicit"), and keeps it while it runs kernel threads; space_evict(S)
@@ -380,16 +390,15 @@ is a cross-call to S's set under which each member loads the kernel
 space (join and load), so the set is empty for the destroy once no
 thread of S will return to ring 3. A space is counted
 (space_get, space_put: proc/INVARIANTS.md's references), the last put
-evicting and destroying; space_fork copies a user half eagerly into
-a new space, page by page with the same permissions, in place of
-copy-on-write until the model has narrowing and objects (PLAN.md,
-item 9).
+evicting and destroying; space_fork shares a user half with a new
+space copy-on-write ("Copy-on-write", below).
 
 User half (space.lean; the C is space_vm.c; stages B and C).
 space_map(S, va, f, prot) writes the entry of an unmapped user page of
 S to name f, a user-accessible page that is writable (SPACE_PROT_W)
-or executable (SPACE_PROT_X) or neither, never both (space_prims.h,
-space_word), with no flush; space_unmap_run(S, va, n) is
+or executable (SPACE_PROT_X) or neither, never both, or kept with no
+access (SPACE_PROT_NONE), or copy-on-write (SPACE_PROT_COW)
+(space_prims.h, space_word), with no flush; space_unmap_run(S, va, n) is
 kva_unmap_run's protocol on S's user half: the n entries cleared one by one into S's record, the
 fence, one cross-call to S's set (the HAL's mask), the record emptied,
 the frames returned as a chain through frame->vnext, last page first;
@@ -452,27 +461,38 @@ the fence in the program.
 Permissions (space.lean and space_sim.lean; vm/space_prot.lean).
 space_protect(S, va, prot) changes the permission of the mapped user
 page va of S, under S's lock, keeping its frame; prot is one of
-SPACE_PROT_R, W, X, NONE (W and X never both: space_word refuses;
-NONE keeps the frame with no access, P clear and PTE_KEPT set). Let
+SPACE_PROT_R, W, X, NONE, COW (W and X never both: space_word refuses;
+NONE keeps the frame with no access, P clear and PTE_KEPT set; COW is
+read-only with PTE_COW set). Let
 `old` be the page's code. If `old` is not `prot`, not NONE, and not
-read-only unless `prot` is NONE, the change takes a right away
+read-only or copy-on-write unless `prot` is NONE, the change takes a
+right away
 (`takes_right_iff`: not `Perm.le old prot`) and is a narrowing: the
-entry is stored NONE if that is the target, else read-only
+entry is stored NONE if that is the target, COW if that is, else
+read-only
 (`floor_le`; tlb.lean's `narrow`, which opens a batch of one entry),
 then the fence, one cross-call over S's set, and `done`, the unmap
 protocol with nothing detached so no record is kept; only then, if
-`prot` is neither, a second store gives the entry `prot`, which is a
+`prot` is none of the three, a second store gives the entry `prot`,
+which is a
 `widen` (read-only is below every readable permission, NONE below
 all) and needs no flush. A change that only gives rights (`old` NONE,
-or read-only with `prot` not NONE, or equal to `prot`) is the second
-store alone, or nothing. Writable to executable is thus a narrowing
+or read-only or copy-on-write with `prot` not NONE, or equal to
+`prot`) is the second
+store alone, or nothing: so writable to copy-on-write is a narrowing
+with its flush, and copy-on-write to writable one store with none. Writable to executable is thus a narrowing
 then a widening, never an instant at which the page is both. Proved as the rest of the file is: the entry's permission half
 is the model's `prm` word and `Abs.perm` reads it by `permOfProt`;
 the store of the narrowing is `narrow`, the cross-call `snapshot`
 then the members' `ack`s, the ghost `pdone` `done`, the widening's
 store `widen`; the test program protects its run's first page to a
-random code after every round while the run is mapped, the other
-operations running on the other CPUs. The headline, `narrow_clean_c`:
+random code, copy-on-write among them, after every round while the
+run is mapped, the other
+operations running on the other CPUs; and the run's next `space_map`s
+take that code as their `prot`, so the map's permission is threaded
+through the program: its word's permission half is written in the
+body of the `space_word` call, while the entry is empty, and the
+machine's `map` takes the permission from it (`map_step`). The headline, `narrow_clean_c`:
 when the cross-call has returned and the operation is done, the table
 holds the page's frame with the narrowed permission, read-only or
 none, and no CPU that owns a path through S's user half holds a pair
@@ -485,14 +505,98 @@ primitive's description: space_prot.lean's `permOfWord_wordOf` (the
 word space_word makes allows exactly `permOfProt prot`),
 `protOfWord_wordOf` (space_prot decodes it), `le_iff` and
 `takes_right_iff` (the emitted test is the model's), `wx`. Taken as
-given: the bits (arch/x86_64/INVARIANTS.md, "vm/space_prims.h"); that
-the test program's `space_map` gives the page the permission its slot
-holds (read-only at first), the map's own `prot` being related to
-`Perm` by the encoding theorem and not threaded through the test
-program; and that the model's `prm` and `pte` words are the two halves
-of the one entry word, written by one store in the machine.
+given: the bits (arch/x86_64/INVARIANTS.md, "vm/space_prims.h"); and that
+the model's `prm` and `pte` words are the two halves
+of the one entry word, written by one store in the machine: the map's
+two model stores, both under the lock with the entry empty until the
+second, are the one store of the C.
 
-Not yet here: copy-on-write, the area's
+Copy-on-write (space.c, trusted; memory_management/page_alloc/
+share.lean for the count). A frame is mapped in more than one space
+only by a fork, each mapping holding a reference to it. Stated, and
+kept by the code below; proved so far only where the paragraph says:
+
+  a frame mapped writable (SPACE_PROT_W) is mapped by one space;
+  a frame's references are its mappings (and a fault's or an unmap's
+    hold between its shootdown and its frame_drop);
+  no frame is freed while mapped: a mapping's reference is dropped
+    after the mapping is gone and its shootdown is done.
+
+space_fork(S) makes a space and, for each mapped page of S, in one
+section of S's lock: if the page is writable, narrows it to
+copy-on-write by tlb.lean's protocol (the store, the fence, one
+cross-call over S's set), then takes a reference to the frame
+(frame_share); and maps the same frame at the same page of the new
+space with the same code (the emitted space_map), read-only,
+executable and kept pages as they are, writable ones copy-on-write. A
+second mapping of a frame therefore exists only after the flush of
+the first's write permission is done: no CPU writes through a stale
+writable pair to a frame two spaces map.
+
+space_fault(S, va, kind) answers a page fault at va, in one section of
+S's lock. A write to a copy-on-write page whose frame has one
+reference (frame_sole) makes the entry writable: a widening, no
+flush; the sole holder stays sole because only a fork of S, which is
+under the same lock for this page, could share it. A write to one
+whose frame is shared gets a fresh frame (frame_alloc, under the
+space's lock: frame ranks below), the old frame's bytes copied while
+it is writable nowhere, the entry cleared, fenced and flushed from S's
+set (the unmap's batch of one), the new frame mapped writable, and,
+the lock released, the old frame's reference dropped: the faulting
+space ends with a private frame of the same contents and the count
+moved. Any other fault is answered by what the entry says now: true
+(run the instruction again) if it allows the access, which is the
+spurious fault of a stale pair or of a page another thread's fault
+has just resolved, a thread that faults on the cleared entry between
+the clear and the map among them; false, the program's own fault, if
+it does not, or if no frame could be had.
+
+The kernel's own write to a copy-on-write page faults as a user's
+does (CR0.WP, arch/x86_64/INVARIANTS.md) at a user-access site, whose
+landing reports it; the copy primitive, back in thread context, calls
+space_fault_in on the range and copies again (hal/user.c). The locks
+the fault path takes are the space's and, under it, frame: a copy
+primitive's caller holds neither (root INVARIANTS.md, "Kernel-mode
+faults"), and both rank below every lock of files and proc
+(concurrency/LOCKORDER), which a copy may be made under.
+
+space_unmap_pages(S, va, n) is munmap's: the pages whose frames are
+S's alone go in batches through the emitted space_unmap_run and each
+frame's reference is dropped after its batch's shootdown; a page whose
+frame is shared is unmapped by itself (the entry cleared, fenced and
+flushed from S's set, then the reference dropped), because the
+batch's chain is linked through frame->vnext, a word of the frame:
+space_unmap_run's proof takes a frame to be mapped at one page of one
+space (space.lean, "Assumptions"), and that is the caller's to keep
+now that a frame can have two mappers. The destroy of a space drops
+each mapping's reference with no chain (mmu_user_free).
+
+space_protect_user(S, va, prot) is mprotect's: a page asked writable
+whose frame is shared is made copy-on-write instead. space_lookup
+reports a copy-on-write page as writable, which is what it is to its
+program. Under the group's mm lock, which a fork of the group's space
+also takes (proc/proc.c), so no fork shares the frame between the
+question and the store.
+
+What is proved and what is trusted. The count's own theorems are
+share.lean's. The code SPACE_PROT_COW is in the proved encoding
+(space_prot.lean: read-only to the walker, `takes_right_iff`) and in
+the emitted space_map and space_protect, whose test program maps and
+protects with it. The steps above (fork's page, the fault, the unmap
+of a shared page) write entries by hand, each
+the protocol of an emitted function (the narrowing of space_protect;
+the batch of one of space_unmap_run and the store of space_map; a
+widening), and are trusted (arch/x86_64/INVARIANTS.md, "vm/space.c"):
+that each is a run of tlb.lean's steps, and the three statements at
+the head of this paragraph, are owed as an emitted program with the
+share count in its state (PLAN.md, item 9). The differential test
+user/t_cow.c exercises the paths against the reference kernel.
+
+Not yet here: copy-on-write's fault and fork steps as emitted
+programs with their theorems (above); memory objects and a pager
+(PLAN.md, "Frame ownership": until then the mappings of a frame are
+its owner together, and a page that is not mapped has no owner to ask
+for it); the area's
 paging-structure pages as pages of the model (mmu_kpte makes them and
 nothing frees them, so the model sees one table), a space's tables as
 more than one page of the model (the destroy frees them as one

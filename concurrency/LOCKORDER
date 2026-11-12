@@ -174,11 +174,17 @@ once bound in arch/x86_64/INVARIANTS.md.
                                             (vm/space.lean, struct
                                             space::lock, one per space);
                                             takes frame under it when
-                                            mmu_upte makes a table, and
+                                            mmu_upte makes a table or a
+                                            copy-on-write fault takes
+                                            its fresh frame, and
                                             holds it across the
                                             shootdown's cross-call; never
                                             nested with kva or another
-                                            space's lock
+                                            space's lock; the one lock
+                                            a page fault takes, so
+                                            taken under any lock of
+                                            proc or files a copy to
+                                            user memory is made under
   vm         1     core  KVAREGION_MAX kvaregion  the kernel virtual
                                             area's free extents and
                                             record pool

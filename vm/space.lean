@@ -13,13 +13,20 @@ space's user half (PLAN.md, item 9, address spaces, stages B and C,
 and permissions), as vm/space_vm.c. This module holds the program and
 its invariant; vm/space_sim.lean the link to the TLB machine and the
 headlines. `space_protect(S, va, prot)` changes the permission of a
-mapped page: a change that takes a right away is `narrow` to read-only
+mapped page: a change that takes a right away is `narrow` (to
+read-only, to copy-on-write or to none)
 under the batch protocol (store, fence, cross-call, done), the rest
 `widen` (vm/INVARIANTS.md, "Permissions"); `prm[v]` is the permission
-half of entry `v`'s word, read as a `Perm` by vm/space_prot.lean.
+half of entry `v`'s word, read as a `Perm` by vm/space_prot.lean. The
+codes are read-only, writable, executable, none and copy-on-write
+(`SPACE_PROT_COW`, read-only to the walker and marked: PLAN.md, item
+9, copy-on-write; what a write fault does with the mark is
+vm/space.c's, not this program's).
 
-`space_map(S, va, f)` writes the leaf entry of user page `va` of
-space `S` to name frame `f`; `space_unmap_run(S, va, n)` clears the
+`space_map(S, va, f, prot)` writes the leaf entry of user page `va` of
+space `S` to name frame `f` with permission `prot` (the word's two
+halves are two model stores, `prm` then `pte`, and one store of the
+C; `map` below says why that is the same); `space_unmap_run(S, va, n)` clears the
 entries of the `n` pages from `va`, one batch, runs the shootdown
 protocol of vm/tlb.lean once for the batch over the space's CPU set,
 and returns the frames as a chain, each of which is by then in no TLB
@@ -99,7 +106,9 @@ done.
 The test program: CPU `c` makes space `c + 1` (space 0 is the kernel
 space, whose user half is empty) and owns a run of `K` pages of it,
 page and frame `c * K + 1 + j` for `j < K`; at random it maps the run
-page by page, unmaps it as one batch, switches to its space or to the
+page by page (with the code its last protection chose, read-only
+before the first, so every code is a map's `prot` in some run),
+unmaps it as one batch, switches to its space or to the
 kernel space, or, with the kernel space loaded, destroys its space,
 mapped run or not, and halts; `held` is the ghost flag that the run is
 unmapped. The abstraction reads the space of a page off its number,
@@ -144,8 +153,13 @@ def releaseCall (rel : Stmt) : Stmt := .call "adaptive_release(l)" rel
 /-- The space's lock is lock `S` of the model. -/
 def lockCall : Stmt := .call "l = &S->lock" (.assign "l" (.var "S"))
 
-/-- `space_map(S, va, f)`: the entry of an unmapped page comes to name
-`f`. No flush: a CPU holds no pair for an entry that was empty. -/
+/-- `space_map(S, va, f, prot)`: the entry of an unmapped page comes to
+name `f` with permission `prot`. No flush: a CPU holds no pair for an
+entry that was empty. The word `space_word` makes carries both halves
+and the C stores it once; the model's `prm` word, the permission half,
+is written in the body of that call, while the entry is still empty
+(the abstraction reads the permission of a mapped entry only), and the
+`pte` word, the frame half, by the store the C prints. -/
 def map (acq rel : Stmt) : Stmt :=
   .seq lockCall
   (.seq (acquireCall acq)
@@ -153,7 +167,8 @@ def map (acq rel : Stmt) : Stmt :=
   (.seq (.load "x" (pteOf (.var "e")))
   (.seq (.ite (.ne (.var "x") (.lit 0))
           (.prim "space_bad_map")
-          (.seq (.call "word = space_word(f, prot)" (.assign "word" (.var "f")))
+          (.seq (.call "word = space_word(f, prot)"
+                  (.seq (.assign "word" (.var "f")) (.store (prmOf (.var "e")) (.var "prot"))))
                 (.store (pteOf (.var "e")) (.var "word"))))
         (releaseCall rel)))))
 
@@ -221,9 +236,13 @@ clear and the frame kept; PLAN.md decision 14); `permOfProt` reads
 them as `Perm` (vm/space_prot.lean). -/
 def rNONE : Expr := .sym "SPACE_PROT_R" 0
 def pNONE : Expr := .sym "SPACE_PROT_NONE" 4
+/-- `SPACE_PROT_COW`: read-only to the walker and marked copy-on-write
+(vm/space_prot.lean, `PROT_COW`). -/
+def pCOW : Expr := .sym "SPACE_PROT_COW" 8
 /-- The permission the narrowing stores first: `SPACE_PROT_NONE` when
-that is the target, read-only otherwise; `prot - prot % 4` on the
-codes, `prot & SPACE_PROT_NONE` in the C. -/
+that is the target, copy-on-write when that is, read-only otherwise;
+`prot - prot % 4` on the codes, `prot & ~(SPACE_PROT_W |
+SPACE_PROT_X)` in the C, the same number. -/
 def floorProt : Expr := .sub (.var "prot") (.mod (.var "prot") (.lit 4))
 
 /-- The narrowing half of `space_protect`: the page goes to read-only
@@ -232,7 +251,7 @@ permission half, the frame half staying), then the batch protocol:
 fence, the cross-call over the space's set, and `done` (the ghost
 `pdone`, the record not being needed since nothing is detached). -/
 def narrowing : Stmt :=
-  .seq (.call "word = space_word(f, prot & SPACE_PROT_NONE)" (.assign "word" floorProt))
+  .seq (.call "word = space_word(f, prot & ~(uint64_t)(SPACE_PROT_W | SPACE_PROT_X))" (.assign "word" floorProt))
   (.seq (.store (prmOf (.var "e")) (.var "word"))
   (.seq (.call "tlb_unmap_fence()" .fence)
   (.seq (.prim "space_flush_one")
@@ -249,8 +268,10 @@ def widening : Stmt :=
 page `va` of `S` to `prot`, under the space's lock. A change that takes
 a right away (`¬ Perm.le old prot` on the codes, vm/space_prot.lean's
 `takes_right_iff`: `old` is not `prot` and not NONE, and is not
-read-only unless `prot` is NONE) narrows first, to NONE or to
-read-only, under the unmap protocol over the space's set; the widening
+read-only or copy-on-write unless `prot` is NONE; the test is written
+as a conjunction of the two "unless", which is the same condition and
+prints without an `&&` under an `||`) narrows first, to
+NONE, to copy-on-write or to read-only, under the unmap protocol over the space's set; the widening
 then needs no flush. A change that only gives rights is the widening
 alone. -/
 def protect (acq rel : Stmt) : Stmt :=
@@ -263,7 +284,8 @@ def protect (acq rel : Stmt) : Stmt :=
           (.seq (.call "f = space_frame(x)" (.assign "f" (.var "x")))
           (.seq (.call "old = space_prot(x)" (.load "old" (prmOf (.var "e"))))
           (.seq (.ite (.and (.and (.ne (.var "old") (.var "prot")) (.ne (.var "old") pNONE))
-                            (.or (.ne (.var "old") rNONE) (.eq (.var "prot") pNONE)))
+                            (.and (.or (.ne (.var "old") rNONE) (.eq (.var "prot") pNONE))
+                                  (.or (.ne (.var "old") pCOW) (.eq (.var "prot") pNONE))))
                    narrowing .skip)
                 (.ite (.ne (.var "old") (.var "prot")) widening .skip)))))
         (releaseCall rel)))))
@@ -281,7 +303,7 @@ def dispatch (acq rel : Stmt) : Stmt :=
         (.seq (.«while» (.lt (.var "i") (.lit K))
                 (.seq (.assign "va" (.add (.var "run") (.var "i")))
                 (.seq (.assign "f" (.var "va"))
-                (.seq (.call "space_map(S, va, f)" (map acq rel))
+                (.seq (.call "space_map(S, va, f, prot)" (map acq rel))
                       (.assign "i" (.add (.var "i") (.lit 1)))))))
               (.ghost (.assign "held" (.lit 0)))))
         .skip)
@@ -300,13 +322,15 @@ def dispatch (acq rel : Stmt) : Stmt :=
             .skip))))
 
 /-- After each round, while the space exists and its run is mapped, at
-random: protect the run's first page with a permission chosen below
-five but three (read-only, writable, executable, none; the choice 3,
-W and X, does nothing). -/
+random: protect the run's first page with a code chosen below nine
+(read-only, writable, executable, none, copy-on-write; a choice that
+is no code does nothing). `prot` keeps the code, and the next
+`space_map`s of the run take it: the map's permission is whatever the
+last protection chose, read-only before the first. -/
 def protectHarness (acq rel : Stmt) : Stmt :=
   .ite (.and (.eq (.var "dead") (.lit 0)) (.eq (.var "held") (.lit 0)))
-    (.seq (.choose "pr" (.lit 5))
-    (.ite (.ne (.var "pr") (.lit 3))
+    (.seq (.choose "pr" (.lit 9))
+    (.ite (.or (.and (.ne (.var "pr") (.lit 3)) (.lt (.var "pr") (.lit 5))) (.eq (.var "pr") pCOW))
       (.seq (.assign "va" (.var "run"))
       (.seq (.assign "prot" (.var "pr"))
             (.call "space_protect(S, va, prot)" (protect acq rel))))
@@ -341,12 +365,12 @@ theorem progA_eq : progA =
       .assign "held" (.lit 1),   -- 2
       .assign "run" (.add (.mul .cpu (.lit 4)) (.lit 1)),   -- 3
       .assign "S" (.add .cpu (.lit 1)),   -- 4
-      .br (.eq (.var "dead") (.lit 0)) 135,   -- 5
+      .br (.eq (.var "dead") (.lit 0)) 136,   -- 5
       .choose "op" (.lit 5),   -- 6
-      .br (.eq (.var "op") (.lit 0)) 35,   -- 7
-      .br (.ne (.var "held") (.lit 0)) 34,   -- 8
+      .br (.eq (.var "op") (.lit 0)) 36,   -- 7
+      .br (.ne (.var "held") (.lit 0)) 35,   -- 8
       .assign "i" (.lit 0),   -- 9
-      .br (.lt (.var "i") (.lit 4)) 32,   -- 10
+      .br (.lt (.var "i") (.lit 4)) 33,   -- 10
       .assign "va" (.add (.var "run") (.var "i")),   -- 11
       .assign "f" (.var "va"),   -- 12
       .assign "l" (.var "S"),   -- 13
@@ -362,116 +386,116 @@ theorem progA_eq : progA =
       .load "x" (Ref.at "pte" (.var "e")),   -- 23
       .br (.ne (.var "x") (.lit 0)) 27,   -- 24
       .prim "space_bad_map",   -- 25
-      .jmp 29,   -- 26
+      .jmp 30,   -- 26
       .assign "word" (.var "f"),   -- 27
-      .store (Ref.at "pte" (.var "e")) (.var "word"),   -- 28
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 29
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 30
-      .jmp 10,   -- 31
-      .assign "held" (.lit 0),   -- 32
-      .jmp 34,   -- 33
-      .jmp 98,   -- 34
-      .br (.eq (.var "op") (.lit 1)) 74,   -- 35
-      .br (.eq (.var "held") (.lit 0)) 73,   -- 36
-      .assign "va" (.var "run"),   -- 37
-      .assign "n" (.lit 4),   -- 38
-      .br (.lt (.sym "SPACE_RUN_MAX" 16) (.var "n")) 42,   -- 39
-      .prim "space_bad_run",   -- 40
-      .jmp 42,   -- 41
-      .assign "l" (.var "S"),   -- 42
-      .assign "me" .cpu,   -- 43
-      .load "self" (Ref.at "current" (.var "me")),   -- 44
-      .br .tt 51,   -- 45
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 46
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 50,   -- 47
-      .jmp 51,   -- 48
-      .jmp 50,   -- 49
-      .jmp 45,   -- 50
-      .assign "head" (.sym "FRAME_NONE" 0),   -- 51
-      .assign "i" (.lit 0),   -- 52
-      .br (.lt (.var "i") (.var "n")) 67,   -- 53
-      .assign "e" (.add (.var "va") (.var "i")),   -- 54
-      .load "x" (Ref.at "pte" (.var "e")),   -- 55
-      .br (.eq (.var "x") (.lit 0)) 59,   -- 56
-      .prim "space_bad_unmap",   -- 57
-      .jmp 65,   -- 58
-      .assign "f" (.var "x"),   -- 59
-      .store (Ref.at "opframe" (.add (.mul (.var "S") (.sym "SPACE_RUN_MAX" 16)) (.var "i"))) (.var "f"),   -- 60
-      .store (Ref.at "opn" (.var "S")) (.add (.var "i") (.lit 1)),   -- 61
-      .store (Ref.at "pte" (.var "e")) (.lit 0),   -- 62
-      .store (Ref.at "next" (.var "f")) (.var "head"),   -- 63
-      .assign "head" (.var "f"),   -- 64
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 65
-      .jmp 53,   -- 66
-      .fence,   -- 67
-      .prim "space_flush",   -- 68
-      .store (Ref.at "opn" (.var "S")) (.lit 0),   -- 69
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 70
-      .assign "held" (.lit 1),   -- 71
-      .jmp 73,   -- 72
-      .jmp 98,   -- 73
-      .br (.lt (.var "op") (.lit 4)) 83,   -- 74
-      .br (.eq (.var "op") (.lit 2)) 78,   -- 75
-      .assign "T" (.var "S"),   -- 76
-      .jmp 79,   -- 77
-      .assign "T" (.lit 0),   -- 78
-      .store (Ref.at "joined" .cpu) (.add (.var "T") (.lit 1)),   -- 79
-      .store (Ref.at "cr3" .cpu) (.var "T"),   -- 80
-      .store (Ref.at "joined" .cpu) (.lit 0),   -- 81
-      .jmp 98,   -- 82
-      .br (.eq (.var "T") (.lit 0)) 98,   -- 83
-      .assign "l" (.var "S"),   -- 84
-      .assign "me" .cpu,   -- 85
-      .load "self" (Ref.at "current" (.var "me")),   -- 86
-      .br .tt 93,   -- 87
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 88
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 92,   -- 89
-      .jmp 93,   -- 90
-      .jmp 92,   -- 91
-      .jmp 87,   -- 92
-      .prim "space_destroy_check",   -- 93
-      .assign "dead" (.lit 1),   -- 94
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 95
-      .prim "space_root_free",   -- 96
-      .jmp 98,   -- 97
-      .br (.and (.eq (.var "dead") (.lit 0)) (.eq (.var "held") (.lit 0))) 134,   -- 98
-      .choose "pr" (.lit 5),   -- 99
-      .br (.ne (.var "pr") (.lit 3)) 133,   -- 100
-      .assign "va" (.var "run"),   -- 101
-      .assign "prot" (.var "pr"),   -- 102
-      .assign "l" (.var "S"),   -- 103
-      .assign "me" .cpu,   -- 104
-      .load "self" (Ref.at "current" (.var "me")),   -- 105
-      .br .tt 112,   -- 106
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 107
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 111,   -- 108
-      .jmp 112,   -- 109
-      .jmp 111,   -- 110
-      .jmp 106,   -- 111
-      .assign "e" (.var "va"),   -- 112
-      .load "x" (Ref.at "pte" (.var "e")),   -- 113
-      .br (.eq (.var "x") (.lit 0)) 117,   -- 114
-      .prim "space_bad_protect",   -- 115
-      .jmp 131,   -- 116
-      .assign "f" (.var "x"),   -- 117
-      .load "old" (Ref.at "prm" (.var "e")),   -- 118
-      .br (.and (.and (.ne (.var "old") (.var "prot")) (.ne (.var "old") (.sym "SPACE_PROT_NONE" 4)))
-               (.or (.ne (.var "old") (.sym "SPACE_PROT_R" 0)) (.eq (.var "prot") (.sym "SPACE_PROT_NONE" 4)))) 127,   -- 119
-      .assign "word" (.sub (.var "prot") (.mod (.var "prot") (.lit 4))),   -- 120
-      .store (Ref.at "prm" (.var "e")) (.var "word"),   -- 121
-      .fence,   -- 122
-      .prim "space_flush_one",   -- 123
-      .assign "pdone" (.lit 1),   -- 124
-      .assign "old" (.sub (.var "prot") (.mod (.var "prot") (.lit 4))),   -- 125
-      .jmp 127,   -- 126
-      .br (.ne (.var "old") (.var "prot")) 131,   -- 127
-      .assign "word" (.var "prot"),   -- 128
-      .store (Ref.at "prm" (.var "e")) (.var "word"),   -- 129
-      .jmp 131,   -- 130
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 131
-      .jmp 133,   -- 132
+      .store (Ref.at "prm" (.var "e")) (.var "prot"),   -- 28
+      .store (Ref.at "pte" (.var "e")) (.var "word"),   -- 29
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 30
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 31
+      .jmp 10,   -- 32
+      .assign "held" (.lit 0),   -- 33
+      .jmp 35,   -- 34
+      .jmp 99,   -- 35
+      .br (.eq (.var "op") (.lit 1)) 75,   -- 36
+      .br (.eq (.var "held") (.lit 0)) 74,   -- 37
+      .assign "va" (.var "run"),   -- 38
+      .assign "n" (.lit 4),   -- 39
+      .br (.lt (.sym "SPACE_RUN_MAX" 16) (.var "n")) 43,   -- 40
+      .prim "space_bad_run",   -- 41
+      .jmp 43,   -- 42
+      .assign "l" (.var "S"),   -- 43
+      .assign "me" .cpu,   -- 44
+      .load "self" (Ref.at "current" (.var "me")),   -- 45
+      .br .tt 52,   -- 46
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 47
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 51,   -- 48
+      .jmp 52,   -- 49
+      .jmp 51,   -- 50
+      .jmp 46,   -- 51
+      .assign "head" (.sym "FRAME_NONE" 0),   -- 52
+      .assign "i" (.lit 0),   -- 53
+      .br (.lt (.var "i") (.var "n")) 68,   -- 54
+      .assign "e" (.add (.var "va") (.var "i")),   -- 55
+      .load "x" (Ref.at "pte" (.var "e")),   -- 56
+      .br (.eq (.var "x") (.lit 0)) 60,   -- 57
+      .prim "space_bad_unmap",   -- 58
+      .jmp 66,   -- 59
+      .assign "f" (.var "x"),   -- 60
+      .store (Ref.at "opframe" (.add (.mul (.var "S") (.sym "SPACE_RUN_MAX" 16)) (.var "i"))) (.var "f"),   -- 61
+      .store (Ref.at "opn" (.var "S")) (.add (.var "i") (.lit 1)),   -- 62
+      .store (Ref.at "pte" (.var "e")) (.lit 0),   -- 63
+      .store (Ref.at "next" (.var "f")) (.var "head"),   -- 64
+      .assign "head" (.var "f"),   -- 65
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 66
+      .jmp 54,   -- 67
+      .fence,   -- 68
+      .prim "space_flush",   -- 69
+      .store (Ref.at "opn" (.var "S")) (.lit 0),   -- 70
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 71
+      .assign "held" (.lit 1),   -- 72
+      .jmp 74,   -- 73
+      .jmp 99,   -- 74
+      .br (.lt (.var "op") (.lit 4)) 84,   -- 75
+      .br (.eq (.var "op") (.lit 2)) 79,   -- 76
+      .assign "T" (.var "S"),   -- 77
+      .jmp 80,   -- 78
+      .assign "T" (.lit 0),   -- 79
+      .store (Ref.at "joined" .cpu) (.add (.var "T") (.lit 1)),   -- 80
+      .store (Ref.at "cr3" .cpu) (.var "T"),   -- 81
+      .store (Ref.at "joined" .cpu) (.lit 0),   -- 82
+      .jmp 99,   -- 83
+      .br (.eq (.var "T") (.lit 0)) 99,   -- 84
+      .assign "l" (.var "S"),   -- 85
+      .assign "me" .cpu,   -- 86
+      .load "self" (Ref.at "current" (.var "me")),   -- 87
+      .br .tt 94,   -- 88
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 89
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 93,   -- 90
+      .jmp 94,   -- 91
+      .jmp 93,   -- 92
+      .jmp 88,   -- 93
+      .prim "space_destroy_check",   -- 94
+      .assign "dead" (.lit 1),   -- 95
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 96
+      .prim "space_root_free",   -- 97
+      .jmp 99,   -- 98
+      .br (.and (.eq (.var "dead") (.lit 0)) (.eq (.var "held") (.lit 0))) 135,   -- 99
+      .choose "pr" (.lit 9),   -- 100
+      .br (.or (.and (.ne (.var "pr") (.lit 3)) (.lt (.var "pr") (.lit 5))) (.eq (.var "pr") (.sym "SPACE_PROT_COW" 8))) 134,   -- 101
+      .assign "va" (.var "run"),   -- 102
+      .assign "prot" (.var "pr"),   -- 103
+      .assign "l" (.var "S"),   -- 104
+      .assign "me" .cpu,   -- 105
+      .load "self" (Ref.at "current" (.var "me")),   -- 106
+      .br .tt 113,   -- 107
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 108
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 112,   -- 109
+      .jmp 113,   -- 110
+      .jmp 112,   -- 111
+      .jmp 107,   -- 112
+      .assign "e" (.var "va"),   -- 113
+      .load "x" (Ref.at "pte" (.var "e")),   -- 114
+      .br (.eq (.var "x") (.lit 0)) 118,   -- 115
+      .prim "space_bad_protect",   -- 116
+      .jmp 132,   -- 117
+      .assign "f" (.var "x"),   -- 118
+      .load "old" (Ref.at "prm" (.var "e")),   -- 119
+      .br (.and (.and (.ne (.var "old") (.var "prot")) (.ne (.var "old") (.sym "SPACE_PROT_NONE" 4))) (.and (.or (.ne (.var "old") (.sym "SPACE_PROT_R" 0)) (.eq (.var "prot") (.sym "SPACE_PROT_NONE" 4))) (.or (.ne (.var "old") (.sym "SPACE_PROT_COW" 8)) (.eq (.var "prot") (.sym "SPACE_PROT_NONE" 4))))) 128,   -- 120
+      .assign "word" (.sub (.var "prot") (.mod (.var "prot") (.lit 4))),   -- 121
+      .store (Ref.at "prm" (.var "e")) (.var "word"),   -- 122
+      .fence,   -- 123
+      .prim "space_flush_one",   -- 124
+      .assign "pdone" (.lit 1),   -- 125
+      .assign "old" (.sub (.var "prot") (.mod (.var "prot") (.lit 4))),   -- 126
+      .jmp 128,   -- 127
+      .br (.ne (.var "old") (.var "prot")) 132,   -- 128
+      .assign "word" (.var "prot"),   -- 129
+      .store (Ref.at "prm" (.var "e")) (.var "word"),   -- 130
+      .jmp 132,   -- 131
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 132
       .jmp 134,   -- 133
-      .jmp 5   -- 134
+      .jmp 135,   -- 134
+      .jmp 5   -- 135
     ] := by
   decide
 
@@ -480,14 +504,14 @@ theorem progA_eq : progA =
 /-- This CPU's thread owns its space's lock: from a successful CAS to
 the release, in the map path, the batch path and the destroy. -/
 def holdsL (c : Cpu) : Prop :=
-  (c.pc = 18 ∧ c.l "old" = 0) ∨ c.pc = 19 ∨ (22 ≤ c.pc ∧ c.pc ≤ 29) ∨
-  (c.pc = 47 ∧ c.l "old" = 0) ∨ c.pc = 48 ∨ (51 ≤ c.pc ∧ c.pc ≤ 70) ∨
-  (c.pc = 89 ∧ c.l "old" = 0) ∨ c.pc = 90 ∨ (93 ≤ c.pc ∧ c.pc ≤ 95) ∨
-  (c.pc = 108 ∧ c.l "old" = 0) ∨ c.pc = 109 ∨ (112 ≤ c.pc ∧ c.pc ≤ 131)
+  (c.pc = 18 ∧ c.l "old" = 0) ∨ c.pc = 19 ∨ (22 ≤ c.pc ∧ c.pc ≤ 30) ∨
+  (c.pc = 48 ∧ c.l "old" = 0) ∨ c.pc = 49 ∨ (52 ≤ c.pc ∧ c.pc ≤ 71) ∨
+  (c.pc = 90 ∧ c.l "old" = 0) ∨ c.pc = 91 ∨ (94 ≤ c.pc ∧ c.pc ≤ 96) ∨
+  (c.pc = 109 ∧ c.l "old" = 0) ∨ c.pc = 110 ∨ (113 ≤ c.pc ∧ c.pc ≤ 132)
 
 /-- A batch may be in flight on this CPU: the record may be nonempty.
 From the loop's head to the record's clear. -/
-def inOp (c : Cpu) : Prop := 53 ≤ c.pc ∧ c.pc ≤ 69
+def inOp (c : Cpu) : Prop := 54 ≤ c.pc ∧ c.pc ≤ 70
 
 /-! ## Pages of a CPU
 
@@ -583,15 +607,15 @@ theorem Store.set_other (g : Store) (n : String) (i v : Nat) (n' : String) (h : 
 /-! ## The invariant -/
 
 structure CpuOK (g : Store) (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 135
-  dead : c.pc ≠ 20 ∧ c.pc ≠ 25 ∧ c.pc ≠ 26 ∧ c.pc ≠ 40 ∧ c.pc ≠ 41 ∧ c.pc ≠ 49 ∧ c.pc ≠ 57 ∧ c.pc ≠ 58 ∧ c.pc ≠ 91
+  pcMax : c.pc ≤ 136
+  dead : c.pc ≠ 20 ∧ c.pc ≠ 25 ∧ c.pc ≠ 26 ∧ c.pc ≠ 41 ∧ c.pc ≠ 42 ∧ c.pc ≠ 50 ∧ c.pc ≠ 58 ∧ c.pc ≠ 59 ∧ c.pc ≠ 92
   cur : 1 ≤ c.pc → g "current" c.id = c.id + 1
-  me : ((15 ≤ c.pc ∧ c.pc ≤ 31) ∨ (44 ≤ c.pc ∧ c.pc ≤ 72) ∨ (86 ≤ c.pc ∧ c.pc ≤ 97) ∨
-        (105 ≤ c.pc ∧ c.pc ≤ 132)) → c.l "me" = c.id
-  self : ((16 ≤ c.pc ∧ c.pc ≤ 31) ∨ (45 ≤ c.pc ∧ c.pc ≤ 72) ∨ (87 ≤ c.pc ∧ c.pc ≤ 97) ∨
-          (106 ≤ c.pc ∧ c.pc ≤ 132)) → c.l "self" = c.id + 1
-  lS : ((14 ≤ c.pc ∧ c.pc ≤ 31) ∨ (43 ≤ c.pc ∧ c.pc ≤ 72) ∨ (85 ≤ c.pc ∧ c.pc ≤ 97) ∨
-        (104 ≤ c.pc ∧ c.pc ≤ 132)) → c.l "l" = c.id + 1
+  me : ((15 ≤ c.pc ∧ c.pc ≤ 32) ∨ (45 ≤ c.pc ∧ c.pc ≤ 73) ∨ (87 ≤ c.pc ∧ c.pc ≤ 98) ∨
+        (106 ≤ c.pc ∧ c.pc ≤ 133)) → c.l "me" = c.id
+  self : ((16 ≤ c.pc ∧ c.pc ≤ 32) ∨ (46 ≤ c.pc ∧ c.pc ≤ 73) ∨ (88 ≤ c.pc ∧ c.pc ≤ 98) ∨
+          (107 ≤ c.pc ∧ c.pc ≤ 133)) → c.l "self" = c.id + 1
+  lS : ((14 ≤ c.pc ∧ c.pc ≤ 32) ∨ (44 ≤ c.pc ∧ c.pc ≤ 73) ∨ (86 ≤ c.pc ∧ c.pc ≤ 98) ∨
+        (105 ≤ c.pc ∧ c.pc ≤ 133)) → c.l "l" = c.id + 1
   holds : holdsL c → g "owner" (c.id + 1) = c.id + 1
   run : 4 ≤ c.pc → c.l "run" = c.id * 4 + 1
   sp : 5 ≤ c.pc → c.l "S" = c.id + 1
@@ -601,88 +625,91 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   pteUnborn : c.pc ≤ 4 → clearedFrom (g "pte") c.id 0
   /-- The run is mapped or unmapped as `held` says, outside the two
   bodies and the ghost updates after them. -/
-  ownM : 5 ≤ c.pc → ¬ (10 ≤ c.pc ∧ c.pc ≤ 32) → ¬ (53 ≤ c.pc ∧ c.pc ≤ 71) → c.l "held" = 0 →
+  ownM : 5 ≤ c.pc → ¬ (10 ≤ c.pc ∧ c.pc ≤ 33) → ¬ (54 ≤ c.pc ∧ c.pc ≤ 72) → c.l "held" = 0 →
     mappedFrom (g "pte") c.id 0
-  ownC : 5 ≤ c.pc → ¬ (10 ≤ c.pc ∧ c.pc ≤ 32) → ¬ (53 ≤ c.pc ∧ c.pc ≤ 71) → c.l "held" ≠ 0 →
+  ownC : 5 ≤ c.pc → ¬ (10 ≤ c.pc ∧ c.pc ≤ 33) → ¬ (54 ≤ c.pc ∧ c.pc ≤ 72) → c.l "held" ≠ 0 →
     clearedFrom (g "pte") c.id 0
   -- the ghost switch words: the loaded space is the kernel's or this
   -- CPU's own; the joined word is empty outside the switch's middle
   cr3Val : g "cr3" c.id = 0 ∨ g "cr3" c.id = c.id + 1
-  joined0 : ¬ (c.pc = 80 ∨ c.pc = 81) → g "joined" c.id = 0
-  joinedT : (c.pc = 80 ∨ c.pc = 81) → g "joined" c.id = c.l "T" + 1
-  tVal : (c.pc = 77 ∨ (79 ≤ c.pc ∧ c.pc ≤ 81)) → c.l "T" = 0 ∨ c.l "T" = c.id + 1
-  tOwn : c.pc = 77 → c.l "T" = c.id + 1
-  cr3T : c.pc = 81 → g "cr3" c.id = c.l "T"
+  joined0 : ¬ (c.pc = 81 ∨ c.pc = 82) → g "joined" c.id = 0
+  joinedT : (c.pc = 81 ∨ c.pc = 82) → g "joined" c.id = c.l "T" + 1
+  tVal : (c.pc = 78 ∨ (80 ≤ c.pc ∧ c.pc ≤ 82)) → c.l "T" = 0 ∨ c.l "T" = c.id + 1
+  tOwn : c.pc = 78 → c.l "T" = c.id + 1
+  cr3T : c.pc = 82 → g "cr3" c.id = c.l "T"
   /-- Outside the switch's middle the last target is the loaded space. -/
-  tCr3 : c.pc ≠ 77 → c.pc ≠ 79 → c.pc ≠ 80 → c.l "T" = g "cr3" c.id
-  -- the space's life: `dead` is set by the destroy (pc 94), after
+  tCr3 : c.pc ≠ 78 → c.pc ≠ 80 → c.pc ≠ 81 → c.l "T" = g "cr3" c.id
+  -- the space's life: `dead` is set by the destroy (pc 95), after
   -- which the CPU halts; the destroy runs with the kernel space loaded
-  dead0 : (c.pc ≤ 4 ∨ (6 ≤ c.pc ∧ c.pc ≤ 94)) → c.l "dead" = 0
-  dead1 : ((95 ≤ c.pc ∧ c.pc ≤ 97) ∨ c.pc = 135) → c.l "dead" = 1
+  dead0 : (c.pc ≤ 4 ∨ (6 ≤ c.pc ∧ c.pc ≤ 95)) → c.l "dead" = 0
+  dead1 : ((96 ≤ c.pc ∧ c.pc ≤ 98) ∨ c.pc = 136) → c.l "dead" = 1
   deadVal : c.l "dead" = 0 ∨ c.l "dead" = 1
   deadCr3 : c.l "dead" = 1 → g "cr3" c.id = 0
-  desCr3 : (84 ≤ c.pc ∧ c.pc ≤ 97) → g "cr3" c.id = 0
+  desCr3 : (85 ≤ c.pc ∧ c.pc ≤ 98) → g "cr3" c.id = 0
   -- the record is empty outside the batch
-  opnZero : ¬ (53 ≤ c.pc ∧ c.pc ≤ 69) → g "opn" (c.id + 1) = 0
+  opnZero : ¬ (54 ≤ c.pc ∧ c.pc ≤ 70) → g "opn" (c.id + 1) = 0
   -- the map loop
-  mapHeld : (9 ≤ c.pc ∧ c.pc ≤ 32) → c.l "held" = 1
-  mapI : (11 ≤ c.pc ∧ c.pc ≤ 30) → c.l "i" < 4
-  mapI4 : (c.pc = 10 ∨ c.pc = 31 ∨ c.pc = 32) → c.l "i" ≤ 4
-  mapI32 : c.pc = 32 → c.l "i" = 4
-  mapLo : ((10 ≤ c.pc ∧ c.pc ≤ 28) ∨ (31 ≤ c.pc ∧ c.pc ≤ 32)) → mappedBelow (g "pte") c.id (c.l "i")
-  mapHi : ((10 ≤ c.pc ∧ c.pc ≤ 28) ∨ (31 ≤ c.pc ∧ c.pc ≤ 32)) → clearedFrom (g "pte") c.id (c.l "i")
-  mapLo' : (29 ≤ c.pc ∧ c.pc ≤ 30) → mappedBelow (g "pte") c.id (c.l "i" + 1)
-  mapHi' : (29 ≤ c.pc ∧ c.pc ≤ 30) → clearedFrom (g "pte") c.id (c.l "i" + 1)
-  mapVa : (12 ≤ c.pc ∧ c.pc ≤ 30) → c.l "va" = pg c.id (c.l "i")
-  mapF : (13 ≤ c.pc ∧ c.pc ≤ 29) → c.l "f" = pg c.id (c.l "i")
-  mapE : (23 ≤ c.pc ∧ c.pc ≤ 29) → c.l "e" = pg c.id (c.l "i")
+  mapHeld : (9 ≤ c.pc ∧ c.pc ≤ 33) → c.l "held" = 1
+  mapI : (11 ≤ c.pc ∧ c.pc ≤ 31) → c.l "i" < 4
+  mapI4 : (c.pc = 10 ∨ c.pc = 32 ∨ c.pc = 33) → c.l "i" ≤ 4
+  mapI32 : c.pc = 33 → c.l "i" = 4
+  mapLo : ((10 ≤ c.pc ∧ c.pc ≤ 29) ∨ (32 ≤ c.pc ∧ c.pc ≤ 33)) → mappedBelow (g "pte") c.id (c.l "i")
+  mapHi : ((10 ≤ c.pc ∧ c.pc ≤ 29) ∨ (32 ≤ c.pc ∧ c.pc ≤ 33)) → clearedFrom (g "pte") c.id (c.l "i")
+  mapLo' : (30 ≤ c.pc ∧ c.pc ≤ 31) → mappedBelow (g "pte") c.id (c.l "i" + 1)
+  mapHi' : (30 ≤ c.pc ∧ c.pc ≤ 31) → clearedFrom (g "pte") c.id (c.l "i" + 1)
+  mapVa : (12 ≤ c.pc ∧ c.pc ≤ 31) → c.l "va" = pg c.id (c.l "i")
+  mapF : (13 ≤ c.pc ∧ c.pc ≤ 30) → c.l "f" = pg c.id (c.l "i")
+  mapE : (23 ≤ c.pc ∧ c.pc ≤ 30) → c.l "e" = pg c.id (c.l "i")
   mapX : (24 ≤ c.pc ∧ c.pc ≤ 27) → c.l "x" = 0
-  mapW : c.pc = 28 → c.l "word" = pg c.id (c.l "i")
+  mapW : (c.pc = 28 ∨ c.pc = 29) → c.l "word" = pg c.id (c.l "i")
   -- the batch
-  unHeld0 : (37 ≤ c.pc ∧ c.pc ≤ 71) → c.l "held" = 0
-  unVa : (38 ≤ c.pc ∧ c.pc ≤ 71) → c.l "va" = c.id * 4 + 1
-  unN : (39 ≤ c.pc ∧ c.pc ≤ 71) → c.l "n" = 4
-  unI : (54 ≤ c.pc ∧ c.pc ≤ 65) → c.l "i" < 4
-  unI4 : (c.pc = 53 ∨ c.pc = 66) → c.l "i" ≤ 4
-  unIEnd : (67 ≤ c.pc ∧ c.pc ≤ 71) → c.l "i" = 4
-  unLo : ((53 ≤ c.pc ∧ c.pc ≤ 62) ∨ (66 ≤ c.pc ∧ c.pc ≤ 70)) → clearedBelow (g "pte") c.id (c.l "i")
-  unHi : ((53 ≤ c.pc ∧ c.pc ≤ 62) ∨ (66 ≤ c.pc ∧ c.pc ≤ 70)) → mappedFrom (g "pte") c.id (c.l "i")
-  unLo' : (63 ≤ c.pc ∧ c.pc ≤ 65) → clearedBelow (g "pte") c.id (c.l "i" + 1)
-  unHi' : (63 ≤ c.pc ∧ c.pc ≤ 65) → mappedFrom (g "pte") c.id (c.l "i" + 1)
-  unAll : c.pc = 71 → clearedFrom (g "pte") c.id 0
-  unRec : ((53 ≤ c.pc ∧ c.pc ≤ 60) ∨ (66 ≤ c.pc ∧ c.pc ≤ 70)) → recBelow (g "opframe") c.id (c.l "i")
-  unRec' : (61 ≤ c.pc ∧ c.pc ≤ 65) → recBelow (g "opframe") c.id (c.l "i" + 1)
-  unOpn : ((53 ≤ c.pc ∧ c.pc ≤ 61) ∨ (66 ≤ c.pc ∧ c.pc ≤ 69)) → g "opn" (c.id + 1) = c.l "i"
-  unOpn' : (62 ≤ c.pc ∧ c.pc ≤ 65) → g "opn" (c.id + 1) = c.l "i" + 1
-  unChain : ((53 ≤ c.pc ∧ c.pc ≤ 63) ∨ (66 ≤ c.pc ∧ c.pc ≤ 71)) → chainBelow (g "next") c.id (c.l "i")
-  unChain' : (64 ≤ c.pc ∧ c.pc ≤ 65) → chainBelow (g "next") c.id (c.l "i" + 1)
-  unHead0 : c.pc = 52 → c.l "head" = 0
-  unHead : ((53 ≤ c.pc ∧ c.pc ≤ 64) ∨ (66 ≤ c.pc ∧ c.pc ≤ 71)) → c.l "head" = prevOf c.id (c.l "i")
-  unHead' : c.pc = 65 → c.l "head" = pg c.id (c.l "i")
-  unE : (55 ≤ c.pc ∧ c.pc ≤ 62) → c.l "e" = pg c.id (c.l "i")
-  unX : (56 ≤ c.pc ∧ c.pc ≤ 59) → c.l "x" = pg c.id (c.l "i")
-  unF : (60 ≤ c.pc ∧ c.pc ≤ 64) → c.l "f" = pg c.id (c.l "i")
+  unHeld0 : (38 ≤ c.pc ∧ c.pc ≤ 72) → c.l "held" = 0
+  unVa : (39 ≤ c.pc ∧ c.pc ≤ 72) → c.l "va" = c.id * 4 + 1
+  unN : (40 ≤ c.pc ∧ c.pc ≤ 72) → c.l "n" = 4
+  unI : (55 ≤ c.pc ∧ c.pc ≤ 66) → c.l "i" < 4
+  unI4 : (c.pc = 54 ∨ c.pc = 67) → c.l "i" ≤ 4
+  unIEnd : (68 ≤ c.pc ∧ c.pc ≤ 72) → c.l "i" = 4
+  unLo : ((54 ≤ c.pc ∧ c.pc ≤ 63) ∨ (67 ≤ c.pc ∧ c.pc ≤ 71)) → clearedBelow (g "pte") c.id (c.l "i")
+  unHi : ((54 ≤ c.pc ∧ c.pc ≤ 63) ∨ (67 ≤ c.pc ∧ c.pc ≤ 71)) → mappedFrom (g "pte") c.id (c.l "i")
+  unLo' : (64 ≤ c.pc ∧ c.pc ≤ 66) → clearedBelow (g "pte") c.id (c.l "i" + 1)
+  unHi' : (64 ≤ c.pc ∧ c.pc ≤ 66) → mappedFrom (g "pte") c.id (c.l "i" + 1)
+  unAll : c.pc = 72 → clearedFrom (g "pte") c.id 0
+  unRec : ((54 ≤ c.pc ∧ c.pc ≤ 61) ∨ (67 ≤ c.pc ∧ c.pc ≤ 71)) → recBelow (g "opframe") c.id (c.l "i")
+  unRec' : (62 ≤ c.pc ∧ c.pc ≤ 66) → recBelow (g "opframe") c.id (c.l "i" + 1)
+  unOpn : ((54 ≤ c.pc ∧ c.pc ≤ 62) ∨ (67 ≤ c.pc ∧ c.pc ≤ 70)) → g "opn" (c.id + 1) = c.l "i"
+  unOpn' : (63 ≤ c.pc ∧ c.pc ≤ 66) → g "opn" (c.id + 1) = c.l "i" + 1
+  unChain : ((54 ≤ c.pc ∧ c.pc ≤ 64) ∨ (67 ≤ c.pc ∧ c.pc ≤ 72)) → chainBelow (g "next") c.id (c.l "i")
+  unChain' : (65 ≤ c.pc ∧ c.pc ≤ 66) → chainBelow (g "next") c.id (c.l "i" + 1)
+  unHead0 : c.pc = 53 → c.l "head" = 0
+  unHead : ((54 ≤ c.pc ∧ c.pc ≤ 65) ∨ (67 ≤ c.pc ∧ c.pc ≤ 72)) → c.l "head" = prevOf c.id (c.l "i")
+  unHead' : c.pc = 66 → c.l "head" = pg c.id (c.l "i")
+  unE : (56 ≤ c.pc ∧ c.pc ≤ 63) → c.l "e" = pg c.id (c.l "i")
+  unX : (57 ≤ c.pc ∧ c.pc ≤ 60) → c.l "x" = pg c.id (c.l "i")
+  unF : (61 ≤ c.pc ∧ c.pc ≤ 65) → c.l "f" = pg c.id (c.l "i")
   -- the protection: its dead pcs, the window in which the run is mapped
   -- and the space exists, the first page's names, and the entry's
   -- permission word against `old` through the narrowing and the widening
-  dead2 : c.pc ≠ 110 ∧ c.pc ≠ 115 ∧ c.pc ≠ 116
-  pLive : (99 ≤ c.pc ∧ c.pc ≤ 133) → c.l "held" = 0 ∧ c.l "dead" = 0
-  pVa : (102 ≤ c.pc ∧ c.pc ≤ 131) → c.l "va" = pg c.id 0
-  pE : (113 ≤ c.pc ∧ c.pc ≤ 131) → c.l "e" = pg c.id 0
-  pX : (114 ≤ c.pc ∧ c.pc ≤ 131) → c.l "x" = pg c.id 0
-  pPr5 : (100 ≤ c.pc ∧ c.pc ≤ 102) → c.l "pr" < 5
-  pPr : (101 ≤ c.pc ∧ c.pc ≤ 102) → c.l "pr" ≠ 3
-  pProt : (103 ≤ c.pc ∧ c.pc ≤ 131) → c.l "prot" < 5 ∧ c.l "prot" ≠ 3
-  pPrm0 : g "prm" (pg c.id 0) < 5 ∧ g "prm" (pg c.id 0) ≠ 3
-  pOld0 : (120 ≤ c.pc ∧ c.pc ≤ 121) → c.l "old" ≠ 4
-  pOld1 : (119 ≤ c.pc ∧ c.pc ≤ 121) → g "prm" (pg c.id 0) = c.l "old"
-  pOld2 : (122 ≤ c.pc ∧ c.pc ≤ 125) → g "prm" (pg c.id 0) = c.l "prot" - c.l "prot" % 4
-  pOld3 : (126 ≤ c.pc ∧ c.pc ≤ 129) → g "prm" (pg c.id 0) = c.l "old"
-  pOld4 : c.pc = 126 → c.l "old" = c.l "prot" - c.l "prot" % 4
-  pOld5 : c.pc = 127 → c.l "old" = 4 ∨ c.l "old" = c.l "prot" ∨ (c.l "old" = 0 ∧ c.l "prot" ≠ 4)
-  pOld6 : (c.pc = 128 ∨ c.pc = 129) → c.l "old" = 4 ∨ (c.l "old" = 0 ∧ c.l "prot" ≠ 4)
-  pWord1 : c.pc = 121 → c.l "word" = c.l "prot" - c.l "prot" % 4
-  pWord2 : c.pc = 129 → c.l "word" = c.l "prot"
+  dead2 : c.pc ≠ 111 ∧ c.pc ≠ 116 ∧ c.pc ≠ 117
+  pLive : (100 ≤ c.pc ∧ c.pc ≤ 134) → c.l "held" = 0 ∧ c.l "dead" = 0
+  pVa : (103 ≤ c.pc ∧ c.pc ≤ 132) → c.l "va" = pg c.id 0
+  pE : (114 ≤ c.pc ∧ c.pc ≤ 132) → c.l "e" = pg c.id 0
+  pX : (115 ≤ c.pc ∧ c.pc ≤ 132) → c.l "x" = pg c.id 0
+  pPr5 : (101 ≤ c.pc ∧ c.pc ≤ 103) → c.l "pr" < 9
+  pPr : (102 ≤ c.pc ∧ c.pc ≤ 103) → VM.Prot.Code (c.l "pr")
+  /-- `prot` is a code at every pc: the last protection's, which the
+  next maps take; read-only before the first. (`Code` is kept folded:
+  the closers' `omega` would case on its disjunction at every goal.) -/
+  protC : VM.Prot.Code (c.l "prot")
+  pPrm0 : VM.Prot.Code (g "prm" (pg c.id 0))
+  pOld0 : (121 ≤ c.pc ∧ c.pc ≤ 122) → c.l "old" ≠ 4
+  pOld1 : (120 ≤ c.pc ∧ c.pc ≤ 122) → g "prm" (pg c.id 0) = c.l "old"
+  pOld2 : (123 ≤ c.pc ∧ c.pc ≤ 126) → g "prm" (pg c.id 0) = c.l "prot" - c.l "prot" % 4
+  pOld3 : (127 ≤ c.pc ∧ c.pc ≤ 130) → g "prm" (pg c.id 0) = c.l "old"
+  pOld4 : c.pc = 127 → c.l "old" = c.l "prot" - c.l "prot" % 4
+  pOld5 : c.pc = 128 → c.l "old" = 4 ∨ c.l "old" = c.l "prot" ∨ ((c.l "old" = 0 ∨ c.l "old" = 8) ∧ c.l "prot" ≠ 4)
+  pOld6 : (c.pc = 129 ∨ c.pc = 130) → c.l "old" = 4 ∨ ((c.l "old" = 0 ∨ c.l "old" = 8) ∧ c.l "prot" ≠ 4)
+  pWord1 : c.pc = 122 → c.l "word" = c.l "prot" - c.l "prot" % 4
+  pWord2 : c.pc = 130 → c.l "word" = c.l "prot"
 
 structure Inv (s : Sys n) : Prop where
   ids : ∀ c, (s.cpu c).id = c.val
@@ -693,7 +720,7 @@ structure Inv (s : Sys n) : Prop where
 theorem inv_init : Inv (init n) where
   ids := fun _ => rfl
   cpu := fun c => by
-    constructor <;> simp [init, holdsL, inOp] <;> exact ⟨fun _ _ _ => rfl⟩
+    constructor <;> simp [init, holdsL, inOp, VM.Prot.Code] <;> exact ⟨fun _ _ _ => rfl⟩
   pteCpu := fun v hv => absurd rfl hv
 
 theorem Inv.id_ne (h : Inv s) {c k : Fin n} (hck : c ≠ k) : (s.cpu c).id ≠ (s.cpu k).id := by
@@ -797,7 +824,7 @@ theorem CpuOK.frame {g g' : Store} {c : Cpu} (h : CpuOK g c)
   pX := h.pX
   pPr5 := h.pPr5
   pPr := h.pPr
-  pProt := h.pProt
+  protC := h.protC
   pPrm0 := by rw [hprm 0 (by omega)]; exact h.pPrm0
   pOld0 := h.pOld0
   pOld1 := fun hp => by rw [hprm 0 (by omega)]; exact h.pOld1 hp
@@ -855,7 +882,7 @@ macro "sp_ok " hp:ident : tactic =>
                    kmapHeld, kmapI, kmapI4, kmapI32, kmapLo, kmapHi, kmapLo', kmapHi', kmapVa, kmapF, kmapE, kmapX, kmapW,
                    kunHeld0, kunVa, kunN, kunI, kunI4, kunIEnd, kunLo, kunHi, kunLo', kunHi', kunAll, kunRec, kunRec',
                    kunOpn, kunOpn', kunChain, kunChain', kunHead0, kunHead, kunHead', kunE, kunX, kunF,
-                   kdead2, kpLive, kpVa, kpE, kpX, kpPr5, kpPr, kpProt, kpPrm0, kpOld0, kpOld1, kpOld2, kpOld3, kpOld4, kpOld5, kpOld6, kpWord1, kpWord2⟩ := hk
+                   kdead2, kpLive, kpVa, kpE, kpX, kpPr5, kpPr, kprotC, kpPrm0, kpOld0, kpOld1, kpOld2, kpOld3, kpOld4, kpOld5, kpOld6, kpWord1, kpWord2⟩ := hk
              constructor <;> (try intro hh) <;> (try intro hh2) <;> (try intro hh3) <;> (try intro hh4) <;>
                simp only [$hp:ident, holdsL, inOp, upd_apply, Store.set_other, Store.set_def, String.reduceEq, ↓reduceIte,
                           ite_true, ite_false, true_and, and_true, false_and, and_false, false_or, or_false,
@@ -866,7 +893,8 @@ macro "sp_ok " hp:ident : tactic =>
                first | omega | assumption | apply mappedBelow_zero | apply clearedBelow_zero | apply recBelow_zero
                      | apply chainBelow_zero | (apply clearedFrom_four; omega) | (apply mappedFrom_four; omega)
                      | (apply choose_lt; omega)
-                     | (apply kownM; omega) | (apply kownC; omega)))
+                     | (apply kownM; omega) | (apply kownC; omega)
+                     | (split <;> assumption) | (simp only [VM.Prot.Code] at * <;> omega)))
 
 set_option hygiene false in
 /-- The obligations of `Inv.local` at a pc that writes no relevant
@@ -894,7 +922,8 @@ macro "sp_branch2 " hp:ident hc:ident hc2:ident : tactic =>
   `(tactic| (step_simp $hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
              simp only [$hc:ident, $hc2:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
-                        Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true, Nat.lt_irrefl]
+                        Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true, Nat.lt_irrefl,
+                        or_true, true_or, or_false, false_or]
              sp_close $hp))
 
 set_option hygiene false in
@@ -903,7 +932,7 @@ macro "sp_branch3 " hp:ident hc:ident hc2:ident hc3:ident : tactic =>
              simp only [$hc:ident, $hc2:ident, $hc3:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
                         Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true, Nat.lt_irrefl,
-                        or_true, true_or, or_false, false_or]
+                        or_true, true_or, or_false, false_or, Nat.reduceEqDiff]
              sp_close $hp))
 
 set_option hygiene false in
@@ -912,7 +941,16 @@ macro "sp_branch4 " hp:ident hc:ident hc2:ident hc3:ident hc4:ident : tactic =>
              simp only [$hc:ident, $hc2:ident, $hc3:ident, $hc4:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
                         Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
                         Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true, Nat.lt_irrefl,
-                        or_true, true_or, or_false, false_or]
+                        or_true, true_or, or_false, false_or, Nat.reduceEqDiff]
+             sp_close $hp))
+
+set_option hygiene false in
+macro "sp_branch5 " hp:ident hc:ident hc2:ident hc3:ident hc4:ident hc5:ident : tactic =>
+  `(tactic| (step_simp $hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
+             simp only [$hc:ident, $hc2:ident, $hc3:ident, $hc4:ident, $hc5:ident, beq_iff_eq, beq_self_eq_true, ↓reduceIte, ite_true, ite_false,
+                        Nat.add_eq, decide_eq_true_eq, bne_iff_ne, ne_eq, not_false_eq_true, not_true_eq_false,
+                        Bool.and_eq_true, and_true, and_false, true_and, false_and, Bool.or_eq_true, Nat.lt_irrefl,
+                        or_true, true_or, or_false, false_or, Nat.reduceEqDiff]
              sp_close $hp))
 
 /-! ## The special steps -/
@@ -933,10 +971,10 @@ theorem Inv.cur0 (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 0) : Inv
   · sp_ok hp
 
 set_option maxHeartbeats 1000000 in
-/-- The CAS on the space's lock word, at pcs 17, 46, 88 and 107: if the
+/-- The CAS on the space's lock word, at pcs 17, 47, 89 and 108: if the
 lock was free this CPU is the holder. -/
 theorem Inv.cas (k : Fin n) (v : Nat)
-    (h : Inv s) (hp : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 46 ∨ (s.cpu k).pc = 88 ∨ (s.cpu k).pc = 107) :
+    (h : Inv s) (hp : (s.cpu k).pc = 17 ∨ (s.cpu k).pc = 47 ∨ (s.cpu k).pc = 89 ∨ (s.cpu k).pc = 108) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
@@ -955,10 +993,10 @@ theorem Inv.cas (k : Fin n) (v : Nat)
       sp_ok hp
 
 set_option maxHeartbeats 4000000 in
-/-- The release, at pcs 29, 70, 95 and 131. After the batch's release the
+/-- The release, at pcs 30, 71, 96 and 132. After the batch's release the
 whole run is empty. -/
 theorem Inv.release (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 29 ∨ (s.cpu k).pc = 70 ∨ (s.cpu k).pc = 95 ∨ (s.cpu k).pc = 131) :
+    (hp : (s.cpu k).pc = 30 ∨ (s.cpu k).pc = 71 ∨ (s.cpu k).pc = 96 ∨ (s.cpu k).pc = 132) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
@@ -984,8 +1022,8 @@ theorem Inv.release (k : Fin n) (v : Nat) (h : Inv s)
     refine Inv.local k _ _ h rfl (fun w i _ _ ho => by simp only [Store.set_def, ho, ite_false]) ?_
     sp_ok hp
 
-/-- pc 32: the map loop is done, the whole run is mapped; `held` says so. -/
-theorem Inv.mapDone (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 32) : Inv (step progA s k v) := by
+/-- pc 33: the map loop is done, the whole run is mapped; `held` says so. -/
+theorem Inv.mapDone (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 33) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hall : mappedFrom (s.g "pte") (s.cpu k).id 0 :=
@@ -994,9 +1032,9 @@ theorem Inv.mapDone (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 32) :
   sp_close hp
 
 set_option maxHeartbeats 4000000 in
-/-- pcs 15, 44, 86 and 105: `self` is this CPU's thread, read through `me`. -/
+/-- pcs 15, 45, 87 and 106: `self` is this CPU's thread, read through `me`. -/
 theorem Inv.loadSelf (k : Fin n) (v : Nat) (h : Inv s)
-    (hp : (s.cpu k).pc = 15 ∨ (s.cpu k).pc = 44 ∨ (s.cpu k).pc = 86 ∨ (s.cpu k).pc = 105) :
+    (hp : (s.cpu k).pc = 15 ∨ (s.cpu k).pc = 45 ∨ (s.cpu k).pc = 87 ∨ (s.cpu k).pc = 106) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
@@ -1019,9 +1057,9 @@ theorem Inv.loadXMap (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 23) 
   simp only [he, hx]
   sp_close hp
 
-/-- pc 55: the entry of page `i` of the run is read through `e`; it
+/-- pc 56: the entry of page `i` of the run is read through `e`; it
 names the page, as the pages from `i` on do. -/
-theorem Inv.loadXUn (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 55) : Inv (step progA s k v) := by
+theorem Inv.loadXUn (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 56) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have he := hk.unE (by omega)
@@ -1049,12 +1087,12 @@ macro "sp_frame " c:ident tac:tactic : tactic =>
   `(tactic| (refine (h.cpu $c).frame ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;>
              first | (simp [Store.set_def]; done) | (intro j hj; simp [Store.set_def]; done) | ($tac:tactic)))
 
-/-- pc 28: the entry of page `i` of the run comes to name its frame. -/
-theorem Inv.storeMap (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 28) : Inv (step progA s k v) := by
+/-- pc 29: the entry of page `i` of the run comes to name its frame. -/
+theorem Inv.storeMap (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 29) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have he := hk.mapE (by omega)
-  have hw := hk.mapW hp
+  have hw := hk.mapW (Or.inr hp)
   have hi := hk.mapI (by omega)
   have hlo := hk.mapLo (by omega)
   have hhi := hk.mapHi (by omega)
@@ -1086,8 +1124,8 @@ theorem Inv.storeMap (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 28) 
     · exact ⟨k, (s.cpu k).l "i", hi, by rw [e, hidk]⟩
     · simp [e] at hv; exact h.pteCpu v hv
 
-/-- pc 62: the clear of page `i` of the run. -/
-theorem Inv.storeClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 62) : Inv (step progA s k v) := by
+/-- pc 63: the clear of page `i` of the run. -/
+theorem Inv.storeClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 63) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have he := hk.unE (by omega)
@@ -1122,8 +1160,8 @@ theorem Inv.storeClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 62
     · simp [e] at hv
     · simp [e] at hv; exact h.pteCpu v hv
 
-/-- pc 60: slot `i` of the space's record comes to name frame `i` of the run. -/
-theorem Inv.opSet (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 60) : Inv (step progA s k v) := by
+/-- pc 61: slot `i` of the space's record comes to name frame `i` of the run. -/
+theorem Inv.opSet (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 61) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hf := hk.unF (by omega)
@@ -1149,8 +1187,8 @@ theorem Inv.opSet (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 60) : I
       sp_frame c (intro j hj; simp only [Store.set_def, true_and]; split <;> first | rfl | (exfalso; omega))
   · simp only [Store.set_def, String.reduceEq, false_and, ite_false] at hv; exact h.pteCpu v hv
 
-/-- pc 61: the record grows by the slot; the frame is still mapped. -/
-theorem Inv.opGrow (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 61) : Inv (step progA s k v) := by
+/-- pc 62: the record grows by the slot; the frame is still mapped. -/
+theorem Inv.opGrow (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 62) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hS := hk.sp (by omega)
@@ -1164,8 +1202,8 @@ theorem Inv.opGrow (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 61) : 
       sp_frame c (simp only [Store.set_def, true_and]; split <;> first | rfl | (exfalso; omega))
   · simp only [Store.set_def, String.reduceEq, false_and, ite_false] at hv; exact h.pteCpu v hv
 
-/-- pc 63: frame `i` of the run is linked behind the chain's head. -/
-theorem Inv.link (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 63) : Inv (step progA s k v) := by
+/-- pc 64: frame `i` of the run is linked behind the chain's head. -/
+theorem Inv.link (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 64) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hf := hk.unF (by omega)
@@ -1191,8 +1229,8 @@ theorem Inv.link (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 63) : In
       sp_frame c (intro j hj; simp only [Store.set_def, true_and, pg]; split <;> first | rfl | (exfalso; omega))
   · simp only [Store.set_def, String.reduceEq, false_and, ite_false] at hv; exact h.pteCpu v hv
 
-/-- pc 69: the record is empty again. -/
-theorem Inv.opClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) : Inv (step progA s k v) := by
+/-- pc 70: the record is empty again. -/
+theorem Inv.opClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 70) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have hS := hk.sp (by omega)
@@ -1207,9 +1245,9 @@ theorem Inv.opClear (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 69) :
   · simp only [Store.set_def, String.reduceEq, false_and, ite_false] at hv; exact h.pteCpu v hv
 
 set_option maxHeartbeats 1000000 in
-/-- The switch's three ghost stores, pcs 79, 80 and 81: this CPU's own
+/-- The switch's three ghost stores, pcs 80, 81 and 82: this CPU's own
 switch words. -/
-theorem Inv.switch (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 79 ∨ (s.cpu k).pc = 80 ∨ (s.cpu k).pc = 81) :
+theorem Inv.switch (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 80 ∨ (s.cpu k).pc = 81 ∨ (s.cpu k).pc = 82) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
@@ -1231,9 +1269,9 @@ theorem Inv.switch (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 79 ∨
     refine Inv.local k _ _ h rfl (hg _ _ (by simp)) ?_
     sp_ok hp
 
-/-- pc 113: the entry of the run's first page is read through `e`; the
+/-- pc 114: the entry of the run's first page is read through `e`; the
 run is mapped, so it names the page. -/
-theorem Inv.loadXProt (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 113) : Inv (step progA s k v) := by
+theorem Inv.loadXProt (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 114) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have he := hk.pE (by omega)
@@ -1244,8 +1282,8 @@ theorem Inv.loadXProt (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 113
   simp only [he, hx]
   sp_close hp
 
-/-- pc 118: the entry's permission word is read through `e`. -/
-theorem Inv.loadOld (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 118) : Inv (step progA s k v) := by
+/-- pc 119: the entry's permission word is read through `e`. -/
+theorem Inv.loadOld (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 119) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
   have he := hk.pE (by omega)
@@ -1254,10 +1292,30 @@ theorem Inv.loadOld (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 118) 
   sp_close hp
 
 set_option maxHeartbeats 4000000 in
-/-- pcs 121 and 129, the store of the entry's permission word: the
+/-- pc 28, the permission half of the word `space_word` makes for the
+map: this CPU's own page `i`'s `prm`, the entry still empty. -/
+theorem Inv.storePrmMap (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 28) : Inv (step progA s k v) := by
+  have hk := h.cpu k
+  have hidk := h.ids k
+  have he := hk.mapE (by omega)
+  have hi := hk.mapI (by omega)
+  step_simp hp progA_eq with [pteOf, opAt, opnOf, nextOf, cr3Of, joinedOf, curOf, ownerOf, stateOf]
+  simp only [he]
+  refine ⟨ids_upd' h k _ rfl, fun c => ?_, fun v hv => ?_⟩
+  · by_cases hck : c = k
+    · subst hck; simp only [upd_same]; sp_ok hp
+    · simp only [upd_ne _ _ _ _ hck]
+      have hne := h.id_ne hck
+      sp_frame c (intro j hj
+                  have hne' : pg (s.cpu c).id j ≠ pg (s.cpu k).id ((s.cpu k).l "i") := pg_ne_of_id hne hj hi
+                  simp [Store.set_def, hne'])
+  · simp only [Store.set_def, String.reduceEq, false_and, ite_false] at hv; exact h.pteCpu v hv
+
+set_option maxHeartbeats 4000000 in
+/-- pcs 122 and 130, the store of the entry's permission word: the
 narrowing's and the widening's. It writes this CPU's own first page's
 `prm` and nothing else the invariant reads but through `pOld*`. -/
-theorem Inv.storePrm (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 121 ∨ (s.cpu k).pc = 129) :
+theorem Inv.storePrm (k : Fin n) (v : Nat) (h : Inv s) (hp : (s.cpu k).pc = 122 ∨ (s.cpu k).pc = 130) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
@@ -1318,11 +1376,11 @@ theorem inv_step_a (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : (s.cpu k
   · omega
 
 set_option maxHeartbeats 8000000 in
-theorem inv_step_b (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 21 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 42) :
+theorem inv_step_b (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 21 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 43) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
-  pc_cases (s.cpu k).pc : 21 .. 42 with hp
+  pc_cases (s.cpu k).pc : 21 .. 43 with hp
   · omega
   · sp_local hp   -- pc 21
   · sp_local hp   -- pc 22
@@ -1333,164 +1391,169 @@ theorem inv_step_b (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 21 ≤ (
   · exact absurd hp hk.dead.2.1   -- pc 25
   · exact absurd hp hk.dead.2.2.1   -- pc 26
   · sp_local hp   -- pc 27
-  · exact Inv.storeMap k v h hp   -- pc 28
-  · exact Inv.release k v h (Or.inl hp)   -- pc 29
-  · sp_local hp   -- pc 30
+  · exact Inv.storePrmMap k v h hp   -- pc 28
+  · exact Inv.storeMap k v h hp   -- pc 29
+  · exact Inv.release k v h (Or.inl hp)   -- pc 30
   · sp_local hp   -- pc 31
-  · exact Inv.mapDone k v h hp   -- pc 32
-  · sp_local hp   -- pc 33
+  · sp_local hp   -- pc 32
+  · exact Inv.mapDone k v h hp   -- pc 33
   · sp_local hp   -- pc 34
-  · by_cases hc : (s.cpu k).l "op" = 1   -- pc 35
+  · sp_local hp   -- pc 35
+  · by_cases hc : (s.cpu k).l "op" = 1   -- pc 36
     · sp_branch hp hc
     · sp_branch hp hc
-  · by_cases hc : (s.cpu k).l "held" = 0   -- pc 36
+  · by_cases hc : (s.cpu k).l "held" = 0   -- pc 37
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 37
   · sp_local hp   -- pc 38
-  · by_cases hc : 16 < (s.cpu k).l "n"   -- pc 39
+  · sp_local hp   -- pc 39
+  · by_cases hc : 16 < (s.cpu k).l "n"   -- pc 40
     · sp_branch hp hc
     · sp_branch hp hc
-  · exact absurd hp hk.dead.2.2.2.1   -- pc 40
-  · exact absurd hp hk.dead.2.2.2.2.1   -- pc 41
+  · exact absurd hp hk.dead.2.2.2.1   -- pc 41
+  · exact absurd hp hk.dead.2.2.2.2.1   -- pc 42
   · omega
 
 set_option maxHeartbeats 8000000 in
-theorem inv_step_c (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 42 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 62) :
+theorem inv_step_c (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 43 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 63) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
-  pc_cases (s.cpu k).pc : 42 .. 62 with hp
+  pc_cases (s.cpu k).pc : 43 .. 63 with hp
   · omega
-  · sp_local hp   -- pc 42
   · sp_local hp   -- pc 43
-  · exact Inv.loadSelf k v h (Or.inr (Or.inl hp))   -- pc 44
-  · sp_local hp   -- pc 45
-  · exact Inv.cas k v h (Or.inr (Or.inl hp))   -- pc 46
-  · by_cases hc : (s.cpu k).l "old" = 0   -- pc 47
+  · sp_local hp   -- pc 44
+  · exact Inv.loadSelf k v h (Or.inr (Or.inl hp))   -- pc 45
+  · sp_local hp   -- pc 46
+  · exact Inv.cas k v h (Or.inr (Or.inl hp))   -- pc 47
+  · by_cases hc : (s.cpu k).l "old" = 0   -- pc 48
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 48
-  · exact absurd hp hk.dead.2.2.2.2.2.1   -- pc 49
-  · sp_local hp   -- pc 50
+  · sp_local hp   -- pc 49
+  · exact absurd hp hk.dead.2.2.2.2.2.1   -- pc 50
   · sp_local hp   -- pc 51
   · sp_local hp   -- pc 52
-  · by_cases hc : (s.cpu k).l "i" < (s.cpu k).l "n"   -- pc 53
+  · sp_local hp   -- pc 53
+  · by_cases hc : (s.cpu k).l "i" < (s.cpu k).l "n"   -- pc 54
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 54
-  · exact Inv.loadXUn k v h hp   -- pc 55
-  · by_cases hc : (s.cpu k).l "x" = 0   -- pc 56
+  · sp_local hp   -- pc 55
+  · exact Inv.loadXUn k v h hp   -- pc 56
+  · by_cases hc : (s.cpu k).l "x" = 0   -- pc 57
     · sp_branch hp hc
     · sp_branch hp hc
-  · exact absurd hp hk.dead.2.2.2.2.2.2.1   -- pc 57
-  · exact absurd hp hk.dead.2.2.2.2.2.2.2.1   -- pc 58
-  · sp_local hp   -- pc 59
-  · exact Inv.opSet k v h hp   -- pc 60
-  · exact Inv.opGrow k v h hp   -- pc 61
+  · exact absurd hp hk.dead.2.2.2.2.2.2.1   -- pc 58
+  · exact absurd hp hk.dead.2.2.2.2.2.2.2.1   -- pc 59
+  · sp_local hp   -- pc 60
+  · exact Inv.opSet k v h hp   -- pc 61
+  · exact Inv.opGrow k v h hp   -- pc 62
   · omega
 
 set_option maxHeartbeats 8000000 in
-theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 62 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 83) :
+theorem inv_step_d (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 63 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 84) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
-  pc_cases (s.cpu k).pc : 62 .. 83 with hp
+  pc_cases (s.cpu k).pc : 63 .. 84 with hp
   · omega
-  · exact Inv.storeClear k v h hp   -- pc 62
-  · exact Inv.link k v h hp   -- pc 63
-  · sp_local hp   -- pc 64
+  · exact Inv.storeClear k v h hp   -- pc 63
+  · exact Inv.link k v h hp   -- pc 64
   · sp_local hp   -- pc 65
   · sp_local hp   -- pc 66
   · sp_local hp   -- pc 67
   · sp_local hp   -- pc 68
-  · exact Inv.opClear k v h hp   -- pc 69
-  · exact Inv.release k v h (Or.inr (Or.inl hp))   -- pc 70
-  · sp_local hp   -- pc 71
+  · sp_local hp   -- pc 69
+  · exact Inv.opClear k v h hp   -- pc 70
+  · exact Inv.release k v h (Or.inr (Or.inl hp))   -- pc 71
   · sp_local hp   -- pc 72
   · sp_local hp   -- pc 73
-  · by_cases hc : (s.cpu k).l "op" < 4   -- pc 74
+  · sp_local hp   -- pc 74
+  · by_cases hc : (s.cpu k).l "op" < 4   -- pc 75
     · sp_branch hp hc
     · sp_branch hp hc
-  · by_cases hc : (s.cpu k).l "op" = 2   -- pc 75
+  · by_cases hc : (s.cpu k).l "op" = 2   -- pc 76
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 76
   · sp_local hp   -- pc 77
   · sp_local hp   -- pc 78
-  · exact Inv.switch k v h (Or.inl hp)   -- pc 79
-  · exact Inv.switch k v h (Or.inr (Or.inl hp))   -- pc 80
-  · exact Inv.switch k v h (Or.inr (Or.inr hp))   -- pc 81
-  · sp_local hp   -- pc 82
+  · sp_local hp   -- pc 79
+  · exact Inv.switch k v h (Or.inl hp)   -- pc 80
+  · exact Inv.switch k v h (Or.inr (Or.inl hp))   -- pc 81
+  · exact Inv.switch k v h (Or.inr (Or.inr hp))   -- pc 82
+  · sp_local hp   -- pc 83
   · omega
 
 set_option maxHeartbeats 8000000 in
-theorem inv_step_e (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 83 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 98) :
+theorem inv_step_e (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 84 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) :
     Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
-  pc_cases (s.cpu k).pc : 83 .. 98 with hp
+  pc_cases (s.cpu k).pc : 84 .. 99 with hp
   · omega
-  · by_cases hc : (s.cpu k).l "T" = 0   -- pc 83
+  · by_cases hc : (s.cpu k).l "T" = 0   -- pc 84
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 84
   · sp_local hp   -- pc 85
-  · exact Inv.loadSelf k v h (Or.inr (Or.inr (Or.inl hp)))   -- pc 86
-  · sp_local hp   -- pc 87
-  · exact Inv.cas k v h (Or.inr (Or.inr (Or.inl hp)))   -- pc 88
-  · by_cases hc : (s.cpu k).l "old" = 0   -- pc 89
+  · sp_local hp   -- pc 86
+  · exact Inv.loadSelf k v h (Or.inr (Or.inr (Or.inl hp)))   -- pc 87
+  · sp_local hp   -- pc 88
+  · exact Inv.cas k v h (Or.inr (Or.inr (Or.inl hp)))   -- pc 89
+  · by_cases hc : (s.cpu k).l "old" = 0   -- pc 90
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 90
-  · exact absurd hp hk.dead.2.2.2.2.2.2.2.2   -- pc 91
-  · sp_local hp   -- pc 92
+  · sp_local hp   -- pc 91
+  · exact absurd hp hk.dead.2.2.2.2.2.2.2.2   -- pc 92
   · sp_local hp   -- pc 93
   · sp_local hp   -- pc 94
-  · exact Inv.release k v h (Or.inr (Or.inr (Or.inl hp)))   -- pc 95
-  · sp_local hp   -- pc 96
+  · sp_local hp   -- pc 95
+  · exact Inv.release k v h (Or.inr (Or.inr (Or.inl hp)))   -- pc 96
   · sp_local hp   -- pc 97
+  · sp_local hp   -- pc 98
   · omega
 
 set_option maxHeartbeats 8000000 in
-/-- The protection: pcs 98 to 134, and the halted state after. -/
-theorem inv_step_f (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 98 ≤ (s.cpu k).pc) : Inv (step progA s k v) := by
+/-- The protection: pcs 99 to 135, and the halted state after. -/
+theorem inv_step_f (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 99 ≤ (s.cpu k).pc) : Inv (step progA s k v) := by
   have hk := h.cpu k
   have hidk := h.ids k
-  by_cases h135 : 135 ≤ (s.cpu k).pc
+  by_cases h135 : 136 ≤ (s.cpu k).pc
   · step_halted progA progA_eq h (s.cpu k).pc
-  pc_cases (s.cpu k).pc : 98 .. 135 with hp
+  pc_cases (s.cpu k).pc : 99 .. 136 with hp
   · omega
-  · by_cases hc : (s.cpu k).l "dead" = 0 ∧ (s.cpu k).l "held" = 0   -- pc 98
+  · by_cases hc : (s.cpu k).l "dead" = 0 ∧ (s.cpu k).l "held" = 0   -- pc 99
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 99
-  · by_cases hc : (s.cpu k).l "pr" = 3   -- pc 100
+  · sp_local hp   -- pc 100
+  · by_cases hc : (s.cpu k).l "pr" = 3   -- pc 101
     · sp_branch hp hc
-    · sp_branch hp hc
-  · sp_local hp   -- pc 101
+    · by_cases hc2 : (s.cpu k).l "pr" < 5
+      · sp_branch2 hp hc hc2
+      · by_cases hc3 : (s.cpu k).l "pr" = 8
+        · sp_branch3 hp hc hc2 hc3
+        · sp_branch3 hp hc hc2 hc3
   · sp_local hp   -- pc 102
   · sp_local hp   -- pc 103
   · sp_local hp   -- pc 104
-  · exact Inv.loadSelf k v h (Or.inr (Or.inr (Or.inr hp)))   -- pc 105
-  · sp_local hp   -- pc 106
-  · exact Inv.cas k v h (Or.inr (Or.inr (Or.inr hp)))   -- pc 107
-  · by_cases hc : (s.cpu k).l "old" = 0   -- pc 108
+  · sp_local hp   -- pc 105
+  · exact Inv.loadSelf k v h (Or.inr (Or.inr (Or.inr hp)))   -- pc 106
+  · sp_local hp   -- pc 107
+  · exact Inv.cas k v h (Or.inr (Or.inr (Or.inr hp)))   -- pc 108
+  · by_cases hc : (s.cpu k).l "old" = 0   -- pc 109
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 109
-  · exact absurd hp hk.dead2.1   -- pc 110
-  · sp_local hp   -- pc 111
+  · sp_local hp   -- pc 110
+  · exact absurd hp hk.dead2.1   -- pc 111
   · sp_local hp   -- pc 112
-  · exact Inv.loadXProt k v h hp   -- pc 113
-  · by_cases hc : (s.cpu k).l "x" = 0   -- pc 114
+  · sp_local hp   -- pc 113
+  · exact Inv.loadXProt k v h hp   -- pc 114
+  · by_cases hc : (s.cpu k).l "x" = 0   -- pc 115
     · sp_branch hp hc
     · sp_branch hp hc
-  · exact absurd hp hk.dead2.2.1   -- pc 115
-  · exact absurd hp hk.dead2.2.2   -- pc 116
-  · sp_local hp   -- pc 117
-  · exact Inv.loadOld k v h hp   -- pc 118
-  · by_cases hc : (s.cpu k).l "old" = (s.cpu k).l "prot"   -- pc 119
+  · exact absurd hp hk.dead2.2.1   -- pc 116
+  · exact absurd hp hk.dead2.2.2   -- pc 117
+  · sp_local hp   -- pc 118
+  · exact Inv.loadOld k v h hp   -- pc 119
+  · by_cases hc : (s.cpu k).l "old" = (s.cpu k).l "prot"   -- pc 120
     · sp_branch hp hc
     · by_cases hc2 : (s.cpu k).l "old" = 4
       · sp_branch2 hp hc hc2
@@ -1498,36 +1561,40 @@ theorem inv_step_f (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 98 ≤ (
         · by_cases hc4 : (s.cpu k).l "prot" = 4
           · sp_branch4 hp hc hc2 hc3 hc4
           · sp_branch4 hp hc hc2 hc3 hc4
-        · sp_branch3 hp hc hc2 hc3
-  · sp_local hp   -- pc 120
-  · exact Inv.storePrm k v h (Or.inl hp)   -- pc 121
-  · sp_local hp   -- pc 122
+        · by_cases hc4 : (s.cpu k).l "old" = 8
+          · by_cases hc5 : (s.cpu k).l "prot" = 4
+            · sp_branch5 hp hc hc2 hc3 hc4 hc5
+            · sp_branch5 hp hc hc2 hc3 hc4 hc5
+          · sp_branch4 hp hc hc2 hc3 hc4
+  · sp_local hp   -- pc 121
+  · exact Inv.storePrm k v h (Or.inl hp)   -- pc 122
   · sp_local hp   -- pc 123
   · sp_local hp   -- pc 124
   · sp_local hp   -- pc 125
   · sp_local hp   -- pc 126
-  · by_cases hc : (s.cpu k).l "old" = (s.cpu k).l "prot"   -- pc 127
+  · sp_local hp   -- pc 127
+  · by_cases hc : (s.cpu k).l "old" = (s.cpu k).l "prot"   -- pc 128
     · sp_branch hp hc
     · sp_branch hp hc
-  · sp_local hp   -- pc 128
-  · exact Inv.storePrm k v h (Or.inr hp)   -- pc 129
-  · sp_local hp   -- pc 130
-  · exact Inv.release k v h (Or.inr (Or.inr (Or.inr hp)))   -- pc 131
-  · sp_local hp   -- pc 132
+  · sp_local hp   -- pc 129
+  · exact Inv.storePrm k v h (Or.inr hp)   -- pc 130
+  · sp_local hp   -- pc 131
+  · exact Inv.release k v h (Or.inr (Or.inr (Or.inr hp)))   -- pc 132
   · sp_local hp   -- pc 133
   · sp_local hp   -- pc 134
+  · sp_local hp   -- pc 135
   · omega
 
 theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA s k v) := by
   by_cases h1 : (s.cpu k).pc < 21
   · exact inv_step_a s k v h h1
-  by_cases h2 : (s.cpu k).pc < 42
+  by_cases h2 : (s.cpu k).pc < 43
   · exact inv_step_b s k v h (by omega) h2
-  by_cases h3 : (s.cpu k).pc < 62
+  by_cases h3 : (s.cpu k).pc < 63
   · exact inv_step_c s k v h (by omega) h3
-  by_cases h4 : (s.cpu k).pc < 83
+  by_cases h4 : (s.cpu k).pc < 84
   · exact inv_step_d s k v h (by omega) h4
-  by_cases h5 : (s.cpu k).pc < 98
+  by_cases h5 : (s.cpu k).pc < 99
   · exact inv_step_e s k v h (by omega) h5
   exact inv_step_f s k v h (by omega)
 
@@ -1543,18 +1610,18 @@ theorem Inv.pte_page (h : Inv s) (c : Fin n) (j : Nat) (hj : j < 4) :
   have hmax := hc.pcMax
   by_cases h4 : (s.cpu c).pc ≤ 4
   · exact Or.inl ((hc.pteUnborn h4).h j (Nat.zero_le _) hj)
-  by_cases hm : 10 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 32
-  · by_cases hm' : 29 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 30
+  by_cases hm : 10 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 33
+  · by_cases hm' : 30 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 31
     · by_cases hj' : j < (s.cpu c).l "i" + 1
       · exact Or.inr ((hc.mapLo' hm').h j hj')
       · exact Or.inl ((hc.mapHi' hm').h j (by omega) hj)
     · by_cases hj' : j < (s.cpu c).l "i"
       · exact Or.inr ((hc.mapLo (by omega)).h j hj')
       · exact Or.inl ((hc.mapHi (by omega)).h j (by omega) hj)
-  by_cases hu : 53 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 71
-  · by_cases h71 : (s.cpu c).pc = 71
+  by_cases hu : 54 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 72
+  · by_cases h71 : (s.cpu c).pc = 72
     · exact Or.inl ((hc.unAll h71).h j (Nat.zero_le _) hj)
-    by_cases hu' : 63 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 65
+    by_cases hu' : 64 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 66
     · by_cases hj' : j < (s.cpu c).l "i" + 1
       · exact Or.inl ((hc.unLo' hu').h j hj')
       · exact Or.inr ((hc.unHi' hu').h j (by omega) hj)

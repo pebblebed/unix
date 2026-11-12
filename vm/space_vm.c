@@ -97,8 +97,8 @@ void space_protect(struct space *S, uintptr_t va, uint64_t prot)
     } else {
         f = space_frame(x);
         old = space_prot(x);
-        if (old != prot && old != SPACE_PROT_NONE && (old != SPACE_PROT_R || prot == SPACE_PROT_NONE)) {
-            word = space_word(f, prot & SPACE_PROT_NONE);
+        if (old != prot && old != SPACE_PROT_NONE && (old != SPACE_PROT_R || prot == SPACE_PROT_NONE) && (old != SPACE_PROT_COW || prot == SPACE_PROT_NONE)) {
+            word = space_word(f, prot & ~(uint64_t)(SPACE_PROT_W | SPACE_PROT_X));
             __atomic_store_n(&e[0], word, __ATOMIC_RELAXED);
             tlb_unmap_fence();
             xcall2(XCALL_TLB_FLUSH, va, 1, __atomic_load_n(&S->cpus, __ATOMIC_ACQUIRE));

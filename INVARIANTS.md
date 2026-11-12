@@ -148,12 +148,18 @@ user-access site the fault is the faulting thread's own: the handler
 runs as that thread, on its stack, in thread context, and either
 resumes at the site's fix-up with the primitive reporting failure, or
 makes the access possible (a demand-paged or copy-on-write page of the
-thread's own address space) and resumes the instruction. The handler
+thread's own address space) and resumes the instruction. (On x86_64
+today the second is done by the primitive: the site's landing reports
+the fault, and the copy primitive, in thread context again, asks the
+space to make the pages the thread's own and copies once more;
+arch/x86_64/INVARIANTS.md, "hal/user.c". To the primitive's caller
+the two are one.) The handler
 is not a stub: it may take the address space's locks, allocate,
 initiate a cross-call and block. What makes this sound is the
 precondition every copy primitive carries: it is called in thread
 context, with preemption enabled, holding no core lock and no lock the
-fault handler may take (vm/INVARIANTS.md names them when they exist).
+fault handler may take (vm/INVARIANTS.md, "Copy-on-write", names
+them: the space's lock and, under it, the frame allocator's).
 Hence no lock argument in the tree considers a fault: outside the
 user-access sites a kernel-mode fault resumes nothing, and at them the
 thread holds nothing the handler wants. A fault on the kernel half is

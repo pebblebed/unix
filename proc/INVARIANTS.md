@@ -66,8 +66,8 @@ pid, state, the live-thread count, the parent and children, the
 group's space as one counted reference, the pending fatal signal,
 the group-exit and exec flags, the vfork flag, and a wait channel),
 clone with CLONE_THREAD (a thread of the group) or without (a new
-group whose space is the parent's by CLONE_VM or an eager copy
-otherwise), vfork, fork, exit, exit_group, wait4 with WNOHANG, kill,
+group whose space is the parent's by CLONE_VM or shares it
+copy-on-write otherwise), vfork, fork, exit, exit_group, wait4 with WNOHANG, kill,
 getpid and gettid, the parentage tree with reparenting to init, and
 init as pid 1 started by the kernel. exec.c: execve of a static ELF
 image from the table user/images.S assembles into the kernel, with
@@ -155,8 +155,9 @@ Threads behave as stated in threads/INVARIANTS.md; in particular,
 attachment of a thread to an address space is explicit.
 
 Address spaces can be created empty, copied with copy-on-write, and
-destroyed, as stated in vm/INVARIANTS.md. (Copied eagerly today:
-vm/space.c, space_fork; PLAN.md, item 9's open work.)
+destroyed, as stated in vm/INVARIANTS.md ("Copy-on-write":
+vm/space.c, space_fork, called under the group's mm lock; a write
+fault is answered by the space, arch/x86_64/hal/user.c).
 
 The dispatcher hands a primitive a user pointer only after checking
 its range (syscall/INVARIANTS.md), and the copy primitives reach the

@@ -63,6 +63,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         time/handoff.o \
         memory_management/boot_alloc.o \
         memory_management/page_alloc/frame.o \
+        memory_management/page_alloc/share.o \
         memory_management/page_alloc/frame_table.o \
         memory_management/slab_alloc/slab.o \
         vm/kva.o \
@@ -122,8 +123,8 @@ scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: F
 time/handoff.c: FORCE
 	$(MAKE) -C time handoff.c check
 
-memory_management/page_alloc/frame.c: FORCE
-	$(MAKE) -C memory_management page_alloc/frame.c check
+memory_management/page_alloc/frame.c memory_management/page_alloc/share.c: FORCE
+	$(MAKE) -C memory_management page_alloc/frame.c page_alloc/share.c check
 
 vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
 	$(MAKE) -C vm kva.c space_vm.c kva_region.c check
@@ -145,7 +146,7 @@ proc/proc_table.c proc/exec_load.c: FORCE
 # initramfs.manifest, tools/mkinitrd.py): the multiboot module the
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
-              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf
+              user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf
 $(USER_PROGS): FORCE
 	$(MAKE) -C user
 

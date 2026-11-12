@@ -23,6 +23,8 @@ struct frame {
     uint64_t owner;        /* 0 free or unmanaged; else the owner's tag */
     uint64_t aux;
     struct frame *vnext;   /* next frame of the run kva_unmap_run returned; valid while the vm layer holds the frame */
+    uint64_t shared;       /* the share count's two words (share.c): references taken beyond the owner's, */
+    uint64_t dropped;      /* and references given up; equal while the frame is free or has one holder */
 };
 
 /* No frame: the end of the free list, a failed allocation. Emitted C
@@ -65,3 +67,17 @@ void frame_init(struct frame *table, uint64_t count);
  * so neither runs before the scheduler is up or in a stub. */
 struct frame *frame_alloc(uint64_t owner);
 void frame_free(struct frame *f);
+
+/* Generated (share.c, from share.lean): the share count of a frame
+ * held by more than one reference, which is what copy-on-write's
+ * mappings are (vm/space.h, space_fork). The holder of a frame from
+ * frame_alloc holds one reference. frame_share takes another, and
+ * only a holder may call it. frame_drop gives one up, and the last
+ * one frees the frame (frame_free); a frame that was ever shared, or
+ * may have been, is given up by frame_drop and never by frame_free.
+ * frame_sole says whether the caller's reference is the only one: a
+ * yes is true and stays true until the caller shares. Lock-free
+ * (atomic adds), so callable under any lock. */
+void frame_share(struct frame *f);
+void frame_drop(struct frame *f);
+_Bool frame_sole(struct frame *f);

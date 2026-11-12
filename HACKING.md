@@ -123,7 +123,9 @@ What builds what
       memory_management/Makefile proves page_alloc/frame.lean and the
                                 proof-only frame_tso.lean (named in its
                                 lake build line), emits+checks
-                                page_alloc/frame.c; boot_alloc.c and
+                                page_alloc/frame.c; proves
+                                page_alloc/share.lean, emits+checks
+                                page_alloc/share.c; boot_alloc.c and
                                 slab.c are trusted
       vm/Makefile               proves kva.lean and space.lean (both import
                                 tlb.lean, so the TLB machine is checked too)
@@ -320,6 +322,9 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        through the refinement map)
     memory_management/.../frame_tso <10 (the same shape over the
                                        allocator's 210 instructions)
+    memory_management/.../share  <10  (51 instructions; a count
+                                       equation over the CPUs and the
+                                       box, lend's shape)
     syscall/dispatch            ~90  (765 instructions, 58 sites, 24
                                        pc windows)
     syscall/dispatch_copy,
@@ -1312,6 +1317,34 @@ Lean
   true` among its hypotheses, which `simp_all` closes and `omega`
   does not. Reduce the `if` before the split (files/vnode_step.lean,
   `vn_tt`).
+- A clause that holds at every pc and is a disjunction (a permission
+  code is "below five and not three, or eight") is in every goal's
+  context, and each closer's `omega` cases on it: three such clauses
+  turned vm/space.lean's step theorem from minutes into a build that
+  ran out of memory. Keep the predicate folded behind a `def`
+  (`VM.Prot.Code`): `omega` then sees an atom, `assumption` carries
+  the clause across the pcs that do not touch it, and the few goals
+  that need its content unfold it last (`simp only [Code] at * <;>
+  omega`).
+- One instruction inserted into a proved program, at one place: every
+  numeral in the range of the pcs at or after it, outside the
+  `prog_eq` literal, goes up by one, by script (in vm/space*.lean
+  every numeral between 28 and 135 was a pc; check that first by
+  listing the lines where one is not next to `pc` or `hp`), and what
+  is left by hand is the window that gains a bullet, the refinement
+  map's table and the clauses that must now hold at the new pc.
+  Arrange the edit so there is one shift point: a test's new choice
+  can often reuse a local the program already keeps (space.lean's
+  maps take the `prot` its last protection left) rather than add
+  instructions elsewhere.
+- `lean` prints nothing until the file is done, and a cloud session's
+  machine is several times slower than the table in "Build times"
+  (vm/space: thirteen minutes on four cores). To find the slow or
+  failing part of a long module without waiting for all of it, cut
+  it: compile the lemmas to an olean of its own (`lake env lean
+  --root=DIR -o DIR/Pre.olean DIR/Pre.lean`) and each window of the
+  step theorem as a file that imports it (`LEAN_PATH=$(lake env
+  printenv LEAN_PATH):DIR`).
 - A theorem about a wait is a theorem about nothing if the test
   never waits. adaptive.lean's test never blocked until 2026-11-11: a
   holder was always RUNNING, so the spin never gave up, and every

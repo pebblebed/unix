@@ -453,7 +453,9 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
         if (share_vm) {
             S = space_get(p->space);
         } else {
-            S = space_fork(p->space);                /* an eager copy until copy-on-write (PLAN.md, item 9) */
+            adaptive_acquire(&p->mm_lock);           /* no mapper of the space while it is shared out */
+            S = space_fork(p->space);                /* copy-on-write (vm/space.h) */
+            adaptive_release(&p->mm_lock);
             if (S == NULL)
                 return ERR(ENOMEM);
         }

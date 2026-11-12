@@ -380,7 +380,7 @@ static bool map_zero_pages(struct space *S, uintptr_t va, uint64_t n, uint64_t p
                 struct frame *chain = space_unmap_run(S, va, i);
                 while (chain != FRAME_NONE) {
                     struct frame *next = chain->vnext;
-                    frame_free(chain);
+                    frame_drop(chain);               /* this mapping's reference (share.c) */
                     chain = next;
                 }
             }
@@ -392,29 +392,12 @@ static bool map_zero_pages(struct space *S, uintptr_t va, uint64_t n, uint64_t p
     return true;
 }
 
-/* Unmap whatever is mapped in [va, va + n pages), in runs the batch
- * takes, and free the frames. */
+/* Unmap whatever is mapped in [va, va + n pages) and give up the
+ * frames: vm's, which knows a shared frame from the space's own
+ * (vm/space.h, space_unmap_pages). */
 static void unmap_pages(struct space *S, uintptr_t va, uint64_t n)
 {
-    uint64_t i = 0;
-    while (i < n) {
-        uint64_t prot;
-        if (space_lookup(S, va + i * PAGE_SIZE, &prot) == FRAME_NONE) {
-            i++;
-            continue;
-        }
-        uint64_t run = 1;
-        while (i + run < n && run < SPACE_RUN_MAX &&
-               space_lookup(S, va + (i + run) * PAGE_SIZE, &prot) != FRAME_NONE)
-            run++;
-        struct frame *chain = space_unmap_run(S, va + i * PAGE_SIZE, run);
-        while (chain != FRAME_NONE) {
-            struct frame *next = chain->vnext;
-            frame_free(chain);
-            chain = next;
-        }
-        i += run;
-    }
+    space_unmap_pages(S, va, n);
 }
 
 static uint64_t page_up(uint64_t x) { return (x + PAGE_SIZE - 1) & ~(uint64_t)(PAGE_SIZE - 1); }
@@ -616,7 +599,7 @@ uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot)
     for (uint64_t va = addr; va < end; ) {
         if (space_lookup(p->space, va, &cur) != FRAME_NONE) {
             if (cur != sp)
-                space_protect(p->space, va, sp);
+                space_protect_user(p->space, va, sp);    /* a shared frame asked writable: copy-on-write */
             va += PAGE_SIZE;
             continue;
         }
