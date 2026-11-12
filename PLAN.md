@@ -887,7 +887,7 @@ pipe_wake_step.lean; imitate `WI.s291`, `WI.s292`, `WI.s286` there
 (the tests on `last` and `rdr` use `(hJ.loc k).last0`, `.rdr0`,
 `.rdr1`). Check: `lake build files.pipe_wakeup`, no sorry, the
 `#print axioms` guard unchanged.
-(g2, smaller model, by imitation; alone; taken, 2026-11-12) The reference kernel as the
+(g2, smaller model, by imitation; alone; done, 2026-11-12, 2fe4f87) The reference kernel as the
 pipe's oracle. Add cases to user/t_file.c (its existing pipe cases
 are the model; user/t_cow.c line 110 has two pipes and a fork): a
 write of 5000 bytes read back in three reads, the bytes in order
