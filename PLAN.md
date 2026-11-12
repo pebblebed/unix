@@ -597,7 +597,9 @@ reader's wait and the wake around the discipline, over the sleep
 queue's specification to a client stated by name:
 devices/tty/ldisc_wait.lean, with ldisc_ready.lean, which found that
 TCSETS on an empty queue woke nobody; mended in tty.c; next the
-interrupt side, the signals, then tty.c's own functions emitted); K1, the slab and
+interrupt side stated and the signals on the specification, and
+tty_input emitted, devices/tty/tty_io.lean -> tty_io.c; next
+tty_read's loop emitted beside it); K1, the slab and
 the thread cache emitted, every dynamically allocated kernel object
 coming through them (memory_management/slab_alloc/slab*,
 threads/thread_alloc*; in for the slab, 2026-11-11: slab.lean ->
@@ -4780,11 +4782,17 @@ proc/INVARIANTS.md states in prose and no module yet as a
 specification; when row P2 has one, the program to prove is
 ldisc_wait.lean's with the group's word read under the lock and the
 call after the release.
-Owed, in order: (1) tty.c's own functions emitted, so that "tty.c
+tty_input emitted (2026-11-12): devices/tty/tty_io.lean -> tty_io.c,
+the function as it stood in tty.c, with `mutex`, `free_good`,
+`section_run`, `wake_called` and `sig_sent` of every CPU calling it
+on bytes handed to it; mutual exclusion by refinement onto the lock
+alone (devices/tty/tty_lockA.lean, fourteen instructions, proved
+once for every function to come), the call a closed region cut at
+its end. tty_wake_readers and proc_send_pgrp are its primitives
+(arch/x86_64/INVARIANTS.md).
+Owed, in order: (1) tty.c's other functions emitted, so that "tty.c
 is the program proved" stops being an assumption; in the order of
-what a wrong line would cost: tty_input (every byte, on the interrupt
-threads: the lock, the call, the group's word, the release, the wake,
-the signal), tty_read's loop (the snapshot and the wait: the lines
+what a wrong line would cost: tty_read's loop (the snapshot and the wait: the lines
 `no_lost_wakeup` is about), tty_ioctl's settings path (the copy that
 `SectPost` leaves as "whatever the words now hold", and the
 unconditional wake), tty_poll, then tty_write and `out`, then

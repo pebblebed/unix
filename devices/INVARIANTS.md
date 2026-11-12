@@ -235,9 +235,13 @@ multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
 Owed: orphaned process groups (a stop signal to one should be
-refused with EIO); tty.c's own functions emitted (that it takes the
-lock, reads the word and waits as the programs proved do is still
-its text, trusted); the signal's sending and the job-control checks
+refused with EIO); the rest of tty.c's functions emitted, as
+tty_input is (devices/tty/tty_io.lean -> tty_io.c: the lock around
+the call, the group's word, the release, and the wake and the signal
+only as the discipline reported them: `mutex`, `section_run`,
+`wake_called`, `sig_sent`); for tty_read, tty_poll and tty_ioctl,
+that they take the lock, read the word and wait as the programs
+proved do is still tty.c's text, trusted; the signal's sending and the job-control checks
 as theorems against proc's interface, once proc states one (proc/
 INVARIANTS.md has it in prose: proc_send_pgrp, proc_tty_check);
 VTIME's timer: `vtime_left` is trusted and

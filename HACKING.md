@@ -194,8 +194,11 @@ What builds what
                                 ldisc_tso, and ldisc_ready and
                                 ldisc_wait, no lost wakeup, and
                                 ldisc_sig, the ends named in its
-                                lake build line),
-                                emits+checks ldisc.c; tty.c is trusted
+                                lake build line), and tty_io.lean
+                                (over the proof-only tty_lockA),
+                                emits+checks ldisc.c and tty_io.c
+                                (tty_input); the rest of tty.c is
+                                trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
                                 module the kernel mounts as its root

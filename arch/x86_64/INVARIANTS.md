@@ -585,6 +585,18 @@ establishes is taken as an axiom by everything that runs after it.
     of the settings are tty.c's, trusted. The emitted accesses are
     plain: every word is the terminal's, under its lock, or the
     caller's.
+  devices/tty/tty_io_prims.h, what the emitted devices/tty/tty_io.c
+    (tty_io.lean: tty_input) calls beside the lock and the
+    discipline. tty_wake_readers(t) (tty.c) takes the sleep queue's
+    lock for the terminal's channel, counts t->seq up, wakes every
+    sleeper on the channel, releases, and notifies the poll queue; to
+    the model it is the count alone, one step (ldisc_wait.lean,
+    `wakeS`), and it touches no word of the terminal's queue or
+    settings. proc_send_pgrp(pgid, sig) (proc/proc.c) is to the model
+    a call with no effect on the terminal; that it delivers to the
+    group is proc's. t->pgrp is proc's word, written under proc_lock
+    and read by the emitted code as one atomic load under the
+    terminal's lock.
   memory_management/slab_alloc/slab_prims.h, slab_table.c and the two
     casts of slab.h, the trusted parts of the slab whose protocol is
     the emitted slab_alloc/slab.c. In the model an object is its

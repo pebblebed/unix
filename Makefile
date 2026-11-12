@@ -31,6 +31,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         devices/console/printk.o \
         devices/tty/tty.o \
         devices/tty/ldisc.o \
+        devices/tty/tty_io.o \
         arch/$(ARCH)/hal/ctx.o \
         arch/$(ARCH)/hal/ctxinit.o \
         arch/$(ARCH)/hal/user.o \
@@ -150,8 +151,8 @@ vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
 syscall/dispatch.c syscall/ucopy.c: FORCE
 	$(GEN) -C syscall dispatch.c ucopy.c check
 
-devices/tty/ldisc.c: FORCE
-	$(GEN) -C devices/tty ldisc.c check
+devices/tty/ldisc.c devices/tty/tty_io.c: FORCE
+	$(GEN) -C devices/tty ldisc.c tty_io.c check
 
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c: FORCE
 	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c check

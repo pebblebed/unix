@@ -42,6 +42,7 @@ defaultTargets = [
   "fscontext_gen",
   "vnode_gen",
   "ldisc_gen",
+  "tty_io_gen",
   "proc_table_gen",
   "exec_load_gen",
   "exec_stack_gen",
@@ -610,9 +611,17 @@ roots = [
   "devices.tty.ldisc_take",
   "devices.tty.ldisc_tso",
   "devices.tty.ldisc_wait",
+  "devices.tty.tty_io",
+  "devices.tty.tty_io_gen",
+  "devices.tty.tty_lockA",
 ]
 
 [[lean_exe]]
 name = "ldisc_gen"
 srcDir = "."
 root = "devices.tty.ldisc_gen"
+
+[[lean_exe]]
+name = "tty_io_gen"
+srcDir = "."
+root = "devices.tty.tty_io_gen"

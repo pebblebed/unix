@@ -1087,6 +1087,10 @@ Map of the source tree:
                          around the discipline (ldisc_wait_sim.lean
                          its simulator); ldisc_sig.lean the
                          keyboard's signals on the specification
+         tty_io.lean     the terminal's entries, emitted: tty_input
+                         so far (tty_io.c, by tty_io_gen.lean; its
+                         primitives tty_io_prims.h); tty_lockA.lean
+                         the lock alone, which they refine
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
          tty.c           trusted: the lock around the discipline, the

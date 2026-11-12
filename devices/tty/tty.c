@@ -57,6 +57,7 @@
 #include "devices/tty/tty.h"
 #include "devices/tty/ldisc.h"
 #include "devices/tty/ldisc_prims.h"
+#include "devices/tty/tty_io_prims.h"
 #include "devices/console/console.h"
 #include "files/vfs.h"
 #include "syscall/syscall.h"
@@ -113,7 +114,9 @@ void tty_emit(struct tty *t, uint64_t tok)
     }
 }
 
-static void wake_readers(struct tty *t)
+/* Counts the sequence word up and wakes: the generated tty_input's
+ * primitive too (devices/tty/tty_io_prims.h). */
+void tty_wake_readers(struct tty *t)
 {
     struct wchan c = chan(t);
     sleepq_acquire(c);
@@ -125,18 +128,10 @@ static void wake_readers(struct tty *t)
 
 /* --- Input ---------------------------------------------------------- */
 
-void tty_input(struct tty *t, uint8_t c)
-{
-    uint64_t sig = 0;
-    adaptive_acquire(&t->lock);
-    bool wake = tty_ldisc_input(t, c, &sig) != 0;
-    uint64_t pgrp = __atomic_load_n(&t->pgrp, __ATOMIC_ACQUIRE);
-    adaptive_release(&t->lock);
-    if (wake)
-        wake_readers(t);
-    if (sig != 0 && pgrp != 0)
-        proc_send_pgrp(pgrp, sig);
-}
+/* tty_input, a byte from a device's interrupt thread, is
+ * devices/tty/tty_io.c, generated from tty_io.lean: the lock, the
+ * discipline's call, the foreground group's word, the release, then
+ * the wake and the signal. */
 
 void tty_console_input(uint8_t c)
 {
@@ -283,7 +278,7 @@ uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
     bool wake = req == TCSETS || req == TCSETSW || req == TCSETSF;
     adaptive_release(&t->lock);
     if (wake)
-        wake_readers(t);                             /* new settings may make a waiting read possible, with
+        tty_wake_readers(t);                         /* new settings may make a waiting read possible, with
                                                       * nothing queued too: VMIN and VTIME set to 0
                                                       * (devices/tty/ldisc_ready.lean, mode_wakes) */
     return r;

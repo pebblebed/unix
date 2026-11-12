@@ -8,6 +8,8 @@
 # (it imports ldisc_ready.lean, when a read becomes possible, on the
 # specification; ldisc_wait_sim.lean is its simulator, run by hand),
 # and with ldisc_sig.lean, the keyboard's signals on the specification.
+# tty_io.lean (over tty_lockA.lean, the lock alone) is tty_input, a
+# byte's entry, proved and emitted as tty_io.c by tty_io_gen.lean.
 # tty.c, the lock, the sleep
 # and the ioctls around it, is trusted C built by the root Makefile's
 # pattern rule. ldisc_sim.lean is the simulator, run by hand.
@@ -15,10 +17,11 @@ ROOT := ../..
 include $(ROOT)/mk/flags.mk
 
 GEN   := $(ROOT)/.lake/build/bin/ldisc_gen
+GENIO := $(ROOT)/.lake/build/bin/tty_io_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Seq.lean $(ROOT)/model/SeqRegion.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-all: ldisc.o
+all: ldisc.o tty_io.o
 
 $(GEN): ldisc.lean ldisc_ring.lean ldisc_input.lean ldisc_take.lean ldisc_lock.lean ldisc_real.lean \
         ldisc_tso.lean ldisc_ready.lean ldisc_wait.lean ldisc_sig.lean ldisc_gen.lean \
@@ -26,17 +29,28 @@ $(GEN): ldisc.lean ldisc_ring.lean ldisc_input.lean ldisc_take.lean ldisc_lock.l
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 	cd $(ROOT) && $(LAKE) build ldisc_gen devices.tty.ldisc_tso devices.tty.ldisc_wait devices.tty.ldisc_sig
 
+$(GENIO): tty_io.lean tty_lockA.lean tty_io_gen.lean $(GEN)
+	cd $(ROOT) && $(LAKE) build tty_io_gen
+
 ldisc.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
+
+tty_io.c: $(GENIO)
+	$(GENIO) > $@.tmp && mv $@.tmp $@
+
+tty_io.o: tty_io.c tty_io_prims.h ldisc.h tty.h
+	$(CC) $(CFLAGS) -c $< -o $@
 
 ldisc.o: ldisc.c ldisc.h ldisc_prims.h tty.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(GEN)
+check: $(GEN) $(GENIO)
 	$(GEN) | diff -u ldisc.c -
 	@echo "ldisc.c matches ldisc.lean"
+	$(GENIO) | diff -u tty_io.c -
+	@echo "tty_io.c matches tty_io.lean"
 
 clean:
-	rm -f ldisc.o ldisc.c.tmp
+	rm -f ldisc.o ldisc.c.tmp tty_io.o tty_io.c.tmp
 
 .PHONY: all check clean
