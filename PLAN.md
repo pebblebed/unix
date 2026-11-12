@@ -513,7 +513,7 @@ G2 (small model; alone; after nothing; done, 731d94a). whole2_d_sim.py and
 whole2_rq_sim.py into scheduler/Makefile's `sim` target if one
 exists, else into HACKING.md's list of simulators with their run
 times (30 s; 3 min). Check: both run and print their last line.
-G3 (small model by imitation; alone). `requeue_zero` under x86-TSO:
+G3 (small model by imitation; alone; taken, 2026-11-12). `requeue_zero` under x86-TSO:
 in scheduler/runqueue2_zero.lean add the statement that a requeue
 returning 0 appended nothing to its store buffer. Imitate
 concurrency/lend_scan.lean's `scan_bounds_tso` (a TSO run from a
