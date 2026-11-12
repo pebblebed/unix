@@ -69,10 +69,12 @@ code, in the order the code has them (pcs from `prog_eq`):
   theorems hold whichever is reaped, and a freed thread's id is made
   a thread again by a later `spawn`, as a recycled record is.
 
-Signal delivery writes no word of the program: the frame's copy of
-the area (hal/signal.c, through fpu_area_copy) is a read of
+Signal delivery is a read and then that same step: the frame's copy
+of the area (hal/signal.c, through fpu_area_copy) is a read of
 `area[self]` between 20 and 51, and `area_is_state_prog` says what it
-reads; the handler then runs with the registers the area holds.
+reads; then the thread resets its own area (fpu_area_init, pc 34),
+so the handler starts with the reset state, as Linux 6.12 gives it,
+and rt_sigreturn brings the frame's image back.
 
 ## What is emitted
 

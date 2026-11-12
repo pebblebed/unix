@@ -120,6 +120,7 @@ bool signal_frame_push(struct trap_frame *f, struct thread *t, const struct sign
     uint64_t fr = signal_frame_put(sp, buf, f, t, d);
     if (fr == 0)
         return false;
+    fpu_area_init(t->fpu);                           /* the handler starts with the reset state, as Linux's does */
 
     f->rip = d->handler;
     f->rsp = fr;

@@ -26,6 +26,50 @@ static void on_signal(int sig)
     got = sig;
 }
 
+/* What a handler finds in the floating-point registers: the initial
+ * state, whatever the interrupted code had there, which comes back at
+ * the return. */
+static unsigned fp_mxcsr, fp_fcw;
+static double fp_xmm7;
+
+static void on_fp(int sig)
+{
+    unsigned short cw;
+    (void)sig;
+    __asm__ volatile("stmxcsr %0" : "=m"(fp_mxcsr));
+    __asm__ volatile("fnstcw %0" : "=m"(cw));
+    __asm__ volatile("movsd %%xmm7, %0" : "=m"(fp_xmm7));
+    fp_fcw = cw;
+    unsigned mine = 0x5f80;                 /* the handler's own change does not outlive it */
+    __asm__ volatile("ldmxcsr %0" : : "m"(mine));
+}
+
+static void fp_in_handler(void)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_fp;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGUSR1, &sa, NULL);
+    unsigned down = 0x3f80, after;          /* round down, SSE and x87 */
+    unsigned short cwdown = 0x077f, cwafter;
+    double seven = 7.5;
+    __asm__ volatile("ldmxcsr %0" : : "m"(down));
+    __asm__ volatile("fldcw %0" : : "m"(cwdown));
+    __asm__ volatile("movsd %0, %%xmm7" : : "m"(seven) : "xmm7");
+    kill(getpid(), SIGUSR1);
+    __asm__ volatile("stmxcsr %0" : "=m"(after));
+    __asm__ volatile("fnstcw %0" : "=m"(cwafter));
+    unsigned calm = 0x1f80;
+    unsigned short cwcalm = 0x037f;
+    __asm__ volatile("ldmxcsr %0" : : "m"(calm));
+    __asm__ volatile("fldcw %0" : : "m"(cwcalm));
+    unsigned h_mxcsr = fp_mxcsr, h_fcw = fp_fcw, a_fcw = cwafter;
+    int h_xmm = (int)(fp_xmm7 * 2);
+    printf("t: handler's fp state: mxcsr %x fcw %x xmm7 %d\n", h_mxcsr, h_fcw, h_xmm);
+    printf("t: after the handler: mxcsr %x fcw %x\n", after, a_fcw);
+}
+
 static int by_value(const void *a, const void *b)
 {
     int x = *(const int *)a, y = *(const int *)b;
@@ -121,6 +165,8 @@ int main(void)
     printf("t: sigaction %d\n", sigaction(SIGUSR1, &sa, NULL));
     printf("t: kill self %d\n", kill(getpid(), SIGUSR1));
     printf("t: handler saw %d\n", (int)got);
+    fp_in_handler();
+    sigaction(SIGUSR1, &sa, NULL);
     sigset_t set, old;
     sigemptyset(&set);
     sigaddset(&set, SIGUSR2);
