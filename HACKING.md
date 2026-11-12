@@ -962,8 +962,12 @@ What the first two waves taught (2026-11-11).
      incoming commits' own gates tested.
   3. If yours change C and the incoming commits change none, push:
      the C is what your gate tested.
-  4. Only if both change C: `make`, the boot test and the
-     differential test on the rebased tree, then push.
+  4. Only if both change C: `make NOCHECK=1` (the generated C
+     compiled as it is checked in, no proof run again: seconds), the
+     boot test and the differential test on the rebased tree, then
+     push. NOCHECK is for this step alone; the gate itself is the
+     plain `make`. (2026-11-12: with C landing every twenty minutes,
+     a full `make` at this step was overtaken five times running.)
   The coordinating session runs the whole gate on main after every
   landing and says within the hour if main is red; whoever broke it
   mends it forward at once, ahead of other work.

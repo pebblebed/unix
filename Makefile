@@ -110,38 +110,46 @@ build/kernel.bin: build/kernel.elf
 
 # Generated C (and the user-access sites' assembly): prove, emit, and
 # check before compiling.
+# NOCHECK=1 skips the proofs and compiles the generated C as it is
+# checked in: for the tests after a rebase (HACKING.md, "Working in
+# parallel"), never for the gate itself.
+ifdef NOCHECK
+GEN := @true
+else
+GEN := $(MAKE)
+endif
 arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/sigframe.c: FORCE
-	$(MAKE) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S sigframe.c check
+	$(GEN) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S sigframe.c check
 
 concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: FORCE
-	$(MAKE) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
+	$(GEN) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
 
 threads/thread.c threads/thread_life.c threads/thread_alloc.c: FORCE
-	$(MAKE) -C threads thread.c thread_life.c thread_alloc.c check
+	$(GEN) -C threads thread.c thread_life.c thread_alloc.c check
 
 scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: FORCE
-	$(MAKE) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
+	$(GEN) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
 
 time/handoff.c: FORCE
-	$(MAKE) -C time handoff.c check
+	$(GEN) -C time handoff.c check
 
 memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c: FORCE
-	$(MAKE) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c check
+	$(GEN) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c check
 
 vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
-	$(MAKE) -C vm kva.c space_vm.c kva_region.c check
+	$(GEN) -C vm kva.c space_vm.c kva_region.c check
 
 syscall/dispatch.c syscall/ucopy.c: FORCE
-	$(MAKE) -C syscall dispatch.c ucopy.c check
+	$(GEN) -C syscall dispatch.c ucopy.c check
 
 devices/tty/ldisc.c: FORCE
-	$(MAKE) -C devices/tty ldisc.c check
+	$(GEN) -C devices/tty ldisc.c check
 
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c: FORCE
-	$(MAKE) -C files rw.c mem.c fd.c fscontext.c vnode.c check
+	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c check
 
 proc/proc_table.c proc/exec_load.c: FORCE
-	$(MAKE) -C proc proc_table.c exec_load.c check
+	$(GEN) -C proc proc_table.c exec_load.c check
 
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
