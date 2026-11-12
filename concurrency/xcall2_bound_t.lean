@@ -1711,6 +1711,152 @@ theorem W_push (hn : n + n ≤ 4096) (h : IReach masked s) (hL : ListsOK (oldS s
     List.sum_cons, List.length_cons, hfa]
   unfold H at *; omega
 
+/-- Whom `Aw` names, when it is neither of `t`'s levels: the linker of
+a spin, in the walk `W` reads. -/
+theorem aw_other {IPI : Nat} {s : Sys (n + n)} {m : Sent n} {L : Lists (n + n)} {i t : Fin n}
+    {a : Fin (n + n)} (hA : Aw IPI s m L i t a) (ha1 : a ≠ thr t) (ha2 : a ≠ stub t) :
+    (Spin s.g t.val (s.cpu (thr t)) ∧ a.val + 2 = (s.cpu (thr t)).l "cur" ∧
+      (i.val + 2 ∈ (wT s L t).map Prod.fst ∨ (i.val + 2 ∉ (wS s L t).map Prod.fst ∧
+        (s.cpu (stub t)).pc = 0))) ∨
+    (Spin s.g t.val (s.cpu (stub t)) ∧ a.val + 2 = (s.cpu (stub t)).l "cur" ∧
+      i.val + 2 ∉ (wT s L t).map Prod.fst) := by
+  unfold Aw at hA
+  split at hA
+  · rcases hA with ⟨hs, e⟩ | ⟨_, e⟩
+    · exact Or.inl ⟨hs, e, Or.inl (by assumption)⟩
+    · exact absurd e ha1
+  split at hA
+  · rcases hA with ⟨hs, e⟩ | ⟨_, e⟩
+    · exact Or.inr ⟨hs, e, by assumption⟩
+    · exact absurd e ha2
+  rename_i c1 c2
+  split at hA
+  · rcases hA with ⟨hs, e⟩ | ⟨_, e⟩
+    · exact Or.inr ⟨hs, e, c1⟩
+    · exact absurd e ha2
+  rename_i c3
+  split at hA
+  · rcases hA with ⟨hs, e⟩ | ⟨_, e⟩
+    · exact Or.inl ⟨hs, e, Or.inr ⟨c2, by simpa using c3⟩⟩
+    · exact absurd e ha1
+  split at hA
+  · exact absurd hA ha2
+  · exact absurd hA ha1
+
+/-- **Another agent's step**: no rise, and the awaited linker's lowers. -/
+theorem W_other (hn : n + n ≤ 4096) (hr : PReach prog (arrive IPI) (fun _ => none) (init (n + n)) m s)
+    (hL : ListsOK (oldS s) L) {i t : Fin n}
+    (hi : 30 ≤ (s.cpu (thr i)).pc ∧ (s.cpu (thr i)).pc ≤ 51) (ho : Owes s L i t)
+    (a : Fin (n + n)) (v : Nat) (ha1 : a ≠ thr t) (ha2 : a ≠ stub t)
+    (hok : (arrive IPI : Pace (n + n) (Sent n)).ok m s a v)
+    (hnx : (arrive IPI : Pace (n + n) (Sent n)).next m s a v m') :
+    W IPI (Model.step prog s a v) m' (Lstep s a L) i t ≤ W IPI s m L i t ∧
+    (Aw IPI s m L i t a → W IPI (Model.step prog s a v) m' (Lstep s a L) i t < W IPI s m L i t) := by
+  have h := ireach_of hr
+  have hR := h.reach
+  have hI := inv2 hn hR
+  have hL' := lists_step_irq hn h hL a v
+  have e1 : (Model.step prog s a v).cpu (thr t) = s.cpu (thr t) := step_other _ _ _ _ (Ne.symm ha1)
+  have e2 : (Model.step prog s a v).cpu (stub t) = s.cpu (stub t) := step_other _ _ _ _ (Ne.symm ha2)
+  -- the linker of a spin is at its link store, so it pushes nothing
+  have hlink : Aw IPI s m L i t a → (s.cpu a).pc = 23 ∧ (s.cpu a).l "r" * 4096 + (s.cpu a).l "t" =
+      ((s.cpu a).l "r") * 4096 + t.val ∧ ∃ d, (d = thr t ∨ d = stub t) ∧ Spin s.g t.val (s.cpu d) ∧
+      a.val + 2 = (s.cpu d).l "cur" ∧ (s.cpu a).l "r" = (s.cpu d).l "cur" ∧ (s.cpu a).l "t" = t.val ∧
+      (s.cpu a).l "old" ≠ 1 := by
+    intro hA
+    have key : ∀ d, (d = thr t ∨ d = stub t) → Spin s.g t.val (s.cpu d) →
+        a.val + 2 = (s.cpu d).l "cur" → (s.cpu a).pc = 23 ∧ (s.cpu a).l "r" = (s.cpu d).l "cur" ∧
+          (s.cpu a).l "t" = t.val ∧ (s.cpu a).l "old" ≠ 1 := by
+      intro d hd hs e
+      have hm := lv_m hn h t d hd (by have := hs.1; omega)
+      obtain ⟨i', e', h1, h2, h3, h4⟩ := pending_has_linker hn hR d ⟨by have := hs.1; omega,
+        by have := hs.2.1; omega⟩ (by rw [hm]; exact hs.2.2.2)
+      have : i' = a := Fin.ext (by omega)
+      subst this
+      exact ⟨h1, h2, by rw [h3, hm], h4⟩
+    rcases aw_other hA ha1 ha2 with ⟨hs, e, _⟩ | ⟨hs, e, _⟩
+    · obtain ⟨k1, k2, k3, k4⟩ := key _ (Or.inl rfl) hs e
+      exact ⟨k1, by rw [k3], _, Or.inl rfl, hs, e, k2, k3, k4⟩
+    · obtain ⟨k1, k2, k3, k4⟩ := key _ (Or.inr rfl) hs e
+      exact ⟨k1, by rw [k3], _, Or.inr rfl, hs, e, k2, k3, k4⟩
+  -- the links of `t`'s requests only clear
+  have hPL : ∀ D : List Nat, (∀ x ∈ D, L.on (oldS s) x t.val) → PendLe (Model.step prog s a v).g s.g t.val D := by
+    intro D hD x hx h1
+    rcases next_one hn hR a v _ h1 with h2 | ⟨hp21, hslot⟩
+    · exact h2
+    · exfalso
+      have hini := hI.ini a
+      have ht : (s.cpu a).l "t" < 4096 := by
+        have k1 := hini.onl (by rw [oldS_pc]; simp [new2old, hp21])
+        have k2 := hini.tlt (by rw [oldS_pc]; simp [new2old, hp21])
+        rw [oldS_l] at k1; rw [oldS_l, oldS_l] at k2; omega
+      have hx1 : x = (s.cpu a).l "r" := by omega
+      have ht1 : t.val = (s.cpu a).l "t" := by omega
+      refine hL.memP x t.val a (hD x hx) ⟨?_, ?_, ?_, ?_⟩
+      · rw [oldS_pc]; simp [new2old, hp21]
+      · rw [oldS_pc]; simp [new2old, hp21]
+      · rw [oldS_l]; exact hx1.symm
+      · rw [oldS_l]; exact ht1.symm
+  have hPT := hPL (L.LD (thr t)) fun x hx => ld_on hn h hL t _ (Or.inl rfl) hx
+  have hPS := hPL (L.LD (stub t)) fun x hx => ld_on hn h hL t _ (Or.inr rfl) hx
+  have hPH := hPL (L.LH t.val) fun x hx => Or.inl hx
+  have hT : WLe (wT (Model.step prog s a v) (Lstep s a L) t) (wT s L t) := by
+    unfold wT; rw [e1, LD_step _ _ _ _ (Ne.symm ha1)]
+    exact wl_le (fun h1 h2 h0 => ld_cons hL _ ⟨h1, h2⟩ h0) hPT
+  have hS : WLe (wS (Model.step prog s a v) (Lstep s a L) t) (wS s L t) := by
+    unfold wS; rw [e2, LD_step _ _ _ _ (Ne.symm ha2)]
+    exact wl_le (fun h1 h2 h0 => ld_cons hL _ ⟨h1, h2⟩ h0) hPS
+  rcases LH_step s a L t.val with hH | ⟨hp22, htt⟩ | ⟨hp34, hmt⟩
+  · have hclk : i.val + 2 ∈ L.LH t.val → (s.cpu (stub t)).pc = 0 → (m t).getD 0 ≤ (m' t).getD 0 :=
+      fun hr hsp => clk_mono hnx t ⟨head_ne hL hr, hsp⟩
+        ⟨head_ne hL' (by rw [hH]; exact hr), by rw [e2]; exact hsp⟩
+    obtain ⟨f1, f2⟩ := W_frame IPI ho e1 e2 hT hS hH hPH hclk
+    refine ⟨f1, fun hA => f2 ?_⟩
+    obtain ⟨k1, _, d, hd, hs, e, k2, k3, k4⟩ := hlink hA
+    have hc' : (Model.step prog s a v).g "next" ((s.cpu d).l "cur" * 4096 + t.val) ≠ 1 := by
+      step_simp k1 prog_eq; simp [Store.set_def, k2, k3, k4]
+    have h0 : (s.cpu d).l "cur" ≠ 0 := by omega
+    rcases aw_other hA ha1 ha2 with ⟨hsT, eT, hb⟩ | ⟨hsS, eS, hb⟩
+    · left
+      refine ⟨?_, ?_⟩
+      · unfold wT; rw [e1, LD_step _ _ _ _ (Ne.symm ha1)]
+        have : (s.cpu d).l "cur" = (s.cpu (thr t)).l "cur" := by omega
+        rw [this] at hc'
+        exact wl_lt_spin hPT hsT (by omega) hc'
+      · rcases hb with hb | ⟨hb1, hb2⟩
+        · exact Or.inl hb
+        · have hq := hsT.1; have hq2 := hsT.2.1
+          have ht := (h.thrAt t).1
+          refine Or.inr ⟨hb1, hb2, ?_, ?_, by omega⟩ <;>
+            (revert hq hq2; simp only [dq]; (repeat' split) <;> omega)
+    · right
+      refine ⟨?_, hb, ?_⟩
+      · unfold wS; rw [e2, LD_step _ _ _ _ (Ne.symm ha2)]
+        have : (s.cpu d).l "cur" = (s.cpu (stub t)).l "cur" := by omega
+        rw [this] at hc'
+        exact wl_lt_spin hPS hsS (by omega) hc'
+      · by_cases hw : i.val + 2 ∈ (wS s L t).map Prod.fst
+        · exact Or.inl hw
+        · have hq := hsS.1; have hq2 := hsS.2.1
+          have hst := h.stubAt t
+          simp only [StubAt] at hst
+          right
+          refine ⟨?_, ?_, ?_, ?_, ?_, by omega⟩ <;>
+            (revert hq hq2; simp only [dq]; (repeat' split) <;> omega)
+  · have hc : (s.cpu (stub t)).pc = 0 → busy s t → busy (Model.step prog s a v) t →
+        (m t).getD 0 ≤ (m' t).getD 0 := fun _ hb hb' => clk_mono hnx t hb hb'
+    refine ⟨W_push hn h hL hi ho a v hok.1 ha1 ha2 hp22 htt hc, fun hA => ?_⟩
+    have := (hlink hA).1; omega
+  · exfalso
+    rcases thr_or_stub a with ⟨j, rfl⟩ | ⟨j, rfl⟩
+    · have ht := (h.thrAt j).1
+      have hm := (h.mb hn j).1 (by omega) (by omega)
+      exact ha1 (by rw [show j = t from Fin.ext (by omega)])
+    · have hst := h.stubAt j
+      simp only [StubAt] at hst
+      have hm := (h.mb hn j).2 (by omega) (by omega)
+      exact ha2 (by rw [show j = t from Fin.ext (by omega)])
+
 end CaseA
 
 end Concurrency.XCall2
