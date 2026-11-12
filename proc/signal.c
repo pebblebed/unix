@@ -135,7 +135,7 @@ static bool enter_handler(struct thread *t, struct trap_frame *f, uint64_t sig, 
     };
     if (!signal_frame_push(f, t, &d))
         return false;
-    sigmask_block(t, a->mask | ((a->flags & SA_NODEFER) ? 0 : SIGBIT(sig)));
+    sigmask_block(t, a->mask, a->flags, sig);
     return true;
 }
 

@@ -10,6 +10,7 @@
 #   signal_frame_restore's    (raw & FIX_EFLAGS) | (cur & (ID | NT)) | RFLAGS_USER
 #   flags                     (FIX_EFLAGS 0x50dd5, Linux's)
 #   and its selector's index  sel & ~3
+#   sigmask_block's operand   amask | (flags & SA_NODEFER ? 0 : SIGBIT(sig))
 #
 # on the corners (each bit alone, each bit missing, 0, all ones) and
 # on random words. Keep it in step with the Lean when a clause
@@ -23,6 +24,7 @@ FLAGS = (0x1, 0x4, 0x10, 0x40, 0x80, 0x100, 0x400, 0x800, 0x10000, 0x40000)
 ID = 0x200000
 NT = 0x4000
 RFLAGS_USER = 0x202
+NODEFER = 0x40000000
 
 def clean(s):
     kb = s % (2 * KILL) - s % KILL
@@ -42,6 +44,11 @@ def flags(raw, cur):
     fl += cur % (2 * ID) - cur % ID
     fl += cur % (2 * NT) - cur % NT
     return fl
+
+def operand(amask, flags, sig):
+    nd = flags % (2 * NODEFER) - flags % NODEFER
+    assert nd >= 0
+    return amask | (1 << (sig - 1)) if nd == 0 else amask
 
 def index(sel):
     return sel - sel % 4
@@ -69,10 +76,14 @@ def main():
             print('FAIL flags(%#x, %#x) = %#x' % (w, cur, flags(w, cur))); sys.exit(1)
         if index(w & 0xffff) != (w & 0xffff) & ~3:
             print('FAIL index(%#x)' % (w & 0xffff)); sys.exit(1)
+        sig = 1 + n % 64
+        if operand(cur, w, sig) != cur | (0 if w & NODEFER else 1 << (sig - 1)):
+            print('FAIL operand(%#x, %#x, %d)' % (cur, w, sig)); sys.exit(1)
         n += 1
     assert sum(FLAGS) == 0x50dd5
     print('%d words: sigmask_clean is & ~UNBLOCKABLE, the restored flags are '
-          '(raw & 0x50dd5) | (cur & (ID | NT)) | 0x202, a selector\'s index is & ~3' % n)
+          '(raw & 0x50dd5) | (cur & (ID | NT)) | 0x202, a selector\'s index is & ~3, '
+          'a handler\'s operand defers by SA_NODEFER\'s bit' % n)
     print('ok')
 
 main()

@@ -23,8 +23,9 @@ def setFn : Fn :=
   { name := "sigmask_set", params := "struct thread *t, uint64_t set", paramNames := ["t", "set"],
     body := setS, extraLocals := ["m"] }
 def blockFn : Fn :=
-  { name := "sigmask_block", params := "struct thread *t, uint64_t add", paramNames := ["t", "add"],
-    body := blockS, extraLocals := ["old", "set", "m"] }
+  { name := "sigmask_block", params := "struct thread *t, uint64_t amask, uint64_t flags, uint64_t sig",
+    paramNames := ["t", "amask", "flags", "sig"],
+    body := blockS, extraLocals := ["nd", "add", "old", "set", "m"] }
 def howFn : Fn :=
   { name := "sigmask_how", params := "struct thread *t, uint64_t how, uint64_t set",
     paramNames := ["t", "how", "set"], body := howS, retType := "uint64_t",

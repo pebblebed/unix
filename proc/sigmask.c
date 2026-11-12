@@ -12,7 +12,7 @@
 
 uint64_t sigmask_clean(uint64_t set);
 void sigmask_set(struct thread *t, uint64_t set);
-void sigmask_block(struct thread *t, uint64_t add);
+void sigmask_block(struct thread *t, uint64_t amask, uint64_t flags, uint64_t sig);
 uint64_t sigmask_how(struct thread *t, uint64_t how, uint64_t set);
 void sigmask_wait(struct thread *t, uint64_t set);
 void sigmask_resume(struct thread *t);
@@ -36,11 +36,19 @@ void sigmask_set(struct thread *t, uint64_t set)
     sigmask_put(t, m);
 }
 
-void sigmask_block(struct thread *t, uint64_t add)
+void sigmask_block(struct thread *t, uint64_t amask, uint64_t flags, uint64_t sig)
 {
+    uint64_t nd;
+    uint64_t add;
     uint64_t old;
     uint64_t set;
     uint64_t m;
+    nd = (flags) % (2 * SA_NODEFER64) - (flags) % (SA_NODEFER64);
+    if (nd == 0) {
+        add = sigset_or(amask, SIGBIT(sig));
+    } else {
+        add = amask;
+    }
     old = sigmask_get(t);
     set = sigset_or(old, add);
     m = sigmask_clean(set);

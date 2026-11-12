@@ -16,7 +16,9 @@ Until this module each was a line of trusted C that had to remember
     sigmask_clean(set)        set without SIGKILL's bit and SIGSTOP's
     sigmask_set(t, set)       the mask becomes set: rt_sigreturn, with
                               the mask a frame the user wrote names
-    sigmask_block(t, add)     the mask gains add: a handler's entry
+    sigmask_block(t, amask, flags, sig)
+                              a handler's entry: the mask gains amask
+                              and, unless flags has SA_NODEFER, sig
     sigmask_how(t, how, set)  rt_sigprocmask: SIG_BLOCK, SIG_UNBLOCK,
                               SIG_SETMASK, else ERR(EINVAL)
     sigmask_wait(t, set)      a mask for the length of a wait, the
@@ -43,6 +45,8 @@ In every reachable state of any number of CPUs:
   frame handed to rt_sigreturn asks for.
 * `put_rest`: the value written is the set asked for less those two
   bits and nothing else (`m + 256 * bit 8 + 262144 * bit 18 = set`).
+* `block_defer`, `block_nodefer`: a handler's entry adds the
+  signal's own bit exactly when its flags lack SA_NODEFER.
 * `no_wrap`: no arithmetic wraps.
 
 The program has no shared memory, so it is store-free and the
@@ -52,14 +56,16 @@ theorems hold under x86-TSO as under SC (`mask_inv_tso`).
 
 * The primitives (proc/sigmask_prims.h): `sigmask_get` and
   `sigmask_put` read and write `t->sigmask`, `sigset_or` and
-  `sigset_minus` are `|` and `& ~`, `sigmask_save`, `sigmask_saved_p`,
+  `sigset_minus` are `|` and `& ~`, `SIGBIT(sig)` the signal's bit,
+  `sigmask_save`, `sigmask_saved_p`,
   `sigmask_saved` and `sigmask_unsave` are the kept mask and its
   flag. The proofs use none of this: only that `sigmask_put` writes
   the value it is given.
 * That nothing else writes `t->sigmask`, but for a new thread's copy
   of its creator's (scheduler/sched.c, from proc/proc.c's clone and
   fork), which is a value one of these wrote, or 0.
-* SIGKILL is 9 and SIGSTOP 19 (static asserts in the header).
+* SIGKILL is 9 and SIGSTOP 19, and SA_NODEFER64 is SA_NODEFER, bit
+  30 (static asserts in the header).
 -/
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
@@ -96,6 +102,9 @@ def savedPCall : String := "rs = sigmask_saved_p(t)"
 def savedCall : String := "set = sigmask_saved(t)"
 def unsaveCall : String := "sigmask_unsave(t)"
 def cleanCall : String := "m = sigmask_clean(set)"
+def bitCall : String := "add = sigset_or(amask, SIGBIT(sig))"
+def nodefer : Expr := .sym "SA_NODEFER64" 1073741824
+def nodefer2 : Expr := .sym "2 * SA_NODEFER64" 2147483648
 
 /-- `sigmask_clean(set)`: `set` without SIGKILL's bit and SIGSTOP's.
 `x % (2 * B) - x % B` is `x & B` for a power of two B. The result is
@@ -111,9 +120,14 @@ def clean : Stmt := .call cleanCall cleanS
 /-- `sigmask_set(t, set)`: the thread's mask becomes `set`, cut. -/
 def setS : Stmt := seqs [ clean, .prim putCall ]
 
-/-- `sigmask_block(t, add)`: the mask gains `add`, cut: a handler's
-entry. -/
+/-- `sigmask_block(t, amask, flags, sig)`: a handler's entry. The mask
+gains the handler's `amask` and, unless `flags` has SA_NODEFER, the
+signal's own bit; cut. -/
 def blockS : Stmt := seqs [
+  .assign "nd" (.sub (.mod (.var "flags") nodefer2) (.mod (.var "flags") nodefer)),
+  .ite (.eq (.var "nd") (.lit 0))
+    (.call bitCall (word "add"))
+    (.assign "add" (.var "amask")),
   .call getCall (word "old"),
   .call orAddCall (word "set"),
   clean,
@@ -153,7 +167,7 @@ arguments. -/
 def test : Stmt :=
   .«while» .tt (seqs [
     .choose "op" (.lit 5),
-    word "set", word "add", word "how",
+    word "set", word "add", word "how", word "amask", word "flags",
     .ite (.eq (.var "op") (.lit 0)) setS
       (.ite (.eq (.var "op") (.lit 1)) blockS
         (.ite (.eq (.var "op") (.lit 2)) howS
@@ -164,109 +178,113 @@ def prog : List Instr := compile test 0
 /-- The flat program, as a literal. -/
 def progL : List Instr :=
     [
-      .br .tt 69,   -- 0
+      .br .tt 76,   -- 0
       .choose "op" (.lit 5),   -- 1
       .choose "set" (.lit 18446744073709551616),   -- 2
       .choose "add" (.lit 18446744073709551616),   -- 3
       .choose "how" (.lit 18446744073709551616),   -- 4
-      .br (.eq (.var "op") (.lit 0)) 12,   -- 5
-      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 6
-      .assign "m" (.sub (.var "set") (.var "kb")),   -- 7
-      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 8
-      .assign "m" (.sub (.var "m") (.var "sb")),   -- 9
-      .prim "sigmask_put(t, m)",   -- 10
-      .jmp 68,   -- 11
-      .br (.eq (.var "op") (.lit 1)) 21,   -- 12
-      .choose "old" (.lit 18446744073709551616),   -- 13
-      .choose "set" (.lit 18446744073709551616),   -- 14
-      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 15
-      .assign "m" (.sub (.var "set") (.var "kb")),   -- 16
-      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 17
-      .assign "m" (.sub (.var "m") (.var "sb")),   -- 18
-      .prim "sigmask_put(t, m)",   -- 19
-      .jmp 68,   -- 20
-      .br (.eq (.var "op") (.lit 2)) 49,   -- 21
-      .assign "r" (.lit 0),   -- 22
-      .choose "old" (.lit 18446744073709551616),   -- 23
-      .br (.eq (.var "how") (.sym "SIG_BLOCK" 0)) 32,   -- 24
-      .choose "set" (.lit 18446744073709551616),   -- 25
-      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 26
-      .assign "m" (.sub (.var "set") (.var "kb")),   -- 27
-      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 28
-      .assign "m" (.sub (.var "m") (.var "sb")),   -- 29
-      .prim "sigmask_put(t, m)",   -- 30
-      .jmp 48,   -- 31
-      .br (.eq (.var "how") (.sym "SIG_UNBLOCK" 1)) 40,   -- 32
-      .choose "set" (.lit 18446744073709551616),   -- 33
-      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 34
-      .assign "m" (.sub (.var "set") (.var "kb")),   -- 35
-      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 36
-      .assign "m" (.sub (.var "m") (.var "sb")),   -- 37
-      .prim "sigmask_put(t, m)",   -- 38
-      .jmp 48,   -- 39
-      .br (.eq (.var "how") (.sym "SIG_SETMASK" 2)) 47,   -- 40
+      .choose "amask" (.lit 18446744073709551616),   -- 5
+      .choose "flags" (.lit 18446744073709551616),   -- 6
+      .br (.eq (.var "op") (.lit 0)) 14,   -- 7
+      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 8
+      .assign "m" (.sub (.var "set") (.var "kb")),   -- 9
+      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 10
+      .assign "m" (.sub (.var "m") (.var "sb")),   -- 11
+      .prim "sigmask_put(t, m)",   -- 12
+      .jmp 75,   -- 13
+      .br (.eq (.var "op") (.lit 1)) 28,   -- 14
+      .assign "nd" (.sub (.mod (.var "flags") (.sym "2 * SA_NODEFER64" 2147483648)) (.mod (.var "flags") (.sym "SA_NODEFER64" 1073741824))),   -- 15
+      .br (.eq (.var "nd") (.lit 0)) 19,   -- 16
+      .choose "add" (.lit 18446744073709551616),   -- 17
+      .jmp 20,   -- 18
+      .assign "add" (.var "amask"),   -- 19
+      .choose "old" (.lit 18446744073709551616),   -- 20
+      .choose "set" (.lit 18446744073709551616),   -- 21
+      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 22
+      .assign "m" (.sub (.var "set") (.var "kb")),   -- 23
+      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 24
+      .assign "m" (.sub (.var "m") (.var "sb")),   -- 25
+      .prim "sigmask_put(t, m)",   -- 26
+      .jmp 75,   -- 27
+      .br (.eq (.var "op") (.lit 2)) 56,   -- 28
+      .assign "r" (.lit 0),   -- 29
+      .choose "old" (.lit 18446744073709551616),   -- 30
+      .br (.eq (.var "how") (.sym "SIG_BLOCK" 0)) 39,   -- 31
+      .choose "set" (.lit 18446744073709551616),   -- 32
+      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 33
+      .assign "m" (.sub (.var "set") (.var "kb")),   -- 34
+      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 35
+      .assign "m" (.sub (.var "m") (.var "sb")),   -- 36
+      .prim "sigmask_put(t, m)",   -- 37
+      .jmp 55,   -- 38
+      .br (.eq (.var "how") (.sym "SIG_UNBLOCK" 1)) 47,   -- 39
+      .choose "set" (.lit 18446744073709551616),   -- 40
       .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 41
       .assign "m" (.sub (.var "set") (.var "kb")),   -- 42
       .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 43
       .assign "m" (.sub (.var "m") (.var "sb")),   -- 44
       .prim "sigmask_put(t, m)",   -- 45
-      .jmp 48,   -- 46
-      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 47
-      .jmp 68,   -- 48
-      .br (.eq (.var "op") (.lit 3)) 58,   -- 49
-      .choose "old" (.lit 18446744073709551616),   -- 50
-      .prim "sigmask_save(t, old)",   -- 51
-      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 52
-      .assign "m" (.sub (.var "set") (.var "kb")),   -- 53
-      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 54
-      .assign "m" (.sub (.var "m") (.var "sb")),   -- 55
-      .prim "sigmask_put(t, m)",   -- 56
-      .jmp 68,   -- 57
-      .choose "rs" (.lit 2),   -- 58
-      .br (.ne (.var "rs") (.lit 0)) 68,   -- 59
-      .choose "set" (.lit 18446744073709551616),   -- 60
-      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 61
-      .assign "m" (.sub (.var "set") (.var "kb")),   -- 62
-      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 63
-      .assign "m" (.sub (.var "m") (.var "sb")),   -- 64
-      .prim "sigmask_put(t, m)",   -- 65
-      .prim "sigmask_unsave(t)",   -- 66
-      .jmp 68,   -- 67
-      .jmp 0   -- 68
+      .jmp 55,   -- 46
+      .br (.eq (.var "how") (.sym "SIG_SETMASK" 2)) 54,   -- 47
+      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 48
+      .assign "m" (.sub (.var "set") (.var "kb")),   -- 49
+      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 50
+      .assign "m" (.sub (.var "m") (.var "sb")),   -- 51
+      .prim "sigmask_put(t, m)",   -- 52
+      .jmp 55,   -- 53
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 54
+      .jmp 75,   -- 55
+      .br (.eq (.var "op") (.lit 3)) 65,   -- 56
+      .choose "old" (.lit 18446744073709551616),   -- 57
+      .prim "sigmask_save(t, old)",   -- 58
+      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 59
+      .assign "m" (.sub (.var "set") (.var "kb")),   -- 60
+      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 61
+      .assign "m" (.sub (.var "m") (.var "sb")),   -- 62
+      .prim "sigmask_put(t, m)",   -- 63
+      .jmp 75,   -- 64
+      .choose "rs" (.lit 2),   -- 65
+      .br (.ne (.var "rs") (.lit 0)) 75,   -- 66
+      .choose "set" (.lit 18446744073709551616),   -- 67
+      .assign "kb" (.sub (.mod (.var "set") (.sym "2 * SIGBIT(SIGKILL)" 512)) (.mod (.var "set") (.sym "SIGBIT(SIGKILL)" 256))),   -- 68
+      .assign "m" (.sub (.var "set") (.var "kb")),   -- 69
+      .assign "sb" (.sub (.mod (.var "m") (.sym "2 * SIGBIT(SIGSTOP)" 524288)) (.mod (.var "m") (.sym "SIGBIT(SIGSTOP)" 262144))),   -- 70
+      .assign "m" (.sub (.var "m") (.var "sb")),   -- 71
+      .prim "sigmask_put(t, m)",   -- 72
+      .prim "sigmask_unsave(t)",   -- 73
+      .jmp 75,   -- 74
+      .jmp 0   -- 75
     ]
 
 set_option maxRecDepth 16000 in
 theorem prog_eq : prog = progL := by decide
 
 set_option maxRecDepth 16000 in
-theorem prog_length : progL.length = 69 := by decide
+theorem prog_length : progL.length = 76 := by decide
 
 /-! ## The invariant -/
 
 def InvCpu (c : Cpu) : Prop :=
-  (c.pc = 7 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
-  (c.pc = 8 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
-  (c.pc = 9 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
+  (16 ≤ c.pc ∧ c.pc ≤ 19 → c.l "nd" = 1073741824 * (c.l "flags" / 1073741824 % 2)) ∧
+  (c.pc = 17 → c.l "nd" = 0) ∧
+  (c.pc = 19 → c.l "nd" ≠ 0) ∧
+  (c.pc = 9 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
+  (c.pc = 10 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
+  (c.pc = 11 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
     c.l "sb" = 262144 * (c.l "m" / 262144 % 2)) ∧
-  (c.pc = 10 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
+  (c.pc = 12 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
     c.l "m" + 256 * (c.l "set" / 256 % 2) + 262144 * (c.l "set" / 262144 % 2) = c.l "set") ∧
-  (c.pc = 16 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
-  (c.pc = 17 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
-  (c.pc = 18 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
+  (c.pc = 23 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
+  (c.pc = 24 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
+  (c.pc = 25 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
     c.l "sb" = 262144 * (c.l "m" / 262144 % 2)) ∧
-  (c.pc = 19 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
+  (c.pc = 26 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
     c.l "m" + 256 * (c.l "set" / 256 % 2) + 262144 * (c.l "set" / 262144 % 2) = c.l "set") ∧
-  (c.pc = 27 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
-  (c.pc = 28 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
-  (c.pc = 29 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
+  (c.pc = 34 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
+  (c.pc = 35 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
+  (c.pc = 36 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
     c.l "sb" = 262144 * (c.l "m" / 262144 % 2)) ∧
-  (c.pc = 30 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
-    c.l "m" + 256 * (c.l "set" / 256 % 2) + 262144 * (c.l "set" / 262144 % 2) = c.l "set") ∧
-  (c.pc = 35 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
-  (c.pc = 36 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
-  (c.pc = 37 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
-    c.l "sb" = 262144 * (c.l "m" / 262144 % 2)) ∧
-  (c.pc = 38 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
+  (c.pc = 37 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
     c.l "m" + 256 * (c.l "set" / 256 % 2) + 262144 * (c.l "set" / 262144 % 2) = c.l "set") ∧
   (c.pc = 42 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
   (c.pc = 43 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
@@ -274,17 +292,23 @@ def InvCpu (c : Cpu) : Prop :=
     c.l "sb" = 262144 * (c.l "m" / 262144 % 2)) ∧
   (c.pc = 45 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
     c.l "m" + 256 * (c.l "set" / 256 % 2) + 262144 * (c.l "set" / 262144 % 2) = c.l "set") ∧
-  (c.pc = 53 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
-  (c.pc = 54 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
-  (c.pc = 55 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
+  (c.pc = 49 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
+  (c.pc = 50 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
+  (c.pc = 51 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
     c.l "sb" = 262144 * (c.l "m" / 262144 % 2)) ∧
-  (c.pc = 56 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
+  (c.pc = 52 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
     c.l "m" + 256 * (c.l "set" / 256 % 2) + 262144 * (c.l "set" / 262144 % 2) = c.l "set") ∧
-  (c.pc = 62 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
-  (c.pc = 63 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
-  (c.pc = 64 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
+  (c.pc = 60 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
+  (c.pc = 61 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
+  (c.pc = 62 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
     c.l "sb" = 262144 * (c.l "m" / 262144 % 2)) ∧
-  (c.pc = 65 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
+  (c.pc = 63 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
+    c.l "m" + 256 * (c.l "set" / 256 % 2) + 262144 * (c.l "set" / 262144 % 2) = c.l "set") ∧
+  (c.pc = 69 → c.l "kb" = 256 * (c.l "set" / 256 % 2)) ∧
+  (c.pc = 70 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0) ∧
+  (c.pc = 71 → c.l "m" + 256 * (c.l "set" / 256 % 2) = c.l "set" ∧ c.l "m" / 256 % 2 = 0 ∧
+    c.l "sb" = 262144 * (c.l "m" / 262144 % 2)) ∧
+  (c.pc = 72 → c.l "m" / 256 % 2 = 0 ∧ c.l "m" / 262144 % 2 = 0 ∧
     c.l "m" + 256 * (c.l "set" / 256 % 2) + 262144 * (c.l "set" / 262144 % 2) = c.l "set")
 
 def Inv (s : Sys n) : Prop := ∀ c, InvCpu (s.cpu c)
@@ -325,9 +349,9 @@ macro "sm_closer " hp:ident hi:ident : tactic =>
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 0 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 12) :
+    (hlo : 0 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 14) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 0 .. 12 with hp
+  pc_cases (s.cpu c).pc : 0 .. 14 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -337,9 +361,9 @@ theorem inv_step_w0 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 12 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 21) :
+    (hlo : 14 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 28) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 12 .. 21 with hp
+  pc_cases (s.cpu c).pc : 14 .. 28 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -349,9 +373,9 @@ theorem inv_step_w1 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w2 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 21 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 32) :
+    (hlo : 28 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 39) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 21 .. 32 with hp
+  pc_cases (s.cpu c).pc : 28 .. 39 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -361,9 +385,9 @@ theorem inv_step_w2 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w3 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 32 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 40) :
+    (hlo : 39 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 47) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 32 .. 40 with hp
+  pc_cases (s.cpu c).pc : 39 .. 47 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -373,9 +397,9 @@ theorem inv_step_w3 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w4 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 40 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 49) :
+    (hlo : 47 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 56) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 40 .. 49 with hp
+  pc_cases (s.cpu c).pc : 47 .. 56 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -385,9 +409,9 @@ theorem inv_step_w4 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w5 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 49 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 58) :
+    (hlo : 56 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 65) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 49 .. 58 with hp
+  pc_cases (s.cpu c).pc : 56 .. 65 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -397,9 +421,9 @@ theorem inv_step_w5 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
 set_option maxHeartbeats 8000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w6 (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
-    (hlo : 58 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 100000) :
+    (hlo : 65 ≤ (s.cpu c).pc) (hhi : (s.cpu c).pc < 100000) :
     InvCpu ((step prog s c v).cpu c) := by
-  pc_cases (s.cpu c).pc : 58 .. 69 with hp
+  pc_cases (s.cpu c).pc : 65 .. 76 with hp
   all_goals first
     | (exfalso; omega)
     | (have hi := h c
@@ -414,17 +438,17 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   intro c
   by_cases hck : c = k
   · subst hck
-    by_cases h0 : (s.cpu c).pc < 12
+    by_cases h0 : (s.cpu c).pc < 14
     · exact inv_step_w0 s c v h (by omega) h0
-    by_cases h1 : (s.cpu c).pc < 21
+    by_cases h1 : (s.cpu c).pc < 28
     · exact inv_step_w1 s c v h (by omega) h1
-    by_cases h2 : (s.cpu c).pc < 32
+    by_cases h2 : (s.cpu c).pc < 39
     · exact inv_step_w2 s c v h (by omega) h2
-    by_cases h3 : (s.cpu c).pc < 40
+    by_cases h3 : (s.cpu c).pc < 47
     · exact inv_step_w3 s c v h (by omega) h3
-    by_cases h4 : (s.cpu c).pc < 49
+    by_cases h4 : (s.cpu c).pc < 56
     · exact inv_step_w4 s c v h (by omega) h4
-    by_cases h5 : (s.cpu c).pc < 58
+    by_cases h5 : (s.cpu c).pc < 65
     · exact inv_step_w5 s c v h (by omega) h5
     by_cases h9 : (s.cpu c).pc < 100000
     · exact inv_step_w6 s c v h (by omega) h9
@@ -457,7 +481,7 @@ macro "at_site " hc:ident hs:ident : tactic =>
 
 /-- The pcs of `sigmask_put`. -/
 def PutSite (pc : Nat) : Prop :=
-  pc = 10 ∨ pc = 19 ∨ pc = 30 ∨ pc = 38 ∨ pc = 45 ∨ pc = 56 ∨ pc = 65
+  pc = 12 ∨ pc = 26 ∨ pc = 37 ∨ pc = 45 ∨ pc = 52 ∨ pc = 63 ∨ pc = 72
 
 /-- Every mask written has SIGKILL's bit and SIGSTOP's clear. -/
 theorem put_clean (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
@@ -475,6 +499,19 @@ theorem put_rest (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
   have hc := mask_inv n h c
   unfold PutSite at hs
   rcases hs with hs | hs | hs | hs | hs | hs | hs <;> at_site hc hs
+
+/-- A handler's entry adds the signal's own bit (the union drawn at
+pc 17, `sigset_or(amask, SIGBIT(sig))`) exactly when its flags lack
+SA_NODEFER (bit 30), and otherwise adds the handler's mask alone. -/
+theorem block_defer (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 17) : bit ((s.cpu c).l "flags") 30 = 0 := by
+  have hc := mask_inv n h c
+  at_site hc hs
+
+theorem block_nodefer (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 19) : bit ((s.cpu c).l "flags") 30 = 1 := by
+  have hc := mask_inv n h c
+  at_site hc hs
 
 /-! ## No arithmetic wraps -/
 
@@ -506,7 +543,7 @@ theorem no_wrap (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) {i
   have hi := mask_inv n h c
   simp only [InvCpu] at hi
   rw [prog_eq] at hins
-  pc_cases (s.cpu c).pc : 69 with hp
+  pc_cases (s.cpu c).pc : 76 with hp
   all_goals first
     | (simp only [progL, hp, List.getElem?_cons_succ, List.getElem?_cons_zero,
         Option.some.injEq] at hins

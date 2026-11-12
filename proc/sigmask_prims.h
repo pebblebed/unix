@@ -13,6 +13,9 @@
 
 #define SIGBIT(sig) (UINT64_C(1) << ((sig) - 1))
 _Static_assert(SIGBIT(SIGKILL) == 256 && SIGBIT(SIGSTOP) == 262144, "sigmask.lean's two bits");
+/* SA_NODEFER as a 64-bit word, so that its double is no int's overflow. */
+#define SA_NODEFER64 UINT64_C(0x40000000)
+_Static_assert(SA_NODEFER64 == SA_NODEFER, "sigmask.lean's SA_NODEFER");
 _Static_assert(SIG_BLOCK == 0 && SIG_UNBLOCK == 1 && SIG_SETMASK == 2, "sigmask.lean's how");
 
 static inline uint64_t sigmask_get(struct thread *t) { return t->sigmask; }
@@ -34,7 +37,7 @@ static inline void sigmask_unsave(struct thread *t) { t->restore_sigmask = 0; }
 /* Emitted (sigmask.c). */
 uint64_t sigmask_clean(uint64_t set);
 void sigmask_set(struct thread *t, uint64_t set);
-void sigmask_block(struct thread *t, uint64_t add);
+void sigmask_block(struct thread *t, uint64_t amask, uint64_t flags, uint64_t sig);
 uint64_t sigmask_how(struct thread *t, uint64_t how, uint64_t set);
 void sigmask_wait(struct thread *t, uint64_t set);
 void sigmask_resume(struct thread *t);
