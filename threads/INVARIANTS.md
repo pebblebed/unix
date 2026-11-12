@@ -248,3 +248,95 @@ once its state reads BLOCKED (`recycle_published`). That
 schedule(SCHED_BLOCK) does not return to thread_exit is not among the
 theorems: the model puts a thread_exit that returned in a loop,
 exited and never recycled, and the C panics there.
+
+Reading the CPU's block. A word of the CPU control block reached
+through this_ccb() or cpu_id() is two loads, the CPU's index and then
+the word. A thread running with interrupts on and preemption on can be
+preempted between them (an interrupt's exit schedules when
+preempt_count is 0, scheduler/sched.c, sched_irq_exit) and resumed on
+another CPU (its home queue is stealable), and the second load is then
+of the block of the CPU it left: `current` names whoever runs there.
+So such a read is made only by code that cannot move between the
+loads: masked; or with preemption off (a core lock held, or between
+preempt_disable and preempt_enable); or a pinned thread or a CPU's
+idle; or at boot before the CPU's first switch. A thread context that
+is none of these asks thread_self() for itself (threads/thread_prims.h:
+the two loads under one mask), and preempt_disable and preempt_enable
+find the count they change under a mask of their own. Every use in
+the tree, 2026-11-12 (by reading; nothing checks the table against
+the code):
+
+  where                                 context                  verdict
+  ------------------------------------- ------------------------ -------
+  scheduler/loop.c, wakelist.c (drain)  schedule: masked         safe
+  threads/thread.c (current's stores)   in schedule: masked      safe
+  threads/thread_life.c, _prims.h       after intr_disable       safe
+  threads/thread_alloc.c may_block      under intr_disable       safe
+  time/handoff.c, callout.c             stub (masked), the       safe
+    (me()->ticks, timer_pending,          pinned timer thread,
+    callouts, current at sleep_ticks)     or under intr_disable
+  scheduler/sched.c me(): tick, the     stubs: masked;           safe
+    resched stub, sched_stub_wake,        sched_wake and
+    sched_wake, thread_create_on,         thread_create_on:
+    home_queue, sched_init                preemption off; boot
+  concurrency/xcall.c, xcall_prims.h,   preemption off (the      safe
+    xcall_handlers.c                      call), masked (stubs)
+  concurrency/turnstile.c (current,     the chain's core lock    safe
+    block_lock)                           held: preemption off
+  scheduler/sleepq.c block_lock store   the queue's core lock    safe
+                                          held
+  hal/user.c user_return_prepare,       masked                   safe
+    hal/gdt.c tss_set_rsp0
+  hal/user.c uaccess_enter (current,    after preempt_disable    safe
+    space), hal/mmu.c space_switch,
+    tlb_flush_local_nonglobal
+  hal/fpu.c fpu_user_entered,           masked (the entry and    safe
+    fpu_user_return                       return paths)
+  hal/serial.c, keyboard.c (apic_id),   boot, on the boot CPU's  safe
+    boot/start.c's selftests              idle; or preemption
+                                          off; or a printed
+                                          number only
+  concurrency/corelock_prims.h          any, thread contexts     RACY,
+    preempt_disable, preempt_enable       unmasked among them      mended
+  syscall/ucopy_prims.h, proc/exec.c    system calls: thread     RACY,
+    (the exec buffer, user_frame)         context                  mended
+  proc/sys.c, proc.c, signal.c,         system calls and the     RACY,
+    files/vfs.c, calls.c: me()            return path: thread      mended
+                                          context
+  hal/user.c syscall_glue (sys_nr),     interrupts on            RACY,
+    the bad-rip exit                                               mended
+  scheduler/sched.c user_thread_start   a new thread's first     RACY,
+                                          act: thread context      mended
+  scheduler/sleepq.c sleepq_wait_any    before the queue's lock  RACY,
+    (t = current)                         is taken                 mended
+  hal/fpu_image.c copy_in_fpu, hal/     system calls             RACY,
+    fpu.c fpu_area_init, fpu_area_copy                             mended
+  concurrency/adaptive.c                thread context, nothing  RACY,
+    adaptive_acquire (me, self)           held                     owed
+
+What each racy read could do, the reader having moved between the
+loads. preempt_disable: the count of the CPU left is raised and never
+lowered there, so that CPU stops preempting and the next return to
+ring 3 on it panics (user_return_prepare's check), while the thread
+runs its section with preemption on and its preempt_enable takes the
+new CPU's count below zero. me() and the exec buffer: the call acts as
+the thread now running on the CPU left, another process's as likely as
+not: its descriptors, its credentials and signal state, its exec
+buffer for the bytes copied in and out. syscall_glue: another
+thread's sys_nr, so a restart of the wrong call. user_thread_start:
+the new thread's registers, TLS base and signal mask go into another
+thread's record. sleepq_wait_any: another thread is put on the sleep
+queue and its timer armed, and the caller blocks on no queue: a
+sleep with no wake. copy_in_fpu: rt_sigreturn's image written into
+another thread's save area. adaptive_acquire: the lock's owner word
+names a thread that does not hold it, which is the thread a spinner
+watches and a lender lends to. None can be aimed: each needs an
+interrupt in a window of two or three instructions, a need-resched
+set, and another CPU stealing the thread before it runs again; a user
+program can only make the calls often. No boot or differential run
+has shown one. Mended means the read is thread_self() (or, for the
+count, masked) as of 2026-11-12; scheduler/sleepq.c's is the
+generator's spelling of `current[cpu]` (sleepq_gen.lean), the model
+unchanged. adaptive.c is emitted from concurrency/adaptive.lean,
+which is being re-proved by another row; its generator's spelling is
+that row's to change.

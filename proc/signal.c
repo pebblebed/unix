@@ -66,7 +66,7 @@
 #define SIGBIT(sig) (UINT64_C(1) << ((sig) - 1))
 #define UNBLOCKABLE (SIGBIT(SIGKILL) | SIGBIT(SIGSTOP))
 
-static struct thread *me(void) { return this_ccb()->current; }
+static struct thread *me(void) { return thread_self(); }
 
 static bool default_ignored(uint64_t sig)
 {

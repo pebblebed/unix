@@ -135,7 +135,7 @@ struct user_start {
 static void user_thread_start(void *p)
 {
     struct user_start *s = p;
-    struct thread *t = this_ccb()->current;
+    struct thread *t = thread_self();
     _Alignas(16) struct trap_frame f = s->f;
     fpu_area_copy(t->fpu, s->fpu);
     t->utid = s->u.utid;

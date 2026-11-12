@@ -73,7 +73,7 @@ struct proc *all_procs;
 uint64_t next_pid;
 static struct proc *init_proc;                       /* pid 1 while it lives, under proc_lock */
 
-static struct thread *me(void) { return this_ccb()->current; }
+static struct thread *me(void) { return thread_self(); }
 
 struct proc *proc_current(void)
 {

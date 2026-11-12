@@ -86,8 +86,8 @@ scheduler/sched.c's user_thread_start; the other callers write a
 start block or a signal frame, and clearing the caller's mark there
 costs one load and breaks nothing), which is how "the calling
 thread's mark" is the mark of the area written; that the C's `self`
-in those two is the calling thread (hal/fpu_prims.h, fpu_self:
-ccb.current read masked); and the primitives' storage (the owner
+in those two is the calling thread (threads/thread_prims.h,
+thread_self: ccb.current read masked); and the primitives' storage (the owner
 word per CPU, the mark in the thread's area frame past the image).
 -/
 
@@ -124,7 +124,7 @@ def restore : Stmt :=
 /-- fpu_area_init's body: the calling thread's mark is cleared, then
 the reset image written. -/
 def areaInit : Stmt :=
-  .seq (.call "self = fpu_self()" .skip)
+  .seq (.call "self = thread_self()" .skip)
   (.seq (.call "fpu_mark_clear(self)" (.store (fcpuOf (.var "self")) (.lit 0)))
         (.call "fpu_image_reset(area)"
           (.seq (.store (areaOf (.var "self")) (.var "v"))
@@ -133,7 +133,7 @@ def areaInit : Stmt :=
 /-- fpu_area_copy's body: the calling thread's mark is cleared, then
 the image copied. -/
 def areaCopy : Stmt :=
-  .seq (.call "self = fpu_self()" .skip)
+  .seq (.call "self = thread_self()" .skip)
   (.seq (.call "fpu_mark_clear(self)" (.store (fcpuOf (.var "self")) (.lit 0)))
         (.call "fpu_image_copy(dst, src)"
           (.seq (.load "a" (areaOf (.var "self")))

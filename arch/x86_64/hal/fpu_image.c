@@ -76,6 +76,6 @@ uint64_t copy_in_fpu(uint64_t w)
         mask = 0xffbf;
     mxcsr &= mask;
     memcpy(img + 24, &mxcsr, sizeof mxcsr);
-    fpu_area_copy(fpu_area_of(fpu_self()), img);     /* clears the mark first */
+    fpu_area_copy(fpu_area_of(thread_self()), img);  /* clears the mark first */
     return 0;
 }

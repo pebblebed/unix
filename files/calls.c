@@ -26,7 +26,7 @@
 #include "lib/string.h"
 #include "lib/panic.h"
 
-static struct thread *me(void) { return this_ccb()->current; }
+static struct thread *me(void) { return thread_self(); }
 static uint8_t *scratch(void) { return me()->exec->scratch; }
 static char *path(void) { return me()->exec->path; }
 

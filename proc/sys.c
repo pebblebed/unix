@@ -57,7 +57,7 @@
 
 #define TICK_NS ((uint64_t)TICK_MS * 1000000ull)
 
-static struct thread *me(void) { return this_ccb()->current; }
+static struct thread *me(void) { return thread_self(); }
 static uint8_t *scratch(void) { return me()->exec->scratch; }
 
 /* The structure copies, copy_in_scratch and copy_out_scratch, are

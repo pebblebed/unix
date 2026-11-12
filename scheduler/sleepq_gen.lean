@@ -28,7 +28,7 @@ def ctx : Ctx where
     | none => if g = "head" then s!"sq_head[{i}]" else if g = "tail" then s!"sq_tail[{i}]"
               else if g = "kw" then s!"{i}[0]" else s!"{g}[{i}]"
   indexedE := fun g e =>
-    if g = "current" ∧ e = .cpu then some "this_ccb()->current"
+    if g = "current" ∧ e = .cpu then some "thread_self()"
     else if g = "blk" ∧ e = .cpu then some "this_ccb()->block_lock" else none
   prim    := fun p =>
     if p = "sleepq_arm" then "callout_set(&t->sq_timer, ticks, sleepq_timer_fn, t)"

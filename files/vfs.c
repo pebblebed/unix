@@ -54,7 +54,7 @@ static struct mount *root_mount;
 static uint64_t next_dev = 1;
 static const struct file_ops *cdevs[CDEV_MAJOR_MAX];
 
-static struct thread *me(void) { return this_ccb()->current; }
+static struct thread *me(void) { return thread_self(); }
 
 /* --- The storage of files (files/vnode_prims.h) ---------------------- */
 

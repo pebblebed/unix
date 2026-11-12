@@ -77,7 +77,7 @@ void syscall_init_cpu(void)
 
 void syscall_glue(struct trap_frame *f)
 {
-    this_ccb()->current->sys_nr = f->rax + 1;  /* the number, for a restart (proc/signal.c) */
+    thread_self()->sys_nr = f->rax + 1;        /* the number, for a restart (proc/signal.c) */
     f->rax = syscall_dispatch(f->rax, f->rdi, f->rsi, f->rdx, f->r10, f->r8, f->r9);
 }
 
@@ -95,8 +95,8 @@ void user_return_prepare(struct trap_frame *f)
                                                   move, so the CPU is read after it */
     if (f->rip >= USER_TOP) {                  /* iretq or sysretq there would fault in ring 0 */
         intr_set(true);
-        printk("user: thread %lu would return to %lx\n", thread_tid(this_ccb()->current), f->rip);
-        if (this_ccb()->current->proc != NULL)
+        printk("user: thread %lu would return to %lx\n", thread_tid(thread_self()), f->rip);
+        if (thread_self()->proc != NULL)
             proc_fault_exit(SIGSEGV);
         thread_exit();
     }

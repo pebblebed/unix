@@ -27,9 +27,9 @@ _Static_assert(EXEC_BUF_STR_MAX >= EXEC_STR_MAX, "the path buffer holds EXEC_STR
 
 static inline struct exec_buf *ucopy_buf(void)
 {
-    struct exec_buf *b = this_ccb()->current->exec;
+    struct exec_buf *b = thread_self()->exec;
     if (b == NULL)
-        panic("ucopy: thread %lu has no exec buffer", thread_tid(this_ccb()->current));
+        panic("ucopy: thread %lu has no exec buffer", thread_tid(thread_self()));
     return b;
 }
 

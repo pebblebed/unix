@@ -2797,14 +2797,16 @@ needs them.
       read from a thread context is two loads that a preemption and
       a resumption on another CPU can part, after which it names the
       thread running where the reader was; hal/fpu.c's two readers
-      in thread context read it masked (fpu_self), and the old
+      in thread context read it masked (thread_self), and the old
       copy_in_fpu, which wrote the area it named, did not; the
       idiom's other uses in thread context (proc/, files/, syscall/
       and hal/) are not looked at here. And: a signal handler
       starts with the interrupted registers, where Linux 6.12 gives
       it the initial state (MXCSR 0x1f80, FCW 0x37f, the registers
       zero; run on the reference kernel), a divergence of
-      hal/signal.c's. Owed on it: its composition with
+      hal/signal.c's, mended the same day: the push resets the area
+      after the frame is written, and user/t_musl.c compares. Owed
+      on it: its composition with
       scheduler/loop.lean's switch (the stand-in's exchanges are
       where the loop's stores before a switch would be; row M1);
       the save deferred to the switch, OPEN for the owner (it saves

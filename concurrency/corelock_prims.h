@@ -16,19 +16,26 @@
 #include "scheduler/sched.h"
 #include "threads/thread_prims.h"
 
+/* The count is this CPU's, so the CPU is found and the count changed
+ * under one mask: unmasked, a thread preempted between reading the
+ * CPU's index and the increment, and resumed elsewhere, would raise
+ * the count of the CPU it left (which then never preempts again) and
+ * run on with preemption on (threads/INVARIANTS.md, "Reading the
+ * CPU's block"). */
 static inline void preempt_disable(void)
 {
+    bool was = intr_disable();
     ccb[cpu_id()].preempt_count++;
+    intr_set(was);
     __atomic_signal_fence(__ATOMIC_SEQ_CST);
 }
 
 static inline void preempt_enable(void)
 {
     __atomic_signal_fence(__ATOMIC_SEQ_CST);
+    bool was = intr_disable();
     struct ccb *c = &ccb[cpu_id()];
-    if (--c->preempt_count == 0 && c->need_resched) {
-        bool was = intr_disable();
+    if (--c->preempt_count == 0 && c->need_resched)
         schedule(SCHED_YIELD);
-        intr_set(was);
-    }
+    intr_set(was);
 }

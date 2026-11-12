@@ -39,7 +39,7 @@ void fpu_user_return(struct thread *self)
 void fpu_area_init(void *area)
 {
     struct thread *self;
-    self = fpu_self();
+    self = thread_self();
     fpu_mark_clear(self);
     fpu_image_reset(area);
 }
@@ -47,7 +47,7 @@ void fpu_area_init(void *area)
 void fpu_area_copy(void *dst, const void *src)
 {
     struct thread *self;
-    self = fpu_self();
+    self = thread_self();
     fpu_mark_clear(self);
     fpu_image_copy(dst, src);
 }

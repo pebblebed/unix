@@ -101,7 +101,7 @@ uint64_t sleepq_wait_any(struct wchan c, const uint64_t *word, uint64_t uaddr, u
     uint64_t kv;
     uint64_t mark;
     uint64_t sig;
-    t = this_ccb()->current;
+    t = thread_self();
     i = sleepq_index(c);
     __atomic_store_n(&t->sq_mark, 0, __ATOMIC_RELEASE);
     if (0 < ticks) {

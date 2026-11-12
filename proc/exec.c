@@ -55,9 +55,9 @@
 
 static struct exec_buf *buf(void)
 {
-    struct exec_buf *b = this_ccb()->current->exec;
+    struct exec_buf *b = thread_self()->exec;
     if (b == NULL)
-        panic("exec: thread %lu has no exec buffer", thread_tid(this_ccb()->current));
+        panic("exec: thread %lu has no exec buffer", thread_tid(thread_self()));
     return b;
 }
 
@@ -290,7 +290,7 @@ static uint64_t build_stack(struct load *L, struct exec_buf *b, uint64_t argc, u
  * stack top for an execve, a local of init's first thread. */
 static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
 {
-    struct thread *t = this_ccb()->current;
+    struct thread *t = thread_self();
     struct proc *p = t->proc;
     struct exec_buf *b = buf();
     if (p == NULL)
@@ -350,7 +350,7 @@ static uint64_t exec_into(uint64_t argc, uint64_t envc, struct trap_frame *f)
 
 uint64_t sys_exec_image(uint64_t argc, uint64_t envc)
 {
-    return exec_into(argc, envc, user_frame(this_ccb()->current));
+    return exec_into(argc, envc, user_frame(thread_self()));
 }
 
 /* The kernel's exec for init: the buffer filled by the kernel with

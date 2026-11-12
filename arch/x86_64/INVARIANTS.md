@@ -998,7 +998,9 @@ establishes is taken as an axiom by everything that runs after it.
     entry's save filled, into the start block the child's first act
     copies into its own area (scheduler/sched.c, the program's one
     copy by the maker); signal_frame_push copies the thread's area
-    into the frame (hal/signal.c). No other code writes an area,
+    into the frame and then resets it, so the handler starts with
+    the reset state as Linux's does (hal/signal.c; user/t_musl.c has
+    the lines that compare). No other code writes an area,
     and every write of a thread's own area is by that thread
     (exec's, rt_sigreturn's through copy_in_fpu, the child's first
     act), which is why clearing the caller's mark is clearing the
@@ -1027,11 +1029,10 @@ establishes is taken as an axiom by everything that runs after it.
     FXSAVE and FXRSTOR; vol. 1, 10.5.) Both run masked, so the CPU
     whose registers they move is the one the thread crossed on.
     fpu_area_of(t) is t->fpu, a frame of the thread's unit
-    (threads/thread_alloc.c), checked not NULL. fpu_self() is
-    ccb.current read with interrupts masked: the thread running the
-    code (read unmasked from a thread context, the two loads of
-    this_ccb()->current can straddle a preemption and a resumption
-    on another CPU). fpu_owner[c].t is the program's owner[c], a
+    (threads/thread_alloc.c), checked not NULL. The calling thread,
+    where a function wants it from a thread context, is
+    thread_self() (threads/thread_prims.h; threads/INVARIANTS.md,
+    "Reading the CPU's block"). fpu_owner[c].t is the program's owner[c], a
     word per CPU on its own cache line, zero at boot, read and
     written by CPU c alone and masked, compared and never followed.
     fpu_mark(t) is the program's fcpu[t], a word at offset 512 of

@@ -21,13 +21,9 @@
  *   fpu_image_reset(a), fpu_image_copy(d, s)
  *                     the bytes of an area: the reset image, or
  *                     another area's, by memcpy (hal/fpu_image.c).
- *   fpu_self()        the thread running this code, the model's
- *                     `self`: ccb.current read with interrupts
- *                     masked. A thread context that reads
- *                     this_ccb()->current unmasked may be preempted
- *                     and resumed on another CPU between the two
- *                     loads, and then reads the thread running where
- *                     it was.
+ *   thread_self()     (threads/thread_prims.h) the thread running
+ *                     this code, the model's `self`: ccb.current
+ *                     read with interrupts masked.
  *   fpu_owner[c].t    the model's owner[c]: the thread CPU c's
  *                     registers were last loaded from; a word per
  *                     CPU on a line of its own, zero at boot. Only
@@ -69,14 +65,6 @@ static inline void *fpu_area_of(struct thread *t)
     if (t->fpu == NULL)
         panic("thread %lu crosses to or from ring 3 with no fpu area", thread_tid(t));
     return t->fpu;
-}
-
-static inline struct thread *fpu_self(void)
-{
-    bool was = intr_disable();
-    struct thread *t = this_ccb()->current;
-    intr_set(was);
-    return t;
 }
 
 void fpu_image_reset(void *area);
