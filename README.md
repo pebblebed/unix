@@ -447,6 +447,12 @@ Map of the source tree:
                          whole_j reads (the new instructions leave
                          them alone); what qprev, qof and qlv say
                          is runqueue2's, not stated of this program
+      whole2_r.lean      whole_r.lean over it: the simulation with
+                         loop.lean's program, the same relation and
+                         linearization points (rel_reach)
+      whole2_thm.lean    whole_thm.lean over it: loop.lean's five
+                         theorems and the seven of the queues and
+                         lists, of this program
       sched.c            the trusted glue around the loop: the idle
                          thread (in its CCB), thread creation, the
                          stub wake, the entry points, the tick; sched.h

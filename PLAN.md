@@ -613,10 +613,24 @@ proved of runqueue2's test, which runs the same bodies; and, proved
 by no module, that the loop's theorems stand with a requeue beside
 the loop (no program has both: argued from the queue's lock and
 runqueue2's test; an owner's or coordinator's call whether a module
-is wanted). Owed here:
-whole2_r, _thm, _live, written against runqueue2's invariant when B1b has
-pushed its statement; then the port of loop_irq, loop_ipi, root_live
-and root_fair.
+is wanted: "The requeue beside the loop", in the proof backlog).
+scheduler/whole2_r.lean and scheduler/whole2_thm.lean are in
+(2026-11-12): the simulation with scheduler/loop.lean's program
+(rel_reach; loop.lean and the abstract queue's contract untouched) and
+whole_thm's twelve theorems, of this program, under whole_thm's names
+in Scheduler.Whole2 (context_running, owner_unique, current_running,
+preempt_one_at_switch, idle_honest, runnable_queued, queued_runnable,
+waking_held, listed_waking, queues_separate, lists_separate,
+lock_exclusive). phi is whole_r's of the pc a pc came from; the names
+other rows read (rel_reach, E's accessors, rm, phi, phi_roles,
+phi_big, inScan, JQ.cr_ne, QC.cr_ei, QC.fnd, found.cr, crIdx,
+state_of_abs, run_eq) are unchanged. What differs in a statement:
+ranges where whole.lean's family had lists of pcs (popped is 140 to
+146; linked and linkedB take in the stores of qlv and qof; phi_eq_31
+and phi_eq_106 give a range), and whole_r's answers named by pc carry
+the old pc in their names (ans_170 is the switch, at 182). Owed here:
+whole2_live (the ranking with the constants whole2_sim.py checks);
+then the port of loop_irq, loop_ipi, root_live and root_fair.
 Update this line and the milestone table as work lands. Decisions
 below are marked decided or open; an open decision is made in a
 commit that changes its mark.
@@ -3915,6 +3929,30 @@ theorems unchanged. With 7e's `drain_takes`, `drain_bounded` and
 guarantee in three stretches; owed there: the three as one statement,
 which wants the two disciplines as one (a product of monitors in
 model/Pace.lean).
+
+The requeue beside the loop (a row of its own, recorded 2026-11-12 by
+row B2 at the coordinating session's word; not started). No program
+has the scheduler loop and sched_requeue together: the whole2 family
+proves the loop with no requeue beside it, and runqueue2's test proves
+the requeue beside the queue's bodies with no loop around them. The
+lending guarantee needs both at once, as a theorem and not by the
+argument from the queue's lock: with a requeue running beside the
+loop, the loop's theorems (whole2_thm's twelve, the bounds, the root
+guarantee) stand, and the new words say what runqueue2_inv.lean says
+they do. What it takes: (1) whole2_d, the new words' clauses (mirror,
+memOf, ofMem, with their excuses) over whole2's pcs, using runqueue2's
+store lemmas, which B1b is asked to state over a store and a witness
+with the excuses as predicates, as scheduler/fifo.lean's are; (2) one
+program with the loop and the requeue, the requeue an event of the
+test as an arrival is, and the family's invariants and simulation over
+it: a requeue moves a RUNNABLE thread between two FIFOs of one queue,
+which loop.lean's abstract queue (a membership word per thread) does
+not see, so it should be a stutter of the simulation; if the abstract
+contract would have to change, that is an edit to scheduler/loop.lean
+and the coordinating session's call; (3) the bounds again, a lock
+section now also the requeue's. Owed after the walk and the lending
+calls land. Of the same kind as M1's "sleep queue's wait under the
+loop".
 
 The terminal's line discipline (row F3b, 2026-11-11). In:
 devices/tty/ldisc.lean is the program and `Spec`, a pure function on
