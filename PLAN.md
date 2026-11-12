@@ -704,6 +704,113 @@ prints the kernel's own line (a segfault notice, a panic) inside a
 test's line (t_abi line 34, t_cow line 16), and the comparison fails
 on it; a rerun passes.
 
+The pipe's row (files/pipe.c, taken by M2b's session), Owed, in order
+(grains; each is one session's; written 2026-11-12 at the wind-down,
+at dbf5cb5). What is in: files/pipe.lean is the program (366
+instructions, over the lock's specification `absAcquire`,
+`absRelease`, the wait a loop on a sequence word) and four layers of
+its invariant are theorems of every reachable state, sequentially
+consistent: pipe_lock.lean (`pipe_mutex`), pipe_safe.lean
+(`touch_live`, `counts_exact`, `free_alone`), pipe_bytes.lean
+(`ring_clean`, `read_bytes`, `write_bytes`, `hist_stable`,
+`write_atomic`), pipe_wakeup.lean (`no_lost_wakeup_reader`,
+`_writer`, `eof_exact`, `epipe_exact`, `poll_read`, `poll_write`);
+`all4_reach` gives the four invariants together. files/pipe_sim.py
+checks every clause by pc on executions. files/pipe.c is still the
+trusted C, mended by hand (the pin). The way a layer was built, for
+whoever adds a fact: a structure of facts guarded by pc ranges; a
+Bool check per instruction and `decide +kernel` over the program
+(`quiet3_table`); a case each for the rest, closed by a macro that
+opens the CPU's facts at the pc (`ropen`, `rclose` in
+pipe_ring_step.lean; `wstd`, `wclose` in pipe_wake_step.lean). g1,
+g2 and g3 can run side by side; g4 and g5 side by side with them; g6
+after g2; g7 after g6; g8 alone.
+(g1, smaller model, by imitation; alone) The debt of a wake is paid.
+Append to files/pipe_wakeup.lean: for a reachable `s`, a CPU `k` with
+`oweR (s.cpu k) P`, and any `v`: after `step prog s k v`, `oweR` of
+`k` and `P` still, or `rseq P` is one more, or `k` is the one to free
+`P` (`(view _).fr = P`); the same of `oweW` and `wseq`. About twenty
+pcs (197 to 200, 282 to 295; 81 to 83, 222 to 236), each by
+`Model.step_exec` and the instruction facts `ii229` ... in
+pipe_wake_step.lean; imitate `WI.s291`, `WI.s292`, `WI.s286` there
+(the tests on `last` and `rdr` use `(hJ.loc k).last0`, `.rdr0`,
+`.rdr1`). Check: `lake build files.pipe_wakeup`, no sorry, the
+`#print axioms` guard unchanged.
+(g2, smaller model, by imitation; alone) The reference kernel as the
+pipe's oracle. Add cases to user/t_file.c (its existing pipe cases
+are the model; user/t_cow.c line 110 has two pipes and a fork): a
+write of 5000 bytes read back in three reads, the bytes in order
+across the ring's wrap; read returns 0 after the last write end
+closes with bytes drained; write with SIGPIPE ignored returns EPIPE
+after the last read end closes; O_NONBLOCK read on an empty pipe and
+write on a full one return EAGAIN; poll on each end reports POLLIN,
+POLLHUP, POLLOUT, POLLERR in the four states. No kernel change.
+Check: `test/diff/run.sh build/kernel.bin t_file` PASS (the lines
+equal the reference kernel's).
+(g3, smaller model, by reading; alone) Whether the pipe's x86-TSO
+form is fd_tso's. Read files/fd_tso.lean (`Pend`, `own`,
+`drf_tso_foot`) and model/DRF.lean's `Footprint`, and list in
+files/INVARIANTS.md, under the pipe, which of the pipe's words are
+written only by instructions that drain the buffer (`rseq`, `wseq`,
+`plive`, `boxr`, `boxw`, `owner`: fetchAdd, cas, xchg) and read
+outside the lock (the wait's loads of the sequence word at pcs 101,
+107, 167, 173), and whether `Footprint` admits a word that is only
+ever written by a draining instruction and loaded unlocked. No Lean
+changes. Check: `make -C files check`. The answer sizes g4b.
+(g4, LARGER model: a simulation over 366 instructions and the lock's
+bodies, where the pc map and the chunks of `decide` need judgment)
+The four layers of the program as the C has it. New
+files/pipe_c.lean, in files/vcount_c.lean's manner (model/Refine.lean,
+a pc map, `sim_ok` by `decide` in chunks as files/fscontext_inv.lean's):
+`progC := compile (test adaptive's acquire and release) 0`, every
+state it reaches projects to one `prog` reaches, and the theorems of
+pipe_safe, pipe_bytes and pipe_wakeup restated of `progC`. Check:
+`lake build files.pipe_c`, no sorry.
+(g4b, LARGER model unless g3 says fd_tso's form fits as it is; after
+g3) files/pipe_tso.lean: the footprint form of model/DRF.lean for the
+pipe (a pipe's cells are its lock holder's, its maker's or its
+freer's: pipe_ring.lean's `act`, `foot`, `act_excl` are the
+sequentially consistent statement of it), so the theorems hold on
+x86-TSO. Imitate files/fd_tso.lean. Check: build, no sorry.
+(g5, LARGER model: it joins two proofs) The wait as the sleep queue's.
+pipe.lean's `waitBody` is "loop until the sequence word is not `sq`";
+the C calls sleepq_wait with the word and `sq`. State and prove, from
+scheduler/sleepq*'s theorems (decision 12, the queue's third client),
+that sleepq_wait returns only so, and that `pipe_wake` (a fetchAdd
+then sleepq_wake_all) wakes whoever sleeps on the channel; then
+`no_lost_wakeup_*` with g1 says a sleeper whose condition is true is
+woken. Check: build, no sorry.
+(g6, smaller model, by HACKING's module recipe; after g2) The pipe
+emitted. New files/pipe_gen.lean in files/fd_gen.lean's shape (a
+`Ctx`, an `Fn` each for `read`, `write`, `release`, `readPoll`,
+`writePoll` of pipe.lean, not `test`; ghosts emit nothing); trusted
+and named in arch/x86_64/INVARIANTS.md with an axiom line each:
+files/pipe_alloc.c (`allocBody`: a frame, the ring, the counts) and
+files/pipe_prims.h (the copies between the ring and the caller's
+buffer that `rbuf`, `wbuf` stand for; `pipe_wake`; the wait).
+files/pipe.c becomes the emitted text; files/Makefile gets the
+"pipe.c matches pipe.lean" line. One behaviour changes and ABI.md
+says so: the program waits for room for the whole of a write of at
+most PIPE_BUF where today's C puts in what fits. Check: the whole
+gate (make with every "matches" line, test/boot/run.sh,
+test/diff/run.sh with g2's cases).
+(g7, smaller model, by imitation; after g6; the ruling "of up to
+PIPE_BUF through a staging buffer" below) files/rw.lean: the chunk a
+stream pipe is handed is PIPE_BUF, through a staging buffer of that
+size, where it is SYS_WRITE_MAX, 256, today; a differential test of
+two writers each writing 4096-byte records of one letter, the reader
+finding no record mixed (add to user/t_file.c); and tell the
+coordinating session the constant and the site if the dispatcher's
+proof carries SYS_WRITE_MAX there (S1b changes it). Check: the whole
+gate.
+(g8, smaller model, by imitation if a model is found, else LARGER;
+alone) A bound on the pipe's lock section as a symbolic constant.
+Find how files/fd.lean or files/rw.lean states its section's bound
+(INVARIANTS.md, "Bounds are symbolic constants"), and state the
+pipe's the same way: the longest path from an acquire's exchange to
+the release is the copy loop's PIPE_SIZE turns plus a constant
+(pcs 65 to 82, 138 to 199, 219 to 255). Check: build, no sorry.
+
 M1's row, Owed, in order (grains; each is one session's):
 (g1, smaller model, by reading; alone) The stub's peek against the
 read-of-any-value lemma. When B1b's module lands (model/Havoc.lean
@@ -1047,7 +1154,9 @@ kernel. The program waits for room for a whole write of at most
 PIPE_BUF where the C puts in what fits; but the file layer hands a
 pipe chunks of at most SYS_WRITE_MAX, 256, so a longer write is
 atomic per chunk only until files/rw.lean passes a pipe the whole of
-it: the owner's to decide, asked);
+it: ruled 2026-11-12, below, a staging buffer of PIPE_BUF, grain g7
+of "The pipe's row, Owed, in order"; this session has stopped at
+dbf5cb5, 2026-11-12, at the owner's wind-down);
 S4's session has the audit of `this_ccb()->current` read in thread
 context, which is two loads a migration can come between, with a
 masked accessor in threads/thread_prims.h, and the handler's initial
