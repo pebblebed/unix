@@ -2217,7 +2217,8 @@ backlog: the online-count clause's bite as a theorem; the tighter
 constant for the root guarantee; the tick's own machine as a monitor
 refining `tick TS`; wakeup latency as one statement.
 Two answers from the owner (2026-11-12, to B2's questions), each a
-grain here. T.2b, ahead of T.3: B1's "release wakes one" is CONFIRMED
+grain here. T.2b (taken, 2026-11-12), ahead of T.3: B1's "release
+wakes one" is CONFIRMED
 (lend_return, wake one, the releaser lending the best level left;
 concurrency/lend_walk2.lean's header has what it forces), and the
 block's text changes with it. Files: concurrency/turnstile2.lean,
