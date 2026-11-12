@@ -622,7 +622,11 @@ space's fork, fault or exit never takes a writable page away, which
 is what bounds the copy-out's retries (arch/x86_64/hal/user.c) by a
 race with the caller's own group. Not in that model: a frame's
 bytes, a CPU's TLB (the link to tlb.lean is owed, and with it "no
-write through a stale entry"), the lock's real bodies.
+write through a stale entry"). With the lock's real bodies in place
+of its specification the count, the single mapping of a writable
+frame and a mapped frame's life hold under SC (cow_ref.lean,
+`count_mappings_c`, `writable_single_c`, `mapped_live_c`,
+`ref_live_c`); that program's x86-TSO form is owed.
 
 Not yet here: copy-on-write's fault and fork steps as emitted
 programs with their theorems (above); memory objects and a pager

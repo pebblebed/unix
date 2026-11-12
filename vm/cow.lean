@@ -63,8 +63,9 @@ share.lean's clauses for a dropper and a sole reader); its step
 theorem (vm/cow_step.lean, with vm/cow_lem.lean's lemmas); the four
 statements under SC (vm/cow_thm.lean) and under x86-TSO by
 `drf_tso_foot` (vm/cow_tso.lean: a lock per space; the count's words
-are moved by locked instructions only). Owed, in order: the refinement
-to the lock's real bodies; the link of each step to vm/tlb.lean's
+are moved by locked instructions only); the refinement to the
+lock's real bodies (vm/cow_ref.lean, SC). Owed, in order: that
+concrete program's x86-TSO form; the link of each step to vm/tlb.lean's
 `narrow`, `unmap`, `map` and `widen`, a leaf of the machine being a
 mapping (a space and a frame); and only then the printer, which
 replaces the trusted steps of vm/space.c. Nothing is emitted from

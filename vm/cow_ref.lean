@@ -1,0 +1,131 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import vm.cow_thm
+
+/-!
+# vm/cow_ref.lean
+
+vm/cow_thm.lean's theorems of the program with the adaptive lock's
+real bodies in place of its specification. `progC` is vm/cow.lean's
+test compiled with `acquire` and `release` (concurrency/adaptive.lean);
+the refinement map sends each of its pcs to a pc of `progA`, the
+bodies' pcs by concurrency/adaptive_spec.lean's two maps, and keeps
+every word and local `progA` reads, dropping the lock's private ones.
+The two checks (`respects_ok`, `sim_ok`) are by evaluation, and
+`Reach_refines` (model/Refine.lean) gives every state `progC` reaches
+an abstract state `progA` reaches with the same kept words, kept
+locals and mapped pcs. So the count, a writable frame's single
+mapping and a mapped frame's life are theorems of `progC`
+(`count_mappings_c`, `writable_single_c`, `mapped_live_c`,
+`ref_live_c`).
+
+Under SC. The x86-TSO form of the concrete program (the lock's own
+words are then in play) is owed, as it is for vm/space.lean's by the
+same route (vm/space_tso.lean has that one).
+-/
+
+set_option warningAsError true
+set_option linter.unusedSimpArgs false
+
+namespace VM.Cow
+open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
+
+variable {n : Nat} {s : Sys n}
+
+/-- The test with the lock's real bodies. -/
+def progC : List Instr := compile (test acquire release) 0
+
+/-- Concrete pc to abstract pc. The five acquires are at abstract 18,
+47, 88, 118 and 169, the releases at 33, 70, 103, 157 and 186. -/
+def phiTable : List Nat :=
+  List.range 18 ++ acquireMap.map (· + 18) ++ (List.range 7).map (· + 26) ++ releaseMap.map (· + 33) ++
+  (List.range 13).map (· + 34) ++ acquireMap.map (· + 47) ++ (List.range 15).map (· + 55) ++
+  releaseMap.map (· + 70) ++
+  (List.range 17).map (· + 71) ++ acquireMap.map (· + 88) ++ (List.range 7).map (· + 96) ++
+  releaseMap.map (· + 103) ++
+  (List.range 14).map (· + 104) ++ acquireMap.map (· + 118) ++ (List.range 31).map (· + 126) ++
+  releaseMap.map (· + 157) ++
+  (List.range 11).map (· + 158) ++ acquireMap.map (· + 169) ++ (List.range 9).map (· + 177) ++
+  releaseMap.map (· + 186) ++
+  (List.range 9).map (· + 187)
+
+def rmap : RMap :=
+  { keepW := fun w => w == "current" || w == "owner" || w == "pte" || w == "prm" || w == "live" ||
+                      w == "shared" || w == "dropped" || w == "box"
+    keepL := fun x => x == "l" || x == "me" || x == "self" || x == "old" || x == "S" || x == "op" ||
+                      x == "va" || x == "n" || x == "al" || x == "prot" || x == "e" || x == "x" ||
+                      x == "f" || x == "d" || x == "s" || x == "word" || x == "k" || x == "g"
+    φ := fun p => phiTable.getD p 196 }
+
+theorem respects_ok : respects rmap progA = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_ok : simOK rmap progC progA = true := by decide +kernel
+theorem phi_zero : rmap.φ 0 = 0 := by decide
+
+/-- Every state the concrete program reaches has an abstract state
+the specification's program reaches, equal on what the map keeps. -/
+theorem refines (h : Reach progC (init n) s) :
+    ∃ s', Reach progA (init n) s' ∧ rmap.absS s = rmap.projS s' :=
+  Reach_refines rmap respects_ok sim_ok phi_zero h
+
+/-- What a concrete CPU holds in hand: `H` at its abstract pc. -/
+def Hc (x : Nat) (c : Cpu) : Nat := H x (rmap.abs c)
+
+theorem H_proj (x : Nat) (c : Cpu) : H x (rmap.proj c) = H x c := by
+  simp [H, RMap.proj, RMap.locals, rmap]
+
+theorem cpuSum_refines {s s' : Sys n} (he : rmap.absS s = rmap.projS s') (x : Nat) :
+    cpuSum s.cpu (Hc x) = cpuSum s'.cpu (H x) := by
+  have hc : ∀ c, Hc x (s.cpu c) = H x (s'.cpu c) := fun c => by
+    have := congrArg (fun t => t.cpu c) he
+    simp only [RMap.absS, RMap.projS] at this
+    unfold Hc; rw [this, H_proj]
+  unfold cpuSum
+  exact congrArg List.sum (List.map_congr_left (fun c _ => hc c))
+
+theorem countBelow_refines {s s' : Sys n} (he : rmap.absS s = rmap.projS s') (x m : Nat) :
+    countBelow s.g "pte" x m = countBelow s'.g "pte" x m :=
+  countBelow_congr m (fun j _ => refines_word rmap he (by decide) j)
+
+theorem B_refines {s s' : Sys n} (he : rmap.absS s = rmap.projS s') (x : Nat) : B s.g x = B s'.g x := by
+  simp only [B, refines_word rmap he (w := "box") (by decide)]
+
+/-- A frame's count is its mappings and the references in boxes and
+hands, of the program with the lock's real bodies. -/
+theorem count_mappings_c (h : Reach progC (init n) s) (x : Nat) (hx : x ≠ 0) :
+    s.g "shared" x + s.g "live" x =
+      s.g "dropped" x + countBelow s.g "pte" x NE + cpuSum s.cpu (Hc x) + B s.g x := by
+  obtain ⟨s', hr, he⟩ := refines h
+  have := count_mappings hr x hx
+  rw [refines_word rmap he (w := "shared") (by decide), refines_word rmap he (w := "live") (by decide),
+    refines_word rmap he (w := "dropped") (by decide), countBelow_refines he, cpuSum_refines he, B_refines he]
+  exact this
+
+/-- A frame mapped writable has that one mapping and no other
+reference. -/
+theorem writable_single_c (h : Reach progC (init n) s) (e : Nat) (he : s.g "pte" e ≠ 0) (hw : s.g "prm" e = 1) :
+    countBelow s.g "pte" (s.g "pte" e) NE = 1 ∧ cpuSum s.cpu (Hc (s.g "pte" e)) = 0 ∧ B s.g (s.g "pte" e) = 0 := by
+  obtain ⟨s', hr, hE⟩ := refines h
+  have hp := refines_word rmap hE (w := "pte") (by decide) e
+  have hm := refines_word rmap hE (w := "prm") (by decide) e
+  have := writable_single hr e (by rw [← hp]; exact he) (by rw [← hm]; exact hw)
+  rw [countBelow_refines hE, cpuSum_refines hE, B_refines hE, hp]
+  exact this
+
+/-- No frame is freed while mapped. -/
+theorem mapped_live_c (h : Reach progC (init n) s) (e : Nat) (he : s.g "pte" e ≠ 0) :
+    s.g "live" (s.g "pte" e) = 1 := by
+  obtain ⟨s', hr, hE⟩ := refines h
+  have hp := refines_word rmap hE (w := "pte") (by decide) e
+  have := mapped_live hr e (by rw [← hp]; exact he)
+  rw [refines_word rmap hE (w := "live") (by decide), hp]
+  exact this
+
+/-- Nor while a box or a CPU holds a reference to it. -/
+theorem ref_live_c (h : Reach progC (init n) s) (x : Nat) (hx : x ≠ 0)
+    (hr : 1 ≤ countBelow s.g "pte" x NE + cpuSum s.cpu (Hc x) + B s.g x) : s.g "live" x = 1 := by
+  obtain ⟨s', hr', hE⟩ := refines h
+  rw [countBelow_refines hE, cpuSum_refines hE, B_refines hE] at hr
+  rw [refines_word rmap hE (w := "live") (by decide)]
+  exact ref_live hr' x hx hr
+
+end VM.Cow

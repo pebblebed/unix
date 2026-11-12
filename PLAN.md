@@ -283,7 +283,11 @@ V4, the region allocator emitted (in, 2026-11-11: vm/kva_region.lean
 -> kva_region.c, no two outstanding runs overlapping, the free
 extents merged, the section bounded, under SC and x86-TSO; the proof
 backlog has what is owed); V1, the open part of item 9 (this row
-alone edits vm/space.lean and vm/tlb.lean for the wave): in,
+alone edits vm/space.lean and vm/tlb.lean for the wave; the step
+theorem's six windows are modules of their own since 2026-11-12,
+vm/space_step_a to _f and their join vm/space_step, no statement, pc
+or name changed, so an edit to a window rebuilds that window and what
+follows the join, and space_sim imports vm.space_step): in,
 2026-11-12, one push that changed
 vm/space.lean, so expect the rebuild of vm/space, space_sim and
 space_tso (tlb.lean is untouched; the pcs of space.lean's program at
@@ -306,7 +310,10 @@ reachable state for any number of CPUs; vm/cow_thm.lean, from it
 is taken away only by its own space's share or unmap, the shape the
 copy-out's retry bound needs); vm/cow_tso.lean, the same of every state
 x86-TSO reaches, `cow_tso`, with nothing buffered outside a section;
-owed: the refinement to the lock's real bodies, the link to
+vm/cow_ref.lean, the count, a writable frame's single mapping and a
+mapped frame's life of the program with the lock's real bodies, SC,
+by refinement (`count_mappings_c`, `writable_single_c`,
+`mapped_live_c`); owed: that program's x86-TSO form, the link to
 tlb.lean, where the stale-entry statement lives, and then the
 printer, nothing being emitted from it yet); P1, the thread
 lifetime theorem (in, 2026-11-11: threads/thread_life, thread_exit
@@ -3299,8 +3306,9 @@ needs them.
       (`fault_private`). Of a model whose frames have no bytes and
       whose CPUs have no TLB: the bytes' statements stay with
       vm/cow_sim.py, and the stale-entry statement waits for the
-      link to tlb.lean. Then the lock's real bodies, and the
-      printer in place of vm/space.c's trusted steps. Nothing here forecloses memory objects: the
+      link to tlb.lean. The lock's real bodies are in
+      (vm/cow_ref.lean, by refinement, SC). Then the printer in
+      place of vm/space.c's trusted steps. Nothing here forecloses memory objects: the
       mappings of a frame stand for its owner together, the count is
       the object's when there is one, and the copy-on-write mark is
       on the entry only because no mapping record exists to carry
@@ -4055,8 +4063,8 @@ count is in, memory_management/page_alloc/share.lean, `count_refs`,
 of copy-on-write's steps with the count is in, vm/cow.lean,
 vm/cow_step.lean and vm/cow_thm.lean, `count_mappings`,
 `writable_single`, `mapped_live`, `fault_private`, SC, and
-vm/cow_tso.lean, x86-TSO, 2026-11-12; owed: its refinement to the
-lock's bodies, its link to tlb.lean, and then the
+vm/cow_tso.lean, x86-TSO, and vm/cow_ref.lean, the lock's real
+bodies, SC, 2026-11-12; owed: its link to tlb.lean, and then the
 fork and fault steps, trusted in vm/space.c, emitted from it with
 the five statements vm/cow_sim.py checks on executions and item 9
 lists; the area's own paging-structure

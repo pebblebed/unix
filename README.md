@@ -958,7 +958,9 @@ Map of the source tree:
                          follows: count_mappings, writable_single,
                          mapped_live, section_excl, fault_private;
                          cow_tso.lean carries them to x86-TSO (the
-                         entries' stores under the space's lock).
+                         entries' stores under the space's lock);
+                         cow_ref.lean to the program with the lock's
+                         real bodies, by refinement.
                          cow_prog_sim.py runs the program's text and
                          checks every clause
       cow_sim.py         copy-on-write on executions: fork's page, the
@@ -974,7 +976,10 @@ Map of the source tree:
       space_sim.lean     the second half of space.lean's proof: the
                          simulation of the TLB machine and the
                          headlines; space.lean holds the program, the
-                         invariant and its step theorem
+                         invariant and the step's lemmas;
+                         space_step_a.lean to space_step_f.lean a
+                         window of the step theorem each, and
+                         space_step.lean their join, inv_reach
       space.lean         map, the batched unmap and the destroy of a
                          space's user half under the space's lock, the
                          shootdown over the space's set, which the test
