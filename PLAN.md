@@ -2129,7 +2129,7 @@ each theorem is xcall.lean's read back. Later grains reason about a
 state through `reach_old` and xcall.lean's `Inv`. The wait's drain is
 its own body, `poll`, called as `xcall_poll()`, for C2.6 to print.
 C2.1's simulator checks its program against this `prog_eq`.
-C2.3, the interrupt discipline (taken, 2026-11-12). Files: concurrency/xcall2_irq.lean
+C2.3, the interrupt discipline. Files: concurrency/xcall2_irq.lean
 (new). Statement: xcall_irq.lean's `IReach` with `masked` the push
 window and the poll's stretch in xcall2's pcs; `spin_runnable` as
 there; `lax_deadlock` kept for the open push window; and new,
@@ -2139,7 +2139,18 @@ between its exchange and its fetch-and-add) is a stub's or a thread
 level's at a masked pc, so its holder's CPU runs no other agent.
 Imitate: concurrency/xcall_irq.lean, `IReach.unmasked` and
 `spin_runnable`. The check: `lake build`, no sorry; the simulator of
-C2.1 asserting `held_moves` at every state.
+C2.1 asserting `held_moves` at every state. DONE (2026-11-12, in
+983a456). `lake build concurrency.xcall2_irq` is clean, and `#print
+axioms` of each theorem is xcall_irq.lean's. `masked` is pcs 21 to 24
+and 34 to 48, the simulator's MASKED. `held_moves` covers every agent
+in a drain's walk (pcs 35 to 47, the stub's 56 to 68), so the whole
+chain its exchange took, not only `cur`. It says the holder is allowed
+every step, and the other level of its CPU none. `lax_deadlock` is
+proved with the poll masked and the push window open (`pollOnly`), and
+`dead_forever` for any masked set. The schedule is xcall_irq.lean's
+`laxTrace` unchanged. `python3 -B concurrency/xcall2_sim.py` passes:
+`held_moves` in every masked state (5254 thread-level states holding
+a request), failing in 6522 with the poll open.
 C2.4, the bound. Files: concurrency/xcall2_bound.lean (new),
 concurrency/INVARIANTS.md ("Cross-calls"). Statement: under two
 named clauses of discipline, a call returns within a sum of symbols.
