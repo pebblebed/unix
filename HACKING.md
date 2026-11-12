@@ -169,7 +169,9 @@ What builds what
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
       devices/tty/Makefile      proves ldisc.lean (with ldisc_ring,
-                                ldisc_input and ldisc_take),
+                                ldisc_input and ldisc_take, and the
+                                proof-only ldisc_lock, named in its
+                                lake build line),
                                 emits+checks ldisc.c; tty.c is trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
@@ -765,7 +767,16 @@ and scheduler/runqueue.lean. The recipe:
    shadows it in the later fields; a `first | ... | simp` alternative
    succeeds when `simp` only makes progress, so write `(simp; done)`;
    and give `simp` a hypothesis `c = x ∧ c ≠ 0` as `eq_true h`, or it
-   substitutes `c` everywhere.
+   substitutes `c` everywhere. To put such a function under a lock
+   on n CPUs (model/SeqRegion.lean; devices/tty/ldisc_lock.lean):
+   the section is a region of pcs that `closed` checks on the
+   program's text (it reads and writes none of the words CPUs
+   outside it write), the invariant says of the holder "from here,
+   alone, to the release with the structure well formed", a step of
+   the holder is that run's first (`frun_succ`, `fstep_step`), a step
+   of another leaves it standing (`frun_congr`), and the run at the
+   entry is the triple through `Tr.flat`. Only the dozen pcs outside
+   the section are argued one at a time.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

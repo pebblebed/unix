@@ -32,7 +32,7 @@ root = "arch.x86_64.hal.sigframe_gen"
 [[lean_lib]]
 name = "model"
 srcDir = "."
-roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.TSORun", "model.DRF", "model.DRFStart", "model.Lag", "model.Wait", "model.TSOIrq", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress", "model.Pace", "model.Seq", "model.Run"]
+roots = ["model.Lang", "model.Print", "model.Sem", "model.Chain", "model.TSO", "model.TSORun", "model.DRF", "model.DRFStart", "model.Lag", "model.Wait", "model.TSOIrq", "model.Switch", "model.Tactics", "model.Refine", "model.Sim", "model.Count", "model.Progress", "model.Pace", "model.Seq", "model.SeqRegion", "model.Run"]
 
 [[lean_lib]]
 name = "concurrency"
@@ -217,7 +217,7 @@ root = "files.vnode_gen"
 [[lean_lib]]
 name = "devices"
 srcDir = "."
-roots = ["devices.tty.ldisc", "devices.tty.ldisc_ring", "devices.tty.ldisc_input", "devices.tty.ldisc_take", "devices.tty.ldisc_gen"]
+roots = ["devices.tty.ldisc", "devices.tty.ldisc_ring", "devices.tty.ldisc_input", "devices.tty.ldisc_take", "devices.tty.ldisc_lock", "devices.tty.ldisc_gen"]
 
 [[lean_exe]]
 name = "ldisc_gen"

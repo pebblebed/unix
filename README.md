@@ -102,7 +102,10 @@ Map of the source tree:
                          big-step runs with every index in bounds,
                          weakest preconditions and triples, and the
                          theorem that such a run is the flat
-                         program's own steps),
+                         program's own steps), SeqRegion.lean (such
+                         a run inside a lock's section among other
+                         CPUs: a closed region reads nothing they
+                         write),
                          Run.lean (the same for statements that return
                          early or hold a read-modify-write, as an
                          evaluator: the big step computed, and the
@@ -869,7 +872,11 @@ Map of the source tree:
                          the specification, in bounds and bounded
                          (model/Seq.lean); ldisc_gen.lean prints
                          ldisc.c; ldisc_sim.lean runs the program
-                         beside the specification
+                         beside the specification; ldisc_lock.lean
+                         the five under the terminal's lock on n
+                         CPUs (proof only): one holder, the terminal
+                         well formed whenever the lock is free, a
+                         holder's run undisturbed and bounded
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
          tty.c           trusted: the lock around the discipline, the

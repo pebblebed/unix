@@ -498,8 +498,9 @@ ldisc.lean -> ldisc.c, the five functions that run under the
 terminal's lock, each proved to be a pure specification on lists,
 in bounds and bounded, as a function run alone; model/Seq.lean is
 the form of proof, new; the proof backlog has what is proved and
-what is owed: the lock's composition, the wait and the wake, the
-signals, x86-TSO). HACKING.md,
+what is owed; the lock on n CPUs in, 2026-11-12, against the
+lock's specification: devices/tty/ldisc_lock.lean; next the real
+bodies, x86-TSO, the wait and the wake, the signals). HACKING.md,
 "Working in parallel", has what the first two waves taught.
 Assignments made since by the coordinating session, under the
 owner's instruction of 2026-11-11 to favour certainty of timely
@@ -3987,12 +3988,25 @@ the interrupt, quit and suspend characters yield SIGINT, SIGQUIT and
 SIGTSTP exactly under ISIG, flushing unless NOFLSH, is proved
 (`Spec.disc`, `isSig`); that the signal is then sent to the
 foreground group, and the job-control checks on read and write, are
-tty.c's calls into proc, trusted. Owed, in order: (1) the lock: a
-test program in which each CPU takes the terminal's adaptive lock
-(concurrency/adaptive_spec.lean), runs one of the five and releases,
-with recipe 13's argument that another CPU's step cannot disturb a
-run, so that "run alone" is a theorem of n CPUs and LOCKORDER's
-class tty has its section's bound; (2) its x86-TSO form by
+tty.c's calls into proc, trusted. The lock is in (2026-11-12,
+devices/tty/ldisc_lock.lean, proof only, with model/SeqRegion.lean):
+n CPUs each choosing one of the five and its arguments, taking the
+terminal's lock by the adaptive lock's specification
+(concurrency/adaptive_spec.lean), doing it and releasing. `mutex`:
+one holder; `free_good`: the terminal is well formed whenever the
+lock is free; `section_run`: a holder, alone, reaches the release
+within SECT + 2 = INPUT_MAX + 10 instructions, in bounds, with the
+terminal well formed, which is class tty's section bound in model
+steps; `others_keep` and `holder_step`: no other CPU's step changes
+a word the section reads, and the holder's step is its run's first,
+so the run alone is what happens. The section is a closed region
+(a check on the program's text), and only the dozen pcs outside it
+are argued one by one. Owed, in order: (1) the refinement of that
+program to the lock's real bodies (model/Refine.lean; the copy
+loop's local `b` collides with a private local of the real acquire
+and is renamed first, which changes ldisc.c's text and nothing
+else), and each function's own post-state (`InPost`, `TakePost`)
+carried through the interleaving as `Good` is; (2) its x86-TSO form by
 model/DRF.lean's footprint, every word being under the one lock;
 (3) the reader's wait and the wake (tty.c's sequence word and
 sleepq_wait) as a program over scheduler/sleepq.lean's theorems: no

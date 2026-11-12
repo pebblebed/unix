@@ -119,8 +119,16 @@ number of instructions: at most INPUT_MAX = 22 * TTY_INPUT + 136 for
 a byte (the kill character on a full ring) and TAKE_MAX = 5 *
 TTY_INPUT + 72 for a read, in model steps; TTY_MAX
 (concurrency/LOCKORDER) is at least these, the console's section for
-the echo apart. Assumed, not proved: that one runs at a time (the
-lock, taken by tty.c), and tty_emit (arch/x86_64/INVARIANTS.md).
+the echo apart. That one runs at a time is proved of the lock's
+specification (devices/tty/ldisc_lock.lean: n CPUs each taking the
+lock, doing one of the five and releasing; `mutex`, one holder;
+`free_good`, the terminal well formed whenever the lock is free;
+`section_run`, a holder alone reaches the release within SECT + 2 =
+INPUT_MAX + 10 instructions; `others_keep`, no other CPU's step
+changes a word the section reads). Assumed, not proved: that tty.c
+takes and releases the lock around each call as that program does,
+the lock's real bodies in place of its specification, and tty_emit
+(arch/x86_64/INVARIANTS.md).
 The simulator, devices/tty/ldisc_sim.lean, ran the program beside
 the specification first.
 
@@ -156,10 +164,10 @@ multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
 Owed: orphaned process groups (a stop signal to one should be
-refused with EIO); the discipline's theorems composed with the lock
-(tty.c's acquire and release against concurrency/adaptive_spec.lean,
-so that "run alone" is a theorem of n CPUs, and its x86-TSO form by
-model/DRF.lean, every word being under the one lock); the reader's
+refused with EIO); the lock's composition carried to the real bodies
+(model/Refine.lean) and to x86-TSO (model/DRF.lean, every word being
+under the one lock), and each function's own post-state through the
+interleaving, as `Good` is now; the reader's
 wait and the wake as a program over scheduler/sleepq.lean's theorems
 (Serialisation and No lost wakeup above are still tty.c's, trusted);
 the signals' sending and the job-control checks against proc's
