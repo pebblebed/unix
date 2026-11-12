@@ -2086,6 +2086,8 @@ new lock's clauses from `inactive` (or `lastOne`, a turnstile just
 handed back at 74) and the blocker as the one carrier; `onMem` holds
 since a thread naming the lock is enrolling or unlinked, so this
 CPU's.
+T.3b (taken, 2026-11-12; the two clauses added to the invariant by the
+coordinating session's ruling)
 T.4, the block's link: 29 or 31, and 32. The witness changes: the
 level's list gains the blocker at its end. Needs: model/Chain.lean's
 `append_last`; `tl0` and `tlLast` (proved at 28); the lemma that the
