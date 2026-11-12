@@ -1101,13 +1101,25 @@ establishes is taken as an axiom by everything that runs after it.
     proved here, and vm's to state (row V1): that a fault-in that
     answers 1 leaves every page of the range writable by the thread
     unless that space's own operations fork, unmap or protect the
-    page (another space's fork, fault or exit never takes it away;
-    vm/cow_thm.lean is the model, its statements of the two halves
-    owed), which is what makes UACCESS_COW_TRIES retries enough
-    unless the group itself keeps forking, and each retried copy
-    the one raw copy hal/uaccess.lean's machine models. A fault-in
-    that answers 0 (a page unmapped or read-only, or no frame) is
-    final. The wrappers
+    page (another space's fork, fault or exit never takes it
+    away). A fault-in that answers 0 (a page unmapped or read-only,
+    or no frame) is final. The join is hal/uaccess_retry.lean,
+    proof-only (2026-11-12): over vm/cow_thm.lean's `writable_kept`,
+    an entry of the range mapped writable stays so across any run
+    in which no CPU write-protects or clears an entry of the range
+    (writable_window), and the raw copy made after the fault-in,
+    one run of hal/uaccess.lean's machine, then returns 0 with
+    every byte moved (retry_whole), so the loop ends there. Its
+    hypotheses, each read and none proved: that the fault-in's 1
+    means every entry of the range is mapped writable (vm's model
+    has the store for one page, fault_private and fault_widen, and
+    no return value or loop over a range); that the processor
+    faults a kernel write to a user address only if its entry was
+    not writable at some moment of the copy (vm's model has no TLB
+    and no bytes and its lock is a specification); that the
+    space's own operations leave the range alone meanwhile (else
+    the loop asks again, within raw_calls_bounded, which needs no
+    hypothesis); and the map from an address to its entry. The wrappers
     pass their three arguments on, which is hal/uaccess.lean's
     `Entry`; the install and the caller's buffer being its own and
     mapped are what its theorems take from this file, unproved.

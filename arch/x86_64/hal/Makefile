@@ -99,8 +99,12 @@ uaccess_fixup.c: $(XGEN)
 uaccess_fixup.o: uaccess_fixup.c uaccess_fixup_prims.h user.h trap.h cpu_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(WGEN): uaccess_wrap.lean uaccess_wrap_gen.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build uaccess_wrap_gen
+# uaccess_retry.lean, proof-only, joins the copy out's retry to
+# uaccess.lean's machine and vm/cow_thm.lean's entries; built with the
+# wrappers' generator so a failed join stops the build.
+$(WGEN): uaccess_wrap.lean uaccess_wrap_gen.lean uaccess_retry.lean uaccess.lean \
+         $(ROOT)/vm/cow_thm.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build uaccess_wrap_gen arch.x86_64.hal.uaccess_retry
 
 uaccess_wrap.c: $(WGEN)
 	$(WGEN) > $@.tmp && mv $@.tmp $@

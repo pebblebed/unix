@@ -4489,10 +4489,16 @@ makes at most UACCESS_COW_TRIES + 1 of them and asks vm to break the
 range's shares only after a residue (`args_kept`,
 `raw_calls_bounded`, `fault_in_asked`); the enter, the two leaves
 and the fault-in are four short trusted functions of hal/user.c.
-Owed by row V1: that a fault-in answering 1 leaves the range
-writable unless that space's own operations fork, unmap or protect
-a page of it (vm/cow_thm.lean's model), which joins a retried copy out to
-the one raw copy of hal/uaccess.lean's machine. Owed here: the
+The retry is joined to both models (2026-11-12,
+hal/uaccess_retry.lean, proof-only, over vm/cow_thm.lean's
+`writable_kept`): the copy made after a fault-in is one raw copy of
+hal/uaccess.lean's machine and is whole (`retry_whole`), under three
+hypotheses read and not proved: the fault-in's 1 means every entry
+of the range mapped writable (the model has no return value), the
+processor faults a write only where an entry was not writable at
+some moment of the copy (the model has no TLB and no bytes, the lock
+a specification), and the space's own operations leave the range
+alone meanwhile. Owed here: the
 trap's path to the fix-up as
 part of a model of entry.S, and the hand-ons as call texts of
 emitted callers, which is proc's and the file calls' bookkeeping

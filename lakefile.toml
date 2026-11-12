@@ -73,6 +73,7 @@ roots = [
   "arch.x86_64.hal.uaccess_fixup_gen",
   "arch.x86_64.hal.uaccess_wrap",
   "arch.x86_64.hal.uaccess_wrap_gen",
+  "arch.x86_64.hal.uaccess_retry",
   "arch.x86_64.hal.sigreturn",
   "arch.x86_64.hal.sigreturn_gen",
   "arch.x86_64.hal.uaccess",

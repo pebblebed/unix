@@ -214,6 +214,9 @@ Map of the source tree:
                          prints uaccess_wrap.c;
                          uaccess_wrap_prims.h (enter, leaves,
                          fault-in: hal/user.c)
+          uaccess_retry.lean proof-only: the copy made after a
+                         fault-in is one raw copy and whole, over
+                         vm/cow_thm.lean's writable_kept
           sigreturn.lean what rt_sigreturn makes of a context the
                          user wrote: rip in the user half, ring 3's
                          selectors, flags with IF set, IOPL 0 and
