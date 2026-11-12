@@ -362,9 +362,12 @@ walk theorem's `ra` and `cv`. boot_one (files/mtab_boot.lean): a
 table of one record that covers nothing, the root mount, with these
 two as `ra` and `cv`, is one of Boot for any caller's root; so for
 this kernel walk_arrives asks of the mount table only that it is
-that one. Relies on: the table is a list (vfs_mount, vfs.c, links a
-record at the head after mount_make has filled it, and nothing
-unlinks one); every vnode's mnt is a record of the table or NULL
+that one. The table's writer, mount_link(m) (mtab.lean -> mtab.c;
+it was two stores in vfs.c's vfs_mount, trusted): link_tr, from a
+table that is a list L and m neither NULL nor in L, the table after
+is the list m :: L. Relies on: vfs_mount calls mount_link only with
+the record mount_make has just filled from mount_alloc, so not NULL
+and in no list (vfs.c, trusted), and nothing unlinks one; every vnode's mnt is a record of the table or NULL
 (the filesystem's, when it makes a vnode); the root's ".." is the
 root (initramfs.c's lookup). The two readers' bodies are in the
 walk's program (files/mtab_run.lean has them as runs, the form

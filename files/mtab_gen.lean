@@ -2,8 +2,8 @@
 import model.Print
 import files.mtab
 
-/-! The generator for files/mtab.c: the printer's context and the two
-readers of files/mtab.lean. -/
+/-! The generator for files/mtab.c: the printer's context, the two
+readers of files/mtab.lean and its writer. -/
 
 namespace Files.Mtab
 open Model
@@ -20,7 +20,7 @@ def ctx : Ctx where
   -- a mount's root and covered words are written by an exchange
   -- (files/vnode.c's mount_make): read as they are written
   plain   := fun w => w ≠ "mroot" ∧ w ≠ "mcov"
-  localType := fun x => if x = "m" then "struct mount *" else "struct vnode *"
+  localType := fun x => if x = "m" ∨ x = "h" then "struct mount *" else "struct vnode *"
   wordType := fun w => if w = "mroot" ∨ w = "mcov" then "struct vnode *" else "struct mount *"
   indexType := fun w => if w = "vmnt" then "struct vnode *" else "struct mount *"
 
@@ -30,6 +30,8 @@ def rootedFn : Fn :=
 def coveringFn : Fn :=
   { name := "mount_covering", params := "struct vnode *v", paramNames := ["v"], body := coveringS,
     retType := "struct mount *", retVal := some (.var "m") }
+def linkFn : Fn :=
+  { name := "mount_link", params := "struct mount *m", paramNames := ["m"], body := linkS }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -37,8 +39,9 @@ def header : String :=
  * edit. The Lean file holds the two readers of the mount table the
  * path walk asks: which mount a vnode is the root of, and which
  * covers it; the proofs that each answers a function of the table;
- * and the printer that produced this text. The table's writer is
- * files/vfs.c's vfs_mount.
+ * the table's writer, mount_link, which files/vfs.c's vfs_mount calls,
+ * and the proof that it links a record at the head of the list; and
+ * the printer that produced this text.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -50,4 +53,4 @@ def header : String :=
 end Files.Mtab
 
 def main : IO Unit :=
-  IO.print (Model.emit Files.Mtab.ctx Files.Mtab.header [Files.Mtab.rootedFn, Files.Mtab.coveringFn])
+  IO.print (Model.emit Files.Mtab.ctx Files.Mtab.header [Files.Mtab.rootedFn, Files.Mtab.coveringFn, Files.Mtab.linkFn])

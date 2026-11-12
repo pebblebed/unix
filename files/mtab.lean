@@ -4,12 +4,16 @@ import model.Seq
 /-!
 # files/mtab.lean
 
-The two readers of the mount table the path walk asks, emitted as
-files/mtab.c:
+The two readers of the mount table the path walk asks, and its
+writer, emitted as files/mtab.c:
 
 * `mount_rooted_at(dir)`: the mount `dir` is the root of, or NULL.
 * `mount_covering(v)`: the first mount in the table that covers `v`,
   or NULL.
+* `mount_link(m)`: `m` linked at the table's head (files/vfs.c's
+  vfs_mount calls it once mount_make has filled the record). From a
+  table that is a list `L` and `m` neither NULL nor in it, the table
+  after is `m :: L` (`link_tr`).
 
 The table is a list of mount records from `mounts` through `next`
 (`Chain`); a vnode names its mount (`mnt`), a mount its root and the
@@ -22,8 +26,8 @@ which answers computes them).
 
 Not here: that a record's address is a record (the walk of `next`
 reads what the list holds, which is `Chain`'s to say, not an array's
-bound), and the table's writer (files/vfs.c's vfs_mount links a
-record at the head after files/vnode.c's mount_make has filled it).
+bound), and that vfs_mount's record is not in the table already
+(mount_alloc's record is new: vfs.c, trusted).
 -/
 
 set_option warningAsError true
@@ -140,8 +144,52 @@ theorem covering_tr (g0 : Store) (l0 : Loc) (L : List Nat) (hL : Chain g0 (g0 "m
           (.ite (.ne (v "m") NONE) (.load "c" (Ref.at "mcov" (v "m"))) .skip))).size = 5 := by decide
       omega
 
+/-- `mount_link(m)`: `m->next = mounts; mounts = m`, the head read
+into a local first, as the C reads it. -/
+def linkS : Stmt :=
+  .seq (.load "h" (Ref.scalar "mounts"))
+    (.seq (.store (Ref.at "mnext" (v "m")) (v "h")) (.store (Ref.scalar "mounts") (v "m")))
+
+/-- A chain stands under a store to `mnext` at a record outside it. -/
+theorem chain_set {g : Store} {x u : Nat} :
+    ∀ {h : Nat} {L : List Nat}, x ∉ L → Chain g h L → Chain (g.set "mnext" x u) h L
+  | _, [], _, hc => hc
+  | _, y :: _, hx, hc => by
+    have hyx : y ≠ x := fun e => hx (e ▸ List.mem_cons.2 (Or.inl rfl))
+    refine ⟨hc.1, hc.2.1, ?_⟩
+    have e : (g.set "mnext" x u) "mnext" y = g "mnext" y := by simp [Store.set_def, hyx]
+    rw [e]; exact chain_set (fun h => hx (List.mem_cons.2 (Or.inr h))) hc.2.2
+
+/-- A chain reads only `mnext`. -/
+theorem chain_congr' {g g' : Store} (h : g' "mnext" = g "mnext") :
+    ∀ {m : Nat} {L : List Nat}, Chain g m L → Chain g' m L
+  | _, [], hc => hc
+  | _, _ :: _, hc => ⟨hc.1, hc.2.1, by rw [h]; exact chain_congr' h hc.2.2⟩
+
+/-- `mount_link`: over a table that is a list `L`, a record `m` that
+is not NULL and not in `L` is linked at the head: the table after is
+`m :: L`. -/
+theorem link_tr (g0 : Store) (l0 : Loc) (L : List Nat) (hL : Chain g0 (g0 "mounts" 0) L)
+    (hm : l0 "m" ≠ 0) (hn : l0 "m" ∉ L) :
+    Tr B id linkS.size (fun g l => g = g0 ∧ l = l0) linkS
+      (fun g _ => Chain g (g "mounts" 0) (l0 "m" :: L)) :=
+  Tr.wp (fun g l ⟨hg, hl⟩ => by
+    subst hg hl
+    simp only [linkS, wp, v, Ref.at, Ref.scalar, Ref.eval, Expr.eval, inB, B, upd_apply,
+      String.reduceEq, ite_false, ite_true, true_and]
+    refine ⟨by simp [Store.set_def], hm, ?_⟩
+    have e1 : ((g.set "mnext" (l "m") (g "mounts" 0)).set "mounts" 0 (l "m")) "mnext" (l "m")
+        = g "mounts" 0 := by simp [Store.set_def]
+    rw [e1]
+    refine chain_congr' (g := g.set "mnext" (l "m") (g "mounts" 0)) ?_ (chain_set hn hL)
+    funext i; simp [Store.set_def])
+
 /-- info: 'Files.Mtab.covering_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms covering_tr
+
+/-- info: 'Files.Mtab.link_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms link_tr
 
 end Files.Mtab

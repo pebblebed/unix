@@ -282,8 +282,7 @@ uint64_t vfs_mount(const char *fsname, const void *source, uint64_t source_len, 
     struct mount *m = mount_make(fs, source, source_len, at, &r);
     if (m == NULL)
         return r;
-    m->next = mounts;                                /* the record reaches its readers here, filled */
-    mounts = m;
+    mount_link(m);                                   /* the record reaches its readers here, filled (files/mtab.c) */
     if (root_mount == NULL)
         root_mount = m;
     return 0;

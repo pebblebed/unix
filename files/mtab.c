@@ -3,8 +3,9 @@
  * edit. The Lean file holds the two readers of the mount table the
  * path walk asks: which mount a vnode is the root of, and which
  * covers it; the proofs that each answers a function of the table;
- * and the printer that produced this text. The table's writer is
- * files/vfs.c's vfs_mount.
+ * the table's writer, mount_link, which files/vfs.c's vfs_mount calls,
+ * and the proof that it links a record at the head of the list; and
+ * the printer that produced this text.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -14,6 +15,7 @@
 
 struct mount * mount_rooted_at(struct vnode *dir);
 struct mount * mount_covering(struct vnode *v);
+void mount_link(struct mount *m);
 
 struct mount * mount_rooted_at(struct vnode *dir)
 {
@@ -45,4 +47,12 @@ struct mount * mount_covering(struct vnode *v)
         }
     }
     return m;
+}
+
+void mount_link(struct mount *m)
+{
+    struct mount *h;
+    h = mounts;
+    m->next = h;
+    mounts = m;
 }
