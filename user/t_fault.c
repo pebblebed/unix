@@ -156,12 +156,21 @@ int main(void)
     line("execve path unmapped", r);
     r = try_exec((long)"/bin/hello", BAD, 0);
     line("execve argv unmapped", r);
-    /* not compared: an argument that runs into the page with no
-     * access is EFAULT here; the reference kernel entered the image
-     * (PLAN.md, proof backlog) */
     char *kv[] = { (char *)KERN, 0 };
     r = try_exec((long)"/bin/hello", (long)kv, 0);
     line("execve argument kernel", r);
+    /* an argument with no NUL before the edge. The page is filled
+     * again first: a copy out that faults may leave the prefix it
+     * wrote (clock_gettime across the edge leaves tv_sec in the last
+     * eight bytes on both kernels, NULs among them), and the string
+     * would then end before the edge. The environment is empty, not
+     * NULL: a NULL vector is empty on the reference kernel and EFAULT
+     * here (PLAN.md, S1b's row), which would answer for the argument */
+    memset(two, 'a', 4096);
+    char *av[] = { edge - 3, 0 };
+    char *none[] = { 0 };
+    r = try_exec((long)"/bin/hello", (long)av, (long)none);
+    line("execve argument across the edge", r);
     char *ev[] = { (char *)BAD, 0 };
     char *ok[] = { "hello", 0 };
     r = try_exec((long)"/bin/hello", (long)ok, (long)ev);
