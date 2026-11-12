@@ -2250,7 +2250,7 @@ its loop's top. The ranking's constant is CALL(n) = 19 + 14(n-1) +
 for 2, 3 and 4 CPUs (the longest seen in `python3 -B
 concurrency/xcall2_bound_sim.py 25`: 81, 125, 110; `directed2`'s 84).
 The rest is too large for one session; owed, in order, a session each:
-C2.4b, the lists as a function of the state. Files:
+C2.4b, the lists as a function of the state (taken, 2026-11-12). Files:
 concurrency/xcall2_lists.lean (new). Statement: xcall.lean's
 `ListsOK` over xcall2's program on n + n agents with the lists
 computed, `Lstep s a L` (a push's exchange conses the request onto the
