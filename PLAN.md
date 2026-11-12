@@ -820,15 +820,17 @@ at NULL, files/vnode.lean's mountS; every vnode's mnt is M:
 files/initramfs.c's node_new). No new C. Check: `make -C files
 check`.
 (g6, larger model: a new naming function and new arms of the pc
-table, or the owner deletes the function instead) The walk to the
-parent. vfs_lookup_parent has no caller; want_last = 0 is the one
-hypothesis of walk_arrives that excludes code in the tree. Either
-delete vfs_lookup_parent from files/vfs.c and vfs.h (then
-path_component's want_last arm is dead and says so), or extend
-files/naming.lean with the parent's walk (the directory and the last
-component's name) and files/walk_regen.py's table at the three arms
-of K80 where want_last is read. The owner chooses; deleting is a
-smaller-model grain.
+table) The walk to the parent. vfs_lookup_parent has no caller today
+and stays (the owner, 2026-11-12: a writable filesystem is in the
+MVP, and create, remove and rename are its callers); want_last = 0
+is the one hypothesis of walk_arrives that excludes code in the
+tree. Extend files/naming.lean with the parent's walk (the directory
+and the last component's name; the reference kernel's
+filename_parentat is the rule) and files/walk_regen.py's table at
+the three arms of K80 where want_last is read; path_component's
+theorem (files/path_run.lean, compSpec) already has the want_last = 0
+arms. Check: a build with no sorry, and differential cases in
+user/t_file.c once a call that uses it exists.
 (g7, larger model: the count invariant's roles at new pcs)
 vfs_lookup and vfs_lookup_root's references. An operation of
 files/vnode.lean's test in their shape (the root from the context,
