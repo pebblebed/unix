@@ -898,7 +898,7 @@ write on a full one return EAGAIN; poll on each end reports POLLIN,
 POLLHUP, POLLOUT, POLLERR in the four states. No kernel change.
 Check: `test/diff/run.sh build/kernel.bin t_file` PASS (the lines
 equal the reference kernel's).
-(g3, smaller model, by reading; alone) Whether the pipe's x86-TSO
+(g3, smaller model, by reading; alone; taken, 2026-11-12) Whether the pipe's x86-TSO
 form is fd_tso's. Read files/fd_tso.lean (`Pend`, `own`,
 `drf_tso_foot`) and model/DRF.lean's `Footprint`, and list in
 files/INVARIANTS.md, under the pipe, which of the pipe's words are
