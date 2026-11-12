@@ -335,6 +335,7 @@ roots = [
   "proc.proc_table_tso",
   "proc.proc_tree",
   "proc.proc_tree_run",
+  "proc.proc_tree_inv",
 ]
 
 [[lean_exe]]

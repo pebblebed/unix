@@ -4389,7 +4389,10 @@ thread in its own hand), and inside it by the creator
 another CPU's writes to words it does not read, those two changes of
 another CPU's view and word: the frame is `Post g V c -> Post g' V' c`
 for `(g', V')` reached by such steps, proved once, where the table's
-frame had `V` fixed). The terminal's row
+frame had `V` fixed. Written, 2026-11-12: proc/proc_tree_inv.lean,
+`Stable` as four parts by the words each reads (`TabOK`, `FamOK`,
+`ThrOK`, `HandOK`), their congruences and the initial case; what each
+body's memory does to it is next). The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
 triples for statements with neither; the two want to be one module.
 Side by side for now (the coordinating session, 2026-11-12): neither
