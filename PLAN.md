@@ -6225,7 +6225,7 @@ with the leaver's own thread counted as `tdead` while its mark is 2).
 Check: the script ends `ok` on the default 200 runs; if a clause
 fails, the Lean `view` is the suspect and the grain stops with the
 trace here.
-(p4, smaller model, by reading; alone; taken, 2026-11-12) What of sys.c and signal*.c is
+(p4, smaller model, by reading; alone; done, 2026-11-12, b0244d2) What of sys.c and signal*.c is
 still P2's. Since this row was written S1b emitted the signal frame's
 placement and copy (arch/x86_64/hal/sigframe.lean) and P1 has signal
 delivery (proc/signal*, sigmask, sigtake). Read sys.c and signal.c
