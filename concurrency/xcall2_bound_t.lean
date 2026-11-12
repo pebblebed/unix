@@ -7,9 +7,90 @@ import concurrency.xcall2_lists
 
 A target's part of the bound on a cross-call of the second family
 (PLAN.md, "In flight", row C2, grain C2.4c; the decision is
-"Cross-calls, realised", the owner's of 2026-11-12).
+"Cross-calls, realised", the owner's of 2026-11-12). Issuer `i` waits
+(pcs 30 to 51) for target `t` to run and acknowledge its request
+`r = i + 2`; `W` is what `t` has left of `r`, the term per target of
+the call's ranking (concurrency/xcall2_bound_sim.py's `W`, which is
+the definition), over xcall2_bound.lean's discipline `arrive IPI` and
+xcall2_lists.lean's lists.
 
-DRAFT: the docstring is written when the module is done.
+## The ranking
+
+`wl` is a drain's walk (the simulator's `walk`): the requests its
+chain still holds, each with what it costs to the loop's top (`full`:
+`H` = 16 while the link reads pending, else 10), the one in hand first
+from where the drain stands (`part`). Then `W` is
+
+* held by `t`'s thread level or stub (`r` in its walk): the walk to
+  `r`'s acknowledgement (`wto`);
+* on the mailbox: the front (`frontT`: the stub's way in, a walk of a
+  chain taken before `r`, or the arrival, xcall2_bound.lean's
+  `front`), the requests ahead of `r` at their cost, a budget `H` for
+  each other initiator not ahead, and `r`'s own walk, `OWN` = 8.
+
+The budget is written `H * (n - 2 - |ahead|)`. The requests ahead are
+distinct and other initiators' (xcall2_lists.lean's `len_le`), so this
+is the simulator's count. `Owes` (target `t` still owes `r`) is read
+off the lists: `r` in a walk of `t`'s or on its mailbox. `Aw` is the
+simulator's `awaited` for one target, with `Res` the linker of a spin
+(xcall2_irq.lean's `spin_runnable`).
+
+## What is proved
+
+* `W_wait`: a target that owes `r` has `W ≤ WAIT IPI n`, with
+  `WAIT = IPI + 32 (n - 2) + 21`. This holds in every owing state, not
+  only from pc 30.
+* `W_step`: from a state the discipline reaches, with `i` in its wait
+  and `t` owing `r`, a step the discipline allows does not raise `W`
+  while `t` still owes `r`, and lowers it if the step is `Aw`'s
+  agent's.
+
+The cases, by who steps:
+
+* Another agent's step (`W_other`): a link only stops reading pending
+  (`next_one`; the pending mark at pc 21 is of a request on no list,
+  xcall.lean's `memP`). A push onto `t`'s mailbox (`W_push`) spends
+  one budget on one request ahead. The linker's store, when `Aw` names
+  it, clears the link a spin waits on (`wl_lt_spin`). `W_frame` is the
+  comparison.
+* `t`'s thread level (`W_thr`) or stub (`W_stub`). Holding `r`, its
+  walk moves by `WStep` (`walk_step`, pc by pc over both copies of the
+  drain). Its exchange takes `r` with the list, from a front of 1 to
+  `r`'s walk. Otherwise its step lowers the front: the arrival's by
+  xcall2_bound.lean's `front_thr`, the stub's way, or a walk of an
+  earlier chain.
+
+Three small invariants were needed beyond the predecessors':
+
+* `AckOK`, on xcall.lean's program as xcall2_lists.lean's `OwnOK`:
+  between a handler's run and its acknowledgement, the request's `owe`
+  word is clear, so it is on no list of its mailbox; it is not its
+  mailbox's own; and its initiator, if still issuing, has passed that
+  mailbox (`ack_reach`, read here as `ack45`).
+* `IReach.mb`: each CPU's levels drain their own mailbox.
+* `reach_nx`: between the spin's test and its reload (pcs 38, 39 and
+  59, 60), the link read was pending. xcall.lean's `DrnOK` says so at
+  37 and 40 only.
+
+## Changed from the brief
+
+* `Owes` is read off the lists, not off the `owe` word. The simulator's
+  `owed` is the word, or a request in hand at its acknowledgement. The
+  two differ between the word's store (pc 18) and the push (pc 22),
+  before the wait. That they agree in the wait is not proved here; it
+  is owed to C2.4d, with the fact that no step makes `t` owe `r` again.
+* The non-rise is stated for steps after which `t` still owes `r`. The
+  step that ends the debt is the holder's acknowledgement.
+
+Tried on executions first, by a scratch script over
+xcall2_bound_sim.py (n = 2, 3, 4, six runs of 20000 steps each). For
+every owed target, no step raised `W`, every awaited step lowered it,
+`W ≤ WAIT` held, and the length form of the budget equalled the
+simulator's count.
+
+Assumptions: xcall2_bound.lean's and xcall2_lists.lean's, unchanged;
+at most 4096 agents. SC; the TSO form of what this module reads is
+grain C2.5's.
 -/
 
 set_option warningAsError true
@@ -2197,6 +2278,253 @@ theorem W_thr (hn : n + n ≤ 4096) (hr : PReach prog (arrive IPI) (fun _ => non
       obtain ⟨w1, w2⟩ := W_front (m := m) c1 c2 c1' c2' hLH hP (Nat.le_of_lt hf)
       exact ⟨w1, fun _ => w2 hf⟩
 
+theorem W_stub (hn : n + n ≤ 4096) (hr : PReach prog (arrive IPI) (fun _ => none) (init (n + n)) m s)
+    (hL : ListsOK (oldS s) L) {i t : Fin n}
+    (hi : 30 ≤ (s.cpu (thr i)).pc ∧ (s.cpu (thr i)).pc ≤ 51) (ho : Owes s L i t) (v : Nat)
+    (hok : (arrive IPI : Pace (n + n) (Sent n)).ok m s (stub t) v)
+    (ho' : Owes (Model.step prog s (stub t) v) (Lstep s (stub t) L) i t) :
+    W IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) i t ≤ W IPI s m L i t ∧
+    (Aw IPI s m L i t (stub t) →
+      W IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) i t < W IPI s m L i t) := by
+  have h := ireach_of hr
+  have hR := h.reach
+  have hL' := lists_step_irq hn h hL (stub t) v
+  obtain ⟨hv0, hv1, hv54⟩ : ((s.cpu (stub t)).pc = 0 → ¬ masked (s.cpu (thr t)).pc) ∧
+      ((s.cpu (stub t)).pc = 1 → v = 1) ∧ ((s.cpu (stub t)).pc = 54 → v = t.val) := by
+    rcases hok.1 with ⟨c', e, _⟩ | ⟨c', e, h0, h1, h54⟩
+    · exact absurd e.symm (thr_ne_stub c' t)
+    · have := stub_inj e; subst this; exact ⟨h0, h1, h54⟩
+  have e1 : (Model.step prog s (stub t) v).cpu (thr t) = s.cpu (thr t) :=
+    step_other _ _ _ _ (thr_ne_stub t t)
+  have hum : ¬ masked (s.cpu (thr t)).pc := by
+    by_cases h0 : (s.cpu (stub t)).pc = 0
+    · exact hv0 h0
+    · exact h.unmasked t h0
+  have ht := (h.thrAt t).1
+  have hst := h.stubAt t
+  have hdT : dq (s.cpu (thr t)) < 35 := by
+    unfold masked at hum; simp only [dq]; (repeat' split) <;> omega
+  have hwT : wT s L t = [] := by unfold wT; exact wl_out hdT
+  have hwT' : wT (Model.step prog s (stub t) v) (Lstep s (stub t) L) t = [] := by
+    unfold wT; rw [e1]; exact wl_out hdT
+  have c1 : i.val + 2 ∉ (wT s L t).map Prod.fst := by rw [hwT]; simp
+  have c1' : i.val + 2 ∉ (wT (Model.step prog s (stub t) v) (Lstep s (stub t) L) t).map Prod.fst := by
+    rw [hwT']; simp
+  have hout : ¬ (35 ≤ (s.cpu (thr t)).pc ∧ (s.cpu (thr t)).pc ≤ 48) := by unfold masked at hum; omega
+  have hP : PendLe (Model.step prog s (stub t) v).g s.g t.val (L.LH t.val) := by
+    intro y _ h1
+    rcases next_one hn hR (stub t) v _ h1 with h2 | ⟨hp21, _⟩
+    · exact h2
+    · simp only [StubAt] at hst; omega
+  have hfull : full s.g t.val (i.val + 2) = 10 ∨ i.val + 2 ∉ L.LH t.val := by
+    by_cases hx : i.val + 2 ∈ L.LH t.val
+    · exact Or.inl (by simp [full, link_stored hn h hL hi (Or.inl hx)])
+    · exact Or.inr hx
+  by_cases c2 : i.val + 2 ∈ (wS s L t).map Prod.fst
+  · -- the stub holds `r`
+    have hq : 35 ≤ dq (s.cpu (stub t)) := Classical.byContradiction fun hq => by
+      unfold wS at c2; rw [wl_out (by omega)] at c2; simp at c2
+    obtain ⟨_, _, hws⟩ := walk_step hn h hL t (stub t) (Or.inr rfl) hq v
+    have hp : 56 ≤ (s.cpu (stub t)).pc ∧ (s.cpu (stub t)).pc ≤ 68 := by
+      simp only [StubAt] at hst; revert hq; simp only [dq]; (repeat' split) <;> omega
+    have hLH := (Lstep_walk (s := s) (L := L) (d := stub t) ⟨by omega, by omega, by omega⟩).1
+    have hnot : i.val + 2 ∉ L.LH t.val := fun hx => by
+      rcases lv_wl_mem hL (stub t) c2 with e | hx' | ⟨h45, e⟩
+      · omega
+      · exact lh_ld hn h hL t _ (Or.inr rfl) hx hx'
+      · exact (ack45 hn h hL t _ (Or.inr rfl) h45).1 (by rw [← e]; exact Or.inl hx)
+    rcases hws with hw | ⟨he, _⟩
+    · have hS' : i.val + 2 ∈ (wS (Model.step prog s (stub t) v) (Lstep s (stub t) L) t).map Prod.fst := by
+        rcases ho' with h1 | h1 | h1
+        · exact absurd h1 c1'
+        · exact h1
+        · rw [hLH] at h1; exact absurd h1 hnot
+      have := W_hold (IPI := IPI) (m := m) (m' := m') (Or.inr ⟨c1, c1', c2, hw⟩)
+        ⟨fun hh => absurd hh c1, fun _ => hS'⟩
+      refine ⟨by rcases this with h1 | ⟨h1, _⟩ <;> omega, fun hA => ?_⟩
+      unfold Aw at hA; simp only [c1, c2, ite_true, ite_false] at hA
+      have hns := res_self hn h hL (Or.inr rfl) hA
+      rcases this with h1 | ⟨_, hs⟩
+      · exact h1
+      · exact absurd hs hns
+    · unfold wS at c2; rw [he] at c2; simp at c2
+  · -- `r` on the mailbox
+    have hrL : i.val + 2 ∈ L.LH t.val := by
+      rcases ho with h1 | h1 | h1
+      · exact absurd h1 c1
+      · exact absurd h1 c2
+      · exact h1
+    have hfull' : full s.g t.val (i.val + 2) = 10 := hfull.resolve_right (fun h => h hrL)
+    obtain ⟨w0, w1, w2, w54, w55⟩ := stub_way t v hst
+    have hfr0 : ∀ (s' : Sys (n + n)) (m'' : Sent n) (L'' : Lists (n + n)), s'.cpu (thr t) = s.cpu (thr t) →
+        (s'.cpu (stub t)).pc = 0 → frontT IPI s' m'' L'' t ≤ front IPI 0 0 := by
+      intro s' m'' L'' e h0
+      simp only [frontT, h0, e, hout, ite_false, show ¬ ((0 : Nat) = 1) from by omega,
+        show ¬ ((0 : Nat) = 2) from by omega, show ¬ ((0 : Nat) = 54) from by omega,
+        show ¬ ((0 : Nat) = 55) from by omega, ne_eq, not_true_eq_false]
+      exact front_le0 IPI hum _
+    -- the way in: 0, 1, 2, 54
+    have way : ∀ (p p' : Nat), (s.cpu (stub t)).pc = p → ((Model.step prog s (stub t) v).cpu (stub t)).pc = p' →
+        (p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 54) → (p' = 1 ∨ p' = 2 ∨ p' = 54 ∨ p' = 55) →
+        frontT IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) t < frontT IPI s m L t →
+        W IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) i t ≤ W IPI s m L i t ∧
+        (Aw IPI s m L i t (stub t) →
+          W IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) i t < W IPI s m L i t) := by
+      intro p p' hp hp' hpp hpp' hf
+      have hLH : (Lstep s (stub t) L).LH t.val = L.LH t.val := by
+        rcases LH_step s (stub t) L t.val with e | ⟨h22, _⟩ | ⟨h34, _⟩
+        · exact e
+        · omega
+        · omega
+      have c2' : i.val + 2 ∉ (wS (Model.step prog s (stub t) v) (Lstep s (stub t) L) t).map Prod.fst := by
+        unfold wS; rw [wl_out (by simp only [dq]; (repeat' split) <;> omega)]; simp
+      obtain ⟨u1, u2⟩ := W_front (m := m) c1 c2 c1' c2' hLH hP (Nat.le_of_lt hf)
+      exact ⟨u1, fun _ => u2 hf⟩
+    simp only [StubAt] at hst
+    rcases hst with h0 | h0 | ⟨h0, _⟩ | ⟨h54a, h54b⟩
+    · refine way 0 1 h0 (w0 h0) (Or.inl rfl) (Or.inl rfl) ?_
+      have := front_unmasked (IPI := IPI) hum ((m t).getD 0)
+      simp only [frontT, w0 h0, h0, ite_true, hout, ite_false, show ¬ ((0 : Nat) = 1) from by omega,
+        show ¬ ((0 : Nat) = 2) from by omega, show ¬ ((0 : Nat) = 54) from by omega,
+        show ¬ ((0 : Nat) = 55) from by omega, ne_eq, not_true_eq_false]
+      unfold ARRIVE at this; omega
+    · refine way 1 2 h0 (w1 h0) (Or.inr (Or.inl rfl)) (Or.inr (Or.inl rfl)) ?_
+      simp [frontT, w1 h0, h0]
+    · refine way 2 54 h0 (w2 h0) (Or.inr (Or.inr (Or.inl rfl))) (Or.inr (Or.inr (Or.inl rfl))) ?_
+      simp [frontT, w2 h0, h0]
+    by_cases h54 : (s.cpu (stub t)).pc = 54
+    · refine way 54 55 h54 (w54 h54) (Or.inr (Or.inr (Or.inr rfl))) (Or.inr (Or.inr (Or.inr rfl))) ?_
+      simp [frontT, w54 h54, h54]
+    by_cases h55 : (s.cpu (stub t)).pc = 55
+    · -- the take
+      have hm := (h.mb hn t).2 (by omega) (by omega)
+      have hh0 := head_ne hL hrL
+      have hD : L.LH t.val = s.g "head" t.val :: (L.LH t.val).tail := by
+        have hc := hL.chH t.val; rw [oldS_g] at hc
+        obtain ⟨_, L'', e, _, _⟩ := hc.uncons hh0; rw [e]; rfl
+      have hLd : (Lstep s (stub t) L).LD (stub t) = L.LH t.val := by simp [Lstep, h55, ltake, hm]
+      have f1 : ((Model.step prog s (stub t) v).cpu (stub t)).pc = 56 := w55 h55
+      have f2 : ((Model.step prog s (stub t) v).cpu (stub t)).l "cur" = s.g "head" t.val := by
+        step_simp h55 prog_eq; simp [upd_apply, hm]
+      have f3 : ∀ y, (Model.step prog s (stub t) v).g "next" y = s.g "next" y := by
+        intro y; step_simp h55 prog_eq; simp [Store.set_def]
+      have hwS' : wS (Model.step prog s (stub t) v) (Lstep s (stub t) L) t = fl s.g t.val (L.LH t.val) := by
+        unfold wS; rw [hLd]
+        exact take_wl f3 (by simp [dq, f1]) (by rw [f2]; exact hh0) (by rw [f2]; exact hD)
+      have hin : i.val + 2 ∈ (wS (Model.step prog s (stub t) v) (Lstep s (stub t) L) t).map Prod.fst := by
+        rw [hwS', mem_fl]; exact hrL
+      have hW' : W IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) i t =
+          ((pre (i.val + 2) (L.LH t.val)).map (full s.g t.val)).sum + 8 := by
+        unfold W; simp only [c1', hin, ite_true, ite_false]; rw [hwS', wto_fl _ _ _ _ hrL, hfull']
+      have hW : W IPI s m L i t = 1 + ((pre (i.val + 2) (L.LH t.val)).map (full s.g t.val)).sum +
+          H * (n - 2 - (pre (i.val + 2) (L.LH t.val)).length) + OWN := by
+        unfold W; simp only [c1, c2, ite_false]; simp [frontT, h55]
+      rw [hW', hW]; unfold OWN; exact ⟨by omega, fun _ => by omega⟩
+    have hLH : (Lstep s (stub t) L).LH t.val = L.LH t.val := by
+      rcases LH_step s (stub t) L t.val with e | ⟨h22, _⟩ | ⟨h34, _⟩
+      · exact e
+      · omega
+      · omega
+    by_cases h69 : (s.cpu (stub t)).pc = 69
+    · -- the stub's return
+      have f1 : ((Model.step prog s (stub t) v).cpu (stub t)).pc = 0 := by
+        step_simp h69 prog_eq; simp [upd_apply]
+      have c2' : i.val + 2 ∉ (wS (Model.step prog s (stub t) v) (Lstep s (stub t) L) t).map Prod.fst := by
+        unfold wS; rw [wl_out (by simp [dq, f1])]; simp
+      have hf : frontT IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) t < frontT IPI s m L t := by
+        have := hfr0 _ m' (Lstep s (stub t) L) e1 f1
+        have hpre : frontT IPI s m L t = 1 + front IPI 0 0 := by simp [frontT, h69, walkAll, dq]
+        omega
+      obtain ⟨u1, u2⟩ := W_front (m := m) c1 c2 c1' c2' hLH hP (Nat.le_of_lt hf)
+      exact ⟨u1, fun _ => u2 hf⟩
+    · -- a walk of a chain taken before `r`
+      have hw : 56 ≤ (s.cpu (stub t)).pc ∧ (s.cpu (stub t)).pc ≤ 68 := by omega
+      have hq : 35 ≤ dq (s.cpu (stub t)) := by simp only [dq]; (repeat' split) <;> omega
+      have hq0 : dq (s.cpu (stub t)) ≠ 0 := by omega
+      obtain ⟨_, _, hws⟩ := walk_step hn h hL t (stub t) (Or.inr rfl) hq v
+      have hpc' := (walk_pc (s := s) (stub t) v).2 hw
+      have c2' : i.val + 2 ∉ (wS (Model.step prog s (stub t) v) (Lstep s (stub t) L) t).map Prod.fst := by
+        intro hx
+        rcases hws with hw' | ⟨_, hd0⟩
+        · exact c2 (hw'.mem (by omega) hx)
+        · unfold wS at hx; rw [wl_out (by omega)] at hx; simp at hx
+      have key : walkAll ((Model.step prog s (stub t) v).cpu (stub t))
+            (wS (Model.step prog s (stub t) v) (Lstep s (stub t) L) t) ≤ walkAll (s.cpu (stub t)) (wS s L t) ∧
+          (¬ Spin s.g t.val (s.cpu (stub t)) → walkAll ((Model.step prog s (stub t) v).cpu (stub t))
+            (wS (Model.step prog s (stub t) v) (Lstep s (stub t) L) t) < walkAll (s.cpu (stub t)) (wS s L t)) := by
+        unfold wS; unfold walkAll; simp only [hq0, ite_false]
+        rcases hws with hw' | ⟨he, hd0⟩
+        · rcases hw'.sum_lt with hl | ⟨he, hs⟩
+          · constructor <;> (try intro) <;> split <;> omega
+          · rw [he]; exact ⟨by split <;> omega, fun hns => absurd hs hns⟩
+        · rw [he, hd0]; simp
+      have hne : ∀ p, 56 ≤ p → p ≤ 69 → ¬ p = 0 ∧ ¬ p = 1 ∧ ¬ p = 2 ∧ ¬ p = 54 ∧ ¬ p = 55 :=
+        fun p h1 h2 => ⟨by omega, by omega, by omega, by omega, by omega⟩
+      have hf : frontT IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) t ≤ frontT IPI s m L t ∧
+          (¬ Spin s.g t.val (s.cpu (stub t)) →
+            frontT IPI (Model.step prog s (stub t) v) m' (Lstep s (stub t) L) t < frontT IPI s m L t) := by
+        obtain ⟨a1, a2, a3, a4, a5⟩ := hne _ hw.1 (by omega)
+        obtain ⟨b1, b2, b3, b4, b5⟩ := hne _ hpc'.1 hpc'.2
+        simp only [frontT, a1, a2, a3, a4, a5, b1, b2, b3, b4, b5, ite_false, ne_eq, not_false_eq_true,
+          ite_true]
+        exact ⟨by omega, fun hns => by have := key.2 hns; omega⟩
+      obtain ⟨u1, u2⟩ := W_front (m := m) c1 c2 c1' c2' hLH hP hf.1
+      refine ⟨u1, fun hA => u2 (hf.2 ?_)⟩
+      unfold Aw at hA
+      simp only [c1, c2, ite_false, show (s.cpu (stub t)).pc ≠ 0 from by omega, ne_eq,
+        not_false_eq_true, ite_true] at hA
+      exact res_self hn h hL (Or.inr rfl) hA
+
 end Own
+
+/-! ## The theorems -/
+
+section Main
+variable {n : Nat} {IPI : Nat} {m m' : Sent n} {s : Sys (n + n)} {L : Lists (n + n)}
+
+/-- **A target's part does not rise, and its awaited agent lowers it.**
+On every state the discipline `arrive IPI` reaches, with `L` its lists
+(xcall2_lists.lean), issuer `i` in its wait (pcs 30 to 51) and target
+`t` still owing `r = i + 2`: after any step the discipline allows,
+`W` is no higher while `t` still owes `r`, and lower after a step of
+the agent `Aw` names. -/
+theorem W_step (hn : n + n ≤ 4096) (hr : PReach prog (arrive IPI) (fun _ => none) (init (n + n)) m s)
+    (hL : ListsOK (oldS s) L) {i t : Fin n}
+    (hi : 30 ≤ (s.cpu (thr i)).pc ∧ (s.cpu (thr i)).pc ≤ 51) (ho : Owes s L i t)
+    (a : Fin (n + n)) (v : Nat)
+    (hok : (arrive IPI : Pace (n + n) (Sent n)).ok m s a v)
+    (hnx : (arrive IPI : Pace (n + n) (Sent n)).next m s a v m') :
+    (Owes (Model.step prog s a v) (Lstep s a L) i t →
+      W IPI (Model.step prog s a v) m' (Lstep s a L) i t ≤ W IPI s m L i t) ∧
+    (Aw IPI s m L i t a → Owes (Model.step prog s a v) (Lstep s a L) i t →
+      W IPI (Model.step prog s a v) m' (Lstep s a L) i t < W IPI s m L i t) := by
+  by_cases ha1 : a = thr t
+  · subst ha1
+    exact ⟨fun ho' => (W_thr hn hr hL hi ho v hok hnx ho').1,
+      fun hA ho' => (W_thr hn hr hL hi ho v hok hnx ho').2 hA⟩
+  by_cases ha2 : a = stub t
+  · subst ha2
+    exact ⟨fun ho' => (W_stub hn hr hL hi ho v hok ho').1,
+      fun hA ho' => (W_stub hn hr hL hi ho v hok ho').2 hA⟩
+  have := W_other hn hr hL hi ho a v ha1 ha2 hok hnx
+  exact ⟨fun _ => this.1, fun hA _ => this.2 hA⟩
+
+/-- **From pc 30 a target's part is at most `WAIT`**:
+`IPI + 32 (n - 2) + 21`. -/
+theorem W_wait (hn : n + n ≤ 4096) (hr : PReach prog (arrive IPI) (fun _ => none) (init (n + n)) m s)
+    (hL : ListsOK (oldS s) L) {i t : Fin n} (ho : Owes s L i t) :
+    W IPI s m L i t ≤ WAIT IPI n :=
+  W_le hn (ireach_of hr) hL IPI m ho
+
+end Main
+
+/-! No `sorry` beneath the theorems. -/
+
+/-- info: 'Concurrency.XCall2.ack_reach' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ack_reach
+/-- info: 'Concurrency.XCall2.W_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms W_step
+/-- info: 'Concurrency.XCall2.W_wait' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms W_wait
 
 end Concurrency.XCall2
