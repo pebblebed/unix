@@ -29,6 +29,8 @@ last thread was moved), 112 (`tprev` of the thread after the gap), 113
   The clause owed (the grain did not add it, by its rules): `n110 :
   c.pc = 110 → c.l "n" = 0` in `CpuOK`, made by `step_109_t` from its
   condition, as T.5b's `n67` is by `step_66_t`.
+  concurrency/turnstile2_sim.py's 40 runs keep it in every state at 110
+  (5172 of them; a wrapper, not yet in `check_inv`).
 -/
 
 set_option warningAsError true

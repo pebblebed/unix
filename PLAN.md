@@ -2475,9 +2475,44 @@ the stores do and nothing else; T.7 calls 67, 74, 75 and 92 with no
 hypothesis. The docstrings of turnstile2.lean and turnstile2_inv.lean
 point at concurrency/lend_walk2.lean (0cce3ec). The family builds with
 no sorry and no warning.
-T.6 (taken, 2026-11-12), the move's writes: 106 or 108, 110 or 112 (an unlink anywhere in
+T.6 (done, 2026-11-12, f838f72; 110, 117 and 119 under one hypothesis
+each, two clauses owed), the move's writes: 106 or 108, 110 or 112 (an unlink anywhere in
 a list, by `Gap`), 113, 115, 117 or 119, 120, 121 (the append at the
 new level, as T.4). Imitate: scheduler/runqueue2_inv.lean's requeue.
+Landed: concurrency/turnstile2_w6.lean, 106 and 108 by one lemma,
+`ListsOK.cut`: the witness after it is `wset W i (l1 ++ l2)`, the
+level `l1 ++ t :: l2` less `t` (`cut_facts`: `pv` the last of `l1` by
+the mirror and `Inv.no_prevStale`, `n` the first of `l2` by the
+chain), the new chain `l2`'s at 106 and `chain_cut` at 108;
+`CpuOK.sameC` and `CpuOK.afterCut` the other CPUs'.
+turnstile2_w6t.lean, 112, 113 and 115 by `Inv.frameB` (`lev_other`:
+a sleeper of the mover's lock is no other CPU's thread; `mov_t_other`:
+nor is the moved one), 110 by `ListsOK.tailM` (w5u's `tailQ` at the
+move's pcs). turnstile2_w6l.lean, 117 and 119 by `ListsOK.linkM`
+(T.4's `link` with the moved thread: `moving`, `cntHigh`, `emptyWin`
+close, the carrier traded back to a sleeper), `CpuOK.afterLinkM`,
+`no_last_tsM` at 117 (T.4b's `no_last_ts` for the move), 120 by
+`ListsOK.tailK2`, 121 by `Inv.frameB`. Three steps hold under a
+hypothesis `Inv` does not give; the clauses that give it (the grain
+did not add them, by its rules): (1) `step_110` under `hn : n = 0`:
+the branch at 109 comes to 110 only with `n` 0, no clause says so
+there, and with `n` not 0 the store of `pv` at the level's tail
+breaks `tail`. The clause: `n110 : c.pc = 110 → c.l "n" = 0` in
+`CpuOK`, made by `step_109_t` from its condition (as T.5b's `n67`).
+(2) `step_117` and `step_119` under `hlk : ∀ c0, c0.val + 1 = t →
+sleeping (s.cpu c0) → (s.cpu c0).l "l" = (s.cpu k).l "l"`: `mem` asks
+of every sleeper a CPU asleep on its lock, and `movSpin` says of a
+moved thread only that its CPU sleeps, not on which lock; with
+another the link breaks `mem`. The clause: in `ListsOK.movSpin`,
+`(s.cpu c').l "l" = (s.cpu c).l "l"` beside `sleeping (s.cpu c')`,
+made at 106 and 108 by `mem` of the thread taken (`ListsOK.cut`
+proves the mover's `movSpin` there) and kept since (a sleeping CPU's
+`l` is not written, `lockL`, nor the mover's); every frame that
+proves `movSpin` carries the conjunct as it carries `sleeping`.
+turnstile2_sim.py's 40 runs keep both (a wrapper, not yet in
+`check_inv`: 5172 states at 110, 49988 moving), and its own 40 runs
+still hold. With the clauses added, T.7 calls 110, 117 and 119 with
+them. The family builds with no sorry and no warning.
 T.7, the step theorem. Files: turnstile2_thm.lean. Statement:
 `inv_step` (every step keeps `Inv`: cases on the pc by model/
 Tactics.lean's `pc_cases`, a branch's sides by cases on its
