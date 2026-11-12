@@ -27,6 +27,7 @@
 # `mut` runs a wrong program, which must fail:
 #   noblocked  the reaper frees a zombie without reading its state
 #   anywake    the waker takes a thread without the enrolment's swap
+#   norecheck  the waker names what it took without reading its state
 #   nomark     neither a new thread's first act nor thread_free's
 #              reset clears the record's mark
 # and one that must not (`nomark1`: only the first act's clear is
@@ -73,12 +74,12 @@ def load_prog():
 
 PROG = load_prog()
 N = len(PROG)
-LEN = 160
+LEN = 161
 W0, WEND = 7, 7 + LEN
 def W2(p): return p + LEN                    # whole2.lean's pc p, here
 SWITCH = [i for i, x in enumerate(PROG) if x[0] == '.switch'][0]
 ENTRY = SWITCH + 1
-assert N == 399 and SWITCH == W2(182), (N, SWITCH)
+assert N == 400 and SWITCH == W2(182), (N, SWITCH)
 def find(pred): return [i for i, x in enumerate(PROG) if pred(x)]
 def one(pred):
     r = find(pred); assert len(r) == 1, r; return r[0]
@@ -97,6 +98,7 @@ assert PROG[RST + 3][1][1] == 'dead'
 RSEEN = one(lambda x: x[0] == '.br' and x[1][0] == '.eq' and x[1][1] == ('.var', 'rseen'))
 WCAS = one(lambda x: x[0] == '.cas' and x[2][1] == 'enr')
 POP_END = find(lambda x: x[0] == '.fetchAdd' and x[2][1] == 'tc_owner')
+STALL = (WCAS, WCAS + 1, WCAS + 2)
 CREATE_SB = one(is_store('sblk', 'ct'))
 TGSET = find(lambda x: x == ('.assign', 'tg', ('.var', 'ct')))[0]
 EXIT_DEAD = one(lambda x: x[0] == '.store' and x[1][1] == 'dead' and x[2] == ('.lit', 1))
@@ -107,6 +109,9 @@ if MUT == 'noblocked':
     PROG[RSEEN] = ('.label', 'mut')
 elif MUT == 'anywake':
     PROG[WCAS] = ('.assign', 'wo', ('.lit', 1))
+elif MUT == 'norecheck':
+    assert PROG[WCAS + 3][0] == '.br' and PROG[WCAS + 3][1][1] == ('.var', 'ws')
+    PROG[WCAS + 3] = ('.label', 'mut')
 elif MUT == 'nomark':
     PROG[FA] = ('.label', 'mut')
     PROG[RST] = ('.label', 'mut')
@@ -297,9 +302,19 @@ def one_run(seed, n, steps):
     rng = random.Random(seed)
     s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {}}
     lives = {}
+    stall = {}
     for i in range(steps):
         k = rng.randrange(n)
         c = s['cpu'][k]; pc = c['pc']
+        # a waker held around its take, now and then: the window a
+        # thread needs to be woken by another, run and enrol again
+        if pc in STALL and n > 1:
+            if k not in stall and rng.random() < 0.3:
+                stall[k] = rng.randrange(200, 3000)
+            if stall.get(k, 0) > 0:
+                stall[k] -= 1
+                continue
+        stall.pop(k, None)
         self0 = L_(c, 'self')
         try:
             pre_check(s, n, k)

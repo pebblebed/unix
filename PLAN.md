@@ -799,7 +799,13 @@ loop's five choices made by the work, so an arrival is only of a
 record just made or a thread just taken) and `rel_reach`, its
 simulation onto whole2.lean's program; threads/life2_sim.py checks
 the lifetime theorem, the cache, the token and the floating-point
-clauses with the fork on executions, and three wrong programs fail.
+clauses with the fork on executions, and four wrong programs fail.
+Mended the same day: the waker read a thread's state and then took
+its enrolment, so it could take a thread another waker had woken and
+that had run and enrolled again, still running, and its arrival
+failed (found while stating the invariant, then on executions with a
+waker stalled at its take); the read is after the take, and an
+enrolment taken too early is given back.
 OWED, in this order: the lifetime invariant of this program with no
 discipline assumed; the cache's hands; the floating-point invariant
 with the first act and the reset, and the fork's theorem; x86-TSO);
