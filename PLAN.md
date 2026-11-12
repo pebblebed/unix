@@ -908,6 +908,16 @@ outside the lock (the wait's loads of the sequence word at pcs 101,
 107, 167, 173), and whether `Footprint` admits a word that is only
 ever written by a draining instruction and loaded unlocked. No Lean
 changes. Check: `make -C files check`. The answer sizes g4b.
+Answered (files/INVARIANTS.md, under the pipe): yes, fd_tso's form
+fits as it is. The draining-only words (those six, and `current` and
+`state`) stay out of `prot`, where `Footprint` asks nothing of them,
+and fd_tso's `unprot_tso` is their theorem; the waits' unlocked loads
+need nothing. `Pend` is three pieces in fd_tso's manner: a section's
+pipe cells, a CPU's own `rbuf` and `wbuf`, and the maker's six
+stores, pending to its next read-modify-write, by a state fact as
+fd_tso's `Sole` (pipe_life.lean's `alone`), not by pc. So g4b is a
+smaller model's, by imitation of fd_tso, over `prog` now or `progC`
+after g4. A TSO run of the program (scratch, not kept) agreed.
 (g4, LARGER model: a simulation over 366 instructions and the lock's
 bodies, where the pc map and the chunks of `decide` need judgment)
 The four layers of the program as the C has it. New

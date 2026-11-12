@@ -657,6 +657,47 @@ Implementations:
     lock's specification, sequentially consistent; the refinement to
     the lock's code, the x86-TSO form and the emission are owed, and
     the C is trusted until it is emitted from there.
+    The x86-TSO form is model/DRF.lean's footprint form as
+    files/fd_tso.lean applies it, unchanged (PLAN.md, the pipe's row,
+    g3; read 2026-11-12, at pipe.lean's 366 instructions). By the
+    program's text:
+    - written only by read-modify-writes, which drain the buffer:
+      `rseq` and `wseq` (fetchAdd 83, 200, 236, 238, 293, 295),
+      `plive` (cas 8, xchg 258, 315), `boxr` and `boxw` (cas 26, 39;
+      xchg 34, 47), the lock's `owner` (cas at each acquire, xchg at
+      each release) and the CPU's `current` and `state` (xchg 0, 1);
+    - of these, loaded with no lock held: `rseq` at 101 and 107 and
+      `wseq` at 167 and 173, the waits' loads (the loads of `sq`, at
+      98 and 164, are under the lock), and `current` at each acquire,
+      a CPU's own;
+    - stored plainly: `ring`, `head`, `len`, `readers`, `writers`,
+      `pins`, a caller's `rbuf` and `wbuf`, and the proof's `hist`,
+      `rtot`, `wtot`. These are `prot`.
+    `Footprint` admits a word written only by a draining instruction
+    and loaded anywhere: such a word is left out of `prot`, and the
+    clauses ask only of `prot` words (`plain`, `apartAcc`) and of
+    pending stores (the rest, with `pendProt` keeping those to `prot`
+    words), so nothing is asked of it; no buffer ever holds it, and
+    fd_tso's `unprot_tso` (its box, its files' counts, its
+    allocator's words) is the theorem that memory has it as the view
+    does. So the waits' unlocked loads need nothing. What `Pend` must
+    hold, as fd_tso's three windows: a section of pipe `l`, that
+    pipe's protected cells; a CPU's own `rbuf` and `wbuf`, always
+    (the index carries `cpu`, and `wbuf` is stored outside any lock,
+    at 124); and the maker's stores (head, len, rtot, readers,
+    writers, pins at 10 to 16), which stay pending past the stores
+    until the maker's next read-modify-write (a box's cas or xchg,
+    or an acquire), so their footprint is a fact of the state, as
+    fd_tso's `Sole`, not a pc window: every stake in the pipe is
+    this CPU's and no box holds it (pipe_life.lean's `alone`, kept by
+    stakes moving only through the boxes). pipe_ring.lean's `foot`
+    covers the maker at 10 to 13 and the ring layer's cells only; it
+    is the SC half of the first window, not the whole `Pend`. A run of
+    the program under TSO (a buffer per CPU, flushed at random; 1.5
+    million steps) bore this out: only `prot` words were buffered, no
+    two buffers held one word, no access was to a word another CPU
+    had buffered, and the maker's stores were seen pending as far as
+    the acquire's cas at 60.
 
 
 Devices
