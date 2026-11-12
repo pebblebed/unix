@@ -305,6 +305,21 @@ adaptive lock does the same for the chain locks (adaptive.lean,
 chain_exclusive) and proves its own exclusion over the owner word
 (mutual_exclusion), under SC and under x86-TSO.
 
+The agent is a CPU in the models and a thread in the C. The models
+here name the agent by its CPU (`self` is `current[me]`), and the
+emitted C is right only where the code cannot move to another CPU
+between reading the CPU and using what it read, or where what it
+keeps is the thread. adaptive_acquire takes `self` from thread_self()
+(the two loads under one mask, threads/thread_prims.h) and reads the
+CPU's block nowhere else: `me` is assigned for the model's sake and
+read by no emitted line. turnstile_block reads `current` and stores
+`block_lock` with the chain's core lock held, so preemption is off.
+lend.c and scheduler/runqueue.c read nothing through the CPU: the
+queue and the thread are arguments. preempt_disable and
+preempt_enable (corelock_prims.h, trusted) change the CPU's count
+under a mask of their own. The table of every such read in the tree
+is threads/INVARIANTS.md, "Reading the CPU's block".
+
 Who holds what. A stub holds nothing. The idle thread holds core locks
 only, and never blocks; the one exception is the boot CPU's idle
 context before any other CPU runs, which takes adaptive locks

@@ -28,6 +28,14 @@ def ctx : Ctx where
     else if g = "state" then s!"{i}->state"
     else if g = "current" then s!"{i}->current"
     else s!"{g}[{i}]"   -- onts, blk and the lock words live in call bodies, never printed
+  -- The thread running this code. The model reads the CPU into `me`
+  -- and then `current[me]`; in C that is two loads a preemption can
+  -- come between, leaving `self` the thread now running on the CPU
+  -- left. thread_self() is the two under one mask
+  -- (threads/thread_prims.h). `me` is then read by no emitted line.
+  indexedE := fun g e =>
+    if g = "current" ∧ e = .var "me" then some "thread_self()" else none
+  plain   := fun g => g = "current"
   prim    := fun p => s!"{p}()"
   cpu     := "cpu_id()"
   localType := fun x => if x = "self" ∨ x = "old" then "struct thread *"
@@ -38,7 +46,7 @@ def ctx : Ctx where
 
 def acquireFn : Fn :=
   { name := "adaptive_acquire", params := "struct adaptive *l", paramNames := ["l"], body := acquire,
-    extraLocals := ["b"] }
+    extraLocals := ["b"], ghost := ["me"] }
 def releaseFn : Fn :=
   { name := "adaptive_release", params := "struct adaptive *l", paramNames := ["l"], body := release,
     extraLocals := ["b", "more"] }

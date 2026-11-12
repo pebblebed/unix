@@ -17,12 +17,12 @@ void adaptive_release(struct adaptive *l);
 void adaptive_acquire(struct adaptive *l)
 {
     uint64_t b;
-    struct ccb *me;
+    struct ccb *me __attribute__((unused));
     struct thread *self;
     struct thread *old;
     uint64_t st;
     me = this_ccb();
-    self = __atomic_load_n(&me->current, __ATOMIC_ACQUIRE);
+    self = thread_self();
     while (1) {
         old = THREAD_NONE;
         (void)__atomic_compare_exchange_n(&l->owner, &old, self, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);

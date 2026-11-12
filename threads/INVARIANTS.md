@@ -312,7 +312,7 @@ the code):
   hal/fpu_image.c copy_in_fpu, hal/     system calls             RACY,
     fpu.c fpu_area_init, fpu_area_copy                             mended
   concurrency/adaptive.c                thread context, nothing  RACY,
-    adaptive_acquire (me, self)           held                     owed
+    adaptive_acquire (me, self)           held                     mended
 
 What each racy read could do, the reader having moved between the
 loads. preempt_disable: the count of the CPU left is raised and never
