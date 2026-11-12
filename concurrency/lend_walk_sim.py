@@ -13,8 +13,8 @@
 #     inheritor is counted at its level;
 #   - a wake finds its thread BLOCKED.
 #   - lend_walk_inv.lean's roles against the tickets actually held,
-#     one holder a chain, and its clauses lAbove, ownsBelow,
-#     asleepAbove, xAbove, l2Above and ownerPinned.
+#     one holder a chain, and its clauses lAbove, ownsBelow, stackOK,
+#     nbOK, asleepAbove, xAbove, l2Above and ownerPinned.
 # And whenever every chain lock is free and no releaser stands between
 # its clear of the owner and its chain lock:
 #   A. a thread asleep on lock l, l owned: l's turnstile lends to the
@@ -172,6 +172,16 @@ def check_inv(s, n):
             if g.get(('owner', y), 0) == me and not (y <= L(c, 'top') or (pushing(c) and y == L(c, 'l'))):
                 raise Bad(f'ownsBelow: {me} owns {y} at pc {c["pc"]}')
         if g.get(('on', me), 0) and not (blocking(c) and g[('on', me)] == L(c, 'l')): raise Bad('asleepAbove')
+        mine = [y for y in range(1, NLOCKS + 1) if g.get(('owner', y), 0) == me]
+        for y in mine:
+            if y <= L(c, 'top'):
+                bl = g.get(('below', y), 0)
+                if not (bl < y and (bl == 0 or bl in mine) and all(z <= bl for z in mine if z < y)):
+                    raise Bad(f'stackOK at {y}')
+        if 155 <= c['pc'] <= 185:
+            nb = L(c, 'nb')
+            if not (nb < L(c, 'l') and (nb == 0 or nb in mine) and all(z <= nb for z in mine if z < L(c, 'l'))):
+                raise Bad('nbOK')
         if 47 <= c['pc'] <= 138 and not (L(c, 'l') <= L(c, 'x') <= NLOCKS): raise Bad('xAbove')
         if 108 <= c['pc'] <= 137 and not (L(c, 'l2') == 0 or L(c, 'x') < L(c, 'l2') <= NLOCKS): raise Bad('l2Above')
         if pinning(c) and L(c, 'o'):

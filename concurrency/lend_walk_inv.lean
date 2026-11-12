@@ -18,6 +18,11 @@ read off its pc and locals (`outer`, `hop`, `rel`), a chain has at
 most one holder, and a waiter's ticket is never the one being served
 while the chain has a holder.
 
+A thread's locks are a stack through `below` (`stackOK`), so that a
+release leaves `top` at the highest lock still owned (`nbOK`, read
+before the owner word is cleared: lend_walk_sim.py found the test
+wrong the other way round).
+
 The rank facts are what make the walk's chains ascend. A thread's
 `top` is the highest lock it owns; it sleeps only on a lock above
 `top` (`asleepAbove`); every lock it owns is at most `top`, but for
@@ -92,6 +97,15 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   relL : (154 ≤ c.pc ∧ c.pc ≤ 185) → c.l "l" = c.l "top" ∧ c.l "l" ≠ 0
   /-- A lock the thread owns is on its stack, or just won. -/
   ownsBelow : ∀ y, g "owner" y = c.id + 1 → y ≤ c.l "top" ∨ (pushing c ∧ y = c.l "l")
+  /-- The stack: under a lock the thread owns and has pushed lies the
+  next lock it owns, and nothing of its own between. -/
+  stackOK : ∀ y, g "owner" y = c.id + 1 → y ≤ c.l "top" →
+    g "below" y < y ∧ (g "below" y ≠ 0 → g "owner" (g "below" y) = c.id + 1) ∧
+    ∀ z, g "owner" z = c.id + 1 → z < y → z ≤ g "below" y
+  /-- A release has read what lies under the lock it gives up. -/
+  nbOK : (155 ≤ c.pc ∧ c.pc ≤ 185) →
+    c.l "nb" < c.l "l" ∧ (c.l "nb" ≠ 0 → g "owner" (c.l "nb") = c.id + 1) ∧
+    ∀ z, g "owner" z = c.id + 1 → z < c.l "l" → z ≤ c.l "nb"
   /-- The thread is enrolled only in the block path, on its lock. -/
   asleepAbove : g "on" (c.id + 1) ≠ 0 → blocking c ∧ g "on" (c.id + 1) = c.l "l"
   /-- The chain a ticket is for. -/
