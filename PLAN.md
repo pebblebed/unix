@@ -933,10 +933,14 @@ without this one). Its invariant is stated
 the simulator): the first family's, with one predicate for whom a
 turnstile may lend to (`Cand`: the owner, a releaser not yet through
 lend_return, a thread in transit) and that a popped thread stays
-asleep until its popper wakes it (`Popped`). Owed: `inv_step`, the
-cover and the counts ported (the walk reads the inheritor at a free
-lock, so the invariant and the cover are proved together), then the
-cover with no chain lock held.
+asleep until its popper wakes it (`Popped`). `inv_step` is proved
+(2026-11-12, lend_walk2_step.lean, all 259 instructions, a
+checkpoint) with one hypothesis left for the cover: that a turnstile
+lends only to a candidate, which the walk reads at one instruction
+(the inheritor of a free lock). Owed: the cover ported and proved
+with it, which discharges that hypothesis and gives `inv_reach`,
+the lock order, the hop bound and that a wake finds its thread
+BLOCKED; the counts ported; then the cover with no chain lock held.
 The invariant is stated (2026-11-12, row B2, the second checkpoint):
 concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its

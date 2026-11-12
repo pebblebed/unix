@@ -326,7 +326,8 @@ Map of the source tree:
                          (provisional): the program only, a
                          checkpoint; lend_walk2_sim.py checks it on
                          executions; lend_walk2_inv.lean states its
-                         invariant
+                         invariant and lend_walk2_step.lean proves
+                         it across a step, given the cover's clause
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet

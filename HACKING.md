@@ -300,6 +300,9 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        the first, proved with it)
     concurrency/lend_walk_count  <2   (a third; lend's equation
                                        over the locks' turnstiles)
+    concurrency/lend_walk2_step  ~3   (259 instructions in eight
+                                       windows, the first family's
+                                       cases carried by a pc map)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)
