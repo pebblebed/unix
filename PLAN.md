@@ -1106,8 +1106,13 @@ Inv.no_tailStale, Inv.no_prevStale), that a scan which found a level
 empty is not at the last (Inv.scan_on), that the count is the total
 outside its windows (Inv.cnt_total), and that an awake thread in no
 CPU's hand does not name a lock's turnstile (Inv.awake_not_carrier).
-Left of the 125: the prologue, the ticket and the releases, the
-wake-up store, and the writes.
+Fourth window in (2026-11-12): concurrency/turnstile2_lock.lean, the
+chain lock's own steps: the ticket (8) and the releases (122, 39),
+by Inv.frame (Inv.local with the lock's three clauses left to the
+step). For the block's release the frame was loosened: a linked
+blocker goes to sleep in that one step (RolesEq.rAS, rSleepNew), its
+place on a list read off the invariant (Inv.at39). Left of the 125:
+the prologue (0 to 2), the wake-up store (45), and the writes.
 Also owed on this family, asked by the coordinating session for
 lend_inherit's argument (the owner's working assumption for "sleepers
 left behind at a release": the releaser lends the turnstile's best

@@ -356,6 +356,8 @@ Map of the source tree:
                          `on` names a lock, seen from inside that
                          lock's chain section, is on the level its
                          `tpri` says)
+      turnstile2_lock.lean the chain lock's own steps: the ticket
+                         and the two releases
       lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a

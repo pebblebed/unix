@@ -59,14 +59,16 @@ structure RolesEq (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
   rTransit   : ∀ l τ, g "lts" l ≠ 0 → g "ts" τ = g "lts" l → (transit c' l τ ↔ transit c l τ)
   rSwapWin   : ∀ l, swapWin c' l ↔ swapWin c l
   rSobjWin   : ∀ u, sobjWin c u → sobjWin c' u
-  rAppended  : appended c' ↔ appended c
-  rSleeping  : sleeping c' ↔ sleeping c
+  /-- A linked blocker goes to sleep in one step, the release at 39. -/
+  rAS        : appended c ∨ sleeping c → appended c' ∨ sleeping c'
+  rSleeping  : sleeping c → sleeping c'
+  rSleepNew  : sleeping c' → sleeping c ∨ c.pc = 39
   rPopping   : popping c' ↔ popping c
   rMoving    : moving c' ↔ moving c
   rPoppedT   : popping c → poppedT c' = poppedT c
   movT      : moving c → c'.l "t" = c.l "t"
   lockL     : (appended c ∨ sleeping c) → c'.l "l" = c.l "l"
-  pc39      : c'.pc = 39 ↔ c.pc = 39
+  pc39      : c'.pc = 39 → c.pc = 39
   live      : 3 ≤ c'.pc ↔ 3 ≤ c.pc
   swap87    : ∀ τ τ', (c'.pc = 87 ∧ ((c'.l "w" = τ ∧ c'.l "t" = τ') ∨ (c'.l "w" = τ' ∧ c'.l "t" = τ))) ↔
                 (c.pc = 87 ∧ ((c.l "w" = τ ∧ c.l "t" = τ') ∨ (c.l "w" = τ' ∧ c.l "t" = τ)))
@@ -74,8 +76,8 @@ structure RolesEq (g : Store) (W : Nat → List Nat) (c c' : Cpu) : Prop where
 theorem RolesEq.rfl {g : Store} {W : Nat → List Nat} {c : Cpu} : RolesEq g W c c :=
   ⟨fun _ => id, fun _ => id, fun _ => id, fun _ => id, fun _ => id,
    fun _ => Iff.rfl, fun _ => Iff.rfl, fun _ => Or.inl, fun _ _ _ _ => Iff.rfl, fun _ => Iff.rfl,
-   fun _ => id, Iff.rfl, Iff.rfl, Iff.rfl, Iff.rfl, fun _ => Eq.refl _, fun _ => Eq.refl _,
-   fun _ => Eq.refl _, Iff.rfl, Iff.rfl, fun _ _ => Iff.rfl⟩
+   fun _ => id, id, id, Or.inl, Iff.rfl, Iff.rfl, fun _ => Eq.refl _, fun _ => Eq.refl _,
+   fun _ => Eq.refl _, id, Iff.rfl, fun _ _ => Iff.rfl⟩
 
 section congr
 
@@ -103,7 +105,8 @@ theorem Nxt_congr (hg : GSame s.g s'.g) (a b : Nat) : Nxt s'.g a b ↔ Nxt s.g a
 /-- Two states that agree on the words and in every CPU's roles
 satisfy `ListsOK` together. -/
 theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
-    (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c)) : ListsOK s' W where
+    (hr : ∀ c, RolesEq s.g W (s.cpu c) (s'.cpu c))
+    (h39 : ∀ c : Fin n, (s.cpu c).pc = 39 → ∃ i, c.val + 1 ∈ W i) : ListsOK s' W where
   chain i := by
     rw [hg.head]
     exact (h.chain i).congr_on (fun a _ b => by simp only [Nxt, hg.tnext])
@@ -129,21 +132,24 @@ theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
     obtain ⟨c, e, hll, ha, hb⟩ := h.mem l τ hl ((member_congr hg l τ).1 hm)
     refine ⟨c, e, ?_, ?_, ?_⟩
     · rw [(hr c).lockL ha]; exact hll
-    · rcases ha with ha | ha
-      · exact Or.inl ((hr c).rAppended.2 ha)
-      · exact Or.inr ((hr c).rSleeping.2 ha)
+    · exact (hr c).rAS ha
     · intro hh; rw [hg.state]
-      exact hb (hh.imp (hr c).pc39.1 (hr c).rSleeping.1)
+      refine hb ?_
+      rcases hh with hh | hh
+      · exact Or.inl ((hr c).pc39 hh)
+      · exact ((hr c).rSleepNew hh).symm
   spinMem c hs hb := by
     rw [hg.state] at hb
-    rcases h.spinMem c ((hr c).rSleeping.1 hs) hb with h1 | ⟨c', hp, e⟩ | ⟨c', hm, e⟩
+    rcases (hr c).rSleepNew hs with hs' | h9
+    case inr => exact Or.inl (h39 c h9)
+    rcases h.spinMem c hs' hb with h1 | ⟨c', hp, e⟩ | ⟨c', hm, e⟩
     · exact Or.inl h1
     · exact Or.inr (Or.inl ⟨c', (hr c').rPopping.2 hp, by rw [(hr c').rPoppedT hp]; exact e⟩)
     · exact Or.inr (Or.inr ⟨c', (hr c').rMoving.2 hm, by rw [(hr c').movT hm]; exact e⟩)
   popSpin c hp := by
     have hp' := (hr c).rPopping.1 hp
     obtain ⟨c', e, hs⟩ := h.popSpin c hp'
-    exact ⟨c', by rw [(hr c).rPoppedT hp']; exact e, (hr c').rSleeping.2 hs⟩
+    exact ⟨c', by rw [(hr c).rPoppedT hp']; exact e, (hr c').rSleeping hs⟩
   popNot c hp i := by
     have hp' := (hr c).rPopping.1 hp
     rw [(hr c).rPoppedT hp']; exact h.popNot c hp' i
@@ -159,7 +165,7 @@ theorem ListsOK.congr (h : ListsOK s W) (hg : GSame s.g s'.g)
     have hm' := (hr c).rMoving.1 hm
     obtain ⟨hb, c', e, hs⟩ := h.movSpin c hm'
     rw [(hr c).movT hm', hg.state]
-    exact ⟨hb, c', e, (hr c').rSleeping.2 hs⟩
+    exact ⟨hb, c', e, (hr c').rSleeping hs⟩
   cntOK l hl hlo hhi := by
     rw [hg.lts] at hl ⊢; rw [hg.cnt]
     exact h.cntOK l hl (fun c hc => hlo c (((hr c).rCntLow l).2 hc))
@@ -211,12 +217,19 @@ end congr
 /-- A step of CPU `k` alone that writes none of the words and changes
 none of its roles keeps `ListsOK`. -/
 theorem ListsOK.local {s : Sys n} {W : Nat → List Nat} (h : ListsOK s W) (k : Fin n) (c' : Cpu)
-    (g' : Store) (ctx' : Nat → Ctxt) (hg : GSame s.g g') (hr : RolesEq s.g W (s.cpu k) c') :
+    (g' : Store) (ctx' : Nat → Ctxt) (hg : GSame s.g g') (hr : RolesEq s.g W (s.cpu k) c')
+    (h39 : ∀ c : Fin n, (s.cpu c).pc = 39 → ∃ i, c.val + 1 ∈ W i) :
     ListsOK ({ g := g', cpu := upd s.cpu k c', ctx := ctx' } : Sys n) W :=
   h.congr hg (fun c => by
     by_cases hck : c = k
     · subst hck; simp only [upd_same]; exact hr
-    · simp only [upd_ne _ _ _ _ hck]; exact RolesEq.rfl)
+    · simp only [upd_ne _ _ _ _ hck]; exact RolesEq.rfl) h39
+
+/-- A blocker about to release is on its list. -/
+theorem Inv.at39 {s : Sys n} (h : Inv s) {W : Nat → List Nat}
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (c : Fin n) (h9 : (s.cpu c).pc = 39) :
+    ∃ i, c.val + 1 ∈ W i :=
+  ⟨_, by rw [← h.ids c]; exact mem_of_getLast? ((hC c).last (by omega))⟩
 
 /-- `CpuOK` reads the eleven words and `current`: with those unchanged
 a CPU's clauses stand. -/
@@ -265,7 +278,7 @@ theorem Inv.local {s : Sys n} (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s
       rw [htk]; exact h.lkTk c _ hne hc hk (hbb ▸ hb)
     · simp only [upd_ne _ _ _ _ hck, upd_ne _ _ _ _ hck'] at hc hc'' hb ⊢
       exact h.lkTk c c'' hne hc hc'' hb
-  lists := ⟨W, hL.local k c' g' ctx' hg hr, fun c => by
+  lists := ⟨W, hL.local k c' g' ctx' hg hr (h.at39 hC), fun c => by
     by_cases hck : c = k
     · subst hck; simp only [upd_same]; exact hc'
     · simp only [upd_ne _ _ _ _ hck]; exact (hC c).same hg hcur⟩
