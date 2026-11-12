@@ -1110,6 +1110,12 @@ establishes is taken as an axiom by everything that runs after it.
     static assertions are that the numbers the Lean holds (NSIG, the
     six signals named, SIG_DFL, SIG_IGN, the two bits, SIG_BLOCK and
     the rest) are the C's.
+  proc/sigfatal_prims.h, the group's fatal signal. Trusted, of what
+    the emitted sigfatal.c calls under proc_lock: sig_fatal_get reads
+    p->pending and sig_fatal_put stores the value given in it and
+    nothing else, by a release store that proc/signal.c's leaving()
+    pairs with an acquire load. Its static assertion is that NSIG is
+    the Lean's.
     The idle thread is the record in the CCB, written by sched_init on
     the CPU running it before it takes interrupts.
   hal/smp.c, smp_online. Returns the number of CPUs that have reached

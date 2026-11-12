@@ -54,6 +54,7 @@ defaultTargets = [
   "exec_stack_gen",
   "sigmask_gen",
   "sigtake_gen",
+  "sigfatal_gen",
   "vm",
   "arch",
   "concurrency",
@@ -412,6 +413,8 @@ roots = [
   "proc.sigtake",
   "proc.sigtake_step",
   "proc.sigtake_gen",
+  "proc.sigfatal",
+  "proc.sigfatal_gen",
   "proc.proc_table",
   "proc.proc_table_gen",
   "proc.proc_table_inv",
@@ -461,6 +464,11 @@ root = "proc.sigmask_gen"
 name = "sigtake_gen"
 srcDir = "."
 root = "proc.sigtake_gen"
+
+[[lean_exe]]
+name = "sigfatal_gen"
+srcDir = "."
+root = "proc.sigfatal_gen"
 
 [[lean_lib]]
 name = "time"

@@ -5,8 +5,8 @@ is a particular pattern of sharing among threads, address spaces, and
 the other resources listed below; it is not a kernel object of its own.
 fork, vfork and pthread_create are all clone with particular flags, and
 nothing in the kernel treats them as distinct beyond their flags.
-The trusted C left in this directory is 2639 lines (proc.c, sys.c,
-signal.c and exec.c, 2026-11-12, after P2's p6).
+The trusted C left in this directory is 2636 lines (proc.c, sys.c,
+signal.c and exec.c, 2026-11-12, after P2's p9).
 
 
 Definitions
@@ -416,6 +416,29 @@ outside the lock, which model/DRF.lean's discipline does not cover).
 Relies on: concurrency/'s adaptive lock, by its specification;
 "SIGKILL and SIGSTOP are never blocked" above, for the masks the
 test program writes.
+
+A group dies with one fatal signal, the first. The word it dies with
+(`p->pending`, 0 while the group lives) is set by sig_fatal_set
+(proc/sigfatal.c, emitted from proc/sigfatal.lean): the word read,
+and only if it is 0 and the number is a signal, the number stored.
+In every reachable state of any number of threads setting any
+group's word with any number under proc_lock, and reading it outside:
+the store is by the lock's one holder, which read 0 and finds 0 still,
+of a signal of 1 to NSIG (put_found_zero, lock_exclusive); no other
+instruction writes the word (only_put); so a step that changes it is
+that store, from 0 to that call's signal (fatal_set), and a word that
+is not 0 never changes again (fatal_stays). On executions
+(proc/sigfatal_sim.py, with two mutants that must fail). Read, not
+proved: that proc/signal.c's make_fatal holds proc_lock around the
+call; that proc/proc.c's three other writes of the word
+(proc_fault_exit, post_signal for SIGKILL, kill_thread) are the same
+test and store under the lock, written out there, not yet calls of
+it; that a group's record starts zeroed and nothing clears the word;
+proc/sigfatal_prims.h's two primitives. Under the sequentially
+consistent semantics, one thread per CPU; the read outside the lock
+(leaving(), an acquire load against the primitive's release store)
+is model/DRF.lean's open case, and the x86-TSO form is owed. Relies
+on: concurrency/'s adaptive lock, by its specification.
 
 A call interrupted by a signal is restarted or fails, never both.
 A primitive that returns ERESTARTSYS or ERESTARTNOHAND has done

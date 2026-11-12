@@ -4,7 +4,9 @@
  * a thread's mask (proc/sigmask.c, from proc/sigmask.lean: SIGKILL
  * and SIGSTOP are never in one), the choice and taking of a pending
  * signal and a fault's action (proc/sigtake.c, from
- * proc/sigtake.lean), which are emitted.
+ * proc/sigtake.lean) and the setting of the group's fatal signal
+ * (proc/sigfatal.c, from proc/sigfatal.lean: the first kept), which
+ * are emitted.
  *
  * A signal sent to a group is a bit in the group's pending set
  * (kill; a child's exit when the parent handles SIGCHLD). Nothing
@@ -52,6 +54,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "proc/proc.h"
+#include "proc/sigfatal_prims.h"
 #include "proc/sigmask_prims.h"
 #include "proc/sigtake_prims.h"
 #include "syscall/syscall.h"
@@ -110,8 +113,7 @@ bool proc_signal_ready(void)
 static void make_fatal(struct proc *p, uint64_t sig)
 {
     adaptive_acquire(&proc_lock);
-    if (p->pending == 0)
-        p->pending = sig;
+    sig_fatal_set(p, sig);                           /* the first fatal signal kept (proc/sigfatal.c) */
     adaptive_release(&proc_lock);
     proc_wake(p);                                    /* its threads blocked on the channel see it */
 }
