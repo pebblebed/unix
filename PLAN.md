@@ -1492,8 +1492,10 @@ the switch is a go (49384cb, grains (7) and (8) of S4's list); and of
 the page walk's hardware lines in arch/x86_64/INVARIANTS.md, (a) is
 confirmed and (b) is the owner's belief, with the remark that INVLPG
 and a write of CR3 are write fences, so the difference is hard for
-software to observe. Still the owner's: line (c) of those, CR0.WP,
-the timer's delivery and Fq; the slab's per-frame state (K1); the NT
+software to observe; (c), the accessed and dirty bits, is confirmed;
+and with CR0.WP set ring 0 obeys read-only, confirmed. Still the
+owner's: the timer's delivery and Fq; the slab's per-frame state
+(K1); the NT
 flag (P1); copy-on-write's three choices; the files and vm layering;
 the lock order checked at run time; the microkernel write-up.
 P1's session, signal delivery's first landing being in (76231de,

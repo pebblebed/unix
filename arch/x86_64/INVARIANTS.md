@@ -164,13 +164,13 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     page walk on any CPU: an entry reads as the
     old word or the new one.                      vm/tlb.lean: map, unmap
   Page walks and the store buffer. Three lines,
-    NEW 2026-11-11. (a) and (b) were answered by
+    NEW 2026-11-11. All three were answered by
     the owner on 2026-11-12, from knowledge of
     the hardware and not from a reading of the
-    SDM's text; (c) is NOT YET CHECKED. The SDM
-    was not at hand when they were written, so
-    the sections are cited from memory and are
-    still to be verified:
+    SDM's text. The SDM was not at hand when
+    they were written, so the section numbers
+    are cited from memory and are still to be
+    verified:
     (a) A page walk reads paging-structure
     entries from memory or from its own CPU's
     paging-structure caches, never from another
@@ -212,7 +212,9 @@ named. (Intel SDM references are to volume 2 for instructions, volume
     has no hardware write to an entry at all; this
     line is why. No theorem can carry it as a
     hypothesis until the model's entries have the
-    bits.                                         vm/kva_walk_tso.lean (no step)
+    bits. CONFIRMED by the owner (2026-11-12):
+    the accessed and dirty bits behave as this
+    line expects.                                 vm/kva_walk_tso.lean (no step)
   Clearing CR4.PGE and setting it again
     invalidates every TLB and paging-structure
     entry, global ones included (4.10.4.1).       vm/tlb.lean: evict
@@ -439,7 +441,8 @@ establishes is taken as an axiom by everything that runs after it.
     instruction write through a read-only entry. The kernel's own
     image and direct map are mapped writable, so no kernel write
     depended on WP being clear. (New with copy-on-write,
-    2026-11-12, and not yet checked by the owner: PLAN.md, item 9.) space_switch is tlb.lean's join then load: the CPU's bit
+    2026-11-12; CONFIRMED by the owner the same day: ring 0 still
+    obeys read-only.) space_switch is tlb.lean's join then load: the CPU's bit
     goes into kernel_cpus and the space's set by locked instructions,
     the root is loaded, and the bit leaves the previous space's set;
     ccb.space names the loaded space. tlb_flush_local is INVLPG;
