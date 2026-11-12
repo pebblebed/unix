@@ -1989,7 +1989,8 @@ running thread) writes a nonzero `on`; with it `hon` is `onClr` at pc
 91 and T.7 calls `step_91` with it. turnstile2_sim.py's 40 runs keep
 the clause in every state at 70 to 91 (checked by a wrapper, not yet
 in the simulator's `check_inv`).
-T.2, the prologue, pcs 0 to 2. Files: turnstile2_w1.lean. They
+T.2 (taken, 2026-11-12), the prologue, pcs 0 to 2. Files:
+turnstile2_w1.lean. They
 write `current`, `state` and `ts` of the CPU's own thread, and the
 thread becomes live at pc 3. Needs: a frame like `Inv.frameS` for
 one thread's `ts` (GSameL less `ts`; what `carry`, `ownInj`,
