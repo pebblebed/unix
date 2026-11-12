@@ -111,7 +111,7 @@ theorem CpuOK.sameD {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK g
     rw [hl (by unfold inCrit; omega)]; exact h.tsNone hh
   have a3 : c.pc = 23 → g' "ts" (c.id + 1) = c.l "ts" ∧ g' "lts" (c.l "l") = 0 := fun hh => by
     rw [hl (by unfold inCrit; omega), es]; exact h.tsOwn hh
-  have a4 : ((24 ≤ c.pc ∧ c.pc ≤ 40) ∨ (54 ≤ c.pc ∧ c.pc ≤ 73) ∨ (78 ≤ c.pc ∧ c.pc ≤ 91) ∨
+  have a4 : ((24 ≤ c.pc ∧ c.pc ≤ 40) ∨ (54 ≤ c.pc ∧ c.pc ≤ 74) ∨ (78 ≤ c.pc ∧ c.pc ≤ 91) ∨
       (99 ≤ c.pc ∧ c.pc ≤ 122)) → g' "lts" (c.l "l") = c.l "ts" ∧ c.l "ts" ≠ 0 := fun hh => by
     rw [hl (by unfold inCrit; omega)]; exact h.tsActive hh
   have a5 : (75 ≤ c.pc ∧ c.pc ≤ 77) → g' "lts" (c.l "l") = 0 := fun hh => by

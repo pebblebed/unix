@@ -10,17 +10,11 @@ continued (PLAN.md, B2's T.5): the turnstile handed back, pcs 74 and
 who keeps the turnstile (`lastKeeps`); the lock names no turnstile
 after 74 and the turnstile names no lock after 75.
 
-Each holds under one hypothesis that `Inv` does not give (PLAN.md,
-B2's T.5, says which clause would give it; turnstile2_sim.py's runs
-keep both):
-
-* `step_74` under `h74 : lts[l] = ts`: the store must know which
-  turnstile it unnames. `tsActive` speaks to pc 73 and stops; at 74 no
-  clause ties the lock's word to the CPU's `ts`, and with another
-  turnstile there the store would leave that one named by no lock with
-  its sleepers (`inactive`). The clause owed: `tsActive`'s range to
-  take in 74.
-* `step_75` under `hon : on[t] = 0`: after the store of `sobj`
+* `step_74` is proved: the store must know which turnstile it
+  unnames, and `tsActive`'s range takes in 74 (PLAN.md, B2's T.5b),
+  so the lock names the CPU's `ts` there.
+* `step_75` holds under `hon : on[t] = 0`, which `Inv` does not give
+  (turnstile2_sim.py's runs keep it): after the store of `sobj`
   `inactive` asks that no lock name `ts`. Another lock `l'` that did
   would have a carrier naming `ts`, which by `ownInj` is the thread
   handed back, `t`; and `t`, on no list and no other waker's, is in
@@ -312,13 +306,13 @@ theorem ListsOK.handBack (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W
 end handback
 
 set_option maxHeartbeats 4000000 in
-/-- The lock lets go of the turnstile handed back, given that the lock
-names it (`h74`; PLAN.md, B2's T.5: the clause owed is `tsActive` at
-74). The waker's `sobjWin` opens; no other CPU reads the lock's word,
-since one in a chain section holds another lock. -/
+/-- The lock lets go of the turnstile handed back, which it names
+(`tsActive` at 74). The waker's `sobjWin` opens; no other CPU reads
+the lock's word, since one in a chain section holds another lock. -/
 theorem step_74 (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
-    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 74)
-    (h74 : s.g "lts" ((s.cpu k).l "l") = (s.cpu k).l "ts") : Inv (step prog s k v) := by
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 74) :
+    Inv (step prog s k v) := by
+  have h74 := ((hC k).tsActive (by omega)).1
   have hk : inCrit (s.cpu k) := by unfold inCrit; omega
   have hg : ∀ w i, w ≠ "lts" → s.g.set "lts" ((s.cpu k).l "l") 0 w i = s.g w i :=
     fun w i hw => by simp [Store.set_def, hw]

@@ -191,7 +191,7 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   tsLoaded : (c.pc = 21 ∨ c.pc = 50) → g "lts" (c.l "l") = c.l "ts"
   tsNone : c.pc = 22 → g "lts" (c.l "l") = 0
   tsOwn  : c.pc = 23 → g "ts" (c.id + 1) = c.l "ts" ∧ g "lts" (c.l "l") = 0
-  tsActive : ((24 ≤ c.pc ∧ c.pc ≤ 40) ∨ (54 ≤ c.pc ∧ c.pc ≤ 73) ∨ (78 ≤ c.pc ∧ c.pc ≤ 91) ∨
+  tsActive : ((24 ≤ c.pc ∧ c.pc ≤ 40) ∨ (54 ≤ c.pc ∧ c.pc ≤ 74) ∨ (78 ≤ c.pc ∧ c.pc ≤ 91) ∨
               (99 ≤ c.pc ∧ c.pc ≤ 122)) → g "lts" (c.l "l") = c.l "ts" ∧ c.l "ts" ≠ 0
   /- the block's append -/
   tnextSelf : (27 ≤ c.pc ∧ c.pc ≤ 40) → g "tnext" (c.id + 1) = 0

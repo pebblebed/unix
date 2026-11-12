@@ -600,7 +600,7 @@ turnstile's words has another turnstile than the blocker's. -/
 theorem other_ts (h : Inv s) (hL : ListsOK s W) (hC : ∀ c, CpuOK s.g W (s.cpu c)) {k c : Fin n}
     (hk : inCrit (s.cpu k)) (hkt : s.g "lts" ((s.cpu k).l "l") = (s.cpu k).l "ts")
     (hk0 : (s.cpu k).l "ts" ≠ 0) (hck : c ≠ k)
-    (hpc : (24 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 40) ∨ (54 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 73) ∨
+    (hpc : (24 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 40) ∨ (54 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 74) ∨
       (78 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 91) ∨ (99 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 122)) :
     (s.cpu c).l "ts" ≠ (s.cpu k).l "ts" := by
   intro e
