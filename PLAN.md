@@ -928,11 +928,24 @@ state it reaches projects to one `prog` reaches, and the theorems of
 pipe_safe, pipe_bytes and pipe_wakeup restated of `progC`. Check:
 `lake build files.pipe_c`, no sorry.
 (g4b, LARGER model unless g3 says fd_tso's form fits as it is; after
-g3; taken, 2026-11-12) files/pipe_tso.lean: the footprint form of model/DRF.lean for the
+g3; done, 2026-11-12, f8a299f) files/pipe_tso.lean: the footprint form of model/DRF.lean for the
 pipe (a pipe's cells are its lock holder's, its maker's or its
 freer's: pipe_ring.lean's `act`, `foot`, `act_excl` are the
 sequentially consistent statement of it), so the theorems hold on
 x86-TSO. Imitate files/fd_tso.lean. Check: build, no sorry.
+Landed (files/pipe_tso.lean, of `prog`, the lock by its
+specification): `pipe_tso`, every TSO-reachable state drained is
+SC-reachable, so every theorem of pipe_safe, pipe_bytes and
+pipe_wakeup holds of it; `pending_tso` (a buffer holds its section's
+pipe's cells, its own rbuf and wbuf, or the cells of a pipe it is
+alone with: the allocator's stores, pending to its next
+read-modify-write); `unprot_tso`; `touch_live_tso`, `free_alone_tso`,
+`no_lost_wakeup_reader_tso` and `_writer_tso` with plive, the boxes
+and the sequence words read from memory. The maker's window needed one
+fact the SC layers had not stated, `flow` (no step makes a stake but
+from a stake, a box or an unallocated pipe), proved by a check of the
+text and sixteen pcs by hand. Of `progC` once g4 lands: the same
+footprint through g4's pc map, as fd_tso does.
 (g5, LARGER model: it joins two proofs) The wait as the sleep queue's.
 pipe.lean's `waitBody` is "loop until the sequence word is not `sq`";
 the C calls sleepq_wait with the word and `sq`. State and prove, from
