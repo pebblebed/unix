@@ -30,6 +30,7 @@
 #include "lib/string.h"
 #include "lib/panic.h"
 #include "files/ifs_prims.h"
+#include "files/pack_prims.h"
 
 static const struct vnode_ops initramfs_vops;
 
@@ -113,13 +114,10 @@ static uint64_t ifs_lookup(struct vnode *dir, const char *name, uint64_t len, st
 static uint64_t ifs_read(struct vnode *v, uint64_t off, void *buf, uint64_t n)
 {
     struct inode *f = node_of(v);
-    if (off >= v->size)
-        return 0;
-    uint64_t left = v->size - off;
-    if (n > left)
-        n = left;
-    memcpy(buf, f->data + off, n);
-    return n;
+    uint64_t k = span_len(v->size, off, n);          /* files/pack.c: at most n, and off + k within size */
+    if (k != 0)
+        memcpy(buf, f->data + off, k);
+    return k;
 }
 
 /* Entries by index: 0 is ".", 1 is "..", then the children. */

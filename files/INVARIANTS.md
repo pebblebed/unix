@@ -328,8 +328,12 @@ one that fits is before the old end after its slash, and nothing at
 or after the old end is written; pathRoot_tr, from end below
 PATH_MAX_KERNEL it reads and writes inside the buffer; pathOut_tr, it
 reads from end to the buffer's end and writes that many of the
-caller's n bytes, or none when n is fewer. And one piece of
-arithmetic, seek_pos, regfile_lseek's new position: seekPos_tr, for
+caller's n bytes, or none when n is fewer. And two pieces of
+arithmetic. span_len, how much the initramfs's read copies out of
+the archive: spanLen_tr, the answer is at most n and off plus it at
+most size (the copy itself is lib's memcpy, from the archive's bytes
+that initramfs.c found at mount). seek_pos, regfile_lseek's new
+position: seekPos_tr, for
 any 64-bit base and off it answers seekSpec, base moved by off read
 as a signed offset when the result is a position (not negative, at
 most INT64_MAX) and UINT64_MAX otherwise, and forms no sum that
@@ -431,7 +435,9 @@ Boot, above, of the mount table with mtab.lean's two readers
 (boot_one, below, for the table this kernel has); the table a list
 and each directory's children a list, which no CPU writes during the
 walk; the text a NUL-terminated
-string in memory no CPU writes, and each CPU's walk state its own
+string in memory no CPU writes (Str.of_nul, walk_text.lean: a buffer
+with a NUL in it holds one, so this is that the caller's buffer has
+a NUL, which its copy-in leaves), and each CPU's walk state its own
 (the program writes neither: calm); want_last not zero. How: one
 predicate per pc outside the readers (Jp, with the turn of the loop
 as its ghost), and inside a reader that the CPU runs it alone from

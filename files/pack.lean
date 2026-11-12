@@ -20,7 +20,10 @@ files/pack.c:
   is too few.
   `vfs_path_of` calls these three.
 
-And one piece of arithmetic that is not a write: `seek_pos`, a file
+And two pieces of arithmetic that are not writes: `span_len`, how
+many of `n` bytes a read at `off` of an object of `size` bytes may
+take (files/initramfs.c's read copies that many from the archive);
+and `seek_pos`, a file
 position moved by a signed offset, or UINT64_MAX when the result is
 negative or past INT64_MAX. It is written without a sum or a
 difference that can wrap, so the model's numbers are the C's.
@@ -434,6 +437,29 @@ theorem pathOut_tr (g0 : Store) (l0 : Loc) (he : l0 "end" ≤ 256) :
     obtain ⟨⟨_, _, h3, _, h5, h6⟩, hc2⟩ := q2
     simp only [Cond.eval, v, Expr.eval, decide_eq_false_iff_not, h3] at hc2
     exact ⟨h3, fun j hj => h6 j (by omega)⟩
+
+/-! ## span_len -/
+
+/-- `k = span_len(size, off, n)`. -/
+def spanLenS : Stmt :=
+  .ite (.lt (v "off") (v "size"))
+    (.seq (.assign "left" (.sub (v "size") (v "off")))
+      (.ite (.lt (v "left") (v "n")) (.assign "k" (v "left")) (.assign "k" (v "n"))))
+    (.assign "k" (.lit 0))
+
+/-- `span_len`: the bytes from `off` that are both asked for and
+there: at most `n`, and `off + k` at most `size`. -/
+theorem spanLen_tr (l0 : Loc) :
+    Tr B id spanLenS.size (fun _ l => l = l0) spanLenS
+      (fun _ l => l "k" ≤ l0 "n" ∧ (l "k" = 0 ∨ l0 "off" + l "k" ≤ l0 "size") ∧
+        (l0 "off" < l0 "size" → l "k" = min (l0 "n") (l0 "size" - l0 "off"))) :=
+  Tr.wp (fun g l hl => by
+    subst hl
+    by_cases h1 : l "off" < l "size"
+    · by_cases h2 : l "size" - l "off" < l "n"
+      · simp [spanLenS, wp, v, Expr.eval, Cond.eval, upd_apply, h1, h2]; omega
+      · simp [spanLenS, wp, v, Expr.eval, Cond.eval, upd_apply, h1, h2]; omega
+    · simp [spanLenS, wp, v, Expr.eval, Cond.eval, upd_apply, h1])
 
 /-! ## seek_pos -/
 

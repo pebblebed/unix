@@ -4609,8 +4609,9 @@ first (getcwd, getdents64, readlink), the descriptor calls after.
 Out of the list's order, because the walk's theorem asked for it
 (2026-11-12): files/initramfs.c's lookup of a name, emitted
 (files/ifs.lean -> ifs.c, ifs_find) and put in the walk's program.
-files/initramfs.c keeps the archive's parse at mount, readdir and
-read, trusted. files/pipe.c is M2b's; the sleep queues'
+files/initramfs.c's read takes its length from files/pack.lean's
+span_len (proved within the file's size); it keeps the archive's
+parse at mount and readdir, trusted. files/pipe.c is M2b's; the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);

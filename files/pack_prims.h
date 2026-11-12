@@ -40,6 +40,11 @@ uint64_t path_prepend(char *tmp, uint64_t end, const char *name, uint64_t namele
 uint64_t path_root(char *tmp, uint64_t end);
 uint64_t path_out(void *buf, uint64_t n, char *tmp, uint64_t end);
 
+/* How many bytes a read of n at off may take of an object of size
+ * bytes: at most n, with off + the answer at most size; 0 at or past
+ * the end. */
+uint64_t span_len(uint64_t size, uint64_t off, uint64_t n);
+
 /* The file position base moved by off, a signed 64-bit offset in an
  * unsigned word: the new position, or UINT64_MAX when it would be
  * negative or past INT64_MAX (a position is never UINT64_MAX). */

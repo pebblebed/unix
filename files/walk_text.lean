@@ -95,6 +95,21 @@ theorem Str.after_slash {g : Store} {q : Nat} (s : List Nat) (h : Str g q (after
   · rw [e] at h ⊢; simp [Str] at h; simp [h]
   · rw [e] at h ⊢; simp [h.1]
 
+/-- A buffer with a NUL in it holds a text: the bytes before its first
+NUL. So "the path is a string" is "the buffer has a NUL", which is
+what a copy that ends the buffer with one leaves. -/
+theorem Str.of_nul (g : Store) : ∀ (n p : Nat), (∃ i, i < n ∧ g "pbyte" (p + i) = 0) →
+    ∃ s : List Nat, Str g p s ∧ s.length < n
+  | 0, _, ⟨_, hi, _⟩ => absurd hi (Nat.not_lt_zero _)
+  | n + 1, p, ⟨i, hi, h0⟩ => by
+    by_cases hp : g "pbyte" p = 0
+    · exact ⟨[], hp, Nat.succ_pos _⟩
+    · have hi0 : i ≠ 0 := fun e => hp (by simpa [e] using h0)
+      obtain ⟨s, hs, hl⟩ := Str.of_nul g n (p + 1) ⟨i - 1, by omega, by
+        have : p + 1 + (i - 1) = p + i := by omega
+        rw [this]; exact h0⟩
+      exact ⟨g "pbyte" p :: s, ⟨rfl, hp, hs⟩, by simp only [List.length_cons]; omega⟩
+
 /-- The bytes of a name of `n` bytes at `a`. -/
 def bytesAt (g : Store) (a : Nat) (n : Nat) : List Nat := (List.range n).map (fun i => g "pbyte" (a + i))
 
