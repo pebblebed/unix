@@ -319,7 +319,8 @@ with a mapping for a leaf, `sim`, and the fifth statement,
 CPU holds a pair for the entry that allows writing (`cached_write`
 in general, `fault_clean` for the fault's copy); owed: the concrete
 program's x86-TSO form and the link carried to it, and then the
-printer, nothing being emitted from it yet); P1, the thread
+printer, nothing being emitted from it yet; the grains are under
+"V1's row, Owed, in order" below); P1, the thread
 lifetime theorem (in, 2026-11-11: threads/thread_life, thread_exit
 and the reaper's pass emitted and proved over scheduler/loop.lean's
 invariant by a simulation, under a stated discipline on wakes; then
@@ -810,6 +811,92 @@ Find how files/fd.lean or files/rw.lean states its section's bound
 pipe's the same way: the longest path from an acquire's exchange to
 the release is the copy loop's PIPE_SIZE turns plus a constant
 (pcs 65 to 82, 138 to 199, 219 to 255). Check: build, no sorry.
+V1's row (copy-on-write, item 9's open part), Owed, in order (grains,
+written 2026-11-12 at the wind-down; each is one session's). In:
+vm/cow.lean's program and its invariant of every reachable state, SC
+(vm/cow_inv, cow_lem, cow_step, cow_thm), x86-TSO (vm/cow_tso), the
+lock's real bodies (vm/cow_ref, SC), the link to tlb.lean with the
+fifth statement (vm/cow_tlb, SC); vm/space's step windows are modules.
+Nothing is emitted from the model: vm/space.c's fork, fault and
+shared unmap are still trusted. Two things any grain here must know.
+A change to a clause of `CpuOK` in vm/cow_inv.lean is three edits:
+the clause, its mirror in vm/cow_prog_sim.py (`clauses`; run the
+script, it must print `ok`), and `python3 vm/cow_lem_gen.py`, which
+rewrites `CpuOK.frame` and `CpuOK.write` in vm/cow_lem.lean; then
+`lake build vm.cow_tlb vm.cow_tso vm.cow_ref` (about 35 on the
+table's scale, vm/cow_step is the cost). And a step case that ends
+with only "declaration uses sorry" is a missing clause (HACKING,
+"Rules that follow").
+(g1, smaller model, by imitation; alone) The concrete program under
+x86-TSO. New vm/cow_ref_tso.lean in vm/space_tso.lean's shape, over
+vm/cow_ref.lean's `progC` and `rmap`: the sections by `rmap.φ` (the
+abstract ranges are vm/cow_tso.lean's `SecB`), the access table at
+abstract pcs (loads of `pte`/`prm` at 27, 56, 61, 97, 127, 129, 178,
+stores at 29, 30, 65, 99, 100, 136, 147, 151, 152, 181, each
+`Ref.at w (.var "e")`), the footprint's facts through `refines`
+(`eE`, `vaR`, `Inv.lock_excl`), and whatever space_tso.lean does for
+the lock's own words, done the same way. Statement: `cow_c_tso :
+ReachT progC (initT n) T → Reach progC (init n) T.view ∧ BufIn Pend
+T`, and `count_mappings_c`, `writable_single_c`, `mapped_live_c` of
+`T.view`. Check: `lake build vm.cow_ref_tso`, no sorry; add the root
+to lakefile.toml and the name to vm/Makefile's lake line.
+(g2, smaller model, by imitation; alone, beside g1) The unmap's
+cleanness. vm/cow_tlb.lean has `fault_clean` at pc 150; the same at
+pc 184 (after the unmap's cross-call) wants the entry empty there,
+which no clause says: `unX` stops at 181. Widen `eE` (cow_inv) and
+`inE` (cow_lem) and `inEB` (cow_tso) from 181 to 184, add a clause
+`unE : (182 ≤ c.pc ∧ c.pc ≤ 184) → g "pte" (c.l "e") = 0`, mirror
+it, regenerate, rebuild; then `unmap_clean` in cow_tlb.lean, a copy
+of `fault_clean` with 184 and `unE`. Check: the simulator prints
+`ok`; the build has no sorry.
+(g3, smaller model, by imitation; alone, after g1 or beside it)
+`writable_kept` and `share_clean` of the concrete program. In
+vm/cow_ref.lean, by `refines` and `refines_pc`/`refines_local`
+(vm/space_sim.lean's `unmap_clean_c` is the pattern for a statement
+at a concrete pc; the concrete pc of abstract 69 is read off
+`phiTable`). `share_clean_c` needs `CReach` over `progC`:
+vm/space_sim.lean's `CReachC` and `creachC_sim` are the pattern
+(`sim_step` gives a stutter or one abstract step). Check: build, no
+sorry.
+(g4, LARGER model; after g1) The printer, which is what turns
+vm/space.c's copy-on-write from trusted into emitted. Why larger: the
+model's steps are not yet the C's functions. `space_fork` walks a
+range of pages and maps each into the child under two locks' worth
+of protocol, a loop with its own invariant; `space_fault` returns a
+result (give the model's fault a word `ok`, which also lets one
+theorem say "returned true, so writable", the hypothesis S1b's
+uaccess_retry.lean names); `frame_alloc`, `frame_share`, `frame_drop`
+and `frame_sole` are inlined in the model and are calls in the C
+(model/Lang's `.call` with share.lean's bodies, as vm/space.lean
+calls the lock); the copy of a page's bytes is a `prim`. Each of
+these renumbers the program, and the pcs are in cow_inv's ranges,
+cow_lem's `Sens` and `inE`, cow_tso's `SecB`/`inEB`, cow_ref's
+`phiTable`, cow_tlb's `moving`: write the renumbering as a script
+first (vm/cow_prog_sim.py already parses `progA_eq`), and check
+every clause on executions before any Lean build. Then vm/cow_gen.lean
+in vm/space_gen.lean's shape, the emitted text replacing
+`space_fork`'s page step, `space_fault`, `unmap_shared_page` in
+vm/space.c, and their line in arch/x86_64/INVARIANTS.md ("vm/space.c")
+shortened to what stays trusted. Check: `make` with every "matches"
+line, test/boot/run.sh and test/diff/run.sh (user/t_cow.c's 17
+lines), and the build with no sorry. It can be cut after the first
+session into: the `ok` word and the calls (renumbering only, smaller
+model once the script exists); fork's loop (larger); the printer and
+the swap in vm/space.c (smaller, by imitation of space_gen.lean).
+(g5, LARGER model; any time, not blocking) A frame's bytes in the
+model: that the fault's copy holds the old frame's bytes and that no
+write crosses spaces are checked on executions only (vm/cow_sim.py).
+Why larger: it needs a store of page contents and a notion of a
+space's write in model/Lang, which no module has yet; decide with
+the owner whether it is wanted before memory objects.
+For the owner, not grains (asked in this row's reports, unanswered,
+none blocking): CR0.WP as a trusted hardware line, still marked
+"not yet checked" in arch/x86_64/INVARIANTS.md (recommended: keep);
+that a kernel-mode copy-on-write fault is answered by the copy
+primitive's retry (recommended: keep; `writable_kept` is why the
+retry bound is a race with the caller's own group); the
+copy-on-write mark on the entry, bit 10, until mappings have records
+(recommended: keep).
 
 M1's row, Owed, in order (grains; each is one session's):
 (g1, smaller model, by reading; alone) The stub's peek against the
