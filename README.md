@@ -408,6 +408,10 @@ Map of the source tree:
       xcall_flood_sim.py a schedule on which a cross-call never
                          returns: why the wait's poll is to be masked
                          (PLAN.md, row C2)
+      xcall2.lean        the second family: the wait's poll masked;
+                         xcall.lean's theorems under their names, by
+                         stutter refinement onto its program. Proof
+                         only until row C2's switch
    threads/              the schedulable entity
       thread.lean        state machine; proofs that no two CPUs run
                          one thread; printer for thread.c

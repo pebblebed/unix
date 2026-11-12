@@ -193,6 +193,7 @@ roots = [
   "concurrency.turnstile_tso",
   "concurrency.turnstile_wakers",
   "concurrency.xcall",
+  "concurrency.xcall2",
   "concurrency.xcall_gen",
   "concurrency.xcall_irq",
   "concurrency.xcall_tso",
