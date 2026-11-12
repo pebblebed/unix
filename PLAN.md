@@ -607,7 +607,8 @@ its level is taken within (p + 2) * (LIVE_MAX n TS + 1) awaited
 steps. The reschedule interrupt, scheduler/loop_ipi.lean: a CPU with
 a thread on its wake list is at its drain within SCHED_MAX n + IPI +
 WORK n + 1 awaited steps, `listed_enter_bounded`. The lag bound is not
-in and is a question for the owner: it is false as written of a
+in; the owner has decided it (2026-11-12: restricted to threads that
+use their slices, grain F.1 under B2's row): it is false as written of a
 thread that yields early. The proof backlog has each of these at
 length); M1, the lag theorem past a
 switch, the loop under x86-TSO, the sleep queue's block across the
@@ -2201,12 +2202,41 @@ plain-store footprint). Imitate: scheduler/runqueue2_tso.lean.
 Then, on the scheduler's second family and unchanged from the
 backlog: the online-count clause's bite as a theorem; the tighter
 constant for the root guarantee; the tick's own machine as a monitor
-refining `tick TS`; wakeup latency as one statement. Not to start
-without the owner's word: the block's text under B1's provisional
-"release wakes one" (a blocker's lend_return after its exchange on
-`on` and before lend_epri), and the "Fairness" question (the lag
-bound is false of a thread that yields; B2 recommends restricting it
-to threads that use their slices).
+refining `tick TS`; wakeup latency as one statement.
+Two answers from the owner (2026-11-12, to B2's questions), each a
+grain here. T.2b, ahead of T.3: B1's "release wakes one" is CONFIRMED
+(lend_return, wake one, the releaser lending the best level left;
+concurrency/lend_walk2.lean's header has what it forces), and the
+block's text changes with it. Files: concurrency/turnstile2.lean,
+turnstile2_inv.lean, turnstile2_sim.py, then the step files, whose
+pcs past the block's exchange move by the instructions added. Change:
+in turnstile_block, under the chain lock, after the exchange that
+writes `on[self]` (pc 17) and before the level is read (pc 18,
+lend_epri), the blocker gives back its own loan: `lend_return` of the
+lock's turnstile and itself, a call as lend_epri is, modelled as it
+is in concurrency/lend_walk2.lean. The order is then: `on`, the
+return, the level, the queue, the walk. The simulator first (the new
+program, every check, 40 runs); then the pcs renumbered through
+turnstile2_inv.lean and the proved step files by a table (as
+scheduler/whole2.lean's `old2new`), the new instruction a local step
+by `t_local`. The check: the family builds with no sorry and the
+simulator passes; B1's session says its walk composes. Do this before
+T.3 to T.6, which would otherwise be proved at pcs that move.
+F.1, "Fairness": DECIDED, the lag bound is restricted to threads that
+use their slices (it is false as written of a thread that yields
+early, scheduler/root_fair2.lean's header). Files: a new
+scheduler/root_lag2.lean, scheduler/INVARIANTS.md ("Fairness"), the
+root INVARIANTS.md where it states the bound. Statement: among
+threads of one level that never yield before their slice ends, no
+thread's lag exceeds the timeslice, in symbols (TS, LIVE_MAX n), over
+whole2's program with the tick's discipline of
+scheduler/loop_irq2.lean; and the guarantee's sentence reworded to
+that restriction, saying of a thread that yields only the per-round
+bound already proved (`peers_bounded`). Imitate:
+scheduler/root_fair2.lean and model/Lag.lean. The simulator first:
+scheduler/loop_irq2_sim.py measuring lag with and without a yielding
+thread. After lending lands, since a lent level changes who a
+thread's peers are.
 Row C2, the bound on the whole cross-call, cut into grains
 (2026-11-12; the decision is in the decisions below, "Cross-calls,
 realised", its second DECIDED of 2026-11-12). One grain to a session.
