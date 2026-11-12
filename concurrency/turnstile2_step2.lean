@@ -473,6 +473,33 @@ theorem Inv.cnt_total (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
       subst this; exact h2 hc)
   rw [tk.1] at this; exact this
 
+/-- The woken thread was the last: it is the lock's one carrier, so it
+still names the lock's turnstile (`lastKeeps` at 73). No other CPU is
+in the lock's section, and the levels are empty, so the carrier `carry`
+gives is in this CPU's hand: the thread it unlinked. -/
+theorem Inv.lastCarrier (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
+    (hC : ∀ c, CpuOK s.g W (s.cpu c)) (k : Fin n) (hp : (s.cpu k).pc = 72)
+    (hnil : ∀ j, j < NPRIO → W ((s.cpu k).l "ts" * NPRIO + j) = []) :
+    s.g "ts" ((s.cpu k).l "t") = (s.cpu k).l "ts" := by
+  have hkin : inCrit (s.cpu k) := by unfold inCrit; omega
+  obtain ⟨hts, hT0⟩ := (hC k).tsActive (by omega)
+  have hsw : ∀ c, ¬ swapWin (s.cpu c) ((s.cpu k).l "l") := fun c ⟨hl, h87⟩ => by
+    have := h.sameLock hC c k (by unfold inCrit; omega) hkin hl
+    subst this; omega
+  obtain ⟨τ, ⟨hτm, hτts⟩, -⟩ := hL.carry _ (by rw [hts]; exact hT0) hsw
+  rcases hτm with ⟨p, hp', hm⟩ | ⟨c, hl, hwin⟩
+  · rw [hts, hnil p hp'] at hm; simp at hm
+  · have hin : inCrit (s.cpu c) := by unfold inCrit; unfold moving at hwin; omega
+    have := h.sameLock hC c k hin hkin hl
+    subst this
+    have hpt : poppedT (s.cpu c) = (s.cpu c).l "t" := by simp [poppedT, hp]
+    have hτ : τ = (s.cpu c).l "t" := by
+      rcases hwin with ⟨hw, _⟩ | ⟨_, hw⟩ | ⟨hw, _⟩
+      · omega
+      · rw [← hw, hpt]
+      · unfold moving at hw; omega
+    rw [← hτ, hτts, hts]
+
 set_option maxHeartbeats 1000000 in
 /-- The woken thread was the last: every level is empty. -/
 theorem step_72_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
@@ -483,6 +510,7 @@ theorem step_72_t (h : Inv s) {W : Nat → List Nat} (hL : ListsOK s W)
     (by simp [cntLow, hp]) (by simp [cntHigh, moving, hp])
   have hcnt : s.g "cnt" ((s.cpu k).l "ts") = 0 := by omega
   have hnil := total_zero (hct.symm.trans hcnt)
+  have hkeep := h.lastCarrier hL hC k hp hnil
   simp only [NPRIO] at hnil
   t_branchw hp hc [hc]
 

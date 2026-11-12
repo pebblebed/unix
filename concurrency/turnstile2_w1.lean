@@ -452,6 +452,10 @@ theorem CpuOK.sameP {g g' : Store} {W : Nat → List Nat} {c : Cpu} (h : CpuOK g
     have e' : poppedT c = c.l "w" := by simp [poppedT, hh]
     have := ht2 hp; rw [e'] at this
     rw [this, ht3 (by omega)]; exact h.p87 hh
+  have a6 : (73 ≤ c.pc ∧ c.pc ≤ 76) → g' "ts" (c.l "t") = c.l "ts" := fun hh => by
+    have hn : ¬ (80 ≤ c.pc ∧ c.pc ≤ 88) := by omega
+    have e' : poppedT c = c.l "t" := by simp [poppedT, hn]
+    have := ht2 (by unfold popping; omega); rw [e'] at this; rw [this]; exact h.lastKeeps hh
   cases h
   constructor <;>
     first

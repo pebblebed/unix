@@ -223,6 +223,9 @@ structure CpuOK (g : Store) (W : Nat → List Nat) (c : Cpu) : Prop where
   /-- The last sleeper is gone: the turnstile goes back empty. -/
   lastOne : (73 ≤ c.pc ∧ c.pc ≤ 76) → g "cnt" (c.l "ts") = 0 ∧
               ∀ j, j < NPRIO → W (c.l "ts" * NPRIO + j) = []
+  /-- The last sleeper keeps the turnstile handed back: the count was
+  1, so the thread unlinked was the lock's one carrier. -/
+  lastKeeps : (73 ≤ c.pc ∧ c.pc ≤ 76) → g "ts" (c.l "t") = c.l "ts"
   /-- The lock names no turnstile once the last sleeper's is taken back. -/
   ltsGone : (74 ≤ c.pc ∧ c.pc ≤ 76) → g "lts" (c.l "l") = 0
   left   : (77 ≤ c.pc ∧ c.pc ≤ 90) → 1 ≤ g "cnt" (c.l "ts")
