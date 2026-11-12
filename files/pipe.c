@@ -27,7 +27,8 @@
  * (EPIPE), the last write end the readers (end of file). The pipe
  * lock is held across no sleep and no wake: the wait and the wake
  * both follow its release, so nothing is nested under it
- * (concurrency/LOCKORDER). Trusted C. */
+ * (concurrency/LOCKORDER); a closer's wake is therefore made with the
+ * pipe pinned (end_release). Trusted C. */
 #include <stddef.h>
 #include "files/vfs.h"
 #include "files/pipe.h"
@@ -52,6 +53,7 @@ struct pipe {
     uint64_t head;                  /* the oldest byte's index */
     uint64_t len;                   /* bytes held */
     uint64_t readers, writers;      /* open ends */
+    uint64_t pins;                  /* closers between their count's decrement and their wake */
     uint64_t rseq, wseq;            /* the channels' sequence words (see above) */
 };
 
@@ -135,9 +137,15 @@ static uint64_t pipe_write(struct file *f, const void *buf, uint64_t n)
     return done;
 }
 
-/* An end closes: its count down; the last end frees the pipe, an
- * earlier one wakes the other side so it sees the end of the file or
- * EPIPE. */
+/* An end closes: its count down; an end that is not the last wakes
+ * the other side, so it sees the end of the file or EPIPE, and the
+ * pipe is freed by whoever finds no end open and no closer still on
+ * its way to that wake. The wake follows the lock's release and reads
+ * the pipe (its channel's sequence word), so a closer pins the pipe
+ * across it: until 2026-11-12 it did not, and with one end closing on
+ * each of two CPUs the second, finding itself last, freed the pipe
+ * between the first's release and its wake, which then counted up a
+ * word of freed memory. */
 static void end_release(struct file *f, bool reader)
 {
     struct pipe *p = f->priv;
@@ -146,17 +154,24 @@ static void end_release(struct file *f, bool reader)
         p->readers--;
     else
         p->writers--;
-    bool last = p->readers == 0 && p->writers == 0;
+    bool last = p->readers == 0 && p->writers == 0 && p->pins == 0;
+    if (!last)
+        p->pins++;
     adaptive_release(&p->lock);
+    if (!last) {
+        if (reader)
+            wake_all(wchan(p), &p->wseq);
+        else
+            wake_all(rchan(p), &p->rseq);
+        adaptive_acquire(&p->lock);
+        p->pins--;
+        last = p->readers == 0 && p->writers == 0 && p->pins == 0;
+        adaptive_release(&p->lock);
+    }
     if (last) {
         frame_free(p->ring_frame);
         kfree(p);
-        return;
     }
-    if (reader)
-        wake_all(wchan(p), &p->wseq);
-    else
-        wake_all(rchan(p), &p->rseq);
 }
 
 static void read_release(struct file *f) { end_release(f, true); }
