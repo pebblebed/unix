@@ -294,8 +294,8 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        evaluation at the pc)
     scheduler/runqueue2_thm      ~60  (the case split over 143 pcs)
     scheduler/runqueue2_bound    ~15
-    scheduler/runqueue2_inv, _lem, _lock, _fr, _w, _st, _q, _qs
-                                 <10 each
+    scheduler/runqueue2_inv, _lem, _lock, _fr, _w, _st, _q, _qs,
+      _h, _tso, model/Havoc      <10 each
     threads/thread_life          <10  (271 instructions; the simulation
                                        onto loop.lean by two tables)
     threads/thread_life_step     ~75  (195 instructions by a table of

@@ -73,7 +73,13 @@ Map of the source tree:
                          the buffer stays with the CPU, a switch's
                          save is an entry in it, and no context is
                          resumed while its save is in another CPU's
-                         buffer), TSOIrq.lean
+                         buffer), Havoc.lean (an unlocked load whose
+                         reader relies on nothing about the value: a
+                         TSO run of the program is a TSO run of the
+                         program with that load a read of any value,
+                         given the value's range, which it proves of
+                         an array directly on the TSO steps),
+                         TSOIrq.lean
                          (x86-TSO for the interrupt discipline: one
                          store buffer a CPU, shared by its thread
                          level and its stub; where no load is
@@ -544,7 +550,10 @@ Map of the source tree:
                          theorem a pc; runqueue2_thm.lean inv_reach,
                          runqueue.lean's theorems under their names
                          and the requeue's; runqueue2_bound.lean the
-                         section bound
+                         section bound; runqueue2_h.lean the requeue's
+                         unlocked first read as a read of any value;
+                         runqueue2_tso.lean the theorems under
+                         x86-TSO, of the program's own TSO runs
    proc/                 clone, thread groups, exec and binfmts.
                          INVARIANTS.md: references counted, the
                          parentage tree, exec atomic

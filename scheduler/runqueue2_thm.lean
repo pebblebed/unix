@@ -256,8 +256,8 @@ theorem onFifo_mem {s : Sys n} {Q : Nat → List Nat} (hQ : QOK s Q) (i τ : Nat
 
 /-- The lists of every queue and level are duplicate-free and pairwise
 disjoint: a thread is on at most one, at most once. -/
-theorem queues_separate {s : Sys n} (h : Reach prog (init n) s) : Separate s := by
-  obtain ⟨Q, hQ⟩ := (inv_reach h).q
+theorem Inv.queues_separate {s : Sys n} (hi : Inv s) : Separate s := by
+  obtain ⟨Q, hQ⟩ := hi.q
   refine ⟨fun i L hc => ?_, fun i i' τ h1 h2 => ?_⟩
   · rw [Chain.unique (R := Nxt s) (fun _ _ _ h1 h2 => Nxt_functional h1 h2) hc (hQ.chain i)]
     exact hQ.nodup i
@@ -266,8 +266,7 @@ theorem queues_separate {s : Sys n} (h : Reach prog (init n) s) : Separate s := 
 /-- RUNNABLE is exactly: on a list with no CPU in the middle of
 enqueueing it, or just popped and not yet claimed, or being moved by a
 requeue. -/
-theorem runnable_iff {s : Sys n} (h : Reach prog (init n) s) : RunnableIff s := by
-  have hi := inv_reach h
+theorem Inv.runnable_iff {s : Sys n} (hi : Inv s) : RunnableIff s := by
   obtain ⟨Q, hQ⟩ := hi.q
   intro τ
   constructor
@@ -285,23 +284,21 @@ theorem runnable_iff {s : Sys n} (h : Reach prog (init n) s) : RunnableIff s := 
     · exact (hi.roles c).2.2.2.2 τ hm
 
 /-- A WAKING or RUNNING thread is owned by exactly one CPU. -/
-theorem active_owned {s : Sys n} (h : Reach prog (init n) s) : ActiveOwned s := by
-  have hi := inv_reach h
+theorem Inv.active_owned {s : Sys n} (hi : Inv s) : ActiveOwned s := by
   intro τ hs
   obtain ⟨c, hc⟩ := hi.actO τ hs
   exact ⟨c, hc, fun c' hc' => hi.ownU c' c τ hc' hc⟩
 
 /-- An owned thread is on no list, except inside the lock section that
 is enqueueing it. -/
-theorem owned_off_fifo {s : Sys n} (h : Reach prog (init n) s) : OwnedOffFifo s := by
-  obtain ⟨Q, hQ⟩ := (inv_reach h).q
+theorem Inv.owned_off_fifo {s : Sys n} (hi : Inv s) : OwnedOffFifo s := by
+  obtain ⟨Q, hQ⟩ := hi.q
   intro c τ ho hni i hf
   exact hQ.ownNQ c τ i ho hni ((onFifo_mem hQ i τ).1 hf)
 
 /-- A BLOCKED thread is owned by nobody, moved by nobody and on no
 list. -/
-theorem blocked_nowhere {s : Sys n} (h : Reach prog (init n) s) : BlockedNowhere s := by
-  have hi := inv_reach h
+theorem Inv.blocked_nowhere {s : Sys n} (hi : Inv s) : BlockedNowhere s := by
   obtain ⟨Q, hQ⟩ := hi.q
   intro τ hb
   have hno : ∀ c, ¬ own (s.cpu c) τ := fun c ho => (hi.roles c).own_ne_blocked (Or.inl ho) hb
@@ -312,8 +309,7 @@ theorem blocked_nowhere {s : Sys n} (h : Reach prog (init n) s) : BlockedNowhere
 /-- At the pop (pc 94), `t` is the head of level `lvl` of queue `q`
 and every level above it is empty: the oldest thread at the highest
 non-empty priority. -/
-theorem take_is_best {s : Sys n} (h : Reach prog (init n) s) : TakeIsBest s := by
-  have hi := inv_reach h
+theorem Inv.take_is_best {s : Sys n} (hi : Inv s) : TakeIsBest s := by
   obtain ⟨Q, hQ⟩ := hi.q
   intro c hp
   obtain ⟨⟨ht, _, hlvl, hidx, hhead, hemp⟩, _⟩ := (hQ.cpus c).s32 hp
@@ -325,23 +321,21 @@ theorem take_is_best {s : Sys n} (h : Reach prog (init n) s) : TakeIsBest s := b
 
 /-- The claim after a pop never fails: the popped thread is RUNNABLE
 at the CAS, and the CAS has returned RUNNABLE afterwards. -/
-theorem claim_wins {s : Sys n} (h : Reach prog (init n) s) : ClaimWins s := by
-  have hi := inv_reach h
+theorem Inv.claim_wins {s : Sys n} (hi : Inv s) : ClaimWins s := by
   obtain ⟨Q, hQ⟩ := hi.q
   intro c
   refine ⟨fun hp => ?_, fun hp => (hQ.cpus c).old102 hp⟩
   exact (hi.roles c).2.1 _ ⟨rfl, (hQ.cpus c).tPop (Or.inr hp), by omega, by omega⟩
 
 /-- No two CPUs are inside the same queue's lock section. -/
-theorem lock_exclusive {s : Sys n} (h : Reach prog (init n) s) : LockExclusive s :=
-  fun c c' hc hc' hq => (inv_reach h).lock.mutex c c' hc hc' hq
+theorem Inv.lock_exclusive {s : Sys n} (hi : Inv s) : LockExclusive s :=
+  fun c c' hc hc' hq => hi.lock.mutex c c' hc hc' hq
 
 /-- A requeue about to release with 1 (pc 28: the thread stood at the
 level already; pc 59: it was moved) has its thread RUNNABLE on the
 list of the level asked, of the queue locked, with its membership
 words saying so. -/
-theorem requeue_moves {s : Sys n} (h : Reach prog (init n) s) : Requeued s := by
-  have hi := inv_reach h
+theorem Inv.requeue_moves {s : Sys n} (hi : Inv s) : Requeued s := by
   obtain ⟨Q, hQ⟩ := hi.q
   intro c hp
   have hC := hQ.cpus c
@@ -358,6 +352,40 @@ theorem requeue_moves {s : Sys n} (h : Reach prog (init n) s) : Requeued s := by
   obtain ⟨hS, hO, hL, _⟩ := hi.on_list hQ hcc hpl hm (by unfold linking; omega)
     (by unfold insDone; omega)
   exact ⟨(onFifo_mem hQ _ _).2 hm, hO, hL, hS⟩
+
+/-! ## Of the states the program reaches
+
+Each theorem above is stated of a state that satisfies the invariant,
+so that it can be read of the states another program reaches too
+(scheduler/runqueue2_tso.lean); these are the same of this
+program's, under scheduler/runqueue.lean's names. -/
+
+theorem queues_separate {s : Sys n} (h : Reach prog (init n) s) : Separate s :=
+  (inv_reach h).queues_separate
+
+theorem runnable_iff {s : Sys n} (h : Reach prog (init n) s) : RunnableIff s :=
+  (inv_reach h).runnable_iff
+
+theorem active_owned {s : Sys n} (h : Reach prog (init n) s) : ActiveOwned s :=
+  (inv_reach h).active_owned
+
+theorem owned_off_fifo {s : Sys n} (h : Reach prog (init n) s) : OwnedOffFifo s :=
+  (inv_reach h).owned_off_fifo
+
+theorem blocked_nowhere {s : Sys n} (h : Reach prog (init n) s) : BlockedNowhere s :=
+  (inv_reach h).blocked_nowhere
+
+theorem take_is_best {s : Sys n} (h : Reach prog (init n) s) : TakeIsBest s :=
+  (inv_reach h).take_is_best
+
+theorem claim_wins {s : Sys n} (h : Reach prog (init n) s) : ClaimWins s :=
+  (inv_reach h).claim_wins
+
+theorem lock_exclusive {s : Sys n} (h : Reach prog (init n) s) : LockExclusive s :=
+  (inv_reach h).lock_exclusive
+
+theorem requeue_moves {s : Sys n} (h : Reach prog (init n) s) : Requeued s :=
+  (inv_reach h).requeue_moves
 
 /-- info: 'Scheduler.RunQueue2.queues_separate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms queues_separate

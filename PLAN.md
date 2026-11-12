@@ -386,16 +386,23 @@ thread stands RUNNABLE on the list of the level asked, its
 membership words saying so) and runqueue2_bound.lean
 (section_bounded, SECTION_MAX = 30 + 10 * NPRIO: the pick's
 section, four steps longer than the first family's; the requeue's
-section is at most 41 steps whatever NPRIO is). OWED of phase 1:
-runqueue2_tso, which model/Lag.lean does not give as it stands (the
-requeue's first read of qof is a plain load of a word other CPUs
-write, inside a window whenever its caller has a store pending;
-the program is right for any value it returns. Decided, 2026-11-12:
-a model module of its own, a TSO run of P as the view of an SC run
-of P with the designated loads reading any value, and the invariant
-proved of that program, one pc changed; as time/callout.lean's
-tick stub reads its list head); "after 0 nothing was written" as a
-theorem; and the
+section is at most 41 steps whatever NPRIO is).
+runqueue2_tso.lean (2026-11-12): the invariant and every theorem
+above of the drained view of every x86-TSO state the program
+reaches, memory's lists separate at every moment, and nothing
+pending outside the windows. model/Lag.lean does not give this of
+the program as written: the requeue's first read of qof is a plain
+load of a word other CPUs write, inside a window whenever its
+caller has a store pending. The program is right for any value it
+returns, so (decided the same day, as time/callout.lean's tick
+stub reads its list head) runqueue2_h.lean reads it as any value:
+progH is the program with that load a choose below NQUEUES + 1, the
+invariant is proved of progH (one pc differs), and model/Havoc.lean,
+new, says every TSO run of the program is a TSO run of progH given
+the range of the value read, which it proves of every value of qof,
+in memory or pending, directly on the TSO steps. The bound comes
+from an invariant and no instruction is added. OWED of phase 1:
+"after 0 nothing was written" as a theorem; and the
 whole2 family; and two things for the composition with the loop:
 the store lemmas restated over a store and a witness with the
 excuses passed in as predicates, as scheduler/fifo.lean's are, and
@@ -654,8 +661,9 @@ owner), its clauses checked by the simulator; `inv_init`,
 The run queue's second family is split in two: B1b's session has
 scheduler/runqueue2* (the program is in, c589f2c: qprev, and the
 membership words qof and qlv; its invariant, the named theorems,
-the requeue's and the section bound are in, runqueue2_thm.lean and
-runqueue2_bound.lean; owed, the x86-TSO form), and
+the requeue's, the section bound and the x86-TSO form are in,
+runqueue2_thm.lean, runqueue2_bound.lean and runqueue2_tso.lean),
+and
 B2's session has scheduler/whole2* (the loop's real program over
 runqueue2's bodies: the listing with the table of scheduler/
 whole.lean's pcs old to new first, since M1's, B2's and S4's ports

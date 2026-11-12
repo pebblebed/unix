@@ -421,7 +421,17 @@ effective priority is today always the base and this guarantee is
 not yet kept. Owed: the turnstile's queue by level, the blocker's
 walk, the calls from the adaptive lock's block and release, and the
 requeue of a thread whose level changes (the scan it will use,
-lend_epri, is in: "Lending record", above).
+lend_epri, is in: "Lending record", above). The requeue itself is
+proved, of the run queue's second family, not yet the emitted one
+(scheduler/runqueue2_thm.lean, requeue_moves: where it returns 1
+the thread stands RUNNABLE on its queue's list at the level asked).
+It is correct for any value of its first read: it reads which queue
+the thread is on with no lock, to learn which lock to take, and
+reads again under that lock before it acts; so the walk may call it
+with its own stores pending, and under x86-TSO the first read is a
+read of any value (scheduler/runqueue2_h.lean, over
+model/Havoc.lean; runqueue2_tso.lean has the theorems of the
+program's own TSO runs).
 
 Release wakes one. Releasing a contended adaptive lock clears
 ownership and makes runnable one waiter, which then contends again:
