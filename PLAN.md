@@ -1876,7 +1876,7 @@ the lock is free with a thread in transit (the simulator's
 needs its own invariant, that a blocker that enrols behind an
 owner always leaves the turnstile lending, and is the hardest).
 State (1) and (2) first; (3) may be left as checked.
-w6, mechanical, a smaller model's, when the owner has confirmed the
+w6, mechanical, a smaller model's (taken, 2026-11-12), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
 lend_walk_cover.lean, lend_walk_count.lean, lend_walk_sim.py), their
