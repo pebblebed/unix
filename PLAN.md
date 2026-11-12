@@ -748,11 +748,21 @@ two held; and, when no chain lock is held, a sleeper's level is at
 most what its lock's turnstile lends the owner, an owner asleep is
 queued at least at what it is lent, and so the owner's effective
 priority read from the counts is at least the sleeper's level along
-the whole chain. Its invariant is stated
-(concurrency/lend_walk_inv.lean, unproved: the chain locks by role,
-one ticket local serving two chains; the rank facts; the pinned
-owner), its clauses checked by the simulator; `inv_init`,
-`inv_step` and the three goals from it are owed.
+the whole chain. Its invariant (concurrency/lend_walk_inv.lean: the
+chain locks by role, one ticket local serving two chains; the rank
+facts; the pinned owner) is proved of every reachable state
+(2026-11-12, lend_walk_step.lean, 188 instructions, `inv_reach`),
+and from it, under SC and under x86-TSO: `lock_order` (a chain lock
+is waited for only above every chain lock held: no deadlock by the
+ranks), `two_chains`, `hop_bound` with `hop_up` (fewer than NLOCKS
+hops), `chain_exclusive`. Owed of the walk: the cover, what a walk
+leaves true of the holder's counters at each hop, as a theorem (the
+simulator checks it at quiescence); it needs lend.lean's counts
+beside this invariant. The proof assumes of the world around the
+walk what its test does: the woken thread's `on` word is cleared
+before it runs on (turnstile2_inv.lean's WakeCleared and AwakeOff
+discharge that at composition), and a thread is enrolled only under
+its lock's chain (OnUnderChain, MoveEnrolled).
 The invariant is stated (2026-11-12, row B2, the second checkpoint):
 concurrency/turnstile2_inv.lean, definitions only, no theorem. The
 witness is a list per turnstile and level, the forward chain from its

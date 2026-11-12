@@ -4,12 +4,10 @@ import concurrency.lend_walk
 /-!
 # concurrency/lend_walk_inv.lean
 
-The walk's invariant, stated. A CHECKPOINT (HACKING.md): definitions
-only. Nothing here is proved; `Inv` is not yet shown to hold of the
-initial state or to be kept by a step, and the three goals at the end
-are definitions of propositions, not theorems. Owed: `inv_init`,
-`inv_step`, and the goals from `Inv`. concurrency/lend_walk_sim.py
-checks the goals on executions.
+The walk's invariant, stated: definitions only. It is proved in
+lend_walk_step.lean (`inv_init`, `inv_step`, `inv_reach`), where the
+goals at the end of this file are theorems of every reachable state.
+concurrency/lend_walk_sim.py checks the same clauses on executions.
 
 A CPU holds up to two chain locks with one ticket local, so the
 core lock's usual clause (a holder's ticket is the owner word) cannot

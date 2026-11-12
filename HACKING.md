@@ -277,6 +277,10 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/lend             ~14  (55 instructions; a count
                                        equation over the CPUs, one
                                        step lemma for every case)
+    concurrency/lend_walk_step   ~2   (188 instructions in six
+                                       windows; whole-step lemmas
+                                       by the kind of write, closers
+                                       for the per-CPU clauses)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)

@@ -281,10 +281,16 @@ Map of the source tree:
                          no FIFO, in no other waker's hand
       turnstile.c        generated; turnstile.h, turnstile_prims.h
       lend_walk.lean     lending's walk along blocked owners, hand
-                         over hand in chain order: the program only,
-                         a checkpoint; lend_walk_sim.py checks the
-                         lock order, the hop bound and what a walk
-                         leaves lent on executions
+                         over hand in chain order: the program;
+                         lend_walk_sim.py checks the lock order, the
+                         hop bound and what a walk leaves lent on
+                         executions
+      lend_walk_inv.lean its invariant: chain locks by role, the
+                         rank facts, the pinned owner
+      lend_walk_step.lean the invariant of every reachable state;
+                         no deadlock by the ranks, at most two chain
+                         locks, fewer than NLOCKS hops, under SC and
+                         x86-TSO. What a walk leaves lent is owed
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet
