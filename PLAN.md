@@ -6234,6 +6234,16 @@ form, each function that still writes a word under proc_lock and is
 not emitted, with the module to imitate (proc/sigmask.lean for a
 word read and written whole; proc/proc_table.lean for a list). No
 code changes. Check: every function named exists (`grep -n`).
+Read (2026-11-12): two, both in signal.c, grains p9 and p10 below.
+sys.c holds proc_lock twice and writes nothing under it itself:
+sys_rt_sigaction's one write is the emitted sig_action_swap
+(proc/sigtake.c), and sys_getppid only reads p->parent. In signal.c,
+take_one's one write under the lock is the emitted sig_take, and
+proc_signal_ignored (its caller holds the lock) only reads. What is
+left: make_fatal (signal.c:110) and proc_fault_signal (signal.c:235).
+Its other functions take no proc_lock; the proc.c functions they call
+(proc_stop_group, proc_park_stopped, proc_wake) are proc.c's and
+outside this list.
 (p5, smaller model, by imitation; follows p2 only to avoid two
 sessions in proc_tree_step.lean) The emitted functions landed, if
 the commit that added proc/proc_tree_gen.lean did not also land
@@ -6296,6 +6306,40 @@ tests and blocks only if the word is unchanged
 sleep queue's proofs are the modules to build on; the model and its
 simulator come first. After it: the process groups' words (pgid,
 sid, ctty), which p6's prim then reads.
+(p9, smaller model, by imitation; alone; from p4) The group's fatal
+signal, emitted. signal.c's make_fatal writes `p->pending` under
+proc_lock, the first fatal signal kept (`if (p->pending == 0)
+p->pending = sig;`), and leaving() reads it outside the lock with an
+acquire load. It is one word read and written whole: imitate
+proc/sigmask.lean in a new proc/sigfatal.lean (with _gen and _sim.py)
+emitting `sig_fatal_set(p, sig)`. Prove that a word that is not 0
+never changes again, and that the value it gets is the sig of the
+call that found it 0, which is 1 to NSIG. make_fatal then keeps
+the lock, calls sig_fatal_set and keeps the proc_wake after the
+release. proc.c makes the same write in proc_fault_exit and in
+post_signal (`target->pending`); those are proc.c's and called there
+only if P2's tree row agrees. Say in the module's docstring that
+the read outside the lock is model/DRF.lean's open case, as for
+sigmask. Check: the whole gate with the differential test.
+(p10, smaller model with care, or the larger; alone; from p4) A
+fault's action, inside sigtake's proof. proc_fault_signal
+(signal.c:235) reads `p->sig[sig - 1]` under proc_lock and, when the
+handler is an address, the signal is not blocked and SA_RESETHAND is
+set, stores SIG_DFL in the handler: a handler write that sigtake's
+program does not have. So `writes_locked` and `action_put`
+(proc/sigtake_step.lean) do not cover it, and proc/INVARIANTS.md's
+"Read, not proved" list for sigtake does not name it either. Imitate
+sig_take's tail in proc/sigtake.lean (`sig_handler`,
+`sig_resethand`, `sig_handler_reset`, the prims proc/sigtake_prims.h
+already has): a function `sig_fault_action(t, p, sig, out)` that
+returns whether the handler is entered. In the test it is a seventh
+`op` under the lock (the choose of `op` goes from 6 to 7), for any
+signal but SIGKILL and SIGSTOP. The faults are SIGSEGV, SIGBUS,
+SIGFPE and SIGILL (arch/x86_64/hal/user.c). Each pc after the new
+branch moves, so shift sigtake_step.lean's ranges as p6 shifts the
+tree's, and add the choice to proc/sigtake_sim.py. proc_fault_signal
+then calls it between its acquire and its release. Check: the whole
+gate with the differential test, and the simulator `ok`.
 model/Seq.lean and model/Run.lean stay side by side; their
 unification is a grain of its own, the coordinator's to place. The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
