@@ -134,8 +134,9 @@ def test : Stmt :=
 
 def prog : List Instr := compile test 0
 
-/-- The program as a literal, so pcs can be named. -/
-def progL : List Instr :=
+set_option maxRecDepth 8000 in
+/-- The flat form (70 instructions), so pcs can be named. -/
+theorem prog_eq : prog =
     [
       .br .tt 70,   -- 0
       .choose "do" (.lit 2),   -- 1
@@ -207,11 +208,8 @@ def progL : List Instr :=
       .assign "cur" (.var "nxt"),   -- 67
       .jmp 56,   -- 68
       .jmp 0   -- 69
-    ]
-
-set_option maxRecDepth 8000 in
-/-- The flat form (70 instructions). -/
-theorem prog_eq : prog = progL := by decide
+    ] := by
+  decide
 
 set_option maxRecDepth 8000 in
 theorem prog_length : prog.length = 70 := by decide
