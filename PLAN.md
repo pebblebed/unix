@@ -501,7 +501,7 @@ module beside whole2_j, which is unchanged, so nothing over whole2
 rebuilt and no rebuild is charged to anyone.
 ROW B1b, OWED, IN ORDER, as grains (2026-11-12; a grain is one
 session; "imitate" names the module whose text to follow):
-G1 (small model; alone; taken, 2026-11-12). Restate liveness under requeues, as text
+G1 (small model; alone; done, fde797b). Restate liveness under requeues, as text
 only: in scheduler/INVARIANTS.md, "Starvation freedom among peers",
 add the sentence that a requeue moves a thread to the tail of
 another level of its queue, so the bound runs from the last instant
