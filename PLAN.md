@@ -1695,13 +1695,52 @@ APIC timer's delivery is timely up to a model-dependent limit, and
 a store buffer is drained eventually (TIMER_SLOP and Fq there, both
 symbolic and without a number). Still the
 owner's: copy-on-write's three choices; the files and vm layering;
-the lock order checked at run time; the microkernel write-up.
+the microkernel write-up.
 Answered since (19:40 to 21:20 UTC): the slab's per-frame state is
 confirmed (K1's row); the forced FPU save's place is as S4's grain
 (7) put it;
 the pipe's staging frame is taken per write (b9e08f7, g7a and g7b),
 and NT at rt_sigreturn is kept as the reference kernel keeps it
 (P1's G6).
+The lock order checked at run time: DECIDED by the owner
+(2026-11-12, 21:45 UTC). A debug option that can be turned off,
+and is left on in all testing. Nothing checks the order when the
+kernel runs today: concurrency/LOCKORDER says debug-build
+assertions read it, and none exists. The lending walk's
+termination and freedom from deadlock assume the order of the
+sleeping locks, so those come first. Owed, in order, as grains:
+L1 (smaller model with care; alone). The sleeping locks. Files:
+a new trusted concurrency/lockorder.h and lockorder.c,
+concurrency/adaptive.h, threads/thread.h, the Makefiles,
+arch/x86_64/INVARIANTS.md (the trusted list), concurrency/
+INVARIANTS.md, concurrency/LOCKORDER's first lines, HACKING.md.
+Change: under a build option LOCKORDER_CHECK, on unless the build
+says LOCKORDER_CHECK=0, each thread keeps the set of adaptive
+classes it holds (one word; enum adaptive_class is already in
+LOCKORDER's order). Taking a lock of class c panics, naming both
+classes and the caller, if the thread holds a class at or after c,
+or the other of kva and space, which never nest; a release clears
+the bit; a try that fails sets nothing. Also panics: an adaptive
+lock taken from an interrupt stub, and a thread that returns to
+ring 3 or exits with the set not empty. The check is trusted C
+around the emitted calls and moves no pc of any emitted program:
+concurrency/adaptive.c stays byte for byte what adaptive.lean
+prints, and every "matches" line stays. The word in struct thread
+goes where no offset the assembly or a proof names moves
+(hal/asm_offsets.h). With the option off the build is today's.
+Check: the whole gate with the option on, which is then the
+default for `make`, the boot test and the differential test; a
+boot exercise that takes two classes out of order in a build made
+for it and sees the panic; and one build with LOCKORDER_CHECK=0
+that compiles and boots.
+L2 (smaller model; after L1). The core locks the same way, per CPU,
+from LOCKORDER's ranks for them, with the count of core locks held
+that the cross-call's assertion wants ("an initiator holds no core
+lock"): a spinning lock taken out of rank order, or an adaptive
+lock taken or a cross-call issued with a core lock held, panics.
+Same rule: trusted C around the emitted calls, no pc moved. If a
+core lock's order in LOCKORDER is not total, list the pairs it
+leaves open and stop there.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
