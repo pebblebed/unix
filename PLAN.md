@@ -5992,7 +5992,7 @@ wind-down, the row stopped at b7e23f1; each is one session's. g1,
 g2 and g3 can run side by side; g4 follows nothing but is larger;
 g5 follows g4. Lean discipline as HACKING.md: LEAN_NUM_THREADS=2,
 one heavy job at a time).
-g1 (smaller model, by imitation; taken, 2026-11-12). A mutant check of slab_sim.py in
+g1 (smaller model, by imitation; done, 5e3e9b7). A mutant check of slab_sim.py in
 the tree. File: memory_management/slab_alloc/slab_sim.py. Change:
 add a `--mutants` mode that reruns the invariant with each of four
 edits of the parsed program (the walk at abstract pc 117 to 119
@@ -6002,6 +6002,29 @@ nonzero unless every mutant fails; the four were run by hand on
 2026-11-12 and are not kept. Imitate
 memory_management/boot_alloc_sim.py's mutants. Check: the script
 passes plain and `--mutants` reports four failures; no Lean.
+Done (5e3e9b7): `--mutants` reruns the plain runs (seed 7, 60 of
+40000 steps) on each edit, found by its instruction, and the four
+fail: the walk skipped (117 a jump to 120, so x is the chain's head)
+by "a holder's own free took the bad path"; the remainder test (113)
+and the owner test (102) by "a free of any number at all pushed";
+the return unconditional by "a frame returned with its count not
+zero". The last is read as both tests between a free and the return
+made jumps (138, the count is zero, and 141, the class's one frame is
+kept): with 138 alone the mutant survives, at four times the budget
+on four other seeds too, and that is a finding of reach, not of a
+clause. Its return, of a frame with an object out, needs a free that
+leaves a frame with an object out while another frame of the class
+has a free object, so three objects of one frame out at once with a
+second frame grown; each CPU here holds one object, and with ten
+CPUs it still was not reached. The check is there (the count's
+assertion at the return); what is missing is a workload in which a
+CPU holds several objects (hands as lists, the discipline per
+object), an invention beyond imitation, not made. Imitation note:
+boot_alloc_sim.py's mutants are other copies of the text by
+BOOT_ALLOC_SRC; the edits here are of the parsed program, and
+SLAB2_SRC still serves the other way. By hand, the walk's verdict
+lost instead (116 x := 0, every free not refused earlier goes on)
+fails by "a free of any number at all pushed".
 g2 (smaller model). The section's bound of the program with the real
 lock's steps counted through the pc map. File:
 memory_management/slab_alloc/slab_thm.lean. Statement:
