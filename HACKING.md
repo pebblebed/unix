@@ -823,6 +823,32 @@ and scheduler/runqueue2.lean. The recipe:
    store through `Wp.congr`. A hypothesis `¬ F o` given to
    `run_simp` discharges that conjunct where the run touches `o`.
 
+    A section that writes a word another CPU writes outside the lock
+   (proc/proc_tree_frame.lean is the worked example: the exit frees a
+   group record, `used`, and the clone makes a thread runnable, `trun`
+   and `tgrp`, words other CPUs write outside the lock). `Wp.congr` does not apply, since the other CPU's step can
+   change a word the run writes; the run is then a function of memory
+   only while nobody else writes the cells it is about to write, which
+   is a fact about each such write when it happens. Make it a guard:
+   model/Run.lean's `Wp prog G m s post` is the run of exactly `m`
+   instructions with each one allowed by `G` in the memory it executes
+   in, and `Ev.wp` turns a statement's big step into one where no
+   instruction needs a guard. Say what allows each blind write, over
+   the memory and the other CPUs' views (`GU`: the group record is
+   allocated and in no other hand; `GT`: the thread record is
+   allocated, not marked, and no other CPU's), and show that a step of
+   another CPU (`Env`) keeps the guard, leaves the guarded cell as it
+   was and lets the write be made on both sides (`Env.gu`, `Env.gt`).
+   Then `Wp.sim`, with the step as the relation between the two
+   memories, is the frame (`frame`): the run from the one memory is a
+   run from the other, to memories the same step apart. Two traps met
+   there: a structure instance continued on a second line must start
+   its fields at or right of the first field's column, or the parser
+   stops at the line break; and a `by simp` argument given to an
+   `Ev.ite_true` or `Ev.ite_false` before its implicit condition is
+   known runs on metavariables and leaves them, so state the condition
+   as a `have` first and pass its name.
+
 14. Two proved modules that share a word (files/vcount.lean and
    vcount_step.lean are the worked example: a reference count two
    modules each proved a share of, each calling the other's share

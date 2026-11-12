@@ -5,6 +5,8 @@ is a particular pattern of sharing among threads, address spaces, and
 the other resources listed below; it is not a kernel object of its own.
 fork, vfork and pthread_create are all clone with particular flags, and
 nothing in the kernel treats them as distinct beyond their flags.
+The trusted C left in this directory is 2685 lines (proc.c, sys.c,
+signal.c and exec.c, 2026-11-12).
 
 
 Definitions
