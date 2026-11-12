@@ -663,6 +663,23 @@ free frames; two exact-line checks). Checkpoints: a module whose
 every statement is proved may land before its headline theorem,
 checked by the build, with its clause here saying what is owed
 (HACKING.md, "Working in parallel").
+Two rulings by the coordinating session in the owner's absence
+(2026-11-12, 02:35 UTC; the owner may overrule, and the plan board
+lists them): the slab gains per-frame state in a side table of its
+own (a count and a free list or bitmap per frame), so that a double
+free and a pointer that is not an object's are detected and an empty
+frame goes back to the frame allocator once; kmalloc and kfree keep
+their interface, what callers may rely on only grows, no file of the
+frame allocator's moves, and about half the slab's proof is redone
+(K1's session). And a write to a pipe of at most PIPE_BUF bytes is
+to be whole, as on Linux: today the file layer hands a pipe chunks
+of SYS_WRITE_MAX = 256 bytes, each its own section, so two writers'
+records can interleave; the file layer is to pass a pipe one chunk
+of up to PIPE_BUF through a staging buffer of that size
+(files/rw.lean's bound for stream pipes, and the dispatcher's
+constant if it carries SYS_WRITE_MAX to that site), with a
+differential test of two writers; M2b's session makes the edit to
+files/rw* after the pipe is emitted, S1b's the dispatcher's constant.
 P1's session, the loader's list being in (c74b971), has signal
 delivery next (2026-11-12): proc/signal.c's bookkeeping and
 rt_sigreturn's check of the frame a user hands back, emitted and
