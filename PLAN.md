@@ -6190,25 +6190,34 @@ a fall-through, the requests' effects the same; its copies are five
 trusted primitives in tty.c (tty_set_termios: to the model the
 twenty-one words; arch/x86_64/INVARIANTS.md). tty.c is now the
 primitives, tty_write and `out`.
-Owed, in order: (1) `no_lost_wakeup` of tty_rw.lean's program, so
-that "tty.c is the program proved" stops being an assumption of it:
-ldisc_wait.lean's argument over this invariant (its `Cov`, `ExitOK`
-and `RunW` beside `InvR`'s run clause, or as a second invariant
-proved with it; the reader's window is pcs 359 to 365, the wakers'
-239 to 242 for a byte that reported one and 489, 512 to 514 for new
-settings; `Spec.input_keeps`, `take_keeps`, `flush_keeps`,
-`take_unready` of ldisc_ready.lean are what a region's exit needs,
-and the mode's region is the one that may make a read possible with
-no report, covered by its unconditional wake). The statement ran
-first: devices/tty/tty_rw_sim.lean, by hand, 200000 steps on three
-and on four CPUs with stalls, sleeps and both kinds of wake counted
-(the run fails on none), 95 and 142 checks of a read that could be
-answered, no violation. And
-that the wake after new settings is made (`wake_called`'s like at pc
-514); then tty_write and `out`, then console/printk.c; then this
-program with the lock's real bodies and under x86-TSO, as
-ldisc_real.lean and ldisc_tso.lean are of ldisc_lock.lean's
-(`follows` for a list of regions is the generic half still to state).
+No lost wakeup of the emitted program (the same day, the same
+session): devices/tty/tty_rw_wait.lean, `no_lost_wakeup`, of
+tty_rw.lean's four entries, with `no_lost_wakeup_held`, `seq_ahead`
+and `unanswered`. ldisc_wait.lean's argument over tty_rw.lean's
+invariant and its list of calls (`Cov`, `ExitQ`, `RunX`; a second
+invariant `InvW` proved with `InvR`); each call's end by
+ldisc_ready.lean's lemmas, new settings by their unconditional wake,
+which is a wake on its way from the settings' end because the request
+is a local nothing assigns; the instructions outside the calls by a
+second table (`tblW`), six read by name. The statement ran first:
+devices/tty/tty_rw_sim.lean, by hand, 200000 steps on three and on
+four CPUs with stalls, sleeps and both kinds of wake counted (the run
+fails on none), 95 and 142 checks of a read that could be answered,
+no violation; with either waker's window left out of the statement
+the same runs violate it. So "tty.c is the program proved" is no
+longer assumed of the read, the byte, the poll or the settings: what
+is assumed is the sleep queue's specification (tty_wait_readers,
+tty_wake_readers) and the primitives' lines. That a reader of this
+program does come to wait is the simulator's count and not a theorem
+(a schedule from the initial state by `decide +kernel`, as
+concurrency/adaptive_progress.lean's `block_reached`, would make it
+one).
+Owed, in order: (1) tty_write and `out` emitted, then
+console/printk.c; then tty_rw.lean's program with the lock's real
+bodies and under x86-TSO, as ldisc_real.lean and ldisc_tso.lean are
+of ldisc_lock.lean's (`follows` for a list of regions is the generic
+half still to state; the refinement's map is `phi` with the real
+bodies' pcs for LockF's).
 (2) `section_spec`'s second half between two TSO states, and the
 terminal's state as the fold of `Spec` over the sections in lock
 order (a ghost history). (3) The signal's sending and the

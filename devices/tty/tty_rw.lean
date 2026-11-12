@@ -90,13 +90,8 @@ the test is its regions, its rows of `holdP`, `entryP`, `acqP` and
 `phi`, and a new run of the checks: tty_poll and tty_ioctl cost no
 new argument.
 
-What it does not say. No lost wakeup: that is ldisc_wait.lean's
-theorem, of a program whose reader's, byte's and settings' paths are
-these instructions in this order but which is not this program; the
-statement for this one is owed, and next (the sequence word is read
-at pc 358 and waited on from 360; the wakes are counted at 242 and
-514). That the wake after new settings is unconditional is the
-program's text and not yet a theorem. What `tty_ioctl` leaves for the
+What it does not say. No lost wakeup is tty_rw_wait.lean's, of this
+program, over this invariant. What `tty_ioctl` leaves for the
 settings is, as in ldisc_lock.lean, `Spec.mode` between the settings
 that were and whatever the twenty-one words then hold. The wait and
 the wake are the sleep queue's specification to a client (`waitS`,
@@ -392,7 +387,7 @@ theorem at_241 : progR[241]? = some (.br (.ne (.var "wake") (.lit 0)) 244) := by
 theorem at_244 : progR[244]? =
     some (.br (.and (.ne (.var "sg") (.lit 0)) (.ne (.var "pg") (.lit 0))) 247) := by
   decide +kernel
-theorem at_346 : progR[347]? = some (.br (.ne (.var "rdo") (.lit 0)) 352) := by decide +kernel
+theorem at_347 : progR[347]? = some (.br (.ne (.var "rdo") (.lit 0)) 352) := by decide +kernel
 
 /-- A CPU with the terminal in hand is, to the lock, its owner. -/
 theorem phi_held_tbl :
@@ -1048,7 +1043,7 @@ theorem step_out {s : Sys N} (h : InvR s) (j : Fin N) (v : Nat)
     simpa [Cond.eval, Expr.eval] using hc
   · intro ha
     have hp : (s.cpu j).pc = 347 := by simpa using imp_of_bor hbt (by simp [ha])
-    obtain ⟨hc, hl⟩ := hbr hp at_346 ha (by decide)
+    obtain ⟨hc, hl⟩ := hbr hp at_347 ha (by decide)
     rw [hl]
     simpa [Cond.eval, Expr.eval] using hc
 

@@ -204,7 +204,9 @@ What builds what
                                 ldisc_sig, the ends named in its
                                 lake build line), and tty_io.lean
                                 (over the proof-only tty_lockA) and
-                                tty_rw.lean (over tty_lockF),
+                                tty_rw.lean (over tty_lockF; with the
+                                proof-only tty_rw_wait, named in its
+                                lake build line),
                                 emits+checks ldisc.c and tty_io.c
                                 (tty_input, tty_read, tty_poll,
                                 tty_ioctl); the rest of tty.c is
@@ -484,7 +486,9 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        six closed regions by one table
                                        of what each writes and where it
                                        goes, a decide +kernel; no pc
-                                       argued but three branches)
+                                       argued but three branches;
+                                       tty_rw_wait the same with a
+                                       second table)
     everything else together    <15
 
 The cloud containers of 2026-11-11 (four cores, 16 GB) ran Lean at

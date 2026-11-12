@@ -701,6 +701,7 @@ roots = [
   "devices.tty.tty_lockA",
   "devices.tty.tty_lockF",
   "devices.tty.tty_rw",
+  "devices.tty.tty_rw_wait",
 ]
 
 [[lean_exe]]

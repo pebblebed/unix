@@ -95,8 +95,10 @@ the lock). The interrupt thread and the readers are the lock's
 takers; no stub touches a terminal. The foreground group and the
 session words are proc_lock's, read by the discipline as one word.
 
-No lost wakeup (proved over the sleep queue's specification:
-devices/tty/ldisc_wait.lean, `no_lost_wakeup`). A reader that finds
+No lost wakeup (proved over the sleep queue's specification, of the
+emitted entries: devices/tty/tty_rw_wait.lean, `no_lost_wakeup`; and
+of the discipline's five under one lock, devices/tty/ldisc_wait.lean).
+A reader that finds
 nothing to take reads the terminal's sequence word under the tty
 lock, drops it, and sleeps comparing the word under the sleep queue's
 lock; a byte that makes a read possible, and every change of
@@ -115,8 +117,9 @@ may (`mode_wakes`), and what poll reports readable a read takes
 (`readable_ready`). Assumed: the sleep queue's wait returns once the
 word differs from the value given, and the count is one step with
 the wake (concurrency/INVARIANTS.md, "Sleep queue"; its proof over
-scheduler/sleepq.lean is owed there); that tty.c is the program
-proved; VTIME's part, below.
+scheduler/sleepq.lean is owed there); that tty_wait_readers and
+tty_wake_readers, tty.c's two lines each, are that wait and that
+wake; VTIME's part, below.
 
 The discipline is its specification (proved: devices/tty/
 ldisc_input.lean, `input_tr`; ldisc_take.lean, `take_tr`, `flush_tr`,
@@ -258,10 +261,9 @@ word read under the lock and the wait on it after the release, a
 count returned only from a call that answered; for new settings the
 flush, the mode's fix-up and the wake after the release: `mutex`,
 `free_good`, `held_good`, `input_run`, `take_run`, `poll_run`,
-`call_run`, `wake_called`, `sig_sent`, `read_answered`);
-`no_lost_wakeup` stated of that program (it is proved of
-devices/tty/ldisc_wait.lean's, whose reader's, byte's and settings'
-instructions are the same in the same order); tty_ioctl's copies are
+`call_run`, `wake_called`, `sig_sent`, `read_answered`, and
+tty_rw_wait.lean's `no_lost_wakeup`); that program with the lock's
+real bodies and under x86-TSO; tty_ioctl's copies are
 trusted primitives (tty_set_termios and four more, tty.c); the signal's sending and the job-control checks
 as theorems against proc's interface, once proc states one (proc/
 INVARIANTS.md has it in prose: proc_send_pgrp, proc_tty_check);

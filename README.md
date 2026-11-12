@@ -1236,7 +1236,9 @@ Map of the source tree:
                          tty_lockF.lean, the lock as a flat program
                          with one idle pc); tty_io.c is the four, by
                          tty_io_gen.lean; their primitives
-                         tty_io_prims.h
+                         tty_io_prims.h; tty_rw_wait.lean no lost
+                         wakeup of that program (tty_rw_sim.lean its
+                         simulator)
          ldisc.c         generated; ldisc.h, ldisc_prims.h (the
                          output primitive, trusted)
          tty.c           trusted: the wake and the wait as

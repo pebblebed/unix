@@ -31,9 +31,8 @@ wakes after a byte and 81 after settings, 7509 checks of which 95 of
 a read that could be answered, no violation; four CPUs, 377, 304 and
 46, 4452 of which 142, none. The check bites: with the settings'
 window left out of `inWinB` the same runs violate it 4 and 4 times,
-with the byte's 8 and 19. The statement is not yet a theorem of
-this program (PLAN.md, the terminal's row, owed 1): it is
-ldisc_wait.lean's `no_lost_wakeup`, proved of that module's program.
+with the byte's 8 and 19. The statement is
+devices/tty/tty_rw_wait.lean's `no_lost_wakeup`, proved since.
 Memory is a hash map so that a long run stays fast.
 -/
 
