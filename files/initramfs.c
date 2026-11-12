@@ -29,17 +29,7 @@
 #include "devices/console/console.h"
 #include "lib/string.h"
 #include "lib/panic.h"
-
-struct inode {
-    struct vnode v;
-    struct inode *parent;
-    struct inode *children;                          /* a directory's, in archive order */
-    struct inode *next;                              /* the next sibling */
-    const uint8_t *data;                             /* a regular file's bytes, in the archive */
-    uint64_t aino;                                   /* the archive's inode number, for hard links; 0 none */
-    char name[NAME_MAX + 1];
-    uint8_t namelen;
-};
+#include "files/ifs_prims.h"
 
 static const struct vnode_ops initramfs_vops;
 
@@ -99,6 +89,8 @@ static void link_fill(struct inode *d, uint64_t aino, const uint8_t *data, uint6
     }
 }
 
+/* A child by name, for building the tree at mount (dir_for, below).
+ * A lookup after mount is files/ifs.c's ifs_find. */
 static struct inode *child_find(struct inode *dir, const char *name, uint64_t len)
 {
     for (struct inode *c = dir->children; c != NULL; c = c->next)
@@ -111,15 +103,10 @@ static struct inode *child_find(struct inode *dir, const char *name, uint64_t le
 
 static uint64_t ifs_lookup(struct vnode *dir, const char *name, uint64_t len, struct vnode **out)
 {
-    struct inode *d = node_of(dir);
-    if (len == 2 && name[0] == '.' && name[1] == '.') {
-        *out = vnode_get(d->parent != NULL ? &d->parent->v : dir);
-        return 0;
-    }
-    struct inode *c = child_find(d, name, len);
-    if (c == NULL)
+    struct vnode *w = ifs_find(dir, name, len);      /* files/ifs.c: the parent for "..", or the child */
+    if (w == NULL)
         return ERR(ENOENT);
-    *out = vnode_get(&c->v);
+    *out = vnode_get(w);
     return 0;
 }
 

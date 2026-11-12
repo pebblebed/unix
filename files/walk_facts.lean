@@ -5,7 +5,7 @@ import files.walk_j
 # files/walk_facts.lean
 
 What files/walk_own.lean's steps use: the form of a step's claim
-(`Nx`), the choices the theorem is about (`Fair`), the step's answer
+(`Nx`), the step's answer
 case by case (`st_*`), the answer of the whole walk from a turn's
 (`a_*`), and the mount table's readers under `Boot` (`dd_*`,
 `down_*`); and the two tactics that open a step and close one that
@@ -28,15 +28,9 @@ def Nx (E : Env) (K : Kc) (g : Store) (c : Cpu) (v : Nat) (ins : Instr) : Prop :
 /-- Memory nobody writes is as it was. -/
 def RO (E : Env) (g : Store) : Prop :=
   g "pbyte" = E.g0 "pbyte" ∧ g "isdir" = E.g0 "isdir" ∧ g "mcov" = E.g0 "mcov" ∧ g "mroot" = E.g0 "mroot" ∧
-  g "vmnt" = E.g0 "vmnt" ∧ g "mnext" = E.g0 "mnext" ∧ g "mounts" = E.g0 "mounts"
-
-/-- The lookup's choice is the filesystem's answer: a function of the
-directory and the name. -/
-def Fair (E : Env) (g : Store) (c : Cpu) (v : Nat) : Prop :=
-  c.pc = 194 → v = E.lk (c.l "dir") (bytesAt g (c.l "name") (c.l "len"))
-
-/-- The answers name vnodes the model has. -/
-def InRange (E : Env) : Prop := ∀ d nm, E.lk d nm < 4
+  g "vmnt" = E.g0 "vmnt" ∧ g "mnext" = E.g0 "mnext" ∧ g "mounts" = E.g0 "mounts" ∧
+  g "iparent" = E.g0 "iparent" ∧ g "ichild" = E.g0 "ichild" ∧ g "inext" = E.g0 "inext" ∧
+  g "inlen" = E.g0 "inlen" ∧ g "iname" = E.g0 "iname"
 
 variable {E : Env} {K : Kc} {G : Gh}
 
@@ -57,7 +51,7 @@ theorem st_self (h : E.g0 "isdir" G.cur ≠ 0) (h2 : G.wd = DOT ∨ (G.wd = DOTD
     simp [ST, Naming.stepL, h2.1, h2.2, DOT, DOTDOT, hd']
 
 theorem st_look (h : E.g0 "isdir" G.cur ≠ 0) (h1 : G.wd ≠ DOT) (h2 : ¬ (G.wd = DOTDOT ∧ G.cur = K.root)) :
-    ST E K G = if E.lk (Dd E G) G.wd = 0 then .error (.fs 1)
+    ST E K G = if E.lk (Dd E G) G.wd = 0 then .error (.fs 2)
       else .ok ((E.W.down (E.lk (Dd E G) G.wd)).getD (E.lk (Dd E G) G.wd)) := by
   have hd : ¬ (E.W.isdir G.cur = false) := by rw [isdir_false]; exact h
   unfold ST Naming.stepL
@@ -229,7 +223,7 @@ theorem u160_out (h : (l "dir" = G.cur ∧ l "m" = E.ra G.cur) ∨ (l "dir" = Dd
   · rw [h.1, dd_flat (by rw [← h.2, hm])]
   · exact h.1
 
-theorem l183_fail (h : L183 E K G l P C N En) (hw : l "w" = 0) : ST E K G = .error (.fs 1) := by
+theorem l183_fail (h : L183 E K G l P C N En) (hw : l "w" = 0) : ST E K G = .error (.fs 2) := by
   obtain ⟨⟨_, hd, h1, h2⟩, hl⟩ := h
   rw [st_look hd h1 h2, ← hl]; simp [hw]
 

@@ -13,9 +13,6 @@ def br(t, f):
 
 DEF = "exact ⟨G, by wclose⟩"
 
-def choose(hv, bound):
-    return (f"have hv : {hv}\n  have hlt := {bound}\n  subst hv\n  refine ⟨G, ?_⟩; wclose")
-
 CUSTOM.update({
     18: br(DEF, jmp("b18_head hA hJ h", "⟨K.start, skip K.s, g \"ws_p\" K.X⟩")),
     30: jmp("b30_head hA hJ.1 hJ.2", "⟨K.root, skip K.s, g \"ws_p\" K.X⟩"),
@@ -57,8 +54,6 @@ CUSTOM.update({
           "  have h1 := dd_none (E := E) (G := G) hc.symm\n  refine ⟨G, ?_⟩; wclose"),
     181: ("have h1 : G.wd ≠ DOT := by rw [hJ.1.2.2.1]; decide\n"
           "  " + jmp("⟨⟨hJ.1.1, hJ.1.2.1, h1, fun e => hJ.1.2.2.2 e.2⟩, hJ.2⟩")),
-    182: choose("v = E.lk (Dd E G) G.wd := by rw [hf hpc, hJ.2, hJ.1.1.2.1, hJ.1.1.2.2, bytes_wd hro hJ.1.1.1.2.1]",
-                "hR (Dd E G) G.wd"),
     185: ("refine ⟨G, ?_⟩; simp only [Jp]\n"
           "  exact ⟨by simpa [upd_apply, L183, Lc, Sn, Sc, Fx] using hJ.1, by simpa [upd_apply] using hJ.2, "
           "by simp [upd_apply, Expr.eval]⟩"),
@@ -69,7 +64,7 @@ CUSTOM.update({
     166: br(jmp("⟨hJ.1, hJ.2, h⟩"), jmp("⟨hJ.1, hJ.2, h⟩")),
     197: br(jmp("⟨hJ.1, hJ.2.resolve_left (fun h' => h h'.2)⟩"),
             jmp("⟨hJ.1, hJ.2.resolve_right (fun h' => by have := h'.2; omega)⟩")),
-    198: jmp("⟨hJ.1.1.1.1, .inr ⟨.fs 1, l183_fail hJ.1 hJ.2.1, by simp [code, hJ.2.2], by omega⟩⟩"),
+    198: jmp("⟨hJ.1.1.1.1, .inr ⟨.fs 2, l183_fail hJ.1 hJ.2.1, by simp [code, hJ.2.2], by omega⟩⟩"),
     201: br(DEF, jmp("m201_none hJ h")),
     207: br(jmp("⟨hJ.1, hJ.2.1, hJ.2.2, h⟩"), jmp("m201_zero hJ.1 (by rw [← hJ.2.2]; exact h)")),
     217: ("have h1 := m201_cross hJ.1 hJ.2.1 (by rw [← hJ.2.2.1]; exact hJ.2.2.2)\n"

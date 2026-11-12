@@ -949,7 +949,10 @@ Map of the source tree:
       walk.lean          vnode.c's walk with the readers' bodies in
                          it (proof-only): walk_inv.lean, whenever a
                          CPU's walk ends, r and w are what the path
-                         names (walk_arrives, walk_arrives_names);
+                         names (walk_arrives, walk_arrives_names),
+                         over every state the program reaches, with
+                         the lookup's and the mount readers' bodies
+                         in it and no choice;
                          walk_j.lean the predicate at each pc,
                          walk_text.lean the text in memory as a
                          list, walk_facts.lean and walk_own.lean the
@@ -979,6 +982,13 @@ Map of the source tree:
                          (walk_arrives_boot); mtab_run.lean the two
                          readers as runs, for walk_inv.lean
       mtab.c             generated
+      ifs.lean           the initramfs's lookup of a name in a
+                         directory, ifs_find: the parent for "..", or
+                         the first child of that name; proved, run
+                         alone, to answer a function of the tree
+                         (ifs_run, lkOf); ifs_gen.lean prints ifs.c;
+                         ifs_prims.h the inode
+      ifs.c              generated
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and
                          file_put, an open file's hold on its vnode

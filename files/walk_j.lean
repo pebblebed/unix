@@ -10,12 +10,12 @@ invariant of files/walk_inv.lean, one predicate per pc (`Jp`), of the
 CPU's locals and its walk state's four words.
 
 * `Env`: memory nobody writes (the text, the directories' modes, the
-  mount table) and three answers: the filesystem's lookup (`lk`), a
-  choice in the program; which mount a vnode is the root of (`ra`)
-  and which covers it (`cv`), which files/walk_inv.lean takes to be
-  files/mtab.lean's functions of the table, the ones the readers'
-  bodies in the program compute. `Env.W` is the files/naming.lean
-  world they make.
+  mount table, the tree) and three answers: the filesystem's lookup
+  (`lk`), which mount a vnode is the root of (`ra`) and which covers
+  it (`cv`). files/walk_inv.lean takes them to be files/ifs.lean's
+  and files/mtab.lean's functions of that memory, the ones the bodies
+  in the program compute. `Env.W` is the files/naming.lean world they
+  make.
 * `Kc`: one call's constants: the caller's root, where it starts, the
   path and its text, the address of its walk state, and `A`, what
   files/naming.lean's `walkP` says the path names.
@@ -45,7 +45,7 @@ structure Env where
 
 def Env.W (E : Env) : World where
   isdir v := E.g0 "isdir" v != 0
-  child d nm := if E.lk d nm = 0 then .error (.fs 1) else .ok (E.lk d nm)
+  child d nm := if E.lk d nm = 0 then .error (.fs 2) else .ok (E.lk d nm)
   isroot v := E.ra v != 0
   up v := if E.ra v ≠ 0 ∧ E.g0 "mcov" (E.ra v) ≠ 0 then some (E.g0 "mcov" (E.ra v)) else none
   down v := if E.cv v ≠ 0 ∧ E.g0 "mroot" (E.cv v) ≠ 0 then some (E.g0 "mroot" (E.cv v)) else none
@@ -205,30 +205,30 @@ def Jp (E : Env) (K : Kc) (G : Gh) (pc : Nat) (l : L) (P C N En : Nat) : Prop :=
   | 192 => Uc E K G l P C N En ∧ l "dir" = Dd E G ∧ l "m" = 0
   | 193 => Uc E K G l P C N En ∧ l "dir" = Dd E G
   | 194 => Lc E K G l P C N En ∧ l "dir" = Dd E G
-  | 195 => L183 E K G l P C N En
-  | 196 | 197 => L183 E K G l P C N En ∧ l "w" ≠ 0
-  | 198 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0
-  | 199 => L183 E K G l P C N En ∧ l "w" = 0
-  | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 207 | 208 | 209 => L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 1))
-  | 210 => L183 E K G l P C N En ∧ l "w" = 0 ∧ l "r" = 1
-  | 212 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0
-  | 224 => M201 E K G l P C N En
-  | 225 => M201 E K G l P C N En ∧ l "m" ≠ 0
-  | 226 | 227 | 228 | 229 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")
-  | 230 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m")
-  | 231 | 232 | 233 | 234 | 235 | 236 | 237 | 238 | 239 | 240 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0
-  | 241 | 242 | 243 => SD E K G l P C N En
-  | 244 => Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e
-  | 246 => T223 E K G l P C N En
-  | 247 => T223 E K G l P C N En ∧ l "wk" = 3
-  | 254 => T231 E K G l P C N En
-  | 255 | 256 | 257 | 258 | 259 | 260 | 261 | 262 | 263 | 264 => Fx K l ∧ K.A = .error .notdir
-  | 265 => Fx K l ∧ K.A = .error .notdir ∧ l "r" = 20
-  | 267 => Fx K l ∧ K.A = .ok (l "w") ∧ l "r" = 0
-  | 269 => T223 E K G l P C N En ∧ l "wk" = 4
-  | 270 => Fx K l ∧ Str E.g0 P G.rest ∧ loopA E.W K.root (l "cur") G.rest = K.A
-  | 271 => Fx K l ∧ Post K l
-  | 213 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0 ∧ l "v" = l "w"
+  | 227 => L183 E K G l P C N En
+  | 228 | 229 => L183 E K G l P C N En ∧ l "w" ≠ 0
+  | 230 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0
+  | 231 => L183 E K G l P C N En ∧ l "w" = 0
+  | 232 | 233 | 234 | 235 | 236 | 237 | 238 | 239 | 240 | 241 => L183 E K G l P C N En ∧ ((l "w" ≠ 0 ∧ l "r" = 0) ∨ (l "w" = 0 ∧ l "r" = 2))
+  | 242 => L183 E K G l P C N En ∧ l "w" = 0 ∧ l "r" = 2
+  | 244 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0
+  | 256 => M201 E K G l P C N En
+  | 257 => M201 E K G l P C N En ∧ l "m" ≠ 0
+  | 258 | 259 | 260 | 261 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "x" = E.g0 "mroot" (l "m")
+  | 262 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m")
+  | 263 | 264 | 265 | 266 | 267 | 268 | 269 | 270 | 271 | 272 => M201 E K G l P C N En ∧ l "m" ≠ 0 ∧ l "c" = E.g0 "mroot" (l "m") ∧ l "c" ≠ 0
+  | 273 | 274 | 275 => SD E K G l P C N En
+  | 276 => Fx K l ∧ ∃ e, K.A = .error e ∧ l "r" = code e
+  | 278 => T223 E K G l P C N En
+  | 279 => T223 E K G l P C N En ∧ l "wk" = 3
+  | 286 => T231 E K G l P C N En
+  | 287 | 288 | 289 | 290 | 291 | 292 | 293 | 294 | 295 | 296 => Fx K l ∧ K.A = .error .notdir
+  | 297 => Fx K l ∧ K.A = .error .notdir ∧ l "r" = 20
+  | 299 => Fx K l ∧ K.A = .ok (l "w") ∧ l "r" = 0
+  | 301 => T223 E K G l P C N En ∧ l "wk" = 4
+  | 302 => Fx K l ∧ Str E.g0 P G.rest ∧ loopA E.W K.root (l "cur") G.rest = K.A
+  | 303 => Fx K l ∧ Post K l
+  | 245 => L183 E K G l P C N En ∧ l "w" ≠ 0 ∧ l "r" = 0 ∧ l "v" = l "w"
   | _ => False
 -- END TABLE
 

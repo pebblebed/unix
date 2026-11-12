@@ -7,14 +7,15 @@ changing a table: python3 files/walk_regen.py"""
 import re, sys
 
 # The table is written by the walk's pcs as they were with the three
-# calls of the mount table's readers one instruction each (159, 177,
-# 200); `phi` gives the pc with the readers' bodies in the program.
+# calls of the mount table's readers and the filesystem's lookup one
+# instruction each (159, 177, 200; 182); `phi` gives the pc with their
+# bodies in the program.
 def phi(p):
-    return p + (6 if p > 159 else 0) + (6 if p > 177 else 0) + (11 if p > 200 else 0)
+    return p + (6 if p > 159 else 0) + (6 if p > 177 else 0) + (32 if p > 182 else 0) + (11 if p > 200 else 0)
 
 # The pc at which mount_covering's body begins, after its argument is
 # loaded at phi(200).
-EXTRA = [(213, "L183 E K G l P C N En ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0 ∧ l \"v\" = l \"w\"")]
+EXTRA = [(245, "L183 E K G l P C N En ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0 ∧ l \"v\" = l \"w\"")]
 
 # pc ranges (inclusive) -> the predicate there, over E K G l P C N En.
 RANGES = [
@@ -62,8 +63,8 @@ RANGES = [
     (184, 185, "L183 E K G l P C N En ∧ l \"w\" ≠ 0"),
     (186, 186, "L183 E K G l P C N En ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0"),
     (187, 187, "L183 E K G l P C N En ∧ l \"w\" = 0"),
-    (188, 197, "L183 E K G l P C N En ∧ ((l \"w\" ≠ 0 ∧ l \"r\" = 0) ∨ (l \"w\" = 0 ∧ l \"r\" = 1))"),
-    (198, 198, "L183 E K G l P C N En ∧ l \"w\" = 0 ∧ l \"r\" = 1"),
+    (188, 197, "L183 E K G l P C N En ∧ ((l \"w\" ≠ 0 ∧ l \"r\" = 0) ∨ (l \"w\" = 0 ∧ l \"r\" = 2))"),
+    (198, 198, "L183 E K G l P C N En ∧ l \"w\" = 0 ∧ l \"r\" = 2"),
     (200, 200, "L183 E K G l P C N En ∧ l \"w\" ≠ 0 ∧ l \"r\" = 0"),
     (201, 201, "M201 E K G l P C N En"),
     (202, 202, "M201 E K G l P C N En ∧ l \"m\" ≠ 0"),
@@ -94,9 +95,9 @@ def table():
     return "\n".join(out)
 
 
-ENTRIES = [2, 32, 114, 159, 183, 213, 247]   # the readers' first pcs: stepped by files/alone.lean
-HNE = ["1", "2.1", "2.2.1", "2.2.2.1", "2.2.2.2.1", "2.2.2.2.2.1", "2.2.2.2.2.2"]
-NPC = 272
+ENTRIES = [2, 32, 114, 159, 183, 194, 245, 279]   # the readers' first pcs: stepped by files/alone.lean
+HNE = ["1", "2.1", "2.2.1", "2.2.2.1", "2.2.2.2.1", "2.2.2.2.2.1", "2.2.2.2.2.2.1", "2.2.2.2.2.2.2"]
+NPC = 304
 # pcs whose step needs more than the default; the tactic after `wopen`.
 CUSTOM = {}
 exec(open("files/walk_custom.py").read())
@@ -139,9 +140,9 @@ def own():
                 continue
             pcs.append(p)
             tac = CUSTOM.get(q, "wbr" if ks[p] in ("br", "cas") else "wdef")
-            out.append(f"""theorem o{p} (hB : Boot E.W K.root) (hR : InRange E) (hS : Str E.g0 K.path K.s)
+            out.append(f"""theorem o{p} (hB : Boot E.W K.root) (hS : Str E.g0 K.path K.s)
     (hA : walkP E.W K.root K.start K.s = K.A) {{g : Store}} {{c : Cpu}} {{v : Nat}} {{G : Gh}} (hpc : c.pc = {p})
-    (hro : RO E g) (hJ : Jg E K G g c) (hf : Fair E g c v) {{ins : Instr}} (hi : progL[{p}]? = some ins) :
+    (hro : RO E g) (hJ : Jg E K G g c) {{ins : Instr}} (hi : progL[{p}]? = some ins) :
     Nx E K g c v ins := by
   wopen hpc hJ hi
   {tac}
@@ -151,35 +152,35 @@ def own():
         if p in ENTRIES:
             return f"  · exact absurd hp hne.{HNE[ENTRIES.index(p)]}   -- {p}"
         if p in live:
-            return f"  · exact o{p} hB hR hS hA hp hro hJ hf (by rw [hp] at hi; exact hi)   -- {p}"
+            return f"  · exact o{p} hB hS hA hp hro hJ (by rw [hp] at hi; exact hi)   -- {p}"
         return f"  · simp only [Jg, hp, Jp] at hJ   -- {p}"
     W = 25
     wins = [(a, min(a + W, NPC)) for a in range(0, NPC, W)]
     for a, b in wins:
         out.append(f"""set_option maxHeartbeats 4000000 in
-theorem own_w{a} (hB : Boot E.W K.root) (hR : InRange E) (hS : Str E.g0 K.path K.s)
+theorem own_w{a} (hB : Boot E.W K.root) (hS : Str E.g0 K.path K.s)
     (hA : walkP E.W K.root K.start K.s = K.A) {{g : Store}} {{c : Cpu}} {{v : Nat}} {{G : Gh}} (hro : RO E g)
-    (hJ : Jg E K G g c) (hf : Fair E g c v) {{ins : Instr}} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 159 ∧ c.pc ≠ 183 ∧ c.pc ≠ 213 ∧\n      c.pc ≠ 247) (hlo : {a} ≤ c.pc) (hhi : c.pc < {b}) :
+    (hJ : Jg E K G g c) {{ins : Instr}} (hi : progL[c.pc]? = some ins)
+    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 159 ∧ c.pc ≠ 183 ∧ c.pc ≠ 194 ∧\n      c.pc ≠ 245 ∧ c.pc ≠ 279) (hlo : {a} ≤ c.pc) (hhi : c.pc < {b}) :
     Nx E K g c v ins := by
   pc_cases c.pc : {a} .. {b} with hp
   · omega
 """ + "\n".join(line(p) for p in range(a, b)) + "\n  · omega\n")
     chain = "".join(
         f"  rcases Nat.lt_or_ge c.pc {b} with h{b} | h{b}\n"
-        f"  · exact own_w{a} hB hR hS hA hro hJ hf hi hne (by omega) h{b}\n" for a, b in wins[:-1])
+        f"  · exact own_w{a} hB hS hA hro hJ hi hne (by omega) h{b}\n" for a, b in wins[:-1])
     la, lb = wins[-1]
     out.append("""/-- The step at any pc outside the readers. -/
-theorem own (hB : Boot E.W K.root) (hR : InRange E) (hS : Str E.g0 K.path K.s)
+theorem own (hB : Boot E.W K.root) (hS : Str E.g0 K.path K.s)
     (hA : walkP E.W K.root K.start K.s = K.A) {g : Store} {c : Cpu} {v : Nat} {G : Gh} (hro : RO E g)
-    (hJ : Jg E K G g c) (hf : Fair E g c v) {ins : Instr} (hi : progL[c.pc]? = some ins)
-    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 159 ∧ c.pc ≠ 183 ∧ c.pc ≠ 213 ∧\n      c.pc ≠ 247) : Nx E K g c v ins := by
-  have hlen : progL.length = 272 := by decide
-  have hlt : c.pc < 272 := by
-    rcases Nat.lt_or_ge c.pc 272 with h | h
+    (hJ : Jg E K G g c) {ins : Instr} (hi : progL[c.pc]? = some ins)
+    (hne : c.pc ≠ 2 ∧ c.pc ≠ 32 ∧ c.pc ≠ 114 ∧ c.pc ≠ 159 ∧ c.pc ≠ 183 ∧ c.pc ≠ 194 ∧\n      c.pc ≠ 245 ∧ c.pc ≠ 279) : Nx E K g c v ins := by
+  have hlen : progL.length = 304 := by decide
+  have hlt : c.pc < 304 := by
+    rcases Nat.lt_or_ge c.pc 304 with h | h
     · exact h
     · rw [List.getElem?_eq_none (by rw [hlen]; exact h)] at hi; cases hi
-""" + chain + f"  exact own_w{la} hB hR hS hA hro hJ hf hi hne (by omega) hlt\n")
+""" + chain + f"  exact own_w{la} hB hS hA hro hJ hi hne (by omega) hlt\n")
     out.append("end Files.Walk\n")
     open("files/walk_own.lean", "w").write("\n".join(out))
     return pcs

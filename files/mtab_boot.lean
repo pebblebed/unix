@@ -16,9 +16,9 @@ mount table but that it is this one.
 
 What is asked of memory besides the record: every vnode's `mnt` is
 that record or NULL (a vnode belongs to a mount in the table: the
-filesystem sets `mnt` when it makes a vnode); and of
-the filesystem, that the root's ".." is the root (files/initramfs.c's
-lookup, trusted).
+filesystem sets `mnt` when it makes a vnode); and that the root
+inode has no parent (files/initramfs.c makes it so; its ".." is then
+itself, by files/ifs.lean's lookup).
 -/
 
 set_option warningAsError true
@@ -71,19 +71,20 @@ variable {n : Nat}
 
 /-- The walk's theorem over the table this kernel has: whenever a
 CPU's walk ends, `r` and `w` are what the path names. -/
-theorem walk_arrives_boot (lk : Nat → List Nat → Nat) (M R : Nat) (s0 : Sys n) (k : Fin n) (text : List Nat)
+theorem walk_arrives_boot (kids : Nat → List Nat) (M R : Nat) (s0 : Sys n) (k : Fin n) (text : List Nat)
     (hpc : (s0.cpu k).pc = 0)
     (hwl : (s0.cpu k).l "want_last" ≠ 0)
     (hS : Str s0.g ((s0.cpu k).l "path") text)
     (hX : ∀ j, j ≠ k → (s0.cpu j).l "ws" ≠ (s0.cpu k).l "ws")
+    (htree : ∀ d, Ifs.Sib s0.g (s0.g "ichild" d) (kids d))
     (htab : Chain s0.g (s0.g "mounts" 0) [M]) (hcov : s0.g "mcov" M = 0) (hroot : s0.g "mroot" M = R)
     (hR0 : R ≠ 0) (hRm : s0.g "vmnt" R = M) (hv : ∀ x, s0.g "vmnt" x = 0 ∨ s0.g "vmnt" x = M)
-    (hr : (s0.cpu k).l "root" ≠ 0) (hdd : lk R Naming.DOTDOT = R) (hR : ∀ d nm, lk d nm < 4)
-    {s : Sys n} (h : ReachF (envOf s0.g lk [M]) k s0 s) (hend : (s.cpu k).pc = 271) :
-    ∃ A, Names (envOf s0.g lk [M]).W ((s0.cpu k).l "root") ((s0.cpu k).l "start") text A ∧
+    (hr : (s0.cpu k).l "root" ≠ 0) (hpar : s0.g "iparent" R = 0)
+    {s : Sys n} (h : Reach prog s0 s) (hend : (s.cpu k).pc = 303) :
+    ∃ A, Names (envOf s0.g kids [M]).W ((s0.cpu k).l "root") ((s0.cpu k).l "start") text A ∧
       Arrived A (s.cpu k).l :=
-  walk_arrives_names lk [M] s0 k text hpc hwl hS hX htab hR
-    (boot_one s0.g lk M R _ htab hcov hroot hR0 hRm hv hr hdd) h hend
+  walk_arrives_names kids [M] s0 k text hpc hwl hS hX htree htab
+    (boot_one s0.g _ M R _ htab hcov hroot hR0 hRm hv hr (by simp [Ifs.lkOf, Naming.DOTDOT, hpar])) h hend
 
 /-- info: 'Files.Walk.walk_arrives_boot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

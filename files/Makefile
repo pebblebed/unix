@@ -28,6 +28,7 @@ VNGEN  := $(ROOT)/.lake/build/bin/vnode_gen
 PGEN   := $(ROOT)/.lake/build/bin/path_gen
 KGEN   := $(ROOT)/.lake/build/bin/pack_gen
 MTGEN  := $(ROOT)/.lake/build/bin/mtab_gen
+IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -51,7 +52,7 @@ VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vc
 PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk.lean walk_text.lean \
           walk_j.lean walk_facts.lean walk_own.lean walk_inv.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o
 
 # pipe.lean is a checkpoint (the pipe's program and its flat form; no
 # C is emitted from it yet, files/pipe.c is trusted), named here so
@@ -86,7 +87,7 @@ $(VNGEN): $(VNLEAN) $(VCLEAN) $(FSLEAN) $(MODEL)
 vnode.c: $(VNGEN)
 	$(VNGEN) > $@.tmp && mv $@.tmp $@
 
-$(PGEN): $(PLEAN) vnode.lean vcount_model.lean mtab.lean mtab_run.lean $(MODEL) $(ROOT)/model/Seq.lean
+$(PGEN): $(PLEAN) vnode.lean vcount_model.lean mtab.lean mtab_run.lean ifs.lean $(MODEL) $(ROOT)/model/Seq.lean
 	cd $(ROOT) && $(LAKE) build path_gen files.path_run files.naming files.walk_inv
 
 path.c: $(PGEN)
@@ -103,6 +104,12 @@ $(MTGEN): mtab.lean mtab_gen.lean mtab_boot.lean $(PLEAN) $(MODEL) $(ROOT)/model
 
 mtab.c: $(MTGEN)
 	$(MTGEN) > $@.tmp && mv $@.tmp $@
+
+$(IGEN): ifs.lean ifs_gen.lean path.lean path_run.lean $(MODEL)
+	cd $(ROOT) && $(LAKE) build ifs_gen
+
+ifs.c: $(IGEN)
+	$(IGEN) > $@.tmp && mv $@.tmp $@
 
 rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -128,7 +135,10 @@ pack.o: pack.c vfs.h pack_prims.h
 mtab.o: mtab.c vfs.h vnode_prims.h mtab_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN)
+ifs.o: ifs.c vfs.h ifs_prims.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -145,8 +155,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN)
 	@echo "pack.c matches pack.lean"
 	$(MTGEN) | diff -u mtab.c -
 	@echo "mtab.c matches mtab.lean"
+	$(IGEN) | diff -u ifs.c -
+	@echo "ifs.c matches ifs.lean"
 
 clean:
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o path.c.tmp pack.c.tmp mtab.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 
 .PHONY: all check clean

@@ -4315,8 +4315,11 @@ memory no CPU writes, so it holds among other CPUs as it stands
 (walk_arrives; files/alone.lean is the lemma that carries a reader
 proved alone into the concurrent program, and is not about files).
 Its hypotheses, by name: Boot (a theorem for the table of one root
-mount, files/mtab_boot.lean); Fair, the lookup answers as a function;
-the mount table a list nobody writes; the text a string nobody
+mount, files/mtab_boot.lean); the mount table a list and each
+directory's children a list, which nobody writes (the lookup is the
+initramfs's, emitted as files/ifs.lean -> ifs.c and in the walk's
+program since 2026-11-12, so the theorem is of Reach with no choice
+left and the tree is the inodes in memory); the text a string nobody
 writes; each
 CPU's walk state its own; want_last not zero. Owed: the walk to the
 parent (vfs_lookup_parent, which nothing calls today); the arrival
@@ -4347,7 +4350,11 @@ written without a wrapping sum; a directory's SEEK_CUR is unchecked
 still);
 then calls.c, the calls that hand a kernel buffer's length to a copy
 first (getcwd, getdents64, readlink), the descriptor calls after.
-files/pipe.c is M2b's; the sleep queues'
+Out of the list's order, because the walk's theorem asked for it
+(2026-11-12): files/initramfs.c's lookup of a name, emitted
+(files/ifs.lean -> ifs.c, ifs_find) and put in the walk's program.
+files/initramfs.c keeps the archive's parse at mount, readdir and
+read, trusted. files/pipe.c is M2b's; the sleep queues'
 theorems for TSO are in, above: the kick's unlocked read of sq_idx
 against the waiter's exchange-then-load is two read-modify-writes,
 which drain);

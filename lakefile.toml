@@ -532,6 +532,8 @@ roots = [
   "files.fscontext_tso",
   "files.fscontext_w1",
   "files.fscontext_w2",
+  "files.ifs",
+  "files.ifs_gen",
   "files.mem",
   "files.mem_gen",
   "files.mem_tso",
@@ -614,6 +616,11 @@ root = "files.pack_gen"
 name = "mtab_gen"
 srcDir = "."
 root = "files.mtab_gen"
+
+[[lean_exe]]
+name = "ifs_gen"
+srcDir = "."
+root = "files.ifs_gen"
 
 [[lean_lib]]
 name = "devices"
