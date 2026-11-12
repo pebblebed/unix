@@ -359,10 +359,12 @@ each clause checked by the simulator after every step and none
 proved; runnable_iff gains a third case, a thread a requeue is
 moving. Of the step theorem, in: runqueue2_lem.lean (the frame
 lemmas), runqueue2_loc.lean (inv_pcN for the 107 of the 143 pcs
-that write no global word) and runqueue2_lock.lean (the lock's 8).
-OWED of phase 1: the step theorem's other 28 pcs (the state
-word's 4, the lists' 24 stores) and with them the invariant; then
-runqueue.lean's theorems
+that write no global word), runqueue2_lock.lean (the lock's 8),
+runqueue2_fr.lean (where a thread is, and the clauses across a
+store) and runqueue2_w.lean (the 17 stores that leave every list
+as it was). OWED of phase 1: the step theorem's other 11 pcs (the
+state word's 4, the 7 stores that link or unlink) and with them
+the invariant; then runqueue.lean's theorems
 under their names, the section bound, the requeue's theorem
 (after it returns 1 the thread is on its queue's list at the level
 asked, once; after 0 nothing was written), runqueue2_tso, and the
