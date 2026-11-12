@@ -822,7 +822,7 @@ SEEK_CUR is an unchecked sum still" in files/INVARIANTS.md. Check:
 `make`, the boot test, the differential test (user/t_file.c's lseek
 lines agree; if a line differs, the reference kernel allows what
 this refuses: put the old line back and say so here).
-(g2, smaller model, by imitation; alone) getcwd's clamp emitted.
+(g2, smaller model, by imitation; alone; taken, 2026-11-12) getcwd's clamp emitted.
 files/calls.c, sys_getcwd: `if (n > SCRATCH_LEN) n = SCRATCH_LEN`
 becomes `n = clamp_len(n, SCRATCH_LEN)`, a sixth function of
 files/pack.lean beside span_len (statement, a Tr.wp triple saying
