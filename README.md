@@ -281,9 +281,13 @@ Map of the source tree:
                          lock order, the hop bound and what a walk
                          leaves lent on executions
       turnstile2.lean    the turnstile with its queue by priority
-                         level: the program only, a checkpoint;
-                         turnstile2_sim.py checks its structure on
-                         executions. Nothing proved or emitted yet
+                         level: the program only, a checkpoint.
+                         Nothing proved or emitted yet
+      turnstile2_inv.lean its invariant, stated: the roles by pc, the
+                         lists' witness and what may lag behind it,
+                         the theorems' statements; no theorem.
+                         turnstile2_sim.py checks every clause under
+                         its name on executions
       lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a

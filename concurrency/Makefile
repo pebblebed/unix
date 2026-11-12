@@ -33,9 +33,11 @@ corelock.c: $(GEN)
 adaptive.c: $(AGEN)
 	$(AGEN) > $@.tmp && mv $@.tmp $@
 
-$(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean corelock.lean $(MODEL) \
+$(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
+         turnstile2.lean turnstile2_inv.lean corelock.lean $(MODEL) \
          $(ROOT)/model/Chain.lean $(ROOT)/model/Progress.lean
-	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_fifo concurrency.turnstile_wakers
+	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_fifo concurrency.turnstile_wakers \
+	  concurrency.turnstile2_inv
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
