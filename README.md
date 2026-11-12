@@ -869,7 +869,10 @@ Map of the source tree:
                          path_wants_dir; path_run.lean each one's
                          theorem, run alone (its answer, the cursor,
                          the bytes it reads); path_gen.lean prints
-                         path.c
+                         path.c; naming.lean (proof-only) what a path
+                         names by the reference kernel's rules, and
+                         that the walk's function of the text arrives
+                         there under the boot mount table (walk_names)
       path.c             generated
       vnode.lean         the references to vnodes and to open files:
                          vnode_get and vnode_put, file_get and

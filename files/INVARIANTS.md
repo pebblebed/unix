@@ -312,6 +312,36 @@ literals), which is why alone is how a reader runs; the walk state
 and the two outputs are the caller's own stack. Not yet joined to
 vnode.lean's walk, whose model still takes any answer in their place.
 
+What a path names (files/naming.lean; no program is in it). Names is
+the reference kernel's rule, over the path's components, a tree and
+a mount table: "." stays; ".." stays at the caller's root, and at a
+mount's root goes to the mountpoint under the lowest mount stacked
+there and then to its parent; a name is looked up; what is arrived
+at is followed down through every mount stacked on it; ENOTDIR under
+what is no directory, ENAMETOOLONG for a name over NAME_MAX in a
+directory, ENOTDIR for a path ending in '/' that arrives at none; an
+absolute path starts at the caller's root; the empty path names
+where it starts (ENOENT for it is the system call's). walkP is the
+walk as vnode.lean's vfs_walk and vfs_step make it of the readers'
+answers: one mount crossed down, one climbed, no stop at the
+caller's root on the climb. Guarantees: walk_names, under Boot,
+walkP's answer is what the path Names, error for error. Boot, the
+hypothesis, is four facts of the mount table and one of a
+filesystem: no mount is on the root of a mount; what covers a vnode
+is a mount's root; a mountpoint is covered; the caller's root is
+covered by nothing; the namespace's root is its own "..". They hold
+of this kernel because its table is the one mount made at boot
+(arch/x86_64/boot/start.c mounts the initramfs at the root and no
+system call mounts: nothing is covered and nothing is climbed) and
+by initramfs.c's lookup of ".." (trusted). A mount system call, or a
+chroot, would have to re-establish Boot or the walk would have to
+follow stacks and stop at the root as Names does. Owed: that
+vnode.c's walk computes walkP (walkP is that program read by hand:
+the loop over path_run.lean's compSpec and stepKindSpec with the
+lookup and the two mount readers as World's functions), which needs
+the readers' bodies in place of the any-answer in vnode.lean's
+model.
+
 Memory ordering. fd_inv.lean's proof is under SC; files/fd_tso.lean
 carries it to x86-TSO by the data-race-freedom theorem's footprint
 form (model/DRF.lean): every state fd.c's program reaches under TSO
@@ -524,8 +554,8 @@ Owed
 Proofs: the joined vnode count under x86-TSO (files/vcount_c.lean
 is under SC; each half has its own TSO form); where the walk arrives (the
 readers of a path's text are emitted and proved alone, path_run.lean;
-owed: the mount table in the model, naming as a relation, and the
-walk's result in it); the references of vfs.c's three lookups and of
+what a path names and that the walk's function arrives there under
+Boot, naming.lean; owed: that vnode.c's walk computes that function); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c;
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,

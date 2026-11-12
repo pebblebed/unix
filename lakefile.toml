@@ -477,6 +477,7 @@ roots = [
   "files.mem",
   "files.mem_gen",
   "files.mem_tso",
+  "files.naming",
   "files.path",
   "files.path_gen",
   "files.path_run",

@@ -176,8 +176,9 @@ What builds what
                                 vnode_gauge, fscontext_gauge,
                                 vcount_step, vcount_inv and vcount_c,
                                 named in vnode's lake build line),
-                                and path.lean (with path_run, named
-                                in path_gen's lake build line),
+                                and path.lean (with path_run and
+                                the proof-only naming, named in
+                                path_gen's lake build line),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c and path.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
@@ -411,6 +412,7 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/path_run             ~40   (four functions run alone: each
                                        straight stretch by simp, each
                                        scan by one loop lemma)
+    files/naming               <1    (lists and relations; no program)
     scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
                                        every pc by its kind's macro;
                                        3.8 GB peak)
