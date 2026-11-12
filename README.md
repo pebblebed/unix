@@ -523,6 +523,10 @@ Map of the source tree:
                          thread's exit with its reparenting, the
                          reap; proc_tree_sim.py checks the
                          invariant the proofs are to be of
+      proc_tree_run.lean the tree's bodies as statements
+                         (model/Run.lean): one unlink proved for the
+                         table's list, a parent's children and a
+                         group's threads; the straight-line bodies
       exec.c             the thread's exec buffer the dispatcher's
                          sites fill, the embedded image table, the
                          static ELF loader, the switch to the new

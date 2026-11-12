@@ -3622,9 +3622,19 @@ the table's four bodies as statements (`enter_eval`, `nextId_eval`,
 `remove_ev`, `find_ev`: the same memory and results as
 proc_table_inv.lean's runs by pc, in a fifth of the text, and
 straight-line bodies by `rfl`), each shown to sit in the table's
-program (`Emb`, by `decide`). The terminal's row
+program (`Emb`, by `decide`). The tree's bodies follow
+(proc/proc_tree_run.lean, begun: `unlink_ev`, one unlink for any head
+word, link word and locals, of which the table's removal, a child's
+unlinking and a thread's leaving are instances; join and the counts.
+Owed there: enter, the scan, the reap and the exit's loop). The terminal's row
 landed model/Seq.lean the same day, the same idea as a logic of
-triples for statements with neither; the two want to be one module. And the exit frees an
+triples for statements with neither; the two want to be one module.
+Side by side for now (the coordinating session, 2026-11-12): neither
+row stops to unify while its proofs are in flight; the unification
+(`ret` and the read-modify-writes entering Seq.lean's `Exec`, Run.lean's
+evaluator an instance of it or the other way round) is a grain of its
+own once each row has landed a proof over its module, and a lemma both
+need goes in a third small module both import. And the exit frees an
 orphaned zombie inside the section (proc.c's proc_free under
 proc_lock, the model's exchange of `used`), a write under the lock to
 a word other CPUs write outside it, which recipe 13's frame does not

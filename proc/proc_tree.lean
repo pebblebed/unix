@@ -176,19 +176,19 @@ def joinS : Stmt := seqs
 
 /-- `proc_tree_thread_leave(p, tj)`: thread `tj` comes off `p`'s list,
 the table's walk through `gnext`. -/
-def leaveS : Stmt := seqs
-  [ .load "tn" (gnextOf (.var "tj")),
-    .assign "tprev" cTNONE,
-    .load "tq" (thrOf (.var "p")),
-    .«while» (.and (.ne (.var "tq") cTNONE) (.ne (.var "tq") (.var "tj"))) (seqs
-      [ .assign "tprev" (.var "tq"),
-        .load "tq" (gnextOf (.var "tq")) ]),
-    .ite (.eq (.var "tq") cTNONE) (.prim "proc_tree_bad_thread")
-      (seqs
-        [ .ite (.eq (.var "tprev") cTNONE)
-            (.store (thrOf (.var "p")) (.var "tn"))
-            (.store (gnextOf (.var "tprev")) (.var "tn")),
-          .store (gnextOf (.var "tj")) cTNONE ]) ]
+def leaveS : Stmt :=
+  .seq (seqs
+    [ .load "tn" (gnextOf (.var "tj")),
+      .assign "tprev" cTNONE,
+      .load "tq" (thrOf (.var "p")),
+      .«while» (.and (.ne (.var "tq") cTNONE) (.ne (.var "tq") (.var "tj"))) (seqs
+        [ .assign "tprev" (.var "tq"),
+          .load "tq" (gnextOf (.var "tq")) ]),
+      .ite (.eq (.var "tq") cTNONE) (.prim "proc_tree_bad_thread")
+        (.ite (.eq (.var "tprev") cTNONE)
+          (.store (thrOf (.var "p")) (.var "tn"))
+          (.store (gnextOf (.var "tprev")) (.var "tn"))) ])
+    (.store (gnextOf (.var "tj")) cTNONE)
 
 /-- `proc_tree_thread_out(p)`; `nt` is the threads left. The count is
 at least one: the caller is a thread of `p`. -/
@@ -611,7 +611,7 @@ theorem prog_eq : prog =
       .jmp 218,   -- 221
       .br (.eq (.var "tq") (.sym "THREAD_NONE" 0)) 225,   -- 222
       .prim "proc_tree_bad_thread",   -- 223
-      .jmp 230,   -- 224
+      .jmp 229,   -- 224
       .br (.eq (.var "tprev") (.sym "THREAD_NONE" 0)) 228,   -- 225
       .store (Ref.at "thr" (.var "p")) (.var "tn"),   -- 226
       .jmp 229,   -- 227
