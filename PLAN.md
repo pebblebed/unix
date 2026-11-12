@@ -2333,7 +2333,7 @@ agent's own CPU). Tried on executions first, by a scratch script over
 xcall2_sim.py (n = 2, 3, 4, plain and disciplined): `Lstep` matched
 every step, and no own request and no list longer than n - 1 was
 seen.
-C2.4c, a target's part (taken, 2026-11-12). Files: concurrency/xcall2_bound_t.lean (new).
+C2.4c, a target's part (done, 2026-11-12). Files: concurrency/xcall2_bound_t.lean (new).
 Statement: for issuer i and a target t still owed, the simulator's
 `W(t)` as a function of the state, the clocks and C2.4b's lists; no
 step `arrive IPI` allows raises it, a step of the agent the simulator's
@@ -2343,6 +2343,32 @@ WAIT(n) = IPI + 32(n-2) + 21. Imitate scheduler/whole2_live.lean
 (`rest` and `pn`, a chain's walk in the ranking, another CPU's step by
 a table) and this module's `front` and `arrive_ranked`. The check:
 `lake build`, no sorry; xcall2_bound_sim.py's `W` is the definition.
+DONE (2026-11-12, in de00628). `lake build concurrency.xcall2_bound_t`
+is clean, and `#print axioms` of each theorem is propext,
+Classical.choice and Quot.sound. `W` is the simulator's, over C2.4b's
+lists. `W_wait`: a target that owes r has `W` at most WAIT(n), in every
+owing state. `W_step`: a step `arrive IPI` allows does not raise `W`
+while t still owes r, and a step of `Aw`'s agent lowers it. `Aw` is the
+simulator's `awaited` for one target; on a spin it names the linker.
+Proved by who steps. Another agent's step only clears a link
+(`next_one`), or pushes onto the mailbox (`W_push`: one budget spent on
+one request ahead), or is the linker's store (`wl_lt_spin`). t's two
+levels (`W_thr`, `W_stub`): a holder's walk moves by `WStep`
+(`walk_step`, pc by pc over both copies of the drain), the exchange
+takes r with the list, and every other step lowers the front. Three
+small invariants were needed. `AckOK`, on xcall.lean's program: at
+the acknowledgement the request's `owe` word is clear, so it is on no
+list of its mailbox, and it is not the mailbox's own. `IReach.mb`: each
+CPU's levels drain their own mailbox. `reach_nx`: at pcs 38 and 39 the
+link read was pending. Changed from the brief: `Owes` (t still owes r)
+is read off the lists, not off the `owe` word. The budget is written
+H (n - 2 - |ahead|), which is the simulator's count, since the
+requests ahead are distinct and other initiators'. Tried on executions
+first, by a scratch script over xcall2_bound_sim.py (n = 2, 3, 4): per
+target, no step raised `W`, every awaited step lowered it, and only an
+awaited step ended a debt. Owed to C2.4d: that `Owes` and the
+simulator's `owed` (the `owe` word) agree in the wait, and that no step
+makes t owe r again.
 C2.4d, the call. Files: concurrency/xcall2_bound.lean,
 concurrency/INVARIANTS.md ("Cross-calls"). Statement: `call_bounded`:
 on every schedule `arrive IPI` allows, issuer i's call (pc 3 to the
