@@ -9,8 +9,8 @@ memory, one theorem a pc (`st_<pc>`). Ninety-six are the closer's;
 sixteen need a word: the set's and the cancel's walks (77 to 85, 113
 to 127), the dead branch of the set (66 to 68), the two ends of the
 cancel that leave it disarmed (111, 129), and the choice of a callout
-(50). The fourteen stores and ten locked instructions are owed
-(PLAN.md, "In flight").
+(50). The stores are time/callout_st.lean's and callout_ls.lean's,
+the locked instructions callout_rmw.lean's.
 -/
 
 set_option warningAsError true

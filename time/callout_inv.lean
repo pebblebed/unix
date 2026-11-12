@@ -6,8 +6,8 @@ import time.callout_list
 # time/callout_inv.lean
 
 The callouts' invariant (time/callout.lean has the program): the
-lock's tickets, each CPU's facts by pc, and the shared clauses. The
-step theorem is owed (PLAN.md, "In flight").
+lock's tickets, each CPU's facts by pc, and the shared clauses.
+time/callout_thm.lean proves it of every reachable state.
 -/
 
 set_option warningAsError true

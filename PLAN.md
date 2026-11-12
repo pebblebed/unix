@@ -476,19 +476,26 @@ pselect6 and ppoll were not begun: they need sites in
 syscall/dispatch.lean, which this row does not edit unasked);
 and, taken by row M1 while its own steps wait on
 the run queue's change, the callouts emitted from Lean (time/callout*;
-under way, 2026-11-11: the program, 136 instructions, the core lock
-inlined, time/callout.lean; time/callout_sim.py, which checks the
-candidate invariant after every step; the lock's ticket invariant,
-time/callout_inv.lean, and the sorted list's stores,
-time/callout_list.lean, proved; the invariant, and its step at the
-112 instructions that write no memory, time/callout_loc.lean, and at
-the fourteen stores, time/callout_st.lean and, the five of a list,
-time/callout_ls.lean, proved; OWED before anything is claimed of
-callout.c, which is still the trusted C: the step at the 10 locked
-instructions, the theorems (a function runs only past
-its deadline and off its list, every arming ends once, cancel is
-synchronous), the x86-TSO form, the generator); S4, the FPU switch
-emitted and proved a refinement
+proved of the model under sequential consistency, 2026-11-12: the
+program, 136 instructions, the core lock inlined, time/callout.lean;
+its invariant, time/callout_inv.lean, proved at every instruction
+(time/callout_loc.lean the 112 that write no memory, callout_st.lean
+and callout_ls.lean the fourteen stores, callout_rmw.lean the ten
+locked instructions) and so in every reachable state, `inv_reach`,
+time/callout_thm.lean, with what callers read: a function runs only
+past its deadline on a callout disarmed and off every list, under
+its CPU's lock, `fn_due`; no two CPUs run one, `fn_alone`; a list is
+sorted, without repetition, of armed callouts, `listed`; cancel is
+synchronous, `cancel_sync`; the set's panic is dead, `set_unarmed`;
+time/callout_sim.py checks the same invariant on executions. OWED
+before anything is claimed of callout.c, which is still the trusted
+C: the count (every arming ends once: it wants ghost counters), the
+x86-TSO form (the tick stub's unlocked peek is a read of any value in
+the model; the coordinator's ruling is that B1b's lemma for such a
+read, when it lands, is read against it), the generator and the swap
+of callout.c, tick.c's bookkeeping, and the bound on lateness, which
+is 7e's kind (time/INVARIANTS.md, "late by a bounded amount"));
+S4, the FPU switch emitted and proved a refinement
 (arch/x86_64/hal/fpu*; in: hal/fpu.c is generated, `abs_reach` the
 eager program's refinement to the machine with a thread's end in it,
 `fpu_tso` the same under x86-TSO, and the lazy restore, which is the

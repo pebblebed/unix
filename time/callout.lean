@@ -32,10 +32,10 @@ owner is a thread, and a thread is on one CPU at a time), and says
 whether the owner knows the callout unarmed (0, so it may arm it) or
 has armed it (1, so it may cancel it, on whatever CPU it now runs).
 
-This file is the program only; time/callout_inv.lean has the lock's
-invariant and time/callout_list.lean the list's stores, and the step
-theorem is owed (PLAN.md). time/callout_sim.py runs it on random
-interleavings and checks what the proofs are to say.
+This file is the program only; time/callout_inv.lean has its
+invariant, time/callout_thm.lean the theorems, and
+time/callout_sim.py runs it on random interleavings and checks the
+invariant after every step.
 -/
 
 set_option warningAsError true

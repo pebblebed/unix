@@ -652,7 +652,19 @@ Map of the source tree:
                          thread is never blocked with a post
                          pending; emits handoff.c
       callout.c          callouts, the pinned timer thread per CPU,
-                         sleep_ticks
+                         sleep_ticks (trusted C until emitted)
+      callout.lean       the callouts as a program, the core lock
+                         inlined; callout_inv.lean its invariant,
+                         callout_loc, _st, _ls, _rmw.lean the step
+                         at each of its 136 instructions (callout_step
+                         and callout_mem.lean the tools,
+                         callout_list.lean the sorted list's stores),
+                         callout_thm.lean the theorems: a function
+                         runs only past its deadline on a callout
+                         disarmed and off every list, cancel is
+                         synchronous, the set's panic is dead;
+                         callout_sim.py checks the invariant on
+                         executions
    memory_management/    INVARIANTS.md: one owner per frame, freed once
       boot_alloc.c       bump allocator over the multiboot map; hands
                          every other usable page to the frame allocator

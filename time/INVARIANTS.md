@@ -106,6 +106,25 @@ Callouts run exactly once, or not at all if cancelled, and
 cancellation is synchronous: when cancel returns, the callout is not
 running and will not run.
 
+What is proved of this so far is of the model, time/callout.lean
+(callout_set, callout_cancel, callout_run_due and callout_due as one
+program, the core lock inlined, any number of CPUs, under sequential
+consistency), not yet of callout.c, which is trusted C until it is
+emitted from that program. time/callout_thm.lean: a function runs
+only past its deadline, on a callout that is disarmed and off every
+list, inside its CPU's lock section (`fn_due`), and no two CPUs run
+one callout's function (`fn_alone`); every list is in deadline order,
+without repetition, of armed callouts that name its CPU (`listed`),
+and an armed callout is on the list its cpu word names or in the
+window of the lock holder moving it (`armed_listed`); where
+callout_cancel returns the callout is disarmed, on no list, and no
+CPU has popped it (`cancel_sync`); callout_set never finds its
+callout armed (`set_unarmed`); two CPUs inside one list's section are
+one (`lock_exclusive`). The model Relies on its caller for one thing,
+stated as the test's claim word: a callout has one owner at a time,
+who sets it only knowing it unarmed and cancels it only having set
+it. Owed: "exactly once" as a count, the x86-TSO form, the bound.
+
 The monotonic clock never goes backwards, on any CPU, as seen by any
 thread, including a thread migrated between CPUs.
 

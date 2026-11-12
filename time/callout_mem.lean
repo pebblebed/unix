@@ -429,21 +429,27 @@ macro "cl_step " hp:ident : tactic =>
                Cond.eval, Ref.eval, Ref.at, $hp:ident]))
 
 set_option hygiene false in
-/-- A store's post-state as `Inv.store`'s fifteen goals; the lock's,
-the claim word's and the roles' are tried. -/
-macro "cl_goals " hp:ident : tactic =>
+/-- A write's post-state as `Inv.store`'s fifteen goals; the claim
+word's and the roles' are tried. -/
+macro "cl_goals0 " hp:ident : tactic =>
   `(tactic| (refine Inv.store h k _ _ rfl ?lock ?own ?cpu ?oth ?chain ?nodup ?sorted ?mem ?armedOn
                ?armed01 ?pop ?act ?arm0 ?setk ?cank
+             case' own => (intro x; simp [Store.set_def])
+             case' pop => cl_roles $hp
+             case' act => cl_roles $hp))
+
+set_option hygiene false in
+/-- The same, with the lock's goal closed: the write is of no lock
+word. -/
+macro "cl_goals " hp:ident : tactic =>
+  `(tactic| (cl_goals0 $hp
              case' lock =>
                (refine h.lock.local k _ _ (fun q => by simp [Store.set_def])
                   (fun q => by simp [Store.set_def]) ?_ ?_
                 · have hl := h.lock.2.1 k
                   simp only [LockCpu, holding, freshSv, inCrit, lq, $hp:ident, upd_apply] at hl ⊢
                   simp at hl ⊢ <;> first | omega | exact hl | simp_all
-                · simp [holding, lq, $hp:ident, upd_apply])
-             case' own => (intro x; simp [Store.set_def])
-             case' pop => cl_roles $hp
-             case' act => cl_roles $hp))
+                · simp [holding, lq, $hp:ident, upd_apply])))
 
 /-- The step at a store: `cl_step`, then `cl_goals`. -/
 macro "cl_store " hp:ident : tactic => `(tactic| (cl_step $hp; cl_goals $hp))
@@ -497,6 +503,14 @@ macro "cl_cpu " hp:ident : tactic =>
   `(tactic| (intro hk'
              cl_fields_of $hp hk'
              constructor <;> (try cl_clause) <;> (try cl_norm)))
+
+set_option hygiene false in
+/-- `cl_cpu` with the stored memory made opaque first: for a store no
+fact of the storing CPU is about (and whose index may be a local a
+fact equates with a word, which `simp_all` would chase for ever). -/
+macro "cl_cpug " hp:ident : tactic =>
+  `(tactic| (generalize Store.set _ _ _ _ = g'
+             cl_cpu $hp))
 
 /-- What is left of `reads` once the word is known. -/
 macro "cl_reads" : tactic =>

@@ -230,6 +230,7 @@ def check_inv(s, n):
         c = cpus[k]; pc = c['pc']; l = lambda v: c['l'].get(v, 0); me = c['id']
         if 19 <= pc <= 48 or 57 <= pc <= 94: need(l('me') == me, 'me')
         if 52 <= pc <= 134: need(1 <= l('co') <= NCO, 'co in range')
+        if pc == 51: need(l('co') < NCO, 'the choice of a callout')
         need(pc not in (67, 68), 'callout_set found its callout armed')
         # the timer thread's pass
         if 30 <= pc <= 40: need(l('rc') == G(g, 'chead', me), 'rc is the head')
@@ -251,6 +252,9 @@ def check_inv(s, n):
                 need(G(g, 'armed', x) == 0 and x not in onl, 'set: unarmed before the store')
                 need(not any(popped(cj, x) and cj['pc'] <= 43 for cj in cpus), 'set: popped')
             if 72 <= pc <= 91: need(G(g, 'dl', x) == l('d'), 'set: deadline')
+            if pc == 75: need(G(g, 'ccpu', x) == me, 'set: cpu word before the arming store')
+            if pc in (80, 81, 84, 85): need(l('go') == 1, 'set walk: go')
+            if 79 <= pc <= 86: need(l('go') in (0, 1), 'set walk: go is a flag')
             if 76 <= pc <= 91 and pc != 90:
                 need(G(g, 'armed', x) == 1 and G(g, 'ccpu', x) == me and x not in onl, 'set: off window')
             if pc == 70: need(l('now') == G(g, 'ticks', me), 'set: now')
@@ -264,7 +268,7 @@ def check_inv(s, n):
                     i = L.index(cu) if cu else len(L)
                     need(l('pv') == last0(L[:i]), 'walk: pv')
                 need(all(G(g, 'dl', a) <= d for a in L[:i]), 'walk: before are due no later')
-                if pc in (82, 83) or (pc in (79,) and l('go') == 0) or (pc >= 87 and i < len(L)):
+                if pc in (82, 83) or (pc in (79, 86) and l('go') == 0) or (pc >= 87 and i < len(L)):
                     need(i < len(L) and d < G(g, 'dl', L[i]), 'walk: stopped before a later one')
             if pc in (88, 89, 91): need(G(g, 'cnext', x) == l('cu'), 'set: link')
             if pc == 89: need(l('pv') == 0, 'set: head'); 
@@ -294,6 +298,8 @@ def check_inv(s, n):
                 need(G(g, 'armed', x) == 0 and x not in onl, 'cancel: disarmed')
                 need(not any(popped(cj, x) and cj['pc'] <= 43 for cj in cpus), 'cancel: nobody runs it')
             if pc == 129: need(l('go') == 0, 'cancel: walk ends having found it')
+            if pc == 125: need(l('go') == 0, 'cancel: found, go cleared')
+            if pc == 127: need(l('go') == 1, 'cancel: walking on')
 
 def one_run(seed, n, steps, cnt):
     rnd = random.Random(seed)
