@@ -874,17 +874,24 @@ Map of the source tree:
                          of a user half and the write fault's private
                          copy; trusted; space.h (the root, the
                          CPU set, the lock and the in-flight record)
-      cow.lean           copy-on-write's steps as a program, a
-                         checkpoint: fork's page, the write fault and
-                         the shared unmap with the share count
-                         inlined, and the flat program the proofs are
-                         to be about; nothing proved of it yet and
-                         nothing emitted; cow_inv.lean states its
-                         invariant (the count over entries, boxes and
-                         CPUs; a writable frame's single reference)
-                         with the initial case, the step theorem
-                         owed; cow_prog_sim.py runs the program's
-                         text and checks every clause of it
+      cow.lean           copy-on-write's steps as a program: fork's
+                         page, the write fault and the shared unmap
+                         with the share count inlined, the lock its
+                         specification; nothing emitted from it yet.
+                         cow_inv.lean states its invariant (the count
+                         over entries, boxes and CPUs; a writable
+                         frame's single reference); cow_lem.lean has
+                         the step's lemmas and tactics
+                         (cow_lem_gen.py writes two of them from the
+                         invariant's clauses); cow_step.lean proves
+                         the invariant of every reachable state, any
+                         number of CPUs; cow_thm.lean has what
+                         follows: count_mappings, writable_single,
+                         mapped_live, section_excl, fault_private;
+                         cow_tso.lean carries them to x86-TSO (the
+                         entries' stores under the space's lock).
+                         cow_prog_sim.py runs the program's text and
+                         checks every clause
       cow_sim.py         copy-on-write on executions: fork's page, the
                          write fault and the unmap over the share
                          count, on random interleavings with stale

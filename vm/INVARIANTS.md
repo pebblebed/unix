@@ -597,6 +597,25 @@ the head of this paragraph, are owed as an emitted program with the
 share count in its state (PLAN.md, item 9). The differential test
 user/t_cow.c exercises the paths against the reference kernel.
 
+The model that program will be printed from is proved (cow.lean,
+cow_inv.lean, cow_step.lean, cow_thm.lean, cow_tso.lean; nothing is
+emitted from it yet, so it says nothing of vm/space.c): the steps
+above and the map as one program over two spaces' entries, the share
+count's words in its state, a space's lock as its specification, any
+number of CPUs. Of every state reached under SC, and of every state
+reached under x86-TSO with its buffers drained (`cow_tso`; a CPU
+outside a section has nothing buffered, `cow_buffers_tso`, and what
+one inside has buffered is to its own space's entries): a frame's count is its mappings and the
+references in transit (`count_mappings`); a frame mapped writable has
+that one mapping and no other reference (`writable_single`); a mapped
+frame, or one a reference to which is in transit, is not free
+(`mapped_live`, `ref_live`); two CPUs in sections of one space's lock
+are one (`section_excl`); the fault's copying path ends with the
+entry writable on a frame nothing else refers to, the old frame's
+reference in hand (`fault_private`). Not in that model: a frame's
+bytes, a CPU's TLB (the link to tlb.lean is owed, and with it "no
+write through a stale entry"), the lock's real bodies.
+
 Not yet here: copy-on-write's fault and fork steps as emitted
 programs with their theorems (above); memory objects and a pager
 (PLAN.md, "Frame ownership": until then the mappings of a frame are

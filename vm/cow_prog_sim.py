@@ -194,8 +194,14 @@ def run(prog, seed, ncpu, steps, stats):
             def need(cond, name):
                 if not cond:
                     raise Fail("clause %s fails at pc %d (step %d)" % (name, pc, t))
+            if pc == 3:
+                need(L('S') < 2, 'sR0')
             if pc >= 4:
                 need(1 <= L('S') <= 2, 'sR')
+            if pc in (57, 60):
+                need(L('x') == G('pte', L('S') * 2 + L('va')), 'shX')
+            if pc == 60:
+                need(L('x') != 0, 'shXn')
             if pc >= 7:
                 need(L('va') < 2, 'vaR')
             holds = ((pc in (22, 51, 92, 122, 173) and L('old') == 0) or pc in (23, 52, 93, 123, 174) or
@@ -206,14 +212,22 @@ def run(prog, seed, ncpu, steps, stats):
                 need(L('e') == L('S') * 2 + L('va'), 'e')
             e = L('e')
             # the map and the map from a box
-            if rng(pc, (16, 30), (87, 100)) or pc in (146, 147):
+            if rng(pc, (16, 30), (87, 100), (146, 152)) or pc in (35, 105):
                 need(L('n') != 0, 'nNe')
+            if pc in (28, 98):
+                need(L('x') == G('pte', e), 'mpX')
             if pc in (29, 30, 99, 100):
                 need(G('pte', e) == 0, 'empty')
             if rng(pc, (17, 30)):
                 need(L('prot') < 2, 'mapProt')
             if rng(pc, (85, 100)):
                 need(L('k') < 2, 'kR')
+            if pc == 100:
+                need(G('prm', e) == L('k') * 8, 'bxPrm')
+            if pc in (32, 102):
+                need(L('n') == 0, 'nGone')
+            if pc == 59:
+                need(L('f') == 0, 'fGone')
             # a frame fresh from the allocator: its words are equal until it is mapped
             if (pc in (11, 141) and L('al') == 0 and L('n')) or pc == 12 or (rng(pc, (14, 30)) and L('n')) or \
                pc == 142 or (rng(pc, (144, 152)) and L('n')):
@@ -232,8 +246,10 @@ def run(prog, seed, ncpu, steps, stats):
             # the fault
             if rng(pc, (117, 152)):
                 need(L('g') == 0, 'g0')
-            if rng(pc, (129, 146)):
+            if rng(pc, (129, 147)):
                 need(G('pte', e) == L('x') and L('x') != 0, 'cwX')
+            if pc == 159:
+                need(L('g') != 0, 'gNe')
             if rng(pc, (131, 136), (138, 146)):
                 need(G('prm', e) == 8, 'cwCow')
             if rng(pc, (132, 153)):

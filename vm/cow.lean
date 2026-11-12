@@ -41,10 +41,11 @@ spaces' drops.
 ## What is here, and what is owed
 
 Here: the three bodies, the test, and the flat program the proofs
-will be about (`progA_eq`, the lock's specification inlined, 196
+are about (`progA_eq`, the lock's specification inlined, 196
 instructions). vm/cow_prog_sim.py reads that literal out of this file
 and runs it, several CPUs on random interleavings with stalls,
-checking after every step the statements this module is to prove:
+checking after every step the statements vm/cow_thm.lean proves of
+every reachable state, for any number of CPUs:
 
     count_mappings   shared[f] + live[f] = dropped[f] + the entries
                      that name f + the boxes that name f + the
@@ -56,11 +57,13 @@ checking after every step the statements this module is to prove:
     lock             a space's entries are written by its lock's
                      holder alone
 
-Owed, in order: the invariant (the count as an equation of sums over
-the entries, the boxes and the CPUs, model/Count.lean, with share.lean's
-clauses for a dropper and a sole reader); its step theorem; the four
-statements as theorems, under SC, and under x86-TSO by `drf_tso_foot`
-(a lock per space; the count's words are store-free); the refinement
+In: the invariant (vm/cow_inv.lean: the count as an equation of sums
+over the entries, the boxes and the CPUs, model/Count.lean, with
+share.lean's clauses for a dropper and a sole reader); its step
+theorem (vm/cow_step.lean, with vm/cow_lem.lean's lemmas); the four
+statements under SC (vm/cow_thm.lean) and under x86-TSO by
+`drf_tso_foot` (vm/cow_tso.lean: a lock per space; the count's words
+are moved by locked instructions only). Owed, in order: the refinement
 to the lock's real bodies; the link of each step to vm/tlb.lean's
 `narrow`, `unmap`, `map` and `widen`, a leaf of the machine being a
 mapping (a space and a frame); and only then the printer, which

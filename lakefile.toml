@@ -304,6 +304,10 @@ srcDir = "."
 roots = [
   "vm.cow",
   "vm.cow_inv",
+  "vm.cow_lem",
+  "vm.cow_step",
+  "vm.cow_thm",
+  "vm.cow_tso",
   "vm.kva",
   "vm.kva_gen",
   "vm.kva_region",

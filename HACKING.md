@@ -372,6 +372,10 @@ ones (a full rebuild on 2026-11-01, seconds):
     memory_management/.../share  <10  (51 instructions; a count
                                        equation over the CPUs and the
                                        box, lend's shape)
+    vm/cow_step                  ~35  (196 instructions, 49 clauses,
+                                       five pc windows Lean runs side
+                                       by side; cow_inv, cow_lem,
+                                       cow_thm and cow_tso <5 together)
     syscall/dispatch           ~170  (1023 instructions, 76 sites, 32
                                        pc windows)
     syscall/dispatch_copy,
@@ -1300,6 +1304,14 @@ Lean
   recovered with a logged error, not thrown, so `first | exact f (by
   simp) | ...` does not fall through on it. Write `refine f ?_ <;>
   (simp; done)` when the alternative must fail cleanly.
+- A step theorem whose only message is "declaration uses `sorry`" at
+  the theorem, with no error at any case: seen with vm/cow_lem.lean's
+  `cpu_close` (a `constructor <;> ... <;> first | omega | ...` inside
+  a macro) each time the invariant lacked a clause the new pc needed.
+  The same closer written out at the pc reports the goal. Find the pc
+  by compiling windows of a few pcs (`pc_cases e : lo .. hi`), then
+  write the closer out there with `trace_state` as its last
+  alternative; the goal it prints is the clause to add.
 - A clause about another thread's word is only stable while that
   thread cannot run: after the wake CAS the popped thread may run and
   enrol on another lock before the waker's next instruction, so

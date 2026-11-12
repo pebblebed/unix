@@ -295,16 +295,18 @@ share.c); fork is copy-on-write (vm/space.c, user/t_cow.c agreeing
 with the reference kernel; vm/cow_sim.py checks the statements on
 executions); owed, and next: the fork's and the fault's steps emitted
 from Lean with the count in the program's state (item 9 has the
-statements; a checkpoint is in, 2026-11-12: vm/cow.lean, the three
-steps and their test as a program of 196 instructions with the
-share count inlined, and vm/cow_prog_sim.py, which runs that text and
-checks the count's equation, a writable frame's single reference and
-that no mapped frame is free; vm/cow_inv.lean states the invariant,
-every clause checked by that simulator, with its initial case and
-what follows from it, a writable frame's single reference and a
-mapped frame's life; its step theorem, the refinement, the x86-TSO
-form and the link to tlb.lean are owed, and nothing is emitted from
-it); P1, the thread
+statements; in, 2026-11-12: vm/cow.lean, the three steps and their
+test as a program of 196 instructions with the share count inlined
+and the lock its specification; vm/cow_inv.lean, its invariant, every
+clause checked first by vm/cow_prog_sim.py on the program's text;
+vm/cow_lem.lean and vm/cow_step.lean, the invariant of every
+reachable state for any number of CPUs; vm/cow_thm.lean, from it
+`count_mappings`, `writable_single`, `mapped_live`, `section_excl`
+and `fault_private`; vm/cow_tso.lean, the same of every state
+x86-TSO reaches, `cow_tso`, with nothing buffered outside a section;
+owed: the refinement to the lock's real bodies, the link to
+tlb.lean, where the stale-entry statement lives, and then the
+printer, nothing being emitted from it yet); P1, the thread
 lifetime theorem (in, 2026-11-11: threads/thread_life, thread_exit
 and the reaper's pass emitted and proved over scheduler/loop.lean's
 invariant by a simulation, under a stated discipline on wakes; then
@@ -3146,7 +3148,23 @@ needs them.
       no longer one space's each, and a leaf of the machine a
       mapping, the pair of a space and a frame, since tlb.lean's
       forest gives a page one parent), with share.lean's count in
-      the state. Nothing here forecloses memory objects: the
+      the state. The first leg is in, 2026-11-12: vm/cow.lean is
+      that module (fork's page, the fault, the shared unmap, the
+      map, over two spaces' entries, with the count's words and the
+      lock's specification), and vm/cow_step.lean, cow_thm.lean and
+      cow_tso.lean prove of its every reachable state, any number of
+      CPUs, SC and x86-TSO, that a frame's
+      count is its mappings and the references in boxes and hands
+      (`count_mappings`), that a frame mapped writable has that one
+      mapping and no other reference (`writable_single`), that no
+      mapped or held frame is free (`mapped_live`, `ref_live`), and
+      that the fault's copying path ends with the entry writable on
+      a frame nothing else refers to, the old reference in hand
+      (`fault_private`). Of a model whose frames have no bytes and
+      whose CPUs have no TLB: the bytes' statements stay with
+      vm/cow_sim.py, and the stale-entry statement waits for the
+      link to tlb.lean. Then the lock's real bodies, and the
+      printer in place of vm/space.c's trusted steps. Nothing here forecloses memory objects: the
       mappings of a frame stand for its owner together, the count is
       the object's when there is one, and the copy-on-write mark is
       on the entry only because no mapping record exists to carry
@@ -3889,10 +3907,15 @@ its `narrow` and `widen`, and space_protect's program by
 `narrow_clean_c`, the map's `prot` through the test program and
 the copy-on-write code in the encoding, 2026-11-12; a frame's share
 count is in, memory_management/page_alloc/share.lean, `count_refs`,
-`held_live`, `freed_alone`, `sole_sound`, SC and x86-TSO; owed:
-copy-on-write's fork and fault steps, trusted in vm/space.c, as an
-emitted program with its five statements, which vm/cow_sim.py checks
-on executions and item 9 lists; the area's own paging-structure
+`held_live`, `freed_alone`, `sole_sound`, SC and x86-TSO; the model
+of copy-on-write's steps with the count is in, vm/cow.lean,
+vm/cow_step.lean and vm/cow_thm.lean, `count_mappings`,
+`writable_single`, `mapped_live`, `fault_private`, SC, and
+vm/cow_tso.lean, x86-TSO, 2026-11-12; owed: its refinement to the
+lock's bodies, its link to tlb.lean, and then the
+fork and fault steps, trusted in vm/space.c, emitted from it with
+the five statements vm/cow_sim.py checks on executions and item 9
+lists; the area's own paging-structure
 pages as
 pages of the model rather than one table made by the trusted
 mmu_kpte, and the TSO forms of its two orderings, the join's and

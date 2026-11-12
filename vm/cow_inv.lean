@@ -5,11 +5,12 @@ import vm.cow
 # vm/cow_inv.lean
 
 The invariant of vm/cow.lean's program, stated, with its initial case
-and the first lemmas: a checkpoint. The step theorem is owed (the
-module's header, vm/cow.lean, has the order of what follows).
-vm/cow_prog_sim.py checks every clause below on executions of the
-program's text (`clauses`, `hold_by_pc`, `check`): the ranges here
-are the ranges there.
+and the first lemmas. vm/cow_step.lean proves it of every reachable
+state (the module's header, vm/cow.lean, has the order of what
+follows). vm/cow_prog_sim.py checks every clause below on executions
+of the program's text (`clauses`, `hold_by_pc`, `check`): the ranges
+here are the ranges there, and a clause the step theorem needed was
+checked there before it was added here.
 
 A reference to a frame is an entry that names it, a box that names
 it, or one a CPU holds in hand (`H`, by pc): a frame allocated or
@@ -75,6 +76,7 @@ def Code3 (p : Nat) : Prop := p = 0 ∨ p = 1 ∨ p = 8
 structure CpuOK (g : Store) (c : Cpu) : Prop where
   pcMax : c.pc ≤ 196
   cur : 1 ≤ c.pc → g "current" c.id = c.id + 1
+  sR0 : c.pc = 3 → c.l "S" < 2
   sR : 4 ≤ c.pc → 1 ≤ c.l "S" ∧ c.l "S" ≤ 2
   vaR : 7 ≤ c.pc → c.l "va" < 2
   lS : ((18 ≤ c.pc ∧ c.pc ≤ 33) ∨ (47 ≤ c.pc ∧ c.pc ≤ 70) ∨ (88 ≤ c.pc ∧ c.pc ≤ 103) ∨ (118 ≤ c.pc ∧ c.pc ≤ 157) ∨
@@ -87,10 +89,15 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   eE : ((27 ≤ c.pc ∧ c.pc ≤ 30) ∨ (56 ≤ c.pc ∧ c.pc ≤ 69) ∨ (97 ≤ c.pc ∧ c.pc ≤ 100) ∨ (127 ≤ c.pc ∧ c.pc ≤ 152) ∨
         (178 ≤ c.pc ∧ c.pc ≤ 181)) → c.l "e" = c.l "S" * 2 + c.l "va"
   -- the two maps: a frame in hand, an entry found empty
-  nNe : ((16 ≤ c.pc ∧ c.pc ≤ 30) ∨ (87 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 146 ∨ c.pc = 147) → c.l "n" ≠ 0
+  nNe : ((16 ≤ c.pc ∧ c.pc ≤ 30) ∨ c.pc = 35 ∨ (87 ≤ c.pc ∧ c.pc ≤ 100) ∨ c.pc = 105 ∨ (146 ≤ c.pc ∧ c.pc ≤ 152)) →
+    c.l "n" ≠ 0
+  mpX : (c.pc = 28 ∨ c.pc = 98) → c.l "x" = g "pte" (c.l "e")
   empty : (c.pc = 29 ∨ c.pc = 30 ∨ c.pc = 99 ∨ c.pc = 100 ∨ (148 ≤ c.pc ∧ c.pc ≤ 152)) → g "pte" (c.l "e") = 0
   mapProt : (17 ≤ c.pc ∧ c.pc ≤ 30) → c.l "prot" < 2
   kR : (85 ≤ c.pc ∧ c.pc ≤ 100) → c.l "k" < 2
+  bxPrm : c.pc = 100 → g "prm" (c.l "e") = c.l "k" * 8
+  nGone : (c.pc = 32 ∨ c.pc = 102) → c.l "n" = 0
+  fGone : c.pc = 59 → c.l "f" = 0
   /-- A frame fresh from the allocator: its two words stay equal while
   it is in hand, so the entry that maps it writable is its one
   reference. -/
@@ -99,6 +106,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   -- the share
   shF : (61 ≤ c.pc ∧ c.pc ≤ 69) → g "pte" (c.l "e") = c.l "f" ∧ c.l "f" ≠ 0
   shX : (c.pc = 57 ∨ c.pc = 60) → c.l "x" = g "pte" (c.l "e")
+  shXn : c.pc = 60 → c.l "x" ≠ 0
   shProt : (c.pc = 62 ∨ c.pc = 69) → g "prm" (c.l "e") = c.l "prot"
   shW : c.pc = 63 → g "prm" (c.l "e") = 1
   shCow : (64 ≤ c.pc ∧ c.pc ≤ 68) → c.l "prot" = 8
@@ -108,7 +116,7 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   -- the fault
   g0 : (117 ≤ c.pc ∧ c.pc ≤ 152) → c.l "g" = 0
   cwX0 : c.pc = 128 → c.l "x" = g "pte" (c.l "e")
-  cwX : (129 ≤ c.pc ∧ c.pc ≤ 146) → g "pte" (c.l "e") = c.l "x" ∧ c.l "x" ≠ 0
+  cwX : (129 ≤ c.pc ∧ c.pc ≤ 147) → g "pte" (c.l "e") = c.l "x" ∧ c.l "x" ≠ 0
   cwP : c.pc = 130 → c.l "prot" = g "prm" (c.l "e")
   cwCow : ((131 ≤ c.pc ∧ c.pc ≤ 136) ∨ (138 ≤ c.pc ∧ c.pc ≤ 146)) → g "prm" (c.l "e") = 8
   cwF : (132 ≤ c.pc ∧ c.pc ≤ 153) → c.l "f" = c.l "x" ∧ c.l "f" ≠ 0
@@ -119,13 +127,13 @@ structure CpuOK (g : Store) (c : Cpu) : Prop where
   cwW1 : c.pc = 136 → c.l "word" = 1
   cwWord : (c.pc = 151 ∨ c.pc = 152) → c.l "word" = c.l "n"
   cwPrm : c.pc = 152 → g "prm" (c.l "e") = 1
-  gNe : (154 ≤ c.pc ∧ c.pc ≤ 155) → c.l "g" ≠ 0
+  gNe : c.pc = 159 → c.l "g" ≠ 0
   -- the unmap
   unX0 : c.pc = 179 → c.l "x" = g "pte" (c.l "e")
   unX : (c.pc = 180 ∨ c.pc = 181) → g "pte" (c.l "e") = c.l "x" ∧ c.l "x" ≠ 0
   unF : c.pc = 181 → c.l "f" = c.l "x"
   -- a drop, at each place it is inlined
-  dropF : (c.pc = 36 ∨ c.pc = 74 ∨ c.pc = 106 ∨ c.pc = 160 ∨ c.pc = 188 ∨ inWin c.pc ∨
+  dropF : (c.pc = 36 ∨ c.pc = 72 ∨ c.pc = 74 ∨ c.pc = 106 ∨ c.pc = 160 ∨ c.pc = 188 ∨ inWin c.pc ∨
            c.pc = 40 ∨ c.pc = 78 ∨ c.pc = 110 ∨ c.pc = 164 ∨ c.pc = 192 ∨ (182 ≤ c.pc ∧ c.pc ≤ 184)) → c.l "f" ≠ 0
   win : (c.pc = 37 ∨ c.pc = 38 ∨ c.pc = 75 ∨ c.pc = 76 ∨ c.pc = 107 ∨ c.pc = 108 ∨ c.pc = 161 ∨ c.pc = 162 ∨
          c.pc = 189 ∨ c.pc = 190) → c.l "d" + 1 ≤ g "dropped" (c.l "f")
