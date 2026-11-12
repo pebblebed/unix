@@ -2053,7 +2053,7 @@ may not start while thread level 0 is in its masked poll) and, run
 with the thread level allowed its steps, issuer 2 returns; and the
 simulator prints, for 2, 3 and 4 CPUs, the longest call seen in
 awaited steps beside the expression C2.4 will prove, with a run that
-attains it. DONE (2026-11-12, commit below). `python3 -B
+attains it. DONE (2026-11-12, in 4584dfb). `python3 -B
 concurrency/xcall2_sim.py` builds the 70 instructions from xcall.lean's
 literal (and checks xcall2.lean's `prog_eq` against them once it is in)
 and runs every clause of xcall_sim.py's `check`. Each new pc is checked
