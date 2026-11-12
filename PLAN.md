@@ -2639,6 +2639,8 @@ turnstile2_sim.py's 40 runs keep both (a wrapper, not yet in
 `check_inv`: 5172 states at 110, 49988 moving), and its own 40 runs
 still hold. With the clauses added, T.7 calls 110, 117 and 119 with
 them. The family builds with no sorry and no warning.
+T.6b (taken, 2026-11-12; n110 and movSpin's lock conjunct added to the
+invariant by the coordinating session's ruling).
 T.7, the step theorem. Files: turnstile2_thm.lean. Statement:
 `inv_step` (every step keeps `Inv`: cases on the pc by model/
 Tactics.lean's `pc_cases`, a branch's sides by cases on its
