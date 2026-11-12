@@ -197,6 +197,8 @@ roots = [
   "concurrency.xcall",
   "concurrency.xcall2",
   "concurrency.xcall2_irq",
+  "concurrency.xcall2_tso",
+  "concurrency.xcall2_tso_irq",
   "concurrency.xcall_gen",
   "concurrency.xcall_irq",
   "concurrency.xcall_tso",
