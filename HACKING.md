@@ -1628,7 +1628,13 @@ Build and boot
   buffered stdout after "t: ready").
 - The reference kernel's own messages share the serial port too: a
   fault's "Code:" line landed inside one of t_abi's lines. The
-  harness boots it with loglevel=1. And a boot that printed nothing
+  harness boots it with loglevel=1, which is not enough for that
+  report: x86 prints an unhandled fault's "segfault at" line and its
+  "Code:" line at KERN_EMERG when the task is pid 1, as the program
+  is, so they reach the console at any loglevel, and landed inside
+  t_abi's lines in two boots of four (2026-11-12). The command line
+  also sets sysctl.debug.exception-trace=0 (show_unhandled_signals),
+  which stops the report; no compared line comes from it. And a boot that printed nothing
   in DIFF_SETTLE seconds is run once more with twice the time
   before it counts (test/diff/run.sh, `lines_of`). When the harness
   fails, look at which side is short before looking at the kernel

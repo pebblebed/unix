@@ -90,11 +90,14 @@ for p in $progs; do
     input=$root/user/$p.stdin
     [ -f "$input" ] || input=
     ready=$(cat "$root/user/$p.ready" 2>/dev/null || echo '^t: ready')
-    # loglevel=1: the reference kernel's own messages (a fault's
-    # "Code:" line) share the port and can land inside a program's
-    # line, which takes the line out of the comparison
+    # The reference kernel's own messages share the port and can land
+    # inside a program's line, which takes the line out of the
+    # comparison. loglevel=1 quiets most; the report of an unhandled
+    # fault (the "segfault at" line and its "Code:" line) it does not,
+    # since x86 prints it at KERN_EMERG when the task is pid 1, which
+    # the program is: debug.exception-trace=0 turns that report off.
     lines_of "$out/linux.txt" "$out/linux.log" "$input" -kernel "$linux" -initrd "$initrd" \
-        -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet loglevel=1"
+        -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet loglevel=1 sysctl.debug.exception-trace=0"
     lines_of "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p"
     if [ ! -s "$out/linux.txt" ]; then
         echo "  linux printed nothing"
