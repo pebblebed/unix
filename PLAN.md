@@ -2711,7 +2711,7 @@ by `step_sleep`, 53, 65 and 102 by `CpuOK.dead`, past 125 by
 beyond its pc and condition. The module builds in about two seconds
 once its imports are built; its axioms are propext, Classical.choice
 and Quot.sound. No sorry, no warning.
-T.8, the named theorems, each from `Inv` of a reachable state, their
+T.8 (taken, 2026-11-13), the named theorems, each from `Inv` of a reachable state, their
 statements being in turnstile2_inv.lean already (`ChainExclusive`
 (in), `WakeFindsBlocked`, `Ownership`, `ActiveNamed`, `Fifos`,
 `PopUnlisted`, `PopExclusive`, `WakeTakesBest`, `OnUnderChain` (its
