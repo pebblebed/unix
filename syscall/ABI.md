@@ -87,7 +87,9 @@ bodies):
     pipe          22   see pipe2
     dup           32   the lowest free descriptor
     dup2          33
-    fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD,
+    fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC (the minimum cut to
+                       32 bits, EINVAL from FD_MAX where Linux's
+                       bound is RLIMIT_NOFILE), F_GETFD, F_SETFD,
                        F_GETFL, F_SETFL (O_APPEND, O_NONBLOCK);
                        others EINVAL; a descriptor not open is EBADF
                        whatever the request, and an O_PATH one for

@@ -41,7 +41,7 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
                 file_put(f);
             } else {
                 if (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC) {
-                    r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg);
+                    r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, (uint32_t)arg);
                     if (ERR_FIRST - 1 < r) {
                         file_put(f);
                     }

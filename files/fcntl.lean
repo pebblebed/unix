@@ -24,7 +24,7 @@ dispatch on the request into six arms, and EINVAL for any other:
                  && cmd != F_GETFD && cmd != F_SETFD && cmd != F_GETFL) {
             r = ERR(EBADF); file_put(f);          -- refused on O_PATH, put
         } else if (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC) {
-            r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg);
+            r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, (uint32_t)arg);
             if (ERR_FIRST - 1 < r) file_put(f);   -- slot's, or put
         } else {
             if (cmd == F_GETFD) r = fd_get_cloexec(t, fd);       -- the table's
@@ -37,7 +37,8 @@ dispatch on the request into six arms, and EINVAL for any other:
     }
 
 F_DUPFD and F_DUPFD_CLOEXEC are files/fdtab.lean's dup with the
-minimum descriptor `arg` and the flag; IS_ERR(r) is `ERR_FIRST - 1 <
+minimum descriptor `arg`, cut to 32 bits as Linux's `int` argument
+cuts it (grain c11), and the flag; IS_ERR(r) is `ERR_FIRST - 1 <
 r` as in fdtab.lean. F_GETFD's answer is FD_CLOEXEC (1) or 0, fd.c's;
 F_GETFD and F_SETFD hold the file's reference around the table's
 call, which takes the table's lock and holds none after it.
@@ -101,13 +102,18 @@ these), less what grain c11 changed: the descriptor is looked up
 before the request, as Linux's fdget_raw, so an unknown request on a
 bad descriptor is EBADF in both; and an O_PATH file refuses every
 request but the dups, F_GETFD, F_SETFD and F_GETFL with EBADF, as
-check_fcntl_cmd. Still: F_DUPFD with a minimum at or above
-RLIMIT_NOFILE (FD_MAX) is EINVAL there and fd_install's EMFILE here.
+check_fcntl_cmd; and F_DUPFD's minimum is cut to 32 bits, as Linux
+cuts it. Still: Linux's F_DUPFD is EINVAL with a minimum at or above
+RLIMIT_NOFILE, which prlimit64 reports here as 1024, while fd_install
+is EINVAL at or above FD_MAX (128), so a minimum from 128 to 1023 is
+a descriptor there and EINVAL here (the table's size, files/fd.h).
 
 What is assumed beyond the model: the primitives' contracts
-(fcntl_prims.h and fdtab_prims.h, calls.c, trusted; fd.h for the
-table's calls, emitted from files/fd.lean). The arguments are uint64_t
-in C and naturals here; no arithmetic is done on them.
+(fcntl_prims.h, fdtab_prims.h and fdcall_prims.h, calls.c, trusted;
+fd.h for the table's calls, emitted from files/fd.lean). The arguments
+are uint64_t in C and naturals here; no arithmetic is done on them but
+the cut of F_DUPFD's `arg`, inside fd_install's call text, whose answer
+the model reads as anything.
 -/
 
 set_option warningAsError true
@@ -124,7 +130,7 @@ def fGetfl : Expr := .sym "F_GETFL" 3
 def fSetfl : Expr := .sym "F_SETFL" 4
 def fDupfdCloexec : Expr := .sym "F_DUPFD_CLOEXEC" 1030
 
-def installCall : String := "r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg)"
+def installCall : String := "r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, (uint32_t)arg)"
 def getfdCall : String := "r = fd_get_cloexec(t, fd)"
 def setfdCall : String := "r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0)"
 def getflCall : String := "r = file_status_flags(f)"
@@ -238,7 +244,7 @@ theorem fcntl_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 /-- The calls of fcntl, as the C has them. -/
 theorem calls_eq :
     callTexts fcntlS = ["t = fd_table()", "f = fd_lookup(t, fd)", "pa = file_is_path(f)",
-      "file_put(f)", "r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg)", "file_put(f)",
+      "file_put(f)", "r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, (uint32_t)arg)", "file_put(f)",
       "r = fd_get_cloexec(t, fd)",
       "r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0)",
       "r = file_status_flags(f)", "file_set_status_flags(f, arg)", "file_put(f)"] := by
