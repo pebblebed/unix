@@ -894,8 +894,8 @@ files/vcount_c.lean's program with the readers', the mount readers'
 and the lookup's bodies as files/walk.lean has them, and the two
 theorems of it. And the arrival under x86-TSO (the walk stores only
 to its own walk state and to counts; files/fd_tso.lean is the form).
-(g9, the owner's to shape first, then smaller-model grains per
-call) files/calls.c. Its calls are glue over proved pieces; a wrong
+(g9, shaped by the owner 2026-11-13, see DECIDED below; smaller-model
+grains per call family) files/calls.c. Its calls are glue over proved pieces; a wrong
 line is a wrong errno or a reference not put. The references are
 the count theorems' subject and calls.c is outside their programs.
 Two ways: each call's shape as an operation of the fd and vnode
@@ -905,6 +905,33 @@ rewritten so each call is one of the shapes already in those tests
 one call family a grain, starting with read, write and getdents64.
 poll's and select's bodies last, through the coordinating session
 (S1b owns their user-copy sites).
+DECIDED by the owner, 2026-11-13: the second, the rewrite into get,
+use, put through emitted wrappers. The shape is the sixth operation
+of files/fd.lean's test (`f = fd_lookup(fdt, fd)`, then nothing that
+touches a count, then the one put). Grains, cut by the coordinating
+session (c1 alone: it sets the form the rest imitate; the rest are
+cut when c1's form is in):
+(c1, smaller model) read, write and getdents64, calls.c's first
+section: one shape, three instances (the mode check and its errno,
+the call that uses the file). A Lean program for the shape, emitted
+as C in place of the three hand-written bodies; calls.c's `get`,
+`readable`, `writable`, `pos_lock` and `pos_unlock` stay as they are
+or become named primitives with their contracts in a _prims.h, as
+files/rw_prims.h is the form. Theorems, of each instance: the result
+(EBADF with no file or the wrong mode, ENOTDIR for getdents64 on a
+file with no readdir, else what the use returned); the reference
+(every run that got a file puts it exactly once, and makes no other
+call that touches a count); the position lock (held across the use
+of a positioned file and released on every path). Preferred form of
+the reference theorem: the call's steps are the steps of fd.lean's
+sixth operation or stutters over words its invariant does not read,
+so `Inv` carries; if that link needs invention, prove the balance
+on the program's own runs and say what the link lacks. Check: no
+emitted byte of another module changes, test/diff's t_file agrees.
+(next, to cut after c1, one family each: lseek and fstat; close,
+dup, dup2, dup3 and fcntl; openat, stat, faccessat, chdir and
+readlinkat, whose shape is the vnode's get, use, put; getcwd; pipe2;
+ioctl.)
 Not F1b's, seen on the way: test/diff's reference side sometimes
 prints the kernel's own line (a segfault notice, a panic) inside a
 test's line (t_abi line 34, t_cow line 16), and the comparison fails
