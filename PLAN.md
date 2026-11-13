@@ -1877,7 +1877,7 @@ builds; `#eval` lists the pcs left. Done: program and pcs as listed
 here; 332 neutral (`neutral_pc2`), 68 left (`Xpcs2`, `left_eq`). For
 (4): at 38..42 the key reads `rz`, the instructions `ct`; `ct = rz`
 is not a clause of `LL`, so the step theorem carries it.
-(2) threads/life2_tok.lean, the token: needs the larger model for
+(2) [taken, 2026-11-13] threads/life2_tok.lean, the token: needs the larger model for
 the statement, the smaller for the cases once it is fixed.
 thread_wakers.lean's token made of the program's own words. A
 worker is in one place: unborn (`born` 0); cached (on the chain from
