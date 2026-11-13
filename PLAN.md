@@ -2813,7 +2813,7 @@ pops that find the better levels empty; membership per lock as a
 function of the state, the count the sum over levels). Imitate:
 concurrency/turnstile_fifo.lean. The simulator already carries the
 ghost stamps.
-T.10 (done, 2026-11-13, COMMIT). concurrency/turnstile2_fifo.lean:
+T.10 (done, 2026-11-13, 40a46b8). concurrency/turnstile2_fifo.lean:
 `fifo_step`, the witness after a step from the one before
 (`fifoAfter`: a link, 30, 32, 117, 119, appends at level `p`; the
 wake's head store, 63, and the move's unlink, 106, 108, take `t` out
