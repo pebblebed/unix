@@ -1836,14 +1836,56 @@ its idle thread before it first unmasks (start.c), outside any
 entry; both are let through. The lock has no try, so nothing to
 leave unset. `make lockorder-selftest` is the boot exercise.
 L2 (smaller model; after L1; taken, 2026-11-12). The core locks
-the same way, per CPU,
-from LOCKORDER's ranks for them, with the count of core locks held
-that the cross-call's assertion wants ("an initiator holds no core
-lock"): a spinning lock taken out of rank order, or an adaptive
-lock taken or a cross-call issued with a core lock held, panics.
-Same rule: trusted C around the emitted calls, no pc moved. If a
-core lock's order in LOCKORDER is not total, list the pairs it
-leaves open and stop there.
+the same way, per CPU, from LOCKORDER's ranks for them, with the
+count of core locks held that the cross-call's assertion wants ("an
+initiator holds no core lock"): a spinning lock taken out of rank
+order, or an adaptive lock taken or a cross-call issued with a core
+lock held, panics. Same rule: trusted C around the emitted calls,
+no pc moved. If a core lock's order in LOCKORDER is not total, list
+the pairs it leaves open and stop there.
+The way chosen (L2). L1's link, four more names: corelock_acquire,
+corelock_release, corelock_serve and xcall_issue. The order over
+the core classes is total (no two share a layer and a rank):
+kvaregion, kstack, tcache, callout, sleepq, rq, console; no pair
+is left open. A core lock has no class word, and struct corelock
+gains none (the CCB's line offsets): lockorder.c reads the class
+from the address, over every instance there is (sleepq_lock[],
+each CCB's rq_lock and pin_lock, callout_lock[], kva_region_lock,
+thread_cache_lock, and the two that are static where they are
+defined, console_lock and kstack_lock, which the link takes from
+copies of printk.o and kstack.o with that one symbol made global,
+their sections byte for byte the object's); an address in no class
+panics. Each CPU keeps the core locks it holds in the order taken,
+and their count, in lockorder.c's own array, written by its CPU
+alone and masked. A lock is a CPU's: preemption is off from its
+acquire to its release, and the sleep queue's lock held across the
+switch is served on the same CPU by the thread switched to. The
+acquire's check is made before the acquire, under a preemption
+reference of its own, so the CPU checked is the CPU that takes it.
+Panics: a class before one held, or the same class held (but for
+sleepq at a higher index, the requeue's nesting, lower first); an
+adaptive lock taken, or a cross-call issued, with any core lock
+held on the CPU; a core lock released or served that the CPU does
+not hold. Interrupts: rq (schedule, sched_finish, the wake list's
+drain, make_runnable_here) and callout (callout.c) are taken
+masked for the whole section; sleepq, kvaregion, kstack, tcache and
+console are not, and an interrupt may arrive inside their
+sections. That is safe for the record: no stub takes a core lock
+today (the tick's, the reschedule's, the cross-call's handlers and
+the two devices' posts reach only the wake list's lock-free push,
+an IPI and the handoff), the reschedule at an interrupt's exit runs
+only with the preemption count zero, which a held core lock rules
+out, and since the record is written masked a stub that one day
+took a core lock would nest above the interrupted context and be
+checked against what it holds. The check did not fire on the
+kernel as it is: the boot test and the differential test pass with
+it on. Not checked, and left open in LOCKORDER's reading: a core
+lock taken holding an adaptive one, against the mixed order of the
+two kinds (frame, of memory_management, under kstack, of vm, would
+break the layers; nothing does it that the tests reach). `make
+lockorder-selftest` boots four kernels: L1's, and three that take a
+console-class lock and then an rq-class one, a cross-call, a
+tty-class adaptive lock, each passing on its panic.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the

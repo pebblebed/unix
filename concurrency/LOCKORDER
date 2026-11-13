@@ -1,7 +1,9 @@
 Lock class registry. The single source of truth for lock order; read
-by the Lean rank checker and, for the adaptive classes, checked at
-run time by concurrency/lockorder.c (LOCKORDER_CHECK, on by default
-and in all testing; enum adaptive_class is this file's order).
+by the Lean rank checker and checked at run time by
+concurrency/lockorder.c (LOCKORDER_CHECK, on by default and in all
+testing): the adaptive classes per thread (enum adaptive_class is
+this file's order), the core classes per CPU (enum core_class
+there, the same order; a core instance's class is its address).
 
 Layers, outermost first. A thread holding a lock in one layer takes
 locks only in later layers, or in the same layer at a higher rank.

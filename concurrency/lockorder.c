@@ -1,11 +1,21 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
 /* The lock order checked at run time: the wrappers the link binds
- * callers of the adaptive lock, of thread_exit and of
- * user_return_prepare to (concurrency/lockorder.h says how, and what
- * panics). Trusted C, a check; nothing proved relies on it. */
+ * callers of the adaptive lock, of the core lock, of the cross-call,
+ * of thread_exit and of user_return_prepare to
+ * (concurrency/lockorder.h says how, and what panics). Trusted C, a
+ * check; nothing proved relies on it. */
+#include <stdbool.h>
 #include <stdint.h>
 #include "concurrency/lockorder.h"
 #include "concurrency/adaptive.h"
+#include "concurrency/corelock.h"
+#include "concurrency/corelock_prims.h"
+#include "concurrency/xcall.h"
+#include "scheduler/ccb.h"
+#include "scheduler/sleepq.h"
+#include "time/callout_prims.h"
+#include "vm/kva_region_prims.h"
+#include "threads/thread_alloc_prims.h"
 #include "threads/thread.h"
 #include "threads/thread_prims.h"
 #include "arch/x86_64/hal/intr.h"
@@ -57,9 +67,176 @@ static struct thread *checked_self(uint64_t c, void *caller)
     return t;
 }
 
+/* The core classes, in LOCKORDER's order (layer, then rank): kvaregion
+ * (vm 1), kstack (vm 2), tcache (threads 0), callout (time 0), sleepq
+ * (scheduler 0), rq (scheduler 1), console (devices 1). No two share
+ * a layer and a rank, so the order is total. */
+enum core_class {
+    CORE_KVAREGION, CORE_KSTACK, CORE_TCACHE, CORE_CALLOUT,
+    CORE_SLEEPQ, CORE_RQ, CORE_CONSOLE, CORE_NCLASS
+};
+
+static const char *const core_name[CORE_NCLASS] = {
+    [CORE_KVAREGION] = "kvaregion", [CORE_KSTACK] = "kstack",
+    [CORE_TCACHE] = "tcache",       [CORE_CALLOUT] = "callout",
+    [CORE_SLEEPQ] = "sleepq",       [CORE_RQ] = "rq",
+    [CORE_CONSOLE] = "console",
+};
+
+/* The two instances that are file-local where they are defined: the
+ * link reads them from copies of printk.o and kstack.o in which the
+ * one symbol is made global (the root Makefile, LOCKORDER_GLOBAL). */
+extern struct corelock console_lock;
+extern struct corelock kstack_lock;
+
 #if LOCKORDER_SELFTEST
-/* The boot exercise: a tty-class lock taken under the demo lock. */
-static struct adaptive selftest_lock = ADAPTIVE_INIT(ADAPTIVE_TTY);
+/* The boot exercise's core instances, of classes console and rq. */
+__attribute__((unused)) static struct corelock selftest_console = CORELOCK_INIT;
+__attribute__((unused)) static struct corelock selftest_rq = CORELOCK_INIT;
+#endif
+
+/* A core lock's class, from its address: every instance there is. */
+static uint64_t core_class(struct corelock *l, void *caller)
+{
+    if (l >= &sleepq_lock[0] && l < &sleepq_lock[NSLEEPQ + 1])
+        return CORE_SLEEPQ;
+    if (l >= &callout_lock[0] && l < &callout_lock[MAX_CPUS])
+        return CORE_CALLOUT;
+    for (uint64_t i = 0; i < MAX_CPUS; i++)
+        if (l == &ccb[i].rq_lock || l == &ccb[i].pin_lock)
+            return CORE_RQ;
+    if (l == &kva_region_lock)
+        return CORE_KVAREGION;
+    if (l == &kstack_lock)
+        return CORE_KSTACK;
+    if (l == &thread_cache_lock)
+        return CORE_TCACHE;
+    if (l == &console_lock)
+        return CORE_CONSOLE;
+#if LOCKORDER_SELFTEST
+    if (l == &selftest_console)
+        return CORE_CONSOLE;
+    if (l == &selftest_rq)
+        return CORE_RQ;
+#endif
+    panic("lock order: a core lock at %p in no class of LOCKORDER, caller %p", (void *)l,
+          caller);
+}
+
+/* What a CPU holds of the core locks, in the order it took them. A
+ * core lock is held by a CPU: preemption is off from its acquire to
+ * its release, and the sleep-queue lock a blocker holds across the
+ * switch is served on the same CPU by the thread switched to. Only
+ * the CPU writes its record, masked, so an interrupt between two
+ * writes sees none of them half done. */
+#define CORE_DEPTH 16
+
+struct core_held {
+    uint64_t n;                        /* the count of core locks */
+    struct corelock *lock[CORE_DEPTH];
+    uint8_t cls[CORE_DEPTH];
+};
+
+static struct core_held core_held[MAX_CPUS];
+
+static struct core_held *core_mine(void)
+{
+    uint64_t id = cpu_id();
+    if (id >= MAX_CPUS)
+        panic("lock order: cpu %lu out of range", id);
+    return &core_held[id];
+}
+
+/* The first core lock this CPU holds, or "" when none. Masked. */
+static const char *core_first_held(void)
+{
+    struct core_held *h = core_mine();
+    return h->n == 0 ? "" : core_name[h->cls[0]];
+}
+
+/* Taking l of class c: the order against what this CPU holds. A class
+ * after c held panics; so does c itself held, but for sleepq, whose
+ * instances a requeue nests in index order (sleepq.c, the lower
+ * first), where the index must be above every one held. */
+static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller)
+{
+    for (uint64_t i = 0; i < h->n; i++) {
+        uint64_t d = h->cls[i];
+        bool bad = d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l));
+        if (bad)
+            panic("lock order: %s taken holding %s, caller %p, cpu %lu", core_name[c],
+                  core_name[d], caller, cpu_id());
+    }
+}
+
+void __wrap_corelock_acquire(struct corelock *l)
+{
+    void *caller = __builtin_return_address(0);
+    uint64_t c = core_class(l, caller);
+    preempt_disable();      /* the CPU checked is the one taking it */
+    bool was = intr_disable();
+    struct core_held *h = core_mine();
+    core_check(h, l, c, caller);
+    intr_set(was);
+    __real_corelock_acquire(l);
+    was = intr_disable();
+    if (h->n == CORE_DEPTH)
+        panic("lock order: more than %d core locks held, caller %p", CORE_DEPTH, caller);
+    h->lock[h->n] = l;
+    h->cls[h->n] = (uint8_t)c;
+    h->n++;
+    intr_set(was);
+    preempt_enable();       /* the lock's own reference stays */
+}
+
+/* Before the lock half: after it, preemption may come back on. */
+static void core_drop(struct corelock *l, void *caller)
+{
+    bool was = intr_disable();
+    struct core_held *h = core_mine();
+    uint64_t i = h->n;
+    while (i > 0 && h->lock[i - 1] != l)
+        i--;
+    if (i == 0)
+        panic("lock order: core %s released and not held on cpu %lu, caller %p",
+              core_name[core_class(l, caller)], cpu_id(), caller);
+    for (; i < h->n; i++) {
+        h->lock[i - 1] = h->lock[i];
+        h->cls[i - 1] = h->cls[i];
+    }
+    h->n--;
+    intr_set(was);
+}
+
+void __wrap_corelock_release(struct corelock *l)
+{
+    core_drop(l, __builtin_return_address(0));
+    __real_corelock_release(l);
+}
+
+void __wrap_corelock_serve(struct corelock *l)
+{
+    core_drop(l, __builtin_return_address(0));
+    __real_corelock_serve(l);
+}
+
+void __wrap_xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg, uint64_t arg2,
+                        uint64_t cpus)
+{
+    void *caller = __builtin_return_address(0);
+    bool was = intr_disable();
+    if (core_mine()->n != 0)
+        panic("lock order: cross-call issued holding %s, caller %p, cpu %lu",
+              core_first_held(), caller, cpu_id());
+    intr_set(was);
+    __real_xcall_issue(r, op, arg, arg2, cpus);
+}
+
+#if LOCKORDER_SELFTEST
+/* The boot exercise (LOCKORDER_SELFTEST, which case): 1, a tty-class
+ * lock under the demo lock; 2, rq under console; 3, a cross-call
+ * under console; 4, a tty-class lock under console. */
+__attribute__((unused)) static struct adaptive selftest_lock = ADAPTIVE_INIT(ADAPTIVE_TTY);
 static uint64_t selftest_done;
 #endif
 
@@ -68,13 +245,18 @@ void __wrap_adaptive_acquire(struct adaptive *l)
     void *caller = __builtin_return_address(0);
     uint64_t c = l->cls;
     struct thread *t = checked_self(c, caller);
+    bool was = intr_disable();
+    if (core_mine()->n != 0)
+        panic("lock order: %s taken holding core %s, caller %p, thread %lu", name_of(c),
+              core_first_held(), caller, thread_tid(t));
+    intr_set(was);
     uint64_t bad = t->lock_classes & forbidding(c);
     if (bad != 0)
         panic("lock order: %s taken holding %s, caller %p, thread %lu",
               name_of(c), name_of((uint64_t)__builtin_ctzll(bad)), caller, thread_tid(t));
     __real_adaptive_acquire(l);
     t->lock_classes |= UINT64_C(1) << c;
-#if LOCKORDER_SELFTEST
+#if LOCKORDER_SELFTEST == 1
     if (c == ADAPTIVE_DEMO && __atomic_exchange_n(&selftest_done, 1, __ATOMIC_ACQ_REL) == 0) {
         __wrap_adaptive_acquire(&selftest_lock);
         __wrap_adaptive_release(&selftest_lock);
@@ -91,6 +273,21 @@ void __wrap_adaptive_release(struct adaptive *l)
         panic("lock order: %s released and not held, caller %p", name_of(c), caller);
     __real_adaptive_release(l);
     t->lock_classes &= ~(UINT64_C(1) << c);
+#if LOCKORDER_SELFTEST > 1
+    /* After the demo lock's release: no adaptive lock is held. */
+    if (c == ADAPTIVE_DEMO && __atomic_exchange_n(&selftest_done, 1, __ATOMIC_ACQ_REL) == 0) {
+        __wrap_corelock_acquire(&selftest_console);
+#if LOCKORDER_SELFTEST == 2
+        __wrap_corelock_acquire(&selftest_rq);
+#elif LOCKORDER_SELFTEST == 3
+        struct xcall req;
+        __wrap_xcall_issue(&req, XCALL_TEST_COUNT, 0, 0, 0);
+#else
+        __wrap_adaptive_acquire(&selftest_lock);
+#endif
+        panic("lock order: the boot exercise %d did not panic", LOCKORDER_SELFTEST);
+    }
+#endif
 }
 
 static void none_held(const char *where, void *caller)

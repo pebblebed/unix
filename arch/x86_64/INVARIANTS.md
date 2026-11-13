@@ -1075,16 +1075,26 @@ establishes is taken as an axiom by everything that runs after it.
     (LOCKORDER_CHECK, on unless a build says 0; lockorder.h). Trusted
     C around the emitted calls, bound to every caller of
     adaptive_acquire, adaptive_release, thread_exit,
-    user_return_prepare and intr_dispatch by ld.lld's --wrap (the
-    root Makefile; entry.S's two calls among them). Nothing proved
-    relies on it: it is a check. Relied on only for this, by the
-    tests that run with it: each wrapper calls the function it wraps
-    once, with the same argument, and does nothing else but read
-    ccb.current and the interrupt flag, read and write the current
-    thread's lock_classes and lock_entries (threads/thread.h, the
-    record's last two words, written only by that thread or by a
-    stub on its CPU while it is current), or panic; so with the check
-    passing the kernel's behaviour is the unwrapped kernel's. The
+    user_return_prepare, intr_dispatch, corelock_acquire,
+    corelock_release, corelock_serve and xcall_issue by ld.lld's
+    --wrap (the root Makefile; entry.S's two calls among them).
+    Nothing proved relies on it: it is a check. Relied on only for
+    this, by the tests that run with it: each wrapper calls the
+    function it wraps once, with the same argument, and does nothing
+    else but read ccb.current and the interrupt flag, read and write
+    the current thread's lock_classes and lock_entries
+    (threads/thread.h, the record's last two words, written only by
+    that thread or by a stub on its CPU while it is current), read
+    and write its own CPU's record of the core locks it holds
+    (lockorder.c's own storage, written masked by that CPU alone),
+    mask and restore the interrupt flag around those, raise the
+    preemption count around an acquire's check and lower it after
+    the acquire, never to zero, or panic; so with the check passing
+    the kernel's behaviour is the unwrapped kernel's, but for masked
+    stretches of a few dozen instructions in the wrappers. The link
+    takes printk.o and kstack.o as copies with console_lock and
+    kstack_lock made global (llvm-objcopy --globalize-symbol), their
+    sections unchanged. The
     wrappers of user_return_prepare and intr_dispatch unmask nothing
     and return masked when the function they wrap does (entry.lean's
     call sites' assumption), and intr_dispatch's counts on the thread

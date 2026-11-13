@@ -354,8 +354,12 @@ build says LOCKORDER_CHECK=0, and on in all testing): each thread
 keeps the set of classes it holds, and taking a class at or before
 one held, or the other of kva and space, panics naming both, as does
 an adaptive lock taken masked and a return to ring 3 or an exit with
-the set not empty. The core classes are not checked yet (PLAN.md,
-L2). Nothing proved relies on the check.
+the set not empty. For the core classes each CPU keeps the core
+locks it holds and their count: taking one of a class LOCKORDER
+puts before one held, or of the same class (but for sleepq at a
+higher index, a requeue's nesting), panics, as do an adaptive lock
+taken and a cross-call issued with a core lock held on the CPU.
+Nothing proved relies on the check.
 
 Core sections are bounded. No core lock is held for more than CORE_MAX
 instructions, proved per critical section by step counting. The first

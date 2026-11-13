@@ -40,13 +40,38 @@
  * The lock has no try operation, so there is no failed try to leave
  * the set alone; one added is to set the bit only on success.
  *
- * LOCKORDER_SELFTEST builds the boot exercise into the wrappers
- * (`make lockorder-selftest`): the first time a thread holds the boot
- * exercise's demo lock, it takes a tty-class lock under it, out of
- * order, and the check panics naming tty and demo. */
+ * The core locks (L2). The link also passes --wrap=corelock_acquire,
+ * --wrap=corelock_release, --wrap=corelock_serve and
+ * --wrap=xcall_issue. A core lock's class is read from its address
+ * (lockorder.c, core_class: every instance LOCKORDER registers; one
+ * at another address panics), and each CPU keeps the core locks it
+ * holds, in the order taken, and their count. A core lock is a CPU's,
+ * not a thread's: preemption is off for its section, and the one
+ * held across a switch, a sleep queue's, is served on the same CPU.
+ * The record is written by its CPU alone, masked. What panics,
+ * naming the classes, the caller and the CPU or thread:
+ *   - taking a core lock of a class LOCKORDER puts before one this
+ *     CPU holds, or of the same class, but for sleepq at an index
+ *     above every one held (a requeue nests two, the lower first);
+ *   - taking an adaptive lock with a core lock held on the CPU;
+ *   - issuing a cross-call (xcall_issue) with a core lock held;
+ *   - releasing or serving a core lock this CPU does not hold.
+ * The check of an acquire is made before it, with preemption off so
+ * the CPU checked is the one that takes it.
+ *
+ * LOCKORDER_SELFTEST=N builds a boot exercise into the wrappers
+ * (`make lockorder-selftest` builds and boots each): 1, the first
+ * time a thread holds the boot exercise's demo lock, it takes a
+ * tty-class lock under it, out of order, and the check panics naming
+ * tty and demo; after the demo lock's first release, a core lock of
+ * class console is taken and then 2, one of class rq; 3, a
+ * cross-call; 4, a tty-class lock; each panics naming both. */
 #pragma once
+#include <stdint.h>
+#include "concurrency/xcall.h"
 
 struct adaptive;
+struct corelock;
 struct trap_frame;
 
 /* The wrappers, which the link binds callers to. */
@@ -55,6 +80,11 @@ void __wrap_adaptive_release(struct adaptive *l);
 __attribute__((noreturn)) void __wrap_thread_exit(void);
 void __wrap_user_return_prepare(struct trap_frame *f);
 void __wrap_intr_dispatch(struct trap_frame *f);
+void __wrap_corelock_acquire(struct corelock *l);
+void __wrap_corelock_release(struct corelock *l);
+void __wrap_corelock_serve(struct corelock *l);
+void __wrap_xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg,
+                        uint64_t arg2, uint64_t cpus);
 
 /* The definitions, which the wrappers call. */
 void __real_adaptive_acquire(struct adaptive *l);
@@ -62,3 +92,8 @@ void __real_adaptive_release(struct adaptive *l);
 __attribute__((noreturn)) void __real_thread_exit(void);
 void __real_user_return_prepare(struct trap_frame *f);
 void __real_intr_dispatch(struct trap_frame *f);
+void __real_corelock_acquire(struct corelock *l);
+void __real_corelock_release(struct corelock *l);
+void __real_corelock_serve(struct corelock *l);
+void __real_xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg,
+                        uint64_t arg2, uint64_t cpus);

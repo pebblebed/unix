@@ -117,16 +117,24 @@ OBJS := arch/$(ARCH)/boot/boot.o \
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 
 # The lock order checked at run time (mk/flags.mk, LOCKORDER_CHECK;
-# concurrency/lockorder.h). The link binds every caller of these five
+# concurrency/lockorder.h). The link binds every caller of these nine
 # to concurrency/lockorder.c's __wrap_ functions; the emitted objects
-# are built as with the option off. The stamp's name carries the
-# value, so a change of it rebuilds every object.
+# are built as with the option off. Two core locks are file-local
+# where they are defined, so the link takes a copy of each of their
+# objects with that one symbol made global (LOCKORDER_GLOBAL: the
+# copy's sections are the object's, byte for byte). The stamp's name
+# carries the value, so a change of it rebuilds every object.
 LOCKORDER_STAMP := build/lockorder-$(LOCKORDER_CHECK).stamp
+LOCKORDER_GLOBAL :=
 ifeq ($(LOCKORDER_CHECK),1)
 OBJS += concurrency/lockorder.o
 LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
-                     --wrap=thread_exit --wrap=user_return_prepare --wrap=intr_dispatch
+                     --wrap=thread_exit --wrap=user_return_prepare --wrap=intr_dispatch \
+                     --wrap=corelock_acquire --wrap=corelock_release \
+                     --wrap=corelock_serve --wrap=xcall_issue
+LOCKORDER_GLOBAL := devices/console/printk.o vm/kstack.o
 endif
+LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
 all: build/kernel.bin build/initramfs.cpio
 
@@ -137,44 +145,71 @@ $(LOCKORDER_STAMP):
 
 $(OBJS): $(LOCKORDER_STAMP)
 
-build/kernel.elf: $(OBJS) $(LDSCRIPT)
+build/lockorder/devices/console/printk.o: devices/console/printk.o
+	@mkdir -p $(dir $@)
+	$(OBJCOPY) --globalize-symbol=console_lock $< $@
+
+build/lockorder/vm/kstack.o: vm/kstack.o
+	@mkdir -p $(dir $@)
+	$(OBJCOPY) --globalize-symbol=kstack_lock $< $@
+
+build/kernel.elf: $(LINK_OBJS) $(LDSCRIPT)
 	@mkdir -p build
-	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ $(OBJS)
+	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ $(LINK_OBJS)
 
 build/kernel.bin: build/kernel.elf
 	$(OBJCOPY) -O binary $< $@
 
-# The check's boot exercise, in a kernel built for it
-# (build/lockorder-selftest/): the wrappers with LOCKORDER_SELFTEST
-# take a tty-class lock under the demo lock, and the boot must panic
-# naming both. Passes on the panic line, fails without it.
-LOCKORDER_SELFTEST_OBJS := $(filter-out concurrency/lockorder.o,$(OBJS)) \
-                           concurrency/lockorder_selftest.o
-LOCKORDER_SELFTEST_LINE := panic: lock order: tty taken holding demo
+# The check's boot exercises, each in a kernel built for it
+# (build/lockorder-selftest/N/, the wrappers with LOCKORDER_SELFTEST=N;
+# concurrency/lockorder.h): 1, a tty-class lock under the demo lock;
+# 2, the core class rq under console; 3, a cross-call under console;
+# 4, a tty-class lock under console. Each boot must panic naming both;
+# each passes on its panic line and fails without it.
+LOCKORDER_SELFTESTS := 1 2 3 4
+LOCKORDER_SELFTEST_BASE := $(filter-out concurrency/lockorder.o,$(LINK_OBJS))
+LOCKORDER_SELFTEST_LINE_1 := panic: lock order: tty taken holding demo
+LOCKORDER_SELFTEST_LINE_2 := panic: lock order: rq taken holding console
+LOCKORDER_SELFTEST_LINE_3 := panic: lock order: cross-call issued holding console
+LOCKORDER_SELFTEST_LINE_4 := panic: lock order: tty taken holding core console
 
-concurrency/lockorder_selftest.o: concurrency/lockorder.c $(LOCKORDER_STAMP)
-	$(CC) $(CFLAGS) -DLOCKORDER_SELFTEST=1 -MMD -MP -c $< -o $@
+# Static pattern rules, so make's own %: %.o does not reach them.
+LOCKORDER_SELFTEST_OBJ := $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).o)
+LOCKORDER_SELFTEST_ELF := $(foreach n,$(LOCKORDER_SELFTESTS),build/lockorder-selftest/$(n)/kernel.elf)
+LOCKORDER_SELFTEST_BIN := $(LOCKORDER_SELFTEST_ELF:.elf=.bin)
 
-build/lockorder-selftest/kernel.elf: $(LOCKORDER_SELFTEST_OBJS) $(LDSCRIPT)
-	@mkdir -p build/lockorder-selftest
+$(LOCKORDER_SELFTEST_OBJ): concurrency/lockorder_selftest%.o: concurrency/lockorder.c $(LOCKORDER_STAMP)
+	$(CC) $(CFLAGS) -DLOCKORDER_SELFTEST=$* -MMD -MP -c $< -o $@
+
+$(LOCKORDER_SELFTEST_ELF): build/lockorder-selftest/%/kernel.elf: $(LOCKORDER_SELFTEST_BASE) \
+                          concurrency/lockorder_selftest%.o $(LDSCRIPT)
+	@mkdir -p $(dir $@)
 	$(LD) -T $(LDSCRIPT) -z max-page-size=0x1000 --build-id=none $(LOCKORDER_LDFLAGS) -o $@ \
-	  $(LOCKORDER_SELFTEST_OBJS)
+	  $(LOCKORDER_SELFTEST_BASE) concurrency/lockorder_selftest$*.o
 
-build/lockorder-selftest/kernel.bin: build/lockorder-selftest/kernel.elf
+$(LOCKORDER_SELFTEST_BIN): %.bin: %.elf
 	$(OBJCOPY) -O binary $< $@
 
-lockorder-selftest: build/lockorder-selftest/kernel.bin build/initramfs.cpio
+# One exercise's boot; $(1) is its N.
+define lockorder_boot
+	@dir=build/lockorder-selftest/$(1); log=$$dir/serial.log; : > $$log; \
+	$(QEMU) -cpu max -smp 4 -m 128M -kernel $$dir/kernel.bin -initrd build/initramfs.cpio \
+	  -serial file:$$log -monitor none -display none -no-reboot > /dev/null 2>&1 & qemu=$$!; \
+	n=0; while [ $$n -lt 60 ] && ! grep -q "$(LOCKORDER_SELFTEST_LINE_$(1))" $$log; do \
+	  sleep 0.5; n=$$((n + 1)); done; \
+	kill $$qemu 2>/dev/null; wait $$qemu 2>/dev/null; \
+	if grep "$(LOCKORDER_SELFTEST_LINE_$(1))" $$log; then echo "lockorder-selftest $(1): PASS"; \
+	else tail -5 $$log; echo "lockorder-selftest $(1): FAIL"; exit 1; fi
+endef
+
+lockorder-selftest: $(LOCKORDER_SELFTEST_BIN) build/initramfs.cpio
 ifneq ($(LOCKORDER_CHECK),1)
 	$(error lockorder-selftest wants LOCKORDER_CHECK=1)
 endif
-	@log=build/lockorder-selftest/serial.log; : > $$log; \
-	$(QEMU) -cpu max -smp 4 -m 128M -kernel $< -initrd build/initramfs.cpio \
-	  -serial file:$$log -monitor none -display none -no-reboot > /dev/null 2>&1 & qemu=$$!; \
-	n=0; while [ $$n -lt 60 ] && ! grep -q "$(LOCKORDER_SELFTEST_LINE)" $$log; do \
-	  sleep 0.5; n=$$((n + 1)); done; \
-	kill $$qemu 2>/dev/null; wait $$qemu 2>/dev/null; \
-	if grep "$(LOCKORDER_SELFTEST_LINE)" $$log; then echo "lockorder-selftest: PASS"; \
-	else tail -5 $$log; echo "lockorder-selftest: FAIL"; exit 1; fi
+	$(call lockorder_boot,1)
+	$(call lockorder_boot,2)
+	$(call lockorder_boot,3)
+	$(call lockorder_boot,4)
 
 # Generated C (and the user-access sites' assembly): prove, emit, and
 # check before compiling.
@@ -233,7 +268,7 @@ build/initramfs.cpio: user/initramfs.manifest tools/mkinitrd.py $(USER_PROGS) us
 	python3 -I tools/mkinitrd.py user/initramfs.manifest $@
 
 # Header dependencies, so a changed header rebuilds its users.
--include $(OBJS:.o=.d) concurrency/lockorder_selftest.d
+-include $(OBJS:.o=.d) $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).d)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -263,7 +298,7 @@ disasm: build/kernel.elf
 
 clean:
 	rm -rf build $(OBJS) $(OBJS:.o=.d) concurrency/lockorder.o concurrency/lockorder.d \
-	  concurrency/lockorder_selftest.o concurrency/lockorder_selftest.d
+	  concurrency/lockorder_selftest*.o concurrency/lockorder_selftest*.d
 	$(MAKE) -C user clean
 
 FORCE:
