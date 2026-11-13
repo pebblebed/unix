@@ -1392,7 +1392,7 @@ compare-and-swap is 186, its switch 343, the entry 344; every grain
 is new modules under threads/ or arch/x86_64/hal/, edits no module
 named above, and is decided by a build with no sorry, `#print
 axioms` pinned, and threads/life2_sim.py still passing):
-(1) threads/life2_inv.lean, the key. By imitation, the smaller model.
+(1) [taken, 2026-11-13] threads/life2_inv.lean, the key. By imitation, the smaller model.
 thread_life_inv.lean's `LL (G) (κ : Fin n → Key)` and every lemma
 after it are stated with no program in sight; define `key2 : Cpu →
 Key` for this program and `L2 s := LL (gR s.g) (fun c => key2 (s.cpu
