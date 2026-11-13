@@ -7914,7 +7914,7 @@ mutant still violates). Every theorem of both modules holds of the
 write with no new argument. The run-time lock order check did not
 fire: tty_write takes no lock. Checks: make (no warning), boot PASS,
 test/diff PASS (t_tty 22, t_job 54, sh 27, and the other nine).
-G3. tty_rw_sim.lean under tools/sim_mutate.py: add the program to the
+G3 (taken, 2026-11-13). tty_rw_sim.lean under tools/sim_mutate.py: add the program to the
 tool's list as the other simulators are, run `--all --write`, read the
 survivors. Imitate the entry for scheduler/sleepq_sim.py. Smaller
 model.
