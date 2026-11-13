@@ -1261,12 +1261,16 @@ already `choose`s for the trusted callout_due, so callout_tso.lean
 does not cite it; were callout_due emitted, pc 7 would be a havocked
 load (bound NCO + 1) but pc 10's `choose` below 8 is no true bound,
 the deadline being ticks + dt. No Lean change.
-(g2, smaller model, by imitation; alone; taken, 2026-11-13) scheduler/loop_tso_sim.py
+(g2, smaller model, by imitation; alone; done, 2026-11-13, 232e2a3) scheduler/loop_tso_sim.py
 after the first family's deletion: make whole2.lean's program the
 default (today the argument `2` selects it), delete the branch that
 reads scheduler/whole.lean, and fix the header. Imitate
 scheduler/whole2_sim.py's loading. Check: the script ends "every
-check held" with no argument.
+check held" with no argument. Done: the whole.lean branch had already
+gone; the shim accepting a leading `2` went, the usage is `[runs]`,
+and 40 runs held. Stale, owed at loop_tso2.lean's next edit (not made
+here: eight modules import it): its docstring's "with `2` as its first
+argument", which now means two runs.
 (g3, smaller model, by imitation; alone) time/tick.c's bookkeeping
 emitted. New time/tick.lean and time/tick_gen.lean in
 time/callout_gen.lean's shape (a `Ctx`, one `Fn`, a header), the
