@@ -801,3 +801,17 @@ root = "devices.tty.tty_rw_sim"
 name = "printk_gen"
 srcDir = "."
 root = "devices.console.printk_gen"
+
+[[lean_lib]]
+name = "lib"
+srcDir = "."
+roots = [
+  "lib.string",
+  "lib.string_gen",
+  "lib.string_run",
+]
+
+[[lean_exe]]
+name = "string_gen"
+srcDir = "."
+root = "lib.string_gen"

@@ -225,6 +225,11 @@ What builds what
       devices/console/Makefile  proves printk.lean, emits+checks
                                 console_io.c (console_write); printk.c
                                 is trusted
+      lib/Makefile              proves string.lean (with string_run.lean,
+                                which string_gen imports), emits+checks
+                                string.c (memcpy, memset, memcmp,
+                                strlen, strncmp); strstr.c and panic.c
+                                are trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
                                 module the kernel mounts as its root
@@ -487,6 +492,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/path_run             ~40   (four functions run alone: each
                                        straight stretch by simp, each
                                        scan by one loop lemma)
+    lib/string_run             ~3    (five routines run alone: each loop
+                                       by induction on the bytes left)
     files/naming               <1    (lists and relations; no program)
     files/pack                 <1    (four triples on statements)
     files/mtab, mtab_run,

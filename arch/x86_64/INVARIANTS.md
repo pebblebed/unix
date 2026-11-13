@@ -1114,6 +1114,19 @@ establishes is taken as an axiom by everything that runs after it.
     and return masked when the function they wrap does (entry.lean's
     call sites' assumption), and intr_dispatch's counts on the thread
     it read before the call, which a stub does not switch from.
+  lib/strstr.c. Trusted C, the one routine of lib/string.h not
+    emitted: strstr(h, nd) returns h if nd is empty, else the first
+    address in h, before h's NUL, at which strncmp(h, nd,
+    strlen(nd)) is zero, else NULL; it reads no byte past h's NUL
+    or past the bytes strncmp reads. It stays C because it returns
+    a pointer into a string it is given as const, which the printer
+    (model/Print.lean) cannot spell. lib/string.c's other five
+    routines are not trusted text: emitted from lib/string.lean,
+    each proved of its bytes alone on a CPU (lib/string_run.lean),
+    built with the kernel's -ffreestanding -fno-builtin, and their
+    object calls nothing (llvm-objdump -dr shows no call and no
+    relocation). The compiler's own memcpy and memset calls (struct
+    copies and clears) reach those two emitted bodies.
   proc/exec.c, the loader's primitives (proc/exec_load_prims.h).
     Trusted, of what the emitted exec_load.c calls: exec_image_size
     is the file's length; exec_read_ehdr, exec_read_phdrs and

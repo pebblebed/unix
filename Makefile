@@ -65,6 +65,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         scheduler/sched.o \
         lib/panic.o \
         lib/string.o \
+        lib/strstr.o \
         time/tick.o \
         time/callout.o \
         time/callout_glue.o \
@@ -250,6 +251,9 @@ devices/tty/ldisc.c devices/tty/tty_io.c: FORCE
 
 files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c: FORCE
 	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c pipe.c check
+
+lib/string.c: FORCE
+	$(GEN) -C lib string.c check
 
 proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c: FORCE
 	$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c sigfatal.c check
