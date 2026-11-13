@@ -8686,7 +8686,9 @@ an end state differs only where a run stops between them). In the
 fix-up, 1308 (the last jump moved onto the dispatch's next test) is
 a gap, tty_ioctl's result (ENOTTY), with the other unstated results;
 the rest behaviour-preserving. No emitted byte changed.
-G9 (taken, 2026-11-13; cut by the coordinating session 2026-11-13, after G8, from the
+G9 (done, 2026-11-13, commit d9daf1b; parts (a) to (f) all landed;
+mutation 936 killed / 469 survived, was 804 / 601; cut by the
+coordinating session 2026-11-13, after G8, from the
 same gap; smaller model, by imitation of G8; alone in devices/tty).
 The calls' results. G3 listed what no clause states of
 tty_rw.lean's program: what a flush leaves, poll's result, ioctl's
@@ -8707,6 +8709,58 @@ program returns them. (f) the signal after a byte: the call made is
 the one `Spec.input` says. Land each as it is done; where one needs
 more than G8's argument, say what it wants and go on to the next.
 No existing statement is edited; no emitted byte changes.
+What landed (2026-11-13): devices/tty/tty_rw_res.lean, proof only
+(lakefile; devices/tty/Makefile's lake build line). No part wanted
+more than G8's argument, one thing besides: a call's run through a
+choose or a release, which `frun` does not take, so the module has
+its own run of one CPU alone, `xrun` (`execInstr` with the
+environment's `v`), tied to the system by `xrun_step` (a `Reach` to a
+state with that memory and CPU) and to the regions' triples by
+`frun_xrun`; no existing statement edited. (a) `dispatch` (446 to
+513: every request's arm, ENOTTY for any other, EINVAL for a TCFLSH
+argument not 0 to 2, the terminal as `DispPost`); `ioctl_run`,
+`ioctl_sys` (the call, 426 to 518, the lock free: `ioctlRet`, proc's
+answer for its five requests and for a refused change). (b)
+`run_flush4`, `run_flush6`: `Spec.flush`'s input, used by
+`dispatch`, so they landed with it. (c) `poll_run`, 374 to 401:
+POLLIN exactly when `Spec.readable`. (d) `write_run`, 519 to 528: n,
+or proc's answer when TOSTOP's word is set. (e) `read_run` from the
+take (283): the count taken when answered (0 for an end of file),
+EAGAIN when not and O_NONBLOCK as loaded, else past the release to
+wait; `read_woken`: ERESTARTSYS after SLEEPQ_INTR, else another turn;
+`read_checked`: proc's error at once. (f) `byte_run`, `byte_signal`:
+`proc_send_pgrp` runs exactly when `Spec.input`'s signal and the
+group's word are nonzero. No statement refuted. All six in one
+commit: (b) is (a)'s, and the checks of (c) to (f) share one
+workload change, below. The checks, tty_rw_sim.lean: `dispPostB` at
+513, `ioctlRetB` and that the dispatch ran exactly when the call took
+the lock at 518, poll's at 401, write's at 528, read's at 372 and at
+371 (no return where another turn is owed), the signal's at 247.
+Found by them: TOSTOP, O_NONBLOCK and the foreground group are words
+the program only reads (to the model the settings' copy stores none
+of them), so the write's check path, EAGAIN and every signal's
+sending were reached by no run; the simulator now writes them as the
+environment (`envWords`), and the workload asks now and then for the
+window size, FIONREAD, a request of proc's, one that is none, a bad
+TCFLSH argument, a refused change (432) and a refused reader (249).
+`tty_rw --deep`: 936 killed, 469 survived, 0 crashed (G8's 804,
+601): 153 of G8's survivors killed, among them every gap G3 and G8
+named in these calls (1149, 1336, 1308, 902, 903, 907, 951, 952,
+956, 1401, 623, 639, 640). The workload change moved which rare
+paths the two runs reach: a reader refused one time in forty-eight
+left the erase's and the kill's echo unreached and some thirty
+mutants of the byte's call survived, so it is one in fifty-six, at
+which both are reached and the reads that could be answered are 303
+and 352 (G8's runs 139 and 318); still, 21 mutants G8's runs killed
+survive the two runs, 16 of them killed by the deeper runs (read as
+not reached) and five rare paths inside a byte's call or a deleted
+choose (228, 244, 281, 508, 1069). Survivors in the six calls' pcs,
+read: behaviour-preserving (values equal to what they replace, the
+chooses' deletions, jumps onto the same place, the release's 0, a
+wake after any request), or not reached (VTIME's store, as G8; the
+TOSTOP load deleted). Real holes in them: none. Left as before: the
+read's path outside its take (VMIN and VTIME as first loaded, the
+timer's choices, the wait's loop), G3's gap, not this grain's.
 (2) `section_spec`'s second half between two TSO states, and the
 terminal's state as the fold of `Spec` over the sections in lock
 order (a ghost history). (3) The signal's sending and the
