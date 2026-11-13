@@ -1022,7 +1022,7 @@ the slot's on success and put when the install fails.
 files made, each is a slot's or is put, exactly once, on each of
 the three ways out; the first slot is closed again when the second
 install fails.
-(c9, after c5) calls.c's start_dir and resolve themselves, the gets
+(c9, after c5; taken, 2026-11-13) calls.c's start_dir and resolve themselves, the gets
 c5 takes as a primitive: the file got is put once, the vnode handed
 out or put once.
 (c10, larger model) The link c1 left owed (files/fdcall.lean's
