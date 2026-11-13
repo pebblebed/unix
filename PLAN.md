@@ -7716,7 +7716,7 @@ a state reached from `init 2` in `RW.progR` with CPU 0 satisfying
 end state's facts are `decide +kernel`. Imitate
 concurrency/adaptive_progress.lean, `block_reached`. Check: the build,
 no sorry. Smaller model.
-G2. tty_write emitted. Files: devices/tty/tty_rw.lean (a fifth choice
+G2. tty_write emitted. (taken, 2026-11-13) Files: devices/tty/tty_rw.lean (a fifth choice
 in `clientR`, `chooseCtl`'s place taken as it is: `f` below 5),
 tty_io_gen.lean, tty.c (`out` stays, becomes non-static
 `tty_out(t, buf, n)`, a line in tty_io_prims.h and in
