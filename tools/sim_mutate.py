@@ -368,8 +368,10 @@ SIMS = {
                    has_or=True,
                    budget="the simulator's two runs of 200000 steps, 3 CPUs from seed 1 and 4 "
                           'from seed 7, each ended at its first violation; its check that '
-                          'sleeps, both kinds of wake and a check of a read that could be '
-                          'answered happened (deeper: 8 runs, seeds 101 to 108)'),
+                          'sleeps, both kinds of wake, a check of a read that could be '
+                          'answered, a byte and a read happened; each byte checked against '
+                          'Spec.input and each read against Spec.take (deeper: 8 runs, '
+                          'seeds 101 to 108)'),
 }
 
 
