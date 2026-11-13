@@ -951,12 +951,22 @@ reference theorem in c1's form, the balance on the program's own
 runs; the dispatcher's names and signatures do not change and no
 emitted byte of another module moves; check: the gate, t_file
 agrees):
-(c2, taken, 2026-11-13) In files/fdcall.lean: sys_lseek as one more `Inst` (the check
+(c2; done, 2026-11-13) In files/fdcall.lean: sys_lseek as one more `Inst` (the check
 that the file has an lseek, ESPIPE, the operation under the position
 lock); and a second shape with no check and no lock (get, use, put),
 proved once as `shape_tr` is, with sys_fstat (the use: calls.c's
 stat_of of the file and its vnode) and sys_ioctl (the use: the
 file's ioctl, or ENOTTY) as its instances.
+DONE, 2026-11-13, at c0ec139: lseekI, a fourth Inst; shape2 with
+shape2_tr and shape2_calls, fstatI and ioctlI its instances; the
+primitives file_has_lseek, file_lseek, file_stat (stat_of stays in
+calls.c) and file_ioctl in fdcall_prims.h. Emitted as the hand-written
+C was, path for path. Finding, not fixed: an O_PATH descriptor gets
+ESPIPE from lseek and ENOTTY from ioctl (path_ops has neither
+operation), where Linux answers EBADF for both (fdget and fdget_pos
+refuse FMODE_PATH); fstat on O_PATH is right as it is. The fix is a
+check of O_PATH in the get those two calls use, owed to whoever owns
+the decision.
 (c3; done, 2026-11-13) A new files/fdtab.lean, emitted as files/fdtab.c: sys_close,
 sys_dup, sys_dup2 and sys_dup3. close and dup3 call the table and
 hold no reference; dup2 with oldfd = newfd is get, put; dup is get,
