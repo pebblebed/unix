@@ -7977,7 +7977,7 @@ G5. That program under x86-TSO: devices/tty/tty_rw_tso.lean by
 the discipline and need a decision or an argument first: tty_read's
 `f->flags` (files/'s word, not the terminal's: outside `prot`) and,
 after G2, tty_write's `c_lflag`. Larger model.
-G6. console/printk.c emitted: read devices/console first; the lock is
+G6 (taken, 2026-11-13). console/printk.c emitted: read devices/console first; the lock is
 the console's (class console, under tty's for the echo), the body a
 loop over bytes to the drivers' putc. Its own module
 devices/console/printk.lean on tty_lockF's shape with the console's
