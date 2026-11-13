@@ -458,7 +458,7 @@ static uint64_t do_clone(uint64_t flags, uint64_t stack, uint64_t tls, uint64_t 
      * concurrency/LOCKORDER). */
     adaptive_acquire(&proc_lock);
     c = thread_create_user_frame(thread ? "thread" : "proc", child_proc, S, &f,
-                                 t->fpu,                     /* saved on this entry: the parent's registers */
+                                 t->fpu,                     /* the parent's area: fpu_area_copy saves its live registers first */
                                  &u, USER_THREAD_PRIO);
     proc_tree_thread_join(child_proc, c);            /* listed before it can leave, and before clone returns its id */
     adaptive_release(&proc_lock);
