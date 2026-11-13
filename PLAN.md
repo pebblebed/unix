@@ -895,7 +895,8 @@ and the lookup's bodies as files/walk.lean has them, and the two
 theorems of it. And the arrival under x86-TSO (the walk stores only
 to its own walk state and to counts; files/fd_tso.lean is the form).
 (g9, shaped by the owner 2026-11-13, see DECIDED below; smaller-model
-grains per call family) files/calls.c. Its calls are glue over proved pieces; a wrong
+grains per call family) files/calls.c. Its calls are glue over
+proved pieces; a wrong
 line is a wrong errno or a reference not put. The references are
 the count theorems' subject and calls.c is outside their programs.
 Two ways: each call's shape as an operation of the fd and vnode
