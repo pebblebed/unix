@@ -1961,7 +1961,7 @@ tty-class adaptive lock, each passing on its panic.
 Cut by the coordinating session (2026-11-13, 04:35 UTC), the rows'
 own smaller-model grains being nearly all done; the owner may strike
 either:
-X1 (smaller model, by imitation; alone). lib/string.c emitted.
+X1 (smaller model, by imitation; alone; taken, 2026-11-13). lib/string.c emitted.
 Files: a new lib/string.lean and string_gen.lean, lib/string.c
 (then generated), lib/Makefile, the root Makefile's check line,
 lakefile.toml, arch/x86_64/INVARIANTS.md's trusted list. Six
