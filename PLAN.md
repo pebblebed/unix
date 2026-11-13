@@ -1157,7 +1157,7 @@ the new text, the line passing, and the difference taken off or
 never put on syscall/ABI.md's list. The reference kernel is the
 judge: where it does not behave as the finder wrote, say so and
 leave the call as it is.)
-(c11) Descriptors, files/fdcall.lean and files/fcntl.lean. On an
+(c11; taken, 2026-11-13) Descriptors, files/fdcall.lean and files/fcntl.lean. On an
 O_PATH descriptor lseek and ioctl are EBADF (ESPIPE and ENOTTY
 here), as are fcntl's F_SETFL (which succeeds here) and an unknown
 request; fcntl looks the descriptor up before the request, so an
