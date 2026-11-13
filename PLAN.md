@@ -540,6 +540,30 @@ whole2_jf.lean's `Src` (JQF does not read it). Generate the text
 from whole2_r.lean as scratch did for whole2_jf (rename, add ` F`,
 fix what the compiler rejects). Check: `rel_stepF` with no sorry,
 and `RelF c a Src.none ↔ Rel c a`.
+G4, IN (2026-11-13): scheduler/whole2_rf.lean, importing whole2_r
+and whole2_jf, neither changed but for `Src.moving`. The excuse
+found: `J2F` is J2 with a fourth case, a thread the source has in
+mid-move (on no list, its abstract membership word still set, a
+requeue being no step of loop.lean's program), and that alone is not
+inductive: the claim clears the word of the thread it pops, so that
+thread must not be one in mid-move. So `RelF` carries one clause
+more, `MV`: a thread in mid-move is on no FIFO, popped by no CPU and
+on no wake list or chain. A step of the program keeps it because
+what an enqueue links has its word clear (an arrival, a yield) or is
+on the drainer's chain, what a push takes has its word clear, and
+what a pick pops was on a FIFO (`nomoveQ`, `nomoveL`, `popped_step`,
+`MV.step`). `rel_stepF`: a step of the program at a fixed source
+keeps `RelF`; `rel_stepW`: the same with the witnesses and how they
+changed (`Qrel`, `Lrel`), which G5 needs for `JD`; `RelF_none`;
+`rel_step_none`, whole2_r's `rel_step` as the instance. The text is
+whole2_r's answers generated with `L.mem τ ∨ F.moving τ` as one
+disjunct, so each proof that passed the wake list's case along
+passes the new one; a dozen lines by hand. On executions first:
+whole2_rq_sim.py now checks `FLock`, `MV` and the relation with the
+source at every instant, not only the quiet ones (24 runs, 146528
+instants with a thread in mid-move, every clause held; it fails if
+no instant had one). Nothing over whole2 rebuilt but whole2_jf (one
+field).
 G5 (LARGER MODEL; after G4). scheduler/whole2_q.lean: the requeue
 beside the loop as one transition system. State: a `Sys n` of
 whole2's program and a `Sys m` of runqueue2's (agents at pcs 3 to

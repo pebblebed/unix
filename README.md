@@ -548,6 +548,12 @@ Map of the source tree:
                          lock tickets (a requeue, a second
                          program); whole2_j's is the instance with
                          none
+      whole2_rf.lean     whole2_r's relation and step theorem
+                         beside that source (rel_stepF): a thread
+                         the source has off its list in mid-move
+                         keeps its abstract membership word, and is
+                         on no FIFO, popped by nobody, on no wake
+                         list; whole2_r's is the instance with none
       whole2_d.lean      what qprev, qof and qlv say of it, in
                          every reachable state (jd_reach): the
                          mirror, a listed thread names its list, a

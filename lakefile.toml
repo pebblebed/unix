@@ -374,6 +374,7 @@ roots = [
   "scheduler.whole2_jf",
   "scheduler.whole2_live",
   "scheduler.whole2_r",
+  "scheduler.whole2_rf",
   "scheduler.whole2_thm",
   "scheduler.whole2_w",
   "scheduler.whole_defs",

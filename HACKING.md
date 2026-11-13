@@ -345,6 +345,9 @@ ones (a full rebuild on 2026-11-01, seconds):
     scheduler/whole2_thm         <1
     scheduler/whole2_jf          ~50  (whole2_j's step proofs beside a
                                        second source)
+    scheduler/whole2_rf          <5   (whole2_r's answers beside it, on
+                                       whole2_r's tables; one more table
+                                       by decide +kernel)
     scheduler/whole2_dw          ~210 (two facts of each of the 239
                                        instructions, by evaluation;
                                        whole2_d, the assembly, <5)
@@ -1623,8 +1626,10 @@ Lean
   scheduler/whole2_d_sim.py is the loop's list facts (whole2_d's
   `JD`), about 40 s, last line "40 runs: mirror, ... held after
   every step"; scheduler/whole2_rq_sim.py is the requeue beside the
-  loop (row B1b), about 4 min, last line "24 runs, 2 agents: ...
-  every check held (...)" (2026-11-12, a full `make` beside them);
+  loop (row B1b), about 6 min, last line "24 runs, 2 agents: ...
+  every check held (...)" (2026-11-13, a full `make` beside them;
+  it checks whole2_rf's relation at every instant and fails if no
+  instant had a thread in mid-move);
   concurrency/xcall_sim.py is the cross-call's, and also runs the
   interrupt discipline with the push window masked and open;
   threads/thread_life_sim.py is the thread lifetime's, contexts and

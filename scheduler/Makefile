@@ -52,7 +52,7 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
 SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             whole2.lean whole2_w.lean whole2_j.lean whole2_r.lean whole2_thm.lean \
             whole2_live.lean loop_irq2.lean root_live2.lean root_fair2.lean loop_ipi2.lean loop_tso2.lean whole2_live_tso.lean \
-            whole2_dw.lean whole2_d.lean dlist.lean whole2_jf.lean
+            whole2_dw.lean whole2_d.lean dlist.lean whole2_jf.lean whole2_rf.lean
 
 $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean \
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
@@ -62,7 +62,7 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
              $(wildcard $(ROOT)/arch/x86_64/hal/fpu_defer*.lean) $(ROOT)/arch/x86_64/hal/fpu_lazy.lean
 	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole2_thm scheduler.whole2_live \
 	  scheduler.root_fair2 scheduler.loop_ipi2 scheduler.loop_tso2 scheduler.whole2_live_tso scheduler.whole2_d \
-	  scheduler.whole2_jf
+	  scheduler.whole2_jf scheduler.whole2_rf
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)

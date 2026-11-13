@@ -18,6 +18,18 @@
 #     RUNNABLE on the list asked, qof and qlv saying so;
 #   - a requeue that returned 0 wrote no list word (the store's list
 #     words are compared across its own steps);
+#   - the source read off the agents against the locks
+#     (scheduler/whole2_jf.lean's `FLock`) and against the queues
+#     (whole2_rf.lean's `MV`: a thread in mid-move is on no FIFO,
+#     popped by no CPU, on no wake list);
+#   - what an agent knows at each pc of the requeue, its ticket
+#     against the lock's words, and two facts of the loop's CPUs the
+#     requeue rests on (whole2_qa.lean's `QI`: runqueue2_inv.lean's
+#     `CpuOK` at an agent's pc, `AgLock`, `JP`);
+#   - whole2_rf.lean's `RelF`, at every instant: whole2_sim.py's
+#     simulation relation to loop.lean's program with a thread in
+#     mid-move counted in the membership clause, an agent's steps being
+#     no step of that program;
 # and, whenever no agent is inside a lock section, everything
 # whole2_sim.py checks of the loop alone: its structure, its owners,
 # and its simulation relation to loop.lean's program, an agent's steps
@@ -120,7 +132,118 @@ def check_all(s, n):
                     or (gget(g, ('qof', t)), gget(g, ('qlv', t))) != (q + 1, p):
                 raise Bad(f'agent {j} at {c["pc"]}: thread {t} not RUNNABLE on list {q * NPRIO + p}: '
                           f'list {where.get(t)}, state {gget(g, ("state", t))}')
-    return where
+    return where, Q
+
+def a_moving(c):
+    "runqueue2_inv.lean's `moving`: the thread is off its level and not yet linked into the one asked"
+    return c['pc'] == 39 or 41 <= c['pc'] <= 51 or 53 <= c['pc'] <= 55
+
+def a_held(c):
+    "runqueue2_inv.lean's `holding`: from the ticket's fetch-add to a serve"
+    return 14 <= c['pc'] <= 21 or 26 <= c['pc'] <= 28 or 33 <= c['pc'] <= 59
+
+def check_src(s, n, where):
+    """whole2_jf.lean's `FLock` and whole2_rf.lean's `MV`, the source read off the agents:
+    its tickets are no CPU's (nor another agent's) and have been issued, it has a tail behind
+    only in a queue whose served ticket it holds, and a thread it has in mid-move is on no
+    FIFO, popped by no CPU and on no wake list or chain."""
+    g = s['g']; cpus = s['cpu']; ags = s['ag']
+    held = {}
+    for k, c in enumerate(cpus):
+        for (lo, hi), q, tk in [(r, 'eq', 'ek') for r in W.ENQ] + [(W.PICK[0], 'q', 'pk')]:
+            if lo + 1 <= c['pc'] <= hi:
+                held[(L_(c, q), L_(c, tk))] = f'cpu {k}'
+    for j, c in enumerate(ags):
+        if a_held(c):
+            key = (L_(c, 'q'), L_(c, 'tk'))
+            if key in held: raise Bad(f'ticket {key}: {held[key]} and agent {j}')
+            held[key] = f'agent {j}'
+            if key[1] >= gget(g, ('lk_next', key[0])): raise Bad(f'agent {j}: ticket {key} not issued')
+        i = L_(c, 'i')
+        if c['pc'] in (52, 56, 42) or (c['pc'] in (39, 41) and L_(c, 'nx') == 0):
+            q = i // NPRIO
+            if not (a_held(c) and L_(c, 'q') == q and L_(c, 'tk') == gget(g, ('lk_owner', q))):
+                raise Bad(f'agent {j} at {c["pc"]}: tail of list {i} behind, and not the one served')
+    moving = {L_(c, 't') for c in ags if a_moving(c)}
+    flight = set()
+    for d in range(W.NCPU):
+        flight |= set(W.wchain(s, n, gget(g, ('whead', d))))
+    for k in range(n):
+        flight |= set(W.wchain(s, n, W.droot(cpus[k])))
+    for t in moving:
+        if t in where: raise Bad(f'moving {t} is on list {where[t]}')
+        if any(W.popped(c, t) for c in cpus): raise Bad(f'moving {t} is popped')
+        if t in flight: raise Bad(f'moving {t} is on a wake list or chain')
+    return moving
+
+def gap(Lst, pv, nx):
+    "runqueue2_inv.lean's `Gap`: the list is l1 ++ l2 with pv the last of l1 and nx the first of l2"
+    return any((Lst[k - 1] if k > 0 else 0) == pv and (Lst[k] if k < len(Lst) else 0) == nx
+               for k in range(len(Lst) + 1))
+
+def check_ag(s, n, Q):
+    """What an agent knows at each pc of the requeue (runqueue2_inv.lean's `CpuOK`, the clauses at
+    pcs 3 to 62, and its `LockCpu`), against the joined store and the FIFOs; and the two facts of
+    the loop's CPUs the requeue's second read of `qof` rests on: a popped thread's `qof` names
+    the pick's queue until the pick clears it, and a linked thread's is 0 until its enqueue
+    writes it. scheduler/whole2_qa.lean's `QI`: its `ag`, `alk` and `jp`."""
+    g = s['g']
+    G = lambda w, i: gget(g, (w, i))
+    for j, c in enumerate(s['ag']):
+        pc = c['pc']; l = lambda x: L_(c, x)
+        t, q, p, i = l('t'), l('q'), l('p'), l('i')
+        def need(cond, what):
+            if not cond: raise Bad(f'agent {j} at {pc}: {what}')
+        need(3 <= pc <= 62 and pc not in (10, 25, 32), 'pc out of the requeue')
+        if 5 <= pc <= 61: need(t >= 1, 't')
+        if 6 <= pc <= 61: need(p < NPRIO, 'p')
+        if pc == 20 and l('on') == q + 1: need(G('qof', t) == q + 1, 'on20')
+        if 26 <= pc <= 28 or 33 <= pc <= 45: need(G('qof', t) == q + 1, 'ofRq')
+        if pc in (27, 34): need(l('lv') == G('qlv', t), 'lv27')
+        if pc == 28: need(G('qlv', t) == p, 'same')
+        if 35 <= pc <= 45: need(i == q * NPRIO + l('lv') and l('lv') < NPRIO, 'iRm')
+        if 35 <= pc <= 38 or pc == 40: need(t in Q[i], 'inRm')
+        if 36 <= pc <= 38 or pc == 40: need(l('pv') == G('qprev', t), 'pvRm')
+        if pc in (37, 38, 40): need(l('nx') == G('qnext', t), 'nxRm')
+        if pc == 38: need(l('pv') == 0, 'pv38')
+        if pc == 40: need(l('pv') != 0, 'pv40')
+        if pc in (39, 41, 42, 44): need(gap(Q[i], l('pv'), l('nx')), 'gap')
+        if pc == 42: need(l('nx') == 0, 'nx42')
+        if pc == 44: need(l('nx') != 0, 'nx44')
+        if 46 <= pc <= 58: need(G('qof', t) == 0, 'of0')
+        if 47 <= pc <= 59: need(i == q * NPRIO + p, 'iIns')
+        if 48 <= pc <= 58: need(G('qnext', t) == 0, 'next0')
+        if pc == 49: need(l('hh') == G('qhead', i), 'hh')
+        if pc in (50, 51): need(G('qhead', i) == 0, 'head0')
+        if pc == 51: need(G('qprev', t) == 0, 'prev0')
+        if 53 <= pc <= 55: need(G('qhead', i) != 0, 'headNe')
+        if pc in (54, 55): need(l('tl') == G('qtail', i), 'tl')
+        if pc == 55: need(G('qprev', t) == l('tl'), 'prevTl')
+        if pc == 52 or 56 <= pc <= 59: need(Q[i] and Q[i][-1] == t, 'last')
+        if pc == 58: need(G('qlv', t) == p, 'lvIns')
+        own, nxt = G('lk_owner', q), G('lk_next', q)
+        if a_held(c): need(own <= l('tk') < nxt, 'ticket out of range')
+        if pc in (15, 18): need(l('sv') <= own, 'sv')
+        if a_in_section(c): need(l('tk') == own, 'inside and not served')
+    mv = [L_(c, 't') for c in s['ag'] if a_moving(c)]
+    if len(mv) != len(set(mv)): raise Bad(f'two agents moving one thread: {mv}')
+    for k, c in enumerate(s['cpu']):
+        nx = L_(c, 'next')
+        if 140 <= c['pc'] <= 143 and nx != 0 and G('qof', nx) != L_(c, 'q') + 1:
+            raise Bad(f'cpu {k} at {c["pc"]}: popped {nx}, qof {G("qof", nx)}, queue {L_(c, "q")}')
+        if c['pc'] in LINKED and G('qof', L_(c, 'et')) != 0:
+            raise Bad(f'cpu {k} at {c["pc"]}: linked {L_(c, "et")}, qof {G("qof", L_(c, "et"))}')
+
+def check_relF(s, a, n, moving):
+    """whole2_rf.lean's `RelF`: whole2_sim.py's relation with a thread in mid-move standing
+    with the popped ones in the membership clause (it is on no FIFO and its abstract
+    membership word is set). check_rel reads `popped` from its module at the call."""
+    real = W.popped; first = s['cpu'][0]
+    W.popped = lambda c, t: real(c, t) or (c is first and t in moving)
+    try:
+        W.check_rel(s, a, n)
+    finally:
+        W.popped = real
 
 def one_run(seed, n, m, steps, stats):
     rnd = random.Random(seed)
@@ -171,7 +294,11 @@ def one_run(seed, n, m, steps, stats):
                         raise Bad(f'agent {j} returned 0 and wrote a list word')
                     if r == 1 and wrote[j]: stats['moved'] += 1
                     c['pc'] = A_FIRST
-            check_all(s, n)
+            where, Q = check_all(s, n)
+            check_ag(s, n, Q)
+            moving = check_src(s, n, where)
+            check_relF(s, a, n, moving)
+            if moving: stats['mid'] += 1
             if not any(a_in_section(c) for c in s['ag']):
                 W.check_links(s, n)
                 W.check(s, n)
@@ -184,14 +311,17 @@ def one_run(seed, n, m, steps, stats):
 def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 24
     m = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-    stats = {0: 0, 1: 0, 'moved': 0, 'quiet': 0}
+    stats = {0: 0, 1: 0, 'moved': 0, 'quiet': 0, 'mid': 0}
     for r in range(runs):
         one_run(8000 + r, 1 + r % W.NCPU, m, 60000, stats)
     if runs >= 8 and stats['moved'] == 0:
         raise Bad('no requeue ever moved a thread')
+    if runs >= 8 and stats['mid'] == 0:
+        raise Bad('no instant had a thread in mid-move')
     print(f'{runs} runs, {m} agents: {stats[1]} requeues returned 1 ({stats["moved"]} moved a thread), '
           f'{stats[0]} returned 0; every check held ({stats["quiet"]} instants with no agent in a section '
-          f'had the loop\'s own checks and its simulation relation)')
+          f'had the loop\'s own checks; the relation with the source held at every instant, '
+          f'{stats["mid"]} of them with a thread in mid-move)')
 
 if __name__ == '__main__':
     main()

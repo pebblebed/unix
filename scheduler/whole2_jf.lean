@@ -53,13 +53,17 @@ variable {n : Nat} {s : Sys n}
 
 /-- What something that is not one of this program's CPUs may hold of
 the run queues while the program steps: the lists whose tail word it
-has left behind the chain, and the tickets it holds, by queue. -/
+has left behind the chain, the tickets it holds, by queue, and the
+threads it has taken off a list and not yet put on another (`moving`,
+which `JQF` does not read: scheduler/whole2_rf.lean's relation
+does). -/
 structure Src where
-  stale : Nat → Prop
-  held  : Nat → Nat → Prop
+  stale  : Nat → Prop
+  held   : Nat → Nat → Prop
+  moving : Nat → Prop
 
 /-- No second source. -/
-def Src.none : Src := ⟨fun _ => False, fun _ _ => False⟩
+def Src.none : Src := ⟨fun _ => False, fun _ _ => False, fun _ => False⟩
 
 /-- FIFO `i`'s tail word may be behind its chain: a CPU of this
 program is between its link and its tail store, or the second source
