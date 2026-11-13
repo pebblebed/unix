@@ -164,8 +164,11 @@ static uint64_t dir_lseek(struct file *f, uint64_t off, uint64_t whence)
         return off;
     }
     if (whence == 1) {
-        f->pos += off;
-        return f->pos;
+        uint64_t np = seek_pos(f->pos, off);         /* files/pack.c: f->pos moved by the signed off */
+        if (np == UINT64_MAX)
+            return ERR(EINVAL);                      /* a negative result, or one past INT64_MAX */
+        f->pos = np;
+        return np;
     }
     return ERR(EINVAL);
 }

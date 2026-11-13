@@ -346,14 +346,13 @@ most size (the copy itself is lib's memcpy, from the archive's bytes
 that initramfs.c found at mount). clamp_len, getcwd's size cut to
 the scratch area's SCRATCH_LEN (calls.c, sys_getcwd): clampLen_tr,
 the answer is at most both arguments and is n when n is at most the
-bound. seek_pos, regfile_lseek's new
-position: seekPos_tr, for
+bound. seek_pos, regfile_lseek's new position and dir_lseek's
+SEEK_CUR: seekPos_tr, for
 any 64-bit base and off it answers seekSpec, base moved by off read
 as a signed offset when the result is a position (not negative, at
 most INT64_MAX) and UINT64_MAX otherwise, and forms no sum that
 reaches 2^64 and no difference below zero, so the model's numbers
-are the C's (dir_lseek's SEEK_CUR is an unchecked sum still, vfs.c:
-its position is an index a filesystem bounds). Relies on: the caller's
+are the C's. Relies on: the caller's
 done at most n and end below PATH_MAX_KERNEL (dir_readdir adds what
 dirent_pack answers to a done that began at 0; vfs_path_of begins at
 PATH_MAX_KERNEL - 1 and takes only what the three answer: read there,
