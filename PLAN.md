@@ -1332,7 +1332,7 @@ count is written by its own CPU alone" (`write_where` in
 time/callout_tso.lean says it of the test). scheduler/sched.c is not
 edited. Check: `make` with "tick.c matches tick.lean", boot and
 differential PASS.
-(g4, stopped 2026-11-13, pcs move, larger model's; smaller model if the simulator is written first; after g3 or
+(g4, stopped 2026-11-13 (feea3b7), pcs move, larger model's; smaller model if the simulator is written first; after g3 or
 alone) The count of armings. Add three ghost words to
 time/callout.lean's program, sets[co], fires[co], cancels[co],
 incremented by `.ghost` statements beside the arming store (75),
