@@ -116,6 +116,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         files/rw.o \
         files/fdcall.o \
         files/vncall.o \
+        files/fdtab.o \
         files/mem.o
 
 LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
@@ -251,8 +252,8 @@ devices/console/console_io.c: FORCE
 devices/tty/ldisc.c devices/tty/tty_io.c: FORCE
 	$(GEN) -C devices/tty ldisc.c tty_io.c check
 
-files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c: FORCE
-	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c pipe.c fdcall.c vncall.c check
+files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c: FORCE
+	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c pipe.c fdcall.c vncall.c fdtab.c check
 
 lib/string.c: FORCE
 	$(GEN) -C lib string.c check

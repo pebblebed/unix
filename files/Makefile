@@ -19,7 +19,9 @@
 # likewise, and the descriptor calls' get, use, put (fdcall.lean ->
 # fdcall.c: sys_read, sys_write, sys_getdents64), and the vnode
 # calls' (vncall.lean -> vncall.c: sys_stat, sys_faccessat,
-# sys_readlinkat).
+# sys_readlinkat), and the calls on
+# the descriptor table (fdtab.lean -> fdtab.c: sys_close, sys_dup,
+# sys_dup2, sys_dup3).
 # vfs.c, fd_alloc.c, pipe_alloc.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
@@ -38,6 +40,7 @@ IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
 FCGEN  := $(ROOT)/.lake/build/bin/fdcall_gen
 VCGEN  := $(ROOT)/.lake/build/bin/vncall_gen
+FTGEN  := $(ROOT)/.lake/build/bin/fdtab_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -66,7 +69,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           pipe_tso.lean pipe_bound.lean pipe_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean \
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o vncall.o
+all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o vncall.o fdtab.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -144,6 +147,12 @@ $(VCGEN): vncall.lean vncall_gen.lean $(MODEL) $(ROOT)/model/Seq.lean
 vncall.c: $(VCGEN)
 	$(VCGEN) > $@.tmp && mv $@.tmp $@
 
+$(FTGEN): fdtab.lean fdtab_gen.lean fdcall.lean $(MODEL) $(ROOT)/model/Seq.lean
+	cd $(ROOT) && $(LAKE) build fdtab_gen
+
+fdtab.c: $(FTGEN)
+	$(FTGEN) > $@.tmp && mv $@.tmp $@
+
 rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -180,7 +189,10 @@ fdcall.o: fdcall.c vfs.h fdcall_prims.h rw_prims.h $(ROOT)/syscall/syscall.h $(R
 vncall.o: vncall.c vfs.h vncall_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(FCGEN) $(VCGEN)
+fdtab.o: fdtab.c vfs.h fd.h fdtab_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(FCGEN) $(VCGEN) $(FTGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -206,7 +218,10 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	$(VCGEN) | diff -u vncall.c -
 	@echo "vncall.c matches vncall.lean"
 
+	$(FTGEN) | diff -u fdtab.c -
+	@echo "fdtab.c matches fdtab.lean"
+
 clean:
-	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
 
 .PHONY: all check clean

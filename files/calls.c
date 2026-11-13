@@ -13,6 +13,7 @@
 #include "files/rw_prims.h"
 #include "files/fdcall_prims.h"
 #include "files/vncall_prims.h"
+#include "files/fdtab_prims.h"
 #include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
@@ -193,11 +194,7 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
     return r;
 }
 
-uint64_t sys_close(uint64_t fd)
-{
-    struct fdtable *t = files();
-    return t != NULL ? fd_close(t, fd) : ERR(EBADF);
-}
+/* sys_close is emitted (files/fdtab.c, from files/fdtab.lean). */
 
 uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence)
 {
@@ -262,42 +259,11 @@ uint64_t vn_stat(struct vnode *v) { return stat_of(NULL, v); }
 
 /* --- dup, fcntl ----------------------------------------------------- */
 
-uint64_t sys_dup(uint64_t fd)
-{
-    struct fdtable *t = files();
-    struct file *f = get(fd);
-    if (f == NULL)
-        return ERR(EBADF);
-    uint64_t r = fd_install(t, f, false, 0);
-    if (IS_ERR(r))
-        file_put(f);
-    return r;
-}
+/* sys_dup, sys_dup2 and sys_dup3 are emitted (files/fdtab.c, from
+ * files/fdtab.lean). Here is the primitive they and sys_close call,
+ * with its contract in files/fdtab_prims.h. */
 
-uint64_t sys_dup2(uint64_t oldfd, uint64_t newfd)
-{
-    struct fdtable *t = files();
-    if (t == NULL)
-        return ERR(EBADF);
-    if (oldfd == newfd) {
-        struct file *f = fd_lookup(t, oldfd);
-        if (f == NULL)
-            return ERR(EBADF);
-        file_put(f);
-        return newfd;
-    }
-    return fd_dup2(t, oldfd, newfd, false);
-}
-
-uint64_t sys_dup3(uint64_t oldfd, uint64_t newfd, uint64_t flags)
-{
-    struct fdtable *t = files();
-    if (t == NULL)
-        return ERR(EBADF);
-    if (oldfd == newfd || (flags & ~(uint64_t)O_CLOEXEC) != 0)
-        return ERR(EINVAL);
-    return fd_dup2(t, oldfd, newfd, (flags & O_CLOEXEC) != 0);
-}
+struct fdtable *fd_table(void) { return files(); }
 
 uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
 {

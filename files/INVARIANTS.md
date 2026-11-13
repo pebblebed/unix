@@ -224,6 +224,25 @@ uses, stat_of and the mode tests, read a held vnode and touch no
 count). Not proved: the link to vnode.lean's invariant, so that
 vnode_count covers a CPU inside the call; resolve itself (grain c9).
 
+The calls on the descriptor table close, dup, dup2 and dup3
+(files/fdtab.lean -> fdtab.c; they were calls.c's, trusted) take the
+caller's table (fd_table, calls.c's files()) and call fd.c's
+operations. Guarantees, of each, run alone from any answers of its
+primitives (close_tr, dup_tr, dup2_tr, dup3_tr, model/Seq.lean): the
+result, errno for errno the hand-written C's (EBADF with no table;
+close and dup3 the table's answer, dup3 first EINVAL for oldfd =
+newfd or a flag other than O_CLOEXEC, dup3_mask; dup EBADF with no
+file, else fd_install's answer; dup2 with oldfd = newfd EBADF with no
+file and newfd with one, else fd_dup2's answer); close and dup3 get
+and put no reference; dup2 puts exactly the file it got; dup's file
+got is handed to a slot (fd_install answered a descriptor) or put (an
+error), exactly one of the two on every run; and the calls the text
+makes are those and no other (calls_eq). Relies on fdtab_prims.h's
+contract (fd_table is the calling thread's table, cleared only by its
+own exit, and touches no count) and on fd.h's (fd_install takes over
+the reference exactly when it answers a descriptor). Not proved: the
+link to fd.lean's invariant, as for fdcall.lean.
+
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the
 contexts' root and current-directory words naming it plus the
@@ -801,9 +820,10 @@ what a path names and that the walk's function arrives there under
 Boot, naming.lean; that vnode.c's walk computes that function,
 walk_inv.lean; owed: the walk to the parent, and the callers); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c (but read, write and
-getdents64's balance on their own runs, fdcall.lean, and stat,
-faccessat and readlinkat's, vncall.lean; their links to fd.lean's
-and vnode.lean's invariants are owed);
+getdents64's balance on their own runs, fdcall.lean, close, dup,
+dup2 and dup3's, fdtab.lean, and stat, faccessat and readlinkat's,
+vncall.lean; their links to fd.lean's and vnode.lean's invariants are
+owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
