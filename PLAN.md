@@ -528,7 +528,7 @@ concurrency/lend_scan.lean's `scan_bounds_tso` (a TSO run from a
 reached state as the SC run of its instructions) and
 runqueue2_tso.lean. Check: `lake build scheduler.runqueue2_zero`,
 `#print axioms` pinned, no sorry.
-G4 (LARGER MODEL: a 2000-line simulation proof to re-read and
+G4 (taken, 2026-11-13; LARGER MODEL: a 2000-line simulation proof to re-read and
 generalise, where the right excuse has to be found, not copied).
 scheduler/whole2_rf.lean beside whole2_r.lean, as whole2_jf.lean is
 beside whole2_j.lean: `RelF c a F` with `JQF` in place of `JQ`, and
