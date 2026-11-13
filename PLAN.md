@@ -8018,9 +8018,16 @@ devices/console/printk.lean on tty_lockF's shape with the console's
 lock; imitate devices/tty/tty_io.lean (one function, one region or
 none). Check: boot test (every line of it goes through printk) and
 test/diff. Smaller model if the loop has no early return.
-G7 (taken, 2026-11-13). devices/INVARIANTS.md, "The interrupt side": when time/'s mend of
+G7 (done, 8db7648). devices/INVARIANTS.md, "The interrupt side": when time/'s mend of
 handoff_post's wake lands (this entry, FOUND), say there what the
 interrupt thread now relies on; a paragraph, no Lean.
+What landed (2026-11-13): four reliances, each on a theorem of
+time/handoff.lean or time/tick.lean (`inv_reach`,
+`post_spares_handler`, the no-lost-post theorems, `write_where`);
+read, not proved: that the model's block in the handler is the C's
+turnstile_block, that the tick's two trusted calls touch no word of
+the terminal's, and handoff.lean's own assumptions (pinned, the stub
+wake as thread_wake). No reliance is left without a provider.
 (2) `section_spec`'s second half between two TSO states, and the
 terminal's state as the fold of `Spec` over the sections in lock
 order (a ghost history). (3) The signal's sending and the
