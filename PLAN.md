@@ -2694,7 +2694,7 @@ outside the grain's files: no Makefile built the lend_walk2 family
 (it was checked only by a bare `lake build`), so concurrency/Makefile's
 lend build line now names lend_walk2_scan and lend_walk2_level, which
 import the rest, and the gate's `make` proves the family.
-w5, the larger model's, after w4 (taken, 2026-11-13): the cover with no chain lock
+w5, the larger model's, after w4 ((1) and (2) done, 2026-11-13, b5a02f3; (3) checked, not proved): the cover with no chain lock
 held, the theorem the row exists for. From Inv, Cov, Cnt and the
 level invariant: when no chain lock section is open on b and no
 releaser stands between its clear and its lend_return, (1)
@@ -2709,6 +2709,63 @@ the lock is free with a thread in transit (the simulator's
 needs its own invariant, that a blocker that enrols behind an
 owner always leaves the turnstile lending, and is the hardest).
 State (1) and (2) first; (3) may be left as checked.
+What landed (2026-11-13): concurrency/lend_walk2_hop.lean, under SC
+and x86-TSO, axioms pinned, no warning. (1) is `quiet_covers`: with
+no chain lock held on b and its turnstile lending, lend.lean's `best`
+of the thread lent to, from any base, is at least as good as the
+level of every thread asleep on b (w4's `level_quiet` and
+`epri_covers`; the releaser's condition is not needed for it). (2) is
+`lent_queued`, and NOT as stated above: a finding. "No chain lock
+section open on b" does not give it. A walker standing at a lock that
+is not its own lets go of that lock's chain at pc 136 and raises the
+owner at 162 under the next lock's chain; in between, b lends the
+owner a level it is not yet queued at, with no chain lock held on b
+(`python3 concurrency/lend_walk2_sim.py 150 n=4 stall=0.01 hopquiet`:
+seed 2046, step 42307, a walker at 137, lock 2 lending 0 to a thread
+queued on lock 3 at 1). What is proved is the strongest true
+statement the runs left: for ANY thread o that b's turnstile lends to
+(owner or not) and that is asleep on a lock, tpri[o] <= tepri[b],
+whenever no CPU is in `hopWin`, a walker at pcs 94 to 162 with x = b
+(between its lend at b and its raise). `hop_travels` puts (1)'s
+clause and (2) together: a sleeper's level has gone one lock up. The
+proof is a fifth invariant, `Hop` (`reach_hop`), with an existential
+witness: of a turnstile lending to an enrolled thread, the thread has
+not read past the level lent in its scan of its own counts, or is
+queued at least that well (`Direct`), or a walker that lent at that
+level is on its way to raise it (`HopWit`). It uses Inv, Cov, Lvl
+(which gained two clauses, the level read of the sleeper a walk is
+about to raise), Cnt (a turnstile that lends is counted) and w2's TS.
+Whether the window matters to the release is the owner's to weigh: it
+is the walk's hand-over-hand shape, closed by holding the first
+lock's chain until the second is held (lock order allows it: the
+chains ascend, and a blocker already holds two), at the price of a
+third chain lock held by a walker at its second hop; nothing is
+changed here.
+(3) is left as checked, with its invariant written down and checked
+at every step (lend_walk2_sim.py, `check_unlent`, failures `U:`; 150
+runs hold). Statement: a lock b with a thread enrolled on it has a
+turnstile that lends, or a releaser of b is between its clear of the
+owner word and b's chain lock, or a CPU holding b's chain is in a
+window (a blocker of b at 33 to 58; a walk standing at b at 59 to
+122; a releaser of b at 192 to 242). So with no chain lock held on b
+and no releaser clearing, sleepers imply the turnstile lends: the
+"free with a thread in transit" case of the grain does not arise
+without lending (`unlent_free` is 0 because a release that leaves
+sleepers lends to the thread it popped). The per-CPU clauses a proof
+needs, each checked: `busy`, a blocker that lost the compare-and-swap
+under its chain (26 with old not 0, 33 to 60) has a lock that is
+owned or whose releaser is clearing, and that releaser cannot go on
+while the blocker holds the chain; `clr`, a walk that found neither
+owner nor inheritor (61 to 70, and at its own lock to 167) has such a
+releaser; `hopc`, a walk arrived at a hop (59 to 62, not its own
+lock) stands at a lock that lends or has such a releaser, from the
+clause itself and the sleeper it raised still enrolled there (w4's
+`oOn`, to be carried to 164 and 59); `tpB`, every level written is
+below NPRIO, so a release whose scan returns NPRIO, or whose pop
+finds nobody, leaves no thread enrolled. Owed: that proof (a sixth
+invariant by lend_walk2_hop.lean's method, the witness being the
+clearing releaser; `Chains.enter` is what says it cannot go on), and
+then the row's theorem is whole.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
