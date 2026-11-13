@@ -957,11 +957,21 @@ lock); and a second shape with no check and no lock (get, use, put),
 proved once as `shape_tr` is, with sys_fstat (the use: calls.c's
 stat_of of the file and its vnode) and sys_ioctl (the use: the
 file's ioctl, or ENOTTY) as its instances.
-(c3; taken, 2026-11-13) A new files/fdtab.lean, emitted as files/fdtab.c: sys_close,
+(c3; done, 2026-11-13) A new files/fdtab.lean, emitted as files/fdtab.c: sys_close,
 sys_dup, sys_dup2 and sys_dup3. close and dup3 call the table and
 hold no reference; dup2 with oldfd = newfd is get, put; dup is get,
 then install, and the reference got is the slot's on success and is
 put on failure: exactly one of the two on every run.
+DONE, 2026-11-13, at b6cfc20: files/fdtab.lean, one statement and one
+triple by Tr.wp per call (close_tr, dup_tr, dup2_tr, dup3_tr; calls_eq
+the call texts), emitted as files/fdtab.c; calls.c's files() stays,
+exported as fd_table (files/fdtab_prims.h). The results are the
+hand-written C's errno for errno; dup's file is the slot's or put,
+exactly one (handed + puts = gets). dup3's `flags & ~O_CLOEXEC` is
+printed as `flags != 0 && flags != O_CLOEXEC` (dup3_mask proves them
+the same on 64 bits), IS_ERR(r) as `ERR_FIRST - 1 < r`. The
+reference theorem is c1's fallback form; the link is c10's. Nothing
+in the hand-written C was found wrong.
 (c4, after c3: the same lines of calls.c) sys_fcntl in a new
 files/fcntl.lean: its six requests, F_DUPFD and F_DUPFD_CLOEXEC as
 c3's dup, F_GETFD and F_SETFD the table's calls, F_GETFL and F_SETFL
