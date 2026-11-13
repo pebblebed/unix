@@ -344,16 +344,22 @@ def token(s, n):
         if pc == 108: need('c108', l('tg') == l('ct'))
         if pc == 119: need('w119', l('tg') == l('wx'))
         if 39 <= pc <= 42: need('ctrz', l('ct') == l('rz'))
+        if 151 <= pc <= 164: need('xex', exiting(c))
         if pc in (163, 164): need('x163', l('xop') == 1)
         if pc in (165, 166, 167): need('x165', not exiting(c))
         if pc in (166, 167): need('x166', l('xop') == 1 and l('self') != k + 1)
         if 168 <= pc <= 343 and exiting(c): need('arm', armed(g, c))
         if 80 <= pc <= 108: need('ctW', l('ct') == 0 or 5 <= l('ct') <= 12)
+        if 102 <= pc <= 108: need('ctN', l('ct') != 0)
+        if pc == 78: need('nz78', l('ct') != 0)
         if pc == 91: need('u91', l('u') < 8)
         if 92 <= pc <= 94: need('uW', 5 <= l('u') <= 12)
         if pc == 113: need('wx113', l('wx') < 8)
         if 114 <= pc <= 121: need('wxW', 5 <= l('wx') <= 12)
-        if 109 <= pc <= 186 and l('hv') == 1: need('tgW', 5 <= l('tg') <= 12)
+        if (109 <= pc <= 182 or (pc == 183 and l('more') == 1) or 184 <= pc <= 186) and l('hv') == 1:
+            need('tgW', 5 <= l('tg') <= 12)
+        if pc == 115 and l('wo') == 1 and l('hv') == 1: need('tgwx5', l('tg') != l('wx'))
+        if pc in (116, 117, 121) and l('hv') == 1: need('tgwx', l('tg') != l('wx'))
         if pc in (51, 52): need('hHead', l('h') == G('chead', 0))
         if pc == 52: need('lnk52', G('reap_next', l('ct')) == l('h'))
         if pc in (77, 78, 79): need('ctHead', l('ct') == G('chead', 0))
@@ -365,6 +371,7 @@ def token(s, n):
                                  f'cpus {[(c["pc"], c["l"].get("self", 0)) for c in cpus]}')
         if G('born', t) != 0: need('bornR', 5 <= t <= 12)
         need('enr01', G('enr', t) <= 1)
+        need('dead01', G('dead', t) <= 1)
         if not wk(t): continue
         F = [k for k in range(n) if firm(cpus[k], t)]
         T = [k for k in range(n) if tent(cpus[k], t)]
