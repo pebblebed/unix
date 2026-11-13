@@ -1008,12 +1008,19 @@ here and 0 there (directories' DAC overridable); EROFS for W_OK spares
 only a character device here, Linux every type but a regular file, a
 directory and a link (sb_permission). Neither is reachable from
 today's archive, as far as seen.
-(c6, taken, 2026-11-13) A new files/cwdcall.lean, emitted as files/cwdcall.c: sys_getcwd
+(c6; done, 2026-11-13) A new files/cwdcall.lean, emitted as files/cwdcall.c: sys_getcwd
 (the context's cwd got with a reference, vfs_path_of the use, the
 one put; the clamp is files/mtab.lean's clamp_len, already emitted)
 and sys_chdir (the lookup's vnode is handed to the context, which
 takes over the reference, or is put when it is not a directory:
 exactly one of the two).
+DONE, 2026-11-13, at 8f64bfa: files/cwdcall.lean (getcwd_tr,
+chdir_tr by Tr.wp, ghost counts gets/puts/hands, calls_eq), emitted
+as cwdcall.c, errno for errno and path for path, *len included; the
+helpers are cwdcall_prims.h's cwd_fs, cwd_scratch, cwd_path,
+cwd_is_dir (calls.c). The clamp is pack.lean's clamp_len. No finding
+in the hand-written C. Owed: the link to fscontext.lean's and
+vnode.lean's invariants (c10).
 (c7, alone, with care; taken, 2026-11-13) sys_openat in a new files/opencall.lean: the
 vnode from `resolve` is put exactly once on every path, the four
 refusals and the open's failure among them, and the file opened is
