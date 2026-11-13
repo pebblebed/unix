@@ -441,7 +441,22 @@ effective priority is today always the base and this guarantee is
 not yet kept. Owed: the turnstile's queue by level, the blocker's
 walk, the calls from the adaptive lock's block and release, and the
 requeue of a thread whose level changes (the scan it will use,
-lend_epri, is in: "Lending record", above). The requeue itself is
+lend_epri, is in: "Lending record", above). The walk is proved as a
+model, not yet emitted or called (concurrency/lend_walk2.lean: the
+blocker's walk and the release that wakes one, the turnstile's queue
+a scan of the threads). Of every reachable state of that program,
+under SC and x86-TSO: the level a lock's turnstile lends is at least
+as good as the level at which each thread asleep on the lock is
+queued, whenever the turnstile lends and neither of two windows is
+open on the lock, both inside its chain lock's section (a blocker or
+a walker holding the chain that has not finished lending there; a
+walker that has raised one of the lock's sleepers and not yet lent
+there), so whenever no chain lock is held on it
+(concurrency/lend_walk2_level.lean, level_covers, level_quiet); and
+the thread a release pops is queued at least as well as every thread
+enrolled on the lock (pop_takes_best). Not proved there: that a lock
+with sleepers and no section open has a turnstile that lends at all
+(PLAN.md, B1's row, w5). The requeue itself is
 proved, of the run queue as emitted
 (scheduler/runqueue2_zero.lean, requeue_zero: where it returns 0 it
 wrote no word but its queue lock's two; scheduler/

@@ -45,6 +45,17 @@
 #     clear of the owner word and its chain lock (`probe` lists their
 #     pcs; never neither), so none is quiet (`unlent_owner`,
 #     `unlent_free`, both 0).
+#   - lend_walk2_level.lean's per-CPU clauses (`LevOK`, failure
+#     `LevOK.<clause>`), which are why the level clause holds: the
+#     loop invariants of the three scans (the walk's turnstile_best 72
+#     to 82 and its result to 127, the release's 221 to 231 and its
+#     result to 248, the pop's 204 to 215: `p`, or `bq`, is at or
+#     better than the level of every thread enrolled on the lock among
+#     those scanned, and `wk` has `bq`), a free lock whose inheritor was
+#     read as nobody (63 to 67, and 70 at the walk's own lock), and the
+#     sleeper a walk raises still enrolled on the hop's lock (151 to
+#     162). Checked in the plain run only: the variants below break the
+#     program they are stated of.
 # And whenever every chain lock is free and no releaser stands between
 # its clear of the owner word and its chain lock, of each lock:
 #   - its turnstile lends to nobody, to the owner, or to a thread in
@@ -97,7 +108,8 @@
 #              at 3 with a sleeper at 2). So turnstile_best is needed
 #              for the clause, though not for the check at quiescence.
 # The plain run passes with every check (150 n=4 stall=0.01, 2026-11-12:
-# the level clause held in 10.9 million states).
+# the level clause held in 10.9 million states; 2026-11-13, with LevOK's
+# clauses: the same 150 runs, every check held).
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lend_walk2.lean')
@@ -375,9 +387,52 @@ def check_level(s, n, stats):
                 raise Bad(f'L: lock {b} lends {e} to {i}, below sleeper {w} at {g.get(("tpri", w), 0)}, '
                           f'pcs {[c["pc"] for c in s["cpu"]]}')
 
+# lend_walk2_level.lean's per-CPU clauses (LevOK), by pc: the three
+# scans' loop invariants, a free lock's inheritor read as nobody, and
+# the sleeper a walk raises still asleep on the hop's lock.
+def scanned(g, b, p, lim):
+    return all(p <= g.get(('tpri', w), 0) for w in range(1, lim) if g.get(('on', w), 0) == b)
+
+def check_levok(s, n):
+    g = s['g']
+    on = lambda w: g.get(('on', w), 0)
+    tp = lambda w: g.get(('tpri', w), 0)
+    for c in s['cpu']:
+        pc = c['pc']; x = L(c, 'x'); l = L(c, 'l'); p = L(c, 'p'); w = L(c, 'w'); m = L(c, 'm'); q = L(c, 'q')
+        def need(name, ok):
+            if not ok: raise Bad(f'LevOK.{name} at pc {pc}')
+        if 73 <= pc <= 78 or pc == 82: need('scanW', scanned(g, x, p, w))
+        if 79 <= pc <= 81: need('scanW1', scanned(g, x, p, w + 1))
+        if 83 <= pc <= 127: need('scanned', scanned(g, x, p, 5))
+        if pc == 75 and on(w) == x: need('mW', m == x)
+        if 77 <= pc <= 78 and on(w) == x: need('qW', q <= tp(w))
+        if (63 <= pc <= 64 and L(c, 'o') == 0) or 65 <= pc <= 67 or (pc == 70 and x == l):
+            need('inhNone', g.get(('inh', x), 0) == 0)
+        if (pc == 151 and m == L(c, 'l2')) or 156 <= pc <= 158 or pc == 162:
+            need('oOn', on(L(c, 'o')) == L(c, 'l2'))
+        if 222 <= pc <= 227 or pc == 231: need('scanR', scanned(g, l, p, w))
+        if 228 <= pc <= 230: need('scanR1', scanned(g, l, p, w + 1))
+        if 232 <= pc <= 248: need('scannedR', scanned(g, l, p, 5))
+        if pc == 224 and on(w) == l: need('mR', m == l)
+        if 226 <= pc <= 227 and on(w) == l: need('qR', q <= tp(w))
+        if pc == 227: need('qLtR', q < p)
+        bq = L(c, 'bq'); wk = L(c, 'wk')
+        if 205 <= pc <= 210 or pc == 215: need('popW', scanned(g, l, bq, w))
+        if 211 <= pc <= 214: need('popW1', scanned(g, l, bq, w + 1))
+        if 216 <= pc <= 217: need('popped', scanned(g, l, bq, 5))
+        if (205 <= pc <= 210 or 212 <= pc <= 217) and wk: need('wkBq', tp(wk) == bq)
+        if 68 <= pc <= 69: need('xNe2', x != l)
+        if pc == 164: need('xL2', x == L(c, 'l2'))
+        if 203 <= pc <= 204: need('wk0', wk == 0)
+        if pc == 210: need('qLtP', q < bq)
+        if pc == 211: need('bqQ', bq == q)
+        if pc == 207 and on(w) == l: need('mP', m == l)
+        if 209 <= pc <= 211: need('qP', q == tp(w))
+
 def check(s, n, stats):
     g = s['g']
     if 'noinv' not in OPTS: check_inv(s, n)
+    if 'noinv' not in OPTS and not (OPTS & {'noreturn', 'noinherit', 'ownlevel'}): check_levok(s, n)
     if 'nolevel' not in OPTS: check_level(s, n, stats)
     for t in range(1, n + 1):
         for p in range(NPRIO):

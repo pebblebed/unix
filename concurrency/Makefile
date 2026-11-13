@@ -1,7 +1,10 @@
 # Lockstep build for the concurrency directory's proved modules: the
 # core lock (corelock.lean -> corelock.c), the adaptive lock
 # (adaptive.lean -> adaptive.c) and the turnstile (turnstile.lean ->
-# turnstile.c), the lending record (lend.lean -> lend.c) and the
+# turnstile.c), the lending record (lend.lean -> lend.c; its lake build
+# line also names the walk's proof-only modules, lend_walk2_scan.lean
+# and lend_walk2_level.lean, which import the rest of that family and
+# which nothing emitted imports) and the
 # cross-call (xcall2.lean -> xcall.c, by xcall_gen.lean, since grain
 # C2.6). xcall2.lean is the cross-call's program (the wait's poll
 # masked) and its safety; it reads its theorems back by refinement
@@ -63,8 +66,10 @@ turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
 
 $(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lean $(ROOT)/model/TSORun.lean \
-         $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean
-	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan
+         $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
+         lend_walk2.lean lend_walk2_inv.lean lend_walk2_step.lean lend_walk2_cover.lean \
+         lend_walk2_count.lean lend_walk2_scan.lean lend_walk2_level.lean
+	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan concurrency.lend_walk2_scan concurrency.lend_walk2_level
 
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@

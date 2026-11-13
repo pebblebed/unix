@@ -346,6 +346,12 @@ Map of the source tree:
                          releaser not yet done, or a thread in
                          transit
       lend_walk2_count.lean the lending counted in that program
+      lend_walk2_scan.lean the scan inlined in the block path returns
+                         lend.lean's `best`
+      lend_walk2_level.lean the level a turnstile lends against its
+                         sleepers' levels: at least every sleeper's,
+                         but in two windows inside the lock's chain
+                         section; a release pops the best sleeper
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet
