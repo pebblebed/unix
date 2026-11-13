@@ -1461,7 +1461,9 @@ thread is RUNNING (`ownS` through life2.lean's `rel_reach`, as
 arch/x86_64/hal/fpu_loop_tso.lean's `loop_of`, `run_uniq`,
 `run_ne_next` read loop.lean's invariant). life2_sim.py's `check`
 has each clause as executable text; add any clause there first.
-(3) threads/life2_cache.lean, the cache in this program: by
+(3) [waits on (2), 2026-11-13: its chain clause is of (2)'s cached and
+it is to be stated beside (2)'s statement, which does not exist yet;
+(2) wants the larger model for it] threads/life2_cache.lean, the cache in this program: by
 imitation of thread_alloc_inv.lean and thread_alloc_step.lean (the
 ticket lock `tc_next`, `tc_owner` inlined at 43..56 and 69..85; the
 sections 50..55 and 76..84 exclude each other; the chain from
