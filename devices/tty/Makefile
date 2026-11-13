@@ -16,7 +16,8 @@
 # trusted C built by the root Makefile's pattern rule.
 # tty_rw_wait.lean, proof only and named in the lake build line, is no
 # lost wakeup of that program; tty_rw_sim.lean is its simulator (the
-# events counted), run by hand. ldisc_sim.lean is the simulator, run by hand.
+# events counted), run by hand; tty_rw_reach.lean, proof only and named
+# likewise, is a schedule on which a reader of it comes to wait. ldisc_sim.lean is the simulator, run by hand.
 ROOT := ../..
 include $(ROOT)/mk/flags.mk
 
@@ -34,9 +35,9 @@ $(GEN): ldisc.lean ldisc_ring.lean ldisc_input.lean ldisc_take.lean ldisc_latch.
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 	cd $(ROOT) && $(LAKE) build ldisc_gen devices.tty.ldisc_tso devices.tty.ldisc_wait devices.tty.ldisc_sig
 
-$(GENIO): tty_io.lean tty_lockA.lean tty_lockF.lean tty_rw.lean tty_rw_wait.lean \
+$(GENIO): tty_io.lean tty_lockA.lean tty_lockF.lean tty_rw.lean tty_rw_wait.lean tty_rw_reach.lean \
           tty_io_gen.lean $(GEN) $(ROOT)/model/Wait.lean
-	cd $(ROOT) && $(LAKE) build tty_io_gen devices.tty.tty_rw_wait
+	cd $(ROOT) && $(LAKE) build tty_io_gen devices.tty.tty_rw_wait devices.tty.tty_rw_reach
 
 ldisc.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

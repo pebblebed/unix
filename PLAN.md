@@ -7618,10 +7618,10 @@ the same runs violate it. So "tty.c is the program proved" is no
 longer assumed of the read, the byte, the poll or the settings: what
 is assumed is the sleep queue's specification (tty_wait_readers,
 tty_wake_readers) and the primitives' lines. That a reader of this
-program does come to wait is the simulator's count and not a theorem
-(a schedule from the initial state by `decide +kernel`, as
-concurrency/adaptive_progress.lean's `block_reached`, would make it
-one).
+program does come to wait is a theorem since G1:
+devices/tty/tty_rw_reach.lean, `reader_waits`, a schedule from `init
+2` (CPU 1 TCSETS with ICANON, CPU 0 a read of one byte) to CPU 0 at
+pc 362 with `cur = sq`, its read unanswerable, no wake on its way.
 Owed, in order, as grains (2026-11-12, at the wind-down; each for one
 small session; G1, G2, G3, G6 and G7 can run side by side, G4 follows
 G1, G5 follows G4):
