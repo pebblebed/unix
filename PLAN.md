@@ -2430,7 +2430,7 @@ statement, on executions. And `ownlevel` (the walk's scan removed),
 which holds at quiescence, fails this clause (`L:`, seed 2003): the
 scan is needed for the clause, which is (a) of w4. `nolevel` turns the
 clause off and gives back w1's results.
-w4, the larger model's: the exception list is design, and the proof
+w4, the larger model's (taken, 2026-11-13): the exception list is design, and the proof
 needs three frames that do not exist yet. State and prove the level
 invariant, concurrency/lend_walk2_level.lean, a fourth invariant
 beside Inv, Cov and Cnt, by lend_walk2_cover.lean's method (a
