@@ -1166,9 +1166,30 @@ EFAULT on a fault with both descriptors left installed; Linux copies
 before installing and leaves none. (3) Linux accepts O_DIRECT (packet
 mode) and, with watch queues, O_NOTIFICATION_PIPE; here both are
 EINVAL.
-(c9, after c5; taken, 2026-11-13) calls.c's start_dir and resolve themselves, the gets
+(c9, after c5; done, 2026-11-13) calls.c's start_dir and resolve themselves, the gets
 c5 takes as a primitive: the file got is put once, the vnode handed
 out or put once.
+DONE, 2026-11-13, at 8d7cfc6: files/resolve.lean (two programs, one
+triple by Tr.wp each: start_dir_tr, resolve_tr; calls_eq the call
+texts), emitted as files/resolve.c with calls.c's names, signatures
+and paths; vn_resolve and the hand-written callers call it unchanged.
+`*start = v` and `*out = start` are call texts whose model bodies set
+the local the pointer receives, as vnode.lean prints `*out = cur`;
+resolve's proof runs start_dir's text inlined, so its `r == 0` for
+the C's IS_ERR is a theorem. Primitives in files/resolve_prims.h:
+fd_file (fdcall_prims.h's) and cwd_is_dir (c6's) reused, the path
+buffer's tests and vfs_lookup named. The reference theorems are the
+balance on the program's own runs; the links are c10's, vfs_lookup's
+own references g7's and g8's. No put was missing. Seen, emitted as
+they were, against Linux 6.12: (1) fstatat(AT_FDCWD, "",
+AT_EMPTY_PATH) names the cwd there, ENOENT here (start is NULL);
+(2) an empty path with AT_EMPTY_PATH on a dirfd that is not a
+directory, or has no vnode (a pipe), names that file there, ENOTDIR
+here; (3) an absolute path ignores dirfd there, here a bad dirfd is
+EBADF and a non-directory ENOTDIR; (4) an empty path without
+AT_EMPTY_PATH is ENOENT there before dirfd is looked at, EBADF or
+ENOTDIR here for a bad dirfd. musl's fstat uses SYS_fstat, so (2) is
+not reached from it; the rest are reachable from the at-calls.
 (c11 and c12, cut by the coordinating session 2026-11-13 from what
 c2, c4, c5 and c7 saw and emitted as it was; told to the owner, who
 ruled "match Linux" for NT; smaller model; side by side, in disjoint
