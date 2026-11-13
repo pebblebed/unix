@@ -11,15 +11,19 @@ form files/fdcall.lean set and files/fdtab.lean followed: the
 statement over answer words, ghost counts for what is got, put and
 handed to a slot, one triple by `Tr.wp`, the calls the text makes
 spelled out. The file is got first, whatever the request, as Linux's
-fdget_raw gets it before do_fcntl (grain c11); then a dispatch on the
-request into six arms, and EINVAL for any other:
+fdget_raw gets it before do_fcntl, and an O_PATH file refuses all
+but five requests, as check_fcntl_cmd does (grain c11); then a
+dispatch on the request into six arms, and EINVAL for any other:
 
     t = fd_table();                               -- the caller's table
     if (t == NULL) r = ERR(EBADF);                --   (none is EBADF)
     else {
         f = fd_lookup(t, fd);                     -- get
         if (f == NULL) r = ERR(EBADF);
-        else if (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC) {
+        else if ((pa = file_is_path(f)) != 0 && cmd != F_DUPFD && cmd != F_DUPFD_CLOEXEC
+                 && cmd != F_GETFD && cmd != F_SETFD && cmd != F_GETFL) {
+            r = ERR(EBADF); file_put(f);          -- refused on O_PATH, put
+        } else if (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC) {
             r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg);
             if (ERR_FIRST - 1 < r) file_put(f);   -- slot's, or put
         } else {
@@ -53,6 +57,8 @@ primitive answers.
   `asetfd` at `fd`; the ghost `tcall` counts the call. Each is the
   table's own operation under its lock (files/fd.lean, `getCl`,
   `setCl`, proved) and holds no reference after it.
+* `file_is_path(f)`: fdcall.lean's, `aopath` at the file (contract
+  in fdcall_prims.h).
 * `file_status_flags(f)`: `aflags` at the file, the result (calls.c:
   `f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH)`).
 * `file_set_status_flags(f, arg)`: the masked store of O_APPEND and
@@ -67,7 +73,8 @@ runs, in at most `fcntlS.size` instructions, to (`fcntl_tr`, the
 structure `Post`):
 
 * the result on each arm: EBADF with no table or no file, whatever
-  the request; then F_DUPFD and F_DUPFD_CLOEXEC fd_install's answer;
+  the request, and on an O_PATH file for any request but the dups,
+  F_GETFD, F_SETFD and F_GETFL; then F_DUPFD and F_DUPFD_CLOEXEC fd_install's answer;
   F_GETFD and F_SETFD the table's answer; F_GETFL the file's status
   flags; F_SETFL 0; any other request EINVAL;
 * the reference: a file is got exactly when there are a table and a
@@ -76,8 +83,8 @@ structure `Post`):
   one of the two on every run (`handed + puts = gets`), and the one is
   that file; no request but the dups hands it to a slot; F_GETFD and
   F_SETFD call the table exactly once, with the file held;
-* F_SETFL stores the flags exactly once, to the file got, and only
-  there;
+* F_SETFL stores the flags exactly once, to the file got when it is
+  not O_PATH, and only there;
 * the calls the text makes, in order, and no other (`calls_eq`);
 * memory is as it was: the program stores nothing but through its
   primitives.
@@ -92,12 +99,10 @@ applies here unchanged).
 Emitted as the hand-written C was (PLAN.md, c4's paragraph, says
 these), less what grain c11 changed: the descriptor is looked up
 before the request, as Linux's fdget_raw, so an unknown request on a
-bad descriptor is EBADF in both. Still: on an O_PATH file Linux
-refuses every request but the dups, F_GETFD, F_SETFD and F_GETFL with
-EBADF (check_fcntl_cmd), where here F_SETFL succeeds and an unknown
-request is EINVAL; and
-F_DUPFD with a minimum at or above RLIMIT_NOFILE (FD_MAX) is EINVAL
-there and fd_install's EMFILE here.
+bad descriptor is EBADF in both; and an O_PATH file refuses every
+request but the dups, F_GETFD, F_SETFD and F_GETFL with EBADF, as
+check_fcntl_cmd. Still: F_DUPFD with a minimum at or above
+RLIMIT_NOFILE (FD_MAX) is EINVAL there and fd_install's EMFILE here.
 
 What is assumed beyond the model: the primitives' contracts
 (fcntl_prims.h and fdtab_prims.h, calls.c, trusted; fd.h for the
@@ -109,7 +114,7 @@ set_option warningAsError true
 
 namespace Files.Fcntl
 open Model Model.Seq
-open Files.FdCall (v NONE one B errEBADF putCall putBody callTexts)
+open Files.FdCall (v NONE one B errEBADF putCall putBody pathCall pathBody callTexts)
 open Files.FdTab (errEINVAL isErr tabCall tabBody withTab lookupCall lookupBody installBody)
 
 def fDupfd : Expr := .sym "F_DUPFD" 0
@@ -154,9 +159,18 @@ def otherS : Stmt :=
       (.assign "r" errEINVAL)))))
     (.call putCall putBody)
 
+/-- Refused on an O_PATH file: every request but the dups, F_GETFD,
+F_SETFD and F_GETFL (Linux's check_fcntl_cmd). -/
+def refused : Cond :=
+  .and (.ne (v "pa") (.lit 0))
+    (.and (.ne (v "cmd") fDupfd) (.and (.ne (v "cmd") fDupfdCloexec)
+      (.and (.ne (v "cmd") fGetfd) (.and (.ne (v "cmd") fSetfd) (.ne (v "cmd") fGetfl)))))
+
 def fcntlS : Stmt :=
   withTab (withFile
-    (.ite (.or (.eq (v "cmd") fDupfd) (.eq (v "cmd") fDupfdCloexec)) dupfdS otherS))
+    (.seq (.call pathCall pathBody)
+      (.ite refused (.seq (.assign "r" errEBADF) (.call putCall putBody))
+        (.ite (.or (.eq (v "cmd") fDupfd) (.eq (v "cmd") fDupfdCloexec)) dupfdS otherS))))
 
 /-! ## What a run ends in -/
 
@@ -169,6 +183,8 @@ structure Post (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   /-- The result on each arm. -/
   result : l "r" =
     if g0 "atab" 0 = 0 ∨ g0 "afile" (l0 "fd") = 0 then 2 ^ 64 - 9
+    else if g0 "aopath" (g0 "afile" (l0 "fd")) ≠ 0 ∧ l0 "cmd" ≠ 0 ∧ l0 "cmd" ≠ 1030 ∧
+      l0 "cmd" ≠ 1 ∧ l0 "cmd" ≠ 2 ∧ l0 "cmd" ≠ 3 then 2 ^ 64 - 9
     else if l0 "cmd" = 0 ∨ l0 "cmd" = 1030 then g0 "ainst" (g0 "afile" (l0 "fd"))
     else if l0 "cmd" = 1 then g0 "agetfd" (l0 "fd")
     else if l0 "cmd" = 2 then g0 "asetfd" (l0 "fd")
@@ -187,8 +203,10 @@ structure Post (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   /-- Either way, of the file got. -/
   handf : l "handed" ≠ 0 → l "handf" = g0 "afile" (l0 "fd")
   putf : l "puts" ≠ 0 → l "putf" = g0 "afile" (l0 "fd")
-  /-- The flags stored exactly once on F_SETFL with a file, to that file. -/
-  sets : l "sets" = if l "gets" ≠ 0 ∧ l0 "cmd" = 4 then 1 else 0
+  /-- The flags stored exactly once on F_SETFL with a file not O_PATH,
+  to that file. -/
+  sets : l "sets" = if l "gets" ≠ 0 ∧ l0 "cmd" = 4 ∧ g0 "aopath" (g0 "afile" (l0 "fd")) = 0
+                    then 1 else 0
   setf : l "sets" ≠ 0 → l "setf" = g0 "afile" (l0 "fd")
   /-- The table's F_GETFD or F_SETFD ran exactly once on those arms
   with a table and a file, and never otherwise. -/
@@ -201,7 +219,7 @@ theorem fcntl_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
   Tr.wp (fun g l ⟨hg, hl⟩ => by
     subst hg hl
     obtain ⟨hgets, hputs, hh, htc, hs⟩ := h0
-    simp only [fcntlS, withTab, withFile, dupfdS, otherS, tabBody, lookupBody,
+    simp only [fcntlS, withTab, withFile, refused, dupfdS, otherS, tabBody, pathBody, lookupBody,
       installBody, getfdBody, setfdBody, getflBody, setflBody, putBody, isErr, one, wp, v,
       NONE, errEBADF, errEINVAL, fDupfd, fGetfd, fSetfd, fGetfl, fSetfl, fDupfdCloexec,
       Ref.at, Ref.scalar, Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply,
@@ -212,14 +230,15 @@ theorem fcntl_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     by_cases ht : g "atab" 0 = 0 <;>
     by_cases hf : g "afile" (l "fd") = 0 <;>
     by_cases he : 2 ^ 64 - 4096 < g "ainst" (g "afile" (l "fd")) <;>
+    by_cases ho : g "aopath" (g "afile" (l "fd")) = 0 <;>
     rcases hc with hc | hc | hc | hc | hc | hc | hc <;>
-    simp [ht, hf, he, hc] <;> constructor <;>
-    simp [ht, hf, hc, hgets, hputs, hh, htc, hs] <;> omega)
+    simp [ht, hf, he, ho, hc] <;> constructor <;>
+    simp [ht, hf, ho, hc, hgets, hputs, hh, htc, hs] <;> omega)
 
 /-- The calls of fcntl, as the C has them. -/
 theorem calls_eq :
-    callTexts fcntlS = ["t = fd_table()", "f = fd_lookup(t, fd)",
-      "r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg)", "file_put(f)",
+    callTexts fcntlS = ["t = fd_table()", "f = fd_lookup(t, fd)", "pa = file_is_path(f)",
+      "file_put(f)", "r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg)", "file_put(f)",
       "r = fd_get_cloexec(t, fd)",
       "r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0)",
       "r = file_status_flags(f)", "file_set_status_flags(f, arg)", "file_put(f)"] := by

@@ -14,12 +14,12 @@ def ctx : Ctx where
   localType := fun x =>
     if x = "f" then "struct file *" else if x = "t" then "struct fdtable *" else "uint64_t"
 
-/-- sys_fcntl: the result in `r`; `t`, `f` and `r` are assigned by the
-calls' texts. -/
+/-- sys_fcntl: the result in `r`; `t`, `f`, `pa` and `r` are assigned
+by the calls' texts. -/
 def fn : Fn :=
   { name := "sys_fcntl", params := "uint64_t fd, uint64_t cmd, uint64_t arg",
     paramNames := ["fd", "cmd", "arg"], body := fcntlS, retType := "uint64_t",
-    retVal := some (.var "r"), extraLocals := ["t", "f", "r"] }
+    retVal := some (.var "r"), extraLocals := ["t", "f", "pa", "r"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -38,6 +38,7 @@ def header : String :=
 #include \"files/vfs.h\"
 #include \"files/fd.h\"
 #include \"files/fdtab_prims.h\"
+#include \"files/fdcall_prims.h\"
 #include \"files/fcntl_prims.h\"
 #include \"syscall/syscall.h\"
 #include \"syscall/dispatch_prims.h\"

@@ -14,6 +14,7 @@
 #include "files/vfs.h"
 #include "files/fd.h"
 #include "files/fdtab_prims.h"
+#include "files/fdcall_prims.h"
 #include "files/fcntl_prims.h"
 #include "syscall/syscall.h"
 #include "syscall/dispatch_prims.h"
@@ -24,6 +25,7 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
 {
     struct fdtable *t;
     struct file *f;
+    uint64_t pa;
     uint64_t r;
     t = fd_table();
     if (t == NULL) {
@@ -33,31 +35,37 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
         if (f == NULL) {
             r = ERR(EBADF);
         } else {
-            if (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC) {
-                r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg);
-                if (ERR_FIRST - 1 < r) {
-                    file_put(f);
-                }
+            pa = file_is_path(f);
+            if (pa != 0 && cmd != F_DUPFD && cmd != F_DUPFD_CLOEXEC && cmd != F_GETFD && cmd != F_SETFD && cmd != F_GETFL) {
+                r = ERR(EBADF);
+                file_put(f);
             } else {
-                if (cmd == F_GETFD) {
-                    r = fd_get_cloexec(t, fd);
+                if (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC) {
+                    r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg);
+                    if (ERR_FIRST - 1 < r) {
+                        file_put(f);
+                    }
                 } else {
-                    if (cmd == F_SETFD) {
-                        r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0);
+                    if (cmd == F_GETFD) {
+                        r = fd_get_cloexec(t, fd);
                     } else {
-                        if (cmd == F_GETFL) {
-                            r = file_status_flags(f);
+                        if (cmd == F_SETFD) {
+                            r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0);
                         } else {
-                            if (cmd == F_SETFL) {
-                                file_set_status_flags(f, arg);
-                                r = 0;
+                            if (cmd == F_GETFL) {
+                                r = file_status_flags(f);
                             } else {
-                                r = ERR(EINVAL);
+                                if (cmd == F_SETFL) {
+                                    file_set_status_flags(f, arg);
+                                    r = 0;
+                                } else {
+                                    r = ERR(EINVAL);
+                                }
                             }
                         }
                     }
+                    file_put(f);
                 }
-                file_put(f);
             }
         }
     }
