@@ -454,9 +454,23 @@ walker that has raised one of the lock's sleepers and not yet lent
 there), so whenever no chain lock is held on it
 (concurrency/lend_walk2_level.lean, level_covers, level_quiet); and
 the thread a release pops is queued at least as well as every thread
-enrolled on the lock (pop_takes_best). Not proved there: that a lock
-with sleepers and no section open has a turnstile that lends at all
-(PLAN.md, B1's row, w5). The requeue itself is
+enrolled on the lock (pop_takes_best). With no chain lock held on a
+lock whose turnstile lends, the thread lent to has an effective
+priority, by the counts, at least as good as every sleeper's level
+(concurrency/lend_walk2_hop.lean, quiet_covers); and a thread that a
+turnstile lends to and that is itself asleep on a lock is queued
+there at least as well as what it is lent, so the level has gone one
+lock up the chain, whenever no walker is between its lend at the
+first lock and its raise of that thread under the next lock's chain
+(lent_queued, hop_travels). That window is the walk's shape, hand
+over hand: on a lock that is not the walker's own it lets go of one
+chain lock before it holds the next, and for those instructions the
+owner is lent a level it is not yet queued at; "no chain lock held"
+does not exclude it (concurrency/lend_walk2_sim.py, `hopquiet`).
+Not proved there: that a lock with sleepers and no section open has a
+turnstile that lends at all (checked on executions with the
+invariant it would be proved by, lend_walk2_sim.py's `U:`; PLAN.md,
+B1's row, w5). The requeue itself is
 proved, of the run queue as emitted
 (scheduler/runqueue2_zero.lean, requeue_zero: where it returns 0 it
 wrote no word but its queue lock's two; scheduler/

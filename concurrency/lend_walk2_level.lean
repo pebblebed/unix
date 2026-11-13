@@ -137,6 +137,9 @@ structure LevOK (on tp inh : Nat → Nat) (c : Cpu) : Prop where
   oOn : ((c.pc = 151 ∧ c.l "m" = c.l "l2") ∨ (156 ≤ c.pc ∧ c.pc ≤ 158) ∨ c.pc = 162) →
     on (c.l "o") = c.l "l2"
   xL2 : c.pc = 164 → c.l "x" = c.l "l2"
+  /-- The level read of the sleeper a walk is about to raise. -/
+  qO : (c.pc = 157 ∨ c.pc = 158 ∨ c.pc = 162) → c.l "q" = tp (c.l "o")
+  pLtQ : (c.pc = 158 ∨ c.pc = 162) → c.l "p" < c.l "q"
   /-- A hop dropped: the walk stood at a lock that is not its own. -/
   xNe2 : (68 ≤ c.pc ∧ c.pc ≤ 69) → c.l "x" ≠ c.l "l"
   /-- The release's `turnstile_best`. -/
@@ -225,6 +228,11 @@ theorem LevOK.frame {g g' : Store} {c : Cpu} (h : LevOK (g "on") (g "tpri") (g "
   · intro hp
     exact (h2 (by omega) _).2 (h.oOn hp)
   · exact h.xL2
+  · intro hp
+    have e := h.oOn (by omega)
+    rw [((hf _ (holds_l2 (by omega)) (holds_pos hc (holds_l2 (by omega)))).2 _).2 e]
+    exact h.qO hp
+  · exact h.pLtQ
   · exact h.xNe2
   · intro hp; exact (h.scanR hp).frame (hl (by omega))
   · intro hp; exact (h.scanR1 hp).frame (hl (by omega))
@@ -356,6 +364,8 @@ macro "lv_close " hp:ident : tactic => `(tactic| (
       | (have hf := hk.qW; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_other, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.inhNone; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_other, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.oOn; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_other, Store.set_def, $hp:ident] using hf)
+      | (have hf := hk.qO; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_other, Store.set_def, $hp:ident] using hf)
+      | (have hf := hk.pLtQ; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_other, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.xL2; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_other, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.xNe2; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_other, Store.set_def, $hp:ident] using hf)
       | (have hf := hk.scanR; simp [$hp:ident] at hf; simpa [upd_apply, Store.set_other, Store.set_def, $hp:ident] using hf)
@@ -846,6 +856,7 @@ theorem lvl_step_140_200 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · lv_k hp   -- 156
   · lb_k hp   -- 157
     · lv_fin hp
+      · intro _; exact of_decide_eq_true hc
     · lv_fin hp
   · lv_k hp   -- 158
   · lv_k hp   -- 159

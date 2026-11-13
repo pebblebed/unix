@@ -352,6 +352,11 @@ Map of the source tree:
                          sleepers' levels: at least every sleeper's,
                          but in two windows inside the lock's chain
                          section; a release pops the best sleeper
+      lend_walk2_hop.lean with no chain lock held: the thread lent
+                         to runs at least as well as every sleeper,
+                         and, itself asleep, is queued at least at
+                         what it is lent, but for a walker between
+                         its lend and its raise
       turnstile2.lean    the turnstile with its queue by priority
                          level: the program only, a checkpoint.
                          Nothing proved or emitted yet

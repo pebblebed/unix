@@ -56,7 +56,16 @@
 #     sleeper a walk raises still enrolled on the hop's lock (151 to
 #     162). Checked in the plain run only: the variants below break the
 #     program they are stated of.
-# And whenever every chain lock is free and no releaser stands between
+#   - lend_walk2_hop.lean's clause and invariant (failures `H:`, `D:`;
+#     the comment above check_hop): a thread a turnstile lends to, itself
+#     asleep, is queued at least at what it is lent, but for a walker at
+#     94 to 162 standing at or come from that lock. `hopquiet` states it
+#     with PLAN.md's exception instead (a chain lock held on the lock)
+#     and fails: 150 n=4 stall=0.01, seed 2046, step 42307, a walker at
+#     137 that has let go of the lock's chain and not yet raised.
+#   - (3) of PLAN.md's B1 w5 with the invariant it would be proved by
+#     (failures `U:`, `U.<clause>`; the comment above check_unlent): not
+#     proved, checked.
 # its clear of the owner word and its chain lock, of each lock:
 #   - its turnstile lends to nobody, to the owner, or to a thread in
 #     transit for it;
@@ -74,7 +83,7 @@
 # From the repository root:
 #   python3 concurrency/lend_walk2_sim.py [runs] [n=4] [stall=0.01]
 #       [seed=N] [strict] [noreturn | noinherit | ownlevel] [noinv]
-#       [nolevel] [drop=lending | drop=raised] [probe]
+#       [nolevel] [drop=lending | drop=raised] [probe] [hopquiet]
 # `nolevel` turns the level clause off; `drop=` removes a window;
 # `probe` prints the excused states' windows.
 # The variants edit the program after load_prog (imitating
@@ -109,7 +118,8 @@
 #              for the clause, though not for the check at quiescence.
 # The plain run passes with every check (150 n=4 stall=0.01, 2026-11-12:
 # the level clause held in 10.9 million states; 2026-11-13, with LevOK's
-# clauses: the same 150 runs, every check held).
+# clauses, the hop's and the unlent clause's: the same 150 runs, every
+# check held, the hop clause in 1.6 million states).
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lend_walk2.lean')

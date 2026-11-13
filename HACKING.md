@@ -88,9 +88,9 @@ What builds what
                                 turnstile_wakers.lean, named likewise),
                                 lend.lean (and the proof-only
                                 lend_scan.lean, named likewise, with
-                                the walk's lend_walk2_scan.lean and
-                                lend_walk2_level.lean, which import
-                                the rest of the lend_walk2 family)
+                                the walk's lend_walk2_hop.lean, which
+                                imports the rest of the lend_walk2
+                                family)
                                 and xcall2.lean (with the proof-only
                                 xcall.lean, xcall_irq.lean,
                                 xcall_tso.lean and xcall_tso_irq.lean
@@ -367,6 +367,9 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        invariants, a frame by chain
                                        exclusion; fifty cases by hand,
                                        the rest by two macros)
+    concurrency/lend_walk2_hop   <1   (a fifth, with a witness: a CPU
+                                       that will make the clause true;
+                                       forty cases by hand)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)
