@@ -974,7 +974,7 @@ primitive here, answering a vnode with a reference or an error),
 the use reads the vnode, and vnode_put is the one drop. faccessat's
 check of its mode comes before the get. Theorems as c1's: the
 result, and a run that got a vnode puts it exactly once.
-(c6) A new files/cwdcall.lean, emitted as files/cwdcall.c: sys_getcwd
+(c6, taken, 2026-11-13) A new files/cwdcall.lean, emitted as files/cwdcall.c: sys_getcwd
 (the context's cwd got with a reference, vfs_path_of the use, the
 one put; the clamp is files/mtab.lean's clamp_len, already emitted)
 and sys_chdir (the lookup's vnode is handed to the context, which
