@@ -833,7 +833,7 @@ the answer is at most both arguments and is n when n is at most the
 bound, a Fn in pack_gen.lean, a prototype in pack_prims.h). Imitate
 spanLenS and spanLen_tr line for line. Check: `make` with "pack.c
 matches pack.lean" and no warning, boot, differential.
-(g3, smaller model, by imitation; alone; taken, 2026-11-13) The initramfs's entry by
+(g3, smaller model, by imitation; alone; done, 2026-11-13, 84df4d9) The initramfs's entry by
 index. files/initramfs.c, ifs_readdir, walks `d->children` to the
 (i - 2)th child: emit it as `ifs_child_at(dir, i)` in files/ifs.lean
 (a second statement; the model words ichild and inext are there),
@@ -844,6 +844,14 @@ list), not ifs_run. A Fn in ifs_gen.lean, a prototype in
 ifs_prims.h; ifs_readdir calls it and keeps the copy into the
 kdirent. Check: `make` with "ifs.c matches ifs.lean", boot,
 differential (user/t_file.c's directory listings).
+DONE 2026-11-13, 84df4d9: files/ifs.lean's childAtS (`w` from
+ichild, `k` from 2, `while (k < i && w != NULL)` one inext a round)
+and `child_at_tr`: over Sib g (g "ichild" dir) L it ends with memory
+as it was and `w = L[i - 2]?.getD 0`, in at most 4 * |L| + 3
+instructions (`child_exec`, by induction on L). ifs_readdir calls
+ifs_child_at and keeps "." and ".." and the copy. Gate and
+differential PASS. README.md's ifs.lean line still names only
+ifs_find; outside this grain's files, left for whoever next edits it.
 (g4, smaller model, by imitation; alone; done, 2026-11-12, 69a5e5a) The mount table as
 vfs_mount links it. files/mtab.lean: a third statement, mount_link
 (`m->next = mounts; mounts = m`, two stores), and a triple: from
