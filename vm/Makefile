@@ -30,9 +30,9 @@ kva.c: $(KGEN)
 	$(KGEN) > $@.tmp && mv $@.tmp $@
 
 $(SGEN): space.lean $(wildcard space_step*.lean) space_sim.lean space_tso.lean space_walk_tso.lean space_prot.lean space_gen.lean tlb.lean cow.lean cow_inv.lean \
-         cow_lem.lean cow_step.lean cow_thm.lean cow_tso.lean cow_ref.lean cow_ref_tso.lean cow_tlb.lean \
+         cow_lem.lean cow_step.lean cow_thm.lean cow_tso.lean cow_ref.lean cow_ref_tlb.lean cow_ref_tso.lean cow_tlb.lean \
          $(ROOT)/memory_management/page_alloc/share.lean $(ROOT)/model/DRF.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.cow_tso vm.cow_ref vm.cow_ref_tso vm.cow_tlb
+	cd $(ROOT) && $(LAKE) build space_gen vm.space_tso vm.space_walk_tso vm.cow_tso vm.cow_ref vm.cow_ref_tlb vm.cow_ref_tso vm.cow_tlb
 
 space_vm.c: $(SGEN)
 	$(SGEN) > $@.tmp && mv $@.tmp $@

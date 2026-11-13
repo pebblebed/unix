@@ -16,7 +16,11 @@ an abstract state `progA` reaches with the same kept words, kept
 locals and mapped pcs. So the count, a writable frame's single
 mapping and a mapped frame's life are theorems of `progC`
 (`count_mappings_c`, `writable_single_c`, `mapped_live_c`,
-`ref_live_c`).
+`ref_live_c`), and so is vm/cow_thm.lean's `writable_kept`, for a
+step of `progC` (`writable_kept_c`: the concrete step is a stutter,
+which keeps every kept word, or the abstract step at the mapped pc).
+
+The link to the TLB machine is vm/cow_ref_tlb.lean's.
 
 Under SC. The x86-TSO form of the concrete program (the lock's own
 words are then in play) is owed, as it is for vm/space.lean's by the
@@ -127,5 +131,60 @@ theorem ref_live_c (h : Reach progC (init n) s) (x : Nat) (hx : x ≠ 0)
   rw [countBelow_refines hE, cpuSum_refines hE, B_refines hE] at hr
   rw [refines_word rmap hE (w := "live") (by decide)]
   exact ref_live hr' x hx hr
+
+/-! ## An entry mapped writable stays so, of the concrete program -/
+
+/-- A kept word is the same across a stutter of the map. -/
+theorem absS_word {s s' : Sys n} (h : rmap.absS s' = rmap.absS s) {w : String} (hw : rmap.keepW w = true)
+    (i : Nat) : s'.g w i = s.g w i := by
+  have := congrArg (fun t => t.g w i) h
+  simpa [RMap.absS, RMap.store, hw] using this
+
+/-- The concrete pc of the share's write-protect (abstract 65) and of
+the unmap's clear (abstract 181): one each. -/
+theorem phi_65 (p : Nat) (hp : rmap.φ p = 65) : p = 156 := by
+  by_cases hl : p < phiTable.length
+  · have key : ∀ q ∈ List.range phiTable.length, phiTable.getD q 196 = 65 → q = 156 := by decide +kernel
+    exact key p (List.mem_range.2 hl) hp
+  · have : rmap.φ p = 196 := by
+      simp [rmap, List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hl)]
+    omega
+
+theorem phi_181 (p : Nat) (hp : rmap.φ p = 181) : p = 455 := by
+  by_cases hl : p < phiTable.length
+  · have key : ∀ q ∈ List.range phiTable.length, phiTable.getD q 196 = 181 → q = 455 := by decide +kernel
+    exact key p (List.mem_range.2 hl) hp
+  · have : rmap.φ p = 196 := by
+      simp [rmap, List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hl)]
+    omega
+
+/-- An entry mapped writable stays mapped writable, on the same
+frame, across a step of the concrete program by any CPU that is not,
+on this very entry, at the share's write-protect (concrete pc 156,
+abstract 65) or the unmap's clear (455, abstract 181). -/
+theorem writable_kept_c (h : Reach progC (init n) s) (e : Nat) (he : s.g "pte" e ≠ 0) (hw : s.g "prm" e = 1)
+    (k : Fin n) (v : Nat)
+    (hk : ¬ (((s.cpu k).pc = 156 ∨ (s.cpu k).pc = 455) ∧ (s.cpu k).l "e" = e)) :
+    (step progC s k v).g "pte" e = s.g "pte" e ∧ (step progC s k v).g "prm" e = 1 := by
+  rcases sim_step rmap sim_ok s k v with h1 | h2
+  · exact ⟨absS_word h1 (by decide) e, by rw [absS_word h1 (w := "prm") (by decide) e]; exact hw⟩
+  · obtain ⟨s', hr, hE⟩ := refines h
+    have hp := refines_word rmap hE (w := "pte") (by decide) e
+    have hm := refines_word rmap hE (w := "prm") (by decide) e
+    have hpc := refines_pc rmap hE k
+    have hl := refines_local rmap hE k (x := "e") (by decide)
+    have hk' : ¬ (((s'.cpu k).pc = 65 ∨ (s'.cpu k).pc = 181) ∧ (s'.cpu k).l "e" = e) := by
+      rintro ⟨h65 | h181, hle⟩
+      · exact hk ⟨Or.inl (phi_65 _ (hpc.trans h65)), hl.trans hle⟩
+      · exact hk ⟨Or.inr (phi_181 _ (hpc.trans h181)), hl.trans hle⟩
+    have hA := writable_kept hr e (by rw [← hp]; exact he) (by rw [← hm]; exact hw) k v hk'
+    have h3 : rmap.absS (step progC s k v) = rmap.projS (step progA s' k v) := by
+      rw [h2, hE, ← projS_step rmap respects_ok]
+    rw [refines_word rmap h3 (w := "pte") (by decide), refines_word rmap h3 (w := "prm") (by decide), hp]
+    exact hA
+
+/-- info: 'VM.Cow.writable_kept_c' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms writable_kept_c
+
 
 end VM.Cow
