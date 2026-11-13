@@ -88,7 +88,10 @@ The tick stub is bounded, and fits within INTR_OFF_MAX together with
 the scheduler's tick entry. It counts, calls the scheduler's tick
 entry, and if this CPU's earliest callout is due posts to the timer
 thread by the handoff protocol (handoff.c, generated from
-handoff.lean, proof 4). Nothing else.
+handoff.lean, proof 4). Nothing else. tick.c is generated from
+time/tick.lean: the count is every CPU's together, and its one write
+is the stub's fetch-and-add (`write_where`), so no CPU's increment
+is lost; the scheduler's tick and the callouts' stub are calls.
 
 No lost posts. Every post by the tick stub is followed by a handling
 pass of the timer thread that begins after the post: handoff.lean,
