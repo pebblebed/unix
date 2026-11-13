@@ -190,32 +190,38 @@ the file a descriptor names with a reference (fd_file, fd_lookup's),
 its mode checked, the use under its position lock for a positioned
 file, the one file_put. Guarantees, of each, run alone from any
 answers of its primitives (shape_tr, model/Seq.lean): the result is
-EBADF with no file, the call's errno on a failed check (EBADF for a
+EBADF with no file or an O_PATH one (file_is_path, as Linux's
+fdget_pos; grain c11), the call's errno on a failed check (EBADF for a
 read or a write without the mode, ENOTDIR for getdents64 on a file
 with no readdir), else what the use returned; a run that got a file
 puts that file exactly once and one that got none puts nothing, and
-the calls the text makes are the get, the check, the lock, the use,
-the unlock and the put (calls_eq), so no other count is touched; the
-use runs with the lock taken once and not released for a positioned
-file, and on every path the lock is released as often as taken.
+the calls the text makes are the get, the O_PATH test, the check, the
+lock, the use, the unlock and the put (calls_eq), so no other count is
+touched; the use runs with the lock taken once and not released for a
+positioned file, and on every path the lock is released as often as
+taken.
 Relies on fdcall_prims.h's contracts (calls.c: fd_file is the
-caller's table's fd_lookup; the checks read f->flags, written once at
-open, and f->ops; the position lock is taken and released for a file
-without FILE_STREAM, and none of them touches a count) and on the
+caller's table's fd_lookup; the tests read f->flags and f->ops; the
+position lock is taken and released for a file without FILE_STREAM,
+a bit set at open that every later store to f->flags keeps, and none
+of them touches a count) and on the
 uses' (rw_prims.h). Not proved: that these steps are fd.lean's sixth
 operation's, so that open_file_count covers a CPU inside the call
 (fdcall.lean's header says what that link lacks).
 lseek is a fourth instance of that shape (grain c2): ESPIPE on a file
 with no lseek operation, the operation under the position lock
-(file_has_lseek, file_lseek). fstat and ioctl are a second shape,
-get, use, put, with no check and no lock (shape2_tr): the result is
-EBADF with no file, else what the use returned (fstat: file_stat,
-calls.c's stat_of of the file and its vnode into the scratch area;
-ioctl: file_ioctl, the file's ioctl over the scratch area or ENOTTY
-when it has none); a run that got a file used it once and put that
-file exactly once, and the calls are the get, the use and the put.
+(file_has_lseek, file_lseek). fstat and ioctl are a second shape, get,
+use, put, with no check and no lock (shape2_tr): the result is EBADF
+with no file, for ioctl also with an O_PATH one (Linux's fdget; fstat
+takes one, as fdget_raw), else what the use returned (fstat:
+file_stat, calls.c's stat_of of the file and its vnode into the
+scratch area; ioctl: file_ioctl, the file's ioctl over the scratch
+area or ENOTTY when it has none); a run that got a file used it once
+unless it refused it and put that file exactly once, and the calls are
+the get, ioctl's O_PATH test, the use and the put.
 Relies on fdcall_prims.h's contracts for the three new primitives
-(none touches a count); the same link to fd.lean is owed.
+and file_is_path (none touches a count); the same link to fd.lean is
+owed.
 
 The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
 vncall.c; they were calls.c's, trusted) are one shape, get, use, put:
@@ -281,22 +287,25 @@ to fscontext.lean's and vnode.lean's invariants, so that vnode_count
 covers a CPU inside the call (owed with fdcall.lean's, grain c10).
 
 sys_fcntl (files/fcntl.lean -> fcntl.c; it was calls.c's, trusted)
-dispatches on the request into six arms over the caller's table
-(fd_table). Guarantees, run alone from any answers of its primitives
-(fcntl_tr, model/Seq.lean): the result on each arm, errno for errno
-the hand-written C's (EBADF with no table; F_DUPFD and
-F_DUPFD_CLOEXEC EBADF with no file, else fd_install's answer; F_GETFD
-and F_SETFD fd.c's answer; F_GETFL EBADF with no file, else the file's
-status flags; F_SETFL EBADF with no file, else 0; any other request
-EINVAL); a file is got only by the dups, F_GETFL and F_SETFL, and the
-file got is handed to a slot (a dup whose fd_install answered a
-descriptor) or put, exactly one of the two on every run; F_GETFD and
-F_SETFD hold no reference; F_SETFL stores the flags once, to the file
-got; and the calls the text makes are those and no other (calls_eq).
+gets the file a descriptor names in the caller's table (fd_table,
+fd_lookup) and then dispatches on the request into six arms, as
+Linux's fdget_raw and do_fcntl (grain c11). Guarantees, run alone from
+any answers of its primitives (fcntl_tr, model/Seq.lean): the result
+on each arm (EBADF with no table or no file whatever the request, and
+on an O_PATH file for any but the dups, F_GETFD, F_SETFD and F_GETFL;
+then F_DUPFD and F_DUPFD_CLOEXEC fd_install's answer, its minimum cut
+to 32 bits; F_GETFD and F_SETFD fd.c's answer; F_GETFL the file's
+status flags; F_SETFL 0; any other request EINVAL); a file is got
+exactly with a table and a file, and is handed to a slot (a dup whose
+fd_install answered a descriptor) or put, exactly one of the two on
+every run; F_SETFL stores the flags once, to the file got when it is
+not O_PATH; and the calls the text makes are those and no other
+(calls_eq).
 Relies on fcntl_prims.h's contract (file_status_flags reads, and
 file_set_status_flags stores with one atomic release store, the
 file's O_APPEND and O_NONBLOCK, keeping every other bit, FILE_STREAM
-among them; neither touches a count), fdtab_prims.h's and fd.h's.
+among them; neither touches a count), fdtab_prims.h's, fdcall_prims.h's
+file_is_path and fd.h's.
 Not proved: the link to fd.lean's invariant, as for fdcall.lean.
 
 sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
