@@ -636,10 +636,10 @@ duplicates of whole2_jf.lean's at `Src.none`: split whole2_j into
 its definitions and its proofs, import the definitions from
 whole2_jf, and replace `JQ_step`'s proof by `JQ_step_none`'s.
 Check: every module over whole2 builds with no change of text.
-G7 (proved, 2026-11-13, its commit named here once it has landed; LARGER MODEL; after G5 and after root_fair2 is read whole).
+G7 (done, f8bfb95; LARGER MODEL; after G5 and after root_fair2 is read whole).
 G1's sentence as theorems over G5's system, against root_fair2's
 definitions.
-G7, IN (2026-11-13). The sentence is proved, of the joined system's
+G7, IN (2026-11-13; gate: make with no warning and every "matches" line, boot test PASS, differential test PASS). The sentence is proved, of the joined system's
 paced schedules with the agents counted: scheduler/whole2_qf.lean,
 `Whole2Q.peers_bounded` and `peers_fair`, with `fifo_agent`,
 `leaves_by_pop_or_requeue` and `pos_step`; restated in
