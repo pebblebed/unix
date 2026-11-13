@@ -1150,13 +1150,13 @@ assign `fr`. Two windows, under a minute. Left stale, outside the
 grain's files: HACKING.md's "What builds what" does not list
 rw_ledger.lean under files/Makefile.
 (g8, smaller model, by imitation if a model is found, else LARGER;
-alone; taken, 2026-11-13) A bound on the pipe's lock section as a symbolic constant.
+alone; done, 2026-11-13, 8e50e25) A bound on the pipe's lock section as a symbolic constant.
 Find how files/fd.lean or files/rw.lean states its section's bound
 (INVARIANTS.md, "Bounds are symbolic constants"), and state the
 pipe's the same way: the longest path from an acquire's exchange to
 the release is the copy loop's PIPE_SIZE turns plus a constant
 (pcs 65 to 82, 138 to 199, 219 to 255). Check: build, no sorry.
-Landed (g8): files/pipe_bound.lean, proof only, named in
+Landed (g8, 8e50e25): files/pipe_bound.lean, proof only, named in
 files/Makefile's pipe lake line and in lakefile.toml. The model is
 the slab's (slab_thm.lean, `section_boundedA`), not fd's or rw's,
 which state none: `section_bounded`, from a reachable state, a run
