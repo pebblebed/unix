@@ -580,6 +580,35 @@ int main(int argc, char **argv)
     errno = 0;
     printf("t: ro: access W_OK of a device %d errno %d\n", access("/dev/null", W_OK), errno);
 
+    /* openat on the read-only root: O_TRUNC asks to write whatever the
+     * access mode (EROFS for a file, EISDIR for a directory, nothing
+     * with O_PATH). Not here, owed to the walk to a parent (PLAN.md,
+     * g6): O_CREAT of a name whose parent is missing ("/nowhere/new")
+     * or of the empty path, ENOENT on Linux, and of "/etc/new/",
+     * EISDIR there; any ENOENT with O_CREAT is EROFS here. */
+    static const struct { const char *path; int flags; } ro_opens[] = {
+        { "/etc/new", O_RDONLY | O_CREAT },
+        { "/etc/motd/new", O_RDONLY | O_CREAT },
+        { "/etc/motd", O_RDONLY | O_CREAT },
+        { "/etc/motd", O_RDONLY | O_TRUNC },
+        { "/etc", O_RDONLY | O_TRUNC },
+        { "/etc", O_RDONLY | O_TRUNC | O_DIRECTORY },
+        { "/etc/motd", O_RDONLY | O_TRUNC | O_DIRECTORY },
+        { "/etc/motd", O_RDONLY | O_TRUNC | O_PATH },
+        { "/etc", O_RDONLY | O_TRUNC | O_PATH },
+        { "/etc", O_WRONLY },
+        { "/etc", O_WRONLY | O_TRUNC },
+        { "/etc/motd", 3 | O_TRUNC },
+        { "/dev/null", O_RDONLY | O_TRUNC },
+    };
+    for (unsigned i = 0; i < sizeof ro_opens / sizeof ro_opens[0]; i++) {
+        errno = 0;
+        fd = open(ro_opens[i].path, ro_opens[i].flags, 0644);
+        printf("t: ro: open \"%s\" 0%o: %d errno %d\n", ro_opens[i].path, ro_opens[i].flags, fd >= 0, errno);
+        if (fd >= 0)
+            close(fd);
+    }
+
     printf("t: done\n");
     fflush(stdout);
     for (;;)

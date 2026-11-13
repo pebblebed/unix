@@ -9,14 +9,18 @@
  *   (files/vncall_prims.h, calls.c's resolve, trusted until grain c9:
  *   the one call that takes a vnode count) are those headers', with
  *   their contracts there.
- * The four yes-or-no reads, each exactly this C expression, reading
+ * The five yes-or-no reads, each exactly this C expression, reading
  *   the flags and a vnode the caller holds and touching no count:
- *   open_creates(flags):       (flags & O_CREAT) != 0
- *   open_excl(flags):          (flags & O_CREAT) && (flags & O_EXCL)
- *   open_not_dir(flags, v):    (flags & O_DIRECTORY) && !S_ISDIR(v->mode)
- *   open_truncates(flags, v):  (flags & O_TRUNC) && S_ISREG(v->mode) &&
- *                              (FILE_MODES(flags) & FILE_WRITE) && !(flags & O_PATH)
- *   v->mode is fixed when the vnode is made.
+ *   open_creates(flags):           (flags & O_CREAT) != 0
+ *   open_excl(flags):              (flags & O_CREAT) && (flags & O_EXCL)
+ *   open_not_dir(flags, v):        (flags & O_DIRECTORY) && !S_ISDIR(v->mode)
+ *   open_truncates(flags, v):      (flags & O_TRUNC) && S_ISREG(v->mode) && !(flags & O_PATH)
+ *   open_truncates_dir(flags, v):  (flags & O_TRUNC) && S_ISDIR(v->mode) && !(flags & O_PATH)
+ *   v->mode is fixed when the vnode is made. O_TRUNC asks to write
+ *   whatever the access mode, as Linux's build_open_flags has it
+ *   (MAY_WRITE), and O_PATH drops it: on a filesystem that is
+ *   read-only, as every one here is, a regular file is EROFS and a
+ *   directory EISDIR (do_open, may_open).
  *
  * The rest are emitted: vnode_put, file_open_vnode and file_put
  * (files/vfs.h, files/vnode.c: the open takes a vnode reference of its
@@ -34,3 +38,4 @@ bool open_creates(uint64_t flags);
 bool open_excl(uint64_t flags);
 bool open_not_dir(uint64_t flags, struct vnode *v);
 bool open_truncates(uint64_t flags, struct vnode *v);
+bool open_truncates_dir(uint64_t flags, struct vnode *v);

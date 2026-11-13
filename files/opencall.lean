@@ -25,6 +25,8 @@ put and handed to a slot; one triple by `Tr.wp`.
             if (ok != 0) { vnode_put(v); r = ERR(ENOTDIR); }
             else { ok = open_truncates(flags, v);
             if (ok != 0) { vnode_put(v); r = ERR(EROFS); }
+            else { ok = open_truncates_dir(flags, v);
+            if (ok != 0) { vnode_put(v); r = ERR(EISDIR); }
             else {
                 f = NULL;
                 r = file_open_vnode(v, <the open's flags>, &f);   -- the second get
@@ -33,7 +35,7 @@ put and handed to a slot; one triple by `Tr.wp`.
                     r = fd_install(t, f, <cloexec>, 0); -- the file is the slot's
                     if (IS_ERR(r)) file_put(f);      -- or put
                 }
-            } } }
+            } } } }
         } else if (r == ERR(ENOENT)) {
             ok = open_creates(flags);
             if (ok != 0) r = ERR(EROFS);         -- nothing can be made
@@ -44,7 +46,12 @@ put and handed to a slot; one triple by `Tr.wp`.
 The hand-written body returned early at each refusal; the statement
 has one return (model/Seq.lean's fragment has no early return), and
 tests the same conditions in the same order, makes the same calls with
-the same arguments and returns the same value on every path. `IS_ERR(r)`
+the same arguments and returns the same value on every path. Since
+grain c12 (2026-11-13) O_TRUNC is refused as Linux refuses it on a
+read-only filesystem, whatever the access mode (Linux's
+build_open_flags adds MAY_WRITE for it): EROFS for a regular file,
+`open_truncates`, and EISDIR for a directory, `open_truncates_dir`,
+the check the hand-written body did not have. `IS_ERR(r)`
 is printed `ERR_FIRST - 1 < r` and `!IS_ERR(r)` `r < ERR_FIRST`, the
 same tests (syscall/syscall.h). The resolve is files/vncall.lean's
 primitive `vn_resolve`, whose NULL is the hand-written `IS_ERR(r)` on
@@ -59,9 +66,9 @@ with its arms swapped, and the table is files/fdtab.lean's `fd_table`.
   `aerr` at `dirfd`, the error; a vnode comes with one reference for
   the caller, counted by the ghost `vgets` (calls.c's `resolve`,
   trusted, grain c9; vncall.lean's model).
-* the four yes-or-no reads of the flags and the vnode's mode:
-  `acreat` and `aexcl` at the flags, `anotdir` and `atrunc` at the
-  vnode; their C expressions are opencall_prims.h's.
+* the five yes-or-no reads of the flags and the vnode's mode:
+  `acreat` and `aexcl` at the flags, `anotdir`, `atrunc` and `atdir`
+  at the vnode; their C expressions are opencall_prims.h's.
 * `vnode_put(v)`: `vputs` counts it and `vputv` names its vnode.
 * `file_open_vnode(v, ..., &f)`: `aopen` at the vnode, the result; when
   it is not an error, `f` is `afile` at the vnode, with one reference
@@ -79,10 +86,10 @@ runs in at most `openS.size` instructions to (`open_tr`, `Post`):
 
 * the result, `resultOf`: EPERM with no table; on a failed resolve,
   EROFS when it failed with ENOENT and the flags ask to create, else
-  its error; then EEXIST, ENOTDIR, EROFS for the three refusals in that
-  order; the open's error; else what the install returned;
+  its error; then EEXIST, ENOTDIR, EROFS, EISDIR for the four refusals
+  in that order; the open's error; else what the install returned;
 * the vnode: a run that got one puts it exactly once, and that vnode
-  (`vgets` 1, `vputs` 1, `vputv` it; both 0 with none), the four
+  (`vgets` 1, `vputs` 1, `vputv` it; both 0 with none), the five
   refusals and the open's failure among the paths;
 * the file: got only when the open succeeded, and then either the
   slot's (the install succeeded) or put, exactly one of the two, and
@@ -114,6 +121,7 @@ def errENOENT : Expr := .sym "ERR(ENOENT)" (2 ^ 64 - 2)
 def errEEXIST : Expr := .sym "ERR(EEXIST)" (2 ^ 64 - 17)
 def errENOTDIR : Expr := .sym "ERR(ENOTDIR)" (2 ^ 64 - 20)
 def errEROFS : Expr := .sym "ERR(EROFS)" (2 ^ 64 - 30)
+def errEISDIR : Expr := .sym "ERR(EISDIR)" (2 ^ 64 - 21)
 
 def filesCall : String := "t = fd_table()"
 def resolveCall : String := "v = vn_resolve(dirfd, 0, &r)"
@@ -121,6 +129,7 @@ def creatCall : String := "ok = open_creates(flags)"
 def exclCall : String := "ok = open_excl(flags)"
 def notDirCall : String := "ok = open_not_dir(flags, v)"
 def truncCall : String := "ok = open_truncates(flags, v)"
+def truncDirCall : String := "ok = open_truncates_dir(flags, v)"
 def vputCall : String := "vnode_put(v)"
 def openCall : String :=
   "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f)"
@@ -137,6 +146,7 @@ def creatBody : Stmt := .load "ok" (Ref.at "acreat" (v "flags"))
 def exclBody : Stmt := .load "ok" (Ref.at "aexcl" (v "flags"))
 def notDirBody : Stmt := .load "ok" (Ref.at "anotdir" (v "v"))
 def truncBody : Stmt := .load "ok" (Ref.at "atrunc" (v "v"))
+def truncDirBody : Stmt := .load "ok" (Ref.at "atdir" (v "v"))
 def vputBody : Stmt := .seq (one "vputs") (.ghost (.assign "vputv" (v "v")))
 def openBody : Stmt :=
   .seq (.load "r" (Ref.at "aopen" (v "v")))
@@ -168,7 +178,9 @@ def checks : Stmt :=
       (.seq (.call notDirCall notDirBody)
         (.ite (.ne (v "ok") (.lit 0)) (refuse errENOTDIR)
           (.seq (.call truncCall truncBody)
-            (.ite (.ne (v "ok") (.lit 0)) (refuse errEROFS) openTail)))))
+            (.ite (.ne (v "ok") (.lit 0)) (refuse errEROFS)
+              (.seq (.call truncDirCall truncDirBody)
+                (.ite (.ne (v "ok") (.lit 0)) (refuse errEISDIR) openTail)))))))
 
 /-- A failed resolve: EROFS for a create of what is not there. -/
 def failed : Stmt :=
@@ -202,10 +214,10 @@ def res : Nat := g0 "aerr" (l0 "dirfd")
 def opn : Nat := g0 "aopen" (vn g0 l0)
 def fl : Nat := g0 "afile" (vn g0 l0)
 
-/-- A table, a vnode resolved, and none of the three refusals. -/
+/-- A table, a vnode resolved, and none of the four refusals. -/
 abbrev Passed : Prop :=
   g0 "atab" 0 ≠ 0 ∧ vn g0 l0 ≠ 0 ∧ g0 "aexcl" (l0 "flags") = 0 ∧
-    g0 "anotdir" (vn g0 l0) = 0 ∧ g0 "atrunc" (vn g0 l0) = 0
+    g0 "anotdir" (vn g0 l0) = 0 ∧ g0 "atrunc" (vn g0 l0) = 0 ∧ g0 "atdir" (vn g0 l0) = 0
 
 /-- The vnode was got: a table and a resolve that did not fail. -/
 abbrev GotV : Prop := g0 "atab" 0 ≠ 0 ∧ vn g0 l0 ≠ 0
@@ -221,6 +233,7 @@ def resultOf : Nat :=
   else if g0 "aexcl" (l0 "flags") ≠ 0 then 2 ^ 64 - 17
   else if g0 "anotdir" (vn g0 l0) ≠ 0 then 2 ^ 64 - 20
   else if g0 "atrunc" (vn g0 l0) ≠ 0 then 2 ^ 64 - 30
+  else if g0 "atdir" (vn g0 l0) ≠ 0 then 2 ^ 64 - 21
   else if Err (opn g0 l0) then opn g0 l0
   else g0 "ainst" (fl g0 l0)
 end
@@ -264,8 +277,8 @@ theorem open_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     subst hg hl
     obtain ⟨h1, h2, h3, h4, h5⟩ := h0
     simp only [openS, failed, checks, openTail, refuse, filesBody, resolveBody, creatBody,
-      exclBody, notDirBody, truncBody, vputBody, openBody, installBody, fputBody, one, isErr,
-      notErr, wp, v, NONE, errEPERM, errENOENT, errEEXIST, errENOTDIR, errEROFS, Ref.at, Ref.eval,
+      exclBody, notDirBody, truncBody, truncDirBody, vputBody, openBody, installBody, fputBody, one, isErr,
+      notErr, wp, v, NONE, errEPERM, errENOENT, errEEXIST, errENOTDIR, errEROFS, errEISDIR, Ref.at, Ref.eval,
       Ref.scalar, Expr.eval, Cond.eval, inB, B, upd_apply,
       String.reduceEq, ite_true, ite_false, true_and, decide_eq_true_eq, decide_eq_false_iff_not]
     by_cases ht : g "atab" 0 = 0
@@ -280,19 +293,21 @@ theorem open_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     case neg => simp [ht, hr, he, hd]; fin
     by_cases hu : g "atrunc" (g "avn" (l "dirfd")) = 0
     case neg => simp [ht, hr, he, hd, hu]; fin
+    by_cases hz : g "atdir" (g "avn" (l "dirfd")) = 0
+    case neg => simp [ht, hr, he, hd, hu, hz]; fin
     by_cases ho : 2 ^ 64 - 4096 < g "aopen" (g "avn" (l "dirfd"))
     · have ho2 : ¬ g "aopen" (g "avn" (l "dirfd")) < 2 ^ 64 - 4095 := by omega
-      simp [ht, hr, he, hd, hu, ho, ho2]; fin
+      simp [ht, hr, he, hd, hu, hz, ho, ho2]; fin
     have ho2 : g "aopen" (g "avn" (l "dirfd")) < 2 ^ 64 - 4095 := by omega
     by_cases hi : 2 ^ 64 - 4096 < g "ainst" (g "afile" (g "avn" (l "dirfd"))) <;>
-    simp [ht, hr, he, hd, hu, ho, ho2, hi] <;> fin)
+    simp [ht, hr, he, hd, hu, hz, ho, ho2, hi] <;> fin)
 
 /-- The calls the text makes, in text order. -/
 theorem calls_eq :
     callTexts openS = ["t = fd_table()", "v = vn_resolve(dirfd, 0, &r)",
       "ok = open_excl(flags)", "vnode_put(v)",
       "ok = open_not_dir(flags, v)", "vnode_put(v)", "ok = open_truncates(flags, v)",
-      "vnode_put(v)",
+      "vnode_put(v)", "ok = open_truncates_dir(flags, v)", "vnode_put(v)",
       "r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f)",
       "vnode_put(v)", "r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0)", "file_put(f)",
       "ok = open_creates(flags)"] := by

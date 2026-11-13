@@ -2,7 +2,8 @@
  * Generated from files/opencall.lean by `lake build opencall_gen`. Do
  * not edit. The Lean file holds sys_openat (resolve the path to a
  * vnode, refuse a create, an exclusive create, a directory that is not
- * one and a truncate, open a file over the vnode, put the vnode,
+ * one and a truncate of a file or a directory, open a file over the
+ * vnode, put the vnode,
  * install the file or put it), the proof of its result, of the
  * vnode's one put and of the file's one end, the slot or the put, and
  * the printer that produced this text. The primitives are
@@ -52,13 +53,19 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
                         vnode_put(v);
                         r = ERR(EROFS);
                     } else {
-                        f = NULL;
-                        r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f);
-                        vnode_put(v);
-                        if (r < ERR_FIRST) {
-                            r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0);
-                            if (ERR_FIRST - 1 < r) {
-                                file_put(f);
+                        ok = open_truncates_dir(flags, v);
+                        if (ok != 0) {
+                            vnode_put(v);
+                            r = ERR(EISDIR);
+                        } else {
+                            f = NULL;
+                            r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f);
+                            vnode_put(v);
+                            if (r < ERR_FIRST) {
+                                r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0);
+                                if (ERR_FIRST - 1 < r) {
+                                    file_put(f);
+                                }
                             }
                         }
                     }

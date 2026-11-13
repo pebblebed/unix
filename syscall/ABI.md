@@ -101,9 +101,14 @@ bodies):
     openat       257   O_RDONLY, O_WRONLY, O_RDWR and the fourth
                        access mode (neither), O_PATH, O_CLOEXEC,
                        O_DIRECTORY, O_NONBLOCK and O_APPEND kept;
-                       O_CREAT on a missing file, O_TRUNC with the
-                       write mode, and the write mode on a regular
-                       file are EROFS, where Linux's initramfs is
+                       O_CREAT on a missing file (also where Linux
+                       answers ENOENT, a missing parent or an empty
+                       path, or EISDIR, a trailing slash), O_TRUNC
+                       on a regular file whatever the access mode
+                       (O_PATH drops it), and the write mode on a
+                       regular file are EROFS, O_TRUNC on a
+                       directory EISDIR as on a read-only Linux
+                       filesystem, where Linux's initramfs is
                        writable (the one deliberate divergence of
                        the file calls: every filesystem here is
                        read-only); O_EXCL on an existing file

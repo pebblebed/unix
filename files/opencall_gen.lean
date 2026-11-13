@@ -29,7 +29,8 @@ def header : String :=
  * Generated from files/opencall.lean by `lake build opencall_gen`. Do
  * not edit. The Lean file holds sys_openat (resolve the path to a
  * vnode, refuse a create, an exclusive create, a directory that is not
- * one and a truncate, open a file over the vnode, put the vnode,
+ * one and a truncate of a file or a directory, open a file over the
+ * vnode, put the vnode,
  * install the file or put it), the proof of its result, of the
  * vnode's one put and of the file's one end, the slot or the put, and
  * the printer that produced this text. The primitives are

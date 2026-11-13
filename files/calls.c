@@ -130,10 +130,8 @@ bool resolve_at_empty(uint64_t atflags) { return (atflags & AT_EMPTY_PATH) != 0;
 bool open_creates(uint64_t flags) { return (flags & O_CREAT) != 0; }
 bool open_excl(uint64_t flags) { return (flags & O_CREAT) && (flags & O_EXCL); }
 bool open_not_dir(uint64_t flags, struct vnode *v) { return (flags & O_DIRECTORY) && !S_ISDIR(v->mode); }
-bool open_truncates(uint64_t flags, struct vnode *v)
-{
-    return (flags & O_TRUNC) && S_ISREG(v->mode) && (FILE_MODES(flags) & FILE_WRITE) && !(flags & O_PATH);
-}
+bool open_truncates(uint64_t flags, struct vnode *v) { return (flags & O_TRUNC) && S_ISREG(v->mode) && !(flags & O_PATH); }
+bool open_truncates_dir(uint64_t flags, struct vnode *v) { return (flags & O_TRUNC) && S_ISDIR(v->mode) && !(flags & O_PATH); }
 
 /* sys_close is emitted (files/fdtab.c, from files/fdtab.lean). */
 
