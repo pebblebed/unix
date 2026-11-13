@@ -636,7 +636,7 @@ duplicates of whole2_jf.lean's at `Src.none`: split whole2_j into
 its definitions and its proofs, import the definitions from
 whole2_jf, and replace `JQ_step`'s proof by `JQ_step_none`'s.
 Check: every module over whole2 builds with no change of text.
-G7 (LARGER MODEL; after G5 and after root_fair2 is read whole).
+G7 (taken, 2026-11-13; LARGER MODEL; after G5 and after root_fair2 is read whole).
 G1's sentence as theorems over G5's system, against root_fair2's
 definitions.
 G8 (the owner has confirmed the wake-one release, 2026-11-12,
