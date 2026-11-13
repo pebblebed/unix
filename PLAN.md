@@ -2125,7 +2125,7 @@ exempt (the check then skips sched_irq_exit and the switch). The
 diff, 97 lines in lockorder.c and .h, the Makefile, concurrency/
 INVARIANTS.md and HACKING.md, is the description above; redone in
 minutes once the rule is decided.
-X3 (taken, 2026-11-13) (a trial, on the owner's word of 2026-11-13; smaller model with
+X3 (done, 2026-11-13: ec48882, ad0184f) (a trial, on the owner's word of 2026-11-13; smaller model with
 care; alone, in a directory of its own). An exhaustive check of
 liveness on the model's own programs, beside the simulators' random
 runs. Lasso (github.com/verse-lab/Lasso, the LTL model checker
@@ -2152,6 +2152,74 @@ here: whether this earns a place in HACKING's "check on executions
 first", for which sizes, and what a `choose` and a `call` cost it.
 A "no violation" is a run of compiled code, a check as the
 simulators are, not a theorem.
+X3's results (2026-11-13; tools/lasso_trial/, its README says how
+to run each line; four cores, `LEAN_NUM_THREADS=2`; each run under a
+watchdog giving up at thirty minutes or 4 GB resident).
+(1) Builds: Lasso, Lentil, batteries and aesop fetched and built in
+5 min 05 s, 1.9 GB peak; the import of tty_rw.lean through the tree
+by path, 2 min 08 s, 3.4 GB. Lasso's README example (the token ring)
+runs and answers as its README says. Added outside the tree: `St`,
+a canonical finite form of a `Sys n` (pcs, each CPU's nonzero
+locals, memory's nonzero words, sorted arrays), deriving `Hashable`
+and `DecidableEq`, `BEq` the decidable equality's; the successor is
+Sem.lean's `step` on `St.toSys`, read back with the support the
+instruction's write and assignment add (a program with `switch` or
+`ctxinit` is refused: contexts are not encoded); each step carries
+the edge atom `step<i>`, and weak fairness of CPU i is `□◇ step<i>`
+(a CPU is always enabled). `FiniteReach` is not proved, so a "no
+violation" is not Lasso's theorem either. (2) The core lock,
+`(⋀ WF(stepᵢ)) → ⋀ □(begunᵢ → ◇holdᵢ)`, begun pcs 1 to 7, hold
+`inCrit`; tickets grow forever, so every word and local is taken
+modulo K (n + 1 for the program, 2 (n + 1) for the mutant, argued in
+CoreLock.lean); the mutant serves two tickets per release (pc 9
+adds 2); the control is the program with no fairness. (3) tty_rw's
+`progR`, `□(answerableᵢ → ◇¬waitᵢ)`, answerable the simulator's own
+check (wait pcs 359 to 365, no CPU in a call, `Spec.ready`); the
+mutant `del 515`, the settings' wake, as the simulator's `edit`
+makes it; `choose` bounded per pc (f any, n 1, c 'a', r 0, start 0,
+req TCSETS, arg 0, ICANON 0 or 1, VMIN 1, other settings 0, bounds
+of at most 4 whole, the rest 0); memory unbounded.
+(4) The table: program | CPUs | bounds | reachable states | product
+states | wall | peak | answer.
+corelock | 2 | K 3 | 2,548 | 8,749 | 0.14 s | 74 MB | no violation.
+corelock mutant | 2 | K 6 | 516 | - | 0.05 s | 70 MB | violation, stem 72, loop 9.
+corelock, no fairness | 2 | K 3 | 2,548 | - | 0.05 s | 71 MB | violation, stem 128, loop 5.
+corelock | 3 | K 4 | 653,195 | 3,536,683 | 3 min 30 s (count 5 s, check 204 s) | 3.06 GB | no violation.
+corelock | 3 | K 8 (first try) | - | - | 3 min 41 s | 4 GB | given up in the count.
+corelock mutant | 3 | K 8 | 40,821 | - | 0.30 s | 90 MB | violation, stem 371, loop 13.
+corelock, no fairness | 3 | K 4 | 653,195 | - | 5.1 s | 443 MB | violation, stem 181, loop 5.
+tty_rw mutant, check alone | 2 | as above | - | - | 10 min 31 s | 4 GB | given up, no answer.
+tty_rw, count | 2 | as above | more than 16,000,000, 9,000,000 still to expand | - | 1 min 36 s | 4 GB | given up.
+tty_rw, check alone | 2 | as above | - | - | 10 min 58 s | 4 GB | given up, no answer.
+tty_rw, probe | 2 | as above | the first 3,000,000 breadth-first | - | 27 s | 0.8 GB | seq at most 2, ring length at most 2, 38,260 pc pairs.
+Lasso reports product states only with an `.empty`, and nothing of
+a search in progress. Four CPUs were not tried: three took 3 GB.
+(5) Verdict. It earns a line in HACKING's "check on executions
+first" for small closed protocols, a lock's tens of instructions at
+two and three CPUs, beside the simulators and not in place of them:
+exhaustive where they sample, fairness stated once and not
+scheduled by hand, a counterexample a stem and a loop of pcs that
+read at once, two CPUs in under a second and three in minutes. It
+does not for a program of hundreds of instructions: tty_rw at two
+CPUs never finished, and did not find in ten minutes the settings'
+mutant the simulator finds in seconds. The program is infinite as
+written (the sequence word counts forever, the ring holds 4096
+bytes), and even its first three million states, every word at most
+2, are 38,260 pc pairs times the locals. What a `choose` costs: one
+successor per value, and since most bounds are 2^64 every instance
+needs bounds picked by hand per pc, which become an unchecked part
+of the claim; a value that grows (a ticket, a sequence word) needs a
+quotient argued by hand per program (modulo K here), which the
+checker does not check either. What a `call` costs: nothing as a
+call, since the flat program is all the checker sees, but every
+callee's locals become state of its CPU, dead or not (the
+encoding keeps every local the model keeps), and a trusted call
+written as a `choose` adds branches. The check itself is the cost:
+at three CPUs 204 s and 3 GB against 5 s for a plain search of the
+same states. Recommended: tools/lasso_trial as it stands, for a
+liveness check before a ranking proof of a protocol under about
+fifty instructions with finite or quotiented values, two and three
+CPUs; the random simulators for everything larger.
 X4 (on the owner's word of 2026-11-13; taken, 2026-11-13; smaller model with care;
 alone; the coordinating session reads the result). The index of the
 root's Guarantees. A new Guarantees.lean at the root (a lakefile
