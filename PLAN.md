@@ -2805,9 +2805,42 @@ pops that find the better levels empty; membership per lock as a
 function of the state, the count the sum over levels). Imitate:
 concurrency/turnstile_fifo.lean. The simulator already carries the
 ghost stamps.
-T.11 (taken, 2026-11-13), x86-TSO: turnstile2_tso.lean, by model/DRF.lean's footprint
+T.11, x86-TSO: turnstile2_tso.lean, by model/DRF.lean's footprint
 form (`on` and `state` are read-modify-written and are not in the
 plain-store footprint). Imitate: scheduler/runqueue2_tso.lean.
+T.11 (done, 2026-11-13, a41dee7). concurrency/turnstile2_tso.lean, by
+`drf_tso_foot`: `turnstile2_tso`, `Inv` of the drained view of every
+x86-TSO state the program reaches (`turnstile2_view`: the view is
+SC-reachable), and through it the twelve of turnstile2_named.lean and
+the three of turnstile2_wakers.lean as `_tso` theorems of `T.view`;
+`pending_tso` and `buffers_tso` (nothing pending outside the four
+store windows, 23 to 39, 63 to 70, 72 to 92, 106 to 123);
+`unprot_tso` (a word not stored plainly is in memory as the view has
+it), so `wake_finds_blocked_mem` and `awake_off_mem` hold of memory as
+it is. The footprint fits as it is: every word stored plainly (`lts`,
+`sobj`, `cnt`, `head`, `tail`, `tnext`, `tprev`, `tpri`, `ts`, `blk`)
+is accessed inside the chain lock's section but by the first
+exchange, at pc 2, of a CPU's own thread's `ts`, which no footprint
+holds (the thread names no lock and is not asleep); `on` and `state`
+are read-modify-written and outside it, as the grain said. The
+footprint is the CPU's slots, by pc and locals (`table`), and from 88
+to 92 the `ts` of every thread naming its lock (the swap's partner,
+which the locals lose at 89); the move's slots at the shared release
+(123, reached from the wake and from a move that returned early too)
+carry a guard on the locals (`Gd.mv`). Apartness is by claims (a CPU
+claims the threads naming its lock, the thread it unlinked, its
+lock's turnstile and its threads' turnstiles; two CPUs claim nothing
+in common, by `sameLock`, `popU`, `ownInj` and `carry`). Facts `CpuOK`
+does not state and the claims read are `Aux` (which operation a CPU
+is in at the release, the move's level changing, a successor,
+predecessor or old tail in a local naming the lock, whose turnstile
+the wake holds at its compare-and-swap), proved of every reachable
+state with `Inv` (`aux_reach`) in this module; the program, `Inv` and
+every proved statement are unchanged. The text checks (`prog_text`,
+the fourteen `f_` checks) are `decide +kernel`; the module builds in
+about fifteen seconds once its imports are built. Axioms propext,
+Classical.choice and Quot.sound; no sorry, no warning; no hardware
+line added.
 Then, on the scheduler's second family and unchanged from the
 backlog: the online-count clause's bite as a theorem; the tighter
 constant for the root guarantee; the tick's own machine as a monitor
