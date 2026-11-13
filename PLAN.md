@@ -2261,7 +2261,9 @@ same states. Recommended: tools/lasso_trial as it stands, for a
 liveness check before a ranking proof of a protocol under about
 fifty instructions with finite or quotiented values, two and three
 CPUs; the random simulators for everything larger.
-X4 (on the owner's word of 2026-11-13; taken, 2026-11-13; smaller model with care;
+X4 (on the owner's word of 2026-11-13; done, 2026-11-13, commits 77191a2 (root:
+backed 0, backed in part 10, not backed 3) and 6ed0132 (scheduler: backed
+0, backed in part 12, not backed 4); smaller model with care;
 alone; the coordinating session reads the result). The index of the
 root's Guarantees. A new Guarantees.lean at the root (a lakefile
 root, a line in the root Makefile's check, README's tree, HACKING's
