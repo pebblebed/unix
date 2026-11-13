@@ -1332,7 +1332,7 @@ count is written by its own CPU alone" (`write_where` in
 time/callout_tso.lean says it of the test). scheduler/sched.c is not
 edited. Check: `make` with "tick.c matches tick.lean", boot and
 differential PASS.
-(g4, taken, 2026-11-13; smaller model if the simulator is written first; after g3 or
+(g4, stopped 2026-11-13, pcs move, larger model's; smaller model if the simulator is written first; after g3 or
 alone) The count of armings. Add three ghost words to
 time/callout.lean's program, sets[co], fires[co], cancels[co],
 incremented by `.ghost` statements beside the arming store (75),
@@ -1345,6 +1345,26 @@ in callout_loc, _st, _ls, _rmw moves). The clause is kept by every
 instruction but those three, each by its own store. Check: `lake
 build time.callout_tso callout_gen`, `make -C time check` (the C
 must not change), no sorry.
+Stopped, 2026-11-13, on the first check: pcs move, so this is the
+larger model's. A `.ghost` compiles to its body's instructions
+(model/Lang.lean, `Stmt.size` and `compileAt`: `.ghost b` is
+`b.size` pcs, and only `.skip` is none), so each increment of a
+word is at least one pc (a `fetchAdd` into a ghost local; two with
+load and store). time/callout_sim.py is no evidence either way: it
+counts in the script, on the stores to `armed` (its lines 109-111),
+not by instructions of the program. With one `fetchAdd` beside each
+store, the listing goes from 136 instructions to 139: pcs 42-75 move
+by one, 76-122 by two, 123-135 by three, and every branch target in
+those ranges with them. What moves with them, counting tokens in
+42-135 outside the listing (most are pcs; a few are not and must be
+read): the per-pc names, 74 in time/callout_loc.lean, 9 in _rmw, 8
+in _st, 4 in _ls, and their 95 uses in _thm; the ranges and pc facts,
+about 135 numerals in _inv, 84 in _loc, 78 in _mem, 55 in _tso, 42 in
+_ls, 20 in _rmw, 13 in _st, 3 in _step; and 53 lines of
+callout_sim.py (its asserts on PROG[75], PROG[122] and the windows it
+checks). HACKING.md's renumbering recipe (one shift point per
+insertion, by script, then the diff read) applies, three points
+here. Nothing else was changed.
 (g5, larger model: a ranking is to be found) The callouts' lateness
 bound: a `Ranked` (model/Progress.lean) for time/callout.lean's
 `runDue` and for a ticket's tenure of a list's lock, in
