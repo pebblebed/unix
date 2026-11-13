@@ -66,7 +66,7 @@ uint64_t resolve(uint64_t dirfd, uint64_t atflags, struct vnode **out)
             r = start_dir(dirfd, &start);
             if (r == 0) {
                 if (start == NULL) {
-                    r = ERR(ENOENT);
+                    r = vfs_lookup(start, resolve_path(), out);
                 } else {
                     *out = start;
                 }

@@ -21,7 +21,9 @@
  *   thread's cwd when start is NULL); 0 with *out the vnode it names
  *   and one reference for the caller, or an error with *out as it was
  *   (vfs_walk stores *out only when it answers 0). It takes and drops
- *   its own reference to start: start stays the caller's.
+ *   its own reference to start: start stays the caller's. The empty
+ *   path names start itself (the cwd when start is NULL): vfs_walk's
+ *   first component is the end, and *out is the start it was given.
  *
  * The rest of resolve.c's calls are emitted and proved: files/vfs.h's
  * file_vnode_get (a reference for the caller, or NULL), file_put and
@@ -43,7 +45,7 @@ bool resolve_at_empty(uint64_t atflags);
  * or ERR(EBADF) for no file, ERR(ENOTDIR) for a file whose vnode is
  * none or not a directory, every reference got on the way dropped.
  * resolve: the path buffer against dirfd, AT_EMPTY_PATH in atflags
- * honoured: 0 with *out a vnode and one reference for the caller, or
+ * honoured as Linux does where files/resolve.lean says: 0 with *out a vnode and one reference for the caller, or
  * an error with *out as it was and every reference got dropped
  * (resolve_tr, files/resolve.lean). calls.c calls resolve. */
 uint64_t start_dir(uint64_t dirfd, struct vnode **start);

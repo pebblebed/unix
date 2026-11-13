@@ -361,9 +361,12 @@ hand-written C's (0 and no start for AT_FDCWD; EBADF with no file;
 ENOTDIR for a file with no vnode or one not a directory; else 0 and
 the directory); the file it gets is put exactly once, and the vnode
 it gets handed out through *start or put, exactly one of the two.
-resolve's result errno for errno the hand-written C's (start_dir's
-error; for the empty path ENOENT without AT_EMPTY_PATH or with no
-start, else 0 and the start; else vfs_lookup's answer); the start
+resolve's result errno for errno Linux 6.12's where grain c14 made
+it so (for the empty path: ENOENT without AT_EMPTY_PATH, before dirfd
+is looked at; else start_dir's error; else, for AT_FDCWD, vfs_lookup's
+answer, the cwd; else 0 and the start; for any other path start_dir's
+error, else vfs_lookup's answer); the file start_dir gets put exactly
+once when the call asks for the dirfd at all; the start
 vnode, when there is one, handed out through *out or put, exactly
 one of the two; a result of 0 with *out a vnode with one reference
 (the start or the lookup's, one of the two), an error with no vnode
@@ -372,7 +375,8 @@ and *out as it was; the calls the texts make are those and no other
 cwd_is_dir, resolve_path_empty, resolve_path, resolve_at_empty read
 and touch no count but fd_file's one reference; vfs.c's vfs_lookup:
 0 with *out a vnode and one reference for the caller, or an error
-with *out untouched, start's reference its own to take and drop).
+with *out untouched, start's reference its own to take and drop; the
+empty path names start itself, the cwd when start is NULL).
 Not proved: the link to fd.lean's and vnode.lean's invariants, as for
 fdcall.lean; vfs_lookup's own references (F1b's g7, g8).
 

@@ -418,6 +418,13 @@ int main(int argc, char **argv)
     {
         struct stat rs;
         int rf = open("/etc/motd", O_RDONLY);
+        long rr;
+        int dir;
+        /* an empty path with AT_EMPTY_PATH and AT_FDCWD: the cwd */
+        errno = 0;
+        rr = syscall(SYS_newfstatat, (long)AT_FDCWD, (long)"", (long)&rs, (long)AT_EMPTY_PATH);
+        dir = rr == 0 && S_ISDIR(rs.st_mode);
+        resolve_line("stat AT_FDCWD empty AT_EMPTY_PATH", rr, dir);
         /* an empty path without AT_EMPTY_PATH: ENOENT before dirfd */
         errno = 0;
         resolve_line("stat bad empty", syscall(SYS_newfstatat, 99L, (long)"", (long)&rs, 0L), 0);
