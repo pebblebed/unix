@@ -233,7 +233,8 @@ vnode with one reference or NULL and the error, with every other
 reference it took dropped; the mode check reads its argument; the
 uses, stat_of and the mode tests, read a held vnode and touch no
 count). Not proved: the link to vnode.lean's invariant, so that
-vnode_count covers a CPU inside the call; resolve itself (grain c9).
+vnode_count covers a CPU inside the call; resolve itself is
+resolve.lean's (below).
 
 The calls on the descriptor table close, dup, dup2 and dup3
 (files/fdtab.lean -> fdtab.c; they were calls.c's, trusted) take the
@@ -341,6 +342,30 @@ error and nothing made), and on slot `a` still holding the read end
 when the undo closes it (another thread of the group may close and
 reuse it in between; pipe2call.lean's header). Not proved: the links
 to fd.lean's and pipe.lean's invariants (grain c10's kind).
+
+The path calls' get, start_dir and resolve (files/resolve.lean ->
+resolve.c; they were calls.c's, trusted; vncall.c's vn_resolve and
+calls.c's callers call resolve). Guarantees, run alone from any
+answers of their primitives (start_dir_tr, resolve_tr,
+model/Seq.lean): start_dir's result and start errno for errno the
+hand-written C's (0 and no start for AT_FDCWD; EBADF with no file;
+ENOTDIR for a file with no vnode or one not a directory; else 0 and
+the directory); the file it gets is put exactly once, and the vnode
+it gets handed out through *start or put, exactly one of the two.
+resolve's result errno for errno the hand-written C's (start_dir's
+error; for the empty path ENOENT without AT_EMPTY_PATH or with no
+start, else 0 and the start; else vfs_lookup's answer); the start
+vnode, when there is one, handed out through *out or put, exactly
+one of the two; a result of 0 with *out a vnode with one reference
+(the start or the lookup's, one of the two), an error with no vnode
+and *out as it was; the calls the texts make are those and no other
+(calls_eq). Relies on resolve_prims.h's contracts (calls.c: fd_file,
+cwd_is_dir, resolve_path_empty, resolve_path, resolve_at_empty read
+and touch no count but fd_file's one reference; vfs.c's vfs_lookup:
+0 with *out a vnode and one reference for the caller, or an error
+with *out untouched, start's reference its own to take and drop).
+Not proved: the link to fd.lean's and vnode.lean's invariants, as for
+fdcall.lean; vfs_lookup's own references (F1b's g7, g8).
 
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the
@@ -922,9 +947,10 @@ vfs_path_of around the walk, and of calls.c (but read, write,
 getdents64, lseek, fstat and ioctl's balance on their own runs,
 fdcall.lean, close, dup, dup2 and dup3's, fdtab.lean, fcntl's,
 fcntl.lean, stat, faccessat and readlinkat's, vncall.lean,
-getcwd's and chdir's, cwdcall.lean, openat's, opencall.lean, and
-pipe2's, pipe2call.lean; their links to fd.lean's, vnode.lean's,
-fscontext.lean's and pipe.lean's invariants are owed);
+getcwd's and chdir's, cwdcall.lean, openat's, opencall.lean,
+pipe2's, pipe2call.lean, and start_dir and resolve's, resolve.lean;
+their links to fd.lean's, vnode.lean's, fscontext.lean's and
+pipe.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:

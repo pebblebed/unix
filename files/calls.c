@@ -13,6 +13,7 @@
 #include "files/rw_prims.h"
 #include "files/fdcall_prims.h"
 #include "files/vncall_prims.h"
+#include "files/resolve_prims.h"
 #include "files/fdtab_prims.h"
 #include "files/cwdcall_prims.h"
 #include "files/fcntl_prims.h"
@@ -113,53 +114,14 @@ uint64_t vfs_path_in(uint64_t p)
     return r == ERR(E2BIG) ? ERR(ENAMETOOLONG) : r;
 }
 
-/* The directory a dirfd names, with a reference: the cwd for
- * AT_FDCWD (NULL here: vfs_lookup reads it), else the descriptor's
- * vnode, which must be a directory. */
-static uint64_t start_dir(uint64_t dirfd, struct vnode **start)
-{
-    *start = NULL;
-    if (dirfd == AT_FDCWD)
-        return 0;
-    struct file *f = get(dirfd);
-    if (f == NULL)
-        return ERR(EBADF);
-    uint64_t r = 0;
-    struct vnode *v = file_vnode_get(f);             /* the file's own reference keeps it until ours is taken */
-    if (v == NULL) {
-        r = ERR(ENOTDIR);
-    } else if (!S_ISDIR(v->mode)) {
-        vnode_put(v);
-        r = ERR(ENOTDIR);
-    } else {
-        *start = v;
-    }
-    file_put(f);
-    return r;
-}
+/* start_dir and resolve are emitted (files/resolve.c, from
+ * files/resolve.lean). Here are the primitives they call, with their
+ * contracts in files/resolve_prims.h (the directory test is
+ * cwdcall_prims.h's cwd_is_dir, below). */
 
-/* Resolve the path buffer against dirfd; an empty path with
- * AT_EMPTY_PATH names the dirfd itself. */
-static uint64_t resolve(uint64_t dirfd, uint64_t atflags, struct vnode **out)
-{
-    struct vnode *start;
-    uint64_t r = start_dir(dirfd, &start);
-    if (IS_ERR(r))
-        return r;
-    if (path()[0] == 0) {
-        if (!(atflags & AT_EMPTY_PATH) || start == NULL) {
-            if (start != NULL)
-                vnode_put(start);
-            return ERR(ENOENT);
-        }
-        *out = start;
-        return 0;
-    }
-    r = vfs_lookup(start, path(), out);
-    if (start != NULL)
-        vnode_put(start);
-    return r;
-}
+bool resolve_path_empty(void) { return path()[0] == 0; }
+const char *resolve_path(void) { return path(); }
+bool resolve_at_empty(uint64_t atflags) { return (atflags & AT_EMPTY_PATH) != 0; }
 
 /* sys_openat is emitted (files/opencall.c, from files/opencall.lean:
  * the vnode put once, the file the slot's or put). Here are the

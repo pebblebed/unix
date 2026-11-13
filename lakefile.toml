@@ -645,6 +645,8 @@ roots = [
   "files.fdcall_gen",
   "files.vncall",
   "files.vncall_gen",
+  "files.resolve",
+  "files.resolve_gen",
   "files.fdtab",
   "files.fdtab_gen",
   "files.cwdcall",
@@ -784,6 +786,11 @@ root = "files.fdcall_gen"
 name = "vncall_gen"
 srcDir = "."
 root = "files.vncall_gen"
+
+[[lean_exe]]
+name = "resolve_gen"
+srcDir = "."
+root = "files.resolve_gen"
 
 [[lean_exe]]
 name = "fdtab_gen"

@@ -551,6 +551,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/opencall             <6    (one triple, by cases on the
                                        answers in the hand-written order)
     files/pipe2call            <3    (one triple, six ways out)
+    files/resolve              <1    (two triples on statements; 19
+                                       cases for resolve)
     files/walk_own             ~3    (141 pcs, one small theorem each,
                                        and a dispatcher in windows of 25)
     files/walk_inv, walk_j,
