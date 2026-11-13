@@ -940,10 +940,63 @@ fd.lean's progA (Refine's simOK does not fit), and that the checks,
 lock and use write no word Inv reads holds only by contract; the
 module's header lists it. A new instance: one Inst, one fnOf, one
 line at shape_tr, one conjunct in calls_eq.
-(next, to cut after c1, one family each: lseek and fstat; close,
-dup, dup2, dup3 and fcntl; openat, stat, faccessat, chdir and
-readlinkat, whose shape is the vnode's get, use, put; getcwd; pipe2;
-ioctl.)
+The families after c1, cut by the coordinating session 2026-11-13
+(each one session's, smaller model, by imitation of files/fdcall.lean
+and its header's "Adding an instance"; they run side by side, each in
+its own module but c2, and share files/calls.c, lakefile.toml, the
+Makefiles, files/INVARIANTS.md and HACKING.md's table: pull with
+rebase and keep both sides' lines; the helpers of calls.c a grain
+needs become primitives with contracts in its own _prims.h; the
+reference theorem in c1's form, the balance on the program's own
+runs; the dispatcher's names and signatures do not change and no
+emitted byte of another module moves; check: the gate, t_file
+agrees):
+(c2) In files/fdcall.lean: sys_lseek as one more `Inst` (the check
+that the file has an lseek, ESPIPE, the operation under the position
+lock); and a second shape with no check and no lock (get, use, put),
+proved once as `shape_tr` is, with sys_fstat (the use: calls.c's
+stat_of of the file and its vnode) and sys_ioctl (the use: the
+file's ioctl, or ENOTTY) as its instances.
+(c3) A new files/fdtab.lean, emitted as files/fdtab.c: sys_close,
+sys_dup, sys_dup2 and sys_dup3. close and dup3 call the table and
+hold no reference; dup2 with oldfd = newfd is get, put; dup is get,
+then install, and the reference got is the slot's on success and is
+put on failure: exactly one of the two on every run.
+(c4, after c3: the same lines of calls.c) sys_fcntl in a new
+files/fcntl.lean: its six requests, F_DUPFD and F_DUPFD_CLOEXEC as
+c3's dup, F_GETFD and F_SETFD the table's calls, F_GETFL and F_SETFL
+get, use, put with the flags' read and masked store as primitives;
+EINVAL for any other.
+(c5) A new files/vncall.lean, emitted as files/vncall.c: the
+vnode's get, use, put, one shape, with sys_stat, sys_faccessat and
+sys_readlinkat as instances: calls.c's `resolve` is the get (a
+primitive here, answering a vnode with a reference or an error),
+the use reads the vnode, and vnode_put is the one drop. faccessat's
+check of its mode comes before the get. Theorems as c1's: the
+result, and a run that got a vnode puts it exactly once.
+(c6) A new files/cwdcall.lean, emitted as files/cwdcall.c: sys_getcwd
+(the context's cwd got with a reference, vfs_path_of the use, the
+one put; the clamp is files/mtab.lean's clamp_len, already emitted)
+and sys_chdir (the lookup's vnode is handed to the context, which
+takes over the reference, or is put when it is not a directory:
+exactly one of the two).
+(c7, alone, with care) sys_openat in a new files/opencall.lean: the
+vnode from `resolve` is put exactly once on every path, the four
+refusals and the open's failure among them, and the file opened is
+the slot's on success and put when the install fails.
+(c8, with care) sys_pipe2 in a new files/pipe2call.lean: of the two
+files made, each is a slot's or is put, exactly once, on each of
+the three ways out; the first slot is closed again when the second
+install fails.
+(c9, after c5) calls.c's start_dir and resolve themselves, the gets
+c5 takes as a primitive: the file got is put once, the vnode handed
+out or put once.
+(c10, larger model) The link c1 left owed (files/fdcall.lean's
+header, "What the link to files/fd.lean lacks"): a test with these
+shapes as operations and a forward simulation of fd.lean's progA,
+so that `Inv`'s count equation covers a CPU inside a call.
+poll's and select's bodies stay last, through the coordinating
+session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
 prints the kernel's own line (a segfault notice, a panic) inside a
 test's line (t_abi line 34, t_cow line 16), and the comparison fails
