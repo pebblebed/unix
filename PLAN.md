@@ -1062,6 +1062,25 @@ files/fcntl.lean: its six requests, F_DUPFD and F_DUPFD_CLOEXEC as
 c3's dup, F_GETFD and F_SETFD the table's calls, F_GETFL and F_SETFL
 get, use, put with the flags' read and masked store as primitives;
 EINVAL for any other.
+DONE, 2026-11-13, at 475839d: files/fcntl.lean, one statement (the
+switch as an `if` chain, case for case) and one triple by Tr.wp
+(fcntl_tr: the result on each arm; a file got only by the dups,
+F_GETFL and F_SETFL, and it is the slot's or put, exactly one,
+handed + puts = gets; F_SETFL's store once, to that file; calls_eq),
+emitted as files/fcntl.c. The flags' read and masked store stay in
+calls.c as file_status_flags and file_set_status_flags
+(files/fcntl_prims.h; the store still one atomic release store);
+fd_table, fd_lookup and fd_install are c3's. No put was missing. The
+reference theorem is c1's fallback form; the link is c10's. Seen,
+emitted as they were, against Linux 6.12: Linux looks the descriptor
+up before the request, so an unknown request on a bad descriptor is
+EBADF there and EINVAL here; on an O_PATH file Linux refuses F_SETFL
+and unknown requests with EBADF (check_fcntl_cmd), where F_SETFL
+succeeds here; F_DUPFD with a minimum at or above FD_MAX is EINVAL
+there and EMFILE (fd_install's) here. And files/fdcall_prims.h's
+"f->flags is written once" is stale since F_SETFL stores it; the bit
+the position lock reads (FILE_STREAM) is kept by that store, so its
+use stands.
 (c5; done, 2026-11-13) A new files/vncall.lean, emitted as files/vncall.c: the
 vnode's get, use, put, one shape, with sys_stat, sys_faccessat and
 sys_readlinkat as instances: calls.c's `resolve` is the get (a
