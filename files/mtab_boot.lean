@@ -12,7 +12,8 @@ mounts the initramfs once; no system call mounts). `boot_one`: over
 such a table, with files/mtab.lean's two readers as the walk's `ra`
 and `cv`, `Boot` holds for any caller's root. `walk_arrives_boot` is
 files/walk_inv.lean's theorem for this kernel: no hypothesis on the
-mount table but that it is this one.
+mount table but that it is this one. `link_boot`: one `mount_link`
+from the empty table leaves the table this one, boot_one's `hL`.
 
 What is asked of memory besides the record: every vnode's `mnt` is
 that record or NULL (a vnode belongs to a mount in the table: the
@@ -66,6 +67,20 @@ theorem boot_one (g : Store) (lk : Nat → List Nat → Nat) (M R root : Nat)
     rcases ra_cases x with e | ⟨_, e, _⟩
     · exact absurd e hx'
     · subst e; simp [Env.W, hdd, hR]
+
+/-- The boot table is the one record: one `mount_link` of a record `M`,
+not NULL, from the empty table (`mounts` NULL, as vfs.c's `mounts`
+starts) leaves the table the list `[M]`. This is `boot_one`'s `hL`;
+start.c's one vfs_mount, with `at` NULL, is that one link (vfs.c's
+vfs_mount refuses a second root and no system call mounts). -/
+theorem link_boot {id : Nat} (g0 : Store) (l0 : Seq.Loc) (h0 : g0 "mounts" 0 = 0) (hm : l0 "m" ≠ 0) :
+    Seq.Tr B id linkS.size (fun g l => g = g0 ∧ l = l0) linkS
+      (fun g _ => Chain g (g "mounts" 0) [l0 "m"]) :=
+  link_tr g0 l0 [] h0 hm (List.not_mem_nil)
+
+/-- info: 'Files.Walk.link_boot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms link_boot
 
 variable {n : Nat}
 

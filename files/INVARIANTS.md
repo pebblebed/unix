@@ -387,9 +387,18 @@ root (initramfs.c's lookup). The two readers' bodies are in the
 walk's program (files/mtab_run.lean has them as runs, the form
 files/alone.lean carries into it), so what they answer is no
 hypothesis of the walk's theorem, and walk_arrives_boot is that
-theorem for the table of one root mount. Owed: the table as
-vfs_mount builds it (that after boot it is the one record: read in
-start.c and vfs.c).
+theorem for the table of one root mount. The table as vfs_mount
+builds it: link_boot (files/mtab_boot.lean), one mount_link of a
+record M not NULL from the empty table (mounts NULL) leaves Chain
+[M], which is boot_one's hL. Read in the C still, the rest of
+boot_one's hypotheses: that start.c's vfs_mount is the one link
+(at NULL; vfs_mount refuses a second root, no system call mounts);
+mcov M = 0 (mount_make with at NULL stores it, files/vnode.lean's
+mountS); M's root R not NULL (stored only when mount_fs answered 0,
+initramfs.c's ifs_mount); vmnt R = M and every vnode's mnt is M or
+NULL (initramfs.c's node_new stores the mount it is given, and there
+is one); the root has no parent, so its ".." is itself (node_new
+with parent NULL); and the caller's root not NULL (the caller's).
 
 The initramfs's lookup (files/ifs.lean -> ifs.c; it was
 initramfs.c's, trusted). ifs_find(dir, name, len) is what ifs_lookup
