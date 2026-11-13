@@ -1197,7 +1197,7 @@ of `fault_clean` with 184 and `unE`. Check: the simulator prints
 Landed as stated (vm/cow_tlb.lean, `unmap_clean`; `unE` in
 vm/cow_inv.lean, the three ranges to 184; the simulator prints `ok`
 and fails on the clause negated, so pcs 182 to 184 are visited).
-(g3, smaller model, by imitation; alone, after g1 or beside it; taken, 2026-11-13)
+(g3, smaller model, by imitation; alone, after g1 or beside it; done, 2026-11-13, 92749c3)
 `writable_kept` and `share_clean` of the concrete program. In
 vm/cow_ref.lean, by `refines` and `refines_pc`/`refines_local`
 (vm/space_sim.lean's `unmap_clean_c` is the pattern for a statement
@@ -1206,6 +1206,16 @@ at a concrete pc; the concrete pc of abstract 69 is read off
 vm/space_sim.lean's `CReachC` and `creachC_sim` are the pattern
 (`sim_step` gives a stutter or one abstract step). Check: build, no
 sorry.
+Landed (vm/cow_ref.lean, `writable_kept_c`: the protect and the
+clear at concrete pcs 156 and 455, abstract 65 and 181, one each by
+`decide` over `phiTable`; new vm/cow_ref_tlb.lean, `CReachC`,
+`creachC_inv`, `creachC_sim` and `share_clean_c` at concrete pc 160).
+One change from the statement's place: the TLB half is a module of
+its own, since importing vm/cow_tlb.lean into cow_ref.lean puts
+tlb.lean's `VM.Reach` over `Model.Reach` in vm/cow_ref_tso.lean.
+`share_clean`'s proof is restated from the three facts its trace gives
+(`cached_write_of`, `share_clean_of`), the abstract state reached
+being on no `CReach` trace of its own. No C changed.
 (g4, LARGER model; after g1) The printer, which is what turns
 vm/space.c's copy-on-write from trusted into emitted. Why larger: the
 model's steps are not yet the C's functions. `space_fork` walks a
