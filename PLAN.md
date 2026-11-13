@@ -1895,6 +1895,10 @@ confirmed (K1's row); the forced FPU save's place is as S4's grain
 the pipe's staging frame is taken per write (b9e08f7, g7a and g7b),
 and NT at rt_sigreturn is kept as the reference kernel keeps it
 (P1's G6).
+From the owner, 2026-11-13, about 16:00 UTC: files/calls.c is
+rewritten into get, use, put (F1b's g9, c1 first); and one
+larger-model session may run for the heavy lifts beside the small
+grains. It started on the lending walk's w4, then w5 (B1's row).
 The lock order checked at run time: DECIDED by the owner
 (2026-11-12, 21:45 UTC). A debug option that can be turned off,
 and is left on in all testing. Nothing checks the order when the
