@@ -636,9 +636,70 @@ duplicates of whole2_jf.lean's at `Src.none`: split whole2_j into
 its definitions and its proofs, import the definitions from
 whole2_jf, and replace `JQ_step`'s proof by `JQ_step_none`'s.
 Check: every module over whole2 builds with no change of text.
-G7 (taken, 2026-11-13; LARGER MODEL; after G5 and after root_fair2 is read whole).
+G7 (proved, 2026-11-13, its commit named here once it has landed; LARGER MODEL; after G5 and after root_fair2 is read whole).
 G1's sentence as theorems over G5's system, against root_fair2's
 definitions.
+G7, IN (2026-11-13). The sentence is proved, of the joined system's
+paced schedules with the agents counted: scheduler/whole2_qf.lean,
+`Whole2Q.peers_bounded` and `peers_fair`, with `fifo_agent`,
+`leaves_by_pop_or_requeue` and `pos_step`; restated in
+scheduler/Guarantees.lean (`peers_bounded_requeue`,
+`peers_leaves_requeue`, `peers_requeue_at_tail`); (3) above is this.
+What had to be found, on executions first (whole2_rq_sim.py, now
+paced, with the clock and every ranking checked after every step: 24
+runs, 157352 instants with a CPU waiting on a requeue, every check
+held; `--lax`, no tick, and `--cpus`, a CPU waits on CPUs only, each
+fail within five hundred steps of seed 8000):
+(a) The discipline. Who a CPU waits on is a CPU or an agent
+(`AwJ`): behind a requeue's ticket it waits on that agent. The
+tick's clock counts the steps of whoever is waited on, and the
+discipline constrains no choice of an agent's. Of root_fair2's own
+`Aw`, CPUs only, the bound is empty, not false: behind a requeue's
+ticket a CPU waits on no CPU (`Whole2Q.behind_agent`), so no steps
+are counted while the wait goes on for ever; it is the all-steps form
+that is false of schedules where only the CPUs must move.
+(b) The ranking. An agent's tenure is counted as a CPU's is
+(`acost`, `ark`): the spin's exit, at most 6, and the requeue's
+section by its pc, at most 41, so 47 within the CORE = 53 a CPU's
+tenure costs. Hence no new constant: every bound of whole2_live,
+loop_irq2, root_live2 and root_fair2 stands with n + m for n
+(SCHED_MAX (n + m), WORK (n + m), LIVE_MAX (n + m) TS; a tenure
+within (n + m + 1) * CORE), an agent being one more party at a lock.
+(c) The FIFOs. A requeue's step leaves a FIFO as it was, adds a
+thread at its tail (51, 55), or takes the requeue's own thread out
+(38, 40): whole2_qs's `QI.astep` with the witness kept (`astep_fifo`,
+its four linking steps restated, generated from that module's text).
+The position of a thread that stays is not raised by any step and is
+lowered by a requeue of a thread ahead of it.
+(d) What Liveness says under requeues (`Whole2Q.claim_bounded`,
+whole2_qv.lean): the same, the goal lapsing in one more way, a
+queue's only thread in mid-move leaving it without a head.
+The modules, each beside the one it follows and none of those
+changed: model/Actors.lean (Progress.lean and Pace.lean over any
+transition system; `jstep` is the joined system's step as a function
+and `jreach_iff` ties it to `JReach`); whole2_ql.lean (whole2_live:
+`schedule_bounded`, `tenure_bounded`, `schedule_fair`, `waits_of`);
+whole2_qt.lean (loop_irq2: `enter_bounded`, `work_bounded`,
+`enter_fair`); whole2_qv.lean (root_live2: `claim_bounded`,
+`claim_from_work`, `claim_in_pass`, `claim_fair`, `claimed_running`,
+`pick_best`); whole2_qf.lean. A step of the program is the old
+module's proof with the agents a parameter (`s`, `ag`, `JQF s Q
+(srcOf ag)` for `JQ s Q`), generated from its text; what does not
+mention the lock waits is used as it stands. An agent's step is new
+and small: by one table of the requeue's text it takes a ticket,
+serves one, or keeps its place and moves toward its release
+(`AStep`, `agent_step`), it writes no wake list's link and no CPU's
+record, and it stores a head only inside its own queue's section, so
+of a CPU's ranking it changes only the wait at a lock
+(`lockPart_agent`) and it leaves standing what a CPU's scan has read
+(`scan_agent`). Read, not proved (INVARIANTS.md says so): that a
+thread inside a requeue's section is run while a CPU spins behind it,
+which is the section's preempt_disable. Owed: the same under x86-TSO
+(as G5 says); that the lending walk's calls are among the agents'
+(G8); loop_ipi2's reschedule interrupt over the joined system, which
+nothing here needed. HACKING.md's line on whole2_rq_sim.py (its run
+time and last line) is edited beside the build table, the simulator
+having changed.
 G8 (the owner has confirmed the wake-one release, 2026-11-12,
 b93a2f2; it waits now only on row B2's turnstile2 step theorem).
 The lending calls in
