@@ -655,6 +655,7 @@ roots = [
   "files.path_run",
   "files.pipe",
   "files.pipe_gen",
+  "files.pipe_bound",
   "files.pipe_bytes",
   "files.pipe_life",
   "files.pipe_life_step",

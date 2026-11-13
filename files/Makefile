@@ -58,7 +58,7 @@ PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk.lean
 
 PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.lean pipe_ring.lean \
           pipe_ring_step.lean pipe_bytes.lean pipe_wake.lean pipe_wake_step.lean pipe_wakeup.lean \
-          pipe_tso.lean pipe_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean \
+          pipe_tso.lean pipe_bound.lean pipe_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/DRF.lean \
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o
@@ -68,9 +68,10 @@ $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 
 # The pipe (pipe.lean with its invariant's layers, pipe_lock to
 # pipe_wakeup, and the proof-only pipe_tso.lean, which pipe_gen
-# imports) -> pipe.c; pipe_alloc.c and pipe_prims.h are trusted.
+# imports, and pipe_bound.lean, the section's bound, named here)
+# -> pipe.c; pipe_alloc.c and pipe_prims.h are trusted.
 $(PIGEN): $(PILEAN) $(MODEL)
-	cd $(ROOT) && $(LAKE) build pipe_gen
+	cd $(ROOT) && $(LAKE) build pipe_gen files.pipe_bound
 
 $(MEMGEN): mem.lean mem_tso.lean mem_gen.lean $(MODEL) $(ROOT)/model/Lag.lean
 	cd $(ROOT) && $(LAKE) build mem_gen files.mem_tso

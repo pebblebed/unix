@@ -1156,6 +1156,38 @@ Find how files/fd.lean or files/rw.lean states its section's bound
 pipe's the same way: the longest path from an acquire's exchange to
 the release is the copy loop's PIPE_SIZE turns plus a constant
 (pcs 65 to 82, 138 to 199, 219 to 255). Check: build, no sorry.
+Landed (g8): files/pipe_bound.lean, proof only, named in
+files/Makefile's pipe lake line and in lakefile.toml. The model is
+the slab's (slab_thm.lean, `section_boundedA`), not fd's or rw's,
+which state none: `section_bounded`, from a reachable state, a run
+of one CPU alone through which it is `holding` (pipe_lock.lean: the
+acquire's successful exchange to the release) to an end where it
+holds still is at most PIPE_MAX = 22 + 6 * PIPE_SIZE of its own
+steps. The bound counts the section's own steps; the lock's waiting
+is before `holding` and is not counted. Proved by a ranking
+(`prank`, `rank_dec`, `rank_le`): a constant per pc outside the copy
+loops, checked on the program's text (`const_table`, decide
++kernel), and at the 27 pcs of the loops and the loads before them a
+case each, from pipe_ring.lean's facts and the clean ring's length
+at the read's load. The write's section is the longest, 22
+instructions and at most PIPE_SIZE turns of six (`k <= room <=
+PIPE_SIZE`); the read's is at most PIPE_SIZE turns of five (`got <=
+ln`, the length where the ring is clean). The pcs: pipe.lean is
+unchanged since 7a1a9f1 (2026-11-12, 03:59; g6 emitted it as it was,
+g7a changed rw.lean, not this program), so the grain's pcs are the
+program's. Where they differ from what holds: "219 to 255" is two
+sections of the read end's close, 219 to 233 and 248 to 255, with
+the wake and a second acquire between them (234 to 247) outside the
+lock; and the sections the grain's list leaves out are bounded too
+(the read's other exits 87 to 99, the write's 149 to 165, the write
+end's close 276 to 290 and 305 to 312, the polls, and each
+acquire's test and jump into its section). Of `prog`, the lock by
+its specification: the slab's second half, the same of the program
+with the lock's real bodies through the pc map (`run_refines`),
+waits for that program (g4, files/pipe_c.lean, not written). The
+root INVARIANTS.md names no section bound (SLAB_MAX is in
+memory_management/INVARIANTS.md), so PIPE_MAX is named in
+files/INVARIANTS.md under the pipe, as SLAB_MAX is under the slab.
 V1's row (copy-on-write, item 9's open part), Owed, in order (grains,
 written 2026-11-12 at the wind-down; each is one session's). In:
 vm/cow.lean's program and its invariant of every reachable state, SC

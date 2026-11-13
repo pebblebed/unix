@@ -678,8 +678,12 @@ Implementations:
     in order, each once, a write of at most PIPE_BUF going in whole
     (pipe_bytes.lean), and that no sleeper's wakeup is lost, with
     end of file and EPIPE exactly when no end of the other kind is
-    open (pipe_wakeup.lean). These are of the program over the
-    lock's specification, sequentially consistent, and under x86-TSO
+    open (pipe_wakeup.lean), and that a holder gives the lock up
+    within PIPE_MAX = 22 + 6 * PIPE_SIZE model steps of its own
+    instructions (pipe_bound.lean, `section_bounded`; the lock's
+    waiting is before the section and not counted). These are of
+    the program over the lock's specification, sequentially
+    consistent, and under x86-TSO
     (pipe_tso.lean, below); the refinement to the lock's code is
     owed (PLAN.md, the pipe's row, g4). pipe.c is emitted from the
     program's five operations (pipe_gen.lean); what they call beside
