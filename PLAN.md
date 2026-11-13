@@ -2120,6 +2120,35 @@ here: whether this earns a place in HACKING's "check on executions
 first", for which sizes, and what a `choose` and a `call` cost it.
 A "no violation" is a run of compiled code, a check as the
 simulators are, not a theorem.
+X4 (on the owner's word of 2026-11-13; smaller model with care;
+alone; the coordinating session reads the result). The index of the
+root's Guarantees. A new Guarantees.lean at the root (a lakefile
+root, a line in the root Makefile's check, README's tree, HACKING's
+table, and one sentence in the root INVARIANTS.md that names it).
+It proves nothing new. For each Guarantee of the root INVARIANTS.md,
+in that file's order: its text in a comment; then, for each theorem
+of the tree that backs a part of it, a theorem here whose statement
+is that theorem's statement written out again in full, hypotheses
+and instance bounds included, and whose proof is the theorem's name
+(so a change upstream breaks the index and is read again); then an
+entry in one table `index` (a structure: the Guarantee's name; a
+status of three, backed, backed in part, not backed; the theorems
+by name; the instance the theorems are of, as the Lean has it (CPUs,
+threads, levels, tables); the trusted links, each a _prims.h
+contract or a line of arch/x86_64/INVARIANTS.md by its heading; and
+"not covered", in a sentence each). A Guarantee, or a clause of
+one, with no theorem is an entry that says so: no sorry, no axiom,
+no theorem stated to stand in for it. The build prints the count of
+each status. Written from the Lean statements, not from the
+INVARIANTS files' "Proved" notes: where it is not plain that a
+theorem backs a clause, the clause is "not covered" with the reason.
+Known before starting, to be confirmed or corrected from the Lean:
+the theorems are of test programs at fixed sizes, not of the linked
+kernel; bounds count model steps of the CPUs waited on; no theorem
+states freedom from deadlock of the whole; the scheduler's wakeup
+latency is three stretches and not one statement. No proved file,
+no emitted byte changes. Second, if the first is in: the same for
+scheduler/INVARIANTS.md's Guarantees, in scheduler/Guarantees.lean.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
