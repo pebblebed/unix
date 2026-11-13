@@ -7625,7 +7625,7 @@ pc 362 with `cur = sq`, its read unanswerable, no wake on its way.
 Owed, in order, as grains (2026-11-12, at the wind-down; each for one
 small session; G1, G2, G3, G6 and G7 can run side by side, G4 follows
 G1, G5 follows G4):
-G1. A reader does come to wait. (taken, 2026-11-12) File: a new proof-only
+G1. A reader does come to wait. (done, 3b63d1a) File: a new proof-only
 devices/tty/tty_rw_reach.lean (lakefile root; named in
 devices/tty/Makefile's lake build line beside tty_rw_wait). Statement:
 a state reached from `init 2` in `RW.progR` with CPU 0 satisfying
