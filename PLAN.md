@@ -1272,7 +1272,7 @@ with a minimum at or above FD_MAX is EINVAL (EMFILE here). Check
 getdents64 and fstat on an O_PATH descriptor against the reference
 kernel while there. And files/fdcall_prims.h's "f->flags is written
 once" is stale since F_SETFL: correct the contract.
-(c12; taken, 2026-11-13) Paths, files/vncall.lean and files/opencall.lean. faccessat:
+(c12; done, 2026-11-13) Paths, files/vncall.lean and files/opencall.lean. faccessat:
 X_OK on a directory with no execute bit is 0 as root (EACCES here);
 EROFS for W_OK spares every type but a regular file, a directory
 and a link (only a character device here). openat: ENOENT with
@@ -1282,6 +1282,29 @@ be tried and EROFS is right (any ENOENT gives EROFS here: find
 exactly what the reference kernel returns for a missing parent);
 O_RDONLY with O_TRUNC on a read-only filesystem is EROFS, EISDIR
 for a directory (not refused here).
+DONE, 2026-11-13. The judge: user/t_file.c's last section remounts
+the reference root read-only (mount is ENOSYS here, where the root
+already is), so both kernels answer for a read-only root. (1)
+faccessat X_OK on a directory with no execute bit: matches, at
+363b06a (vn_access in calls.c and its contract in vncall_prims.h:
+EACCES only for a non-directory; vncall.lean reads the use's answer
+as anything, so its text, theorems and vncall.c stand; the case is
+/root/nox, a new 644 directory in user/initramfs.manifest). (2) W_OK
+sparing every type but a file, a directory and a link: as noted on
+Linux, but owed: not reachable from the archive (no FIFO, block
+device or socket can be put in it without a new kind in
+tools/mkinitrd.py, and a pipe has no vnode here); the call is as it
+was. (3) ENOENT with O_CREAT: as noted, and the reference answers
+ENOENT for a missing parent ("/nowhere/new", "/etc/missing/new") and
+for the empty path, and EISDIR for "/etc/new/" (a trailing slash);
+owed to g6: telling these from a missing last name wants the walk
+to a parent; the cases that agree are in t_file. (4) O_TRUNC
+without the write mode: matches, at 9116e01 (open_truncates drops
+the write mode; open_truncates_dir, EISDIR, a new check after it in
+opencall.lean, open_tr proved of the new text; opencall.c
+regenerated); access mode 3 with O_TRUNC on a file was opened here
+too and is EROFS there, now here. ABI.md's faccessat and openat
+lines say so.
 (c14; taken, 2026-11-13; cut by the coordinating session 2026-11-13 from what c9 saw;
 smaller model; alone in files/resolve.lean; c11's and c12's common
 paragraph is its rule: the reference kernel is the judge, a failing
