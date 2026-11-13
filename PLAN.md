@@ -967,7 +967,7 @@ files/fcntl.lean: its six requests, F_DUPFD and F_DUPFD_CLOEXEC as
 c3's dup, F_GETFD and F_SETFD the table's calls, F_GETFL and F_SETFL
 get, use, put with the flags' read and masked store as primitives;
 EINVAL for any other.
-(c5) A new files/vncall.lean, emitted as files/vncall.c: the
+(c5; taken, 2026-11-13) A new files/vncall.lean, emitted as files/vncall.c: the
 vnode's get, use, put, one shape, with sys_stat, sys_faccessat and
 sys_readlinkat as instances: calls.c's `resolve` is the get (a
 primitive here, answering a vnode with a reference or an error),
