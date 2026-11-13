@@ -861,7 +861,7 @@ two assignments. Imitate rootedS and rooted_tr (Tr.wp, no loop);
 Chain's frame under a store to mnext at a record outside the list is
 one induction, as chain_congr in files/walk_inv.lean. Check: `make`
 with "mtab.c matches mtab.lean", boot, differential.
-(g5, smaller model, by reading then imitation; after g4; taken, 2026-11-13) The boot
+(g5, smaller model, by reading then imitation; after g4; done, 2026-11-13, 15c4a83) The boot
 table is the one record. With g4's triple, state in
 files/mtab_boot.lean that one mount_link from the empty table
 (mounts NULL) leaves Chain [M], and say in files/INVARIANTS.md, under
