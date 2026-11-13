@@ -8018,7 +8018,7 @@ devices/console/printk.lean on tty_lockF's shape with the console's
 lock; imitate devices/tty/tty_io.lean (one function, one region or
 none). Check: boot test (every line of it goes through printk) and
 test/diff. Smaller model if the loop has no early return.
-G7. devices/INVARIANTS.md, "The interrupt side": when time/'s mend of
+G7 (taken, 2026-11-13). devices/INVARIANTS.md, "The interrupt side": when time/'s mend of
 handoff_post's wake lands (this entry, FOUND), say there what the
 interrupt thread now relies on; a paragraph, no Lean.
 (2) `section_spec`'s second half between two TSO states, and the
