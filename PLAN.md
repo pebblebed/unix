@@ -1150,7 +1150,7 @@ assign `fr`. Two windows, under a minute. Left stale, outside the
 grain's files: HACKING.md's "What builds what" does not list
 rw_ledger.lean under files/Makefile.
 (g8, smaller model, by imitation if a model is found, else LARGER;
-alone) A bound on the pipe's lock section as a symbolic constant.
+alone; taken, 2026-11-13) A bound on the pipe's lock section as a symbolic constant.
 Find how files/fd.lean or files/rw.lean states its section's bound
 (INVARIANTS.md, "Bounds are symbolic constants"), and state the
 pipe's the same way: the longest path from an acquire's exchange to
