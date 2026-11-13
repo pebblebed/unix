@@ -1197,7 +1197,7 @@ of `fault_clean` with 184 and `unE`. Check: the simulator prints
 Landed as stated (vm/cow_tlb.lean, `unmap_clean`; `unE` in
 vm/cow_inv.lean, the three ranges to 184; the simulator prints `ok`
 and fails on the clause negated, so pcs 182 to 184 are visited).
-(g3, smaller model, by imitation; alone, after g1 or beside it)
+(g3, smaller model, by imitation; alone, after g1 or beside it; taken, 2026-11-13)
 `writable_kept` and `share_clean` of the concrete program. In
 vm/cow_ref.lean, by `refines` and `refines_pc`/`refines_local`
 (vm/space_sim.lean's `unmap_clean_c` is the pattern for a statement
