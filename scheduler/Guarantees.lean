@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.root_fair2
+import scheduler.whole2_qf
 import scheduler.loop_ipi2
 import scheduler.loop_irq2
 import scheduler.loop_step
@@ -118,7 +119,13 @@ def liveness : Row where
 > as nothing outranks its level on that CPU [...]. A thread leaves a
 > queue only by the pop of a pick that then claims it, and a thread is
 > added to a level at its tail, so the levels are FIFOs in fact. [...]
-> Under requeues [...] Not proved.
+> Under requeues (sched_requeue): a requeue moves a thread to the tail
+> of another level of its queue, so the bound runs from the last
+> instant the thread itself was enqueued or requeued, with p the
+> threads ahead of it at its level at that instant; other threads'
+> moves into its level land behind it. Proved [...] of the loop with
+> requeues beside it, where whoever a CPU waits on is counted, a CPU or
+> an agent inside a requeue.
 -/
 
 open Model Scheduler.Whole2 in
@@ -141,16 +148,61 @@ theorem peers_leaves_by_pop {n : Nat} {s : Sys n} {Q Q' : Nat → List Nat} {L :
     (s.cpu k).pc = 139 ∧ (s.cpu k).l "pi" = i ∧ (s.cpu k).l "next" = τ :=
   Scheduler.Whole2.leaves_by_pop hG k v hJ' i τ hτ hτ'
 
+open Model Scheduler.Whole2 Scheduler.Whole2Q in
+/-- whole2_qf.lean, `peers_bounded`: the same with requeues beside the
+loop. On the joined system (whole2_qa.lean: the loop on n CPUs and m
+agents each forever calling sched_requeue), a thread on a level with p
+ahead of it, for as long as it stays there among peers, waits at most
+(p + 2) * (LIVE_MAX (n + m) TS + 1) steps of those its CPU waits on,
+CPUs and agents. -/
+theorem peers_bounded_requeue {n m : Nat} {x : Joint n m} (hn : n ≤ Scheduler.Loop.NCPU)
+    (d : Fin n) (pin : Bool) (lvl : Nat) (hlvl : lvl < 4) (τ : Nat) {TS : Nat} {c0 c : Clock n}
+    (hr : Actors.PReach jstep (Scheduler.Whole2Q.sched TS) c0 (jinit n m) c x)
+    {Q : Nat → List Nat} (hJ : JQF x.p Q (srcOf x.ag)) {σ : Actors.Trace (Actor n m)} {k : Nat}
+    (hd : Actors.Paced jstep (Scheduler.Whole2Q.sched TS) c x σ)
+    (ha : Actors.Awaited jstep (QueuedJ d pin lvl τ) (AwJ d) x σ k) :
+    k ≤ (pos τ (Q (qOf d pin * 4 + lvl)) + 2) * (LIVE_MAX (n + m) TS + 1) :=
+  Scheduler.Whole2Q.peers_bounded hn d pin lvl hlvl τ hr hJ hd ha
+
+open Model Scheduler.Whole2 Scheduler.Whole2Q in
+/-- whole2_qf.lean, `leaves_by_pop_or_requeue`: with requeues beside
+the loop a thread leaves a level only by the pop of a pick, or by a
+step of a requeue of that very thread. -/
+theorem peers_leaves_requeue {n m : Nat} {x : Joint n m} {a : Sys n} {Q : Nat → List Nat}
+    {L : Lists n} (hn : n ≤ Scheduler.Loop.NCPU) (h : QI x a Q L) (hG : Good x.ag x.p Q L)
+    (b : Actor n m) (v : Nat) {F' : Src} {Q' : Nat → List Nat}
+    (hJ' : JQF (jstep x b v).p Q' F') (i τ : Nat) (hτ : τ ∈ Q i) (hτ' : τ ∉ Q' i) :
+    (∃ k, b = .inl k ∧ (x.p.cpu k).pc = 139 ∧ (x.p.cpu k).l "pi" = i ∧
+      (x.p.cpu k).l "next" = τ) ∨
+    (∃ j, b = .inr j ∧ (x.ag j).l "t" = τ) :=
+  Scheduler.Whole2Q.leaves_by_pop_or_requeue hn h hG b v hJ' i τ hτ hτ'
+
+open Model Scheduler.Whole2 Scheduler.Whole2Q in
+/-- whole2_qf.lean, `fifo_agent`: a requeue's step leaves a level as
+it was, adds a thread at its tail, or takes its own thread out of it:
+another thread's move into a level lands behind those on it. -/
+theorem peers_requeue_at_tail {n m : Nat} {x : Joint n m} {a : Sys n} {Q : Nat → List Nat}
+    {L : Lists n} (hn : n ≤ Scheduler.Loop.NCPU) (h : QI x a Q L) (j : Fin m) (v : Nat)
+    {F' : Src} {Q' : Nat → List Nat} (hJ' : JQF (jstep x (.inr j) v).p Q' F') :
+    ∀ i, Q' i = Q i ∨ (∃ t, Q' i = Q i ++ [t]) ∨
+      ∃ l1 l2, Q i = l1 ++ (x.ag j).l "t" :: l2 ∧ Q' i = l1 ++ l2 :=
+  Scheduler.Whole2Q.fifo_agent hn h j v hJ'
+
 def starvationFreedom : Row where
   guarantee := "Starvation freedom among peers"
   status := .backedInPart
-  theorems := [``Scheduler.Whole2.peers_bounded, ``Scheduler.Whole2.leaves_by_pop]
+  theorems := [``Scheduler.Whole2.peers_bounded, ``Scheduler.Whole2.leaves_by_pop,
+    ``Scheduler.Whole2Q.peers_bounded, ``Scheduler.Whole2Q.leaves_by_pop_or_requeue,
+    ``Scheduler.Whole2Q.fifo_agent]
   «instance» := [whole2 ++ ", without a requeue",
-    "on the schedules `sched TS` allows, counting the steps of the CPUs waited on"]
-  trusted := ["as Liveness: the Tick and need-resched read as `sched TS`"]
+    "on the schedules `sched TS` allows, counting the steps of the CPUs waited on",
+    "under requeues: whole2_qa.lean's joined system, that program on n CPUs and m agents each forever calling runqueue2.lean's sched_requeue on some thread and some level, on one store and the same queue locks, from `jinit n m`; on the schedules `Whole2Q.sched TS` allows, counting the steps of the CPUs and agents waited on"]
+  trusted := ["as Liveness: the Tick and need-resched read as `sched TS`",
+    "under requeues, also: that a thread inside sched_requeue is run while a CPU spins behind its ticket (an agent's steps are among those counted; the tick's clock counts them) is read, not proved: the requeue's section is entered with preemption off (runqueue2.lean, pc 12), and that this keeps its thread on a CPU is the kernel's, not this model's, where an agent is no CPU's thread"]
   notCovered := [
-    "The bound is (p + 2) * (LIVE_MAX n TS + 1) model steps of the CPUs waited on, not the instructions of the text.",
-    "Requeues (sched_requeue): not proved, as the text says; the program has none.",
+    "The bound is (p + 2) * (LIVE_MAX n TS + 1) model steps of the CPUs waited on, not the instructions of the text; under requeues (p + 2) * (LIVE_MAX (n + m) TS + 1) steps of the CPUs and agents waited on, an agent one more party at each lock.",
+    "Under requeues the bound is of the joined system's schedules with the agents counted; of the CPUs' steps alone there is none (Whole2Q.behind_agent: behind a requeue's ticket a CPU waits on no CPU).",
+    "The agents call sched_requeue with any thread and any level; that the lending walk's calls are among these, and adaptive.lean's calls of the walk, is not a theorem (PLAN.md, row B1b, G8).",
     "That lower-priority starvation is the only starvation is not a theorem."]
 
 /-! ## 3. Fairness
@@ -667,6 +719,12 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms peers_bounded
 /-- info: 'Scheduler.Guarantees.peers_leaves_by_pop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms peers_leaves_by_pop
+/-- info: 'Scheduler.Guarantees.peers_bounded_requeue' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms peers_bounded_requeue
+/-- info: 'Scheduler.Guarantees.peers_leaves_requeue' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms peers_leaves_requeue
+/-- info: 'Scheduler.Guarantees.peers_requeue_at_tail' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms peers_requeue_at_tail
 /-- info: 'Scheduler.Guarantees.wakeup_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms wakeup_enter_bounded
 /-- info: 'Scheduler.Guarantees.wakeup_drain_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/

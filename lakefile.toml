@@ -143,6 +143,7 @@ root = "arch.x86_64.hal.sigreturn_gen"
 name = "model"
 srcDir = "."
 roots = [
+  "model.Actors",
   "model.Chain",
   "model.Count",
   "model.DRF",
@@ -152,6 +153,7 @@ roots = [
   "model.Lag",
   "model.Lang",
   "model.Pace",
+  "model.Actors",
   "model.Print",
   "model.Progress",
   "model.Refine",
@@ -376,8 +378,12 @@ roots = [
   "scheduler.whole2_live",
   "scheduler.whole2_q",
   "scheduler.whole2_qa",
+  "scheduler.whole2_qf",
+  "scheduler.whole2_ql",
   "scheduler.whole2_qp",
   "scheduler.whole2_qs",
+  "scheduler.whole2_qt",
+  "scheduler.whole2_qv",
   "scheduler.whole2_r",
   "scheduler.whole2_rf",
   "scheduler.whole2_thm",

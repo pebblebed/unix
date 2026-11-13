@@ -180,9 +180,40 @@ Under requeues (sched_requeue, scheduler/runqueue2.lean): a requeue
 moves a thread to the tail of another level of its queue, so the
 bound runs from the last instant the thread itself was enqueued or
 requeued, with p the threads ahead of it at its level at that
-instant; other threads' moves into its level land behind it. Not
-proved; root_fair2's peers_bounded is of the program without a
-requeue (PLAN.md, row B1b, grain G7).
+instant; other threads' moves into its level land behind it. Proved
+(scheduler/whole2_qf.lean: Whole2Q.peers_bounded, peers_fair;
+fifo_agent, leaves_by_pop_or_requeue, pos_step) of the same program
+with requeues beside it (scheduler/whole2_qa.lean's joined system: n
+CPUs, and m agents each forever calling sched_requeue on any thread
+and any level, on one store and the same queue locks), on Liveness's
+schedules read of that system, in steps of those the thread's CPU
+waits on, who are CPUs and agents: a CPU that spins for a queue's
+lock behind a requeue's ticket waits on that agent, the tick's clock
+counts the agent's steps as it counts a holder CPU's, and the
+requeue's tenure (its spin's exit and a section of at most 41 steps)
+is in the ranking, within the CORE = 53 a CPU's tenure costs. The
+bound is (p + 2) * (LIVE_MAX (n + m) TS + 1): Liveness's constants
+with an agent one more party at each lock; Liveness, "The scheduler
+is bounded" and "The tick brings a CPU to the scheduler" hold of the
+joined system with n + m for n likewise (scheduler/whole2_qv.lean,
+whole2_ql.lean, whole2_qt.lean). A requeue's step leaves a FIFO as it
+was, adds a thread at its tail, or takes the requeue's own thread out
+of it; so a thread leaves a FIFO only by a pick's pop or by its own
+requeue, after which its count begins again at the tail of the level
+asked, and a requeue of a thread ahead of it only moves it up.
+"Nothing outranks its level" is of every instant of the wait: a
+requeue may move a thread into a better level of the queue, and from
+then on the thread is outranked. Under requeues Liveness's goal has
+one more way to lapse: a queue whose only thread is in mid-move by a
+requeue, off its level and not yet on the level asked, has no head
+for those steps. Counting the CPUs' steps alone there is no bound:
+behind a requeue's ticket a CPU waits on no CPU (Whole2Q.behind_agent;
+scheduler/whole2_rq_sim.py --cpus fails at the first such instant).
+So the guarantee rests on a thread inside a requeue's section being
+run, which the section's preempt_disable is read, not proved, to
+give; and the agents' calls are of any thread and any level, the
+lending walk's being among them not yet a theorem (PLAN.md, row B1b,
+G8).
 
 Fairness. Among peers that are continuously runnable or running on one
 CPU, no thread's lag ever exceeds TS in magnitude. Time a thread spends

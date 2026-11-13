@@ -33,14 +33,41 @@
 # and, whenever no agent is inside a lock section, everything
 # whole2_sim.py checks of the loop alone: its structure, its owners,
 # and its simulation relation to loop.lean's program, an agent's steps
-# being no step of that program. The loop's ranking (whole2_live) is
-# not checked: an agent's tenure is a wait it does not count.
+# being no step of that program.
+# The bounds (row B1b, G7; scheduler/whole2_ql.lean and the modules
+# over it). The runs are paced: scheduler/loop_irq2_sim.py's tick, a
+# clock per CPU in the steps of whoever that CPU waits on, the choice
+# of `more` forced to 0 once it has reached TS, an online count of at
+# least 1. Whoever a CPU waits on is a CPU or an agent: while it spins
+# behind a requeue's ticket it waits on that agent, whose tenure is in
+# the ranking (a spin's exit and a section of at most 41 steps, within
+# the 53 a CPU's tenure costs: so the loop's constants stand with
+# n + m for n). Checked after every step, of every CPU:
+#   - it waits on exactly one CPU or agent;
+#   - the loop's rankings with the agents' tenures in the lock waits
+#     (whole2_live's `mu`, loop_irq2's of "at the drain's exchange",
+#     root_live2's of the claim): no step of a CPU or an agent raises
+#     one, a step of whoever is waited on lowers it, and each is within
+#     its bound at n + m;
+#   - the root guarantee and starvation freedom among peers, as
+#     loop_irq2_sim.py counts them, a requeue's steps among the awaited:
+#     a thread with p threads ahead on its FIFO, nothing outranking its
+#     level, is there for at most (p + 2) * (LIVE_MAX + 1) awaited
+#     steps, counted from when it was last put there, by an enqueue or
+#     by a requeue; and the ranking of that bound (root_fair2's `FMeas`)
+#     falls likewise, a requeue of a thread ahead lowering the position
+#     and a requeue into the level landing behind.
+# With --lax (no tick) or --cpus (a CPU waits on CPUs only, as
+# root_fair2's `Aw` has it: behind a requeue's ticket it waits on
+# nobody) the same checks, which must fail.
 # From the repository root:
-#   python3 scheduler/whole2_rq_sim.py [runs] [agents]
+#   python3 scheduler/whole2_rq_sim.py [runs] [agents] [--lax] [--cpus]
 import os, random, re, sys
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import whole2_sim as W
-from whole2_sim import Bad, L_, gget, chain
+import loop_irq2_sim as I
+from whole2_sim import Bad, L_, gget, chain, CORE
 
 NPRIO, NQUEUES = W.NPRIO, W.NQUEUES
 NTHR = W.NCPU + W.NWORK
@@ -245,7 +272,230 @@ def check_relF(s, a, n, moving):
     finally:
         W.popped = real
 
-def one_run(seed, n, m, steps, stats):
+# ---------------------------------------------------------------------
+# The bounds, the agents' tenures counted (row B1b, G7).
+TS = I.TS
+
+def a_notice(c):
+    "steps for a spinning agent whose ticket is being served to leave the spin (pcs 14 to 18)"
+    ok = L_(c, 'sv') == L_(c, 'tk')
+    return {14: 2, 15: 1 if ok else 5, 16: 4, 17: 3, 18: 2 if ok else 6}[c['pc']]
+
+def a_rk(c):
+    "an agent's tenure once its ticket is served: the section goes forward only"
+    return 60 - c['pc'] if a_in_section(c) else a_notice(c) + 41
+
+def jwait(s, n, q, tk):
+    "the tenures ahead of ticket tk at lock q: the CPUs' and the agents'"
+    o = gget(s['g'], ('lk_owner', q)); w = 0
+    for cj in s['cpu']:
+        if W.site_of(cj['pc']) is not None:
+            qj, tj, _ = W.lk(cj)
+            if qj == q and tj < tk: w += W.rk_owner(cj) if tj == o else CORE
+    for cj in s['ag']:
+        if a_held(cj) and L_(cj, 'q') == q and L_(cj, 'tk') < tk:
+            w += a_rk(cj) if L_(cj, 'tk') == o else CORE
+    return w
+
+def jmu(s, n, N, d):
+    "whole2_sim.py's `mu`, the constants at N = n + m and the agents in the wait"
+    g = s['g']; c = s['cpu'][d]; pc = c['pc']
+    LK = W.LOCKB(N); nC = N * CORE
+    sp = W.spinning(c); tn = sp and W.turn(s, c)
+    nt = (W.notice(c) if tn else 6) if sp else 0
+    wait = 0
+    if sp and not tn:
+        q, tk, _ = W.lk(c); wait = jwait(s, n, q, tk)
+    F = 56 + LK; b158 = 25 + F; RB = 64 + nC; b108 = b158 + 5 * RB + 10; TB = 40 + nC
+    if 183 <= pc <= 238:
+        if pc <= 205: base = 239 - pc + LK
+        elif pc <= 210: base = 28 + nt
+        else: base = 239 - pc
+    elif 158 <= pc <= 182:
+        base = 183 - pc + F
+    elif 117 <= pc <= 157:
+        lim = L_(c, 'lim'); rnd = L_(c, 'rnd')
+        if pc == 117: base = b158 + max(0, lim - rnd) * RB + 1
+        elif pc >= 152:
+            base = b158 + max(0, lim - rnd) * RB + {152: 5, 153: 4, 154: 3, 155: 4, 156: 3, 157: 2}[pc]
+        else:
+            if pc <= 120: r = 182 + nC - pc
+            elif pc <= 125: r = 55 + nt
+            elif pc <= 148: r = 8 + W.rk_sec(c)
+            else: r = 157 - pc
+            base = b158 + max(0, lim - rnd - 1) * RB + r
+    elif 108 <= pc <= 116:
+        base = b158 + 5 * RB + 1 + 117 - pc
+    elif 71 <= pc <= 107:
+        ell = W.wlen(s, n, W.droot(c))
+        if pc == 71: base = ell * TB + 1 + b108
+        else:
+            if pc <= 75:
+                if gget(g, ('wnext', L_(c, 'wc'))) == W.PENDING: r = 6
+                elif pc == 72: r = 2
+                elif pc == 74: r = 3
+                elif pc == 73: r = 4 if L_(c, 'wn') == W.PENDING else 1
+                else: r = 5 if L_(c, 'wn') == W.PENDING else 2
+                r += 33 + nC
+            elif pc <= 84: r = 25 + nC + 84 - pc
+            elif pc <= 89: r = 18 + nt
+            else: r = 108 - pc
+            base = (max(0, ell - 1) if pc <= 103 else ell) * TB + r + 1 + b108
+    else:
+        assert pc == 70
+        base = 12 * TB + 2 + b108
+    return base + wait
+
+def jlock_part(s, n, c):
+    if W.site_of(c['pc']) is None: return 0
+    if W.turn(s, c): return W.rk_owner(c)
+    q, tk, _ = W.lk(c)
+    return (47 if 119 <= c['pc'] <= 150 else 15) + 6 + jwait(s, n, q, tk)
+
+def jwrk(s, n, N, c):
+    "loop_irq2_sim.py's `wrk` at N"
+    pc = c['pc']; nC = N * CORE
+    again = 45 + nC if L_(c, 'more') == 1 else 0
+    if pc <= 21: return 23 - pc
+    if pc == 22: return 1 + again
+    if pc <= 40: return 68 - pc + nC
+    if pc <= 60: return 6 + jlock_part(s, n, c)
+    if pc == 69: return 2 + again
+    return {61: 6, 62: 5, 63: 8, 64: 7, 65: 6, 66: 5, 67: 4, 68: 3}[pc]
+
+def jrank(s, n, N, d, age):
+    "at the drain's exchange"
+    c = s['cpu'][d]; pc = c['pc']
+    if 71 <= pc <= 238: return jmu(s, n, N, d) + TS + I.WORK(N) + 1
+    if age[d] < TS: return TS - age[d] + I.WORK(N) + 1
+    return jwrk(s, n, N, c)
+
+def jrank2(s, n, N, d, q, age):
+    "the claim: root_live2's `LMeas`"
+    c = s['cpu'][d]; pc = c['pc']
+    if I.will_claim(c, q): return jmu(s, n, N, d)
+    if 70 <= pc <= 238: return jmu(s, n, N, d) + TS + I.WORK(N) + 1 + W.SCHED_MAX(N)
+    return (TS - age[d] + I.WORK(N) + 1 if age[d] < TS else jwrk(s, n, N, c)) + W.SCHED_MAX(N)
+
+def jawaited(s, n, d, cpus_only):
+    "whom CPU d waits on: actors 0 to n - 1 are the CPUs, n and up the agents"
+    c = s['cpu'][d]; pc = c['pc']
+    if W.spinning(c) and not W.turn(s, c):
+        q, tk, _ = W.lk(c); o = gget(s['g'], ('lk_owner', q))
+        out = [j for j in range(n) if W.site_of(s['cpu'][j]['pc']) is not None and
+               W.lk(s['cpu'][j])[0] == q and W.lk(s['cpu'][j])[1] == o]
+        if not cpus_only:
+            out += [n + j for j, a in enumerate(s['ag'])
+                    if a_held(a) and L_(a, 'q') == q and L_(a, 'tk') == o]
+        return out
+    if 72 <= pc <= 75 and gget(s['g'], ('wnext', L_(c, 'wc'))) == W.PENDING:
+        return [j for j in range(n) if W.linking(s['cpu'][j], L_(c, 'wc'))]
+    return [d]
+
+def pop_flag(c, q):
+    "root_fair2's `popFlag`: popped in the queue's round, the claim to come"
+    return 1 if 140 <= c['pc'] <= 146 and L_(c, 'next') != 0 and I.will_claim(c, q) else 0
+
+class Bounds:
+    "the clock, and what is pending, across the steps of one run"
+    def __init__(self, n, m, cpus_only, stats):
+        self.n, self.N, self.cpus_only, self.stats = n, n + m, cpus_only, stats
+        self.age = [0] * n; self.starve = {}; self.queued = {}
+
+    def before(self, s, k):
+        "k is the actor about to step"
+        n, N, age = self.n, self.N, self.age
+        self.aw = {d: jawaited(s, n, d, self.cpus_only) for d in range(n)}
+        for d in range(n):
+            if len(self.aw[d]) != 1:
+                raise Bad(f'cpu {d} pc {s["cpu"][d]["pc"]} awaits {self.aw[d]}')
+            if self.aw[d][0] >= n: self.stats['behind'] += 1
+        self.enter = {d: (jrank(s, n, N, d, age), s['cpu'][d]['pc']) for d in range(n)
+                      if s['cpu'][d]['pc'] != 70}
+        self.mus = {d: (jmu(s, n, N, d), s['cpu'][d]['pc']) for d in range(n)
+                    if W.in_sched(s['cpu'][d])}
+        self.claim = False
+        if k < n:
+            c = s['cpu'][k]
+            self.claim = c['pc'] == I.CLAIMPC and gget(s['g'], ('state', L_(c, 'next'))) == W.RUNNABLE
+        self.kpc = s['cpu'][k]['pc'] if k < n else None
+        self.fm = {key: (p + pop_flag(s['cpu'][key[0]], key[1])) * (I.LIVE_MAX(N) + 1)
+                        + jrank2(s, n, N, key[0], key[1], age)
+                   for key, p in I.peers(s, n).items()}
+
+    def after(self, s, k):
+        n, N, age, aw, stats = self.n, self.N, self.age, self.aw, self.stats
+        for d in range(n):
+            if k == aw[d][0]: age[d] += 1
+        if self.kpc in I.RESET: age[k] = 0
+        for d, (mu0, p) in self.mus.items():
+            c = s['cpu'][d]
+            if not W.in_sched(c): continue
+            mu1 = jmu(s, n, N, d)
+            if p == 70 and mu0 > W.SCHED_MAX(N): raise Bad(f'pass: cpu {d} enters with {mu0}')
+            if mu1 > mu0 or (k == aw[d][0] and mu1 >= mu0):
+                raise Bad(f'pass: cpu {d} at {p} awaiting {aw[d][0]}: step of {k} took {mu0} to '
+                          f'{mu1} (pc {c["pc"]})')
+        for d, (r0, p) in self.enter.items():
+            if s['cpu'][d]['pc'] == 70:
+                stats['entries'] += 1
+                continue
+            r1 = jrank(s, n, N, d, age)
+            if r0 > I.ENTER_MAX(N): raise Bad(f'enter: cpu {d} at {p}: {r0} > {I.ENTER_MAX(N)}')
+            if r1 > r0 or (k == aw[d][0] and r1 >= r0):
+                raise Bad(f'enter: cpu {d} at {p} awaiting {aw[d][0]}: step of {k} took {r0} to '
+                          f'{r1} (pc {s["cpu"][d]["pc"]}, age {age[d]})')
+        # the root guarantee
+        claim = self.claim
+        if claim: stats['claims'] += 1
+        now = I.nonempty(s, n)
+        for key in list(self.starve):
+            d, q = key
+            cnt, r0, p = self.starve[key]
+            if key not in now or (claim and k == d):
+                del self.starve[key]
+                continue
+            r1 = jrank2(s, n, N, d, q, age)
+            if r1 > r0 or (k == aw[d][0] and r1 >= r0):
+                raise Bad(f'live: cpu {d} queue {q} at {p} awaiting {aw[d][0]}: step of {k} took '
+                          f'{r0} to {r1} (pc {s["cpu"][d]["pc"]}, age {age[d]})')
+            if k == aw[d][0]: cnt += 1
+            stats['worst'] = max(stats['worst'], cnt)
+            if cnt > I.LIVE_MAX(N):
+                raise Bad(f'live: queue {q} of cpu {d} non-empty for {cnt} > {I.LIVE_MAX(N)} '
+                          f'awaited steps, cpu at {s["cpu"][d]["pc"]}')
+            self.starve[key] = (cnt, r1, s['cpu'][d]['pc'])
+        for key in now:
+            if key not in self.starve and not (claim and k == key[0]):
+                r0 = jrank2(s, n, N, key[0], key[1], age)
+                if r0 > I.LIVE_MAX(N): raise Bad(f'live: ranking {r0} > {I.LIVE_MAX(N)}')
+                self.starve[key] = (0, r0, s['cpu'][key[0]]['pc']); stats['waits'] += 1
+        # starvation freedom among peers, a requeue's steps among those counted
+        nowp = I.peers(s, n)
+        for key in list(self.queued):
+            if key not in nowp:
+                del self.queued[key]
+                continue
+            cnt, bound = self.queued[key]
+            if k == aw[key[0]][0]: cnt += 1
+            if cnt > bound:
+                raise Bad(f'peers: thread {key[3]} on FIFO ({key[1]}, {key[2]}) of cpu {key[0]} '
+                          f'for {cnt} > {bound} awaited steps')
+            stats['peer_worst'] = max(stats['peer_worst'], cnt)
+            self.queued[key] = (cnt, bound)
+        for key, p in nowp.items():
+            if key not in self.queued:
+                self.queued[key] = (0, (p + 2) * (I.LIVE_MAX(N) + 1)); stats['peers'] += 1
+            if key in self.fm:
+                d, q = key[0], key[1]
+                f0 = self.fm[key]
+                f1 = (p + pop_flag(s['cpu'][d], q)) * (I.LIVE_MAX(N) + 1) + jrank2(s, n, N, d, q, age)
+                if f1 > f0 or (k == aw[d][0] and f1 >= f0):
+                    raise Bad(f'peers: thread {key[3]} on FIFO ({q}, {key[2]}) of cpu {d} awaiting '
+                              f'{aw[d][0]}: step of {k} took the ranking {f0} to {f1} '
+                              f'(position {p}, pc {s["cpu"][d]["pc"]})')
+
+def one_run(seed, n, m, steps, stats, lax=False, cpus_only=False):
     rnd = random.Random(seed)
     s = {'g': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}} for k in range(n)], 'ctx': {},
          'ag': [{'pc': A_FIRST, 'id': n + j, 'l': {}} for j in range(m)]}
@@ -253,6 +503,7 @@ def one_run(seed, n, m, steps, stats):
     sa = {'g': s['g'], 'cpu': s['ag'], 'ctx': {}}
     stall = [0] * (n + m)
     wrote = [False] * m
+    B = Bounds(n, m, cpus_only, stats)
     for step in range(steps):
         live = [k for k in range(n + m) if stall[k] == 0] or list(range(n + m))
         for k in range(n + m):
@@ -269,7 +520,14 @@ def one_run(seed, n, m, steps, stats):
                 ins = W.PROG[pc] if pc < W.N else None
                 if ins is not None and ins[0] == '.choose':
                     v = v % W.ev(s['cpu'][k], ins[2])
+                    if pc in I.MORE:
+                        if rnd.random() < 0.9: v = 1      # a thread that would run for ever
+                        if B.age[k] >= TS and not lax:    # the tick
+                            if v == 1: stats['forced'] += 1
+                            v = 0
+                    if pc == I.NC and v == 0: v = 1       # smp_online() is at least 1
                 W.v_last[0] = v
+                B.before(s, k)
                 W.exec1(s, k, v)
                 for av in W.answer(s, a, k, pc, v):
                     W.exec_generic(W.APROG, a, k, av)
@@ -285,6 +543,7 @@ def one_run(seed, n, m, steps, stats):
                 elif RQ[pc][0] == '.choose':
                     v = v % W.ev(c, RQ[pc][2])
                 before = {key: val for key, val in s['g'].items() if key[0] in LISTW}
+                B.before(s, k)
                 exec_rq(sa, j, v)
                 after = {key: val for key, val in s['g'].items() if key[0] in LISTW}
                 if before != after: wrote[j] = True
@@ -299,6 +558,7 @@ def one_run(seed, n, m, steps, stats):
             moving = check_src(s, n, where)
             check_relF(s, a, n, moving)
             if moving: stats['mid'] += 1
+            B.after(s, k)
             if not any(a_in_section(c) for c in s['ag']):
                 W.check_links(s, n)
                 W.check(s, n)
@@ -309,19 +569,36 @@ def one_run(seed, n, m, steps, stats):
             raise Bad(f'seed {seed} n {n} m {m} step {step} actor {k}: {e}')
 
 def main():
-    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 24
-    m = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-    stats = {0: 0, 1: 0, 'moved': 0, 'quiet': 0, 'mid': 0}
-    for r in range(runs):
-        one_run(8000 + r, 1 + r % W.NCPU, m, 60000, stats)
+    args = [x for x in sys.argv[1:] if not x.startswith('--')]
+    lax = '--lax' in sys.argv; cpus_only = '--cpus' in sys.argv
+    runs = int(args[0]) if len(args) > 0 else 24
+    m = int(args[1]) if len(args) > 1 else 2
+    stats = {0: 0, 1: 0, 'moved': 0, 'quiet': 0, 'mid': 0, 'forced': 0, 'entries': 0, 'claims': 0,
+             'waits': 0, 'worst': 0, 'peers': 0, 'peer_worst': 0, 'behind': 0}
+    try:
+        for r in range(runs):
+            one_run(8000 + r, 1 + r % W.NCPU, m, 60000, stats, lax, cpus_only)
+    except Bad as e:
+        if lax or cpus_only:
+            print(f'as it must, without the discipline: {e}')
+            return
+        raise
+    if lax or cpus_only:
+        raise SystemExit('the checks held without the discipline: it is not what they rest on')
     if runs >= 8 and stats['moved'] == 0:
         raise Bad('no requeue ever moved a thread')
     if runs >= 8 and stats['mid'] == 0:
         raise Bad('no instant had a thread in mid-move')
+    for key in ('forced', 'entries', 'claims', 'waits', 'peers', 'behind'):
+        if runs >= 8 and stats[key] == 0: raise Bad(f'no {key}: the bounds were checked of nothing')
     print(f'{runs} runs, {m} agents: {stats[1]} requeues returned 1 ({stats["moved"]} moved a thread), '
           f'{stats[0]} returned 0; every check held ({stats["quiet"]} instants with no agent in a section '
           f'had the loop\'s own checks; the relation with the source held at every instant, '
-          f'{stats["mid"]} of them with a thread in mid-move)')
+          f'{stats["mid"]} of them with a thread in mid-move); the bounds at n + m, TS = {TS}: '
+          f'{stats["forced"]} choices forced, {stats["entries"]} drain entries, {stats["claims"]} '
+          f'claims, {stats["waits"]} waits, the longest {stats["worst"]} of {I.LIVE_MAX(4 + m)} '
+          f'awaited steps; {stats["peers"]} threads queued among peers, the longest '
+          f'{stats["peer_worst"]}; {stats["behind"]} instants with a CPU waiting on a requeue')
 
 if __name__ == '__main__':
     main()

@@ -109,6 +109,10 @@ Map of the source tree:
                          monitor allows: a clock beside the system
                          and a choice it forces, which is what a
                          timer's interrupt is to a program),
+                         Actors.lean (Progress.lean and Pace.lean
+                         over any transition system: for two
+                         programs on one store, where a CPU of one
+                         may wait on an agent of the other),
                          Seq.lean (sequential code by its statement:
                          big-step runs with every index in bounds,
                          weakest preconditions and triples, and the
@@ -570,6 +574,20 @@ Map of the source tree:
       whole2_q.lean      whole2_thm's twelve theorems and
                          runqueue2_thm's requeue_moves of every
                          state the joined system reaches
+      whole2_ql.lean     whole2_live's bounds of the joined
+                         system: an agent's tenure of a queue's
+                         lock counted in a CPU's wait, so the
+                         constants stand with n + m for n; a step
+                         is a CPU's or an agent's (jstep), and who
+                         is waited on may be an agent (AwJ)
+      whole2_qt.lean     loop_irq2's tick of it: the clock counts
+                         the steps of whoever a CPU waits on
+      whole2_qv.lean     root_live2's root guarantee of it
+      whole2_qf.lean     starvation freedom among peers under
+                         requeues: a requeue's step leaves a FIFO
+                         as it was, adds at its tail or takes its
+                         own thread out (fifo_agent), and
+                         root_fair2's bound (peers_bounded)
       whole2_d.lean      what qprev, qof and qlv say of it, in
                          every reachable state (jd_reach): the
                          mirror, a listed thread names its list, a

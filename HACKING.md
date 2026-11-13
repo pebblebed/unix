@@ -132,7 +132,13 @@ What builds what
                                 (loop_irq2), the root guarantee's
                                 (root_live2), the peers'
                                 (root_fair2), the reschedule
-                                interrupt's (loop_ipi2), and
+                                interrupt's (loop_ipi2), the
+                                requeue beside the loop (whole2_jf,
+                                whole2_rf, whole2_df, whole2_qa,
+                                whole2_qp, whole2_qs, whole2_q) and
+                                its liveness (whole2_ql, whole2_qt,
+                                whole2_qv, whole2_qf, over
+                                model/Actors.lean), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
                                 and the proof-only sleepq_tso and
@@ -363,6 +369,16 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        one macro, the stores by
                                        dlist.lean's lemmas; whole2_qa
                                        and whole2_q <2)
+    scheduler/whole2_ql, _qt,
+      _qv, _qf, model/Actors     <15 each (the liveness modules over the
+                                       joined system: a program step by
+                                       whole2_live's, loop_irq2's,
+                                       root_live2's and root_fair2's own
+                                       proofs, generated from their text
+                                       with the agents a parameter; an
+                                       agent's step by one table of the
+                                       requeue's text and nine pcs
+                                       evaluated)
     scheduler/whole2_dw          ~210 (two facts of each of the 239
                                        instructions, by evaluation;
                                        whole2_d, the assembly, <5)
