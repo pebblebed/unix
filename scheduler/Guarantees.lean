@@ -1,0 +1,721 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import scheduler.root_fair2
+import scheduler.loop_ipi2
+import scheduler.loop_irq2
+import scheduler.loop_step
+import scheduler.sleepq_inv
+import scheduler.runqueue2_thm
+import scheduler.runqueue2_bound
+import scheduler.wakelist_irq
+
+/-!
+# scheduler/Guarantees.lean
+
+The index of scheduler/INVARIANTS.md's Guarantees (PLAN.md, grain X4),
+in the form of the root's Guarantees.lean, which says what such an
+index is: for each Guarantee in that file's order, its text in a
+comment, each theorem cited as backing a part of it restated in full
+with the original as its proof, and an entry of the table `index`
+with a status, the theorems, the instance, the trusted links and what
+is not covered, a sentence each.
+
+It is an index and an audit, not a composition. Every theorem cited is
+of a test program of this directory's bodies (the loop of `loop.lean`
+alone, the run queues of `runqueue2.lean`, the sleep queues of
+`sleepq.lean`, the wake list of `wakelist.lean`, or `whole2.lean`'s
+loop with the real pick, enqueue, push and drain in its calls), with
+`choose` standing for the callers, not of the linked kernel. Bounds
+count model steps of the CPUs waited on, and where a Guarantee speaks
+of an interrupt the theorem has a discipline on the schedules in its
+place (`model/Pace.lean`: the tick's clock, the reschedule interrupt's
+clock), which the kernel's schedules are read, not proved, to obey.
+The cited theorems are headline ones; an omission under-claims.
+
+The build prints the count of each status (`#eval` at the end).
+-/
+
+namespace Scheduler.Guarantees
+
+/-- How much of a Guarantee the cited theorems state. -/
+inductive Status where
+  | backed
+  | backedInPart
+  | notBacked
+  deriving DecidableEq, Repr
+
+/-- One Guarantee's entry, a row of `index`. -/
+structure Row where
+  guarantee : String
+  status : Status
+  theorems : List Lean.Name
+  «instance» : List String
+  trusted : List String
+  notCovered : List String
+
+/-- The instance most theorems here are of: `whole2.lean`'s program. -/
+def whole2 : String :=
+  "whole2.lean's `prog`: the loop of loop.lean with runqueue2.lean's pick and enqueue and wakelist.lean's push and drain in its calls, on n CPUs with n ≤ NCPU, twelve threads, NPRIO = 4, from `init n`; a test program whose threads' work is arrivals picked by `choose`, not the linked kernel"
+
+/-! ## 1. Liveness
+
+> Liveness. If a thread is runnable on one of a CPU's run queues, then
+> within TS + INTR_OFF_MAX + CORE_MAX + 2 * S that CPU has claimed a
+> thread that was runnable, to switch to it in the same pass, or the
+> queue is empty, each thread that was on it claimed by another CPU's
+> pick. [...] The thread claimed is the oldest of the best level of
+> the queue it is taken from. This holds regardless of priority.
+-/
+
+open Model Scheduler.Whole2 in
+/-- root_live2.lean, `claim_bounded`: while CPU `d`'s queue `qOf d pin`
+is starved, the steps of the CPUs `d` awaits are at most LIVE_MAX n TS,
+on the tick's schedules (`sched TS`, with the online-count clause). -/
+theorem liveness_claim_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (pin : Bool) {TS : Nat} {m0 m : Clock n} (hr : PReach prog (sched TS) m0 (init n) m s)
+    {σ : Trace n} {c : Nat} (hd : Paced prog (sched TS) m s σ)
+    (ha : Awaited prog (Starved d (qOf d pin)) (Aw d) s σ c) : c ≤ LIVE_MAX n TS :=
+  Scheduler.Whole2.claim_bounded hn d pin hr hd ha
+
+open Model Scheduler.Whole2 in
+/-- root_live2.lean, `claim_in_pass`: a CPU that will claim in this
+pass does so within SCHED_MAX n. -/
+theorem liveness_claim_in_pass {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (pin : Bool) {TS : Nat} {m0 m : Clock n} (hr : PReach prog (sched TS) m0 (init n) m s)
+    (hA : willClaim pin (s.cpu d)) {σ : Trace n} {c : Nat} (hd : Paced prog (sched TS) m s σ)
+    (ha : Awaited prog (Starved d (qOf d pin)) (Aw d) s σ c) : c ≤ SCHED_MAX n :=
+  Scheduler.Whole2.claim_in_pass hn d pin hr hA hd ha
+
+open Model Scheduler.Whole2 in
+/-- root_live2.lean, `pick_best`: at the claim the thread taken is the
+head of the best non-empty level of its queue. -/
+theorem liveness_pick_best {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach prog (init n) s) (d : Fin n) (hp : (s.cpu d).pc = 139) :
+    (s.cpu d).l "next" ≠ 0 ∧ (s.cpu d).l "lvl" < 4 ∧
+    s.g "qhead" ((s.cpu d).l "q" * 4 + (s.cpu d).l "lvl") = (s.cpu d).l "next" ∧
+    ∀ j, j < (s.cpu d).l "lvl" → s.g "qhead" ((s.cpu d).l "q" * 4 + j) = 0 :=
+  Scheduler.Whole2.pick_best hn h d hp
+
+def liveness : Row where
+  guarantee := "Liveness"
+  status := .backedInPart
+  theorems := [``Scheduler.Whole2.claim_bounded, ``Scheduler.Whole2.claim_in_pass,
+    ``Scheduler.Whole2.pick_best]
+  «instance» := [whole2,
+    "on the schedules `sched TS` allows (loop_irq2.lean's tick clock plus smp_online() ≥ 1), counting the steps of the CPUs waited on (`Awaited`, `Paced`)"]
+  trusted := ["arch/x86_64/INVARIANTS.md: the Tick and the return from interrupt honouring need-resched, read as the discipline `sched TS` and not proved to be it",
+    "scheduler/loop_prims.h and runqueue_prims.h: the primitives the emitted loop calls"]
+  notCovered := [
+    "The bound is LIVE_MAX n TS model steps of the CPUs waited on; that it is TS + INTR_OFF_MAX + CORE_MAX + 2 * S instructions is read, not proved, and INTR_OFF_MAX is bound by no theorem.",
+    "The kernel's schedules being the tick discipline's is read, not proved: a schedule outside it has no bound (lax_runs_on).",
+    "\"Runnable on a queue\" is \"one of its four heads is not 0\"; that the linked kernel's queues are this program's is not a theorem.",
+    "Fixed at twelve threads and NPRIO = 4; no theorem is of more threads or levels."]
+
+/-! ## 2. Starvation freedom among peers
+
+> Starvation freedom among peers. A thread on a run queue with p
+> threads ahead of it at its level is taken off the queue, to run,
+> within (p + 2) * (TS + INTR_OFF_MAX + CORE_MAX + 2 * S), for as long
+> as nothing outranks its level on that CPU [...]. A thread leaves a
+> queue only by the pop of a pick that then claims it, and a thread is
+> added to a level at its tail, so the levels are FIFOs in fact. [...]
+> Under requeues [...] Not proved.
+-/
+
+open Model Scheduler.Whole2 in
+/-- root_fair2.lean, `peers_bounded`: a thread queued at a level with
+p ahead of it waits at most (p + 2) * (LIVE_MAX n TS + 1). -/
+theorem peers_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (pin : Bool) (lvl : Nat) (hlvl : lvl < 4) (τ : Nat) {TS : Nat} {m0 m : Clock n}
+    (hr : PReach prog (sched TS) m0 (init n) m s) {Q : Nat → List Nat} (hJ : JQ s Q)
+    {σ : Trace n} {c : Nat} (hd : Paced prog (sched TS) m s σ)
+    (ha : Awaited prog (Queued d pin lvl τ) (Aw d) s σ c) :
+    c ≤ (pos τ (Q (qOf d pin * 4 + lvl)) + 2) * (LIVE_MAX n TS + 1) :=
+  Scheduler.Whole2.peers_bounded hn d pin lvl hlvl τ hr hJ hd ha
+
+open Model Scheduler.Whole2 in
+/-- root_fair2.lean, `leaves_by_pop`: a thread leaves a level only by
+the pop of a pick. -/
+theorem peers_leaves_by_pop {n : Nat} {s : Sys n} {Q Q' : Nat → List Nat} {L : Lists n}
+    (hG : Good s Q L) (k : Fin n) (v : Nat) (hJ' : JQ (step prog s k v) Q') (i τ : Nat)
+    (hτ : τ ∈ Q i) (hτ' : τ ∉ Q' i) :
+    (s.cpu k).pc = 139 ∧ (s.cpu k).l "pi" = i ∧ (s.cpu k).l "next" = τ :=
+  Scheduler.Whole2.leaves_by_pop hG k v hJ' i τ hτ hτ'
+
+def starvationFreedom : Row where
+  guarantee := "Starvation freedom among peers"
+  status := .backedInPart
+  theorems := [``Scheduler.Whole2.peers_bounded, ``Scheduler.Whole2.leaves_by_pop]
+  «instance» := [whole2 ++ ", without a requeue",
+    "on the schedules `sched TS` allows, counting the steps of the CPUs waited on"]
+  trusted := ["as Liveness: the Tick and need-resched read as `sched TS`"]
+  notCovered := [
+    "The bound is (p + 2) * (LIVE_MAX n TS + 1) model steps of the CPUs waited on, not the instructions of the text.",
+    "Requeues (sched_requeue): not proved, as the text says; the program has none.",
+    "That lower-priority starvation is the only starvation is not a theorem."]
+
+/-! ## 3. Fairness
+
+> Fairness. Among peers that are continuously runnable or running on
+> one CPU, no thread's lag ever exceeds TS in magnitude. [...] Not
+> proved, and not provable of the tick's discipline as it stands.
+-/
+
+def fairness : Row where
+  guarantee := "Fairness"
+  status := .notBacked
+  theorems := []
+  «instance» := []
+  trusted := []
+  notCovered := [
+    "No theorem states a bound on lag; the text says it is false of a thread that yields early or whose slice a tick cuts short."]
+
+/-! ## 4. Wakeup latency
+
+> Wakeup latency. If a thread wakes and some CPU is idle, that thread,
+> or another of equal or higher priority, is running within IPI_MAX +
+> INTR_OFF_MAX + CORE_MAX + S instructions. [...] Proved in three
+> stretches [...]. Owed: the three as one statement [...].
+-/
+
+open Model Scheduler.Whole2 in
+/-- loop_ipi2.lean, `wake_enter_bounded`: a CPU sent a wake is at its
+drain's exchange within SCHED_MAX n + IPI + WORK n + 1, on the
+reschedule interrupt's schedules. -/
+theorem wakeup_enter_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    {IPI : Nat} {m0 m : Sent n} (hr : PReach prog (resched IPI) m0 (init n) m s) {t : Nat}
+    (ht : m d = some t) {σ : Trace n} {c : Nat} (hd : Paced prog (resched IPI) m s σ)
+    (ha : Awaited prog (Out d) (Aw d) s σ c) : c ≤ SCHED_MAX n + IPI + WORK n + 1 :=
+  Scheduler.Whole2.wake_enter_bounded hn d hr ht hd ha
+
+open Model Scheduler.Whole2 in
+/-- whole2_live.lean, `drain_bounded`: the drain is over within
+DRAIN_MAX n. -/
+theorem wakeup_drain_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (hr : Reach prog (init n) s) (hp : (s.cpu d).pc = 70) {σ : Trace n} {c : Nat}
+    (ha : Awaited prog (InDrain d) (Aw d) s σ c) : c ≤ DRAIN_MAX n :=
+  Scheduler.Whole2.drain_bounded hn d hr hp ha
+
+def wakeupLatency : Row where
+  guarantee := "Wakeup latency"
+  status := .backedInPart
+  theorems := [``Scheduler.Whole2.wake_enter_bounded, ``Scheduler.Whole2.drain_bounded,
+    ``Scheduler.Whole2.claim_in_pass]
+  «instance» := [whole2,
+    "the first stretch on the schedules `resched IPI` allows (the reschedule interrupt's clock), the third on those `sched TS` allows: two disciplines, two theorems"]
+  trusted := ["arch/x86_64/INVARIANTS.md, the Inter-processor interrupt and the return from interrupt honouring need-resched, read as `resched IPI`",
+    "sched_stub_wake's choice of need-resched or an IPI, hand-written C read as the discipline"]
+  notCovered := [
+    "The three stretches are three theorems on two disciplines; no theorem states them as one bound from the wake.",
+    "\"Some CPU is idle\" and the choice of an idle CPU: policy of the stub wake's callers that no theorem reads.",
+    "\"That thread, or another of equal or higher priority, is running\": the theorems end at the claim, not at the thread running after the switch.",
+    "Bounds in model steps of the CPUs waited on, not IPI_MAX + INTR_OFF_MAX + CORE_MAX + S instructions."]
+
+/-! ## 5. Idle is honest
+
+> Idle is honest. A CPU runs its idle loop only if its run queue and
+> wake list are empty, and it halts only with interrupts unmasked. The
+> idle thread never blocks and holds core locks only.
+-/
+
+open Model Scheduler.Whole2 Scheduler.Fifo Threads in
+/-- whole2_thm.lean, `idle_honest`: past init a CPU's idle thread is
+RUNNING and on no run queue and no wake list. -/
+theorem idle_honest {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Scheduler.Whole2.prog (init n) c) (k : Fin n) (hpc : 6 ≤ (c.cpu k).pc) :
+    c.g "state" (k.val + 1) = RUNNING ∧
+    (∀ i M, Chain (Nx c.g) (c.g "qhead" i) M → k.val + 1 ∉ M) ∧
+    (∀ d M, Chain (WSucc c) (c.g "whead" d) M → k.val + 1 ∉ M) :=
+  Scheduler.Whole2.idle_honest hn h k hpc
+
+def idleIsHonest : Row where
+  guarantee := "Idle is honest"
+  status := .backedInPart
+  theorems := [``Scheduler.Whole2.idle_honest]
+  «instance» := [whole2]
+  trusted := ["the idle loop and its halt: hand-written C and asm (scheduler/sched.c, arch/x86_64), read"]
+  notCovered := [
+    "\"Runs its idle loop only if its run queue and wake list are empty\": the program has no idle loop; no theorem states it.",
+    "\"Halts only with interrupts unmasked\": the program has no halt and no interrupt flag.",
+    "\"Never blocks and holds core locks only\": not stated; idle_honest states only that the idle thread is RUNNING and on no queue or list."]
+
+/-! ## 6. Stealing is atomic
+
+> Stealing is atomic. An idle CPU, on waking from its tick, may pop a
+> runnable thread from another CPU's run queue and run it, holding that
+> queue's lock alone [...]; the thread is never on two queues because
+> it is on none while running. A runnable thread does not wait on one
+> CPU's run queue while another CPU has been idle for longer than
+> BALANCE_MAX.
+-/
+
+open Model Scheduler.RunQueue2 in
+/-- runqueue2_thm.lean, `queues_separate`: run queues have no repeats
+and a thread is on at most one. -/
+theorem stealing_queues_separate {n : Nat} {s : Sys n}
+    (h : Reach Scheduler.RunQueue2.prog (init n) s) : Separate s :=
+  Scheduler.RunQueue2.queues_separate h
+
+open Model Scheduler.RunQueue2 in
+/-- runqueue2_thm.lean, `claim_wins`: the claim after a pop never
+fails. -/
+theorem stealing_claim_wins {n : Nat} {s : Sys n}
+    (h : Reach Scheduler.RunQueue2.prog (init n) s) : ClaimWins s :=
+  Scheduler.RunQueue2.claim_wins h
+
+def stealingIsAtomic : Row where
+  guarantee := "Stealing is atomic"
+  status := .backedInPart
+  theorems := [``Scheduler.RunQueue2.queues_separate, ``Scheduler.RunQueue2.claim_wins]
+  «instance» := ["runqueue2.lean's `prog`: sched_enqueue, sched_pick (any queue) and sched_requeue on any number of CPUs from `init n`, a test program with `choose` for the callers"]
+  trusted := ["scheduler/runqueue_prims.h: the core lock and the state word's compare-and-swap"]
+  notCovered := [
+    "BALANCE_MAX: no theorem bounds how long a runnable thread waits while another CPU is idle; the constant has no proof.",
+    "\"On waking from its tick\": the pick of another CPU's queue is a `choose` in the program, not tied to the idle loop or the tick."]
+
+/-! ## 7. Switches publish late
+
+> Switches publish late. A thread switched away from is made RUNNABLE
+> (enqueued) or BLOCKED only after the switch has completed, by the
+> thread switched to, so a thread is never claimable while its stack
+> is still in use. [...]
+-/
+
+open Model Scheduler.Loop Threads in
+/-- loop_step.lean, `context_running`: a thread whose context is on a
+CPU is RUNNING. -/
+theorem publish_context_running {n : Nat} {s : Sys n} (hn : n ≤ NCPU)
+    (h : Reach Scheduler.Loop.prog (init n) s) (c : Fin n) (hpc : 4 ≤ (s.cpu c).pc) :
+    s.g "state" (run (s.cpu c)) = RUNNING :=
+  Scheduler.Loop.context_running hn h c hpc
+
+open Model Scheduler.Loop in
+/-- loop_step.lean, `owner_unique`: a worker has at most one owner. -/
+theorem publish_owner_unique {n : Nat} {s : Sys n} (hn : n ≤ NCPU)
+    (h : Reach Scheduler.Loop.prog (init n) s) (c c' : Fin n) (τ : Nat) (hw : isWorker τ)
+    (h1 : owns s.g (s.cpu c) τ) (h2 : owns s.g (s.cpu c') τ) : c = c' :=
+  Scheduler.Loop.owner_unique hn h c c' τ hw h1 h2
+
+open Model Scheduler.Loop Threads in
+/-- loop_step.lean, `current_running`: `current` names a RUNNING
+thread. -/
+theorem publish_current_running {n : Nat} {s : Sys n} (hn : n ≤ NCPU)
+    (h : Reach Scheduler.Loop.prog (init n) s) (c : Fin n) (hne : s.g "current" c.val ≠ 0) :
+    s.g "state" (s.g "current" c.val) = RUNNING :=
+  Scheduler.Loop.current_running hn h c hne
+
+def switchesPublishLate : Row where
+  guarantee := "Switches publish late"
+  status := .backedInPart
+  theorems := [``Scheduler.Loop.context_running, ``Scheduler.Loop.owner_unique,
+    ``Scheduler.Loop.current_running]
+  «instance» := ["loop.lean's `prog` (the loop with its pick, enqueue and drain as abstract calls), n ≤ NCPU, under sequential consistency"]
+  trusted := ["ctx_switch and fpu_sync: asm and trusted C (arch/x86_64/INVARIANTS.md), one instruction of the model"]
+  notCovered := [
+    "The switch is one model instruction; that ctx_switch saves and restores the context it is said to is the asm's axiom line, not a theorem.",
+    "\"Never claimable while its stack is still in use\" is read from the invariants; no theorem names a stack.",
+    "Under x86-TSO (loop_tso2.lean: resume_saved, pending_running, the _tso twins) nothing is restated here: loop_tso2 and root_live2 both declare Scheduler.Whole2.step_id, so no one file can import both; this index under-claims by them.",
+    "The blocker's switch holding a sleep queue's core lock across sched_finish (block_lock) is not composed with the sleep queues' program (Sleep queues: owed)."]
+
+/-! ## 8. Sleep queues
+
+> Sleep queues. Each sleepq lock's list is a chain from its head
+> without repeats, the lists are disjoint, and a queued thread's sq_idx
+> names its list's lock [...]; every wake's compare-and-swap of a
+> queued thread's state finds it BLOCKED; a queued thread whose mark is
+> set has a kick in flight for it [...]; and a wait returns its reason,
+> never 0 [...]. The two programs composed [...] is owed.
+-/
+
+open Model Scheduler.Sleepq in
+/-- sleepq_inv.lean, `lists_ok`: the lists are chains without repeats,
+disjoint, and a queued thread's index names its list (but for a
+requeue's lag). -/
+theorem sleepq_lists_ok {n : Nat} {s : Sys n} (hn : n ≤ NTH)
+    (h : Reach Scheduler.Sleepq.prog (init n) s) :
+    ∃ L : Nat → List Nat,
+      (∀ q, 1 ≤ q → q ≤ NQ → Chain (Nxt s.g) (s.g "head" q) (L q) ∧ (L q).Nodup) ∧
+      (∀ q q' τ, τ ∈ L q → τ ∈ L q' → q = q') ∧
+      (∀ q τ, τ ∈ L q → s.g "sqi" τ = q ∨
+        ∃ c, sqiLag (s.cpu c) ∧ (s.cpu c).l "ut" = τ ∧ (s.cpu c).l "j" = q) :=
+  Scheduler.Sleepq.lists_ok hn h
+
+open Model Scheduler.Sleepq in
+/-- sleepq_inv.lean, `wake_blocked`: every wake's compare-and-swap
+finds its thread BLOCKED. -/
+theorem sleepq_wake_blocked {n : Nat} {s : Sys n} (hn : n ≤ NTH)
+    (h : Reach Scheduler.Sleepq.prog (init n) s) (c : Fin n) :
+    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 →
+      s.g "state" ((s.cpu c).l "dt") = Scheduler.Sleepq.BLOCKED) ∧
+    ((s.cpu c).pc = 315 → s.g "state" ((s.cpu c).l "kt") = Scheduler.Sleepq.BLOCKED) :=
+  Scheduler.Sleepq.wake_blocked hn h c
+
+open Model Scheduler.Sleepq in
+/-- sleepq_inv.lean, `kick_in_flight`: a queued thread with its mark
+set has a kick in flight for it. -/
+theorem sleepq_kick_in_flight {n : Nat} {s : Sys n} (hn : n ≤ NTH)
+    (h : Reach Scheduler.Sleepq.prog (init n) s) {q τ : Nat} {l : List Nat}
+    (hq : 1 ≤ q ∧ q ≤ NQ) (hl : Chain (Nxt s.g) (s.g "head" q) l) (hτ : τ ∈ l)
+    (hm : s.g "mark" τ ≠ 0) : ∃ c, kicking (s.cpu c) ∧ (s.cpu c).l "kt" = τ :=
+  Scheduler.Sleepq.kick_in_flight hn h hq hl hτ hm
+
+open Model Scheduler.Sleepq in
+/-- sleepq_inv.lean, `wait_reason`: a wait returns a reason, never 0. -/
+theorem sleepq_wait_reason {n : Nat} {s : Sys n} (hn : n ≤ NTH)
+    (h : Reach Scheduler.Sleepq.prog (init n) s) (c : Fin n) (hp : (s.cpu c).pc = 92) :
+    (s.cpu c).l "r" ≠ 0 :=
+  Scheduler.Sleepq.wait_reason hn h c hp
+
+def sleepQueues : Row where
+  guarantee := "Sleep queues"
+  status := .backedInPart
+  theorems := [``Scheduler.Sleepq.lists_ok, ``Scheduler.Sleepq.wake_blocked,
+    ``Scheduler.Sleepq.kick_in_flight, ``Scheduler.Sleepq.wait_reason]
+  «instance» := ["sleepq.lean's `prog`: the sleep queues' bodies on n ≤ NTH CPUs and NQ queues, under sequential consistency (sleepq_tso.lean has the TSO twins, not restated here), from `init n`; its block is an exchange and a spin, not the loop's switch"]
+  trusted := ["scheduler/sleepq_prims.h: the core lock (inlined), the channel hash, sched_wake's exchange",
+    "callout_cancel waiting for a running function (Relies), so no timer kick outlives its wait"]
+  notCovered := [
+    "The queues' wait composed with the loop's switch and sched_finish's serve: owed, as the text says; wake_blocked under TSO is of the queues' own program.",
+    "The channel hash being a function into the locks is read, not proved."]
+
+/-! ## 9. Poll wait queue
+
+> Poll wait queue. There is one shared sleep-queue channel every
+> pollable object wakes (scheduler/pollwait.c, poll_notify) when its
+> readiness may have changed. [...]
+-/
+
+def pollWaitQueue : Row where
+  guarantee := "Poll wait queue"
+  status := .notBacked
+  theorems := []
+  «instance» := []
+  trusted := ["scheduler/pollwait.c: hand-written C, no Lean model"]
+  notCovered := [
+    "No theorem: the sequence word's protocol against a lost event and the lock's place in LOCKORDER are read, not proved."]
+
+/-! ## 10. Wake lists are drained
+
+> Wake lists are drained. Every entry to the scheduler on a CPU drains
+> that CPU's wake list onto its run queues before selecting, so a
+> waking thread is runnable within one scheduler entry of its wake.
+> [...] And the entry comes: a CPU with a thread on its wake list is
+> at its drain's exchange within SCHED_MAX n + IPI_MAX + WORK n + 1
+> steps of the CPUs it waits on [...]; the exchange takes the whole
+> list, and the drain has every thread of it RUNNABLE on a FIFO within
+> DRAIN_MAX n more [...].
+-/
+
+open Model Scheduler.Whole2 in
+/-- loop_ipi2.lean, `listed_enter_bounded`: a CPU with a thread on its
+wake list is at its drain's exchange within SCHED_MAX n + IPI + WORK
+n + 1. -/
+theorem drained_listed_enter_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (d : Fin n) {IPI : Nat} {m : Sent n}
+    (hr : PReach prog (resched IPI) (fun _ => none) (init n) m s)
+    (hl : s.g "whead" d.val ≠ 0) {σ : Trace n} {c : Nat} (hd : Paced prog (resched IPI) m s σ)
+    (ha : Awaited prog (Out d) (Aw d) s σ c) : c ≤ SCHED_MAX n + IPI + WORK n + 1 :=
+  Scheduler.Whole2.listed_enter_bounded hn d hr hl hd ha
+
+open Model Scheduler.Whole2 in
+/-- whole2_live.lean, `drain_takes`: the exchange takes the whole
+list. -/
+theorem drained_drain_takes {n : Nat} {s : Sys n} (L : Lists n) (d : Fin n)
+    (hp : (s.cpu d).pc = 70) : (Lstep s d L).LD d = L.LH (s.cpu d).id :=
+  Scheduler.Whole2.drain_takes L d hp
+
+open Model Scheduler.Whole2 in
+/-- whole2_live.lean, `drained`: a thread leaves the drainer's chain
+only by the store that makes it RUNNABLE, on a FIFO. -/
+theorem drained_drained {n : Nat} {s : Sys n} {Q : Nat → List Nat} {L : Lists n}
+    (hG : Good s Q L) (d k : Fin n) (v : Nat) {τ : Nat} (hτ : τ ∈ L.LD d)
+    (hτ' : τ ∉ (Lstep s k L).LD d) :
+    k = d ∧ (s.cpu d).pc = 103 ∧ (step prog s k v).g "state" τ = 2 ∧
+    ∃ Q', JQ (step prog s k v) Q' ∧ onQ Q' τ :=
+  Scheduler.Whole2.drained hG d k v hτ hτ'
+
+def wakeListsDrained : Row where
+  guarantee := "Wake lists are drained"
+  status := .backedInPart
+  theorems := [``Scheduler.Whole2.listed_enter_bounded, ``Scheduler.Whole2.drain_takes,
+    ``Scheduler.Whole2.drained, ``Scheduler.Whole2.drain_bounded]
+  «instance» := [whole2, "the entry bound on the schedules `resched IPI` allows, from no wake outstanding (`fun _ => none`)"]
+  trusted := ["sched_stub_wake's need-resched or reschedule interrupt, the Inter-processor interrupt Rely and the return from interrupt honouring need-resched, read as the discipline"]
+  notCovered := [
+    "That the kernel's schedules are the reschedule interrupt's discipline is read, not proved.",
+    "Bounds in model steps of the CPUs waited on; IPI is the discipline's parameter, not IPI_MAX instructions."]
+
+/-! ## 11. Preemption is bounded
+
+> Preemption is bounded. When a thread of higher priority than the
+> running thread becomes runnable on a CPU, the running thread is
+> preempted within INTR_OFF_MAX + CORE_MAX + S instructions. CORE_MAX
+> is the longest the running thread can hold preemption off.
+-/
+
+def preemptionBounded : Row where
+  guarantee := "Preemption is bounded"
+  status := .notBacked
+  theorems := []
+  «instance» := []
+  trusted := []
+  notCovered := [
+    "No theorem: no program has priority-driven preemption of a running thread, and no theorem bounds CORE_MAX over the kernel's preemption-off sections (section_bounded is the run-queue class's only).",
+    "INTR_OFF_MAX is bound by no theorem."]
+
+/-! ## 12. Conservation
+
+> Conservation. The scheduler never duplicates or drops a thread: a
+> thread is on at most one run queue, is running on at most one CPU,
+> and is never both. Proved in runqueue2_thm.lean [...]; the pop is of
+> the oldest thread at the highest non-empty level (take_is_best) and
+> its claim never fails (claim_wins). The lock sections of the rq
+> class are bounded by SECTION_MAX model steps (section_bounded) [...].
+-/
+
+open Model Scheduler.RunQueue2 in
+/-- runqueue2_thm.lean, `runnable_iff`: RUNNABLE is exactly on a list
+(no enqueue mid-way), just popped, or being requeued. -/
+theorem conservation_runnable_iff {n : Nat} {s : Sys n}
+    (h : Reach Scheduler.RunQueue2.prog (init n) s) : RunnableIff s :=
+  Scheduler.RunQueue2.runnable_iff h
+
+open Model Scheduler.RunQueue2 in
+/-- runqueue2_thm.lean, `active_owned`: a WAKING or RUNNING thread is
+owned by exactly one CPU. -/
+theorem conservation_active_owned {n : Nat} {s : Sys n}
+    (h : Reach Scheduler.RunQueue2.prog (init n) s) : ActiveOwned s :=
+  Scheduler.RunQueue2.active_owned h
+
+open Model Scheduler.RunQueue2 in
+/-- runqueue2_thm.lean, `owned_off_fifo`: an owned thread is on no
+run queue. -/
+theorem conservation_owned_off_fifo {n : Nat} {s : Sys n}
+    (h : Reach Scheduler.RunQueue2.prog (init n) s) : OwnedOffFifo s :=
+  Scheduler.RunQueue2.owned_off_fifo h
+
+open Model Scheduler.RunQueue2 in
+/-- runqueue2_thm.lean, `take_is_best`: the pop is of the head of the
+best non-empty level. -/
+theorem conservation_take_is_best {n : Nat} {s : Sys n}
+    (h : Reach Scheduler.RunQueue2.prog (init n) s) : TakeIsBest s :=
+  Scheduler.RunQueue2.take_is_best h
+
+open Model Scheduler.RunQueue2 in
+/-- runqueue2_bound.lean, `section_bounded`: a CPU in a lock section
+leaves it within SECTION_MAX of its own steps. -/
+theorem conservation_section_bounded {n : Nat} {s : Sys n}
+    (h : Reach Scheduler.RunQueue2.prog (init n) s) (k : Fin n) (vs : List Nat)
+    (hin : allIn k s vs) (hend : inCrit ((runK k s vs).cpu k)) : vs.length ≤ SECTION_MAX :=
+  Scheduler.RunQueue2.section_bounded h k vs hin hend
+
+def conservation : Row where
+  guarantee := "Conservation"
+  status := .backedInPart
+  theorems := [``Scheduler.RunQueue2.queues_separate, ``Scheduler.RunQueue2.runnable_iff,
+    ``Scheduler.RunQueue2.active_owned, ``Scheduler.RunQueue2.owned_off_fifo,
+    ``Scheduler.RunQueue2.take_is_best, ``Scheduler.RunQueue2.claim_wins,
+    ``Scheduler.RunQueue2.section_bounded]
+  «instance» := ["runqueue2.lean's `prog` on any number of CPUs from `init n`, a test program with `choose` for the callers; queues_separate and claim_wins are restated under Stealing is atomic"]
+  trusted := ["scheduler/runqueue_prims.h: the core lock and the state word's compare-and-swap"]
+  notCovered := [
+    "\"Running on at most one CPU\" is active_owned's ownership of the run queues' program, which has no switch; the loop's owner_unique (Switches publish late) is another program.",
+    "SECTION_MAX is in model steps of the CPU itself; that the rq class's sections are its CORE_MAX in instructions is read."]
+
+/-! ## 13. Stub wake is safe and bounded
+
+> Stub wake is safe and bounded. The stub wake operation may be called
+> with interrupts masked, from a stub, on any CPU; it completes within
+> a bounded number of steps, takes no lock, and leaves the woken thread
+> on the target CPU's wake list [...]. a pusher interrupted at its link
+> store waits only for the stub over it, a straight-line wake of at
+> most STUB_WAKE_MAX steps (wakelist_irq.lean, `spin_awaits`) [...].
+-/
+
+open Model Scheduler.WakeList in
+/-- wakelist_irq.lean, `spin_awaits`: a drainer spinning on a pending
+link awaits one linker, who either may step or is under a stub of at
+most STUB_WAKE_MAX ranked steps. -/
+theorem stubwake_spin_awaits {n : Nat} {s : Sys (n + n)} (h : IReach masked s)
+    (d : Fin (n + n)) (hq : 20 ≤ (s.cpu d).pc ∧ (s.cpu d).pc ≤ 23)
+    (hpend : s.g "next" ((s.cpu d).l "cur") = PENDING) :
+    ∃ i : Fin (n + n), linking (s.cpu i) ((s.cpu d).l "cur") ∧
+      (∀ v, (Model.step Scheduler.WakeList.prog s i v).g "next" ((s.cpu d).l "cur") ≠ PENDING) ∧
+      ((∀ v, Allowed masked s i v) ∨
+       ∃ c : Fin n, i = thr c ∧ (s.cpu (stub c)).pc ≠ 0 ∧ Allowed masked s (stub c) 1 ∧
+         StubAt (s.cpu (stub c)) ∧ 0 < wakeRank (s.cpu (stub c)).pc ∧
+         wakeRank (s.cpu (stub c)).pc ≤ STUB_WAKE_MAX) :=
+  Scheduler.WakeList.spin_awaits h d hq hpend
+
+def stubWake : Row where
+  guarantee := "Stub wake is safe and bounded"
+  status := .backedInPart
+  theorems := [``Scheduler.WakeList.spin_awaits]
+  «instance» := ["wakelist_irq.lean's program: wakelist.lean's push and drain on n thread-level agents, each with a stub agent over it (n + n agents), under `IReach masked` (the drain masked, a stub's run only while its thread is outside `masked`)"]
+  trusted := ["scheduler/wakelist_prims.h and the stub's entry and exit (arch/x86_64/INVARIANTS.md, \"Stubs\")"]
+  notCovered := [
+    "\"Takes no lock\" and \"completes within a bounded number of steps\" of sched_stub_wake as a whole are read; the theorem bounds the wake's ranked steps under one link wait.",
+    "Need-resched being set when the thread outranks what runs is hand-written C (sched_stub_wake), not proved.",
+    "Interrupts are a discipline on schedules (`IReach`), not a hardware flag."]
+
+/-! ## 14. The scheduler is bounded
+
+> The scheduler is bounded. A pass through schedule and sched_finish,
+> from the wake-list drain to the return, takes a bounded number of
+> steps, and so does each part of it that waits on another CPU. [...]
+-/
+
+open Model Scheduler.Whole2 in
+/-- whole2_live.lean, `schedule_bounded`: a pass is over within
+SCHED_MAX n. -/
+theorem bounded_schedule {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (hr : Reach prog (init n) s) (hp : (s.cpu d).pc = 70) {σ : Trace n} {c : Nat}
+    (ha : Awaited prog (InSched d) (Aw d) s σ c) : c ≤ SCHED_MAX n :=
+  Scheduler.Whole2.schedule_bounded hn d hr hp ha
+
+open Model Scheduler.Whole2 in
+/-- whole2_live.lean, `tenure_bounded`: a ticket is released within
+(n + 1) * CORE. -/
+theorem bounded_tenure {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    (hr : Reach prog (init n) s) {σ : Trace n} {c : Nat}
+    (ha : Awaited prog (Holding d) (Aw d) s σ c) : c ≤ (n + 1) * CORE :=
+  Scheduler.Whole2.tenure_bounded hn d hr ha
+
+def schedulerBounded : Row where
+  guarantee := "The scheduler is bounded"
+  status := .backedInPart
+  theorems := [``Scheduler.Whole2.schedule_bounded, ``Scheduler.Whole2.tenure_bounded,
+    ``Scheduler.Whole2.drain_bounded]
+  «instance» := [whole2, "on every schedule, counting the steps of the CPU waited on"]
+  trusted := ["scheduler/loop_prims.h, runqueue_prims.h, wakelist_prims.h: the primitives the emitted C calls"]
+  notCovered := [
+    "Steps are model steps of the CPU waited on at the time; the all-CPU form (schedule_fair) needs F, which no theorem bounds of the hardware.",
+    "sched_finish's serve of a blocker's sleep-queue lock is not in the program."]
+
+/-! ## 15. The tick brings a CPU to the scheduler
+
+> The tick brings a CPU to the scheduler. A CPU in its thread's own
+> code is at its drain's exchange within TS + WORK n + 1 steps, and a
+> CPU anywhere within ENTER_MAX n TS [...]. Read, not proved: that the
+> kernel's schedules are the discipline's [...].
+-/
+
+open Model Scheduler.Whole2 in
+/-- loop_irq2.lean, `enter_bounded`: a CPU anywhere is at its drain's
+exchange within ENTER_MAX n TS, on the tick's schedules. -/
+theorem tick_enter_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    {TS : Nat} {m0 m : Clock n} (hr : PReach prog (tick TS) m0 (init n) m s) {σ : Trace n}
+    {c : Nat} (hd : Paced prog (tick TS) m s σ) (ha : Awaited prog (Out d) (Aw d) s σ c) :
+    c ≤ ENTER_MAX n TS :=
+  Scheduler.Whole2.enter_bounded hn d hr hd ha
+
+open Model Scheduler.Whole2 in
+/-- loop_irq2.lean, `work_bounded`: from its thread's own code, within
+TS + WORK n + 1. -/
+theorem tick_work_bounded {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU) (d : Fin n)
+    {TS : Nat} {m0 m : Clock n} (hr : PReach prog (tick TS) m0 (init n) m s)
+    (hS : ¬ inSched (s.cpu d).pc) {σ : Trace n} {c : Nat} (hd : Paced prog (tick TS) m s σ)
+    (ha : Awaited prog (Out d) (Aw d) s σ c) : c ≤ TS + WORK n + 1 :=
+  Scheduler.Whole2.work_bounded hn d hr hS hd ha
+
+def tickBringsCpu : Row where
+  guarantee := "The tick brings a CPU to the scheduler"
+  status := .backedInPart
+  theorems := [``Scheduler.Whole2.enter_bounded, ``Scheduler.Whole2.work_bounded]
+  «instance» := [whole2, "on the schedules `tick TS` allows: a per-CPU clock of the steps of the CPU waited on, reset by schedule's stores of SLICE_TICKS"]
+  trusted := ["arch/x86_64/INVARIANTS.md, the Tick and the return from interrupt honouring need-resched; sched_tick's count of SLICE_TICKS (hand-written C)"]
+  notCovered := [
+    "That the kernel's schedules are the tick discipline's is read, not proved, as the text says.",
+    "That a period T is at most so many model steps of the CPUs waited on, and that no masked stretch outlasts T, are read, not proved (INTR_OFF_MAX has no theorem)."]
+
+/-! ## 16. Interrupt threads preempt
+
+> Interrupt threads preempt. Because interrupt threads outrank user
+> threads and the stub wake marks need-resched, a device's interrupt
+> thread is running within INTR_OFF_MAX + CORE_MAX + S instructions of
+> its stub completing, if it outranks everything runnable on its CPU.
+-/
+
+def interruptThreadsPreempt : Row where
+  guarantee := "Interrupt threads preempt"
+  status := .notBacked
+  theorems := []
+  «instance» := []
+  trusted := []
+  notCovered := [
+    "No theorem: it is Preemption is bounded applied to the stub wake, and that has none."]
+
+/-! ## The table -/
+
+def index : List Row :=
+  [liveness, starvationFreedom, fairness, wakeupLatency, idleIsHonest, stealingIsAtomic,
+   switchesPublishLate, sleepQueues, pollWaitQueue, wakeListsDrained, preemptionBounded,
+   conservation, stubWake, schedulerBounded, tickBringsCpu, interruptThreadsPreempt]
+
+def count (st : Status) : Nat := (index.filter (·.status == st)).length
+
+#eval IO.println s!"scheduler guarantees: {index.length}; backed {count .backed}, backed in part {count .backedInPart}, not backed {count .notBacked}"
+
+/-! ## Axioms of the restated theorems -/
+
+/-- info: 'Scheduler.Guarantees.liveness_claim_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_claim_bounded
+/-- info: 'Scheduler.Guarantees.liveness_claim_in_pass' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_claim_in_pass
+/-- info: 'Scheduler.Guarantees.liveness_pick_best' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms liveness_pick_best
+/-- info: 'Scheduler.Guarantees.peers_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms peers_bounded
+/-- info: 'Scheduler.Guarantees.peers_leaves_by_pop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms peers_leaves_by_pop
+/-- info: 'Scheduler.Guarantees.wakeup_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wakeup_enter_bounded
+/-- info: 'Scheduler.Guarantees.wakeup_drain_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wakeup_drain_bounded
+/-- info: 'Scheduler.Guarantees.idle_honest' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms idle_honest
+/-- info: 'Scheduler.Guarantees.stealing_queues_separate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms stealing_queues_separate
+/-- info: 'Scheduler.Guarantees.stealing_claim_wins' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms stealing_claim_wins
+/-- info: 'Scheduler.Guarantees.publish_context_running' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms publish_context_running
+/-- info: 'Scheduler.Guarantees.publish_owner_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms publish_owner_unique
+/-- info: 'Scheduler.Guarantees.publish_current_running' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms publish_current_running
+/-- info: 'Scheduler.Guarantees.sleepq_lists_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms sleepq_lists_ok
+/-- info: 'Scheduler.Guarantees.sleepq_wake_blocked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms sleepq_wake_blocked
+/-- info: 'Scheduler.Guarantees.sleepq_kick_in_flight' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms sleepq_kick_in_flight
+/-- info: 'Scheduler.Guarantees.sleepq_wait_reason' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms sleepq_wait_reason
+/-- info: 'Scheduler.Guarantees.drained_listed_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms drained_listed_enter_bounded
+/-- info: 'Scheduler.Guarantees.drained_drain_takes' depends on axioms: [propext] -/
+#guard_msgs in #print axioms drained_drain_takes
+/-- info: 'Scheduler.Guarantees.drained_drained' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms drained_drained
+/-- info: 'Scheduler.Guarantees.conservation_runnable_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms conservation_runnable_iff
+/-- info: 'Scheduler.Guarantees.conservation_active_owned' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms conservation_active_owned
+/-- info: 'Scheduler.Guarantees.conservation_owned_off_fifo' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms conservation_owned_off_fifo
+/-- info: 'Scheduler.Guarantees.conservation_take_is_best' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms conservation_take_is_best
+/-- info: 'Scheduler.Guarantees.conservation_section_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms conservation_section_bounded
+/-- info: 'Scheduler.Guarantees.stubwake_spin_awaits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms stubwake_spin_awaits
+/-- info: 'Scheduler.Guarantees.bounded_schedule' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms bounded_schedule
+/-- info: 'Scheduler.Guarantees.bounded_tenure' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms bounded_tenure
+/-- info: 'Scheduler.Guarantees.tick_enter_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms tick_enter_bounded
+/-- info: 'Scheduler.Guarantees.tick_work_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms tick_work_bounded
+
+end Scheduler.Guarantees

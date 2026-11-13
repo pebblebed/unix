@@ -125,6 +125,10 @@ concurrency/INVARIANTS.md)
 Guarantees
 ----------
 
+scheduler/Guarantees.lean indexes these, in the root Guarantees.lean's
+form: each backing theorem restated, its instance and trust, what no
+theorem covers, and the status of each.
+
 Liveness. If a thread is runnable on one of a CPU's run queues, then
 within TS + INTR_OFF_MAX + CORE_MAX + 2 * S that CPU has claimed a
 thread that was runnable, to switch to it in the same pass, or the

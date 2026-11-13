@@ -272,7 +272,9 @@ What builds what
                                 the proof, and the table `index`; proves
                                 nothing new; built by the root Makefile
                                 after the kernel, which prints the count
-                                of each status
+                                of each status; scheduler/Guarantees.lean
+                                is the same for scheduler/INVARIANTS.md,
+                                a second root of the same lib
       then clang, ld.lld, llvm-objcopy
 
 The lock order is checked at run time unless a build says

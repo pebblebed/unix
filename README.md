@@ -495,6 +495,8 @@ Map of the source tree:
                          reaper's loop), trusted
    scheduler/
       ccb.h, ccb.c       the CPU control block (design 2)
+      Guarantees.lean    the index of this directory's INVARIANTS.md
+                         Guarantees, in the root Guarantees.lean's form
       loop.lean          the scheduler loop as a program over saved
                          contexts (proof 3c): every CPU and every
                          thread context runs it; proofs that a saved
