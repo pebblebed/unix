@@ -46,8 +46,8 @@ open Model Devices.Tty.RW
 /-- CPU 1: tty_ioctl (`f` = 3) with TCSETS (`req` = 0x5402) and the
 ICANON word `s4` = 1, every other choice 0, to the loop's top. -/
 def setCanon : Trace 2 :=
-  List.replicate 3 (1, 0) ++ [(1, 3)] ++ List.replicate 4 (1, 0) ++ [(1, 0x5402)] ++
-    List.replicate 5 (1, 0) ++ [(1, 1)] ++ List.replicate 67 (1, 0)
+  List.replicate 3 (1, 0) ++ [(1, 3)] ++ List.replicate 5 (1, 0) ++ [(1, 0x5402)] ++
+    List.replicate 5 (1, 0) ++ [(1, 1)] ++ List.replicate 68 (1, 0)
 
 /-- CPU 0: tty_read of one byte (`f` = 1, `n` = 1), to the wait's test
 at pc 362 with the word unchanged and no timeout. -/

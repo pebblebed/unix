@@ -5,9 +5,10 @@
  * from devices/tty/ldisc.lean and proved against its specification;
  * the entries for a byte and for a read, the lock, the snapshot and
  * the wait around its calls, are devices/tty/tty_io.c, generated from
- * tty_io.lean and tty_rw.lean, with tty_poll and tty_ioctl; this
- * file, trusted C, is the wake and the wait as primitives, VTIME's
- * clock, the output and the ioctls' copies of the settings. The guarantees are
+ * tty_io.lean and tty_rw.lean, with tty_poll, tty_ioctl and
+ * tty_write; this file, trusted C, is the wake and the wait as
+ * primitives, VTIME's clock, the output (tty_out) and the ioctls'
+ * copies of the settings. The guarantees are
  * devices/INVARIANTS.md's.
  *
  * Input. The device's interrupt thread hands bytes to tty_input one
@@ -92,8 +93,11 @@ void tty_init(void)
 
 /* --- Output --------------------------------------------------------- */
 
-static void out(struct tty *t, const char *s, uint64_t n)
+/* n bytes to the device, in order: the emitted tty_write's primitive
+ * (devices/tty/tty_io_prims.h) and the echo's. */
+void tty_out(struct tty *t, const void *buf, uint64_t n)
 {
+    const char *s = buf;
     if (t->putc != NULL)
         for (uint64_t i = 0; i < n; i++)
             t->putc(s[i]);
@@ -107,12 +111,12 @@ void tty_emit(struct tty *t, uint64_t tok)
 {
     if (tok < TTY_EMIT_ERASE) {
         char c = (char)tok;
-        out(t, &c, 1);
+        tty_out(t, &c, 1);
     } else if (tok == TTY_EMIT_ERASE) {
-        out(t, "\b \b", 3);
+        tty_out(t, "\b \b", 3);
     } else {
         char s[2] = { '^', (char)((tok - TTY_EMIT_CARET) ^ 0x40) };
-        out(t, s, 2);
+        tty_out(t, s, 2);
     }
 }
 
@@ -190,18 +194,8 @@ uint64_t tty_wait_readers(struct tty *t, uint64_t seq, uint64_t ticks)
 }
 
 /* tty_poll is devices/tty/tty_io.c too: the lock around the
- * discipline's answer. */
-
-uint64_t tty_write(struct tty *t, const void *buf, uint64_t n)
-{
-    if (t->tio.c_lflag & TOSTOP) {                   /* a background writer is stopped too */
-        uint64_t r = proc_tty_check(t, SIGTTOU);
-        if (r != 0)
-            return r;
-    }
-    out(t, buf, n);
-    return n;
-}
+ * discipline's answer; and tty_write: with TOSTOP proc's check, then
+ * tty_out, under no lock. */
 
 uint64_t tty_ioctl_len(uint64_t req)
 {

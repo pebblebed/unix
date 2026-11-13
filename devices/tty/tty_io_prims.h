@@ -40,3 +40,8 @@ void tty_set_termios(struct tty *t, const void *buf);
 void tty_get_winsize(struct tty *t, void *buf);
 void tty_set_winsize(struct tty *t, const void *buf);
 void tty_fionread(struct tty *t, void *buf);
+
+/* tty_write's output (devices/tty/tty.c): the n bytes of buf to the
+ * terminal's device, in order, under no lock of the terminal's; to
+ * the model a step that touches no word of the model's. */
+void tty_out(struct tty *t, const void *buf, uint64_t n);

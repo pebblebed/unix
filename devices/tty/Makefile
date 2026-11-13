@@ -10,8 +10,8 @@
 # and with ldisc_sig.lean, the keyboard's signals on the specification.
 # tty_io.lean (over tty_lockA.lean, the lock alone) is tty_input, a
 # byte's entry; tty_rw.lean (over tty_lockF.lean, the lock as a flat
-# program) is tty_input, tty_read, tty_poll and tty_ioctl in one
-# program; the four are emitted as tty_io.c by tty_io_gen.lean.
+# program) is tty_input, tty_read, tty_poll, tty_ioctl and tty_write
+# in one program; the five are emitted as tty_io.c by tty_io_gen.lean.
 # tty.c, the output and the primitives the emitted entries call, is
 # trusted C built by the root Makefile's pattern rule.
 # tty_rw_wait.lean, proof only and named in the lake build line, is no

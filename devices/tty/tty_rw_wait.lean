@@ -6,7 +6,7 @@ import devices.tty.ldisc_ready
 # devices/tty/tty_rw_wait.lean
 
 No lost wakeup on the terminal, of the emitted program: tty_rw.lean's
-four entries (tty_io.c), on any number of CPUs. Proof only. The
+five entries (tty_io.c), on any number of CPUs. Proof only. The
 statement ran first (devices/tty/tty_rw_sim.lean: sleeps and both
 kinds of wake counted, and the check shown to bite).
 
@@ -100,7 +100,7 @@ theorem isSetL.congr {l l' : Loc} (h : isSetL l) (e : l' "req" = l "req") : isSe
 to its count, and from the end of new settings to theirs. -/
 def inWin (c : Cpu) : Prop :=
   ((c.pc = 239 ∨ c.pc = 240 ∨ c.pc = 241) ∧ c.l "wake" ≠ 0) ∨ c.pc = 242 ∨
-    ((c.pc = 489 ∨ c.pc = 512 ∨ c.pc = 513) ∧ isSetL c.l) ∨ c.pc = 514
+    ((c.pc = 490 ∨ c.pc = 513 ∨ c.pc = 514) ∧ isSetL c.l) ∨ c.pc = 515
 
 /-- A reader that was not answered, from its reading of the sequence
 word to the end of its wait. -/
@@ -118,9 +118,9 @@ a read possible; a read that was not answered is not ready; and the
 request that brought tty_ioctl to its settings is still the one. -/
 structure ExitQ (hi : Nat) (R0 : Nat × Nat × Nat → Bool) (g : Store) (l : Loc) : Prop where
   good : Good g
-  mono : ∀ n, rdy g n = true → R0 n = true ∨ (hi = 239 ∧ l "wake" ≠ 0) ∨ (hi = 489 ∧ isSetL l)
+  mono : ∀ n, rdy g n = true → R0 n = true ∨ (hi = 239 ∧ l "wake" ≠ 0) ∨ (hi = 490 ∧ isSetL l)
   unready : hi = 347 → l "rdo" = 0 → rdy g (key l) = false
-  setl : (hi = 455 ∨ hi = 489) → isSetL l
+  setl : (hi = 456 ∨ hi = 490) → isSetL l
 
 theorem ExitQ.congr {hi : Nat} {R0 : Nat × Nat × Nat → Bool} {g g2 : Store} {l : Loc}
     (ha : AgreeOff DW g g2) (h : ExitQ hi R0 g l) : ExitQ hi R0 g2 l := by
@@ -136,8 +136,8 @@ def RunX (e B : Nat) (R0 : Nat × Nat × Nat → Bool) (g : Store) (c : Cpu) : P
 
 /-- The locals tty_ioctl's calls leave alone: the request among them. -/
 def Kr (x : String) : Bool := x == "l" || x == "self" || x == "req"
-theorem closed4r : closed progP4 DW Kr inR4 455 = true := by decide +kernel
-theorem closed5r : closed progP5 DW Kr inR5 489 = true := by decide +kernel
+theorem closed4r : closed progP4 DW Kr inR4 456 = true := by decide +kernel
+theorem closed5r : closed progP5 DW Kr inR5 490 = true := by decide +kernel
 
 theorem enter1 {g : Store} {c : Cpu} (hp : c.pc = 16) (hg : Good g) :
     RunX 239 SECT1 (rdy g) g c := by
@@ -209,45 +209,45 @@ theorem flush_exit {g g' : Store} (hm : Mem (absTio g) (Spec.flush (absSt g)) (l
     simp only [rdy, hm.tio, Mem.absSt hm] at hrn
     rw [this] at hrn; cases hrn
 
-theorem enter4 {g : Store} {c : Cpu} (hp : c.pc = 450) (hg : Good g) (hset : isSetL c.l) :
-    RunX 455 flush.size (rdy g) g c := by
+theorem enter4 {g : Store} {c : Cpu} (hp : c.pc = 451) (hg : Good g) (hset : isSetL c.l) :
+    RunX 456 flush.size (rdy g) g c := by
   obtain ⟨pc, idn, l⟩ := c
   simp only at hp
   subst hp
   obtain ⟨g', l', m, hm, hr, hq⟩ :=
     (flush_tr (id := idn) (t := absTio g) (s := absSt g) (log := logOf g)).flat
-      450 0 call4_emb g l (Mem.ofGood hg)
+      451 0 call4_emb g l (Mem.ofGood hg)
   rw [call4_len] at hr
   have hk := frun_keep closed4r (fun g c hp => fstep_cut g c hp)
-    (Or.inl (show inR4 450 = true by decide)) hr
-  exact ⟨m, g', ⟨455, idn, l'⟩, hm, hr, rfl, Mem.good hq flush_wf,
+    (Or.inl (show inR4 451 = true by decide)) hr
+  exact ⟨m, g', ⟨456, idn, l'⟩, hm, hr, rfl, Mem.good hq flush_wf,
     fun n hrn => Or.inl (flush_exit hq n hrn), fun h => absurd h (by decide),
     fun _ => hset.congr (hk "req" (by decide))⟩
 
-theorem enter5 {g : Store} {c : Cpu} (hp : c.pc = 456) (hg : Good g) (hset : isSetL c.l) :
-    RunX 489 (Lock.setPre.size + mode.size) (rdy g) g c := by
+theorem enter5 {g : Store} {c : Cpu} (hp : c.pc = 457) (hg : Good g) (hset : isSetL c.l) :
+    RunX 490 (Lock.setPre.size + mode.size) (rdy g) g c := by
   obtain ⟨pc, idn, l⟩ := c
   simp only at hp
   subst hp
   obtain ⟨g', l', m, hm, hr, hq⟩ :=
-    (Lock.setTio_spec (id := idn) g).flat 456 0 call5_emb g l ⟨hg, rfl⟩
+    (Lock.setTio_spec (id := idn) g).flat 457 0 call5_emb g l ⟨hg, rfl⟩
   rw [call5_len] at hr
   have hk := frun_keep closed5r (fun g c hp => fstep_cut g c hp)
-    (Or.inl (show inR5 456 = true by decide)) hr
+    (Or.inl (show inR5 457 = true by decide)) hr
   have hs' : isSetL l' := hset.congr (hk "req" (by decide))
-  exact ⟨m, g', ⟨489, idn, l'⟩, hm, hr, rfl, hq.1,
+  exact ⟨m, g', ⟨490, idn, l'⟩, hm, hr, rfl, hq.1,
     fun _ _ => Or.inr (Or.inr ⟨rfl, hs'⟩), fun h => absurd h (by decide), fun _ => hs'⟩
 
-theorem enter6 {g : Store} {c : Cpu} (hp : c.pc = 501) (hg : Good g) :
-    RunX 506 flush.size (rdy g) g c := by
+theorem enter6 {g : Store} {c : Cpu} (hp : c.pc = 502) (hg : Good g) :
+    RunX 507 flush.size (rdy g) g c := by
   obtain ⟨pc, idn, l⟩ := c
   simp only at hp
   subst hp
   obtain ⟨g', l', m, hm, hr, hq⟩ :=
     (flush_tr (id := idn) (t := absTio g) (s := absSt g) (log := logOf g)).flat
-      501 0 call6_emb g l (Mem.ofGood hg)
+      502 0 call6_emb g l (Mem.ofGood hg)
   rw [call6_len] at hr
-  exact ⟨m, g', ⟨506, idn, l'⟩, hm, hr, rfl, Mem.good hq flush_wf,
+  exact ⟨m, g', ⟨507, idn, l'⟩, hm, hr, rfl, Mem.good hq flush_wf,
     fun n hrn => Or.inl (flush_exit hq n hrn), fun h => absurd h (by decide),
     fun h => absurd h (by decide)⟩
 
@@ -262,7 +262,7 @@ structure InvW (s : Sys N) : Prop where
   ex1 : ∀ k : Fin N, ((s.cpu k).pc = 351 ∨ (s.cpu k).pc = 352 ∨ (s.cpu k).pc = 353 ∨
     (s.cpu k).pc = 357 ∨ (s.cpu k).pc = 358) → rdy s.g (key (s.cpu k).l) = false
   sqle : ∀ k : Fin N, waitPh (s.cpu k) → (s.cpu k).l "sq" ≤ s.g "seq" 0
-  setl : ∀ k : Fin N, ((s.cpu k).pc = 449 ∨ (s.cpu k).pc = 455 ∨ (s.cpu k).pc = 489) →
+  setl : ∀ k : Fin N, ((s.cpu k).pc = 450 ∨ (s.cpu k).pc = 456 ∨ (s.cpu k).pc = 490) →
     isSetL (s.cpu k).l
 
 /-- A step that changes one CPU and counts the word up at most once
@@ -300,14 +300,14 @@ theorem Cov.step {s : Sys N} {R : Nat × Nat × Nat → Bool} (hc : Cov s R)
 
 /-- A call's end is one of six. -/
 theorem hi_cases {r : Region} (h : r ∈ regions) :
-    r.hi = 239 ∨ r.hi = 347 ∨ r.hi = 396 ∨ r.hi = 455 ∨ r.hi = 489 ∨ r.hi = 506 := by
+    r.hi = 239 ∨ r.hi = 347 ∨ r.hi = 396 ∨ r.hi = 456 ∨ r.hi = 490 ∨ r.hi = 507 := by
   rcases mem_regions h with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [reg1, reg2, reg3, reg4, reg5, reg6]
 
 /-- Inside a call a CPU is neither waiting nor a wake on its way, nor
 at a line this invariant names. -/
 theorem any_out {p : Nat} (h : inAny p = true) :
-    ¬ (359 ≤ p ∧ p ≤ 365) ∧ ¬ (239 ≤ p ∧ p ≤ 242) ∧ p ≠ 489 ∧ ¬ (512 ≤ p ∧ p ≤ 514) ∧
-      ¬ (347 ≤ p ∧ p ≤ 358) ∧ p ≠ 449 ∧ p ≠ 455 := by
+    ¬ (359 ≤ p ∧ p ≤ 365) ∧ ¬ (239 ≤ p ∧ p ≤ 242) ∧ p ≠ 490 ∧ ¬ (513 ≤ p ∧ p ≤ 515) ∧
+      ¬ (347 ≤ p ∧ p ≤ 358) ∧ p ≠ 450 ∧ p ≠ 456 := by
   have := inAny_iff.1 h
   omega
 
@@ -451,8 +451,8 @@ theorem step_regionW {s : Sys N} {j : Fin N} {v : Nat} (hR' : InvR (step progR s
     · subst hkj; simp only [upd_apply, ite_true] at hk; exact absurd hk hnw
     · simp only [upd_apply, hkj, ite_false] at hk ⊢
       have := h.sqle k hk; omega
-  · intro k (hk : (upd s.cpu j r1.2 k).pc = 449 ∨ (upd s.cpu j r1.2 k).pc = 455 ∨
-      (upd s.cpu j r1.2 k).pc = 489)
+  · intro k (hk : (upd s.cpu j r1.2 k).pc = 450 ∨ (upd s.cpu j r1.2 k).pc = 456 ∨
+      (upd s.cpu j r1.2 k).pc = 490)
     show isSetL (upd s.cpu j r1.2 k).l
     by_cases hkj : k = j
     · subst hkj; simp only [upd_apply, ite_true] at hk ⊢
@@ -476,7 +476,7 @@ theorem InvW.move {s : Sys N} (h : InvW s) (j : Fin N) (g' : Store) (c' : Cpu)
     (he0 : c'.pc = 347 → c'.l "rdo" = 0 → rdy g' (key c'.l) = false)
     (he1 : (c'.pc = 351 ∨ c'.pc = 352 ∨ c'.pc = 353 ∨ c'.pc = 357 ∨ c'.pc = 358) →
       rdy g' (key c'.l) = false)
-    (hsl : (c'.pc = 449 ∨ c'.pc = 455 ∨ c'.pc = 489) → isSetL c'.l) :
+    (hsl : (c'.pc = 450 ∨ c'.pc = 456 ∨ c'.pc = 490) → isSetL c'.l) :
     InvW { s with g := g', cpu := upd s.cpu j c' } := by
   have hrd := rdy_agree hag
   have hsle : s.g "seq" 0 ≤ g' "seq" 0 := by omega
@@ -526,8 +526,8 @@ theorem InvW.move {s : Sys N} (h : InvW s) (j : Fin N) (g' : Store) (c' : Cpu)
     · subst hkj; simp only [upd_apply, ite_true] at hk ⊢; exact (hwt hk).1
     · simp only [upd_apply, hkj, ite_false] at hk ⊢
       have := h.sqle k hk; omega
-  · intro k (hk : (upd s.cpu j c' k).pc = 449 ∨ (upd s.cpu j c' k).pc = 455 ∨
-      (upd s.cpu j c' k).pc = 489)
+  · intro k (hk : (upd s.cpu j c' k).pc = 450 ∨ (upd s.cpu j c' k).pc = 456 ∨
+      (upd s.cpu j c' k).pc = 490)
     show isSetL (upd s.cpu j c' k).l
     by_cases hkj : k = j
     · subst hkj; simp only [upd_apply, ite_true] at hk ⊢; exact hsl hk
@@ -547,11 +547,11 @@ the key and the value read; the pcs of a read not answered are
 entered at the branch on its answer; tty_ioctl's settings are reached
 through the test of the request, which is kept. -/
 def tblW (p : Nat) (ins : Instr) : Bool :=
-  (p == 242 || p == 514 || writesD DQ (some ins)) &&
+  (p == 242 || p == 515 || writesD DQ (some ins)) &&
   (succs p ins).all (fun q =>
     (!(p == 239 || p == 240) || (q == p + 1 && keeps ["wake"] ins)) &&
-    (!(p == 489) || (q == 512 && keeps ["req"] ins)) &&
-    (!(p == 512) || (q == 513 && keeps ["req"] ins)) &&
+    (!(p == 490) || (q == 513 && keeps ["req"] ins)) &&
+    (!(p == 513) || (q == 514 && keeps ["req"] ins)) &&
     (!(359 ≤ q && q ≤ 365) ||
       ((359 ≤ p && p ≤ 365 && keeps ["n", "vmin", "vtime", "sq"] ins) ||
         (p == 358 && keeps ["n", "vmin", "vtime"] ins))) &&
@@ -559,16 +559,16 @@ def tblW (p : Nat) (ins : Instr) : Bool :=
     (!(q == 351 || q == 352 || q == 353 || q == 357 || q == 358) ||
       (((p == 351 || p == 352 || p == 353 || p == 357) && keeps ["n", "vmin", "vtime"] ins) ||
         p == 347)) &&
-    !(q == 455) && !(q == 489) && (!(q == 449) || p == 448) &&
-    (!(q == 450 || q == 456) || ((p == 449 || p == 455) && keeps ["req"] ins)))
+    !(q == 456) && !(q == 490) && (!(q == 450) || p == 449) &&
+    (!(q == 451 || q == 457) || ((p == 450 || p == 456) && keeps ["req"] ins)))
 
 theorem tblW_ok :
-    (List.range 518).all (fun p => inAny p ||
+    (List.range 529).all (fun p => inAny p ||
       (match progR[p]? with
        | some ins => tblW p ins
        | none => false)) = true := by decide +kernel
 
-theorem tblW_at {p : Nat} (hlt : p < 518) (h1 : inAny p = false) :
+theorem tblW_at {p : Nat} (hlt : p < 529) (h1 : inAny p = false) :
     ∃ ins, progR[p]? = some ins ∧ tblW p ins = true := by
   have := (List.all_eq_true.1 tblW_ok) p (List.mem_range.2 hlt)
   rw [h1] at this
@@ -578,11 +578,11 @@ theorem tblW_at {p : Nat} (hlt : p < 518) (h1 : inAny p = false) :
 
 theorem at_242 : progR[242]? = some (.fetchAdd "_" (Ref.at "seq" (.lit 0)) (.lit 1)) := by
   decide +kernel
-theorem at_514 : progR[514]? = some (.fetchAdd "_" (Ref.at "seq" (.lit 0)) (.lit 1)) := by
+theorem at_514 : progR[515]? = some (.fetchAdd "_" (Ref.at "seq" (.lit 0)) (.lit 1)) := by
   decide +kernel
 theorem at_358 : progR[358]? = some (.load "sq" (Ref.scalar "seq")) := by decide +kernel
-theorem at_448 : progR[448]? = some (.br isSet 490) := by decide +kernel
-theorem at_513 : progR[513]? = some (.br isSet 516) := by decide +kernel
+theorem at_448 : progR[449]? = some (.br isSet 491) := by decide +kernel
+theorem at_513 : progR[514]? = some (.br isSet 517) := by decide +kernel
 
 theorem isSet_eval {c : Cpu} : isSet.eval c = true ↔ isSetL c.l := by
   simp [isSet, rq, Cond.eval, Expr.eval, isSetL, v]
@@ -607,24 +607,24 @@ theorem br_off (g : Store) (c : Cpu) (v : Nat) (cnd : Cond) (t : Nat)
 formed and, for tty_ioctl's settings, the request one that sets. -/
 theorem enterX {r : Region} (hr : r ∈ regions) {g : Store} {c : Cpu}
     (hin : r.inS c.pc = true) (he : entryP c.pc = true) (hg : Good g)
-    (hset : (c.pc = 450 ∨ c.pc = 456) → isSetL c.l) : RunX r.hi r.B (rdy g) g c := by
+    (hset : (c.pc = 451 ∨ c.pc = 457) → isSetL c.l) : RunX r.hi r.B (rdy g) g c := by
   have h1 := inS_iff.1 hin
-  have h2 : c.pc = 16 ∨ c.pc = 283 ∨ c.pc = 383 ∨ c.pc = 450 ∨ c.pc = 456 ∨ c.pc = 501 := by
+  have h2 : c.pc = 16 ∨ c.pc = 283 ∨ c.pc = 383 ∨ c.pc = 451 ∨ c.pc = 457 ∨ c.pc = 502 := by
     simpa [entryP, or_assoc] using he
   rcases mem_regions hr with rfl | rfl | rfl | rfl | rfl | rfl
   · exact enter1 (by simp only [reg1] at h1; omega) hg
   · exact enter2 (by simp only [reg2] at h1; omega) hg
   · exact enter3 (by simp only [reg3] at h1; omega) hg
-  · have hp : c.pc = 450 := by simp only [reg4] at h1; omega
+  · have hp : c.pc = 451 := by simp only [reg4] at h1; omega
     exact enter4 hp hg (hset (Or.inl hp))
-  · have hp : c.pc = 456 := by simp only [reg5] at h1; omega
+  · have hp : c.pc = 457 := by simp only [reg5] at h1; omega
     exact enter5 hp hg (hset (Or.inr hp))
   · exact enter6 (by simp only [reg6] at h1; omega) hg
 
 /-- A step outside the calls, by what the two tables say of its
 instruction. -/
 theorem step_outW {s : Sys N} {j : Fin N} {v : Nat} (hR : InvR s)
-    (hR' : InvR (step progR s j v)) (h : InvW s) (hlt : (s.cpu j).pc < 518)
+    (hR' : InvR (step progR s j v)) (h : InvW s) (hlt : (s.cpu j).pc < 529)
     (hn : inAny (s.cpu j).pc = false) : InvW (step progR s j v) := by
   obtain ⟨ins, hi, ht⟩ := tbl_at hlt hn
   obtain ⟨ins2, hi2, htw⟩ := tblW_at hlt hn
@@ -635,7 +635,7 @@ theorem step_outW {s : Sys N} {j : Fin N} {v : Nat} (hR : InvR s)
   simp only [tblW, Bool.and_eq_true, List.all_eq_true] at htw
   obtain ⟨hwq, hnxw⟩ := htw
   have hag0 : AgreeOff DW s.g (step progR s j v).g := step_writesD v (by rw [hi2]; exact hw)
-  have hseq0 : (s.cpu j).pc ≠ 242 → (s.cpu j).pc ≠ 514 →
+  have hseq0 : (s.cpu j).pc ≠ 242 → (s.cpu j).pc ≠ 515 →
       (step progR s j v).g "seq" 0 = s.g "seq" 0 := by
     intro h1 h2
     have hq : writesD DQ progR[(s.cpu j).pc]? = true := by
@@ -660,7 +660,7 @@ theorem step_outW {s : Sys N} {j : Fin N} {v : Nat} (hR : InvR s)
     refine ⟨fun hpc htn => (br_on s.g (s.cpu j) v cnd t (by rw [hpc, hp])
       (by rw [hp]; exact htn)).1, fun hpc => (br_off s.g (s.cpu j) v cnd t (by rw [hp]; exact hpc)).1,
       fun hc => by rw [← hp]; exact (br_true s.g (s.cpu j) v cnd t hc).1, rfl⟩
-  have hadd : ((s.cpu j).pc = 242 ∨ (s.cpu j).pc = 514) →
+  have hadd : ((s.cpu j).pc = 242 ∨ (s.cpu j).pc = 515) →
       (execInstr s.g (s.cpu j) v ins2).1 "seq" 0 = s.g "seq" 0 + 1 := by
     intro hp
     have hat : progR[(s.cpu j).pc]? = some (.fetchAdd "_" (Ref.at "seq" (.lit 0)) (.lit 1)) := by
@@ -695,7 +695,7 @@ theorem step_outW {s : Sys N} {j : Fin N} {v : Nat} (hR : InvR s)
     intro hk
     simp [key, hkeep hk "n" (by decide), hkeep hk "vmin" (by decide), hkeep hk "vtime" (by decide)]
   refine InvW.move h j r.1 r.2 hn hag0 ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · by_cases hp : (s.cpu j).pc = 242 ∨ (s.cpu j).pc = 514
+  · by_cases hp : (s.cpu j).pc = 242 ∨ (s.cpu j).pc = 515
     · exact Or.inr (hadd hp)
     · exact Or.inl (hseq0 (fun e => hp (Or.inl e)) (fun e => hp (Or.inr e)))
   · intro hs hwn
@@ -784,7 +784,7 @@ theorem step_outW {s : Sys N} {j : Fin N} {v : Nat} (hR : InvR s)
       exact h.ex0 j hp0 hz
   · intro hp
     rcases hp with hp | hp | hp
-    · have hp0 : (s.cpu j).pc = 448 := by simpa using imp_of_bor t9 (by simp [hp])
+    · have hp0 : (s.cpu j).pc = 449 := by simpa using imp_of_bor t9 (by simp [hp])
       obtain ⟨hon, _, _, hl⟩ := hbr hp0 at_448
       rw [hl]
       exact isSet_eval.1 (hon hp (by decide))
@@ -799,7 +799,7 @@ theorem inv_stepW {s : Sys N} (j : Fin N) (v : Nat) (hR : InvR s) (h : InvW s) :
     obtain ⟨r, hr, hS⟩ := any_reg hany
     exact step_regionW hR' h hr hS
   | false =>
-    by_cases hlt : (s.cpu j).pc < 518
+    by_cases hlt : (s.cpu j).pc < 529
     · exact step_outW hR hR' h hlt hany
     · have hnone : progR[(s.cpu j).pc]? = none :=
         List.getElem?_eq_none (by rw [progR_len]; omega)

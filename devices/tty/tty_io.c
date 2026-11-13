@@ -2,10 +2,11 @@
  * Generated from devices/tty/tty_io.lean and tty_rw.lean by
  * `lake build tty_io_gen`. Do not edit. The Lean files hold the
  * program, the terminal's entries for a byte from a device's
- * interrupt thread, for a read, for a poll and for an ioctl, and the
- * proofs (devices/tty/tty_rw.lean, of every CPU doing any): one CPU at a
- * time is between the lock's two calls; a call of the discipline
- * runs undisturbed and leaves the terminal well formed;
+ * interrupt thread, for a read, for a poll, for an ioctl and for a
+ * write, and the proofs (devices/tty/tty_rw.lean, of every CPU doing
+ * any): one CPU at a time is between the lock's two calls; a call
+ * of the discipline runs undisturbed and leaves the terminal well
+ * formed;
  * tty_wake_readers is called only after a call that reported a wake
  * and proc_send_pgrp only with a signal it reported and a foreground
  * group that was not 0 under the lock, both the specification's for
@@ -13,7 +14,8 @@
  * a count only from a call that answered the read, the answer and
  * the count the specification's for the VMIN and VTIME of its first
  * look (`Spec.take`); tty_poll and tty_ioctl make the discipline's
- * calls under the lock, and new settings are followed by a wake.
+ * calls under the lock, and new settings are followed by a wake;
+ * tty_write takes no lock, its TOSTOP read as tty.c read it.
  * The primitives are trusted (tty_io_prims.h).
  */
 #include <stdint.h>
@@ -29,6 +31,7 @@ void tty_input(struct tty *t, uint8_t c);
 uint64_t tty_read(struct tty *t, struct file *f, void *buf, uint64_t n);
 uint64_t tty_poll(struct tty *t);
 uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf);
+uint64_t tty_write(struct tty *t, const void *buf, uint64_t n);
 
 void tty_input(struct tty *t, uint8_t c)
 {
@@ -182,5 +185,21 @@ uint64_t tty_ioctl(struct tty *t, uint64_t req, uint64_t arg, void *buf)
     if (req == TCSETS || req == TCSETSW || req == TCSETSF) {
         tty_wake_readers(t);
     }
+    return r;
+}
+
+uint64_t tty_write(struct tty *t, const void *buf, uint64_t n)
+{
+    uint64_t r;
+    uint64_t stop;
+    stop = ((t->tio.c_lflag & TOSTOP) != 0);
+    if (stop != 0) {
+        r = proc_tty_check(t, SIGTTOU);
+        if (r != 0) {
+            return r;
+        }
+    }
+    tty_out(t, buf, n);
+    r = n;
     return r;
 }

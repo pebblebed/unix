@@ -251,10 +251,11 @@ multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
 Owed: orphaned process groups (a stop signal to one should be
-refused with EIO); tty_write and the console's printk emitted, as
-tty_input, tty_read, tty_poll and tty_ioctl are (devices/tty/
+refused with EIO); the console's printk emitted, as tty_input,
+tty_read, tty_poll, tty_ioctl and tty_write are (devices/tty/
 tty_rw.lean -> tty_io.c, one program of every CPU doing any of the
-four: the lock around each call of the discipline, the group's word,
+five, tty_write under no lock, its TOSTOP read as tty.c's was: the
+lock around each call of the discipline, the group's word,
 the releases, the wake and the signal only as the discipline reported
 them; for the read the VMIN and VTIME of the first turn, the sequence
 word read under the lock and the wait on it after the release, a

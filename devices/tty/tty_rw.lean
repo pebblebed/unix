@@ -10,9 +10,10 @@ import model.Wait
 # devices/tty/tty_rw.lean
 
 The terminal's entries in one program: `tty_input` (tty_io.lean's
-statement, unchanged), and `tty_read`, `tty_poll` and `tty_ioctl`,
-which were tty.c's (PLAN.md, the proof backlog, "The terminal's line
-discipline", owed 1). tty_io_gen.lean prints the four as tty_io.c.
+statement, unchanged), and `tty_read`, `tty_poll`, `tty_ioctl` and
+`tty_write`, which were tty.c's (PLAN.md, the proof backlog, "The
+terminal's line discipline", owed 1). tty_io_gen.lean prints the five
+as tty_io.c.
 
 `ttyRead`. A background reader is turned away by proc's check before
 anything is taken. Then, for as long as the read is not answered: the
@@ -38,11 +39,15 @@ window size out or in; the count of queued bytes; TCFLSH's flush or
 its EINVAL; ENOTTY. After the release, new settings are followed by
 `tty_wake_readers`, always. The statement is a chain of tests where
 tty.c had a switch with a fall-through; the requests' effects are the
-same.
+same. `ttyWrite`: with TOSTOP, proc's check and its error; then
+`tty_out` and the count. It takes no lock: the settings' word is read
+outside it, as tty.c read it and the reference kernel does, and to
+this program it is a load outside every region, so the theorems below
+hold of it with no new argument (G5 owes its place under x86-TSO).
 
 The test: every CPU, forever, is handed a byte and calls `tty_input`,
 or calls `tty_read` with a count, or `tty_poll`, or `tty_ioctl` with
-any request, argument and settings. The lock is the adaptive lock's
+any request, argument and settings, or `tty_write` with a count. The lock is the adaptive lock's
 specification, as in ldisc_lock.lean. Since the settings can be set,
 every mode is reached and a read can wait.
 
@@ -52,7 +57,7 @@ What is proved, of every state reached from zeroed memory
 * `mutex`: at most one CPU has the terminal in hand, that is, is in a
   call of the discipline or anywhere between an acquire's return and a
   release (`heldT`); `free_good`, `held_good`: with none there, and at
-  every one of the four functions' own lines under the lock, the
+  every one of the four locking functions' own lines under the lock, the
   terminal is well formed.
 * `input_run`, `take_run`, `poll_run`, `call_run`: a CPU in a call,
   alone, reaches its end within the call's bound, every index in its
@@ -88,7 +93,9 @@ program's text, and `step_out` is the one argument. Three branches
 are read by name (`at_241`, `at_244`, `at_347`). A function added to
 the test is its regions, its rows of `holdP`, `entryP`, `acqP` and
 `phi`, and a new run of the checks: tty_poll and tty_ioctl cost no
-new argument.
+new argument, nor tty_write, which has no region and whose `phi` rows
+are all the idle pc (its branch's test moved tty_ioctl's pcs up by
+one).
 
 What it does not say. No lost wakeup is tty_rw_wait.lean's, of this
 program, over this invariant. What `tty_ioctl` leaves for the
@@ -96,7 +103,7 @@ settings is, as in ldisc_lock.lean, `Spec.mode` between the settings
 that were and whatever the twenty-one words then hold. The wait and
 the wake are the sleep queue's specification to a client (`waitS`,
 `Io.wakeS`). `proc_tty_check`, `proc_tty_ioctl`, `tty_now_ticks`,
-`tty_vtime_left`, `tty_wait_readers` and tty_ioctl's five copies are
+`tty_vtime_left`, `tty_wait_readers`, tty_ioctl's five copies and `tty_out` are
 primitives (tty_io_prims.h; arch/x86_64/INVARIANTS.md): to the model
 the checks and the clock are any value, the timer any `expired` and
 any ticks, and what the timer computes is trusted (PLAN.md, owed 4).
@@ -226,6 +233,17 @@ def ttyIoctl (acq rel : Stmt) : Stmt := .block (seqs
     .ite isSet (.call "tty_wake_readers(t)" Io.wakeS) .skip,
     .ret ])
 
+/-- `tty_write(t, buf, n)`: with TOSTOP, proc's check first, its error
+returned; then the `n` bytes to the device (`tty_out`, trusted, no
+word of the model's) and the count. No lock: the settings' word is
+read as tty.c read it, outside the terminal's lock. -/
+def ttyWrite : Stmt := .block (seqs
+  [ .load "stop" (lflag "TOSTOP" 0o400),
+    .ite (nz "stop")
+      (seqs [ .call "r = proc_tty_check(t, SIGTTOU)" checkS, .ite (nz "r") .ret .skip ]) .skip,
+    .prim "tty_out",
+    .assign "r" (v "n") ])
+
 /-- What `tty_ioctl` is called with: the request, its argument, and
 for new settings the twenty-one words. -/
 def chooseCtl : Stmt := seqs
@@ -233,19 +251,19 @@ def chooseCtl : Stmt := seqs
     Lock.tioWords.map fun p => .choose p.2 (.lit 256))
 
 /-- Every CPU, forever: a byte arrives, or a read of `n` is made, or a
-poll, or an ioctl. -/
+poll, or an ioctl, or a write of `n`. -/
 def clientR (acq rel : Stmt) : Stmt :=
   .seq initCpu (.«while» .tt (seqs
-    [ .choose "f" (.lit 4), .choose "n" (.lit (2 ^ 64)),
+    [ .choose "f" (.lit 5), .choose "n" (.lit (2 ^ 64)),
       .ite (.eq (v "f") (.lit 0))
         (.seq (.choose "c" (.lit 256)) (Io.ttyInput acq rel))
         (.ite (.eq (v "f") (.lit 1)) (ttyRead acq rel)
           (.ite (.eq (v "f") (.lit 2)) (ttyPoll acq rel)
-            (.seq chooseCtl (ttyIoctl acq rel)))) ]))
+            (.ite (.eq (v "f") (.lit 3)) (.seq chooseCtl (ttyIoctl acq rel)) ttyWrite))) ]))
 
 def progR : List Instr := compile (clientR Spec.absAcquire Spec.absRelease) 0
 
-theorem progR_len : progR.length = 518 := by decide +kernel
+theorem progR_len : progR.length = 529 := by decide +kernel
 
 /-! ## The lock: by refinement onto the lock alone -/
 
@@ -259,8 +277,8 @@ def phi (p : Nat) : Nat :=
   else if p ≤ 348 then 11 else if p ≤ 350 then 12 else if p ≤ 354 then 11
   else if p ≤ 356 then 12 else if p ≤ 359 then 11 else if p ≤ 371 then 12
   else if p ≤ 373 then 2 else if p ≤ 382 then p - 372 else if p ≤ 396 then 11
-  else if p ≤ 401 then 12 else if p ≤ 435 then 2 else if p ≤ 444 then p - 434
-  else if p ≤ 512 then 11 else if p ≤ 516 then 12 else 2
+  else if p ≤ 401 then 12 else if p ≤ 436 then 2 else if p ≤ 445 then p - 435
+  else if p ≤ 513 then 11 else if p ≤ 517 then 12 else 2
 
 def rmap : RMap :=
   { keepW := fun w => w == "current" || w == "state" || w == "owner"
@@ -278,23 +296,23 @@ with the mode's fix-up, the flush alone). -/
 def inR1 (p : Nat) : Bool := 16 ≤ p && p < 239
 def inR2 (p : Nat) : Bool := 283 ≤ p && p < 347
 def inR3 (p : Nat) : Bool := 383 ≤ p && p < 396
-def inR4 (p : Nat) : Bool := 450 ≤ p && p < 455
-def inR5 (p : Nat) : Bool := 456 ≤ p && p < 489
-def inR6 (p : Nat) : Bool := 501 ≤ p && p < 506
+def inR4 (p : Nat) : Bool := 451 ≤ p && p < 456
+def inR5 (p : Nat) : Bool := 457 ≤ p && p < 490
+def inR6 (p : Nat) : Bool := 502 ≤ p && p < 507
 /-- The lock held, outside the calls: an acquire's return, the
 foreground group's word and the releases, and tty_read's and
 tty_ioctl's own lines around their calls. -/
 def holdP (p : Nat) : Bool :=
   p == 13 || p == 239 || p == 240 || p == 266 || (269 ≤ p && p ≤ 282) || p == 347 || p == 348 ||
-    (351 ≤ p && p ≤ 354) || (357 ≤ p && p ≤ 359) || p == 380 || p == 396 || p == 442 ||
-    (445 ≤ p && p ≤ 449) || p == 455 || (489 ≤ p && p ≤ 500) || (506 ≤ p && p ≤ 512)
+    (351 ≤ p && p ≤ 354) || (357 ≤ p && p ≤ 359) || p == 380 || p == 396 || p == 443 ||
+    (446 ≤ p && p ≤ 450) || p == 456 || (490 ≤ p && p ≤ 501) || (507 ≤ p && p ≤ 513)
 def inAny (p : Nat) : Bool := inR1 p || inR2 p || inR3 p || inR4 p || inR5 p || inR6 p
 /-- The pcs at which the terminal is this CPU's. -/
 def heldT (p : Nat) : Bool := holdP p || inAny p
 /-- A call's first instruction, and an acquire's return. -/
 def entryP (p : Nat) : Bool :=
-  p == 16 || p == 283 || p == 383 || p == 450 || p == 456 || p == 501
-def acqP (p : Nat) : Bool := p == 13 || p == 266 || p == 380 || p == 442
+  p == 16 || p == 283 || p == 383 || p == 451 || p == 457 || p == 502
+def acqP (p : Nat) : Bool := p == 13 || p == 266 || p == 380 || p == 443
 
 /-- The words CPUs outside the calls write. -/
 def DW (x : String) : Bool := x == "current" || x == "state" || x == "owner" || x == "seq"
@@ -320,21 +338,21 @@ theorem call1_len : (compileAt (.seq input (.load "sg" sigR)) 17 0).length = 222
 theorem call2_emb : Emb progP2 283 (compileAt takeCall 283 0) := emb_of_eq (by decide +kernel)
 theorem call2_len : (compileAt takeCall 283 0).length = 64 := by decide +kernel
 def progP3 : List Instr := progR.take 396
-def progP4 : List Instr := progR.take 455
-def progP5 : List Instr := progR.take 489
-def progP6 : List Instr := progR.take 506
+def progP4 : List Instr := progR.take 456
+def progP5 : List Instr := progR.take 490
+def progP6 : List Instr := progR.take 507
 theorem closed3 : closed progP3 DW K1 inR3 396 = true := by decide +kernel
-theorem closed4 : closed progP4 DW K1 inR4 455 = true := by decide +kernel
-theorem closed5 : closed progP5 DW K1 inR5 489 = true := by decide +kernel
-theorem closed6 : closed progP6 DW K1 inR6 506 = true := by decide +kernel
+theorem closed4 : closed progP4 DW K1 inR4 456 = true := by decide +kernel
+theorem closed5 : closed progP5 DW K1 inR5 490 = true := by decide +kernel
+theorem closed6 : closed progP6 DW K1 inR6 507 = true := by decide +kernel
 theorem call3_emb : Emb progP3 383 (compileAt readable 383 0) := emb_of_eq (by decide +kernel)
 theorem call3_len : (compileAt readable 383 0).length = 13 := by decide +kernel
-theorem call4_emb : Emb progP4 450 (compileAt flush 450 0) := emb_of_eq (by decide +kernel)
-theorem call4_len : (compileAt flush 450 0).length = 5 := by decide +kernel
-theorem call5_emb : Emb progP5 456 (compileAt Lock.setTio 456 0) := emb_of_eq (by decide +kernel)
-theorem call5_len : (compileAt Lock.setTio 456 0).length = 33 := by decide +kernel
-theorem call6_emb : Emb progP6 501 (compileAt flush 501 0) := emb_of_eq (by decide +kernel)
-theorem call6_len : (compileAt flush 501 0).length = 5 := by decide +kernel
+theorem call4_emb : Emb progP4 451 (compileAt flush 451 0) := emb_of_eq (by decide +kernel)
+theorem call4_len : (compileAt flush 451 0).length = 5 := by decide +kernel
+theorem call5_emb : Emb progP5 457 (compileAt Lock.setTio 457 0) := emb_of_eq (by decide +kernel)
+theorem call5_len : (compileAt Lock.setTio 457 0).length = 33 := by decide +kernel
+theorem call6_emb : Emb progP6 502 (compileAt flush 502 0) := emb_of_eq (by decide +kernel)
+theorem call6_len : (compileAt flush 502 0).length = 5 := by decide +kernel
 theorem at_16 : progP1[16]? = some (.assign "c0" (.var "c")) := by decide +kernel
 
 /-- What an instruction outside the calls must be, by the pcs it can
@@ -378,7 +396,7 @@ def tbl (p : Nat) (ins : Instr) : Bool :=
     (!(q == 242) || p == 241) && (!(q == 245) || p == 244) && (!(q == 348) || p == 347))
 
 theorem tbl_ok :
-    (List.range 518).all (fun p => inAny p ||
+    (List.range 529).all (fun p => inAny p ||
       (match progR[p]? with
        | some ins => tbl p ins
        | none => false)) = true := by decide +kernel
@@ -391,10 +409,10 @@ theorem at_347 : progR[347]? = some (.br (.ne (.var "rdo") (.lit 0)) 352) := by 
 
 /-- A CPU with the terminal in hand is, to the lock, its owner. -/
 theorem phi_held_tbl :
-    (List.range 518).all (fun p => !heldT p || phi p == 8 || phi p == 11) = true := by
+    (List.range 529).all (fun p => !heldT p || phi p == 8 || phi p == 11) = true := by
   decide +kernel
 
-theorem held_lt {p : Nat} (h : heldT p = true) : p < 518 := by
+theorem held_lt {p : Nat} (h : heldT p = true) : p < 529 := by
   simp only [heldT, holdP, inAny, inR1, inR2, inR3, inR4, inR5, inR6, Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true,
     decide_eq_true_eq] at h
   omega
@@ -564,37 +582,37 @@ theorem run_enter3 {g : Store} {c : Cpu} (hp : c.pc = 383) (hg : Good g) :
   rw [call3_len] at hr
   exact ⟨m, g', ⟨396, idn, l'⟩, hm, hr, rfl, Mem.good hq.1 hg.wf, absTio g, absSt g, hg.wf, hq.2⟩
 
-theorem run_enter4 {g : Store} {c : Cpu} (hp : c.pc = 450) (hg : Good g) :
-    RunTo 455 flush.size (fun _ => True) g c := by
+theorem run_enter4 {g : Store} {c : Cpu} (hp : c.pc = 451) (hg : Good g) :
+    RunTo 456 flush.size (fun _ => True) g c := by
   obtain ⟨pc, idn, l⟩ := c
   simp only at hp
   subst hp
   obtain ⟨g', l', m, hm, hr, hq⟩ :=
     (flush_tr (id := idn) (t := absTio g) (s := absSt g) (log := logOf g)).flat
-      450 0 call4_emb g l (Mem.ofGood hg)
+      451 0 call4_emb g l (Mem.ofGood hg)
   rw [call4_len] at hr
-  exact ⟨m, g', ⟨455, idn, l'⟩, hm, hr, rfl, Mem.good hq flush_wf, trivial⟩
+  exact ⟨m, g', ⟨456, idn, l'⟩, hm, hr, rfl, Mem.good hq flush_wf, trivial⟩
 
-theorem run_enter5 {g : Store} {c : Cpu} (hp : c.pc = 456) (hg : Good g) :
-    RunTo 489 (Lock.setPre.size + mode.size) (fun _ => True) g c := by
+theorem run_enter5 {g : Store} {c : Cpu} (hp : c.pc = 457) (hg : Good g) :
+    RunTo 490 (Lock.setPre.size + mode.size) (fun _ => True) g c := by
   obtain ⟨pc, idn, l⟩ := c
   simp only at hp
   subst hp
   obtain ⟨g', l', m, hm, hr, hq⟩ :=
-    (Lock.setTio_spec (id := idn) g).flat 456 0 call5_emb g l ⟨hg, rfl⟩
+    (Lock.setTio_spec (id := idn) g).flat 457 0 call5_emb g l ⟨hg, rfl⟩
   rw [call5_len] at hr
-  exact ⟨m, g', ⟨489, idn, l'⟩, hm, hr, rfl, hq.1, trivial⟩
+  exact ⟨m, g', ⟨490, idn, l'⟩, hm, hr, rfl, hq.1, trivial⟩
 
-theorem run_enter6 {g : Store} {c : Cpu} (hp : c.pc = 501) (hg : Good g) :
-    RunTo 506 flush.size (fun _ => True) g c := by
+theorem run_enter6 {g : Store} {c : Cpu} (hp : c.pc = 502) (hg : Good g) :
+    RunTo 507 flush.size (fun _ => True) g c := by
   obtain ⟨pc, idn, l⟩ := c
   simp only at hp
   subst hp
   obtain ⟨g', l', m, hm, hr, hq⟩ :=
     (flush_tr (id := idn) (t := absTio g) (s := absSt g) (log := logOf g)).flat
-      501 0 call6_emb g l (Mem.ofGood hg)
+      502 0 call6_emb g l (Mem.ofGood hg)
   rw [call6_len] at hr
-  exact ⟨m, g', ⟨506, idn, l'⟩, hm, hr, rfl, Mem.good hq flush_wf, trivial⟩
+  exact ⟨m, g', ⟨507, idn, l'⟩, hm, hr, rfl, Mem.good hq flush_wf, trivial⟩
 
 /-! ## The calls, as a list -/
 
@@ -616,23 +634,23 @@ def Region.Run (r : Region) (g : Store) (c : Cpu) : Prop := RunTo r.hi r.B r.Pos
 def reg1 : Region := ⟨16, 239, SECT1, Io.Res, K1⟩
 def reg2 : Region := ⟨283, 347, SECT2, ResT, K2⟩
 def reg3 : Region := ⟨383, 396, readable.size, PollRes, K1⟩
-def reg4 : Region := ⟨450, 455, flush.size, fun _ => True, K1⟩
-def reg5 : Region := ⟨456, 489, Lock.setPre.size + mode.size, fun _ => True, K1⟩
-def reg6 : Region := ⟨501, 506, flush.size, fun _ => True, K1⟩
+def reg4 : Region := ⟨451, 456, flush.size, fun _ => True, K1⟩
+def reg5 : Region := ⟨457, 490, Lock.setPre.size + mode.size, fun _ => True, K1⟩
+def reg6 : Region := ⟨502, 507, flush.size, fun _ => True, K1⟩
 def regions : List Region := [reg1, reg2, reg3, reg4, reg5, reg6]
 
 theorem holdP_iff {p : Nat} : holdP p = true ↔
     (p = 13 ∨ p = 239 ∨ p = 240 ∨ p = 266 ∨ (269 ≤ p ∧ p ≤ 282) ∨ p = 347 ∨ p = 348 ∨
-      (351 ≤ p ∧ p ≤ 354) ∨ (357 ≤ p ∧ p ≤ 359) ∨ p = 380 ∨ p = 396 ∨ p = 442 ∨
-      (445 ≤ p ∧ p ≤ 449) ∨ p = 455 ∨ (489 ≤ p ∧ p ≤ 500) ∨ (506 ≤ p ∧ p ≤ 512)) := by
+      (351 ≤ p ∧ p ≤ 354) ∨ (357 ≤ p ∧ p ≤ 359) ∨ p = 380 ∨ p = 396 ∨ p = 443 ∨
+      (446 ≤ p ∧ p ≤ 450) ∨ p = 456 ∨ (490 ≤ p ∧ p ≤ 501) ∨ (507 ≤ p ∧ p ≤ 513)) := by
   simp [holdP, or_assoc]
 theorem heldT_iff {p : Nat} : heldT p = true ↔ (holdP p = true ∨ inAny p = true) := by
   simp [heldT]
 theorem inS_iff {r : Region} {p : Nat} : r.inS p = true ↔ r.lo ≤ p ∧ p < r.hi := by
   simp [Region.inS]
 theorem inAny_iff {p : Nat} : inAny p = true ↔
-    ((16 ≤ p ∧ p < 239) ∨ (283 ≤ p ∧ p < 347) ∨ (383 ≤ p ∧ p < 396) ∨ (450 ≤ p ∧ p < 455) ∨
-      (456 ≤ p ∧ p < 489) ∨ (501 ≤ p ∧ p < 506)) := by
+    ((16 ≤ p ∧ p < 239) ∨ (283 ≤ p ∧ p < 347) ∨ (383 ≤ p ∧ p < 396) ∨ (451 ≤ p ∧ p < 456) ∨
+      (457 ≤ p ∧ p < 490) ∨ (502 ≤ p ∧ p < 507)) := by
   simp [inAny, inR1, inR2, inR3, inR4, inR5, inR6, or_assoc]
 
 theorem mem_regions {r : Region} (h : r ∈ regions) :
@@ -660,7 +678,7 @@ theorem any_plain {p : Nat} (h : inAny p = true) :
   | true => have := holdP_iff.1 hh; omega
 
 theorem acq_hold {p : Nat} (h : acqP p = true) : holdP p = true := by
-  have : p = 13 ∨ p = 266 ∨ p = 380 ∨ p = 442 := by simpa [acqP, or_assoc] using h
+  have : p = 13 ∨ p = 266 ∨ p = 380 ∨ p = 443 := by simpa [acqP, or_assoc] using h
   rcases this with rfl | rfl | rfl | rfl <;> decide
 
 /-- What the invariant's argument asks of a call. -/
@@ -921,7 +939,7 @@ theorem inv_init : InvR (init N) :=
     fun k h => by simp [init] at h, fun k h => by simp [init] at h,
     fun k h => by simp [init] at h⟩
 
-theorem tbl_at {p : Nat} (hlt : p < 518) (h1 : inAny p = false) :
+theorem tbl_at {p : Nat} (hlt : p < 529) (h1 : inAny p = false) :
     ∃ ins, progR[p]? = some ins ∧ tbl p ins = true := by
   have := (List.all_eq_true.1 tbl_ok) p (List.mem_range.2 hlt)
   rw [h1] at this
@@ -956,7 +974,7 @@ instruction. -/
 theorem step_out {s : Sys N} (h : InvR s) (j : Fin N) (v : Nat)
     (habs : ∃ s'', Reach LockF.progF (init N) s'' ∧
       rmap.absS (step progR s j v) = rmap.projS s'')
-    (hlt : (s.cpu j).pc < 518) (hn : inAny (s.cpu j).pc = false) :
+    (hlt : (s.cpu j).pc < 529) (hn : inAny (s.cpu j).pc = false) :
     InvR (step progR s j v) := by
   obtain ⟨ins, hi, ht⟩ := tbl_at hlt hn
   simp only [tbl, Bool.and_eq_true, List.all_eq_true] at ht
@@ -1060,7 +1078,7 @@ theorem inv_step (s : Sys N) (j : Fin N) (v : Nat) (h : InvR s) : InvR (step pro
     obtain ⟨r, hr, hS⟩ := any_reg hany
     exact step_region h j v habs hr hS
   | false =>
-    by_cases hlt : (s.cpu j).pc < 518
+    by_cases hlt : (s.cpu j).pc < 529
     · exact step_out h j v habs hlt hany
     · have hnone : progR[(s.cpu j).pc]? = none :=
         List.getElem?_eq_none (by rw [progR_len]; omega)

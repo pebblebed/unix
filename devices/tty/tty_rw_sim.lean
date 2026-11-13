@@ -22,7 +22,7 @@ read of its count with the VMIN and VTIME of its call is answered
 with (`Spec.ready`), finds the word no longer the one it read, or a
 wake is on its way: a CPU between the end of a byte's call that
 reported one and its count (239 to 242), or between the end of new
-settings and theirs (489, 512 to 514, the request one of TCSETS's
+settings and theirs (490, 513 to 515, the request one of TCSETS's
 three). The run fails if a sleep, a wake of either kind or a check
 of a read that could be answered never happens.
 
@@ -33,6 +33,12 @@ a read that could be answered, no violation; four CPUs, 377, 304 and
 window left out of `inWinB` the same runs violate it 4 and 4 times,
 with the byte's 8 and 19. The statement is
 devices/tty/tty_rw_wait.lean's `no_lost_wakeup`, proved since.
+
+2026-11-13, with tty_write the fifth entry (`f` = 4; tty_ioctl's pcs
+one up): three CPUs, 1326 looks asleep, 151 and 98 wakes, 12615
+checks of which 263, none; four CPUs, 704, 196 and 71, 8214 of which
+459, none; 181 writes reached `tty_out`. With the settings' window
+left out the runs violate it 18 and 12 times.
 Memory is a hash map so that a long run stays fast.
 -/
 
@@ -70,7 +76,7 @@ def stepM (m : M) (k v : Nat) : M :=
 def isSetB (c : Cpu) : Bool := c.l "req" == 0x5402 || c.l "req" == 0x5403 || c.l "req" == 0x5404
 def inWinB (c : Cpu) : Bool :=
   ((c.pc == 239 || c.pc == 240 || c.pc == 241) && c.l "wake" != 0) || c.pc == 242 ||
-    (isSetB c && (c.pc == 489 || c.pc == 512 || c.pc == 513 || c.pc == 514))
+    (isSetB c && (c.pc == 490 || c.pc == 513 || c.pc == 514 || c.pc == 515))
 def waitB (c : Cpu) : Bool := 359 ≤ c.pc && c.pc ≤ 365
 
 def lcg (x : Nat) : Nat := (x * 6364136223846793005 + 1442695040888963407) % (2 ^ 64)
@@ -98,20 +104,22 @@ def run (ncpu steps seed : Nat) : IO Unit := do
     let raw := (x / 65536)
     -- bias the choices: which entry, the byte, the count, the request, the settings
     let v :=
-      if pc == 3 then (if raw % 10 < 3 then 1 else if raw % 10 < 8 then 0 else if raw % 10 == 8 then 3 else 2)
+      if pc == 3 then
+        (if raw % 10 < 3 then 1 else if raw % 10 < 7 then 0 else if raw % 10 == 7 then 4
+         else if raw % 10 == 8 then 3 else 2)
       else if pc == 4 then 1 + raw % 6
       else if pc == 6 then (if raw % 3 == 0 then 10 else 97 + raw % 3)
-      else if pc == 249 || pc == 427 || pc == 431 then 0
-      else if pc == 402 then (if raw % 8 < 5 then 0x5402 else if raw % 8 == 5 then 0x5404 else if raw % 8 == 6 then 0x540B else 0x5401)
-      else if pc == 403 then raw % 3
-      else if 404 ≤ pc && pc ≤ 424 then
-        (if pc == 408 then raw % 2 else if pc == 422 then raw % 3 else if pc == 421 then 0
+      else if pc == 249 || pc == 428 || pc == 432 then 0
+      else if pc == 403 then (if raw % 8 < 5 then 0x5402 else if raw % 8 == 5 then 0x5404 else if raw % 8 == 6 then 0x540B else 0x5401)
+      else if pc == 404 then raw % 3
+      else if 405 ≤ pc && pc ≤ 425 then
+        (if pc == 409 then raw % 2 else if pc == 423 then raw % 3 else if pc == 422 then 0
          else if raw % 4 == 0 then 0 else raw % 256)
       else if pc == 366 then (if raw % 3 == 0 then 3 else raw % 3)
       else raw % 2
     if pc == 362 && (m.cpuOf who).l "cur" == (m.cpuOf who).l "sq" then sleeps := sleeps + 1
     if pc == 242 then bumps := bumps + 1
-    if pc == 514 then sets := sets + 1
+    if pc == 515 then sets := sets + 1
     m := stepM m who v
     -- the statement, where no CPU is inside a call
     let cs := (List.range ncpu).map m.cpuOf

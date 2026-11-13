@@ -676,7 +676,12 @@ establishes is taken as an axiom by everything that runs after it.
     tty_get_winsize, tty_set_winsize and tty_fionread (tty.c) copy
     t->tio, t->ws and t->len out or t->ws in and touch no word of the
     model's. buf is the caller's copy of the ioctl's argument, of
-    tty_ioctl_len(req) bytes (files/calls.c).
+    tty_ioctl_len(req) bytes (files/calls.c). For tty_write:
+    tty_out(t, buf, n) (tty.c) hands the n bytes of buf, in order, to
+    the terminal's output function (or the console's) and touches no
+    word of the model's; tty_write's read of `lfl[TOSTOP]`,
+    `(t->tio.c_lflag & TOSTOP) != 0`, is plain and outside the
+    terminal's lock, as tty.c's was.
   files/pipe_alloc.c, the trusted making and freeing of a pipe whose
     operations are the emitted files/pipe.c (files/pipe.lean: read,
     write, release, readPoll, writePoll). pipe_create is the model's
