@@ -1140,10 +1140,32 @@ fdtab's fd_table and vncall's vn_resolve (NULL for resolve's IS_ERR);
 the four flag tests are opencall_prims.h's, each its exact C
 expression. Owed: the link to fd.lean's and vnode.lean's count
 equations (c10).
-(c8, with care; taken, 2026-11-13) sys_pipe2 in a new files/pipe2call.lean: of the two
+(c8, with care; done, 2026-11-13) sys_pipe2 in a new files/pipe2call.lean: of the two
 files made, each is a slot's or is put, exactly once, on each of
 the three ways out; the first slot is closed again when the second
 install fails.
+DONE, 2026-11-13, at 7305dbf: files/pipe2call.lean (one program over
+answer words; shape_tr proves, by one Tr.wp, the result on each of
+the six ways out, EPERM and EINVAL before anything is made among
+them, and that each file made is a slot's at the end or its
+reference dropped, by a put or the undo's fd_close, exactly once on
+every run; calls_eq the call texts), emitted as files/pipe2call.c;
+the table is c3's fd_table (fdtab_prims.h, reused); calls.c keeps
+the flag test and the scratch store behind files/pipe2call_prims.h's
+pipe2_flags_ok and pipe2_store_fds. Paths and errnos are the
+hand-written C's; no put was missing. The links to fd.lean's and
+pipe.lean's invariants are owed (c10's kind). Seen, emitted as they
+were: (1) the undo closes slot `a` by number, and the table is the
+group's: another thread may close `a` and install a file there
+between the two installs, and the undo then closes that file (rd's
+reference is still dropped once, by the other close); Linux reserves
+both descriptors before installing either and never undoes. (2) Not
+calls.c's: the dispatcher copies the two descriptors out after
+sys_pipe2 returns 0 (syscall/dispatch.lean, outOnly) and answers
+EFAULT on a fault with both descriptors left installed; Linux copies
+before installing and leaves none. (3) Linux accepts O_DIRECT (packet
+mode) and, with watch queues, O_NOTIFICATION_PIPE; here both are
+EINVAL.
 (c9, after c5; taken, 2026-11-13) calls.c's start_dir and resolve themselves, the gets
 c5 takes as a primitive: the file got is put once, the vnode handed
 out or put once.
