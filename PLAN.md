@@ -1261,7 +1261,7 @@ already `choose`s for the trusted callout_due, so callout_tso.lean
 does not cite it; were callout_due emitted, pc 7 would be a havocked
 load (bound NCO + 1) but pc 10's `choose` below 8 is no true bound,
 the deadline being ticks + dt. No Lean change.
-(g2, smaller model, by imitation; alone) scheduler/loop_tso_sim.py
+(g2, smaller model, by imitation; alone; taken, 2026-11-13) scheduler/loop_tso_sim.py
 after the first family's deletion: make whole2.lean's program the
 default (today the argument `2` selects it), delete the branch that
 reads scheduler/whole.lean, and fix the header. Imitate
