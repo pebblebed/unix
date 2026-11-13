@@ -39,6 +39,22 @@ one up): three CPUs, 1326 looks asleep, 151 and 98 wakes, 12615
 checks of which 263, none; four CPUs, 704, 196 and 71, 8214 of which
 459, none; 181 writes reached `tty_out`. With the settings' window
 left out the runs violate it 18 and 12 times.
+
+2026-11-13, under tools/sim_mutate.py: the statement is of the wake
+and holds whatever the calls leave in memory, so of 1405 mutants
+1192 survived, most in the discipline's data. Two checks added, each
+the postcondition tty_rw.lean proves of a call (`run_spec1`,
+`run_spec2`), `Good` aside: a byte's call, entered at pc 16 and left
+at 239, ends in `InPost` of what it was entered with (memory the
+specification's state, the echo its tokens after those before, the
+wake and the signal its), and a read's take, 283 to 347, in
+`TakePostL`. And a carriage return among the bytes, and a control
+character now and then set to a byte that arrives, without which
+IGNCR, ICRNL, INLCR and the edit characters never mattered. Now:
+three CPUs, 954 looks asleep, 205 and 77 wakes, 9630 checks of which
+139, none; 454 bytes' calls and 656 reads' checked, none not as
+specified; four CPUs, 798, 147 and 66, 11156 of which 318, none; 335
+and 527, none. The run fails if no call of either is checked.
 Memory is a hash map so that a long run stays fast.
 
 Compiled (the `tty_rw_sim` executable in lakefile.toml), since
@@ -102,8 +118,41 @@ structure RunRes where
   readyChecks : Nat := 0
   bad : Nat := 0
   firstBad : Nat := 0
+  inputs : Nat := 0
+  takes : Nat := 0
+  badInput : Nat := 0
+  badTake : Nat := 0
+  /-- The first check to fail, and its step. -/
+  first : Option (String × Nat) := none
   steps : Nat := 0
   fp : UInt64 := 0
+
+/-- What memory and the call's locals held at a call's entry: the
+settings, the input, the echo, and the byte (`c`) or the read's
+count, timer, VMIN and VTIME. -/
+structure Snap where
+  t : Tio
+  s : St
+  log : List Nat
+  a : Nat
+  ex : Nat := 0
+  vm : Nat := 0
+  vt : Nat := 0
+
+/-- tty_rw.lean's `run_spec1`: the byte's call, entered at pc 16 and
+left at 239, ends in `InPost` (ldisc_input.lean) of what it was
+entered with, `Good` aside. -/
+def inPostB (e : Snap) (g : Store) (l : String → Nat) : Bool :=
+  let r := Spec.input e.t e.s e.a
+  absTio g == e.t && absSt g == r.1 && logOf g == e.log ++ r.2.out &&
+    (l "wake" != 0) == r.2.wake && g "sigout" 0 == r.2.sig
+
+/-- tty_rw.lean's `run_spec2`: the read's call, entered at pc 283 and
+left at 347, ends in `TakePostL` (ldisc_latch.lean), `Good` aside. -/
+def takePostB (e : Snap) (g : Store) (l : String → Nat) : Bool :=
+  let r := Spec.take (e.t.read e.vm e.vt) e.s e.a (e.ex != 0)
+  absTio g == e.t && absSt g == r.1 && logOf g == e.log &&
+    (List.range (l "got")).map (g "buf") == r.2.1 && (g "readyout" 0 != 0) == r.2.2
 
 /-- What each pc did in a run, for the harness's readings: executed,
 changed a word or a local, went elsewhere than the next pc; and for
@@ -158,8 +207,9 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
   let mut res : RunRes := {}
   let mut stall := 0
   let mut who := 0
+  let mut snaps : Array (Option Snap) := .replicate ncpu none
   for t in [0:steps] do
-    if stop && res.bad != 0 then break
+    if stop && res.first.isSome then break
     res := { res with steps := t + 1 }
     x := lcg x
     if stall == 0 then
@@ -176,13 +226,16 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
         (if raw % 10 < 3 then 1 else if raw % 10 < 7 then 0 else if raw % 10 == 7 then 4
          else if raw % 10 == 8 then 3 else 2)
       else if pc == 4 then 1 + raw % 6
-      else if pc == 6 then (if raw % 3 == 0 then 10 else 97 + raw % 3)
+      else if pc == 6 then
+        (if raw % 6 == 0 then 10 else if raw % 6 == 1 then 13 else 97 + raw % 3)
       else if pc == 249 || pc == 428 || pc == 432 then 0
       else if pc == 403 then (if raw % 8 < 5 then 0x5402 else if raw % 8 == 5 then 0x5404 else if raw % 8 == 6 then 0x540B else 0x5401)
       else if pc == 404 then raw % 3
       else if 405 ≤ pc && pc ≤ 425 then
         (if pc == 409 then raw % 2 else if pc == 423 then raw % 3 else if pc == 422 then 0
-         else if raw % 4 == 0 then 0 else raw % 256)
+         else if raw % 4 == 0 then 0
+         -- a control character now and then one of the bytes that arrive
+         else if 417 ≤ pc && raw % 4 == 1 then 97 + raw % 3 else raw % 256)
       else if pc == 366 then (if raw % 3 == 0 then 3 else raw % 3)
       else raw % 2
     if pc == 362 && (m.cpuOf who).l "cur" == (m.cpuOf who).l "sq" then
@@ -193,6 +246,28 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
     if let some cv := cov then
       if let some ins := prog[pc]? then
         cov := some (cv.record ins (m.cpuOf who) m m' who)
+    -- the calls of the discipline against the specification
+    let c := m.cpuOf who
+    let c' := m'.cpuOf who
+    if pc == 16 then
+      snaps := snaps.set! who (some ⟨absTio m.g, absSt m.g, logOf m.g, c.l "c", 0, 0, 0⟩)
+    if pc == 283 then
+      snaps := snaps.set! who
+        (some ⟨absTio m.g, absSt m.g, logOf m.g, c.l "n", c.l "expired", c.l "vmin", c.l "vtime"⟩)
+    if c'.pc == 239 && pc != 239 then
+      if let some e := snaps[who]! then
+        res := { res with inputs := res.inputs + 1 }
+        if !inPostB e m'.g c'.l then
+          res := { res with badInput := res.badInput + 1,
+                            first := res.first <|> some ("a byte's call is not Spec.input", t + 1) }
+      snaps := snaps.set! who none
+    if c'.pc == 347 && pc != 347 then
+      if let some e := snaps[who]! then
+        res := { res with takes := res.takes + 1 }
+        if !takePostB e m'.g c'.l then
+          res := { res with badTake := res.badTake + 1,
+                            first := res.first <|> some ("a read's call is not Spec.take", t + 1) }
+      snaps := snaps.set! who none
     m := m'
     -- the statement, where no CPU is inside a call
     let cs := (List.range ncpu).map m.cpuOf
@@ -204,12 +279,15 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
           if Spec.ready ((absTio g).read (c.l "vmin") (c.l "vtime")) (absSt g) (c.l "n") then
             res := { res with readyChecks := res.readyChecks + 1 }
             if !(g "seq" 0 != c.l "sq" || cs.any inWinB) then
-              if res.bad == 0 then res := { res with firstBad := t + 1 }
+              if res.bad == 0 then
+                res := { res with firstBad := t + 1,
+                                  first := res.first <|> some ("no lost wakeup violated", t + 1) }
               res := { res with bad := res.bad + 1 }
   return ({ res with fp := m.fingerprint }, cov)
 
 def eventsOK (r : RunRes) : Bool :=
-  r.sleeps != 0 && r.bumps != 0 && r.sets != 0 && r.readyChecks != 0
+  r.sleeps != 0 && r.bumps != 0 && r.sets != 0 && r.readyChecks != 0 && r.inputs != 0 &&
+    r.takes != 0
 
 /-- The runs: (CPUs, steps, seed). -/
 def runs : List (Nat × Nat × Nat) := [(3, 200000, 1), (4, 200000, 7)]
@@ -280,11 +358,11 @@ def harness (deep : Bool) : IO UInt32 := do
   for (ncpu, steps, seed) in (if deep then deepRuns else runs) do
     let (res, cv) := run prog ncpu steps seed true cov
     cov := cv
-    if res.bad != 0 then
-      IO.println s!"kill {r} {res.firstBad} no lost wakeup violated"
+    if let some (clause, t) := res.first then
+      IO.println s!"kill {r} {t} {clause}"
       return 0
     if !eventsOK res then
-      IO.println s!"kill {r} {res.steps} an event the statement is about never happened: sleeps {res.sleeps}, byte wakes {res.bumps}, settings wakes {res.sets}, answerable checks {res.readyChecks}"
+      IO.println s!"kill {r} {res.steps} an event the statement is about never happened: sleeps {res.sleeps}, byte wakes {res.bumps}, settings wakes {res.sets}, answerable checks {res.readyChecks}, calls {res.inputs} and {res.takes}"
       return 0
     IO.println s!"print {r} {res.fp}"
     r := r + 1
@@ -308,11 +386,13 @@ def main (args : List String) : IO UInt32 := do
     let mut ok := true
     for (ncpu, steps, seed) in runs do
       let (r, _) := run progR.toArray ncpu steps seed false none
-      IO.println s!"cpus {ncpu} steps {steps}: looks asleep {r.sleeps}, wakes after a byte {r.bumps}, after settings {r.sets}, checks {r.checks} ({r.readyChecks} of a read that could be answered), violations {r.bad}"
+      IO.println s!"cpus {ncpu} steps {steps}: looks asleep {r.sleeps}, wakes after a byte {r.bumps}, after settings {r.sets}, checks {r.checks} ({r.readyChecks} of a read that could be answered), violations {r.bad}; calls checked against the specification: {r.inputs} bytes, {r.takes} reads, {r.badInput + r.badTake} not as specified"
       if !eventsOK r then
         IO.eprintln "an event the statement is about never happened"; ok := false
       if r.bad != 0 then
         IO.eprintln "no lost wakeup violated"; ok := false
+      if r.badInput + r.badTake != 0 then
+        IO.eprintln "a call of the discipline not as specified"; ok := false
     return if ok then 0 else 1
   | _ =>
     IO.eprintln "usage: tty_rw_sim [--prog | --harness [--deep]]"

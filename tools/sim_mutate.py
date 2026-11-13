@@ -321,11 +321,9 @@ def drive_lean(m, prog, deep=False):
             H.run = int(w[1]); H.prints.append(w[2])
         elif w[0] == 'kill':
             H.run, H.steps = int(w[1]), int(w[2])
-            clause = 'no lost wakeup violated' if w[3].startswith('no lost') else \
-                'an event the statement is about never happened'
-            raise Kill(clause, w[3])
+            raise Kill(w[3].split(':')[0], w[3])
         elif w[0] == 'cover' and H.cover is not None:
-            pc, n, ch, jm = map(int, w[1:])
+            pc, n, ch, jm = map(int, line.split()[1:])
             H.cover[pc] = {'n': n, 'changed': ch, 'jumped': jm, 'differs': {}}
         elif w[0] == 'differs' and H.cover is not None:
             pc, k, n = map(int, line.split()[1:])
@@ -652,7 +650,8 @@ def clause_sites(name, m):
     if name == 'sleepq':
         return {x: x for x in dict.fromkeys(re.findall(r"chk\('([^']+)'", src))}
     if name == 'tty_rw':
-        return {x: x for x in ('no lost wakeup violated',
+        return {x: x for x in ('no lost wakeup violated', "a byte's call is not Spec.input",
+                               "a read's call is not Spec.take",
                                'an event the statement is about never happened')}
     if name == 'vnode':
         m.read_defs()
