@@ -8018,6 +8018,26 @@ devices/console/printk.lean on tty_lockF's shape with the console's
 lock; imitate devices/tty/tty_io.lean (one function, one region or
 none). Check: boot test (every line of it goes through printk) and
 test/diff. Smaller model if the loop has no early return.
+What landed (2026-11-13): the loop has no early return. What printk.c
+had of a loop over bytes under the lock is `console_write(s, n)` (the
+console device's write and tty.c's `tty_out`); printk itself is a walk
+of a format over varargs and stays trusted. The lock is a core lock,
+not the adaptive one, so the module refines onto
+concurrency/corelock.lean's own program (`prog`, its critical
+section pcs 8 and 9) and not onto tty_lockF: devices/console/
+printk.lean, `consoleWrite` (the core lock's bodies inlined, `i` from
+0 to `n`, each byte to `console_emit`), `mutex` (at most one CPU
+between the acquire's return and the serve, `sim_ok` by decide),
+`mutex_tso` (store-free), `emit_index` (`i < n` at the call, a fact of
+each CPU's own locals); printk_gen.lean emits
+devices/console/console_io.c (devices/console/Makefile; lakefile;
+root Makefile). printk.c: its console_write deleted, `emit`'s loop is
+the non-static `console_emit(c)`, and `console_lock` is global
+(console_io_prims.h; arch/x86_64/INVARIANTS.md's trusted list), so the
+link's objcopy copy of printk.o is gone (root Makefile,
+LOCKORDER_GLOBAL; lockorder.c's comment, HACKING.md). No region: the
+loop writes no shared word. The run-time lock order check did not
+fire.
 G7 (done, 8db7648). devices/INVARIANTS.md, "The interrupt side": when time/'s mend of
 handoff_post's wake lands (this entry, FOUND), say there what the
 interrupt thread now relies on; a paragraph, no Lean.

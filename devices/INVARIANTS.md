@@ -1,6 +1,7 @@
 Device invariants.
 
-This directory is the console multiplexer (console/printk.c) and the
+This directory is the console multiplexer (console/printk.c, its
+write console/console_io.c emitted from printk.lean and proved) and the
 terminal (tty/tty.c around the line discipline, tty/ldisc.c, and the
 entries for a byte, a read, a poll and an ioctl, tty/tty_io.c, both
 emitted from Lean and proved), fed by the device interrupt threads of the
@@ -282,7 +283,11 @@ multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.
 
 Owed: orphaned process groups (a stop signal to one should be
-refused with EIO); the console's printk emitted, as tty_input,
+refused with EIO); the console's printk emitted (its write is,
+console/console_io.c from console/printk.lean: one CPU at a time
+between the console lock's calls, `mutex` and `mutex_tso`, each byte
+inside the count, `emit_index`; printk's walk of the format is
+trusted C), as tty_input,
 tty_read, tty_poll, tty_ioctl and tty_write are (devices/tty/
 tty_rw.lean -> tty_io.c, one program of every CPU doing any of the
 five, tty_write under no lock, its TOSTOP read as tty.c's was: the

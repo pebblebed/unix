@@ -30,6 +30,7 @@ OBJS := arch/$(ARCH)/boot/boot.o \
         arch/$(ARCH)/hal/ioapic.o \
         arch/$(ARCH)/hal/vga.o \
         devices/console/printk.o \
+        devices/console/console_io.o \
         devices/tty/tty.o \
         devices/tty/ldisc.o \
         devices/tty/tty_io.o \
@@ -119,9 +120,9 @@ LDSCRIPT := arch/$(ARCH)/boot/kernel.ld
 # The lock order checked at run time (mk/flags.mk, LOCKORDER_CHECK;
 # concurrency/lockorder.h). The link binds every caller of these nine
 # to concurrency/lockorder.c's __wrap_ functions; the emitted objects
-# are built as with the option off. Two core locks are file-local
-# where they are defined, so the link takes a copy of each of their
-# objects with that one symbol made global (LOCKORDER_GLOBAL: the
+# are built as with the option off. One core lock is file-local
+# where it is defined (kstack_lock), so the link takes a copy of its
+# object with that one symbol made global (LOCKORDER_GLOBAL: the
 # copy's sections are the object's, byte for byte). The stamp's name
 # carries the value, so a change of it rebuilds every object.
 LOCKORDER_STAMP := build/lockorder-$(LOCKORDER_CHECK).stamp
@@ -132,7 +133,7 @@ LOCKORDER_LDFLAGS := --wrap=adaptive_acquire --wrap=adaptive_release \
                      --wrap=thread_exit --wrap=user_return_prepare --wrap=intr_dispatch \
                      --wrap=corelock_acquire --wrap=corelock_release \
                      --wrap=corelock_serve --wrap=xcall_issue
-LOCKORDER_GLOBAL := devices/console/printk.o vm/kstack.o
+LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
@@ -144,10 +145,6 @@ $(LOCKORDER_STAMP):
 	@touch $@
 
 $(OBJS): $(LOCKORDER_STAMP)
-
-build/lockorder/devices/console/printk.o: devices/console/printk.o
-	@mkdir -p $(dir $@)
-	$(OBJCOPY) --globalize-symbol=console_lock $< $@
 
 build/lockorder/vm/kstack.o: vm/kstack.o
 	@mkdir -p $(dir $@)
@@ -244,6 +241,9 @@ vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
 
 syscall/dispatch.c syscall/ucopy.c: FORCE
 	$(GEN) -C syscall dispatch.c ucopy.c check
+
+devices/console/console_io.c: FORCE
+	$(GEN) -C devices/console console_io.c check
 
 devices/tty/ldisc.c devices/tty/tty_io.c: FORCE
 	$(GEN) -C devices/tty ldisc.c tty_io.c check

@@ -83,9 +83,10 @@ static const char *const core_name[CORE_NCLASS] = {
     [CORE_CONSOLE] = "console",
 };
 
-/* The two instances that are file-local where they are defined: the
- * link reads them from copies of printk.o and kstack.o in which the
- * one symbol is made global (the root Makefile, LOCKORDER_GLOBAL). */
+/* console_lock is devices/console/printk.c's, global for the emitted
+ * console_write; kstack_lock is file-local where it is defined, and
+ * the link reads it from a copy of kstack.o in which the one symbol
+ * is made global (the root Makefile, LOCKORDER_GLOBAL). */
 extern struct corelock console_lock;
 extern struct corelock kstack_lock;
 

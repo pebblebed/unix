@@ -49,6 +49,7 @@ defaultTargets = [
   "vnode_gen",
   "ldisc_gen",
   "tty_io_gen",
+  "printk_gen",
   "proc_table_gen",
   "proc_tree_gen",
   "exec_load_gen",
@@ -756,6 +757,8 @@ root = "files.ifs_gen"
 name = "devices"
 srcDir = "."
 roots = [
+  "devices.console.printk",
+  "devices.console.printk_gen",
   "devices.tty.ldisc",
   "devices.tty.ldisc_gen",
   "devices.tty.ldisc_input",
@@ -793,3 +796,8 @@ root = "devices.tty.tty_io_gen"
 name = "tty_rw_sim"
 srcDir = "."
 root = "devices.tty.tty_rw_sim"
+
+[[lean_exe]]
+name = "printk_gen"
+srcDir = "."
+root = "devices.console.printk_gen"

@@ -682,6 +682,16 @@ establishes is taken as an axiom by everything that runs after it.
     word of the model's; tty_write's read of `lfl[TOSTOP]`,
     `(t->tio.c_lflag & TOSTOP) != 0`, is plain and outside the
     terminal's lock, as tty.c's was.
+  devices/console/console_io_prims.h and devices/console/printk.c,
+    what the emitted devices/console/console_io.c (printk.lean:
+    console_write) calls beside the core lock. console_emit(c)
+    (printk.c) hands the byte to every registered console's putc, in
+    registration order, takes no lock and touches no word of the
+    model's; console_lock is the console's core lock, printk.c's, of
+    class console, which printk takes for the whole of one message.
+    console_write is called with a buffer of at least n bytes
+    (files/consdev.c's kernel copy; tty.c's tty_out its own); printk,
+    printk_nolock and the format's walk stay trusted C.
   files/pipe_alloc.c, the trusted making and freeing of a pipe whose
     operations are the emitted files/pipe.c (files/pipe.lean: read,
     write, release, readPoll, writePoll). pipe_create is the model's
@@ -1097,9 +1107,9 @@ establishes is taken as an axiom by everything that runs after it.
     the acquire, never to zero, or panic; so with the check passing
     the kernel's behaviour is the unwrapped kernel's, but for masked
     stretches of a few dozen instructions in the wrappers. The link
-    takes printk.o and kstack.o as copies with console_lock and
-    kstack_lock made global (llvm-objcopy --globalize-symbol), their
-    sections unchanged. The
+    takes kstack.o as a copy with kstack_lock made global
+    (llvm-objcopy --globalize-symbol), its sections unchanged
+    (console_lock is global in printk.c). The
     wrappers of user_return_prepare and intr_dispatch unmask nothing
     and return masked when the function they wrap does (entry.lean's
     call sites' assumption), and intr_dispatch's counts on the thread

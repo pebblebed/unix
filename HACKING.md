@@ -222,6 +222,9 @@ What builds what
                                 (tty_input, tty_read, tty_poll,
                                 tty_ioctl); the rest of tty.c is
                                 trusted
+      devices/console/Makefile  proves printk.lean, emits+checks
+                                console_io.c (console_write); printk.c
+                                is trusted
       tools/mkinitrd.py         writes build/initramfs.cpio from
                                 user/initramfs.manifest: the multiboot
                                 module the kernel mounts as its root
@@ -258,8 +261,8 @@ with it on. The link wraps adaptive_acquire, adaptive_release,
 thread_exit, user_return_prepare, intr_dispatch, corelock_acquire,
 corelock_release, corelock_serve and xcall_issue (ld.lld --wrap)
 with concurrency/lockorder.c; the emitted objects are built as
-emitted, and printk.o and kstack.o are linked as copies under
-build/lockorder/ with their core lock's symbol made global. A core
+emitted, and kstack.o is linked as a copy under build/lockorder/
+with its core lock's symbol made global. A core
 lock added at a new address is added to lockorder.c's core_class,
 or every boot panics "a core lock at ... in no class".
 A change of the value rebuilds every object (a stamp in build/).

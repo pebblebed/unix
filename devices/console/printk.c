@@ -1,18 +1,21 @@
 /* Copyright 2026 Pebblebed Management Company, LLC. */
-/* printk and the console multiplexer. Trusted; architecture-independent. */
+/* printk and the console multiplexer. Trusted; architecture-independent.
+ * The console write is emitted (console_io.c, from printk.lean). */
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "devices/console/console.h"
+#include "devices/console/console_io_prims.h"
 #include "concurrency/corelock.h"
 
 #define MAX_CONSOLES 4
 
 /* One message at a time across CPUs. Lock class console,
  * concurrency/LOCKORDER. Taken for the whole of one printk, so lines
- * from different CPUs do not interleave characters. */
-static struct corelock console_lock = CORELOCK_INIT;
+ * from different CPUs do not interleave characters; console_write
+ * (console_io.c, emitted from printk.lean) takes it for its n bytes. */
+struct corelock console_lock = CORELOCK_INIT;
 
 static console_putc_fn consoles[MAX_CONSOLES];
 static unsigned nconsoles;
@@ -25,10 +28,16 @@ bool console_register(console_putc_fn putc)
     return true;
 }
 
-static int emit(char c)
+/* One byte to every registered console, in registration order. */
+void console_emit(char c)
 {
     for (unsigned i = 0; i < nconsoles; i++)
         consoles[i](c);
+}
+
+static int emit(char c)
+{
+    console_emit(c);
     return 1;
 }
 
@@ -77,14 +86,6 @@ int printk(const char *fmt, ...)
     corelock_release(&console_lock);
     va_end(ap);
     return n;
-}
-
-void console_write(const char *s, unsigned long n)
-{
-    corelock_acquire(&console_lock);
-    for (unsigned long i = 0; i < n; i++)
-        emit(s[i]);
-    corelock_release(&console_lock);
 }
 
 int printk_nolock(const char *fmt, ...)
