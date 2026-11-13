@@ -967,13 +967,27 @@ files/fcntl.lean: its six requests, F_DUPFD and F_DUPFD_CLOEXEC as
 c3's dup, F_GETFD and F_SETFD the table's calls, F_GETFL and F_SETFL
 get, use, put with the flags' read and masked store as primitives;
 EINVAL for any other.
-(c5; taken, 2026-11-13) A new files/vncall.lean, emitted as files/vncall.c: the
+(c5; done, 2026-11-13) A new files/vncall.lean, emitted as files/vncall.c: the
 vnode's get, use, put, one shape, with sys_stat, sys_faccessat and
 sys_readlinkat as instances: calls.c's `resolve` is the get (a
 primitive here, answering a vnode with a reference or an error),
 the use reads the vnode, and vnode_put is the one drop. faccessat's
 check of its mode comes before the get. Theorems as c1's: the
 result, and a run that got a vnode puts it exactly once.
+DONE, 2026-11-13, at 3d1861a: files/vncall.lean (one shape with an
+optional check before the get, three `Inst`s; shape_tr proves result
+and reference for every Inst at once; calls_eq the call texts),
+emitted as files/vncall.c; resolve and stat_of stay in calls.c behind
+files/vncall_prims.h's vn_resolve (NULL is the C's IS_ERR: resolve
+answers 0 only with a vnode) and vn_stat. Paths and errnos are the
+hand-written C's; no put was missing. The reference theorem is the
+balance on the program's own runs; the link to vnode.lean's invariant
+is owed (c10's kind). Seen, emitted as they were, against Linux 6.12
+as root: faccessat X_OK on a directory with no execute bit is EACCES
+here and 0 there (directories' DAC overridable); EROFS for W_OK spares
+only a character device here, Linux every type but a regular file, a
+directory and a link (sb_permission). Neither is reachable from
+today's archive, as far as seen.
 (c6, taken, 2026-11-13) A new files/cwdcall.lean, emitted as files/cwdcall.c: sys_getcwd
 (the context's cwd got with a reference, vfs_path_of the use, the
 one put; the clamp is files/mtab.lean's clamp_len, already emitted)
