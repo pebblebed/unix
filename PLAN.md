@@ -814,7 +814,7 @@ walker (M3), the region count, the callouts' swap and the handoff's
 mend with them.
 F1b's row, Owed, in order (grains; each is one session's; g1 to g4
 can run side by side, g5 follows g4, g6 to g9 are each alone):
-(g1, smaller model, by imitation; alone; taken, 2026-11-13) A directory's SEEK_CUR
+(g1, smaller model, by imitation; alone; done, 2026-11-13, 95870ef) A directory's SEEK_CUR
 through the proved arithmetic. files/vfs.c, dir_lseek: replace
 `f->pos += off; return f->pos;` by `np = seek_pos(f->pos, off)`,
 EINVAL when it answers UINT64_MAX, else store and return np, as
