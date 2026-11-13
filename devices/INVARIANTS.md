@@ -68,6 +68,11 @@ each byte, so the discipline runs where a lock may be taken and a
 reader may be woken (and the poll wait queue, scheduler/pollwait.h,
 so a poll on the terminal re-scans).
 
+time/ hands each post to its interrupt thread without loss, and
+never wakes the thread out of a block inside its handler
+(time/INVARIANTS.md, "No lost posts"); what of it the threads rely
+on, theorem by theorem: Guarantees, "The interrupt side".
+
 The sleep queue gives a wait on a kernel word with no lost wakeup
 (scheduler/INVARIANTS.md; concurrency/INVARIANTS.md, "Sleep queue").
 
@@ -185,15 +190,41 @@ interrupt thread it wakes may preempt the holder and then waits for
 the lock as any taker. Stated, not proved as one theorem: the
 terminal's state as the fold of `Spec` over the sections in lock
 order (it wants a ghost history; `section_spec` is its step).
-FOUND, NOT MENDED (2026-11-12; PLAN.md, the proof backlog, "The
-terminal's line discipline"): an interrupt thread that blocks on an
-adaptive lock inside its handler (the terminal's here; the console's
-for the echo and proc's for a signal are taken the same way) can be
-woken by its own device's stub, because handoff_post wakes its thread
-whenever it is BLOCKED, wherever it blocked. The thread then returns
-from turnstile_block still on the lock's FIFO, which the lock's
-proofs exclude by assumption (a thread on a FIFO is woken by the
-turnstile alone). The mend is in time/handoff, not here.
+
+What the interrupt threads rely on of time/, each Relies with what
+gives it (the fault this answers: PLAN.md, the proof backlog, "The
+terminal's line discipline", FOUND there; mended in time/handoff).
+(i) The handler is called with interrupts on and no lock held:
+time/handoff.lean, `inv_reach` (`maskedOnly`: the mask is on only
+from the mask before the re-read to the unmask, and the handler is
+outside that); that handoff_loop takes no lock is read of its
+program, which has no lock among its statements (`Stmt`) and is
+emitted as time/handoff.c. (ii) A post never wakes its thread while
+the thread is blocked inside its handler, on the terminal's lock or
+the console's or proc's: `post_spares_handler`. So the lock's release
+is alone in waking it, as the lock's proofs take of a thread on a
+FIFO (concurrency/turnstile_wakers.lean, `queued_in_block`). The flag
+that post sets is taken by the exchange after the handler returns
+(`handler_then_exchange`, `flag_cleared_by_exchange`,
+`exchange_then_handle`), so a byte that arrives meanwhile is drained
+by the next pass. (iii) No post is lost while the thread waits in its
+loop: `blocked_clean`, `block_clean`, `masked_before_block`,
+`post_wakes_waiter` (time/INVARIANTS.md, "No lost posts"). (iv) A
+tick that arrives inside a section writes no word of the terminal's:
+the count is tick.c's only write (time/tick.lean, `write_where`;
+emitted), and its two calls, sched_tick and callout_tick_stub, are
+trusted C of which time/INVARIANTS.md says "Nothing else"; that they
+touch no word of the terminal's is read, not proved. With (iv) and
+the device stubs' lines above, `frun_congr` holds of every interrupt
+a section meets. Read, not proved: that time/handoff.lean's block
+inside the handler (`inH`) is the C's turnstile_block under
+tty_input; and what that module lists as its assumptions beyond the
+model: the wake, sched_stub_wake, is threads/thread.lean's
+thread_wake; the thread switched to publishes the block before it
+unmasks; each thread is pinned to its stub's CPU
+(scheduler/INVARIANTS.md, "Pinned threads"; serial.c and keyboard.c
+create it by thread_create_pinned), which (ii) and (iii) need. That
+a woken thread then runs is scheduler/'s, not time/'s.
 
 Bounded input (proved, the same theorems: a run exists only with
 every index inside its array, model/Seq.lean). The ring holds
