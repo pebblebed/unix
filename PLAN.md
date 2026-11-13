@@ -8505,7 +8505,7 @@ an end state differs only where a run stops between them). In the
 fix-up, 1308 (the last jump moved onto the dispatch's next test) is
 a gap, tty_ioctl's result (ENOTTY), with the other unstated results;
 the rest behaviour-preserving. No emitted byte changed.
-G9 (cut by the coordinating session 2026-11-13, after G8, from the
+G9 (taken, 2026-11-13; cut by the coordinating session 2026-11-13, after G8, from the
 same gap; smaller model, by imitation of G8; alone in devices/tty).
 The calls' results. G3 listed what no clause states of
 tty_rw.lean's program: what a flush leaves, poll's result, ioctl's
