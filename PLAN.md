@@ -2093,6 +2093,33 @@ order). In concurrency/lockorder.c as L1 and L2 are, no emitted
 byte changed. Only if LOCKORDER orders the two kinds against each
 other; if it does not, write that and stop. Wanted: the owner's
 word, 2026-11-13.
+X3 (a trial, on the owner's word of 2026-11-13; smaller model with
+care; alone, in a directory of its own). An exhaustive check of
+liveness on the model's own programs, beside the simulators' random
+runs. Lasso (github.com/verse-lab/Lasso, the LTL model checker
+under the Veil framework; its verdicts are proved in Lean of a
+successor function with finitely many reachable states) is run over
+model/Sem.lean's `step` for a small instance. Not a proof framework
+for this tree, and nothing the build cites: Veil's temporal proofs
+end in "eventually" where model/Progress.lean ends in a bound. In
+tools/lasso_trial/, a lake package of its own that requires this
+one by path and Lasso at a pinned commit (342cf40, with the Lentil
+it pins); the root lakefile, the root `make` and the gate do not
+know it. Decided by, in order: (1) it builds, LEAN_NUM_THREADS=2;
+(2) concurrency/corelock.lean's `prog` at two and at three CPUs:
+under weak fairness of each CPU's step, a CPU that has begun to
+acquire comes to hold the lock: no violation; and a mutant of the
+program that must starve a CPU is reported with its loop; (3) a
+program of some hundreds of instructions where a simulator has a
+must-fail case for a wait that never ends: devices/tty/tty_rw.lean
+with the settings' mutant its simulator catches (tty_rw_sim.lean's
+header), the unmutated program beside it; (4) a table: program,
+CPUs, the instance's bounds, product states, wall time, peak
+memory, or where a run was given up; (5) a verdict in a paragraph
+here: whether this earns a place in HACKING's "check on executions
+first", for which sizes, and what a `choose` and a `call` cost it.
+A "no violation" is a run of compiled code, a check as the
+simulators are, not a theorem.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
