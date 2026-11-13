@@ -833,7 +833,7 @@ the answer is at most both arguments and is n when n is at most the
 bound, a Fn in pack_gen.lean, a prototype in pack_prims.h). Imitate
 spanLenS and spanLen_tr line for line. Check: `make` with "pack.c
 matches pack.lean" and no warning, boot, differential.
-(g3, smaller model, by imitation; alone) The initramfs's entry by
+(g3, smaller model, by imitation; alone; taken, 2026-11-13) The initramfs's entry by
 index. files/initramfs.c, ifs_readdir, walks `d->children` to the
 (i - 2)th child: emit it as `ifs_child_at(dir, i)` in files/ifs.lean
 (a second statement; the model words ichild and inext are there),
