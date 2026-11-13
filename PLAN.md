@@ -2027,8 +2027,8 @@ legal in general, so the check is of LOCKORDER's layers only (a
 core lock of a layer before the held adaptive lock's is out of
 order). In concurrency/lockorder.c as L1 and L2 are, no emitted
 byte changed. Only if LOCKORDER orders the two kinds against each
-other; if it does not, write that and stop. Waits for the owner's
-word that it is wanted.
+other; if it does not, write that and stop. Wanted: the owner's
+word, 2026-11-13.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
@@ -8113,6 +8113,27 @@ read, not proved: that the model's block in the handler is the C's
 turnstile_block, that the tick's two trusted calls touch no word of
 the terminal's, and handoff.lean's own assumptions (pinned, the stub
 wake as thread_wake). No reliance is left without a provider.
+G8 (cut by the coordinating session 2026-11-13 from G3's gap, on
+the owner's word; smaller model; alone). The settings after TCSETS
+are those asked for. A new proof-only devices/tty/ldisc_set.lean
+(lakefile root; devices/tty/Makefile's lake build line): of
+ldisc_lock.lean's `setTio`, each of the twenty-one words of
+`tioWords` holds after the run what its local (s0 to s20) held
+before it, and so the settings are a function of those locals
+(`absTio g` is that function of `l0`, to be written); then
+`SectPost`'s clause for `op` = 3 with that value in place of
+`∃ t1`, as a theorem beside `SectPost`, which is not edited (three
+modules read it). Then the same of tty_rw.lean's tty_ioctl on a
+request of TCSETS's three, if it goes by the same argument; if it
+does not, say what it wants and stop there. Then the check: in
+tty_rw_sim.lean a third check beside `run_spec1` and `run_spec2`,
+that after a TCSETS call the settings are those the call chose,
+and tools/sim_mutate.py's `tty_rw` run again with `--deep`: the
+mutants of pcs 458 to 478 are to be killed; write the new counts
+in tools/sim_mutate_report.md's section as G3 did. No emitted byte
+changes. The other unstated results G3 lists (a flush, poll,
+ioctl's dispatch, the read's and the write's results, the signal
+after a byte) are not this grain's: one each, to be cut after it.
 (2) `section_spec`'s second half between two TSO states, and the
 terminal's state as the fold of `Spec` over the sections in lock
 order (a ghost history). (3) The signal's sending and the
