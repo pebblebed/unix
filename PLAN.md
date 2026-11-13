@@ -1147,6 +1147,35 @@ install fails.
 (c9, after c5; taken, 2026-11-13) calls.c's start_dir and resolve themselves, the gets
 c5 takes as a primitive: the file got is put once, the vnode handed
 out or put once.
+(c11 and c12, cut by the coordinating session 2026-11-13 from what
+c2, c4, c5 and c7 saw and emitted as it was; told to the owner, who
+ruled "match Linux" for NT; smaller model; side by side, in disjoint
+modules; each difference first as a line of user/t_file.c that
+test/diff shows failing against the reference kernel, then the
+program's text changed in its Lean module, the theorems proved of
+the new text, the line passing, and the difference taken off or
+never put on syscall/ABI.md's list. The reference kernel is the
+judge: where it does not behave as the finder wrote, say so and
+leave the call as it is.)
+(c11) Descriptors, files/fdcall.lean and files/fcntl.lean. On an
+O_PATH descriptor lseek and ioctl are EBADF (ESPIPE and ENOTTY
+here), as are fcntl's F_SETFL (which succeeds here) and an unknown
+request; fcntl looks the descriptor up before the request, so an
+unknown request on a bad descriptor is EBADF (EINVAL here); F_DUPFD
+with a minimum at or above FD_MAX is EINVAL (EMFILE here). Check
+getdents64 and fstat on an O_PATH descriptor against the reference
+kernel while there. And files/fdcall_prims.h's "f->flags is written
+once" is stale since F_SETFL: correct the contract.
+(c12) Paths, files/vncall.lean and files/opencall.lean. faccessat:
+X_OK on a directory with no execute bit is 0 as root (EACCES here);
+EROFS for W_OK spares every type but a regular file, a directory
+and a link (only a character device here). openat: ENOENT with
+O_CREAT stays ENOENT except where the last component alone is
+missing in a directory that exists, which is where a create would
+be tried and EROFS is right (any ENOENT gives EROFS here: find
+exactly what the reference kernel returns for a missing parent);
+O_RDONLY with O_TRUNC on a read-only filesystem is EROFS, EISDIR
+for a directory (not refused here).
 (c10, larger model) The link c1 left owed (files/fdcall.lean's
 header, "What the link to files/fd.lean lacks"): a test with these
 shapes as operations and a forward simulation of fd.lean's progA,
