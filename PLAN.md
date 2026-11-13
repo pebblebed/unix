@@ -1958,6 +1958,31 @@ break the layers; nothing does it that the tests reach). `make
 lockorder-selftest` boots four kernels: L1's, and three that take a
 console-class lock and then an rq-class one, a cross-call, a
 tty-class adaptive lock, each passing on its panic.
+Cut by the coordinating session (2026-11-13, 04:35 UTC), the rows'
+own smaller-model grains being nearly all done; the owner may strike
+either:
+X1 (smaller model, by imitation; alone). lib/string.c emitted.
+Files: a new lib/string.lean and string_gen.lean, lib/string.c
+(then generated), lib/Makefile, the root Makefile's check line,
+lakefile.toml, arch/x86_64/INVARIANTS.md's trusted list. Six
+functions (memcpy, memset, memcmp, strlen, strncmp, strstr), each
+its specification over the model's bytes, as files/path.lean's four
+readers of a path's text are (path_run.lean) and syscall/ucopy.lean's
+copies: the bytes written are exactly the range's, nothing outside
+it is written, and the value returned is the function's of the bytes
+read. The compiler may call memcpy and memset on its own: the
+emitted bodies must not be compiled back into calls of themselves
+(keep the flags the trusted file is built with). If strstr's two
+loops do not go by imitation, emit the other five, leave strstr
+trusted with its line, and say so. Check: the whole gate.
+X2 (smaller model; alone). The lock order's mixed case, which L2
+left unchecked: a core lock taken while an adaptive one is held is
+legal in general, so the check is of LOCKORDER's layers only (a
+core lock of a layer before the held adaptive lock's is out of
+order). In concurrency/lockorder.c as L1 and L2 are, no emitted
+byte changed. Only if LOCKORDER orders the two kinds against each
+other; if it does not, write that and stop. Waits for the owner's
+word that it is wanted.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
