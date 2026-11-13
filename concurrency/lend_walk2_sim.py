@@ -429,9 +429,92 @@ def check_levok(s, n):
         if pc == 207 and on(w) == l: need('mP', m == l)
         if 209 <= pc <= 211: need('qP', q == tp(w))
 
+# The hop clause (PLAN.md, B1's w5, (2)), at every step: a thread o
+# that a turnstile b lends to and that is itself enrolled on a lock is
+# queued there at least at what b lends it, tpri[o] <= tepri[b]; or it
+# is still reading its own level and has not passed b's (`direct`); or a
+# walker that lent to o at b at that level is on its way to raise o
+# (`hopwit`). `H:` is the clause a reader wants, with the window
+# `hopping` (a walker at 94 to 162 with x = b); `D:` is the invariant.
+def hop_direct(s, o, b):
+    g = s['g']; c = s['cpu'][o - 1]; pc = c['pc']; e = g.get(('tepri', b), 0); q = L(c, 'q')
+    if pc in (46, 47, 50, 54): return q <= e
+    if pc == 48: return q <= e and (e != q or L(c, 'bk') < lent(g, o, q))
+    if pc == 49: return q <= e and (e != q or L(c, 'bk') != L(c, 'ln'))
+    if pc in (51, 56): return L(c, 'r') <= e
+    if pc == 53: return q < e
+    if pc == 55: return L(c, 'b') <= e
+    if pc == 57: return L(c, 'p') <= e
+    if 58 <= pc <= 174: return g.get(('tpri', o), 0) <= e
+    return True
+
+def hop_wit(s, c, b, o):
+    g = s['g']; pc = c['pc']
+    return L(c, 'x') == b and L(c, 'o') == o and L(c, 'p') <= g.get(('tepri', b), 0) and \
+        (94 <= pc <= 133 or (134 <= pc <= 162 and L(c, 'l2') == g.get(('on', o), 0)))
+
+def check_hop(s, n, stats):
+    g = s['g']
+    for b in range(1, NLOCKS + 1):
+        o = g.get(('inh', b), 0)
+        if not o or not g.get(('on', o), 0): continue
+        if not (hop_direct(s, o, b) or any(hop_wit(s, c, b, o) for c in s['cpu'])):
+            raise Bad(f'D: lock {b} lends {g.get(("tepri", b), 0)} to {o} at pc {s["cpu"][o - 1]["pc"]}, '
+                      f'pcs {[c["pc"] for c in s["cpu"]]}')
+        if not 58 <= s['cpu'][o - 1]['pc'] <= 174: continue
+        if 'hopquiet' in OPTS: open_ = any(b in holds(c) for c in s['cpu'])
+        else: open_ = any(94 <= c['pc'] <= 162 and L(c, 'x') == b for c in s['cpu'])
+        if open_: continue
+        stats['hop_checked'] += 1
+        if g.get(('tpri', o), 0) > g.get(('tepri', b), 0):
+            raise Bad(f'H: lock {b} lends {g.get(("tepri", b), 0)} to {o}, queued on {g.get(("on", o), 0)} at '
+                      f'{g.get(("tpri", o), 0)}, pcs {[c["pc"] for c in s["cpu"]]}')
+
+# (3) of PLAN.md's B1 w5, with the invariant it would be proved by
+# (not proved: checked here, failure `U:` or `U.<clause>`). A lock b
+# with a thread enrolled on it has a turnstile that lends, or a
+# releaser of b stands between its clear of the owner word and b's
+# chain lock, or a CPU holding b's chain is in a window: a blocker of b
+# not yet at its walk (33 to 58), a walk standing at b that has not
+# lent (59 to 122), a releaser of b that has not lent to the thread it
+# popped (192 to 242). The per-CPU clauses that close the windows:
+#   busy   a blocker that lost the compare-and-swap under its chain
+#          (26 with old not 0, 33 to 60): its lock has an owner, or a
+#          releaser of it is clearing (that releaser cannot go on
+#          while the blocker holds the chain);
+#   clr    a walk that found neither owner nor inheritor (61 to 70 and,
+#          at its own lock, to 167): a releaser of that lock is
+#          clearing;
+#   hopc   a walk arrived at a hop (59 to 62, not its own lock): the
+#          turnstile lends or a releaser is clearing;
+#   tpB    every level written is below NPRIO (so a scan that returns
+#          NPRIO found nobody enrolled).
+def check_unlent(s, n, stats):
+    g = s['g']; cpus = s['cpu']
+    def clearing_of(b): return any(184 <= c['pc'] <= 191 and L(c, 'l') == b for c in cpus)
+    for w in range(1, n + 1):
+        if g.get(('tpri', w), 0) >= NPRIO: raise Bad('U.tpB')
+    for c in cpus:
+        pc = c['pc']; x = L(c, 'x'); l = L(c, 'l'); o = L(c, 'o')
+        if (pc == 26 and L(c, 'old') != 0) or 33 <= pc <= 60:
+            if not (g.get(('owner', l), 0) or clearing_of(l)): raise Bad(f'U.busy at pc {pc}')
+        if (61 <= pc <= 62 and o == 0 and x == l) or (63 <= pc <= 64 and o == 0) or 65 <= pc <= 67 \
+                or (pc == 70 and x == l) or (165 <= pc <= 167 and x == l and o == 0):
+            if not clearing_of(x): raise Bad(f'U.clr at pc {pc}')
+        if 59 <= pc <= 62 and x != l:
+            if not (g.get(('inh', x), 0) or clearing_of(x)): raise Bad(f'U.hopc at pc {pc}')
+    for b in range(1, NLOCKS + 1):
+        if not any(g.get(('on', w), 0) == b for w in range(1, n + 1)): continue
+        if g.get(('inh', b), 0) or clearing_of(b): continue
+        if any(b in holds(c) and ((33 <= c['pc'] <= 58 and L(c, 'l') == b) or (59 <= c['pc'] <= 122 and L(c, 'x') == b)
+                                  or (192 <= c['pc'] <= 242 and L(c, 'l') == b)) for c in cpus): continue
+        raise Bad(f'U: lock {b} has threads enrolled and lends to nobody, pcs {[c["pc"] for c in cpus]}')
+
 def check(s, n, stats):
     g = s['g']
     if 'noinv' not in OPTS: check_inv(s, n)
+    if 'noinv' not in OPTS and not (OPTS & {'noreturn', 'noinherit', 'ownlevel'}): check_unlent(s, n, stats)
+    if 'noinv' not in OPTS and not (OPTS & {'noreturn', 'noinherit', 'ownlevel'}): check_hop(s, n, stats)
     if 'noinv' not in OPTS and not (OPTS & {'noreturn', 'noinherit', 'ownlevel'}): check_levok(s, n)
     if 'nolevel' not in OPTS: check_level(s, n, stats)
     for t in range(1, n + 1):
@@ -495,7 +578,7 @@ if __name__ == '__main__':
     runs = RUNS
     stats = {'hops': 0, 'raised': 0, 'quiet': 0, 'lends': 0, 'refused': 0, 'rel_refused': 0, 'pops': 0,
              'window': 0, 'transit_lent': 0, 'unlent_owner': 0, 'unlent_free': 0, 'below': 0,
-             'level_checked': 0, 'unlent_step': 0}
+             'level_checked': 0, 'unlent_step': 0, 'hop_checked': 0}
     for r in range(runs):
         run(SEED0 + r, NFIX or 2 + r % 3, 80000, stats)
     if not (stats['hops'] and stats['raised'] and stats['lends'] and stats['pops'] and stats['transit_lent']):
