@@ -912,7 +912,7 @@ of files/fd.lean's test (`f = fd_lookup(fdt, fd)`, then nothing that
 touches a count, then the one put). Grains, cut by the coordinating
 session (c1 alone: it sets the form the rest imitate; the rest are
 cut when c1's form is in):
-(c1, smaller model) read, write and getdents64, calls.c's first
+(c1, smaller model; taken, 2026-11-13) read, write and getdents64, calls.c's first
 section: one shape, three instances (the mode check and its errno,
 the call that uses the file). A Lean program for the shape, emitted
 as C in place of the three hand-written bodies; calls.c's `get`,
