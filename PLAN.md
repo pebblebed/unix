@@ -7997,10 +7997,37 @@ mutant still violates). Every theorem of both modules holds of the
 write with no new argument. The run-time lock order check did not
 fire: tty_write takes no lock. Checks: make (no warning), boot PASS,
 test/diff PASS (t_tty 22, t_job 54, sh 27, and the other nine).
-G3 (taken, 2026-11-13). tty_rw_sim.lean under tools/sim_mutate.py: add the program to the
+G3 (done, ad6802e, 9838ca6, 37fa2f8 and the commit marking this). tty_rw_sim.lean under tools/sim_mutate.py: add the program to the
 tool's list as the other simulators are, run `--all --write`, read the
 survivors. Imitate the entry for scheduler/sleepq_sim.py. Smaller
 model.
+What landed (2026-11-13): the simulator is compiled (`tty_rw_sim` in
+lakefile.toml) and is the harness's `tty_rw`: the executable prints
+its program as `Instr.toLean` lines, the harness makes the mutants of
+that and hands each back as edits, which the executable echoes and
+the harness checks (ad6802e). The first run: 1405 mutants, 213
+killed, 1192 survived, since no lost wakeup is of the wake and holds
+whatever the calls leave in memory. Findings, each now a check or a
+workload (9838ca6): a byte's call was checked against nothing, now
+against `InPost` (`run_spec1`), and a read's take against `TakePostL`
+(`run_spec2`); IGNCR, ICRNL, INLCR and the edit characters never
+mattered, since no carriage return arrived and no control character
+was a byte that arrives, and now both do. The run since, with
+`--deep`: 712 killed, 693 survived, 0 crashed, in about fifteen
+minutes; 412 survivors read by rule (253 not reached, 159
+behaviour-preserving), the other 281 by hand in tools/sim_mutate.py.
+The gap, the report's twelfth: TCSETS's stores of the new settings
+(pcs 458 to 478) are deleted, reordered or given another value and
+survive; no clause states that the settings after TCSETS are those
+asked for, in the simulator or in the proof (ldisc_lock.lean's
+`SectPost` has `∃ t1` for the request), and a check of that wants the
+statement first. Likewise unstated: what a flush leaves (1149, 1336),
+poll's result, ioctl's dispatch, the read's and the write's results
+(902, 951, 1401), the signal after a byte. Not done: `--all --write`
+itself, about four hours here; tty_rw's section, budget, row and gap
+were written by the report's own writer from tty_rw's run and put
+into tools/sim_mutate_report.md, the other seven sections as they
+were, so the next `--all` should match its counts.
 G4. tty_rw.lean's program with the lock's real bodies. File: a new
 devices/tty/tty_rw_real.lean. `progC := compile (clientR
 Spec.realAcquire-and-release as ldisc_real.lean names them) 0`;

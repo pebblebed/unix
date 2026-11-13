@@ -1628,7 +1628,8 @@ Lean
   executable prints its program as `Instr.toLean` lines, the harness
   makes the mutants of that, and hands each back as edits on
   standard input, which the executable echoes as the instructions it
-  made and the harness checks.
+  made and the harness checks; `python3 tools/sim_mutate.py tty_rw
+  --deep` takes about fifteen minutes on four cores.
   files/vnode_sim.py transliterates nothing: it parses the program
   literal, the role definitions and the fields of LocOK and GlobOK
   out of the Lean file and translates them (the clauses are written
