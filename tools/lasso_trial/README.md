@@ -23,10 +23,15 @@ resident and prints wall time and peak memory:
     ./run.sh corelock 2 mutant    # must fail: a stem and a loop
     ./run.sh corelock 2 unfair    # control: no fairness, must fail
     ./run.sh corelock 3 ...       # the same at three CPUs
+    ./run.sh tty chooses          # the terminal's choose pcs, and pc 515
+    ./run.sh tty 2 [mutant] [nocount]   # tty_rw.lean's progR, its settings' mutant
+    ./run.sh tty 2 probe          # what the first 3M states hold
 
 What is where: `LassoTrial/Encode.lean` (the `Sys` encoding, the
 successor function over Sem.lean's `step`, the edge atoms and the
 fairness), `LassoTrial/CoreLock.lean` (concurrency/corelock.lean's
-`prog`, its mutant, the property), `LassoTrial/Run.lean` (reachable
+`prog`, its mutant, the property), `LassoTrial/Tty.lean`
+(devices/tty/tty_rw.lean's `progR`, the instance's bounds, the
+settings' mutant, the property), `LassoTrial/Run.lean` (reachable
 states, then the check), `LassoTrial/Example.lean` (Lasso's example).
 The results and the verdict are in PLAN.md, grain X3.

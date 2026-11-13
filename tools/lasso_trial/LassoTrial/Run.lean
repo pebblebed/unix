@@ -16,13 +16,16 @@ def check (I : Inst) (φ : Formula String) (limit : Nat) : IO UInt32 := do
   IO.println s!"{I.name}: {I.n} CPUs, {I.prog.length} instructions"
   (← IO.getStdout).flush
   let t0 ← IO.monoMsNow
-  let (nreach, whole) ← countReach I limit
+  -- limit 0: no count first, the checker alone
+  if limit != 0 then
+    let (nreach, whole) ← countReach I limit
+    let t1 ← IO.monoMsNow
+    IO.println s!"reachable states {if whole then "" else "more than "}{nreach} ({t1 - t0} ms)"
+    (← IO.getStdout).flush
+    if !whole then
+      IO.println "given up: the reachable states pass the limit"
+      return 3
   let t1 ← IO.monoMsNow
-  IO.println s!"reachable states {if whole then "" else "more than "}{nreach} ({t1 - t0} ms)"
-  (← IO.getStdout).flush
-  if !whole then
-    IO.println "given up: the reachable states pass the limit"
-    return 3
   let r := modelCheckFairRoutedOfStep φ [I.norm (St.init I.n)] I.stepFn isStepAtom
   let t2 ← IO.monoMsNow
   match r with
