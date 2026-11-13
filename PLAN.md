@@ -2795,7 +2795,7 @@ pops that find the better levels empty; membership per lock as a
 function of the state, the count the sum over levels). Imitate:
 concurrency/turnstile_fifo.lean. The simulator already carries the
 ghost stamps.
-T.11, x86-TSO: turnstile2_tso.lean, by model/DRF.lean's footprint
+T.11 (taken, 2026-11-13), x86-TSO: turnstile2_tso.lean, by model/DRF.lean's footprint
 form (`on` and `state` are read-modify-written and are not in the
 plain-store footprint). Imitate: scheduler/runqueue2_tso.lean.
 Then, on the scheduler's second family and unchanged from the
