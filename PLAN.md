@@ -957,7 +957,7 @@ lock); and a second shape with no check and no lock (get, use, put),
 proved once as `shape_tr` is, with sys_fstat (the use: calls.c's
 stat_of of the file and its vnode) and sys_ioctl (the use: the
 file's ioctl, or ENOTTY) as its instances.
-(c3) A new files/fdtab.lean, emitted as files/fdtab.c: sys_close,
+(c3; taken, 2026-11-13) A new files/fdtab.lean, emitted as files/fdtab.c: sys_close,
 sys_dup, sys_dup2 and sys_dup3. close and dup3 call the table and
 hold no reference; dup2 with oldfd = newfd is get, put; dup is get,
 then install, and the reference got is the slot's on success and is
