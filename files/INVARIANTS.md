@@ -184,6 +184,28 @@ a table no one names with every slot zero, its lock free and one
 share, and a free of a table whose slots are empty and whose last
 share is gone, trusted with that contract.
 
+The descriptor calls read, write and getdents64 (files/fdcall.lean ->
+fdcall.c; they were calls.c's, trusted) are one shape, get, use, put:
+the file a descriptor names with a reference (fd_file, fd_lookup's),
+its mode checked, the use under its position lock for a positioned
+file, the one file_put. Guarantees, of each, run alone from any
+answers of its primitives (shape_tr, model/Seq.lean): the result is
+EBADF with no file, the call's errno on a failed check (EBADF for a
+read or a write without the mode, ENOTDIR for getdents64 on a file
+with no readdir), else what the use returned; a run that got a file
+puts that file exactly once and one that got none puts nothing, and
+the calls the text makes are the get, the check, the lock, the use,
+the unlock and the put (calls_eq), so no other count is touched; the
+use runs with the lock taken once and not released for a positioned
+file, and on every path the lock is released as often as taken.
+Relies on fdcall_prims.h's contracts (calls.c: fd_file is the
+caller's table's fd_lookup; the checks read f->flags, written once at
+open, and f->ops; the position lock is taken and released for a file
+without FILE_STREAM, and none of them touches a count) and on the
+uses' (rw_prims.h). Not proved: that these steps are fd.lean's sixth
+operation's, so that open_file_count covers a CPU inside the call
+(fdcall.lean's header says what that link lacks).
+
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the
 contexts' root and current-directory words naming it plus the
@@ -760,7 +782,9 @@ readers of a path's text are emitted and proved alone, path_run.lean;
 what a path names and that the walk's function arrives there under
 Boot, naming.lean; that vnode.c's walk computes that function,
 walk_inv.lean; owed: the walk to the parent, and the callers); the references of vfs.c's three lookups and of
-vfs_path_of around the walk, and of calls.c;
+vfs_path_of around the walk, and of calls.c (but read, write and
+getdents64's balance on their own runs, fdcall.lean; their link to
+fd.lean's invariant is owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:

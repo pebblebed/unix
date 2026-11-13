@@ -11,6 +11,7 @@
 #include "files/vfs.h"
 #include "files/fd.h"
 #include "files/rw_prims.h"
+#include "files/fdcall_prims.h"
 #include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
@@ -84,56 +85,16 @@ static void pos_unlock(struct file *f)
 
 /* --- read, write, getdents64 ---------------------------------------- */
 
-uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n)
-{
-    struct file *f = get(fd);
-    if (f == NULL)
-        return ERR(EBADF);
-    uint64_t r;
-    if (!readable(f)) {
-        r = ERR(EBADF);
-    } else {
-        pos_lock(f);
-        r = vfs_read_user(f, p, n);
-        pos_unlock(f);
-    }
-    file_put(f);
-    return r;
-}
+/* sys_read, sys_write and sys_getdents64 are emitted (files/fdcall.c,
+ * from files/fdcall.lean: get, use, put). Here are the primitives they
+ * call, with their contracts in files/fdcall_prims.h. */
 
-uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n)
-{
-    struct file *f = get(fd);
-    if (f == NULL)
-        return ERR(EBADF);
-    uint64_t r;
-    if (!writable(f)) {
-        r = ERR(EBADF);
-    } else {
-        pos_lock(f);
-        r = vfs_write_user(f, p, n);
-        pos_unlock(f);
-    }
-    file_put(f);
-    return r;
-}
-
-uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n)
-{
-    struct file *f = get(fd);
-    if (f == NULL)
-        return ERR(EBADF);
-    uint64_t r;
-    if (f->ops->readdir == NULL) {
-        r = ERR(ENOTDIR);
-    } else {
-        pos_lock(f);
-        r = vfs_getdents_user(f, p, n);
-        pos_unlock(f);
-    }
-    file_put(f);
-    return r;
-}
+struct file *fd_file(uint64_t fd) { return get(fd); }
+bool file_readable(struct file *f) { return readable(f); }
+bool file_writable(struct file *f) { return writable(f); }
+bool file_has_readdir(struct file *f) { return f->ops->readdir != NULL; }
+void file_pos_lock(struct file *f) { pos_lock(f); }
+void file_pos_unlock(struct file *f) { pos_unlock(f); }
 
 /* --- Paths and open ------------------------------------------------- */
 

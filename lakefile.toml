@@ -633,6 +633,8 @@ srcDir = "."
 roots = [
   "files.alone",
   "files.fd",
+  "files.fdcall",
+  "files.fdcall_gen",
   "files.fd_gen",
   "files.fd_inv",
   "files.fd_step",
@@ -752,6 +754,11 @@ root = "files.mtab_gen"
 name = "ifs_gen"
 srcDir = "."
 root = "files.ifs_gen"
+
+[[lean_exe]]
+name = "fdcall_gen"
+srcDir = "."
+root = "files.fdcall_gen"
 
 [[lean_lib]]
 name = "devices"
