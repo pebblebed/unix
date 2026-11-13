@@ -26,16 +26,18 @@ $(GEN): thread.lean thread_tso.lean thread_gen.lean $(ROOT)/model/Lang.lean $(RO
 # life2.lean is proof-only (a thread's making and its end in
 # scheduler/whole2.lean's program, over thread_life.lean's and
 # thread_alloc.lean's statements and arch/x86_64/hal/fpu_loop.lean)
-# and is built here by name.
+# and is built here by name, as is life2_inv.lean (the key of its
+# lifetime invariant, over thread_life_inv.lean).
 $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life_thm.lean \
-         life2.lean thread_alloc.lean $(ROOT)/scheduler/whole2.lean \
+         life2.lean life2_inv.lean thread_alloc.lean $(ROOT)/scheduler/whole2.lean \
          $(ROOT)/scheduler/loop_tso2.lean $(ROOT)/arch/x86_64/hal/fpu_loop.lean \
          thread_life_gen.lean thread_wakers.lean thread_wakers_step.lean thread_wakers_thm.lean \
          $(ROOT)/scheduler/loop.lean $(ROOT)/scheduler/loop_step.lean \
          $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
-	cd $(ROOT) && $(LAKE) build thread_life_gen threads.thread_wakers_thm threads.life2
+	cd $(ROOT) && $(LAKE) build thread_life_gen threads.thread_wakers_thm threads.life2 \
+	  threads.life2_inv
 
 $(AGEN): thread_alloc.lean thread_alloc_list.lean thread_alloc_inv.lean thread_alloc_step.lean \
          thread_alloc_tso.lean thread_alloc_gen.lean $(ROOT)/concurrency/corelock.lean \

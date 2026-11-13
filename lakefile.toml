@@ -289,6 +289,7 @@ roots = [
   "threads.thread_alloc_tso",
   "threads.thread_gen",
   "threads.life2",
+  "threads.life2_inv",
   "threads.thread_life",
   "threads.thread_life_gen",
   "threads.thread_life_inv",
