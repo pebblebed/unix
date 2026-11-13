@@ -4,6 +4,7 @@ import memory_management.page_alloc.share
 import memory_management.boot_alloc_inv
 import memory_management.slab_alloc.slab_thm
 import threads.thread_alloc_step
+import threads.life2_thm
 import files.fd_inv
 import files.vnode_inv
 import vm.space_prot
@@ -752,14 +753,98 @@ theorem runqueue_blocked_nowhere {n : Nat} {s : Sys n} (h : Reach prog (init n) 
     BlockedNowhere s :=
   Scheduler.RunQueue2.blocked_nowhere h
 
+open Model Threads Threads.Life2 in
+/-- life2_thm.lean, `recycle_published`: of the scheduler's program
+with creation and exit in it, the record thread_free resets has
+exited, is published BLOCKED, is enrolled nowhere, is owned by no CPU
+and in no CPU's hand, and one CPU is at a thread_free. -/
+theorem life2_recycle_published {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Threads.Life2.prog (init n) s) (k : Fin n)
+    (hp : 38 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 42) :
+    Scheduler.Loop.isWorker ((s.cpu k).l "rz") ∧
+    s.g "dead" ((s.cpu k).l "rz") = 1 ∧
+    s.g "state" ((s.cpu k).l "rz") = BLOCKED ∧
+    s.g "enr" ((s.cpu k).l "rz") = 0 ∧
+    (∀ c, ¬ own2 s.g (s.cpu c) ((s.cpu k).l "rz")) ∧
+    (∀ c : Fin n, ¬ firm (s.cpu c) ((s.cpu k).l "rz") ∧ ¬ tent (s.cpu c) ((s.cpu k).l "rz")) ∧
+    (∀ c : Fin n, (38 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 42) → c = k) :=
+  Threads.Life2.recycle_published hn h k hp
+
+open Model Threads Threads.Life2 in
+/-- life2_thm.lean, `zombie_states`: an exited thread, until its
+record is recycled, is RUNNING and owned by a CPU, or BLOCKED. -/
+theorem life2_zombie_states {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Threads.Life2.prog (init n) s) (τ : Nat) (hd : s.g "dead" τ = 1) :
+    Scheduler.Loop.isWorker τ ∧
+    ((s.g "state" τ = RUNNING ∧ ∃ c, own2 s.g (s.cpu c) τ) ∨ s.g "state" τ = BLOCKED) :=
+  Threads.Life2.zombie_states hn h τ hd
+
+open Model Threads Threads.Life2 in
+/-- life2_thm.lean, `arrival_holds`: the thread an arrival's
+compare-and-swap is aimed at is the target the work named, a worker,
+BLOCKED, not exited and not enrolled. -/
+theorem life2_arrival_holds {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Threads.Life2.prog (init n) s) (k : Fin n) (hp : (s.cpu k).pc = 186) :
+    (s.cpu k).l "t" = (s.cpu k).l "tg" ∧ Scheduler.Loop.isWorker ((s.cpu k).l "t") ∧
+      s.g "state" ((s.cpu k).l "t") = BLOCKED ∧ s.g "dead" ((s.cpu k).l "t") = 0 ∧
+      s.g "enr" ((s.cpu k).l "t") = 0 :=
+  Threads.Life2.arrival_holds hn h k hp
+
+open Model Threads.Life2 in
+/-- life2_thm.lean, `hand_exclusive`: a worker is in at most one
+CPU's hand, firmly or tentatively. -/
+theorem life2_hand_exclusive {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Threads.Life2.prog (init n) s) {τ : Nat} (hw : Scheduler.Loop.isWorker τ)
+    {c c' : Fin n} (hc : firm (s.cpu c) τ ∨ tent (s.cpu c) τ)
+    (hc' : firm (s.cpu c') τ ∨ tent (s.cpu c') τ) : c = c' :=
+  Threads.Life2.hand_exclusive hn h hw hc hc'
+
+open Model Threads Threads.Life2 in
+/-- life2_thm.lean, `firm_blocked`: a worker firmly in a CPU's hand
+is born, BLOCKED, not exited and not enrolled. -/
+theorem life2_firm_blocked {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Threads.Life2.prog (init n) s) {τ : Nat} (hw : Scheduler.Loop.isWorker τ)
+    {c : Fin n} (hc : firm (s.cpu c) τ) :
+    s.g "born" τ ≠ 0 ∧ s.g "state" τ = BLOCKED ∧ s.g "dead" τ = 0 ∧ s.g "enr" τ = 0 :=
+  Threads.Life2.firm_blocked hn h hw hc
+
+open Model Threads Threads.Life2 in
+/-- life2_thm.lean, `enrolled_parked`: an enrolled worker, or one a
+waker holds tentatively, is born, has not exited, and is BLOCKED, or
+run by a CPU armed for a switch with SCHED_BLOCK recorded, or
+switched from so and being published. -/
+theorem life2_enrolled_parked {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Threads.Life2.prog (init n) s) {τ : Nat} (hw : Scheduler.Loop.isWorker τ)
+    (he : s.g "enr" τ = 1 ∨ ∃ c : Fin n, tent (s.cpu c) τ) :
+    s.g "born" τ ≠ 0 ∧ s.g "dead" τ = 0 ∧
+      (s.g "state" τ = BLOCKED ∨
+        ∃ c : Fin n, onWay s.g (s.cpu c) τ ∨ publishing s.g (s.cpu c) τ) :=
+  Threads.Life2.enrolled_parked hn h hw he
+
+open Model Threads Threads.Life2 in
+/-- life2_thm.lean, `cache_ok`: the thread cache's chain has no
+repeat, and each record on it is a worker's, born, BLOCKED, not
+exited, not enrolled and in no CPU's hand. -/
+theorem life2_cache_ok {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Threads.Life2.prog (init n) s) {Lx : List Nat}
+    (hc : Chain (Threads.Life.nx s.g) (s.g "chead" 0) Lx) :
+    Lx.Nodup ∧ ∀ τ, τ ∈ Lx → Scheduler.Loop.isWorker τ ∧ s.g "born" τ ≠ 0 ∧
+      s.g "state" τ = BLOCKED ∧ s.g "dead" τ = 0 ∧ s.g "enr" τ = 0 ∧
+      ∀ c : Fin n, ¬ firm (s.cpu c) τ ∧ ¬ tent (s.cpu c) τ :=
+  Threads.Life2.cache_ok hn h hc
+
 def threadsAreConserved : Row where
   guarantee := "Threads are conserved"
   status := .backedInPart
   theorems := [``Scheduler.Whole2.owner_unique, ``Scheduler.Whole2.runnable_queued,
     ``Scheduler.Whole2.queues_separate, ``Scheduler.Whole2.waking_held,
-    ``Scheduler.Whole2.lists_separate, ``Scheduler.RunQueue2.blocked_nowhere]
+    ``Scheduler.Whole2.lists_separate, ``Scheduler.RunQueue2.blocked_nowhere,
+    ``Threads.Life2.recycle_published, ``Threads.Life2.zombie_states,
+    ``Threads.Life2.arrival_holds, ``Threads.Life2.hand_exclusive, ``Threads.Life2.firm_blocked,
+    ``Threads.Life2.enrolled_parked, ``Threads.Life2.cache_ok]
   «instance» := [
     "whole2: whole2.lean's prog (the scheduler loop with the run queue's and the wake list's bodies, 239 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, NSQ := 3, SC, no sched_requeue in the program",
+    "life2: threads/life2.lean's prog (whole2's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; 400 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
     "runqueue2: runqueue2.lean's own prog (enqueue, pick, requeue), any n CPUs, NTHREADS := 64, NQUEUES := 16, NPRIO := 4"]
   trusted := [
     "scheduler/loop.lean's Assumptions beyond the model: ctx_switch is what `switch` says (arch/x86_64/INVARIANTS.md, hal/ctx.S); need_resched and slice are hints; schedule entered with the preemption count 0, or 1 holding exactly the sleep-queue lock",
@@ -768,7 +853,8 @@ def threadsAreConserved : Row where
     "\"Blocked in exactly one named wait state\" is not stated of the composed program: whole2 places RUNNING, RUNNABLE and WAKING threads, and BLOCKED ones only by the state word; blocked_nowhere is of the run queue's own program, and the sleep queues' placement (sleepq_wakers.lean's listed_in_wait) of the sleep queue's own.",
     "\"Never in two of these at once\" across the categories follows only through the one state word per thread, with exceptions in the theorems (queued_runnable's `linked`, popped); no theorem states the partition as one statement.",
     "\"Never in none of them\" is not stated as one theorem; each conclusion above is conditioned on the state word's value.",
-    "The instance is fixed: at most 4 CPUs and 12 threads, the 4 idle threads excluded by isWorker; thread creation and exit are threads/thread_life.lean's program, not this one.",
+    "The instance is fixed: at most 4 CPUs and 12 threads, the 4 idle threads excluded by isWorker. Creation and exit are in life2's program and not in whole2's: the life2 theorems place a worker that is unborn, cached, in a CPU's hand, enrolled or exited, and whole2's theorems hold of the state beneath every life2 state (life2.lean, rel_reach) but are cited here of whole2's own program.",
+    "In life2 a blocked thread's wait is one stand-in word (`enr`, for a sleep queue's list, a turnstile's FIFO or an armed callout) and its waker a stand-in for theirs; the queues themselves, and the stub's wake of its interrupt thread, are not in that program. A worker that is none of unborn, cached, held, enrolled or exited is \"its own\", and that those six are all the places is not stated as one theorem.",
     "Under sequential consistency; the TSO port of the loop is owed in part (loop.lean's header)."]
 
 /-! ## 12. No lost wakeups
@@ -934,6 +1020,20 @@ def count (st : Status) : Nat := (index.filter (·.status == st)).length
 #guard_msgs in #print axioms whole_lists_separate
 /-- info: 'Guarantees.runqueue_blocked_nowhere' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms runqueue_blocked_nowhere
+/-- info: 'Guarantees.life2_recycle_published' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms life2_recycle_published
+/-- info: 'Guarantees.life2_zombie_states' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms life2_zombie_states
+/-- info: 'Guarantees.life2_arrival_holds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms life2_arrival_holds
+/-- info: 'Guarantees.life2_hand_exclusive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms life2_hand_exclusive
+/-- info: 'Guarantees.life2_firm_blocked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms life2_firm_blocked
+/-- info: 'Guarantees.life2_enrolled_parked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms life2_enrolled_parked
+/-- info: 'Guarantees.life2_cache_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms life2_cache_ok
 /-- info: 'Guarantees.handoff_blocked_clean' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms handoff_blocked_clean
 /-- info: 'Guarantees.sleepq_wake_takes_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/

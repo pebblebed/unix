@@ -103,7 +103,15 @@ waker. What is assumed is the shape of each wake, which is each
 waker's own statement about its own queue. Every compare-and-swap of
 a state word from BLOCKED is thread_wake (thread.c), reached through
 sched_wake or sched_stub_wake (scheduler/sched.c, trusted glue) from
-eight places:
+eight places (listed below). In the one program that has the
+scheduler's real loop with creation, exit and a waker in it
+(life2.lean) the discipline is not assumed: an arrival is of the
+target the work named, a record just made or a thread whose
+enrolment a waker took by compare-and-swap, and the token is the
+program's own words (life2_tok.lean; `arrival_holds`,
+`exit_in_no_hand`, life2_thm.lean). Its waker stands for the eight,
+and its enrolment word for their queues; the stub's wake of its
+interrupt thread is not in it. The eight:
 
   the sleep queue's wake and the wake share of its requeue
     (scheduler/sleepq.c, dequeue_wake; emitted), and its kick
@@ -192,6 +200,32 @@ and two wakers never hold one thread (`hand_exclusive`). That it is
 on no turnstile chain or sleep queue is then the two queues' own
 theorems (a thread on one is in its wait), not a theorem of one
 program; thread_free panics on a turnstile in use.
+
+The same of the scheduler's real program with a thread's making and
+its end in it, and no discipline assumed of the run (life2_thm.lean,
+of life2.lean's program: scheduler/whole2.lean's loop, the real run
+queues and wake lists, with thread_alloc from the cache, a new
+thread's first act, thread_exit, the reaper's pass with thread_free
+and a waker; every theorem of `Reach prog (init n)`, n ≤ 4 CPUs, 8
+workers, sequential consistency). At thread_free's reset the record
+has exited, is published BLOCKED, is enrolled nowhere, is owned by no
+CPU and in no CPU's hand, and one CPU is there (`recycle_published`);
+it is on neither zombie list nor on the cache (`recycle_unlisted`)
+and on no run queue (life2_queue.lean, `recycle_unqueued`);
+an exited thread is RUNNING and owned or BLOCKED (`zombie_states`);
+the thread an arrival's compare-and-swap is aimed at is the target
+the work named, BLOCKED and not exited, so the compare-and-swap does
+not fail (`arrival_holds`, `wake_not_zombie`); the thread that begins
+its exit is in no hand (`exit_in_no_hand`), and its CPU takes the
+block arm and switches (`exit_armed`). A worker is in at most one
+CPU's hand (`hand_exclusive`); firmly held, never made or cached it
+is BLOCKED, not exited and not enrolled (`firm_blocked`,
+`unborn_blocked`, `cache_ok`: the cache's chain has no repeat and
+none of its records is in a hand); enrolled, it has not exited and
+is BLOCKED or on its way to be (`enrolled_parked`). The cache's two
+sections exclude each other (life2_cache.lean, `cache_exclusive`).
+Not in that program: the queues a waker pops (one word, `enr`, stands
+for them), sched_requeue, and x86-TSO, which is owed.
 
 Creation never blocks. thread_alloc takes the core lock tcache only,
 so the idle thread may create threads at bring-up; the cache holds

@@ -1925,7 +1925,7 @@ builds; `#eval` lists the pcs left. Done: program and pcs as listed
 here; 332 neutral (`neutral_pc2`), 68 left (`Xpcs2`, `left_eq`). For
 (4): at 38..42 the key reads `rz`, the instructions `ct`; `ct = rz`
 is not a clause of `LL`, so the step theorem carries it.
-(2) [taken, 2026-11-13] threads/life2_tok.lean, the token: needs the larger model for
+(2) [done, 2026-11-13] threads/life2_tok.lean, the token: needs the larger model for
 the statement, the smaller for the cases once it is fixed.
 thread_wakers.lean's token made of the program's own words. A
 worker is in one place: unborn (`born` 0); cached (on the chain from
@@ -1945,36 +1945,65 @@ thread is RUNNING (`ownS` through life2.lean's `rel_reach`, as
 arch/x86_64/hal/fpu_loop_tso.lean's `loop_of`, `run_uniq`,
 `run_ne_next` read loop.lean's invariant). life2_sim.py's `check`
 has each clause as executable text; add any clause there first.
-Where it stands, 2026-11-13: the statement, on executions.
-life2_sim.py's `token` has the clauses, each under the name its
-Lean field will have; 200 runs hold. What changed from the list
-above. The hands: `ct` at 43..52 and 80..108; `u` at 93 with `ub` 0
-and at 94; `tg` with `hv` 1 at 109..182, at 183 with `more` 1 and at
-184..186; `wx` at 117 with `ws` 0 and at 118, 119 (`firm`); the
-taker's `wx` at 115 with `wo` 1, at 116, at 117 with `ws` not 0 and
-at 121 (`tent`). "On the way to a SCHED_BLOCK switch" is a predicate
-of one CPU by pc (`armed`: `xop` 1 at 168, `op` 1 at 169 and 170,
-`idl` the idle thread at 172, `st` 2 from 175 with `keep` 0 and
-`dosw` 1 where the decision reads them, the idle and yield arms
-excluded, `prevst` 2 at 340..343), and it serves twice: an enrolled
-or tentatively held thread is BLOCKED, or run by an armed CPU, or
-switched from and being published (`park`), and an exiting thread's
-CPU is armed (`arm`), which is what sends it to the switch (the
-facts (4) lists, with the decision's `keep` and `dosw`, which
-loop.lean's invariant does not state). The cache's chain is the
-token's cached place, so (3)'s chain clause is a clause of the token
-and (3) is the lock alone. A finding of the simulator's own checks:
-the wrong program `noblocked` did not fail in 200 runs before the
-token was checked under it (its checks are off under a mutation);
-the token's `firm` fails it within 12 runs, and the token is now
-checked under `noblocked`, `anywake` and `norecheck`.
-(3) [taken, 2026-11-13] threads/life2_cache.lean, the cache in this program: by
+Done, 2026-11-13. The statement first, on executions:
+life2_sim.py's `token` has each clause under its Lean name, 200 runs
+hold. threads/life2_tok.lean is the statement (`TC` one CPU's
+clauses, `TX` one worker's, `TT` the system's against the cache's
+list, `T`) and the lemmas that carry it across a step by what the
+step does (`TX.keep` and one lemma per event: woken, fresh, reset,
+exited, taken, given, enrolled, pushed, popped); threads/
+life2_tok_tac.lean, _w1.lean, _w2.lean and _step.lean are `T_step`:
+311 of the 400 instructions by a check of the text, 89 a theorem
+each. What changed from the list above, and why. The hands: `ct` at
+43..52 and 80..108; `u` at 93 with `ub` 0 and at 94; `tg` with `hv`
+1 at 109..182, at 183 with `more` 1 and at 184..186; `wx` at 117
+with `ws` 0 and at 118, 119 (`firm`); the taker's `wx` at 115 with
+`wo` 1, at 116, at 117 with `ws` not 0 and at 121 (`tent`). "On the
+way to a SCHED_BLOCK switch" is a predicate of one CPU by pc
+(`armed`: `xop` 1 at 168, `op` 1 at 169 and 170, `idl` the idle
+thread at 172, `st` 2 from 175 with `keep` 0 and `dosw` 1 where the
+decision reads them, the idle and yield arms excluded, `prevst` 2 at
+340..343), and it serves twice: an enrolled or tentatively held
+thread is BLOCKED, or run by an armed CPU, or switched from and
+being published (`park`), and an exiting thread's CPU is armed
+(`arm`). The second is what (4) needs and more than (4) listed:
+there is one copy of `schedule`, so an exiting thread must be shown
+not to return from it, and loop.lean's invariant does not say that a
+blocker's decision is to switch (`keep`, `dosw`); the token carries
+it. The cache's chain is the token's cached place (`TT.chain`,
+`TT.cached`), so (3) is the lock alone. Clauses the windows found
+that the first statement lacked (the simulator finds a wrong clause,
+never a missing one): the hands' bounds (`rctW`, `ctW`, `ctN`,
+`nz78`, `uW`, `wxW`, `tgW`), that a waker's tentative hand is not
+its arrival's target (`tgwx`), the mark's flag (`dead01`), and that
+thread_exit's pcs are an exiting thread's (`xex`); `tgW` was false
+as first written at 183 on the loop's second pass (stale `hv` and
+`tg`, `more` 0) and holds with the hand's own guard. A finding of
+the simulator's own checks: the wrong program `noblocked` did not
+fail in 200 runs before the token was checked under it (its checks
+are off under a mutation); the token's `firm` fails it within 12
+runs, and the token is now checked under `noblocked`, `anywake` and
+`norecheck`. The token is not proved alone: its step takes from the
+lifetime invariant that thread_free's record has exited and is
+published BLOCKED (42) and that a running thread that is not exiting
+has not exited (166), and gives it `aim_firm` and `arm`;
+life2_thm.lean's `inv_reach` proves the two and the lock together.
+(3) [done, 2026-11-13] threads/life2_cache.lean, the cache in this program: by
 imitation of thread_alloc_inv.lean and thread_alloc_step.lean (the
 ticket lock `tc_next`, `tc_owner` inlined at 43..56 and 69..85; the
 sections 50..55 and 76..84 exclude each other; the chain from
 `chead` has no repeat and its members are (2)'s cached). Side by
-side with (1) and (2) once (2)'s statement exists.
-(4) [taken, 2026-11-13] threads/life2_step*.lean, the step theorem of `L2` with (2) and
+side with (1) and (2) once (2)'s statement exists. Done: the lock is
+thread_alloc_step.lean's `LockInv` at this program's pcs, proved by
+pc (`CL`, `CL_step`: twelve instructions by name, 388 by a check of
+the text; `cache_exclusive`). Not by imitation: the chain is not
+proved by running each section (recipe 13) but by pc, as clauses of
+the token, because its members are the token's cached threads and
+its link is the zombie lists' word, which exiting threads write
+outside the lock; the sections are six and nine instructions.
+life2_thm.lean's `cache_ok` is the chain's theorem. The free count
+`cfree` has no clause (nothing reads it).
+(4) [done, 2026-11-13] threads/life2_step*.lean, the step theorem of `L2` with (2) and
 (3), in pc windows: the 68 or so pcs (1) leaves, each by
 thread_life_step.lean's macros (`l_local`, `l_br`, `l_sched`) on
 `key2`; the exit's mark at 153 and the arrival at 184..186 use (2)
@@ -1984,7 +2013,31 @@ and 80 are of records not exited, so they touch no zombie list
 the block arm: `xop` 1 at 163, 164, 168; `op` 1 at 169, 170; `idl`
 is id + 1 at 172. After (1) to (3). Then threads/life2_thm.lean:
 thread_life_thm.lean's five theorems, of `Reach prog (init n)` with
-no discipline assumed.
+no discipline assumed. Done: threads/life2_sched.lean reads the
+scheduler's invariants at this program's pcs across the two
+relations (`Sch2`, `sch2`; three of its clauses are whole2's own:
+the three RUNNABLE stores are to threads that are WAKING, WAKING and
+RUNNING); threads/life2_step_tac.lean, _w1.lean, _w2.lean and
+life2_step.lean are `L2_step` (the 68 pcs, thread_life_step.lean's
+macros on `key2`; 42 by the token's `ct = rz`, 51 and 80 by its
+firm hand, 153 and 184 by `aim_firm` and the hand, 164, 170, 173 and
+337 by `xex` and `arm`); threads/life2_thm.lean has `inv_reach` and
+the theorems: `recycle_published`, `recycle_unlisted` (the cache's
+chain too), `zombie_states`, `exit_marks_running`, `wake_not_zombie`
+with `arrival_holds` (the compare-and-swap does not fail), and the
+token's (`hand_exclusive`, `firm_blocked`, `unborn_blocked`,
+`cache_ok`, `enrolled_parked`, `exit_in_no_hand`, `exit_armed`).
+threads/INVARIANTS.md and Guarantees.lean's row "Threads are
+conserved" say so. thread_life_thm.lean's "on no run queue" is of
+loop.lean's membership word, which this program does not have; of
+its real queues it is threads/life2_queue.lean (`queued_not_blocked`,
+from whole2_thm.lean's `queued_runnable` of the program beneath;
+`recycle_unqueued`). For (5): the
+reset's case wants "no CPU runs `ct`" at 39..41, which is
+`recycle_published`'s fifth conjunct with the token's `ctrz`. For
+(6): the token's and the lifetime invariant's facts are of SC
+states; their stable words are `born`, `enr`, `dead`, `chead`,
+`reap_next` beside the list (6) has.
 (5) arch/x86_64/hal/fpu_life.lean: fpu_loop.lean's `FInv` of this
 program, by imitation (its pcs are fpu_loop.lean's + 113 from the
 `cli` label at 131; exec's write is 125..128), with two windows

@@ -52,15 +52,15 @@ The token's:
   the switch, is armed for a switch with SCHED_BLOCK recorded: it
   does not return to the work.
 
-What is not here. thread_life_thm.lean's `recycle_published` says
-also that the record is on no run queue, of scheduler/loop.lean's
-membership word, which this program does not have: here that is
-the state word's (a thread on a FIFO is RUNNABLE or being linked by
-a CPU that owns it or woke it, scheduler/whole2_thm.lean's
-`queued_runnable`, of the program beneath) and is not restated. The
-enrolment `enr` stands for the queues a waker pops (threads/
-life2.lean's docstring); the token is of that stand-in. Sequential
-consistency; the x86-TSO port is owed (PLAN.md, S4's grain (6)).
+thread_life_thm.lean's `recycle_published` says also that the record
+is on no run queue, of scheduler/loop.lean's membership word, which
+this program does not have; of this program's real queues it is
+threads/life2_queue.lean's `recycle_unqueued`.
+
+What is not here. The enrolment `enr` stands for the queues a waker
+pops (threads/life2.lean's docstring); the token is of that stand-in.
+Sequential consistency; the x86-TSO port is owed (PLAN.md, S4's grain
+(6)).
 -/
 
 set_option warningAsError true

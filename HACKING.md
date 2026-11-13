@@ -109,6 +109,15 @@ What builds what
                                 thread_life_inv, _step and _thm, over
                                 scheduler/loop_step), emits+checks
                                 thread_life.c (thread_exit, thread_reap);
+                                proves the proof-only life2.lean (a
+                                thread's making and its end in
+                                scheduler/whole2.lean's program) with
+                                life2_inv, _sched, _at, _frame, _cache,
+                                _tok (with _tok_tac, _tok_w1, _tok_w2,
+                                _tok_step), _step (with _step_tac,
+                                _step_w1, _step_w2), life2_thm and
+                                life2_queue, which imports them all
+                                and is named in its lake build line;
                                 proves the proof-only thread_wakers
                                 (with _step and _thm), named in its
                                 lake build line; proves
@@ -443,6 +452,19 @@ ones (a full rebuild on 2026-11-01, seconds):
     threads/thread_life_step     ~75  (195 instructions by a table of
                                        what they write; 76 a theorem
                                        each, by a dozen macros)
+    threads/life2_tok_w1, _w2  ~25, ~40 (the token's step theorem: 89
+                                       of 400 pcs a theorem each, by a
+                                       frame lemma per kind of step;
+                                       the other 311 a check of the
+                                       text; cloud seconds ~75, ~110)
+    threads/life2_step_w1, _w2 ~10, ~15 (thread_life_step's macros on
+                                       this program's key; 68 pcs)
+    threads/life2_at, _frame, _sched,
+      _cache, _tok, _tok_step,
+      _step, _thm, _queue       <10 each (life2_at: the program by pc,
+                                       400 lemmas, so a step looks its
+                                       instruction up without walking
+                                       the listing)
     model/Lag, threads/thread_tso,
       scheduler/runqueue2_tso     <5 each (the simulation is structural;
                                        the clients' checks are decide

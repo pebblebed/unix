@@ -462,9 +462,18 @@ Map of the source tree:
                          from the cache, the first act, the exit, the
                          reaper's pass and a waker that takes what it
                          wakes; rel_reach, the loop's theorems hold
-                         beneath it; the lifetime, cache, token and
-                         floating-point invariants of it are owed and
-                         checked on executions by life2_sim.py
+                         beneath it; life2_inv.lean the key of its
+                         lifetime invariant, life2_sched.lean the
+                         scheduler's facts at its pcs, life2_cache
+                         .lean the cache's lock, life2_tok*.lean the
+                         token (a worker's one place, of the
+                         program's own words) and its step theorem,
+                         life2_step*.lean the lifetime invariant's,
+                         life2_thm.lean the lifetime theorems with no
+                         discipline assumed of the run, life2_queue
+                         .lean their run-queue clause; the
+                         floating-point invariant of it is owed;
+                         all checked on executions by life2_sim.py
       thread_wakers.lean the wakers' discipline (proof-only): a wake
                          token beside that program, enrolled, in one
                          waker's hand or the thread's own, and its
