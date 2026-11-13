@@ -1219,6 +1219,17 @@ be tried and EROFS is right (any ENOENT gives EROFS here: find
 exactly what the reference kernel returns for a missing parent);
 O_RDONLY with O_TRUNC on a read-only filesystem is EROFS, EISDIR
 for a directory (not refused here).
+(c14, cut by the coordinating session 2026-11-13 from what c9 saw;
+smaller model; alone in files/resolve.lean; c11's and c12's common
+paragraph is its rule: the reference kernel is the judge, a failing
+line of user/t_file.c first.) start_dir and resolve match Linux:
+an empty path with AT_EMPTY_PATH and AT_FDCWD names the working
+directory (ENOENT here); an empty path with AT_EMPTY_PATH names the
+dirfd's own file whatever it is, a non-directory among them (ENOTDIR
+here; a file with no vnode, a pipe, wants stat_of's other arm and
+may be left owed); an absolute path does not look at dirfd (EBADF or
+ENOTDIR here for a bad one); an empty path without AT_EMPTY_PATH is
+ENOENT before dirfd is looked at.
 (c13, larger model: new operations of files/fd.lean's program and a
 clause of its invariant; from c8's findings (1) and (2), not
 started; the owner told 2026-11-13) Descriptors reserved before
