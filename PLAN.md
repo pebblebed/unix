@@ -2120,7 +2120,7 @@ here: whether this earns a place in HACKING's "check on executions
 first", for which sizes, and what a `choose` and a `call` cost it.
 A "no violation" is a run of compiled code, a check as the
 simulators are, not a theorem.
-X4 (on the owner's word of 2026-11-13; smaller model with care;
+X4 (on the owner's word of 2026-11-13; taken, 2026-11-13; smaller model with care;
 alone; the coordinating session reads the result). The index of the
 root's Guarantees. A new Guarantees.lean at the root (a lakefile
 root, a line in the root Makefile's check, README's tree, HACKING's
