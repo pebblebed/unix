@@ -16,6 +16,7 @@
 #include "files/fdtab_prims.h"
 #include "files/cwdcall_prims.h"
 #include "files/fcntl_prims.h"
+#include "files/opencall_prims.h"
 #include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
@@ -159,41 +160,16 @@ static uint64_t resolve(uint64_t dirfd, uint64_t atflags, struct vnode **out)
     return r;
 }
 
-uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
+/* sys_openat is emitted (files/opencall.c, from files/opencall.lean:
+ * the vnode put once, the file the slot's or put). Here are the
+ * primitives it calls, with their contracts in files/opencall_prims.h. */
+
+bool open_creates(uint64_t flags) { return (flags & O_CREAT) != 0; }
+bool open_excl(uint64_t flags) { return (flags & O_CREAT) && (flags & O_EXCL); }
+bool open_not_dir(uint64_t flags, struct vnode *v) { return (flags & O_DIRECTORY) && !S_ISDIR(v->mode); }
+bool open_truncates(uint64_t flags, struct vnode *v)
 {
-    (void)mode;
-    struct fdtable *t = files();
-    if (t == NULL)
-        return ERR(EPERM);
-    struct vnode *v = NULL;
-    uint64_t r = resolve(dirfd, 0, &v);
-    if (IS_ERR(r)) {
-        if (r == ERR(ENOENT) && (flags & O_CREAT))
-            return ERR(EROFS);                       /* nothing can be made: every filesystem is read-only */
-        return r;
-    }
-    if ((flags & O_CREAT) && (flags & O_EXCL)) {
-        vnode_put(v);
-        return ERR(EEXIST);
-    }
-    if ((flags & O_DIRECTORY) && !S_ISDIR(v->mode)) {
-        vnode_put(v);
-        return ERR(ENOTDIR);
-    }
-    if ((flags & O_TRUNC) && S_ISREG(v->mode) && (FILE_MODES(flags) & FILE_WRITE) && !(flags & O_PATH)) {
-        vnode_put(v);
-        return ERR(EROFS);
-    }
-    struct file *f = NULL;
-    r = file_open_vnode(v, flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH | O_NOCTTY), &f);   /* O_NOCTTY for the
-                                                                                                        console's open */
-    vnode_put(v);
-    if (IS_ERR(r))
-        return r;
-    r = fd_install(t, f, (flags & O_CLOEXEC) != 0, 0);
-    if (IS_ERR(r))
-        file_put(f);
-    return r;
+    return (flags & O_TRUNC) && S_ISREG(v->mode) && (FILE_MODES(flags) & FILE_WRITE) && !(flags & O_PATH);
 }
 
 /* sys_close is emitted (files/fdtab.c, from files/fdtab.lean). */

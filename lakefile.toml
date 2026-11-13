@@ -651,6 +651,8 @@ roots = [
   "files.cwdcall_gen",
   "files.fcntl",
   "files.fcntl_gen",
+  "files.opencall",
+  "files.opencall_gen",
   "files.fd_gen",
   "files.fd_inv",
   "files.fd_step",
@@ -795,6 +797,11 @@ root = "files.cwdcall_gen"
 name = "fcntl_gen"
 srcDir = "."
 root = "files.fcntl_gen"
+
+[[lean_exe]]
+name = "opencall_gen"
+srcDir = "."
+root = "files.opencall_gen"
 
 [[lean_lib]]
 name = "devices"

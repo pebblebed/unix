@@ -1119,6 +1119,18 @@ vnode.lean's invariants (c10).
 vnode from `resolve` is put exactly once on every path, the four
 refusals and the open's failure among them, and the file opened is
 the slot's on success and put when the install fails.
+Findings in the hand-written body, emitted as they are (no put was
+missing; a session's scratch harness ran the old and the emitted body
+on stubbed primitives, every answer and flag combination, and they
+agree in result and call order): (1) EROFS for any ENOENT with
+O_CREAT, so open("/no/such/x", O_CREAT) and an empty path with
+O_CREAT give EROFS where Linux gives ENOENT (Linux's EROFS is for a
+missing last component whose parent exists). (2) O_TRUNC with
+O_RDONLY: Linux adds MAY_WRITE for O_TRUNC (build_open_flags), so on
+a read-only filesystem a regular file gives EROFS and a directory
+EISDIR; ours refuses only with FILE_WRITE in the access mode and
+opens both. Neither shows in test/diff, whose reference root is a
+writable initramfs.
 (c8, with care; taken, 2026-11-13) sys_pipe2 in a new files/pipe2call.lean: of the two
 files made, each is a slot's or is put, exactly once, on each of
 the three ways out; the first slot is closed again when the second

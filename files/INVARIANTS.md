@@ -298,6 +298,29 @@ file's O_APPEND and O_NONBLOCK, keeping every other bit, FILE_STREAM
 among them; neither touches a count), fdtab_prims.h's and fd.h's.
 Not proved: the link to fd.lean's invariant, as for fdcall.lean.
 
+sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
+trusted) resolves the path to a vnode with a reference
+(vn_resolve, calls.c's resolve), refuses in this order a create of
+what is not there (EROFS), an exclusive create (EEXIST), a directory
+that is not one (ENOTDIR) and a truncate (EROFS), opens a file over
+the vnode, puts the vnode, and installs the file. Guarantees, run
+alone from any answers of its primitives (open_tr, model/Seq.lean):
+the result is EPERM with no table, the resolve's error (EROFS for
+ENOENT with O_CREAT), the refusal's errno, the open's error, else the
+install's answer; a run that got the vnode puts that vnode exactly
+once on every path, the four refusals and the open's failure among
+them; a file is got only when the open succeeded, and is then either
+the slot's (the install succeeded) or put, exactly one of the two; the
+calls the text makes are calls_eq's. Relies on fdtab_prims.h's
+(fd_table), vncall_prims.h's (vn_resolve: NULL exactly when resolve
+failed, the error in r) and opencall_prims.h's contracts (calls.c:
+the four yes-or-no reads of the flags and v->mode, each an exact C
+expression there), on
+file_open_vnode's (the file takes a vnode reference of its own) and on
+fd_install's (the table takes the reference over on success only).
+Not proved: the link to fd.lean's and vnode.lean's count equations
+(grain c10).
+
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the
 contexts' root and current-directory words naming it plus the
@@ -877,9 +900,10 @@ walk_inv.lean; owed: the walk to the parent, and the callers); the references of
 vfs_path_of around the walk, and of calls.c (but read, write,
 getdents64, lseek, fstat and ioctl's balance on their own runs,
 fdcall.lean, close, dup, dup2 and dup3's, fdtab.lean, fcntl's,
-fcntl.lean, stat, faccessat and readlinkat's, vncall.lean, and
-getcwd's and chdir's, cwdcall.lean; their links to fd.lean's,
-vnode.lean's and fscontext.lean's invariants are owed);
+fcntl.lean, stat, faccessat and readlinkat's, vncall.lean,
+getcwd's and chdir's, cwdcall.lean, and openat's, opencall.lean;
+their links to fd.lean's, vnode.lean's and fscontext.lean's
+invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
