@@ -1968,15 +1968,13 @@ the wrong program `noblocked` did not fail in 200 runs before the
 token was checked under it (its checks are off under a mutation);
 the token's `firm` fails it within 12 runs, and the token is now
 checked under `noblocked`, `anywake` and `norecheck`.
-(3) [waits on (2), 2026-11-13: its chain clause is of (2)'s cached and
-it is to be stated beside (2)'s statement, which does not exist yet;
-(2) wants the larger model for it] threads/life2_cache.lean, the cache in this program: by
+(3) [taken, 2026-11-13] threads/life2_cache.lean, the cache in this program: by
 imitation of thread_alloc_inv.lean and thread_alloc_step.lean (the
 ticket lock `tc_next`, `tc_owner` inlined at 43..56 and 69..85; the
 sections 50..55 and 76..84 exclude each other; the chain from
 `chead` has no repeat and its members are (2)'s cached). Side by
 side with (1) and (2) once (2)'s statement exists.
-(4) threads/life2_step*.lean, the step theorem of `L2` with (2) and
+(4) [taken, 2026-11-13] threads/life2_step*.lean, the step theorem of `L2` with (2) and
 (3), in pc windows: the 68 or so pcs (1) leaves, each by
 thread_life_step.lean's macros (`l_local`, `l_br`, `l_sched`) on
 `key2`; the exit's mark at 153 and the arrival at 184..186 use (2)
