@@ -1321,7 +1321,7 @@ gone; the shim accepting a leading `2` went, the usage is `[runs]`,
 and 40 runs held. Stale, owed at loop_tso2.lean's next edit (not made
 here: eight modules import it): its docstring's "with `2` as its first
 argument", which now means two runs.
-(g3, smaller model, by imitation; alone; taken, 2026-11-13) time/tick.c's bookkeeping
+(g3, smaller model, by imitation; alone; done, 2026-11-13, abfe3cc) time/tick.c's bookkeeping
 emitted. New time/tick.lean and time/tick_gen.lean in
 time/callout_gen.lean's shape (a `Ctx`, one `Fn`, a header), the
 body `ticks[cpu] += 1` as load and store (time/callout.lean's test,
@@ -1331,7 +1331,13 @@ keeps its declarations in a tick_prims.h. No theorem beyond "the
 count is written by its own CPU alone" (`write_where` in
 time/callout_tso.lean says it of the test). scheduler/sched.c is not
 edited. Check: `make` with "tick.c matches tick.lean", boot and
-differential PASS.
+differential PASS. Done: the brief was wrong about the code. tick.c's
+count is the one shared by every CPU (ticks_read, HACKING.md "Three
+tick counts"), advanced by fetch-and-add; a CPU's own is ccb.ticks,
+advanced in sched_tick, which stays. So time/tick.lean keeps the
+fetch-and-add (relaxed, as before) and `write_where` says it is the
+program's one write; ticks_read is emitted too. README.md's tick.c
+line still reads as trusted C (not this grain's file).
 (g4, stopped 2026-11-13 (feea3b7), pcs move, larger model's; smaller model if the simulator is written first; after g3 or
 alone) The count of armings. Add three ghost words to
 time/callout.lean's program, sets[co], fires[co], cancels[co],
