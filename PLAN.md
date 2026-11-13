@@ -2582,7 +2582,7 @@ statement, on executions. And `ownlevel` (the walk's scan removed),
 which holds at quiescence, fails this clause (`L:`, seed 2003): the
 scan is needed for the clause, which is (a) of w4. `nolevel` turns the
 clause off and gives back w1's results.
-w4, the larger model's (taken, 2026-11-13): the exception list is design, and the proof
+w4, the larger model's (done, 2026-11-13, 5b297d9): the exception list is design, and the proof
 needs three frames that do not exist yet. State and prove the level
 invariant, concurrency/lend_walk2_level.lean, a fourth invariant
 beside Inv, Cov and Cnt, by lend_walk2_cover.lean's method (a
@@ -2601,7 +2601,32 @@ the check at 150 and 151 that on[o] is still l2). Decided by:
 build, no sorry, axioms pinned; the theorem `level_covers`: of
 every reachable state, for a lock b with no window open, a
 turnstile that lends, lends at least every sleeper's level.
-w5, the larger model's, after w4: the cover with no chain lock
+What landed (2026-11-13): concurrency/lend_walk2_level.lean, a
+fourth invariant `Lvl` (the clause, with exactly w3's two windows,
+and per-CPU clauses `LevOK`), proved with Inv and Cov (`reach3`);
+`level_covers` as stated, `level_quiet` (no chain lock held on b
+closes both windows), and `pop_takes_best` (the thread a release pops
+is queued at least as well as every thread enrolled on the lock);
+each under SC and x86-TSO, axioms pinned, no warning. Of the three
+things named: (a) is `Scanned` with the loops' invariants, the
+results standing to pcs 127 and 248, where the lends are; (b) and (c)
+are one frame, `LevOK.frame`: under a chain lock a CPU holds, the
+lock's inheritor, the threads enrolled on it and their levels are as
+it left them, since a thread enrols holding its lock's chain (33), is
+taken off under it (217) or clears a word already clear (174), and
+tpri is written at 57 under the chain of the lock its writer enrols
+on and at 162 under the chain of the lock its sleeper is on (`oOn`);
+every other CPU's step discharges it by `Chains.one`. Not as the
+grain expected: the clause needs neither the pop's invariant (proved
+anyway) nor anything about the levels before a scan, since a window
+closes with the turnstile lending to nobody (`inhNone`, lend_waive)
+or at a scanned level. lend_walk2_sim.py checks LevOK's clauses (150
+runs; four of them, stated wrongly, fail within ten). One edit
+outside the grain's files: no Makefile built the lend_walk2 family
+(it was checked only by a bare `lake build`), so concurrency/Makefile's
+lend build line now names lend_walk2_scan and lend_walk2_level, which
+import the rest, and the gate's `make` proves the family.
+w5, the larger model's, after w4 (taken, 2026-11-13): the cover with no chain lock
 held, the theorem the row exists for. From Inv, Cov, Cnt and the
 level invariant: when no chain lock section is open on b and no
 releaser stands between its clear and its lend_return, (1)
