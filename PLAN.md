@@ -1198,6 +1198,19 @@ be tried and EROFS is right (any ENOENT gives EROFS here: find
 exactly what the reference kernel returns for a missing parent);
 O_RDONLY with O_TRUNC on a read-only filesystem is EROFS, EISDIR
 for a directory (not refused here).
+(c13, larger model: new operations of files/fd.lean's program and a
+clause of its invariant; from c8's findings (1) and (2), not
+started; the owner told 2026-11-13) Descriptors reserved before
+they are installed, as Linux does: reserve a slot (taken, naming no
+file), commit a file to a reserved slot, give a reserved slot back.
+pipe2 then reserves both, makes the pipe, has the two numbers copied
+out, and commits; nothing is undone by number and a faulting copy
+leaves no descriptor. openat and the dups may use the same. Until
+then both findings stand: neither breaks a count (each close drops
+its slot's one reference), both are visible to a program whose
+threads race on one table or that passes pipe2 a bad pointer.
+c8's (3), O_DIRECT and O_NOTIFICATION_PIPE refused, is a feature not
+built: syscall/ABI.md's line for pipe2 says "others EINVAL".
 (c10, larger model) The link c1 left owed (files/fdcall.lean's
 header, "What the link to files/fd.lean lacks"): a test with these
 shapes as operations and a forward simulation of fd.lean's progA,
