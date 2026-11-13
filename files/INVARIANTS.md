@@ -206,6 +206,24 @@ uses' (rw_prims.h). Not proved: that these steps are fd.lean's sixth
 operation's, so that open_file_count covers a CPU inside the call
 (fdcall.lean's header says what that link lacks).
 
+The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
+vncall.c; they were calls.c's, trusted) are one shape, get, use, put:
+for faccessat first its mode checked (EINVAL, nothing got), then the
+vnode the path names with a reference (vn_resolve, calls.c's
+resolve), the use that reads it, the one vnode_put. Guarantees, of
+each, run alone from any answers of its primitives (shape_tr,
+model/Seq.lean): the result is the check's errno when it fails, the
+get's error when it answers no vnode, else what the use returned; a
+run that got a vnode puts that vnode exactly once and one that got
+none puts nothing, and the calls the text makes are the check, the
+get, the use and the put (calls_eq), so no other count is touched.
+Relies on vncall_prims.h's contracts (calls.c: vn_resolve answers a
+vnode with one reference or NULL and the error, with every other
+reference it took dropped; the mode check reads its argument; the
+uses, stat_of and the mode tests, read a held vnode and touch no
+count). Not proved: the link to vnode.lean's invariant, so that
+vnode_count covers a CPU inside the call; resolve itself (grain c9).
+
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the
 contexts' root and current-directory words naming it plus the
@@ -783,8 +801,9 @@ what a path names and that the walk's function arrives there under
 Boot, naming.lean; that vnode.c's walk computes that function,
 walk_inv.lean; owed: the walk to the parent, and the callers); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c (but read, write and
-getdents64's balance on their own runs, fdcall.lean; their link to
-fd.lean's invariant is owed);
+getdents64's balance on their own runs, fdcall.lean, and stat,
+faccessat and readlinkat's, vncall.lean; their links to fd.lean's
+and vnode.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:

@@ -12,6 +12,7 @@
 #include "files/fd.h"
 #include "files/rw_prims.h"
 #include "files/fdcall_prims.h"
+#include "files/vncall_prims.h"
 #include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
@@ -246,16 +247,18 @@ uint64_t sys_fstat(uint64_t fd)
     return r;
 }
 
-uint64_t sys_stat(uint64_t dirfd, uint64_t atflags)
+/* sys_stat, sys_faccessat and sys_readlinkat are emitted (files/vncall.c,
+ * from files/vncall.lean: get, use, put). Here are the primitives they
+ * call, with their contracts in files/vncall_prims.h. */
+
+struct vnode *vn_resolve(uint64_t dirfd, uint64_t atflags, uint64_t *err)
 {
     struct vnode *v = NULL;
-    uint64_t r = resolve(dirfd, atflags, &v);
-    if (IS_ERR(r))
-        return r;
-    r = stat_of(NULL, v);
-    vnode_put(v);
-    return r;
+    *err = resolve(dirfd, atflags, &v);
+    return IS_ERR(*err) ? NULL : v;
 }
+
+uint64_t vn_stat(struct vnode *v) { return stat_of(NULL, v); }
 
 /* --- dup, fcntl ----------------------------------------------------- */
 
@@ -340,23 +343,19 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
 
 /* --- access, getcwd, chdir, readlinkat ------------------------------ */
 
-/* As the one user, root: readable and writable files are every file
- * (a write to a read-only filesystem is EROFS), an executable one has
- * some execute bit. */
-uint64_t sys_faccessat(uint64_t dirfd, uint64_t mode, uint64_t atflags)
+/* faccessat's mode check and use (files/vncall.c calls them). As the
+ * one user, root: readable and writable files are every file (a write
+ * to a read-only filesystem is EROFS), an executable one has some
+ * execute bit. */
+bool vn_access_mode_ok(uint64_t mode) { return (mode & ~(uint64_t)(R_OK | W_OK | X_OK)) == 0; }
+
+uint64_t vn_access(struct vnode *v, uint64_t mode)
 {
-    if ((mode & ~(uint64_t)(R_OK | W_OK | X_OK)) != 0)
-        return ERR(EINVAL);
-    struct vnode *v = NULL;
-    uint64_t r = resolve(dirfd, atflags, &v);
-    if (IS_ERR(r))
-        return r;
     if ((mode & W_OK) && !S_ISCHR(v->mode))
-        r = ERR(EROFS);
-    else if ((mode & X_OK) && (v->mode & 0111) == 0)
-        r = ERR(EACCES);
-    vnode_put(v);
-    return r;
+        return ERR(EROFS);
+    if ((mode & X_OK) && (v->mode & 0111) == 0)
+        return ERR(EACCES);
+    return 0;
 }
 
 /* The current directory's path into the scratch area: *len is its
@@ -394,18 +393,10 @@ uint64_t sys_chdir(void)
     return 0;
 }
 
-/* No filesystem has symbolic links yet: the path's object is not a
- * link, or does not exist. */
-uint64_t sys_readlinkat(uint64_t dirfd)
-{
-    struct vnode *v = NULL;
-    uint64_t r = resolve(dirfd, 0, &v);
-    if (IS_ERR(r))
-        return r;
-    r = S_ISLNK(v->mode) ? ERR(ENOSYS) : ERR(EINVAL);
-    vnode_put(v);
-    return r;
-}
+/* readlinkat's use (files/vncall.c calls it). No filesystem has
+ * symbolic links yet: the path's object is not a link, or does not
+ * exist. */
+uint64_t vn_readlink(struct vnode *v) { return S_ISLNK(v->mode) ? ERR(ENOSYS) : ERR(EINVAL); }
 
 /* --- pipe2 ---------------------------------------------------------- */
 

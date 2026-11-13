@@ -1,0 +1,38 @@
+/* Copyright 2026 Pebblebed Management Company, LLC. */
+/* The trusted primitives of the emitted files/vncall.c (files/vncall.lean
+ * names each by the text of its call; files/calls.c defines them). The
+ * proof reads each one's answer as anything (a word of its own the
+ * program never writes), so what it relies on is this list:
+ *
+ * vn_resolve(dirfd, atflags, err): calls.c's resolve, the thread's
+ *   path buffer against dirfd (AT_EMPTY_PATH in atflags honoured):
+ *   the vnode it names with one reference taken for the caller and
+ *   *err = 0, or NULL with no reference and *err the error. resolve
+ *   answers 0 only with a vnode (vfs_walk sets *out exactly when it
+ *   returns 0), so NULL is the hand-written C's IS_ERR. The one call
+ *   of the shape that takes a count; every reference it takes on the
+ *   way (start_dir's file and directory, the walk's) it drops or
+ *   hands back.
+ * vn_access_mode_ok(mode): mode has no bit but R_OK, W_OK and X_OK.
+ *   Reads its argument only.
+ * vn_stat(v): calls.c's stat_of of v, the kstat into the thread's
+ *   scratch area; its result, vfs_getattr's.
+ * vn_access(v, mode): as the one user, root: ERR(EROFS) for W_OK on
+ *   all but a character device, else ERR(EACCES) for X_OK on a vnode
+ *   with no execute bit, else 0.
+ * vn_readlink(v): ERR(ENOSYS) for a symbolic link (no filesystem has
+ *   one yet), else ERR(EINVAL).
+ * The uses read a vnode the caller holds and touch no count. The put
+ * is files/vfs.h's vnode_put (emitted, files/vnode.c), the shape's one
+ * drop. */
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+struct vnode;
+
+struct vnode *vn_resolve(uint64_t dirfd, uint64_t atflags, uint64_t *err);
+bool vn_access_mode_ok(uint64_t mode);
+uint64_t vn_stat(struct vnode *v);
+uint64_t vn_access(struct vnode *v, uint64_t mode);
+uint64_t vn_readlink(struct vnode *v);

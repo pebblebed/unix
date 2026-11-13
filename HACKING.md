@@ -203,10 +203,11 @@ What builds what
                                 mtab.lean (mtab_gen, with the
                                 proof-only mtab_run and mtab_boot),
                                 and ifs.lean (ifs_gen), and
-                                fdcall.lean (fdcall_gen),
+                                fdcall.lean (fdcall_gen), and
+                                vncall.lean (vncall_gen),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c, path.c, pack.c,
-                                mtab.c, ifs.c and fdcall.c;
+                                mtab.c, ifs.c, fdcall.c and vncall.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
@@ -512,6 +513,7 @@ ones (a full rebuild on 2026-11-01, seconds):
       mtab_boot, ifs           <1 each
     files/fdcall               <2    (one triple on the shape, for
                                        every instance)
+    files/vncall               <2    (the same, the vnode's shape)
     files/walk_own             ~3    (141 pcs, one small theorem each,
                                        and a dispatcher in windows of 25)
     files/walk_inv, walk_j,
