@@ -55,9 +55,10 @@ a half.
 - tty_rw: the simulator's two runs of 200000 steps, 3 CPUs from seed 1
   and 4 from seed 7, each ended at its first violation; its check that
   sleeps, both kinds of wake, a check of a read that could be answered,
-  a byte and a read happened; each byte checked against Spec.input and
-  each read against Spec.take (deeper: 8 runs, seeds 101 to 108).
-  Unmutated: SURVIVED, 1.52 s.
+  a byte, a read and new settings happened; each byte checked against
+  Spec.input, each read against Spec.take and each new settings against
+  SetPost (deeper: 8 runs, seeds 101 to 108). Unmutated: SURVIVED, 1.58
+  s.
 
 ## Counts
 
@@ -70,7 +71,7 @@ a half.
 | kva_region | 152 | 344 | 255 | 87 | 2 |
 | thread_life | 271 | 712 | 246 | 466 | 0 |
 | vnode | 403 | 916 | 614 | 302 | 0 |
-| tty_rw | 529 | 1405 | 712 | 693 | 0 |
+| tty_rw | 529 | 1405 | 804 | 601 | 0 |
 
 ## Gaps, most serious first
 
@@ -128,14 +129,12 @@ survivors that break it; the owner decides which become clauses.
 11. Smaller: thread_life's recycle leaving `dead` = 1 (76); vnode's
     mount made with no root (455); sleepq's move returning a wrong
     count (518, 658, 659).
-12. tty_rw: the settings. TCSETS's stores of the new settings (pcs
-    458 to 478) are deleted, reordered or given another value and
-    survive: no clause states that the settings after TCSETS are the
-    ones asked for, in the simulator or in the proof, whose
-    `SectPost` has `∃ t1` for the request. The same for what is
-    checked of no other call than a byte's and a read's take: a
-    flush leaving the queue (1149, 1336), poll's result, ioctl's
-    dispatch, and the read's and the write's results (902, 951,
+12. tty_rw: what is checked of no other call than a byte's, a read's
+    take and new settings (the last since G8: ldisc_set.lean's
+    `SetPost`, which kills the deleted and changed stores of the
+    settings but VTIME's, whose workload is 0): a flush leaving the
+    queue (1149, 1336), poll's result, ioctl's dispatch and result
+    (1308), and the read's and the write's results (902, 951,
     1401).
 
 Not gaps of an invariant, but of a simulator: thread_life_sim.py
@@ -7418,7 +7417,7 @@ to catch where they are not.
 
 ## tty_rw
 
-1405 mutants of 529 instructions; 693 survived, 0 crashed.
+1405 mutants of 529 instructions; 601 survived, 0 crashed.
 
 ### Survivors
 
@@ -9504,716 +9503,201 @@ to catch where they are not.
   a gap: tty_ioctl's dispatch and results (which request does what, the
   values returned); no clause the simulator checks states them, and new
   settings are checked only by the wake they owe.
-- 1169. pc 458, `.store (Ref.at "ifl" (.sym "IGNCR" 128)) (.var "s0")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
 - 1170. pc 458/459, `.store (Ref.at "ifl" (.sym "IGNCR" 128)) (.var
   "s0")` / `.store (Ref.at "ifl" (.sym "ICRNL" 256)) (.var "s1")`:
-  swapped with pc 459. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1171. pc 458, `.store (Ref.at "ifl" (.sym "IGNCR" 128)) (.var "s0")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1172. pc 458, `.store (Ref.at "ifl" (.sym "IGNCR" 128)) (.var "s0")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1173. pc 458, `.store (Ref.at "ifl" (.sym "IGNCR" 128)) (.var "s0")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1174. pc 459, `.store (Ref.at "ifl" (.sym "ICRNL" 256)) (.var "s1")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  swapped with pc 459. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1175. pc 459/460, `.store (Ref.at "ifl" (.sym "ICRNL" 256)) (.var
   "s1")` / `.store (Ref.at "ifl" (.sym "INLCR" 64)) (.var "s2")`:
-  swapped with pc 460. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1176. pc 459, `.store (Ref.at "ifl" (.sym "ICRNL" 256)) (.var "s1")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1177. pc 459, `.store (Ref.at "ifl" (.sym "ICRNL" 256)) (.var "s1")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1178. pc 459, `.store (Ref.at "ifl" (.sym "ICRNL" 256)) (.var "s1")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1179. pc 460, `.store (Ref.at "ifl" (.sym "INLCR" 64)) (.var "s2")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  swapped with pc 460. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1180. pc 460/461, `.store (Ref.at "ifl" (.sym "INLCR" 64)) (.var
   "s2")` / `.store (Ref.at "lfl" (.sym "ISIG" 1)) (.var "s3")`: swapped
-  with pc 461. Same end states: yes. a gap: TCSETS's settings. The
-  stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1181. pc 460, `.store (Ref.at "ifl" (.sym "INLCR" 64)) (.var "s2")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1182. pc 460, `.store (Ref.at "ifl" (.sym "INLCR" 64)) (.var "s2")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1183. pc 460, `.store (Ref.at "ifl" (.sym "INLCR" 64)) (.var "s2")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1184. pc 461, `.store (Ref.at "lfl" (.sym "ISIG" 1)) (.var "s3")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  with pc 461. Same end states: yes. behaviour-preserving: two accesses
+  of different words inside the copy of new settings, under the lock,
+  where no other CPU reads them; the runs execute as the original does,
+  and an end state differs only where a run ends between the two.
 - 1185. pc 461/462, `.store (Ref.at "lfl" (.sym "ISIG" 1)) (.var "s3")`
   / `.store (Ref.at "lfl" (.sym "ICANON" 2)) (.var "s4")`: swapped with
-  pc 462. Same end states: yes. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
-- 1186. pc 461, `.store (Ref.at "lfl" (.sym "ISIG" 1)) (.var "s3")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1187. pc 461, `.store (Ref.at "lfl" (.sym "ISIG" 1)) (.var "s3")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1188. pc 461, `.store (Ref.at "lfl" (.sym "ISIG" 1)) (.var "s3")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1189. pc 462, `.store (Ref.at "lfl" (.sym "ICANON" 2)) (.var "s4")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  pc 462. Same end states: yes. behaviour-preserving: two accesses of
+  different words inside the copy of new settings, under the lock, where
+  no other CPU reads them; the runs execute as the original does, and an
+  end state differs only where a run ends between the two.
 - 1190. pc 462/463, `.store (Ref.at "lfl" (.sym "ICANON" 2)) (.var
   "s4")` / `.store (Ref.at "lfl" (.sym "ECHO" 8)) (.var "s5")`: swapped
-  with pc 463. Same end states: yes. a gap: TCSETS's settings. The
-  stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1191. pc 462, `.store (Ref.at "lfl" (.sym "ICANON" 2)) (.var "s4")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1192. pc 462, `.store (Ref.at "lfl" (.sym "ICANON" 2)) (.var "s4")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1193. pc 462, `.store (Ref.at "lfl" (.sym "ICANON" 2)) (.var "s4")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1194. pc 463, `.store (Ref.at "lfl" (.sym "ECHO" 8)) (.var "s5")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  with pc 463. Same end states: yes. behaviour-preserving: two accesses
+  of different words inside the copy of new settings, under the lock,
+  where no other CPU reads them; the runs execute as the original does,
+  and an end state differs only where a run ends between the two.
 - 1195. pc 463/464, `.store (Ref.at "lfl" (.sym "ECHO" 8)) (.var "s5")`
   / `.store (Ref.at "lfl" (.sym "ECHOE" 16)) (.var "s6")`: swapped with
-  pc 464. Same end states: yes. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
-- 1196. pc 463, `.store (Ref.at "lfl" (.sym "ECHO" 8)) (.var "s5")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1197. pc 463, `.store (Ref.at "lfl" (.sym "ECHO" 8)) (.var "s5")`:
-  value becomes (.var "was"). Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 1, step 200000): the budget's
-  runs are too few.
-- 1198. pc 463, `.store (Ref.at "lfl" (.sym "ECHO" 8)) (.var "s5")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1199. pc 464, `.store (Ref.at "lfl" (.sym "ECHOE" 16)) (.var "s6")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  pc 464. Same end states: yes. behaviour-preserving: two accesses of
+  different words inside the copy of new settings, under the lock, where
+  no other CPU reads them; the runs execute as the original does, and an
+  end state differs only where a run ends between the two.
 - 1200. pc 464/465, `.store (Ref.at "lfl" (.sym "ECHOE" 16)) (.var
   "s6")` / `.store (Ref.at "lfl" (.sym "ECHOK" 32)) (.var "s7")`:
-  swapped with pc 465. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1201. pc 464, `.store (Ref.at "lfl" (.sym "ECHOE" 16)) (.var "s6")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1202. pc 464, `.store (Ref.at "lfl" (.sym "ECHOE" 16)) (.var "s6")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1203. pc 464, `.store (Ref.at "lfl" (.sym "ECHOE" 16)) (.var "s6")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1204. pc 465, `.store (Ref.at "lfl" (.sym "ECHOK" 32)) (.var "s7")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  swapped with pc 465. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1205. pc 465/466, `.store (Ref.at "lfl" (.sym "ECHOK" 32)) (.var
   "s7")` / `.store (Ref.at "lfl" (.sym "ECHONL" 64)) (.var "s8")`:
-  swapped with pc 466. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1206. pc 465, `.store (Ref.at "lfl" (.sym "ECHOK" 32)) (.var "s7")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1207. pc 465, `.store (Ref.at "lfl" (.sym "ECHOK" 32)) (.var "s7")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1208. pc 465, `.store (Ref.at "lfl" (.sym "ECHOK" 32)) (.var "s7")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1209. pc 466, `.store (Ref.at "lfl" (.sym "ECHONL" 64)) (.var "s8")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  swapped with pc 466. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1210. pc 466/467, `.store (Ref.at "lfl" (.sym "ECHONL" 64)) (.var
   "s8")` / `.store (Ref.at "lfl" (.sym "NOFLSH" 128)) (.var "s9")`:
-  swapped with pc 467. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1211. pc 466, `.store (Ref.at "lfl" (.sym "ECHONL" 64)) (.var "s8")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1212. pc 466, `.store (Ref.at "lfl" (.sym "ECHONL" 64)) (.var "s8")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1213. pc 466, `.store (Ref.at "lfl" (.sym "ECHONL" 64)) (.var "s8")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1214. pc 467, `.store (Ref.at "lfl" (.sym "NOFLSH" 128)) (.var "s9")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  swapped with pc 467. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1215. pc 467/468, `.store (Ref.at "lfl" (.sym "NOFLSH" 128)) (.var
   "s9")` / `.store (Ref.at "lfl" (.sym "ECHOCTL" 512)) (.var "s10")`:
-  swapped with pc 468. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1216. pc 467, `.store (Ref.at "lfl" (.sym "NOFLSH" 128)) (.var "s9")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1217. pc 467, `.store (Ref.at "lfl" (.sym "NOFLSH" 128)) (.var "s9")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1218. pc 467, `.store (Ref.at "lfl" (.sym "NOFLSH" 128)) (.var "s9")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1219. pc 468, `.store (Ref.at "lfl" (.sym "ECHOCTL" 512)) (.var
-  "s10")`: deleted. Same end states: no. a gap: TCSETS's settings. The
-  stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
+  swapped with pc 468. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1220. pc 468/469, `.store (Ref.at "lfl" (.sym "ECHOCTL" 512)) (.var
   "s10")` / `.store (Ref.at "lfl" (.sym "ECHOKE" 2048)) (.var "s11")`:
-  swapped with pc 469. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1221. pc 468, `.store (Ref.at "lfl" (.sym "ECHOCTL" 512)) (.var
-  "s10")`: value becomes (.lit 0). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1222. pc 468, `.store (Ref.at "lfl" (.sym "ECHOCTL" 512)) (.var
-  "s10")`: value becomes (.var "was"). Same end states: no. a gap:
-  TCSETS's settings. The stores of the new settings are deleted,
-  reordered or given another value and no check fails: no clause states
-  that the settings after TCSETS are the ones asked for, in the
-  simulator or in the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for
-  the request).
-- 1223. pc 468, `.store (Ref.at "lfl" (.sym "ECHOCTL" 512)) (.var
-  "s10")`: value becomes (.var "old"). Same end states: no. a gap:
-  TCSETS's settings. The stores of the new settings are deleted,
-  reordered or given another value and no check fails: no clause states
-  that the settings after TCSETS are the ones asked for, in the
-  simulator or in the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for
-  the request).
-- 1224. pc 469, `.store (Ref.at "lfl" (.sym "ECHOKE" 2048)) (.var
-  "s11")`: deleted. Same end states: no. a gap: TCSETS's settings. The
-  stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
+  swapped with pc 469. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1225. pc 469/470, `.store (Ref.at "lfl" (.sym "ECHOKE" 2048)) (.var
   "s11")` / `.store (Ref.at "cc" (.sym "VINTR" 0)) (.var "s12")`:
-  swapped with pc 470. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1226. pc 469, `.store (Ref.at "lfl" (.sym "ECHOKE" 2048)) (.var
-  "s11")`: value becomes (.lit 0). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1227. pc 469, `.store (Ref.at "lfl" (.sym "ECHOKE" 2048)) (.var
-  "s11")`: value becomes (.var "was"). Same end states: no. not reached
-  (by rule): four times the budget, on other seeds, kills it (an event
-  the statement is about never happened; run 4, step 200000): the
-  budget's runs are too few.
-- 1228. pc 469, `.store (Ref.at "lfl" (.sym "ECHOKE" 2048)) (.var
-  "s11")`: value becomes (.var "old"). Same end states: no. a gap:
-  TCSETS's settings. The stores of the new settings are deleted,
-  reordered or given another value and no check fails: no clause states
-  that the settings after TCSETS are the ones asked for, in the
-  simulator or in the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for
-  the request).
-- 1229. pc 470, `.store (Ref.at "cc" (.sym "VINTR" 0)) (.var "s12")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  swapped with pc 470. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1230. pc 470/471, `.store (Ref.at "cc" (.sym "VINTR" 0)) (.var "s12")`
   / `.store (Ref.at "cc" (.sym "VQUIT" 1)) (.var "s13")`: swapped with
-  pc 471. Same end states: yes. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
-- 1231. pc 470, `.store (Ref.at "cc" (.sym "VINTR" 0)) (.var "s12")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1232. pc 470, `.store (Ref.at "cc" (.sym "VINTR" 0)) (.var "s12")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1233. pc 470, `.store (Ref.at "cc" (.sym "VINTR" 0)) (.var "s12")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1234. pc 471, `.store (Ref.at "cc" (.sym "VQUIT" 1)) (.var "s13")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  pc 471. Same end states: yes. behaviour-preserving: two accesses of
+  different words inside the copy of new settings, under the lock, where
+  no other CPU reads them; the runs execute as the original does, and an
+  end state differs only where a run ends between the two.
 - 1235. pc 471/472, `.store (Ref.at "cc" (.sym "VQUIT" 1)) (.var "s13")`
   / `.store (Ref.at "cc" (.sym "VERASE" 2)) (.var "s14")`: swapped with
-  pc 472. Same end states: yes. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
-- 1236. pc 471, `.store (Ref.at "cc" (.sym "VQUIT" 1)) (.var "s13")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1237. pc 471, `.store (Ref.at "cc" (.sym "VQUIT" 1)) (.var "s13")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1238. pc 471, `.store (Ref.at "cc" (.sym "VQUIT" 1)) (.var "s13")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
+  pc 472. Same end states: yes. behaviour-preserving: two accesses of
+  different words inside the copy of new settings, under the lock, where
+  no other CPU reads them; the runs execute as the original does, and an
+  end state differs only where a run ends between the two.
 - 1240. pc 472/473, `.store (Ref.at "cc" (.sym "VERASE" 2)) (.var
   "s14")` / `.store (Ref.at "cc" (.sym "VKILL" 3)) (.var "s15")`:
-  swapped with pc 473. Same end states: yes. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1244. pc 473, `.store (Ref.at "cc" (.sym "VKILL" 3)) (.var "s15")`:
-  deleted. Same end states: no. not reached (by rule): four times the
-  budget, on other seeds, kills it (an event the statement is about
-  never happened; run 1, step 200000): the budget's runs are too few.
+  swapped with pc 473. Same end states: yes. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1245. pc 473/474, `.store (Ref.at "cc" (.sym "VKILL" 3)) (.var "s15")`
   / `.store (Ref.at "cc" (.sym "VEOF" 4)) (.var "s16")`: swapped with pc
-  474. Same end states: yes. a gap: TCSETS's settings. The stores of the
-  new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
-- 1246. pc 473, `.store (Ref.at "cc" (.sym "VKILL" 3)) (.var "s15")`:
-  value becomes (.lit 0). Same end states: no. not reached (by rule):
-  four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 1, step 200000): the budget's
-  runs are too few.
-- 1247. pc 473, `.store (Ref.at "cc" (.sym "VKILL" 3)) (.var "s15")`:
-  value becomes (.var "was"). Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 1, step 200000): the budget's
-  runs are too few.
-- 1248. pc 473, `.store (Ref.at "cc" (.sym "VKILL" 3)) (.var "s15")`:
-  value becomes (.var "old"). Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 1, step 200000): the budget's
-  runs are too few.
-- 1249. pc 474, `.store (Ref.at "cc" (.sym "VEOF" 4)) (.var "s16")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  474. Same end states: yes. behaviour-preserving: two accesses of
+  different words inside the copy of new settings, under the lock, where
+  no other CPU reads them; the runs execute as the original does, and an
+  end state differs only where a run ends between the two.
 - 1250. pc 474/475, `.store (Ref.at "cc" (.sym "VEOF" 4)) (.var "s16")`
   / `.store (Ref.at "cc" (.sym "VTIME" 5)) (.var "s17")`: swapped with
-  pc 475. Same end states: yes. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
-- 1251. pc 474, `.store (Ref.at "cc" (.sym "VEOF" 4)) (.var "s16")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1252. pc 474, `.store (Ref.at "cc" (.sym "VEOF" 4)) (.var "s16")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1253. pc 474, `.store (Ref.at "cc" (.sym "VEOF" 4)) (.var "s16")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
+  pc 475. Same end states: yes. behaviour-preserving: two accesses of
+  different words inside the copy of new settings, under the lock, where
+  no other CPU reads them; the runs execute as the original does, and an
+  end state differs only where a run ends between the two.
 - 1254. pc 475, `.store (Ref.at "cc" (.sym "VTIME" 5)) (.var "s17")`:
-  deleted. Same end states: yes. behaviour-preserving (by rule): in all
-  144 executions in the runs the instruction changed no word and no
-  local, so deleting it changes nothing the runs reach.
+  deleted. Same end states: yes. not reached: the store of VTIME; the
+  workload chooses VTIME 0 always (pc 422), so a deleted store or a 0
+  leaves the word as asked. The check states it (`setPostB` compares
+  `cc[5]` with `s17`): with VTIME 1 to 3 one time in sixteen all three
+  are killed at step 131783 of the first run, but then the unmutated
+  program's eighth deeper run checks no read that could be answered, so
+  the workload keeps 0.
 - 1255. pc 475/476, `.store (Ref.at "cc" (.sym "VTIME" 5)) (.var "s17")`
   / `.store (Ref.at "cc" (.sym "VMIN" 6)) (.var "s18")`: swapped with pc
-  476. Same end states: yes. a gap: TCSETS's settings. The stores of the
-  new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  476. Same end states: yes. behaviour-preserving: two accesses of
+  different words inside the copy of new settings, under the lock, where
+  no other CPU reads them; the runs execute as the original does, and an
+  end state differs only where a run ends between the two.
 - 1256. pc 475, `.store (Ref.at "cc" (.sym "VTIME" 5)) (.var "s17")`:
-  value becomes (.lit 0). Same end states: yes. behaviour-preserving (by
-  rule): in all 144 executions in the runs the new value equals the old.
-- 1257. pc 475, `.store (Ref.at "cc" (.sym "VTIME" 5)) (.var "s17")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
+  value becomes (.lit 0). Same end states: yes. not reached: the store
+  of VTIME; the workload chooses VTIME 0 always (pc 422), so a deleted
+  store or a 0 leaves the word as asked. The check states it (`setPostB`
+  compares `cc[5]` with `s17`): with VTIME 1 to 3 one time in sixteen
+  all three are killed at step 131783 of the first run, but then the
+  unmutated program's eighth deeper run checks no read that could be
+  answered, so the workload keeps 0.
 - 1258. pc 475, `.store (Ref.at "cc" (.sym "VTIME" 5)) (.var "s17")`:
-  value becomes (.var "old"). Same end states: yes. behaviour-preserving
-  (by rule): in all 144 executions in the runs the new value equals the
-  old.
-- 1259. pc 476, `.store (Ref.at "cc" (.sym "VMIN" 6)) (.var "s18")`:
-  deleted. Same end states: no. not reached (by rule): four times the
-  budget, on other seeds, kills it (an event the statement is about
-  never happened; run 1, step 200000): the budget's runs are too few.
+  value becomes (.var "old"). Same end states: yes. not reached: the
+  store of VTIME; the workload chooses VTIME 0 always (pc 422), so a
+  deleted store or a 0 leaves the word as asked. The check states it
+  (`setPostB` compares `cc[5]` with `s17`): with VTIME 1 to 3 one time
+  in sixteen all three are killed at step 131783 of the first run, but
+  then the unmutated program's eighth deeper run checks no read that
+  could be answered, so the workload keeps 0.
 - 1260. pc 476/477, `.store (Ref.at "cc" (.sym "VMIN" 6)) (.var "s18")`
   / `.store (Ref.at "cc" (.sym "VSUSP" 10)) (.var "s19")`: swapped with
-  pc 477. Same end states: yes. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
-- 1261. pc 476, `.store (Ref.at "cc" (.sym "VMIN" 6)) (.var "s18")`:
-  value becomes (.lit 0). Same end states: no. not reached (by rule):
-  four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 1, step 200000): the budget's
-  runs are too few.
-- 1262. pc 476, `.store (Ref.at "cc" (.sym "VMIN" 6)) (.var "s18")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1263. pc 476, `.store (Ref.at "cc" (.sym "VMIN" 6)) (.var "s18")`:
-  value becomes (.var "old"). Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 1, step 200000): the budget's
-  runs are too few.
-- 1264. pc 477, `.store (Ref.at "cc" (.sym "VSUSP" 10)) (.var "s19")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  pc 477. Same end states: yes. behaviour-preserving: two accesses of
+  different words inside the copy of new settings, under the lock, where
+  no other CPU reads them; the runs execute as the original does, and an
+  end state differs only where a run ends between the two.
 - 1265. pc 477/478, `.store (Ref.at "cc" (.sym "VSUSP" 10)) (.var
   "s19")` / `.store (Ref.at "cc" (.sym "VEOL" 11)) (.var "s20")`:
-  swapped with pc 478. Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1266. pc 477, `.store (Ref.at "cc" (.sym "VSUSP" 10)) (.var "s19")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1267. pc 477, `.store (Ref.at "cc" (.sym "VSUSP" 10)) (.var "s19")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1268. pc 477, `.store (Ref.at "cc" (.sym "VSUSP" 10)) (.var "s19")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1269. pc 478, `.store (Ref.at "cc" (.sym "VEOL" 11)) (.var "s20")`:
-  deleted. Same end states: no. a gap: TCSETS's settings. The stores of
-  the new settings are deleted, reordered or given another value and no
-  check fails: no clause states that the settings after TCSETS are the
-  ones asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
+  swapped with pc 478. Same end states: no. behaviour-preserving: two
+  accesses of different words inside the copy of new settings, under the
+  lock, where no other CPU reads them; the runs execute as the original
+  does, and an end state differs only where a run ends between the two.
 - 1270. pc 478/479, `.store (Ref.at "cc" (.sym "VEOL" 11)) (.var "s20")`
   / `.load "now" (Ref.at "lfl" (.sym "ICANON" 2))`: swapped with pc 479.
-  Same end states: yes. a gap: TCSETS's settings. The stores of the new
-  settings are deleted, reordered or given another value and no check
-  fails: no clause states that the settings after TCSETS are the ones
-  asked for, in the simulator or in the proof (ldisc_lock.lean's
-  `SectPost` has `∃ t1` for the request).
-- 1271. pc 478, `.store (Ref.at "cc" (.sym "VEOL" 11)) (.var "s20")`:
-  value becomes (.lit 0). Same end states: no. a gap: TCSETS's settings.
-  The stores of the new settings are deleted, reordered or given another
-  value and no check fails: no clause states that the settings after
-  TCSETS are the ones asked for, in the simulator or in the proof
-  (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1272. pc 478, `.store (Ref.at "cc" (.sym "VEOL" 11)) (.var "s20")`:
-  value becomes (.var "was"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1273. pc 478, `.store (Ref.at "cc" (.sym "VEOL" 11)) (.var "s20")`:
-  value becomes (.var "old"). Same end states: no. a gap: TCSETS's
-  settings. The stores of the new settings are deleted, reordered or
-  given another value and no check fails: no clause states that the
-  settings after TCSETS are the ones asked for, in the simulator or in
-  the proof (ldisc_lock.lean's `SectPost` has `∃ t1` for the request).
-- 1274. pc 479, `.load "now" (Ref.at "lfl" (.sym "ICANON" 2))`: deleted.
-  Same end states: no. not reached (by rule): four times the budget, on
-  other seeds, kills it (an event the statement is about never happened;
-  run 5, step 200000): the budget's runs are too few.
-- 1275. pc 479/480, `.load "now" (Ref.at "lfl" (.sym "ICANON" 2))` /
-  `.br (.and (.ne (.var "was") (.lit 0)) (.eq (.var "now") (.lit 0)))
-  486`: swapped with pc 480. Same end states: no. not reached (by rule):
-  four times the budget, on other seeds, kills it (a read's call is not
-  Spec.take; run 2, step 70802): the budget's runs are too few.
-- 1276. pc 480, `.br (.and (.ne (.var "was") (.lit 0)) (.eq (.var "now")
-  (.lit 0))) 486`: deleted. Same end states: no. a gap: TCSETS's switch
-  out of ICANON (the lines dropped, `edit` set to `len`); no clause
-  states what new settings do to the queue.
-- 1277. pc 480/481, `.br (.and (.ne (.var "was") (.lit 0)) (.eq (.var
-  "now") (.lit 0))) 486` / `.store (Ref.scalar "nl") (.lit 0)`: swapped
-  with pc 481. Same end states: no. a gap: TCSETS's switch out of ICANON
-  (the lines dropped, `edit` set to `len`); no clause states what new
-  settings do to the queue.
-- 1278. pc 480, `.br (.and (.ne (.var "was") (.lit 0)) (.eq (.var "now")
-  (.lit 0))) 486`: condition negated. Same end states: no. a gap:
-  TCSETS's switch out of ICANON (the lines dropped, `edit` set to
-  `len`); no clause states what new settings do to the queue.
+  Same end states: yes. behaviour-preserving: two accesses of different
+  words inside the copy of new settings, under the lock, where no other
+  CPU reads them; the runs execute as the original does, and an end
+  state differs only where a run ends between the two.
 - 1280. pc 481/482, `.store (Ref.scalar "nl") (.lit 0)` / `.store
   (Ref.scalar "lh") (.lit 0)`: swapped with pc 482. Same end states:
-  yes. a gap: TCSETS's switch out of ICANON (the lines dropped, `edit`
-  set to `len`); no clause states what new settings do to the queue.
+  yes. behaviour-preserving: two accesses of different words inside the
+  copy of new settings, under the lock, where no other CPU reads them;
+  the runs execute as the original does, and an end state differs only
+  where a run ends between the two.
 - 1281. pc 481, `.store (Ref.scalar "nl") (.lit 0)`: value becomes (.var
-  "now"). Same end states: yes. behaviour-preserving (by rule): in all
-  36 executions in the runs the new value equals the old.
+  "now"). Same end states: yes. behaviour-preserving: on this branch
+  `now` is 0, the value stored.
 - 1283. pc 482, `.store (Ref.scalar "lh") (.lit 0)`: deleted. Same end
   states: no. behaviour-preserving for the specification: `nl` is set to
   0 beside it, and the lines are the `nl` entries from `lh`, so no lines
   are the same whatever `lh`.
 - 1284. pc 482/483, `.store (Ref.scalar "lh") (.lit 0)` / `.load "ln"
-  (Ref.scalar "len")`: swapped with pc 483. Same end states: yes. a gap:
-  TCSETS's switch out of ICANON (the lines dropped, `edit` set to
-  `len`); no clause states what new settings do to the queue.
+  (Ref.scalar "len")`: swapped with pc 483. Same end states: yes.
+  behaviour-preserving: two accesses of different words inside the copy
+  of new settings, under the lock, where no other CPU reads them; the
+  runs execute as the original does, and an end state differs only where
+  a run ends between the two.
 - 1285. pc 482, `.store (Ref.scalar "lh") (.lit 0)`: value becomes (.var
-  "now"). Same end states: yes. behaviour-preserving (by rule): in all
-  36 executions in the runs the new value equals the old.
+  "now"). Same end states: yes. behaviour-preserving for the
+  specification: `nl` is set to 0 beside it, and the lines are the `nl`
+  entries from `lh`, so no lines are the same whatever `lh`.
 - 1286. pc 482, `.store (Ref.scalar "lh") (.lit 0)`: value becomes (.var
   "was"). Same end states: no. behaviour-preserving for the
   specification: `nl` is set to 0 beside it, and the lines are the `nl`
   entries from `lh`, so no lines are the same whatever `lh`.
-- 1287. pc 483, `.load "ln" (Ref.scalar "len")`: deleted. Same end
-  states: yes. a gap: TCSETS's switch out of ICANON (the lines dropped,
-  `edit` set to `len`); no clause states what new settings do to the
-  queue.
-- 1288. pc 483/484, `.load "ln" (Ref.scalar "len")` / `.store
-  (Ref.scalar "edit") (.var "ln")`: swapped with pc 484. Same end
-  states: yes. a gap: TCSETS's switch out of ICANON (the lines dropped,
-  `edit` set to `len`); no clause states what new settings do to the
-  queue.
-- 1289. pc 484, `.store (Ref.scalar "edit") (.var "ln")`: deleted. Same
-  end states: yes. a gap: TCSETS's switch out of ICANON (the lines
-  dropped, `edit` set to `len`); no clause states what new settings do
-  to the queue.
-- 1291. pc 484, `.store (Ref.scalar "edit") (.var "ln")`: value becomes
-  (.lit 0). Same end states: yes. a gap: TCSETS's switch out of ICANON
-  (the lines dropped, `edit` set to `len`); no clause states what new
-  settings do to the queue.
-- 1292. pc 484, `.store (Ref.scalar "edit") (.var "ln")`: value becomes
-  (.var "now"). Same end states: yes. a gap: TCSETS's switch out of
-  ICANON (the lines dropped, `edit` set to `len`); no clause states what
-  new settings do to the queue.
-- 1293. pc 484, `.store (Ref.scalar "edit") (.var "ln")`: value becomes
-  (.var "was"). Same end states: no. a gap: TCSETS's switch out of
-  ICANON (the lines dropped, `edit` set to `len`); no clause states what
-  new settings do to the queue.
-- 1294. pc 485, `.jmp 490`: deleted. Same end states: no. a gap:
-  TCSETS's switch out of ICANON (the lines dropped, `edit` set to
-  `len`); no clause states what new settings do to the queue.
+- 1294. pc 485, `.jmp 490`: deleted. Same end states: no.
+  behaviour-preserving: the fix-up's jumps to its end; falling into the
+  next test, which this branch fails, or onto the other branch's jump,
+  reaches 490 the same.
 - 1295. pc 485, `.jmp 490`: target 490 becomes 489. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 489, which only goes on
-  to pc 490.
-- 1297. pc 486, `.br (.and (.eq (.var "was") (.lit 0)) (.ne (.var "now")
-  (.lit 0))) 490`: deleted. Same end states: no. not reached (by rule):
-  four times the budget, on other seeds, kills it (a read's call is not
-  Spec.take; run 0, step 16139): the budget's runs are too few.
-- 1298. pc 486, `.br (.and (.eq (.var "was") (.lit 0)) (.ne (.var "now")
-  (.lit 0))) 490`: condition negated. Same end states: no. not reached
-  (by rule): four times the budget, on other seeds, kills it (a read's
-  call is not Spec.take; run 0, step 86875): the budget's runs are too
-  few.
-- 1301. pc 488, `.store (Ref.scalar "edit") (.var "ln")`: deleted. Same
-  end states: no. not reached (by rule): four times the budget, on other
-  seeds, kills it (an event the statement is about never happened; run
-  5, step 200000): the budget's runs are too few.
-- 1302. pc 488/489, `.store (Ref.scalar "edit") (.var "ln")` / `.jmp
-  490`: swapped with pc 489. Same end states: no. a gap: TCSETS's switch
-  out of ICANON (the lines dropped, `edit` set to `len`); no clause
-  states what new settings do to the queue.
+  behaviour-preserving: the fix-up's jumps to its end; falling into the
+  next test, which this branch fails, or onto the other branch's jump,
+  reaches 490 the same.
 - 1306. pc 489, `.jmp 490`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 37 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
+  behaviour-preserving: the fix-up's jumps to its end; falling into the
+  next test, which this branch fails, or onto the other branch's jump,
+  reaches 490 the same.
 - 1308. pc 489, `.jmp 490`: target 490 becomes 491. Same end states: no.
-  a gap: TCSETS's switch out of ICANON (the lines dropped, `edit` set to
-  `len`); no clause states what new settings do to the queue.
+  a gap: tty_ioctl's result. Entering ICANON the jump skips the end of
+  the settings' branch into the dispatch's remaining tests, all false
+  for a request of TCSETS's three, so `r` becomes ENOTTY; memory is as
+  `SetPost` says (the check, made at 490, is skipped by this path), and
+  no clause states what tty_ioctl returns.
 - 1312. pc 491, `.br (.eq (.var "req") (.sym "TIOCGWINSZ" 21523)) 494`:
   deleted. Same end states: no. a gap: tty_ioctl's dispatch and results
   (which request does what, the values returned); no clause the

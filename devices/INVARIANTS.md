@@ -242,7 +242,12 @@ gone.
 
 Settings take effect at once for input; a read in progress keeps the
 VMIN and VTIME of its call. TCSETS and its forms replace the termios
-under the lock, and every byte that arrives after is handled by the
+under the lock with the settings asked for (proved:
+devices/tty/ldisc_set.lean, `section_set` of the lock's program on n
+CPUs and `run_spec5` of tty_ioctl's: each of the twenty-one words the
+discipline reads holds afterwards what the call's argument held, the
+settings are that function of the argument, `tioOf`, and the input is
+`Spec.mode`'s between ICANON as it was and as asked), and every byte that arrives after is handled by the
 new settings (the mapping, the editing, the echo, the signals:
 `Spec.input` reads the terminal's own). Leaving canonical mode makes
 every queued byte readable as raw bytes, entering it makes the queued

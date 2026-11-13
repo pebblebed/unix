@@ -2,6 +2,7 @@
 import Std.Data.HashMap
 import devices.tty.tty_rw
 import devices.tty.ldisc_ready
+import devices.tty.ldisc_set
 
 /-!
 # devices/tty/tty_rw_sim.lean
@@ -56,6 +57,22 @@ three CPUs, 954 looks asleep, 205 and 77 wakes, 9630 checks of which
 specified; four CPUs, 798, 147 and 66, 11156 of which 318, none; 335
 and 527, none. The run fails if no call of either is checked.
 Memory is a hash map so that a long run stays fast.
+
+2026-11-13, a third check (PLAN.md's G8): new settings, tty_ioctl's
+copy and fix-up entered at pc 457 and left at 490, end in
+ldisc_set.lean's `SetPost` (`run_spec5`) of what they were entered
+with, `Good` aside: each of the twenty-one words of `tioWords` holds
+what its local held, the settings are `tioOf` of the locals, the
+input `Spec.mode`'s between ICANON as it was and as asked, the echo
+as it was. Before it the settings' stores could be deleted,
+reordered or given another value and nothing failed. Now: three CPUs,
+77 new settings checked, four CPUs 66, none not as specified (the
+other counts as above); tools/sim_mutate.py `tty_rw --deep`, 804
+killed and 601 survived of 1405, where it was 712 and 693. The run
+fails if no new settings are checked. VTIME stays 0 in the workload
+(pc 422): with it nonzero one time in sixteen the check kills the
+store of VTIME too, but the eighth deeper run then checks no read
+that could be answered.
 
 Compiled (the `tty_rw_sim` executable in lakefile.toml), since
 tools/sim_mutate.py runs it once per mutant: `--prog` prints the
@@ -122,6 +139,8 @@ structure RunRes where
   takes : Nat := 0
   badInput : Nat := 0
   badTake : Nat := 0
+  setsChk : Nat := 0
+  badSet : Nat := 0
   /-- The first check to fail, and its step. -/
   first : Option (String × Nat) := none
   steps : Nat := 0
@@ -138,6 +157,8 @@ structure Snap where
   ex : Nat := 0
   vm : Nat := 0
   vt : Nat := 0
+  /-- New settings: the call's locals, `s0` to `s20` among them. -/
+  lw : Loc := fun _ => 0
 
 /-- tty_rw.lean's `run_spec1`: the byte's call, entered at pc 16 and
 left at 239, ends in `InPost` (ldisc_input.lean) of what it was
@@ -153,6 +174,13 @@ def takePostB (e : Snap) (g : Store) (l : String → Nat) : Bool :=
   let r := Spec.take (e.t.read e.vm e.vt) e.s e.a (e.ex != 0)
   absTio g == e.t && absSt g == r.1 && logOf g == e.log &&
     (List.range (l "got")).map (g "buf") == r.2.1 && (g "readyout" 0 != 0) == r.2.2
+
+/-- ldisc_set.lean's `run_spec5`: new settings, entered at pc 457 and
+left at 490, end in `SetPost`, `Good` aside. -/
+def setPostB (e : Snap) (g : Store) : Bool :=
+  Lock.tioWords.all (fun p => g p.1.name (p.1.eval ⟨0, 0, e.lw⟩) == e.lw p.2) &&
+    absTio g == Set.tioOf e.lw &&
+    absSt g == Spec.mode e.s e.t.icanon (Set.tioOf e.lw).icanon && logOf g == e.log
 
 /-- What each pc did in a run, for the harness's readings: executed,
 changed a word or a local, went elsewhere than the next pc; and for
@@ -250,10 +278,20 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
     let c := m.cpuOf who
     let c' := m'.cpuOf who
     if pc == 16 then
-      snaps := snaps.set! who (some ⟨absTio m.g, absSt m.g, logOf m.g, c.l "c", 0, 0, 0⟩)
+      snaps := snaps.set! who (some { t := absTio m.g, s := absSt m.g, log := logOf m.g, a := c.l "c" })
     if pc == 283 then
       snaps := snaps.set! who
-        (some ⟨absTio m.g, absSt m.g, logOf m.g, c.l "n", c.l "expired", c.l "vmin", c.l "vtime"⟩)
+        (some { t := absTio m.g, s := absSt m.g, log := logOf m.g, a := c.l "n",
+                ex := c.l "expired", vm := c.l "vmin", vt := c.l "vtime" })
+    if pc == 457 then
+      snaps := snaps.set! who (some { t := absTio m.g, s := absSt m.g, log := logOf m.g, a := 0, lw := c.l })
+    if c'.pc == 490 && pc != 490 then
+      if let some e := snaps[who]! then
+        res := { res with setsChk := res.setsChk + 1 }
+        if !setPostB e m'.g then
+          res := { res with badSet := res.badSet + 1,
+                            first := res.first <|> some ("new settings are not those asked for", t + 1) }
+      snaps := snaps.set! who none
     if c'.pc == 239 && pc != 239 then
       if let some e := snaps[who]! then
         res := { res with inputs := res.inputs + 1 }
@@ -287,7 +325,7 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
 
 def eventsOK (r : RunRes) : Bool :=
   r.sleeps != 0 && r.bumps != 0 && r.sets != 0 && r.readyChecks != 0 && r.inputs != 0 &&
-    r.takes != 0
+    r.takes != 0 && r.setsChk != 0
 
 /-- The runs: (CPUs, steps, seed). -/
 def runs : List (Nat × Nat × Nat) := [(3, 200000, 1), (4, 200000, 7)]
@@ -362,7 +400,7 @@ def harness (deep : Bool) : IO UInt32 := do
       IO.println s!"kill {r} {t} {clause}"
       return 0
     if !eventsOK res then
-      IO.println s!"kill {r} {res.steps} an event the statement is about never happened: sleeps {res.sleeps}, byte wakes {res.bumps}, settings wakes {res.sets}, answerable checks {res.readyChecks}, calls {res.inputs} and {res.takes}"
+      IO.println s!"kill {r} {res.steps} an event the statement is about never happened: sleeps {res.sleeps}, byte wakes {res.bumps}, settings wakes {res.sets}, answerable checks {res.readyChecks}, calls {res.inputs}, {res.takes} and {res.setsChk}"
       return 0
     IO.println s!"print {r} {res.fp}"
     r := r + 1
@@ -386,12 +424,12 @@ def main (args : List String) : IO UInt32 := do
     let mut ok := true
     for (ncpu, steps, seed) in runs do
       let (r, _) := run progR.toArray ncpu steps seed false none
-      IO.println s!"cpus {ncpu} steps {steps}: looks asleep {r.sleeps}, wakes after a byte {r.bumps}, after settings {r.sets}, checks {r.checks} ({r.readyChecks} of a read that could be answered), violations {r.bad}; calls checked against the specification: {r.inputs} bytes, {r.takes} reads, {r.badInput + r.badTake} not as specified"
+      IO.println s!"cpus {ncpu} steps {steps}: looks asleep {r.sleeps}, wakes after a byte {r.bumps}, after settings {r.sets}, checks {r.checks} ({r.readyChecks} of a read that could be answered), violations {r.bad}; calls checked against the specification: {r.inputs} bytes, {r.takes} reads, {r.setsChk} new settings, {r.badInput + r.badTake + r.badSet} not as specified"
       if !eventsOK r then
         IO.eprintln "an event the statement is about never happened"; ok := false
       if r.bad != 0 then
         IO.eprintln "no lost wakeup violated"; ok := false
-      if r.badInput + r.badTake != 0 then
+      if r.badInput + r.badTake + r.badSet != 0 then
         IO.eprintln "a call of the discipline not as specified"; ok := false
     return if ok then 0 else 1
   | _ =>

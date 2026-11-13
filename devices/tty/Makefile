@@ -18,7 +18,9 @@
 # lost wakeup of that program; tty_rw_sim.lean is its simulator (the
 # events counted), the tty_rw_sim executable, run by hand and by
 # tools/sim_mutate.py, never by make; tty_rw_reach.lean, proof only and named
-# likewise, is a schedule on which a reader of it comes to wait. ldisc_sim.lean is the simulator, run by hand.
+# likewise, is a schedule on which a reader of it comes to wait;
+# ldisc_set.lean, proof only and named likewise, is that new settings
+# are the settings asked for. ldisc_sim.lean is the simulator, run by hand.
 ROOT := ../..
 include $(ROOT)/mk/flags.mk
 
@@ -36,9 +38,9 @@ $(GEN): ldisc.lean ldisc_ring.lean ldisc_input.lean ldisc_take.lean ldisc_latch.
         $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 	cd $(ROOT) && $(LAKE) build ldisc_gen devices.tty.ldisc_tso devices.tty.ldisc_wait devices.tty.ldisc_sig
 
-$(GENIO): tty_io.lean tty_lockA.lean tty_lockF.lean tty_rw.lean tty_rw_wait.lean tty_rw_reach.lean \
+$(GENIO): tty_io.lean tty_lockA.lean tty_lockF.lean tty_rw.lean tty_rw_wait.lean tty_rw_reach.lean ldisc_set.lean \
           tty_io_gen.lean $(GEN) $(ROOT)/model/Wait.lean
-	cd $(ROOT) && $(LAKE) build tty_io_gen devices.tty.tty_rw_wait devices.tty.tty_rw_reach
+	cd $(ROOT) && $(LAKE) build tty_io_gen devices.tty.tty_rw_wait devices.tty.tty_rw_reach devices.tty.ldisc_set
 
 ldisc.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

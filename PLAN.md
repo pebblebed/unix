@@ -8436,6 +8436,33 @@ in tools/sim_mutate_report.md's section as G3 did. No emitted byte
 changes. The other unstated results G3 lists (a flush, poll,
 ioctl's dispatch, the read's and the write's results, the signal
 after a byte) are not this grain's: one each, to be cut after it.
+What landed (2026-11-13): devices/tty/ldisc_set.lean, proof only (the
+lakefile; devices/tty/Makefile's lake build line). The statement is
+true as briefed: the mode's fix-up names none of the twenty-one words
+(`mode_off`, by `Exec.off`), so every word holds all of its local's
+value, not only whether it is zero (`Words`), the settings are
+`tioOf` of the locals (`absTio_words`), and the input is `Spec.mode`'s
+between ICANON as it was and as asked, the echo unchanged
+(`SetPost`). Theorems: `setTio_set` (the triple), `sect_set` and
+`sect_spec_set` (`SectPost` with, for op = 3, its clause at `tioOf
+l0`; `SectPost` itself not edited), `run_set` and `section_set`
+(ldisc_lock.lean's `run_spec` and `section_spec` with the same run,
+on n CPUs), and `run_spec5`, tty_rw.lean's tty_ioctl: the same
+argument, the region at pcs 457 to 490 being `setTio` itself
+(`call5_emb`), so no invention. The check: tty_rw_sim.lean's
+`setPostB` at 490 of what 457 held (77 and 66 new settings checked,
+none wrong). `tty_rw --deep`: 804 killed, 601 survived, 0 crashed
+(was 712, 693). Of pcs 458 to 478 every deletion and changed value is
+killed but VTIME's (475: mutants 1254, 1256, 1258), which the
+workload always chooses 0 (pc 422); with it nonzero one time in
+sixteen the check kills them, but then the eighth deeper run checks
+no read that could be answered, so the workload stays and they are
+read as not reached. The swaps there survive and are
+behaviour-preserving (two stores of different words under the lock;
+an end state differs only where a run stops between them). In the
+fix-up, 1308 (the last jump moved onto the dispatch's next test) is
+a gap, tty_ioctl's result (ENOTTY), with the other unstated results;
+the rest behaviour-preserving. No emitted byte changed.
 (2) `section_spec`'s second half between two TSO states, and the
 terminal's state as the fold of `Spec` over the sections in lock
 order (a ghost history). (3) The signal's sending and the

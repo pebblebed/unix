@@ -369,8 +369,9 @@ SIMS = {
                    budget="the simulator's two runs of 200000 steps, 3 CPUs from seed 1 and 4 "
                           'from seed 7, each ended at its first violation; its check that '
                           'sleeps, both kinds of wake, a check of a read that could be '
-                          'answered, a byte and a read happened; each byte checked against '
-                          'Spec.input and each read against Spec.take (deeper: 8 runs, '
+                          'answered, a byte, a read and new settings happened; each byte checked '
+                          'against Spec.input, each read against Spec.take and each new '
+                          'settings against SetPost (deeper: 8 runs, '
                           'seeds 101 to 108)'),
 }
 
@@ -654,6 +655,7 @@ def clause_sites(name, m):
     if name == 'tty_rw':
         return {x: x for x in ('no lost wakeup violated', "a byte's call is not Spec.input",
                                "a read's call is not Spec.take",
+                               'new settings are not those asked for',
                                'an event the statement is about never happened')}
     if name == 'vnode':
         m.read_defs()
@@ -1493,17 +1495,35 @@ read('tty_rw', [639, 640, 623, 625],
      'a gap: the signal after a byte (whether proc_send_pgrp runs, with which group); '
      '`InPost` states `sigout`, and nothing what is done with it after the release')
 
+# Since G8 the simulator checks new settings too, ldisc_set.lean's
+# `SetPost` at 490 of what they were entered with at 457.
+read('tty_rw', [1254, 1256, 1258],
+     'not reached: the store of VTIME; the workload chooses VTIME 0 always (pc 422), so a '
+     'deleted store or a 0 leaves the word as asked. The check states it (`setPostB` compares '
+     '`cc[5]` with `s17`): with VTIME 1 to 3 one time in sixteen all three are killed at '
+     'step 131783 of the first run, but then the unmutated program\'s eighth deeper run '
+     'checks no read that could be answered, so the workload keeps 0')
+read('tty_rw', [1281], 'behaviour-preserving: on this branch `now` is 0, the value stored')
+read('tty_rw', [1283, 1285, 1286],
+     'behaviour-preserving for the specification: `nl` is set to 0 beside it, and the lines '
+     'are the `nl` entries from `lh`, so no lines are the same whatever `lh`')
+read('tty_rw', [1294, 1295, 1306],
+     'behaviour-preserving: the fix-up\'s jumps to its end; falling into the next test, '
+     'which this branch fails, or onto the other branch\'s jump, reaches 490 the same')
+read('tty_rw', [1308],
+     'a gap: tty_ioctl\'s result. Entering ICANON the jump skips the end of the settings\' '
+     'branch into the dispatch\'s remaining tests, all false for a request of TCSETS\'s '
+     'three, so `r` becomes ENOTTY; memory is as `SetPost` says (the check, made at 490, '
+     'is skipped by this path), and no clause states what tty_ioctl returns')
+
 
 def tty_rw_fallback(r):
     pc = r['pcs'][0]
-    if 458 <= pc <= 478:
-        return ('a gap: TCSETS\'s settings. The stores of the new settings are deleted, '
-                'reordered or given another value and no check fails: no clause states that '
-                'the settings after TCSETS are the ones asked for, in the simulator or in the '
-                'proof (ldisc_lock.lean\'s `SectPost` has `∃ t1` for the request)')
-    if 479 <= pc <= 490:
-        return ('a gap: TCSETS\'s switch out of ICANON (the lines dropped, `edit` set to '
-                '`len`); no clause states what new settings do to the queue')
+    if 457 <= pc <= 490 and r['kind'] == 'swap':
+        return ('behaviour-preserving: two accesses of different words inside the copy of '
+                'new settings, under the lock, where no other CPU reads them; the runs '
+                'execute as the original does, and an end state differs only where a run '
+                'ends between the two')
     if 383 <= pc <= 401:
         return 'a gap: poll\'s result; no clause states which events poll reports'
     if 402 <= pc <= 518:
@@ -1590,14 +1610,12 @@ survivors that break it; the owner decides which become clauses.
 11. Smaller: thread_life's recycle leaving `dead` = 1 (76); vnode's
     mount made with no root (455); sleepq's move returning a wrong
     count (518, 658, 659).
-12. tty_rw: the settings. TCSETS's stores of the new settings (pcs
-    458 to 478) are deleted, reordered or given another value and
-    survive: no clause states that the settings after TCSETS are the
-    ones asked for, in the simulator or in the proof, whose
-    `SectPost` has `∃ t1` for the request. The same for what is
-    checked of no other call than a byte's and a read's take: a
-    flush leaving the queue (1149, 1336), poll's result, ioctl's
-    dispatch, and the read's and the write's results (902, 951,
+12. tty_rw: what is checked of no other call than a byte's, a read's
+    take and new settings (the last since G8: ldisc_set.lean's
+    `SetPost`, which kills the deleted and changed stores of the
+    settings but VTIME's, whose workload is 0): a flush leaving the
+    queue (1149, 1336), poll's result, ioctl's dispatch and result
+    (1308), and the read's and the write's results (902, 951,
     1401).
 
 Not gaps of an invariant, but of a simulator: thread_life_sim.py
