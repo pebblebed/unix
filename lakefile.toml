@@ -641,6 +641,8 @@ roots = [
   "files.vncall_gen",
   "files.fdtab",
   "files.fdtab_gen",
+  "files.cwdcall",
+  "files.cwdcall_gen",
   "files.fd_gen",
   "files.fd_inv",
   "files.fd_step",
@@ -775,6 +777,11 @@ root = "files.vncall_gen"
 name = "fdtab_gen"
 srcDir = "."
 root = "files.fdtab_gen"
+
+[[lean_exe]]
+name = "cwdcall_gen"
+srcDir = "."
+root = "files.cwdcall_gen"
 
 [[lean_lib]]
 name = "devices"

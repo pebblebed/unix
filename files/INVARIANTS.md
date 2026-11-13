@@ -254,6 +254,31 @@ own exit, and touches no count) and on fd.h's (fd_install takes over
 the reference exactly when it answers a descriptor). Not proved: the
 link to fd.lean's invariant, as for fdcall.lean.
 
+The calls on the working directory, getcwd and chdir
+(files/cwdcall.lean -> cwdcall.c; they were calls.c's, trusted), in
+the same form. getcwd gets the cwd with a reference
+(fscontext_cwd), takes its path into the scratch area with the bound
+cut to SCRATCH_LEN (clamp_len, pack.lean's), and puts it; chdir looks
+the path up and hands the vnode to the context (fscontext_set_cwd)
+or puts it when it is not a directory. Guarantees, run alone from
+any answers of their primitives (getcwd_tr, chdir_tr, model/Seq.lean):
+getcwd's result is EPERM with no context, 0 when the path's answer
+is a length, else that error, and *len is that length on success and
+0 on every other path, no other word written; a run with a context
+gets one reference and puts it exactly once, after the use. chdir's
+result is EPERM with no context, the lookup's error, ENOTDIR for a
+vnode not a directory, else 0, memory as it was; a run that got a
+vnode either puts it or hands it to the caller's context, exactly one
+of the two, and one that got none does neither. The calls each text
+makes are listed (calls_eq). Relies on cwdcall_prims.h's contracts
+(calls.c: cwd_fs is the calling group's context, borrowed; the
+scratch area and the path buffer are the thread's; cwd_is_dir reads
+the mode; none touches a count) and on vfs_lookup's and
+vfs_path_of's (vfs.c, trusted) and fscontext_cwd's,
+fscontext_set_cwd's and vnode_put's (emitted). Not proved: the link
+to fscontext.lean's and vnode.lean's invariants, so that vnode_count
+covers a CPU inside the call (owed with fdcall.lean's, grain c10).
+
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the
 contexts' root and current-directory words naming it plus the
@@ -832,9 +857,10 @@ Boot, naming.lean; that vnode.c's walk computes that function,
 walk_inv.lean; owed: the walk to the parent, and the callers); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c (but read, write,
 getdents64, lseek, fstat and ioctl's balance on their own runs,
-fdcall.lean, close, dup, dup2 and dup3's, fdtab.lean, and stat,
-faccessat and readlinkat's, vncall.lean; their links to fd.lean's and
-vnode.lean's invariants are owed);
+fdcall.lean, close, dup, dup2 and dup3's, fdtab.lean, stat,
+faccessat and readlinkat's, vncall.lean, and getcwd's and chdir's,
+cwdcall.lean; their links to fd.lean's, vnode.lean's and
+fscontext.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:

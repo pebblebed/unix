@@ -14,6 +14,7 @@
 #include "files/fdcall_prims.h"
 #include "files/vncall_prims.h"
 #include "files/fdtab_prims.h"
+#include "files/cwdcall_prims.h"
 #include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
@@ -306,40 +307,18 @@ uint64_t vn_access(struct vnode *v, uint64_t mode)
     return 0;
 }
 
-/* The current directory's path into the scratch area: *len is its
- * length with the NUL, at most n (the dispatcher's bound). */
-uint64_t sys_getcwd(uint64_t n, uint64_t *len)
+/* sys_getcwd and sys_chdir are emitted (files/cwdcall.c, from
+ * files/cwdcall.lean: get, use, put; get, then hand over or put).
+ * Here are the primitives they call, with their contracts in
+ * files/cwdcall_prims.h. */
+struct fscontext *cwd_fs(void)
 {
     struct proc *p = me()->proc;
-    *len = 0;
-    if (p == NULL || p->fs == NULL)
-        return ERR(EPERM);
-    n = clamp_len(n, SCRATCH_LEN);
-    struct vnode *cwd = fscontext_cwd(p->fs);
-    uint64_t r = vfs_path_of(cwd, (char *)scratch(), n);
-    vnode_put(cwd);
-    if (IS_ERR(r))
-        return r;
-    *len = r;
-    return 0;
+    return p != NULL ? p->fs : NULL;
 }
-
-uint64_t sys_chdir(void)
-{
-    struct proc *p = me()->proc;
-    if (p == NULL || p->fs == NULL)
-        return ERR(EPERM);
-    struct vnode *v = NULL;
-    uint64_t r = vfs_lookup(NULL, path(), &v);
-    if (IS_ERR(r))
-        return r;
-    if (!S_ISDIR(v->mode)) {
-        vnode_put(v);
-        return ERR(ENOTDIR);
-    }
-    fscontext_set_cwd(p->fs, v);                     /* takes over the reference */
-    return 0;
-}
+char *cwd_scratch(void) { return (char *)scratch(); }
+const char *cwd_path(void) { return path(); }
+bool cwd_is_dir(struct vnode *v) { return S_ISDIR(v->mode); }
 
 /* readlinkat's use (files/vncall.c calls it). No filesystem has
  * symbolic links yet: the path's object is not a link, or does not
