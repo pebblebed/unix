@@ -1131,6 +1131,15 @@ a read-only filesystem a regular file gives EROFS and a directory
 EISDIR; ours refuses only with FILE_WRITE in the access mode and
 opens both. Neither shows in test/diff, whose reference root is a
 writable initramfs.
+DONE, 2026-11-13, at 221fdea: files/opencall.lean, one statement and
+one triple by Tr.wp (open_tr: the result on each path; the vnode got
+is put exactly once, that vnode; the file got only when the open
+succeeded, and the slot's or put, exactly one, slot + puts = gets;
+calls_eq), emitted as files/opencall.c. The table and the resolve are
+fdtab's fd_table and vncall's vn_resolve (NULL for resolve's IS_ERR);
+the four flag tests are opencall_prims.h's, each its exact C
+expression. Owed: the link to fd.lean's and vnode.lean's count
+equations (c10).
 (c8, with care; taken, 2026-11-13) sys_pipe2 in a new files/pipe2call.lean: of the two
 files made, each is a slot's or is put, exactly once, on each of
 the three ways out; the first slot is closed again when the second
