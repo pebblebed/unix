@@ -1265,7 +1265,7 @@ the new text, the line passing, and the difference taken off or
 never put on syscall/ABI.md's list. The reference kernel is the
 judge: where it does not behave as the finder wrote, say so and
 leave the call as it is.)
-(c11; taken, 2026-11-13) Descriptors, files/fdcall.lean and files/fcntl.lean. On an
+(c11; done, 2026-11-13) Descriptors, files/fdcall.lean and files/fcntl.lean. On an
 O_PATH descriptor lseek and ioctl are EBADF (ESPIPE and ENOTTY
 here), as are fcntl's F_SETFL (which succeeds here) and an unknown
 request; fcntl looks the descriptor up before the request, so an
@@ -1274,6 +1274,29 @@ with a minimum at or above FD_MAX is EINVAL (EMFILE here). Check
 getdents64 and fstat on an O_PATH descriptor against the reference
 kernel while there. And files/fdcall_prims.h's "f->flags is written
 once" is stale since F_SETFL: correct the contract.
+DONE, 2026-11-13: user/t_file.c's c11 block (O_PATH lseek, ioctl,
+getdents64, fstat; fcntl on O_PATH and on a closed descriptor;
+F_DUPFD's minimum) agrees with the reference kernel (t_file, 179
+lines, with c12's).
+Matches now: lseek and getdents64 on O_PATH are EBADF (14c0f94; the
+first shape asks file_is_path(f) after the get, as fdget_pos; one
+commit, the shape is shared; getdents64 gave ENOTDIR, not on the
+list, found by the case); ioctl on O_PATH is EBADF (3695042; Inst2's
+pathOk, fstat takes O_PATH as fdget_raw and the reference kernel
+agrees); fcntl gets the file before the request, an unknown request
+on a closed descriptor EBADF (af334b6); fcntl on an O_PATH file
+refuses all but the dups, F_GETFD, F_SETFD and F_GETFL with EBADF
+(438cae3). Not as noted: F_DUPFD at or above FD_MAX was already
+EINVAL here (fd_install), and both kernels agree at 1<<20 and 5000;
+what differed was Linux cutting the minimum to 32 bits (2^32+41 is
+41), matched (e22ee09). Owed, outside c11's files: a minimum from
+128 to 1023 is a descriptor on Linux (RLIMIT_NOFILE, which
+prlimit64 reports as 1024) and EINVAL here (FD_MAX, 128); files/fd.h
+says RLIMIT_NOFILE reports FD_MAX, which proc/sys.c does not. The
+contract corrected: FILE_STREAM is kept by every store to f->flags
+(fdcall_prims.h, files/INVARIANTS.md, efca517). Seen, not fixed:
+Linux's fcntl takes fd and cmd as unsigned int, so their high bits
+are ignored there and not here.
 (c12; done, 2026-11-13) Paths, files/vncall.lean and files/opencall.lean. faccessat:
 X_OK on a directory with no execute bit is 0 as root (EACCES here);
 EROFS for W_OK spares every type but a regular file, a directory
