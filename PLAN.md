@@ -2021,7 +2021,7 @@ emitted bodies must not be compiled back into calls of themselves
 (keep the flags the trusted file is built with). If strstr's two
 loops do not go by imitation, emit the other five, leave strstr
 trusted with its line, and say so. Check: the whole gate.
-X2 (smaller model; alone). The lock order's mixed case, which L2
+X2 (smaller model; alone; taken, 2026-11-13). The lock order's mixed case, which L2
 left unchecked: a core lock taken while an adaptive one is held is
 legal in general, so the check is of LOCKORDER's layers only (a
 core lock of a layer before the held adaptive lock's is out of
