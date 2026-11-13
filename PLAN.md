@@ -1057,7 +1057,7 @@ printed as `flags != 0 && flags != O_CLOEXEC` (dup3_mask proves them
 the same on 64 bits), IS_ERR(r) as `ERR_FIRST - 1 < r`. The
 reference theorem is c1's fallback form; the link is c10's. Nothing
 in the hand-written C was found wrong.
-(c4, after c3: the same lines of calls.c; taken, 2026-11-13) sys_fcntl in a new
+(c4, after c3: the same lines of calls.c; done, 2026-11-13) sys_fcntl in a new
 files/fcntl.lean: its six requests, F_DUPFD and F_DUPFD_CLOEXEC as
 c3's dup, F_GETFD and F_SETFD the table's calls, F_GETFL and F_SETFL
 get, use, put with the flags' read and masked store as primitives;
@@ -1115,7 +1115,7 @@ helpers are cwdcall_prims.h's cwd_fs, cwd_scratch, cwd_path,
 cwd_is_dir (calls.c). The clamp is pack.lean's clamp_len. No finding
 in the hand-written C. Owed: the link to fscontext.lean's and
 vnode.lean's invariants (c10).
-(c7, alone, with care; taken, 2026-11-13) sys_openat in a new files/opencall.lean: the
+(c7, alone, with care; done, 2026-11-13) sys_openat in a new files/opencall.lean: the
 vnode from `resolve` is put exactly once on every path, the four
 refusals and the open's failure among them, and the file opened is
 the slot's on success and put when the install fails.
@@ -2337,7 +2337,7 @@ emitted bodies must not be compiled back into calls of themselves
 (keep the flags the trusted file is built with). If strstr's two
 loops do not go by imitation, emit the other five, leave strstr
 trusted with its line, and say so. Check: the whole gate.
-X2 (smaller model; alone; taken, 2026-11-13). The lock order's mixed case, which L2
+X2 (smaller model; alone; stopped on a finding, 2026-11-13). The lock order's mixed case, which L2
 left unchecked: a core lock taken while an adaptive one is held is
 legal in general, so the check is of LOCKORDER's layers only (a
 core lock of a layer before the held adaptive lock's is out of
