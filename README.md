@@ -38,6 +38,9 @@ Map of the source tree:
    INVARIANTS.md         system-wide guarantees; the form every
                          INVARIANTS.md follows
    PLAN.md               current goal, decisions, milestone status
+   Guarantees.lean       the index of INVARIANTS.md's Guarantees: for
+                         each, the theorems that back it restated, the
+                         instance, the trust and what is not covered
    CLAUDE.md             reading order and rules for agents
    HACKING.md            environment setup, build, the recipe for a
                          proved module, traps already found

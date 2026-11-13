@@ -266,6 +266,13 @@ What builds what
       threads/thread_alloc_unit.c  trusted: a unit made and reset, the
                                 cache's storage and boot fill, the
                                 reaper's loop
+      Guarantees.lean           the index of the root INVARIANTS.md's
+                                Guarantees: each backing theorem's
+                                statement written out again, its name
+                                the proof, and the table `index`; proves
+                                nothing new; built by the root Makefile
+                                after the kernel, which prints the count
+                                of each status
       then clang, ld.lld, llvm-objcopy
 
 The lock order is checked at run time unless a build says

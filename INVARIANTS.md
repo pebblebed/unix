@@ -91,6 +91,10 @@ stated there.
 Guarantees
 ----------
 
+Guarantees.lean, at the root, indexes these: for each, the theorems
+that back it restated in full, of what instance and under what trust,
+and what no theorem covers, with the status of each.
+
 Memory safety. Every kernel access to memory is to memory the accessing
 module owns, or that is shared with it under a protocol named in the
 owning module's INVARIANTS.md. Every allocation has exactly one owner at

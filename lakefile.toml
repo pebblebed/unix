@@ -833,6 +833,13 @@ name = "printk_gen"
 srcDir = "."
 root = "devices.console.printk_gen"
 
+# The index of the root INVARIANTS.md's Guarantees (Guarantees.lean):
+# it proves nothing new, and a cited theorem that changes breaks it.
+[[lean_lib]]
+name = "Guarantees"
+srcDir = "."
+roots = ["Guarantees"]
+
 [[lean_lib]]
 name = "lib"
 srcDir = "."

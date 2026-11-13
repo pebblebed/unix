@@ -142,7 +142,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: build/kernel.bin build/initramfs.cpio
+all: build/kernel.bin build/initramfs.cpio guarantees
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -220,8 +220,10 @@ endif
 # parallel"), never for the gate itself.
 ifdef NOCHECK
 GEN := @true
+GEN_INDEX := @true
 else
 GEN := $(MAKE)
+GEN_INDEX := $(LAKE)
 endif
 arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/entry.S arch/$(ARCH)/hal/sigframe.c arch/$(ARCH)/hal/uaccess_fixup.c arch/$(ARCH)/hal/uaccess_wrap.c arch/$(ARCH)/hal/sigreturn.c arch/$(ARCH)/hal/trap.c: FORCE
 	$(GEN) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S entry.S sigframe.c uaccess_fixup.c uaccess_wrap.c sigreturn.c trap.c check
@@ -261,6 +263,12 @@ lib/string.c: FORCE
 
 proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c: FORCE
 	$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c sigfatal.c check
+
+# The index of the root INVARIANTS.md's Guarantees (Guarantees.lean):
+# built after the kernel, so a cited theorem that changed breaks the
+# build, and its build prints the count of each status.
+guarantees: build/kernel.bin
+	$(GEN_INDEX) build Guarantees
 
 # The user programs (user/Makefile), rebuilt on every make like the
 # generated C, and the initramfs that carries them (user/
@@ -310,4 +318,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean lockorder-selftest FORCE
+.PHONY: all run run-gui test disasm clean lockorder-selftest guarantees FORCE

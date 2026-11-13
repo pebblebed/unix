@@ -1,0 +1,944 @@
+-- Copyright 2026 Pebblebed Management Company, LLC.
+import memory_management.page_alloc.frame
+import memory_management.page_alloc.share
+import memory_management.boot_alloc_inv
+import memory_management.slab_alloc.slab_thm
+import threads.thread_alloc_step
+import files.fd_inv
+import files.vnode_inv
+import vm.space_prot
+import vm.space_sim
+import arch.x86_64.hal.uaccess_table
+import arch.x86_64.hal.uaccess_wrap
+import arch.x86_64.hal.uaccess_fixup
+import arch.x86_64.hal.entry
+import arch.x86_64.hal.trap
+import arch.x86_64.hal.sigreturn
+import syscall.dispatch
+import syscall.dispatch_copy
+import syscall.ucopy_sites
+import scheduler.wakelist_irq
+import scheduler.runqueue2_thm
+import scheduler.whole2_thm
+import scheduler.sleepq_wakers
+import concurrency.xcall2_irq
+import concurrency.xcall2_call
+import time.handoff
+import devices.tty.ldisc_wait
+
+/-!
+# Guarantees.lean
+
+The index of the root INVARIANTS.md's Guarantees (PLAN.md, grain X4).
+
+What this file is. For each Guarantee of the root INVARIANTS.md, in
+that file's order: the Guarantee's text in a comment; then, for each
+theorem of the tree cited as backing a part of it, a theorem here
+whose statement is that theorem's statement written out again in
+full, hypotheses and instance included, and whose proof is the
+theorem's name (or its application to one hypothesis, where said); then
+an entry of the table `index`: a status (backed, backed in part, not
+backed), the theorems by name, the instance they are of as the Lean
+has it, the trusted links, and what is not covered, a sentence each.
+A change upstream to a cited statement breaks this file, and the
+entry is read again.
+
+What this file is not. It is an index and an audit, not a
+composition. Nothing here proves that one module's assumptions are
+another module's guarantees, nor that the programs the theorems are
+about are the linked kernel. Almost every theorem cited is of a
+module's test program: a `while tt` around the module's bodies with
+`choose` standing for the callers, over any number of CPUs or a
+bounded one, under sequential consistency unless the name says TSO.
+The emitted C is printed from the same statements, so the bodies are
+the C's; the callers, the trusted C around them and the hardware are
+not in the theorem. Bounds count model steps (one instruction of the
+model's language, `model/Lang.lean`) of the agents named, not machine
+instructions. Where a Guarantee or a clause of one has no theorem, the
+entry says so; there is no `sorry`, no axiom and no stand-in theorem
+here. Where it was not plain that a theorem backs a clause, the
+clause is listed as not covered, with the reason.
+
+The cited theorems are the headline theorems found for each
+Guarantee by reading the sub-directories' INVARIANTS.md and then the
+Lean; they are not every theorem of the tree that bears on it. An
+omission makes this index claim less than the tree proves, never
+more.
+
+The build prints the count of each status (`#eval` at the end).
+-/
+
+namespace Guarantees
+
+/-- How much of a Guarantee the cited theorems state. -/
+inductive Status where
+  | backed
+  | backedInPart
+  | notBacked
+  deriving DecidableEq, Repr
+
+/-- One Guarantee's entry, a row of `index`. `theorems` are the cited originals, by
+name (a name that no longer resolves breaks the build). -/
+structure Row where
+  guarantee : String
+  status : Status
+  theorems : List Lean.Name
+  «instance» : List String
+  trusted : List String
+  notCovered : List String
+
+/-! ## 1. Memory safety
+
+> Memory safety. Every kernel access to memory is to memory the
+> accessing module owns, or that is shared with it under a protocol
+> named in the owning module's INVARIANTS.md. Every allocation has
+> exactly one owner at any moment and is freed exactly once, by its
+> owner.
+-/
+
+open Model MemoryManagement.Frame in
+/-- frame.lean, `one_owner`: of `progC` (the frame allocator's test
+with the adaptive lock's real bodies), any number of CPUs. -/
+theorem frame_one_owner {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (f : Nat)
+    (hf : s.g "fowner" f ≠ 0) :
+    ∃ c : Fin n, s.g "fowner" f = (s.cpu c).id + 1 ∧ ownsF (absCpu (s.cpu c)) f ∧
+      ∀ c' : Fin n, s.g "fowner" f = (s.cpu c').id + 1 → c' = c :=
+  MemoryManagement.Frame.one_owner h f hf
+
+open Model MemoryManagement.Frame in
+/-- frame.lean, `freed_once`: the free list has no repeats and its
+members have owner 0. -/
+theorem frame_freed_once {n : Nat} {s : Sys n} (h : Reach progC (init n) s) :
+    ∃ L : List Nat, Chain (Nxt s.g) (s.g "fhead" 0) L ∧ L.Nodup ∧ ∀ f ∈ L, s.g "fowner" f = 0 :=
+  MemoryManagement.Frame.freed_once h
+
+open Model MM.Share in
+/-- share.lean, `count_refs`: a frame's count is its references. -/
+theorem share_count_refs {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (x : Nat) (hx : x ≠ 0) :
+    s.g "shared" x + s.g "live" x = s.g "dropped" x + cpuSum s.cpu (H x) + B s.g x :=
+  MM.Share.count_refs h x hx
+
+open Model MM.Share in
+/-- share.lean, `freed_alone`: the CPU at a frame_free (pc 23 or 41)
+holds the only reference. -/
+theorem share_freed_alone {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (k : Fin n)
+    (hp : (s.cpu k).pc = 23 ∨ (s.cpu k).pc = 41) :
+    (∀ c, c ≠ k → H ((s.cpu k).l "f") (s.cpu c) = 0) ∧ H ((s.cpu k).l "f") (s.cpu k) = 1 ∧
+      s.g "box" 0 ≠ (s.cpu k).l "f" :=
+  MM.Share.freed_alone h k hp
+
+open Model MemoryManagement.Boot in
+/-- boot_alloc_inv.lean, `freed_once`: of the boot allocator's
+program on one CPU, no page is freed twice. -/
+theorem boot_freed_once {s : Sys 1} (h : Reach prog (init 1) s) (q : Nat) : s.g "freed" q ≤ 1 :=
+  MemoryManagement.Boot.freed_once h q
+
+open Model MemoryManagement.Slab in
+/-- slab_thm.lean, `objects_disjoint`: of the runs the callers'
+discipline allows (`DReachC`), no two objects in hands overlap. -/
+theorem slab_objects_disjoint {n : Nat} {s : Sys n} (h : DReachC s) {c c' : Fin n} (hcc : c ≠ c')
+    {o cl o' cl' : Nat} (ho : HoldsC s c o cl) (ho' : HoldsC s c' o' cl') :
+    o + SZ cl ≤ o' ∨ o' + SZ cl' ≤ o :=
+  MemoryManagement.Slab.objects_disjoint h hcc ho ho'
+
+open Model Threads.Alloc in
+/-- thread_alloc_step.lean, `handed_once`: no thread record is in two
+CPUs' hands. -/
+theorem thread_handed_once {n : Nat} {s : Sys n} (h : Reach prog (init n) s) {c c' : Fin n}
+    (hcc : c ≠ c') {t t' : Nat} (ht : Handed (s.cpu c) t) (ht' : Handed (s.cpu c') t') : t ≠ t' :=
+  Threads.Alloc.handed_once h hcc ht ht'
+
+open Model Files.Fd in
+/-- fd_inv.lean, `freed_unnamed`: an open file whose count is 0 is in
+no table slot and no CPU's hands. -/
+theorem fd_freed_unnamed {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (x : Nat) (hx : 1 ≤ x)
+    (hz : s.g "fcnt" x = 0) :
+    (∀ j, j < SB → s.g "slot" j ≠ x) ∧ ∀ c, x ∉ heldF (rmap.abs (s.cpu c)) :=
+  Files.Fd.freed_unnamed h x hx hz
+
+open Model Files.Vn in
+/-- vnode_inv.lean, `freed_unnamed`: a vnode whose count is 0 is named
+nowhere. -/
+theorem vnode_freed_unnamed {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (x : Nat) (hx : 1 ≤ x)
+    (hz : s.g "vcnt" x = 0) :
+    s.g "ext" x = 0 ∧ (∀ f, f < FB → s.g "fv" f ≠ x) ∧
+    (∀ m, m < MB → s.g "mroot" m ≠ x ∧ s.g "mcov" m ≠ x) ∧ ∀ c, (heldV (s.cpu c)).count x = 0 :=
+  Files.Vn.freed_unnamed h x hx hz
+
+def memorySafety : Row where
+  guarantee := "Memory safety"
+  status := .backedInPart
+  theorems := [``MemoryManagement.Frame.one_owner, ``MemoryManagement.Frame.freed_once,
+    ``MM.Share.count_refs, ``MM.Share.freed_alone, ``MemoryManagement.Boot.freed_once,
+    ``MemoryManagement.Slab.objects_disjoint, ``Threads.Alloc.handed_once,
+    ``Files.Fd.freed_unnamed, ``Files.Vn.freed_unnamed]
+  «instance» := [
+    "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
+    "share: share.lean's prog, any n CPUs, SC, frames 1..NF with NF := 3 in the test",
+    "boot: boot_alloc.lean's prog on one CPU (Sys 1), whatever the memory map's entries and the module's range",
+    "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
+    "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
+    "open files: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 128",
+    "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock"]
+  trusted := [
+    "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",
+    "arch/x86_64/INVARIANTS.md, boot_map.c and boot_alloc_prims.h entries (boot_frame_release is frame_free)",
+    "files: fd_alloc.c and the callers (clone, exec, open, close in calls.c and proc.c), trusted per fd.lean's header",
+    "share.lean, Assumptions: frame_alloc and frame_free are modelled as a CAS and an exchange on a ghost `live` word"]
+  notCovered := [
+    "The first sentence (every kernel access is to memory the module owns or shares under a named protocol) has no theorem: no module's theorem is about the accesses of the whole kernel, and the trusted C, assembly and the callers are outside every program cited.",
+    "\"Freed exactly once, by its owner\" is stated for frames as a free list without repeats whose members have owner 0; that a second frame_free is refused is the trusted panic in frame_prims.h, and that the freer is the owner is not a conclusion of freed_once.",
+    "The slab's theorems hold only of runs its callers' discipline allows (DReachC/Allowed), a hypothesis on the callers that no theorem discharges, and the slab's frames are not joined to frame.lean's program by any proved simulation (memory_management/INVARIANTS.md).",
+    "Each allocator is proved of its own test program with `choose` standing for its callers; that the kernel's callers keep each allocator's preconditions (a holder shares, a caller frees only what it holds) is not proved.",
+    "The copy-on-write and address-space frame counts (vm/cow*.lean) are of a model not yet emitted (vm/INVARIANTS.md) and are not cited here.",
+    "Kernel stacks, the process table's records (proc_table_step's free_owned is over the lock's specification only), page tables and the kernel virtual area's runs are not cited; their theorems, where they exist, are not composed with these.",
+    "The theorems are under sequential consistency; TSO forms exist for several (frame_tso, share's _tso, fd_tso, thread_alloc_tso) and are not cited."]
+
+/-! ## 2. Isolation
+
+> Isolation. A user thread can read or write only memory mapped in its
+> own address space with the corresponding permission. A user thread
+> can affect kernel state only through kernel entries.
+-/
+
+open VM.Prot in
+/-- space_prot.lean, `permOfWord_wordOf`: the entry a protection code
+is encoded as reads back, through the model of the walker's reading,
+as that code's permission. -/
+theorem prot_word_reads_back (a prot : Nat) (ha : Addr a) (hp : Code prot) :
+    permOfWord (wordOf a prot) = permOfProt prot :=
+  VM.Prot.permOfWord_wordOf a prot ha hp
+
+open Model VM.Space in
+/-- space_sim.lean, `unmap_clean_c`: when space_unmap_run returns its
+run (pc 194), each of its frames is in no CPU's TLB and in no table. -/
+theorem space_unmap_clean {n : Nat} {s : Sys n} {st : VM.St KPage Nat (Fin n)} (h : CReachC s st)
+    (k : Fin n) (hp : (s.cpu k).pc = 194) :
+    (∀ j, j < (s.cpu k).l "n" →
+      (∀ c p, ¬ st.tlb c p (.frame ((s.cpu k).l "va" + j))) ∧
+      (∀ P i, st.mem P i ≠ some (.frame ((s.cpu k).l "va" + j)))) ∧
+    chainOf s.g ((s.cpu k).l "head") ((s.cpu k).l "n") = runDown (s.cpu k).id ((s.cpu k).l "n") :=
+  VM.Space.unmap_clean_c h k hp
+
+def isolation : Row where
+  guarantee := "Isolation"
+  status := .backedInPart
+  theorems := [``VM.Prot.permOfWord_wordOf, ``VM.Space.unmap_clean_c]
+  «instance» := [
+    "space_prot: any address a with Addr a and any protection code (Code: 0, 1, 2, 4 or 8)",
+    "space_sim: space.lean's progC (real lock bodies) joined to vm/tlb.lean's generalized TLB (CReachC), any n CPUs, SC"]
+  trusted := [
+    "arch/x86_64/INVARIANTS.md, hal/mmu.c and hal/page.h entries, and the page-walk lines (vm/tlb.lean's fill, join, load, map, unmap)",
+    "vm/space_prot.lean's header: the bit encoding is hal/mmu.h's and the walker reads it as the architecture does"]
+  notCovered := [
+    "No theorem states that a user thread's accesses are confined to its own address space: that is the MMU's, through the hardware lines of arch/x86_64/INVARIANTS.md, and the user half's contents are written by trusted vm/space.c steps (copy-on-write, fault-in) besides the emitted runs.",
+    "permOfWord does not read the user/supervisor bit (bit 2): no cited theorem says a user mapping has it set or a kernel mapping has it clear, so the split between the halves is not stated.",
+    "unmap_clean_c is about a run being unmapped; that a space's tables name only its own frames, and that another space's frames are never mapped in it, are not stated by a cited theorem.",
+    "\"Affect kernel state only through kernel entries\" has no theorem: it rests on the privilege levels, the IDT and the system-call MSRs, all trusted (arch/x86_64/INVARIANTS.md, hal/idt.c, hal/gdt.c, hal/user.c)."]
+
+/-! ## 3. Privilege
+
+> Privilege. User code never executes at supervisor privilege. The
+> kernel never executes instructions fetched from user-mapped memory,
+> and dereferences a user-supplied address only at a user-access
+> site, after checking that it lies in the user half of the current
+> address space.
+-/
+
+open Model Arch.Sigreturn in
+/-- sigreturn.lean, `restore_user`: the context rt_sigreturn hands to
+`sigctx_enter` (pc 26) has rip below USER_TOP, ring 3's selectors, IF
+and bit 1 set, IOPL 0, and of the user's flags only FIX_EFLAGS. -/
+theorem sigreturn_restore_user (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = 26) :
+    (s.cpu c).l "rip" < 140737488355328 ∧ (s.cpu c).l "cs" = 35 ∧ (s.cpu c).l "ss" = 27 ∧
+    (s.cpu c).l "fl" < 2 ^ 22 ∧
+    bit ((s.cpu c).l "fl") 9 = 1 ∧ bit ((s.cpu c).l "fl") 1 = 1 ∧
+    bit ((s.cpu c).l "fl") 12 = 0 ∧ bit ((s.cpu c).l "fl") 13 = 0 ∧
+    bit ((s.cpu c).l "fl") 17 = 0 ∧
+    bit ((s.cpu c).l "fl") 19 = 0 ∧ bit ((s.cpu c).l "fl") 20 = 0 ∧
+    bit ((s.cpu c).l "fl") 3 = 0 ∧ bit ((s.cpu c).l "fl") 5 = 0 ∧
+    bit ((s.cpu c).l "fl") 15 = 0 ∧
+    (∀ k, k = 0 ∨ k = 2 ∨ k = 4 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 10 ∨ k = 11 ∨ k = 16 ∨ k = 18 →
+      bit ((s.cpu c).l "fl") k = bit ((s.cpu c).l "raw") k) ∧
+    bit ((s.cpu c).l "fl") 21 = bit ((s.cpu c).l "cur") 21 ∧
+    bit ((s.cpu c).l "fl") 14 = bit ((s.cpu c).l "cur") 14 :=
+  Arch.Sigreturn.restore_user n h c hs
+
+open Arch.Uaccess in
+/-- uaccess_table.lean, `image_complete`: the fix-up table's sites are
+exactly the image's REP MOVSB instructions, each landing on the next. -/
+theorem uaccess_image_complete : Complete image :=
+  Arch.Uaccess.image_complete
+
+open Arch.Uaccess in
+/-- uaccess_table.lean, `touch_is_site`: on a machine whose table is
+complete, a step that reads or writes memory is at a site. -/
+theorem uaccess_touch_is_site {E : Env} {I : Image} {m m' : Machine} (C : Complete I)
+    (hs : Step E I m m') (ht : m'.rd ≠ m.rd ∨ m'.wr ≠ m.wr) : m.pc ∈ I.table.map (·.1) :=
+  Arch.Uaccess.touch_is_site C hs ht
+
+open Arch.Uaccess in
+/-- uaccess.lean, `copy_safe`: a copy routine entered with a checked
+range does not panic, reads only the source range, writes only the
+destination range and changes no other byte. -/
+theorem uaccess_copy_safe {E : Env} {I : Image} {b n src dst k : Nat} {m0 : Nat → Nat}
+    {m m' : Machine} (R : Routine I b) (P : Pre E src dst n) (he : Entry b n src dst m0 m)
+    (hr : Run E I k m m') :
+    m'.st ≠ .panicked ∧ (∀ a ∈ m'.rd, src ≤ a ∧ a < src + n) ∧
+    (∀ a ∈ m'.wr, dst ≤ a ∧ a < dst + n) ∧
+    (∀ a, ¬ (dst ≤ a ∧ a < dst + n) → m'.mem a = m0 a) :=
+  Arch.Uaccess.copy_safe R P he hr
+
+open Model Syscall.Dispatch in
+/-- dispatch.lean, `write_checked`: at write's site the range handed
+to the file layer is inside the user half (T = USER_TOP = 2^47). -/
+theorem dispatch_write_checked (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hs : (s.cpu c).pc = siteWrite) : (s.cpu c).l "p" + (s.cpu c).l "n" ≤ 140737488355328 :=
+  Syscall.Dispatch.write_checked n h c hs
+
+open Model Syscall.DispatchCopy in
+/-- dispatch_copy.lean, `copies_stay`: at every site of the dispatcher
+that hands a user range on, a copy the HAL makes inside it stays in it. -/
+theorem dispatch_copies_stay (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s)
+    (c : Fin n) {σ : Site} (hσ : σ ∈ sites) (hpc : (s.cpu c).pc = σ.pc) : Stays σ (s.cpu c) :=
+  Syscall.DispatchCopy.copies_stay n h c hσ hpc
+
+open Model Arch.Uaccess Syscall in
+/-- ucopy_sites.lean, `prim_copy_in`: the emitted copy-in bodies ask
+the HAL only for ranges inside the range the dispatcher checked. -/
+theorem ucopy_prim_copy_in (n : Nat) {s : Sys n} (h : Reach Syscall.Dispatch.prog (init n) s)
+    (c : Fin n) {σ : DispatchCopy.Site} (hσ : σ ∈ DispatchCopy.sites) (hpc : (s.cpu c).pc = σ.pc)
+    (hdir : σ.dir = .fromUser)
+    (n' : Nat) {r : Sys n'} (hr : Reach Syscall.Ucopy.prog (init n') r) (c' : Fin n')
+    {τ : Ucopy.Site} (hτ : τ ∈ Ucopy.sites) (hpc' : (r.cpu c').pc = τ.pc)
+    (hb : UcopySites.Bound σ τ (s.cpu c) (r.cpu c')) :
+    (σ.base (s.cpu c) ≤ (r.cpu c').l "u" ∧
+     (r.cpu c').l "u" + (r.cpu c').l "len" ≤ σ.base (s.cpu c) + σ.len (s.cpu c) ∧
+     (r.cpu c').l "u" + (r.cpu c').l "len" ≤ USER_TOP ∧ (r.cpu c').l "len" ≤ τ.cap) ∧
+    UcopySites.SafeIn (σ.base (s.cpu c)) (σ.base (s.cpu c) + σ.len (s.cpu c))
+      ((r.cpu c').l "u") ((r.cpu c').l "len") :=
+  Syscall.UcopySites.prim_copy_in n h c hσ hpc hdir n' hr c' hτ hpc' hb
+
+def privilege : Row where
+  guarantee := "Privilege"
+  status := .backedInPart
+  theorems := [``Arch.Sigreturn.restore_user, ``Arch.Uaccess.image_complete,
+    ``Arch.Uaccess.touch_is_site, ``Arch.Uaccess.copy_safe, ``Syscall.Dispatch.write_checked,
+    ``Syscall.DispatchCopy.copies_stay, ``Syscall.UcopySites.prim_copy_in]
+  «instance» := [
+    "sigreturn: sigreturn.lean's prog (signal_frame_restore in a loop), any n CPUs, any frame a user hands back",
+    "uaccess: the copy machine of uaccess.lean, one CPU, for the emitted image of uaccess_site.S (16 instructions, two sites); copy_safe for any routine, entry and checked range (Pre)",
+    "dispatch: dispatch.lean's prog (the system-call dispatcher in a loop, arguments chosen), any n CPUs, SC",
+    "ucopy: ucopy.lean's prog (the emitted copy bodies) beside the dispatcher's, joined by the hypothesis Bound"]
+  trusted := [
+    "arch/x86_64/INVARIANTS.md, hal/uaccess_site.S, hal/user.c (uaccess_copy_in/out call the routines with the user's own range), hal/entry.S and hal/trap.c entries",
+    "arch/x86_64/INVARIANTS.md, hal/signal.c (sigctx_enter writes the four words as given; a ring-3 frame with them is safe to return through)",
+    "syscall/dispatch.lean's header: the copy primitives move bytes through a site and return the count not copied; the HAL hands the registers unchanged",
+    "syscall/ucopy_sites.lean: Bound (a body runs with the arguments the call text passes) and KBuf (the kernel buffer is the thread's own and mapped), hypotheses",
+    "the hardware lines for SMAP, STAC/CLAC and REP MOVSB's restartable iteration (uaccess.lean's Step and Acc)"]
+  notCovered := [
+    "\"User code never executes at supervisor privilege\" has no theorem: it is the CPU's privilege mechanism and the trusted GDT, IDT and syscall MSR set-up.",
+    "Only rt_sigreturn's context is proved to be a ring-3 context; exec's first context, clone's, signal delivery's and the system-call return's (entry.lean's user_path takes ring 3 as a hypothesis) are not stated by a cited theorem.",
+    "\"Never executes instructions fetched from user-mapped memory\" has no theorem (SMEP and NX on the kernel side are set by trusted hal/mmu.c).",
+    "That no kernel instruction outside the sites touches user memory is proved of the copy machine's own instructions only; for the rest of the kernel it is the dispatcher's lists of call texts (calls_eq, prims_eq, syntactic) and inspection of the trusted callers.",
+    "The check is proved of the dispatcher's sites and the emitted copy bodies; trusted system-call bodies in C (proc/sys.c, files/calls.c and the rest) that call the primitives directly are inspected, not proved.",
+    "\"The user half of the current address space\" is stated as an address below USER_TOP; that the tables loaded are the current thread's space is trusted (hal/user.c's note in uaccess.lean's header)."]
+
+/-! ## 4. Kernel entries terminate
+
+> Kernel entries terminate. Every kernel entry ends, in a number of
+> steps bounded by a constant plus the sizes of the arguments it was
+> given, excluding time spent in a named wait state. There is no path
+> by which the kernel spins or loops indefinitely at supervisor
+> privilege.
+-/
+
+open Arch.Uaccess in
+/-- uaccess.lean, `copy_bounded`: a copy routine entered with a
+checked range of n bytes returns within n + COPY_STEPS (8) steps of
+the copy machine. -/
+theorem uaccess_copy_bounded {E : Env} {I : Image} {b n src dst k : Nat} {m0 : Nat → Nat}
+    {m m' : Machine} (R : Routine I b) (P : Pre E src dst n) (he : Entry b n src dst m0 m)
+    (hr : Run E I k m m') : k ≤ n + COPY_STEPS :=
+  Arch.Uaccess.copy_bounded R P he hr
+
+open Model Arch.UaccessWrap in
+/-- uaccess_wrap.lean, `raw_calls_bounded`: a copy out retries the raw
+copy at most UACCESS_COW_TRIES times. -/
+theorem wrap_raw_calls_bounded (n : Nat) {s : Sys n} (h : Reach prog (init n) s) (c : Fin n) :
+    ((s.cpu c).pc = siteRawOut → (s.cpu c).l "calls" ≤ 4) ∧
+    ((s.cpu c).pc = siteDone → (s.cpu c).l "calls" ≤ 5) :=
+  Arch.UaccessWrap.raw_calls_bounded n h c
+
+def kernelEntriesTerminate : Row where
+  guarantee := "Kernel entries terminate"
+  status := .backedInPart
+  theorems := [``Arch.Uaccess.copy_bounded, ``Arch.UaccessWrap.raw_calls_bounded]
+  «instance» := [
+    "copy_bounded: the copy machine of uaccess.lean, one CPU, any routine of a complete image, any checked range; k counts the machine's steps (one an instruction or one REP MOVSB iteration)",
+    "raw_calls_bounded: uaccess_wrap.lean's prog (the copy-out wrapper in a loop, the raw copy's answer chosen), any n CPUs; it counts calls, not steps"]
+  trusted := [
+    "arch/x86_64/INVARIANTS.md, hal/user.c and hal/uaccess_site.S entries; the fault-in between retries (vm) is a call whose own termination is not proved here"]
+  notCovered := [
+    "No theorem states that a system call, an exception or an interrupt entry ends: dispatch.lean proves its sites checked, not a bound, and the system-call bodies are mostly trusted C.",
+    "\"A constant plus the sizes of the arguments\" is stated only for one copy (n + COPY_STEPS); sections and passes elsewhere are bounded by module constants (runqueue2's SECTION_MAX, proc_table's BODY_MAX, the scheduler's SCHED_MAX n) which are not joined into a bound on an entry.",
+    "\"Excluding time spent in a named wait state\" has no formal counterpart: no theorem identifies the named wait states or divides an entry's steps at them.",
+    "\"No path by which the kernel spins or loops indefinitely\" has no theorem of the whole; the bounded waits proved (core-lock tenure, the cross-call) are in awaited steps of the CPUs waited on, under disciplines on schedules.",
+    "The bounds are in model steps, not instructions; the copy machine's step is an instruction or one iteration of REP MOVSB."]
+
+/-! ## 5. Invariants survive preemption
+
+> Invariants survive preemption. Every module's Guarantees hold at
+> every point at which that module may be preempted or interrupted.
+> Where a module must transiently violate a Guarantee, it does so
+> with preemption or interrupts disabled, within a window bounded by
+> the constant in the next item.
+-/
+
+open Model Scheduler.WakeList in
+/-- wakelist.lean's `chains_separate` applied through
+wakelist_irq.lean's `IReach.reach`: the wake lists' separation holds
+at every state of the two-level machine, where each CPU's thread level
+can be interrupted by its stub at any pc outside `M`. -/
+theorem wakelist_separate_interrupted {n : Nat} {M : Nat → Prop} {s : Sys (n + n)}
+    (h : IReach M s) :
+    (∀ d L, Chain (Succ s) (s.g "head" d) L → L.Nodup) ∧
+    (∀ c L, Chain (Succ s) (droot (s.cpu c)) L → L.Nodup) ∧
+    (∀ d d' L L', Chain (Succ s) (s.g "head" d) L → Chain (Succ s) (s.g "head" d') L' →
+       ∀ τ, τ ∈ L → τ ∈ L' → d = d') ∧
+    (∀ c c' L L', Chain (Succ s) (droot (s.cpu c)) L → Chain (Succ s) (droot (s.cpu c')) L' →
+       ∀ τ, τ ∈ L → τ ∈ L' → c = c') ∧
+    (∀ d c L L', Chain (Succ s) (s.g "head" d) L → Chain (Succ s) (droot (s.cpu c)) L' →
+       ∀ τ, τ ∈ L → τ ∉ L') :=
+  Scheduler.WakeList.chains_separate h.reach
+
+open Model Concurrency.XCall2 Concurrency.XCall in
+/-- xcall2_irq.lean, `IReach.unmasked`: while a CPU's stub is active,
+its thread level is at a pc outside `M`. -/
+theorem xcall_stub_only_unmasked {n : Nat} {M : Nat → Prop} {s : Sys (n + n)} (h : Concurrency.XCall2.IReach M s)
+    (c : Fin n) (hs : (s.cpu (stub c)).pc ≠ 0) : ¬ M (s.cpu (thr c)).pc :=
+  Concurrency.XCall2.IReach.unmasked h c hs
+
+def invariantsSurvivePreemption : Row where
+  guarantee := "Invariants survive preemption"
+  status := .backedInPart
+  theorems := [``Scheduler.WakeList.chains_separate, ``Concurrency.XCall2.IReach.unmasked]
+  «instance» := [
+    "wake list: wakelist.lean's prog over n + n agents (agent c a CPU's thread level, n + c its stub), schedules restricted by Allowed M, any n and any M",
+    "cross-call: xcall2.lean's prog over n + n agents under xcall2_irq.lean's Allowed M"]
+  trusted := [
+    "wakelist_irq.lean and xcall2_irq.lean, \"What is read, not proved\": that an x86 interrupt is this discipline on schedules, that intr_disable and intr_set bound the masked stretches as the prims do, and that a stub does only a wake",
+    "arch/x86_64/INVARIANTS.md, the interrupt lines (an interrupt is taken only when IF is set; hal/intr.lean's cli, sti, tick)"]
+  notCovered := [
+    "\"Every module\" is not stated: of the proved modules, two programs are cited where an interrupt is modelled as a second agent under a discipline; the other modules' theorems hold over every interleaving of their CPUs, which covers preemption between CPUs only as concurrency, not a stub on the same CPU.",
+    "Preemption by another thread on the same CPU is not modelled: the programs run one thread per CPU, and preempt_disable is a primitive with no effect in the model (concurrency/corelock.lean).",
+    "That each transient violation happens with interrupts or preemption disabled is not stated by a theorem: each program's masked set is written by hand (`masked`) and read against its prims, not derived.",
+    "\"Within a window bounded by the constant in the next item\" is not covered: INTR_OFF_MAX is unbound and no theorem bounds a window by it.",
+    "An interrupt is a discipline on schedules standing for the hardware: that x86's interrupts are that discipline is read, not proved."]
+
+/-! ## 6. Interrupt latency
+
+> Interrupt latency. The kernel never runs with interrupts masked on a
+> CPU for longer than INTR_OFF_MAX instructions. This constant is
+> bound per architecture in arch/<arch>/INVARIANTS.md. It is the single
+> bound from which all responsiveness guarantees in the tree are
+> derived: a stub runs within it, and so do the longest spin-lock
+> section and a waiting cross-call initiator's masked poll.
+-/
+
+def interruptLatency : Row where
+  guarantee := "Interrupt latency"
+  status := .notBacked
+  theorems := []
+  «instance» := []
+  trusted := [
+    "arch/x86_64/INVARIANTS.md, Constants: INTR_OFF_MAX is symbolic and not yet bound"]
+  notCovered := [
+    "No theorem bounds the time a CPU runs masked, in instructions or in model steps, over the kernel or over any program: INTR_OFF_MAX is named, unbound, and appears in no theorem's statement.",
+    "\"A stub runs within it\": wakelist_irq.lean's stub_ranked bounds the wake stub of that model to STUB_WAKE_MAX (14) of its own steps (cited under \"Stubs are bounded\"); no other stub (the tick, the cross-call's, a device's) is bounded by a theorem, and nothing compares 14 with INTR_OFF_MAX.",
+    "\"The longest spin-lock section\": runqueue2_bound.lean's and kva_region_step.lean's section_bounded bound one class's section each in its CPU's own steps (SECTION_MAX, KVAREGION_MAX); they are not cited because a core-lock section is not masked (concurrency/INVARIANTS.md) and nothing states which class is longest or relates either constant to INTR_OFF_MAX.",
+    "\"A waiting initiator's masked poll\": it appears only as the FIN n term inside xcall2_call.lean's call_bounded, a bound in awaited steps of several agents, not of the polling CPU's masked stretch alone.",
+    "\"The single bound from which all responsiveness guarantees are derived\" is a statement about the tree's other bounds; no theorem derives any of them from INTR_OFF_MAX."]
+
+/-! ## 7. Preemptible and reentrant by default
+
+> Preemptible and reentrant by default. Any kernel code may be
+> preempted by a higher-priority thread, and any kernel entry may be
+> entered by many threads at once, unless that code explicitly and
+> locally says otherwise. There is no big lock. Each shared datum
+> names the lock or discipline that guards it, at its declaration.
+> The rules for doing so are in concurrency/INVARIANTS.md.
+-/
+
+def preemptibleByDefault : Row where
+  guarantee := "Preemptible and reentrant by default"
+  status := .notBacked
+  theorems := []
+  «instance» := []
+  trusted := []
+  notCovered := [
+    "A discipline on how the kernel is written, with no theorem possible in the tree as it stands: no model covers the whole kernel's code, its locks or its declarations.",
+    "\"Any kernel code may be preempted by a higher-priority thread\": the scheduler's preemption theorems are of its own programs (scheduler/INVARIANTS.md, \"Preemption is bounded\"); that every other piece of code runs preemptible unless it says otherwise is not stated.",
+    "\"No big lock\" and \"each shared datum names its guard at its declaration\" are checked by review; the run-time lock-order check (LOCKORDER_CHECK, concurrency/lockorder.h) checks the order of acquisitions on the runs the tests make, not the naming.",
+    "That many threads may be in one entry at once is what the proved modules' test programs exercise (any n CPUs in the same bodies), but only for those modules' bodies."]
+
+/-! ## 8. Interrupts are threads
+
+> Interrupts are threads. Everything a device needs done in response
+> to an interrupt is done by its interrupt thread, scheduled like any
+> other thread. The only code that runs in interrupt context is the
+> stub, and a stub does nothing beyond the four actions in its
+> definition. Hence all ordering among interrupt handlers is
+> scheduler ordering.
+-/
+
+open Model Scheduler.WakeList in
+/-- wakelist_irq.lean, `stub_never_drains`: in the wake list's
+two-level machine an interrupt level is never in the block or the
+drain. -/
+theorem wakelist_stub_never_drains {n : Nat} {M : Nat → Prop} {s : Sys (n + n)} (h : IReach M s)
+    (c : Fin n) :
+    let p := (s.cpu (stub c)).pc
+    (p = 0 ∨ p = 1 ∨ p = 2 ∨ (7 ≤ p ∧ p ≤ 17) ∨ p = 27) ∧ ¬ (18 ≤ p ∧ p ≤ 26) :=
+  Scheduler.WakeList.stub_never_drains h c
+
+open Time.Handoff in
+/-- handoff.lean, `post_wakes_waiter`: a stub's post to an interrupt
+thread blocked outside its handler makes it runnable. -/
+theorem handoff_post_wakes_waiter {m : M} (h : Reach m) (hb : m.st = .blocked) (hh : m.inH = false) :
+    (post m).st = .runnable :=
+  Time.Handoff.post_wakes_waiter h hb hh
+
+def interruptsAreThreads : Row where
+  guarantee := "Interrupts are threads"
+  status := .backedInPart
+  theorems := [``Scheduler.WakeList.stub_never_drains, ``Time.Handoff.post_wakes_waiter]
+  «instance» := [
+    "wake list: wakelist.lean's prog over n + n agents under Allowed M, any n, any M",
+    "handoff: handoff.lean's own machine, one interrupt thread pinned to one CPU with its stub, the stub's post an atomic step"]
+  trusted := [
+    "wakelist_irq.lean, \"What is read, not proved\": that a stub does only the four things the root INVARIANTS.md lists",
+    "time/handoff.lean, Assumptions beyond the model: the thread is pinned and the stub is its CPU's; the stub wake's effect is thread_wake's",
+    "arch/x86_64/INVARIANTS.md, hal/trap.c (a registered handler for a vector runs on the interrupted stack) and hal/entry.S"]
+  notCovered := [
+    "\"A stub does nothing beyond the four actions\" has no theorem: trap.lean proves intr_dispatch's routing (dispatch_post) with the registered handler fn(f) opaque, and the stubs registered (the tick, the cross-call, the devices') are trusted C.",
+    "\"Everything a device needs done is done by its interrupt thread\" is not stated: each device's split between stub and thread is trusted C or a device module's own program; no theorem ranges over the devices.",
+    "\"Scheduled like any other thread\" and \"all ordering among interrupt handlers is scheduler ordering\" are consequences in prose; no theorem states them.",
+    "stub_never_drains is of the wake list's model, where the stub's only move is a wake by the discipline's construction; post_wakes_waiter is of one thread and one CPU."]
+
+/-! ## 9. Stubs are bounded
+
+> Stubs are bounded. A stub runs with interrupts masked and completes
+> within INTR_OFF_MAX instructions, cross-call handlers included.
+> This, masking core-lock sections, the cross-call's push window
+> (three instructions for each target, from the exchange that puts a
+> request on a mailbox to the store of its link) and a waiting
+> initiator's poll of its own mailbox (from the exchange that takes
+> the mailbox's chain to that chain's end: at most one request for
+> each other CPU, so on n CPUs n - 1 handler runs, each with its
+> request's walk and at most one wait on another CPU's push window,
+> H = 16 model steps beside the handler's own bound;
+> concurrency/xcall2_irq.lean has why both are masked, and
+> concurrency/INVARIANTS.md, "Cross-calls", the count) are the only
+> ways interrupts are ever masked. A handler therefore stays code
+> that never waits.
+-/
+
+open Model Scheduler.WakeList in
+/-- wakelist_irq.lean, `stub_ranked`: a started wake stub is back at
+pc 0 within STUB_WAKE_MAX (14) of its own steps, reading no link and
+leaving its thread level as it was. -/
+theorem wakelist_stub_ranked {n : Nat} {M : Nat → Prop} {s : Sys (n + n)} (h : IReach M s)
+    (c : Fin n) (v : Nat) (hal : Allowed M s (stub c) v) :
+    wakeRank (s.cpu (stub c)).pc ≤ STUB_WAKE_MAX ∧
+    (wakeRank (s.cpu (stub c)).pc = 0 ↔ (s.cpu (stub c)).pc = 0) ∧
+    (prog[(s.cpu (stub c)).pc]?).any readsLink = false ∧
+    ((s.cpu (stub c)).pc ≠ 0 →
+      wakeRank ((Model.step prog s (stub c) v).cpu (stub c)).pc < wakeRank (s.cpu (stub c)).pc) ∧
+    (Model.step prog s (stub c) v).cpu (thr c) = s.cpu (thr c) :=
+  Scheduler.WakeList.stub_ranked h c v hal
+
+open Model Concurrency.XCall2 Concurrency.XCall in
+/-- xcall2_call.lean, `call_bounded`: a cross-call returns within
+CALL IPI n steps of the agents it awaits, the poll's FIN n included. -/
+theorem xcall_call_bounded {n IPI : Nat} (hn : n + n ≤ 4096) (i : Fin n) {m : Sent n}
+    {s : Sys (n + n)}
+    (hr : PReach Concurrency.XCall2.prog (arrive IPI) (fun _ => none) (init (n + n)) m s) (h3 : (s.cpu (thr i)).pc = 3)
+    {σ : Trace (n + n)} {c : Nat} (hd : Paced Concurrency.XCall2.prog (arrive IPI) m s σ)
+    (ha : Awaited Concurrency.XCall2.prog (InCall i) (AwC i) s σ c) : c ≤ CALL IPI n :=
+  Concurrency.XCall2.call_bounded hn i hr h3 hd ha
+
+def stubsAreBounded : Row where
+  guarantee := "Stubs are bounded"
+  status := .backedInPart
+  theorems := [``Scheduler.WakeList.stub_ranked, ``Concurrency.XCall2.call_bounded]
+  «instance» := [
+    "wake stub: wakelist.lean's prog over n + n agents under Allowed M; STUB_WAKE_MAX := 14 of the stub's own model steps",
+    "cross-call: xcall2.lean's prog over n + n agents (n + n ≤ 4096) under the pace arrive IPI; CALL IPI n := ISSUE n + (n - 1) * WAIT IPI n + FIN n, H := 16, counted in steps of the agents awaited (AwC i), several CPUs' levels"]
+  trusted := [
+    "concurrency/xcall2_irq.lean and xcall2_bound.lean, \"What is read, not proved\": that an x86 interrupt is the discipline, and that the cross-call IPI is delivered within IPI_MAX of the push to an unmasked CPU (arch/x86_64/INVARIANTS.md)",
+    "arch/x86_64/INVARIANTS.md, Cross-call handlers: the handlers (TLB flush, stop) and hal/mmu.c, trusted",
+    "concurrency/xcall_irq.lean: an initiator holds no core lock, a rule on the callers nothing checks"]
+  notCovered := [
+    "\"Completes within INTR_OFF_MAX instructions\" is not covered: INTR_OFF_MAX is unbound, the bounds proved are in model steps, and only the wake list's stub has its own bound (14 steps).",
+    "The tick stub, device stubs and the cross-call handlers' own bodies (TLB flush, stop) have no bound by a theorem; call_bounded's count is of the protocol's steps beside the handlers' trusted bodies.",
+    "\"The only ways interrupts are ever masked\" has no theorem: each program's masked pcs are a hand-written `masked` set, and no theorem enumerates the intr_off sites of the kernel.",
+    "The push window and the poll are bounded only inside call_bounded's total, an awaited-steps bound under a pace standing for IPI delivery; no theorem states the push window's three instructions per target alone.",
+    "\"A handler stays code that never waits\" is not stated."]
+
+/-! ## 10. Kernel-mode faults
+
+> Kernel-mode faults. A fault taken at supervisor privilege is fatal
+> unless the faulting instruction is a user-access site. At a
+> user-access site the fault is the faulting thread's own: the handler
+> runs as that thread, on its stack, in thread context, and either
+> resumes at the site's fix-up with the primitive reporting failure,
+> or makes the access possible (...) and resumes the instruction.
+> (...) The handler is not a stub: it may take the address space's
+> locks, allocate, initiate a cross-call and block. What makes this
+> sound is the precondition every copy primitive carries: it is called
+> in thread context, with preemption enabled, holding no core lock and
+> no lock the fault handler may take (...). A fault on the kernel half
+> is fatal everywhere (...). Besides stubs, the only things that can
+> enter at an arbitrary kernel instruction are such faults, non-maskable
+> interrupts and machine checks; the faults are fatal there, and the
+> other two are fatal until a handler written to the stub's rule
+> exists for them. (Text abridged at the marks; INVARIANTS.md has it
+> whole.)
+-/
+
+open Arch.Uaccess in
+/-- uaccess_table.lean, `trap_fatal`: on the copy machine with a
+complete table, a trap that is not a page fault, or is on the kernel
+half, or is not at a REP MOVSB, panics. -/
+theorem uaccess_trap_fatal {I : Image} {o : Out} {cr2 : Nat} {m : Machine} (C : Complete I)
+    (h : o ≠ .pf ∨ USER_TOP ≤ cr2 ∨ I.code[m.pc]? ≠ some .repMovsb) :
+    (trap I o cr2 m).st = .panicked :=
+  Arch.Uaccess.trap_fatal C h
+
+open Arch.Uaccess in
+/-- uaccess_table.lean, `fault_at_site`: a step that records a fault
+is at a site, on a user-half address, and goes on at the next pc. -/
+theorem uaccess_fault_at_site {E : Env} {I : Image} {m m' : Machine} (C : Complete I)
+    (hs : Step E I m m') (hf : m'.faults ≠ m.faults) :
+    I.code[m.pc]? = some .repMovsb ∧ m'.pc = m.pc + 1 ∧
+    ∃ a, a < USER_TOP ∧ m'.faults = a :: m.faults :=
+  Arch.Uaccess.fault_at_site C hs hf
+
+open Model Arch.Trap in
+/-- trap.lean, `kernel_fault`: in intr_dispatch, a kernel-mode
+exception with no registered handler that reaches the body's end is a
+page fault that uaccess_fixup landed. -/
+theorem trap_kernel_fault {n : Nat} {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0)
+    (h : Reach prog s0 s) (c : Fin n) (hpc : (s.cpu c).pc = 24) (hk : KX (s.cpu c)) :
+    (s.cpu c).l "w" = 3 ∧ (s.cpu c).l "vec" = 14 ∧ (s.cpu c).l "fixed" = 1 :=
+  Arch.Trap.kernel_fault h0 h c hpc hk
+
+open Model Arch.Trap in
+/-- trap.lean, `panic_held`: a CPU in intr_dispatch's panic (pc 21 to
+22) is there for a kernel-mode exception that is not a landed page
+fault. -/
+theorem trap_panic_held {n : Nat} {s0 s : Sys n} (h0 : ∀ c, (s0.cpu c).pc = 0)
+    (h : Reach prog s0 s) (c : Fin n) (hpc : 21 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 22) :
+    Panic (s.cpu c) :=
+  Arch.Trap.panic_held h0 h c hpc
+
+open Model Arch.UaccessFixup in
+/-- uaccess_fixup.lean, `walk_is_fixup`: the emitted table walk answers
+as the model's `fixup` does. -/
+theorem fixup_walk_is_fixup (G : Store) (table : List (Nat × Nat)) (ht : TableIs G table)
+    {c : Cpu} (hp : Post G c) (hn : c.l "n" = table.length) :
+    (c.l "ret" = 0 ∧ Arch.Uaccess.fixup table (c.l "cr2") (c.l "rip") = none) ∨
+    (c.l "ret" = 1 ∧ Arch.Uaccess.fixup table (c.l "cr2") (c.l "rip") = some (c.l "land")) :=
+  Arch.UaccessFixup.walk_is_fixup G table ht hp hn
+
+open Arch.Entry in
+/-- entry.lean, `fault_lands`: a ring-0 page fault whose dispatcher
+rewrites rip to the landing returns there, on the same stack. -/
+theorem entry_fault_lands (E : Env) (e l : Nat) (x : Ctx) (top : Nat) (rest : List Nat)
+    (hx : x.cs % 4 = 0) (hd : E.disp (frame x PF e) = frame { x with rip := l } PF e) :
+    (run E (code PF) 64 (deliver PF e x top rest)).out = some { x with rip := l } ∧
+    (run E (code PF) 64 (deliver PF e x top rest)).stack = rest ∧
+    (run E (code PF) 64 (deliver PF e x top rest)).swapped = false :=
+  Arch.Entry.fault_lands E e l x top rest hx hd
+
+def kernelModeFaults : Row where
+  guarantee := "Kernel-mode faults"
+  status := .backedInPart
+  theorems := [``Arch.Uaccess.trap_fatal, ``Arch.Uaccess.fault_at_site, ``Arch.Trap.kernel_fault,
+    ``Arch.Trap.panic_held, ``Arch.UaccessFixup.walk_is_fixup, ``Arch.Entry.fault_lands]
+  «instance» := [
+    "uaccess: the copy machine, one CPU, any image with a complete table",
+    "trap: trap.lean's prog (intr_dispatch in a loop, the frame's words chosen), any n CPUs, from any state with every pc 0",
+    "fixup: the emitted walk's post-state, any table the globals hold (TableIs)",
+    "entry: entry.lean's machine for hal/entry.S's stub of vector PF, 64 steps, the dispatcher an environment function"]
+  trusted := [
+    "arch/x86_64/INVARIANTS.md, hal/entry.S, hal/trap.c, hal/idt.c and hal/user.c entries; the SDM's delivery of an exception (entry.lean's deliver)",
+    "trap.lean, \"What is read, not proved\": the call texts (ring = f->cs & 3, fn = intr_handlers[vec]), panic does not return, the frame written only through the three writers",
+    "uaccess_fixup.lean: the trap's path calls the walk for a page fault at CPL 0 and resumes through the frame",
+    "the copy primitive's precondition (thread context, preemption on, no core lock, no lock the handler takes), vm/INVARIANTS.md, \"Copy-on-write\": a rule on callers"]
+  notCovered := [
+    "The joins are by hypothesis: entry.lean's fault_lands takes the dispatcher's rewrite of rip as hd, which trap.lean's kernel_fault and uaccess_fixup.lean's walk_is_fixup state of other programs; no theorem composes the three.",
+    "A kernel-mode exception with a registered handler (fn ≠ 0) is routed to it before the exception path; KX excludes it, so such a fault's fate is not stated.",
+    "\"The handler runs as that thread, on its stack, in thread context\" and \"may take locks, allocate, initiate a cross-call and block\" are not stated by a theorem; that the copy primitives' callers keep the precondition is not proved of the callers.",
+    "\"Or makes the access possible and resumes\" is done on x86_64 by the primitive's retry (uaccess_wrap.lean), whose fault-in is vm's and trusted here.",
+    "Non-maskable interrupts and machine checks have no theorem.",
+    "\"A fault on the kernel half is fatal everywhere\" is stated for the copy machine (trap_fatal, USER_TOP ≤ cr2) and for the dispatch's panic; that a kernel mapping is removed only after its last use is vm's and not cited."]
+
+/-! ## 11. Threads are conserved
+
+> Threads are conserved. Every thread that exists is in exactly one
+> of: running on exactly one CPU, runnable on exactly one run queue,
+> waking on exactly one CPU's wake list, or blocked in exactly one
+> named wait state. A thread is never in two of these at once, and
+> never in none of them. Waking is the brief state between a stub's
+> wake and the target CPU's scheduler draining its wake list; see
+> concurrency/INVARIANTS.md.
+-/
+
+open Model Scheduler.Whole2 in
+/-- whole2_thm.lean, `owner_unique`: a worker thread is owned (run,
+picked or switched to) by at most one CPU. -/
+theorem whole_owner_unique {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach prog (init n) c) (k k' : Fin n) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
+    (h1 : ownsQ c.g (c.cpu k) τ) (h2 : ownsQ c.g (c.cpu k') τ) : k = k' :=
+  Scheduler.Whole2.owner_unique hn h k k' τ hw h1 h2
+
+open Model Scheduler.Whole2 Threads in
+/-- whole2_thm.lean, `runnable_queued`: a RUNNABLE worker is on a run
+queue or popped by a CPU. -/
+theorem whole_runnable_queued {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Scheduler.Whole2.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
+    (hs : c.g "state" τ = RUNNABLE) :
+    (∃ i M, Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i) M ∧ τ ∈ M) ∨ ∃ k, popped (c.cpu k) τ :=
+  Scheduler.Whole2.runnable_queued hn h τ hw hs
+
+open Model Scheduler.Whole2 in
+/-- whole2_thm.lean, `queues_separate`: a run queue has no repeats and
+a thread on two queues' chains is on one queue. -/
+theorem whole_queues_separate {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Scheduler.Whole2.prog (init n) c) (i i' : Nat) (M M' : List Nat)
+    (hc : Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i) M)
+    (hc' : Chain (Scheduler.Fifo.Nx c.g) (c.g "qhead" i') M') :
+    M.Nodup ∧ ∀ τ, τ ∈ M → τ ∈ M' → i = i' :=
+  Scheduler.Whole2.queues_separate hn h i i' M M' hc hc'
+
+open Model Scheduler.Whole2 Threads in
+/-- whole2_thm.lean, `waking_held`: a WAKING worker is in a waker's
+hand, on a wake list or on a CPU's drained chain. -/
+theorem whole_waking_held {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach Scheduler.Whole2.prog (init n) c) (τ : Nat) (hw : Scheduler.Loop.isWorker τ)
+    (hs : c.g "state" τ = WAKING) :
+    (∃ k, wakingQ (c.cpu k) τ) ∨ (∃ d M, Chain (WSucc c) (c.g "whead" d) M ∧ τ ∈ M) ∨
+    (∃ k M, Chain (WSucc c) (droot (c.cpu k)) M ∧ τ ∈ M) :=
+  Scheduler.Whole2.waking_held hn h τ hw hs
+
+open Model Scheduler.Whole2 in
+/-- whole2_thm.lean, `lists_separate`: a wake list has no repeats, a
+thread is on one CPU's list, and not on a drained chain besides. -/
+theorem whole_lists_separate {n : Nat} {c : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
+    (h : Reach prog (init n) c) (d d' : Nat) (k : Fin n) (M M' D : List Nat)
+    (hc : Chain (WSucc c) (c.g "whead" d) M) (hc' : Chain (WSucc c) (c.g "whead" d') M')
+    (hD : Chain (WSucc c) (droot (c.cpu k)) D) :
+    M.Nodup ∧ (∀ τ, τ ∈ M → τ ∈ M' → d = d') ∧ ∀ τ, τ ∈ M → τ ∉ D :=
+  Scheduler.Whole2.lists_separate hn h d d' k M M' D hc hc' hD
+
+open Model Scheduler.RunQueue2 in
+/-- runqueue2_thm.lean, `blocked_nowhere`: of the run queue's own
+program, a BLOCKED thread is owned by no CPU, moved by none and on no
+queue. -/
+theorem runqueue_blocked_nowhere {n : Nat} {s : Sys n} (h : Reach prog (init n) s) :
+    BlockedNowhere s :=
+  Scheduler.RunQueue2.blocked_nowhere h
+
+def threadsAreConserved : Row where
+  guarantee := "Threads are conserved"
+  status := .backedInPart
+  theorems := [``Scheduler.Whole2.owner_unique, ``Scheduler.Whole2.runnable_queued,
+    ``Scheduler.Whole2.queues_separate, ``Scheduler.Whole2.waking_held,
+    ``Scheduler.Whole2.lists_separate, ``Scheduler.RunQueue2.blocked_nowhere]
+  «instance» := [
+    "whole2: whole2.lean's prog (the scheduler loop with the run queue's and the wake list's bodies, 239 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, NSQ := 3, SC, no sched_requeue in the program",
+    "runqueue2: runqueue2.lean's own prog (enqueue, pick, requeue), any n CPUs, NTHREADS := 64, NQUEUES := 16, NPRIO := 4"]
+  trusted := [
+    "scheduler/loop.lean's Assumptions beyond the model: ctx_switch is what `switch` says (arch/x86_64/INVARIANTS.md, hal/ctx.S); need_resched and slice are hints; schedule entered with the preemption count 0, or 1 holding exactly the sleep-queue lock",
+    "whole2.lean's header: that the loop's theorems stand with sched_requeue beside the loop is argued and proved by no module"]
+  notCovered := [
+    "\"Blocked in exactly one named wait state\" is not stated of the composed program: whole2 places RUNNING, RUNNABLE and WAKING threads, and BLOCKED ones only by the state word; blocked_nowhere is of the run queue's own program, and the sleep queues' placement (sleepq_wakers.lean's listed_in_wait) of the sleep queue's own.",
+    "\"Never in two of these at once\" across the categories follows only through the one state word per thread, with exceptions in the theorems (queued_runnable's `linked`, popped); no theorem states the partition as one statement.",
+    "\"Never in none of them\" is not stated as one theorem; each conclusion above is conditioned on the state word's value.",
+    "The instance is fixed: at most 4 CPUs and 12 threads, the 4 idle threads excluded by isWorker; thread creation and exit are threads/thread_life.lean's program, not this one.",
+    "Under sequential consistency; the TSO port of the loop is owed in part (loop.lean's header)."]
+
+/-! ## 12. No lost wakeups
+
+> No lost wakeups. If a thread blocks waiting for a condition, and the
+> condition is later made true, the thread becomes runnable. The
+> mechanism by which this is achieved is specified in
+> concurrency/INVARIANTS.md; this file only requires that it hold
+> system-wide.
+-/
+
+open Time.Handoff in
+/-- handoff.lean, `blocked_clean`: the interrupt thread is never
+blocked outside its handler with the flag set. -/
+theorem handoff_blocked_clean {m : M} (h : Reach m) (hb : m.st = .blocked) (hh : m.inH = false) :
+    m.flag = false :=
+  Time.Handoff.blocked_clean h hb hh
+
+open Model Scheduler.Sleepq Threads in
+/-- sleepq_wakers.lean, `wake_takes_one`: a waker at a wake holds a
+blocked thread that is in its wait, on no list, and no other waker's. -/
+theorem sleepq_wake_takes_one {n : Nat} {s : Sys n} (hn : n ≤ NTH) (h : Reach Scheduler.Sleepq.prog (init n) s)
+    (c : Fin n) (hp : atWake (s.cpu c)) :
+    (∃ w : Fin n, w.val + 1 = waking (s.cpu c) ∧ (view (s.cpu w)).ph = 4) ∧
+    s.g "state" (waking (s.cpu c)) = Scheduler.Sleepq.BLOCKED ∧
+    (∀ q l, 1 ≤ q → q ≤ NQ → Chain (Nxt s.g) (s.g "head" q) l → waking (s.cpu c) ∉ l) ∧
+    (∀ c', atWake (s.cpu c') → waking (s.cpu c') = waking (s.cpu c) → c' = c) :=
+  Scheduler.Sleepq.wake_takes_one hn h c hp
+
+open Model Model.Seq Devices.Tty Concurrency.Adaptive Devices.Tty.Wait in
+/-- ldisc_wait.lean, `no_lost_wakeup`: with no CPU in the section, a
+reader waiting whose read is ready has its sequence word changed under
+it, or some CPU is in the window that will wake it. -/
+theorem tty_no_lost_wakeup {N : Nat} {s : Sys N} (h : Reach progW (init N) s)
+    (hq : ∀ k : Fin N, Lock.inS (s.cpu k).pc = false) (r : Fin N) (hr : waitPh (s.cpu r))
+    (hrd : Spec.ready ((absTio s.g).read ((s.cpu r).l "s18") ((s.cpu r).l "s17")) (absSt s.g)
+      (((s.cpu r).l) "n") = true) :
+    s.g "seq" 0 ≠ (s.cpu r).l "sq" ∨ ∃ k : Fin N, inWin (s.cpu k) :=
+  Devices.Tty.Wait.no_lost_wakeup h hq r hr hrd
+
+def noLostWakeups : Row where
+  guarantee := "No lost wakeups"
+  status := .backedInPart
+  theorems := [``Time.Handoff.post_wakes_waiter, ``Time.Handoff.blocked_clean,
+    ``Scheduler.Sleepq.wake_takes_one, ``Devices.Tty.Wait.no_lost_wakeup]
+  «instance» := [
+    "handoff: one interrupt thread and its stub on one CPU (handoff.lean's own machine); post_wakes_waiter is cited under \"Interrupts are threads\" and applies here too",
+    "sleepq: sleepq.lean's prog, n ≤ NTH := 4 CPUs, NQ := 2 queues, SC",
+    "tty: ldisc_wait.lean's progW (the reader's wait and the writers' wakes, the lock by its specification), any N CPUs, SC"]
+  trusted := [
+    "time/handoff.lean, Assumptions beyond the model: the switched-to thread publishes the block before unmasking; the scheduler's liveness, by which a runnable thread runs",
+    "devices/tty/ldisc_wait.lean's header: the sleep queue is its specification to a client, assumed; tty.c is this program around the discipline; no wrap of the sequence word",
+    "the futex-shaped wait of concurrency/INVARIANTS.md, \"Sleep queue\", for the clients not cited"]
+  notCovered := [
+    "\"System-wide\" is not stated: each mechanism is proved of its own program (the handoff, the sleep queue, one device's wait), and no theorem composes them or ranges over every wait in the kernel.",
+    "\"The thread becomes runnable\" is the conclusion for the handoff alone; the sleep queue's theorem says a woken thread is in its wait and taken by one waker, the tty's says the reader's word changed or a waker is in its window, and that either ends in RUNNABLE is the scheduler's and other modules', not cited.",
+    "\"Later made true\" is not a temporal statement in any cited theorem: each is an invariant of reachable states.",
+    "Waits whose clients are trusted C (pipes beside pipe_wakeup.lean, futexes, poll) are not cited; the adaptive lock's progress (adaptive_live.lean) and the wake list's drain (whole2_live.lean's drained) bear on this and are not cited."]
+
+/-! ## 13. Text
+
+> Text. Every artifact in this tree that a human must trust -- source,
+> specification, proof, build description -- is plain text, readable
+> without tools other than an editor.
+-/
+
+def text : Row where
+  guarantee := "Text"
+  status := .notBacked
+  theorems := []
+  «instance» := []
+  trusted := []
+  notCovered := [
+    "A property of the tree's files, not of the kernel: no theorem is possible in the tree as it stands.",
+    "Nothing checks it mechanically; it is kept by review. user/bin/busybox is a checked-in binary (HACKING.md) and the reference Linux image is fetched; neither is trusted text of this tree, and that no trusted artifact is a binary is not checked."]
+
+/-! ## The table -/
+
+def index : List Row :=
+  [memorySafety, isolation, privilege, kernelEntriesTerminate, invariantsSurvivePreemption,
+   interruptLatency, preemptibleByDefault, interruptsAreThreads, stubsAreBounded,
+   kernelModeFaults, threadsAreConserved, noLostWakeups, text]
+
+def count (st : Status) : Nat := (index.filter (·.status == st)).length
+
+#eval IO.println s!"guarantees: {index.length}; backed {count .backed}, backed in part {count .backedInPart}, not backed {count .notBacked}"
+
+/-! ## Axioms of the restated theorems -/
+
+/-- info: 'Guarantees.frame_one_owner' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms frame_one_owner
+/-- info: 'Guarantees.frame_freed_once' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms frame_freed_once
+/-- info: 'Guarantees.share_count_refs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms share_count_refs
+/-- info: 'Guarantees.share_freed_alone' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms share_freed_alone
+/-- info: 'Guarantees.boot_freed_once' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms boot_freed_once
+/-- info: 'Guarantees.slab_objects_disjoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms slab_objects_disjoint
+/-- info: 'Guarantees.thread_handed_once' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms thread_handed_once
+/-- info: 'Guarantees.fd_freed_unnamed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms fd_freed_unnamed
+/-- info: 'Guarantees.vnode_freed_unnamed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms vnode_freed_unnamed
+/-- info: 'Guarantees.prot_word_reads_back' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms prot_word_reads_back
+/-- info: 'Guarantees.space_unmap_clean' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms space_unmap_clean
+/-- info: 'Guarantees.sigreturn_restore_user' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms sigreturn_restore_user
+/-- info: 'Guarantees.uaccess_image_complete' depends on axioms: [propext] -/
+#guard_msgs in #print axioms uaccess_image_complete
+/-- info: 'Guarantees.uaccess_touch_is_site' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms uaccess_touch_is_site
+/-- info: 'Guarantees.uaccess_copy_safe' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms uaccess_copy_safe
+/-- info: 'Guarantees.dispatch_write_checked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms dispatch_write_checked
+/-- info: 'Guarantees.dispatch_copies_stay' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms dispatch_copies_stay
+/-- info: 'Guarantees.ucopy_prim_copy_in' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms ucopy_prim_copy_in
+/-- info: 'Guarantees.uaccess_copy_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms uaccess_copy_bounded
+/-- info: 'Guarantees.wrap_raw_calls_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wrap_raw_calls_bounded
+/-- info: 'Guarantees.wakelist_separate_interrupted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wakelist_separate_interrupted
+/-- info: 'Guarantees.xcall_stub_only_unmasked' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms xcall_stub_only_unmasked
+/-- info: 'Guarantees.wakelist_stub_never_drains' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wakelist_stub_never_drains
+/-- info: 'Guarantees.handoff_post_wakes_waiter' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms handoff_post_wakes_waiter
+/-- info: 'Guarantees.wakelist_stub_ranked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms wakelist_stub_ranked
+/-- info: 'Guarantees.xcall_call_bounded' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms xcall_call_bounded
+/-- info: 'Guarantees.uaccess_trap_fatal' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms uaccess_trap_fatal
+/-- info: 'Guarantees.uaccess_fault_at_site' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms uaccess_fault_at_site
+/-- info: 'Guarantees.trap_kernel_fault' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms trap_kernel_fault
+/-- info: 'Guarantees.trap_panic_held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms trap_panic_held
+/-- info: 'Guarantees.fixup_walk_is_fixup' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms fixup_walk_is_fixup
+/-- info: 'Guarantees.entry_fault_lands' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms entry_fault_lands
+/-- info: 'Guarantees.whole_owner_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms whole_owner_unique
+/-- info: 'Guarantees.whole_runnable_queued' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms whole_runnable_queued
+/-- info: 'Guarantees.whole_queues_separate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms whole_queues_separate
+/-- info: 'Guarantees.whole_waking_held' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms whole_waking_held
+/-- info: 'Guarantees.whole_lists_separate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms whole_lists_separate
+/-- info: 'Guarantees.runqueue_blocked_nowhere' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms runqueue_blocked_nowhere
+/-- info: 'Guarantees.handoff_blocked_clean' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms handoff_blocked_clean
+/-- info: 'Guarantees.sleepq_wake_takes_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms sleepq_wake_takes_one
+/-- info: 'Guarantees.tty_no_lost_wakeup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms tty_no_lost_wakeup
+
+end Guarantees
