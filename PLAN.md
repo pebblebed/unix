@@ -951,7 +951,7 @@ reference theorem in c1's form, the balance on the program's own
 runs; the dispatcher's names and signatures do not change and no
 emitted byte of another module moves; check: the gate, t_file
 agrees):
-(c2) In files/fdcall.lean: sys_lseek as one more `Inst` (the check
+(c2, taken, 2026-11-13) In files/fdcall.lean: sys_lseek as one more `Inst` (the check
 that the file has an lseek, ESPIPE, the operation under the position
 lock); and a second shape with no check and no lock (get, use, put),
 proved once as `shape_tr` is, with sys_fstat (the use: calls.c's
