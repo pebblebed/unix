@@ -912,7 +912,7 @@ of files/fd.lean's test (`f = fd_lookup(fdt, fd)`, then nothing that
 touches a count, then the one put). Grains, cut by the coordinating
 session (c1 alone: it sets the form the rest imitate; the rest are
 cut when c1's form is in):
-(c1, smaller model; taken, 2026-11-13) read, write and getdents64, calls.c's first
+(c1, smaller model; done, 2026-11-13) read, write and getdents64, calls.c's first
 section: one shape, three instances (the mode check and its errno,
 the call that uses the file). A Lean program for the shape, emitted
 as C in place of the three hand-written bodies; calls.c's `get`,
@@ -929,6 +929,17 @@ sixth operation or stutters over words its invariant does not read,
 so `Inv` carries; if that link needs invention, prove the balance
 on the program's own runs and say what the link lacks. Check: no
 emitted byte of another module changes, test/diff's t_file agrees.
+DONE, 2026-11-13, at 0761e01: files/fdcall.lean (one shape, three
+`Inst`s; shape_tr proves result, reference and lock for every Inst
+at once; calls_eq the call texts), emitted as files/fdcall.c;
+calls.c's helpers stay, exported as the primitives of
+files/fdcall_prims.h. The reference theorem is in the fallback form,
+the balance on the program's own runs: the preferred link needs a
+test with this shape as an operation and a forward simulation of
+fd.lean's progA (Refine's simOK does not fit), and that the checks,
+lock and use write no word Inv reads holds only by contract; the
+module's header lists it. A new instance: one Inst, one fnOf, one
+line at shape_tr, one conjunct in calls_eq.
 (next, to cut after c1, one family each: lseek and fstat; close,
 dup, dup2, dup3 and fcntl; openat, stat, faccessat, chdir and
 readlinkat, whose shape is the vnode's get, use, put; getcwd; pipe2;
