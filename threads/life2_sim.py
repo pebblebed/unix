@@ -348,6 +348,12 @@ def token(s, n):
         if pc in (165, 166, 167): need('x165', not exiting(c))
         if pc in (166, 167): need('x166', l('xop') == 1 and l('self') != k + 1)
         if 168 <= pc <= 343 and exiting(c): need('arm', armed(g, c))
+        if 80 <= pc <= 108: need('ctW', l('ct') == 0 or 5 <= l('ct') <= 12)
+        if pc == 91: need('u91', l('u') < 8)
+        if 92 <= pc <= 94: need('uW', 5 <= l('u') <= 12)
+        if pc == 113: need('wx113', l('wx') < 8)
+        if 114 <= pc <= 121: need('wxW', 5 <= l('wx') <= 12)
+        if 109 <= pc <= 186 and l('hv') == 1: need('tgW', 5 <= l('tg') <= 12)
         if pc in (51, 52): need('hHead', l('h') == G('chead', 0))
         if pc == 52: need('lnk52', G('reap_next', l('ct')) == l('h'))
         if pc in (77, 78, 79): need('ctHead', l('ct') == G('chead', 0))
@@ -358,6 +364,7 @@ def token(s, n):
                                  f'dead {G("dead", t)} enr {G("enr", t)} cache {Lc} '
                                  f'cpus {[(c["pc"], c["l"].get("self", 0)) for c in cpus]}')
         if G('born', t) != 0: need('bornR', 5 <= t <= 12)
+        need('enr01', G('enr', t) <= 1)
         if not wk(t): continue
         F = [k for k in range(n) if firm(cpus[k], t)]
         T = [k for k in range(n) if tent(cpus[k], t)]
