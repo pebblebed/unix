@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import files.path_run
+import model.Seq
 
 /-!
 # files/ifs.lean
@@ -9,6 +10,10 @@ files/ifs.c: `ifs_find(dir, name, len)` is the directory's parent for
 "..", the directory itself where it has none, and otherwise the first
 of its children whose name is the `len` bytes at `name`, or NULL.
 files/initramfs.c's `ifs_lookup` takes a reference to what it answers.
+`ifs_child_at(dir, i)` is the directory's (i - 2)th child, or NULL
+past the last (`child_at_tr`, a statement of model/Seq.lean walked by
+induction on the children): files/initramfs.c's `ifs_readdir`, whose
+entries 0 and 1 are "." and "..", copies it into the kdirent.
 
 The tree is memory nobody writes after boot: an inode's parent, its
 first child, its next sibling, its name's length and bytes. `lkOf` is
@@ -302,5 +307,80 @@ theorem ifs_run (g : Store) (c : Cpu) (hpc : c.pc = 0) (kids : List Nat)
 /-- info: 'Files.Ifs.ifs_run' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ifs_run
+
+/-! ## The entry by index -/
+
+section
+open Model.Seq
+
+def B : Bounds := fun _ _ => none
+
+/-- The step of the walk along the children. -/
+def stepS : Stmt := .seq (.load "w" (Ref.at "inext" (v "w"))) (.assign "k" (.add (v "k") (.lit 1)))
+
+def childW : Stmt := .«while» (.and (.lt (v "k") (v "i")) (.ne (v "w") NONE)) stepS
+
+/-- `w = ifs_child_at(dir, i)`: the directory's (i - 2)th child, the
+first two entries being "." and "..". -/
+def childAtS : Stmt :=
+  .seq (.load "w" (Ref.at "ichild" (v "dir"))) (.seq (.assign "k" (.lit 2)) childW)
+
+variable {id : Nat}
+
+theorem child_exec (g : Store) :
+    ∀ (L : List Nat) (l : Loc), Sib g (l "w") L →
+      ∃ l' m, Exec B id childW g l g l' m ∧ m ≤ 4 * L.length + 1 ∧
+        l' "w" = (L[l "i" - l "k"]?).getD 0
+  | [], l, hs => by
+    have hw : l "w" = 0 := hs
+    refine ⟨l, 1, .whileF ?_, by simp, by simp [hw]⟩
+    simp [Cond.eval, v, NONE, Expr.eval, hw]
+  | x :: L, l, hs => by
+    obtain ⟨hw, hx, hn⟩ := hs
+    by_cases hk : l "k" < l "i"
+    · have hbody : wp B id stepS (fun g' l' => g' = g ∧ l' "w" = g "inext" x ∧ l' "k" = l "k" + 1 ∧
+          l' "i" = l "i") g l := by
+        simp [stepS, wp, v, Ref.at, Ref.eval, Expr.eval, inB, B, upd_apply, hw]
+      obtain ⟨g1, l1, m1, e1, hm1, hg1, hw1, hk1, hi1⟩ := wp_sound stepS _ g l hbody
+      subst hg1
+      obtain ⟨l2, m2, e2, hm2, hr2⟩ := child_exec g1 L l1 (by rw [hw1]; exact hn)
+      have hcond : (Cond.and (.lt (v "k") (v "i")) (.ne (v "w") NONE)).eval ⟨0, id, l⟩ = true := by
+        simp [Cond.eval, v, NONE, Expr.eval, hk, hw, hx]
+      refine ⟨l2, 1 + m1 + 1 + m2, .whileT hcond e1 e2, ?_, ?_⟩
+      · have : m1 ≤ 2 := hm1
+        simp only [List.length_cons]; omega
+      · rw [hr2, hk1, hi1]
+        have e : l "i" - l "k" = (l "i" - (l "k" + 1)) + 1 := by omega
+        rw [e]; simp
+    · refine ⟨l, 1, .whileF ?_, by simp, ?_⟩
+      · simp [Cond.eval, v, NONE, Expr.eval, hk]
+      · have e : l "i" - l "k" = 0 := by omega
+        rw [e]; simp [hw]
+
+/-- `ifs_child_at`: over a directory whose children are `L`, it ends
+with memory as it was and the (i - 2)th child, or NULL past the last;
+below 2 it answers the first child, which its caller never asks. -/
+theorem child_at_tr (g0 : Store) (l0 : Loc) (L : List Nat) (hL : Sib g0 (g0 "ichild" (l0 "dir")) L) :
+    Tr B id (4 * L.length + 3) (fun g l => g = g0 ∧ l = l0) childAtS
+      (fun g l => g = g0 ∧ l "w" = (L[l0 "i" - 2]?).getD 0) := by
+  intro g l ⟨hg, hl⟩
+  subst hg hl
+  have hpre : wp B id (.seq (.load "w" (Ref.at "ichild" (v "dir"))) (.assign "k" (.lit 2)))
+      (fun g' l' => g' = g ∧ l' "w" = g "ichild" (l "dir") ∧ l' "k" = 2 ∧ l' "i" = l "i") g l := by
+    simp [wp, v, Ref.at, Ref.eval, Expr.eval, inB, B, upd_apply]
+  obtain ⟨g1, l1, m1, e1, hm1, hg1, hw1, hk1, hi1⟩ := wp_sound _ _ g l hpre
+  subst hg1
+  obtain ⟨l2, m2, e2, hm2, hr2⟩ := child_exec (id := id) g1 L l1 (by rw [hw1]; exact hL)
+  cases e1 with
+  | seq ea eb =>
+    refine ⟨g1, l2, _, .seq ea (.seq eb e2), ?_, rfl, by rw [hr2, hk1, hi1]⟩
+    have : (Stmt.seq (.load "w" (Ref.at "ichild" (v "dir"))) (.assign "k" (.lit 2))).size = 2 := by decide
+    omega
+
+/-- info: 'Files.Ifs.child_at_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms child_at_tr
+
+end
 
 end Files.Ifs

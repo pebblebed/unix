@@ -136,9 +136,7 @@ static uint64_t ifs_readdir(struct vnode *dir, uint64_t *pos, struct kdirent *ou
         *pos = i + 1;
         return 1;
     }
-    struct inode *c = d->children;
-    for (uint64_t k = 2; k < i && c != NULL; k++)
-        c = c->next;
+    struct inode *c = node_of(ifs_child_at(dir, i));
     if (c == NULL)
         return 0;
     out->ino = c->v.ino;

@@ -2,9 +2,10 @@
  * Generated from files/ifs.lean by `lake build ifs_gen`. Do not
  * edit. The Lean file holds the initramfs's lookup of a name in a
  * directory: its parent for "..", or the first child of that name;
- * the proof that it answers a function of the tree; and the printer
- * that produced this text. files/initramfs.c's ifs_lookup calls it
- * and takes the reference.
+ * its entry by index, the directory's (i - 2)th child or NULL; the
+ * proofs that each answers a function of the tree; and the printer
+ * that produced this text. files/initramfs.c's ifs_lookup and
+ * ifs_readdir call them.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -12,6 +13,7 @@
 #include "files/ifs_prims.h"
 
 struct vnode * ifs_find(struct vnode *dir, const char *name, uint64_t len);
+struct vnode * ifs_child_at(struct vnode *dir, uint64_t i);
 
 struct vnode * ifs_find(struct vnode *dir, const char *name, uint64_t len)
 {
@@ -55,6 +57,19 @@ struct vnode * ifs_find(struct vnode *dir, const char *name, uint64_t len)
                 w = ((struct vnode *)((struct inode *)w)->next);
             }
         }
+    }
+    return w;
+}
+
+struct vnode * ifs_child_at(struct vnode *dir, uint64_t i)
+{
+    struct vnode *w;
+    uint64_t k;
+    w = ((struct vnode *)((struct inode *)dir)->children);
+    k = 2;
+    while (k < i && w != NULL) {
+        w = ((struct vnode *)((struct inode *)w)->next);
+        k = k + 1;
     }
     return w;
 }

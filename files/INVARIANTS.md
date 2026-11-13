@@ -405,7 +405,11 @@ built at mount and not written after (initramfs.c: node_new at
 initramfs_mount only; read there); an inode is its vnode's address
 and a name is below 256 bytes (ifs_prims.h, static asserts); every
 vnode's lookup is this one (the one filesystem; ops->lookup is called
-through vnode_prims.h's vnode_lookup, trusted).
+through vnode_prims.h's vnode_lookup, trusted). ifs_child_at(dir, i),
+in the same file, is ifs_readdir's entry by index: child_at_tr, over
+a directory whose children are a list L (Sib), it ends with memory
+as it was and answers L[i - 2], or NULL past the last; ifs_readdir
+answers "." and ".." itself and copies the child into the kdirent.
 
 What a path names (files/naming.lean; no program is in it). Names is
 the reference kernel's rule, over the path's components, a tree and

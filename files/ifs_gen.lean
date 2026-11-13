@@ -3,7 +3,7 @@ import model.Print
 import files.ifs
 
 /-! The generator for files/ifs.c: the printer's context and
-files/ifs.lean's lookup. -/
+files/ifs.lean's lookup and its entry by index. -/
 
 namespace Files.Ifs
 open Model
@@ -36,14 +36,20 @@ def ifsFindFn : Fn :=
     paramNames := ["dir", "name", "len"], body := ifsFindS, retType := "struct vnode *",
     retVal := some (.var "w") }
 
+def childAtFn : Fn :=
+  { name := "ifs_child_at", params := "struct vnode *dir, uint64_t i",
+    paramNames := ["dir", "i"], body := childAtS, retType := "struct vnode *",
+    retVal := some (.var "w") }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/ifs.lean by `lake build ifs_gen`. Do not
  * edit. The Lean file holds the initramfs's lookup of a name in a
  * directory: its parent for \"..\", or the first child of that name;
- * the proof that it answers a function of the tree; and the printer
- * that produced this text. files/initramfs.c's ifs_lookup calls it
- * and takes the reference.
+ * its entry by index, the directory's (i - 2)th child or NULL; the
+ * proofs that each answers a function of the tree; and the printer
+ * that produced this text. files/initramfs.c's ifs_lookup and
+ * ifs_readdir call them.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -54,4 +60,4 @@ def header : String :=
 end Files.Ifs
 
 def main : IO Unit :=
-  IO.print (Model.emit Files.Ifs.ctx Files.Ifs.header [Files.Ifs.ifsFindFn])
+  IO.print (Model.emit Files.Ifs.ctx Files.Ifs.header [Files.Ifs.ifsFindFn, Files.Ifs.childAtFn])

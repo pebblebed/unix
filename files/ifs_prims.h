@@ -28,4 +28,8 @@ _Static_assert(NAME_MAX < 256, "ifs.lean: a name's byte is a word per inode and 
  * first child of dir whose name is the len bytes at name, or NULL. */
 struct vnode *ifs_find(struct vnode *dir, const char *name, uint64_t len);
 
+/* The (i - 2)th child of dir in archive order, the first two entries
+ * of a listing being "." and ".."; NULL past the last child. */
+struct vnode *ifs_child_at(struct vnode *dir, uint64_t i);
+
 #endif
