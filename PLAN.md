@@ -2807,12 +2807,35 @@ list in the witness is not empty), equal to what the wake's scan
 finds (`below`, `tHead`), and after a pop the best remaining; and the
 body's theorem for turnstile_change_pri under the walk's precondition
 (the thread enrolled on the lock, the lock's chain held).
-T.10 (taken, 2026-11-13), the order: turnstile2_fifo.lean (first in first out within a
+T.10, the order: turnstile2_fifo.lean (first in first out within a
 level; a sleeper at position i of its level is taken within i + 1
 pops that find the better levels empty; membership per lock as a
 function of the state, the count the sum over levels). Imitate:
 concurrency/turnstile_fifo.lean. The simulator already carries the
 ghost stamps.
+T.10 (done, 2026-11-13, COMMIT). concurrency/turnstile2_fifo.lean:
+`fifo_step`, the witness after a step from the one before
+(`fifoAfter`: a link, 30, 32, 117, 119, appends at level `p`; the
+wake's head store, 63, and the move's unlink, 106, 108, take `t` out
+of level `q`; nothing else changes a list, by a frame over the
+instructions that store no `head` or `tnext`, decided on the listing,
+`writes_ht`); `queued_step` (a position stays or moves up; a pop of
+the level moves it up one or takes it from the head; a move takes
+only its own thread); `enrol_last`, `move_last`; `wake_order` (at
+most `m + 1` pops of the level while a thread is at position `m`,
+model/Progress.lean's `Ranked`), each finding the better levels empty
+(`pop_better_empty`); `leaves_by` (off a level only by a pop of it at
+the head or by its own move); `waiters` as a function of the state
+(`level`, the chain from a head), `mem_waiters`, `count_waiters` (the
+count the number of waiters, the sum over levels, outside the
+windows) and `pop_first` (the pop takes the first waiter, best level
+first). No ghost or clause was needed beyond `Inv`: the lock's
+turnstile stays while a level holds a thread (`lts_keep`, from
+`tsOwn` and `lastOne`). The position counts pops of its own level
+only: a better level can refill, so no bound on the lock's pops holds
+without one on its blockers. Each statement was checked first on
+turnstile2_sim.py's program (40 runs, 2758 pops, 1174 moves). Axioms
+propext, Classical.choice and Quot.sound; no sorry, no warning.
 T.11, x86-TSO: turnstile2_tso.lean, by model/DRF.lean's footprint
 form (`on` and `state` are read-modify-written and are not in the
 plain-store footprint). Imitate: scheduler/runqueue2_tso.lean.
