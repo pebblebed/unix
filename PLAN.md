@@ -2093,6 +2093,38 @@ order). In concurrency/lockorder.c as L1 and L2 are, no emitted
 byte changed. Only if LOCKORDER orders the two kinds against each
 other; if it does not, write that and stop. Wanted: the owner's
 word, 2026-11-13.
+X2, FOUND (2026-11-13), and stopped; nothing of the check landed.
+LOCKORDER does order the two kinds against each other: its rule
+("a thread holding a lock in one layer takes locks only in later
+layers, or in the same layer at a higher rank") names no kind, and
+vm (kva and space 0, kvaregion 1, kstack 2) and devices (tty 0,
+console 1) rank both kinds in one sequence. The check written: in
+corelock_acquire's wrapper, after the core check and in the thread's
+own context (not masked inside an entry, not before the scheduler),
+a core class whose (layer, rank) is at or before that of an
+adaptive class the thread holds panics "core <c> taken holding
+<a>"; the release wrapper clears the class's bit before the release
+proper, whose first write frees the lock, so the turnstile chain it
+takes is not checked against it; `make lockorder-selftest` case 5,
+console under the demo lock, panics as wanted (cases 1 to 5 PASS),
+and `make` has no warning and every "matches" line. It fired on the
+boot test, every run, threads 11 and 12: "core rq taken holding
+demo", caller sched_pick. Kernel threads hold demo (arch, last
+layer) across demo_lock_round's spin, which calls nothing (start.c);
+the tick preempts them: entry.S calls sched_irq_exit after
+intr_dispatch (so outside the entry count), which calls
+schedule(SCHED_YIELD), which takes the run queue's lock (scheduler)
+in sched_pick. Any adaptive lock of a layer after scheduler (demo,
+and tty, devices) held at a preemption does the same. Not a
+deadlock (a core holder takes no adaptive lock, L2), but against
+LOCKORDER's text as written. For the owner: whether a preemption's
+or block's run-queue and sleep-queue locks count as taken by the
+preempted thread (then demo and tty are out of place, or must not
+be held preemptibly), or LOCKORDER says the switch's locks are
+exempt (the check then skips sched_irq_exit and the switch). The
+diff, 97 lines in lockorder.c and .h, the Makefile, concurrency/
+INVARIANTS.md and HACKING.md, is the description above; redone in
+minutes once the rule is decided.
 X3 (taken, 2026-11-13) (a trial, on the owner's word of 2026-11-13; smaller model with
 care; alone, in a directory of its own). An exhaustive check of
 liveness on the model's own programs, beside the simulators' random
