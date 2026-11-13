@@ -22,8 +22,11 @@ Settled (PLAN.md, decision 16): files is above vm, one direction.
 files takes vm's locks under its own (exec maps frames; a read may
 take frame below the filesystem's operation); vm never calls files,
 there being no page cache and no backing store. When a page cache
-arrives, vm asks files for a page by a call that holds no lock of
-files, which keeps the ranking.
+arrives, vm asks files for a page by a call made with no lock of
+vm held (the owner, 2026-11-13: the pager interface is split so
+one direction never holds a lock across the call), which keeps the
+ranking: the fault releases its space's lock, calls, takes the lock
+again and looks again.
 
 Classes, one per line:
 

@@ -1767,8 +1767,9 @@ and with CR0.WP set ring 0 obeys read-only, confirmed; the local
 APIC timer's delivery is timely up to a model-dependent limit, and
 a store buffer is drained eventually (TIMER_SLOP and Fq there, both
 symbolic and without a number). Still the
-owner's: copy-on-write's three choices; the files and vm layering;
-the microkernel write-up.
+owner's: copy-on-write's three choices; the microkernel write-up.
+(The files and vm layering was answered on 2026-11-13: "Layer
+cycle", among the decisions.)
 Answered since (19:40 to 21:20 UTC): the slab's per-frame state is
 confirmed (K1's row); the forced FPU save's place is as S4's grain
 (7) put it;
@@ -3560,9 +3561,29 @@ layers never call up holding a lock. Registered in
 concurrency/LOCKORDER; proved over program text for Lean-emitted
 code, asserted in debug builds for trusted C.
 
-Layer cycle. OPEN: files and vm call each other (page cache versus
-backing store). The ranking needs the pager interface split so one
-direction holds no lock. Settled before files/ or vm/ take a lock.
+Layer cycle. DECIDED by the owner (2026-11-13, about 00:15 UTC):
+files and vm call each other (page cache versus backing store), and
+the pager interface is split so that one direction never holds a
+lock across the call. Which direction follows from the ranking
+already settled, files above vm (concurrency/LOCKORDER): a call
+from files into vm (a write or a truncate finding or dropping
+cached pages; exec mapping frames) is made under the file layer's
+locks and takes vm's beneath them; a call from vm into files (a
+fault asking for a page's contents) is made with no lock of vm
+held. So a fault that needs a page from a file records what it
+needs, releases the space's lock, calls the pager, takes the lock
+again and looks again: the mapping may have changed while it was
+away, and it then retries or gives the frame back. That recheck is
+the price, and it is the fault path's to prove. (This reading, the
+caller in vm holding nothing, is the coordinating session's of the
+owner's words; the other, the caller in files holding nothing,
+would turn the ranking over.) Owed, the larger model's and not
+started: the interface itself as a design paragraph (the two
+calls, what each may hold, what each may assume on return), then
+memory objects and the page cache over it (the virtual-memory
+row); with them a file's mmap, SIGBUS past the end of a file in
+the loader, and copy-on-write's mark moved from the entry to a
+mapping record.
 
 Wait queues. DECIDED (2026-10-29, amended 2026-10-31): turnstiles
 (Solaris). Every thread owns one turnstile, allocated with it; a lock
