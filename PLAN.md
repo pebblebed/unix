@@ -1767,7 +1767,13 @@ and with CR0.WP set ring 0 obeys read-only, confirmed; the local
 APIC timer's delivery is timely up to a model-dependent limit, and
 a store buffer is drained eventually (TIMER_SLOP and Fq there, both
 symbolic and without a number). Still the
-owner's: copy-on-write's three choices; the microkernel write-up.
+owner's: the microkernel write-up. Copy-on-write's three choices in
+its first landing are ACCEPTED by the owner (2026-11-13, about
+00:30 UTC, "plausible"): the kernel's own write fault on a shared
+page is answered from the copy primitive, which breaks the share
+and tries again, not by the handler resuming the write; the mark is
+a software bit of the entry (PTE_COW) until mapping records exist;
+and a copy out to user memory retries at most four times.
 (The files and vm layering was answered on 2026-11-13: "Layer
 cycle", among the decisions.)
 Answered since (19:40 to 21:20 UTC): the slab's per-frame state is
