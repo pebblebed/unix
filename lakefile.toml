@@ -786,3 +786,10 @@ root = "devices.tty.ldisc_gen"
 name = "tty_io_gen"
 srcDir = "."
 root = "devices.tty.tty_io_gen"
+
+# tty_rw.lean's simulator, compiled: run by hand and by
+# tools/sim_mutate.py (tty_rw), never by make.
+[[lean_exe]]
+name = "tty_rw_sim"
+srcDir = "."
+root = "devices.tty.tty_rw_sim"

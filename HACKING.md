@@ -1608,6 +1608,17 @@ Lean
   skipped, the frame's return made unconditional, the count test
   alone skipped) and exits nonzero unless all five fail, last line
   "slab_sim --mutants: 5 of 5 failed".
+  devices/tty/tty_rw_sim.lean is the terminal's five entries and no
+  lost wakeup, in Lean (the check is `Spec.ready`, the
+  specification's own take, which a script would have to
+  transliterate) and compiled: `lake build tty_rw_sim &&
+  .lake/build/bin/tty_rw_sim`, under a second, last lines "cpus 3
+  ... violations 0" and "cpus 4 ... violations 0". It is the one
+  Lean simulator under tools/sim_mutate.py (`tty_rw`): the
+  executable prints its program as `Instr.toLean` lines, the harness
+  makes the mutants of that, and hands each back as edits on
+  standard input, which the executable echoes as the instructions it
+  made and the harness checks.
   files/vnode_sim.py transliterates nothing: it parses the program
   literal, the role definitions and the fields of LocOK and GlobOK
   out of the Lean file and translates them (the clauses are written

@@ -1,8 +1,11 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
-"""Do the simulators' checks bite? Mutation testing of the seven.
+"""Do the simulators' checks bite? Mutation testing of the eight.
 
 Each simulator reads its module's program from the Lean text and
-checks the invariant's clauses after every step. This harness loads
+checks the invariant's clauses after every step. Seven are Python;
+devices/tty/tty_rw_sim.lean is Lean, compiled, and is run once per
+mutant (LeanSim below): it prints its program, and takes the
+mutant as edits on standard input. This harness loads
 that program as the simulator does, makes mutants of it, one change
 each, and runs every mutant under the simulator's own plain random
 runs with a fixed seed and a fixed budget of steps. A mutant is
@@ -40,6 +43,7 @@ import multiprocessing
 import os
 import re
 import signal
+import subprocess
 import sys
 import time
 import traceback
@@ -101,7 +105,7 @@ def fingerprint(h):
     return hashlib.sha1(text.encode()).hexdigest()[:12]
 
 
-# --- The seven, and how each is driven -------------------------------
+# --- The eight, and how each is driven -------------------------------
 #
 # Each entry: the file; the name of its step function; how to read
 # (memory, cpu, state) from that function's arguments; how to
@@ -207,6 +211,130 @@ def drive_vnode(m, prog, deep=False):
     raise Kill('run returned 1', out.getvalue()[-200:])
 
 
+class LeanSim:
+    """A simulator written in Lean, compiled: the executable prints
+    the program (`--prog`, one `Instr.toLean` a line, read by the
+    parser of sleepq_sim.py's literal), and runs a mutant given as
+    edits of it (`--harness`), echoing each instruction it made."""
+    def __init__(self, exe, target):
+        self.exe, self.target = os.path.join(ROOT, exe), target
+        global LEAN_BUILT
+        if not LEAN_BUILT:
+            env = dict(os.environ, LEAN_NUM_THREADS='2',
+                       PATH=os.path.expanduser('~/.elan/bin') + ':' + os.environ.get('PATH', ''))
+            subprocess.run(['lake', 'build', target], cwd=ROOT, env=env, check=True,
+                           stdout=subprocess.DEVNULL)
+            LEAN_BUILT = True
+        out = subprocess.run([self.exe, '--prog'], capture_output=True, text=True,
+                             check=True).stdout
+        self.PROG = [parse_ins(line) for line in out.splitlines() if line.strip()]
+        self.ORIG = list(self.PROG)
+
+    def step(self, *args):
+        raise RuntimeError('a Lean simulator is stepped by its executable')
+
+    def edits(self, prog):
+        """The edit lines that make prog of the original."""
+        o, out, i = self.ORIG, [], 0
+        while i < len(o):
+            if prog[i] == o[i]:
+                i += 1
+                continue
+            x = prog[i]
+            if i + 1 < len(o) and x == o[i + 1] and prog[i + 1] == o[i]:
+                out.append(f'swap {i}'); i += 2; continue
+            if x == ('.prim', 'nop'):
+                out.append(f'del {i}')
+            elif x[0] in ('.store', '.xchg'):
+                out.append(f'val {i} {lean_val(x[2] if x[0] == ".store" else x[3])}')
+            elif x[0] == '.br':
+                out.append(f'neg {i}')
+            elif x[0] == '.jmp':
+                out.append(f'jmp {i} {x[1]}')
+            else:
+                raise ValueError(f'no edit makes pc {i}: {x}')
+            i += 1
+        return out
+
+
+LEAN_BUILT = False
+
+
+def lean_val(e):
+    return f'lit {e[1]}' if e[0] == '.lit' else f'var {e[1]}'
+
+
+def tokenize(s):
+    return re.findall(r'"[^"]*"|\(|\)|[A-Za-z_.][A-Za-z_.0-9«»]*|\d+', s)
+
+
+def parse_term(toks, i):
+    t = toks[i]
+    if t == '(':
+        hd = toks[i + 1]; i += 2; args = []
+        while toks[i] != ')':
+            a, i = parse_term(toks, i); args.append(a)
+        return (hd,) + tuple(args), i + 1
+    if t.startswith('"'):
+        return t[1:-1], i + 1
+    if t.isdigit():
+        return int(t), i + 1
+    return (t,), i + 1
+
+
+def parse_ins(line):
+    """An instruction as Instr.toLean writes it, as sleepq_sim.py
+    reads one of its literal."""
+    toks = tokenize(line)
+    args, i = [], 1
+    while i < len(toks):
+        x, i = parse_term(toks, i); args.append(x)
+    return (toks[0],) + tuple(args)
+
+
+def drive_lean(m, prog, deep=False):
+    lines = m.edits(prog)
+    want = {int(e.split()[1]) for e in lines}
+    want |= {p + 1 for e in lines if e.startswith('swap') for p in [int(e.split()[1])]}
+    if H.cover is not None:
+        lines.append('cover')
+        for pc, alts in VALUE_ALTS.items():
+            for k, alt in alts:
+                lines.append(f'alt {k} {pc} {lean_val(alt)}')
+    try:
+        p = subprocess.run([m.exe, '--harness'] + (['--deep'] if deep else []),
+                           input='\n'.join(lines) + '\n', capture_output=True, text=True,
+                           timeout=TIMEOUT - 10)
+    except subprocess.TimeoutExpired:
+        raise Timeout()
+    if p.returncode != 0:
+        raise RuntimeError(f'{os.path.basename(m.exe)} exit {p.returncode}: {p.stderr.strip()}')
+    seen = set()
+    for line in p.stdout.splitlines():
+        w = line.split(' ', 3)
+        if w[0] == 'ins':
+            pc = int(w[1])
+            if parse_ins(line.split(' ', 2)[2]) != prog[pc]:
+                raise RuntimeError(f'the edit at pc {pc} made {line.split(" ", 2)[2]}')
+            seen.add(pc)
+        elif w[0] == 'print':
+            H.run = int(w[1]); H.prints.append(w[2])
+        elif w[0] == 'kill':
+            H.run, H.steps = int(w[1]), int(w[2])
+            clause = 'no lost wakeup violated' if w[3].startswith('no lost') else \
+                'an event the statement is about never happened'
+            raise Kill(clause, w[3])
+        elif w[0] == 'cover' and H.cover is not None:
+            pc, n, ch, jm = map(int, w[1:])
+            H.cover[pc] = {'n': n, 'changed': ch, 'jumped': jm, 'differs': {}}
+        elif w[0] == 'differs' and H.cover is not None:
+            pc, k, n = map(int, line.split()[1:])
+            H.cover.setdefault(pc, {'n': 0, 'changed': 0, 'jumped': 0, 'differs': {}})
+            H.cover[pc]['differs'][k] = n
+    if seen != want:
+        raise RuntimeError(f'edits at {sorted(want)} echoed at {sorted(seen)}')
+
+
 SIMS = {
     'sleepq': dict(path='scheduler/sleepq_sim.py', step='exec1', mem=mem_gc,
                    ev=lambda m, c, e: m.ev(c, e), drive=drive_sleepq,
@@ -237,11 +365,21 @@ SIMS = {
                   ev=lambda m, c, e: m.ev(e, c), drive=drive_vnode,
                   budget='1 run of 120000 steps (30 episodes of 4000), seed 1, 3 CPUs; '
                          'its check that every event happened'),
+    'tty_rw': dict(path='devices/tty/tty_rw_sim.lean', step='step', mem=None, ev=None,
+                   drive=drive_lean, lean=('.lake/build/bin/tty_rw_sim', 'tty_rw_sim'),
+                   has_or=True,
+                   budget="the simulator's two runs of 200000 steps, 3 CPUs from seed 1 and 4 "
+                          'from seed 7, each ended at its first violation; its check that '
+                          'sleeps, both kinds of wake and a check of a read that could be '
+                          'answered happened (deeper: 8 runs, seeds 101 to 108)'),
 }
 
 
 def load_module(name):
     spec = SIMS[name]
+    if 'lean' in spec:
+        os.chdir(ROOT)
+        return LeanSim(*spec['lean'])
     path = os.path.join(ROOT, spec['path'])
     mod_spec = importlib.util.spec_from_file_location(f'sim_{name}', path)
     m = importlib.util.module_from_spec(mod_spec)
@@ -259,6 +397,8 @@ def program(name, m):
 def install(name, m):
     """Wrap the simulator's step function in the hook."""
     spec = SIMS[name]
+    if 'lean' in spec:
+        return None
     orig = getattr(m, spec['step'])
     split, evf = spec['mem'], spec['ev']
 
@@ -511,6 +651,9 @@ def clause_sites(name, m):
     src = open(path).read()
     if name == 'sleepq':
         return {x: x for x in dict.fromkeys(re.findall(r"chk\('([^']+)'", src))}
+    if name == 'tty_rw':
+        return {x: x for x in ('no lost wakeup violated',
+                               'an event the statement is about never happened')}
     if name == 'vnode':
         m.read_defs()
         out = {f'LocOK.{f}': f'LocOK.{f}' for f, _ in m.read_struct('LocOK')}
@@ -581,7 +724,8 @@ def init_worker(name):
     install(name, m)
     WORKER.update(name=name, m=m, orig=program(name, m),
                   sites=clause_sites(name, m))
-    WORKER['muts'] = mutants(WORKER['orig'], "'.or'" in open(os.path.join(ROOT, SIMS[name]['path'])).read())
+    WORKER['muts'] = mutants(WORKER['orig'], SIMS[name].get(
+        'has_or', "'.or'" in open(os.path.join(ROOT, SIMS[name]['path'])).read()))
     signal.signal(signal.SIGALRM, on_alarm)
 
 

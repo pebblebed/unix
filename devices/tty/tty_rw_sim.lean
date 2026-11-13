@@ -14,7 +14,7 @@ inside a call of the discipline, and the events it is about counted
 count after a byte and after new settings). Run by hand, before the
 proof and after an edit to the program:
 
-    lake env lean devices/tty/tty_rw_sim.lean
+    lake build tty_rw_sim && .lake/build/bin/tty_rw_sim
 
 The statement: a reader between its reading of the sequence word and
 the end of its wait (pcs 359 to 365), while the terminal holds what a
@@ -40,6 +40,18 @@ checks of which 263, none; four CPUs, 704, 196 and 71, 8214 of which
 459, none; 181 writes reached `tty_out`. With the settings' window
 left out the runs violate it 18 and 12 times.
 Memory is a hash map so that a long run stays fast.
+
+Compiled (the `tty_rw_sim` executable in lakefile.toml), since
+tools/sim_mutate.py runs it once per mutant: `--prog` prints the
+program, one instruction a line as `Instr.toLean` writes it, which is
+what the harness reads and makes its mutants of; `--harness` reads a
+mutant's edits on standard input (`del`, `swap`, `val`, `neg`, `jmp`,
+each at a pc, echoed back as the instruction it made so the harness
+can check it made the same one), runs the two runs above (`--deep`:
+eight more on other seeds), and prints the first check to fail with
+its run and step, or each run's end state as a hash; with `cover`
+it also prints what each pc did in the runs, which the harness's
+readings by rule go by.
 -/
 
 open Model Model.Seq Devices.Tty Devices.Tty.RW
@@ -59,9 +71,9 @@ def wrOf (c : Cpu) : Instr → Option (String × Nat)
   | .store r _ | .fetchAdd _ r _ | .cas _ r _ _ | .xchg _ r _ => some (r.name, r.eval c)
   | _ => none
 
-def stepM (m : M) (k v : Nat) : M :=
+def stepM (prog : Array Instr) (m : M) (k v : Nat) : M :=
   let c := m.cpuOf k
-  match progR[c.pc]? with
+  match prog[c.pc]? with
   | none => m
   | some ins =>
     let r := execInstr m.g c v ins
@@ -81,18 +93,74 @@ def waitB (c : Cpu) : Bool := 359 ≤ c.pc && c.pc ≤ 365
 
 def lcg (x : Nat) : Nat := (x * 6364136223846793005 + 1442695040888963407) % (2 ^ 64)
 
-def run (ncpu steps seed : Nat) : IO Unit := do
+/-- What a run counts, and the step of its first violation. -/
+structure RunRes where
+  sleeps : Nat := 0
+  bumps : Nat := 0
+  sets : Nat := 0
+  checks : Nat := 0
+  readyChecks : Nat := 0
+  bad : Nat := 0
+  firstBad : Nat := 0
+  steps : Nat := 0
+  fp : UInt64 := 0
+
+/-- What each pc did in a run, for the harness's readings: executed,
+changed a word or a local, went elsewhere than the next pc; and for
+each value mutant (number, pc, value) how often its value was not
+the instruction's own. -/
+structure Cov where
+  n : Array Nat
+  changed : Array Nat
+  jumped : Array Nat
+  alts : Std.HashMap Nat (List (Nat × Expr)) := {}
+  differs : Std.HashMap (Nat × Nat) Nat := {}
+
+/-- The value a store or an exchange writes. -/
+def valOf : Instr → Option Expr
+  | .store _ e | .xchg _ _ e => some e
+  | _ => none
+
+def Cov.record (cv : Cov) (ins : Instr) (c : Cpu) (m m' : M) (k : Nat) : Cov :=
+  let pc := c.pc
+  let ch := (match wrOf c ins with
+      | some key => m.mem.getD key 0 != m'.mem.getD key 0
+      | none => false) ||
+    (match lhsOf ins with
+      | some x => c.l x != (m'.cpuOf k).l x
+      | none => false)
+  let differs := match valOf ins with
+    | some e => (cv.alts.getD pc []).foldl (fun d (q, a) =>
+        if a.eval c != e.eval c then d.insert (pc, q) (d.getD (pc, q) 0 + 1) else d) cv.differs
+    | none => cv.differs
+  { cv with n := cv.n.modify pc (· + 1),
+            changed := if ch then cv.changed.modify pc (· + 1) else cv.changed,
+            jumped := if m'.pcs[k]! != pc + 1 then cv.jumped.modify pc (· + 1) else cv.jumped,
+            differs := differs }
+
+/-- The end state, as one hash: the nonzero words, the pcs, the
+nonzero locals, in a fixed order. -/
+def M.fingerprint (m : M) : UInt64 :=
+  let ws := (m.mem.toArray.filter (·.2 != 0)).map (fun ((x, i), v) => s!"{x}[{i}]={v}")
+  let ls := m.loc.map fun l =>
+    let xs := (l.toArray.filter (·.2 != 0)).map (fun (x, v) => s!"{x}={v}")
+    ",".intercalate (xs.qsort (· < ·)).toList
+  hash (",".intercalate (ws.qsort (· < ·)).toList ++ "|" ++ toString m.pcs.toList ++ "|" ++
+    "/".intercalate ls.toList)
+
+/-- One run. With `stop`, it ends at the first violation, which is
+all the harness needs of it. -/
+def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option Cov) :
+    RunRes × Option Cov := Id.run do
   let mut m : M := { pcs := Array.replicate ncpu 0, loc := Array.replicate ncpu {} }
+  let mut cov := cov
   let mut x := seed
-  let mut sleeps := 0
-  let mut bumps := 0
-  let mut sets := 0
-  let mut checks := 0
-  let mut readyChecks := 0
-  let mut bad := 0
+  let mut res : RunRes := {}
   let mut stall := 0
   let mut who := 0
-  for _ in [0:steps] do
+  for t in [0:steps] do
+    if stop && res.bad != 0 then break
+    res := { res with steps := t + 1 }
     x := lcg x
     if stall == 0 then
       who := (x / 65536) % ncpu
@@ -117,24 +185,135 @@ def run (ncpu steps seed : Nat) : IO Unit := do
          else if raw % 4 == 0 then 0 else raw % 256)
       else if pc == 366 then (if raw % 3 == 0 then 3 else raw % 3)
       else raw % 2
-    if pc == 362 && (m.cpuOf who).l "cur" == (m.cpuOf who).l "sq" then sleeps := sleeps + 1
-    if pc == 242 then bumps := bumps + 1
-    if pc == 515 then sets := sets + 1
-    m := stepM m who v
+    if pc == 362 && (m.cpuOf who).l "cur" == (m.cpuOf who).l "sq" then
+      res := { res with sleeps := res.sleeps + 1 }
+    if pc == 242 then res := { res with bumps := res.bumps + 1 }
+    if pc == 515 then res := { res with sets := res.sets + 1 }
+    let m' := stepM prog m who v
+    if let some cv := cov then
+      if let some ins := prog[pc]? then
+        cov := some (cv.record ins (m.cpuOf who) m m' who)
+    m := m'
     -- the statement, where no CPU is inside a call
     let cs := (List.range ncpu).map m.cpuOf
     if cs.all (fun c => !inAny c.pc) then
       let g := m.g
       for c in cs do
         if waitB c then
-          checks := checks + 1
+          res := { res with checks := res.checks + 1 }
           if Spec.ready ((absTio g).read (c.l "vmin") (c.l "vtime")) (absSt g) (c.l "n") then
-            readyChecks := readyChecks + 1
-            if !(g "seq" 0 != c.l "sq" || cs.any inWinB) then bad := bad + 1
-  IO.println s!"cpus {ncpu} steps {steps}: looks asleep {sleeps}, wakes after a byte {bumps}, after settings {sets}, checks {checks} ({readyChecks} of a read that could be answered), violations {bad}"
-  if sleeps == 0 || bumps == 0 || sets == 0 || readyChecks == 0 then
-    throw (IO.userError "an event the statement is about never happened")
-  if bad != 0 then throw (IO.userError "no lost wakeup violated")
+            res := { res with readyChecks := res.readyChecks + 1 }
+            if !(g "seq" 0 != c.l "sq" || cs.any inWinB) then
+              if res.bad == 0 then res := { res with firstBad := t + 1 }
+              res := { res with bad := res.bad + 1 }
+  return ({ res with fp := m.fingerprint }, cov)
 
-#eval run 3 200000 1
-#eval run 4 200000 7
+def eventsOK (r : RunRes) : Bool :=
+  r.sleeps != 0 && r.bumps != 0 && r.sets != 0 && r.readyChecks != 0
+
+/-- The runs: (CPUs, steps, seed). -/
+def runs : List (Nat × Nat × Nat) := [(3, 200000, 1), (4, 200000, 7)]
+def deepRuns : List (Nat × Nat × Nat) :=
+  (List.range 8).map fun i => (3 + i % 2, 200000, 101 + i)
+
+/-! ## The harness's mutants -/
+
+/-- The negation sim_mutate.py's `negate` writes, with `.and` and
+`.or` by De Morgan. -/
+def negC : Cond → Cond
+  | .tt => .ne (.lit 0) (.lit 0)
+  | .eq a b => .ne a b
+  | .ne a b => .eq a b
+  | .lt a b => .lt b (.add a (.lit 1))
+  | .and a b => .or (negC a) (negC b)
+  | .or a b => .and (negC a) (negC b)
+
+/-- One edit line; the pcs it changed. -/
+def edit (p : Array Instr) (ws : List String) : Except String (Array Instr × List Nat) := do
+  let at_ (i : Nat) := p.getD i .fence
+  match ws with
+  | ["del", i] => let i := i.toNat!; return (p.set! i (.prim "nop"), [i])
+  | ["swap", i] =>
+    let i := i.toNat!
+    return ((p.set! i (at_ (i + 1))).set! (i + 1) (at_ i), [i, i + 1])
+  | "val" :: i :: w =>
+    let i := i.toNat!
+    let e ← match w with
+      | ["lit", n] => pure (Expr.lit n.toNat!)
+      | ["var", x] => pure (Expr.var x)
+      | _ => throw s!"bad value {w}"
+    match at_ i with
+    | .store r _ => return (p.set! i (.store r e), [i])
+    | .xchg x r _ => return (p.set! i (.xchg x r e), [i])
+    | _ => throw s!"pc {i} is not a store or an exchange"
+  | ["neg", i] =>
+    let i := i.toNat!
+    match at_ i with
+    | .br c t => return (p.set! i (.br (negC c) t), [i])
+    | _ => throw s!"pc {i} is not a branch"
+  | ["jmp", i, t] => let i := i.toNat!; return (p.set! i (.jmp t.toNat!), [i])
+  | _ => throw s!"bad edit {ws}"
+
+def harness (deep : Bool) : IO UInt32 := do
+  let lines := (← (← IO.getStdin).readToEnd).splitOn "\n"
+  let mut prog := progR.toArray
+  let mut cover := false
+  let mut alts : Std.HashMap Nat (List (Nat × Expr)) := {}
+  for line in lines do
+    let ws := (line.splitOn " ").filter (· != "")
+    match ws with
+    | [] => pure ()
+    | ["cover"] => cover := true
+    | ["alt", q, pc, "lit", n] => alts := alts.insert pc.toNat! ((q.toNat!, .lit n.toNat!) :: alts.getD pc.toNat! [])
+    | ["alt", q, pc, "var", x] => alts := alts.insert pc.toNat! ((q.toNat!, .var x) :: alts.getD pc.toNat! [])
+    | _ =>
+      match edit prog ws with
+      | .ok (p, pcs) =>
+        prog := p
+        for i in pcs do IO.println s!"ins {i} {(prog.getD i .fence).toLean}"
+      | .error e => IO.eprintln e; return 2
+  let n := prog.size
+  let mut cov : Option Cov :=
+    if cover then some { n := .replicate n 0, changed := .replicate n 0, jumped := .replicate n 0,
+                         alts := alts } else none
+  let mut r := 0
+  for (ncpu, steps, seed) in (if deep then deepRuns else runs) do
+    let (res, cv) := run prog ncpu steps seed true cov
+    cov := cv
+    if res.bad != 0 then
+      IO.println s!"kill {r} {res.firstBad} no lost wakeup violated"
+      return 0
+    if !eventsOK res then
+      IO.println s!"kill {r} {res.steps} an event the statement is about never happened: sleeps {res.sleeps}, byte wakes {res.bumps}, settings wakes {res.sets}, answerable checks {res.readyChecks}"
+      return 0
+    IO.println s!"print {r} {res.fp}"
+    r := r + 1
+  if let some cv := cov then
+    for pc in [0:n] do
+      if cv.n[pc]! != 0 then
+        IO.println s!"cover {pc} {cv.n[pc]!} {cv.changed[pc]!} {cv.jumped[pc]!}"
+    for ((pc, q), d) in cv.differs.toList do
+      IO.println s!"differs {pc} {q} {d}"
+  IO.println "done"
+  return 0
+
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | ["--prog"] =>
+    for ins in progR do IO.println ins.toLean
+    return 0
+  | ["--harness"] => harness false
+  | ["--harness", "--deep"] => harness true
+  | [] =>
+    let mut ok := true
+    for (ncpu, steps, seed) in runs do
+      let (r, _) := run progR.toArray ncpu steps seed false none
+      IO.println s!"cpus {ncpu} steps {steps}: looks asleep {r.sleeps}, wakes after a byte {r.bumps}, after settings {r.sets}, checks {r.checks} ({r.readyChecks} of a read that could be answered), violations {r.bad}"
+      if !eventsOK r then
+        IO.eprintln "an event the statement is about never happened"; ok := false
+      if r.bad != 0 then
+        IO.eprintln "no lost wakeup violated"; ok := false
+    return if ok then 0 else 1
+  | _ =>
+    IO.eprintln "usage: tty_rw_sim [--prog | --harness [--deep]]"
+    return 2

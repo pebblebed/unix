@@ -16,7 +16,8 @@
 # trusted C built by the root Makefile's pattern rule.
 # tty_rw_wait.lean, proof only and named in the lake build line, is no
 # lost wakeup of that program; tty_rw_sim.lean is its simulator (the
-# events counted), run by hand; tty_rw_reach.lean, proof only and named
+# events counted), the tty_rw_sim executable, run by hand and by
+# tools/sim_mutate.py, never by make; tty_rw_reach.lean, proof only and named
 # likewise, is a schedule on which a reader of it comes to wait. ldisc_sim.lean is the simulator, run by hand.
 ROOT := ../..
 include $(ROOT)/mk/flags.mk
