@@ -152,12 +152,18 @@ uint64_t sys_fstat(uint64_t fd)
 uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg)
 {
     struct file *f;
+    uint64_t pa;
     uint64_t r;
     f = fd_file(fd);
     if (f == NULL) {
         r = ERR(EBADF);
     } else {
-        r = file_ioctl(f, req, arg);
+        pa = file_is_path(f);
+        if (pa != 0) {
+            r = ERR(EBADF);
+        } else {
+            r = file_ioctl(f, req, arg);
+        }
         file_put(f);
     }
     return r;

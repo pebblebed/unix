@@ -76,7 +76,12 @@ get, use, put, with no check and no lock (grain c2):
     sys_fstat        file_stat(f)             (calls.c's stat_of of f and its vnode)
     sys_ioctl        file_ioctl(f, req, arg)  (f's ioctl over the scratch area, or ERR(ENOTTY))
 
-An instance is one `Inst2` (the C name, the use's call text), one
+sys_fstat takes an O_PATH file, as Linux's fdget_raw does; sys_ioctl
+refuses one with EBADF before the use, as fdget does (grain c11), by
+the first shape's `file_is_path(f)` (`path2`, `Inst2`'s `pathOk`).
+
+An instance is one `Inst2` (the C name, the use's call text, whether
+it takes an O_PATH file), one
 `fnOf2` in fdcall_gen.lean's list with its parameters, one line at
 `shape2_tr` and one conjunct in `calls_eq`; `shape2_tr` is proved
 once, for every `Inst2`, and states the result, the reference and
@@ -130,10 +135,11 @@ at zero, the call runs, in at most `(shape i).size` instructions, to
 * memory is as it was: the program stores nothing.
 
 Of every instance of the second (`shape2_tr`, the structure `Post2`):
-the result is ERR(EBADF) with no file, else what the use returned; a
-run that got a file used it once and put it exactly once, that file;
-the calls are the get, the use and the put, and no other
-(`shape2_calls`); memory is as it was.
+the result is ERR(EBADF) with no file or one refused as O_PATH, else
+what the use returned; a run that got a file put it exactly once, that
+file, and used it once unless it was refused; the calls are the get,
+the O_PATH test where the instance refuses one, the use and the put,
+and no other (`shape2_calls`); memory is as it was.
 
 ## What the link to files/fd.lean lacks
 
@@ -301,32 +307,43 @@ theorem shape_tr (i : Inst) (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 
 /-! ## The second shape: get, use, put, no check and no lock -/
 
-/-- A call of the second shape: its C name and its use's call text
-(`r = ...`). -/
+/-- A call of the second shape: its C name, its use's call text
+(`r = ...`), and whether it takes an O_PATH file (Linux's fdget_raw)
+or refuses one with EBADF (fdget). -/
 structure Inst2 where
   name : String
   use : String
+  pathOk : Bool
 
 def use2Body : Stmt := .seq (one "used") (.load "r" (Ref.at "ause" (v "f")))
+
+/-- `s`, or, when O_PATH files are refused, EBADF on one and else `s`. -/
+def path2 (ok : Bool) (s : Stmt) : Stmt :=
+  if ok then s
+  else .seq (.call pathCall pathBody) (.ite (.ne (v "pa") (.lit 0)) (.assign "r" errEBADF) s)
 
 /-- get, use, put. -/
 def shape2 (i : Inst2) : Stmt :=
   .seq (.call getCall getBody)
     (.ite (.eq (v "f") NONE) (.assign "r" errEBADF)
-      (.seq (.call i.use use2Body) (.call putCall putBody)))
+      (.seq (path2 i.pathOk (.call i.use use2Body)) (.call putCall putBody)))
 
-def fstatI : Inst2 := { name := "sys_fstat", use := "r = file_stat(f)" }
-def ioctlI : Inst2 := { name := "sys_ioctl", use := "r = file_ioctl(f, req, arg)" }
+def fstatI : Inst2 := { name := "sys_fstat", use := "r = file_stat(f)", pathOk := true }
+def ioctlI : Inst2 :=
+  { name := "sys_ioctl", use := "r = file_ioctl(f, req, arg)", pathOk := false }
 
 /-- The ghosts at zero, at entry. -/
 def Start2 (l : Loc) : Prop := l "gets" = 0 ∧ l "puts" = 0 ∧ l "used" = 0
 
 /-- What a run of the second shape from memory `g0` and locals `l0`
 ends in. -/
-structure Post2 (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
+structure Post2 (i : Inst2) (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   mem : g = g0
-  /-- The result: EBADF with no file, else the use's. -/
+  /-- The result: EBADF with no file or a refused O_PATH one, else the
+  use's. -/
   result : l "r" = if g0 "afile" (l0 "fd") = 0 then 2 ^ 64 - 9
+                   else if i.pathOk = false ∧ g0 "aopath" (g0 "afile" (l0 "fd")) ≠ 0 then
+                     2 ^ 64 - 9
                    else g0 "ause" (g0 "afile" (l0 "fd"))
   /-- One reference got with a file, none without. -/
   gets : l "gets" = if g0 "afile" (l0 "fd") = 0 then 0 else 1
@@ -334,27 +351,33 @@ structure Post2 (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   puts : l "puts" = l "gets"
   /-- The put is of the file got. -/
   putf : g0 "afile" (l0 "fd") ≠ 0 → l "putf" = g0 "afile" (l0 "fd")
-  /-- The use ran exactly when a file was got. -/
-  used : l "used" = l "gets"
+  /-- The use ran exactly when a file was got and not refused. -/
+  used : l "used" = if g0 "afile" (l0 "fd") ≠ 0 ∧
+                       (i.pathOk = true ∨ g0 "aopath" (g0 "afile" (l0 "fd")) = 0) then 1 else 0
 
 /-- The second shape, of every instance. -/
 theorem shape2_tr (i : Inst2) (g0 : Store) (l0 : Loc) (h0 : Start2 l0) :
-    Tr B id (shape2 i).size (fun g l => g = g0 ∧ l = l0) (shape2 i) (Post2 g0 l0) :=
+    Tr B id (shape2 i).size (fun g l => g = g0 ∧ l = l0) (shape2 i) (Post2 i g0 l0) :=
   Tr.wp (fun g l ⟨hg, hl⟩ => by
     subst hg hl
     obtain ⟨hgets, hputs, hused⟩ := h0
-    simp only [shape2, getBody, use2Body, putBody, one, wp, v, NONE, errEBADF, Ref.at,
-      Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false,
-      true_and]
+    obtain ⟨name, use, ok⟩ := i
+    cases ok <;>
+    simp only [shape2, path2, getBody, pathBody, use2Body, putBody, one, wp, v, NONE, errEBADF,
+      Ref.at, Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true,
+      ite_false, true_and, Bool.false_eq_true] <;>
     by_cases hf : g "afile" (l "fd") = 0 <;>
-    simp [hf, hgets, hputs, hused] <;>
-    constructor <;> simp [hf, hgets, hputs, hused])
+    by_cases ho : g "aopath" (g "afile" (l "fd")) = 0 <;>
+    simp [hf, ho, hgets, hputs, hused] <;>
+    constructor <;> simp [hf, ho, hgets, hputs, hused])
 
 theorem fstat_tr (g0 : Store) (l0 : Loc) (h0 : Start2 l0) :
-    Tr B id (shape2 fstatI).size (fun g l => g = g0 ∧ l = l0) (shape2 fstatI) (Post2 g0 l0) :=
+    Tr B id (shape2 fstatI).size (fun g l => g = g0 ∧ l = l0) (shape2 fstatI)
+      (Post2 fstatI g0 l0) :=
   shape2_tr fstatI g0 l0 h0
 theorem ioctl_tr (g0 : Store) (l0 : Loc) (h0 : Start2 l0) :
-    Tr B id (shape2 ioctlI).size (fun g l => g = g0 ∧ l = l0) (shape2 ioctlI) (Post2 g0 l0) :=
+    Tr B id (shape2 ioctlI).size (fun g l => g = g0 ∧ l = l0) (shape2 ioctlI)
+      (Post2 ioctlI g0 l0) :=
   shape2_tr ioctlI g0 l0 h0
 
 /-- The calls a statement's text makes, in order (a call's body is
@@ -375,8 +398,9 @@ theorem shape_calls (i : Inst) :
 /-- The second shape's calls: the get, the use, the put, and no
 other. -/
 theorem shape2_calls (i : Inst2) :
-    callTexts (shape2 i) = [getCall, i.use, putCall] := by
-  simp [shape2, callTexts]
+    callTexts (shape2 i) =
+      if i.pathOk then [getCall, i.use, putCall] else [getCall, pathCall, i.use, putCall] := by
+  cases i with | mk name use ok => cases ok <;> simp [shape2, path2, callTexts]
 
 /-! ## The instances' theorems -/
 
@@ -409,8 +433,8 @@ theorem calls_eq :
       "ok = file_has_lseek(f)", "file_pos_lock(f)",
       "r = file_lseek(f, off, whence)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape2 fstatI) = ["f = fd_file(fd)", "r = file_stat(f)", "file_put(f)"] ∧
-    callTexts (shape2 ioctlI) = ["f = fd_file(fd)", "r = file_ioctl(f, req, arg)",
-      "file_put(f)"] := by
+    callTexts (shape2 ioctlI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
+      "r = file_ioctl(f, req, arg)", "file_put(f)"] := by
   decide
 
 /-- info: 'Files.FdCall.shape_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/

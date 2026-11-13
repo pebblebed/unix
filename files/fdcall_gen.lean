@@ -29,7 +29,8 @@ def lseekFn : Fn :=
 by the get's text. -/
 def fnOf2 (i : Inst2) (params : String) (names : List String) : Fn :=
   { name := i.name, params := params, paramNames := names, body := shape2 i,
-    retType := "uint64_t", retVal := some (.var "r"), extraLocals := ["f"] }
+    retType := "uint64_t", retVal := some (.var "r"),
+    extraLocals := if i.pathOk then ["f"] else ["f", "pa"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

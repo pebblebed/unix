@@ -211,7 +211,8 @@ bodies):
                        TCSETS and its forms and TCFLSH from a
                        background caller stop it with SIGTTOU; any
                        other request ENOTTY; ENOTTY on a file that is
-                       not a terminal, EBADF otherwise. A request's
+                       not a terminal, EBADF on an O_PATH file or no
+                       file, as Linux's fdget. A request's
                        structure is copied in and back out whole
                        whichever way it moves
     writev        20   descriptors as write; at most WRITEV_IOV_MAX
