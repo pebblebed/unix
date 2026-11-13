@@ -980,7 +980,7 @@ one put; the clamp is files/mtab.lean's clamp_len, already emitted)
 and sys_chdir (the lookup's vnode is handed to the context, which
 takes over the reference, or is put when it is not a directory:
 exactly one of the two).
-(c7, alone, with care) sys_openat in a new files/opencall.lean: the
+(c7, alone, with care; taken, 2026-11-13) sys_openat in a new files/opencall.lean: the
 vnode from `resolve` is put exactly once on every path, the four
 refusals and the open's failure among them, and the file opened is
 the slot's on success and put when the install fails.
