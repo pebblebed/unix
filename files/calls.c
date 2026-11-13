@@ -15,6 +15,7 @@
 #include "files/vncall_prims.h"
 #include "files/fdtab_prims.h"
 #include "files/cwdcall_prims.h"
+#include "files/fcntl_prims.h"
 #include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
@@ -248,46 +249,19 @@ uint64_t vn_stat(struct vnode *v) { return stat_of(NULL, v); }
 
 struct fdtable *fd_table(void) { return files(); }
 
-uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
+/* sys_fcntl is emitted (files/fcntl.c, from files/fcntl.lean). Here
+ * are the status flags' read and store it calls for F_GETFL and
+ * F_SETFL, with their contracts in files/fcntl_prims.h. */
+
+uint64_t file_status_flags(struct file *f)
 {
-    struct fdtable *t = files();
-    if (t == NULL)
-        return ERR(EBADF);
-    switch (cmd) {
-    case F_DUPFD:
-    case F_DUPFD_CLOEXEC: {
-        struct file *f = fd_lookup(t, fd);
-        if (f == NULL)
-            return ERR(EBADF);
-        uint64_t r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg);
-        if (IS_ERR(r))
-            file_put(f);
-        return r;
-    }
-    case F_GETFD:
-        return fd_get_cloexec(t, fd);                /* FD_CLOEXEC is 1 */
-    case F_SETFD:
-        return fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0);
-    case F_GETFL: {
-        struct file *f = fd_lookup(t, fd);
-        if (f == NULL)
-            return ERR(EBADF);
-        uint64_t r = f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH);
-        file_put(f);
-        return r;
-    }
-    case F_SETFL: {
-        struct file *f = fd_lookup(t, fd);
-        if (f == NULL)
-            return ERR(EBADF);
-        uint64_t keep = f->flags & ~(uint64_t)(O_APPEND | O_NONBLOCK);
-        __atomic_store_n(&f->flags, keep | (arg & (O_APPEND | O_NONBLOCK)), __ATOMIC_RELEASE);
-        file_put(f);
-        return 0;
-    }
-    default:
-        return ERR(EINVAL);
-    }
+    return f->flags & (O_ACCMODE | O_APPEND | O_NONBLOCK | O_PATH);
+}
+
+void file_set_status_flags(struct file *f, uint64_t arg)
+{
+    uint64_t keep = f->flags & ~(uint64_t)(O_APPEND | O_NONBLOCK);
+    __atomic_store_n(&f->flags, keep | (arg & (O_APPEND | O_NONBLOCK)), __ATOMIC_RELEASE);
 }
 
 /* --- access, getcwd, chdir, readlinkat ------------------------------ */
