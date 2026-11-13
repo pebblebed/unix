@@ -531,7 +531,7 @@ concurrency/lend_scan.lean's `scan_bounds_tso` (a TSO run from a
 reached state as the SC run of its instructions) and
 runqueue2_tso.lean. Check: `lake build scheduler.runqueue2_zero`,
 `#print axioms` pinned, no sorry.
-G4 (done, 15ec322; LARGER MODEL: a 2000-line simulation proof to re-read and
+G4 (done, e9bc9bc; LARGER MODEL: a 2000-line simulation proof to re-read and
 generalise, where the right excuse has to be found, not copied).
 scheduler/whole2_rf.lean beside whole2_r.lean, as whole2_jf.lean is
 beside whole2_j.lean: `RelF c a F` with `JQF` in place of `JQ`, and
@@ -567,7 +567,7 @@ source at every instant, not only the quiet ones (24 runs, 146528
 instants with a thread in mid-move, every clause held; it fails if
 no instant had one). Nothing over whole2 rebuilt but whole2_jf (one
 field).
-G5 (done, 2026-11-13, the commit after G4's; LARGER MODEL; after G4). scheduler/whole2_q.lean: the requeue
+G5 (done, 6836911; LARGER MODEL; after G4). scheduler/whole2_q.lean: the requeue
 beside the loop as one transition system. State: a `Sys n` of
 whole2's program and a `Sys m` of runqueue2's (agents at pcs 3 to
 62), sharing `g`; a step is a step of either. The source `F` is
