@@ -6384,13 +6384,32 @@ SLAB_MAX steps whose image under `rmap.φ` moves (`movesC`).
 alone dropped, so `section_boundedA` applies. The stutters, the real
 acquire's own steps inside one abstract instruction, are not counted
 or bounded here; the axiom guard is added.
-g3 (smaller model; taken, 2026-11-12). A boot exercise of what kfree now catches and
+g3 (smaller model; done, f890964). A boot exercise of what kfree now catches and
 of a frame's return. File: arch/x86_64/boot/start.c, mem_selftest
 only (trusted C). Change: allocate FRAME_SIZE / 16 + 1 objects of
 16 bytes (two frames), free all, and assert frame_nfree rose by one
 (one frame kept, one returned); no deliberate bad free, which
 panics by design. Check: `make NOCHECK=1`, test/boot/run.sh PASS,
 test/diff/run.sh PASS.
+Done (f890964): mem_selftest allocates FRAME_SIZE / 16 + 1 objects
+of 16 bytes (each 16-aligned, no two the same), frees them all, and
+panics unless frame_nfree after the frees is its value before them
+plus one; at boot it is, so the slab did what `frame_return_empty`
+and "A frame goes back" say (one frame kept, the other returned), and
+the selftest line still prints. No bad free is made. With it,
+g1's want: slab_sim.py gains a crowd, one run in ten (eight CPUs,
+1024-byte objects, four to a frame, each holder parked with its
+object for 200 to 3000 of its turns), and counts the free into a
+frame that keeps objects out while another frame of the class is
+listed (it never happened before; now about a hundred times). The
+program still holds one object per CPU (the free follows the alloc
+in progA); the crowd gets several objects of a frame out by several
+CPUs, which is all the mutant needed. The mutant g1 left alive, the
+count test (138) alone made a jump to the return, now fails ("a
+frame returned with its count not zero") and is the fifth of
+`--mutants`, "5 of 5 failed". Gate: `make` (no warning, every
+matches line), test/boot/run.sh PASS, test/diff/run.sh PASS; after
+the rebase over S4's C, `make NOCHECK=1` and both tests again.
 g4 (larger model: a new simulation between two programs with
 different step grain, no module to imitate closely). The join of
 the slab's one-step frame_alloc and frame_free to frame.lean's
