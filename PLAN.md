@@ -2093,7 +2093,7 @@ order). In concurrency/lockorder.c as L1 and L2 are, no emitted
 byte changed. Only if LOCKORDER orders the two kinds against each
 other; if it does not, write that and stop. Wanted: the owner's
 word, 2026-11-13.
-X3 (a trial, on the owner's word of 2026-11-13; smaller model with
+X3 (taken, 2026-11-13) (a trial, on the owner's word of 2026-11-13; smaller model with
 care; alone, in a directory of its own). An exhaustive check of
 liveness on the model's own programs, beside the simulators' random
 runs. Lasso (github.com/verse-lab/Lasso, the LTL model checker
