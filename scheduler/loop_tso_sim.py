@@ -23,15 +23,10 @@
 #     list's theorems) on the drained view.
 # The events the theorem is about are counted, and a run of the whole
 # that saw none of some kind fails. From the repository root:
-#   python3 scheduler/loop_tso_sim.py [2] [runs]
+#   python3 scheduler/loop_tso_sim.py [runs]
 import os, random, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-# The program: whole2.lean's (the doubly linked level lists). A first
-# argument `2` is accepted and means the same: it once chose this
-# program over whole.lean's, the first family's, which is gone.
-if len(sys.argv) > 1 and sys.argv[1] == '2':
-    del sys.argv[1]
 import whole2_sim as ws
 PROG, N, ev, evc, ref, gget, Bad, SWITCH, ENTRY, L_ = (ws.PROG, ws.N, ws.ev, ws.evc, ws.ref, ws.gget,
                                                        ws.Bad, ws.SWITCH, ws.ENTRY, ws.L_)
