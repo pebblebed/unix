@@ -2841,6 +2841,28 @@ list in the witness is not empty), equal to what the wake's scan
 finds (`below`, `tHead`), and after a pop the best remaining; and the
 body's theorem for turnstile_change_pri under the walk's precondition
 (the thread enrolled on the lock, the lock's chain held).
+What landed: concurrency/turnstile2_export.lean. `bestLevel g u`,
+the scan `best` from level 0 with a bound of NPRIO (NPRIO when every
+level is empty), with `bestLevel_spec`, `bestLevel_eq`, and
+`best_witness` (the least level whose witness list is not empty).
+`best_is_min`: with no CPU on the lock at a `lagging` pc (block 18
+to 34, wake 64 and 66 to 70, move 107 to 121), the best level is the
+least `tpri` over the threads whose `on` names the lock, had by the
+head of that level: lend_walk2's `turnstile_best` from NPRIO;
+`best_is_min_held` discharges the hypothesis for any CPU in the
+lock's chain section off those pcs. `wake_scan_best` (branch 56 with
+a head, and 60 to 63) and `second_scan_best` (branch 82 with a head):
+`q` is the best level, `t` its head. `pop_best_rest` (71 to 85): the
+popped level is no worse than the best remaining, the popped thread
+names no lock, and the best remaining is the least `tpri` of the
+threads naming the lock: lend_walk2's pop then best. The move:
+`move_frame` (98 to 122 write only head, tail, tnext, tprev, and
+tpri only at 121 of `t`), `move_stays` (pc 100, `q = p`: the thread
+already on level `p`), `move_lands` (the step at 121: `t` last of
+level `p`, `tpri t = p`, `on t = l`, nothing else changed), with
+`move_enrolled` the precondition from 98 to 122. Every statement
+followed from `Inv` as it stands; no clause was added. Axioms
+propext, Classical.choice and Quot.sound; no sorry, no warning.
 T.10, the order: turnstile2_fifo.lean (first in first out within a
 level; a sleeper at position i of its level is taken within i + 1
 pops that find the better levels empty; membership per lock as a
