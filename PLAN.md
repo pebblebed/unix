@@ -2697,10 +2697,20 @@ lemma and none takes a hypothesis beyond its pc and, at a branch, its
 condition. The pcs with no lemma are 53, 65 and 102, which
 `CpuOK.dead` says no CPU reaches. T.7 calls 110, 117 and 119 with no
 hypothesis. The family builds with no sorry and no warning.
-T.7, the step theorem (taken, 2026-11-12). Files: turnstile2_thm.lean. Statement:
+T.7, the step theorem (done, d120737). Files: turnstile2_thm.lean. Statement:
 `inv_step` (every step keeps `Inv`: cases on the pc by model/
 Tactics.lean's `pc_cases`, a branch's sides by cases on its
 condition) and `inv_reach`. Imitate: concurrency/turnstile_step.lean.
+T.7 (done, 2026-11-13, d120737). concurrency/turnstile2_thm.lean:
+`inv_step` by `pc_cases` in four windows of the pc (0 to 32, 32 to 64,
+64 to 96, 96 to 126), each case one step lemma applied: a branch's
+two sides by cases on its condition (`_t`, `_f`), 3, 47, 124 and 125
+by `step_tail`, 4 to 7 by `step_pre`, 9 to 13 by `step_spin`, 41 to 45
+by `step_sleep`, 53, 65 and 102 by `CpuOK.dead`, past 125 by
+`CpuOK.pcMax`; `inv_reach` from `inv_init`. No lemma took a hypothesis
+beyond its pc and condition. The module builds in about two seconds
+once its imports are built; its axioms are propext, Classical.choice
+and Quot.sound. No sorry, no warning.
 T.8, the named theorems, each from `Inv` of a reachable state, their
 statements being in turnstile2_inv.lean already (`ChainExclusive`
 (in), `WakeFindsBlocked`, `Ownership`, `ActiveNamed`, `Fifos`,
