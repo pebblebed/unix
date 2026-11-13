@@ -2789,7 +2789,7 @@ list in the witness is not empty), equal to what the wake's scan
 finds (`below`, `tHead`), and after a pop the best remaining; and the
 body's theorem for turnstile_change_pri under the walk's precondition
 (the thread enrolled on the lock, the lock's chain held).
-T.10, the order: turnstile2_fifo.lean (first in first out within a
+T.10 (taken, 2026-11-13), the order: turnstile2_fifo.lean (first in first out within a
 level; a sleeper at position i of its level is taken within i + 1
 pops that find the better levels empty; membership per lock as a
 function of the state, the count the sum over levels). Imitate:
