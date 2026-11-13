@@ -1970,7 +1970,12 @@ tty-class adaptive lock, each passing on its panic.
 Cut by the coordinating session (2026-11-13, 04:35 UTC), the rows'
 own smaller-model grains being nearly all done; the owner may strike
 either:
-X1 (smaller model, by imitation; alone; taken, 2026-11-13). lib/string.c emitted.
+X1 (smaller model, by imitation; alone; done, 47aabb0). lib/string.c
+emitted. Done: memcpy, memset, memcmp, strlen and strncmp are proved
+in lib/string_run.lean and emitted; their object calls nothing.
+strstr stays trusted in lib/strstr.c: it returns char * from a
+const char *, and the printer has no cast that drops const (wanted:
+a cast Expr, or a Ctx.convert the caller can set).
 Files: a new lib/string.lean and string_gen.lean, lib/string.c
 (then generated), lib/Makefile, the root Makefile's check line,
 lakefile.toml, arch/x86_64/INVARIANTS.md's trusted list. Six
