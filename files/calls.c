@@ -17,6 +17,7 @@
 #include "files/cwdcall_prims.h"
 #include "files/fcntl_prims.h"
 #include "files/opencall_prims.h"
+#include "files/pipe2call_prims.h"
 #include "files/pack_prims.h"
 #include "files/pipe.h"
 #include "devices/tty/tty.h"
@@ -277,36 +278,19 @@ uint64_t vn_readlink(struct vnode *v) { return S_ISLNK(v->mode) ? ERR(ENOSYS) : 
 
 /* --- pipe2 ---------------------------------------------------------- */
 
-/* pipe2(fds, flags): the two descriptors into the scratch area as
- * Linux's two ints, the read end first. O_CLOEXEC marks both,
- * O_NONBLOCK makes both non-blocking; any other flag is EINVAL. */
-uint64_t sys_pipe2(uint64_t flags)
+/* sys_pipe2 is emitted (files/pipe2call.c, from files/pipe2call.lean:
+ * of the two files made, each is a slot's or is put, exactly once).
+ * Here are the primitives it calls (and fd_table, above), with their
+ * contracts in files/pipe2call_prims.h. pipe2(fds, flags): the two descriptors into
+ * the scratch area as Linux's two ints, the read end first. O_CLOEXEC
+ * marks both, O_NONBLOCK makes both non-blocking; any other flag is
+ * EINVAL. */
+bool pipe2_flags_ok(uint64_t flags) { return (flags & ~(uint64_t)(O_CLOEXEC | O_NONBLOCK)) == 0; }
+
+void pipe2_store_fds(uint64_t a, uint64_t b)
 {
-    struct fdtable *t = files();
-    if (t == NULL)
-        return ERR(EPERM);
-    if ((flags & ~(uint64_t)(O_CLOEXEC | O_NONBLOCK)) != 0)
-        return ERR(EINVAL);
-    struct file *rd = NULL, *wr = NULL;
-    uint64_t r = pipe_create(flags & O_NONBLOCK, &rd, &wr);
-    if (IS_ERR(r))
-        return r;
-    bool cloexec = (flags & O_CLOEXEC) != 0;
-    uint64_t a = fd_install(t, rd, cloexec, 0);
-    if (IS_ERR(a)) {
-        file_put(rd);
-        file_put(wr);
-        return a;
-    }
-    uint64_t b = fd_install(t, wr, cloexec, 0);
-    if (IS_ERR(b)) {
-        fd_close(t, a);
-        file_put(wr);
-        return b;
-    }
     uint32_t fds[2] = { (uint32_t)a, (uint32_t)b };
     memcpy(scratch(), fds, sizeof fds);
-    return 0;
 }
 
 /* --- poll ----------------------------------------------------------- */

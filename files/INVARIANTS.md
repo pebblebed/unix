@@ -320,6 +320,27 @@ file_open_vnode's (the file takes a vnode reference of its own) and on
 fd_install's (the table takes the reference over on success only).
 Not proved: the link to fd.lean's and vnode.lean's count equations
 (grain c10).
+sys_pipe2 (files/pipe2call.lean -> pipe2call.c; it was calls.c's,
+trusted): the table (fd_table, calls.c's files(); EPERM with
+none), the flags (EINVAL for any but O_CLOEXEC and O_NONBLOCK), both
+before anything is made; pipe_create's two files, each installed;
+when the first install fails both are put, when the second fails the
+first slot is closed again (fd_close) and the second put; on success
+the two descriptors are stored (pipe2_store_fds). Guarantees, run
+alone from any answers of its primitives (shape_tr, model/Seq.lean):
+the result on each of the six ways out (EPERM, EINVAL, pipe_create's
+error, the first install's, the second's, else 0); of each file made,
+it is a slot's at the end or its reference is dropped (put, or the
+close of the slot it went into), exactly once, on every run, and
+nothing is made on the two refusals or pipe_create's error; the calls
+the text makes are those (calls_eq). Relies on fdtab_prims.h's
+(fd_table) and pipe2call_prims.h's contracts (calls.c: the flag test
+reads its argument, the store touches no count), pipe.h's pipe_create
+(pipe_alloc.c: two distinct files with one reference each, or an
+error and nothing made), and on slot `a` still holding the read end
+when the undo closes it (another thread of the group may close and
+reuse it in between; pipe2call.lean's header). Not proved: the links
+to fd.lean's and pipe.lean's invariants (grain c10's kind).
 
 Proved for the contexts over fscontext.c's text in the same style
 (files/fscontext_inv.lean): vnode_count, a vnode's count is the
@@ -901,9 +922,9 @@ vfs_path_of around the walk, and of calls.c (but read, write,
 getdents64, lseek, fstat and ioctl's balance on their own runs,
 fdcall.lean, close, dup, dup2 and dup3's, fdtab.lean, fcntl's,
 fcntl.lean, stat, faccessat and readlinkat's, vncall.lean,
-getcwd's and chdir's, cwdcall.lean, and openat's, opencall.lean;
-their links to fd.lean's, vnode.lean's and fscontext.lean's
-invariants are owed);
+getcwd's and chdir's, cwdcall.lean, openat's, opencall.lean, and
+pipe2's, pipe2call.lean; their links to fd.lean's, vnode.lean's,
+fscontext.lean's and pipe.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:

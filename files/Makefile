@@ -24,7 +24,8 @@
 # the descriptor table (fdtab.lean -> fdtab.c: sys_close, sys_dup,
 # sys_dup2, sys_dup3), the calls on the working directory
 # (cwdcall.lean -> cwdcall.c: sys_getcwd, sys_chdir), sys_fcntl
-# (fcntl.lean -> fcntl.c), and sys_openat (opencall.lean -> opencall.c).
+# (fcntl.lean -> fcntl.c), sys_openat (opencall.lean -> opencall.c),
+# and sys_pipe2 (pipe2call.lean -> pipe2call.c).
 # vfs.c, fd_alloc.c, pipe_alloc.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
@@ -47,6 +48,7 @@ FTGEN  := $(ROOT)/.lake/build/bin/fdtab_gen
 CWGEN  := $(ROOT)/.lake/build/bin/cwdcall_gen
 FNGEN  := $(ROOT)/.lake/build/bin/fcntl_gen
 OCGEN  := $(ROOT)/.lake/build/bin/opencall_gen
+P2GEN  := $(ROOT)/.lake/build/bin/pipe2call_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -76,7 +78,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
-     opencall.o
+     opencall.o pipe2call.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -177,6 +179,11 @@ $(OCGEN): opencall.lean opencall_gen.lean fdcall.lean $(MODEL) $(ROOT)/model/Seq
 
 opencall.c: $(OCGEN)
 	$(OCGEN) > $@.tmp && mv $@.tmp $@
+$(P2GEN): pipe2call.lean pipe2call_gen.lean $(MODEL) $(ROOT)/model/Seq.lean
+	cd $(ROOT) && $(LAKE) build pipe2call_gen
+
+pipe2call.c: $(P2GEN)
+	$(P2GEN) > $@.tmp && mv $@.tmp $@
 
 rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -226,8 +233,11 @@ cwdcall.o: cwdcall.c vfs.h fd.h pack_prims.h cwdcall_prims.h $(ROOT)/syscall/sys
 fcntl.o: fcntl.c vfs.h fd.h fdtab_prims.h fcntl_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+pipe2call.o: pipe2call.c vfs.h fd.h pipe.h fdtab_prims.h pipe2call_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
+	$(CC) $(CFLAGS) -c $< -o $@
+
 check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
-       $(OCGEN)
+       $(OCGEN) $(P2GEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
 	$(MEMGEN) | diff -u mem.c -
@@ -252,6 +262,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "fdcall.c matches fdcall.lean"
 	$(VCGEN) | diff -u vncall.c -
 	@echo "vncall.c matches vncall.lean"
+	$(P2GEN) | diff -u pipe2call.c -
+	@echo "pipe2call.c matches pipe2call.lean"
 
 	$(FTGEN) | diff -u fdtab.c -
 	@echo "fdtab.c matches fdtab.lean"
@@ -268,5 +280,6 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 clean:
 	rm -f opencall.o opencall.c.tmp
 	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
+	rm -f pipe2call.o pipe2call.c.tmp
 
 .PHONY: all check clean

@@ -207,13 +207,14 @@ What builds what
                                 vncall.lean (vncall_gen),
                                 fdtab.lean (fdtab_gen),
                                 cwdcall.lean (cwdcall_gen),
-                                fcntl.lean (fcntl_gen), and
-                                opencall.lean (opencall_gen),
+                                fcntl.lean (fcntl_gen),
+                                opencall.lean (opencall_gen), and
+                                pipe2call.lean (pipe2call_gen),
                                 emits+checks rw.c, mem.c, fd.c,
                                 fscontext.c, vnode.c, path.c, pack.c,
                                 mtab.c, ifs.c, fdcall.c, vncall.c,
-                                fdtab.c, cwdcall.c, fcntl.c and
-                                opencall.c;
+                                fdtab.c, cwdcall.c, fcntl.c,
+                                opencall.c and pipe2call.c;
                                 vfs.c, fd_alloc.c, fscontext_alloc.c,
                                 initramfs.c, memdev.c, consdev.c and
                                 calls.c are trusted
@@ -548,6 +549,7 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/fcntl                <1    (one triple, six arms)
     files/opencall             <6    (one triple, by cases on the
                                        answers in the hand-written order)
+    files/pipe2call            <3    (one triple, six ways out)
     files/walk_own             ~3    (141 pcs, one small theorem each,
                                        and a dispatcher in windows of 25)
     files/walk_inv, walk_j,
