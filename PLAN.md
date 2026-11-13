@@ -1281,7 +1281,7 @@ gone; the shim accepting a leading `2` went, the usage is `[runs]`,
 and 40 runs held. Stale, owed at loop_tso2.lean's next edit (not made
 here: eight modules import it): its docstring's "with `2` as its first
 argument", which now means two runs.
-(g3, smaller model, by imitation; alone) time/tick.c's bookkeeping
+(g3, smaller model, by imitation; alone; taken, 2026-11-13) time/tick.c's bookkeeping
 emitted. New time/tick.lean and time/tick_gen.lean in
 time/callout_gen.lean's shape (a `Ctx`, one `Fn`, a header), the
 body `ticks[cpu] += 1` as load and store (time/callout.lean's test,
