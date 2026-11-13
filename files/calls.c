@@ -196,22 +196,10 @@ uint64_t sys_openat(uint64_t dirfd, uint64_t flags, uint64_t mode)
 
 /* sys_close is emitted (files/fdtab.c, from files/fdtab.lean). */
 
-uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence)
-{
-    struct file *f = get(fd);
-    if (f == NULL)
-        return ERR(EBADF);
-    uint64_t r;
-    if (f->ops->lseek == NULL) {
-        r = ERR(ESPIPE);
-    } else {
-        pos_lock(f);
-        r = f->ops->lseek(f, off, whence);
-        pos_unlock(f);
-    }
-    file_put(f);
-    return r;
-}
+/* sys_lseek is emitted (files/fdcall.c, the first shape); its check
+ * and use, with their contracts in files/fdcall_prims.h: */
+bool file_has_lseek(struct file *f) { return f->ops->lseek != NULL; }
+uint64_t file_lseek(struct file *f, uint64_t off, uint64_t whence) { return f->ops->lseek(f, off, whence); }
 
 /* --- stat ----------------------------------------------------------- */
 
@@ -234,15 +222,9 @@ static uint64_t stat_of(struct file *f, struct vnode *v)
     return r;
 }
 
-uint64_t sys_fstat(uint64_t fd)
-{
-    struct file *f = get(fd);
-    if (f == NULL)
-        return ERR(EBADF);
-    uint64_t r = stat_of(f, f->v);
-    file_put(f);
-    return r;
-}
+/* sys_fstat is emitted (files/fdcall.c, the second shape); its use,
+ * with its contract in files/fdcall_prims.h: */
+uint64_t file_stat(struct file *f) { return stat_of(f, f->v); }
 
 /* sys_stat, sys_faccessat and sys_readlinkat are emitted (files/vncall.c,
  * from files/vncall.lean: get, use, put). Here are the primitives they
@@ -718,15 +700,11 @@ uint64_t sys_ioctl_len(uint64_t req)
     return tty_ioctl_len(req);
 }
 
-/* ioctl(fd, req, arg): the file's operation over the scratch area,
- * which the dispatcher filled from arg when the request has a
- * structure and empties back afterwards. */
-uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg)
+/* sys_ioctl is emitted (files/fdcall.c, the second shape); its use,
+ * with its contract in files/fdcall_prims.h: the file's operation
+ * over the scratch area, which the dispatcher filled from arg when the
+ * request has a structure and empties back afterwards. */
+uint64_t file_ioctl(struct file *f, uint64_t req, uint64_t arg)
 {
-    struct file *f = get(fd);
-    if (f == NULL)
-        return ERR(EBADF);
-    uint64_t r = f->ops->ioctl != NULL ? f->ops->ioctl(f, req, arg, scratch()) : ERR(ENOTTY);
-    file_put(f);
-    return r;
+    return f->ops->ioctl != NULL ? f->ops->ioctl(f, req, arg, scratch()) : ERR(ENOTTY);
 }

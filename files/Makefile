@@ -17,7 +17,8 @@
 # emitted and checked likewise.
 # The pipe's operations (pipe.lean with its proof modules -> pipe.c)
 # likewise, and the descriptor calls' get, use, put (fdcall.lean ->
-# fdcall.c: sys_read, sys_write, sys_getdents64), and the vnode
+# fdcall.c: sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat,
+# sys_ioctl), and the vnode
 # calls' (vncall.lean -> vncall.c: sys_stat, sys_faccessat,
 # sys_readlinkat), and the calls on
 # the descriptor table (fdtab.lean -> fdtab.c: sys_close, sys_dup,

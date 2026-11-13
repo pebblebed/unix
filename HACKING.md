@@ -513,8 +513,8 @@ ones (a full rebuild on 2026-11-01, seconds):
     files/pack                 <1    (four triples on statements)
     files/mtab, mtab_run,
       mtab_boot, ifs           <1 each
-    files/fdcall               <2    (one triple on the shape, for
-                                       every instance)
+    files/fdcall               <2    (one triple on each of the two
+                                       shapes, for every instance)
     files/vncall               <2    (the same, the vnode's shape)
     files/fdtab                <1    (four triples on statements)
     files/walk_own             ~3    (141 pcs, one small theorem each,

@@ -7,7 +7,10 @@ import model.Seq
 The descriptor calls' one shape, get, use, put (PLAN.md, F1b's g9 as
 the owner decided it on 2026-11-13; grain c1), and its first three
 instances, emitted as files/fdcall.c by fdcall_gen.lean in place of
-files/calls.c's hand-written sys_read, sys_write and sys_getdents64:
+files/calls.c's hand-written sys_read, sys_write and sys_getdents64;
+grain c2 added sys_lseek as a fourth, and a second shape with no
+check and no lock (below, "The second shape") for sys_fstat and
+sys_ioctl:
 
     f = fd_file(fd);                    -- get: the file, with a reference
     if (f == NULL) {
@@ -29,6 +32,7 @@ files/calls.c's hand-written sys_read, sys_write and sys_getdents64:
     sys_read         file_readable(f)         ERR(EBADF)    vfs_read_user(f, p, n)
     sys_write        file_writable(f)         ERR(EBADF)    vfs_write_user(f, p, n)
     sys_getdents64   file_has_readdir(f)      ERR(ENOTDIR)  vfs_getdents_user(f, p, n)
+    sys_lseek        file_has_lseek(f)        ERR(ESPIPE)   file_lseek(f, off, whence)
 
 Its shape is the sixth operation of files/fd.lean's test with the use
 in the middle: `f = fd_lookup(fdt, fd)`, nothing that touches a count,
@@ -48,6 +52,32 @@ else changes: `shape_tr` is proved once, for every `Inst`. A call
 of another shape (close, dup, the vnode's get, use, put) is its own
 `Stmt` in its own module, imitating this one: the statement over
 answer words, the ghost counts, one triple by `Tr.wp`.
+
+## The second shape
+
+get, use, put, with no check and no lock (grain c2):
+
+    f = fd_file(fd);                    -- get
+    if (f == NULL) {
+        r = ERR(EBADF);
+    } else {
+        r = <the instance's use>;
+        file_put(f);                    -- put
+    }
+    return r;
+
+    instance         use
+    sys_fstat        file_stat(f)             (calls.c's stat_of of f and its vnode)
+    sys_ioctl        file_ioctl(f, req, arg)  (f's ioctl over the scratch area, or ERR(ENOTTY))
+
+An instance is one `Inst2` (the C name, the use's call text), one
+`fnOf2` in fdcall_gen.lean's list with its parameters, one line at
+`shape2_tr` and one conjunct in `calls_eq`; `shape2_tr` is proved
+once, for every `Inst2`, and states the result, the reference and
+that memory is as it was (`Post2`), as `shape_tr` does without the
+check and the lock. Whether ioctl has an operation is decided inside
+its use (file_ioctl's contract), as the hand-written C decided it
+inside the expression it returned.
 
 ## The model
 
@@ -73,7 +103,7 @@ every memory, so they hold whatever each primitive answers:
 
 ## What is proved
 
-Of every instance, from every memory and from locals with the ghosts
+Of every instance of the first shape, from every memory and from locals with the ghosts
 at zero, the call runs, in at most `(shape i).size` instructions, to
 (`shape_tr`, the structure `Post`):
 
@@ -90,6 +120,12 @@ at zero, the call runs, in at most `(shape i).size` instructions, to
   as many times as taken, once with a positioned file used and never
   otherwise (`acq`, `rel`);
 * memory is as it was: the program stores nothing.
+
+Of every instance of the second (`shape2_tr`, the structure `Post2`):
+the result is ERR(EBADF) with no file, else what the use returned; a
+run that got a file used it once and put it exactly once, that file;
+the calls are the get, the use and the put, and no other
+(`shape2_calls`); memory is as it was.
 
 ## What the link to files/fd.lean lacks
 
@@ -193,6 +229,9 @@ def writeI : Inst :=
 def getdentsI : Inst :=
   { name := "sys_getdents64", check := "ok = file_has_readdir(f)", errName := "ERR(ENOTDIR)",
     errVal := 2 ^ 64 - 20, use := "r = vfs_getdents_user(f, p, n)" }
+def lseekI : Inst :=
+  { name := "sys_lseek", check := "ok = file_has_lseek(f)", errName := "ERR(ESPIPE)",
+    errVal := 2 ^ 64 - 29, use := "r = file_lseek(f, off, whence)" }
 
 /-! ## What a run ends in -/
 
@@ -244,6 +283,64 @@ theorem shape_tr (i : Inst) (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     simp [hf, hk, hp, hgets, hputs, hacq, hrel, hused] <;>
     constructor <;> simp [hf, hk, hp, hgets, hputs, hacq, hrel, hused])
 
+/-! ## The second shape: get, use, put, no check and no lock -/
+
+/-- A call of the second shape: its C name and its use's call text
+(`r = ...`). -/
+structure Inst2 where
+  name : String
+  use : String
+
+def use2Body : Stmt := .seq (one "used") (.load "r" (Ref.at "ause" (v "f")))
+
+/-- get, use, put. -/
+def shape2 (i : Inst2) : Stmt :=
+  .seq (.call getCall getBody)
+    (.ite (.eq (v "f") NONE) (.assign "r" errEBADF)
+      (.seq (.call i.use use2Body) (.call putCall putBody)))
+
+def fstatI : Inst2 := { name := "sys_fstat", use := "r = file_stat(f)" }
+def ioctlI : Inst2 := { name := "sys_ioctl", use := "r = file_ioctl(f, req, arg)" }
+
+/-- The ghosts at zero, at entry. -/
+def Start2 (l : Loc) : Prop := l "gets" = 0 ∧ l "puts" = 0 ∧ l "used" = 0
+
+/-- What a run of the second shape from memory `g0` and locals `l0`
+ends in. -/
+structure Post2 (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
+  mem : g = g0
+  /-- The result: EBADF with no file, else the use's. -/
+  result : l "r" = if g0 "afile" (l0 "fd") = 0 then 2 ^ 64 - 9
+                   else g0 "ause" (g0 "afile" (l0 "fd"))
+  /-- One reference got with a file, none without. -/
+  gets : l "gets" = if g0 "afile" (l0 "fd") = 0 then 0 else 1
+  /-- Put exactly as often as got. -/
+  puts : l "puts" = l "gets"
+  /-- The put is of the file got. -/
+  putf : g0 "afile" (l0 "fd") ≠ 0 → l "putf" = g0 "afile" (l0 "fd")
+  /-- The use ran exactly when a file was got. -/
+  used : l "used" = l "gets"
+
+/-- The second shape, of every instance. -/
+theorem shape2_tr (i : Inst2) (g0 : Store) (l0 : Loc) (h0 : Start2 l0) :
+    Tr B id (shape2 i).size (fun g l => g = g0 ∧ l = l0) (shape2 i) (Post2 g0 l0) :=
+  Tr.wp (fun g l ⟨hg, hl⟩ => by
+    subst hg hl
+    obtain ⟨hgets, hputs, hused⟩ := h0
+    simp only [shape2, getBody, use2Body, putBody, one, wp, v, NONE, errEBADF, Ref.at,
+      Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false,
+      true_and]
+    by_cases hf : g "afile" (l "fd") = 0 <;>
+    simp [hf, hgets, hputs, hused] <;>
+    constructor <;> simp [hf, hgets, hputs, hused])
+
+theorem fstat_tr (g0 : Store) (l0 : Loc) (h0 : Start2 l0) :
+    Tr B id (shape2 fstatI).size (fun g l => g = g0 ∧ l = l0) (shape2 fstatI) (Post2 g0 l0) :=
+  shape2_tr fstatI g0 l0 h0
+theorem ioctl_tr (g0 : Store) (l0 : Loc) (h0 : Start2 l0) :
+    Tr B id (shape2 ioctlI).size (fun g l => g = g0 ∧ l = l0) (shape2 ioctlI) (Post2 g0 l0) :=
+  shape2_tr ioctlI g0 l0 h0
+
 /-- The calls a statement's text makes, in order (a call's body is
 the model of its callee and is not the caller's text). -/
 def callTexts : Stmt → List String
@@ -259,6 +356,12 @@ theorem shape_calls (i : Inst) :
     callTexts (shape i) = [getCall, i.check, lockCall, i.use, unlockCall, putCall] := by
   simp [shape, callTexts]
 
+/-- The second shape's calls: the get, the use, the put, and no
+other. -/
+theorem shape2_calls (i : Inst2) :
+    callTexts (shape2 i) = [getCall, i.use, putCall] := by
+  simp [shape2, callTexts]
+
 /-! ## The instances' theorems -/
 
 theorem read_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
@@ -271,20 +374,32 @@ theorem getdents_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     Tr B id (shape getdentsI).size (fun g l => g = g0 ∧ l = l0) (shape getdentsI)
       (Post getdentsI g0 l0) :=
   shape_tr getdentsI g0 l0 h0
+theorem lseek_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
+    Tr B id (shape lseekI).size (fun g l => g = g0 ∧ l = l0) (shape lseekI) (Post lseekI g0 l0) :=
+  shape_tr lseekI g0 l0 h0
 
-/-- The calls of the three, as the C has them. -/
+/-- The calls of the six, as the C has them. -/
 theorem calls_eq :
     callTexts (shape readI) = ["f = fd_file(fd)", "ok = file_readable(f)", "file_pos_lock(f)",
       "r = vfs_read_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape writeI) = ["f = fd_file(fd)", "ok = file_writable(f)", "file_pos_lock(f)",
       "r = vfs_write_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape getdentsI) = ["f = fd_file(fd)", "ok = file_has_readdir(f)", "file_pos_lock(f)",
-      "r = vfs_getdents_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] := by
+      "r = vfs_getdents_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
+    callTexts (shape lseekI) = ["f = fd_file(fd)", "ok = file_has_lseek(f)", "file_pos_lock(f)",
+      "r = file_lseek(f, off, whence)", "file_pos_unlock(f)", "file_put(f)"] ∧
+    callTexts (shape2 fstatI) = ["f = fd_file(fd)", "r = file_stat(f)", "file_put(f)"] ∧
+    callTexts (shape2 ioctlI) = ["f = fd_file(fd)", "r = file_ioctl(f, req, arg)",
+      "file_put(f)"] := by
   decide
 
 /-- info: 'Files.FdCall.shape_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms shape_tr
+
+/-- info: 'Files.FdCall.shape2_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms shape2_tr
 
 /-- info: 'Files.FdCall.calls_eq' depends on axioms: [propext] -/
 #guard_msgs in

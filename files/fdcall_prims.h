@@ -17,10 +17,20 @@
  *   FILE_STREAM; nothing for a stream. f->flags is written once, when
  *   the file is made (files/vfs.c), so the two agree. Neither touches
  *   a count.
+ * file_has_lseek(f): f->ops->lseek is set; reads a file the caller
+ *   holds and touches no count.
+ * file_lseek(f, off, whence): f->ops->lseek(f, off, whence), called
+ *   only when file_has_lseek(f), under the position lock when f is
+ *   positioned; moves f's position and touches no count.
+ * file_stat(f): calls.c's stat_of(f, f->v), the attributes of f's
+ *   vnode (a pipe's made up when f has none) into the thread's scratch
+ *   area, 0 or the getattr's error; touches no count.
+ * file_ioctl(f, req, arg): f->ops->ioctl(f, req, arg, scratch) when f
+ *   has an ioctl, else ERR(ENOTTY); touches no count.
  *
- * The uses are rw_prims.h's vfs_read_user, vfs_write_user and
+ * The other uses are rw_prims.h's vfs_read_user, vfs_write_user and
  * vfs_getdents_user (emitted), which touch no count; the put is
- * files/vfs.h's file_put (emitted, files/vnode.c), the shape's one
+ * files/vfs.h's file_put (emitted, files/vnode.c), each shape's one
  * drop. */
 #pragma once
 #include <stdbool.h>
@@ -34,3 +44,7 @@ bool file_writable(struct file *f);
 bool file_has_readdir(struct file *f);
 void file_pos_lock(struct file *f);
 void file_pos_unlock(struct file *f);
+bool file_has_lseek(struct file *f);
+uint64_t file_lseek(struct file *f, uint64_t off, uint64_t whence);
+uint64_t file_stat(struct file *f);
+uint64_t file_ioctl(struct file *f, uint64_t req, uint64_t arg);

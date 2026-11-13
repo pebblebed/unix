@@ -205,6 +205,17 @@ without FILE_STREAM, and none of them touches a count) and on the
 uses' (rw_prims.h). Not proved: that these steps are fd.lean's sixth
 operation's, so that open_file_count covers a CPU inside the call
 (fdcall.lean's header says what that link lacks).
+lseek is a fourth instance of that shape (grain c2): ESPIPE on a file
+with no lseek operation, the operation under the position lock
+(file_has_lseek, file_lseek). fstat and ioctl are a second shape,
+get, use, put, with no check and no lock (shape2_tr): the result is
+EBADF with no file, else what the use returned (fstat: file_stat,
+calls.c's stat_of of the file and its vnode into the scratch area;
+ioctl: file_ioctl, the file's ioctl over the scratch area or ENOTTY
+when it has none); a run that got a file used it once and put that
+file exactly once, and the calls are the get, the use and the put.
+Relies on fdcall_prims.h's contracts for the three new primitives
+(none touches a count); the same link to fd.lean is owed.
 
 The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
 vncall.c; they were calls.c's, trusted) are one shape, get, use, put:
@@ -819,11 +830,11 @@ readers of a path's text are emitted and proved alone, path_run.lean;
 what a path names and that the walk's function arrives there under
 Boot, naming.lean; that vnode.c's walk computes that function,
 walk_inv.lean; owed: the walk to the parent, and the callers); the references of vfs.c's three lookups and of
-vfs_path_of around the walk, and of calls.c (but read, write and
-getdents64's balance on their own runs, fdcall.lean, close, dup,
-dup2 and dup3's, fdtab.lean, and stat, faccessat and readlinkat's,
-vncall.lean; their links to fd.lean's and vnode.lean's invariants are
-owed);
+vfs_path_of around the walk, and of calls.c (but read, write,
+getdents64, lseek, fstat and ioctl's balance on their own runs,
+fdcall.lean, close, dup, dup2 and dup3's, fdtab.lean, and stat,
+faccessat and readlinkat's, vncall.lean; their links to fd.lean's and
+vnode.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
