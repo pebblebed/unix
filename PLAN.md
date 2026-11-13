@@ -998,7 +998,7 @@ exactly one of the two).
 vnode from `resolve` is put exactly once on every path, the four
 refusals and the open's failure among them, and the file opened is
 the slot's on success and put when the install fails.
-(c8, with care) sys_pipe2 in a new files/pipe2call.lean: of the two
+(c8, with care; taken, 2026-11-13) sys_pipe2 in a new files/pipe2call.lean: of the two
 files made, each is a slot's or is put, exactly once, on each of
 the three ways out; the first slot is closed again when the second
 install fails.
