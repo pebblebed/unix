@@ -8505,6 +8505,27 @@ an end state differs only where a run stops between them). In the
 fix-up, 1308 (the last jump moved onto the dispatch's next test) is
 a gap, tty_ioctl's result (ENOTTY), with the other unstated results;
 the rest behaviour-preserving. No emitted byte changed.
+G9 (cut by the coordinating session 2026-11-13, after G8, from the
+same gap; smaller model, by imitation of G8; alone in devices/tty).
+The calls' results. G3 listed what no clause states of
+tty_rw.lean's program: what a flush leaves, poll's result, ioctl's
+dispatch (its ENOTTY among it: G8's mutant 1308), the read's and the
+write's results, the signal after a byte. In order, each as G8 did
+TCSETS (devices/tty/ldisc_set.lean, `run_spec5`; tty_rw_sim.lean's
+`setPostB`), in a new proof-only devices/tty/tty_rw_res.lean: a
+theorem of the call's run, entered at its first pc and left at its
+last, giving the value returned and the terminal's state after it in
+`Spec`'s terms; then the matching check in tty_rw_sim.lean; then
+`tty_rw --deep` again and the survivors read. (a) tty_ioctl's
+dispatch: each request reaches its arm and any other returns ENOTTY.
+(b) the flush (TCFLSH and TCSETSF's): the state is `Spec.flush`'s.
+(c) tty_poll: the result is `Spec.readable`'s. (d) tty_write: n, or
+what the job-control check returned. (e) tty_read: the count
+returned is the count taken, and 0, EAGAIN and EINTR each where the
+program returns them. (f) the signal after a byte: the call made is
+the one `Spec.input` says. Land each as it is done; where one needs
+more than G8's argument, say what it wants and go on to the next.
+No existing statement is edited; no emitted byte changes.
 (2) `section_spec`'s second half between two TSO states, and the
 terminal's state as the fold of `Spec` over the sections in lock
 order (a ghost history). (3) The signal's sending and the
