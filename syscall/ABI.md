@@ -89,7 +89,8 @@ bodies):
     dup2          33
     fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC, F_GETFD, F_SETFD,
                        F_GETFL, F_SETFL (O_APPEND, O_NONBLOCK);
-                       others EINVAL
+                       others EINVAL; a descriptor not open is EBADF
+                       whatever the request
     getcwd        79   the length with the NUL, ERANGE when the
                        buffer is too small; at most SCRATCH_LEN
                        bytes of path

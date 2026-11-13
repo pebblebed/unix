@@ -29,46 +29,35 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg)
     if (t == NULL) {
         r = ERR(EBADF);
     } else {
-        if (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC) {
-            f = fd_lookup(t, fd);
-            if (f == NULL) {
-                r = ERR(EBADF);
-            } else {
+        f = fd_lookup(t, fd);
+        if (f == NULL) {
+            r = ERR(EBADF);
+        } else {
+            if (cmd == F_DUPFD || cmd == F_DUPFD_CLOEXEC) {
                 r = fd_install(t, f, cmd == F_DUPFD_CLOEXEC, arg);
                 if (ERR_FIRST - 1 < r) {
                     file_put(f);
                 }
-            }
-        } else {
-            if (cmd == F_GETFD) {
-                r = fd_get_cloexec(t, fd);
             } else {
-                if (cmd == F_SETFD) {
-                    r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0);
+                if (cmd == F_GETFD) {
+                    r = fd_get_cloexec(t, fd);
                 } else {
-                    if (cmd == F_GETFL) {
-                        f = fd_lookup(t, fd);
-                        if (f == NULL) {
-                            r = ERR(EBADF);
-                        } else {
-                            r = file_status_flags(f);
-                            file_put(f);
-                        }
+                    if (cmd == F_SETFD) {
+                        r = fd_set_cloexec(t, fd, (arg & FD_CLOEXEC) != 0);
                     } else {
-                        if (cmd == F_SETFL) {
-                            f = fd_lookup(t, fd);
-                            if (f == NULL) {
-                                r = ERR(EBADF);
-                            } else {
-                                file_set_status_flags(f, arg);
-                                file_put(f);
-                                r = 0;
-                            }
+                        if (cmd == F_GETFL) {
+                            r = file_status_flags(f);
                         } else {
-                            r = ERR(EINVAL);
+                            if (cmd == F_SETFL) {
+                                file_set_status_flags(f, arg);
+                                r = 0;
+                            } else {
+                                r = ERR(EINVAL);
+                            }
                         }
                     }
                 }
+                file_put(f);
             }
         }
     }
