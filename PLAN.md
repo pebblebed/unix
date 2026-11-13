@@ -1014,7 +1014,7 @@ one put; the clamp is files/mtab.lean's clamp_len, already emitted)
 and sys_chdir (the lookup's vnode is handed to the context, which
 takes over the reference, or is put when it is not a directory:
 exactly one of the two).
-DONE, 2026-11-13, at 8f64bfa: files/cwdcall.lean (getcwd_tr,
+DONE, 2026-11-13, at 881740c: files/cwdcall.lean (getcwd_tr,
 chdir_tr by Tr.wp, ghost counts gets/puts/hands, calls_eq), emitted
 as cwdcall.c, errno for errno and path for path, *len included; the
 helpers are cwdcall_prims.h's cwd_fs, cwd_scratch, cwd_path,
