@@ -102,6 +102,7 @@ bool file_writable(struct file *f) { return writable(f); }
 bool file_has_readdir(struct file *f) { return f->ops->readdir != NULL; }
 void file_pos_lock(struct file *f) { pos_lock(f); }
 void file_pos_unlock(struct file *f) { pos_unlock(f); }
+bool file_is_path(struct file *f) { return (f->flags & O_PATH) != 0; }
 
 /* --- Paths and open ------------------------------------------------- */
 

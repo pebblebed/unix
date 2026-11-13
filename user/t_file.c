@@ -325,6 +325,45 @@ int main(int argc, char **argv)
     printf("t: fcntl of a closed descriptor %d errno %d\n", fcntl(99, F_GETFD), errno);
     close(fd); close(d); close(10); close(11); close(20);
 
+    /* descriptors as Linux refuses them (PLAN.md, F1b's c11): an
+     * O_PATH descriptor serves fstat, fcntl's dups, F_GETFD, F_SETFD
+     * and F_GETFL and nothing else (EBADF); fcntl looks the
+     * descriptor up before the request; F_DUPFD's minimum is bounded
+     * by RLIMIT_NOFILE (EINVAL) */
+    {
+        int pr = open("/etc/motd", O_PATH);
+        int pd = open("/etc", O_PATH | O_DIRECTORY);
+        int pc = open("/dev/null", O_PATH);
+        long r1, e1, r2, e2, r3, e3, r4, e4, r5, e5;
+        struct stat ps;
+        char tio[64];
+        errno = 0; r1 = lseek(pr, 0, SEEK_SET); e1 = errno;
+        errno = 0; r2 = syscall(SYS_ioctl, (long)pc, 0x5401L, (long)tio); e2 = errno;
+        errno = 0; r3 = syscall(SYS_getdents64, (long)pd, (long)buf, (long)sizeof buf); e3 = errno;
+        errno = 0; r4 = fstat(pd, &ps); e4 = errno;
+        printf("t: O_PATH lseek %ld errno %ld ioctl %ld errno %ld getdents64 %ld errno %ld fstat %ld errno %ld dir %d\n",
+               r1, e1, r2, e2, r3, e3, r4, e4, r4 == 0 && S_ISDIR(ps.st_mode));
+        errno = 0; r1 = syscall(SYS_fcntl, (long)pr, (long)F_SETFL, (long)O_NONBLOCK); e1 = errno;
+        errno = 0; r2 = syscall(SYS_fcntl, (long)pr, 9999L, 0L); e2 = errno;
+        errno = 0; r3 = syscall(SYS_fcntl, (long)pr, (long)F_GETFL, 0L); e3 = errno;
+        errno = 0; r4 = syscall(SYS_fcntl, (long)pr, (long)F_GETFD, 0L); e4 = errno;
+        errno = 0; r5 = syscall(SYS_fcntl, (long)pr, (long)F_DUPFD, 40L); e5 = errno;
+        printf("t: O_PATH fcntl F_SETFL %ld errno %ld unknown %ld errno %ld F_GETFL path %d errno %ld"
+               " F_GETFD %ld errno %ld F_DUPFD %ld errno %ld\n",
+               r1, e1, r2, e2, r3 >= 0 && (r3 & O_PATH) != 0, e3, r4, e4, r5, e5);
+        close(40);
+        errno = 0; r1 = syscall(SYS_fcntl, 99L, 9999L, 0L); e1 = errno;
+        errno = 0; r2 = syscall(SYS_fcntl, (long)pr, (long)F_DUPFD, 1L << 20); e2 = errno;
+        errno = 0; r3 = syscall(SYS_fcntl, (long)pr, (long)F_DUPFD_CLOEXEC, 5000L); e3 = errno;
+        errno = 0; r4 = syscall(SYS_fcntl, (long)pr, (long)F_DUPFD, (1L << 32) + 41); e4 = errno;
+        printf("t: fcntl unknown on a closed descriptor %ld errno %ld, F_DUPFD from 1<<20 %ld errno %ld,"
+               " F_DUPFD_CLOEXEC from 5000 %ld errno %ld, F_DUPFD from 2^32+41 %ld errno %ld\n",
+               r1, e1, r2, e2, r3, e3, r4, e4);
+        if (r4 >= 0)
+            close((int)r4);
+        close(pr); close(pd); close(pc);
+    }
+
     /* the current directory */
     char cwd[128];
     printf("t: getcwd %s\n", getcwd(cwd, sizeof cwd));

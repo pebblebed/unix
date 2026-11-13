@@ -14,9 +14,13 @@
  *   a file the caller holds and touches no count.
  * file_pos_lock(f), file_pos_unlock(f): take and release f's position
  *   lock (an adaptive lock, class file) when f is positioned, no
- *   FILE_STREAM; nothing for a stream. f->flags is written once, when
- *   the file is made (files/vfs.c), so the two agree. Neither touches
- *   a count.
+ *   FILE_STREAM; nothing for a stream. FILE_STREAM is set when the file
+ *   is made (files/vfs.c) and every later store to f->flags keeps it
+ *   (F_SETFL's file_set_status_flags, fcntl_prims.h, writes O_APPEND
+ *   and O_NONBLOCK only), so the two agree. Neither touches a count.
+ * file_is_path(f): (f->flags & O_PATH) != 0, the file was opened
+ *   O_PATH (a bit set when the file is made and never stored again);
+ *   reads a file the caller holds and touches no count.
  * file_has_lseek(f): f->ops->lseek is set; reads a file the caller
  *   holds and touches no count.
  * file_lseek(f, off, whence): f->ops->lseek(f, off, whence), called
@@ -39,6 +43,7 @@
 struct file;
 
 struct file *fd_file(uint64_t fd);
+bool file_is_path(struct file *f);
 bool file_readable(struct file *f);
 bool file_writable(struct file *f);
 bool file_has_readdir(struct file *f);

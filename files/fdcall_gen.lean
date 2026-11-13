@@ -18,7 +18,7 @@ the result in `r`. `f` and `ok` are assigned by the calls' texts. -/
 def fnOf (i : Inst) : Fn :=
   { name := i.name, params := "uint64_t fd, uint64_t p, uint64_t n",
     paramNames := ["fd", "p", "n"], body := shape i, retType := "uint64_t",
-    retVal := some (.var "r"), extraLocals := ["f", "ok"] }
+    retVal := some (.var "r"), extraLocals := ["f", "pa", "ok"] }
 
 /-- sys_lseek: the shape with its own parameter names. -/
 def lseekFn : Fn :=

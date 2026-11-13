@@ -26,19 +26,25 @@ uint64_t sys_ioctl(uint64_t fd, uint64_t req, uint64_t arg);
 uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n)
 {
     struct file *f;
+    uint64_t pa;
     uint64_t ok;
     uint64_t r;
     f = fd_file(fd);
     if (f == NULL) {
         r = ERR(EBADF);
     } else {
-        ok = file_readable(f);
-        if (ok == 0) {
+        pa = file_is_path(f);
+        if (pa != 0) {
             r = ERR(EBADF);
         } else {
-            file_pos_lock(f);
-            r = vfs_read_user(f, p, n);
-            file_pos_unlock(f);
+            ok = file_readable(f);
+            if (ok == 0) {
+                r = ERR(EBADF);
+            } else {
+                file_pos_lock(f);
+                r = vfs_read_user(f, p, n);
+                file_pos_unlock(f);
+            }
         }
         file_put(f);
     }
@@ -48,19 +54,25 @@ uint64_t sys_read(uint64_t fd, uint64_t p, uint64_t n)
 uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n)
 {
     struct file *f;
+    uint64_t pa;
     uint64_t ok;
     uint64_t r;
     f = fd_file(fd);
     if (f == NULL) {
         r = ERR(EBADF);
     } else {
-        ok = file_writable(f);
-        if (ok == 0) {
+        pa = file_is_path(f);
+        if (pa != 0) {
             r = ERR(EBADF);
         } else {
-            file_pos_lock(f);
-            r = vfs_write_user(f, p, n);
-            file_pos_unlock(f);
+            ok = file_writable(f);
+            if (ok == 0) {
+                r = ERR(EBADF);
+            } else {
+                file_pos_lock(f);
+                r = vfs_write_user(f, p, n);
+                file_pos_unlock(f);
+            }
         }
         file_put(f);
     }
@@ -70,19 +82,25 @@ uint64_t sys_write(uint64_t fd, uint64_t p, uint64_t n)
 uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n)
 {
     struct file *f;
+    uint64_t pa;
     uint64_t ok;
     uint64_t r;
     f = fd_file(fd);
     if (f == NULL) {
         r = ERR(EBADF);
     } else {
-        ok = file_has_readdir(f);
-        if (ok == 0) {
-            r = ERR(ENOTDIR);
+        pa = file_is_path(f);
+        if (pa != 0) {
+            r = ERR(EBADF);
         } else {
-            file_pos_lock(f);
-            r = vfs_getdents_user(f, p, n);
-            file_pos_unlock(f);
+            ok = file_has_readdir(f);
+            if (ok == 0) {
+                r = ERR(ENOTDIR);
+            } else {
+                file_pos_lock(f);
+                r = vfs_getdents_user(f, p, n);
+                file_pos_unlock(f);
+            }
         }
         file_put(f);
     }
@@ -92,19 +110,25 @@ uint64_t sys_getdents64(uint64_t fd, uint64_t p, uint64_t n)
 uint64_t sys_lseek(uint64_t fd, uint64_t off, uint64_t whence)
 {
     struct file *f;
+    uint64_t pa;
     uint64_t ok;
     uint64_t r;
     f = fd_file(fd);
     if (f == NULL) {
         r = ERR(EBADF);
     } else {
-        ok = file_has_lseek(f);
-        if (ok == 0) {
-            r = ERR(ESPIPE);
+        pa = file_is_path(f);
+        if (pa != 0) {
+            r = ERR(EBADF);
         } else {
-            file_pos_lock(f);
-            r = file_lseek(f, off, whence);
-            file_pos_unlock(f);
+            ok = file_has_lseek(f);
+            if (ok == 0) {
+                r = ERR(ESPIPE);
+            } else {
+                file_pos_lock(f);
+                r = file_lseek(f, off, whence);
+                file_pos_unlock(f);
+            }
         }
         file_put(f);
     }

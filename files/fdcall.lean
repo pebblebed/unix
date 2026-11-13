@@ -10,19 +10,25 @@ instances, emitted as files/fdcall.c by fdcall_gen.lean in place of
 files/calls.c's hand-written sys_read, sys_write and sys_getdents64;
 grain c2 added sys_lseek as a fourth, and a second shape with no
 check and no lock (below, "The second shape") for sys_fstat and
-sys_ioctl:
+sys_ioctl; grain c11 refused an O_PATH file before the check, as
+Linux's fdget_pos does:
 
     f = fd_file(fd);                    -- get: the file, with a reference
     if (f == NULL) {
         r = ERR(EBADF);
     } else {
-        ok = <the instance's check>(f); -- the mode
-        if (ok == 0) {
-            r = <the instance's errno>;
+        pa = file_is_path(f);           -- opened O_PATH
+        if (pa != 0) {
+            r = ERR(EBADF);
         } else {
-            file_pos_lock(f);
-            r = <the instance's use>;   -- the call that uses the file
-            file_pos_unlock(f);
+            ok = <the instance's check>(f); -- the mode
+            if (ok == 0) {
+                r = <the instance's errno>;
+            } else {
+                file_pos_lock(f);
+                r = <the instance's use>;   -- the call that uses the file
+                file_pos_unlock(f);
+            }
         }
         file_put(f);                    -- put: the one drop
     }
@@ -91,11 +97,12 @@ every memory, so they hold whatever each primitive answers:
   comes with one reference for the caller (calls.c: the calling
   group's table, or the bare threads', through fd.c's `fd_lookup`,
   which is files/fd.lean's `lookup`); the ghost `gets` counts it.
+* `file_is_path(f)`: `aopath` at the file, zero or not.
 * the check: `achk` at the file, zero or not.
 * `file_pos_lock(f)` and `file_pos_unlock(f)`: the file's position
   lock is taken and released when the file is positioned (`fpos`,
-  not zero: no FILE_STREAM, a flag fixed at open, files/vfs.c's one
-  store to `f->flags`); the ghosts `acq` and `rel` count them.
+  not zero: no FILE_STREAM, a flag set at open and kept by every
+  later store to `f->flags`, fdcall_prims.h); the ghosts `acq` and `rel` count them.
 * the use: `ause` at the file, the result; the ghosts `used`, `acqU`
   and `relU` record that it ran and the lock counts as it ran.
 * `file_put(f)`: the ghosts `puts` and `putf` count the put and name
@@ -107,14 +114,15 @@ Of every instance of the first shape, from every memory and from locals with the
 at zero, the call runs, in at most `(shape i).size` instructions, to
 (`shape_tr`, the structure `Post`):
 
-* the result: ERR(EBADF) with no file, the instance's errno when the
-  check fails, else what the use returned;
+* the result: ERR(EBADF) with no file or an O_PATH one, the
+  instance's errno when the check fails, else what the use returned;
 * the reference: a run that got a file puts it exactly once, and that
   file (`gets` is 1 and `puts` is 1 with `putf` the file; both 0 with
-  none); and the calls the text makes are the six in order and no
+  none); and the calls the text makes are the seven in order and no
   other (`shape_calls`), of which only the get and the put touch a
   count by their contracts (fdcall_prims.h);
-* the position lock: the use runs only with a file whose check passed,
+* the position lock: the use runs only with a file not O_PATH whose
+  check passed,
   with the lock taken once and not yet released when the file is
   positioned (`acqU`, `relU`), and on every path the lock is released
   as many times as taken, once with a positioned file used and never
@@ -187,6 +195,7 @@ structure Inst where
 def errEBADF : Expr := .sym "ERR(EBADF)" (2 ^ 64 - 9)
 
 def getCall : String := "f = fd_file(fd)"
+def pathCall : String := "pa = file_is_path(f)"
 def lockCall : String := "file_pos_lock(f)"
 def unlockCall : String := "file_pos_unlock(f)"
 def putCall : String := "file_put(f)"
@@ -195,6 +204,7 @@ def putCall : String := "file_put(f)"
 
 def getBody : Stmt :=
   .seq (.load "f" (Ref.at "afile" (v "fd"))) (.ite (.ne (v "f") NONE) (one "gets") .skip)
+def pathBody : Stmt := .load "pa" (Ref.at "aopath" (v "f"))
 def checkBody : Stmt := .load "ok" (Ref.at "achk" (v "f"))
 def lockBody : Stmt :=
   .seq (.load "ps" (Ref.at "fpos" (v "f"))) (.ite (.ne (v "ps") (.lit 0)) (one "acq") .skip)
@@ -212,10 +222,12 @@ def shape (i : Inst) : Stmt :=
   .seq (.call getCall getBody)
     (.ite (.eq (v "f") NONE) (.assign "r" errEBADF)
       (.seq
-        (.seq (.call i.check checkBody)
-          (.ite (.eq (v "ok") (.lit 0)) (.assign "r" (.sym i.errName i.errVal))
-            (.seq (.call lockCall lockBody)
-              (.seq (.call i.use useBody) (.call unlockCall unlockBody)))))
+        (.seq (.call pathCall pathBody)
+          (.ite (.ne (v "pa") (.lit 0)) (.assign "r" errEBADF)
+            (.seq (.call i.check checkBody)
+              (.ite (.eq (v "ok") (.lit 0)) (.assign "r" (.sym i.errName i.errVal))
+                (.seq (.call lockCall lockBody)
+                  (.seq (.call i.use useBody) (.call unlockCall unlockBody)))))))
         (.call putCall putBody)))
 
 /-! ## The three instances -/
@@ -244,9 +256,10 @@ in. `fl` is the file the get answered, `ok` the check's answer, `ps`
 whether the file is positioned. -/
 structure Post (i : Inst) (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   mem : g = g0
-  /-- The result: EBADF with no file, the errno on a failed check,
-  else the use's. -/
+  /-- The result: EBADF with no file or an O_PATH one, the errno on a
+  failed check, else the use's. -/
   result : l "r" = if g0 "afile" (l0 "fd") = 0 then 2 ^ 64 - 9
+                   else if g0 "aopath" (g0 "afile" (l0 "fd")) ≠ 0 then 2 ^ 64 - 9
                    else if g0 "achk" (g0 "afile" (l0 "fd")) = 0 then i.errVal
                    else g0 "ause" (g0 "afile" (l0 "fd"))
   /-- One reference got with a file, none without. -/
@@ -255,8 +268,10 @@ structure Post (i : Inst) (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop w
   puts : l "puts" = l "gets"
   /-- The put is of the file got. -/
   putf : g0 "afile" (l0 "fd") ≠ 0 → l "putf" = g0 "afile" (l0 "fd")
-  /-- The use ran exactly when a file was got and its check passed. -/
-  used : l "used" = if g0 "afile" (l0 "fd") ≠ 0 ∧ g0 "achk" (g0 "afile" (l0 "fd")) ≠ 0 then 1 else 0
+  /-- The use ran exactly when a file was got, not O_PATH, and its
+  check passed. -/
+  used : l "used" = if g0 "afile" (l0 "fd") ≠ 0 ∧ g0 "aopath" (g0 "afile" (l0 "fd")) = 0 ∧
+                       g0 "achk" (g0 "afile" (l0 "fd")) ≠ 0 then 1 else 0
   /-- During the use, a positioned file's lock was taken once and not
   released; a stream's was not taken. -/
   held : l "used" ≠ 0 →
@@ -274,14 +289,15 @@ theorem shape_tr (i : Inst) (g0 : Store) (l0 : Loc) (h0 : Start l0) :
   Tr.wp (fun g l ⟨hg, hl⟩ => by
     subst hg hl
     obtain ⟨hgets, hputs, hacq, hrel, hused⟩ := h0
-    simp only [shape, getBody, checkBody, lockBody, unlockBody, useBody, putBody, one, wp, v,
-      NONE, errEBADF, Ref.at, Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq,
-      ite_true, ite_false, true_and]
+    simp only [shape, getBody, pathBody, checkBody, lockBody, unlockBody, useBody, putBody,
+      one, wp, v, NONE, errEBADF, Ref.at, Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply,
+      String.reduceEq, ite_true, ite_false, true_and]
     by_cases hf : g "afile" (l "fd") = 0 <;>
+    by_cases ho : g "aopath" (g "afile" (l "fd")) = 0 <;>
     by_cases hk : g "achk" (g "afile" (l "fd")) = 0 <;>
     by_cases hp : g "fpos" (g "afile" (l "fd")) = 0 <;>
-    simp [hf, hk, hp, hgets, hputs, hacq, hrel, hused] <;>
-    constructor <;> simp [hf, hk, hp, hgets, hputs, hacq, hrel, hused])
+    simp [hf, ho, hk, hp, hgets, hputs, hacq, hrel, hused] <;>
+    constructor <;> simp [hf, ho, hk, hp, hgets, hputs, hacq, hrel, hused])
 
 /-! ## The second shape: get, use, put, no check and no lock -/
 
@@ -353,7 +369,7 @@ def callTexts : Stmt → List String
 /-- The shape's calls: the get, the check, the lock, the use, the
 unlock, the put, and no other. -/
 theorem shape_calls (i : Inst) :
-    callTexts (shape i) = [getCall, i.check, lockCall, i.use, unlockCall, putCall] := by
+    callTexts (shape i) = [getCall, pathCall, i.check, lockCall, i.use, unlockCall, putCall] := by
   simp [shape, callTexts]
 
 /-- The second shape's calls: the get, the use, the put, and no
@@ -380,13 +396,17 @@ theorem lseek_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 
 /-- The calls of the six, as the C has them. -/
 theorem calls_eq :
-    callTexts (shape readI) = ["f = fd_file(fd)", "ok = file_readable(f)", "file_pos_lock(f)",
+    callTexts (shape readI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
+      "ok = file_readable(f)", "file_pos_lock(f)",
       "r = vfs_read_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
-    callTexts (shape writeI) = ["f = fd_file(fd)", "ok = file_writable(f)", "file_pos_lock(f)",
+    callTexts (shape writeI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
+      "ok = file_writable(f)", "file_pos_lock(f)",
       "r = vfs_write_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
-    callTexts (shape getdentsI) = ["f = fd_file(fd)", "ok = file_has_readdir(f)", "file_pos_lock(f)",
+    callTexts (shape getdentsI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
+      "ok = file_has_readdir(f)", "file_pos_lock(f)",
       "r = vfs_getdents_user(f, p, n)", "file_pos_unlock(f)", "file_put(f)"] ∧
-    callTexts (shape lseekI) = ["f = fd_file(fd)", "ok = file_has_lseek(f)", "file_pos_lock(f)",
+    callTexts (shape lseekI) = ["f = fd_file(fd)", "pa = file_is_path(f)",
+      "ok = file_has_lseek(f)", "file_pos_lock(f)",
       "r = file_lseek(f, off, whence)", "file_pos_unlock(f)", "file_put(f)"] ∧
     callTexts (shape2 fstatI) = ["f = fd_file(fd)", "r = file_stat(f)", "file_put(f)"] ∧
     callTexts (shape2 ioctlI) = ["f = fd_file(fd)", "r = file_ioctl(f, req, arg)",
