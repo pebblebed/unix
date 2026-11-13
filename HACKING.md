@@ -1663,10 +1663,14 @@ Lean
   scheduler/whole2_d_sim.py is the loop's list facts (whole2_d's
   `JD`), about 40 s, last line "40 runs: mirror, ... held after
   every step"; scheduler/whole2_rq_sim.py is the requeue beside the
-  loop (row B1b), about 6 min, last line "24 runs, 2 agents: ...
-  every check held (...)" (2026-11-13, a full `make` beside them;
-  it checks whole2_rf's relation at every instant and fails if no
-  instant had a thread in mid-move);
+  loop (row B1b), about 7 min, last line "24 runs, 2 agents: ...
+  every check held (...); the bounds at n + m, TS = 150: ...
+  instants with a CPU waiting on a requeue" (2026-11-13, a full
+  `make` beside them; it checks whole2_rf's relation at every
+  instant and fails if no instant had a thread in mid-move; its runs
+  are paced and it checks the loop's rankings with the agents'
+  tenures counted, row B1b's G7, and with `--lax` or `--cpus` it
+  must fail, and does within a second);
   concurrency/xcall_sim.py is the cross-call's, and also runs the
   interrupt discipline with the push window masked and open;
   threads/thread_life_sim.py is the thread lifetime's, contexts and
