@@ -554,6 +554,22 @@ Map of the source tree:
                          keeps its abstract membership word, and is
                          on no FIFO, popped by nobody, on no wake
                          list; whole2_r's is the instance with none
+      whole2_df.lean     whole2_d's list facts and step theorem
+                         beside a source's excuses (JDF_step)
+      whole2_qa.lean     sched_requeue beside the loop as one
+                         system: the loop's CPUs and any number
+                         of callers of the requeue on one store
+                         (Joint, JReach), and its invariant (QI)
+      whole2_qp.lean     a step of the loop's program keeps it:
+                         what each instruction writes of the list
+                         words, and that it leaves standing what
+                         a requeue knows
+      whole2_qs.lean     a step of a requeue keeps it, each of
+                         its fifty-six instructions; no step of
+                         loop.lean's program
+      whole2_q.lean      whole2_thm's twelve theorems and
+                         runqueue2_thm's requeue_moves of every
+                         state the joined system reaches
       whole2_d.lean      what qprev, qof and qlv say of it, in
                          every reachable state (jd_reach): the
                          mirror, a listed thread names its list, a

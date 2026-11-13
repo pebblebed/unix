@@ -250,7 +250,18 @@ its wake, or is on a wake list or a drainer's chain (`waking_held`); a
 thread on a wake list or a drainer's chain is WAKING
 (`listed_waking`); no thread is on two FIFOs or two lists
 (`queues_separate`, `lists_separate`); the idle thread is on neither
-(`idle_honest`). Under x86-TSO (loop_tso2.lean, on model/Switch.lean:
+(`idle_honest`). With sched_requeue beside it, called from a thread's
+own code on the same store and the same queue locks while the loop's
+CPUs run (whole2_q.lean; the system is whole2_qa.lean's `Joint` with
+`JReach`, any number of callers): the same theorems hold of every
+state the two reach together (`Scheduler.Whole2Q`), a RUNNABLE worker
+being on a FIFO, popped by a pick, or in mid-move by a requeue
+(`runnable_queued`); a queue's lock section holds one CPU or one
+requeue (`lock_exclusive`); and a requeue that returns 1 has its
+thread RUNNABLE on the list of the level asked, `qof` and `qlv`
+saying so (`requeue_moves`). Of sequentially consistent memory, and
+without the bounds: a requeue's tenure of a queue lock is a wait the
+rankings of whole2_live do not count (PLAN.md, row B1b). Under x86-TSO (loop_tso2.lean, on model/Switch.lean:
 the store buffer stays with the CPU across the switch and the
 switch's save is an entry in it) the same theorems hold of that
 program's state with the buffers drained and the pending saves in the

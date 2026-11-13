@@ -506,7 +506,10 @@ the source consistent with the locks; every step of the program
 keeps it at a fixed source; `JQF_none`: with no source it is JQ;
 `JQ_step_none`: whole2_j's step theorem as that instance). It is a
 module beside whole2_j, which is unchanged, so nothing over whole2
-rebuilt and no rebuild is charged to anyone.
+rebuilt and no rebuild is charged to anyone. (2) as theorems, IN
+(2026-11-13, G4 and G5 below: scheduler/whole2_q.lean, `qi_reach`
+and the theorems of `Scheduler.Whole2Q`, of the requeue beside the
+loop as one system; (3) stays owed, G7).
 ROW B1b, OWED, IN ORDER, as grains (2026-11-12; a grain is one
 session; "imitate" names the module whose text to follow):
 G1 (small model; alone; done, fde797b). Restate liveness under requeues, as text
@@ -528,7 +531,7 @@ concurrency/lend_scan.lean's `scan_bounds_tso` (a TSO run from a
 reached state as the SC run of its instructions) and
 runqueue2_tso.lean. Check: `lake build scheduler.runqueue2_zero`,
 `#print axioms` pinned, no sorry.
-G4 (taken, 2026-11-13; LARGER MODEL: a 2000-line simulation proof to re-read and
+G4 (done, 15ec322; LARGER MODEL: a 2000-line simulation proof to re-read and
 generalise, where the right excuse has to be found, not copied).
 scheduler/whole2_rf.lean beside whole2_r.lean, as whole2_jf.lean is
 beside whole2_j.lean: `RelF c a F` with `JQF` in place of `JQ`, and
@@ -564,7 +567,7 @@ source at every instant, not only the quiet ones (24 runs, 146528
 instants with a thread in mid-move, every clause held; it fails if
 no instant had one). Nothing over whole2 rebuilt but whole2_jf (one
 field).
-G5 (LARGER MODEL; after G4). scheduler/whole2_q.lean: the requeue
+G5 (done, 2026-11-13, the commit after G4's; LARGER MODEL; after G4). scheduler/whole2_q.lean: the requeue
 beside the loop as one transition system. State: a `Sys n` of
 whole2's program and a `Sys m` of runqueue2's (agents at pcs 3 to
 62), sharing `g`; a step is a step of either. The source `F` is
@@ -580,6 +583,54 @@ every reachable pair. scheduler/whole2_rq_sim.py is the check that
 every clause is true; run it first after any change of statement.
 Tell the coordinating session the system's name and that there is
 no simulation to whole2 to retarget (S4 asked).
+G5, IN (2026-11-13). The system is scheduler/whole2_qa.lean's
+`Joint n m` with `JStep` and `JReach` (namespace Scheduler.Whole2):
+whole2's program on n CPUs and m agents at pcs 3 to 62 of runqueue2's
+listing, on one store; a step is the program's, an agent's
+instruction, or an agent's next call. No simulation to whole2 exists
+to retarget: the program's text is whole2's, unchanged, and
+loop.lean's program is simulated from the joined system directly, an
+agent's steps being no step of it. `qi_reach` (whole2_q.lean): every
+reachable state has the invariant `QI` against a state loop.lean's
+program reaches. Then, in `Scheduler.Whole2Q`, whole2_thm's twelve
+(`runnable_queued` gains a case, in mid-move by a requeue;
+`lock_exclusive` is of CPUs and agents alike) and `requeue_moves`,
+runqueue2_thm's `Requeued` of the agents. A step of the program
+keeps `QI` in whole2_qp.lean (`QI.pstep`), a step of a requeue in
+whole2_qs.lean (`QI.astep`, its fifty-six instructions). What the
+paragraph above did not foresee, each seen on executions first
+(whole2_rq_sim.py, every clause of `QI` after every step: 24 runs,
+146528 instants with a thread in mid-move; the requeue's text with
+its `qof` clear, its `qof` set, its back-link store or its second
+read taken out fails each within four thousand steps, the last at
+the clause of pc 20):
+(a) `JD_step` is of `JD`, whose excuses are the program's CPUs' and
+which is false in mid-requeue, so a program step does not keep the
+list facts "by JD_step": scheduler/whole2_df.lean, `JDF s Q X` and
+`JDF_step`, whole2_d's proofs with a source's excuses carried
+(generated as whole2_jf was; whole2_d and whole2_dw unchanged).
+(b) The requeue's second read of `qof`, under the lock, rests on two
+facts of the loop's CPUs that no module stated: a thread a pick has
+popped names the pick's queue until the pick clears the word, and a
+thread an enqueue has linked names none until the enqueue writes it
+(`JP`). `JD`'s `ofMem` excuses both threads, so without them
+`qof[t] = q + 1` under lock `q` does not put `t` on a list of `q`.
+Kept by a program step by `roleB_step` (a table of the text and
+forty-three pcs evaluated) and by a requeue's two `qof` stores.
+(c) What an instruction of the program writes of the six list words
+and the two lock words (`PF`, `pf_step`: a table and thirty-five
+stores), so that what a requeue knows inside its section stands
+(`QI.ag_step`, by runqueue2_fr.lean's `CpuOK.congr`). `Qrel` says
+how membership changes and not which list, so the lists of a
+requeue's queue are shown unchanged by the chain's uniqueness.
+(d) An agent's own clauses are runqueue2_inv.lean's `CpuOK` as it
+stands, read at pcs 3 to 62, and its thirteen stores are
+scheduler/dlist.lean's `erase`, `append`, `linked` and `frame` from
+`JDF.toDL`: the first use of that module. Owed of this system: the
+bounds (an agent's tenure of a queue lock is a wait whole2_live's
+rankings do not count) and the two liveness guarantees, G7; x86-TSO
+(loop_tso2 is of the loop's program alone, and runqueue2_tso of
+runqueue2's).
 G6 (small model; after G5). whole2_j.lean's own step proofs are
 duplicates of whole2_jf.lean's at `Src.none`: split whole2_j into
 its definitions and its proofs, import the definitions from

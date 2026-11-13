@@ -348,6 +348,16 @@ ones (a full rebuild on 2026-11-01, seconds):
     scheduler/whole2_rf          <5   (whole2_r's answers beside it, on
                                        whole2_r's tables; one more table
                                        by decide +kernel)
+    scheduler/whole2_df          <5   (whole2_d's cases beside a source's
+                                       excuses, on whole2_dw's facts)
+    scheduler/whole2_qp, _qs    <10 each (the requeue beside the loop:
+                                       a program step by two tables of
+                                       the text and some eighty pcs
+                                       evaluated; the requeue's
+                                       fifty-six instructions, forty by
+                                       one macro, the stores by
+                                       dlist.lean's lemmas; whole2_qa
+                                       and whole2_q <2)
     scheduler/whole2_dw          ~210 (two facts of each of the 239
                                        instructions, by evaluation;
                                        whole2_d, the assembly, <5)

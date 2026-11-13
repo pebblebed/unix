@@ -17,7 +17,9 @@
 # that program under x86-TSO: loop_tso2, on model/Switch.lean; what
 # brings a CPU to schedule: loop_irq2, over model/Pace.lean; the root
 # liveness guarantee: root_live2; starvation freedom among peers:
-# root_fair2; the reschedule interrupt: loop_ipi2) and are named in
+# root_fair2; the reschedule interrupt: loop_ipi2; the requeue beside
+# the loop, row B1b: whole2_jf, whole2_rf, whole2_df, whole2_qa,
+# whole2_qp, whole2_qs, whole2_q) and are named in
 # the loop's lake build line.
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
@@ -52,7 +54,8 @@ LOOP_LEAN := loop.lean loop_tac.lean loop_w1.lean loop_w2.lean loop_w3.lean loop
 SIM_LEAN := loop_bound.lean fifo.lean whole_defs.lean \
             whole2.lean whole2_w.lean whole2_j.lean whole2_r.lean whole2_thm.lean \
             whole2_live.lean loop_irq2.lean root_live2.lean root_fair2.lean loop_ipi2.lean loop_tso2.lean whole2_live_tso.lean \
-            whole2_dw.lean whole2_d.lean dlist.lean whole2_jf.lean whole2_rf.lean
+            whole2_dw.lean whole2_d.lean dlist.lean whole2_jf.lean whole2_rf.lean \
+            whole2_df.lean whole2_qa.lean whole2_qp.lean whole2_qs.lean whole2_q.lean
 
 $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean \
              $(ROOT)/threads/thread.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
@@ -62,7 +65,7 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
              $(wildcard $(ROOT)/arch/x86_64/hal/fpu_defer*.lean) $(ROOT)/arch/x86_64/hal/fpu_lazy.lean
 	cd $(ROOT) && $(LAKE) build loop_gen scheduler.whole2_thm scheduler.whole2_live \
 	  scheduler.root_fair2 scheduler.loop_ipi2 scheduler.loop_tso2 scheduler.whole2_live_tso scheduler.whole2_d \
-	  scheduler.whole2_jf scheduler.whole2_rf
+	  scheduler.whole2_jf scheduler.whole2_rf scheduler.whole2_q
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
