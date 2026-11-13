@@ -1166,7 +1166,7 @@ with a minimum at or above FD_MAX is EINVAL (EMFILE here). Check
 getdents64 and fstat on an O_PATH descriptor against the reference
 kernel while there. And files/fdcall_prims.h's "f->flags is written
 once" is stale since F_SETFL: correct the contract.
-(c12) Paths, files/vncall.lean and files/opencall.lean. faccessat:
+(c12; taken, 2026-11-13) Paths, files/vncall.lean and files/opencall.lean. faccessat:
 X_OK on a directory with no execute bit is 0 as root (EACCES here);
 EROFS for W_OK spares every type but a regular file, a directory
 and a link (only a character device here). openat: ENOENT with
