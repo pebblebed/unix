@@ -49,14 +49,14 @@ $(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers
          turnstile2_step.lean turnstile2_step2.lean turnstile2_lock.lean turnstile2_w1.lean turnstile2_w3.lean \
          turnstile2_w3d.lean turnstile2_w4.lean turnstile2_w5.lean turnstile2_w5s.lean \
          turnstile2_w5h.lean turnstile2_w5u.lean turnstile2_w6.lean turnstile2_w6t.lean turnstile2_w6l.lean turnstile2_thm.lean \
-         turnstile2_named.lean turnstile2_wakers.lean \
+         turnstile2_named.lean turnstile2_wakers.lean turnstile2_tso.lean \
          corelock.lean $(MODEL) \
          $(ROOT)/model/Chain.lean $(ROOT)/model/Progress.lean
 	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_fifo concurrency.turnstile_wakers \
 	  concurrency.turnstile2_lock concurrency.turnstile2_w1 concurrency.turnstile2_w3d \
 	  concurrency.turnstile2_w4 concurrency.turnstile2_w5s concurrency.turnstile2_w5h \
 	  concurrency.turnstile2_w5u concurrency.turnstile2_w6l concurrency.turnstile2_thm \
-	  concurrency.turnstile2_named concurrency.turnstile2_wakers
+	  concurrency.turnstile2_named concurrency.turnstile2_wakers concurrency.turnstile2_tso
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
