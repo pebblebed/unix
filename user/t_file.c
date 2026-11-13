@@ -139,6 +139,14 @@ static void record_writer(int fd, int letter, int recs)
 }
 
 /* The exec'd child: its argument descriptors' state, then exit 7. */
+/* One line of the path helpers' cases: the call's result, its errno
+ * (read before anything else runs) and one fact of the result. */
+static void resolve_line(const char *what, long r, int fact)
+{
+    int e = errno;
+    printf("t: resolve %s %ld errno %d %d\n", what, r, e, fact);
+}
+
 static void child_check(char **argv)
 {
     int keep = atoi(argv[2]), drop = atoi(argv[3]);
@@ -402,6 +410,26 @@ int main(int argc, char **argv)
     printf("t: access missing %d errno %d\n", access("/etc/missing", F_OK), errno);
     errno = 0;
     printf("t: readlink of a file %ld errno %d\n", readlink("/etc/motd", buf, sizeof buf), errno);
+
+    /* the path helpers (files/resolve.lean, start_dir and resolve):
+     * dirfd, the empty path and AT_EMPTY_PATH, by raw calls (musl's
+     * fstatat takes an empty path with AT_EMPTY_PATH on a descriptor to
+     * SYS_fstat). The cwd is /; 99 is no descriptor. */
+    {
+        struct stat rs;
+        int rf = open("/etc/motd", O_RDONLY);
+        /* an empty path without AT_EMPTY_PATH: ENOENT before dirfd */
+        errno = 0;
+        resolve_line("stat bad empty", syscall(SYS_newfstatat, 99L, (long)"", (long)&rs, 0L), 0);
+        errno = 0;
+        resolve_line("stat file empty", syscall(SYS_newfstatat, (long)rf, (long)"", (long)&rs, 0L), 0);
+        errno = 0;
+        resolve_line("openat bad empty", syscall(SYS_openat, 99L, (long)"", (long)O_RDONLY, 0L), 0);
+        errno = 0;
+        resolve_line("readlinkat file empty",
+                     syscall(SYS_readlinkat, (long)rf, (long)"", (long)buf, (long)sizeof buf), 0);
+        close(rf);
+    }
 
     /* exec of something that is not an executable */
     errno = 0;

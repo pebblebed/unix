@@ -122,7 +122,10 @@ bodies):
                        ENAMETOOLONG (Linux allows 4096)
     newfstatat   262   stat relative to a directory descriptor or
                        AT_FDCWD; AT_EMPTY_PATH names the descriptor
-    readlinkat   267   EINVAL: no filesystem has a link
+    readlinkat   267   EINVAL: no filesystem has a link; an empty
+                       path is ENOENT before dirfd is looked at,
+                       where Linux answers EBADF for a bad dirfd
+                       first (it looks the path up from dirfd)
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
                        device), X_OK (a directory, as root on Linux,
                        or some execute bit); the flags are not read

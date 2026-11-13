@@ -38,18 +38,24 @@ paths:
         return r;
 
     uint64_t resolve(uint64_t dirfd, uint64_t atflags, struct vnode **out)
-        r = start_dir(dirfd, &start);
-        if (r == 0) {
-            e = resolve_path_empty();
-            if (e != 0) {                -- the empty path
-                a = resolve_at_empty(atflags);
-                if (a == 0 || start == NULL) {
-                    if (start != NULL) { vnode_put(start); }
-                    r = ERR(ENOENT);
-                } else {
-                    *out = start;        -- the start itself, handed out
+        e = resolve_path_empty();
+        if (e != 0) {                    -- the empty path
+            a = resolve_at_empty(atflags);
+            if (a == 0) {
+                r = ERR(ENOENT);         -- before dirfd is looked at
+            } else {
+                r = start_dir(dirfd, &start);
+                if (r == 0) {
+                    if (start == NULL) {
+                        r = ERR(ENOENT);
+                    } else {
+                        *out = start;    -- the start itself, handed out
+                    }
                 }
-            } else {                     -- the lookup, then the start put
+            }
+        } else {                         -- the lookup, then the start put
+            r = start_dir(dirfd, &start);
+            if (r == 0) {
                 r = vfs_lookup(start, resolve_path(), out);
                 if (start != NULL) { vnode_put(start); }
             }
@@ -57,8 +63,16 @@ paths:
         return r;
 
 The hand-written C returned early where this one branches; the paths
-and their errnos are the same. Its `IS_ERR(r)` after start_dir is
-`r != 0` here: start_dir answers 0 or ERR(EBADF) or ERR(ENOTDIR)
+and their errnos were the same until grain c14 (PLAN.md, F1b's g9),
+which makes resolve match Linux 6.12 where c9 saw it differ, one
+difference at a time: an empty path without AT_EMPTY_PATH is ENOENT
+before dirfd is looked at, as Linux's getname refuses it (the
+hand-written C answered EBADF or ENOTDIR for a bad dirfd first).
+readlinkat, which passes no AT_EMPTY_PATH, is the one caller this
+does not fit: Linux looks at its dirfd first (EBADF for a bad one) and
+answers ENOENT after; resolve cannot tell it from openat, so that is
+the caller's (syscall/ABI.md). The hand-written C's `IS_ERR(r)` after
+start_dir is `r != 0` here: start_dir answers 0 or ERR(EBADF) or ERR(ENOTDIR)
 (`start_dir_tr`'s `r`), and resolve's own proof runs start_dir's text
 inlined, so that is a theorem, not a reading. `*start = ...` and
 `*out = start` are printed as call texts whose model bodies assign the
@@ -100,10 +114,11 @@ vnode got handed out through `*start` or put, exactly one of the two
 (`vputs + sout = vgets`, the put of that vnode), memory as it was.
 
 `resolve_tr`: from every memory, with the ghosts at zero, resolve
-runs to (`RPost`) its result errno for errno (`resR`: start_dir's
-error; else, for the empty path, ENOENT without AT_EMPTY_PATH or with
-no start, 0 with the start; else the lookup's answer), the file put
-exactly once, the start vnode, when there is one, handed out through
+runs to (`RPost`) its result errno for errno (`resR`: for the empty
+path, ENOENT without AT_EMPTY_PATH, else start_dir's error, else
+ENOENT with no start and 0 with the start; for any other, start_dir's
+error, else the lookup's answer), the file put exactly once when the
+call asks for the dirfd at all (`asks`), the start vnode, when there is one, handed out through
 `*out` or put, exactly one of the two (`vputs + hand = vgets`), and
 the result a vnode with a reference (the start or the lookup's, one
 of the two, in `*out`) when it is 0, an error with no vnode and `*out`
@@ -187,20 +202,26 @@ def startDirS : Stmt :=
 def putStart : Stmt :=
   .ite (.ne (v "start") NONE) (.call "vnode_put(start)" (putBody "start")) .skip
 
+def lookup : Stmt := .call "r = vfs_lookup(start, resolve_path(), out)" lookupBody
+
+/-- start_dir's start, handed out through `*out`. -/
+def handStart : Stmt := .call "*out = start" (.seq (.assign "rout" (v "start")) (one "hand"))
+
 def resolveS : Stmt :=
   seqs [
-    .call "r = start_dir(dirfd, &start)" startDirS,
-    .ite (.eq (v "r") (.lit 0))
+    .call "e = resolve_path_empty()" (.load "e" (Ref.scalar "apempty")),
+    .ite (.ne (v "e") (.lit 0))
       (seqs [
-        .call "e = resolve_path_empty()" (.load "e" (Ref.scalar "apempty")),
-        .ite (.ne (v "e") (.lit 0))
+        .call "a = resolve_at_empty(atflags)" (.load "a" (Ref.at "aflag" (v "atflags"))),
+        .ite (.eq (v "a") (.lit 0)) (.assign "r" (.sym "ERR(ENOENT)" eNOENT))
           (seqs [
-            .call "a = resolve_at_empty(atflags)" (.load "a" (Ref.at "aflag" (v "atflags"))),
-            .ite (.or (.eq (v "a") (.lit 0)) (.eq (v "start") NONE))
-              (seqs [putStart, .assign "r" (.sym "ERR(ENOENT)" eNOENT)])
-              (.call "*out = start" (.seq (.assign "rout" (v "start")) (one "hand")))])
-          (seqs [.call "r = vfs_lookup(start, resolve_path(), out)" lookupBody, putStart])])
-      .skip]
+            .call "r = start_dir(dirfd, &start)" startDirS,
+            .ite (.eq (v "r") (.lit 0))
+              (.ite (.eq (v "start") NONE) (.assign "r" (.sym "ERR(ENOENT)" eNOENT)) handStart)
+              .skip])])
+      (seqs [
+        .call "r = start_dir(dirfd, &start)" startDirS,
+        .ite (.eq (v "r") (.lit 0)) (seqs [lookup, putStart]) .skip])]
 
 /-! ## What a run ends in -/
 
@@ -268,22 +289,28 @@ theorem start_dir_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     constructor <;>
     simp [sdR, sdV, gotFile, gotVn, fileOf, vnOf, hc, hf, hv, hd, hfg, hfp, hvg, hvp, hso])
 
+/-- Whether the call asks for the dirfd at all: not for an empty path
+without AT_EMPTY_PATH. -/
+abbrev asks (g : Store) (l : Loc) : Prop := g "apempty" 0 = 0 ∨ g "aflag" (l "atflags") ≠ 0
+
 /-- resolve's result, errno for errno. -/
 def resR (g : Store) (l : Loc) : Nat :=
-  if sdR g l ≠ 0 then sdR g l
-  else if g "apempty" 0 ≠ 0 then
-    (if g "aflag" (l "atflags") = 0 ∨ sdV g l = 0 then eNOENT else 0)
+  if g "apempty" 0 ≠ 0 then
+    (if g "aflag" (l "atflags") = 0 then eNOENT
+     else if sdR g l ≠ 0 then sdR g l
+     else if sdV g l = 0 then eNOENT else 0)
+  else if sdR g l ≠ 0 then sdR g l
   else g "alkr" (sdV g l)
 
 structure RPost (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   mem : g = g0
   r : l "r" = resR g0 l0
   /-- The file start_dir got, put exactly once. -/
-  fgets : l "fgets" = if gotFile g0 l0 then 1 else 0
+  fgets : l "fgets" = if gotFile g0 l0 ∧ asks g0 l0 then 1 else 0
   fputs : l "fputs" = l "fgets"
   /-- The start vnode, when there is one, handed out through `*out`
   or put, exactly one of the two, and the put is of it. -/
-  vgets : l "vgets" = if gotVn g0 l0 then 1 else 0
+  vgets : l "vgets" = if gotVn g0 l0 ∧ asks g0 l0 then 1 else 0
   vbal : l "vputs" + l "hand" = l "vgets"
   putv : l "vputs" ≠ 0 → l "putv" = vnOf g0 l0
   /-- A result of 0: a vnode with a reference in `*out`, the start
@@ -303,33 +330,45 @@ theorem resolve_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     subst hg hl
     obtain ⟨hfg, hfp, hvg, hvp, hso, hha, hlg⟩ := h0
     obtain ⟨hb, hn, he⟩ := errs_ne
-    simp only [resolveS, startDirS, putStart, seqs, fileGetBody, vnGetBody, dirBody,
-      filePutBody, putBody, lookupBody, one, wp, v, NONE, Ref.at, Ref.scalar, Ref.eval,
+    simp only [resolveS, startDirS, putStart, lookup, handStart, seqs, fileGetBody, vnGetBody,
+      dirBody, filePutBody, putBody, lookupBody, one, wp, v, NONE, Ref.at, Ref.scalar, Ref.eval,
       Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false, true_and]
     -- split only where the run branches, so the leaves stay few
-    by_cases hc : l "dirfd" = atFdcwd
-    · by_cases hp : g "apempty" 0 = 0 <;> by_cases ha : g "aflag" (l "atflags") = 0 <;>
-      by_cases hk0 : g "alkr" 0 = 0 <;>
-      simp [hc, hp, ha, hk0, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-        simp [resR, sdR, sdV, gotFile, gotVn, fileOf, vnOf, hc, hp, ha, hk0, hb, hn, he, hfg, hfp,
-          hvg, hvp, hso, hha, hlg]
-    by_cases hf : g "afile" (l "dirfd") = 0
-    · simp [hc, hf, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-        simp [resR, sdR, sdV, gotFile, gotVn, fileOf, vnOf, hc, hf, hb, hn, he, hfg, hfp, hvg, hvp,
-          hso, hha, hlg]
-    by_cases hv : g "afv" (g "afile" (l "dirfd")) = 0
-    · simp [hc, hf, hv, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-        simp [resR, sdR, sdV, gotFile, gotVn, fileOf, vnOf, hc, hf, hv, hb, hn, he, hfg, hfp, hvg,
+    by_cases hp : g "apempty" 0 = 0
+    · by_cases hc : l "dirfd" = atFdcwd
+      · by_cases hk0 : g "alkr" 0 = 0 <;>
+        simp [hp, hc, hk0, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
+          simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hk0, hb, hn, he, hfg, hfp,
+            hvg, hvp, hso, hha, hlg]
+      by_cases hf : g "afile" (l "dirfd") = 0
+      · simp [hp, hc, hf, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
+          simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hf, hb, hn, he, hfg, hfp,
+            hvg, hvp, hso, hha, hlg]
+      by_cases hv : g "afv" (g "afile" (l "dirfd")) = 0
+      · simp [hp, hc, hf, hv, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
+          simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hf, hv, hb, hn, he, hfg,
+            hfp, hvg, hvp, hso, hha, hlg]
+      by_cases hd : g "adir" (g "afv" (g "afile" (l "dirfd"))) = 0
+      · simp [hp, hc, hf, hv, hd, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
+          constructor <;>
+          simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hf, hv, hd, hb, hn, he,
+            hfg, hfp, hvg, hvp, hso, hha, hlg]
+      by_cases hk : g "alkr" (g "afv" (g "afile" (l "dirfd"))) = 0 <;>
+      simp [hp, hc, hf, hv, hd, hk, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
+        constructor <;>
+        simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hf, hv, hd, hk, hb, hn, he,
+          hfg, hfp, hvg, hvp, hso, hha, hlg]
+    by_cases ha : g "aflag" (l "atflags") = 0
+    · simp [hp, ha, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
+        simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, ha, hb, hn, he, hfg, hfp, hvg,
           hvp, hso, hha, hlg]
-    by_cases hd : g "adir" (g "afv" (g "afile" (l "dirfd"))) = 0
-    · simp [hc, hf, hv, hd, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-        simp [resR, sdR, sdV, gotFile, gotVn, fileOf, vnOf, hc, hf, hv, hd, hb, hn, he, hfg, hfp,
-          hvg, hvp, hso, hha, hlg]
-    by_cases hp : g "apempty" 0 = 0 <;> by_cases ha : g "aflag" (l "atflags") = 0 <;>
-    by_cases hk : g "alkr" (g "afv" (g "afile" (l "dirfd"))) = 0 <;>
-    simp [hc, hf, hv, hd, hp, ha, hk, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
+    by_cases hc : l "dirfd" = atFdcwd <;>
+    by_cases hf : g "afile" (l "dirfd") = 0 <;>
+    by_cases hv : g "afv" (g "afile" (l "dirfd")) = 0 <;>
+    by_cases hd : g "adir" (g "afv" (g "afile" (l "dirfd"))) = 0 <;>
+    simp [hp, ha, hc, hf, hv, hd, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
       constructor <;>
-      simp [resR, sdR, sdV, gotFile, gotVn, fileOf, vnOf, hc, hf, hv, hd, hp, ha, hk, hb, hn, he,
+      simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, ha, hc, hf, hv, hd, hb, hn, he,
         hfg, hfp, hvg, hvp, hso, hha, hlg])
 
 /-- The calls a statement's text makes, in order (a call's body is
@@ -347,8 +386,8 @@ start_dir, the two tests, the hand-out, the lookup and the start's put. -/
 theorem calls_eq :
     callTexts startDirS = ["*start = NULL", "f = fd_file(dirfd)", "v = file_vnode_get(f)",
       "d = cwd_is_dir(v)", "vnode_put(v)", "*start = v", "file_put(f)"] ∧
-    callTexts resolveS = ["r = start_dir(dirfd, &start)", "e = resolve_path_empty()",
-      "a = resolve_at_empty(atflags)", "vnode_put(start)", "*out = start",
+    callTexts resolveS = ["e = resolve_path_empty()", "a = resolve_at_empty(atflags)",
+      "r = start_dir(dirfd, &start)", "*out = start", "r = start_dir(dirfd, &start)",
       "r = vfs_lookup(start, resolve_path(), out)", "vnode_put(start)"] := by
   decide
 

@@ -57,20 +57,24 @@ uint64_t resolve(uint64_t dirfd, uint64_t atflags, struct vnode **out)
     uint64_t e;
     uint64_t a;
     uint64_t r;
-    r = start_dir(dirfd, &start);
-    if (r == 0) {
-        e = resolve_path_empty();
-        if (e != 0) {
-            a = resolve_at_empty(atflags);
-            if (a == 0 || start == NULL) {
-                if (start != NULL) {
-                    vnode_put(start);
-                }
-                r = ERR(ENOENT);
-            } else {
-                *out = start;
-            }
+    e = resolve_path_empty();
+    if (e != 0) {
+        a = resolve_at_empty(atflags);
+        if (a == 0) {
+            r = ERR(ENOENT);
         } else {
+            r = start_dir(dirfd, &start);
+            if (r == 0) {
+                if (start == NULL) {
+                    r = ERR(ENOENT);
+                } else {
+                    *out = start;
+                }
+            }
+        }
+    } else {
+        r = start_dir(dirfd, &start);
+        if (r == 0) {
             r = vfs_lookup(start, resolve_path(), out);
             if (start != NULL) {
                 vnode_put(start);
