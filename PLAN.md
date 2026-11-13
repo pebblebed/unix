@@ -8011,7 +8011,7 @@ G5. That program under x86-TSO: devices/tty/tty_rw_tso.lean by
 the discipline and need a decision or an argument first: tty_read's
 `f->flags` (files/'s word, not the terminal's: outside `prot`) and,
 after G2, tty_write's `c_lflag`. Larger model.
-G6 (taken, 2026-11-13). console/printk.c emitted: read devices/console first; the lock is
+G6 (done, eaeb74a). console/printk.c emitted: read devices/console first; the lock is
 the console's (class console, under tty's for the echo), the body a
 loop over bytes to the drivers' putc. Its own module
 devices/console/printk.lean on tty_lockF's shape with the console's
@@ -8037,7 +8037,8 @@ the non-static `console_emit(c)`, and `console_lock` is global
 link's objcopy copy of printk.o is gone (root Makefile,
 LOCKORDER_GLOBAL; lockorder.c's comment, HACKING.md). No region: the
 loop writes no shared word. The run-time lock order check did not
-fire.
+fire. Gate: make (every check matches), test/boot (84 checks)
+and test/diff (12 programs) PASS.
 G7 (done, 8db7648). devices/INVARIANTS.md, "The interrupt side": when time/'s mend of
 handoff_post's wake lands (this entry, FOUND), say there what the
 interrupt thread now relies on; a paragraph, no Lean.
