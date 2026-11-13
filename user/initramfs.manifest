@@ -61,6 +61,8 @@ chr  dev/zero 666 1 5
 dir  etc 755
 # Linux's kernel makes /root in its rootfs; the listing of / must agree.
 dir  root 700
+# a directory with no execute bit (user/t_file.c: root may search it)
+dir  root/nox 644
 text etc/motd 644 Welcome to Punix.
 text etc/hostname 644 punix
 # the shell session the harness runs (user/sh.stdin types this one

@@ -207,15 +207,16 @@ void file_set_status_flags(struct file *f, uint64_t arg)
 
 /* faccessat's mode check and use (files/vncall.c calls them). As the
  * one user, root: readable and writable files are every file (a write
- * to a read-only filesystem is EROFS), an executable one has some
- * execute bit. */
+ * to a read-only filesystem is EROFS), an executable one is a
+ * directory (root searches any, as Linux's generic_permission lets
+ * CAP_DAC_OVERRIDE) or has some execute bit. */
 bool vn_access_mode_ok(uint64_t mode) { return (mode & ~(uint64_t)(R_OK | W_OK | X_OK)) == 0; }
 
 uint64_t vn_access(struct vnode *v, uint64_t mode)
 {
     if ((mode & W_OK) && !S_ISCHR(v->mode))
         return ERR(EROFS);
-    if ((mode & X_OK) && (v->mode & 0111) == 0)
+    if ((mode & X_OK) && !S_ISDIR(v->mode) && (v->mode & 0111) == 0)
         return ERR(EACCES);
     return 0;
 }

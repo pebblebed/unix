@@ -7,7 +7,9 @@
  * descriptors duplicated and closed, the devices, the current
  * directory, and the errors. Nothing that differs by design: the
  * initramfs is writable on Linux and read-only here, so no file is
- * opened for writing or made (syscall/ABI.md); the terminal is
+ * opened for writing or made (syscall/ABI.md), and the last section
+ * remounts the reference root read-only so that both answer for a
+ * read-only root (EROFS among the answers); the terminal is
  * user/t_tty.c's. It ends by sleeping, so neither kernel has an
  * init exit to react to. */
 #include <dirent.h>
@@ -18,6 +20,7 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -559,6 +562,23 @@ int main(int argc, char **argv)
     printf("t: child exited %d\n", WIFEXITED(status) ? WEXITSTATUS(status) : -1);
     close(keep);
     close(drop);
+
+    /* Paths on a read-only root (PLAN.md, grain c12). Every
+     * filesystem here is read-only and Linux's initramfs is writable,
+     * so the reference root is remounted read-only first (here mount
+     * is ENOSYS and the root already is): from this line on both
+     * kernels answer for the same root, and Linux's EROFS is the rule.
+     * Nothing after it writes. */
+    mount("none", "/", NULL, MS_REMOUNT | MS_RDONLY, NULL);
+    errno = 0;
+    printf("t: ro: access X_OK of a directory with no execute bit %d errno %d\n", access("/root/nox", X_OK),
+           errno);
+    errno = 0;
+    printf("t: ro: access W_OK of a file %d errno %d\n", access("/etc/motd", W_OK), errno);
+    errno = 0;
+    printf("t: ro: access W_OK of a directory %d errno %d\n", access("/etc", W_OK), errno);
+    errno = 0;
+    printf("t: ro: access W_OK of a device %d errno %d\n", access("/dev/null", W_OK), errno);
 
     printf("t: done\n");
     fflush(stdout);

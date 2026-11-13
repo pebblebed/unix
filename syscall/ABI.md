@@ -115,8 +115,9 @@ bodies):
                        AT_FDCWD; AT_EMPTY_PATH names the descriptor
     readlinkat   267   EINVAL: no filesystem has a link
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
-                       device), X_OK (some execute bit); the flags
-                       are not read (faccessat2 is ENOSYS)
+                       device), X_OK (a directory, as root on Linux,
+                       or some execute bit); the flags are not read
+                       (faccessat2 is ENOSYS)
     dup3         292   O_CLOEXEC; the same descriptor EINVAL
     pipe2        293   O_CLOEXEC and O_NONBLOCK, others EINVAL; the
                        ring holds PIPE_SIZE (4096) bytes where

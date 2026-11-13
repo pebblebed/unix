@@ -19,7 +19,8 @@
  *   scratch area; its result, vfs_getattr's.
  * vn_access(v, mode): as the one user, root: ERR(EROFS) for W_OK on
  *   all but a character device, else ERR(EACCES) for X_OK on a vnode
- *   with no execute bit, else 0.
+ *   that is not a directory and has no execute bit (root searches any
+ *   directory, as on Linux), else 0.
  * vn_readlink(v): ERR(ENOSYS) for a symbolic link (no filesystem has
  *   one yet), else ERR(EINVAL).
  * The uses read a vnode the caller holds and touch no count. The put
