@@ -8415,7 +8415,8 @@ read, not proved: that the model's block in the handler is the C's
 turnstile_block, that the tick's two trusted calls touch no word of
 the terminal's, and handoff.lean's own assumptions (pinned, the stub
 wake as thread_wake). No reliance is left without a provider.
-G8 (taken, 2026-11-13; cut by the coordinating session 2026-11-13 from G3's gap, on
+G8 (done, 2026-11-13, commit 1356fa7; mutation 804 killed / 601
+survived, was 712 / 693; cut by the coordinating session 2026-11-13 from G3's gap, on
 the owner's word; smaller model; alone). The settings after TCSETS
 are those asked for. A new proof-only devices/tty/ldisc_set.lean
 (lakefile root; devices/tty/Makefile's lake build line): of
