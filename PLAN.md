@@ -1897,6 +1897,29 @@ thread is RUNNING (`ownS` through life2.lean's `rel_reach`, as
 arch/x86_64/hal/fpu_loop_tso.lean's `loop_of`, `run_uniq`,
 `run_ne_next` read loop.lean's invariant). life2_sim.py's `check`
 has each clause as executable text; add any clause there first.
+Where it stands, 2026-11-13: the statement, on executions.
+life2_sim.py's `token` has the clauses, each under the name its
+Lean field will have; 200 runs hold. What changed from the list
+above. The hands: `ct` at 43..52 and 80..108; `u` at 93 with `ub` 0
+and at 94; `tg` with `hv` 1 at 109..182, at 183 with `more` 1 and at
+184..186; `wx` at 117 with `ws` 0 and at 118, 119 (`firm`); the
+taker's `wx` at 115 with `wo` 1, at 116, at 117 with `ws` not 0 and
+at 121 (`tent`). "On the way to a SCHED_BLOCK switch" is a predicate
+of one CPU by pc (`armed`: `xop` 1 at 168, `op` 1 at 169 and 170,
+`idl` the idle thread at 172, `st` 2 from 175 with `keep` 0 and
+`dosw` 1 where the decision reads them, the idle and yield arms
+excluded, `prevst` 2 at 340..343), and it serves twice: an enrolled
+or tentatively held thread is BLOCKED, or run by an armed CPU, or
+switched from and being published (`park`), and an exiting thread's
+CPU is armed (`arm`), which is what sends it to the switch (the
+facts (4) lists, with the decision's `keep` and `dosw`, which
+loop.lean's invariant does not state). The cache's chain is the
+token's cached place, so (3)'s chain clause is a clause of the token
+and (3) is the lock alone. A finding of the simulator's own checks:
+the wrong program `noblocked` did not fail in 200 runs before the
+token was checked under it (its checks are off under a mutation);
+the token's `firm` fails it within 12 runs, and the token is now
+checked under `noblocked`, `anywake` and `norecheck`.
 (3) [waits on (2), 2026-11-13: its chain clause is of (2)'s cached and
 it is to be stated beside (2)'s statement, which does not exist yet;
 (2) wants the larger model for it] threads/life2_cache.lean, the cache in this program: by

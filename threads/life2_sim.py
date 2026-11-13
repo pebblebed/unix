@@ -22,10 +22,19 @@
 #     thread's copy of its start block and thread_free's reset), and
 #     the fork: a start block holds its maker's state at the fork,
 #     and a new thread's state after its first act is that.
+#   - the token (threads/life2_tok.lean; `token` below has each clause
+#     under its Lean name): a worker is unborn, cached, in one CPU's
+#     hand (firmly, or tentatively while a taker has its enrolment and
+#     has not read it BLOCKED), enrolled, its own, or exited; unborn,
+#     cached and firmly held are BLOCKED, not exited, not enrolled;
+#     enrolled or tentatively held has not exited and is BLOCKED, or
+#     its CPU is armed for a SCHED_BLOCK switch, or it is switched
+#     from and being published; an exiting thread's CPU is so armed;
 # Counted: threads made, of them on a recycled record, exits, frees,
 # wakes, returns to ring 3 and those that skip the load.
 # `mut` runs a wrong program, which must fail:
-#   noblocked  the reaper frees a zombie without reading its state
+#   noblocked  the reaper frees a zombie without reading its state (caught by the
+#              token's `firm` alone: the other checks let it by in 200 runs)
 #   anywake    the waker takes a thread without the enrolment's swap
 #   norecheck  the waker names what it took without reading its state
 #   nomark     neither a new thread's first act nor thread_free's
@@ -238,6 +247,7 @@ def check(s, n):
             raise Bad(f'marked: cpu {k} at {pc}')
         if pc == FA + 4 and G('val', self_) != G('want', self_):
             raise Bad(f'fork: thread {self_} begins with {G("val", self_)}, its maker had {G("want", self_)}')
+    if MUT in ('noblocked', 'anywake', 'norecheck'): token(s, n)
     if MUT: return
     def at(pcs, loc, t): return any(cpus[k]['pc'] in pcs and L_(cpus[k], loc) == t for k in range(n))
     for t in range(0, 14):
@@ -270,6 +280,97 @@ def check(s, n):
             raise Bad(f'cache: {t} cached and owned or aimed at')
     frees = [k for k in range(n) if RST <= cpus[k]['pc'] <= RST + 3]
     if len(frees) > 1: raise Bad(f'two CPUs at thread_free: {frees}')
+    token(s, n)
+
+# The token (threads/life2_tok.lean): a worker's one place at each
+# moment, made of the program's own words. Each clause below is a
+# field of that module's `TC` (one CPU's locals) or `TT` (the system),
+# under the same name.
+PUB = set(range(344, 354)) | {356, 389, 390}
+def wk(t): return t > NCPU
+def firm(c, t):
+    """`t` is in this CPU's hand and nobody else can move it."""
+    pc = c['pc']; l = lambda x: L_(c, x)
+    return ((43 <= pc <= 52 and l('ct') == t) or (80 <= pc <= 108 and l('ct') == t)
+            or (((pc == 93 and l('ub') == 0) or pc == 94) and l('u') == t)
+            or ((109 <= pc <= 182 or (pc == 183 and l('more') == 1) or 184 <= pc <= 186)
+                and l('hv') == 1 and l('tg') == t)
+            or (((pc == 117 and l('ws') == 0) or pc in (118, 119)) and l('wx') == t))
+def tent(c, t):
+    """The taker has `t`'s enrolment and has not yet read it BLOCKED."""
+    pc = c['pc']; l = lambda x: L_(c, x)
+    return ((pc == 115 and l('wo') == 1) or pc == 116 or (pc == 117 and l('ws') != 0)
+            or pc == 121) and l('wx') == t
+def armed(g, c):
+    """On the way to a switch with SCHED_BLOCK recorded, by pc."""
+    pc = c['pc']; l = lambda x: L_(c, x)
+    if pc == 168: return l('xop') == 1
+    if pc in (169, 170): return l('op') == 1
+    if pc == 171: return True
+    if pc == 172: return l('idl') == c['id'] + 1
+    if pc == 174: return True
+    if 175 <= pc <= 339:
+        if l('st') != 2: return False
+        if pc in (322, 323, 325, 326) or 328 <= pc <= 332: return False
+        if pc in (321, 324, 327): return l('keep') == 0
+        if pc in (335, 337): return l('dosw') == 1
+        return True
+    if 340 <= pc <= 343: return g.get(('prevst', c['id']), 0) == 2
+    return False
+def way(g, c, t):
+    return L_(c, 'self') == t and (c['pc'] == 167 or (168 <= c['pc'] <= 343 and armed(g, c)))
+def pubw(g, c, t):
+    return c['pc'] in PUB and g.get(('prev', c['id']), 0) == t and g.get(('prevst', c['id']), 0) == 2
+def exiting(c): return L_(c, 'role') == 6 and L_(c, 'self') != c['id'] + 1
+
+def token(s, n):
+    g = s['g']; cpus = s['cpu']
+    G = lambda w, i: g.get((w, i), 0)
+    Lc = []; x = G('chead', 0)
+    while x != 0:
+        if x in Lc or len(Lc) > 20: raise Bad(f'tok cache: loop at {x}: {Lc}')
+        Lc.append(x); x = G('reap_next', x)
+    for k in range(n):
+        c = cpus[k]; pc = c['pc']; l = lambda x: L_(c, x)
+        def need(name, ok):
+            if not ok: raise Bad(f'tok {name}: cpu {k} at {pc} locals {c["l"]}')
+        if 10 <= pc <= 108: need('hv0', l('hv') == 0)
+        if 109 <= pc <= 182: need('hv01', l('hv') <= 1)
+        if pc == 183 and l('more') == 1: need('m183', l('hv') == 1)
+        if pc == 230: need('m230', l('more') == 0)
+        if 184 <= pc <= 186: need('hv1', l('hv') == 1)
+        if pc == 185: need('t185', l('t') + 5 == l('tg'))
+        if pc == 186: need('t186', l('t') == l('tg'))
+        if pc == 108: need('c108', l('tg') == l('ct'))
+        if pc == 119: need('w119', l('tg') == l('wx'))
+        if 39 <= pc <= 42: need('ctrz', l('ct') == l('rz'))
+        if pc in (163, 164): need('x163', l('xop') == 1)
+        if pc in (165, 166, 167): need('x165', not exiting(c))
+        if pc in (166, 167): need('x166', l('xop') == 1 and l('self') != k + 1)
+        if 168 <= pc <= 343 and exiting(c): need('arm', armed(g, c))
+        if pc in (51, 52): need('hHead', l('h') == G('chead', 0))
+        if pc == 52: need('lnk52', G('reap_next', l('ct')) == l('h'))
+        if pc in (77, 78, 79): need('ctHead', l('ct') == G('chead', 0))
+        if pc == 79: need('h79', l('ct') != 0 and l('h') == G('reap_next', l('ct')))
+    for t in range(0, 20):
+        def need(name, ok):
+            if not ok: raise Bad(f'tok {name}: thread {t} state {G("state", t)} born {G("born", t)} '
+                                 f'dead {G("dead", t)} enr {G("enr", t)} cache {Lc} '
+                                 f'cpus {[(c["pc"], c["l"].get("self", 0)) for c in cpus]}')
+        if G('born', t) != 0: need('bornR', 5 <= t <= 12)
+        if not wk(t): continue
+        F = [k for k in range(n) if firm(cpus[k], t)]
+        T = [k for k in range(n) if tent(cpus[k], t)]
+        quiet = G('state', t) == BLOCKED and G('dead', t) == 0 and G('enr', t) == 0 and t not in Lc
+        if G('born', t) == 0: need('unborn', quiet and not F and not T)
+        if F: need('firm', G('born', t) != 0 and quiet)
+        need('handU', len(set(F) | set(T)) <= 1)
+        if t in Lc: need('cached', G('born', t) != 0 and G('state', t) == BLOCKED and G('dead', t) == 0
+                         and G('enr', t) == 0)
+        if T: need('tentE', G('enr', t) == 0)
+        if G('enr', t) == 1 or T:
+            parked = G('state', t) == BLOCKED or any(way(g, cpus[k], t) or pubw(g, cpus[k], t) for k in range(n))
+            need('park', G('born', t) != 0 and G('dead', t) == 0 and t not in Lc and parked)
 
 COUNT = {'made': 0, 'recycled': 0, 'exit': 0, 'free': 0, 'wake': 0, 'ring3': 0, 'skip': 0, 'switch': 0}
 
