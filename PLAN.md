@@ -7886,7 +7886,7 @@ a state reached from `init 2` in `RW.progR` with CPU 0 satisfying
 end state's facts are `decide +kernel`. Imitate
 concurrency/adaptive_progress.lean, `block_reached`. Check: the build,
 no sorry. Smaller model.
-G2. tty_write emitted. (taken, 2026-11-13) Files: devices/tty/tty_rw.lean (a fifth choice
+G2. tty_write emitted. (done, 3f56132) Files: devices/tty/tty_rw.lean (a fifth choice
 in `clientR`, `chooseCtl`'s place taken as it is: `f` below 5),
 tty_io_gen.lean, tty.c (`out` stays, becomes non-static
 `tty_out(t, buf, n)`, a line in tty_io_prims.h and in
@@ -7899,6 +7899,21 @@ so no pc moves. Imitate `ttyPoll`'s addition (commit a0667b4). Checks:
 `make -C devices/tty check`, test/diff (t_tty, t_job, sh). Note for
 G5: this read of `c_lflag` is outside the lock, as tty.c's was and the
 reference kernel's is. Smaller model.
+What landed (2026-11-13): `ttyWrite` as stated, emitted last in
+tty_io.c; tty.c's `out` is `tty_out(t, buf, n)` (tty_io_prims.h,
+arch/x86_64/INVARIANTS.md) and its tty_write is gone. The brief was
+wrong on one point: the fifth choice is a test of `f` = 3 before
+tty_ioctl's text, so tty_ioctl's pcs (402 to 516) each moved up by one
+and the program is 529 instructions (the write 519 to 527, the
+loop's jump 528); the numbers in tty_rw.lean and tty_rw_wait.lean were
+shifted by that one rule, with no proof changed otherwise; the
+schedule of tty_rw_reach.lean takes the one branch more (two steps)
+and the simulator tty_rw_sim.lean its pcs and the write as a choice
+(2026-11-13: 181 writes reach `tty_out`, no violation, the settings'
+mutant still violates). Every theorem of both modules holds of the
+write with no new argument. The run-time lock order check did not
+fire: tty_write takes no lock. Checks: make (no warning), boot PASS,
+test/diff PASS (t_tty 22, t_job 54, sh 27, and the other nine).
 G3. tty_rw_sim.lean under tools/sim_mutate.py: add the program to the
 tool's list as the other simulators are, run `--all --write`, read the
 survivors. Imitate the entry for scheduler/sleepq_sim.py. Smaller
