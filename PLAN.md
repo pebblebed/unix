@@ -2783,7 +2783,7 @@ compare-and-swap), `wake_takes_one`, `queued_in_block`. Every
 statement followed from `Inv` as it stands; no clause was added.
 Axioms propext, Classical.choice and Quot.sound; no sorry, no
 warning; turnstile2_sim.py's 40 runs hold.
-T.9, the exports B1b and B1 wait for. Statement: the best waiting
+T.9, the exports B1b and B1 wait for (taken, 2026-11-13). Statement: the best waiting
 level of a lock as a function of the state (the least level whose
 list in the witness is not empty), equal to what the wake's scan
 finds (`below`, `tHead`), and after a pop the best remaining; and the
