@@ -209,6 +209,7 @@ roots = [
   "concurrency.turnstile2_w6",
   "concurrency.turnstile2_w6t",
   "concurrency.turnstile2_w6l",
+  "concurrency.turnstile2_thm",
   "concurrency.turnstile_fifo",
   "concurrency.turnstile_gen",
   "concurrency.turnstile_step",

@@ -327,6 +327,10 @@ ones (a full rebuild on 2026-11-01, seconds):
     concurrency/turnstile_fifo   <10  (each lock's FIFO after each
                                        instruction, by the chain's
                                        uniqueness)
+    concurrency/turnstile2_thm   ~2   (cloud, two threads: 126 pcs in
+                                       four windows, each case one step
+                                       lemma applied; the lemmas'
+                                       modules, w1 to w6l, 15-35 each)
     concurrency/lend_scan        <5   (a run of the scan, by induction
                                        on the run with what the scan
                                        knows at each of its pcs)
