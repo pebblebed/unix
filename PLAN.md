@@ -812,8 +812,8 @@ emitted, hal/entry.lean -> entry.S, with a landed fault's resumption
 proved).
 S1b's row, Owed, in order (grains; each is one session's; 1, 2 and 3
 can run side by side, 4 follows 3, 5 stands alone):
-(1) (taken, 2026-11-12) The execve difference, by experiment; the smaller model can do
-it. user/t_fault.c leaves one line out of the comparison (the
+(1) (done, 2026-11-12, 451f8f1) The execve difference, by experiment;
+the smaller model can do it. user/t_fault.c leaves one line out of the comparison (the
 comment above "execve argument kernel"): argv = { edge - 3, 0 },
 three bytes with no NUL before a page with no access. Put the line
 back (`try_exec((long)"/bin/hello", (long)av, 0)` with `char *av[] =
@@ -845,8 +845,8 @@ dispatch_copy and ucopy_sites), and Expr has no conditional to make
 it in place; left owed as its own grain, not compared. And a string
 of more than EXEC_STR_MAX bytes is E2BIG here, EFAULT or accepted
 there, which is the bound's own choice (syscall/syscall.h).
-(2) (taken, 2026-11-12) hal/trap.c's intr_dispatch emitted; imitate
-arch/x86_64/hal/uaccess_fixup.lean and its generator (a short body
+(2) (done, 2026-11-12, 10cc8b8) hal/trap.c's intr_dispatch emitted;
+imitate arch/x86_64/hal/uaccess_fixup.lean and its generator (a short body
 of calls, `calls_eq`, a per-pc invariant). The statement that
 matters: on the path with no registered handler, a vector below
 FIRST_EXTERNAL and a frame of ring 0, the only call that may write
