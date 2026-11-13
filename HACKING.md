@@ -228,9 +228,10 @@ What builds what
                                 lake build line), and tty_io.lean
                                 (over the proof-only tty_lockA) and
                                 tty_rw.lean (over tty_lockF; with the
-                                proof-only tty_rw_wait, tty_rw_reach
-                                and ldisc_set, new settings as asked,
-                                named in its lake build line),
+                                proof-only tty_rw_wait, tty_rw_reach,
+                                ldisc_set, new settings as asked,
+                                and tty_rw_res, what the calls
+                                return, named in its lake build line),
                                 emits+checks ldisc.c and tty_io.c
                                 (tty_input, tty_read, tty_poll,
                                 tty_ioctl); the rest of tty.c is

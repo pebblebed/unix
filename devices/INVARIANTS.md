@@ -283,6 +283,25 @@ after SIGCONT, or EIO when the group would not stop; a write with
 TOSTOP, TCSETS and its forms, TCFLSH and TIOCSPGRP the same with
 SIGTTOU.
 
+The calls' results (proved: devices/tty/tty_rw_res.lean, of
+tty_rw.lean's program, each call run alone, the lock free at its
+entry). tty_ioctl takes each request to its arm and returns ENOTTY
+for any other, EINVAL for TCFLSH with an argument not TCIFLUSH,
+TCOFLUSH or TCIOFLUSH, proc's answer for proc's requests and for a
+change proc refused, else 0 (`dispatch`, `ioctl_run`, `ioctl_sys`);
+TCFLSH's flush and TCSETSF's leave `Spec.flush`'s input, the settings
+and the echo as they were (`run_flush4`, `run_flush6`). tty_poll
+returns POLLOUT, with POLLIN exactly when `Spec.readable` of the
+terminal under the lock (`poll_run`). tty_write returns the count, or
+proc's error when TOSTOP is set and proc refuses (`write_run`).
+tty_read returns the count its take took when the take answered (0
+for an end of file), EAGAIN when it did not and the file is
+O_NONBLOCK, ERESTARTSYS after an interrupted wait, and proc's error
+for a background reader, before anything is taken (`read_run`,
+`read_woken`, `read_checked`). After a byte, proc_send_pgrp runs
+exactly when the signal `Spec.input` gives and the foreground group's
+word are both nonzero (`byte_run`, `byte_signal`).
+
 The console's output. The terminal writes through the console
 multiplexer; ONLCR is the serial driver's own CR before LF; the
 display driver's newline is its own.

@@ -57,8 +57,9 @@ a half.
   sleeps, both kinds of wake, a check of a read that could be answered,
   a byte, a read and new settings happened; each byte checked against
   Spec.input, each read against Spec.take and each new settings against
-  SetPost (deeper: 8 runs, seeds 101 to 108). Unmutated: SURVIVED, 1.58
-  s.
+  SetPost; tty_ioctl's dispatch and result, poll's, write's and read's
+  results and the signal after a byte against tty_rw_res.lean (deeper: 8
+  runs, seeds 101 to 108). Unmutated: SURVIVED, 1.04 s.
 
 ## Counts
 
@@ -71,7 +72,7 @@ a half.
 | kva_region | 152 | 344 | 255 | 87 | 2 |
 | thread_life | 271 | 712 | 246 | 466 | 0 |
 | vnode | 403 | 916 | 614 | 302 | 0 |
-| tty_rw | 529 | 1405 | 804 | 601 | 0 |
+| tty_rw | 529 | 1405 | 936 | 469 | 0 |
 
 ## Gaps, most serious first
 
@@ -129,13 +130,12 @@ survivors that break it; the owner decides which become clauses.
 11. Smaller: thread_life's recycle leaving `dead` = 1 (76); vnode's
     mount made with no root (455); sleepq's move returning a wrong
     count (518, 658, 659).
-12. tty_rw: what is checked of no other call than a byte's, a read's
-    take and new settings (the last since G8: ldisc_set.lean's
-    `SetPost`, which kills the deleted and changed stores of the
-    settings but VTIME's, whose workload is 0): a flush leaving the
-    queue (1149, 1336), poll's result, ioctl's dispatch and result
-    (1308), and the read's and the write's results (902, 951,
-    1401).
+12. tty_rw: the read's path outside its take, VMIN and VTIME as the
+    first turn loads them and the timer's choices (pcs 253 to 282).
+    The calls' results are checked since G9 (tty_rw_res.lean: the
+    dispatch, the flushes, poll, write, read and the signal after a
+    byte, killing 1149, 1336, 1308, 902, 951 and 1401 among 153), and
+    new settings since G8 but VTIME's store, whose workload is 0.
 
 Not gaps of an invariant, but of a simulator: thread_life_sim.py
 checks only the lifetime clauses, so the scheduler code inside its
@@ -7417,7 +7417,7 @@ to catch where they are not.
 
 ## tty_rw
 
-1405 mutants of 529 instructions; 601 survived, 0 crashed.
+1405 mutants of 529 instructions; 469 survived, 0 crashed.
 
 ### Survivors
 
@@ -7437,13 +7437,18 @@ to catch where they are not.
   budget does not kill it either; whether more of it would is not
   settled.
 - 5. pc 2, `.br .tt 529`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 1993 executions in the runs it
+  behaviour-preserving (by rule): in all 1901 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 8. pc 3/4, `.choose "f" (.lit 5)` / `.choose "n" (.lit
+  18446744073709551616)`: swapped with pc 4. Same end states: no. not
+  reached (by rule): four times the budget, on other seeds, kills it (an
+  event the statement is about never happened; run 1, step 200000): the
+  budget's runs are too few.
 - 10. pc 4/5, `.choose "n" (.lit 18446744073709551616)` / `.br (.eq
   (.var "f") (.lit 0)) 248`: swapped with pc 5. Same end states: no. not
-  settled: two accesses of different words, or a local and a word,
-  exchanged; another CPU would see the order only between them, inside a
-  call, and no clause the runs check orders them.
+  reached (by rule): four times the budget, on other seeds, kills it (an
+  event the statement is about never happened; run 0, step 200000): the
+  budget's runs are too few.
 - 17. pc 7/8, `.assign "l" (.lit 1)` / `.assign "me" .cpu`: swapped with
   pc 8. Same end states: yes. behaviour-preserving (by rule): the two
   commute: no control, at most one touches shared memory, neither writes
@@ -7458,7 +7463,7 @@ to catch where they are not.
   this program jumps over (`.br .tt`), so `me` and `self` change
   nothing.
 - 21. pc 10, `.br .tt 16`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 20732 executions in the runs it
+  behaviour-preserving (by rule): in all 20538 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 32. pc 14, `.jmp 15`: deleted. Same end states: yes. not reached (by
   rule): pc 14 never executes in the budget's runs, so the mutant runs
@@ -7564,10 +7569,6 @@ to catch where they are not.
   states: yes. not settled: two accesses of different words, or a local
   and a word, exchanged; another CPU would see the order only between
   them, inside a call, and no clause the runs check orders them.
-- 71. pc 33, `.load "veof" (Ref.at "cc" (.sym "VEOF" 4))`: deleted. Same
-  end states: no. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 28584):
-  the budget's runs are too few.
 - 72. pc 33/34, `.load "veof" (Ref.at "cc" (.sym "VEOF" 4))` / `.load
   "vsusp" (Ref.at "cc" (.sym "VSUSP" 10))`: swapped with pc 34. Same end
   states: yes. not settled: two accesses of different words, or a local
@@ -7603,10 +7604,11 @@ to catch where they are not.
   rule): the two commute: no control, at most one touches shared memory,
   neither writes a local the other reads; only the pc at which a local
   changes moves.
-- 97. pc 44, `.jmp 48`: deleted. Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 5, step 200000): the budget's
-  runs are too few.
+- 97. pc 44, `.jmp 48`: deleted. Same end states: no. a gap, or not
+  reached: inside a byte's call, which `InPost` checks of memory, the
+  echo, the wake and the signal; the change leaves all of those as the
+  specification has them in the runs, so it is of a local the end does
+  not read or of a path the workload does not take.
 - 98. pc 44, `.jmp 48`: target 48 becomes 47. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 47, which only goes on
   to pc 48.
@@ -7616,19 +7618,19 @@ to catch where they are not.
   those as the specification has them in the runs, so it is of a local
   the end does not read or of a path the workload does not take.
 - 104. pc 47, `.jmp 48`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 19 executions in the runs it
+  behaviour-preserving (by rule): in all 20 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 108. pc 48, `.jmp 52`: target 52 becomes 51. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (an
-  event the statement is about never happened; run 5, step 200000): the
-  budget's runs are too few.
+- 108. pc 48, `.jmp 52`: target 52 becomes 51. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 51, which only goes on
+  to pc 52.
 - 114. pc 51, `.jmp 52`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 109 executions in the runs it
+  behaviour-preserving (by rule): in all 72 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 116. pc 51, `.jmp 52`: target 52 becomes 53. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (an
-  event the statement is about never happened; run 7, step 200000): the
-  budget's runs are too few.
+- 116. pc 51, `.jmp 52`: target 52 becomes 53. Same end states: no. a
+  gap, or not reached: inside a byte's call, which `InPost` checks of
+  memory, the echo, the wake and the signal; the change leaves all of
+  those as the specification has them in the runs, so it is of a local
+  the end does not read or of a path the workload does not take.
 - 123. pc 54/55, `.br (.eq (.var "c") (.var "vintr")) 57` / `.store
   (Ref.scalar "sigout") (.sym "SIGINT" 2)`: swapped with pc 55. Same end
   states: no. not settled: two accesses of different words, or a local
@@ -7679,69 +7681,57 @@ to catch where they are not.
   "go"). Same end states: no. behaviour-preserving for the
   specification: `nl` is set to 0 beside it, and the lines are the `nl`
   entries from `lh`, so no lines are the same whatever `lh`.
-- 165. pc 66, `.store (Ref.scalar "nl") (.lit 0)`: deleted. Same end
-  states: yes. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 104237):
-  the budget's runs are too few.
-- 166. pc 66/67, `.store (Ref.scalar "nl") (.lit 0)` / `.jmp 68`:
-  swapped with pc 67. Same end states: no. not reached (by rule): four
-  times the budget, on other seeds, kills it (a byte's call is not
-  Spec.input; run 3, step 134331): the budget's runs are too few.
 - 169. pc 67, `.jmp 68`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 39 executions in the runs it
+  behaviour-preserving (by rule): in all 17 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 176. pc 70, `.jmp 71`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 78 executions in the runs it
+  behaviour-preserving (by rule): in all 44 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 180. pc 71, `.jmp 209`: target 209 becomes 208. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 1, step 200000):
-  the budget's runs are too few.
+  behaviour-preserving (by rule): it lands on pc 208, which only goes on
+  to pc 209.
 - 181. pc 71, `.jmp 209`: target 209 becomes 210. Same end states: no.
   behaviour-preserving (by rule): it skips pc 209, which only goes on to
   pc 210.
 - 185. pc 73/74, `.br (.and (.eq (.var "c") (.var "verase")) (.ne (.var
   "c") (.lit 0))) 100` / `.load "ed" (Ref.scalar "edit")`: swapped with
-  pc 74. Same end states: no. not settled: two accesses of different
-  words, or a local and a word, exchanged; another CPU would see the
-  order only between them, inside a call, and no clause the runs check
-  orders them.
+  pc 74. Same end states: no. not reached (by rule): four times the
+  budget, on other seeds, kills it (an event the statement is about
+  never happened; run 2, step 200000): the budget's runs are too few.
 - 190. pc 75/76, `.br (.ne (.var "ed") (.lit 0)) 99` / `.load "hd"
   (Ref.scalar "head")`: swapped with pc 76. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (an
-  event the statement is about never happened; run 7, step 200000): the
-  budget's runs are too few.
+  settled: two accesses of different words, or a local and a word,
+  exchanged; another CPU would see the order only between them, inside a
+  call, and no clause the runs check orders them.
+- 192. pc 76, `.load "hd" (Ref.scalar "head")`: deleted. Same end
+  states: yes. not reached (by rule): four times the budget, on other
+  seeds, kills it (a byte's call is not Spec.input; run 6, step 179653):
+  the budget's runs are too few.
 - 193. pc 76/77, `.load "hd" (Ref.scalar "head")` / `.load "ln"
   (Ref.scalar "len")`: swapped with pc 77. Same end states: yes. not
-  reached (by rule): pc 76/77 executes only 5/5 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 195. pc 77/78, `.load "ln" (Ref.scalar "len")` / `.load "last" (Ref.at
-  "in" (.mod (.sub (.add (.var "hd") (.var "ln")) (.lit 1)) (.sym
-  "TTY_INPUT" 4096)))`: swapped with pc 78. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (a
-  byte's call is not Spec.input; run 4, step 97999): the budget's runs
-  are too few.
+  settled: two accesses of different words, or a local and a word,
+  exchanged; another CPU would see the order only between them, inside a
+  call, and no clause the runs check orders them.
 - 197. pc 78/79, `.load "last" (Ref.at "in" (.mod (.sub (.add (.var
   "hd") (.var "ln")) (.lit 1)) (.sym "TTY_INPUT" 4096)))` / `.store
   (Ref.scalar "len") (.sub (.var "ln") (.lit 1))`: swapped with pc 79.
-  Same end states: yes. not reached (by rule): pc 78/79 executes only
-  5/5 times in the budget's runs, and four times the budget does not
-  kill it either; whether more of it would is not settled.
+  Same end states: yes. not settled: two accesses of different words, or
+  a local and a word, exchanged; another CPU would see the order only
+  between them, inside a call, and no clause the runs check orders them.
 - 199. pc 79/80, `.store (Ref.scalar "len") (.sub (.var "ln") (.lit 1))`
   / `.store (Ref.scalar "edit") (.sub (.var "ed") (.lit 1))`: swapped
-  with pc 80. Same end states: yes. not reached (by rule): pc 79/80
-  executes only 5/5 times in the budget's runs, and four times the
-  budget does not kill it either; whether more of it would is not
-  settled.
+  with pc 80. Same end states: yes. not settled: two accesses of
+  different words, or a local and a word, exchanged; another CPU would
+  see the order only between them, inside a call, and no clause the runs
+  check orders them.
 - 209. pc 81/82, `.br (.ne (.var "echo") (.lit 0)) 98` / `.br (.ne (.var
   "echoe") (.lit 0)) 96`: swapped with pc 82. Same end states: no. not
   reached (by rule): four times the budget, on other seeds, kills it (a
-  byte's call is not Spec.input; run 4, step 84342): the budget's runs
+  byte's call is not Spec.input; run 3, step 53745): the budget's runs
   are too few.
 - 211. pc 82, `.br (.ne (.var "echoe") (.lit 0)) 96`: deleted. Same end
   states: yes. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 75775):
+  seeds, kills it (a byte's call is not Spec.input; run 1, step 196691):
   the budget's runs are too few.
 - 212. pc 82/83, `.br (.ne (.var "echoe") (.lit 0)) 96` / `.assign "ob"
   (.sym "TTY_EMIT_ERASE" 256)`: swapped with pc 83. Same end states:
@@ -7753,54 +7743,65 @@ to catch where they are not.
   pc 87. Same end states: yes. not reached (by rule): pc 86/87 executes
   only 3/3 times in the budget's runs, and four times the budget does
   not kill it either; whether more of it would is not settled.
+- 228. pc 88/89, `.br (.and (.lt (.var "last") (.lit 32)) (.ne (.var
+  "echoctl") (.lit 0))) 95` / `.assign "ob" (.sym "TTY_EMIT_ERASE"
+  256)`: swapped with pc 89. Same end states: no. not reached (by rule):
+  pc 88/89 executes only 3/2 times in the budget's runs, and four times
+  the budget does not kill it either; whether more of it would is not
+  settled.
 - 230. pc 89, `.assign "ob" (.sym "TTY_EMIT_ERASE" 256)`: deleted. Same
-  end states: yes. behaviour-preserving (by rule): in all 1 executions
+  end states: yes. behaviour-preserving (by rule): in all 2 executions
   in the runs the instruction changed no word and no local, so deleting
   it changes nothing the runs reach.
 - 234. pc 92/93, `.store (Ref.at "olog" (.var "gn")) (.var "ob")` /
   `.store (Ref.scalar "on") (.add (.var "gn") (.lit 1))`: swapped with
   pc 93. Same end states: yes. not reached (by rule): pc 92/93 executes
-  only 1/1 times in the budget's runs, and four times the budget does
+  only 2/2 times in the budget's runs, and four times the budget does
   not kill it either; whether more of it would is not settled.
 - 243. pc 94, `.jmp 95`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 1 executions in the runs it
+  behaviour-preserving (by rule): in all 2 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 248. pc 95, `.jmp 97`: target 97 becomes 98. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (an
-  event the statement is about never happened; run 7, step 200000): the
-  budget's runs are too few.
+- 244. pc 94, `.jmp 95`: target 95 becomes 94. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 94, which only goes on
+  to pc 95.
+- 248. pc 95, `.jmp 97`: target 97 becomes 98. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 97, which only goes on to
+  pc 98.
 - 249. pc 96, `.assign "eb" (.lit 1)`: deleted. Same end states: yes.
   not reached (by rule): four times the budget, on other seeds, kills it
-  (a byte's call is not Spec.input; run 0, step 75763): the budget's
+  (a byte's call is not Spec.input; run 1, step 196525): the budget's
   runs are too few.
 - 250. pc 97, `.jmp 98`: deleted. Same end states: yes.
   behaviour-preserving (by rule): in all 3 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 252. pc 97, `.jmp 98`: target 98 becomes 99. Same end states: no. not
+- 251. pc 97, `.jmp 98`: target 98 becomes 97. Same end states: no. not
   reached (by rule): four times the budget, on other seeds, kills it (an
-  event the statement is about never happened; run 7, step 200000): the
+  event the statement is about never happened; run 0, step 200000): the
   budget's runs are too few.
+- 252. pc 97, `.jmp 98`: target 98 becomes 99. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 98, which only goes on to
+  pc 99.
 - 253. pc 98, `.jmp 99`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 5 executions in the runs it
+  behaviour-preserving (by rule): in all 14 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 254. pc 98, `.jmp 99`: target 99 becomes 98. Same end states: no. not
+  reached (by rule): four times the budget, on other seeds, kills it (an
+  event the statement is about never happened; run 0, step 200000): the
+  budget's runs are too few.
 - 257. pc 99, `.jmp 194`: target 194 becomes 193. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 193, which only goes on
   to pc 194.
 - 264. pc 103, `.load "hd" (Ref.scalar "head")`: deleted. Same end
-  states: no. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 184471):
-  the budget's runs are too few.
+  states: no. a gap, or not reached: inside a byte's call, which
+  `InPost` checks of memory, the echo, the wake and the signal; the
+  change leaves all of those as the specification has them in the runs,
+  so it is of a local the end does not read or of a path the workload
+  does not take.
 - 265. pc 103/104, `.load "hd" (Ref.scalar "head")` / `.load "ln"
   (Ref.scalar "len")`: swapped with pc 104. Same end states: yes. not
   settled: two accesses of different words, or a local and a word,
   exchanged; another CPU would see the order only between them, inside a
   call, and no clause the runs check orders them.
-- 267. pc 104/105, `.load "ln" (Ref.scalar "len")` / `.load "last"
-  (Ref.at "in" (.mod (.sub (.add (.var "hd") (.var "ln")) (.lit 1))
-  (.sym "TTY_INPUT" 4096)))`: swapped with pc 105. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (a byte's call is not Spec.input; run 0, step 20810): the budget's
-  runs are too few.
 - 269. pc 105/106, `.load "last" (Ref.at "in" (.mod (.sub (.add (.var
   "hd") (.var "ln")) (.lit 1)) (.sym "TTY_INPUT" 4096)))` / `.store
   (Ref.scalar "len") (.sub (.var "ln") (.lit 1))`: swapped with pc 106.
@@ -7825,6 +7826,16 @@ to catch where they are not.
   wake and the signal; the change leaves all of those as the
   specification has them in the runs, so it is of a local the end does
   not read or of a path the workload does not take.
+- 280. pc 108, `.assign "ed" (.sub (.var "ed") (.lit 1))`: deleted. Same
+  end states: no. not reached (by rule): four times the budget, on other
+  seeds, kills it (an event the statement is about never happened; run
+  2, step 200000): the budget's runs are too few.
+- 281. pc 108/109, `.assign "ed" (.sub (.var "ed") (.lit 1))` / `.br
+  (.and (.ne (.var "echo") (.lit 0)) (.ne (.var "echoke") (.lit 0)))
+  123`: swapped with pc 109. Same end states: no. not settled: two
+  accesses of different words, or a local and a word, exchanged; another
+  CPU would see the order only between them, inside a call, and no
+  clause the runs check orders them.
 - 283. pc 109/110, `.br (.and (.ne (.var "echo") (.lit 0)) (.ne (.var
   "echoke") (.lit 0))) 123` / `.assign "ob" (.sym "TTY_EMIT_ERASE"
   256)`: swapped with pc 110. Same end states: no. not settled: two
@@ -7840,69 +7851,65 @@ to catch where they are not.
 - 299. pc 115/116, `.br (.and (.lt (.var "last") (.lit 32)) (.ne (.var
   "echoctl") (.lit 0))) 122` / `.assign "ob" (.sym "TTY_EMIT_ERASE"
   256)`: swapped with pc 116. Same end states: no. not reached (by
-  rule): pc 115/116 executes only 13/4 times in the budget's runs, and
+  rule): pc 115/116 executes only 11/1 times in the budget's runs, and
   four times the budget does not kill it either; whether more of it
   would is not settled.
 - 301. pc 116, `.assign "ob" (.sym "TTY_EMIT_ERASE" 256)`: deleted. Same
-  end states: yes. behaviour-preserving (by rule): in all 4 executions
+  end states: yes. behaviour-preserving (by rule): in all 1 executions
   in the runs the instruction changed no word and no local, so deleting
   it changes nothing the runs reach.
 - 305. pc 119/120, `.store (Ref.at "olog" (.var "gn")) (.var "ob")` /
   `.store (Ref.scalar "on") (.add (.var "gn") (.lit 1))`: swapped with
   pc 120. Same end states: yes. not reached (by rule): pc 119/120
-  executes only 4/4 times in the budget's runs, and four times the
+  executes only 1/1 times in the budget's runs, and four times the
   budget does not kill it either; whether more of it would is not
   settled.
 - 314. pc 121, `.jmp 122`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 4 executions in the runs it
+  behaviour-preserving (by rule): in all 1 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 315. pc 121, `.jmp 122`: target 122 becomes 121. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 121, which only goes on
-  to pc 122.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 316. pc 121, `.jmp 122`: target 122 becomes 123. Same end states: no.
   behaviour-preserving (by rule): it skips pc 122, which only goes on to
   pc 123.
 - 317. pc 122, `.jmp 123`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 13 executions in the runs it
+  behaviour-preserving (by rule): in all 11 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 318. pc 122, `.jmp 123`: target 123 becomes 122. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 321. pc 123, `.jmp 102`: target 102 becomes 101. Same end states: no.
   a gap, or not reached: inside a byte's call, which `InPost` checks of
   memory, the echo, the wake and the signal; the change leaves all of
   those as the specification has them in the runs, so it is of a local
   the end does not read or of a path the workload does not take.
+- 322. pc 123, `.jmp 102`: target 102 becomes 103. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 332. pc 128, `.jmp 129`: deleted. Same end states: yes.
   behaviour-preserving (by rule): in all 12 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 333. pc 128, `.jmp 129`: target 129 becomes 128. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 334. pc 128, `.jmp 129`: target 129 becomes 130. Same end states: no.
   behaviour-preserving (by rule): it skips pc 129, which only goes on to
   pc 130.
 - 335. pc 129, `.jmp 130`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 15 executions in the runs it
+  behaviour-preserving (by rule): in all 14 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 336. pc 129, `.jmp 130`: target 130 becomes 129. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 339. pc 130, `.jmp 194`: target 194 becomes 193. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 193, which only goes on
   to pc 194.
-- 343. pc 132, `.load "nn" (Ref.scalar "nl")`: deleted. Same end states:
-  yes. not reached (by rule): four times the budget, on other seeds,
-  kills it (a byte's call is not Spec.input; run 0, step 104132): the
-  budget's runs are too few.
-- 344. pc 132/133, `.load "nn" (Ref.scalar "nl")` / `.br (.eq (.var
-  "nn") (.sym "TTY_LINES" 256)) 135`: swapped with pc 133. Same end
-  states: yes. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 28796):
-  the budget's runs are too few.
-- 345. pc 133, `.br (.eq (.var "nn") (.sym "TTY_LINES" 256)) 135`:
-  deleted. Same end states: yes. not reached (by rule): four times the
-  budget, on other seeds, kills it (a byte's call is not Spec.input; run
-  0, step 28573): the budget's runs are too few.
-- 346. pc 133/134, `.br (.eq (.var "nn") (.sym "TTY_LINES" 256)) 135` /
-  `.jmp 141`: swapped with pc 134. Same end states: yes. not reached (by
-  rule): four times the budget, on other seeds, kills it (a byte's call
-  is not Spec.input; run 0, step 28572): the budget's runs are too few.
-- 347. pc 133, `.br (.eq (.var "nn") (.sym "TTY_LINES" 256)) 135`:
-  condition negated. Same end states: yes. not reached (by rule): four
-  times the budget, on other seeds, kills it (a byte's call is not
-  Spec.input; run 0, step 28573): the budget's runs are too few.
 - 348. pc 134, `.jmp 141`: deleted. Same end states: yes. not reached
   (by rule): pc 134 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -7914,100 +7921,25 @@ to catch where they are not.
   not reached (by rule): pc 134 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 351. pc 135, `.load "lhh" (Ref.scalar "lh")`: deleted. Same end
-  states: yes. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 51468):
-  the budget's runs are too few.
-- 352. pc 136, `.load "ed" (Ref.scalar "edit")`: deleted. Same end
-  states: yes. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 28578):
-  the budget's runs are too few.
-- 353. pc 136/137, `.load "ed" (Ref.scalar "edit")` / `.store (Ref.at
-  "ll" (.mod (.add (.var "lhh") (.var "nn")) (.sym "TTY_LINES" 256)))
-  (.var "ed")`: swapped with pc 137. Same end states: yes. not reached
-  (by rule): four times the budget, on other seeds, kills it (a byte's
-  call is not Spec.input; run 0, step 28578): the budget's runs are too
-  few.
-- 354. pc 137, `.store (Ref.at "ll" (.mod (.add (.var "lhh") (.var
-  "nn")) (.sym "TTY_LINES" 256))) (.var "ed")`: deleted. Same end
-  states: yes. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 28578):
-  the budget's runs are too few.
 - 355. pc 137/138, `.store (Ref.at "ll" (.mod (.add (.var "lhh") (.var
   "nn")) (.sym "TTY_LINES" 256))) (.var "ed")` / `.store (Ref.scalar
   "nl") (.add (.var "nn") (.lit 1))`: swapped with pc 138. Same end
-  states: yes. not reached (by rule): pc 137/138 never executes in the
-  budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 356. pc 137, `.store (Ref.at "ll" (.mod (.add (.var "lhh") (.var
-  "nn")) (.sym "TTY_LINES" 256))) (.var "ed")`: value becomes (.lit 0).
-  Same end states: yes. not reached (by rule): four times the budget, on
-  other seeds, kills it (a byte's call is not Spec.input; run 0, step
-  28578): the budget's runs are too few.
-- 357. pc 137, `.store (Ref.at "ll" (.mod (.add (.var "lhh") (.var
-  "nn")) (.sym "TTY_LINES" 256))) (.var "ed")`: value becomes (.var
-  "lhh"). Same end states: yes. not reached (by rule): four times the
-  budget, on other seeds, kills it (a byte's call is not Spec.input; run
-  0, step 28578): the budget's runs are too few.
-- 358. pc 137, `.store (Ref.at "ll" (.mod (.add (.var "lhh") (.var
-  "nn")) (.sym "TTY_LINES" 256))) (.var "ed")`: value becomes (.var
-  "nn"). Same end states: yes. not reached (by rule): four times the
-  budget, on other seeds, kills it (a byte's call is not Spec.input; run
-  0, step 28578): the budget's runs are too few.
-- 359. pc 138, `.store (Ref.scalar "nl") (.add (.var "nn") (.lit 1))`:
-  deleted. Same end states: yes. not reached (by rule): four times the
-  budget, on other seeds, kills it (a byte's call is not Spec.input; run
-  0, step 28578): the budget's runs are too few.
+  states: yes. not settled: two accesses of different words, or a local
+  and a word, exchanged; another CPU would see the order only between
+  them, inside a call, and no clause the runs check orders them.
 - 360. pc 138/139, `.store (Ref.scalar "nl") (.add (.var "nn") (.lit
   1))` / `.store (Ref.scalar "edit") (.lit 0)`: swapped with pc 139.
-  Same end states: yes. not reached (by rule): pc 138/139 never executes
-  in the budget's runs, so the mutant runs as the original does; a run
-  that reaches it would test it.
-- 361. pc 138, `.store (Ref.scalar "nl") (.add (.var "nn") (.lit 1))`:
-  value becomes (.lit 0). Same end states: yes. not reached (by rule):
-  four times the budget, on other seeds, kills it (a byte's call is not
-  Spec.input; run 0, step 28578): the budget's runs are too few.
-- 362. pc 138, `.store (Ref.scalar "nl") (.add (.var "nn") (.lit 1))`:
-  value becomes (.var "ed"). Same end states: yes. not reached (by
-  rule): four times the budget, on other seeds, kills it (a byte's call
-  is not Spec.input; run 0, step 45610): the budget's runs are too few.
-- 363. pc 138, `.store (Ref.scalar "nl") (.add (.var "nn") (.lit 1))`:
-  value becomes (.var "lhh"). Same end states: yes. not reached (by
-  rule): four times the budget, on other seeds, kills it (a byte's call
-  is not Spec.input; run 0, step 28578): the budget's runs are too few.
-- 364. pc 139, `.store (Ref.scalar "edit") (.lit 0)`: deleted. Same end
-  states: yes. not reached (by rule): four times the budget, on other
-  seeds, kills it (a byte's call is not Spec.input; run 0, step 28578):
-  the budget's runs are too few.
+  Same end states: yes. not settled: two accesses of different words, or
+  a local and a word, exchanged; another CPU would see the order only
+  between them, inside a call, and no clause the runs check orders them.
 - 365. pc 139/140, `.store (Ref.scalar "edit") (.lit 0)` / `.assign
-  "wake" (.lit 1)`: swapped with pc 140. Same end states: yes. not
-  reached (by rule): pc 139/140 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 366. pc 139, `.store (Ref.scalar "edit") (.lit 0)`: value becomes
-  (.var "ed"). Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (a byte's call is not Spec.input;
-  run 0, step 28578): the budget's runs are too few.
-- 367. pc 139, `.store (Ref.scalar "edit") (.lit 0)`: value becomes
-  (.var "lhh"). Same end states: yes. not reached (by rule): four times
-  the budget, on other seeds, kills it (a byte's call is not Spec.input;
-  run 0, step 46749): the budget's runs are too few.
-- 368. pc 140, `.assign "wake" (.lit 1)`: deleted. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (a byte's call is not Spec.input; run 0, step 28578): the budget's
-  runs are too few.
-- 369. pc 141, `.jmp 194`: deleted. Same end states: yes. not reached
-  (by rule): four times the budget, on other seeds, kills it (a byte's
-  call is not Spec.input; run 0, step 28593): the budget's runs are too
-  few.
-- 370. pc 141, `.jmp 194`: target 194 becomes 193. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 4, step 200000):
-  the budget's runs are too few.
-- 371. pc 141, `.jmp 194`: target 194 becomes 195. Same end states: yes.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (a byte's call is not Spec.input; run 0, step 28587): the budget's
-  runs are too few.
+  "wake" (.lit 1)`: swapped with pc 140. Same end states: yes.
+  behaviour-preserving (by rule): the two commute: no control, at most
+  one touches shared memory, neither writes a local the other reads;
+  only the pc at which a local changes moves.
+- 370. pc 141, `.jmp 194`: target 194 becomes 193. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 193, which only goes on
+  to pc 194.
 - 378. pc 145, `.jmp 149`: deleted. Same end states: no. a gap, or not
   reached: inside a byte's call, which `InPost` checks of memory, the
   echo, the wake and the signal; the change leaves all of those as the
@@ -8017,22 +7949,22 @@ to catch where they are not.
   behaviour-preserving (by rule): it lands on pc 148, which only goes on
   to pc 149.
 - 380. pc 145, `.jmp 149`: target 149 becomes 150. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 6, step 200000):
+  the budget's runs are too few.
+- 385. pc 148, `.jmp 149`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 26 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 387. pc 148, `.jmp 149`: target 149 becomes 150. Same end states: no.
   a gap, or not reached: inside a byte's call, which `InPost` checks of
   memory, the echo, the wake and the signal; the change leaves all of
   those as the specification has them in the runs, so it is of a local
   the end does not read or of a path the workload does not take.
-- 385. pc 148, `.jmp 149`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 4 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 387. pc 148, `.jmp 149`: target 149 becomes 150. Same end states: no.
-  not reached (by rule): pc 148 executes only 4 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
 - 393. pc 151/152, `.br (.eq (.var "ln") (.sym "TTY_INPUT" 4096)) 154` /
   `.assign "pushed" (.lit 0)`: swapped with pc 152. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 4, step 200000):
-  the budget's runs are too few.
+  not reached (by rule): pc 151/152 executes only 57/0 times in the
+  budget's runs, and four times the budget does not kill it either;
+  whether more of it would is not settled.
 - 395. pc 152, `.assign "pushed" (.lit 0)`: deleted. Same end states:
   yes. not reached (by rule): pc 152 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
@@ -8063,15 +7995,20 @@ to catch where they are not.
   states: yes. behaviour-preserving (by rule): the two commute: no
   control, at most one touches shared memory, neither writes a local the
   other reads; only the pc at which a local changes moves.
+- 411. pc 157, `.assign "pushed" (.lit 1)`: deleted. Same end states:
+  yes. not reached (by rule): four times the budget, on other seeds,
+  kills it (a byte's call is not Spec.input; run 1, step 5706): the
+  budget's runs are too few.
 - 412. pc 158, `.br (.ne (.var "pushed") (.lit 0)) 178`: deleted. Same
-  end states: yes. behaviour-preserving (by rule): in all 29 executions
+  end states: yes. behaviour-preserving (by rule): in all 57 executions
   in the runs it fell through, so deleting it changes nothing the runs
   reach.
 - 422. pc 161/162, `.br (.or (.ne (.var "echo") (.lit 0)) (.ne (.var
   "echonl") (.lit 0))) 168` / `.assign "ob" (.lit 10)`: swapped with pc
-  162. Same end states: no. not reached (by rule): four times the
-  budget, on other seeds, kills it (an event the statement is about
-  never happened; run 1, step 200000): the budget's runs are too few.
+  162. Same end states: no. not settled: two accesses of different
+  words, or a local and a word, exchanged; another CPU would see the
+  order only between them, inside a call, and no clause the runs check
+  orders them.
 - 428. pc 165/166, `.store (Ref.at "olog" (.var "gn")) (.var "ob")` /
   `.store (Ref.scalar "on") (.add (.var "gn") (.lit 1))`: swapped with
   pc 166. Same end states: yes. not settled: two accesses of different
@@ -8079,7 +8016,7 @@ to catch where they are not.
   order only between them, inside a call, and no clause the runs check
   orders them.
 - 437. pc 167, `.jmp 168`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 28 executions in the runs it
+  behaviour-preserving (by rule): in all 49 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 444. pc 170, `.jmp 177`: deleted. Same end states: yes. not reached
   (by rule): pc 170 never executes in the budget's runs, so the mutant
@@ -8109,15 +8046,14 @@ to catch where they are not.
   one touches shared memory, neither writes a local the other reads;
   only the pc at which a local changes moves.
 - 465. pc 177, `.jmp 178`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 29 executions in the runs it
+  behaviour-preserving (by rule): in all 57 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 469. pc 178, `.jmp 194`: target 194 becomes 193. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 4, step 200000):
-  the budget's runs are too few.
+  behaviour-preserving (by rule): it lands on pc 193, which only goes on
+  to pc 194.
 - 473. pc 180/181, `.br (.eq (.var "ln") (.sym "TTY_INPUT" 4096)) 183` /
   `.assign "pushed" (.lit 0)`: swapped with pc 181. Same end states: no.
-  not reached (by rule): pc 180/181 executes only 183/0 times in the
+  not reached (by rule): pc 180/181 executes only 196/0 times in the
   budget's runs, and four times the budget does not kill it either;
   whether more of it would is not settled.
 - 475. pc 181, `.assign "pushed" (.lit 0)`: deleted. Same end states:
@@ -8151,26 +8087,30 @@ to catch where they are not.
   control, at most one touches shared memory, neither writes a local the
   other reads; only the pc at which a local changes moves.
 - 492. pc 187, `.br (.ne (.var "pushed") (.lit 0)) 194`: deleted. Same
-  end states: yes. behaviour-preserving (by rule): in all 183 executions
+  end states: yes. behaviour-preserving (by rule): in all 196 executions
   in the runs it fell through, so deleting it changes nothing the runs
   reach.
 - 506. pc 192, `.jmp 193`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 105 executions in the runs it
+  behaviour-preserving (by rule): in all 147 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 508. pc 192, `.jmp 193`: target 193 becomes 194. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 193, which only goes on to
+  pc 194.
 - 509. pc 193, `.jmp 194`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 183 executions in the runs it
+  behaviour-preserving (by rule): in all 196 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 513. pc 194, `.jmp 209`: target 209 becomes 208. Same end states: no.
-  behaviour-preserving (by rule): it lands on pc 208, which only goes on
-  to pc 209.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 514. pc 194, `.jmp 209`: target 209 becomes 210. Same end states: no.
   behaviour-preserving (by rule): it skips pc 209, which only goes on to
   pc 210.
 - 517. pc 196/197, `.br (.eq (.var "ln") (.sym "TTY_INPUT" 4096)) 199` /
   `.assign "pushed" (.lit 0)`: swapped with pc 197. Same end states: no.
-  not reached (by rule): pc 196/197 executes only 323/0 times in the
-  budget's runs, and four times the budget does not kill it either;
-  whether more of it would is not settled.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 3, step 200000):
+  the budget's runs are too few.
 - 519. pc 197, `.assign "pushed" (.lit 0)`: deleted. Same end states:
   yes. not reached (by rule): pc 197 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
@@ -8202,20 +8142,21 @@ to catch where they are not.
   control, at most one touches shared memory, neither writes a local the
   other reads; only the pc at which a local changes moves.
 - 536. pc 203, `.br (.ne (.var "pushed") (.lit 0)) 209`: deleted. Same
-  end states: yes. behaviour-preserving (by rule): in all 323 executions
+  end states: yes. behaviour-preserving (by rule): in all 290 executions
   in the runs it fell through, so deleting it changes nothing the runs
   reach.
 - 543. pc 206, `.jmp 207`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 246 executions in the runs it
+  behaviour-preserving (by rule): in all 165 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 547. pc 208, `.jmp 209`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 323 executions in the runs it
+  behaviour-preserving (by rule): in all 290 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 549. pc 208, `.jmp 209`: target 209 becomes 210. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 209, which only goes on to
-  pc 210.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 550. pc 209, `.jmp 210`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 687 executions in the runs it
+  behaviour-preserving (by rule): in all 665 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 560. pc 213, `.assign "caret" (.lit 1)`: deleted. Same end states:
   yes. not reached (by rule): pc 213 never executes in the budget's
@@ -8237,7 +8178,7 @@ to catch where they are not.
   the mutant runs as the original does; a run that reaches it would test
   it.
 - 569. pc 217, `.jmp 218`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 78 executions in the runs it
+  behaviour-preserving (by rule): in all 64 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 578. pc 222/223, `.store (Ref.at "olog" (.var "gn")) (.var "ob")` /
   `.store (Ref.scalar "on") (.add (.var "gn") (.lit 1))`: swapped with
@@ -8260,7 +8201,7 @@ to catch where they are not.
   order only between them, inside a call, and no clause the runs check
   orders them.
 - 602. pc 230, `.jmp 231`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 444 executions in the runs it
+  behaviour-preserving (by rule): in all 370 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 611. pc 235/236, `.store (Ref.at "olog" (.var "gn")) (.var "ob")` /
   `.store (Ref.scalar "on") (.add (.var "gn") (.lit 1))`: swapped with
@@ -8271,31 +8212,22 @@ to catch where they are not.
 - 620. pc 237, `.jmp 238`: deleted. Same end states: yes.
   behaviour-preserving (by rule): in all 12 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
+- 621. pc 237, `.jmp 238`: target 238 becomes 237. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 622. pc 237, `.jmp 238`: target 238 becomes 239. Same end states: no.
-  a gap, or not reached: inside a byte's call, which `InPost` checks of
-  memory, the echo, the wake and the signal; the change leaves all of
-  those as the specification has them in the runs, so it is of a local
-  the end does not read or of a path the workload does not take.
-- 623. pc 238, `.load "sg" (Ref.scalar "sigout")`: deleted. Same end
-  states: no. a gap: the signal after a byte (whether proc_send_pgrp
-  runs, with which group); `InPost` states `sigout`, and nothing what is
-  done with it after the release.
-- 624. pc 239, `.load "pg" (Ref.scalar "pgrp")`: deleted. Same end
-  states: yes. behaviour-preserving (by rule): in all 789 executions in
-  the runs the instruction changed no word and no local, so deleting it
-  changes nothing the runs reach.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (the signal after a byte is not Spec.input's; run 1, step 90635): the
+  budget's runs are too few.
 - 625. pc 239/240, `.load "pg" (Ref.scalar "pgrp")` / `.xchg "_" (Ref.at
   "owner" (.var "l")) (.sym "THREAD_NONE" 0)`: swapped with pc 240. Same
-  end states: no. a gap: the signal after a byte (whether proc_send_pgrp
-  runs, with which group); `InPost` states `sigout`, and nothing what is
-  done with it after the release.
+  end states: no. not reached (by rule): four times the budget, on other
+  seeds, kills it (an event the statement is about never happened; run
+  5, step 200000): the budget's runs are too few.
 - 628. pc 240, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
   "THREAD_NONE" 0)`: value becomes (.lit 0). Same end states: yes.
-  behaviour-preserving (by rule): in all 789 executions in the runs the
-  new value equals the old.
-- 629. pc 240, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
-  "THREAD_NONE" 0)`: value becomes (.var "pg"). Same end states: yes.
-  behaviour-preserving (by rule): in all 789 executions in the runs the
+  behaviour-preserving (by rule): in all 760 executions in the runs the
   new value equals the old.
 - 631. pc 241, `.br (.ne (.var "wake") (.lit 0)) 244`: deleted. Same end
   states: no. behaviour-preserving for the statement: the sequence word
@@ -8308,62 +8240,23 @@ to catch where they are not.
   is bumped after a byte that asked for no wake; a reader woken by it
   rereads, finds its read unanswerable and waits again, and no lost
   wakeup asks only that a wake is not missing.
+- 633. pc 241, `.br (.ne (.var "wake") (.lit 0)) 244`: condition
+  negated. Same end states: no. not reached (by rule): four times the
+  budget, on other seeds, kills it (no lost wakeup violated; run 0, step
+  14474): the budget's runs are too few.
 - 636. pc 243, `.jmp 244`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 352 executions in the runs it
+  behaviour-preserving (by rule): in all 359 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 638. pc 243, `.jmp 244`: target 244 becomes 245. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 1, step 200000):
-  the budget's runs are too few.
-- 639. pc 244, `.br (.and (.ne (.var "sg") (.lit 0)) (.ne (.var "pg")
-  (.lit 0))) 247`: deleted. Same end states: no. a gap: the signal after
-  a byte (whether proc_send_pgrp runs, with which group); `InPost`
-  states `sigout`, and nothing what is done with it after the release.
-- 640. pc 244, `.br (.and (.ne (.var "sg") (.lit 0)) (.ne (.var "pg")
-  (.lit 0))) 247`: condition negated. Same end states: no. a gap: the
-  signal after a byte (whether proc_send_pgrp runs, with which group);
-  `InPost` states `sigout`, and nothing what is done with it after the
-  release.
-- 641. pc 246, `.jmp 247`: deleted. Same end states: yes. not reached
-  (by rule): pc 246 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 642. pc 246, `.jmp 247`: target 247 becomes 246. Same end states: yes.
-  not reached (by rule): pc 246 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 643. pc 246, `.jmp 247`: target 247 becomes 248. Same end states: yes.
-  not reached (by rule): pc 246 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 644. pc 247, `.jmp 528`: deleted. Same end states: no. a gap: the end
-  of a byte's call after the release, which no clause states.
+- 641. pc 246, `.jmp 247`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 65 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 644. pc 247, `.jmp 528`: deleted. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (an event the
+  statement is about never happened; run 1, step 200000): the budget's
+  runs are too few.
 - 645. pc 247, `.jmp 528`: target 528 becomes 527. Same end states: no.
   behaviour-preserving: the jump lands on `r := n`, and `r` is not read
   before the next call sets it.
-- 648. pc 249, `.choose "r" (.lit 18446744073709551616)`: deleted. Same
-  end states: no. not reached (by rule): four times the budget, on other
-  seeds, kills it (an event the statement is about never happened; run
-  2, step 200000): the budget's runs are too few.
-- 649. pc 249/250, `.choose "r" (.lit 18446744073709551616)` / `.br (.ne
-  (.var "r") (.lit 0)) 253`: swapped with pc 250. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 3, step 200000):
-  the budget's runs are too few.
-- 653. pc 251, `.jmp 372`: deleted. Same end states: yes. not reached
-  (by rule): pc 251 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 654. pc 251/252, `.jmp 372` / `.jmp 253`: swapped with pc 252. Same
-  end states: yes. not reached (by rule): pc 251/252 never executes in
-  the budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 655. pc 251, `.jmp 372`: target 372 becomes 371. Same end states: yes.
-  not reached (by rule): pc 251 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 656. pc 251, `.jmp 372`: target 372 becomes 373. Same end states: yes.
-  not reached (by rule): pc 251 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
 - 657. pc 252, `.jmp 253`: deleted. Same end states: yes. not reached
   (by rule): pc 252 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -8381,7 +8274,7 @@ to catch where they are not.
   value this choose could make: the mutant's runs are runs of the
   original.
 - 661. pc 254, `.assign "seen" (.lit 0)`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 612 executions in the runs the
+  behaviour-preserving (by rule): in all 572 executions in the runs the
   instruction changed no word and no local, so deleting it changes
   nothing the runs reach.
 - 662. pc 254/255, `.assign "seen" (.lit 0)` / `.assign "mark" (.var
@@ -8392,25 +8285,27 @@ to catch where they are not.
 - 663. pc 255, `.assign "mark" (.var "start")`: deleted. Same end
   states: no. a gap: the read's path outside its take (VMIN and VTIME as
   first read, the timeout's choices, the loop back after a wake);
-  `TakePostL` checks the take from what the call enters it with, and no
-  clause that those are the settings'.
+  `TakePostL` checks the take from what the call enters it with, and the
+  read's result what it returns (since G9), and no clause that the take
+  is entered with the settings' VMIN and VTIME.
 - 664. pc 255/256, `.assign "mark" (.var "start")` / `.assign "vmin"
   (.lit 0)`: swapped with pc 256. Same end states: yes.
   behaviour-preserving (by rule): the two commute: no control, at most
   one touches shared memory, neither writes a local the other reads;
   only the pc at which a local changes moves.
-- 665. pc 256, `.assign "vmin" (.lit 0)`: deleted. Same end states: yes.
+- 665. pc 256, `.assign "vmin" (.lit 0)`: deleted. Same end states: no.
   a gap: the read's path outside its take (VMIN and VTIME as first read,
   the timeout's choices, the loop back after a wake); `TakePostL` checks
-  the take from what the call enters it with, and no clause that those
-  are the settings'.
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 666. pc 256/257, `.assign "vmin" (.lit 0)` / `.assign "vtime" (.lit
   0)`: swapped with pc 257. Same end states: yes. behaviour-preserving
   (by rule): the two commute: no control, at most one touches shared
   memory, neither writes a local the other reads; only the pc at which a
   local changes moves.
 - 667. pc 257, `.assign "vtime" (.lit 0)`: deleted. Same end states:
-  yes. behaviour-preserving (by rule): in all 612 executions in the runs
+  yes. behaviour-preserving (by rule): in all 572 executions in the runs
   the instruction changed no word and no local, so deleting it changes
   nothing the runs reach.
 - 668. pc 257/258, `.assign "vtime" (.lit 0)` / `.assign "first" (.lit
@@ -8419,16 +8314,18 @@ to catch where they are not.
   memory, neither writes a local the other reads; only the pc at which a
   local changes moves.
 - 669. pc 258, `.assign "first" (.lit 1)`: deleted. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 5, step 200000):
-  the budget's runs are too few.
+  a gap: the read's path outside its take (VMIN and VTIME as first read,
+  the timeout's choices, the loop back after a wake); `TakePostL` checks
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 670. pc 259, `.br .tt 372`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 1185 executions in the runs it
+  behaviour-preserving (by rule): in all 1136 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 672. pc 260, `.assign "l" (.lit 1)`: deleted. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (a
-  read's call is not Spec.take; run 2, step 135): the budget's runs are
-  too few.
+  reached (by rule): four times the budget, on other seeds, kills it (an
+  event the statement is about never happened; run 1, step 200000): the
+  budget's runs are too few.
 - 673. pc 260/261, `.assign "l" (.lit 1)` / `.assign "me" .cpu`: swapped
   with pc 261. Same end states: yes. behaviour-preserving (by rule): the
   two commute: no control, at most one touches shared memory, neither
@@ -8448,12 +8345,14 @@ to catch where they are not.
   other seeds, kills it (a byte's call is not Spec.input; run 0, step
   2242): the budget's runs are too few.
 - 677. pc 263, `.br .tt 269`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 32057 executions in the runs it
+  behaviour-preserving (by rule): in all 32735 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 687. pc 266, `.jmp 269`: target 269 becomes 270. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 1, step 200000):
-  the budget's runs are too few.
+  a gap: the read's path outside its take (VMIN and VTIME as first read,
+  the timeout's choices, the loop back after a wake); `TakePostL` checks
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 688. pc 267, `.jmp 268`: deleted. Same end states: yes. not reached
   (by rule): pc 267 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -8466,10 +8365,9 @@ to catch where they are not.
   the mutant runs as the original does; a run that reaches it would test
   it.
 - 692. pc 268, `.jmp 263`: target 263 becomes 262. Same end states: no.
-  a gap: the read's path outside its take (VMIN and VTIME as first read,
-  the timeout's choices, the loop back after a wake); `TakePostL` checks
-  the take from what the call enters it with, and no clause that those
-  are the settings'.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 4, step 200000):
+  the budget's runs are too few.
 - 693. pc 268, `.jmp 263`: target 263 becomes 264. Same end states: no.
   behaviour-preserving (by rule): it skips pc 263, which only goes on to
   pc 264.
@@ -8477,23 +8375,25 @@ to catch where they are not.
   end states: no. a gap: the read's path outside its take (VMIN and
   VTIME as first read, the timeout's choices, the loop back after a
   wake); `TakePostL` checks the take from what the call enters it with,
-  and no clause that those are the settings'.
+  and the read's result what it returns (since G9), and no clause that
+  the take is entered with the settings' VMIN and VTIME.
 - 695. pc 269, `.br (.ne (.var "first") (.lit 0)) 274`: condition
-  negated. Same end states: no. not reached (by rule): four times the
-  budget, on other seeds, kills it (an event the statement is about
-  never happened; run 5, step 200000): the budget's runs are too few.
+  negated. Same end states: no. a gap: the read's path outside its take
+  (VMIN and VTIME as first read, the timeout's choices, the loop back
+  after a wake); `TakePostL` checks the take from what the call enters
+  it with, and the read's result what it returns (since G9), and no
+  clause that the take is entered with the settings' VMIN and VTIME.
 - 696. pc 270, `.load "vmin" (Ref.at "cc" (.sym "VMIN" 6))`: deleted.
-  Same end states: no. a gap: the read's path outside its take (VMIN and
-  VTIME as first read, the timeout's choices, the loop back after a
-  wake); `TakePostL` checks the take from what the call enters it with,
-  and no clause that those are the settings'.
+  Same end states: no. not reached (by rule): four times the budget, on
+  other seeds, kills it (an event the statement is about never happened;
+  run 0, step 200000): the budget's runs are too few.
 - 697. pc 270/271, `.load "vmin" (Ref.at "cc" (.sym "VMIN" 6))` / `.load
   "vtime" (Ref.at "cc" (.sym "VTIME" 5))`: swapped with pc 271. Same end
   states: yes. not settled: two accesses of different words, or a local
   and a word, exchanged; another CPU would see the order only between
   them, inside a call, and no clause the runs check orders them.
 - 698. pc 271, `.load "vtime" (Ref.at "cc" (.sym "VTIME" 5))`: deleted.
-  Same end states: yes. behaviour-preserving (by rule): in all 611
+  Same end states: yes. behaviour-preserving (by rule): in all 570
   executions in the runs the instruction changed no word and no local,
   so deleting it changes nothing the runs reach.
 - 699. pc 271/272, `.load "vtime" (Ref.at "cc" (.sym "VTIME" 5))` /
@@ -8504,26 +8404,29 @@ to catch where they are not.
 - 700. pc 272, `.assign "first" (.lit 0)`: deleted. Same end states: no.
   a gap: the read's path outside its take (VMIN and VTIME as first read,
   the timeout's choices, the loop back after a wake); `TakePostL` checks
-  the take from what the call enters it with, and no clause that those
-  are the settings'.
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 701. pc 272/273, `.assign "first" (.lit 0)` / `.jmp 274`: swapped with
-  pc 273. Same end states: no. not reached (by rule): four times the
-  budget, on other seeds, kills it (an event the statement is about
-  never happened; run 1, step 200000): the budget's runs are too few.
+  pc 273. Same end states: no. not settled: two accesses of different
+  words, or a local and a word, exchanged; another CPU would see the
+  order only between them, inside a call, and no clause the runs check
+  orders them.
 - 702. pc 273, `.jmp 274`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 611 executions in the runs it
+  behaviour-preserving (by rule): in all 570 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 704. pc 273, `.jmp 274`: target 274 becomes 275. Same end states: no.
   a gap: the read's path outside its take (VMIN and VTIME as first read,
   the timeout's choices, the loop back after a wake); `TakePostL` checks
-  the take from what the call enters it with, and no clause that those
-  are the settings'.
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 705. pc 274, `.assign "expired" (.lit 0)`: deleted. Same end states:
-  yes. behaviour-preserving (by rule): in all 1184 executions in the
+  yes. behaviour-preserving (by rule): in all 1134 executions in the
   runs the instruction changed no word and no local, so deleting it
   changes nothing the runs reach.
 - 706. pc 275, `.assign "ticks" (.lit 0)`: deleted. Same end states:
-  yes. behaviour-preserving (by rule): in all 1184 executions in the
+  yes. behaviour-preserving (by rule): in all 1134 executions in the
   runs the instruction changed no word and no local, so deleting it
   changes nothing the runs reach.
 - 707. pc 275/276, `.assign "ticks" (.lit 0)` / `.load "canon" (Ref.at
@@ -8535,7 +8438,8 @@ to catch where they are not.
   deleted. Same end states: no. a gap: the read's path outside its take
   (VMIN and VTIME as first read, the timeout's choices, the loop back
   after a wake); `TakePostL` checks the take from what the call enters
-  it with, and no clause that those are the settings'.
+  it with, and the read's result what it returns (since G9), and no
+  clause that the take is entered with the settings' VMIN and VTIME.
 - 709. pc 276/277, `.load "canon" (Ref.at "lfl" (.sym "ICANON" 2))` /
   `.br (.and (.eq (.var "canon") (.lit 0)) (.ne (.var "vtime") (.lit
   0))) 283`: swapped with pc 277. Same end states: no. not settled: two
@@ -8543,21 +8447,25 @@ to catch where they are not.
   CPU would see the order only between them, inside a call, and no
   clause the runs check orders them.
 - 710. pc 277, `.br (.and (.eq (.var "canon") (.lit 0)) (.ne (.var
-  "vtime") (.lit 0))) 283`: deleted. Same end states: no. not reached
-  (by rule): four times the budget, on other seeds, kills it (an event
-  the statement is about never happened; run 0, step 200000): the
-  budget's runs are too few.
+  "vtime") (.lit 0))) 283`: deleted. Same end states: no. a gap: the
+  read's path outside its take (VMIN and VTIME as first read, the
+  timeout's choices, the loop back after a wake); `TakePostL` checks the
+  take from what the call enters it with, and the read's result what it
+  returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 711. pc 277/278, `.br (.and (.eq (.var "canon") (.lit 0)) (.ne (.var
   "vtime") (.lit 0))) 283` / `.choose "expired" (.lit 2)`: swapped with
   pc 278. Same end states: no. not reached (by rule): pc 277/278
-  executes only 1184/0 times in the budget's runs, and four times the
+  executes only 1134/0 times in the budget's runs, and four times the
   budget does not kill it either; whether more of it would is not
   settled.
 - 712. pc 277, `.br (.and (.eq (.var "canon") (.lit 0)) (.ne (.var
-  "vtime") (.lit 0))) 283`: condition negated. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (an
-  event the statement is about never happened; run 0, step 200000): the
-  budget's runs are too few.
+  "vtime") (.lit 0))) 283`: condition negated. Same end states: no. a
+  gap: the read's path outside its take (VMIN and VTIME as first read,
+  the timeout's choices, the loop back after a wake); `TakePostL` checks
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 713. pc 278, `.choose "expired" (.lit 2)`: deleted. Same end states:
   yes. not reached (by rule): pc 278 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
@@ -8616,63 +8524,41 @@ to catch where they are not.
   call, and no clause the runs check orders them.
 - 742. pc 289, `.store (Ref.scalar "readyout") (.lit 0)`: value becomes
   (.var "nn"). Same end states: yes. behaviour-preserving (by rule): in
-  all 676 executions in the runs the new value equals the old.
+  all 602 executions in the runs the new value equals the old.
 - 745. pc 290, `.jmp 312`: target 312 becomes 311. Same end states: no.
   a gap: the read's path outside its take (VMIN and VTIME as first read,
   the timeout's choices, the loop back after a wake); `TakePostL` checks
-  the take from what the call enters it with, and no clause that those
-  are the settings'.
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 751. pc 293/294, `.br (.lt (.var "n") (.var "ll0")) 296` / `.assign
   "got" (.var "n")`: swapped with pc 294. Same end states: no. not
-  reached (by rule): pc 293/294 executes only 26/4 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 789. pc 308, `.store (Ref.scalar "lh") (.mod (.add (.var "lhh") (.lit
-  1)) (.sym "TTY_LINES" 256))`: deleted. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (a
-  read's call is not Spec.take; run 1, step 78754): the budget's runs
-  are too few.
+  settled: two accesses of different words, or a local and a word,
+  exchanged; another CPU would see the order only between them, inside a
+  call, and no clause the runs check orders them.
 - 790. pc 308/309, `.store (Ref.scalar "lh") (.mod (.add (.var "lhh")
   (.lit 1)) (.sym "TTY_LINES" 256))` / `.store (Ref.scalar "nl") (.sub
   (.var "nn") (.lit 1))`: swapped with pc 309. Same end states: yes. not
   settled: two accesses of different words, or a local and a word,
   exchanged; another CPU would see the order only between them, inside a
   call, and no clause the runs check orders them.
-- 791. pc 308, `.store (Ref.scalar "lh") (.mod (.add (.var "lhh") (.lit
-  1)) (.sym "TTY_LINES" 256))`: value becomes (.lit 0). Same end states:
-  no. not reached (by rule): four times the budget, on other seeds,
-  kills it (a read's call is not Spec.take; run 1, step 78754): the
-  budget's runs are too few.
-- 792. pc 308, `.store (Ref.scalar "lh") (.mod (.add (.var "lhh") (.lit
-  1)) (.sym "TTY_LINES" 256))`: value becomes (.var "ln"). Same end
-  states: no. not reached (by rule): four times the budget, on other
-  seeds, kills it (a read's call is not Spec.take; run 1, step 164939):
-  the budget's runs are too few.
-- 793. pc 308, `.store (Ref.scalar "lh") (.mod (.add (.var "lhh") (.lit
-  1)) (.sym "TTY_LINES" 256))`: value becomes (.var "i"). Same end
-  states: no. not reached (by rule): four times the budget, on other
-  seeds, kills it (a read's call is not Spec.take; run 1, step 78754):
-  the budget's runs are too few.
 - 799. pc 310, `.jmp 312`: deleted. Same end states: no. a gap: the
   read's path outside its take (VMIN and VTIME as first read, the
   timeout's choices, the loop back after a wake); `TakePostL` checks the
-  take from what the call enters it with, and no clause that those are
-  the settings'.
+  take from what the call enters it with, and the read's result what it
+  returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 800. pc 310, `.jmp 312`: target 312 becomes 311. Same end states: no.
   a gap: the read's path outside its take (VMIN and VTIME as first read,
   the timeout's choices, the loop back after a wake); `TakePostL` checks
-  the take from what the call enters it with, and no clause that those
-  are the settings'.
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 811. pc 314/315, `.br (.lt (.var "vmin") (.var "n")) 317` / `.assign
   "min" (.var "vmin")`: swapped with pc 315. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (an
-  event the statement is about never happened; run 7, step 200000): the
-  budget's runs are too few.
-- 820. pc 319, `.br (.ne (.var "avail") (.lit 0)) 327`: deleted. Same
-  end states: no. a gap: the read's path outside its take (VMIN and
-  VTIME as first read, the timeout's choices, the loop back after a
-  wake); `TakePostL` checks the take from what the call enters it with,
-  and no clause that those are the settings'.
+  settled: two accesses of different words, or a local and a word,
+  exchanged; another CPU would see the order only between them, inside a
+  call, and no clause the runs check orders them.
 - 821. pc 319/320, `.br (.ne (.var "avail") (.lit 0)) 327` / `.br (.lt
   (.var "avail") (.var "min")) 325`: swapped with pc 320. Same end
   states: no. not settled: two accesses of different words, or a local
@@ -8698,10 +8584,11 @@ to catch where they are not.
   the mutant runs as the original does; a run that reaches it would test
   it.
 - 836. pc 324, `.jmp 326`: target 326 becomes 327. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 326, which only goes on to
-  pc 327.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 838. pc 326, `.jmp 327`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 186 executions in the runs it
+  behaviour-preserving (by rule): in all 223 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 844. pc 328/329, `.br (.lt (.var "n") (.var "avail")) 331` / `.assign
   "got" (.var "n")`: swapped with pc 329. Same end states: no. not
@@ -8721,20 +8608,8 @@ to catch where they are not.
   the other reads; only the pc at which a local changes moves.
 - 899. pc 348, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
   "THREAD_NONE" 0)`: value becomes (.lit 0). Same end states: yes.
-  behaviour-preserving (by rule): in all 307 executions in the runs the
+  behaviour-preserving (by rule): in all 268 executions in the runs the
   new value equals the old.
-- 902. pc 349, `.assign "r" (.var "got")`: deleted. Same end states:
-  yes. a gap: the read's result, `r` as `got` or ERESTARTSYS; TakePostL
-  states the take's memory and its count, and no clause that the call
-  returns that count.
-- 903. pc 349/350, `.assign "r" (.var "got")` / `.jmp 372`: swapped with
-  pc 350. Same end states: no. a gap: the read's result, `r` as `got` or
-  ERESTARTSYS; TakePostL states the take's memory and its count, and no
-  clause that the call returns that count.
-- 907. pc 350, `.jmp 372`: target 372 becomes 373. Same end states: no.
-  a gap: the read's result, `r` as `got` or ERESTARTSYS; TakePostL
-  states the take's memory and its count, and no clause that the call
-  returns that count.
 - 908. pc 351, `.jmp 352`: deleted. Same end states: yes. not reached
   (by rule): pc 351 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -8746,57 +8621,30 @@ to catch where they are not.
   not reached (by rule): pc 351 never executes in the budget's runs, so
   the mutant runs as the original does; a run that reaches it would test
   it.
-- 911. pc 352, `.load "nb" (Ref.at "ffl" (.sym "O_NONBLOCK" 2048))`:
-  deleted. Same end states: yes. behaviour-preserving (by rule): in all
-  876 executions in the runs the instruction changed no word and no
-  local, so deleting it changes nothing the runs reach.
 - 915. pc 354, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
-  "THREAD_NONE" 0)`: deleted. Same end states: yes. not reached (by
-  rule): pc 354 never executes in the budget's runs, so the mutant runs
-  as the original does; a run that reaches it would test it.
+  "THREAD_NONE" 0)`: deleted. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (an event the
+  statement is about never happened; run 2, step 200000): the budget's
+  runs are too few.
 - 916. pc 354/355, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
   "THREAD_NONE" 0)` / `.assign "r" (.sym "ERR(EAGAIN)"
-  18446744073709551605)`: swapped with pc 355. Same end states: yes. not
-  reached (by rule): pc 354/355 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
+  18446744073709551605)`: swapped with pc 355. Same end states: no.
+  behaviour-preserving (by rule): the two commute: no control, at most
+  one touches shared memory, neither writes a local the other reads;
+  only the pc at which a local changes moves.
 - 917. pc 354, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
-  "THREAD_NONE" 0)`: value becomes (.lit 0). Same end states: yes. not
-  reached (by rule): pc 354 never executes in the budget's runs, so the
-  mutant runs as the original does; a run that reaches it would test it.
+  "THREAD_NONE" 0)`: value becomes (.lit 0). Same end states: yes.
+  behaviour-preserving (by rule): in all 25 executions in the runs the
+  new value equals the old.
 - 918. pc 354, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
-  "THREAD_NONE" 0)`: value becomes (.var "nb"). Same end states: yes.
-  not reached (by rule): pc 354 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
+  "THREAD_NONE" 0)`: value becomes (.var "nb"). Same end states: no. not
+  reached (by rule): four times the budget, on other seeds, kills it (an
+  event the statement is about never happened; run 2, step 200000): the
+  budget's runs are too few.
 - 919. pc 354, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
-  "THREAD_NONE" 0)`: value becomes (.var "r"). Same end states: yes. not
-  reached (by rule): pc 354 never executes in the budget's runs, so the
-  mutant runs as the original does; a run that reaches it would test it.
-- 920. pc 355, `.assign "r" (.sym "ERR(EAGAIN)" 18446744073709551605)`:
-  deleted. Same end states: yes. not reached (by rule): pc 355 never
-  executes in the budget's runs, so the mutant runs as the original
-  does; a run that reaches it would test it.
-- 921. pc 355/356, `.assign "r" (.sym "ERR(EAGAIN)"
-  18446744073709551605)` / `.jmp 372`: swapped with pc 356. Same end
-  states: yes. not reached (by rule): pc 355/356 never executes in the
-  budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 922. pc 356, `.jmp 372`: deleted. Same end states: yes. not reached
-  (by rule): pc 356 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 923. pc 356/357, `.jmp 372` / `.jmp 358`: swapped with pc 357. Same
-  end states: yes. not reached (by rule): pc 356/357 never executes in
-  the budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 924. pc 356, `.jmp 372`: target 372 becomes 371. Same end states: yes.
-  not reached (by rule): pc 356 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
-- 925. pc 356, `.jmp 372`: target 372 becomes 373. Same end states: yes.
-  not reached (by rule): pc 356 never executes in the budget's runs, so
-  the mutant runs as the original does; a run that reaches it would test
-  it.
+  "THREAD_NONE" 0)`: value becomes (.var "r"). Same end states: yes.
+  behaviour-preserving (by rule): in all 25 executions in the runs the
+  new value equals the old.
 - 926. pc 357, `.jmp 358`: deleted. Same end states: yes. not reached
   (by rule): pc 357 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -8810,17 +8658,16 @@ to catch where they are not.
   it.
 - 931. pc 359/360, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
   "THREAD_NONE" 0)` / `.load "cur" (Ref.scalar "seq")`: swapped with pc
-  360. Same end states: no. not settled: two accesses of different
-  words, or a local and a word, exchanged; another CPU would see the
-  order only between them, inside a call, and no clause the runs check
-  orders them.
+  360. Same end states: no. not reached (by rule): four times the
+  budget, on other seeds, kills it (an event the statement is about
+  never happened; run 4, step 200000): the budget's runs are too few.
 - 932. pc 359, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
   "THREAD_NONE" 0)`: value becomes (.lit 0). Same end states: yes.
-  behaviour-preserving (by rule): in all 876 executions in the runs the
+  behaviour-preserving (by rule): in all 841 executions in the runs the
   new value equals the old.
 - 934. pc 359, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
   "THREAD_NONE" 0)`: value becomes (.var "r"). Same end states: yes.
-  behaviour-preserving (by rule): in all 876 executions in the runs the
+  behaviour-preserving (by rule): in all 841 executions in the runs the
   new value equals the old.
 - 936. pc 360/361, `.load "cur" (Ref.scalar "seq")` / `.choose "to"
   (.lit 2)`: swapped with pc 361. Same end states: no.
@@ -8828,25 +8675,27 @@ to catch where they are not.
   one touches shared memory, neither writes a local the other reads;
   only the pc at which a local changes moves.
 - 937. pc 361, `.choose "to" (.lit 2)`: deleted. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 2, step 200000):
-  the budget's runs are too few.
+  behaviour-preserving (by rule): only chooses of the same bound write
+  `to`, so it keeps 0 or an earlier choice, a value this choose could
+  make: the mutant's runs are runs of the original.
 - 939. pc 362, `.br (.and (.eq (.var "cur") (.var "sq")) (.eq (.var
   "to") (.lit 0))) 366`: condition negated. Same end states: no. a gap:
   the read's path outside its take (VMIN and VTIME as first read, the
   timeout's choices, the loop back after a wake); `TakePostL` checks the
-  take from what the call enters it with, and no clause that those are
-  the settings'.
+  take from what the call enters it with, and the read's result what it
+  returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 940. pc 363, `.load "cur" (Ref.scalar "seq")`: deleted. Same end
   states: yes. a gap: the read's path outside its take (VMIN and VTIME
   as first read, the timeout's choices, the loop back after a wake);
-  `TakePostL` checks the take from what the call enters it with, and no
-  clause that those are the settings'.
+  `TakePostL` checks the take from what the call enters it with, and the
+  read's result what it returns (since G9), and no clause that the take
+  is entered with the settings' VMIN and VTIME.
 - 941. pc 363/364, `.load "cur" (Ref.scalar "seq")` / `.choose "to"
-  (.lit 2)`: swapped with pc 364. Same end states: no.
-  behaviour-preserving (by rule): the two commute: no control, at most
-  one touches shared memory, neither writes a local the other reads;
-  only the pc at which a local changes moves.
+  (.lit 2)`: swapped with pc 364. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (an event the
+  statement is about never happened; run 4, step 200000): the budget's
+  runs are too few.
 - 944. pc 365, `.jmp 362`: deleted. Same end states: no. not reached (by
   rule): four times the budget, on other seeds, kills it (an event the
   statement is about never happened; run 4, step 200000): the budget's
@@ -8854,31 +8703,14 @@ to catch where they are not.
 - 945. pc 365, `.jmp 362`: target 362 becomes 361. Same end states: no.
   a gap: the read's path outside its take (VMIN and VTIME as first read,
   the timeout's choices, the loop back after a wake); `TakePostL` checks
-  the take from what the call enters it with, and no clause that those
-  are the settings'.
-- 948. pc 367, `.br (.eq (.var "w") (.sym "SLEEPQ_INTR" 3)) 371`:
-  deleted. Same end states: no. not reached (by rule): four times the
-  budget, on other seeds, kills it (an event the statement is about
-  never happened; run 1, step 200000): the budget's runs are too few.
-- 950. pc 367, `.br (.eq (.var "w") (.sym "SLEEPQ_INTR" 3)) 371`:
-  condition negated. Same end states: no. not reached (by rule): four
-  times the budget, on other seeds, kills it (an event the statement is
-  about never happened; run 7, step 200000): the budget's runs are too
-  few.
-- 951. pc 368, `.assign "r" (.sym "ERR(ERESTARTSYS)"
-  18446744073709551104)`: deleted. Same end states: yes. a gap: the
-  read's result, `r` as `got` or ERESTARTSYS; TakePostL states the
-  take's memory and its count, and no clause that the call returns that
-  count.
-- 952. pc 368/369, `.assign "r" (.sym "ERR(ERESTARTSYS)"
-  18446744073709551104)` / `.jmp 372`: swapped with pc 369. Same end
-  states: no. a gap: the read's result, `r` as `got` or ERESTARTSYS;
-  TakePostL states the take's memory and its count, and no clause that
-  the call returns that count.
-- 956. pc 369, `.jmp 372`: target 372 becomes 373. Same end states: no.
-  a gap: the read's result, `r` as `got` or ERESTARTSYS; TakePostL
-  states the take's memory and its count, and no clause that the call
-  returns that count.
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
+- 949. pc 367/368, `.br (.eq (.var "w") (.sym "SLEEPQ_INTR" 3)) 371` /
+  `.assign "r" (.sym "ERR(ERESTARTSYS)" 18446744073709551104)`: swapped
+  with pc 368. Same end states: no. not reached (by rule): four times
+  the budget, on other seeds, kills it (an event the statement is about
+  never happened; run 4, step 200000): the budget's runs are too few.
 - 957. pc 370, `.jmp 371`: deleted. Same end states: yes. not reached
   (by rule): pc 370 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -8893,17 +8725,23 @@ to catch where they are not.
 - 961. pc 371, `.jmp 259`: target 259 becomes 258. Same end states: no.
   a gap: the read's path outside its take (VMIN and VTIME as first read,
   the timeout's choices, the loop back after a wake); `TakePostL` checks
-  the take from what the call enters it with, and no clause that those
-  are the settings'.
+  the take from what the call enters it with, and the read's result what
+  it returns (since G9), and no clause that the take is entered with the
+  settings' VMIN and VTIME.
 - 962. pc 371, `.jmp 259`: target 259 becomes 260. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 259, which only goes on to
-  pc 260.
-- 963. pc 372, `.jmp 528`: deleted. Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 5, step 200000): the budget's
-  runs are too few.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 4, step 200000):
+  the budget's runs are too few.
+- 963. pc 372, `.jmp 528`: deleted. Same end states: no.
+  behaviour-preserving: the read's end falls into the client's choice of
+  call with `f` still 1, which goes on to tty_write with the read's `n`
+  (pc 519), a call the client could have chosen next; the read's result
+  is checked at its end (372).
+- 964. pc 372, `.jmp 528`: target 528 becomes 527. Same end states: no.
+  behaviour-preserving: the jump lands on `r := n`, and `r` is not read
+  before the next call sets it.
 - 967. pc 374, `.assign "l" (.lit 1)`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 193 executions in the runs the
+  behaviour-preserving (by rule): in all 199 executions in the runs the
   instruction changed no word and no local, so deleting it changes
   nothing the runs reach.
 - 968. pc 374/375, `.assign "l" (.lit 1)` / `.assign "me" .cpu`: swapped
@@ -8912,7 +8750,7 @@ to catch where they are not.
   writes a local the other reads; only the pc at which a local changes
   moves.
 - 969. pc 375, `.assign "me" .cpu`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 193 executions in the runs the
+  behaviour-preserving (by rule): in all 199 executions in the runs the
   instruction changed no word and no local, so deleting it changes
   nothing the runs reach.
 - 970. pc 375/376, `.assign "me" .cpu` / `.load "self" (Ref.at "current"
@@ -8921,15 +8759,12 @@ to catch where they are not.
   this program jumps over (`.br .tt`), so `me` and `self` change
   nothing.
 - 971. pc 376, `.load "self" (Ref.at "current" (.var "me"))`: deleted.
-  Same end states: yes. behaviour-preserving (by rule): in all 193
+  Same end states: yes. behaviour-preserving (by rule): in all 199
   executions in the runs the instruction changed no word and no local,
   so deleting it changes nothing the runs reach.
 - 972. pc 377, `.br .tt 383`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 5594 executions in the runs it
+  behaviour-preserving (by rule): in all 7387 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 982. pc 380, `.jmp 383`: target 383 becomes 384. Same end states: no.
-  not settled: the client's choice of call and the lock's abstracted
-  acquire; every run of it is a choice the client could make.
 - 983. pc 381, `.jmp 382`: deleted. Same end states: yes. not reached
   (by rule): pc 381 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -8942,135 +8777,63 @@ to catch where they are not.
   the mutant runs as the original does; a run that reaches it would test
   it.
 - 987. pc 382, `.jmp 377`: target 377 becomes 376. Same end states: no.
-  not settled: the client's choice of call and the lock's abstracted
-  acquire; every run of it is a choice the client could make.
-- 988. pc 382, `.jmp 377`: target 377 becomes 378. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 377, which only goes on to
-  pc 378.
-- 989. pc 383, `.assign "rd" (.lit 0)`: deleted. Same end states: no. a
-  gap: poll's result; no clause states which events poll reports.
-- 990. pc 384, `.load "icanon" (Ref.at "lfl" (.sym "ICANON" 2))`:
-  deleted. Same end states: no. a gap: poll's result; no clause states
-  which events poll reports.
-- 991. pc 384/385, `.load "icanon" (Ref.at "lfl" (.sym "ICANON" 2))` /
-  `.br (.ne (.var "icanon") (.lit 0)) 391`: swapped with pc 385. Same
-  end states: no. a gap: poll's result; no clause states which events
-  poll reports.
-- 992. pc 385, `.br (.ne (.var "icanon") (.lit 0)) 391`: deleted. Same
-  end states: no. a gap: poll's result; no clause states which events
-  poll reports.
-- 993. pc 385/386, `.br (.ne (.var "icanon") (.lit 0)) 391` / `.load
-  "nn" (Ref.scalar "nl")`: swapped with pc 386. Same end states: no. a
-  gap: poll's result; no clause states which events poll reports.
-- 994. pc 385, `.br (.ne (.var "icanon") (.lit 0)) 391`: condition
-  negated. Same end states: no. a gap: poll's result; no clause states
-  which events poll reports.
-- 996. pc 386/387, `.load "nn" (Ref.scalar "nl")` / `.br (.ne (.var
-  "nn") (.lit 0)) 390`: swapped with pc 387. Same end states: no. a gap:
-  poll's result; no clause states which events poll reports.
-- 997. pc 387, `.br (.ne (.var "nn") (.lit 0)) 390`: deleted. Same end
-  states: no. a gap: poll's result; no clause states which events poll
-  reports.
-- 998. pc 387/388, `.br (.ne (.var "nn") (.lit 0)) 390` / `.assign "rd"
-  (.lit 1)`: swapped with pc 388. Same end states: no. not reached (by
-  rule): pc 387/388 executes only 87/5 times in the budget's runs, and
-  four times the budget does not kill it either; whether more of it
-  would is not settled.
-- 999. pc 387, `.br (.ne (.var "nn") (.lit 0)) 390`: condition negated.
-  Same end states: no. a gap: poll's result; no clause states which
-  events poll reports.
-- 1000. pc 388, `.assign "rd" (.lit 1)`: deleted. Same end states: no.
-  not reached (by rule): pc 388 executes only 5 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 1001. pc 388/389, `.assign "rd" (.lit 1)` / `.jmp 390`: swapped with
-  pc 389. Same end states: no. not reached (by rule): pc 388/389
-  executes only 5/5 times in the budget's runs, and four times the
-  budget does not kill it either; whether more of it would is not
-  settled.
-- 1002. pc 389, `.jmp 390`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 5 executions in the runs it
-  fell through, so deleting it changes nothing the runs reach.
-- 1004. pc 389, `.jmp 390`: target 390 becomes 391. Same end states: no.
-  not reached (by rule): pc 389 executes only 5 times in the budget's
-  runs, and four times the budget does not kill it either; whether more
-  of it would is not settled.
-- 1005. pc 390, `.jmp 396`: deleted. Same end states: no. a gap: poll's
-  result; no clause states which events poll reports.
-- 1006. pc 390, `.jmp 396`: target 396 becomes 395. Same end states: no.
   not reached (by rule): four times the budget, on other seeds, kills it
   (an event the statement is about never happened; run 6, step 200000):
   the budget's runs are too few.
-- 1008. pc 391, `.load "ln" (Ref.scalar "len")`: deleted. Same end
-  states: no. a gap: poll's result; no clause states which events poll
-  reports.
-- 1009. pc 392, `.load "vmin" (Ref.at "cc" (.sym "VMIN" 6))`: deleted.
-  Same end states: no. a gap: poll's result; no clause states which
-  events poll reports.
-- 1010. pc 392/393, `.load "vmin" (Ref.at "cc" (.sym "VMIN" 6))` / `.br
-  (.and (.ne (.var "ln") (.lit 0)) (.lt (.var "vmin") (.add (.var "ln")
-  (.lit 1)))) 396`: swapped with pc 393. Same end states: no. a gap:
-  poll's result; no clause states which events poll reports.
-- 1011. pc 393, `.br (.and (.ne (.var "ln") (.lit 0)) (.lt (.var "vmin")
-  (.add (.var "ln") (.lit 1)))) 396`: deleted. Same end states: no. a
-  gap: poll's result; no clause states which events poll reports.
-- 1012. pc 393/394, `.br (.and (.ne (.var "ln") (.lit 0)) (.lt (.var
-  "vmin") (.add (.var "ln") (.lit 1)))) 396` / `.assign "rd" (.lit 1)`:
-  swapped with pc 394. Same end states: no. a gap: poll's result; no
-  clause states which events poll reports.
-- 1013. pc 393, `.br (.and (.ne (.var "ln") (.lit 0)) (.lt (.var "vmin")
-  (.add (.var "ln") (.lit 1)))) 396`: condition negated. Same end
-  states: no. a gap: poll's result; no clause states which events poll
-  reports.
-- 1014. pc 394, `.assign "rd" (.lit 1)`: deleted. Same end states: no. a
-  gap: poll's result; no clause states which events poll reports.
-- 1015. pc 394/395, `.assign "rd" (.lit 1)` / `.jmp 396`: swapped with
-  pc 395. Same end states: no. not reached (by rule): four times the
-  budget, on other seeds, kills it (an event the statement is about
-  never happened; run 5, step 200000): the budget's runs are too few.
+- 988. pc 382, `.jmp 377`: target 377 becomes 378. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 377, which only goes on to
+  pc 378.
+- 993. pc 385/386, `.br (.ne (.var "icanon") (.lit 0)) 391` / `.load
+  "nn" (Ref.scalar "nl")`: swapped with pc 386. Same end states: no.
+  behaviour-preserving: poll's result is checked (`pollRet`, since G9);
+  what survives is the abstract acquire's own lines, a release whose
+  value is THREAD_NONE's 0 already, a load moved past a branch that does
+  not read it, and a jump onto a pc that goes on to the same place.
+- 1002. pc 389, `.jmp 390`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 24 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1004. pc 389, `.jmp 390`: target 390 becomes 391. Same end states: no.
+  behaviour-preserving: poll's result is checked (`pollRet`, since G9);
+  what survives is the abstract acquire's own lines, a release whose
+  value is THREAD_NONE's 0 already, a load moved past a branch that does
+  not read it, and a jump onto a pc that goes on to the same place.
+- 1006. pc 390, `.jmp 396`: target 396 becomes 395. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 395, which only goes on
+  to pc 396.
 - 1016. pc 395, `.jmp 396`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 38 executions in the runs it
+  behaviour-preserving (by rule): in all 45 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 1020. pc 396, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
   "THREAD_NONE" 0)`: value becomes (.lit 0). Same end states: yes.
-  behaviour-preserving (by rule): in all 193 executions in the runs the
+  behaviour-preserving (by rule): in all 199 executions in the runs the
   new value equals the old.
-- 1023. pc 397, `.assign "ev" (.sym "POLLOUT" 4)`: deleted. Same end
-  states: no. a gap: poll's result; no clause states which events poll
-  reports.
-- 1024. pc 397/398, `.assign "ev" (.sym "POLLOUT" 4)` / `.br (.ne (.var
-  "rd") (.lit 0)) 401`: swapped with pc 398. Same end states: no. a gap:
-  poll's result; no clause states which events poll reports.
-- 1026. pc 398/399, `.br (.ne (.var "rd") (.lit 0)) 401` / `.assign "ev"
-  (.sym "POLLIN | POLLOUT" 5)`: swapped with pc 399. Same end states:
-  no. a gap: poll's result; no clause states which events poll reports.
-- 1027. pc 398, `.br (.ne (.var "rd") (.lit 0)) 401`: condition negated.
-  Same end states: no. not reached (by rule): four times the budget, on
-  other seeds, kills it (an event the statement is about never happened;
-  run 0, step 200000): the budget's runs are too few.
-- 1028. pc 399, `.assign "ev" (.sym "POLLIN | POLLOUT" 5)`: deleted.
-  Same end states: no. a gap: poll's result; no clause states which
-  events poll reports.
 - 1030. pc 400, `.jmp 401`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 43 executions in the runs it
+  behaviour-preserving (by rule): in all 69 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 1032. pc 400, `.jmp 401`: target 401 becomes 402. Same end states: no.
-  a gap: poll's result; no clause states which events poll reports.
-- 1033. pc 401, `.jmp 528`: deleted. Same end states: no. a gap: poll's
-  result; no clause states which events poll reports.
+  behaviour-preserving: poll's result is checked (`pollRet`, since G9);
+  what survives is the abstract acquire's own lines, a release whose
+  value is THREAD_NONE's 0 already, a load moved past a branch that does
+  not read it, and a jump onto a pc that goes on to the same place.
+- 1033. pc 401, `.jmp 528`: deleted. Same end states: no.
+  behaviour-preserving: poll's result is checked (`pollRet`, since G9);
+  what survives is the abstract acquire's own lines, a release whose
+  value is THREAD_NONE's 0 already, a load moved past a branch that does
+  not read it, and a jump onto a pc that goes on to the same place.
 - 1034. pc 401, `.jmp 528`: target 528 becomes 527. Same end states: no.
-  not reached (by rule): four times the budget, on other seeds, kills it
-  (an event the statement is about never happened; run 5, step 200000):
-  the budget's runs are too few.
-- 1035. pc 402, `.br (.eq (.var "f") (.lit 3)) 519`: deleted. Same end
-  states: no. a gap: tty_ioctl's dispatch and results (which request
-  does what, the values returned); no clause the simulator checks states
-  them, and new settings are checked only by the wake they owe.
+  behaviour-preserving: poll's result is checked (`pollRet`, since G9);
+  what survives is the abstract acquire's own lines, a release whose
+  value is THREAD_NONE's 0 already, a load moved past a branch that does
+  not read it, and a jump onto a pc that goes on to the same place.
 - 1036. pc 402, `.br (.eq (.var "f") (.lit 3)) 519`: condition negated.
-  Same end states: no. a gap: tty_ioctl's dispatch and results (which
-  request does what, the values returned); no clause the simulator
-  checks states them, and new settings are checked only by the wake they
-  owe.
+  Same end states: no. behaviour-preserving or not reached: tty_ioctl's
+  dispatch and result are checked (`DispPost`, `ioctlRet`, since G9);
+  what survives is a deleted choose of the request's locals (the local
+  keeps a value the call could have been given), a store of a value
+  equal to the one it replaces (`old` is 0 after the cas; the head
+  beside a length of 0), two stores under the lock swapped, a release
+  whose value is 0 already, and a jump onto a pc that goes on to the
+  same place, or a path the runs take too rarely.
 - 1039. pc 404, `.choose "arg" (.lit 18446744073709551616)`: deleted.
   Same end states: no. behaviour-preserving (by rule): only chooses of
   the same bound write `arg`, so it keeps 0 or an earlier choice, a
@@ -9078,22 +8841,22 @@ to catch where they are not.
   original.
 - 1040. pc 404/405, `.choose "arg" (.lit 18446744073709551616)` /
   `.choose "s0" (.lit 256)`: swapped with pc 405. Same end states: no.
-  behaviour-preserving (by rule): the two commute: no control, at most
-  one touches shared memory, neither writes a local the other reads;
-  only the pc at which a local changes moves.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 5, step 200000):
+  the budget's runs are too few.
 - 1041. pc 405, `.choose "s0" (.lit 256)`: deleted. Same end states: no.
-  behaviour-preserving (by rule): only chooses of the same bound write
-  `s0`, so it keeps 0 or an earlier choice, a value this choose could
-  make: the mutant's runs are runs of the original.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 0, step 200000):
+  the budget's runs are too few.
 - 1042. pc 405/406, `.choose "s0" (.lit 256)` / `.choose "s1" (.lit
   256)`: swapped with pc 406. Same end states: no. behaviour-preserving
   (by rule): the two commute: no control, at most one touches shared
   memory, neither writes a local the other reads; only the pc at which a
   local changes moves.
 - 1043. pc 406, `.choose "s1" (.lit 256)`: deleted. Same end states: no.
-  behaviour-preserving (by rule): only chooses of the same bound write
-  `s1`, so it keeps 0 or an earlier choice, a value this choose could
-  make: the mutant's runs are runs of the original.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 1044. pc 406/407, `.choose "s1" (.lit 256)` / `.choose "s2" (.lit
   256)`: swapped with pc 407. Same end states: no. behaviour-preserving
   (by rule): the two commute: no control, at most one touches shared
@@ -9108,24 +8871,15 @@ to catch where they are not.
   (by rule): the two commute: no control, at most one touches shared
   memory, neither writes a local the other reads; only the pc at which a
   local changes moves.
-- 1047. pc 408, `.choose "s3" (.lit 256)`: deleted. Same end states: no.
-  behaviour-preserving (by rule): only chooses of the same bound write
-  `s3`, so it keeps 0 or an earlier choice, a value this choose could
-  make: the mutant's runs are runs of the original.
-- 1048. pc 408/409, `.choose "s3" (.lit 256)` / `.choose "s4" (.lit
-  256)`: swapped with pc 409. Same end states: no. behaviour-preserving
-  (by rule): the two commute: no control, at most one touches shared
-  memory, neither writes a local the other reads; only the pc at which a
-  local changes moves.
 - 1049. pc 409, `.choose "s4" (.lit 256)`: deleted. Same end states: no.
   behaviour-preserving (by rule): only chooses of the same bound write
   `s4`, so it keeps 0 or an earlier choice, a value this choose could
   make: the mutant's runs are runs of the original.
 - 1050. pc 409/410, `.choose "s4" (.lit 256)` / `.choose "s5" (.lit
-  256)`: swapped with pc 410. Same end states: no. behaviour-preserving
-  (by rule): the two commute: no control, at most one touches shared
-  memory, neither writes a local the other reads; only the pc at which a
-  local changes moves.
+  256)`: swapped with pc 410. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (an event the
+  statement is about never happened; run 4, step 200000): the budget's
+  runs are too few.
 - 1051. pc 410, `.choose "s5" (.lit 256)`: deleted. Same end states: no.
   behaviour-preserving (by rule): only chooses of the same bound write
   `s5`, so it keeps 0 or an earlier choice, a value this choose could
@@ -9149,19 +8903,19 @@ to catch where they are not.
   `s7`, so it keeps 0 or an earlier choice, a value this choose could
   make: the mutant's runs are runs of the original.
 - 1056. pc 412/413, `.choose "s7" (.lit 256)` / `.choose "s8" (.lit
-  256)`: swapped with pc 413. Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 7, step 200000): the budget's
-  runs are too few.
+  256)`: swapped with pc 413. Same end states: no. behaviour-preserving
+  (by rule): the two commute: no control, at most one touches shared
+  memory, neither writes a local the other reads; only the pc at which a
+  local changes moves.
 - 1057. pc 413, `.choose "s8" (.lit 256)`: deleted. Same end states: no.
-  behaviour-preserving (by rule): only chooses of the same bound write
-  `s8`, so it keeps 0 or an earlier choice, a value this choose could
-  make: the mutant's runs are runs of the original.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 1058. pc 413/414, `.choose "s8" (.lit 256)` / `.choose "s9" (.lit
-  256)`: swapped with pc 414. Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 7, step 200000): the budget's
-  runs are too few.
+  256)`: swapped with pc 414. Same end states: no. behaviour-preserving
+  (by rule): the two commute: no control, at most one touches shared
+  memory, neither writes a local the other reads; only the pc at which a
+  local changes moves.
 - 1059. pc 414, `.choose "s9" (.lit 256)`: deleted. Same end states: no.
   behaviour-preserving (by rule): only chooses of the same bound write
   `s9`, so it keeps 0 or an earlier choice, a value this choose could
@@ -9171,19 +8925,11 @@ to catch where they are not.
   (by rule): the two commute: no control, at most one touches shared
   memory, neither writes a local the other reads; only the pc at which a
   local changes moves.
-- 1061. pc 415, `.choose "s10" (.lit 256)`: deleted. Same end states:
-  no. behaviour-preserving (by rule): only chooses of the same bound
-  write `s10`, so it keeps 0 or an earlier choice, a value this choose
-  could make: the mutant's runs are runs of the original.
 - 1062. pc 415/416, `.choose "s10" (.lit 256)` / `.choose "s11" (.lit
-  256)`: swapped with pc 416. Same end states: no. behaviour-preserving
-  (by rule): the two commute: no control, at most one touches shared
-  memory, neither writes a local the other reads; only the pc at which a
-  local changes moves.
-- 1063. pc 416, `.choose "s11" (.lit 256)`: deleted. Same end states:
-  no. behaviour-preserving (by rule): only chooses of the same bound
-  write `s11`, so it keeps 0 or an earlier choice, a value this choose
-  could make: the mutant's runs are runs of the original.
+  256)`: swapped with pc 416. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (an event the
+  statement is about never happened; run 1, step 200000): the budget's
+  runs are too few.
 - 1064. pc 416/417, `.choose "s11" (.lit 256)` / `.choose "s12" (.lit
   256)`: swapped with pc 417. Same end states: no. behaviour-preserving
   (by rule): the two commute: no control, at most one touches shared
@@ -9207,15 +8953,19 @@ to catch where they are not.
   (by rule): the two commute: no control, at most one touches shared
   memory, neither writes a local the other reads; only the pc at which a
   local changes moves.
+- 1069. pc 419, `.choose "s14" (.lit 256)`: deleted. Same end states:
+  no. behaviour-preserving (by rule): only chooses of the same bound
+  write `s14`, so it keeps 0 or an earlier choice, a value this choose
+  could make: the mutant's runs are runs of the original.
 - 1070. pc 419/420, `.choose "s14" (.lit 256)` / `.choose "s15" (.lit
-  256)`: swapped with pc 420. Same end states: no. not reached (by
-  rule): four times the budget, on other seeds, kills it (an event the
-  statement is about never happened; run 7, step 200000): the budget's
-  runs are too few.
+  256)`: swapped with pc 420. Same end states: no. behaviour-preserving
+  (by rule): the two commute: no control, at most one touches shared
+  memory, neither writes a local the other reads; only the pc at which a
+  local changes moves.
 - 1071. pc 420, `.choose "s15" (.lit 256)`: deleted. Same end states:
-  no. not reached (by rule): four times the budget, on other seeds,
-  kills it (an event the statement is about never happened; run 1, step
-  200000): the budget's runs are too few.
+  no. behaviour-preserving (by rule): only chooses of the same bound
+  write `s15`, so it keeps 0 or an earlier choice, a value this choose
+  could make: the mutant's runs are runs of the original.
 - 1072. pc 420/421, `.choose "s15" (.lit 256)` / `.choose "s16" (.lit
   256)`: swapped with pc 421. Same end states: no. behaviour-preserving
   (by rule): the two commute: no control, at most one touches shared
@@ -9235,19 +8985,15 @@ to catch where they are not.
   write `s17`, so it keeps 0 or an earlier choice, a value this choose
   could make: the mutant's runs are runs of the original.
 - 1076. pc 422/423, `.choose "s17" (.lit 256)` / `.choose "s18" (.lit
-  256)`: swapped with pc 423. Same end states: no. behaviour-preserving
-  (by rule): the two commute: no control, at most one touches shared
-  memory, neither writes a local the other reads; only the pc at which a
-  local changes moves.
-- 1077. pc 423, `.choose "s18" (.lit 256)`: deleted. Same end states:
-  no. not reached (by rule): four times the budget, on other seeds,
-  kills it (an event the statement is about never happened; run 1, step
-  200000): the budget's runs are too few.
+  256)`: swapped with pc 423. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (an event the
+  statement is about never happened; run 1, step 200000): the budget's
+  runs are too few.
 - 1078. pc 423/424, `.choose "s18" (.lit 256)` / `.choose "s19" (.lit
-  256)`: swapped with pc 424. Same end states: no. behaviour-preserving
-  (by rule): the two commute: no control, at most one touches shared
-  memory, neither writes a local the other reads; only the pc at which a
-  local changes moves.
+  256)`: swapped with pc 424. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (an event the
+  statement is about never happened; run 5, step 200000): the budget's
+  runs are too few.
 - 1079. pc 424, `.choose "s19" (.lit 256)`: deleted. Same end states:
   no. behaviour-preserving (by rule): only chooses of the same bound
   write `s19`, so it keeps 0 or an earlier choice, a value this choose
@@ -9266,49 +9012,22 @@ to catch where they are not.
   rule): the two commute: no control, at most one touches shared memory,
   neither writes a local the other reads; only the pc at which a local
   changes moves.
-- 1083. pc 426, `.assign "r" (.lit 0)`: deleted. Same end states: yes. a
-  gap: tty_ioctl's dispatch and results (which request does what, the
-  values returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
-- 1084. pc 426/427, `.assign "r" (.lit 0)` / `.br (.or (.eq (.var "req")
-  (.sym "TIOCGPGRP" 21519)) (.or (.eq (.var "req") (.sym "TIOCSPGRP"
-  21520)) (.or (.eq (.var "req") (.sym "TIOCGSID" 21545)) (.or (.eq
-  (.var "req") (.sym "TIOCSCTTY" 21518)) (.eq (.var "req") (.sym
-  "TIOCNOTTY" 21538)))))) 431`: swapped with pc 427. Same end states:
-  no. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
-- 1086. pc 427/428, `.br (.or (.eq (.var "req") (.sym "TIOCGPGRP"
-  21519)) (.or (.eq (.var "req") (.sym "TIOCSPGRP" 21520)) (.or (.eq
-  (.var "req") (.sym "TIOCGSID" 21545)) (.or (.eq (.var "req") (.sym
-  "TIOCSCTTY" 21518)) (.eq (.var "req") (.sym "TIOCNOTTY" 21538))))))
-  431` / `.choose "r" (.lit 18446744073709551616)`: swapped with pc 428.
-  Same end states: no. not reached (by rule): pc 427/428 executes only
-  203/0 times in the budget's runs, and four times the budget does not
-  kill it either; whether more of it would is not settled.
 - 1088. pc 428, `.choose "r" (.lit 18446744073709551616)`: deleted. Same
-  end states: yes. not reached (by rule): pc 428 never executes in the
-  budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
+  end states: yes. not reached (by rule): pc 428 executes only 1 times
+  in the budget's runs, and four times the budget does not kill it
+  either; whether more of it would is not settled.
 - 1089. pc 428/429, `.choose "r" (.lit 18446744073709551616)` / `.jmp
-  518`: swapped with pc 429. Same end states: yes. not reached (by
-  rule): pc 428/429 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1090. pc 429, `.jmp 518`: deleted. Same end states: yes. not reached
-  (by rule): pc 429 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1091. pc 429/430, `.jmp 518` / `.jmp 431`: swapped with pc 430. Same
-  end states: yes. not reached (by rule): pc 429/430 never executes in
-  the budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 1092. pc 429, `.jmp 518`: target 518 becomes 517. Same end states:
-  yes. not reached (by rule): pc 429 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1093. pc 429, `.jmp 518`: target 518 becomes 519. Same end states:
-  yes. not reached (by rule): pc 429 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
+  518`: swapped with pc 429. Same end states: no. not reached (by rule):
+  pc 428/429 executes only 1/1 times in the budget's runs, and four
+  times the budget does not kill it either; whether more of it would is
+  not settled.
+- 1092. pc 429, `.jmp 518`: target 518 becomes 517. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 517, which only goes on
+  to pc 518.
+- 1093. pc 429, `.jmp 518`: target 518 becomes 519. Same end states: no.
+  not reached (by rule): pc 429 executes only 1 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
 - 1094. pc 430, `.jmp 431`: deleted. Same end states: yes. not reached
   (by rule): pc 430 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -9320,37 +9039,44 @@ to catch where they are not.
   yes. not reached (by rule): pc 430 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
+- 1097. pc 431, `.br (.or (.or (.eq (.var "req") (.sym "TCSETS" 21506))
+  (.or (.eq (.var "req") (.sym "TCSETSW" 21507)) (.eq (.var "req") (.sym
+  "TCSETSF" 21508)))) (.eq (.var "req") (.sym "TCFLSH" 21515))) 437`:
+  deleted. Same end states: no. not reached (by rule): four times the
+  budget, on other seeds, kills it (tty_ioctl's result is not ioctlRet;
+  run 1, step 19641): the budget's runs are too few.
 - 1098. pc 431, `.br (.or (.or (.eq (.var "req") (.sym "TCSETS" 21506))
   (.or (.eq (.var "req") (.sym "TCSETSW" 21507)) (.eq (.var "req") (.sym
   "TCSETSF" 21508)))) (.eq (.var "req") (.sym "TCFLSH" 21515))) 437`:
-  condition negated. Same end states: no. a gap: tty_ioctl's dispatch
-  and results (which request does what, the values returned); no clause
-  the simulator checks states them, and new settings are checked only by
-  the wake they owe.
+  condition negated. Same end states: no. not reached (by rule): four
+  times the budget, on other seeds, kills it (tty_ioctl's result is not
+  ioctlRet; run 0, step 99448): the budget's runs are too few.
 - 1099. pc 432, `.choose "r" (.lit 18446744073709551616)`: deleted. Same
-  end states: yes. behaviour-preserving (by rule): in all 173 executions
-  in the runs the instruction changed no word and no local, so deleting
-  it changes nothing the runs reach.
+  end states: no. behaviour-preserving or not reached: tty_ioctl's
+  dispatch and result are checked (`DispPost`, `ioctlRet`, since G9);
+  what survives is a deleted choose of the request's locals (the local
+  keeps a value the call could have been given), a store of a value
+  equal to the one it replaces (`old` is 0 after the cas; the head
+  beside a length of 0), two stores under the lock swapped, a release
+  whose value is 0 already, and a jump onto a pc that goes on to the
+  same place, or a path the runs take too rarely.
 - 1100. pc 432/433, `.choose "r" (.lit 18446744073709551616)` / `.br
   (.ne (.var "r") (.lit 0)) 436`: swapped with pc 433. Same end states:
-  no. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
-- 1104. pc 434, `.jmp 518`: deleted. Same end states: yes. not reached
-  (by rule): pc 434 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1105. pc 434/435, `.jmp 518` / `.jmp 436`: swapped with pc 435. Same
-  end states: yes. not reached (by rule): pc 434/435 never executes in
-  the budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 1106. pc 434, `.jmp 518`: target 518 becomes 517. Same end states:
-  yes. not reached (by rule): pc 434 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1107. pc 434, `.jmp 518`: target 518 becomes 519. Same end states:
-  yes. not reached (by rule): pc 434 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
+  no. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
+- 1106. pc 434, `.jmp 518`: target 518 becomes 517. Same end states: no.
+  behaviour-preserving (by rule): it lands on pc 517, which only goes on
+  to pc 518.
+- 1107. pc 434, `.jmp 518`: target 518 becomes 519. Same end states: no.
+  not reached (by rule): pc 434 executes only 9 times in the budget's
+  runs, and four times the budget does not kill it either; whether more
+  of it would is not settled.
 - 1108. pc 435, `.jmp 436`: deleted. Same end states: yes. not reached
   (by rule): pc 435 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -9363,7 +9089,7 @@ to catch where they are not.
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
 - 1111. pc 436, `.jmp 437`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 173 executions in the runs it
+  behaviour-preserving (by rule): in all 163 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 1113. pc 436, `.jmp 437`: target 437 becomes 438. Same end states: no.
   not reached (by rule): four times the budget, on other seeds, kills it
@@ -9374,7 +9100,7 @@ to catch where they are not.
   (a byte's call is not Spec.input; run 1, step 1188): the budget's runs
   are too few.
 - 1115. pc 438, `.assign "me" .cpu`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 203 executions in the runs the
+  behaviour-preserving (by rule): in all 180 executions in the runs the
   instruction changed no word and no local, so deleting it changes
   nothing the runs reach.
 - 1116. pc 438/439, `.assign "me" .cpu` / `.load "self" (Ref.at
@@ -9387,7 +9113,7 @@ to catch where they are not.
   other seeds, kills it (a byte's call is not Spec.input; run 1, step
   1199): the budget's runs are too few.
 - 1118. pc 440, `.br .tt 446`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 9375 executions in the runs it
+  behaviour-preserving (by rule): in all 8038 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 1129. pc 444, `.jmp 445`: deleted. Same end states: yes. not reached
   (by rule): pc 444 never executes in the budget's runs, so the mutant
@@ -9401,108 +9127,93 @@ to catch where they are not.
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
 - 1133. pc 445, `.jmp 440`: target 440 becomes 439. Same end states: no.
-  a gap: tty_ioctl's dispatch and results (which request does what, the
-  values returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
-- 1134. pc 445, `.jmp 440`: target 440 becomes 441. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 440, which only goes on to
-  pc 441.
-- 1137. pc 448, `.jmp 513`: deleted. Same end states: no. a gap:
-  tty_ioctl's dispatch and results (which request does what, the values
-  returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
-- 1138. pc 448, `.jmp 513`: target 513 becomes 512. Same end states: no.
-  a gap: tty_ioctl's dispatch and results (which request does what, the
-  values returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
-- 1140. pc 449, `.br (.or (.eq (.var "req") (.sym "TCSETS" 21506)) (.or
-  (.eq (.var "req") (.sym "TCSETSW" 21507)) (.eq (.var "req") (.sym
-  "TCSETSF" 21508)))) 491`: deleted. Same end states: no. not reached
-  (by rule): four times the budget, on other seeds, kills it (an event
-  the statement is about never happened; run 1, step 200000): the
-  budget's runs are too few.
-- 1142. pc 450, `.br (.eq (.var "req") (.sym "TCSETSF" 21508)) 457`:
-  deleted. Same end states: no. a gap: tty_ioctl's dispatch and results
-  (which request does what, the values returned); no clause the
-  simulator checks states them, and new settings are checked only by the
-  wake they owe.
-- 1143. pc 450/451, `.br (.eq (.var "req") (.sym "TCSETSF" 21508)) 457`
-  / `.store (Ref.scalar "head") (.lit 0)`: swapped with pc 451. Same end
-  states: no. a gap: tty_ioctl's dispatch and results (which request
-  does what, the values returned); no clause the simulator checks states
-  them, and new settings are checked only by the wake they owe.
-- 1144. pc 450, `.br (.eq (.var "req") (.sym "TCSETSF" 21508)) 457`:
-  condition negated. Same end states: no. a gap: tty_ioctl's dispatch
-  and results (which request does what, the values returned); no clause
-  the simulator checks states them, and new settings are checked only by
-  the wake they owe.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 1145. pc 451, `.store (Ref.scalar "head") (.lit 0)`: deleted. Same end
   states: no. behaviour-preserving for the specification: the flush sets
   `len` to 0 beside it, and the queue is the `len` bytes from `head`, so
   a queue of none is the same whatever its head.
 - 1146. pc 451/452, `.store (Ref.scalar "head") (.lit 0)` / `.store
   (Ref.scalar "len") (.lit 0)`: swapped with pc 452. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
+  yes. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1147. pc 451, `.store (Ref.scalar "head") (.lit 0)`: value becomes
   (.var "old"). Same end states: yes. behaviour-preserving (by rule): in
-  all 20 executions in the runs the new value equals the old.
+  all 17 executions in the runs the new value equals the old.
 - 1148. pc 451, `.store (Ref.scalar "head") (.lit 0)`: value becomes
   (.var "self"). Same end states: no. behaviour-preserving for the
   specification: the flush sets `len` to 0 beside it, and the queue is
   the `len` bytes from `head`, so a queue of none is the same whatever
   its head.
-- 1149. pc 452, `.store (Ref.scalar "len") (.lit 0)`: deleted. Same end
-  states: no. a gap: a flush (TCSETSF, TCFLSH) that leaves the input
-  queue whole; no clause states what a flush leaves, ioctl being
-  specified by no check the simulator makes.
 - 1150. pc 452/453, `.store (Ref.scalar "len") (.lit 0)` / `.store
   (Ref.scalar "edit") (.lit 0)`: swapped with pc 453. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
+  yes. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1151. pc 452, `.store (Ref.scalar "len") (.lit 0)`: value becomes
   (.var "old"). Same end states: yes. behaviour-preserving (by rule): in
-  all 20 executions in the runs the new value equals the old.
+  all 17 executions in the runs the new value equals the old.
 - 1154. pc 453/454, `.store (Ref.scalar "edit") (.lit 0)` / `.store
   (Ref.scalar "lh") (.lit 0)`: swapped with pc 454. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
+  yes. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1155. pc 453, `.store (Ref.scalar "edit") (.lit 0)`: value becomes
   (.var "old"). Same end states: yes. behaviour-preserving (by rule): in
-  all 20 executions in the runs the new value equals the old.
+  all 17 executions in the runs the new value equals the old.
 - 1157. pc 454, `.store (Ref.scalar "lh") (.lit 0)`: deleted. Same end
-  states: yes. behaviour-preserving for the specification: `nl` is set
-  to 0 beside it, and the lines are the `nl` entries from `lh`, so no
-  lines are the same whatever `lh`.
+  states: no. behaviour-preserving for the specification: `nl` is set to
+  0 beside it, and the lines are the `nl` entries from `lh`, so no lines
+  are the same whatever `lh`.
 - 1158. pc 454/455, `.store (Ref.scalar "lh") (.lit 0)` / `.store
   (Ref.scalar "nl") (.lit 0)`: swapped with pc 455. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
+  yes. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1159. pc 454, `.store (Ref.scalar "lh") (.lit 0)`: value becomes (.var
   "old"). Same end states: yes. behaviour-preserving (by rule): in all
-  20 executions in the runs the new value equals the old.
+  17 executions in the runs the new value equals the old.
 - 1160. pc 454, `.store (Ref.scalar "lh") (.lit 0)`: value becomes (.var
   "self"). Same end states: no. behaviour-preserving for the
   specification: `nl` is set to 0 beside it, and the lines are the `nl`
   entries from `lh`, so no lines are the same whatever `lh`.
-- 1161. pc 455, `.store (Ref.scalar "nl") (.lit 0)`: deleted. Same end
-  states: yes. not reached (by rule): four times the budget, on other
-  seeds, kills it (a read's call is not Spec.take; run 2, step 135544):
-  the budget's runs are too few.
 - 1163. pc 455, `.store (Ref.scalar "nl") (.lit 0)`: value becomes (.var
   "old"). Same end states: yes. behaviour-preserving (by rule): in all
-  20 executions in the runs the new value equals the old.
+  17 executions in the runs the new value equals the old.
 - 1165. pc 456, `.jmp 457`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 20 executions in the runs it
+  behaviour-preserving (by rule): in all 17 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 1167. pc 456, `.jmp 457`: target 457 becomes 458. Same end states: no.
-  a gap: tty_ioctl's dispatch and results (which request does what, the
-  values returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
+  behaviour-preserving or not reached: tty_ioctl's dispatch and result
+  are checked (`DispPost`, `ioctlRet`, since G9); what survives is a
+  deleted choose of the request's locals (the local keeps a value the
+  call could have been given), a store of a value equal to the one it
+  replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1170. pc 458/459, `.store (Ref.at "ifl" (.sym "IGNCR" 128)) (.var
   "s0")` / `.store (Ref.at "ifl" (.sym "ICRNL" 256)) (.var "s1")`:
   swapped with pc 459. Same end states: yes. behaviour-preserving: two
@@ -9643,13 +9354,13 @@ to catch where they are not.
   end state differs only where a run ends between the two.
 - 1265. pc 477/478, `.store (Ref.at "cc" (.sym "VSUSP" 10)) (.var
   "s19")` / `.store (Ref.at "cc" (.sym "VEOL" 11)) (.var "s20")`:
-  swapped with pc 478. Same end states: no. behaviour-preserving: two
+  swapped with pc 478. Same end states: yes. behaviour-preserving: two
   accesses of different words inside the copy of new settings, under the
   lock, where no other CPU reads them; the runs execute as the original
   does, and an end state differs only where a run ends between the two.
 - 1270. pc 478/479, `.store (Ref.at "cc" (.sym "VEOL" 11)) (.var "s20")`
   / `.load "now" (Ref.at "lfl" (.sym "ICANON" 2))`: swapped with pc 479.
-  Same end states: yes. behaviour-preserving: two accesses of different
+  Same end states: no. behaviour-preserving: two accesses of different
   words inside the copy of new settings, under the lock, where no other
   CPU reads them; the runs execute as the original does, and an end
   state differs only where a run ends between the two.
@@ -9663,9 +9374,9 @@ to catch where they are not.
   "now"). Same end states: yes. behaviour-preserving: on this branch
   `now` is 0, the value stored.
 - 1283. pc 482, `.store (Ref.scalar "lh") (.lit 0)`: deleted. Same end
-  states: no. behaviour-preserving for the specification: `nl` is set to
-  0 beside it, and the lines are the `nl` entries from `lh`, so no lines
-  are the same whatever `lh`.
+  states: yes. behaviour-preserving for the specification: `nl` is set
+  to 0 beside it, and the lines are the `nl` entries from `lh`, so no
+  lines are the same whatever `lh`.
 - 1284. pc 482/483, `.store (Ref.scalar "lh") (.lit 0)` / `.load "ln"
   (Ref.scalar "len")`: swapped with pc 483. Same end states: yes.
   behaviour-preserving: two accesses of different words inside the copy
@@ -9692,42 +9403,6 @@ to catch where they are not.
   behaviour-preserving: the fix-up's jumps to its end; falling into the
   next test, which this branch fails, or onto the other branch's jump,
   reaches 490 the same.
-- 1308. pc 489, `.jmp 490`: target 490 becomes 491. Same end states: no.
-  a gap: tty_ioctl's result. Entering ICANON the jump skips the end of
-  the settings' branch into the dispatch's remaining tests, all false
-  for a request of TCSETS's three, so `r` becomes ENOTTY; memory is as
-  `SetPost` says (the check, made at 490, is skipped by this path), and
-  no clause states what tty_ioctl returns.
-- 1312. pc 491, `.br (.eq (.var "req") (.sym "TIOCGWINSZ" 21523)) 494`:
-  deleted. Same end states: no. a gap: tty_ioctl's dispatch and results
-  (which request does what, the values returned); no clause the
-  simulator checks states them, and new settings are checked only by the
-  wake they owe.
-- 1313. pc 491, `.br (.eq (.var "req") (.sym "TIOCGWINSZ" 21523)) 494`:
-  condition negated. Same end states: no. a gap: tty_ioctl's dispatch
-  and results (which request does what, the values returned); no clause
-  the simulator checks states them, and new settings are checked only by
-  the wake they owe.
-- 1314. pc 493, `.jmp 513`: deleted. Same end states: yes. not reached
-  (by rule): pc 493 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1315. pc 493, `.jmp 513`: target 513 becomes 512. Same end states:
-  yes. not reached (by rule): pc 493 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1316. pc 493, `.jmp 513`: target 513 becomes 514. Same end states:
-  yes. not reached (by rule): pc 493 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1317. pc 494, `.br (.eq (.var "req") (.sym "TIOCSWINSZ" 21524)) 497`:
-  deleted. Same end states: no. not reached (by rule): four times the
-  budget, on other seeds, kills it (an event the statement is about
-  never happened; run 2, step 200000): the budget's runs are too few.
-- 1318. pc 494, `.br (.eq (.var "req") (.sym "TIOCSWINSZ" 21524)) 497`:
-  condition negated. Same end states: no. not reached (by rule): four
-  times the budget, on other seeds, kills it (an event the statement is
-  about never happened; run 2, step 200000): the budget's runs are too
-  few.
 - 1319. pc 496, `.jmp 513`: deleted. Same end states: yes. not reached
   (by rule): pc 496 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -9739,244 +9414,135 @@ to catch where they are not.
   yes. not reached (by rule): pc 496 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1322. pc 497, `.br (.eq (.var "req") (.sym "FIONREAD" 21531)) 500`:
-  deleted. Same end states: no. a gap: tty_ioctl's dispatch and results
-  (which request does what, the values returned); no clause the
-  simulator checks states them, and new settings are checked only by the
-  wake they owe.
-- 1323. pc 497, `.br (.eq (.var "req") (.sym "FIONREAD" 21531)) 500`:
-  condition negated. Same end states: no. a gap: tty_ioctl's dispatch
-  and results (which request does what, the values returned); no clause
-  the simulator checks states them, and new settings are checked only by
-  the wake they owe.
-- 1324. pc 499, `.jmp 513`: deleted. Same end states: yes. not reached
-  (by rule): pc 499 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1325. pc 499, `.jmp 513`: target 513 becomes 512. Same end states:
-  yes. not reached (by rule): pc 499 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1326. pc 499, `.jmp 513`: target 513 becomes 514. Same end states:
-  yes. not reached (by rule): pc 499 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1327. pc 500, `.br (.eq (.var "req") (.sym "TCFLSH" 21515)) 512`:
-  deleted. Same end states: yes. behaviour-preserving (by rule): in all
-  26 executions in the runs it fell through, so deleting it changes
-  nothing the runs reach.
-- 1328. pc 500, `.br (.eq (.var "req") (.sym "TCFLSH" 21515)) 512`:
-  condition negated. Same end states: no. a gap: tty_ioctl's dispatch
-  and results (which request does what, the values returned); no clause
-  the simulator checks states them, and new settings are checked only by
-  the wake they owe.
-- 1329. pc 501, `.br (.or (.eq (.var "arg") (.sym "TCIFLUSH" 0)) (.eq
-  (.var "arg") (.sym "TCIOFLUSH" 2))) 508`: deleted. Same end states:
-  no. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
-- 1330. pc 501/502, `.br (.or (.eq (.var "arg") (.sym "TCIFLUSH" 0))
-  (.eq (.var "arg") (.sym "TCIOFLUSH" 2))) 508` / `.store (Ref.scalar
-  "head") (.lit 0)`: swapped with pc 502. Same end states: no. a gap:
-  tty_ioctl's dispatch and results (which request does what, the values
-  returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
 - 1332. pc 502, `.store (Ref.scalar "head") (.lit 0)`: deleted. Same end
   states: no. behaviour-preserving for the specification: the flush sets
   `len` to 0 beside it, and the queue is the `len` bytes from `head`, so
   a queue of none is the same whatever its head.
 - 1333. pc 502/503, `.store (Ref.scalar "head") (.lit 0)` / `.store
   (Ref.scalar "len") (.lit 0)`: swapped with pc 503. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
+  yes. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1334. pc 502, `.store (Ref.scalar "head") (.lit 0)`: value becomes
   (.var "ln"). Same end states: no. behaviour-preserving for the
   specification: the flush sets `len` to 0 beside it, and the queue is
   the `len` bytes from `head`, so a queue of none is the same whatever
   its head.
 - 1335. pc 502, `.store (Ref.scalar "head") (.lit 0)`: value becomes
-  (.var "now"). Same end states: no. behaviour-preserving for the
+  (.var "now"). Same end states: yes. behaviour-preserving for the
   specification: the flush sets `len` to 0 beside it, and the queue is
   the `len` bytes from `head`, so a queue of none is the same whatever
   its head.
-- 1336. pc 503, `.store (Ref.scalar "len") (.lit 0)`: deleted. Same end
-  states: no. a gap: a flush (TCSETSF, TCFLSH) that leaves the input
-  queue whole; no clause states what a flush leaves, ioctl being
-  specified by no check the simulator makes.
 - 1337. pc 503/504, `.store (Ref.scalar "len") (.lit 0)` / `.store
   (Ref.scalar "edit") (.lit 0)`: swapped with pc 504. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
-- 1338. pc 503, `.store (Ref.scalar "len") (.lit 0)`: value becomes
-  (.var "ln"). Same end states: no. not reached (by rule): four times
-  the budget, on other seeds, kills it (no lost wakeup violated; run 5,
-  step 114118): the budget's runs are too few.
-- 1339. pc 503, `.store (Ref.scalar "len") (.lit 0)`: value becomes
-  (.var "now"). Same end states: no. not reached (by rule): four times
-  the budget, on other seeds, kills it (no lost wakeup violated; run 5,
-  step 114118): the budget's runs are too few.
+  yes. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1341. pc 504/505, `.store (Ref.scalar "edit") (.lit 0)` / `.store
   (Ref.scalar "lh") (.lit 0)`: swapped with pc 505. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
+  yes. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1344. pc 505, `.store (Ref.scalar "lh") (.lit 0)`: deleted. Same end
   states: yes. behaviour-preserving for the specification: `nl` is set
   to 0 beside it, and the lines are the `nl` entries from `lh`, so no
   lines are the same whatever `lh`.
 - 1345. pc 505/506, `.store (Ref.scalar "lh") (.lit 0)` / `.store
   (Ref.scalar "nl") (.lit 0)`: swapped with pc 506. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
+  yes. behaviour-preserving or not reached: tty_ioctl's dispatch and
+  result are checked (`DispPost`, `ioctlRet`, since G9); what survives
+  is a deleted choose of the request's locals (the local keeps a value
+  the call could have been given), a store of a value equal to the one
+  it replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1346. pc 505, `.store (Ref.scalar "lh") (.lit 0)`: value becomes (.var
   "ln"). Same end states: no. behaviour-preserving for the
   specification: `nl` is set to 0 beside it, and the lines are the `nl`
   entries from `lh`, so no lines are the same whatever `lh`.
 - 1347. pc 505, `.store (Ref.scalar "lh") (.lit 0)`: value becomes (.var
-  "now"). Same end states: no. behaviour-preserving for the
+  "now"). Same end states: yes. behaviour-preserving for the
   specification: `nl` is set to 0 beside it, and the lines are the `nl`
   entries from `lh`, so no lines are the same whatever `lh`.
-- 1352. pc 507, `.jmp 511`: deleted. Same end states: no. a gap:
-  tty_ioctl's dispatch and results (which request does what, the values
-  returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
 - 1353. pc 507, `.jmp 511`: target 511 becomes 510. Same end states: no.
   behaviour-preserving (by rule): it lands on pc 510, which only goes on
   to pc 511.
-- 1354. pc 507, `.jmp 511`: target 511 becomes 512. Same end states:
-  yes. a gap: tty_ioctl's dispatch and results (which request does what,
-  the values returned); no clause the simulator checks states them, and
-  new settings are checked only by the wake they owe.
-- 1355. pc 508, `.br (.ne (.var "arg") (.sym "TCOFLUSH" 1)) 511`:
-  deleted. Same end states: no. not reached (by rule): pc 508 executes
-  only 5 times in the budget's runs, and four times the budget does not
-  kill it either; whether more of it would is not settled.
-- 1356. pc 508, `.br (.ne (.var "arg") (.sym "TCOFLUSH" 1)) 511`:
-  condition negated. Same end states: no. not reached (by rule): pc 508
-  executes only 5 times in the budget's runs, and four times the budget
-  does not kill it either; whether more of it would is not settled.
-- 1357. pc 509, `.assign "r" (.sym "ERR(EINVAL)" 18446744073709551594)`:
-  deleted. Same end states: yes. not reached (by rule): pc 509 never
-  executes in the budget's runs, so the mutant runs as the original
-  does; a run that reaches it would test it.
-- 1358. pc 509/510, `.assign "r" (.sym "ERR(EINVAL)"
-  18446744073709551594)` / `.jmp 511`: swapped with pc 510. Same end
-  states: yes. not reached (by rule): pc 509/510 never executes in the
-  budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 1359. pc 510, `.jmp 511`: deleted. Same end states: yes. not reached
-  (by rule): pc 510 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1360. pc 510, `.jmp 511`: target 511 becomes 510. Same end states:
-  yes. not reached (by rule): pc 510 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1361. pc 510, `.jmp 511`: target 511 becomes 512. Same end states:
-  yes. not reached (by rule): pc 510 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1362. pc 511, `.jmp 513`: deleted. Same end states: no. a gap:
-  tty_ioctl's dispatch and results (which request does what, the values
-  returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
-- 1363. pc 511, `.jmp 513`: target 513 becomes 512. Same end states: no.
-  a gap: tty_ioctl's dispatch and results (which request does what, the
-  values returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
-- 1365. pc 512, `.assign "r" (.sym "ERR(ENOTTY)" 18446744073709551591)`:
-  deleted. Same end states: yes. not reached (by rule): pc 512 never
-  executes in the budget's runs, so the mutant runs as the original
-  does; a run that reaches it would test it.
+- 1359. pc 510, `.jmp 511`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 1 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1360. pc 510, `.jmp 511`: target 511 becomes 510. Same end states: no.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 1367. pc 513, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
   "THREAD_NONE" 0)`: value becomes (.lit 0). Same end states: yes.
-  behaviour-preserving (by rule): in all 199 executions in the runs the
+  behaviour-preserving (by rule): in all 178 executions in the runs the
   new value equals the old.
-- 1368. pc 513, `.xchg "_" (Ref.at "owner" (.var "l")) (.sym
-  "THREAD_NONE" 0)`: value becomes (.var "r"). Same end states: yes.
-  behaviour-preserving (by rule): in all 199 executions in the runs the
-  new value equals the old.
-- 1370. pc 514, `.br (.or (.eq (.var "req") (.sym "TCSETS" 21506)) (.or
-  (.eq (.var "req") (.sym "TCSETSW" 21507)) (.eq (.var "req") (.sym
-  "TCSETSF" 21508)))) 517`: deleted. Same end states: no. a gap:
-  tty_ioctl's dispatch and results (which request does what, the values
-  returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
 - 1371. pc 514/515, `.br (.or (.eq (.var "req") (.sym "TCSETS" 21506))
   (.or (.eq (.var "req") (.sym "TCSETSW" 21507)) (.eq (.var "req") (.sym
   "TCSETSF" 21508)))) 517` / `.fetchAdd "_" (Ref.at "seq" (.lit 0))
-  (.lit 1)`: swapped with pc 515. Same end states: no. a gap:
-  tty_ioctl's dispatch and results (which request does what, the values
-  returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
+  (.lit 1)`: swapped with pc 515. Same end states: no.
+  behaviour-preserving for what is checked: the wake after the release
+  runs for every request, not only new settings; a reader woken by it
+  rereads, finds its read unanswerable and waits again, and no clause
+  forbids a wake that is not owed.
+- 1374. pc 515/516, `.fetchAdd "_" (Ref.at "seq" (.lit 0)) (.lit 1)` /
+  `.jmp 517`: swapped with pc 516. Same end states: no. not reached (by
+  rule): four times the budget, on other seeds, kills it (no lost wakeup
+  violated; run 0, step 7687): the budget's runs are too few.
 - 1375. pc 516, `.jmp 517`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 143 executions in the runs it
+  behaviour-preserving (by rule): in all 141 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
 - 1377. pc 516, `.jmp 517`: target 517 becomes 518. Same end states: no.
-  behaviour-preserving (by rule): it skips pc 517, which only goes on to
-  pc 518.
+  not reached (by rule): four times the budget, on other seeds, kills it
+  (an event the statement is about never happened; run 2, step 200000):
+  the budget's runs are too few.
 - 1378. pc 517, `.jmp 518`: deleted. Same end states: yes.
-  behaviour-preserving (by rule): in all 199 executions in the runs it
+  behaviour-preserving (by rule): in all 178 executions in the runs it
   fell through, so deleting it changes nothing the runs reach.
-- 1380. pc 517, `.jmp 518`: target 518 becomes 519. Same end states: no.
-  a gap: tty_ioctl's dispatch and results (which request does what, the
-  values returned); no clause the simulator checks states them, and new
-  settings are checked only by the wake they owe.
-- 1381. pc 518, `.jmp 528`: deleted. Same end states: no. not reached
-  (by rule): four times the budget, on other seeds, kills it (an event
-  the statement is about never happened; run 1, step 200000): the
-  budget's runs are too few.
+- 1381. pc 518, `.jmp 528`: deleted. Same end states: no.
+  behaviour-preserving or not reached: tty_ioctl's dispatch and result
+  are checked (`DispPost`, `ioctlRet`, since G9); what survives is a
+  deleted choose of the request's locals (the local keeps a value the
+  call could have been given), a store of a value equal to the one it
+  replaces (`old` is 0 after the cas; the head beside a length of 0),
+  two stores under the lock swapped, a release whose value is 0 already,
+  and a jump onto a pc that goes on to the same place, or a path the
+  runs take too rarely.
 - 1382. pc 518, `.jmp 528`: target 528 becomes 527. Same end states: no.
   behaviour-preserving: the jump lands on `r := n`, and `r` is not read
   before the next call sets it.
 - 1383. pc 519, `.load "stop" (Ref.at "lfl" (.sym "TOSTOP" 256))`:
-  deleted. Same end states: yes. behaviour-preserving (by rule): in all
-  195 executions in the runs the instruction changed no word and no
-  local, so deleting it changes nothing the runs reach.
-- 1384. pc 520, `.br (.ne (.var "stop") (.lit 0)) 526`: deleted. Same
-  end states: no. a gap: tty_write's result and its TOSTOP test; no
-  clause states them.
+  deleted. Same end states: no. not reached: with the load of TOSTOP
+  gone `stop` keeps the last write's, which differs only when the
+  environment changed the word between two writes of one CPU (every 5000
+  steps), and then the write's result is checked (`writeRet`).
 - 1385. pc 520/521, `.br (.ne (.var "stop") (.lit 0)) 526` / `.choose
   "r" (.lit 18446744073709551616)`: swapped with pc 521. Same end
-  states: no. not reached (by rule): pc 520/521 executes only 195/0
-  times in the budget's runs, and four times the budget does not kill it
-  either; whether more of it would is not settled.
-- 1386. pc 520, `.br (.ne (.var "stop") (.lit 0)) 526`: condition
-  negated. Same end states: no. a gap: tty_write's result and its TOSTOP
-  test; no clause states them.
+  states: no. behaviour-preserving: tty_write's result is checked
+  (`writeRet`, since G9); a jump onto a pc that goes on to the same
+  place.
 - 1387. pc 521, `.choose "r" (.lit 18446744073709551616)`: deleted. Same
-  end states: yes. not reached (by rule): pc 521 never executes in the
-  budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 1388. pc 521/522, `.choose "r" (.lit 18446744073709551616)` / `.br
-  (.ne (.var "r") (.lit 0)) 525`: swapped with pc 522. Same end states:
-  yes. not reached (by rule): pc 521/522 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1389. pc 522, `.br (.ne (.var "r") (.lit 0)) 525`: deleted. Same end
-  states: yes. not reached (by rule): pc 522 never executes in the
-  budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 1390. pc 522/523, `.br (.ne (.var "r") (.lit 0)) 525` / `.jmp 528`:
-  swapped with pc 523. Same end states: yes. not reached (by rule): pc
-  522/523 never executes in the budget's runs, so the mutant runs as the
-  original does; a run that reaches it would test it.
-- 1391. pc 522, `.br (.ne (.var "r") (.lit 0)) 525`: condition negated.
-  Same end states: yes. not reached (by rule): pc 522 never executes in
-  the budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 1392. pc 523, `.jmp 528`: deleted. Same end states: yes. not reached
-  (by rule): pc 523 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1393. pc 523/524, `.jmp 528` / `.jmp 525`: swapped with pc 524. Same
-  end states: yes. not reached (by rule): pc 523/524 never executes in
-  the budget's runs, so the mutant runs as the original does; a run that
-  reaches it would test it.
-- 1394. pc 523, `.jmp 528`: target 528 becomes 527. Same end states:
-  yes. not reached (by rule): pc 523 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
+  end states: no. behaviour-preserving: every run of the mutant is a run
+  of the original, since with the choose gone `r` keeps a value the
+  choose could have chosen (proc's answer is any value); `writeRet` is
+  checked of the value the call goes on with.
 - 1395. pc 524, `.jmp 525`: deleted. Same end states: yes. not reached
   (by rule): pc 524 never executes in the budget's runs, so the mutant
   runs as the original does; a run that reaches it would test it.
@@ -9988,24 +9554,15 @@ to catch where they are not.
   yes. not reached (by rule): pc 524 never executes in the budget's
   runs, so the mutant runs as the original does; a run that reaches it
   would test it.
-- 1398. pc 525, `.jmp 526`: deleted. Same end states: yes. not reached
-  (by rule): pc 525 never executes in the budget's runs, so the mutant
-  runs as the original does; a run that reaches it would test it.
-- 1399. pc 525, `.jmp 526`: target 526 becomes 525. Same end states:
-  yes. not reached (by rule): pc 525 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1400. pc 525, `.jmp 526`: target 526 becomes 527. Same end states:
-  yes. not reached (by rule): pc 525 never executes in the budget's
-  runs, so the mutant runs as the original does; a run that reaches it
-  would test it.
-- 1401. pc 527, `.assign "r" (.var "n")`: deleted. Same end states: yes.
-  a gap: the write's result; no clause states that tty_write returns the
-  count it was given.
-- 1403. pc 528, `.jmp 2`: target 2 becomes 1. Same end states: no. not
-  reached (by rule): four times the budget, on other seeds, kills it (an
-  event the statement is about never happened; run 7, step 200000): the
-  budget's runs are too few.
+- 1398. pc 525, `.jmp 526`: deleted. Same end states: yes.
+  behaviour-preserving (by rule): in all 21 executions in the runs it
+  fell through, so deleting it changes nothing the runs reach.
+- 1400. pc 525, `.jmp 526`: target 526 becomes 527. Same end states: no.
+  behaviour-preserving (by rule): it skips pc 526, which only goes on to
+  pc 527.
+- 1403. pc 528, `.jmp 2`: target 2 becomes 1. Same end states: no.
+  behaviour-preserving: tty_write's result is checked (`writeRet`, since
+  G9); a jump onto a pc that goes on to the same place.
 - 1404. pc 528, `.jmp 2`: target 2 becomes 3. Same end states: no.
   behaviour-preserving (by rule): it skips pc 2, which only goes on to
   pc 3.
@@ -10013,6 +9570,12 @@ to catch where they are not.
 ### Checks that killed no mutant
 
 None.
+
+Killed by an assertion that is not a clause: the signal after a byte is
+not Spec.input's (4), tty_ioctl's dispatch is not DispPost (55),
+tty_ioctl's result is not ioctlRet (18), tty_poll's result is not
+pollRet (28), tty_read's result is not read_run's (33), tty_write's
+result is not writeRet (10).
 
 ## The crashes
 

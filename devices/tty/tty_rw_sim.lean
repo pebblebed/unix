@@ -3,6 +3,7 @@ import Std.Data.HashMap
 import devices.tty.tty_rw
 import devices.tty.ldisc_ready
 import devices.tty.ldisc_set
+import devices.tty.tty_rw_res
 
 /-!
 # devices/tty/tty_rw_sim.lean
@@ -74,6 +75,35 @@ fails if no new settings are checked. VTIME stays 0 in the workload
 store of VTIME too, but the eighth deeper run then checks no read
 that could be answered.
 
+2026-11-13, the calls' results (PLAN.md's G9; devices/tty/
+tty_rw_res.lean): tty_ioctl's dispatch, from the acquire's return
+(446) to the release (513), leaves the terminal and `r` as `DispPost`
+says of what they were at 446 (`dispPostB`: TCSETSF's flush and
+TCFLSH's are `Spec.flush`'s, new settings `SetPost`'s, the rest
+nothing; ENOTTY, EINVAL); tty_ioctl returns `ioctlRet` of its request,
+argument and proc's answer (518); tty_poll `pollRet` of the terminal
+under its lock (401); tty_write `writeRet` (528); tty_read the count
+its take took when answered, EAGAIN, ERESTARTSYS or proc's error each
+where `read_run`, `read_woken` and `read_checked` say, and no return
+where they say another turn (372, 371); after a byte,
+`proc_send_pgrp` (245) runs exactly when the signal `Spec.input`
+gives and the group are nonzero (247). For these the workload asks
+now and then for the window size, FIONREAD, a request of proc's and
+one that is none (pc 403), a TCFLSH argument that is none (404),
+proc refuses a change one time in thirty-two (432) and a reader one in
+fifty-six (249), and the environment writes the three words the
+program only reads (`envWords`: the group always, O_NONBLOCK and
+TOSTOP in stretches). Now: three CPUs, 950 looks asleep, 188 and 91
+wakes, 9654 checks of which 303; 118 dispatches and 125 results, 117
+polls, 100 writes, 638 reads' returns, 430 bytes' signals (37 sent);
+four CPUs, 738, 171 and 50, 12361 of which 352; 60, 63, 82, 71, 502,
+330 (28); none not as specified. The run fails if any of them is
+never checked. Which of those choices are rare moves which rare
+paths the two runs reach: with a reader refused one time in
+forty-eight the erase's and the kill's echo were reached in neither
+run, and thirty-odd mutants of the byte's call that the take's and
+the byte's checks kill survived; at fifty-six both are reached.
+
 Compiled (the `tty_rw_sim` executable in lakefile.toml), since
 tools/sim_mutate.py runs it once per mutant: `--prog` prints the
 program, one instruction a line as `Instr.toLean` writes it, which is
@@ -141,6 +171,22 @@ structure RunRes where
   badTake : Nat := 0
   setsChk : Nat := 0
   badSet : Nat := 0
+  /-- tty_ioctl's dispatches and results checked, and how many wrong. -/
+  disps : Nat := 0
+  badDisp : Nat := 0
+  ioctls : Nat := 0
+  badIoctl : Nat := 0
+  /-- Polls, writes, reads' returns and bytes' signals checked, and how
+  many wrong. -/
+  polls : Nat := 0
+  badPoll : Nat := 0
+  writes : Nat := 0
+  badWrite : Nat := 0
+  reads : Nat := 0
+  badRead : Nat := 0
+  sigs : Nat := 0
+  sent : Nat := 0
+  badSig : Nat := 0
   /-- The first check to fail, and its step. -/
   first : Option (String × Nat) := none
   steps : Nat := 0
@@ -181,6 +227,30 @@ def setPostB (e : Snap) (g : Store) : Bool :=
   Lock.tioWords.all (fun p => g p.1.name (p.1.eval ⟨0, 0, e.lw⟩) == e.lw p.2) &&
     absTio g == Set.tioOf e.lw &&
     absSt g == Spec.mode e.s e.t.icanon (Set.tioOf e.lw).icanon && logOf g == e.log
+
+/-- tty_rw_res.lean's `dispatch`: from the acquire's return (446) to
+the release (513), the terminal and `r` are `DispPost`'s of what they
+were at 446, `Good` aside. -/
+def dispPostB (e : Snap) (g : Store) (l : String → Nat) : Bool :=
+  let q := e.lw "req"
+  let a := e.lw "arg"
+  absTio g == Res.dispTio q e.t e.lw && absSt g == Res.dispSt q a e.t e.s e.lw &&
+    logOf g == e.log && l "r" == Res.dispR q a (e.lw "r")
+
+/-- tty_rw_res.lean's `ioctl_run`: what tty_ioctl returns, of its
+request and argument at its entry (426) and proc's answer (`pv`). -/
+def ioctlRetB (q a pv : Nat) (l : String → Nat) : Bool :=
+  l "r" == Res.ioctlRet q a pv
+
+/-- The words the program only reads, which the rest of the kernel
+writes: the foreground group (proc's, after TIOCSPGRP), the open
+file's O_NONBLOCK (files/', after fcntl) and TOSTOP (the settings'
+word `tty_set_termios` stores and the twenty-one do not name). The
+environment sets them: the group always, O_NONBLOCK one stretch of
+5000 steps in sixteen, TOSTOP one in four. -/
+def envWords (t : Nat) : List ((String × Nat) × Nat) :=
+  [(("pgrp", 0), 7), (("ffl", 2048), if (t / 5000) % 16 == 15 then 1 else 0),
+   (("lfl", 256), if (t / 5000) % 4 == 1 then 1 else 0)]
 
 /-- What each pc did in a run, for the harness's readings: executed,
 changed a word or a local, went elsewhere than the next pc; and for
@@ -236,9 +306,23 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
   let mut stall := 0
   let mut who := 0
   let mut snaps : Array (Option Snap) := .replicate ncpu none
+  -- tty_ioctl's: at its entry (request, argument, proc's answer) and at 446
+  let mut ioIn : Array (Option (Nat × Nat × Nat)) := .replicate ncpu none
+  let mut ioAt : Array (Option Snap) := .replicate ncpu none
+  let mut ioDone : Array Bool := .replicate ncpu false
+  -- tty_poll's at 383; tty_write's (TOSTOP's word, the count, proc's answer)
+  let mut pollAt : Array (Option Snap) := .replicate ncpu none
+  let mut wrIn : Array (Option (Nat × Nat × Nat)) := .replicate ncpu none
+  -- tty_read's: what it must return, once that is settled
+  let mut rdExp : Array (Option Nat) := .replicate ncpu none
+  -- a byte's: the signal `Spec.input` gives, and whether 245 ran
+  let mut sigExp : Array (Option Nat) := .replicate ncpu none
+  let mut sentAt : Array Bool := .replicate ncpu false
   for t in [0:steps] do
     if stop && res.first.isSome then break
     res := { res with steps := t + 1 }
+    if t % 5000 == 0 then
+      for (k, w) in envWords t do m := { m with mem := m.mem.insert k w }
     x := lcg x
     if stall == 0 then
       who := (x / 65536) % ncpu
@@ -256,9 +340,17 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
       else if pc == 4 then 1 + raw % 6
       else if pc == 6 then
         (if raw % 6 == 0 then 10 else if raw % 6 == 1 then 13 else 97 + raw % 3)
-      else if pc == 249 || pc == 428 || pc == 432 then 0
-      else if pc == 403 then (if raw % 8 < 5 then 0x5402 else if raw % 8 == 5 then 0x5404 else if raw % 8 == 6 then 0x540B else 0x5401)
-      else if pc == 404 then raw % 3
+      -- proc's check of a reader: now and then a background reader's error
+      else if pc == 249 then (if raw % 56 == 55 then 5 else 0)
+      -- proc's answer: to its own requests any, to a change now and then a refusal
+      else if pc == 428 then raw % 3
+      else if pc == 432 then (if raw % 32 == 31 then 1 else 0)
+      else if pc == 403 then
+        (if raw % 8 < 5 then 0x5402 else if raw % 8 == 5 then 0x5404 else if raw % 8 == 6 then 0x540B
+         -- TCGETS, and now and then the window size, FIONREAD, proc's, or no request at all
+         else match (raw / 8) % 8 with
+           | 4 => 0x5413 | 5 => 0x541B | 6 => 0x540F | 7 => 0x5499 | _ => 0x5401)
+      else if pc == 404 then (if raw % 16 == 15 then 3 else raw % 3)
       else if 405 ≤ pc && pc ≤ 425 then
         (if pc == 409 then raw % 2 else if pc == 423 then raw % 3 else if pc == 422 then 0
          else if raw % 4 == 0 then 0
@@ -285,6 +377,85 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
                 ex := c.l "expired", vm := c.l "vmin", vt := c.l "vtime" })
     if pc == 457 then
       snaps := snaps.set! who (some { t := absTio m.g, s := absSt m.g, log := logOf m.g, a := 0, lw := c.l })
+    -- tty_poll: `poll_run`
+    if pc == 383 then
+      pollAt := pollAt.set! who (some { t := absTio m.g, s := absSt m.g, log := logOf m.g, a := 0 })
+    if c'.pc == 401 && pc != 401 then
+      if let some e := pollAt[who]! then
+        res := { res with polls := res.polls + 1 }
+        if c'.l "ev" != Res.pollRet e.t e.s then
+          res := { res with badPoll := res.badPoll + 1,
+                            first := res.first <|> some ("tty_poll's result is not pollRet", t + 1) }
+      pollAt := pollAt.set! who none
+    -- tty_write: `write_run`
+    if pc == 519 then wrIn := wrIn.set! who (some (m.g "lfl" 256, c.l "n", 0))
+    if pc == 521 then
+      if let some (s, n, _) := wrIn[who]! then wrIn := wrIn.set! who (some (s, n, c'.l "r"))
+    if c'.pc == 528 && pc != 528 then
+      if let some (s, n, pv) := wrIn[who]! then
+        res := { res with writes := res.writes + 1 }
+        if c'.l "r" != Res.writeRet s n pv then
+          res := { res with badWrite := res.badWrite + 1,
+                            first := res.first <|> some ("tty_write's result is not writeRet", t + 1) }
+      wrIn := wrIn.set! who none
+    -- tty_read: `read_checked`, `read_run`, `read_woken`
+    if pc == 249 && c'.l "r" != 0 then rdExp := rdExp.set! who (some (c'.l "r"))
+    if c'.pc == 347 && pc != 347 then
+      if let some e := snaps[who]! then
+        let R := Spec.take (e.t.read e.vm e.vt) e.s e.a (e.ex != 0)
+        if rdExp[who]!.isSome then
+          -- a read that should have ended has taken
+          res := { res with badRead := res.badRead + 1,
+                            first := res.first <|> some ("tty_read's result is not read_run's", t + 1) }
+        rdExp := rdExp.set! who (if R.2.2 then some R.2.1.length else none)
+    if pc == 352 && rdExp[who]!.isNone && m.g "ffl" 2048 != 0 then
+      rdExp := rdExp.set! who (some Res.EAGAIN)
+    if pc == 366 && c'.l "w" == 3 then rdExp := rdExp.set! who (some Res.ERESTARTSYS)
+    if (c'.pc == 372 && pc != 372) || (pc == 371 && c'.pc != 372) then
+      res := { res with reads := res.reads + 1 }
+      let ok := match rdExp[who]! with
+        | some x => c'.pc == 372 && c'.l "r" == x
+        | none => c'.pc != 372
+      if !ok then
+        res := { res with badRead := res.badRead + 1,
+                          first := res.first <|> some ("tty_read's result is not read_run's", t + 1) }
+      rdExp := rdExp.set! who none
+    -- the signal after a byte: `byte_run`, `byte_signal`
+    if pc == 16 then
+      sigExp := sigExp.set! who (some (Spec.input (absTio m.g) (absSt m.g) (c.l "c")).2.sig)
+      sentAt := sentAt.set! who false
+    if pc == 245 then sentAt := sentAt.set! who true
+    if c'.pc == 247 && pc != 247 then
+      if let some sg := sigExp[who]! then
+        let want := sg != 0 && c'.l "pg" != 0
+        res := { res with sigs := res.sigs + 1, sent := res.sent + (if sentAt[who]! then 1 else 0) }
+        if sentAt[who]! != want || (want && c'.l "sg" != sg) then
+          res := { res with badSig := res.badSig + 1,
+                            first := res.first <|> some ("the signal after a byte is not Spec.input's", t + 1) }
+      sigExp := sigExp.set! who none
+    if pc == 426 then
+      ioIn := ioIn.set! who (some (c.l "req", c.l "arg", 0))
+      ioDone := ioDone.set! who false
+    if pc == 428 || pc == 432 then
+      if let some (q, a, _) := ioIn[who]! then ioIn := ioIn.set! who (some (q, a, c'.l "r"))
+    if pc == 446 then
+      ioAt := ioAt.set! who (some { t := absTio m.g, s := absSt m.g, log := logOf m.g, a := 0, lw := c.l })
+    if c'.pc == 513 && pc != 513 then
+      if let some e := ioAt[who]! then
+        res := { res with disps := res.disps + 1 }
+        if !dispPostB e m'.g c'.l then
+          res := { res with badDisp := res.badDisp + 1,
+                            first := res.first <|> some ("tty_ioctl's dispatch is not DispPost", t + 1) }
+      ioAt := ioAt.set! who none
+      ioDone := ioDone.set! who true
+    if c'.pc == 518 && pc != 518 then
+      if let some (q, a, pv) := ioIn[who]! then
+        res := { res with ioctls := res.ioctls + 1 }
+        -- the result, and the dispatch run exactly when the call took the lock (`IoctlPost`)
+        if !ioctlRetB q a pv c'.l || ioDone[who]! != Res.took q pv then
+          res := { res with badIoctl := res.badIoctl + 1,
+                            first := res.first <|> some ("tty_ioctl's result is not ioctlRet", t + 1) }
+      ioIn := ioIn.set! who none
     if c'.pc == 490 && pc != 490 then
       if let some e := snaps[who]! then
         res := { res with setsChk := res.setsChk + 1 }
@@ -325,7 +496,8 @@ def run (prog : Array Instr) (ncpu steps seed : Nat) (stop : Bool) (cov : Option
 
 def eventsOK (r : RunRes) : Bool :=
   r.sleeps != 0 && r.bumps != 0 && r.sets != 0 && r.readyChecks != 0 && r.inputs != 0 &&
-    r.takes != 0 && r.setsChk != 0
+    r.takes != 0 && r.setsChk != 0 && r.disps != 0 && r.ioctls != 0 && r.polls != 0 &&
+    r.writes != 0 && r.reads != 0 && r.sent != 0
 
 /-- The runs: (CPUs, steps, seed). -/
 def runs : List (Nat × Nat × Nat) := [(3, 200000, 1), (4, 200000, 7)]
@@ -400,7 +572,7 @@ def harness (deep : Bool) : IO UInt32 := do
       IO.println s!"kill {r} {t} {clause}"
       return 0
     if !eventsOK res then
-      IO.println s!"kill {r} {res.steps} an event the statement is about never happened: sleeps {res.sleeps}, byte wakes {res.bumps}, settings wakes {res.sets}, answerable checks {res.readyChecks}, calls {res.inputs}, {res.takes} and {res.setsChk}"
+      IO.println s!"kill {r} {res.steps} an event the statement is about never happened: sleeps {res.sleeps}, byte wakes {res.bumps}, settings wakes {res.sets}, answerable checks {res.readyChecks}, calls {res.inputs}, {res.takes} and {res.setsChk}, ioctls {res.disps} and {res.ioctls}, polls {res.polls}, writes {res.writes}, reads {res.reads}, signals {res.sent}"
       return 0
     IO.println s!"print {r} {res.fp}"
     r := r + 1
@@ -424,12 +596,13 @@ def main (args : List String) : IO UInt32 := do
     let mut ok := true
     for (ncpu, steps, seed) in runs do
       let (r, _) := run progR.toArray ncpu steps seed false none
-      IO.println s!"cpus {ncpu} steps {steps}: looks asleep {r.sleeps}, wakes after a byte {r.bumps}, after settings {r.sets}, checks {r.checks} ({r.readyChecks} of a read that could be answered), violations {r.bad}; calls checked against the specification: {r.inputs} bytes, {r.takes} reads, {r.setsChk} new settings, {r.badInput + r.badTake + r.badSet} not as specified"
+      IO.println s!"cpus {ncpu} steps {steps}: looks asleep {r.sleeps}, wakes after a byte {r.bumps}, after settings {r.sets}, checks {r.checks} ({r.readyChecks} of a read that could be answered), violations {r.bad}; calls checked against the specification: {r.inputs} bytes, {r.takes} reads, {r.setsChk} new settings, {r.disps} ioctl dispatches and {r.ioctls} results, {r.polls} polls, {r.writes} writes, {r.reads} reads' returns, {r.sigs} bytes' signals ({r.sent} sent), {r.badInput + r.badTake + r.badSet + r.badDisp + r.badIoctl + r.badPoll + r.badWrite + r.badRead + r.badSig} not as specified"
       if !eventsOK r then
         IO.eprintln "an event the statement is about never happened"; ok := false
       if r.bad != 0 then
         IO.eprintln "no lost wakeup violated"; ok := false
-      if r.badInput + r.badTake + r.badSet != 0 then
+      if r.badInput + r.badTake + r.badSet + r.badDisp + r.badIoctl + r.badPoll + r.badWrite +
+          r.badRead + r.badSig != 0 then
         IO.eprintln "a call of the discipline not as specified"; ok := false
     return if ok then 0 else 1
   | _ =>

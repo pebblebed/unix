@@ -371,8 +371,9 @@ SIMS = {
                           'sleeps, both kinds of wake, a check of a read that could be '
                           'answered, a byte, a read and new settings happened; each byte checked '
                           'against Spec.input, each read against Spec.take and each new '
-                          'settings against SetPost (deeper: 8 runs, '
-                          'seeds 101 to 108)'),
+                          'settings against SetPost; tty_ioctl\'s dispatch and result, '
+                          'poll\'s, write\'s and read\'s results and the signal after a byte '
+                          'against tty_rw_res.lean (deeper: 8 runs, seeds 101 to 108)'),
 }
 
 
@@ -1474,7 +1475,7 @@ read('tty_rw', [631, 632], 'behaviour-preserving for the statement: the sequence
                            'bumped after a byte that asked for no wake; a reader woken by it '
                            'rereads, finds its read unanswerable and waits again, and no lost '
                            'wakeup asks only that a wake is not missing')
-read('tty_rw', [645, 1382], 'behaviour-preserving: the jump lands on `r := n`, and `r` is '
+read('tty_rw', [645, 964, 1382], 'behaviour-preserving: the jump lands on `r := n`, and `r` is '
                             'not read before the next call sets it')
 read('tty_rw', [149, 151, 152, 1145, 1148, 1332, 1334, 1335],
      'behaviour-preserving for the specification: the flush sets `len` to 0 beside it, and '
@@ -1483,17 +1484,10 @@ read('tty_rw', [149, 151, 152, 1145, 1148, 1332, 1334, 1335],
 read('tty_rw', [161, 163, 164, 1157, 1160, 1283, 1286, 1344, 1346, 1347],
      'behaviour-preserving for the specification: `nl` is set to 0 beside it, and the lines '
      'are the `nl` entries from `lh`, so no lines are the same whatever `lh`')
-read('tty_rw', [1149, 1336], 'a gap: a flush (TCSETSF, TCFLSH) that leaves the input queue '
-                             'whole; no clause states what a flush leaves, ioctl being '
-                             'specified by no check the simulator makes')
-read('tty_rw', [1401], 'a gap: the write\'s result; no clause states that tty_write returns '
-                       'the count it was given')
-read('tty_rw', [902, 903, 907, 951, 952, 956],
-     'a gap: the read\'s result, `r` as `got` or ERESTARTSYS; TakePostL states the take\'s '
-     'memory and its count, and no clause that the call returns that count')
-read('tty_rw', [639, 640, 623, 625],
-     'a gap: the signal after a byte (whether proc_send_pgrp runs, with which group); '
-     '`InPost` states `sigout`, and nothing what is done with it after the release')
+# Since G9 the flushes, the write's and the read's results and the
+# signal after a byte are checked (tty_rw_res.lean): mutants 1149, 1336,
+# 1401, 902, 903, 907, 951, 952, 956, 623, 639 and 640, read as gaps
+# before, are killed.
 
 # Since G8 the simulator checks new settings too, ldisc_set.lean's
 # `SetPost` at 490 of what they were entered with at 457.
@@ -1510,11 +1504,24 @@ read('tty_rw', [1283, 1285, 1286],
 read('tty_rw', [1294, 1295, 1306],
      'behaviour-preserving: the fix-up\'s jumps to its end; falling into the next test, '
      'which this branch fails, or onto the other branch\'s jump, reaches 490 the same')
-read('tty_rw', [1308],
-     'a gap: tty_ioctl\'s result. Entering ICANON the jump skips the end of the settings\' '
-     'branch into the dispatch\'s remaining tests, all false for a request of TCSETS\'s '
-     'three, so `r` becomes ENOTTY; memory is as `SetPost` says (the check, made at 490, '
-     'is skipped by this path), and no clause states what tty_ioctl returns')
+# 1308, read as a gap (tty_ioctl's result) before G9, is killed by
+# `dispPostB` since.
+read('tty_rw', [963],
+     'behaviour-preserving: the read\'s end falls into the client\'s choice of call with '
+     '`f` still 1, which goes on to tty_write with the read\'s `n` (pc 519), a call the '
+     'client could have chosen next; the read\'s result is checked at its end (372)')
+read('tty_rw', [1370, 1371],
+     'behaviour-preserving for what is checked: the wake after the release runs for every '
+     'request, not only new settings; a reader woken by it rereads, finds its read '
+     'unanswerable and waits again, and no clause forbids a wake that is not owed')
+read('tty_rw', [1383],
+     'not reached: with the load of TOSTOP gone `stop` keeps the last write\'s, which '
+     'differs only when the environment changed the word between two writes of one CPU '
+     '(every 5000 steps), and then the write\'s result is checked (`writeRet`)')
+read('tty_rw', [1387],
+     'behaviour-preserving: every run of the mutant is a run of the original, since with '
+     'the choose gone `r` keeps a value the choose could have chosen (proc\'s answer is any '
+     'value); `writeRet` is checked of the value the call goes on with')
 
 
 def tty_rw_fallback(r):
@@ -1524,14 +1531,22 @@ def tty_rw_fallback(r):
                 'new settings, under the lock, where no other CPU reads them; the runs '
                 'execute as the original does, and an end state differs only where a run '
                 'ends between the two')
-    if 383 <= pc <= 401:
-        return 'a gap: poll\'s result; no clause states which events poll reports'
+    if 374 <= pc <= 401:
+        return ('behaviour-preserving: poll\'s result is checked (`pollRet`, since G9); what '
+                'survives is the abstract acquire\'s own lines, a release whose value is '
+                'THREAD_NONE\'s 0 already, a load moved past a branch that does not read it, '
+                'and a jump onto a pc that goes on to the same place')
     if 402 <= pc <= 518:
-        return ('a gap: tty_ioctl\'s dispatch and results (which request does what, the '
-                'values returned); no clause the simulator checks states them, and new '
-                'settings are checked only by the wake they owe')
+        return ('behaviour-preserving or not reached: tty_ioctl\'s dispatch and result are '
+                'checked (`DispPost`, `ioctlRet`, since G9); what survives is a deleted '
+                'choose of the request\'s locals (the local keeps a value the call could '
+                'have been given), a store of a value equal to the one it replaces (`old` is '
+                '0 after the cas; the head beside a length of 0), two stores under the lock '
+                'swapped, a release whose value is 0 already, and a jump onto a pc that goes '
+                'on to the same place, or a path the runs take too rarely')
     if 519 <= pc <= 528:
-        return 'a gap: tty_write\'s result and its TOSTOP test; no clause states them'
+        return ('behaviour-preserving: tty_write\'s result is checked (`writeRet`, since '
+                'G9); a jump onto a pc that goes on to the same place')
     if r['kind'] == 'swap':
         return ('not settled: two accesses of different words, or a local and a word, '
                 'exchanged; another CPU would see the order only between them, inside a '
@@ -1542,12 +1557,17 @@ def tty_rw_fallback(r):
                 'the specification has them in the runs, so it is of a local the end does '
                 'not read or of a path the workload does not take')
     if 239 <= pc <= 247:
-        return 'a gap: the end of a byte\'s call after the release, which no clause states'
+        return ('behaviour-preserving: the signal after a byte is checked (since G9: '
+                'proc_send_pgrp runs exactly when `Spec.input`\'s signal and the group are '
+                'nonzero); what survives is the group\'s load moved past the release (no CPU '
+                'writes the group\'s word), a release whose value is 0 already, and a jump '
+                'onto a pc that goes on to the same place')
     if 248 <= pc <= 372:
         return ('a gap: the read\'s path outside its take (VMIN and VTIME as first read, '
                 'the timeout\'s choices, the loop back after a wake); `TakePostL` checks '
-                'the take from what the call enters it with, and no clause that those are '
-                'the settings\'')
+                'the take from what the call enters it with, and the read\'s result what '
+                'it returns (since G9), and no clause that the take is entered with the '
+                'settings\' VMIN and VTIME')
     return ('not settled: the client\'s choice of call and the lock\'s abstracted acquire; '
             'every run of it is a choice the client could make')
 
@@ -1610,13 +1630,12 @@ survivors that break it; the owner decides which become clauses.
 11. Smaller: thread_life's recycle leaving `dead` = 1 (76); vnode's
     mount made with no root (455); sleepq's move returning a wrong
     count (518, 658, 659).
-12. tty_rw: what is checked of no other call than a byte's, a read's
-    take and new settings (the last since G8: ldisc_set.lean's
-    `SetPost`, which kills the deleted and changed stores of the
-    settings but VTIME's, whose workload is 0): a flush leaving the
-    queue (1149, 1336), poll's result, ioctl's dispatch and result
-    (1308), and the read's and the write's results (902, 951,
-    1401).
+12. tty_rw: the read's path outside its take, VMIN and VTIME as the
+    first turn loads them and the timer's choices (pcs 253 to 282).
+    The calls' results are checked since G9 (tty_rw_res.lean: the
+    dispatch, the flushes, poll, write, read and the signal after a
+    byte, killing 1149, 1336, 1308, 902, 951 and 1401 among 153), and
+    new settings since G8 but VTIME's store, whose workload is 0.
 
 Not gaps of an invariant, but of a simulator: thread_life_sim.py
 checks only the lifetime clauses, so the scheduler code inside its

@@ -836,6 +836,7 @@ roots = [
   "devices.tty.tty_rw_wait",
   "devices.tty.tty_rw_reach",
   "devices.tty.ldisc_set",
+  "devices.tty.tty_rw_res",
 ]
 
 [[lean_exe]]
