@@ -1,0 +1,22 @@
+# X3's trial of Lasso (PLAN.md, grain X3). A package of its own: the
+# root lakefile, the root Makefile and the gate do not know it, and the
+# main tree keeps having no outside dependency.
+name = "lasso_trial"
+weakLeanArgs = ["--memory=6144"]
+defaultTargets = ["lasso_trial"]
+
+[[require]]
+name = "punix"
+path = "../.."
+
+[[require]]
+name = "Lasso"
+git = "https://github.com/verse-lab/Lasso"
+rev = "342cf40c1934ada5a6eec3a0163a8a16fe0ac7d6"
+
+[[lean_lib]]
+name = "LassoTrial"
+
+[[lean_exe]]
+name = "lasso_trial"
+root = "Main"
