@@ -2757,7 +2757,7 @@ by `step_sleep`, 53, 65 and 102 by `CpuOK.dead`, past 125 by
 beyond its pc and condition. The module builds in about two seconds
 once its imports are built; its axioms are propext, Classical.choice
 and Quot.sound. No sorry, no warning.
-T.8 (taken, 2026-11-13), the named theorems, each from `Inv` of a reachable state, their
+T.8, the named theorems, each from `Inv` of a reachable state, their
 statements being in turnstile2_inv.lean already (`ChainExclusive`
 (in), `WakeFindsBlocked`, `Ownership`, `ActiveNamed`, `Fifos`,
 `PopUnlisted`, `PopExclusive`, `WakeTakesBest`, `OnUnderChain` (its
@@ -2765,6 +2765,24 @@ core is `Inv.enrolled`), `AwakeOff`, `WakeCleared`, `MoveEnrolled`),
 and `turnstile_wakers` at the wake's pc 92. B1's walk relies on the
 last four and on a popped thread staying asleep until its popper
 wakes it (`popSpin`, `popU`).
+T.8 (done, 2026-11-13, 39e8b09). concurrency/turnstile2_named.lean: the twelve,
+each `Reach prog (init n) s → P s` by `inv_reach`, under
+turnstile_step.lean's names (`chain_exclusive`, `wake_finds_blocked`,
+`ownership`, `active_named`, `fifos`, `pop_unlisted`,
+`pop_exclusive`, `wake_takes_best`, `on_under_chain`, `awake_off`,
+`wake_cleared`, `move_enrolled`). A list a reader walks from a head
+is the witness's (`ListsOK.chain_eq`, by `Chain.unique`).
+`awake_off` is `onMem` with each excuse ruled out: an enrolling CPU
+is the thread's own (`self`, `ids`), outside 18 to 32; an unlinker's
+or mover's thread is asleep (`popSpin`, `movSpin`) and BLOCKED
+(`blockedT`), so at pc 46, where `woken` says WAKING; a member is
+appended or asleep and BLOCKED (`mem`), the same. The others are
+one clause each. concurrency/turnstile2_wakers.lean, the pc 92
+form: `pop_asleep` (a popped thread asleep and BLOCKED up to the
+compare-and-swap), `wake_takes_one`, `queued_in_block`. Every
+statement followed from `Inv` as it stands; no clause was added.
+Axioms propext, Classical.choice and Quot.sound; no sorry, no
+warning; turnstile2_sim.py's 40 runs hold.
 T.9, the exports B1b and B1 wait for. Statement: the best waiting
 level of a lock as a function of the state (the least level whose
 list in the witness is not empty), equal to what the wake's scan
