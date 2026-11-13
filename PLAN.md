@@ -972,7 +972,7 @@ printed as `flags != 0 && flags != O_CLOEXEC` (dup3_mask proves them
 the same on 64 bits), IS_ERR(r) as `ERR_FIRST - 1 < r`. The
 reference theorem is c1's fallback form; the link is c10's. Nothing
 in the hand-written C was found wrong.
-(c4, after c3: the same lines of calls.c) sys_fcntl in a new
+(c4, after c3: the same lines of calls.c; taken, 2026-11-13) sys_fcntl in a new
 files/fcntl.lean: its six requests, F_DUPFD and F_DUPFD_CLOEXEC as
 c3's dup, F_GETFD and F_SETFD the table's calls, F_GETFL and F_SETFL
 get, use, put with the flags' read and masked store as primitives;
