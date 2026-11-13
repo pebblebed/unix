@@ -509,7 +509,7 @@ module beside whole2_j, which is unchanged, so nothing over whole2
 rebuilt and no rebuild is charged to anyone. (2) as theorems, IN
 (2026-11-13, G4 and G5 below: scheduler/whole2_q.lean, `qi_reach`
 and the theorems of `Scheduler.Whole2Q`, of the requeue beside the
-loop as one system; (3) stays owed, G7).
+loop as one system; (3) IN too, G7 below, the same day).
 ROW B1b, OWED, IN ORDER, as grains (2026-11-12; a grain is one
 session; "imitate" names the module whose text to follow):
 G1 (small model; alone; done, fde797b). Restate liveness under requeues, as text
@@ -710,8 +710,10 @@ where the walk changes a RUNNABLE thread's level; and the
 simulation from adaptive.lean's abstract turnstile to turnstile2's
 bodies. concurrency/lend_release_sim.py and lend_walk2_sim.py are
 the checks. Larger model.
-G1, G2 and G3 can run side by side with anything. (3) OWED:
-what root_live2 and root_fair2 say once a requeue can move a thread
+G1, G2 and G3 can run side by side with anything. (3) IN (G7,
+2026-11-13, f8bfb95: scheduler/whole2_qf.lean, peers_bounded and
+peers_fair of the joined system on paced schedules): what
+root_live2 and root_fair2 say once a requeue can move a thread
 between levels under them. Until (2) the composition is
 argued by the lock and the frame and proved of runqueue2's test
 only). One more grain makes
