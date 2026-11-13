@@ -1444,7 +1444,7 @@ compare-and-swap is 186, its switch 343, the entry 344; every grain
 is new modules under threads/ or arch/x86_64/hal/, edits no module
 named above, and is decided by a build with no sorry, `#print
 axioms` pinned, and threads/life2_sim.py still passing):
-(1) [taken, 2026-11-13] threads/life2_inv.lean, the key. By imitation, the smaller model.
+(1) [done, 2026-11-13, 9bab433] threads/life2_inv.lean, the key. By imitation, the smaller model.
 thread_life_inv.lean's `LL (G) (κ : Fin n → Key)` and every lemma
 after it are stated with no program in sight; define `key2 : Cpu →
 Key` for this program and `L2 s := LL (gR s.g) (fun c => key2 (s.cpu
@@ -1460,7 +1460,10 @@ Then `neutral` and `neutral_step` as there (an instruction that
 writes no `readW` word, no `readL` local nor `role`, and whose
 successors have the pc's classes keeps `L2`), the table by `decide
 +kernel`: 332 or so of the 400 are neutral. Check: the module
-builds; `#eval` lists the pcs left.
+builds; `#eval` lists the pcs left. Done: program and pcs as listed
+here; 332 neutral (`neutral_pc2`), 68 left (`Xpcs2`, `left_eq`). For
+(4): at 38..42 the key reads `rz`, the instructions `ct`; `ct = rz`
+is not a clause of `LL`, so the step theorem carries it.
 (2) threads/life2_tok.lean, the token: needs the larger model for
 the statement, the smaller for the cases once it is fixed.
 thread_wakers.lean's token made of the program's own words. A
