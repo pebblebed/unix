@@ -1330,7 +1330,7 @@ opencall.lean, open_tr proved of the new text; opencall.c
 regenerated); access mode 3 with O_TRUNC on a file was opened here
 too and is EROFS there, now here. ABI.md's faccessat and openat
 lines say so.
-(c14; taken, 2026-11-13; cut by the coordinating session 2026-11-13 from what c9 saw;
+(c14; done, 2026-11-14; cut by the coordinating session 2026-11-13 from what c9 saw;
 smaller model; alone in files/resolve.lean; c11's and c12's common
 paragraph is its rule: the reference kernel is the judge, a failing
 line of user/t_file.c first.) start_dir and resolve match Linux:
@@ -1341,6 +1341,27 @@ here; a file with no vnode, a pipe, wants stat_of's other arm and
 may be left owed); an absolute path does not look at dirfd (EBADF or
 ENOTDIR here for a bad one); an empty path without AT_EMPTY_PATH is
 ENOENT before dirfd is looked at.
+DONE, 2026-11-14. The reference kernel showed all four as c9 wrote
+them (newfstatat, openat and readlinkat by raw calls; musl's fstatat
+takes a descriptor's empty path to SYS_fstat). Each a commit with the
+gate, resolve_tr proved of the new text, start_dir unchanged and its
+theorem as it was, the cases in user/t_file.c ("t: resolve ..."):
+(4) at 05413de, matches: ENOENT before dirfd for stat and openat.
+(1) at 5dcaf3f, matches: the cwd, by vfs_lookup's walk of the empty
+path from no start (resolve_prims.h's contract says so). (2) at
+df14f78, matches for a descriptor with a vnode, a regular file among
+them: the empty-path branch gets the file and its vnode itself and
+start_dir is not called; a pipe stays ENOTDIR, owed: resolve answers
+a vnode, and the pipe's stat wants a caller that takes a file
+(syscall/ABI.md's newfstatat line). (3) at 47e4270, matches for
+stat, openat and readlinkat: a new primitive resolve_path_absolute
+(calls.c), the lookup from no start. Seen on the way, not resolve's:
+readlinkat looks its empty path up from dirfd on Linux (EBADF for a
+bad dirfd, ENOENT for a file): after (4) a bad dirfd is ENOENT here,
+since resolve cannot tell readlinkat (atflags 0) from openat; on
+syscall/ABI.md's list, vncall.lean's to pass through (EBADF there
+before (4) by accident, and ENOTDIR for a file where Linux says
+ENOENT, which now matches).
 (c13, larger model: new operations of files/fd.lean's program and a
 clause of its invariant; from c8's findings (1) and (2), not
 started; the owner told 2026-11-13) Descriptors reserved before
