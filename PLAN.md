@@ -3284,7 +3284,7 @@ touched. files/walk_own took 266 s in this build and was on nobody's
 list: its dispatcher's `match` on the pc (HACKING, recipe 16) is the
 suspect, not looked at.
 X7 (the owner's "do D with Fable" carried on, 2026-11-14; larger
-model). The table, where X6 left it. After X6 the descriptor
+model; taken, 2026-11-14). The table, where X6 left it. After X6 the descriptor
 table's family is the largest cost in the build by far: c16 made
 its step theorem twenty-seven windows in nine modules (fd_w1 to
 fd_w9, about 1 min 40 s and 4 to 4.7 GB each by c16's and the
