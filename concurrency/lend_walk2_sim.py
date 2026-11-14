@@ -85,7 +85,7 @@
 #       [seed=N] [strict] [noreturn | noinherit | ownlevel] [noinv]
 #       [nolevel] [drop=lending | drop=raised] [probe] [hopquiet]
 #       [exact | exact=count] [drop=hopping | drop=raising] [hold=P]
-#       [keep] [deep | deep=P] [win] [transit]
+#       [keep | epoch] [deep | deep=P] [win] [transit]
 # `nolevel` turns the level clause off; `drop=` removes a window;
 # `probe` prints the excused states' windows. `exact` and its windows
 # are the comment above check_exact. `hold=P`: a walker that has let go
@@ -148,6 +148,12 @@
 #              stated by pc of the original roles (lend_walk2_inv's,
 #              the level clause, LevOK, the hop's, the unlent clause's)
 #              are off; the counts, the quiet checks and `exact` stay.
+#   epoch      (not must-fail; PLAN.md, B1's w11) a word per thread
+#              counts its enrolments, and the walk goes on to raise
+#              o only if o's count at 150 is the one it read at 133
+#              (the comment above `if 'epoch'`). Every check runs,
+#              each stated by pc read with an appended pc at the pc
+#              of the original it stands for (epoch_view).
 #   ownlevel   pcs 72 to 82, the walk's turnstile_best, become jumps
 #              to 83 (the walk lends its own level). With `nolevel`,
 #              does NOT fail: `A:` is then a counter, `below`, of the
@@ -238,6 +244,48 @@ if 'keep' in OPTS:
     PROG += drop_x([('.jmp', 165)])
     assert len(PROG) == 268
     N = len(PROG)
+# epoch (PLAN.md, B1's w11): a word ep[t] counts t's enrolments, one
+# more right after its on[t] = l at 33, under l's chain. The walker
+# reads ep[o] into e0 just before its read of on[o] at 133, again into
+# e1 after its re-read at 150, and goes on to raise o only if
+# e1 = e0 and m = l2; otherwise it lets l2's chain go and ends its
+# walk at 152, as it does when m != l2. Nine instructions appended
+# at 259 to 267, each standing for a pc of the original (EPOCH_AT);
+# no pc of the original moves:
+#   34 (ts := l) jumps to 259: ep[self] += 1; ts := l; jmp 35.
+#   103's target and 132's jump, 133, become 262: e0 := ep[o]; jmp 133.
+#   151 (m = l2 goes on to 156) jumps to 264: e1 := ep[o];
+#     if e1 != e0 to 152; then 151's own branch; jmp 152.
+# No third chain lock: the walk holds what it held.
+EPOCH_AT = {}
+if 'epoch' in OPTS:
+    assert 'keep' not in OPTS and len(PROG) == 259
+    assert PROG[33] == ('.xchg', '_', ('Ref.at', 'on', ('.var', 'self')), ('.var', 'l'))
+    assert PROG[34] == ('.assign', 'ts', ('.var', 'l'))
+    assert PROG[103] == ('.br', ('.eq', ('.var', 'ok'), ('.lit', 0)), 133) and PROG[132] == ('.jmp', 133)
+    assert PROG[133] == ('.load', 'l2', ('Ref.at', 'on', ('.var', 'o')))
+    assert PROG[151] == ('.br', ('.ne', ('.var', 'm'), ('.var', 'l2')), 156) and PROG[152][0] == '.fetchAdd'
+    EP = lambda v: ('Ref.at', 'ep', ('.var', v))
+    PROG[34] = ('.jmp', 259)
+    PROG += [('.fetchAdd', '_', EP('self'), ('.lit', 1)),          # 259
+             ('.assign', 'ts', ('.var', 'l')),                      # 260
+             ('.jmp', 35)]                                          # 261
+    PROG[103] = ('.br', ('.eq', ('.var', 'ok'), ('.lit', 0)), 262); PROG[132] = ('.jmp', 262)
+    PROG += [('.load', 'e0', EP('o')),                              # 262
+             ('.jmp', 133)]                                         # 263
+    PROG_151 = ('.br', ('.ne', ('.var', 'm'), ('.var', 'l2')), 156)
+    PROG[151] = ('.jmp', 264)
+    PROG += [('.load', 'e1', EP('o')),                              # 264
+             ('.br', ('.eq', ('.var', 'e1'), ('.var', 'e0')), 152), # 265
+             PROG_151,                                              # 266
+             ('.jmp', 152)]                                         # 267
+    assert len(PROG) == 268
+    N = len(PROG)
+    # The pc of the original each appended one stands for, by the
+    # state it leaves: 259 has on[self] written and ts not (34), 261
+    # has ts written (35); 262 to 263 have not read on[o] (133); 264
+    # to 267 have read m and hold l2's chain (151).
+    EPOCH_AT = {259: 34, 260: 34, 261: 35, 262: 133, 263: 133, 264: 151, 265: 151, 266: 151, 267: 151}
 SEED0 = 2000
 STALL = 0.003
 HOLD = 0
@@ -629,8 +677,9 @@ TRANSIT = EXACT and 'transit' in OPTS
 WIN = bool(DEEP) or 'win' in OPTS
 NEW = WIN or TRANSIT                    # w10's options: report more
 
-def opc(c):                             # keep's appended pcs, as the
-    pc = c['pc']                        # pc each stands in for
+def opc(c):                             # keep's and epoch's appended
+    pc = c['pc']                        # pcs, as the pc each stands in for
+    if EPOCH_AT: return EPOCH_AT.get(pc, pc)
     return pc if pc < 259 else 150 if pc <= 263 else 140
 
 def queued(s, w):                       # enrolled, its level written
@@ -729,6 +778,7 @@ def check_exact(s, n, stats, st, k, pc, open_, seed):
 EXCESS, FIRST, FIRST_KEY, FIRST_END = [], {}, {}, {}
 
 def check(s, n, stats):
+    if EPOCH_AT: s = epoch_view(s)
     g = s['g']
     if 'noinv' not in OPTS and 'keep' not in OPTS: check_inv(s, n)
     if 'noinv' not in OPTS and not (OPTS & {'noreturn', 'noinherit', 'ownlevel', 'keep'}): check_unlent(s, n, stats)
@@ -772,6 +822,11 @@ def check(s, n, stats):
             if o: stats['window'] += 1
             else: stats['transit_lent'] += 1
 
+# epoch: every check stated by pc reads the state with each CPU at an
+# appended pc put at the pc of the original it stands for (EPOCH_AT).
+def epoch_view(s):
+    return dict(s, cpu=[dict(c, pc=EPOCH_AT.get(c['pc'], c['pc'])) for c in s['cpu']])
+
 def run(seed, n, steps, stats):
     rnd = random.Random(seed)
     s = {'g': {}, 'transit': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}, 'held': [], 'hops': 0, 'clearing': 0, 'refused': 0, 'rel': 0} for k in range(n)]}
@@ -792,11 +847,12 @@ def run(seed, n, steps, stats):
             if ins[1] == 'op': v = rnd.choice([0, 0, 0, 1])
             if DEEP: v = deep_choice(s, c, ins[1], v, rnd)
         try:
+            if EPOCH_AT and pc == 265: epoch_count(c, stats)
             if WIN: on_r = win_before(s, c, ins)
             exec1(s, k, v, stats)
             if WIN: win_after(s, c, ins, on_r, onv, stats)
             check(s, n, stats)
-            if EXACT: check_exact(s, n, stats, st, k, pc, open_, seed)
+            if EXACT: check_exact(epoch_view(s) if EPOCH_AT else s, n, stats, st, k, pc, open_, seed)
             if HOLD and c['pc'] == 142 and L(c, 'x') != L(c, 'l') and rnd.random() < HOLD:
                 stall[k] = rnd.randrange(500, 5000); stats['held'] += 1
                 if WIN: c['w10'][1] = True
@@ -847,12 +903,25 @@ def win_after(s, c, ins, on_r, onv, stats):
         if L(c, 'x') != L(c, 'l'): stats['win_entered'] += 1
         if L(c, 'x') != L(c, 'l') and L(c, 'l2'):
             c['w10'] = [onv[L(c, 'o')], False]; stats['win_next'] += 1
+    if ins == READ_M: c['w11'] = c.get('w10') and c['w10'][1]
     if ins == READ_M and c.get('w10'):
         snap, held = c.pop('w10')
         if onv[L(c, 'o')] - snap >= 2:
             ks = ['win_reenrolled'] + (['win_held_reenrolled'] if held else [])
             if L(c, 'm') == L(c, 'l2'): ks += [k + '_rematched' for k in ks]
             for k2 in ks: stats[k2] += 1
+
+# epoch: at 265, the walks whose epoch differs (`differs`) and, of
+# those, the ones the comparison ends with m = l2 (`ended`: the walk
+# as it is would have gone on to raise o); with `win`, those of a
+# passage of the window (x != l) and of a held one.
+def epoch_count(c, stats):
+    if L(c, 'e1') == L(c, 'e0'): return
+    stats['epoch_differs'] += 1
+    if L(c, 'm') != L(c, 'l2'): return
+    stats['epoch_ended'] += 1
+    if WIN and L(c, 'x') != L(c, 'l'): stats['win_epoch_ended'] += 1
+    if WIN and c.get('w11'): stats['win_held_epoch_ended'] += 1
 
 def exact_report():
     def tally(xs):
@@ -881,6 +950,8 @@ if __name__ == '__main__':
     if DEEP: stats['slowed'] = 0
     if WIN: stats.update({'win_' + k: 0 for k in ('entered', 'next', 'reenrolled', 'reenrolled_rematched',
                                                     'held_reenrolled', 'held_reenrolled_rematched')})
+    if EPOCH_AT: stats.update(epoch_differs=0, epoch_ended=0)
+    if EPOCH_AT and WIN: stats.update(win_epoch_ended=0, win_held_epoch_ended=0)
     for r in range(runs):
         run(SEED0 + r, NFIX or 2 + r % 3, 80000, stats)
     if not (stats['hops'] and stats['raised'] and stats['lends'] and stats['pops'] and stats['transit_lent']):
