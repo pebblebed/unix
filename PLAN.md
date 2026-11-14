@@ -1607,7 +1607,7 @@ operations with no bookkeeping between, and getcwd is
 fscontext.lean's sixth operation and then that drop, through
 vcount.lean's program, which already passes the hand between the two
 modules.
-(c16, larger model; cut by the coordinating session 2026-11-14 from
+(c16, larger model; taken, 2026-11-14; cut by the coordinating session 2026-11-14 from
 what c10 found; alone in files/fd*.lean and files/calls_fd*.lean)
 fd.lean's test gains the two operations c10's paragraph names, (a)
 and (b), with their clauses and windows, as c13 added operation 11
