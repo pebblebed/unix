@@ -2083,7 +2083,7 @@ reset's case wants "no CPU runs `ct`" at 39..41, which is
 (6): the token's and the lifetime invariant's facts are of SC
 states; their stable words are `born`, `enr`, `dead`, `chead`,
 `reap_next` beside the list (6) has.
-(5) [taken, 2026-11-14] arch/x86_64/hal/fpu_life.lean: fpu_loop.lean's `FInv` of this
+(5) [done, 2026-11-14, 0fd0133] arch/x86_64/hal/fpu_life.lean: fpu_loop.lean's `FInv` of this
 program, by imitation (its pcs are fpu_loop.lean's + 113 from the
 `cli` label at 131; exec's write is 125..128), with two windows
 more: a new thread's first act (13 mark, 14 load, 15 area, 16
@@ -2091,6 +2091,17 @@ ghost) and the reset (39 mark, 40 area, 41 ghost, of `ct`, which
 needs (4)'s `recycle_published`: no CPU runs it), and the fork:
 `start[t] = 1 → sblk[t] = want[t]`, and at 17 `val[self] =
 want[self]`. Can start after (1); its reset case waits for (4).
+Done: arch/x86_64/hal/fpu_life.lean, of `Reach prog (init n)`
+with no discipline assumed, and hal/fpu_life_sim.py, which checks
+every clause on executions (three wrong programs fail). The pcs
+above are one off: the first act is 12..18 (14 mark, 16 area, 17
+ghost, 18 flag), the fork 102..106. Proved: user_registers_life,
+area_is_state_life, skip_sound_life, val_step_life, fork_state (at
+18, `val` is `want` of the thread), start_block. Weaker than
+stated: the fork's clause holds outside the creator's window (104,
+105); unwindowed it needs the start flag clear of every cached and
+unborn record, true on executions and no invariant's clause. And
+off_cpu_saved_life excepts the record being reset, at 41.
 (6) x86-TSO for the whole, as arch/x86_64/hal/fpu_loop_tso.lean
 (model/Switch.lean): the larger model, for the stable set (the
 plain loads of `start`, `sblk`, `reaping`, `reap_next`, `chead`,
