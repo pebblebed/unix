@@ -3385,7 +3385,7 @@ clearing releaser; `Chains.enter` is what says it cannot go on), and
 then the row's theorem is whole.
 w9 (on the owner's question of 2026-11-14, "is there a chance the
 state of one or the other chain changes in that window"; smaller
-model; the simulator only, no Lean, no C). The other direction, on
+model; the simulator only, no Lean, no C; taken, 2026-11-14). The other direction, on
 executions. Everything proved and checked of the walk says a level
 is at least as good as something (`level_covers`, `quiet_covers`,
 `lent_queued`); nothing says a level is no better than something
