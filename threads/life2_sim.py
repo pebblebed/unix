@@ -44,6 +44,8 @@
 # the reset's).
 # From the repository root:
 #   python3 threads/life2_sim.py [runs] [mut]
+# and, under x86-TSO (the section before `main`, below):
+#   python3 threads/life2_sim.py tso [runs] [mut]
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'life2.lean')
@@ -113,6 +115,11 @@ TGSET = find(lambda x: x == ('.assign', 'tg', ('.var', 'ct')))[0]
 EXIT_DEAD = one(lambda x: x[0] == '.store' and x[1][1] == 'dead' and x[2] == ('.lit', 1))
 UNEW = one(lambda x: x[0] == '.cas' and x[2][1] == 'born')
 
+TSO = len(sys.argv) > 1 and sys.argv[1] == 'tso'
+if TSO: del sys.argv[1]
+MACH = ''
+if TSO and len(sys.argv) > 1 and sys.argv[1] in ('nofifo', 'early'):
+    MACH = sys.argv[1]; del sys.argv[1]
 MUT = sys.argv[2] if len(sys.argv) > 2 else ''
 if MUT == 'noblocked':
     PROG[RSEEN] = ('.label', 'mut')
@@ -162,12 +169,12 @@ def gget(g, k): return g.get(k, 0)
 class Bad(Exception):
     pass
 
-def exec1(s, k, v):
+def exec1(s, k, v, prog=None):
     """One step of CPU k; model/Sem.lean's step."""
     g, c = s['g'], s['cpu'][k]
     if c['pc'] >= N:
         return
-    ins = PROG[c['pc']]
+    ins = (prog or PROG)[c['pc']]
     h = ins[0]; l = c['l']
     nxt = c['pc'] + 1
     if h == '.switch':
@@ -453,8 +460,321 @@ def one_run(seed, n, steps):
         except Bad as e:
             raise Bad(f'seed {seed} n {n} step {i} (cpu {k} from pc {pc}, running {self0}): {e}')
 
+# ---------------------------------------------------------------
+# x86-TSO (model/Switch.lean's machine: `stepF`, `flushF`).
+#   python3 threads/life2_sim.py tso [runs] [mut]
+#   python3 threads/life2_sim.py tso nofifo [runs]   a wrong machine
+#   python3 threads/life2_sim.py tso early [runs]    a wrong machine
+# Every CPU has a store buffer. A store, a switch's save and a
+# prepared context go to it; a load and a switch's resume see it
+# over memory and the table; a read-modify-write drains it; a flush
+# moves its oldest entry out. Random schedules, in which now and
+# then a buffer is held (nothing leaves it but by its CPU's own
+# read-modify-write) and a CPU stalls where a stale read can be made.
+# Checked after every step and every flush:
+#   - every check above, of the drained view (every buffer emptied,
+#     in CPU order), and the arrival's and the reset's also of
+#     memory as the CPU at them sees it;
+#   - `outside`: a CPU outside the windows `WIN` has nothing pending
+#     (the windows are the least set that holds every store, the
+#     switch and the prepared context and is closed under the
+#     successors of its instructions that do not drain);
+#   - `no_stale_load`: no CPU is at the switch about to resume a
+#     thread whose save is in another CPU's buffer;
+#   - `pending_running`: a thread whose save is pending is RUNNING or
+#     WAKING in memory;
+#   - the stable set. A plain load in a window may be replayed late
+#     by model/Switch.lean's lagging state: after every entry that
+#     was pending when it was made has left the buffer. `UNSTABLE`
+#     counts, by pc, the loads whose word another CPU changed in
+#     memory before that. The stable set claimed (`STAB`, by pc: the
+#     CPU's own words; the words of the thread it runs; the cache's
+#     count under its lock; the zombie's link under the reaper's
+#     flag) must count none. Two loads are not in it and are counted:
+#     34, the reaper's read of a zombie's state with its own store of
+#     `reaping` pending (the zombie's last CPU publishes it BLOCKED
+#     meanwhile), and 154, thread_exit's first read of `zombies` (a
+#     reaper's exchange or another exit's compare-and-swap changes it
+#     before the reader's buffer drains);
+#   - the comparison program `PROG2` (threads/life2_tso_prog.lean):
+#     `PROG` with the two stores of `reaping` (30, 37) made exchanges
+#     that return what the local already holds, and the read at 154
+#     a read of any value below 13. Its machine is run beside the
+#     first, the flush of a leading store of `reaping` being no step
+#     of it. After every step the CPUs are equal, its buffers are the
+#     first machine's without their leading
+#     stores of `reaping`, its memory is the first's with those
+#     applied; and no load of its windows is unstable (`UNSTABLE2`).
+# The wrong machines must fail: `nofifo` lets any entry leave a
+# buffer, not the oldest (a thread is published before its save);
+# `early` lets a compare-and-swap act on memory without draining its
+# CPU's buffer.
+def _least_windows(prog):
+    W = set(p for p in range(N) if prog[p][0] in ('.store', '.switch', '.ctxinit'))
+    todo = list(W)
+    while todo:
+        p = todo.pop(); ins = prog[p]
+        if ins[0] in ('.fetchAdd', '.cas', '.xchg', '.fence'): continue
+        nx = [p + 1, ins[2]] if ins[0] == '.br' else [ins[1]] if ins[0] == '.jmp' else \
+             [ENTRY] if ins[0] == '.switch' else [p + 1]
+        for q in nx:
+            if q not in W:
+                W.add(q)
+                if q < N: todo.append(q)
+    return W
+
+PROG2 = list(PROG)
+assert PROG[30] == ('.store', ('Ref.scalar', 'reaping'), ('.var', 'rz'))
+assert PROG[37] == ('.store', ('Ref.scalar', 'reaping'), ('.var', 'rn'))
+assert PROG[154] == ('.load', 'xold', ('Ref.scalar', 'zombies'))
+PROG2[30] = ('.xchg', 'hv', ('Ref.scalar', 'reaping'), ('.var', 'rz'))
+PROG2[37] = ('.xchg', 'rz', ('Ref.scalar', 'reaping'), ('.var', 'rn'))
+PROG2[154] = ('.choose', 'xold', ('.lit', 13))
+WIN = _least_windows(PROG)
+WIN2 = _least_windows(PROG2)
+EARLY = ('reaping', 0)
+
+# The stable set, by the pc of a windowed load: why no other CPU
+# writes the word while the loader may lag.
+OWN = 'own'        # the CPU's control block, registers, owner
+RUNS = 'runs'      # a word of the thread the CPU runs
+QUEUE = 'queue'    # a FIFO's head or tail, inside an insert under its lock
+CACHE = 'cache'    # the cache's count, under the cache's lock
+ZLINK = 'zlink'    # the link of the zombie at the head of `reaping`, under `reap_busy`
+def stab_class(prog, pc):
+    r = prog[pc][2]; w = r[1]
+    idx = r[2] if r[0] == 'Ref.at' else None
+    if idx in (('.cpu',), ('.var', 'me')): return OWN
+    if idx == ('.var', 'self') and w in ('start', 'sblk', 'area', 'fcpu', 'val'): return RUNS
+    if idx == ('.var', 'ei') and w in ('qhead', 'qtail'): return QUEUE
+    if w == 'cfree': return CACHE
+    if w == 'reap_next' and idx == ('.var', 'rz'): return ZLINK
+    return None
+STAB = {p: stab_class(PROG, p) for p in sorted(WIN) if p < N and PROG[p][0] == '.load'}
+STAB2 = {p: stab_class(PROG2, p) for p in sorted(WIN2) if p < N and PROG2[p][0] == '.load'}
+if not MUT:
+    assert [p for p in STAB if STAB[p] is None] == [34, 154], STAB
+    assert all(STAB2.values()) and 34 not in STAB2 and 36 not in STAB2, STAB2
+UNSTABLE, UNSTABLE2, LOADS = {}, {}, {}
+NOREL = False                                # set by a script that changes PROG after this point
+TSTALL = (34, 35, 116, 117, 154, 155, 156, 390, 391)
+
+class Mach:
+    """model/Switch.lean's machine on one program."""
+    def __init__(self, prog, n, win, unstable):
+        self.prog, self.n, self.win, self.unstable = prog, n, win, unstable
+        self.g = {}; self.ctx = {}
+        self.cpu = [{'pc': 0, 'id': k, 'l': {}} for k in range(n)]
+        self.buf = [[] for _ in range(n)]
+        self.eid = 0
+        self.watch = {}                      # key -> [[cpu, pc, last entry id, flagged]]
+    def see(self, k, key):
+        for e in reversed(self.buf[k]):
+            if e[0] == 'st' and e[1] == key: return e[2]
+        return self.g.get(key, 0)
+    def wrote(self, k, key, val):
+        """CPU k's write reaches memory."""
+        if self.g.get(key, 0) != val:
+            for w in self.watch.get(key, ()):
+                if w[0] != k and not w[3]:
+                    w[3] = True
+                    self.unstable[w[1]] = self.unstable.get(w[1], 0) + 1
+        self.g[key] = val
+    def left(self, k, eid):
+        """CPU k's entries up to `eid` have left its buffer."""
+        for key in list(self.watch):
+            ws = [w for w in self.watch[key] if not (w[0] == k and w[2] <= eid)]
+            if ws: self.watch[key] = ws
+            else: del self.watch[key]
+    def apply(self, k, e):
+        if e[0] == 'st': self.wrote(k, e[1], e[2])
+        else: self.ctx[e[1]] = e[2]
+        self.left(k, e[3])
+    def flush(self, k, i=0):
+        self.apply(k, self.buf[k].pop(i))
+    def drain(self, k):
+        while self.buf[k]: self.flush(k)
+    def push(self, k, e):
+        self.eid += 1; self.buf[k].append(e + (self.eid,))
+    def step(self, k, v, given=None):
+        """One instruction of CPU k. Returns what a load read."""
+        c = self.cpu[k]; pc = c['pc']
+        if pc >= N: return None
+        ins = self.prog[pc]; h = ins[0]; l = c['l']
+        if h == '.store':
+            self.push(k, ('st', ref(c, ins[1]), ev(c, ins[2]))); c['pc'] = pc + 1
+        elif h == '.switch':
+            a = ev(c, ins[1]); b = ev(c, ins[2])
+            self.push(k, ('sv', a, {'pc': pc + 1, 'l': dict(l)}))
+            tgt = None
+            for e in reversed(self.buf[k]):
+                if e[0] == 'sv' and e[1] == b: tgt = e[2]; break
+            if tgt is None: tgt = self.ctx.get(b, {'pc': 0, 'l': {}})
+            c['pc'] = tgt['pc']; c['l'] = dict(tgt['l'])
+        elif h == '.ctxinit':
+            self.push(k, ('sv', ev(c, ins[1]), {'pc': ins[2], 'l': dict(l)})); c['pc'] = pc + 1
+        elif h in ('.fetchAdd', '.cas', '.xchg', '.fence'):
+            if not (MACH == 'early' and h == '.cas'): self.drain(k)
+            if h != '.fence':
+                r = ref(c, ins[2]); old = self.g.get(r, 0)
+                if h == '.fetchAdd': self.wrote(k, r, old + ev(c, ins[3]))
+                elif h == '.xchg': self.wrote(k, r, ev(c, ins[3]))
+                elif old == ev(c, ins[3]): self.wrote(k, r, ev(c, ins[4]))
+                l[ins[1]] = old
+            c['pc'] = pc + 1
+        elif h == '.load':
+            key = ref(c, ins[2]); val = self.see(k, key)
+            if self.buf[k] and not any(e[0] == 'st' and e[1] == key for e in self.buf[k]):
+                self.watch.setdefault(key, []).append([k, pc, self.buf[k][-1][3], False])
+                if self.prog is PROG: LOADS[pc] = LOADS.get(pc, 0) + 1
+            l[ins[1]] = val; c['pc'] = pc + 1
+            return val
+        elif h == '.choose':
+            b = ev(c, ins[2])
+            if given is not None: l[ins[1]] = given if given < b else 0   # model/Sem.lean's
+            else: l[ins[1]] = v % b if b else 0
+            c['pc'] = pc + 1
+        else:
+            nxt = pc + 1
+            if h == '.assign': l[ins[1]] = ev(c, ins[2])
+            elif h == '.br':
+                if not evc(c, ins[1]): nxt = ins[2]
+            elif h == '.jmp': nxt = ins[1]
+            elif h in ('.prim', '.label'): pass
+            else: raise ValueError(ins)
+            c['pc'] = nxt
+        return None
+    def view(self, only=None):
+        """The drained view: every buffer emptied, in CPU order (or one CPU's alone)."""
+        g = dict(self.g); ctx = dict(self.ctx)
+        for k in (range(self.n) if only is None else (only,)):
+            for e in self.buf[k]:
+                if e[0] == 'st': g[e[1]] = e[2]
+                else: ctx[e[1]] = e[2]
+        return {'g': g, 'cpu': self.cpu, 'ctx': ctx}
+
+def strip(b):
+    i = 0
+    while i < len(b) and b[i][0] == 'st' and b[i][1] == EARLY: i += 1
+    return b[i:]
+
+def tso_checks(m, m2):
+    n = m.n
+    check(m.view(), n)
+    for k in range(n):
+        c = m.cpu[k]
+        if m.buf[k] and c['pc'] not in WIN:
+            raise Bad(f'outside: cpu {k} at {c["pc"]} with {len(m.buf[k])} pending')
+        for e in m.buf[k]:
+            if e[0] == 'sv' and m.g.get(('state', e[1]), 0) not in (RUNNING, WAKING):
+                raise Bad(f'pending_running: save of {e[1]} pending in cpu {k}, state {m.g.get(("state", e[1]), 0)}')
+        if c['pc'] == SWITCH:
+            b = L_(c, 'next')
+            for j in range(n):
+                if j != k and any(e[0] == 'sv' and e[1] == b for e in m.buf[j]):
+                    raise Bad(f'no_stale_load: cpu {k} resumes {b}, its save pending in cpu {j}')
+    if m2 is None: return
+    for k in range(n):
+        c, c2 = m.cpu[k], m2.cpu[k]
+        if c['pc'] != c2['pc'] or c['l'] != c2['l']:
+            d = {x: (c['l'].get(x), c2['l'].get(x)) for x in set(c['l']) | set(c2['l'])
+                 if c['l'].get(x, 0) != c2['l'].get(x, 0)}
+            raise Bad(f'rel cpu {k}: pc {c["pc"]} / {c2["pc"]}, locals differ {d}')
+        if [e[:3] for e in strip(m.buf[k])] != [e[:3] for e in m2.buf[k]]:
+            raise Bad(f'rel buf {k}: {m.buf[k]} / {m2.buf[k]}')
+        if m2.buf[k] and c['pc'] not in WIN2:
+            raise Bad(f'outside2: cpu {k} at {c["pc"]}')
+    early = [e for k in range(n) for e in m.buf[k][:len(m.buf[k]) - len(strip(m.buf[k]))]]
+    holders = [k for k in range(n) if len(strip(m.buf[k])) < len(m.buf[k])]
+    if len(holders) > 1: raise Bad(f'rel: early stores pending in cpus {holders}')
+    want = early[-1][2] if early else m.g.get(EARLY, 0)
+    if m2.g.get(EARLY, 0) != want: raise Bad(f'rel reaping: {m2.g.get(EARLY, 0)} / {want}')
+    for k in range(n):
+        if any(e[0] == 'st' and e[1] == EARLY for e in strip(m.buf[k])):
+            raise Bad(f'rel: a store of reaping behind another store in cpu {k}')
+
+def one_run_tso(seed, n, steps):
+    rng = random.Random(seed)
+    m = Mach(PROG, n, WIN, UNSTABLE)
+    m2 = None if (MUT or MACH or NOREL) else Mach(PROG2, n, WIN2, UNSTABLE2)
+    stall = {}; hold = {}; lives = {}
+    for i in range(steps):
+        k = rng.randrange(n)
+        c = m.cpu[k]; pc = c['pc']
+        try:
+            if hold.get(k, 0) > 0: hold[k] -= 1
+            elif m.buf[k] and rng.random() < 0.4:
+                # a flush
+                if rng.random() < 0.02: hold[k] = rng.randrange(50, 1500)
+                else:
+                    j = rng.randrange(len(m.buf[k])) if MACH == 'nofifo' else 0
+                    e = m.buf[k][j]
+                    is_early = m2 is not None and len(strip(m.buf[k])) < len(m.buf[k])
+                    m.flush(k, j)
+                    if m2 is not None and not is_early: m2.flush(k)
+                    tso_checks(m, m2)
+                    continue
+            if (pc in STALL or pc in TSTALL) and n > 1:
+                if k not in stall and rng.random() < 0.3:
+                    stall[k] = rng.randrange(200, 3000)
+                if stall.get(k, 0) > 0:
+                    stall[k] -= 1
+                    continue
+            stall.pop(k, None)
+            self0 = L_(c, 'self')
+            sv = m.view()
+            pre_check(sv, n, k)
+            if pc in (ARR_CAS, RST): pre_check(m.view(only=k), n, k)
+            if pc == ARR_CAS:
+                t = L_(c, 't')
+                if sv['g'].get(('start', t), 0) == 1:
+                    COUNT['made'] += 1
+                    if lives.get(t): COUNT['recycled'] += 1
+                    lives[t] = 1
+                else: COUNT['wake'] += 1
+            if pc == EXIT_DEAD: COUNT['exit'] += 1
+            if pc == RST: COUNT['free'] += 1
+            if pc == 31 + FD: COUNT['ring3'] += 1
+            if pc == 22 + FD: COUNT['skip'] += 1
+            if pc == SWITCH: COUNT['switch'] += 1
+            v = rng.randrange(1 << 16)
+            got = m.step(k, v)
+            if m2 is not None: m2.step(k, v, given=got if pc == 154 else None)
+            tso_checks(m, m2)
+        except Bad as e:
+            raise Bad(f'seed {seed} n {n} step {i} (cpu {k} from pc {pc}): {e}')
+
+def main_tso(runs):
+    bad = 0
+    for seed in range(runs):
+        n = 1 + seed % 4
+        try:
+            one_run_tso(seed, n, 40000)
+        except Bad as e:
+            bad += 1
+            print('FAIL', e)
+            if bad >= 3: break
+    what = (' of mutation ' + MUT if MUT else '') + (' on the wrong machine ' + MACH if MACH else '')
+    print(f'tso, {runs} runs{what}: {bad} failed; counts {COUNT}')
+    if not (MUT or MACH):
+        inwin = {p: LOADS.get(p, 0) for p in sorted(STAB)}
+        print(f'  windowed loads made with entries pending, by pc: {inwin}')
+        print(f'  unstable, by pc: {dict(sorted(UNSTABLE.items()))}; of the comparison program: '
+              f'{dict(sorted(UNSTABLE2.items()))}')
+        ok = set(UNSTABLE) <= {34, 154} and not UNSTABLE2
+        if not ok: print('FAIL the stable set'); bad += 1
+        if runs >= 100 and not (UNSTABLE.get(34) and UNSTABLE.get(154)):
+            print('FAIL the two unstable loads were not seen: the runs do not reach them'); bad += 1
+        for key in ('made', 'exit', 'free', 'wake', 'switch'):
+            if runs >= 20 and COUNT[key] == 0: print(f'FAIL no {key}'); bad += 1
+    if MUT == 'nomark1': sys.exit(1 if bad else 0)
+    if MUT or MACH: sys.exit(0 if bad else 1)
+    sys.exit(1 if bad else 0)
+
+
 def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 200
+    if TSO: return main_tso(runs)
     bad = 0
     for seed in range(runs):
         n = 1 + seed % 4

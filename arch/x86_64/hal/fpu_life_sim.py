@@ -19,15 +19,21 @@
 # clear of the mark alone dropped breaks no clause: thread_free's reset
 # has cleared it (threads/life2.lean's docstring; life2_sim.py,
 # `nomark1`).
+# With `tso` first, the same clauses of the drained view of
+# executions under x86-TSO, on life2_sim.py's store-buffer machine
+# (model/Switch.lean's; that script's header says what else it
+# checks there).
 # From the repository root:
-#   python3 arch/x86_64/hal/fpu_life_sim.py [runs] [mut]
+#   python3 arch/x86_64/hal/fpu_life_sim.py [tso] [runs] [mut]
 import importlib.util, os, sys
 sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TSO = len(sys.argv) > 1 and sys.argv[1] == 'tso'
+if TSO: del sys.argv[1]
 MUT = sys.argv[2] if len(sys.argv) > 2 else ''
 RUNS = int(sys.argv[1]) if len(sys.argv) > 1 else 200
-sys.argv = [sys.argv[0]]
+sys.argv = [sys.argv[0]] + (['tso'] if TSO else [])
 spec = importlib.util.spec_from_file_location(
     'life2_sim', os.path.join(HERE, '..', '..', '..', 'threads', 'life2_sim.py'))
 L = importlib.util.module_from_spec(spec)
@@ -117,15 +123,16 @@ L.check = check
 
 def main():
     bad = 0
+    L.NOREL = bool(MUT)
     for seed in range(RUNS):
         n = 1 + seed % 4
         try:
-            L.one_run(seed, n, 40000)
+            (L.one_run_tso if TSO else L.one_run)(seed, n, 40000)
         except Bad as e:
             bad += 1
             print('FAIL', e)
             if bad >= 3: break
-    print(f'{RUNS} runs{" of mutation " + MUT if MUT else ""}: {bad} failed; '
+    print(f'{"tso, " if TSO else ""}{RUNS} runs{" of mutation " + MUT if MUT else ""}: {bad} failed; '
           f'counts {L.COUNT} {COUNT}')
     if MUT: sys.exit(0 if bad else 1)
     sys.exit(1 if bad else 0)

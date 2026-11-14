@@ -2469,6 +2469,70 @@ arch/x86_64/hal/fpu_loop_tso.lean (model/Switch.lean): the larger
 model, for the stable set (the plain loads of `start`, `sblk`,
 `reaping`, `reap_next`, `chead`, `state` of another thread at 34 and
 116).
+Step 1, 2026-11-14: the windows and the stable set, on executions
+before any proof. threads/life2_sim.py has a `tso` mode, model/
+Switch.lean's machine (a store, a switch's save and a prepared
+context to the CPU's buffer; a load and a resume see it; a
+read-modify-write drains it), with buffers held and CPUs stalled
+where a stale read can be made; hal/fpu_life_sim.py takes `tso` too.
+200 runs of 1 to 4 CPUs hold, of the drained view after every step
+and every flush: every check the SC simulators make (the lifetime
+theorem, the cache, the token, fpu_life's clauses), and of the
+machine itself: nothing pending outside the windows, no switch
+resumes a thread whose save is in another buffer, a thread whose
+save is pending is RUNNING or WAKING in memory. The seven wrong
+programs fail there as they do under SC, and two wrong machines
+(`nofifo`: any entry may leave a buffer; `early`: a compare-and-swap
+that does not drain).
+The windows are the least set (every store, the switch, the prepared
+context, closed under what does not drain): 248 of the 400 pcs.
+Twenty-nine plain loads are in it. Twenty-seven are of words no
+other CPU writes while the loader may lag, and the simulator counts
+no write under any of them: the CPU's own (control block, registers,
+owner: 7, 132, 147, 152, 171, 180, 181, 349 to 352, 392); a FIFO's
+head or tail inside an insert, under its lock (209, 214, 253, 258,
+374, 379); the words of the thread the CPU runs, `start`, `sblk`,
+`area`, `fcpu`, `val` (12, 15, 104, 133, 136, 139: written by the
+thread itself, by its maker before the arrival that makes it
+runnable, whose compare-and-swap drains the maker's buffer, and by
+the reset, of a record no CPU owns); the cache's count under the
+cache's lock (53, 81); the link of the zombie at the head of
+`reaping` (36: an exiting thread's links are behind its push's
+compare-and-swap, the cache's are of other records). Of this grain's
+list: `chead` and `reaping` are loaded with nothing pending (50, 76,
+27: each follows a read-modify-write), as is the waker's read of
+`state` at 116, which follows its take; `born`, `enr` and `dead` are
+never loaded, only exchanged or stored.
+Two loads are in no stable set, and the simulator counts both (and
+no other): FINDINGS.
+(a) 34, the reaper's read of a zombie's state, with its own store of
+`reaping` (30) pending: the zombie's last CPU stores BLOCKED (390)
+meanwhile. Harmless: a stale RUNNING ends the pass and a later pass
+frees the zombie; BLOCKED once read stays. And the state reached is
+an SC state all the same: nobody reads `reaping` but the holder of
+`reap_busy`, so the store can be taken as made at once. But
+model/Switch.lean has no store made at once: its SC state lags
+behind every pending store, and replays the read late.
+(b) 154, thread_exit's first read of `zombies`, with sched_finish's
+stores pending (the thread switched from, published BLOCKED): a
+reaper's exchange or another exit's compare-and-swap changes
+`zombies` before they drain. With a waker's read of that thread's
+state (116) on the other side this is the store-buffering shape: CPU
+0 stores BLOCKED (pending), reads `zombies`; CPU 1 exchanges
+`zombies`, later reads the state: both reads can return the old
+values, which no interleaving of the two CPUs gives. So "the drained
+view is an SC state of this program" is not to be had by any
+commutation. Harmless: the value read is only proposed to the push's
+compare-and-swap, which drains and decides.
+What the proof is therefore of: a comparison program, life2.lean's
+with 30 and 37 exchanges that return what a local already holds and
+154 a read of any value below 13 (threads/life2_tso_prog.lean, with
+step 2). The simulator runs its machine beside the first (an early
+store's flush
+no step of it): after every step the CPUs are equal, its buffers are
+the first's without their leading stores of `reaping`, its memory
+the first's with them applied, and none of its windowed loads is
+unstable.
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
