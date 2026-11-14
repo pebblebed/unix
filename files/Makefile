@@ -2,8 +2,9 @@
 # copies (rw.lean -> rw.c, with the proof-only rw_ledger.lean named in
 # the lake build line), the memory devices (mem.lean -> mem.c, with
 # the proof-only mem_tso.lean named in the lake build line) and
-# the descriptor tables (fd.lean with fd_step.lean, fd_w1..9.lean and
-# fd_inv.lean -> fd.c) are proved, emitted and checked; fd_tso.lean,
+# the descriptor tables (fd.lean with fd_data.lean, fd_step.lean,
+# fd_w1..9.lean and fd_inv.lean -> fd.c) are proved, emitted and
+# checked; fd_tso.lean,
 # their x86-TSO form, is proof only, named in the lake build line.
 # The filesystem contexts likewise (fscontext.lean with
 # fscontext_step.lean, fscontext_w1..2.lean, fscontext_inv.lean and
@@ -62,9 +63,10 @@ RSGEN  := $(ROOT)/.lake/build/bin/resolve_gen
 MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
           $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
-FDLEAN := fd.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_w4.lean fd_w5.lean \
+FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_w4.lean fd_w5.lean \
           fd_w6.lean fd_w7.lean fd_w8.lean fd_w9.lean fd_inv.lean fd_tso.lean \
           fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
+          $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 

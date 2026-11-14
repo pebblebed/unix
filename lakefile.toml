@@ -172,6 +172,7 @@ roots = [
   "model.Tactics",
   "model.Cut",
   "model.Frame",
+  "model.Clause",
   "model.Wait",
 ]
 
@@ -690,6 +691,7 @@ roots = [
   "files.opencall_gen",
   "files.pipe2call",
   "files.pipe2call_gen",
+  "files.fd_data",
   "files.fd_gen",
   "files.fd_inv",
   "files.fd_step",

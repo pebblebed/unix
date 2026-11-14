@@ -18,36 +18,184 @@ theorem inv_step_w15 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 450 �
     Inv (step progA s k v) := by
   pc_cases (s.cpu k).pc : 450 .. 480 with hp
   · omega
-  · fd_local hp   -- 450
-  · fd_fput hp   -- 451
-  · fd_local hp   -- 452
-  · fd_local hp   -- 453
-  · fd_fput hp   -- 454
-  · fd_local hp   -- 455
-  · fd_local hp   -- 456
-  · fd_local hp   -- 457
-  · fd_local hp   -- 458
-  · fd_local hp   -- 459
-  · fd_local hp   -- 460
-  · fd_local hp   -- 461
-  · fd_local hp   -- 462
-  · fd_local hp   -- 463
-  · fd_local hp   -- 464
-  · fd_local hp   -- 465
-  · fd_local hp   -- 466
-  · fd_local hp   -- 467
-  · fd_local hp   -- 468
-  · fd_local hp   -- 469
-  · fd_local hp   -- 470
-  · fd_local hp   -- 471
-  · fd_local hp   -- 472
-  · fd_local hp   -- 473
-  · fd_acq hp   -- 474
-  · fd_local hp   -- 475
-  · fd_local hp   -- 476
+  · exact neutral_pc h hp (by decide +kernel)   -- 450
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_fPf := (h.loc k).fPf; have l_opB := (h.loc k).opB; have g_cur := (h.glob k).cur   -- 451
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_fPf l_opB g_cur
+    have hLC : carryOK 451 452 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 451 452 (some "sn") (some "fcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 451 452 (some "sn") = true := by decide +kernel
+    have hHF : keepOK 451 452 (some "sn") [13] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [13] 0 heldFE = HAt heldFE c a 13 := fun _ _ => rfl
+    have hHT0 : keepOK 451 452 (some "sn") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 451 452 (some "sn") [] 0 heldRE = true := by decide +kernel
+    fd_fput hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_fPf := (h.loc k).fPf; have l_opB := (h.loc k).opB; have g_cur := (h.glob k).cur   -- 452
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_fPf l_opB g_cur
+    have hLC : carryOK 452 453 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 452 453 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 452 453 none = true := by decide +kernel
+    have hHF : keepOK 452 453 none [13] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [13] 0 heldFE = HAt heldFE c a 13 := fun _ _ => rfl
+    have hHT0 : keepOK 452 453 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 452 453 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 452 456 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 452 456 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 452 456 none = true := by decide +kernel
+    have hHF2 : keepOK 452 456 none [13] 0 heldFE = true := by decide +kernel
+    have hHFs2 : ∀ c a, hsum c a [13] 0 heldFE = HAt heldFE c a 13 := fun _ _ => rfl
+    have hHT02 : keepOK 452 456 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 452 456 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 453
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_fPf := (h.loc k).fPf; have l_opB := (h.loc k).opB; have g_cur := (h.glob k).cur   -- 454
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_fPf l_opB g_cur
+    have hLC : carryOK 454 455 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 454 455 (some "sn") (some "fcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 454 455 (some "sn") = true := by decide +kernel
+    have hHF : keepOK 454 455 (some "sn") [13] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [13] 0 heldFE = HAt heldFE c a 13 := fun _ _ => rfl
+    have hHT0 : keepOK 454 455 (some "sn") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 454 455 (some "sn") [] 0 heldRE = true := by decide +kernel
+    fd_fput hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 455
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_opB := (h.loc k).opB; have g_cur := (h.glob k).cur   -- 456
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_opB g_cur
+    have hLC : carryOK 456 457 (some "pf") none [39] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 456 457 (some "pf") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 456 457 (some "pf") = true := by decide +kernel
+    have hHF : keepOK 456 457 (some "pf") [13] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [13] 0 heldFE = HAt heldFE c a 13 := fun _ _ => rfl
+    have hHT0 : keepOK 456 457 (some "pf") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 456 457 (some "pf") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 457
+  · exact neutral_pc h hp (by decide +kernel)   -- 458
+  · exact neutral_pc h hp (by decide +kernel)   -- 459
+  · exact neutral_pc h hp (by decide +kernel)   -- 460
+  · exact neutral_pc h hp (by decide +kernel)   -- 461
+  · exact neutral_pc h hp (by decide +kernel)   -- 462
+  · exact neutral_pc h hp (by decide +kernel)   -- 463
+  · exact neutral_pc h hp (by decide +kernel)   -- 464
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have g_cur := (h.glob k).cur   -- 465
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_ptZ l_pfZ g_cur
+    have hLC : carryOK 465 466 (some "fdt") none [5, 20] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 465 466 (some "fdt") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 465 466 (some "fdt") = true := by decide +kernel
+    have hHF0 : keepOK 465 466 (some "fdt") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 465 466 (some "fdt") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 465 466 (some "fdt") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtLu := (h.loc k).fdtLu; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have g_cur := (h.glob k).cur   -- 466
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtLu l_ptZ l_pfZ g_cur
+    have hLC : carryOK 466 467 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 466 467 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 466 467 none = true := by decide +kernel
+    have hHF0 : keepOK 466 467 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 466 467 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 466 467 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 466 468 none none [19, 23, 24, 28, 29, 32, 33] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 466 468 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 466 468 none = true := by decide +kernel
+    have hHF02 : keepOK 466 468 none [] 0 heldFE = true := by decide +kernel
+    have hHT02 : keepOK 466 468 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 466 468 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 467
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have g_cur := (h.glob k).cur   -- 468
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ g_cur
+    have hLC : carryOK 468 469 (some "f") none [63] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 468 469 (some "f") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 468 469 (some "f") = true := by decide +kernel
+    have hHF0 : keepOK 468 469 (some "f") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 468 469 (some "f") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 468 469 (some "f") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fLu0 := (h.loc k).fLu0; have g_cur := (h.glob k).cur   -- 469
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fLu0 g_cur
+    have hLC : carryOK 469 470 none none [46] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 469 470 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 469 470 none = true := by decide +kernel
+    have hHF0 : keepOK 469 470 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 469 470 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 469 470 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 469 485 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 469 485 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 469 485 none = true := by decide +kernel
+    have hHF2 : keepOK 469 485 none [2] 0 heldFE = true := by decide +kernel
+    have hHFs2 : ∀ c a, hsum c a [2] 0 heldFE = HAt heldFE c a 2 := fun _ _ => rfl
+    have hHT02 : keepOK 469 485 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 469 485 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur   -- 470
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur
+    have hLC : carryOK 470 471 (some "l") none [11] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 470 471 (some "l") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 470 471 (some "l") = true := by decide +kernel
+    have hHF0 : keepOK 470 471 (some "l") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 470 471 (some "l") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 470 471 (some "l") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur   -- 471
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur
+    have hLC : carryOK 471 472 (some "me") none [7] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 471 472 (some "me") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 471 472 (some "me") = true := by decide +kernel
+    have hHF0 : keepOK 471 472 (some "me") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 471 472 (some "me") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 471 472 (some "me") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_me := (h.loc k).me; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur   -- 472
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_me l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur
+    have hLC : carryOK 472 473 (some "self") none [8] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 472 473 (some "self") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 472 473 (some "self") = true := by decide +kernel
+    have hHF0 : keepOK 472 473 (some "self") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 472 473 (some "self") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 472 473 (some "self") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_self := (h.loc k).self; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur   -- 473
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_self l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur
+    have hLC : carryOK 473 474 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 473 474 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 473 474 none = true := by decide +kernel
+    have hHF0 : keepOK 473 474 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 473 474 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 473 474 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_self := (h.loc k).self; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur   -- 474
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_self l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur
+    have hLC : carryOK 474 475 (some "old") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 474 475 (some "old") (some "owner") [1] 0 globCl = true := by decide +kernel
+    have hHF0 : keepOK 474 475 (some "old") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 474 475 (some "old") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 474 475 (some "old") [] 0 heldRE = true := by decide +kernel
+    fd_acq hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_self := (h.loc k).self; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 475
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_self l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur g_holds
+    have hLC : carryOK 475 476 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 475 476 none none [1] 0 globCl = true := by decide +kernel
+    have hHF0 : keepOK 475 476 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 475 476 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 475 476 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 475 478 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 475 478 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 475 478 none = true := by decide +kernel
+    have hHF02 : keepOK 475 478 none [] 0 heldFE = true := by decide +kernel
+    have hHT02 : keepOK 475 478 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 475 478 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 476
   · (exfalso; have := (h.loc k).dead; omega)   -- 477
-  · fd_local hp   -- 478
-  · fd_local hp   -- 479
+  · exact neutral_pc h hp (by decide +kernel)   -- 478
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 479
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur g_holds
+    have hLC : carryOK 479 480 (some "f") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 479 480 (some "f") none [10] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 479 480 (some "f") = true := by decide +kernel
+    have hHF0 : keepOK 479 480 (some "f") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 479 480 (some "f") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 479 480 (some "f") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -56,36 +204,216 @@ theorem inv_step_w16 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 480 �
     Inv (step progA s k v) := by
   pc_cases (s.cpu k).pc : 480 .. 510 with hp
   · omega
-  · fd_local hp   -- 480
-  · fd_fget hp   -- 481
-  · fd_local hp   -- 482
-  · fd_rel hp   -- 483
-  · fd_local hp   -- 484
-  · fd_local hp   -- 485
-  · fd_local hp   -- 486
-  · fd_local hp   -- 487
-  · fd_local hp   -- 488
-  · fd_local hp   -- 489
-  · fd_local hp   -- 490
-  · fd_fput hp   -- 491
-  · fd_local hp   -- 492
-  · fd_local hp   -- 493
-  · fd_fput hp   -- 494
-  · fd_local hp   -- 495
-  · fd_local hp   -- 496
-  · fd_local hp   -- 497
-  · fd_local hp   -- 498
-  · fd_local hp   -- 499
-  · fd_local hp   -- 500
-  · fd_local hp   -- 501
-  · fd_local hp   -- 502
-  · fd_local hp   -- 503
-  · fd_acq hp   -- 504
-  · fd_local hp   -- 505
-  · fd_local hp   -- 506
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_luF := (h.glob k).luF   -- 480
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur g_holds g_luF
+    have hLC : carryOK 480 481 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 480 481 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 480 481 none = true := by decide +kernel
+    have hHF0 : keepOK 480 481 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 480 481 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 480 481 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 480 483 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 480 483 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 480 483 none = true := by decide +kernel
+    have hHF2 : keepOK 480 483 none [2] 0 heldFE = true := by decide +kernel
+    have hHFs2 : ∀ c a, hsum c a [2] 0 heldFE = HAt heldFE c a 2 := fun _ _ => rfl
+    have hHT02 : keepOK 480 483 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 480 483 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_luF := (h.glob k).luF   -- 481
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur g_holds g_luF
+    have hLC : carryOK 481 482 (some "_") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 481 482 (some "_") (some "fcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 481 482 (some "_") = true := by decide +kernel
+    have hHF : keepOK 481 482 (some "_") [2] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [2] 0 heldFE = HAt heldFE c a 2 := fun _ _ => rfl
+    have hHT0 : keepOK 481 482 (some "_") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 481 482 (some "_") [] 0 heldRE = true := by decide +kernel
+    fd_fget hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 482
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lLu := (h.loc k).lLu; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdLu := (h.loc k).fdLu; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 483
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lLu l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdLu g_cur g_holds
+    have hLC : carryOK 483 484 (some "_") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 483 484 (some "_") (some "owner") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 483 484 (some "_") = true := by decide +kernel
+    have hHF0 : keepOK 483 484 (some "_") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 483 484 (some "_") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 483 484 (some "_") [] 0 heldRE = true := by decide +kernel
+    fd_rel hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 484
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have g_cur := (h.glob k).cur   -- 485
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ g_cur
+    have hLC : carryOK 485 486 (some "hf") none [88] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 485 486 (some "hf") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 485 486 (some "hf") = true := by decide +kernel
+    have hHF : keepOK 485 486 (some "hf") [2, 10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [2, 10] 0 heldFE = HAt heldFE c a 2 + HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 485 486 (some "hf") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 485 486 (some "hf") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 486
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fHf g_cur
+    have hLC : carryOK 486 487 none none [86] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 486 487 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 486 487 none = true := by decide +kernel
+    have hHF0 : keepOK 486 487 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 486 487 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 486 487 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 486 488 none none [87] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 486 488 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 486 488 none = true := by decide +kernel
+    have hHF02 : keepOK 486 488 none [] 0 heldFE = true := by decide +kernel
+    have hHT02 : keepOK 486 488 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 486 488 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfZ := (h.loc k).hfZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 487
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfZ l_fHf g_cur
+    have hLC : carryOK 487 583 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 487 583 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 487 583 none = true := by decide +kernel
+    have hHF : keepOK 487 583 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 487 583 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 487 583 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 488
+  · exact neutral_pc h hp (by decide +kernel)   -- 489
+  · exact neutral_pc h hp (by decide +kernel)   -- 490
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 491
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 491 492 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 491 492 (some "sn") (some "fcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 491 492 (some "sn") = true := by decide +kernel
+    have hHF : keepOK 491 492 (some "sn") [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 491 492 (some "sn") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 491 492 (some "sn") [] 0 heldRE = true := by decide +kernel
+    fd_fput hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 492
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 492 493 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 492 493 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 492 493 none = true := by decide +kernel
+    have hHF : keepOK 492 493 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 492 493 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 492 493 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 492 496 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 492 496 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 492 496 none = true := by decide +kernel
+    have hHF2 : keepOK 492 496 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs2 : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT02 : keepOK 492 496 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 492 496 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 493
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 494
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 494 495 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 494 495 (some "sn") (some "fcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 494 495 (some "sn") = true := by decide +kernel
+    have hHF : keepOK 494 495 (some "sn") [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 494 495 (some "sn") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 494 495 (some "sn") [] 0 heldRE = true := by decide +kernel
+    fd_fput hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 495
+  · exact neutral_pc h hp (by decide +kernel)   -- 496
+  · exact neutral_pc h hp (by decide +kernel)   -- 497
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 498
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ l_fHf g_cur
+    have hLC : carryOK 498 499 (some "r") none [56] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 498 499 (some "r") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 498 499 (some "r") = true := by decide +kernel
+    have hHF0 : keepOK 498 499 (some "r") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 498 499 (some "r") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 498 499 (some "r") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 499
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_rIn l_hfNZ l_fHf g_cur
+    have hLC : carryOK 499 500 none none [43] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 499 500 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 499 500 none = true := by decide +kernel
+    have hHF0 : keepOK 499 500 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 499 500 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 499 500 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 499 524 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 499 524 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 499 524 none = true := by decide +kernel
+    have hHF02 : keepOK 499 524 none [] 0 heldFE = true := by decide +kernel
+    have hHT02 : keepOK 499 524 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 499 524 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_minfdB := (h.loc k).minfdB; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 500
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_minfdB l_rIn l_hfNZ l_fHf g_cur
+    have hLC : carryOK 500 501 (some "l") none [10] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 500 501 (some "l") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 500 501 (some "l") = true := by decide +kernel
+    have hHF0 : keepOK 500 501 (some "l") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 500 501 (some "l") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 500 501 (some "l") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_minfdB := (h.loc k).minfdB; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 501
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_minfdB l_rIn l_hfNZ l_fHf g_cur
+    have hLC : carryOK 501 502 (some "me") none [7] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 501 502 (some "me") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 501 502 (some "me") = true := by decide +kernel
+    have hHF0 : keepOK 501 502 (some "me") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 501 502 (some "me") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 501 502 (some "me") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_me := (h.loc k).me; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_minfdB := (h.loc k).minfdB; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 502
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_me l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_minfdB l_rIn l_hfNZ l_fHf g_cur
+    have hLC : carryOK 502 503 (some "self") none [8] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 502 503 (some "self") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 502 503 (some "self") = true := by decide +kernel
+    have hHF0 : keepOK 502 503 (some "self") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 502 503 (some "self") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 502 503 (some "self") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_self := (h.loc k).self; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_minfdB := (h.loc k).minfdB; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 503
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_self l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_minfdB l_rIn l_hfNZ l_fHf g_cur
+    have hLC : carryOK 503 504 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 503 504 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 503 504 none = true := by decide +kernel
+    have hHF0 : keepOK 503 504 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 503 504 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 503 504 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_self := (h.loc k).self; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_minfdB := (h.loc k).minfdB; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 504
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_self l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_minfdB l_rIn l_hfNZ l_fHf g_cur
+    have hLC : carryOK 504 505 (some "old") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 504 505 (some "old") (some "owner") [1] 0 globCl = true := by decide +kernel
+    have hHF0 : keepOK 504 505 (some "old") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 504 505 (some "old") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 504 505 (some "old") [] 0 heldRE = true := by decide +kernel
+    fd_acq hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_self := (h.loc k).self; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_minfdB := (h.loc k).minfdB; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 505
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_self l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_minfdB l_rIn l_hfNZ l_fHf g_cur g_holds
+    have hLC : carryOK 505 506 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 505 506 none none [1] 0 globCl = true := by decide +kernel
+    have hHF0 : keepOK 505 506 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 505 506 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 505 506 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 505 508 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 505 508 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 505 508 none = true := by decide +kernel
+    have hHF02 : keepOK 505 508 none [] 0 heldFE = true := by decide +kernel
+    have hHT02 : keepOK 505 508 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 505 508 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 506
   · (exfalso; have := (h.loc k).dead; omega)   -- 507
-  · fd_local hp   -- 508
-  · fd_local hp   -- 509
+  · exact neutral_pc h hp (by decide +kernel)   -- 508
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_minfdB := (h.loc k).minfdB; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 509
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_minfdB l_rIn l_hfNZ l_fHf g_cur g_holds
+    have hLC : carryOK 509 510 (some "i") none [44] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 509 510 (some "i") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 509 510 (some "i") = true := by decide +kernel
+    have hHF0 : keepOK 509 510 (some "i") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 509 510 (some "i") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 509 510 (some "i") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -94,36 +422,244 @@ theorem inv_step_w17 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 510 �
     Inv (step progA s k v) := by
   pc_cases (s.cpu k).pc : 510 .. 540 with hp
   · omega
-  · fd_local hp   -- 510
-  · fd_local hp   -- 511
-  · fd_local hp   -- 512
-  · fd_local hp   -- 513
-  · fd_slot hp g_inZ (fun _ => g_inRZ)   -- 514
-  · fd_irr hp   -- 515
-  · fd_rel hp   -- 516
-  · fd_local hp   -- 517
-  · fd_local hp   -- 518
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 510
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_rIn l_hfNZ l_fHf g_cur g_holds
+    have hLC : carryOK 510 511 none none [45] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 510 511 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 510 511 none = true := by decide +kernel
+    have hHF0 : keepOK 510 511 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 510 511 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 510 511 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 510 522 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 510 522 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 510 522 none = true := by decide +kernel
+    have hHF02 : keepOK 510 522 none [] 0 heldFE = true := by decide +kernel
+    have hHT02 : keepOK 510 522 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 510 522 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 511
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_rIn l_hfNZ l_fHf g_cur g_holds
+    have hLC : carryOK 511 512 (some "s") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 511 512 (some "s") none [8] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 511 512 (some "s") = true := by decide +kernel
+    have hHF0 : keepOK 511 512 (some "s") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 511 512 (some "s") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 511 512 (some "s") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_inS := (h.glob k).inS   -- 512
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_rIn l_hfNZ l_fHf g_cur g_holds g_inS
+    have hLC : carryOK 512 513 (some "rv") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 512 513 (some "rv") none [19] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 512 513 (some "rv") = true := by decide +kernel
+    have hHF0 : keepOK 512 513 (some "rv") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 512 513 (some "rv") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 512 513 (some "rv") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_inS := (h.glob k).inS; have g_inRv := (h.glob k).inRv   -- 513
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_rIn l_hfNZ l_fHf g_cur g_holds g_inS g_inRv
+    have hLC : carryOK 513 514 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 513 514 none none [9, 20] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 513 514 none = true := by decide +kernel
+    have hHF0 : keepOK 513 514 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 513 514 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 513 514 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 513 520 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 513 520 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 513 520 none = true := by decide +kernel
+    have hHF02 : keepOK 513 520 none [] 0 heldFE = true := by decide +kernel
+    have hHT02 : keepOK 513 520 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 513 520 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds; have g_inZ := (h.glob k).inZ; have g_inRZ := (h.glob k).inRZ   -- 514
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_rIn l_hfNZ l_fHf g_cur g_holds g_inZ g_inRZ
+    have hLC : carryOK 514 515 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 514 515 none (some "slot") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 514 515 none = true := by decide +kernel
+    have hHF : keepOK 514 515 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 514 515 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 514 515 none [] 0 heldRE = true := by decide +kernel
+    fd_slot hp g_inZ (fun _ => g_inRZ)
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 515
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_rIn l_hfNZ l_fHf g_cur g_holds
+    have hLC : carryOK 515 516 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 515 516 none (some "cloex") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 515 516 none = true := by decide +kernel
+    have hHF0 : keepOK 515 516 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 515 516 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 515 516 none [] 0 heldRE = true := by decide +kernel
+    fd_irr hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 516
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_rIn l_hfNZ l_fHf g_cur g_holds
+    have hLC : carryOK 516 517 (some "_") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 516 517 (some "_") (some "owner") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 516 517 (some "_") = true := by decide +kernel
+    have hHF0 : keepOK 516 517 (some "_") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 516 517 (some "_") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 516 517 (some "_") [] 0 heldRE = true := by decide +kernel
+    fd_rel hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 517
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_hfNZ l_fHf g_cur
+    have hLC : carryOK 517 518 (some "r") none [57] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 517 518 (some "r") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 517 518 (some "r") = true := by decide +kernel
+    have hHF0 : keepOK 517 518 (some "r") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 517 518 (some "r") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 517 518 (some "r") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_rIn2 := (h.loc k).rIn2; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur   -- 518
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_rIn2 l_hfNZ l_fHf g_cur
+    have hLC : carryOK 518 525 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 518 525 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 518 525 none = true := by decide +kernel
+    have hHF : keepOK 518 525 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 518 525 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 518 525 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
   · (exfalso; have := (h.loc k).dead; omega)   -- 519
-  · fd_local hp   -- 520
-  · fd_local hp   -- 521
-  · fd_rel hp   -- 522
-  · fd_local hp   -- 523
-  · fd_local hp   -- 524
-  · fd_local hp   -- 525
-  · fd_local hp   -- 526
-  · fd_fput hp   -- 527
-  · fd_local hp   -- 528
-  · fd_local hp   -- 529
-  · fd_fput hp   -- 530
-  · fd_local hp   -- 531
-  · fd_local hp   -- 532
-  · fd_local hp   -- 533
-  · fd_local hp   -- 534
-  · fd_local hp   -- 535
-  · fd_local hp   -- 536
-  · fd_local hp   -- 537
-  · fd_local hp   -- 538
-  · fd_local hp   -- 539
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_iIn1 := (h.loc k).iIn1; have l_iIn2 := (h.loc k).iIn2; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have l_fHf := (h.loc k).fHf; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 520
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_iIn1 l_iIn2 l_rIn l_hfNZ l_fHf g_cur g_holds
+    have hLC : carryOK 520 521 (some "i") none [44] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 520 521 (some "i") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 520 521 (some "i") = true := by decide +kernel
+    have hHF0 : keepOK 520 521 (some "i") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 520 521 (some "i") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 520 521 (some "i") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 521
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lIn := (h.loc k).lIn; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur; have g_holds := (h.glob k).holds   -- 522
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lIn l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_rIn l_hfNZ g_cur g_holds
+    have hLC : carryOK 522 523 (some "_") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 522 523 (some "_") (some "owner") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 522 523 (some "_") = true := by decide +kernel
+    have hHF0 : keepOK 522 523 (some "_") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 522 523 (some "_") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 522 523 (some "_") [] 0 heldRE = true := by decide +kernel
+    fd_rel hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_rIn := (h.loc k).rIn; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 523
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_rIn l_hfNZ g_cur
+    have hLC : carryOK 523 525 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 523 525 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 523 525 none = true := by decide +kernel
+    have hHF : keepOK 523 525 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 523 525 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 523 525 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 524
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 524 525 (some "r") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 524 525 (some "r") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 524 525 (some "r") = true := by decide +kernel
+    have hHF : keepOK 524 525 (some "r") [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 524 525 (some "r") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 524 525 (some "r") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 525
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 525 526 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 525 526 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 525 526 none = true := by decide +kernel
+    have hHF : keepOK 525 526 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 525 526 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 525 526 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 525 533 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 525 533 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 525 533 none = true := by decide +kernel
+    have hHF2 : keepOK 525 533 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs2 : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT02 : keepOK 525 533 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 525 533 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 526
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 527
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 527 528 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 527 528 (some "sn") (some "fcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 527 528 (some "sn") = true := by decide +kernel
+    have hHF : keepOK 527 528 (some "sn") [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 527 528 (some "sn") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 527 528 (some "sn") [] 0 heldRE = true := by decide +kernel
+    fd_fput hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 528
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 528 529 none none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 528 529 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 528 529 none = true := by decide +kernel
+    have hHF : keepOK 528 529 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 528 529 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 528 529 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 528 532 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 528 532 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 528 532 none = true := by decide +kernel
+    have hHF2 : keepOK 528 532 none [10] 0 heldFE = true := by decide +kernel
+    have hHFs2 : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT02 : keepOK 528 532 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 528 532 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 529
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 530
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 530 531 (some "sn") none [] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 530 531 (some "sn") (some "fcnt") [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 530 531 (some "sn") = true := by decide +kernel
+    have hHF : keepOK 530 531 (some "sn") [10] 0 heldFE = true := by decide +kernel
+    have hHFs : ∀ c a, hsum c a [10] 0 heldFE = HAt heldFE c a 10 := fun _ _ => rfl
+    have hHT0 : keepOK 530 531 (some "sn") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 530 531 (some "sn") [] 0 heldRE = true := by decide +kernel
+    fd_fput hp
+  · exact neutral_pc h hp (by decide +kernel)   -- 531
+  · exact neutral_pc h hp (by decide +kernel)   -- 532
+  · exact neutral_pc h hp (by decide +kernel)   -- 533
+  · exact neutral_pc h hp (by decide +kernel)   -- 534
+  · exact neutral_pc h hp (by decide +kernel)   -- 535
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 536
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_hfNZ g_cur
+    have hLC : carryOK 536 537 none none [49] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 536 537 none none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 536 537 none = true := by decide +kernel
+    have hHF0 : keepOK 536 537 none [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 536 537 none [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 536 537 none [] 0 heldRE = true := by decide +kernel
+    have hLC2 : carryOK 536 552 none none [] 0 locCl = true := by decide +kernel
+    have hGC2 : carryOK 536 552 none none [] 0 globCl = true := by decide +kernel
+    have hSC2 : stakeF.imp 536 552 none = true := by decide +kernel
+    have hHF02 : keepOK 536 552 none [] 0 heldFE = true := by decide +kernel
+    have hHT02 : keepOK 536 552 none [] 0 heldTE = true := by decide +kernel
+    have hHR02 : keepOK 536 552 none [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdGc := (h.loc k).fdGc; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 537
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdGc l_hfNZ g_cur
+    have hLC : carryOK 537 538 (some "l") none [14] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 537 538 (some "l") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 537 538 (some "l") = true := by decide +kernel
+    have hHF0 : keepOK 537 538 (some "l") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 537 538 (some "l") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 537 538 (some "l") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_lGc := (h.loc k).lGc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdGc := (h.loc k).fdGc; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 538
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_lGc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdGc l_hfNZ g_cur
+    have hLC : carryOK 538 539 (some "me") none [7] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 538 539 (some "me") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 538 539 (some "me") = true := by decide +kernel
+    have hHF0 : keepOK 538 539 (some "me") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 538 539 (some "me") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 538 539 (some "me") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
+  · have l_bTab := (h.loc k).bTab; have l_bPt := (h.loc k).bPt; have l_bNt := (h.loc k).bNt; have l_bFdt := (h.loc k).bFdt; have l_bSrc := (h.loc k).bSrc; have l_me := (h.loc k).me; have l_lGc := (h.loc k).lGc; have l_fdtIn := (h.loc k).fdtIn; have l_fdtLu := (h.loc k).fdtLu; have l_fdtGc := (h.loc k).fdtGc; have l_fdtSc := (h.loc k).fdtSc; have l_tabIn := (h.loc k).tabIn; have l_tabLu := (h.loc k).tabLu; have l_tabGc := (h.loc k).tabGc; have l_tabSc := (h.loc k).tabSc; have l_ptZ := (h.loc k).ptZ; have l_pfZ := (h.loc k).pfZ; have l_fdGc := (h.loc k).fdGc; have l_hfNZ := (h.loc k).hfNZ; have g_cur := (h.glob k).cur   -- 539
+    cut_at hp l_bTab l_bPt l_bNt l_bFdt l_bSrc l_me l_lGc l_fdtIn l_fdtLu l_fdtGc l_fdtSc l_tabIn l_tabLu l_tabGc l_tabSc l_ptZ l_pfZ l_fdGc l_hfNZ g_cur
+    have hLC : carryOK 539 540 (some "self") none [8] 0 locCl = true := by decide +kernel
+    have hGC : carryOK 539 540 (some "self") none [] 0 globCl = true := by decide +kernel
+    have hSC : stakeF.imp 539 540 (some "self") = true := by decide +kernel
+    have hHF0 : keepOK 539 540 (some "self") [] 0 heldFE = true := by decide +kernel
+    have hHT0 : keepOK 539 540 (some "self") [] 0 heldTE = true := by decide +kernel
+    have hHR0 : keepOK 539 540 (some "self") [] 0 heldRE = true := by decide +kernel
+    fd_local hp
   · omega
 
 end Files.Fd
