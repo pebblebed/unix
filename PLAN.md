@@ -1484,7 +1484,7 @@ fd_commit and fd_unreserve require of their caller (a slot it
 reserved, not yet finished) is then a theorem of the joined state
 (`resv_own`) and no longer a contract.
 DONE IN PART, 2026-11-14, at 98badb3 (the six calls of fdcall.lean)
-and 349cb23 (sys_close, and the documents). No emitted C changed; the
+and 16b7721 (sys_close, and the documents). No emitted C changed; the
 gate was whole (make, the boot test, test/diff).
 In: sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat and
 sys_ioctl (fdcall.lean's two shapes, onto fd.lean's sixth operation)
