@@ -3736,6 +3736,7 @@ largest peaks under 3 GB, so that LEAN_THREADS=4 fits a 16 GB
 container.
 X8a: files/walk_own (213 s, 5.7 GB): a table of `Jp`'s arms by pc,
 proved once, in place of the `simp only [Jg, hp, Jp]` at every pc.
+X8b taken, 2026-11-14.
 X8b: memory_management/boot_alloc_inv (179 s, 5.2 GB): its 77
 clauses as data, model/Clause.lean's lemma stated for its
 `I pc l g` (in a new file if Clause.lean's own statement does not
