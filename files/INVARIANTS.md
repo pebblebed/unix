@@ -195,13 +195,19 @@ slot reads no file and gets nothing. fd_commit and fd_unreserve rely
 on their caller: the slot is one it reserved in this table and has
 neither committed nor given back (fd.h), which the proof's test does
 and each emitted caller's own theorem says of its text
-(pipe2call.lean); the link of the callers' runs to this invariant is
-owed: sys_pipe2 holds two files, made before it reserves, and puts
-them on its failing ways out, and fd.lean's test has no operation
-that does (its eleventh makes a file after the reserve, one at a
-time, and commits each), so there is no run of fd.lean's program to
-simulate pipe2's onto until the test has one (files/calls_fd.lean's
-header; PLAN.md, c10). The model of a file's
+(pipe2call.lean). The proof's test has, beside its twelve operations
+on a table, two in the shapes of the call layer's texts (grain c16;
+every theorem of this paragraph is of the test with them):
+sys_fcntl's, of which sys_dup's is one arm (a file looked up and
+held while it is installed, or while the descriptor's flag is read
+or set in a second section of the table's lock, and put unless a
+slot took it), and sys_pipe2's with its two second halves (two files
+made, a slot reserved and then a second, the record of them kept and
+read back, then both committed, or both given back and both files
+put; a reserve that fails gives a first slot back and puts both).
+The link of those callers' own runs to this invariant is that
+grain's next step (files/calls_fd.lean's header; PLAN.md, c16). The
+model of a file's
 count is file_get and file_put as an atomic increment and a
 compare-and-swap decrement (the count at one is the last: the
 release and the free act on nothing fd.c reads), which is their
@@ -277,9 +283,9 @@ not NULL and its count is at least one, so it is not freed under the
 call. How: each instruction of the program is checked a stutter (it
 writes no word and no local fd.lean's program has: the checks, the
 lock, the use and the results are these), a match (fd.lean's own
-instruction at the mapped place), or one of fifteen places argued by
-name, where fd.lean's program takes the steps its round has and the
-call's text has not (model/Sim.lean). Relies on what the modules
+instruction at the mapped place), or one of twenty-one places argued
+by name, where fd.lean's program takes the steps its round has and
+the call's text has not (model/Sim.lean). Relies on what the modules
 joined rely on: fdcall_prims.h's and fdtab_prims.h's contracts, now
 for this alone, that calls.c's functions are the bodies the model
 gives them (fd_file and fd_table the calling thread's table; the
@@ -289,14 +295,12 @@ lock's real bodies (files/fd_inv.lean's refinement is of fd.lean's
 test and would be made again for this one) and under x86-TSO
 (fd_tso.lean's likewise); and the calls not in the program. Of those,
 sys_dup2, sys_dup3 and sys_openat have a run in fd.lean's test to be
-simulated onto and are owed; sys_dup, sys_fcntl and sys_pipe2 have
-none, and wait for operations of that test: a file got by a lookup
-handed to an install (sys_dup, F_DUPFD), a file held across a second
-section of the table's lock (F_GETFD, F_SETFD), and two files made,
-then two slots reserved, then both committed or both given back and
-both files put (sys_pipe2). Until fd.lean's test has the last, what
-fd_commit and fd_unreserve require of their caller stays a contract
-(fd.h) that pipe2call.lean's whole_tr says its text keeps.
+simulated onto and are owed; so have, since grain c16, sys_dup and
+sys_fcntl (its thirteenth operation) and sys_pipe2 with its two
+second halves (its fourteenth), whose joining is that grain's next
+step. Until it lands, what fd_commit and fd_unreserve require of
+their caller stays a contract (fd.h) that pipe2call.lean's whole_tr
+says its text keeps.
 
 The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
 vncall.c; they were calls.c's, trusted) are one shape, get, use, put:

@@ -207,7 +207,7 @@ What builds what
                                 rw_ledger.lean, the staged write's
                                 frame freed once), mem.lean (with the
                                 proof-only mem_tso.lean) and fd.lean
-                                (with fd_step, fd_w1..3 and fd_inv) and
+                                (with fd_step, fd_w1..9 and fd_inv) and
                                 the proof-only fd_tso.lean, and
                                 fscontext.lean (with fscontext_step,
                                 fscontext_w1..2, fscontext_inv and the

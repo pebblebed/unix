@@ -42,7 +42,7 @@ over words its invariant does not read.
 A step of the joined program is answered, by its instruction's kind
 (files/calls_fd_tab.lean's `cls`, checked of every instruction by
 evaluation): by nothing (a stutter), by the same instruction (a
-match), or at fifteen places by a run of fd.lean's program computed
+match), or at the named places by a run of fd.lean's program computed
 outright (`lrun`: instructions that leave memory alone, so the run is
 a function of the one CPU):
 
@@ -65,18 +65,23 @@ a function of the one CPU):
   because fd.lean's operation has the table and has tested it
   (`fdtCl`, `tabCl`, read across the relation), `glue_dead` for the
   branch never taken, and `glue_tail` where fd.lean's round ends
-  after the close with nothing to drop.
+  after the close with nothing to drop;
+* `glue_xo`, at the second ghost after each of the six calls' puts:
+  fd.lean's round makes its second choice, of neither of its last
+  two operations, by choosing the value `op` already has (below 13
+  through the round's first part: fd.lean's `opB`), so that no local
+  changes.
 
-Two facts of the joined program's own states are needed and proved of
-it directly, each from a check of the text: at a call's test for a
-file `pf` is the file got (`rec_inv`), and from that test's far side
-to the put the file is not NULL (`nz_inv`).
+Facts of the joined program's own states are needed and proved of
+it directly, each from a check of the text (files/calls_fd_tab.lean,
+with the kinds): at a call's test for a file `pf` is the file got
+(`rec_inv`), and from that test's far side to the put the file is
+not NULL (`nz_inv`).
 
 ## What is not here
 
-The calls files/calls_fd.lean's header lists: those with no run in
-fd.lean's test, and sys_dup2, sys_dup3 and sys_openat, which have
-one. The program with the lock's real bodies in place of
+The calls files/calls_fd.lean's header lists, each with a run in
+fd.lean's test to be simulated onto. The program with the lock's real bodies in place of
 its specification: this is of the lock's specification, as fd.lean's
 own step theorem is; files/fd_inv.lean's refinement is of fd.lean's
 test and would be made again for this one. x86-TSO likewise
@@ -87,7 +92,7 @@ set_option warningAsError true
 
 namespace Files.CallsFd
 open Model
-open Files.Fd (progA progAL progA_eq Inv inv_reach LocOK heldF SB)
+open Files.Fd (progA progAL progA_eq Inv inv_reach LocOK heldF heldR SB)
 
 variable {n : Nat}
 
@@ -96,11 +101,15 @@ variable {n : Nat}
 theorem mem_of_contains {l : List Nat} {a : Nat} (h : l.contains a = true) : a ∈ l := by
   simpa using h
 
-/-- At a call's test for a file, `pf` is the file the get answered. -/
-theorem rec_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
-    (hp : (s.cpu i).pc ∈ glueNull) : (s.cpu i).l "pf" = (s.cpu i).l "f" := by
+/-- At a place of `T`, reached only from the assignment `x = y`, the
+two locals are equal. -/
+theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 1139 → recG T x y p = true)
+    (hT0 : T.contains 0 = false) {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
+    (hp : (s.cpu i).pc ∈ T) : (s.cpu i).l x = (s.cpu i).l y := by
   induction h with
-  | refl => simp [init, glueNull] at hp
+  | refl =>
+    have : T.contains 0 = true := by simpa [init] using hp
+    rw [hT0] at this; cases this
   | @next s0 k v _ ih =>
     by_cases hik : i = k
     · subst hik
@@ -108,49 +117,29 @@ theorem rec_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
       | none => rw [step_none hins] at hp ⊢; exact ih hp
       | some ins =>
         have hlt := (List.getElem?_eq_some_iff.1 hins).1
-        have hok := rec_ok
-        unfold recOK at hok
-        have hok := List.all_eq_true.1 hok _ (List.mem_range.2 hlt)
+        rw [progL_length] at hlt
+        have hok := hall _ hlt
+        unfold recG at hok
         simp only [hins, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
           Bool.not_eq_true', beq_iff_eq] at hok
         obtain ⟨hpl, hsucc⟩ := hok
         rw [step_plain hins hpl] at hp ⊢
         simp only [upd_same] at hp ⊢
         rcases hsucc _ (exec_pc_succs s0.g (s0.cpu i) v hpl) with hno | ⟨rfl, _⟩
-        · have : glueNull.contains (execInstr s0.g (s0.cpu i) v ins).2.pc = true := by
+        · have : T.contains (execInstr s0.g (s0.cpu i) v ins).2.pc = true := by
             simpa using hp
           rw [hno] at this; cases this
-        · simp [execInstr, Expr.eval]
+        · simp [execInstr, Expr.eval, upd_apply]
     · rw [step_cpu_other _ _ _ _ _ hik] at hp ⊢; exact ih hp
 
-/-- An instruction's assignment to the local `x`, if it makes one. -/
-def writesL (x : String) : Instr → Bool
-  | .assign y _ | .load y _ | .fetchAdd y _ _ | .cas y _ _ _ | .xchg y _ _ | .choose y _ => y == x
-  | _ => false
+/-- At a call's test for a file, `pf` is the file the get answered. -/
+theorem rec_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
+    (hp : (s.cpu i).pc ∈ glueNull) : (s.cpu i).l "pf" = (s.cpu i).l "f" :=
+  rec_gen rec_at (by decide) h i hp
 
 theorem exec_keeps_local {x : String} {ins : Instr} (h : writesL x ins = false) (g : Store)
     (c : Cpu) (v : Nat) : (execInstr g c v ins).2.l x = c.l x := by
   cases ins <;> simp_all [writesL, execInstr, upd_apply] <;> (intro e; exact absurd e.symm h)
-
-/-- Inside a call with a file: from the far side of the test for one
-to the put's last exchange. -/
-def inCall (p : Nat) : Bool := p < roundAt && 450 ≤ m.φ p && m.φ p ≤ 455
-
-/-- That region is entered only by a test for a file that found one,
-and no instruction in it assigns `f`. -/
-def nzOK : Bool :=
-  (List.range progL.length).all fun p =>
-    match progL[p]? with
-    | some ins =>
-        ins.plain && (ins.succs p).all fun q =>
-          !inCall q || (inCall p && !writesL "f" ins) ||
-            (match ins with
-             | .br c t => c == .eq (.var "f") (.sym "NULL" 0) && q == t && t != p + 1
-             | _ => false)
-    | none => true
-
-set_option maxRecDepth 100000 in
-theorem nz_ok : nzOK = true := by decide +kernel
 
 theorem inCall0 : inCall 0 = false := by decide +kernel
 
@@ -166,9 +155,9 @@ theorem nz_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
       | none => rw [step_none hins] at hp ⊢; exact ih hp
       | some ins =>
         have hlt := (List.getElem?_eq_some_iff.1 hins).1
-        have hok := nz_ok
-        unfold nzOK at hok
-        have hok := List.all_eq_true.1 hok _ (List.mem_range.2 hlt)
+        rw [progL_length] at hlt
+        have hok := nz_at _ hlt
+        unfold nzAt at hok
         simp only [hins, Bool.and_eq_true, List.all_eq_true] at hok
         obtain ⟨hpl, hsucc⟩ := hok
         rw [step_plain hins hpl] at hp ⊢
@@ -259,7 +248,7 @@ theorem rel_set {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a) {cc ac : C
 
 /-! ## fd.lean's instructions on the runs -/
 
-theorem a2 : progAL[2]? = some (.br .tt 459) := by decide +kernel
+theorem a2 : progAL[2]? = some (.br .tt 806) := by decide +kernel
 theorem a3 : progAL[3]? = some (.choose "op" (.lit 13)) := by decide +kernel
 theorem a4 : progAL[4]? = some (.br (.eq (.var "op") (.lit 0)) 17) := by decide +kernel
 theorem a17 : progAL[17]? = some (.br (.eq (.var "op") (.lit 1)) 60) := by decide +kernel
@@ -278,7 +267,10 @@ theorem a147 : progAL[147]? = some (.jmp 419) := by decide +kernel
 theorem a419 : progAL[419]? = some (.br (.ne (.var "pt") (.lit 0)) 448) := by decide +kernel
 theorem a448 : progAL[448]? = some (.br (.ne (.var "pf") (.lit 0)) 458) := by decide +kernel
 theorem a449 : progAL[449]? = some (.assign "f" (.var "pf")) := by decide +kernel
-theorem a458 : progAL[458]? = some (.jmp 2) := by decide +kernel
+theorem a458 : progAL[458]? = some (.choose "op" (.lit 16)) := by decide +kernel
+theorem a459 : progAL[459]? = some (.br (.eq (.var "op") (.lit 13)) 584) := by decide +kernel
+theorem a584 : progAL[584]? = some (.br (.eq (.var "op") (.lit 14)) 805) := by decide +kernel
+theorem a805 : progAL[805]? = some (.jmp 2) := by decide +kernel
 
 theorem keep_op : m.keepL "op" = true := by decide
 theorem keep_f : m.keepL "f" = true := by decide
@@ -286,6 +278,48 @@ theorem keep_pf : m.keepL "pf" = true := by decide
 theorem keep_tab : m.keepL "tab" = true := by decide
 theorem keep_fdt : m.keepL "fdt" = true := by decide
 theorem drop_g : m.keepL "g_" = false := by decide
+
+/-- Two runs, one after the other. -/
+theorem lrun_trans {P : List Instr} {g : Store} :
+    ∀ (vs ws : List Nat) (c c1 c2 : Cpu), lrun P g c vs = some c1 → lrun P g c1 ws = some c2 →
+      lrun P g c (vs ++ ws) = some c2 := by
+  intro vs
+  induction vs with
+  | nil => intro ws c c1 c2 h1 h2; simp only [lrun, Option.some.injEq] at h1; subst h1; exact h2
+  | cons v vs ih =>
+    intro ws c c1 c2 h1 h2
+    simp only [lrun, List.cons_append] at h1 ⊢
+    cases hins : P[c.pc]? with
+    | none => simp [hins] at h1
+    | some ins =>
+      simp only [hins] at h1 ⊢
+      by_cases hl : isLoc ins = true
+      · simp only [hl, ite_true] at h1 ⊢; exact ih ws _ c1 c2 h1 h2
+      · simp [hl] at h1
+
+/-- The round's end from its second choice: fd.lean's program chooses
+neither of its last two operations (the value `op` has, below 13:
+its `opB`) and is at the loop's jump. -/
+theorem tail458 {g : Store} {c0 : Cpu} (hp : c0.pc = 458) (hop : c0.l "op" < 13) :
+    lrun progAL g c0 [c0.l "op", 0, 0, 0] = some { pc := 2, id := c0.id, l := c0.l } := by
+  have h16 : c0.l "op" < 16 := by omega
+  have h13 : (c0.l "op" = 13) = False := by simp; omega
+  have h14 : (c0.l "op" = 14) = False := by simp; omega
+  simp [lrun, hp, a458, a459, a584, a805, isLoc, execInstr, Expr.eval, Cond.eval, h16, h13, h14,
+    upd_eq_self]
+
+/-- The same from the round's test for a file to drop, with none: to
+its next round's choice. -/
+theorem tail448 {g : Store} {c0 : Cpu} (hp : c0.pc = 448) (hpf : c0.l "pf" = 0)
+    (hop : c0.l "op" < 13) :
+    lrun progAL g c0 [0, c0.l "op", 0, 0, 0, 0] = some { pc := 3, id := c0.id, l := c0.l } := by
+  have h1 : lrun progAL g c0 [0] = some { pc := 458, id := c0.id, l := c0.l } := by
+    simp [lrun, hp, a448, isLoc, execInstr, Expr.eval, Cond.eval, hpf]
+  have h2 := tail458 (g := g) (c0 := { pc := 458, id := c0.id, l := c0.l }) rfl hop
+  have h3 : lrun progAL g { pc := 2, id := c0.id, l := c0.l } [0] =
+      some { pc := 3, id := c0.id, l := c0.l } := by
+    simp [lrun, a2, isLoc, execInstr, Cond.eval]
+  exact lrun_trans [0] _ _ _ _ h1 (lrun_trans _ [0] _ _ _ h2 h3)
 
 /-! ## The six calls' places -/
 
@@ -321,11 +355,11 @@ theorem glue_tab6 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
   by_cases ht : (c.cpu k).l "tab" = 0
-  · refine ⟨[0, 0, 0, 0, 0, 0], ?_⟩
-    have hrun : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
-        some { pc := 3, id := (a.cpu k).id, l := (a.cpu k).l } := by
-      simp [lrun, hpa, a125, a147, a419, a448, a458, a2, isLoc, execInstr, Expr.eval, Cond.eval,
-        htab, ht, hpt, hpf]
+  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+    have h1 : lrun progAL a.g (a.cpu k) [0, 0, 0] =
+        some { pc := 448, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a125, a147, a419, isLoc, execInstr, Expr.eval, Cond.eval, htab, ht, hpt]
+    have hrun := lrun_trans _ _ _ _ _ h1 (tail448 rfl hpf (hI.opB (by omega)))
     rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
     refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
     · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, ht]
@@ -366,11 +400,11 @@ theorem glue_null {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = (c.cpu k).l "f" := by rw [rel_local m he k keep_pf, hF]
   by_cases hf : (c.cpu k).l "f" = 0
-  · refine ⟨[0, 0, 0, 0, 0, 0], ?_⟩
-    have hrun : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
-        some { pc := 3, id := (a.cpu k).id, l := (a.cpu k).l } := by
-      simp [lrun, hpa, a146, a147, a419, a448, a458, a2, isLoc, execInstr, Expr.eval, Cond.eval,
-        hpt, hpf, hf]
+  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+    have h1 : lrun progAL a.g (a.cpu k) [0, 0, 0] =
+        some { pc := 448, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a146, a147, a419, isLoc, execInstr, Expr.eval, Cond.eval, hpt]
+    have hrun := lrun_trans _ _ _ _ _ h1 (tail448 rfl (by rw [hpf, hf]) (hI.opB (by omega)))
     rw [stepsK_lrun' a k hrun, step_plain hins rfl]
     refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
     · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, hf]
@@ -392,6 +426,25 @@ theorem glue_null {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
       have e : (a.cpu k).l "pf" = m.locals (c.cpu k).l "f" := by
         rw [hpf]; simp [RMap.locals, keep_f]
       rw [m.locals_upd_kept keep_f, rel_locals m he k, e, upd_eq_self]
+
+/-- After a call's put, the second of its three ghosts: fd.lean's
+round makes its second choice, of neither operation, and stands at
+the loop's jump. -/
+theorem glue_xo {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc ∈ glueXo) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  have hx := List.all_eq_true.1 glueXo_ok _ hp
+  unfold xoAt at hx
+  simp only [Bool.and_eq_true, beq_iff_eq] at hx
+  obtain ⟨⟨hins, hφ⟩, hφ1⟩ := hx
+  have hpa : (a.cpu k).pc = 458 := by rw [rel_pc m he k]; exact hφ
+  refine ⟨[(a.cpu k).l "op", 0, 0, 0], ?_⟩
+  rw [stepsK_lrun' a k (tail458 hpa (hI.opB (by omega))), step_plain hins rfl]
+  refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+  · simp only [RMap.abs, RMap.proj, execInstr]; exact hφ1
+  · exact (rel_id m he k).symm
+  · simp only [RMap.abs, RMap.proj, execInstr]
+    rw [m.locals_upd_unkept drop_g]; exact (rel_locals m he k).symm
 
 /-! ## sys_close's places -/
 
@@ -428,11 +481,11 @@ theorem glue_tab7 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
   by_cases ht : (c.cpu k).l "tab" = 0
-  · refine ⟨[0, 0, 0, 0, 0, 0], ?_⟩
-    have hrun : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
-        some { pc := 3, id := (a.cpu k).id, l := (a.cpu k).l } := by
-      simp [lrun, hpa, a149, a178, a419, a448, a458, a2, isLoc, execInstr, Expr.eval, Cond.eval,
-        htab, ht, hpt, hpf]
+  · refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+    have h1 : lrun progAL a.g (a.cpu k) [0, 0, 0] =
+        some { pc := 448, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a149, a178, a419, isLoc, execInstr, Expr.eval, Cond.eval, htab, ht, hpt]
+    have hrun := lrun_trans _ _ _ _ _ h1 (tail448 rfl hpf (hI.opB (by omega)))
     rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
     refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
     · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, ht]
@@ -508,11 +561,11 @@ theorem glue_tail {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
   have hpa : (a.cpu k).pc = 177 := by rw [rel_pc m he k, hp]; exact hφ
   have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
   have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
-  refine ⟨[0, 0, 0, 0, 0, 0], ?_⟩
-  have hrun : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
-      some { pc := 3, id := (a.cpu k).id, l := (a.cpu k).l } := by
-    simp [lrun, hpa, a177, a178, a419, a448, a458, a2, isLoc, execInstr, Expr.eval, Cond.eval,
-      hpt, hpf]
+  refine ⟨[0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+  have h1 : lrun progAL a.g (a.cpu k) [0, 0, 0] =
+      some { pc := 448, id := (a.cpu k).id, l := (a.cpu k).l } := by
+    simp [lrun, hpa, a177, a178, a419, isLoc, execInstr, Expr.eval, Cond.eval, hpt]
+  have hrun := lrun_trans _ _ _ _ _ h1 (tail448 rfl hpf (hI.opB (by omega)))
   rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
   refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
   · simp only [RMap.abs, RMap.proj, execInstr]; rw [hp]; exact hφ1
@@ -536,15 +589,15 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
   cases hins : progL[(c.cpu k).pc]? with
   | none => exact ⟨a, ha, by rw [step_none hins]; exact he⟩
   | some ins =>
-    have hlt : (c.cpu k).pc < 792 := by
+    have hlt : (c.cpu k).pc < 1139 := by
       have := (List.getElem?_eq_some_iff.1 hins).1
       rw [progL_length] at this; exact this
     have hcl := cls_all _ hlt
     unfold cls at hcl
     simp only [hins, Bool.or_eq_true, beq_iff_eq] at hcl
     have hI : Inv a := inv_reach (by rw [progA_eq]; exact ha)
-    rcases hcl with (((((((((hs | hm) | hop) | htab) | hnull) | hop7) | htab7) | hsame) | hbrf) |
-      htail) | hdead
+    rcases hcl with ((((((((((hs | hm) | hop) | htab) | hnull) | hop7) | htab7) | hsame) | hbrf) |
+      htail) | hdead) | hxo
     · exact ⟨a, ha, stutter_rel m he hins hs⟩
     · obtain ⟨insA, hA, hk⟩ := matchOK_abs hm
       rw [← rel_pc m he k] at hA
@@ -567,6 +620,8 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
     · obtain ⟨vs, h⟩ := glue_tail (v := v) he (hI.loc k) htail
       exact ⟨_, ha.stepsK k vs, h⟩
     · exact (glue_dead he (hI.loc k) (mem_of_contains hdead)).elim
+    · obtain ⟨vs, h⟩ := glue_xo (v := v) he (hI.loc k) (mem_of_contains hxo)
+      exact ⟨_, ha.stepsK k vs, h⟩
 
 theorem init_rel : m.absS (init n) = m.projS (init n) := by
   have h0 : m.φ 0 = 0 := by decide +kernel
@@ -606,9 +661,9 @@ theorem open_file_count {s : Sys n} (h : Reach prog (init n) s) (x : Nat) (hx : 
     s.g "fcnt" x =
       countBelow s.g "slot" x SB + cpuSum s.cpu (fun c => (heldF (m.abs c)).count x) := by
   obtain ⟨a, hi, hw, hc⟩ := joined_inv h
-  rw [hw "fcnt" x rfl, countBelow_congr SB (fun j _ => hw "slot" j rfl), hi.fcount x hx]
-  congr 1
-  exact (cpuSum_congr (fun c => by simp only [hc c, heldF_proj])).symm
+  rw [hw "fcnt" x rfl, countBelow_congr SB (fun j _ => hw "slot" j rfl), hi.fcount x hx,
+    Fd.cpuSum_abs (f := fun c => (heldF c).count x) (cpu' := a.cpu) m.abs
+      (fun c => by simp only [hc c, heldF_proj])]
 
 /-- A file is freed exactly when the last reference goes: at count
 zero no slot names it and no CPU holds it, inside a call or out. -/

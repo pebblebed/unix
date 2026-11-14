@@ -10,7 +10,7 @@ import concurrency.adaptive_spec
 Descriptor tables (files/INVARIANTS.md, "Descriptors", "References";
 PLAN.md, decision 16): the program, emitted as files/fd.c by
 fd_gen.lean, and the invariant; the step theorem is fd_step.lean's
-closers over fd_w1..3.lean's windows, and fd_inv.lean carries it to
+closers over fd_w1..9.lean's windows, and fd_inv.lean carries it to
 the program with the adaptive lock's real bodies and states the
 theorems.
 
@@ -61,9 +61,28 @@ when it has none, leaves its table, installs a file it makes, looks one
 up and drops it, closes, dups, reads and sets a flag, reserves a slot
 (and perhaps a second while it holds the first) and of each in turn
 commits a file it makes or gives the slot back, or runs exec's close;
-the round's share and file to drop are put once at its end. So tables
-are shared by any number of CPUs at once, copied while shared, and
-closed by whichever put is last.
+the round's share and file to drop are put once, after these. So
+tables are shared by any number of CPUs at once, copied while shared,
+and closed by whichever put is last.
+
+The round then ends with one of two operations in the shapes of the
+call layer's texts, or neither (PLAN.md, grain c16; `roundTail`).
+The thirteenth is sys_fcntl's shape, of which sys_dup's is one arm
+(`opA`): a file looked up and held while a second call on the table
+is made, an install of that file, or a read or a set of the
+descriptor's flag in a second section of the lock, and the file put
+unless a slot took it. The fourteenth is sys_pipe2's with its two
+second halves (`opB`): two files made before any slot is reserved, a
+slot and then a second, a record of the table, the slots and the
+files kept in locals of their own and read back, then both slots
+committed, or both given back and both files put; a reserve that
+fails gives a first slot back and puts both. They are written as
+those texts are, test for test, so that the calls' own statements
+can be laid over them instruction by instruction
+(files/calls_fd.lean); the conditions and the constants are spelled
+as files/fcntl.lean and files/pipe2call.lean spell theirs. Nothing
+of them is emitted: fd.c is the functions' text, which did not
+change.
 
 The invariant (`Inv`): each CPU's facts about its locals (`LocOK`) and
 about the shared words it has a stake in (`GlobOK`: what the lock
@@ -93,6 +112,20 @@ needed the slot's emptiness carried across the mark's store (`cmSZ`,
 from `rempty` of the state before); and under x86-TSO the window in
 which dup2 names its new slot had to stop at the EBUSY path's
 release.
+
+The two operations of grain c16 went the same way, their clauses
+written from those of the functions' first copies (each body's
+clauses hold of its new copy at the same offsets, so each clause's
+range gained the copies') and met by the step theorem first. It
+refuted one place: that the install hands on the file held (`fHf`:
+`f` is `hf`) was stated to the store and not around the scan's back
+edge, so the second turn of the scan had lost it. What the
+fourteenth operation needed beyond
+the copies is where its ways out meet (`jB`: an error, or both slots
+held and the record of them true; a CPU holds a slot or a file there
+exactly when its result is no error) and that a failed reserve's
+answer is an error (`rvE`, `raE`, `rbE`), since the texts test
+`ERR_FIRST` where the table's own test uses `FD_MAX`.
 
 What is assumed beyond the model: nothing of memory ordering (the
 proof here is under SC; files/fd_tso.lean carries it to x86-TSO by
@@ -126,6 +159,14 @@ def errEBADF : Expr := .sym "ERR(EBADF)" (2 ^ 64 - 9)
 def errEINVAL : Expr := .sym "ERR(EINVAL)" (2 ^ 64 - 22)
 def errEMFILE : Expr := .sym "ERR(EMFILE)" (2 ^ 64 - 24)
 def errEBUSY : Expr := .sym "ERR(EBUSY)" (2 ^ 64 - 16)
+def errEPERM : Expr := .sym "ERR(EPERM)" (2 ^ 64 - 1)
+def errEFAULT : Expr := .sym "ERR(EFAULT)" (2 ^ 64 - 14)
+def errENFILE : Expr := .sym "ERR(ENFILE)" (2 ^ 64 - 23)
+/-- syscall.h's `IS_ERR(x)` and `!IS_ERR(x)`, as the call layer's
+texts spell them (files/fdtab.lean's `isErr`, files/pipe2call.lean's
+`okC`). -/
+def isErr (x : String) : Cond := .lt (.sym "ERR_FIRST - 1" (2 ^ 64 - 4096)) (.var x)
+def okC (x : String) : Cond := .lt (.var x) (.sym "ERR_FIRST" (2 ^ 64 - 4095))
 
 /-- Slot `i` of table `t`, and its close-on-exec flag: one word each,
 at `t * FD_MAX + i`. -/
@@ -374,13 +415,142 @@ def setCl (acq rel : Stmt) : Stmt := seqs [
            unlockOn "fdt" rel])
     .skip]
 
+/-- fcntl's requests, as files/fcntl.lean spells them. -/
+def fDupfd : Expr := .sym "F_DUPFD" 0
+def fGetfd : Expr := .sym "F_GETFD" 1
+def fSetfd : Expr := .sym "F_SETFD" 2
+def fGetfl : Expr := .sym "F_GETFL" 3
+def fSetfl : Expr := .sym "F_SETFL" 4
+def fDupfdCloexec : Expr := .sym "F_DUPFD_CLOEXEC" 1030
+
+/-- A request an O_PATH file refuses (files/fcntl.lean's `refused`). -/
+def refusedA : Cond :=
+  .and (.ne (v "rf") (.lit 0))
+    (.and (.ne (v "cmd") fDupfd) (.and (.ne (v "cmd") fDupfdCloexec)
+      (.and (.ne (v "cmd") fGetfd) (.and (.ne (v "cmd") fSetfd) (.ne (v "cmd") fGetfl)))))
+
+/-- The test's thirteenth operation, in the shape of the calls that
+hold a looked-up file across a second call on the table (sys_fcntl's
+text, files/fcntl.lean; sys_dup's is its F_DUPFD arm): look a file
+up; with it held (`hf`), by the request `cmd` and whether the file
+refuses it (`rf`), install it, or read or set the descriptor's flag
+in a second section of the table's lock, or neither; put it unless a
+slot took it. The descriptor, the request, the flag and the lowest
+slot are the caller's, chosen first. -/
+def opA (acq rel : Stmt) : Stmt := seqs [
+  .choose "fd" (.lit (FDMAX + 1)),
+  .choose "cloexec" (.lit 2),
+  .choose "minfd" (.lit (FDMAX + 1)),
+  .choose "on" (.lit 2),
+  .choose "cmd" (.lit 1031),
+  .assign "fdt" (v "tab"),
+  .ite (.eq (v "fdt") NONE) .skip
+    (seqs [.call "f = fd_lookup(fdt, fd)" (lookup acq rel),
+           .assign "hf" (v "f"),
+           .ite (.eq (v "hf") NONE) .skip
+             (seqs [.choose "rf" (.lit 2),
+                    .ite refusedA (filePut "hf")
+                      (.ite (.or (.eq (v "cmd") fDupfd) (.eq (v "cmd") fDupfdCloexec))
+                        (seqs [.call "r = fd_install(fdt, f, cloexec, minfd)" (install acq rel),
+                               .ite (isErr "r") (filePut "hf") .skip])
+                        (seqs [.ite (.eq (v "cmd") fGetfd)
+                                 (.call "r = fd_get_cloexec(fdt, fd)" (getCl acq rel))
+                                 (.ite (.eq (v "cmd") fSetfd)
+                                   (.call "r = fd_set_cloexec(fdt, fd, on)" (setCl acq rel))
+                                   (.ite (.eq (v "cmd") fGetfl) .skip
+                                     (.ite (.eq (v "cmd") fSetfl) .skip .skip))),
+                               filePut "hf"]))])])]
+
+/-- Two files made, each with one reference, or none: the model of
+files/pipe_alloc.c's `pipe_create` (files/pipe.h: no error answers
+two distinct files with one reference each, an error makes nothing).
+`pr` is the result. -/
+def makeTwo : Stmt := seqs [
+  .choose "nf" (.lit NF),
+  .assign "nf" (.add (v "nf") (.lit 1)),
+  .cas "ok" (fcntOf (v "nf")) (.lit 0) (.lit 1),
+  .ite (.eq (v "ok") (.lit 0))
+    (seqs [.assign "fa" (v "nf"),
+           .choose "nf" (.lit NF),
+           .assign "nf" (.add (v "nf") (.lit 1)),
+           .cas "ok" (fcntOf (v "nf")) (.lit 0) (.lit 1),
+           .ite (.eq (v "ok") (.lit 0))
+             (.seq (.assign "fb" (v "nf")) (.assign "pr" (.lit 0)))
+             (.seq (filePut "fa") (.assign "pr" errENFILE))])
+    (.assign "pr" errENFILE)]
+
+/-- A reserve from slot 0 into `x`; a commit of `y` to the slot `x`;
+the giving back of the slot `x`: the calls sys_pipe2 makes. -/
+def rsvTo (x : String) (acq rel : Stmt) : Stmt :=
+  seqs [.assign "minfd" (.lit 0), reserve acq rel, .assign x (v "r")]
+def cmtOf (x y : String) (acq rel : Stmt) : Stmt :=
+  seqs [.assign "fd" (v x), .assign "f" (v y), .choose "cloexec" (.lit 2), commit acq rel]
+def unrOf (x : String) (acq rel : Stmt) : Stmt := .seq (.assign "fd" (v x)) (unreserve acq rel)
+
+/-- pipe2_keep's record and pipe2_kept's reading of it back: the
+table, the two slots and the two files, in locals of their own that
+nothing else assigns (files/pipe2call.lean's `keepBody`, `keptBody`:
+the thread's scratch area, between the call's two halves). -/
+def keepB : Stmt := seqs [
+  .assign "kT" (v "fdt"), .assign "kA" (v "ra"), .assign "kB" (v "rb"),
+  .assign "kRd" (v "fa"), .assign "kWr" (v "fb")]
+def keptB : Stmt := seqs [
+  .assign "fdt" (v "kT"), .assign "ra" (v "kA"), .assign "rb" (v "kB"),
+  .assign "fa" (v "kRd"), .assign "fb" (v "kWr")]
+
+/-- After both files are made: a slot and then a second and the
+record kept, or the files put (files/pipe2call.lean's `reserves`). -/
+def reservesB (acq rel : Stmt) : Stmt :=
+  .seq (.call "ra = fd_reserve(fdt, 0)" (rsvTo "ra" acq rel))
+    (.ite (okC "ra")
+      (.seq (.call "rb = fd_reserve(fdt, 0)" (rsvTo "rb" acq rel))
+        (.ite (okC "rb")
+          (.seq (.call "pipe2_keep(fdt, ra, rb, fa, fb)" keepB) (.assign "pr" (.lit 0)))
+          (seqs [.call "fd_unreserve(fdt, ra)" (unrOf "ra" acq rel),
+                 filePut "fa", filePut "fb", .assign "pr" (v "rb")])))
+      (seqs [filePut "fa", filePut "fb", .assign "pr" (v "ra")]))
+
+/-- The record read back; both slots given back and both files put. -/
+def abortB (acq rel : Stmt) : Stmt := seqs [
+  .call "pipe2_kept(&fdt, &ra, &rb, &fa, &fb)" keptB,
+  .call "fd_unreserve(fdt, ra)" (unrOf "ra" acq rel),
+  .call "fd_unreserve(fdt, rb)" (unrOf "rb" acq rel),
+  filePut "fa", filePut "fb", .assign "pr" errEFAULT]
+
+/-- The record read back; each file committed to its slot. -/
+def commitB (acq rel : Stmt) : Stmt := seqs [
+  .call "pipe2_kept(&fdt, &ra, &rb, &fa, &fb)" keptB,
+  .call "fd_commit(fdt, ra, fa, cloexec)" (cmtOf "ra" "fa" acq rel),
+  .call "fd_commit(fdt, rb, fb, cloexec)" (cmtOf "rb" "fb" acq rel)]
+
+/-- The test's fourteenth operation, in sys_pipe2's shape
+(files/pipe2call.lean's `make`, then by its result one of `commit`
+and `abort`): two files made; a slot reserved and then a second;
+both committed, or both given back and both files put; a reserve
+that fails gives a first slot back and puts both. `pr` is the call's
+result, 0 exactly when both slots are held for the second half,
+which names them, the files and the table by the record the first
+half kept. -/
+def opB (acq rel : Stmt) : Stmt := seqs [
+  .assign "fdt" (v "tab"),
+  .ite (.eq (v "fdt") NONE) (.assign "pr" errEPERM)
+    (seqs [.choose "fl" (.lit 2),
+           .ite (.eq (v "fl") (.lit 0)) (.assign "pr" errEINVAL)
+             (seqs [.call "pr = pipe_create(&fa, &fb)" makeTwo,
+                    .ite (okC "pr") (reservesB acq rel) .skip])]),
+  .ite (okC "pr")
+    (seqs [.choose "go" (.lit 2),
+           .ite (.ne (v "go") (.lit 0)) (abortB acq rel) (commitB acq rel)])
+    .skip]
+
 /-- An `if` chain on the test's operation. -/
 def opChain : Nat → List Stmt → Stmt
   | _, [] => .skip
   | _, [s] => s
   | k, s :: r => .ite (.eq (v "op") (.lit k)) s (opChain (k + 1) r)
 
-/-- What every CPU in the proof runs, forever. A CPU is a thread of a
+/-- The first part of a round of what every CPU in the proof runs,
+forever (`test`, below, adds `roundTail`). A CPU is a thread of a
 group whose table is `tab` (0: none). It makes a table, copies its
 table and offers the copy in the box, offers a share of its table in
 the box, takes a table from the box when it has none, leaves its
@@ -389,10 +559,9 @@ up and drops it, closes, dups, reads and sets a flag, reserves a slot
 (and perhaps a second while it holds the first) and of each in turn
 commits a file it makes or gives the slot back, or runs exec's
 close. A share or a file the CPU is done with is dropped once, at the
-end of the round (`pt`, `pf`). -/
-def test (acq rel : Stmt) : Stmt :=
-  .seq initCpu
-  (.«while» .tt (seqs [
+end of this part (`pt`, `pf`). -/
+def roundHead (acq rel : Stmt) : Stmt :=
+  seqs [
     .choose "op" (.lit 13),
     opChain 0 [
       -- 0: make a table
@@ -509,7 +678,20 @@ def test (acq rel : Stmt) : Stmt :=
       .skip,
     .ite (.ne (v "pf") (.lit 0))
       (seqs [.assign "f" (v "pf"), filePut "f", .assign "pf" (.lit 0)])
-      .skip]))
+      .skip]
+
+/-- The round's end: one of the two operations in the call layer's
+shapes, or neither, by a second choice into `op` (13, 14, or any
+other value). -/
+def roundTail (acq rel : Stmt) : Stmt :=
+  .seq (.choose "op" (.lit 16))
+    (.ite (.eq (v "op") (.lit 13)) (opA acq rel)
+      (.ite (.eq (v "op") (.lit 14)) (opB acq rel) .skip))
+
+/-- What every CPU in the proof runs, forever: a round's first
+thirteen operations and its drops (`roundHead`), then `roundTail`. -/
+def test (acq rel : Stmt) : Stmt :=
+  .seq initCpu (.«while» .tt (.seq (roundHead acq rel) (roundTail acq rel)))
 
 /-- The program as the C has it, the real lock inlined. -/
 def progC : List Instr := compile (test acquire release) 0
@@ -517,13 +699,13 @@ def progC : List Instr := compile (test acquire release) 0
 def progA : List Instr := compile (test absAcquire absRelease) 0
 
 
-set_option maxRecDepth 16000 in
+set_option maxRecDepth 40000 in
 /-- The abstract program as a literal. -/
 def progAL : List Instr :=
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 459,   -- 2
+      .br .tt 806,   -- 2
       .choose "op" (.lit 13),   -- 3
       .br (.eq (.var "op") (.lit 0)) 17,   -- 4
       .br (.eq (.var "tab") (.lit 0)) 16,   -- 5
@@ -979,36 +1161,402 @@ def progAL : List Instr :=
       .jmp 452,   -- 455
       .assign "pf" (.lit 0),   -- 456
       .jmp 458,   -- 457
-      .jmp 2   -- 458
+      .choose "op" (.lit 16),   -- 458
+      .br (.eq (.var "op") (.lit 13)) 584,   -- 459
+      .choose "fd" (.lit 129),   -- 460
+      .choose "cloexec" (.lit 2),   -- 461
+      .choose "minfd" (.lit 129),   -- 462
+      .choose "on" (.lit 2),   -- 463
+      .choose "cmd" (.lit 1031),   -- 464
+      .assign "fdt" (.var "tab"),   -- 465
+      .br (.eq (.var "fdt") (.sym "NULL" 0)) 468,   -- 466
+      .jmp 583,   -- 467
+      .assign "f" (.sym "NULL" 0),   -- 468
+      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 485,   -- 469
+      .assign "l" (.var "fdt"),   -- 470
+      .assign "me" .cpu,   -- 471
+      .load "self" (Ref.at "current" (.var "me")),   -- 472
+      .br .tt 479,   -- 473
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 474
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 478,   -- 475
+      .jmp 479,   -- 476
+      .jmp 478,   -- 477
+      .jmp 473,   -- 478
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 479
+      .br (.ne (.var "f") (.sym "NULL" 0)) 483,   -- 480
+      .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 481
+      .jmp 483,   -- 482
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 483
+      .jmp 485,   -- 484
+      .assign "hf" (.var "f"),   -- 485
+      .br (.eq (.var "hf") (.sym "NULL" 0)) 488,   -- 486
+      .jmp 583,   -- 487
+      .choose "rf" (.lit 2),   -- 488
+      .br (.and (.ne (.var "rf") (.lit 0)) (.and (.ne (.var "cmd") (.sym "F_DUPFD" 0)) (.and (.ne (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030)) (.and (.ne (.var "cmd") (.sym "F_GETFD" 1)) (.and (.ne (.var "cmd") (.sym "F_SETFD" 2)) (.ne (.var "cmd") (.sym "F_GETFL" 3))))))) 497,   -- 489
+      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 490
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 491
+      .br (.ne (.var "sn") (.var "ov")) 496,   -- 492
+      .assign "ov" (.var "sn"),   -- 493
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 494
+      .jmp 492,   -- 495
+      .jmp 583,   -- 496
+      .br (.or (.eq (.var "cmd") (.sym "F_DUPFD" 0)) (.eq (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030))) 534,   -- 497
+      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 498
+      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 524,   -- 499
+      .assign "l" (.var "fdt"),   -- 500
+      .assign "me" .cpu,   -- 501
+      .load "self" (Ref.at "current" (.var "me")),   -- 502
+      .br .tt 509,   -- 503
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 504
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 508,   -- 505
+      .jmp 509,   -- 506
+      .jmp 508,   -- 507
+      .jmp 503,   -- 508
+      .assign "i" (.var "minfd"),   -- 509
+      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 522,   -- 510
+      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 511
+      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 512
+      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 520,   -- 513
+      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "f"),   -- 514
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "cloexec"),   -- 515
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 516
+      .assign "r" (.var "i"),   -- 517
+      .jmp 525,   -- 518
+      .jmp 520,   -- 519
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 520
+      .jmp 510,   -- 521
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 522
+      .jmp 525,   -- 523
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 524
+      .br (.lt (.sym "ERR_FIRST - 1" 18446744073709547520) (.var "r")) 533,   -- 525
+      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 526
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 527
+      .br (.ne (.var "sn") (.var "ov")) 532,   -- 528
+      .assign "ov" (.var "sn"),   -- 529
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 530
+      .jmp 528,   -- 531
+      .jmp 533,   -- 532
+      .jmp 583,   -- 533
+      .br (.eq (.var "cmd") (.sym "F_GETFD" 1)) 553,   -- 534
+      .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 535
+      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 552,   -- 536
+      .assign "l" (.var "fdt"),   -- 537
+      .assign "me" .cpu,   -- 538
+      .load "self" (Ref.at "current" (.var "me")),   -- 539
+      .br .tt 546,   -- 540
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 541
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 545,   -- 542
+      .jmp 546,   -- 543
+      .jmp 545,   -- 544
+      .jmp 540,   -- 545
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 546
+      .br (.ne (.var "f") (.sym "NULL" 0)) 550,   -- 547
+      .load "r" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 548
+      .jmp 550,   -- 549
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 550
+      .jmp 552,   -- 551
+      .jmp 577,   -- 552
+      .br (.eq (.var "cmd") (.sym "F_SETFD" 2)) 573,   -- 553
+      .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 554
+      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 572,   -- 555
+      .assign "l" (.var "fdt"),   -- 556
+      .assign "me" .cpu,   -- 557
+      .load "self" (Ref.at "current" (.var "me")),   -- 558
+      .br .tt 565,   -- 559
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 560
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 564,   -- 561
+      .jmp 565,   -- 562
+      .jmp 564,   -- 563
+      .jmp 559,   -- 564
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 565
+      .br (.ne (.var "f") (.sym "NULL" 0)) 570,   -- 566
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "on"),   -- 567
+      .assign "r" (.lit 0),   -- 568
+      .jmp 570,   -- 569
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 570
+      .jmp 572,   -- 571
+      .jmp 577,   -- 572
+      .br (.eq (.var "cmd") (.sym "F_GETFL" 3)) 575,   -- 573
+      .jmp 577,   -- 574
+      .br (.eq (.var "cmd") (.sym "F_SETFL" 4)) 577,   -- 575
+      .jmp 577,   -- 576
+      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 577
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 578
+      .br (.ne (.var "sn") (.var "ov")) 583,   -- 579
+      .assign "ov" (.var "sn"),   -- 580
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 581
+      .jmp 579,   -- 582
+      .jmp 805,   -- 583
+      .br (.eq (.var "op") (.lit 14)) 805,   -- 584
+      .assign "fdt" (.var "tab"),   -- 585
+      .br (.eq (.var "fdt") (.sym "NULL" 0)) 589,   -- 586
+      .assign "pr" (.sym "ERR(EPERM)" 18446744073709551615),   -- 587
+      .jmp 720,   -- 588
+      .choose "fl" (.lit 2),   -- 589
+      .br (.eq (.var "fl") (.lit 0)) 593,   -- 590
+      .assign "pr" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 591
+      .jmp 720,   -- 592
+      .choose "nf" (.lit 3),   -- 593
+      .assign "nf" (.add (.var "nf") (.lit 1)),   -- 594
+      .cas "ok" (Ref.at "fcnt" (.var "nf")) (.lit 0) (.lit 1),   -- 595
+      .br (.eq (.var "ok") (.lit 0)) 613,   -- 596
+      .assign "fa" (.var "nf"),   -- 597
+      .choose "nf" (.lit 3),   -- 598
+      .assign "nf" (.add (.var "nf") (.lit 1)),   -- 599
+      .cas "ok" (Ref.at "fcnt" (.var "nf")) (.lit 0) (.lit 1),   -- 600
+      .br (.eq (.var "ok") (.lit 0)) 605,   -- 601
+      .assign "fb" (.var "nf"),   -- 602
+      .assign "pr" (.lit 0),   -- 603
+      .jmp 612,   -- 604
+      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 605
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 606
+      .br (.ne (.var "sn") (.var "ov")) 611,   -- 607
+      .assign "ov" (.var "sn"),   -- 608
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 609
+      .jmp 607,   -- 610
+      .assign "pr" (.sym "ERR(ENFILE)" 18446744073709551593),   -- 611
+      .jmp 614,   -- 612
+      .assign "pr" (.sym "ERR(ENFILE)" 18446744073709551593),   -- 613
+      .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 720,   -- 614
+      .assign "minfd" (.lit 0),   -- 615
+      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 616
+      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 641,   -- 617
+      .assign "l" (.var "fdt"),   -- 618
+      .assign "me" .cpu,   -- 619
+      .load "self" (Ref.at "current" (.var "me")),   -- 620
+      .br .tt 627,   -- 621
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 622
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 626,   -- 623
+      .jmp 627,   -- 624
+      .jmp 626,   -- 625
+      .jmp 621,   -- 626
+      .assign "i" (.var "minfd"),   -- 627
+      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 639,   -- 628
+      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 629
+      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 630
+      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 637,   -- 631
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 632
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 633
+      .assign "r" (.var "i"),   -- 634
+      .jmp 642,   -- 635
+      .jmp 637,   -- 636
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 637
+      .jmp 628,   -- 638
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 639
+      .jmp 642,   -- 640
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 641
+      .assign "ra" (.var "r"),   -- 642
+      .br (.lt (.var "ra") (.sym "ERR_FIRST" 18446744073709547521)) 706,   -- 643
+      .assign "minfd" (.lit 0),   -- 644
+      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 645
+      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 670,   -- 646
+      .assign "l" (.var "fdt"),   -- 647
+      .assign "me" .cpu,   -- 648
+      .load "self" (Ref.at "current" (.var "me")),   -- 649
+      .br .tt 656,   -- 650
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 651
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 655,   -- 652
+      .jmp 656,   -- 653
+      .jmp 655,   -- 654
+      .jmp 650,   -- 655
+      .assign "i" (.var "minfd"),   -- 656
+      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 668,   -- 657
+      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 658
+      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 659
+      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 666,   -- 660
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 661
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 662
+      .assign "r" (.var "i"),   -- 663
+      .jmp 671,   -- 664
+      .jmp 666,   -- 665
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 666
+      .jmp 657,   -- 667
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 668
+      .jmp 671,   -- 669
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 670
+      .assign "rb" (.var "r"),   -- 671
+      .br (.lt (.var "rb") (.sym "ERR_FIRST" 18446744073709547521)) 680,   -- 672
+      .assign "kT" (.var "fdt"),   -- 673
+      .assign "kA" (.var "ra"),   -- 674
+      .assign "kB" (.var "rb"),   -- 675
+      .assign "kRd" (.var "fa"),   -- 676
+      .assign "kWr" (.var "fb"),   -- 677
+      .assign "pr" (.lit 0),   -- 678
+      .jmp 705,   -- 679
+      .assign "fd" (.var "ra"),   -- 680
+      .assign "l" (.var "fdt"),   -- 681
+      .assign "me" .cpu,   -- 682
+      .load "self" (Ref.at "current" (.var "me")),   -- 683
+      .br .tt 690,   -- 684
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 685
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 689,   -- 686
+      .jmp 690,   -- 687
+      .jmp 689,   -- 688
+      .jmp 684,   -- 689
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 690
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 691
+      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 692
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 693
+      .br (.ne (.var "sn") (.var "ov")) 698,   -- 694
+      .assign "ov" (.var "sn"),   -- 695
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 696
+      .jmp 694,   -- 697
+      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 698
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 699
+      .br (.ne (.var "sn") (.var "ov")) 704,   -- 700
+      .assign "ov" (.var "sn"),   -- 701
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 702
+      .jmp 700,   -- 703
+      .assign "pr" (.var "rb"),   -- 704
+      .jmp 719,   -- 705
+      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 706
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 707
+      .br (.ne (.var "sn") (.var "ov")) 712,   -- 708
+      .assign "ov" (.var "sn"),   -- 709
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 710
+      .jmp 708,   -- 711
+      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 712
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 713
+      .br (.ne (.var "sn") (.var "ov")) 718,   -- 714
+      .assign "ov" (.var "sn"),   -- 715
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 716
+      .jmp 714,   -- 717
+      .assign "pr" (.var "ra"),   -- 718
+      .jmp 720,   -- 719
+      .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 804,   -- 720
+      .choose "go" (.lit 2),   -- 721
+      .br (.ne (.var "go") (.lit 0)) 766,   -- 722
+      .assign "fdt" (.var "kT"),   -- 723
+      .assign "ra" (.var "kA"),   -- 724
+      .assign "rb" (.var "kB"),   -- 725
+      .assign "fa" (.var "kRd"),   -- 726
+      .assign "fb" (.var "kWr"),   -- 727
+      .assign "fd" (.var "ra"),   -- 728
+      .assign "l" (.var "fdt"),   -- 729
+      .assign "me" .cpu,   -- 730
+      .load "self" (Ref.at "current" (.var "me")),   -- 731
+      .br .tt 738,   -- 732
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 733
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 737,   -- 734
+      .jmp 738,   -- 735
+      .jmp 737,   -- 736
+      .jmp 732,   -- 737
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 738
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 739
+      .assign "fd" (.var "rb"),   -- 740
+      .assign "l" (.var "fdt"),   -- 741
+      .assign "me" .cpu,   -- 742
+      .load "self" (Ref.at "current" (.var "me")),   -- 743
+      .br .tt 750,   -- 744
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 745
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 749,   -- 746
+      .jmp 750,   -- 747
+      .jmp 749,   -- 748
+      .jmp 744,   -- 749
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 750
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 751
+      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 752
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 753
+      .br (.ne (.var "sn") (.var "ov")) 758,   -- 754
+      .assign "ov" (.var "sn"),   -- 755
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 756
+      .jmp 754,   -- 757
+      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 758
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 759
+      .br (.ne (.var "sn") (.var "ov")) 764,   -- 760
+      .assign "ov" (.var "sn"),   -- 761
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 762
+      .jmp 760,   -- 763
+      .assign "pr" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 764
+      .jmp 803,   -- 765
+      .assign "fdt" (.var "kT"),   -- 766
+      .assign "ra" (.var "kA"),   -- 767
+      .assign "rb" (.var "kB"),   -- 768
+      .assign "fa" (.var "kRd"),   -- 769
+      .assign "fb" (.var "kWr"),   -- 770
+      .assign "fd" (.var "ra"),   -- 771
+      .assign "f" (.var "fa"),   -- 772
+      .choose "cloexec" (.lit 2),   -- 773
+      .assign "l" (.var "fdt"),   -- 774
+      .assign "me" .cpu,   -- 775
+      .load "self" (Ref.at "current" (.var "me")),   -- 776
+      .br .tt 783,   -- 777
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 778
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 782,   -- 779
+      .jmp 783,   -- 780
+      .jmp 782,   -- 781
+      .jmp 777,   -- 782
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 783
+      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 784
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 785
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 786
+      .assign "fd" (.var "rb"),   -- 787
+      .assign "f" (.var "fb"),   -- 788
+      .choose "cloexec" (.lit 2),   -- 789
+      .assign "l" (.var "fdt"),   -- 790
+      .assign "me" .cpu,   -- 791
+      .load "self" (Ref.at "current" (.var "me")),   -- 792
+      .br .tt 799,   -- 793
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 794
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 798,   -- 795
+      .jmp 799,   -- 796
+      .jmp 798,   -- 797
+      .jmp 793,   -- 798
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 799
+      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 800
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 801
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 802
+      .jmp 804,   -- 803
+      .jmp 805,   -- 804
+      .jmp 2   -- 805
     ] 
 
-set_option maxRecDepth 16000 in
+set_option maxRecDepth 40000 in
 theorem progA_eq : progA = progAL := by
   decide
 
 /-! ## Roles by pc -/
 
 /-- This CPU's thread holds its table's lock (`l`): from a successful
-exchange to the release, at each of the twelve sites (copy, install,
-lookup, close, dup2, the flag's read and set, exec's close, the two
-reserves, the commit, the giving back). -/
-def hCp (c : Cpu) : Prop := (c.pc = 36 ∧ c.l "old" = 0) ∨ c.pc = 37 ∨ (40 ≤ c.pc ∧ c.pc ≤ 51)
+exchange to the release, at each site of the twelve functions (copy,
+install, lookup, close, dup2, the flag's read and set, exec's close,
+the two reserves, the commit, the giving back), the copies in the
+test's last two operations among them. -/
+def hCp (c : Cpu) : Prop :=
+  (c.pc = 36 ∧ c.l "old" = 0) ∨ c.pc = 37 ∨ (40 ≤ c.pc ∧ c.pc ≤ 51)
 def hIn (c : Cpu) : Prop :=
-  (c.pc = 98 ∧ c.l "old" = 0) ∨ c.pc = 99 ∨ (102 ≤ c.pc ∧ c.pc ≤ 109) ∨ (112 ≤ c.pc ∧ c.pc ≤ 115)
-def hLu (c : Cpu) : Prop := (c.pc = 135 ∧ c.l "old" = 0) ∨ c.pc = 136 ∨ (139 ≤ c.pc ∧ c.pc ≤ 143)
-def hCl (c : Cpu) : Prop := (c.pc = 159 ∧ c.l "old" = 0) ∨ c.pc = 160 ∨ (163 ≤ c.pc ∧ c.pc ≤ 166)
+  (c.pc = 98 ∧ c.l "old" = 0) ∨ c.pc = 99 ∨ (102 ≤ c.pc ∧ c.pc ≤ 109) ∨ (112 ≤ c.pc ∧ c.pc ≤ 115) ∨
+    (c.pc = 505 ∧ c.l "old" = 0) ∨ c.pc = 506 ∨ (509 ≤ c.pc ∧ c.pc ≤ 516) ∨ (519 ≤ c.pc ∧ c.pc ≤ 522)
+def hLu (c : Cpu) : Prop :=
+  (c.pc = 135 ∧ c.l "old" = 0) ∨ c.pc = 136 ∨ (139 ≤ c.pc ∧ c.pc ≤ 143) ∨ (c.pc = 475 ∧ c.l "old" = 0) ∨
+    c.pc = 476 ∨ (479 ≤ c.pc ∧ c.pc ≤ 483)
+def hCl (c : Cpu) : Prop :=
+  (c.pc = 159 ∧ c.l "old" = 0) ∨ c.pc = 160 ∨ (163 ≤ c.pc ∧ c.pc ≤ 166)
 def hDp (c : Cpu) : Prop :=
   (c.pc = 192 ∧ c.l "old" = 0) ∨ c.pc = 193 ∨ (196 ≤ c.pc ∧ c.pc ≤ 198) ∨ (200 ≤ c.pc ∧ c.pc ≤ 203) ∨
   (206 ≤ c.pc ∧ c.pc ≤ 214)
-def hGc (c : Cpu) : Prop := (c.pc = 238 ∧ c.l "old" = 0) ∨ c.pc = 239 ∨ (242 ≤ c.pc ∧ c.pc ≤ 246)
-def hSc (c : Cpu) : Prop := (c.pc = 262 ∧ c.l "old" = 0) ∨ c.pc = 263 ∨ (266 ≤ c.pc ∧ c.pc ≤ 271)
-def hCe (c : Cpu) : Prop := (c.pc = 393 ∧ c.l "old" = 0) ∨ c.pc = 394 ∨ (397 ≤ c.pc ∧ c.pc ≤ 408)
+def hGc (c : Cpu) : Prop :=
+  (c.pc = 238 ∧ c.l "old" = 0) ∨ c.pc = 239 ∨ (242 ≤ c.pc ∧ c.pc ≤ 246) ∨ (c.pc = 542 ∧ c.l "old" = 0) ∨
+    c.pc = 543 ∨ (546 ≤ c.pc ∧ c.pc ≤ 550)
+def hSc (c : Cpu) : Prop :=
+  (c.pc = 262 ∧ c.l "old" = 0) ∨ c.pc = 263 ∨ (266 ≤ c.pc ∧ c.pc ≤ 271) ∨ (c.pc = 561 ∧ c.l "old" = 0) ∨
+    c.pc = 562 ∨ (565 ≤ c.pc ∧ c.pc ≤ 570)
+def hCe (c : Cpu) : Prop :=
+  (c.pc = 393 ∧ c.l "old" = 0) ∨ c.pc = 394 ∨ (397 ≤ c.pc ∧ c.pc ≤ 408)
 def hR1 (c : Cpu) : Prop :=
-  (c.pc = 287 ∧ c.l "old" = 0) ∨ c.pc = 288 ∨ (291 ≤ c.pc ∧ c.pc ≤ 297) ∨ (300 ≤ c.pc ∧ c.pc ≤ 303)
+  (c.pc = 287 ∧ c.l "old" = 0) ∨ c.pc = 288 ∨ (291 ≤ c.pc ∧ c.pc ≤ 297) ∨ (300 ≤ c.pc ∧ c.pc ≤ 303) ∨
+    (c.pc = 623 ∧ c.l "old" = 0) ∨ c.pc = 624 ∨ (627 ≤ c.pc ∧ c.pc ≤ 633) ∨ (636 ≤ c.pc ∧ c.pc ≤ 639) ∨
+    (c.pc = 652 ∧ c.l "old" = 0) ∨ c.pc = 653 ∨ (656 ≤ c.pc ∧ c.pc ≤ 662) ∨ (665 ≤ c.pc ∧ c.pc ≤ 668)
 def hR2 (c : Cpu) : Prop :=
   (c.pc = 318 ∧ c.l "old" = 0) ∨ c.pc = 319 ∨ (322 ≤ c.pc ∧ c.pc ≤ 328) ∨ (331 ≤ c.pc ∧ c.pc ≤ 334)
-def hCm (c : Cpu) : Prop := (c.pc = 358 ∧ c.l "old" = 0) ∨ c.pc = 359 ∨ (362 ≤ c.pc ∧ c.pc ≤ 365)
-def hUr (c : Cpu) : Prop := (c.pc = 372 ∧ c.l "old" = 0) ∨ c.pc = 373 ∨ (376 ≤ c.pc ∧ c.pc ≤ 377)
+def hCm (c : Cpu) : Prop :=
+  (c.pc = 358 ∧ c.l "old" = 0) ∨ c.pc = 359 ∨ (362 ≤ c.pc ∧ c.pc ≤ 365) ∨ (c.pc = 779 ∧ c.l "old" = 0) ∨
+    c.pc = 780 ∨ (783 ≤ c.pc ∧ c.pc ≤ 786) ∨ (c.pc = 795 ∧ c.l "old" = 0) ∨ c.pc = 796 ∨
+    (799 ≤ c.pc ∧ c.pc ≤ 802)
+def hUr (c : Cpu) : Prop :=
+  (c.pc = 372 ∧ c.l "old" = 0) ∨ c.pc = 373 ∨ (376 ≤ c.pc ∧ c.pc ≤ 377) ∨ (c.pc = 686 ∧ c.l "old" = 0) ∨
+    c.pc = 687 ∨ (690 ≤ c.pc ∧ c.pc ≤ 691) ∨ (c.pc = 734 ∧ c.l "old" = 0) ∨ c.pc = 735 ∨
+    (738 ≤ c.pc ∧ c.pc ≤ 739) ∨ (c.pc = 746 ∧ c.l "old" = 0) ∨ c.pc = 747 ∨ (750 ≤ c.pc ∧ c.pc ≤ 751)
 def holdsL (c : Cpu) : Prop :=
   hCp c ∨ hIn c ∨ hLu c ∨ hCl c ∨ hDp c ∨ hGc c ∨ hSc c ∨ hCe c ∨ hR1 c ∨ hR2 c ∨ hCm c ∨ hUr c
 
@@ -1040,7 +1588,8 @@ def putHeld (c : Cpu) (b : Nat) : Prop :=
 /-- The round's drop of `pf` has happened. -/
 def pfDropped (c : Cpu) : Prop := ((c.pc = 452 ∨ c.pc = 455) ∧ c.l "sn" = c.l "ov") ∨ c.pc = 456
 /-- The round's drop of `pt` has happened. -/
-def ptDropped (c : Cpu) : Prop := ((c.pc = 423 ∨ c.pc = 426) ∧ c.l "sn" = c.l "ov") ∨ (427 ≤ c.pc ∧ c.pc ≤ 446)
+def ptDropped (c : Cpu) : Prop := ((c.pc = 423 ∨ c.pc = 426) ∧ c.l "sn" = c.l "ov") ∨
+    (427 ≤ c.pc ∧ c.pc ≤ 446)
 
 instance (c : Cpu) (b : Nat) : Decidable (putHeld c b) := by unfold putHeld; infer_instance
 instance (c : Cpu) : Decidable (pfDropped c) := by unfold pfDropped; infer_instance
@@ -1050,14 +1599,18 @@ instance (c : Cpu) : Decidable (ptDropped c) := by unfold ptDropped; infer_insta
 
 The references a CPU holds, as the list of what it names: a file made
 and not yet installed, a file looked up, a file whose slot was emptied
-and not yet put, the round's file to drop. A value 0 names nothing and
-counts toward no file. -/
+and not yet put, the round's file to drop; the file the thirteenth
+operation looked up, until a slot takes it or it is put (`hf`), and
+the fourteenth's two, from their making to their commits or their
+puts (`fa`, `fb`). A value 0 names nothing and counts toward no
+file. -/
 
 def heldF (c : Cpu) : List Nat :=
-  (if (c.pc = 86 ∧ c.l "ok" = 0) ∨ c.pc = 87 ∨ c.pc = 88 then [c.l "nf"] else []) ++
+  (if (c.pc = 86 ∧ c.l "ok" = 0) ∨ c.pc = 87 ∨ c.pc = 88 ∨ (c.pc = 596 ∧ c.l "ok" = 0) ∨ c.pc = 597 ∨
+      (c.pc = 601 ∧ c.l "ok" = 0) ∨ c.pc = 602 then [c.l "nf"] else []) ++
   (if (89 ≤ c.pc ∧ c.pc ≤ 107) ∨ (113 ≤ c.pc ∧ c.pc ≤ 117) ∨ (c.pc = 118 ∧ 128 ≤ c.l "r") ∨ c.pc = 120
    then [c.l "f"] else []) ++
-  (if 142 ≤ c.pc ∧ c.pc ≤ 145 then [c.l "f"] else []) ++
+  (if (142 ≤ c.pc ∧ c.pc ≤ 145) ∨ (482 ≤ c.pc ∧ c.pc ≤ 485) then [c.l "f"] else []) ++
   (if (165 ≤ c.pc ∧ c.pc ≤ 167) ∨ putHeld c 168 then [c.l "f"] else []) ++
   (if c.pc = 210 ∨ c.pc = 45 then [c.l "f"] else []) ++
   (if c.pc = 211 ∨ (213 ≤ c.pc ∧ c.pc ≤ 215) ∨ putHeld c 216 then [c.l "of"] else []) ++
@@ -1065,6 +1618,18 @@ def heldF (c : Cpu) : List Nat :=
   (if putHeld c 435 then [c.l "f"] else []) ++
   (if (c.pc = 347 ∧ c.l "ok" = 0) ∨ c.pc = 348 then [c.l "nf"] else []) ++
   (if 349 ≤ c.pc ∧ c.pc ≤ 363 then [c.l "f"] else []) ++
+  (if (486 ≤ c.pc ∧ c.pc ≤ 489) ∨ putHeld c 490 ∨ (497 ≤ c.pc ∧ c.pc ≤ 514) ∨ (520 ≤ c.pc ∧ c.pc ≤ 524) ∨
+      (c.pc = 525 ∧ 18446744073709547520 < c.l "r") ∨ putHeld c 526 ∨ (534 ≤ c.pc ∧ c.pc ≤ 576) ∨
+      putHeld c 577 then [c.l "hf"] else []) ++
+  (if (598 ≤ c.pc ∧ c.pc ≤ 604) ∨ putHeld c 605 ∨ ((c.pc = 612 ∨ c.pc = 614 ∨ c.pc = 705 ∨ c.pc = 719 ∨
+    c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨
+      (615 ≤ c.pc ∧ c.pc ≤ 691) ∨ putHeld c 692 ∨ putHeld c 706 ∨ (721 ≤ c.pc ∧ c.pc ≤ 751) ∨
+        putHeld c 752 ∨
+      (766 ≤ c.pc ∧ c.pc ≤ 784) then [c.l "fa"] else []) ++
+  (if (603 ≤ c.pc ∧ c.pc ≤ 604) ∨ ((c.pc = 612 ∨ c.pc = 614 ∨ c.pc = 705 ∨ c.pc = 719 ∨
+    c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨
+      (615 ≤ c.pc ∧ c.pc ≤ 697) ∨ putHeld c 698 ∨ (706 ≤ c.pc ∧ c.pc ≤ 711) ∨ putHeld c 712 ∨
+      (721 ≤ c.pc ∧ c.pc ≤ 757) ∨ putHeld c 758 ∨ (766 ≤ c.pc ∧ c.pc ≤ 800) then [c.l "fb"] else []) ++
   (if pfDropped c then [] else [c.l "pf"])
 
 /-- The shares of tables a CPU holds: its own, the round's to drop, a
@@ -1073,7 +1638,8 @@ def heldT (c : Cpu) : List Nat :=
   (if c.pc = 78 then [] else [c.l "tab"]) ++
   (if ptDropped c then [] else [c.l "pt"]) ++
   (if c.pc = 11 ∨ c.pc = 13 ∨ c.pc = 14 then [c.l "nt"] else []) ++
-  (if c.pc = 25 ∨ (27 ≤ c.pc ∧ c.pc ≤ 53) ∨ ((c.pc = 54 ∨ c.pc = 55) ∧ c.l "bx" ≠ 0) then [c.l "nt"] else []) ++
+  (if c.pc = 25 ∨ (27 ≤ c.pc ∧ c.pc ≤ 53) ∨ ((c.pc = 54 ∨
+    c.pc = 55) ∧ c.l "bx" ≠ 0) then [c.l "nt"] else []) ++
   (if c.pc = 64 ∨ ((c.pc = 65 ∨ c.pc = 66) ∧ c.l "bx" ≠ 0) then [c.l "tab"] else [])
 
 /-- The slots a CPU has reserved and neither committed nor given
@@ -1082,15 +1648,25 @@ reserve's store of the mark, through its result `r` and the test's
 `ra` (the first) or `rb` (the second), to the store that takes the
 mark away again, the commit's or the giving back's. The second moves
 to `ra` when the first is done with. A result at or above FD_MAX is
-an error and names no slot. -/
+an error and names no slot. The fourteenth operation's two are held
+the same way, each to its own commit or giving back; where its ways
+out meet they are held exactly when its result is no error. -/
 def heldR (c : Cpu) : List Nat :=
-  (if 297 ≤ c.pc ∧ c.pc ≤ 298 then [c.l "fdt" * 128 + c.l "i"] else []) ++
-  (if (c.pc = 299 ∨ c.pc = 306) ∧ c.l "r" < 128 then [c.l "fdt" * 128 + c.l "r"] else []) ++
-  (if ((307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (379 ≤ c.pc ∧ c.pc ≤ 380)) ∧ c.l "ra" < 128
+  (if (297 ≤ c.pc ∧ c.pc ≤ 298) ∨ (633 ≤ c.pc ∧ c.pc ≤ 634) ∨ (662 ≤ c.pc ∧ c.pc ≤ 663)
+   then [c.l "fdt" * 128 + c.l "i"] else []) ++
+  (if (c.pc = 299 ∨ c.pc = 306 ∨ c.pc = 635 ∨ c.pc = 642 ∨ c.pc = 664 ∨ c.pc = 671) ∧ c.l "r" < 128
+   then [c.l "fdt" * 128 + c.l "r"] else []) ++
+  (if ((307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨
+       (643 ≤ c.pc ∧ c.pc ≤ 690) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨
+         c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨
+       (721 ≤ c.pc ∧ c.pc ≤ 738) ∨ (766 ≤ c.pc ∧ c.pc ≤ 783)) ∧ c.l "ra" < 128
    then [c.l "fdt" * 128 + c.l "ra"] else []) ++
   (if 328 ≤ c.pc ∧ c.pc ≤ 329 then [c.l "fdt" * 128 + c.l "i"] else []) ++
   (if (c.pc = 330 ∨ c.pc = 337) ∧ c.l "r" < 128 then [c.l "fdt" * 128 + c.l "r"] else []) ++
-  (if (338 ≤ c.pc ∧ c.pc ≤ 378) ∧ c.l "rb" < 128 then [c.l "fdt" * 128 + c.l "rb"] else [])
+  (if ((338 ≤ c.pc ∧ c.pc ≤ 378) ∨ (672 ≤ c.pc ∧ c.pc ≤ 679) ∨
+       ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨
+       (721 ≤ c.pc ∧ c.pc ≤ 750) ∨ (766 ≤ c.pc ∧ c.pc ≤ 799)) ∧ c.l "rb" < 128
+   then [c.l "fdt" * 128 + c.l "rb"] else [])
 
 /-! ## The invariant -/
 
@@ -1099,10 +1675,10 @@ def SB : Nat := (NT + 1) * FDMAX
 
 /-- The per-CPU facts about its own locals, by pc. -/
 structure LocOK (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 458
+  pcMax : c.pc ≤ 805
   dead : c.pc ≠ 30 ∧ c.pc ≠ 38 ∧ c.pc ≠ 100 ∧ c.pc ≠ 112 ∧ c.pc ≠ 137 ∧ c.pc ≠ 161 ∧ c.pc ≠ 194 ∧
     c.pc ≠ 200 ∧ c.pc ≠ 240 ∧ c.pc ≠ 264 ∧ c.pc ≠ 395 ∧ c.pc ≠ 429 ∧ c.pc ≠ 206 ∧ c.pc ≠ 289 ∧
-    c.pc ≠ 300 ∧ c.pc ≠ 320 ∧ c.pc ≠ 331 ∧ c.pc ≠ 360 ∧ c.pc ≠ 374
+    c.pc ≠ 300 ∧ c.pc ≠ 320 ∧ c.pc ≠ 331 ∧ c.pc ≠ 360 ∧ c.pc ≠ 374 ∧ c.pc ≠ 477 ∧ c.pc ≠ 507 ∧ c.pc ≠ 519 ∧ c.pc ≠ 544 ∧ c.pc ≠ 563 ∧ c.pc ≠ 625 ∧ c.pc ≠ 636 ∧ c.pc ≠ 654 ∧ c.pc ≠ 665 ∧ c.pc ≠ 688 ∧ c.pc ≠ 736 ∧ c.pc ≠ 748 ∧ c.pc ≠ 781 ∧ c.pc ≠ 797
   bTab : c.l "tab" ≤ NT
   bPt : c.l "pt" ≤ NT
   bNt : c.l "nt" ≤ NT
@@ -1110,38 +1686,44 @@ structure LocOK (c : Cpu) : Prop where
   bSrc : c.l "src" ≤ NT
   /-- The lock sites: `me` before the load of `self`, `self` through the loop. -/
   me : (c.pc = 33 ∨ c.pc = 95 ∨ c.pc = 132 ∨ c.pc = 156 ∨ c.pc = 189 ∨ c.pc = 235 ∨ c.pc = 259 ∨
-    c.pc = 390 ∨ c.pc = 284 ∨ c.pc = 315 ∨ c.pc = 355 ∨ c.pc = 369) → c.l "me" = c.id
+    c.pc = 390 ∨ c.pc = 284 ∨ c.pc = 315 ∨ c.pc = 355 ∨ c.pc = 369 ∨ c.pc = 472 ∨ c.pc = 502 ∨ c.pc = 539 ∨
+    c.pc = 558 ∨ c.pc = 620 ∨ c.pc = 649 ∨ c.pc = 683 ∨ c.pc = 731 ∨ c.pc = 743 ∨ c.pc = 776 ∨
+    c.pc = 792) → c.l "me" = c.id
   self : ((34 ≤ c.pc ∧ c.pc ≤ 39) ∨ (96 ≤ c.pc ∧ c.pc ≤ 101) ∨ (133 ≤ c.pc ∧ c.pc ≤ 138) ∨
     (157 ≤ c.pc ∧ c.pc ≤ 162) ∨ (190 ≤ c.pc ∧ c.pc ≤ 195) ∨ (236 ≤ c.pc ∧ c.pc ≤ 241) ∨
     (260 ≤ c.pc ∧ c.pc ≤ 265) ∨ (391 ≤ c.pc ∧ c.pc ≤ 396) ∨ (285 ≤ c.pc ∧ c.pc ≤ 290) ∨
-    (316 ≤ c.pc ∧ c.pc ≤ 321) ∨ (356 ≤ c.pc ∧ c.pc ≤ 361) ∨ (370 ≤ c.pc ∧ c.pc ≤ 375)) → c.l "self" = c.id + 1
+    (316 ≤ c.pc ∧ c.pc ≤ 321) ∨ (356 ≤ c.pc ∧ c.pc ≤ 361) ∨ (370 ≤ c.pc ∧ c.pc ≤ 375) ∨
+    (473 ≤ c.pc ∧ c.pc ≤ 478) ∨ (503 ≤ c.pc ∧ c.pc ≤ 508) ∨ (540 ≤ c.pc ∧ c.pc ≤ 545) ∨
+    (559 ≤ c.pc ∧ c.pc ≤ 564) ∨ (621 ≤ c.pc ∧ c.pc ≤ 626) ∨ (650 ≤ c.pc ∧ c.pc ≤ 655) ∨
+    (684 ≤ c.pc ∧ c.pc ≤ 689) ∨ (732 ≤ c.pc ∧ c.pc ≤ 737) ∨ (744 ≤ c.pc ∧ c.pc ≤ 749) ∨
+    (777 ≤ c.pc ∧ c.pc ≤ 782) ∨ (793 ≤ c.pc ∧ c.pc ≤ 798)) → c.l "self" = c.id + 1
   /-- The lock is the table's. -/
   lSrc : (32 ≤ c.pc ∧ c.pc ≤ 51) → c.l "l" = c.l "src"
-  lIn : (94 ≤ c.pc ∧ c.pc ≤ 115) → c.l "l" = c.l "fdt"
-  lLu : (131 ≤ c.pc ∧ c.pc ≤ 143) → c.l "l" = c.l "fdt"
+  lIn : ((94 ≤ c.pc ∧ c.pc ≤ 115) ∨ (501 ≤ c.pc ∧ c.pc ≤ 522)) → c.l "l" = c.l "fdt"
+  lLu : ((131 ≤ c.pc ∧ c.pc ≤ 143) ∨ (471 ≤ c.pc ∧ c.pc ≤ 483)) → c.l "l" = c.l "fdt"
   lCl : (155 ≤ c.pc ∧ c.pc ≤ 166) → c.l "l" = c.l "fdt"
   lDp : (188 ≤ c.pc ∧ c.pc ≤ 214) → c.l "l" = c.l "fdt"
-  lGc : (234 ≤ c.pc ∧ c.pc ≤ 246) → c.l "l" = c.l "fdt"
-  lSc : (258 ≤ c.pc ∧ c.pc ≤ 271) → c.l "l" = c.l "fdt"
+  lGc : ((234 ≤ c.pc ∧ c.pc ≤ 246) ∨ (538 ≤ c.pc ∧ c.pc ≤ 550)) → c.l "l" = c.l "fdt"
+  lSc : ((258 ≤ c.pc ∧ c.pc ≤ 271) ∨ (557 ≤ c.pc ∧ c.pc ≤ 570)) → c.l "l" = c.l "fdt"
   lCe : (389 ≤ c.pc ∧ c.pc ≤ 408) → c.l "l" = c.l "fdt"
   /-- The table an operation is on is the CPU's own, and is one. -/
   srcTab : (20 ≤ c.pc ∧ c.pc ≤ 51) → c.l "src" = c.l "tab"
   fdtSh : c.pc = 63 → c.l "fdt" = c.l "tab"
-  fdtIn : (88 ≤ c.pc ∧ c.pc ≤ 117) → c.l "fdt" = c.l "tab"
-  fdtLu : (127 ≤ c.pc ∧ c.pc ≤ 145) → c.l "fdt" = c.l "tab"
+  fdtIn : ((88 ≤ c.pc ∧ c.pc ≤ 117) ∨ (468 ≤ c.pc ∧ c.pc ≤ 582)) → c.l "fdt" = c.l "tab"
+  fdtLu : ((127 ≤ c.pc ∧ c.pc ≤ 145) ∨ c.pc = 466 ∨ (468 ≤ c.pc ∧ c.pc ≤ 582)) → c.l "fdt" = c.l "tab"
   fdtCl : (151 ≤ c.pc ∧ c.pc ≤ 177) → c.l "fdt" = c.l "tab"
   fdtDp : (182 ≤ c.pc ∧ c.pc ≤ 225) → c.l "fdt" = c.l "tab"
-  fdtGc : (230 ≤ c.pc ∧ c.pc ≤ 248) → c.l "fdt" = c.l "tab"
-  fdtSc : (253 ≤ c.pc ∧ c.pc ≤ 273) → c.l "fdt" = c.l "tab"
+  fdtGc : ((230 ≤ c.pc ∧ c.pc ≤ 248) ∨ (468 ≤ c.pc ∧ c.pc ≤ 582)) → c.l "fdt" = c.l "tab"
+  fdtSc : ((253 ≤ c.pc ∧ c.pc ≤ 273) ∨ (468 ≤ c.pc ∧ c.pc ≤ 582)) → c.l "fdt" = c.l "tab"
   fdtCe : (386 ≤ c.pc ∧ c.pc ≤ 418) → c.l "fdt" = c.l "tab"
   tabCp : (19 ≤ c.pc ∧ c.pc ≤ 58) → c.l "tab" ≠ 0
   tabSh : (62 ≤ c.pc ∧ c.pc ≤ 68) → c.l "tab" ≠ 0
-  tabIn : (83 ≤ c.pc ∧ c.pc ≤ 122) → c.l "tab" ≠ 0
-  tabLu : (126 ≤ c.pc ∧ c.pc ≤ 146) → c.l "tab" ≠ 0
+  tabIn : ((83 ≤ c.pc ∧ c.pc ≤ 122) ∨ (468 ≤ c.pc ∧ c.pc ≤ 582)) → c.l "tab" ≠ 0
+  tabLu : ((126 ≤ c.pc ∧ c.pc ≤ 146) ∨ (468 ≤ c.pc ∧ c.pc ≤ 582)) → c.l "tab" ≠ 0
   tabCl : (150 ≤ c.pc ∧ c.pc ≤ 177) → c.l "tab" ≠ 0
   tabDp : (181 ≤ c.pc ∧ c.pc ≤ 225) → c.l "tab" ≠ 0
-  tabGc : (229 ≤ c.pc ∧ c.pc ≤ 248) → c.l "tab" ≠ 0
-  tabSc : (252 ≤ c.pc ∧ c.pc ≤ 273) → c.l "tab" ≠ 0
+  tabGc : ((229 ≤ c.pc ∧ c.pc ≤ 248) ∨ (468 ≤ c.pc ∧ c.pc ≤ 582)) → c.l "tab" ≠ 0
+  tabSc : ((252 ≤ c.pc ∧ c.pc ≤ 273) ∨ (468 ≤ c.pc ∧ c.pc ≤ 582)) → c.l "tab" ≠ 0
   tabCe : (385 ≤ c.pc ∧ c.pc ≤ 418) → c.l "tab" ≠ 0
   tabZ : ((6 ≤ c.pc ∧ c.pc ≤ 14) ∨ c.pc = 72) → c.l "tab" = 0
   fdtPt : (421 ≤ c.pc ∧ c.pc ≤ 445) → c.l "fdt" = c.l "pt"
@@ -1156,61 +1738,114 @@ structure LocOK (c : Cpu) : Prop where
   /-- Indices in range. -/
   iCp1 : (41 ≤ c.pc ∧ c.pc ≤ 50) → c.l "i" ≤ 128
   iCp2 : (42 ≤ c.pc ∧ c.pc ≤ 49) → c.l "i" < 128
-  minfdB : (93 ≤ c.pc ∧ c.pc ≤ 102) → c.l "minfd" < 128
-  iIn1 : (103 ≤ c.pc ∧ c.pc ≤ 114) → c.l "i" ≤ 128
-  iIn2 : (104 ≤ c.pc ∧ c.pc ≤ 113) → c.l "i" < 128
-  fdLu : (130 ≤ c.pc ∧ c.pc ≤ 143) → c.l "fd" < 128
+  minfdB : ((93 ≤ c.pc ∧ c.pc ≤ 102) ∨ (500 ≤ c.pc ∧ c.pc ≤ 509)) → c.l "minfd" < 128
+  iIn1 : ((103 ≤ c.pc ∧ c.pc ≤ 114) ∨ (510 ≤ c.pc ∧ c.pc ≤ 521)) → c.l "i" ≤ 128
+  iIn2 : ((104 ≤ c.pc ∧ c.pc ≤ 113) ∨ (511 ≤ c.pc ∧ c.pc ≤ 520)) → c.l "i" < 128
+  fdLu : ((130 ≤ c.pc ∧ c.pc ≤ 143) ∨ (470 ≤ c.pc ∧ c.pc ≤ 483)) → c.l "fd" < 128
   fdCl : (154 ≤ c.pc ∧ c.pc ≤ 166) → c.l "fd" < 128
   fdDp : (187 ≤ c.pc ∧ c.pc ≤ 214) → c.l "oldfd" < 128 ∧ c.l "newfd" < 128
-  fdGc : (233 ≤ c.pc ∧ c.pc ≤ 246) → c.l "fd" < 128
-  fdSc : (257 ≤ c.pc ∧ c.pc ≤ 271) → c.l "fd" < 128
+  fdGc : ((233 ≤ c.pc ∧ c.pc ≤ 246) ∨ (537 ≤ c.pc ∧ c.pc ≤ 550)) → c.l "fd" < 128
+  fdSc : ((257 ≤ c.pc ∧ c.pc ≤ 271) ∨ (556 ≤ c.pc ∧ c.pc ≤ 570)) → c.l "fd" < 128
   iCe1 : (387 ≤ c.pc ∧ c.pc ≤ 417) → c.l "i" ≤ 128
   iCe2 : (399 ≤ c.pc ∧ c.pc ≤ 406) → c.l "i" < 128
   iTd1 : (431 ≤ c.pc ∧ c.pc ≤ 444) → c.l "i" ≤ 128
   iTd2 : (432 ≤ c.pc ∧ c.pc ≤ 443) → c.l "i" < 128
   iTd3 : c.pc = 445 → c.l "i" = 128
   /-- install's result. -/
-  rIn : ((92 ≤ c.pc ∧ c.pc ≤ 109) ∨ (113 ≤ c.pc ∧ c.pc ≤ 116)) → c.l "r" = 2 ^ 64 - 24
-  rIn2 : c.pc = 111 → c.l "r" < 128
+  rIn : ((92 ≤ c.pc ∧ c.pc ≤ 109) ∨ (113 ≤ c.pc ∧ c.pc ≤ 116) ∨ (499 ≤ c.pc ∧ c.pc ≤ 516) ∨
+    (520 ≤ c.pc ∧ c.pc ≤ 523)) → c.l "r" = 2 ^ 64 - 24
+  rIn2 : (c.pc = 111 ∨ c.pc = 518 ∨ c.pc = 635 ∨ c.pc = 664) → c.l "r" < 128
   /-- exec's close: nothing taken inside the scan, then the slot's file. -/
   fCe0 : (399 ≤ c.pc ∧ c.pc ≤ 402) → c.l "f" = 0
   fCeS : c.pc = 403 → c.l "f" = c.l "s"
   /-- The round's file drop puts `pf`. -/
   fPf : (450 ≤ c.pc ∧ c.pc ≤ 455) → c.l "f" = c.l "pf"
   /-- A file made is one of the test's. -/
-  nfB : ((85 ≤ c.pc ∧ c.pc ≤ 88) ∨ (346 ≤ c.pc ∧ c.pc ≤ 348)) → 1 ≤ c.l "nf" ∧ c.l "nf" ≤ NF
-  nfC : (c.pc = 84 ∨ c.pc = 345) → c.l "nf" < NF
+  nfB : ((85 ≤ c.pc ∧ c.pc ≤ 88) ∨ (346 ≤ c.pc ∧ c.pc ≤ 348) ∨ (595 ≤ c.pc ∧ c.pc ≤ 597) ∨
+    (600 ≤ c.pc ∧ c.pc ≤ 602)) → 1 ≤ c.l "nf" ∧ c.l "nf" ≤ NF
+  nfC : (c.pc = 84 ∨ c.pc = 345 ∨ c.pc = 594 ∨ c.pc = 599) → c.l "nf" < NF
   /-- lookup's file before the range check. -/
-  fLu0 : c.pc = 129 → c.l "f" = 0
+  fLu0 : (c.pc = 129 ∨ c.pc = 469) → c.l "f" = 0
   /-- An offer the box refused. -/
   bxNZ : (c.pc = 55 ∨ c.pc = 66) → c.l "bx" ≠ 0
   /-- The reserving operation: the table, the locks, the indices. -/
-  lR1 : (283 ≤ c.pc ∧ c.pc ≤ 303) → c.l "l" = c.l "fdt"
+  lR1 : ((283 ≤ c.pc ∧ c.pc ≤ 303) ∨ (619 ≤ c.pc ∧ c.pc ≤ 639) ∨
+    (648 ≤ c.pc ∧ c.pc ≤ 668)) → c.l "l" = c.l "fdt"
   lR2 : (314 ≤ c.pc ∧ c.pc ≤ 334) → c.l "l" = c.l "fdt"
-  lCm : (354 ≤ c.pc ∧ c.pc ≤ 365) → c.l "l" = c.l "fdt"
-  lUr : (368 ≤ c.pc ∧ c.pc ≤ 377) → c.l "l" = c.l "fdt"
-  fdtRs : (278 ≤ c.pc ∧ c.pc ≤ 382) → c.l "fdt" = c.l "tab"
-  tabRs : (277 ≤ c.pc ∧ c.pc ≤ 382) → c.l "tab" ≠ 0
-  minfdR1 : (282 ≤ c.pc ∧ c.pc ≤ 291) → c.l "minfd" < 128
+  lCm : ((354 ≤ c.pc ∧ c.pc ≤ 365) ∨ (775 ≤ c.pc ∧ c.pc ≤ 786) ∨
+    (791 ≤ c.pc ∧ c.pc ≤ 802)) → c.l "l" = c.l "fdt"
+  lUr : ((368 ≤ c.pc ∧ c.pc ≤ 377) ∨ (682 ≤ c.pc ∧ c.pc ≤ 691) ∨ (730 ≤ c.pc ∧ c.pc ≤ 739) ∨
+    (742 ≤ c.pc ∧ c.pc ≤ 751)) → c.l "l" = c.l "fdt"
+  fdtRs : ((278 ≤ c.pc ∧ c.pc ≤ 382) ∨ c.pc = 586 ∨ (589 ≤ c.pc ∧ c.pc ≤ 719) ∨
+    (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "fdt" = c.l "tab"
+  tabRs : ((277 ≤ c.pc ∧ c.pc ≤ 382) ∨ (589 ≤ c.pc ∧ c.pc ≤ 719) ∨
+    (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "tab" ≠ 0
+  minfdR1 : ((282 ≤ c.pc ∧ c.pc ≤ 291) ∨ (618 ≤ c.pc ∧ c.pc ≤ 627) ∨
+    (647 ≤ c.pc ∧ c.pc ≤ 656)) → c.l "minfd" < 128
   minfdR2 : (313 ≤ c.pc ∧ c.pc ≤ 322) → c.l "minfd" < 128
-  iR1a : (292 ≤ c.pc ∧ c.pc ≤ 302) → c.l "i" ≤ 128
-  iR1b : (293 ≤ c.pc ∧ c.pc ≤ 301) → c.l "i" < 128
+  iR1a : ((292 ≤ c.pc ∧ c.pc ≤ 302) ∨ (628 ≤ c.pc ∧ c.pc ≤ 638) ∨ (657 ≤ c.pc ∧ c.pc ≤ 667)) → c.l "i" ≤ 128
+  iR1b : ((293 ≤ c.pc ∧ c.pc ≤ 301) ∨ (629 ≤ c.pc ∧ c.pc ≤ 637) ∨ (658 ≤ c.pc ∧ c.pc ≤ 666)) → c.l "i" < 128
   iR2a : (323 ≤ c.pc ∧ c.pc ≤ 333) → c.l "i" ≤ 128
   iR2b : (324 ≤ c.pc ∧ c.pc ≤ 332) → c.l "i" < 128
   /-- A reserve's result: EMFILE until a slot is marked. -/
-  rR1 : ((281 ≤ c.pc ∧ c.pc ≤ 297) ∨ (301 ≤ c.pc ∧ c.pc ≤ 304)) → c.l "r" = 2 ^ 64 - 24
+  rR1 : ((281 ≤ c.pc ∧ c.pc ≤ 297) ∨ (301 ≤ c.pc ∧ c.pc ≤ 304) ∨ (617 ≤ c.pc ∧ c.pc ≤ 633) ∨
+    (637 ≤ c.pc ∧ c.pc ≤ 640) ∨ (646 ≤ c.pc ∧ c.pc ≤ 662) ∨
+    (666 ≤ c.pc ∧ c.pc ≤ 669)) → c.l "r" = 2 ^ 64 - 24
   rR2 : ((312 ≤ c.pc ∧ c.pc ≤ 328) ∨ (332 ≤ c.pc ∧ c.pc ≤ 335)) → c.l "r" = 2 ^ 64 - 24
   /-- No second slot until the second reserve answers. -/
   rbNo : (279 ≤ c.pc ∧ c.pc ≤ 337) → c.l "rb" = 128
   /-- The first slot is one while it is held, and is the one finished. -/
-  raB : ((308 ≤ c.pc ∧ c.pc ≤ 338) ∨ (340 ≤ c.pc ∧ c.pc ≤ 378)) → c.l "ra" < 128
-  fdRa : (341 ≤ c.pc ∧ c.pc ≤ 378) → c.l "fd" = c.l "ra"
+  raB : ((308 ≤ c.pc ∧ c.pc ≤ 338) ∨ (340 ≤ c.pc ∧ c.pc ≤ 378) ∨ (644 ≤ c.pc ∧ c.pc ≤ 704) ∨
+    (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "ra" < 128
+  fdRa : ((341 ≤ c.pc ∧ c.pc ≤ 378) ∨ (681 ≤ c.pc ∧ c.pc ≤ 691) ∨ (729 ≤ c.pc ∧ c.pc ≤ 739) ∨
+    (772 ≤ c.pc ∧ c.pc ≤ 786)) → c.l "fd" = c.l "ra"
   /-- The second slot has moved to `ra`, or there was none, once the
   first is done with. -/
   rbHead : c.pc = 339 → (c.l "ra" < 128 ∨ c.l "rb" = 128)
   rbEnd : c.pc = 380 → c.l "rb" = 128
   /-- No file until one is made. -/
   fRs0 : (342 ≤ c.pc ∧ c.pc ≤ 348) → c.l "f" = 0
+  /-- The round's first choice, until its second. -/
+  opB : (4 ≤ c.pc ∧ c.pc ≤ 458) → c.l "op" < 13
+  /-- The thirteenth operation: no file looked up, or the file held
+  is the one the install hands on. -/
+  hfZ : c.pc = 487 → c.l "hf" = 0
+  hfNZ : (488 ≤ c.pc ∧ c.pc ≤ 582) → c.l "hf" ≠ 0
+  fHf : ((486 ≤ c.pc ∧ c.pc ≤ 489) ∨ (497 ≤ c.pc ∧ c.pc ≤ 521)) → c.l "f" = c.l "hf"
+  /-- The fourteenth: a reserve answers a slot or an error; past a
+  failed reserve its answer is an error, and so is the result of a
+  call that keeps no slot; with result 0 both slots are kept. -/
+  rvE : (c.pc = 642 ∨ c.pc = 671) → (c.l "r" < 128 ∨ 18446744073709547521 ≤ c.l "r")
+  raE : c.pc = 643 → (c.l "ra" < 128 ∨ 18446744073709547521 ≤ c.l "ra")
+  rbE : c.pc = 672 → (c.l "rb" < 128 ∨ 18446744073709547521 ≤ c.l "rb")
+  raErr : (706 ≤ c.pc ∧ c.pc ≤ 718) → 18446744073709547521 ≤ c.l "ra"
+  rbErr : (680 ≤ c.pc ∧ c.pc ≤ 704) → 18446744073709547521 ≤ c.l "rb"
+  prErr : (c.pc = 588 ∨ c.pc = 592) → 18446744073709547521 ≤ c.l "pr"
+  pr0 : (c.pc = 604 ∨ c.pc = 679) → c.l "pr" = 0
+  rbB : ((673 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "rb" < 128
+  fdRb : ((741 ≤ c.pc ∧ c.pc ≤ 751) ∨ (788 ≤ c.pc ∧ c.pc ≤ 802)) → c.l "fd" = c.l "rb"
+  fFa : (773 ≤ c.pc ∧ c.pc ≤ 784) → c.l "f" = c.l "fa"
+  fFb : (789 ≤ c.pc ∧ c.pc ≤ 800) → c.l "f" = c.l "fb"
+  /-- The two files made are files, while the operation has them. -/
+  faNZ : ((598 ≤ c.pc ∧ c.pc ≤ 612) ∨ (615 ≤ c.pc ∧ c.pc ≤ 704) ∨ (706 ≤ c.pc ∧ c.pc ≤ 718) ∨
+    (721 ≤ c.pc ∧ c.pc ≤ 803)) → 1 ≤ c.l "fa"
+  fbNZ : ((603 ≤ c.pc ∧ c.pc ≤ 604) ∨ (615 ≤ c.pc ∧ c.pc ≤ 704) ∨ (706 ≤ c.pc ∧ c.pc ≤ 718) ∨
+    (721 ≤ c.pc ∧ c.pc ≤ 803)) → 1 ≤ c.l "fb"
+  mkB : (c.pc = 612 ∨ c.pc = 614) → (18446744073709547521 ≤ c.l "pr" ∨ (1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb"))
+  /-- The record names the table, the slots and the files, from its
+  keeping on. -/
+  kT : ((674 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "kT" = c.l "fdt"
+  kA : ((675 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "kA" = c.l "ra"
+  kB : ((676 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "kB" = c.l "rb"
+  kRd : ((677 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "kRd" = c.l "fa"
+  kWr : ((678 ≤ c.pc ∧ c.pc ≤ 679) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803)) → c.l "kWr" = c.l "fb"
+  /-- Where the ways out of the first half meet: an error, or both
+  slots held in the CPU's own table and the record of them kept. -/
+  jB : (c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) →
+    (18446744073709547521 ≤ c.l "pr" ∨
+      (c.l "fdt" = c.l "tab" ∧ c.l "tab" ≠ 0 ∧ c.l "ra" < 128 ∧ c.l "rb" < 128 ∧
+      c.l "kT" = c.l "fdt" ∧ c.l "kA" = c.l "ra" ∧ c.l "kB" = c.l "rb" ∧ c.l "kRd" = c.l "fa" ∧
+      c.l "kWr" = c.l "fb" ∧ 1 ≤ c.l "fa" ∧ 1 ≤ c.l "fb"))
 
 /-- The per-CPU facts about shared words: the CPU's `current`, the
 lock it holds, and what a CPU with a stake in a table knows of it. -/
@@ -1221,16 +1856,19 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
   cpRefs : copyLive c → g "refs" (c.l "nt") = 1
   cpFresh0 : (c.pc = 25 ∨ (27 ≤ c.pc ∧ c.pc ≤ 40)) → c.l "nt" ≠ 0 →
     ∀ j, j < 128 → g "slot" (c.l "nt" * 128 + j) = 0
-  cpFreshA : ((41 ≤ c.pc ∧ c.pc ≤ 45) ∨ c.pc = 50) → ∀ j, c.l "i" ≤ j → j < 128 → g "slot" (c.l "nt" * 128 + j) = 0
+  cpFreshA : ((41 ≤ c.pc ∧ c.pc ≤ 45) ∨
+    c.pc = 50) → ∀ j, c.l "i" ≤ j → j < 128 → g "slot" (c.l "nt" * 128 + j) = 0
   cpFreshB : (46 ≤ c.pc ∧ c.pc ≤ 49) → ∀ j, c.l "i" < j → j < 128 → g "slot" (c.l "nt" * 128 + j) = 0
   cpSrc : (43 ≤ c.pc ∧ c.pc ≤ 44) → g "slot" (c.l "src" * 128 + c.l "i") = c.l "f"
   /-- A table being made: allocated, no share, empty. -/
   alT : allocWin c → g "tlive" (c.l "nt") = 1 ∧ g "refs" (c.l "nt") = 0 ∧
     ∀ j, j < 128 → g "slot" (c.l "nt" * 128 + j) = 0
   /-- What the lock holder read. -/
-  inS : (105 ≤ c.pc ∧ c.pc ≤ 106) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s"
-  inZ : c.pc = 107 → g "slot" (c.l "fdt" * 128 + c.l "i") = 0
-  luF : (140 ≤ c.pc ∧ c.pc ≤ 141) → g "slot" (c.l "fdt" * 128 + c.l "fd") = c.l "f"
+  inS : ((105 ≤ c.pc ∧ c.pc ≤ 106) ∨
+    (512 ≤ c.pc ∧ c.pc ≤ 513)) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s"
+  inZ : (c.pc = 107 ∨ c.pc = 514) → g "slot" (c.l "fdt" * 128 + c.l "i") = 0
+  luF : ((140 ≤ c.pc ∧ c.pc ≤ 141) ∨
+    (480 ≤ c.pc ∧ c.pc ≤ 481)) → g "slot" (c.l "fdt" * 128 + c.l "fd") = c.l "f"
   clF : c.pc = 164 → g "slot" (c.l "fdt" * 128 + c.l "fd") = c.l "f"
   dpF : (c.pc = 197 ∨ (201 ≤ c.pc ∧ c.pc ≤ 203) ∨ (207 ≤ c.pc ∧ c.pc ≤ 209)) →
     g "slot" (c.l "fdt" * 128 + c.l "oldfd") = c.l "f"
@@ -1243,22 +1881,23 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
   tdCur : (435 ≤ c.pc ∧ c.pc ≤ 443) → g "slot" (c.l "fdt" * 128 + c.l "i") = 0
   /-- What the lock holder read of a mark, and the slot it may take:
   empty and not reserved. -/
-  inRv : c.pc = 106 → g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv"
-  inRZ : c.pc = 107 → g "resv" (c.l "fdt" * 128 + c.l "i") = 0
+  inRv : (c.pc = 106 ∨ c.pc = 513) → g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv"
+  inRZ : (c.pc = 107 ∨ c.pc = 514) → g "resv" (c.l "fdt" * 128 + c.l "i") = 0
   dpRv : c.pc = 202 → g "resv" (c.l "fdt" * 128 + c.l "newfd") = c.l "rv"
   dpRZ : (207 ≤ c.pc ∧ c.pc ≤ 210) → g "resv" (c.l "fdt" * 128 + c.l "newfd") = 0
-  r1S : (294 ≤ c.pc ∧ c.pc ≤ 295) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s"
-  r1Rv : c.pc = 295 → g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv"
-  r1SZ : c.pc = 296 → g "slot" (c.l "fdt" * 128 + c.l "i") = 0
-  r1RZ : c.pc = 296 → g "resv" (c.l "fdt" * 128 + c.l "i") = 0
+  r1S : ((294 ≤ c.pc ∧ c.pc ≤ 295) ∨ (630 ≤ c.pc ∧ c.pc ≤ 631) ∨
+    (659 ≤ c.pc ∧ c.pc ≤ 660)) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s"
+  r1Rv : (c.pc = 295 ∨ c.pc = 631 ∨ c.pc = 660) → g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv"
+  r1SZ : (c.pc = 296 ∨ c.pc = 632 ∨ c.pc = 661) → g "slot" (c.l "fdt" * 128 + c.l "i") = 0
+  r1RZ : (c.pc = 296 ∨ c.pc = 632 ∨ c.pc = 661) → g "resv" (c.l "fdt" * 128 + c.l "i") = 0
   r2S : (325 ≤ c.pc ∧ c.pc ≤ 326) → g "slot" (c.l "fdt" * 128 + c.l "i") = c.l "s"
   r2Rv : c.pc = 326 → g "resv" (c.l "fdt" * 128 + c.l "i") = c.l "rv"
   r2SZ : c.pc = 327 → g "slot" (c.l "fdt" * 128 + c.l "i") = 0
   r2RZ : c.pc = 327 → g "resv" (c.l "fdt" * 128 + c.l "i") = 0
   /-- The commit, its mark gone: the slot still empty, as it was
   while reserved. -/
-  cmSZ : c.pc = 363 → g "slot" (c.l "fdt" * 128 + c.l "fd") = 0
-  cmRZ : c.pc = 363 → g "resv" (c.l "fdt" * 128 + c.l "fd") = 0
+  cmSZ : (c.pc = 363 ∨ c.pc = 784 ∨ c.pc = 800) → g "slot" (c.l "fdt" * 128 + c.l "fd") = 0
+  cmRZ : (c.pc = 363 ∨ c.pc = 784 ∨ c.pc = 800) → g "resv" (c.l "fdt" * 128 + c.l "fd") = 0
 
 /-- The shared words a CPU's `GlobOK` reads. -/
 def readsAt (c : Cpu) (w : String) (i : Nat) : Prop :=
@@ -1344,17 +1983,19 @@ theorem rd_slot {c : Cpu} {t j : Nat} (hs : stake c t) (hj : j < 128) : readsAt 
 theorem rd_resv {c : Cpu} {t j : Nat} (hs : stake c t) (hj : j < 128) : readsAt c "resv" (t * 128 + j) :=
   Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, t, hs, by omega, by omega⟩))))
 
-theorem hold_in {c : Cpu} (h : 102 ≤ c.pc ∧ c.pc ≤ 109) : holdsL c :=
-  Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h))))
-theorem hold_dp {c : Cpu}
-    (h : (196 ≤ c.pc ∧ c.pc ≤ 198) ∨ (200 ≤ c.pc ∧ c.pc ≤ 203) ∨ (206 ≤ c.pc ∧ c.pc ≤ 214)) : holdsL c :=
-  Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h))))))
-theorem hold_r1 {c : Cpu} (h : 291 ≤ c.pc ∧ c.pc ≤ 297) : holdsL c :=
-  Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h)))))))))))
-theorem hold_r2 {c : Cpu} (h : 322 ≤ c.pc ∧ c.pc ≤ 328) : holdsL c :=
-  Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h))))))))))))
-theorem hold_cm {c : Cpu} (h : 362 ≤ c.pc ∧ c.pc ≤ 365) : holdsL c :=
-  Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h))))))))))))
+/-- A lock holder, by the site it holds at. -/
+theorem hold_hCp {c : Cpu} (h : hCp c) : holdsL c := Or.inl h
+theorem hold_hIn {c : Cpu} (h : hIn c) : holdsL c := Or.inr (Or.inl h)
+theorem hold_hLu {c : Cpu} (h : hLu c) : holdsL c := Or.inr (Or.inr (Or.inl h))
+theorem hold_hCl {c : Cpu} (h : hCl c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inl h)))
+theorem hold_hDp {c : Cpu} (h : hDp c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))
+theorem hold_hGc {c : Cpu} (h : hGc c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+theorem hold_hSc {c : Cpu} (h : hSc c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
+theorem hold_hCe {c : Cpu} (h : hCe c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))
+theorem hold_hR1 {c : Cpu} (h : hR1 c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))))
+theorem hold_hR2 {c : Cpu} (h : hR2 c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))))))
+theorem hold_hCm {c : Cpu} (h : hCm c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))))))
+theorem hold_hUr {c : Cpu} (h : hUr c) : holdsL c := Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (h)))))))))))
 
 /-- A lock holder's stake in the table an operation names. -/
 theorem stake_at {c : Cpu} {x : String} (hh : holdsL c) (e : c.l "l" = c.l x) : stake c (c.l x) :=
@@ -1366,6 +2007,13 @@ theorem stake_hold' {c : Cpu} {x : String} (hh : holdsL c) (e : c.l "l" = c.l x)
 theorem stake_copy {c : Cpu} (hc : copyLive c) : stake c (c.l "nt") := Or.inr (Or.inl ⟨hc, rfl⟩)
 theorem stake_alloc {c : Cpu} (hc : allocWin c) : stake c (c.l "nt") := Or.inr (Or.inr (Or.inl ⟨hc, rfl⟩))
 theorem stake_tear {c : Cpu} (hc : tearing c) : stake c (c.l "fdt") := Or.inr (Or.inr (Or.inr ⟨hc, rfl⟩))
+
+/-- A commit's slot is one. -/
+theorem cm_fd {c : Cpu} (hl : LocOK c) (hp : c.pc = 363 ∨ c.pc = 784 ∨ c.pc = 800) : c.l "fd" < 128 := by
+  rcases hp with h | h | h
+  · have := hl.fdRa (by omega); have := hl.raB (by omega); omega
+  · have := hl.fdRa (by omega); have := hl.raB (by omega); omega
+  · have := hl.fdRb (by omega); have := hl.rbB (by omega); omega
 
 /-- `GlobOK` reads only the words `readsAt` names. -/
 theorem GlobOK.frame {g g' : Store} {c : Cpu} (hl : LocOK c) (h : GlobOK g c)
@@ -1384,7 +2032,7 @@ theorem GlobOK.frame {g g' : Store} {c : Cpu} (hl : LocOK c) (h : GlobOK g c)
     have hc : copyLive c := ⟨by omega, hl.ntNZ (by omega)⟩
     rw [hg "slot" _ (rd_slot (stake_copy hc) hj)]; exact h.cpFreshB hp j h1 hj
   cpSrc := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_hold' (by rcases (show c.pc = 43 ∨ c.pc = 44 by omega) with e | e <;> simp [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, e]) (hl.lSrc (by omega))) (hl.iCp2 (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_hold' (hold_hCp (by unfold hCp; omega)) (hl.lSrc (by omega))) (hl.iCp2 (by omega)))]
     exact h.cpSrc hp
   alT := fun ha => by
     obtain ⟨h1, h2, h3⟩ := h.alT ha
@@ -1393,25 +2041,25 @@ theorem GlobOK.frame {g g' : Store} {c : Cpu} (hl : LocOK c) (h : GlobOK g c)
     · rw [hg "refs" _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, Or.inr (Or.inl ⟨ha, rfl⟩)⟩))))]; exact h2
     · rw [hg "slot" _ (rd_slot (stake_alloc ha) hj)]; exact h3 j hj
   inS := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_hold' (hold_in (by omega)) (hl.lIn (by omega))) (hl.iIn2 (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_hold' (hold_hIn (by unfold hIn; omega)) (hl.lIn (by omega))) (hl.iIn2 (by omega)))]
     exact h.inS hp
   inZ := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_hold' (by rcases (show c.pc = 107 by omega) with e <;> simp [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, e]) (hl.lIn (by omega))) (hl.iIn2 (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_hold' (hold_hIn (by unfold hIn; omega)) (hl.lIn (by omega))) (hl.iIn2 (by omega)))]
     exact h.inZ hp
   luF := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_hold' (by rcases (show c.pc = 140 ∨ c.pc = 141 by omega) with e | e <;> simp [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, e]) (hl.lLu (by omega))) (hl.fdLu (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_hold' (hold_hLu (by unfold hLu; omega)) (hl.lLu (by omega))) (hl.fdLu (by omega)))]
     exact h.luF hp
   clF := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_hold' (by rcases (show c.pc = 164 by omega) with e <;> simp [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, e]) (hl.lCl (by omega))) (hl.fdCl (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_hold' (hold_hCl (by unfold hCl; omega)) (hl.lCl (by omega))) (hl.fdCl (by omega)))]
     exact h.clF hp
   dpF := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_hold' (hold_dp (by omega)) (hl.lDp (by omega))) (hl.fdDp (by omega)).1)]
+    rw [hg "slot" _ (rd_slot (stake_hold' (hold_hDp (by unfold hDp; omega)) (hl.lDp (by omega))) (hl.fdDp (by omega)).1)]
     exact h.dpF hp
   dpO := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_hold' (by rcases (show c.pc = 208 ∨ c.pc = 209 ∨ c.pc = 210 by omega) with e | e | e <;> simp [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, e]) (hl.lDp (by omega))) (hl.fdDp (by omega)).2)]
+    rw [hg "slot" _ (rd_slot (stake_hold' (hold_hDp (by unfold hDp; omega)) (hl.lDp (by omega))) (hl.fdDp (by omega)).2)]
     exact h.dpO hp
   ceS := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_hold' (by rcases (show c.pc = 400 ∨ c.pc = 401 ∨ c.pc = 402 ∨ c.pc = 403 by omega) with e | e | e | e <;> simp [holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, e]) (hl.lCe (by omega))) (hl.iCe2 (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_hold' (hold_hCe (by unfold hCe; omega)) (hl.lCe (by omega))) (hl.iCe2 (by omega)))]
     exact h.ceS hp
   tdTop := fun ht => by
     obtain ⟨h1, h2⟩ := h.tdTop ht
@@ -1426,46 +2074,46 @@ theorem GlobOK.frame {g g' : Store} {c : Cpu} (hl : LocOK c) (h : GlobOK g c)
   tdCur := fun hp => by
     rw [hg "slot" _ (rd_slot (stake_tear (by unfold tearing; omega)) (hl.iTd2 (by omega)))]; exact h.tdCur hp
   inRv := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_in (by omega)) (hl.lIn (by omega))) (hl.iIn2 (by omega)))]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hIn (by unfold hIn; omega)) (hl.lIn (by omega))) (hl.iIn2 (by omega)))]
     exact h.inRv hp
   inRZ := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_in (by omega)) (hl.lIn (by omega))) (hl.iIn2 (by omega)))]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hIn (by unfold hIn; omega)) (hl.lIn (by omega))) (hl.iIn2 (by omega)))]
     exact h.inRZ hp
   dpRv := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_dp (by omega)) (hl.lDp (by omega))) (hl.fdDp (by omega)).2)]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hDp (by unfold hDp; omega)) (hl.lDp (by omega))) (hl.fdDp (by omega)).2)]
     exact h.dpRv hp
   dpRZ := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_dp (by omega)) (hl.lDp (by omega))) (hl.fdDp (by omega)).2)]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hDp (by unfold hDp; omega)) (hl.lDp (by omega))) (hl.fdDp (by omega)).2)]
     exact h.dpRZ hp
   r1S := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_at (hold_r1 (by omega)) (hl.lR1 (by omega))) (hl.iR1b (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_at (hold_hR1 (by unfold hR1; omega)) (hl.lR1 (by omega))) (hl.iR1b (by omega)))]
     exact h.r1S hp
   r1Rv := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_r1 (by omega)) (hl.lR1 (by omega))) (hl.iR1b (by omega)))]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hR1 (by unfold hR1; omega)) (hl.lR1 (by omega))) (hl.iR1b (by omega)))]
     exact h.r1Rv hp
   r1SZ := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_at (hold_r1 (by omega)) (hl.lR1 (by omega))) (hl.iR1b (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_at (hold_hR1 (by unfold hR1; omega)) (hl.lR1 (by omega))) (hl.iR1b (by omega)))]
     exact h.r1SZ hp
   r1RZ := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_r1 (by omega)) (hl.lR1 (by omega))) (hl.iR1b (by omega)))]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hR1 (by unfold hR1; omega)) (hl.lR1 (by omega))) (hl.iR1b (by omega)))]
     exact h.r1RZ hp
   r2S := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_at (hold_r2 (by omega)) (hl.lR2 (by omega))) (hl.iR2b (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_at (hold_hR2 (by unfold hR2; omega)) (hl.lR2 (by omega))) (hl.iR2b (by omega)))]
     exact h.r2S hp
   r2Rv := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_r2 (by omega)) (hl.lR2 (by omega))) (hl.iR2b (by omega)))]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hR2 (by unfold hR2; omega)) (hl.lR2 (by omega))) (hl.iR2b (by omega)))]
     exact h.r2Rv hp
   r2SZ := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_at (hold_r2 (by omega)) (hl.lR2 (by omega))) (hl.iR2b (by omega)))]
+    rw [hg "slot" _ (rd_slot (stake_at (hold_hR2 (by unfold hR2; omega)) (hl.lR2 (by omega))) (hl.iR2b (by omega)))]
     exact h.r2SZ hp
   r2RZ := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_r2 (by omega)) (hl.lR2 (by omega))) (hl.iR2b (by omega)))]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hR2 (by unfold hR2; omega)) (hl.lR2 (by omega))) (hl.iR2b (by omega)))]
     exact h.r2RZ hp
   cmSZ := fun hp => by
-    rw [hg "slot" _ (rd_slot (stake_at (hold_cm (by omega)) (hl.lCm (by omega))) (by have := hl.fdRa (by omega); have := hl.raB (by omega); omega))]
+    rw [hg "slot" _ (rd_slot (stake_at (hold_hCm (by unfold hCm; omega)) (hl.lCm (by omega))) (cm_fd hl hp))]
     exact h.cmSZ hp
   cmRZ := fun hp => by
-    rw [hg "resv" _ (rd_resv (stake_at (hold_cm (by omega)) (hl.lCm (by omega))) (by have := hl.fdRa (by omega); have := hl.raB (by omega); omega))]
+    rw [hg "resv" _ (rd_resv (stake_at (hold_hCm (by unfold hCm; omega)) (hl.lCm (by omega))) (cm_fd hl hp))]
     exact h.cmRZ hp
 
 /-! ## A step, assembled -/
@@ -1814,6 +2462,17 @@ theorem Inv.step_slot {s : Sys n} (h : Inv s) (k : Fin n) (c' : Cpu) (t j v : Na
       exact Classical.byContradiction fun hv' => ha (hv hv')
     · exact h.rempty a ha
 
+/-- Where a CPU holds a slot reserved, the table is its own, and one. -/
+theorem rs_tab {c : Cpu} (hl : LocOK c)
+    (hp : (278 ≤ c.pc ∧ c.pc ≤ 382) ∨ (589 ≤ c.pc ∧ c.pc ≤ 719) ∨ (721 ≤ c.pc ∧ c.pc ≤ 803) ∨
+      ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521)) :
+    c.l "fdt" = c.l "tab" ∧ c.l "tab" ≠ 0 := by
+  rcases hp with h | h | h | ⟨h, hpr⟩
+  · exact ⟨hl.fdtRs (by omega), hl.tabRs (by omega)⟩
+  · exact ⟨hl.fdtRs (by omega), hl.tabRs (by omega)⟩
+  · exact ⟨hl.fdtRs (by omega), hl.tabRs (by omega)⟩
+  · have := hl.jB h; omega
+
 /-- A reservation is of a slot of the CPU's own table. -/
 theorem heldR_tab {c : Cpu} (hl : LocOK c) {a : Nat} (hm : a ∈ heldR c) :
     ∃ j, j < 128 ∧ a = c.l "tab" * 128 + j ∧ c.l "tab" ≠ 0 ∧ c.pc ≠ 78 := by
@@ -1822,27 +2481,33 @@ theorem heldR_tab {c : Cpu} (hl : LocOK c) {a : Nat} (hm : a ∈ heldR c) :
   rcases hm with hm | hm | hm | hm | hm | hm
   · split at hm
     · rename_i hc; rw [List.mem_singleton] at hm
-      exact ⟨_, hl.iR1b (by omega), by rw [hm, hl.fdtRs (by omega)], hl.tabRs (by omega), by omega⟩
+      obtain ⟨e1, e2⟩ := rs_tab hl (by omega)
+      exact ⟨_, hl.iR1b (by omega), by rw [hm, e1], e2, by omega⟩
     · simp at hm
   · split at hm
     · rename_i hc; rw [List.mem_singleton] at hm
-      exact ⟨_, hc.2, by rw [hm, hl.fdtRs (by omega)], hl.tabRs (by omega), by omega⟩
+      obtain ⟨e1, e2⟩ := rs_tab hl (by omega)
+      exact ⟨_, hc.2, by rw [hm, e1], e2, by omega⟩
     · simp at hm
   · split at hm
     · rename_i hc; rw [List.mem_singleton] at hm
-      exact ⟨_, hc.2, by rw [hm, hl.fdtRs (by omega)], hl.tabRs (by omega), by omega⟩
+      obtain ⟨e1, e2⟩ := rs_tab hl (by omega)
+      exact ⟨_, hc.2, by rw [hm, e1], e2, by omega⟩
     · simp at hm
   · split at hm
     · rename_i hc; rw [List.mem_singleton] at hm
-      exact ⟨_, hl.iR2b (by omega), by rw [hm, hl.fdtRs (by omega)], hl.tabRs (by omega), by omega⟩
+      obtain ⟨e1, e2⟩ := rs_tab hl (by omega)
+      exact ⟨_, hl.iR2b (by omega), by rw [hm, e1], e2, by omega⟩
     · simp at hm
   · split at hm
     · rename_i hc; rw [List.mem_singleton] at hm
-      exact ⟨_, hc.2, by rw [hm, hl.fdtRs (by omega)], hl.tabRs (by omega), by omega⟩
+      obtain ⟨e1, e2⟩ := rs_tab hl (by omega)
+      exact ⟨_, hc.2, by rw [hm, e1], e2, by omega⟩
     · simp at hm
   · split at hm
     · rename_i hc; rw [List.mem_singleton] at hm
-      exact ⟨_, hc.2, by rw [hm, hl.fdtRs (by omega)], hl.tabRs (by omega), by omega⟩
+      obtain ⟨e1, e2⟩ := rs_tab hl (by omega)
+      exact ⟨_, hc.2, by rw [hm, e1], e2, by omega⟩
     · simp at hm
 
 /-- Who holds a slot of a table reserved holds a share of the table. -/
@@ -1856,11 +2521,27 @@ theorem Inv.resv_share {s : Sys n} (h : Inv s) (c : Fin n) {t j : Nat} (hj : j <
 
 /-- The test's first slot is held from its reserve to the store that
 takes its mark away. -/
-theorem held_ra {c : Cpu} (hp : (307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376))
+theorem held_ra {c : Cpu}
+    (hp : (307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (643 ≤ c.pc ∧ c.pc ≤ 690) ∨
+      (721 ≤ c.pc ∧ c.pc ≤ 738) ∨ (766 ≤ c.pc ∧ c.pc ≤ 783))
     (hra : c.l "ra" < 128) (e : c.l "fd" = c.l "ra") :
     1 ≤ (heldR c).count (c.l "fdt" * 128 + c.l "fd") := by
-  have h3 : ((307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (379 ≤ c.pc ∧ c.pc ≤ 380)) ∧
+  have h3 : ((307 ≤ c.pc ∧ c.pc ≤ 362) ∨ (367 ≤ c.pc ∧ c.pc ≤ 376) ∨ (379 ≤ c.pc ∧ c.pc ≤ 380) ∨
+       (643 ≤ c.pc ∧ c.pc ≤ 690) ∨ ((c.pc = 705 ∨ c.pc = 719 ∨
+         c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨
+       (721 ≤ c.pc ∧ c.pc ≤ 738) ∨ (766 ≤ c.pc ∧ c.pc ≤ 783)) ∧
       c.l "ra" < 128 := ⟨by omega, hra⟩
+  apply count_pos_of_mem
+  simp [heldR, h3, e]
+
+/-- The fourteenth operation's second slot likewise. -/
+theorem held_rb {c : Cpu} (hp : (721 ≤ c.pc ∧ c.pc ≤ 750) ∨ (766 ≤ c.pc ∧ c.pc ≤ 799))
+    (hrb : c.l "rb" < 128) (e : c.l "fd" = c.l "rb") :
+    1 ≤ (heldR c).count (c.l "fdt" * 128 + c.l "fd") := by
+  have h3 : ((338 ≤ c.pc ∧ c.pc ≤ 378) ∨ (672 ≤ c.pc ∧ c.pc ≤ 679) ∨
+       ((c.pc = 705 ∨ c.pc = 719 ∨ c.pc = 720) ∧ c.l "pr" < 18446744073709547521) ∨
+       (721 ≤ c.pc ∧ c.pc ≤ 750) ∨ (766 ≤ c.pc ∧ c.pc ≤ 799)) ∧
+      c.l "rb" < 128 := ⟨by omega, hrb⟩
   apply count_pos_of_mem
   simp [heldR, h3, e]
 

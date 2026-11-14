@@ -2,12 +2,18 @@
 import files.fd_w1
 import files.fd_w2
 import files.fd_w3
+import files.fd_w4
+import files.fd_w5
+import files.fd_w6
+import files.fd_w7
+import files.fd_w8
+import files.fd_w9
 
 /-!
 # files/fd_inv.lean
 
 The step theorem over files/fd.lean's invariant, assembled from its
-windows (files/fd_w1.lean to fd_w3.lean), lifted to every reachable
+windows (files/fd_w1.lean to fd_w9.lean), lifted to every reachable
 state of the abstract program, carried to the concrete program (the
 adaptive lock's real bodies inlined, as the C has them) by
 model/Refine.lean, and the theorems read off it: the counts
@@ -54,7 +60,29 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step progA
   · exact inv_step_w13 s k v h (by omega) h13
   by_cases h14 : (s.cpu k).pc < 450
   · exact inv_step_w14 s k v h (by omega) h14
-  · exact inv_step_w15 s k v h (by omega)
+  by_cases h15 : (s.cpu k).pc < 480
+  · exact inv_step_w15 s k v h (by omega) h15
+  by_cases h16 : (s.cpu k).pc < 510
+  · exact inv_step_w16 s k v h (by omega) h16
+  by_cases h17 : (s.cpu k).pc < 540
+  · exact inv_step_w17 s k v h (by omega) h17
+  by_cases h18 : (s.cpu k).pc < 570
+  · exact inv_step_w18 s k v h (by omega) h18
+  by_cases h19 : (s.cpu k).pc < 600
+  · exact inv_step_w19 s k v h (by omega) h19
+  by_cases h20 : (s.cpu k).pc < 630
+  · exact inv_step_w20 s k v h (by omega) h20
+  by_cases h21 : (s.cpu k).pc < 660
+  · exact inv_step_w21 s k v h (by omega) h21
+  by_cases h22 : (s.cpu k).pc < 690
+  · exact inv_step_w22 s k v h (by omega) h22
+  by_cases h23 : (s.cpu k).pc < 720
+  · exact inv_step_w23 s k v h (by omega) h23
+  by_cases h24 : (s.cpu k).pc < 750
+  · exact inv_step_w24 s k v h (by omega) h24
+  by_cases h25 : (s.cpu k).pc < 780
+  · exact inv_step_w25 s k v h (by omega) h25
+  · exact inv_step_w26 s k v h (by omega)
 
 theorem inv_reach {s : Sys n} (h : Reach progA (init n) s) : Inv s :=
   Reach.inv inv_init (fun s k v hs => inv_step s k v hs) h
@@ -151,7 +179,66 @@ def phiTable : List Nat :=
    409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409, 409,
    409, 409, 409, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424,
    425, 426, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443,
-   444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458]
+   444, 445, 446, 447, 448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462,
+   463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 478, 478, 478, 478, 478,
+   478, 473, 474, 474, 474, 474, 474, 474, 474, 474, 475, 476, 476, 476, 478, 478, 478, 478, 478,
+   478, 478, 478, 478, 478, 478, 478, 478, 479, 480, 481, 482, 483, 484, 484, 484, 484, 484, 484,
+   484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484, 484,
+   484, 484, 484, 484, 484, 484, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496,
+   497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 508, 508, 508, 508, 508, 508, 503, 504, 504,
+   504, 504, 504, 504, 504, 504, 505, 506, 506, 506, 508, 508, 508, 508, 508, 508, 508, 508, 508,
+   508, 508, 508, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 517, 517, 517, 517, 517, 517,
+   517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517, 517,
+   517, 517, 517, 517, 517, 517, 518, 519, 520, 521, 522, 523, 523, 523, 523, 523, 523, 523, 523,
+   523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523, 523,
+   523, 523, 523, 523, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 537,
+   538, 539, 540, 541, 542, 543, 545, 545, 545, 545, 545, 545, 540, 541, 541, 541, 541, 541, 541,
+   541, 541, 542, 543, 543, 543, 545, 545, 545, 545, 545, 545, 545, 545, 545, 545, 545, 545, 545,
+   546, 547, 548, 549, 550, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551,
+   551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 551, 552,
+   553, 554, 555, 556, 557, 558, 559, 560, 561, 562, 564, 564, 564, 564, 564, 564, 559, 560, 560,
+   560, 560, 560, 560, 560, 560, 561, 562, 562, 562, 564, 564, 564, 564, 564, 564, 564, 564, 564,
+   564, 564, 564, 564, 565, 566, 567, 568, 569, 570, 571, 571, 571, 571, 571, 571, 571, 571, 571,
+   571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571, 571,
+   571, 571, 571, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580, 581, 582, 583, 584, 585, 586,
+   587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605,
+   606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624,
+   626, 626, 626, 626, 626, 626, 621, 622, 622, 622, 622, 622, 622, 622, 622, 623, 624, 624, 624,
+   626, 626, 626, 626, 626, 626, 626, 626, 626, 626, 626, 626, 626, 627, 628, 629, 630, 631, 632,
+   633, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634,
+   634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 634, 635, 636, 637, 638, 639,
+   640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640,
+   640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 640, 641, 642, 643, 644, 645, 646,
+   647, 648, 649, 650, 651, 652, 653, 655, 655, 655, 655, 655, 655, 650, 651, 651, 651, 651, 651,
+   651, 651, 651, 652, 653, 653, 653, 655, 655, 655, 655, 655, 655, 655, 655, 655, 655, 655, 655,
+   655, 656, 657, 658, 659, 660, 661, 662, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663,
+   663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663, 663,
+   663, 663, 664, 665, 666, 667, 668, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669,
+   669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669, 669,
+   669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687,
+   689, 689, 689, 689, 689, 689, 684, 685, 685, 685, 685, 685, 685, 685, 685, 686, 687, 687, 687,
+   689, 689, 689, 689, 689, 689, 689, 689, 689, 689, 689, 689, 689, 690, 691, 692, 692, 692, 692,
+   692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692, 692,
+   692, 692, 692, 692, 692, 692, 692, 692, 692, 693, 694, 695, 696, 697, 698, 699, 700, 701, 702,
+   703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721,
+   722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 735, 737, 737, 737, 737, 737,
+   737, 732, 733, 733, 733, 733, 733, 733, 733, 733, 734, 735, 735, 735, 737, 737, 737, 737, 737,
+   737, 737, 737, 737, 737, 737, 737, 737, 738, 739, 740, 740, 740, 740, 740, 740, 740, 740, 740,
+   740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740, 740,
+   740, 740, 740, 740, 741, 742, 743, 744, 745, 746, 747, 749, 749, 749, 749, 749, 749, 744, 745,
+   745, 745, 745, 745, 745, 745, 745, 746, 747, 747, 747, 749, 749, 749, 749, 749, 749, 749, 749,
+   749, 749, 749, 749, 749, 750, 751, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752,
+   752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752, 752,
+   752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770,
+   771, 772, 773, 774, 775, 776, 777, 778, 779, 780, 782, 782, 782, 782, 782, 782, 777, 778, 778,
+   778, 778, 778, 778, 778, 778, 779, 780, 780, 780, 782, 782, 782, 782, 782, 782, 782, 782, 782,
+   782, 782, 782, 782, 783, 784, 785, 786, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787,
+   787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787, 787,
+   787, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796, 798, 798, 798, 798, 798, 798, 793, 794,
+   794, 794, 794, 794, 794, 794, 794, 795, 796, 796, 796, 798, 798, 798, 798, 798, 798, 798, 798,
+   798, 798, 798, 798, 798, 799, 800, 801, 802, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803,
+   803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803, 803,
+   803, 803, 803, 804, 805]
 
 #guard phiOf (test acquire release) (test absAcquire absRelease) 0 == phiTable
 
@@ -165,8 +252,10 @@ def rmap : RMap :=
                       x == "bx" || x == "pt" || x == "fdt" || x == "nf" || x == "cloexec" ||
                       x == "minfd" || x == "r" || x == "s" || x == "fd" || x == "oldfd" ||
                       x == "newfd" || x == "of" || x == "on" || x == "pf" || x == "ov" || x == "sn" ||
-                      x == "rv" || x == "ra" || x == "rb" || x == "two" || x == "go"
-    φ := fun p => phiTable.getD p 459 }
+                      x == "rv" || x == "ra" || x == "rb" || x == "two" || x == "go" ||
+                      x == "hf" || x == "cmd" || x == "rf" || x == "fa" || x == "fb" || x == "pr" || x == "fl" ||
+                      x == "kT" || x == "kA" || x == "kB" || x == "kRd" || x == "kWr"
+    φ := fun p => phiTable.getD p 806 }
 
 /-- The concrete program as a literal, so the check below reads it
 rather than compiling it at every instruction. -/
@@ -174,7 +263,7 @@ def progCL : List Instr :=
   [
     .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
     .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-    .br .tt 1346,   -- 2
+    .br .tt 2457,   -- 2
     .choose "op" (.lit 13),   -- 3
     .br (.eq (.var "op") (.lit 0)) 17,   -- 4
     .br (.eq (.var "tab") (.lit 0)) 16,   -- 5
@@ -1517,10 +1606,1121 @@ def progCL : List Instr :=
     .jmp 1339,   -- 1342
     .assign "pf" (.lit 0),   -- 1343
     .jmp 1345,   -- 1344
-    .jmp 2   -- 1345
+    .choose "op" (.lit 16),   -- 1345
+    .br (.eq (.var "op") (.lit 13)) 1746,   -- 1346
+    .choose "fd" (.lit 129),   -- 1347
+    .choose "cloexec" (.lit 2),   -- 1348
+    .choose "minfd" (.lit 129),   -- 1349
+    .choose "on" (.lit 2),   -- 1350
+    .choose "cmd" (.lit 1031),   -- 1351
+    .assign "fdt" (.var "tab"),   -- 1352
+    .br (.eq (.var "fdt") (.sym "NULL" 0)) 1355,   -- 1353
+    .jmp 1745,   -- 1354
+    .assign "f" (.sym "NULL" 0),   -- 1355
+    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 1433,   -- 1356
+    .assign "l" (.var "fdt"),   -- 1357
+    .assign "me" .cpu,   -- 1358
+    .load "self" (Ref.at "current" (.var "me")),   -- 1359
+    .br .tt 1396,   -- 1360
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1361
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1365,   -- 1362
+    .jmp 1396,   -- 1363
+    .jmp 1365,   -- 1364
+    .load "st" (Ref.at "state" (.var "old")),   -- 1365
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 1369,   -- 1366
+    .prim "pause",   -- 1367
+    .jmp 1395,   -- 1368
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1369
+    .prim "preempt_disable",   -- 1370
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1371
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1372
+    .br (.ne (.var "sv") (.var "tk")) 1377,   -- 1373
+    .prim "pause",   -- 1374
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1375
+    .jmp 1373,   -- 1376
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 1377
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1378
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1384,   -- 1379
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1380
+    .prim "preempt_enable",   -- 1381
+    .jmp 1396,   -- 1382
+    .jmp 1395,   -- 1383
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 1384
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 1385
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 1386
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 1387
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1388
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1389
+    .br (.eq (.var "st2") (.lit 0)) 1394,   -- 1390
+    .prim "pause",   -- 1391
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1392
+    .jmp 1390,   -- 1393
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1394
+    .jmp 1360,   -- 1395
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 1396
+    .br (.ne (.var "f") (.sym "NULL" 0)) 1400,   -- 1397
+    .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 1398
+    .jmp 1400,   -- 1399
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1400
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1401
+    .br (.eq (.var "w") (.lit 0)) 1405,   -- 1402
+    .jmp 1432,   -- 1403
+    .jmp 1405,   -- 1404
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1405
+    .prim "preempt_disable",   -- 1406
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1407
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1408
+    .br (.ne (.var "sv") (.var "tk")) 1413,   -- 1409
+    .prim "pause",   -- 1410
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1411
+    .jmp 1409,   -- 1412
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1413
+    .br (.eq (.var "cnt") (.lit 0)) 1417,   -- 1414
+    .assign "more" (.lit 0),   -- 1415
+    .jmp 1427,   -- 1416
+    .choose "t" (.lit 5),   -- 1417
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1418
+    .br (.ne (.var "m") (.var "l")) 1423,   -- 1419
+    .choose "t" (.lit 5),   -- 1420
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1421
+    .jmp 1419,   -- 1422
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1423
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1424
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1425
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1426
+    .br (.eq (.var "more") (.lit 0)) 1430,   -- 1427
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1428
+    .jmp 1430,   -- 1429
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1430
+    .prim "preempt_enable",   -- 1431
+    .jmp 1433,   -- 1432
+    .assign "hf" (.var "f"),   -- 1433
+    .br (.eq (.var "hf") (.sym "NULL" 0)) 1436,   -- 1434
+    .jmp 1745,   -- 1435
+    .choose "rf" (.lit 2),   -- 1436
+    .br (.and (.ne (.var "rf") (.lit 0)) (.and (.ne (.var "cmd") (.sym "F_DUPFD" 0)) (.and (.ne (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030)) (.and (.ne (.var "cmd") (.sym "F_GETFD" 1)) (.and (.ne (.var "cmd") (.sym "F_SETFD" 2)) (.ne (.var "cmd") (.sym "F_GETFL" 3))))))) 1445,   -- 1437
+    .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 1438
+    .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1439
+    .br (.ne (.var "sn") (.var "ov")) 1444,   -- 1440
+    .assign "ov" (.var "sn"),   -- 1441
+    .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1442
+    .jmp 1440,   -- 1443
+    .jmp 1745,   -- 1444
+    .br (.or (.eq (.var "cmd") (.sym "F_DUPFD" 0)) (.eq (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030))) 1574,   -- 1445
+    .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 1446
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 1564,   -- 1447
+    .assign "l" (.var "fdt"),   -- 1448
+    .assign "me" .cpu,   -- 1449
+    .load "self" (Ref.at "current" (.var "me")),   -- 1450
+    .br .tt 1487,   -- 1451
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1452
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1456,   -- 1453
+    .jmp 1487,   -- 1454
+    .jmp 1456,   -- 1455
+    .load "st" (Ref.at "state" (.var "old")),   -- 1456
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 1460,   -- 1457
+    .prim "pause",   -- 1458
+    .jmp 1486,   -- 1459
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1460
+    .prim "preempt_disable",   -- 1461
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1462
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1463
+    .br (.ne (.var "sv") (.var "tk")) 1468,   -- 1464
+    .prim "pause",   -- 1465
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1466
+    .jmp 1464,   -- 1467
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 1468
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1469
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1475,   -- 1470
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1471
+    .prim "preempt_enable",   -- 1472
+    .jmp 1487,   -- 1473
+    .jmp 1486,   -- 1474
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 1475
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 1476
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 1477
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 1478
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1479
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1480
+    .br (.eq (.var "st2") (.lit 0)) 1485,   -- 1481
+    .prim "pause",   -- 1482
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1483
+    .jmp 1481,   -- 1484
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1485
+    .jmp 1451,   -- 1486
+    .assign "i" (.var "minfd"),   -- 1487
+    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1531,   -- 1488
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1489
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1490
+    .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1529,   -- 1491
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "f"),   -- 1492
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "cloexec"),   -- 1493
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1494
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1495
+    .br (.eq (.var "w") (.lit 0)) 1499,   -- 1496
+    .jmp 1526,   -- 1497
+    .jmp 1499,   -- 1498
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1499
+    .prim "preempt_disable",   -- 1500
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1501
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1502
+    .br (.ne (.var "sv") (.var "tk")) 1507,   -- 1503
+    .prim "pause",   -- 1504
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1505
+    .jmp 1503,   -- 1506
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1507
+    .br (.eq (.var "cnt") (.lit 0)) 1511,   -- 1508
+    .assign "more" (.lit 0),   -- 1509
+    .jmp 1521,   -- 1510
+    .choose "t" (.lit 5),   -- 1511
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1512
+    .br (.ne (.var "m") (.var "l")) 1517,   -- 1513
+    .choose "t" (.lit 5),   -- 1514
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1515
+    .jmp 1513,   -- 1516
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1517
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1518
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1519
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1520
+    .br (.eq (.var "more") (.lit 0)) 1524,   -- 1521
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1522
+    .jmp 1524,   -- 1523
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1524
+    .prim "preempt_enable",   -- 1525
+    .assign "r" (.var "i"),   -- 1526
+    .jmp 1565,   -- 1527
+    .jmp 1529,   -- 1528
+    .assign "i" (.add (.var "i") (.lit 1)),   -- 1529
+    .jmp 1488,   -- 1530
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1531
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1532
+    .br (.eq (.var "w") (.lit 0)) 1536,   -- 1533
+    .jmp 1563,   -- 1534
+    .jmp 1536,   -- 1535
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1536
+    .prim "preempt_disable",   -- 1537
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1538
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1539
+    .br (.ne (.var "sv") (.var "tk")) 1544,   -- 1540
+    .prim "pause",   -- 1541
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1542
+    .jmp 1540,   -- 1543
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1544
+    .br (.eq (.var "cnt") (.lit 0)) 1548,   -- 1545
+    .assign "more" (.lit 0),   -- 1546
+    .jmp 1558,   -- 1547
+    .choose "t" (.lit 5),   -- 1548
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1549
+    .br (.ne (.var "m") (.var "l")) 1554,   -- 1550
+    .choose "t" (.lit 5),   -- 1551
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1552
+    .jmp 1550,   -- 1553
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1554
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1555
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1556
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1557
+    .br (.eq (.var "more") (.lit 0)) 1561,   -- 1558
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1559
+    .jmp 1561,   -- 1560
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1561
+    .prim "preempt_enable",   -- 1562
+    .jmp 1565,   -- 1563
+    .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1564
+    .br (.lt (.sym "ERR_FIRST - 1" 18446744073709547520) (.var "r")) 1573,   -- 1565
+    .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 1566
+    .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1567
+    .br (.ne (.var "sn") (.var "ov")) 1572,   -- 1568
+    .assign "ov" (.var "sn"),   -- 1569
+    .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1570
+    .jmp 1568,   -- 1571
+    .jmp 1573,   -- 1572
+    .jmp 1745,   -- 1573
+    .br (.eq (.var "cmd") (.sym "F_GETFD" 1)) 1654,   -- 1574
+    .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 1575
+    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 1653,   -- 1576
+    .assign "l" (.var "fdt"),   -- 1577
+    .assign "me" .cpu,   -- 1578
+    .load "self" (Ref.at "current" (.var "me")),   -- 1579
+    .br .tt 1616,   -- 1580
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1581
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1585,   -- 1582
+    .jmp 1616,   -- 1583
+    .jmp 1585,   -- 1584
+    .load "st" (Ref.at "state" (.var "old")),   -- 1585
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 1589,   -- 1586
+    .prim "pause",   -- 1587
+    .jmp 1615,   -- 1588
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1589
+    .prim "preempt_disable",   -- 1590
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1591
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1592
+    .br (.ne (.var "sv") (.var "tk")) 1597,   -- 1593
+    .prim "pause",   -- 1594
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1595
+    .jmp 1593,   -- 1596
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 1597
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1598
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1604,   -- 1599
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1600
+    .prim "preempt_enable",   -- 1601
+    .jmp 1616,   -- 1602
+    .jmp 1615,   -- 1603
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 1604
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 1605
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 1606
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 1607
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1608
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1609
+    .br (.eq (.var "st2") (.lit 0)) 1614,   -- 1610
+    .prim "pause",   -- 1611
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1612
+    .jmp 1610,   -- 1613
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1614
+    .jmp 1580,   -- 1615
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 1616
+    .br (.ne (.var "f") (.sym "NULL" 0)) 1620,   -- 1617
+    .load "r" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 1618
+    .jmp 1620,   -- 1619
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1620
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1621
+    .br (.eq (.var "w") (.lit 0)) 1625,   -- 1622
+    .jmp 1652,   -- 1623
+    .jmp 1625,   -- 1624
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1625
+    .prim "preempt_disable",   -- 1626
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1627
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1628
+    .br (.ne (.var "sv") (.var "tk")) 1633,   -- 1629
+    .prim "pause",   -- 1630
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1631
+    .jmp 1629,   -- 1632
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1633
+    .br (.eq (.var "cnt") (.lit 0)) 1637,   -- 1634
+    .assign "more" (.lit 0),   -- 1635
+    .jmp 1647,   -- 1636
+    .choose "t" (.lit 5),   -- 1637
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1638
+    .br (.ne (.var "m") (.var "l")) 1643,   -- 1639
+    .choose "t" (.lit 5),   -- 1640
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1641
+    .jmp 1639,   -- 1642
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1643
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1644
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1645
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1646
+    .br (.eq (.var "more") (.lit 0)) 1650,   -- 1647
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1648
+    .jmp 1650,   -- 1649
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1650
+    .prim "preempt_enable",   -- 1651
+    .jmp 1653,   -- 1652
+    .jmp 1739,   -- 1653
+    .br (.eq (.var "cmd") (.sym "F_SETFD" 2)) 1735,   -- 1654
+    .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 1655
+    .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 1734,   -- 1656
+    .assign "l" (.var "fdt"),   -- 1657
+    .assign "me" .cpu,   -- 1658
+    .load "self" (Ref.at "current" (.var "me")),   -- 1659
+    .br .tt 1696,   -- 1660
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1661
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1665,   -- 1662
+    .jmp 1696,   -- 1663
+    .jmp 1665,   -- 1664
+    .load "st" (Ref.at "state" (.var "old")),   -- 1665
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 1669,   -- 1666
+    .prim "pause",   -- 1667
+    .jmp 1695,   -- 1668
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1669
+    .prim "preempt_disable",   -- 1670
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1671
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1672
+    .br (.ne (.var "sv") (.var "tk")) 1677,   -- 1673
+    .prim "pause",   -- 1674
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1675
+    .jmp 1673,   -- 1676
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 1677
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1678
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1684,   -- 1679
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1680
+    .prim "preempt_enable",   -- 1681
+    .jmp 1696,   -- 1682
+    .jmp 1695,   -- 1683
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 1684
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 1685
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 1686
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 1687
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1688
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1689
+    .br (.eq (.var "st2") (.lit 0)) 1694,   -- 1690
+    .prim "pause",   -- 1691
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1692
+    .jmp 1690,   -- 1693
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1694
+    .jmp 1660,   -- 1695
+    .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 1696
+    .br (.ne (.var "f") (.sym "NULL" 0)) 1701,   -- 1697
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "on"),   -- 1698
+    .assign "r" (.lit 0),   -- 1699
+    .jmp 1701,   -- 1700
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1701
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1702
+    .br (.eq (.var "w") (.lit 0)) 1706,   -- 1703
+    .jmp 1733,   -- 1704
+    .jmp 1706,   -- 1705
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1706
+    .prim "preempt_disable",   -- 1707
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1708
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1709
+    .br (.ne (.var "sv") (.var "tk")) 1714,   -- 1710
+    .prim "pause",   -- 1711
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1712
+    .jmp 1710,   -- 1713
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1714
+    .br (.eq (.var "cnt") (.lit 0)) 1718,   -- 1715
+    .assign "more" (.lit 0),   -- 1716
+    .jmp 1728,   -- 1717
+    .choose "t" (.lit 5),   -- 1718
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1719
+    .br (.ne (.var "m") (.var "l")) 1724,   -- 1720
+    .choose "t" (.lit 5),   -- 1721
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1722
+    .jmp 1720,   -- 1723
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1724
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1725
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1726
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1727
+    .br (.eq (.var "more") (.lit 0)) 1731,   -- 1728
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1729
+    .jmp 1731,   -- 1730
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1731
+    .prim "preempt_enable",   -- 1732
+    .jmp 1734,   -- 1733
+    .jmp 1739,   -- 1734
+    .br (.eq (.var "cmd") (.sym "F_GETFL" 3)) 1737,   -- 1735
+    .jmp 1739,   -- 1736
+    .br (.eq (.var "cmd") (.sym "F_SETFL" 4)) 1739,   -- 1737
+    .jmp 1739,   -- 1738
+    .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 1739
+    .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1740
+    .br (.ne (.var "sn") (.var "ov")) 1745,   -- 1741
+    .assign "ov" (.var "sn"),   -- 1742
+    .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1743
+    .jmp 1741,   -- 1744
+    .jmp 2456,   -- 1745
+    .br (.eq (.var "op") (.lit 14)) 2456,   -- 1746
+    .assign "fdt" (.var "tab"),   -- 1747
+    .br (.eq (.var "fdt") (.sym "NULL" 0)) 1751,   -- 1748
+    .assign "pr" (.sym "ERR(EPERM)" 18446744073709551615),   -- 1749
+    .jmp 2127,   -- 1750
+    .choose "fl" (.lit 2),   -- 1751
+    .br (.eq (.var "fl") (.lit 0)) 1755,   -- 1752
+    .assign "pr" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1753
+    .jmp 2127,   -- 1754
+    .choose "nf" (.lit 3),   -- 1755
+    .assign "nf" (.add (.var "nf") (.lit 1)),   -- 1756
+    .cas "ok" (Ref.at "fcnt" (.var "nf")) (.lit 0) (.lit 1),   -- 1757
+    .br (.eq (.var "ok") (.lit 0)) 1775,   -- 1758
+    .assign "fa" (.var "nf"),   -- 1759
+    .choose "nf" (.lit 3),   -- 1760
+    .assign "nf" (.add (.var "nf") (.lit 1)),   -- 1761
+    .cas "ok" (Ref.at "fcnt" (.var "nf")) (.lit 0) (.lit 1),   -- 1762
+    .br (.eq (.var "ok") (.lit 0)) 1767,   -- 1763
+    .assign "fb" (.var "nf"),   -- 1764
+    .assign "pr" (.lit 0),   -- 1765
+    .jmp 1774,   -- 1766
+    .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 1767
+    .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1768
+    .br (.ne (.var "sn") (.var "ov")) 1773,   -- 1769
+    .assign "ov" (.var "sn"),   -- 1770
+    .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1771
+    .jmp 1769,   -- 1772
+    .assign "pr" (.sym "ERR(ENFILE)" 18446744073709551593),   -- 1773
+    .jmp 1776,   -- 1774
+    .assign "pr" (.sym "ERR(ENFILE)" 18446744073709551593),   -- 1775
+    .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 2127,   -- 1776
+    .assign "minfd" (.lit 0),   -- 1777
+    .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 1778
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 1895,   -- 1779
+    .assign "l" (.var "fdt"),   -- 1780
+    .assign "me" .cpu,   -- 1781
+    .load "self" (Ref.at "current" (.var "me")),   -- 1782
+    .br .tt 1819,   -- 1783
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1784
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1788,   -- 1785
+    .jmp 1819,   -- 1786
+    .jmp 1788,   -- 1787
+    .load "st" (Ref.at "state" (.var "old")),   -- 1788
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 1792,   -- 1789
+    .prim "pause",   -- 1790
+    .jmp 1818,   -- 1791
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1792
+    .prim "preempt_disable",   -- 1793
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1794
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1795
+    .br (.ne (.var "sv") (.var "tk")) 1800,   -- 1796
+    .prim "pause",   -- 1797
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1798
+    .jmp 1796,   -- 1799
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 1800
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1801
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1807,   -- 1802
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1803
+    .prim "preempt_enable",   -- 1804
+    .jmp 1819,   -- 1805
+    .jmp 1818,   -- 1806
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 1807
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 1808
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 1809
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 1810
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1811
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1812
+    .br (.eq (.var "st2") (.lit 0)) 1817,   -- 1813
+    .prim "pause",   -- 1814
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1815
+    .jmp 1813,   -- 1816
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1817
+    .jmp 1783,   -- 1818
+    .assign "i" (.var "minfd"),   -- 1819
+    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1862,   -- 1820
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1821
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1822
+    .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1860,   -- 1823
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 1824
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1825
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1826
+    .br (.eq (.var "w") (.lit 0)) 1830,   -- 1827
+    .jmp 1857,   -- 1828
+    .jmp 1830,   -- 1829
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1830
+    .prim "preempt_disable",   -- 1831
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1832
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1833
+    .br (.ne (.var "sv") (.var "tk")) 1838,   -- 1834
+    .prim "pause",   -- 1835
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1836
+    .jmp 1834,   -- 1837
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1838
+    .br (.eq (.var "cnt") (.lit 0)) 1842,   -- 1839
+    .assign "more" (.lit 0),   -- 1840
+    .jmp 1852,   -- 1841
+    .choose "t" (.lit 5),   -- 1842
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1843
+    .br (.ne (.var "m") (.var "l")) 1848,   -- 1844
+    .choose "t" (.lit 5),   -- 1845
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1846
+    .jmp 1844,   -- 1847
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1848
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1849
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1850
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1851
+    .br (.eq (.var "more") (.lit 0)) 1855,   -- 1852
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1853
+    .jmp 1855,   -- 1854
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1855
+    .prim "preempt_enable",   -- 1856
+    .assign "r" (.var "i"),   -- 1857
+    .jmp 1896,   -- 1858
+    .jmp 1860,   -- 1859
+    .assign "i" (.add (.var "i") (.lit 1)),   -- 1860
+    .jmp 1820,   -- 1861
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1862
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1863
+    .br (.eq (.var "w") (.lit 0)) 1867,   -- 1864
+    .jmp 1894,   -- 1865
+    .jmp 1867,   -- 1866
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1867
+    .prim "preempt_disable",   -- 1868
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1869
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1870
+    .br (.ne (.var "sv") (.var "tk")) 1875,   -- 1871
+    .prim "pause",   -- 1872
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1873
+    .jmp 1871,   -- 1874
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1875
+    .br (.eq (.var "cnt") (.lit 0)) 1879,   -- 1876
+    .assign "more" (.lit 0),   -- 1877
+    .jmp 1889,   -- 1878
+    .choose "t" (.lit 5),   -- 1879
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1880
+    .br (.ne (.var "m") (.var "l")) 1885,   -- 1881
+    .choose "t" (.lit 5),   -- 1882
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1883
+    .jmp 1881,   -- 1884
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1885
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1886
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1887
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1888
+    .br (.eq (.var "more") (.lit 0)) 1892,   -- 1889
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1890
+    .jmp 1892,   -- 1891
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1892
+    .prim "preempt_enable",   -- 1893
+    .jmp 1896,   -- 1894
+    .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1895
+    .assign "ra" (.var "r"),   -- 1896
+    .br (.lt (.var "ra") (.sym "ERR_FIRST" 18446744073709547521)) 2113,   -- 1897
+    .assign "minfd" (.lit 0),   -- 1898
+    .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 1899
+    .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 2016,   -- 1900
+    .assign "l" (.var "fdt"),   -- 1901
+    .assign "me" .cpu,   -- 1902
+    .load "self" (Ref.at "current" (.var "me")),   -- 1903
+    .br .tt 1940,   -- 1904
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1905
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1909,   -- 1906
+    .jmp 1940,   -- 1907
+    .jmp 1909,   -- 1908
+    .load "st" (Ref.at "state" (.var "old")),   -- 1909
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 1913,   -- 1910
+    .prim "pause",   -- 1911
+    .jmp 1939,   -- 1912
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1913
+    .prim "preempt_disable",   -- 1914
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1915
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1916
+    .br (.ne (.var "sv") (.var "tk")) 1921,   -- 1917
+    .prim "pause",   -- 1918
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1919
+    .jmp 1917,   -- 1920
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 1921
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1922
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1928,   -- 1923
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1924
+    .prim "preempt_enable",   -- 1925
+    .jmp 1940,   -- 1926
+    .jmp 1939,   -- 1927
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 1928
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 1929
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 1930
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 1931
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1932
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1933
+    .br (.eq (.var "st2") (.lit 0)) 1938,   -- 1934
+    .prim "pause",   -- 1935
+    .load "st2" (Ref.at "state" (.var "self")),   -- 1936
+    .jmp 1934,   -- 1937
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 1938
+    .jmp 1904,   -- 1939
+    .assign "i" (.var "minfd"),   -- 1940
+    .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1983,   -- 1941
+    .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1942
+    .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1943
+    .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1981,   -- 1944
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 1945
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1946
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1947
+    .br (.eq (.var "w") (.lit 0)) 1951,   -- 1948
+    .jmp 1978,   -- 1949
+    .jmp 1951,   -- 1950
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1951
+    .prim "preempt_disable",   -- 1952
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1953
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1954
+    .br (.ne (.var "sv") (.var "tk")) 1959,   -- 1955
+    .prim "pause",   -- 1956
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1957
+    .jmp 1955,   -- 1958
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1959
+    .br (.eq (.var "cnt") (.lit 0)) 1963,   -- 1960
+    .assign "more" (.lit 0),   -- 1961
+    .jmp 1973,   -- 1962
+    .choose "t" (.lit 5),   -- 1963
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1964
+    .br (.ne (.var "m") (.var "l")) 1969,   -- 1965
+    .choose "t" (.lit 5),   -- 1966
+    .load "m" (Ref.at "onts" (.var "t")),   -- 1967
+    .jmp 1965,   -- 1968
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 1969
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 1970
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 1971
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 1972
+    .br (.eq (.var "more") (.lit 0)) 1976,   -- 1973
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 1974
+    .jmp 1976,   -- 1975
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 1976
+    .prim "preempt_enable",   -- 1977
+    .assign "r" (.var "i"),   -- 1978
+    .jmp 2017,   -- 1979
+    .jmp 1981,   -- 1980
+    .assign "i" (.add (.var "i") (.lit 1)),   -- 1981
+    .jmp 1941,   -- 1982
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1983
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 1984
+    .br (.eq (.var "w") (.lit 0)) 1988,   -- 1985
+    .jmp 2015,   -- 1986
+    .jmp 1988,   -- 1987
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 1988
+    .prim "preempt_disable",   -- 1989
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 1990
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1991
+    .br (.ne (.var "sv") (.var "tk")) 1996,   -- 1992
+    .prim "pause",   -- 1993
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 1994
+    .jmp 1992,   -- 1995
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 1996
+    .br (.eq (.var "cnt") (.lit 0)) 2000,   -- 1997
+    .assign "more" (.lit 0),   -- 1998
+    .jmp 2010,   -- 1999
+    .choose "t" (.lit 5),   -- 2000
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2001
+    .br (.ne (.var "m") (.var "l")) 2006,   -- 2002
+    .choose "t" (.lit 5),   -- 2003
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2004
+    .jmp 2002,   -- 2005
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2006
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2007
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2008
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2009
+    .br (.eq (.var "more") (.lit 0)) 2013,   -- 2010
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2011
+    .jmp 2013,   -- 2012
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2013
+    .prim "preempt_enable",   -- 2014
+    .jmp 2017,   -- 2015
+    .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 2016
+    .assign "rb" (.var "r"),   -- 2017
+    .br (.lt (.var "rb") (.sym "ERR_FIRST" 18446744073709547521)) 2026,   -- 2018
+    .assign "kT" (.var "fdt"),   -- 2019
+    .assign "kA" (.var "ra"),   -- 2020
+    .assign "kB" (.var "rb"),   -- 2021
+    .assign "kRd" (.var "fa"),   -- 2022
+    .assign "kWr" (.var "fb"),   -- 2023
+    .assign "pr" (.lit 0),   -- 2024
+    .jmp 2112,   -- 2025
+    .assign "fd" (.var "ra"),   -- 2026
+    .assign "l" (.var "fdt"),   -- 2027
+    .assign "me" .cpu,   -- 2028
+    .load "self" (Ref.at "current" (.var "me")),   -- 2029
+    .br .tt 2066,   -- 2030
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2031
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2035,   -- 2032
+    .jmp 2066,   -- 2033
+    .jmp 2035,   -- 2034
+    .load "st" (Ref.at "state" (.var "old")),   -- 2035
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 2039,   -- 2036
+    .prim "pause",   -- 2037
+    .jmp 2065,   -- 2038
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2039
+    .prim "preempt_disable",   -- 2040
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2041
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2042
+    .br (.ne (.var "sv") (.var "tk")) 2047,   -- 2043
+    .prim "pause",   -- 2044
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2045
+    .jmp 2043,   -- 2046
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 2047
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2048
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2054,   -- 2049
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2050
+    .prim "preempt_enable",   -- 2051
+    .jmp 2066,   -- 2052
+    .jmp 2065,   -- 2053
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 2054
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 2055
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 2056
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 2057
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2058
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2059
+    .br (.eq (.var "st2") (.lit 0)) 2064,   -- 2060
+    .prim "pause",   -- 2061
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2062
+    .jmp 2060,   -- 2063
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2064
+    .jmp 2030,   -- 2065
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2066
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2067
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 2068
+    .br (.eq (.var "w") (.lit 0)) 2072,   -- 2069
+    .jmp 2099,   -- 2070
+    .jmp 2072,   -- 2071
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2072
+    .prim "preempt_disable",   -- 2073
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2074
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2075
+    .br (.ne (.var "sv") (.var "tk")) 2080,   -- 2076
+    .prim "pause",   -- 2077
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2078
+    .jmp 2076,   -- 2079
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2080
+    .br (.eq (.var "cnt") (.lit 0)) 2084,   -- 2081
+    .assign "more" (.lit 0),   -- 2082
+    .jmp 2094,   -- 2083
+    .choose "t" (.lit 5),   -- 2084
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2085
+    .br (.ne (.var "m") (.var "l")) 2090,   -- 2086
+    .choose "t" (.lit 5),   -- 2087
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2088
+    .jmp 2086,   -- 2089
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2090
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2091
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2092
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2093
+    .br (.eq (.var "more") (.lit 0)) 2097,   -- 2094
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2095
+    .jmp 2097,   -- 2096
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2097
+    .prim "preempt_enable",   -- 2098
+    .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 2099
+    .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2100
+    .br (.ne (.var "sn") (.var "ov")) 2105,   -- 2101
+    .assign "ov" (.var "sn"),   -- 2102
+    .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2103
+    .jmp 2101,   -- 2104
+    .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 2105
+    .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2106
+    .br (.ne (.var "sn") (.var "ov")) 2111,   -- 2107
+    .assign "ov" (.var "sn"),   -- 2108
+    .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2109
+    .jmp 2107,   -- 2110
+    .assign "pr" (.var "rb"),   -- 2111
+    .jmp 2126,   -- 2112
+    .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 2113
+    .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2114
+    .br (.ne (.var "sn") (.var "ov")) 2119,   -- 2115
+    .assign "ov" (.var "sn"),   -- 2116
+    .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2117
+    .jmp 2115,   -- 2118
+    .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 2119
+    .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2120
+    .br (.ne (.var "sn") (.var "ov")) 2125,   -- 2121
+    .assign "ov" (.var "sn"),   -- 2122
+    .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2123
+    .jmp 2121,   -- 2124
+    .assign "pr" (.var "ra"),   -- 2125
+    .jmp 2127,   -- 2126
+    .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 2455,   -- 2127
+    .choose "go" (.lit 2),   -- 2128
+    .br (.ne (.var "go") (.lit 0)) 2295,   -- 2129
+    .assign "fdt" (.var "kT"),   -- 2130
+    .assign "ra" (.var "kA"),   -- 2131
+    .assign "rb" (.var "kB"),   -- 2132
+    .assign "fa" (.var "kRd"),   -- 2133
+    .assign "fb" (.var "kWr"),   -- 2134
+    .assign "fd" (.var "ra"),   -- 2135
+    .assign "l" (.var "fdt"),   -- 2136
+    .assign "me" .cpu,   -- 2137
+    .load "self" (Ref.at "current" (.var "me")),   -- 2138
+    .br .tt 2175,   -- 2139
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2140
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2144,   -- 2141
+    .jmp 2175,   -- 2142
+    .jmp 2144,   -- 2143
+    .load "st" (Ref.at "state" (.var "old")),   -- 2144
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 2148,   -- 2145
+    .prim "pause",   -- 2146
+    .jmp 2174,   -- 2147
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2148
+    .prim "preempt_disable",   -- 2149
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2150
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2151
+    .br (.ne (.var "sv") (.var "tk")) 2156,   -- 2152
+    .prim "pause",   -- 2153
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2154
+    .jmp 2152,   -- 2155
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 2156
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2157
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2163,   -- 2158
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2159
+    .prim "preempt_enable",   -- 2160
+    .jmp 2175,   -- 2161
+    .jmp 2174,   -- 2162
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 2163
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 2164
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 2165
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 2166
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2167
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2168
+    .br (.eq (.var "st2") (.lit 0)) 2173,   -- 2169
+    .prim "pause",   -- 2170
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2171
+    .jmp 2169,   -- 2172
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2173
+    .jmp 2139,   -- 2174
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2175
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2176
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 2177
+    .br (.eq (.var "w") (.lit 0)) 2181,   -- 2178
+    .jmp 2208,   -- 2179
+    .jmp 2181,   -- 2180
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2181
+    .prim "preempt_disable",   -- 2182
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2183
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2184
+    .br (.ne (.var "sv") (.var "tk")) 2189,   -- 2185
+    .prim "pause",   -- 2186
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2187
+    .jmp 2185,   -- 2188
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2189
+    .br (.eq (.var "cnt") (.lit 0)) 2193,   -- 2190
+    .assign "more" (.lit 0),   -- 2191
+    .jmp 2203,   -- 2192
+    .choose "t" (.lit 5),   -- 2193
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2194
+    .br (.ne (.var "m") (.var "l")) 2199,   -- 2195
+    .choose "t" (.lit 5),   -- 2196
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2197
+    .jmp 2195,   -- 2198
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2199
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2200
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2201
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2202
+    .br (.eq (.var "more") (.lit 0)) 2206,   -- 2203
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2204
+    .jmp 2206,   -- 2205
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2206
+    .prim "preempt_enable",   -- 2207
+    .assign "fd" (.var "rb"),   -- 2208
+    .assign "l" (.var "fdt"),   -- 2209
+    .assign "me" .cpu,   -- 2210
+    .load "self" (Ref.at "current" (.var "me")),   -- 2211
+    .br .tt 2248,   -- 2212
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2213
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2217,   -- 2214
+    .jmp 2248,   -- 2215
+    .jmp 2217,   -- 2216
+    .load "st" (Ref.at "state" (.var "old")),   -- 2217
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 2221,   -- 2218
+    .prim "pause",   -- 2219
+    .jmp 2247,   -- 2220
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2221
+    .prim "preempt_disable",   -- 2222
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2223
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2224
+    .br (.ne (.var "sv") (.var "tk")) 2229,   -- 2225
+    .prim "pause",   -- 2226
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2227
+    .jmp 2225,   -- 2228
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 2229
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2230
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2236,   -- 2231
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2232
+    .prim "preempt_enable",   -- 2233
+    .jmp 2248,   -- 2234
+    .jmp 2247,   -- 2235
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 2236
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 2237
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 2238
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 2239
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2240
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2241
+    .br (.eq (.var "st2") (.lit 0)) 2246,   -- 2242
+    .prim "pause",   -- 2243
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2244
+    .jmp 2242,   -- 2245
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2246
+    .jmp 2212,   -- 2247
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2248
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2249
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 2250
+    .br (.eq (.var "w") (.lit 0)) 2254,   -- 2251
+    .jmp 2281,   -- 2252
+    .jmp 2254,   -- 2253
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2254
+    .prim "preempt_disable",   -- 2255
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2256
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2257
+    .br (.ne (.var "sv") (.var "tk")) 2262,   -- 2258
+    .prim "pause",   -- 2259
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2260
+    .jmp 2258,   -- 2261
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2262
+    .br (.eq (.var "cnt") (.lit 0)) 2266,   -- 2263
+    .assign "more" (.lit 0),   -- 2264
+    .jmp 2276,   -- 2265
+    .choose "t" (.lit 5),   -- 2266
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2267
+    .br (.ne (.var "m") (.var "l")) 2272,   -- 2268
+    .choose "t" (.lit 5),   -- 2269
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2270
+    .jmp 2268,   -- 2271
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2272
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2273
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2274
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2275
+    .br (.eq (.var "more") (.lit 0)) 2279,   -- 2276
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2277
+    .jmp 2279,   -- 2278
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2279
+    .prim "preempt_enable",   -- 2280
+    .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 2281
+    .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2282
+    .br (.ne (.var "sn") (.var "ov")) 2287,   -- 2283
+    .assign "ov" (.var "sn"),   -- 2284
+    .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2285
+    .jmp 2283,   -- 2286
+    .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 2287
+    .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2288
+    .br (.ne (.var "sn") (.var "ov")) 2293,   -- 2289
+    .assign "ov" (.var "sn"),   -- 2290
+    .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 2291
+    .jmp 2289,   -- 2292
+    .assign "pr" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 2293
+    .jmp 2454,   -- 2294
+    .assign "fdt" (.var "kT"),   -- 2295
+    .assign "ra" (.var "kA"),   -- 2296
+    .assign "rb" (.var "kB"),   -- 2297
+    .assign "fa" (.var "kRd"),   -- 2298
+    .assign "fb" (.var "kWr"),   -- 2299
+    .assign "fd" (.var "ra"),   -- 2300
+    .assign "f" (.var "fa"),   -- 2301
+    .choose "cloexec" (.lit 2),   -- 2302
+    .assign "l" (.var "fdt"),   -- 2303
+    .assign "me" .cpu,   -- 2304
+    .load "self" (Ref.at "current" (.var "me")),   -- 2305
+    .br .tt 2342,   -- 2306
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2307
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2311,   -- 2308
+    .jmp 2342,   -- 2309
+    .jmp 2311,   -- 2310
+    .load "st" (Ref.at "state" (.var "old")),   -- 2311
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 2315,   -- 2312
+    .prim "pause",   -- 2313
+    .jmp 2341,   -- 2314
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2315
+    .prim "preempt_disable",   -- 2316
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2317
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2318
+    .br (.ne (.var "sv") (.var "tk")) 2323,   -- 2319
+    .prim "pause",   -- 2320
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2321
+    .jmp 2319,   -- 2322
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 2323
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2324
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2330,   -- 2325
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2326
+    .prim "preempt_enable",   -- 2327
+    .jmp 2342,   -- 2328
+    .jmp 2341,   -- 2329
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 2330
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 2331
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 2332
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 2333
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2334
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2335
+    .br (.eq (.var "st2") (.lit 0)) 2340,   -- 2336
+    .prim "pause",   -- 2337
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2338
+    .jmp 2336,   -- 2339
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2340
+    .jmp 2306,   -- 2341
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2342
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 2343
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 2344
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2345
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 2346
+    .br (.eq (.var "w") (.lit 0)) 2350,   -- 2347
+    .jmp 2377,   -- 2348
+    .jmp 2350,   -- 2349
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2350
+    .prim "preempt_disable",   -- 2351
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2352
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2353
+    .br (.ne (.var "sv") (.var "tk")) 2358,   -- 2354
+    .prim "pause",   -- 2355
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2356
+    .jmp 2354,   -- 2357
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2358
+    .br (.eq (.var "cnt") (.lit 0)) 2362,   -- 2359
+    .assign "more" (.lit 0),   -- 2360
+    .jmp 2372,   -- 2361
+    .choose "t" (.lit 5),   -- 2362
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2363
+    .br (.ne (.var "m") (.var "l")) 2368,   -- 2364
+    .choose "t" (.lit 5),   -- 2365
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2366
+    .jmp 2364,   -- 2367
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2368
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2369
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2370
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2371
+    .br (.eq (.var "more") (.lit 0)) 2375,   -- 2372
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2373
+    .jmp 2375,   -- 2374
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2375
+    .prim "preempt_enable",   -- 2376
+    .assign "fd" (.var "rb"),   -- 2377
+    .assign "f" (.var "fb"),   -- 2378
+    .choose "cloexec" (.lit 2),   -- 2379
+    .assign "l" (.var "fdt"),   -- 2380
+    .assign "me" .cpu,   -- 2381
+    .load "self" (Ref.at "current" (.var "me")),   -- 2382
+    .br .tt 2419,   -- 2383
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2384
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2388,   -- 2385
+    .jmp 2419,   -- 2386
+    .jmp 2388,   -- 2387
+    .load "st" (Ref.at "state" (.var "old")),   -- 2388
+    .br (.eq (.var "st") (.sym "THREAD_RUNNING" 1)) 2392,   -- 2389
+    .prim "pause",   -- 2390
+    .jmp 2418,   -- 2391
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2392
+    .prim "preempt_disable",   -- 2393
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2394
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2395
+    .br (.ne (.var "sv") (.var "tk")) 2400,   -- 2396
+    .prim "pause",   -- 2397
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2398
+    .jmp 2396,   -- 2399
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 1),   -- 2400
+    .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 2401
+    .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 2407,   -- 2402
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2403
+    .prim "preempt_enable",   -- 2404
+    .jmp 2419,   -- 2405
+    .jmp 2418,   -- 2406
+    .xchg "_" (Ref.at "onts" (.var "self")) (.var "l"),   -- 2407
+    .fetchAdd "_" (Ref.at "nwait" (.var "l")) (.lit 1),   -- 2408
+    .xchg "_" (Ref.at "blk" (.var "me")) (.var "b"),   -- 2409
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 2410
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2411
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2412
+    .br (.eq (.var "st2") (.lit 0)) 2417,   -- 2413
+    .prim "pause",   -- 2414
+    .load "st2" (Ref.at "state" (.var "self")),   -- 2415
+    .jmp 2413,   -- 2416
+    .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 2417
+    .jmp 2383,   -- 2418
+    .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 2419
+    .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 2420
+    .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 2421
+    .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 2422
+    .load "w" (Ref.at "waiters" (.var "l")),   -- 2423
+    .br (.eq (.var "w") (.lit 0)) 2427,   -- 2424
+    .jmp 2454,   -- 2425
+    .jmp 2427,   -- 2426
+    .assign "b" (.add (.mod (.var "l") (.lit 2)) (.lit 1)),   -- 2427
+    .prim "preempt_disable",   -- 2428
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "b")) (.lit 1),   -- 2429
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2430
+    .br (.ne (.var "sv") (.var "tk")) 2435,   -- 2431
+    .prim "pause",   -- 2432
+    .load "sv" (Ref.at "lk_owner" (.var "b")),   -- 2433
+    .jmp 2431,   -- 2434
+    .load "cnt" (Ref.at "nwait" (.var "l")),   -- 2435
+    .br (.eq (.var "cnt") (.lit 0)) 2439,   -- 2436
+    .assign "more" (.lit 0),   -- 2437
+    .jmp 2449,   -- 2438
+    .choose "t" (.lit 5),   -- 2439
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2440
+    .br (.ne (.var "m") (.var "l")) 2445,   -- 2441
+    .choose "t" (.lit 5),   -- 2442
+    .load "m" (Ref.at "onts" (.var "t")),   -- 2443
+    .jmp 2441,   -- 2444
+    .xchg "_" (Ref.at "nwait" (.var "l")) (.sub (.var "cnt") (.lit 1)),   -- 2445
+    .xchg "_" (Ref.at "onts" (.var "t")) (.lit 0),   -- 2446
+    .cas "wo" (Ref.at "state" (.var "t")) (.lit 0) (.lit 3),   -- 2447
+    .assign "more" (.sub (.var "cnt") (.lit 1)),   -- 2448
+    .br (.eq (.var "more") (.lit 0)) 2452,   -- 2449
+    .xchg "_" (Ref.at "waiters" (.var "l")) (.lit 0),   -- 2450
+    .jmp 2452,   -- 2451
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "b")) (.lit 1),   -- 2452
+    .prim "preempt_enable",   -- 2453
+    .jmp 2455,   -- 2454
+    .jmp 2456,   -- 2455
+    .jmp 2   -- 2456
   ]
 
-set_option maxRecDepth 100000 in
+set_option maxRecDepth 200000 in
 theorem progC_eq : progC = progCL := by decide
 
 set_option maxRecDepth 100000 in
@@ -1562,7 +2762,29 @@ theorem sim_chunk11 : (List.range' 1100 100).all simAt = true := by decide +kern
 set_option maxRecDepth 100000 in
 theorem sim_chunk12 : (List.range' 1200 100).all simAt = true := by decide +kernel
 set_option maxRecDepth 100000 in
-theorem sim_chunk13 : (List.range' 1300 46).all simAt = true := by decide +kernel
+theorem sim_chunk13 : (List.range' 1300 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk14 : (List.range' 1400 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk15 : (List.range' 1500 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk16 : (List.range' 1600 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk17 : (List.range' 1700 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk18 : (List.range' 1800 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk19 : (List.range' 1900 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk20 : (List.range' 2000 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk21 : (List.range' 2100 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk22 : (List.range' 2200 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk23 : (List.range' 2300 100).all simAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem sim_chunk24 : (List.range' 2400 57).all simAt = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 theorem sim_ok : simOK rmap progC progA = true := by
@@ -1570,9 +2792,9 @@ theorem sim_ok : simOK rmap progC progA = true := by
   unfold simOK
   rw [List.all_eq_true]
   intro p hp
-  have hp' : p < 1346 := by
+  have hp' : p < 2457 := by
     have := List.mem_range.1 hp
-    have e : progCL.length = 1346 := by decide +kernel
+    have e : progCL.length = 2457 := by decide +kernel
     omega
   show simAt p = true
   have hmem : ∀ lo len, lo ≤ p → p < lo + len → p ∈ List.range' lo len := fun lo len h1 h2 =>
@@ -1603,7 +2825,29 @@ theorem sim_ok : simOK rmap progC progA = true := by
   · exact List.all_eq_true.1 sim_chunk11 p (hmem 1100 100 (by omega) (by omega))
   by_cases h12 : p < 1300
   · exact List.all_eq_true.1 sim_chunk12 p (hmem 1200 100 (by omega) (by omega))
-  · exact List.all_eq_true.1 sim_chunk13 p (hmem 1300 46 (by omega) (by omega))
+  by_cases h13 : p < 1400
+  · exact List.all_eq_true.1 sim_chunk13 p (hmem 1300 100 (by omega) (by omega))
+  by_cases h14 : p < 1500
+  · exact List.all_eq_true.1 sim_chunk14 p (hmem 1400 100 (by omega) (by omega))
+  by_cases h15 : p < 1600
+  · exact List.all_eq_true.1 sim_chunk15 p (hmem 1500 100 (by omega) (by omega))
+  by_cases h16 : p < 1700
+  · exact List.all_eq_true.1 sim_chunk16 p (hmem 1600 100 (by omega) (by omega))
+  by_cases h17 : p < 1800
+  · exact List.all_eq_true.1 sim_chunk17 p (hmem 1700 100 (by omega) (by omega))
+  by_cases h18 : p < 1900
+  · exact List.all_eq_true.1 sim_chunk18 p (hmem 1800 100 (by omega) (by omega))
+  by_cases h19 : p < 2000
+  · exact List.all_eq_true.1 sim_chunk19 p (hmem 1900 100 (by omega) (by omega))
+  by_cases h20 : p < 2100
+  · exact List.all_eq_true.1 sim_chunk20 p (hmem 2000 100 (by omega) (by omega))
+  by_cases h21 : p < 2200
+  · exact List.all_eq_true.1 sim_chunk21 p (hmem 2100 100 (by omega) (by omega))
+  by_cases h22 : p < 2300
+  · exact List.all_eq_true.1 sim_chunk22 p (hmem 2200 100 (by omega) (by omega))
+  by_cases h23 : p < 2400
+  · exact List.all_eq_true.1 sim_chunk23 p (hmem 2300 100 (by omega) (by omega))
+  · exact List.all_eq_true.1 sim_chunk24 p (hmem 2400 57 (by omega) (by omega))
 
 /-! ## The theorems, read off the concrete program
 
@@ -1636,15 +2880,22 @@ theorem slots_eq {s s' : Sys n} (hw : ∀ w i, rmap.keepW w = true → s.g w i =
     countBelow s.g "slot" x SB = countBelow s'.g "slot" x SB :=
   countBelow_congr SB (fun j _ => hw "slot" j rfl)
 
+/-- A sum over the CPUs seen through a map is the sum over the related
+state's, where each CPU's term is the same (stated with the term and
+the map apart, so nothing unfolds to match them). -/
+theorem cpuSum_abs {f : Cpu → Nat} {cpu cpu' : Fin n → Cpu} (g : Cpu → Cpu)
+    (e : ∀ c, f (g (cpu c)) = f (cpu' c)) : cpuSum cpu (fun c => f (g c)) = cpuSum cpu' f := by
+  unfold cpuSum; congr 1; exact List.map_congr_left (fun c _ => e c)
+
 /-- The open-file count, as the C has it: a file's count is the number
 of descriptor slots naming it across every table, shared or copied,
 plus the references the CPUs hold (in an operation, or the caller's). -/
 theorem open_file_count {s : Sys n} (h : Reach progC (init n) s) (x : Nat) (hx : 1 ≤ x) :
     s.g "fcnt" x = countBelow s.g "slot" x SB + cpuSum s.cpu (fun c => (heldF (rmap.abs c)).count x) := by
   obtain ⟨s', hi, hw, hc⟩ := refines h
-  rw [hw "fcnt" x rfl, slots_eq hw x, hi.fcount x hx]
-  congr 1
-  exact (cpuSum_congr (fun c => by simp only [hc c, heldF_proj])).symm
+  rw [hw "fcnt" x rfl, slots_eq hw x, hi.fcount x hx,
+    cpuSum_abs (f := fun c => (heldF c).count x) (cpu' := s'.cpu) rmap.abs
+      (fun c => by simp only [hc c, heldF_proj])]
 
 /-- A file is freed exactly when the last reference goes: with its
 count at zero no slot names it and no CPU holds it. -/
@@ -1779,8 +3030,8 @@ theorem handout_unreserved {s : Sys n} (h : Reach progC (init n) s) (c : Fin n) 
   rw [e1, e2, e3, hw "resv" _ rfl, hw "resv" _ rfl]
   refine ⟨fun hp => ?_, fun hp => hg.dpRZ (by omega)⟩
   rcases hp with hp | hp | hp
-  · exact hg.inRZ hp
-  · exact hg.r1RZ hp
+  · exact hg.inRZ (Or.inl hp)
+  · exact hg.r1RZ (Or.inl hp)
   · exact hg.r2RZ hp
 
 /-- A reserved slot is not seen by a get: fd_lookup's load of it

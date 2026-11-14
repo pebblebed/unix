@@ -12,7 +12,7 @@ nothing reads, `fd_acq`/`fd_rel` for the lock, `fd_fget`/`fd_fput`/
 `fd_falloc` for a file's count, `fd_slot` for a slot, `fd_resv` for a slot's reserved mark, `fd_box`/
 `fd_take`/`fd_get`/`fd_tput` for a table's shares, `fd_tlive`/
 `fd_refs1`/`fd_free` for the allocator. files/fd_regen.py writes the
-windows (fd_w1..3.lean) that apply them pc by pc.
+windows (fd_w1..9.lean) that apply them pc by pc.
 -/
 
 set_option warningAsError true
@@ -138,13 +138,13 @@ set_option hygiene false in
 under fixed names and cut (`hp` itself is kept). -/
 macro "open_k " hp:ident : tactic =>
   `(tactic| (
-    obtain ⟨l_pcMax, l_dead, l_bTab, l_bPt, l_bNt, l_bFdt, l_bSrc, l_me, l_self, l_lSrc, l_lIn, l_lLu, l_lCl, l_lDp, l_lGc, l_lSc, l_lCe, l_srcTab, l_fdtSh, l_fdtIn, l_fdtLu, l_fdtCl, l_fdtDp, l_fdtGc, l_fdtSc, l_fdtCe, l_tabCp, l_tabSh, l_tabIn, l_tabLu, l_tabCl, l_tabDp, l_tabGc, l_tabSc, l_tabCe, l_tabZ, l_fdtPt, l_ptNZ, l_ptZ, l_pfZ, l_ntNZ, l_iCp1, l_iCp2, l_minfdB, l_iIn1, l_iIn2, l_fdLu, l_fdCl, l_fdDp, l_fdGc, l_fdSc, l_iCe1, l_iCe2, l_iTd1, l_iTd2, l_iTd3, l_rIn, l_rIn2, l_fCe0, l_fCeS, l_fPf, l_nfB, l_nfC, l_fLu0, l_bxNZ, l_lR1, l_lR2, l_lCm, l_lUr, l_fdtRs, l_tabRs, l_minfdR1, l_minfdR2, l_iR1a, l_iR1b, l_iR2a, l_iR2b, l_rR1, l_rR2, l_rbNo, l_raB, l_fdRa, l_rbHead, l_rbEnd, l_fRs0⟩ := h.loc k
+    obtain ⟨l_pcMax, l_dead, l_bTab, l_bPt, l_bNt, l_bFdt, l_bSrc, l_me, l_self, l_lSrc, l_lIn, l_lLu, l_lCl, l_lDp, l_lGc, l_lSc, l_lCe, l_srcTab, l_fdtSh, l_fdtIn, l_fdtLu, l_fdtCl, l_fdtDp, l_fdtGc, l_fdtSc, l_fdtCe, l_tabCp, l_tabSh, l_tabIn, l_tabLu, l_tabCl, l_tabDp, l_tabGc, l_tabSc, l_tabCe, l_tabZ, l_fdtPt, l_ptNZ, l_ptZ, l_pfZ, l_ntNZ, l_iCp1, l_iCp2, l_minfdB, l_iIn1, l_iIn2, l_fdLu, l_fdCl, l_fdDp, l_fdGc, l_fdSc, l_iCe1, l_iCe2, l_iTd1, l_iTd2, l_iTd3, l_rIn, l_rIn2, l_fCe0, l_fCeS, l_fPf, l_nfB, l_nfC, l_fLu0, l_bxNZ, l_lR1, l_lR2, l_lCm, l_lUr, l_fdtRs, l_tabRs, l_minfdR1, l_minfdR2, l_iR1a, l_iR1b, l_iR2a, l_iR2b, l_rR1, l_rR2, l_rbNo, l_raB, l_fdRa, l_rbHead, l_rbEnd, l_fRs0, l_opB, l_hfZ, l_hfNZ, l_fHf, l_rvE, l_raE, l_rbE, l_raErr, l_rbErr, l_prErr, l_pr0, l_rbB, l_fdRb, l_fFa, l_fFb, l_faNZ, l_fbNZ, l_mkB, l_kT, l_kA, l_kB, l_kRd, l_kWr, l_jB⟩ := h.loc k
     obtain ⟨g_cur, g_holds, g_cpRefs, g_cpFresh0, g_cpFreshA, g_cpFreshB, g_cpSrc, g_alT, g_inS, g_inZ, g_luF, g_clF, g_dpF, g_dpO, g_ceS, g_tdTop, g_tdZero, g_tdF, g_tdCur, g_inRv, g_inRZ, g_dpRv, g_dpRZ, g_r1S, g_r1Rv, g_r1SZ, g_r1RZ, g_r2S, g_r2Rv, g_r2SZ, g_r2RZ, g_cmSZ, g_cmRZ⟩ := h.glob k
     simp only [$hp:ident, holdsL, hCp, hIn, hLu, hCl, hDp, hGc, hSc, hCe, hR1, hR2, hCm, hUr, copyLive, allocWin, tearing,
                Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, true_and, and_true, false_and,
                and_false, true_implies, false_implies, implies_true, and_self, or_false, false_or,
                or_true, true_or, ne_eq, not_false_eq_true, not_true_eq_false, Nat.lt_irrefl,
-               Nat.le_refl, NT, NF] at l_pcMax l_dead l_bTab l_bPt l_bNt l_bFdt l_bSrc l_me l_self l_lSrc l_lIn l_lLu l_lCl l_lDp l_lGc l_lSc l_lCe l_srcTab l_fdtSh l_fdtIn l_fdtLu l_fdtCl l_fdtDp l_fdtGc l_fdtSc l_fdtCe l_tabCp l_tabSh l_tabIn l_tabLu l_tabCl l_tabDp l_tabGc l_tabSc l_tabCe l_tabZ l_fdtPt l_ptNZ l_ptZ l_pfZ l_ntNZ l_iCp1 l_iCp2 l_minfdB l_iIn1 l_iIn2 l_fdLu l_fdCl l_fdDp l_fdGc l_fdSc l_iCe1 l_iCe2 l_iTd1 l_iTd2 l_iTd3 l_rIn l_rIn2 l_fCe0 l_fCeS l_fPf l_nfB l_nfC l_fLu0 l_bxNZ l_lR1 l_lR2 l_lCm l_lUr l_fdtRs l_tabRs l_minfdR1 l_minfdR2 l_iR1a l_iR1b l_iR2a l_iR2b l_rR1 l_rR2 l_rbNo l_raB l_fdRa l_rbHead l_rbEnd l_fRs0 g_cur g_holds g_cpRefs g_cpFresh0 g_cpFreshA g_cpFreshB g_cpSrc g_alT g_inS g_inZ g_luF g_clF g_dpF g_dpO g_ceS g_tdTop g_tdZero g_tdF g_tdCur g_inRv g_inRZ g_dpRv g_dpRZ g_r1S g_r1Rv g_r1SZ g_r1RZ g_r2S g_r2Rv g_r2SZ g_r2RZ g_cmSZ g_cmRZ))
+               Nat.le_refl, NT, NF] at l_pcMax l_dead l_bTab l_bPt l_bNt l_bFdt l_bSrc l_me l_self l_lSrc l_lIn l_lLu l_lCl l_lDp l_lGc l_lSc l_lCe l_srcTab l_fdtSh l_fdtIn l_fdtLu l_fdtCl l_fdtDp l_fdtGc l_fdtSc l_fdtCe l_tabCp l_tabSh l_tabIn l_tabLu l_tabCl l_tabDp l_tabGc l_tabSc l_tabCe l_tabZ l_fdtPt l_ptNZ l_ptZ l_pfZ l_ntNZ l_iCp1 l_iCp2 l_minfdB l_iIn1 l_iIn2 l_fdLu l_fdCl l_fdDp l_fdGc l_fdSc l_iCe1 l_iCe2 l_iTd1 l_iTd2 l_iTd3 l_rIn l_rIn2 l_fCe0 l_fCeS l_fPf l_nfB l_nfC l_fLu0 l_bxNZ l_lR1 l_lR2 l_lCm l_lUr l_fdtRs l_tabRs l_minfdR1 l_minfdR2 l_iR1a l_iR1b l_iR2a l_iR2b l_rR1 l_rR2 l_rbNo l_raB l_fdRa l_rbHead l_rbEnd l_fRs0 l_opB l_hfZ l_hfNZ l_fHf l_rvE l_raE l_rbE l_raErr l_rbErr l_prErr l_pr0 l_rbB l_fdRb l_fFa l_fFb l_faNZ l_fbNZ l_mkB l_kT l_kA l_kB l_kRd l_kWr l_jB g_cur g_holds g_cpRefs g_cpFresh0 g_cpFreshA g_cpFreshB g_cpSrc g_alT g_inS g_inZ g_luF g_clF g_dpF g_dpO g_ceS g_tdTop g_tdZero g_tdF g_tdCur g_inRv g_inRZ g_dpRv g_dpRZ g_r1S g_r1Rv g_r1SZ g_r1RZ g_r2S g_r2Rv g_r2SZ g_r2RZ g_cmSZ g_cmRZ))
 
 set_option hygiene false in
 /-- `k`'s own clauses after a step: the locals', the shared words'. -/

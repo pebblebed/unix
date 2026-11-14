@@ -108,7 +108,11 @@ def inL (p : Nat) : Bool :=
           (163 ≤ p ∧ p ≤ 166) ∨ (196 ≤ p ∧ p ≤ 198) ∨ (200 ≤ p ∧ p ≤ 203) ∨ (206 ≤ p ∧ p ≤ 214) ∨
           (242 ≤ p ∧ p ≤ 246) ∨ (266 ≤ p ∧ p ≤ 271) ∨ (397 ≤ p ∧ p ≤ 408) ∨ (291 ≤ p ∧ p ≤ 297) ∨
           (300 ≤ p ∧ p ≤ 303) ∨ (322 ≤ p ∧ p ≤ 328) ∨ (331 ≤ p ∧ p ≤ 334) ∨ (362 ≤ p ∧ p ≤ 365) ∨
-          (376 ≤ p ∧ p ≤ 377))
+          (376 ≤ p ∧ p ≤ 377) ∨
+          (479 ≤ p ∧ p ≤ 483) ∨ (546 ≤ p ∧ p ≤ 550) ∨ (565 ≤ p ∧ p ≤ 570) ∨ (509 ≤ p ∧ p ≤ 516) ∨
+          (519 ≤ p ∧ p ≤ 522) ∨ (627 ≤ p ∧ p ≤ 633) ∨ (636 ≤ p ∧ p ≤ 639) ∨ (656 ≤ p ∧ p ≤ 662) ∨
+          (665 ≤ p ∧ p ≤ 668) ∨ (690 ≤ p ∧ p ≤ 691) ∨ (738 ≤ p ∧ p ≤ 739) ∨ (750 ≤ p ∧ p ≤ 751) ∨
+          (783 ≤ p ∧ p ≤ 786) ∨ (799 ≤ p ∧ p ≤ 802))
 /-- The copy's scan, to the release of the source. -/
 def inN (p : Nat) : Bool := decide (41 ≤ p ∧ p ≤ 51)
 /-- The teardown's scan, to the free. -/
@@ -125,10 +129,11 @@ def sSrc (p : Nat) : Bool := decide (42 ≤ p ∧ p ≤ 47)
 def sNt (p : Nat) : Bool := decide (45 ≤ p ∧ p ≤ 48)
 def sFi (p : Nat) : Bool :=
   decide ((104 ≤ p ∧ p ≤ 108) ∨ (399 ≤ p ∧ p ≤ 404) ∨ (432 ≤ p ∧ p ≤ 442) ∨ (293 ≤ p ∧ p ≤ 296) ∨
-          (324 ≤ p ∧ p ≤ 327))
+          (324 ≤ p ∧ p ≤ 327) ∨ (511 ≤ p ∧ p ≤ 515) ∨ (629 ≤ p ∧ p ≤ 632) ∨ (658 ≤ p ∧ p ≤ 661))
 def sFd (p : Nat) : Bool :=
   decide (p = 139 ∨ (163 ≤ p ∧ p ≤ 165) ∨ (242 ≤ p ∧ p ≤ 244) ∨ (266 ≤ p ∧ p ≤ 268) ∨
-          (362 ≤ p ∧ p ≤ 364) ∨ p = 376)
+          (362 ≤ p ∧ p ≤ 364) ∨ p = 376 ∨ p = 479 ∨ (546 ≤ p ∧ p ≤ 548) ∨ (565 ≤ p ∧ p ≤ 567) ∨
+          (783 ≤ p ∧ p ≤ 785) ∨ p = 690 ∨ p = 738 ∨ (799 ≤ p ∧ p ≤ 801) ∨ p = 750)
 def sOld (p : Nat) : Bool := decide (p = 196)
 def sNew (p : Nat) : Bool := decide ((201 ≤ p ∧ p ≤ 203) ∨ (207 ≤ p ∧ p ≤ 213))
 
@@ -227,14 +232,36 @@ theorem chk11 : (List.range' 1100 100).all chkAt = true := by decide +kernel
 set_option maxRecDepth 100000 in
 theorem chk12 : (List.range' 1200 100).all chkAt = true := by decide +kernel
 set_option maxRecDepth 100000 in
-theorem chk13 : (List.range' 1300 46).all chkAt = true := by decide +kernel
+theorem chk13 : (List.range' 1300 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk14 : (List.range' 1400 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk15 : (List.range' 1500 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk16 : (List.range' 1600 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk17 : (List.range' 1700 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk18 : (List.range' 1800 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk19 : (List.range' 1900 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk20 : (List.range' 2000 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk21 : (List.range' 2100 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk22 : (List.range' 2200 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk23 : (List.range' 2300 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk24 : (List.range' 2400 57).all chkAt = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 theorem key (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) : insCheck pc ins = true := by
   rw [progC_eq] at hins
-  have hp : pc < 1346 := by
+  have hp : pc < 2457 := by
     have := (List.getElem?_eq_some_iff.1 hins).1
-    have e : progCL.length = 1346 := by decide +kernel
+    have e : progCL.length = 2457 := by decide +kernel
     omega
   have hmem : ∀ lo len, lo ≤ pc → pc < lo + len → pc ∈ List.range' lo len := fun lo len h1 h2 =>
     List.mem_range'_1.2 ⟨h1, h2⟩
@@ -265,7 +292,29 @@ theorem key (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) : insCheck p
     · exact List.all_eq_true.1 chk11 pc (hmem 1100 100 (by omega) (by omega))
     by_cases h12 : pc < 1300
     · exact List.all_eq_true.1 chk12 pc (hmem 1200 100 (by omega) (by omega))
-    · exact List.all_eq_true.1 chk13 pc (hmem 1300 46 (by omega) (by omega))
+    by_cases h13 : pc < 1400
+    · exact List.all_eq_true.1 chk13 pc (hmem 1300 100 (by omega) (by omega))
+    by_cases h14 : pc < 1500
+    · exact List.all_eq_true.1 chk14 pc (hmem 1400 100 (by omega) (by omega))
+    by_cases h15 : pc < 1600
+    · exact List.all_eq_true.1 chk15 pc (hmem 1500 100 (by omega) (by omega))
+    by_cases h16 : pc < 1700
+    · exact List.all_eq_true.1 chk16 pc (hmem 1600 100 (by omega) (by omega))
+    by_cases h17 : pc < 1800
+    · exact List.all_eq_true.1 chk17 pc (hmem 1700 100 (by omega) (by omega))
+    by_cases h18 : pc < 1900
+    · exact List.all_eq_true.1 chk18 pc (hmem 1800 100 (by omega) (by omega))
+    by_cases h19 : pc < 2000
+    · exact List.all_eq_true.1 chk19 pc (hmem 1900 100 (by omega) (by omega))
+    by_cases h20 : pc < 2100
+    · exact List.all_eq_true.1 chk20 pc (hmem 2000 100 (by omega) (by omega))
+    by_cases h21 : pc < 2200
+    · exact List.all_eq_true.1 chk21 pc (hmem 2100 100 (by omega) (by omega))
+    by_cases h22 : pc < 2300
+    · exact List.all_eq_true.1 chk22 pc (hmem 2200 100 (by omega) (by omega))
+    by_cases h23 : pc < 2400
+    · exact List.all_eq_true.1 chk23 pc (hmem 2300 100 (by omega) (by omega))
+    · exact List.all_eq_true.1 chk24 pc (hmem 2400 57 (by omega) (by omega))
   simpa [chkAt, hins] using hc
 
 theorem key' {pc : Nat} {ins : Instr} (hins : progC[pc]? = some ins) :
@@ -400,24 +449,38 @@ theorem ownA_stake {c : Cpu} (hl : LocOK c) {t : Nat} (h : ownA c t) : stake c t
   rcases h with ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩
   · refine Or.inl ⟨?_, e⟩
     simp only [inL, decide_eq_true_eq] at hp
-    rcases hp with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
-    · exact Or.inl (Or.inr (Or.inr h))
-    · exact Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h))))
-    · exact Or.inr (Or.inl (Or.inr (Or.inr (Or.inr h))))
-    · exact Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h)))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h)))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr (Or.inl h))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr (Or.inr h))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h)))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h)))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h)))))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr h)))))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h))))))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr h))))))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h))))))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))))))))))
+    rcases hp with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+    · exact hold_hCp (by unfold hCp; omega)
+    · exact hold_hIn (by unfold hIn; omega)
+    · exact hold_hIn (by unfold hIn; omega)
+    · exact hold_hLu (by unfold hLu; omega)
+    · exact hold_hCl (by unfold hCl; omega)
+    · exact hold_hDp (by unfold hDp; omega)
+    · exact hold_hDp (by unfold hDp; omega)
+    · exact hold_hDp (by unfold hDp; omega)
+    · exact hold_hGc (by unfold hGc; omega)
+    · exact hold_hSc (by unfold hSc; omega)
+    · exact hold_hCe (by unfold hCe; omega)
+    · exact hold_hR1 (by unfold hR1; omega)
+    · exact hold_hR1 (by unfold hR1; omega)
+    · exact hold_hR2 (by unfold hR2; omega)
+    · exact hold_hR2 (by unfold hR2; omega)
+    · exact hold_hCm (by unfold hCm; omega)
+    · exact hold_hUr (by unfold hUr; omega)
+    · exact hold_hLu (by unfold hLu; omega)
+    · exact hold_hGc (by unfold hGc; omega)
+    · exact hold_hSc (by unfold hSc; omega)
+    · exact hold_hIn (by unfold hIn; omega)
+    · exact hold_hIn (by unfold hIn; omega)
+    · exact hold_hR1 (by unfold hR1; omega)
+    · exact hold_hR1 (by unfold hR1; omega)
+    · exact hold_hR1 (by unfold hR1; omega)
+    · exact hold_hR1 (by unfold hR1; omega)
+    · exact hold_hUr (by unfold hUr; omega)
+    · exact hold_hUr (by unfold hUr; omega)
+    · exact hold_hUr (by unfold hUr; omega)
+    · exact hold_hCm (by unfold hCm; omega)
+    · exact hold_hCm (by unfold hCm; omega)
   · simp only [inN, decide_eq_true_eq] at hp
     exact Or.inr (Or.inl ⟨⟨Or.inr (by omega), hl.ntNZ (by omega)⟩, e⟩)
   · simp only [inF, decide_eq_true_eq] at hp
@@ -455,7 +518,7 @@ theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : In
     refine fin "nt" "i" e rfl rfl (Or.inr (Or.inl ⟨?_, rfl⟩)) (hl.iCp2 (by omega))
     simp only [inN, decide_eq_true_eq]; omega
   · rw [← hpc] at hp; simp only [sFi, decide_eq_true_eq] at hp
-    rcases hp with hp | hp | hp | hp | hp
+    rcases hp with hp | hp | hp | hp | hp | hp | hp | hp
     · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lIn (by omega)⟩) (hl.iIn2 (by omega))
       simp only [inL, decide_eq_true_eq]; omega
     · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lCe (by omega)⟩) (hl.iCe2 (by omega))
@@ -466,8 +529,14 @@ theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : In
       simp only [inL, decide_eq_true_eq]; omega
     · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lR2 (by omega)⟩) (hl.iR2b (by omega))
       simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lIn (by omega)⟩) (hl.iIn2 (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lR1 (by omega)⟩) (hl.iR1b (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lR1 (by omega)⟩) (hl.iR1b (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
   · rw [← hpc] at hp; simp only [sFd, decide_eq_true_eq] at hp
-    rcases hp with hp | hp | hp | hp | hp | hp
+    rcases hp with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
     · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lLu (by omega)⟩) (hl.fdLu (by omega))
       simp only [inL, decide_eq_true_eq]; omega
     · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lCl (by omega)⟩) (hl.fdCl (by omega))
@@ -481,6 +550,30 @@ theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : In
       simp only [inL, decide_eq_true_eq]; omega
     · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lUr (by omega)⟩)
         (by have := hl.fdRa (by omega); have := hl.raB (by omega); omega)
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lLu (by omega)⟩)
+        (hl.fdLu (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lGc (by omega)⟩)
+        (hl.fdGc (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lSc (by omega)⟩)
+        (hl.fdSc (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lCm (by omega)⟩)
+        (by have := hl.fdRa (by omega); have := hl.raB (by omega); omega)
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lUr (by omega)⟩)
+        (by have := hl.fdRa (by omega); have := hl.raB (by omega); omega)
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lUr (by omega)⟩)
+        (by have := hl.fdRa (by omega); have := hl.raB (by omega); omega)
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lCm (by omega)⟩)
+        (by have := hl.fdRb (by omega); have := hl.rbB (by omega); omega)
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lUr (by omega)⟩)
+        (by have := hl.fdRb (by omega); have := hl.rbB (by omega); omega)
       simp only [inL, decide_eq_true_eq]; omega
   · rw [← hpc] at hp; simp only [sOld, decide_eq_true_eq] at hp
     refine fin "fdt" "oldfd" e rfl rfl (Or.inl ⟨?_, hl.lDp (by omega)⟩) (hl.fdDp (by omega)).1

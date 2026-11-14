@@ -61,34 +61,27 @@ the environment picks as fd.lean's test picks its own, FD_MAX
 standing for every descriptor out of range), then
 one round of fd.lean's own test, whole (`fdRound`: a table made,
 copied, shared through the box, taken, left; fd.lean's twelve
-operations on it; the round's drops). The round is what the callers
+operations on it; the round's drops; then one of its last two
+operations, or neither). The round is what the callers
 the call layer does not have do (clone, exec, exit in proc.c), and
 what the calls not yet joined do, as fd.lean models them. A call by a
 CPU with no table is not run: its own theorem (`shape_tr`) says it
 touches nothing, and sys_close's branch for no table is in the
 program and never taken (files/calls_fd_sim.lean, `glue_dead`).
 
-## Which calls are in, and which cannot be
+## Which calls are in
 
 In: sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat and
 sys_ioctl, fdcall.lean's two shapes, onto fd.lean's sixth operation;
 sys_close, fdtab.lean's, onto its seventh.
 
-Not in, and not for want of time: fd.lean's test has no run for them
-to be simulated onto, so they wait for operations of that test
-(PLAN.md, c10's paragraph, says which).
-
-* sys_dup, and sys_fcntl's F_DUPFD and F_DUPFD_CLOEXEC, hand a file
-  got by fd_lookup to fd_install. fd.lean's test installs only a file
-  it has just made (operation 5), and a file it looks up goes nowhere
-  but to the round's put (operation 6).
-* sys_fcntl's F_GETFD and F_SETFD hold the file got across a second
-  section of the table's lock. fd.lean's test puts a looked-up file
-  before its next operation begins.
-* sys_pipe2 holds two files at once, made before either slot is
-  reserved, and on three of its ways out puts a file it made while or
-  after a slot was reserved. fd.lean's operation 11 makes one file at
-  a time, after the reserve, and commits every file it makes.
+Not yet in, though fd.lean's test has had since grain c16 the
+operations they are to be simulated onto (PLAN.md, c16): sys_dup and
+sys_fcntl (its thirteenth: a file looked up and held while it is
+installed, or while a flag is read or set in a second section of the
+table's lock) and sys_pipe2 with its two second halves (its
+fourteenth: two files made, two slots reserved, the record kept and
+read back, both committed or both given back and both files put).
 
 Not yet in, with a run to simulate onto: sys_dup2 and sys_dup3
 (operations 6 and 8: which one is known only after the call has
@@ -313,6 +306,6 @@ def phiClose : List Nat :=
 
 def phiAll : List Nat :=
   [0, 1, 2, 3, 3, 3, 3] ++ phiArm ++ [3] ++ phiClose ++ [3, 3] ++
-    ramp 3 (fdRound absAcquire absRelease).size ++ [458]
+    ramp 3 (fdRound absAcquire absRelease).size ++ [805]
 
 end Files.CallsFd
