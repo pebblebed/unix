@@ -1607,6 +1607,16 @@ operations with no bookkeeping between, and getcwd is
 fscontext.lean's sixth operation and then that drop, through
 vcount.lean's program, which already passes the hand between the two
 modules.
+(c16, larger model; cut by the coordinating session 2026-11-14 from
+what c10 found; alone in files/fd*.lean and files/calls_fd*.lean)
+fd.lean's test gains the two operations c10's paragraph names, (a)
+and (b), with their clauses and windows, as c13 added operation 11
+(no emitted byte changes: the test is not emitted); then c10's
+construction again for sys_dup, sys_fcntl and pipe2call.lean's
+three, so that `resv_own` at each fd_commit and fd_unreserve is a
+theorem of the joined state; then, if the session has room, sys_dup2,
+sys_dup3 and sys_openat, which have their runs already. The lock's
+real bodies and x86-TSO for the joined program stay owed after it.
 Time, on a cloud container: calls_fd_tab about a minute, calls_fd_sim
 half a minute, calls_fd under a second.
 poll's and select's bodies stay last, through the coordinating
