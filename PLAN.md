@@ -3740,7 +3740,7 @@ X8b: memory_management/boot_alloc_inv (179 s, 5.2 GB): its 77
 clauses as data, model/Clause.lean's lemma stated for its
 `I pc l g` (in a new file if Clause.lean's own statement does not
 fit: Clause.lean is not edited).
-X8c: the sleep queue's windows (213 s, 3.8 GB), by
+X8c taken, 2026-11-14. X8c: the sleep queue's windows (213 s, 3.8 GB), by
 scheduler/sleepq_regen.py with files/fd_regen.py as the pattern:
 LocOK and GlobOK carried, the clauses that read `lk1` split in two
 by its range; HoldOK and the views' equality as they are.
