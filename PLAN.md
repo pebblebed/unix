@@ -2693,6 +2693,13 @@ moves it into the program. Recommended: the first, as
 model/SwitchStep.lean (Switch.lean's text with `Reach` replaced by
 `R`, its steps given the discipline, Switch.lean not edited), then
 this grain as cut, which is otherwise (6)'s construction.
+Not pursued for now (the coordinating session, 2026-11-14; the
+owner may overrule): life2.lean's program has thread_life.lean's
+thread_reap and thread_exit with creation beside them, and (6)
+proves the same theorems of it under x86-TSO with no discipline
+assumed. A disciplined bridge would carry the weaker statement of
+the smaller program; it is worth its cost only if a second program
+needs a discipline under model/Switch.lean's machine.
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
