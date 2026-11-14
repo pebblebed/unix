@@ -3738,6 +3738,24 @@ The simulator's documented must-fail and must-pass lines and w9's
 batches (its 300-run batches with exact, exact=count, hold=0.5,
 keep, and the default mix of n) give the same output before and
 after the change.
+w11 (cut by the coordinating session 2026-11-14 from w10's result;
+smaller model; the simulator only). A third shape of the walk, on
+executions, beside the walk as it is and `keep`: `epoch`. A word a
+thread counts its enrolments (one more at 33, under the chain). The
+walker reads it with `on[o]` at 133 and again with the re-read at
+150, and goes on to raise only if both are as they were; otherwise
+it lets the chain go and ends its walk as it does when the re-read
+differs. No third chain lock. The thought behind it, to be tested
+and not assumed: a thread that enrols afresh scans its own counts
+from level 0 (lend_walk2_hop.lean's `Direct`), so it queues at what
+it is lent by itself and its own walk carries the level on; the
+walker that lent to it need not. Made as `keep` was, a variant of
+the loaded text. Run w10's batches (`deep hold=1 exact=count
+transit`) with it: E1 outside w9's windows (w10: 7 without `keep`,
+none with it), E2 and E2t, and every check the file has that still
+applies (the level clause and the hop's above all: stopping the
+walk must not leave a level worse than what is lent once the window
+is past). Report the counts beside w10's.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
