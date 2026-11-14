@@ -349,6 +349,7 @@ def token(s, n):
         if pc in (165, 166, 167): need('x165', not exiting(c))
         if pc in (166, 167): need('x166', l('xop') == 1 and l('self') != k + 1)
         if 168 <= pc <= 343 and exiting(c): need('arm', armed(g, c))
+        if 43 <= pc <= 52: need('rctW', 5 <= l('ct') <= 12)
         if 80 <= pc <= 108: need('ctW', l('ct') == 0 or 5 <= l('ct') <= 12)
         if 102 <= pc <= 108: need('ctN', l('ct') != 0)
         if pc == 78: need('nz78', l('ct') != 0)
@@ -364,6 +365,8 @@ def token(s, n):
         if pc == 52: need('lnk52', G('reap_next', l('ct')) == l('h'))
         if pc in (77, 78, 79): need('ctHead', l('ct') == G('chead', 0))
         if pc == 79: need('h79', l('ct') != 0 and l('h') == G('reap_next', l('ct')))
+    for t in Lc:
+        if not wk(t): raise Bad(f'tok mem: {t} on the cache {Lc}')
     for t in range(0, 20):
         def need(name, ok):
             if not ok: raise Bad(f'tok {name}: thread {t} state {G("state", t)} born {G("born", t)} '
