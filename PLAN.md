@@ -2833,7 +2833,7 @@ latency is three stretches and not one statement. No proved file,
 no emitted byte changes. Second, if the first is in: the same for
 scheduler/INVARIANTS.md's Guarantees, in scheduler/Guarantees.lean.
 X5 (on the owner's word of 2026-11-14, "do A and C"; smaller model;
-alone in the Makefiles). `make -j` without races, and every proof
+alone in the Makefiles; taken, 2026-11-14). `make -j` without races, and every proof
 root named. Found by reading the Makefiles (2026-11-13): a rule with
 several targets (`a.c b.c: FORCE`) runs its sub-make once a target,
 side by side under -j, on the same x.c.tmp; `$(USER_PROGS)` the
