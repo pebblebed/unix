@@ -241,19 +241,45 @@ uint64_t vn_readlink(struct vnode *v) { return S_ISLNK(v->mode) ? ERR(ENOSYS) : 
 
 /* --- pipe2 ---------------------------------------------------------- */
 
-/* sys_pipe2 is emitted (files/pipe2call.c, from files/pipe2call.lean:
- * of the two files made, each is a slot's or is put, exactly once).
- * Here are the primitives it calls (and fd_table, above), with their
- * contracts in files/pipe2call_prims.h. pipe2(fds, flags): the two descriptors into
- * the scratch area as Linux's two ints, the read end first. O_CLOEXEC
- * marks both, O_NONBLOCK makes both non-blocking; any other flag is
- * EINVAL. */
+/* sys_pipe2 and its two ends after the dispatcher's copy-out,
+ * sys_pipe2_commit and sys_pipe2_abort, are emitted (files/pipe2call.c,
+ * from files/pipe2call.lean: each descriptor reserved is committed or
+ * given back, each file made committed or put, exactly once, and
+ * nothing is committed unless the copy succeeded). Here are the
+ * primitives they call (and fd_table, above), with their contracts in
+ * files/pipe2call_prims.h. pipe2(fds, flags): the two descriptors
+ * into the scratch area as Linux's two ints, the read end first.
+ * O_CLOEXEC marks both, O_NONBLOCK makes both non-blocking; any other
+ * flag is EINVAL. */
 bool pipe2_flags_ok(uint64_t flags) { return (flags & ~(uint64_t)(O_CLOEXEC | O_NONBLOCK)) == 0; }
 
-void pipe2_store_fds(uint64_t a, uint64_t b)
+/* What the call's second half needs, after the eight bytes the
+ * dispatcher copies out: only those eight leave the kernel. */
+struct pipe2_kept {
+    uint32_t fds[2];
+    struct fdtable *t;
+    uint64_t a, b;
+    struct file *rd, *wr;
+    uint64_t cloexec;
+};
+_Static_assert(sizeof(struct pipe2_kept) <= SCRATCH_LEN, "the scratch area holds pipe2's record");
+
+void pipe2_keep(struct fdtable *t, uint64_t a, uint64_t b, struct file *rd, struct file *wr, bool cloexec)
 {
-    uint32_t fds[2] = { (uint32_t)a, (uint32_t)b };
-    memcpy(scratch(), fds, sizeof fds);
+    struct pipe2_kept k = { { (uint32_t)a, (uint32_t)b }, t, a, b, rd, wr, cloexec };
+    memcpy(scratch(), &k, sizeof k);
+}
+
+void pipe2_kept(struct fdtable **t, uint64_t *a, uint64_t *b, struct file **rd, struct file **wr, uint64_t *cloexec)
+{
+    struct pipe2_kept k;
+    memcpy(&k, scratch(), sizeof k);
+    *t = k.t;
+    *a = k.a;
+    *b = k.b;
+    *rd = k.rd;
+    *wr = k.wr;
+    *cloexec = k.cloexec;
 }
 
 /* --- poll ----------------------------------------------------------- */

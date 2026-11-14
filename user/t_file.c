@@ -536,6 +536,19 @@ int main(int argc, char **argv)
     int dupped = dup(0);
     printf("t: dup over a pipe's descriptors %d\n", dupped >= 0);
     close(dupped);
+    /* a pointer that faults: EFAULT, and no descriptor left installed
+     * (the next one made has the number the last one had; Linux copies
+     * the two numbers out before it installs either: PLAN.md, c13) */
+    errno = 0;
+    printf("t: pipe2 bad pointer %ld errno %d\n", syscall(SYS_pipe2, (int *)16, 0), errno);
+    int after = dup(0);
+    printf("t: no descriptor left by it %d\n", after == dupped);
+    close(after);
+    errno = 0;
+    printf("t: pipe bad pointer %ld errno %d\n", syscall(SYS_pipe, (int *)16), errno);
+    after = dup(0);
+    printf("t: none left by pipe either %d\n", after == dupped);
+    close(after);
 
     /* the pipe as files/pipe.lean has it (PLAN.md, the pipe's row,
      * g2). A 5000-byte write, more than this kernel's ring holds, from

@@ -43,8 +43,12 @@ with its lock, a count of references, the operations' private data,
 and its file_ops. Shared by dup and across fork.
 
 Descriptor table (struct fdtable): a group's FD_MAX slots, each
-empty or a reference to an open file, with a close-on-exec bit per
-slot, under one adaptive lock; a count of the groups sharing it.
+empty or a reference to an open file, with a close-on-exec bit and a
+reserved mark per slot, under one adaptive lock; a count of the
+groups sharing it. A slot is reserved from fd_reserve to the
+fd_commit that puts a file in it or the fd_unreserve that gives it
+back: taken, and naming no file (Linux's get_unused_fd_flags,
+fd_install, put_unused_fd).
 
 Filesystem context (struct fscontext): a group's root and current
 directory, each a vnode reference, and its umask, under one adaptive
@@ -174,15 +178,33 @@ file a slot names is not freed; get_live, every file_get is of a
 file a slot under the lock names; table_count, a table's count is
 the shares held; teardown_alone, while the last put closes a table
 with no lock, no other CPU holds a share of it or has a stake in it
-(its lock, a copy into it, its allocation). The model of a file's
+(its lock, a copy into it, its allocation). Proved of the reserved
+slots, over the same text and likewise carried to the real lock
+bodies: reserved_empty, a reserved slot's own word is empty, so it
+holds no reference (open_file_count counts none for it) and no
+lookup, close, copy, exec or teardown finds a file in it;
+reserved_count and reserved_alone, a slot's mark is the number of
+CPUs holding it reserved, which is at most one, so a reserved slot
+is one CPU's from the reserve until it is committed or given back
+(a CPU holds at most two at once in the proof's test, both in its
+own table); handout_unreserved, fd_install's and fd_dup2's stores of
+a file and each fd_reserve's store of the mark are to a slot whose
+mark is clear, read under the lock still held, so a reserved slot is
+not handed out again; reserved_unseen, fd_lookup's load of a reserved
+slot reads no file and gets nothing. fd_commit and fd_unreserve rely
+on their caller: the slot is one it reserved in this table and has
+neither committed nor given back (fd.h), which the proof's test does
+and each emitted caller's own theorem says of its text
+(pipe2call.lean); the link of the callers' runs to this invariant is
+grain c10's. The model of a file's
 count is file_get and file_put as an atomic increment and a
 compare-and-swap decrement (the count at one is the last: the
 release and the free act on nothing fd.c reads), which is their
 emitted text (vnode.c, below; they were vfs.c's, trusted, when
 fd.lean was written), and of fd_alloc.c
-a table no one names with every slot zero, its lock free and one
-share, and a free of a table whose slots are empty and whose last
-share is gone, trusted with that contract.
+a table no one names with every slot, flag and reserved mark zero,
+its lock free and one share, and a free of a table whose slots are
+empty and whose last share is gone, trusted with that contract.
 
 The descriptor calls read, write and getdents64 (files/fdcall.lean ->
 fdcall.c; they were calls.c's, trusted) are one shape, get, use, put:
@@ -330,27 +352,41 @@ file_open_vnode's (the file takes a vnode reference of its own) and on
 fd_install's (the table takes the reference over on success only).
 Not proved: the link to fd.lean's and vnode.lean's count equations
 (grain c10).
-sys_pipe2 (files/pipe2call.lean -> pipe2call.c; it was calls.c's,
+sys_pipe2 and its two ends, sys_pipe2_commit and sys_pipe2_abort
+(files/pipe2call.lean -> pipe2call.c; sys_pipe2 was calls.c's,
 trusted): the table (fd_table, calls.c's files(); EPERM with
 none), the flags (EINVAL for any but O_CLOEXEC and O_NONBLOCK), both
-before anything is made; pipe_create's two files, each installed;
-when the first install fails both are put, when the second fails the
-first slot is closed again (fd_close) and the second put; on success
-the two descriptors are stored (pipe2_store_fds). Guarantees, run
-alone from any answers of its primitives (shape_tr, model/Seq.lean):
-the result on each of the six ways out (EPERM, EINVAL, pipe_create's
-error, the first install's, the second's, else 0); of each file made,
-it is a slot's at the end or its reference is dropped (put, or the
-close of the slot it went into), exactly once, on every run, and
-nothing is made on the two refusals or pipe_create's error; the calls
-the text makes are those (calls_eq). Relies on fdtab_prims.h's
-(fd_table) and pipe2call_prims.h's contracts (calls.c: the flag test
-reads its argument, the store touches no count), pipe.h's pipe_create
-(pipe_alloc.c: two distinct files with one reference each, or an
-error and nothing made), and on slot `a` still holding the read end
-when the undo closes it (another thread of the group may close and
-reuse it in between; pipe2call.lean's header). Not proved: the links
-to fd.lean's and pipe.lean's invariants (grain c10's kind).
+before anything is made; pipe_create's two files; two descriptors
+reserved (fd_reserve), the files put and a first slot given back
+when a reserve fails; the two numbers kept in the scratch area
+(pipe2_keep) for the dispatcher to copy out; then exactly one of the
+two ends, by the dispatcher (syscall/dispatch.lean, outThen): each
+file committed to its slot (fd_commit) when the copy moved every
+byte, or both slots given back (fd_unreserve), both files put and
+EFAULT when it faulted. This is Linux's do_pipe2: a faulting pointer
+leaves no descriptor installed, and nothing is undone by descriptor
+number (until 2026-11-14 the files were installed as they were made,
+a failed second install closed the first by number, which another
+thread could have closed and reused meanwhile, and a faulting copy
+left both installed; PLAN.md, c8 and c13). Guarantees, of the
+sequence the dispatcher runs, from any answers of the primitives
+(whole_tr, model/Seq.lean): the result on each of the seven ways out
+(EPERM, EINVAL, pipe_create's error, the first reserve's, the
+second's, EFAULT, else 0); each slot reserved is committed or given
+back, exactly once, and it is that slot; each file made is committed
+to a slot or put, exactly once, the read end to the first slot and
+the write end to the second; nothing is committed unless the copy
+moved every byte; the numbers kept for the copy are the two reserved;
+the calls each text makes are those (calls_eq). Relies on
+fdtab_prims.h's (fd_table) and pipe2call_prims.h's contracts
+(calls.c: the flag test reads its argument; pipe2_kept answers what
+the thread's last pipe2_keep stored, and neither touches a count),
+pipe.h's pipe_create (pipe_alloc.c: two distinct files with one
+reference each, or an error and nothing made), fd.h's fd_reserve,
+fd_commit and fd_unreserve (above), and on the dispatcher calling an
+end only after a sys_pipe2 that answered 0 with nothing but its copy
+between (its text). Not proved: the links to fd.lean's and
+pipe.lean's invariants (grain c10's kind).
 
 The path calls' get, start_dir and resolve (files/resolve.lean ->
 resolve.c; they were calls.c's, trusted; vncall.c's vn_resolve and
@@ -691,10 +727,15 @@ has, with its store buffers drained, a state reached under SC
 (fd_tso), so the theorems above hold of it, and the counts of files
 and the box, which only read-modify-writes touch, are in memory as
 the theorems have them (open_file_count_tso, freed_unnamed_tso,
-named_live_tso, get_live_tso, table_count_tso, teardown_alone_tso).
-A store pending to a slot or a flag is to a table its CPU has a
-stake in, as its lock holder, its copier or its closer, and no other
-CPU has one (slot_pending_tso); a store pending to a table's count
+named_live_tso, get_live_tso, table_count_tso, teardown_alone_tso;
+the reserved slots' theorems likewise, of the drained state:
+reserved_empty_tso and the rest).
+A store pending to a slot, a flag or a reserved mark is to a table
+its CPU has a stake in, as its lock holder, its copier or its
+closer, and no other CPU has one (slot_pending_tso); a mark is
+stored and read only inside sections of its table's lock, never by
+the copy or the teardown, so it falls under the lock holder's case
+alone; a store pending to a table's count
 is the allocator's, to a table whose only share is its maker's
 (count_pending_tso). Relies on, of fd_alloc.c: fdtable_free drains
 the caller's store buffer before the table can be handed out again
@@ -718,9 +759,14 @@ store, the count's, is an exchange, so a new file's words are in
 memory before its first use.
 
 Descriptors. A slot holds at most one file; fd_install takes the
-lowest free slot at or above the minimum asked; close empties the
+lowest slot at or above the minimum asked that is empty and not
+reserved; fd_reserve marks such a slot and installs nothing,
+fd_commit clears the mark and then stores the file, so a marked
+slot is empty at every instruction, and fd_unreserve clears the
+mark; close empties the
 slot before dropping the reference; dup2 takes the new reference
-before dropping the old slot's, so the file is never freed between;
+before dropping the old slot's, so the file is never freed between,
+and refuses a new slot that is reserved (EBUSY);
 exec closes exactly the slots marked close-on-exec, one per section
 of the lock with each file put after the release (Linux's
 do_close_on_exec drops its lock between closes the same way); every

@@ -47,8 +47,15 @@ uint64_t sys_fcntl(uint64_t fd, uint64_t cmd, uint64_t arg);
 /* getcwd: the path into the scratch area, its length with the NUL
  * in *len (at most n, which is at most SCRATCH_LEN): 0 or an error. */
 uint64_t sys_getcwd(uint64_t n, uint64_t *len);
-/* pipe2: the two descriptors into the scratch area, eight bytes. */
+/* pipe2: two descriptors reserved, their numbers into the scratch
+ * area, eight bytes; then, after the dispatcher's copy of those out,
+ * exactly one of sys_pipe2_commit (the copy moved every byte: the two
+ * files are installed) and sys_pipe2_abort (it faulted: the
+ * descriptors are given back and the files put; ERR(EFAULT)). Emitted,
+ * files/pipe2call.c. */
 uint64_t sys_pipe2(uint64_t flags);
+void sys_pipe2_commit(void);
+uint64_t sys_pipe2_abort(void);
 /* poll: nfds pollfds of eight bytes in the scratch area, revents
  * written there; the count ready, or an error. */
 uint64_t sys_poll(uint64_t nfds, uint64_t timeout);

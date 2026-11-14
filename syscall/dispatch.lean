@@ -455,6 +455,24 @@ def outOnly (outArg : Expr) (outLen : Expr) (outName : String) (prim : String) :
               .skip))
      (.assign "ret" efault))
 
+/-- Out only, for a call in two halves (pipe2: descriptors reserved,
+then installed): after the copy exactly one of two calls, `undo` when
+the copy faulted, whose answer is EFAULT, and `commit` when it moved
+every byte. The instructions are `outOnly`'s: a call's text is its
+body's instructions, `undo`'s the assignment of EFAULT and `commit`'s
+none. -/
+def outThen (outArg : Expr) (outLen : Expr) (outName : String) (prim undo commit : String) : Stmt :=
+  .seq (.assign "q" outArg)
+  (.ite (below "q" outLen)
+     (.seq (.call prim (result "ret"))
+           (.ite (.lt (.var "ret") errFirst)
+              (.seq (.call (outCall outName) (flag "left"))
+                    (.ite (.ne (.var "left") (.lit 0))
+                       (.call undo (.assign "ret" efault))
+                       (.call commit .skip)))
+              .skip))
+     (.assign "ret" efault))
+
 /-- In only: `p` must be given. -/
 def inOnly (inArg : Expr) (inLen : Expr) (inName : String) (prim : String) : Stmt :=
   .seq (.assign "p" inArg)
@@ -638,9 +656,14 @@ def rtSigsuspend : Stmt :=
   inOnly (.var "a0") sigsetLen "SIGSET_LEN" "ret = sys_rt_sigsuspend(a1)"
 
 /-- `pipe(fds)` and `pipe2(fds, flags)`: the two descriptors out of the
-scratch area, eight bytes. -/
-def pipe2 : Stmt := outOnly (.var "a0") (.lit 8) "8" "ret = sys_pipe2(a1)"
-def pipe : Stmt := outOnly (.var "a0") (.lit 8) "8" "ret = sys_pipe2(0)"
+scratch area, eight bytes, and then the call's second half: the two
+are reserved, not installed, until the copy has moved every byte
+(files/pipe2call.lean; a fault gives them back and answers EFAULT, as
+Linux's do_pipe2). -/
+def pipe2 : Stmt :=
+  outThen (.var "a0") (.lit 8) "8" "ret = sys_pipe2(a1)" "ret = sys_pipe2_abort()" "sys_pipe2_commit()"
+def pipe : Stmt :=
+  outThen (.var "a0") (.lit 8) "8" "ret = sys_pipe2(0)" "ret = sys_pipe2_abort()" "sys_pipe2_commit()"
 /-- `getcwd(buf, size)`: the size capped at the scratch area's, the
 range checked, the path built in the scratch area with its length
 `len` (at most `n`: the primitive's second result), then copied out
@@ -2834,7 +2857,8 @@ theorem calls_eq : callTexts dispatch =
     "ret = sys_faccessat(AT_FDCWD, a1, 0)", "left = vfs_path_in(p)", "ret = sys_faccessat(a0, a2, 0)",
     "left = sys_getcwd(n, &len)", "left = copy_out_scratch(q, len)", "left = vfs_path_in(p)", "ret = sys_chdir()",
     "left = vfs_path_in(p)", "ret = sys_readlinkat(a0)", "left = vfs_path_in(p)", "ret = sys_readlinkat(AT_FDCWD)",
-    "ret = sys_pipe2(a1)", "left = copy_out_scratch(q, 8)", "ret = sys_pipe2(0)", "left = copy_out_scratch(q, 8)",
+    "ret = sys_pipe2(a1)", "left = copy_out_scratch(q, 8)", "ret = sys_pipe2_abort()", "sys_pipe2_commit()",
+    "ret = sys_pipe2(0)", "left = copy_out_scratch(q, 8)", "ret = sys_pipe2_abort()", "sys_pipe2_commit()",
     "left = copy_in_scratch(p, n)", "ret = sys_poll(a1, a2)", "left = copy_out_scratch(p, n)",
     "ret = a1 > POLL_MAX_FDS ? ERR(EINVAL) : ERR(EFAULT)", "ret = sys_setpgid(a0, a1)", "ret = sys_getpgid(a0)",
     "ret = sys_getpgid(0)", "ret = sys_setsid()", "ret = sys_getsid(a0)", "ret = sys_pause()",

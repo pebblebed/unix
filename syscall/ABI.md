@@ -86,7 +86,10 @@ bodies):
     access        21   see faccessat
     pipe          22   see pipe2
     dup           32   the lowest free descriptor
-    dup2          33
+    dup2          33   EBUSY onto a descriptor another thread has
+                       reserved and not yet installed (a pipe2 or
+                       an open in flight), as on Linux; musl's dup2
+                       and dup3 retry on it
     fcntl         72   F_DUPFD, F_DUPFD_CLOEXEC (the minimum cut to
                        32 bits, EINVAL from FD_MAX where Linux's
                        bound is RLIMIT_NOFILE), F_GETFD, F_SETFD,
@@ -132,8 +135,17 @@ bodies):
                        device), X_OK (a directory, as root on Linux,
                        or some execute bit); the flags are not read
                        (faccessat2 is ENOSYS)
-    dup3         292   O_CLOEXEC; the same descriptor EINVAL
+    dup3         292   O_CLOEXEC; the same descriptor EINVAL; EBUSY
+                       as dup2
     pipe2        293   O_CLOEXEC and O_NONBLOCK, others EINVAL; the
+                       two descriptors are reserved, their numbers
+                       copied out, and only then installed, as on
+                       Linux: a pointer that faults is EFAULT with
+                       no descriptor left installed and both files
+                       put (until 2026-11-14 both stayed installed);
+                       while reserved a descriptor names no file
+                       (EBADF to a read or a close, EBUSY to a dup2
+                       onto it) and no other call is handed it; the
                        ring holds PIPE_SIZE (4096) bytes where
                        Linux's holds 65536; a read returns what is
                        there, the end of the file once no write end
