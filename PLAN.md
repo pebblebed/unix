@@ -1607,8 +1607,10 @@ operations with no bookkeeping between, and getcwd is
 fscontext.lean's sixth operation and then that drop, through
 vcount.lean's program, which already passes the hand between the two
 modules.
-(c16, larger model; taken, 2026-11-14; cut by the coordinating session 2026-11-14 from
-what c10 found; alone in files/fd*.lean and files/calls_fd*.lean)
+(c16, larger model; taken, 2026-11-14; its first step landed at
+54130fd, the calls' joining next; cut by the coordinating session
+2026-11-14 from what c10 found; alone in files/fd*.lean and
+files/calls_fd*.lean)
 fd.lean's test gains the two operations c10's paragraph names, (a)
 and (b), with their clauses and windows, as c13 added operation 11
 (no emitted byte changes: the test is not emitted); then c10's
@@ -1619,6 +1621,75 @@ sys_dup3 and sys_openat, which have their runs already. The lock's
 real bodies and x86-TSO for the joined program stay owed after it.
 Time, on a cloud container: calls_fd_tab about a minute, calls_fd_sim
 half a minute, calls_fd under a second.
+STEP 1 DONE, 2026-11-14, at 54130fd: fd.lean's test has the two
+operations, with the invariant, the refinement to the real lock and
+the x86-TSO form carried to them, and the seven calls c10 joined
+carried over the new program. No emitted byte changed (every
+"matches" line as it was); the gate was whole (make, the boot test,
+test/diff).
+Where the operations stand: after the round's drops, chosen by a
+second `choose` into the test's own `op` (13, 14, or neither), so the
+458 instructions before them are where they were and no clause, no
+window and no theorem of the first twelve operations was renumbered.
+The six count theorems' statements and c13's five stand unchanged.
+fd.lean's program is 806 instructions (459), its concrete form 2457
+(1346), the step theorem twenty-seven windows in nine modules
+(fd_w1 to fd_w9, three windows each; sixteen in three before: a
+module of five passed 4.8 GB under the larger invariant).
+What they are. Not c10's sketch of (a) with "a choice", but the
+calls' own texts with fd.lean's bodies, test for test: the
+thirteenth operation is sys_fcntl's statement (the request and the
+O_PATH answer chosen, the dispatch as files/fcntl.lean writes it,
+sys_dup being its F_DUPFD arm), the fourteenth sys_pipe2's with its
+two second halves (pipe_create as two files made or none,
+pipe2_keep's record as five locals kept after the second reserve and
+read back before the commit or the abort). The reason is the
+simulation they are for, tried on the table's check before any
+clause was written (below): a branch fd.lean's program takes on a
+local of its own is a branch the joined program must take on the
+same local with the same value, so every choice the operation makes
+is one the call's text makes, at the same instruction.
+The clauses. Each fd.c body inlined again (a lookup, an install, the
+flag's read and set, two reserves, three givings back, two commits)
+has its first copy's clauses at the same offsets, so each such
+clause's range gained the copy's (the lock's sites, the scans'
+bounds, what the holder read); the roles likewise, so `holdsL` and
+`stake` have no new case. New, twenty-four: `opB` (the first
+choice's value is below 13 until the second); the file held and
+that it is one (`hfZ`, `hfNZ`, `fHf`); a reserve's answer is a slot
+or an error, and past a failed one an error (`rvE`, `raE`, `rbE`,
+`raErr`, `rbErr`, `prErr`, `pr0`, `rbB`); the slot and the file a
+commit or a giving back names (`fdRb`, `fFa`, `fFb`); the two files
+are files (`faNZ`, `fbNZ`, `mkB`); the record (`kT`, `kA`, `kB`,
+`kRd`, `kWr`); and `jB`, where sys_pipe2's seven ways out meet: an
+error, or both slots held and the record true. `heldF` gained `hf`,
+`fa` and `fb`, `heldR` the two slots; at the meeting place a CPU
+holds them exactly when its result is no error.
+Refuted by the step theorem, one place (fd.lean's family has no
+simulator still): `fHf` (the install hands on the file held) was
+stated to the store and not around the scan's back edge. Everything
+else of the first writing held: the windows over the new
+instructions passed as generated, and the old ones passed with the
+wider clauses untouched.
+Refuted on executions, before anything was proved (the table's
+check, an evaluation of the pc map against both programs' texts,
+run on a prototype of the joined program over each candidate test):
+- my first writing of (a), a lookup and then a `choose` of which
+  way to go: fd.lean's program would choose into a local the call's
+  text never writes, and the relation is equality of those locals.
+  So (a) became sys_fcntl's text, its choices the request and the
+  O_PATH answer, which the joined program makes at the same places;
+- a local of its own for the round's second choice, for the same
+  reason (the seven calls already joined pass it and write nothing):
+  it is `op` again, chosen as the value it has, with `opB`;
+- the record as a fact of the joined program alone: where
+  sys_pipe2's ways out meet, "the record names the slots" is true
+  only when the result is no error, which is a fact of fd.lean's
+  invariant (`jB`) and not of the text; so the record is the
+  operation's;
+- a name: the six calls' `pa` (their O_PATH answer, a local
+  fd.lean's program must not have) against the operation's, now
+  `rf`.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
