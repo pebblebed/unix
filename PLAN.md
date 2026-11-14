@@ -1362,7 +1362,7 @@ since resolve cannot tell readlinkat (atflags 0) from openat; on
 syscall/ABI.md's list, vncall.lean's to pass through (EBADF there
 before (4) by accident, and ENOTDIR for a file where Linux says
 ENOENT, which now matches).
-(c15; cut by the coordinating session 2026-11-14 from what c14 saw;
+(c15; taken, 2026-11-14; cut by the coordinating session 2026-11-14 from what c14 saw;
 smaller model; alone in files/vncall.lean; c11's and c12's common
 paragraph is its rule.) readlinkat with an empty path looks it up
 from dirfd, as Linux does: EBADF for a bad dirfd (ENOENT here since
