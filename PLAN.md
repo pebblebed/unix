@@ -1362,7 +1362,7 @@ since resolve cannot tell readlinkat (atflags 0) from openat; on
 syscall/ABI.md's list, vncall.lean's to pass through (EBADF there
 before (4) by accident, and ENOTDIR for a file where Linux says
 ENOENT, which now matches).
-(c15; taken, 2026-11-14; cut by the coordinating session 2026-11-14 from what c14 saw;
+(c15; done, 2026-11-14; cut by the coordinating session 2026-11-14 from what c14 saw;
 smaller model; alone in files/vncall.lean; c11's and c12's common
 paragraph is its rule.) readlinkat with an empty path looks it up
 from dirfd, as Linux does: EBADF for a bad dirfd (ENOENT here since
@@ -1370,6 +1370,21 @@ c14's (4); EBADF before it, by accident), ENOENT for a file. A
 failing line of user/t_file.c first, by raw calls; then vncall.lean
 handles the empty path itself before resolve is asked, its theorem
 proved of the new text, and the line comes off syscall/ABI.md.
+DONE, 2026-11-14, at 671a01a with the gate. The reference kernel
+answered as c14 wrote, by raw calls (user/t_file.c, "t: resolve
+readlinkat ... empty"): EBADF for a bad dirfd (ENOENT here before,
+the one line that failed); ENOENT for AT_FDCWD, a directory, an
+O_PATH file, an O_PATH directory and a pipe (these matched already).
+sys_readlinkat now asks resolve_path_empty first and takes an empty
+path itself by fd_file, file_vnode_get and vn_readlink, its EINVAL
+(the contract: exactly a vnode that is no link) read as ENOENT;
+readlink_tr proved of the new text (RPost: each answer, the file
+put once, the vnode put once, resolve asked exactly when the path
+is not empty). No new primitive. Owed: a symlink opened O_PATH
+cannot be made on either kernel (the initramfs has no symlink, and
+this filesystem is read-only), so that case is unchecked; it waits
+for a filesystem with links. Seen on the way: files/Makefile's
+vncall.o does not list resolve_prims.h among its dependencies.
 (c13, taken, 2026-11-14; larger model: new operations of
 files/fd.lean's program and a clause of its invariant; from c8's
 findings (1) and (2); the owner told 2026-11-13) Descriptors
