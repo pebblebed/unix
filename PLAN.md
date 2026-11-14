@@ -1362,7 +1362,7 @@ since resolve cannot tell readlinkat (atflags 0) from openat; on
 syscall/ABI.md's list, vncall.lean's to pass through (EBADF there
 before (4) by accident, and ENOTDIR for a file where Linux says
 ENOENT, which now matches).
-(c13, larger model: new operations of files/fd.lean's program and a
+(c13, taken, 2026-11-14; larger model: new operations of files/fd.lean's program and a
 clause of its invariant; from c8's findings (1) and (2), not
 started; the owner told 2026-11-13) Descriptors reserved before
 they are installed, as Linux does: reserve a slot (taken, naming no
