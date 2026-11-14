@@ -2982,7 +2982,7 @@ and every emitted C file byte for byte as serial `make` does, zero
 warnings, every "matches" line; then the gate. HACKING's "Rules that
 follow" and "Memory" say which knob is which.
 X6 (on the owner's word of 2026-11-14, "do D with Fable"; larger
-model). The older step theorems by the newer method. Measured
+model; taken, 2026-11-14). The older step theorems by the newer method. Measured
 2026-11-14 on a clean build (four cores, LEAN_THREADS 2): of the
 first 81 modules, half the module-seconds are in seven and 78% in
 step-theorem windows, which run one tactic an instruction where most
