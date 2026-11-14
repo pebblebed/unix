@@ -22,20 +22,30 @@ Each instruction of the joined program is one of three kinds (`cls`):
 * a match (`matchOK`): it is the instruction fd.lean's program has at
   the mapped place, with its successors mapped to that instruction's.
   The lookup, the put's decrement, fd.lean's close, and the whole of
-  fd.lean's round are these;
-* one of twenty-one named places, argued in files/calls_fd_sim.lean.
+  fd.lean's round are these; and so are sys_pipe2's three whole, and
+  sys_dup's and sys_fcntl's but for four instructions: the table's
+  calls, the making of the two files, the record's keeping and its
+  reading back, every test and every put;
+* one of twenty-five named places, argued in files/calls_fd_sim.lean.
   Where fd.lean's program takes steps the call's text does not have:
   the choice of its operation (`glueOp6`, `glueOp7`), the test for a
   table (`glueTab6`, `glueTab7`), each of the six calls' test for a
   file (`glueNull`), the end of its round after sys_close
-  (`glueTail`), and its round's second choice after each of the six
-  calls' puts (`glueXo`). Where the call's text takes a step that changes
-  nothing: sys_close's own assignment of the table (`glueSame`) and
+  (`glueTail`), its round's second choice after each of the six
+  calls' puts (`glueXo`), and in sys_dup, which fd.lean's operation
+  takes as sys_fcntl's F_DUPFD arm, the two choices that text does
+  not make (`glueCmd0`, `gluePa`). Where the two programs test
+  different locals that are equal: the install's result in sys_dup
+  and sys_fcntl (`glueBrJ`, `glueBr`). Where the call's text takes a
+  step that changes nothing: sys_close's own assignment of the table
+  (`glueSame`) and
   its test of it (`glueBrF`), with the branch that test never takes
   (`glueDead`).
 
 The literals are printed from files/calls_fd.lean's `prog` and
-`phiAll` (`prog_eq`, and the `#guard`, keep them together).
+`phiAll` (`prog_eq`, and the `#guard`, keep them together); the
+map's last part, of the arms on the round's end, is computed by
+files/calls_fd_phi.py from the two programs' listings.
 -/
 
 set_option warningAsError true
@@ -49,7 +59,7 @@ def progL : List Instr :=
     [
       .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
       .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-      .br .tt 1139,   -- 2
+      .br .tt 1217,   -- 2
       .choose "again" (.lit 2),   -- 3
       .br (.ne (.var "again") (.lit 0)) 336,   -- 4
       .choose "kind" (.lit 2),   -- 5
@@ -839,359 +849,437 @@ def progL : List Instr :=
       .assign "pf" (.lit 0),   -- 789
       .jmp 791,   -- 790
       .choose "op" (.lit 16),   -- 791
-      .br (.eq (.var "op") (.lit 13)) 917,   -- 792
+      .br (.eq (.var "op") (.lit 13)) 995,   -- 792
       .choose "fd" (.lit 129),   -- 793
       .choose "cloexec" (.lit 2),   -- 794
       .choose "minfd" (.lit 129),   -- 795
       .choose "on" (.lit 2),   -- 796
-      .choose "cmd" (.lit 1031),   -- 797
-      .assign "fdt" (.var "tab"),   -- 798
-      .br (.eq (.var "fdt") (.sym "NULL" 0)) 801,   -- 799
-      .jmp 916,   -- 800
-      .assign "f" (.sym "NULL" 0),   -- 801
-      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 818,   -- 802
-      .assign "l" (.var "fdt"),   -- 803
-      .assign "me" .cpu,   -- 804
-      .load "self" (Ref.at "current" (.var "me")),   -- 805
-      .br .tt 812,   -- 806
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 807
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 811,   -- 808
-      .jmp 812,   -- 809
-      .jmp 811,   -- 810
-      .jmp 806,   -- 811
-      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 812
-      .br (.ne (.var "f") (.sym "NULL" 0)) 816,   -- 813
-      .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 814
-      .jmp 816,   -- 815
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 816
-      .jmp 818,   -- 817
-      .assign "hf" (.var "f"),   -- 818
-      .br (.eq (.var "hf") (.sym "NULL" 0)) 821,   -- 819
-      .jmp 916,   -- 820
-      .choose "rf" (.lit 2),   -- 821
-      .br (.and (.ne (.var "rf") (.lit 0)) (.and (.ne (.var "cmd") (.sym "F_DUPFD" 0)) (.and (.ne (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030)) (.and (.ne (.var "cmd") (.sym "F_GETFD" 1)) (.and (.ne (.var "cmd") (.sym "F_SETFD" 2)) (.ne (.var "cmd") (.sym "F_GETFL" 3))))))) 830,   -- 822
-      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 823
-      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 824
-      .br (.ne (.var "sn") (.var "ov")) 829,   -- 825
-      .assign "ov" (.var "sn"),   -- 826
-      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 827
-      .jmp 825,   -- 828
-      .jmp 916,   -- 829
-      .br (.or (.eq (.var "cmd") (.sym "F_DUPFD" 0)) (.eq (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030))) 867,   -- 830
-      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 831
-      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 857,   -- 832
-      .assign "l" (.var "fdt"),   -- 833
-      .assign "me" .cpu,   -- 834
-      .load "self" (Ref.at "current" (.var "me")),   -- 835
-      .br .tt 842,   -- 836
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 837
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 841,   -- 838
-      .jmp 842,   -- 839
-      .jmp 841,   -- 840
-      .jmp 836,   -- 841
-      .assign "i" (.var "minfd"),   -- 842
-      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 855,   -- 843
-      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 844
-      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 845
-      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 853,   -- 846
-      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "f"),   -- 847
-      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "cloexec"),   -- 848
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 849
-      .assign "r" (.var "i"),   -- 850
-      .jmp 858,   -- 851
-      .jmp 853,   -- 852
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 853
-      .jmp 843,   -- 854
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 855
-      .jmp 858,   -- 856
-      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 857
-      .br (.lt (.sym "ERR_FIRST - 1" 18446744073709547520) (.var "r")) 866,   -- 858
-      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 859
-      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 860
-      .br (.ne (.var "sn") (.var "ov")) 865,   -- 861
-      .assign "ov" (.var "sn"),   -- 862
-      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 863
-      .jmp 861,   -- 864
-      .jmp 866,   -- 865
-      .jmp 916,   -- 866
-      .br (.eq (.var "cmd") (.sym "F_GETFD" 1)) 886,   -- 867
-      .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 868
-      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 885,   -- 869
-      .assign "l" (.var "fdt"),   -- 870
-      .assign "me" .cpu,   -- 871
-      .load "self" (Ref.at "current" (.var "me")),   -- 872
-      .br .tt 879,   -- 873
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 874
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 878,   -- 875
-      .jmp 879,   -- 876
-      .jmp 878,   -- 877
-      .jmp 873,   -- 878
-      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 879
-      .br (.ne (.var "f") (.sym "NULL" 0)) 883,   -- 880
-      .load "r" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 881
-      .jmp 883,   -- 882
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 883
-      .jmp 885,   -- 884
-      .jmp 910,   -- 885
-      .br (.eq (.var "cmd") (.sym "F_SETFD" 2)) 906,   -- 886
-      .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 887
-      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 905,   -- 888
-      .assign "l" (.var "fdt"),   -- 889
-      .assign "me" .cpu,   -- 890
-      .load "self" (Ref.at "current" (.var "me")),   -- 891
-      .br .tt 898,   -- 892
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 893
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 897,   -- 894
-      .jmp 898,   -- 895
-      .jmp 897,   -- 896
-      .jmp 892,   -- 897
-      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 898
-      .br (.ne (.var "f") (.sym "NULL" 0)) 903,   -- 899
-      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "on"),   -- 900
-      .assign "r" (.lit 0),   -- 901
-      .jmp 903,   -- 902
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 903
-      .jmp 905,   -- 904
-      .jmp 910,   -- 905
-      .br (.eq (.var "cmd") (.sym "F_GETFL" 3)) 908,   -- 906
-      .jmp 910,   -- 907
-      .br (.eq (.var "cmd") (.sym "F_SETFL" 4)) 910,   -- 908
-      .jmp 910,   -- 909
-      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 910
-      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 911
-      .br (.ne (.var "sn") (.var "ov")) 916,   -- 912
-      .assign "ov" (.var "sn"),   -- 913
-      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 914
-      .jmp 912,   -- 915
-      .jmp 1138,   -- 916
-      .br (.eq (.var "op") (.lit 14)) 1138,   -- 917
-      .assign "fdt" (.var "tab"),   -- 918
-      .br (.eq (.var "fdt") (.sym "NULL" 0)) 922,   -- 919
-      .assign "pr" (.sym "ERR(EPERM)" 18446744073709551615),   -- 920
-      .jmp 1053,   -- 921
-      .choose "fl" (.lit 2),   -- 922
-      .br (.eq (.var "fl") (.lit 0)) 926,   -- 923
-      .assign "pr" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 924
-      .jmp 1053,   -- 925
-      .choose "nf" (.lit 3),   -- 926
-      .assign "nf" (.add (.var "nf") (.lit 1)),   -- 927
-      .cas "ok" (Ref.at "fcnt" (.var "nf")) (.lit 0) (.lit 1),   -- 928
-      .br (.eq (.var "ok") (.lit 0)) 946,   -- 929
-      .assign "fa" (.var "nf"),   -- 930
-      .choose "nf" (.lit 3),   -- 931
-      .assign "nf" (.add (.var "nf") (.lit 1)),   -- 932
-      .cas "ok" (Ref.at "fcnt" (.var "nf")) (.lit 0) (.lit 1),   -- 933
-      .br (.eq (.var "ok") (.lit 0)) 938,   -- 934
-      .assign "fb" (.var "nf"),   -- 935
-      .assign "pr" (.lit 0),   -- 936
-      .jmp 945,   -- 937
-      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 938
-      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 939
-      .br (.ne (.var "sn") (.var "ov")) 944,   -- 940
-      .assign "ov" (.var "sn"),   -- 941
-      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 942
-      .jmp 940,   -- 943
-      .assign "pr" (.sym "ERR(ENFILE)" 18446744073709551593),   -- 944
-      .jmp 947,   -- 945
-      .assign "pr" (.sym "ERR(ENFILE)" 18446744073709551593),   -- 946
-      .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 1053,   -- 947
-      .assign "minfd" (.lit 0),   -- 948
-      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 949
-      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 974,   -- 950
-      .assign "l" (.var "fdt"),   -- 951
-      .assign "me" .cpu,   -- 952
-      .load "self" (Ref.at "current" (.var "me")),   -- 953
-      .br .tt 960,   -- 954
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 955
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 959,   -- 956
-      .jmp 960,   -- 957
-      .jmp 959,   -- 958
-      .jmp 954,   -- 959
-      .assign "i" (.var "minfd"),   -- 960
-      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 972,   -- 961
-      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 962
-      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 963
-      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 970,   -- 964
-      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 965
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 966
-      .assign "r" (.var "i"),   -- 967
-      .jmp 975,   -- 968
-      .jmp 970,   -- 969
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 970
-      .jmp 961,   -- 971
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 972
-      .jmp 975,   -- 973
-      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 974
-      .assign "ra" (.var "r"),   -- 975
-      .br (.lt (.var "ra") (.sym "ERR_FIRST" 18446744073709547521)) 1039,   -- 976
-      .assign "minfd" (.lit 0),   -- 977
-      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 978
-      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 1003,   -- 979
-      .assign "l" (.var "fdt"),   -- 980
-      .assign "me" .cpu,   -- 981
-      .load "self" (Ref.at "current" (.var "me")),   -- 982
-      .br .tt 989,   -- 983
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 984
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 988,   -- 985
-      .jmp 989,   -- 986
-      .jmp 988,   -- 987
-      .jmp 983,   -- 988
-      .assign "i" (.var "minfd"),   -- 989
-      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1001,   -- 990
-      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 991
-      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 992
-      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 999,   -- 993
-      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 994
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 995
-      .assign "r" (.var "i"),   -- 996
-      .jmp 1004,   -- 997
-      .jmp 999,   -- 998
-      .assign "i" (.add (.var "i") (.lit 1)),   -- 999
-      .jmp 990,   -- 1000
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1001
-      .jmp 1004,   -- 1002
-      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1003
-      .assign "rb" (.var "r"),   -- 1004
-      .br (.lt (.var "rb") (.sym "ERR_FIRST" 18446744073709547521)) 1013,   -- 1005
-      .assign "kT" (.var "fdt"),   -- 1006
-      .assign "kA" (.var "ra"),   -- 1007
-      .assign "kB" (.var "rb"),   -- 1008
-      .assign "kRd" (.var "fa"),   -- 1009
-      .assign "kWr" (.var "fb"),   -- 1010
-      .assign "pr" (.lit 0),   -- 1011
-      .jmp 1038,   -- 1012
-      .assign "fd" (.var "ra"),   -- 1013
-      .assign "l" (.var "fdt"),   -- 1014
-      .assign "me" .cpu,   -- 1015
-      .load "self" (Ref.at "current" (.var "me")),   -- 1016
-      .br .tt 1023,   -- 1017
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1018
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1022,   -- 1019
-      .jmp 1023,   -- 1020
-      .jmp 1022,   -- 1021
-      .jmp 1017,   -- 1022
-      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1023
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1024
-      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 1025
-      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1026
-      .br (.ne (.var "sn") (.var "ov")) 1031,   -- 1027
-      .assign "ov" (.var "sn"),   -- 1028
-      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1029
-      .jmp 1027,   -- 1030
-      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 1031
-      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1032
-      .br (.ne (.var "sn") (.var "ov")) 1037,   -- 1033
-      .assign "ov" (.var "sn"),   -- 1034
-      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1035
-      .jmp 1033,   -- 1036
-      .assign "pr" (.var "rb"),   -- 1037
-      .jmp 1052,   -- 1038
-      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 1039
-      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1040
-      .br (.ne (.var "sn") (.var "ov")) 1045,   -- 1041
-      .assign "ov" (.var "sn"),   -- 1042
-      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1043
-      .jmp 1041,   -- 1044
-      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 1045
-      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1046
-      .br (.ne (.var "sn") (.var "ov")) 1051,   -- 1047
-      .assign "ov" (.var "sn"),   -- 1048
-      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1049
-      .jmp 1047,   -- 1050
-      .assign "pr" (.var "ra"),   -- 1051
-      .jmp 1053,   -- 1052
-      .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 1137,   -- 1053
-      .choose "go" (.lit 2),   -- 1054
-      .br (.ne (.var "go") (.lit 0)) 1099,   -- 1055
-      .assign "fdt" (.var "kT"),   -- 1056
-      .assign "ra" (.var "kA"),   -- 1057
-      .assign "rb" (.var "kB"),   -- 1058
-      .assign "fa" (.var "kRd"),   -- 1059
-      .assign "fb" (.var "kWr"),   -- 1060
-      .assign "fd" (.var "ra"),   -- 1061
-      .assign "l" (.var "fdt"),   -- 1062
-      .assign "me" .cpu,   -- 1063
-      .load "self" (Ref.at "current" (.var "me")),   -- 1064
-      .br .tt 1071,   -- 1065
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1066
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1070,   -- 1067
-      .jmp 1071,   -- 1068
-      .jmp 1070,   -- 1069
-      .jmp 1065,   -- 1070
-      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1071
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1072
-      .assign "fd" (.var "rb"),   -- 1073
-      .assign "l" (.var "fdt"),   -- 1074
-      .assign "me" .cpu,   -- 1075
-      .load "self" (Ref.at "current" (.var "me")),   -- 1076
-      .br .tt 1083,   -- 1077
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1078
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1082,   -- 1079
-      .jmp 1083,   -- 1080
-      .jmp 1082,   -- 1081
-      .jmp 1077,   -- 1082
-      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1083
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1084
-      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 1085
-      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1086
-      .br (.ne (.var "sn") (.var "ov")) 1091,   -- 1087
-      .assign "ov" (.var "sn"),   -- 1088
-      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1089
-      .jmp 1087,   -- 1090
-      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 1091
-      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1092
-      .br (.ne (.var "sn") (.var "ov")) 1097,   -- 1093
-      .assign "ov" (.var "sn"),   -- 1094
-      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1095
-      .jmp 1093,   -- 1096
-      .assign "pr" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1097
-      .jmp 1136,   -- 1098
-      .assign "fdt" (.var "kT"),   -- 1099
-      .assign "ra" (.var "kA"),   -- 1100
-      .assign "rb" (.var "kB"),   -- 1101
-      .assign "fa" (.var "kRd"),   -- 1102
-      .assign "fb" (.var "kWr"),   -- 1103
-      .assign "fd" (.var "ra"),   -- 1104
-      .assign "f" (.var "fa"),   -- 1105
-      .choose "cloexec" (.lit 2),   -- 1106
-      .assign "l" (.var "fdt"),   -- 1107
-      .assign "me" .cpu,   -- 1108
-      .load "self" (Ref.at "current" (.var "me")),   -- 1109
-      .br .tt 1116,   -- 1110
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1111
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1115,   -- 1112
-      .jmp 1116,   -- 1113
-      .jmp 1115,   -- 1114
-      .jmp 1110,   -- 1115
-      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1116
-      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 1117
-      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 1118
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1119
-      .assign "fd" (.var "rb"),   -- 1120
-      .assign "f" (.var "fb"),   -- 1121
-      .choose "cloexec" (.lit 2),   -- 1122
-      .assign "l" (.var "fdt"),   -- 1123
-      .assign "me" .cpu,   -- 1124
-      .load "self" (Ref.at "current" (.var "me")),   -- 1125
-      .br .tt 1132,   -- 1126
-      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1127
-      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1131,   -- 1128
-      .jmp 1132,   -- 1129
+      .choose "kind" (.lit 2),   -- 797
+      .br (.eq (.var "kind") (.lit 0)) 864,   -- 798
+      .assign "cmd" (.lit 0),   -- 799
+      .assign "fdt" (.var "tab"),   -- 800
+      .br (.eq (.var "fdt") (.sym "NULL" 0)) 804,   -- 801
+      .assign "cr" (.sym "ERR(EBADF)" 18446744073709551607),   -- 802
+      .jmp 863,   -- 803
+      .assign "f" (.sym "NULL" 0),   -- 804
+      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 821,   -- 805
+      .assign "l" (.var "fdt"),   -- 806
+      .assign "me" .cpu,   -- 807
+      .load "self" (Ref.at "current" (.var "me")),   -- 808
+      .br .tt 815,   -- 809
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 810
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 814,   -- 811
+      .jmp 815,   -- 812
+      .jmp 814,   -- 813
+      .jmp 809,   -- 814
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 815
+      .br (.ne (.var "f") (.sym "NULL" 0)) 819,   -- 816
+      .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 817
+      .jmp 819,   -- 818
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 819
+      .jmp 821,   -- 820
+      .assign "hf" (.var "f"),   -- 821
+      .br (.eq (.var "hf") (.sym "NULL" 0)) 825,   -- 822
+      .assign "cr" (.sym "ERR(EBADF)" 18446744073709551607),   -- 823
+      .jmp 863,   -- 824
+      .assign "rf" (.lit 0),   -- 825
+      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 826
+      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 852,   -- 827
+      .assign "l" (.var "fdt"),   -- 828
+      .assign "me" .cpu,   -- 829
+      .load "self" (Ref.at "current" (.var "me")),   -- 830
+      .br .tt 837,   -- 831
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 832
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 836,   -- 833
+      .jmp 837,   -- 834
+      .jmp 836,   -- 835
+      .jmp 831,   -- 836
+      .assign "i" (.var "minfd"),   -- 837
+      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 850,   -- 838
+      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 839
+      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 840
+      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 848,   -- 841
+      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "f"),   -- 842
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "cloexec"),   -- 843
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 844
+      .assign "r" (.var "i"),   -- 845
+      .jmp 853,   -- 846
+      .jmp 848,   -- 847
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 848
+      .jmp 838,   -- 849
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 850
+      .jmp 853,   -- 851
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 852
+      .assign "cr" (.var "r"),   -- 853
+      .br (.lt (.sym "ERR_FIRST - 1" 18446744073709547520) (.var "cr")) 863,   -- 854
+      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 855
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 856
+      .br (.ne (.var "sn") (.var "ov")) 861,   -- 857
+      .assign "ov" (.var "sn"),   -- 858
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 859
+      .jmp 857,   -- 860
+      .assign "g_" (.lit 0),   -- 861
+      .jmp 863,   -- 862
+      .jmp 994,   -- 863
+      .choose "cmd" (.lit 1031),   -- 864
+      .assign "fdt" (.var "tab"),   -- 865
+      .br (.eq (.var "fdt") (.sym "NULL" 0)) 869,   -- 866
+      .assign "cr" (.sym "ERR(EBADF)" 18446744073709551607),   -- 867
+      .jmp 994,   -- 868
+      .assign "f" (.sym "NULL" 0),   -- 869
+      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 886,   -- 870
+      .assign "l" (.var "fdt"),   -- 871
+      .assign "me" .cpu,   -- 872
+      .load "self" (Ref.at "current" (.var "me")),   -- 873
+      .br .tt 880,   -- 874
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 875
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 879,   -- 876
+      .jmp 880,   -- 877
+      .jmp 879,   -- 878
+      .jmp 874,   -- 879
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 880
+      .br (.ne (.var "f") (.sym "NULL" 0)) 884,   -- 881
+      .fetchAdd "_" (Ref.at "fcnt" (.var "f")) (.lit 1),   -- 882
+      .jmp 884,   -- 883
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 884
+      .jmp 886,   -- 885
+      .assign "hf" (.var "f"),   -- 886
+      .br (.eq (.var "hf") (.sym "NULL" 0)) 890,   -- 887
+      .assign "cr" (.sym "ERR(EBADF)" 18446744073709551607),   -- 888
+      .jmp 994,   -- 889
+      .choose "rf" (.lit 2),   -- 890
+      .br (.and (.ne (.var "rf") (.lit 0)) (.and (.ne (.var "cmd") (.sym "F_DUPFD" 0)) (.and (.ne (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030)) (.and (.ne (.var "cmd") (.sym "F_GETFD" 1)) (.and (.ne (.var "cmd") (.sym "F_SETFD" 2)) (.ne (.var "cmd") (.sym "F_GETFL" 3))))))) 900,   -- 891
+      .assign "cr" (.sym "ERR(EBADF)" 18446744073709551607),   -- 892
+      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 893
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 894
+      .br (.ne (.var "sn") (.var "ov")) 899,   -- 895
+      .assign "ov" (.var "sn"),   -- 896
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 897
+      .jmp 895,   -- 898
+      .jmp 994,   -- 899
+      .br (.or (.eq (.var "cmd") (.sym "F_DUPFD" 0)) (.eq (.var "cmd") (.sym "F_DUPFD_CLOEXEC" 1030))) 938,   -- 900
+      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 901
+      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 927,   -- 902
+      .assign "l" (.var "fdt"),   -- 903
+      .assign "me" .cpu,   -- 904
+      .load "self" (Ref.at "current" (.var "me")),   -- 905
+      .br .tt 912,   -- 906
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 907
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 911,   -- 908
+      .jmp 912,   -- 909
+      .jmp 911,   -- 910
+      .jmp 906,   -- 911
+      .assign "i" (.var "minfd"),   -- 912
+      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 925,   -- 913
+      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 914
+      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 915
+      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 923,   -- 916
+      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "f"),   -- 917
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.var "cloexec"),   -- 918
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 919
+      .assign "r" (.var "i"),   -- 920
+      .jmp 928,   -- 921
+      .jmp 923,   -- 922
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 923
+      .jmp 913,   -- 924
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 925
+      .jmp 928,   -- 926
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 927
+      .assign "cr" (.var "r"),   -- 928
+      .br (.lt (.sym "ERR_FIRST - 1" 18446744073709547520) (.var "cr")) 937,   -- 929
+      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 930
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 931
+      .br (.ne (.var "sn") (.var "ov")) 936,   -- 932
+      .assign "ov" (.var "sn"),   -- 933
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 934
+      .jmp 932,   -- 935
+      .jmp 937,   -- 936
+      .jmp 994,   -- 937
+      .br (.eq (.var "cmd") (.sym "F_GETFD" 1)) 958,   -- 938
+      .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 939
+      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 956,   -- 940
+      .assign "l" (.var "fdt"),   -- 941
+      .assign "me" .cpu,   -- 942
+      .load "self" (Ref.at "current" (.var "me")),   -- 943
+      .br .tt 950,   -- 944
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 945
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 949,   -- 946
+      .jmp 950,   -- 947
+      .jmp 949,   -- 948
+      .jmp 944,   -- 949
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 950
+      .br (.ne (.var "f") (.sym "NULL" 0)) 954,   -- 951
+      .load "r" (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 952
+      .jmp 954,   -- 953
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 954
+      .jmp 956,   -- 955
+      .assign "cr" (.var "r"),   -- 956
+      .jmp 988,   -- 957
+      .br (.eq (.var "cmd") (.sym "F_SETFD" 2)) 979,   -- 958
+      .assign "r" (.sym "ERR(EBADF)" 18446744073709551607),   -- 959
+      .br (.lt (.var "fd") (.sym "FD_MAX" 128)) 977,   -- 960
+      .assign "l" (.var "fdt"),   -- 961
+      .assign "me" .cpu,   -- 962
+      .load "self" (Ref.at "current" (.var "me")),   -- 963
+      .br .tt 970,   -- 964
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 965
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 969,   -- 966
+      .jmp 970,   -- 967
+      .jmp 969,   -- 968
+      .jmp 964,   -- 969
+      .load "f" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))),   -- 970
+      .br (.ne (.var "f") (.sym "NULL" 0)) 975,   -- 971
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "on"),   -- 972
+      .assign "r" (.lit 0),   -- 973
+      .jmp 975,   -- 974
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 975
+      .jmp 977,   -- 976
+      .assign "cr" (.var "r"),   -- 977
+      .jmp 988,   -- 978
+      .br (.eq (.var "cmd") (.sym "F_GETFL" 3)) 982,   -- 979
+      .load "cr" (Ref.at "aflags" (.var "hf")),   -- 980
+      .jmp 988,   -- 981
+      .br (.eq (.var "cmd") (.sym "F_SETFL" 4)) 987,   -- 982
+      .assign "sets" (.add (.var "sets") (.lit 1)),   -- 983
+      .assign "setf" (.var "hf"),   -- 984
+      .assign "cr" (.lit 0),   -- 985
+      .jmp 988,   -- 986
+      .assign "cr" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 987
+      .load "ov" (Ref.at "fcnt" (.var "hf")),   -- 988
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 989
+      .br (.ne (.var "sn") (.var "ov")) 994,   -- 990
+      .assign "ov" (.var "sn"),   -- 991
+      .cas "sn" (Ref.at "fcnt" (.var "hf")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 992
+      .jmp 990,   -- 993
+      .jmp 1216,   -- 994
+      .br (.eq (.var "op") (.lit 14)) 1216,   -- 995
+      .assign "fdt" (.var "tab"),   -- 996
+      .br (.eq (.var "fdt") (.sym "NULL" 0)) 1000,   -- 997
+      .assign "pr" (.sym "ERR(EPERM)" 18446744073709551615),   -- 998
+      .jmp 1131,   -- 999
+      .choose "fl" (.lit 2),   -- 1000
+      .br (.eq (.var "fl") (.lit 0)) 1004,   -- 1001
+      .assign "pr" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1002
+      .jmp 1131,   -- 1003
+      .choose "nf" (.lit 3),   -- 1004
+      .assign "nf" (.add (.var "nf") (.lit 1)),   -- 1005
+      .cas "ok" (Ref.at "fcnt" (.var "nf")) (.lit 0) (.lit 1),   -- 1006
+      .br (.eq (.var "ok") (.lit 0)) 1024,   -- 1007
+      .assign "fa" (.var "nf"),   -- 1008
+      .choose "nf" (.lit 3),   -- 1009
+      .assign "nf" (.add (.var "nf") (.lit 1)),   -- 1010
+      .cas "ok" (Ref.at "fcnt" (.var "nf")) (.lit 0) (.lit 1),   -- 1011
+      .br (.eq (.var "ok") (.lit 0)) 1016,   -- 1012
+      .assign "fb" (.var "nf"),   -- 1013
+      .assign "pr" (.lit 0),   -- 1014
+      .jmp 1023,   -- 1015
+      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 1016
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1017
+      .br (.ne (.var "sn") (.var "ov")) 1022,   -- 1018
+      .assign "ov" (.var "sn"),   -- 1019
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1020
+      .jmp 1018,   -- 1021
+      .assign "pr" (.sym "ERR(ENFILE)" 18446744073709551593),   -- 1022
+      .jmp 1025,   -- 1023
+      .assign "pr" (.sym "ERR(ENFILE)" 18446744073709551593),   -- 1024
+      .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 1131,   -- 1025
+      .assign "minfd" (.lit 0),   -- 1026
+      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 1027
+      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 1052,   -- 1028
+      .assign "l" (.var "fdt"),   -- 1029
+      .assign "me" .cpu,   -- 1030
+      .load "self" (Ref.at "current" (.var "me")),   -- 1031
+      .br .tt 1038,   -- 1032
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1033
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1037,   -- 1034
+      .jmp 1038,   -- 1035
+      .jmp 1037,   -- 1036
+      .jmp 1032,   -- 1037
+      .assign "i" (.var "minfd"),   -- 1038
+      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1050,   -- 1039
+      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1040
+      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1041
+      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1048,   -- 1042
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 1043
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1044
+      .assign "r" (.var "i"),   -- 1045
+      .jmp 1053,   -- 1046
+      .jmp 1048,   -- 1047
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 1048
+      .jmp 1039,   -- 1049
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1050
+      .jmp 1053,   -- 1051
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1052
+      .assign "ra" (.var "r"),   -- 1053
+      .br (.lt (.var "ra") (.sym "ERR_FIRST" 18446744073709547521)) 1117,   -- 1054
+      .assign "minfd" (.lit 0),   -- 1055
+      .assign "r" (.sym "ERR(EMFILE)" 18446744073709551592),   -- 1056
+      .br (.lt (.var "minfd") (.sym "FD_MAX" 128)) 1081,   -- 1057
+      .assign "l" (.var "fdt"),   -- 1058
+      .assign "me" .cpu,   -- 1059
+      .load "self" (Ref.at "current" (.var "me")),   -- 1060
+      .br .tt 1067,   -- 1061
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1062
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1066,   -- 1063
+      .jmp 1067,   -- 1064
+      .jmp 1066,   -- 1065
+      .jmp 1061,   -- 1066
+      .assign "i" (.var "minfd"),   -- 1067
+      .br (.lt (.var "i") (.sym "FD_MAX" 128)) 1079,   -- 1068
+      .load "s" (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1069
+      .load "rv" (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))),   -- 1070
+      .br (.and (.eq (.var "s") (.sym "NULL" 0)) (.eq (.var "rv") (.lit 0))) 1077,   -- 1071
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "i"))) (.lit 1),   -- 1072
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1073
+      .assign "r" (.var "i"),   -- 1074
+      .jmp 1082,   -- 1075
+      .jmp 1077,   -- 1076
+      .assign "i" (.add (.var "i") (.lit 1)),   -- 1077
+      .jmp 1068,   -- 1078
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1079
+      .jmp 1082,   -- 1080
+      .assign "r" (.sym "ERR(EINVAL)" 18446744073709551594),   -- 1081
+      .assign "rb" (.var "r"),   -- 1082
+      .br (.lt (.var "rb") (.sym "ERR_FIRST" 18446744073709547521)) 1091,   -- 1083
+      .assign "kT" (.var "fdt"),   -- 1084
+      .assign "kA" (.var "ra"),   -- 1085
+      .assign "kB" (.var "rb"),   -- 1086
+      .assign "kRd" (.var "fa"),   -- 1087
+      .assign "kWr" (.var "fb"),   -- 1088
+      .assign "pr" (.lit 0),   -- 1089
+      .jmp 1116,   -- 1090
+      .assign "fd" (.var "ra"),   -- 1091
+      .assign "l" (.var "fdt"),   -- 1092
+      .assign "me" .cpu,   -- 1093
+      .load "self" (Ref.at "current" (.var "me")),   -- 1094
+      .br .tt 1101,   -- 1095
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1096
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1100,   -- 1097
+      .jmp 1101,   -- 1098
+      .jmp 1100,   -- 1099
+      .jmp 1095,   -- 1100
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1101
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1102
+      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 1103
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1104
+      .br (.ne (.var "sn") (.var "ov")) 1109,   -- 1105
+      .assign "ov" (.var "sn"),   -- 1106
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1107
+      .jmp 1105,   -- 1108
+      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 1109
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1110
+      .br (.ne (.var "sn") (.var "ov")) 1115,   -- 1111
+      .assign "ov" (.var "sn"),   -- 1112
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1113
+      .jmp 1111,   -- 1114
+      .assign "pr" (.var "rb"),   -- 1115
+      .jmp 1130,   -- 1116
+      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 1117
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1118
+      .br (.ne (.var "sn") (.var "ov")) 1123,   -- 1119
+      .assign "ov" (.var "sn"),   -- 1120
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1121
+      .jmp 1119,   -- 1122
+      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 1123
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1124
+      .br (.ne (.var "sn") (.var "ov")) 1129,   -- 1125
+      .assign "ov" (.var "sn"),   -- 1126
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1127
+      .jmp 1125,   -- 1128
+      .assign "pr" (.var "ra"),   -- 1129
       .jmp 1131,   -- 1130
-      .jmp 1126,   -- 1131
-      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1132
-      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 1133
-      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 1134
-      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1135
-      .jmp 1137,   -- 1136
-      .jmp 1138,   -- 1137
-      .jmp 2   -- 1138
+      .br (.lt (.var "pr") (.sym "ERR_FIRST" 18446744073709547521)) 1215,   -- 1131
+      .choose "go" (.lit 2),   -- 1132
+      .br (.ne (.var "go") (.lit 0)) 1177,   -- 1133
+      .assign "fdt" (.var "kT"),   -- 1134
+      .assign "ra" (.var "kA"),   -- 1135
+      .assign "rb" (.var "kB"),   -- 1136
+      .assign "fa" (.var "kRd"),   -- 1137
+      .assign "fb" (.var "kWr"),   -- 1138
+      .assign "fd" (.var "ra"),   -- 1139
+      .assign "l" (.var "fdt"),   -- 1140
+      .assign "me" .cpu,   -- 1141
+      .load "self" (Ref.at "current" (.var "me")),   -- 1142
+      .br .tt 1149,   -- 1143
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1144
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1148,   -- 1145
+      .jmp 1149,   -- 1146
+      .jmp 1148,   -- 1147
+      .jmp 1143,   -- 1148
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1149
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1150
+      .assign "fd" (.var "rb"),   -- 1151
+      .assign "l" (.var "fdt"),   -- 1152
+      .assign "me" .cpu,   -- 1153
+      .load "self" (Ref.at "current" (.var "me")),   -- 1154
+      .br .tt 1161,   -- 1155
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1156
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1160,   -- 1157
+      .jmp 1161,   -- 1158
+      .jmp 1160,   -- 1159
+      .jmp 1155,   -- 1160
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1161
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1162
+      .load "ov" (Ref.at "fcnt" (.var "fa")),   -- 1163
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1164
+      .br (.ne (.var "sn") (.var "ov")) 1169,   -- 1165
+      .assign "ov" (.var "sn"),   -- 1166
+      .cas "sn" (Ref.at "fcnt" (.var "fa")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1167
+      .jmp 1165,   -- 1168
+      .load "ov" (Ref.at "fcnt" (.var "fb")),   -- 1169
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1170
+      .br (.ne (.var "sn") (.var "ov")) 1175,   -- 1171
+      .assign "ov" (.var "sn"),   -- 1172
+      .cas "sn" (Ref.at "fcnt" (.var "fb")) (.var "ov") (.sub (.var "ov") (.lit 1)),   -- 1173
+      .jmp 1171,   -- 1174
+      .assign "pr" (.sym "ERR(EFAULT)" 18446744073709551602),   -- 1175
+      .jmp 1214,   -- 1176
+      .assign "fdt" (.var "kT"),   -- 1177
+      .assign "ra" (.var "kA"),   -- 1178
+      .assign "rb" (.var "kB"),   -- 1179
+      .assign "fa" (.var "kRd"),   -- 1180
+      .assign "fb" (.var "kWr"),   -- 1181
+      .assign "fd" (.var "ra"),   -- 1182
+      .assign "f" (.var "fa"),   -- 1183
+      .choose "cloexec" (.lit 2),   -- 1184
+      .assign "l" (.var "fdt"),   -- 1185
+      .assign "me" .cpu,   -- 1186
+      .load "self" (Ref.at "current" (.var "me")),   -- 1187
+      .br .tt 1194,   -- 1188
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1189
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1193,   -- 1190
+      .jmp 1194,   -- 1191
+      .jmp 1193,   -- 1192
+      .jmp 1188,   -- 1193
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1194
+      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 1195
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 1196
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1197
+      .assign "fd" (.var "rb"),   -- 1198
+      .assign "f" (.var "fb"),   -- 1199
+      .choose "cloexec" (.lit 2),   -- 1200
+      .assign "l" (.var "fdt"),   -- 1201
+      .assign "me" .cpu,   -- 1202
+      .load "self" (Ref.at "current" (.var "me")),   -- 1203
+      .br .tt 1210,   -- 1204
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 1205
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 1209,   -- 1206
+      .jmp 1210,   -- 1207
+      .jmp 1209,   -- 1208
+      .jmp 1204,   -- 1209
+      .store (Ref.at "resv" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.lit 0),   -- 1210
+      .store (Ref.at "slot" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "f"),   -- 1211
+      .store (Ref.at "cloex" (.add (.mul (.var "fdt") (.sym "FD_MAX" 128)) (.var "fd"))) (.var "cloexec"),   -- 1212
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 1213
+      .jmp 1215,   -- 1214
+      .jmp 1216,   -- 1215
+      .jmp 2   -- 1216
     ]
 
 set_option maxRecDepth 100000 in
 theorem prog_eq : prog = progL := by decide +kernel
 
-theorem progL_length : progL.length = 1139 := by decide +kernel
+theorem progL_length : progL.length = 1217 := by decide +kernel
 
 /-- The pc map, printed from `phiAll`. -/
 def phiT : List Nat :=
@@ -1234,25 +1322,29 @@ def phiT : List Nat :=
    391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409,
    410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428,
    429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447,
-   448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 465, 466,
-   467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485,
-   486, 487, 488, 489, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500, 501, 502, 503, 504,
-   505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523,
-   524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542,
-   543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561,
-   562, 563, 564, 565, 566, 567, 568, 569, 570, 571, 572, 573, 574, 575, 576, 577, 578, 579, 580,
-   581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599,
-   600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618,
-   619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637,
-   638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, 653, 654, 655, 656,
-   657, 658, 659, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675,
-   676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692, 693, 694,
-   695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713,
-   714, 715, 716, 717, 718, 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732,
-   733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751,
-   752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770,
-   771, 772, 773, 774, 775, 776, 777, 778, 779, 780, 781, 782, 783, 784, 785, 786, 787, 788, 789,
-   790, 791, 792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805]
+   448, 449, 450, 451, 452, 453, 454, 455, 456, 457, 458, 459, 460, 461, 462, 463, 464, 464, 464,
+   465, 466, 467, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482,
+   483, 484, 485, 486, 487, 487, 488, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509,
+   510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 525, 526, 527,
+   528, 529, 530, 531, 532, 533, 583, 464, 465, 466, 467, 467, 468, 469, 470, 471, 472, 473, 474,
+   475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 487, 488, 489, 490, 490, 491,
+   492, 493, 494, 495, 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510,
+   511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 525, 526, 527, 528,
+   529, 530, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542, 543, 544, 545, 546, 547,
+   548, 549, 550, 551, 552, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561, 562, 563, 564, 565,
+   566, 567, 568, 569, 570, 571, 572, 572, 573, 574, 574, 575, 576, 576, 576, 576, 577, 577, 578,
+   579, 580, 581, 582, 583, 584, 585, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597,
+   598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616,
+   617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635,
+   636, 637, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, 653, 654,
+   655, 656, 657, 658, 659, 660, 661, 662, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673,
+   674, 675, 676, 677, 678, 679, 680, 681, 682, 683, 684, 685, 686, 687, 688, 689, 690, 691, 692,
+   693, 694, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711,
+   712, 713, 714, 715, 716, 717, 718, 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730,
+   731, 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746, 747, 748, 749,
+   750, 751, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 762, 763, 764, 765, 766, 767, 768,
+   769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779, 780, 781, 782, 783, 784, 785, 786, 787,
+   788, 789, 790, 791, 792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805]
 
 #guard phiT == phiAll
 
@@ -1281,6 +1373,16 @@ def glueSame : Nat := 302
 def glueBrF : Nat := 303
 def glueDead : List Nat := [304, 305]
 def glueTail : Nat := 332
+/-- sys_dup's and sys_fcntl's places. In sys_dup's arm: the ghost
+that makes the request F_DUPFD, where fd.lean's operation chooses
+its request; the ghost at the install, where it chooses that the
+file refuses nothing and walks its two tests of the request to the
+install. In each call, the test of the install's result. -/
+def glueCmd0 : Nat := 799
+def gluePa : Nat := 825
+def glueBrJ : Nat := 854
+def glueBr : Nat := 929
+def glueBrs : List Nat := [glueBrJ, glueBr]
 /-- In each of the six calls, after its put: where fd.lean's round
 makes its second choice (the second of the three ghosts). -/
 def glueXo : List Nat := [62, 115, 168, 221, 256, 294]
@@ -1339,19 +1441,43 @@ def xoAt (p : Nat) : Bool :=
 
 theorem glueXo_ok : glueXo.all xoAt = true := by decide +kernel
 
+theorem glueCmd0_ok :
+    progL[glueCmd0]? = some (.assign "cmd" (.lit 0)) ∧ m.φ glueCmd0 = 464 ∧
+      m.φ (glueCmd0 + 1) = 465 := by
+  decide +kernel
+
+theorem gluePa_ok :
+    progL[gluePa]? = some (.assign "rf" (.lit 0)) ∧ m.φ gluePa = 488 ∧ m.φ (gluePa + 1) = 498 := by
+  decide +kernel
+
+/-- IS_ERR of the caller's result, fdtab.lean's `isErr`. -/
+def isErrCr : Cond := .lt (.sym "ERR_FIRST - 1" 18446744073709547520) (.var "cr")
+
+theorem glueBr_ok :
+    ∃ q, progL[glueBr]? = some (.br isErrCr q) ∧ m.φ glueBr = 525 ∧ m.φ (glueBr + 1) = 526 ∧
+      m.φ q = 533 :=
+  ⟨937, by decide +kernel⟩
+
+theorem glueBrJ_ok :
+    ∃ q, progL[glueBrJ]? = some (.br isErrCr q) ∧ m.φ glueBrJ = 525 ∧ m.φ (glueBrJ + 1) = 526 ∧
+      m.φ q = 583 :=
+  ⟨863, by decide +kernel⟩
+
 /-- One instruction's kind. -/
 def cls (p : Nat) : Bool :=
   match progL[p]? with
   | some ins =>
       stutterOK m p ins || matchOK m Fd.progAL p ins || p == glueOp6 || p == glueTab6 ||
         glueNull.contains p || p == glueOp7 || p == glueTab7 || p == glueSame || p == glueBrF ||
-        p == glueTail || glueDead.contains p || glueXo.contains p
+        p == glueTail || glueDead.contains p || glueXo.contains p || p == glueCmd0 ||
+        p == gluePa || p == glueBr || p == glueBrJ
   | none => true
 
 /-! ## Two facts of the joined program's own text
 
-Checked here with the kinds, one evaluation for the three, and read
-in files/calls_fd_sim.lean (`rec_inv`, `nz_inv`). -/
+Checked here with the kinds, one evaluation for them all, and read
+in files/calls_fd_sim.lean (`rec_inv`, `nz_inv`; for sys_dup and
+sys_fcntl `cr_inv`, `cmd_inv`). -/
 
 /-- An instruction's assignment to the local `x`, if it makes one. -/
 def writesL (x : String) : Instr → Bool
@@ -1383,8 +1509,22 @@ def nzAt (p : Nat) : Bool :=
            | _ => false)
   | none => true
 
+/-- sys_dup's instructions from its ghost to the install's. -/
+def inDup (p : Nat) : Bool := glueCmd0 < p && p ≤ gluePa
+
+/-- That stretch is entered only by the ghost `cmd = 0`, and no
+instruction in it assigns `cmd`. -/
+def cmdAt (p : Nat) : Bool :=
+  match progL[p]? with
+  | some ins =>
+      ins.plain && (ins.succs p).all fun q =>
+        !inDup q || (inDup p && !writesL "cmd" ins) ||
+          (ins == .assign "cmd" (.lit 0) && q == p + 1)
+  | none => true
+
 /-- Every check of one instruction. -/
-def allAt (p : Nat) : Bool := cls p && recG glueNull "pf" "f" p && nzAt p
+def allAt (p : Nat) : Bool :=
+  cls p && recG glueNull "pf" "f" p && nzAt p && recG glueBrs "cr" "r" p && cmdAt p
 
 /-! The check in chunks of a hundred pcs, each its own kernel
 evaluation (files/fd_inv.lean's way). -/
@@ -1412,9 +1552,11 @@ theorem all_chunk9 : (List.range' 900 100).all allAt = true := by decide +kernel
 set_option maxRecDepth 100000 in
 theorem all_chunk10 : (List.range' 1000 100).all allAt = true := by decide +kernel
 set_option maxRecDepth 100000 in
-theorem all_chunk11 : (List.range' 1100 39).all allAt = true := by decide +kernel
+theorem all_chunk11 : (List.range' 1100 100).all allAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem all_chunk12 : (List.range' 1200 17).all allAt = true := by decide +kernel
 
-theorem all_at (p : Nat) (hp : p < 1139) : allAt p = true := by
+theorem all_at (p : Nat) (hp : p < 1217) : allAt p = true := by
   have hmem : ∀ lo len, lo ≤ p → p < lo + len → p ∈ List.range' lo len := fun lo len h1 h2 =>
     List.mem_range'_1.2 ⟨h1, h2⟩
   by_cases h0 : p < 100
@@ -1439,19 +1581,31 @@ theorem all_at (p : Nat) (hp : p < 1139) : allAt p = true := by
   · exact List.all_eq_true.1 all_chunk9 p (hmem 900 100 (by omega) (by omega))
   by_cases h10 : p < 1100
   · exact List.all_eq_true.1 all_chunk10 p (hmem 1000 100 (by omega) (by omega))
-  exact List.all_eq_true.1 all_chunk11 p (hmem 1100 39 (by omega) (by omega))
+  by_cases h11 : p < 1200
+  · exact List.all_eq_true.1 all_chunk11 p (hmem 1100 100 (by omega) (by omega))
+  exact List.all_eq_true.1 all_chunk12 p (hmem 1200 17 (by omega) (by omega))
 
-theorem cls_all (p : Nat) (hp : p < 1139) : cls p = true := by
+theorem cls_all (p : Nat) (hp : p < 1217) : cls p = true := by
   have h := all_at p hp
   simp only [allAt, Bool.and_eq_true] at h
-  exact h.1.1
+  exact h.1.1.1.1
 
-theorem rec_at (p : Nat) (hp : p < 1139) : recG glueNull "pf" "f" p = true := by
+theorem rec_at (p : Nat) (hp : p < 1217) : recG glueNull "pf" "f" p = true := by
+  have h := all_at p hp
+  simp only [allAt, Bool.and_eq_true] at h
+  exact h.1.1.1.2
+
+theorem nz_at (p : Nat) (hp : p < 1217) : nzAt p = true := by
+  have h := all_at p hp
+  simp only [allAt, Bool.and_eq_true] at h
+  exact h.1.1.2
+
+theorem cr_at (p : Nat) (hp : p < 1217) : recG glueBrs "cr" "r" p = true := by
   have h := all_at p hp
   simp only [allAt, Bool.and_eq_true] at h
   exact h.1.2
 
-theorem nz_at (p : Nat) (hp : p < 1139) : nzAt p = true := by
+theorem cmd_at (p : Nat) (hp : p < 1217) : cmdAt p = true := by
   have h := all_at p hp
   simp only [allAt, Bool.and_eq_true] at h
   exact h.2

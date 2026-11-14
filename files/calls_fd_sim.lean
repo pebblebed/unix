@@ -23,15 +23,31 @@ state:
 * `open_file_count`: a file's count is the slots naming it and the
   references the CPUs hold, where a CPU inside sys_read, sys_write,
   sys_getdents64, sys_lseek, sys_fstat or sys_ioctl holds what
-  fd.lean's sixth operation holds at the place it is mapped to, and
-  one inside sys_close what its seventh holds;
+  fd.lean's sixth operation holds at the place it is mapped to, one
+  inside sys_close what its seventh holds, one inside sys_dup or
+  sys_fcntl what its thirteenth holds, and one inside sys_pipe2,
+  sys_pipe2_commit or sys_pipe2_abort, or between them at the
+  dispatcher's copy, what its fourteenth holds;
 * `call_holds`: from the test that found a file to the put, at every
   instruction of the O_PATH test, the check, the position lock and
   the use, that is exactly the file the call got;
 * `call_file`, `call_live`: that file is one (not NULL), and its count
   is at least one: it is not freed under the call;
 * `freed_unnamed`: at count zero no slot names a file and no CPU
-  holds it, a CPU inside a call among them.
+  holds it, a CPU inside a call among them;
+* `call_holds_hf`: inside sys_dup or sys_fcntl, from the test that
+  found a file to its put or to the store that hands it to a slot,
+  the CPU holds that file, which is one and whose count is at least
+  one;
+* `call_holds_ab`: inside sys_pipe2 and its second half, from the
+  first reserve to the first put or the first commit, the CPU holds
+  both files pipe_create made, and each count is at least one;
+* `resv_own_at`: at each fd_commit and fd_unreserve of sys_pipe2's
+  three, at the store that takes the mark away, the slot named is
+  marked and is held reserved by this CPU and by no other. That is
+  what fd.h requires of those functions' callers; here it is a
+  theorem of the joined state, by fd.lean's `Inv.resv_own`, and no
+  longer the callers' contract.
 
 This is the preferred form of fdcall.lean's reference theorem: the
 call's steps are the steps of fd.lean's sixth operation or stutters
@@ -72,17 +88,33 @@ a function of the one CPU):
   through the round's first part: fd.lean's `opB`), so that no local
   changes.
 
+For sys_dup and sys_fcntl (grain c16), onto fd.lean's thirteenth
+operation, four more; sys_pipe2's three need none, every instruction
+of theirs being a stutter or a match:
+
+* `glue_cmd0`, `glue_pa`, at sys_dup's two ghosts: fd.lean's
+  operation is sys_fcntl's text, and takes sys_dup as its F_DUPFD
+  arm by choosing that request, and at the install that the file
+  refuses nothing, then walking its test for a refusal and its test
+  for a dup. That the request is still F_DUPFD there is a fact of
+  the joined program (`cmd_inv`);
+* `glue_br`, `glue_brJ`, at the test of the install's result: the
+  call tests its own local and fd.lean's operation the install's,
+  which are equal there (`cr_inv`).
+
 Facts of the joined program's own states are needed and proved of
 it directly, each from a check of the text (files/calls_fd_tab.lean,
 with the kinds): at a call's test for a file `pf` is the file got
 (`rec_inv`), and from that test's far side to the put the file is
-not NULL (`nz_inv`).
+not NULL (`nz_inv`); and the two above, for sys_dup and
+sys_fcntl.
 
 ## What is not here
 
-The calls files/calls_fd.lean's header lists, each with a run in
-fd.lean's test to be simulated onto. The program with the lock's real bodies in place of
-its specification: this is of the lock's specification, as fd.lean's
+The calls files/calls_fd.lean's header lists: sys_dup2, sys_dup3 and
+sys_openat, which have a run in fd.lean's test. The program with the
+lock's real bodies in place of its specification: this is of the
+lock's specification, as fd.lean's
 own step theorem is; files/fd_inv.lean's refinement is of fd.lean's
 test and would be made again for this one. x86-TSO likewise
 (files/fd_tso.lean).
@@ -103,7 +135,7 @@ theorem mem_of_contains {l : List Nat} {a : Nat} (h : l.contains a = true) : a �
 
 /-- At a place of `T`, reached only from the assignment `x = y`, the
 two locals are equal. -/
-theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 1139 → recG T x y p = true)
+theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 1217 → recG T x y p = true)
     (hT0 : T.contains 0 = false) {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
     (hp : (s.cpu i).pc ∈ T) : (s.cpu i).l x = (s.cpu i).l y := by
   induction h with
@@ -176,6 +208,42 @@ theorem nz_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
             · simp only [hcd, ite_true] at hqt; exact absurd hqt.symm hne
             · simpa [Cond.eval, Expr.eval] using hcd
           | _ => cases hbr
+    · rw [step_cpu_other _ _ _ _ _ hik] at hp ⊢; exact ih hp
+
+/-- At the test of an install's result, the caller's result is the
+install's. -/
+theorem cr_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
+    (hp : (s.cpu i).pc ∈ glueBrs) : (s.cpu i).l "cr" = (s.cpu i).l "r" :=
+  rec_gen cr_at (by decide) h i hp
+
+theorem inDup0 : inDup 0 = false := by decide +kernel
+
+/-- In sys_dup's arm, from its ghost to the install's, the request is
+F_DUPFD. -/
+theorem cmd_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
+    (hp : inDup (s.cpu i).pc = true) : (s.cpu i).l "cmd" = 0 := by
+  induction h with
+  | refl => rw [show ((init n).cpu i).pc = 0 from rfl, inDup0] at hp; cases hp
+  | @next s0 k v _ ih =>
+    by_cases hik : i = k
+    · subst hik
+      cases hins : progL[(s0.cpu i).pc]? with
+      | none => rw [step_none hins] at hp ⊢; exact ih hp
+      | some ins =>
+        have hlt := (List.getElem?_eq_some_iff.1 hins).1
+        rw [progL_length] at hlt
+        have hok := cmd_at _ hlt
+        unfold cmdAt at hok
+        simp only [hins, Bool.and_eq_true, List.all_eq_true] at hok
+        obtain ⟨hpl, hsucc⟩ := hok
+        rw [step_plain hins hpl] at hp ⊢
+        simp only [upd_same] at hp ⊢
+        have hq := hsucc _ (exec_pc_succs s0.g (s0.cpu i) v hpl)
+        simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hq
+        rcases hq with (hno | ⟨hin, hw⟩) | ⟨rfl, _⟩
+        · rw [hno] at hp; cases hp
+        · rw [exec_keeps_local hw]; exact ih hin
+        · simp [execInstr, Expr.eval]
     · rw [step_cpu_other _ _ _ _ _ hik] at hp ⊢; exact ih hp
 
 /-! ## Runs of fd.lean's program that leave memory alone -/
@@ -271,6 +339,15 @@ theorem a458 : progAL[458]? = some (.choose "op" (.lit 16)) := by decide +kernel
 theorem a459 : progAL[459]? = some (.br (.eq (.var "op") (.lit 13)) 584) := by decide +kernel
 theorem a584 : progAL[584]? = some (.br (.eq (.var "op") (.lit 14)) 805) := by decide +kernel
 theorem a805 : progAL[805]? = some (.jmp 2) := by decide +kernel
+theorem a464 : progAL[464]? = some (.choose "cmd" (.lit 1031)) := by decide +kernel
+theorem a488 : progAL[488]? = some (.choose "rf" (.lit 2)) := by decide +kernel
+theorem a489 : progAL[489]? = some (.br Fd.refusedA 497) := by decide +kernel
+theorem a497 :
+    progAL[497]? =
+      some (.br (.or (.eq (.var "cmd") Fd.fDupfd) (.eq (.var "cmd") Fd.fDupfdCloexec)) 534) := by
+  decide +kernel
+theorem a525 : progAL[525]? = some (.br (Fd.isErr "r") 533) := by decide +kernel
+theorem a533 : progAL[533]? = some (.jmp 583) := by decide +kernel
 
 theorem keep_op : m.keepL "op" = true := by decide
 theorem keep_f : m.keepL "f" = true := by decide
@@ -278,6 +355,13 @@ theorem keep_pf : m.keepL "pf" = true := by decide
 theorem keep_tab : m.keepL "tab" = true := by decide
 theorem keep_fdt : m.keepL "fdt" = true := by decide
 theorem drop_g : m.keepL "g_" = false := by decide
+theorem keep_cmd : m.keepL "cmd" = true := by decide
+theorem keep_rf : m.keepL "rf" = true := by decide
+theorem keep_r : m.keepL "r" = true := by decide
+theorem keep_fd : m.keepL "fd" = true := by decide
+theorem keep_hf : m.keepL "hf" = true := by decide
+theorem keep_fa : m.keepL "fa" = true := by decide
+theorem keep_fb : m.keepL "fb" = true := by decide
 
 /-- Two runs, one after the other. -/
 theorem lrun_trans {P : List Instr} {g : Store} :
@@ -503,6 +587,99 @@ theorem glue_tab7 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
     · exact (rel_id m he k).symm
     · exact (rel_locals m he k).symm
 
+/-! ## sys_dup's and sys_fcntl's places -/
+
+/-- sys_dup's ghost `cmd = 0`: fd.lean's operation chooses the request
+F_DUPFD. -/
+theorem glue_cmd0 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hp : (c.cpu k).pc = glueCmd0) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨hins, hφ, hφ1⟩ := glueCmd0_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.assign "cmd" (.lit 0)) := by rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 464 := by rw [rel_pc m he k, hp]; exact hφ
+  refine ⟨[0], ?_⟩
+  have hrun : lrun progAL a.g (a.cpu k) [0] =
+      some { pc := 465, id := (a.cpu k).id, l := upd (a.cpu k).l "cmd" 0 } := by
+    simp [lrun, hpa, a464, isLoc, execInstr, Expr.eval]
+  rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+  refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+  · simp only [RMap.abs, RMap.proj, execInstr]; rw [hp]; exact hφ1
+  · exact (rel_id m he k).symm
+  · simp only [RMap.abs, RMap.proj, execInstr, Expr.eval]
+    rw [m.locals_upd_kept keep_cmd, m.locals_upd_kept keep_cmd, rel_locals m he k]
+
+/-- sys_dup's ghost at its install: fd.lean's operation chooses that
+the file refuses nothing, and with the request F_DUPFD (`cmd_inv`)
+passes its test for a refusal and its test for a dup, to the install. -/
+theorem glue_pa {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hC : (c.cpu k).l "cmd" = 0) (hp : (c.cpu k).pc = gluePa) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨hins, hφ, hφ1⟩ := gluePa_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.assign "rf" (.lit 0)) := by rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 488 := by rw [rel_pc m he k, hp]; exact hφ
+  have hcmd : (a.cpu k).l "cmd" = 0 := by rw [rel_local m he k keep_cmd]; exact hC
+  refine ⟨[0, 0, 0], ?_⟩
+  have hrun : lrun progAL a.g (a.cpu k) [0, 0, 0] =
+      some { pc := 498, id := (a.cpu k).id, l := upd (a.cpu k).l "rf" 0 } := by
+    simp [lrun, hpa, a488, a489, a497, isLoc, execInstr, Expr.eval, Cond.eval, Fd.refusedA,
+      Fd.fDupfd, Fd.fDupfdCloexec, Fd.fGetfd, Fd.fSetfd, Fd.fGetfl, Fd.v, hcmd]
+  rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+  refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+  · simp only [RMap.abs, RMap.proj, execInstr]; rw [hp]; exact hφ1
+  · exact (rel_id m he k).symm
+  · simp only [RMap.abs, RMap.proj, execInstr, Expr.eval]
+    rw [m.locals_upd_kept keep_rf, m.locals_upd_kept keep_rf, rel_locals m he k]
+
+/-- The test of an install's result: the caller's result is the
+install's (`cr_inv`), so fd.lean's test of its own goes the same
+way; `j` is where its far side goes on (sys_dup's has one more jump
+of fd.lean's program before the call's end). -/
+theorem glue_brG {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hCR : (c.cpu k).l "cr" = (c.cpu k).l "r") {q j : Nat} {vs : List Nat}
+    (hins : progL[(c.cpu k).pc]? = some (.br isErrCr q)) (hφ : m.φ (c.cpu k).pc = 525)
+    (hφ1 : m.φ ((c.cpu k).pc + 1) = 526) (hφq : m.φ q = j)
+    (hj : ∀ c0 : Cpu, lrun progAL a.g { pc := 533, id := c0.id, l := c0.l } vs =
+      some { pc := j, id := c0.id, l := c0.l }) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  have hpa : (a.cpu k).pc = 525 := by rw [rel_pc m he k]; exact hφ
+  have hr : (a.cpu k).l "r" = (c.cpu k).l "cr" := by rw [rel_local m he k keep_r]; exact hCR.symm
+  by_cases hc : 18446744073709547520 < (c.cpu k).l "cr"
+  · refine ⟨[0], ?_⟩
+    have hrun : lrun progAL a.g (a.cpu k) [0] =
+        some { pc := 526, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a525, isLoc, execInstr, Expr.eval, Cond.eval, Fd.isErr, hr, hc]
+    rw [stepsK_lrun' a k hrun, step_plain hins rfl]
+    refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+    · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, isErrCr]
+      simpa [hc] using hφ1
+    · exact (rel_id m he k).symm
+    · exact (rel_locals m he k).symm
+  · refine ⟨[0] ++ vs, ?_⟩
+    have h1 : lrun progAL a.g (a.cpu k) [0] =
+        some { pc := 533, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a525, isLoc, execInstr, Expr.eval, Cond.eval, Fd.isErr, hr, hc]
+    have hrun := lrun_trans _ _ _ _ _ h1 (hj (a.cpu k))
+    rw [stepsK_lrun' a k hrun, step_plain hins rfl]
+    refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+    · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, isErrCr]
+      simpa [hc] using hφq
+    · exact (rel_id m he k).symm
+    · exact (rel_locals m he k).symm
+
+theorem glue_br {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hCR : (c.cpu k).l "cr" = (c.cpu k).l "r") (hp : (c.cpu k).pc = glueBr) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨q, hins, hφ, hφ1, hφq⟩ := glueBr_ok
+  exact glue_brG (vs := []) he hCR (by rw [hp]; exact hins) (by rw [hp]; exact hφ)
+    (by rw [hp]; exact hφ1) hφq (fun _ => rfl)
+
+theorem glue_brJ {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hCR : (c.cpu k).l "cr" = (c.cpu k).l "r") (hp : (c.cpu k).pc = glueBrJ) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨q, hins, hφ, hφ1, hφq⟩ := glueBrJ_ok
+  exact glue_brG (vs := [0]) he hCR (by rw [hp]; exact hins) (by rw [hp]; exact hφ)
+    (by rw [hp]; exact hφ1) hφq (fun _ => by simp [lrun, a533, isLoc, execInstr])
+
 /-- A step of the joined program that fd.lean's program answers with
 none, from the CPU's state after it. -/
 theorem rel_stay {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a) {cc : Cpu}
@@ -589,15 +766,15 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
   cases hins : progL[(c.cpu k).pc]? with
   | none => exact ⟨a, ha, by rw [step_none hins]; exact he⟩
   | some ins =>
-    have hlt : (c.cpu k).pc < 1139 := by
+    have hlt : (c.cpu k).pc < 1217 := by
       have := (List.getElem?_eq_some_iff.1 hins).1
       rw [progL_length] at this; exact this
     have hcl := cls_all _ hlt
     unfold cls at hcl
     simp only [hins, Bool.or_eq_true, beq_iff_eq] at hcl
     have hI : Inv a := inv_reach (by rw [progA_eq]; exact ha)
-    rcases hcl with ((((((((((hs | hm) | hop) | htab) | hnull) | hop7) | htab7) | hsame) | hbrf) |
-      htail) | hdead) | hxo
+    rcases hcl with ((((((((((((((hs | hm) | hop) | htab) | hnull) | hop7) | htab7) | hsame) | hbrf) |
+      htail) | hdead) | hxo) | hcmd) | hpa) | hbr) | hbrj
     · exact ⟨a, ha, stutter_rel m he hins hs⟩
     · obtain ⟨insA, hA, hk⟩ := matchOK_abs hm
       rw [← rel_pc m he k] at hA
@@ -621,6 +798,17 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
       exact ⟨_, ha.stepsK k vs, h⟩
     · exact (glue_dead he (hI.loc k) (mem_of_contains hdead)).elim
     · obtain ⟨vs, h⟩ := glue_xo (v := v) he (hI.loc k) (mem_of_contains hxo)
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_cmd0 (v := v) he hcmd
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · have hin : inDup (c.cpu k).pc = true := by rw [hpa]; decide
+      obtain ⟨vs, h⟩ := glue_pa (v := v) he (cmd_inv hc k hin) hpa
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · have hmem : (c.cpu k).pc ∈ glueBrs := by rw [hbr]; decide
+      obtain ⟨vs, h⟩ := glue_br (v := v) he (cr_inv hc k hmem) hbr
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · have hmem : (c.cpu k).pc ∈ glueBrs := by rw [hbrj]; decide
+      obtain ⟨vs, h⟩ := glue_brJ (v := v) he (cr_inv hc k hmem) hbrj
       exact ⟨_, ha.stepsK k vs, h⟩
 
 theorem init_rel : m.absS (init n) = m.projS (init n) := by
@@ -716,6 +904,167 @@ theorem call_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
     rw [call_holds h c hp]; simp
   omega
 
+/-! ## A CPU inside sys_dup, sys_fcntl or sys_pipe2's three
+
+The same reading of fd.lean's invariant at the places these calls'
+instructions are mapped to: its thirteenth operation's for sys_dup
+and sys_fcntl, its fourteenth's for sys_pipe2, sys_pipe2_commit and
+sys_pipe2_abort. -/
+
+theorem heldR_proj (c : Cpu) : heldR (m.proj c) = heldR c := rfl
+
+theorem abs_pc {s a : Sys n} (hc : ∀ c, m.abs (s.cpu c) = m.proj (a.cpu c)) (c : Fin n) :
+    (a.cpu c).pc = m.φ (s.cpu c).pc := by
+  have := congrArg Cpu.pc (hc c); simpa [RMap.abs, RMap.proj] using this.symm
+
+theorem abs_local {s a : Sys n} (hc : ∀ c, m.abs (s.cpu c) = m.proj (a.cpu c)) (c : Fin n)
+    {x : String} (hx : m.keepL x = true) : (a.cpu c).l x = (s.cpu c).l x := by
+  have := congrArg (fun q => q.l x) (hc c)
+  simpa [RMap.abs, RMap.proj, RMap.locals, hx] using this.symm
+
+/-- fd.lean's places of the stores that take a mark away, in its
+fourteenth operation: fd_unreserve's three (after a second reserve
+that failed, and the abort's two) and fd_commit's two. -/
+def markStores : List Nat := [690, 738, 750, 783, 799]
+
+theorem markStores_ok :
+    markStores.all (fun p =>
+      progAL[p]? == some (.store (Fd.resvOf (.var "fdt") (.var "fd")) (.lit 0))) = true := by
+  decide +kernel
+
+/-- What fd_commit and fd_unreserve require of their caller (fd.h: a
+slot it reserved in this table and has neither committed nor given
+back), of the joined state: at each of their stores that take the
+mark away, in sys_pipe2, sys_pipe2_commit and sys_pipe2_abort, the
+slot named is one, is marked, and is held reserved by this CPU and
+by no other. -/
+theorem resv_own_at {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hp : m.φ (s.cpu c).pc ∈ markStores) :
+    (s.cpu c).l "fd" < 128 ∧
+    s.g "resv" ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") = 1 ∧
+    1 ≤ (heldR (m.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") ∧
+    ∀ c', c' ≠ c → (s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd" ∉ heldR (m.abs (s.cpu c')) := by
+  obtain ⟨a, hi, hw, hc⟩ := joined_inv h
+  have hpa := abs_pc hc c
+  have hfdt := abs_local hc c keep_fdt
+  have hfd := abs_local hc c keep_fd
+  have hl := hi.loc c
+  have hcount : (a.cpu c).l "fd" < 128 ∧
+      1 ≤ (heldR (a.cpu c)).count ((a.cpu c).l "fdt" * 128 + (a.cpu c).l "fd") := by
+    simp only [markStores, List.mem_cons, List.mem_nil_iff, or_false] at hp
+    rw [← hpa] at hp
+    rcases hp with hp | hp | hp | hp | hp
+    · have e := hl.fdRa (by omega); have b := hl.raB (by omega)
+      exact ⟨by omega, Fd.held_ra (by omega) b e⟩
+    · have e := hl.fdRa (by omega); have b := hl.raB (by omega)
+      exact ⟨by omega, Fd.held_ra (by omega) b e⟩
+    · have e := hl.fdRb (by omega); have b := hl.rbB (by omega)
+      exact ⟨by omega, Fd.held_rb (by omega) b e⟩
+    · have e := hl.fdRa (by omega); have b := hl.raB (by omega)
+      exact ⟨by omega, Fd.held_ra (by omega) b e⟩
+    · have e := hl.fdRb (by omega); have b := hl.rbB (by omega)
+      exact ⟨by omega, Fd.held_rb (by omega) b e⟩
+  have hown := hi.resv_own c hcount.2
+  rw [hfdt, hfd] at hcount hown
+  refine ⟨hcount.1, by rw [hw "resv" _ rfl]; exact hown, by rw [hc c, heldR_proj]; exact hcount.2,
+    fun c' hne hm => ?_⟩
+  rw [hc c', heldR_proj] at hm
+  have h1 := Fd.count_pos_of_mem hm
+  have h2 := cpuSum_ge2 a.cpu
+    (fun q => (heldR q).count ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd")) hne
+  have h3 := hi.rcount ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd")
+  have h4 := hi.rone ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd")
+  have h5 := hcount.2
+  omega
+
+/-- fd.lean's places where its thirteenth operation holds the file it
+looked up: from the test that found one to its put's first exchange,
+or to the store that hands it to a slot. -/
+def holdsHf (q : Nat) : Bool :=
+  decide ((488 ≤ q ∧ q ≤ 491) ∨ (497 ≤ q ∧ q ≤ 514) ∨ (520 ≤ q ∧ q ≤ 524) ∨ (526 ≤ q ∧ q ≤ 527) ∨
+    (534 ≤ q ∧ q ≤ 578))
+
+theorem held_hf {c0 : Cpu} (h : holdsHf c0.pc = true) : c0.l "hf" ∈ heldF c0 := by
+  simp only [holdsHf, decide_eq_true_eq] at h
+  have hg : (486 ≤ c0.pc ∧ c0.pc ≤ 489) ∨ Fd.putHeld c0 490 ∨ (497 ≤ c0.pc ∧ c0.pc ≤ 514) ∨ (520 ≤ c0.pc ∧ c0.pc ≤ 524) ∨ (c0.pc = 525 ∧ 18446744073709547520 < c0.l "r") ∨ Fd.putHeld c0 526 ∨ (534 ≤ c0.pc ∧ c0.pc ≤ 576) ∨ Fd.putHeld c0 577 := by
+    unfold Fd.putHeld; omega
+  simp [heldF, hg]
+
+/-- Inside sys_dup or sys_fcntl, from the test that found a file to
+the put or to the store that hands the file to a slot (the O_PATH
+test, the dispatch on the request, the install's or the flag's
+section of the table's lock), the CPU holds the file it got, the
+file is one, and its count is at least one: it is not freed under
+the call. -/
+theorem call_holds_hf {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hp : holdsHf (m.φ (s.cpu c).pc) = true) :
+    (s.cpu c).l "hf" ∈ heldF (m.abs (s.cpu c)) ∧ (s.cpu c).l "hf" ≠ 0 ∧
+      1 ≤ s.g "fcnt" ((s.cpu c).l "hf") := by
+  obtain ⟨a, hi, -, hc⟩ := joined_inv h
+  have hpa := abs_pc hc c
+  have hhf := abs_local hc c keep_hf
+  have hm : (s.cpu c).l "hf" ∈ heldF (m.abs (s.cpu c)) := by
+    rw [hc c, heldF_proj, ← hhf]; exact held_hf (by rw [hpa]; exact hp)
+  have hnz : (s.cpu c).l "hf" ≠ 0 := by
+    rw [← hhf]
+    refine (hi.loc c).hfNZ ?_
+    rw [hpa]; simp only [holdsHf, decide_eq_true_eq] at hp; omega
+  refine ⟨hm, hnz, ?_⟩
+  have e := open_file_count h ((s.cpu c).l "hf") (by omega)
+  have h1 := cpuSum_ge s.cpu (fun q => (heldF (m.abs q)).count ((s.cpu c).l "hf")) c
+  have h2 := Fd.count_pos_of_mem hm
+  omega
+
+/-- fd.lean's places where its fourteenth operation holds both files
+it made: from the first reserve to the first of the two puts, on each
+way, or to the first commit's store. -/
+def holdsAB (q : Nat) : Bool :=
+  decide ((615 ≤ q ∧ q ≤ 691) ∨ (721 ≤ q ∧ q ≤ 751) ∨ (766 ≤ q ∧ q ≤ 784))
+
+theorem held_fa {c0 : Cpu} (h : holdsAB c0.pc = true) : c0.l "fa" ∈ heldF c0 := by
+  simp only [holdsAB, decide_eq_true_eq] at h
+  have hg : (598 ≤ c0.pc ∧ c0.pc ≤ 604) ∨ Fd.putHeld c0 605 ∨ ((c0.pc = 612 ∨ c0.pc = 614 ∨ c0.pc = 705 ∨ c0.pc = 719 ∨ c0.pc = 720) ∧ c0.l "pr" < 18446744073709547521) ∨ (615 ≤ c0.pc ∧ c0.pc ≤ 691) ∨ Fd.putHeld c0 692 ∨ Fd.putHeld c0 706 ∨ (721 ≤ c0.pc ∧ c0.pc ≤ 751) ∨ Fd.putHeld c0 752 ∨ (766 ≤ c0.pc ∧ c0.pc ≤ 784) := by
+    omega
+  simp [heldF, hg]
+
+theorem held_fb {c0 : Cpu} (h : holdsAB c0.pc = true) : c0.l "fb" ∈ heldF c0 := by
+  simp only [holdsAB, decide_eq_true_eq] at h
+  have hg : (603 ≤ c0.pc ∧ c0.pc ≤ 604) ∨ ((c0.pc = 612 ∨ c0.pc = 614 ∨ c0.pc = 705 ∨ c0.pc = 719 ∨ c0.pc = 720) ∧ c0.l "pr" < 18446744073709547521) ∨ (615 ≤ c0.pc ∧ c0.pc ≤ 697) ∨ Fd.putHeld c0 698 ∨ (706 ≤ c0.pc ∧ c0.pc ≤ 711) ∨ Fd.putHeld c0 712 ∨ (721 ≤ c0.pc ∧ c0.pc ≤ 757) ∨ Fd.putHeld c0 758 ∨ (766 ≤ c0.pc ∧ c0.pc ≤ 800) := by
+    omega
+  simp [heldF, hg]
+
+/-- Inside sys_pipe2, sys_pipe2_commit or sys_pipe2_abort, from the
+first reserve to the first put or the first commit (the two reserves,
+the record's keeping, the dispatcher's copy, the record's reading
+back, each giving back), the CPU holds both files pipe_create made,
+each is a file, and each count is at least one: neither is freed
+under the call. -/
+theorem call_holds_ab {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hp : holdsAB (m.φ (s.cpu c).pc) = true) :
+    (s.cpu c).l "fa" ∈ heldF (m.abs (s.cpu c)) ∧ (s.cpu c).l "fb" ∈ heldF (m.abs (s.cpu c)) ∧
+      1 ≤ s.g "fcnt" ((s.cpu c).l "fa") ∧ 1 ≤ s.g "fcnt" ((s.cpu c).l "fb") := by
+  obtain ⟨a, hi, -, hc⟩ := joined_inv h
+  have hpa := abs_pc hc c
+  have hfa := abs_local hc c keep_fa
+  have hfb := abs_local hc c keep_fb
+  have hp' : holdsAB (a.cpu c).pc = true := by rw [hpa]; exact hp
+  have hma : (s.cpu c).l "fa" ∈ heldF (m.abs (s.cpu c)) := by
+    rw [hc c, heldF_proj, ← hfa]; exact held_fa hp'
+  have hmb : (s.cpu c).l "fb" ∈ heldF (m.abs (s.cpu c)) := by
+    rw [hc c, heldF_proj, ← hfb]; exact held_fb hp'
+  simp only [holdsAB, decide_eq_true_eq] at hp'
+  have ha1 : 1 ≤ (s.cpu c).l "fa" := by rw [← hfa]; exact (hi.loc c).faNZ (by omega)
+  have hb1 : 1 ≤ (s.cpu c).l "fb" := by rw [← hfb]; exact (hi.loc c).fbNZ (by omega)
+  refine ⟨hma, hmb, ?_, ?_⟩
+  · have e := open_file_count h ((s.cpu c).l "fa") ha1
+    have h1 := cpuSum_ge s.cpu (fun q => (heldF (m.abs q)).count ((s.cpu c).l "fa")) c
+    have h2 := Fd.count_pos_of_mem hma
+    omega
+  · have e := open_file_count h ((s.cpu c).l "fb") hb1
+    have h1 := cpuSum_ge s.cpu (fun q => (heldF (m.abs q)).count ((s.cpu c).l "fb")) c
+    have h2 := Fd.count_pos_of_mem hmb
+    omega
+
 /-! No `sorry` beneath the theorems. -/
 
 /-- info: 'Files.CallsFd.joined' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -724,5 +1073,11 @@ theorem call_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
 #guard_msgs in #print axioms open_file_count
 /-- info: 'Files.CallsFd.call_live' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms call_live
+/-- info: 'Files.CallsFd.resv_own_at' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms resv_own_at
+/-- info: 'Files.CallsFd.call_holds_hf' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_holds_hf
+/-- info: 'Files.CallsFd.call_holds_ab' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms call_holds_ab
 
 end Files.CallsFd

@@ -2,6 +2,8 @@
 import files.fd
 import files.fdcall
 import files.fdtab
+import files.fcntl
+import files.pipe2call
 
 /-!
 # files/calls_fd.lean
@@ -53,35 +55,80 @@ one such assignment. They are fd.lean's test's own bookkeeping (`pf`
 is the file its round has yet to put) made at the places this text
 gets and puts; no word and no local of the C is written by them.
 
+## sys_dup, sys_fcntl and sys_pipe2's three (grain c16)
+
+files/fdtab.lean's `dupS`, files/fcntl.lean's `fcntlS` and
+files/pipe2call.lean's `whole` (sys_pipe2, then by its result and
+the dispatcher's copy one of sys_pipe2_abort and sys_pipe2_commit),
+taken the same way (`dupL`, `fcntlL`, `armB`), onto the two
+operations fd.lean's test has in these texts' own shapes (its `opA`
+and `opB`).
+
+* `linkD` gives the table's calls fd.lean's statements, by the
+  call's text: the lookup (its file then into the caller's own
+  local), `fd_install`, `fd_get_cloexec` and `fd_set_cloexec` (each
+  result then into the caller's), and `file_put` the decrement.
+  `linkP` likewise: `pipe_create` is fd.lean's `makeTwo` (two files
+  made with one reference each, or none: files/pipe.h's contract,
+  as a body), each `fd_reserve` its reserve from slot 0, each
+  `fd_commit` and `fd_unreserve` fd.lean's on the slot and the file
+  the text names, each `file_put` the decrement. pipe2_keep and
+  pipe2_kept keep the bodies pipe2call.lean gave them, the record
+  in five locals, which fd.lean's operation has too.
+* Three primitives that answer a test are given a `choose` for
+  body, in the place of the load of an answer word their module
+  gave them: `file_is_path` in sys_fcntl, `pipe2_flags_ok`, and the
+  dispatcher's copy (zero for every byte moved). The model of them
+  is the same (any answer, nothing written); as a `choose` it is
+  the instruction fd.lean's operation has there, and the text's
+  test of the answer is that operation's test.
+* `rnD` and `rnP` rename the caller's locals a callee has too (the
+  result; `ok`), and give those the operation has by another name
+  its name: the table is `fdt`; the file sys_dup and sys_fcntl hold
+  is `hf` (the callees use `f`); sys_pipe2's slots are `ra` and
+  `rb`, its files `fa` and `fb`, its result `pr`, its flag test's
+  answer `fl` and the copy's `go`.
+* What the environment picks, it picks before the call, as
+  fd.lean's operation does: the descriptor, the install's flag and
+  lowest slot, the flag to set, sys_fcntl's request (`armA`). So
+  the arguments the texts pass (`false, 0`; `cmd ==
+  F_DUPFD_CLOEXEC, (uint32_t)arg`; `(arg & FD_CLOEXEC) != 0`;
+  `cx != 0`) are any the environment picks, the texts' own among
+  them.
+
+Two ghosts stand in sys_dup, which fd.lean's operation takes as
+sys_fcntl's F_DUPFD arm: `cmd = 0` before the call (the request)
+and `rf = 0` at its install (the file refuses nothing), where that
+operation makes those two choices. sys_dup's put has one ghost
+after it, where the operation has a jump this text has not.
+
 ## The test
 
 Every CPU runs, forever: any number of descriptor calls (`arms`: with
 a table, one of the six of fdcall.lean or sys_close, on a descriptor
 the environment picks as fd.lean's test picks its own, FD_MAX
-standing for every descriptor out of range), then
-one round of fd.lean's own test, whole (`fdRound`: a table made,
+standing for every descriptor out of range), then the first part of
+a round of fd.lean's own test, whole (`Fd.roundHead`: a table made,
 copied, shared through the box, taken, left; fd.lean's twelve
-operations on it; the round's drops; then one of its last two
-operations, or neither). The round is what the callers
+operations on it; the round's drops), then, where that round ends
+with one of its last two operations or neither, by the same choice
+sys_dup or sys_fcntl (`armA`), sys_pipe2 with its second half
+(`armB`), or nothing. The round's first part is what the callers
 the call layer does not have do (clone, exec, exit in proc.c), and
 what the calls not yet joined do, as fd.lean models them. A call by a
-CPU with no table is not run: its own theorem (`shape_tr`) says it
-touches nothing, and sys_close's branch for no table is in the
-program and never taken (files/calls_fd_sim.lean, `glue_dead`).
+CPU with no table is not run where its own theorem (`shape_tr`) says
+it touches nothing; the branch for no table of sys_close, sys_dup
+and sys_fcntl is in the program, never taken by the first
+(files/calls_fd_sim.lean, `glue_dead`) and the operation's own
+branch for the other two and for sys_pipe2.
 
 ## Which calls are in
 
-In: sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat and
+sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat and
 sys_ioctl, fdcall.lean's two shapes, onto fd.lean's sixth operation;
-sys_close, fdtab.lean's, onto its seventh.
-
-Not yet in, though fd.lean's test has had since grain c16 the
-operations they are to be simulated onto (PLAN.md, c16): sys_dup and
-sys_fcntl (its thirteenth: a file looked up and held while it is
-installed, or while a flag is read or set in a second section of the
-table's lock) and sys_pipe2 with its two second halves (its
-fourteenth: two files made, two slots reserved, the record kept and
-read back, both committed or both given back and both files put).
+sys_close, fdtab.lean's, onto its seventh; sys_dup and sys_fcntl
+onto its thirteenth; sys_pipe2, sys_pipe2_commit and sys_pipe2_abort
+onto its fourteenth, the dispatcher's copy between the halves.
 
 Not yet in, with a run to simulate onto: sys_dup2 and sys_dup3
 (operations 6 and 8: which one is known only after the call has
@@ -223,11 +270,106 @@ def arms (acq rel : Stmt) : Stmt :=
   .seq (.choose "kind" (.lit 2))
     (.ite (.eq (.var "kind") (.lit 0)) (arm acq rel) (armClose acq rel))
 
-/-- One round of fd.lean's test: the body of its loop. -/
-def fdRound (acq rel : Stmt) : Stmt :=
-  match Fd.test acq rel with
-  | .seq _ (.«while» _ b) => b
-  | _ => .skip
+/-! ## sys_dup and sys_fcntl, onto fd.lean's thirteenth operation -/
+
+/-- fdtab.lean's and fcntl.lean's locals: the result; the table, the
+callee's `fdt`; the file, which the caller holds as fd.lean's `hf`
+while the table's own calls use `f`; and the O_PATH test's answer,
+fd.lean's `rf` (apart from the six calls' `pa`, which fd.lean's
+program has not). -/
+def rnD (x : String) : String :=
+  if x = "r" then "cr" else if x = "t" then "fdt" else if x = "f" then "hf"
+  else if x = "pa" then "rf" else x
+
+/-- Each call of sys_dup's and sys_fcntl's that touches the table or
+a count given fd.lean's statement, by the call's text: the lookup
+(its file into the caller's `hf`), the install, the flag's read and
+set (each result into the caller's), the put (with one ghost after
+it, where fd.lean's operation has a jump this text has not). The
+install's flag and lowest slot, and the flag set, are the
+environment's (`armA`). -/
+def linkD (dup : Bool) (acq rel : Stmt) : Stmt → Stmt
+  | .call t b =>
+      if t = FdTab.tabCall then .call t tabLinked
+      else if t = FdTab.lookupCall "fd" then
+        .call t (.seq (Fd.lookup acq rel) (.assign "hf" (.var "f")))
+      else if t = FdTab.installCall then
+        .call t (Fd.seqs [.ghost (.assign "rf" (.lit 0)), Fd.install acq rel, .assign "cr" (.var "r")])
+      else if t = Fcntl.installCall then
+        .call t (.seq (Fd.install acq rel) (.assign "cr" (.var "r")))
+      else if t = Fcntl.getfdCall then .call t (.seq (Fd.getCl acq rel) (.assign "cr" (.var "r")))
+      else if t = Fcntl.setfdCall then .call t (.seq (Fd.setCl acq rel) (.assign "cr" (.var "r")))
+      else if t = FdCall.pathCall then .call t (.choose "rf" (.lit 2))
+      else if t = FdCall.putCall then
+        .call t (if dup then .seq (Fd.decr (Fd.fcntOf (.var "hf"))) nop
+                 else Fd.decr (Fd.fcntOf (.var "hf")))
+      else .call t b
+  | .seq a b => .seq (linkD dup acq rel a) (linkD dup acq rel b)
+  | .ite c t e => .ite c (linkD dup acq rel t) (linkD dup acq rel e)
+  | .«while» c b => .«while» c (linkD dup acq rel b)
+  | .ghost b => .ghost (linkD dup acq rel b)
+  | .block b => .block (linkD dup acq rel b)
+  | s => s
+
+/-- sys_dup and sys_fcntl, fdtab.lean's and fcntl.lean's statements,
+as the joined program has them. -/
+def dupL (acq rel : Stmt) : Stmt := linkD true acq rel (rnS rnD FdTab.dupS)
+def fcntlL (acq rel : Stmt) : Stmt := linkD false acq rel (rnS rnD Fcntl.fcntlS)
+
+/-- sys_dup or sys_fcntl, on a descriptor, a request and arguments
+the environment picks: the descriptor, the install's flag and lowest
+slot and the flag to set as fd.lean's thirteenth operation picks its
+own, before the call; the request any of fcntl's six and others. -/
+def armA (acq rel : Stmt) : Stmt :=
+  Fd.seqs [.choose "fd" (.lit (Fd.FDMAX + 1)),
+           .choose "cloexec" (.lit 2),
+           .choose "minfd" (.lit (Fd.FDMAX + 1)),
+           .choose "on" (.lit 2),
+           .choose "kind" (.lit 2),
+           .ite (.eq (.var "kind") (.lit 0))
+             (.seq (.ghost (.assign "cmd" (.lit 0))) (dupL acq rel))
+             (.seq (.choose "cmd" (.lit 1031)) (fcntlL acq rel))]
+
+/-! ## sys_pipe2's three, onto fd.lean's fourteenth operation -/
+
+/-- pipe2call.lean's locals, each by the name fd.lean's fourteenth
+operation has for it: the result, the table, the two slots, the two
+files; and the flag test's answer apart from the callee's `ok`. -/
+def rnP (x : String) : String :=
+  if x = "r" then "pr" else if x = "t" then "fdt" else if x = "ok" then "fl"
+  else if x = "a" then "ra" else if x = "b" then "rb"
+  else if x = "rd" then "fa" else if x = "wr" then "fb" else if x = "left" then "go" else x
+
+/-- Each call of sys_pipe2's three that touches the table or a count
+given fd.lean's statement, by the call's text. pipe2_flags_ok,
+pipe2_keep, pipe2_kept and the dispatcher's copy keep the bodies
+pipe2call.lean gave them. -/
+def linkP (acq rel : Stmt) : Stmt → Stmt
+  | .call t b =>
+      if t = Pipe2Call.filesCall then .call t tabLinked
+      else if t = Pipe2Call.flagsCall then .call t (.choose "fl" (.lit 2))
+      else if t = Pipe2Call.copyCall then .call t (.choose "go" (.lit 2))
+      else if t = Pipe2Call.createCall then .call t Fd.makeTwo
+      else if t = Pipe2Call.rsACall then .call t (Fd.rsvTo "ra" acq rel)
+      else if t = Pipe2Call.rsBCall then .call t (Fd.rsvTo "rb" acq rel)
+      else if t = Pipe2Call.cmACall then .call t (Fd.cmtOf "ra" "fa" acq rel)
+      else if t = Pipe2Call.cmBCall then .call t (Fd.cmtOf "rb" "fb" acq rel)
+      else if t = Pipe2Call.unACall then .call t (Fd.unrOf "ra" acq rel)
+      else if t = Pipe2Call.unBCall then .call t (Fd.unrOf "rb" acq rel)
+      else if t = Pipe2Call.putRdCall then .call t (Fd.decr (Fd.fcntOf (.var "fa")))
+      else if t = Pipe2Call.putWrCall then .call t (Fd.decr (Fd.fcntOf (.var "fb")))
+      else .call t b
+  | .seq a b => .seq (linkP acq rel a) (linkP acq rel b)
+  | .ite c t e => .ite c (linkP acq rel t) (linkP acq rel e)
+  | .«while» c b => .«while» c (linkP acq rel b)
+  | .ghost b => .ghost (linkP acq rel b)
+  | .block b => .block (linkP acq rel b)
+  | s => s
+
+/-- What the dispatcher runs for pipe2 (pipe2call.lean's `whole`:
+sys_pipe2, and when it answered no error the copy and one of
+sys_pipe2_abort and sys_pipe2_commit), as the joined program has it. -/
+def armB (acq rel : Stmt) : Stmt := linkP acq rel (rnS rnP Pipe2Call.whole)
 
 /-- What every CPU of the joined program runs, forever: any number of
 descriptor calls, then a round of fd.lean's test. -/
@@ -236,16 +378,21 @@ def test (acq rel : Stmt) : Stmt :=
   (.«while» .tt (Fd.seqs [
     .choose "again" (.lit 2),
     .«while» (.ne (.var "again") (.lit 0)) (.seq (arms acq rel) (.choose "again" (.lit 2))),
-    fdRound acq rel]))
+    Fd.roundHead acq rel,
+    .choose "op" (.lit 16),
+    .ite (.eq (.var "op") (.lit 13)) (armA acq rel)
+      (.ite (.eq (.var "op") (.lit 14)) (armB acq rel) .skip)]))
 
 /-- The joined program, over the lock's specification (as fd.lean's
 `progA`, which the simulation is onto). -/
 def prog : List Instr := compile (test absAcquire absRelease) 0
 
-/-- fd.lean's test is its prologue and its round, forever: `fdRound`
-is the round. -/
-theorem fdRound_eq (acq rel : Stmt) :
-    Fd.test acq rel = .seq initCpu (.«while» .tt (fdRound acq rel)) := rfl
+/-- fd.lean's test is its prologue and its round's two halves,
+forever; the joined test has the first whole and the arms in the
+second's place. -/
+theorem round_eq (acq rel : Stmt) :
+    Fd.test acq rel =
+      .seq initCpu (.«while» .tt (.seq (Fd.roundHead acq rel) (Fd.roundTail acq rel))) := rfl
 
 /-- The calls each operation's text makes are fdcall.lean's
 (`FdCall.calls_eq`): linking and renaming change no call's text. -/
@@ -257,6 +404,13 @@ theorem calls_texts (acq rel : Stmt) :
     FdCall.fstatI, FdCall.ioctlI, FdCall.getCall, FdCall.putCall, FdCall.pathCall, FdCall.lockCall,
     FdCall.unlockCall, FdCall.readI, FdCall.writeI, FdCall.getdentsI, FdCall.lseekI]
 
+/-- The same of sys_dup, sys_fcntl and sys_pipe2's three. -/
+theorem calls_texts2 (acq rel : Stmt) :
+    FdCall.callTexts (dupL acq rel) = FdCall.callTexts FdTab.dupS ∧
+    FdCall.callTexts (fcntlL acq rel) = FdCall.callTexts Fcntl.fcntlS ∧
+    FdCall.callTexts (armB acq rel) = FdCall.callTexts Pipe2Call.whole := by
+  refine ⟨?_, ?_, ?_⟩ <;> rfl
+
 /-! ## The pc map
 
 Where fd.lean's program stands while the joined one is at each of its
@@ -265,7 +419,8 @@ in files/calls_fd_sim.lean. A call's instructions stand at the
 abstract program's `choose` of its operation (3) until the operation
 is known, at the lookup's own instructions (128 to 145) through the
 get, at the round's put (450 to 456) from the test for a file to the
-put's end, and at 3 again after. -/
+put's end, and at 3 again after. The arms on the round's end stand
+at the operation's own instructions (`phiTail`). -/
 
 def ramp (a k : Nat) : List Nat := (List.range k).map (· + a)
 
@@ -304,8 +459,38 @@ its result and the round's end at 177. -/
 def phiClose : List Nat :=
   [3, 149, 150, 151, 152, 152, 30, 30] ++ ramp 152 25 ++ [177, 177, 3]
 
+/-- The arms on the round's end, from its second choice (458): each
+instruction at fd.lean's own, or beside it where it writes nothing
+fd.lean's program has. Computed by files/calls_fd_phi.py from the two
+programs' listings, walked together; files/calls_fd_tab.lean checks
+it of every instruction. -/
+def phiTail : List Nat :=
+  [458, 459, 460, 461, 462, 463, 464, 464, 464, 465, 466, 467, 467, 468, 469, 470, 471, 472, 473,
+   474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 487, 488, 498, 499, 500,
+   501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519,
+   520, 521, 522, 523, 524, 525, 525, 526, 527, 528, 529, 530, 531, 532, 533, 583, 464, 465, 466,
+   467, 467, 468, 469, 470, 471, 472, 473, 474, 475, 476, 477, 478, 479, 480, 481, 482, 483, 484,
+   485, 486, 487, 487, 488, 489, 490, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499, 500, 501,
+   502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520,
+   521, 522, 523, 524, 525, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 537, 538,
+   539, 540, 541, 542, 543, 544, 545, 546, 547, 548, 549, 550, 551, 552, 552, 553, 554, 555, 556,
+   557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568, 569, 570, 571, 572, 572, 573, 574,
+   574, 575, 576, 576, 576, 576, 577, 577, 578, 579, 580, 581, 582, 583, 584, 585, 586, 587, 588,
+   589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607,
+   608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626,
+   627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640, 641, 642, 643, 644, 645,
+   646, 647, 648, 649, 650, 651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 664,
+   665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 678, 679, 680, 681, 682, 683,
+   684, 685, 686, 687, 688, 689, 690, 691, 692, 693, 694, 695, 696, 697, 698, 699, 700, 701, 702,
+   703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 721,
+   722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 735, 736, 737, 738, 739, 740,
+   741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757, 758, 759,
+   760, 761, 762, 763, 764, 765, 766, 767, 768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778,
+   779, 780, 781, 782, 783, 784, 785, 786, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796, 797,
+   798, 799, 800, 801, 802, 803, 804, 805]
+
 def phiAll : List Nat :=
   [0, 1, 2, 3, 3, 3, 3] ++ phiArm ++ [3] ++ phiClose ++ [3, 3] ++
-    ramp 3 (fdRound absAcquire absRelease).size ++ [805]
+    ramp 3 (Fd.roundHead absAcquire absRelease).size ++ phiTail
 
 end Files.CallsFd

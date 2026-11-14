@@ -19,8 +19,9 @@
 # likewise, and the descriptor calls' get, use, put (fdcall.lean ->
 # fdcall.c: sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat,
 # sys_ioctl; the proof-only calls_fd.lean, calls_fd_tab.lean and
-# calls_fd_sim.lean, those six joined to fd.lean's invariant, named
-# in its lake build line), and the vnode
+# calls_fd_sim.lean, those six, sys_close, sys_dup, sys_fcntl and
+# sys_pipe2's three joined to fd.lean's invariant, named in its lake
+# build line), and the vnode
 # calls' (vncall.lean -> vncall.c: sys_stat, sys_faccessat,
 # sys_readlinkat), and the calls on
 # the descriptor table (fdtab.lean -> fdtab.c: sys_close, sys_dup,
@@ -155,6 +156,7 @@ pipe.c: $(PIGEN)
 	$(PIGEN) > $@.tmp && mv $@.tmp $@
 
 $(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_sim.lean \
+          fdtab.lean fcntl.lean pipe2call.lean \
           $(FDLEAN) $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean
 	cd $(ROOT) && $(LAKE) build fdcall_gen files.calls_fd_sim
 
