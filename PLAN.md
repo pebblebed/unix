@@ -1816,8 +1816,8 @@ compare-and-swap, which is fd.lean's op 5's own); the windows are
 those seventeen sections and the round's, read through the composed
 map. The facts of regions above are of locals only and of SC
 states of fd.lean's program; c18 needs none of them again.
-(c18, after c17; done, 2026-11-14, at a782c56 (step 1) and the
-commit after it (step 2); by fd_inv.lean's and fd_tso.lean's method) The joined program over the lock's real bodies,
+(c18, after c17; done, 2026-11-14, at a782c56 (step 1) and
+00e3172 (step 2); by fd_inv.lean's and fd_tso.lean's method) The joined program over the lock's real bodies,
 then under x86-TSO, as c16's "Owed after this grain" says what each
 wants.
 STEP 1 DONE, 2026-11-14: files/calls_fd_inv_tab.lean and
