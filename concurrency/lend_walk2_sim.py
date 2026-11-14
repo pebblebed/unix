@@ -575,12 +575,19 @@ def check_unlent(s, n, stats):
 #            at x (98, or 93, or 127) and has not raised it under l2's
 #            chain (162); w is then queued worse than it is lent, not
 #            better (lend_walk2_hop.lean's hopWin). It spans 136 to
-#            144, where the walker holds no chain.
+#            144, where the walker holds no chain. It excuses only
+#            a level worse than every warrant.
+#   counting E1 of w: a lender with t = w that has counted a loan to w
+#            (lent, 91, 97, 120, 126, 240, 246) and not yet shown it
+#            in the turnstile (tepri, inh: 92 to 93, 98, 121 to 122,
+#            127, 241 to 242, 247). A blocker w that reads its counts
+#            meanwhile (45 to 55) is queued at the new level at 57
+#            before the turnstile names it (seed 2150, step 54621: a
+#            walker at 92, its thread blocking on another lock).
 #   raising  E2 of b: a walker at 163 to 164 with l2 = b, or at 59 to
 #            109 with x = b and x != l: it raised a sleeper of b at 162
 #            and has not yet lent at b (98, 127) or given back a stale
 #            loan (109).
-# An E1 failure that is better than every warrant is never excused.
 # Every failure outside them is an excess. Its kind says which way the
 # level is off (E1) or whom the turnstile lends to and whether a thread
 # in transit for b is at that level (E2), the pc that began it, and
@@ -616,7 +623,9 @@ def exact_windows(s, key):
     cl, x = key; out = []
     for c in s['cpu']:
         pc = opc(c)
-        if cl == 'E1' and 99 <= pc <= 162 and L(c, 'o') == x: out.append(('hopping', pc))
+        if cl == 'E1' and 99 <= pc <= 162 and L(c, 'o') == x and not better(s, x): out.append(('hopping', pc))
+        if cl == 'E1' and pc in (92, 93, 98, 121, 122, 127, 241, 242, 247) and L(c, 't') == x:
+            out.append(('counting', pc))
         if cl == 'E2' and ((163 <= pc <= 164 and L(c, 'l2') == x) or
                            (59 <= pc <= 109 and L(c, 'x') == x != L(c, 'l'))): out.append(('raising', pc))
     return [w for w in out if w[0] not in DROP]
@@ -666,7 +675,6 @@ def check_exact(s, n, stats, st, k, pc, open_, seed):
         t0, pc0, kind = open_[key]
         if kind: continue
         ws = exact_windows(s, key)
-        if ws and key[0] == 'E1' and better(s, key[1]): ws = []
         if ws:
             if 'probe' in OPTS:
                 pk = (key[0],) + tuple(sorted(set(ws)))
