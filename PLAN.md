@@ -2648,6 +2648,15 @@ does not need it.
 (the word is the flag holder's alone). Nothing to change; named here
 because a later reader of the bridge will ask why a plain store is
 modelled as an exchange.
+(6b) (cut by the coordinating session 2026-11-14 from (6)'s "Owed
+after it"; smaller model, by imitation of threads/life2_tso*.lean)
+threads/thread_life.lean, the module thread_life.c is emitted from,
+under x86-TSO by (6)'s construction: its thread_reap and thread_exit
+are life2.lean's text and have the same two loads, its program has
+no creation, so the stable set is smaller. New modules only
+(threads/thread_life_tso*.lean); thread_life.lean and every emitted
+byte as they are. The simulator's `tso` mode first if
+thread_life's simulator can take it as life2_sim.py did.
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
