@@ -261,77 +261,76 @@ and file_is_path (none touches a count); the link to fd.lean is the
 same theorem, of all six.
 
 The calls joined to the table (files/calls_fd.lean, calls_fd_tab.lean,
-calls_fd_sim.lean; proof only). The program: every CPU, forever,
-makes any number of descriptor calls, then the first part of a round
-of fd.lean's own test, then, where that round ends with one of its
-last two operations or neither, sys_dup or sys_fcntl, sys_pipe2 with
-its second half, or nothing. A call is fdcall.lean's statement for
-sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat or sys_ioctl,
-fdtab.lean's for sys_close, sys_dup2 or sys_dup, fcntl.lean's for
-sys_fcntl, or pipe2call.lean's for what the dispatcher runs (sys_pipe2,
-its copy, then sys_pipe2_commit or sys_pipe2_abort), as emitted,
-with fd_file, fd_lookup, file_put, fd_table, fd_close, fd_install,
-fd_get_cloexec, fd_set_cloexec, fd_reserve, fd_commit and fd_unreserve
-given the bodies fd.lean proves, pipe_create the making of two files
-with one reference each or of none (pipe.h's contract, as a body),
-the three primitives that answer a test in sys_fcntl and sys_pipe2 a
-choice (file_is_path, pipe2_flags_ok, the dispatcher's copy), and every
-other primitive the body its own module gave it, any answer; the calls'
-texts are unchanged (calls_texts, calls_texts2). What the environment
-picks before a call (the descriptor; sys_fcntl's request; the install's
-flag and lowest slot; the flag to set; each commit's flag; fd_dup2's
-flag) is any value, the texts' own arguments among them; sys_dup2's
-two descriptors are picked before the call into the test's own locals
-and handed by the call to fd.lean's operation, its sixth when they
-are equal (the lookup and the put) and its eighth when they differ
-(fd_dup2), chosen at the first call on the table. Guarantees, of
-every state that program reaches, for any number of CPUs, over the
-lock's specification, sequentially consistent: joined, the state is
-related to one fd.lean's program reaches, with the same slots, flags,
-marks, counts and lock owners, each CPU at a mapped place with the
-same values of fd.lean's locals, so fd.lean's invariant holds of it
-(joined_inv); open_file_count, a file's count is the slots naming
-it in every table plus the references the CPUs hold, a CPU inside
-one of the thirteen calls among them; freed_unnamed, at count zero
-no slot names the file and no CPU holds it, inside a call or out;
-call_holds, from a call's test that found a file to its put, at every
-instruction of the O_PATH test, the check, the position lock and the
-use, the CPU holds exactly the file it got; call_file and call_live,
-that file is not NULL and its count is at least one, so it is not freed
-under the call (those three of the first seven calls); call_holds_hf,
-inside sys_dup or sys_fcntl, from the test that found a file to its
-put or to the store that hands it to a slot, the CPU holds that file,
-it is not NULL and its count is at least one; call_holds_ab, inside
-sys_pipe2 and its second half, the dispatcher's copy between, from the
-first reserve to the first put or the first commit, the CPU holds both
-files pipe_create made and each count is at least one; resv_own_at,
-at each fd_commit and fd_unreserve of sys_pipe2's three, at the store
-that takes the mark away, the slot named is below FD_MAX, is marked,
-and is held reserved by this CPU and by no other. How: each instruction
-of the program is checked a stutter (it writes no word and no local
-fd.lean's program has: the checks, the lock, the use and the results
-are these), a match (fd.lean's own instruction at the mapped place),
-or one of thirty-three places argued by name, where fd.lean's program
-takes the steps its round has and the call's text has not, or the two
-test different locals that are equal (model/Sim.lean); sys_pipe2's
-three have none, fd.lean's fourteenth operation being their text test
-for test, and sys_dup and sys_fcntl four between them, and sys_dup2
-six, with two facts of regions of its text (inside its arm the CPU
-has a table; the descriptors it hands over are below the choices'
-bound). Relies on what the modules joined rely on: fdcall_prims.h's,
-fdtab_prims.h's, fcntl_prims.h's and pipe2call_prims.h's contracts and
-pipe.h's, now for this alone, that calls.c's functions are the bodies
-the model gives them (fd_file and fd_table the calling thread's table;
-the tests, the position lock, the uses and the status flags reading
-and writing nothing of a table or a count; pipe2_kept answering what
-the thread's last pipe2_keep stored, with nothing between the two
-halves but the dispatcher's copy: the model's record is five locals
-of the CPU that only those two assign). Not proved: the same of the
-program with the lock's real bodies (files/fd_inv.lean's refinement
-is of fd.lean's test and would be made again for this one) and under
-x86-TSO (fd_tso.lean's likewise); and the calls not in the program:
-sys_dup3 and sys_openat, which have a run in fd.lean's test to be
-simulated onto and are owed.
+calls_fd_sim.lean; proof only). The program: every CPU, forever, makes
+any number of descriptor calls, then the first part of a round of
+fd.lean's own test, then, where that round ends with one of its last two
+operations or neither, sys_dup or sys_fcntl, sys_pipe2 with its second
+half, or nothing. A call is fdcall.lean's statement for sys_read,
+sys_write, sys_getdents64, sys_lseek, sys_fstat or sys_ioctl,
+fdtab.lean's for sys_close, sys_dup2, sys_dup3 or sys_dup, fcntl.lean's
+for sys_fcntl, or pipe2call.lean's for what the dispatcher runs
+(sys_pipe2, its copy, then sys_pipe2_commit or sys_pipe2_abort), as
+emitted, with fd_file, fd_lookup, file_put, fd_table, fd_close,
+fd_install, fd_get_cloexec, fd_set_cloexec, fd_reserve, fd_commit and
+fd_unreserve given the bodies fd.lean proves, pipe_create the making of
+two files with one reference each or of none (pipe.h's contract, as a
+body), the three primitives that answer a test in sys_fcntl and
+sys_pipe2 a choice (file_is_path, pipe2_flags_ok, the dispatcher's
+copy), and every other primitive the body its own module gave it, any
+answer; the calls' texts are unchanged (calls_texts, calls_texts2). What
+the environment picks before a call (the descriptor; sys_fcntl's
+request; the install's flag and lowest slot; the flag to set; each
+commit's flag; fd_dup2's flag) is any value, the texts' own arguments
+among them; sys_dup2's two descriptors are picked before the call into
+the test's own locals and handed by the call to fd.lean's operation, its
+sixth when they are equal (the lookup and the put) and its eighth when
+they differ (fd_dup2), chosen at the first call on the table.
+Guarantees, of every state that program reaches, for any number of CPUs,
+over the lock's specification, sequentially consistent: joined, the
+state is related to one fd.lean's program reaches, with the same slots,
+flags, marks, counts and lock owners, each CPU at a mapped place with
+the same values of fd.lean's locals, so fd.lean's invariant holds of it
+(joined_inv); open_file_count, a file's count is the slots naming it in
+every table plus the references the CPUs hold, a CPU inside one of the
+fourteen calls among them; freed_unnamed, at count zero no slot names
+the file and no CPU holds it, inside a call or out; call_holds, from a
+call's test that found a file to its put, at every instruction of the
+O_PATH test, the check, the position lock and the use, the CPU holds
+exactly the file it got; call_file and call_live, that file is not NULL
+and its count is at least one, so it is not freed under the call (those
+three of the first seven calls); call_holds_hf, inside sys_dup or
+sys_fcntl, from the test that found a file to its put or to the store
+that hands it to a slot, the CPU holds that file, it is not NULL and its
+count is at least one; call_holds_ab, inside sys_pipe2 and its second
+half, the dispatcher's copy between, from the first reserve to the first
+put or the first commit, the CPU holds both files pipe_create made and
+each count is at least one; resv_own_at, at each fd_commit and
+fd_unreserve of sys_pipe2's three, at the store that takes the mark
+away, the slot named is below FD_MAX, is marked, and is held reserved by
+this CPU and by no other. How: each instruction of the program is
+checked a stutter (it writes no word and no local fd.lean's program has:
+the checks, the lock, the use and the results are these), a match
+(fd.lean's own instruction at the mapped place), or one of thirty-seven
+places argued by name, where fd.lean's program takes the steps its round
+has and the call's text has not, or the two test different locals that
+are equal (model/Sim.lean); sys_pipe2's three have none, fd.lean's
+fourteenth operation being their text test for test, and sys_dup and
+sys_fcntl four between them, and sys_dup2 and sys_dup3 ten, with two
+facts of regions of their text (inside their arms the CPU has a table;
+the descriptors it hands over are below the choices' bound). Relies on
+what the modules joined rely on: fdcall_prims.h's, fdtab_prims.h's,
+fcntl_prims.h's and pipe2call_prims.h's contracts and pipe.h's, now for
+this alone, that calls.c's functions are the bodies the model gives them
+(fd_file and fd_table the calling thread's table; the tests, the
+position lock, the uses and the status flags reading and writing nothing
+of a table or a count; pipe2_kept answering what the thread's last
+pipe2_keep stored, with nothing between the two halves but the
+dispatcher's copy: the model's record is five locals of the CPU that
+only those two assign). Not proved: the same of the program with the
+lock's real bodies (files/fd_inv.lean's refinement is of fd.lean's test
+and would be made again for this one) and under x86-TSO (fd_tso.lean's
+likewise); and the calls not in the program: sys_openat, which has a run
+in fd.lean's test to be simulated onto and is owed.
 
 The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
 vncall.c; they were calls.c's, trusted) are one shape, get, use, put:
@@ -377,8 +376,8 @@ makes are those and no other (calls_eq). Relies on fdtab_prims.h's
 contract (fd_table is the calling thread's table, cleared only by its
 own exit, and touches no count) and on fd.h's (fd_install takes over
 the reference exactly when it answers a descriptor). The link to
-fd.lean's invariant is proved for sys_close, sys_dup and sys_dup2
-("The calls joined to the table", above) and owed for sys_dup3.
+fd.lean's invariant is proved for all four ("The calls joined to
+the table", above).
 
 The calls on the working directory, getcwd and chdir
 (files/cwdcall.lean -> cwdcall.c; they were calls.c's, trusted), in

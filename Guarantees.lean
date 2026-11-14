@@ -247,7 +247,7 @@ def memorySafety : Row where
     "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
     "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
     "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 128; a CPU holds at most two slots reserved at once, both in its own table",
-    "a file inside a descriptor call: calls_fd.lean's prog (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, the other primitives any answer; with a round of fd.lean's test), any n CPUs, the lock's specification, SC; sys_dup3 and sys_openat are not in it",
+    "a file inside a descriptor call: calls_fd.lean's prog (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, the other primitives any answer; with a round of fd.lean's test), any n CPUs, the lock's specification, SC; sys_openat is not in it",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",

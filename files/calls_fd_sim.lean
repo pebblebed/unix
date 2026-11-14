@@ -25,7 +25,8 @@ state:
   sys_getdents64, sys_lseek, sys_fstat or sys_ioctl holds what
   fd.lean's sixth operation holds at the place it is mapped to, one
   inside sys_close what its seventh holds, one inside sys_dup2 what
-  its sixth or eighth holds, one inside sys_dup or
+  its sixth or eighth holds, one inside sys_dup3 what its eighth
+  holds, one inside sys_dup or
   sys_fcntl what its thirteenth holds, and one inside sys_pipe2,
   sys_pipe2_commit or sys_pipe2_abort, or between them at the
   dispatcher's copy, what its fourteenth holds;
@@ -103,8 +104,8 @@ of theirs being a stutter or a match:
   call tests its own local and fd.lean's operation the install's,
   which are equal there (`cr_inv`).
 
-For sys_dup2 (grain c17), onto fd.lean's sixth or eighth operation,
-four more kinds:
+For sys_dup2 and sys_dup3 (grain c17), onto fd.lean's sixth or
+eighth operation, four more kinds:
 
 * `glue_walkG`, at the ghost in the first call on the table: fd.lean's
   program chooses the operation, walks its chain of tests and passes
@@ -131,8 +132,8 @@ sys_fcntl.
 
 ## What is not here
 
-The calls files/calls_fd.lean's header lists: sys_dup3 and
-sys_openat, which have a run in fd.lean's test. The program with the
+The call files/calls_fd.lean's header lists: sys_openat, which has a
+run in fd.lean's test. The program with the
 lock's real bodies in place of its specification: this is of the
 lock's specification, as fd.lean's
 own step theorem is; files/fd_inv.lean's refinement is of fd.lean's
@@ -155,7 +156,7 @@ theorem mem_of_contains {l : List Nat} {a : Nat} (h : l.contains a = true) : a �
 
 /-- At a place of `T`, reached only from the assignment `x = y`, the
 two locals are equal. -/
-theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 1311 → recG T x y p = true)
+theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 1375 → recG T x y p = true)
     (hT0 : T.contains 0 = false) {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
     (hp : (s.cpu i).pc ∈ T) : (s.cpu i).l x = (s.cpu i).l y := by
   induction h with
@@ -306,9 +307,9 @@ theorem region_gen {P : List Instr} {R : Nat → Bool} {xs : List String}
         · exact hE _ _ _ _ (hOk s0 hr i) hins he (ih i)
     · rw [step_cpu_other _ _ _ _ _ hik] at hp ⊢; exact ih i hp
 
-/-- Inside the arms of sys_dup2 (and later calls that take the table
-in the middle of their text), past the arm's test, the CPU has a
-table. -/
+/-- Inside the arms of sys_dup2 and sys_dup3 (the calls that take
+the table in the middle of their text), past the arm's test, the CPU
+has a table. -/
 theorem tab_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
     (hp : inTab (s.cpu i).pc = true) : (s.cpu i).l "tab" ≠ 0 := by
   refine region_gen (P := progL) (R := inTab) (xs := ["tab"]) (E := eTab) (Q := fun c => c.l "tab" ≠ 0) (Ok := fun _ => True)
@@ -955,7 +956,7 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
   cases hins : progL[(c.cpu k).pc]? with
   | none => exact ⟨a, ha, by rw [step_none hins]; exact he⟩
   | some ins =>
-    have hlt : (c.cpu k).pc < 1311 := by
+    have hlt : (c.cpu k).pc < 1375 := by
       have := (List.getElem?_eq_some_iff.1 hins).1
       rw [progL_length] at this; exact this
     have hcl := cls_all _ hlt
