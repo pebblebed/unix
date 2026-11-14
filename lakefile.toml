@@ -440,6 +440,7 @@ roots = [
   "vm.space_prot",
   "vm.space_sim",
   "vm.space_step",
+  "vm.space_step_tac",
   "vm.space_step_a",
   "vm.space_step_b",
   "vm.space_step_c",
