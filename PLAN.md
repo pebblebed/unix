@@ -3632,6 +3632,78 @@ left, and those go to a table with no tactic at all. The data is
 generated from fd.lean's text and tied to LocOK, GlobOK, `stake`
 and the held lists by theorems, so the script is trusted for
 nothing.
+X7, done (2026-11-14; 51be792, 2a26e8e, 7bdfa0e, 3382ccf; the gate
+whole on each of the two trees pushed: 62 "matches" lines, no
+warning, the boot and differential tests PASS). No statement changed,
+no emitted byte, no axiom pin. Three things were found and two
+methods made, both in model/ as new files that nothing else imports:
+model/Clause.lean (with its reader, model/clause_gen.py), a per-pc
+invariant as data with the lemma that carries the clauses a step
+cannot change; and model/Trie.lean, a check the kernel runs over a
+listing without the walk to each index. HACKING.md, "Slow step
+theorems", has both recipes and the traps. Seconds, each module alone
+on this container (four cores, two threads, `lean` as lake runs it,
+cold), peak resident gigabytes and .olean megabytes, before and
+after:
+
+    modules                    s before  after    GB          MB
+    files/fd_w1..9                1228     315   4.9  1.2   120   14
+    files/fd_inv                   401      40   5.3  1.3    10   13
+    files/fd_tso                   367      14   5.0  0.9     8    8
+    files/fscontext_w1..2           98      50   2.7  1.0    57   14
+    files/vnode_w1..5              267      89   2.4  0.8    71    8
+    together                      2361     508
+
+(GB and MB are the largest module's of each row. The data modules
+the windows now import, fd_data, fscontext_data and vnode_data, are
+8, 2 and 2 s more and 0.6 GB. Lake's figures for the same modules in
+this session's first full build, beside its own experiments, were
+3,350 s; in the gates after, 500.) The descriptor table's windows:
+of 806 pcs 288 are closed by the kernel's check alone, and the other
+518 prove one to five clauses each, 0.6 s a pc where every pc was
+2.3; a step that moves a reference opens the one entry of a held
+list that changes and leaves the list folded. fd_inv and fd_tso
+were not the closers' kind of
+cost at all: their `decide +kernel` chunks indexed the 2457
+instructions and the pc map's table by a walk from the head at every
+pc, quadratic, and are linear now with the chunk theorems' statements
+as they were.
+Left alone, and why. The sleep queue's windows (213 s, 3.8 GB):
+profiled (scheduler/sleepq_w3 alone: simp 67 s, the other tactics 55,
+the kernel 9), the same profile as fd's and the same closers, so
+the clauses carried is what it wants; not done, because its
+invariant is not all in the reader's fragment: facts read the pc
+through a function (`lk1 c`: one local inside a range, another
+outside), which a clause's frame proof refuses, and beside LocOK and
+GlobOK it has HoldOK over a witness and the views' equality. LocOK
+and GlobOK alone could be carried with the clauses that read `lk1`
+split in two by its range; a session's work with fd_regen.py as the
+pattern. memory_management/boot_alloc_inv (179 s, 5.2 GB): profiled:
+tactic execution 141 s, simp 4; the time is `omega`, called 77 times
+a pc by `pull` to decide each clause's range and again by `closer`'s
+first alternative on each clause's goal. Tried: the ranges by
+`decide` after `rw [hp]`. It compiles all but six cases, whose
+clauses' guards need a fact from the context that only `omega`
+finds, and a guard that tries `decide`, fails fast on a false
+numeral test and falls to `omega` otherwise passed the 6 GB limit
+as written; left with the old proof. The remedy is its clauses as
+data too (they are `range → fact`, 77 of them, one CPU), which
+needs model/Clause.lean's lemma stated for its `I pc l g`.
+files/walk_own (213 s, 5.7 GB, the largest peak in the build now):
+profiled: all simp. Read and not changed: it is 141 small theorems
+and a dispatcher, and the suspect stands, the `simp only [Jg, hp,
+Jp]` that refutes or opens the `match` on the pc at every pc
+(HACKING, recipe 16); a table of `Jp`'s arms by pc, proved once,
+would replace it. files/calls_fd_tab (c17's and c18's, 182 s in the
+last gate) checks `simOK` in chunks by index as fd_inv did; when
+c18 is done, `all_range'_seq` and the trie are a ten-line change
+there (fd_inv.lean's `all_simAt`, `rmap_eq`).
+LEAN_THREADS=4 on a 16 GB container: not yet. The four largest
+peaks measured are now walk_own 5.7, boot_alloc_inv 5.2 and the
+sleep queue's windows 3.8 and 3.6: 18.3 GB together (calls_fd_tab
+not measured). With walk_own and boot_alloc_inv brought under 3 GB
+it fits: the next are vm/cow_step 3.1 and lend_walk2_step 2.5
+(X6's table), and nothing of the descriptor table's is above 1.3.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the

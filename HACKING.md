@@ -580,28 +580,31 @@ their lines here say: "Slow step theorems", below):
                                        instructions; the join is
                                        dispatch_copy's theorems applied)
     files/rw                     4   (the chunk loops' per-pc invariant)
-    files/fd_w1, fd_w2, fd_w3  ~30 each at 343 pcs in twelve windows
-                                       (every pc by its kind's macro;
-                                       3.8 GB peak); 459 pcs in sixteen
-                                       windows since 2026-11-14, three
-                                       to four minutes each on that
-                                       day's cloud containers
-    files/fd_inv               ~20   (the simOK check, over 893
-                                       instructions in nine kernel
-                                       chunks when timed, 1346 in
-                                       fourteen now: two minutes on the
-                                       cloud containers)
-    files/fd_tso               ~10   (the footprint's check over the
-                                       same instructions, a kernel
-                                       chunk a hundred; a minute and a
-                                       half there)
-    files/fscontext_w1, w2     ~17 each (203 pcs in seven windows, by
-                                       fd's macros ported)
+    files/fd_w1 .. fd_w9       ~35 each (806 pcs in twenty-seven
+                                       windows; 315 s together and 1.2
+                                       GB on the cloud containers of
+                                       2026-11-14, where they were 1228
+                                       s and 4.9 GB before the clauses
+                                       were carried: "Slow step
+                                       theorems"; fd_data, the
+                                       invariant as data, 8)
+    files/fd_inv               ~40   (the simOK check over 2457
+                                       instructions in twenty-five
+                                       kernel chunks, each run down the
+                                       chunk with the pc map from a
+                                       trie; 401 s by index)
+    files/fd_tso               ~14   (the footprint's check over the
+                                       same instructions, likewise;
+                                       367 s by index)
+    files/fscontext_w1, w2     ~25 each (203 pcs in seven windows, by
+                                       fd's macros ported, the clauses
+                                       carried)
     files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)
-    files/vnode_w1 to w5       ~70 each (403 pcs in fourteen windows,
-                                       by fscontext's macros ported;
-                                       no lock, so no refinement and
-                                       no _tso module: the program is
+    files/vnode_w1 to w5       ~18 each (403 pcs in fourteen windows,
+                                       by fscontext's macros ported,
+                                       the clauses carried; no lock, so
+                                       no refinement and no _tso
+                                       module: the program is
                                        store-free)
     files/vnode_inv            ~20   (the theorems; who writes a word,
                                        a table by decide +kernel)
@@ -1372,6 +1375,138 @@ and scheduler/sleepq_regen.py, about a second a pc over three to four
 hundred pcs; memory_management/boot_alloc_inv.lean; syscall/dispatch,
 whose cost is also the walk down a listing of a thousand instructions to
 each pc) are where the table is what is left to do.
+
+The clauses carried (model/Clause.lean).
+
+Where the closer is linear already and the invariant is large (files/
+fd.lean: 140 clauses, three lists of what a CPU holds, the stakes), a
+pc still costs seconds, and for no one reason: every pc takes every old
+clause apart and proves every new one, though a dozen or two are in
+force at a pc and one to five change (PLAN.md, X7's diagnosis: 2.3 s a
+pc, of which the split of the new record 0.85, the opening of the old
+0.6, the shared-word clauses 0.35, the held lists 0.3). A table of the
+neutral instructions takes only the pcs where nothing changes, a third
+of fd's. The same data serves every pc:
+
+1. The invariant as data, generated. A script reads the roles, the
+clauses and the held lists out of the module's own text (model/
+clause_gen.py is the reader; files/fd_regen.py the first user) and
+writes a `*_data.lean`: each role a formula (`Fm`: pc tests, tests of
+locals, `and`, `or`), each clause a `Cl` (its range as a formula, the
+locals and the shared words its fact reads, the fact, and the proof
+that the fact reads no more), each held list its entries (`HE`). Lean
+proves each is the definition it was read from, by `rfl` where it can
+(`hCp_fm`, `L_me_at`, `heldF_flat`) and by one term a structure
+(`LocOK.all`, `LocOK.of_all`), so the script is trusted for nothing: a
+clause misread does not compile. An invariant can be read this way if
+its clauses are `range → fact` with the pc in the range only, its roles
+positive formulas, its lists `if role then [x] else []` appended; the
+ones written since fd.lean are.
+2. The check, by the kernel. `carryOK p q x w ex 0 locCl`: every clause
+but those in `ex` is out of force at `q`, or was in force at `p` with
+no local (`x`) or word (`w`) it reads written. `keepOK` is the same of
+a held list's entries, `Fm.imp` of a role. Each is a Bool of numerals,
+`by decide +kernel`, a few milliseconds.
+3. One lemma (`AllCl.carry`; the module's `LocOK.carry`): the clauses
+that pass are carried, and the excepted ones are the goals. For a held
+list, `flat_split` and `hrest_keep`: a count in the list is the
+excepted entries' and the others', and the others' is what it was, so
+a step that drops one reference opens one entry and leaves the list
+folded.
+4. The window, generated. The script knows what the kernel will say (it
+computes `may`, `must` and `imp` itself), so at each pc it writes the
+`have`s of the old clauses in force there, by name; the checks, with
+the excepted clauses listed by index; and the macro of the
+instruction's kind, unchanged. The macros' closers (`loc_close`,
+`glob_close`, `held_f`) look for the check by name (`hLC`, `hGC`,
+`hHF`) and fall back on the old proof where there is none, so a pc the
+method cannot reach keeps the proof it had. An instruction that
+changes nothing and writes no word is one line, `exact neutral_pc h hp
+(by decide +kernel)`.
+
+What it gave (each module alone, two threads, a four-core cloud
+container, 2026-11-14; PLAN.md, X7, has the table): files/fd_w1..9,
+1228 s to 315 and 4.9 GB resident to 1.2, the .olean 120 MB to 14;
+files/vnode_w1..5 and files/fscontext_w1..2 by the same reader in an
+hour each, 267 s to 89 and 98 to 50. The gain grows with the invariant:
+fd's 140 clauses four times, the vnode's 52 three, fscontext's 57 two.
+
+Traps met.
+- A lemma offered to a goal of another shape. `refine heldF_cnt hHF0
+  ...` in a `first` took ten seconds to fail on a goal that was not an
+  equation of two counts, though `hHF0` was not even in scope: the
+  elaborator unifies the lemma's statement with the goal before it
+  looks at the arguments, and `count x (heldF c') + d = ...` against
+  `count x (heldF c') = ...` unfolds `heldF` and `List.count` looking
+  for a match. Look the hypothesis up first (`have hk0 := hHF0;
+  refine ...`), and let the generator give `hHF0` only at the pcs
+  whose goal has that shape.
+- A check offered to the wrong step. A closer that tries a branch's
+  two targets (`hLC`, `hLC2`) unifies `carryOK 36 37 ...` with
+  `carryOK 36 39 ...`; the numerals differ at once, but two checks
+  that differ in a list (`[12]` against `[]`) are compared by
+  unfolding, and the elaborator then runs the check the kernel was
+  meant to run, for minutes. The checks are `@[irreducible]` (the
+  kernel does not care), and the lemmas take the check as their first
+  argument, so that it fixes `p` and `q` before `rfl` is asked whether
+  the new pc is `q`.
+- A fallback hides a miss. With the old closer as the last
+  alternative a wrong check costs nothing but time, and says nothing.
+  Time each window against its neighbours, and trace the slow pc
+  (`-Dtrace.profiler=true`): the alternative that was tried and
+  failed is in the trace with its seconds.
+- The kernel keeps what it has evaluated until the declaration is
+  done: one `decide +kernel` of the check over all 806 pcs passed 6
+  GB; a `decide` a pc is 45 ms and nothing is held. And a proof that
+  is all `decide +kernel` is checked on one thread: the windows of a
+  module no longer run side by side, which the seconds above include.
+- `count a (heldF c') = count a (heldF c) + n - m` loses that `m ≤
+  count`, and `omega` then cannot close the step's equation. State the
+  count as a sum both ways (`hrest + hsum`, the same `hrest`), never
+  as a difference.
+- A sum the kernel unfolds nests to the right: `hsum` of three
+  excepted entries is `a + (b + c)`, and `rfl` against `a + b + c`
+  fails.
+- A clause whose fact reads the pc (`range → c.pc ≠ 210 → fact`)
+  cannot be given a frame proof; the reader folds a second pc test
+  into the range, and the frame proof failing is how one finds out.
+- An attribute cannot be used in the file that declares it, and a
+  `register_simp_attr` would have made model/ import Lean; the
+  generated module instead ends in a macro that names its own lemmas
+  (`loc_open`: 109 names in one `simp only`, which is within what a
+  macro can quote).
+
+
+A check the kernel runs, without the walk (model/Trie.lean).
+
+A check of a program's text by `decide +kernel` in chunks (`simOK`
+against a specification, a footprint's discipline: files/fd_inv.lean,
+fd_tso.lean) is written by index: `(List.range' lo n).all fun p =>
+match progCL[p]? with ...`, with a table read inside it at `p`, `p + 1`
+and a branch's target (`phiTable.getD p`). The kernel reaches the
+element at `p` by `p` steps down the list, some dozens of reductions
+each, so the check is quadratic: at pc 0 an instruction of fd_inv's
+check costs 40 ms, at pc 2400 it costs 280, and fd_tso's is all walk
+(time one chunk low and one high before believing a per-pc figure).
+Two changes, the definitions and the statements left as they are:
+
+- Run the chunk down the list. `all_range'_seq` turns `(List.range' lo
+  n).all g` into `seqAll f lo ((L.drop lo).take n)`: one walk a chunk,
+  then an instruction a step. The module proves it once for its check
+  (`all_simAt`, `all_chkAt`: two `simp only` with the check's
+  definition).
+- Read the table from a trie. `Tr` is a binary trie indexed by the
+  bits; `Tr.holds t 0 L` is one linear check that it has the list's
+  elements, and `Tr.idx_eq` then gives every index. The module states
+  that its map is the map with the trie in the table's place (`rmap_eq
+  : rmap = rmapF`) and rewrites with it before the kernel evaluates
+  (`simp only [rmap_eq]`, after `simp only` has opened the definitions
+  that mention `rmap`; a definition applied to nothing, `seqAll
+  insCheck`, does not open: write `fun p ins => insCheck p ins`).
+
+files/fd_inv: 401 s and 5.3 GB resident to under a minute and under 1
+GB; files/fd_tso: 367 s and 5.0 GB likewise. The chunks' memory went
+with the walk: what the kernel held was the listing's tails.
 
 
 Working in parallel
