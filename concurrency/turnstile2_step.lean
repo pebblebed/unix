@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import concurrency.turnstile2_fr
+import model.Cut
 
 /-!
 # concurrency/turnstile2_step.lean
@@ -46,9 +47,8 @@ macro "t_local " hp:ident : tactic =>
              · simp [holding, $hp:ident, upd_apply]
              · (have hq := hC k
                 cases hq
-                constructor <;> (try intro hh) <;>
-                  simp only [$hp:ident, upd_apply, Store.set_def, sleeping, popping, poppedT, iP, iQ,
-                    chain, NLOCKS, NCHAIN, NPRIO, BLOCKED, WAKING, RUNNING, emptyBelow] at * <;>
+                cut_clauses [$hp:ident, upd_apply, Store.set_def, sleeping, popping, poppedT, iP, iQ,
+                    chain, NLOCKS, NCHAIN, NPRIO, BLOCKED, WAKING, RUNNING, emptyBelow] <;>
                   simp_all <;> omega)))
 
 set_option maxHeartbeats 4000000 in

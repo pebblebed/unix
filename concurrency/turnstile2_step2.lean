@@ -45,9 +45,8 @@ macro "t_localw " hp:ident " [" fs:Lean.Parser.Tactic.simpLemma,* "]" : tactic =
              · simp [holding, $hp:ident, upd_apply]
              · (have hq := hC k
                 cases hq
-                constructor <;> (try intro hh) <;>
-                  simp only [$hp:ident, upd_apply, Store.set_def, sleeping, popping, poppedT, iP, iQ,
-                    chain, NLOCKS, NCHAIN, NPRIO, BLOCKED, WAKING, RUNNING, emptyBelow] at * <;>
+                cut_clauses [$hp:ident, upd_apply, Store.set_def, sleeping, popping, poppedT, iP, iQ,
+                    chain, NLOCKS, NCHAIN, NPRIO, BLOCKED, WAKING, RUNNING, emptyBelow] <;>
                   simp_all <;> omega)))
 
 set_option hygiene false in

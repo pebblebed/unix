@@ -4,6 +4,7 @@ import model.Sem
 import model.Chain
 import model.TSO
 import model.Tactics
+import model.Cut
 import concurrency.corelock
 
 /-!
@@ -966,13 +967,14 @@ macro "k_facts" : tactic =>
              have hklt := k.isLt))
 
 set_option hygiene false in
+/-- `k`'s clauses after a step: the old ones cut once to those in
+force at the pc, before the split (model/Cut.lean; HACKING.md, "A
+closer over a per-pc structure"). -/
 macro "cpuok_closer " hp:ident : tactic =>
   `(tactic| (k_facts
-             constructor <;> (try intro hh) <;> (try intro hh2) <;>
-             simp only [$hp:ident, appended, spinning, popping, donating, chain, upd_apply,
-                        Store.set_def, String.reduceEq, ↓reduceIte, ite_true, ite_false,
-                        true_and, and_true, false_and, and_false, Nat.add_eq,
-                        BLOCKED, RUNNING, WAKING, NTHREADS, NLOCKS, NCHAIN] at * <;>
+             cut_clauses2 [$hp:ident, appended, spinning, popping, donating, chain, upd_apply,
+                           Store.set_def, String.reduceEq, Nat.add_eq,
+                           BLOCKED, RUNNING, WAKING, NTHREADS, NLOCKS, NCHAIN] <;>
              (try simp_all) <;> omega))
 
 set_option hygiene false in
