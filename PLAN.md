@@ -1482,6 +1482,15 @@ fd.lean's test already has the run to simulate onto: its operation
 fd_commit and fd_unreserve require of their caller (a slot it
 reserved, not yet finished) is then a theorem of the joined state
 (`resv_own`) and no longer a contract.
+Checkpoint, 2026-11-14: files/calls_fd.lean (the joined test: any
+number of descriptor calls, then a round of fd.lean's own test),
+calls_fd_tab.lean (the program and the pc map as literals, every
+instruction checked) and calls_fd_sim.lean (`joined`: every state it
+reaches is, through the map, one fd.lean's progA reaches, so `Inv`
+holds of it; open_file_count, freed_unnamed, call_holds, call_live of
+a CPU inside a call). In: fdcall.lean's two shapes, the six calls
+sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl,
+over the lock's specification. Owed: the rest, below as it is found.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
