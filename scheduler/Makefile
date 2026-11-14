@@ -35,7 +35,7 @@ WAKE_GEN := $(ROOT)/.lake/build/bin/wakelist_gen
 RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
 SQ_GEN   := $(ROOT)/.lake/build/bin/sleepq_gen
-SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_step.lean sleepq_w1.lean sleepq_w2.lean \
+SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_data.lean sleepq_step.lean sleepq_w1.lean sleepq_w2.lean \
             sleepq_w3.lean sleepq_inv.lean sleepq_tso.lean sleepq_wakers.lean sleepq_gen.lean
 MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Frame.lean \
             $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain

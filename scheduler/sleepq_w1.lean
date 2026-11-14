@@ -12,41 +12,460 @@ open Model
 
 variable {n : Nat}
 
+/-! The kernel's checks of the steps, cited by the windows. -/
+
+theorem ckL_0_1 : carryOK 0 1 (some "_") none [] 0 locCl = true := by decide +kernel
+theorem ckG_0_1 : carryOK 0 1 (some "_") (some "current") [0] 0 globCl = true := by decide +kernel
+theorem ckL_1_2 : carryOK 1 2 (some "_") none [] 0 locCl = true := by decide +kernel
+theorem ckG_1_2 : carryOK 1 2 (some "_") (some "state") [3] 0 globCl = true := by decide +kernel
+theorem ckL_2_3 : carryOK 2 3 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_2_3 : carryOK 2 3 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_3_4 : carryOK 3 4 (some "op") none [] 0 locCl = true := by decide +kernel
+theorem ckG_3_4 : carryOK 3 4 (some "op") none [] 0 globCl = true := by decide +kernel
+theorem ckL_4_5 : carryOK 4 5 (some "c.a") none [2] 0 locCl = true := by decide +kernel
+theorem ckG_4_5 : carryOK 4 5 (some "c.a") none [] 0 globCl = true := by decide +kernel
+theorem ckL_5_6 : carryOK 5 6 (some "c.b") none [3] 0 locCl = true := by decide +kernel
+theorem ckG_5_6 : carryOK 5 6 (some "c.b") none [] 0 globCl = true := by decide +kernel
+theorem ckL_6_7 : carryOK 6 7 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_6_7 : carryOK 6 7 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_6_93 : carryOK 6 93 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_6_93 : carryOK 6 93 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_7_8 : carryOK 7 8 (some "word") none [] 0 locCl = true := by decide +kernel
+theorem ckG_7_8 : carryOK 7 8 (some "word") none [] 0 globCl = true := by decide +kernel
+theorem ckL_8_9 : carryOK 8 9 (some "uaddr") none [] 0 locCl = true := by decide +kernel
+theorem ckG_8_9 : carryOK 8 9 (some "uaddr") none [] 0 globCl = true := by decide +kernel
+theorem ckL_9_10 : carryOK 9 10 (some "expected") none [] 0 locCl = true := by decide +kernel
+theorem ckG_9_10 : carryOK 9 10 (some "expected") none [] 0 globCl = true := by decide +kernel
+theorem ckL_10_11 : carryOK 10 11 (some "ticks") none [] 0 locCl = true := by decide +kernel
+theorem ckG_10_11 : carryOK 10 11 (some "ticks") none [] 0 globCl = true := by decide +kernel
+theorem ckL_11_12 : carryOK 11 12 (some "flags") none [] 0 locCl = true := by decide +kernel
+theorem ckG_11_12 : carryOK 11 12 (some "flags") none [] 0 globCl = true := by decide +kernel
+theorem ckL_12_13 : carryOK 12 13 (some "t") none [6] 0 locCl = true := by decide +kernel
+theorem ckG_12_13 : carryOK 12 13 (some "t") none [] 0 globCl = true := by decide +kernel
+theorem ckL_13_14 : carryOK 13 14 (some "i") none [7] 0 locCl = true := by decide +kernel
+theorem ckG_13_14 : carryOK 13 14 (some "i") none [] 0 globCl = true := by decide +kernel
+theorem ckL_14_15 : carryOK 14 15 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_14_15 : carryOK 14 15 none (some "mark") [] 0 globCl = true := by decide +kernel
+theorem ckL_15_16 : carryOK 15 16 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_15_16 : carryOK 15 16 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_15_18 : carryOK 15 18 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_15_18 : carryOK 15 18 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_16_17 : carryOK 16 17 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_16_17 : carryOK 16 17 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_17_18 : carryOK 17 18 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_17_18 : carryOK 17 18 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_18_19 : carryOK 18 19 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_18_19 : carryOK 18 19 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_19_20 : carryOK 19 20 (some "tk") none [] 0 locCl = true := by decide +kernel
+theorem ckG_19_20 : carryOK 19 20 (some "tk") (some "lk_next") [11] 0 globCl = true := by decide +kernel
+theorem ckL_20_21 : carryOK 20 21 (some "sv") none [] 0 locCl = true := by decide +kernel
+theorem ckG_20_21 : carryOK 20 21 (some "sv") none [15] 0 globCl = true := by decide +kernel
+theorem ckL_21_22 : carryOK 21 22 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_21_22 : carryOK 21 22 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_21_25 : carryOK 21 25 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_21_25 : carryOK 21 25 none none [13] 0 globCl = true := by decide +kernel
+theorem ckL_22_23 : carryOK 22 23 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_22_23 : carryOK 22 23 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_23_24 : carryOK 23 24 (some "sv") none [] 0 locCl = true := by decide +kernel
+theorem ckG_23_24 : carryOK 23 24 (some "sv") none [15] 0 globCl = true := by decide +kernel
+theorem ckL_24_21 : carryOK 24 21 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_24_21 : carryOK 24 21 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_25_26 : carryOK 25 26 (some "r") none [] 0 locCl = true := by decide +kernel
+theorem ckG_25_26 : carryOK 25 26 (some "r") none [] 0 globCl = true := by decide +kernel
+theorem ckL_26_27 : carryOK 26 27 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_26_27 : carryOK 26 27 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_26_32 : carryOK 26 32 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_26_32 : carryOK 26 32 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_27_28 : carryOK 27 28 (some "kv") none [] 0 locCl = true := by decide +kernel
+theorem ckG_27_28 : carryOK 27 28 (some "kv") none [] 0 globCl = true := by decide +kernel
+theorem ckL_28_29 : carryOK 28 29 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_28_29 : carryOK 28 29 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_28_31 : carryOK 28 31 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_28_31 : carryOK 28 31 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_29_30 : carryOK 29 30 (some "r") none [] 0 locCl = true := by decide +kernel
+theorem ckG_29_30 : carryOK 29 30 (some "r") none [] 0 globCl = true := by decide +kernel
+theorem ckL_30_31 : carryOK 30 31 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_30_31 : carryOK 30 31 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_31_44 : carryOK 31 44 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_31_44 : carryOK 31 44 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_32_33 : carryOK 32 33 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_32_33 : carryOK 32 33 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_32_44 : carryOK 32 44 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_32_44 : carryOK 32 44 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_33_34 : carryOK 33 34 (some "fault") none [] 0 locCl = true := by decide +kernel
+theorem ckG_33_34 : carryOK 33 34 (some "fault") none [] 0 globCl = true := by decide +kernel
+theorem ckL_34_35 : carryOK 34 35 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_34_35 : carryOK 34 35 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_34_37 : carryOK 34 37 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_34_37 : carryOK 34 37 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_35_36 : carryOK 35 36 (some "uv") none [] 0 locCl = true := by decide +kernel
+theorem ckG_35_36 : carryOK 35 36 (some "uv") none [] 0 globCl = true := by decide +kernel
+theorem ckL_36_37 : carryOK 36 37 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_36_37 : carryOK 36 37 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_37_38 : carryOK 37 38 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_37_38 : carryOK 37 38 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_37_40 : carryOK 37 40 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_37_40 : carryOK 37 40 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_38_39 : carryOK 38 39 (some "r") none [] 0 locCl = true := by decide +kernel
+theorem ckG_38_39 : carryOK 38 39 (some "r") none [] 0 globCl = true := by decide +kernel
+theorem ckL_39_43 : carryOK 39 43 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_39_43 : carryOK 39 43 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_40_41 : carryOK 40 41 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_40_41 : carryOK 40 41 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_40_43 : carryOK 40 43 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_40_43 : carryOK 40 43 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_41_42 : carryOK 41 42 (some "r") none [] 0 locCl = true := by decide +kernel
+theorem ckG_41_42 : carryOK 41 42 (some "r") none [] 0 globCl = true := by decide +kernel
+theorem ckL_42_43 : carryOK 42 43 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_42_43 : carryOK 42 43 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_43_44 : carryOK 43 44 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_43_44 : carryOK 43 44 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_44_45 : carryOK 44 45 none none [48] 0 locCl = true := by decide +kernel
+theorem ckG_44_45 : carryOK 44 45 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_44_61 : carryOK 44 61 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_44_61 : carryOK 44 61 none none [1] 0 globCl = true := by decide +kernel
+theorem ckL_45_46 : carryOK 45 46 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_45_46 : carryOK 45 46 none (some "wca") [] 0 globCl = true := by decide +kernel
+theorem ckL_46_47 : carryOK 46 47 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_46_47 : carryOK 46 47 none (some "wcb") [] 0 globCl = true := by decide +kernel
+theorem ckL_47_48 : carryOK 47 48 (some "_") none [] 0 locCl = true := by decide +kernel
+theorem ckG_47_48 : carryOK 47 48 (some "_") (some "sqi") [1] 0 globCl = true := by decide +kernel
+theorem ckL_48_49 : carryOK 48 49 (some "mark") none [] 0 locCl = true := by decide +kernel
+theorem ckG_48_49 : carryOK 48 49 (some "mark") none [] 0 globCl = true := by decide +kernel
+theorem ckL_49_50 : carryOK 49 50 (some "sig") none [] 0 locCl = true := by decide +kernel
+theorem ckG_49_50 : carryOK 49 50 (some "sig") none [] 0 globCl = true := by decide +kernel
+theorem ckL_50_51 : carryOK 50 51 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_50_51 : carryOK 50 51 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_50_53 : carryOK 50 53 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_50_53 : carryOK 50 53 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_51_52 : carryOK 51 52 (some "sig") none [] 0 locCl = true := by decide +kernel
+theorem ckG_51_52 : carryOK 51 52 (some "sig") none [] 0 globCl = true := by decide +kernel
+theorem ckL_52_53 : carryOK 52 53 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_52_53 : carryOK 52 53 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_53_54 : carryOK 53 54 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_53_54 : carryOK 53 54 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_53_60 : carryOK 53 60 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_53_60 : carryOK 53 60 none none [2] 0 globCl = true := by decide +kernel
+theorem ckL_54_55 : carryOK 54 55 (some "_") none [] 0 locCl = true := by decide +kernel
+theorem ckG_54_55 : carryOK 54 55 (some "_") (some "sqi") [2] 0 globCl = true := by decide +kernel
+theorem ckL_55_56 : carryOK 55 56 none none [47] 0 locCl = true := by decide +kernel
+theorem ckG_55_56 : carryOK 55 56 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_55_58 : carryOK 55 58 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_55_58 : carryOK 55 58 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_56_57 : carryOK 56 57 (some "r") none [46] 0 locCl = true := by decide +kernel
+theorem ckG_56_57 : carryOK 56 57 (some "r") none [] 0 globCl = true := by decide +kernel
+theorem ckL_57_59 : carryOK 57 59 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_57_59 : carryOK 57 59 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_58_59 : carryOK 58 59 (some "r") none [46] 0 locCl = true := by decide +kernel
+theorem ckG_58_59 : carryOK 58 59 (some "r") none [] 0 globCl = true := by decide +kernel
+theorem ckL_59_60 : carryOK 59 60 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_59_60 : carryOK 59 60 none none [1] 0 globCl = true := by decide +kernel
+theorem ckL_60_61 : carryOK 60 61 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_60_61 : carryOK 60 61 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_61_62 : carryOK 61 62 none none [46] 0 locCl = true := by decide +kernel
+theorem ckG_61_62 : carryOK 61 62 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_61_69 : carryOK 61 69 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_61_69 : carryOK 61 69 none none [1] 0 globCl = true := by decide +kernel
+theorem ckL_62_63 : carryOK 62 63 (some "_") none [] 0 locCl = true := by decide +kernel
+theorem ckG_62_63 : carryOK 62 63 (some "_") (some "lk_owner") [] 0 globCl = true := by decide +kernel
+theorem ckL_63_64 : carryOK 63 64 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_63_64 : carryOK 63 64 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_64_65 : carryOK 64 65 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_64_65 : carryOK 64 65 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_64_67 : carryOK 64 67 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_64_67 : carryOK 64 67 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_65_66 : carryOK 65 66 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_65_66 : carryOK 65 66 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_66_67 : carryOK 66 67 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_66_67 : carryOK 66 67 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_67_92 : carryOK 67 92 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_67_92 : carryOK 67 92 none none [2] 0 globCl = true := by decide +kernel
+theorem ckL_69_70 : carryOK 69 70 (some "eq") none [17] 0 locCl = true := by decide +kernel
+theorem ckG_69_70 : carryOK 69 70 (some "eq") none [] 0 globCl = true := by decide +kernel
+theorem ckL_70_71 : carryOK 70 71 (some "et") none [18] 0 locCl = true := by decide +kernel
+theorem ckG_70_71 : carryOK 70 71 (some "et") none [] 0 globCl = true := by decide +kernel
+theorem ckL_71_72 : carryOK 71 72 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_71_72 : carryOK 71 72 none (some "nxt") [] 0 globCl = true := by decide +kernel
+theorem ckL_72_73 : carryOK 72 73 (some "tl") none [] 0 locCl = true := by decide +kernel
+theorem ckG_72_73 : carryOK 72 73 (some "tl") none [] 0 globCl = true := by decide +kernel
+theorem ckL_73_74 : carryOK 73 74 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_73_74 : carryOK 73 74 none (some "prv") [] 0 globCl = true := by decide +kernel
+theorem ckL_74_75 : carryOK 74 75 none none [53] 0 locCl = true := by decide +kernel
+theorem ckG_74_75 : carryOK 74 75 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_74_77 : carryOK 74 77 none none [54] 0 locCl = true := by decide +kernel
+theorem ckG_74_77 : carryOK 74 77 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_75_76 : carryOK 75 76 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_75_76 : carryOK 75 76 none (some "head") [] 0 globCl = true := by decide +kernel
+theorem ckL_76_78 : carryOK 76 78 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_76_78 : carryOK 76 78 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_77_78 : carryOK 77 78 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_77_78 : carryOK 77 78 none (some "nxt") [] 0 globCl = true := by decide +kernel
+theorem ckL_78_79 : carryOK 78 79 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_78_79 : carryOK 78 79 none (some "tail") [] 0 globCl = true := by decide +kernel
+theorem ckL_79_80 : carryOK 79 80 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_79_80 : carryOK 79 80 none (some "blk") [] 0 globCl = true := by decide +kernel
+theorem ckL_80_81 : carryOK 80 81 (some "_") none [] 0 locCl = true := by decide +kernel
+theorem ckG_80_81 : carryOK 80 81 (some "_") (some "state") [] 0 globCl = true := by decide +kernel
+theorem ckL_81_82 : carryOK 81 82 (some "_") none [] 0 locCl = true := by decide +kernel
+theorem ckG_81_82 : carryOK 81 82 (some "_") (some "lk_owner") [] 0 globCl = true := by decide +kernel
+theorem ckL_82_83 : carryOK 82 83 (some "st2") none [] 0 locCl = true := by decide +kernel
+theorem ckG_82_83 : carryOK 82 83 (some "st2") none [5] 0 globCl = true := by decide +kernel
+theorem ckL_83_84 : carryOK 83 84 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_83_84 : carryOK 83 84 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_83_87 : carryOK 83 87 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_83_87 : carryOK 83 87 none none [2, 4, 6] 0 globCl = true := by decide +kernel
+theorem ckL_84_85 : carryOK 84 85 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_84_85 : carryOK 84 85 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_85_86 : carryOK 85 86 (some "st2") none [] 0 locCl = true := by decide +kernel
+theorem ckG_85_86 : carryOK 85 86 (some "st2") none [5] 0 globCl = true := by decide +kernel
+theorem ckL_86_83 : carryOK 86 83 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_86_83 : carryOK 86 83 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_87_88 : carryOK 87 88 (some "_") none [] 0 locCl = true := by decide +kernel
+theorem ckG_87_88 : carryOK 87 88 (some "_") (some "state") [3] 0 globCl = true := by decide +kernel
+theorem ckL_88_89 : carryOK 88 89 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_88_89 : carryOK 88 89 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_88_91 : carryOK 88 91 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_88_91 : carryOK 88 91 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_89_90 : carryOK 89 90 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_89_90 : carryOK 89 90 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_90_91 : carryOK 90 91 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_90_91 : carryOK 90 91 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_91_92 : carryOK 91 92 (some "r") none [46] 0 locCl = true := by decide +kernel
+theorem ckG_91_92 : carryOK 91 92 (some "r") none [] 0 globCl = true := by decide +kernel
+theorem ckL_92_325 : carryOK 92 325 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_92_325 : carryOK 92 325 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_93_94 : carryOK 93 94 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_93_94 : carryOK 93 94 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_93_150 : carryOK 93 150 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_93_150 : carryOK 93 150 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_94_95 : carryOK 94 95 (some "n") none [] 0 locCl = true := by decide +kernel
+theorem ckG_94_95 : carryOK 94 95 (some "n") none [] 0 globCl = true := by decide +kernel
+theorem ckL_95_96 : carryOK 95 96 (some "i") none [8] 0 locCl = true := by decide +kernel
+theorem ckG_95_96 : carryOK 95 96 (some "i") none [] 0 globCl = true := by decide +kernel
+theorem ckL_96_97 : carryOK 96 97 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_96_97 : carryOK 96 97 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_97_98 : carryOK 97 98 (some "tk") none [] 0 locCl = true := by decide +kernel
+theorem ckG_97_98 : carryOK 97 98 (some "tk") (some "lk_next") [11] 0 globCl = true := by decide +kernel
+theorem ckL_98_99 : carryOK 98 99 (some "sv") none [] 0 locCl = true := by decide +kernel
+theorem ckG_98_99 : carryOK 98 99 (some "sv") none [15] 0 globCl = true := by decide +kernel
+theorem ckL_99_100 : carryOK 99 100 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_99_100 : carryOK 99 100 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_99_103 : carryOK 99 103 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_99_103 : carryOK 99 103 none none [13] 0 globCl = true := by decide +kernel
+theorem ckL_100_101 : carryOK 100 101 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_100_101 : carryOK 100 101 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_101_102 : carryOK 101 102 (some "sv") none [] 0 locCl = true := by decide +kernel
+theorem ckG_101_102 : carryOK 101 102 (some "sv") none [15] 0 globCl = true := by decide +kernel
+theorem ckL_102_99 : carryOK 102 99 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_102_99 : carryOK 102 99 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_103_104 : carryOK 103 104 (some "i") none [8] 0 locCl = true := by decide +kernel
+theorem ckG_103_104 : carryOK 103 104 (some "i") none [11, 13] 0 globCl = true := by decide +kernel
+theorem ckL_104_105 : carryOK 104 105 (some "woken") none [] 0 locCl = true := by decide +kernel
+theorem ckG_104_105 : carryOK 104 105 (some "woken") none [] 0 globCl = true := by decide +kernel
+theorem ckL_105_106 : carryOK 105 106 (some "more") none [] 0 locCl = true := by decide +kernel
+theorem ckG_105_106 : carryOK 105 106 (some "more") none [] 0 globCl = true := by decide +kernel
+theorem ckL_106_107 : carryOK 106 107 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_106_107 : carryOK 106 107 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_106_146 : carryOK 106 146 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_106_146 : carryOK 106 146 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_107_108 : carryOK 107 108 (some "nc") none [36] 0 locCl = true := by decide +kernel
+theorem ckG_107_108 : carryOK 107 108 (some "nc") none [] 0 globCl = true := by decide +kernel
+theorem ckL_108_109 : carryOK 108 109 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_108_109 : carryOK 108 109 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_108_121 : carryOK 108 121 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_108_121 : carryOK 108 121 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_109_110 : carryOK 109 110 (some "nq") none [35] 0 locCl = true := by decide +kernel
+theorem ckG_109_110 : carryOK 109 110 (some "nq") none [] 0 globCl = true := by decide +kernel
+theorem ckL_110_111 : carryOK 110 111 (some "nc") none [] 0 locCl = true := by decide +kernel
+theorem ckG_110_111 : carryOK 110 111 (some "nc") none [] 0 globCl = true := by decide +kernel
+theorem ckL_111_112 : carryOK 111 112 (some "m") none [] 0 locCl = true := by decide +kernel
+theorem ckG_111_112 : carryOK 111 112 (some "m") none [] 0 globCl = true := by decide +kernel
+theorem ckL_112_113 : carryOK 112 113 none none [37] 0 locCl = true := by decide +kernel
+theorem ckG_112_113 : carryOK 112 113 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_112_120 : carryOK 112 120 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_112_120 : carryOK 112 120 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_113_114 : carryOK 113 114 (some "wa") none [] 0 locCl = true := by decide +kernel
+theorem ckG_113_114 : carryOK 113 114 (some "wa") none [] 0 globCl = true := by decide +kernel
+theorem ckL_114_115 : carryOK 114 115 (some "wb") none [] 0 locCl = true := by decide +kernel
+theorem ckG_114_115 : carryOK 114 115 (some "wb") none [] 0 globCl = true := by decide +kernel
+theorem ckL_115_116 : carryOK 115 116 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_115_116 : carryOK 115 116 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_115_118 : carryOK 115 118 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_115_118 : carryOK 115 118 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_116_117 : carryOK 116 117 (some "m") none [] 0 locCl = true := by decide +kernel
+theorem ckG_116_117 : carryOK 116 117 (some "m") none [] 0 globCl = true := by decide +kernel
+theorem ckL_117_119 : carryOK 117 119 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_117_119 : carryOK 117 119 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_118_119 : carryOK 118 119 (some "nc") none [] 0 locCl = true := by decide +kernel
+theorem ckG_118_119 : carryOK 118 119 (some "nc") none [] 0 globCl = true := by decide +kernel
+theorem ckL_119_112 : carryOK 119 112 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_119_112 : carryOK 119 112 none none [] 0 globCl = true := by decide +kernel
+
 set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w0 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hhi : (s.cpu k).pc < 30) :
     Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 30 with hp
-  · sq_cur hp   -- 0
-  · sq_ownst hp   -- 1
-  · sq_local hp   -- 2
-  · sq_local hp   -- 3
-  · sq_local hp   -- 4
-  · sq_local hp   -- 5
-  · sq_local hp   -- 6
-  · sq_local hp   -- 7
-  · sq_local hp   -- 8
-  · sq_local hp   -- 9
-  · sq_local hp   -- 10
-  · sq_local hp   -- 11
-  · sq_local hp   -- 12
-  · sq_local hp   -- 13
-  · sq_markZ hp   -- 14
-  · sq_local hp   -- 15
-  · sq_local hp   -- 16
-  · sq_local hp   -- 17
-  · sq_local hp   -- 18
-  · sq_take1 hp   -- 19
-  · sq_local hp   -- 20
-  · sq_local hp   -- 21
-  · sq_local hp   -- 22
-  · sq_local hp   -- 23
-  · sq_local hp   -- 24
-  · sq_local hp   -- 25
-  · sq_local hp   -- 26
-  · sq_local hp   -- 27
-  · sq_local hp   -- 28
-  · sq_local hp   -- 29
+  · have g_sqiRun := (h.glob k).sqiRun   -- 0
+    cut_at hp g_sqiRun
+    have hLC := ckL_0_1
+    have hGC := ckG_0_1
+    sq_cur hp
+  · have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun   -- 1
+    cut_at hp g_cur g_sqiRun
+    have hLC := ckL_1_2
+    have hGC := ckG_1_2
+    sq_ownst hp
+  · have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 2
+    cut_at hp g_cur g_sqiRun g_running
+    have hLC := ckL_2_3
+    have hGC := ckG_2_3
+    sq_local hp
+  · have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 3
+    cut_at hp g_cur g_sqiRun g_running
+    have hLC := ckL_3_4
+    have hGC := ckG_3_4
+    sq_local hp
+  · have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 4
+    cut_at hp g_cur g_sqiRun g_running
+    have hLC := ckL_4_5
+    have hGC := ckG_4_5
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 5
+    cut_at hp l_chanA g_cur g_sqiRun g_running
+    have hLC := ckL_5_6
+    have hGC := ckG_5_6
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 6
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_6_7
+    have hGC := ckG_6_7
+    have hLC2 := ckL_6_93
+    have hGC2 := ckG_6_93
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 7
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_7_8
+    have hGC := ckG_7_8
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 8
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_8_9
+    have hGC := ckG_8_9
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 9
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_9_10
+    have hGC := ckG_9_10
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 10
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_10_11
+    have hGC := ckG_10_11
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 11
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_11_12
+    have hGC := ckG_11_12
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 12
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_12_13
+    have hGC := ckG_12_13
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 13
+    cut_at hp l_chanA l_chanB l_wT g_cur g_sqiRun g_running
+    have hLC := ckL_13_14
+    have hGC := ckG_13_14
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 14
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running
+    have hLC := ckL_14_15
+    have hGC := ckG_14_15
+    sq_markZ hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 15
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running
+    have hLC := ckL_15_16
+    have hGC := ckG_15_16
+    have hLC2 := ckL_15_18
+    have hGC2 := ckG_15_18
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 16
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running
+    have hLC := ckL_16_17
+    have hGC := ckG_16_17
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 17
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running
+    have hLC := ckL_17_18
+    have hGC := ckG_17_18
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 18
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running
+    have hLC := ckL_18_19
+    have hGC := ckG_18_19
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 19
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running
+    have hLC := ckL_19_20
+    have hGC := ckG_19_20
+    sq_take1 hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1   -- 20
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1
+    have hLC := ckL_20_21
+    have hGC := ckG_20_21
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_fr1 := (h.glob k).fr1   -- 21
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_fr1
+    have hLC := ckL_21_22
+    have hGC := ckG_21_22
+    have hLC2 := ckL_21_25
+    have hGC2 := ckG_21_25
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1   -- 22
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1
+    have hLC := ckL_22_23
+    have hGC := ckG_22_23
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1   -- 23
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1
+    have hLC := ckL_23_24
+    have hGC := ckG_23_24
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_fr1 := (h.glob k).fr1   -- 24
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_fr1
+    have hLC := ckL_24_21
+    have hGC := ckG_24_21
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 25
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_25_26
+    have hGC := ckG_25_26
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 26
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_26_27
+    have hGC := ckG_26_27
+    have hLC2 := ckL_26_32
+    have hGC2 := ckG_26_32
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 27
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_27_28
+    have hGC := ckG_27_28
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 28
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_28_29
+    have hGC := ckG_28_29
+    have hLC2 := ckL_28_31
+    have hGC2 := ckG_28_31
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 29
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_29_30
+    have hGC := ckG_29_30
+    sq_local hp
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -55,36 +474,172 @@ theorem inv_step_w1 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 30 ≤ 
     Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 30 .. 60 with hp
   · omega
-  · sq_local hp   -- 30
-  · sq_local hp   -- 31
-  · sq_local hp   -- 32
-  · sq_local hp   -- 33
-  · sq_local hp   -- 34
-  · sq_local hp   -- 35
-  · sq_local hp   -- 36
-  · sq_local hp   -- 37
-  · sq_local hp   -- 38
-  · sq_local hp   -- 39
-  · sq_local hp   -- 40
-  · sq_local hp   -- 41
-  · sq_local hp   -- 42
-  · sq_local hp   -- 43
-  · sq_local hp   -- 44
-  · sq_irr hp   -- 45
-  · sq_irr hp   -- 46
-  · sq_sqiW hp   -- 47
-  · sq_v48 hp   -- 48
-  · sq_local hp   -- 49
-  · sq_local hp   -- 50
-  · sq_local hp   -- 51
-  · sq_local hp   -- 52
-  · sq_v53 hp   -- 53
-  · sq_sqiWc hp   -- 54
-  · sq_local hp   -- 55
-  · sq_local hp   -- 56
-  · sq_local hp   -- 57
-  · sq_local hp   -- 58
-  · sq_local hp   -- 59
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 30
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_30_31
+    have hGC := ckG_30_31
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 31
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_31_44
+    have hGC := ckG_31_44
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 32
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_32_33
+    have hGC := ckG_32_33
+    have hLC2 := ckL_32_44
+    have hGC2 := ckG_32_44
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 33
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_33_34
+    have hGC := ckG_33_34
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 34
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_34_35
+    have hGC := ckG_34_35
+    have hLC2 := ckL_34_37
+    have hGC2 := ckG_34_37
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 35
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_35_36
+    have hGC := ckG_35_36
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 36
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_36_37
+    have hGC := ckG_36_37
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 37
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_37_38
+    have hGC := ckG_37_38
+    have hLC2 := ckL_37_40
+    have hGC2 := ckG_37_40
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 38
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_38_39
+    have hGC := ckG_38_39
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 39
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_39_43
+    have hGC := ckG_39_43
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 40
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_40_41
+    have hGC := ckG_40_41
+    have hLC2 := ckL_40_43
+    have hGC2 := ckG_40_43
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 41
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_41_42
+    have hGC := ckG_41_42
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 42
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_42_43
+    have hGC := ckG_42_43
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 43
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_43_44
+    have hGC := ckG_43_44
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 44
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_44_45
+    have hGC := ckG_44_45
+    have hLC2 := ckL_44_61
+    have hGC2 := ckG_44_61
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 45
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_45_46
+    have hGC := ckG_45_46
+    sq_irr hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 46
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_46_47
+    have hGC := ckG_46_47
+    sq_irr hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 47
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_47_48
+    have hGC := ckG_47_48
+    sq_sqiW hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 48
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_48_49
+    have hGC := ckG_48_49
+    sq_v48 hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 49
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_49_50
+    have hGC := ckG_49_50
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 50
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_50_51
+    have hGC := ckG_50_51
+    have hLC2 := ckL_50_53
+    have hGC2 := ckG_50_53
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 51
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_51_52
+    have hGC := ckG_51_52
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 52
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_52_53
+    have hGC := ckG_52_53
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 53
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_53_54
+    have hGC := ckG_53_54
+    have hLC2 := ckL_53_60
+    have hGC2 := ckG_53_60
+    sq_v53 hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 54
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_54_55
+    have hGC := ckG_54_55
+    sq_sqiWc hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_r0 := (h.loc k).r0; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 55
+    cut_at hp l_chanA l_chanB l_wT l_wI l_r0 g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_55_56
+    have hGC := ckG_55_56
+    have hLC2 := ckL_55_58
+    have hGC2 := ckG_55_58
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_mk56 := (h.loc k).mk56; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 56
+    cut_at hp l_chanA l_chanB l_wT l_wI l_mk56 g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_56_57
+    have hGC := ckG_56_57
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 57
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_57_59
+    have hGC := ckG_57_59
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 58
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_58_59
+    have hGC := ckG_58_59
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 59
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_59_60
+    have hGC := ckG_59_60
+    sq_local hp
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -93,36 +648,162 @@ theorem inv_step_w2 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 60 ≤ 
     Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 60 .. 90 with hp
   · omega
-  · sq_local hp   -- 60
-  · sq_local hp   -- 61
-  · sq_rel1 hp   -- 62
-  · sq_local hp   -- 63
-  · sq_local hp   -- 64
-  · sq_local hp   -- 65
-  · sq_local hp   -- 66
-  · sq_local hp   -- 67
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 60
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_wSqi g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_60_61
+    have hGC := ckG_60_61
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 61
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_wSqi g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_61_62
+    have hGC := ckG_61_62
+    have hLC2 := ckL_61_69
+    have hGC2 := ckG_61_69
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 62
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_62_63
+    have hGC := ckG_62_63
+    sq_rel1 hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 63
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running
+    have hLC := ckL_63_64
+    have hGC := ckG_63_64
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 64
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running
+    have hLC := ckL_64_65
+    have hGC := ckG_64_65
+    have hLC2 := ckL_64_67
+    have hGC2 := ckG_64_67
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 65
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running
+    have hLC := ckL_65_66
+    have hGC := ckG_65_66
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 66
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running
+    have hLC := ckL_66_67
+    have hGC := ckG_66_67
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 67
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running
+    have hLC := ckL_67_92
+    have hGC := ckG_67_92
+    sq_local hp
   · sq_dead hp   -- 68
-  · sq_local hp   -- 69
-  · sq_local hp   -- 70
-  · sq_offE hp   -- 71
-  · sq_local hp   -- 72
-  · sq_offE hp   -- 73
-  · sq_local hp   -- 74
-  · sq_linkW hp   -- 75
-  · sq_local hp   -- 76
-  · sq_linkW hp   -- 77
-  · sq_tailE hp   -- 78
-  · sq_irr hp   -- 79
-  · sq_block hp   -- 80
-  · sq_serve hp   -- 81
-  · sq_lf hp with (have hst0 := st_asleep h hc k (by view_fact hp); have hst : s.g "state" ((s.cpu k).l "t") = 0 ∨ s.g "state" ((s.cpu k).l "t") = 3 := by rw [l_wT]; simpa only [BLOCKED, WAKING] using hst0)   -- 82
-  · sq_v83 hp   -- 83
-  · sq_local hp   -- 84
-  · sq_lf hp with (have hst0 := st_asleep h hc k (by view_fact hp); have hst : s.g "state" ((s.cpu k).l "t") = 0 ∨ s.g "state" ((s.cpu k).l "t") = 3 := by rw [l_wT]; simpa only [BLOCKED, WAKING] using hst0)   -- 85
-  · sq_local hp   -- 86
-  · sq_ownst hp   -- 87
-  · sq_local hp   -- 88
-  · sq_local hp   -- 89
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 69
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_69_70
+    have hGC := ckG_69_70
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 70
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_70_71
+    have hGC := ckG_70_71
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have l_eW2 := (h.loc k).eW2; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 71
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 l_eW2 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_71_72
+    have hGC := ckG_71_72
+    sq_offE hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have l_eW2 := (h.loc k).eW2; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 72
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 l_eW2 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_72_73
+    have hGC := ckG_72_73
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have l_eW2 := (h.loc k).eW2; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 73
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 l_eW2 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_73_74
+    have hGC := ckG_73_74
+    sq_offE hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have l_eW2 := (h.loc k).eW2; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 74
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 l_eW2 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_74_75
+    have hGC := ckG_74_75
+    have hLC2 := ckL_74_77
+    have hGC2 := ckG_74_77
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have l_eW2 := (h.loc k).eW2; have l_eT0 := (h.loc k).eT0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 75
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 l_eW2 l_eT0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_75_76
+    have hGC := ckG_75_76
+    sq_linkW hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have l_eW2 := (h.loc k).eW2; have l_eT0 := (h.loc k).eT0; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 76
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 l_eW2 l_eT0 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_76_78
+    have hGC := ckG_76_78
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have l_eW2 := (h.loc k).eW2; have l_eT1 := (h.loc k).eT1; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 77
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 l_eW2 l_eT1 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_77_78
+    have hGC := ckG_77_78
+    sq_linkW hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_eW1 := (h.loc k).eW1; have l_eW2 := (h.loc k).eW2; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 78
+    cut_at hp l_chanA l_chanB l_wT l_wI l_eW1 l_eW2 g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_78_79
+    have hGC := ckG_78_79
+    sq_tailE hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 79
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_79_80
+    have hGC := ckG_79_80
+    sq_irr hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 80
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_wSqi g_running g_tk1 g_cr1
+    have hLC := ckL_80_81
+    have hGC := ckG_80_81
+    sq_block hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_wSqi := (h.glob k).wSqi; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 81
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_wSqi g_tk1 g_cr1
+    have hLC := ckL_81_82
+    have hGC := ckG_81_82
+    sq_serve hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur   -- 82
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur
+    have hLC := ckL_82_83
+    have hGC := ckG_82_83
+    sq_lf hp with (have hst0 := st_asleep h hc k (by view_fact hp); have hst : s.g "state" ((s.cpu k).l "t") = 0 ∨ s.g "state" ((s.cpu k).l "t") = 3 := by rw [l_wT]; simpa only [BLOCKED, WAKING] using hst0)
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_st2 := (h.glob k).st2   -- 83
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_st2
+    have hLC := ckL_83_84
+    have hGC := ckG_83_84
+    have hLC2 := ckL_83_87
+    have hGC2 := ckG_83_87
+    sq_v83 hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur   -- 84
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur
+    have hLC := ckL_84_85
+    have hGC := ckG_84_85
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur   -- 85
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur
+    have hLC := ckL_85_86
+    have hGC := ckG_85_86
+    sq_lf hp with (have hst0 := st_asleep h hc k (by view_fact hp); have hst : s.g "state" ((s.cpu k).l "t") = 0 ∨ s.g "state" ((s.cpu k).l "t") = 3 := by rw [l_wT]; simpa only [BLOCKED, WAKING] using hst0)
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_st2 := (h.glob k).st2   -- 86
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_st2
+    have hLC := ckL_86_83
+    have hGC := ckG_86_83
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_awake := (h.glob k).awake; have g_markW := (h.glob k).markW   -- 87
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_awake g_markW
+    have hLC := ckL_87_88
+    have hGC := ckG_87_88
+    sq_ownst hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_markW := (h.glob k).markW   -- 88
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_markW
+    have hLC := ckL_88_89
+    have hGC := ckG_88_89
+    have hLC2 := ckL_88_91
+    have hGC2 := ckG_88_91
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_markW := (h.glob k).markW   -- 89
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_markW
+    have hLC := ckL_89_90
+    have hGC := ckG_89_90
+    sq_local hp
   · omega
 
 set_option maxHeartbeats 4000000 in
@@ -131,36 +812,168 @@ theorem inv_step_w3 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 90 ≤ 
     Inv (step prog s k v) := by
   pc_cases (s.cpu k).pc : 90 .. 120 with hp
   · omega
-  · sq_local hp   -- 90
-  · sq_local hp   -- 91
-  · sq_local hp   -- 92
-  · sq_local hp   -- 93
-  · sq_local hp   -- 94
-  · sq_local hp   -- 95
-  · sq_local hp   -- 96
-  · sq_take1 hp   -- 97
-  · sq_local hp   -- 98
-  · sq_local hp   -- 99
-  · sq_local hp   -- 100
-  · sq_local hp   -- 101
-  · sq_local hp   -- 102
-  · sq_local hp   -- 103
-  · sq_local hp   -- 104
-  · sq_local hp   -- 105
-  · sq_local hp   -- 106
-  · sq_local hp   -- 107
-  · sq_local hp   -- 108
-  · sq_local hp   -- 109
-  · sq_lf hp with have hsc := scan_head hc ((s.cpu k).l "i") (by omega) (by simp only [NQ]; omega)   -- 110
-  · sq_local hp   -- 111
-  · sq_local hp   -- 112
-  · sq_local hp   -- 113
-  · sq_local hp   -- 114
-  · sq_local hp   -- 115
-  · sq_local hp   -- 116
-  · sq_local hp   -- 117
-  · sq_lf hp with (have hsc0 := (hh k).scan (by unfold scanning; omega); have hsc := chain_next (hc.ls.chain ((s.cpu k).l "i") (by omega) (by simp only [NQ]; omega)) (hsc0.resolve_left l_scanNZ))   -- 118
-  · sq_local hp   -- 119
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_markW := (h.glob k).markW   -- 90
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_markW
+    have hLC := ckL_90_91
+    have hGC := ckG_90_91
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_markW := (h.glob k).markW   -- 91
+    cut_at hp l_chanA l_chanB l_wT l_wI g_cur g_sqiRun g_running g_markW
+    have hLC := ckL_91_92
+    have hGC := ckG_91_92
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_wT := (h.loc k).wT; have l_wI := (h.loc k).wI; have l_rRet := (h.loc k).rRet; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 92
+    cut_at hp l_chanA l_chanB l_wT l_wI l_rRet g_cur g_sqiRun g_running
+    have hLC := ckL_92_325
+    have hGC := ckG_92_325
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 93
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_93_94
+    have hGC := ckG_93_94
+    have hLC2 := ckL_93_150
+    have hGC2 := ckG_93_150
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 94
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_94_95
+    have hGC := ckG_94_95
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 95
+    cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
+    have hLC := ckL_95_96
+    have hGC := ckG_95_96
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 96
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running
+    have hLC := ckL_96_97
+    have hGC := ckG_96_97
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 97
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running
+    have hLC := ckL_97_98
+    have hGC := ckG_97_98
+    sq_take1 hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1   -- 98
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1
+    have hLC := ckL_98_99
+    have hGC := ckG_98_99
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_fr1 := (h.glob k).fr1   -- 99
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1 g_fr1
+    have hLC := ckL_99_100
+    have hGC := ckG_99_100
+    have hLC2 := ckL_99_103
+    have hGC2 := ckG_99_103
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1   -- 100
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1
+    have hLC := ckL_100_101
+    have hGC := ckG_100_101
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1   -- 101
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1
+    have hLC := ckL_101_102
+    have hGC := ckG_101_102
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_fr1 := (h.glob k).fr1   -- 102
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1 g_fr1
+    have hLC := ckL_102_99
+    have hGC := ckG_102_99
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 103
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_103_104
+    have hGC := ckG_103_104
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 104
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_104_105
+    have hGC := ckG_104_105
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 105
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_105_106
+    have hGC := ckG_105_106
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 106
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_106_107
+    have hGC := ckG_106_107
+    have hLC2 := ckL_106_146
+    have hGC2 := ckG_106_146
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 107
+    cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_107_108
+    have hGC := ckG_107_108
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_ncZ := (h.loc k).ncZ; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 108
+    cut_at hp l_chanA l_chanB l_kI l_ncZ g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_108_109
+    have hGC := ckG_108_109
+    have hLC2 := ckL_108_121
+    have hGC2 := ckG_108_121
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_ncZ := (h.loc k).ncZ; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 109
+    cut_at hp l_chanA l_chanB l_kI l_ncZ g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_109_110
+    have hGC := ckG_109_110
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 110
+    cut_at hp l_chanA l_chanB l_kI l_nq g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_110_111
+    have hGC := ckG_110_111
+    sq_lf hp with have hsc := scan_head hc ((s.cpu k).l "i") (by omega) (by simp only [NQ]; omega)
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 111
+    cut_at hp l_chanA l_chanB l_kI l_nq g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_111_112
+    have hGC := ckG_111_112
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 112
+    cut_at hp l_chanA l_chanB l_kI l_nq g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_112_113
+    have hGC := ckG_112_113
+    have hLC2 := ckL_112_120
+    have hGC2 := ckG_112_120
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have l_scanNZ := (h.loc k).scanNZ; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 113
+    cut_at hp l_chanA l_chanB l_kI l_nq l_scanNZ g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_113_114
+    have hGC := ckG_113_114
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have l_scanNZ := (h.loc k).scanNZ; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 114
+    cut_at hp l_chanA l_chanB l_kI l_nq l_scanNZ g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_114_115
+    have hGC := ckG_114_115
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have l_scanNZ := (h.loc k).scanNZ; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 115
+    cut_at hp l_chanA l_chanB l_kI l_nq l_scanNZ g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_115_116
+    have hGC := ckG_115_116
+    have hLC2 := ckL_115_118
+    have hGC2 := ckG_115_118
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have l_scanNZ := (h.loc k).scanNZ; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 116
+    cut_at hp l_chanA l_chanB l_kI l_nq l_scanNZ g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_116_117
+    have hGC := ckG_116_117
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have l_scanNZ := (h.loc k).scanNZ; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 117
+    cut_at hp l_chanA l_chanB l_kI l_nq l_scanNZ g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_117_119
+    have hGC := ckG_117_119
+    sq_local hp
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have l_scanNZ := (h.loc k).scanNZ; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 118
+    cut_at hp l_chanA l_chanB l_kI l_nq l_scanNZ g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_118_119
+    have hGC := ckG_118_119
+    sq_lf hp with (have hsc0 := (hh k).scan (by unfold scanning; omega); have hsc := chain_next (hc.ls.chain ((s.cpu k).l "i") (by omega) (by simp only [NQ]; omega)) (hsc0.resolve_left l_scanNZ))
+  · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have l_nq := (h.loc k).nq; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1   -- 119
+    cut_at hp l_chanA l_chanB l_kI l_nq g_cur g_sqiRun g_running g_tk1 g_cr1
+    have hLC := ckL_119_112
+    have hGC := ckG_119_112
+    sq_local hp
   · omega
 
 end Scheduler.Sleepq

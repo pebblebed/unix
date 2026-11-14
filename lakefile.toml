@@ -383,6 +383,7 @@ roots = [
   "scheduler.sleepq_gen",
   "scheduler.sleepq_inv",
   "scheduler.sleepq_list",
+  "scheduler.sleepq_data",
   "scheduler.sleepq_step",
   "scheduler.sleepq_tso",
   "scheduler.sleepq_w1",

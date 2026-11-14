@@ -650,9 +650,10 @@ their lines here say: "Slow step theorems", below):
     files/walk_inv, walk_j,
       walk_facts, walk_text,
       alone, walk              <2 each
-    scheduler/sleepq_w1, w2, w3 ~48, ~45, ~28 (326 pcs in eleven windows,
-                                       every pc by its kind's macro;
-                                       3.8 GB peak)
+    scheduler/sleepq_w1, w2, w3 ~48 each on a cloud container (326 pcs
+                                       in eleven windows, every pc by
+                                       its kind's macro, LocOK and
+                                       GlobOK carried; 2.5 GB peak)
     scheduler/sleepq_frame, sleepq_list  ~5 each (the steps by the word
                                        they write)
     scheduler/sleepq_tso         <5   (windows and the instruction
@@ -1505,6 +1506,28 @@ the old proof with `pull` alone, then without `closer`, put two
 thirds of a pc in the two (0.23 s each), the rest in the run.
 `hp ▸ h` fails to compute its motive at pc 0, where the numeral is
 also the CPU's `Fin 1` index; `rw [hp] at h` does not.
+
+Part of an invariant carried (scheduler/sleepq_data.lean; PLAN.md,
+X8c). Beside LocOK and GlobOK the sleep queue has HoldOK over a
+witness and the views' equation; those are proved as before and
+only the two structures are data, which still halved the windows.
+Three things outside the reader's fragment were brought in by the
+generator, model/clause_gen.py untouched: a field that reads the pc
+through a function (`lk1 c`: `lo` inside 163..281, `i` outside) is
+two clauses, its range conjoined with the function's range and with
+its negation, a pc test the reader takes, and three lemmas a field
+(`GlobOK.tk1_lo`, `_i`, `_of`) give it back; a conjunction of two
+clauses whose facts read the pc (`sqiZ`) is two clauses; and an
+operator the tokenizer lacks (`%`) is added from the script, by
+replacing `TOK` and `P.tmul` in the imported module. Two traps. The
+checks must be theorems of their own ahead of the windows
+(`ckL_p_q`, `ckG_p_q`), the windows citing them: a `decide +kernel`
+inside a window adds a lemma to the environment and waits for the
+window before it, so the module ran on one thread (w3: 48 s so, 108
+s with the checks inline, of which "blocked" 110 in the profile; a
+first try that is slower is this before anything else). And a step
+module written by a script (scheduler/sleepq_mkstep.py) can have
+drifted from its script by hand edits: run it first and diff.
 
 
 A check the kernel runs, without the walk (model/Trie.lean).
