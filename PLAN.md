@@ -2464,7 +2464,8 @@ stated: the fork's clause holds outside the creator's window (104,
 105); unwindowed it needs the start flag clear of every cached and
 unborn record, true on executions and no invariant's clause. And
 off_cpu_saved_life excepts the record being reset, at 41.
-(6) [taken, 2026-11-14] x86-TSO for the whole, as
+(6) [done, 2026-11-14, 709fac2, 43f19b0 and 51e531b] x86-TSO for the
+whole, as
 arch/x86_64/hal/fpu_loop_tso.lean (model/Switch.lean): the larger
 model, for the stable set (the plain loads of `start`, `sblk`,
 `reaping`, `reap_next`, `chead`, `state` of another thread at 34 and
@@ -2604,6 +2605,49 @@ a thread only if ..."), is not carried: under x86-TSO a step appends
 to a buffer and a flush changes memory, and which thread's ghost a
 flush changes is a statement about buffers nobody has asked for. The
 invariant it serves is carried whole.
+DONE, 2026-11-14, each step landed with the whole gate (make, the
+boot test, test/diff): 709fac2 (step 1), 43f19b0 (step 2), 51e531b
+(step 3). In one sentence: every theorem of life2_thm.lean,
+life2_queue.lean and fpu_life.lean but val_step_life holds of the
+drained view of every x86-TSO state of life2.lean's program, with no
+discipline assumed, and the view is an SC state of a comparison
+program that differs from it at three instructions. Guarantees.lean's
+row "Threads are conserved" cites the `_tso` theorems and says of
+what they are; threads/INVARIANTS.md and arch/x86_64/INVARIANTS.md
+say the same.
+Owed after it, none blocking:
+- Stale headers, not edited (an edit rebuilds the family):
+  threads/life2.lean and threads/life2_thm.lean still call x86-TSO
+  owed, and arch/x86_64/hal/fpu_life.lean's points at this grain.
+- threads/thread_life.lean, the module thread_life.c is emitted
+  from, has the same two loads (its thread_reap and thread_exit are
+  life2.lean's text) and no x86-TSO module. Step 2's construction
+  would carry it; its program has no creation, so the stable set is
+  smaller.
+- The construction lifted into model/, when a second program wants
+  it (step 2's last sentences).
+- val_step_life under x86-TSO, if a statement of it is wanted.
+- tools/sim_mutate.py does not know life2_sim.py, in either mode;
+  the seven wrong programs and two wrong machines are run by hand.
+For the owner to rule, none blocking:
+(i) The form. "Under x86-TSO" here means "of the drained view, which
+is an SC state of the comparison program", not "of an SC state of the
+program". For this program the second is not to be had (finding
+(b)). Recommended: accept the form; it is what the invariants need,
+and they are what the C relies on.
+(ii) thread_exit's first read of `zombies` (thread_life.c). It is
+correct as it is, and it is the one place where this program's
+x86-TSO runs are not sequentially consistent ones. Making the read
+part of the loop's compare-and-swap (start from a `xold` of
+THREAD_NONE and let the first failed compare-and-swap return the
+head) would remove the load and make the comparison program's third
+change unnecessary, at the cost of one more locked instruction on an
+exit that finds zombies waiting. Recommended: leave it; the proof
+does not need it.
+(iii) thread_reap's two stores of `reaping`. Plain stores are right
+(the word is the flag holder's alone). Nothing to change; named here
+because a later reader of the bridge will ask why a plain store is
+modelled as an exchange.
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
