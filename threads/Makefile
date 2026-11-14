@@ -33,7 +33,9 @@ $(GEN): thread.lean thread_tso.lean thread_gen.lean $(ROOT)/model/Lang.lean $(RO
 # thread_life_inv.lean), life2_sched.lean (the scheduler's facts at
 # this program's pcs), life2_at.lean and life2_frame.lean, life2_cache
 # .lean (the thread cache's lock), life2_tok*.lean (the token and its
-# step theorem) and life2_step*.lean (the lifetime invariant's).
+# step theorem) and life2_step*.lean (the lifetime invariant's). So is
+# arch/x86_64/hal/fpu_life.lean, the floating-point invariant of that
+# program, which imports life2_thm.lean.
 $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life_thm.lean \
          life2.lean life2_inv.lean life2_sched.lean life2_at.lean life2_frame.lean \
          life2_cache.lean life2_tok.lean life2_tok_tac.lean life2_tok_w1.lean \
@@ -41,13 +43,14 @@ $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life
          life2_step_w2.lean life2_step.lean life2_thm.lean life2_queue.lean \
          thread_alloc.lean $(ROOT)/scheduler/whole2.lean \
          $(ROOT)/scheduler/loop_tso2.lean $(ROOT)/arch/x86_64/hal/fpu_loop.lean \
+         $(ROOT)/arch/x86_64/hal/fpu_life.lean \
          thread_life_gen.lean thread_wakers.lean thread_wakers_step.lean thread_wakers_thm.lean \
          $(ROOT)/scheduler/loop.lean $(ROOT)/scheduler/loop_step.lean \
          $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build thread_life_gen threads.thread_wakers_thm threads.life2 \
-	  threads.life2_queue
+	  threads.life2_queue arch.x86_64.hal.fpu_life
 
 $(AGEN): thread_alloc.lean thread_alloc_list.lean thread_alloc_inv.lean thread_alloc_step.lean \
          thread_alloc_tso.lean thread_alloc_gen.lean $(ROOT)/concurrency/corelock.lean \

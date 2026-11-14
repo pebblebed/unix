@@ -78,6 +78,7 @@ roots = [
   "arch.x86_64.hal.fpu_defer_inv",
   "arch.x86_64.hal.fpu_defer_step",
   "arch.x86_64.hal.fpu_defer_thm",
+  "arch.x86_64.hal.fpu_life",
   "arch.x86_64.hal.fpu_defer_tso",
   "arch.x86_64.hal.fpu_tso",
   "arch.x86_64.hal.intr",

@@ -117,7 +117,10 @@ What builds what
                                 _tok_step), _step (with _step_tac,
                                 _step_w1, _step_w2), life2_thm and
                                 life2_queue, which imports them all
-                                and is named in its lake build line;
+                                and is named in its lake build line,
+                                as is arch/x86_64/hal/fpu_life.lean
+                                (fpu_loop.lean's invariant of that
+                                program, over life2_thm);
                                 proves the proof-only thread_wakers
                                 (with _step and _thm), named in its
                                 lake build line; proves

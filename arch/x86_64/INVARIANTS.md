@@ -1527,7 +1527,17 @@ establishes is taken as an axiom by everything that runs after it.
     a child's image is its parent's state at the fork, and a dead
     thread's record and its reuse (hal/fpu_entry.lean's spawn and
     reap, under a stand-in scheduler, with the save at the entry).
-    Of the deferred save these two are read, below.
+    Of the save at the entry they are also proved in the real loop,
+    with no discipline assumed of the run: hal/fpu_life.lean, of
+    threads/life2.lean's program (a thread's making from the cache,
+    its first act, thread_exit, thread_free's reset of the record),
+    keeps fpu_loop.lean's FInv with three windows more (the first
+    act, the reset of a record no CPU runs, the start block), and
+    proves user_registers_life, off_cpu_saved_life (but of the
+    record being reset), val_step_life, fork_state (a new thread
+    begins with its maker's state at the fork) and start_block;
+    hal/fpu_life_sim.py checks every clause on executions. Of the
+    deferred save these two are read, below.
     What is trusted, each read:
     The harness. syscall_entry and intr_dispatch save nothing;
     user_return_prepare calls fpu_user_return last, after the space
