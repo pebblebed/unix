@@ -5,6 +5,11 @@
 ROOT := ../..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 GEN   := $(ROOT)/.lake/build/bin/printk_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/TSO.lean \
@@ -18,7 +23,7 @@ $(GEN): printk.lean printk_gen.lean $(ROOT)/concurrency/corelock.lean $(MODEL)
 console_io.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
 
-console_io.o: console_io.c console_io_prims.h console.h
+console_io.o: console_io.c console_io_prims.h console.h $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(GEN)

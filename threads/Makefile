@@ -12,6 +12,11 @@
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 GEN := $(ROOT)/.lake/build/bin/thread_gen
 LGEN := $(ROOT)/.lake/build/bin/thread_life_gen
 AGEN := $(ROOT)/.lake/build/bin/thread_alloc_gen
@@ -79,7 +84,12 @@ thread_alloc.o: thread_alloc.c thread.h thread_alloc_prims.h $(ROOT)/concurrency
 	$(CC) $(CFLAGS) -c $< -o $@
 
 thread_alloc_unit.o: thread_alloc_unit.c thread.h thread_prims.h thread_life_prims.h \
-                     thread_alloc_prims.h $(ROOT)/concurrency/corelock.h
+                     thread_alloc_prims.h $(ROOT)/concurrency/corelock.h \
+                     $(ROOT)/scheduler/ccb.h $(ROOT)/scheduler/sched.h $(ROOT)/concurrency/turnstile.h \
+                     $(ROOT)/memory_management/slab_alloc/slab.h \
+                     $(ROOT)/memory_management/page_alloc/frame.h $(ROOT)/vm/kstack.h \
+                     $(ROOT)/time/callout.h $(ROOT)/arch/x86_64/hal/intr.h $(ROOT)/lib/string.h \
+                     $(ROOT)/lib/panic.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(GEN) $(LGEN) $(AGEN)

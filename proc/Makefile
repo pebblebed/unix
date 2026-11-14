@@ -28,6 +28,11 @@
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 GEN := $(ROOT)/.lake/build/bin/proc_table_gen
 PGEN := $(ROOT)/.lake/build/bin/proc_tree_gen
 XGEN := $(ROOT)/.lake/build/bin/exec_load_gen

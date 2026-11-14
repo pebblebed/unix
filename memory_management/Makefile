@@ -8,6 +8,11 @@
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 FGEN  := $(ROOT)/.lake/build/bin/frame_gen
 SGEN  := $(ROOT)/.lake/build/bin/share_gen
 KGEN  := $(ROOT)/.lake/build/bin/slab_gen
@@ -53,7 +58,9 @@ boot_alloc.c: $(BGEN)
 boot_alloc.o: boot_alloc.c boot_alloc.h boot_alloc_prims.h page_alloc/frame.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-boot_map.o: boot_map.c boot_alloc.h boot_alloc_prims.h page_alloc/frame.h
+boot_map.o: boot_map.c boot_alloc.h boot_alloc_prims.h page_alloc/frame.h \
+            $(ROOT)/arch/x86_64/boot/layout.h $(ROOT)/arch/x86_64/boot/multiboot.h \
+            $(ROOT)/devices/console/console.h $(ROOT)/lib/panic.h $(ROOT)/lib/string.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(KGEN): slab_alloc/slab.lean slab_alloc/slab_list.lean slab_alloc/slab_inv.lean \
@@ -68,7 +75,8 @@ slab_alloc/slab.o: slab_alloc/slab.c slab_alloc/slab.h slab_alloc/slab_prims.h p
                    $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-slab_alloc/slab_table.o: slab_alloc/slab_table.c slab_alloc/slab_prims.h page_alloc/frame.h \
+slab_alloc/slab_table.o: slab_alloc/slab_table.c slab_alloc/slab.h slab_alloc/slab_prims.h boot_alloc.h \
+                         page_alloc/frame.h \
                          $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 

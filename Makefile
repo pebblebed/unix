@@ -146,7 +146,7 @@ LOCKORDER_GLOBAL := vm/kstack.o
 endif
 LINK_OBJS := $(foreach o,$(OBJS),$(if $(filter $(o),$(LOCKORDER_GLOBAL)),build/lockorder/$(o),$(o)))
 
-all: build/kernel.bin build/initramfs.cpio guarantees
+all: lean build/kernel.bin build/initramfs.cpio guarantees
 
 $(LOCKORDER_STAMP):
 	@mkdir -p build
@@ -229,51 +229,89 @@ else
 GEN := $(MAKE)
 GEN_INDEX := $(LAKE)
 endif
-arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/entry.S arch/$(ARCH)/hal/sigframe.c arch/$(ARCH)/hal/uaccess_fixup.c arch/$(ARCH)/hal/uaccess_wrap.c arch/$(ARCH)/hal/sigreturn.c arch/$(ARCH)/hal/trap.c: FORCE
-	$(GEN) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S entry.S sigframe.c uaccess_fixup.c uaccess_wrap.c sigreturn.c trap.c check
 
-concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: FORCE
-	$(GEN) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
+# The first step: one lake build of every root of lakefile.toml (each
+# lean_lib, Guarantees aside, which is built after the kernel; each
+# lean_exe), so that lake schedules the whole graph with LEAN_THREADS
+# and every later lake line finds nothing to do. tools/lean-roots.py
+# check fails, naming it, on a root no Makefile names.
+LEAN_TARGETS = $(shell python3 -I tools/lean-roots.py targets -x Guarantees)
 
-threads/thread.c threads/thread_life.c threads/thread_alloc.c: FORCE
-	$(GEN) -C threads thread.c thread_life.c thread_alloc.c check
+lean: FORCE
+	python3 -I tools/lean-roots.py check
+	$(GEN_INDEX) build $(LEAN_TARGETS)
 
-scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: FORCE
-	$(GEN) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
+# One generation target a directory, its outputs depending on it, so
+# that a directory's sub-make runs once under -j (a rule with several
+# targets runs its recipe once a target, side by side). The sub-makes
+# run lake lines and are .NOTPARALLEL, and each waits for the one
+# before it (order-only, in the order a serial make reaches them), so
+# no two lake processes ever run at once in the workspace: lake has no
+# lock of its own. -j is for the C, the user programs and the rest.
+# The + marks each line as a sub-make, which $(GEN) hides from make:
+# without it a sub-make under -j warns that the jobserver is gone.
+gen-hal: lean
+	+$(GEN) -C arch/$(ARCH)/hal intr.c fpu.c uaccess_site.S entry.S sigframe.c uaccess_fixup.c uaccess_wrap.c sigreturn.c trap.c check
+arch/$(ARCH)/hal/intr.c arch/$(ARCH)/hal/fpu.c arch/$(ARCH)/hal/uaccess_site.S arch/$(ARCH)/hal/entry.S arch/$(ARCH)/hal/sigframe.c arch/$(ARCH)/hal/uaccess_fixup.c arch/$(ARCH)/hal/uaccess_wrap.c arch/$(ARCH)/hal/sigreturn.c arch/$(ARCH)/hal/trap.c: gen-hal ;
 
-time/handoff.c time/callout.c time/tick.c: FORCE
-	$(GEN) -C time handoff.c callout.c tick.c check
+gen-console: lean | gen-hal
+	+$(GEN) -C devices/console console_io.c check
+devices/console/console_io.c: gen-console ;
 
-memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c memory_management/boot_alloc.c: FORCE
-	$(GEN) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c boot_alloc.c check
+gen-tty: lean | gen-console
+	+$(GEN) -C devices/tty ldisc.c tty_io.c check
+devices/tty/ldisc.c devices/tty/tty_io.c: gen-tty ;
 
-vm/kva.c vm/space_vm.c vm/kva_region.c: FORCE
-	$(GEN) -C vm kva.c space_vm.c kva_region.c check
+gen-concurrency: lean | gen-tty
+	+$(GEN) -C concurrency corelock.c adaptive.c turnstile.c lend.c xcall.c check
+concurrency/corelock.c concurrency/adaptive.c concurrency/turnstile.c concurrency/lend.c concurrency/xcall.c: gen-concurrency ;
 
-syscall/dispatch.c syscall/ucopy.c: FORCE
-	$(GEN) -C syscall dispatch.c ucopy.c check
+gen-threads: lean | gen-concurrency
+	+$(GEN) -C threads thread.c thread_life.c thread_alloc.c check
+threads/thread.c threads/thread_life.c threads/thread_alloc.c: gen-threads ;
 
-devices/console/console_io.c: FORCE
-	$(GEN) -C devices/console console_io.c check
+gen-scheduler: lean | gen-threads
+	+$(GEN) -C scheduler wakelist.c runqueue.c loop.c sleepq.c check
+scheduler/wakelist.c scheduler/runqueue.c scheduler/loop.c scheduler/sleepq.c: gen-scheduler ;
 
-devices/tty/ldisc.c devices/tty/tty_io.c: FORCE
-	$(GEN) -C devices/tty ldisc.c tty_io.c check
+gen-lib: lean | gen-scheduler
+	+$(GEN) -C lib string.c check
+lib/string.c: gen-lib ;
 
-files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
-  files/opencall.c files/pipe2call.c files/resolve.c: FORCE
-	$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
+gen-time: lean | gen-lib
+	+$(GEN) -C time handoff.c callout.c tick.c check
+time/handoff.c time/callout.c time/tick.c: gen-time ;
+
+gen-memory_management: lean | gen-time
+	+$(GEN) -C memory_management page_alloc/frame.c page_alloc/share.c slab_alloc/slab.c boot_alloc.c check
+memory_management/page_alloc/frame.c memory_management/page_alloc/share.c memory_management/slab_alloc/slab.c memory_management/boot_alloc.c: gen-memory_management ;
+
+gen-vm: lean | gen-memory_management
+	+$(GEN) -C vm kva.c space_vm.c kva_region.c check
+vm/kva.c vm/space_vm.c vm/kva_region.c: gen-vm ;
+
+gen-syscall: lean | gen-vm
+	+$(GEN) -C syscall dispatch.c ucopy.c check
+syscall/dispatch.c syscall/ucopy.c: gen-syscall ;
+
+gen-proc: lean | gen-syscall
+	+$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c sigfatal.c check
+proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c: gen-proc ;
+
+gen-files: lean | gen-proc
+	+$(GEN) -C files rw.c mem.c fd.c fscontext.c vnode.c path.c pack.c mtab.c ifs.c pipe.c fdcall.c vncall.c fdtab.c cwdcall.c fcntl.c \
 	  opencall.c pipe2call.c resolve.c check
+files/rw.c files/mem.c files/fd.c files/fscontext.c files/vnode.c files/path.c files/pack.c files/mtab.c files/ifs.c files/pipe.c files/fdcall.c files/vncall.c files/fdtab.c files/cwdcall.c files/fcntl.c \
+  files/opencall.c files/pipe2call.c files/resolve.c: gen-files ;
 
-lib/string.c: FORCE
-	$(GEN) -C lib string.c check
-
-proc/proc_table.c proc/proc_tree.c proc/exec_load.c proc/exec_stack.c proc/sigmask.c proc/sigtake.c proc/sigfatal.c: FORCE
-	$(GEN) -C proc proc_table.c proc_tree.c exec_load.c exec_stack.c sigmask.c sigtake.c sigfatal.c check
+GEN_DIRS := gen-hal gen-console gen-tty gen-concurrency gen-threads gen-scheduler gen-lib gen-time \
+            gen-memory_management gen-vm gen-syscall gen-proc gen-files
 
 # The index of the root INVARIANTS.md's Guarantees (Guarantees.lean):
 # built after the kernel, so a cited theorem that changed breaks the
 # build, and its build prints the count of each status.
-guarantees: build/kernel.bin
+# After every generation target too, so its lake line runs alone.
+guarantees: build/kernel.bin | $(GEN_DIRS)
 	$(GEN_INDEX) build Guarantees
 
 # The user programs (user/Makefile), rebuilt on every make like the
@@ -282,8 +320,11 @@ guarantees: build/kernel.bin
 # kernel mounts as its root, and the reference kernel's initrd.
 USER_PROGS := user/bin/init.elf user/bin/hello.elf user/bin/t_abi.elf user/bin/t_musl.elf \
               user/bin/t_thread.elf user/bin/t_file.elf user/bin/t_tty.elf user/bin/t_job.elf user/bin/t_poll.elf user/bin/t_fault.elf user/bin/t_cow.elf user/bin/t_exec.elf user/bin/t_sigret.elf user/bin/x/ok
-$(USER_PROGS): FORCE
+# One sub-make for all of them (a target a program would start one
+# each under -j, side by side in one directory).
+user-progs: FORCE
 	$(MAKE) -C user
+$(USER_PROGS): user-progs ;
 
 build/initramfs.cpio: user/initramfs.manifest tools/mkinitrd.py $(USER_PROGS) user/bin/busybox
 	@mkdir -p build
@@ -324,4 +365,4 @@ clean:
 	$(MAKE) -C user clean
 
 FORCE:
-.PHONY: all run run-gui test disasm clean lockorder-selftest guarantees FORCE
+.PHONY: all run run-gui test disasm clean lockorder-selftest guarantees lean user-progs $(GEN_DIRS) FORCE

@@ -52,6 +52,11 @@
 ROOT   := ../../..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 GEN    := $(ROOT)/.lake/build/bin/intr_gen
 UGEN   := $(ROOT)/.lake/build/bin/uaccess_gen
 FGEN   := $(ROOT)/.lake/build/bin/fpu_gen
@@ -81,7 +86,7 @@ $(FGEN): fpu.lean fpu_entry.lean fpu_tso.lean fpu_lazy.lean fpu_lazy_tso.lean fp
          fpu_defer_tso.lean \
          $(ROOT)/scheduler/loop.lean $(ROOT)/scheduler/whole2.lean \
          $(ROOT)/scheduler/whole2_r.lean $(ROOT)/scheduler/whole2_thm.lean \
-         $(ROOT)/scheduler/loop_tso2.lean $(ROOT)/model/Switch.lean \
+         $(ROOT)/scheduler/loop_tso2.lean $(ROOT)/model/Switch.lean $(ROOT)/model/DRFStart.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build fpu_gen arch.x86_64.hal.fpu_loop_tso arch.x86_64.hal.fpu_defer_tso
 
@@ -111,7 +116,8 @@ $(XGEN): uaccess_fixup.lean uaccess_fixup_gen.lean uaccess.lean $(MODEL)
 uaccess_fixup.c: $(XGEN)
 	$(XGEN) > $@.tmp && mv $@.tmp $@
 
-uaccess_fixup.o: uaccess_fixup.c uaccess_fixup_prims.h user.h trap.h cpu_prims.h
+uaccess_fixup.o: uaccess_fixup.c uaccess_fixup_prims.h user.h trap.h cpu_prims.h \
+                 $(ROOT)/arch/x86_64/boot/layout.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # uaccess_retry.lean, proof-only, joins the copy out's retry to
@@ -153,7 +159,7 @@ trap.c: $(TGEN)
 intr.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@
 
-intr.o: intr.c intr_prims.h
+intr.o: intr.c intr.h intr_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(GEN) $(FGEN) $(UGEN) $(SGEN) $(XGEN) $(WGEN) $(EGEN) $(RGEN) $(TGEN)

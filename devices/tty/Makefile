@@ -27,6 +27,11 @@
 ROOT := ../..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 GEN   := $(ROOT)/.lake/build/bin/ldisc_gen
 GENIO := $(ROOT)/.lake/build/bin/tty_io_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
@@ -53,10 +58,11 @@ ldisc.c: $(GEN)
 tty_io.c: $(GENIO)
 	$(GENIO) > $@.tmp && mv $@.tmp $@
 
-tty_io.o: tty_io.c tty_io_prims.h ldisc.h tty.h
+tty_io.o: tty_io.c tty_io_prims.h ldisc.h tty.h $(ROOT)/concurrency/adaptive.h $(ROOT)/files/vfs.h \
+          $(ROOT)/scheduler/sleepq.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-ldisc.o: ldisc.c ldisc.h ldisc_prims.h tty.h
+ldisc.o: ldisc.c ldisc.h ldisc_prims.h tty.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(GEN) $(GENIO)

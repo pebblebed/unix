@@ -35,6 +35,11 @@
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 RWGEN  := $(ROOT)/.lake/build/bin/rw_gen
 MEMGEN := $(ROOT)/.lake/build/bin/mem_gen
 FDGEN  := $(ROOT)/.lake/build/bin/fd_gen
@@ -196,7 +201,8 @@ $(RSGEN): resolve.lean resolve_gen.lean $(MODEL) $(ROOT)/model/Seq.lean
 resolve.c: $(RSGEN)
 	$(RSGEN) > $@.tmp && mv $@.tmp $@
 
-rw.o: rw.c vfs.h rw_prims.h $(ROOT)/syscall/syscall.h
+rw.o: rw.c vfs.h rw_prims.h pipe_prims.h $(ROOT)/syscall/syscall.h \
+      $(ROOT)/memory_management/page_alloc/frame.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 mem.o: mem.c mem.h
@@ -232,7 +238,7 @@ fdcall.o: fdcall.c vfs.h fdcall_prims.h rw_prims.h $(ROOT)/syscall/syscall.h $(R
 opencall.o: opencall.c vfs.h fd.h fdtab_prims.h vncall_prims.h opencall_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-vncall.o: vncall.c vfs.h vncall_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
+vncall.o: vncall.c vfs.h vncall_prims.h resolve_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 fdtab.o: fdtab.c vfs.h fd.h fdtab_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
@@ -241,7 +247,7 @@ fdtab.o: fdtab.c vfs.h fd.h fdtab_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/sysc
 cwdcall.o: cwdcall.c vfs.h fd.h pack_prims.h cwdcall_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-fcntl.o: fcntl.c vfs.h fd.h fdtab_prims.h fcntl_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
+fcntl.o: fcntl.c vfs.h fd.h fdtab_prims.h fdcall_prims.h fcntl_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 pipe2call.o: pipe2call.c vfs.h fd.h pipe.h fdtab_prims.h pipe2call_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscall/dispatch_prims.h

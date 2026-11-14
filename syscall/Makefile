@@ -11,6 +11,11 @@
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 DGEN  := $(ROOT)/.lake/build/bin/dispatch_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Tactics.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
@@ -39,7 +44,8 @@ ucopy.c: $(UGEN)
 dispatch.o: dispatch.c syscall.h dispatch_prims.h $(ROOT)/arch/x86_64/boot/layout.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-ucopy.o: ucopy.c syscall.h ucopy_prims.h $(ROOT)/arch/x86_64/hal/user.h
+ucopy.o: ucopy.c syscall.h ucopy_prims.h $(ROOT)/arch/x86_64/hal/user.h $(ROOT)/lib/panic.h \
+         $(ROOT)/memory_management/page_alloc/frame.h $(ROOT)/files/pipe_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(DGEN) $(UGEN)

@@ -24,6 +24,11 @@
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 GEN  := $(ROOT)/.lake/build/bin/corelock_gen
 AGEN := $(ROOT)/.lake/build/bin/adaptive_gen
 TGEN := $(ROOT)/.lake/build/bin/turnstile_gen
@@ -53,6 +58,7 @@ $(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers
          turnstile2_w3d.lean turnstile2_w4.lean turnstile2_w5.lean turnstile2_w5s.lean \
          turnstile2_w5h.lean turnstile2_w5u.lean turnstile2_w6.lean turnstile2_w6t.lean turnstile2_w6l.lean turnstile2_thm.lean \
          turnstile2_named.lean turnstile2_wakers.lean turnstile2_tso.lean turnstile2_fifo.lean turnstile2_export.lean \
+         turnstile_tso.lean $(ROOT)/model/DRF.lean \
          corelock.lean $(MODEL) \
          $(ROOT)/model/Chain.lean $(ROOT)/model/Progress.lean
 	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_fifo concurrency.turnstile_wakers \
@@ -60,7 +66,7 @@ $(TGEN): turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers
 	  concurrency.turnstile2_w4 concurrency.turnstile2_w5s concurrency.turnstile2_w5h \
 	  concurrency.turnstile2_w5u concurrency.turnstile2_w6l concurrency.turnstile2_thm \
 	  concurrency.turnstile2_named concurrency.turnstile2_wakers concurrency.turnstile2_tso concurrency.turnstile2_fifo \
-	  concurrency.turnstile2_export
+	  concurrency.turnstile2_export concurrency.turnstile_tso
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
@@ -84,7 +90,8 @@ xcall.c: $(XGEN)
 xcall.o: xcall.c xcall.h xcall_prims.h corelock_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-xcall_handlers.o: xcall_handlers.c xcall.h xcall_prims.h
+xcall_handlers.o: xcall_handlers.c xcall.h xcall_prims.h $(ROOT)/arch/x86_64/hal/mmu.h \
+                  $(ROOT)/vm/space.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 turnstile.o: turnstile.c turnstile.h turnstile_prims.h adaptive.h $(ROOT)/threads/thread.h

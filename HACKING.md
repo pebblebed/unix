@@ -53,6 +53,13 @@ What builds what
 ----------------
 
     make                      -> build/kernel.bin (and kernel.elf)
+      lean (the first step)     tools/lean-roots.py check, which
+                                fails naming a lakefile.toml root
+                                that no Makefile names; then one
+                                `lake build` of every root (each
+                                lean_lib but Guarantees, each
+                                lean_exe but the *_sim), so every
+                                lake line below finds nothing to do
       arch/x86_64/hal/Makefile  proves intr.lean, emits+checks intr.c;
                                 proves uaccess.lean and uaccess_table.lean,
                                 emits+checks uaccess_site.S (assembly,
@@ -327,9 +334,21 @@ console" and "tty taken holding core console". A panic
 held, the caller's address (llvm-addr2line -e build/kernel.elf) and
 the thread or CPU.
 
-A theorem that fails stops the build before any C is compiled. A
-hand edit to a generated .c fails its `check` target. `lake build`
-alone type-checks all Lean; the lakefile lists every module.
+A theorem that fails stops the build before any generated C is
+compiled. A hand edit to a generated .c fails its `check` target.
+`lake build` alone type-checks all Lean; the lakefile lists every
+module, and every root it lists is named in a Makefile: in its
+directory's lake build line or among a generator's prerequisites.
+
+Each directory's emit-and-check is one phony target of the root
+Makefile (gen-hal, gen-concurrency, ...) with the files it writes
+depending on it, so its sub-make runs once under -j. The sub-makes
+are .NOTPARALLEL and each waits for the one before it, since they
+hold lake lines and lake does not lock its workspace: at most one
+lake process runs at a time, first the whole build, then the lines
+that find nothing to do, and Guarantees last. `make -jN` is safe
+and its N is for the C, the user programs and initramfs; it starts
+no Lean process.
 
 
 Build times
@@ -673,13 +692,24 @@ Rules that follow:
 
       ~/.elan/bin/lake build scheduler.loop_step
 
-  `make` is for the end: it runs every directory's `lake build`,
+  `make` is for the end: it runs one `lake build` of every root,
   the emit-and-check of each generated .c and the C compile. Both
   use the same cache, so nothing is proved twice. A proof-only module
   is checked by being imported from an emitted one (vm/tlb.lean from
   vm/kva.lean), so the root `make` proves it through the emitter;
   one that nothing emitted imports is named in its directory's
-  `lake build` line (concurrency/adaptive_live.lean).
+  `lake build` line (concurrency/adaptive_live.lean). Every root of
+  lakefile.toml is named in a Makefile, on a lake build line or
+  among a generator's prerequisites; `make` fails, naming the root,
+  when one is not (tools/lean-roots.py).
+- Two knobs, two pools. LEAN_THREADS (default 2) is Lean's: how
+  many lean processes lake runs and how many threads each uses.
+  `make -jN` is make's: the C compile, the generators and the user
+  programs; it never adds a lake or lean process. Set both with
+  `make -jN LEAN_THREADS=M`. On a four-core 16 GB container, `make
+  -j4` with LEAN_THREADS left at 2: the proofs' two lean processes
+  fill the cores, each under its 6 GB cap ("Memory"), and -j4 adds
+  only clang jobs of seconds.
 
 
 Memory
@@ -706,10 +736,11 @@ Three limits now stand between a build and that, in this order:
 
 Peak resident memory on two threads, 2026-11-06: vm/space 3.8 GB,
 vm/kva 2.1 GB, concurrency/turnstile 1.5 GB, syscall/dispatch 1.5
-GB. Never run `make -j`: besides the memory, the root Makefile's
-generated-C rules start the same directory's lake build twice and
-the two race. Run one Lean-running command at a time per session,
-and at most two sessions.
+GB. `make -jN` multiplies none of this: Lean runs in one lake
+process at a time, capped by LEAN_THREADS ("What builds what").
+Run one Lean-running command at a time per session (a `lake build`
+beside a `make` is two lake processes in one workspace, which lake
+does not guard against), and at most two sessions.
 
 
 The shape of a proved module

@@ -6,6 +6,11 @@
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 GEN  := $(ROOT)/.lake/build/bin/handoff_gen
 CGEN := $(ROOT)/.lake/build/bin/callout_gen
 TGEN := $(ROOT)/.lake/build/bin/tick_gen

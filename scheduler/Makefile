@@ -26,6 +26,11 @@
 ROOT   := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 WAKE_GEN := $(ROOT)/.lake/build/bin/wakelist_gen
 RQ_GEN   := $(ROOT)/.lake/build/bin/runqueue_gen
 LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
@@ -95,7 +100,7 @@ runqueue.o: runqueue.c runqueue.h runqueue_prims.h $(ROOT)/threads/thread.h \
 	$(CC) $(CFLAGS) -c $< -o $@
 
 loop.o: loop.c loop_prims.h sched.h ccb.h sleepq.h runqueue.h wakelist.h \
-        $(ROOT)/threads/thread.h $(ROOT)/concurrency/corelock.h
+        $(ROOT)/threads/thread.h $(ROOT)/concurrency/corelock.h $(ROOT)/arch/x86_64/hal/fpu.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 sleepq.o: sleepq.c sleepq.h sleepq_prims.h sched.h ccb.h $(ROOT)/threads/thread.h $(ROOT)/concurrency/corelock.h

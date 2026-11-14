@@ -12,6 +12,11 @@
 ROOT := ..
 include $(ROOT)/mk/flags.mk
 
+# One recipe at a time, under -j too: two lake processes must not run
+# at once in one workspace (lake has no lock), and check reads the
+# files the rules above write.
+.NOTPARALLEL:
+
 KGEN  := $(ROOT)/.lake/build/bin/kva_gen
 SGEN  := $(ROOT)/.lake/build/bin/space_gen
 RGEN  := $(ROOT)/.lake/build/bin/kva_region_gen
@@ -59,7 +64,8 @@ kva_table.o: kva_table.c kva.h $(ROOT)/concurrency/adaptive.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 kstack.o: kstack.c kstack.h kva.h kva_region.h $(ROOT)/memory_management/page_alloc/frame.h \
-          $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h
+          $(ROOT)/concurrency/corelock.h $(ROOT)/threads/thread.h $(ROOT)/arch/x86_64/boot/layout.h \
+          $(ROOT)/lib/string.h $(ROOT)/lib/panic.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 kva_region.o: kva_region.c kva_region.h kva_region_prims.h $(ROOT)/arch/x86_64/boot/layout.h \
@@ -71,8 +77,9 @@ kva_region_table.o: kva_region_table.c kva_region.h kva_region_prims.h \
                     $(ROOT)/concurrency/corelock.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-space.o: space.c space.h $(ROOT)/arch/x86_64/hal/mmu.h $(ROOT)/memory_management/page_alloc/frame.h \
-         $(ROOT)/memory_management/slab_alloc/slab.h
+space.o: space.c space.h space_prims.h $(ROOT)/arch/x86_64/hal/mmu.h $(ROOT)/memory_management/page_alloc/frame.h \
+         $(ROOT)/memory_management/slab_alloc/slab.h $(ROOT)/arch/x86_64/boot/layout.h \
+         $(ROOT)/concurrency/xcall.h $(ROOT)/lib/string.h $(ROOT)/lib/panic.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 check: $(KGEN) $(SGEN) $(RGEN)
