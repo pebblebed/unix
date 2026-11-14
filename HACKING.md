@@ -359,7 +359,11 @@ re-elaborated only when its own text or a module it imports changed.
 Within a module there is no incrementality: one changed line
 re-checks the whole file. So the cost of a change is the sum of the
 modules downstream of it, and the files that matter are the slow
-ones (a full rebuild on 2026-11-01, seconds):
+ones (a full rebuild on 2026-11-01, seconds; the step theorems of
+scheduler/loop, vm/space, vm/cow, concurrency/turnstile and
+turnstile2, the lend walk's step and count, scheduler/whole2_j and
+page_alloc/frame have since been made two to ten times faster than
+their lines here say: "Slow step theorems", below):
 
     scheduler/loop_w1 .. w12   58-111 each (inv_step over 119
                                        instructions in twelve windows
@@ -414,8 +418,10 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        agent's step by one table of the
                                        requeue's text and nine pcs
                                        evaluated)
-    scheduler/whole2_dw          ~210 (two facts of each of the 239
-                                       instructions, by evaluation;
+    scheduler/whole2_dw          <2   (two facts of each of the 239
+                                       instructions, by a table of the
+                                       text since 2026-11-14; ~210 as an
+                                       evaluation an instruction;
                                        whole2_d, the assembly, <5)
     scheduler/whole2_live        <1   (the ranking: step_simp where
                                        a CPU's own step is in schedule
@@ -1257,15 +1263,16 @@ shape (vm/space_step_tac.lean: `try cut` on the goal, `intros`, then
 `first | omega | assumption | ...`). The cases of the step theorem do
 not change.
 
-What it saved (seconds, lake's figures in one build on a four-core cloud
-container, two threads): scheduler/loop_w1..12, 801 to 135;
-vm/space_step_a..f, about 1,000 to about 90; vm/cow_step, 340 to 77;
-concurrency/turnstile2_step and _step2, 392 to 48; turnstile_step, 218
-to 25, and turnstile.lean's own special steps, 73 to 27;
-scheduler/whole2_j and whole2_jf, 152 to 73. An hour's work for five
-families. A variant that only adds the cut and keeps `(try intro hh) <;>
-simp only ... at *` after the split is half as good (loop_w9: 25 s
-against 14), since each goal still visits every surviving clause.
+What it saved (seconds, each module alone on two threads on a four-core
+cloud container, 2026-11-14; PLAN.md, X6, has the table with memory and
+.olean sizes): scheduler/loop_w1..12, 801 to 146; vm/space_step_a..f,
+969 to 88; vm/cow_step, 508 to 71; concurrency/turnstile2_step and
+_step2, 511 to 45; turnstile_step, 137 to 17, and turnstile.lean with
+its special steps, 85 to 23; scheduler/whole2_j and whole2_jf, 183 to
+70; page_alloc/frame, 104 to 26. An hour's work for the first five. A
+variant that only adds the cut and keeps `(try intro hh) <;> simp only
+... at *` after the split is half as good (loop_w9: 25 s against 14),
+since each goal still visits every surviving clause.
 
 Traps. `simp only [hp, ...] at *` rewrites `hp` itself to `True`: the
 name stays and is useless, so the goal's pc must come from the new
@@ -1292,12 +1299,13 @@ skip`, and clear the copies after, so that what is left to the case is
 what was, in order. The closer then proves more (`omega` sees the old
 clauses), and where a case went on to prove a clause the closer used to
 leave, those lines are deleted: the compile names each ("No goals to be
-solved"; nine cases of 259 there, 161 s to 82). And the hard cases: a
+solved"; nine cases of 259 there, 277 s to 80). And the hard cases: a
 `simp only [J, hp, ...]` that opens a definition testing the pc,
 followed by `repeat' split <;> simp_all`, splits on every undecided `92
 = 92 ∨ ...`. Write `cut_simp [J, hp, ...]`, which decides them first
 (concurrency/lend_walk2_count.lean: eleven such cases were nine tenths
-of its build; 148 s to 31, and to 20 with its routine cases by table).
+of its build; 199 s to 20, the last third of that by taking its routine
+cases to a table).
 
 So profile before choosing. `lean -Dtrace.profiler=true
 -Dtrace.profiler.threshold=2000 FILE` prints each slow tactic with its
@@ -1314,9 +1322,10 @@ instruction at each pc. Write the reason as a Bool of one instruction
 and its pc, prove once that an instruction which passes keeps the fact,
 and let the kernel run the check over the listing.
 scheduler/whole2_dw.lean is the worked example (two facts of each of 239
-instructions: 225 s as a `simp` an instruction, 5 s so, in a hundred
-lines); threads/life2_inv.lean (`neutral2`), threads/life2_tok.lean and
-files/pipe_lock.lean are the earlier ones, over a whole invariant.
+instructions: 229 s as a `simp` an instruction, 4 s so, in a hundred
+lines, and its .olean 79 MB where it is now 1.3); threads/life2_inv.lean
+(`neutral2`), threads/life2_tok.lean and files/pipe_lock.lean are the
+earlier ones, over a whole invariant.
 
 1. The classes. Each range the fact reads becomes an `abbrev` of the pc
 alone, written so that the fact's own definition unfolds to it (`pvP p
