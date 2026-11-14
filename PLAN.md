@@ -2961,9 +2961,10 @@ latency is three stretches and not one statement. No proved file,
 no emitted byte changes. Second, if the first is in: the same for
 scheduler/INVARIANTS.md's Guarantees, in scheduler/Guarantees.lean.
 X5 (on the owner's word of 2026-11-14, "do A and C"; smaller model;
-alone in the Makefiles; taken, 2026-11-14). `make -j` without races, and every proof
-root named. Found by reading the Makefiles (2026-11-13): a rule with
-several targets (`a.c b.c: FORCE`) runs its sub-make once a target,
+alone in the Makefiles; done, 2026-11-14, at c8ca688). `make -j`
+without races, and every proof root named. Found by reading the
+Makefiles (2026-11-13): a rule with several targets (`a.c b.c:
+FORCE`) runs its sub-make once a target,
 side by side under -j, on the same x.c.tmp; `$(USER_PROGS)` the
 same; several `lake build` at once in one workspace; and seven
 lakefile roots were named by no Makefile until the coordinating
@@ -2981,6 +2982,33 @@ and build/ removed, `make -j8` five times over gives build/kernel.bin
 and every emitted C file byte for byte as serial `make` does, zero
 warnings, every "matches" line; then the gate. HACKING's "Rules that
 follow" and "Memory" say which knob is which.
+X5, done (2026-11-14, c8ca688). The races, by rule: (1) the root
+Makefile's generated-C rules, thirteen with several targets each,
+ran a directory's sub-make once a target, side by side under -j on
+the same x.c.tmp (and serially ran each `check` once a target: 548
+"matches" lines for 62 files, now 62); now one phony gen-DIR target
+a directory. (2) `$(USER_PROGS)`, one `make -C user` a program; now
+one user-progs target. (3) The generator lines' `lake build`, in
+the sub-makes and across directories, and Guarantees' beside them:
+lake 4.35 has no lock. Now the sub-makes are .NOTPARALLEL, the
+gen-DIR targets are chained order-only in serial order, Guarantees
+waits for all of them, and the first step builds every root, so at
+most one lake process runs at a time and the later ones find
+nothing to do. (4) Roots named by no Makefile: model.DRFStart and
+concurrency.turnstile_tso, now prerequisites of the generators that
+import them (hal's fpu, concurrency's turnstile); tools/lean-
+roots.py check fails `make`, naming the root, when one is not. (5)
+Header prerequisites missing from subdirectory .o rules (the root
+build uses -MMD and was not affected): vncall.o's resolve_prims.h
+and fifteen others. (6) The sub-make lines, run through $(GEN),
+warned under -j that the jobserver was gone; they carry `+`. No
+`&:`, nothing GNU make 3.81 lacks. Checked on four cores: serial
+`make` zero warnings and every "matches" line; five times, with
+build/, the objects and the temporaries removed and the generators
+touched, `make -j8` (about 3 s each) gave build/kernel.bin and the
+62 emitted files byte for byte as serial `make` did, zero warnings;
+the gate passed. A no-op `make` took 5.0 s before, 1.2 s after,
+serial or -j8.
 X6 (on the owner's word of 2026-11-14, "do D with Fable"; larger
 model; taken, 2026-11-14). The older step theorems by the newer method. Measured
 2026-11-14 on a clean build (four cores, LEAN_THREADS 2): of the
