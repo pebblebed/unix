@@ -3514,7 +3514,8 @@ then the row's theorem is whole.
 w9 (on the owner's question of 2026-11-14, "is there a chance the
 state of one or the other chain changes in that window"; smaller
 model; the simulator only, no Lean, no C; done, 2026-11-14,
-8ffeb3f). The other direction, on executions. Everything proved and checked of the walk says a level
+8ffeb3f). The other direction, on executions. Everything proved
+and checked of the walk says a level
 is at least as good as something (`level_covers`, `quiet_covers`,
 `lent_queued`); nothing says a level is no better than something
 warrants. Add to concurrency/lend_walk2_sim.py a check `exact`, off
