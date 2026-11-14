@@ -2994,6 +2994,50 @@ way, statements unchanged, slowest first by the clean build's
 profile (the coordinating session gives the list), each with its
 time before and after. Where the lemma is the same across two
 programs it goes to model/, once.
+X6, the diagnosis (2026-11-14, before any rewrite). The hypothesis is
+half right. The windows do run one tactic an instruction and most
+instructions are routine, but the seconds are not in the number of
+cases: they are in the shape of the closer that every case ends in,
+routine or not. Lean's profiler on scheduler/loop_w1 alone, one thread:
+48 s, of which simp 38 s, the other tactics 6 s, the kernel's check 0.3
+s; nothing in the statement's elaboration, the walk of the program's
+list, or the kernel. concurrency/turnstile_step alone: 222 s, simp 167
+s, the other tactics 35 s, the kernel 2 s. The closers (`cpuok_closer`
+in scheduler/loop_tac.lean and in concurrency/turnstile.lean, `sp_ok` in
+vm/space.lean, the last bullet of `t_local` in
+concurrency/turnstile2_step.lean) all take the old state's CpuOK apart,
+split the new one's into its N clauses, and then for each clause's goal
+run a `simp ... at *` and a `simp_all` over all N old clauses, none of
+them yet reduced at the pc (a range such as `2 ≤ 5 ∧ 5 ≤ 5` is still
+there for `simp_all` to decide, N times over): N squared simplifications
+a pc, with N = 57 (loop), 83 (space), about 40 (turnstile). A pc costs
+four to eight seconds whatever its instruction is.
+What was tried on copies, the statements and the lists of cases
+untouched: the old clauses cut once, before the split, by one `simp
+only` with the pc, the role definitions, `Nat.reduceLeDiff`,
+`Nat.reduceEqDiff` and the propositional units, so that the clauses out
+of force are gone and the rest are plain facts; then each clause's goal
+simplified alone, and the old closer's last step (`simp_all <;> omega`;
+in space `first | omega | assumption | ...`) on what is left. Seconds
+alone on one thread, before and after: loop_w1 45 and 8, the twelve
+windows together about 800 (lake's figures in this build) and 131;
+turnstile_step 222 and 25; turnstile2_step 415 (lake's) and 53; the six
+space windows about 1,000 (lake's) and 85. Every case passes as it is
+written. A variant that adds the cut and leaves the closer otherwise as
+it was: loop_w1 13, loop_w9 25 (against 8 and 14).
+So the table of neutral instructions (threads/life2_inv.lean's
+`neutral`) is not what these families need first. It would take the
+routine pcs, sixty to eighty in a hundred, off a cost the cut has
+already divided by six to ten, at the price of each invariant stated a
+second time as data (a range and a read set a clause) with the proof
+that the two agree; by seconds saved an hour it comes after carrying the
+cut to every family whose closer has this shape. The order taken: the
+loop's windows (under most of scheduler/ and threads/, so one landing),
+space, turnstile and turnstile2, then vm/cow_step, the sleep queue's
+windows and the rest of the coordinating session's list, each diagnosed
+the same way before it is touched. Not yet looked at:
+scheduler/whole2_dw, syscall/dispatch, boot_alloc_inv, the lend walk,
+vnode and fscontext.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
