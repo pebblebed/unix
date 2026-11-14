@@ -83,22 +83,22 @@ invariant says it is `self` already. So scheduler/whole2_thm.lean's
 theorems and scheduler/loop.lean's invariant hold beneath this
 program, and `Sched` reads off what the work needs of them.
 
-## What is owed
+## What is proved of it since, and what is owed
 
-The invariants of the words this program adds, each proved of its
-own program today and to be proved of this one, with the scheduler's
-facts through `rel_reach`: the lifetime theorem (thread_life_thm.lean's
-`recycle_published`, `recycle_unlisted`, `zombie_states`,
-`wake_not_zombie`) with no discipline assumed; the cache's hands
-(thread_alloc_step.lean); the token (thread_wakers.lean's `W`, with
-`enr` the token's enrolled half); hal/fpu_loop.lean's `FInv` with two
-more windows (the first act, the reset), and the fork (a new
-thread's state after its first act is its maker's at the fork); then
-x86-TSO. threads/life2_sim.py checks every one of them on executions
-(the arrival's compare-and-swap never fails and is never of an exited
+The invariants of the words this program adds, with the scheduler's
+facts through `rel_reach`: the lifetime theorem with no discipline
+assumed (threads/life2_thm.lean: `recycle_published`,
+`recycle_unlisted`, `zombie_states`, `wake_not_zombie`); the cache's
+lock (threads/life2_cache.lean) and its chain (the token's,
+life2_thm.lean's `cache_ok`); the token (threads/life2_tok.lean,
+with `enr` its enrolled half); arch/x86_64/hal/fpu_life.lean,
+fpu_loop.lean's `FInv` with the first act, the reset and the fork (a
+new thread's state after its first act is its maker's at the fork).
+Owed: x86-TSO. threads/life2_sim.py checks them on executions (the
+arrival's compare-and-swap never fails and is never of an exited
 thread; a record is reset only when exited, published BLOCKED, owned
 by no CPU, no arrival's target and off both lists; the cache holds
-only such records once each; the floating-point clauses), and three
+only such records once each; the floating-point clauses), and four
 wrong programs fail there.
 
 Found on the way to the invariant, then on executions with a waker
