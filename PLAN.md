@@ -3157,7 +3157,8 @@ touched, `make -j8` (about 3 s each) gave build/kernel.bin and the
 the gate passed. A no-op `make` took 5.0 s before, 1.2 s after,
 serial or -j8.
 X6 (on the owner's word of 2026-11-14, "do D with Fable"; larger
-model; taken, 2026-11-14; done the same day, below). The older step theorems by the newer method. Measured
+model; taken, 2026-11-14; done the same day, below). The older step
+theorems by the newer method. Measured
 2026-11-14 on a clean build (four cores, LEAN_THREADS 2): of the
 first 81 modules, half the module-seconds are in seven and 78% in
 step-theorem windows, which run one tactic an instruction where most
