@@ -1607,10 +1607,10 @@ operations with no bookkeeping between, and getcwd is
 fscontext.lean's sixth operation and then that drop, through
 vcount.lean's program, which already passes the hand between the two
 modules.
-(c16, larger model; taken, 2026-11-14; its first step landed at
-54130fd, the calls' joining next; cut by the coordinating session
-2026-11-14 from what c10 found; alone in files/fd*.lean and
-files/calls_fd*.lean)
+(c16, larger model; done, 2026-11-14, at 54130fd (fd.lean's family)
+and 45c18e0 (the five calls joined); sys_dup2, sys_dup3 and
+sys_openat owed; cut by the coordinating session 2026-11-14 from
+what c10 found)
 fd.lean's test gains the two operations c10's paragraph names, (a)
 and (b), with their clauses and windows, as c13 added operation 11
 (no emitted byte changes: the test is not emitted); then c10's
@@ -1690,6 +1690,67 @@ run on a prototype of the joined program over each candidate test):
 - a name: the six calls' `pa` (their O_PATH answer, a local
   fd.lean's program must not have) against the operation's, now
   `rf`.
+STEP 2 DONE, 2026-11-14, at 45c18e0: sys_dup, sys_fcntl, sys_pipe2,
+sys_pipe2_commit and sys_pipe2_abort are in the joined program
+(1217 instructions), the dispatcher's copy between the halves; the
+gate was whole.
+The check first, for each call: every instruction of sys_pipe2's
+three is a stutter or a match, with no place argued by name; of
+sys_dup and sys_fcntl all but four. Those: sys_dup's two ghosts,
+where fd.lean's operation makes the two choices that text does not
+(the request F_DUPFD, `glue_cmd0`; the file refuses nothing, and the
+walk of the two tests of the request, `glue_pa`), and in each the
+test of the install's result, which the call makes on its own local
+and the operation on the install's (`glue_br`, `glue_brJ`), equal
+there by a check of the text (`cr_inv`). With c10's fifteen and the
+six where the old calls pass the round's second choice (`glue_xo`),
+twenty-five. The lemmas held as first written.
+Proved (files/calls_fd_sim.lean, of every state the joined program
+reaches, any number of CPUs, the lock's specification, SC):
+`joined` and `joined_inv` as before, of the larger program, so
+open_file_count and freed_unnamed cover a CPU inside these five;
+resv_own_at (at each fd_commit and fd_unreserve of sys_pipe2's
+three, at the store that takes the mark away, the slot is below
+FD_MAX, is marked, and is held reserved by this CPU and by no other:
+`Inv.resv_own` of the joined state, and no longer fd.h's contract);
+call_holds_hf (inside sys_dup or sys_fcntl, from the test that found
+a file to its put or to the store that hands it to a slot, the CPU
+holds it, it is not NULL, its count is at least one);
+call_holds_ab (inside sys_pipe2 and its second half, from the first
+reserve to the first put or commit, both files held, each count at
+least one). Guarantees.lean's memory-safety row cites the three.
+What the model is. The table's calls are fd.lean's statements, by
+the calls' texts; pipe_create is the making of two files or of none
+(pipe.h's contract as a body); file_is_path in sys_fcntl,
+pipe2_flags_ok and the dispatcher's copy are a `choose` (any answer,
+as the answer words were); what the environment picks before a call
+(the descriptor, the request, the install's flag and lowest slot,
+the flag to set, each commit's flag) is any value, the texts' own
+arguments among them. calls_texts2 says the texts are unchanged.
+Owed after this grain:
+- sys_dup2, sys_dup3 and sys_openat: not taken. dup2 and dup3 want
+  the place c10's paragraph describes; openat is onto operation 5
+  and wants file_open_vnode as that operation's making of a file.
+- The lock's real bodies under the joined program. What it wants
+  now: the joined test over `acquire` and `release` (calls_fd.lean's
+  `test` takes them as arguments already), its literal, and a map
+  onto the joined program over the specification by fd_inv.lean's
+  `phiOf`, which walks any two statements of one shape and maps the
+  lock's bodies by adaptive_spec's tables; then `simOK` in chunks,
+  as fd_inv.lean's (some thirty of them: thirteen new lock sites in
+  the arms beside the round's). `joined` composes with it by
+  Refine.lean's `Reach_refines`.
+- x86-TSO for it: fd_tso.lean's footprint over that program, its
+  windows read through the composed map. The calls' own
+  instructions store nothing (their primitives' bodies are loads,
+  choices and ghosts), so the new windows are the arms' lock
+  sections, which are fd.lean's own sections at mapped places; the
+  check wants `chkWin` and `chkSlot` over the composed map and
+  nothing of the call layer.
+Time, on a cloud container, 2026-11-14: fd.lean 16 s; a window
+about 1 min 40 s, twenty-seven of them; fd_inv about 6 min (the
+twenty-five chunks of `simOK`), fd_tso about 6 min; calls_fd_tab
+1 min 40 s, calls_fd_sim under 15 s.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
