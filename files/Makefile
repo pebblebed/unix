@@ -66,7 +66,7 @@ MODEL  := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lea
 FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_w4.lean fd_w5.lean \
           fd_w6.lean fd_w7.lean fd_w8.lean fd_w9.lean fd_inv.lean fd_tso.lean \
           fd_gen.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean \
-          $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean \
+          $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean $(ROOT)/model/Trie.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 

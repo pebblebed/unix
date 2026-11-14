@@ -173,6 +173,7 @@ roots = [
   "model.Cut",
   "model.Frame",
   "model.Clause",
+  "model.Trie",
   "model.Wait",
 ]
 

@@ -202,59 +202,75 @@ def chkAt (p : Nat) : Bool :=
   | some ins => insCheck p ins
   | none => true
 
+/-- A chunk's check, run down the chunk (model/Trie.lean). -/
+theorem all_chkAt (lo n : Nat)
+    (h : seqAll (fun p ins => insCheck p ins) lo ((progCL.drop lo).take n) = true) :
+    (List.range' lo n).all chkAt = true :=
+  all_range'_seq (L := progCL) (f := fun p ins => insCheck p ins)
+    (fun p a hc => by simp only [chkAt, hc]) (fun p hc => by simp only [chkAt, hc]) h
+
+/-- A chunk: down the list, the pc map read from its trie
+(fd_inv.lean's `rmap_eq`). -/
+macro "chk_chunk" : tactic =>
+  `(tactic| (refine all_chkAt _ _ ?_
+             simp only [insCheck, chkWin, chkSlot, chkRefs, rmap_eq]
+             decide +kernel))
+
 /-! The check in chunks of a hundred pcs, each its own kernel
-evaluation, as fd_inv.lean's simulation check. -/
+evaluation, as fd_inv.lean's simulation check; and as there, run
+down the chunk with the pc map read from its trie, not by index
+(367 s and 5.0 GB by index; PLAN.md, X7). -/
 
 set_option maxRecDepth 100000 in
-theorem chk0 : (List.range' 0 100).all chkAt = true := by decide +kernel
+theorem chk0 : (List.range' 0 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk1 : (List.range' 100 100).all chkAt = true := by decide +kernel
+theorem chk1 : (List.range' 100 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk2 : (List.range' 200 100).all chkAt = true := by decide +kernel
+theorem chk2 : (List.range' 200 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk3 : (List.range' 300 100).all chkAt = true := by decide +kernel
+theorem chk3 : (List.range' 300 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk4 : (List.range' 400 100).all chkAt = true := by decide +kernel
+theorem chk4 : (List.range' 400 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk5 : (List.range' 500 100).all chkAt = true := by decide +kernel
+theorem chk5 : (List.range' 500 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk6 : (List.range' 600 100).all chkAt = true := by decide +kernel
+theorem chk6 : (List.range' 600 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk7 : (List.range' 700 100).all chkAt = true := by decide +kernel
+theorem chk7 : (List.range' 700 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk8 : (List.range' 800 100).all chkAt = true := by decide +kernel
+theorem chk8 : (List.range' 800 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk9 : (List.range' 900 100).all chkAt = true := by decide +kernel
+theorem chk9 : (List.range' 900 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk10 : (List.range' 1000 100).all chkAt = true := by decide +kernel
+theorem chk10 : (List.range' 1000 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk11 : (List.range' 1100 100).all chkAt = true := by decide +kernel
+theorem chk11 : (List.range' 1100 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk12 : (List.range' 1200 100).all chkAt = true := by decide +kernel
+theorem chk12 : (List.range' 1200 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk13 : (List.range' 1300 100).all chkAt = true := by decide +kernel
+theorem chk13 : (List.range' 1300 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk14 : (List.range' 1400 100).all chkAt = true := by decide +kernel
+theorem chk14 : (List.range' 1400 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk15 : (List.range' 1500 100).all chkAt = true := by decide +kernel
+theorem chk15 : (List.range' 1500 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk16 : (List.range' 1600 100).all chkAt = true := by decide +kernel
+theorem chk16 : (List.range' 1600 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk17 : (List.range' 1700 100).all chkAt = true := by decide +kernel
+theorem chk17 : (List.range' 1700 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk18 : (List.range' 1800 100).all chkAt = true := by decide +kernel
+theorem chk18 : (List.range' 1800 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk19 : (List.range' 1900 100).all chkAt = true := by decide +kernel
+theorem chk19 : (List.range' 1900 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk20 : (List.range' 2000 100).all chkAt = true := by decide +kernel
+theorem chk20 : (List.range' 2000 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk21 : (List.range' 2100 100).all chkAt = true := by decide +kernel
+theorem chk21 : (List.range' 2100 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk22 : (List.range' 2200 100).all chkAt = true := by decide +kernel
+theorem chk22 : (List.range' 2200 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk23 : (List.range' 2300 100).all chkAt = true := by decide +kernel
+theorem chk23 : (List.range' 2300 100).all chkAt = true := by chk_chunk
 set_option maxRecDepth 100000 in
-theorem chk24 : (List.range' 2400 57).all chkAt = true := by decide +kernel
+theorem chk24 : (List.range' 2400 57).all chkAt = true := by chk_chunk
 
 set_option maxRecDepth 100000 in
 theorem key (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) : insCheck pc ins = true := by
