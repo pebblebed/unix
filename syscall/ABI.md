@@ -128,9 +128,8 @@ bodies):
                        but one with no vnode (a pipe) is ENOTDIR,
                        where Linux stats the pipe
     readlinkat   267   EINVAL: no filesystem has a link; an empty
-                       path is ENOENT before dirfd is looked at,
-                       where Linux answers EBADF for a bad dirfd
-                       first (it looks the path up from dirfd)
+                       path names dirfd's own file, as Linux:
+                       EBADF for a bad dirfd, else ENOENT
     faccessat    269   F_OK, R_OK (every file), W_OK (EROFS but on a
                        device), X_OK (a directory, as root on Linux,
                        or some execute bit); the flags are not read

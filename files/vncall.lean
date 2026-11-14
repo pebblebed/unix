@@ -28,6 +28,36 @@ hand-written sys_stat, sys_faccessat and sys_readlinkat:
     sys_faccessat    vn_access_mode_ok(mode)  ERR(EINVAL)   atflags      vn_access(v, mode)
     sys_readlinkat   (none)                                 0            vn_readlink(v)
 
+sys_readlinkat takes the empty path first, before resolve is asked
+(grain c15; Linux's do_readlinkat looks it up from dirfd, as if
+AT_EMPTY_PATH were given, and answers ENOENT for what is no link):
+
+    e = resolve_path_empty();
+    if (e != 0) {
+        if (dirfd == AT_FDCWD) {
+            r = ERR(ENOENT);             -- the cwd: a directory
+        } else {
+            f = fd_file(dirfd);          -- get: the file, a reference
+            if (f == NULL) {
+                r = ERR(EBADF);
+            } else {
+                v = file_vnode_get(f);   -- get: its vnode, a reference
+                if (v == NULL) {
+                    r = ERR(ENOENT);     -- no vnode (a pipe): no link
+                } else {
+                    r = vn_readlink(v);
+                    if (r == ERR(EINVAL)) {
+                        r = ERR(ENOENT); -- not a link
+                    }
+                    vnode_put(v);
+                }
+                file_put(f);             -- the file's one put
+            }
+        }
+    } else {
+        <get, use, put, as above>
+    }
+
 The get is calls.c's `resolve` (the path buffer against the dirfd,
 AT_EMPTY_PATH honoured), which stays hand-written there (grain c9
 proves it); here it is the primitive `vn_resolve`, whose answer is
@@ -81,6 +111,12 @@ at zero, the call runs, in at most `(shape i).size` instructions, to
 * the use runs exactly when the check passed and a vnode was got;
 * memory is as it was: the program stores nothing.
 
+Of readlinkat (`readlink_tr`, the structure `RPost`): the result
+errno for errno as above (`rlR`); resolve asked exactly when the path
+is not empty; the file got exactly when the empty path's dirfd names
+one, put once; the vnode got (the descriptor's, or resolve's) put
+once and used once; memory as it was.
+
 As c1's, the reference theorem is the balance on the program's own
 runs; the link to files/vnode.lean's invariant (that a CPU inside the
 call is covered by vnode_count's equation) is the larger model's
@@ -90,7 +126,9 @@ contract (vncall_prims.h); no proof reads it.
 
 What is assumed beyond the model: the primitives' contracts
 (vncall_prims.h; calls.c, trusted: `resolve`, `stat_of`, the mode
-tests); vnode_put is files/vnode.lean's put (emitted). The arguments
+tests, and readlinkat's resolve_path_empty and fd_file, whose
+contracts are resolve_prims.h's and fdcall_prims.h's); vnode_put,
+file_vnode_get and file_put are files/vnode.lean's (emitted). The arguments
 are uint64_t in C and naturals here; no arithmetic is done on them.
 -/
 
@@ -134,10 +172,13 @@ def putBody : Stmt := .seq (one "puts") (.ghost (.assign "putv" (v "v")))
 
 /-! ## The shape -/
 
-/-- get, use, put. -/
-def core (i : Inst) : Stmt :=
-  .seq (.call i.get getBody)
+/-- get, use, put, with the get's body given. -/
+def coreB (i : Inst) (gb : Stmt) : Stmt :=
+  .seq (.call i.get gb)
     (.ite (.ne (v "v") NONE) (.seq (.call i.use useBody) (.call putCall putBody)) .skip)
+
+/-- get, use, put. -/
+def core (i : Inst) : Stmt := coreB i getBody
 
 /-- The check, if any, then get, use, put. -/
 def shape (i : Inst) : Stmt :=
@@ -208,13 +249,13 @@ theorem shape_tr (i : Inst) (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     obtain ⟨name, pre, get, use⟩ := i
     cases pre with
     | none =>
-      simp only [shape, core, getBody, useBody, putBody, one, wp, v, NONE, Ref.at, Ref.eval,
+      simp only [shape, core, coreB, getBody, useBody, putBody, one, wp, v, NONE, Ref.at, Ref.eval,
         Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false, true_and]
       by_cases hv : g "avn" (l "dirfd") = 0 <;>
       simp [hv, hgets, hputs, hused] <;>
       constructor <;> simp [passes, errOf, hv, hgets, hputs, hused]
     | some p =>
-      simp only [shape, core, checkBody, getBody, useBody, putBody, one, wp, v, NONE, Ref.at,
+      simp only [shape, core, coreB, checkBody, getBody, useBody, putBody, one, wp, v, NONE, Ref.at,
         Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false,
         true_and]
       by_cases hk : g "achk" (l p.arg) = 0 <;>
@@ -236,7 +277,7 @@ and no other. -/
 theorem shape_calls (i : Inst) :
     callTexts (shape i) = (i.pre.map (·.check)).toList ++ [i.get, i.use, putCall] := by
   obtain ⟨name, pre, get, use⟩ := i
-  cases pre <;> simp [shape, core, callTexts]
+  cases pre <;> simp [shape, core, coreB, callTexts]
 
 /-! ## The instances' theorems -/
 
@@ -247,10 +288,122 @@ theorem access_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     Tr B id (shape accessI).size (fun g l => g = g0 ∧ l = l0) (shape accessI)
       (Post accessI g0 l0) :=
   shape_tr accessI g0 l0 h0
-theorem readlink_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
-    Tr B id (shape readlinkI).size (fun g l => g = g0 ∧ l = l0) (shape readlinkI)
-      (Post readlinkI g0 l0) :=
-  shape_tr readlinkI g0 l0 h0
+
+/-! ## readlinkat: the empty path looked up from dirfd itself
+
+Linux's do_readlinkat looks its path up with LOOKUP_EMPTY, as if
+AT_EMPTY_PATH were given, and answers ENOENT, not EINVAL, for an empty
+path that names no link (grain c15). Here the empty path is taken
+before resolve is asked: AT_FDCWD names the cwd, a directory, so
+ENOENT; else the descriptor's file (EBADF with none) and its vnode
+(ENOENT with none: a pipe is no link), vn_readlink's answer with its
+EINVAL (not a link) read as ENOENT. Any other path is the shape's
+get, use, put, with the ghost `asked` counting resolve's calls. -/
+
+def atFdcwd : Nat := 2 ^ 64 - 100
+def eBADF : Nat := 2 ^ 64 - 9
+def eNOENT : Nat := 2 ^ 64 - 2
+def eINVAL : Nat := 2 ^ 64 - 22
+
+def fileGetBody : Stmt :=
+  .seq (.load "f" (Ref.at "afile" (v "dirfd"))) (.ite (.ne (v "f") NONE) (one "fgets") .skip)
+def vnGetBody : Stmt :=
+  .seq (.load "v" (Ref.at "afv" (v "f"))) (.ite (.ne (v "v") NONE) (one "gets") .skip)
+def filePutBody : Stmt := .seq (one "fputs") (.ghost (.assign "putf" (v "f")))
+def askedBody : Stmt := .seq (one "asked") getBody
+
+/-- The empty path: dirfd's own vnode, read as a link or ENOENT. -/
+def emptyS : Stmt :=
+  .ite (.eq (v "dirfd") (.sym "AT_FDCWD" atFdcwd)) (.assign "r" (.sym "ERR(ENOENT)" eNOENT))
+    (.seq (.call "f = fd_file(dirfd)" fileGetBody)
+      (.ite (.eq (v "f") NONE) (.assign "r" (.sym "ERR(EBADF)" eBADF))
+        (.seq (.call "v = file_vnode_get(f)" vnGetBody)
+          (.seq
+            (.ite (.eq (v "v") NONE) (.assign "r" (.sym "ERR(ENOENT)" eNOENT))
+              (.seq (.call readlinkI.use useBody)
+                (.seq
+                  (.ite (.eq (v "r") (.sym "ERR(EINVAL)" eINVAL))
+                    (.assign "r" (.sym "ERR(ENOENT)" eNOENT)) .skip)
+                  (.call putCall putBody))))
+            (.call "file_put(f)" filePutBody)))))
+
+/-- sys_readlinkat: the empty path first, else get, use, put. -/
+def readlinkS : Stmt :=
+  .seq (.call "e = resolve_path_empty()" (.load "e" (Ref.scalar "apempty")))
+    (.ite (.ne (v "e") (.lit 0)) emptyS (coreB readlinkI askedBody))
+
+/-- The ghosts at zero, at entry. -/
+def RStart (l : Loc) : Prop :=
+  Start l ∧ l "fgets" = 0 ∧ l "fputs" = 0 ∧ l "asked" = 0
+
+/-- The path is empty, as answered; the file dirfd names and its vnode. -/
+abbrev pathEmpty (g : Store) : Prop := g "apempty" 0 ≠ 0
+def fileOf (g : Store) (l : Loc) : Nat := g "afile" (l "dirfd")
+def vnOf (g : Store) (l : Loc) : Nat := g "afv" (fileOf g l)
+
+/-- Whether a file was got: the empty path on a descriptor that names one. -/
+abbrev gotFile (g : Store) (l : Loc) : Prop :=
+  pathEmpty g ∧ l "dirfd" ≠ atFdcwd ∧ fileOf g l ≠ 0
+
+/-- The vnode got, 0 for none: the descriptor's for the empty path,
+resolve's for any other. -/
+def rlV (g : Store) (l : Loc) : Nat :=
+  if pathEmpty g then (if gotFile g l then vnOf g l else 0) else g "avn" (l "dirfd")
+
+/-- readlinkat's result, errno for errno. -/
+def rlR (g : Store) (l : Loc) : Nat :=
+  if pathEmpty g then
+    (if l "dirfd" = atFdcwd then eNOENT
+     else if fileOf g l = 0 then eBADF
+     else if vnOf g l = 0 then eNOENT
+     else if g "ause" (vnOf g l) = eINVAL then eNOENT
+     else g "ause" (vnOf g l))
+  else if g "avn" (l "dirfd") = 0 then g "aerr" (l "dirfd")
+  else g "ause" (g "avn" (l "dirfd"))
+
+structure RPost (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
+  mem : g = g0
+  r : l "r" = rlR g0 l0
+  /-- resolve is asked exactly when the path is not empty. -/
+  asked : l "asked" = if pathEmpty g0 then 0 else 1
+  /-- One file reference got exactly when the empty path's descriptor
+  names a file, put exactly once, and the put is of that file. -/
+  fgets : l "fgets" = if gotFile g0 l0 then 1 else 0
+  fputs : l "fputs" = l "fgets"
+  putf : l "fgets" ≠ 0 → l "putf" = fileOf g0 l0
+  /-- One vnode reference got exactly when there is a vnode, put
+  exactly once, and the put is of that vnode. -/
+  gets : l "gets" = if rlV g0 l0 ≠ 0 then 1 else 0
+  puts : l "puts" = l "gets"
+  putv : l "gets" ≠ 0 → l "putv" = rlV g0 l0
+  /-- The use ran exactly when a vnode was got. -/
+  used : l "used" = l "gets"
+
+theorem readlink_tr (g0 : Store) (l0 : Loc) (h0 : RStart l0) :
+    Tr B id readlinkS.size (fun g l => g = g0 ∧ l = l0) readlinkS (RPost g0 l0) :=
+  Tr.wp (fun g l ⟨hg, hl⟩ => by
+    subst hg hl
+    obtain ⟨⟨hgets, hputs, hused⟩, hfg, hfp, has⟩ := h0
+    simp only [readlinkS, emptyS, coreB, readlinkI, askedBody, getBody, fileGetBody, vnGetBody,
+      filePutBody, useBody, putBody, one, wp, v, NONE, Ref.at, Ref.scalar, Ref.eval, Expr.eval,
+      Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false, true_and]
+    by_cases hp : g "apempty" 0 = 0
+    · by_cases hv : g "avn" (l "dirfd") = 0 <;>
+      simp [hp, hv, hgets, hputs, hused, hfg, hfp, has] <;> constructor <;>
+        simp [rlR, rlV, gotFile, pathEmpty, fileOf, hp, hv, hgets, hputs, hused, hfg, hfp]
+    by_cases hc : l "dirfd" = atFdcwd
+    · simp [hp, hc, hgets, hputs, hused, hfg, hfp, has] <;> constructor <;>
+        simp [rlR, rlV, gotFile, pathEmpty, fileOf, hp, hc, hgets, hputs, hused, hfg, hfp, has]
+    by_cases hf : g "afile" (l "dirfd") = 0
+    · simp [hp, hc, hf, hgets, hputs, hused, hfg, hfp, has] <;> constructor <;>
+        simp [rlR, rlV, gotFile, pathEmpty, fileOf, hp, hc, hf, hgets, hputs, hused, hfg, hfp, has]
+    by_cases hv : g "afv" (g "afile" (l "dirfd")) = 0
+    · simp [hp, hc, hf, hv, hgets, hputs, hused, hfg, hfp, has] <;> constructor <;>
+        simp [rlR, rlV, gotFile, pathEmpty, fileOf, vnOf, hp, hc, hf, hv, hgets, hputs, hused,
+          has]
+    by_cases hu : g "ause" (g "afv" (g "afile" (l "dirfd"))) = eINVAL <;>
+    simp [hp, hc, hf, hv, hu, hgets, hputs, hused, hfg, hfp, has] <;> constructor <;>
+      simp [rlR, rlV, gotFile, pathEmpty, fileOf, vnOf, hp, hc, hf, hv, hu, has])
 
 /-- The calls of the three, as the C has them. -/
 theorem calls_eq :
@@ -258,13 +411,18 @@ theorem calls_eq :
       "vnode_put(v)"] ∧
     callTexts (shape accessI) = ["ok = vn_access_mode_ok(mode)",
       "v = vn_resolve(dirfd, atflags, &r)", "r = vn_access(v, mode)", "vnode_put(v)"] ∧
-    callTexts (shape readlinkI) = ["v = vn_resolve(dirfd, 0, &r)", "r = vn_readlink(v)",
-      "vnode_put(v)"] := by
+    callTexts readlinkS = ["e = resolve_path_empty()", "f = fd_file(dirfd)",
+      "v = file_vnode_get(f)", "r = vn_readlink(v)", "vnode_put(v)", "file_put(f)",
+      "v = vn_resolve(dirfd, 0, &r)", "r = vn_readlink(v)", "vnode_put(v)"] := by
   decide
 
 /-- info: 'Files.VnCall.shape_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms shape_tr
+
+/-- info: 'Files.VnCall.readlink_tr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms readlink_tr
 
 /-- info: 'Files.VnCall.calls_eq' depends on axioms: [propext] -/
 #guard_msgs in

@@ -11,7 +11,8 @@ open Model
 def ctx : Ctx where
   global := fun g => g
   prim   := fun p => p
-  localType := fun x => if x = "v" then "struct vnode *" else "uint64_t"
+  localType := fun x =>
+    if x = "v" then "struct vnode *" else if x = "f" then "struct file *" else "uint64_t"
 
 /-- A vnode call of the shape: its C parameters, the result in `r`.
 `v`, `r` and `ok` are assigned by the calls' texts (`r` through the
@@ -21,6 +22,13 @@ def fnOf (i : Inst) (params : String) (paramNames : List String) : Fn :=
     retType := "uint64_t", retVal := some (.var "r"),
     extraLocals := (if i.pre.isSome then ["ok"] else []) ++ ["v", "r"] }
 
+/-- sys_readlinkat: the empty path first, else get, use, put; `e`, `f`,
+`v` and `r` assigned by the calls' texts. -/
+def readlinkFn : Fn :=
+  { name := "sys_readlinkat", params := "uint64_t dirfd", paramNames := ["dirfd"],
+    body := readlinkS, retType := "uint64_t", retVal := some (.var "r"),
+    extraLocals := ["e", "f", "v", "r"] }
+
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from files/vncall.lean by `lake build vncall_gen`. Do not
@@ -28,14 +36,16 @@ def header : String :=
  * arguments if any, get the vnode a path names, use it, put it), the
  * proof of each instance's result and its one put, and the printer
  * that produced this text. The primitives are files/vncall_prims.h
- * (files/calls.c) and files/vfs.h's vnode_put (the emitted
- * files/vnode.c); the dispatcher calls these three by name
- * (syscall/dispatch_prims.h).
+ * (files/calls.c), files/resolve_prims.h's resolve_path_empty and
+ * fd_file (files/calls.c) and files/vfs.h's file_vnode_get, file_put
+ * and vnode_put (the emitted files/vnode.c); the dispatcher calls
+ * these three by name (syscall/dispatch_prims.h).
  */
 #include <stddef.h>
 #include <stdint.h>
 #include \"files/vfs.h\"
 #include \"files/vncall_prims.h\"
+#include \"files/resolve_prims.h\"
 #include \"syscall/syscall.h\"
 #include \"syscall/dispatch_prims.h\"
 "
@@ -47,4 +57,4 @@ def main : IO Unit :=
     [Files.VnCall.fnOf Files.VnCall.statI "uint64_t dirfd, uint64_t atflags" ["dirfd", "atflags"],
      Files.VnCall.fnOf Files.VnCall.accessI "uint64_t dirfd, uint64_t mode, uint64_t atflags"
        ["dirfd", "mode", "atflags"],
-     Files.VnCall.fnOf Files.VnCall.readlinkI "uint64_t dirfd" ["dirfd"]])
+     Files.VnCall.readlinkFn])

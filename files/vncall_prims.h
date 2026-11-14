@@ -22,7 +22,12 @@
  *   that is not a directory and has no execute bit (root searches any
  *   directory, as on Linux), else 0.
  * vn_readlink(v): ERR(ENOSYS) for a symbolic link (no filesystem has
- *   one yet), else ERR(EINVAL).
+ *   one yet), else ERR(EINVAL): EINVAL exactly for a vnode that is no
+ *   link, which sys_readlinkat reads as ENOENT for an empty path.
+ * sys_readlinkat's empty path calls resolve_prims.h's
+ *   resolve_path_empty and fd_file (calls.c) and vfs.h's
+ *   file_vnode_get and file_put (emitted, files/vnode.c), with their
+ *   contracts there.
  * The uses read a vnode the caller holds and touch no count. The put
  * is files/vfs.h's vnode_put (emitted, files/vnode.c), the shape's one
  * drop. */

@@ -263,6 +263,14 @@ uses, stat_of and the mode tests, read a held vnode and touch no
 count). Not proved: the link to vnode.lean's invariant, so that
 vnode_count covers a CPU inside the call; resolve itself is
 resolve.lean's (below).
+readlinkat takes an empty path itself before resolve is asked, as
+Linux's do_readlinkat looks it up from dirfd (grain c15; readlink_tr):
+ENOENT for AT_FDCWD (the cwd, a directory), EBADF with no file,
+ENOENT for a file with no vnode (a pipe) or a vnode that is no link
+(vn_readlink's EINVAL), else vn_readlink's answer; the file got is
+put exactly once, the vnode got is put exactly once, and resolve is
+asked exactly when the path is not empty. Relies besides on
+resolve_prims.h's resolve_path_empty and fdcall_prims.h's fd_file.
 
 The calls on the descriptor table close, dup, dup2 and dup3
 (files/fdtab.lean -> fdtab.c; they were calls.c's, trusted) take the

@@ -465,6 +465,42 @@ int main(int argc, char **argv)
         errno = 0;
         resolve_line("readlinkat file empty",
                      syscall(SYS_readlinkat, (long)rf, (long)"", (long)buf, (long)sizeof buf), 0);
+        /* readlinkat looks an empty path up from dirfd itself, with no
+         * AT_EMPTY_PATH (grain c15): EBADF for no descriptor, ENOENT
+         * for what is not a link (the cwd, a directory, an O_PATH
+         * handle, a pipe) */
+        {
+            int rd = open("/etc", O_RDONLY | O_DIRECTORY);
+            int rp = open("/etc/motd", O_PATH);
+            int rq = open("/etc", O_PATH | O_DIRECTORY);
+            int pp[2] = { -1, -1 };
+            int piped = pipe(pp) == 0;
+            errno = 0;
+            resolve_line("readlinkat bad empty",
+                         syscall(SYS_readlinkat, 99L, (long)"", (long)buf, (long)sizeof buf), 0);
+            errno = 0;
+            resolve_line("readlinkat AT_FDCWD empty",
+                         syscall(SYS_readlinkat, (long)AT_FDCWD, (long)"", (long)buf, (long)sizeof buf), 0);
+            errno = 0;
+            resolve_line("readlinkat dir empty",
+                         syscall(SYS_readlinkat, (long)rd, (long)"", (long)buf, (long)sizeof buf), rd >= 0);
+            errno = 0;
+            resolve_line("readlinkat O_PATH file empty",
+                         syscall(SYS_readlinkat, (long)rp, (long)"", (long)buf, (long)sizeof buf), rp >= 0);
+            errno = 0;
+            resolve_line("readlinkat O_PATH dir empty",
+                         syscall(SYS_readlinkat, (long)rq, (long)"", (long)buf, (long)sizeof buf), rq >= 0);
+            errno = 0;
+            resolve_line("readlinkat pipe empty",
+                         syscall(SYS_readlinkat, (long)pp[0], (long)"", (long)buf, (long)sizeof buf), piped);
+            if (piped) {
+                close(pp[0]);
+                close(pp[1]);
+            }
+            close(rq);
+            close(rp);
+            close(rd);
+        }
         close(rf);
     }
 
