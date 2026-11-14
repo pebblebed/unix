@@ -1466,7 +1466,7 @@ Not done: openat and the dups still use fd_install, one section of
 the lock that finds and fills a slot; moving them was not free (each
 has its own emitted text and theorem) and nothing of theirs is wrong
 meanwhile. FD_MAX is as it was.
-(c10, larger model) The link c1 left owed (files/fdcall.lean's
+(c10, larger model; taken, 2026-11-14) The link c1 left owed (files/fdcall.lean's
 header, "What the link to files/fd.lean lacks"): a test with these
 shapes as operations and a forward simulation of fd.lean's progA,
 so that `Inv`'s count equation covers a CPU inside a call.
