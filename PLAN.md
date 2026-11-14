@@ -3739,6 +3739,7 @@ batches (its 300-run batches with exact, exact=count, hold=0.5,
 keep, and the default mix of n) give the same output before and
 after the change.
 w11 (cut by the coordinating session 2026-11-14 from w10's result;
+taken, 2026-11-14;
 smaller model; the simulator only). A third shape of the walk, on
 executions, beside the walk as it is and `keep`: `epoch`. A word a
 thread counts its enrolments (one more at 33, under the chain). The
