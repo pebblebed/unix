@@ -22,6 +22,7 @@
 # From the repository root:
 #   python3 arch/x86_64/hal/fpu_life_sim.py [runs] [mut]
 import importlib.util, os, sys
+sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MUT = sys.argv[2] if len(sys.argv) > 2 else ''
