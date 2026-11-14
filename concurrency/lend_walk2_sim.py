@@ -860,7 +860,7 @@ def exact_report():
         for x in xs: d[x] = d.get(x, 0) + 1
         return ', '.join(f'{x} ({d[x]})' for x in sorted(d, key=str))
     for cl in sorted(FIRST): print('first', cl, 'at', FIRST[cl])
-    for cl in sorted(FIRST_END): print('first', cl, 'lasted', FIRST_END[cl][0], 'steps, ended at pc', FIRST_END[cl][1])
+    for cl in sorted(FIRST_END if NEW else ()): print('first', cl, 'lasted', FIRST_END[cl][0], 'steps, ended at pc', FIRST_END[cl][1])
     for cl in ('E1', 'E2') + (('E2t',) if TRANSIT else ()):
         if not any(x[0] == cl for x in EXCESS):
             print(cl, 'no excess outside every window'); continue
