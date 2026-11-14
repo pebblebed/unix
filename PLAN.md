@@ -2533,6 +2533,61 @@ no step of it): after every step the CPUs are equal, its buffers are
 the first's without their leading stores of `reaping`, its memory
 the first's with them applied, and none of its windowed loads is
 unstable.
+Step 2, 2026-11-14: the theorems under x86-TSO, of life2.lean's own
+program on model/Switch.lean's machine, n <= NCPU, no discipline
+assumed. The form the bridge gives: of the drained view (every buffer
+emptied, saves included), which `life_tso` proves a state the
+comparison program reaches under sequential consistency. Proved of it
+(threads/life2_tso.lean): `inv_tso` (the lifetime invariant, the
+token, the cache's lock, the scheduler's facts); recycle_published,
+recycle_unlisted, zombie_states, exit_marks_running, wake_not_zombie,
+arrival_holds, hand_exclusive, firm_blocked, unborn_blocked,
+cache_ok, enrolled_parked, exit_in_no_hand, exit_armed,
+queued_not_blocked and recycle_unqueued, each under its name with
+`_tso`, the statement word for word; and of the machine itself
+`resume_saved_tso` (no CPU resumes a thread whose save is in another
+buffer) and `buffers_tso`. None of the fifteen was refuted. What is
+not true and is not claimed: that the view is a state of life2.lean's
+own program (finding (b)).
+How, in four modules, each under 15 s on a cloud container.
+threads/life2_tso_prog.lean: the comparison program and, under SC,
+`rel_reach` onto whole2.lean's program and `inv_reach`. At 30 and 37
+its step is life2.lean's own, because the exchange returns what its
+local holds (`fact_30`: `reaping` is empty at the take, by the
+lists' clause, and `hv` is zero there, by the token; `fact_37`: `rz`
+is the head of `reaping`); at 154 each invariant is kept whatever is
+read (`s154` by thread_life_step's macro; the token and the lock by
+their tables' check of a `choose`). threads/life2_tso_thm.lean:
+life2_thm.lean's and life2_queue.lean's theorems of that program.
+Statements and proofs are those modules' text, copied into a
+namespace where `prog`, `inv_reach`, `sch2` and `rel_reach` are the
+comparison program's (as is `sch2`'s proof, in life2_tso_prog.lean):
+the originals take `Reach prog`, not the invariants, so they could
+not be applied; a change to a statement there is to be made in the
+copy. threads/life2_tso_stab.lean: fpu_loop_tso.lean's argument of
+the comparison program, 233 pcs of windows and twenty-six loads in
+step 1's classes (`Stab`, `stable`; `pt_apart` is the new case, a
+thread's words against the maker's and the reset's stores, by
+`firm_blocked` and `recycle_published`). threads/life2_tso.lean:
+`tso_sim`, every step and flush of life2.lean's machine is one of
+the comparison program's or, for the flush of a leading store of
+`reaping`, none (`Rel`, `sim_exec`, `sim_flush`), and `view_eq`, the
+two drained views are one.
+What the simulation needed that no bridge had, proved in that module
+(no model/ file added or edited): that a CPU with a store of
+`reaping` pending holds `reap_busy` in the comparison machine's
+lagging SC state (`lag_held`: by model/Switch.lean's
+`Run.replay_back`, and a `Run.split_st` for a store's entry beside
+its `Run.split` for a save's), which with the lifetime invariant's
+`holdU` is why no other CPU's load of `reaping` can see the
+difference; and that the value read at 154 is below the `choose`'s
+bound (`zombies_lt`: the read is of memory, `zombies` being never
+stored plainly; memory is an SC state's; the list's head is a worker
+that was made, at most 12). The construction is specific to the one
+word and the one read; a second program with such a load would want
+it lifted into model/ (a store made at once for a word its lock's
+holder alone reads; a read of any value over model/Switch.lean's
+machine, as model/Havoc.lean is over model/TSO.lean's).
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.

@@ -5,6 +5,7 @@ import memory_management.boot_alloc_inv
 import memory_management.slab_alloc.slab_thm
 import threads.thread_alloc_step
 import threads.life2_thm
+import threads.life2_tso
 import files.fd_inv
 import files.calls_fd_sim
 import files.vnode_inv
@@ -908,10 +909,15 @@ def threadsAreConserved : Row where
     ``Scheduler.Whole2.lists_separate, ``Scheduler.RunQueue2.blocked_nowhere,
     ``Threads.Life2.recycle_published, ``Threads.Life2.zombie_states,
     ``Threads.Life2.arrival_holds, ``Threads.Life2.hand_exclusive, ``Threads.Life2.firm_blocked,
-    ``Threads.Life2.enrolled_parked, ``Threads.Life2.cache_ok]
+    ``Threads.Life2.enrolled_parked, ``Threads.Life2.cache_ok, ``Threads.Life2.life_tso,
+    ``Threads.Life2.recycle_published_tso, ``Threads.Life2.zombie_states_tso,
+    ``Threads.Life2.arrival_holds_tso, ``Threads.Life2.hand_exclusive_tso,
+    ``Threads.Life2.firm_blocked_tso, ``Threads.Life2.enrolled_parked_tso,
+    ``Threads.Life2.cache_ok_tso]
   «instance» := [
     "whole2: whole2.lean's prog (the scheduler loop with the run queue's and the wake list's bodies, 239 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, NSQ := 3, SC, no sched_requeue in the program",
     "life2: threads/life2.lean's prog (whole2's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; 400 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
+    "life2 under x86-TSO (the _tso theorems): model/Switch.lean's store-buffer machine on life2.lean's prog, a switch's save in the buffer, n ≤ NCPU := 4 CPUs; each theorem is of the drained view, which life_tso proves a state threads/life2_tso_prog.lean's comparison program reaches under SC (life2's prog with thread_reap's two stores of `reaping` made at once and thread_exit's first read of `zombies` a read of any value)",
     "runqueue2: runqueue2.lean's own prog (enqueue, pick, requeue), any n CPUs, NTHREADS := 64, NQUEUES := 16, NPRIO := 4"]
   trusted := [
     "scheduler/loop.lean's Assumptions beyond the model: ctx_switch is what `switch` says (arch/x86_64/INVARIANTS.md, hal/ctx.S); need_resched and slice are hints; schedule entered with the preemption count 0, or 1 holding exactly the sleep-queue lock",
@@ -922,7 +928,7 @@ def threadsAreConserved : Row where
     "\"Never in none of them\" is not stated as one theorem; each conclusion above is conditioned on the state word's value.",
     "The instance is fixed: at most 4 CPUs and 12 threads, the 4 idle threads excluded by isWorker. Creation and exit are in life2's program and not in whole2's: the life2 theorems place a worker that is unborn, cached, in a CPU's hand, enrolled or exited, and whole2's theorems hold of the state beneath every life2 state (life2.lean, rel_reach) but are cited here of whole2's own program.",
     "In life2 a blocked thread's wait is one stand-in word (`enr`, for a sleep queue's list, a turnstile's FIFO or an armed callout) and its waker a stand-in for theirs; the queues themselves, and the stub's wake of its interrupt thread, are not in that program. A worker that is none of unborn, cached, held, enrolled or exited is \"its own\", and that those six are all the places is not stated as one theorem.",
-    "Under sequential consistency; the TSO port of the loop is owed in part (loop.lean's header)."]
+    "whole2's and runqueue2's theorems are cited under sequential consistency (the loop's x86-TSO forms are scheduler/loop_tso2.lean's and are not restated here). life2's are cited under both; under x86-TSO they are of the drained view, which is a state of the comparison program and is not claimed to be one of life2's own program: thread_exit's first read of `zombies` can return a value no interleaving gives (threads/life2_tso_prog.lean's header)."]
 
 /-! ## 12. No lost wakeups
 

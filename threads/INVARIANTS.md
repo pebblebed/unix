@@ -225,7 +225,37 @@ none of its records is in a hand); enrolled, it has not exited and
 is BLOCKED or on its way to be (`enrolled_parked`). The cache's two
 sections exclude each other (life2_cache.lean, `cache_exclusive`).
 Not in that program: the queues a waker pops (one word, `enr`, stands
-for them), sched_requeue, and x86-TSO, which is owed.
+for them) and sched_requeue.
+
+Under x86-TSO too (life2_tso.lean), in this form: the drained view of
+every state model/Switch.lean's machine reaches on life2.lean's
+program, a switch's save in the store buffer, is a state a comparison
+program reaches under sequential consistency (`life_tso`), and every
+theorem of the last paragraph holds of the drained view
+(`recycle_published_tso` and the rest, the same statements; `inv_tso`
+the invariants; `resume_saved_tso`: no CPU resumes a thread whose
+save is in another's buffer). The comparison program
+(life2_tso_prog.lean) is life2.lean's with three instructions
+changed: thread_reap's two stores of `reaping` are made at once, and
+thread_exit's first read of `zombies` reads any value. Every x86-TSO
+run of life2.lean's program is a run of it (`tso_sim`). The view is
+not claimed to be a state of life2.lean's own program, and by that
+read it need not be: the exiting thread's CPU may still have pending
+the store that publishes the thread it switched from, so its read of
+`zombies` and a waker's read of that thread's state can each miss the
+other CPU's write, which no interleaving gives. Nothing is lost by
+it: the value read is only proposed to the push's compare-and-swap.
+The stores of `reaping` are read by the holder of `reap_busy` alone;
+taken as buffered, the reaper's read of a zombie's state behind one
+could be replayed after the zombie's last CPU published it, and the
+bridge has no place for that. What a CPU may load plainly with stores
+pending, and why no other CPU writes it meanwhile, is
+life2_tso_stab.lean's header: its own control block and registers, a
+FIFO's ends inside an insert, the words of the thread it runs or has
+claimed (`start`, `sblk`, the save area and its mark), the cache's
+count inside the cache's sections. life2_sim.py's `tso` mode runs
+both machines side by side on executions, counts the two reads, and
+fails on two wrong machines.
 
 Creation never blocks. thread_alloc takes the core lock tcache only,
 so the idle thread may create threads at bring-up; the cache holds

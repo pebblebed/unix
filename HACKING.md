@@ -127,7 +127,11 @@ What builds what
                                 and is named in its lake build line,
                                 as is arch/x86_64/hal/fpu_life.lean
                                 (fpu_loop.lean's invariant of that
-                                program, over life2_thm);
+                                program, over life2_thm), and
+                                life2_tso.lean (those theorems under
+                                x86-TSO, over life2_tso_prog, _thm
+                                and _stab: a comparison program, its
+                                theorems, its bridge);
                                 proves the proof-only thread_wakers
                                 (with _step and _thm), named in its
                                 lake build line; proves
