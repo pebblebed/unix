@@ -60,11 +60,16 @@ paths:
                     file_put(f);         -- the file's one put
                 }
             }
-        } else {                         -- the lookup, then the start put
-            r = start_dir(dirfd, &start);
-            if (r == 0) {
-                r = vfs_lookup(start, resolve_path(), out);
-                if (start != NULL) { vnode_put(start); }
+        } else {
+            b = resolve_path_absolute();
+            if (b != 0) {                -- absolute: dirfd not looked at
+                r = vfs_lookup(NULL, resolve_path(), out);
+            } else {                     -- the lookup, then the start put
+                r = start_dir(dirfd, &start);
+                if (r == 0) {
+                    r = vfs_lookup(start, resolve_path(), out);
+                    if (start != NULL) { vnode_put(start); }
+                }
             }
         }
         return r;
@@ -84,7 +89,10 @@ and its vnode itself and start_dir is not called. A descriptor with no
 vnode (a pipe) stays ENOTDIR, where Linux names the pipe: resolve
 answers a vnode, and its callers stat a vnode, not a file (files/
 calls.c's stat_of has the arm, for fstat); that is owed to a caller
-that takes a file.
+that takes a file. An absolute path does not look at dirfd (Linux's
+path_init starts at the root without it): the lookup from no start,
+whose walk restarts at the root at the leading '/' (EBADF or ENOTDIR
+for a bad dirfd before).
 readlinkat, which passes no AT_EMPTY_PATH, is the one caller this
 does not fit: Linux looks at its dirfd first (EBADF for a bad one) and
 answers ENOENT after; resolve cannot tell it from openat, so that is
@@ -111,6 +119,7 @@ for every memory, so they hold whatever each primitive answers:
   vnode comes with one reference, the ghost `vgets`.
 * `cwd_is_dir(v)` (files/cwdcall_prims.h's, reused): `adir` at the vnode.
 * `resolve_path_empty()`: the scalar `apempty` (its word 0);
+  `resolve_path_absolute()`: the scalar `apabs`;
   `resolve_at_empty(atflags)`: `aflag` at `atflags`.
 * `vfs_lookup(start, resolve_path(), out)`: `alkr` at the start, the
   error or 0, and on 0 `alkv` at the start, the vnode stored to
@@ -134,8 +143,9 @@ vnode got handed out through `*start` or put, exactly one of the two
 runs to (`RPost`) its result errno for errno (`resR`: for the empty
 path, ENOENT without AT_EMPTY_PATH, else for AT_FDCWD the lookup's
 answer (the cwd's), else EBADF with no file, ENOTDIR with no vnode,
-and 0 with the descriptor's vnode; for any other, start_dir's
-error, else the lookup's answer), the file got (start_dir's or the
+and 0 with the descriptor's vnode; for an absolute path the lookup's
+answer from no start; for any other, start_dir's error, else the
+lookup's answer from the start), the file got (start_dir's or the
 empty path's) put exactly once when the call asks for the dirfd at
 all (`asks`), the vnode got, when there is one, handed out through
 `*out` or put, exactly one of the two (`vputs + hand = vgets`), and
@@ -253,8 +263,11 @@ def resolveS : Stmt :=
         .ite (.eq (v "a") (.lit 0)) (.assign "r" (.sym "ERR(ENOENT)" eNOENT))
           (.ite (.eq (v "dirfd") (.sym "AT_FDCWD" atFdcwd)) lookupNull ownS)])
       (seqs [
-        .call "r = start_dir(dirfd, &start)" startDirS,
-        .ite (.eq (v "r") (.lit 0)) (seqs [lookup, putStart]) .skip])]
+        .call "b = resolve_path_absolute()" (.load "b" (Ref.scalar "apabs")),
+        .ite (.ne (v "b") (.lit 0)) lookupNull
+          (seqs [
+            .call "r = start_dir(dirfd, &start)" startDirS,
+            .ite (.eq (v "r") (.lit 0)) (seqs [lookup, putStart]) .skip])])]
 
 /-! ## What a run ends in -/
 
@@ -324,7 +337,12 @@ theorem start_dir_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
 
 /-- Whether the call asks for the dirfd at all: not for an empty path
 without AT_EMPTY_PATH. -/
-abbrev asks (g : Store) (l : Loc) : Prop := g "apempty" 0 = 0 ∨ g "aflag" (l "atflags") ≠ 0
+abbrev asks (g : Store) (l : Loc) : Prop :=
+  if g "apempty" 0 = 0 then g "apabs" 0 = 0 else g "aflag" (l "atflags") ≠ 0
+
+/-- The start the lookup walks from: none for an absolute path. -/
+def lkStart (g : Store) (l : Loc) : Nat :=
+  if g "apempty" 0 = 0 ∧ g "apabs" 0 ≠ 0 then 0 else sdV g l
 
 /-- resolve's result, errno for errno. -/
 def resR (g : Store) (l : Loc) : Nat :=
@@ -333,6 +351,7 @@ def resR (g : Store) (l : Loc) : Nat :=
      else if l "dirfd" = atFdcwd then g "alkr" 0
      else if fileOf g l = 0 then eBADF
      else if vnOf g l = 0 then eNOTDIR else 0)
+  else if g "apabs" 0 ≠ 0 then g "alkr" 0
   else if sdR g l ≠ 0 then sdR g l
   else g "alkr" (sdV g l)
 
@@ -351,7 +370,7 @@ structure RPost (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   descriptor's or the lookup's, one of the two. -/
   ok : l "r" = 0 → l "hand" + l "lgets" = 1
   handOut : l "hand" ≠ 0 → l "rout" = vnOf g0 l0 ∧ vnOf g0 l0 ≠ 0
-  lookOut : l "lgets" ≠ 0 → l "rout" = g0 "alkv" (sdV g0 l0)
+  lookOut : l "lgets" ≠ 0 → l "rout" = g0 "alkv" (lkStart g0 l0)
   /-- An error: no vnode, and `*out` as it was. -/
   err : l "r" ≠ 0 → l "hand" = 0 ∧ l "lgets" = 0 ∧ l "rout" = l0 "rout"
 
@@ -364,50 +383,59 @@ theorem resolve_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     subst hg hl
     obtain ⟨hfg, hfp, hvg, hvp, hso, hha, hlg⟩ := h0
     obtain ⟨hb, hn, he⟩ := errs_ne
-    simp only [resolveS, startDirS, putStart, lookup, lookupNull, ownS, seqs, fileGetBody, vnGetBody,
-      dirBody, filePutBody, putBody, lookupBody, one, wp, v, NONE, Ref.at, Ref.scalar, Ref.eval,
-      Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false, true_and]
+    simp only [resolveS, startDirS, putStart, lookup, lookupNull, ownS, seqs, fileGetBody,
+      vnGetBody, dirBody, filePutBody, putBody, lookupBody, one, wp, v, NONE, Ref.at, Ref.scalar,
+      Ref.eval, Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false,
+      true_and]
     -- split only where the run branches, so the leaves stay few
     by_cases hp : g "apempty" 0 = 0
-    · by_cases hc : l "dirfd" = atFdcwd
+    · -- an absolute path: the lookup from no start, dirfd not looked at
+      by_cases hab : g "apabs" 0 ≠ 0
       · by_cases hk0 : g "alkr" 0 = 0 <;>
-        simp [hp, hc, hk0, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-          simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hk0, hb, hn, he, hfg, hfp,
-            hvg, hvp, hso, hha, hlg]
+        simp [hp, hab, hk0, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
+          simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, hab, hk0, hb, hn,
+            he, hfg, hfp, hvg, hvp, hso, hha, hlg]
+      simp only [ne_eq, Decidable.not_not] at hab
+      by_cases hc : l "dirfd" = atFdcwd
+      · by_cases hk0 : g "alkr" 0 = 0 <;>
+        simp [hp, hab, hc, hk0, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
+          simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, hab, hc, hk0, hb,
+            hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg]
       by_cases hf : g "afile" (l "dirfd") = 0
-      · simp [hp, hc, hf, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-          simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hf, hb, hn, he, hfg, hfp,
-            hvg, hvp, hso, hha, hlg]
+      · simp [hp, hab, hc, hf, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
+          simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, hab, hc, hf, hb,
+            hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg]
       by_cases hv : g "afv" (g "afile" (l "dirfd")) = 0
-      · simp [hp, hc, hf, hv, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-          simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hf, hv, hb, hn, he, hfg,
-            hfp, hvg, hvp, hso, hha, hlg]
-      by_cases hd : g "adir" (g "afv" (g "afile" (l "dirfd"))) = 0
-      · simp [hp, hc, hf, hv, hd, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
+      · simp [hp, hab, hc, hf, hv, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
           constructor <;>
-          simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hf, hv, hd, hb, hn, he,
-            hfg, hfp, hvg, hvp, hso, hha, hlg]
+          simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, hab, hc, hf, hv,
+            hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg]
+      by_cases hd : g "adir" (g "afv" (g "afile" (l "dirfd"))) = 0
+      · simp [hp, hab, hc, hf, hv, hd, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
+          constructor <;>
+          simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, hab, hc, hf, hv,
+            hd, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg]
       by_cases hk : g "alkr" (g "afv" (g "afile" (l "dirfd"))) = 0 <;>
-      simp [hp, hc, hf, hv, hd, hk, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
+      simp [hp, hab, hc, hf, hv, hd, hk, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
         constructor <;>
-        simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, hc, hf, hv, hd, hk, hb, hn, he,
-          hfg, hfp, hvg, hvp, hso, hha, hlg]
+        simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, hab, hc, hf, hv, hd,
+          hk, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg]
     by_cases ha : g "aflag" (l "atflags") = 0
     · simp [hp, ha, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-        simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, ha, hb, hn, he, hfg, hfp, hvg,
-          hvp, hso, hha, hlg]
+        simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, ha, hb, hn, he, hfg,
+          hfp, hvg, hvp, hso, hha, hlg]
     by_cases hc : l "dirfd" = atFdcwd
     · by_cases hk0 : g "alkr" 0 = 0 <;>
       simp [hp, ha, hc, hk0, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
-        simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, ha, hc, hk0, hb, hn, he, hfg,
-          hfp, hvg, hvp, hso, hha, hlg]
+        simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, ha, hc, hk0, hb, hn,
+          he, hfg, hfp, hvg, hvp, hso, hha, hlg]
     -- the descriptor's own vnode: start_dir is not run, so no directory test
     by_cases hf : g "afile" (l "dirfd") = 0 <;>
     by_cases hv : g "afv" (g "afile" (l "dirfd")) = 0 <;>
     simp [hp, ha, hc, hf, hv, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
       constructor <;>
-      simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, ha, hc, hf, hv, hb, hn, he,
-        hfg, hfp, hvg, hvp, hso, hha, hlg])
+      simp [resR, sdR, sdV, asks, lkStart, gotFile, gotVn, fileOf, vnOf, hp, ha, hc, hf, hv, hb, hn,
+        he, hfg, hfp, hvg, hvp, hso, hha, hlg])
 
 /-- The calls a statement's text makes, in order (a call's body is
 the model of its callee and is not the caller's text). -/
@@ -426,7 +454,8 @@ theorem calls_eq :
       "d = cwd_is_dir(v)", "vnode_put(v)", "*start = v", "file_put(f)"] ∧
     callTexts resolveS = ["e = resolve_path_empty()", "a = resolve_at_empty(atflags)",
       "r = vfs_lookup(NULL, resolve_path(), out)", "f = fd_file(dirfd)",
-      "v = file_vnode_get(f)", "*out = v", "file_put(f)", "r = start_dir(dirfd, &start)",
+      "v = file_vnode_get(f)", "*out = v", "file_put(f)", "b = resolve_path_absolute()",
+      "r = vfs_lookup(NULL, resolve_path(), out)", "r = start_dir(dirfd, &start)",
       "r = vfs_lookup(start, resolve_path(), out)", "vnode_put(start)"] := by
   decide
 

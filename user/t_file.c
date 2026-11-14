@@ -437,6 +437,24 @@ int main(int argc, char **argv)
         errno = 0;
         resolve_line("stat bad empty AT_EMPTY_PATH",
                      syscall(SYS_newfstatat, 99L, (long)"", (long)&rs, (long)AT_EMPTY_PATH), 0);
+        /* an absolute path: dirfd not looked at */
+        int size;
+        errno = 0;
+        rr = syscall(SYS_newfstatat, 99L, (long)"/etc/motd", (long)&rs, 0L);
+        size = rr == 0 && rs.st_size == ms.st_size;
+        resolve_line("stat bad absolute", rr, size);
+        errno = 0;
+        rr = syscall(SYS_newfstatat, (long)rf, (long)"/etc/motd", (long)&rs, 0L);
+        size = rr == 0 && rs.st_size == ms.st_size;
+        resolve_line("stat file absolute", rr, size);
+        errno = 0;
+        rr = syscall(SYS_openat, 99L, (long)"/etc/motd", (long)O_RDONLY, 0L);
+        resolve_line("openat bad absolute", rr >= 0, 0);
+        if (rr >= 0)
+            close((int)rr);
+        errno = 0;
+        resolve_line("readlinkat bad absolute",
+                     syscall(SYS_readlinkat, 99L, (long)"/etc/motd", (long)buf, (long)sizeof buf), 0);
         /* an empty path without AT_EMPTY_PATH: ENOENT before dirfd */
         errno = 0;
         resolve_line("stat bad empty", syscall(SYS_newfstatat, 99L, (long)"", (long)&rs, 0L), 0);

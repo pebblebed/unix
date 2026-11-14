@@ -56,6 +56,7 @@ uint64_t resolve(uint64_t dirfd, uint64_t atflags, struct vnode **out)
     struct vnode *start;
     uint64_t e;
     uint64_t a;
+    uint64_t b;
     struct file *f;
     struct vnode *v;
     uint64_t r;
@@ -84,11 +85,16 @@ uint64_t resolve(uint64_t dirfd, uint64_t atflags, struct vnode **out)
             }
         }
     } else {
-        r = start_dir(dirfd, &start);
-        if (r == 0) {
-            r = vfs_lookup(start, resolve_path(), out);
-            if (start != NULL) {
-                vnode_put(start);
+        b = resolve_path_absolute();
+        if (b != 0) {
+            r = vfs_lookup(NULL, resolve_path(), out);
+        } else {
+            r = start_dir(dirfd, &start);
+            if (r == 0) {
+                r = vfs_lookup(start, resolve_path(), out);
+                if (start != NULL) {
+                    vnode_put(start);
+                }
             }
         }
     }

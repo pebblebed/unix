@@ -365,15 +365,17 @@ resolve's result errno for errno Linux 6.12's where grain c14 made
 it so (for the empty path: ENOENT without AT_EMPTY_PATH, before dirfd
 is looked at; for AT_FDCWD vfs_lookup's answer, the cwd; else EBADF
 with no file, ENOTDIR with no vnode, a pipe's, owed, and 0 with the
-descriptor's vnode, whatever its type; for any other path start_dir's
-error, else vfs_lookup's answer); the file got (start_dir's or the
+descriptor's vnode, whatever its type; for an absolute path
+vfs_lookup's answer from no start, dirfd not looked at; for any other
+path start_dir's error, else vfs_lookup's answer); the file got (start_dir's or the
 empty path's) put exactly once when the call asks for the dirfd at
 all; the vnode got, when there is one, handed out through *out or
 put, exactly one of the two; a result of 0 with *out a vnode with one
 reference (the descriptor's or the lookup's, one of the two), an
 error with no vnode and *out as it was; the calls the texts make are those and no other
 (calls_eq). Relies on resolve_prims.h's contracts (calls.c: fd_file,
-cwd_is_dir, resolve_path_empty, resolve_path, resolve_at_empty read
+cwd_is_dir, resolve_path_empty, resolve_path, resolve_path_absolute,
+resolve_at_empty read
 and touch no count but fd_file's one reference; vfs.c's vfs_lookup:
 0 with *out a vnode and one reference for the caller, or an error
 with *out untouched, start's reference its own to take and drop; the

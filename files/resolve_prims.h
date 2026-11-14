@@ -12,8 +12,9 @@
  *   mode, of a vnode the caller holds; touches no count.
  * resolve_path_empty() (calls.c): the thread's path buffer (exec's
  *   copy of the path the dispatcher checked) is the empty string;
- *   resolve_path() (calls.c): that buffer. Neither touches a count,
- *   and nothing between the two reads writes the buffer.
+ *   resolve_path() (calls.c): that buffer; resolve_path_absolute()
+ *   (calls.c): its first byte is '/'. None touches a count, and
+ *   nothing between the reads writes the buffer.
  * resolve_at_empty(atflags) (calls.c): AT_EMPTY_PATH is in atflags;
  *   reads its argument only.
  * vfs_lookup(start, path, out) (files/vfs.c, trusted; its own
@@ -38,6 +39,7 @@ struct vnode;
 
 bool resolve_path_empty(void);
 const char *resolve_path(void);
+bool resolve_path_absolute(void);
 bool resolve_at_empty(uint64_t atflags);
 
 /* Emitted, files/resolve.c. start_dir: the directory dirfd names, with

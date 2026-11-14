@@ -122,6 +122,7 @@ uint64_t vfs_path_in(uint64_t p)
 
 bool resolve_path_empty(void) { return path()[0] == 0; }
 const char *resolve_path(void) { return path(); }
+bool resolve_path_absolute(void) { return path()[0] == '/'; }
 bool resolve_at_empty(uint64_t atflags) { return (atflags & AT_EMPTY_PATH) != 0; }
 
 /* sys_openat is emitted (files/opencall.c, from files/opencall.lean:
