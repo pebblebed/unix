@@ -1751,6 +1751,19 @@ Time, on a cloud container, 2026-11-14: fd.lean 16 s; a window
 about 1 min 40 s, twenty-seven of them; fd_inv about 6 min (the
 twenty-five chunks of `simOK`), fd_tso about 6 min; calls_fd_tab
 1 min 40 s, calls_fd_sim under 15 s.
+(c17, smaller model with care, by c10's and c16's construction;
+cut by the coordinating session 2026-11-14; alone in
+files/calls_fd*.lean) sys_dup2, sys_dup3 and sys_openat joined to
+fd.lean's program, as c16's "Owed after this grain" says: dup2 and
+dup3 by the place c10's paragraph describes (which operation they
+are is known only after the call has compared its descriptors),
+openat onto operation 5 with file_open_vnode as that operation's
+making of a file. The table's check first, on each call, before any
+lemma. fd.lean's family is not edited: if a call has no run in the
+test to simulate onto, stop and say which operation is missing.
+(c18, after c17; by fd_inv.lean's and fd_tso.lean's method) The
+joined program over the lock's real bodies, then under x86-TSO, as
+c16's "Owed after this grain" says what each wants.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
