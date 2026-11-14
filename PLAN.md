@@ -1925,7 +1925,7 @@ builds; `#eval` lists the pcs left. Done: program and pcs as listed
 here; 332 neutral (`neutral_pc2`), 68 left (`Xpcs2`, `left_eq`). For
 (4): at 38..42 the key reads `rz`, the instructions `ct`; `ct = rz`
 is not a clause of `LL`, so the step theorem carries it.
-(2) [done, 2026-11-13] threads/life2_tok.lean, the token: needs the larger model for
+(2) [done, 2026-11-14, 3ffe2de] threads/life2_tok.lean, the token: needs the larger model for
 the statement, the smaller for the cases once it is fixed.
 thread_wakers.lean's token made of the program's own words. A
 worker is in one place: unborn (`born` 0); cached (on the chain from
@@ -1945,7 +1945,7 @@ thread is RUNNING (`ownS` through life2.lean's `rel_reach`, as
 arch/x86_64/hal/fpu_loop_tso.lean's `loop_of`, `run_uniq`,
 `run_ne_next` read loop.lean's invariant). life2_sim.py's `check`
 has each clause as executable text; add any clause there first.
-Done, 2026-11-13. The statement first, on executions:
+Done (landed 2026-11-14). The statement first, on executions:
 life2_sim.py's `token` has each clause under its Lean name, 200 runs
 hold. threads/life2_tok.lean is the statement (`TC` one CPU's
 clauses, `TX` one worker's, `TT` the system's against the cache's
@@ -1988,7 +1988,7 @@ lifetime invariant that thread_free's record has exited and is
 published BLOCKED (42) and that a running thread that is not exiting
 has not exited (166), and gives it `aim_firm` and `arm`;
 life2_thm.lean's `inv_reach` proves the two and the lock together.
-(3) [done, 2026-11-13] threads/life2_cache.lean, the cache in this program: by
+(3) [done, 2026-11-14, 8e8eac7] threads/life2_cache.lean, the cache in this program: by
 imitation of thread_alloc_inv.lean and thread_alloc_step.lean (the
 ticket lock `tc_next`, `tc_owner` inlined at 43..56 and 69..85; the
 sections 50..55 and 76..84 exclude each other; the chain from
@@ -2003,7 +2003,7 @@ its link is the zombie lists' word, which exiting threads write
 outside the lock; the sections are six and nine instructions.
 life2_thm.lean's `cache_ok` is the chain's theorem. The free count
 `cfree` has no clause (nothing reads it).
-(4) [done, 2026-11-13] threads/life2_step*.lean, the step theorem of `L2` with (2) and
+(4) [done, 2026-11-14, a12df62 and 2bcbb2a] threads/life2_step*.lean, the step theorem of `L2` with (2) and
 (3), in pc windows: the 68 or so pcs (1) leaves, each by
 thread_life_step.lean's macros (`l_local`, `l_br`, `l_sched`) on
 `key2`; the exit's mark at 153 and the arrival at 184..186 use (2)
