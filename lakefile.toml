@@ -755,6 +755,7 @@ roots = [
   "files.vnode",
   "files.vnode_gauge",
   "files.vnode_gen",
+  "files.vnode_data",
   "files.vnode_inv",
   "files.vnode_step",
   "files.vnode_w1",

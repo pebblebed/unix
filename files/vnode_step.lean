@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import files.vnode
+import files.vnode_data
 
 /-!
 # files/vnode_step.lean
@@ -116,43 +116,120 @@ set_option hygiene false in
 macro "held_eq " hp:ident : tactic => `(tactic| (intro x hx; held_core $hp))
 
 set_option hygiene false in
-/-- The hypotheses for a step at a numeral pc: `k`'s clauses, opened
-under fixed names and cut (`hp` itself is kept). -/
-macro "open_k " hp:ident : tactic =>
+/-- The count of a few entries of a held list at a pc, before against
+after, the lists themselves left folded. -/
+macro "held_fin " hp:ident : tactic =>
   `(tactic| (
-    obtain ⟨l_pcMax, l_dead, l_bNf, l_bF, l_bHf, l_bNm, l_bM, l_mfB, l_mfC, l_hvZ, l_hvNZ, l_vHv, l_vNZ, l_eNZ, l_hfZ, l_hfNZ, l_fHf, l_fNZ, l_ntNZ, l_ntZ, l_rNZ, l_xNZ, l_atHv, l_atNZ, l_nmNZ, l_nmZ, l_rootZ, l_rRoot, l_rootHv, l_startRoot, l_curNZ, l_dirNZ, l_cNZ, l_wNZ, l_wZ, l_rW, l_wR, l_rNZ2, l_rZ⟩ := h.loc k
-    obtain ⟨g_alT, g_flRefs, g_fr0, g_tdTopA, g_tdZA, g_tdTopB, g_tdZB, g_rdF, g_mT, g_mC0, g_mR0, g_rdR, g_rdC⟩ := h.glob k
-    simp only [$hp:ident, allocWin, fillLive, tearA, tearB, mfill, rdRoot, rdCov,
+    (try simp only [putHeld, $hp:ident]) <;> (try cut_goal) <;>
+      (try simp only [List.count_cons, List.count_nil, List.count_append, List.nil_append, List.append_nil,
+                      List.cons_append, List.singleton_append, beq_iff_eq, count_ite, Nat.add_zero,
+                      Nat.zero_add]) <;>
+      (repeat' split) <;> omega))
+
+set_option hygiene false in
+/-- An equation of counts in a held list before and after, by the
+entries the window's check excepts (model/Clause.lean, `held_via`);
+without a check, every entry (`held_core`). -/
+macro "heldV_core " hp:ident : tactic =>
+  `(tactic| first
+     | held_via heldV_split heldV_sub hHV hHVs (heldV_open) (held_fin $hp)
+     | held_via heldV_split heldV_sub hHV2 hHVs2 (heldV_open) (held_fin $hp)
+     | held_core $hp)
+set_option hygiene false in
+macro "heldF_core " hp:ident : tactic =>
+  `(tactic| first
+     | held_via heldF_split heldF_sub hHF hHFs (heldF_open) (held_fin $hp)
+     | held_via heldF_split heldF_sub hHF2 hHFs2 (heldF_open) (held_fin $hp)
+     | held_core $hp)
+
+set_option hygiene false in
+/-- The vnodes and the files held: the same count where the window
+says the list is unchanged (`hHV0`, given only where the goal is
+that equation, and looked up before the lemma is tried: files/
+fd_step.lean, `held_f`), else by the entries excepted. -/
+macro "held_v " hp:ident : tactic =>
+  `(tactic| first
+     | (have hk0 := hHV0; refine heldV_cnt hk0 $hp rfl ?_ rfl; frame_l)
+     | (have hk0 := hHV02; refine heldV_cnt hk0 $hp rfl ?_ rfl; frame_l)
+     | (intro x hx; heldV_core $hp))
+set_option hygiene false in
+macro "held_f " hp:ident : tactic =>
+  `(tactic| first
+     | (have hk0 := hHF0; refine heldF_cnt hk0 $hp rfl ?_ rfl; frame_l)
+     | (have hk0 := hHF02; refine heldF_cnt hk0 $hp rfl ?_ rfl; frame_l)
+     | (intro x hx; heldF_core $hp))
+
+/-- The hypotheses for a step at a numeral pc: `k`'s clauses that are
+in force there, taken by name in the window (`have l_bNf := (h.loc
+k).bNf`, files/vnode_regen.py lists them from the invariant's text)
+and cut here: the ranges decided, the roles opened (`hp` itself is
+kept). -/
+syntax "cut_at " ident (ppSpace colGt ident)+ : tactic
+macro_rules
+  | `(tactic| cut_at $hp $hs*) =>
+    `(tactic| simp only [$hp:ident, allocWin, fillLive, tearA, tearB, mfill, rdRoot, rdCov,
                Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, true_and, and_true, false_and,
                and_false, true_implies, false_implies, implies_true, and_self, or_false, false_or,
                or_true, true_or, ne_eq, not_false_eq_true, not_true_eq_false, Nat.lt_irrefl,
-               Nat.le_refl, NV, NF, NM] at l_pcMax l_dead l_bNf l_bF l_bHf l_bNm l_bM l_mfB l_mfC l_hvZ l_hvNZ l_vHv l_vNZ l_eNZ l_hfZ l_hfNZ l_fHf l_fNZ l_ntNZ l_ntZ l_rNZ l_xNZ l_atHv l_atNZ l_nmNZ l_nmZ l_rootZ l_rRoot l_rootHv l_startRoot l_curNZ l_dirNZ l_cNZ l_wNZ l_wZ l_rW l_wR l_rNZ2 l_rZ g_alT g_flRefs g_fr0 g_tdTopA g_tdZA g_tdTopB g_tdZB g_rdF g_mT g_mC0 g_mR0 g_rdR g_rdC))
+               Nat.le_refl, NV, NF, NM] at $hs:ident*)
 
-set_option hygiene false in
-/-- `k`'s own clauses after a step: the locals', the shared words'. -/
-macro "loc_close" : tactic =>
-  `(tactic| (constructor <;> (try cut_goal) <;> first | omega | simp_all))
-set_option hygiene false in
-macro "glob_close" : tactic =>
-  `(tactic| (constructor <;> (try simp only [allocWin, fillLive, tearA, tearB, mfill, rdRoot, rdCov]) <;> (try cut_goal) <;>
+/-- One clause of `LocOK` of the new record, at a numeral pc. -/
+macro "loc_goal" : tactic => `(tactic| ((try cut_goal) <;> first | omega | simp_all))
+
+/-- One clause of `GlobOK` of the new record. -/
+macro "glob_goal" : tactic =>
+  `(tactic| ((try simp only [allocWin, fillLive, tearA, tearB, mfill, rdRoot, rdCov]) <;> (try cut_goal) <;>
              first
              | omega
              | assumption
              | simp_all))
 
 set_option hygiene false in
+/-- `k`'s own clauses after a step: the locals', the shared words'.
+The window's checks (`hLC`, `hGC`; `hLC2`, `hGC2` at a branch's
+second target) say which clauses the step cannot change, and those
+are carried (model/Clause.lean, `carry_loc`); the clauses a check
+excepts are closed one by one, and without a check every clause. -/
+macro "loc_close" : tactic =>
+  `(tactic| first
+     | carry_loc hLC (loc_open; loc_goal)
+     | carry_loc hLC2 (loc_open; loc_goal)
+     | (constructor <;> loc_goal))
+set_option hygiene false in
+macro "glob_close" : tactic =>
+  `(tactic| first
+     | carry_glob hGC (glob_open; glob_goal)
+     | carry_glob hGC2 (glob_open; glob_goal)
+     | (constructor <;> glob_goal))
+
+set_option hygiene false in
 /-- `k`'s stakes in files after a step that takes none. -/
-macro "fstake_mono " hp:ident : tactic =>
+macro "fstake_mono0 " hp:ident : tactic =>
   `(tactic| (intro t hs
              simp only [fstake, allocWin, fillLive, tearA, tearB, $hp:ident] at hs ⊢ <;> (try cut_all) <;>
                first | exact hs | omega | simp_all))
 
 set_option hygiene false in
 /-- `k`'s filling of a mount after a step that claims none. -/
-macro "mfill_mono " hp:ident : tactic =>
+macro "mfill_mono0 " hp:ident : tactic =>
   `(tactic| (intro hm
              simp only [mfill, $hp:ident] at hm ⊢ <;> (try cut_all) <;>
                first | exact hm | omega | simp_all))
+
+set_option hygiene false in
+/-- The same two, by the window's checks of their text (`hSC`, `hMC`)
+where the step passes them. -/
+macro "fstake_mono " hp:ident : tactic =>
+  `(tactic| first
+     | (refine fstake_carry hSC $hp rfl ?_ rfl; frame_l)
+     | (refine fstake_carry hSC2 $hp rfl ?_ rfl; frame_l)
+     | fstake_mono0 $hp)
+set_option hygiene false in
+macro "mfill_mono " hp:ident : tactic =>
+  `(tactic| first
+     | (refine mfill_carry hMC $hp rfl ?_ rfl; frame_l)
+     | (refine mfill_carry hMC2 $hp rfl ?_ rfl; frame_l)
+     | mfill_mono0 $hp)
 
 /-- The step at a numeral pc, opened: the pc's instruction and its
 effect, the branch conditions and `choose` bounds as propositions. -/
@@ -179,14 +256,13 @@ set_option hygiene false in
 /-- A step that writes no shared word, opened. -/
 macro "local_finish " hp:ident : tactic =>
   `(tactic| (
-      open_k $hp
       refine Inv.step_local h k _ ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- A pc that writes no shared word: `k`'s clauses after it by
@@ -205,14 +281,13 @@ set_option hygiene false in
 macro "vn_vget " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_vget h k _ _ ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- vnode_put's exchange: on success the CPU's reference goes. -/
@@ -221,14 +296,13 @@ macro "vn_vput " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         refine Inv.step_vput h k _ _ _ e ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
         · glob_close
         · fstake_mono $hp
         · mfill_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_f $hp
       next e =>
         garm e
         local_finish $hp))
@@ -240,14 +314,13 @@ macro "vn_vmake " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         refine Inv.step_vmake h k _ _ e ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
         · glob_close
         · fstake_mono $hp
         · mfill_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_f $hp
       next e =>
         garm e
         local_finish $hp))
@@ -257,14 +330,13 @@ set_option hygiene false in
 macro "vn_extadd " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_extadd h k _ _ ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- A reference taken back from the rest of the kernel. -/
@@ -273,14 +345,13 @@ macro "vn_extsub " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         refine Inv.step_extsub h k _ _ _ e (by omega) ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
         · glob_close
         · fstake_mono $hp
         · mfill_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_f $hp
       next e =>
         garm e
         local_finish $hp))
@@ -289,14 +360,13 @@ set_option hygiene false in
 macro "vn_fextadd " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_fextadd h k _ _ ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 macro "vn_fextsub " hp:ident : tactic =>
@@ -304,14 +374,13 @@ macro "vn_fextsub " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         refine Inv.step_fextsub h k _ _ _ e (by omega) ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
         · glob_close
         · fstake_mono $hp
         · mfill_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_f $hp
       next e =>
         garm e
         local_finish $hp))
@@ -321,7 +390,6 @@ set_option hygiene false in
 macro "vn_fget " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_fget h k _ _ (by omega) ?_ ?_ ?_ ?_ ?_ ?_ ?_
       · have e5 : (s.cpu k).l "f" = (s.cpu k).l "hf" := by omega
         rw [e5]; exact count_hf _
@@ -329,8 +397,8 @@ macro "vn_fget " hp:ident : tactic =>
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- file_put's exchange: on success a reference fewer, the last making
@@ -340,7 +408,6 @@ macro "vn_fput " hp:ident x:str : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         have hsh : 1 ≤ (heldF (s.cpu k)).count ((s.cpu k).l $x) :=
           count_pos_of_mem (by simp [heldF, putHeld, $hp:ident])
         have hlv := h.live_of_share (by omega) k hsh
@@ -351,8 +418,8 @@ macro "vn_fput " hp:ident x:str : tactic =>
           simp only [fstake, allocWin, fillLive, tearA, tearB, $hp:ident] at hs ⊢ <;> (try cut_all) <;>
             first | omega | simp_all
         · mfill_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_f $hp
       next e =>
         garm e
         local_finish $hp))
@@ -362,14 +429,13 @@ set_option hygiene false in
 macro "vn_frefs1 " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_frefs1 h k _ _ (by simp [allocWin, $hp:ident]) rfl ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- The allocator's claim: on success the file is the CPU's to make. -/
@@ -378,7 +444,6 @@ macro "vn_fclaim " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         have hd := h.fdead _ (by omega) e
         refine Inv.step_fclaim h k _ _ e ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
@@ -387,8 +452,8 @@ macro "vn_fclaim " hp:ident : tactic =>
           simp only [fstake, allocWin, fillLive, tearA, tearB, $hp:ident] at hs ⊢ <;> (try cut_all) <;>
             first | omega | simp_all
         · mfill_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_f $hp
       next e =>
         garm e
         local_finish $hp))
@@ -399,14 +464,13 @@ the file has no reference and names no vnode. -/
 macro "vn_ffree " hp:ident st:term:max hz:term : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_ffree h k _ _ $st $hz ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- A store to a file's vnode word by the CPU with the stake `st`;
@@ -414,14 +478,13 @@ set_option hygiene false in
 macro "vn_fvset " hp:ident st:term:max old:term : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_fv h k _ _ _ $st (by unfold NF; omega) ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · intro x hx; have hold := $old; simp only [hold]; held_core $hp
-      · held_eq $hp))
+      · intro x hx; have hold := $old; simp only [hold]; heldV_core $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- The closer's exchange of a file's vnode word for NULL: the word's
@@ -429,14 +492,13 @@ reference is now the CPU's. -/
 macro "vn_fvtake " hp:ident st:term : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_fv h k _ _ _ $st (by unfold NF; omega) ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- The mount allocator's claim. -/
@@ -445,14 +507,13 @@ macro "vn_mclaim " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         have hd := h.mdead _ (by omega) e
         refine Inv.step_mclaim h k _ _ e (fun _ => by simp [upd_apply]) ?_ ?_ ?_ ?_ ?_
         · loc_close
         · glob_close
         · fstake_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_f $hp
       next e =>
         garm e
         local_finish $hp))
@@ -462,42 +523,39 @@ set_option hygiene false in
 macro "vn_mfree " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_mfree h k _ _ (Or.inr ⟨by omega, by omega⟩) rfl (by omega) ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- The store of a mount's covered vnode. -/
 macro "vn_mcov " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_mcov h k _ _ _ (Or.inr ⟨by omega, by omega⟩) rfl (by omega) (by unfold NM; omega)
         ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 set_option hygiene false in
 /-- The store of a mount's root. -/
 macro "vn_mroot " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_mroot h k _ _ _ (Or.inr ⟨by omega, by omega⟩) rfl (by unfold NM; omega) ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · fstake_mono $hp
       · mfill_mono $hp
-      · held_eq $hp
-      · held_eq $hp))
+      · held_v $hp
+      · held_f $hp))
 
 end Files.Vn

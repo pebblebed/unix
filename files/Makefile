@@ -10,8 +10,8 @@
 # fscontext_data.lean, fscontext_step.lean, fscontext_w1..2.lean,
 # fscontext_inv.lean and fscontext_tso.lean -> fscontext.c), and the
 # references to vnodes and to open files (vnode.lean with
-# vnode_step.lean, vnode_w1..5.lean and vnode_inv.lean ->
-# vnode.c). The two modules' shares of a vnode's
+# vnode_data.lean, vnode_step.lean, vnode_w1..5.lean and
+# vnode_inv.lean -> vnode.c). The two modules' shares of a vnode's
 # count joined (vcount.lean with vcount_model.lean, vnode_gauge.lean,
 # fscontext_gauge.lean, vcount_step.lean, vcount_inv.lean and
 # vcount_c.lean) are proof only, named in vnode's lake build line.
@@ -77,8 +77,9 @@ FSLEAN := fscontext.lean fscontext_data.lean fscontext_step.lean fscontext_w1.le
           $(ROOT)/model/Lag.lean $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-VNLEAN := vnode.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean vnode_w4.lean \
-          vnode_w5.lean vnode_inv.lean vnode_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean
+VNLEAN := vnode.lean vnode_data.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean vnode_w4.lean \
+          vnode_w5.lean vnode_inv.lean vnode_gen.lean $(ROOT)/model/Count.lean $(ROOT)/model/TSO.lean \
+          $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean
 
 VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vcount_step.lean \
           vcount_inv.lean vcount_c.lean $(ROOT)/model/Sim.lean
