@@ -2832,6 +2832,40 @@ states freedom from deadlock of the whole; the scheduler's wakeup
 latency is three stretches and not one statement. No proved file,
 no emitted byte changes. Second, if the first is in: the same for
 scheduler/INVARIANTS.md's Guarantees, in scheduler/Guarantees.lean.
+X5 (on the owner's word of 2026-11-14, "do A and C"; smaller model;
+alone in the Makefiles). `make -j` without races, and every proof
+root named. Found by reading the Makefiles (2026-11-13): a rule with
+several targets (`a.c b.c: FORCE`) runs its sub-make once a target,
+side by side under -j, on the same x.c.tmp; `$(USER_PROGS)` the
+same; several `lake build` at once in one workspace; and seven
+lakefile roots were named by no Makefile until the coordinating
+session's gate built them by hand. The mend: one `lake build` of
+every root as the root make's first step, so that lake sees the
+whole graph and the later lake lines find nothing to do; one phony
+generation target a directory, its outputs depending on it (no
+`&:`, GNU make 3.81 must still work); every lakefile root named by
+a Makefile, and a check in `make` that fails when one is not;
+files/Makefile's vncall.o gains resolve_prims.h. LEAN_THREADS stays
+the one cap on lake's and lean's pools (mk/flags.mk) and its default
+stays 2; -j is for the C and the generators. The check: from a tree
+whose proofs are built, with the C objects, the generated C's stamps
+and build/ removed, `make -j8` five times over gives build/kernel.bin
+and every emitted C file byte for byte as serial `make` does, zero
+warnings, every "matches" line; then the gate. HACKING's "Rules that
+follow" and "Memory" say which knob is which.
+X6 (on the owner's word of 2026-11-14, "do D with Fable"; larger
+model). The older step theorems by the newer method. Measured
+2026-11-14 on a clean build (four cores, LEAN_THREADS 2): of the
+first 81 modules, half the module-seconds are in seven and 78% in
+step-theorem windows, which run one tactic an instruction where most
+instructions are routine (files/fd_w1.lean: 26 of 30 cases are
+`fd_local`); threads/life2_inv.lean (`neutral_step`, a table by
+`decide +kernel`) and life2_tok settle those by one lemma and a
+check of the text. The slowest of the old windows are redone that
+way, statements unchanged, slowest first by the clean build's
+profile (the coordinating session gives the list), each with its
+time before and after. Where the lemma is the same across two
+programs it goes to model/, once.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
