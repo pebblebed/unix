@@ -770,6 +770,7 @@ roots = [
   "files.walk_facts",
   "files.walk_inv",
   "files.walk_j",
+  "files.walk_jp",
   "files.walk_own",
   "files.walk_text",
 ]

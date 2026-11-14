@@ -87,7 +87,7 @@ VCLEAN := vcount_model.lean vnode_gauge.lean fscontext_gauge.lean vcount.lean vc
           vcount_inv.lean vcount_c.lean $(ROOT)/model/Sim.lean
 
 PLEAN  := path.lean path_gen.lean path_run.lean naming.lean alone.lean walk.lean walk_text.lean \
-          walk_j.lean walk_facts.lean walk_own.lean walk_inv.lean
+          walk_j.lean walk_jp.lean walk_facts.lean walk_own.lean walk_inv.lean
 
 PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.lean pipe_ring.lean \
           pipe_ring_step.lean pipe_bytes.lean pipe_wake.lean pipe_wake_step.lean pipe_wakeup.lean \
