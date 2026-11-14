@@ -3283,6 +3283,24 @@ copies of turnstile2_step's closer (15 to 35 s each) and were not
 touched. files/walk_own took 266 s in this build and was on nobody's
 list: its dispatcher's `match` on the pc (HACKING, recipe 16) is the
 suspect, not looked at.
+X7 (the owner's "do D with Fable" carried on, 2026-11-14; larger
+model). The table, where X6 left it. After X6 the descriptor
+table's family is the largest cost in the build by far: c16 made
+its step theorem twenty-seven windows in nine modules (fd_w1 to
+fd_w9, about 1 min 40 s and 4 to 4.7 GB each by c16's and the
+gate's figures), with fd_inv and fd_tso about 6 minutes each; four
+such windows at once pass 16 GB, which is why LEAN_THREADS stays 2
+on the cloud containers. X6 found fd's closers linear already, so
+what is left is model/Frame.lean's table: the invariant's clauses as
+data (a range and a read set a clause, HACKING, "Slow step
+theorems"), the routine instructions settled by evaluation, the
+special ones as they are. First the fd family, by its generator
+(files/fd_regen.py); then, as far as the session reaches, the
+others X6 named as wanting the same: the sleep queue's windows, the
+vnode's, fscontext's, boot_alloc_inv, and files/walk_own (266 s, on
+nobody's list; diagnose it first). Statements unchanged; seconds
+and peak gigabytes before and after for each; a family lands only
+if it is a third faster or a third smaller in memory.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
