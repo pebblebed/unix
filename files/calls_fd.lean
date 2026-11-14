@@ -4,6 +4,7 @@ import files.fdcall
 import files.fdtab
 import files.fcntl
 import files.pipe2call
+import files.opencall
 
 /-!
 # files/calls_fd.lean
@@ -118,39 +119,54 @@ text's `false` among them) and fd.lean's dup2; `file_put` the six
 calls' put. sys_dup3 is fdtab.lean's `dup3S` the same way: its
 refusals touch nothing, and its fd_dup2 is sys_dup2's.
 
+## sys_openat (grain c17)
+
+files/opencall.lean's `openS`, onto fd.lean's fifth operation (a file
+made and installed; on the install's failure the round drops it).
+The text takes its table, its tests' answer and its file before that
+operation is chosen, so into locals of its own (`rnO`: `ot`, `cok`,
+`ff`); the resolve and the five tests are a choice of their answer
+(any vnode or none and any error; yes or no), so that every way out
+is in the program, and each of them touches nothing fd.lean's
+program has. `linkO` makes file_open_vnode the operation's making of
+a file (`openX`: the operation chosen, a file of the test's taken
+from count 0 to 1 or none made, the answer 0 or ENFILE as a function
+of the exchange, `enfE`), fd_install the operation's install on the
+caller's table and that file (`installO`), and the put after a failed
+install the round's drop (`fputO`: the test's record, then the six
+calls' put).
+
 ## The test
 
-Every CPU runs, forever: any number of descriptor calls (`arms`: with
-a table, one of the six of fdcall.lean, sys_close, sys_dup2 or
-sys_dup3, on a
-descriptor
-the environment picks as fd.lean's test picks its own, FD_MAX
-standing for every descriptor out of range), then the first part of
-a round of fd.lean's own test, whole (`Fd.roundHead`: a table made,
-copied, shared through the box, taken, left; fd.lean's twelve
-operations on it; the round's drops), then, where that round ends
+Every CPU runs, forever: any number of descriptor calls (`arms`: with a
+table, one of the six of fdcall.lean, sys_close, sys_dup2, sys_dup3 or
+sys_openat, on a descriptor the environment picks as fd.lean's test
+picks its own, FD_MAX standing for every descriptor out of range), then
+the first part of a round of fd.lean's own test, whole (`Fd.roundHead`:
+a table made, copied, shared through the box, taken, left; fd.lean's
+twelve operations on it; the round's drops), then, where that round ends
 with one of its last two operations or neither, by the same choice
-sys_dup or sys_fcntl (`armA`), sys_pipe2 with its second half
-(`armB`), or nothing. The round's first part is what the callers
-the call layer does not have do (clone, exec, exit in proc.c), and
-what the calls not yet joined do, as fd.lean models them. A call by a
-CPU with no table is not run where its own theorem (`shape_tr`) says
-it touches nothing; the branch for no table of sys_close, sys_dup
-and sys_fcntl is in the program, never taken by the first
-(files/calls_fd_sim.lean, `glue_dead`) and the operation's own
-branch for the other two and for sys_pipe2.
+sys_dup or sys_fcntl (`armA`), sys_pipe2 with its second half (`armB`),
+or nothing. The round's first part is what the callers the call layer
+does not have do (clone, exec, exit in proc.c), and what the calls not
+yet joined do, as fd.lean models them. A call by a CPU with no table is
+not run where its own theorem (`shape_tr`) says it touches nothing; the
+branch for no table of sys_close, sys_dup and sys_fcntl is in the
+program, never taken by the first (files/calls_fd_sim.lean, `glue_dead`)
+and the operation's own branch for the other two and for sys_pipe2.
 
 ## Which calls are in
 
 sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat and
 sys_ioctl, fdcall.lean's two shapes, onto fd.lean's sixth operation;
 sys_close, fdtab.lean's, onto its seventh; sys_dup2 onto its sixth or
-eighth; sys_dup3 onto its eighth; sys_dup and sys_fcntl onto its
+eighth; sys_dup3 onto its eighth; sys_openat onto its fifth; sys_dup
+and sys_fcntl onto its
 thirteenth; sys_pipe2, sys_pipe2_commit and sys_pipe2_abort onto its
 fourteenth, the dispatcher's copy between the halves.
 
-Not yet in, with a run to simulate onto: sys_openat (operation 5:
-file_open_vnode as the operation's making of a file).
+Every call c10's paragraph listed as having a run in fd.lean's test
+is in (grain c17).
 -/
 
 set_option warningAsError true
@@ -349,10 +365,80 @@ def armDup3 (acq rel : Stmt) : Stmt :=
            .choose "flags" (.lit 524289),
            .ite (.ne (.var "tab") (.lit 0)) (dup3L acq rel) .skip]
 
-/-- One call: one of the six, sys_close, sys_dup2 or sys_dup3. -/
+/-! ## sys_openat, onto fd.lean's fifth operation (grain c17) -/
+
+/-- opencall.lean's locals: the result; the table, the check's
+answer and the file, which the text has before fd.lean's operation
+is chosen, so in locals of its own (`ot`, `cok`, `ff`). -/
+def rnO (x : String) : String :=
+  if x = "r" then "cr" else if x = "t" then "ot" else if x = "ok" then "cok"
+  else if x = "f" then "ff" else x
+
+/-- The open's answer as a function of the making's exchange: 0 when
+the file was made (`ok` 0), ENFILE when it was not (`ok` the count
+found, not 0), with natural subtraction (`1 - (1 - ok)` is 0 or 1),
+one assignment so that the answer is a function of `ok` wherever
+the text tests it. -/
+def enfE : Expr :=
+  .mul (.sym "ERR(ENFILE)" (2 ^ 64 - 23)) (.sub (.lit 1) (.sub (.lit 1) (.var "ok")))
+
+/-- `r = file_open_vnode(v, ..., &f)`: fd.lean's fifth operation
+chosen and its making of a file (a file of the test's with no
+reference takes one, or none is made: fd.lean's `nf`, `ok`), the
+answer, and the file into the caller's `f` when one was made. -/
+def openX : Stmt :=
+  Fd.seqs [walk 5, .choose "nf" (.lit Fd.NF), .assign "nf" (.add (.var "nf") (.lit 1)),
+           .cas "ok" (Fd.fcntOf (.var "nf")) (.lit 0) (.lit 1), .assign "cr" enfE,
+           .ite (.eq (.var "ok") (.lit 0)) (.assign "ff" (.var "nf")) .skip]
+
+/-- `r = fd_install(t, f, ..., 0)`: fd.lean's install on the caller's
+table (`tab`) and the file the open made (`nf`, which the caller's
+`f` holds), its flag and lowest slot any (the text's among them), the
+result into the caller's. -/
+def installO (acq rel : Stmt) : Stmt :=
+  Fd.seqs [.assign "fdt" (.var "tab"), .assign "f" (.var "nf"), .choose "cloexec" (.lit 2),
+           .choose "minfd" (.lit (Fd.FDMAX + 1)), Fd.install acq rel, .assign "cr" (.var "r")]
+
+/-- `file_put(f)` after an install that failed: the test's record of
+the file to drop (fd.lean's `pf = f`), a ghost where fd.lean's round
+walks to its drop, and the six calls' put. -/
+def fputO : Stmt := Fd.seqs [.ghost (.assign "pf" (.var "f")), nop, putLinked]
+
+/-- Each call of sys_openat's given its model, by the call's text: the
+table's and the count's calls fd.lean's statements, the tests a
+choice of their answer (`vn_resolve` any vnode or none and any
+error), `vnode_put` the body its module gave it. -/
+def linkO (acq rel : Stmt) : Stmt → Stmt
+  | .call t b =>
+      if t = OpenCall.filesCall then .call t (.assign "ot" (.var "tab"))
+      else if t = OpenCall.resolveCall then
+        .call t (.seq (.choose "v" (.lit 2)) (.choose "cr" (.lit (2 ^ 64))))
+      else if t = OpenCall.creatCall ∨ t = OpenCall.exclCall ∨ t = OpenCall.notDirCall ∨
+          t = OpenCall.truncCall ∨ t = OpenCall.truncDirCall then .call t (.choose "cok" (.lit 2))
+      else if t = OpenCall.openCall then .call t openX
+      else if t = OpenCall.installCall then .call t (installO acq rel)
+      else if t = OpenCall.fputCall then .call t fputO
+      else .call t b
+  | .seq a b => .seq (linkO acq rel a) (linkO acq rel b)
+  | .ite c t e => .ite c (linkO acq rel t) (linkO acq rel e)
+  | .«while» c b => .«while» c (linkO acq rel b)
+  | .ghost b => .ghost (linkO acq rel b)
+  | .block b => .block (linkO acq rel b)
+  | s => s
+
+/-- sys_openat, opencall.lean's statement, as the joined program has
+it. -/
+def openL (acq rel : Stmt) : Stmt := linkO acq rel (rnS rnO OpenCall.openS)
+
+/-- sys_openat by a CPU with a table. -/
+def armOpen (acq rel : Stmt) : Stmt := .ite (.ne (.var "tab") (.lit 0)) (openL acq rel) .skip
+
+/-- One call: one of the six, sys_close, sys_dup2, sys_dup3 or
+sys_openat. -/
 def arms (acq rel : Stmt) : Stmt :=
-  .seq (.choose "kind" (.lit 4))
-    (chain "kind" 0 [arm acq rel, armClose acq rel, armDup2 acq rel, armDup3 acq rel])
+  .seq (.choose "kind" (.lit 5))
+    (chain "kind" 0
+      [arm acq rel, armClose acq rel, armDup2 acq rel, armDup3 acq rel, armOpen acq rel])
 
 /-! ## sys_dup and sys_fcntl, onto fd.lean's thirteenth operation -/
 
@@ -488,15 +574,16 @@ theorem calls_texts (acq rel : Stmt) :
     FdCall.fstatI, FdCall.ioctlI, FdCall.getCall, FdCall.putCall, FdCall.pathCall, FdCall.lockCall,
     FdCall.unlockCall, FdCall.readI, FdCall.writeI, FdCall.getdentsI, FdCall.lseekI]
 
-/-- The same of sys_dup2, sys_dup3, sys_dup, sys_fcntl and sys_pipe2's
-three. -/
+/-- The same of sys_dup2, sys_dup3, sys_openat, sys_dup, sys_fcntl and
+sys_pipe2's three. -/
 theorem calls_texts2 (acq rel : Stmt) :
     FdCall.callTexts (dup2L acq rel) = FdCall.callTexts FdTab.dup2S ∧
     FdCall.callTexts (dup3L acq rel) = FdCall.callTexts FdTab.dup3S ∧
+    FdCall.callTexts (openL acq rel) = FdCall.callTexts OpenCall.openS ∧
     FdCall.callTexts (dupL acq rel) = FdCall.callTexts FdTab.dupS ∧
     FdCall.callTexts (fcntlL acq rel) = FdCall.callTexts Fcntl.fcntlS ∧
     FdCall.callTexts (armB acq rel) = FdCall.callTexts Pipe2Call.whole := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
 
 /-! ## The pc map
 
@@ -520,16 +607,22 @@ def phiS : Stmt → Nat → List Nat × Nat
   | .ite c t e, a =>
       if c == .eq (.var "f") FdCall.NONE && a == 146 then
         ([146] ++ (phiS t 3).1 ++ [3] ++ (phiS e 450).1, 3)
+      else if c == .lt (.sym "ERR_FIRST - 1" (2 ^ 64 - 4096)) (.var "cr") && a == 118 then
+        ([118] ++ (phiS t 120).1 ++ [3] ++ (phiS e 3).1, 3)
       else
         let rt := phiS t a
         ([a] ++ rt.1 ++ [rt.2] ++ (phiS e a).1, rt.2)
   | .«while» _ b, a => ([a] ++ (phiS b a).1 ++ [a], a)
   | .call t b, a =>
       if t = FdCall.getCall then (ramp 128 18, 146)
+      else if t = OpenCall.fputCall ∧ a = 120 then
+        ([120, 121] ++ ramp 450 7 ++ [457, 458, 2], 3)
       else if t = FdCall.putCall then (ramp 450 7 ++ [457, 458, 2], 3)
       else if t = FdTab.lookupCall "oldfd" then ([3, 126, 127] ++ ramp 128 18, 146)
       else if t = FdTab.dup2Call ∨ t = FdTab.dup3Call then
         ([3, 181, 182, 183, 184] ++ ramp 185 40 ++ [225, 225], 3)
+      else if t = OpenCall.openCall then ([3, 83, 84, 85, 86, 86, 86, 86], 86)
+      else if t = OpenCall.installCall then ([87, 88, 89, 90] ++ ramp 91 27 ++ [118], 118)
       else phiS b a
   | .ghost b, a => phiS b a
   | .block b, a => phiS b a
@@ -590,6 +683,13 @@ def phiArmD2 : List Nat := (phiS (armDup2 absAcquire absRelease) 3).1
 /-- sys_dup3's arm: everything at 3 but fd_dup2, as in sys_dup2's. -/
 def phiArmD3 : List Nat := (phiS (armDup3 absAcquire absRelease) 3).1
 
+/-- sys_openat's arm: everything at 3 but the open, at fd.lean's fifth
+operation's choice and making of a file (the answer, the file and the
+vnode's put beside its test of the exchange, 86), the install
+(87 to 118), and on the install's failure the put (from 120, the
+round's drop). -/
+def phiOpen : List Nat := (phiS (armOpen absAcquire absRelease) 3).1
+
 /-- An `if` chain's places, every test and jump at 3. -/
 def phiChain : List (List Nat) → List Nat
   | [] => []
@@ -597,7 +697,7 @@ def phiChain : List (List Nat) → List Nat
   | p :: r => [3] ++ p ++ [3] ++ phiChain r
 
 def phiAll : List Nat :=
-  [0, 1, 2, 3, 3, 3] ++ phiChain [phiArm, phiClose, phiArmD2, phiArmD3] ++ [3, 3] ++
+  [0, 1, 2, 3, 3, 3] ++ phiChain [phiArm, phiClose, phiArmD2, phiArmD3, phiOpen] ++ [3, 3] ++
     ramp 3 (Fd.roundHead absAcquire absRelease).size ++ phiTail
 
 end Files.CallsFd

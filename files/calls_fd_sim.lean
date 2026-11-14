@@ -26,7 +26,7 @@ state:
   fd.lean's sixth operation holds at the place it is mapped to, one
   inside sys_close what its seventh holds, one inside sys_dup2 what
   its sixth or eighth holds, one inside sys_dup3 what its eighth
-  holds, one inside sys_dup or
+  holds, one inside sys_openat what its fifth holds, one inside sys_dup or
   sys_fcntl what its thirteenth holds, and one inside sys_pipe2,
   sys_pipe2_commit or sys_pipe2_abort, or between them at the
   dispatcher's copy, what its fourteenth holds;
@@ -123,23 +123,36 @@ eighth operation, four more kinds:
 text enters only by an instruction making it true, or from inside by
 one writing none of those locals.
 
+For sys_openat (grain c17), onto fd.lean's fifth operation, three
+more and a walk (`glue_walkG` again, at the open):
+
+* `glue_go`, at the text's test of the open's answer, which is a
+  function of the making's exchange (`go_inv`): fd.lean's operation
+  tests the exchange, into its install with a file made, or to its
+  round's end with none;
+* `glue_gi`, at the test of the install's answer, which is fd.lean's
+  (`cr_inv`) and a slot or an error (`r118_inv`, of fd.lean's
+  program): fd.lean's test of it against FD_MAX goes the same way;
+* `glue_gn`, after the put's record of the file: fd.lean's round
+  walks to its drop of that file, which is one (`f_inv`, of fd.lean's
+  program);
+* the put's second choice is the six calls' (`glue_xo`).
+
 Facts of the joined program's own states are needed and proved of
 it directly, each from a check of the text (files/calls_fd_tab.lean,
 with the kinds): at a call's test for a file `pf` is the file got
-(`rec_inv`), and from that test's far side to the put the file is
-not NULL (`nz_inv`); and the two above, for sys_dup and
-sys_fcntl.
+(`rec_inv`); and the two above, for sys_dup and sys_fcntl. That a
+call's file is not NULL from its test to its put (`call_file`) is
+fd.lean's: through the round's drop of a file the file to drop is
+one (`pf_inv`, a fact of a region of fd.lean's text read with its
+invariant at the place that enters it).
 
 ## What is not here
 
-The call files/calls_fd.lean's header lists: sys_openat, which has a
-run in fd.lean's test. The program with the
-lock's real bodies in place of its specification: this is of the
-lock's specification, as fd.lean's
-own step theorem is; files/fd_inv.lean's refinement is of fd.lean's
-test and would be made again for this one. x86-TSO likewise
-(files/fd_tso.lean).
--/
+The program with the lock's real bodies in place of its specification:
+this is of the lock's specification, as fd.lean's own step theorem is;
+files/fd_inv.lean's refinement is of fd.lean's test and would be made
+again for this one. x86-TSO likewise (files/fd_tso.lean). -/
 
 set_option warningAsError true
 
@@ -156,7 +169,7 @@ theorem mem_of_contains {l : List Nat} {a : Nat} (h : l.contains a = true) : a �
 
 /-- At a place of `T`, reached only from the assignment `x = y`, the
 two locals are equal. -/
-theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 1375 → recG T x y p = true)
+theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 1477 → recG T x y p = true)
     (hT0 : T.contains 0 = false) {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
     (hp : (s.cpu i).pc ∈ T) : (s.cpu i).l x = (s.cpu i).l y := by
   induction h with
@@ -187,54 +200,17 @@ theorem rec_gen {T : List Nat} {x y : String} (hall : ∀ p, p < 1375 → recG T
 
 /-- At a call's test for a file, `pf` is the file the get answered. -/
 theorem rec_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
-    (hp : (s.cpu i).pc ∈ glueNull) : (s.cpu i).l "pf" = (s.cpu i).l "f" :=
+    (hp : (s.cpu i).pc ∈ glueNull ++ [glueGN]) : (s.cpu i).l "pf" = (s.cpu i).l "f" :=
   rec_gen rec_at (by decide) h i hp
 
 theorem exec_keeps_local {x : String} {ins : Instr} (h : writesL x ins = false) (g : Store)
     (c : Cpu) (v : Nat) : (execInstr g c v ins).2.l x = c.l x := by
   cases ins <;> simp_all [writesL, execInstr, upd_apply] <;> (intro e; exact absurd e.symm h)
 
-theorem inCall0 : inCall 0 = false := by decide +kernel
-
-/-- Inside a call past its test for a file, the file is one. -/
-theorem nz_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
-    (hp : inCall (s.cpu i).pc = true) : (s.cpu i).l "f" ≠ 0 := by
-  induction h with
-  | refl => rw [show ((init n).cpu i).pc = 0 from rfl, inCall0] at hp; cases hp
-  | @next s0 k v _ ih =>
-    by_cases hik : i = k
-    · subst hik
-      cases hins : progL[(s0.cpu i).pc]? with
-      | none => rw [step_none hins] at hp ⊢; exact ih hp
-      | some ins =>
-        have hlt := (List.getElem?_eq_some_iff.1 hins).1
-        rw [progL_length] at hlt
-        have hok := nz_at _ hlt
-        unfold nzAt at hok
-        simp only [hins, Bool.and_eq_true, List.all_eq_true] at hok
-        obtain ⟨hpl, hsucc⟩ := hok
-        rw [step_plain hins hpl] at hp ⊢
-        simp only [upd_same] at hp ⊢
-        have hq := hsucc _ (exec_pc_succs s0.g (s0.cpu i) v hpl)
-        simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at hq
-        rcases hq with (hno | ⟨hin, hw⟩) | hbr
-        · rw [hno] at hp; cases hp
-        · rw [exec_keeps_local hw]; exact ih hin
-        · cases ins with
-          | br cd t =>
-            simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hbr
-            obtain ⟨⟨rfl, hqt⟩, hne⟩ := hbr
-            simp only [execInstr] at hqt ⊢
-            by_cases hcd : (Cond.eq (.var "f") (.sym "NULL" 0)).eval (s0.cpu i) = true
-            · simp only [hcd, ite_true] at hqt; exact absurd hqt.symm hne
-            · simpa [Cond.eval, Expr.eval] using hcd
-          | _ => cases hbr
-    · rw [step_cpu_other _ _ _ _ _ hik] at hp ⊢; exact ih hp
-
 /-- At the test of an install's result, the caller's result is the
 install's. -/
 theorem cr_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
-    (hp : (s.cpu i).pc ∈ glueBrs) : (s.cpu i).l "cr" = (s.cpu i).l "r" :=
+    (hp : (s.cpu i).pc ∈ glueBrs ++ [glueGI]) : (s.cpu i).l "cr" = (s.cpu i).l "r" :=
   rec_gen cr_at (by decide) h i hp
 
 theorem inDup0 : inDup 0 = false := by decide +kernel
@@ -344,6 +320,7 @@ theorem xo_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n) :
   rcases he with rfl | rfl <;> simp only [execInstr, Expr.eval, upd_apply] <;>
     refine ⟨?_, ?_⟩ <;> simp <;>
     first | exact hq.1 | exact hq.2 | (by_cases hv : v < 129 <;> simp [hv])
+
 
 /-! ## Runs of fd.lean's program that leave memory alone -/
 
@@ -465,6 +442,98 @@ theorem keep_fd : m.keepL "fd" = true := by decide
 theorem keep_hf : m.keepL "hf" = true := by decide
 theorem keep_fa : m.keepL "fa" = true := by decide
 theorem keep_fb : m.keepL "fb" = true := by decide
+theorem keep_ok : m.keepL "ok" = true := by decide
+
+/-- The open's answer as the text tests it: from its assignment to
+the test, 0 exactly when the making's exchange found the file free. -/
+theorem go_inv {s : Sys n} (h : Reach progL (init n) s) (i : Fin n)
+    (hp : inGO (s.cpu i).pc = true) :
+    (s.cpu i).l "cr" = 18446744073709551593 * (1 - (1 - (s.cpu i).l "ok")) := by
+  refine region_gen (P := progL) (R := inGO) (xs := ["cr", "ok"])
+    (E := fun p ins q => ins == enfI && q == p + 1)
+    (Q := fun c => c.l "cr" = 18446744073709551593 * (1 - (1 - c.l "ok")))
+    (Ok := fun _ => True)
+    (fun p ins hins => go_at p (by
+      have := (List.getElem?_eq_some_iff.1 hins).1; rw [progL_length] at this; exact this))
+    (fun _ _ _ => trivial) (fun i h0 => by cases (show inGO 0 = false by decide) ▸ h0)
+    (fun c c' he hq => by rw [he "cr" (by simp), he "ok" (by simp)]; exact hq) ?_ h i hp
+  intro g c v ins _ _ he _
+  simp only [Bool.and_eq_true, beq_iff_eq] at he
+  obtain ⟨rfl, _⟩ := he
+  simp [enfI, enfE, execInstr, Expr.eval]
+
+/-- fd.lean's program's states, with its invariant of each CPU. -/
+theorem abs_ok {s : Sys n} (h : Reach progAL (init n) s) (k : Fin n) : LocOK (s.cpu k) :=
+  (inv_reach (by rw [progA_eq]; exact h)).loc k
+
+theorem abs_lt {p : Nat} {ins : Instr} (h : progAL[p]? = some ins) : p < 806 := by
+  have := (List.getElem?_eq_some_iff.1 h).1
+  have e : progAL.length = 806 := by decide +kernel
+  omega
+
+theorem a82 : progAL[82]? = some (.br (.ne (.var "tab") (.lit 0)) 123) := by decide +kernel
+theorem a86 : progAL[86]? = some (.br (.eq (.var "ok") (.lit 0)) 122) := by decide +kernel
+theorem a88 : progAL[88]? = some (.assign "f" (.var "nf")) := by decide +kernel
+theorem a111 : progAL[111]? = some (.jmp 118) := by decide +kernel
+theorem a116 : progAL[116]? = some (.jmp 118) := by decide +kernel
+theorem a117 : progAL[117]? = some (.assign "r" (.sym "ERR(EINVAL)" 18446744073709551594)) := by
+  decide +kernel
+theorem a118 : progAL[118]? = some (.br (.lt (.var "r") (.sym "FD_MAX" 128)) 120) := by
+  decide +kernel
+theorem a119 : progAL[119]? = some (.jmp 121) := by decide +kernel
+theorem a121 : progAL[121]? = some (.jmp 122) := by decide +kernel
+theorem a122 : progAL[122]? = some (.jmp 123) := by decide +kernel
+theorem a123 : progAL[123]? = some (.jmp 419) := by decide +kernel
+
+/-- In fd.lean's fifth operation, where the install's three ways out
+meet, its answer is a slot or an error. -/
+theorem r118_inv {s : Sys n} (h : Reach progAL (init n) s) (i : Fin n)
+    (hp : (s.cpu i).pc = 118) :
+    (s.cpu i).l "r" < 128 ∨ 18446744073709547521 ≤ (s.cpu i).l "r" := by
+  refine region_gen (P := progAL) (R := fun q => q == 118) (xs := ["r"]) (E := eR118)
+    (Q := fun c => c.l "r" < 128 ∨ 18446744073709547521 ≤ c.l "r") (Ok := LocOK)
+    (fun p ins hins => by have := abs_at p (abs_lt hins); simp only [absAt, Bool.and_eq_true] at this; exact this.1.1)
+    (fun s h k => abs_ok h k) (fun i h0 => by simp [init] at h0)
+    (fun c c' he hq => by rw [he "r" (by simp)]; exact hq) ?_ h i (by simp [hp])
+  intro g c v ins hl hins he _
+  simp only [eR118, Bool.or_eq_true, beq_iff_eq] at he
+  rcases he with (e | e) | e <;> rw [e] at hins
+  · rw [a111] at hins; cases hins; left; simpa [execInstr] using hl.rIn2 (by omega)
+  · rw [a116] at hins; cases hins; right; have := hl.rIn (by omega); simp [execInstr]; omega
+  · rw [a117] at hins; cases hins; right; simp [execInstr, Expr.eval]
+
+/-- In fd.lean's fifth operation, from its `f = nf` to the drop its
+round walks to, the file is one. -/
+theorem f_inv {s : Sys n} (h : Reach progAL (init n) s) (i : Fin n)
+    (hp : 89 ≤ (s.cpu i).pc ∧ (s.cpu i).pc ≤ 121) : (s.cpu i).l "f" ≠ 0 := by
+  refine region_gen (P := progAL) (R := fun q => 89 ≤ q && q ≤ 121) (xs := ["f"]) (E := eF88)
+    (Q := fun c => c.l "f" ≠ 0) (Ok := LocOK)
+    (fun p ins hins => by have := abs_at p (abs_lt hins); simp only [absAt, Bool.and_eq_true] at this; exact this.1.2)
+    (fun s h k => abs_ok h k) (fun i h0 => by simp [init] at h0)
+    (fun c c' he hq => by rw [he "f" (by simp)]; exact hq) ?_ h i (by simp [hp])
+  intro g c v ins hl hins he _
+  simp only [eF88, beq_iff_eq] at he
+  rw [he, a88] at hins; cases hins
+  have := hl.nfB (by omega)
+  simp [execInstr, Expr.eval]; omega
+
+/-- Through the round's drop of a file, the file to drop is one. -/
+theorem pf_inv {s : Sys n} (h : Reach progAL (init n) s) (i : Fin n)
+    (hp : 449 ≤ (s.cpu i).pc ∧ (s.cpu i).pc ≤ 455) : (s.cpu i).l "pf" ≠ 0 := by
+  refine region_gen (P := progAL) (R := fun q => 449 ≤ q && q ≤ 455) (xs := ["pf"]) (E := ePf)
+    (Q := fun c => c.l "pf" ≠ 0) (Ok := LocOK)
+    (fun p ins hins => by have := abs_at p (abs_lt hins); simp only [absAt, Bool.and_eq_true] at this; exact this.2)
+    (fun s h k => abs_ok h k) (fun i h0 => by simp [init] at h0)
+    (fun c c' he hq => by rw [he "pf" (by simp)]; exact hq) ?_ h i (by simp [hp])
+  intro g c v ins _ hins he _
+  simp only [ePf, Bool.and_eq_true, beq_iff_eq] at he
+  obtain ⟨e, hq⟩ := he
+  rw [e, a448] at hins; cases hins
+  simp only [execInstr, e] at hq ⊢
+  by_cases hcd : (Cond.ne (.var "pf") (.lit 0)).eval c = true
+  · simpa [Cond.eval, Expr.eval] using hcd
+  · simp [hcd] at hq
+
 
 /-- Two runs, one after the other. -/
 theorem lrun_trans {P : List Instr} {g : Store} :
@@ -948,6 +1017,116 @@ theorem t225At_spec {p : Nat} (h : t225At p = true) :
   exact ⟨h.1.1, h.1.2, h.2⟩
 
 
+
+/-! ## sys_openat's places (grain c17) -/
+
+/-- The text's test of the open's answer, which is a function of the
+making's exchange (`go_inv`): fd.lean's operation tests its exchange,
+into its install with a file made, or to the round's end with none
+and nothing to drop. -/
+theorem glue_go {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hI : LocOK (a.cpu k))
+    (hcr : (c.cpu k).l "cr" = 18446744073709551593 * (1 - (1 - (c.cpu k).l "ok")))
+    (hp : (c.cpu k).pc = glueGO) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨q, hins, hφ, hφ1, hφq, -⟩ := glueGO_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.br notErrCr q) := by rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 86 := by rw [rel_pc m he k, hp]; exact hφ
+  have hok : (a.cpu k).l "ok" = (c.cpu k).l "ok" := rel_local m he k keep_ok
+  have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
+  have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
+  by_cases h0 : (c.cpu k).l "ok" = 0
+  · have hc0 : (c.cpu k).l "cr" = 0 := by rw [hcr, h0]
+    refine ⟨[0], ?_⟩
+    have hrun : lrun progAL a.g (a.cpu k) [0] =
+        some { pc := 87, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a86, isLoc, execInstr, Expr.eval, Cond.eval, hok, h0]
+    rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+    refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+    · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, notErrCr]
+      rw [hp]; simpa [hc0, hp] using hφ1
+    · exact (rel_id m he k).symm
+    · exact (rel_locals m he k).symm
+  · have hc1 : (c.cpu k).l "cr" = 18446744073709551593 := by rw [hcr]; omega
+    refine ⟨[0, 0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+    have h1 : lrun progAL a.g (a.cpu k) [0, 0, 0, 0] =
+        some { pc := 448, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a86, a122, a123, a419, isLoc, execInstr, Expr.eval, Cond.eval, hok, h0, hpt]
+    have hrun := lrun_trans _ _ _ _ _ h1 (tail448 rfl hpf (hI.opB (by omega)))
+    rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+    refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+    · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, notErrCr, hc1]
+      simpa using hφq
+    · exact (rel_id m he k).symm
+    · exact (rel_locals m he k).symm
+
+/-- The text's test of the install's answer, which is fd.lean's
+(`cr_inv`) and a slot or an error (`r118_inv`): fd.lean's operation
+tests it against FD_MAX the same way, to its record of the file to
+drop, or to the round's end with nothing to drop. -/
+theorem glue_gi {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (ha : Reach progAL (init n) a) (hI : LocOK (a.cpu k))
+    (hCR : (c.cpu k).l "cr" = (c.cpu k).l "r") (hp : (c.cpu k).pc = glueGI) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨q, hins, hφ, hφ1, hφq⟩ := glueGI_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.br isErrCr q) := by rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 118 := by rw [rel_pc m he k, hp]; exact hφ
+  have hr : (a.cpu k).l "r" = (c.cpu k).l "cr" := by rw [rel_local m he k keep_r]; exact hCR.symm
+  have hR := r118_inv ha k hpa
+  have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
+  have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
+  by_cases hc : 18446744073709547520 < (c.cpu k).l "cr"
+  · have hn : ¬ (a.cpu k).l "r" < 128 := by omega
+    refine ⟨[0], ?_⟩
+    have hrun : lrun progAL a.g (a.cpu k) [0] =
+        some { pc := 120, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a118, isLoc, execInstr, Expr.eval, Cond.eval, hn]
+    rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+    refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+    · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, isErrCr]
+      rw [hp]; simpa [hc, hp] using hφ1
+    · exact (rel_id m he k).symm
+    · exact (rel_locals m he k).symm
+  · have hy : (a.cpu k).l "r" < 128 := by omega
+    refine ⟨[0, 0, 0, 0, 0, 0] ++ [0, (a.cpu k).l "op", 0, 0, 0, 0], ?_⟩
+    have h1 : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
+        some { pc := 448, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a118, a119, a121, a122, a123, a419, isLoc, execInstr, Expr.eval, Cond.eval,
+        hy, hpt]
+    have hrun := lrun_trans _ _ _ _ _ h1 (tail448 rfl hpf (hI.opB (by omega)))
+    rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+    refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+    · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, isErrCr]
+      simpa [hc] using hφq
+    · exact (rel_id m he k).symm
+    · exact (rel_locals m he k).symm
+
+/-- After the put's record of the file (`pf = f`, the text's `rec_inv`):
+fd.lean's round walks to its drop of that file, which is one
+(`f_inv`), and stands at the put's first instruction. -/
+theorem glue_gn {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (ha : Reach progAL (init n) a) (hI : LocOK (a.cpu k))
+    (hPF : (c.cpu k).l "pf" = (c.cpu k).l "f") (hp : (c.cpu k).pc = glueGN) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨hins, hφ, hφ1⟩ := glueGN_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.assign "g_" (.lit 0)) := by rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 121 := by rw [rel_pc m he k, hp]; exact hφ
+  have hpf : (a.cpu k).l "pf" = (a.cpu k).l "f" := by
+    rw [rel_local m he k keep_pf, rel_local m he k keep_f]; exact hPF
+  have hF : (a.cpu k).l "f" ≠ 0 := f_inv ha k (by omega)
+  have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
+  refine ⟨[0, 0, 0, 0, 0, 0], ?_⟩
+  have hrun : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
+      some { pc := 450, id := (a.cpu k).id, l := (a.cpu k).l } := by
+    simp [lrun, hpa, a121, a122, a123, a419, a448, a449, isLoc, execInstr, Expr.eval, Cond.eval,
+      hpt, hpf, hF, upd_eq_self]
+  rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+  refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+  · simp only [RMap.abs, RMap.proj, execInstr]; rw [hp]; exact hφ1
+  · exact (rel_id m he k).symm
+  · simp only [RMap.abs, RMap.proj, execInstr]
+    rw [m.locals_upd_unkept drop_g]; exact (rel_locals m he k).symm
+
 /-! ## The simulation -/
 
 theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) c)
@@ -956,15 +1135,16 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
   cases hins : progL[(c.cpu k).pc]? with
   | none => exact ⟨a, ha, by rw [step_none hins]; exact he⟩
   | some ins =>
-    have hlt : (c.cpu k).pc < 1375 := by
+    have hlt : (c.cpu k).pc < 1477 := by
       have := (List.getElem?_eq_some_iff.1 hins).1
       rw [progL_length] at this; exact this
     have hcl := cls_all _ hlt
     unfold cls at hcl
     simp only [hins, Bool.or_eq_true, beq_iff_eq] at hcl
     have hI : Inv a := inv_reach (by rw [progA_eq]; exact ha)
-    rcases hcl with ((((((((((((((((((hs | hm) | hop) | htab) | hnull) | hop7) | htab7) | hsame) |
-      hbrf) | htail) | hdead) | hxo) | hcmd) | hpa) | hbr) | hbrj) | hw6) | hw8) | hch) | ht225
+    rcases hcl with ((((((((((((((((((((((hs | hm) | hop) | htab) | hnull) | hop7) | htab7) |
+      hsame) | hbrf) | htail) | hdead) | hxo) | hcmd) | hpa) | hbr) | hbrj) | hw6) | hw8) | hch) |
+      ht225) | hw5) | hgo) | hgi) | hgn
     · exact ⟨a, ha, stutter_rel m he hins hs⟩
     · obtain ⟨insA, hA, hk⟩ := matchOK_abs hm
       rw [← rel_pc m he k] at hA
@@ -974,7 +1154,7 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
     · obtain ⟨vs, h⟩ := glue_tab6 (v := v) he (hI.loc k) htab
       exact ⟨_, ha.stepsK k vs, h⟩
     · have hmem := mem_of_contains hnull
-      obtain ⟨vs, h⟩ := glue_null (v := v) he (hI.loc k) (rec_inv hc k hmem) hmem
+      obtain ⟨vs, h⟩ := glue_null (v := v) he (hI.loc k) (rec_inv hc k (List.mem_append_left _ hmem)) hmem
       exact ⟨_, ha.stepsK k vs, h⟩
     · obtain ⟨vs, h⟩ := glue_op7 (v := v) he hop7
       exact ⟨_, ha.stepsK k vs, h⟩
@@ -995,10 +1175,10 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
       obtain ⟨vs, h⟩ := glue_pa (v := v) he (cmd_inv hc k hin) hpa
       exact ⟨_, ha.stepsK k vs, h⟩
     · have hmem : (c.cpu k).pc ∈ glueBrs := by rw [hbr]; decide
-      obtain ⟨vs, h⟩ := glue_br (v := v) he (cr_inv hc k hmem) hbr
+      obtain ⟨vs, h⟩ := glue_br (v := v) he (cr_inv hc k (List.mem_append_left _ hmem)) hbr
       exact ⟨_, ha.stepsK k vs, h⟩
     · have hmem : (c.cpu k).pc ∈ glueBrs := by rw [hbrj]; decide
-      obtain ⟨vs, h⟩ := glue_brJ (v := v) he (cr_inv hc k hmem) hbrj
+      obtain ⟨vs, h⟩ := glue_brJ (v := v) he (cr_inv hc k (List.mem_append_left _ hmem)) hbrj
       exact ⟨_, ha.stepsK k vs, h⟩
     · obtain ⟨hins', hφ, hφ1, hT⟩ := walkAt_spec (List.all_eq_true.1 glueW6_ok _ (mem_of_contains hw6))
       obtain ⟨vs, h⟩ := glue_walkG (v := v) (vs := [6, 0, 0, 0, 0, 0, 0, 0, 0]) he hins' hφ hφ1
@@ -1022,6 +1202,20 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
       exact ⟨_, ha.stepsK k vs, h⟩
     · obtain ⟨hins', hφ, hφ1⟩ := t225At_spec (List.all_eq_true.1 glueT225_ok _ (mem_of_contains ht225))
       obtain ⟨vs, h⟩ := glue_t225 (v := v) he (hI.loc k) hins' hφ hφ1
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨hins', hφ, hφ1, hT⟩ := walkAt_spec (List.all_eq_true.1 glueW5_ok _ (mem_of_contains hw5))
+      obtain ⟨vs, h⟩ := glue_walkG (v := v) (vs := [5, 0, 0, 0, 0, 0, 0, 0]) he hins' hφ hφ1
+        (tab_inv hc k hT) (fun c0 hp0 ht0 => by
+          simp [lrun, hp0, a3, a4, a17, a60, a70, a75, a81, a82, isLoc, execInstr, Expr.eval,
+            Cond.eval, ht0])
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_go (v := v) he (hI.loc k) (go_inv hc k (by rw [hgo]; decide)) hgo
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_gi (v := v) he ha (hI.loc k)
+        (cr_inv hc k (by rw [hgi]; decide)) hgi
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_gn (v := v) he ha (hI.loc k)
+        (rec_inv hc k (by rw [hgn]; decide)) hgn
       exact ⟨_, ha.stepsK k vs, h⟩
 
 theorem init_rel : m.absS (init n) = m.projS (init n) := by
@@ -1101,8 +1295,15 @@ theorem call_holds {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
 
 /-- The file a call holds is a file: not NULL. -/
 theorem call_file {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hp : inCall (s.cpu c).pc = true) : (s.cpu c).l "f" ≠ 0 :=
-  nz_inv (by rw [← prog_eq]; exact h) c hp
+    (hp : inCall (s.cpu c).pc = true) : (s.cpu c).l "f" ≠ 0 := by
+  obtain ⟨a, hr, he⟩ := joined h
+  rw [progA_eq] at hr
+  have hpa := rel_pc m he c
+  simp only [inCall, Bool.and_eq_true, decide_eq_true_eq] at hp
+  have hl := abs_ok hr c
+  have e := hl.fPf (by omega)
+  have hpf := pf_inv hr c (by omega)
+  rw [← rel_local m he c keep_f, e]; exact hpf
 
 /-- The file a call holds is not freed under it: its count is at
 least one from the test that found it to the put. -/
