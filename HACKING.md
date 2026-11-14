@@ -1480,6 +1480,25 @@ Traps met.
   (`loc_open`: 109 names in one `simp only`, which is within what a
   macro can quote).
 
+One CPU and an assertion at each pc (memory_management/
+boot_alloc_inv.lean, `I pc l g`, 77 clauses; PLAN.md, X8b). The
+lemma fits as stated: the CPU is `⟨pc, 0, l⟩`, and `I.carry` is
+`AllCl.carry` between `I.all` and `I.of_all`, in the module itself.
+Where every range is a test of the pc alone, model/clause_gen.py is
+more than is needed: memory_management/boot_alloc_regen.py (300
+lines) splits each field at its first `→`, writes each clause as a
+`Cl` with an `ob_` lemma by `rfl`, and at each pc `have`s the
+clauses in force by `decide` (only where the step excepts one), runs
+the instruction as before and proves the excepted clauses one goal
+at a time with the old closer's alternatives; the hand proofs are
+kept in the script by (pc, branch side, clause). 115 of the 227
+steps except nothing, 100 one, 12 two to four. 210 s to 33, 5.4 GB
+to 1.2, the .olean 62 MB to 15. Cut before choosing: one window of
+the old proof with `pull` alone, then without `closer`, put two
+thirds of a pc in the two (0.23 s each), the rest in the run.
+`hp ▸ h` fails to compute its motive at pc 0, where the numeral is
+also the CPU's `Fin 1` index; `rw [hp] at h` does not.
+
 
 A check the kernel runs, without the walk (model/Trie.lean).
 

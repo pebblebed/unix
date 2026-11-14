@@ -3754,7 +3754,18 @@ container.
 X8a taken, 2026-11-14.
 X8a: files/walk_own (213 s, 5.7 GB): a table of `Jp`'s arms by pc,
 proved once, in place of the `simp only [Jg, hp, Jp]` at every pc.
-X8b taken, 2026-11-14.
+X8b done, 2026-11-14 (commit below). The 77 clauses as data in
+the module itself (`bCl`, `I.all`, `I.of_all`; `I.carry`, which is
+model/Clause.lean's `AllCl.carry` for `I pc l g` with the CPU read
+as `⟨pc, 0, l⟩`: the lemma fitted, no new lemma file), written with
+the windows by memory_management/boot_alloc_regen.py from the
+module's text. Profiled first: tactic execution 158 s of 210, simp
+5; one window cut showed `pull` and `closer` two thirds of a pc. A
+pc now names the clauses in force by `decide`, the kernel checks the
+ones the step cannot change, and only the excepted are proved (115
+of 227 steps none). The module alone, cold, two threads, `lean` as
+lake runs it: 210 s to 33, peak 5.4 GB to 1.2, .olean 62 MB to 15.
+No statement, emitted byte or axiom pin changed.
 X8b: memory_management/boot_alloc_inv (179 s, 5.2 GB): its 77
 clauses as data, model/Clause.lean's lemma stated for its
 `I pc l g` (in a new file if Clause.lean's own statement does not
