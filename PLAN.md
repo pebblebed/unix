@@ -1385,7 +1385,7 @@ cannot be made on either kernel (the initramfs has no symlink, and
 this filesystem is read-only), so that case is unchecked; it waits
 for a filesystem with links. Seen on the way: files/Makefile's
 vncall.o does not list resolve_prims.h among its dependencies.
-(c13, taken, 2026-11-14; larger model: new operations of
+(c13, done, 2026-11-14; larger model: new operations of
 files/fd.lean's program and a clause of its invariant; from c8's
 findings (1) and (2); the owner told 2026-11-13) Descriptors
 reserved before
@@ -1399,10 +1399,89 @@ its slot's one reference), both are visible to a program whose
 threads race on one table or that passes pipe2 a bad pointer.
 c8's (3), O_DIRECT and O_NOTIFICATION_PIPE refused, is a feature not
 built: syscall/ABI.md's line for pipe2 says "others EINVAL".
+DONE, 2026-11-14, at f0b98fa (fd.lean's family) and c2dc34e (pipe2,
+the dispatcher's two call texts, the test). Both findings are
+mended; the gate is whole (make, the boot test, test/diff).
+The judge first: user/t_file.c gained four lines (pipe2 and pipe
+handed a pointer that faults: the result, and that the next
+descriptor made has the number the last had). On the tree before,
+against the reference kernel, both results agreed (EFAULT) and both
+"no descriptor left" lines differed; they agree now. Finding (1) is
+a race between threads on one table and no deterministic line shows
+it: the theorems carry it (reserved_alone, handout_unreserved, and
+pipe2call's whole_tr, whose text closes nothing by number).
+The representation: a word of its own per slot, `resv` (struct
+fdtable's `reserved[]`, after `cloexec[]`, no offset moved), 1 from
+fd_reserve to fd_commit or fd_unreserve, the slot's own word NULL
+all the while: Linux's bit in open_fds over a NULL entry. So every
+reader of a slot is as it was and the six count theorems' statements
+stand unchanged; two texts changed beside the three new ones:
+fd_install's scan passes over a marked slot, and fd_dup2 onto a
+marked slot is ERR(EBUSY) (Linux's do_dup2; syscall.h gained EBUSY,
+one line outside the grain's files; musl's dup2 and dup3 retry on
+it). fd.lean's program is 459 instructions (343), its concrete form
+1346 (893); the test's new operation reserves a slot, perhaps a
+second while it holds the first, and of each in turn commits a file
+it makes or gives the slot back.
+Proved (files/fd_inv.lean, of the C's text with the real lock
+bodies, any number of CPUs; fd_tso.lean's forms of the drained
+state): reserved_empty (a reserved slot's word is empty: no
+reference, and no lookup, close, copy, exec or teardown finds a
+file), reserved_count and reserved_alone (the mark is the number of
+CPUs holding the slot, at most one: one CPU's until committed or
+given back), handout_unreserved (install's, dup2's and reserve's
+stores are to a slot whose mark is clear), reserved_unseen (lookup
+gets nothing from one). In `Inv`: rcount, rone, rempty. Under
+x86-TSO the mark is a fourth plainly stored word and falls in the
+footprint's first case alone, the lock holder's: it is stored and
+read only inside sections of its table's lock, never by the copy or
+the teardown.
+No statement asked for was refuted. fd.lean's family had no
+simulator, so the clause met the step theorem first, which refuted
+my first writing of it in three places (fd.lean's header): the
+finishing loop's head and back edge did not say where the second
+slot had gone; the commit did not carry the slot's emptiness across
+its mark's store; the TSO window for dup2's new slot ran past the
+EBUSY path's release.
+pipe2 (files/pipe2call.lean, three emitted functions): sys_pipe2
+makes the pipe, reserves two descriptors and keeps the numbers in
+the scratch area; the dispatcher copies the eight bytes out and then
+calls sys_pipe2_commit (the copy moved every byte: fd_commit twice)
+or sys_pipe2_abort (it faulted: fd_unreserve twice, file_put twice,
+EFAULT). whole_tr is of that sequence: seven ways out, each slot
+reserved committed or given back once, each file made committed or
+put once, nothing committed unless the copy succeeded. The pipe is
+made before the reserves, not after as this paragraph first said:
+that is Linux's order and the hand-written C's, and keeps the errno
+when both would fail. The dispatcher's instructions did not change:
+`outThen` is `outOnly` with two call texts over the same compiled
+instructions (the assignment of EFAULT is now sys_pipe2_abort's
+answer; the commit's text has no instruction), so prog_eq, the
+sites and every theorem of dispatch.lean stand untouched and the
+copy is still the dispatcher's site. Trusted and changed:
+files/calls.c's pipe2_keep and pipe2_kept (the record in the scratch
+area after the eight bytes; pipe2call_prims.h), in place of
+pipe2_store_fds.
+Not done: openat and the dups still use fd_install, one section of
+the lock that finds and fills a slot; moving them was not free (each
+has its own emitted text and theorem) and nothing of theirs is wrong
+meanwhile. FD_MAX is as it was.
 (c10, larger model) The link c1 left owed (files/fdcall.lean's
 header, "What the link to files/fd.lean lacks"): a test with these
 shapes as operations and a forward simulation of fd.lean's progA,
 so that `Inv`'s count equation covers a CPU inside a call.
+After c13 the shapes include pipe2's three (pipe2call.lean's make,
+commit and abort), and a CPU "inside a call" there is inside a
+sequence of three with the dispatcher's copy between: it returns
+from sys_pipe2 holding two reserved slots and two files, which
+`heldR` and `heldF` must cover until the second half runs, and the
+record pipe2_keep stores is how the second half names them (its
+contract, pipe2call_prims.h, becomes a relation of the simulation).
+fd.lean's test already has the run to simulate onto: its operation
+11 holds two slots at once and commits or gives back each. What
+fd_commit and fd_unreserve require of their caller (a slot it
+reserved, not yet finished) is then a theorem of the joined state
+(`resv_own`) and no longer a contract.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
