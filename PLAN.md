@@ -4084,7 +4084,7 @@ batches (its 300-run batches with exact, exact=count, hold=0.5,
 keep, and the default mix of n) give the same output before and
 after the change.
 w11 (cut by the coordinating session 2026-11-14 from w10's result;
-taken, 2026-11-14;
+done, 2026-11-14, 27d2d4f;
 smaller model; the simulator only). A third shape of the walk, on
 executions, beside the walk as it is and `keep`: `epoch`. A word a
 thread counts its enrolments (one more at 33, under the chain). The
@@ -4102,6 +4102,44 @@ none with it), E2 and E2t, and every check the file has that still
 applies (the level clause and the hop's above all: stopping the
 walk must not leave a level worse than what is lent once the window
 is past). Report the counts beside w10's.
+What the runs show (lend_walk2_sim.py, `epoch`; the comment above
+`if 'epoch'`). Nine instructions appended at 259 to 267, no pc of
+the original moved, no third chain lock: 34 jumps to 259 (ep[self]
++= 1, then 34's own ts := l, back to 35), so the count goes up one
+step after on[self] = l at 33, under l's chain; 103's target and
+132's jump become 262 (e0 := ep[o], then 133); 151 jumps to 264
+(e1 := ep[o]; to 152 if e1 != e0; then 151's own branch; else 152).
+Restated, not switched off: every check stated by pc reads each CPU
+at an appended pc at the pc of the original it stands for (259 to
+260 at 34, 261 at 35, 262 to 263 at 133, 264 to 267 at 151); the
+count of chain locks stays two.
+Batch `800 n=4 stall=0.01 exact=count transit deep hold=1`; walk as
+it is, `keep`, `epoch`:
+- the window: entered 12385, 12293, 11767; held 1218, 1142, 1112;
+  o enrolled afresh meanwhile 33, 15, 28; the re-read matched 30,
+  15, 24. `epoch`: the new comparison ended 26 of the held passages
+  (2 more than matched: their o enrolled afresh after the walker's
+  read of ep[o] and its read of on[o]), and 454 walks in all
+  (ep[o] differed at 509, 55 of them with the re-read differing
+  too); the other 428 on a walk's first hop (x = l).
+- E1 outside w9's windows: 7, 0, 0.
+- E2: 721, 736, 637 (to a thread in transit 249, 267, 233; to the
+  owner 283, 264, 242; to an owner clearing 189, 205, 162), each
+  begun at 217 with a thread in transit at the lent level.
+- E2t: 483, 488, 433, of the same shapes and ends as in w10.
+No check failed under `epoch`: the invariant, the level clause,
+LevOK, the hop's (`H:` and `D:`) and check_unlent held at every
+step of that batch (hop clause checked in 24.3 million states), of
+`150 n=4 stall=0.01`, of the default (16 runs), and of w9's
+`300 n=4 stall=0.01 exact=count` with and without hold=0.5 and
+`300 stall=0.01 exact=count` with and without it (E1 0 in each; E2
+1301, 1306, 685, 689; the comparison ended 22, 22, 12, 12 walks).
+`300 n=4 stall=0.01 exact epoch` stops at an E2 as w9's did: seed
+2000, step 4827, pc 217, a thread in transit at the lent level.
+The documented must-fail and must-pass lines, the default, w9's
+batches and w10's two give the same output before and after the
+change (the must-fail ones the same message; their tracebacks'
+line numbers moved).
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
