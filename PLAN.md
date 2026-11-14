@@ -1751,7 +1751,8 @@ Time, on a cloud container, 2026-11-14: fd.lean 16 s; a window
 about 1 min 40 s, twenty-seven of them; fd_inv about 6 min (the
 twenty-five chunks of `simOK`), fd_tso about 6 min; calls_fd_tab
 1 min 40 s, calls_fd_sim under 15 s.
-(c17, smaller model with care, by c10's and c16's construction;
+(c17, smaller model with care; taken, 2026-11-14; by c10's and
+c16's construction;
 cut by the coordinating session 2026-11-14; alone in
 files/calls_fd*.lean) sys_dup2, sys_dup3 and sys_openat joined to
 fd.lean's program, as c16's "Owed after this grain" says: dup2 and
