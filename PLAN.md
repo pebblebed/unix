@@ -1751,10 +1751,10 @@ Time, on a cloud container, 2026-11-14: fd.lean 16 s; a window
 about 1 min 40 s, twenty-seven of them; fd_inv about 6 min (the
 twenty-five chunks of `simOK`), fd_tso about 6 min; calls_fd_tab
 1 min 40 s, calls_fd_sim under 15 s.
-(c17, smaller model with care; taken, 2026-11-14; by c10's and
-c16's construction;
-cut by the coordinating session 2026-11-14; alone in
-files/calls_fd*.lean) sys_dup2, sys_dup3 and sys_openat joined to
+(c17, smaller model with care; done, 2026-11-14, at 56a8a26
+(sys_dup2), eb3526f (sys_dup3) and 09d7ffc (sys_openat); by c10's and
+c16's construction; cut by the coordinating session 2026-11-14; alone
+in files/calls_fd*.lean) sys_dup2, sys_dup3 and sys_openat joined to
 fd.lean's program, as c16's "Owed after this grain" says: dup2 and
 dup3 by the place c10's paragraph describes (which operation they
 are is known only after the call has compared its descriptors),
@@ -1762,6 +1762,60 @@ openat onto operation 5 with file_open_vnode as that operation's
 making of a file. The table's check first, on each call, before any
 lemma. fd.lean's family is not edited: if a call has no run in the
 test to simulate onto, stop and say which operation is missing.
+DONE, 2026-11-14: all three are in the joined program (1477
+instructions; files/calls_fd.lean), so `joined`, `joined_inv`,
+open_file_count, freed_unnamed, call_holds, call_file and call_live
+cover a CPU inside them; no statement changed, no emitted byte
+changed (every "matches" line), calls_texts2 says their texts are
+the modules'. Each landed alone with the whole gate (make with no
+warning, the boot test, test/diff). fd.lean's family was not
+edited; no clause of `Inv` was missing.
+The check first, for each call: the evaluation of the map against
+both texts was run before any lemma and failed exactly at the
+places planned, and the lemmas then held but for tactics. sys_dup2
+onto operation 6 (descriptors equal: the lookup and the put) or 8
+(fd_dup2): the test picks the descriptors into its own `xo`, `xn`,
+the text keeps its table in `dt`, and fd.lean's operation is chosen
+by a ghost at the first call on the table; six places (the two
+walks, three hand-overs answered by fd.lean's `choose`, the round's
+end after fd_dup2) and one each of the six calls' kinds. sys_dup3
+onto 8, its refusals stutters, its fd_dup2 sys_dup2's: no new lemma.
+sys_openat onto 5: its resolve and five tests a choice of their
+answer, file_open_vnode the operation's making (the answer 0 or
+ENFILE as one assignment from the exchange, `enfE`), fd_install the
+operation's install, the put after a failed install the round's
+drop; four places (the walk at the open, the test of the open's
+answer where fd.lean tests its exchange, the test of the install's
+answer against FD_MAX, the walk to the drop) and a second choice.
+Facts it needed and how: of the joined text, by one lemma over
+regions of a text (`region_gen`): a table inside the arms
+(`tab_inv`), the descriptors below their bound (`xo_inv`), the
+open's answer a function of the exchange (`go_inv`); of fd.lean's
+text, by the same lemma with `Inv` at the places that enter the
+region: the install's answer a slot or an error where its ways out
+meet (`r118_inv`), the file made a file to the drop (`f_inv`), the
+file dropped a file (`pf_inv`). The last replaced c10's `nz_inv`,
+which sys_openat's put (entered by a walk, not a test for a file)
+does not satisfy: call_file is now fd.lean's fact read across the
+relation, for every call. Not done: the vnode side of sys_openat
+(vnode.lean's count across the resolve and the put), which is the
+vnode calls' link (c10's paragraph, "The vnode side").
+Time, cloud: calls_fd_tab about 3 min, calls_fd_sim about 10 s.
+What c18 should read now. The joined program is calls_fd.lean's
+`test` over `acquire`/`release`: four more lock sections than c16
+counted, at fd.lean's own sections at mapped places (sys_dup2's
+lookup and fd_dup2, sys_dup3's fd_dup2, sys_openat's install), so
+seventeen in the arms beside the round's. The named places of the
+simulation are of the SC program over the specification and do not
+change the method: refine the real-lock program to `prog` by
+fd_inv.lean's `phiOf` and `simOK` in chunks (over 1477 instructions
+now, fifteen chunks or so), then compose with `joined` by
+Refine.lean's `Reach_refines`. For x86-TSO, the calls' own
+instructions store nothing (chooses, ghosts, the making's
+compare-and-swap, which is fd.lean's op 5's own); the windows are
+those seventeen sections and the round's, read through the composed
+map. The facts of regions above are of locals only and of SC
+states of fd.lean's program; c18 needs none of them again.
 (c18, after c17; by fd_inv.lean's and fd_tso.lean's method) The
 joined program over the lock's real bodies, then under x86-TSO, as
 c16's "Owed after this grain" says what each wants.
