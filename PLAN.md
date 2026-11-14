@@ -1466,7 +1466,8 @@ Not done: openat and the dups still use fd_install, one section of
 the lock that finds and fills a slot; moving them was not free (each
 has its own emitted text and theorem) and nothing of theirs is wrong
 meanwhile. FD_MAX is as it was.
-(c10, larger model; taken, 2026-11-14) The link c1 left owed (files/fdcall.lean's
+(c10, larger model; done in part, 2026-11-14: seven calls in, three
+owed, five waiting on fd.lean's test) The link c1 left owed (files/fdcall.lean's
 header, "What the link to files/fd.lean lacks"): a test with these
 shapes as operations and a forward simulation of fd.lean's progA,
 so that `Inv`'s count equation covers a CPU inside a call.
@@ -1482,15 +1483,132 @@ fd.lean's test already has the run to simulate onto: its operation
 fd_commit and fd_unreserve require of their caller (a slot it
 reserved, not yet finished) is then a theorem of the joined state
 (`resv_own`) and no longer a contract.
-Checkpoint, 2026-11-14: files/calls_fd.lean (the joined test: any
-number of descriptor calls, then a round of fd.lean's own test),
-calls_fd_tab.lean (the program and the pc map as literals, every
-instruction checked) and calls_fd_sim.lean (`joined`: every state it
-reaches is, through the map, one fd.lean's progA reaches, so `Inv`
-holds of it; open_file_count, freed_unnamed, call_holds, call_live of
-a CPU inside a call). In: fdcall.lean's two shapes, the six calls
-sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl,
-over the lock's specification. Owed: the rest, below as it is found.
+DONE IN PART, 2026-11-14, at 98badb3 (the six calls of fdcall.lean)
+and 349cb23 (sys_close, and the documents). No emitted C changed; the
+gate was whole (make, the boot test, test/diff).
+In: sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat and
+sys_ioctl (fdcall.lean's two shapes, onto fd.lean's sixth operation)
+and sys_close (fdtab.lean's, onto its seventh). Owed, with a run in
+fd.lean's test to simulate onto: sys_dup2, sys_dup3, sys_openat.
+Not possible until fd.lean's test has more operations (below):
+sys_dup, sys_fcntl, and pipe2call.lean's three, so `resv_own` of
+fd_commit's and fd_unreserve's callers is still fd.h's contract.
+What landed. files/calls_fd.lean is the joined test: every CPU makes
+any number of descriptor calls and then one round of fd.lean's own
+test, whole. A call is the call module's own statement, not written
+again: `link` replaces the body of each call into fd.c by fd.lean's
+statement, by the call's text (fd_file its lookup, file_put its model
+of the put, fd_table the test's `tab`, fd_close its close), every
+other primitive keeps the answer-word body its module gave it, and
+the caller's locals a callee has too are renamed (`r`, `ok`, `t`: one
+namespace for a CPU); the calls' texts are unchanged (calls_texts).
+files/calls_fd_tab.lean has the program (792 instructions) and the pc
+map onto fd.lean's progA as literals, and checks by evaluation that
+each instruction is a stutter (model/Refine.lean's `stutterOK`: it
+writes no word and no local progA has, which is where "the checks,
+the lock and the use write nothing `Inv` reads" stopped being only a
+contract of fdcall_prims.h and became a check of the bodies), a match
+(`matchOK`: progA's own instruction at the mapped place) or one of
+fifteen named places. files/calls_fd_sim.lean argues those and is the
+forward simulation (model/Sim.lean).
+Proved, of every state the joined program reaches, any number of
+CPUs, over the lock's specification, SC: `joined` (it is related to a
+state progA reaches: the same slots, flags, marks, counts and owners,
+each CPU at the mapped place with the same values of fd.lean's
+locals) and so `joined_inv` (fd.lean's `Inv` holds of it);
+open_file_count (the count equation with a CPU inside a call among
+the holders); freed_unnamed; call_holds (from a call's test that
+found a file to its put, at every instruction between, the CPU holds
+exactly that file), call_file (it is not NULL), call_live (its count
+is at least one). Guarantees.lean's memory-safety row cites
+freed_unnamed and call_live.
+On executions first: no simulator was written, because the statement
+could be run without one. The table's check is an evaluation of the
+map against both programs' texts, a minute, and it was run before any
+lemma was stated; it passed at once for the six and for sys_close,
+and the lemmas for the named places then held as first written but
+for tactics. What the design had to find first was on paper: where
+progA's steps go.
+The fifteen places, for whoever adds a call. progA's round takes
+steps a call's text has not: the choice of the operation and the walk
+down its chain of tests (answered at a ghost `op = k` the test puts
+before the call); the test for a table; `pf = f`, the jump to the
+drops, the `pt` test and the `pf` test between a lookup and its put.
+Each is a run of instructions that leave memory alone, so a function
+of the one CPU (`lrun`, `stepsK_lrun'`), computed by one `simp` from
+facts `Inv` gives at the run's first pc (`ptZ`, `pfZ`), read across
+the relation. A branch of progA is answered at the call's own
+instruction that knows its outcome (the call's test for a file), not
+later: afterwards only the call's control flow remembers, and what it
+must remember all the same is proved of the joined program directly,
+each from a check of its text (`rec_inv`: at that test `pf` is the
+file got; `nz_inv`: past it the file is not NULL). progA puts the
+file at the round's end and the call uses it first, so from the test
+that found a file progA stands at the put's first instruction while
+the call makes its calls between: the difference in order is a
+stutter. A branch of the call that progA has already decided
+(sys_close's test of a table it was handed) is mapped to a pc `Inv`
+says no CPU is at (`glue_dead`).
+Refuted: this paragraph's "fd.lean's test already has the run to
+simulate onto". It has for the seven above and for dup2, dup3 and
+openat. It has none for:
+- sys_dup, and fcntl's F_DUPFD and F_DUPFD_CLOEXEC: a file got by
+  fd_lookup is handed to fd_install. The test installs only a file it
+  has just made (operation 5); a file it looks up goes nowhere but to
+  the round's put (operation 6).
+- fcntl's F_GETFD and F_SETFD: the file got is held across a second
+  section of the table's lock. The test puts a looked-up file before
+  its next operation begins. (F_GETFL, F_SETFL and the refusals fit
+  operation 6, but sys_fcntl is one text.)
+- pipe2's make, commit and abort: two files held at once, made before
+  either slot is reserved, and put on three ways out while or after a
+  slot is reserved. Operation 11 makes one file at a time, after the
+  reserve, and commits every file it makes; no state of progA has a
+  CPU with two made files in hand.
+No relation mends these. The words are fd.lean's own (`fcnt`, `refs`,
+`resv`, the lock's owner) and must agree at every step, since other
+CPUs' exchanges read them; what a CPU of progA holds is fixed by its
+pc; and a second CPU of progA standing in for the call's extra hand
+would need a share of the table, which `refs` counts.
+What they want is a grain of c13's kind in fd.lean's family (new
+operations of the test, their clauses and windows; no emitted byte
+changes, the test not being emitted), then this construction again:
+(a) "look up; then with the file held, install it, or read or set a
+flag; put it unless a slot took it": one operation with a choice,
+for sys_dup and sys_fcntl;
+(b) "make two files; reserve a slot and then a second; commit both,
+or give both back and put both; a reserve that fails gives a first
+slot back and puts both": pipe2's three, the dispatcher's copy a
+stutter between its halves, the record pipe2_keep stores a set of
+locals the second half reads back (pipe2call.lean's `keepBody` is
+already that), and `heldR`, `heldF` covering the CPU from the first
+reserve to the last commit. `Inv.resv_own` (files/fd.lean) is then of
+the joined state at each fd_commit and fd_unreserve by `joined_inv`,
+as open_file_count is today.
+Owed beside the calls: the same theorem of the program with the
+lock's real bodies (fd_inv.lean's refinement, made again for this
+test: its map is fd_inv's tables at the arms' lock sites) and under
+x86-TSO (fd_tso.lean's). dup2 and dup3 want one more kind of place:
+which operation they are (6 or 8) is known only after the call has
+compared its two descriptors, so the test picks them into locals of
+its own and the call hands them over, an assignment answered by
+progA's `choose` with that value, and that the value is below the
+choice's bound is a fact of the joined program (the only assignment
+to the local is the test's own `choose`).
+The vnode side (vncall, cwdcall, resolve): not taken; it does not
+fall out by this construction yet. vn_resolve's body is
+resolve.lean's statement, whose get is vfs_lookup, trusted C (vfs.c)
+whose references are F1b's g7 and g8: there is no statement to put in
+the walk's place. When there is, the construction is this one and
+should be the easier: vnode.lean's test keeps a vnode in the CPU's
+hand across operations, so a get (a walk's result into the hand), a
+use that is a stutter and a put (operation 3) are consecutive
+operations with no bookkeeping between, and getcwd is
+fscontext.lean's sixth operation and then that drop, through
+vcount.lean's program, which already passes the hand between the two
+modules.
+Time, on a cloud container: calls_fd_tab about a minute, calls_fd_sim
+half a minute, calls_fd under a second.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
