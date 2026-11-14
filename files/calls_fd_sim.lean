@@ -23,7 +23,8 @@ state:
 * `open_file_count`: a file's count is the slots naming it and the
   references the CPUs hold, where a CPU inside sys_read, sys_write,
   sys_getdents64, sys_lseek, sys_fstat or sys_ioctl holds what
-  fd.lean's sixth operation holds at the place it is mapped to;
+  fd.lean's sixth operation holds at the place it is mapped to, and
+  one inside sys_close what its seventh holds;
 * `call_holds`: from the test that found a file to the put, at every
   instruction of the O_PATH test, the check, the position lock and
   the use, that is exactly the file the call got;
@@ -41,16 +42,16 @@ over words its invariant does not read.
 A step of the joined program is answered, by its instruction's kind
 (files/calls_fd_tab.lean's `cls`, checked of every instruction by
 evaluation): by nothing (a stutter), by the same instruction (a
-match), or at eight places by a run of fd.lean's program computed
+match), or at fifteen places by a run of fd.lean's program computed
 outright (`lrun`: instructions that leave memory alone, so the run is
 a function of the one CPU):
 
-* `glue_op`, at the arm's ghost `op = 6`: fd.lean's program chooses
-  its sixth operation and walks its chain of tests to that
-  operation's test for a table;
-* `glue_tab`, at the test for a table: with one it falls into the
-  operation; with none it ends its round, having nothing to drop,
-  and is at its choice again;
+* `glue_op6`, `glue_op7`, at an arm's ghost `op = 6` or `op = 7`:
+  fd.lean's program chooses that operation and walks its chain of
+  tests to the operation's test for a table;
+* `glue_tab6`, `glue_tab7`, at the test for a table: with one it
+  falls into the operation; with none it ends its round, having
+  nothing to drop, and is at its choice again;
 * `glue_null`, at a call's test for a file: with none fd.lean's
   program ends its round the same way; with one it passes the
   round's first drop (no table to put: fd.lean's `ptZ`), enters the
@@ -58,7 +59,13 @@ a function of the one CPU):
   there from now on, before the call has made the calls between, is
   the difference in order between the two programs: fd.lean's round
   puts the file at once and this text uses it first, and nothing the
-  use does is a step of fd.lean's program.
+  use does is a step of fd.lean's program;
+* in sys_close, `glue_same` and `glue_brF`: the call's own
+  `t = fd_table()` and its test of the table, which change nothing
+  because fd.lean's operation has the table and has tested it
+  (`fdtCl`, `tabCl`, read across the relation), `glue_dead` for the
+  branch never taken, and `glue_tail` where fd.lean's round ends
+  after the close with nothing to drop.
 
 Two facts of the joined program's own states are needed and proved of
 it directly, each from a check of the text: at a call's test for a
@@ -67,8 +74,9 @@ to the put the file is not NULL (`nz_inv`).
 
 ## What is not here
 
-The calls files/calls_fd.lean's header lists as having no run in
-fd.lean's test. The program with the lock's real bodies in place of
+The calls files/calls_fd.lean's header lists: those with no run in
+fd.lean's test, and sys_dup2, sys_dup3 and sys_openat, which have
+one. The program with the lock's real bodies in place of
 its specification: this is of the lock's specification, as fd.lean's
 own step theorem is; files/fd_inv.lean's refinement is of fd.lean's
 test and would be made again for this one. x86-TSO likewise
@@ -126,7 +134,7 @@ theorem exec_keeps_local {x : String} {ins : Instr} (h : writesL x ins = false) 
 
 /-- Inside a call with a file: from the far side of the test for one
 to the put's last exchange. -/
-def inCall (p : Nat) : Bool := p < 297 && 450 ≤ m.φ p && m.φ p ≤ 455
+def inCall (p : Nat) : Bool := p < roundAt && 450 ≤ m.φ p && m.φ p ≤ 455
 
 /-- That region is entered only by a test for a file that found one,
 and no instruction in it assigns `f`. -/
@@ -261,6 +269,10 @@ theorem a75 : progAL[75]? = some (.br (.eq (.var "op") (.lit 4)) 81) := by decid
 theorem a81 : progAL[81]? = some (.br (.eq (.var "op") (.lit 5)) 124) := by decide +kernel
 theorem a124 : progAL[124]? = some (.br (.eq (.var "op") (.lit 6)) 148) := by decide +kernel
 theorem a125 : progAL[125]? = some (.br (.ne (.var "tab") (.lit 0)) 147) := by decide +kernel
+theorem a148 : progAL[148]? = some (.br (.eq (.var "op") (.lit 7)) 179) := by decide +kernel
+theorem a149 : progAL[149]? = some (.br (.ne (.var "tab") (.lit 0)) 178) := by decide +kernel
+theorem a177 : progAL[177]? = some (.jmp 178) := by decide +kernel
+theorem a178 : progAL[178]? = some (.jmp 419) := by decide +kernel
 theorem a146 : progAL[146]? = some (.jmp 147) := by decide +kernel
 theorem a147 : progAL[147]? = some (.jmp 419) := by decide +kernel
 theorem a419 : progAL[419]? = some (.br (.ne (.var "pt") (.lit 0)) 448) := by decide +kernel
@@ -272,15 +284,17 @@ theorem keep_op : m.keepL "op" = true := by decide
 theorem keep_f : m.keepL "f" = true := by decide
 theorem keep_pf : m.keepL "pf" = true := by decide
 theorem keep_tab : m.keepL "tab" = true := by decide
+theorem keep_fdt : m.keepL "fdt" = true := by decide
+theorem drop_g : m.keepL "g_" = false := by decide
 
-/-! ## The eight places -/
+/-! ## The six calls' places -/
 
 /-- The arm's ghost: fd.lean's program chooses its sixth operation
 and walks to that operation's test for a table. -/
-theorem glue_op {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
-    (hp : (c.cpu k).pc = glueOp) :
+theorem glue_op6 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hp : (c.cpu k).pc = glueOp6) :
     ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
-  obtain ⟨hins, hφ, hφ1⟩ := glueOp_ok
+  obtain ⟨hins, hφ, hφ1⟩ := glueOp6_ok
   have hins' : progL[(c.cpu k).pc]? = some (.assign "op" (.lit 6)) := by rw [hp]; exact hins
   have hpa : (a.cpu k).pc = 3 := by rw [rel_pc m he k, hp]; exact hφ
   refine ⟨[6, 0, 0, 0, 0, 0, 0, 0], ?_⟩
@@ -296,10 +310,10 @@ theorem glue_op {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
 
 /-- The test for a table: into the operation with one; with none the
 round ends with nothing to drop. -/
-theorem glue_tab {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
-    (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueTab) :
+theorem glue_tab6 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueTab6) :
     ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
-  obtain ⟨q, hins, hφ, hφ1, hφq⟩ := glueTab_ok
+  obtain ⟨q, hins, hφ, hφ1, hφq⟩ := glueTab6_ok
   have hins' : progL[(c.cpu k).pc]? = some (.br (.ne (.var "tab") (.lit 0)) q) := by
     rw [hp]; exact hins
   have hpa : (a.cpu k).pc = 125 := by rw [rel_pc m he k, hp]; exact hφ
@@ -379,6 +393,141 @@ theorem glue_null {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a
         rw [hpf]; simp [RMap.locals, keep_f]
       rw [m.locals_upd_kept keep_f, rel_locals m he k, e, upd_eq_self]
 
+/-! ## sys_close's places -/
+
+/-- The arm's ghost: fd.lean's program chooses its seventh operation
+and walks to that operation's test for a table. -/
+theorem glue_op7 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hp : (c.cpu k).pc = glueOp7) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨hins, hφ, hφ1⟩ := glueOp7_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.assign "op" (.lit 7)) := by rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 3 := by rw [rel_pc m he k, hp]; exact hφ
+  refine ⟨[7, 0, 0, 0, 0, 0, 0, 0, 0], ?_⟩
+  have hrun : lrun progAL a.g (a.cpu k) [7, 0, 0, 0, 0, 0, 0, 0, 0] =
+      some { pc := 149, id := (a.cpu k).id, l := upd (a.cpu k).l "op" 7 } := by
+    simp [lrun, hpa, a3, a4, a17, a60, a70, a75, a81, a124, a148, isLoc, execInstr, Expr.eval,
+      Cond.eval]
+  rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+  refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+  · simp only [RMap.abs, RMap.proj, execInstr]; rw [hp]; exact hφ1
+  · exact (rel_id m he k).symm
+  · simp only [RMap.abs, RMap.proj, execInstr, Expr.eval]
+    rw [m.locals_upd_kept keep_op, m.locals_upd_kept keep_op, rel_locals m he k]
+
+/-- The test for a table: into the operation with one; with none the
+round ends with nothing to drop. -/
+theorem glue_tab7 {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueTab7) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨q, hins, hφ, hφ1, hφq⟩ := glueTab7_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.br (.ne (.var "tab") (.lit 0)) q) := by
+    rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 149 := by rw [rel_pc m he k, hp]; exact hφ
+  have htab : (a.cpu k).l "tab" = (c.cpu k).l "tab" := rel_local m he k keep_tab
+  have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
+  have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
+  by_cases ht : (c.cpu k).l "tab" = 0
+  · refine ⟨[0, 0, 0, 0, 0, 0], ?_⟩
+    have hrun : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
+        some { pc := 3, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a149, a178, a419, a448, a458, a2, isLoc, execInstr, Expr.eval, Cond.eval,
+        htab, ht, hpt, hpf]
+    rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+    refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+    · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval, ht]
+      simpa using hφq
+    · exact (rel_id m he k).symm
+    · exact (rel_locals m he k).symm
+  · refine ⟨[0], ?_⟩
+    have hrun : lrun progAL a.g (a.cpu k) [0] =
+        some { pc := 150, id := (a.cpu k).id, l := (a.cpu k).l } := by
+      simp [lrun, hpa, a149, isLoc, execInstr, Expr.eval, Cond.eval, htab, ht]
+    rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+    refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+    · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval]
+      rw [hp]; simpa [ht, hp] using hφ1
+    · exact (rel_id m he k).symm
+    · exact (rel_locals m he k).symm
+
+/-- A step of the joined program that fd.lean's program answers with
+none, from the CPU's state after it. -/
+theorem rel_stay {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a) {cc : Cpu}
+    (hcpu : m.abs cc = m.proj (a.cpu k)) :
+    m.absS { c with g := c.g, cpu := upd c.cpu k cc } = m.projS (stepsK progAL k a []) := by
+  have := rel_set (k := k) he (g' := c.g) rfl hcpu
+  rwa [setCpu_self] at this
+
+/-- The call's `t = fd_table()` assigns the table fd.lean's operation
+already has in `fdt` (its `fdtCl`): nothing changes. -/
+theorem glue_same {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueSame) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨hins, hφ, hφ1⟩ := glueSame_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.assign "fdt" (.var "tab")) := by rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 152 := by rw [rel_pc m he k, hp]; exact hφ
+  have hft : (a.cpu k).l "fdt" = (a.cpu k).l "tab" := hI.fdtCl (by omega)
+  refine ⟨[], ?_⟩
+  rw [step_plain hins' rfl]
+  refine rel_stay he (Cpu.ext' ?_ ?_ ?_)
+  · simp only [RMap.abs, RMap.proj, execInstr]; rw [hp, hφ1, hpa]
+  · exact (rel_id m he k).symm
+  · simp only [RMap.abs, RMap.proj, execInstr, Expr.eval]
+    have e : (c.cpu k).l "tab" = m.locals (c.cpu k).l "fdt" := by
+      rw [← rel_local m he k keep_tab, ← hft, rel_local m he k keep_fdt]
+      simp [RMap.locals, keep_fdt]
+    rw [m.locals_upd_kept keep_fdt, e, upd_eq_self]
+    exact (rel_locals m he k).symm
+
+/-- The call's test for a table finds one: fd.lean's operation is
+past its own (`tabCl`). -/
+theorem glue_brF {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueBrF) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨q, hins, hφ, hφq⟩ := glueBrF_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.br (.eq (.var "fdt") (.sym "NULL" 0)) q) := by
+    rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 152 := by rw [rel_pc m he k, hp]; exact hφ
+  have hft : (a.cpu k).l "fdt" = (a.cpu k).l "tab" := hI.fdtCl (by omega)
+  have htz : (a.cpu k).l "tab" ≠ 0 := hI.tabCl (by omega)
+  have hne : (c.cpu k).l "fdt" ≠ 0 := by rw [← rel_local m he k keep_fdt, hft]; exact htz
+  refine ⟨[], ?_⟩
+  rw [step_plain hins' rfl]
+  refine rel_stay he (Cpu.ext' ?_ ?_ ?_)
+  · simp only [RMap.abs, RMap.proj, execInstr, Cond.eval, Expr.eval]
+    rw [hpa]; simpa [hne] using hφq
+  · exact (rel_id m he k).symm
+  · exact (rel_locals m he k).symm
+
+/-- After fd.lean's close: its round ends with nothing to drop. -/
+theorem glue_tail {c a : Sys n} {k : Fin n} {v : Nat} (he : m.absS c = m.projS a)
+    (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc = glueTail) :
+    ∃ vs, m.absS (step progL c k v) = m.projS (stepsK progAL k a vs) := by
+  obtain ⟨hins, hφ, hφ1⟩ := glueTail_ok
+  have hins' : progL[(c.cpu k).pc]? = some (.assign "g_" (.lit 0)) := by rw [hp]; exact hins
+  have hpa : (a.cpu k).pc = 177 := by rw [rel_pc m he k, hp]; exact hφ
+  have hpt : (a.cpu k).l "pt" = 0 := hI.ptZ (by omega)
+  have hpf : (a.cpu k).l "pf" = 0 := hI.pfZ (by omega)
+  refine ⟨[0, 0, 0, 0, 0, 0], ?_⟩
+  have hrun : lrun progAL a.g (a.cpu k) [0, 0, 0, 0, 0, 0] =
+      some { pc := 3, id := (a.cpu k).id, l := (a.cpu k).l } := by
+    simp [lrun, hpa, a177, a178, a419, a448, a458, a2, isLoc, execInstr, Expr.eval, Cond.eval,
+      hpt, hpf]
+  rw [stepsK_lrun' a k hrun, step_plain hins' rfl]
+  refine rel_set he rfl (Cpu.ext' ?_ ?_ ?_)
+  · simp only [RMap.abs, RMap.proj, execInstr]; rw [hp]; exact hφ1
+  · exact (rel_id m he k).symm
+  · simp only [RMap.abs, RMap.proj, execInstr]
+    rw [m.locals_upd_unkept drop_g]; exact (rel_locals m he k).symm
+
+/-- No CPU is at the branch the call's test for a table never takes:
+it is mapped to a place fd.lean's program is never at (`dead`). -/
+theorem glue_dead {c a : Sys n} {k : Fin n} (he : m.absS c = m.projS a)
+    (hI : LocOK (a.cpu k)) (hp : (c.cpu k).pc ∈ glueDead) : False := by
+  have h30 := List.all_eq_true.1 glueDead_ok _ hp
+  have hpa : (a.cpu k).pc = 30 := by rw [rel_pc m he k]; simpa using h30
+  exact hI.dead.1 hpa
+
 /-! ## The simulation -/
 
 theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) c)
@@ -387,25 +536,37 @@ theorem sim_step (c a : Sys n) (k : Fin n) (v : Nat) (hc : Reach progL (init n) 
   cases hins : progL[(c.cpu k).pc]? with
   | none => exact ⟨a, ha, by rw [step_none hins]; exact he⟩
   | some ins =>
-    have hlt : (c.cpu k).pc < 753 := by
+    have hlt : (c.cpu k).pc < 792 := by
       have := (List.getElem?_eq_some_iff.1 hins).1
       rw [progL_length] at this; exact this
     have hcl := cls_all _ hlt
     unfold cls at hcl
     simp only [hins, Bool.or_eq_true, beq_iff_eq] at hcl
     have hI : Inv a := inv_reach (by rw [progA_eq]; exact ha)
-    rcases hcl with (((hs | hm) | hop) | htab) | hnull
+    rcases hcl with (((((((((hs | hm) | hop) | htab) | hnull) | hop7) | htab7) | hsame) | hbrf) |
+      htail) | hdead
     · exact ⟨a, ha, stutter_rel m he hins hs⟩
     · obtain ⟨insA, hA, hk⟩ := matchOK_abs hm
       rw [← rel_pc m he k] at hA
       exact ⟨step progAL a k v, Reach.next k v ha, match_rel m he hins hm hA hk⟩
-    · obtain ⟨vs, h⟩ := glue_op (v := v) he hop
+    · obtain ⟨vs, h⟩ := glue_op6 (v := v) he hop
       exact ⟨_, ha.stepsK k vs, h⟩
-    · obtain ⟨vs, h⟩ := glue_tab (v := v) he (hI.loc k) htab
+    · obtain ⟨vs, h⟩ := glue_tab6 (v := v) he (hI.loc k) htab
       exact ⟨_, ha.stepsK k vs, h⟩
     · have hmem := mem_of_contains hnull
       obtain ⟨vs, h⟩ := glue_null (v := v) he (hI.loc k) (rec_inv hc k hmem) hmem
       exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_op7 (v := v) he hop7
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_tab7 (v := v) he (hI.loc k) htab7
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_same (v := v) he (hI.loc k) hsame
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_brF (v := v) he (hI.loc k) hbrf
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · obtain ⟨vs, h⟩ := glue_tail (v := v) he (hI.loc k) htail
+      exact ⟨_, ha.stepsK k vs, h⟩
+    · exact (glue_dead he (hI.loc k) (mem_of_contains hdead)).elim
 
 theorem init_rel : m.absS (init n) = m.projS (init n) := by
   have h0 : m.φ 0 = 0 := by decide +kernel
@@ -490,7 +651,7 @@ theorem call_file {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
 /-- The file a call holds is not freed under it: its count is at
 least one from the test that found it to the put. -/
 theorem call_live {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hlt : (s.cpu c).pc < 297) (hp : m.φ (s.cpu c).pc = 450) :
+    (hlt : (s.cpu c).pc < roundAt) (hp : m.φ (s.cpu c).pc = 450) :
     1 ≤ s.g "fcnt" ((s.cpu c).l "f") := by
   have hin : inCall (s.cpu c).pc = true := by simp [inCall, hlt, hp]
   have hf := call_file h c hin

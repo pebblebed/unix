@@ -6,6 +6,7 @@ import memory_management.slab_alloc.slab_thm
 import threads.thread_alloc_step
 import threads.life2_thm
 import files.fd_inv
+import files.calls_fd_sim
 import files.vnode_inv
 import vm.space_prot
 import vm.space_sim
@@ -173,6 +174,15 @@ theorem fd_reserved_alone {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (a 
     a ∉ heldR (rmap.abs (s.cpu c')) ∧ (heldR (rmap.abs (s.cpu c))).count a = 1 ∧ s.g "resv" a = 1 :=
   Files.Fd.reserved_alone h a hne hc
 
+open Model Files.CallsFd in
+/-- calls_fd_sim.lean, `call_live`: the file a descriptor call holds,
+from its test that found one to its put, has a count of at least one:
+it is not freed under the call. -/
+theorem calls_call_live {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
+    (hlt : (s.cpu c).pc < roundAt) (hp : m.φ (s.cpu c).pc = 450) :
+    1 ≤ s.g "fcnt" ((s.cpu c).l "f") :=
+  Files.CallsFd.call_live h c hlt hp
+
 open Model Files.Vn in
 /-- vnode_inv.lean, `freed_unnamed`: a vnode whose count is 0 is named
 nowhere. -/
@@ -189,6 +199,7 @@ def memorySafety : Row where
     ``MM.Share.count_refs, ``MM.Share.freed_alone, ``MemoryManagement.Boot.freed_once,
     ``MemoryManagement.Slab.objects_disjoint, ``Threads.Alloc.handed_once,
     ``Files.Fd.freed_unnamed, ``Files.Fd.reserved_empty, ``Files.Fd.reserved_alone,
+    ``Files.CallsFd.freed_unnamed, ``Files.CallsFd.call_live,
     ``Files.Vn.freed_unnamed]
   «instance» := [
     "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
@@ -197,6 +208,7 @@ def memorySafety : Row where
     "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
     "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
     "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 128; a CPU holds at most two slots reserved at once, both in its own table",
+    "a file inside a descriptor call: calls_fd.lean's prog (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl and sys_close as emitted, fd_file, file_put and fd_close given fd.lean's bodies, the other primitives any answer; then a round of fd.lean's test), any n CPUs, the lock's specification, SC; sys_dup, sys_dup2, sys_dup3, sys_fcntl, sys_openat and sys_pipe2 are not in it",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",

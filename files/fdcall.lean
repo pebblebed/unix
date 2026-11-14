@@ -141,33 +141,28 @@ file, and used it once unless it was refused; the calls are the get,
 the O_PATH test where the instance refuses one, the use and the put,
 and no other (`shape2_calls`); memory is as it was.
 
-## What the link to files/fd.lean lacks
+## The link to files/fd.lean
 
-The preferred form of the reference theorem was that the call's steps
+The preferred form of the reference theorem is that the call's steps
 are the steps of fd.lean's sixth operation or stutters over words its
 invariant (`Inv`) does not read, so that `Inv`'s count equation
-(open_file_count) covers a CPU inside sys_read. That needs what the
-tree does not have, so it is not claimed here:
-
-* a test program with this shape as an operation: fd.lean's `test`
-  inlines `lookup` and puts the file at the round's end through `pf`
-  (a local `Inv`'s `heldF` reads), after the round's `pt` drop; the
-  call here puts it inside its own text, with no `pf` and no `pt`.
-* a simulation of that program by fd.lean's `progA`. model/Refine.lean's
-  `simOK` maps each concrete instruction to one abstract instruction
-  or a stutter; here the abstract program takes steps the concrete one
-  does not (`pf = f`, the jump to the drops, the `pt` test), so the
-  check does not apply as it is. A forward simulation
-  (model/Sim.lean, scheduler/whole2_r.lean's form) with those steps
-  computed outright would, over the eight hundred and ninety-three
-  instructions of fd.lean's program, beside fd_inv.lean's chunks.
-* that the check, the position lock and the use write no word `Inv`
-  reads (`slot`, `cloex`, `refs`, `fcnt`, `tlive`, `box`):
-  fdcall_prims.h's contracts say so; no proof reads them.
-
-What is proved instead is the balance on the program's own runs
-(`shape_tr`, the reference's clauses), which is what the count
-equation asks of a CPU between fd.lean's lookup and its put.
+(open_file_count) covers a CPU inside sys_read. It is made, for the
+six calls here, in files/calls_fd.lean and calls_fd_sim.lean (grain
+c10): a test with these statements as operations, `fd_file` and
+`file_put` given fd.lean's bodies and every other call left as it is
+here, and a forward simulation (model/Sim.lean) of it onto fd.lean's
+`progA`. What this header once listed as lacking is there: the test;
+the steps fd.lean's program takes that this text does not (`pf = f`,
+the jump to the drops, the `pt` test), computed outright at each
+call's test for a file; and that the checks, the position lock and
+the use write no word `Inv` reads (`slot`, `cloex`, `resv`, `refs`,
+`fcnt`, `tlive`, `box`), checked of each instruction of the bodies
+this module gives them (that calls.c's functions are those bodies is
+still fdcall_prims.h's). `shape_tr`'s balance on the
+program's own runs stands beside it: it is of the C's text run alone
+with the primitives answering anything; the link is of any number of
+CPUs over the lock's specification, with the uses' effects on words
+of their own left out as here.
 
 What is assumed beyond the model: the primitives' contracts
 (fdcall_prims.h; calls.c, trusted), the uses' among them (rw.c,

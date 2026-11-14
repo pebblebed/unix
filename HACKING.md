@@ -221,7 +221,11 @@ What builds what
                                 mtab.lean (mtab_gen, with the
                                 proof-only mtab_run and mtab_boot),
                                 and ifs.lean (ifs_gen), and
-                                fdcall.lean (fdcall_gen), and
+                                fdcall.lean (fdcall_gen, with the
+                                proof-only calls_fd, calls_fd_tab
+                                and calls_fd_sim, descriptor calls
+                                joined to fd.lean's invariant, named
+                                in its lake build line), and
                                 vncall.lean (vncall_gen),
                                 fdtab.lean (fdtab_gen),
                                 cwdcall.lean (cwdcall_gen),

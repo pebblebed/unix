@@ -196,7 +196,12 @@ on their caller: the slot is one it reserved in this table and has
 neither committed nor given back (fd.h), which the proof's test does
 and each emitted caller's own theorem says of its text
 (pipe2call.lean); the link of the callers' runs to this invariant is
-grain c10's. The model of a file's
+owed: sys_pipe2 holds two files, made before it reserves, and puts
+them on its failing ways out, and fd.lean's test has no operation
+that does (its eleventh makes a file after the reserve, one at a
+time, and commits each), so there is no run of fd.lean's program to
+simulate pipe2's onto until the test has one (files/calls_fd.lean's
+header; PLAN.md, c10). The model of a file's
 count is file_get and file_put as an atomic increment and a
 compare-and-swap decrement (the count at one is the last: the
 release and the free act on nothing fd.c reads), which is their
@@ -227,9 +232,10 @@ caller's table's fd_lookup; the tests read f->flags and f->ops; the
 position lock is taken and released for a file without FILE_STREAM,
 a bit set at open that every later store to f->flags keeps, and none
 of them touches a count) and on the
-uses' (rw_prims.h). Not proved: that these steps are fd.lean's sixth
-operation's, so that open_file_count covers a CPU inside the call
-(fdcall.lean's header says what that link lacks).
+uses' (rw_prims.h). That these steps are fd.lean's sixth operation's,
+so that open_file_count covers a CPU inside the call, is proved
+(files/calls_fd.lean with calls_fd_tab.lean and calls_fd_sim.lean,
+grain c10; below, "The calls joined to the table").
 lseek is a fourth instance of that shape (grain c2): ESPIPE on a file
 with no lseek operation, the operation under the position lock
 (file_has_lseek, file_lseek). fstat and ioctl are a second shape, get,
@@ -242,8 +248,55 @@ area or ENOTTY when it has none); a run that got a file used it once
 unless it refused it and put that file exactly once, and the calls are
 the get, ioctl's O_PATH test, the use and the put.
 Relies on fdcall_prims.h's contracts for the three new primitives
-and file_is_path (none touches a count); the same link to fd.lean is
-owed.
+and file_is_path (none touches a count); the link to fd.lean is the
+same theorem, of all six.
+
+The calls joined to the table (files/calls_fd.lean, calls_fd_tab.lean,
+calls_fd_sim.lean; proof only). The program: every CPU, forever, makes
+any number of descriptor calls and then one round of fd.lean's own
+test. A call is fdcall.lean's statement for sys_read, sys_write,
+sys_getdents64, sys_lseek, sys_fstat or sys_ioctl, or fdtab.lean's
+for sys_close, as emitted, with fd_file, file_put, fd_table and
+fd_close given the bodies fd.lean proves (its lookup in the caller's
+table, its model of the put, the test's table, its close) and every
+other primitive the body its own module gave it, any answer; the
+calls' texts are unchanged (calls_texts). Guarantees, of every state
+that program reaches, for any number of CPUs, over the lock's
+specification, sequentially consistent: joined, the state is related
+to one fd.lean's program reaches, with the same slots, flags, marks,
+counts and lock owners, each CPU at a mapped place with the same
+values of fd.lean's locals, so fd.lean's invariant holds of it
+(joined_inv); open_file_count, a file's count is the slots naming it
+in every table plus the references the CPUs hold, a CPU inside one of
+the seven calls among them; freed_unnamed, at count zero no slot
+names the file and no CPU holds it, inside a call or out; call_holds,
+from a call's test that found a file to its put, at every instruction
+of the O_PATH test, the check, the position lock and the use, the CPU
+holds exactly the file it got; call_file and call_live, that file is
+not NULL and its count is at least one, so it is not freed under the
+call. How: each instruction of the program is checked a stutter (it
+writes no word and no local fd.lean's program has: the checks, the
+lock, the use and the results are these), a match (fd.lean's own
+instruction at the mapped place), or one of fifteen places argued by
+name, where fd.lean's program takes the steps its round has and the
+call's text has not (model/Sim.lean). Relies on what the modules
+joined rely on: fdcall_prims.h's and fdtab_prims.h's contracts, now
+for this alone, that calls.c's functions are the bodies the model
+gives them (fd_file and fd_table the calling thread's table; the
+tests, the position lock and the uses reading and writing nothing of
+a table or a count). Not proved: the same of the program with the
+lock's real bodies (files/fd_inv.lean's refinement is of fd.lean's
+test and would be made again for this one) and under x86-TSO
+(fd_tso.lean's likewise); and the calls not in the program. Of those,
+sys_dup2, sys_dup3 and sys_openat have a run in fd.lean's test to be
+simulated onto and are owed; sys_dup, sys_fcntl and sys_pipe2 have
+none, and wait for operations of that test: a file got by a lookup
+handed to an install (sys_dup, F_DUPFD), a file held across a second
+section of the table's lock (F_GETFD, F_SETFD), and two files made,
+then two slots reserved, then both committed or both given back and
+both files put (sys_pipe2). Until fd.lean's test has the last, what
+fd_commit and fd_unreserve require of their caller stays a contract
+(fd.h) that pipe2call.lean's whole_tr says its text keeps.
 
 The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
 vncall.c; they were calls.c's, trusted) are one shape, get, use, put:
@@ -288,8 +341,10 @@ error), exactly one of the two on every run; and the calls the text
 makes are those and no other (calls_eq). Relies on fdtab_prims.h's
 contract (fd_table is the calling thread's table, cleared only by its
 own exit, and touches no count) and on fd.h's (fd_install takes over
-the reference exactly when it answers a descriptor). Not proved: the
-link to fd.lean's invariant, as for fdcall.lean.
+the reference exactly when it answers a descriptor). The link to
+fd.lean's invariant is proved for sys_close ("The calls joined to the
+table", above) and owed for the other three, sys_dup's waiting for an
+operation of fd.lean's test.
 
 The calls on the working directory, getcwd and chdir
 (files/cwdcall.lean -> cwdcall.c; they were calls.c's, trusted), in
@@ -336,7 +391,9 @@ file_set_status_flags stores with one atomic release store, the
 file's O_APPEND and O_NONBLOCK, keeping every other bit, FILE_STREAM
 among them; neither touches a count), fdtab_prims.h's, fdcall_prims.h's
 file_is_path and fd.h's.
-Not proved: the link to fd.lean's invariant, as for fdcall.lean.
+Not proved: the link to fd.lean's invariant: its dups and its two
+flag requests have no run in fd.lean's test ("The calls joined to the
+table", above).
 
 sys_openat (files/opencall.lean -> opencall.c; it was calls.c's,
 trusted) resolves the path to a vnode with a reference
@@ -1014,13 +1071,15 @@ what a path names and that the walk's function arrives there under
 Boot, naming.lean; that vnode.c's walk computes that function,
 walk_inv.lean; owed: the walk to the parent, and the callers); the references of vfs.c's three lookups and of
 vfs_path_of around the walk, and of calls.c (but read, write,
+getdents64, lseek, fstat, ioctl and close's link to fd.lean's
+invariant, calls_fd_sim.lean, and read, write,
 getdents64, lseek, fstat and ioctl's balance on their own runs,
 fdcall.lean, close, dup, dup2 and dup3's, fdtab.lean, fcntl's,
 fcntl.lean, stat, faccessat and readlinkat's, vncall.lean,
 getcwd's and chdir's, cwdcall.lean, openat's, opencall.lean,
 pipe2's, pipe2call.lean, and start_dir and resolve's, resolve.lean;
-their links to fd.lean's, vnode.lean's, fscontext.lean's and
-pipe.lean's invariants are owed);
+the other links to fd.lean's, and those to vnode.lean's,
+fscontext.lean's and pipe.lean's invariants are owed);
 the core's path walk and
 descriptor calls against the three contracts as abstract bodies,
 with the initramfs's operations shown to refine them. Function:
