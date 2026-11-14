@@ -3513,8 +3513,8 @@ clearing releaser; `Chains.enter` is what says it cannot go on), and
 then the row's theorem is whole.
 w9 (on the owner's question of 2026-11-14, "is there a chance the
 state of one or the other chain changes in that window"; smaller
-model; the simulator only, no Lean, no C; taken, 2026-11-14). The other direction, on
-executions. Everything proved and checked of the walk says a level
+model; the simulator only, no Lean, no C; done, 2026-11-14,
+8ffeb3f). The other direction, on executions. Everything proved and checked of the walk says a level
 is at least as good as something (`level_covers`, `quiet_covers`,
 `lent_queued`); nothing says a level is no better than something
 warrants. Add to concurrency/lend_walk2_sim.py a check `exact`, off
@@ -3530,6 +3530,66 @@ how many steps an excess lasts and what ends it; and whether the
 same runs with the walker keeping the first chain until it holds the
 second (a variant of the program text, as the file's other variants
 are made) show none. The owner decides the walk's shape from that.
+What the runs show (lend_walk2_sim.py, `exact`, `exact=count`,
+`hold=P`, `keep`; the comment above check_exact). A thread counts as
+enrolled once its level is written (on[w] set and its CPU at 58 to
+174, as in the level clause): on[w] is written at 33 and tpri[w] at
+57 under the chain, and nothing reads the pair in between. Three
+windows, each shown needed by dropping it:
+- `raising` (E2 of b): a walker that raised a sleeper of b at 162
+  and has not yet lent at b (163 to 164 with l2 = b, 59 to 109 with
+  x = b, not its own lock). Dropped: seed 2000, step 29429, pc 162.
+- `hopping` (E1 of w): a walker that lent to w at x and has not yet
+  raised w (99 to 162 with o = w), the hop's own window. It spans
+  136 to 144, where no chain is held. The level is then WORSE than
+  what w is lent, never better; the window excuses only that.
+  Dropped: seed 2028, step 43301, pc 98.
+- `counting` (E1 of w): a lender with t = w between its count of
+  the loan and the turnstile showing it (92 to 93, 98, 121 to 122,
+  127, 241 to 242, 247). A thread that blocks meanwhile reads the
+  count and queues at the new level first. Dropped: seed 2150, step
+  54621, pc 57, a walker at 92 (`300 n=4 stall=0.01 exact=count
+  drop=counting`).
+No release window is needed: no failure of either clause is ended
+by a release's own lend.
+E1 never fails outside every window: 0 in each batch below. E2 does,
+first at `python3 concurrency/lend_walk2_sim.py 300 n=4 stall=0.01
+exact`: seed 2000, step 38708, pc 217 (lock 1 lends 1 to thread 2;
+nobody enrolled on lock 1; thread 3 in transit for it at level 1).
+Every E2 excess has the same shape. It begins at a release's pop
+(217) of the last enrolled thread at the level the turnstile lends,
+while the turnstile lends to some thread other than the releaser:
+one popped before and still in transit, one that took the lock
+meanwhile (now the owner), or an owner that has cleared the owner
+word and not yet taken the chain. The release's own lend is then
+refused, or not made because nobody is left. In every such excess
+the popped thread is in transit for the lock at that level. No E2
+excess began with a walker between 136 and 144. Over all runs of a
+batch (300 n=4 stall=0.01 exact=count), in steps, max and median:
+to a thread in transit, 371 excesses, 5979 and 272; to the owner,
+568, 1266 and 306; to an owner clearing, 421, 904 and 197. What
+ends them: a blocker that writes its level equal to the lent level
+(57: usually the popped thread enrolling again), the inheritor
+giving its loan back (41 on enrolling again, 199 at its release), a
+walker lending a better level (98), or a walker's waive of the
+stale loan (109). A few lasted to the end of the run.
+With hold=0.5 the batch is the same (1362 excesses, the same maxima
+and medians within one step); the hold fired 2 times in 300 runs,
+because the window exists only on a walk's second hop or later
+(x not l), which NLOCKS = 3 makes rare (hop_steps, steps with a
+walker in it, 5348 and 5545 per batch).
+`keep` (the walker holds x's chain until it holds l2's; pcs 135 to
+137 jump to 139, and nine instructions appended at 259 to 267 drop
+x's chain after l2's ticket is served or before the walk ends; the
+checks stated by the original's pcs are off, so it runs three chain
+locks): E1 never fails outside every window; E2 the same as without
+it (1360 excesses; 1356 with hold=0.5, which fired 3 times), with
+the same shape and ends.
+The default mix of n (300 stall=0.01 exact=count, with and without
+hold=0.5) gives the same: E1 none, E2 704 and 710. NTHREADS is 4 in
+lend_walk2.lean, so n=4 is the largest n the file supports. The
+documented must-fail and must-pass lines give the same results
+before and after.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
