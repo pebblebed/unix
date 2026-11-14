@@ -645,7 +645,8 @@ their lines here say: "Slow step theorems", below):
     files/resolve              <1    (two triples on statements; 19
                                        cases for resolve)
     files/walk_own             ~3    (141 pcs, one small theorem each,
-                                       and a dispatcher in windows of 25)
+                                       and a dispatcher in windows of 25;
+                                       `Jp` by walk_jp's table)
     files/walk_inv, walk_j,
       walk_facts, walk_text,
       alone, walk              <2 each
@@ -1177,7 +1178,13 @@ and scheduler/runqueue2.lean. The recipe:
    `set_option ... in`, not before it; and a `match` on the pc with a
    default arm takes minutes to refute at a pc that is in no arm, so
    the dispatcher over all pcs is cut into windows with the heartbeat
-   limit raised.
+   limit raised. Better (X8a): state the definition at each pc once,
+   `theorem jp19 : Jp ... 19 ... = (arm) := rfl` (files/walk_jp.lean),
+   and rewrite with the pc's lemma; `simp only [Jp]` proves the
+   default arm's side conditions at every use, about a second and a
+   half a pc, and neither `unfold` nor `dsimp only [Jp]` reduces a
+   match of a hundred numeral arms at every pc (242 was left whole).
+   walk_own went from 224 s and 5.8 GB to 10 s and 0.9 GB so.
 
 State every assumption the proof does not cover in the module's
 docstring (wrap, SC versus acq/rel, one thread per CPU, the C

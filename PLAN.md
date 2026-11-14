@@ -3751,9 +3751,27 @@ as X6 and X7 measured; a module lands only if it is a third faster
 or a third smaller in peak memory. The aim beside the seconds: the
 largest peaks under 3 GB, so that LEAN_THREADS=4 fits a 16 GB
 container.
-X8a taken, 2026-11-14.
+X8a done, 2026-11-14 (35a897e).
 X8a: files/walk_own (213 s, 5.7 GB): a table of `Jp`'s arms by pc,
 proved once, in place of the `simp only [Jg, hp, Jp]` at every pc.
+Profiled first (the module alone): all simp, and all of it the
+`match` on the pc, opened by `simp only [Jg, hpc, Jp] at hJ` in
+`wopen` (some three quarters), by `simp only [Jp]` on the goal (a
+fifth) and refuted in the dispatcher; the closers were small beside
+it. files/walk_jp.lean states `Jp` at each pc 0 to 304 by `rfl`
+(`False` at a pc in no arm), and each case rewrites with its own
+pc's lemma and its successors' (walk_own's `wopen'`, `wdef'`, `wbr'`,
+`wclose'`, `wcloseh'`). Each module alone, cold, two threads, `lean`
+as lake runs it: seconds, peak resident GB, .olean MB:
+
+    module            s before  after    GB          MB
+    files/walk_own        224    10.3   5.79  0.89  37.9  11.8
+    files/walk_jp           -     2.6      -  0.51     -   0.5
+
+Statements unchanged (the 154 theorem headers compared). Owed:
+files/walk_regen.py still writes the old form (outside the grain);
+walk_own's header says so. walk_jp is a root in lakefile.toml and on
+files/Makefile's PLEAN, as tools/lean-roots.py now asks.
 X8b done, 2026-11-14 (13a06be). The 77 clauses as data in
 the module itself (`bCl`, `I.all`, `I.of_all`; `I.carry`, which is
 model/Clause.lean's `AllCl.carry` for `I pc l g` with the CPU read
