@@ -1,6 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import model.Refine
 import model.Tactics
+import model.Cut
 import model.Chain
 import concurrency.adaptive_spec
 
@@ -447,10 +448,8 @@ macro "fr_ok " hp:ident : tactic =>
   `(tactic| (have ⟨kpcMax, kdead, kcur, kme, kself, klOne, kholds, kownerArg, kheldEarly, kborn, kheldOK,
                    kheldNZ, kfHeld, koLoaded, kcleared, knotMine29, khLoaded, klinked, kcLoaded27, kcLoaded51, kheldZero, kfLoaded44,
                    kfNone, kfHead48, kfNZ, knNext, kunownedF, kownedF, kallocDone⟩ := hk
-             constructor <;> (try intro hh) <;> (try intro hh2) <;>
-               simp only [$hp:ident, holdsL, upd_apply, Store.set_def, String.reduceEq, ↓reduceIte,
-                          ite_true, ite_false, true_and, and_true, false_and, and_false, false_or, or_false,
-                          Nat.add_eq, NFRAMES] at * <;>
+             cut_clauses2 [$hp:ident, holdsL, upd_apply, Store.set_def, String.reduceEq,
+                           Nat.add_eq, NFRAMES] <;>
                (try simp_all) <;> omega))
 
 set_option hygiene false in
