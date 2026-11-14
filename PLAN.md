@@ -2464,10 +2464,11 @@ stated: the fork's clause holds outside the creator's window (104,
 105); unwindowed it needs the start flag clear of every cached and
 unborn record, true on executions and no invariant's clause. And
 off_cpu_saved_life excepts the record being reset, at 41.
-(6) x86-TSO for the whole, as arch/x86_64/hal/fpu_loop_tso.lean
-(model/Switch.lean): the larger model, for the stable set (the
-plain loads of `start`, `sblk`, `reaping`, `reap_next`, `chead`,
-`state` of another thread at 34 and 116).
+(6) [taken, 2026-11-14] x86-TSO for the whole, as
+arch/x86_64/hal/fpu_loop_tso.lean (model/Switch.lean): the larger
+model, for the stable set (the plain loads of `start`, `sblk`,
+`reaping`, `reap_next`, `chead`, `state` of another thread at 34 and
+116).
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
