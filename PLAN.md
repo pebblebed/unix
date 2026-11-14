@@ -3664,7 +3664,7 @@ lend_walk2.lean, so n=4 is the largest n the file supports. The
 documented must-fail and must-pass lines give the same results
 before and after.
 w10 (cut by the coordinating session 2026-11-14 from w9's result;
-taken, 2026-11-14;
+done, 2026-11-14, 15b3856;
 smaller model; the simulator only). w9's hold fired 2 or 3 times in
 300 runs, because a walk's second hop is rare at NLOCKS = 3 with the
 test's own choices: the window 136 to 144 was hardly exercised, so
@@ -3680,6 +3680,64 @@ without `keep`, over enough runs that the window is entered with the
 hold at least a thousand times. E2's clause counts a thread in
 transit for the lock as enrolled at its level (w9 found every E2
 excess had one), and reports what is left.
+What the runs show (lend_walk2_sim.py, `deep`, `win`, `transit`; the
+header's comment). The bias is the simulator's alone; the program
+text is not changed. Each CPU has a role by its id: it starts at lock
+id mod 3 + 1, with base level (id + 1) mod 4, so the last CPU, a
+second starter at lock 1, is the best. With probability P = 0.98 a
+thread takes its role's level (choose p) and, holding nothing, its
+role's lock (choose l); holding one lock below 3 it nests to top + 1
+(choose op, choose l); otherwise it releases until it holds nothing.
+The scheduler does not pick a CPU spinning asleep while another can
+step, and stalls a thread holding lock 3 alone 300 to 3000 steps at
+pc 5. All four parts were needed: a walk goes on past a hop only if
+the walker's level is better than the sleeper's (157), base levels
+are drawn once a run, and a walker walks only when it blocks. The
+hold is w9's at P = 1 (every walker at 142 with x != l is stalled
+500 to 5000 steps).
+Batches: `800 n=4 stall=0.01 exact=count transit deep hold=1`, and
+the same with `keep`. Without `keep`, then with it:
+- the window: entered (a walker at 133 with x != l) 12385, 12293;
+  on to l2's ticket at 142, and so held, 1218, 1142 (w9: 2 or 3 in
+  300 runs); of the held, o's `on` word cleared and set again
+  between the walker's 133 and 150, 33, 15; of those, the re-read at
+  150 equal to l2 (the walk goes on to raise o), 30, 15.
+- E1 outside w9's windows: 7 excesses without `keep`, none with it.
+  Each is a level better than every warrant, begun at 162 (the
+  walker's raise), no walker in 136 to 144 as it began; they lasted
+  max 1559 and median 321 steps; 6 were ended by a release's pop
+  (217), 1 lasted to the end of its run. The first: seed 2125, step
+  32162, pc 162, thread 2 on lock 3 queued at 0, base 2, lent
+  nothing; it lasted 604 steps and a pop (217) ended it. Its
+  history, traced: walker 4 (level 0) lent 0 to thread 2 at lock 2
+  (98), read l2 = 3 at 133 and was held at 142. Meanwhile thread 2
+  was popped from lock 3 (217) and left it (174), released lock 2
+  (its loan given back), took lock 2 again and enrolled on lock 3
+  again at its own level 2 (33, 57). The re-read at 150 matched
+  (on = 3), and 162 wrote 0: a level lent at lock 2 by a loan that
+  no longer stood. The other six were not traced.
+- E2, as w9's clause: 721, 736 excesses, each with a thread in
+  transit for the lock at the lent level, begun at a release's pop
+  (217) as in w9; to a thread in transit 249, 267; to the owner
+  283, 264; to an owner clearing 189, 205; max 1286 and 1195 steps.
+  None began with a walker between 136 and 144.
+- E2t (a thread in transit for the lock counts as enrolled at its
+  level): 483, 488 left. All begin when that thread stops being in
+  transit without yet being enrolled: it takes the lock (11: 269,
+  273; or 25: 7, 8) and the turnstile still lends at its level,
+  until its release (199), a waive (109) or a lend (98); or it enrols
+  again (33: 207, 207) and is counted at its level only from 58,
+  ended at 57 (182, 173 of them, to the owner) or later. Max 996 and 935
+  steps. The first: seed 2001, step 18512, pc 11, lasted 68 steps,
+  ended at 199 (with `keep`: seed 2003, step 9516, 16 steps, 199).
+  None began with a walker between 136 and 144.
+- `keep` changes E1 only: no excess in 800 runs (its 15 re-enrolled
+  and re-matched passages raised none); E2 and E2t are the same in
+  number, shape and end.
+The simulator's documented must-fail and must-pass lines and w9's
+batches (its 300-run batches with exact, exact=count, hold=0.5,
+keep, and the default mix of n) give the same output before and
+after the change.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
