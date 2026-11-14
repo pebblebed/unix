@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.loop
+import model.Cut
 
 /-!
 # scheduler/loop_tac.lean
@@ -12,6 +13,13 @@ scheduler/loop_step.lean joins them. The macros name the step
 theorem's variables (`s`, `k`, `h`) and so are defined under
 `set_option hygiene false in` (HACKING.md, "Traps already fallen
 into").
+
+`cpuok_closer` cuts the old state's clauses once, before it splits
+the new state's CpuOK (model/Cut.lean, `cut_clauses`): `simp_all`
+then meets a dozen plain facts a goal, not all fifty-seven clauses
+with their ranges still to decide (HACKING.md, "A closer over a
+per-pc structure"; the twelve windows went from about 800 s to
+about 130 that way, PLAN.md, X6).
 -/
 
 set_option warningAsError true
@@ -30,9 +38,8 @@ macro "k_facts" : tactic =>
 set_option hygiene false in
 macro "cpuok_closer " hp:ident : tactic =>
   `(tactic| (k_facts
-             constructor <;> (try intro hh) <;>
-               simp only [$hp:ident, run, upd_apply, Store.set_def, isWorker, NCPU, BLOCKED, RUNNING,
-                          RUNNABLE, WAKING, YIELD, BLOCK] at * <;>
+             cut_clauses [$hp:ident, run, upd_apply, Store.set_def, isWorker, NCPU, BLOCKED,
+                          RUNNING, RUNNABLE, WAKING, YIELD, BLOCK] <;>
                simp_all <;> omega))
 
 set_option hygiene false in
