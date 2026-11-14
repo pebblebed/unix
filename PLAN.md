@@ -1362,9 +1362,18 @@ since resolve cannot tell readlinkat (atflags 0) from openat; on
 syscall/ABI.md's list, vncall.lean's to pass through (EBADF there
 before (4) by accident, and ENOTDIR for a file where Linux says
 ENOENT, which now matches).
-(c13, taken, 2026-11-14; larger model: new operations of files/fd.lean's program and a
-clause of its invariant; from c8's findings (1) and (2), not
-started; the owner told 2026-11-13) Descriptors reserved before
+(c15; cut by the coordinating session 2026-11-14 from what c14 saw;
+smaller model; alone in files/vncall.lean; c11's and c12's common
+paragraph is its rule.) readlinkat with an empty path looks it up
+from dirfd, as Linux does: EBADF for a bad dirfd (ENOENT here since
+c14's (4); EBADF before it, by accident), ENOENT for a file. A
+failing line of user/t_file.c first, by raw calls; then vncall.lean
+handles the empty path itself before resolve is asked, its theorem
+proved of the new text, and the line comes off syscall/ABI.md.
+(c13, taken, 2026-11-14; larger model: new operations of
+files/fd.lean's program and a clause of its invariant; from c8's
+findings (1) and (2); the owner told 2026-11-13) Descriptors
+reserved before
 they are installed, as Linux does: reserve a slot (taken, naming no
 file), commit a file to a reserved slot, give a reserved slot back.
 pipe2 then reserves both, makes the pipe, has the two numbers copied
