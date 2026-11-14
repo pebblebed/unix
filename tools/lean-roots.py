@@ -3,7 +3,9 @@
 # (HACKING.md, "What builds what").
 #
 #   lean-roots.py check            fail, naming each, on a root that
-#                                  no Makefile names
+#                                  no Makefile names, and on a module
+#                                  of this tree that a root imports
+#                                  and no lean_lib lists
 #   lean-roots.py targets [-x LIB]...
 #                                  print the lake targets that build
 #                                  every root: each lean_lib but the
@@ -150,8 +152,26 @@ def check():
         print("lean-roots: name each in its directory's Makefile, on a "
               "lake build line or among a generator's prerequisites",
               file=sys.stderr)
-        return 1
-    return 0
+    # A module of this tree that a root imports is a root too: lake
+    # builds only the roots it is told of, and a tree that built the
+    # import by hand hides the gap (2026-11-14, files.calls_fd_inv_tab).
+    roots = set()
+    for lib in libs(tables):
+        roots.update(lib.get("roots", [lib["name"]]))
+    gap = []
+    for mod in sorted(roots):
+        path = os.path.join(TOP, mod.replace(".", "/") + ".lean")
+        if not os.path.exists(path):
+            continue
+        for line in open(path):
+            m = re.match(r"import\s+(\S+)", line)
+            if m and m.group(1) not in roots and os.path.exists(
+                    os.path.join(TOP, m.group(1).replace(".", "/") + ".lean")):
+                gap.append("%s (imported by %s)" % (m.group(1), mod))
+    for g in gap:
+        print("lean-roots: %s is in no lean_lib's roots in lakefile.toml"
+              % g, file=sys.stderr)
+    return 1 if bad or gap else 0
 
 
 def targets(skip):
