@@ -3734,6 +3734,7 @@ as X6 and X7 measured; a module lands only if it is a third faster
 or a third smaller in peak memory. The aim beside the seconds: the
 largest peaks under 3 GB, so that LEAN_THREADS=4 fits a 16 GB
 container.
+X8a taken, 2026-11-14.
 X8a: files/walk_own (213 s, 5.7 GB): a table of `Jp`'s arms by pc,
 proved once, in place of the `simp only [Jg, hp, Jp]` at every pc.
 X8b taken, 2026-11-14.
