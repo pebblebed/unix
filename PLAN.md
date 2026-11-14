@@ -3592,6 +3592,7 @@ lend_walk2.lean, so n=4 is the largest n the file supports. The
 documented must-fail and must-pass lines give the same results
 before and after.
 w10 (cut by the coordinating session 2026-11-14 from w9's result;
+taken, 2026-11-14;
 smaller model; the simulator only). w9's hold fired 2 or 3 times in
 300 runs, because a walk's second hop is rare at NLOCKS = 3 with the
 test's own choices: the window 136 to 144 was hardly exercised, so
