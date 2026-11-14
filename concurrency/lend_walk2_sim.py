@@ -85,13 +85,43 @@
 #       [seed=N] [strict] [noreturn | noinherit | ownlevel] [noinv]
 #       [nolevel] [drop=lending | drop=raised] [probe] [hopquiet]
 #       [exact | exact=count] [drop=hopping | drop=raising] [hold=P]
-#       [keep]
+#       [keep] [deep | deep=P] [win] [transit]
 # `nolevel` turns the level clause off; `drop=` removes a window;
 # `probe` prints the excused states' windows. `exact` and its windows
 # are the comment above check_exact. `hold=P`: a walker that has let go
 # of x's chain (136) and is about to draw its ticket for l2's (142, x
 # not l) is stalled for 500 to 5000 steps with probability P, other
 # CPUs going on. It can only happen at a walk's second hop or later.
+# `deep=P` (PLAN.md, B1's w10; `deep` is P = 0.98) biases the
+# simulator's own choices, not the program text, towards the chain
+# a walk's second hop needs (n=4: one thread asleep on 1, 1's owner
+# asleep on 2, 2's on 3). Each CPU has a role by its id: it starts at
+# lock id mod NLOCKS + 1 and has base level (id + 1) mod NPRIO, so
+# the last CPU, a second starter at lock 1, is the best. Values given:
+#   choose p   (pc 1) the role's level, with probability P;
+#   choose op  (pc 5) a thread holding nothing asks for a lock; one
+#              holding one lock below NLOCKS nests with probability P;
+#              otherwise it releases, and goes on releasing until it
+#              holds nothing (unbiased: asks 3 times in 4);
+#   choose l   (pc 7) a thread holding a lock asks for top + 1; one
+#              holding nothing for its role's lock with probability P
+#              (unbiased: any lock).
+# The scheduler: a CPU spinning asleep (169 to 173, its state word
+# BLOCKED) is not picked while another can be, and a thread holding
+# NLOCKS alone is stalled 300 to 3000 steps at pc 5, so the chain
+# behind it stands. It implies `win`.
+# `win` counts the window 136 to 144 (a walker with x != l from its
+# read of l2 at 133 to its re-read of on[o] at 150): `entered`, every
+# passage; `next`, those that go on to l2's ticket (142); `held`, those
+# stalled by `hold`; and, of every passage and of the held ones
+# (`held_` ...), `reenrolled`, o's `on` word cleared and set again
+# between the walker's 133 and 150 (o left the lock it slept on and
+# enrolled again), and `rematched`, of those, the re-read at 150 equal
+# to l2 (the walk goes on to raise o). `transit` (with `exact` or
+# `exact=count`) adds E2t, E2 with a thread in transit for the lock
+# counted as enrolled at its level (tpri); `exact` then stops at E1 or
+# E2t, and E2 is counted. With these three, each class's first excess
+# is reported with how long it lasted and the pc that ended it.
 # The variants edit the program after load_prog (imitating
 # lend_release_sim.py's --own and --waive); with 60 n=4 stall=0.01:
 #   noreturn   pcs 36 to 43, the block path's lend_return, become
@@ -211,6 +241,7 @@ if 'keep' in OPTS:
 SEED0 = 2000
 STALL = 0.003
 HOLD = 0
+DEEP = 0.98 if 'deep' in OPTS else 0
 NFIX = 0
 DROP = set()
 PROBE = {}
@@ -218,6 +249,7 @@ for o in OPTS:
     if o.startswith('seed='): SEED0 = int(o[5:])
     if o.startswith('stall='): STALL = float(o[6:])
     if o.startswith('hold='): HOLD = float(o[5:])
+    if o.startswith('deep='): DEEP = float(o[5:])
     if o.startswith('n='): NFIX = int(o[2:])
     if o.startswith('drop='): DROP.add(o[5:])
 
@@ -593,6 +625,9 @@ def check_unlent(s, n, stats):
 # in transit for b is at that level (E2), the pc that began it, and
 # whether a walker stood between 136 and 144 (x != l) as it began.
 EXACT = 'exact' in OPTS or 'exact=count' in OPTS
+TRANSIT = EXACT and 'transit' in OPTS
+WIN = bool(DEEP) or 'win' in OPTS
+NEW = WIN or TRANSIT                    # w10's options: report more
 
 def opc(c):                             # keep's appended pcs, as the
     pc = c['pc']                        # pc each stands in for
@@ -617,6 +652,8 @@ def exact_failing(s, n):
         if any(g.get(('on', w), 0) == b and queued(s, w) and g.get(('tpri', w), 0) == e for w in range(1, n + 1)):
             continue
         out[('E2', b)] = e
+        if TRANSIT and not any(s['transit'][w] == b and g.get(('tpri', w), 0) == e for w in s['transit']):
+            out[('E2t', b)] = e
     return out
 
 def exact_windows(s, key):
@@ -626,7 +663,7 @@ def exact_windows(s, key):
         if cl == 'E1' and 99 <= pc <= 162 and L(c, 'o') == x and not better(s, x): out.append(('hopping', pc))
         if cl == 'E1' and pc in (92, 93, 98, 121, 122, 127, 241, 242, 247) and L(c, 't') == x:
             out.append(('counting', pc))
-        if cl == 'E2' and ((163 <= pc <= 164 and L(c, 'l2') == x) or
+        if cl in ('E2', 'E2t') and ((163 <= pc <= 164 and L(c, 'l2') == x) or
                            (59 <= pc <= 109 and L(c, 'x') == x != L(c, 'l'))): out.append(('raising', pc))
     return [w for w in out if w[0] not in DROP]
 
@@ -644,13 +681,13 @@ def exact_desc(s, key, v):
                 f'{g.get(("base", x), 0)}, lent (lock, level) {lends}, pcs {pcs}')
     q = [(w, g.get(('tpri', w), 0)) for w in range(1, len(pcs) + 1) if g.get(('on', w), 0) == x]
     tr = [(w, g.get(('tpri', w), 0)) for w in s['transit'] if s['transit'][w] == x]
-    return (f'E2: lock {x} lends {v} to {g.get(("inh", x), 0)}, enrolled (thread, level) {q}, '
+    return (f'{cl}: lock {x} lends {v} to {g.get(("inh", x), 0)}, enrolled (thread, level) {q}, '
             f'in transit {tr}, pcs {pcs}')
 
 def exact_kind(s, key, pc0):
     g = s['g']; cl, x = key; cpus = s['cpu']
     tail = ', hop window open' if in_hop(s) else ''
-    if cl == 'E2':
+    if cl in ('E2', 'E2t'):
         i = g.get(('inh', x), 0); c = cpus[i - 1]; e = g.get(('tepri', x), 0)
         if g.get(('owner', x), 0) == i: who = 'owner'
         elif s['transit'].get(i) == x: who = 'in transit'
@@ -670,6 +707,7 @@ def check_exact(s, n, stats, st, k, pc, open_, seed):
         if key in fail: continue
         t0, pc0, kind = open_.pop(key)
         if kind: EXCESS.append((key[0], st - t0, pc, kind, pc0))
+        if kind and FIRST_KEY.get(key[0]) == (seed, key, t0): FIRST_END[key[0]] = (st - t0, pc)
     for key, v in fail.items():
         if key not in open_: open_[key] = (st, pc, None)
         t0, pc0, kind = open_[key]
@@ -683,10 +721,12 @@ def check_exact(s, n, stats, st, k, pc, open_, seed):
         open_[key] = (t0, pc0, exact_kind(s, key, pc0))
         stats['exact_' + key[0]] += 1
         msg = exact_desc(s, key, v)
-        if key[0] not in FIRST: FIRST[key[0]] = f'seed {seed} n {n} step {st} cpu {k} pc {pc}: {msg}'
+        if key[0] not in FIRST:
+            FIRST[key[0]] = f'seed {seed} n {n} step {st} cpu {k} pc {pc}: {msg}'
+            FIRST_KEY[key[0]] = (seed, key, t0)
         if 'probe' in OPTS and 'none in transit' in open_[key][2]: print(f'seed {seed} step {st} pc {pc}: {msg}')
-        if 'exact' in OPTS: raise Bad(msg)
-EXCESS, FIRST = [], {}
+        if 'exact' in OPTS and key[0] != ('E2' if TRANSIT else ''): raise Bad(msg)
+EXCESS, FIRST, FIRST_KEY, FIRST_END = [], {}, {}, {}
 
 def check(s, n, stats):
     g = s['g']
@@ -737,10 +777,12 @@ def run(seed, n, steps, stats):
     s = {'g': {}, 'transit': {}, 'cpu': [{'pc': 0, 'id': k, 'l': {}, 'held': [], 'hops': 0, 'clearing': 0, 'refused': 0, 'rel': 0} for k in range(n)]}
     stall = [0] * n
     open_ = {}
+    onv = [0] * (n + 1)                 # times on[t] went from 0 to set or back
     for st in range(steps):
         for k in range(n):
             if stall[k]: stall[k] -= 1
         ready = [k for k in range(n) if not stall[k]] or list(range(n))
+        if DEEP: ready = [k for k in ready if not asleep(s, k)] or ready
         k = rnd.choice(ready)
         if rnd.random() < STALL: stall[k] = rnd.randrange(30, 400)
         c = s['cpu'][k]; pc = c['pc']; ins = PROG[pc]
@@ -748,15 +790,69 @@ def run(seed, n, steps, stats):
         if ins[0] == '.choose':
             v = v % ev(c, ins[2])
             if ins[1] == 'op': v = rnd.choice([0, 0, 0, 1])
+            if DEEP: v = deep_choice(s, c, ins[1], v, rnd)
         try:
-            exec1(s, k, v, stats); check(s, n, stats)
+            if WIN: on_r = win_before(s, c, ins)
+            exec1(s, k, v, stats)
+            if WIN: win_after(s, c, ins, on_r, onv, stats)
+            check(s, n, stats)
             if EXACT: check_exact(s, n, stats, st, k, pc, open_, seed)
             if HOLD and c['pc'] == 142 and L(c, 'x') != L(c, 'l') and rnd.random() < HOLD:
                 stall[k] = rnd.randrange(500, 5000); stats['held'] += 1
+                if WIN: c['w10'][1] = True
+            if DEEP and c['pc'] == 5 and L(c, 'top') == NLOCKS and held_by(s, c) == 1:
+                stall[k] = rnd.randrange(300, 3000); stats['slowed'] += 1
         except Bad as e:
             raise Bad(f'seed {seed} n {n} step {st} cpu {k} pc {pc}: {e}')
     for key, (t0, pc0, kind) in open_.items():
         if kind: EXCESS.append((key[0], steps - t0, 'run end', kind, pc0))
+        if kind and FIRST_KEY.get(key[0]) == (seed, key, t0): FIRST_END[key[0]] = (steps - t0, 'run end')
+
+def held_by(s, c):
+    return sum(s['g'].get(('owner', b), 0) == c['id'] + 1 for b in range(1, NLOCKS + 1))
+
+def asleep(s, k):                       # spinning on its own state word
+    c = s['cpu'][k]
+    return 169 <= c['pc'] <= 173 and s['g'].get(('state', c['id'] + 1), 0) == BLOCKED
+
+# deep=P: the values given to `choose p`, `choose op` and `choose l`
+# (the header's `deep`). A CPU's role is its id: id mod NLOCKS is the
+# lock it starts at, (id + 1) mod NPRIO its base level.
+def deep_choice(s, c, what, v, rnd):
+    top = L(c, 'top')
+    if what == 'p' and rnd.random() < DEEP: return (c['id'] + 1) % NPRIO
+    if what == 'op':                    # 0 asks for a lock, 1 releases top
+        if top == 0: c['unwind'] = 0; return 0
+        if c.get('unwind') or held_by(s, c) >= 2 or top >= NLOCKS or rnd.random() >= DEEP:
+            c['unwind'] = 1; return 1
+        return 0
+    if what == 'l' and top: return top  # l = top + 1
+    if what == 'l' and rnd.random() < DEEP: return c['id'] % NLOCKS
+    return v
+
+# win: the window 136 to 144, counted from the walker's read of l2 at
+# 133 (x != l) to its re-read of on[o] at 150 (pc 262 under `keep`).
+READ_L2 = ('.load', 'l2', ('Ref.at', 'on', ('.var', 'o')))
+READ_M = ('.load', 'm', ('Ref.at', 'on', ('.var', 'o')))
+
+def win_before(s, c, ins):
+    if ins[0] == '.xchg' and ins[2][1] == 'on':
+        r = ref(c, ins[2]); return r, s['g'].get(r, 0)
+    return None
+
+def win_after(s, c, ins, on_r, onv, stats):
+    if on_r and (on_r[1] == 0) != (s['g'].get(on_r[0], 0) == 0): onv[on_r[0][1]] += 1
+    if ins == READ_L2:
+        c.pop('w10', None)
+        if L(c, 'x') != L(c, 'l'): stats['win_entered'] += 1
+        if L(c, 'x') != L(c, 'l') and L(c, 'l2'):
+            c['w10'] = [onv[L(c, 'o')], False]; stats['win_next'] += 1
+    if ins == READ_M and c.get('w10'):
+        snap, held = c.pop('w10')
+        if onv[L(c, 'o')] - snap >= 2:
+            ks = ['win_reenrolled'] + (['win_held_reenrolled'] if held else [])
+            if L(c, 'm') == L(c, 'l2'): ks += [k + '_rematched' for k in ks]
+            for k2 in ks: stats[k2] += 1
 
 def exact_report():
     def tally(xs):
@@ -764,7 +860,8 @@ def exact_report():
         for x in xs: d[x] = d.get(x, 0) + 1
         return ', '.join(f'{x} ({d[x]})' for x in sorted(d, key=str))
     for cl in sorted(FIRST): print('first', cl, 'at', FIRST[cl])
-    for cl in ('E1', 'E2'):
+    for cl in sorted(FIRST_END): print('first', cl, 'lasted', FIRST_END[cl][0], 'steps, ended at pc', FIRST_END[cl][1])
+    for cl in ('E1', 'E2') + (('E2t',) if TRANSIT else ()):
         if not any(x[0] == cl for x in EXCESS):
             print(cl, 'no excess outside every window'); continue
         for kind in sorted(set(x[3] for x in EXCESS if x[0] == cl)):
@@ -780,10 +877,16 @@ if __name__ == '__main__':
              'level_checked': 0, 'unlent_step': 0, 'hop_checked': 0}
     if EXACT: stats.update(exact_E1=0, exact_E2=0, hop_steps=0)
     if HOLD: stats['held'] = 0
+    if TRANSIT: stats['exact_E2t'] = 0
+    if DEEP: stats['slowed'] = 0
+    if WIN: stats.update({'win_' + k: 0 for k in ('entered', 'next', 'reenrolled', 'reenrolled_rematched',
+                                                    'held_reenrolled', 'held_reenrolled_rematched')})
     for r in range(runs):
         run(SEED0 + r, NFIX or 2 + r % 3, 80000, stats)
     if not (stats['hops'] and stats['raised'] and stats['lends'] and stats['pops'] and stats['transit_lent']):
         print(f'nothing exercised: {stats}'); sys.exit(1)
     print(f'{runs} runs, {N} instructions, {stats}: every check held')
+    if WIN: print('window 136 to 144:', ', '.join(f'{k[4:]} {v}' for k, v in stats.items() if k.startswith('win_'))
+                  + (f', held {stats["held"]}' if HOLD else ''))
     for k in sorted(PROBE, key=str): print('excused', k, PROBE[k])
     if EXACT: exact_report()
