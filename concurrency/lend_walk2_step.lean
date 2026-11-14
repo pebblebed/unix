@@ -696,41 +696,89 @@ theorem Popped.wake (h : Popped s) (hI : Inv s) (k : Fin n) (c' : Cpu) (v : Nat)
     simpa [Store.set_def, hne] using est
 
 set_option hygiene false in
+/-- `k`'s clauses after a step: each closed by the instruction, by
+arithmetic, or by a clause it had, and left to the caller otherwise.
+
+The old clauses are read at the pc once, before the split, and each
+goal is then simplified once and closed by `assumption` (model/
+Cut.lean says why; HACKING.md, "A closer over a per-pc structure").
+As first written each goal tried the clauses one after another, a
+`simp` of the clause and a `simp` of the goal a try: three quarters
+of this module's build. What is left open is what was, in the same
+order, with the old clauses' copies cleared. -/
 macro "cpu_close " hp:ident : tactic => `(tactic| (
-  constructor
-  all_goals (first
-      | (simp [upd_apply, Store.set_def, pushing, blocking, $hp:ident]; done)
-      | (simp [upd_apply, Store.set_def, pushing, blocking, $hp:ident] <;> omega)
-      | (have hf := hk.topB; simpa [upd_apply] using hf)
-      | (have hf := hk.self; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.lChosen; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.lRange; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.lAbove; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.topOwned; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.topPos; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.won; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.pushed; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.gave; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.relL; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.ownsBelow; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.stackOK; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.nbOK; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.asleepAbove; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.sleepSt; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.stOn; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.woke; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.chOuter; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.chHop; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.xNe; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.chDrop; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.chOwn; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.xAbove; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.l2Above; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.l2Pos; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.mRd; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.mOn; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | (have hf := hk.wkOn; simp [pushing, blocking, $hp:ident] at hf; simpa [upd_apply, Store.set_def, pushing, blocking, $hp:ident] using hf)
-      | skip)))
+  have hf_topB := hk.topB
+  have hf_self := hk.self
+  have hf_lChosen := hk.lChosen
+  have hf_lRange := hk.lRange
+  have hf_lAbove := hk.lAbove
+  have hf_topOwned := hk.topOwned
+  have hf_topPos := hk.topPos
+  have hf_won := hk.won
+  have hf_pushed := hk.pushed
+  have hf_gave := hk.gave
+  have hf_relL := hk.relL
+  have hf_ownsBelow := hk.ownsBelow
+  have hf_stackOK := hk.stackOK
+  have hf_nbOK := hk.nbOK
+  have hf_asleepAbove := hk.asleepAbove
+  have hf_sleepSt := hk.sleepSt
+  have hf_stOn := hk.stOn
+  have hf_woke := hk.woke
+  have hf_chOuter := hk.chOuter
+  have hf_chHop := hk.chHop
+  have hf_xNe := hk.xNe
+  have hf_chDrop := hk.chDrop
+  have hf_chOwn := hk.chOwn
+  have hf_xAbove := hk.xAbove
+  have hf_l2Above := hk.l2Above
+  have hf_l2Pos := hk.l2Pos
+  have hf_mRd := hk.mRd
+  have hf_mOn := hk.mOn
+  have hf_wkOn := hk.wkOn
+  (try simp [upd_apply, Store.set_def, pushing, blocking, $hp:ident]
+         at
+               hf_topB hf_self hf_lChosen hf_lRange hf_lAbove hf_topOwned hf_topPos
+               hf_won hf_pushed hf_gave hf_relL hf_ownsBelow hf_stackOK hf_nbOK
+               hf_asleepAbove hf_sleepSt hf_stOn hf_woke hf_chOuter hf_chHop hf_xNe
+               hf_chDrop hf_chOwn hf_xAbove hf_l2Above hf_l2Pos hf_mRd hf_mOn
+               hf_wkOn)
+  first
+  | done
+  | (constructor
+     all_goals (first
+       | (simp [upd_apply, Store.set_def, pushing, blocking, $hp:ident] <;> first | omega | assumption)
+       | assumption
+       | skip))
+  all_goals (try clear hf_topB)
+  all_goals (try clear hf_self)
+  all_goals (try clear hf_lChosen)
+  all_goals (try clear hf_lRange)
+  all_goals (try clear hf_lAbove)
+  all_goals (try clear hf_topOwned)
+  all_goals (try clear hf_topPos)
+  all_goals (try clear hf_won)
+  all_goals (try clear hf_pushed)
+  all_goals (try clear hf_gave)
+  all_goals (try clear hf_relL)
+  all_goals (try clear hf_ownsBelow)
+  all_goals (try clear hf_stackOK)
+  all_goals (try clear hf_nbOK)
+  all_goals (try clear hf_asleepAbove)
+  all_goals (try clear hf_sleepSt)
+  all_goals (try clear hf_stOn)
+  all_goals (try clear hf_woke)
+  all_goals (try clear hf_chOuter)
+  all_goals (try clear hf_chHop)
+  all_goals (try clear hf_xNe)
+  all_goals (try clear hf_chDrop)
+  all_goals (try clear hf_chOwn)
+  all_goals (try clear hf_xAbove)
+  all_goals (try clear hf_l2Above)
+  all_goals (try clear hf_l2Pos)
+  all_goals (try clear hf_mRd)
+  all_goals (try clear hf_mOn)
+  all_goals (try clear hf_wkOn)))
 
 set_option hygiene false in
 macro "ch_keep " hp:ident : tactic => `(tactic| (
@@ -887,9 +935,6 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     simp only [upd_same, NLOCKS]
     by_cases hv : v < 3 <;> simp [hv]
   · lc_k hp   -- 8
-    intro _ _
-    have := hk.lChosen hp
-    simp [upd_apply, NLOCKS] at this ⊢; omega
   · lb_k hp   -- 9
     · have hlt : (s.cpu k).l "top" < (s.cpu k).l "l" := of_decide_eq_true hc
       lc_fin hp
@@ -964,7 +1009,6 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     · have hold : (s.cpu k).l "old" = 0 := by simpa using hc
       have hpu : pushing (s.cpu k) := Or.inl ⟨by omega, hold⟩
       lc_fin hp
-      · intro _; simpa [upd_apply] using hk.won hpu
       · intro y hy
         rcases hk.ownsBelow y hy with a | a
         · exact Or.inl a
@@ -1007,8 +1051,6 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     have hpu := hk0.pushed (Or.inl hp)
     have hla := hk0.lAbove (by omega)
     lc_k hp
-    · have hlr := hk0.lRange (by omega) (by omega)
-      simpa [upd_apply] using hlr.2
     · intro y hy
       left
       rcases hk.ownsBelow y hy with a | a
@@ -1106,7 +1148,6 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     · have hold : (s.cpu k).l "old" = 0 := by simpa using hc
       have hpu : pushing (s.cpu k) := Or.inl ⟨by omega, hold⟩
       lc_fin hp
-      · intro _; simpa [upd_apply] using hk.won hpu
       · intro y hy
         rcases hk.ownsBelow y hy with a | a
         · exact Or.inl a
@@ -1151,8 +1192,6 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     have hpu := hk0.pushed (Or.inr hp)
     have hla := hk0.lAbove (by omega)
     lc_k hp
-    · have hlr := hk0.lRange (by omega) (by omega)
-      simpa [upd_apply] using hlr.2
     · intro y hy
       left
       rcases hk.ownsBelow y hy with a | a
@@ -1699,7 +1738,6 @@ theorem inv_step_198_231 (h : Inv s) (k : Fin n) (v : Nat)
   · lb_k hp   -- 207
     · have hm : (s.cpu k).l "m" = (s.cpu k).l "l" := by simpa using hc
       lc_fin hp
-      intro _; exact hk.mRd hp hm
     · lc_fin hp
   · lc_k hp   -- 208
   · lb_k hp   -- 209
@@ -1707,8 +1745,6 @@ theorem inv_step_198_231 (h : Inv s) (k : Fin n) (v : Nat)
     · lc_fin hp
   · lc_k hp   -- 210
   · lc_k hp   -- 211
-    intro _ _
-    simpa [upd_apply] using hk.mOn (by omega)
   · lc_k hp   -- 212
   · lc_k hp   -- 213
   · lc_k hp   -- 214
@@ -1748,12 +1784,6 @@ theorem inv_step_198_231 (h : Inv s) (k : Fin n) (v : Nat)
         · simp [Store.set_def, e]
         · simpa [Store.set_def, e] using h.onDead t ht)
     · cpu_close hp
-      intro hne
-      exfalso
-      apply hne
-      have h0 : s.g "on" ((s.cpu k).id + 1) = 0 := Classical.byContradiction fun hn => by
-        have := (hk.asleepAbove hn).1; unfold blocking at this; omega
-      by_cases e : (s.cpu k).id + 1 = (s.cpu k).l "wk" <;> simp [Store.set_def, e, h0]
     · intro _ hne
       have hne' : (s.cpu k).l "wk" ≠ 0 := by simpa [upd_apply] using hne
       have hon := hwo hne'
@@ -1875,9 +1905,6 @@ theorem inv_step_231_259 (h : Inv s) (k : Fin n) (v : Nat)
     have hr := hk0.relL (by omega)
     have hg := hk0.gave (by omega)
     lc_k hp
-    · have htb := hk0.topB
-      simp only [upd_same]
-      omega
     · intro y hy
       left
       have hyl : y ≠ (s.cpu k).l "l" := fun e => hg (e ▸ hy)

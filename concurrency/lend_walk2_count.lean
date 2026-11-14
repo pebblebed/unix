@@ -1,5 +1,7 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import concurrency.lend_walk2_cover
+import model.Frame
+import model.Cut
 
 /-!
 # concurrency/lend_walk2_count.lean
@@ -232,6 +234,123 @@ macro "cn_b " hp:ident : tactic => `(tactic| (
   split <;> rename_i hc))
 
 
+/-! ## The instructions that keep the count for a reason in the text
+
+`Cnt.keep` asks of a step that it write none of five arrays, that
+its CPU's clauses hold after it and that what the CPU holds of each
+count (`J`) is what it held. For most instructions all three follow
+from the text: the instruction stores to none of the arrays; each
+pc it can go to is in the classes of `J` its own pc is in, and in
+no range of `CntOK` its own is outside; and it assigns no local a
+class or range it stays in reads. `cnOK` is that, a Bool of the
+instruction and its pc, `cn_of_ok` the one argument, and `cnt_tbl`
+the check run over the listing by the kernel (model/Frame.lean;
+HACKING.md, "A step theorem by table"). The pcs that fail it
+(`cnX`) are the cases the windows below still argue. -/
+
+/-- The classes of the pc that `J` reads. -/
+abbrev jA (p : Nat) : Prop :=
+  p = 92 ∨ p = 93 ∨ p = 98 ∨ p = 121 ∨ p = 122 ∨ p = 241 ∨ p = 242 ∨ p = 247
+abbrev jB (p : Nat) : Prop := p = 42 ∨ p = 99 ∨ p = 200 ∨ p = 248
+abbrev jC (p : Nat) : Prop := p = 110
+
+/-- The ranges of `CntOK`'s clauses. -/
+abbrev rP (p : Nat) : Prop := p ≤ 2 ∨ (233 ≤ p ∧ p ≤ 252)
+abbrev rB (p : Nat) : Prop := 45 ≤ p ∧ p ≤ 55
+abbrev rQ (p : Nat) : Prop := 47 ≤ p ∧ p ≤ 50
+abbrev rR (p : Nat) : Prop := p = 51 ∨ (56 ≤ p ∧ p ≤ 167)
+abbrev rE (p : Nat) : Prop := p = 42 ∨ p = 99 ∨ p = 110 ∨ p = 200 ∨ p = 248
+
+/-- The instruction at `p` keeps the count, by its text. -/
+def cnOK (p : Nat) (ins : Instr) : Bool :=
+  ins.plain && ins.keepsW "lent" && ins.keepsW "back" && ins.keepsW "inh" &&
+  ins.keepsW "tepri" && ins.keepsW "base" &&
+  (ins.nextPcs p).all fun q =>
+    decide ((jA q ↔ jA p) ∧ (jA p → ins.def? ≠ some "t" ∧ ins.def? ≠ some "p")) &&
+    decide ((jB q ↔ jB p) ∧ (jB p → ins.def? ≠ some "t" ∧ ins.def? ≠ some "e")) &&
+    decide ((jC q ↔ jC p) ∧ (jC p → ins.def? ≠ some "i" ∧ ins.def? ≠ some "e")) &&
+    decide (rP q → rP p ∧ ins.def? ≠ some "p") &&
+    decide (rB q → rB p ∧ ins.def? ≠ some "b") &&
+    decide (rQ q → rQ p ∧ ins.def? ≠ some "q" ∧ ins.def? ≠ some "b") &&
+    decide (rR q → rR p ∧ ins.def? ≠ some "r") &&
+    decide (rE q → rE p ∧ ins.def? ≠ some "e")
+
+/-- An instruction that passes keeps its CPU's clauses and what it
+holds of every count. -/
+theorem cn_of_ok {g : Store} {c : Cpu} {v : Nat} {ins : Instr} (hc : CntOK c)
+    (h : cnOK c.pc ins = true) :
+    CntOK (execInstr g c v ins).2 ∧ ∀ t p, J t p (execInstr g c v ins).2 = J t p c := by
+  simp only [cnOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨hA, hB⟩, hC⟩, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩ := h.2 _ (Wait.exec_pc_mem g c v ins)
+  have hl : ∀ y, ins.def? ≠ some y → (execInstr g c v ins).2.l y = c.l y :=
+    fun y hy => Wait.exec_keeps g c v hy
+  refine ⟨⟨fun hq => ?_, fun hq => ?_, fun hq => ?_, fun hq => ?_, fun hq => ?_⟩, fun t p => ?_⟩
+  · obtain ⟨hp, n⟩ := h1 hq
+    rw [hl _ n]; exact hc.pB hp
+  · obtain ⟨hp, n⟩ := h2 hq
+    rw [hl _ n]; exact hc.bB hp
+  · obtain ⟨hp, n1, n2⟩ := h3 hq
+    rw [hl _ n1, hl _ n2]; exact hc.qB hp
+  · obtain ⟨hp, n⟩ := h4 hq
+    rw [hl _ n]; exact hc.rB hp
+  · obtain ⟨hp, n⟩ := h5 hq
+    rw [hl _ n]; exact hc.eB hp
+  · have eA : (jA (execInstr g c v ins).2.pc ∧ t = (execInstr g c v ins).2.l "t" ∧
+        p = (execInstr g c v ins).2.l "p") ↔ (jA c.pc ∧ t = c.l "t" ∧ p = c.l "p") := by
+      constructor
+      · rintro ⟨a, b, d⟩
+        obtain ⟨n1, n2⟩ := hA.2 (hA.1.1 a)
+        exact ⟨hA.1.1 a, (hl _ n1) ▸ b, (hl _ n2) ▸ d⟩
+      · rintro ⟨a, b, d⟩
+        obtain ⟨n1, n2⟩ := hA.2 a
+        exact ⟨hA.1.2 a, (hl _ n1).symm ▸ b, (hl _ n2).symm ▸ d⟩
+    have eB : (jB (execInstr g c v ins).2.pc ∧ t = (execInstr g c v ins).2.l "t" ∧
+        p = (execInstr g c v ins).2.l "e") ↔ (jB c.pc ∧ t = c.l "t" ∧ p = c.l "e") := by
+      constructor
+      · rintro ⟨a, b, d⟩
+        obtain ⟨n1, n2⟩ := hB.2 (hB.1.1 a)
+        exact ⟨hB.1.1 a, (hl _ n1) ▸ b, (hl _ n2) ▸ d⟩
+      · rintro ⟨a, b, d⟩
+        obtain ⟨n1, n2⟩ := hB.2 a
+        exact ⟨hB.1.2 a, (hl _ n1).symm ▸ b, (hl _ n2).symm ▸ d⟩
+    have eC : (jC (execInstr g c v ins).2.pc ∧ t = (execInstr g c v ins).2.l "i" ∧
+        p = (execInstr g c v ins).2.l "e") ↔ (jC c.pc ∧ t = c.l "i" ∧ p = c.l "e") := by
+      constructor
+      · rintro ⟨a, b, d⟩
+        obtain ⟨n1, n2⟩ := hC.2 (hC.1.1 a)
+        exact ⟨hC.1.1 a, (hl _ n1) ▸ b, (hl _ n2) ▸ d⟩
+      · rintro ⟨a, b, d⟩
+        obtain ⟨n1, n2⟩ := hC.2 a
+        exact ⟨hC.1.2 a, (hl _ n1).symm ▸ b, (hl _ n2).symm ▸ d⟩
+    unfold J
+    simp only [eA, eB, eC]
+
+/-- The pcs that fail the check, by evaluation: the stores of the
+counts and of the lending words, the assignments of a level a
+clause then bounds, and the instructions that enter or leave a
+class of `J`. Thirty-one of 259. -/
+def cnX : List Nat :=
+  [1, 2, 41, 42, 44, 46, 50, 55, 91, 92, 93, 97, 98, 99, 109, 110, 120, 121, 122, 126, 127,
+   128, 199, 200, 232, 240, 241, 242, 246, 247, 248]
+
+set_option maxRecDepth 100000 in
+/-- Every other instruction passes: the program's text, read by the
+kernel. -/
+theorem cnt_tbl : allPcs prog 259 (fun p => cnX.contains p) cnOK = true := by
+  rw [prog_eq]; decide +kernel
+
+/-- **The count's frame.** A step at a pc outside `cnX` keeps the
+invariant. -/
+theorem Cnt.table (h : Cnt s) (k : Fin n) (v : Nat) (hlt : (s.cpu k).pc < 259)
+    (hx : cnX.contains (s.cpu k).pc = false) : Cnt (step prog s k v) := by
+  obtain ⟨ins, hi, hk⟩ := allPcs_get cnt_tbl hlt hx
+  obtain ⟨hc, hJ⟩ := cn_of_ok (g := s.g) (v := v) (h.cpu k) hk
+  simp only [cnOK, Bool.and_eq_true] at hk
+  obtain ⟨⟨⟨⟨⟨⟨hpl, w1⟩, w2⟩, w3⟩, w4⟩, w5⟩, -⟩ := hk
+  rw [step_plain hi hpl]
+  exact h.keep k _ _ (exec_keepsW w1 _ _ _) (exec_keepsW w2 _ _ _) (exec_keepsW w3 _ _ _)
+    (exec_keepsW w4 _ _ _) (fun y => by rw [exec_keepsW w5]; exact h.baseB y) hc hJ
+
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat)
@@ -240,7 +359,7 @@ theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat
   have hcv := hC.cpu k
   pc_cases (s.cpu k).pc : 0 .. 59 with hp
   · omega
-  · ct_k hp   -- 0
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 0
   · ct_k hp   -- 1
     · intro _; simp only [upd_same]; by_cases e : v < 4 <;> simp [e]
   · have hk := h.cpu k   -- 2
@@ -252,64 +371,44 @@ theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat
       have b := h.baseB y
       simp only [Store.set_def]; split <;> omega
     · ct_close hp
-  · ct_k hp   -- 3
-  · cn_b hp   -- 4
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 5
-  · cn_b hp   -- 6
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 7
-  · ct_k hp   -- 8
-  · cn_b hp   -- 9
-    · ct_fin hp
-    · ct_fin hp
-  · cn_b hp   -- 10
-    · ct_fin hp
-    · ct_fin hp
-  · have hk := h.cpu k   -- 11
-    by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0 <;> step_simp hp prog_eq <;>
-      simp only [h0, ↓reduceIte] <;> ct_fin hp
-  · cn_b hp   -- 12
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 13
-  · ct_k hp   -- 14
-  · ct_k hp   -- 15
-  · exact absurd hp (by have := hik.dead; omega)   -- 16
-  · ct_k hp   -- 17
-  · ct_k hp   -- 18
-  · ct_k hp   -- 19
-  · ct_k hp   -- 20
-  · cn_b hp   -- 21
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 22
-  · ct_k hp   -- 23
-  · ct_k hp   -- 24
-  · have hk := h.cpu k   -- 25
-    by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0 <;> step_simp hp prog_eq <;>
-      simp only [h0, ↓reduceIte] <;> ct_fin hp
-  · cn_b hp   -- 26
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 27
-  · ct_k hp   -- 28
-  · ct_k hp   -- 29
-  · ct_k hp   -- 30
-  · ct_k hp   -- 31
-  · exact absurd hp (by have := hik.dead; omega)   -- 32
-  · ct_k hp   -- 33
-  · ct_k hp   -- 34
-  · ct_k hp   -- 35
-  · ct_k hp   -- 36
-  · cn_b hp   -- 37
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 38
-  · exact absurd hp (by have := hik.dead; omega)   -- 39
-  · ct_k hp   -- 40
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 3
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 4
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 5
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 6
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 7
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 8
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 9
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 10
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 11
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 12
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 13
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 14
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 15
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 16
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 17
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 18
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 19
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 20
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 21
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 22
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 23
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 24
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 25
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 26
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 27
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 28
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 29
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 30
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 31
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 32
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 33
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 34
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 35
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 36
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 37
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 38
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 39
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 40
   · have hk := h.cpu k   -- 41
     have hts := hcv.tsL (by omega)
     have hxr : 1 ≤ (s.cpu k).l "l" ∧ (s.cpu k).l "l" ≤ NLOCKS := by
@@ -328,7 +427,7 @@ theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat
         simp
         omega
     · have a := h.tepB ((s.cpu k).l "l"); simpa [Store.set_def, hts] using a
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
@@ -344,33 +443,31 @@ theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat
         simp [J, hp, upd_apply, Store.set_def] <;> omega
       · have hidx : t' * 4 + p' ≠ (s.cpu k).l "t" * 4 + (s.cpu k).l "e" := by omega
         simp [J, hp, upd_apply, Store.set_def, hidx, e]
-  · ct_k hp   -- 43
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 43
   · ct_k hp   -- 44
     · intro _; simpa [upd_apply] using h.baseB _
-  · ct_k hp   -- 45
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 45
   · cn_b hp   -- 46
     · have hlt : (s.cpu k).l "q" < (s.cpu k).l "b" := of_decide_eq_true hc
       ct_fin hp
     · ct_fin hp
-  · ct_k hp   -- 47
-  · ct_k hp   -- 48
-  · cn_b hp   -- 49
-    · ct_fin hp
-    · ct_fin hp
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 47
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 48
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 49
   · ct_k hp   -- 50
     · intro _
       have a := hk.qB (by omega)
       have b := hk.bB (by omega)
       simp only [upd_same]
       omega
-  · ct_k hp   -- 51
-  · exact absurd hp (by have := hik.dead; omega)   -- 52
-  · ct_k hp   -- 53
-  · ct_k hp   -- 54
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 51
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 52
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 53
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 54
   · ct_k hp   -- 55
-  · ct_k hp   -- 56
-  · ct_k hp   -- 57
-  · ct_k hp   -- 58
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 56
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 57
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 58
   · omega
 
 set_option maxRecDepth 100000 in
@@ -381,56 +478,38 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
   have hcv := hC.cpu k
   pc_cases (s.cpu k).pc : 59 .. 99 with hp
   · omega
-  · cn_b hp   -- 59
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 60
-  · cn_b hp   -- 61
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 62
-  · ct_k hp   -- 63
-  · cn_b hp   -- 64
-    · ct_fin hp
-    · ct_fin hp
-  · cn_b hp   -- 65
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 66
-  · ct_k hp   -- 67
-  · ct_k hp   -- 68
-  · ct_k hp   -- 69
-  · ct_k hp   -- 70
-  · exact absurd hp (by have := hik.dead; omega)   -- 71
-  · ct_k hp   -- 72
-  · cn_b hp   -- 73
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 74
-  · cn_b hp   -- 75
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 76
-  · cn_b hp   -- 77
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 78
-  · ct_k hp   -- 79
-  · ct_k hp   -- 80
-  · ct_k hp   -- 81
-  · ct_k hp   -- 82
-  · ct_k hp   -- 83
-  · ct_k hp   -- 84
-  · ct_k hp   -- 85
-  · cn_b hp   -- 86
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 87
-  · ct_k hp   -- 88
-  · exact absurd hp (by have := hik.dead; omega)   -- 89
-  · cn_b hp   -- 90
-    · ct_fin hp
-    · ct_fin hp
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 59
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 60
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 61
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 62
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 63
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 64
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 65
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 66
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 67
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 68
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 69
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 70
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 71
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 72
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 73
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 74
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 75
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 76
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 77
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 78
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 79
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 80
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 81
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 82
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 83
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 84
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 85
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 86
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 87
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 88
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 89
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 90
   · have hk := h.cpu k   -- 91
     have hpB : (s.cpu k).l "p" < 4 := by have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
     step_simp hp prog_eq
@@ -456,7 +535,7 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
     · have a : (s.cpu k).l "p" < 4 := by
         have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
       simp [Store.set_def, hts]; omega
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
@@ -473,15 +552,13 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
     · ct_close hp
     · have a := h.tepB ((s.cpu k).l "x"); simpa [Store.set_def, hts] using a
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
-  · ct_k hp   -- 94
-  · ct_k hp   -- 95
-  · cn_b hp   -- 96
-    · ct_fin hp
-    · ct_fin hp
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 94
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 95
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 96
   · have hk := h.cpu k   -- 97
     have hpB : (s.cpu k).l "p" < 4 := by have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
     step_simp hp prog_eq
@@ -514,7 +591,7 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
     · have a : (s.cpu k).l "p" < 4 := by
         have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
       simp [Store.set_def, hts]; omega
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
@@ -540,19 +617,15 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
         simp [J, hp, upd_apply, Store.set_def] <;> omega
       · have hidx : t' * 4 + p' ≠ (s.cpu k).l "t" * 4 + (s.cpu k).l "e" := by omega
         simp [J, hp, upd_apply, Store.set_def, hidx, e]
-  · ct_k hp   -- 100
-  · ct_k hp   -- 101
-  · ct_k hp   -- 102
-  · cn_b hp   -- 103
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 104
-  · cn_b hp   -- 105
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 106
-  · exact absurd hp (by have := hik.dead; omega)   -- 107
-  · ct_k hp   -- 108
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 100
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 101
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 102
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 103
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 104
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 105
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 106
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 107
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 108
   · have hk := h.cpu k   -- 109
     have hts := hcv.tsX (by omega)
     have hxr : 1 ≤ (s.cpu k).l "x" ∧ (s.cpu k).l "x" ≤ NLOCKS := by
@@ -570,7 +643,7 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
         simp
         omega
     · have a := h.tepB ((s.cpu k).l "x"); simpa [Store.set_def, hts] using a
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
@@ -586,19 +659,15 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
         simp [J, hp, upd_apply, Store.set_def] <;> omega
       · have hidx : t' * 4 + p' ≠ (s.cpu k).l "i" * 4 + (s.cpu k).l "e" := by omega
         simp [J, hp, upd_apply, Store.set_def, hidx, e]
-  · ct_k hp   -- 111
-  · ct_k hp   -- 112
-  · ct_k hp   -- 113
-  · ct_k hp   -- 114
-  · cn_b hp   -- 115
-    · ct_fin hp
-    · ct_fin hp
-  · exact (hcv.never (by omega)).elim   -- 116
-  · exact (hcv.never (by omega)).elim   -- 117
-  · exact absurd hp (by have := hik.dead; omega)   -- 118
-  · cn_b hp   -- 119
-    · ct_fin hp
-    · ct_fin hp
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 111
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 112
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 113
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 114
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 115
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 116
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 117
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 118
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 119
   · have hk := h.cpu k   -- 120
     have hpB : (s.cpu k).l "p" < 4 := by have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
     step_simp hp prog_eq
@@ -624,7 +693,7 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
     · have a : (s.cpu k).l "p" < 4 := by
         have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
       simp [Store.set_def, hts]; omega
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
@@ -641,31 +710,27 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
     · ct_close hp
     · have a := h.tepB ((s.cpu k).l "x"); simpa [Store.set_def, hts] using a
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
-  · ct_k hp   -- 123
-  · exact (hcv.never (by omega)).elim   -- 124
-  · exact (hcv.never (by omega)).elim   -- 125
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 123
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 124
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 125
   · exact (hcv.never (by omega)).elim   -- 126
   · exact (hcv.never (by omega)).elim   -- 127
   · exact (hcv.never (by omega)).elim   -- 128
-  · exact (hcv.never (by omega)).elim   -- 129
-  · ct_k hp   -- 130
-  · ct_k hp   -- 131
-  · ct_k hp   -- 132
-  · ct_k hp   -- 133
-  · cn_b hp   -- 134
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 135
-  · ct_k hp   -- 136
-  · ct_k hp   -- 137
-  · ct_k hp   -- 138
-  · cn_b hp   -- 139
-    · ct_fin hp
-    · ct_fin hp
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 129
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 130
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 131
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 132
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 133
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 134
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 135
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 136
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 137
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 138
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 139
   · omega
 
 set_option maxRecDepth 100000 in
@@ -676,79 +741,65 @@ theorem cnt_step_140_200 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
   have hcv := hC.cpu k
   pc_cases (s.cpu k).pc : 140 .. 200 with hp
   · omega
-  · ct_k hp   -- 140
-  · exact absurd hp (by have := hik.dead; omega)   -- 141
-  · ct_k hp   -- 142
-  · ct_k hp   -- 143
-  · ct_k hp   -- 144
-  · ct_k hp   -- 145
-  · cn_b hp   -- 146
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 147
-  · ct_k hp   -- 148
-  · ct_k hp   -- 149
-  · ct_k hp   -- 150
-  · cn_b hp   -- 151
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 152
-  · ct_k hp   -- 153
-  · ct_k hp   -- 154
-  · exact absurd hp (by have := hik.dead; omega)   -- 155
-  · ct_k hp   -- 156
-  · cn_b hp   -- 157
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 158
-  · ct_k hp   -- 159
-  · ct_k hp   -- 160
-  · ct_k hp   -- 161
-  · ct_k hp   -- 162
-  · ct_k hp   -- 163
-  · ct_k hp   -- 164
-  · ct_k hp   -- 165
-  · ct_k hp   -- 166
-  · ct_k hp   -- 167
-  · ct_k hp   -- 168
-  · ct_k hp   -- 169
-  · cn_b hp   -- 170
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 171
-  · ct_k hp   -- 172
-  · ct_k hp   -- 173
-  · ct_k hp   -- 174
-  · ct_k hp   -- 175
-  · ct_k hp   -- 176
-  · ct_k hp   -- 177
-  · ct_k hp   -- 178
-  · cn_b hp   -- 179
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 180
-  · ct_k hp   -- 181
-  · ct_k hp   -- 182
-  · ct_k hp   -- 183
-  · ct_k hp   -- 184
-  · ct_k hp   -- 185
-  · ct_k hp   -- 186
-  · ct_k hp   -- 187
-  · cn_b hp   -- 188
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 189
-  · ct_k hp   -- 190
-  · ct_k hp   -- 191
-  · ct_k hp   -- 192
-  · ct_k hp   -- 193
-  · ct_k hp   -- 194
-  · cn_b hp   -- 195
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 196
-  · exact absurd hp (by have := hik.dead; omega)   -- 197
-  · ct_k hp   -- 198
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 140
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 141
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 142
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 143
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 144
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 145
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 146
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 147
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 148
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 149
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 150
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 151
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 152
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 153
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 154
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 155
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 156
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 157
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 158
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 159
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 160
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 161
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 162
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 163
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 164
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 165
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 166
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 167
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 168
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 169
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 170
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 171
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 172
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 173
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 174
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 175
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 176
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 177
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 178
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 179
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 180
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 181
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 182
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 183
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 184
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 185
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 186
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 187
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 188
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 189
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 190
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 191
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 192
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 193
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 194
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 195
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 196
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 197
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 198
   · have hk := h.cpu k   -- 199
     have hts := hcv.tsL (by omega)
     have hxr : 1 ≤ (s.cpu k).l "l" ∧ (s.cpu k).l "l" ≤ NLOCKS := by
@@ -767,7 +818,7 @@ theorem cnt_step_140_200 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
         simp
         omega
     · have a := h.tepB ((s.cpu k).l "l"); simpa [Store.set_def, hts] using a
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
@@ -793,68 +844,48 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
         simp [J, hp, upd_apply, Store.set_def] <;> omega
       · have hidx : t' * 4 + p' ≠ (s.cpu k).l "t" * 4 + (s.cpu k).l "e" := by omega
         simp [J, hp, upd_apply, Store.set_def, hidx, e]
-  · ct_k hp   -- 201
-  · ct_k hp   -- 202
-  · ct_k hp   -- 203
-  · ct_k hp   -- 204
-  · cn_b hp   -- 205
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 206
-  · cn_b hp   -- 207
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 208
-  · cn_b hp   -- 209
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 210
-  · ct_k hp   -- 211
-  · ct_k hp   -- 212
-  · ct_k hp   -- 213
-  · ct_k hp   -- 214
-  · ct_k hp   -- 215
-  · cn_b hp   -- 216
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 217
-  · ct_k hp   -- 218
-  · cn_b hp   -- 219
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 220
-  · ct_k hp   -- 221
-  · cn_b hp   -- 222
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 223
-  · cn_b hp   -- 224
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 225
-  · cn_b hp   -- 226
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 227
-  · ct_k hp   -- 228
-  · ct_k hp   -- 229
-  · ct_k hp   -- 230
-  · ct_k hp   -- 231
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 201
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 202
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 203
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 204
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 205
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 206
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 207
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 208
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 209
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 210
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 211
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 212
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 213
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 214
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 215
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 216
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 217
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 218
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 219
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 220
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 221
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 222
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 223
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 224
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 225
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 226
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 227
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 228
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 229
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 230
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 231
   · cn_b hp   -- 232
     · have hlt : (s.cpu k).l "p" < 4 := of_decide_eq_true hc
       ct_fin hp
     · ct_fin hp
-  · ct_k hp   -- 233
-  · ct_k hp   -- 234
-  · cn_b hp   -- 235
-    · ct_fin hp
-    · ct_fin hp
-  · ct_k hp   -- 236
-  · ct_k hp   -- 237
-  · exact absurd hp (by have := hik.dead; omega)   -- 238
-  · cn_b hp   -- 239
-    · ct_fin hp
-    · ct_fin hp
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 233
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 234
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 235
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 236
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 237
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 238
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 239
   · have hk := h.cpu k   -- 240
     have hpB : (s.cpu k).l "p" < 4 := hk.pB (by omega)
     step_simp hp prog_eq
@@ -878,7 +909,7 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
     · ct_close hp
     · have a : (s.cpu k).l "p" < 4 := hk.pB (by omega); simp [Store.set_def, hts]; omega
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
@@ -895,15 +926,13 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
     · ct_close hp
     · have a := h.tepB ((s.cpu k).l "l"); simpa [Store.set_def, hts] using a
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
-  · ct_k hp   -- 243
-  · ct_k hp   -- 244
-  · cn_b hp   -- 245
-    · ct_fin hp
-    · ct_fin hp
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 243
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 244
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 245
   · have hk := h.cpu k   -- 246
     have hpB : (s.cpu k).l "p" < 4 := hk.pB (by omega)
     step_simp hp prog_eq
@@ -934,7 +963,7 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
         simp
         omega
     · have a : (s.cpu k).l "p" < 4 := hk.pB (by omega); simp [Store.set_def, hts]; omega
-    · simp only [lk, J, hp, upd_apply, Store.set_def, hts]
+    · cut_simp [lk, J, hp, upd_apply, Store.set_def, hts]
       repeat' split
       all_goals simp_all
       all_goals omega
@@ -950,18 +979,16 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
         simp [J, hp, upd_apply, Store.set_def] <;> omega
       · have hidx : t' * 4 + p' ≠ (s.cpu k).l "t" * 4 + (s.cpu k).l "e" := by omega
         simp [J, hp, upd_apply, Store.set_def, hidx, e]
-  · ct_k hp   -- 249
-  · ct_k hp   -- 250
-  · ct_k hp   -- 251
-  · ct_k hp   -- 252
-  · have hk := h.cpu k   -- 253
-    step_simp hp prog_eq
-    by_cases hb : s.g "state" ((s.cpu k).l "wk") = 0 <;> simp only [hb, ↓reduceIte] <;> ct_fin hp
-  · ct_k hp   -- 254
-  · ct_k hp   -- 255
-  · ct_k hp   -- 256
-  · ct_k hp   -- 257
-  · ct_k hp   -- 258
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 249
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 250
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 251
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 252
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 253
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 254
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 255
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 256
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 257
+  · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 258
   · omega
 
 /-! ## Every reachable state -/
