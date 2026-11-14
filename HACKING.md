@@ -802,6 +802,9 @@ and scheduler/runqueue2.lean. The recipe:
    they need `set_option hygiene false in` to see the theorem's
    variables). thread.lean's step theorem went from 195 lines to 45
    this way.
+   The closer of the per-CPU clauses is where a step theorem's
+   build time goes: write it with model/Cut.lean's `cut_clauses`
+   from the start ("Slow step theorems", below).
 6. `Reach.inv` lifts it to every reachable state. Pin the axioms with
    `#guard_msgs in #print axioms`; a `sorry` shows up as `sorryAx`.
 7. A `Ctx` names the C spelling of each global and primitive, and
@@ -1209,6 +1212,151 @@ protocol needs a store visible before a later load elsewhere, put
 `.fence` in the program and prove it against model/TSO.lean; the SC
 proof is not evidence for it. List each new trusted primitive as an axiom line in
 arch/x86_64/INVARIANTS.md.
+
+
+Slow step theorems: the closer first, then the table
+-----------------------------------------------------
+
+A step theorem over a per-pc invariant is one case an instruction,
+and the cases are tactics, so its build time is (instructions) x
+(what the closer does at one). On 2026-11-14 a clean build spent 57%
+of its module-seconds there (PLAN.md, X6). Two recipes took a third
+of the whole build's seconds away; start a new step theorem with
+both in hand. Before either, measure: `lean -Dprofiler=true
+-Dprofiler.threshold=500 FILE` on one window (HACKING.md, "lean
+prints nothing until the file is done", for how to run a window
+alone) says whether the time is `simp`, the other tactics or the
+kernel, and `trace_state` inside the closer shows what it is given.
+
+A closer over a per-pc structure (model/Cut.lean).
+
+The invariant's per-CPU part is a structure of N clauses, each `range of
+the pc → fact` (recipe 5, `CpuOK`). The closers written first took the
+old state's structure apart (`cases hk`), split the new state's
+(`constructor`) and ran `simp only [hp, ...] at * <;> simp_all <;>
+omega` on each of the N goals. Every goal then simplifies all N old
+clauses, and unless the set has the numeral simprocs they are still
+unreduced after it (`2 ≤ 5 ∧ 5 ≤ 5 → ...`, left for `simp_all` to decide
+N times over): N squared simplifications a pc, four to eight seconds at
+N = 57 whatever the instruction. The rule: reduce the old clauses once,
+at the pc, before the split, and give each goal only itself.
+
+    k_facts                       -- the old clauses, as hypotheses
+    cut_clauses [$hp:ident, run, upd_apply, Store.set_def,
+                 the role definitions, the constants] <;>
+      simp_all <;> omega          -- the module's own last step
+
+`cut_clauses` is one `simp only ... at *` with the pc's equation, the
+module's lemmas, `Nat.reduceLeDiff`, `Nat.reduceEqDiff` and the
+propositional units (a clause out of force becomes `True` and is
+dropped, one in force its plain fact), then `constructor`, then the same
+`simp only` on each goal alone with its antecedent introduced (a clause
+out of force at the new pc is closed there). `cut_clauses2` introduces
+two antecedents; `cut_simp` is the `simp only` for a closer with its own
+shape (vm/space_step_tac.lean: `try cut` on the goal, `intros`, then
+`first | omega | assumption | ...`). The cases of the step theorem do
+not change.
+
+What it saved (seconds, lake's figures in one build on a four-core cloud
+container, two threads): scheduler/loop_w1..12, 801 to 135;
+vm/space_step_a..f, about 1,000 to about 90; vm/cow_step, 340 to 77;
+concurrency/turnstile2_step and _step2, 392 to 48; turnstile_step, 218
+to 25, and turnstile.lean's own special steps, 73 to 27;
+scheduler/whole2_j and whole2_jf, 152 to 73. An hour's work for five
+families. A variant that only adds the cut and keeps `(try intro hh) <;>
+simp only ... at *` after the split is half as good (loop_w9: 25 s
+against 14), since each goal still visits every surviving clause.
+
+Traps. `simp only [hp, ...] at *` rewrites `hp` itself to `True`: the
+name stays and is useless, so the goal's pc must come from the new
+record (it does, after `step_simp`), not from `hp`. A closer in a module
+that must not be edited (vm/space.lean), or under much else, is replaced
+from the step module by a new rule for the same syntax, `macro_rules |
+`(tactic| sp_ok $hp:ident) => ...`: the later rule is tried first, so
+every macro built on the closer takes it and no case is renamed. If two
+imported modules define a macro of that name (`cpu_close` in
+vm/cow_lem.lean and in page_alloc/share.lean) the pattern is ambiguous
+and the rule is refused: name the kind, `macro_rules (kind :=
+VM.Cow.tacticCpu_close_)`. And read the error list of a run that seems
+no faster: the refused rule is one error among the old proof's success.
+
+The same square in two other coats. A closer that searches: `all_goals
+(first | (simp [...]; done) | (simp [...] <;> omega) | (have hf :=
+hk.f1; simp [hp] at hf; simpa [...] using hf) | ... | skip)`, one
+alternative a clause, tries the clauses in turn on every goal, two
+`simp`s a try (three quarters of concurrency/lend_walk2_step.lean's
+build). Read every clause at the pc once, before the split (`have hf_f
+:= hk.f` for each, then one `simp [...] at hf_...`), close each goal by
+`first | (simp [...] <;> first | omega | assumption) | assumption |
+skip`, and clear the copies after, so that what is left to the case is
+what was, in order. The closer then proves more (`omega` sees the old
+clauses), and where a case went on to prove a clause the closer used to
+leave, those lines are deleted: the compile names each ("No goals to be
+solved"; nine cases of 259 there, 161 s to 82). And the hard cases: a
+`simp only [J, hp, ...]` that opens a definition testing the pc,
+followed by `repeat' split <;> simp_all`, splits on every undecided `92
+= 92 ∨ ...`. Write `cut_simp [J, hp, ...]`, which decides them first
+(concurrency/lend_walk2_count.lean: eleven such cases were nine tenths
+of its build; 148 s to 31, and to 20 with its routine cases by table).
+
+So profile before choosing. `lean -Dtrace.profiler=true
+-Dtrace.profiler.threshold=2000 FILE` prints each slow tactic with its
+text; total the seconds by the tactic's first line. In the loop's
+windows every case cost alike; in lend_walk2_count 228 routine cases
+cost fifteen seconds together and 31 special ones the rest.
+
+A step theorem by table (model/Frame.lean).
+
+Where a fact holds of most instructions for a reason in the program's
+text (the instruction writes no word and no local the fact reads, and
+goes only to pcs in the class it came from), do not evaluate the
+instruction at each pc. Write the reason as a Bool of one instruction
+and its pc, prove once that an instruction which passes keeps the fact,
+and let the kernel run the check over the listing.
+scheduler/whole2_dw.lean is the worked example (two facts of each of 239
+instructions: 225 s as a `simp` an instruction, 5 s so, in a hundred
+lines); threads/life2_inv.lean (`neutral2`), threads/life2_tok.lean and
+files/pipe_lock.lean are the earlier ones, over a whole invariant.
+
+1. The classes. Each range the fact reads becomes an `abbrev` of the pc
+alone, written so that the fact's own definition unfolds to it (`pvP p
+:= p = 140 ∨ p = 141` for a role `c.l "nx" = b ∧ b ≠ 0 ∧ (c.pc = 140 ∨
+c.pc = 141)`): the lemma then needs no rewriting, `exact` sees through
+the definitions.
+2. The check, `ok (p : Nat) (ins : Instr) : Bool`: `ins.plain` (no
+switch, no context made), and for every `q` in `ins.nextPcs p`, for each
+role, `decide (cls p → cls q ∧ ins.def? ≠ some "x")` for each local `x`
+the role reads; for a word, `ins.keepsW "w"`. One `decide` a role,
+joined by `&&`: one `decide` of the whole conjunction fails to find its
+`Decidable` instance.
+3. The lemma, once, at a symbolic pc: from `ok c.pc ins = true`, the
+fact of `(execInstr g c v ins).2`. Its three inputs are in
+model/Wait.lean: the new pc is in `ins.nextPcs c.pc` (`exec_pc_mem`),
+the id is kept (`exec_id`), and so is every local the instruction does
+not assign (`exec_keeps`). `step_cpu` turns the step's CPU into
+`execInstr`'s, and `step_keepsW` is the whole argument for a word.
+4. The table: `theorem tbl : allPcs progL N (fun p => decide (EX p)) ok
+= true := by decide +kernel` under `set_option maxRecDepth 100000`, with
+`EX` the pcs argued by name, and `allPcs_get` to use it at a pc. Before
+proving it, `#eval` the pcs that fail (`(List.range N).filter fun p =>
+!(...)`): they are the list of cases to write, and the old proof's
+tactic for one pc usually still serves each (whole2_dw: 2 of 239).
+
+Which first. The cut costs an hour and needs nothing of the invariant;
+do it wherever a closer has the square. The table needs the invariant's
+dependence on the pc as data. For two facts about roles that was an
+afternoon's hundred lines; for a per-CPU structure of fifty clauses it
+is a second statement of every clause (its range and what it reads) and
+a proof that the two agree, unless the invariant was written that way
+from the start. So write a new invariant as threads/life2_inv.lean does:
+the clauses read a CPU through a key (`key2`), the key reads the pc
+through a record of classes (`pcc`), and "neutral" is then `pcc q = pcc
+p` and no write to what the key reads, for free. The families whose
+closers are already linear (the windows generated by files/fd_regen.py
+and scheduler/sleepq_regen.py, about a second a pc over three to four
+hundred pcs; memory_management/boot_alloc_inv.lean; syscall/dispatch,
+whose cost is also the walk down a listing of a thousand instructions to
+each pc) are where the table is what is left to do.
 
 
 Working in parallel
