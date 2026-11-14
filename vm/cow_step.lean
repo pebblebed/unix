@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import vm.cow_lem
+import model.Cut
 
 /-!
 # vm/cow_step.lean
@@ -20,6 +21,20 @@ namespace VM.Cow
 open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
 variable {n : Nat} {s : Sys n}
+
+set_option hygiene false in
+/-- A new rule for vm/cow_lem.lean's `cpu_close`, which simplified
+every clause of the old state again for each clause's goal: the
+clauses are cut once to those in force at the pc, before the goal
+is split (model/Cut.lean, which also says why this rule is the one
+used from here on, in `cw_fin` and the macros over it as well). -/
+macro_rules (kind := VM.Cow.tacticCpu_close_)
+  | `(tactic| cpu_close $hp:ident) => `(tactic| (
+  cases hk
+  cut_clauses2 [$hp:ident, holdsL, inWin, upd_apply, Store.set_def, String.reduceEq,
+                Nat.reduceAdd, Nat.reduceMul, ne_eq, imp_self, forall_const,
+                Nat.add_one_ne_zero, Nat.succ_ne_zero, reduceCtorEq] <;>
+    first | omega | assumption | (exact choose_lt _ _ (by omega)) | (simp_all; done) | (refine ⟨?_, ?_⟩ <;> omega)))
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 16000000 in
