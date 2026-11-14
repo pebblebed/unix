@@ -1,5 +1,6 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.whole2
+import model.Cut
 import scheduler.fifo
 import model.Tactics
 import model.Refine
@@ -467,12 +468,12 @@ macro "lk2_k " hp:ident : tactic =>
              simp_all <;> omega))
 
 set_option hygiene false in
-/-- `k`'s own clauses after a step, from its clauses before. -/
+/-- `k`'s own clauses after a step, from its clauses before, cut
+once to those in force at the pc (model/Cut.lean). -/
 macro "qc2_k " hp:ident : tactic =>
   `(tactic| (have hq := h.cpu k
              cases hq
-             constructor <;> intro hh <;>
-               simp only [$hp:ident, upd_apply, Store.set_def, found] at * <;>
+             cut_clauses [$hp:ident, upd_apply, Store.set_def, found] <;>
                simp_all <;> (try split) <;> omega))
 
 set_option hygiene false in

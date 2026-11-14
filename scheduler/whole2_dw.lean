@@ -1,14 +1,20 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
 import scheduler.whole2_j
 import scheduler.dlist
+import model.Frame
 
 /-!
 # scheduler/whole2_dw.lean
 
 The two facts scheduler/whole2_d.lean needs of every instruction of
-the loop's program (scheduler/whole2.lean), by evaluating it: apart
-from this module so that an edit to the assembly does not re-run 239
-evaluations (HACKING.md, "Build times").
+the loop's program (scheduler/whole2.lean), read off its text: each
+is a Bool of one instruction and its pc, one lemma that an
+instruction which passes keeps the fact, and the check run over the
+239 instructions by `decide +kernel` (model/Frame.lean; HACKING.md,
+"A step theorem by table"). Two instructions fail the roles' check
+and are evaluated at their pcs (`RX`). The module was a `simp` an
+instruction, twice over, and the slowest but one of scheduler/
+(225 s where this takes 5; PLAN.md, X6).
 
     nw_step      an instruction that is not one of the fourteen
                  stores of `qprev`, `qof` and `qlv` (`WR`) leaves
@@ -69,32 +75,35 @@ theorem ite_set_ne {c : Prop} [Decidable c] (g : Store) (a w : String) (i v x : 
     (h : w ≠ a) : (if c then g.set a i v else g) w x = g w x := by
   split <;> simp [Store.set_def, h]
 
-set_option hygiene false in
-macro "nw_k " hp:ident : tactic => `(tactic| (
-  intro x
-  step_simp $hp prog_eq with [progL]
-  first
-  | (simp [Store.set_def]; done)
-  | exact ⟨ite_set_ne _ _ _ _ _ _ (by decide), ite_set_ne _ _ _ _ _ _ (by decide),
-           ite_set_ne _ _ _ _ _ _ (by decide)⟩
-  | (split <;> simp [Store.set_def]; done)))
+/-! ## The three words, by a table of the text -/
 
-set_option maxHeartbeats 8000000 in
+instance : DecidablePred WR := fun p => by unfold WR; infer_instance
+
+/-- The instruction stores to none of `qprev`, `qof` and `qlv`. -/
+def nwOK (_ : Nat) (ins : Instr) : Bool :=
+  ins.keepsW "qprev" && ins.keepsW "qof" && ins.keepsW "qlv"
+
+set_option maxRecDepth 100000 in
+/-- Every instruction outside `WR` stores to none of them: the
+program's text, read by the kernel. -/
+theorem nw_tbl : allPcs progL 239 (fun p => decide (WR p)) nwOK = true := by decide +kernel
+
 /-- Every other instruction leaves the three new words as they
 were. -/
 theorem nw_step (s : Sys n) (k : Fin n) (v : Nat) (hw : ¬ WR (s.cpu k).pc) :
     ∀ x, (step prog s k v).g "qprev" x = s.g "qprev" x ∧
          (step prog s k v).g "qof" x = s.g "qof" x ∧
          (step prog s k v).g "qlv" x = s.g "qlv" x := by
-  by_cases hh : 239 ≤ (s.cpu k).pc
-  · have hnone : prog[(s.cpu k).pc]? = none := by
-      apply List.getElem?_eq_none; rw [prog_length]; omega
-    intro x; simp [step, hnone]
-  pc_cases (s.cpu k).pc : 239 with hp
-  all_goals first
-    | omega
-    | (exfalso; apply hw; simp [WR, hp]; done)
-    | nw_k hp
+  have hf : ∀ ins, prog[(s.cpu k).pc]? = some ins → nwOK (s.cpu k).pc ins = true := by
+    intro ins hi
+    obtain ⟨hlt, _⟩ := List.getElem?_eq_some_iff.1 hi
+    rw [prog_length] at hlt
+    obtain ⟨i, hi', hk⟩ := allPcs_get nw_tbl hlt (decide_eq_false hw)
+    rw [prog_eq, hi'] at hi
+    cases hi; exact hk
+  simp only [nwOK, Bool.and_eq_true] at hf
+  exact fun x => ⟨step_keepsW (fun i hi => (hf i hi).1.1) x, step_keepsW (fun i hi => (hf i hi).1.2) x,
+    step_keepsW (fun i hi => (hf i hi).2) x⟩
 
 /-- The pcs at which a clause speaks of an enqueue's own stores. -/
 def PV (p : Nat) : Prop :=
@@ -109,7 +118,83 @@ def RoleKeep (c c' : Cpu) : Prop :=
   ((c'.pc = 140 ∨ c'.pc = 141) →
     c.pc = 140 ∧ c'.l "nx" = c.l "nx" ∧ c'.l "pi" = c.l "pi" ∧ c'.l "q" = c.l "q")
 
+/-! ## The roles, by a table of the text
+
+A role is a class of the pc and a local or two. An instruction
+keeps a role its CPU has if every pc it can go to is in the role's
+class and it assigns none of the role's locals; and it begins none
+that `RoleKeep` forbids if it goes to no pc of `PV`, and to the
+pick's window only from 140, with the window's locals as they
+were. That is a Bool of the instruction and its pc (`rkOK`);
+`rk_of_ok` is the one argument, and `rk_tbl` runs the check over
+the text. -/
+
+/-- The classes of the pc: `prevX`'s, `linkX`'s, the pick's half of
+`unlX`, and `siteWin`'s. -/
+abbrev pvP (p : Nat) : Prop := p = 140 ∨ p = 141
+abbrev lkP (p : Nat) : Prop :=
+  p = 52 ∨ p = 56 ∨ p = 57 ∨ p = 58 ∨ p = 96 ∨ p = 100 ∨ p = 101 ∨ p = 102 ∨
+  p = 217 ∨ p = 221 ∨ p = 222 ∨ p = 223
+abbrev unP (p : Nat) : Prop := 140 ≤ p ∧ p ≤ 143
+abbrev stP (p : Nat) : Prop :=
+  (33 ≤ p ∧ p ≤ 51) ∨ p = 53 ∨ p = 54 ∨ p = 55 ∨
+  (77 ≤ p ∧ p ≤ 95) ∨ p = 97 ∨ p = 98 ∨ p = 99 ∨
+  (198 ≤ p ∧ p ≤ 216) ∨ p = 218 ∨ p = 219 ∨ p = 220
+
+instance : DecidablePred WIT := fun p => by unfold WIT; infer_instance
+instance : DecidablePred PV := fun p => by unfold PV; infer_instance
+
+/-- The instruction at `p` keeps its CPU's roles, by its text. -/
+def rkOK (p : Nat) (ins : Instr) : Bool :=
+  ins.plain &&
+  (ins.nextPcs p).all fun q =>
+    decide (pvP p → pvP q ∧ ins.def? ≠ some "nx") &&
+    decide (lkP p → lkP q ∧ ins.def? ≠ some "et") &&
+    decide (unP p → unP q ∧ ins.def? ≠ some "next") &&
+    decide (stP p → stP q ∧ ins.def? ≠ some "et") &&
+    decide (¬ PV q) &&
+    decide (pvP q → p = 140 ∧ ins.def? ≠ some "nx" ∧ ins.def? ≠ some "pi" ∧ ins.def? ≠ some "q")
+
+/-- An instruction that passes the check keeps the roles. -/
+theorem rk_of_ok {g : Store} {c : Cpu} {v : Nat} {ins : Instr} (h : rkOK c.pc ins = true) :
+    RoleKeep c (execInstr g c v ins).2 := by
+  simp only [rkOK, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h.2 _ (Wait.exec_pc_mem g c v ins)
+  have hl : ∀ y, ins.def? ≠ some y → (execInstr g c v ins).2.l y = c.l y :=
+    fun y hy => Wait.exec_keeps g c v hy
+  refine ⟨fun b hb => ?_, fun τ ht => ?_, fun τ ht => ?_, fun hs => ?_, h5, fun hq => ?_⟩
+  · obtain ⟨e, b0, hp⟩ := hb
+    obtain ⟨hq, hn⟩ := h1 hp
+    exact ⟨(hl _ hn).trans e, b0, hq⟩
+  · obtain ⟨e, hp⟩ := ht
+    obtain ⟨hq, hn⟩ := h2 hp
+    exact ⟨(hl _ hn).trans e, hq⟩
+  · rcases ht with ⟨e, t0, hp⟩ | ⟨e, hp⟩
+    · obtain ⟨hq, hn⟩ := h3 hp
+      exact Or.inl ⟨(hl _ hn).trans e, t0, hq⟩
+    · obtain ⟨hq, hn⟩ := h2 hp
+      exact Or.inr ⟨(hl _ hn).trans e, hq⟩
+  · obtain ⟨hq, hn⟩ := h4 hs
+    exact ⟨hq, hl _ hn⟩
+  · obtain ⟨hp, n1, n2, n3⟩ := h6 hq
+    exact ⟨hp, hl _ n1, hl _ n2, hl _ n3⟩
+
+/-- The pcs that fail the check and get a case each: 28 jumps into
+`siteWin` and 140 assigns `nx` inside the pick's window. -/
+def RX (p : Nat) : Prop := p = 28 ∨ p = 140
+
+instance : DecidablePred RX := fun p => by unfold RX; infer_instance
+
+set_option maxRecDepth 100000 in
+/-- Every instruction but the stores of the new words, the link
+stores, the pop, the switch and the two of `RX` passes: the
+program's text, read by the kernel. -/
+theorem rk_tbl :
+    allPcs progL 239 (fun p => decide (WR p ∨ WIT p ∨ p = 182 ∨ RX p)) rkOK = true := by
+  decide +kernel
+
 set_option hygiene false in
+/-- An instruction of `RX`, by evaluation at its pc. -/
 macro "rk_k " hp:ident : tactic => `(tactic| (
   unfold RoleKeep
   step_simp $hp prog_eq with [progL]
@@ -119,7 +204,6 @@ macro "rk_k " hp:ident : tactic => `(tactic| (
   | (split <;> simp_all [prevX, linkX, unlX, siteWin, PV, upd_apply, $hp:ident]; done)
   | (split <;> simp_all [prevX, linkX, unlX, siteWin, PV, upd_apply, $hp:ident] <;> omega)))
 
-set_option maxHeartbeats 16000000 in
 /-- Every instruction but the stores of the new words, the link
 stores, the pop and the switch keeps its CPU's roles. -/
 theorem role_step (s : Sys n) (k : Fin n) (v : Nat)
@@ -132,12 +216,18 @@ theorem role_step (s : Sys n) (k : Fin n) (v : Nat)
     refine ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun h => ⟨h, rfl⟩, ?_, ?_⟩
     · unfold PV; omega
     · omega
-  pc_cases (s.cpu k).pc : 239 with hp
-  all_goals first
-    | omega
-    | (exfalso; apply hw; simp [WR, hp]; done)
-    | (exfalso; apply hwit; simp [WIT, hp]; done)
-    | rk_k hp
+  by_cases hp : (s.cpu k).pc = 28
+  · rk_k hp
+  by_cases hp' : (s.cpu k).pc = 140
+  · rk_k hp'
+  obtain ⟨ins, hi, hk⟩ := allPcs_get rk_tbl (Nat.lt_of_not_le hh)
+    (decide_eq_false (fun h => h.elim hw (fun h => h.elim hwit (fun h => h.elim hsw
+      (fun h => h.elim hp hp')))))
+  rw [← prog_eq] at hi
+  have hpl : ins.plain = true := by
+    simp only [rkOK, Bool.and_eq_true] at hk; exact hk.1
+  rw [step_cpu hi hpl]
+  exact rk_of_ok hk
 
 /-- The switch resumes a context that is in no enqueue and no pick,
 so in no role. -/
