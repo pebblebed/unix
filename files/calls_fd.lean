@@ -102,10 +102,26 @@ and `rf = 0` at its install (the file refuses nothing), where that
 operation makes those two choices. sys_dup's put has one ghost
 after it, where the operation has a jump this text has not.
 
+## sys_dup2 (grain c17)
+
+files/fdtab.lean's `dup2S`, onto fd.lean's sixth operation when its
+two descriptors are equal (a lookup and a put) and its eighth when
+they differ (fd_dup2). Which is known only after the text has
+compared them, so the test picks them into locals of its own (`xo`,
+`xn`; `rnX`), the text takes its table into a local of its own
+(`dt`), and fd.lean's operation is chosen at the first call on the
+table (`walk`, a ghost): `linkX` gives the lookup the choice, the
+table, the descriptor handed over (`fd = xo`, answered by fd.lean's
+choice of `fd` with that value) and fd.lean's lookup; fd_dup2 the
+choice, the table, both descriptors handed over, its flag any (the
+text's `false` among them) and fd.lean's dup2; `file_put` the six
+calls' put.
+
 ## The test
 
 Every CPU runs, forever: any number of descriptor calls (`arms`: with
-a table, one of the six of fdcall.lean or sys_close, on a descriptor
+a table, one of the six of fdcall.lean, sys_close or sys_dup2, on a
+descriptor
 the environment picks as fd.lean's test picks its own, FD_MAX
 standing for every descriptor out of range), then the first part of
 a round of fd.lean's own test, whole (`Fd.roundHead`: a table made,
@@ -126,16 +142,14 @@ branch for the other two and for sys_pipe2.
 
 sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat and
 sys_ioctl, fdcall.lean's two shapes, onto fd.lean's sixth operation;
-sys_close, fdtab.lean's, onto its seventh; sys_dup and sys_fcntl
-onto its thirteenth; sys_pipe2, sys_pipe2_commit and sys_pipe2_abort
-onto its fourteenth, the dispatcher's copy between the halves.
+sys_close, fdtab.lean's, onto its seventh; sys_dup2 onto its sixth
+or eighth; sys_dup and sys_fcntl onto its thirteenth; sys_pipe2,
+sys_pipe2_commit and sys_pipe2_abort onto its fourteenth, the
+dispatcher's copy between the halves.
 
-Not yet in, with a run to simulate onto: sys_dup2 and sys_dup3
-(operations 6 and 8: which one is known only after the call has
-compared its two descriptors, so the test must pick them into locals
-of its own and hand them over at the call, an assignment answered by
-fd.lean's `choose`) and sys_openat (operation 5: file_open_vnode as
-the operation's making of a file).
+Not yet in, with a run to simulate onto: sys_dup3 (operation 8, as
+sys_dup2's second way) and sys_openat (operation 5: file_open_vnode
+as the operation's making of a file).
 -/
 
 set_option warningAsError true
@@ -265,10 +279,68 @@ def armClose (acq rel : Stmt) : Stmt :=
                 closeLinkedS acq rel])
       .skip)
 
-/-- One call: one of the six, or sys_close. -/
+/-! ## sys_dup2 and sys_dup3, onto fd.lean's sixth and eighth
+operations (grain c17) -/
+
+/-- fdtab.lean's locals in dup2 and dup3: the result; the table,
+which these texts take before fd.lean's operation is known, so into a
+local of their own (`dt`); the two descriptors, which the test picks
+into locals of its own (`xo`, `xn`) and the call hands over. -/
+def rnX (x : String) : String :=
+  if x = "r" then "cr" else if x = "t" then "dt" else if x = "oldfd" then "xo"
+  else if x = "newfd" then "xn" else x
+
+/-- Where fd.lean's program chooses its operation `k`: a ghost in the
+call, at the first call that touches the table. -/
+def walk (k : Nat) : Stmt := .ghost (.assign "op" (.lit k))
+
+/-- `f = fd_lookup(t, oldfd)`: fd.lean's sixth operation chosen, its
+table the caller's (`tab`, fd_table's answer), its descriptor the one
+the call compared (`xo`), its lookup, and the test's record of the
+file now to be put. -/
+def lookupX (acq rel : Stmt) : Stmt :=
+  Fd.seqs [walk 6, .assign "fdt" (.var "tab"), .assign "fd" (.var "xo"), Fd.lookup acq rel,
+           .ghost (.assign "pf" (.var "f"))]
+
+/-- `r = fd_dup2(t, oldfd, newfd, ...)`: fd.lean's eighth operation
+chosen, its table the caller's, its descriptors the two the call
+compared, its flag any (dup2's `false` and dup3's among them), its
+dup2, the result into the caller's, and a ghost where fd.lean's round
+ends. -/
+def dup2X (acq rel : Stmt) : Stmt :=
+  Fd.seqs [walk 8, .assign "fdt" (.var "tab"), .assign "oldfd" (.var "xo"),
+           .assign "newfd" (.var "xn"), .choose "cloexec" (.lit 2), Fd.dup2 acq rel,
+           .assign "cr" (.var "r"), nop]
+
+/-- Each call of sys_dup2's and sys_dup3's that touches the table or
+a count given fd.lean's statement, by the call's text. -/
+def linkX (acq rel : Stmt) : Stmt → Stmt
+  | .call t b =>
+      if t = FdTab.tabCall then .call t (.assign "dt" (.var "tab"))
+      else if t = FdTab.lookupCall "oldfd" then .call t (lookupX acq rel)
+      else if t = FdCall.putCall then .call t putLinked
+      else if t = FdTab.dup2Call ∨ t = FdTab.dup3Call then .call t (dup2X acq rel)
+      else .call t b
+  | .seq a b => .seq (linkX acq rel a) (linkX acq rel b)
+  | .ite c t e => .ite c (linkX acq rel t) (linkX acq rel e)
+  | .«while» c b => .«while» c (linkX acq rel b)
+  | .ghost b => .ghost (linkX acq rel b)
+  | .block b => .block (linkX acq rel b)
+  | s => s
+
+/-- sys_dup2, fdtab.lean's statement, as the joined program has it. -/
+def dup2L (acq rel : Stmt) : Stmt := linkX acq rel (rnS rnX FdTab.dup2S)
+
+/-- sys_dup2 by a CPU with a table, on two descriptors the
+environment picks into the test's own locals. -/
+def armDup2 (acq rel : Stmt) : Stmt :=
+  Fd.seqs [.choose "xo" (.lit (Fd.FDMAX + 1)), .choose "xn" (.lit (Fd.FDMAX + 1)),
+           .ite (.ne (.var "tab") (.lit 0)) (dup2L acq rel) .skip]
+
+/-- One call: one of the six, sys_close, or sys_dup2. -/
 def arms (acq rel : Stmt) : Stmt :=
-  .seq (.choose "kind" (.lit 2))
-    (.ite (.eq (.var "kind") (.lit 0)) (arm acq rel) (armClose acq rel))
+  .seq (.choose "kind" (.lit 3))
+    (chain "kind" 0 [arm acq rel, armClose acq rel, armDup2 acq rel])
 
 /-! ## sys_dup and sys_fcntl, onto fd.lean's thirteenth operation -/
 
@@ -404,12 +476,13 @@ theorem calls_texts (acq rel : Stmt) :
     FdCall.fstatI, FdCall.ioctlI, FdCall.getCall, FdCall.putCall, FdCall.pathCall, FdCall.lockCall,
     FdCall.unlockCall, FdCall.readI, FdCall.writeI, FdCall.getdentsI, FdCall.lseekI]
 
-/-- The same of sys_dup, sys_fcntl and sys_pipe2's three. -/
+/-- The same of sys_dup2, sys_dup, sys_fcntl and sys_pipe2's three. -/
 theorem calls_texts2 (acq rel : Stmt) :
+    FdCall.callTexts (dup2L acq rel) = FdCall.callTexts FdTab.dup2S ∧
     FdCall.callTexts (dupL acq rel) = FdCall.callTexts FdTab.dupS ∧
     FdCall.callTexts (fcntlL acq rel) = FdCall.callTexts Fcntl.fcntlS ∧
     FdCall.callTexts (armB acq rel) = FdCall.callTexts Pipe2Call.whole := by
-  refine ⟨?_, ?_, ?_⟩ <;> rfl
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> rfl
 
 /-! ## The pc map
 
@@ -440,6 +513,9 @@ def phiS : Stmt → Nat → List Nat × Nat
   | .call t b, a =>
       if t = FdCall.getCall then (ramp 128 18, 146)
       else if t = FdCall.putCall then (ramp 450 7 ++ [457, 458, 2], 3)
+      else if t = FdTab.lookupCall "oldfd" then ([3, 126, 127] ++ ramp 128 18, 146)
+      else if t = FdTab.dup2Call ∨ t = FdTab.dup3Call then
+        ([3, 181, 182, 183, 184] ++ ramp 185 40 ++ [225, 225], 3)
       else phiS b a
   | .ghost b, a => phiS b a
   | .block b, a => phiS b a
@@ -489,8 +565,22 @@ def phiTail : List Nat :=
    779, 780, 781, 782, 783, 784, 785, 786, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796, 797,
    798, 799, 800, 801, 802, 803, 804, 805]
 
+/-- sys_dup2's arm: the test's two choices and its test for a table at
+3; in the call, everything at 3 but the calls on the table: the
+lookup at fd.lean's sixth operation (its choice at the ghost, the
+table, the descriptor, the lookup), then the put as the six calls',
+or fd_dup2 at its eighth (the choice, the table, the descriptors,
+the flag, the dup2) and the round's end after it. -/
+def phiArmD2 : List Nat := (phiS (armDup2 absAcquire absRelease) 3).1
+
+/-- An `if` chain's places, every test and jump at 3. -/
+def phiChain : List (List Nat) → List Nat
+  | [] => []
+  | [p] => p
+  | p :: r => [3] ++ p ++ [3] ++ phiChain r
+
 def phiAll : List Nat :=
-  [0, 1, 2, 3, 3, 3, 3] ++ phiArm ++ [3] ++ phiClose ++ [3, 3] ++
+  [0, 1, 2, 3, 3, 3] ++ phiChain [phiArm, phiClose, phiArmD2] ++ [3, 3] ++
     ramp 3 (Fd.roundHead absAcquire absRelease).size ++ phiTail
 
 end Files.CallsFd
