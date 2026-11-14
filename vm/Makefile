@@ -21,7 +21,7 @@ KGEN  := $(ROOT)/.lake/build/bin/kva_gen
 SGEN  := $(ROOT)/.lake/build/bin/space_gen
 RGEN  := $(ROOT)/.lake/build/bin/kva_region_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
-         $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
+         $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Cut.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 

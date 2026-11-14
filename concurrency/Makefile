@@ -35,7 +35,7 @@ TGEN := $(ROOT)/.lake/build/bin/turnstile_gen
 XGEN := $(ROOT)/.lake/build/bin/xcall_gen
 LGEN := $(ROOT)/.lake/build/bin/lend_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/TSO.lean $(ROOT)/model/Tactics.lean \
-         $(ROOT)/model/Refine.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
+         $(ROOT)/model/Refine.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Frame.lean $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
 all: corelock.o adaptive.o turnstile.o lend.o xcall.o xcall_handlers.o
 

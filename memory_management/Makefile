@@ -18,7 +18,7 @@ SGEN  := $(ROOT)/.lake/build/bin/share_gen
 KGEN  := $(ROOT)/.lake/build/bin/slab_gen
 BGEN  := $(ROOT)/.lake/build/bin/boot_alloc_gen
 MODEL := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean \
-         $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean \
+         $(ROOT)/model/Tactics.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Cut.lean \
          $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 

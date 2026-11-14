@@ -169,6 +169,8 @@ roots = [
   "model.TSOIrq",
   "model.TSORun",
   "model.Tactics",
+  "model.Cut",
+  "model.Frame",
   "model.Wait",
 ]
 
