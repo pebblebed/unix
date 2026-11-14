@@ -709,6 +709,7 @@ roots = [
   "files.fscontext",
   "files.fscontext_gauge",
   "files.fscontext_gen",
+  "files.fscontext_data",
   "files.fscontext_inv",
   "files.fscontext_step",
   "files.fscontext_tso",

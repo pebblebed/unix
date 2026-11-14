@@ -1,5 +1,5 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import files.fscontext
+import files.fscontext_data
 
 /-!
 # files/fscontext_step.lean
@@ -130,32 +130,94 @@ set_option hygiene false in
 macro "held_eq " hp:ident : tactic => `(tactic| (intro x hx; held_core $hp))
 
 set_option hygiene false in
-/-- The hypotheses for a step at a numeral pc: `k`'s clauses, opened
-under fixed names and cut (`hp` itself is kept). -/
-macro "open_k " hp:ident : tactic =>
+/-- The count of a few entries of a held list at a pc, before against
+after, the lists themselves left folded. -/
+macro "held_fin " hp:ident : tactic =>
   `(tactic| (
-    obtain ⟨l_pcMax, l_dead, l_bTab, l_bPt, l_bNt, l_bFc, l_bSrc, l_me, l_self, l_lSrc, l_lCw, l_lRt, l_lSc, l_srcTab, l_fcSh, l_fcCw, l_fcRt, l_fcSc, l_tabCp, l_tabSh, l_tabCw, l_tabRt, l_tabSc, l_tabZ, l_fcPt, l_ptNZ, l_ptZ, l_pvZ, l_ntNZ, l_ntZ, l_hvZ, l_rootHv, l_hvNZ, l_fNZ, l_nvHv, l_fPv, l_mvB, l_mvC, l_bxNZ⟩ := h.loc k
-    obtain ⟨g_cur, g_holds, g_flRefs, g_fr0, g_fr1, g_fl0, g_fl1, g_alT, g_cpS0, g_cpS1, g_cwF, g_rtF, g_scF, g_tdTop, g_tdF0, g_tdZ0, g_tdF1, g_tdZ1⟩ := h.glob k
-    simp only [$hp:ident, holdsL, hCp, hCw, hRt, hSc, fillLive, allocWin, tearing,
+    (try simp only [putHeld, pvDropped, ptDropped, $hp:ident]) <;> (try cut_goal) <;>
+      (try simp only [List.count_cons, List.count_nil, List.count_append, List.nil_append, List.append_nil,
+                      List.cons_append, List.singleton_append, beq_iff_eq, count_ite, Nat.add_zero,
+                      Nat.zero_add]) <;>
+      (repeat' split) <;> omega))
+
+set_option hygiene false in
+/-- An equation of counts in a held list before and after, by the
+entries the window's check excepts (model/Clause.lean, `held_via`);
+without a check, every entry (`held_core`). -/
+macro "heldV_core " hp:ident : tactic =>
+  `(tactic| first
+     | held_via heldV_split heldV_sub hHV hHVs (heldV_open) (held_fin $hp)
+     | held_via heldV_split heldV_sub hHV2 hHVs2 (heldV_open) (held_fin $hp)
+     | held_core $hp)
+set_option hygiene false in
+macro "heldC_core " hp:ident : tactic =>
+  `(tactic| first
+     | held_via heldC_split heldC_sub hHC hHCs (heldC_open) (held_fin $hp)
+     | held_via heldC_split heldC_sub hHC2 hHCs2 (heldC_open) (held_fin $hp)
+     | held_core $hp)
+
+set_option hygiene false in
+/-- The vnodes and the contexts held: the same count where the window
+says the list is unchanged (`hHV0`, given only where the goal is
+that equation, and looked up before the lemma is tried: files/
+fd_step.lean, `held_f`), else by the entries excepted. -/
+macro "held_v " hp:ident : tactic =>
+  `(tactic| first
+     | (have hk0 := hHV0; refine heldV_cnt hk0 $hp rfl ?_ rfl; frame_l)
+     | (have hk0 := hHV02; refine heldV_cnt hk0 $hp rfl ?_ rfl; frame_l)
+     | (intro x hx; heldV_core $hp))
+set_option hygiene false in
+macro "held_c " hp:ident : tactic =>
+  `(tactic| first
+     | (have hk0 := hHC0; refine heldC_cnt hk0 $hp rfl ?_ rfl; frame_l)
+     | (have hk0 := hHC02; refine heldC_cnt hk0 $hp rfl ?_ rfl; frame_l)
+     | (intro x hx; heldC_core $hp))
+
+/-- The hypotheses for a step at a numeral pc: `k`'s clauses that are
+in force there, taken by name in the window (`have l_bTab := (h.loc
+k).bTab`, files/fscontext_regen.py lists them from the invariant's
+text) and cut here: the ranges decided, the roles opened (`hp` itself
+is kept). -/
+syntax "cut_at " ident (ppSpace colGt ident)+ : tactic
+macro_rules
+  | `(tactic| cut_at $hp $hs*) =>
+    `(tactic| simp only [$hp:ident, holdsL, hCp, hCw, hRt, hSc, fillLive, allocWin, tearing,
                Nat.reduceLeDiff, Nat.reduceEqDiff, Nat.reduceAdd, true_and, and_true, false_and,
                and_false, true_implies, false_implies, implies_true, and_self, or_false, false_or,
                or_true, true_or, ne_eq, not_false_eq_true, not_true_eq_false, Nat.lt_irrefl,
-               Nat.le_refl, NC, NV] at l_pcMax l_dead l_bTab l_bPt l_bNt l_bFc l_bSrc l_me l_self l_lSrc l_lCw l_lRt l_lSc l_srcTab l_fcSh l_fcCw l_fcRt l_fcSc l_tabCp l_tabSh l_tabCw l_tabRt l_tabSc l_tabZ l_fcPt l_ptNZ l_ptZ l_pvZ l_ntNZ l_ntZ l_hvZ l_rootHv l_hvNZ l_fNZ l_nvHv l_fPv l_mvB l_mvC l_bxNZ g_cur g_holds g_flRefs g_fr0 g_fr1 g_fl0 g_fl1 g_alT g_cpS0 g_cpS1 g_cwF g_rtF g_scF g_tdTop g_tdF0 g_tdZ0 g_tdF1 g_tdZ1))
+               Nat.le_refl, NC, NV] at $hs:ident*)
+
+/-- One clause of `LocOK` of the new record, at a numeral pc. -/
+macro "loc_goal" : tactic => `(tactic| ((try cut_goal) <;> first | omega | simp_all))
 
 set_option hygiene false in
-/-- `k`'s own clauses after a step: the locals', the shared words'. -/
-macro "loc_close" : tactic =>
-  `(tactic| (constructor <;> (try cut_goal) <;> first | omega | simp_all))
-set_option hygiene false in
-macro "glob_close" : tactic =>
-  `(tactic| (constructor <;> (try simp only [holdsL, hCp, hCw, hRt, hSc, fillLive,
-                                              allocWin, tearing]) <;> (try cut_goal) <;>
+/-- One clause of `GlobOK` of the new record. -/
+macro "glob_goal" : tactic =>
+  `(tactic| ((try simp only [holdsL, hCp, hCw, hRt, hSc, fillLive, allocWin, tearing]) <;> (try cut_goal) <;>
              first
              | omega
              | assumption
              | (intros; have h0 := g_alT.2.2 0 (by omega); simpa using h0)
              | (intros; exact g_alT.2.2 1 (by omega))
              | simp_all))
+
+set_option hygiene false in
+/-- `k`'s own clauses after a step: the locals', the shared words'.
+The window's checks (`hLC`, `hGC`; `hLC2`, `hGC2` at a branch's
+second target) say which clauses the step cannot change, and those
+are carried (model/Clause.lean, `carry_loc`); the clauses a check
+excepts are closed one by one, and without a check every clause. -/
+macro "loc_close" : tactic =>
+  `(tactic| first
+     | carry_loc hLC (loc_open; loc_goal)
+     | carry_loc hLC2 (loc_open; loc_goal)
+     | (constructor <;> loc_goal))
+set_option hygiene false in
+macro "glob_close" : tactic =>
+  `(tactic| first
+     | carry_glob hGC (glob_open; glob_goal)
+     | carry_glob hGC2 (glob_open; glob_goal)
+     | (constructor <;> glob_goal))
 
 set_option hygiene false in
 /-- `k`'s stakes after a step that takes none, `t` introduced. -/
@@ -166,7 +228,13 @@ macro "stake_mono0 " hp:ident : tactic =>
                first | exact hs | omega | simp_all))
 
 set_option hygiene false in
-macro "stake_mono " hp:ident : tactic => `(tactic| (intro t; stake_mono0 $hp))
+/-- The same; by the window's check of the stakes' text (`hSC`) where
+the step passes it. -/
+macro "stake_mono " hp:ident : tactic =>
+  `(tactic| first
+     | (refine stake_carry hSC $hp rfl ?_ rfl; frame_l)
+     | (refine stake_carry hSC2 $hp rfl ?_ rfl; frame_l)
+     | (intro t; stake_mono0 $hp))
 
 /-- The step at a numeral pc, opened: the pc's instruction and its
 effect, the branch conditions and `choose` bounds as propositions. -/
@@ -193,10 +261,19 @@ macro "garm " e:ident : tactic =>
 set_option hygiene false in
 /-- `k`'s filling, allocating or closing stakes after a step: kept, or
 the context is full (its two words set). -/
-macro "fill_keep " hp:ident : tactic =>
+macro "fill_keep0 " hp:ident : tactic =>
   `(tactic| (intro t hs
              simp only [fillStake, fillLive, allocWin, tearing, full, $hp:ident] at hs ⊢ <;>
                (try cut_all) <;> (try cut_goal) <;> first | omega | simp_all))
+
+set_option hygiene false in
+/-- The same; by the window's check of the stakes' text (`hFK`) where
+the step passes it. -/
+macro "fill_keep " hp:ident : tactic =>
+  `(tactic| first
+     | (refine fill_carry hFK $hp rfl ?_ rfl _; frame_l)
+     | (refine fill_carry hFK2 $hp rfl ?_ rfl _; frame_l)
+     | fill_keep0 $hp)
 
 set_option hygiene false in
 /-- A store to a vnode word stores a vnode, or is by the context's
@@ -225,13 +302,12 @@ set_option hygiene false in
 /-- A step that writes no shared word, opened. -/
 macro "local_finish " hp:ident : tactic =>
   `(tactic| (
-      open_k $hp
       refine Inv.step_local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -247,15 +323,14 @@ that names the lock's context. -/
 macro "fs_ldnz " hp:ident leq:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       have hnzl := h.locked_full k (by simp [holdsL, hCp, hCw, hRt, hSc, $hp:ident])
       simp only [full, $leq:ident] at hnzl
       refine Inv.step_local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -263,14 +338,13 @@ set_option hygiene false in
 macro "fs_irr " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_irr h k _ _ _ _ (by decide) (fun c _ hr => by simp [readsAt] at hr) rfl ?_ ?_
         (h.excl_mono k _ ?_) ?_ ?_ ?_
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -278,14 +352,13 @@ set_option hygiene false in
 macro "fs_cur " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_irr h k _ _ _ _ (by decide) (fun c hck hr => ?_) rfl ?_ ?_ (h.excl_mono k _ ?_) ?_ ?_ ?_
       · simp [readsAt] at hr; exact h.id_ne hck hr.2.symm
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -293,7 +366,6 @@ set_option hygiene false in
 macro "fs_rel " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_irr h k _ _ _ _ (by decide) (fun c hck hr => ?_) rfl ?_ ?_ (h.excl_mono k _ ?_) ?_ ?_ ?_
       · obtain ⟨hh, e⟩ := rd_owner hr
         have hc := (h.glob c).holds hh
@@ -302,8 +374,8 @@ macro "fs_rel " hp:ident : tactic =>
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -313,7 +385,6 @@ macro "fs_acq " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         refine Inv.step_irr h k _ _ _ _ (by decide) (fun c hck hr => ?_) rfl ?_ ?_
           (h.acq_excl k _ e ⟨by omega, ?_⟩ ?_) ?_ ?_ ?_
         · obtain ⟨hh, e2⟩ := rd_owner hr
@@ -326,8 +397,8 @@ macro "fs_acq " hp:ident : tactic =>
         · intro t hs
           simp only [stake, holdsL, hCp, hCw, hRt, hSc, fillLive, allocWin, tearing,
                      $hp:ident] at hs ⊢ <;> (try cut_all) <;> first | omega | simp_all
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_c $hp
         · fill_keep $hp
       next e =>
         garm e
@@ -338,13 +409,12 @@ set_option hygiene false in
 macro "fs_vget " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_vget h k _ _ rfl ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -354,13 +424,12 @@ macro "fs_vput " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         refine Inv.step_vput h k _ _ _ e rfl ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
         · glob_close
         · stake_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_c $hp
         · fill_keep $hp
       next e =>
         garm e
@@ -373,13 +442,12 @@ macro "fs_valloc " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         refine Inv.step_valloc h k _ _ e rfl ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
         · glob_close
         · stake_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_c $hp
         · fill_keep $hp
       next e =>
         garm e
@@ -391,15 +459,14 @@ before, from the holder's clauses. -/
 macro "fs_slot " hp:ident tt:term:max jj:term:max old:term : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_slot h k _ $tt $jj _ _ (by omega) (by omega) ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_
       · simp only [stake, holdsL, hCp, hCw, hRt, hSc, fillLive, allocWin, tearing,
                    $hp:ident] <;> (try cut_goal) <;> first | omega | simp_all
       · loc_close
       · glob_close
       · stake_mono $hp
-      · intro x hx; have hold := $old; (try simp only [Nat.add_zero]); simp only [hold]; held_core $hp
-      · held_eq $hp
+      · intro x hx; have hold := $old; (try simp only [Nat.add_zero]); simp only [hold]; heldV_core $hp
+      · held_c $hp
       · slot_nz $hp
       · fill_keep $hp))
 
@@ -410,13 +477,12 @@ macro "fs_box " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         refine Inv.step_box h k _ _ (by unfold NC; omega) e rfl ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
         · glob_close
         · stake_mono $hp
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_c $hp
         · fill_keep $hp
       next e =>
         garm e
@@ -427,15 +493,14 @@ set_option hygiene false in
 macro "fs_take " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       have hbx := h.boxB
       unfold NC at hbx
       refine Inv.step_take h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -443,15 +508,14 @@ set_option hygiene false in
 macro "fs_get " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_get h k _ _ (by omega) (by unfold NC; omega) ?_ rfl ?_ ?_ ?_ ?_ ?_ ?_
       · have e5 : (s.cpu k).l "fc" = (s.cpu k).l "tab" := by omega
         rw [e5]; exact count_tab (by omega)
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -462,7 +526,6 @@ macro "fs_cput " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         have hsh : 1 ≤ (heldC (s.cpu k)).count ((s.cpu k).l "fc") := by
           have e5 : (s.cpu k).l "fc" = (s.cpu k).l "pt" := by omega
           rw [e5]; exact count_pos_of_mem (by simp [heldC, ptDropped, $hp:ident])
@@ -473,8 +536,8 @@ macro "fs_cput " hp:ident : tactic =>
         · intro t hs
           simp only [stake, holdsL, hCp, hCw, hRt, hSc, fillLive, allocWin, tearing,
                      $hp:ident] at hs ⊢ <;> (try cut_all) <;> first | omega | simp_all
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_c $hp
         · fill_keep $hp
       next e =>
         garm e
@@ -487,7 +550,6 @@ macro "fs_clive " hp:ident : tactic =>
       gopen_cas $hp
       next e =>
         garm e
-        open_k $hp
         have hd := h.dead _ (by omega) (by unfold NC; omega) e
         refine Inv.step_clive h k _ _ e (by omega) (by unfold NC; omega) rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_
         · loc_close
@@ -495,8 +557,8 @@ macro "fs_clive " hp:ident : tactic =>
         · intro t hs
           simp only [stake, holdsL, hCp, hCw, hRt, hSc, fillLive, allocWin, tearing,
                      $hp:ident] at hs ⊢ <;> (try cut_all) <;> first | omega | simp_all
-        · held_eq $hp
-        · held_eq $hp
+        · held_v $hp
+        · held_c $hp
         · fill_new $hp
         · fill_keep $hp
       next e =>
@@ -508,15 +570,14 @@ set_option hygiene false in
 macro "fs_refs1 " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_refs1 h k _ _ (by simp [allocWin, $hp:ident]) rfl rfl ?_ ?_ ?_ ?_ ?_ ?_
       · loc_close
       · glob_close
       · intro t hs
         simp only [stake, holdsL, hCp, hCw, hRt, hSc, fillLive, allocWin, tearing,
                    $hp:ident] at hs ⊢ <;> (try cut_all) <;> first | omega | simp_all
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_keep $hp))
 
 set_option hygiene false in
@@ -524,7 +585,6 @@ set_option hygiene false in
 macro "fs_free " hp:ident : tactic =>
   `(tactic| (
       gopen $hp
-      open_k $hp
       refine Inv.step_free h k _ _ (by simp [tearing, $hp:ident]) rfl (fun j hj => by
           rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl
           · simpa using g_tdZ0
@@ -533,8 +593,8 @@ macro "fs_free " hp:ident : tactic =>
       · loc_close
       · glob_close
       · stake_mono $hp
-      · held_eq $hp
-      · held_eq $hp
+      · held_v $hp
+      · held_c $hp
       · fill_gone $hp))
 
 end Files.Fsc

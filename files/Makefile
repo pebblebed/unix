@@ -7,10 +7,11 @@
 # checked; fd_tso.lean,
 # their x86-TSO form, is proof only, named in the lake build line.
 # The filesystem contexts likewise (fscontext.lean with
-# fscontext_step.lean, fscontext_w1..2.lean, fscontext_inv.lean and
-# fscontext_tso.lean -> fscontext.c), and the references to vnodes
-# and to open files (vnode.lean with vnode_step.lean, vnode_w1..5.lean
-# and vnode_inv.lean -> vnode.c). The two modules' shares of a vnode's
+# fscontext_data.lean, fscontext_step.lean, fscontext_w1..2.lean,
+# fscontext_inv.lean and fscontext_tso.lean -> fscontext.c), and the
+# references to vnodes and to open files (vnode.lean with
+# vnode_step.lean, vnode_w1..5.lean and vnode_inv.lean ->
+# vnode.c). The two modules' shares of a vnode's
 # count joined (vcount.lean with vcount_model.lean, vnode_gauge.lean,
 # fscontext_gauge.lean, vcount_step.lean, vcount_inv.lean and
 # vcount_c.lean) are proof only, named in vnode's lake build line.
@@ -70,10 +71,10 @@ FDLEAN := fd.lean fd_data.lean fd_step.lean fd_w1.lean fd_w2.lean fd_w3.lean fd_
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Chain.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
-FSLEAN := fscontext.lean fscontext_step.lean fscontext_w1.lean fscontext_w2.lean \
+FSLEAN := fscontext.lean fscontext_data.lean fscontext_step.lean fscontext_w1.lean fscontext_w2.lean \
           fscontext_inv.lean fscontext_tso.lean fscontext_gen.lean \
           $(ROOT)/model/Count.lean $(ROOT)/model/Refine.lean $(ROOT)/model/DRF.lean \
-          $(ROOT)/model/Lag.lean \
+          $(ROOT)/model/Lag.lean $(ROOT)/model/Frame.lean $(ROOT)/model/Clause.lean \
           $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 VNLEAN := vnode.lean vnode_step.lean vnode_w1.lean vnode_w2.lean vnode_w3.lean vnode_w4.lean \
