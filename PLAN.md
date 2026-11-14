@@ -3705,6 +3705,26 @@ sleep queue's windows 3.8 and 3.6: 18.3 GB together (calls_fd_tab
 not measured). With walk_own and boot_alloc_inv brought under 3 GB
 it fits: the next are vm/cow_step 3.1 and lend_walk2_step 2.5
 (X6's table), and nothing of the descriptor table's is above 1.3.
+X8 (the owner's "do D" carried on, 2026-11-14; three grains of the
+smaller model with care, side by side, each alone in its module;
+cut by the coordinating session from X7's "Left alone, and why",
+which says for each what was profiled, what was tried and what the
+remedy is). Statements unchanged, no emitted byte; seconds, peak
+resident gigabytes and .olean megabytes before and after, measured
+as X6 and X7 measured; a module lands only if it is a third faster
+or a third smaller in peak memory. The aim beside the seconds: the
+largest peaks under 3 GB, so that LEAN_THREADS=4 fits a 16 GB
+container.
+X8a: files/walk_own (213 s, 5.7 GB): a table of `Jp`'s arms by pc,
+proved once, in place of the `simp only [Jg, hp, Jp]` at every pc.
+X8b: memory_management/boot_alloc_inv (179 s, 5.2 GB): its 77
+clauses as data, model/Clause.lean's lemma stated for its
+`I pc l g` (in a new file if Clause.lean's own statement does not
+fit: Clause.lean is not edited).
+X8c: the sleep queue's windows (213 s, 3.8 GB), by
+scheduler/sleepq_regen.py with files/fd_regen.py as the pattern:
+LocOK and GlobOK carried, the clauses that read `lk1` split in two
+by its range; HoldOK and the views' equality as they are.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
