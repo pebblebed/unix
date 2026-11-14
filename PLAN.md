@@ -2649,9 +2649,8 @@ does not need it.
 because a later reader of the bridge will ask why a plain store is
 modelled as an exchange.
 (6b) [blocked, 2026-11-14, larger-model work] (cut by the
-coordinating session
-2026-11-14 from (6)'s "Owed after it"; smaller model, by imitation
-of threads/life2_tso*.lean)
+coordinating session 2026-11-14 from (6)'s "Owed after it"; smaller
+model, by imitation of threads/life2_tso*.lean)
 threads/thread_life.lean, the module thread_life.c is emitted from,
 under x86-TSO by (6)'s construction: its thread_reap and thread_exit
 are life2.lean's text and have the same two loads, its program has
