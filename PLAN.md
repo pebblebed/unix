@@ -2038,7 +2038,7 @@ reset's case wants "no CPU runs `ct`" at 39..41, which is
 (6): the token's and the lifetime invariant's facts are of SC
 states; their stable words are `born`, `enr`, `dead`, `chead`,
 `reap_next` beside the list (6) has.
-(5) arch/x86_64/hal/fpu_life.lean: fpu_loop.lean's `FInv` of this
+(5) [taken, 2026-11-14] arch/x86_64/hal/fpu_life.lean: fpu_loop.lean's `FInv` of this
 program, by imitation (its pcs are fpu_loop.lean's + 113 from the
 `cli` label at 131; exec's write is 125..128), with two windows
 more: a new thread's first act (13 mark, 14 load, 15 area, 16
