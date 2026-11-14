@@ -1816,8 +1816,8 @@ compare-and-swap, which is fd.lean's op 5's own); the windows are
 those seventeen sections and the round's, read through the composed
 map. The facts of regions above are of locals only and of SC
 states of fd.lean's program; c18 needs none of them again.
-(c18, after c17; taken, 2026-11-14; by fd_inv.lean's and
-fd_tso.lean's method) The joined program over the lock's real bodies,
+(c18, after c17; done, 2026-11-14, at a782c56 (step 1) and the
+commit after it (step 2); by fd_inv.lean's and fd_tso.lean's method) The joined program over the lock's real bodies,
 then under x86-TSO, as c16's "Owed after this grain" says what each
 wants.
 STEP 1 DONE, 2026-11-14: files/calls_fd_inv_tab.lean and
@@ -1838,6 +1838,23 @@ passed 6 GB from about pc 4000. The check now runs down the chunk's
 own segment (`segAll` over `(P.drop lo).take 100`, read back at a pc
 by `segAll_at`) with the map in rows of a hundred (`phiC`); the whole
 module takes two minutes.
+STEP 2 DONE, 2026-11-14: files/calls_fd_tso.lean, fd_tso.lean's
+argument word for word with the composed map `mc` for its `rmap` and
+`joined_inv` for its `refines`: the same footprint (`Pend`: by the
+abstract place `mc` gives, a section's slots, flags and marks, the
+copy's and the teardown's, a solely shared table's count), the same
+check of the text (`insCheck`: `chkWin`, `chkSlot`, `chkRefs` read
+through `mc`), run by evaluation first over the 4107 instructions and
+holding everywhere as first written, so no window outside fd.lean's
+own sections and no clause `Inv` lacks. Proved, any number of CPUs,
+every TSO-reachable state of progR: calls_tso (the drained view is
+SC-reachable, so every step-1 theorem holds of it), slot_pending_tso,
+count_pending_tso, unprot_tso, open_file_count_tso,
+freed_unnamed_tso, call_live_tso, call_holds_hf_tso,
+call_holds_ab_tso (the counts in memory), resv_own_at_tso (of the
+view); and table_count of progR under SC on the way. Guarantees.lean's
+memory-safety row cites freed_unnamed_tso and call_live_tso. Time,
+cloud: calls_fd_inv_tab about 1.5 min, calls_fd_tso about 2 min.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes

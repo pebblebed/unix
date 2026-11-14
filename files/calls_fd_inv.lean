@@ -40,7 +40,7 @@ kept by `rc`, and the CPU's place in fd.lean's program is `mc`'s.
 * `resv_own_at`: at fd_commit's and fd_unreserve's stores in
   sys_pipe2's three, the slot is held reserved by this CPU alone.
 
-Sequentially consistent (x86-TSO is grain c18's second step). What
+Sequentially consistent; files/calls_fd_tso.lean has x86-TSO. What
 it rests on beyond calls_fd_sim.lean: nothing (the lock's bodies are
 concurrency/adaptive.lean's, which the refinement reads as text).
 -/

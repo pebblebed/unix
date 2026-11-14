@@ -342,10 +342,18 @@ test over the specification by fd_inv.lean's method (phiOf's map,
 the lock's private words and locals dropped, simOK by evaluation in
 chunks), and the map composed with c10's is the relation; the
 statements are those above, each CPU read at the composed map's
-place. Not proved: the same under x86-TSO (fd_tso.lean's footprint
-over that program); and the vnode side of sys_openat (vnode.lean's
-count across the resolve and the put), which is the vnode calls' link
-below.
+place. Under x86-TSO (files/calls_fd_tso.lean): fd_tso.lean's
+footprint over progR, its windows and its checks of the text read
+through the composed map, so every state progR reaches under TSO has
+its buffers-drained view reachable under SC (calls_tso), what may be
+pending is a slot, flag or mark of a table its CPU has a stake in or
+the count of a table it alone shares, and the file counts are in
+memory as the view has them: open_file_count_tso, freed_unnamed_tso,
+call_live_tso, call_holds_hf_tso, call_holds_ab_tso, and
+resv_own_at_tso of the view. The calls' own instructions store
+nothing, so the windows are fd.lean's own sections. Not proved: the
+vnode side of sys_openat (vnode.lean's count across the resolve and
+the put), which is the vnode calls' link below.
 
 The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
 vncall.c; they were calls.c's, trusted) are one shape, get, use, put:

@@ -679,6 +679,7 @@ roots = [
   "files.calls_fd_sim",
   "files.calls_fd_inv_tab",
   "files.calls_fd_inv",
+  "files.calls_fd_tso",
   "files.fdcall_gen",
   "files.vncall",
   "files.vncall_gen",

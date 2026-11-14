@@ -7,7 +7,7 @@ import threads.thread_alloc_step
 import threads.life2_thm
 import threads.life2_tso
 import files.fd_inv
-import files.calls_fd_inv
+import files.calls_fd_tso
 import files.vnode_inv
 import vm.space_prot
 import vm.space_sim
@@ -239,6 +239,7 @@ def memorySafety : Row where
     ``Files.Fd.freed_unnamed, ``Files.Fd.reserved_empty, ``Files.Fd.reserved_alone,
     ``Files.CallsFdC.freed_unnamed, ``Files.CallsFdC.call_live, ``Files.CallsFdC.call_holds_hf,
     ``Files.CallsFdC.call_holds_ab, ``Files.CallsFdC.resv_own_at,
+    ``Files.CallsFdC.freed_unnamed_tso, ``Files.CallsFdC.call_live_tso,
     ``Files.Vn.freed_unnamed]
   «instance» := [
     "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
@@ -247,7 +248,7 @@ def memorySafety : Row where
     "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
     "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
     "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 128; a CPU holds at most two slots reserved at once, both in its own table",
-    "a file inside a descriptor call: calls_fd_inv_tab.lean's progR, calls_fd.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fd.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fd_sim.lean's simulation)",
+    "a file inside a descriptor call: calls_fd_inv_tab.lean's progR, calls_fd.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fd.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fd_sim.lean's simulation), and x86-TSO by calls_fd_tso.lean's footprint (the counts in memory; the rest of the view)",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",

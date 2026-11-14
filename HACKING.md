@@ -240,8 +240,9 @@ What builds what
                                 joined to fd.lean's invariant, and
                                 calls_fd_inv_tab and calls_fd_inv,
                                 the same over the lock's real
-                                bodies, named in its lake build
-                                line), and
+                                bodies, and calls_fd_tso, those
+                                under x86-TSO, named in its lake
+                                build line), and
                                 vncall.lean (vncall_gen),
                                 fdtab.lean (fdtab_gen),
                                 cwdcall.lean (cwdcall_gen),
