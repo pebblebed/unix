@@ -2648,7 +2648,8 @@ does not need it.
 (the word is the flag holder's alone). Nothing to change; named here
 because a later reader of the bridge will ask why a plain store is
 modelled as an exchange.
-(6b) [taken, 2026-11-14] (cut by the coordinating session
+(6b) [blocked, 2026-11-14, larger-model work] (cut by the
+coordinating session
 2026-11-14 from (6)'s "Owed after it"; smaller model, by imitation
 of threads/life2_tso*.lean)
 threads/thread_life.lean, the module thread_life.c is emitted from,
@@ -2658,6 +2659,41 @@ no creation, so the stable set is smaller. New modules only
 (threads/thread_life_tso*.lean); thread_life.lean and every emitted
 byte as they are. The simulator's `tso` mode first if
 thread_life's simulator can take it as life2_sim.py did.
+BLOCKED, 2026-11-14, before any module: the grain needs a bridge
+model/ lacks. Nothing landed but this paragraph.
+What differs from (6). life2.lean's theorems assume nothing (its
+program makes its threads); thread_life_thm.lean's are of `DReach`,
+the runs the discipline `Allowed` permits (thread_life_step.lean:
+an arrival's thread has not exited unrecycled; a thread does not
+begin its exit while a wake is aimed at it), and are false without
+it (thread_life_sim.py's `lax` mode recycles a RUNNABLE thread).
+model/Switch.lean's `Stable` and its lag (`Run`, `Run.replay`,
+`LagInv`, `catch_up`) are over every `Reach prog (init n)` state and
+every SC step, and the stable set here is a fact of disciplined
+states only: the reaper's load of the zombie's link at 23 (behind
+its store of `reaping` at 17) is stable because no other CPU stores
+`reap_next` of that zombie, i.e. it does not run and exit again,
+which is the discipline (`wake_not_zombie`). Without it an arrival
+wakes the zombie at 67 and its second exit stores the link at 48.
+What is missing, in model/: Switch.lean's bridge under a discipline,
+as model/DRFStep.lean is DRF.lean's: `Stable` and `Windows` over a
+set `R` of SC states closed under allowed steps, and a `ReachF`
+whose steps are allowed. The part DRFStep did not have to solve:
+the lag replays a CPU's windowed steps later (at the flush, and in
+`catch_up`) in a different SC state from the one the machine took
+them in, and `Allowed` is read inside windows (at 65 and 175, the
+arrival's `choose`, after the store of `pcount` at 60 and 170; at
+46, after thread_reap's store of `reap_busy` at 34; `prim` does not
+drain). It reads `dead` of the chosen thread (stored plainly at 25
+and 46, so possibly pending) and other CPUs' pcs and locals (which
+lag). So either the discipline is stated of the lagging SC state
+(the machine's run is disciplined if its lag is: honest, but a
+hypothesis nobody can check on the machine), or a lemma shows
+`Allowed` is unchanged by the lag for this program, or the owner
+moves it into the program. Recommended: the first, as
+model/SwitchStep.lean (Switch.lean's text with `Reach` replaced by
+`R`, its steps given the discipline, Switch.lean not edited), then
+this grain as cut, which is otherwise (6)'s construction.
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
