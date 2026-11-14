@@ -7,7 +7,7 @@ import threads.thread_alloc_step
 import threads.life2_thm
 import threads.life2_tso
 import files.fd_inv
-import files.calls_fd_sim
+import files.calls_fd_inv
 import files.vnode_inv
 import vm.space_prot
 import vm.space_sim
@@ -175,51 +175,51 @@ theorem fd_reserved_alone {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (a 
     a ∉ heldR (rmap.abs (s.cpu c')) ∧ (heldR (rmap.abs (s.cpu c))).count a = 1 ∧ s.g "resv" a = 1 :=
   Files.Fd.reserved_alone h a hne hc
 
-open Model Files.CallsFd in
-/-- calls_fd_sim.lean, `call_live`: the file a descriptor call holds,
+open Model Files.CallsFdC in
+/-- calls_fd_inv.lean, `call_live`: the file a descriptor call holds,
 from its test that found one to its put, has a count of at least one:
-it is not freed under the call. -/
-theorem calls_call_live {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hlt : (s.cpu c).pc < roundAt) (hp : m.φ (s.cpu c).pc = 450) :
+it is not freed under the call (the lock's real bodies). -/
+theorem calls_call_live {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
+    (hlt : rc.φ (s.cpu c).pc < Files.CallsFd.roundAt) (hp : mc.φ (s.cpu c).pc = 450) :
     1 ≤ s.g "fcnt" ((s.cpu c).l "f") :=
-  Files.CallsFd.call_live h c hlt hp
+  Files.CallsFdC.call_live h c hlt hp
 
-open Model Files.CallsFd in
-/-- calls_fd_sim.lean, `call_holds_hf`: the file sys_dup or sys_fcntl
+open Model Files.CallsFdC in
+/-- calls_fd_inv.lean, `call_holds_hf`: the file sys_dup or sys_fcntl
 holds, from its test that found one to its put or to the store that
 hands it to a slot, is held by the CPU, is not NULL, and has a count
 of at least one: it is not freed under the call. -/
-theorem calls_holds_hf {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hp : holdsHf (m.φ (s.cpu c).pc) = true) :
-    (s.cpu c).l "hf" ∈ Files.Fd.heldF (m.abs (s.cpu c)) ∧ (s.cpu c).l "hf" ≠ 0 ∧
+theorem calls_holds_hf {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
+    (hp : Files.CallsFd.holdsHf (mc.φ (s.cpu c).pc) = true) :
+    (s.cpu c).l "hf" ∈ Files.Fd.heldF (mc.abs (s.cpu c)) ∧ (s.cpu c).l "hf" ≠ 0 ∧
       1 ≤ s.g "fcnt" ((s.cpu c).l "hf") :=
-  Files.CallsFd.call_holds_hf h c hp
+  Files.CallsFdC.call_holds_hf h c hp
 
-open Model Files.CallsFd in
-/-- calls_fd_sim.lean, `call_holds_ab`: the two files sys_pipe2 made,
+open Model Files.CallsFdC in
+/-- calls_fd_inv.lean, `call_holds_ab`: the two files sys_pipe2 made,
 from its first reserve to the first put or the first commit, through
 the dispatcher's copy and the call's second half, are held by the
 CPU and each has a count of at least one. -/
-theorem calls_holds_ab {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hp : holdsAB (m.φ (s.cpu c).pc) = true) :
-    (s.cpu c).l "fa" ∈ Files.Fd.heldF (m.abs (s.cpu c)) ∧
-      (s.cpu c).l "fb" ∈ Files.Fd.heldF (m.abs (s.cpu c)) ∧
+theorem calls_holds_ab {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
+    (hp : Files.CallsFd.holdsAB (mc.φ (s.cpu c).pc) = true) :
+    (s.cpu c).l "fa" ∈ Files.Fd.heldF (mc.abs (s.cpu c)) ∧
+      (s.cpu c).l "fb" ∈ Files.Fd.heldF (mc.abs (s.cpu c)) ∧
       1 ≤ s.g "fcnt" ((s.cpu c).l "fa") ∧ 1 ≤ s.g "fcnt" ((s.cpu c).l "fb") :=
-  Files.CallsFd.call_holds_ab h c hp
+  Files.CallsFdC.call_holds_ab h c hp
 
-open Model Files.CallsFd in
-/-- calls_fd_sim.lean, `resv_own_at`: at each fd_commit and
+open Model Files.CallsFdC in
+/-- calls_fd_inv.lean, `resv_own_at`: at each fd_commit and
 fd_unreserve of sys_pipe2's three, at the store that takes the mark
 away, the slot named is below FD_MAX, is marked, and is held reserved
 by this CPU and by no other. -/
-theorem calls_resv_own {n : Nat} {s : Sys n} (h : Reach prog (init n) s) (c : Fin n)
-    (hp : m.φ (s.cpu c).pc ∈ markStores) :
+theorem calls_resv_own {n : Nat} {s : Sys n} (h : Reach progR (init n) s) (c : Fin n)
+    (hp : mc.φ (s.cpu c).pc ∈ Files.CallsFd.markStores) :
     (s.cpu c).l "fd" < 128 ∧
     s.g "resv" ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") = 1 ∧
-    1 ≤ (Files.Fd.heldR (m.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") ∧
+    1 ≤ (Files.Fd.heldR (mc.abs (s.cpu c))).count ((s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd") ∧
     ∀ c', c' ≠ c →
-      (s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd" ∉ Files.Fd.heldR (m.abs (s.cpu c')) :=
-  Files.CallsFd.resv_own_at h c hp
+      (s.cpu c).l "fdt" * 128 + (s.cpu c).l "fd" ∉ Files.Fd.heldR (mc.abs (s.cpu c')) :=
+  Files.CallsFdC.resv_own_at h c hp
 
 open Model Files.Vn in
 /-- vnode_inv.lean, `freed_unnamed`: a vnode whose count is 0 is named
@@ -237,8 +237,8 @@ def memorySafety : Row where
     ``MM.Share.count_refs, ``MM.Share.freed_alone, ``MemoryManagement.Boot.freed_once,
     ``MemoryManagement.Slab.objects_disjoint, ``Threads.Alloc.handed_once,
     ``Files.Fd.freed_unnamed, ``Files.Fd.reserved_empty, ``Files.Fd.reserved_alone,
-    ``Files.CallsFd.freed_unnamed, ``Files.CallsFd.call_live, ``Files.CallsFd.call_holds_hf,
-    ``Files.CallsFd.call_holds_ab, ``Files.CallsFd.resv_own_at,
+    ``Files.CallsFdC.freed_unnamed, ``Files.CallsFdC.call_live, ``Files.CallsFdC.call_holds_hf,
+    ``Files.CallsFdC.call_holds_ab, ``Files.CallsFdC.resv_own_at,
     ``Files.Vn.freed_unnamed]
   «instance» := [
     "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
@@ -247,7 +247,7 @@ def memorySafety : Row where
     "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
     "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
     "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 128; a CPU holds at most two slots reserved at once, both in its own table",
-    "a file inside a descriptor call: calls_fd.lean's prog (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fd.lean's test), any n CPUs, the lock's specification, SC",
+    "a file inside a descriptor call: calls_fd_inv_tab.lean's progR, calls_fd.lean's test over the adaptive lock's real bodies (sys_read, sys_write, sys_getdents64, sys_lseek, sys_fstat, sys_ioctl, sys_close, sys_dup, sys_dup2, sys_dup3, sys_openat, sys_fcntl and sys_pipe2 with its two second halves as emitted, the table's calls and file_put given fd.lean's bodies, pipe_create the making of two files, file_open_vnode the making of one, the other primitives any answer; with a round of fd.lean's test), any n CPUs, SC (refined to the test over the lock's specification and composed with calls_fd_sim.lean's simulation)",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",

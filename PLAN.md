@@ -1816,9 +1816,28 @@ compare-and-swap, which is fd.lean's op 5's own); the windows are
 those seventeen sections and the round's, read through the composed
 map. The facts of regions above are of locals only and of SC
 states of fd.lean's program; c18 needs none of them again.
-(c18, after c17; taken, 2026-11-14; by fd_inv.lean's and fd_tso.lean's method) The
-joined program over the lock's real bodies, then under x86-TSO, as
-c16's "Owed after this grain" says what each wants.
+(c18, after c17; taken, 2026-11-14; by fd_inv.lean's and
+fd_tso.lean's method) The joined program over the lock's real bodies,
+then under x86-TSO, as c16's "Owed after this grain" says what each
+wants.
+STEP 1 DONE, 2026-11-14: files/calls_fd_inv_tab.lean and
+calls_fd_inv.lean. progR, calls_fd.lean's test over acquire and
+release (4107 instructions), refines its `prog` by fd_inv.lean's
+method: `phiOf` walks the two statements, the lock's private words
+and locals are dropped, `respects` and `simOK` hold. Both were run by
+evaluation first and held at every pc as first written. `joined` is
+Reach_refines composed with calls_fd_sim.lean's, by the composed map
+`mc` (c10's after `rc`'s). Proved of every state progR reaches, any
+number of CPUs, SC, as theorems: joined, joined_inv, open_file_count,
+freed_unnamed, call_holds, call_file, call_live, call_holds_hf,
+call_holds_ab, resv_own_at (namespace Files.CallsFdC), each
+calls_fd_sim.lean's statement read through `mc`. Guarantees.lean's
+memory-safety row cites them. A trap met: the kernel walking a
+4107-instruction listing by index, at each of a chunk's hundred pcs,
+passed 6 GB from about pc 4000. The check now runs down the chunk's
+own segment (`segAll` over `(P.drop lo).take 100`, read back at a pc
+by `segAll_at`) with the map in rows of a hundred (`phiC`); the whole
+module takes two minutes.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes

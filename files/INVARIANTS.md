@@ -334,11 +334,18 @@ position lock, the uses and the status flags reading and writing nothing
 of a table or a count; pipe2_kept answering what the thread's last
 pipe2_keep stored, with nothing between the two halves but the
 dispatcher's copy: the model's record is five locals of the CPU that
-only those two assign). Not proved: the same of the program with the
-lock's real bodies (files/fd_inv.lean's refinement is of fd.lean's test
-and would be made again for this one) and under x86-TSO (fd_tso.lean's
-likewise); and the vnode side of sys_openat (vnode.lean's count across
-the resolve and the put), which is the vnode calls' link below.
+only those two assign). With the lock's real bodies (grain c18;
+files/calls_fd_inv_tab.lean and calls_fd_inv.lean): every guarantee
+above holds of the same test over adaptive.lean's acquire and release,
+as the C calls them (progR, 4107 instructions): it is refined to the
+test over the specification by fd_inv.lean's method (phiOf's map,
+the lock's private words and locals dropped, simOK by evaluation in
+chunks), and the map composed with c10's is the relation; the
+statements are those above, each CPU read at the composed map's
+place. Not proved: the same under x86-TSO (fd_tso.lean's footprint
+over that program); and the vnode side of sys_openat (vnode.lean's
+count across the resolve and the put), which is the vnode calls' link
+below.
 
 The vnode calls stat, faccessat and readlinkat (files/vncall.lean ->
 vncall.c; they were calls.c's, trusted) are one shape, get, use, put:

@@ -237,8 +237,11 @@ What builds what
                                 fdcall.lean (fdcall_gen, with the
                                 proof-only calls_fd, calls_fd_tab
                                 and calls_fd_sim, descriptor calls
-                                joined to fd.lean's invariant, named
-                                in its lake build line), and
+                                joined to fd.lean's invariant, and
+                                calls_fd_inv_tab and calls_fd_inv,
+                                the same over the lock's real
+                                bodies, named in its lake build
+                                line), and
                                 vncall.lean (vncall_gen),
                                 fdtab.lean (fdtab_gen),
                                 cwdcall.lean (cwdcall_gen),
