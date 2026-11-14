@@ -3294,7 +3294,8 @@ touched. files/walk_own took 266 s in this build and was on nobody's
 list: its dispatcher's `match` on the pc (HACKING, recipe 16) is the
 suspect, not looked at.
 X7 (the owner's "do D with Fable" carried on, 2026-11-14; larger
-model; taken, 2026-11-14). The table, where X6 left it. After X6 the descriptor
+model; taken, 2026-11-14). The table, where X6 left it. After X6
+the descriptor
 table's family is the largest cost in the build by far: c16 made
 its step theorem twenty-seven windows in nine modules (fd_w1 to
 fd_w9, about 1 min 40 s and 4 to 4.7 GB each by c16's and the
@@ -3311,6 +3312,41 @@ vnode's, fscontext's, boot_alloc_inv, and files/walk_own (266 s, on
 nobody's list; diagnose it first). Statements unchanged; seconds
 and peak gigabytes before and after for each; a family lands only
 if it is a third faster or a third smaller in memory.
+X7, the diagnosis (2026-11-14, before any rewrite). X6's guess is
+right as far as it goes, and the table alone is not enough. Lean's
+profiler on one window of files/fd_w5 alone (pcs 360 to 389, one
+thread): 80 s and 2.0 GB resident, so a module of three windows on
+two threads holds two at once, which is the 4 GB and more; simp 29
+s, the other tactics 27 s, the kernel 5 s, instance search 5 s. By
+macro, a pc of any kind costs about 2.3 s: `loc_close` 0.85 (the new
+record's LocOK split into its 107 clauses, each cut and closed
+alone), `open_k` 0.6 (140 old clauses taken apart and cut at the
+pc, of which a dozen to two dozen are in force), `glob_close` 0.35
+(33 clauses), the three held lists 0.3, the stakes 0.1, and the
+walk down the listing to the instruction 0.15. Nothing is squared
+and no one step is the cost: the cost is that every pc handles
+every clause, in force or not, carried or not. A table of the
+instructions that change nothing the invariant reads (model/
+Frame.lean; threads/life2_inv.lean's `neutral`) was tried on the
+text first, by a script that reads the roles, the 140 clauses, the
+stakes and the held lists out of files/fd.lean and checks each
+routine instruction against them: of the 635 pcs closed by
+`fd_local`, 265 pass (the rest begin a clause's range, assign a
+local a clause in force reads, or branch on what a role tests), so
+the table by itself takes a third of the pcs and leaves 541 at
+full price. What is wanted is the same data used at every pc: the
+invariant's clauses as a list (each an antecedent that is a
+formula of pc tests and local tests, the locals its fact reads,
+and the fact), a check by the kernel that a clause in force after
+the step was in force before it with nothing it reads written,
+and one lemma that such clauses are carried; a pc then proves
+only the clauses the check does not carry (one to five), from only
+the old clauses in force, both lists known to the generator from
+the text. The neutral instructions are the case with no clause
+left, and those go to a table with no tactic at all. The data is
+generated from fd.lean's text and tied to LocOK, GlobOK, `stake`
+and the held lists by theorems, so the script is trusted for
+nothing.
 P1's session, signal delivery's first landing being in (76231de,
 2ef0fc7: the restore of a context handed back, the mask's writes,
 the take), goes on in the same row (2026-11-12, 04:25 UTC): the
