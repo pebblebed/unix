@@ -3591,6 +3591,22 @@ hold=0.5) gives the same: E1 none, E2 704 and 710. NTHREADS is 4 in
 lend_walk2.lean, so n=4 is the largest n the file supports. The
 documented must-fail and must-pass lines give the same results
 before and after.
+w10 (cut by the coordinating session 2026-11-14 from w9's result;
+smaller model; the simulator only). w9's hold fired 2 or 3 times in
+300 runs, because a walk's second hop is rare at NLOCKS = 3 with the
+test's own choices: the window 136 to 144 was hardly exercised, so
+"no excess began there" is thin. Make the second hop common: an
+option that biases the simulator's choices (which lock a thread
+takes next, and how often it blocks while holding one) towards
+chains two locks deep, without changing the program text; report
+how many times a walker stood in 136 to 144 with the hold, and of
+those how many saw the thread it lent to leave and enrol again
+meanwhile (count it: the thread's `on` word cleared and set between
+the walker's 133 and 150). Then E1 and E2 as w9 ran them, with and
+without `keep`, over enough runs that the window is entered with the
+hold at least a thousand times. E2's clause counts a thread in
+transit for the lock as enrolled at its level (w9 found every E2
+excess had one), and reports what is left.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
