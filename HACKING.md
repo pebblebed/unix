@@ -542,13 +542,21 @@ ones (a full rebuild on 2026-11-01, seconds):
                                        instructions; the join is
                                        dispatch_copy's theorems applied)
     files/rw                     4   (the chunk loops' per-pc invariant)
-    files/fd_w1, fd_w2, fd_w3  ~30 each (343 pcs in twelve windows, every
-                                       pc by its kind's macro; 3.8 GB peak)
-    files/fd_inv               ~20   (the simOK check over 893
-                                       instructions, in nine kernel chunks)
+    files/fd_w1, fd_w2, fd_w3  ~30 each at 343 pcs in twelve windows
+                                       (every pc by its kind's macro;
+                                       3.8 GB peak); 459 pcs in sixteen
+                                       windows since 2026-11-14, three
+                                       to four minutes each on that
+                                       day's cloud containers
+    files/fd_inv               ~20   (the simOK check, over 893
+                                       instructions in nine kernel
+                                       chunks when timed, 1346 in
+                                       fourteen now: two minutes on the
+                                       cloud containers)
     files/fd_tso               ~10   (the footprint's check over the
-                                       same instructions, in nine
-                                       kernel chunks)
+                                       same instructions, a kernel
+                                       chunk a hundred; a minute and a
+                                       half there)
     files/fscontext_w1, w2     ~17 each (203 pcs in seven windows, by
                                        fd's macros ported)
     files/fscontext_inv, _tso  <5 each (447 instructions, five chunks)

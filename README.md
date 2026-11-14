@@ -1192,13 +1192,15 @@ Map of the source tree:
                          resource: the operations under the adaptive
                          lock's specification and the invariant
                          (the open-file count, the share count, at
-                         most one stake in a table); fd_step.lean
+                         most one stake in a table, a reserved slot
+                         empty and one CPU's); fd_step.lean
                          the step closers, fd_w1..3.lean the step
                          theorem's windows (fd_regen.py writes them),
                          fd_inv.lean the refinement to the real lock
                          and the theorems (open_file_count,
                          freed_unnamed, table_count, teardown_alone,
-                         get_live); fd_tso.lean the same under
+                         get_live, reserved_empty, reserved_alone);
+                         fd_tso.lean the same under
                          x86-TSO (drf_tso_foot: a table's slots are
                          its lock holder's, its copier's or its
                          closer's; a new table's count its maker's);

@@ -12,13 +12,14 @@ open Model Concurrency.Adaptive Concurrency.Adaptive.Spec
 
 /-! ## Emitting C -/
 
-/-- A slot's or a flag's word, `t * FD_MAX + i` in the model, is the
-table's field in C (the stride FD_MAX exceeds every slot index, which
-the program checks below FD_MAX before it reaches the word). -/
+/-- A slot's, a flag's or a mark's word, `t * FD_MAX + i` in the model,
+is the table's field in C (the stride FD_MAX exceeds every slot index,
+which the program checks below FD_MAX before it reaches the word). -/
 def slotC (name : String) : Expr → Option String
   | .add (.mul (.var t) _) (.var i) =>
       if name = "slot" then some s!"{t}->fd[{i}]"
       else if name = "cloex" then some s!"{t}->cloexec[{i}]"
+      else if name = "resv" then some s!"{t}->reserved[{i}]"
       else none
   | _ => none
 
@@ -31,7 +32,7 @@ def ctx : Ctx where
     if x = "fdt" ∨ x = "src" ∨ x = "nt" then "struct fdtable *"
     else if x = "f" ∨ x = "s" ∨ x = "of" then "struct file *"
     else "uint64_t"
-  wordType := fun x => if x = "slot" then "struct file *" else if x = "cloex" then "uint8_t" else "uint64_t"
+  wordType := fun x => if x = "slot" then "struct file *" else if x = "cloex" ∨ x = "resv" then "uint8_t" else "uint64_t"
   indexType := fun x => if x = "refs" then "struct fdtable *" else "uint64_t"
 
 def copyFn : Fn :=
@@ -50,6 +51,16 @@ def installFn : Fn :=
   { name := "fd_install", params := "struct fdtable *fdt, struct file *f, bool cloexec, uint64_t minfd",
     paramNames := ["fdt", "f", "cloexec", "minfd"], body := install acquire release,
     retType := "uint64_t", retVal := some (.var "r") }
+def reserveFn : Fn :=
+  { name := "fd_reserve", params := "struct fdtable *fdt, uint64_t minfd",
+    paramNames := ["fdt", "minfd"], body := reserve acquire release,
+    retType := "uint64_t", retVal := some (.var "r") }
+def commitFn : Fn :=
+  { name := "fd_commit", params := "struct fdtable *fdt, uint64_t fd, struct file *f, bool cloexec",
+    paramNames := ["fdt", "fd", "f", "cloexec"], body := commit acquire release }
+def unreserveFn : Fn :=
+  { name := "fd_unreserve", params := "struct fdtable *fdt, uint64_t fd", paramNames := ["fdt", "fd"],
+    body := unreserve acquire release }
 def lookupFn : Fn :=
   { name := "fd_lookup", params := "struct fdtable *fdt, uint64_t fd", paramNames := ["fdt", "fd"],
     body := lookup acquire release, retType := "struct file *", retVal := some (.var "f") }
@@ -73,7 +84,9 @@ def header : String :=
  * Generated from files/fd.lean by `lake build fd_gen`. Do not edit.
  * The Lean files hold the descriptor table's operations, the proofs
  * (files/fd_inv.lean: open_file_count, freed_unnamed, table_count,
- * teardown_alone, get_live) and the printer that produced this text.
+ * teardown_alone, get_live; reserved_empty, reserved_count,
+ * reserved_alone, handout_unreserved, reserved_unseen) and the
+ * printer that produced this text.
  * The lock is the adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); a file's count moves by vfs.c's
  * file_get and file_put; a table is made and freed by
@@ -93,4 +106,4 @@ end Files.Fd
 def main : IO Unit :=
   IO.print (Model.emit Files.Fd.ctx Files.Fd.header
     [Files.Fd.copyFn, Files.Fd.getFn, Files.Fd.putFn, Files.Fd.closeExecFn, Files.Fd.installFn,
-     Files.Fd.lookupFn, Files.Fd.closeFn, Files.Fd.dup2Fn, Files.Fd.getClFn, Files.Fd.setClFn])
+     Files.Fd.reserveFn, Files.Fd.commitFn, Files.Fd.unreserveFn, Files.Fd.lookupFn, Files.Fd.closeFn, Files.Fd.dup2Fn, Files.Fd.getClFn, Files.Fd.setClFn])

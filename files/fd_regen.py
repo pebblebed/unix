@@ -1,14 +1,14 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 # Regenerate the step theorem's windows over files/fd.lean's program
 # (HACKING.md, traps: generate the mechanical parts of a large module):
-# files/fd_w1.lean, fd_w2.lean and fd_w3.lean, each four windows of
-# 30 pcs, every pc closed by the macro of its instruction's kind from
+# files/fd_w1.lean, fd_w2.lean and fd_w3.lean, sixteen windows of
+# 30 pcs between them, every pc closed by the macro of its instruction's kind from
 # files/fd_step.lean. The kinds are listed here by pc; a pc not listed
 # writes no shared word and is closed by fd_local. When the program
 # changes, renumber the lists from the new prog_eq, then from the
 # repository root:
 #   python3 files/fd_regen.py
-N = 343
+N = 459
 KIND = {}
 def put(pcs, m):
     for p in pcs:
@@ -17,24 +17,33 @@ put([0], 'fd_cur hp')
 put([1], 'fd_irr hp')
 put([8, 22], 'fd_tlive hp')
 put([10, 24], 'fd_refs1 hp')
-put([35, 97, 133, 157, 190, 230, 254, 276], 'fd_acq hp')
-put([44, 140, 202], 'fd_fget hp')
-KIND[45] = 'fd_slot hp (g_cpFreshA _ (Nat.le_refl _) (by omega))'
-KIND[106] = 'fd_slot hp g_inZ'
-KIND[163] = 'fd_slot hp g_clF'
-KIND[203] = 'fd_slot hp g_dpO'
-KIND[287] = 'fd_slot hp g_ceS'
-KIND[318] = 'fd_slot hp g_tdF'
-put([48, 107, 164, 206, 261, 288, 326], 'fd_irr hp')
-put([51, 108, 114, 142, 165, 197, 207, 239, 264, 292], 'fd_rel hp')
+put([35, 97, 134, 158, 191, 237, 261, 286, 317, 357, 371, 392], 'fd_acq hp')
+put([44, 141, 209], 'fd_fget hp')
+NULLV = '(fun hv => absurd rfl hv)'
+KIND[45] = ('fd_slot hp (g_cpFreshA _ (Nat.le_refl _) (by omega)) '
+            '(fun _ => h.copy_resv k ⟨by omega, l_ntNZ⟩ (by omega) (by simp [heldR, hp]))')
+KIND[107] = 'fd_slot hp g_inZ (fun _ => g_inRZ)'
+KIND[164] = 'fd_slot hp g_clF ' + NULLV
+KIND[210] = 'fd_slot hp g_dpO (fun _ => g_dpRZ)'
+KIND[363] = 'fd_slot hp g_cmSZ (fun _ => g_cmRZ)'
+KIND[403] = 'fd_slot hp g_ceS ' + NULLV
+KIND[434] = 'fd_slot hp g_tdF ' + NULLV
+KIND[296] = 'fd_resv hp g_r1RZ (fun _ => g_r1SZ) trivial'
+KIND[327] = 'fd_resv hp g_r2RZ (fun _ => g_r2SZ) trivial'
+OWN = '(h.resv_own k (held_ra (by omega) (by omega) (by omega)))'
+EMPTY = ('(h.rempty ((s.cpu k).l "fdt" * 128 + (s.cpu k).l "fd") (by rw [' + OWN[1:-1] + ']; decide))')
+KIND[362] = 'fd_resv hp ' + OWN + ' ' + NULLV + ' ' + EMPTY
+KIND[376] = 'fd_resv hp ' + OWN + ' ' + NULLV + ' trivial'
+put([48, 108, 165, 213, 268, 364, 404, 442], 'fd_irr hp')
+put([51, 109, 115, 143, 166, 198, 203, 214, 246, 271, 297, 303, 328, 334, 365, 377, 408], 'fd_rel hp')
 put([53, 64], 'fd_box hp')
 put([63], 'fd_get hp')
 put([72], 'fd_take hp')
-put([85], 'fd_falloc hp')
-put([168, 171, 210, 213, 295, 298, 320, 323, 335, 338], 'fd_fput hp')
-put([306, 309], 'fd_tput hp')
-put([329], 'fd_free hp')
-DEAD = {30, 38, 100, 111, 136, 160, 193, 199, 233, 257, 279, 313}
+put([85, 346], 'fd_falloc hp')
+put([169, 172, 217, 220, 411, 414, 436, 439, 451, 454], 'fd_fput hp')
+put([422, 425], 'fd_tput hp')
+put([445], 'fd_free hp')
+DEAD = {30, 38, 100, 112, 137, 161, 194, 200, 206, 240, 264, 289, 300, 320, 331, 360, 374, 395, 429}
 
 def close(pc):
     if pc in DEAD:
@@ -81,6 +90,6 @@ def window(w):
         out.append('  · omega')
     return '\n'.join(out) + '\n'
 
-for m, ws in [(1, range(0, 4)), (2, range(4, 8)), (3, range(8, 12))]:
+for m, ws in [(1, range(0, 5)), (2, range(5, 10)), (3, range(10, 16))]:
     text = HEAD.format(a=ws[0], b=ws[-1]) + '\n'.join(window(w) for w in ws) + '\nend Files.Fd\n'
     open(f'files/fd_w{m}.lean', 'w').write(text)

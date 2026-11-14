@@ -157,6 +157,22 @@ theorem fd_freed_unnamed {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (x :
     (∀ j, j < SB → s.g "slot" j ≠ x) ∧ ∀ c, x ∉ heldF (rmap.abs (s.cpu c)) :=
   Files.Fd.freed_unnamed h x hx hz
 
+open Model Files.Fd in
+/-- fd_inv.lean, `reserved_empty`: a descriptor slot that is reserved
+(taken by fd_reserve, not yet committed or given back) names no file,
+so it holds no reference. -/
+theorem fd_reserved_empty {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (a : Nat)
+    (hr : s.g "resv" a ≠ 0) : s.g "slot" a = 0 :=
+  Files.Fd.reserved_empty h a hr
+
+open Model Files.Fd in
+/-- fd_inv.lean, `reserved_alone`: a reserved slot is one CPU's: no
+other CPU holds it, its holder holds it once, and its mark is set. -/
+theorem fd_reserved_alone {n : Nat} {s : Sys n} (h : Reach progC (init n) s) (a : Nat) {c c' : Fin n}
+    (hne : c ≠ c') (hc : a ∈ heldR (rmap.abs (s.cpu c))) :
+    a ∉ heldR (rmap.abs (s.cpu c')) ∧ (heldR (rmap.abs (s.cpu c))).count a = 1 ∧ s.g "resv" a = 1 :=
+  Files.Fd.reserved_alone h a hne hc
+
 open Model Files.Vn in
 /-- vnode_inv.lean, `freed_unnamed`: a vnode whose count is 0 is named
 nowhere. -/
@@ -172,14 +188,15 @@ def memorySafety : Row where
   theorems := [``MemoryManagement.Frame.one_owner, ``MemoryManagement.Frame.freed_once,
     ``MM.Share.count_refs, ``MM.Share.freed_alone, ``MemoryManagement.Boot.freed_once,
     ``MemoryManagement.Slab.objects_disjoint, ``Threads.Alloc.handed_once,
-    ``Files.Fd.freed_unnamed, ``Files.Vn.freed_unnamed]
+    ``Files.Fd.freed_unnamed, ``Files.Fd.reserved_empty, ``Files.Fd.reserved_alone,
+    ``Files.Vn.freed_unnamed]
   «instance» := [
     "frame: progC (frame.lean's test, the adaptive lock's real bodies), any n CPUs, SC; each CPU's thread gets frame cpu+1 at birth, then allocates or frees at random (NFRAMES := 4 is defined, the theorems do not name it)",
     "share: share.lean's prog, any n CPUs, SC, frames 1..NF with NF := 3 in the test",
     "boot: boot_alloc.lean's prog on one CPU (Sys 1), whatever the memory map's entries and the module's range",
     "slab: progC of slab.lean (real lock bodies), any n CPUs, NFR := 1024 frames, reachability only by steps `Allowed` admits (DReachC)",
     "thread records: thread_alloc.lean's prog, any n CPUs, NREC := 64",
-    "open files: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 128",
+    "open files and reserved descriptors: fd.lean's progC, any n CPUs, NT := 3 tables, NF := 3 files, FDMAX := 128; a CPU holds at most two slots reserved at once, both in its own table",
     "vnodes: vnode.lean's prog, any n CPUs, NV := 3, NF := 3, NM := 2, no lock"]
   trusted := [
     "memory_management/page_alloc/frame_prims.h (frame_bad_free panics on a second free)",

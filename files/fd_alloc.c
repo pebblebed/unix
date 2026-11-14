@@ -2,9 +2,10 @@
 /* The descriptor table's storage: made zeroed with its lock free and
  * one share, and freed. Trusted; the operations on a table are fd.c,
  * generated from files/fd.lean, whose model takes this allocator as
- * handing out a table no one names, every slot and flag zero and the
- * lock free, and fdtable_free as returning one whose slots are empty
- * and whose last share is gone (fdtable_put's teardown). */
+ * handing out a table no one names, every slot, flag and reserved mark
+ * zero and the lock free, and fdtable_free as returning one whose
+ * slots are empty and whose last share is gone (fdtable_put's
+ * teardown). */
 #include <stddef.h>
 #include "files/fd.h"
 #include "memory_management/slab_alloc/slab.h"

@@ -29,6 +29,7 @@ struct fdtable {
     uint64_t refs;                  /* groups sharing the table; RMW */
     struct file *fd[FD_MAX];        /* each a reference to its file */
     uint8_t cloexec[FD_MAX];        /* 1: closed by exec */
+    uint8_t reserved[FD_MAX];       /* 1: reserved, fd[] still NULL */
 };
 
 struct fscontext {
@@ -55,9 +56,25 @@ void fdtable_put(struct fdtable *t);
 void fdtable_close_exec(struct fdtable *t);
 
 /* Install f (the caller's reference, which the table takes over) in
- * the lowest free slot at or above minfd: the descriptor, or
- * ERR(EMFILE) with the reference still the caller's. */
+ * the lowest slot at or above minfd that is empty and not reserved:
+ * the descriptor, or ERR(EMFILE) with the reference still the
+ * caller's. */
 uint64_t fd_install(struct fdtable *t, struct file *f, bool cloexec, uint64_t minfd);
+/* Descriptors reserved before they are installed (Linux's
+ * get_unused_fd_flags, fd_install, put_unused_fd). fd_reserve marks
+ * the lowest slot at or above minfd that is empty and not reserved
+ * and answers its number, or ERR(EMFILE): the slot is the caller's
+ * until it commits or gives it back, names no file meanwhile (a
+ * lookup or a close of it finds nothing, EBADF; a dup2 onto it is
+ * EBUSY) and holds no reference; no other call is handed it.
+ * fd_commit puts f (the caller's reference, which the table takes
+ * over) in a slot the caller reserved; fd_unreserve gives such a
+ * slot back, empty. Both must be given a slot of this table that the
+ * caller reserved and has neither committed nor given back, and
+ * neither fails (files/fd_inv.lean, reserved_empty, reserved_alone). */
+uint64_t fd_reserve(struct fdtable *t, uint64_t minfd);
+void fd_commit(struct fdtable *t, uint64_t fd, struct file *f, bool cloexec);
+void fd_unreserve(struct fdtable *t, uint64_t fd);
 /* The file a descriptor names, with a reference for the caller, or
  * NULL. */
 struct file *fd_lookup(struct fdtable *t, uint64_t fd);
@@ -65,7 +82,8 @@ struct file *fd_lookup(struct fdtable *t, uint64_t fd);
 uint64_t fd_close(struct fdtable *t, uint64_t fd);
 /* dup2 and dup3: newfd names oldfd's file (closing what it named),
  * returning newfd; oldfd == newfd is EINVAL for dup3 and a no-op for
- * dup2 (the caller says which). */
+ * dup2 (the caller says which); a newfd another thread has reserved
+ * is ERR(EBUSY), as on Linux. */
 uint64_t fd_dup2(struct fdtable *t, uint64_t oldfd, uint64_t newfd, bool cloexec);
 /* The close-on-exec bit of a descriptor: read (0 or 1, or ERR(EBADF))
  * and set. */

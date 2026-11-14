@@ -14,9 +14,9 @@ data-race-freedom theorem's footprint form to the concrete program
 so that what is proved under SC holds of every state the program
 reaches under TSO, up to the store buffers.
 
-The words the module stores plainly are a table's slots and
-close-on-exec flags and, in the allocator's contract, a new table's
-count. Everything else is written by read-modify-writes, which drain:
+The words the module stores plainly are a table's slots,
+close-on-exec flags and reserved marks and, in the allocator's
+contract, a new table's count. Everything else is written by read-modify-writes, which drain:
 the counts' increments and decrements, the lock, the test's box, the
 allocator's claim and its free.
 
@@ -25,11 +25,21 @@ table's lock. So the one-lock theorem does not apply, and the
 footprint of a CPU (`Pend`) is, by where it stands (`own`):
 
 * in a section of a table's lock, after the acquire (`inL`): the
-  slots and flags of the table `l`;
+  slots, flags and marks of the table `l`;
 * in the copy's scan (`inN`): those of the new table `nt` as well,
   which the copier fills with the source's lock held, not its own;
 * in the last put's teardown (`inF`): those of the table `fdt`, whose
   last share is gone, with no lock.
+
+A reserved mark falls in the first case alone: it is stored by
+fd_reserve, fd_commit and fd_unreserve, each inside a section of the
+table's lock, and read by fd_install, fd_reserve and fd_dup2 inside
+theirs; the copy and the teardown never touch one (a new table's
+marks are zero from the allocator, and a table being closed has none
+set: `Inv.rcount`, since who holds a slot reserved holds a share).
+So a mark is named by the three pairs of locals the sections use
+(`fdt` with `i`, `fd` or `newfd`: `chkSlot`), and the argument for a
+slot under a lock carries it unchanged.
 
 Each is left only through a draining instruction (the release's
 exchange, the free's), which is a fact of the program text, and the
@@ -53,9 +63,9 @@ CPUs:
 * `fd_tso`: `T.view`, the state with every store buffer drained, is
   reachable under SC, so every theorem of fd_inv.lean transfers to
   it; the pcs and locals are `T`'s own.
-* `slot_pending_tso`, `count_pending_tso`: a store pending to a slot
-  or a flag is to a table its CPU has a stake in (no other CPU has
-  one); a store pending to a count is to a table whose only share is
+* `slot_pending_tso`, `count_pending_tso`: a store pending to a slot,
+  a flag or a mark is to a table its CPU has a stake in (no other CPU
+  has one); a store pending to a count is to a table whose only share is
   its CPU's, not in the box.
 * `unprot_tso`: a word of any other name is in memory as the view
   has it: the files' counts, the box, the allocator's words.
@@ -65,6 +75,11 @@ CPUs:
   count of zero means no slot and no holder; a get is of a live file.
 * `table_count_tso`, `teardown_alone_tso`: the table's count and the
   teardown's solitude, of the view.
+* `reserved_empty_tso`, `reserved_count_tso`, `reserved_alone_tso`,
+  `handout_unreserved_tso`, `reserved_unseen_tso`: the reserved slots'
+  theorems, of the view (a mark and a slot are stored plainly, so
+  memory has them once the storing CPU's buffer drains, which its
+  release does before another CPU can take the lock).
 
 What it rests on beyond fd_inv.lean: the allocator's free drains the
 caller's buffer (files/fd.lean's header: `kfree` takes the slab's
@@ -85,31 +100,37 @@ variable {n : Nat}
 
 /-- A section of a table's lock, from the acquire's return to the
 release's exchange: the copy's, install's (to either release),
-lookup's, close's, dup2's (to either release), the flag's read and
-set, exec's close. -/
+lookup's, close's, dup2's (to any of its three releases), the flag's
+read and set, each reserve's (to either release), the commit's, the
+giving back's, exec's close. -/
 def inL (p : Nat) : Bool :=
-  decide ((40 ≤ p ∧ p ≤ 51) ∨ (102 ≤ p ∧ p ≤ 108) ∨ (111 ≤ p ∧ p ≤ 114) ∨ (138 ≤ p ∧ p ≤ 142) ∨
-          (162 ≤ p ∧ p ≤ 165) ∨ (195 ≤ p ∧ p ≤ 197) ∨ (199 ≤ p ∧ p ≤ 207) ∨ (235 ≤ p ∧ p ≤ 239) ∨
-          (259 ≤ p ∧ p ≤ 264) ∨ (281 ≤ p ∧ p ≤ 292))
+  decide ((40 ≤ p ∧ p ≤ 51) ∨ (102 ≤ p ∧ p ≤ 109) ∨ (112 ≤ p ∧ p ≤ 115) ∨ (139 ≤ p ∧ p ≤ 143) ∨
+          (163 ≤ p ∧ p ≤ 166) ∨ (196 ≤ p ∧ p ≤ 198) ∨ (200 ≤ p ∧ p ≤ 203) ∨ (206 ≤ p ∧ p ≤ 214) ∨
+          (242 ≤ p ∧ p ≤ 246) ∨ (266 ≤ p ∧ p ≤ 271) ∨ (397 ≤ p ∧ p ≤ 408) ∨ (291 ≤ p ∧ p ≤ 297) ∨
+          (300 ≤ p ∧ p ≤ 303) ∨ (322 ≤ p ∧ p ≤ 328) ∨ (331 ≤ p ∧ p ≤ 334) ∨ (362 ≤ p ∧ p ≤ 365) ∨
+          (376 ≤ p ∧ p ≤ 377))
 /-- The copy's scan, to the release of the source. -/
 def inN (p : Nat) : Bool := decide (41 ≤ p ∧ p ≤ 51)
 /-- The teardown's scan, to the free. -/
-def inF (p : Nat) : Bool := decide (315 ≤ p ∧ p ≤ 329)
+def inF (p : Nat) : Bool := decide (431 ≤ p ∧ p ≤ 445)
 
 /-- Slot or flag `I` of table `T`, both locals. -/
 def slotRef (w T I : String) : Ref := Ref.at w (.add (.mul (.var T) fdMax) (.var I))
 
 theorem slotRef_eval (c : Cpu) (w T I : String) : (slotRef w T I).eval c = c.l T * 128 + c.l I := rfl
 
-/-- Where a slot or a flag is accessed, by the locals that name it. -/
+/-- Where a slot, a flag or a mark is accessed, by the locals that
+name it. -/
 def sSrc (p : Nat) : Bool := decide (42 ≤ p ∧ p ≤ 47)
 def sNt (p : Nat) : Bool := decide (45 ≤ p ∧ p ≤ 48)
 def sFi (p : Nat) : Bool :=
-  decide ((104 ≤ p ∧ p ≤ 107) ∨ (283 ≤ p ∧ p ≤ 288) ∨ (316 ≤ p ∧ p ≤ 326))
+  decide ((104 ≤ p ∧ p ≤ 108) ∨ (399 ≤ p ∧ p ≤ 404) ∨ (432 ≤ p ∧ p ≤ 442) ∨ (293 ≤ p ∧ p ≤ 296) ∨
+          (324 ≤ p ∧ p ≤ 327))
 def sFd (p : Nat) : Bool :=
-  decide (p = 138 ∨ (162 ≤ p ∧ p ≤ 164) ∨ (235 ≤ p ∧ p ≤ 237) ∨ (259 ≤ p ∧ p ≤ 261))
-def sOld (p : Nat) : Bool := decide (p = 195)
-def sNew (p : Nat) : Bool := decide (200 ≤ p ∧ p ≤ 206)
+  decide (p = 139 ∨ (163 ≤ p ∧ p ≤ 165) ∨ (242 ≤ p ∧ p ≤ 244) ∨ (266 ≤ p ∧ p ≤ 268) ∨
+          (362 ≤ p ∧ p ≤ 364) ∨ p = 376)
+def sOld (p : Nat) : Bool := decide (p = 196)
+def sNew (p : Nat) : Bool := decide ((201 ≤ p ∧ p ≤ 203) ∨ (207 ≤ p ∧ p ≤ 213))
 
 /-! ## The per-instruction check -/
 
@@ -122,10 +143,10 @@ def Instr.isStoreOne : Instr → Bool
   | .store _ e => e == .lit 1
   | _ => false
 
-/-- Every plain store is to a slot, a flag or a count. -/
+/-- Every plain store is to a slot, a flag, a mark or a count. -/
 def chkStore (ins : Instr) : Bool :=
   match ins with
-  | .store r _ => r.name == "slot" || r.name == "cloex" || r.name == "refs"
+  | .store r _ => r.name == "slot" || r.name == "cloex" || r.name == "resv" || r.name == "refs"
   | _ => true
 
 /-- No context operation. -/
@@ -146,7 +167,7 @@ locals, at that pair's pcs. -/
 def chkSlot (pc : Nat) (ins : Instr) : Bool :=
   match ins.ref? with
   | none => true
-  | some r => !(r.name == "slot" || r.name == "cloex") ||
+  | some r => !(r.name == "slot" || r.name == "cloex" || r.name == "resv") ||
       ((r == slotRef r.name "src" "i" && sSrc (rmap.φ pc)) ||
        (r == slotRef r.name "nt" "i" && sNt (rmap.φ pc)) ||
        (r == slotRef r.name "fdt" "i" && sFi (rmap.φ pc)) ||
@@ -163,7 +184,7 @@ def chkRefs (pc : Nat) (ins : Instr) : Bool :=
       ((r == refsOf (.var "nt") && (rmap.φ pc == 10 || rmap.φ pc == 24) &&
           rmap.φ (pc + 1) == rmap.φ pc + 1 && Instr.isStoreOne ins) ||
        (r == refsOf (.var "fdt") &&
-          (rmap.φ pc == 63 || rmap.φ pc == 305 || rmap.φ pc == 306 || rmap.φ pc == 309) &&
+          (rmap.φ pc == 63 || rmap.φ pc == 421 || rmap.φ pc == 422 || rmap.φ pc == 425) &&
           !Instr.isStore ins))
 
 def insCheck (pc : Nat) (ins : Instr) : Bool :=
@@ -196,14 +217,24 @@ theorem chk6 : (List.range' 600 100).all chkAt = true := by decide +kernel
 set_option maxRecDepth 100000 in
 theorem chk7 : (List.range' 700 100).all chkAt = true := by decide +kernel
 set_option maxRecDepth 100000 in
-theorem chk8 : (List.range' 800 93).all chkAt = true := by decide +kernel
+theorem chk8 : (List.range' 800 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk9 : (List.range' 900 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk10 : (List.range' 1000 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk11 : (List.range' 1100 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk12 : (List.range' 1200 100).all chkAt = true := by decide +kernel
+set_option maxRecDepth 100000 in
+theorem chk13 : (List.range' 1300 46).all chkAt = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 theorem key (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) : insCheck pc ins = true := by
   rw [progC_eq] at hins
-  have hp : pc < 893 := by
+  have hp : pc < 1346 := by
     have := (List.getElem?_eq_some_iff.1 hins).1
-    have e : progCL.length = 893 := by decide +kernel
+    have e : progCL.length = 1346 := by decide +kernel
     omega
   have hmem : ∀ lo len, lo ≤ pc → pc < lo + len → pc ∈ List.range' lo len := fun lo len h1 h2 =>
     List.mem_range'_1.2 ⟨h1, h2⟩
@@ -224,7 +255,17 @@ theorem key (pc : Nat) (ins : Instr) (hins : progC[pc]? = some ins) : insCheck p
     · exact List.all_eq_true.1 chk6 pc (hmem 600 100 (by omega) (by omega))
     by_cases h7 : pc < 800
     · exact List.all_eq_true.1 chk7 pc (hmem 700 100 (by omega) (by omega))
-    · exact List.all_eq_true.1 chk8 pc (hmem 800 93 (by omega) (by omega))
+    by_cases h8 : pc < 900
+    · exact List.all_eq_true.1 chk8 pc (hmem 800 100 (by omega) (by omega))
+    by_cases h9 : pc < 1000
+    · exact List.all_eq_true.1 chk9 pc (hmem 900 100 (by omega) (by omega))
+    by_cases h10 : pc < 1100
+    · exact List.all_eq_true.1 chk10 pc (hmem 1000 100 (by omega) (by omega))
+    by_cases h11 : pc < 1200
+    · exact List.all_eq_true.1 chk11 pc (hmem 1100 100 (by omega) (by omega))
+    by_cases h12 : pc < 1300
+    · exact List.all_eq_true.1 chk12 pc (hmem 1200 100 (by omega) (by omega))
+    · exact List.all_eq_true.1 chk13 pc (hmem 1300 46 (by omega) (by omega))
   simpa [chkAt, hins] using hc
 
 theorem key' {pc : Nat} {ins : Instr} (hins : progC[pc]? = some ins) :
@@ -239,7 +280,7 @@ theorem key' {pc : Nat} {ins : Instr} (hins : progC[pc]? = some ins) :
 /-! ## What the check says -/
 
 theorem store_name {pc : Nat} {r : Ref} {e : Expr} (hins : progC[pc]? = some (Instr.store r e)) :
-    r.name = "slot" ∨ r.name = "cloex" ∨ r.name = "refs" := by
+    r.name = "slot" ∨ r.name = "cloex" ∨ r.name = "resv" ∨ r.name = "refs" := by
   have h := (key' hins).1
   simpa [chkStore, or_assoc] using h
 
@@ -261,7 +302,7 @@ theorem win_keep {W : Nat → Bool} {y : String} {pc : Nat} {ins : Instr}
 
 /-- An access to a slot or a flag: the pair of locals and the pcs. -/
 theorem slot_site {pc : Nat} {ins : Instr} {r : Ref} (hins : progC[pc]? = some ins)
-    (hrf : ins.ref? = some r) (hn : r.name = "slot" ∨ r.name = "cloex") :
+    (hrf : ins.ref? = some r) (hn : r.name = "slot" ∨ r.name = "cloex" ∨ r.name = "resv") :
     (r = slotRef r.name "src" "i" ∧ sSrc (rmap.φ pc) = true) ∨
     (r = slotRef r.name "nt" "i" ∧ sNt (rmap.φ pc) = true) ∨
     (r = slotRef r.name "fdt" "i" ∧ sFi (rmap.φ pc) = true) ∨
@@ -269,8 +310,8 @@ theorem slot_site {pc : Nat} {ins : Instr} {r : Ref} (hins : progC[pc]? = some i
     (r = slotRef r.name "fdt" "oldfd" ∧ sOld (rmap.φ pc) = true) ∨
     (r = slotRef r.name "fdt" "newfd" ∧ sNew (rmap.φ pc) = true) := by
   have h := (key' hins).2.2.2.2.2.1
-  have hb : (r.name == "slot" || r.name == "cloex") = true := by
-    rcases hn with h' | h' <;> simp [h']
+  have hb : (r.name == "slot" || r.name == "cloex" || r.name == "resv") = true := by
+    rcases hn with h' | h' | h' <;> simp [h']
   simp only [chkSlot, hrf, hb, Bool.not_true, Bool.false_or, Bool.or_eq_true, Bool.and_eq_true,
     beq_iff_eq] at h
   rcases h with ((((h | h) | h) | h) | h) | h
@@ -297,7 +338,7 @@ theorem refs_site {pc : Nat} {ins : Instr} {r : Ref} (hins : progC[pc]? = some i
     (r = refsOf (.var "nt") ∧ (rmap.φ pc = 10 ∨ rmap.φ pc = 24) ∧ rmap.φ (pc + 1) = rmap.φ pc + 1 ∧
       ∃ r', ins = Instr.store r' (.lit 1)) ∨
     (r = refsOf (.var "fdt") ∧
-      (rmap.φ pc = 63 ∨ rmap.φ pc = 305 ∨ rmap.φ pc = 306 ∨ rmap.φ pc = 309) ∧
+      (rmap.φ pc = 63 ∨ rmap.φ pc = 421 ∨ rmap.φ pc = 422 ∨ rmap.φ pc = 425) ∧
       ∀ r' e, ins ≠ Instr.store r' e) := by
   have h := (key' hins).2.2.2.2.2.2
   have hb : (r.name == "refs") = true := by simp [hn]
@@ -329,12 +370,12 @@ def Sole (s : Sys n) (j : Fin n) (x : Nat) : Prop :=
   1 ≤ x ∧ s.g "refs" x = 1 ∧ 1 ≤ (heldT (rmap.abs (s.cpu j))).count x
 
 /-- The words the module stores plainly. -/
-def protW (w : String) : Prop := w = "slot" ∨ w = "cloex" ∨ w = "refs"
+def protW (w : String) : Prop := w = "slot" ∨ w = "cloex" ∨ w = "resv" ∨ w = "refs"
 
 /-- The words CPU `j`'s buffer may hold in state `s`: the slots and
 flags of a table it owns, and the count of a table it alone shares. -/
 def Pend (s : Sys n) (j : Fin n) (w : String) (x : Nat) : Prop :=
-  ((w = "slot" ∨ w = "cloex") ∧ ∃ t, own (s.cpu j) t ∧ t * 128 ≤ x ∧ x < t * 128 + 128) ∨
+  ((w = "slot" ∨ w = "cloex" ∨ w = "resv") ∧ ∃ t, own (s.cpu j) t ∧ t * 128 ≤ x ∧ x < t * 128 + 128) ∨
   (w = "refs" ∧ Sole s j x)
 
 /-! ## Facts of the concrete program, through the refinement -/
@@ -359,17 +400,24 @@ theorem ownA_stake {c : Cpu} (hl : LocOK c) {t : Nat} (h : ownA c t) : stake c t
   rcases h with ⟨hp, e⟩ | ⟨hp, e⟩ | ⟨hp, e⟩
   · refine Or.inl ⟨?_, e⟩
     simp only [inL, decide_eq_true_eq] at hp
-    rcases hp with h | h | h | h | h | h | h | h | h | h
+    rcases hp with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
     · exact Or.inl (Or.inr (Or.inr h))
     · exact Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h))))
     · exact Or.inr (Or.inl (Or.inr (Or.inr (Or.inr h))))
     · exact Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h))))
     · exact Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h)))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h)))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr h)))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr (Or.inl h))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr (Or.inr h))))))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h)))))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h))))))))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h)))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h)))))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr h)))))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl h))))))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inr h))))))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (Or.inr (Or.inr h))))))))))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))))))))))
   · simp only [inN, decide_eq_true_eq] at hp
     exact Or.inr (Or.inl ⟨⟨Or.inr (by omega), hl.ntNZ (by omega)⟩, e⟩)
   · simp only [inF, decide_eq_true_eq] at hp
@@ -386,7 +434,7 @@ theorem own_excl {s : Sys n} (hr : Reach progC (init n) s) {i j : Fin n} (hij : 
 index below FD_MAX. -/
 theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : Instr} {r : Ref}
     (hins : progC[(s.cpu k).pc]? = some ins) (hrf : ins.ref? = some r)
-    (hn : r.name = "slot" ∨ r.name = "cloex") :
+    (hn : r.name = "slot" ∨ r.name = "cloex" ∨ r.name = "resv") :
     ∃ t i, own (s.cpu k) t ∧ i < 128 ∧ r.eval (s.cpu k) = t * 128 + i := by
   obtain ⟨a, hI, -, hc⟩ := refines hr
   have hl := hI.loc k
@@ -407,15 +455,19 @@ theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : In
     refine fin "nt" "i" e rfl rfl (Or.inr (Or.inl ⟨?_, rfl⟩)) (hl.iCp2 (by omega))
     simp only [inN, decide_eq_true_eq]; omega
   · rw [← hpc] at hp; simp only [sFi, decide_eq_true_eq] at hp
-    rcases hp with hp | hp | hp
+    rcases hp with hp | hp | hp | hp | hp
     · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lIn (by omega)⟩) (hl.iIn2 (by omega))
       simp only [inL, decide_eq_true_eq]; omega
     · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lCe (by omega)⟩) (hl.iCe2 (by omega))
       simp only [inL, decide_eq_true_eq]; omega
     · refine fin "fdt" "i" e rfl rfl (Or.inr (Or.inr ⟨?_, rfl⟩)) (hl.iTd2 (by omega))
       simp only [inF, decide_eq_true_eq]; omega
+    · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lR1 (by omega)⟩) (hl.iR1b (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "i" e rfl rfl (Or.inl ⟨?_, hl.lR2 (by omega)⟩) (hl.iR2b (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
   · rw [← hpc] at hp; simp only [sFd, decide_eq_true_eq] at hp
-    rcases hp with hp | hp | hp | hp
+    rcases hp with hp | hp | hp | hp | hp | hp
     · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lLu (by omega)⟩) (hl.fdLu (by omega))
       simp only [inL, decide_eq_true_eq]; omega
     · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lCl (by omega)⟩) (hl.fdCl (by omega))
@@ -423,6 +475,12 @@ theorem acc_slot {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) {ins : In
     · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lGc (by omega)⟩) (hl.fdGc (by omega))
       simp only [inL, decide_eq_true_eq]; omega
     · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lSc (by omega)⟩) (hl.fdSc (by omega))
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lCm (by omega)⟩)
+        (by have := hl.fdRa (by omega); have := hl.raB (by omega); omega)
+      simp only [inL, decide_eq_true_eq]; omega
+    · refine fin "fdt" "fd" e rfl rfl (Or.inl ⟨?_, hl.lUr (by omega)⟩)
+        (by have := hl.fdRa (by omega); have := hl.raB (by omega); omega)
       simp only [inL, decide_eq_true_eq]; omega
   · rw [← hpc] at hp; simp only [sOld, decide_eq_true_eq] at hp
     refine fin "fdt" "oldfd" e rfl rfl (Or.inl ⟨?_, hl.lDp (by omega)⟩) (hl.fdDp (by omega)).1
@@ -538,7 +596,7 @@ theorem sole_own {s : Sys n} (hr : Reach progC (init n) s) (k : Fin n) (v : Nat)
     apply step_g_frame progC s k v hins
     intro r hwr hh
     obtain ⟨e, rfl⟩ := Instr.wref_plain hwr hd
-    rcases store_name hins with h | h | h <;> rw [h] at hh <;> exact absurd hh.1 (by decide)
+    rcases store_name hins with h | h | h | h <;> rw [h] at hh <;> exact absurd hh.1 (by decide)
   refine ⟨h1, hrefs', ?_⟩
   rw [heldT_abs hc k] at hcnt
   rw [heldT_abs hc' k]
@@ -583,10 +641,11 @@ theorem footprint : Footprint (n := n) progC protW Pend where
   plain := fun _ _ _ h => store_name h
   pendProt := fun _ _ _ _ h => by
     rcases h with ⟨h, -⟩ | ⟨h, -⟩
-    · rcases h with h | h
+    · rcases h with h | h | h
       · exact Or.inl h
       · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr h)
+      · exact Or.inr (Or.inr (Or.inl h))
+    · exact Or.inr (Or.inr (Or.inr h))
   noSwitch := fun _ _ _ a b h => absurd rfl ((no_ctx h).1 a b)
   keepOwn := fun s hr k v ins hins hdr w x hp => by
     rcases hp with ⟨hw, t, ho, h1, h2⟩ | ⟨hw, hsole⟩
@@ -598,19 +657,21 @@ theorem footprint : Footprint (n := n) progC protW Pend where
       rw [step_cpu_ne s k j v hjk]; exact ho
     · exact Or.inr ⟨hw, sole_other hr hjk v hsole⟩
   stored := fun s hr k v r e hins => by
-    rcases store_name hins with hn | hn | hn
+    rcases store_name hins with hn | hn | hn | hn
     · obtain ⟨t, i, ho, hi, ev⟩ := acc_slot hr k hins rfl (Or.inl hn)
       exact Or.inl ⟨Or.inl hn, t, own_keep k v hins rfl ho, by omega, by omega⟩
-    · obtain ⟨t, i, ho, hi, ev⟩ := acc_slot hr k hins rfl (Or.inr hn)
-      exact Or.inl ⟨Or.inr hn, t, own_keep k v hins rfl ho, by omega, by omega⟩
+    · obtain ⟨t, i, ho, hi, ev⟩ := acc_slot hr k hins rfl (Or.inr (Or.inl hn))
+      exact Or.inl ⟨Or.inr (Or.inl hn), t, own_keep k v hins rfl ho, by omega, by omega⟩
+    · obtain ⟨t, i, ho, hi, ev⟩ := acc_slot hr k hins rfl (Or.inr (Or.inr hn))
+      exact Or.inl ⟨Or.inr (Or.inr hn), t, own_keep k v hins rfl ho, by omega, by omega⟩
     · exact Or.inr ⟨hn, sole_stored hr k v hins hn⟩
   apartPend := fun s hr i j hij w x hi hj => by
     rcases hi with ⟨hwi, t, hoi, a1, a2⟩ | ⟨hwi, hsi⟩ <;>
       rcases hj with ⟨hwj, t', hoj, b1, b2⟩ | ⟨hwj, hsj⟩
     · have : t = t' := by omega
       subst this; exact own_excl hr hij hoi hoj
-    · subst hwj; rcases hwi with h | h <;> exact absurd h (by decide)
-    · subst hwi; rcases hwj with h | h <;> exact absurd h (by decide)
+    · subst hwj; rcases hwi with h | h | h <;> exact absurd h (by decide)
+    · subst hwi; rcases hwj with h | h | h <;> exact absurd h (by decide)
     · exact two_holders hr hij hsi.1 hsi.2.1 hsi.2.2 hsj.2.2
   apartAcc := fun s hr i j hij ins r hins hrf _ hp => by
     rcases hp with ⟨hw, t', hoj, b1, b2⟩ | ⟨hw, hsj⟩
@@ -629,11 +690,11 @@ buffers drained, a state the program reaches under SC. -/
 theorem fd_tso {T : SysT n} (h : ReachT progC (initT n) T) : Reach progC (init n) T.view :=
   (drf_tso_foot footprint h).1
 
-/-- A store pending to a slot or a flag is to a table its CPU has a
-stake in: its lock, its copy into it, or its teardown. No other CPU
+/-- A store pending to a slot, a flag or a mark is to a table its CPU
+has a stake in: its lock, its copy into it, or its teardown. No other CPU
 has one (`Inv.excl`; `teardown_alone_tso`). -/
 theorem slot_pending_tso {T : SysT n} (h : ReachT progC (initT n) T) (j : Fin n)
-    (e : String × Nat × Nat) (he : e ∈ T.buf j) (hn : e.1 = "slot" ∨ e.1 = "cloex") :
+    (e : String × Nat × Nat) (he : e ∈ T.buf j) (hn : e.1 = "slot" ∨ e.1 = "cloex" ∨ e.1 = "resv") :
     ∃ t, stake (rmap.abs (T.cpu j)) t ∧ t * 128 ≤ e.2.1 ∧ e.2.1 < t * 128 + 128 := by
   obtain ⟨hr, hb⟩ := drf_tso_foot footprint h
   obtain ⟨a, hI, -, hc⟩ := refines hr
@@ -642,7 +703,7 @@ theorem slot_pending_tso {T : SysT n} (h : ReachT progC (initT n) T) (j : Fin n)
     have hc' : rmap.abs (T.cpu j) = rmap.proj (a.cpu j) := hc j
     rw [hc', stake_proj]
     exact ownA_stake (hI.loc j) ((own_iff hc j t).1 ho)
-  · rcases hn with h' | h' <;> rw [hw] at h' <;> exact absurd h' (by decide)
+  · rcases hn with h' | h' | h' <;> rw [hw] at h' <;> exact absurd h' (by decide)
 
 /-- A store pending to a table's count is to a table whose only share
 is its CPU's: no other CPU holds one and it is not in the box. -/
@@ -652,7 +713,7 @@ theorem count_pending_tso {T : SysT n} (h : ReachT progC (initT n) T) (j : Fin n
     ∀ c, c ≠ j → (heldT (rmap.abs (T.cpu c))).count e.2.1 = 0 := by
   obtain ⟨hr, hb⟩ := drf_tso_foot footprint h
   rcases hb j e he with ⟨hw, -⟩ | ⟨-, h1, hrefs, hcnt⟩
-  · rcases hw with h' | h' <;> rw [hn] at h' <;> exact absurd h' (by decide)
+  · rcases hw with h' | h' | h' <;> rw [hn] at h' <;> exact absurd h' (by decide)
   · have e' := table_count hr e.2.1 h1
     rw [hrefs] at e'
     have hge := cpuSum_ge T.view.cpu (fun c => (heldT (rmap.abs c)).count e.2.1) j
@@ -699,8 +760,8 @@ theorem named_live_tso {T : SysT n} (h : ReachT progC (initT n) T) (x : Nat) (hx
 /-- Every file_get under TSO is of a file whose count in memory is
 not zero. -/
 theorem get_live_tso {T : SysT n} (h : ReachT progC (initT n) T) (c : Fin n)
-    (hp : (rmap.abs (T.cpu c)).pc = 44 ∨ (rmap.abs (T.cpu c)).pc = 140 ∨
-      (rmap.abs (T.cpu c)).pc = 202)
+    (hp : (rmap.abs (T.cpu c)).pc = 44 ∨ (rmap.abs (T.cpu c)).pc = 141 ∨
+      (rmap.abs (T.cpu c)).pc = 209)
     (hf : (T.cpu c).l "f" ≠ 0) : 1 ≤ T.g "fcnt" ((T.cpu c).l "f") := by
   rw [← unprot_tso h (by unfold protW; decide) _]
   exact get_live (fd_tso h) c hp hf
@@ -721,6 +782,41 @@ theorem teardown_alone_tso {T : SysT n} (h : ReachT progC (initT n) T) (c : Fin 
       (heldT (rmap.abs (T.cpu c'))).count t = 0 ∧ ¬ stake (rmap.abs (T.cpu c')) t := by
   rw [← unprot_tso h (by unfold protW; decide) 0]
   exact teardown_alone (fd_tso h) c t ht et
+
+/-- A reserved slot is empty, of the view. -/
+theorem reserved_empty_tso {T : SysT n} (h : ReachT progC (initT n) T) (a : Nat)
+    (hr : T.view.g "resv" a ≠ 0) : T.view.g "slot" a = 0 :=
+  reserved_empty (fd_tso h) a hr
+
+/-- A slot's mark is the number of CPUs holding it reserved, at most
+one, of the view. -/
+theorem reserved_count_tso {T : SysT n} (h : ReachT progC (initT n) T) (a : Nat) :
+    T.view.g "resv" a = cpuSum T.view.cpu (fun c => (heldR (rmap.abs c)).count a) ∧
+      T.view.g "resv" a ≤ 1 :=
+  reserved_count (fd_tso h) a
+
+/-- A reserved slot is one CPU's, of the view. -/
+theorem reserved_alone_tso {T : SysT n} (h : ReachT progC (initT n) T) (a : Nat) {c c' : Fin n}
+    (hne : c ≠ c') (hc : a ∈ heldR (rmap.abs (T.view.cpu c))) :
+    a ∉ heldR (rmap.abs (T.view.cpu c')) ∧ (heldR (rmap.abs (T.view.cpu c))).count a = 1 ∧
+      T.view.g "resv" a = 1 :=
+  reserved_alone (fd_tso h) a hne hc
+
+/-- A reserved slot is not handed out again, of the view. -/
+theorem handout_unreserved_tso {T : SysT n} (h : ReachT progC (initT n) T) (c : Fin n) :
+    (((rmap.abs (T.view.cpu c)).pc = 107 ∨ (rmap.abs (T.view.cpu c)).pc = 296 ∨
+        (rmap.abs (T.view.cpu c)).pc = 327) →
+      T.view.g "resv" ((T.view.cpu c).l "fdt" * 128 + (T.view.cpu c).l "i") = 0) ∧
+    ((rmap.abs (T.view.cpu c)).pc = 210 →
+      T.view.g "resv" ((T.view.cpu c).l "fdt" * 128 + (T.view.cpu c).l "newfd") = 0) :=
+  handout_unreserved (fd_tso h) c
+
+/-- A reserved slot is not seen by a get, of the view. -/
+theorem reserved_unseen_tso {T : SysT n} (h : ReachT progC (initT n) T) (c : Fin n)
+    (hp : (rmap.abs (T.view.cpu c)).pc = 140 ∨ (rmap.abs (T.view.cpu c)).pc = 141)
+    (hr : T.view.g "resv" ((T.view.cpu c).l "fdt" * 128 + (T.view.cpu c).l "fd") ≠ 0) :
+    (T.view.cpu c).l "f" = 0 :=
+  reserved_unseen (fd_tso h) c hp hr
 
 /-! No `sorry` beneath the theorems. -/
 

@@ -2,7 +2,9 @@
  * Generated from files/fd.lean by `lake build fd_gen`. Do not edit.
  * The Lean files hold the descriptor table's operations, the proofs
  * (files/fd_inv.lean: open_file_count, freed_unnamed, table_count,
- * teardown_alone, get_live) and the printer that produced this text.
+ * teardown_alone, get_live; reserved_empty, reserved_count,
+ * reserved_alone, handout_unreserved, reserved_unseen) and the
+ * printer that produced this text.
  * The lock is the adaptive lock through its specification
  * (concurrency/adaptive_spec.lean); a file's count moves by vfs.c's
  * file_get and file_put; a table is made and freed by
@@ -21,6 +23,9 @@ struct fdtable * fdtable_get(struct fdtable *fdt);
 void fdtable_put(struct fdtable *fdt);
 void fdtable_close_exec(struct fdtable *fdt);
 uint64_t fd_install(struct fdtable *fdt, struct file *f, bool cloexec, uint64_t minfd);
+uint64_t fd_reserve(struct fdtable *fdt, uint64_t minfd);
+void fd_commit(struct fdtable *fdt, uint64_t fd, struct file *f, bool cloexec);
+void fd_unreserve(struct fdtable *fdt, uint64_t fd);
 struct file * fd_lookup(struct fdtable *fdt, uint64_t fd);
 uint64_t fd_close(struct fdtable *fdt, uint64_t fd);
 uint64_t fd_dup2(struct fdtable *fdt, uint64_t oldfd, uint64_t newfd, bool cloexec);
@@ -121,13 +126,15 @@ uint64_t fd_install(struct fdtable *fdt, struct file *f, bool cloexec, uint64_t 
     uint64_t r;
     uint64_t i;
     struct file *s;
+    uint64_t rv;
     r = ERR(EMFILE);
     if (minfd < FD_MAX) {
         adaptive_acquire(&fdt->lock);
         i = minfd;
         while (i < FD_MAX) {
             s = __atomic_load_n(&fdt->fd[i], __ATOMIC_ACQUIRE);
-            if (s == NULL) {
+            rv = __atomic_load_n(&fdt->reserved[i], __ATOMIC_ACQUIRE);
+            if (s == NULL && rv == 0) {
                 __atomic_store_n(&fdt->fd[i], f, __ATOMIC_RELEASE);
                 __atomic_store_n(&fdt->cloexec[i], cloexec, __ATOMIC_RELEASE);
                 adaptive_release(&fdt->lock);
@@ -141,6 +148,50 @@ uint64_t fd_install(struct fdtable *fdt, struct file *f, bool cloexec, uint64_t 
         r = ERR(EINVAL);
     }
     return r;
+}
+
+uint64_t fd_reserve(struct fdtable *fdt, uint64_t minfd)
+{
+    uint64_t r;
+    uint64_t i;
+    struct file *s;
+    uint64_t rv;
+    r = ERR(EMFILE);
+    if (minfd < FD_MAX) {
+        adaptive_acquire(&fdt->lock);
+        i = minfd;
+        while (i < FD_MAX) {
+            s = __atomic_load_n(&fdt->fd[i], __ATOMIC_ACQUIRE);
+            rv = __atomic_load_n(&fdt->reserved[i], __ATOMIC_ACQUIRE);
+            if (s == NULL && rv == 0) {
+                __atomic_store_n(&fdt->reserved[i], 1, __ATOMIC_RELEASE);
+                adaptive_release(&fdt->lock);
+                r = i;
+                return r;
+            }
+            i = i + 1;
+        }
+        adaptive_release(&fdt->lock);
+    } else {
+        r = ERR(EINVAL);
+    }
+    return r;
+}
+
+void fd_commit(struct fdtable *fdt, uint64_t fd, struct file *f, bool cloexec)
+{
+    adaptive_acquire(&fdt->lock);
+    __atomic_store_n(&fdt->reserved[fd], 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&fdt->fd[fd], f, __ATOMIC_RELEASE);
+    __atomic_store_n(&fdt->cloexec[fd], cloexec, __ATOMIC_RELEASE);
+    adaptive_release(&fdt->lock);
+}
+
+void fd_unreserve(struct fdtable *fdt, uint64_t fd)
+{
+    adaptive_acquire(&fdt->lock);
+    __atomic_store_n(&fdt->reserved[fd], 0, __ATOMIC_RELEASE);
+    adaptive_release(&fdt->lock);
 }
 
 struct file * fd_lookup(struct fdtable *fdt, uint64_t fd)
@@ -181,6 +232,7 @@ uint64_t fd_dup2(struct fdtable *fdt, uint64_t oldfd, uint64_t newfd, bool cloex
 {
     uint64_t r;
     struct file *f;
+    uint64_t rv;
     struct file *of;
     r = ERR(EBADF);
     if (oldfd < FD_MAX && newfd < FD_MAX) {
@@ -188,6 +240,12 @@ uint64_t fd_dup2(struct fdtable *fdt, uint64_t oldfd, uint64_t newfd, bool cloex
         f = __atomic_load_n(&fdt->fd[oldfd], __ATOMIC_ACQUIRE);
         if (f == NULL) {
             adaptive_release(&fdt->lock);
+            return r;
+        }
+        rv = __atomic_load_n(&fdt->reserved[newfd], __ATOMIC_ACQUIRE);
+        if (rv != 0) {
+            adaptive_release(&fdt->lock);
+            r = ERR(EBUSY);
             return r;
         }
         of = __atomic_load_n(&fdt->fd[newfd], __ATOMIC_ACQUIRE);
