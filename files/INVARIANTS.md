@@ -363,14 +363,15 @@ the directory); the file it gets is put exactly once, and the vnode
 it gets handed out through *start or put, exactly one of the two.
 resolve's result errno for errno Linux 6.12's where grain c14 made
 it so (for the empty path: ENOENT without AT_EMPTY_PATH, before dirfd
-is looked at; else start_dir's error; else, for AT_FDCWD, vfs_lookup's
-answer, the cwd; else 0 and the start; for any other path start_dir's
-error, else vfs_lookup's answer); the file start_dir gets put exactly
-once when the call asks for the dirfd at all; the start
-vnode, when there is one, handed out through *out or put, exactly
-one of the two; a result of 0 with *out a vnode with one reference
-(the start or the lookup's, one of the two), an error with no vnode
-and *out as it was; the calls the texts make are those and no other
+is looked at; for AT_FDCWD vfs_lookup's answer, the cwd; else EBADF
+with no file, ENOTDIR with no vnode, a pipe's, owed, and 0 with the
+descriptor's vnode, whatever its type; for any other path start_dir's
+error, else vfs_lookup's answer); the file got (start_dir's or the
+empty path's) put exactly once when the call asks for the dirfd at
+all; the vnode got, when there is one, handed out through *out or
+put, exactly one of the two; a result of 0 with *out a vnode with one
+reference (the descriptor's or the lookup's, one of the two), an
+error with no vnode and *out as it was; the calls the texts make are those and no other
 (calls_eq). Relies on resolve_prims.h's contracts (calls.c: fd_file,
 cwd_is_dir, resolve_path_empty, resolve_path, resolve_at_empty read
 and touch no count but fd_file's one reference; vfs.c's vfs_lookup:

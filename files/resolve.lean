@@ -43,14 +43,21 @@ paths:
             a = resolve_at_empty(atflags);
             if (a == 0) {
                 r = ERR(ENOENT);         -- before dirfd is looked at
+            } else if (dirfd == AT_FDCWD) {
+                r = vfs_lookup(NULL, resolve_path(), out);   -- the cwd
             } else {
-                r = start_dir(dirfd, &start);
-                if (r == 0) {
-                    if (start == NULL) {     -- AT_FDCWD: the cwd
-                        r = vfs_lookup(start, resolve_path(), out);
+                f = fd_file(dirfd);      -- get: the file, a reference
+                if (f == NULL) {
+                    r = ERR(EBADF);
+                } else {
+                    v = file_vnode_get(f);   -- get: its vnode, any type
+                    if (v == NULL) {
+                        r = ERR(ENOTDIR);    -- no vnode (a pipe): owed
                     } else {
-                        *out = start;    -- the start itself, handed out
+                        r = 0;
+                        *out = v;        -- handed out
                     }
+                    file_put(f);         -- the file's one put
                 }
             }
         } else {                         -- the lookup, then the start put
@@ -70,7 +77,14 @@ before dirfd is looked at, as Linux's getname refuses it (the
 hand-written C answered EBADF or ENOTDIR for a bad dirfd first); an
 empty path with AT_EMPTY_PATH and AT_FDCWD names the working
 directory, as vfs_lookup's walk of the empty path from no start does
-(ENOENT before).
+(ENOENT before); an empty path with AT_EMPTY_PATH on a descriptor
+names that descriptor's own vnode whatever its type (start_dir
+refused a non-directory with ENOTDIR), so that branch gets the file
+and its vnode itself and start_dir is not called. A descriptor with no
+vnode (a pipe) stays ENOTDIR, where Linux names the pipe: resolve
+answers a vnode, and its callers stat a vnode, not a file (files/
+calls.c's stat_of has the arm, for fstat); that is owed to a caller
+that takes a file.
 readlinkat, which passes no AT_EMPTY_PATH, is the one caller this
 does not fit: Linux looks at its dirfd first (EBADF for a bad one) and
 answers ENOENT after; resolve cannot tell it from openat, so that is
@@ -118,13 +132,15 @@ vnode got handed out through `*start` or put, exactly one of the two
 
 `resolve_tr`: from every memory, with the ghosts at zero, resolve
 runs to (`RPost`) its result errno for errno (`resR`: for the empty
-path, ENOENT without AT_EMPTY_PATH, else start_dir's error, else
-the lookup's answer with no start (the cwd's) and 0 with the start; for any other, start_dir's
-error, else the lookup's answer), the file put exactly once when the
-call asks for the dirfd at all (`asks`), the start vnode, when there is one, handed out through
+path, ENOENT without AT_EMPTY_PATH, else for AT_FDCWD the lookup's
+answer (the cwd's), else EBADF with no file, ENOTDIR with no vnode,
+and 0 with the descriptor's vnode; for any other, start_dir's
+error, else the lookup's answer), the file got (start_dir's or the
+empty path's) put exactly once when the call asks for the dirfd at
+all (`asks`), the vnode got, when there is one, handed out through
 `*out` or put, exactly one of the two (`vputs + hand = vgets`), and
-the result a vnode with a reference (the start or the lookup's, one
-of the two, in `*out`) when it is 0, an error with no vnode and `*out`
+the result a vnode with a reference (the descriptor's or the
+lookup's, one of the two, in `*out`) when it is 0, an error with no vnode and `*out`
 untouched when it is not. `calls_eq`: the calls the two texts make,
 in order, and no other.
 
@@ -207,8 +223,26 @@ def putStart : Stmt :=
 
 def lookup : Stmt := .call "r = vfs_lookup(start, resolve_path(), out)" lookupBody
 
-/-- start_dir's start, handed out through `*out`. -/
-def handStart : Stmt := .call "*out = start" (.seq (.assign "rout" (v "start")) (one "hand"))
+/-- The lookup from no start: the empty path from it is the cwd. -/
+def lookupNull : Stmt :=
+  .call "r = vfs_lookup(NULL, resolve_path(), out)"
+    (.seq (.load "r" (Ref.at "alkr" NONE))
+      (.ite (.eq (v "r") (.lit 0)) (.seq (.load "rout" (Ref.at "alkv" NONE)) (one "lgets")) .skip))
+
+/-- The empty path with AT_EMPTY_PATH on a descriptor: the descriptor's
+own vnode, whatever its type, handed out through `*out`. A file with
+no vnode (a pipe) is ENOTDIR still: resolve answers a vnode, and the
+stat of such a file is stat_of's other arm, which wants the file. -/
+def ownS : Stmt :=
+  seqs [
+    .call "f = fd_file(dirfd)" fileGetBody,
+    .ite (.eq (v "f") NONE) (.assign "r" (.sym "ERR(EBADF)" eBADF))
+      (seqs [
+        .call "v = file_vnode_get(f)" vnGetBody,
+        .ite (.eq (v "v") NONE) (.assign "r" (.sym "ERR(ENOTDIR)" eNOTDIR))
+          (seqs [.assign "r" (.lit 0),
+                 .call "*out = v" (.seq (.assign "rout" (v "v")) (one "hand"))]),
+        .call "file_put(f)" filePutBody])]
 
 def resolveS : Stmt :=
   seqs [
@@ -217,11 +251,7 @@ def resolveS : Stmt :=
       (seqs [
         .call "a = resolve_at_empty(atflags)" (.load "a" (Ref.at "aflag" (v "atflags"))),
         .ite (.eq (v "a") (.lit 0)) (.assign "r" (.sym "ERR(ENOENT)" eNOENT))
-          (seqs [
-            .call "r = start_dir(dirfd, &start)" startDirS,
-            .ite (.eq (v "r") (.lit 0))
-              (.ite (.eq (v "start") NONE) lookup handStart)
-              .skip])])
+          (.ite (.eq (v "dirfd") (.sym "AT_FDCWD" atFdcwd)) lookupNull ownS)])
       (seqs [
         .call "r = start_dir(dirfd, &start)" startDirS,
         .ite (.eq (v "r") (.lit 0)) (seqs [lookup, putStart]) .skip])]
@@ -300,26 +330,27 @@ abbrev asks (g : Store) (l : Loc) : Prop := g "apempty" 0 = 0 ∨ g "aflag" (l "
 def resR (g : Store) (l : Loc) : Nat :=
   if g "apempty" 0 ≠ 0 then
     (if g "aflag" (l "atflags") = 0 then eNOENT
-     else if sdR g l ≠ 0 then sdR g l
-     else if sdV g l = 0 then g "alkr" 0 else 0)
+     else if l "dirfd" = atFdcwd then g "alkr" 0
+     else if fileOf g l = 0 then eBADF
+     else if vnOf g l = 0 then eNOTDIR else 0)
   else if sdR g l ≠ 0 then sdR g l
   else g "alkr" (sdV g l)
 
 structure RPost (g0 : Store) (l0 : Loc) (g : Store) (l : Loc) : Prop where
   mem : g = g0
   r : l "r" = resR g0 l0
-  /-- The file start_dir got, put exactly once. -/
+  /-- The file got (start_dir's, or the empty path's), put exactly once. -/
   fgets : l "fgets" = if gotFile g0 l0 ∧ asks g0 l0 then 1 else 0
   fputs : l "fputs" = l "fgets"
-  /-- The start vnode, when there is one, handed out through `*out`
-  or put, exactly one of the two, and the put is of it. -/
+  /-- The vnode got, when there is one, handed out through `*out` or
+  put, exactly one of the two, and the put is of it. -/
   vgets : l "vgets" = if gotVn g0 l0 ∧ asks g0 l0 then 1 else 0
   vbal : l "vputs" + l "hand" = l "vgets"
   putv : l "vputs" ≠ 0 → l "putv" = vnOf g0 l0
-  /-- A result of 0: a vnode with a reference in `*out`, the start
-  or the lookup's, one of the two. -/
+  /-- A result of 0: a vnode with a reference in `*out`, the
+  descriptor's or the lookup's, one of the two. -/
   ok : l "r" = 0 → l "hand" + l "lgets" = 1
-  handOut : l "hand" ≠ 0 → l "rout" = sdV g0 l0 ∧ sdV g0 l0 ≠ 0
+  handOut : l "hand" ≠ 0 → l "rout" = vnOf g0 l0 ∧ vnOf g0 l0 ≠ 0
   lookOut : l "lgets" ≠ 0 → l "rout" = g0 "alkv" (sdV g0 l0)
   /-- An error: no vnode, and `*out` as it was. -/
   err : l "r" ≠ 0 → l "hand" = 0 ∧ l "lgets" = 0 ∧ l "rout" = l0 "rout"
@@ -333,7 +364,7 @@ theorem resolve_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
     subst hg hl
     obtain ⟨hfg, hfp, hvg, hvp, hso, hha, hlg⟩ := h0
     obtain ⟨hb, hn, he⟩ := errs_ne
-    simp only [resolveS, startDirS, putStart, lookup, handStart, seqs, fileGetBody, vnGetBody,
+    simp only [resolveS, startDirS, putStart, lookup, lookupNull, ownS, seqs, fileGetBody, vnGetBody,
       dirBody, filePutBody, putBody, lookupBody, one, wp, v, NONE, Ref.at, Ref.scalar, Ref.eval,
       Expr.eval, Cond.eval, inB, B, upd_apply, String.reduceEq, ite_true, ite_false, true_and]
     -- split only where the run branches, so the leaves stay few
@@ -370,12 +401,12 @@ theorem resolve_tr (g0 : Store) (l0 : Loc) (h0 : Start l0) :
       simp [hp, ha, hc, hk0, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;> constructor <;>
         simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, ha, hc, hk0, hb, hn, he, hfg,
           hfp, hvg, hvp, hso, hha, hlg]
+    -- the descriptor's own vnode: start_dir is not run, so no directory test
     by_cases hf : g "afile" (l "dirfd") = 0 <;>
     by_cases hv : g "afv" (g "afile" (l "dirfd")) = 0 <;>
-    by_cases hd : g "adir" (g "afv" (g "afile" (l "dirfd"))) = 0 <;>
-    simp [hp, ha, hc, hf, hv, hd, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
+    simp [hp, ha, hc, hf, hv, hb, hn, he, hfg, hfp, hvg, hvp, hso, hha, hlg] <;>
       constructor <;>
-      simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, ha, hc, hf, hv, hd, hb, hn, he,
+      simp [resR, sdR, sdV, asks, gotFile, gotVn, fileOf, vnOf, hp, ha, hc, hf, hv, hb, hn, he,
         hfg, hfp, hvg, hvp, hso, hha, hlg])
 
 /-- The calls a statement's text makes, in order (a call's body is
@@ -394,8 +425,8 @@ theorem calls_eq :
     callTexts startDirS = ["*start = NULL", "f = fd_file(dirfd)", "v = file_vnode_get(f)",
       "d = cwd_is_dir(v)", "vnode_put(v)", "*start = v", "file_put(f)"] ∧
     callTexts resolveS = ["e = resolve_path_empty()", "a = resolve_at_empty(atflags)",
-      "r = start_dir(dirfd, &start)", "r = vfs_lookup(start, resolve_path(), out)",
-      "*out = start", "r = start_dir(dirfd, &start)",
+      "r = vfs_lookup(NULL, resolve_path(), out)", "f = fd_file(dirfd)",
+      "v = file_vnode_get(f)", "*out = v", "file_put(f)", "r = start_dir(dirfd, &start)",
       "r = vfs_lookup(start, resolve_path(), out)", "vnode_put(start)"] := by
   decide
 

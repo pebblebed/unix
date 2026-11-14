@@ -121,7 +121,9 @@ bodies):
                        NAME_MAX or a path over EXEC_STR_MAX
                        ENAMETOOLONG (Linux allows 4096)
     newfstatat   262   stat relative to a directory descriptor or
-                       AT_FDCWD; AT_EMPTY_PATH names the descriptor
+                       AT_FDCWD; AT_EMPTY_PATH names the descriptor,
+                       but one with no vnode (a pipe) is ENOTDIR,
+                       where Linux stats the pipe
     readlinkat   267   EINVAL: no filesystem has a link; an empty
                        path is ENOENT before dirfd is looked at,
                        where Linux answers EBADF for a bad dirfd

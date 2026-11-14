@@ -22,12 +22,13 @@ def startDirFn : Fn :=
     paramNames := ["dirfd", "start"], body := startDirS, retType := "uint64_t",
     retVal := some (.var "r"), extraLocals := ["f", "v", "d"] }
 
-/-- resolve: `start` (through start_dir's `&start`), `e` and `a` are
-assigned by the calls' texts, `*out` by its own and vfs_lookup's. -/
+/-- resolve: `start` (through start_dir's `&start`), `e`, `a`, `f` and
+`v` are assigned by the calls' texts, `*out` by its own and
+vfs_lookup's. -/
 def resolveFn : Fn :=
   { name := "resolve", params := "uint64_t dirfd, uint64_t atflags, struct vnode **out",
     paramNames := ["dirfd", "atflags", "out"], body := resolveS, retType := "uint64_t",
-    retVal := some (.var "r"), extraLocals := ["start", "e", "a"] }
+    retVal := some (.var "r"), extraLocals := ["start", "e", "a", "f", "v"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.

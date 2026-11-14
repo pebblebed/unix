@@ -425,6 +425,18 @@ int main(int argc, char **argv)
         rr = syscall(SYS_newfstatat, (long)AT_FDCWD, (long)"", (long)&rs, (long)AT_EMPTY_PATH);
         dir = rr == 0 && S_ISDIR(rs.st_mode);
         resolve_line("stat AT_FDCWD empty AT_EMPTY_PATH", rr, dir);
+        /* an empty path with AT_EMPTY_PATH on a descriptor: its own
+         * file, a directory or not (a pipe's is owed: ENOTDIR here) */
+        struct stat ms;
+        int reg;
+        fstat(rf, &ms);
+        errno = 0;
+        rr = syscall(SYS_newfstatat, (long)rf, (long)"", (long)&rs, (long)AT_EMPTY_PATH);
+        reg = rr == 0 && S_ISREG(rs.st_mode) && rs.st_size == ms.st_size;
+        resolve_line("stat file empty AT_EMPTY_PATH", rr, reg);
+        errno = 0;
+        resolve_line("stat bad empty AT_EMPTY_PATH",
+                     syscall(SYS_newfstatat, 99L, (long)"", (long)&rs, (long)AT_EMPTY_PATH), 0);
         /* an empty path without AT_EMPTY_PATH: ENOENT before dirfd */
         errno = 0;
         resolve_line("stat bad empty", syscall(SYS_newfstatat, 99L, (long)"", (long)&rs, 0L), 0);
