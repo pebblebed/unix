@@ -730,7 +730,13 @@ Rules that follow:
   `make -jN LEAN_THREADS=M`. On a four-core 16 GB container, `make
   -j4` with LEAN_THREADS left at 2: the proofs' two lean processes
   fill the cores, each under its 6 GB cap ("Memory"), and -j4 adds
-  only clang jobs of seconds.
+  only clang jobs of seconds. Measured there on 2026-11-14 at
+  71f7517, a clean `make` alone on the machine: 58 minutes at
+  LEAN_THREADS=2 (6,863 module-seconds, lean's peak 6.2 GB together)
+  and 52 minutes at 4 (peak 7.7 GB). Four fits and buys a tenth: the
+  cores were full already. On a machine with more cores raise it,
+  and budget the largest module's peak for each (vm/cow_step, 3.1
+  GB, is the largest now; HACKING, "Slow step theorems").
 
 
 Memory
@@ -1578,7 +1584,7 @@ before relying on it: `~/.elan/bin/lean --version`,
 `~/src/linux-images/alpine-3.21/vmlinuz-virt`,
 `~/src/musl-src/prefix/lib/libc.a`; install what is missing as
 above. Nothing is built in a fresh container: start one full `make`
-in the background early (about fifty minutes: it proves everything)
+in the background early (about an hour: it proves everything)
 and meanwhile iterate with `lake build <module>`, which builds only
 what the module imports.
 
