@@ -3754,7 +3754,7 @@ container.
 X8a taken, 2026-11-14.
 X8a: files/walk_own (213 s, 5.7 GB): a table of `Jp`'s arms by pc,
 proved once, in place of the `simp only [Jg, hp, Jp]` at every pc.
-X8b done, 2026-11-14 (commit below). The 77 clauses as data in
+X8b done, 2026-11-14 (13a06be). The 77 clauses as data in
 the module itself (`bCl`, `I.all`, `I.of_all`; `I.carry`, which is
 model/Clause.lean's `AllCl.carry` for `I pc l g` with the CPU read
 as `⟨pc, 0, l⟩`: the lemma fitted, no new lemma file), written with
