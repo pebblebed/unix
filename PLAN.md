@@ -3383,6 +3383,25 @@ finds nobody, leaves no thread enrolled. Owed: that proof (a sixth
 invariant by lend_walk2_hop.lean's method, the witness being the
 clearing releaser; `Chains.enter` is what says it cannot go on), and
 then the row's theorem is whole.
+w9 (on the owner's question of 2026-11-14, "is there a chance the
+state of one or the other chain changes in that window"; smaller
+model; the simulator only, no Lean, no C). The other direction, on
+executions. Everything proved and checked of the walk says a level
+is at least as good as something (`level_covers`, `quiet_covers`,
+`lent_queued`); nothing says a level is no better than something
+warrants. Add to concurrency/lend_walk2_sim.py a check `exact`, off
+unless asked for: (E1) a thread enrolled on a lock is queued at its
+own base level or at a level some turnstile lends it now; (E2) a
+turnstile lends at the queued level of some thread enrolled on its
+lock. Find by the runs, as w4 and w5 did, the windows each needs (a
+CPU holding the lock's chain mid-update), then run with the windows
+excused and with a stall option that holds a walker between its
+release of one chain (136) and its ticket for the next (144). Say:
+whether E1 or E2 fails outside every window, with seed and step;
+how many steps an excess lasts and what ends it; and whether the
+same runs with the walker keeping the first chain until it holds the
+second (a variant of the program text, as the file's other variants
+are made) show none. The owner decides the walk's shape from that.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
