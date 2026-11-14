@@ -2588,6 +2588,22 @@ word and the one read; a second program with such a load would want
 it lifted into model/ (a store made at once for a word its lock's
 holder alone reads; a read of any value over model/Switch.lean's
 machine, as model/Havoc.lean is over model/TSO.lean's).
+Step 3, 2026-11-14: arch/x86_64/hal/fpu_life.lean's theorems under
+x86-TSO; the same bridge carries them. arch/x86_64/hal/
+fpu_life_tso.lean: `FInv` of the comparison program under SC (`P2`:
+its facts are step 2's theorems of that program; at 30 and 37 the
+step is life2.lean's, and the read of any value at 154 is quiet,
+`step154`), fpu_life.lean's theorems of it (their text, copied as in
+step 2), and of life2.lean's own program on the machine, of the
+drained view: `finv_tso`, user_registers_life, area_is_state_life,
+off_cpu_saved_life, skip_sound_life, fork_state, fork_ghost and
+start_block, each with `_tso`. hal/fpu_life_sim.py's `tso` mode
+checks the clauses there; its three wrong programs fail.
+Left: val_step_life, a theorem of one step ("a step changes `val` of
+a thread only if ..."), is not carried: under x86-TSO a step appends
+to a buffer and a flush changes memory, and which thread's ghost a
+flush changes is a statement about buffers nobody has asked for. The
+invariant it serves is carried whole.
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.

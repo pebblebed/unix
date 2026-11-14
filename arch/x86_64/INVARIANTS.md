@@ -1536,7 +1536,14 @@ establishes is taken as an axiom by everything that runs after it.
     proves user_registers_life, off_cpu_saved_life (but of the
     record being reset), val_step_life, fork_state (a new thread
     begins with its maker's state at the fork) and start_block;
-    hal/fpu_life_sim.py checks every clause on executions. Of the
+    hal/fpu_life_sim.py checks every clause on executions. Under
+    x86-TSO too (hal/fpu_life_tso.lean, by threads/life2_tso.lean's
+    bridge): the invariant, user_registers_life, area_is_state_life,
+    off_cpu_saved_life, skip_sound_life, fork_state and start_block
+    hold of the drained view of every state the store-buffer machine
+    reaches on that program (the _tso theorems; the simulator's `tso`
+    mode checks the clauses there); val_step_life, a theorem of one
+    step, is not carried. Of the
     deferred save these two are read, below.
     What is trusted, each read:
     The harness. syscall_entry and intr_dispatch save nothing;

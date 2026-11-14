@@ -43,7 +43,9 @@ $(GEN): thread.lean thread_tso.lean thread_gen.lean $(ROOT)/model/Lang.lean $(RO
 # program, which imports life2_thm.lean. And life2_tso.lean, those
 # theorems under x86-TSO, which imports life2_tso_stab.lean (the
 # bridge of a comparison program), life2_tso_thm.lean (its theorems)
-# and life2_tso_prog.lean (the program and its invariants).
+# and life2_tso_prog.lean (the program and its invariants); and
+# arch/x86_64/hal/fpu_life_tso.lean, fpu_life.lean's under x86-TSO,
+# which imports life2_tso.lean.
 $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life_thm.lean \
          life2.lean life2_inv.lean life2_sched.lean life2_at.lean life2_frame.lean \
          life2_cache.lean life2_tok.lean life2_tok_tac.lean life2_tok_w1.lean \
@@ -54,13 +56,15 @@ $(LGEN): thread_life.lean thread_life_inv.lean thread_life_step.lean thread_life
          thread_alloc.lean $(ROOT)/scheduler/whole2.lean \
          $(ROOT)/scheduler/loop_tso2.lean $(ROOT)/arch/x86_64/hal/fpu_loop.lean \
          $(ROOT)/arch/x86_64/hal/fpu_life.lean \
+         $(ROOT)/arch/x86_64/hal/fpu_life_tso.lean \
          thread_life_gen.lean thread_wakers.lean thread_wakers_step.lean thread_wakers_thm.lean \
          $(ROOT)/scheduler/loop.lean $(ROOT)/scheduler/loop_step.lean \
          $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean \
          $(ROOT)/model/Refine.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Chain.lean \
          $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 	cd $(ROOT) && $(LAKE) build thread_life_gen threads.thread_wakers_thm threads.life2 \
-	  threads.life2_queue threads.life2_tso arch.x86_64.hal.fpu_life
+	  threads.life2_queue threads.life2_tso arch.x86_64.hal.fpu_life \
+	  arch.x86_64.hal.fpu_life_tso
 
 $(AGEN): thread_alloc.lean thread_alloc_list.lean thread_alloc_inv.lean thread_alloc_step.lean \
          thread_alloc_tso.lean thread_alloc_gen.lean $(ROOT)/concurrency/corelock.lean \

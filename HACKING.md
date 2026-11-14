@@ -131,7 +131,9 @@ What builds what
                                 life2_tso.lean (those theorems under
                                 x86-TSO, over life2_tso_prog, _thm
                                 and _stab: a comparison program, its
-                                theorems, its bridge);
+                                theorems, its bridge) and arch/x86_64/
+                                hal/fpu_life_tso.lean (fpu_life.lean's
+                                under x86-TSO, over life2_tso);
                                 proves the proof-only thread_wakers
                                 (with _step and _thm), named in its
                                 lake build line; proves
