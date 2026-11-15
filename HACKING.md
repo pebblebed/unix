@@ -2834,3 +2834,21 @@ Build and boot
   took one on-time round of six and hid that regression for four
   gates, until a boot had none; "sleeper mostly on time" now wants
   half. When a line is about a rate, test the rate.
+- Preemption off does not make a sequence one step to an interrupt
+  handler on the same CPU. space_switch wrote ccb.space and, three
+  instructions later, cleared the CPU's bit in the old space's mask,
+  with interrupts on under uaccess_enter; the eviction's cross-call
+  handler reads ccb.space to decide whether its CPU is in the mask,
+  landed between the two, and a space was destroyed with a CPU in
+  its set (PLAN.md, v7b). The model's `load` is one step, so no
+  theorem saw it. Where a handler reads per-CPU words that code
+  outside it writes in more than one instruction, the writer masks;
+  where a model's step is several instructions of trusted C, ask
+  what an interrupt between them sees.
+- A window of a few instructions is found by widening it, not by
+  looping the test: a scratch build with a pause loop at the window
+  (never committed) panicked in most runs where a loop of
+  seventy-five had not. Under QEMU a pending interrupt is taken
+  where a translation block ends, and a root load ends one: the
+  instruction after a MOV to CR3 is a likelier place for a handler
+  than its neighbours.

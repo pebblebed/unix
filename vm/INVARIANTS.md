@@ -132,7 +132,11 @@ is stated on the generalized TLB, never on instructions:
   space_switch(S). tlb.lean's `join` then `load`: the CPU's membership
     in S's set is visible to every CPU before this CPU can derive
     anything from S's root, and the load drops every non-global pair.
-    x86_64: a locked OR into the set, then MOV CR3.
+    x86_64: a locked OR into the set, then MOV CR3. The load and the
+    leave of the previous set are one step to this CPU's interrupt
+    handlers, as they are one step of `load`: the HAL masks the
+    switch (arch/x86_64/INVARIANTS.md, hal/mmu.c), so space_evict's
+    handler finds a CPU inside no switch.
   The initiator's entry write is visible to every CPU before it reads
     the CPU set (`unmap` before `snapshot`): a fence between them,
     tlb_unmap_fence. x86_64: MFENCE.
@@ -533,7 +537,16 @@ copy to or from user memory (threads/INVARIANTS.md, "Attachment is
 explicit"), and keeps it while it runs kernel threads; space_evict(S)
 is a cross-call to S's set under which each member loads the kernel
 space (join and load), so the set is empty for the destroy once no
-thread of S will return to ring 3. A space is counted
+thread of S will return to ring 3 or copy to or from user memory:
+true only because a switch is masked, so that a member of the set is
+never caught between its record of a new space and its leaving S's
+set (2026-11-15, v7b: it was, and the destroy's check panicked).
+Proved of the protocol alone (space_evict.lean, `evicted`: after the
+eviction returns no CPU is in S's set, has S's root or record, or is
+in a switch to or from S; `unmasked_refuted`, `unmasked_owes`: the
+two schedules of the unmasked switch); that the trusted C is that
+protocol, and the callers' proviso, are axiom lines
+(arch/x86_64/INVARIANTS.md, "vm/space.c"). A space is counted
 (space_get, space_put: proc/INVARIANTS.md's references), the last put
 evicting and destroying; space_fork shares a user half with a new
 space copy-on-write ("Copy-on-write", below).

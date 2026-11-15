@@ -6624,6 +6624,181 @@ its statement, in the proved program if that is where the promise
 belongs, and v7's loop as its judge. Whether today's changes made
 it likelier (c24's tree had X12a (i) before its mend, every timeout
 a slice late) or only met it.
+DONE (v7b), 2026-11-15. The schedule is found by reading, forced on
+demand, and mended in trusted C with its axiom lines corrected and
+the protocol's statement proved of a model; the proof over the
+emitted program is cut as v7c, below.
+THE CALLERS of space_destroy. There are four: vm/space.c's
+space_put and three boot exercises. wait4 and the reaper free the
+group's record and the thread's and call nothing of a space;
+thread_exit likewise. When a CPU's record of its root changes: only
+inside space_switch (the lazy load on a return to ring 3 and around
+a copy, hal/user.c; the handler below), never at a context switch,
+never while idle: an idle CPU and one running kernel threads keep
+the last user root and stay in its mask until evicted.
+(1) space_put's last put: space_evict(S), then space_destroy(S).
+    The argument that no CPU's record names S: no theorem. An axiom
+    line (arch/x86_64/INVARIANTS.md, "vm/space.c"), as it stood:
+    "space_evict(S) is XCALL_SPACE_LEAVE to S's mask: every CPU
+    whose ccb.space is S loads the kernel space (join and load), so
+    S's set is empty when the call returns, provided no thread
+    attached to S returns to ring 3 again". FALSE: see the
+    schedule. vm/space.lean's `destroy_step` (the check's path
+    dead) is of a test program whose CPU destroys a space "no
+    other CPU ever loads or joins"; it says nothing of this caller.
+    Its callers, and the proviso (no switch to S once the eviction
+    is called) in each:
+    (1a) proc/proc.c, proc_thread_exit, the last thread out, the
+         group's space (taken out of p under proc_lock). The other
+         threads left the tree before it; a leaver's one copy
+         (clear_child_tid) is before its leave, and after the leave
+         it wakes a channel and calls thread_exit: no copy, no
+         return to ring 3. Its CPU keeps S's root until the
+         handler. A fatal signal's exit of a group and a group exit
+         are this path, thread by thread (kick_threads, then each
+         through proc_return_to_user). Kept on every interleaving
+         read, on reading alone: the caller's own t->space still
+         names S after the put, and nothing checks that it makes no
+         copy after (it closes the descriptors and wakes the
+         parent).
+    (1b) proc/exec.c, exec_into, the old space. The siblings have
+         left the tree (proc_exec_sole_thread waits for nthreads ==
+         1; a sibling between its leave and its switch away is as
+         in (1a)); the caller's t->space is the new space before the
+         put. Kept.
+    (1c) exec_into's two failures, the new space; do_clone's two
+         failures, a forked space (or a shared one, never the last
+         reference: the parent's group holds one). Never loaded:
+         the mask is zero from space_create. Kept.
+(2) boot/start.c, space_selftest and the user-half selftest: the
+    CPU switches to S and back under preempt_disable and destroys
+    it. This is space.lean's test program exactly (`destroy_step`:
+    the CPU has the kernel space loaded, is not joining, and no
+    other CPU ever loaded S). Kept; the C's switch back was not one
+    step to an interrupt, which did not matter with no eviction of
+    S in flight.
+(3) boot/start.c, ring3_selftest: space_evict(S) and
+    space_destroy(S) after both ring-3 threads are counted out
+    (user_exited, user_killed, each counted before thread_exit).
+    The same axiom line as (1); kernel threads have no space and
+    switch nowhere, so the window was not reachable at boot.
+THE SCHEDULE. Kind (c), a model's assumption the C does not meet;
+the check is right and not too strict. CPU B has S's root loaded
+lazily (a thread of S ran there and blocked, moved or exited) and
+runs thread u of another group inside a system call; u copies to or
+from user memory: uaccess_enter (preemption off, interrupts ON),
+`ccb.space != u->space`, space_switch(U): the locked OR into U's
+mask, `c->space = U`, write_cr3, and last the locked AND out of S's
+mask. CPU A: the last thread of S in proc_thread_exit (or exec_into)
+calls space_put(S), the count goes to zero, space_evict(S) reads
+S->cpus, B's bit set, and xcall sends B the cross-call. B takes the
+interrupt after `c->space = U` and before the AND (under QEMU the
+root load ends a translation block, which is where a pending
+interrupt is taken): xcall_run's XCALL_SPACE_LEAVE finds ccb.space
+is U, not S, does nothing and acknowledges. xcall returns on A;
+space_destroy takes the lock and space_destroy_check reads B's bit
+still in S->cpus: "panic: space_destroy: a cpu has root ... loaded".
+Taken before the root load, S's root is in fact still B's CR3 at the
+acknowledgement. The same window one instruction earlier (after the
+OR, before `c->space = U`) does not panic and is worse: the handler
+finds S and leaves for B, the check passes, A frees the object, and
+B's interrupted switch then ANDs its bit out of the freed struct
+space (one bit cleared in whatever the slab gave that address to).
+The initiator's own handler (xcall_run_self, preemption off only)
+has the same windows against another CPU's eviction.
+The statement that stops short: vm/tlb.lean's `load` loads the root
+and leaves the old set in ONE step, and space.lean matches
+space_switch to `join` and `load` by three ghost stores, so no
+proved program has a state between the record and the leave; and no
+model has the eviction at all (space.lean's test destroys only a
+space its own CPU alone loaded). The line that was false is (1)'s.
+FORCED (scratch, not committed). In space_switch, after write_cr3:
+    if (old != 0 && old != S && old != &kernel_space
+        && intr_enabled())
+        for (volatile uint64_t i = 0; i < 20000; i++)
+            __builtin_ia32_pause();
+test/diff's sh on that kernel: the panic in one run of three. A
+user program for it, user/t_evict.c (landed, in the initramfs, not
+in test/diff's default list): children of two threads, so that two
+CPUs have the dying space's root, beside threads woken inside reads
+and waits. On the forced kernel: the panic in six runs of eight,
+then in 16 of 20 (each run 14 seconds, about 300 exits). On an
+unchanged kernel it is not a test: eight runs, no panic (about one
+eviction in twenty is over two CPUs, and the window is a few
+instructions).
+THE MEND (trusted C). arch/x86_64/hal/mmu.c: space_switch masks
+interrupts from its read of ccb.space to the leave (intr_disable,
+intr_set). The stretch is two locked instructions, a store and a
+root load, as it already was on the return to ring 3 (masked by its
+caller), so no bound changes: INTR_OFF_MAX already covered it.
+The judge: the forced kernel with the mend (the delay kept, inside
+the mask), 20 runs beside the 20 above, no panic, 171 evictions
+over two CPUs counted through the widened stretch; test/diff's sh
+on it, no panic. v7's loop has no rate yet (nothing under v7 as
+this is written).
+Its statement, proved of the protocol (new, proof-only,
+vm/space_evict.lean; axioms propext and Quot.sound): the switch's
+four instructions, the eviction's read of the mask, a member's
+handler and acknowledgement, the return. `evicted`: with the switch
+masked (a handler runs only on a CPU outside a switch), from any
+state where the masks agree with the records, once the eviction of
+S has returned no CPU is in S's mask, has S in CR3 or in ccb.space,
+or is in a switch to or from S, so nothing writes S's mask again.
+`unmasked_refuted`: without the mask, two CPUs and five steps reach
+a returned eviction with a CPU in S's mask and S its CR3 (the
+panic). `unmasked_owes`: the earlier window, the mask empty at the
+return and a switch still owing S's mask its AND (the write after
+the free). The refuted line and the true one differ by the mask
+and by the proviso's words: "no space_switch(S) is running or
+begins once space_evict(S) is called" where it said "no thread
+attached to S returns to ring 3 again" (a copy switches too).
+TRUSTED, the lines corrected (arch/x86_64/INVARIANTS.md, hal/mmu.c
+and "vm/space.c"; vm/INVARIANTS.md, Relies and "Address spaces";
+hal/mmu.h): that space_switch, space_evict and the handler are the
+model's steps (none is emitted); the cross-call's protocol as
+xcall2.lean has it; the callers' proviso, (1a) to (1c) above, kept
+by reading.
+TODAY'S CHANGES only met it. Every piece of the schedule (the lazy
+root, uaccess_enter's switch with interrupts on, the eviction's
+handler reading ccb.space) is older than 2026-11-12, the oldest
+commit this clone reaches. Of the files on it, hal/mmu.c,
+hal/user.c, vm/space.c, xcall.c, xcall_handlers.c and exec.c did
+not change on 2026-11-15; proc.c did (fb63c42, the cap on threads:
+do_clone takes the thread first) and sched.c did (dbc22b7, f455eb8,
+fb63c42: the lending lock, thread_create_try, the cap), neither in
+a line that loads a root, copies or evicts. X12a (i) is not on it:
+no timeout and no wait is part of the schedule. Whether today's
+scheduling (where a woken thread runs; a thread spinning on the
+timer's CPU) made two-CPU masks commoner was not measured: the rate
+is v7's to say.
+GATE: make (no warning, 65 "matches" lines, no emitted C changed),
+test/boot three times PASS, test/diff three times PASS, t_evict
+PASS; the first make of this session ended in a link error, a pull
+having changed the tree under it, and was run again whole on the
+tree as landed. After the rebase: see the commits' line.
+LEFT. (i) v7c, below. (ii) The exit's own thread keeps t->space
+naming the freed space after its put; nothing checks that it copies
+nothing after (proc/proc.c; clearing t->space at the put would turn
+a later copy into uaccess_enter's "no space" case). (iii) README's
+tree does not list vm/space_evict.lean or user/t_evict.c (not this
+grain's file). (iv) c22's t_cow note is v7's question; not read
+here. The root Makefile's USER_PROGS gained t_evict.elf, one word,
+outside the grain's list: the initramfs is built from it.
+Commits: @COMMITS@
+(v7c, cut 2026-11-15 by v7b; not taken) The eviction inside the
+proved boundary. space_switch (hal/mmu.c), space_put and space_evict
+(vm/space.c) and XCALL_SPACE_LEAVE's handler emitted from Lean, with
+the mask's section and the handler's read of ccb.space as program
+steps; vm/space.lean's test program (an edit to a module HACKING.md
+lists: ask first) given a second CPU that loads a space it does not
+own and the eviction before the destroy, so that `destroy_step`'s
+precondition comes from the eviction's return and not from "no
+other CPU ever loads or joins this space"; the simulation onto
+vm/space_evict.lean's machine (`evicted` is the statement to
+reach), then onto tlb.lean's `join`, `load` and `destroy`. The
+callers' proviso as a statement of proc's exit and exec: a thread's
+space cleared at its put (LEFT (ii)), and no switch to a space
+after its last reference is dropped.
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made

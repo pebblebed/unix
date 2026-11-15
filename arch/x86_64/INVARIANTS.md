@@ -780,7 +780,20 @@ establishes is taken as an axiom by everything that runs after it.
     obeys read-only.) space_switch is tlb.lean's join then load: the CPU's bit
     goes into kernel_cpus and the space's set by locked instructions,
     the root is loaded, and the bit leaves the previous space's set;
-    ccb.space names the loaded space. tlb_flush_local is INVLPG;
+    ccb.space names the loaded space. The body is masked, from its
+    read of ccb.space to the leave (its callers hold preemption off
+    or the mask; uaccess_enter and the cross-call's own-CPU handler
+    hold preemption off only): no interrupt handler of this CPU
+    runs inside a switch, so at every point where this CPU can take
+    an interrupt its bit is in a space's mask exactly when ccb.space
+    is that space and CR3 is its root, which is what
+    XCALL_SPACE_LEAVE's handler reads. (Corrected 2026-11-15, v7b:
+    the body was not masked, and a handler between the store of
+    ccb.space and the locked AND saw neither; tlb.lean's `load`
+    leaves the old set in the step that loads the root.) The masked
+    stretch is two locked instructions, a store and a root load,
+    as it already was on the return to ring 3. tlb_flush_local is
+    INVLPG;
     tlb_flush_local_run is one INVLPG per page of the run, or
     tlb_flush_local_all past TLB_FLUSH_RUN_MAX pages (a flush of more
     than asked, which the model allows); tlb_flush_local_nonglobal
@@ -818,11 +831,30 @@ establishes is taken as an axiom by everything that runs after it.
     root; space_root_free, called after the lock's release, checks
     the user half is empty, zeroes the root and frees it and the
     object. Both are called by the emitted space_destroy alone.
-    space_evict(S) is XCALL_SPACE_LEAVE to S's mask: every CPU whose
-    ccb.space is S loads the kernel space (join and load), so S's set
-    is empty when the call returns, provided no thread attached to S
-    returns to ring 3 again (its threads have exited, or, in exec,
-    the one thread has taken another space). space_get and space_put
+    space_evict(S) is XCALL_SPACE_LEAVE to S's mask as read once:
+    every member acknowledges from a handler that runs outside any
+    space_switch of its CPU (the switch is masked, above), so it
+    either finds ccb.space S and loads the kernel space (join and
+    load) or has already left, its bit out of the mask before the
+    acknowledgement either way; so S's mask is empty, no CPU has
+    S's root in CR3 and no switch still owes S's mask a clear when
+    the call returns, provided no space_switch(S) is running or
+    begins once space_evict(S) is called: no thread attached to S
+    returns to ring 3 or copies to or from user memory again (its
+    threads have left the group, the last of them the caller, or,
+    in exec, the one thread has taken another space). (Corrected
+    2026-11-15, v7b: the line said "every CPU whose ccb.space is
+    S", which a CPU in the mask and inside a switch away from S
+    was not; space_destroy_check panicked on it.) The inference
+    is proved of a model of the three pieces (vm/space_evict.lean:
+    the switch's four instructions, the mask's read, the handler,
+    the return; `evicted` with the switch masked, and
+    `unmasked_refuted` and `unmasked_owes`, the two schedules
+    without); that hal/mmu.c, vm/space.c and xcall_handlers.c are
+    that model, and that the callers keep the proviso, is trusted:
+    none of the three is emitted, and vm/space.lean's test destroys
+    a space only its own CPU ever loaded (PLAN.md, grain v7c).
+    space_get and space_put
     count references atomically; the last put evicts and destroys.
     space_lookup reads a page's entry under the space's lock and
     reports a copy-on-write page as writable. Copy-on-write

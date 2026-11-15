@@ -139,7 +139,11 @@ void tlb_flush_local_all(void);
  * serializing), the load drops every non-global pair, and the CPU
  * then leaves the set of the space it was in. Also sets this CPU's
  * bit in kernel_cpus. Preemption disabled or interrupts masked: the
- * CPU must not change under the caller. */
+ * CPU must not change under the caller. The body masks interrupts
+ * itself, from its read of ccb.space to the leave, so that to this
+ * CPU's interrupt handlers (the cross-call's stub) a switch is one
+ * step: outside it, this CPU's bit is in a space's set exactly when
+ * ccb.space is that space and CR3 its root. */
 struct space;
 void space_switch(struct space *S);
 

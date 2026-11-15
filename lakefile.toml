@@ -524,6 +524,7 @@ roots = [
   "vm.space_step_f",
   "vm.space_tso",
   "vm.space_walk_tso",
+  "vm.space_evict",
   "vm.tlb",
 ]
 

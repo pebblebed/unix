@@ -265,8 +265,20 @@ void tlb_flush_local_all(void)
     write_cr4(cr4);
 }
 
+/* Masked from the read of ccb.space to the leave: a cross-call's
+ * stub on this CPU (XCALL_SPACE_LEAVE, xcall_handlers.c) never runs
+ * between the record of the new space and the bit's leaving the old
+ * one's set. Unmasked, it did, under uaccess_enter and under the
+ * initiator's own handler, which hold preemption off only: the stub
+ * found ccb.space no longer the evicted space, left nothing and
+ * acknowledged with this CPU still in the set (space_destroy's
+ * panic, "a cpu has root ... loaded"; before the load, with the root
+ * still in CR3), or, taken before the record, left for this switch
+ * and this switch's AND then wrote a space already freed (PLAN.md,
+ * v7b). */
 void space_switch(struct space *S)
 {
+    bool was = intr_disable();
     struct ccb *c = this_ccb();
     struct space *old = c->space;
     uint64_t bit = UINT64_C(1) << ccb_index(c);
@@ -276,6 +288,7 @@ void space_switch(struct space *S)
     write_cr3(S->root);                                   /* load: serializing */
     if (old != 0 && old != S)
         __atomic_fetch_and(&old->cpus, ~bit, __ATOMIC_SEQ_CST);
+    intr_set(was);
 }
 
 void tlb_unmap_fence(void)
