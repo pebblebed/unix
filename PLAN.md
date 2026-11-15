@@ -3927,6 +3927,41 @@ ones by the methods X10 names; the index's "Interrupt latency" and
 trusted (that the stretches listed are all of them; that a model
 step is a bounded number of instructions) written where the
 constant is defined and in arch/x86_64/INVARIANTS.md.
+X11, cut from X10's table (2026-11-15). X10 found more than a
+missing proof: as the kernel stands no uniform INTR_OFF_MAX is true.
+Four masked loops have no constant (its item 5): the pass's drain of
+the wake list, a trip a thread woken onto the CPU; the callout
+list's walk, a trip an armed callout on the CPU; the sleep queue's
+requeue over its counts and the kick's retry; thread_exit's retry of
+its push. And the kernel caps neither threads nor callouts. That is
+the owner's to rule (below). What does not wait on it, two grains of
+the smaller model, side by side, new modules only:
+X11a: the stubs, each as a program with its prims' bodies in it and
+a ranking by model/Progress.lean as wakelist_irq.lean's stub_ranked
+has: the tick (row 10: tick_stub, sched_tick, callout_tick_stub,
+the handoff's post, the wake, the EOI a prim of one step), the
+serial's and the keyboard's (13), the resched (11: sched.c's is
+trusted C, two stores and the EOI; emit it if that is a short body
+as hal/trap.lean was, else count it by reading and give it its
+axiom line). Each theorem: the stub ends within its own constant of
+its own steps, by name (STUB_TICK_MAX, ...), none waiting.
+X11b: the cross-call's rows alone and the short masks: the push
+window (28) by a section bound of its three instructions; the poll
+(29) and the cross-call stub (12) as corollaries of
+xcall2_call.lean's measure (fin_self, fin_other, the stub's W), in
+awaited steps, named; fpu_sync (25) and row 23's short masks by
+ranking where a model has them, by an axiom line where none does.
+FOR THE OWNER (X10's items 1 and 5): (A) cap what the loops run
+over (a kernel-wide bound on threads, enforced at creation, and
+with it on armed callouts and waiters), so that INTR_OFF_MAX is a
+true expression, large and linear in the cap; or (B) make each
+loop's masked work a batch of fixed size (the drain takes at most K
+and leaves the rest for the next pass; the callout walk and the
+requeue likewise unmask between batches), so that the bound does
+not grow with the number of threads, at the price of changing four
+proved programs. And the statement's scope: from the first unmask
+after boot (boot runs masked for a PIT period), panic and halt
+excepted, in model steps of the CPU and of the CPUs it waits on.
 X10 (on the owner's question of 2026-11-15, "How hard is binding
 INTR_OFF_MAX? Or can we just prove it exists?"; smaller model;
 taken, 2026-11-15; done the same day; a survey, no Lean and no C
