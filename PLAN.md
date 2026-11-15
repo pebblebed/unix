@@ -2194,7 +2194,11 @@ CPU's hand across operations), so that the vnode count's equation
 covers a CPU inside a call and a vnode a call is using is live.
 Then, as c18 did, the lock's real bodies and x86-TSO if the same
 maps carry them; say what is left if not.
-STEP 1 (g7) DONE, 2026-11-15: files/vnode.lean's test has vfs.c's
+STEP 1 (g7) DONE, 2026-11-15, at 26442dd (the gate whole: make with
+no warning and 62 "matches" lines, the boot test, test/diff; its
+first run of test/diff differed in one line of t_cow, the reference
+kernel's own panic message printed inside it, and the second
+passed): files/vnode.lean's test has vfs.c's
 two lookups as its thirteenth operation, in place of the walk "from
 the hand's vnode, the hand's the root too" that stood in for them.
 No emitted byte changed (every "matches" line: the test is not
