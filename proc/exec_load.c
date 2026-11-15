@@ -6,7 +6,8 @@
  * phdrs_within, field_index, fill_within) and every page asked for
  * is a page of its segment between EXEC_MIN_ADDR and the stack
  * (frame_page, tail_page), and the printer that produced this text.
- * Segments are placed as Linux's mappings place them. The primitives are
+ * Segments are placed as Linux's mappings place them, the pages past
+ * a segment's file bytes as zero pages. The primitives are
  * proc/exec_load_prims.h (proc/exec.c).
  */
 #include <stdint.h>
@@ -30,6 +31,7 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
     uint64_t pmsz;
     struct frame *fr;
     uint64_t rd;
+    uint64_t zr;
     uint64_t r;
     uint64_t end;
     uint64_t phdr;
@@ -163,11 +165,10 @@ uint64_t exec_elf_load(struct load *L, struct vnode *img, struct elf64_ehdr *eh,
                                                                         page = zs - zo + PAGE_SIZE;
                                                                     }
                                                                     while (page < top && ok == 1) {
-                                                                        fr = exec_page_frame(L, page, prot);
-                                                                        if (fr == 0) {
+                                                                        zr = exec_zero_page(L, page, prot);
+                                                                        if (zr == 0) {
                                                                             ok = 0;
                                                                         } else {
-                                                                            exec_frame_zero(fr, 0);
                                                                             page = page + PAGE_SIZE;
                                                                         }
                                                                     }

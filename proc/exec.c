@@ -18,7 +18,10 @@
  * are whole pages of the file (zero past its end), then zero pages
  * to its memory size, with the segment's permission, readable
  * always, writable or executable but not both; a later segment's
- * pages replace an earlier one's. An image whose segments cannot be
+ * pages replace an earlier one's. The zero pages (the .bss) take no
+ * frame at exec: each maps the one zero frame, copy-on-write if the
+ * segment is writable, so a page's first write gives it a frame of
+ * its own (vm/space.c, space_fault) and a read shares the zeros. An image whose segments cannot be
  * placed kills the caller with SIGSEGV, as there. The stack is EXEC_STACK_PAGES pages below USER_STACK_TOP,
  * with argc, argv, envp and the auxiliary vector laid out as the SysV
  * ABI has them and the strings above. Everything is built in a fresh
@@ -51,7 +54,13 @@
 #include "lib/string.h"
 #include "lib/panic.h"
 
-#define EXEC_MAX_PAGES   4096                        /* 16 MB of image */
+/* An image's two page bounds (proc/exec_load.lean's header). The
+ * frames exec makes: the pages filled from the file, the tails and
+ * the stack. The zero pages, which take no frame until written but a
+ * page table's entry each: what bounds the tables an image's .bss
+ * takes, as Linux's overcommit bounds a private writable mapping. */
+#define EXEC_MAX_PAGES       4096                    /* 16 MB of frames */
+#define EXEC_ZERO_MAX_PAGES  65536                   /* 256 MB of zero pages: 128 page tables */
 
 /* --- The exec buffer (threads/thread.h, thread->exec) --------------- */
 
@@ -143,14 +152,48 @@ uint64_t exec_read_phdrs(struct vnode *img, struct elf64_phdr *ph, uint64_t phof
     return image_read(img, phoff, ph, phnum * sizeof *ph);
 }
 
-/* The frame mapped at page va of L->S with prot: made and mapped if
- * absent, given prot if it had another; NULL if memory is short. The
- * space is not yet any thread's, so the change of permission reaches
- * no CPU. */
+/* The zero frame: one frame of zeros, made by the first exec that
+ * needs it and never written or freed. The kernel holds a reference
+ * of its own that it never drops, so no mapping of it is ever sole
+ * (frame_sole): a write fault on a copy-on-write mapping of it copies
+ * (vm/space.c, space_fault), mprotect asking it writable makes it
+ * copy-on-write (space_protect_user), and the unmap and the destroy
+ * drop a reference (frame_drop) that is never the last. Nothing in
+ * this file writes it after the memset that precedes its
+ * publication: exec_page_frame does not return it. */
+static struct frame *zero_frame;
+
+static struct frame *exec_zero_frame(void)
+{
+    struct frame *z = __atomic_load_n(&zero_frame, __ATOMIC_ACQUIRE);
+    if (z != FRAME_NONE)
+        return z;
+    struct frame *f = frame_alloc(FRAME_OWNER_USER);
+    if (f == FRAME_NONE)
+        return FRAME_NONE;
+    memset(frame_virt(f), 0, FRAME_SIZE);
+    if (__atomic_compare_exchange_n(&zero_frame, &z, f, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        return f;
+    frame_free(f);                                   /* another exec made it first: never shared */
+    return z;
+}
+
+/* The frame of the image's own mapped at page va of L->S with prot:
+ * made and mapped if absent, given prot if it had another; NULL if
+ * memory is short or the image has its EXEC_MAX_PAGES frames. A page
+ * that holds the zero frame (an earlier segment's .bss under this
+ * one's file page or tail) is unmapped first and given a frame, so
+ * the caller's fill never writes the zero frame. The space is not yet
+ * any thread's, so the change of permission and the unmap reach no
+ * CPU. */
 struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
 {
     uint64_t have;
     struct frame *f = space_lookup(L->S, va, &have);
+    if (f != FRAME_NONE && f == __atomic_load_n(&zero_frame, __ATOMIC_ACQUIRE)) {
+        space_unmap_pages(L->S, va, 1);              /* this mapping's reference to the zero frame */
+        f = FRAME_NONE;
+    }
     if (f != FRAME_NONE) {
         if (have != prot)
             space_protect(L->S, va, prot);
@@ -165,6 +208,39 @@ struct frame *exec_page_frame(struct load *L, uint64_t va, uint64_t prot)
     space_map(L->S, va, f, prot);
     L->pages++;
     return f;
+}
+
+/* Page va of L->S a zero page with prot: the zero frame mapped there,
+ * copy-on-write if prot is writable; 0 if the zero frame cannot be
+ * made or the image has its EXEC_ZERO_MAX_PAGES zero pages. A page
+ * that already holds the zero frame is given prot; one that holds a
+ * frame of the image's own (an earlier segment's file page) keeps it,
+ * zeroed, with prot, as a later mapping's zero page replaces an
+ * earlier one's contents. */
+uint64_t exec_zero_page(struct load *L, uint64_t va, uint64_t prot)
+{
+    struct frame *z = exec_zero_frame();
+    if (z == FRAME_NONE)
+        return 0;
+    uint64_t have;
+    struct frame *f = space_lookup(L->S, va, &have);
+    if (f == z) {
+        if (have != prot)
+            space_protect_user(L->S, va, prot);      /* writable on a shared frame: copy-on-write */
+        return 1;
+    }
+    if (f != FRAME_NONE) {
+        memset(frame_virt(f), 0, FRAME_SIZE);
+        if (have != prot)
+            space_protect(L->S, va, prot);
+        return 1;
+    }
+    if (L->zero_pages >= EXEC_ZERO_MAX_PAGES)
+        return 0;
+    frame_share(z);                                  /* this mapping's reference */
+    space_map(L->S, va, z, prot == SPACE_PROT_W ? SPACE_PROT_COW : prot);
+    L->zero_pages++;
+    return 1;
 }
 
 uint64_t exec_page_fill(struct vnode *img, uint64_t fo, struct frame *fr, uint64_t nb)

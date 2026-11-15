@@ -293,9 +293,15 @@ and x86-TSO, the program being store-free), with each field the
 image supplies drawn as any value its type holds; exec_load_sim.py
 fuzzed the same statements first. Relies: exec_load_prims.h's
 primitives read what they are asked and no more
-(arch/x86_64/INVARIANTS.md, "proc/exec.c"), and exec_page_frame
-gives an image at most EXEC_MAX_PAGES pages, which is what ends the
-loader's loops.
+(arch/x86_64/INVARIANTS.md, "proc/exec.c"). What an image may take
+is the primitives' bound and is not proved: exec_page_frame makes at
+most EXEC_MAX_PAGES frames for an image (the pages filled from the
+file, the tails and the stack's), exec_zero_page maps at most
+EXEC_ZERO_MAX_PAGES zero pages, which bounds the page tables a .bss
+takes; a segment's memory size is otherwise bounded by the user
+half's addresses (it ends at or below the stack's base, proved).
+Each of the loader's loops moves a page at a time towards such an
+end, so it ends (said, not proved).
 
 The initial stack fits, whatever the arguments. The argument and
 environment counts and every string's size are checked before any
@@ -314,7 +320,10 @@ image (exec_into).
 
 An image is placed as Linux places it, and fails as it fails there.
 Each PT_LOAD segment's file pages are whole pages of the file, then
-zero pages to its memory size; a page takes the permission and the
+zero pages to its memory size; the zero pages (the .bss) take no
+frame at exec but map the one zero frame, copy-on-write when
+writable, so a page has a frame of its own from its first write
+(PLAN.md, n1c); a page takes the permission and the
 contents of the segment placed on it last, so segments that overlap
 or share a page (board row P4) end as a later mapping leaves them.
 A file that is not an x86-64 executable with a page of program

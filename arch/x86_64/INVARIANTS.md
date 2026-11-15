@@ -1539,12 +1539,22 @@ establishes is taken as an axiom by everything that runs after it.
     (the file's `read`, files/INVARIANTS.md); the elf_eh_ and elf_ph_
     getters return the fields as read, _w and _x a flag bit as 0 or
     1; elf_ehdr_static compares the header with constants;
-    exec_page_frame returns the frame mapped at the page, with the
-    permission, making and mapping a zeroed one if none is and the
-    image has fewer than EXEC_MAX_PAGES, or NULL, and changes the
-    permission of one already there with space_protect, in a space no
-    CPU has loaded; exec_frame_zero zeroes the frame from the offset
-    to its end; exec_load_set stores its arguments. exec_into, on
+    exec_page_frame returns a frame of the image's own mapped at the
+    page, with the permission, making and mapping a zeroed one if
+    none is (or the zero frame is, which it unmaps first) and the
+    image has fewer than EXEC_MAX_PAGES frames, or NULL, and changes
+    the permission of one already there with space_protect, in a
+    space no CPU has loaded; it never returns the zero frame.
+    exec_zero_page maps the zero frame at the page (frame_share, the
+    mapping's reference; SPACE_PROT_COW for a writable segment), or
+    gives one already there the permission (space_protect_user), or
+    zeroes and keeps a frame of the image's own already there, and
+    fails when the image has EXEC_ZERO_MAX_PAGES zero pages. The zero
+    frame is zeroed before it is published, written by nothing after,
+    and held by a kernel reference never dropped, so no mapping of it
+    is sole and every write to it goes by the copy-on-write fault's
+    copy (vm/space.c). exec_frame_zero zeroes the frame from the
+    offset to its end; exec_load_set stores its arguments. exec_into, on
     ERR(EINVAL) from the loader, makes the caller its group's only
     thread and ends it with SIGSEGV (proc_fault_exit). Of what the
     emitted exec_stack.c calls (proc/exec_stack_prims.h):

@@ -28,7 +28,7 @@ def loadFn : Fn :=
     paramNames := ["L", "img", "eh", "ph"], body := elfLoad, retType := "uint64_t",
     retVal := some (.var "r"),
     extraLocals := ["len", "ok", "phoff", "phnum", "entry", "ptype", "pw", "px", "poff", "pva",
-                    "pfsz", "pmsz", "fr", "rd"] }
+                    "pfsz", "pmsz", "fr", "rd", "zr"] }
 
 def header : String :=
 "/* Copyright 2026 Pebblebed Management Company, LLC.
@@ -39,7 +39,8 @@ def header : String :=
  * phdrs_within, field_index, fill_within) and every page asked for
  * is a page of its segment between EXEC_MIN_ADDR and the stack
  * (frame_page, tail_page), and the printer that produced this text.
- * Segments are placed as Linux's mappings place them. The primitives are
+ * Segments are placed as Linux's mappings place them, the pages past
+ * a segment's file bytes as zero pages. The primitives are
  * proc/exec_load_prims.h (proc/exec.c).
  */
 #include <stdint.h>

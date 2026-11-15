@@ -333,7 +333,12 @@ bodies):
                        without one); at most EXEC_ARGV_MAX pointers
                        per vector,
                        EXEC_STR_MAX bytes per string, else E2BIG;
-                       static ET_EXEC only, ENOEXEC otherwise; resets
+                       static ET_EXEC only, ENOEXEC otherwise; a
+                       segment's memory past its file bytes (.bss)
+                       is zero pages taking a frame at first write;
+                       ENOMEM past EXEC_MAX_PAGES frames filled from
+                       the file or EXEC_ZERO_MAX_PAGES zero pages
+                       (proc/exec.c), the old image whole; resets
                        the dispositions (SIG_IGN kept), the FS base
                        and the tid word, keeps the mask
     exit          60

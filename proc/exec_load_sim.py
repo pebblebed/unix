@@ -60,7 +60,7 @@ def load_prog():
     return prog
 
 PROG = load_prog()
-assert len(PROG) == 140
+assert len(PROG) == 139
 
 class Bad(Exception):
     pass
@@ -128,7 +128,7 @@ def site(pc, l):
         return 'fill'
     if pc == 108:
         need(0 < g('zo') < PAGE and g('zpage') + g('zo') == g('pva') + g('pfsz'), 'the tail', pc, l); return 'zero'
-    if pc == 137:
+    if pc == 136:
         need(g('entry') < TOP, 'an entry outside the user half', pc, l)
         need(g('end') <= SB and g('phdr') < SB and 1 <= g('phnum') <= 73, 'the result', pc, l)
         return 'set'
@@ -155,7 +155,7 @@ def hostile(rng, l, bound):
 
 def run_image(rng, stats, friendly):
     l = {}; pc = 1; steps = 0
-    while pc != 139:
+    while pc != 138:
         steps += 1
         need(steps < 2000000, 'the load does not end', pc, l)
         s = site(pc, l)
@@ -168,7 +168,7 @@ def run_image(rng, stats, friendly):
             x = ins[1]
             v = hostile(rng, l, b)
             if friendly:                 # steer toward images that load, so the deep sites are reached
-                if x in ('ok', 'rd', 'fr'): v = 1 if rng.random() < 0.985 else 0
+                if x in ('ok', 'rd', 'fr', 'zr'): v = 1 if rng.random() < 0.985 else 0
                 if x == 'len': v = rng.randrange(64, 1 << 20)
                 if x == 'phnum': v = rng.randrange(0, 5)
                 if x == 'phoff': v = 64

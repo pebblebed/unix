@@ -19,6 +19,8 @@ file bin/t_exec 755 user/bin/t_exec.elf
 file bin/t_sigret 755 user/bin/t_sigret.elf
 file bin/t_region 755 user/bin/t_region.elf
 file bin/t_mmap 755 user/bin/t_mmap.elf
+file bin/t_bss 755 user/bin/t_bss.elf
+file bin/t_bssexec 755 user/bin/t_bssexec.elf
 # busybox (tools/busybox-build.sh) and its applets as hard links: one
 # copy of the bytes, the shell and the commands a session runs by
 # path (item 14)
