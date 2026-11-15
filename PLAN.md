@@ -5586,7 +5586,8 @@ clock_gettime, in order; the year by gmtime), agreeing with the
 reference kernel; test/diff passed on its first run, every program,
 before and after the rebase onto X12a (i) (0108c8f). After that
 rebase test/boot's line "serial: sleeper wakes on time: FAIL" came
-in two runs of four (the other two PASS): the sleeper slept 55 of
+in four runs of five, every other line ok (the fifth PASS; the last
+run on cf7b977, with the slot arena in): the sleeper slept 55 of
 its 50 ticks in most rounds ("sleeper: round 1, asked 50 ticks,
 slept 55 on cpu 1, woke on cpu 1"), a timeslice late. origin/main
 at fac2d1f, without this grain, does the same (55 in most rounds of
