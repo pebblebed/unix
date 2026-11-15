@@ -34,6 +34,7 @@ repository root:
   python3 tools/sim_mutate.py sleepq --mutant 17 one, with its outcome
   python3 tools/sim_mutate.py --all --write      and rewrite the report
   python3 tools/sim_mutate.py vnode --write      rewrite its parts only
+  python3 tools/sim_mutate.py vnode --only 3,17 --deep --json P   some
 A run of some of them checks their rows of the report's counts; with
 --write (or --report-from PREFIX NAME, from a run's --json PREFIX) it
 rewrites their budget lines, rows and sections and leaves the rest.
@@ -1769,8 +1770,11 @@ def main(argv):
         return 0
     sims = []
     t0 = time.time()
+    only = None
+    if '--only' in args:
+        only = [int(x) for x in args[args.index('--only') + 1].split(',')]
     for name in names:
-        s = run_sim(name, jobs, deep='--deep' in args or '--write' in args)
+        s = run_sim(name, jobs, only=only, deep='--deep' in args or '--write' in args)
         c = counts(s)
         print(f"  {name}: {c['KILLED']} killed, {c['SURVIVED']} survived, {c['CRASHED']} crashed "
               f"in {s['secs']} s", flush=True)
