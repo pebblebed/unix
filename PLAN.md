@@ -869,6 +869,28 @@ lent"), not a bound. (g) Stale by this, outside the grain's files:
 PLAN.md's and README.md's sentences that say nothing emitted carries
 the walk, and scheduler/whole2.lean's header on sched_requeue's
 callers.
+(G8a, larger model; cut 2026-11-15 as the first of what G8 left,
+its (a)) The invariants of concurrency/lendlock.lean's listing, the
+program turnstile.c is now printed from: lend_walk2_inv.lean's `Inv`
+again over the 351 pcs with the lock's flag and its spin, by a table
+of the text and the cases by name (model/Frame.lean, Clause.lean,
+Trie.lean), with the two clauses that family has no need of (the
+flag set while the record lends; the queue's lists against the
+walk's `on` and `tpri`). First what the first family proved of the
+FIFO and the emitted text has lost: mutual exclusion, the lock
+order, a wake finds BLOCKED, waiters_flagged, every blocked thread
+woken. Then the walk's: the hop bound, level_covers, pop_takes_best,
+cover_whole, lent_queued, e1_unwaived. lendlock_sim.py's checks are
+the clauses to start from. Land what is whole; say what is left.
+FOR THE OWNER, 2026-11-15, by the coordinating session: G8 put
+lending into the emitted lock ahead of its proofs, which the
+grain's brief allowed ("land what stands on its own") and should
+not have without saying what it costs: turnstile.c was printed from
+a program whose invariants were theorems and is now printed from
+one whose invariants are a simulator's. To rule: keep it emitted
+while G8a proves it, or print turnstile.c from the proved FIFO
+again until G8a lands (lendlock.lean and its simulator staying as
+the model). Recommended: the second.
 G1, G2 and G3 can run side by side with anything. (3) IN (G7,
 2026-11-13, f8bfb95: scheduler/whole2_qf.lean, peers_bounded and
 peers_fair of the joined system on paced schedules): what
