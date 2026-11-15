@@ -5843,6 +5843,46 @@ in n1a's order as slots free: n1b, n1c and n1e first (a Go program
 starts), n1f (the Go runtime in the gate), n1d (epoll and eventfd,
 larger model), n1g, n1h, n1i (larger model), n1j, n1k.
 (n1b, smaller model; taken, 2026-11-15)
+n1b done, 2026-11-15 (5fd2cf4; its gate: make with no warning and
+every "matches" line, the boot and differential tests PASS, each on
+its first run). The judge first: user/t_mmap.c, in test/diff, 43
+lines agreeing with the reference kernel; before the change this
+kernel stopped at its first line (the 512 MB reservation, ENOMEM).
+What landed, all in proc/sys.c (trusted C, no hardware fact; its
+guarantees proc/INVARIANTS.md's, its ABI syscall/ABI.md's):
+(1) a PROT_NONE reservation costs addresses and no frames, and is
+bounded by the mmap area's addresses down to the heap's ceiling
+(brk_start + USER_BRK_MAX), not by USER_MMAP_MAX, which now counts
+the pages mmap ever gave frames at the call without MAP_FIXED;
+(2) MAP_FIXED only where every page of the range is the caller's
+own, reserved or mapped, inside [mmap_next, USER_MMAP_TOP), and
+EINVAL otherwise (a hole a munmap left, past a reservation's end
+into one, anywhere never mapped), where Linux maps over anything:
+the documented difference, and the judge's three lines that check
+each kernel gives its own answer. What is there is replaced by a
+reservation or by zeroed frames had before the old pages go, so a
+committed page reads zero at its first touch and ENOMEM leaves the
+range as it was; the frames are taken at the call, where Linux
+takes them at the touch (no fault-path change: vm/space.c is
+untouched). mmap_next and mmap_pages do not move: no address is
+handed out twice by the kernel's choice. (3) madvise(MADV_DONTNEED)
+gives a mapped page's contents up, a fresh zeroed frame under its
+permission (a frame a fork shares stays the other space's); ENOMEM
+for a page neither mapped nor reserved, the advice still taken for
+the rest, as on Linux. Also: a length above the user half is ENOMEM
+(page_up wrapped to zero pages before).
+Proved and trusted: no theorem changed. None of the Lean is about
+the choice of a range; the one precondition the emitted code has of
+its caller, space_map on an empty entry (space_bad_map otherwise),
+holds because MAP_FIXED and DONTNEED unmap first, under the group's
+mm_lock. The statement that changed is the documents' "addresses
+are never reused": now "mmap hands out no address twice; MAP_FIXED
+re-maps addresses already the caller's own" (syscall/ABI.md).
+The Go hello-world (user/go/hello, go1.27.4) on this kernel now runs
+to its end: "syscall: 204 is not implemented" (sched_getaffinity,
+n1e), then "t: hello from go", exit 0. Left: n1c's exec limit for
+the programs that import crypto/rand; frames taken at the commit
+rather than at the touch, if a long-running Go heap needs it.
 (n1c, smaller model; taken, 2026-11-15)
 (n1e, smaller model; taken, 2026-11-15)
 (n1g, smaller model; taken, 2026-11-15)
