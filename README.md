@@ -333,8 +333,9 @@ Map of the source tree:
                          witness per lock) and its lemmas
       turnstile_step.lean the step theorem over it, and the theorems:
                          the FIFO, ownership and no lost wakeups under
-                         SC. Proof only since G8: turnstile.c was
-                         this family's until then
+                         SC; turnstile_gen.lean prints turnstile.c
+                         (again since G8r: from lendlock.lean for
+                         an evening, dbc22b7)
       turnstile_fifo.lean the queue discipline: a blocker joins at
                          the tail, a wake takes the head, a sleeper
                          at position p is taken within p + 1 pops of
@@ -350,12 +351,10 @@ Map of the source tree:
                          turnstile2.lean's queue by level, lend.lean's
                          record and lend_walk2.lean's walk with the
                          count; its listing, and no theorem of its
-                         reachable states (PLAN.md, G8);
-                         turnstile_gen.lean prints turnstile.c from
-                         it (turnstile_block, turnstile_wakeone,
-                         turnstile_change_pri, turnstile_best,
-                         lend_walk); lendlock_sim.py checks the
-                         families' statements on its executions
+                         reachable states (PLAN.md, G8, G8a); a
+                         model, emitting nothing since G8r;
+                         lendlock_sim.py checks the families'
+                         statements on its executions
       turnstile.c        generated; turnstile.h, turnstile_prims.h
       lend_walk2.lean    the walk under the release that wakes one
                          (CONFIRMED by the owner, 2026-11-12), with
@@ -435,7 +434,7 @@ Map of the source tree:
       turnstile2_lock.lean the chain lock's own steps (the ticket
                          and the two releases) and the woken
                          thread's store of RUNNING
-      lend.lean          the lending record: a lock's inheritor
+      lend.lean          the lending record: a turnstile's inheritor
                          and level, and per thread and level two
                          counts that only grow (lent, given back); a
                          turnstile that lends is counted at every

@@ -1033,6 +1033,58 @@ a comment, says how lending is switched on when G8a's theorems are
 in. The documents say again what is emitted (concurrency/
 INVARIANTS.md, threads/INVARIANTS.md, arch/x86_64/INVARIANTS.md's
 trusted lines, README.md, HACKING.md).
+DONE, 2026-11-15 (the commit below). What is emitted again, and from
+what: concurrency/turnstile.c is printed by turnstile_gen.lean from
+concurrency/turnstile.lean's program (68 instructions, `prog_eq`),
+the FIFO, and `git diff dbc22b7~1 -- concurrency/turnstile.c` is
+empty; so are turnstile.h, turnstile_prims.h, lend.c, lend.h,
+lend_gen.lean, lend_prims.h, adaptive.h, thread.h, start.c,
+sched.c and Guarantees.lean against dbc22b7~1. The theorems the
+emitted text has again: of turnstile.lean's program,
+turnstile_step.lean's chain_exclusive (mutual exclusion of the
+chain lock), wake_finds_blocked, fifos, ownership and active_named,
+under SC and x86-TSO (turnstile_tso.lean), turnstile_fifo.lean's
+enrol_last, pop_head, wake_order and leaves_by_pop, and
+turnstile_wakers.lean's wake_takes_one and queued_in_block; and,
+the turnstile discharging adaptive.lean's abstract calls as before
+dbc22b7, adaptive_step.lean's mutual_exclusion, wake_finds_blocked
+and waiters_flagged (with their _tso forms) and adaptive_live.lean's
+wake_coming (every enrolled thread is woken: a wake is coming while
+it is enrolled; the bound, adaptive_bound.lean). The lock order:
+the emitted block and wake hold one chain lock and take no other,
+so the order is LOCKORDER's of the classes and the run-time check's,
+as before dbc22b7; the two-chain order of the walk is lendlock's
+and gone from the kernel with it.
+Taken out: lend.c's callers (turnstile.c calls no lend_*; lend.c is
+lend.lean's text with `struct turnstile *` again, nothing calls it,
+as before G8), lend_changed's requeue (a no-op again), sched.c's
+read of the lent level (sched_enqueue_home enters by t->epri, as it
+did), the record on struct adaptive (inheritor, epri, ADAPTIVE_NONE;
+it is the turnstile's two words again), the boot exercise in
+arch/x86_64/boot/start.c and its line in test/boot/run.sh, and the
+thread's four words (tsprev, tspri, ts_on, ts_enrols): they were in
+the padding before line 1's _Alignas(128), no proof reads an offset
+of struct thread there, so taking them out moves none, and nothing
+is left inert. The documents are dbc22b7~1's on these points, with
+a sentence each that lendlock.lean is a model emitting nothing
+(concurrency/INVARIANTS.md, "Turnstile" and "Priority is lent";
+README.md; HACKING.md's "What builds what"); arch/x86_64/
+INVARIANTS.md's lending and turnstile glue lines are dbc22b7~1's.
+What stays, built and checked, emitting nothing: lendlock.lean
+(named in the turnstile's lake build line in concurrency/Makefile,
+its roots in lakefile.toml unchanged), lendlock_sim.py, and G8a's
+lendlock_*.lean beside them, untouched. turnstile_gen.lean's
+comment says how lending is switched on again: dbc22b7's version of
+that file (its import, ctx, and bestFn, changePriFn and walkFn),
+with dbc22b7's thread.h, adaptive.h, lend_gen's type, lend_changed
+and sched.c lines. The "matches" lines: 65 before and 65 after;
+"turnstile.c matches lendlock.lean" is "turnstile.c matches
+turnstile.lean" again, and lendlock.lean is checked against no
+emitted file. Stale now and not this grain's to edit: G8's (a) to
+(g) above where they speak of the emitted lock (its (c) and (d)
+are of code that is gone; its (b) and the join are owed only when
+lending is emitted again), and lendlock.lean's header where it
+speaks of the kernel's record and calls as dbc22b7 left them.
 G1, G2 and G3 can run side by side with anything. (3) IN (G7,
 2026-11-13, f8bfb95: scheduler/whole2_qf.lean, peers_bounded and
 peers_fair of the joined system on paced schedules): what

@@ -1,10 +1,9 @@
 # Lockstep build for the concurrency directory's proved modules: the
 # core lock (corelock.lean -> corelock.c), the adaptive lock
-# (adaptive.lean -> adaptive.c) and the turnstile with the lending
-# calls and the walk (lendlock.lean -> turnstile.c, by
-# turnstile_gen.lean, since PLAN.md's G8; turnstile.lean's family and
-# turnstile2.lean's are proof only and named in that lake build line),
-# the lending record (lend.lean -> lend.c; its lake build
+# (adaptive.lean -> adaptive.c) and the turnstile (turnstile.lean ->
+# turnstile.c; its lake build line also names lendlock_step.lean,
+# G8a's proofs of lendlock.lean, the lock with lending and the walk,
+# a model that emits nothing: PLAN.md, G8, G8r), the lending record (lend.lean -> lend.c; its lake build
 # line also names the walk's last proof-only modules,
 # lend_walk2_exact.lean, which imports the rest of that family, and
 # lend_walk2_scan_ep.lean, neither imported by anything emitted) and
@@ -67,7 +66,7 @@ $(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean l
          turnstile_tso.lean $(ROOT)/model/DRF.lean \
          corelock.lean $(MODEL) \
          $(ROOT)/model/Chain.lean $(ROOT)/model/Progress.lean
-	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_step concurrency.turnstile_fifo concurrency.turnstile_wakers \
+	cd $(ROOT) && $(LAKE) build turnstile_gen concurrency.turnstile_fifo concurrency.turnstile_wakers \
 	  concurrency.turnstile2_lock concurrency.turnstile2_w1 concurrency.turnstile2_w3d \
 	  concurrency.turnstile2_w4 concurrency.turnstile2_w5s concurrency.turnstile2_w5h \
 	  concurrency.turnstile2_w5u concurrency.turnstile2_w6l concurrency.turnstile2_thm \
@@ -105,12 +104,10 @@ xcall_handlers.o: xcall_handlers.c xcall.h xcall_prims.h $(ROOT)/arch/x86_64/hal
                   $(ROOT)/vm/space.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-turnstile.o: turnstile.c turnstile.h turnstile_prims.h adaptive.h adaptive_prims.h lend.h corelock.h \
-             $(ROOT)/scheduler/sleepq.h $(ROOT)/threads/thread.h
+turnstile.o: turnstile.c turnstile.h turnstile_prims.h adaptive.h $(ROOT)/threads/thread.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-lend.o: lend.c lend.h lend_prims.h adaptive.h $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h \
-        $(ROOT)/scheduler/runqueue.h
+lend.o: lend.c lend.h lend_prims.h turnstile.h $(ROOT)/threads/thread.h $(ROOT)/scheduler/ccb.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 corelock.o: corelock.c corelock.h corelock_prims.h
@@ -126,7 +123,7 @@ check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
 	$(AGEN) | diff -u adaptive.c -
 	@echo "adaptive.c matches adaptive.lean"
 	$(TGEN) | diff -u turnstile.c -
-	@echo "turnstile.c matches lendlock.lean"
+	@echo "turnstile.c matches turnstile.lean"
 	cd $(ROOT) && python3 concurrency/lendlock_regen.py check
 	$(LGEN) | diff -u lend.c -
 	@echo "lend.c matches lend.lean"

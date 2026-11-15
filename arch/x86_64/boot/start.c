@@ -32,7 +32,6 @@
 #include "time/callout.h"
 #include "concurrency/adaptive.h"
 #include "concurrency/turnstile.h"
-#include "concurrency/lend.h"
 #include "memory_management/boot_alloc.h"
 #include "memory_management/page_alloc/frame.h"
 #include "memory_management/slab_alloc/slab.h"
@@ -69,73 +68,6 @@ static void demo_lock_round(void)
     demo_count++;
     demo_inside = 0;
     adaptive_release(&demo_lock);
-}
-
-/* With "init=NAME" the console is the named program's: the exercise
- * threads still run and preempt it, and do not report, so no
- * line of theirs lands inside one of its (test/diff/run.sh compares
- * its lines with Linux's). */
-static bool quiet_reports;
-
-/* Priority lending, end to end (concurrency/INVARIANTS.md, "Priority
- * is lent"; PLAN.md, "G8"). A thread of the lowest base level takes a
- * lock and sleeps; awake again it is RUNNABLE and stays so: the busy
- * threads, a level above it, never yield, and there are more of
- * them than CPUs. A
- * thread two levels above those blocks on the lock. Without lending
- * the holder never runs again and the waiter never returns; with it
- * the holder is requeued at the waiter's level, runs, and releases.
- * The holder records the level its counts gave and the level of the
- * run queue it was last taken from; the waiter, once it has the
- * lock, checks both, and that the loan went back with the release. */
-#define LEND_LOW  (NPRIO - 1)
-#define LEND_HIGH 1
-/* Of the outermost class: its holder sleeps, and the callout's core
- * lock is in order only under a class of a layer above time's. */
-static struct adaptive lend_lock = ADAPTIVE_INIT(ADAPTIVE_PROC);
-static struct thread *lend_holder;
-static volatile uint64_t lend_phase, lend_seen, lend_ran;
-
-static void kthread_lend_low(void *arg)
-{
-    struct thread *self = thread_self();
-    (void)arg;
-    adaptive_acquire(&lend_lock);
-    lend_holder = self;
-    __atomic_store_n(&lend_phase, 1, __ATOMIC_RELEASE);
-    /* Asleep, then RUNNABLE behind the busy threads: off its CPU,
-     * which is when a waiter stops spinning and blocks. Each return
-     * from a sleep is through the run queue, at the level the counts
-     * give at that enqueue or the level a lender's requeue moved it
-     * to; one more sleep once it is lent, so that the last enqueue
-     * was made with the loan standing. */
-    while (lend_epri(self, self->prio) == self->prio)
-        sleep_ticks(2);
-    lend_seen = lend_epri(self, self->prio);
-    sleep_ticks(1);
-    lend_ran = __atomic_load_n(&self->qlv, __ATOMIC_ACQUIRE);
-    adaptive_release(&lend_lock);
-    for (;;)
-        sleep_ticks(1000);
-}
-
-static void kthread_lend_high(void *arg)
-{
-    (void)arg;
-    while (__atomic_load_n(&lend_phase, __ATOMIC_ACQUIRE) != 1)
-        sleep_ticks(1);
-    sleep_ticks(10);                        /* the busy threads are up */
-    adaptive_acquire(&lend_lock);
-    uint64_t after = lend_epri(lend_holder, lend_holder->prio);
-    struct thread *inh = __atomic_load_n(&lend_lock.inheritor, __ATOMIC_ACQUIRE);
-    adaptive_release(&lend_lock);
-    if (lend_seen != LEND_HIGH || lend_ran != LEND_HIGH || after != LEND_LOW || inh != THREAD_NONE)
-        panic("lending: the holder saw level %lu and ran from level %lu (want %u), is at %lu after "
-              "the release (want %u), the lock lends to %p", lend_seen, lend_ran, LEND_HIGH, after,
-              LEND_LOW, (void *)inh);
-    if (!quiet_reports)
-        printk("lend: a holder of base level %u ran at its waiter's level %u and is at its base again "
-               "after the release\n", LEND_LOW, LEND_HIGH);
 }
 
 /* The frame allocator under contention: every busy thread takes a
@@ -230,15 +162,17 @@ static void xcall_round(void)
     __atomic_fetch_add(&xcall_rounds, 1, __ATOMIC_RELAXED);
 }
 
+/* With "init=NAME" the console is the named program's: the exercise
+ * threads still run and preempt it, and do not report, so no
+ * line of theirs lands inside one of its (test/diff/run.sh compares
+ * its lines with Linux's). */
+static bool quiet_reports;
+
 /* A kernel thread that never yields: it runs until the tick preempts
  * it, so two of them at one priority alternate by timeslice. */
 static void kthread_busy(void *arg)
 {
     const char *name = arg;
-    /* Asleep until the lending exercise's holder has its lock: it is
-     * a level below these threads and would not run beside them. */
-    while (__atomic_load_n(&lend_phase, __ATOMIC_ACQUIRE) == 0)
-        sleep_ticks(1);
     for (uint64_t round = 1;; round++) {
         demo_lock_round();
         frame_round();
@@ -1106,8 +1040,6 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
         thread_create(names[i], kthread_busy, (void *)names[i], 2);
     thread_create("sleeper", kthread_sleeper, NULL, 1);
     thread_create("spawner", kthread_spawner, NULL, 1);
-    thread_create("lend-low", kthread_lend_low, NULL, LEND_LOW);
-    thread_create("lend-high", kthread_lend_high, NULL, LEND_HIGH);
     uint64_t target = smp_online() > 1 ? 2 % smp_online() : 0;
     thread_create_on("remote", kthread_remote, (void *)target, 1, ccb_at(target));
 

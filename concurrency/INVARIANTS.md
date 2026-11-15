@@ -86,22 +86,17 @@ CPUs", decisions 12 and 15). Two sleepq locks are nested only by a
 requeue, in index order.
 
 Turnstile: the sleep queue of one contended lock, plus the lock it
-belongs to, a head and tail for each priority level and a count of
-its waiters. Every thread owns one, allocated with it; a
+belongs to, its head and tail, a count of its waiters and, with
+lending, the inheritor. Every thread owns one, allocated with it; a
 lock names its active turnstile in one word and has none until a
 thread blocks on it and donates its own; later blockers keep theirs,
-and a woken thread whose turnstile the lock is using takes the best
-remaining sleeper's, whose own becomes the lock's. The queue is by
-level, first in first out within a level; a wake takes the head of
-the best level, and a sleeper whose level changes goes to the back
-of its new level (turnstile_change_pri). turnstile.c is emitted from
-concurrency/lendlock.lean (PLAN.md, "G8"), whose block, wake and
-move are concurrency/turnstile2.lean's bodies with the lending calls
-in them; turnstile2*.lean prove the queue of that family's own
-program, in which the lending calls are primitives, and the join is
-owed ("Priority is lent", below). Proved of the emitted listing
-itself so far (concurrency/lendlock_inv.lean and lendlock_step.lean,
-under SC; PLAN.md, "G8a"): mutual_exclusion (no two threads have one
+and a woken head takes the next head's turnstile, whose own becomes
+the lock's. The emitted turnstile is this FIFO (PLAN.md, G8r); the
+queue by level (turnstile2*.lean, and lendlock.lean with lending in
+it) is a model ("Priority is lent", below). Proved of lendlock.lean's
+listing so far, a model that emits nothing
+(concurrency/lendlock_inv.lean and lendlock_step.lean, under SC;
+PLAN.md, "G8a"): mutual_exclusion (no two threads have one
 lock in hand, from a winning compare-and-swap to the release's
 exchange), release_by_owner, owner_on_stack (an owner word names a
 thread only while the lock is on that thread's stack of held locks,
@@ -111,21 +106,18 @@ most, one of them its own lock's), no_self_wait (a CPU that waits
 for a chain it holds is not served) and flag_under_chain (the
 lock's flag is set from the blocker's second compare-and-swap to
 the end of turnstile_block's chain section: the half of
-waiters_flagged that reads no queue). Not yet proved of it, and
-checked on executions only (concurrency/lendlock_sim.py): the
-queue's lists, that the two chains ascend, a wake finds its thread
-BLOCKED, waiters_flagged of a sleeper whose chain is dropped, and
-the walk's statements. What follows in
-this paragraph is
-the first family's, of the FIFO turnstile.c had until then, proof
-only now. The lock's chain, chosen by its class and within the
+waiters_flagged that reads no queue). Checked on that program's
+executions only (concurrency/lendlock_sim.py): the queue's lists,
+that the two chains ascend, a wake finds its thread BLOCKED,
+waiters_flagged of a sleeper whose chain is dropped, and the walk's
+statements. The lock's chain, chosen by its class and within the
 class by its address, names the sleepq lock that guards its
 turnstile (PLAN.md, "Wait queues"); chain indexes ascend with the
 classes in LOCKORDER's order (adaptive.h, enum adaptive_class), so
 the chains of a thread asleep on one lock while holding another
 ascend as the ranks do.
-Proved in concurrency/turnstile.lean and turnstile_step.lean, of the
-FIFO: fifos (every lock's turnstile holds a `tnext` chain
+Proved in concurrency/turnstile.lean and turnstile_step.lean, emitted
+as turnstile.c: fifos (every lock's turnstile holds a `tnext` chain
 from its head, without repeats, of threads blocked on that lock or
 appending themselves under the chain lock; a thread is on at most one
 FIFO; read with no window open, the count is the FIFO's length and the
@@ -157,12 +149,8 @@ has nothing buffered. The theorems say nothing of what a reader sees in
 `T.g` of a word inside a window; none outside the section reads one.
 
 Lending record: what a thread has been lent, counted (PLAN.md,
-"Lending", (a)). A lock names its inheritor and the level its
-sleepers lend, under its chain lock, which the callers hold. (The
-record is two words of the lock, not of its turnstile, which is a
-thread's and leaves the lock with its last sleeper while the record
-may still lend to a thread woken to take the lock; lend.lean calls
-the record's index `ts`, and lend.c's `ts` is the lock.) A thread
+"Lending", (a)). A turnstile names its inheritor and the level it
+lends, under its chain lock, which the callers hold. A thread
 carries two words for each priority level: how many times a
 turnstile began to lend it that level, and how many times one
 stopped. Each only grows, by one atomic add, so turnstiles on
@@ -208,9 +196,8 @@ passes `lent`, so a level lent when `back` is read reads different,
 and a pair that reads different had a lending standing between the
 reads (lent_between); read in the other order, a level lent
 throughout by two lendings in turn can read equal
-(concurrency/lend_scan_sim.py shows it). Assumed of the callers (the
-block, the wake and the walk, concurrency/turnstile.c): operations on
-one lock's record are serialised by its chain lock,
+(concurrency/lend_scan_sim.py shows it). Assumed of the callers, none of which exists
+yet: operations on one turnstile are serialised by its chain lock,
 the inheritor is a thread whose record is not recycled while a
 turnstile lends to it, and a level is below NPRIO. Not proved here:
 what a scan of the counts returns while they move, which is its
@@ -348,9 +335,10 @@ lock it takes; the
 adaptive lock does the same for the chain locks (adaptive.lean,
 chain_exclusive) and proves its own exclusion over the owner word
 (mutual_exclusion), under SC and under x86-TSO. adaptive.lean's
-turnstile is abstract; of the emitted lock with the lending
-turnstile's real bodies (concurrency/lendlock.lean) both are
-lendlock_step.lean's mutual_exclusion and chain_exclusive, under SC.
+turnstile is abstract; of the lock with the lending turnstile's
+real bodies (concurrency/lendlock.lean, a model that emits nothing
+since G8r) both are lendlock_step.lean's mutual_exclusion and
+chain_exclusive, under SC.
 
 The agent is a CPU in the models and a thread in the C. The models
 here name the agent by its CPU (`self` is `current[me]`), and the
@@ -485,61 +473,24 @@ the oldest at that level. Time spent running above base priority is
 charged to the thread's own share for the scheduler's fairness
 guarantee. Lending bounds how long a holder is kept off a CPU by
 threads of lower priority than one that waits for its lock; it does
-not bound how often a waiter is overtaken (above). Decided (PLAN.md,
-"Lending", after the Solaris turnstile) and built (PLAN.md, "G8",
-2026-11-15): the emitted lock lends. adaptive.c's text is unchanged;
-the calls are in the two functions it calls, turnstile_block and
-turnstile_wakeone, emitted with turnstile_change_pri, turnstile_best
-and lend_walk from concurrency/lendlock.lean, which is the lock, the
-queue by level, the record and the walk as one program. The blocker
-names its lock (`on`), counts the enrolment (`ep`), gives back what
-the lock lends it (lend_return), reads its effective priority
-(lend_epri), queues at that level and walks; the releaser gives back
-under the chain lock, pops the best sleeper, lends it the best level
-left if sleepers remain, and wakes it; a thread whose counts move is
-requeued if it is RUNNABLE (lend_changed, trusted:
-concurrency/lend_prims.h, over sched_requeue), and every enqueue
-reads the counts (scheduler/sched.c, sched_enqueue_home). WHAT IS
-PROVED OF THE EMITTED TEXT: that it is the program lendlock.lean
-lists (`prog_eq`), and which words it stores plainly
-(`prog_storeKinds`). Nothing of that program's reachable states.
-Each family's theorems are of its own program: adaptive.lean's with
-the turnstile abstract, turnstile2.lean's with the lending calls
-primitives, lend.lean's with one record a CPU, lend_walk2.lean's
-with the queue a scan of the threads and a lock taken by a
-compare-and-swap, the chain lock and another, no spin and no flag.
-concurrency/lendlock_sim.py checks the statements below on the
-emitted program's executions (mutual exclusion, the lock order, the
-hop bound, the wake's BLOCKED, the counts, the queue's structure,
-level_covers, cover_whole, lent_queued, E1 of unwaived threads; 22.5
-million steps of four CPUs in each of two batches, PLAN.md, "G8"):
-evidence, not proof. Owed: the join, which is not a simulation onto
-lend_walk2.lean's program (a spinner retries its compare-and-swap
-with no chain lock, and a release whose flag reads 0 takes none:
-steps that program cannot make), so its seven invariants are owed of
-lendlock.lean's listing itself. Three things in the emitted text are
-in no family, each forced (lendlock.lean's header): the record is the
-lock's; the wake answers "more" also while the record lends, so that
-the lock's flag stays set and the thread lent to gives back in its
-own release (with adaptive.lean's `more`, the count of sleepers
-alone, a thread woken to take the lock, lent the best level left and
-then overtaken keeps its loan when another releaser pops the last
-sleeper and clears the flag: it takes the lock and releases by the
-fast path, still lent; lendlock_sim.py, `countmore`. adaptive.lean's
-theorems are of the abstract `more` and so of a flag cleared one
-release sooner: owed, its abstract wake with the wider answer); and
-the chain is the lock's own index in the model, ascending with the
-class in the C. Assumed, once: the enrolment count is a 64-bit word
-and does not wrap, that is, a thread does not enrol 2^64 times
-between a walker's two reads of its count; the model's is a natural
-number. And two things of the scheduler's side are weaker than
-"Priority is lent" reads: the level a requeue or an enqueue moves a
-thread to is read from the counts before the run queue's lock is
-taken, so lenders on two chains, or a lender and an enqueue, can
-leave a RUNNABLE thread at the staler answer until its next enqueue;
-and a releaser whose level falls is not made to reschedule before
-its timeslice ends. Both owed (PLAN.md, "G8"). The walk is proved as a
-model (concurrency/lend_walk2.lean: the
+not bound how often a waiter is overtaken (above). Decided and
+built in part (PLAN.md, "Lending", after the Solaris turnstile): the
+scheduler's run queue is entered by the effective priority
+(threads/thread.h, epri), and the record of what is lent is proved
+and emitted ("Lending record", above), but nothing calls it, so the
+effective priority is today always the base and this guarantee is
+not yet kept. Owed: the turnstile's queue by level, the blocker's
+walk, the calls from the adaptive lock's block and release, and the
+requeue of a thread whose level changes (the scan it will use,
+lend_epri, is in: "Lending record", above). The lock with all of
+these in it is a model, emitting nothing: concurrency/lendlock.lean,
+the lock, the queue by level, the record and the walk as one
+program, its listing proved (`prog_eq`, `prog_storeKinds`) and its
+executions checked (lendlock_sim.py), its invariants proved in part
+("Turnstile", above) and the rest owed (PLAN.md, G8a). turnstile.c was printed from it for an evening (dbc22b7) and
+is printed from turnstile.lean again (G8r): the FIFO's theorems are
+of the emitted text. The walk is proved as a
+model, not yet emitted or called (concurrency/lend_walk2.lean: the
 blocker's walk and the release that wakes one, the turnstile's queue
 a scan of the threads; a word per thread counts its enrolments, and
 a walker raises the thread it lent to only if that count is as it
@@ -628,13 +579,13 @@ run time outside a debug build's held-lock stack.
 
 Release wakes one. Releasing a contended adaptive lock clears
 ownership and makes runnable one waiter, which then contends again:
-the one queued at the best level, the oldest at that level. That is
-the levelled turnstile's theorem (turnstile2_fifo.lean, pop_first,
-wake_order: a pop takes the first waiter of the best level that has
-one), of turnstile2.lean's program, whose wake is the emitted one
-with the lending calls left out; it is not a theorem of
-lendlock.lean's program, nor of adaptive.lean's, whose abstract
-turnstile has no order (PLAN.md, "G8", proof backlog). Ownership is not
+the oldest, until priorities and lending arrive and the turnstile
+orders by priority, then the highest-priority. That it is the oldest
+is the turnstile's theorem (turnstile_fifo.lean: the wakes of a lock
+take its sleepers in the order they enrolled); it is a theorem of
+turnstile_wakeone and turnstile_block as adaptive.c calls them, and
+not yet of adaptive.lean's program, whose abstract turnstile has no
+order (PLAN.md, proof backlog). Ownership is not
 handed off directly. The release reads the flag after clearing the
 owner, the blocker re-tests the owner after setting the flag, and
 both writes are read-modify-writes, which is what keeps the pair
@@ -659,12 +610,10 @@ fast path reads is set while anyone is enrolled) and blocked_enrolled
 the turnstile abstracted to an enrolment word per thread and a waiter
 count per lock, the pop to a pick of some enrolled thread, and the
 scheduler's block path to "publish BLOCKED, then serve the chain
-lock". turnstile2*.lean have the turnstile side of that abstraction,
-of their own program (the join with adaptive.lean's is owed, PLAN.md,
-"G8"): turnstile2_named.lean's wake_finds_blocked says the waker at
-its CAS holds the popped thread BLOCKED and asleep on its CPU, and
-turnstile2_fifo.lean that the pop took the best level's head. That a
-wake happens at all is
+lock". turnstile.lean discharges the turnstile side of that
+abstraction: its wake_finds_blocked says the waker at its CAS holds
+the popped thread BLOCKED and asleep on its CPU, and fifos that the
+pop took the FIFO's head. That a wake happens at all is
 concurrency/adaptive_live.lean: while a thread is enrolled on a lock,
 the lock is held, or a releaser is between its clear of the owner and
 its wake of a thread of that turnstile, or a thread is on its way to

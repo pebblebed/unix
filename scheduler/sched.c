@@ -30,7 +30,6 @@
 #include "scheduler/wakelist.h"
 #include "threads/thread.h"
 #include "concurrency/turnstile.h"
-#include "concurrency/lend.h"
 #include "threads/thread_prims.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/ctx.h"
@@ -51,18 +50,9 @@ static uint64_t home_queue(const struct thread *t)
     return t->pinned ? PINNED_QUEUE(cpu_id()) : cpu_id();
 }
 
-/* The level is the thread's effective priority as its lending counts
- * say now (concurrency/lend.h, lend_epri: the base while nothing is
- * lent; a scan of at most NPRIO levels, two loads each, no lock). A
- * lender whose counts move later requeues the thread if it finds it
- * on a queue (concurrency/lend_prims.h, lend_changed); one that
- * looked between this read and the enqueue found it on none, and the
- * thread then stands at the level read here until its next enqueue
- * (PLAN.md, "G8", owed: the read under the queue's lock). t->epri is
- * the level at creation and is not written after. */
 void sched_enqueue_home(struct thread *t)
 {
-    sched_enqueue(home_queue(t), t, lend_epri(t, t->prio));
+    sched_enqueue(home_queue(t), t, t->epri);
 }
 
 /* Per CPU, once, before this CPU takes interrupts. The boot context

@@ -1,20 +1,19 @@
 /* Copyright 2026 Pebblebed Management Company, LLC.
  * Generated from concurrency/lend.lean by `lake build lend_gen`.
  * Do not edit. The Lean file holds the lending record, its invariant,
- * and the printer that produced this text. The record is the lock's
- * (`ts` is the lock; concurrency/lendlock.lean says why). Its chain
- * lock is held by the caller; lend_changed is lend_prims.h.
+ * and the printer that produced this text. The turnstile's chain lock
+ * is held by the caller; lend_changed is lend_prims.h.
  */
 #include <stdint.h>
 #include "concurrency/lend.h"
 #include "concurrency/lend_prims.h"
 
-uint64_t lend_inherit(struct adaptive *ts, struct thread *t, uint64_t p);
-void lend_waive(struct adaptive *ts);
-void lend_return(struct adaptive *ts, struct thread *t);
+uint64_t lend_inherit(struct turnstile *ts, struct thread *t, uint64_t p);
+void lend_waive(struct turnstile *ts);
+void lend_return(struct turnstile *ts, struct thread *t);
 uint64_t lend_epri(struct thread *t, uint64_t b);
 
-uint64_t lend_inherit(struct adaptive *ts, struct thread *t, uint64_t p)
+uint64_t lend_inherit(struct turnstile *ts, struct thread *t, uint64_t p)
 {
     struct thread *i;
     uint64_t ok;
@@ -41,7 +40,7 @@ uint64_t lend_inherit(struct adaptive *ts, struct thread *t, uint64_t p)
     return ok;
 }
 
-void lend_waive(struct adaptive *ts)
+void lend_waive(struct turnstile *ts)
 {
     struct thread *i;
     uint64_t e;
@@ -57,7 +56,7 @@ void lend_waive(struct adaptive *ts)
     lend_changed(t);
 }
 
-void lend_return(struct adaptive *ts, struct thread *t)
+void lend_return(struct turnstile *ts, struct thread *t)
 {
     struct thread *i;
     uint64_t e;

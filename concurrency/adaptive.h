@@ -49,23 +49,13 @@ struct adaptive {
     struct thread *owner; /* the holder, THREAD_NONE free; CAS to take, exchange to release */
     struct turnstile *ts; /* the active turnstile while any thread is blocked here, else
                              TURNSTILE_NONE; written under the chain lock (turnstile.lean) */
-    uint64_t waiters;    /* 1 while a thread may be blocked on the turnstile or the record
-                            below lends; set under the chain lock before a blocker's
-                            re-test, cleared under it by a waker that found nobody left
-                            and the record lending to nobody */
+    uint64_t waiters;    /* 1 while a thread may be blocked on the turnstile; set under the
+                            chain lock before a blocker's re-test, cleared under it by a
+                            waker that found nobody left */
     uint64_t cls;        /* its enum adaptive_class; set at initialisation, never written */
-    /* The lending record (concurrency/lend.h). It is the lock's and
-     * not its turnstile's: a turnstile is a thread's, here only while
-     * threads sleep on the lock, and the record can lend after the
-     * last of them is woken, to a thread on its way to take the lock
-     * (concurrency/lendlock.lean). Guard: the lock's chain lock. */
-    struct thread *inheritor; /* the thread the lock's sleepers lend to; THREAD_NONE nobody */
-    uint64_t epri;            /* the level lent; a lower number is higher */
 };
 
-#define ADAPTIVE_INIT(cls) { THREAD_NONE, 0, 0, (cls), THREAD_NONE, 0 }
-/* No lock: thread.ts_on of a thread that sleeps on none. */
-#define ADAPTIVE_NONE ((struct adaptive *)0)
+#define ADAPTIVE_INIT(cls) { THREAD_NONE, 0, 0, (cls) }
 
 void adaptive_acquire(struct adaptive *l);
 void adaptive_release(struct adaptive *l);

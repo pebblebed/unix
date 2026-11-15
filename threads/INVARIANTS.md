@@ -124,13 +124,9 @@ interrupt thread is not in it. The eight:
     wait. Whatever record a kick is handed, the thread it wakes is
     one it found on a list under that list's lock.
   the turnstile's (concurrency/turnstile.c, turnstile_wakeone;
-    emitted, since PLAN.md's G8 from concurrency/lendlock.lean),
-    which is the adaptive lock's. Proved of the queue by level as
-    turnstile2.lean has it, the lending calls primitives there:
-    concurrency/turnstile2_wakers.lean, `wake_takes_one` and
-    `queued_in_block`, the same two statements of a lock's levels.
-    Of lendlock.lean's program they are checked on executions and
-    owed (concurrency/INVARIANTS.md, "Priority is lent").
+    emitted), which is the adaptive lock's. Proved,
+    concurrency/turnstile_wakers.lean, `wake_takes_one` and
+    `queued_in_block`, the same two statements of a lock's FIFO.
   the stub's (time/handoff.c, handoff_post; emitted), of a thread
     that may be doing anything. Its three targets, a CPU's timer
     thread and the serial and keyboard threads, run handoff_loop,
@@ -498,8 +494,7 @@ nothing checks the table against the code):
   concurrency/xcall.c, xcall_prims.h,   preemption off (the      safe
     xcall_handlers.c                      call), masked (stubs)
   concurrency/turnstile.c (current,     the chain's core lock    safe
-    block_lock; the block and the         held: preemption off
-    wake each read current)
+    block_lock)                           held: preemption off
   scheduler/sleepq.c block_lock store   the queue's core lock    safe
                                           held
   hal/user.c user_return_prepare,       masked                   safe

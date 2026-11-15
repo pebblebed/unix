@@ -115,11 +115,14 @@ What builds what
                                 adaptive_progress.lean and
                                 adaptive_tso.lean, named in its
                                 lake build line),
-                                lendlock.lean (the lock with lending
+                                turnstile.lean (and the proof-only
+                                turnstile_fifo.lean and
+                                turnstile_wakers.lean, named likewise,
+                                with the turnstile2* family and
+                                lendlock.lean, the lock with lending
                                 as one program: its listing, no
-                                invariant; the proof-only turnstile*
-                                and turnstile2* families are named in
-                                its lake build line),
+                                invariant, emitting nothing since
+                                G8r),
                                 lend.lean (and the proof-only
                                 lend_scan.lean, named likewise, with
                                 the walk's lend_walk2_exact.lean, which
