@@ -5361,7 +5361,8 @@ owed link proofs if the cut leaves them needed (the sleep queue's
 sections; the callout lock's wait). Each change on a simulator
 first; each landed and gated alone. Not in this grain: the pass's
 drain in batches and the callout walk's unmasking (the rest of X12).
-(c24, smaller model; the owner's ruling (5)) poll and ppoll take as
+(c24, smaller model; the owner's ruling (5); taken,
+2026-11-15) poll and ppoll take as
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
 scratch area 512 bytes; EINVAL above the limit as the reference
 kernel answers; a failing line of the differential test first.
