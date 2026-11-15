@@ -5690,7 +5690,8 @@ closing the difference above). faccessat2 stays ENOSYS (its
 AT_SYMLINK_NOFOLLOW is the one flag it would add).
 Grains cut (each its gate; the judge's lines each turns green are
 named, so a grain proves what it moves):
-F4b (smaller model; trusted C and the tool only; waits on nothing):
+F4b (smaller model; trusted C and the tool only; waits on nothing;
+taken, 2026-11-15):
 mkinitrd.py's symlink kind; initramfs.c's link text and
 ifs_readlink; vfs.h's field; calls.c's vn_readlink by ops->readlink
 (answering into the scratch area, at most SCRATCH_LEN). The
