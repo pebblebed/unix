@@ -197,7 +197,7 @@ def drive_thread(m, prog, deep=False):
         raise Kill('main: an event never happened', repr(tot))
 
 
-VNODE_SEEDS = (2, 3, 4, 5)
+VNODE_SEEDS = tuple(range(2, 14))
 VNODE_DEEP = (6, 7, 8, 9)
 
 def drive_vnode(m, prog, deep=False):
@@ -208,7 +208,10 @@ def drive_vnode(m, prog, deep=False):
     # over the seeds together, the next seed run only while a kind is
     # missing: the rarest kinds happen once or twice a run, and a
     # mutant that only moves the run (an added step) missed one by
-    # chance, which killed gaps (X15).
+    # chance, which killed gaps (X15). A path up through a mount comes
+    # 0 to 5 times a seed, none in 6 of seeds 2 to 13: over seeds 2 to
+    # 5 a mutant that changed nothing of it missed it once in 16, so
+    # the check spans seeds 2 to 13.
     missing = None
     for r, seed in enumerate(VNODE_DEEP if deep else VNODE_SEEDS):
         H.begin(r)
