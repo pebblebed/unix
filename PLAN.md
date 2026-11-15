@@ -3946,6 +3946,7 @@ trusted C, two stores and the EOI; emit it if that is a short body
 as hal/trap.lean was, else count it by reading and give it its
 axiom line). Each theorem: the stub ends within its own constant of
 its own steps, by name (STUB_TICK_MAX, ...), none waiting.
+X11b taken, 2026-11-15.
 X11b: the cross-call's rows alone and the short masks: the push
 window (28) by a section bound of its three instructions; the poll
 (29) and the cross-call stub (12) as corollaries of
