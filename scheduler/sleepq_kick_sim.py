@@ -27,13 +27,25 @@
 #      once and finds it. One round.
 #   C  as B, and a waker takes the thread off between the kick's
 #      second read and its lock. Two rounds: the most there are.
-# And on random runs: no kick goes round more than twice between two
-# clearings of its thread's mark (the store at a wait's start); a
-# kick whose thread begins a new wait is for a wait that has ended,
-# and its count starts again. A timeout's kick never meets that: its
-# wait cancels the callout, and callout_cancel returns only when the
-# function has (time/callout_thm.lean, cancel_sync).
-# From the repository root:  python3 scheduler/sleepq_kick_sim.py [runs]
+#   D  what the count is not: as A's start, but a waker ends the wait
+#      and the thread waits again before the kick looks; the new wait
+#      clears the mark, requeues move the thread freely, and the kick
+#      goes round once a requeue (five of five). So the count is from
+#      the kick's compare-and-swap to the first clearing of its
+#      thread's mark after it, not between two clearings.
+# And on random runs: no kick goes round more than twice from its
+# compare-and-swap to the first clearing of its thread's mark (the
+# store at a wait's start). A timeout's kick never meets a clearing:
+# its wait cancels the callout, and callout_cancel returns only when
+# the function has (time/callout_thm.lean, cancel_sync).
+# The ranking (sleepq_kick.lean, `mu`; scheduler/INVARIANTS.md, "The
+# kick's rounds") is checked after every step of every run above,
+# for every CPU as the kick and every thread: while the thread's mark
+# is set no step raises it but the thread's own clearing, a round
+# lowers it, and its changes term is at most KICK_ROUNDS_MAX. B's and
+# C's values are printed from the kick's CAS on (--trace: each step).
+# From the repository root:
+#   python3 scheduler/sleepq_kick_sim.py [requeues] [--trace]
 import os, random, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -54,13 +66,56 @@ RQ_MARK = find(lambda i: i == ('.load', 'mk', ('Ref.at', 'mark', ('.var', 'nc'))
 CLEAR = find(lambda i: i == ('.store', ('Ref.at', 'mark', ('.var', 't')), ('.lit', 0)))[0]
 TOP = 2          # the test loop's head, between operations
 
+# The ranking (scheduler/sleepq_kick.lean, `mu`), of a kick on CPU K
+# for thread t: the changes left to t's lock index, `chg`, plus 1
+# while K holds a stale read of it, `stale`. No step raises it while
+# t's mark is set but t's own clearing of its mark; K's round lowers
+# it; and `chg` is at most KICK_ROUNDS_MAX in every state.
+RQ_IN = 243      # a requeue's test of the mark it read
+RQ_MV = 290      # its exchange of the moved thread's index
+def chg(g, cpus, t):
+    m = 1 if S.g_(g, 'sqi', t) != 0 else 0
+    for c in cpus:
+        p = c['pc']; L = c['l'].get
+        if c['id'] + 1 == t and CLEAR + 1 <= p <= 47: m += 2
+        if ((p == RQ_IN and L('mk', 0) == 0) or 265 <= p <= RQ_MV) and L('nc', 0) == t \
+           and L('i', 0) != L('j', 0): m += 1
+    return m
+def stale(g, c, t):
+    p = c['pc']; L = c['l'].get
+    if L('kt', 0) != t: return 0
+    if (312 <= p <= 320 or p == 348) and L('i', 0) != S.g_(g, 'sqi', t): return 1
+    if p == 321 and L('i2', 0) != L('i', 0): return 1
+    return 1 if 345 <= p <= 347 else 0
+def mu(g, cpus, K, t): return chg(g, cpus, t) + stale(g, cpus[K], t)
+MU = {'checked': 0, 'rounds': 0, 'clearings': 0}
+
 class World:
-    def __init__(self, n):
+    def __init__(self, n, trace=None):
         self.g = {}; self.cpus = [{'pc': 0, 'id': i, 'l': {}} for i in range(n)]; self.steps = 0
+        self.trace = trace
     def step(self, k, pick):
-        c = self.cpus[k]; ins = P[c['pc']]
+        c = self.cpus[k]; ins = P[c['pc']]; pc = c['pc']
         v = pick(c, ins[1]) if ins[0] == '.choose' else 0
+        n = len(self.cpus); ts = range(1, S.NTH + 1)
+        before = {(K, t): mu(self.g, self.cpus, K, t) for K in range(n) for t in ts}
+        marked = {t: S.g_(self.g, 'mark', t) != 0 for t in ts}
+        rnd = {t: pc == RETRY and S.L_(c, 'kt') == t for t in ts}
         S.exec1(self.g, c, v); S.check(self.g, self.cpus); self.steps += 1
+        for t in ts:
+            assert chg(self.g, self.cpus, t) <= KICK_ROUNDS_MAX, 'chg above the bound'
+            clearing = pc == CLEAR and c['id'] + 1 == t
+            if clearing: MU['clearings'] += 1
+            if not marked[t] or clearing: continue
+            assert S.g_(self.g, 'mark', t) != 0, 'a mark cleared but by its wait'
+            for K in range(n):
+                a = mu(self.g, self.cpus, K, t); MU['checked'] += 1
+                assert a <= before[(K, t)], f'mu rose: cpu {k} pc {pc}, kick {K} thread {t}'
+                if K == k and rnd[t]:
+                    assert a < before[(K, t)], f'a round at pc {pc} did not lower mu'
+                    MU['rounds'] += 1
+        if self.trace is not None:
+            self.trace.append((k, pc, mu(self.g, self.cpus, 1, 1)))
     def until(self, k, pick, cond, limit=3000):
         n = 0
         while not cond():
@@ -121,6 +176,8 @@ def schedule_bc(with_waker):
     w = World(4); asleep(w)
     w.until(2, requeuer(w), lambda: w.cpus[2]['pc'] == RQ_MARK + 1)  # the mark read, clear
     assert w.cpus[2]['l']['mk'] == 0
+    w.until(1, kicker, lambda: w.cpus[1]['pc'] == CAS)
+    w.trace = [(None, None, mu(w.g, w.cpus, 1, 1))]                 # mu from the kick's CAS on
     w.until(1, kicker, lambda: w.cpus[1]['pc'] == READ0 + 1)
     was = w.sqi()
     w.until(2, requeuer(w), lambda: w.cpus[2]['pc'] == TOP)
@@ -131,13 +188,48 @@ def schedule_bc(with_waker):
         w.one_op(3, waker)
         assert w.sqi() == 0, 'the waker did not take the thread'
     rounds += kick_to_end(w)
+    tr = w.trace; w.trace = None
     w.until(0, sleeper, lambda: w.cpus[0]['pc'] == TOP)
     assert w.cpus[0]['l']['r'] == (1 if with_waker else 2)
-    return rounds, w.steps
+    return rounds, w.steps, tr
+
+def waker0(c, x): return {'op': 1, 'c.a': 0, 'c.b': 0, 'n': 1}.get(x, 0)
+
+def schedule_d(moves):
+    """What the count is not: a kick with a stale read whose thread is
+    woken, returns and waits again goes round once a requeue between
+    two clearings. The new wait cleared the mark, so the requeues move
+    the thread, and the kick is for a wait that has ended."""
+    w = World(4); asleep(w)
+    w.until(1, kicker, lambda: w.cpus[1]['pc'] == READ0 + 1)        # mark set, index read
+    w.one_op(3, waker0)                                             # the wait ends
+    assert w.sqi() == 0
+    w.until(0, sleeper, lambda: w.cpus[0]['pc'] == TOP)
+    w.until(0, sleeper, lambda: w.cpus[0]['pc'] == CLEAR + 1)        # a new wait: the clearing
+    w.until(0, sleeper, lambda: w.sqi() != 0 and S.g_(w.g, 'state', 1) == S.BLOCKED and w.cpus[0]['pc'] == 82)
+    assert S.g_(w.g, 'mark', 1) == 0
+    rounds = 0
+    for m in range(moves):
+        was = w.sqi()
+        w.one_op(2, requeuer(w))
+        assert w.sqi() not in (0, was), 'the requeue did not move the thread'
+        w.until(1, kicker, lambda: w.cpus[1]['pc'] == RETRY + 1)
+        rounds += 1
+    rounds_end = kick_to_end(w)
+    assert rounds_end == 0 and S.g_(w.g, 'state', 1) == S.BLOCKED, 'the kick took a later wait'
+    return rounds
+
+def rle(tr):
+    out = []
+    for _, _, m in tr:
+        if out and out[-1][0] == m: out[-1][1] += 1
+        else: out.append([m, 1])
+    return ' '.join('%d*%d' % (m, k) for m, k in out)
 
 def random_runs(runs):
-    """No kick goes round more than KICK_ROUNDS_MAX times between two
-    clearings of its thread's mark."""
+    """No kick goes round more than KICK_ROUNDS_MAX times from its
+    compare-and-swap to the first clearing of its thread's mark after
+    it (schedule D: after it, any number of times)."""
     worst = 0; kicks = 0; retries = 0; ended = 0
     for r in range(runs):
         n = [3, 4, 4][r % 3]; rnd = random.Random(7000 + r)
@@ -156,25 +248,38 @@ def random_runs(runs):
             w.step(k, pick)
             if pc == CAS: cnt[k] = 0; kicks += 1
             if pc == RQ_MARK + 1 and c['l'].get('mk', 0) != 0: ended += 1
-            if pc == RETRY:
+            if pc == RETRY and cnt[k] is not None:
                 cnt[k] += 1; retries += 1; worst = max(worst, cnt[k])
                 assert cnt[k] <= KICK_ROUNDS_MAX, f'run {r}: a kick went round {cnt[k]} times'
             if pc == CLEAR:
                 t = c['l'].get('t', 0)
                 for j in range(n):
-                    if S.kicking(w.cpus[j]) and w.cpus[j]['l'].get('kt', 0) == t: cnt[j] = 0
+                    if w.cpus[j]['l'].get('kt', 0) == t: cnt[j] = None   # counted no further
     return worst, kicks, retries, ended
 
-tries = int(sys.argv[1]) if len(sys.argv) > 1 else 100
+args = [a for a in sys.argv[1:] if not a.startswith('--')]
+tries = int(args[0]) if args else 100
 ra, na = schedule_a(tries)
-rb, nb = schedule_bc(False)
-rc, nc = schedule_bc(True)
+rb, nb, tb = schedule_bc(False)
+rc, nc, tc = schedule_bc(True)
 assert (ra, rb, rc) == (1, 1, 2), (ra, rb, rc)
+for name, tr in (('B', tb), ('C', tc)):
+    ms = [m for _, _, m in tr]
+    assert all(b <= a for a, b in zip(ms, ms[1:])), name + ': mu rose'
+    assert ms[0] <= KICK_ROUNDS_MAX
+    if '--trace' in sys.argv:
+        for i, (k, pc, m) in enumerate(tr):
+            print('%s %4d  cpu %s pc %s  mu %d' % (name, i, k, pc, m))
+    print('%s: mu at every step from the kick\'s CAS, value*steps: %s' % (name, rle(tr)))
+rd = schedule_d(5)
+assert rd == 5
 worst, kicks, retries, ended = random_runs(60)
 assert not S.F, dict(S.F)
 assert retries > 0 and ended > 0 and worst <= KICK_ROUNDS_MAX
 print('A: one kick against %d requeues, %d round(s), %d steps; B: %d round(s); C: %d rounds' % (tries, ra, na, rb, rc))
-print('random: %d kicks, %d rounds in all, at most %d a kick between two clearings of the mark;' % (kicks, retries, worst))
+print('random: %d kicks, %d rounds in all, at most %d a kick from its CAS to a clearing of the mark;' % (kicks, retries, worst))
 print('        %d waits ended by a requeue that found the mark set' % ended)
+print('D: after its thread\'s clearing a kick went round %d times with 5 requeues: no bound between two clearings' % rd)
+print('mu: %d checks, %d rounds each lowered it, %d clearings; never rose but at a clearing' % (MU['checked'], MU['rounds'], MU['clearings']))
 print('every clause held')
 print('ok')
