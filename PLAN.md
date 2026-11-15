@@ -3854,6 +3854,17 @@ arm) takes the old closer. Each module alone, cold, two threads,
 checks inside the windows w3 was 108 s: a `decide +kernel` in a
 proof waits for the window before it; the checks are theorems ahead
 of the windows (HACKING.md, "Slow step theorems").
+X11 (RULED by the owner, 2026-11-15: "Go ahead and bind
+INTR_OFF_MAX once X10 reports"). INTR_OFF_MAX bound by theorem.
+The coordinating session cuts its grains from X10's table when that
+is in: one Lean definition of the constant as the largest of the
+masked stretches' bounds, in the tree's constants and the number of
+CPUs; a theorem a stretch that each ends within it, the missing
+ones by the methods X10 names; the index's "Interrupt latency" and
+"Stubs are bounded" rows citing them; and the list of what stays
+trusted (that the stretches listed are all of them; that a model
+step is a bounded number of instructions) written where the
+constant is defined and in arch/x86_64/INVARIANTS.md.
 X10 (on the owner's question of 2026-11-15, "How hard is binding
 INTR_OFF_MAX? Or can we just prove it exists?"; smaller model;
 taken, 2026-11-15; a survey, no Lean and no C changed). Every stretch the kernel runs
