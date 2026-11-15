@@ -1988,6 +1988,36 @@ model (a size word and a pointer the program loads) and a grain of
 c13's size. (3) The tables' runs share the region allocator's pool
 of KVA_EXTENTS records with the stacks; a bound on live processes
 that keeps it from the panic is nobody's yet.
+(c20, larger model; cut by the coordinating session 2026-11-15 from
+c19's owed (3); FIRST, because it may be a panic a user program can
+reach) The region allocator's record pool under the caps. A free
+that needs one more extent record than KVA_EXTENTS = 256 panics
+(vm/kva_region_prims.h). The runs are the kernel stacks' and, since
+c19, each process's descriptor table's; THREADS_MAX is 1024 since
+X11c. Free extents are at most the live runs and one, so with a
+few hundred processes alive and every other one exiting the pool
+can be asked for more than it has. (1) Show it or refute it: a
+user program that makes many processes and has alternate ones
+exit, on this kernel, and the count from kva_region.lean's own
+invariant of how many records a state with r live runs can need.
+(2) The mend that keeps the proved boundary: the pool sized from
+the caps (an expression in THREADS_MAX: the stacks' runs, cached
+ones among them, and the tables'), with the theorem that under
+those caps a free never finds the pool empty, so that the panic is
+dead code by proof and not by hope; kva_region.lean's proofs at the
+new size (say what evaluates over the pool and what that costs).
+KVAREGION_MAX = 30 + 7 * KVA_EXTENTS is the section's bound and
+grows with it: say what it becomes and which bounds cite it
+(CORE_MAX); if that is too long a section the remedy is a
+different structure and the owner's to rule on.
+(c21, larger model; cut the same day from c19's owed (1); after
+c20) select sees descriptors to 1024. FD_SETSIZE is 1024 on the
+reference kernel and select here is cut at SEL_FDS = 128 because
+its sets are 16 bytes each in the chunk buffer and
+syscall/dispatch.lean proves its copies against that length. The
+sets become 128 bytes, the dispatcher's copies and their proofs
+follow, a failing line of the differential test first (select on a
+descriptor at 500 and at 1023).
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
