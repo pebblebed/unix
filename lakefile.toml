@@ -618,6 +618,7 @@ roots = [
   "time.callout_step",
   "time.callout_thm",
   "time.callout_tso",
+  "time.callout_wait",
   "time.epoch",
   "time.epoch_gen",
   "time.handoff",

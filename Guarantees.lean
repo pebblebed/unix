@@ -637,7 +637,7 @@ theorem intr_chain_bounded_but_exit (n l : Nat) (h : Head) (hx : h ≠ .exit) (t
 
 open Arch.IntrOff in
 /-- intr_off_max.lean, `intr_off_max_4`: the figure at four CPUs. -/
-theorem intr_off_max_at_4 : INTR_OFF_MAX 4 = 260931 := Arch.IntrOff.intr_off_max_4
+theorem intr_off_max_at_4 : INTR_OFF_MAX 4 = 260915 := Arch.IntrOff.intr_off_max_4
 
 open Model in
 /-- intr_off_max.lean, `pass` (whole2_live.lean's `schedule_bounded`
@@ -682,6 +682,17 @@ theorem callout_run_bounded {n : Nat} {s : Sys n} (k : Fin n)
     (ha : Awaited Time.Callout.prog (InSeg k) (fun _ j => j = k) s σ c) : c ≤ CALLOUT_RUN_MAX :=
   Time.Callout.run_bounded k hr hp ha
 
+open Model Time.Callout in
+/-- callout_wait.lean, `lock_wait_bounded`: a CPU with a ticket for a
+callout lock is inside the section within CALLOUT_WAIT_MAX n = 6 +
+(n - 1) * (6 + CALLOUT_SECTION_MAX) steps of the CPUs whose tickets
+are served before then: at most n - 1 tenures ahead, the ticket
+lock's order, of this lock (PLAN.md, X12c). -/
+theorem callout_lock_wait_bounded {n : Nat} {s : Sys n} (k : Fin n)
+    (hr : Reach Time.Callout.prog (init n) s) {σ : Trace n} {c : Nat}
+    (ha : Awaited Time.Callout.prog (Waiting k) (AwL k) s σ c) : c ≤ CALLOUT_WAIT_MAX n :=
+  Time.Callout.lock_wait_bounded k hr ha
+
 open Model Arch.Stub Arch.Masked in
 /-- masked_ends.lean, `exit_bounded`: `thread_exit`, from its mask to
 its switch with its push winning at once, ends within EXIT_ONCE_MAX
@@ -699,6 +710,7 @@ def interruptLatency : Row where
     ``Arch.IntrOff.chain_bounded_but_exit, ``Arch.IntrOff.intr_off_max_4,
     ``Arch.IntrOff.pass, ``Scheduler.Whole2.schedule_bounded,
     ``Time.Callout.set_bounded, ``Time.Callout.cancel_bounded, ``Time.Callout.run_bounded,
+    ``Time.Callout.lock_wait_bounded,
     ``Arch.Masked.ends_bounded, ``Arch.Masked.exit_bounded,
     ``Arch.Stub.stubs_bounded, ``Arch.Entry.kernel_path, ``Arch.Entry.user_path,
     ``Concurrency.XCall2.push_bounded, ``Concurrency.XCall2.poll_bounded,
@@ -726,7 +738,7 @@ def interruptLatency : Row where
     "time/INVARIANTS.md, \"Who arms\": two callouts a thread, by reading, so CALLOUTS_MAX; devices (the UART, the PIT)"]
   notCovered := [
     "INTR_OFF_MAX n bounds the sum of the links' constants along a chain (chain_bounded); that a CPU of the kernel is unmasked within it is not a theorem: the links are theorems of different programs in different units (a CPU's own steps; steps of the CPUs awaited) and what joins them is the trusted list. No composed program has a gate, a stub, a pass and a tail.",
-    "OWED, a model and no theorem: the callout lock's wait (at most n - 1 tenures ahead by the ticket lock's order, which whole2_live.lean's tenure_bounded proves of the run queue's lock and nothing proves of this one). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 260 931 model steps (intr_off_max_4), the pass 259 745 of it and four tenures of the callout lock 1 032; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
+    "No longer owed (X12c): the callout lock's wait, at most n - 1 tenures ahead by the ticket lock's order, is callout_wait.lean's lock_wait_bounded, in steps of the CPUs awaited, and CALLOUT_SEG_MAX n is the way to the ticket (4, read), that wait and the section (intr_off_max.lean, callout_seg_eq). The sleep queue's sections, owed until X12a, are on no masked chain any more. At n = 4 INTR_OFF_MAX is 260 915 model steps (intr_off_max_4), the pass 259 745 of it and a callout segment 1 016; before X12c it was 309 183, four tenures of a callout lock whose sections walked a list of CALLOUTS_MAX 49 284 of that; before X12a (i) 16 339 591, the callout lock's wait behind kicks 16 079 692.",
     "Not in the theorem: a stretch that never unmasks (panic, the stop stub, the halt); boot before a CPU's first unmask; and the message for an unexpected vector (hal/trap.c: a printk masked behind the console lock and the UART's poll, a device, no constant).",
     "The pass's theorem is of n ≤ NCPU = 4 CPUs and twelve thread records; the callout's of four callouts; the definition is written for any n.",
     "The bounds are in model steps, not instructions, and \"instructions\" in the Guarantee's text is the old word: the root INVARIANTS.md now says model steps of the CPU and of the CPUs it waits on.",

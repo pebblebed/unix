@@ -39,6 +39,9 @@
 #     L // CALLOUT_BATCH + D + 1 sections (counted from the list as it
 #     stood at the pass's start: a set never links ahead of the
 #     cursor);
+#   - the wait for a lock: its ranking (callout_wait.lean) is raised
+#     by no step and lowered by every step of the CPU whose ticket is
+#     the owner's;
 #   - callout_set never finds its callout armed.
 # The events are counted, and a run of the whole with none of a kind
 # fails. From the repository root:
@@ -410,6 +413,47 @@ def check_inv(s, n):
                 need(G(g, 'armed', x) == 0 and x not in onl, 'cancDone: disarmed')
                 need(nobody(x), 'cancDone: nobody runs it')
 
+# The wait's ranking (time/callout_wait.lean, `MeasW`), checked on the
+# run: for a CPU in a lock's spin, its own spin's count plus, over the
+# CPUs with tickets for the same lock ahead of its own, the section's
+# rank (callout_bound.lean's `rk`) or a spin and a section. No step
+# raises it; a step of the CPU whose ticket is the owner's lowers it.
+SECTION_MAX = 39 + 13 * 16
+def holding(c): return 22 <= c['pc'] <= 75 or 95 <= c['pc'] <= 122 or 138 <= c['pc'] <= 165
+def rk(c):
+    pc = c['pc']; l = lambda v: c['l'].get(v, 0)
+    lp = lambda m: 31 + 13 * max(16 - m, 0)
+    if pc <= 34: return 1 + lp(0) + (34 - pc)
+    if pc == 35: return 31 if l('due') == 1 else lp(l('n'))
+    if pc <= 44: return lp(l('n') + 1) + (48 - pc)
+    if pc == 45: return lp(l('n')) + 3
+    if pc == 46: return 33
+    if pc == 47: return 32 if l('due') == 1 else lp(l('n')) + 1
+    if pc <= 77: return 78 - pc
+    if pc <= 124: return 125 - pc
+    return 168 - pc
+def spin(o, c):
+    pc = c['pc']; l = lambda v: c['l'].get(v, 0)
+    if l('tk') != o: return 6
+    if pc in (22, 95, 138): return 2
+    if pc in (23, 96, 139): return 1 if l('sv') == l('tk') else 5
+    if pc in (24, 97, 140): return 4
+    if pc in (25, 98, 141): return 3
+    return 2 if l('sv') == l('tk') else 6
+def meas_wait(s, k):
+    g = s['g']; cpus = s['cpu']; ck = cpus[k]
+    if not (holding(ck) and not in_crit(ck)): return None
+    q = lq2(ck); t = ck['l'].get('tk', 0); o = G(g, 'cl_owner', q)
+    m = spin(o, ck)
+    for c in cpus:
+        if holding(c) and lq2(c) == q and c['l'].get('tk', 0) < t:
+            m += rk(c) if in_crit(c) else spin(o, c) + SECTION_MAX
+    return m
+def awaited(s, k, i):
+    g = s['g']; cpus = s['cpu']
+    return holding(cpus[i]) and lq2(cpus[i]) == lq2(cpus[k]) and \
+        cpus[i]['l'].get('tk', 0) == G(g, 'cl_owner', lq2(cpus[k]))
+
 def before(s, k, cnt, n):
     """What is checked of a step from the state it is taken in."""
     g = s['g']; c = s['cpu'][k]; pc = c['pc']; l = c['l']; me = c['id']
@@ -475,7 +519,16 @@ def one_run(seed, n, steps, cnt):
             if pc == WAIT: cnt['waited'] += 1
             if pc == FIX: cnt['fixed'] += 1
             before(s, k, cnt, n)
+            m0 = [meas_wait(s, j) for j in range(n)]
+            aw = [m0[j] is not None and awaited(s, j, k) for j in range(n)]
             exec1(s, k, rnd.randrange(1 << 20), cnt)
+            for j in range(n):
+                m1 = meas_wait(s, j)
+                if m0[j] is None or m1 is None: continue
+                if m1 > m0[j] or (aw[j] and m1 >= m0[j]):
+                    raise Bad(f'the wait of cpu {j}: rank {m0[j]} to {m1} at a step of cpu {k}, awaited {aw[j]}')
+                cnt['waits'] += 1
+                cnt['maxwait'] = max(cnt['maxwait'], m0[j])
             check(s, n, cnt)
             if not MODE: check_inv(s, n)
         except Bad as e:
@@ -485,11 +538,11 @@ def one_run(seed, n, steps, cnt):
 def main():
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 40
     cnt = dict(ran=0, removed=0, missed=0, waited=0, tot_sets=0, tot_fires=0, found=0, passes=0,
-               returns=0, fixed=0, cut=0, maxsecs=0)
+               returns=0, fixed=0, cut=0, maxsecs=0, waits=0, maxwait=0)
     for r in range(runs):
         SYM['CALLOUT_BATCH'] = (1, 2, 3, 16)[(r // 4) % 4]
         one_run(4000 + r, 1 + r % 4, 60000, cnt)
-    for key in ('ran', 'removed', 'missed', 'waited', 'tot_sets', 'found', 'passes', 'returns', 'fixed', 'cut'):
+    for key in ('ran', 'removed', 'missed', 'waited', 'tot_sets', 'found', 'passes', 'returns', 'fixed', 'cut', 'waits'):
         if cnt[key] == 0: raise Bad(f'no event of kind {key}: the checks are about nothing')
     print(f'{runs} runs, {N} instructions: {cnt["tot_sets"]} callouts armed, {cnt["ran"]} functions run, '
           f'{cnt["removed"]} cancelled, {cnt["missed"]} cancels that found theirs fired, '
@@ -497,7 +550,8 @@ def main():
           f'({cnt["cut"]} cut by the batch, {cnt["maxsecs"]} sections at most), '
           f'{cnt["fixed"]} cursors moved on by a cancel, {cnt["returns"]} returns with nothing due; '
           f'longest sections, own steps: run {cnt.get("len27")}, set {cnt.get("len100")}, '
-          f'cancel {cnt.get("len143")}: every check held')
+          f'cancel {cnt.get("len143")}; {cnt["waits"]} steps under a lock\'s wait, its rank {cnt["maxwait"]} '
+          f'at most: every check held')
 
 if __name__ == '__main__':
     main()

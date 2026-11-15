@@ -5,7 +5,7 @@ import arch.x86_64.hal.fpu_masked
 import arch.x86_64.hal.entry
 import concurrency.xcall2_masked
 import scheduler.loop_irq2
-import time.callout_bound
+import time.callout_wait
 
 /-!
 # arch/x86_64/hal/intr_off_max.lean
@@ -42,10 +42,12 @@ stub, sched_irq_exit); a fault taken to a fix-up or a ring-3
 fault's way back; the system call's exit; the plain callers (the
 idle loop, the yields and blocks, preempt_enable, the handoff's
 block); make_runnable_here; a callout's segment (the set's, a
-round of the cancel, a round of the pass to its unmask: the
+round of the cancel, a section of the pass to its unmask: the
 callout's function is called after the unmask since X12a (i), so no
-segment holds a wake or a kick any more, and the head is kept for
-the release's preempt_enable); sleep_ticks, the set's segment and
+segment holds a wake or a kick any more, and since X12c no segment
+walks a list, the pass's section being at most CALLOUT_BATCH
+callouts; the head is kept for the release's preempt_enable);
+sleep_ticks, the set's segment and
 then its block; thread_exit. The
 tails: the interrupt's exit (user_return_prepare for ring 3, the
 pops, iretq); the system call's; the plain callers' (the unmask
@@ -144,7 +146,8 @@ Proved, in their own modules: `Arch.Stub.STUB_MAX`,
 `Concurrency.XCall2.XCALL_STUB_MAX`, `XCALL_PUSH_MAX`,
 `XCALL_POLL_MAX`, `Scheduler.Whole2.SCHED_MAX`, `WORK`,
 `Arch.FpuDefer.FPU_SYNC_MAX`, `THREAD_SELF_MAX`,
-`Time.Callout.CALLOUT_SECTION_MAX`, `Arch.Masked.ENDS_MAX` and its
+`Time.Callout.CALLOUT_SECTION_MAX`, `CALLOUT_WAIT_MAX`,
+`Arch.Masked.ENDS_MAX` and its
 parts, `EXIT_ONCE_MAX`. Here: the entry's, the counts by reading,
 and the expressions with no theorem yet. -/
 
@@ -208,19 +211,24 @@ def EXIT_LOSSES_MAX : Nat := 0
 
 /-! ### The callout lock -/
 
-/-- From a callout segment's mask to its section: six instructions
-to the spin's test, five more to leave the spin once served
-(time/callout.lean, pcs 64 to 72; read). -/
-def CALLOUT_ENTER_MAX : Nat := 11
-/-- A tenure of the callout lock, as those behind it see it: the
-entry and the section to its unmask (callout_bound.lean). Until
-X12a (i) the pass's round held the function's run too, a wake or a
-kick with its waits behind the sleep-queue lock. -/
-def CALLOUT_TENURE_MAX : Nat := CALLOUT_ENTER_MAX + Time.Callout.CALLOUT_SECTION_MAX
-/-- A callout segment, mask to unmask: at most n - 1 tenures ahead
-of its own (a cancel takes the arming CPU's lock from any CPU). The
-wait is not a theorem of this lock (callout_bound.lean). -/
-def CALLOUT_SEG_MAX (n : Nat) : Nat := n * CALLOUT_TENURE_MAX
+/-- From a callout segment's mask to its ticket: the mask, the CPU,
+preempt_disable, the fetch-and-add (time/callout.lean, pcs 91 to 94;
+read: four instructions that wait on nobody). Until X12c this
+constant was 11 and counted the spin's own instructions too, which
+are now in the wait's theorem. -/
+def CALLOUT_ENTER_MAX : Nat := 4
+/-- A tenure of the callout lock, as those behind it see it: the end
+of its holder's spin once its ticket is served, six steps at most,
+and the section to its unmask (callout_wait.lean's `spin` and
+callout_bound.lean's `rk`). Until X12a (i) the pass's round held the
+function's run too, a wake or a kick with its waits behind the
+sleep-queue lock; until X12c a section walked its list. -/
+def CALLOUT_TENURE_MAX : Nat := 6 + Time.Callout.CALLOUT_SECTION_MAX
+/-- A callout segment, mask to unmask: the way to its ticket, at most
+n - 1 tenures ahead of its own (a cancel takes the arming CPU's lock
+from any CPU), and its own. The wait is a theorem of this lock since
+X12c (`callout_wait`, `callout_seg_eq`). -/
+def CALLOUT_SEG_MAX (n : Nat) : Nat := CALLOUT_ENTER_MAX + n * CALLOUT_TENURE_MAX
 
 /-- `thread_exit`, mask to its switch, its push losing `losses`
 times. -/
@@ -391,8 +399,9 @@ is: the pass is 259 745 of it. Before X12a (i) it was 16 339 591,
 the callout lock's wait behind kicks 16 079 715 of that; before
 X12c 309 183, the head 49 307 of it, sleep_ticks behind four tenures
 of a callout lock whose sections walked a list of CALLOUTS_MAX; the
-head is 1 055 now, with no term in the number of callouts. -/
-theorem intr_off_max_4 : INTR_OFF_MAX 4 = 260931 := by decide +kernel
+head is 1 039 now, with no term in the number of callouts, and the
+wait behind the callout lock's tenures a theorem. -/
+theorem intr_off_max_4 : INTR_OFF_MAX 4 = 260915 := by decide +kernel
 
 /-! ## The links, each with its theorem
 
@@ -434,6 +443,22 @@ theorem callout_cancel {n : Nat} {s : Sys n} (k : Fin n)
     (ha : Awaited Time.Callout.prog (Time.Callout.InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ Time.Callout.CALLOUT_SECTION_MAX :=
   Nat.le_trans (Time.Callout.cancel_bounded k hr hp ha) Time.Callout.cancel_le_section
+
+/-- The callout lock's wait (row 20's other half): a CPU with a
+ticket, from its spin's first instruction to inside the section, in
+steps of the CPUs whose tickets are served before then. -/
+theorem callout_wait {n : Nat} {s : Sys n} (k : Fin n)
+    (hr : Reach Time.Callout.prog (init n) s) {σ : Trace n} {c : Nat}
+    (ha : Awaited Time.Callout.prog (Time.Callout.Waiting k) (Time.Callout.AwL k) s σ c) :
+    c ≤ Time.Callout.CALLOUT_WAIT_MAX n :=
+  Time.Callout.lock_wait_bounded k hr ha
+
+/-- A callout segment is its way to the ticket, its wait and its
+section: the three bounds add up to the constant the chain uses. -/
+theorem callout_seg_eq (n : Nat) (hn : 1 ≤ n) :
+    CALLOUT_SEG_MAX n =
+      CALLOUT_ENTER_MAX + (Time.Callout.CALLOUT_WAIT_MAX n + Time.Callout.CALLOUT_SECTION_MAX) := by
+  rw [Time.Callout.wait_and_section hn]; rfl
 
 theorem callout_run {n : Nat} {s : Sys n} (k : Fin n)
     (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 27)

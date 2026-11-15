@@ -6586,7 +6586,8 @@ for DRAIN_BATCH = 16 no longer holds as written: each thread less in
 a batch is 253 steps off INTR_OFF_MAX_B 4, down to the pass's fixed
 part (1 706 with the save). The owner's to weigh against the passes
 a woken thread waits.
-(X12c, larger model; taken, 2026-11-15; the same order, second half;
+(X12c, larger model; taken, 2026-11-15; done the same day; the same
+order, second half;
 after X12b, or beside it when a larger-model slot is free) The
 callout list's walk
 unmasked between batches: callout_run_due and callout_set's walk do
@@ -6595,18 +6596,119 @@ unmask and come back; CALLOUT_SECTION_MAX without CALLOUTS_MAX.
 time/callout*.lean again (152 instructions since X12a's mend). The
 callout lock's wait (X12a's "what is left" (2)) is proved after it,
 of the program it leaves.
-X12c, FIRST LANDING, 2026-11-15 (its own gate whole; the write-up
-proper follows the second). In the tree: the program changed (172
-instructions; a CPU's list doubly linked and in no order, callout_set
-linking at the head, callout_cancel unlinking through the back link,
-the pass walking at most CALLOUT_BATCH = 16 callouts a masked section
-from a cursor that a cancel keeps right), its whole family proved
-again under the same module names, the emitted callout.c, the glue,
-CALLOUT_SECTION_MAX = 39 + 13 * CALLOUT_BATCH with no CALLOUTS_MAX,
-INTR_OFF_MAX 4 = 260 931 (309 183). OWED still, and next: the callout
-lock's wait as a theorem (time/callout_wait.lean, not yet written;
-CALLOUT_SEG_MAX's "n tenures" is still read, not proved), and then
-the Constants and this paragraph in full.
+X12c, DONE, 2026-11-15. What was chosen: the structure with no walk, not
+the resumed walk. A CPU's callout list is doubly linked (struct
+callout's `prev`) and in no order; callout_set links at the head;
+callout_cancel unlinks through the back link; only the timer thread's
+pass (callout_run_due) walks, at most CALLOUT_BATCH callouts a masked
+section, and it keeps its place in a word of the list's (`cscan`, the
+glue's callout_scan[]) that a cancel moves on, under the lock, when it
+unlinks the callout the cursor is at. Why: a set or a cancel that
+released in mid-walk would come back to a list any CPU had changed, and
+there are as many such walkers as callers, so nobody can keep their
+places right; the pass is one walker a list, so the lock's holders can.
+And sleep_ticks calls callout_set already masked: a batched walk there
+would have released the lock and not unmasked. CALLOUT_BATCH = 16 is
+proposed (time/callout.h and callout_bound.lean's `batch_is`), the
+owner's to change: each callout less is 13 steps off a section.
+What changed in the kernel's behaviour. (1) The list is not sorted, so
+the tick's stub cannot read the head's deadline: a word a list (`cmin`,
+callout_min[], CALLOUT_NEVER when nothing is known armed) is lowered by
+a set before it links, reset when a pass starts, lowered at each callout
+the pass leaves, and read again under the lock before the pass ends;
+callout_due reads only it. The hint may be stale and low (after a
+cancel): the cost is one pass that finds nothing due. It is never high
+for a listed callout (`hint_low`). (2) A pass over more than
+CALLOUT_BATCH callouts is several sections with interrupts on between
+them; a callout armed behind the cursor in that pass is met by the next
+one, which the hint has already asked for. (3) Due callouts run in list
+order (newest armed first), not deadline order: no caller relied on the
+order (sleep_ticks' wakes, the scheduler's). (4) set and cancel are 25
+steps at most whatever the list holds.
+On the simulator first (time/callout_sim.py, all interleavings of small
+configurations and random long runs; `nowait` and `nofix` are the two
+mutants it must refuse, and does): a due callout is run by the pass that
+is running when it falls due or by the next one (two passes; one if it
+was listed before the pass's first section); an armed callout is found
+by its cancel; nothing is run twice or after its cancel returned; the
+wait's ranking falls at every step (493 539 steps under a wait, largest
+rank 512).
+Proved, time/callout*.lean under X12a's module names (172 instructions;
+no sorry, no axiom beyond the three of Lean's). X12a's (i), kept as
+stated: `inv_step`, `inv_reach`, `fn_due`, `fn_alone`, `armed_listed`,
+`cancel_sync`, `cancel_round`, `set_fresh`, `set_unarmed`,
+`lock_exclusive`, `callout_tso` and each one's _tso form. Restated, the
+difference said: `listed` no longer says the list is in deadline order
+(it is not; what replaces it for the stub is `hint_low`: the hint is at
+most every listed callout's deadline outside the windows where a set or
+the pass is about to lower it); `run_named` is from the pass's exchange
+on (pc past 61), the pop being in two halves now. New: `cancel_found`
+(an armed callout is on its CPU's list at the cancel's test, so the
+unlink is of a listed node), `back_links` (every listed callout's prev
+is its predecessor), `cursor_listed` (between sections the cursor is nil
+or listed: a cancel never leaves it on a freed callout), `run_due_clean`
+and its _tso (a callout the pass calls is off the list and disarmed
+before the call). Bounds, callout_bound.lean: `set_bounded` (25),
+`cancel_bounded` (25), `run_bounded` and `rk_le_section`:
+CALLOUT_SECTION_MAX = 39 + 13 * CALLOUT_BATCH, no CALLOUTS_MAX in it.
+The lock's wait, callout_wait.lean (new; X12a's ranking, corrected: the
+rank of a CPU ahead is its own section's rank plus the six steps of its
+spin's end, and the pass's sections are separate tenures, each with a
+fresh ticket, so a waiter is passed by nobody): `wait_ranked`,
+`lock_wait_bounded` (a CPU holding a ticket is in its section within
+CALLOUT_WAIT_MAX n = 6 + (n - 1) * (6 + CALLOUT_SECTION_MAX) steps of
+the CPUs served before it), `wait_and_section`. In intr_off_max.lean:
+`callout_wait`, `callout_seg_eq` (CALLOUT_SEG_MAX n is the way to the
+ticket, the wait and the section, exactly), so "n tenures" is proved.
+Guarantees.lean: `callout_lock_wait_bounded`, and the row "No longer
+owed (X12c)".
+Trusted, each with its line in arch/x86_64/INVARIANTS.md or
+time/INVARIANTS.md: the glue's storage for callout_scan[] and
+callout_min[] and that callout_due's unlocked read of the hint is the
+model's read; that callout.h's CALLOUT_BATCH and CALLOUT_NEVER are the
+Lean numerals; CALLOUT_ENTER_MAX = 4 (the mask, the CPU,
+preempt_disable, the ticket: read, as it was at 11 when it counted the
+spin too).
+The figures, in model steps. CALLOUT_SECTION_MAX: 22 + 6 * CALLOUTS_MAX
+before, 39 + 13 * CALLOUT_BATCH = 247 after. CALLOUT_SEG_MAX 4: 1 016.
+STUB_TICK_MAX: 46, now 43. INTR_OFF_MAX 4: 309 183 before (the head 49
+307); 260 931 at the first landing (the head 1 055); 260 915 now
+(`intr_off_max_4`; the head 1 039, the pass 259 745, the tail 131). The
+pass is X12b's.
+On a boot (16 boots of each kernel, alternating, 5 s each). The
+sleeper's rounds at exactly 50 ticks: 123 of 143 before, 128 of 144
+after; the late ones 51 to 55 in both, and one each of 70 and 80 before.
+With the callout's function instrumented for 303 rounds (the instrument
+since removed) it ran 0 ticks late but twice, at 1: a late round is the
+thread's run after its wake, not the callout. Many due on one tick: 64
+callouts armed for the same tick (start.c's kthread_burst), both kernels
+ran all 64 on that tick, the last 0 ticks late; first to last about 50
+us before and 56 to 64 us after (the host's clock, four sections and
+three unmasks where there was one section). The boot test has the line
+"a burst of callouts mostly on time": it counts bursts whose last
+callout ran on its tick, a rate, not a duration. What X12a met (true in
+the model, late in the kernel) was looked for and not found.
+Outside the edit list, each forced by the build and no more:
+arch/x86_64/hal/timer_stub.lean (the stub reads the hint: one call's
+name and STUB_TICK_MAX), README.md (two phrases that said "sorted"), and
+X12b's intr_off_max_batch.lean at the second landing (two numerals and
+their comment: `head_max_4` 1 039, `intr_off_max_b_4` 6 924, since
+CALLOUT_SEG_MAX is 16 less; X12b's paragraph above still says 1 055 and
+6 940).
+What is left. (1) That a pass ends, in how many sections, and "within
+two passes" are the simulator's, not theorems: the family proves safety
+and each section's bound. (2) "Exactly once" is `fn_alone` and
+`run_due_clean`, not a count over a trace. (3) The cancel's wait for a
+running function (`cancel_round`) has no bound: it is the function's.
+(4) A stale low hint costs an empty pass; a cancel could recompute it at
+a walk's price, which is what this grain removed. (5) time/ccb.h's
+comment still says "by deadline": not this grain's file. (6)
+CALLOUT_BATCH's value, the owner's.
+The gate, at each landing: `make` (every "matches" line, no warning),
+the boot test three times, the diff test; again after each rebase. No
+test differed between a first run and a second. The commits: ccb74ca
+(taken); 869151b (first landing); the second landing is the commit that
+carries this paragraph.
 (X12d, larger model; X12a's "what is left" (1); not started) Step
 (iii) whole: thread_exit's exchange push in thread_life.lean and
 life2.lean and their families, about twenty-five modules; with it

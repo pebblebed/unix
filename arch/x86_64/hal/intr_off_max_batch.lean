@@ -27,11 +27,12 @@ THREADS_MAX is in no term of the pass. `B118 n` is the second
 family's `B108 n` (417 + 318 n: the pick's five rounds, the switch,
 the finish).
 
-The figure at n = 4 (DRAIN_BATCH = 16): 6 940 model steps, where
-intr_off_max.lean's is 260 931. The pass is 5 754 of it (it was
-259 745) and is the largest term; the head is 1 055 since X12c's
-first landing (869151b: no masked section of the callout code walks
-a list), where it was 49 307 and this figure 55 192.
+The figure at n = 4 (DRAIN_BATCH = 16): 6 924 model steps, where
+intr_off_max.lean's is 260 915. The pass is 5 754 of it (it was
+259 745) and is the largest term; the head is 1 039 since X12c (no
+masked section of the callout code walks a list, and the callout
+lock's wait is a theorem), where it was 49 307 and this figure
+55 192.
 
 What this is of. `pass_b` is the pass link's theorem for the batched
 loop: scheduler/whole3_live.lean's `schedule_bounded`, in steps of
@@ -96,13 +97,13 @@ theorem chain_bounded_b (n : Nat) {losses : Nat} (exit_losses : losses ≤ EXIT_
     exact Nat.le_trans this (Nat.le_max_right _ _)
 
 /-- The figure at four CPUs with the drain in batches of sixteen, in
-model steps; intr_off_max.lean's `intr_off_max_4` is 260 931. -/
-theorem intr_off_max_b_4 : INTR_OFF_MAX_B 4 = 6940 := by decide +kernel
+model steps; intr_off_max.lean's `intr_off_max_4` is 260 915. -/
+theorem intr_off_max_b_4 : INTR_OFF_MAX_B 4 = 6924 := by decide +kernel
 
 /-- Its terms at four CPUs: the pass, which was 259 745 and is now
 the largest; the head; the tail. -/
 theorem pass_max_b_4 : PASS_MAX_B 4 = 5754 := by decide +kernel
-theorem head_max_4 : HEAD_MAX 4 EXIT_LOSSES_MAX = 1055 := by decide +kernel
+theorem head_max_4 : HEAD_MAX 4 EXIT_LOSSES_MAX = 1039 := by decide +kernel
 theorem tail_max_is : TAIL_MAX = 131 := by decide +kernel
 
 /-- info: 'Arch.IntrOff.pass_b' depends on axioms: [propext, Classical.choice, Quot.sound] -/

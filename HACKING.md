@@ -218,7 +218,8 @@ What builds what
                                 (and callout.lean with callout_cap,
                                 the callouts under the cap on threads,
                                 and callout_bound, its masked
-                                sections' bounds)
+                                sections' bounds, and callout_wait,
+                                the wait for its lock)
       memory_management/Makefile proves page_alloc/frame.lean and the
                                 proof-only frame_tso.lean (named in its
                                 lake build line), emits+checks
@@ -2890,3 +2891,29 @@ Build and boot
   where a translation block ends, and a root load ends one: the
   instruction after a MOV to CR3 is a likelier place for a handler
   than its neighbours.
+- A late line seen once after a change is compared with the kernel
+  before it, booted as many times and in turn. X12c's first boots
+  showed sleeper rounds of 78 and 80 ticks for 50 and the old kernel's
+  six boots none; sixteen boots of each, alternating, had a 70 and an
+  80 on the old kernel and nothing over 55 on the new: the host, under
+  QEMU's four vCPUs. Instrument before theorizing (was the callout's
+  function late, or the thread's run after its wake? two words in the
+  glue said, and were taken out again), and count rounds, not boots.
+- A partial renumbering sends a pc with no counterpart to a number no
+  listing has (time/callout_renum.py's third map: 9000 + pc), so every
+  line that still names one fails to compile and none is silently
+  right for the wrong instruction.
+- `revert a b c` puts the binders in the context's order, not the
+  order written: name the `intro`s after the context.
+- Compiling against the tree's oleans without lake (above): Lean
+  resolves a module in the first LEAN_PATH root that has its package
+  directory, so a scratch root that holds time/foo.olean hides the
+  tree's time/. Link the tree's oleans of that directory into the
+  scratch one first.
+- A bound whose ranking reads a shared structure (a list's length
+  from a cursor) needs the structure framed against every other CPU's
+  step; one that reads the section's own CPU alone needs nothing
+  (time/callout_bound.lean after X12c: `step_other`, one line, where
+  `list_other` and its lemmas were three hundred). When a section's
+  length can be made a function of its own locals (a batch count), the
+  bound's proof shrinks with the bound.

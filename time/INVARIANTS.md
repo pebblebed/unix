@@ -210,11 +210,21 @@ count of callouts its section has examined, and reads no list).
 CALLOUT_SECTION_MAX is the largest, the pass's. Until X12c the
 figures were 22 + 6 * CALLOUTS_MAX, 21 + 5 * CALLOUTS_MAX and 22: a
 set's walk to its place, a cancel's walk to its callout, and a pass
-that looked at the head only. Not proved: the wait
-for the lock, masked, behind at most n - 1 tenures (the ticket
-lock's order; scheduler/whole2_live.lean's tenure_bounded is of the
-run queue's lock; arch/x86_64/hal/intr_off_max.lean has it as a
-term, CALLOUT_SEG_MAX); and that a pass ends, with a count of its
+that looked at the head only.
+The wait for the lock is bounded too, behind at most n - 1 tenures:
+a CPU that holds a ticket for a callout lock is inside the section
+within CALLOUT_WAIT_MAX n = 6 + (n - 1) * (6 + CALLOUT_SECTION_MAX)
+steps of the CPUs whose tickets are served before then, each for the
+end of its spin (six steps at most once served) and its section, and
+last itself for the end of its own spin (callout_wait.lean,
+`lock_wait_bounded`; the ranking `wait_ranked` sums, over the CPUs
+with tickets ahead, the section's rank or a spin and a section). So a
+callout segment, mask to unmask, is within CALLOUT_SEG_MAX n = 4 + n
+* (6 + CALLOUT_SECTION_MAX) (arch/x86_64/hal/intr_off_max.lean,
+`callout_seg_eq`; the four are the instructions from the mask to the
+ticket, read). The bound is in steps of the CPUs awaited, as the
+scheduler's are; owed until X12c, when it was the ticket lock's
+order by reading. Not proved: that a pass ends, with a count of its
 sections (on executions, time/callout_sim.py: a pass over a list of
 L callouts, D of them due, is at most L / CALLOUT_BATCH + D + 1
 sections, counted from the list as it stood at the pass's start). The

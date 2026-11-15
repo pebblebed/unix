@@ -19,7 +19,7 @@ EGEN := $(ROOT)/.lake/build/bin/epoch_gen
 
 all: handoff.o callout.o tick.o epoch.o
 
-CALLOUT_LEAN := callout_cap.lean callout_bound.lean $(ROOT)/threads/threads_max.lean $(ROOT)/model/Frame.lean \
+CALLOUT_LEAN := callout_cap.lean callout_bound.lean callout_wait.lean $(ROOT)/threads/threads_max.lean $(ROOT)/model/Frame.lean \
         callout.lean callout_inv.lean callout_list.lean callout_step.lean callout_loc.lean \
         callout_mem.lean callout_st.lean callout_ls.lean callout_rmw.lean callout_thm.lean \
         callout_tso.lean callout_gen.lean
@@ -33,7 +33,7 @@ $(GEN): handoff.lean $(MODEL_LEAN)
 # The generator imports the theorems (callout_tso, and callout_thm
 # beneath it), so no C is emitted from a failed proof.
 $(CGEN): $(CALLOUT_LEAN) $(MODEL_LEAN)
-	cd $(ROOT) && $(LAKE) build callout_gen time.callout_cap time.callout_bound
+	cd $(ROOT) && $(LAKE) build callout_gen time.callout_cap time.callout_bound time.callout_wait
 
 handoff.c: $(GEN)
 	$(GEN) > $@.tmp && mv $@.tmp $@

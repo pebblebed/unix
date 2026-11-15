@@ -43,10 +43,19 @@ chosen it is recorded here, with how it was obtained.
                      SLEEP_TICKS_MAX (10, T); thread_exit,
                      EXIT_ONCE_MAX (17, T) + EXIT_LOSSES_MAX *
                      EXIT_TRIP (5, R)
-                   CALLOUT_SEG_MAX n = n * (CALLOUT_ENTER_MAX
-                     (11, R) + CALLOUT_SECTION_MAX): its own tenure
-                     and at most n - 1 ahead (O: the ticket lock's
-                     order, proved of the run queue's lock only);
+                   CALLOUT_SEG_MAX n = CALLOUT_ENTER_MAX (4, R:
+                     the mask to the ticket) + n * (6 +
+                     CALLOUT_SECTION_MAX): the end of a spin and a
+                     section for its own tenure and for at most
+                     n - 1 ahead, T since X12c
+                     (time/callout_wait.lean, lock_wait_bounded:
+                     a CPU with a ticket is inside the section
+                     within CALLOUT_WAIT_MAX n = 6 + (n - 1) * (6 +
+                     CALLOUT_SECTION_MAX) steps of the CPUs whose
+                     tickets are served first; intr_off_max.lean,
+                     callout_seg_eq). Until then the n - 1 tenures
+                     were the ticket lock's order by reading,
+                     proved of the run queue's lock only;
                      CALLOUT_SECTION_MAX = 39 + 13 * CALLOUT_BATCH,
                      T (time/callout_bound.lean: set_bounded,
                      cancel_bounded, run_bounded), with no term in
@@ -114,10 +123,12 @@ chosen it is recorded here, with how it was obtained.
                  kick_rounds; a timeout's kick to its return given
                  callout_cancel's synchrony, timeout_kick_rounds;
                  scheduler/INVARIANTS.md, "The kick's rounds").
-                 At n = 4 the expression is 260 931 model steps
-                 (THREADS_MAX = 1024): the head 1 055 (sleep_ticks
-                 behind four tenures of the callout lock, each at
-                 most 258), the pass 259 745, the tail 131. Before
+                 At n = 4 the expression is 260 915 model steps
+                 (THREADS_MAX = 1024): the head 1 039 (sleep_ticks
+                 and a callout segment of 1 016: four tenures of
+                 the callout lock, each at most 253, and the four
+                 steps to the ticket), the pass 259 745, the tail
+                 131. Before
                  X12c it was 309 183, the head 49 307 (each tenure
                  a walk of CALLOUTS_MAX callouts). Before X12a (i)
                  it was 16 339 591,
@@ -350,10 +361,10 @@ it. A stretch not listed has a model and a theorem (above).
     paths hal/masked_ends.lean writes, a load, store, test or
     read-modify-write an instruction; a trip of
     thread_exit's retry five.                     ENDS_MAX, EXIT_TRIP
-  a callout segment before its section (time/callout.c: the mask,
-    the CPU, preempt_disable, the ticket, the read, the test, and
-    five more to leave the spin once served;
-    time/callout.lean has them, pcs 91 to 99).    CALLOUT_ENTER_MAX
+  a callout segment before its ticket (time/callout.c: the mask,
+    the CPU, preempt_disable, the fetch-and-add;
+    time/callout.lean has them, pcs 91 to 94; the spin that
+    follows is in callout_wait.lean's theorem).   CALLOUT_ENTER_MAX
   the reschedule and spurious handlers, the stubs' trusted
     bodies.                                       STUB_MAX, above
   ctx_switch, FXSAVE and FXRSTOR, wrmsr, the EOI, space_switch,
