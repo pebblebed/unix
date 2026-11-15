@@ -1325,6 +1325,37 @@ Implementations:
     two buffers held one word, no access was to a word another CPU
     had buffered, and the maker's stores were seen pending as far as
     the acquire's cas at 60.
+  eventfd (eventfd.c, emitted from eventfd.lean; eventfd_alloc.c,
+    trusted, makes it with its open file, frees it at the file's
+    release, holds the table that calls the emitted operations, and
+    is sys_eventfd2): a count of at most EFD_MAX (2^64 - 2) and one
+    wait channel on the sleep queue with a sequence word. No lock:
+    every change of the count is one compare-and-exchange of the
+    count the caller loaded (a read's for zero, a write's for the
+    sum), a failed exchange starts the call again, and every
+    exchange that succeeded is followed by a wake, the sequence word
+    counted up. A caller sleeps only after it has loaded the
+    sequence word and then loaded the count a second time and found
+    it still cannot go on. Proved (eventfd_inv.lean, of every state
+    the program reaches; eventfd_sim.py checks the clauses on
+    executions): `count_le`, a count never passes EFD_MAX;
+    `count_step`, a step changes a count only as a read's exchange
+    of a count not zero for zero or a write's of the count for the
+    count plus its value; `read_ret`, a read returns the count it
+    took; `no_lost_wakeup_reader` and `_writer`, a caller in the
+    wait whose sequence word is still what it read, with a count to
+    read or room for its value, has a wake on its way (some CPU is
+    between its exchange and its count of the sequence word), and
+    `owe_paid`, that CPU's next steps make it; `eventfd_tso`, the
+    program has no plain store, so every state of an x86-TSO run is
+    a state of a sequentially consistent one and the theorems hold
+    of it. Relied on, not proved here: the record outlives every
+    operation on it, since a caller holds a reference to the open
+    file (fd.lean) and the record is freed only by the file's
+    release; sleepq_wait and eventfd_wake as the model has them
+    (eventfd_prims.h), the pipe's assumption; a sequence word does
+    not wrap. Readiness: poll answers from one load of the count;
+    eventfd_wake notifies the poll queue after every change.
 
 
 Devices

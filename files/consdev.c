@@ -47,6 +47,14 @@ static uint64_t cons_poll(struct file *f)
     return tty_poll(&console_tty);
 }
 
+/* The terminal's event generation (file_ops' gen): its readers' wait
+ * word, counted up by tty_wake_readers at every input. */
+static uint64_t cons_gen(struct file *f)
+{
+    (void)f;
+    return __atomic_load_n(&console_tty.seq, __ATOMIC_ACQUIRE);
+}
+
 static uint64_t cons_open(struct file *f)
 {
     uint64_t minor = vnode_minor(f->v);
@@ -59,7 +67,7 @@ static uint64_t cons_open(struct file *f)
 
 static const struct file_ops cons_ops = {
     .open = cons_open, .read = cons_read, .write = cons_write, .lseek = cons_lseek, .ioctl = cons_ioctl,
-    .poll = cons_poll,
+    .poll = cons_poll, .gen = cons_gen,
 };
 
 void consdev_init(void)

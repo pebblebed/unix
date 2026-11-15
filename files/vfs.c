@@ -68,6 +68,8 @@ static struct thread *me(void) { return thread_self(); }
  * the file is in memory when this returns, whatever the caller does
  * next (files/vnode.lean's model of the allocator; a pipe's ends are
  * installed under a descriptor table's lock). */
+static uint64_t file_serials;           /* the serials handed out: struct file::serial */
+
 struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv)
 {
     struct file *f = kmalloc(sizeof *f);
@@ -78,6 +80,7 @@ struct file *file_new(const struct file_ops *ops, uint64_t flags, void *priv)
     f->flags = flags;
     f->pos_lock = (struct adaptive)ADAPTIVE_INIT(ADAPTIVE_FILE);
     f->priv = priv;
+    f->serial = __atomic_add_fetch(&file_serials, 1, __ATOMIC_ACQ_REL);
     (void)__atomic_exchange_n(&f->refs, 1, __ATOMIC_SEQ_CST);
     return f;
 }

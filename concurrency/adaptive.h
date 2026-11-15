@@ -36,6 +36,7 @@ enum adaptive_class {
     ADAPTIVE_FS,        /* files 1 */
     ADAPTIVE_FILE,      /* files 2 */
     ADAPTIVE_PIPE,      /* files 3 */
+    ADAPTIVE_EPOLL,     /* files 4 */
     ADAPTIVE_KVA,       /* vm 0 */
     ADAPTIVE_SPACE,     /* vm 0 */
     ADAPTIVE_SLAB,      /* memory_management 0 */

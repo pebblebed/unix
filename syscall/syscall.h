@@ -34,6 +34,11 @@
 #define SYS_readlinkat      267
 #define SYS_faccessat       269
 #define SYS_dup3            292
+#define SYS_epoll_wait      232
+#define SYS_epoll_ctl       233
+#define SYS_epoll_pwait     281
+#define SYS_eventfd2        290
+#define SYS_epoll_create1   291
 #define SYS_pipe2           293
 #define SYS_mmap            9
 #define SYS_mprotect        10
@@ -133,6 +138,21 @@
 #define POLLERR  0x008
 #define POLLHUP  0x010
 #define POLLNVAL 0x020
+#define EPOLLIN      0x001                /* epoll's events: poll's, and */
+#define EPOLLOUT     0x004
+#define EPOLLERR     0x008
+#define EPOLLHUP     0x010
+#define EPOLLRDHUP   0x2000               /* asked for and never reported: no file here half-closes */
+#define EPOLLEXCLUSIVE (1u << 28)         /* refused: EINVAL */
+#define EPOLLWAKEUP  (1u << 29)           /* taken and ignored, as Linux does without the capability */
+#define EPOLLONESHOT (1u << 30)           /* refused: EINVAL */
+#define EPOLLET      (1u << 31)
+#define EPOLL_CTL_ADD 1
+#define EPOLL_CTL_DEL 2
+#define EPOLL_CTL_MOD 3
+#define EPOLL_CLOEXEC O_CLOEXEC
+#define EPOLL_EVENT_LEN 12                /* struct epoll_event, packed: uint32 events, uint64 data */
+#define EPOLL_MAXEVENTS (0x7fffffff / 16) /* Linux's EP_MAX_EVENTS: INT_MAX over its unpacked event */
 #define POLL_MAX_FDS 1024                 /* a poll's pollfds: RLIMIT_NOFILE, FD_MAX (files/fd.h) */
 #define AT_FDCWD            ((uint64_t)-100)   /* the at-calls' "relative to the cwd" */
 #define AT_SYMLINK_NOFOLLOW 0x100
@@ -314,6 +334,7 @@
 #define ERANGE  34
 #define ENAMETOOLONG 36
 #define ENOSYS  38
+#define ENOSPC  28
 #define ELOOP   40
 #define ETIMEDOUT 110
 /* Two results a primitive may return that never reach ring 3: the

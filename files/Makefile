@@ -40,8 +40,11 @@
 # sys_pipe2 (pipe2call.lean -> pipe2call.c), poll's and ppoll's
 # scan of the caller's pollfds (pollscan.lean -> pollscan.c:
 # poll_scan_user), and the path calls'
-# get (resolve.lean -> resolve.c: start_dir, resolve).
+# get (resolve.lean -> resolve.c: start_dir, resolve), and the
+# eventfd's operations (eventfd.lean with eventfd_inv.lean, its
+# invariant, step theorem and x86-TSO form -> eventfd.c).
 # vfs.c, fd_alloc.c, pipe_alloc.c,
+# eventfd_alloc.c,
 # fscontext_alloc.c, initramfs.c, memdev.c and consdev.c are trusted C
 # built by the root Makefile's pattern rule.
 ROOT := ..
@@ -62,6 +65,7 @@ KGEN   := $(ROOT)/.lake/build/bin/pack_gen
 MTGEN  := $(ROOT)/.lake/build/bin/mtab_gen
 IGEN   := $(ROOT)/.lake/build/bin/ifs_gen
 PIGEN  := $(ROOT)/.lake/build/bin/pipe_gen
+EFGEN  := $(ROOT)/.lake/build/bin/eventfd_gen
 FCGEN  := $(ROOT)/.lake/build/bin/fdcall_gen
 VCGEN  := $(ROOT)/.lake/build/bin/vncall_gen
 FTGEN  := $(ROOT)/.lake/build/bin/fdtab_gen
@@ -103,7 +107,7 @@ PILEAN := pipe.lean pipe_lock.lean pipe_life.lean pipe_life_step.lean pipe_safe.
           $(ROOT)/model/Refine.lean $(ROOT)/concurrency/adaptive.lean $(ROOT)/concurrency/adaptive_spec.lean
 
 all: rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o vncall.o fdtab.o cwdcall.o fcntl.o \
-     opencall.o pipe2call.o resolve.o pollscan.o
+     opencall.o pipe2call.o resolve.o pollscan.o eventfd.o
 
 $(RWGEN): rw.lean rw_gen.lean rw_ledger.lean $(MODEL)
 	cd $(ROOT) && $(LAKE) build rw_gen files.rw_ledger
@@ -168,6 +172,15 @@ ifs.c: $(IGEN)
 
 pipe.c: $(PIGEN)
 	$(PIGEN) > $@.tmp && mv $@.tmp $@
+
+# The eventfd: its operations, its invariant and step theorem
+# (eventfd_inv.lean, which eventfd_gen imports) -> eventfd.c;
+# eventfd_alloc.c and eventfd_prims.h are trusted.
+$(EFGEN): eventfd.lean eventfd_inv.lean eventfd_gen.lean $(MODEL) $(ROOT)/model/Cut.lean $(ROOT)/model/TSO.lean
+	cd $(ROOT) && $(LAKE) build eventfd_gen
+
+eventfd.c: $(EFGEN)
+	$(EFGEN) > $@.tmp && mv $@.tmp $@
 
 $(FCGEN): fdcall.lean fdcall_gen.lean calls_fd.lean calls_fd_tab.lean calls_fd_sim.lean \
           calls_fd_inv_tab.lean calls_fd_inv.lean calls_fd_tso.lean \
@@ -257,6 +270,7 @@ mtab.o: mtab.c vfs.h vnode_prims.h mtab_prims.h
 ifs.o: ifs.c vfs.h ifs_prims.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
+eventfd.o: eventfd.c eventfd_prims.h $(ROOT)/scheduler/sleepq.h $(ROOT)/scheduler/pollwait.h $(ROOT)/syscall/syscall.h
 pipe.o: pipe.c pipe_prims.h $(ROOT)/concurrency/adaptive.h $(ROOT)/scheduler/sleepq.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -287,7 +301,7 @@ pollscan.o: pollscan.c pollscan_prims.h $(ROOT)/syscall/syscall.h $(ROOT)/syscal
 resolve.o: resolve.c vfs.h resolve_prims.h fdcall_prims.h cwdcall_prims.h $(ROOT)/syscall/syscall.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
-check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
+check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(IGEN) $(PIGEN) $(EFGEN) $(FCGEN) $(VCGEN) $(FTGEN) $(CWGEN) $(FNGEN) \
        $(OCGEN) $(P2GEN) $(RSGEN) $(PSGEN)
 	$(RWGEN) | diff -u rw.c -
 	@echo "rw.c matches rw.lean"
@@ -309,6 +323,8 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 	@echo "ifs.c matches ifs.lean"
 	$(PIGEN) | diff -u pipe.c -
 	@echo "pipe.c matches pipe.lean"
+	$(EFGEN) | diff -u eventfd.c -
+	@echo "eventfd.c matches eventfd.lean"
 	$(FCGEN) | diff -u fdcall.c -
 	@echo "fdcall.c matches fdcall.lean"
 	$(VCGEN) | diff -u vncall.c -
@@ -336,7 +352,7 @@ check: $(RWGEN) $(MEMGEN) $(FDGEN) $(FSGEN) $(VNGEN) $(PGEN) $(KGEN) $(MTGEN) $(
 clean:
 	rm -f opencall.o opencall.c.tmp
 	rm -f rw.o mem.o fd.o fscontext.o vnode.o path.o pack.o mtab.o ifs.o pipe.o fdcall.o fdcall.c.tmp vncall.o vncall.c.tmp fdtab.o fdtab.c.tmp cwdcall.o cwdcall.c.tmp fcntl.o fcntl.c.tmp pipe.c.tmp path.c.tmp pack.c.tmp mtab.c.tmp ifs.c.tmp rw.c.tmp mem.c.tmp fd.c.tmp fscontext.c.tmp vnode.c.tmp
-	rm -f pipe2call.o pipe2call.c.tmp
+	rm -f pipe2call.o pipe2call.c.tmp eventfd.o eventfd.c.tmp
 	rm -f resolve.o resolve.c.tmp
 	rm -f pollscan.o pollscan.c.tmp
 

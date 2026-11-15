@@ -1196,6 +1196,31 @@ establishes is taken as an axiom by everything that runs after it.
     cell `cpu * CHUNK + i` is `buf[i]`, each a byte. The emitted
     accesses are plain but for the two sequence words, atomic: every
     other word is the pipe lock's or the caller's.
+  files/eventfd_alloc.c, the trusted making and freeing of an
+    eventfd whose operations are the emitted files/eventfd.c
+    (files/eventfd.lean: read, write, poll), and sys_eventfd2. An
+    eventfd is a `struct eventfd` from the slab, its count initval
+    as an unsigned int and its sequence word 0, made together with
+    its one open file (file_new: O_RDWR, FILE_STREAM, no vnode) and
+    installed by fd_install (emitted, files/fd.lean); the record is
+    freed by the file's release and nowhere else, so it outlives
+    every operation, each of which runs under a reference to the
+    file. The file_ops table calls the emitted functions with
+    `f->priv` and nb nonzero exactly when O_NONBLOCK is in
+    `f->flags`; a read's count is handed back as eight bytes and a
+    write's eight bytes taken as a number, by memcpy to and from
+    the file layer's chunk; lengths are checked there (a read of
+    fewer than eight bytes and a write of other than eight: EINVAL).
+  files/eventfd_prims.h, what the emitted files/eventfd.c calls.
+    eventfd_wake(e) takes the sleep queue's lock for the eventfd's
+    channel, counts the sequence word up by an atomic add, wakes
+    every sleeper on the channel, releases, and notifies the poll
+    queue; to the model it is the fetchAdd alone, one step, and it
+    touches no other word of the eventfd. sleepq_wait(c, &e->seq,
+    sq, 0, 0) is the model's `waitBody`, as the pipe's. The values
+    the proofs read (EFD_MAX, EVENTFD_INTR) are asserted there. An
+    eventfd is a number in the model and its address in the C; both
+    words are atomic in the emitted accesses.
   files/vfs.c's file_is_pipe and file_write_stage, the trusted parts
     of a pipe write's stage (files/rw.lean's staged write, emitted as
     files/rw.c; PLAN.md, the pipe's row, g7a). file_is_pipe(f) is

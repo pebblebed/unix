@@ -214,6 +214,24 @@ bodies):
                        open SIGPIPE to the caller's group and EPIPE
                        (the count so far when some bytes went);
                        fstat says a fifo, lseek ESPIPE
+    eventfd2     290   a counter as a descriptor (files/eventfd.c,
+                       emitted from files/eventfd.lean): initval is
+                       Linux's unsigned int; EFD_CLOEXEC and
+                       EFD_NONBLOCK, any other bit EINVAL, and
+                       EFD_SEMAPHORE among them (Linux takes it: a
+                       read takes one). A write of eight bytes adds
+                       them as a number, all ones EINVAL, a sum past
+                       2^64 - 2 EAGAIN non-blocking and otherwise a
+                       sleep until a read; any other length EINVAL.
+                       A read into at least eight bytes takes the
+                       whole count and leaves zero, EAGAIN on a
+                       count of zero non-blocking and otherwise a
+                       sleep until a write; a shorter buffer EINVAL.
+                       poll: POLLIN with a count, POLLOUT below
+                       2^64 - 2. A read or a write of no bytes is 0,
+                       the file layer's answer before the file is
+                       asked, where Linux says EINVAL. eventfd (284)
+                       stays ENOSYS (musl calls eventfd2 first)
     mmap           9   anonymous and private only (a file is EBADF
                        until a memory object exists, item 9); the
                        hint is ignored; W+X is EPERM (W^X is kept

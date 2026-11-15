@@ -153,7 +153,15 @@ struct file_ops {
     uint64_t (*ioctl)(struct file *f, uint64_t req, uint64_t arg, void *buf);
     uint64_t (*poll)(struct file *f);                 /* the POLL* events ready now; NULL: always IN and OUT */
     void (*release)(struct file *f);
+    uint64_t (*gen)(struct file *f);                  /* the event generation (below); NULL: none */
 };
+
+/* `gen(f)` is for epoll's edge-triggered registrations
+ * (files/epoll.lean): a count that goes up, before the poll queue is
+ * notified, at every event that can make `poll(f)` answer an event
+ * it did not: a pipe end's wait word, an eventfd's, the terminal's
+ * readers'. A file with none is reported once when armed and never
+ * again by an edge. */
 
 /* poll's events and bound are syscall/syscall.h's (the dispatcher
  * names POLL_MAX_FDS, which is FD_MAX). */
@@ -181,6 +189,10 @@ struct file {
                                        or lseek of a positioned file */
     uint64_t pos;
     void *priv;                     /* the operations' own */
+    uint64_t serial;                /* which open file this is, among all ever made: set once by
+                                       file_new, never zero, never reused (2^64 files). An epoll
+                                       registration keeps it to tell a descriptor that still names
+                                       its file from one closed and opened again (files/epoll.lean) */
 };
 
 /* files/vnode.c, generated from files/vnode.lean. */

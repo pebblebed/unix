@@ -39,6 +39,21 @@ static void write_release(struct file *f) { pipe_end_release(f->priv, 0); }
 static uint64_t read_poll(struct file *f) { return pipe_read_poll(f->priv); }
 static uint64_t write_poll(struct file *f) { return pipe_write_poll(f->priv); }
 
+/* The ends' event generations (file_ops' gen; files/epoll.lean): the
+ * wait word a waiter on that end compares, counted up by pipe_wake
+ * at every write and every close of the other end (the read end's)
+ * and every read and close of the other end (the write end's). An
+ * atomic load of a word the emitted code only loads and counts up. */
+static uint64_t read_gen(struct file *f)
+{
+    return __atomic_load_n(&((struct pipe *)f->priv)->rseq, __ATOMIC_ACQUIRE);
+}
+
+static uint64_t write_gen(struct file *f)
+{
+    return __atomic_load_n(&((struct pipe *)f->priv)->wseq, __ATOMIC_ACQUIRE);
+}
+
 static uint64_t pipe_no_read(struct file *f, void *buf, uint64_t n)
 {
     (void)f; (void)buf; (void)n;
@@ -53,9 +68,11 @@ static uint64_t pipe_no_write(struct file *f, const void *buf, uint64_t n)
 
 static const struct file_ops pipe_read_ops = {
     .read = read_op, .write = pipe_no_write, .poll = read_poll, .release = read_release,
+    .gen = read_gen,
 };
 static const struct file_ops pipe_write_ops = {
     .read = pipe_no_read, .write = write_op, .poll = write_poll, .release = write_release,
+    .gen = write_gen,
 };
 
 uint64_t pipe_create(uint64_t flags, struct file **rd, struct file **wr)

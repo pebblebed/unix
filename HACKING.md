@@ -2928,3 +2928,29 @@ Build and boot
   `list_other` and its lemmas were three hundred). When a section's
   length can be made a function of its own locals (a batch count), the
   bound's proof shrinks with the bound.
+- A module checked beside a running `make` (n1d): a bare `lean -j1
+  -o DIR/files/x.olean files/x.lean` with `LEAN_PATH=DIR:.lake/
+  build/lib/lean` runs no lake, so the workspace is not shared. The
+  scratch DIR goes first: lean takes the first path entry that has
+  the module's top directory, so once lake has built any `files.*`
+  the scratch `files/` behind it is never looked at ("object file
+  ... does not exist"). The .olean is thrown away; the gate's
+  `make` proves the module again.
+- `omega` gives up on a goal with a conjunct `True` ("No usable
+  constraints found"). A closer that ends `simp only [...] <;>
+  omega` meets one when two clauses come into force at one pc and
+  the instruction makes one of them an `x = x`, which `simp only`
+  closes to `True` by itself while leaving the other. State the
+  second as an inequality (`c * 12 ≤ n`, not `n = c * 12`), or put
+  the two in one clause whose facts the step does not make trivial
+  (syscall/dispatch.lean, epoll_pwait's count).
+- A `decide (K - x < y) = true` with a large literal `K` left by a
+  branch is not opened by `simp at h` or `decide_eq_true_eq`
+  (files/eventfd_inv.lean, the write's room test): take it apart
+  by the term, `of_decide_eq_true h`, and `fun hx => h
+  (decide_eq_true hx)` for the false arm.
+- A program whose every write under its lock is an exchange has no
+  plain store, and `Model.ReachT_storeFree` is then its whole
+  x86-TSO proof (files/epoll.lean: a locked instruction a word
+  written, on a path that is not hot). Count the stores before
+  choosing a footprint proof.
