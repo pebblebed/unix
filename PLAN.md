@@ -5673,7 +5673,8 @@ stretches and KVA_RUNS_BOOT others: KVA_RUNS_MAX = KVA_RUNS_BOOT +
 model steps where it is 14716 (arch/x86_64/INVARIANTS.md,
 CORE_MAX); vm/kva_region*.lean at the new size are that grain's, as
 are kva_region_pool.lean's n <= KVA_EXTENTS and the callers' lines.
-(v7, smaller model; cut 2026-11-15 on c24's gate) A kernel panic
+(v7, smaller model; cut 2026-11-15 on c24's gate; taken,
+2026-11-15) A kernel panic
 seen once: test/diff's sh, "panic: space_destroy: a cpu has root
 7d2c000 loaded" (vm/space_prims.h's check; c24's GATE paragraph has
 the run). A space was destroyed while a CPU's record still named
