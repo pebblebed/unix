@@ -35,6 +35,13 @@ void thread_exit(void) __attribute__((noreturn));
  * this CPU's queue. */
 struct thread *thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio);
 
+/* The same, or THREAD_NONE with nothing made when the cap on threads
+ * (threads/thread.h, THREADS_MAX) is reached or no unit is to be had.
+ * For a creator that runs once user programs exist, which can hold
+ * every place; thread_create panics on that answer and is for the
+ * creators that run before any user program can. */
+struct thread *thread_create_try(const char *name, void (*entry)(void *), void *arg, uint64_t prio);
+
 /* The same, pinned to this CPU: it is enqueued on this CPU's pinned
  * queue, served before the stealable one and never stolen, so it runs
  * here and nowhere else (scheduler/INVARIANTS.md, "Pinned threads"). */

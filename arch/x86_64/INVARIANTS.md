@@ -1290,8 +1290,16 @@ establishes is taken as an axiom by everything that runs after it.
     path since 2026-11-15: at the cap on threads, or with no unit to
     be had, thread_alloc answers THREAD_NONE, in the model and in
     the C; scheduler/sched.c's thread_new and
-    thread_create_user_frame, trusted, panic on that answer, which
-    is every creator but clone; proc/proc.c's clone asks thread_alloc
+    thread_create_user_frame, trusted, panic on that answer, and are
+    the creators that run before any user program can: bring-up's
+    (the reaper, the timer, serial and keyboard threads), the boot
+    exercise's (vmtest, A to F, sleeper, spawner, remote, the two
+    ring-3 threads) and init's first thread, a fixed number far
+    below the cap and all made before init exists;
+    thread_create_try, trusted, answers THREAD_NONE with nothing
+    made, for a creator that runs once user programs exist, of
+    which the boot exercise's spawner is the one (PLAN.md, X13);
+    proc/proc.c's clone asks thread_alloc
     itself before it makes anything, answers EAGAIN on THREAD_NONE,
     and hands a record it does not use after all to thread_free,
     never a thread: the caller holds it, as the cache's proof asks);
@@ -2008,6 +2016,12 @@ establishes is taken as an axiom by everything that runs after it.
     that CPU's tick count together: two loads (movq %gs:0, then the
     block's ticks), no store, no loop, by reading. No model has it
     (PLAN.md, X10's row 23).
+  boot/start.c's spawner (kthread_spawner) runs while user programs
+    do, so it makes its threads by thread_create_try: on THREAD_NONE
+    (THREADS_MAX alive, or no unit) it ends the round, skips it and
+    tries again the next; the first refusal is reported once
+    (unless "init=" quiets the reports); its count of spawned
+    threads is of those made. By reading; no model has it.
   boot/user_test.S. A ring-3 program for the boot exercise, position
     independent, naming no kernel symbol, assembled into .rodata and
     copied into a user page by boot/start.c's ring3_selftest; it uses

@@ -694,7 +694,10 @@ static void kthread_sleeper(void *arg)
 
 /* Threads that exit: the spawner creates a batch each round, each
  * runs once and returns, and the reaper recycles them. The counts show
- * the cache turning over rather than growing. */
+ * the cache turning over rather than growing. It runs while user
+ * programs do, and one can hold every thread place (THREADS_MAX):
+ * a refused thread ends the round, which is skipped, and the next
+ * round tries again; the first refusal is reported, once. */
 #define SPAWN_PER_ROUND 8
 #define SPAWN_SLEEP_TICKS 30
 static volatile uint64_t ephemeral_ran;
@@ -716,15 +719,24 @@ static void kthread_spawner(void *arg)
 {
     (void)arg;
     static volatile uint64_t seed;
+    uint64_t spawned = 0;
+    bool refused = false;
     for (uint64_t round = 1;; round++) {
         for (unsigned i = 0; i < SPAWN_PER_ROUND; i++) {
             seed = round * SPAWN_PER_ROUND + i;
-            thread_create("ephemeral", kthread_ephemeral, (void *)&seed, 1);
+            if (thread_create_try("ephemeral", kthread_ephemeral, (void *)&seed, 1) == THREAD_NONE) {
+                if (!refused && !quiet_reports)
+                    printk("spawner: round %lu refused a thread (THREADS_MAX alive, or no unit); "
+                           "a refused round is skipped, reported this once\n", round);
+                refused = true;
+                break;
+            }
+            spawned++;
         }
         sleep_ticks(SPAWN_SLEEP_TICKS);
         if (!quiet_reports)
             printk("spawner: round %lu, spawned %lu, ran %lu, reaped %lu, cache %lu free, stacks %lu free\n",
-               round, round * SPAWN_PER_ROUND, ephemeral_ran, thread_reaped,
+               round, spawned, ephemeral_ran, thread_reaped,
                thread_cache_free, kstack_nfree);
     }
 }

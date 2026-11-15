@@ -2378,6 +2378,16 @@ Build and boot
   before it counts (test/diff/run.sh, `lines_of`). When the harness
   fails, look at which side is short before looking at the kernel
   (DIFF_KEEP=dir keeps both serial logs).
+- Agreeing lines are not enough. test/diff/run.sh compared only the
+  "t: " lines, and a kernel panic after the last of them passed
+  (2026-11-15: t_thread held every thread place and the boot
+  exercise's spawner panicked, PLAN.md X13). Both harnesses now fail
+  a boot whose serial log has "panic:", "unhandled" or "halt"
+  anywhere in a line, and show it (`kfault`): the differential test
+  every program, on this kernel's side only; the boot test every
+  case but selftest=div0, stop and overrun, which provoke a panic
+  and check it by name. A test that means to reach a limit holds it
+  long enough for the kernel's own users of it to meet it too.
 - A program that needs a system call the kernel lacks says which:
   the dispatcher's ENOSYS arm prints the number once (sys_enosys),
   which is how busybox's `read` was found to want poll.

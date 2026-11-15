@@ -290,7 +290,8 @@ least one (`drop_real`). Under x86-TSO the same of the drained state
 store under the lock, in thread_alloc_tso.lean's footprint. No proof
 reads the number. Trusted, by reading: that every thread but the
 idle threads is made from a record thread_alloc returned
-(scheduler/sched.c, thread_new and thread_create_user_frame_in) and
+(scheduler/sched.c, thread_new, thread_create_try and
+thread_create_user_frame_in) and
 that thread_free is called once a record, by the reaper for an
 exited thread and by clone for a record it took and did not use
 (proc/proc.c). The lifetime program, life2.lean's, has the capped
@@ -312,8 +313,13 @@ what thread_may_block answers is trusted (thread_alloc_unit.c). Its
 mask is the CPU's index and three loads of its block (current, idle,
 preempt_count), no store, no loop, by reading; no model has it. A
 creator that may not block and finds the cache empty is answered
-THREAD_NONE (until 2026-11-15 it stopped inside thread_alloc); the
-kernel's own creators panic on that answer in thread_new.
+THREAD_NONE (until 2026-11-15 it stopped inside thread_alloc). The
+kernel's own creators that run before any user program can (bring-
+up, the boot exercise's threads, init's first) panic on that answer
+in thread_new; the one that runs while user programs do, which can
+hold every place, the boot exercise's spawner, asks through
+thread_create_try (scheduler/sched.c), takes THREAD_NONE and skips
+its round (arch/x86_64/INVARIANTS.md, boot/start.c's spawner).
 
 Thread cache. thread_alloc.c is emitted from thread_alloc.lean: the
 cache's list (thread_cache_push, thread_cache_pop), thread_alloc and

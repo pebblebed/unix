@@ -103,16 +103,30 @@ static struct thread *thread_fill(struct thread *t, const char *name, void (*ent
     return t;
 }
 
-/* The kernel's own creators have no error to give: at THREADS_MAX,
- * or with no unit to be had, they stop. clone does not come here
+/* A record filled, or THREAD_NONE at THREADS_MAX or with no unit to
+ * be had, nothing made. */
+static struct thread *thread_new_or_none(const char *name, void (*entry)(void *), void *arg,
+                                         uint64_t prio, uint64_t pinned)
+{
+    struct thread *t = thread_alloc();
+    if (t == THREAD_NONE)
+        return THREAD_NONE;
+    return thread_fill(t, name, entry, arg, prio, pinned);
+}
+
+/* The kernel's own creators that run before any user program can
+ * (bring-up, the boot exercise's threads, init's first thread) have
+ * no error to give: a refusal there is a kernel that cannot start,
+ * and they stop. A creator that runs once user programs exist asks
+ * through thread_create_try and goes on. clone does not come here
  * (thread_create_user_frame_in, with a record it asked for itself). */
 static struct thread *thread_new(const char *name, void (*entry)(void *), void *arg, uint64_t prio,
                                  uint64_t pinned)
 {
-    struct thread *t = thread_alloc();
+    struct thread *t = thread_new_or_none(name, entry, arg, prio, pinned);
     if (t == THREAD_NONE)
         panic("thread_new: no thread for %s (THREADS_MAX alive, or no unit)", name);
-    return thread_fill(t, name, entry, arg, prio, pinned);
+    return t;
 }
 
 /* Make a new thread runnable here: win the wake CAS as a drainer
@@ -219,6 +233,14 @@ struct thread *thread_create_proc(const char *name, struct proc *P, struct space
 struct thread *thread_create(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
 {
     return thread_create_here(name, entry, arg, prio, 0);
+}
+
+struct thread *thread_create_try(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
+{
+    struct thread *t = thread_new_or_none(name, entry, arg, prio, 0);
+    if (t != THREAD_NONE)
+        make_runnable_here(t);
+    return t;
 }
 
 struct thread *thread_create_pinned(const char *name, void (*entry)(void *), void *arg, uint64_t prio)
