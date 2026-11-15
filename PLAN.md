@@ -2547,6 +2547,18 @@ program before this grain and want a rerun and a rereading
 (`python3 tools/sim_mutate.py --all --write`; g7 left them so too).
 COMMITS: 7a94059 (the lemma), b331efd (sys_getcwd joined), 0acc6c0
 (PLAN), e59a913 (vfs_path_of an operation of the test).
+(X15, smaller model; cut 2026-11-15 as what g7 and c23 left of the
+mutation report) tools/sim_mutate_report.md's `vnode` section is of
+files/vnode.lean's test before the lookups and vfs_path_of were its
+operations (403 instructions, now 598). Run the harness on `vnode`
+alone, as G3 did for `tty_rw` (the other sections as they are, so
+that the next `--all` matches its counts), with files/vnode_sim.py's
+workload reaching the new operations; read every survivor the
+report's way, by rule where a rule settles it and by hand in
+tools/sim_mutate.py otherwise; write the section, its budget, its
+row of the counts and any gap. A gap (no clause states the property
+a change breaks) is written down with the property and the pcs, not
+mended: files/vnode*.lean are not edited.
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
