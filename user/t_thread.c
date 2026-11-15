@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define NTHREADS 8
@@ -64,8 +65,8 @@ static void *sleeper(void *arg)
 
 /* A thread made by the system call alone, sharing everything: the
  * child never returns to C and never touches its stack; it waits on
- * `forever`, which stays 0, and waits again if woken. The parent
- * gets clone's own answer. */
+ * `forever` while it is 0, and exits (the thread alone) once it is
+ * not. The parent gets clone's own answer. */
 static volatile int forever;
 static char bare_stack[4096];
 
@@ -78,13 +79,18 @@ static long bare_thread(void)
         "syscall\n"
         "test %%rax, %%rax\n"
         "jnz 2f\n"
-        "1: mov $202, %%eax\n"              /* futex(&forever, FUTEX_WAIT, 0, NULL) */
+        "1: cmpl $0, (%%rbx)\n"              /* released: exit, this thread only */
+        "jne 3f\n"
+        "mov $202, %%eax\n"                 /* futex(&forever, FUTEX_WAIT, 0, NULL) */
         "mov %%rbx, %%rdi\n"
         "xor %%esi, %%esi\n"
         "xor %%edx, %%edx\n"
         "xor %%r10d, %%r10d\n"
         "syscall\n"
         "jmp 1b\n"
+        "3: mov $60, %%eax\n"
+        "xor %%edi, %%edi\n"
+        "syscall\n"
         "2:\n"
         : "=a"(ret)
         : "a"(56L),                          /* clone */
@@ -195,6 +201,41 @@ int main(void)
     }
     printf("t: clone at the limit: %s, after many %d\n",
            err == EAGAIN ? "EAGAIN" : err == ENOMEM ? "ENOMEM" : err == 0 ? "none" : "other", made >= 256);
+
+    /* The kernel at the limit and after it (PLAN.md, X13). For a
+     * second the limit is held: a place the kernel gives back (its
+     * own threads end too) is taken again, every 10 ms, so the
+     * kernel's own creators meet the limit as well; it goes on. Then
+     * the clones are let go, each exits, and a new clone and a
+     * thread made, joined, succeed once their places are back: at
+     * once on the reference kernel, after its reaper here, so both
+     * are tried for up to three seconds. */
+    for (int i = 0; i < 100; i++) {
+        usleep(10000);
+        while (bare_thread() > 0)
+            made++;
+    }
+    printf("t: at the limit a second later: still here\n");
+    __atomic_store_n(&forever, 1, __ATOMIC_SEQ_CST);
+    syscall(SYS_futex, (long)&forever, 1L /* FUTEX_WAKE */, 0x7fffffffL, 0L, 0L, 0L);
+    long again = -1;
+    for (int i = 0; i < 300 && again < 0; i++) {
+        again = bare_thread();
+        if (again < 0)
+            usleep(10000);
+    }
+    pthread_t at_end;
+    void *at_end_r = NULL;
+    int made_end = -1;
+    for (int i = 0; i < 300 && made_end != 0; i++) {
+        made_end = pthread_create(&at_end, NULL, bump, (void *)3);
+        if (made_end != 0)
+            usleep(10000);
+    }
+    if (made_end == 0)
+        pthread_join(at_end, &at_end_r);
+    printf("t: after the clones exit: a clone %s, a thread %s, joined %ld\n",
+           again > 0 ? "made" : "refused", made_end == 0 ? "made" : "refused", (long)at_end_r);
 
     fflush(stdout);
     for (;;)

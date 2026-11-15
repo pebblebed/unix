@@ -3,7 +3,10 @@
 # The differential harness (syscall/ABI.md): run a static program as
 # init on the reference Linux kernel and on this one, both headless
 # under QEMU, and compare the lines the program prints (those that
-# begin "t: "). Exit 0 when every program's lines agree. Usage:
+# begin "t: "). A program fails too when this kernel's serial log
+# has a panic, an exception report or a halt anywhere (`kfault`,
+# below), the line shown. Exit 0 when every program's lines agree
+# and none failed so. Usage:
 #   test/diff/run.sh build/kernel.bin [program...]
 # The programs are user/bin/NAME.elf, embedded in the kernel and
 # started by the command line "init=NAME" (which also stops the boot
@@ -21,6 +24,13 @@ root=$(cd "$here/../.." && pwd)
 linux=${LINUX_KERNEL:-$HOME/src/linux-images/alpine-3.21/vmlinuz-virt}
 progs=${*:-t_abi t_musl t_thread t_file t_tty t_job t_poll t_fault t_cow t_exec t_sigret t_region sh}
 settle=${DIFF_SETTLE:-12}     # seconds before each boot is abandoned
+# What fails a program whatever its lines say: this kernel's panic
+# (lib/panic.c, "panic: ..."; an exception in the kernel is "panic:
+# exception N (...)" and "panic: unhandled exception", hal/trap.c),
+# or a halt. Matched anywhere in a line of its serial log, since a
+# panic's text can land inside a line another CPU began. The
+# reference kernel's log is not read for it.
+kfault='panic:|unhandled|halt'
 
 if [ ! -f "$linux" ]; then
     echo "no reference kernel at $linux: run tools/fetch-linux.sh"
@@ -99,6 +109,13 @@ for p in $progs; do
     lines_of "$out/linux.txt" "$out/linux.log" "$input" -kernel "$linux" -initrd "$initrd" \
         -append "console=ttyS0 rdinit=/bin/$p panic=-1 quiet loglevel=1 sysctl.debug.exception-trace=0"
     lines_of "$out/ours.txt" "$out/ours.log" "$input" -kernel "$kernel" -initrd "$initrd" -append "init=/bin/$p"
+    # The check of this kernel's log comes first and does not stop the
+    # comparison: a panic after the last line is a failure all the same.
+    if tr -d '\r' < "$out/ours.log" | grep -Eq "$kfault"; then
+        echo "  this kernel reported:"
+        tr -d '\r' < "$out/ours.log" | grep -E "$kfault" | head -5 | sed 's/^/    /'
+        status=1
+    fi
     if [ ! -s "$out/linux.txt" ]; then
         echo "  linux printed nothing"
         status=1

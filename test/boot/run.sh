@@ -122,6 +122,20 @@ expect() {
     fi
 }
 
+# no_fault -> 0 unless the serial log has this kernel's panic, an
+# exception report or a halt anywhere in a line (a panic's text can
+# land inside a line another CPU began); prints each such line. Every
+# case runs it but the three that provoke a panic, selftest=div0,
+# selftest=stop and selftest=overrun, which check theirs by name.
+kfault='panic:|unhandled|halt'
+no_fault() {
+    if grep -Eq "$kfault" "$serial"; then
+        grep -E "$kfault" "$serial" | head -5 | sed 's/^/    /'
+        return 1
+    fi
+    return 0
+}
+
 dump() {
     echo "--- serial ---"; cat "$serial" 2>/dev/null
     echo "--- monitor ---"; grep -v '^(qemu)' "$out/monitor.log" | tr -d '\033' | head -20
@@ -203,7 +217,7 @@ expect serial "the cache turns over"  sh -c "grep '^spawner: round.*cache [0-9]*
 expect serial "stacks are not leaked" sh -c "[ \$(grep '^spawner: round.*stacks [0-9]* free\$' '$serial' | tail -2 | sed 's/.*stacks \([0-9]*\) free/\1/' | uniq | wc -l) -eq 1 ]"
 expect serial "on several cpus"   sh -c "[ \$(grep -o 'cpu [0-3]\$' '$serial' | sort -u | wc -l) -ge 2 ]"
 expect serial "preemption happens" sh -c "grep '^kthread' '$serial' | awk '{print \$2}' | uniq | wc -l | awk '{exit !(\$1 >= 4)}'"
-expect serial "no exception"      sh -c "! grep -q 'panic:' '$serial'"
+expect serial "no panic, exception or halt" no_fault
 expect vga    "threads visible"   vga_has "kthread "
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
@@ -255,6 +269,7 @@ expect serial "decoder translates" grep -q '^kbd: decoded "HI!1 A" caps 1$' "$se
 # the extended keys and the keypad, ESC shown as ^[ and newline as ^J
 expect serial "extended keys send the console's sequences" grep -qxF \
     'kbd: extended "^[[A^[[B^[[C^[[D^[[1~^[[2~^[[3~^[[4~^[[5~^[[6~^J/Aa^[[1~^[[A^[[5~^[[D^[[C^[[4~^[[B^[[6~^[[2~^[[3~*-+"' "$serial"
+expect serial "no panic, exception or halt" no_fault
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
 
@@ -267,6 +282,7 @@ deadline=30
 expect serial "the shell ran the typed command" grep -q "^kbd ok$" "$serial"
 expect serial "the keys were echoed" grep -q "echo kbd ok" "$serial"
 expect vga    "the display shows the output" vga_has "kbd ok"
+expect serial "no panic, exception or halt" no_fault
 deadline=20
 [ $fail -ne 0 ] && { dump; status=1; }
 rm -rf "$out"
