@@ -5343,6 +5343,31 @@ fixed cap (the owner's question; the coordinating session's answer
 is that the cap is a count and not a table, that two masked loops
 still run to it after X12a, the pass's drain and the callout list's
 walk, and that the rest of X12 takes both away).
+RULED, 2026-11-15, 18:10 UTC, on (6): "I take your recommendation on
+the thread cap: boot-time configurable, post-batching." So, in
+order: X12a; the rest of X12 (the pass's drain in batches, the
+callout walk unmasking between batches), after which no masked
+bound names THREADS_MAX; then the cap a number fixed at boot from
+memory (the count's compare reads a word, the record pool and the
+arenas are sized at boot, the theorems' statements already in the
+symbol), with a margin of places for the kernel's own threads.
+(n1a, smaller model; the owner's question of 2026-11-15, "How
+little could we implement and have Nebula ... serve as the system's
+user-level networking stack?") A survey, no kernel change. On the
+reference kernel, under strace: a static Go hello-world, a Go
+program with a timer and a goroutine blocked on a pipe, and Nebula
+itself (slackhq/nebula, its `service` package over gVisor's
+netstack): every system call each makes, with its flags, against
+syscall/ABI.md, so the list of what is missing is measured and not
+remembered; what the Go runtime does with none of epoll, eventfd,
+sched_getaffinity; whether it runs with AVX hidden (no XSAVE here).
+Then the same three on this kernel as far as each gets, and where
+each stops. Then the pieces a frame device needs under QEMU (PCI
+configuration by ports, virtio-net or e1000, an interrupt thread as
+the terminal's, a descriptor that reads and writes one frame and
+polls), each with its files, what would be proved and what trusted,
+and its size. The grains cut; questions for the owner with a
+recommendation.
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15) The first
 cut of X12, three changes and then the bound. (i) A callout's
