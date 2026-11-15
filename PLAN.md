@@ -5914,7 +5914,8 @@ to 0c3b757: every wait's timeout a scheduling slice late.
 The commits: ff75381 (taken); 0108c8f (i), fac2d1f its PLAN lines;
 1a4ebf5 (ii); 0c3b757 (i) mended; 3a5cc30 the bound and (iii)'s
 simulator.
-(X12b, larger model; cut 2026-11-15, the owner's order "the rest of
+(X12b, larger model; taken, 2026-11-15; cut 2026-11-15, the
+owner's order "the rest of
 X12", X12a's "what is left" (5), first half) The pass's drain in
 batches: the scheduler's pass takes at most DRAIN_BATCH threads off
 its wake list, leaves the rest listed and arranges to be entered
