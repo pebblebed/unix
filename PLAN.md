@@ -6137,7 +6137,8 @@ it changes a proved program, the statement that was missing and the
 grain cut. Also whether c22's note of 2026-11-15 (search "kernel's
 own panic message printed inside it", t_cow) was this panic.
 (v7b, larger model; the owner, 2026-11-15, 20:15 UTC: "we need to
-consider it an active area of investigation") The same panic, from
+consider it an active area of investigation"; taken, 2026-11-15) The
+same panic, from
 the other end, beside v7's loop (v7 has 75 runs of sh with no
 panic as this is cut). By reading: every caller of space_destroy,
 and for each the argument that no CPU's record names the space's
