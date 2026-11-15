@@ -2174,6 +2174,38 @@ follow, a failing line of the differential test first (select on a
 descriptor at 500 and at 1023).
 poll's and select's bodies stay last, through the coordinating
 session.
+STEP 2, where the sets live, chosen 2026-11-15 before anything is
+built on it: in the pack area of the thread's exec buffer
+(threads/thread.h, exec_buf::pack), its first 7 * SEL_SET_BYTES
+bytes: three sets in, three out, 128 bytes each, and the time left
+in the seventh's first sixteen. What was found. The chunk buffer is
+not a frame: the exec buffer is one frame and the chunk buffer is
+EXEC_BUF_CHUNK = 256 bytes of it (SYS_WRITE_MAX, the file layer's
+chunk), which held seven sets of 16 bytes (112) and cannot hold six
+of 128 with the time (784). Nothing else uses the chunk buffer
+during a select (no file's poll operation moves a byte); the room
+is all that is missing. The frame's other parts: the path (256),
+the pack's offsets (128), the scratch area (512: the dispatcher's
+copies pass each set through it, one at a time, so it is in use),
+and the pack, 2936 bytes, which execve fills with the argument and
+environment strings and nothing else touches. The pack is idle
+outside execve: exec_begin resets `used` before the first string
+and execve reads only what that same call packed, so what a select
+leaves there is never read; a thread is in one system call at a
+time and the buffer is the thread's own. The choices were: (a) the
+pack, as taken: no size and no offset in threads/thread.h changes,
+no call can newly fail; (b) the chunk buffer grown to 1024 bytes out
+of the pack: execve would lose 768 of its 2936 bytes of strings
+(E2BIG sooner), a change to another call's behaviour; (c) a second
+frame a thread: 4 KiB for every thread, and thread_alloc_unit.c's
+storage, outside this grain; (d) kmalloc of the sets a call, as the
+reference kernel does beyond 256 bytes of stack: ENOMEM where select
+has none now and a sleep on the slab's lock before the wait. The
+header named: threads/thread.h, a comment's lines on `pack` (it also
+holds a select's sets); no field, size or offset changes. The
+dispatcher is not touched by the choice: its copies are to and from
+the scratch area, `n` bytes with n at most SEL_SET_BYTES = 128
+where 16 stood, and 128 is within SCRATCH_LEN.
 Not F1b's, seen on the way: test/diff's reference side sometimes
 prints the kernel's own line (a segfault notice, a panic) inside a
 test's line (t_abi line 34, t_cow line 16), and the comparison fails
