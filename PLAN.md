@@ -6341,7 +6341,9 @@ measurement on a boot (the sleeper's rounds, a storm of wakes onto
 one CPU), which is of the switched kernel and so not made here.
 README.md's map has no line for the third family: not this grain's
 file to edit.
-The commits: XXXXXXX.
+The commits: de63401 (taken); 21f1ba0 (checkpoint 1).
+The gate was run twice, before and after a rebase: no test differed
+between a first run and a second.
 (X12c, larger model; taken, 2026-11-15; the same order, second half;
 after X12b, or beside it when a larger-model slot is free) The
 callout list's walk
