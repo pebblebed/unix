@@ -13,7 +13,7 @@ Definitions
 
 Tick stub: the stub for the periodic source. It acknowledges the
 source, calls the scheduler's tick entry, and wakes the timer thread
-if any callout is due. That is the entire stub. It is the one stub in
+if a callout may be due. That is the entire stub. It is the one stub in
 the kernel that does more than acknowledge and wake, because the
 scheduler's tick cannot depend on a thread being scheduled.
 
@@ -28,6 +28,32 @@ Guard of a CPU's callout list: a core lock per CPU (class callout,
 concurrency/LOCKORDER), taken with interrupts masked by the thread
 arming on that CPU, by a thread cancelling from any CPU, and by the
 CPU's timer thread, which pops each due callout under it.
+A CPU's list is doubly linked and in no order, and no masked section
+walks a number of its links that grows with the number of callouts
+(2026-11-15; PLAN.md, X12c; until then the list was in deadline
+order, and callout_set and callout_cancel walked it masked under the
+lock, CALLOUTS_MAX links at most). callout_set links at the head.
+callout_cancel unlinks through the callout's back link. The timer
+thread's pass walks the list from the head and examines at most
+CALLOUT_BATCH (16; proposed, the owner's to change) callouts in one
+masked section; then it leaves its place in the list's cursor
+(callout_scan[cpu]; the model's `cscan`), releases, unmasks, and
+comes back to the cursor. The cursor survives what happens meanwhile
+because the pass is the only walker of its list and the lock's
+holders keep its place right: a cancel that unlinks the callout at
+the cursor moves the cursor on first, and a set links at the head,
+never ahead of it. A pass is as many sections as the list's length
+over CALLOUT_BATCH, and one more for each callout it runs.
+The hint (callout_min[cpu]; the model's `cmin`): with no order the
+head says nothing of what is due, so the list keeps a word that is
+no later than the deadline of any callout the pass is past, all of
+them between passes. A set lowers it before it links; a pass sets it
+to CALLOUT_NEVER where it starts and lowers it at each callout it
+finds not yet due; before it returns, with the list walked to its
+end, it reads the hint against the tick count under the lock and
+makes another pass if the hint has been reached. A cancel leaves the
+hint as it is: a cancelled callout's deadline costs one pass that
+finds nothing due.
 A callout's function runs outside that lock (2026-11-15; PLAN.md,
 X12a (i)): the timer thread disarms the callout, names it in its
 CPU's running word (callout_running[cpu]; the model's `crun`), reads
@@ -53,11 +79,10 @@ the callout's pointer (a sleeper's callout is on a stack that its
 wake frees). A canceller holds no sleepq lock and is unmasked, or
 its wait would be masked or a deadlock with a kick; a callout's
 owner arms it again only after a cancel of it has returned.
-The tick stub reads the head and its deadline without
-the lock (a core lock's release may schedule, which a stub must not
-do): a stale reading costs a handoff that finds nothing due or a
-callout seen one tick late, within "no earlier than"; the timer
-thread's check is under the lock.
+The tick stub reads the hint without the lock (a core lock's
+release may schedule, which a stub must not do) and posts if the
+tick count has reached it: a low reading costs a handoff that finds
+nothing due, and the timer thread's own check is under the lock.
 
 Arm and block under one mask: a thread that arms a callout to wake
 itself with no channel, then blocks, does both with interrupts
@@ -122,7 +147,7 @@ is lost; the scheduler's tick and the callouts' stub are calls.
 The bound is arch/x86_64/hal/timer_stub.lean's `timer_stub_bounded`:
 the timer's handler with tick.lean's text, sched_tick,
 callout_tick_stub, callout.lean's `due`, the post and its wake and
-the EOI in one program ends within STUB_TICK_MAX (46) of its CPU's
+the EOI in one program ends within STUB_TICK_MAX (43) of its CPU's
 own model steps, whatever the other CPUs do (arch/x86_64/INVARIANTS.md,
 STUB_MAX, has what is read). Its relation to INTR_OFF_MAX is not
 proved: that constant is unbound.
@@ -160,33 +185,41 @@ none, and with at most THREADS_MAX threads alive
 is armed for an event rather than for a thread. Proved of the
 callouts' program for any number of CPUs (callout_cap.lean,
 `armed_capped`; under x86-TSO `armed_capped_tso`): a CPU's list holds
-at most CALLOUTS_MAX callouts, so callout_set's and callout_cancel's
-walks, masked and under the list's lock, make at most that many
-trips. The instance's NCO = 4 callouts stand in for CALLOUTS_MAX
+at most CALLOUTS_MAX callouts. Since X12c that bounds no masked
+section (none walks the list); it bounds a pass of the timer thread,
+which is unmasked between sections of CALLOUT_BATCH callouts. The
+instance's NCO = 4 callouts stand in for CALLOUTS_MAX
 (`nco_capped`); that a listed callout is one of them is proved there
 (`ranged_reach`). The count of two a thread is not enforced by code.
 
-The masked sections are bounded. A callout segment runs masked from
-its intr_disable to its intr_restore. From the service of its
-ticket to past the unmask a CPU takes at most CALLOUT_SET_MAX = 22
-+ 6 * CALLOUTS_MAX of its own steps in callout_set (a trip of the
-walk six instructions), CALLOUT_CANCEL_MAX = 21 + 5 * CALLOUTS_MAX
-in a round of callout_cancel (a cancel that waits for a function
-makes more than one round, each a segment, unmasked between), and
-CALLOUT_RUN_MAX = 22 in a round of callout_run_due, which ends
-before the callout's function is called; the pass unmasks between
-callouts, so a round is a segment. Proved of the callouts'
-program for any number of CPUs and on every schedule, whatever the
-other CPUs do between the CPU's steps (callout_bound.lean,
-`set_bounded`, `cancel_bounded`, `run_bounded`; the ranking is the
-list from the cursor on, which no other CPU's step changes while
-the section's CPU holds the lock, `list_other`).
-CALLOUT_SECTION_MAX is the largest, the set's. Not proved: the wait
+The masked sections are bounded, by constants that do not grow with
+the number of callouts. A callout segment runs masked from its
+intr_disable to its intr_restore. From the service of its ticket to
+past the unmask a CPU takes at most CALLOUT_SET_MAX = 25 of its own
+steps in callout_set, CALLOUT_CANCEL_MAX = 25 in a round of
+callout_cancel (a cancel that waits for a function makes more than
+one round, each a segment, unmasked between), and CALLOUT_RUN_MAX =
+39 + 13 * CALLOUT_BATCH in a section of callout_run_due, which
+examines at most CALLOUT_BATCH callouts, thirteen steps each, and
+ends before a callout's function is called; the pass unmasks between
+sections. Proved of the callouts' program for any number of CPUs and
+on every schedule, whatever the other CPUs do between the CPU's
+steps (callout_bound.lean, `set_bounded`, `cancel_bounded`,
+`run_bounded`; the ranking is a function of the CPU's own pc and the
+count of callouts its section has examined, and reads no list).
+CALLOUT_SECTION_MAX is the largest, the pass's. Until X12c the
+figures were 22 + 6 * CALLOUTS_MAX, 21 + 5 * CALLOUTS_MAX and 22: a
+set's walk to its place, a cancel's walk to its callout, and a pass
+that looked at the head only. Not proved: the wait
 for the lock, masked, behind at most n - 1 tenures (the ticket
 lock's order; scheduler/whole2_live.lean's tenure_bounded is of the
 run queue's lock; arch/x86_64/hal/intr_off_max.lean has it as a
-term, CALLOUT_SEG_MAX). The function's own run, a wake or a kick, is
-no longer in a masked section.
+term, CALLOUT_SEG_MAX); and that a pass ends, with a count of its
+sections (on executions, time/callout_sim.py: a pass over a list of
+L callouts, D of them due, is at most L / CALLOUT_BATCH + D + 1
+sections, counted from the list as it stood at the pass's start). The
+function's own run, a wake or a kick, is no longer in a masked
+section.
 
 Callouts run exactly once, or not at all if cancelled, and
 cancellation is synchronous: when cancel returns, the callout is not
@@ -196,17 +229,20 @@ callout.c is generated from time/callout.lean (callout_set,
 callout_cancel and callout_run_due; with callout_due, one program,
 the core lock inlined, any number of CPUs), and what follows is
 proved of that program. callout_glue.c is the trusted remainder: the
-locks' storage, the stub's unlocked callout_due, the timer thread
-and sleep_ticks (arch/x86_64/INVARIANTS.md has its line).
+storage of the locks, the running words, the cursors and the hints,
+the stub's unlocked callout_due, the timer thread and sleep_ticks
+(arch/x86_64/INVARIANTS.md has its line).
 time/callout_thm.lean: a function runs
 only past its deadline, on a callout that is disarmed and off every
 list, named by its CPU's running word, outside every lock section
 (`fn_due`; before 2026-11-15, inside its CPU's lock section); no two
 CPUs have one callout popped at once, from its unlink to the
 clearing of the running word (`fn_alone`), and through that window
-past the exchange the word names it (`run_named`); every list is in
-deadline order,
-without repetition, of armed callouts that name its CPU (`listed`),
+past the exchange the word names it (`run_named`); every list is
+without repetition, of armed callouts that name its CPU (`listed`;
+until X12c also in deadline order, which nothing reads now), with
+each callout's back link the callout before it outside a lock
+holder's window (`back_links`),
 and an armed callout is on the list its cpu word names or in the
 window of the lock holder moving it (`armed_listed`); where
 callout_cancel returns the callout is disarmed, on no list, and no
@@ -221,7 +257,19 @@ into a callout that is disarmed and that no CPU has popped
 (`set_fresh`), so a function of an earlier arming never runs beside
 a later one; callout_set never finds its callout armed
 (`set_unarmed`); two CPUs inside one list's section are one
-(`lock_exclusive`). What a cancel racing a function may see: the
+(`lock_exclusive`). New with X12c: a cancel that finds its callout
+armed finds it on the arming CPU's list (`cancel_found`) and unlinks
+it there with no walk; while no pass has a list in hand its cursor
+is null or a callout on the list, so a pass resumes at a listed
+callout whatever was set or cancelled while it was unmasked
+(`cursor_listed`); between passes the hint is no later than the
+deadline of any listed callout, or that deadline is CALLOUT_NEVER or
+later (`hint_low`); and a due callout is still run: where
+callout_run_due decides to return, under the lock, no listed callout
+was due at the tick count it read (`run_due_clean`). Checked on
+executions and not proved: a callout on the list and due when a pass
+starts has been run or cancelled when that pass ends, one pass
+(time/callout_sim.py). What a cancel racing a function may see: the
 callout armed, and it unlinks it (the function will not run); or
 disarmed with the word naming it, and it waits; or disarmed with
 the word not naming it, and the function has returned. It never
@@ -238,28 +286,26 @@ frame would die with the running word still naming it). Under x86-TSO (time/call
 same theorems hold of the state with the store buffers drained
 (`callout_tso`), and a CPU has nothing pending at a lock acquire or
 after a release (`callout_buffers_tso`): the plain loads made with
-stores pending are of the CPU's own tick count and, under a list's
-lock, of that list, which the lock keeps other CPUs from writing.
-The tick stub's unlocked peek of the head and its deadline is a read
+stores pending are of the CPU's own tick count and, under its own
+list's lock, of that list (its head and hint, and the links, back
+links and deadlines of the callouts on it), which the lock keeps
+other CPUs from writing.
+The tick stub's unlocked peek of the hint is a read
 of any value in the model, and nothing is proved of its answer but
 that the stub goes on. Owed: "exactly once" as a count, the bound.
-Read against model/Havoc.lean (2026-11-12): its designated reads are
-`.load`s of the program the C is emitted from, each replaced by a
-`choose` below a bound proved of every x86-TSO state (`havoc_reachT`),
-whereas time/callout.lean's pcs 7 and 10 are already `choose`s
-standing for the trusted callout_due of time/callout_glue.c, so there
-is no load to replace and time/callout_tso.lean's windows rightly
-never meet them. Were callout_due emitted, pc 7 would be such a load,
-the head `chead[cpu]` with the bound NCO + 1 (every head written is a
-callout or NULL, an invariant `reachT_range` is shaped for), but pc 10
-would not as written: `dl` holds `ticks + dt` and a CPU's ticks grow
-without bound, so no bound holds of the deadline read, and the
-model's `choose` below 8 is narrower than the C's read, harmless only
-because no instruction or proof reads the answer `r`. So
-time/callout_tso.lean should not cite the lemma now; it should when
-callout_due is emitted, with pc 7 a havocked load and pc 10's read
-modelled so that its bound is true (the comparison's answer chosen,
-or the deadline's bound taken from the tick count's).
+Read against model/Havoc.lean (2026-11-12, again 2026-11-15): its
+designated reads are `.load`s of the program the C is emitted from,
+each replaced by a `choose` below a bound proved of every x86-TSO
+state (`havoc_reachT`), whereas time/callout.lean's pc 7 is already a
+`choose` standing for the trusted callout_due of
+time/callout_glue.c, so there is no load to replace and
+time/callout_tso.lean's windows rightly never meet it. Were
+callout_due emitted, pc 7 would be such a load, of the hint
+`cmin[cpu]`; no bound holds of the value read but CALLOUT_NEVER
+(`Inv.minLe`), and the model's `choose` below 8 is narrower than the
+C's read, harmless only because no instruction or proof reads the
+answer `r`. So time/callout_tso.lean should not cite the lemma now;
+it should when callout_due is emitted.
 
 The monotonic clock never goes backwards, on any CPU, as seen by any
 thread, including a thread migrated between CPUs.

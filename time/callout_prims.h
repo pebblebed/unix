@@ -36,5 +36,16 @@ extern struct corelock callout_lock[MAX_CPUS];
  * compared, never followed. */
 extern struct callout *callout_running[MAX_CPUS];
 
+/* The pass's cursor on a CPU's list (callout.lean's `cscan`): the
+ * next callout its timer thread will examine, NULL when the pass is
+ * whole. Written and read under the list's lock only. And the hint
+ * (`cmin`): no later than the deadline of any callout the pass is
+ * past, CALLOUT_NEVER when there is none; written under the lock,
+ * read under it and, without it, by the tick stub. Both defined in
+ * callout_glue.c, zero at boot: the first tick's stub then posts, and
+ * the first pass sets the hint. */
+extern struct callout *callout_scan[MAX_CPUS];
+extern uint64_t callout_min[MAX_CPUS];
+
 /* The timer thread's handling pass (generated). */
 void callout_run_due(void);

@@ -777,6 +777,53 @@ static void kthread_sleeper(void *arg)
     }
 }
 
+/* Many callouts due on one tick (PLAN.md, X12c): BURST callouts armed
+ * under one mask, so on one CPU for one tick of its count, with a
+ * function that counts itself and notes when it ran. The round's line
+ * says how many ran, how many ticks after the deadline the last one
+ * ran, and how long after the first (by the time-stamp counter,
+ * scaled by the round's own sleep). The pass that runs them unmasks
+ * between callouts, and since X12c between batches of its walk. */
+#define BURST 64
+#define BURST_TICKS 20
+static struct callout burst_co[BURST];
+static uint64_t burst_due, burst_ran, burst_late, burst_first, burst_last;
+static void burst_fn(void *arg)
+{
+    (void)arg;
+    uint64_t t = rdtsc(), late = ccb[cpu_id()].ticks - burst_due;
+    if (burst_ran++ == 0)
+        burst_first = t;
+    burst_last = t;
+    if (late > burst_late)
+        burst_late = late;
+}
+
+static void kthread_burst(void *arg)
+{
+    (void)arg;
+    for (uint64_t round = 1;; round++) {
+        burst_ran = 0;
+        burst_late = 0;
+        bool was = intr_disable();            /* one CPU, one tick of its count */
+        uint64_t cpu = cpu_id(), c0 = rdtsc();
+        burst_due = ccb[cpu].ticks + BURST_TICKS;
+        for (unsigned i = 0; i < BURST; i++)
+            callout_set(&burst_co[i], BURST_TICKS, burst_fn, NULL);
+        uint64_t t0 = ccb[cpu].ticks;
+        intr_set(was);
+        sleep_ticks(2 * BURST_TICKS);
+        uint64_t per_tick = (rdtsc() - c0) / (ccb[cpu].ticks - t0 ? ccb[cpu].ticks - t0 : 1);
+        for (unsigned i = 0; i < BURST; i++)
+            (void)callout_cancel(&burst_co[i]);
+        if (!quiet_reports)
+            printk("burst: round %lu, %u callouts due at one tick on cpu %lu, %lu ran, "
+                   "the last %lu ticks late, %lu us after the first\n",
+                   round, BURST, cpu, burst_ran, burst_late,
+                   per_tick ? (burst_last - burst_first) * 10000 / per_tick : 0);
+    }
+}
+
 /* Threads that exit: the spawner creates a batch each round, each
  * runs once and returns, and the reaper recycles them. The counts show
  * the cache turning over rather than growing. It runs while user
@@ -1039,6 +1086,7 @@ void start_kernel(uint32_t magic, uint32_t info_phys)
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++)
         thread_create(names[i], kthread_busy, (void *)names[i], 2);
     thread_create("sleeper", kthread_sleeper, NULL, 1);
+    thread_create("burst", kthread_burst, NULL, 1);
     thread_create("spawner", kthread_spawner, NULL, 1);
     uint64_t target = smp_online() > 1 ? 2 % smp_online() : 0;
     thread_create_on("remote", kthread_remote, (void *)target, 1, ccb_at(target));

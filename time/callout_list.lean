@@ -5,19 +5,25 @@ import model.Sem
 /-!
 # time/callout_list.lean
 
-A sorted singly linked list as memory: what one store of the callout
-code does to it. The list from a head `h` over a link relation `R` is
-model/Chain.lean's `Chain R h L`; a walk has passed `A` and stands
-before `B`, `L = A ++ B`, its trailing pointer the last of `A` (or
-null) and its cursor the head of `B` (or null).
+A doubly linked list as memory: what one store of the callout code
+does to it. The list from a head `h` over a link relation `R` is
+model/Chain.lean's `Chain R h L`; a place in it has `A` behind and
+`B` ahead, `L = A ++ B`, the last of `A` (or null) behind it and the
+head of `B` (or null) ahead. The first family's lists were sorted and
+singly linked, and its walks stood at such places; since PLAN.md's
+X12c a place is found by a callout's back link.
 
 * `chain_insert`: with the new node's link already at the head of `B`,
   the one store that points the last of `A` (or the head word) at it
   makes the chain `A ++ co :: B`.
 * `chain_unlink`: the one store that points the last of `A` (or the
   head word) past `co` makes the chain `A ++ B`.
-* `sorted_insert`: sortedness of the result, from what the walk knows.
+* `PrevOK`, `PrevCut`: the back links, whole and as an unlink leaves
+  them until its second store (`PrevCut.fix`).
+* `cut_unlink`: a list cut at a cursor stays cut there when a callout
+  that is not the cursor's is unlinked.
 -/
+
 
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
@@ -186,38 +192,108 @@ theorem chain_unlink {R R' : Nat → Nat → Prop} {co : Nat} {B : List Nat} :
       subst hh'
       exact Chain.cons h0 (hsame a _ List.mem_cons_self hne hr) ih
 
-/-- Sorted by a key. -/
-def SortedBy (key : Nat → Nat) (L : List Nat) : Prop := L.Pairwise (fun a b => key a ≤ key b)
+/-! ## Back links, and a list cut at a cursor (PLAN.md, X12c) -/
 
-/-- The insert keeps the order: everything passed is due no later, and
-the walk stopped before a node due later (or at the end). -/
-theorem sorted_insert {key : Nat → Nat} {A B : List Nat} {co : Nat}
-    (hs : SortedBy key (A ++ B)) (hA : ∀ a ∈ A, key a ≤ key co)
-    (hB : B ≠ [] → key co ≤ key (head0 B)) : SortedBy key (A ++ co :: B) := by
-  unfold SortedBy at *
-  rw [List.pairwise_append] at hs ⊢
-  obtain ⟨h1, h2, h3⟩ := hs
-  have hBall : ∀ b ∈ B, key co ≤ key b := by
-    intro b hb
-    cases B with
-    | nil => simp at hb
-    | cons x xs =>
-      have hx := hB (by simp)
-      simp only [head0] at hx
-      rcases List.mem_cons.1 hb with e | e
-      · rw [e]; exact hx
-      · exact Nat.le_trans hx ((List.pairwise_cons.1 h2).1 b e)
-  refine ⟨h1, List.pairwise_cons.2 ⟨hBall, h2⟩, fun a ha b hb => ?_⟩
-  rcases List.mem_cons.1 hb with e | e
-  · rw [e]; exact hA a ha
-  · exact h3 a ha b e
+/-- Every callout's back link is the callout before it, `p` before
+the first. -/
+def PrevOK (g : Store) : Nat → List Nat → Prop
+  | _, [] => True
+  | p, x :: r => g "cprev" x = p ∧ PrevOK g x r
 
-/-- Taking a node out keeps the order. -/
-theorem sorted_unlink {key : Nat → Nat} {A B : List Nat} {co : Nat}
-    (hs : SortedBy key (A ++ co :: B)) : SortedBy key (A ++ B) := by
-  unfold SortedBy at *
-  rw [List.pairwise_append] at hs ⊢
-  obtain ⟨h1, h2, h3⟩ := hs
-  exact ⟨h1, (List.pairwise_cons.1 h2).2, fun a ha b hb => h3 a ha b (List.mem_cons_of_mem _ hb)⟩
+theorem last0_cons (a : Nat) (A : List Nat) : last0 (a :: A) = if A = [] then a else last0 A := by
+  cases A <;> simp [last0]
+
+theorem PrevOK.append {g : Store} : ∀ {A : List Nat} {p : Nat} {B : List Nat},
+    PrevOK g p (A ++ B) ↔ PrevOK g p A ∧ PrevOK g (if A = [] then p else last0 A) B
+  | [], p, B => by simp [PrevOK]
+  | a :: A, p, B => by
+    simp only [List.cons_append, PrevOK, PrevOK.append (A := A), last0_cons, reduceCtorEq, ite_false,
+      and_assoc]
+
+/-- From the head: the part ahead of a cut starts at the last of the
+part behind. -/
+theorem PrevOK.append0 {g : Store} {A B : List Nat} :
+    PrevOK g 0 (A ++ B) ↔ PrevOK g 0 A ∧ PrevOK g (last0 A) B := by
+  rw [PrevOK.append]
+  cases A <;> simp [last0]
+
+theorem PrevOK.congr {g g' : Store} : ∀ {L : List Nat} {p : Nat},
+    (∀ x ∈ L, g' "cprev" x = g "cprev" x) → PrevOK g p L → PrevOK g' p L
+  | [], _, _, _ => trivial
+  | x :: _, _, he, h =>
+    ⟨(he x List.mem_cons_self).trans h.1,
+     PrevOK.congr (fun y hy => he y (List.mem_cons_of_mem _ hy)) h.2⟩
+
+/-- A listed callout's back link finds its place: no walk. -/
+theorem PrevOK.split {g : Store} {L : List Nat} {x : Nat} (h : PrevOK g 0 L) (hx : x ∈ L) :
+    ∃ A B, L = A ++ x :: B ∧ g "cprev" x = last0 A := by
+  obtain ⟨A, B, rfl⟩ := List.append_of_mem hx
+  exact ⟨A, B, rfl, (PrevOK.append0.1 h).2.1⟩
+
+/-- What an unlink leaves of the back links: right behind the cut,
+and right ahead of it but for the first, which still names the
+callout that left. -/
+def PrevCut (g : Store) (A B : List Nat) : Prop :=
+  PrevOK g 0 A ∧ ∀ b r, B = b :: r → PrevOK g b r
+
+theorem PrevCut.of_ok {g : Store} {A B : List Nat} {x : Nat} (h : PrevOK g 0 (A ++ x :: B)) :
+    PrevCut g A B := by
+  obtain ⟨hA, -, hB⟩ := PrevOK.append0.1 h
+  refine ⟨hA, fun b r e => ?_⟩
+  subst e; exact hB.2
+
+theorem PrevCut.nil {g : Store} {A : List Nat} (h : PrevCut g A []) : PrevOK g 0 (A ++ []) :=
+  PrevOK.append0.2 ⟨h.1, trivial⟩
+
+/-- The store that mends them. -/
+theorem PrevCut.fix {g : Store} {A : List Nat} {b : Nat} {r : List Nat} (h : PrevCut g A (b :: r))
+    (hnd : (A ++ b :: r).Nodup) :
+    PrevOK (g.set "cprev" b (last0 A)) 0 (A ++ b :: r) := by
+  have hbA : b ∉ A := fun hb => (List.nodup_append.1 hnd).2.2 b hb b List.mem_cons_self rfl
+  have hbr : b ∉ r := (List.nodup_cons.1 (List.nodup_append.1 hnd).2.1).1
+  refine PrevOK.append0.2 ⟨PrevOK.congr (fun x hx => ?_) h.1, ?_, PrevOK.congr (fun x hx => ?_) (h.2 b r rfl)⟩
+  · rw [Store.set_def]; split
+    · rename_i e; exact absurd (e.2 ▸ hx) hbA
+    · rfl
+  · simp [Store.set_def]
+  · rw [Store.set_def]; split
+    · rename_i e; exact absurd (e.2 ▸ hx) hbr
+    · rfl
+
+/-- A listed callout links to the one after it. -/
+theorem chain_next {R : Nat → Nat → Prop} {h x : Nat} {A B : List Nat} (hc : Chain R h (A ++ x :: B)) :
+    R x (head0 B) := by
+  have := Chain.drop hc
+  cases this with
+  | cons _ hr hc' => rw [← hc'.head_eq]; exact hr
+
+/-- A list cut at a cursor, and a callout that is not the cursor's
+unlinked from it: the cut stands, the cursor where it was, and
+nothing joins the part behind it. -/
+theorem cut_unlink {A1 B1 A B : List Nat} {x : Nat} (he : A1 ++ B1 = A ++ x :: B)
+    (hnd : (A ++ x :: B).Nodup) (hx : head0 B1 ≠ x) :
+    ∃ A1' B1', A ++ B = A1' ++ B1' ∧ head0 B1' = head0 B1 ∧ ∀ a ∈ A1', a ∈ A1 ∧ a ≠ x := by
+  have hxA : x ∉ A := fun hb => (List.nodup_append.1 hnd).2.2 x hb x List.mem_cons_self rfl
+  have hxB : x ∉ B := (List.nodup_cons.1 (List.nodup_append.1 hnd).2.1).1
+  rcases List.append_eq_append_iff.1 he with ⟨C, hA, hB⟩ | ⟨C, hA, hB⟩
+  · -- the cut is behind `x`: `A = A1 ++ C`, `B1 = C ++ x :: B`
+    cases C with
+    | nil => simp at hB; subst hB; exact absurd rfl hx
+    | cons c C =>
+      subst hA; subst hB
+      refine ⟨A1, c :: C ++ B, by simp, rfl, fun a ha => ⟨ha, ?_⟩⟩
+      rintro rfl; exact hxA (List.mem_append_left _ ha)
+  · -- the cut is ahead of `x`: `A1 = A ++ C`, `x :: B = C ++ B1`
+    cases C with
+    | nil => simp at hB; subst hB; exact absurd rfl hx
+    | cons c C =>
+      simp only [List.cons_append, List.cons.injEq] at hB
+      obtain ⟨rfl, rfl⟩ := hB
+      subst hA
+      refine ⟨A ++ C, B1, by simp, rfl, fun a ha => ?_⟩
+      rcases List.mem_append.1 ha with h1 | h1
+      · exact ⟨List.mem_append_left _ h1, fun e => hxA (e ▸ h1)⟩
+      · exact ⟨List.mem_append_right _ (List.mem_cons_of_mem _ h1),
+          fun e => hxB (List.mem_append_left _ (e ▸ h1))⟩
 
 end Time.Callout

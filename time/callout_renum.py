@@ -25,6 +25,24 @@ the release in the arm that popped (45), one after the clearing
 (54). The map (`MAPS[1]`): 0..44 stay; 45..52 move by 1; 53..149 by
 2; 150, the length, is 152.
 
+2026-11-15, third (PLAN.md, X12c): no masked section walks a list.
+The lists are doubly linked and in no order, callout_set links at the
+head, callout_cancel unlinks through the back link, and the pass
+walks in batches from a cursor (172 instructions). The program
+changed shape where the lists were walked, so the map (`MAPS[2]`) is
+partial: a pc with no counterpart goes to 9000 + pc, which no listing
+has, and every line that names one was rewritten by hand. What maps:
+the test's choice and the tick (0..6), the stub's question (7, 8,
+11..14, 16), the pass's entry and its lock (17..28), the pop from its
+load of the link to the release, the function and the clearing
+(39..57), the owner's claim and callout_set to its store of the cpu
+word (58..82), its arming store (83), its load of the head (85), its
+link (95, 97), its release (100..105), callout_cancel to its test of
+the armed word (106..122), its unlink (128..134, 136) and its round
+(141..151). About half the family's lines came through it; the
+invariant, the frame (callout_mem.lean), the stores and the bound
+were written again.
+
     python3 time/callout_renum.py map N        # the table of map N
     python3 time/callout_renum.py apply N F..  # renumber files in place
 
@@ -73,11 +91,36 @@ def map1(p):
     return p
 
 
+ONE2 = {7: 7, 8: 8, 11: 9, 12: 10, 13: 11, 14: 12, 16: 13, 17: 14, 18: 15,
+        19: 17, 20: 18, 30: 33, 39: 51, 40: 54, 41: 60, 42: 61, 43: 62,
+        44: 63, 45: 64, 46: 65, 47: 71, 83: 117, 85: 114, 95: 115, 97: 121,
+        128: 146, 129: 151, 130: 152, 131: 153, 132: 154, 133: 158,
+        134: 159, 136: 160, 152: 172}
+
+
+def map2(p):
+    if p <= 6:
+        return p
+    if p in ONE2:
+        return ONE2[p]
+    if 21 <= p <= 28:
+        return p - 2
+    if 48 <= p <= 82:
+        return p + 27
+    if 100 <= p <= 122:
+        return p + 22
+    if 141 <= p <= 151:
+        return p + 20
+    if p <= 152:
+        return 9000 + p
+    return p
+
+
 # (the revision a file is read at, the map, the last old integer mapped)
-MAPS = [('ff75381', map0, 136), ('1a4ebf5', map1, 150)]
+MAPS = [('ff75381', map0, 136), ('1a4ebf5', map1, 150), ('280cfc2', map2, 152)]
 
 # Names whose digits are not a pc.
-KEEP = re.compile(r'armed01|due01|cAg01|x86')
+KEEP = re.compile(r'armed01|due01|cAg01|x86|2026-\d\d-\d\d|X12\w*')
 
 NUM = re.compile(r'(?<![0-9.])(\d+)(?![0-9]*\.[0-9])')
 

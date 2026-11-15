@@ -974,9 +974,9 @@ Map of the source tree:
                          callout_set, callout_cancel and the timer
                          thread's pass; callout_inv.lean its invariant,
                          callout_loc, _st, _ls, _rmw.lean the step
-                         at each of its 152 instructions (callout_step
+                         at each of its 172 instructions (callout_step
                          and callout_mem.lean the tools,
-                         callout_list.lean the sorted list's stores),
+                         callout_list.lean the list's stores),
                          callout_thm.lean the theorems: a function
                          runs only past its deadline on a callout
                          disarmed and off every list, outside the

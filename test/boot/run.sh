@@ -160,6 +160,10 @@ expect serial "sleeper keeps waking" sh -c "[ \$(grep -c '^sleeper: round' '$ser
 # once passed the line above for four gates (PLAN.md, X12a (i): the
 # woken sleeper waited for a timer thread that could not run).
 expect serial "sleeper mostly on time" sh -c "[ \$((2 * \$(grep -c '^sleeper: round [0-9]*, asked 50 ticks, slept 5[0-3] on cpu' '$serial'))) -ge \$(grep -c '^sleeper: round' '$serial') ]"
+# Many callouts due on one tick (PLAN.md, X12c): each round of the
+# burst arms 64 on one CPU for one tick. Most rounds, not one: all 64
+# ran, and the last no more than a tick after the deadline.
+expect serial "a burst of callouts mostly on time" sh -c "[ \$(grep -c '^burst: round' '$serial') -ge 2 ] && [ \$((2 * \$(grep -c '^burst: round [0-9]*, 64 callouts due at one tick on cpu [0-3], 64 ran, the last [01] ticks late' '$serial'))) -ge \$(grep -c '^burst: round' '$serial') ]"
 expect serial "remote wake by ipi" sh -c "grep -q '^remote: created for cpu 2, first ran on cpu [0-3], cpu 2 took [1-9][0-9]* resched ipis' '$serial'"
 expect serial "threads run"       sh -c "[ \$(grep -c '^kthread [A-F]: round' '$serial') -ge $min_rounds ]"
 expect serial "adaptive lock blocks and wakes" sh -c "grep -q '^kthread [A-F]: round [0-9]*, tick [0-9]*, lock [0-9]*/[1-9]' '$serial'"

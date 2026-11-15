@@ -6,13 +6,17 @@ import threads.threads_max
 /-!
 # time/callout_cap.lean
 
-What the cap on threads bounds among the callouts (PLAN.md, X11c;
+What the cap on threads bounds among the callouts (PLAN.md, X9c;
 time/INVARIANTS.md, "Who arms"): of time/callout.lean's program, for
 any number of CPUs, in every reachable state a CPU's callout list
 holds at most CALLOUTS_MAX = 2 * THREADS_MAX callouts
 (`armed_capped`; under x86-TSO of the drained state,
-`armed_capped_tso`). `callout_set`'s and `callout_cancel`'s walks
-make one trip a callout of that list, masked, under its lock.
+`armed_capped_tso`). Since PLAN.md's X12c no masked section walks
+that list (time/callout_bound.lean), so the cap bounds no section
+any more: it bounds the sections of one pass of the timer thread,
+which are unmasked between (time/callout_sim.py counts them: a pass
+over a list of L callouts, D of them due, is at most
+L / CALLOUT_BATCH + D + 1 sections).
 
 Who may arm, and how many. In the program a callout is armed by the
 CPU that holds its claim word (`cown`), one owner at a time
@@ -59,17 +63,17 @@ theorem nco_capped : NCO ≤ Threads.CALLOUTS_MAX := by decide
 /-- An armed callout is one of the instance's. -/
 def Ranged (s : Sys n) : Prop := ∀ x, s.g "armed" x ≠ 0 → x ≤ NCO
 
-/-- Every instruction but the three stores at 41, 83 and 133 writes
+/-- Every instruction but the three stores at 60, 117 and 158 writes
 no `armed` word. -/
-theorem armed_tbl : ((List.range 152).all fun p => p == 41 || p == 83 || p == 133 ||
+theorem armed_tbl : ((List.range 172).all fun p => p == 60 || p == 117 || p == 158 ||
     match progL[p]? with
     | some i => i.keepsW "armed"
     | none => true) = true := by decide +kernel
 
-theorem armed_kept {p : Nat} (hp : p ≠ 41 ∧ p ≠ 83 ∧ p ≠ 133) (ins : Instr)
+theorem armed_kept {p : Nat} (hp : p ≠ 60 ∧ p ≠ 117 ∧ p ≠ 158) (ins : Instr)
     (hi : prog[p]? = some ins) : ins.keepsW "armed" = true := by
   rw [prog_eq] at hi
-  have hlt : p < 152 := by
+  have hlt : p < 172 := by
     have := (List.getElem?_eq_some_iff.1 hi).1
     rwa [progL_length] at this
   have := List.all_eq_true.1 armed_tbl p (List.mem_range.2 hlt)
@@ -89,7 +93,7 @@ theorem store_g {k : Fin n} {v : Nat} {r : Ref} {e : Expr}
 theorem ranged_step {Q : Nat → List Nat} (hI : Inv s Q) (h : Ranged s) (k : Fin n) (v : Nat) :
     Ranged (step prog s k v) := by
   intro x hx
-  by_cases hp : (s.cpu k).pc = 41 ∨ (s.cpu k).pc = 83 ∨ (s.cpu k).pc = 133
+  by_cases hp : (s.cpu k).pc = 60 ∨ (s.cpu k).pc = 117 ∨ (s.cpu k).pc = 158
   · rcases hp with hp | hp | hp
     · have hi : prog[(s.cpu k).pc]? = some (.store (Ref.at "armed" (.var "rc")) (.lit 0)) := by
         rw [hp, prog_eq]; rfl
@@ -124,7 +128,7 @@ theorem ranged_reach (hr : Reach prog (init n) s) : Ranged s := by
 /-- **A CPU's callout list holds at most CALLOUTS_MAX callouts.** -/
 theorem armed_capped (hr : Reach prog (init n) s) (c : Nat) (M : List Nat)
     (hM : Chain (Nxt s.g) (s.g "chead" c) M) : M.length ≤ Threads.CALLOUTS_MAX := by
-  obtain ⟨hnd, -, hmem⟩ := listed hr c M hM
+  obtain ⟨hnd, hmem⟩ := listed hr c M hM
   have hR := ranged_reach hr
   exact Threads.nodup_capped nco_capped hnd fun x hx =>
     ⟨Chain.mem_ne_zero hM hx, hR x (by rw [(hmem x hx).1]; decide)⟩

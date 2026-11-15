@@ -33,10 +33,14 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
     (hpop : ∀ x, popped c' x → popped (s.cpu k) x)
     (hoff : ∀ x, offWin (s.cpu k) x → offWin c' x)
     (hact : ∀ x, acting c' x ↔ acting (s.cpu k) x)
-    (hset : ∀ x, setting c' x → c'.pc ≤ 83 → setting (s.cpu k) x ∧ (s.cpu k).pc ≤ 83)
+    (hset : ∀ x, setting c' x → c'.pc ≤ 117 → setting (s.cpu k) x ∧ (s.cpu k).pc ≤ 117)
     (hcan : ∀ x, cancelling c' x → cancelDone c' →
       (cancelling (s.cpu k) x ∧ cancelDone (s.cpu k)) ∨
-      (s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)) :
+      (s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x))
+    (hprev : prevWin (s.cpu k) →
+      (prevWin c' ∧ lq c' = lq (s.cpu k)) ∨ PrevOK s.g 0 (Q (lq (s.cpu k))))
+    (hscan : scanAt (s.cpu k) → scanAt c')
+    (hleave : ∀ x, leaving (s.cpu k) x → leaving c' x) :
     Inv ({ s with cpu := upd s.cpu k c' } : Sys n) Q := by
   have hpop' : ∀ j x, popped (upd s.cpu k c' j) x → popped (s.cpu j) x := by
     intro j x hj
@@ -50,7 +54,8 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
     · simp [upd_ne _ _ _ _ hjk]
   refine
     { ids := fun c => ?_, lock := ?_, cpu := fun c => ?_, chain := h.chain, nodup := h.nodup,
-      sorted := h.sorted, mem := h.mem, armedOn := fun x hx => ?_, armed01 := h.armed01,
+      mem := h.mem, armedOn := fun x hx => ?_, armed01 := h.armed01,
+      prev := fun q => ?_, scanG := fun q hq => ?_, minLe := h.minLe,
       claim := fun x => ?_, claimU := fun a b x ha hb => ?_, cown := h.cown,
       free := fun x hx => ?_, setFresh := fun j x hj hp => ?_, cancDone := fun j x hj hd => ?_ }
   · show (upd s.cpu k c' c).id = c.val
@@ -69,13 +74,36 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
       by_cases hjk : j = k
       · subst hjk; simp only [upd_same]; exact hoff x hj
       · simpa [upd_ne _ _ _ _ hjk] using hj
+  · rcases h.prev q with hq | ⟨j, hj, hjq⟩
+    · exact Or.inl hq
+    · by_cases hjk : j = k
+      · subst hjk
+        rcases hprev hj with ⟨h1, h2⟩ | h1
+        · exact Or.inr ⟨j, by simp only [upd_same]; exact ⟨h1, h2.trans hjq⟩⟩
+        · exact Or.inl (hjq ▸ h1)
+      · exact Or.inr ⟨j, by simpa [upd_ne _ _ _ _ hjk] using ⟨hj, hjq⟩⟩
+  · have hq' : ∀ j, scanAt (s.cpu j) → (s.cpu j).id ≠ q := by
+      intro j hj
+      have := hq j
+      by_cases hjk : j = k
+      · subst hjk; simp only [upd_same] at this; rw [← hid]; exact this (hscan hj)
+      · simp only [upd_ne _ _ _ _ hjk] at this; exact this hj
+    obtain ⟨A, B, hc, hA⟩ := h.scanG q hq'
+    refine ⟨A, B, hc, fun a ha => ?_⟩
+    rcases hA a ha with h1 | ⟨j, hj⟩
+    · exact Or.inl h1
+    · refine Or.inr ⟨j, ?_⟩
+      show leaving (upd s.cpu k c' j) a
+      by_cases hjk : j = k
+      · subst hjk; simp only [upd_same]; exact hleave a hj
+      · simpa [upd_ne _ _ _ _ hjk] using hj
   · show s.g "cown" x = 2 ↔ ∃ j, acting (upd s.cpu k c' j) x
     rw [h.claim x]
     exact ⟨fun ⟨j, hj⟩ => ⟨j, (hact' j x).2 hj⟩, fun ⟨j, hj⟩ => ⟨j, (hact' j x).1 hj⟩⟩
   · exact h.claimU a b x ((hact' a x).1 ha) ((hact' b x).1 hb)
   · exact ⟨(h.free x hx).1, fun j hj => (h.free x hx).2 j (hpop' j x hj)⟩
   · have hj' : setting (upd s.cpu k c' j) x := hj
-    have hp' : (upd s.cpu k c' j).pc ≤ 83 := hp
+    have hp' : (upd s.cpu k c' j).pc ≤ 117 := hp
     by_cases hjk : j = k
     · subst hjk; simp only [upd_same] at hj' hp'
       obtain ⟨h1, h2⟩ := hset x hj' hp'
@@ -92,6 +120,16 @@ theorem Inv.local {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cpu)
     · simp only [upd_ne _ _ _ _ hjk] at hj' hd'
       exact ⟨(h.cancDone j x hj' hd').1, fun i hi => (h.cancDone j x hj' hd').2 i (hpop' i x hi)⟩
 
+/-- A timer thread that has popped a callout still armed is inside
+the section of its own list's lock. -/
+theorem Inv.pop_crit {Q : Nat → List Nat} (h : Inv s Q) (j : Fin n) (hat : popAt (s.cpu j))
+    (hpc : (s.cpu j).pc ≤ 61) :
+    inCrit (s.cpu j) ∧ lq (s.cpu j) = s.g "ccpu" ((s.cpu j).l "rc") := by
+  have hpj := (h.cpu j).pop hat
+  have hin : 55 ≤ (s.cpu j).pc ∧ (s.cpu j).pc ≤ 61 := by unfold popAt at hat; omega
+  have hme := (h.cpu j).me (Or.inl ⟨by omega, by omega⟩)
+  exact ⟨Or.inl ⟨by omega, by omega⟩, by rw [lq_me (Or.inl (by omega)), hme, hpj.2.1]⟩
+
 /-- A CPU inside the section of an armed `x`'s lock that has not popped
 `x`: nobody has. A popped callout is disarmed from the store on, and
 before the store its timer thread is inside the same section. -/
@@ -101,13 +139,12 @@ theorem Inv.no_pop {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (x : Nat) (h
   intro j hj
   obtain ⟨hrc, hat⟩ := hj
   have hpj := (h.cpu j).pop hat
-  have h41 : (s.cpu j).pc = 41 := by
-    by_cases h41 : (s.cpu j).pc = 41
-    · exact h41
-    · have := hpj.2.2.2 h41; rw [hrc] at this; omega
-  have hme := (h.cpu j).me (Or.inl ⟨by omega, by omega⟩)
-  have hlq : lq (s.cpu j) = (s.cpu j).id := (lq_me (Or.inl (by omega))).trans hme
-  have : k = j := h.lock.mutex k j hc (Or.inl ⟨by omega, by omega⟩) (by rw [hq, hlq, ← hrc, hpj.2.1])
+  have h60 : (s.cpu j).pc ≤ 60 := by
+    by_cases h60 : (s.cpu j).pc ≤ 60
+    · exact h60
+    · have := hpj.2.2.2 (by omega); rw [hrc] at this; omega
+  obtain ⟨hcj, hqj⟩ := h.pop_crit j hat (by omega)
+  have : k = j := h.lock.mutex k j hc hcj (by rw [hq, hqj, hrc])
   subst this; exact hk ⟨hrc, hat⟩
 
 /-- A CPU inside the section of a disarmed `x`'s lock, with `crun` of
@@ -121,12 +158,11 @@ theorem Inv.no_run {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (x : Nat) (h
   intro j hj
   obtain ⟨hrc, hat⟩ := hj
   have hpj := (h.cpu j).pop hat
-  by_cases hin : (s.cpu j).pc = 41 ∨ (s.cpu j).pc = 42
-  · have hme := (h.cpu j).me (Or.inl ⟨by omega, by omega⟩)
-    have hlq : lq (s.cpu j) = (s.cpu j).id := (lq_me (Or.inl (by omega))).trans hme
-    have : k = j := h.lock.mutex k j hc (Or.inl ⟨by omega, by omega⟩) (by rw [hq, hlq, ← hrc, hpj.2.1])
+  by_cases hin : (s.cpu j).pc ≤ 61
+  · obtain ⟨hcj, hqj⟩ := h.pop_crit j hat hin
+    have : k = j := h.lock.mutex k j hc hcj (by rw [hq, hqj, hrc])
     subst this; exact hk ⟨hrc, hat⟩
-  · have := (h.cpu j).run hat (by omega) (by omega)
+  · have := (h.cpu j).run hat (by omega)
     rw [← hrc, hpj.2.1, this] at hrun; exact hrun rfl
 
 /-- The owner's actor inside the section of an armed callout's lock,
@@ -140,9 +176,51 @@ theorem Inv.on_list {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (x : Nat) (
     by_cases hjk : j = k
     · subst hjk; exact hoff hj
     · rcases hj with ⟨hpc, hrc⟩ | ⟨hpc, hco⟩ | ⟨hpc, hco⟩
-      · exact h.no_pop k x hc hq harm hpop j ⟨hrc, Or.inl ⟨by omega, by omega⟩⟩
+      · exact h.no_pop k x hc hq harm hpop j ⟨hrc, by unfold popAt; omega⟩
       · exact hjk (h.claimU j k x (Or.inr ⟨hco, Or.inr (by omega)⟩) ha)
       · exact hjk (h.claimU j k x (Or.inl ⟨hco, Or.inr (by omega)⟩) ha)
+
+/-- Inside a lock's section and not in a window oneself: the list's
+back links are right. -/
+theorem Inv.prev_ok {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (hc : inCrit (s.cpu k))
+    (hw : ¬ prevWin (s.cpu k)) : PrevOK s.g 0 (Q (lq (s.cpu k))) := by
+  rcases h.prev (lq (s.cpu k)) with h1 | ⟨j, hj, hjq⟩
+  · exact h1
+  · have hcj : inCrit (s.cpu j) := by unfold prevWin at hj; unfold inCrit; omega
+    have : k = j := h.lock.mutex k j hc hcj hjq.symm
+    subst this; exact absurd hj hw
+
+/-- A CPU with its `me` its own index, inside its section: no other
+CPU is scanning its list, and none is about to unlink from it. -/
+theorem Inv.scan_ok {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (hc : inCrit (s.cpu k))
+    (hs : ¬ scanAt (s.cpu k)) (hl : ∀ x, ¬ leaving (s.cpu k) x) :
+    ∃ A B, Cut (Q (lq (s.cpu k))) (s.g "cscan" (lq (s.cpu k))) A B ∧
+      ∀ a ∈ A, HintOK s.g (lq (s.cpu k)) a := by
+  have hno : ∀ j, scanAt (s.cpu j) → (s.cpu j).id ≠ lq (s.cpu k) := by
+    intro j hj he
+    have hcj : inCrit (s.cpu j) := by unfold scanAt at hj; unfold inCrit; omega
+    have hme := (h.cpu j).me (Or.inl ⟨by unfold scanAt at hj; omega, by unfold scanAt at hj; omega⟩)
+    have hlq : lq (s.cpu j) = (s.cpu j).id := (lq_me (Or.inl (by unfold scanAt at hj; omega))).trans hme
+    have : k = j := h.lock.mutex k j hc hcj (by rw [hlq, he])
+    subst this; exact hs hj
+  obtain ⟨A, B, hcut, hA⟩ := h.scanG _ hno
+  refine ⟨A, B, hcut, fun a ha => ?_⟩
+  rcases hA a ha with h1 | ⟨j, hj⟩
+  · exact h1
+  · exfalso
+    have hcj : inCrit (s.cpu j) := by unfold leaving at hj; unfold inCrit; omega
+    by_cases hjk : j = k
+    · subst hjk; exact hl a hj
+    · -- `a` is on this list, and `j` holds the lock of the list `a` is on
+      have ha' : a ∈ Q (lq (s.cpu k)) := by rw [hcut.1]; exact List.mem_append_left _ ha
+      have hcpu := (h.mem _ a ha').2
+      have hjq : lq (s.cpu j) = s.g "ccpu" a := by
+        rcases hj with ⟨hpc, hrc⟩ | ⟨hpc, hco⟩
+        · have hme := (h.cpu j).me (Or.inl ⟨by omega, by omega⟩)
+          have hon := (h.cpu j).rcOn (by omega)
+          rw [lq_me (Or.inl (by omega)), hme, ← hrc, (h.mem _ _ hon).2]
+        · rw [lq_cc (by omega) (by omega), (h.cpu j).cCc ⟨by omega, by omega⟩, hco]
+      exact hjk (h.lock.mutex j k hcj hc (by rw [hjq, hcpu]))
 
 /-! ## The closers -/
 
@@ -157,7 +235,8 @@ theorem cond_cases {b : Bool} {x y p : Nat} (h : cond b x y = p) :
 set_option hygiene false in
 macro "cl_roles " hp:ident : tactic =>
   `(tactic| (intro x
-             simp only [popped, popAt, offWin, acting, setting, cancelling, cancelDone, holding, lq,
+             simp only [popped, popAt, offWin, acting, setting, cancelling, cancelDone, holding, lq, prevWin,
+               scanAt, leaving,
                $hp:ident, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
                Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or,
                true_or, or_true, false_implies, implies_true, not_false_eq_true, not_true_eq_false,
@@ -166,33 +245,41 @@ macro "cl_roles " hp:ident : tactic =>
              try first | omega | (simp_all; done) | (intros; simp_all; done) | (intros; simp_all; omega)))
 
 set_option hygiene false in
+macro "cl_role0 " hp:ident : tactic =>
+  `(tactic| (simp only [prevWin, scanAt, lq, $hp:ident, upd_apply, String.reduceEq, ite_true, ite_false,
+               Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false,
+               false_or, true_or, or_true, false_implies, implies_true, not_false_eq_true,
+               not_true_eq_false, and_self, or_self, Nat.reduceAdd, reduceCtorEq, ne_eq]
+             try first | omega | (simp_all; done) | (intros; simp_all; done)))
+
+set_option hygiene false in
 macro "cl_fields " hp:ident : tactic =>
-  `(tactic| (have ⟨me, co, co59, dead, pcMax, rcHead, rcNZ, due01, dueP, dueN, due0, rd, now, isDue, nx, pop, run, sA, sNow,
-               sDl, sCc, sOff, sPv0, sGo, sWalk, sWalk93, sCuNZ, sGo1, sCd, sLe, sLink, sPvH, sPvM, sOn, cCc,
-               cA, cArmed, cGo, cWalk, cWalk138, cPv0, cCuNZ, cFound, cNe, cGo1, cGo0, cNx, cPvH, cPvM, cOff,
-               cEnd, cAg, cAg01, cAg1, cA0⟩ := h.cpu k
+  `(tactic| (have ⟨me, co, co86, dead, pcMax, due01, scan, cuHead, cuNZ, due0, rd, now, isDue, isDueR, mn40, low41, hintCu,
+               rcCu, rcOn, pPv, pNx, pScNe, pHead, pMid, pGap, pNxNZ, dueP, dueN, pop, run, sAll, eMn, clean,
+               sA, sNow, sDl, sCc, sMn, sLow, sHint, sCu, sLink, sPrev0, sOff, sCuNZ, sP, sOn, cCc, cA, cArmed,
+               cOn, cPv, cNx, cSc, cScEq, cScNe, cPvH, cPvM, cGap, cNxNZ, cOff, cAg, cAg01, cAg1, cA0⟩ := h.cpu k
              have hid := h.ids k
-             simp only [$hp:ident, cancelDone, popAt, NCO, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
+             simp only [$hp:ident, cancelDone, popAt, scanAt, NCO, Nat.reduceLeDiff, Nat.reduceEqDiff, true_and, and_true,
                false_and, and_false, or_false, false_or, true_or, or_true, false_implies, implies_true,
                forall_const, not_false_eq_true, not_true_eq_false, and_self, or_self, reduceCtorEq,
-               ne_eq] at me co co59 dead pcMax rcHead rcNZ due01 dueP dueN due0 rd now isDue nx pop run sA sNow sDl sCc sOff sPv0 sGo sWalk sWalk93 sCuNZ sGo1 sCd sLe sLink sPvH sPvM sOn cCc cA cArmed cGo cWalk cWalk138 cPv0 cCuNZ cFound cNe cGo1 cGo0 cNx cPvH cPvM cOff cEnd cAg cAg01 cAg1 cA0))
+               ne_eq] at me co co86 dead pcMax due01 scan cuHead cuNZ due0 rd now isDue isDueR mn40 low41 hintCu rcCu rcOn pPv pNx pScNe pHead pMid pGap pNxNZ dueP dueN pop run sAll eMn clean sA sNow sDl sCc sMn sLow sHint sCu sLink sPrev0 sOff sCuNZ sP sOn cCc cA cArmed cOn cPv cNx cSc cScEq cScNe cPvH cPvM cGap cNxNZ cOff cAg cAg01 cAg1 cA0))
 
 set_option hygiene false in
 macro "cl_clause" : tactic =>
   `(tactic| (first
       | (intro hh; exfalso; simp only [upd_apply] at hh; omega)
-      | (simp only [cancelDone, popAt, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
+      | (simp only [cancelDone, popAt, scanAt, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
            Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or, true_or,
            or_true, false_implies, implies_true, forall_const, not_false_eq_true,
            not_true_eq_false, and_self, or_self, reduceCtorEq, ne_eq, Nat.reduceAdd]; done)
       | omega
-      | (simp_all [upd_apply, cancelDone, popAt, NCO]; done)
-      | (simp_all [upd_apply, cancelDone, popAt, NCO]; omega)
-      | (intros; simp_all [upd_apply, cancelDone, popAt, NCO]; omega)))
+      | (simp_all [upd_apply, cancelDone, popAt, scanAt, NCO]; done)
+      | (simp_all [upd_apply, cancelDone, popAt, scanAt, NCO]; omega)
+      | (intros; simp_all [upd_apply, cancelDone, popAt, scanAt, NCO]; omega)))
 
 set_option hygiene false in
 macro "cl_rest " hp:ident : tactic =>
-  `(tactic| (refine Inv.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  `(tactic| (refine Inv.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
              · cl_fields $hp
                constructor <;> cl_clause
              · have hl := h.lock.2.1 k
@@ -203,17 +290,20 @@ macro "cl_rest " hp:ident : tactic =>
              · cl_roles $hp
              · cl_roles $hp
              · cl_roles $hp
+             · cl_roles $hp
+             · cl_role0 $hp
+             · cl_role0 $hp
              · cl_roles $hp))
 
 macro "cl_norm" : tactic =>
-  `(tactic| simp only [cancelDone, popAt, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
+  `(tactic| simp only [cancelDone, popAt, scanAt, NCO, upd_apply, String.reduceEq, ite_true, ite_false, Nat.reduceLeDiff,
            Nat.reduceEqDiff, true_and, and_true, false_and, and_false, or_false, false_or, true_or,
            or_true, false_implies, implies_true, forall_const, not_false_eq_true,
            not_true_eq_false, and_self, or_self, reduceCtorEq, ne_eq, Nat.reduceAdd])
 
 set_option hygiene false in
 macro "cl_orest " hp:ident : tactic =>
-  `(tactic| (refine Inv.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  `(tactic| (refine Inv.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
              case' refine_1 => (cl_fields $hp; constructor <;> try cl_clause) <;> try cl_norm
              case' refine_2 =>
                (have hl := h.lock.2.1 k
@@ -224,7 +314,10 @@ macro "cl_orest " hp:ident : tactic =>
              case' refine_5 => cl_roles $hp
              case' refine_6 => cl_roles $hp
              case' refine_7 => cl_roles $hp
-             case' refine_8 => cl_roles $hp))
+             case' refine_8 => cl_roles $hp
+             case' refine_9 => cl_role0 $hp
+             case' refine_10 => cl_role0 $hp
+             case' refine_11 => cl_roles $hp))
 
 set_option hygiene false in
 macro "cl_olocal " hp:ident : tactic =>

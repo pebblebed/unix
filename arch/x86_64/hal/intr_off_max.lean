@@ -388,8 +388,11 @@ theorem chain_bounded_but_exit (n l : Nat) (h : Head) (hx : h ≠ .exit) (t : Ta
 
 /-- The figure at four CPUs, in model steps, with THREADS_MAX as it
 is: the pass is 259 745 of it. Before X12a (i) it was 16 339 591,
-the callout lock's wait behind kicks 16 079 715 of that. -/
-theorem intr_off_max_4 : INTR_OFF_MAX 4 = 309183 := by decide +kernel
+the callout lock's wait behind kicks 16 079 715 of that; before
+X12c 309 183, the head 49 307 of it, sleep_ticks behind four tenures
+of a callout lock whose sections walked a list of CALLOUTS_MAX; the
+head is 1 055 now, with no term in the number of callouts. -/
+theorem intr_off_max_4 : INTR_OFF_MAX 4 = 260931 := by decide +kernel
 
 /-! ## The links, each with its theorem
 
@@ -419,25 +422,25 @@ theorem xcall_stub_le (n : Nat) : Concurrency.XCall2.XCALL_STUB_MAX n ≤ STUB_A
 
 /-- The callout's sections (row 20), each to its unmask. -/
 theorem callout_set {n : Nat} {s : Sys n} (k : Fin n)
-    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 73)
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 100)
     {σ : Trace n} {c : Nat}
     (ha : Awaited Time.Callout.prog (Time.Callout.InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ Time.Callout.CALLOUT_SECTION_MAX :=
-  Time.Callout.set_bounded k hr hp ha
+  Nat.le_trans (Time.Callout.set_bounded k hr hp ha) Time.Callout.set_le_section
 
 theorem callout_cancel {n : Nat} {s : Sys n} (k : Fin n)
-    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 121)
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 143)
     {σ : Trace n} {c : Nat}
     (ha : Awaited Time.Callout.prog (Time.Callout.InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ Time.Callout.CALLOUT_SECTION_MAX :=
   Nat.le_trans (Time.Callout.cancel_bounded k hr hp ha) Time.Callout.cancel_le_section
 
 theorem callout_run {n : Nat} {s : Sys n} (k : Fin n)
-    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 29)
+    (hr : Reach Time.Callout.prog (init n) s) (hp : (s.cpu k).pc = 27)
     {σ : Trace n} {c : Nat}
     (ha : Awaited Time.Callout.prog (Time.Callout.InSeg k) (fun _ j => j = k) s σ c) :
     c ≤ Time.Callout.CALLOUT_SECTION_MAX :=
-  Nat.le_trans (Time.Callout.run_bounded k hr hp ha) Time.Callout.run_le_section
+  Time.Callout.run_bounded k hr hp ha
 
 /-- The gate's asm (rows 1, 2): the run of `ENTRY_ASM_MAX`
 instructions from an interrupt taken in kernel mode ends at its

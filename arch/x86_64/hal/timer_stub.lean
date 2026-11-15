@@ -121,7 +121,7 @@ def prog : List Instr := compile handler 0
 /-- The calls, in the order of the text, each callee's inside it. -/
 theorem calls_eq : callTexts handler =
     ["tick_stub()", "sched_tick()", "callout_tick_stub()", "callout_due()",
-     "hc = callout_peek_head()", "hd = callout_peek_deadline(hc)",
+     "hm = callout_peek_min()",
      "handoff_post(&c->timer_pending, c->timer_thread)",
      "(void)sched_stub_wake(t, this_ccb())", "thread_wake(t)", "wakelist_push(t, d)",
      "smp_send_resched(d)", "apic_eoi()"] := by decide
@@ -135,7 +135,7 @@ theorem prog_ok : lineOK prog = true := by decide +kernel
 
 /-- The most steps the timer's stub takes, from its first instruction
 to its return: the longest path through its text. -/
-def STUB_TICK_MAX : Nat := 46
+def STUB_TICK_MAX : Nat := 43
 
 theorem rank_zero : rank prog 0 = STUB_TICK_MAX := by decide +kernel
 

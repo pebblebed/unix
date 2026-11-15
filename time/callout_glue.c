@@ -2,10 +2,10 @@
 /* The callouts' trusted share. callout_set, callout_cancel and the
  * timer thread's pass callout_run_due are callout.c, generated from
  * callout.lean and proved (time/callout_thm.lean, callout_tso.lean).
- * Here: the locks' storage; the tick stub's question, asked without
- * the lock (in the model a read of any value, of which nothing is
- * proved but that the stub goes on); the timer thread and its
- * creation; and sleep_ticks.
+ * Here: the storage of the locks, the running words, the cursors and
+ * the hints; the tick stub's question, asked without the lock (in the
+ * model a read of any value, of which nothing is proved but that the
+ * stub goes on); the timer thread and its creation; and sleep_ticks.
  *
  * Guard of ccb[c].callouts and the callouts on it: the core lock
  * callout_lock[c] (class callout, concurrency/LOCKORDER), taken with
@@ -28,23 +28,28 @@
 
 struct corelock callout_lock[MAX_CPUS];
 struct callout *callout_running[MAX_CPUS];
+struct callout *callout_scan[MAX_CPUS];      /* the pass's cursor, under callout_lock[c] */
+uint64_t callout_min[MAX_CPUS];              /* the hint; the stub reads it unlocked */
 
 static struct ccb *me(void) { return &ccb[cpu_id()]; }
 
 /* The stub's question, answered without the lock: a core lock's
  * release may schedule, which a stub must not do, and the answer
- * need only be right eventually. A cancel on another CPU may be
- * changing the list: the head is one word, its deadline another,
- * and a stale pair costs a handoff that finds nothing due or a
- * callout seen one tick late, both within "no earlier than". The
- * timer thread's own check is under the lock (callout_run_due).
- * Deadlines are in this CPU's own ticks (ccb.ticks advances once per
- * T here; ticks_read sums every CPU's). */
+ * need only be right eventually. The hint is one word, no later than
+ * the deadline of any callout on this CPU's list that the pass is
+ * past (callout_thm.lean, hint_low, of the program; this read is
+ * outside it). A set or a pass on this CPU may be writing it: the
+ * stub interrupts neither (both write masked), so on its own CPU it
+ * reads a whole value; a stale one costs a handoff that finds nothing
+ * due (a cancelled callout's deadline stays in the hint until the
+ * next pass) and never a missed callout, since the pass itself looks
+ * at the hint again, under the lock, before it returns
+ * (run_due_clean). Deadlines are in this CPU's own ticks (ccb.ticks
+ * advances once per T here; ticks_read sums every CPU's). */
 bool callout_due(void)
 {
     struct ccb *c = me();
-    struct callout *co = __atomic_load_n(&c->callouts, __ATOMIC_ACQUIRE);
-    return co != NULL && __atomic_load_n(&co->deadline, __ATOMIC_ACQUIRE) <= c->ticks;
+    return __atomic_load_n(&callout_min[c->id], __ATOMIC_ACQUIRE) <= c->ticks;
 }
 
 /* One handling pass of the timer thread, as handoff_loop calls it. */

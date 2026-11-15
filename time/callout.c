@@ -2,16 +2,25 @@
  * Generated from time/callout.lean by `lake build callout_gen`. Do
  * not edit. The Lean files hold the callouts' operations, the proofs
  * (time/callout_thm.lean: fn_due, fn_alone, run_named, listed,
- * cancel_sync, cancel_round, set_fresh, set_unarmed, lock_exclusive;
- * time/callout_tso.lean: the same under x86-TSO) and the printer that
- * produced this text. The lock calls are concurrency/corelock.c
- * inlined in the proofs; the mask, the panic and a callout's function
- * are the model's primitives (time/callout_prims.h), time/callout.lean
- * says how. A function is called after its list's lock is released
- * and the mask restored; callout_running[cpu] names its callout from
- * the pop to past the call, and callout_cancel goes round while that
- * word names its callout. The tick stub's unlocked question, the
- * timer thread, callout_running's storage and sleep_ticks are
+ * cancel_sync, cancel_round, set_fresh, set_unarmed, lock_exclusive,
+ * cancel_found, cursor_listed, hint_low, run_due_clean;
+ * time/callout_tso.lean: the same under x86-TSO;
+ * time/callout_bound.lean: no masked section examines more than
+ * CALLOUT_BATCH callouts) and the printer that produced this text.
+ * The lock calls are concurrency/corelock.c inlined in the proofs;
+ * the mask, the panic and a callout's function are the model's
+ * primitives (time/callout_prims.h), time/callout.lean says how. A
+ * list is doubly linked and in no order: callout_set links at the
+ * head and callout_cancel unlinks through the back link, neither
+ * walks. The timer thread's pass walks, at most CALLOUT_BATCH
+ * callouts in a masked section, and leaves its cursor in
+ * callout_scan[cpu] between sections; a cancel that unlinks the
+ * callout there moves the cursor on. A function is called after its
+ * list's lock is released and the mask restored; callout_running[cpu]
+ * names its callout from the pop to past the call, and callout_cancel
+ * goes round while that word names its callout. The tick stub's
+ * unlocked question, the timer thread, the storage of
+ * callout_running, callout_scan and callout_min, and sleep_ticks are
  * time/callout_glue.c, trusted.
  */
 #include <stdbool.h>
@@ -31,10 +40,8 @@ void callout_set(struct callout *co, uint64_t dt, callout_fn_t fn, void *arg)
     uint64_t a;
     uint64_t now;
     uint64_t d;
-    struct callout *pv;
+    uint64_t mn;
     struct callout *cu;
-    uint64_t go;
-    uint64_t cd;
     was = intr_disable();
     me = cpu_id();
     corelock_acquire(&callout_lock[me]);
@@ -48,25 +55,18 @@ void callout_set(struct callout *co, uint64_t dt, callout_fn_t fn, void *arg)
         co->fn = fn;
         co->arg = arg;
         __atomic_store_n(&co->cpu, me, __ATOMIC_RELEASE);
-        co->armed = 1;
-        pv = NULL;
+        mn = __atomic_load_n(&callout_min[me], __ATOMIC_ACQUIRE);
+        if (d < mn) {
+            __atomic_store_n(&callout_min[me], d, __ATOMIC_RELEASE);
+        }
         cu = __atomic_load_n(&ccb[me].callouts, __ATOMIC_ACQUIRE);
-        go = 1;
-        while (cu != NULL && go == 1) {
-            cd = __atomic_load_n(&cu->deadline, __ATOMIC_ACQUIRE);
-            if (d < cd) {
-                go = 0;
-            } else {
-                pv = cu;
-                cu = cu->next;
-            }
-        }
         co->next = cu;
-        if (pv == NULL) {
-            __atomic_store_n(&ccb[me].callouts, co, __ATOMIC_RELEASE);
-        } else {
-            pv->next = co;
+        co->prev = NULL;
+        co->armed = 1;
+        if (cu != NULL) {
+            cu->prev = co;
         }
+        __atomic_store_n(&ccb[me].callouts, co, __ATOMIC_RELEASE);
     }
     corelock_release(&callout_lock[me]);
     intr_set(was);
@@ -80,9 +80,8 @@ bool callout_cancel(struct callout *co)
     uint64_t again;
     uint64_t a;
     struct callout *pv;
-    struct callout *cu;
-    uint64_t go;
     struct callout *nx;
+    struct callout *sc;
     struct callout *rn;
     removed = 0;
     cc = __atomic_load_n(&co->cpu, __ATOMIC_ACQUIRE);
@@ -93,25 +92,22 @@ bool callout_cancel(struct callout *co)
         corelock_acquire(&callout_lock[cc]);
         a = co->armed;
         if (a != 0) {
-            pv = NULL;
-            cu = __atomic_load_n(&ccb[cc].callouts, __ATOMIC_ACQUIRE);
-            go = 1;
-            while (cu != NULL && go == 1) {
-                if (cu == co) {
-                    nx = co->next;
-                    if (pv == NULL) {
-                        __atomic_store_n(&ccb[cc].callouts, nx, __ATOMIC_RELEASE);
-                    } else {
-                        pv->next = nx;
-                    }
-                    co->armed = 0;
-                    removed = 1;
-                    go = 0;
-                } else {
-                    pv = cu;
-                    cu = cu->next;
-                }
+            pv = co->prev;
+            nx = co->next;
+            sc = callout_scan[cc];
+            if (sc == co) {
+                callout_scan[cc] = nx;
             }
+            if (pv == NULL) {
+                __atomic_store_n(&ccb[cc].callouts, nx, __ATOMIC_RELEASE);
+            } else {
+                pv->next = nx;
+            }
+            if (nx != NULL) {
+                nx->prev = pv;
+            }
+            co->armed = 0;
+            removed = 1;
         } else {
             rn = __atomic_load_n(&callout_running[cc], __ATOMIC_ACQUIRE);
             if (rn == co) {
@@ -128,39 +124,77 @@ void callout_run_due(void)
 {
     bool was;
     uint64_t me;
+    uint64_t st;
     uint64_t more;
-    struct callout *rc;
+    struct callout *cu;
     uint64_t due;
+    uint64_t n;
     uint64_t rd;
     uint64_t now;
+    uint64_t mn;
+    struct callout *rc;
+    struct callout *pv;
     struct callout *nx;
     callout_fn_t f;
     void *ar;
     me = cpu_id();
+    st = 0;
     more = 1;
     while (more == 1) {
         was = intr_disable();
         corelock_acquire(&callout_lock[me]);
-        rc = __atomic_load_n(&ccb[me].callouts, __ATOMIC_ACQUIRE);
+        if (st == 0) {
+            cu = __atomic_load_n(&ccb[me].callouts, __ATOMIC_ACQUIRE);
+            __atomic_store_n(&callout_min[me], CALLOUT_NEVER, __ATOMIC_RELEASE);
+            st = 1;
+        } else {
+            cu = callout_scan[me];
+        }
         due = 0;
-        if (rc != NULL) {
-            rd = __atomic_load_n(&rc->deadline, __ATOMIC_ACQUIRE);
+        n = 0;
+        while (cu != NULL && due == 0 && n < CALLOUT_BATCH) {
+            rd = __atomic_load_n(&cu->deadline, __ATOMIC_ACQUIRE);
             now = ccb[me].ticks;
             if (now < rd) {
+                mn = __atomic_load_n(&callout_min[me], __ATOMIC_ACQUIRE);
+                if (rd < mn) {
+                    __atomic_store_n(&callout_min[me], rd, __ATOMIC_RELEASE);
+                }
+                cu = cu->next;
+                n = n + 1;
             } else {
                 due = 1;
             }
         }
         if (due == 1) {
+            rc = cu;
+            pv = rc->prev;
             nx = rc->next;
-            __atomic_store_n(&ccb[me].callouts, nx, __ATOMIC_RELEASE);
+            callout_scan[me] = nx;
+            if (pv == NULL) {
+                __atomic_store_n(&ccb[me].callouts, nx, __ATOMIC_RELEASE);
+            } else {
+                pv->next = nx;
+            }
+            if (nx != NULL) {
+                nx->prev = pv;
+            }
             rc->armed = 0;
             (void)__atomic_exchange_n(&callout_running[me], rc, __ATOMIC_ACQ_REL);
             f = rc->fn;
             ar = rc->arg;
             preempt_disable();
         } else {
-            more = 0;
+            callout_scan[me] = cu;
+            if (cu == NULL) {
+                mn = __atomic_load_n(&callout_min[me], __ATOMIC_ACQUIRE);
+                now = ccb[me].ticks;
+                if (now < mn) {
+                    more = 0;
+                } else {
+                    st = 0;
+                }
+            }
         }
         corelock_release(&callout_lock[me]);
         intr_set(was);

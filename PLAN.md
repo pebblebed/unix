@@ -6429,6 +6429,18 @@ unmask and come back; CALLOUT_SECTION_MAX without CALLOUTS_MAX.
 time/callout*.lean again (152 instructions since X12a's mend). The
 callout lock's wait (X12a's "what is left" (2)) is proved after it,
 of the program it leaves.
+X12c, FIRST LANDING, 2026-11-15 (its own gate whole; the write-up
+proper follows the second). In the tree: the program changed (172
+instructions; a CPU's list doubly linked and in no order, callout_set
+linking at the head, callout_cancel unlinking through the back link,
+the pass walking at most CALLOUT_BATCH = 16 callouts a masked section
+from a cursor that a cancel keeps right), its whole family proved
+again under the same module names, the emitted callout.c, the glue,
+CALLOUT_SECTION_MAX = 39 + 13 * CALLOUT_BATCH with no CALLOUTS_MAX,
+INTR_OFF_MAX 4 = 260 931 (309 183). OWED still, and next: the callout
+lock's wait as a theorem (time/callout_wait.lean, not yet written;
+CALLOUT_SEG_MAX's "n tenures" is still read, not proved), and then
+the Constants and this paragraph in full.
 (X12d, larger model; X12a's "what is left" (1); not started) Step
 (iii) whole: thread_exit's exchange push in thread_life.lean and
 life2.lean and their families, about twenty-five modules; with it

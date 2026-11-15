@@ -47,9 +47,19 @@ chosen it is recorded here, with how it was obtained.
                      (11, R) + CALLOUT_SECTION_MAX): its own tenure
                      and at most n - 1 ahead (O: the ticket lock's
                      order, proved of the run queue's lock only);
-                     CALLOUT_SECTION_MAX = 22 + 6 * CALLOUTS_MAX, T
-                     (time/callout_bound.lean: set_bounded,
-                     cancel_bounded, run_bounded). A callout's
+                     CALLOUT_SECTION_MAX = 39 + 13 * CALLOUT_BATCH,
+                     T (time/callout_bound.lean: set_bounded,
+                     cancel_bounded, run_bounded), with no term in
+                     CALLOUTS_MAX since X12c (it was 22 + 6 *
+                     CALLOUTS_MAX): a list is doubly linked and in
+                     no order, so a set links at the head and a
+                     cancel unlinks through the back link, 25 steps
+                     each and no walk; the pass's section examines
+                     at most CALLOUT_BATCH = 16 callouts (proposed
+                     in X12c, the owner's to change: time/callout.h
+                     and time/callout.lean together), 13 steps
+                     each, then unmasks and comes back to its
+                     cursor. A callout's
                      function is in no segment since X12a (i): it
                      is called after the lock's release and the
                      unmask (time/callout_thm.lean, fn_due), so the
@@ -104,21 +114,26 @@ chosen it is recorded here, with how it was obtained.
                  kick_rounds; a timeout's kick to its return given
                  callout_cancel's synchrony, timeout_kick_rounds;
                  scheduler/INVARIANTS.md, "The kick's rounds").
-                 At n = 4 the expression is 309 183 model steps
-                 (THREADS_MAX = 1024): the head 49 307 (sleep_ticks
-                 behind four tenures of the callout lock, each a
-                 walk of CALLOUTS_MAX callouts), the pass 259 745,
-                 the tail 131. Before X12a (i) it was 16 339 591,
+                 At n = 4 the expression is 260 931 model steps
+                 (THREADS_MAX = 1024): the head 1 055 (sleep_ticks
+                 behind four tenures of the callout lock, each at
+                 most 258), the pass 259 745, the tail 131. Before
+                 X12c it was 309 183, the head 49 307 (each tenure
+                 a walk of CALLOUTS_MAX callouts). Before X12a (i)
+                 it was 16 339 591,
                  the head 16 079 715 of it: the callout lock's
                  wait behind kicks, n * KICK_ROUNDS_MAX * (n - 1) *
                  SLEEPQ_TENURE_MAX n. The largest term is now the
                  pass, THREADS_MAX * (40 + 53 n), the drain of a
-                 wake list; then the callout's walks. Both are the
-                 rest of X12 (the drain in batches; the walk
-                 unmasked between batches).
-  STUB_MAX       46 model steps of the stub's own CPU
+                 wake list, which is X12b's (the drain in batches).
+                 The callout's walks, the next largest until X12c,
+                 are gone from the expression: no callout term
+                 grows with CALLOUTS_MAX.
+  STUB_MAX       43 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
-                 STUB_TICK_MAX = 46 (hal/timer_stub.lean),
+                 STUB_TICK_MAX = 43 (hal/timer_stub.lean; 46 until
+                 X12c, when callout_due read a head and a deadline
+                 where it now reads one word, the hint),
                  STUB_RESCHED_MAX = 5 (resched_stub.lean),
                  STUB_SERIAL_MAX = 20 (serial_stub.lean),
                  STUB_KBD_MAX = 20 (keyboard_stub.lean),
@@ -331,7 +346,7 @@ it. A stretch not listed has a model and a theorem (above).
   a callout segment before its section (time/callout.c: the mask,
     the CPU, preempt_disable, the ticket, the read, the test, and
     five more to leave the spin once served;
-    time/callout.lean has them, pcs 64 to 72).    CALLOUT_ENTER_MAX
+    time/callout.lean has them, pcs 91 to 99).    CALLOUT_ENTER_MAX
   the reschedule and spurious handlers, the stubs' trusted
     bodies.                                       STUB_MAX, above
   ctx_switch, FXSAVE and FXRSTOR, wrmsr, the EOI, space_switch,
@@ -1498,7 +1513,15 @@ establishes is taken as an axiom by everything that runs after it.
     callout_set on its CPU from its read of cpu_id to the release;
     callout_lock[c] is one core lock per CPU and nothing else takes
     it; callout_running[c] is one word per CPU that nothing but the
-    emitted callout.c reads or writes; a callout has one owner at a
+    emitted callout.c reads or writes, and so are callout_scan[c]
+    (the pass's cursor) and callout_min[c] (the hint), but that
+    callout_due reads the hint; all are zero at boot (a NULL
+    cursor; a hint the first tick has reached, so the first tick's
+    stub posts and the first pass sets it); CALLOUT_BATCH and
+    CALLOUT_NEVER in time/callout.h are the numbers
+    time/callout.lean's symbols of those names have (16; 2^64 - 1,
+    which no tick count reaches); a callout's `prev` word is the
+    emitted code's alone, as `next` is; a callout has one owner at a
     time, who sets it only knowing it unarmed and cancels only what
     it set (the model's claim word: sleep_ticks' callout is on its
     stack, set once and cancelled, unmasked, after the wake and
@@ -1512,9 +1535,13 @@ establishes is taken as an axiom by everything that runs after it.
     emitted pass), so it is not switched away from while the word
     names a callout: that a count above 0 keeps a thread on its CPU
     is corelock_prims.h's, read;
-    callout_due reads the head and a deadline without the lock and
-    the stub acts rightly on any answer (the model reads any value
-    there); a callout's function takes no callout lock and arms no
+    callout_due reads the hint without the lock and the stub acts
+    rightly on any answer (the model reads any value there; that
+    the word it reads is no later than a listed deadline between
+    passes is callout_thm.lean's hint_low, of the program, and that
+    a pass does not return with a listed callout due is
+    run_due_clean; a stale low hint costs a pass that finds nothing
+    due); a callout's function takes no callout lock and arms no
     callout.
   concurrency/lockorder.c, the lock order checked at run time
     (LOCKORDER_CHECK, on unless a build says 0; lockorder.h). Trusted

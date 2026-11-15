@@ -1,14 +1,14 @@
 -- Copyright 2026 Pebblebed Management Company, LLC.
-import time.callout_ls
+import time.callout_mem
 
 /-!
 # time/callout_rmw.lean
 
 The callouts' step theorem at the ten locked instructions: the core
-lock's fetch-add of a ticket (23, 67, 115) and of the owner word (48,
-100, 145), over time/callout_inv.lean's `LockInv.take` and
-`LockInv.serve`; and the owner's claim, taken by compare-and-swap (61,
-106) and given back by exchange (103, 149), over `Inv.cown_store`. The
+lock's fetch-add of a ticket (21, 94, 137) and of the owner word (75,
+122, 165), over time/callout_inv.lean's `LockInv.take` and
+`LockInv.serve`; and the owner's claim, taken by compare-and-swap (88,
+128) and given back by exchange (125, 169), over `Inv.cown_store`. The
 claim is where two clauses of the invariant are used: a callout whose
 claim word is 0 is unarmed and unpopped, so the set finds it so
 (`setFresh`); and the cancel that has finished leaves it so
@@ -27,12 +27,13 @@ variable {n : Nat} {s : Sys n}
 
 /-! ## The lock -/
 
-theorem st_23 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 23) :
+theorem st_21 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 21) :
     Inv (step prog s k v) Q := by
   cl_step hp
   cl_goals0 hp
   cl_quiet hp
   cl_nolist
+  cl_noscan hp
   case lock =>
     exact h.lock.take k _ _ (by simp [lq, hp]) (by simp [freshSv, hp]) (by simp [inCrit, hp]) (by simp)
   case cpu => refine (h.cpu k).after_set (by cl_reads) ?_; cl_cpug hp
@@ -41,12 +42,13 @@ theorem st_23 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_67 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 67) :
+theorem st_94 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 94) :
     Inv (step prog s k v) Q := by
   cl_step hp
   cl_goals0 hp
   cl_quiet hp
   cl_nolist
+  cl_noscan hp
   case lock =>
     exact h.lock.take k _ _ (by simp [lq, hp]) (by simp [freshSv, hp]) (by simp [inCrit, hp]) (by simp)
   case cpu => refine (h.cpu k).after_set (by cl_reads) ?_; cl_cpug hp
@@ -55,12 +57,13 @@ theorem st_67 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_115 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 115) :
+theorem st_137 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 137) :
     Inv (step prog s k v) Q := by
   cl_step hp
   cl_goals0 hp
   cl_quiet hp
   cl_nolist
+  cl_noscan hp
   case lock =>
     exact h.lock.take k _ _ (by simp [lq, hp]) (by simp [freshSv, hp]) (by simp [inCrit, hp]) (by simp)
   case cpu => refine (h.cpu k).after_set (by cl_reads) ?_; cl_cpug hp
@@ -69,12 +72,13 @@ theorem st_115 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_48 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 48) :
+theorem st_75 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 75) :
     Inv (step prog s k v) Q := by
   cl_step hp
   cl_goals0 hp
   cl_quiet hp
   cl_nolist
+  cl_noscan hp
   case lock =>
     exact h.lock.serve k _ _ (by simp [lq, hp]) (by simp [inCrit, hp]) (by simp [holding, hp])
   case cpu => refine (h.cpu k).after_set (by cl_reads) ?_; cl_cpug hp
@@ -83,12 +87,13 @@ theorem st_48 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_100 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 100) :
+theorem st_122 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 122) :
     Inv (step prog s k v) Q := by
   cl_step hp
   cl_goals0 hp
   cl_quiet hp
   cl_nolist
+  cl_noscan hp
   case lock =>
     exact h.lock.serve k _ _ (by simp [lq, hp]) (by simp [inCrit, hp]) (by simp [holding, hp])
   case cpu => refine (h.cpu k).after_set (by cl_reads) ?_; cl_cpug hp
@@ -97,12 +102,13 @@ theorem st_100 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_145 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 145) :
+theorem st_165 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 165) :
     Inv (step prog s k v) Q := by
   cl_step hp
   cl_goals0 hp
   cl_quiet hp
   cl_nolist
+  cl_noscan hp
   case lock =>
     exact h.lock.serve k _ _ (by simp [lq, hp]) (by simp [inCrit, hp]) (by simp [holding, hp])
   case cpu => refine (h.cpu k).after_set (by cl_reads) ?_; cl_cpug hp
@@ -114,15 +120,16 @@ theorem st_145 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
 /-! ## The running word
 
 `crun[me]` is the timer thread's own: named under the lock after the
-disarm (42), cleared after the function (53). No other CPU's fact
+disarm (61), cleared after the function (80). No other CPU's fact
 reads it, the ids being distinct. -/
 
-theorem st_42 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 42) :
+theorem st_61 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 61) :
     Inv (step prog s k v) Q := by
   have hme := (h.cpu k).me (Or.inl ⟨by omega, by omega⟩)
   cl_store hp
   cl_quiet hp
   cl_nolist
+  cl_noscan hp
   case cpu => cl_cpu0 hp
   case oth =>
     intro j hjk; refine Same.of_set ?_; cl_reads
@@ -131,12 +138,13 @@ theorem st_42 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
     refine h.armedOn_same (fun x => by simp [Store.set_def]) (fun x _ => by simp [Store.set_def]) ?_
     cl_roles hp
 
-theorem st_53 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 53) :
+theorem st_80 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 80) :
     Inv (step prog s k v) Q := by
   have hme := (h.cpu k).me (Or.inl ⟨by omega, by omega⟩)
   cl_store hp
   cl_quiet hp
   cl_nolist
+  cl_noscan hp
   case cpu => cl_cpu0 hp
   case oth =>
     intro j hjk; refine Same.of_set ?_; cl_reads
@@ -161,9 +169,12 @@ theorem Inv.cown_store {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cp
     (hothers : ∀ j, j ≠ k → ¬ acting (s.cpu j) x0)
     (hv2 : v0 = 2 ↔ acting c' x0)
     (hfree : v0 = 0 → s.g "armed" x0 = 0 ∧ ∀ j, ¬ popped (s.cpu j) x0)
-    (hset : ∀ x, setting c' x → c'.pc ≤ 83 → s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)
+    (hset : ∀ x, setting c' x → c'.pc ≤ 117 → s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)
     (hcan : ∀ x, cancelling c' x → cancelDone c' →
-      s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x) :
+      s.g "armed" x = 0 ∧ ∀ j, ¬ popped (s.cpu j) x)
+    (hpw : prevWin (s.cpu k) → prevWin c' ∧ lq c' = lq (s.cpu k))
+    (hsc : scanAt (s.cpu k) → scanAt c')
+    (hlv : ∀ x, leaving (s.cpu k) x → leaving c' x) :
     Inv ({ s with g := s.g.set "cown" x0 v0, cpu := upd s.cpu k c' } : Sys n) Q := by
   have hw : ∀ w, w ≠ "cown" → ∀ x, (s.g.set "cown" x0 v0) w x = s.g w x := by
     intro w hne x; simp [Store.set_def, hne]
@@ -186,8 +197,8 @@ theorem Inv.cown_store {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cp
     · exact absurd (by simpa [upd_ne _ _ _ _ hjk] using hj) (hothers j hjk)
   refine
     { ids := fun c => ?_, lock := ?_, cpu := fun c => ?_, chain := fun c => ?_, nodup := h.nodup,
-      sorted := fun c => ?_, mem := fun c x hx => ?_, armedOn := fun x hx => ?_,
-      armed01 := fun x => ?_, claim := fun x => ?_, claimU := fun a b x ha hb => ?_,
+      mem := fun c x hx => ?_, armedOn := fun x hx => ?_,
+      armed01 := fun x => ?_, prev := fun q => ?_, scanG := fun q hq => ?_, minLe := fun q => ?_, claim := fun x => ?_, claimU := fun a b x ha hb => ?_,
       cown := fun x => ?_, free := fun x hx => ?_, setFresh := fun j x hj hp => ?_,
       cancDone := fun j x hj hd => ?_ }
   · show (upd s.cpu k c' c).id = c.val
@@ -200,7 +211,6 @@ theorem Inv.cown_store {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cp
     · subst hck; simp only [upd_same]; exact hcpu.frame (hsame _)
     · simp only [upd_ne _ _ _ _ hck]; exact (h.cpu c).frame (hsame _)
   · exact h.chain_same (fun c => hw _ (by decide) c) (fun c a _ => hw _ (by decide) a) c
-  · exact h.sorted_same (fun c a _ => hw _ (by decide) a) c
   · exact h.mem_same (fun c a _ => hw _ (by decide) a) (fun c a _ => hw _ (by decide) a) c x hx
   · have hx' : s.g "armed" x = 1 := by rw [← hw "armed" (by decide) x]; exact hx
     show x ∈ Q ((s.g.set "cown" x0 v0) "ccpu" x) ∨ _
@@ -214,6 +224,22 @@ theorem Inv.cown_store {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cp
       · simpa [upd_ne _ _ _ _ hjk] using hj
   · show (s.g.set "cown" x0 v0) "armed" x = 0 ∨ (s.g.set "cown" x0 v0) "armed" x = 1
     rw [hw "armed" (by decide) x]; exact h.armed01 x
+  · rcases h.prev_same (k := k) (g' := s.g.set "cown" x0 v0) (c' := c')
+      (fun c a _ => hw _ (by decide) a) hpw q with h1 | h1 | ⟨j, hjk, hj⟩
+    · exact Or.inl h1
+    · exact Or.inr ⟨k, by simpa using h1⟩
+    · exact Or.inr ⟨j, by simpa [upd_ne _ _ _ _ hjk] using hj⟩
+  · obtain ⟨A, B, hcut, hA⟩ := h.scan_same (k := k) (g' := s.g.set "cown" x0 v0) (c' := c') hid
+      (fun q => hw _ (by decide) q) (fun q => hw _ (by decide) q) (fun c a _ => hw _ (by decide) a)
+      hsc hlv q (by simpa using hq k)
+      (fun j hjk hj => by simpa [upd_ne _ _ _ _ hjk] using hq j (by simpa [upd_ne _ _ _ _ hjk] using hj))
+    refine ⟨A, B, hcut, fun a ha => ?_⟩
+    rcases hA a ha with h1 | h1 | ⟨j, hjk, hj⟩
+    · exact Or.inl h1
+    · exact Or.inr ⟨k, by simpa using h1⟩
+    · exact Or.inr ⟨j, by simpa [upd_ne _ _ _ _ hjk] using hj⟩
+  · show (s.g.set "cown" x0 v0) "cmin" q ≤ NEVER
+    rw [hw "cmin" (by decide) q]; exact h.minLe q
   · show (s.g.set "cown" x0 v0) "cown" x = 2 ↔ ∃ j, acting (upd s.cpu k c' j) x
     by_cases hx : x = x0
     · subst hx
@@ -244,7 +270,7 @@ theorem Inv.cown_store {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (c' : Cp
   · show (s.g.set "cown" x0 v0) "armed" x = 0 ∧ _
     rw [hw "armed" (by decide) x]
     have hj' : setting (upd s.cpu k c' j) x := hj
-    have hp' : (upd s.cpu k c' j).pc ≤ 83 := hp
+    have hp' : (upd s.cpu k c' j).pc ≤ 117 := hp
     by_cases hjk : j = k
     · subst hjk; simp only [upd_same] at hj' hp'
       exact ⟨(hset x hj' hp').1, fun i hi => (hset x hj' hp').2 i (hpop' i x hi)⟩
@@ -265,7 +291,10 @@ set_option hygiene false in
 storing CPU's facts, the lock's and the roles' are tried. -/
 macro "cl_cown " hp:ident : tactic =>
   `(tactic| (refine Inv.cown_store h k _ _ _ rfl ?cpu ?lk ?hold ?pop ?off ?v ?actne ?others ?v2 ?free
-               ?set ?can
+               ?set ?can ?pw ?sc ?lv
+             case' pw => cl_role0 $hp
+             case' sc => cl_role0 $hp
+             case' lv => cl_roles $hp
              case' cpu => (cl_fields $hp; constructor <;> cl_clause)
              case' lk =>
                (have hl := h.lock.2.1 k
@@ -279,7 +308,7 @@ macro "cl_cown " hp:ident : tactic =>
                (intro x hx; have hx' := Ne.symm hx
                 simp [acting, setting, cancelling, $hp:ident, upd_apply, hx'])))
 
-theorem st_61 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 61) :
+theorem st_88 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 88) :
     Inv (step prog s k v) Q := by
   cl_step hp
   by_cases h0 : s.g "cown" ((s.cpu k).l "co") = 0
@@ -296,7 +325,7 @@ theorem st_61 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (
   · simp only [h0, ite_false]
     cl_rest hp
 
-theorem st_106 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 106) :
+theorem st_128 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 128) :
     Inv (step prog s k v) Q := by
   cl_step hp
   by_cases h0 : s.g "cown" ((s.cpu k).l "co") = 1
@@ -310,7 +339,7 @@ theorem st_106 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
   · simp only [h0, ite_false]
     cl_rest hp
 
-theorem st_103 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 103) :
+theorem st_125 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 125) :
     Inv (step prog s k v) Q := by
   cl_step hp
   cl_cown hp
@@ -322,7 +351,7 @@ theorem st_103 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
   case set => intro x hs; simp [setting] at hs
   case can => intro x hc; simp [cancelling] at hc
 
-theorem st_149 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 149) :
+theorem st_169 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : (s.cpu k).pc = 169) :
     Inv (step prog s k v) Q := by
   cl_step hp
   cl_cown hp
@@ -332,7 +361,7 @@ theorem st_149 {Q : Nat → List Nat} (h : Inv s Q) (k : Fin n) (v : Nat) (hp : 
   case v2 => simp [acting, setting, cancelling, upd_apply]
   case free =>
     intro _
-    exact h.cancDone k _ ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩ (Or.inr (Or.inl hp))
+    exact h.cancDone k _ ⟨rfl, Or.inr ⟨by omega, by omega⟩⟩ (Or.inr (Or.inr (Or.inl hp)))
   case set => intro x hs; simp [setting] at hs
   case can => intro x hc; simp [cancelling] at hc
 end Time.Callout
