@@ -1,30 +1,62 @@
 # Copyright 2026 Pebblebed Management Company, LLC.
 # Regenerate the mechanical parts of syscall/dispatch.lean after the
-# dispatcher's program changes (HACKING.md, traps): prog_eq from the
-# printed program, the pc-window theorems for its length, and
-# inv_step. The sites, the invariant's clauses and calls_eq are
-# written by hand; append new cases at the end of `cases` so the pcs
-# the clauses name do not move. From the repository root:
+# dispatcher's program or its invariant changes (HACKING.md, traps):
+# prog_eq from the printed program, `quiet` (the clauses' ranges as a
+# Bool, read from InvCpu's own text; InvCpu_quiet proves it is those
+# ranges), each window's text, the pc-window theorems for the
+# program's length, and inv_step. The sites, the invariant's clauses
+# and calls_eq are written by hand; append new cases at the end of
+# `cases` so the pcs the clauses name do not move. From the
+# repository root:
 #   1. print the program: copy dispatch.lean up to `def prog`, append
 #      `#eval IO.println (progEqSource prog)`, run
 #      `lake env lean -j 2 -M 6144` on the copy, keep the output;
 #   2. python3 syscall/regen_proof.py N OUTPUT, N the instruction
 #      count (the last pc plus one);
-#   3. add the new sites and clauses by the new pcs, then check the
-#      module.
+#   3. add the new sites and clauses by the new pcs, run the script
+#      again as `python3 syscall/regen_proof.py N` (no OUTPUT: the
+#      program as it stands, `quiet` and the windows anew), then
+#      check the module.
+# A clause's antecedent is a test of the pc alone (`c.pc = site`,
+# `lo <= c.pc /\ c.pc <= hi`, or a range defined as execRange is),
+# one clause a line: `quiet` is written from the text before the
+# arrow.
 import re, sys
-N = int(sys.argv[1]); progfile = sys.argv[2]
-p = 'syscall/dispatch.lean'
+N = int(sys.argv[1]); progfile = sys.argv[2] if len(sys.argv) > 2 else None
+p = sys.argv[3] if len(sys.argv) > 3 else 'syscall/dispatch.lean'
 s = open(p).read()
-prog_txt = open(progfile).read()
-prog_eq = prog_txt[prog_txt.index('theorem prog_eq'):]
-prog_eq = prog_eq[:prog_eq.index('decide') + len('decide')]
-a = s.index('theorem prog_eq : prog =')
-b = s.index('/-! ## The sites')
-s = s[:a] + prog_eq + '\n\n' + s[b:]
+if progfile:
+    prog_txt = open(progfile).read()
+    prog_eq = prog_txt[prog_txt.index('theorem prog_eq'):]
+    prog_eq = prog_eq[:prog_eq.index('decide') + len('decide')]
+    a = s.index('theorem prog_eq : prog =')
+    b = s.index('/-! ## The sites')
+    s = s[:a] + prog_eq + '\n\n' + s[b:]
 sites = re.findall(r'^def (site\w+) : Nat', s, re.M)
 site_list = ', '.join(sites)
-a = s.index('set_option maxHeartbeats 4000000 in\nset_option maxRecDepth 100000 in\ntheorem inv_step_w0')
+
+# quiet: one conjunct a clause, in the clauses' order, nested to the
+# right as the invariant is (InvCpu_quiet walks the two together).
+a = s.index('def InvCpu (c : Cpu) : Prop :=')
+b = s.index('def Inv (s : Sys n)')
+ants = []
+for line in s[a:b].split('\n')[1:]:
+    line = line.strip()
+    if not line:
+        continue
+    assert line.startswith('(') and line.count(' → ') == 1, line
+    x = line[1:].split(' → ')[0]
+    m = re.fullmatch(r'(\w+) c\.pc', x)
+    if m:
+        x = re.search(r'def %s \(pc : Nat\) : Prop := (.*)' % m.group(1), s).group(1).replace('pc', 'c.pc')
+    ants.append(x.replace('c.pc', 'p'))
+quiet = 'def quiet (p : Nat) : Bool :=\n' + ''.join(f'  !decide ({x}) && (\n' for x in ants[:-1])
+quiet += f'  !decide ({ants[-1]})' + ')' * (len(ants) - 1) + '\n'
+a = s.index('def quiet (p : Nat) : Bool :=')
+b = s.index('/-- At a quiet pc')
+s = s[:a] + quiet + '\n' + s[b:]
+
+a = s.index('set_option maxRecDepth 100000 in\ndef text0 ')
 b = s.index('/-! ## The theorems -/')
 windows = []; conds = []; cases = []
 lo = 0; w = 0
@@ -45,16 +77,22 @@ while lo < N:
     last = '' if hi < N else '''
     | (have hc := h c
        step_halted prog prog_eq hc (s.cpu c).pc)'''
-    windows.append(f'''set_option maxHeartbeats 4000000 in
+    windows.append(f'''set_option maxRecDepth 100000 in
+def text{w} : {{ C : List Instr // (prog.drop {lo}).take 32 = C }} :=
+  ⟨_, by simp only [prog_eq, List.drop_succ_cons, List.drop_zero, List.take_succ_cons, List.take_zero,
+                    List.take_nil]; rfl⟩
+
+set_option maxHeartbeats 4000000 in
 set_option maxRecDepth 100000 in
 theorem inv_step_w{w} (s : Sys n) (c : Fin n) (v : Nat) (h : Inv s)
     {hyp} : InvCpu ((step prog s c v).cpu c) := by
   {rng}
   all_goals first
     | (exfalso; omega)
+    | exact step_quiet text{w}.2 v hp (by decide)
     | (have hi := h c
        simp only [InvCpu, execRange, waitRange, {site_list}] at hi
-       site_closer hp hi){last}
+       site_closer hp hi text{w}){last}
 
 ''')
     lo = hi; w += 1
