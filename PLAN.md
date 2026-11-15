@@ -5379,7 +5379,8 @@ epoch: the CMOS clock read once at boot (trusted, an axiom line),
 CLOCK_REALTIME and gettimeofday and time as that plus the ticks
 since; a test line that the year is not 1970. A source finer than
 the tick is not in this grain: say what the choices are.
-(f4a, smaller model; the whiteboard's row F4, "Symbolic links") A
+(f4a, smaller model; the whiteboard's row F4, "Symbolic links";
+taken, 2026-11-15) A
 survey and the judge, no kernel change: what a symbolic link in the
 boot image needs of the image's format, of the walk (files/
 vnode.lean's walk operation and vfs.c's loop), of openat's O_NOFOLLOW
