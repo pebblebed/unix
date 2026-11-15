@@ -2192,7 +2192,8 @@ CPU's hand across operations), so that the vnode count's equation
 covers a CPU inside a call and a vnode a call is using is live.
 Then, as c18 did, the lock's real bodies and x86-TSO if the same
 maps carry them; say what is left if not.
-(X14, smaller model; the owner's order of 2026-11-14, "the
+(X14, smaller model; taken, 2026-11-15; the owner's order of
+2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
 dispatcher's, 235 s to 110) files/calls_fd_tab.lean (204 s in the
 last clean build), calls_fd_inv_tab.lean (98 s) and calls_fd_tso
