@@ -891,6 +891,21 @@ one whose invariants are a simulator's. To rule: keep it emitted
 while G8a proves it, or print turnstile.c from the proved FIFO
 again until G8a lands (lendlock.lean and its simulator staying as
 the model). Recommended: the second.
+RULED, 2026-11-15, 20:15 UTC: "Go back to the proved lock".
+(G8r, smaller model; that ruling) turnstile.c printed again from the
+program it was printed from before dbc22b7, whose invariants are
+theorems, with everything of dbc22b7 that the emitted lock then no
+longer uses taken back out of the kernel (lend.c's callers,
+lend_changed's requeue, sched_enqueue_home's read of the lent
+level, the boot exercise and its line in test/boot/run.sh) or left
+inert and said so (the thread's four words, if taking them out
+moves an offset a proof reads). concurrency/lendlock.lean, its
+simulator and G8a's proofs stay on main as the model, built and
+checked, emitting nothing; one line in turnstile_gen.lean, kept as
+a comment, says how lending is switched on when G8a's theorems are
+in. The documents say again what is emitted (concurrency/
+INVARIANTS.md, threads/INVARIANTS.md, arch/x86_64/INVARIANTS.md's
+trusted lines, README.md, HACKING.md).
 G1, G2 and G3 can run side by side with anything. (3) IN (G7,
 2026-11-13, f8bfb95: scheduler/whole2_qf.lean, peers_bounded and
 peers_fair of the joined system on paced schedules): what
@@ -5627,6 +5642,14 @@ RDSEED's output unpredictable, for getrandom; recommended, with
 virtio-rng mixed in once n1i lands. Q5: MAP_FIXED, a divergence of
 syscall/ABI.md today: recommended only inside the caller's own
 reservations, so "addresses are never reused" stands.
+RULED, 2026-11-15, 20:15 UTC: "networking is a go as recommended".
+Q1 the daemon alone, then a C client library over local sockets;
+Q2 virtio-net; Q3 the patch carried in user/ and offered upstream;
+Q4 RDSEED trusted, through a generator emitted from Lean; Q5
+MAP_FIXED only inside the caller's own reservations. The grains go
+in n1a's order as slots free: n1b, n1c and n1e first (a Go program
+starts), n1f (the Go runtime in the gate), n1d (epoll and eventfd,
+larger model), n1g, n1h, n1i (larger model), n1j, n1k.
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
 cut of X12, three changes and then the bound. (i) A callout's
@@ -6113,6 +6136,23 @@ it is small and in trusted C with its axiom line corrected; where
 it changes a proved program, the statement that was missing and the
 grain cut. Also whether c22's note of 2026-11-15 (search "kernel's
 own panic message printed inside it", t_cow) was this panic.
+(v7b, larger model; the owner, 2026-11-15, 20:15 UTC: "we need to
+consider it an active area of investigation") The same panic, from
+the other end, beside v7's loop (v7 has 75 runs of sh with no
+panic as this is cut). By reading: every caller of space_destroy,
+and for each the argument that no CPU's record names the space's
+root when it is called: which statement gives it (vm/tlb.lean's
+`destroy`, vm/space.lean's test program, an axiom line of the
+trusted callers in proc/), and where the argument is only a
+caller's promise, whether the C keeps it on every interleaving with
+the switch's load and unload of a root, an exit on another CPU, an
+exec's change of space, a reaper's free. The schedule written out;
+then forced in a scratch build (a delay at the window, never
+committed) so that the panic comes on demand; then the mend with
+its statement, in the proved program if that is where the promise
+belongs, and v7's loop as its judge. Whether today's changes made
+it likelier (c24's tree had X12a (i) before its mend, every timeout
+a slice late) or only met it.
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made
