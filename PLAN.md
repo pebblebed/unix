@@ -5914,6 +5914,36 @@ to 0c3b757: every wait's timeout a scheduling slice late.
 The commits: ff75381 (taken); 0108c8f (i), fac2d1f its PLAN lines;
 1a4ebf5 (ii); 0c3b757 (i) mended; 3a5cc30 the bound and (iii)'s
 simulator.
+(X12b, larger model; cut 2026-11-15, the owner's order "the rest of
+X12", X12a's "what is left" (5), first half) The pass's drain in
+batches: the scheduler's pass takes at most DRAIN_BATCH threads off
+its wake list, leaves the rest listed and arranges to be entered
+again (need-resched, or the list's own non-empty test at the next
+pass), so that a pass is bounded by DRAIN_BATCH and not by
+THREADS_MAX. scheduler/whole2*.lean's program and its liveness
+(every listed thread is still made runnable, within a number of
+passes the theorem names), SCHED_MAX n and PASS_MAX n restated,
+INTR_OFF_MAX n at n = 4 before and after. On whole2's simulators
+first. DRAIN_BATCH a named constant whose value the grain proposes.
+(X12c, larger model; the same order, second half; after X12b, or
+beside it when a larger-model slot is free) The callout list's walk
+unmasked between batches: callout_run_due and callout_set's walk do
+a fixed number of links masked and under the lock, then release,
+unmask and come back; CALLOUT_SECTION_MAX without CALLOUTS_MAX.
+time/callout*.lean again (152 instructions since X12a's mend). The
+callout lock's wait (X12a's "what is left" (2)) is proved after it,
+of the program it leaves.
+(X12d, larger model; X12a's "what is left" (1); not started) Step
+(iii) whole: thread_exit's exchange push in thread_life.lean and
+life2.lean and their families, about twenty-five modules; with it
+chain_bounded's last hypothesis.
+(X12f, smaller model; X12a's "what is left" (3); the owner's ruling
+on the kick, "a theorem") scheduler/sleepq_kick.lean, a new module,
+proofs only: a kick goes round at most twice between two clearings
+of its thread's mark, by the ranking written in
+scheduler/INVARIANTS.md, "The kick's rounds", over sleepq.lean's 350
+instructions as X12a (ii) left them; sleepq_kick_sim.py is the
+check.
 (c24, smaller model; the owner's ruling (5); taken,
 2026-11-15; done, 2026-11-15: 75f82ee, c441ce2) poll and ppoll take as
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
