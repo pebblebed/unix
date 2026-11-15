@@ -750,8 +750,8 @@ their lines here say: "Slow step theorems", below):
     files/walk_inv, walk_j,
       walk_facts, walk_text,
       alone, walk              <2 each
-    scheduler/sleepq_w1, w2, w3 ~48 each on a cloud container (326 pcs
-                                       in eleven windows, every pc by
+    scheduler/sleepq_w1, w2, w3 ~48 each on a cloud container (350 pcs
+                                       in twelve windows, every pc by
                                        its kind's macro, LocOK and
                                        GlobOK carried; 2.5 GB peak)
     scheduler/sleepq_frame, sleepq_list  ~5 each (the steps by the word
@@ -2648,3 +2648,24 @@ Build and boot
   no /dev/kvm and a distribution QEMU 8.x (Ubuntu 24.04), the plain
   boot panics "no x2APIC" and only the div0 case of `make test`
   passes; the proofs and the build are unaffected.
+- Renumbering a proof family by a script (threads/life2_renum.py,
+  time/callout_renum.py; PLAN.md, X12a) maps every integer in the
+  moved range, an identifier's digits included, and that is wanted
+  (`st_42`) and is also the trap: a name that ends in a zero and a
+  digit loses the zero (`armed01` to `armed1`, `ph01` to `ph1`,
+  beside a role `ph1` that already exists), "x86" becomes "x92", and
+  a ranking's constants are distances, not pcs (time/callout_bound's
+  `rk`: `48 - c.pc` is the segment's end plus one). The file still
+  compiles where a name is mangled the same everywhere in it and
+  fails only in the file that generates or cites it. Protect the
+  names before the map, read the diff for every changed line that
+  names no pc, and write a ranking again by hand.
+- Do the family's work in a copy when another landing's gate is
+  running: `lean -o` into a scratch directory with `LEAN_PATH` set to
+  it and then to .lake/build/lib/lean compiles a module against the
+  tree's oleans without lake, so the gate's tree is not touched and
+  no second lake runs (one heavy lean at a time still).
+- model/clause_gen.py's `read_prog` wants a space after an
+  instruction's name, so a listing with `.fence` is not read:
+  scheduler/sleepq_regen.py replaces the reader with one that takes
+  an instruction of no argument.

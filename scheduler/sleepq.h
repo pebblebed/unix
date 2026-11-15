@@ -107,11 +107,17 @@ uint64_t sleepq_wake_locked(struct wchan c, uint64_t n);
 
 /* Wake up to nwake threads blocked on c and move up to nmove more to
  * d (they wake on d from now on); the count woken plus moved. Both
- * locks are taken, in index order. */
+ * locks are taken, in index order. A thread whose mark is set (a
+ * timeout's or a signal's kick is in flight for it) is not moved: its
+ * wait is ended there with the mark it has, and it counts as one of
+ * the moved (PLAN.md, X12a (ii)). */
 uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t nmove);
 
 /* End t's wait, if it is in one, with reason SLEEPQ_TIMEOUT or
  * SLEEPQ_INTR: the mark is set first, then t is unqueued and woken
- * if it is found queued. From a callout's function (under the
- * callout lock) or from a signal's sender. */
+ * if it is found queued. From a callout's function (on the timer
+ * thread, unmasked, outside the callout lock) or from a signal's
+ * sender. Its loop goes round only when the thread's index changed
+ * between its read and its lock: at most twice while the mark stays
+ * set, a requeue leaving a marked thread where it is. */
 void sleepq_kick(struct thread *t, uint64_t reason);

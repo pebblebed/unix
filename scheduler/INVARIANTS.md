@@ -358,7 +358,8 @@ the bound is a symbolic constant with no number).
 What the thread lifetime theorem takes of a wake
 (threads/INVARIANTS.md, Relies) is stated in its shape
 (sleepq_wakers.lean, of the same invariant): the thread in hand at
-each of the three wakes is asleep in its wait, BLOCKED, on no list
+each of the four wakes (the wake's, the requeue's two, the kick's)
+is asleep in its wait, BLOCKED, on no list
 and in no other waker's hand (wake_takes_one), and a thread on a
 list is in its own wait (listed_in_wait).
 Relies: the core lock (inlined), sched_wake's exchange of BLOCKED for
@@ -510,19 +511,52 @@ callout lock; a callout's function is called outside that lock and
 unmasked now (time/INVARIANTS.md; PLAN.md, X12a (i)), so a timeout's
 kick waits for the sleep-queue lock unmasked.
 
-Not bounded by the cap: the kick's retries. sleepq_kick goes round
-its loop once for every requeue that moves its thread between the
-kick's read of the queue index and its taking of that queue's
-lock, and nothing limits those requeues: sleepq_kick_sim.py runs
-one kick round two thousand times with four threads, every clause
-of the invariant holding. The loop ran masked when a wait's
-timeout kicked (the callout's function, then under the callout
-lock; outside it and unmasked since X12a (i)). So
-no bound in THREADS_MAX is true of it as the program stands; what
-would make one is the owner's choice (PLAN.md, X11c: a requeue that
-does not move a marked thread, which leaves a kick at most one
-round after its mark; or a kick that gives up after a fixed number
-of rounds and leaves the rest to the next tick, X12's batching).
+The kick's rounds. sleepq_kick goes round its loop when the thread's
+queue index changed between the kick's read of it and its taking of
+that queue's lock. Until 2026-11-15 a requeue moved a marked thread
+like any other and nothing limited the rounds: one kick, two
+thousand of them (sleepq_kick_sim.py as it was). The owner chose
+X11c's (3)(a) (PLAN.md, X12a (ii)): sleepq_requeue reads the mark
+of the thread it found, under the lock and after a fence, and where
+it is set does not move the thread but ends its wait with the mark
+it has (dequeue_wake), counting it as one of the moved. Proved of
+the emitted program for any number of CPUs, under sequential
+consistency and x86-TSO (sleepq_inv.lean, `requeue_moves_unmarked`;
+the family's theorems stand over the new program: lists_ok,
+wake_blocked with the fourth wake, kick_in_flight, wait_reason,
+lock_excl, wake_takes_one, queue_capped, and their _tso forms): a
+requeue is in its move only having read the mark clear, and in the
+other arm with the mark it read, not 0, as the reason.
+So, while a kicked thread's mark stays set, which is until its next
+wait begins, its index changes at most three times: its own
+publication (then its own retraction: it reads the mark), one move
+by a requeue that read the mark before the kick set it, and one
+dequeue; a round needs a change after a read that was not 0, and a
+read of 0 ends the loop. KICK_ROUNDS_MAX = 2. A timeout's kick never
+sees its thread begin a new wait: the wait cancels its callout
+before it returns, and callout_cancel returns only when the function
+has (time/callout_thm.lean, cancel_sync). A signal's kick may: the
+thread can return and wait again while the sender's kick is in
+flight, the new wait clears the mark, and requeues may then move it
+again; such a kick is for a wait that has ended, and its rounds are
+bounded only between two clearings.
+On executions (scheduler/sleepq_kick_sim.py, every clause of the
+invariant checked at every step): the old schedule, a hundred
+requeues against one kick, one round; a requeue that read the mark
+before the kick, one; that and a wake between the kick's second read
+and its lock, two; and on random runs no kick goes round more than
+twice between two clearings of its thread's mark.
+NOT a theorem: the count itself. It is of a run, not of a state,
+and its proof is a ranking over this program: the changes left to
+the index (1 if it is not 0, 1 more for a requeue past its read of a
+clear mark with this thread in hand, 2 for a waiter between its
+clearing and its publication) plus 1 if the kick holds a stale
+read, which no step raises but the thread's own clearing of its
+mark and which each round lowers. requeue_moves_unmarked is the one
+fact of it that needed the program changed; the rest is owed
+(PLAN.md, X12a). No masked stretch needs it any more: since X12a (i)
+a timeout's kick runs unmasked on the timer thread, and a signal's
+runs under proc_lock, unmasked.
 
 The tick brings a CPU to the scheduler. A CPU in its thread's own
 code is at its drain's exchange within TS + WORK n + 1 steps, and a

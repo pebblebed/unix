@@ -2,7 +2,8 @@
  * Generated from scheduler/sleepq.lean by `lake build sleepq_gen`. Do
  * not edit. The Lean files hold the sleep queues' operations, the proofs
  * (scheduler/sleepq_inv.lean: lists_ok, wake_blocked, kick_in_flight,
- * wait_reason, lock_excl) and the printer that produced this text. The
+ * wait_reason, requeue_moves_unmarked, lock_excl) and the printer
+ * that produced this text. The
  * lock calls are concurrency/corelock.c inlined in the proofs; the
  * channel hash (sleepq.h), sched_wake and the block (sleepq_prims.h),
  * the callout and the user access are the model's abstractions,
@@ -217,6 +218,7 @@ uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t
     uint64_t hi;
     uint64_t more;
     struct thread *nc;
+    uint64_t mk;
     i = sleepq_index(c);
     j = sleepq_index(d);
     if (i < j) {
@@ -238,13 +240,19 @@ uint64_t sleepq_requeue(struct wchan c, struct wchan d, uint64_t nwake, uint64_t
             nc = next_on(i, c);
         }
         if (nc != THREAD_NONE) {
-            if (i != j) {
-                unlink(i, nc);
-                enqueue(j, nc);
-                (void)__atomic_exchange_n(&nc->sq_idx, j, __ATOMIC_ACQ_REL);
+            __atomic_thread_fence(__ATOMIC_SEQ_CST);
+            mk = __atomic_load_n(&nc->sq_mark, __ATOMIC_ACQUIRE);
+            if (mk != 0) {
+                dequeue_wake(i, nc, mk);
+            } else {
+                if (i != j) {
+                    unlink(i, nc);
+                    enqueue(j, nc);
+                    (void)__atomic_exchange_n(&nc->sq_idx, j, __ATOMIC_ACQ_REL);
+                }
+                nc->wchan.a = d.a;
+                nc->wchan.b = d.b;
             }
-            nc->wchan.a = d.a;
-            nc->wchan.b = d.b;
             nmove = nmove - 1;
             done = done + 1;
         } else {

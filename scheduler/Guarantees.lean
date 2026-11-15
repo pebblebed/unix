@@ -396,9 +396,9 @@ open Model Scheduler.Sleepq in
 finds its thread BLOCKED. -/
 theorem sleepq_wake_blocked {n : Nat} {s : Sys n} (hn : n ≤ NTH)
     (h : Reach Scheduler.Sleepq.prog (init n) s) (c : Fin n) :
-    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 →
+    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 ∨ (s.cpu c).pc = 263 →
       s.g "state" ((s.cpu c).l "dt") = Scheduler.Sleepq.BLOCKED) ∧
-    ((s.cpu c).pc = 315 → s.g "state" ((s.cpu c).l "kt") = Scheduler.Sleepq.BLOCKED) :=
+    ((s.cpu c).pc = 339 → s.g "state" ((s.cpu c).l "kt") = Scheduler.Sleepq.BLOCKED) :=
   Scheduler.Sleepq.wake_blocked hn h c
 
 open Model Scheduler.Sleepq in

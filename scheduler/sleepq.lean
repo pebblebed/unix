@@ -160,6 +160,14 @@ def callDequeueWake (q t : String) : Stmt :=
   .seq (.ghost (.seq (.assign "dq" (v q)) (.seq (.assign "dt" (v t)) (.assign "reason" WOKEN))))
     (.call s!"dequeue_wake({q}, {t}, SLEEPQ_WOKEN)" dequeueWake)
 
+/-- The same with the reason the thread's mark already holds: a
+requeue's end of a wait that a kick in flight has marked (PLAN.md,
+X12a (ii)). The store of the mark writes the value read under the
+lock, which no other CPU changes while the thread is on the list. -/
+def callDequeueWakeMk (q t : String) : Stmt :=
+  .seq (.ghost (.seq (.assign "dq" (v q)) (.seq (.assign "dt" (v t)) (.assign "reason" (v "mk")))))
+    (.call s!"dequeue_wake({q}, {t}, mk)" dequeueWake)
+
 /-- `schedule(SCHED_BLOCK)` with the queue's lock held and recorded,
 abstracted as in concurrency/turnstile.lean: publish BLOCKED, serve the
 lock (the thread switched to does, scheduler/loop.lean's finish), sleep
@@ -242,7 +250,17 @@ def wake : Stmt := seqs [
 
 /-- `done = sleepq_requeue(c, d, nwake, nmove)`: under both locks, in
 index order, wake up to `nwake` threads waiting on `c` and move up to
-`nmove` more to `d`. -/
+`nmove` more to `d`. A thread whose mark is set is not moved
+(2026-11-15; PLAN.md, X12a (ii); X11c's (3)(a)): a kick is in flight
+for it, a timeout's or a signal's, and the requeue ends its wait with
+the mark it has, counting it as one of the `nmove`. So once a
+thread's mark is set its index changes only by its own publication,
+by one requeue that read the mark before the kick set it, and by a
+dequeue, and the kick's loop goes round at most twice
+(scheduler/sleepq_kick_sim.py). The mark is read after a fence: the
+loop goes round with the last move's channel stores pending, and a
+kick's compare-and-swap writes the mark under no lock, so the read
+is made with nothing pending (scheduler/sleepq_tso.lean). -/
 def requeue : Stmt := seqs [
   index "i" "c",
   index "j" "d",
@@ -260,11 +278,16 @@ def requeue : Stmt := seqs [
     .ite (.lt (.lit 0) (v "nmove")) (callNextOn "i") .skip,
     .ite (.ne (v "nc") NONE)
       (seqs [
-        .ite (.ne (v "i") (v "j"))
-          (seqs [callUnlink "i" "nc", callEnqueue "j" "nc", .xchg "_" (sqiOf (v "nc")) (v "j")])
-          .skip,
-        .store (wcaOf (v "nc")) (v "d.a"),
-        .store (wcbOf (v "nc")) (v "d.b"),
+        .fence,
+        .load "mk" (markOf (v "nc")),
+        .ite (.ne (v "mk") (.lit 0))
+          (callDequeueWakeMk "i" "nc")
+          (seqs [
+            .ite (.ne (v "i") (v "j"))
+              (seqs [callUnlink "i" "nc", callEnqueue "j" "nc", .xchg "_" (sqiOf (v "nc")) (v "j")])
+              .skip,
+            .store (wcaOf (v "nc")) (v "d.a"),
+            .store (wcbOf (v "nc")) (v "d.b")]),
         .assign "nmove" (.sub (v "nmove") (.lit 1)),
         .assign "done" (.add (v "done") (.lit 1))])
       (.assign "more" (.lit 0))]),
@@ -326,7 +349,7 @@ def progL : List Instr :=
 [
     .xchg "_" (Ref.at "current" .cpu) (.add .cpu (.lit 1)),   -- 0
     .xchg "_" (Ref.at "state" (.add .cpu (.lit 1))) (.lit 1),   -- 1
-    .br .tt 326,   -- 2
+    .br .tt 350,   -- 2
     .choose "op" (.lit 4),   -- 3
     .choose "c.a" (.lit 2),   -- 4
     .choose "c.b" (.lit 2),   -- 5
@@ -416,7 +439,7 @@ def progL : List Instr :=
     .prim "sleepq_disarm",   -- 89
     .jmp 91,   -- 90
     .load "r" (Ref.at "mark" (.var "t")),   -- 91
-    .jmp 325,   -- 92
+    .jmp 349,   -- 92
     .br (.eq (.var "op") (.lit 1)) 150,   -- 93
     .choose "n" (.lit 3),   -- 94
     .assign "i" (.add (.mod (.var "c.a") (.lit 2)) (.lit 1)),   -- 95
@@ -473,8 +496,8 @@ def progL : List Instr :=
     .assign "i" (.add (.mod (.var "c.a") (.lit 2)) (.lit 1)),   -- 146
     .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 147
     .prim "preempt_enable",   -- 148
-    .jmp 325,   -- 149
-    .br (.eq (.var "op") (.lit 2)) 282,   -- 150
+    .jmp 349,   -- 149
+    .br (.eq (.var "op") (.lit 2)) 306,   -- 150
     .choose "d.a" (.lit 2),   -- 151
     .choose "d.b" (.lit 2),   -- 152
     .choose "nwake" (.lit 2),   -- 153
@@ -549,7 +572,7 @@ def progL : List Instr :=
     .jmp 183,   -- 222
     .assign "done" (.var "woken"),   -- 223
     .assign "more" (.lit 1),   -- 224
-    .br (.ne (.var "more") (.lit 0)) 275,   -- 225
+    .br (.ne (.var "more") (.lit 0)) 299,   -- 225
     .assign "nc" (.sym "THREAD_NONE" 0),   -- 226
     .br (.lt (.lit 0) (.var "nmove")) 240,   -- 227
     .assign "nq" (.var "i"),   -- 228
@@ -564,92 +587,116 @@ def progL : List Instr :=
     .load "nc" (Ref.at "nxt" (.var "nc")),   -- 237
     .jmp 231,   -- 238
     .jmp 240,   -- 239
-    .br (.ne (.var "nc") (.sym "THREAD_NONE" 0)) 273,   -- 240
-    .br (.ne (.var "i") (.var "j")) 268,   -- 241
-    .assign "uq" (.var "i"),   -- 242
-    .assign "ut" (.var "nc"),   -- 243
-    .load "p" (Ref.at "prv" (.var "ut")),   -- 244
-    .load "nx" (Ref.at "nxt" (.var "ut")),   -- 245
-    .br (.eq (.var "p") (.sym "THREAD_NONE" 0)) 249,   -- 246
-    .store (Ref.at "head" (.var "uq")) (.var "nx"),   -- 247
-    .jmp 250,   -- 248
-    .store (Ref.at "nxt" (.var "p")) (.var "nx"),   -- 249
-    .br (.eq (.var "nx") (.sym "THREAD_NONE" 0)) 253,   -- 250
-    .store (Ref.at "tail" (.var "uq")) (.var "p"),   -- 251
-    .jmp 254,   -- 252
-    .store (Ref.at "prv" (.var "nx")) (.var "p"),   -- 253
-    .store (Ref.at "nxt" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 254
-    .store (Ref.at "prv" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 255
-    .assign "eq" (.var "j"),   -- 256
-    .assign "et" (.var "nc"),   -- 257
-    .store (Ref.at "nxt" (.var "et")) (.sym "THREAD_NONE" 0),   -- 258
-    .load "tl" (Ref.at "tail" (.var "eq")),   -- 259
-    .store (Ref.at "prv" (.var "et")) (.var "tl"),   -- 260
-    .br (.eq (.var "tl") (.sym "THREAD_NONE" 0)) 264,   -- 261
-    .store (Ref.at "head" (.var "eq")) (.var "et"),   -- 262
-    .jmp 265,   -- 263
-    .store (Ref.at "nxt" (.var "tl")) (.var "et"),   -- 264
-    .store (Ref.at "tail" (.var "eq")) (.var "et"),   -- 265
-    .xchg "_" (Ref.at "sqi" (.var "nc")) (.var "j"),   -- 266
-    .jmp 268,   -- 267
-    .store (Ref.at "wca" (.var "nc")) (.var "d.a"),   -- 268
-    .store (Ref.at "wcb" (.var "nc")) (.var "d.b"),   -- 269
-    .assign "nmove" (.sub (.var "nmove") (.lit 1)),   -- 270
-    .assign "done" (.add (.var "done") (.lit 1)),   -- 271
+    .br (.ne (.var "nc") (.sym "THREAD_NONE" 0)) 297,   -- 240
+    .fence,   -- 241
+    .load "mk" (Ref.at "mark" (.var "nc")),   -- 242
+    .br (.ne (.var "mk") (.lit 0)) 265,   -- 243
+    .assign "dq" (.var "i"),   -- 244
+    .assign "dt" (.var "nc"),   -- 245
+    .assign "reason" (.var "mk"),   -- 246
+    .assign "uq" (.var "dq"),   -- 247
+    .assign "ut" (.var "dt"),   -- 248
+    .load "p" (Ref.at "prv" (.var "ut")),   -- 249
+    .load "nx" (Ref.at "nxt" (.var "ut")),   -- 250
+    .br (.eq (.var "p") (.sym "THREAD_NONE" 0)) 254,   -- 251
+    .store (Ref.at "head" (.var "uq")) (.var "nx"),   -- 252
+    .jmp 255,   -- 253
+    .store (Ref.at "nxt" (.var "p")) (.var "nx"),   -- 254
+    .br (.eq (.var "nx") (.sym "THREAD_NONE" 0)) 258,   -- 255
+    .store (Ref.at "tail" (.var "uq")) (.var "p"),   -- 256
+    .jmp 259,   -- 257
+    .store (Ref.at "prv" (.var "nx")) (.var "p"),   -- 258
+    .store (Ref.at "nxt" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 259
+    .store (Ref.at "prv" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 260
+    .store (Ref.at "mark" (.var "dt")) (.var "reason"),   -- 261
+    .xchg "_" (Ref.at "sqi" (.var "dt")) (.lit 0),   -- 262
+    .cas "wo" (Ref.at "state" (.var "dt")) (.lit 0) (.lit 3),   -- 263
+    .jmp 294,   -- 264
+    .br (.ne (.var "i") (.var "j")) 292,   -- 265
+    .assign "uq" (.var "i"),   -- 266
+    .assign "ut" (.var "nc"),   -- 267
+    .load "p" (Ref.at "prv" (.var "ut")),   -- 268
+    .load "nx" (Ref.at "nxt" (.var "ut")),   -- 269
+    .br (.eq (.var "p") (.sym "THREAD_NONE" 0)) 273,   -- 270
+    .store (Ref.at "head" (.var "uq")) (.var "nx"),   -- 271
     .jmp 274,   -- 272
-    .assign "more" (.lit 0),   -- 273
-    .jmp 225,   -- 274
-    .br (.ne (.var "hi") (.var "lo")) 279,   -- 275
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "hi")) (.lit 1),   -- 276
-    .prim "preempt_enable",   -- 277
-    .jmp 279,   -- 278
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "lo")) (.lit 1),   -- 279
-    .prim "preempt_enable",   -- 280
-    .jmp 325,   -- 281
-    .choose "kt" (.lit 4),   -- 282
-    .assign "kt" (.add (.var "kt") (.lit 1)),   -- 283
-    .choose "kr" (.lit 2),   -- 284
-    .assign "kr" (.add (.var "kr") (.lit 2)),   -- 285
-    .cas "old" (Ref.at "mark" (.var "kt")) (.lit 0) (.var "kr"),   -- 286
-    .load "i" (Ref.at "sqi" (.var "kt")),   -- 287
-    .br (.ne (.var "i") (.lit 0)) 325,   -- 288
-    .prim "preempt_disable",   -- 289
-    .fetchAdd "tk" (Ref.at "lk_next" (.var "i")) (.lit 1),   -- 290
-    .load "sv" (Ref.at "lk_owner" (.var "i")),   -- 291
-    .br (.ne (.var "sv") (.var "tk")) 296,   -- 292
-    .prim "pause",   -- 293
-    .load "sv" (Ref.at "lk_owner" (.var "i")),   -- 294
-    .jmp 292,   -- 295
-    .load "i2" (Ref.at "sqi" (.var "kt")),   -- 296
-    .br (.eq (.var "i2") (.var "i")) 321,   -- 297
-    .load "mk" (Ref.at "mark" (.var "kt")),   -- 298
-    .br (.ne (.var "mk") (.lit 0)) 317,   -- 299
-    .assign "uq" (.var "i"),   -- 300
-    .assign "ut" (.var "kt"),   -- 301
-    .load "p" (Ref.at "prv" (.var "ut")),   -- 302
-    .load "nx" (Ref.at "nxt" (.var "ut")),   -- 303
-    .br (.eq (.var "p") (.sym "THREAD_NONE" 0)) 307,   -- 304
-    .store (Ref.at "head" (.var "uq")) (.var "nx"),   -- 305
-    .jmp 308,   -- 306
-    .store (Ref.at "nxt" (.var "p")) (.var "nx"),   -- 307
-    .br (.eq (.var "nx") (.sym "THREAD_NONE" 0)) 311,   -- 308
-    .store (Ref.at "tail" (.var "uq")) (.var "p"),   -- 309
-    .jmp 312,   -- 310
-    .store (Ref.at "prv" (.var "nx")) (.var "p"),   -- 311
-    .store (Ref.at "nxt" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 312
-    .store (Ref.at "prv" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 313
-    .xchg "_" (Ref.at "sqi" (.var "kt")) (.lit 0),   -- 314
-    .cas "wo" (Ref.at "state" (.var "kt")) (.lit 0) (.lit 3),   -- 315
-    .jmp 317,   -- 316
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 317
-    .prim "preempt_enable",   -- 318
-    .jmp 325,   -- 319
-    .jmp 321,   -- 320
-    .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 321
-    .prim "preempt_enable",   -- 322
-    .load "i" (Ref.at "sqi" (.var "kt")),   -- 323
-    .jmp 288,   -- 324
-    .jmp 2   -- 325
+    .store (Ref.at "nxt" (.var "p")) (.var "nx"),   -- 273
+    .br (.eq (.var "nx") (.sym "THREAD_NONE" 0)) 277,   -- 274
+    .store (Ref.at "tail" (.var "uq")) (.var "p"),   -- 275
+    .jmp 278,   -- 276
+    .store (Ref.at "prv" (.var "nx")) (.var "p"),   -- 277
+    .store (Ref.at "nxt" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 278
+    .store (Ref.at "prv" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 279
+    .assign "eq" (.var "j"),   -- 280
+    .assign "et" (.var "nc"),   -- 281
+    .store (Ref.at "nxt" (.var "et")) (.sym "THREAD_NONE" 0),   -- 282
+    .load "tl" (Ref.at "tail" (.var "eq")),   -- 283
+    .store (Ref.at "prv" (.var "et")) (.var "tl"),   -- 284
+    .br (.eq (.var "tl") (.sym "THREAD_NONE" 0)) 288,   -- 285
+    .store (Ref.at "head" (.var "eq")) (.var "et"),   -- 286
+    .jmp 289,   -- 287
+    .store (Ref.at "nxt" (.var "tl")) (.var "et"),   -- 288
+    .store (Ref.at "tail" (.var "eq")) (.var "et"),   -- 289
+    .xchg "_" (Ref.at "sqi" (.var "nc")) (.var "j"),   -- 290
+    .jmp 292,   -- 291
+    .store (Ref.at "wca" (.var "nc")) (.var "d.a"),   -- 292
+    .store (Ref.at "wcb" (.var "nc")) (.var "d.b"),   -- 293
+    .assign "nmove" (.sub (.var "nmove") (.lit 1)),   -- 294
+    .assign "done" (.add (.var "done") (.lit 1)),   -- 295
+    .jmp 298,   -- 296
+    .assign "more" (.lit 0),   -- 297
+    .jmp 225,   -- 298
+    .br (.ne (.var "hi") (.var "lo")) 303,   -- 299
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "hi")) (.lit 1),   -- 300
+    .prim "preempt_enable",   -- 301
+    .jmp 303,   -- 302
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "lo")) (.lit 1),   -- 303
+    .prim "preempt_enable",   -- 304
+    .jmp 349,   -- 305
+    .choose "kt" (.lit 4),   -- 306
+    .assign "kt" (.add (.var "kt") (.lit 1)),   -- 307
+    .choose "kr" (.lit 2),   -- 308
+    .assign "kr" (.add (.var "kr") (.lit 2)),   -- 309
+    .cas "old" (Ref.at "mark" (.var "kt")) (.lit 0) (.var "kr"),   -- 310
+    .load "i" (Ref.at "sqi" (.var "kt")),   -- 311
+    .br (.ne (.var "i") (.lit 0)) 349,   -- 312
+    .prim "preempt_disable",   -- 313
+    .fetchAdd "tk" (Ref.at "lk_next" (.var "i")) (.lit 1),   -- 314
+    .load "sv" (Ref.at "lk_owner" (.var "i")),   -- 315
+    .br (.ne (.var "sv") (.var "tk")) 320,   -- 316
+    .prim "pause",   -- 317
+    .load "sv" (Ref.at "lk_owner" (.var "i")),   -- 318
+    .jmp 316,   -- 319
+    .load "i2" (Ref.at "sqi" (.var "kt")),   -- 320
+    .br (.eq (.var "i2") (.var "i")) 345,   -- 321
+    .load "mk" (Ref.at "mark" (.var "kt")),   -- 322
+    .br (.ne (.var "mk") (.lit 0)) 341,   -- 323
+    .assign "uq" (.var "i"),   -- 324
+    .assign "ut" (.var "kt"),   -- 325
+    .load "p" (Ref.at "prv" (.var "ut")),   -- 326
+    .load "nx" (Ref.at "nxt" (.var "ut")),   -- 327
+    .br (.eq (.var "p") (.sym "THREAD_NONE" 0)) 331,   -- 328
+    .store (Ref.at "head" (.var "uq")) (.var "nx"),   -- 329
+    .jmp 332,   -- 330
+    .store (Ref.at "nxt" (.var "p")) (.var "nx"),   -- 331
+    .br (.eq (.var "nx") (.sym "THREAD_NONE" 0)) 335,   -- 332
+    .store (Ref.at "tail" (.var "uq")) (.var "p"),   -- 333
+    .jmp 336,   -- 334
+    .store (Ref.at "prv" (.var "nx")) (.var "p"),   -- 335
+    .store (Ref.at "nxt" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 336
+    .store (Ref.at "prv" (.var "ut")) (.sym "THREAD_NONE" 0),   -- 337
+    .xchg "_" (Ref.at "sqi" (.var "kt")) (.lit 0),   -- 338
+    .cas "wo" (Ref.at "state" (.var "kt")) (.lit 0) (.lit 3),   -- 339
+    .jmp 341,   -- 340
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 341
+    .prim "preempt_enable",   -- 342
+    .jmp 349,   -- 343
+    .jmp 345,   -- 344
+    .fetchAdd "_" (Ref.at "lk_owner" (.var "i")) (.lit 1),   -- 345
+    .prim "preempt_enable",   -- 346
+    .load "i" (Ref.at "sqi" (.var "kt")),   -- 347
+    .jmp 312,   -- 348
+    .jmp 2   -- 349
   ]
 
 set_option maxRecDepth 16000 in
@@ -657,12 +704,13 @@ theorem prog_eq : prog = progL := by decide
 
 /-! ## Roles by pc
 
-The unlink sites (`load p` at 127: wake; 204: requeue's wake share; 244:
-requeue's move; 302: kick) and the enqueue sites (the first store at 71:
-wait; 258: requeue's move), at a step `k` of their bodies. -/
+The unlink sites (`load p` at 127: wake; 204: requeue's wake share; 249:
+requeue's end of a marked thread's wait; 268: requeue's move; 326: kick) and the enqueue sites (the first store at 71:
+wait; 282: requeue's move), at a step `k` of their bodies. -/
 
-def unlAt (c : Cpu) (k : Nat) : Prop := c.pc = 127 + k ∨ c.pc = 204 + k ∨ c.pc = 244 + k ∨ c.pc = 302 + k
-def enqAt (c : Cpu) (k : Nat) : Prop := c.pc = 71 + k ∨ c.pc = 258 + k
+def unlAt (c : Cpu) (k : Nat) : Prop :=
+  c.pc = 127 + k ∨ c.pc = 204 + k ∨ c.pc = 249 + k ∨ c.pc = 268 + k ∨ c.pc = 326 + k
+def enqAt (c : Cpu) (k : Nat) : Prop := c.pc = 71 + k ∨ c.pc = 282 + k
 
 /-- The thread `ut` is still on `uq`'s list. -/
 def unlPre (c : Cpu) : Prop := unlAt c 0 ∨ unlAt c 1 ∨ unlAt c 2 ∨ unlAt c 3 ∨ unlAt c 5
@@ -677,33 +725,35 @@ def enqPre (c : Cpu) : Prop := enqAt c 0 ∨ enqAt c 1 ∨ enqAt c 2 ∨ enqAt c
 def enqPost (c : Cpu) : Prop := enqAt c 5 ∨ enqAt c 7
 
 /-- A dequeuer between taking `ut` off the list and the wake: wake's,
-requeue's wake share's, kick's. -/
+requeue's two (its wake share's, and its end of a marked thread's
+wait), kick's. -/
 def pending (c : Cpu) : Prop :=
   c.pc = 131 ∨ (133 ≤ c.pc ∧ c.pc ≤ 141) ∨ c.pc = 208 ∨ (210 ≤ c.pc ∧ c.pc ≤ 218) ∨
-  c.pc = 306 ∨ (308 ≤ c.pc ∧ c.pc ≤ 315)
+  c.pc = 253 ∨ (255 ≤ c.pc ∧ c.pc ≤ 263) ∨ c.pc = 330 ∨ (332 ≤ c.pc ∧ c.pc ≤ 339)
 /-- A requeue between taking `nc` off `i`'s list and linking it on `j`'s. -/
-def transit (c : Cpu) : Prop := c.pc = 248 ∨ (250 ≤ c.pc ∧ c.pc ≤ 262) ∨ c.pc = 264
+def transit (c : Cpu) : Prop := c.pc = 272 ∨ (274 ≤ c.pc ∧ c.pc ≤ 286) ∨ c.pc = 288
 /-- A requeue's moved thread on `j`'s list, its `sq_idx` still `i`. -/
-def sqiLag (c : Cpu) : Prop := c.pc = 263 ∨ c.pc = 265 ∨ c.pc = 266
+def sqiLag (c : Cpu) : Prop := c.pc = 287 ∨ c.pc = 289 ∨ c.pc = 290
 /-- A next_on's scan, and its result before the dequeue or move takes
 it: `nc` is on the list or none. -/
 def scanning (c : Cpu) : Prop :=
-  (110 ≤ c.pc ∧ c.pc ≤ 126) ∨ (187 ≤ c.pc ∧ c.pc ≤ 203) ∨ (229 ≤ c.pc ∧ c.pc ≤ 243)
+  (110 ≤ c.pc ∧ c.pc ≤ 126) ∨ (187 ≤ c.pc ∧ c.pc ≤ 203) ∨ (229 ≤ c.pc ∧ c.pc ≤ 248) ∨
+  (265 ≤ c.pc ∧ c.pc ≤ 267)
 
 /-- The ticket slots. Slot 1: the one lock of wait, wake and kick, and
 requeue's lower one; slot 2: requeue's higher one when they differ. -/
-def lk1 (c : Cpu) : Nat := if 163 ≤ c.pc ∧ c.pc ≤ 281 then c.l "lo" else c.l "i"
+def lk1 (c : Cpu) : Nat := if 163 ≤ c.pc ∧ c.pc ≤ 305 then c.l "lo" else c.l "i"
 def held1 (c : Cpu) : Prop :=
   (20 ≤ c.pc ∧ c.pc ≤ 62) ∨ (69 ≤ c.pc ∧ c.pc ≤ 81) ∨ (98 ≤ c.pc ∧ c.pc ≤ 147) ∨
-  (165 ≤ c.pc ∧ c.pc ≤ 279) ∨ (291 ≤ c.pc ∧ c.pc ≤ 317) ∨ c.pc = 321
+  (165 ≤ c.pc ∧ c.pc ≤ 303) ∨ (315 ≤ c.pc ∧ c.pc ≤ 341) ∨ c.pc = 345
 def crit1 (c : Cpu) : Prop :=
   (25 ≤ c.pc ∧ c.pc ≤ 62) ∨ (69 ≤ c.pc ∧ c.pc ≤ 81) ∨ (103 ≤ c.pc ∧ c.pc ≤ 147) ∨
-  (170 ≤ c.pc ∧ c.pc ≤ 279) ∨ (296 ≤ c.pc ∧ c.pc ≤ 317) ∨ c.pc = 321
+  (170 ≤ c.pc ∧ c.pc ≤ 303) ∨ (320 ≤ c.pc ∧ c.pc ≤ 341) ∨ c.pc = 345
 /-- The spin's test with the owner word just read. -/
 def fresh1 (c : Cpu) : Prop :=
-  c.pc = 21 ∨ c.pc = 24 ∨ c.pc = 99 ∨ c.pc = 102 ∨ c.pc = 166 ∨ c.pc = 169 ∨ c.pc = 292 ∨ c.pc = 295
-def held2 (c : Cpu) : Prop := (173 ≤ c.pc ∧ c.pc ≤ 276) ∧ c.l "hi" ≠ c.l "lo"
-def crit2 (c : Cpu) : Prop := (178 ≤ c.pc ∧ c.pc ≤ 276) ∧ c.l "hi" ≠ c.l "lo"
+  c.pc = 21 ∨ c.pc = 24 ∨ c.pc = 99 ∨ c.pc = 102 ∨ c.pc = 166 ∨ c.pc = 169 ∨ c.pc = 316 ∨ c.pc = 319
+def held2 (c : Cpu) : Prop := (173 ≤ c.pc ∧ c.pc ≤ 300) ∧ c.l "hi" ≠ c.l "lo"
+def crit2 (c : Cpu) : Prop := (178 ≤ c.pc ∧ c.pc ≤ 300) ∧ c.l "hi" ≠ c.l "lo"
 def fresh2 (c : Cpu) : Prop := c.pc = 174 ∨ c.pc = 177
 
 /-- The waiter's section in which its `sq_idx` names its lock and it is
@@ -721,8 +771,8 @@ def ph1 (c : Cpu) : Prop :=
 /-- A kick that will look for its thread under a lock: before its read
 of `sq_idx`, with a lock index to take, or holding it with a mark seen. -/
 def kicking (c : Cpu) : Prop :=
-  ((287 ≤ c.pc ∧ c.pc ≤ 315) ∨ (321 ≤ c.pc ∧ c.pc ≤ 324)) ∧
-  (c.pc = 288 ∨ c.pc = 324 → c.l "i" ≠ 0) ∧ (c.pc = 299 → c.l "mk" ≠ 0)
+  ((311 ≤ c.pc ∧ c.pc ≤ 339) ∨ (345 ≤ c.pc ∧ c.pc ≤ 348)) ∧
+  (c.pc = 312 ∨ c.pc = 348 → c.l "i" ≠ 0) ∧ (c.pc = 323 → c.l "mk" ≠ 0)
 
 instance (c : Cpu) (k : Nat) : Decidable (unlAt c k) := by unfold unlAt; infer_instance
 instance (c : Cpu) (k : Nat) : Decidable (enqAt c k) := by unfold enqAt; infer_instance
@@ -806,40 +856,49 @@ def view (c : Cpu) : View where
 
 /-- The per-CPU facts about its own locals, by pc. -/
 structure LocOK (c : Cpu) : Prop where
-  pcMax : c.pc ≤ 325
-  dead : c.pc ≠ 68 ∧ c.pc ≠ 320
+  pcMax : c.pc ≤ 349
+  dead : c.pc ≠ 68 ∧ c.pc ≠ 344
   /-- The channels are the test's. -/
   chanA : 5 ≤ c.pc → c.l "c.a" < 2
   chanB : 6 ≤ c.pc → c.l "c.b" < 2
-  chanDa : 152 ≤ c.pc ∧ c.pc ≤ 281 → c.l "d.a" < 2
-  chanDb : 153 ≤ c.pc ∧ c.pc ≤ 281 → c.l "d.b" < 2
+  chanDa : 152 ≤ c.pc ∧ c.pc ≤ 305 → c.l "d.a" < 2
+  chanDb : 153 ≤ c.pc ∧ c.pc ≤ 305 → c.l "d.b" < 2
   /-- The waiter is its CPU's thread, its lock the channel's. -/
   wT : 13 ≤ c.pc ∧ c.pc ≤ 92 → c.l "t" = c.id + 1
   wI : 14 ≤ c.pc ∧ c.pc ≤ 92 → c.l "i" = c.l "c.a" % 2 + 1
   kI : 96 ≤ c.pc ∧ c.pc ≤ 149 → c.l "i" = c.l "c.a" % 2 + 1
-  rI : 156 ≤ c.pc ∧ c.pc ≤ 281 → c.l "i" = c.l "c.a" % 2 + 1
-  rJ : 157 ≤ c.pc ∧ c.pc ≤ 281 → c.l "j" = c.l "d.a" % 2 + 1
-  rLoHi : c.pc = 160 ∨ (163 ≤ c.pc ∧ c.pc ≤ 281) →
+  rI : 156 ≤ c.pc ∧ c.pc ≤ 305 → c.l "i" = c.l "c.a" % 2 + 1
+  rJ : 157 ≤ c.pc ∧ c.pc ≤ 305 → c.l "j" = c.l "d.a" % 2 + 1
+  rLoHi : c.pc = 160 ∨ (163 ≤ c.pc ∧ c.pc ≤ 305) →
     (c.l "lo" = c.l "i" ∧ c.l "hi" = c.l "j" ∧ c.l "i" < c.l "j") ∨
     (c.l "lo" = c.l "j" ∧ c.l "hi" = c.l "i" ∧ ¬ c.l "i" < c.l "j")
   rLo1 : c.pc = 159 → c.l "lo" = c.l "i" ∧ c.l "i" < c.l "j"
   rLo2 : c.pc = 162 → c.l "lo" = c.l "j" ∧ ¬ c.l "i" < c.l "j"
   rLt : c.pc = 158 → c.l "i" < c.l "j"
   rGe : c.pc = 161 → ¬ c.l "i" < c.l "j"
-  hl2 : (171 ≤ c.pc ∧ c.pc ≤ 178) ∨ c.pc = 276 → c.l "hi" ≠ c.l "lo"
+  hl2 : (171 ≤ c.pc ∧ c.pc ≤ 178) ∨ c.pc = 300 → c.l "hi" ≠ c.l "lo"
   /-- The helpers' parameters. -/
   eW1 : 70 ≤ c.pc ∧ c.pc ≤ 78 → c.l "eq" = c.l "i"
   eW2 : 71 ≤ c.pc ∧ c.pc ≤ 78 → c.l "et" = c.l "t"
-  eM1 : 257 ≤ c.pc ∧ c.pc ≤ 265 → c.l "eq" = c.l "j"
-  eM2 : 258 ≤ c.pc ∧ c.pc ≤ 265 → c.l "et" = c.l "nc"
+  eM1 : 281 ≤ c.pc ∧ c.pc ≤ 289 → c.l "eq" = c.l "j"
+  eM2 : 282 ≤ c.pc ∧ c.pc ≤ 289 → c.l "et" = c.l "nc"
   uD1a : 126 ≤ c.pc ∧ c.pc ≤ 141 → c.l "uq" = c.l "i"
   uD1b : 127 ≤ c.pc ∧ c.pc ≤ 141 → c.l "ut" = c.l "nc"
   uD2a : 203 ≤ c.pc ∧ c.pc ≤ 218 → c.l "uq" = c.l "i"
   uD2b : 204 ≤ c.pc ∧ c.pc ≤ 218 → c.l "ut" = c.l "nc"
-  uMa : 243 ≤ c.pc ∧ c.pc ≤ 266 → c.l "uq" = c.l "i"
-  uMb : 244 ≤ c.pc ∧ c.pc ≤ 266 → c.l "ut" = c.l "nc"
-  uKa : 301 ≤ c.pc ∧ c.pc ≤ 315 → c.l "uq" = c.l "i"
-  uKb : 302 ≤ c.pc ∧ c.pc ≤ 315 → c.l "ut" = c.l "kt"
+  uMa : 267 ≤ c.pc ∧ c.pc ≤ 290 → c.l "uq" = c.l "i"
+  uMb : 268 ≤ c.pc ∧ c.pc ≤ 290 → c.l "ut" = c.l "nc"
+  uD3a : 248 ≤ c.pc ∧ c.pc ≤ 263 → c.l "uq" = c.l "i"
+  uD3b : 249 ≤ c.pc ∧ c.pc ≤ 263 → c.l "ut" = c.l "nc"
+  dD3a : 245 ≤ c.pc ∧ c.pc ≤ 263 → c.l "dq" = c.l "i"
+  dD3b : 246 ≤ c.pc ∧ c.pc ≤ 263 → c.l "dt" = c.l "nc"
+  /-- The requeue's reason is the mark it read, and that was set. -/
+  rs3 : 247 ≤ c.pc ∧ c.pc ≤ 261 → c.l "reason" = c.l "mk"
+  mkNZ : 244 ≤ c.pc ∧ c.pc ≤ 261 → c.l "mk" ≠ 0
+  /-- A requeue moves a thread only having read its mark clear. -/
+  mk0 : 265 ≤ c.pc ∧ c.pc ≤ 293 → c.l "mk" = 0
+  uKa : 325 ≤ c.pc ∧ c.pc ≤ 339 → c.l "uq" = c.l "i"
+  uKb : 326 ≤ c.pc ∧ c.pc ≤ 339 → c.l "ut" = c.l "kt"
   dD1a : 123 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dq" = c.l "i"
   dD1b : 124 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dt" = c.l "nc"
   rs1 : 125 ≤ c.pc ∧ c.pc ≤ 139 → c.l "reason" = 1
@@ -849,15 +908,15 @@ structure LocOK (c : Cpu) : Prop where
   nq : (110 ≤ c.pc ∧ c.pc ≤ 120) ∨ (187 ≤ c.pc ∧ c.pc ≤ 197) ∨ (229 ≤ c.pc ∧ c.pc ≤ 239) → c.l "nq" = c.l "i"
   ncZ : c.pc = 108 ∨ c.pc = 109 ∨ c.pc = 185 ∨ c.pc = 186 ∨ c.pc = 227 ∨ c.pc = 228 → c.l "nc" = 0
   scanNZ : (113 ≤ c.pc ∧ c.pc ≤ 118) ∨ (190 ≤ c.pc ∧ c.pc ≤ 195) ∨ (232 ≤ c.pc ∧ c.pc ≤ 237) → c.l "nc" ≠ 0
-  ncNZ : (122 ≤ c.pc ∧ c.pc ≤ 141) ∨ (199 ≤ c.pc ∧ c.pc ≤ 218) ∨ (241 ≤ c.pc ∧ c.pc ≤ 269) → c.l "nc" ≠ 0
-  rIJ : 242 ≤ c.pc ∧ c.pc ≤ 266 → c.l "i" ≠ c.l "j"
+  ncNZ : (122 ≤ c.pc ∧ c.pc ≤ 141) ∨ (199 ≤ c.pc ∧ c.pc ≤ 218) ∨ (241 ≤ c.pc ∧ c.pc ≤ 293) → c.l "nc" ≠ 0
+  rIJ : 266 ≤ c.pc ∧ c.pc ≤ 290 → c.l "i" ≠ c.l "j"
   /-- The kick's target, reason and lock. -/
-  kT : 284 ≤ c.pc ∧ c.pc ≤ 324 → 1 ≤ c.l "kt" ∧ c.l "kt" ≤ NTH
-  kTc : c.pc = 283 → c.l "kt" < NTH
-  kR : 286 ≤ c.pc ∧ c.pc ≤ 324 → c.l "kr" ≠ 0
-  kNZ : (289 ≤ c.pc ∧ c.pc ≤ 317) ∨ c.pc = 321 → c.l "i" ≠ 0
-  kQ : (288 ≤ c.pc ∧ c.pc ≤ 317) ∨ (321 ≤ c.pc ∧ c.pc ≤ 324) → c.l "i" ≤ NQ
-  kI2 : 298 ≤ c.pc ∧ c.pc ≤ 316 → c.l "i2" = c.l "i"
+  kT : 308 ≤ c.pc ∧ c.pc ≤ 348 → 1 ≤ c.l "kt" ∧ c.l "kt" ≤ NTH
+  kTc : c.pc = 307 → c.l "kt" < NTH
+  kR : 310 ≤ c.pc ∧ c.pc ≤ 348 → c.l "kr" ≠ 0
+  kNZ : (313 ≤ c.pc ∧ c.pc ≤ 341) ∨ c.pc = 345 → c.l "i" ≠ 0
+  kQ : (312 ≤ c.pc ∧ c.pc ≤ 341) ∨ (345 ≤ c.pc ∧ c.pc ≤ 348) → c.l "i" ≤ NQ
+  kI2 : 322 ≤ c.pc ∧ c.pc ≤ 340 → c.l "i2" = c.l "i"
   /-- What a wait returns is a reason; none yet while it may block. -/
   rRet : c.pc = 57 ∨ c.pc = 59 ∨ (62 ≤ c.pc ∧ c.pc ≤ 67) ∨ c.pc = 92 → c.l "r" ≠ 0
   mk56 : c.pc = 56 → c.l "mark" ≠ 0
@@ -886,10 +945,11 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
   /-- A woken thread's mark is its reason. -/
   markW : 87 ≤ c.pc ∧ c.pc ≤ 91 → g "mark" (c.id + 1) ≠ 0
   /-- The kick's check under the lock. -/
-  kChk : c.pc = 297 → c.l "i2" = c.l "i" → g "sqi" (c.l "kt") = c.l "i"
+  kChk : c.pc = 321 → c.l "i2" = c.l "i" → g "sqi" (c.l "kt") = c.l "i"
   /-- The mark a dequeuer and a kick leave before the wake. -/
-  markD : (140 ≤ c.pc ∧ c.pc ≤ 141) ∨ (217 ≤ c.pc ∧ c.pc ≤ 218) → g "mark" (c.l "dt") ≠ 0
-  markK : (c.pc = 299 ∧ c.l "mk" ≠ 0) ∨ (300 ≤ c.pc ∧ c.pc ≤ 315) → g "mark" (c.l "kt") ≠ 0
+  markD : (140 ≤ c.pc ∧ c.pc ≤ 141) ∨ (217 ≤ c.pc ∧ c.pc ≤ 218) ∨ (262 ≤ c.pc ∧ c.pc ≤ 263) →
+    g "mark" (c.l "dt") ≠ 0
+  markK : (c.pc = 323 ∧ c.l "mk" ≠ 0) ∨ (324 ≤ c.pc ∧ c.pc ≤ 339) → g "mark" (c.l "kt") ≠ 0
   /-- The tickets: a holder's is between the owner and the next; in the
   section it is the owner; a fresh read of the owner is at most it. -/
   tk1 : held1 c → g "lk_owner" (lk1 c) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" (lk1 c)
@@ -899,9 +959,10 @@ structure GlobOK (g : Store) (c : Cpu) : Prop where
   cr2 : crit2 c → c.l "tk2" = g "lk_owner" (c.l "hi")
   fr2 : fresh2 c → c.l "sv2" ≤ g "lk_owner" (c.l "hi")
   /-- A dequeuer at its wake has cleared the thread's lock index. -/
-  sqiZ : (c.pc = 141 ∨ c.pc = 218 → g "sqi" (c.l "dt") = 0) ∧ (c.pc = 315 → g "sqi" (c.l "kt") = 0)
+  sqiZ : (c.pc = 141 ∨ c.pc = 218 ∨ c.pc = 263 → g "sqi" (c.l "dt") = 0) ∧
+    (c.pc = 339 → g "sqi" (c.l "kt") = 0)
   /-- A moved thread names the mover's old lock until its exchange. -/
-  mvSqi : c.pc = 248 ∨ (250 ≤ c.pc ∧ c.pc ≤ 266) → g "sqi" (c.l "nc") = c.l "i"
+  mvSqi : c.pc = 272 ∨ (274 ≤ c.pc ∧ c.pc ≤ 290) → g "sqi" (c.l "nc") = c.l "i"
 
 /-- Consecutive in a list. -/
 def Adj (L : List Nat) (a b : Nat) : Prop := ∃ pre post, L = pre ++ a :: b :: post
@@ -925,13 +986,13 @@ structure HoldOK (g : Store) (L : Nat → List Nat) (c : Cpu) : Prop where
   unlH : unlMid c → c.l "nx" ≠ 0 →
     (c.l "p" ≠ 0 → Adj (L (c.l "uq")) (c.l "p") (c.l "nx")) ∧ g "prv" (c.l "nx") = c.l "ut"
   scan : scanning c → c.l "nc" = 0 ∨ c.l "nc" ∈ L (c.l "i")
-  kOn : 298 ≤ c.pc ∧ c.pc ≤ 301 → c.l "kt" ∈ L (c.l "i")
+  kOn : 322 ≤ c.pc ∧ c.pc ≤ 325 → c.l "kt" ∈ L (c.l "i")
   /-- The waiter linked, holding its lock. -/
   wLink : c.pc = 76 ∨ (78 ≤ c.pc ∧ c.pc ≤ 81) → c.l "t" ∈ L (c.l "i")
   /-- The requeue's thread while its channel is rewritten: on the new
   lock's list, moved there or found there (the two locks one). What
   keeps every other CPU off the two words (sleepq_tso.lean). -/
-  mvOn : 267 ≤ c.pc ∧ c.pc ≤ 269 → c.l "nc" ∈ L (c.l "j")
+  mvOn : 291 ≤ c.pc ∧ c.pc ≤ 293 → c.l "nc" ∈ L (c.l "j")
 
 /-- The lists, `L q` lock `q`'s, and how their words say it, but for
 the words a lock holder's views (`V`) say lag. -/

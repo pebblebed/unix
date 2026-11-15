@@ -59,7 +59,9 @@ theorem inv_step (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) : Inv (step prog 
   · exact inv_step_w8 s k v h (by omega) h8
   by_cases h9 : (s.cpu k).pc < 300
   · exact inv_step_w9 s k v h (by omega) h9
-  · exact inv_step_w10 s k v h (by omega)
+  by_cases h10 : (s.cpu k).pc < 330
+  · exact inv_step_w10 s k v h (by omega) h10
+  · exact inv_step_w11 s k v h (by omega)
 
 theorem inv_reach {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) : Inv s :=
   Reach.inv (inv_init hn) (fun s k v hs => inv_step s k v hs) h
@@ -88,8 +90,9 @@ theorem lists_ok {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) :
 
 /-- T2: every wake's compare-and-swap finds its thread BLOCKED. -/
 theorem wake_blocked {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) (c : Fin n) :
-    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 → s.g "state" ((s.cpu c).l "dt") = BLOCKED) ∧
-    ((s.cpu c).pc = 315 → s.g "state" ((s.cpu c).l "kt") = BLOCKED) := by
+    ((s.cpu c).pc = 141 ∨ (s.cpu c).pc = 218 ∨ (s.cpu c).pc = 263 →
+      s.g "state" ((s.cpu c).l "dt") = BLOCKED) ∧
+    ((s.cpu c).pc = 339 → s.g "state" ((s.cpu c).l "kt") = BLOCKED) := by
   have hi := inv_reach hn h
   obtain ⟨L, hc, _⟩ := hi.lists
   have hl := hi.loc c
@@ -97,14 +100,16 @@ theorem wake_blocked {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) (c
   · have hph : (view (s.cpu c)).ph ≠ 4 := fun e => by have := view_ph4 e; omega
     have hoff : (view (s.cpu c)).off = (s.cpu c).l "dt" := by
       rw [view_off_of (by unfold pending; omega)]
-      rcases hp with hp | hp
+      rcases hp with hp | hp | hp
       · rw [hl.uD1b (by omega), hl.dD1b (by omega)]
       · rw [hl.uD2b (by omega), hl.dD2b (by omega)]
+      · rw [hl.uD3b (by omega), hl.dD3b (by omega)]
     have h0 : (view (s.cpu c)).off ≠ 0 := by
       rw [hoff]
-      rcases hp with hp | hp
+      rcases hp with hp | hp | hp
       · rw [hl.dD1b (by omega)]; exact hl.ncNZ (by omega)
       · rw [hl.dD2b (by omega)]; exact hl.ncNZ (by omega)
+      · rw [hl.dD3b (by omega)]; exact hl.ncNZ (by omega)
     have := (off_facts hi hc c h0 hph).2
     rw [hoff] at this; exact this
   · have hph : (view (s.cpu c)).ph ≠ 4 := fun e => by have := view_ph4 e; omega
@@ -133,6 +138,19 @@ theorem kick_in_flight {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) 
 theorem wait_reason {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) (c : Fin n)
     (hp : (s.cpu c).pc = 92) : (s.cpu c).l "r" ≠ 0 :=
   ((inv_reach hn h).loc c).rRet (Or.inr (Or.inr (Or.inr hp)))
+
+/-- A requeue moves a thread only having read its mark clear under
+the list's lock (X12a (ii); X11c's (3)(a)): from the move's first
+instruction to the store of the new channel, the mark the requeue
+read is 0. A thread whose mark it found set it does not move: it is
+in the other arm, at `dequeue_wake` (pcs 244 to 263), with the mark
+it read, which is not 0, as the reason. -/
+theorem requeue_moves_unmarked {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) (c : Fin n) :
+    (265 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 293 → (s.cpu c).l "mk" = 0) ∧
+    (244 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 261 →
+      (s.cpu c).l "mk" ≠ 0 ∧ (247 ≤ (s.cpu c).pc → (s.cpu c).l "reason" = (s.cpu c).l "mk")) := by
+  have hl := (inv_reach hn h).loc c
+  exact ⟨hl.mk0, fun hp => ⟨hl.mkNZ hp, fun h1 => hl.rs3 ⟨h1, hp.2⟩⟩⟩
 
 /-- One CPU at a time holds a sleep-queue lock. -/
 theorem lock_excl {s : Sys n} (hn : n ≤ NTH) (h : Reach prog (init n) s) {c c' : Fin n} {q : Nat}

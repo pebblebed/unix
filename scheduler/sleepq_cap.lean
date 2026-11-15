@@ -23,17 +23,20 @@ at worst, which PLAN.md's X11d and X12 should know. Stating the
 trips themselves is a ranking over the program's three hundred pcs
 and is not here.
 
-What the cap does not bound: the kick's retries.
+The kick's retries were not bounded by the cap, nor by anything:
 `sleepq_kick` reads its thread's queue index, takes that queue's
 lock, reads the index again, and goes round if a requeue moved the
-thread meanwhile (pcs 288 to 324). Each round is one requeue by
-another CPU, of the same thread, and nothing limits them:
-scheduler/sleepq_kick_sim.py is a schedule of this program, three
-CPUs and one sleeper, on which one kick goes round as many times as
-asked, every clause of the invariant holding. So no statement
-"a kick retries at most f(THREADS_MAX) times" is true of the
-program; it would be false at 1. The choices are the owner's
-(PLAN.md, X11c).
+thread meanwhile (pcs 312 to 348), and until 2026-11-15 each round
+was one requeue by another CPU, of the same thread, as many as
+asked. The owner chose X11c's (3)(a) (PLAN.md, X12a (ii)): a requeue
+no longer moves a thread whose mark is set
+(sleepq_inv.lean, `requeue_moves_unmarked`); it ends that wait. On
+executions a kick now goes round at most KICK_ROUNDS_MAX = 2 times
+while its thread's mark stays set (scheduler/sleepq_kick_sim.py:
+the old schedule gives one round against a hundred requeues, the
+worst schedule found two). That count is not yet a theorem of this
+program: scheduler/INVARIANTS.md, "The kick's rounds", has the
+statement and what its proof needs.
 
 The instance's size. The program's threads are 1 to n, one a CPU,
 and n is at most NTH = 4 (`Inv.small`): NTH is the cap's stand-in,

@@ -34,11 +34,11 @@ open Model
 /-! ## The roles -/
 
 def unlAtF (k : Nat) : Fm :=
-  .pc (fun p => p = 127 + k ∨ p = 204 + k ∨ p = 244 + k ∨ p = 302 + k) (fun _ => inferInstance)
+  .pc (fun p => p = 127 + k ∨ p = 204 + k ∨ p = 249 + k ∨ p = 268 + k ∨ p = 326 + k) (fun _ => inferInstance)
 theorem unlAt_fm (c : Cpu) (t : Nat) (k : Nat) : (unlAtF k).eval t c = unlAt c k := rfl
 
 def enqAtF (k : Nat) : Fm :=
-  .pc (fun p => p = 71 + k ∨ p = 258 + k) (fun _ => inferInstance)
+  .pc (fun p => p = 71 + k ∨ p = 282 + k) (fun _ => inferInstance)
 theorem enqAt_fm (c : Cpu) (t : Nat) (k : Nat) : (enqAtF k).eval t c = enqAt c k := rfl
 
 def unlPreF : Fm :=
@@ -62,23 +62,23 @@ def enqPostF : Fm :=
 theorem enqPost_fm (c : Cpu) (t : Nat) : enqPostF.eval t c = enqPost c := rfl
 
 def held1F : Fm :=
-  .pc (fun p => (20 ≤ p ∧ p ≤ 62) ∨ (69 ≤ p ∧ p ≤ 81) ∨ (98 ≤ p ∧ p ≤ 147) ∨ (165 ≤ p ∧ p ≤ 279) ∨ (291 ≤ p ∧ p ≤ 317) ∨ p = 321) (fun _ => inferInstance)
+  .pc (fun p => (20 ≤ p ∧ p ≤ 62) ∨ (69 ≤ p ∧ p ≤ 81) ∨ (98 ≤ p ∧ p ≤ 147) ∨ (165 ≤ p ∧ p ≤ 303) ∨ (315 ≤ p ∧ p ≤ 341) ∨ p = 345) (fun _ => inferInstance)
 theorem held1_fm (c : Cpu) (t : Nat) : held1F.eval t c = held1 c := rfl
 
 def crit1F : Fm :=
-  .pc (fun p => (25 ≤ p ∧ p ≤ 62) ∨ (69 ≤ p ∧ p ≤ 81) ∨ (103 ≤ p ∧ p ≤ 147) ∨ (170 ≤ p ∧ p ≤ 279) ∨ (296 ≤ p ∧ p ≤ 317) ∨ p = 321) (fun _ => inferInstance)
+  .pc (fun p => (25 ≤ p ∧ p ≤ 62) ∨ (69 ≤ p ∧ p ≤ 81) ∨ (103 ≤ p ∧ p ≤ 147) ∨ (170 ≤ p ∧ p ≤ 303) ∨ (320 ≤ p ∧ p ≤ 341) ∨ p = 345) (fun _ => inferInstance)
 theorem crit1_fm (c : Cpu) (t : Nat) : crit1F.eval t c = crit1 c := rfl
 
 def fresh1F : Fm :=
-  .pc (fun p => p = 21 ∨ p = 24 ∨ p = 99 ∨ p = 102 ∨ p = 166 ∨ p = 169 ∨ p = 292 ∨ p = 295) (fun _ => inferInstance)
+  .pc (fun p => p = 21 ∨ p = 24 ∨ p = 99 ∨ p = 102 ∨ p = 166 ∨ p = 169 ∨ p = 316 ∨ p = 319) (fun _ => inferInstance)
 theorem fresh1_fm (c : Cpu) (t : Nat) : fresh1F.eval t c = fresh1 c := rfl
 
 def held2F : Fm :=
-  .and (.pc (fun p => (173 ≤ p ∧ p ≤ 276)) (fun _ => inferInstance)) (.loc ["hi", "lo"] (fun _ c => c.l "hi" ≠ c.l "lo") (fun _ c c' hl hid => by simp only [hl "hi" (by simp), hl "lo" (by simp), iff_self]))
+  .and (.pc (fun p => (173 ≤ p ∧ p ≤ 300)) (fun _ => inferInstance)) (.loc ["hi", "lo"] (fun _ c => c.l "hi" ≠ c.l "lo") (fun _ c c' hl hid => by simp only [hl "hi" (by simp), hl "lo" (by simp), iff_self]))
 theorem held2_fm (c : Cpu) (t : Nat) : held2F.eval t c = held2 c := rfl
 
 def crit2F : Fm :=
-  .and (.pc (fun p => (178 ≤ p ∧ p ≤ 276)) (fun _ => inferInstance)) (.loc ["hi", "lo"] (fun _ c => c.l "hi" ≠ c.l "lo") (fun _ c c' hl hid => by simp only [hl "hi" (by simp), hl "lo" (by simp), iff_self]))
+  .and (.pc (fun p => (178 ≤ p ∧ p ≤ 300)) (fun _ => inferInstance)) (.loc ["hi", "lo"] (fun _ c => c.l "hi" ≠ c.l "lo") (fun _ c c' hl hid => by simp only [hl "hi" (by simp), hl "lo" (by simp), iff_self]))
 theorem crit2_fm (c : Cpu) (t : Nat) : crit2F.eval t c = crit2 c := rfl
 
 def fresh2F : Fm :=
@@ -92,12 +92,12 @@ theorem sqWin_fm (c : Cpu) (t : Nat) : sqWinF.eval t c = sqWin c := rfl
 /-! ## The clauses of `LocOK` -/
 
 def L_pcMax : Cl :=
-  ⟨.pc (fun p => ¬ (p ≤ 325)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ¬ (p ≤ 349)) (fun _ => inferInstance),
    [], [], fun _ _ => False,
    fun _ _ _ _ _ _ _ h => h⟩
 
 def L_dead : Cl :=
-  ⟨.pc (fun p => ¬ (p ≠ 68 ∧ p ≠ 320)) (fun _ => inferInstance),
+  ⟨.pc (fun p => ¬ (p ≠ 68 ∧ p ≠ 344)) (fun _ => inferInstance),
    [], [], fun _ _ => False,
    fun _ _ _ _ _ _ _ h => h⟩
 
@@ -112,12 +112,12 @@ def L_chanB : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "c.b" (by simp)] using h⟩
 
 def L_chanDa : Cl :=
-  ⟨.pc (fun p => 152 ≤ p ∧ p ≤ 281) (fun _ => inferInstance),
+  ⟨.pc (fun p => 152 ≤ p ∧ p ≤ 305) (fun _ => inferInstance),
    ["d.a"], [], fun _ c => c.l "d.a" < 2,
    fun g g' c c' hg hl hid h => by simpa only [hl "d.a" (by simp)] using h⟩
 
 def L_chanDb : Cl :=
-  ⟨.pc (fun p => 153 ≤ p ∧ p ≤ 281) (fun _ => inferInstance),
+  ⟨.pc (fun p => 153 ≤ p ∧ p ≤ 305) (fun _ => inferInstance),
    ["d.b"], [], fun _ c => c.l "d.b" < 2,
    fun g g' c c' hg hl hid h => by simpa only [hl "d.b" (by simp)] using h⟩
 
@@ -137,17 +137,17 @@ def L_kI : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "c.a" (by simp), hl "i" (by simp)] using h⟩
 
 def L_rI : Cl :=
-  ⟨.pc (fun p => 156 ≤ p ∧ p ≤ 281) (fun _ => inferInstance),
+  ⟨.pc (fun p => 156 ≤ p ∧ p ≤ 305) (fun _ => inferInstance),
    ["c.a", "i"], [], fun _ c => c.l "i" = c.l "c.a" % 2 + 1,
    fun g g' c c' hg hl hid h => by simpa only [hl "c.a" (by simp), hl "i" (by simp)] using h⟩
 
 def L_rJ : Cl :=
-  ⟨.pc (fun p => 157 ≤ p ∧ p ≤ 281) (fun _ => inferInstance),
+  ⟨.pc (fun p => 157 ≤ p ∧ p ≤ 305) (fun _ => inferInstance),
    ["d.a", "j"], [], fun _ c => c.l "j" = c.l "d.a" % 2 + 1,
    fun g g' c c' hg hl hid h => by simpa only [hl "d.a" (by simp), hl "j" (by simp)] using h⟩
 
 def L_rLoHi : Cl :=
-  ⟨.pc (fun p => p = 160 ∨ (163 ≤ p ∧ p ≤ 281)) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 160 ∨ (163 ≤ p ∧ p ≤ 305)) (fun _ => inferInstance),
    ["hi", "i", "j", "lo"], [], fun _ c => (c.l "lo" = c.l "i" ∧ c.l "hi" = c.l "j" ∧ c.l "i" < c.l "j") ∨ (c.l "lo" = c.l "j" ∧ c.l "hi" = c.l "i" ∧ ¬ c.l "i" < c.l "j"),
    fun g g' c c' hg hl hid h => by simpa only [hl "hi" (by simp), hl "i" (by simp), hl "j" (by simp), hl "lo" (by simp)] using h⟩
 
@@ -172,7 +172,7 @@ def L_rGe : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp), hl "j" (by simp)] using h⟩
 
 def L_hl2 : Cl :=
-  ⟨.pc (fun p => (171 ≤ p ∧ p ≤ 178) ∨ p = 276) (fun _ => inferInstance),
+  ⟨.pc (fun p => (171 ≤ p ∧ p ≤ 178) ∨ p = 300) (fun _ => inferInstance),
    ["hi", "lo"], [], fun _ c => c.l "hi" ≠ c.l "lo",
    fun g g' c c' hg hl hid h => by simpa only [hl "hi" (by simp), hl "lo" (by simp)] using h⟩
 
@@ -187,12 +187,12 @@ def L_eW2 : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "et" (by simp), hl "t" (by simp)] using h⟩
 
 def L_eM1 : Cl :=
-  ⟨.pc (fun p => 257 ≤ p ∧ p ≤ 265) (fun _ => inferInstance),
+  ⟨.pc (fun p => 281 ≤ p ∧ p ≤ 289) (fun _ => inferInstance),
    ["eq", "j"], [], fun _ c => c.l "eq" = c.l "j",
    fun g g' c c' hg hl hid h => by simpa only [hl "eq" (by simp), hl "j" (by simp)] using h⟩
 
 def L_eM2 : Cl :=
-  ⟨.pc (fun p => 258 ≤ p ∧ p ≤ 265) (fun _ => inferInstance),
+  ⟨.pc (fun p => 282 ≤ p ∧ p ≤ 289) (fun _ => inferInstance),
    ["et", "nc"], [], fun _ c => c.l "et" = c.l "nc",
    fun g g' c c' hg hl hid h => by simpa only [hl "et" (by simp), hl "nc" (by simp)] using h⟩
 
@@ -217,22 +217,57 @@ def L_uD2b : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "nc" (by simp), hl "ut" (by simp)] using h⟩
 
 def L_uMa : Cl :=
-  ⟨.pc (fun p => 243 ≤ p ∧ p ≤ 266) (fun _ => inferInstance),
+  ⟨.pc (fun p => 267 ≤ p ∧ p ≤ 290) (fun _ => inferInstance),
    ["i", "uq"], [], fun _ c => c.l "uq" = c.l "i",
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp), hl "uq" (by simp)] using h⟩
 
 def L_uMb : Cl :=
-  ⟨.pc (fun p => 244 ≤ p ∧ p ≤ 266) (fun _ => inferInstance),
+  ⟨.pc (fun p => 268 ≤ p ∧ p ≤ 290) (fun _ => inferInstance),
    ["nc", "ut"], [], fun _ c => c.l "ut" = c.l "nc",
    fun g g' c c' hg hl hid h => by simpa only [hl "nc" (by simp), hl "ut" (by simp)] using h⟩
 
+def L_uD3a : Cl :=
+  ⟨.pc (fun p => 248 ≤ p ∧ p ≤ 263) (fun _ => inferInstance),
+   ["i", "uq"], [], fun _ c => c.l "uq" = c.l "i",
+   fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp), hl "uq" (by simp)] using h⟩
+
+def L_uD3b : Cl :=
+  ⟨.pc (fun p => 249 ≤ p ∧ p ≤ 263) (fun _ => inferInstance),
+   ["nc", "ut"], [], fun _ c => c.l "ut" = c.l "nc",
+   fun g g' c c' hg hl hid h => by simpa only [hl "nc" (by simp), hl "ut" (by simp)] using h⟩
+
+def L_dD3a : Cl :=
+  ⟨.pc (fun p => 245 ≤ p ∧ p ≤ 263) (fun _ => inferInstance),
+   ["dq", "i"], [], fun _ c => c.l "dq" = c.l "i",
+   fun g g' c c' hg hl hid h => by simpa only [hl "dq" (by simp), hl "i" (by simp)] using h⟩
+
+def L_dD3b : Cl :=
+  ⟨.pc (fun p => 246 ≤ p ∧ p ≤ 263) (fun _ => inferInstance),
+   ["dt", "nc"], [], fun _ c => c.l "dt" = c.l "nc",
+   fun g g' c c' hg hl hid h => by simpa only [hl "dt" (by simp), hl "nc" (by simp)] using h⟩
+
+def L_rs3 : Cl :=
+  ⟨.pc (fun p => 247 ≤ p ∧ p ≤ 261) (fun _ => inferInstance),
+   ["mk", "reason"], [], fun _ c => c.l "reason" = c.l "mk",
+   fun g g' c c' hg hl hid h => by simpa only [hl "mk" (by simp), hl "reason" (by simp)] using h⟩
+
+def L_mkNZ : Cl :=
+  ⟨.pc (fun p => 244 ≤ p ∧ p ≤ 261) (fun _ => inferInstance),
+   ["mk"], [], fun _ c => c.l "mk" ≠ 0,
+   fun g g' c c' hg hl hid h => by simpa only [hl "mk" (by simp)] using h⟩
+
+def L_mk0 : Cl :=
+  ⟨.pc (fun p => 265 ≤ p ∧ p ≤ 293) (fun _ => inferInstance),
+   ["mk"], [], fun _ c => c.l "mk" = 0,
+   fun g g' c c' hg hl hid h => by simpa only [hl "mk" (by simp)] using h⟩
+
 def L_uKa : Cl :=
-  ⟨.pc (fun p => 301 ≤ p ∧ p ≤ 315) (fun _ => inferInstance),
+  ⟨.pc (fun p => 325 ≤ p ∧ p ≤ 339) (fun _ => inferInstance),
    ["i", "uq"], [], fun _ c => c.l "uq" = c.l "i",
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp), hl "uq" (by simp)] using h⟩
 
 def L_uKb : Cl :=
-  ⟨.pc (fun p => 302 ≤ p ∧ p ≤ 315) (fun _ => inferInstance),
+  ⟨.pc (fun p => 326 ≤ p ∧ p ≤ 339) (fun _ => inferInstance),
    ["kt", "ut"], [], fun _ c => c.l "ut" = c.l "kt",
    fun g g' c c' hg hl hid h => by simpa only [hl "kt" (by simp), hl "ut" (by simp)] using h⟩
 
@@ -282,42 +317,42 @@ def L_scanNZ : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hl "nc" (by simp)] using h⟩
 
 def L_ncNZ : Cl :=
-  ⟨.pc (fun p => (122 ≤ p ∧ p ≤ 141) ∨ (199 ≤ p ∧ p ≤ 218) ∨ (241 ≤ p ∧ p ≤ 269)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (122 ≤ p ∧ p ≤ 141) ∨ (199 ≤ p ∧ p ≤ 218) ∨ (241 ≤ p ∧ p ≤ 293)) (fun _ => inferInstance),
    ["nc"], [], fun _ c => c.l "nc" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "nc" (by simp)] using h⟩
 
 def L_rIJ : Cl :=
-  ⟨.pc (fun p => 242 ≤ p ∧ p ≤ 266) (fun _ => inferInstance),
+  ⟨.pc (fun p => 266 ≤ p ∧ p ≤ 290) (fun _ => inferInstance),
    ["i", "j"], [], fun _ c => c.l "i" ≠ c.l "j",
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp), hl "j" (by simp)] using h⟩
 
 def L_kT : Cl :=
-  ⟨.pc (fun p => 284 ≤ p ∧ p ≤ 324) (fun _ => inferInstance),
+  ⟨.pc (fun p => 308 ≤ p ∧ p ≤ 348) (fun _ => inferInstance),
    ["kt"], [], fun _ c => 1 ≤ c.l "kt" ∧ c.l "kt" ≤ NTH,
    fun g g' c c' hg hl hid h => by simpa only [hl "kt" (by simp)] using h⟩
 
 def L_kTc : Cl :=
-  ⟨.pc (fun p => p = 283) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 307) (fun _ => inferInstance),
    ["kt"], [], fun _ c => c.l "kt" < NTH,
    fun g g' c c' hg hl hid h => by simpa only [hl "kt" (by simp)] using h⟩
 
 def L_kR : Cl :=
-  ⟨.pc (fun p => 286 ≤ p ∧ p ≤ 324) (fun _ => inferInstance),
+  ⟨.pc (fun p => 310 ≤ p ∧ p ≤ 348) (fun _ => inferInstance),
    ["kr"], [], fun _ c => c.l "kr" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "kr" (by simp)] using h⟩
 
 def L_kNZ : Cl :=
-  ⟨.pc (fun p => (289 ≤ p ∧ p ≤ 317) ∨ p = 321) (fun _ => inferInstance),
+  ⟨.pc (fun p => (313 ≤ p ∧ p ≤ 341) ∨ p = 345) (fun _ => inferInstance),
    ["i"], [], fun _ c => c.l "i" ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_kQ : Cl :=
-  ⟨.pc (fun p => (288 ≤ p ∧ p ≤ 317) ∨ (321 ≤ p ∧ p ≤ 324)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (312 ≤ p ∧ p ≤ 341) ∨ (345 ≤ p ∧ p ≤ 348)) (fun _ => inferInstance),
    ["i"], [], fun _ c => c.l "i" ≤ NQ,
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp)] using h⟩
 
 def L_kI2 : Cl :=
-  ⟨.pc (fun p => 298 ≤ p ∧ p ≤ 316) (fun _ => inferInstance),
+  ⟨.pc (fun p => 322 ≤ p ∧ p ≤ 340) (fun _ => inferInstance),
    ["i", "i2"], [], fun _ c => c.l "i2" = c.l "i",
    fun g g' c c' hg hl hid h => by simpa only [hl "i" (by simp), hl "i2" (by simp)] using h⟩
 
@@ -404,47 +439,47 @@ def G_markW : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hg "mark" (by simp), hid] using h⟩
 
 def G_kChk : Cl :=
-  ⟨.pc (fun p => p = 297) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 321) (fun _ => inferInstance),
    ["i", "i2", "kt"], ["sqi"], fun g c => c.l "i2" = c.l "i" → g "sqi" (c.l "kt") = c.l "i",
    fun g g' c c' hg hl hid h => by simpa only [hg "sqi" (by simp), hl "i" (by simp), hl "i2" (by simp), hl "kt" (by simp)] using h⟩
 
 def G_markD : Cl :=
-  ⟨.pc (fun p => (140 ≤ p ∧ p ≤ 141) ∨ (217 ≤ p ∧ p ≤ 218)) (fun _ => inferInstance),
+  ⟨.pc (fun p => (140 ≤ p ∧ p ≤ 141) ∨ (217 ≤ p ∧ p ≤ 218) ∨ (262 ≤ p ∧ p ≤ 263)) (fun _ => inferInstance),
    ["dt"], ["mark"], fun g c => g "mark" (c.l "dt") ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "mark" (by simp), hl "dt" (by simp)] using h⟩
 
 def G_markK : Cl :=
-  ⟨.or (.and (.pc (fun p => p = 299) (fun _ => inferInstance)) (.loc ["mk"] (fun _ c => c.l "mk" ≠ 0) (fun _ c c' hl hid => by simp only [hl "mk" (by simp), iff_self]))) (.pc (fun p => (300 ≤ p ∧ p ≤ 315)) (fun _ => inferInstance)),
+  ⟨.or (.and (.pc (fun p => p = 323) (fun _ => inferInstance)) (.loc ["mk"] (fun _ c => c.l "mk" ≠ 0) (fun _ c c' hl hid => by simp only [hl "mk" (by simp), iff_self]))) (.pc (fun p => (324 ≤ p ∧ p ≤ 339)) (fun _ => inferInstance)),
    ["kt"], ["mark"], fun g c => g "mark" (c.l "kt") ≠ 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "mark" (by simp), hl "kt" (by simp)] using h⟩
 
 def G_tk1_lo : Cl :=
-  ⟨.and (held1F) (.pc (fun p => (163 ≤ p ∧ p ≤ 281)) (fun _ => inferInstance)),
+  ⟨.and (held1F) (.pc (fun p => (163 ≤ p ∧ p ≤ 305)) (fun _ => inferInstance)),
    ["lo", "tk"], ["lk_next", "lk_owner"], fun g c => g "lk_owner" ((c.l "lo")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "lo")),
    fun g g' c c' hg hl hid h => by simpa only [hg "lk_next" (by simp), hg "lk_owner" (by simp), hl "lo" (by simp), hl "tk" (by simp)] using h⟩
 
 def G_tk1_i : Cl :=
-  ⟨.and (held1F) (.pc (fun p => ¬ (163 ≤ p ∧ p ≤ 281)) (fun _ => inferInstance)),
+  ⟨.and (held1F) (.pc (fun p => ¬ (163 ≤ p ∧ p ≤ 305)) (fun _ => inferInstance)),
    ["i", "tk"], ["lk_next", "lk_owner"], fun g c => g "lk_owner" ((c.l "i")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "i")),
    fun g g' c c' hg hl hid h => by simpa only [hg "lk_next" (by simp), hg "lk_owner" (by simp), hl "i" (by simp), hl "tk" (by simp)] using h⟩
 
 def G_cr1_lo : Cl :=
-  ⟨.and (crit1F) (.pc (fun p => (163 ≤ p ∧ p ≤ 281)) (fun _ => inferInstance)),
+  ⟨.and (crit1F) (.pc (fun p => (163 ≤ p ∧ p ≤ 305)) (fun _ => inferInstance)),
    ["lo", "tk"], ["lk_owner"], fun g c => c.l "tk" = g "lk_owner" ((c.l "lo")),
    fun g g' c c' hg hl hid h => by simpa only [hg "lk_owner" (by simp), hl "lo" (by simp), hl "tk" (by simp)] using h⟩
 
 def G_cr1_i : Cl :=
-  ⟨.and (crit1F) (.pc (fun p => ¬ (163 ≤ p ∧ p ≤ 281)) (fun _ => inferInstance)),
+  ⟨.and (crit1F) (.pc (fun p => ¬ (163 ≤ p ∧ p ≤ 305)) (fun _ => inferInstance)),
    ["i", "tk"], ["lk_owner"], fun g c => c.l "tk" = g "lk_owner" ((c.l "i")),
    fun g g' c c' hg hl hid h => by simpa only [hg "lk_owner" (by simp), hl "i" (by simp), hl "tk" (by simp)] using h⟩
 
 def G_fr1_lo : Cl :=
-  ⟨.and (fresh1F) (.pc (fun p => (163 ≤ p ∧ p ≤ 281)) (fun _ => inferInstance)),
+  ⟨.and (fresh1F) (.pc (fun p => (163 ≤ p ∧ p ≤ 305)) (fun _ => inferInstance)),
    ["lo", "sv"], ["lk_owner"], fun g c => c.l "sv" ≤ g "lk_owner" ((c.l "lo")),
    fun g g' c c' hg hl hid h => by simpa only [hg "lk_owner" (by simp), hl "lo" (by simp), hl "sv" (by simp)] using h⟩
 
 def G_fr1_i : Cl :=
-  ⟨.and (fresh1F) (.pc (fun p => ¬ (163 ≤ p ∧ p ≤ 281)) (fun _ => inferInstance)),
+  ⟨.and (fresh1F) (.pc (fun p => ¬ (163 ≤ p ∧ p ≤ 305)) (fun _ => inferInstance)),
    ["i", "sv"], ["lk_owner"], fun g c => c.l "sv" ≤ g "lk_owner" ((c.l "i")),
    fun g g' c c' hg hl hid h => by simpa only [hg "lk_owner" (by simp), hl "i" (by simp), hl "sv" (by simp)] using h⟩
 
@@ -464,35 +499,35 @@ def G_fr2 : Cl :=
    fun g g' c c' hg hl hid h => by simpa only [hg "lk_owner" (by simp), hl "hi" (by simp), hl "sv2" (by simp)] using h⟩
 
 def G_sqiZa : Cl :=
-  ⟨.pc (fun p => p = 141 ∨ p = 218) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 141 ∨ p = 218 ∨ p = 263) (fun _ => inferInstance),
    ["dt"], ["sqi"], fun g c => g "sqi" (c.l "dt") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "sqi" (by simp), hl "dt" (by simp)] using h⟩
 
 def G_sqiZb : Cl :=
-  ⟨.pc (fun p => p = 315) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 339) (fun _ => inferInstance),
    ["kt"], ["sqi"], fun g c => g "sqi" (c.l "kt") = 0,
    fun g g' c c' hg hl hid h => by simpa only [hg "sqi" (by simp), hl "kt" (by simp)] using h⟩
 
 def G_mvSqi : Cl :=
-  ⟨.pc (fun p => p = 248 ∨ (250 ≤ p ∧ p ≤ 266)) (fun _ => inferInstance),
+  ⟨.pc (fun p => p = 272 ∨ (274 ≤ p ∧ p ≤ 290)) (fun _ => inferInstance),
    ["i", "nc"], ["sqi"], fun g c => g "sqi" (c.l "nc") = c.l "i",
    fun g g' c c' hg hl hid h => by simpa only [hg "sqi" (by simp), hl "i" (by simp), hl "nc" (by simp)] using h⟩
 
 def locCl : List Cl :=
-  [L_pcMax, L_dead, L_chanA, L_chanB, L_chanDa, L_chanDb, L_wT, L_wI, L_kI, L_rI, L_rJ, L_rLoHi, L_rLo1, L_rLo2, L_rLt, L_rGe, L_hl2, L_eW1, L_eW2, L_eM1, L_eM2, L_uD1a, L_uD1b, L_uD2a, L_uD2b, L_uMa, L_uMb, L_uKa, L_uKb, L_dD1a, L_dD1b, L_rs1, L_dD2a, L_dD2b, L_rs2, L_nq, L_ncZ, L_scanNZ, L_ncNZ, L_rIJ, L_kT, L_kTc, L_kR, L_kNZ, L_kQ, L_kI2, L_rRet, L_mk56, L_r0, L_uP0, L_uP1, L_uN0, L_uN1, L_eT0, L_eT1]
+  [L_pcMax, L_dead, L_chanA, L_chanB, L_chanDa, L_chanDb, L_wT, L_wI, L_kI, L_rI, L_rJ, L_rLoHi, L_rLo1, L_rLo2, L_rLt, L_rGe, L_hl2, L_eW1, L_eW2, L_eM1, L_eM2, L_uD1a, L_uD1b, L_uD2a, L_uD2b, L_uMa, L_uMb, L_uD3a, L_uD3b, L_dD3a, L_dD3b, L_rs3, L_mkNZ, L_mk0, L_uKa, L_uKb, L_dD1a, L_dD1b, L_rs1, L_dD2a, L_dD2b, L_rs2, L_nq, L_ncZ, L_scanNZ, L_ncNZ, L_rIJ, L_kT, L_kTc, L_kR, L_kNZ, L_kQ, L_kI2, L_rRet, L_mk56, L_r0, L_uP0, L_uP1, L_uN0, L_uN1, L_eT0, L_eT1]
 
 theorem L_pcMax_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 0 = (¬ (c.pc ≤ 325) → False) := rfl
+    OblAt g c locCl 0 = (¬ (c.pc ≤ 349) → False) := rfl
 theorem L_dead_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 1 = (¬ (c.pc ≠ 68 ∧ c.pc ≠ 320) → False) := rfl
+    OblAt g c locCl 1 = (¬ (c.pc ≠ 68 ∧ c.pc ≠ 344) → False) := rfl
 theorem L_chanA_at (g : Store) (c : Cpu) :
     OblAt g c locCl 2 = (5 ≤ c.pc → c.l "c.a" < 2) := rfl
 theorem L_chanB_at (g : Store) (c : Cpu) :
     OblAt g c locCl 3 = (6 ≤ c.pc → c.l "c.b" < 2) := rfl
 theorem L_chanDa_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 4 = (152 ≤ c.pc ∧ c.pc ≤ 281 → c.l "d.a" < 2) := rfl
+    OblAt g c locCl 4 = (152 ≤ c.pc ∧ c.pc ≤ 305 → c.l "d.a" < 2) := rfl
 theorem L_chanDb_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 5 = (153 ≤ c.pc ∧ c.pc ≤ 281 → c.l "d.b" < 2) := rfl
+    OblAt g c locCl 5 = (153 ≤ c.pc ∧ c.pc ≤ 305 → c.l "d.b" < 2) := rfl
 theorem L_wT_at (g : Store) (c : Cpu) :
     OblAt g c locCl 6 = (13 ≤ c.pc ∧ c.pc ≤ 92 → c.l "t" = c.id + 1) := rfl
 theorem L_wI_at (g : Store) (c : Cpu) :
@@ -500,11 +535,11 @@ theorem L_wI_at (g : Store) (c : Cpu) :
 theorem L_kI_at (g : Store) (c : Cpu) :
     OblAt g c locCl 8 = (96 ≤ c.pc ∧ c.pc ≤ 149 → c.l "i" = c.l "c.a" % 2 + 1) := rfl
 theorem L_rI_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 9 = (156 ≤ c.pc ∧ c.pc ≤ 281 → c.l "i" = c.l "c.a" % 2 + 1) := rfl
+    OblAt g c locCl 9 = (156 ≤ c.pc ∧ c.pc ≤ 305 → c.l "i" = c.l "c.a" % 2 + 1) := rfl
 theorem L_rJ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 10 = (157 ≤ c.pc ∧ c.pc ≤ 281 → c.l "j" = c.l "d.a" % 2 + 1) := rfl
+    OblAt g c locCl 10 = (157 ≤ c.pc ∧ c.pc ≤ 305 → c.l "j" = c.l "d.a" % 2 + 1) := rfl
 theorem L_rLoHi_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 11 = (c.pc = 160 ∨ (163 ≤ c.pc ∧ c.pc ≤ 281) → (c.l "lo" = c.l "i" ∧ c.l "hi" = c.l "j" ∧ c.l "i" < c.l "j") ∨ (c.l "lo" = c.l "j" ∧ c.l "hi" = c.l "i" ∧ ¬ c.l "i" < c.l "j")) := rfl
+    OblAt g c locCl 11 = (c.pc = 160 ∨ (163 ≤ c.pc ∧ c.pc ≤ 305) → (c.l "lo" = c.l "i" ∧ c.l "hi" = c.l "j" ∧ c.l "i" < c.l "j") ∨ (c.l "lo" = c.l "j" ∧ c.l "hi" = c.l "i" ∧ ¬ c.l "i" < c.l "j")) := rfl
 theorem L_rLo1_at (g : Store) (c : Cpu) :
     OblAt g c locCl 12 = (c.pc = 159 → c.l "lo" = c.l "i" ∧ c.l "i" < c.l "j") := rfl
 theorem L_rLo2_at (g : Store) (c : Cpu) :
@@ -514,15 +549,15 @@ theorem L_rLt_at (g : Store) (c : Cpu) :
 theorem L_rGe_at (g : Store) (c : Cpu) :
     OblAt g c locCl 15 = (c.pc = 161 → ¬ c.l "i" < c.l "j") := rfl
 theorem L_hl2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 16 = ((171 ≤ c.pc ∧ c.pc ≤ 178) ∨ c.pc = 276 → c.l "hi" ≠ c.l "lo") := rfl
+    OblAt g c locCl 16 = ((171 ≤ c.pc ∧ c.pc ≤ 178) ∨ c.pc = 300 → c.l "hi" ≠ c.l "lo") := rfl
 theorem L_eW1_at (g : Store) (c : Cpu) :
     OblAt g c locCl 17 = (70 ≤ c.pc ∧ c.pc ≤ 78 → c.l "eq" = c.l "i") := rfl
 theorem L_eW2_at (g : Store) (c : Cpu) :
     OblAt g c locCl 18 = (71 ≤ c.pc ∧ c.pc ≤ 78 → c.l "et" = c.l "t") := rfl
 theorem L_eM1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 19 = (257 ≤ c.pc ∧ c.pc ≤ 265 → c.l "eq" = c.l "j") := rfl
+    OblAt g c locCl 19 = (281 ≤ c.pc ∧ c.pc ≤ 289 → c.l "eq" = c.l "j") := rfl
 theorem L_eM2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 20 = (258 ≤ c.pc ∧ c.pc ≤ 265 → c.l "et" = c.l "nc") := rfl
+    OblAt g c locCl 20 = (282 ≤ c.pc ∧ c.pc ≤ 289 → c.l "et" = c.l "nc") := rfl
 theorem L_uD1a_at (g : Store) (c : Cpu) :
     OblAt g c locCl 21 = (126 ≤ c.pc ∧ c.pc ≤ 141 → c.l "uq" = c.l "i") := rfl
 theorem L_uD1b_at (g : Store) (c : Cpu) :
@@ -532,65 +567,79 @@ theorem L_uD2a_at (g : Store) (c : Cpu) :
 theorem L_uD2b_at (g : Store) (c : Cpu) :
     OblAt g c locCl 24 = (204 ≤ c.pc ∧ c.pc ≤ 218 → c.l "ut" = c.l "nc") := rfl
 theorem L_uMa_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 25 = (243 ≤ c.pc ∧ c.pc ≤ 266 → c.l "uq" = c.l "i") := rfl
+    OblAt g c locCl 25 = (267 ≤ c.pc ∧ c.pc ≤ 290 → c.l "uq" = c.l "i") := rfl
 theorem L_uMb_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 26 = (244 ≤ c.pc ∧ c.pc ≤ 266 → c.l "ut" = c.l "nc") := rfl
+    OblAt g c locCl 26 = (268 ≤ c.pc ∧ c.pc ≤ 290 → c.l "ut" = c.l "nc") := rfl
+theorem L_uD3a_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 27 = (248 ≤ c.pc ∧ c.pc ≤ 263 → c.l "uq" = c.l "i") := rfl
+theorem L_uD3b_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 28 = (249 ≤ c.pc ∧ c.pc ≤ 263 → c.l "ut" = c.l "nc") := rfl
+theorem L_dD3a_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 29 = (245 ≤ c.pc ∧ c.pc ≤ 263 → c.l "dq" = c.l "i") := rfl
+theorem L_dD3b_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 30 = (246 ≤ c.pc ∧ c.pc ≤ 263 → c.l "dt" = c.l "nc") := rfl
+theorem L_rs3_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 31 = (247 ≤ c.pc ∧ c.pc ≤ 261 → c.l "reason" = c.l "mk") := rfl
+theorem L_mkNZ_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 32 = (244 ≤ c.pc ∧ c.pc ≤ 261 → c.l "mk" ≠ 0) := rfl
+theorem L_mk0_at (g : Store) (c : Cpu) :
+    OblAt g c locCl 33 = (265 ≤ c.pc ∧ c.pc ≤ 293 → c.l "mk" = 0) := rfl
 theorem L_uKa_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 27 = (301 ≤ c.pc ∧ c.pc ≤ 315 → c.l "uq" = c.l "i") := rfl
+    OblAt g c locCl 34 = (325 ≤ c.pc ∧ c.pc ≤ 339 → c.l "uq" = c.l "i") := rfl
 theorem L_uKb_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 28 = (302 ≤ c.pc ∧ c.pc ≤ 315 → c.l "ut" = c.l "kt") := rfl
+    OblAt g c locCl 35 = (326 ≤ c.pc ∧ c.pc ≤ 339 → c.l "ut" = c.l "kt") := rfl
 theorem L_dD1a_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 29 = (123 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dq" = c.l "i") := rfl
+    OblAt g c locCl 36 = (123 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dq" = c.l "i") := rfl
 theorem L_dD1b_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 30 = (124 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dt" = c.l "nc") := rfl
+    OblAt g c locCl 37 = (124 ≤ c.pc ∧ c.pc ≤ 141 → c.l "dt" = c.l "nc") := rfl
 theorem L_rs1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 31 = (125 ≤ c.pc ∧ c.pc ≤ 139 → c.l "reason" = 1) := rfl
+    OblAt g c locCl 38 = (125 ≤ c.pc ∧ c.pc ≤ 139 → c.l "reason" = 1) := rfl
 theorem L_dD2a_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 32 = (200 ≤ c.pc ∧ c.pc ≤ 218 → c.l "dq" = c.l "i") := rfl
+    OblAt g c locCl 39 = (200 ≤ c.pc ∧ c.pc ≤ 218 → c.l "dq" = c.l "i") := rfl
 theorem L_dD2b_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 33 = (201 ≤ c.pc ∧ c.pc ≤ 218 → c.l "dt" = c.l "nc") := rfl
+    OblAt g c locCl 40 = (201 ≤ c.pc ∧ c.pc ≤ 218 → c.l "dt" = c.l "nc") := rfl
 theorem L_rs2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 34 = (202 ≤ c.pc ∧ c.pc ≤ 216 → c.l "reason" = 1) := rfl
+    OblAt g c locCl 41 = (202 ≤ c.pc ∧ c.pc ≤ 216 → c.l "reason" = 1) := rfl
 theorem L_nq_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 35 = ((110 ≤ c.pc ∧ c.pc ≤ 120) ∨ (187 ≤ c.pc ∧ c.pc ≤ 197) ∨ (229 ≤ c.pc ∧ c.pc ≤ 239) → c.l "nq" = c.l "i") := rfl
+    OblAt g c locCl 42 = ((110 ≤ c.pc ∧ c.pc ≤ 120) ∨ (187 ≤ c.pc ∧ c.pc ≤ 197) ∨ (229 ≤ c.pc ∧ c.pc ≤ 239) → c.l "nq" = c.l "i") := rfl
 theorem L_ncZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 36 = (c.pc = 108 ∨ c.pc = 109 ∨ c.pc = 185 ∨ c.pc = 186 ∨ c.pc = 227 ∨ c.pc = 228 → c.l "nc" = 0) := rfl
+    OblAt g c locCl 43 = (c.pc = 108 ∨ c.pc = 109 ∨ c.pc = 185 ∨ c.pc = 186 ∨ c.pc = 227 ∨ c.pc = 228 → c.l "nc" = 0) := rfl
 theorem L_scanNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 37 = ((113 ≤ c.pc ∧ c.pc ≤ 118) ∨ (190 ≤ c.pc ∧ c.pc ≤ 195) ∨ (232 ≤ c.pc ∧ c.pc ≤ 237) → c.l "nc" ≠ 0) := rfl
+    OblAt g c locCl 44 = ((113 ≤ c.pc ∧ c.pc ≤ 118) ∨ (190 ≤ c.pc ∧ c.pc ≤ 195) ∨ (232 ≤ c.pc ∧ c.pc ≤ 237) → c.l "nc" ≠ 0) := rfl
 theorem L_ncNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 38 = ((122 ≤ c.pc ∧ c.pc ≤ 141) ∨ (199 ≤ c.pc ∧ c.pc ≤ 218) ∨ (241 ≤ c.pc ∧ c.pc ≤ 269) → c.l "nc" ≠ 0) := rfl
+    OblAt g c locCl 45 = ((122 ≤ c.pc ∧ c.pc ≤ 141) ∨ (199 ≤ c.pc ∧ c.pc ≤ 218) ∨ (241 ≤ c.pc ∧ c.pc ≤ 293) → c.l "nc" ≠ 0) := rfl
 theorem L_rIJ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 39 = (242 ≤ c.pc ∧ c.pc ≤ 266 → c.l "i" ≠ c.l "j") := rfl
+    OblAt g c locCl 46 = (266 ≤ c.pc ∧ c.pc ≤ 290 → c.l "i" ≠ c.l "j") := rfl
 theorem L_kT_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 40 = (284 ≤ c.pc ∧ c.pc ≤ 324 → 1 ≤ c.l "kt" ∧ c.l "kt" ≤ NTH) := rfl
+    OblAt g c locCl 47 = (308 ≤ c.pc ∧ c.pc ≤ 348 → 1 ≤ c.l "kt" ∧ c.l "kt" ≤ NTH) := rfl
 theorem L_kTc_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 41 = (c.pc = 283 → c.l "kt" < NTH) := rfl
+    OblAt g c locCl 48 = (c.pc = 307 → c.l "kt" < NTH) := rfl
 theorem L_kR_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 42 = (286 ≤ c.pc ∧ c.pc ≤ 324 → c.l "kr" ≠ 0) := rfl
+    OblAt g c locCl 49 = (310 ≤ c.pc ∧ c.pc ≤ 348 → c.l "kr" ≠ 0) := rfl
 theorem L_kNZ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 43 = ((289 ≤ c.pc ∧ c.pc ≤ 317) ∨ c.pc = 321 → c.l "i" ≠ 0) := rfl
+    OblAt g c locCl 50 = ((313 ≤ c.pc ∧ c.pc ≤ 341) ∨ c.pc = 345 → c.l "i" ≠ 0) := rfl
 theorem L_kQ_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 44 = ((288 ≤ c.pc ∧ c.pc ≤ 317) ∨ (321 ≤ c.pc ∧ c.pc ≤ 324) → c.l "i" ≤ NQ) := rfl
+    OblAt g c locCl 51 = ((312 ≤ c.pc ∧ c.pc ≤ 341) ∨ (345 ≤ c.pc ∧ c.pc ≤ 348) → c.l "i" ≤ NQ) := rfl
 theorem L_kI2_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 45 = (298 ≤ c.pc ∧ c.pc ≤ 316 → c.l "i2" = c.l "i") := rfl
+    OblAt g c locCl 52 = (322 ≤ c.pc ∧ c.pc ≤ 340 → c.l "i2" = c.l "i") := rfl
 theorem L_rRet_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 46 = (c.pc = 57 ∨ c.pc = 59 ∨ (62 ≤ c.pc ∧ c.pc ≤ 67) ∨ c.pc = 92 → c.l "r" ≠ 0) := rfl
+    OblAt g c locCl 53 = (c.pc = 57 ∨ c.pc = 59 ∨ (62 ≤ c.pc ∧ c.pc ≤ 67) ∨ c.pc = 92 → c.l "r" ≠ 0) := rfl
 theorem L_mk56_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 47 = (c.pc = 56 → c.l "mark" ≠ 0) := rfl
+    OblAt g c locCl 54 = (c.pc = 56 → c.l "mark" ≠ 0) := rfl
 theorem L_r0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 48 = (45 ≤ c.pc ∧ c.pc ≤ 55 → c.l "r" = 0) := rfl
+    OblAt g c locCl 55 = (45 ≤ c.pc ∧ c.pc ≤ 55 → c.l "r" = 0) := rfl
 theorem L_uP0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 49 = (unlAt c 3 ∨ unlAt c 4 → c.l "p" = 0) := rfl
+    OblAt g c locCl 56 = (unlAt c 3 ∨ unlAt c 4 → c.l "p" = 0) := rfl
 theorem L_uP1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 50 = (unlAt c 5 → c.l "p" ≠ 0) := rfl
+    OblAt g c locCl 57 = (unlAt c 5 → c.l "p" ≠ 0) := rfl
 theorem L_uN0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 51 = (unlAt c 7 ∨ unlAt c 8 → c.l "nx" = 0) := rfl
+    OblAt g c locCl 58 = (unlAt c 7 ∨ unlAt c 8 → c.l "nx" = 0) := rfl
 theorem L_uN1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 52 = (unlAt c 9 → c.l "nx" ≠ 0) := rfl
+    OblAt g c locCl 59 = (unlAt c 9 → c.l "nx" ≠ 0) := rfl
 theorem L_eT0_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 53 = (enqAt c 4 ∨ enqAt c 5 → c.l "tl" = 0) := rfl
+    OblAt g c locCl 60 = (enqAt c 4 ∨ enqAt c 5 → c.l "tl" = 0) := rfl
 theorem L_eT1_at (g : Store) (c : Cpu) :
-    OblAt g c locCl 54 = (enqAt c 6 → c.l "tl" ≠ 0) := rfl
+    OblAt g c locCl 61 = (enqAt c 6 → c.l "tl" ≠ 0) := rfl
 
 def globCl : List Cl :=
   [G_cur, G_wSqi, G_sqiRun, G_running, G_awake, G_st2, G_markW, G_kChk, G_markD, G_markK, G_tk1_lo, G_tk1_i, G_cr1_lo, G_cr1_i, G_fr1_lo, G_fr1_i, G_tk2, G_cr2, G_fr2, G_sqiZa, G_sqiZb, G_mvSqi]
@@ -610,23 +659,23 @@ theorem G_st2_at (g : Store) (c : Cpu) :
 theorem G_markW_at (g : Store) (c : Cpu) :
     OblAt g c globCl 6 = (87 ≤ c.pc ∧ c.pc ≤ 91 → g "mark" (c.id + 1) ≠ 0) := rfl
 theorem G_kChk_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 7 = (c.pc = 297 → c.l "i2" = c.l "i" → g "sqi" (c.l "kt") = c.l "i") := rfl
+    OblAt g c globCl 7 = (c.pc = 321 → c.l "i2" = c.l "i" → g "sqi" (c.l "kt") = c.l "i") := rfl
 theorem G_markD_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 8 = ((140 ≤ c.pc ∧ c.pc ≤ 141) ∨ (217 ≤ c.pc ∧ c.pc ≤ 218) → g "mark" (c.l "dt") ≠ 0) := rfl
+    OblAt g c globCl 8 = ((140 ≤ c.pc ∧ c.pc ≤ 141) ∨ (217 ≤ c.pc ∧ c.pc ≤ 218) ∨ (262 ≤ c.pc ∧ c.pc ≤ 263) → g "mark" (c.l "dt") ≠ 0) := rfl
 theorem G_markK_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 9 = ((c.pc = 299 ∧ c.l "mk" ≠ 0) ∨ (300 ≤ c.pc ∧ c.pc ≤ 315) → g "mark" (c.l "kt") ≠ 0) := rfl
+    OblAt g c globCl 9 = ((c.pc = 323 ∧ c.l "mk" ≠ 0) ∨ (324 ≤ c.pc ∧ c.pc ≤ 339) → g "mark" (c.l "kt") ≠ 0) := rfl
 theorem G_tk1_lo_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 10 = (held1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281) → g "lk_owner" ((c.l "lo")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "lo"))) := rfl
+    OblAt g c globCl 10 = (held1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305) → g "lk_owner" ((c.l "lo")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "lo"))) := rfl
 theorem G_tk1_i_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 11 = (held1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281) → g "lk_owner" ((c.l "i")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "i"))) := rfl
+    OblAt g c globCl 11 = (held1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) → g "lk_owner" ((c.l "i")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "i"))) := rfl
 theorem G_cr1_lo_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 12 = (crit1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281) → c.l "tk" = g "lk_owner" ((c.l "lo"))) := rfl
+    OblAt g c globCl 12 = (crit1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305) → c.l "tk" = g "lk_owner" ((c.l "lo"))) := rfl
 theorem G_cr1_i_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 13 = (crit1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281) → c.l "tk" = g "lk_owner" ((c.l "i"))) := rfl
+    OblAt g c globCl 13 = (crit1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) → c.l "tk" = g "lk_owner" ((c.l "i"))) := rfl
 theorem G_fr1_lo_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 14 = (fresh1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281) → c.l "sv" ≤ g "lk_owner" ((c.l "lo"))) := rfl
+    OblAt g c globCl 14 = (fresh1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305) → c.l "sv" ≤ g "lk_owner" ((c.l "lo"))) := rfl
 theorem G_fr1_i_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 15 = (fresh1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281) → c.l "sv" ≤ g "lk_owner" ((c.l "i"))) := rfl
+    OblAt g c globCl 15 = (fresh1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) → c.l "sv" ≤ g "lk_owner" ((c.l "i"))) := rfl
 theorem G_tk2_at (g : Store) (c : Cpu) :
     OblAt g c globCl 16 = (held2 c → g "lk_owner" (c.l "hi") ≤ c.l "tk2" ∧ c.l "tk2" < g "lk_next" (c.l "hi")) := rfl
 theorem G_cr2_at (g : Store) (c : Cpu) :
@@ -634,68 +683,68 @@ theorem G_cr2_at (g : Store) (c : Cpu) :
 theorem G_fr2_at (g : Store) (c : Cpu) :
     OblAt g c globCl 18 = (fresh2 c → c.l "sv2" ≤ g "lk_owner" (c.l "hi")) := rfl
 theorem G_sqiZa_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 19 = (c.pc = 141 ∨ c.pc = 218 → g "sqi" (c.l "dt") = 0) := rfl
+    OblAt g c globCl 19 = (c.pc = 141 ∨ c.pc = 218 ∨ c.pc = 263 → g "sqi" (c.l "dt") = 0) := rfl
 theorem G_sqiZb_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 20 = (c.pc = 315 → g "sqi" (c.l "kt") = 0) := rfl
+    OblAt g c globCl 20 = (c.pc = 339 → g "sqi" (c.l "kt") = 0) := rfl
 theorem G_mvSqi_at (g : Store) (c : Cpu) :
-    OblAt g c globCl 21 = (c.pc = 248 ∨ (250 ≤ c.pc ∧ c.pc ≤ 266) → g "sqi" (c.l "nc") = c.l "i") := rfl
+    OblAt g c globCl 21 = (c.pc = 272 ∨ (274 ≤ c.pc ∧ c.pc ≤ 290) → g "sqi" (c.l "nc") = c.l "i") := rfl
 
 /-! ## The lock of slot 1, by its range -/
 
-theorem lk1_lo (c : Cpu) (h : 163 ≤ c.pc ∧ c.pc ≤ 281) : lk1 c = c.l "lo" := by
+theorem lk1_lo (c : Cpu) (h : 163 ≤ c.pc ∧ c.pc ≤ 305) : lk1 c = c.l "lo" := by
   unfold lk1; split
   · rfl
   · contradiction
-theorem lk1_i (c : Cpu) (h : ¬ (163 ≤ c.pc ∧ c.pc ≤ 281)) : lk1 c = c.l "i" := by
+theorem lk1_i (c : Cpu) (h : ¬ (163 ≤ c.pc ∧ c.pc ≤ 305)) : lk1 c = c.l "i" := by
   unfold lk1; split
   · contradiction
   · rfl
 
-theorem GlobOK.tk1_lo {g : Store} {c : Cpu} (h : GlobOK g c) (ha : held1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281)) :
+theorem GlobOK.tk1_lo {g : Store} {c : Cpu} (h : GlobOK g c) (ha : held1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305)) :
     g "lk_owner" ((c.l "lo")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "lo")) := by
   have e := h.tk1 ha.1; rw [lk1_lo c ha.2] at e; exact e
-theorem GlobOK.tk1_i {g : Store} {c : Cpu} (h : GlobOK g c) (ha : held1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281)) :
+theorem GlobOK.tk1_i {g : Store} {c : Cpu} (h : GlobOK g c) (ha : held1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305)) :
     g "lk_owner" ((c.l "i")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "i")) := by
   have e := h.tk1 ha.1; rw [lk1_i c ha.2] at e; exact e
-theorem GlobOK.tk1_of {g : Store} {c : Cpu} (a : held1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281) → g "lk_owner" ((c.l "lo")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "lo")))
-    (b : held1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281) → g "lk_owner" ((c.l "i")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "i"))) : held1 c → g "lk_owner" (lk1 c) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" (lk1 c) := by
+theorem GlobOK.tk1_of {g : Store} {c : Cpu} (a : held1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305) → g "lk_owner" ((c.l "lo")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "lo")))
+    (b : held1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) → g "lk_owner" ((c.l "i")) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" ((c.l "i"))) : held1 c → g "lk_owner" (lk1 c) ≤ c.l "tk" ∧ c.l "tk" < g "lk_next" (lk1 c) := by
   intro hh
-  by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 281
+  by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 305
   · rw [lk1_lo c hr]; exact a ⟨hh, hr⟩
   · rw [lk1_i c hr]; exact b ⟨hh, hr⟩
 
-theorem GlobOK.cr1_lo {g : Store} {c : Cpu} (h : GlobOK g c) (ha : crit1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281)) :
+theorem GlobOK.cr1_lo {g : Store} {c : Cpu} (h : GlobOK g c) (ha : crit1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305)) :
     c.l "tk" = g "lk_owner" ((c.l "lo")) := by
   have e := h.cr1 ha.1; rw [lk1_lo c ha.2] at e; exact e
-theorem GlobOK.cr1_i {g : Store} {c : Cpu} (h : GlobOK g c) (ha : crit1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281)) :
+theorem GlobOK.cr1_i {g : Store} {c : Cpu} (h : GlobOK g c) (ha : crit1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305)) :
     c.l "tk" = g "lk_owner" ((c.l "i")) := by
   have e := h.cr1 ha.1; rw [lk1_i c ha.2] at e; exact e
-theorem GlobOK.cr1_of {g : Store} {c : Cpu} (a : crit1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281) → c.l "tk" = g "lk_owner" ((c.l "lo")))
-    (b : crit1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281) → c.l "tk" = g "lk_owner" ((c.l "i"))) : crit1 c → c.l "tk" = g "lk_owner" (lk1 c) := by
+theorem GlobOK.cr1_of {g : Store} {c : Cpu} (a : crit1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305) → c.l "tk" = g "lk_owner" ((c.l "lo")))
+    (b : crit1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) → c.l "tk" = g "lk_owner" ((c.l "i"))) : crit1 c → c.l "tk" = g "lk_owner" (lk1 c) := by
   intro hh
-  by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 281
+  by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 305
   · rw [lk1_lo c hr]; exact a ⟨hh, hr⟩
   · rw [lk1_i c hr]; exact b ⟨hh, hr⟩
 
-theorem GlobOK.fr1_lo {g : Store} {c : Cpu} (h : GlobOK g c) (ha : fresh1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281)) :
+theorem GlobOK.fr1_lo {g : Store} {c : Cpu} (h : GlobOK g c) (ha : fresh1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305)) :
     c.l "sv" ≤ g "lk_owner" ((c.l "lo")) := by
   have e := h.fr1 ha.1; rw [lk1_lo c ha.2] at e; exact e
-theorem GlobOK.fr1_i {g : Store} {c : Cpu} (h : GlobOK g c) (ha : fresh1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281)) :
+theorem GlobOK.fr1_i {g : Store} {c : Cpu} (h : GlobOK g c) (ha : fresh1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305)) :
     c.l "sv" ≤ g "lk_owner" ((c.l "i")) := by
   have e := h.fr1 ha.1; rw [lk1_i c ha.2] at e; exact e
-theorem GlobOK.fr1_of {g : Store} {c : Cpu} (a : fresh1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 281) → c.l "sv" ≤ g "lk_owner" ((c.l "lo")))
-    (b : fresh1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 281) → c.l "sv" ≤ g "lk_owner" ((c.l "i"))) : fresh1 c → c.l "sv" ≤ g "lk_owner" (lk1 c) := by
+theorem GlobOK.fr1_of {g : Store} {c : Cpu} (a : fresh1 c ∧ (163 ≤ c.pc ∧ c.pc ≤ 305) → c.l "sv" ≤ g "lk_owner" ((c.l "lo")))
+    (b : fresh1 c ∧ ¬ (163 ≤ c.pc ∧ c.pc ≤ 305) → c.l "sv" ≤ g "lk_owner" ((c.l "i"))) : fresh1 c → c.l "sv" ≤ g "lk_owner" (lk1 c) := by
   intro hh
-  by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 281
+  by_cases hr : 163 ≤ c.pc ∧ c.pc ≤ 305
   · rw [lk1_lo c hr]; exact a ⟨hh, hr⟩
   · rw [lk1_i c hr]; exact b ⟨hh, hr⟩
 
 theorem LocOK.all {c : Cpu} (h : LocOK c) (g : Store) : AllCl g c locCl :=
-  ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨h.chanA, ⟨h.chanB, ⟨h.chanDa, ⟨h.chanDb, ⟨h.wT, ⟨h.wI, ⟨h.kI, ⟨h.rI, ⟨h.rJ, ⟨h.rLoHi, ⟨h.rLo1, ⟨h.rLo2, ⟨h.rLt, ⟨h.rGe, ⟨h.hl2, ⟨h.eW1, ⟨h.eW2, ⟨h.eM1, ⟨h.eM2, ⟨h.uD1a, ⟨h.uD1b, ⟨h.uD2a, ⟨h.uD2b, ⟨h.uMa, ⟨h.uMb, ⟨h.uKa, ⟨h.uKb, ⟨h.dD1a, ⟨h.dD1b, ⟨h.rs1, ⟨h.dD2a, ⟨h.dD2b, ⟨h.rs2, ⟨h.nq, ⟨h.ncZ, ⟨h.scanNZ, ⟨h.ncNZ, ⟨h.rIJ, ⟨h.kT, ⟨h.kTc, ⟨h.kR, ⟨h.kNZ, ⟨h.kQ, ⟨h.kI2, ⟨h.rRet, ⟨h.mk56, ⟨h.r0, ⟨h.uP0, ⟨h.uP1, ⟨h.uN0, ⟨h.uN1, ⟨h.eT0, ⟨h.eT1, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  ⟨fun hn => hn h.pcMax, ⟨fun hn => hn h.dead, ⟨h.chanA, ⟨h.chanB, ⟨h.chanDa, ⟨h.chanDb, ⟨h.wT, ⟨h.wI, ⟨h.kI, ⟨h.rI, ⟨h.rJ, ⟨h.rLoHi, ⟨h.rLo1, ⟨h.rLo2, ⟨h.rLt, ⟨h.rGe, ⟨h.hl2, ⟨h.eW1, ⟨h.eW2, ⟨h.eM1, ⟨h.eM2, ⟨h.uD1a, ⟨h.uD1b, ⟨h.uD2a, ⟨h.uD2b, ⟨h.uMa, ⟨h.uMb, ⟨h.uD3a, ⟨h.uD3b, ⟨h.dD3a, ⟨h.dD3b, ⟨h.rs3, ⟨h.mkNZ, ⟨h.mk0, ⟨h.uKa, ⟨h.uKb, ⟨h.dD1a, ⟨h.dD1b, ⟨h.rs1, ⟨h.dD2a, ⟨h.dD2b, ⟨h.rs2, ⟨h.nq, ⟨h.ncZ, ⟨h.scanNZ, ⟨h.ncNZ, ⟨h.rIJ, ⟨h.kT, ⟨h.kTc, ⟨h.kR, ⟨h.kNZ, ⟨h.kQ, ⟨h.kI2, ⟨h.rRet, ⟨h.mk56, ⟨h.r0, ⟨h.uP0, ⟨h.uP1, ⟨h.uN0, ⟨h.uN1, ⟨h.eT0, ⟨h.eT1, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
 
 theorem LocOK.of_all {c : Cpu} {g : Store} (h : AllCl g c locCl) : LocOK c := by
-  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, _⟩ := h
-  exact ⟨Classical.not_not.1 a0, Classical.not_not.1 a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54⟩
+  obtain ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61, _⟩ := h
+  exact ⟨Classical.not_not.1 a0, Classical.not_not.1 a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49, a50, a51, a52, a53, a54, a55, a56, a57, a58, a59, a60, a61⟩
 
 theorem GlobOK.all {g : Store} {c : Cpu} (h : GlobOK g c) : AllCl g c globCl :=
   ⟨h.cur, ⟨h.wSqi, ⟨h.sqiRun, ⟨fun ha => h.running ha.1 ha.2, ⟨h.awake, ⟨h.st2, ⟨h.markW, ⟨h.kChk, ⟨h.markD, ⟨h.markK, ⟨fun ha => h.tk1_lo ha, ⟨fun ha => h.tk1_i ha, ⟨fun ha => h.cr1_lo ha, ⟨fun ha => h.cr1_i ha, ⟨fun ha => h.fr1_lo ha, ⟨fun ha => h.fr1_i ha, ⟨h.tk2, ⟨h.cr2, ⟨h.fr2, ⟨h.sqiZ.1, ⟨h.sqiZ.2, ⟨h.mvSqi, trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
@@ -729,7 +778,7 @@ What a pc is left to prove of a clause the check excepts is stated
 by index (`OblAt`); these open it. -/
 
 macro "loc_open" : tactic =>
-  `(tactic| simp only [L_pcMax_at, L_dead_at, L_chanA_at, L_chanB_at, L_chanDa_at, L_chanDb_at, L_wT_at, L_wI_at, L_kI_at, L_rI_at, L_rJ_at, L_rLoHi_at, L_rLo1_at, L_rLo2_at, L_rLt_at, L_rGe_at, L_hl2_at, L_eW1_at, L_eW2_at, L_eM1_at, L_eM2_at, L_uD1a_at, L_uD1b_at, L_uD2a_at, L_uD2b_at, L_uMa_at, L_uMb_at, L_uKa_at, L_uKb_at, L_dD1a_at, L_dD1b_at, L_rs1_at, L_dD2a_at, L_dD2b_at, L_rs2_at, L_nq_at, L_ncZ_at, L_scanNZ_at, L_ncNZ_at, L_rIJ_at, L_kT_at, L_kTc_at, L_kR_at, L_kNZ_at, L_kQ_at, L_kI2_at, L_rRet_at, L_mk56_at, L_r0_at, L_uP0_at, L_uP1_at, L_uN0_at, L_uN1_at, L_eT0_at, L_eT1_at])
+  `(tactic| simp only [L_pcMax_at, L_dead_at, L_chanA_at, L_chanB_at, L_chanDa_at, L_chanDb_at, L_wT_at, L_wI_at, L_kI_at, L_rI_at, L_rJ_at, L_rLoHi_at, L_rLo1_at, L_rLo2_at, L_rLt_at, L_rGe_at, L_hl2_at, L_eW1_at, L_eW2_at, L_eM1_at, L_eM2_at, L_uD1a_at, L_uD1b_at, L_uD2a_at, L_uD2b_at, L_uMa_at, L_uMb_at, L_uD3a_at, L_uD3b_at, L_dD3a_at, L_dD3b_at, L_rs3_at, L_mkNZ_at, L_mk0_at, L_uKa_at, L_uKb_at, L_dD1a_at, L_dD1b_at, L_rs1_at, L_dD2a_at, L_dD2b_at, L_rs2_at, L_nq_at, L_ncZ_at, L_scanNZ_at, L_ncNZ_at, L_rIJ_at, L_kT_at, L_kTc_at, L_kR_at, L_kNZ_at, L_kQ_at, L_kI2_at, L_rRet_at, L_mk56_at, L_r0_at, L_uP0_at, L_uP1_at, L_uN0_at, L_uN1_at, L_eT0_at, L_eT1_at])
 macro "glob_open" : tactic =>
   `(tactic| simp only [G_cur_at, G_wSqi_at, G_sqiRun_at, G_running_at, G_awake_at, G_st2_at, G_markW_at, G_kChk_at, G_markD_at, G_markK_at, G_tk1_lo_at, G_tk1_i_at, G_cr1_lo_at, G_cr1_i_at, G_fr1_lo_at, G_fr1_i_at, G_tk2_at, G_cr2_at, G_fr2_at, G_sqiZa_at, G_sqiZb_at, G_mvSqi_at])
 

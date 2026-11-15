@@ -61,7 +61,10 @@ a wake, by the thread's callout or by a signal's sender, the last
 two through a kick: the kicker sets the thread's mark by a
 read-modify-write and then reads the lock index the thread
 published, again if a requeue moved the thread between its read and
-the lock, and takes the thread off only if a mark is still set (a
+the lock (a requeue moves a thread only having read its mark clear
+under the lock, and ends the wait of one whose mark is set, so that
+is once at most after the mark), and takes the thread off only if a
+mark is still set (a
 later wait clears it, so a kick for an ended wait leaves the next
 alone); the sleeper publishes its index by a read-modify-write under
 the lock and then reads the mark; so at least one sees the other (the

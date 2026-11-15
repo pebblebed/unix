@@ -63,6 +63,56 @@ static void *sleeper(void *arg)
     return NULL;
 }
 
+/* FUTEX_REQUEUE against a waiter whose wait is ending (PLAN.md,
+ * X12a (ii)): by its timeout, and by a signal. A waiter sleeps on
+ * one word; at about the moment its wait ends another thread asks
+ * to move one waiter to a second word and then wakes one there.
+ * Which of the two comes first is the machine's, on either kernel,
+ * so the three answers are not printed; what both kernels promise
+ * of them is: the waiter is woken (0) exactly when the wake counts
+ * it, a wake counts it only if the requeue moved it, and otherwise
+ * its wait ends by its own cause, whether or not the requeue
+ * counted it (the reference kernel moves a waiter that has not yet
+ * taken itself off; this one ends that wait where it finds it, and
+ * counts it the same). */
+static int rq_a, rq_b;
+static long rq_ns;
+
+static void *rq_waiter(void *arg)
+{
+    (void)arg;
+    struct timespec to = { 0, rq_ns };
+    long r = syscall(SYS_futex, (long)&rq_a, 0L /* FUTEX_WAIT */, 0L, (long)&to, 0L, 0L);
+    return (void *)(r == 0 ? 0L : (long)errno);
+}
+
+/* One round: 0 if the three answers are consistent. `sig`: end the
+ * wait by a signal after `us` microseconds; otherwise by its timeout
+ * of 20 ms, the requeue made `us` after the waiter starts. */
+static int rq_round(int sig, long us)
+{
+    pthread_t w;
+    rq_ns = sig ? 200000000L : 20000000L;
+    if (pthread_create(&w, NULL, rq_waiter, NULL) != 0)
+        return 1;
+    usleep(us);
+    if (sig)
+        pthread_kill(w, SIGUSR1);
+    long moved = syscall(SYS_futex, (long)&rq_a, 3L /* FUTEX_REQUEUE */, 0L, 1L, (long)&rq_b, 0L);
+    long woke = syscall(SYS_futex, (long)&rq_b, 1L /* FUTEX_WAKE */, 1L, 0L, 0L, 0L);
+    void *r;
+    pthread_join(w, &r);
+    long ra = (long)r;
+    int own = sig ? (ra == EINTR || ra == ETIMEDOUT) : ra == ETIMEDOUT;
+    if (!(ra == 0 || own))
+        return 1;
+    if ((ra == 0) != (woke == 1))
+        return 1;
+    if (woke == 1 && moved != 1)
+        return 1;
+    return (moved == 0 || moved == 1) && (woke == 0 || woke == 1) ? 0 : 1;
+}
+
 /* A thread made by the system call alone, sharing everything: the
  * child never returns to C and never touches its stack; it waits on
  * `forever` while it is 0, and exits (the thread alone) once it is
@@ -183,6 +233,17 @@ int main(void)
     printf("t: detached create %d\n", pthread_create(&dt, &at, bump, (void *)1));
     usleep(50000);
     printf("t: still here, counter %ld\n", counter);
+
+    /* a requeue against a wait that is ending: by its timeout (the
+     * requeue swept across the 20 ms), then by a signal */
+    int rq_odd = 0;
+    for (int i = 0; i < 16; i++)
+        rq_odd += rq_round(0, 14000 + 800 * i);
+    printf("t: requeue against a timeout: %d odd\n", rq_odd);
+    rq_odd = 0;
+    for (int i = 0; i < 16; i++)
+        rq_odd += rq_round(1, 3000 + 100 * i);
+    printf("t: requeue against a signal: %d odd\n", rq_odd);
 
     /* The limit on threads: bare clones, each child asleep on a word
      * for good, until one is refused. The refusal is EAGAIN on both

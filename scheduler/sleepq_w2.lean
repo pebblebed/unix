@@ -16,15 +16,15 @@ variable {n : Nat}
 
 theorem ckL_120_121 : carryOK 120 121 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_120_121 : carryOK 120 121 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_121_122 : carryOK 121 122 none none [38] 0 locCl = true := by decide +kernel
+theorem ckL_121_122 : carryOK 121 122 none none [45] 0 locCl = true := by decide +kernel
 theorem ckG_121_122 : carryOK 121 122 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_121_144 : carryOK 121 144 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_121_144 : carryOK 121 144 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_122_123 : carryOK 122 123 (some "dq") none [29] 0 locCl = true := by decide +kernel
+theorem ckL_122_123 : carryOK 122 123 (some "dq") none [36] 0 locCl = true := by decide +kernel
 theorem ckG_122_123 : carryOK 122 123 (some "dq") none [] 0 globCl = true := by decide +kernel
-theorem ckL_123_124 : carryOK 123 124 (some "dt") none [30] 0 locCl = true := by decide +kernel
+theorem ckL_123_124 : carryOK 123 124 (some "dt") none [37] 0 locCl = true := by decide +kernel
 theorem ckG_123_124 : carryOK 123 124 (some "dt") none [] 0 globCl = true := by decide +kernel
-theorem ckL_124_125 : carryOK 124 125 (some "reason") none [31] 0 locCl = true := by decide +kernel
+theorem ckL_124_125 : carryOK 124 125 (some "reason") none [38] 0 locCl = true := by decide +kernel
 theorem ckG_124_125 : carryOK 124 125 (some "reason") none [] 0 globCl = true := by decide +kernel
 theorem ckL_125_126 : carryOK 125 126 (some "uq") none [21] 0 locCl = true := by decide +kernel
 theorem ckG_125_126 : carryOK 125 126 (some "uq") none [] 0 globCl = true := by decide +kernel
@@ -34,9 +34,9 @@ theorem ckL_127_128 : carryOK 127 128 (some "p") none [] 0 locCl = true := by de
 theorem ckG_127_128 : carryOK 127 128 (some "p") none [] 0 globCl = true := by decide +kernel
 theorem ckL_128_129 : carryOK 128 129 (some "nx") none [] 0 locCl = true := by decide +kernel
 theorem ckG_128_129 : carryOK 128 129 (some "nx") none [] 0 globCl = true := by decide +kernel
-theorem ckL_129_130 : carryOK 129 130 none none [49] 0 locCl = true := by decide +kernel
+theorem ckL_129_130 : carryOK 129 130 none none [56] 0 locCl = true := by decide +kernel
 theorem ckG_129_130 : carryOK 129 130 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_129_132 : carryOK 129 132 none none [50] 0 locCl = true := by decide +kernel
+theorem ckL_129_132 : carryOK 129 132 none none [57] 0 locCl = true := by decide +kernel
 theorem ckG_129_132 : carryOK 129 132 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_130_131 : carryOK 130 131 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_130_131 : carryOK 130 131 none (some "head") [] 0 globCl = true := by decide +kernel
@@ -44,9 +44,9 @@ theorem ckL_131_133 : carryOK 131 133 none none [] 0 locCl = true := by decide +
 theorem ckG_131_133 : carryOK 131 133 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_132_133 : carryOK 132 133 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_132_133 : carryOK 132 133 none (some "nxt") [] 0 globCl = true := by decide +kernel
-theorem ckL_133_134 : carryOK 133 134 none none [51] 0 locCl = true := by decide +kernel
+theorem ckL_133_134 : carryOK 133 134 none none [58] 0 locCl = true := by decide +kernel
 theorem ckG_133_134 : carryOK 133 134 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_133_136 : carryOK 133 136 none none [52] 0 locCl = true := by decide +kernel
+theorem ckL_133_136 : carryOK 133 136 none none [59] 0 locCl = true := by decide +kernel
 theorem ckG_133_136 : carryOK 133 136 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_134_135 : carryOK 134 135 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_134_135 : carryOK 134 135 none (some "tail") [] 0 globCl = true := by decide +kernel
@@ -78,12 +78,12 @@ theorem ckL_147_148 : carryOK 147 148 (some "_") none [] 0 locCl = true := by de
 theorem ckG_147_148 : carryOK 147 148 (some "_") (some "lk_owner") [] 0 globCl = true := by decide +kernel
 theorem ckL_148_149 : carryOK 148 149 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_148_149 : carryOK 148 149 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_149_325 : carryOK 149 325 none none [] 0 locCl = true := by decide +kernel
-theorem ckG_149_325 : carryOK 149 325 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_149_349 : carryOK 149 349 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_149_349 : carryOK 149 349 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_150_151 : carryOK 150 151 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_150_151 : carryOK 150 151 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_150_282 : carryOK 150 282 none none [] 0 locCl = true := by decide +kernel
-theorem ckG_150_282 : carryOK 150 282 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_150_306 : carryOK 150 306 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_150_306 : carryOK 150 306 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_151_152 : carryOK 151 152 (some "d.a") none [4] 0 locCl = true := by decide +kernel
 theorem ckG_151_152 : carryOK 151 152 (some "d.a") none [] 0 globCl = true := by decide +kernel
 theorem ckL_152_153 : carryOK 152 153 (some "d.b") none [5] 0 locCl = true := by decide +kernel
@@ -160,19 +160,19 @@ theorem ckL_183_184 : carryOK 183 184 none none [] 0 locCl = true := by decide +
 theorem ckG_183_184 : carryOK 183 184 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_183_223 : carryOK 183 223 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_183_223 : carryOK 183 223 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_184_185 : carryOK 184 185 (some "nc") none [36] 0 locCl = true := by decide +kernel
+theorem ckL_184_185 : carryOK 184 185 (some "nc") none [43] 0 locCl = true := by decide +kernel
 theorem ckG_184_185 : carryOK 184 185 (some "nc") none [] 0 globCl = true := by decide +kernel
 theorem ckL_185_186 : carryOK 185 186 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_185_186 : carryOK 185 186 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_185_198 : carryOK 185 198 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_185_198 : carryOK 185 198 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_186_187 : carryOK 186 187 (some "nq") none [35] 0 locCl = true := by decide +kernel
+theorem ckL_186_187 : carryOK 186 187 (some "nq") none [42] 0 locCl = true := by decide +kernel
 theorem ckG_186_187 : carryOK 186 187 (some "nq") none [] 0 globCl = true := by decide +kernel
 theorem ckL_187_188 : carryOK 187 188 (some "nc") none [] 0 locCl = true := by decide +kernel
 theorem ckG_187_188 : carryOK 187 188 (some "nc") none [] 0 globCl = true := by decide +kernel
 theorem ckL_188_189 : carryOK 188 189 (some "m") none [] 0 locCl = true := by decide +kernel
 theorem ckG_188_189 : carryOK 188 189 (some "m") none [] 0 globCl = true := by decide +kernel
-theorem ckL_189_190 : carryOK 189 190 none none [37] 0 locCl = true := by decide +kernel
+theorem ckL_189_190 : carryOK 189 190 none none [44] 0 locCl = true := by decide +kernel
 theorem ckG_189_190 : carryOK 189 190 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_189_197 : carryOK 189 197 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_189_197 : carryOK 189 197 none none [] 0 globCl = true := by decide +kernel
@@ -194,15 +194,15 @@ theorem ckL_196_189 : carryOK 196 189 none none [] 0 locCl = true := by decide +
 theorem ckG_196_189 : carryOK 196 189 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_197_198 : carryOK 197 198 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_197_198 : carryOK 197 198 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_198_199 : carryOK 198 199 none none [38] 0 locCl = true := by decide +kernel
+theorem ckL_198_199 : carryOK 198 199 none none [45] 0 locCl = true := by decide +kernel
 theorem ckG_198_199 : carryOK 198 199 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_198_221 : carryOK 198 221 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_198_221 : carryOK 198 221 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_199_200 : carryOK 199 200 (some "dq") none [32] 0 locCl = true := by decide +kernel
+theorem ckL_199_200 : carryOK 199 200 (some "dq") none [39] 0 locCl = true := by decide +kernel
 theorem ckG_199_200 : carryOK 199 200 (some "dq") none [] 0 globCl = true := by decide +kernel
-theorem ckL_200_201 : carryOK 200 201 (some "dt") none [33] 0 locCl = true := by decide +kernel
+theorem ckL_200_201 : carryOK 200 201 (some "dt") none [40] 0 locCl = true := by decide +kernel
 theorem ckG_200_201 : carryOK 200 201 (some "dt") none [] 0 globCl = true := by decide +kernel
-theorem ckL_201_202 : carryOK 201 202 (some "reason") none [34] 0 locCl = true := by decide +kernel
+theorem ckL_201_202 : carryOK 201 202 (some "reason") none [41] 0 locCl = true := by decide +kernel
 theorem ckG_201_202 : carryOK 201 202 (some "reason") none [] 0 globCl = true := by decide +kernel
 theorem ckL_202_203 : carryOK 202 203 (some "uq") none [23] 0 locCl = true := by decide +kernel
 theorem ckG_202_203 : carryOK 202 203 (some "uq") none [] 0 globCl = true := by decide +kernel
@@ -212,9 +212,9 @@ theorem ckL_204_205 : carryOK 204 205 (some "p") none [] 0 locCl = true := by de
 theorem ckG_204_205 : carryOK 204 205 (some "p") none [] 0 globCl = true := by decide +kernel
 theorem ckL_205_206 : carryOK 205 206 (some "nx") none [] 0 locCl = true := by decide +kernel
 theorem ckG_205_206 : carryOK 205 206 (some "nx") none [] 0 globCl = true := by decide +kernel
-theorem ckL_206_207 : carryOK 206 207 none none [49] 0 locCl = true := by decide +kernel
+theorem ckL_206_207 : carryOK 206 207 none none [56] 0 locCl = true := by decide +kernel
 theorem ckG_206_207 : carryOK 206 207 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_206_209 : carryOK 206 209 none none [50] 0 locCl = true := by decide +kernel
+theorem ckL_206_209 : carryOK 206 209 none none [57] 0 locCl = true := by decide +kernel
 theorem ckG_206_209 : carryOK 206 209 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_207_208 : carryOK 207 208 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_207_208 : carryOK 207 208 none (some "head") [] 0 globCl = true := by decide +kernel
@@ -222,9 +222,9 @@ theorem ckL_208_210 : carryOK 208 210 none none [] 0 locCl = true := by decide +
 theorem ckG_208_210 : carryOK 208 210 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_209_210 : carryOK 209 210 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_209_210 : carryOK 209 210 none (some "nxt") [] 0 globCl = true := by decide +kernel
-theorem ckL_210_211 : carryOK 210 211 none none [51] 0 locCl = true := by decide +kernel
+theorem ckL_210_211 : carryOK 210 211 none none [58] 0 locCl = true := by decide +kernel
 theorem ckG_210_211 : carryOK 210 211 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_210_213 : carryOK 210 213 none none [52] 0 locCl = true := by decide +kernel
+theorem ckL_210_213 : carryOK 210 213 none none [59] 0 locCl = true := by decide +kernel
 theorem ckG_210_213 : carryOK 210 213 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_211_212 : carryOK 211 212 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_211_212 : carryOK 211 212 none (some "tail") [] 0 globCl = true := by decide +kernel
@@ -256,21 +256,21 @@ theorem ckL_224_225 : carryOK 224 225 (some "more") none [] 0 locCl = true := by
 theorem ckG_224_225 : carryOK 224 225 (some "more") none [] 0 globCl = true := by decide +kernel
 theorem ckL_225_226 : carryOK 225 226 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_225_226 : carryOK 225 226 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_225_275 : carryOK 225 275 none none [] 0 locCl = true := by decide +kernel
-theorem ckG_225_275 : carryOK 225 275 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_226_227 : carryOK 226 227 (some "nc") none [36] 0 locCl = true := by decide +kernel
+theorem ckL_225_299 : carryOK 225 299 none none [] 0 locCl = true := by decide +kernel
+theorem ckG_225_299 : carryOK 225 299 none none [] 0 globCl = true := by decide +kernel
+theorem ckL_226_227 : carryOK 226 227 (some "nc") none [43] 0 locCl = true := by decide +kernel
 theorem ckG_226_227 : carryOK 226 227 (some "nc") none [] 0 globCl = true := by decide +kernel
 theorem ckL_227_228 : carryOK 227 228 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_227_228 : carryOK 227 228 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_227_240 : carryOK 227 240 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_227_240 : carryOK 227 240 none none [] 0 globCl = true := by decide +kernel
-theorem ckL_228_229 : carryOK 228 229 (some "nq") none [35] 0 locCl = true := by decide +kernel
+theorem ckL_228_229 : carryOK 228 229 (some "nq") none [42] 0 locCl = true := by decide +kernel
 theorem ckG_228_229 : carryOK 228 229 (some "nq") none [] 0 globCl = true := by decide +kernel
 theorem ckL_229_230 : carryOK 229 230 (some "nc") none [] 0 locCl = true := by decide +kernel
 theorem ckG_229_230 : carryOK 229 230 (some "nc") none [] 0 globCl = true := by decide +kernel
 theorem ckL_230_231 : carryOK 230 231 (some "m") none [] 0 locCl = true := by decide +kernel
 theorem ckG_230_231 : carryOK 230 231 (some "m") none [] 0 globCl = true := by decide +kernel
-theorem ckL_231_232 : carryOK 231 232 none none [37] 0 locCl = true := by decide +kernel
+theorem ckL_231_232 : carryOK 231 232 none none [44] 0 locCl = true := by decide +kernel
 theorem ckG_231_232 : carryOK 231 232 none none [] 0 globCl = true := by decide +kernel
 theorem ckL_231_239 : carryOK 231 239 none none [] 0 locCl = true := by decide +kernel
 theorem ckG_231_239 : carryOK 231 239 none none [] 0 globCl = true := by decide +kernel
@@ -452,8 +452,8 @@ theorem inv_step_w4 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 120 ≤
     sq_local hp
   · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_kI := (h.loc k).kI; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 149
     cut_at hp l_chanA l_chanB l_kI g_cur g_sqiRun g_running
-    have hLC := ckL_149_325
-    have hGC := ckG_149_325
+    have hLC := ckL_149_349
+    have hGC := ckG_149_349
     sq_local hp
   · omega
 
@@ -467,8 +467,8 @@ theorem inv_step_w5 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 150 ≤
     cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
     have hLC := ckL_150_151
     have hGC := ckG_150_151
-    have hLC2 := ckL_150_282
-    have hGC2 := ckG_150_282
+    have hLC2 := ckL_150_306
+    have hGC2 := ckG_150_306
     sq_local hp
   · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running   -- 151
     cut_at hp l_chanA l_chanB g_cur g_sqiRun g_running
@@ -882,8 +882,8 @@ theorem inv_step_w7 (s : Sys n) (k : Fin n) (v : Nat) (h : Inv s) (hlo : 210 ≤
     cut_at hp l_chanA l_chanB l_chanDa l_chanDb l_rI l_rJ l_rLoHi g_cur g_sqiRun g_running g_tk1 g_cr1 g_tk2 g_cr2
     have hLC := ckL_225_226
     have hGC := ckG_225_226
-    have hLC2 := ckL_225_275
-    have hGC2 := ckG_225_275
+    have hLC2 := ckL_225_299
+    have hGC2 := ckG_225_299
     sq_local hp
   · have l_chanA := (h.loc k).chanA; have l_chanB := (h.loc k).chanB; have l_chanDa := (h.loc k).chanDa; have l_chanDb := (h.loc k).chanDb; have l_rI := (h.loc k).rI; have l_rJ := (h.loc k).rJ; have l_rLoHi := (h.loc k).rLoHi; have g_cur := (h.glob k).cur; have g_sqiRun := (h.glob k).sqiRun; have g_running := (h.glob k).running; have g_tk1 := (h.glob k).tk1; have g_cr1 := (h.glob k).cr1; have g_tk2 := (h.glob k).tk2; have g_cr2 := (h.glob k).cr2   -- 226
     cut_at hp l_chanA l_chanB l_chanDa l_chanDb l_rI l_rJ l_rLoHi g_cur g_sqiRun g_running g_tk1 g_cr1 g_tk2 g_cr2

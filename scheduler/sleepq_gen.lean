@@ -84,7 +84,8 @@ def header : String :=
  * Generated from scheduler/sleepq.lean by `lake build sleepq_gen`. Do
  * not edit. The Lean files hold the sleep queues' operations, the proofs
  * (scheduler/sleepq_inv.lean: lists_ok, wake_blocked, kick_in_flight,
- * wait_reason, lock_excl) and the printer that produced this text. The
+ * wait_reason, requeue_moves_unmarked, lock_excl) and the printer
+ * that produced this text. The
  * lock calls are concurrency/corelock.c inlined in the proofs; the
  * channel hash (sleepq.h), sched_wake and the block (sleepq_prims.h),
  * the callout and the user access are the model's abstractions,

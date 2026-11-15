@@ -9,8 +9,10 @@ The sleep queues' share of the wakers' discipline
 says of the thread a wake holds at its compare-and-swap, in the form
 the lifetime theorem's join takes it. Nothing is proved again: these
 are clauses of `Cross` (`member`, `pendSt`, `offNot`, `pendU`) read
-at the three instructions that wake, the wake's and the requeue's
-`sched_wake` (pcs 141 and 218) and the kick's (pc 315).
+at the four instructions that wake: the wake's `sched_wake` (pc
+141), the requeue's two (218, its wake share; 263, where it ends
+the wait of a thread whose mark is set, since X12a (ii)) and the
+kick's (pc 339).
 
 * `wake_takes_one`: the thread in a waker's hand is some CPU's
   thread asleep in its wait (phase 4: it linked itself under the
@@ -24,7 +26,7 @@ at the three instructions that wake, the wake's and the requeue's
   sleepq_wait, the caller of thread_exit among them, is on none.
 
 The timer's kick and the signal's are the same `sleepq_kick`, the
-third instruction: whatever thread a kick was handed, the thread it
+fourth instruction: whatever thread a kick was handed, the thread it
 wakes is one it found on a list under that list's lock.
 -/
 
@@ -36,15 +38,15 @@ open Model
 variable {n : Nat}
 
 /-- At a wake's compare-and-swap. -/
-def atWake (c : Cpu) : Prop := c.pc = 141 ∨ c.pc = 218 ∨ c.pc = 315
+def atWake (c : Cpu) : Prop := c.pc = 141 ∨ c.pc = 218 ∨ c.pc = 263 ∨ c.pc = 339
 
 /-- The thread in a CPU's hand there. -/
-def waking (c : Cpu) : Nat := if c.pc = 315 then c.l "kt" else c.l "dt"
+def waking (c : Cpu) : Nat := if c.pc = 339 then c.l "kt" else c.l "dt"
 
 theorem hand_off {s : Sys n} (hi : Inv s) (c : Fin n) (hp : atWake (s.cpu c)) :
     (view (s.cpu c)).off = waking (s.cpu c) ∧ waking (s.cpu c) ≠ 0 := by
   have hl := hi.loc c
-  rcases hp with hp | hp | hp
+  rcases hp with hp | hp | hp | hp
   · have hw : waking (s.cpu c) = (s.cpu c).l "dt" := by simp [waking, hp]
     rw [hw]
     refine ⟨?_, ?_⟩
@@ -55,6 +57,11 @@ theorem hand_off {s : Sys n} (hi : Inv s) (c : Fin n) (hp : atWake (s.cpu c)) :
     refine ⟨?_, ?_⟩
     · rw [view_off_of (by unfold pending; omega), hl.uD2b (by omega), hl.dD2b (by omega)]
     · rw [hl.dD2b (by omega)]; exact hl.ncNZ (by omega)
+  · have hw : waking (s.cpu c) = (s.cpu c).l "dt" := by simp [waking, hp]
+    rw [hw]
+    refine ⟨?_, ?_⟩
+    · rw [view_off_of (by unfold pending; omega), hl.uD3b (by omega), hl.dD3b (by omega)]
+    · rw [hl.dD3b (by omega)]; exact hl.ncNZ (by omega)
   · have hw : waking (s.cpu c) = (s.cpu c).l "kt" := by simp [waking, hp]
     rw [hw]
     refine ⟨?_, ?_⟩

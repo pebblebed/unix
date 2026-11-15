@@ -381,7 +381,17 @@ bodies):
                        read under the sleep queue's lock, so no wake
                        after a store is lost (PLAN.md, decision 12);
                        wakes and moves are in batches of
-                       FUTEX_BATCH; CMP_REQUEUE, WAKE_OP, the bitset
+                       FUTEX_BATCH; a FUTEX_REQUEUE does not move a
+                       waiter whose wait is ending (its timeout has
+                       fired or a signal was posted): it ends that
+                       wait where it is, the waiter returning
+                       ETIMEDOUT or EINTR, and counts it among the
+                       moved, as Linux counts a waiter it moves
+                       before the waiter takes itself off; a later
+                       wake on the second word does not find it,
+                       which on Linux it may or may not (t_thread's
+                       requeue lines hold on both); CMP_REQUEUE,
+                       WAKE_OP, the bitset
                        forms, the PI forms and FUTEX_CLOCK_REALTIME
                        on a wait are ENOSYS (musl reports no
                        PTHREAD_PRIO_INHERIT)
