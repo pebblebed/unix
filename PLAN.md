@@ -5554,7 +5554,8 @@ releaser is clearing: its invariant is written in w5's paragraph
 and checked by the simulator's `check_unlent`), a sixth invariant
 by the same method, the witness the clearing releaser. Each lands
 on its own.
-w14 (smaller model, by imitation; cut the same day). The scan's run
+w14 (smaller model, by imitation; cut the same day; taken,
+2026-11-15). The scan's run
 theorems of `prog`: lend_walk2_scan.lean's `scan_bounds` and
 `scan_covers` are of `prog0`'s runs and the scan's pcs are
 untouched by the count; carry them to `prog` through
