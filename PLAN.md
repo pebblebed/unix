@@ -3854,8 +3854,8 @@ checks inside the windows w3 was 108 s: a `decide +kernel` in a
 proof waits for the window before it; the checks are theorems ahead
 of the windows (HACKING.md, "Slow step theorems").
 X10 (on the owner's question of 2026-11-15, "How hard is binding
-INTR_OFF_MAX? Or can we just prove it exists?"; smaller model; a
-survey, no Lean and no C changed). Every stretch the kernel runs
+INTR_OFF_MAX? Or can we just prove it exists?"; smaller model;
+taken, 2026-11-15; a survey, no Lean and no C changed). Every stretch the kernel runs
 with interrupts masked, as a table in this paragraph: for each, the
 file and lines (the trusted asm and C that mask and unmask, hal's
 entry and exit paths, each stub, each core-lock class that masks,
