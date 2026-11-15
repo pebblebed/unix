@@ -13,6 +13,7 @@ import os, subprocess, sys, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(os.path.dirname(here))
+sys.dont_write_bytecode = True                   # no __pycache__ in tools/
 sys.path.insert(0, os.path.join(root, "tools"))
 from mkinitrd import entry  # noqa: E402
 
