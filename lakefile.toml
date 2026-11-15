@@ -413,6 +413,7 @@ roots = [
   "scheduler.sleepq_frame",
   "scheduler.sleepq_gen",
   "scheduler.sleepq_inv",
+  "scheduler.sleepq_kick",
   "scheduler.sleepq_list",
   "scheduler.sleepq_data",
   "scheduler.sleepq_step",

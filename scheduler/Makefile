@@ -37,7 +37,7 @@ LOOP_GEN := $(ROOT)/.lake/build/bin/loop_gen
 SQ_GEN   := $(ROOT)/.lake/build/bin/sleepq_gen
 SQ_LEAN  := sleepq.lean sleepq_frame.lean sleepq_list.lean sleepq_data.lean sleepq_step.lean sleepq_w1.lean sleepq_w2.lean \
             sleepq_w3.lean sleepq_inv.lean sleepq_tso.lean sleepq_wakers.lean sleepq_gen.lean \
-            sleepq_cap.lean $(ROOT)/threads/threads_max.lean
+            sleepq_cap.lean sleepq_kick.lean $(ROOT)/threads/threads_max.lean
 MODEL    := $(ROOT)/model/Lang.lean $(ROOT)/model/Print.lean $(ROOT)/model/Sem.lean $(ROOT)/model/Chain.lean $(ROOT)/model/Cut.lean $(ROOT)/model/Frame.lean \
             $(ROOT)/lakefile.toml $(ROOT)/lean-toolchain
 
@@ -82,7 +82,7 @@ $(LOOP_GEN): $(LOOP_LEAN) loop_gen.lean $(SIM_LEAN) runqueue2.lean wakelist.lean
 
 $(SQ_GEN): $(SQ_LEAN) $(ROOT)/concurrency/corelock.lean $(ROOT)/model/Tactics.lean $(ROOT)/model/Count.lean \
            $(ROOT)/model/TSO.lean $(ROOT)/model/DRF.lean $(ROOT)/model/Lag.lean $(MODEL)
-	cd $(ROOT) && $(LAKE) build sleepq_gen scheduler.sleepq_tso scheduler.sleepq_wakers scheduler.sleepq_cap
+	cd $(ROOT) && $(LAKE) build sleepq_gen scheduler.sleepq_tso scheduler.sleepq_wakers scheduler.sleepq_cap scheduler.sleepq_kick
 
 wakelist.c: $(WAKE_GEN)
 	$(WAKE_GEN) > $@.tmp && mv $@.tmp $@

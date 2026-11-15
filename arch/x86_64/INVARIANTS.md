@@ -97,9 +97,13 @@ chosen it is recorded here, with how it was obtained.
                  is masked any more, so the chain needs no bound
                  on its rounds. Of the unmasked kick: a requeue
                  leaves a marked thread (X12a (ii)), and a kick
-                 goes round at most 2 times while its thread's mark
-                 stays set, on executions; no theorem of the count
-                 (scheduler/INVARIANTS.md, "The kick's rounds").
+                 goes round at most KICK_ROUNDS_MAX = 2 times from
+                 its compare-and-swap of the mark to the first
+                 clearing of its thread's mark after it, a theorem
+                 since X12f (scheduler/sleepq_kick.lean,
+                 kick_rounds; a timeout's kick to its return given
+                 callout_cancel's synchrony, timeout_kick_rounds;
+                 scheduler/INVARIANTS.md, "The kick's rounds").
                  At n = 4 the expression is 309 183 model steps
                  (THREADS_MAX = 1024): the head 49 307 (sleep_ticks
                  behind four tenures of the callout lock, each a

@@ -202,8 +202,9 @@ What builds what
                                 model/Actors.lean), and
                                 sleepq.lean (with sleepq_frame, sleepq_list,
                                 sleepq_step, sleepq_w1..3, sleepq_inv,
-                                and the proof-only sleepq_tso and
-                                sleepq_wakers), and what the cap on
+                                and the proof-only sleepq_tso,
+                                sleepq_wakers and sleepq_kick, the
+                                kick's rounds), and what the cap on
                                 threads bounds (whole2_cap,
                                 wakelist_cap, sleepq_cap, over
                                 threads/threads_max.lean),
@@ -2729,6 +2730,14 @@ Build and boot
   it and then to .lake/build/lib/lean compiles a module against the
   tree's oleans without lake, so the gate's tree is not touched and
   no second lake runs (one heavy lean at a time still).
+- A function named `Instr.f` defined inside a module's namespace
+  (`Scheduler.Sleepq.Instr.f`) is not found by `ins.f`: dot notation
+  looks in `Model.Instr`, the type's own namespace, and the error is
+  "Invalid field". Name it plainly and apply it (`zeroW ins`,
+  scheduler/sleepq_kick.lean). And `rw [lemma (by ...)]` with the
+  lemma's record left implicit rewrites the first match, which may
+  be the other side's record: name it, or state the lemma as the
+  inequality wanted (`hOf_zz`, `stale_zz`).
 - model/clause_gen.py's `read_prog` wants a space after an
   instruction's name, so a listing with `.fence` is not read:
   scheduler/sleepq_regen.py replaces the reader with one that takes

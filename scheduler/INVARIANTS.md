@@ -539,24 +539,44 @@ has (time/callout_thm.lean, cancel_sync). A signal's kick may: the
 thread can return and wait again while the sender's kick is in
 flight, the new wait clears the mark, and requeues may then move it
 again; such a kick is for a wait that has ended, and its rounds are
-bounded only between two clearings.
+bounded only until that clearing.
+Proved since X12f, of this program for any number of CPUs up to NTH
+(scheduler/sleepq_kick.lean, `kick_rounds`): from a kick's
+compare-and-swap of the mark until the first clearing of its
+thread's mark after it, the kick's CPU goes round at most
+KICK_ROUNDS_MAX = 2 times for that thread, whatever every CPU does.
+Not "between two clearings", as first asked: after a clearing the
+mark is 0, requeues move the thread freely, and a kick in flight
+with a stale read goes round once a move (sleepq_kick_sim.py,
+schedule D, five rounds against five requeues); such a kick is for
+a wait that has ended. The ranking is the one written here before,
+`mu`: the changes left to the thread's index (`chg`: 1 while it is
+not 0; 1 for a requeue past its read of a clear mark with the thread
+in hand; 2 for the thread's own CPU between its clearing and its
+publication) plus 1 while the kick holds a stale read. While the
+mark is set no step raises it but the thread's own clearing, and a
+round lowers it (`mu_step`, `mark_step`); `chg` is at most 2 in
+every reachable state (`chg_le`: one requeue at most has the thread
+in hand, and none while its CPU is before its publication), and the
+kick's read is fresh just past its compare-and-swap. The step is a
+table of the text (`kOK`, `k_tbl`) with ten pcs by name. A timeout's
+kick: given callout_cancel's synchrony as a named hypothesis
+(`CancelSync`: its thread begins no wait while the kick is in
+flight; time/callout_thm.lean's cancel_sync, another program's
+theorem, not joined), every round of the kick to its return is
+counted, at most 2 (`timeout_kick_rounds`). A signal's kick has the
+first theorem only.
 On executions (scheduler/sleepq_kick_sim.py, every clause of the
-invariant checked at every step): the old schedule, a hundred
-requeues against one kick, one round; a requeue that read the mark
-before the kick, one; that and a wake between the kick's second read
-and its lock, two; and on random runs no kick goes round more than
-twice between two clearings of its thread's mark.
-NOT a theorem: the count itself. It is of a run, not of a state,
-and its proof is a ranking over this program: the changes left to
-the index (1 if it is not 0, 1 more for a requeue past its read of a
-clear mark with this thread in hand, 2 for a waiter between its
-clearing and its publication) plus 1 if the kick holds a stale
-read, which no step raises but the thread's own clearing of its
-mark and which each round lowers. requeue_moves_unmarked is the one
-fact of it that needed the program changed; the rest is owed
-(PLAN.md, X12a). No masked stretch needs it any more: since X12a (i)
-a timeout's kick runs unmasked on the timer thread, and a signal's
-runs under proc_lock, unmasked.
+invariant checked at every step, and `mu` after every step for
+every CPU as the kick and every thread): the old schedule, a
+hundred requeues against one kick, one round; a requeue that read
+the mark before the kick, one; that and a wake between the kick's
+second read and its lock, two (mu 2, 1, 0 from the kick's
+compare-and-swap in both); and on random runs no kick goes round
+more than twice before its thread's next clearing. No masked
+stretch needs the count: since X12a (i) a timeout's kick runs
+unmasked on the timer thread, and a signal's runs under proc_lock,
+unmasked.
 
 The tick brings a CPU to the scheduler. A CPU in its thread's own
 code is at its drain's exchange within TS + WORK n + 1 steps, and a

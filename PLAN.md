@@ -5925,8 +5925,9 @@ The invariant gained seven local clauses (uD3a, uD3b, dD3a, dD3b,
 rs3, mkNZ, mk0) and the third dequeue site in its roles; the windows
 are generated as before (sleepq_regen.py, whose reader of the
 listing now takes `.fence`).
-NOT proved, and the grain asked for it: that a kick goes round at
-most KICK_ROUNDS_MAX = 2 times. On executions it does
+NOT proved, and the grain asked for it (proved since, X12f,
+scheduler/sleepq_kick.lean, kick_rounds, in the form said there):
+that a kick goes round at most KICK_ROUNDS_MAX = 2 times. On executions it does
 (scheduler/sleepq_kick_sim.py: the schedule that gave two thousand
 rounds gives one against a hundred requeues; the worst found is
 two; on random runs no kick exceeds two between two clearings of its
@@ -6098,6 +6099,32 @@ of its thread's mark, by the ranking written in
 scheduler/INVARIANTS.md, "The kick's rounds", over sleepq.lean's 350
 instructions as X12a (ii) left them; sleepq_kick_sim.py is the
 check.
+DONE, 2026-11-15. Proved (scheduler/sleepq_kick.lean, any number of
+CPUs up to NTH, sequential consistency): `kick_rounds`: from a
+state reachable from the initial one with a CPU `K` at its kick's
+compare-and-swap (pc 310, thread `kt`), along any run whatever,
+`rounds K kt` (K's steps at pc 347, the read that begins a round,
+as a kick for `kt`, counted until the first clearing of `kt`'s mark,
+pc 14 by `kt`'s CPU) is at most KICK_ROUNDS_MAX = 2. Assumes
+nothing beyond the family (`inv_reach`). What differs from the grain:
+"between two clearings" is false (sleepq_kick_sim.py, schedule D:
+after a clearing the mark is 0, requeues move the thread freely,
+and a kick in flight goes round once a move, five of five); the
+count is from the compare-and-swap to the first clearing after it.
+The ranking is INVARIANTS.md's, unchanged: `mu` = `chg` (the
+changes left to the index) + `stale`; `mu_step` (no step raises it
+while the mark is set but the clearing; a round lowers it),
+`mark_step`, `chg_le` (at most 2 in every reachable state), checked
+first on the simulator at every step (B and C: 2, 1, 0). The step is
+a table (`k_tbl`) with ten pcs by name; about 10 s alone.
+The timeout's corollary, `timeout_kick_rounds`: every round of the
+kick to its return, at most 2, under a named hypothesis,
+`CancelSync` (no clearing of the thread's mark while the kick is in
+flight), which is what time/callout_thm.lean's cancel_sync gives the
+kernel and this program cannot (its arm and cancel are prims); the
+two programs are not joined. Left: the x86-TSO form of the count
+(sleepq_tso.lean carries the invariant, not this run's count), and
+the join with cancel_sync, if ever wanted.
 (c24, smaller model; the owner's ruling (5); taken,
 2026-11-15; done, 2026-11-15: 75f82ee, c441ce2) poll and ppoll take as
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
