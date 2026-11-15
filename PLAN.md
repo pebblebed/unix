@@ -5769,13 +5769,25 @@ releaser is clearing: its invariant is written in w5's paragraph
 and checked by the simulator's `check_unlent`), a sixth invariant
 by the same method, the witness the clearing releaser. Each lands
 on its own.
-w14 (smaller model, by imitation; cut the same day; taken,
-2026-11-15). The scan's run
+w14 (smaller model, by imitation; cut the same day; done,
+2026-11-15, dacb467). The scan's run
 theorems of `prog`: lend_walk2_scan.lean's `scan_bounds` and
 `scan_covers` are of `prog0`'s runs and the scan's pcs are
 untouched by the count; carry them to `prog` through
 lend_walk2_view.lean's `seen`, or restate them of `prog`'s runs,
 whichever is the shorter proof. New module beside the family.
+What landed (2026-11-15): concurrency/lend_walk2_scan_ep.lean
+(namespace `Scan`), `scan_bounds`, `scan_covers`, `scan_self` and
+`scan_bounds_tso` with the originals' statements, of `prog`'s runs
+from a state `prog` reaches. Restated, not carried through `seen`:
+a run of `prog` with another CPU's `leave` in it (151 to 152 with
+`m` equal to `l2`) is, seen, no run of `prog0`, and a scan can run
+beside such a walker, so the originals do not apply to it. The
+scan's own argument over `prog` needs only that pcs 45 to 56 are
+`prog0`'s (`scan_text`, by the text), that every write to `back`
+or `lent` is a fetch-and-add (`prog_countsAdd`), and Inv, Cnt and
+`TS` of reached states, read back from `four_reach` through `seen`.
+No emitted byte changed. Nothing owed.
 w6, mechanical, a smaller model's (done, 2026-11-12, 7c8f99b), when the owner has confirmed the
 release (PROVISIONAL until then): delete the first family
 (concurrency/lend_walk.lean, lend_walk_inv.lean, lend_walk_step.lean,
