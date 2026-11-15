@@ -2046,9 +2046,12 @@ grows with it: say what it becomes and which bounds cite it
 (CORE_MAX); if that is too long a section the remedy is a
 different structure and the owner's to rule on.
 DONE, 2026-11-15, at 17747dd (one commit: the pool's size, the
-theorem, the test, the documents); the gate was whole on it (make
-with no warning and every "matches" line, the boot test, test/diff:
-t_region 6 lines agree, and the others as they were).
+theorem, the test, the documents); the gate was whole on its tree
+before the rebase over X11d (make with no warning and every
+"matches" line, the new module from no .olean, the boot test,
+test/diff: t_region 6 lines agree, and the others as they were);
+after the rebase, which brought Lean and no C, the family's
+modules and the Guarantees index were built by name.
 Reachable: yes, as the finding above says; 285 processes.
 The mend. KVA_EXTENTS is no longer a number chosen but the caps'
 (vm/kva_region.h): KVA_RUNS_MAX = 2 * THREADS_MAX + KSTACK_BOOT + 1
@@ -2153,7 +2156,8 @@ compares the "t:" lines only. The owner's: the spawner can take
 the refusal, or the kernel's own creators can have places kept
 for them; and test/diff could fail a run whose serial log holds
 "panic:". t_region stays below the cap (400 processes) so that it
-tests the allocator and not this.
+tests the allocator and not this. (The coordinating session has
+since cut X13 for it.)
 Outside the grain's list, the smallest edits, of added lines:
 lakefile.toml and vm/Makefile (the module), the root Makefile,
 user/Makefile, user/initramfs.manifest and test/diff/run.sh (the
