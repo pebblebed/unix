@@ -3109,7 +3109,7 @@ proves the same theorems of it under x86-TSO with no discipline
 assumed. A disciplined bridge would carry the weaker statement of
 the smaller program; it is worth its cost only if a second program
 needs a discipline under model/Switch.lean's machine.
-(9) [taken, 2026-11-15] (cut by the coordinating session
+(9) [done, 2026-11-15, 8b66d15] (cut by the coordinating session
 2026-11-15 from X11c's
 finding; smaller model with care, by the script that renumbered
 thread_alloc's family) life2.lean over the capped allocation.
@@ -3123,6 +3123,58 @@ lock, the step theorems and life2_tso*'s by the renumbering; the
 count's words are new words of the program: say where they fall in
 the token and in the TSO stable set. Statements unchanged; the old
 `alloc` and `free` go when nothing names them.
+Done, 2026-11-15 (8b66d15; one whole gate on its tree, 62
+"matches" lines, no warning, boot and differential tests PASS; then
+the rebase's rule 2). The program is 439 instructions (from 400).
+The map, by threads/life2_renum.py (beside the family; HACKING's
+"What builds what" names it): old 0..56 stay, 57..68 move by 11,
+69..98 by 25, 100 is 135, 101 on by 39 (whole2's pc p is p + 200);
+old 99, the bad path's prim `thread_cache_empty`, is gone. New:
+thread_free's drop of the live count after its push (57..67),
+thread_alloc's take and its test (80..93), the drop of a place no
+unit was found for where the prim was (124..134), the capped answer
+THREAD_NONE (137) and the name's test (138, 139). The script writes
+the listing and life2_at.lean and renumbered twenty Lean modules and
+the two simulators from the old tree, with protected spans for
+whole2's and loop.lean's pcs; life2_queue names none of this
+program's pcs and is unchanged. Tables checked by evaluation
+re-checked themselves (the key's 68 pcs by name, the token's,
+the lock's, the windows'); a theorem per pc was renumbered, its name
+with it (t58 is t69). The new cases: the cache's lock has five
+sections, not two (life2_cache.lean: the drop's, the take's and the
+second drop's acquire, waits and release, fifteen instructions by
+name with the lemmas the push and the pop use; `inCache` and
+`cache_exclusive` over the five); the count's word `clive` and its
+local `nl` are in no clause of the key or the token (their
+instructions are in the frame tables), and in the TSO stable set
+nowhere: the count is never loaded in a window (each of its three
+loads follows its section's fetch-add), and its three stores open
+windows of their own, closed by their releases (Wb recomputed: 240
+of the 439 pcs; the reaper's window, old 66..70, ends at the take's
+fetch-add; the windowed loads are the same 26, renumbered). A
+finding, a renumbering and not a new clause: the token's hand `ct`
+from the pop to the target's naming (old 80..108) is not contiguous
+any more, because the capped answer at 137 is inside it and `ct`
+there is a stale local; the hand is 105..136 and 138..147 (`fct`,
+`ctW`, life2_thm.lean's `firm`, the simulator's), and 137 is a new
+case of the token (`t137`, 90 pcs by name from 89). What the
+lifetime invariant says of a thread_alloc that answers THREAD_NONE:
+nothing but the scheduler's facts; no record is in that CPU's hand
+from the answer on and it names no target, so it makes no thread.
+Every statement under its name; Guarantees.lean's restatement of
+`arrival_holds` names the arrival's pc (186 now 225) and its
+instance line says the allocation is allocCap and freeCap. The old
+`alloc` and `free` are gone from threads/thread_alloc.lean and
+thread_alloc.c is byte for byte as it was. Simulators: life2_sim.py
+and hal/fpu_life_sim.py run the new program in both modes, 200 runs
+each holding, THREADS_MAX 2 in one run of four (1406 capped answers
+in 200 SC runs), with the count's checks (never above THREADS_MAX, a
+drop from at least one); the wrong programs fail in both modes
+(noblocked, anywake, norecheck, nomark; nocopy, noreset, nosblk;
+nofifo and early as machines) and nomark1 holds. The TSO mode's
+check that both unstable loads (34, 193) are seen now asks for 400
+runs: they are rare (400 runs saw 34 twice, 193 three times; 200
+saw 34 in none).
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
