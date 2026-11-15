@@ -4605,7 +4605,8 @@ change (the must-fail ones the same message; their tracebacks'
 line numbers moved).
 DECIDED by the owner, 2026-11-15: "Enrollment count it is." The
 walk becomes `epoch`'s.
-w12 (larger model; the owner's "lending change first", 2026-11-15).
+w12 (larger model; the owner's "lending change first", 2026-11-15;
+taken, 2026-11-15).
 The enrolment count in concurrency/lend_walk2.lean's program, as
 lend_walk2_sim.py's `epoch` variant has it (w11's paragraph says
 which nine instructions and which three jumps; no pc of the
