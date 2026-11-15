@@ -5673,6 +5673,21 @@ stretches and KVA_RUNS_BOOT others: KVA_RUNS_MAX = KVA_RUNS_BOOT +
 model steps where it is 14716 (arch/x86_64/INVARIANTS.md,
 CORE_MAX); vm/kva_region*.lean at the new size are that grain's, as
 are kva_region_pool.lean's n <= KVA_EXTENTS and the callers' lines.
+(v7, smaller model; cut 2026-11-15 on c24's gate) A kernel panic
+seen once: test/diff's sh, "panic: space_destroy: a cpu has root
+7d2c000 loaded" (vm/space_prims.h's check; c24's GATE paragraph has
+the run). A space was destroyed while a CPU's record still named
+its root. Reproduce it (sh alone in a loop, counted; then with the
+CPUs loaded), find the schedule from the kernel's own log, and say
+which of these it is: a caller that destroys before every CPU has
+left the space (proc's exit and reap, the last thread's switch
+away), a CPU's record of its root stale but harmless (the check too
+strict), or a hole in what vm/space.lean and tlb.lean's `destroy`
+assume of the callers (an axiom line that is false). The mend where
+it is small and in trusted C with its axiom line corrected; where
+it changes a proved program, the statement that was missing and the
+grain cut. Also whether c22's note of 2026-11-15 (search "kernel's
+own panic message printed inside it", t_cow) was this panic.
 (v6b, smaller model; the owner's ruling (2), after v6a; taken,
 2026-11-15) The wiring,
 as v6a's "What the next grain needs" has it: the two instances made
