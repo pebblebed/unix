@@ -6425,7 +6425,7 @@ axiom lines, files/INVARIANTS.md): vn_readlink's contract
 (its implementation line); the vnode's link text (Definitions) and
 readlink's contract (vnode_ops). Outside the list, one comment:
 files/vncall_prims.h's vn_readlink contract, which said ENOSYS.
-Commit: see the log line "F4b: symbolic links in the image".
+Commit: cbd4efd.
 F4c (smaller model; syscall/dispatch.lean, emitted and proved;
 waits on F4b): readlinkat's copy-out by getcwd's shape and the size
 test first. Judge: every readlink line but the O_PATH ones.
