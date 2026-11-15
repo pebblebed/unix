@@ -4361,8 +4361,8 @@ RULED by the owner, 2026-11-15: "Cap for now, batching as a
 responsiveness improvement. The applications we might want Punix
 to run may include real time." So (A) now, and (B) a row of its own
 afterwards (below, X12); the scope as written.
-X13 (taken, 2026-11-15; smaller model; cut by the coordinating
-session 2026-11-15 from
+X13 (done, 2026-11-15, e0d23df f455eb8; smaller model; cut by the
+coordinating session 2026-11-15 from
 c20's second finding; FIRST: a panic a user program reaches, and a
 hole in the tests that hid it). (1) The kernel at the cap. Since
 X11c a user program that holds all THREADS_MAX places panics the
@@ -4382,6 +4382,75 @@ an unexpected trap or a halt line anywhere, with the line shown;
 the reference side's occasional kernel lines (PLAN, "seen on the
 way": t_abi line 34, t_cow line 16) are not this. Show the new
 check failing on the tree before (1) and passing after.
+X13 done, 2026-11-15 (e0d23df the tests, f455eb8 the mend; one
+whole gate on the rebased tree, c20's t_region in it: 62 "matches"
+lines, no warning, boot test PASS, differential test PASS with
+every program's lines agreeing, t_thread 13 and t_region 6).
+(2) first. test/diff/run.sh fails a program when this kernel's
+serial log has "panic:", "unhandled" or "halt" anywhere in a line
+(`kfault`; the reference side is not read for it), and prints the
+lines. test/boot/run.sh looked for 'panic:' in its plain case only;
+the selftest=kbd and keyboard (init=/bin/sh) cases did not look at
+all. The three now run `no_fault`; div0, stop and overrun, which
+provoke a panic, stay as they were. On the tree before the mend the
+check failed on t_thread in 1 boot of 6, not every boot: the
+program stopped at its first refusal while the spawner's last
+ephemerals held a few places, and once they were reaped the next
+round had them back. So t_thread now holds the limit for a second
+(every 10 ms it takes again what was given back), which no
+spawner round survives; then the check failed 3 boots of 3:
+  program: t_thread
+    this kernel reported:
+      panic: thread_new: no thread for ephemeral (THREADS_MAX
+      alive, or no unit)
+After the mend, 3 of 3 and in the gate:
+  program: t_thread
+    13 lines agree
+The two lines added after the limit's, both kernels agreeing:
+"t: at the limit a second later: still here" and "t: after the
+clones exit: a clone made, a thread made, joined 3" (the clones
+are let go through their futex and exit; a bare clone and a
+pthread made and joined, each tried for up to three seconds, since
+the places come back here only after the reaper's pass).
+t_region (c20) under the check: 6 lines agree, no line reported;
+its mend was in before this gate.
+(1) The callers, by reading (grep of thread_create*, thread_new,
+thread_alloc). One runs once user programs exist: the boot
+exercise's spawner (start.c, kthread_spawner), now through
+thread_create_try (sched.c, new: THREAD_NONE with nothing made);
+a refused round ends there and is skipped, the first refusal is
+reported once (not under "init=", whose quiet_reports the
+differential test sets), and its "spawned" count is of threads
+made. clone (proc.c) asked thread_alloc itself already (EAGAIN).
+thread_new's and thread_create_user_frame's panic stays for the
+rest, each made before init exists, so no user program holds a
+place when they ask: bring-up's reaper (thread_alloc_unit.c,
+thread_reaper_start), each CPU's timer thread (callout_init_cpu,
+from start_kernel and from ap_start), the serial and keyboard
+threads (from the vmtest thread, before init); the exercise's
+vmtest, A to F, sleeper, spawner (start_kernel) and remote
+(thread_create_on); ring3_selftest's two user threads
+(thread_create_user, vmtest, before proc_start_init); init's
+first thread (thread_create_proc, proc_start_init). Twenty with
+four CPUs, and the spawner's eight a round, against 1024. One caveat, by reading: an AP
+makes its timer thread in ap_start, and smp_start waits a fixed
+four ticks for the APs, not for their arrival; an AP that came up
+after init would ask at a time a user program can hold every
+place. It does not happen in QEMU (every boot reports the four
+before vmtest runs), and nothing here changes it.
+(4) For the owner, later: should the kernel's own services have
+thread places reserved for them? What exists today that would want
+one, by reading: no kernel service makes a thread after boot. Every
+kernel thread is made before init (the list above); the one maker
+after it is the boot exercise's spawner, a test, which now skips.
+Interrupt threads, the timer threads and the reaper are made once
+at bring-up and never again. A reserve would matter only when a
+service comes that makes threads on demand (a work queue, a
+per-device thread at hot-plug, a late AP's timer thread).
+Outside the grain's list: scheduler/sched.h (thread_create_try's
+declaration, added lines) and threads/INVARIANTS.md, which owns
+sched.c's "every thread is made from a record thread_alloc
+returned".
 X11c done, 2026-11-15 (fb63c42; one commit and one whole gate on
 its tree, 62 "matches" lines, no warning, boot and differential
 tests PASS, then the rebase's rule 4 on the rebased tree: the
