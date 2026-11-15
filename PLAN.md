@@ -5387,6 +5387,63 @@ owed link proofs if the cut leaves them needed (the sleep queue's
 sections; the callout lock's wait). Each change on a simulator
 first; each landed and gated alone. Not in this grain: the pass's
 drain in batches and the callout walk's unmasking (the rest of X12).
+X12a (i) done, 2026-11-15 (0108c8f; its own gate: make with no
+warning and every "matches" line, the boot and differential tests
+PASS). A callout's function runs outside the callout lock.
+The kernel's behaviour. callout_run_due pops a due callout under its
+list's lock as before, then names it in callout_running[cpu] (the
+model's `crun`, an exchange), reads the function and its argument,
+releases the lock, restores the mask, calls the function, and clears
+the word (an exchange). callout_cancel, where it finds its callout
+disarmed, reads the arming CPU's word under the list's lock and,
+while it names the callout, releases, unmasks and goes round. So a
+timeout's kick and sleep_ticks' wake run unmasked, holding no callout
+lock; a cancel that meets a running function waits for it unmasked,
+in rounds of one short section each, where it waited masked behind
+the lock. sleep_ticks cancels its stack callout after its wake,
+unmasked (it did not cancel before): the frame must not die with
+the word still naming it. No caller's contract changed:
+callout_cancel still returns only when the function is not running
+and will not run.
+What a cancel and a re-arm racing the function may see, proved
+(time/callout_thm.lean; under x86-TSO time/callout_tso.lean): a
+cancel that finds the callout armed unlinks it and the function
+does not run; one that finds it disarmed with the word naming it
+goes round, and at that test the callout is disarmed
+(`cancel_round`); one that finds the word not naming it has seen
+that no CPU has the callout popped (`cancel_round`, by
+`Inv.no_run`); where callout_cancel returns the callout is
+disarmed, on no list and popped by no CPU (`cancel_sync`, the
+statement as it was, `popped` now reaching from the unlink past the
+lock's release to the clearing of the word); a re-arm stores into a
+callout that is disarmed and that no CPU has popped (`set_fresh`),
+given the model's Rely, unchanged: the owner arms only what it
+knows unarmed, which it knows from a cancel that returned.
+Statements that changed: `fn_due` (the function ran "inside its
+CPU's lock section"; it runs with the word naming its callout and
+holding no lock: `¬ holding`); `fn_alone` (was "no two CPUs at one
+callout's function", is "no two CPUs have one callout popped", the
+wider window); CALLOUT_RUN_MAX is 21 where it was 19 (the round is
+to its unmask and has the exchange and two loads more; the function
+is no longer a step of it). New: `run_named`, `cancel_round`,
+`set_fresh`, `Inv.no_run`. Kept as they were: `listed`,
+`armed_listed`, `set_unarmed`, `lock_exclusive`, `armed_capped`,
+`set_bounded`, `cancel_bounded` (of one round of the cancel),
+`run_bounded`, and every _tso form. The program is 150 instructions
+where it was 136; the family was renumbered by
+time/callout_renum.py and the cases the map cannot make written by
+hand (fourteen new pcs; the invariant's `popAt`, `run`, `dueP`,
+`dueN`, `cAg`, `cAg01`, `cAg1`, `cA0`).
+On the simulator first (time/callout_sim.py): the new program with
+every clause checked after every step, the function's own checks
+(named by the word, outside every section), and `nowait`, the
+cancel without its wait, which fails ("cancel: nobody runs it").
+Trusted (arch/x86_64/INVARIANTS.md, time/callout_glue.c's line):
+callout_running's storage and that nothing else touches it; that a
+function returns and does not follow the callout's pointer; that a
+canceller is unmasked and holds no sleepq lock; sleep_ticks'
+cancel. Not proved: that the cancel's wait ends, and a count of its
+rounds (the function is a prim; it ends when the function returns).
 (c24, smaller model; the owner's ruling (5); taken,
 2026-11-15) poll and ppoll take as
 many pollfds as RLIMIT_NOFILE where POLL_MAX_FDS is 64 and the
