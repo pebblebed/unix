@@ -475,7 +475,12 @@ walker that has raised one of the lock's sleepers and not yet lent
 there), so whenever no chain lock is held on it
 (level_covers, level_quiet); and
 the thread a release pops is queued at least as well as every thread
-enrolled on the lock (pop_takes_best). With no chain lock held on a
+enrolled on the lock (pop_takes_best). The blocker's scan of its
+own counts, inlined in the block path, returns in every run of that
+program what lend_epri's does ("Lending record", above:
+concurrency/lend_walk2_scan_ep.lean, scan_bounds, scan_covers, by
+the scan's own argument over `prog`'s runs, since a run of `prog`
+is not, seen, a run of `prog0`). With no chain lock held on a
 lock whose turnstile lends, the thread lent to has an effective
 priority, by the counts, at least as good as every sleeper's level
 (quiet_covers); and a thread that a

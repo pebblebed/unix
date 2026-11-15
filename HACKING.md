@@ -109,7 +109,7 @@ What builds what
                                 lend_scan.lean, named likewise, with
                                 the walk's lend_walk2_exact.lean, which
                                 imports the rest of the lend_walk2
-                                family)
+                                family, and lend_walk2_scan_ep.lean)
                                 and xcall2.lean (with the proof-only
                                 xcall.lean, xcall_irq.lean,
                                 xcall_tso.lean and xcall_tso_irq.lean
@@ -507,6 +507,9 @@ their lines here say: "Slow step theorems", below):
                                        count: the five carried from
                                        the walk without it by
                                        lend_walk2_view's pc map)
+    concurrency/lend_walk2_scan_ep ~3 (the scan's run theorems of
+                                       the walk with the count, by
+                                       the scan's own argument)
     concurrency/adaptive_step    14
     concurrency/adaptive_live   ~10   (the wake's pipeline: 74 of 82
                                        instructions by one macro)
