@@ -6120,6 +6120,7 @@ write makes QEMU rebuild its memory map, and that delayed the APs
 past smp_start's fixed four-tick wait. Boots to the smp line: 7 of
 10 with four CPUs with the probes, 10 of 10 with the scan's call or
 its BAR probes taken out. After smp_start nothing waits on it.
+(n1i, larger model; taken, 2026-11-15)
 (n1d, larger model; taken, 2026-11-15)
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15; closed, 2026-11-15, with (iii) stopped: below) The first
