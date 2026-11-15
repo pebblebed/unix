@@ -53,6 +53,16 @@
  *   - taking a core lock of a class LOCKORDER puts before one this
  *     CPU holds, or of the same class, but for sleepq at an index
  *     above every one held (a requeue nests two, the lower first);
+ *   - taking a core lock of any class but the scheduler layer's
+ *     with one of the scheduler layer's held (they are leaves:
+ *     LOCKORDER, the owner's ruling of 2026-11-15);
+ *   - taking a core lock whose (layer, rank) is at or before that of
+ *     an adaptive class the thread holds, in the thread's own
+ *     context (not masked inside an entry, not before the
+ *     scheduler), but for the scheduler layer's classes: a
+ *     preemption's, a block's or a wake's run-queue and sleep-queue
+ *     locks do not count against what the thread holds. No other
+ *     class is exempt;
  *   - taking an adaptive lock with a core lock held on the CPU;
  *   - issuing a cross-call (xcall_issue) with a core lock held;
  *   - releasing or serving a core lock this CPU does not hold.
@@ -65,7 +75,11 @@
  * tty-class lock under it, out of order, and the check panics naming
  * tty and demo; after the demo lock's first release, a core lock of
  * class console is taken and then 2, one of class rq; 3, a
- * cross-call; 4, a tty-class lock; each panics naming both. */
+ * cross-call; 4, a tty-class lock; each panics naming both. 5, the
+ * first time a thread holds the demo lock, it takes a console-class
+ * core lock under it, and the check panics naming console and demo;
+ * 6, the same with an rq-class one, which passes, and the exercise
+ * says so after the demo lock's release. */
 #pragma once
 #include <stdint.h>
 #include "concurrency/xcall.h"

@@ -20,6 +20,7 @@
 #include "threads/thread_prims.h"
 #include "arch/x86_64/hal/intr.h"
 #include "lib/panic.h"
+#include "devices/console/console.h"
 
 #if !LOCKORDER_CHECK
 #error "lockorder.c is built only with LOCKORDER_CHECK=1"
@@ -54,6 +55,26 @@ static uint64_t forbidding(uint64_t c)
     return f;
 }
 
+/* LOCKORDER's layers, outermost first, for the mixed order of a core
+ * lock taken while an adaptive one is held: a class's key is its
+ * layer and its rank, and a core class may be taken holding an
+ * adaptive one only at a key after the adaptive one's. */
+enum layer {
+    L_SYSCALL, L_PROC, L_FILES, L_VM, L_MM, L_THREADS, L_TIME,
+    L_SCHEDULER, L_DEVICES, L_CONCURRENCY, L_ARCH
+};
+
+#define KEY(layer, rank) ((uint64_t)(layer) << 8 | (rank))
+
+static const uint64_t class_key[ADAPTIVE_NCLASS] = {
+    [ADAPTIVE_PROC] = KEY(L_PROC, 0),  [ADAPTIVE_MM] = KEY(L_PROC, 1),
+    [ADAPTIVE_FD] = KEY(L_FILES, 0),   [ADAPTIVE_FS] = KEY(L_FILES, 1),
+    [ADAPTIVE_FILE] = KEY(L_FILES, 2), [ADAPTIVE_PIPE] = KEY(L_FILES, 3),
+    [ADAPTIVE_KVA] = KEY(L_VM, 0),     [ADAPTIVE_SPACE] = KEY(L_VM, 0),
+    [ADAPTIVE_SLAB] = KEY(L_MM, 0),    [ADAPTIVE_FRAME] = KEY(L_MM, 1),
+    [ADAPTIVE_TTY] = KEY(L_DEVICES, 0), [ADAPTIVE_DEMO] = KEY(L_ARCH, 0),
+};
+
 static struct thread *checked_self(uint64_t c, void *caller)
 {
     if (c >= ADAPTIVE_NCLASS)
@@ -82,6 +103,23 @@ static const char *const core_name[CORE_NCLASS] = {
     [CORE_SLEEPQ] = "sleepq",       [CORE_RQ] = "rq",
     [CORE_CONSOLE] = "console",
 };
+
+static const uint64_t core_key[CORE_NCLASS] = {
+    [CORE_KVAREGION] = KEY(L_VM, 1),      [CORE_KSTACK] = KEY(L_VM, 2),
+    [CORE_TCACHE] = KEY(L_THREADS, 0),    [CORE_CALLOUT] = KEY(L_TIME, 0),
+    [CORE_SLEEPQ] = KEY(L_SCHEDULER, 0),  [CORE_RQ] = KEY(L_SCHEDULER, 1),
+    [CORE_CONSOLE] = KEY(L_DEVICES, 1),
+};
+
+/* The scheduler's core classes, honorary leaf locks everywhere (the
+ * owner, 2026-11-15; LOCKORDER): below every lock of every layer,
+ * taken on a holder's behalf by a preemption, a block or a wake, and
+ * nothing but each other taken under them. The exemption is by layer,
+ * so a class added to the scheduler layer is one of them. */
+static bool core_leaf(uint64_t c)
+{
+    return core_key[c] >> 8 == L_SCHEDULER;
+}
 
 /* console_lock is devices/console/printk.c's, global for the emitted
  * console_write; kstack_lock is file-local where it is defined, and
@@ -158,15 +196,37 @@ static const char *core_first_held(void)
 /* Taking l of class c: the order against what this CPU holds. A class
  * after c held panics; so does c itself held, but for sleepq, whose
  * instances a requeue nests in index order (sleepq.c, the lower
- * first), where the index must be above every one held. */
+ * first), where the index must be above every one held; so does any
+ * class but a scheduler one held under a scheduler one (a leaf). */
 static void core_check(struct core_held *h, struct corelock *l, uint64_t c, void *caller)
 {
     for (uint64_t i = 0; i < h->n; i++) {
         uint64_t d = h->cls[i];
-        bool bad = d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l));
+        bool bad = d > c || (d == c && (c != CORE_SLEEPQ || h->lock[i] >= l)) ||
+                   (core_leaf(d) && !core_leaf(c));
         if (bad)
             panic("lock order: %s taken holding %s, caller %p, cpu %lu", core_name[c],
                   core_name[d], caller, cpu_id());
+    }
+}
+
+/* Taking a core lock of class c against the adaptive classes the
+ * thread holds: c's key must be after each one's, but for the
+ * scheduler's classes, which are leaves. Only in the thread's own
+ * context: not in a stub (masked inside an entry), whose lock is not
+ * the interrupted thread's, and not before the scheduler. */
+static void mixed_check(uint64_t c, void *caller)
+{
+    if (core_leaf(c))
+        return;
+    struct thread *t = thread_self();
+    if (t == THREAD_NONE || (t->lock_entries != 0 && !intr_enabled()))
+        return;
+    for (uint64_t s = t->lock_classes; s != 0; s &= s - 1) {
+        uint64_t a = (uint64_t)__builtin_ctzll(s);
+        if (core_key[c] <= class_key[a])
+            panic("lock order: core %s taken holding %s, caller %p, thread %lu", core_name[c],
+                  name_of(a), caller, thread_tid(t));
     }
 }
 
@@ -174,6 +234,7 @@ void __wrap_corelock_acquire(struct corelock *l)
 {
     void *caller = __builtin_return_address(0);
     uint64_t c = core_class(l, caller);
+    mixed_check(c, caller);
     preempt_disable();      /* the CPU checked is the one taking it */
     bool was = intr_disable();
     struct core_held *h = core_mine();
@@ -236,9 +297,12 @@ void __wrap_xcall_issue(struct xcall *r, enum xcall_op op, uint64_t arg, uint64_
 #if LOCKORDER_SELFTEST
 /* The boot exercise (LOCKORDER_SELFTEST, which case): 1, a tty-class
  * lock under the demo lock; 2, rq under console; 3, a cross-call
- * under console; 4, a tty-class lock under console. */
+ * under console; 4, a tty-class lock under console; 5, console under
+ * the demo lock; 6, rq under the demo lock, which passes (a scheduler
+ * class is a leaf), and says so after the demo lock's release. */
 __attribute__((unused)) static struct adaptive selftest_lock = ADAPTIVE_INIT(ADAPTIVE_TTY);
 static uint64_t selftest_done;
+__attribute__((unused)) static uint64_t selftest_said;
 #endif
 
 void __wrap_adaptive_acquire(struct adaptive *l)
@@ -262,6 +326,15 @@ void __wrap_adaptive_acquire(struct adaptive *l)
         __wrap_adaptive_acquire(&selftest_lock);
         __wrap_adaptive_release(&selftest_lock);
     }
+#elif LOCKORDER_SELFTEST == 5 || LOCKORDER_SELFTEST == 6
+    if (c == ADAPTIVE_DEMO && __atomic_exchange_n(&selftest_done, 1, __ATOMIC_ACQ_REL) == 0) {
+        struct corelock *k = LOCKORDER_SELFTEST == 5 ? &selftest_console : &selftest_rq;
+        __wrap_corelock_acquire(k);
+        __wrap_corelock_release(k);
+#if LOCKORDER_SELFTEST == 5
+        panic("lock order: the boot exercise 5 did not panic");
+#endif
+    }
 #endif
 }
 
@@ -274,7 +347,12 @@ void __wrap_adaptive_release(struct adaptive *l)
         panic("lock order: %s released and not held, caller %p", name_of(c), caller);
     __real_adaptive_release(l);
     t->lock_classes &= ~(UINT64_C(1) << c);
-#if LOCKORDER_SELFTEST > 1
+#if LOCKORDER_SELFTEST == 6
+    /* After the demo lock's release, printk's console lock is legal. */
+    if (c == ADAPTIVE_DEMO && __atomic_load_n(&selftest_done, __ATOMIC_ACQUIRE) != 0 &&
+        __atomic_exchange_n(&selftest_said, 1, __ATOMIC_ACQ_REL) == 0)
+        printk("lock order: the boot exercise 6 passed: rq taken holding demo\n");
+#elif LOCKORDER_SELFTEST > 1 && LOCKORDER_SELFTEST < 5
     /* After the demo lock's release: no adaptive lock is held. */
     if (c == ADAPTIVE_DEMO && __atomic_exchange_n(&selftest_done, 1, __ATOMIC_ACQ_REL) == 0) {
         __wrap_corelock_acquire(&selftest_console);

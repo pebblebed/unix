@@ -170,14 +170,18 @@ build/kernel.bin: build/kernel.elf
 # (build/lockorder-selftest/N/, the wrappers with LOCKORDER_SELFTEST=N;
 # concurrency/lockorder.h): 1, a tty-class lock under the demo lock;
 # 2, the core class rq under console; 3, a cross-call under console;
-# 4, a tty-class lock under console. Each boot must panic naming both;
-# each passes on its panic line and fails without it.
-LOCKORDER_SELFTESTS := 1 2 3 4
+# 4, a tty-class lock under console; 5, console under the demo lock.
+# Each boot must panic naming both; each passes on its panic line and
+# fails without it. 6, rq under the demo lock, must not panic: it
+# passes on the line the exercise prints after the demo lock's release.
+LOCKORDER_SELFTESTS := 1 2 3 4 5 6
 LOCKORDER_SELFTEST_BASE := $(filter-out concurrency/lockorder.o,$(LINK_OBJS))
 LOCKORDER_SELFTEST_LINE_1 := panic: lock order: tty taken holding demo
 LOCKORDER_SELFTEST_LINE_2 := panic: lock order: rq taken holding console
 LOCKORDER_SELFTEST_LINE_3 := panic: lock order: cross-call issued holding console
 LOCKORDER_SELFTEST_LINE_4 := panic: lock order: tty taken holding core console
+LOCKORDER_SELFTEST_LINE_5 := panic: lock order: core console taken holding demo
+LOCKORDER_SELFTEST_LINE_6 := lock order: the boot exercise 6 passed: rq taken holding demo
 
 # Static pattern rules, so make's own %: %.o does not reach them.
 LOCKORDER_SELFTEST_OBJ := $(foreach n,$(LOCKORDER_SELFTESTS),concurrency/lockorder_selftest$(n).o)
@@ -216,6 +220,8 @@ endif
 	$(call lockorder_boot,2)
 	$(call lockorder_boot,3)
 	$(call lockorder_boot,4)
+	$(call lockorder_boot,5)
+	$(call lockorder_boot,6)
 
 # Generated C (and the user-access sites' assembly): prove, emit, and
 # check before compiling.

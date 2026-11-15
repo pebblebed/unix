@@ -20,6 +20,28 @@ locks only in later layers, or in the same layer at a higher rank.
   concurrency
   arch
 
+The scheduler's core-lock classes are leaves (the owner, 2026-11-15:
+"scheduler's spin locks are honorary leaf locks everywhere"). The
+core classes of the scheduler layer, whichever rows below say
+layer scheduler and kind core, sit below every lock of every layer:
+a thread holding any lock, adaptive or core, of any layer may have
+them taken on its behalf (by a preemption, a block, a wake), and
+while one is held nothing is taken but another of them, in their
+own order (by rank; sleepq instances by index). So a preemption's
+or a block's run-queue and sleep-queue locks do not count against
+what the preempted or blocking thread holds. No other class is
+exempt. Audited 2026-11-15 (scheduler/sleepq.c, runqueue.c,
+loop.c, concurrency/adaptive.c, turnstile.c, lend.c): under sleepq
+only rq and, in a requeue, a second sleepq above it are taken (the
+futex's copy-in, preemption off, takes no lock); under rq nothing.
+So both scheduler classes, sleepq and rq, are leaves as stated. A
+holder of a core lock is not preempted and does not block, and the
+one core class after scheduler, console, wakes nothing, so among
+core classes the order stays the plain one: rq under console is
+out of order. concurrency/lockorder.c checks both halves: the
+mixed order skips the scheduler's classes, and any other class
+taken under one of them panics.
+
 Settled (PLAN.md, decision 16): files is above vm, one direction.
 files takes vm's locks under its own (exec maps frames; a read may
 take frame below the filesystem's operation); vm never calls files,

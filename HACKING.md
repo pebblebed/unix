@@ -333,13 +333,23 @@ with its core lock's symbol made global. A core
 lock added at a new address is added to lockorder.c's core_class,
 or every boot panics "a core lock at ... in no class".
 A change of the value rebuilds every object (a stamp in build/).
+A core lock taken holding an adaptive one is checked against
+LOCKORDER's layers and ranks (at or before the adaptive class's
+panics), but for the scheduler layer's core classes, sleepq and rq
+today: they are leaves (LOCKORDER, the owner's ruling of 2026-11-15),
+exempt from that check, and any other core lock taken under one of
+them panics. No other class is exempt.
 `make lockorder-selftest` builds build/lockorder-selftest/N/kernel.bin
-for N = 1 to 4 and boots each: 1 takes a tty-class lock under the
+for N = 1 to 6 and boots each: 1 takes a tty-class lock under the
 demo lock and passes on "panic: lock order: tty taken holding demo";
 2, 3 and 4 take a console-class core lock after the demo lock's
 release and then an rq-class one, a cross-call and a tty-class lock,
 passing on "rq taken holding console", "cross-call issued holding
-console" and "tty taken holding core console". A panic
+console" and "tty taken holding core console"; 5 takes a
+console-class core lock under the demo lock and passes on "core
+console taken holding demo"; 6 takes an rq-class one there and
+passes on "the boot exercise 6 passed: rq taken holding demo",
+printed after the release, with no panic. A panic
 "lock order: ..." in any other boot names the class taken, the class
 held, the caller's address (llvm-addr2line -e build/kernel.elf) and
 the thread or CPU.

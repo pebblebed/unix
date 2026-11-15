@@ -1093,7 +1093,10 @@ establishes is taken as an axiom by everything that runs after it.
     user_return_prepare, intr_dispatch, corelock_acquire,
     corelock_release, corelock_serve and xcall_issue by ld.lld's
     --wrap (the root Makefile; entry.S's two calls among them).
-    Nothing proved relies on it: it is a check. Relied on only for
+    Nothing proved relies on it: it is a check, of the order
+    lockorder.h states (the mixed order of a core lock under an
+    adaptive one included, the scheduler layer's core classes
+    exempt from it as LOCKORDER's leaves). Relied on only for
     this, by the tests that run with it: each wrapper calls the
     function it wraps once, with the same argument, and does nothing
     else but read ccb.current and the interrupt flag, read and write

@@ -343,7 +343,12 @@ it.
 Rank order. A thread holding a lock of class A takes a lock of class B
 only if B is in a lower layer than A, or in the same layer with a
 higher rank. For per-CPU instances of one class, the thread takes them
-in ascending CPU id. Hence the held-lock set of any thread is a chain
+in ascending CPU id. The scheduler layer's core classes are leaves
+(the owner, 2026-11-15; LOCKORDER): below every lock of every layer,
+taken on a holder's behalf by a preemption, a block or a wake, and
+nothing but each other taken under them, so they do not count
+against what the preempted or blocking thread holds. Hence the
+held-lock set of any thread is a chain
 in a fixed order, and no cycle of waiting exists. Code in a lower layer
 never calls up into a higher layer while holding a lock; an upward
 callback is made after release. In Lean-emitted code the rank order is
@@ -358,7 +363,12 @@ the set not empty. For the core classes each CPU keeps the core
 locks it holds and their count: taking one of a class LOCKORDER
 puts before one held, or of the same class (but for sleepq at a
 higher index, a requeue's nesting), panics, as do an adaptive lock
-taken and a cross-call issued with a core lock held on the CPU.
+taken and a cross-call issued with a core lock held on the CPU, and
+any core class but a scheduler one taken under a scheduler one. The
+mixed order, in the thread's own context (not in a stub, not before
+the scheduler): a core lock whose (layer, rank) is at or before that
+of an adaptive class the thread holds panics naming both, except the
+scheduler layer's core classes, which are exempt; no other class is.
 Nothing proved relies on the check.
 
 Core sections are bounded. No core lock is held for more than CORE_MAX
