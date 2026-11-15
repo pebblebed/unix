@@ -3,7 +3,9 @@
 # (concurrency/lend_walk2.lean; the release is CONFIRMED by the owner,
 # 2026-11-12, PLAN.md, "Lending"). The program is read from `prog_eq`
 # there, run by model/Sem.lean's semantics on random schedules.
-# Evidence, not proof.
+# Evidence, not proof. The walk is the one with the enrolment count
+# (PLAN.md, B1's w12); `noepoch` is the walk without it, `prog0_eq`.
+# The figures below are of the walk with the count, 2026-11-15.
 # A thread popped by a release is in transit until it owns the lock
 # or is enrolled on it again. Checked at every step:
 #   - lock order: a CPU draws a ticket for a chain only while every
@@ -27,11 +29,11 @@
 #                finished lending at b: the scan 72 to 82, the lend
 #                85 to 98, the refusal's return of a stale loan 103
 #                to 109). Dropped (`drop=lending`): fails, seed 2000,
-#                step 8006, pc 57: a sleeper's level, written
+#                step 10707, pc 57: a sleeper's level, written
 #                before its own walk lends it.
 #       raised   a walker at 163 to 164 with l2 = b (it has raised a
 #                sleeper of b at 162 and not yet lent at b). Dropped:
-#                fails, seed 2000, step 29429, pc 162.
+#                fails, seed 2000, step 16223, pc 162.
 #     The grain's other starting windows were never needed and are
 #     gone: a CPU at 110 to 133 or at 33 to 57, a walker at 162, a
 #     releaser of b at 184 to 252, and a turnstile lending to a thread
@@ -57,12 +59,20 @@
 #     162). Checked in the plain run only: the variants below break the
 #     program they are stated of.
 #   - lend_walk2_hop.lean's clause and invariant (failures `H:`, `D:`;
-#     the comment above check_hop): a thread a turnstile lends to, itself
-#     asleep, is queued at least at what it is lent, but for a walker at
-#     94 to 162 standing at or come from that lock. `hopquiet` states it
-#     with PLAN.md's exception instead (a chain lock held on the lock)
-#     and fails: 150 n=4 stall=0.01, seed 2046, step 42307, a walker at
-#     137 that has let go of the lock's chain and not yet raised.
+#     the comment above check_hop): a thread a turnstile lends to,
+#     itself asleep, is queued at least at what it is lent, but for a
+#     walker that lent to it at that lock and is on its way to raise
+#     it (`hop_wit`, lend_walk2_epoch.lean's `hopWit`: at 94 to 162,
+#     and the count as it read it). `hoppc` states it with the window
+#     by pc alone (a walker at 94 to 162 with x the lock), which is
+#     wider and also holds. `hopquiet` states it with PLAN.md's
+#     exception instead (a chain lock held on the lock) and fails: 150
+#     n=4 stall=0.01, seed 2103, step 76913, a walker at 137 that has
+#     let go of the lock's chain and not yet raised.
+#   - E1's invariant (failures `X.<clause>`, `X1:`; the comment above
+#     check_e1inv; lend_walk2_exact.lean's `Exact`): not proved,
+#     checked. On by default; `e1inv` forces it on with `noepoch`,
+#     where it fails (800 n=4 stall=0.01 deep hold=1 noepoch e1inv).
 #   - (3) of PLAN.md's B1 w5 with the invariant it would be proved by
 #     (failures `U:`, `U.<clause>`; the comment above check_unlent): not
 #     proved, checked.
@@ -83,9 +93,11 @@
 # From the repository root:
 #   python3 concurrency/lend_walk2_sim.py [runs] [n=4] [stall=0.01]
 #       [seed=N] [strict] [noreturn | noinherit | ownlevel] [noinv]
-#       [nolevel] [drop=lending | drop=raised] [probe] [hopquiet]
-#       [exact | exact=count] [drop=hopping | drop=raising] [hold=P]
-#       [keep | epoch] [deep | deep=P] [win] [transit]
+#       [nolevel] [drop=lending | drop=raised] [probe]
+#       [hopquiet | hoppc]
+#       [exact | exact=count] [drop=hopping | drop=raising |
+#       drop=counting] [hold=P] [keep | noepoch] [e1inv]
+#       [deep | deep=P] [win] [transit]
 # `nolevel` turns the level clause off; `drop=` removes a window;
 # `probe` prints the excused states' windows. `exact` and its windows
 # are the comment above check_exact. `hold=P`: a walker that has let go
@@ -126,21 +138,22 @@
 # lend_release_sim.py's --own and --waive); with 60 n=4 stall=0.01:
 #   noreturn   pcs 36 to 43, the block path's lend_return, become
 #              jumps to 44. Must fail, and does: first (seed 2000,
-#              step 4870) at the cover's clause, a turnstile that lends
-#              to a thread that is no candidate (the blocker itself,
-#              left inheritor of the lock it now sleeps on). The lock
-#              order message the change is about follows from that
-#              state: with `noinv` (lend_walk2_inv.lean's checks off)
-#              the same seed fails at step 52798, pc 144, "chain 1
-#              wanted under [1]": the walk reads itself as inheritor
+#              step 13327) at the cover's clause, a turnstile that
+#              lends to a thread that is no candidate (the blocker
+#              itself, left inheritor of the lock it now sleeps on).
+#              The lock order message the change is about follows
+#              from such a state: with `noinv` (lend_walk2_inv.lean's
+#              checks off) seed 2006 fails at step 46241, pc 144,
+#              "chain 2 wanted under [2]": the walk reads itself as
+#              inheritor
 #              and asks for the chain lock it holds.
 #   noinherit  pc 62, `o = inh[x]`, loads from a word that is always 0
 #              (a free lock's inheritor read as nobody). Must fail,
-#              and does with `A:` (seed 2004, step 49062): lock 2
-#              lends at 3 to sleepers whose best is 2, the case (2) of
+#              and does with `A:` (seed 2038, step 60388): lock 2
+#              lends at 3 to sleepers whose best is 0, the case (2) of
 #              lend_walk2.lean's header. That is with `nolevel`; with
 #              the level clause it fails earlier, with `L:` (seed 2000,
-#              step 16034, pc 70: lock 1 lends 2, a sleeper at 1).
+#              step 16283, pc 67: lock 3 lends 2, a sleeper at 1).
 #   keep       (not must-fail; PLAN.md, B1's w9) the walk keeps the
 #              chain of the lock it stands at until it holds the next
 #              one's (the comment above `if 'keep'`). A third chain is
@@ -148,12 +161,17 @@
 #              stated by pc of the original roles (lend_walk2_inv's,
 #              the level clause, LevOK, the hop's, the unlent clause's)
 #              are off; the counts, the quiet checks and `exact` stay.
-#   epoch      (not must-fail; PLAN.md, B1's w11) a word per thread
-#              counts its enrolments, and the walk goes on to raise
-#              o only if o's count at 150 is the one it read at 133
-#              (the comment above `if 'epoch'`). Every check runs,
-#              each stated by pc read with an appended pc at the pc
-#              of the original it stands for (epoch_view).
+#   noepoch    (PLAN.md, B1's w10 to w12) the walk without the
+#              enrolment count, `prog0_eq`: the walk goes on to raise
+#              o whenever its re-read at 150 finds o on l2, though o
+#              may have left and enrolled afresh. Every check but
+#              E1's invariant runs and holds as it did; `exact`'s E1
+#              has its excesses (800 n=4 stall=0.01 deep hold=1
+#              exact=count transit noepoch: 7, each begun at pc 162,
+#              the first at seed 2125, step 32162), and with `e1inv`
+#              the invariant fails there. Of the walk with the count
+#              every check is stated by pc read with an appended pc
+#              at the pc of `prog0` it stands for (epoch_view).
 #   ownlevel   pcs 72 to 82, the walk's turnstile_best, become jumps
 #              to 83 (the walk lends its own level). With `nolevel`,
 #              does NOT fail: `A:` is then a counter, `below`, of the
@@ -161,14 +179,15 @@
 #              it reads 0 (lend_inherit only ever lowers a loan, so the
 #              blockers before have lent their levels already). The
 #              level clause, checked at every step, does fail without
-#              the scan: `L:` (seed 2003, step 3620, pc 122: the walk's
+#              the scan: `L:` (seed 2003, step 2796, pc 122: the walk's
 #              second lend, after returning a stale loan, puts lock 3
 #              at 3 with a sleeper at 2). So turnstile_best is needed
 #              for the clause, though not for the check at quiescence.
-# The plain run passes with every check (150 n=4 stall=0.01, 2026-11-12:
-# the level clause held in 10.9 million states; 2026-11-13, with LevOK's
-# clauses, the hop's and the unlent clause's: the same 150 runs, every
-# check held, the hop clause in 1.6 million states).
+# The plain run passes with every check (150 n=4 stall=0.01,
+# 2026-11-15: the level clause held in 10.9 million states, the hop
+# clause in 1.6 million, E1's invariant in 26.8 million; the count
+# differed at the comparison 13 times and ended the walk 5 times,
+# `epoch_differs`, `epoch_ended`).
 import os, re, random, sys
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lend_walk2.lean')
@@ -666,8 +685,9 @@ def check_unlent(s, n, stats):
 #            in the turnstile (tepri, inh: 92 to 93, 98, 121 to 122,
 #            127, 241 to 242, 247). A blocker w that reads its counts
 #            meanwhile (45 to 55) is queued at the new level at 57
-#            before the turnstile names it (seed 2150, step 54621: a
-#            walker at 92, its thread blocking on another lock).
+#            before the turnstile names it (`drop=counting`, 300 n=4
+#            stall=0.01 exact=count: seed 2055, step 36065, a
+#            walker at 93, its thread at 57 on another lock).
 #   raising  E2 of b: a walker at 163 to 164 with l2 = b, or at 59 to
 #            109 with x = b and x != l: it raised a sleeper of b at 162
 #            and has not yet lent at b (98, 127) or given back a stale
