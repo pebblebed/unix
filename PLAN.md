@@ -2174,7 +2174,8 @@ sets become 128 bytes, the dispatcher's copies and their proofs
 follow, a failing line of the differential test first (select on a
 descriptor at 500 and at 1023).
 (c22, larger model; the owner's order of 2026-11-14, "then the
-vnode side of the call layer"; cut 2026-11-15) The vnode side
+vnode side of the call layer"; cut 2026-11-15; taken, 2026-11-15)
+The vnode side
 joined, as c10, c16, c17 and c18 joined the descriptor side. First
 g7 (above, F1b's list): vfs_lookup's and vfs_lookup_root's
 references as an operation of files/vnode.lean's test in their
