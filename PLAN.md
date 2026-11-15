@@ -2303,6 +2303,39 @@ model/Trie.lean as X7 made files/fd_inv.lean's (`all_simAt`,
 `rmap_eq`, `all_range'_seq`: "a ten-line change", X7's "Left
 alone"). Statements unchanged; seconds and peak memory before and
 after; lands only if a third faster.
+DONE, 2026-11-15: 8278094 (statements unchanged, no emitted byte,
+the axiom pins as they were; the gate whole on the tree pushed: 62
+"matches" lines, no warning, the boot and differential tests PASS). Profiled first, each module: the
+kernel was all of it (calls_fd_tab 263 of 266 s), and the chunks
+grew with their first pc (all_chunk0 2.3 s, all_chunk13 35 s;
+calls_fd_inv_tab's 0.6 to 5.5, calls_fd_tso's 0.7 to 6.3): the walk.
+calls_fd_tab: the two families of chunks down the listing
+(`all_allAt`, `all_absAt`, the checks at an instruction written out
+beside the old ones) and the pc map from a trie (`mT`, `m_eq`).
+calls_fd_inv_tab already ran down its chunks; what was left was
+`rc`'s map, two walks into `phiC`'s rows, and `matchOK`'s read of
+the abstract program, `CallsFd.progL[rc.φ p]?`, up to 1477 steps:
+both from tries (`rcT`, checked a row at a time, `rc_eq`; `pT`, a
+`Tr Instr` from progL's lines, read through `matchG`, a copy of
+`matchOK` with the lookup a function, `matchOK_eq`). calls_fd_tso:
+the composed map from the two (`mcF`, `mc_eq`). Each module alone,
+cold, `lean` as lake runs it, two threads, this container: seconds,
+peak resident GB, .olean MB, before and after:
+
+    module                     s before  after   GB         MB
+    files/calls_fd_tab            266      57   3.89 1.44   6.2  9.2
+    files/calls_fd_inv_tab        120      68   1.96 1.96  15.2 23.5
+    files/calls_fd_tso            120      32   1.61 0.94   7.3  7.6
+    together                      506     157
+
+(The brief's 204, 98 and 104 were the last clean build's; this
+session's first full build had 271, 116 and 130.) Left: in
+calls_fd_inv_tab, `progR_eq` (the compiled program against its
+literal, 13.6 s) and its peak, which is that evaluation's; in
+calls_fd_tab, `matchOK`'s read of fd.lean's 806 instructions, which
+`matchG` and a trie of `Fd.progAL` would take (its last chunks are
+5 s where its first are 1.5). HACKING.md, "Slow step theorems",
+has the two new walks and their remedy.
 poll's and select's bodies stay last, through the coordinating
 session.
 STEP 2, where the sets live, chosen 2026-11-15 before anything is
