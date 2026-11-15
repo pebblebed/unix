@@ -11,7 +11,7 @@ import time.callout_bound
 # arch/x86_64/hal/intr_off_max.lean
 
 INTR_OFF_MAX, bound (INVARIANTS.md, "Interrupt latency"; PLAN.md,
-X11d): one definition, `INTR_OFF_MAX n`, an expression in the
+X11d, and X12a for the chain as it is now): one definition, `INTR_OFF_MAX n`, an expression in the
 tree's named constants, the number of CPUs and THREADS_MAX, and the
 theorem that it is at least the sum of the links' bounds along every
 masked stretch the kernel has (`chain_bounded`).
@@ -41,9 +41,12 @@ The heads: an interrupt (the gate, the entry asm, the router, any
 stub, sched_irq_exit); a fault taken to a fix-up or a ring-3
 fault's way back; the system call's exit; the plain callers (the
 idle loop, the yields and blocks, preempt_enable, the handoff's
-block); make_runnable_here; a callout's segment, whose release's
-preempt_enable schedules when the callout's function woke a thread;
-sleep_ticks, the set's segment and then its block; thread_exit. The
+block); make_runnable_here; a callout's segment (the set's, a
+round of the cancel, a round of the pass to its unmask: the
+callout's function is called after the unmask since X12a (i), so no
+segment holds a wake or a kick any more, and the head is kept for
+the release's preempt_enable); sleep_ticks, the set's segment and
+then its block; thread_exit. The
 tails: the interrupt's exit (user_return_prepare for ring 3, the
 pops, iretq); the system call's; the plain callers' (the unmask
 after `schedule` returns, and the restore that follows it in a
@@ -65,8 +68,8 @@ So the theorem is in two parts, and the index (Guarantees.lean,
    `stubs`, `callout_set`, ... and the theorems this module
    exports); or a count by reading, an axiom line of
    arch/x86_64/INVARIANTS.md, where no model has the link; or owed,
-   where a model has it and no theorem bounds it yet (the sleep
-   queue's sections, the callout lock's wait).
+   where a model has it and no theorem bounds it yet (the callout
+   lock's wait).
 2. `chain_bounded`: for every shape, the sum of its links'
    constants is at most `INTR_OFF_MAX n`. This is arithmetic over
    the definitions and is proved outright.
@@ -83,28 +86,40 @@ link); and that steps awaited of other CPUs become time only under
 the fairness constants (Fq, IPI_MAX), those CPUs being themselves
 in stretches these constants bound.
 
-## The two exceptions
+## The one exception, and the one struck
 
-Two masked loops have no bound in the cap or in anything else, and
-are hypotheses of the theorem by name until their own grains land
-(PLAN.md, X11c's (3) and (4); the owner is asked to rule on each):
+X11d left two masked loops as hypotheses of the theorem by name
+(PLAN.md, X11c's (3) and (4)). X12a took the first off the chain
+and left the second:
 
-* `kick_rounds`: on the schedule, a masked `sleepq_kick` goes round
-  its loop at most `KICK_ROUNDS_MAX` times. Refuted as a theorem of
-  scheduler/sleepq.lean: a requeue by another CPU moves the kicked
-  thread once a round (scheduler/sleepq_kick_sim.py).
-* `exit_losses`: on the schedule, a `thread_exit`'s push loses its
-  compare-and-swap at most `EXIT_LOSSES_MAX` times. Not true in the
-  cap: records are recycled (threads/INVARIANTS.md, "The exit's
-  push").
+* `kick_rounds`, struck. A masked `sleepq_kick` was the callouts'
+  pass running a wait's timeout under the callout lock, and its
+  rounds had no bound. Since X12a (i) a callout's function is
+  called after the lock's release and the unmask (time/callout.lean;
+  callout_thm.lean, `fn_due`: outside every lock section), and the
+  only other kick, a signal sender's, runs under proc_lock,
+  unmasked (proc/proc.c; by reading). So no masked stretch holds a
+  kick, none waits for a sleep-queue lock, and the terms that bound
+  them are gone from the definition: the kick's rounds, a round's
+  wait behind n - 1 tenures of the sleep-queue lock, and that
+  lock's sections (SLEEPQ_SECTION_MAX, which was read off
+  sleepq.lean's requeue and never a theorem). The hypothesis is
+  not replaced by a theorem: it is no longer needed. That a kick
+  goes round at most twice (X12a (ii): a requeue no longer moves a
+  marked thread; scheduler/INVARIANTS.md, "The kick's rounds") is
+  of unmasked code and is not a link here.
+* `exit_losses`, kept: on the schedule, a `thread_exit`'s push
+  loses its compare-and-swap at most `EXIT_LOSSES_MAX` times. Not
+  true in the cap: records are recycled (threads/INVARIANTS.md,
+  "The exit's push"). The remedy, the wake list's exchange push,
+  holds on executions (threads/thread_exit_xchg_sim.py) and is a
+  grain of its own over the lifetime family (PLAN.md, X12a (iii)).
 
-`KICK_ROUNDS_MAX` and `EXIT_LOSSES_MAX` are named constants whose
-values are the ones the recommended remedies would make theorems (a
-requeue that leaves a marked thread: a kick goes round at most once
-after its mark, two in all; a push that cannot lose: none). They are
-the owner's to change, and no proof reads either number:
-`chain_bounded_at` is the theorem for any two. Striking an exception
-is deleting its hypothesis here once its theorem exists.
+`EXIT_LOSSES_MAX` is a named constant whose value, 0, is the one the
+remedy would make a theorem (a push that cannot lose). It is the
+owner's to change, and no proof reads the number:
+`chain_bounded_at` is the theorem for any value. Striking the
+exception is deleting its hypothesis here once its theorem exists.
 
 Not in the theorem at all: a stretch that never unmasks (panic, the
 stop stub, boot.S's halt); boot, before a CPU's first unmask; and
@@ -185,59 +200,27 @@ switched to, with fpu_sync's body where the pass's program has one
 step for it. -/
 def PASS_MAX (n : Nat) : Nat := Scheduler.Whole2.SCHED_MAX n + Arch.FpuDefer.FPU_SYNC_MAX
 
-/-! ### The sleep queue's lock, behind which a masked kick waits
+/-! ### The exception's constant -/
 
-No theorem bounds these (owed: a ranking over scheduler/sleepq.lean).
-The expressions are read off its program. -/
-
-/-- The most wakes and moves under one hold (syscall/syscall.h). -/
-def FUTEX_BATCH : Nat := 64
-/-- `next_on`'s scan: a trip a waiter of the list. -/
-def SQ_SCAN : Nat := 6
-/-- A wake's or a move's trip beside its scan: the unlink, the
-enqueue, the exchange, the stores. -/
-def SQ_TRIP : Nat := 40
-/-- A section of the sleep-queue lock: the requeue's is the longest,
-a trip a wake or a move and one more for each of its two loops, each
-trip a scan of a list of at most THREADS_MAX waiters
-(scheduler/sleepq_cap.lean, `queue_capped`). -/
-def SLEEPQ_SECTION_MAX : Nat :=
-  30 + (FUTEX_BATCH + 2) * (SQ_TRIP + SQ_SCAN * Threads.THREADS_MAX)
-/-- A tenure of the sleep-queue lock: a section, or a waiter's hold
-across its block's pass (`sched_finish` serves the lock). -/
-def SLEEPQ_TENURE_MAX (n : Nat) : Nat := SLEEPQ_SECTION_MAX + PASS_MAX n
-
-/-! ### The two exceptions' constants -/
-
-/-- The most rounds of a masked `sleepq_kick`: a hypothesis
-(`kick_rounds`), no theorem. -/
-def KICK_ROUNDS_MAX : Nat := 2
 /-- The most compare-and-swaps a `thread_exit`'s push loses: a
 hypothesis (`exit_losses`), no theorem. -/
 def EXIT_LOSSES_MAX : Nat := 0
-
-/-- A round of the kick: the lock, the wait behind at most n - 1
-tenures of it, the two reads, the release. -/
-def KICK_ROUND_MAX (n : Nat) : Nat := 12 + (n - 1) * SLEEPQ_TENURE_MAX n
-/-- A masked kick of `rounds` rounds: the mark, the unlink, the
-exchange and the wake beside them. -/
-def KICK_MAX (n rounds : Nat) : Nat := 64 + rounds * KICK_ROUND_MAX n
 
 /-! ### The callout lock -/
 
 /-- From a callout segment's mask to its section: six instructions
 to the spin's test, five more to leave the spin once served
-(time/callout.lean, pcs 56 to 64; read). -/
+(time/callout.lean, pcs 64 to 72; read). -/
 def CALLOUT_ENTER_MAX : Nat := 11
 /-- A tenure of the callout lock, as those behind it see it: the
-section to its unmask (callout_bound.lean) and, in the pass's round,
-the function's run, a wake or a kick. -/
-def CALLOUT_TENURE_MAX (n rounds : Nat) : Nat :=
-  CALLOUT_ENTER_MAX + Time.Callout.CALLOUT_SECTION_MAX + KICK_MAX n rounds
+entry and the section to its unmask (callout_bound.lean). Until
+X12a (i) the pass's round held the function's run too, a wake or a
+kick with its waits behind the sleep-queue lock. -/
+def CALLOUT_TENURE_MAX : Nat := CALLOUT_ENTER_MAX + Time.Callout.CALLOUT_SECTION_MAX
 /-- A callout segment, mask to unmask: at most n - 1 tenures ahead
 of its own (a cancel takes the arming CPU's lock from any CPU). The
 wait is not a theorem of this lock (callout_bound.lean). -/
-def CALLOUT_SEG_MAX (n rounds : Nat) : Nat := n * CALLOUT_TENURE_MAX n rounds
+def CALLOUT_SEG_MAX (n : Nat) : Nat := n * CALLOUT_TENURE_MAX
 
 /-- `thread_exit`, mask to its switch, its push losing `losses`
 times. -/
@@ -261,7 +244,7 @@ inductive Alone where
   | sysentry | userfault | push | poll | fpu | self | short | lockorder | userenter
   deriving DecidableEq
 
-def Head.cost (n rounds losses : Nat) : Head → Nat
+def Head.cost (n losses : Nat) : Head → Nat
   | .interrupt => ENTRY_ASM_MAX + DISPATCH_MAX + STUB_ANY_MAX n + Arch.Masked.IRQ_EXIT_MAX
   | .fault => ENTRY_ASM_MAX + DISPATCH_MAX + (UACCESS_FIX_MAX + USER_FAULT_MAX) +
       Arch.Masked.IRQ_EXIT_MAX
@@ -269,8 +252,8 @@ def Head.cost (n rounds losses : Nat) : Head → Nat
   | .plain => Arch.Masked.ENDS_MAX
   | .runnable => Arch.Masked.MAKE_RUNNABLE_MAX + Scheduler.Whole2.WORK n +
       Arch.Masked.PREEMPT_ENABLE_MAX
-  | .callout => CALLOUT_SEG_MAX n rounds + Arch.Masked.PREEMPT_ENABLE_MAX
-  | .sleep => Arch.Masked.SLEEP_TICKS_MAX + CALLOUT_SEG_MAX n rounds +
+  | .callout => CALLOUT_SEG_MAX n + Arch.Masked.PREEMPT_ENABLE_MAX
+  | .sleep => Arch.Masked.SLEEP_TICKS_MAX + CALLOUT_SEG_MAX n +
       Arch.Masked.PREEMPT_ENABLE_MAX
   | .exit => EXIT_MAX losses
 
@@ -314,7 +297,7 @@ theorem le_maxOf : ∀ {l : List Nat} {x : Nat}, x ∈ l → x ≤ maxOf l
       rw [e]; exact Nat.le_trans this (Nat.le_max_right _ _)
 
 /-- The longest head. -/
-def HEAD_MAX (n rounds losses : Nat) : Nat := maxOf (Head.all.map (Head.cost n rounds losses))
+def HEAD_MAX (n losses : Nat) : Nat := maxOf (Head.all.map (Head.cost n losses))
 /-- The longest tail. -/
 def TAIL_MAX : Nat := maxOf (Tail.all.map Tail.cost)
 /-- The longest stretch with no pass. -/
@@ -325,50 +308,41 @@ inductive Shape where
   | alone (a : Alone)
   | through (h : Head) (t : Tail)
 
-/-- The sum of a stretch's links' bounds, its kick going round
-`rounds` times and its exit's push losing `losses` times. -/
-def Shape.cost (n rounds losses : Nat) : Shape → Nat
+/-- The sum of a stretch's links' bounds, its exit's push losing
+`losses` times. -/
+def Shape.cost (n losses : Nat) : Shape → Nat
   | .alone a => a.cost n
-  | .through h t => h.cost n rounds losses + PASS_MAX n + t.cost
+  | .through h t => h.cost n losses + PASS_MAX n + t.cost
 
 /-! ## The definition -/
 
-/-- The bound with the two exceptions' constants as given. -/
-def INTR_OFF_AT (n kick exit : Nat) : Nat :=
-  max (ALONE_MAX n) (HEAD_MAX n kick exit + PASS_MAX n + TAIL_MAX)
+/-- The bound with the exception's constant as given. -/
+def INTR_OFF_AT (n exit : Nat) : Nat :=
+  max (ALONE_MAX n) (HEAD_MAX n exit + PASS_MAX n + TAIL_MAX)
 
 /-- **INTR_OFF_MAX**: the longest a CPU runs masked, from its first
 unmask after boot, panic and halt excepted, in model steps of the
 CPU and of the CPUs it waits on, on `n` CPUs: the longest head, a
 pass, the longest tail. -/
-def INTR_OFF_MAX (n : Nat) : Nat := INTR_OFF_AT n KICK_ROUNDS_MAX EXIT_LOSSES_MAX
+def INTR_OFF_MAX (n : Nat) : Nat := INTR_OFF_AT n EXIT_LOSSES_MAX
 
 /-! ## The chain's theorem -/
-
-theorem callout_seg_mono (n : Nat) {r K : Nat} (h : r ≤ K) :
-    CALLOUT_SEG_MAX n r ≤ CALLOUT_SEG_MAX n K := by
-  unfold CALLOUT_SEG_MAX CALLOUT_TENURE_MAX KICK_MAX
-  exact Nat.mul_le_mul_left n (Nat.add_le_add_left
-    (Nat.add_le_add_left (Nat.mul_le_mul_right _ h) _) _)
 
 theorem exit_mono {l L : Nat} (h : l ≤ L) : EXIT_MAX l ≤ EXIT_MAX L := by
   unfold EXIT_MAX
   exact Nat.add_le_add_left (Nat.mul_le_mul_right _ h) _
 
-/-- A head costs no more with more rounds and more losses. -/
-theorem Head.cost_mono (n : Nat) {r K l L : Nat} (hk : r ≤ K) (hl : l ≤ L) (h : Head) :
-    h.cost n r l ≤ h.cost n K L := by
-  have h1 := callout_seg_mono n hk
+/-- A head costs no more with more losses. -/
+theorem Head.cost_mono (n : Nat) {l L : Nat} (hl : l ≤ L) (h : Head) :
+    h.cost n l ≤ h.cost n L := by
   have h2 := exit_mono hl
   cases h <;> simp only [Head.cost] <;> omega
 
-/-- **The chain's theorem, for any two constants.** On a schedule on
-which a masked kick goes round at most `K` times and an exit's push
-loses at most `L` times, the links' bounds along every masked
-stretch sum to at most `INTR_OFF_AT n K L`. -/
-theorem chain_bounded_at (n : Nat) {rounds losses K L : Nat}
-    (kick_rounds : rounds ≤ K) (exit_losses : losses ≤ L) (c : Shape) :
-    c.cost n rounds losses ≤ INTR_OFF_AT n K L := by
+/-- **The chain's theorem, for any constant.** On a schedule on
+which an exit's push loses at most `L` times, the links' bounds
+along every masked stretch sum to at most `INTR_OFF_AT n L`. -/
+theorem chain_bounded_at (n : Nat) {losses L : Nat} (exit_losses : losses ≤ L) (c : Shape) :
+    c.cost n losses ≤ INTR_OFF_AT n L := by
   unfold INTR_OFF_AT
   cases c with
   | alone a =>
@@ -376,29 +350,46 @@ theorem chain_bounded_at (n : Nat) {rounds losses K L : Nat}
       le_maxOf (List.mem_map.2 ⟨a, a.mem_all, rfl⟩)
     exact Nat.le_trans this (Nat.le_max_left _ _)
   | through h t =>
-    have h1 : h.cost n K L ≤ HEAD_MAX n K L :=
+    have h1 : h.cost n L ≤ HEAD_MAX n L :=
       le_maxOf (List.mem_map.2 ⟨h, h.mem_all, rfl⟩)
     have h2 : t.cost ≤ TAIL_MAX := le_maxOf (List.mem_map.2 ⟨t, t.mem_all, rfl⟩)
-    have h3 := Head.cost_mono n kick_rounds exit_losses h
-    have : h.cost n rounds losses + PASS_MAX n + t.cost ≤
-        HEAD_MAX n K L + PASS_MAX n + TAIL_MAX := by omega
+    have h3 := Head.cost_mono n exit_losses h
+    have : h.cost n losses + PASS_MAX n + t.cost ≤
+        HEAD_MAX n L + PASS_MAX n + TAIL_MAX := by omega
     exact Nat.le_trans this (Nat.le_max_right _ _)
 
-/-- **The chain's theorem.** With the two exceptions as hypotheses
-(`kick_rounds`: the stretch's kick goes round at most
-`KICK_ROUNDS_MAX` times; `exit_losses`: its exit's push loses at
-most `EXIT_LOSSES_MAX` times), the links' bounds along every masked
-stretch sum to at most `INTR_OFF_MAX n`. -/
-theorem chain_bounded (n : Nat) {rounds losses : Nat}
-    (kick_rounds : rounds ≤ KICK_ROUNDS_MAX) (exit_losses : losses ≤ EXIT_LOSSES_MAX)
-    (c : Shape) : c.cost n rounds losses ≤ INTR_OFF_MAX n :=
-  chain_bounded_at n kick_rounds exit_losses c
+/-- **The chain's theorem.** With the one exception as its hypothesis
+(`exit_losses`: the stretch's exit's push loses at most
+`EXIT_LOSSES_MAX` times), the links' bounds along every masked
+stretch sum to at most `INTR_OFF_MAX n`. The kick's rounds are no
+hypothesis any more: no masked stretch holds a kick (X12a (i)). -/
+theorem chain_bounded (n : Nat) {losses : Nat} (exit_losses : losses ≤ EXIT_LOSSES_MAX)
+    (c : Shape) : c.cost n losses ≤ INTR_OFF_MAX n :=
+  chain_bounded_at n exit_losses c
 
-/-- A stretch in which no kick runs and no exit's push loses needs
-neither hypothesis: every stretch but a round of the callouts' pass
-whose function kicks, a wait behind one, and an exit that loses. -/
-theorem chain_bounded_free (n : Nat) (c : Shape) : c.cost n 0 0 ≤ INTR_OFF_MAX n :=
-  chain_bounded_at n (Nat.zero_le _) (Nat.zero_le _) c
+/-- A stretch in which no exit's push loses needs no hypothesis:
+every stretch but a thread_exit whose compare-and-swap loses. -/
+theorem chain_bounded_free (n : Nat) (c : Shape) : c.cost n 0 ≤ INTR_OFF_MAX n :=
+  chain_bounded_at n (Nat.zero_le _) c
+
+/-- Every head but thread_exit's costs the same whatever the losses:
+of the eight heads the hypothesis is about one. -/
+theorem Head.cost_free (n l : Nat) (h : Head) (hx : h ≠ .exit) : h.cost n l = h.cost n 0 := by
+  cases h <;> first | rfl | exact absurd rfl hx
+
+/-- **The chain's theorem with no hypothesis**, of every masked
+stretch whose head is not thread_exit's: all the kernel's masked
+stretches but the exit path's, at any number of losses. -/
+theorem chain_bounded_but_exit (n l : Nat) (h : Head) (hx : h ≠ .exit) (t : Tail) :
+    (Shape.through h t).cost n l ≤ INTR_OFF_MAX n := by
+  have := chain_bounded_free n (.through h t)
+  simp only [Shape.cost] at this ⊢
+  rw [Head.cost_free n l h hx]; exact this
+
+/-- The figure at four CPUs, in model steps, with THREADS_MAX as it
+is: the pass is 259 745 of it. Before X12a (i) it was 16 339 591,
+the callout lock's wait behind kicks 16 079 715 of that. -/
+theorem intr_off_max_4 : INTR_OFF_MAX 4 = 309183 := by decide +kernel
 
 /-! ## The links, each with its theorem
 

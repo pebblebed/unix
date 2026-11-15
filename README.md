@@ -499,7 +499,10 @@ Map of the source tree:
                          queue, owned by no CPU, once; printer
                          thread_life_gen.lean for thread_life.c;
                          thread_life_sim.py, the invariant on
-                         executions
+                         executions; thread_exit_xchg_sim.py, the
+                         same with the exit's push an exchange
+                         (X12a (iii): the remedy, not yet the
+                         program)
       life2.lean         a thread's making and its end in the
                          scheduler's real program (proof-only):
                          scheduler/whole2.lean's loop with creation

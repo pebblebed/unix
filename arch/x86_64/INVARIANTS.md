@@ -3,13 +3,14 @@ x86_64 bindings for arch/INVARIANTS.md.
 Constants: all symbolic, not yet bound. When a value is measured or
 chosen it is recorded here, with how it was obtained.
 
-  INTR_OFF_MAX   bound, 2026-11-15 (PLAN.md, X11d;
-                 hal/intr_off_max.lean), in model steps of the CPU
+  INTR_OFF_MAX   bound, 2026-11-15 (PLAN.md, X11d, and X12a for
+                 the chain as it is; hal/intr_off_max.lean), in
+                 model steps of the CPU
                  and of the CPUs it waits on, from a CPU's first
                  unmask after boot, panic and halt excepted, on n
                  CPUs:
                    INTR_OFF_MAX n = max (ALONE_MAX n)
-                     (HEAD_MAX n KICK_ROUNDS_MAX EXIT_LOSSES_MAX
+                     (HEAD_MAX n EXIT_LOSSES_MAX
                       + PASS_MAX n + TAIL_MAX)
                  A masked stretch is a chain: alone (no pass of the
                  scheduler inside it), or a head to the scheduler's
@@ -37,24 +38,29 @@ chosen it is recorded here, with how it was obtained.
                      MAKE_RUNNABLE_MAX (10, T) + WORK n (T:
                      scheduler/loop_irq2.lean) +
                      PREEMPT_ENABLE_MAX (13, T); a callout's
-                     segment, CALLOUT_SEG_MAX n KICK_ROUNDS_MAX +
+                     segment, CALLOUT_SEG_MAX n +
                      PREEMPT_ENABLE_MAX; sleep_ticks, that and
                      SLEEP_TICKS_MAX (10, T); thread_exit,
                      EXIT_ONCE_MAX (17, T) + EXIT_LOSSES_MAX *
                      EXIT_TRIP (5, R)
-                   CALLOUT_SEG_MAX n k = n * (CALLOUT_ENTER_MAX
-                     (11, R) + CALLOUT_SECTION_MAX + KICK_MAX n k):
-                     its own tenure and at most n - 1 ahead (O: the
-                     ticket lock's order, proved of the run queue's
-                     lock only); CALLOUT_SECTION_MAX = 22 + 6 *
-                     CALLOUTS_MAX, T (time/callout_bound.lean:
-                     set_bounded, cancel_bounded, run_bounded)
-                   KICK_MAX n k = 64 + k * (12 + (n - 1) *
-                     SLEEPQ_TENURE_MAX n) (R), SLEEPQ_TENURE_MAX n
-                     = SLEEPQ_SECTION_MAX + PASS_MAX n,
-                     SLEEPQ_SECTION_MAX = 30 + (FUTEX_BATCH + 2) *
-                     (40 + 6 * THREADS_MAX) (O: read off
-                     scheduler/sleepq.lean's requeue)
+                   CALLOUT_SEG_MAX n = n * (CALLOUT_ENTER_MAX
+                     (11, R) + CALLOUT_SECTION_MAX): its own tenure
+                     and at most n - 1 ahead (O: the ticket lock's
+                     order, proved of the run queue's lock only);
+                     CALLOUT_SECTION_MAX = 22 + 6 * CALLOUTS_MAX, T
+                     (time/callout_bound.lean: set_bounded,
+                     cancel_bounded, run_bounded). A callout's
+                     function is in no segment since X12a (i): it
+                     is called after the lock's release and the
+                     unmask (time/callout_thm.lean, fn_due), so the
+                     terms that were here for it are gone: KICK_MAX
+                     (a masked kick's rounds, each a wait behind n
+                     - 1 tenures of the sleep-queue lock) and
+                     SLEEPQ_SECTION_MAX, which was read off the
+                     requeue and never a theorem. No masked stretch
+                     takes a sleep-queue lock now (the other kick,
+                     a signal sender's, runs under proc_lock,
+                     unmasked; by reading)
                    tails: the interrupt's exit, ENTRY_ASM_MAX +
                      USER_RETURN_MAX (40, R); the system call's,
                      SYSCALL_EDGE_MAX more; the plain callers',
@@ -73,24 +79,39 @@ chosen it is recorded here, with how it was obtained.
                  model", the last line); that a model step is a
                  bounded number of instructions; that steps awaited
                  of other CPUs become time (Fq, IPI_MAX).
-                 Two hypotheses, no theorem (the owner is asked to
-                 rule; PLAN.md, X11c's (3) and (4)):
-                   KICK_ROUNDS_MAX  2: the most rounds of a masked
-                     sleepq_kick on the schedules the bound is of.
-                     Nothing limits them in the kernel as it is
-                     (scheduler/INVARIANTS.md); 2 is what a requeue
-                     that leaves a marked thread would make true
+                 Also proved: with no hypothesis, the same of
+                 every chain whose head is not thread_exit's
+                 (chain_bounded_but_exit), and the figure at n = 4
+                 (intr_off_max_4).
+                 One hypothesis, no theorem (PLAN.md, X11c's (4);
+                 X12a (iii), stopped):
                    EXIT_LOSSES_MAX  0: the most compare-and-swaps
                      a thread_exit's push loses. Not bounded as it
                      is (threads/INVARIANTS.md, "The exit's push");
-                     0 is a push that cannot lose
-                 At n = 4 the expression is 16 339 591 model steps:
-                 the head 16 079 715 (sleep_ticks behind the callout
-                 lock), the pass 259 745, the tail 131. The largest
-                 term is the callout lock's wait behind kicks, n *
-                 KICK_ROUNDS_MAX * (n - 1) * SLEEPQ_TENURE_MAX n;
-                 with no kick the whole is 309 439. Batching (X12)
-                 is cut from that.
+                     0 is a push that cannot lose, the wake list's
+                     exchange push, which holds on executions
+                     (threads/thread_exit_xchg_sim.py) and is not
+                     yet the tree's program
+                 Struck, 2026-11-15 (X12a (i)): KICK_ROUNDS_MAX,
+                 the most rounds of a masked sleepq_kick. No kick
+                 is masked any more, so the chain needs no bound
+                 on its rounds. Of the unmasked kick: a requeue
+                 leaves a marked thread (X12a (ii)), and a kick
+                 goes round at most 2 times while its thread's mark
+                 stays set, on executions; no theorem of the count
+                 (scheduler/INVARIANTS.md, "The kick's rounds").
+                 At n = 4 the expression is 309 183 model steps
+                 (THREADS_MAX = 1024): the head 49 307 (sleep_ticks
+                 behind four tenures of the callout lock, each a
+                 walk of CALLOUTS_MAX callouts), the pass 259 745,
+                 the tail 131. Before X12a (i) it was 16 339 591,
+                 the head 16 079 715 of it: the callout lock's
+                 wait behind kicks, n * KICK_ROUNDS_MAX * (n - 1) *
+                 SLEEPQ_TENURE_MAX n. The largest term is now the
+                 pass, THREADS_MAX * (40 + 53 n), the drain of a
+                 wake list; then the callout's walks. Both are the
+                 rest of X12 (the drain in batches; the walk
+                 unmasked between batches).
   STUB_MAX       46 model steps of the stub's own CPU
                  (hal/stub_max.lean, stubs_bounded): the largest of
                  STUB_TICK_MAX = 46 (hal/timer_stub.lean),

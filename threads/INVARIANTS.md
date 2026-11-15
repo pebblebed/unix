@@ -444,6 +444,24 @@ cannot lose: the wake list's (one exchange of the head, the link
 stored after, the reader waiting out a link not yet stored:
 scheduler/wakelist.lean, model/Wait.lean), which is X12's
 "thread_exit's push is bounded without the cap".
+The remedy on executions, 2026-11-15 (PLAN.md, X12a (iii); not the
+tree's program, whose push is still the compare-and-swap):
+threads/thread_exit_xchg_sim.py runs thread_life.lean's program with
+the push replaced by `xold = xchg(zombies, xt); xt->reap_next =
+xold` and thread_life_sim.py's checks. What the invariant becomes:
+a thread is on the zombie list from its exchange, and for one
+instruction its link is not yet stored, so the list is a chain
+through the word or, for a thread whose pusher stands between the
+two instructions, the head that pusher exchanged out; several
+pushers can stand there at once and the reaper can take the list
+while they do. The reader needs no wait for a pending link (the
+wake list's drain has one): thread_reap reads a zombie's link only
+having seen it BLOCKED, and a thread still storing its link is
+running. Checked there at every step: a thread at its link's store
+is listed, in one pusher's hand, and not BLOCKED; the reaper reads
+no link of such a thread; the theorem at the recycle. An exit's
+push is then two instructions and no loop. What moves in the
+proofs, and why it was not done in X12a: PLAN.md, X12a (iii).
 
 Reading the CPU's block. A word of the CPU control block reached
 through this_ccb() or cpu_id() is two loads, the CPU's index and then
