@@ -5961,6 +5961,91 @@ register dump inside its lines 16 and 17 ("< t: write to a
 re[    2.508578] RBP: 0000000000000000 R08: 5e57544d484aff64 R09:
 8080808080808080"), and agreed on the second.
 (n1g, smaller model; taken, 2026-11-15)
+n1g DONE, 2026-11-15 (COMMIT_HASH; its gate: make with no warning
+and every "matches" line, the boot and differential tests PASS).
+getrandom's bytes come from ChaCha20 under fast key erasure, keyed
+from RDSEED. Where it lives: random/, a directory of its own (a
+kernel service with a lock and state, not a routine of lib/), in a
+language of its own, random/wlang.lean: 32-bit words with +, ^ and
+rotations, which model/Lang.lean lacks (no bitwise operation),
+printed to random/random.c by random/random_gen.lean.
+What landed. random/chacha.lean: RFC 8439's block function as the
+RFC writes it (qr, quarterRound, innerBlock, initState, blockSpec,
+the state a list of words), the RFC's vectors of 2.1.1, 2.2.1,
+2.3.2 and A.1 #1 and #2 checked against it by evaluation (#guard;
+also against OpenSSL when written), and the program
+chacha20_block is printed from. random/drbg.lean: random_take
+(under random_lock: the key in force to the caller, the key
+replaced by words 0 to 7 of its block 0, the count advanced, 1
+when it reaches RANDOM_RESEED_REQUESTS = 4096), random_blocks
+(outside the lock: blocks 1 to m of that key, the copy wiped) and
+random_reseed (under the lock: the key xored with eight seed
+words, the count 0). random/random_glue.c (trusted): the source
+at boot, a request of at most 256 bytes (the dispatcher's chunk),
+the byte copy out, the reseed when due, and the emitted block run
+on RFC 2.3.2 at every boot (a panic on a difference).
+arch/x86_64/hal/rdseed.c (trusted): the CPUID tests and RDSEED and
+RDRAND with bounded tries. proc/sys.c's random_fill_chunk calls the
+glue; the xorshift is gone. The lock is class random, devices 2, a
+leaf (concurrency/LOCKORDER; concurrency/lockorder.c knows it).
+What is proved. blockBody_spec: the program's out[0..16) is
+blockSpec of the key, counter and nonce it is given, for every
+memory; the in-place quarter round is 2.2's because the four
+indices are distinct (qr_place). take_spec, reseed_spec,
+blocks_spec, and request_spec, the two in sequence: each word of
+the n bytes asked for is a word of block p / 64 + 1 of the key in
+force at the take (counters 1 to 4, never 0), the new key is block
+0's words 0 to 7, and the caller's copies are zero after; so no
+output block is a key's block, and the state after a request holds
+block 0's words and the count, nothing of the output. take_section:
+the section is RANDOM_SECTION_MAX = 1069 steps (CHACHA_BLOCK_STEPS
+= 1051 of them the block), reseed's 9, random_blocks takes no lock,
+none nests a lock or loops on a count it does not fix; words_locked:
+the key and the count are named only inside the sections. Axioms
+pinned: propext, Quot.sound, and Classical.choice where by_cases.
+What is not proved. Unpredictability, which rests on the axiom
+line; that block 0 does not reveal the key (fast key erasure's
+cryptographic half); the composition under the lock as one theorem
+(argued from corelock's mutual exclusion and words_locked:
+random/wlang.lean has no CPUs); the printer's correspondence; that
+the wipes reach registers and spills.
+What is trusted, the axiom lines (arch/x86_64/INVARIANTS.md): "RDSEED
+r64 (RDRAND r64) sets CF when r64 holds a valid word of the entropy
+conditioner (of the DRBG it seeds) and clears CF, with r64 zero,
+when none was ready ... a valid word is unpredictable to user
+programs, whatever they have seen of earlier words; on real
+hardware a belief about the part, not a fact of the manual",
+"RDSEED and RDRAND exist where CPUID says so: CPUID.(EAX=07H,
+ECX=0):EBX bit 18 and CPUID.01H:ECX bit 30", and the entries
+hal/rdseed.c (tries RDSEED_TRIES = 1024, RDRAND_TRIES = 10) and
+random/random_glue.c (with RANDOM_WIPED, the compiler barrier).
+The sources, chosen: RDSEED, else RDRAND, else the time stamp
+counter with the boot line "random: WARNING: no RDSEED or RDRAND
+answered; getrandom is seeded from the time stamp counter and is
+not fit for keys". QEMU -cpu max has both on both kernels; the
+harness's -cpu did not change. The flags, chosen: checked first in
+the dispatcher (the getrandom arm's condition now has the flags
+below GRND_FLAGS_END = 6 of the low 32 bits, the same instruction
+count, so no pc moved there; a new last case returns EINVAL, three
+instructions before ENOSYS), then EFAULT, then the bytes; seeded
+before any user program, so no flag waits and none is EAGAIN, the
+reference kernel's answers once ready. Without RDSEED and RDRAND
+the answers are the same and the boot warns: a divergence in
+syscall/ABI.md (the reference kernel waits, GRND_NONBLOCK EAGAIN);
+answering it would need the arm to read kernel state, an insertion
+in the dispatcher's middle, owed if wanted. The judge: user/t_random.c
+in test/diff (lengths 0, 1, 32, 256, 257, 4096; two draws differ;
+the flags each way, the upper half ignored, EINVAL before EFAULT;
+EFAULT outside the user half and in an unmapped page; 4096 bytes not
+constant and 40 to 60 per cent ones).
+Cost: CORE_MAX's lower bound is now RANDOM_SECTION_MAX = 1069 steps
+(one block under a core lock), ten times KVAREGION_MAX's 107. A
+per-CPU generator (no lock) or a shorter section is the mend if
+that matters.
+Left: virtio-rng mixed in (after n1i); /dev/urandom and /dev/random
+as files are not needed by Go or Nebula: the survey's traces open
+no /dev path but /dev/net/tun (e), and the runtime and crypto/rand
+use getrandom.
 (n1h, smaller model; taken, 2026-11-15)
 (n1d, larger model; taken, 2026-11-15)
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
