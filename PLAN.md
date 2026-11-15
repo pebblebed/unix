@@ -2177,7 +2177,7 @@ descriptor at 500 and at 1023).
 (c22, larger model; the owner's order of 2026-11-14, "then the
 vnode side of the call layer"; cut 2026-11-15; taken, 2026-11-15;
 done, 2026-11-15: g7 at 26442dd, the calls at 81e9648, 640cad3 and
-the commit of sys_openat's half; sys_stat, sys_faccessat,
+a69fba5; sys_stat, sys_faccessat,
 sys_readlinkat, sys_chdir, sys_openat's vnode half, resolve and
 start_dir in, sys_getcwd owed; below, "OWED" and "TRUSTED")
 The vnode side
@@ -2306,7 +2306,8 @@ and third operations): what a context's taking over a reference and
 dropping its old one is where the contexts' words are the count
 `ext`. No new kind of place and no new lemma.
 IN, 2026-11-15, at 640cad3: sys_chdir; the gate whole.
-IN, 2026-11-15: sys_openat's vnode half (4370 instructions): the
+IN, 2026-11-15, at a69fba5 (the gate whole): sys_openat's vnode half
+(4370 instructions): the
 resolve, the tests, file_open_vnode as the test's fourth operation
 (vnode.c's own: the file's reference taken and stored, the file put
 if its open refuses), the vnode's put, and fd_install as a choice:
