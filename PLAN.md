@@ -5534,6 +5534,17 @@ stretches and KVA_RUNS_BOOT others: KVA_RUNS_MAX = KVA_RUNS_BOOT +
 model steps where it is 14716 (arch/x86_64/INVARIANTS.md,
 CORE_MAX); vm/kva_region*.lean at the new size are that grain's, as
 are kva_region_pool.lean's n <= KVA_EXTENTS and the callers' lines.
+(v6b, smaller model; the owner's ruling (2), after v6a) The wiring,
+as v6a's "What the next grain needs" has it: the two instances made
+at boot (the stacks', THREADS_MAX + KSTACK_BOOT slots of five pages;
+the tables', THREADS_MAX + 1 of three), kstack.c and fd_alloc.c
+taking and freeing a slot where they take and free a run, an empty
+arena answered as no memory; then the region allocator back to the
+boot's few runs: KVA_RUNS_MAX, KVA_EXTENTS and KVAREGION_MAX at the
+new size in vm/kva_region*.lean, kva_region_pool.lean and the
+Constants, CORE_MAX's largest term named again. The judge: t_region
+(c20's fork-and-kill test) still passes, and a boot line that the
+pool's high-water mark is under the new size.
 (s2a, smaller model; the whiteboard's row S2, "A real clock";
 taken, 2026-11-15) The
 epoch: the CMOS clock read once at boot (trusted, an axiom line),
