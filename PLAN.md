@@ -2384,6 +2384,58 @@ test, so that getcwd's use is no longer a choice that touches
 nothing. Say what is left. Not in this grain: the join of the three
 modules in one program (c22's second owed item), the owner's to
 order.
+STEP 1 DONE, 2026-11-15, at 7a94059 (the gate whole with step 2: make
+with no warning and 62 "matches" lines, the boot test, test/diff
+passing at its first run): model/Erase.lean. The statement was tried
+first on executions (model/erase_sim.py: three thousand random
+programs of two CPUs, every TSO and SC state by exhaustive search)
+and held as cut, with two things to say of its form.
+Proved, of a program whose text passes `deadStores W` (every plain
+store is to a word of `W`, by name, and no load, fetch-and-add,
+compare-and-swap or exchange names one), any number of CPUs:
+ReachT_erase (a state it reaches under x86-TSO is, off `W`, a state
+its erased program, each store a label, reaches under SC; the
+buffers hold stores to `W` only), Reach_erase_tso (and every SC state
+of the erased program is such a state), ReachT_erase_iff (so the two
+reach the same states off `W`, both under x86-TSO, the erased one
+being store-free: ReachT_storeFree applies to it, erase_storeFree),
+Reach_off and Reach_erase_sc (the same of the program's own SC
+runs), and ReachT_dead, the form a client uses, which is
+drf_tso_agree's: for a TSO-reachable T an SC-reachable S of the same
+program with T's CPUs, T's contexts and T's memory off `W`.
+ReachT_dead_transfer carries an SC theorem that reads no word of
+`W`.
+What differs from the cut: "loads or compare-and-swaps" is read as
+"no instruction but a plain store names the word", since a
+fetch-and-add and an exchange return the old value too. And what
+differs from ReachT_storeFree, necessarily: T.toSC itself is not
+SC-reachable and the buffers are not empty; a word of `W` in T's
+memory can hold a value no SC state has at T's pcs (one CPU, two
+stores, one flushed: EraseCheck.stale_not_sc, proved), so the
+agreement is off `W` only and nothing is claimed of `W`.
+STEP 2 DONE, 2026-11-15, at b331efd (the same gate): sys_getcwd is
+in files/calls_vn.lean's family by the lemma, not as a second
+program. files/cwdcall.lean's getcwdS is the sixth call (4431
+instructions; fscontext_cwd the test's second operation and its
+first, vfs_path_of a choice into a local of its own so that its
+place is told from the other uses', clamp_len its own statement).
+The table's check passed as c22 said. Its two stores to `len` are
+the program's only plain stores and no instruction names that word
+otherwise (prog_dead, by evaluation), so the x86-TSO theorems are by
+ReachT_dead: vnode_count_tso, freed_unnamed_tso and use_live_tso
+stand as they were stated, word for word. calls_tso does not: it
+said the TSO state is SC-reachable with every buffer empty, which
+is false of a program that stores; it is now the agreement off
+`len` (an SC-reachable state with the same CPUs and contexts and
+the same memory off `len`, the buffers holding stores to `len`
+only), the strongest of its shape that is true. New: path_live and
+path_live_tso, at sys_getcwd's use the vnode used is the hand's, the
+one reference the CPU holds, and where it is a vnode its count is at
+least one ("not NULL" is not claimed: the model's fscontext_cwd may
+answer none, where the C's does not). Guarantees.lean's row cites
+them. No emitted byte changed. One thing learned: a region's check
+over the whole listing as one `decide +kernel` passed 6 GB where the
+family's other regions are in chunks of a hundred; it is in chunks.
 (X14, smaller model; taken, 2026-11-15; the owner's order of
 2026-11-14, "the
 dispatcher and calls_fd_tab by the build method": c21 did the
