@@ -5932,7 +5932,7 @@ runtime: netpollinit failed" (n1d's), after 204 (n1e's). Left: the
 switch to an untouched zero mapping if vm/ gets one; a file page
 wholly past the file's end is still a zero page, not SIGBUS.
 (n1e, smaller model; taken, 2026-11-15)
-n1e done, 2026-11-15 (commit below). sched_getaffinity (204):
+n1e done, 2026-11-15 (139a216). sched_getaffinity (204):
 the online CPUs for the caller or any live thread (nothing pins a
 user thread; sched_setaffinity stays ENOSYS). The judge is
 user/t_thread.c's ten affinity lines, both kernels under -smp 4
