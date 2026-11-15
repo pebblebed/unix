@@ -279,7 +279,9 @@ What builds what
                                 invariant, under SC and x86-TSO,
                                 named in its lake build line; the
                                 literals of calls_vn_tab are
-                                written by calls_vn_phi.py),
+                                written by calls_vn_phi.py; x86-TSO
+                                by the proof-only model/Erase.lean,
+                                named in the same line),
                                 fdtab.lean (fdtab_gen),
                                 cwdcall.lean (cwdcall_gen),
                                 fcntl.lean (fcntl_gen),
@@ -683,13 +685,15 @@ their lines here say: "Slow step theorems", below):
                                        store-free)
     files/vnode_inv            ~20   (the theorems; who writes a word,
                                        a table by decide +kernel)
-    files/calls_vn_tab         ~150 on a cloud container (the check
+    files/calls_vn_tab         ~280 on a cloud container (the check
                                        of every instruction of the
                                        joined program against the pc
                                        map, down the listing in chunks
                                        with the map from a trie, and
-                                       three facts of regions of its
-                                       text; calls_vn_sim <10)
+                                       four facts of regions of its
+                                       text, each in chunks: one such
+                                       fact as a single decide +kernel
+                                       passed 6 GB; calls_vn_sim <10)
     files/vcount               ~20   (645 instructions; that the two
                                        modules' rounds are in it, moved,
                                        and every instruction of a kind
@@ -1277,7 +1281,14 @@ compiler). On memory ordering in particular, say which kind of module it is
 (PLAN.md, "Memory model"). No plain store: prove `storeFree prog =
 true` by `decide` and state the TSO theorem via
 `Model.ReachT_storeFree`, as concurrency/corelock.lean, files/rw.lean
-and syscall/dispatch.lean do. Plain
+and syscall/dispatch.lean do. Plain stores only to words no
+instruction reads (a result handed back through a pointer to the
+caller's own word, sys_getcwd's `*len`): prove `deadStores W prog =
+true` by `decide` and use `Model.ReachT_dead` (model/Erase.lean), as
+files/calls_vn_sim.lean does; the SC state it gives has the TSO
+state's CPUs and its memory off `W` only, so the TSO theorems are of
+pcs, locals and the other words, each rewritten word by word, and
+nothing is said of `W`. Plain
 stores under a lock: a `*_tso.lean` beside the module applies
 model/DRF.lean (`drf_tso`, or `drf_tso_foot` for a lock per object),
 as vm/kva_tso.lean, memory_management/page_alloc/frame_tso.lean and

@@ -65,7 +65,11 @@ Map of the source tree:
                          footprint form from any start, for a test
                          that begins with threads made; DRFStep.lean:
                          the footprint form for runs under a
-                         discipline on callers), Lag.lean (the same for
+                         discipline on callers), Erase.lean (the
+                         same for a program whose only plain stores
+                         are to words no instruction reads: off those
+                         words its TSO states are SC states), Lag.lean
+                         (the same for
                          a word its owner stores plainly while others
                          compare-and-swap it, the thread state word:
                          the SC execution that puts each store at its

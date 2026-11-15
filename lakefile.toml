@@ -162,6 +162,7 @@ roots = [
   "model.DRF",
   "model.DRFStart",
   "model.DRFStep",
+  "model.Erase",
   "model.Havoc",
   "model.Lag",
   "model.Lang",

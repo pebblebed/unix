@@ -29,7 +29,8 @@
 # calls' (vncall.lean -> vncall.c: sys_stat, sys_faccessat,
 # sys_readlinkat; the proof-only calls_vn.lean, calls_vn_tab.lean
 # and calls_vn_sim.lean, the calls that take a vnode joined to
-# vnode.lean's invariant, named in its lake build line; the
+# vnode.lean's invariant, named in its lake build line with
+# model/Erase.lean, their bridge to x86-TSO; the
 # literals of calls_vn_tab.lean are written by calls_vn_phi.py),
 # and the calls on
 # the descriptor table (fdtab.lean -> fdtab.c: sys_close, sys_dup,
@@ -177,8 +178,9 @@ fdcall.c: $(FCGEN)
 
 $(VCGEN): vncall.lean vncall_gen.lean calls_vn.lean calls_vn_tab.lean calls_vn_sim.lean \
           resolve.lean cwdcall.lean opencall.lean fdcall.lean pack.lean $(VNLEAN) \
-          $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Trie.lean
-	cd $(ROOT) && $(LAKE) build vncall_gen files.calls_vn_sim
+          $(MODEL) $(ROOT)/model/Seq.lean $(ROOT)/model/Sim.lean $(ROOT)/model/Trie.lean \
+          $(ROOT)/model/TSO.lean $(ROOT)/model/Erase.lean
+	cd $(ROOT) && $(LAKE) build vncall_gen files.calls_vn_sim model.Erase
 
 vncall.c: $(VCGEN)
 	$(VCGEN) > $@.tmp && mv $@.tmp $@
