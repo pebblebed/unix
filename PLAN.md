@@ -701,7 +701,7 @@ nothing here needed. HACKING.md's line on whole2_rq_sim.py (its run
 time and last line) is edited beside the build table, the simulator
 having changed.
 G8 (the owner has confirmed the wake-one release, 2026-11-12,
-b93a2f2; it waits now only on row B2's turnstile2 step theorem).
+b93a2f2; taken, 2026-11-15; it waited only on B2's step theorem).
 The lending calls in
 concurrency/adaptive.lean: lend_return(ts, self) at release and in
 the block path after enrolment (row B1's finding,
