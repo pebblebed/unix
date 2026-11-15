@@ -1855,7 +1855,7 @@ call_holds_ab_tso (the counts in memory), resv_own_at_tso (of the
 view); and table_count of progR under SC on the way. Guarantees.lean's
 memory-safety row cites freed_unnamed_tso and call_live_tso. Time,
 cloud: calls_fd_inv_tab about 1.5 min, calls_fd_tso about 2 min.
-(c19, larger model; taken, 2026-11-15;
+(c19, larger model; done, 2026-11-15, at c080823;
 RULED by the owner, 2026-11-15: "1024 seems a
 bare minimum") The descriptor table holds what RLIMIT_NOFILE
 reports. FD_MAX is 128 and prlimit64 reports 1024 (c11's finding):
@@ -1935,6 +1935,59 @@ against that length, so select's cut of n is its own constant
 (SEL_FDS, 128) and no longer FD_MAX, with its body as it was (the
 coordinating session's): a descriptor from 128 up is not seen by
 select, which syscall/ABI.md says.
+DONE, 2026-11-15, at c080823 (one commit: the constant, the
+allocator, prlimit64, the test's lines, the documents); the gate
+was whole on it (make with no warning and every "matches" line,
+the boot test, test/diff: t_file 211 lines agree).
+The judge first: user/t_file.c gained eleven lines (RLIMIT_NOFILE's
+soft limit; F_DUPFD and dup2 at 128, 500 and 1023, each then read
+and closed; 1024 as F_DUPFD's minimum and as dup2's and dup3's
+target; the top full: EMFILE from 1023 and from 1022; a forked
+child's view of 1023, of 500 marked close-on-exec and of 128
+closed; the same after exec; the closes). On the tree before,
+against the reference kernel, eight of them differed (EINVAL and
+EBADF here for every descriptor from 128) and three agreed (the
+soft limit; 1024 refused: EINVAL, EBADF, EBADF; the child's exit);
+all agree now.
+The constant: FD_MAX in files/fd.h and FDMAX in files/fd.lean are
+1024. The value is written as a numeral in the program's listing
+and in the clauses (a slot is `t * 1024 + i`; omega needs the
+numeral), so the edit was a script over the family's text, telling
+the constant from the pcs that are also 128 by its context, and
+fd_regen.py run again; fd.c is emitted by name and did not change
+by a byte. Every theorem was rebuilt and no proof line changed:
+the six count theorems, c13's five, the twenty-seven windows,
+fd_inv, fd_tso, and the joined program's (calls_fd_tab, _sim,
+_inv_tab, _inv, _tso); statements as they were, 1024 where 128
+stood. No statement was refuted.
+What evaluates over the constant: nothing. The slots are counted
+by lemma (countBelow_set and its like), never unfolded; the checks
+the kernel runs are over pcs and compare the constant as a
+numeral. Measured, each module in the same `make` at two threads,
+seconds before and after: fd 23 and 15; fd_w1..9 together 385 and
+380; fd_inv 50 and 49; fd_tso 16 and 16; calls_fd_tab 239 and 227;
+calls_fd_inv_tab 108 and 110; calls_fd_tso 110 and 103; the
+family 957 and 912. So nothing was there to mend.
+prlimit64 reports FD_MAX by name (proc/sys.c includes files/fd.h);
+files/fd.h's comment says so and is true. c11's line is off
+syscall/ABI.md (fcntl's bound is RLIMIT_NOFILE on both).
+Trusted and changed: files/fd_alloc.c (the storage, as STEP 2
+says; its line is in files/INVARIANTS.md), files/calls.c (SEL_FDS).
+Not as the brief had it: prlimit64's hard limit is not compared
+(this kernel reports the table's size for both, and a hard limit
+above it would be a promise it cannot keep; what the reference
+kernel reports for pid 1 was not measured).
+Owed. (1) select sees descriptors below 128 only; the coordinating
+session's, with poll's bound: the sets' size is what the
+dispatcher's copies are proved against (dispatch.lean's
+`choose "n" 17`) and seven sets must fit the chunk buffer. (2) A
+table is three frames whatever it holds, and its free is a
+shootdown; if the owner wants a table that starts small and grows
+on demand, as Linux's does, that is a new structure in fd.lean's
+model (a size word and a pointer the program loads) and a grain of
+c13's size. (3) The tables' runs share the region allocator's pool
+of KVA_EXTENTS records with the stacks; a bound on live processes
+that keeps it from the panic is nobody's yet.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
