@@ -2872,6 +2872,19 @@ proves the same theorems of it under x86-TSO with no discipline
 assumed. A disciplined bridge would carry the weaker statement of
 the smaller program; it is worth its cost only if a second program
 needs a discipline under model/Switch.lean's machine.
+(9) (cut by the coordinating session 2026-11-15 from X11c's
+finding; smaller model with care, by the script that renumbered
+thread_alloc's family) life2.lean over the capped allocation.
+threads/life2.lean builds its program from thread_alloc.lean's
+`alloc` and `free`, which X11c kept as they were for it alone beside
+the emitted `allocCap` and `freeCap`: the lifetime theorems, and
+their x86-TSO forms, are of the allocation before the count, which
+is no longer what the C is. The program takes `allocCap` and
+`freeCap`; its 400 pcs move, the windows, the token, the cache's
+lock, the step theorems and life2_tso*'s by the renumbering; the
+count's words are new words of the program: say where they fall in
+the token and in the TSO stable set. Statements unchanged; the old
+`alloc` and `free` go when nothing names them.
 (7) [done, 2026-11-12, 2cd5031] The save deferred to the switch,
 the simulator first: DECIDED
 by the owner (2026-11-12, "go"). The smaller model, by imitation.
@@ -4155,6 +4168,12 @@ INVARIANTS; the theorems' statements are in THREADS_MAX. Not made a
 parameter: the twelve inside whole2_live.lean's SCHED_MAX and
 DRAIN_MAX (`12 * TB n`), which needs `rest` and `LH_len` to take the
 list's bound and rebuilds whole2_live and what imports it.
+X11d, as launched (2026-11-15, the coordinating session): rows 15
+and 20 in the cap now, with whole2_live's twelve made the list's
+bound; the definition and the chain's theorem with the two stretches
+X11c could not bound stated as its named exceptions (the kick's
+retries, thread_exit's push), each to be struck when its ruling's
+grain lands. The owner is asked both (X11c's (3) and (4)).
 X11d should read: threads/threads_max.lean; thread_alloc_cap.lean's
 header; the four *_cap.lean headers (each says what its loop runs
 over and what is not stated: the requeue's trips are a ranking over
