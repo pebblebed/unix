@@ -3,11 +3,13 @@
  * threads as musl 1.2.5 makes them, so the calls are pthread_create's
  * clone with its flag set, the futex waits and wakes behind mutexes,
  * condition variables and join, tkill behind raise and cancellation,
- * and the timed waits (PLAN.md, decision 13). It runs as init on the
+ * and the timed waits (PLAN.md, decision 13); sched_getaffinity of
+ * the caller and of another thread (n1e). It runs as init on the
  * reference Linux kernel and on this one and prints one "t: " line
  * per fact both must agree on. It ends by sleeping. */
 #include <errno.h>
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -150,10 +152,81 @@ static long bare_thread(void)
     return ret;
 }
 
+/* sched_getaffinity (PLAN.md, n1e): the raw call answers the bytes
+ * it wrote, which libc's wrapper turns into 0. The mask is the CPUs
+ * the harness gives both kernels (-smp 4). A second thread waits on
+ * a word so its id names a live thread. */
+static int aff_tid, aff_go;
+static void *aff_thread(void *arg)
+{
+    (void)arg;
+    __atomic_store_n(&aff_tid, (int)syscall(SYS_gettid), __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&aff_go, __ATOMIC_SEQ_CST))
+        usleep(1000);
+    return NULL;
+}
+
+/* The raw call: its answer, or minus the error. */
+static long aff(long pid, long len, void *p)
+{
+    long r = syscall(SYS_sched_getaffinity, pid, len, p);
+    return r < 0 ? -errno : r;
+}
+
+static int popcount(const unsigned long *w, int n)
+{
+    int c = 0;
+    for (int i = 0; i < n; i++)
+        c += __builtin_popcountl(w[i]);
+    return c;
+}
+
+static void affinity_lines(void)
+{
+    unsigned long m[1024];
+    pthread_t t;
+    pthread_create(&t, NULL, aff_thread, NULL);
+    while (__atomic_load_n(&aff_tid, __ATOMIC_SEQ_CST) == 0)
+        usleep(1000);
+
+    memset(m, 0xff, sizeof m);
+    long r = aff(0, 8, m);
+    printf("t: affinity(0, 8): %ld, cpus %d\n", r, popcount(m, 1));
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    int lr = sched_getaffinity(0, sizeof set, &set);
+    printf("t: affinity by libc: %d, CPU_COUNT %d\n", lr, CPU_COUNT(&set));
+    memset(m, 0xff, sizeof m);
+    r = aff(0, 16, m);
+    printf("t: affinity(0, 16): %ld, cpus %d, word 1 %s\n", r, popcount(m, 1),
+           m[1] == 0 ? "zero" : m[1] == ~0UL ? "untouched" : "other");
+    memset(m, 0xff, sizeof m);
+    r = aff(0, 8192, m);
+    printf("t: affinity(0, 8192): %ld, cpus %d\n", r, r > 0 ? popcount(m, (int)(r / 8)) : -1);
+    printf("t: affinity lengths 0 %ld, 4 %ld, 12 %ld, 2^32+8 %ld\n",
+           aff(0, 0, m), aff(0, 4, m), aff(0, 12, m), aff(0, (1L << 32) + 8, m));
+    memset(m, 0xff, sizeof m);
+    r = aff(getpid(), 8, m);
+    printf("t: affinity(getpid()): %ld, cpus %d\n", r, popcount(m, 1));
+    memset(m, 0xff, sizeof m);
+    r = aff(aff_tid, 8, m);
+    printf("t: affinity(another thread): %ld, cpus %d\n", r, popcount(m, 1));
+    printf("t: affinity pids 99999 %ld, -1 %ld, 2^32 %ld\n",
+           aff(99999, 8, m), aff(-1, 8, m), aff(1L << 32, 8, m));
+    printf("t: affinity pointers NULL %ld, 1 %ld, kernel %ld\n",
+           aff(0, 8, NULL), aff(0, 8, (void *)1), aff(0, 8, (void *)0xffff800000000000UL));
+    printf("t: affinity order: length then pointer %ld, pid then pointer %ld\n",
+           aff(0, 4, NULL), aff(99999, 8, NULL));
+
+    __atomic_store_n(&aff_go, 1, __ATOMIC_SEQ_CST);
+    pthread_join(t, NULL);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
     printf("t: hello from threads\n");
+    affinity_lines();
 
     /* contended mutex on every CPU */
     pthread_t th[NTHREADS];

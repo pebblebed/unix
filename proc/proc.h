@@ -187,6 +187,10 @@ bool proc_signal_ignored(struct proc *p, uint64_t sig);
  * it as it is sent); no lock held. The current thread's group is
  * me_proc(). */
 void proc_send(struct proc *p, uint64_t sig);
+
+/* Whether tid names a thread of a live group (tkill's lookup, under
+ * proc_lock): sched_getaffinity's pid. */
+bool proc_thread_live(uint64_t tid);
 struct proc *me_proc(void);
 /* The same to every live group of the process group pgid; nothing
  * if none (the terminal's interrupt character, devices/tty/tty.c). */

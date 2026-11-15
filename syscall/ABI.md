@@ -440,6 +440,22 @@ bodies):
                        are this call's REALTIME, so they answer the
                        same clock; the system calls gettimeofday (96)
                        and time (201) themselves are ENOSYS
+    sched_getaffinity 204  the online CPUs (0 to the count online,
+                       at most MAX_CPUS) for the caller (pid 0) or
+                       any live thread by its id; nothing pins a user
+                       thread, so every thread's mask is the same.
+                       The raw call answers the bytes written: len
+                       (an unsigned int) cut to CPUMASK_LEN, 32, the
+                       reference kernel's cpumask_size() (its NR_CPUS
+                       is 256), the bytes past the CPUs zero; EINVAL
+                       for len too short for the online CPUs or not a
+                       multiple of 8, ESRCH for a pid (a pid_t) that
+                       names no live thread, then EFAULT, in Linux's
+                       order. Linux checks len against the possible
+                       CPUs, this kernel against the online ones: the
+                       same under the harness (-smp 4).
+                       sched_setaffinity (203) stays ENOSYS: there is
+                       nothing to pin to yet
     exit_group   231
     set_robust_list 273  accepted and kept nowhere (no futexes)
     prlimit64    302   pid 0 or the caller's; RLIMIT_STACK is the

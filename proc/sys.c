@@ -49,6 +49,7 @@
 #include "arch/x86_64/hal/user.h"
 #include "arch/x86_64/hal/intr.h"
 #include "arch/x86_64/hal/apic.h"
+#include "arch/x86_64/hal/smp.h"
 #include "arch/x86_64/hal/cpu_prims.h"
 #include "arch/x86_64/hal/page.h"
 #include "arch/x86_64/boot/layout.h"
@@ -359,6 +360,31 @@ uint64_t sys_uname(void)
     uts_field(b, 4, "x86_64");
     uts_field(b, 5, "(none)");
     return 0;
+}
+
+/* sched_getaffinity(pid, len) (syscall/ABI.md): nothing pins a user
+ * thread, so the mask of any live thread is the online CPUs, 0 up to
+ * smp_online() - 1, written into the scratch area as CPUMASK_LEN
+ * bytes; the answer is the bytes the dispatcher copies out, len cut
+ * to CPUMASK_LEN, at most CPUMASK_LEN. Linux's checks in its order:
+ * len (an unsigned int) too short for the online CPUs or not a
+ * multiple of 8 is EINVAL; pid (a pid_t) neither 0, the caller, nor
+ * a live thread's id is ESRCH. */
+_Static_assert(CPUMASK_LEN * 8 >= MAX_CPUS && CPUMASK_LEN <= SCRATCH_LEN, "the mask in the scratch area");
+uint64_t sys_sched_getaffinity(uint64_t pid, uint64_t len)
+{
+    uint32_t l = (uint32_t)len;
+    int32_t id = (int32_t)pid;
+    uint64_t n = smp_online();
+    if ((uint64_t)l * 8 < n || (l & 7) != 0)
+        return ERR(EINVAL);
+    if (id < 0 || (id != 0 && !proc_thread_live((uint64_t)id)))
+        return ERR(ESRCH);
+    uint8_t *b = scratch();
+    memset(b, 0, CPUMASK_LEN);
+    for (uint64_t i = 0; i < n; i++)
+        b[i / 8] |= (uint8_t)(1u << (i % 8));
+    return l < CPUMASK_LEN ? l : CPUMASK_LEN;
 }
 
 /* --- The TLS base, the tid word, the robust list ------------------ */

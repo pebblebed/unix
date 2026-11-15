@@ -830,6 +830,23 @@ static uint64_t kill_thread(uint64_t tgid, uint64_t tid, uint64_t sig)
 
 uint64_t sys_tkill(uint64_t tid, uint64_t sig) { return kill_thread(0, tid, sig); }
 
+bool proc_thread_live(uint64_t tid)
+{
+    bool found = false;
+    adaptive_acquire(&proc_lock);
+    for (struct proc *q = all_procs; q != NULL && !found; q = q->next_all) {
+        if (q->state != PROC_LIVE)
+            continue;
+        for (struct thread *u = q->threads; u != THREAD_NONE; u = u->group_next)
+            if (u->utid == tid) {
+                found = true;
+                break;
+            }
+    }
+    adaptive_release(&proc_lock);
+    return found;
+}
+
 uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig)
 {
     if (tgid == 0 || tgid > (uint64_t)INT32_MAX)

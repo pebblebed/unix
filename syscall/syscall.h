@@ -48,6 +48,7 @@
 #define SYS_rt_sigprocmask  14
 #define SYS_rt_sigreturn    15
 #define SYS_ioctl           16
+#define SYS_sched_getaffinity 204
 #define SYS_writev          20
 #define SYS_sched_yield     24
 #define SYS_madvise         28
@@ -148,6 +149,7 @@
 #define STACK_T_LEN   24                  /* a stack_t (sigaltstack) */
 #define SIGFRAME_UC_LEN 304               /* the struct ucontext of a signal frame (rt_sigreturn) */
 #define FPSTATE_LEN   512                 /* the FXSAVE image a signal frame points to */
+#define CPUMASK_LEN   32                  /* a CPU mask: the reference kernel's cpumask_size(), NR_CPUS 256 */
 #define SCRATCH_LEN   512                 /* holds any of them */
 
 /* arch_prctl codes. */

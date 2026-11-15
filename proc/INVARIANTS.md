@@ -82,7 +82,9 @@ is seen; a signal's sender, exit_group and exec kick the group's
 sleeping threads (the list p->threads, under proc_lock) so each
 returns from its wait and acts; tkill and tgkill find a thread by
 its id on those lists and give it a signal of its own (the
-thread's pending set, taken before the group's). clone's
+thread's pending set, taken before the group's); sched_getaffinity
+(sys.c, trusted) looks a pid up the same way (proc_thread_live) and
+answers the online CPUs, nothing being pinned. clone's
 CLONE_PARENT_SETTID write is clone_settid, a site of the
 dispatcher's proof, after the call; CLONE_CHILD_CLEARTID's word is
 checked by the dispatcher and kept, zeroed and futex-woken at the

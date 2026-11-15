@@ -174,6 +174,9 @@ uint64_t sys_mmap(uint64_t addr, uint64_t len, uint64_t prot, uint64_t flags, ui
 uint64_t sys_munmap(uint64_t addr, uint64_t len);
 uint64_t sys_mprotect(uint64_t addr, uint64_t len, uint64_t prot);
 uint64_t sys_tkill(uint64_t tid, uint64_t sig);
+/* sched_getaffinity: the mask in the scratch area; the bytes to copy
+ * out (at most CPUMASK_LEN) or an error. */
+uint64_t sys_sched_getaffinity(uint64_t pid, uint64_t len);
 uint64_t sys_tgkill(uint64_t tgid, uint64_t tid, uint64_t sig);
 uint64_t sys_clock_nanosleep(uint64_t clock, uint64_t flags);
 /* futex: w is the checked word address; timeout is given when the

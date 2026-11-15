@@ -74,7 +74,10 @@ the paths of open, openat, stat, lstat, newfstatat, access,
 faccessat, chdir and readlinkat (EXEC_STR_MAX bytes each, into the
 thread's path buffer); the struct stat copies of fstat, stat, lstat
 and newfstatat (STAT_LEN); getcwd's copy out of `len` bytes, `len`
-the primitive's answer drawn at most `n`, the checked size; execve's
+the primitive's answer drawn at most `n`, the checked size;
+sched_getaffinity's mask, `n` bytes, the primitive's answer cut to
+CPUMASK_LEN, the pointer checked after the primitive so the errors
+come in Linux's order; execve's
 path, each
 argv and envp pointer read (`v + 8 * i` with `i < EXEC_ARGV_MAX`) and
 each string pointer so read, each with EXEC_STR_MAX or eight bytes;
@@ -158,7 +161,7 @@ proofs (`prim_copy_in`, `prim_copy_out`, `chunk_copy_in`,
 `chunk_copy_out`, `scan_copy_in`, `scan_copy_out`): a site of the
 dispatcher, its body at its copy call with the site's arguments, and
 the copy run on the machine of arch/x86_64/hal/uaccess.lean;
-seventy-one of the seventy-four sites
+seventy-two of the seventy-five sites
 (`rows_cover`), the other three being the futex word and the two
 kept pointers. A copy out goes on through the HAL's wrapper
 (`wrap_copy_out`): between one and UACCESS_COW_TRIES + 1 raw copies,
@@ -168,7 +171,7 @@ uaccess_copy_out but the boot exercise's probes
 (arch/x86_64/boot/start.c). What the proofs do not cover, each a
 line or two of trusted C that hands a checked pointer on unchanged
 (inspection, as it was, of much less): the dispatcher's call text
-to the body's arguments, directly for fifty sites and through
+to the body's arguments, directly for fifty-one sites and through
 vfs_path_in (files/calls.c, to exec_path: ten sites), pack_str
 (proc/exec.c, exec_arg and exec_env to copy_in_str with EXEC_STR_MAX
 and that many bytes of the pack), clone_settid (proc/proc.c, to
