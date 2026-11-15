@@ -15,38 +15,38 @@ and its end in it. PLAN.md, S4's grain (6).
 
 `Wb` is the least set of pcs that holds every store, the switch and
 the prepared context and is closed under the successors of its
-instructions that do not drain: 233 of the 400 pcs, and the pc off
+instructions that do not drain: 240 of the 439 pcs, and the pc off
 the program's end. Twenty-six plain loads are in it. What each may
 read before its CPU's buffer drains (`Stab`), and why no other CPU
 writes it meanwhile (`stable`, the clause `apart`):
 
 * the CPU's own words, its control block, its registers and their
-  owner (7, 132, 147, 152, 171, 180, 181, 349 to 352, 392): a write
+  owner (7, 171, 186, 191, 210, 219, 220, 388 to 391, 431): a write
   to one is to the writer's own slot (`write_percpu`);
-* inside an insert, the head and the tail of its FIFO (209, 214, 253,
-  258, 374, 379): two sections are of two queues, scheduler/
+* inside an insert, the head and the tail of its FIFO (248, 253, 292,
+  297, 413, 418): two sections are of two queues, scheduler/
   loop_tso2.lean's argument through `rel_reach`;
 * the words of the thread the CPU runs, `start`, `sblk`, `area`,
-  `fcpu` and the ghost `val` (12, 15, 104, 133, 136, 139), from
+  `fcpu` and the ghost `val` (12, 15, 143, 172, 175, 178), from
   wherever a window that reaches them can begin, which is before the
   switch, in the thread switched from: so also those of the thread a
   CPU has claimed and is on its way to switch to (`csB`, keyed by
   `next`). Three kinds of instruction write them. A thread's own
   work, of the thread its CPU runs: a thread runs on one CPU and is
   not the one another has claimed (`run_uniq`, `run_ne_next`). The
-  maker's stores of the start block and the flag (103, 106), of a
+  maker's stores of the start block and the flag (142, 145), of a
   record firmly in its hand: such a record is BLOCKED (the token's
   `firm_blocked`), and a thread run or claimed is RUNNING or an idle
   thread. thread_free's reset (39 to 41), of a record no CPU owns
   (`recycle_published`);
-* the cache's count, inside the cache's sections (53, 81): its two
+* the cache's count, inside the cache's sections (53, 106): its two
   writes are inside them, and the sections exclude each other
   (threads/life2_cache.lean's `CL.mutex`).
 
 The words PLAN.md's item names that are not here need no clause:
 `chead`, `reaping` and the link a pop reads are loaded with nothing
 pending (each load follows a read-modify-write of its CPU), as is the
-waker's read of `state` (116, after its take), the reaper's of a
+waker's read of `state` (155, after its take), the reaper's of a
 zombie's state (34) and of its link (36) in this program, where the
 store of `reaping` before them is made at once; `born`, `enr`, `dead`
 are exchanged or stored, never loaded.
@@ -93,24 +93,25 @@ variable {n : Nat}
 pc off the program's end, which the loop's test names). -/
 def Wb (pc : Nat) : Bool :=
   decide ((3 ≤ pc ∧ pc ≤ 22) ∨ (39 ≤ pc ∧ pc ≤ 44) ∨ (51 ≤ pc ∧ pc ≤ 55) ∨
-    (66 ≤ pc ∧ pc ≤ 70) ∨ (79 ≤ pc ∧ pc ≤ 84) ∨ (103 ≤ pc ∧ pc ≤ 114) ∨
-    (121 ≤ pc ∧ pc ≤ 156) ∨ pc = 159 ∨ pc = 160 ∨ (165 ≤ pc ∧ pc ≤ 186) ∨
-    (189 ≤ pc ∧ pc ≤ 201) ∨ (208 ≤ pc ∧ pc ≤ 221) ∨ (224 ≤ pc ∧ pc ≤ 231) ∨
-    (252 ≤ pc ∧ pc ≤ 265) ∨ (300 ≤ pc ∧ pc ≤ 307) ∨ pc = 309 ∨ (328 ≤ pc ∧ pc ≤ 332) ∨
-    pc = 335 ∨ (337 ≤ pc ∧ pc ≤ 366) ∨ (373 ≤ pc ∧ pc ≤ 386) ∨ 389 ≤ pc)
+    (65 ≤ pc ∧ pc ≤ 66) ∨ (77 ≤ pc ∧ pc ≤ 81) ∨ (89 ≤ pc ∧ pc ≤ 91) ∨
+    (104 ≤ pc ∧ pc ≤ 109) ∨ (132 ≤ pc ∧ pc ≤ 133) ∨ (142 ≤ pc ∧ pc ≤ 153) ∨
+    (160 ≤ pc ∧ pc ≤ 195) ∨ pc = 198 ∨ pc = 199 ∨ (204 ≤ pc ∧ pc ≤ 225) ∨
+    (228 ≤ pc ∧ pc ≤ 240) ∨ (247 ≤ pc ∧ pc ≤ 260) ∨ (263 ≤ pc ∧ pc ≤ 270) ∨
+    (291 ≤ pc ∧ pc ≤ 304) ∨ (339 ≤ pc ∧ pc ≤ 346) ∨ pc = 348 ∨ (367 ≤ pc ∧ pc ≤ 371) ∨
+    pc = 374 ∨ (376 ≤ pc ∧ pc ≤ 405) ∨ (412 ≤ pc ∧ pc ≤ 425) ∨ 428 ≤ pc)
 
 /-- Inside an enqueue's stores: from its link store to its release. -/
 def insB (pc : Nat) : Bool :=
-  decide ((208 ≤ pc ∧ pc ≤ 221) ∨ (252 ≤ pc ∧ pc ≤ 265) ∨ (373 ≤ pc ∧ pc ≤ 386))
+  decide ((247 ≤ pc ∧ pc ≤ 260) ∨ (291 ≤ pc ∧ pc ≤ 304) ∨ (412 ≤ pc ∧ pc ≤ 425))
 
 /-- In a window, with the switch ahead and nothing that drains before
 it. -/
 def csB (pc : Nat) : Bool :=
-  decide ((328 ≤ pc ∧ pc ≤ 332) ∨ pc = 335 ∨ (337 ≤ pc ∧ pc ≤ 343))
+  decide ((367 ≤ pc ∧ pc ≤ 371) ∨ pc = 374 ∨ (376 ≤ pc ∧ pc ≤ 382))
 
 /-- Where `me` is the CPU's index: everywhere but the five
 instructions from the switch's resumption to its reload. -/
-def meB (pc : Nat) : Bool := decide ((1 ≤ pc ∧ pc ≤ 343) ∨ 349 ≤ pc)
+def meB (pc : Nat) : Bool := decide ((1 ≤ pc ∧ pc ≤ 382) ∨ 388 ≤ pc)
 
 /-- Where a CPU may plainly load the words of the thread it runs
 before its buffer drains: wherever a window can begin, which is past
@@ -118,16 +119,16 @@ the boot context's first two instructions. -/
 def selfB (pc : Nat) : Bool := decide (3 ≤ pc)
 
 /-- The work. -/
-def workB (pc : Nat) : Bool := decide (7 ≤ pc ∧ pc ≤ 167)
+def workB (pc : Nat) : Bool := decide (7 ≤ pc ∧ pc ≤ 206)
 
 /-- thread_free's reset. -/
 def resetB (pc : Nat) : Bool := decide (39 ≤ pc ∧ pc ≤ 41)
 
 /-- The maker's stores of the start block and the flag. -/
-def forkB (pc : Nat) : Bool := decide (103 ≤ pc ∧ pc ≤ 106)
+def forkB (pc : Nat) : Bool := decide (142 ≤ pc ∧ pc ≤ 145)
 
 /-- Inside one of the cache's sections, past its first store. -/
-def cacheB (pc : Nat) : Bool := decide ((51 ≤ pc ∧ pc ≤ 55) ∨ (79 ≤ pc ∧ pc ≤ 84))
+def cacheB (pc : Nat) : Bool := decide ((51 ≤ pc ∧ pc ≤ 55) ∨ (104 ≤ pc ∧ pc ≤ 109))
 
 /-- The words of a CPU's own: its control block, its registers and
 their owner. -/
@@ -162,7 +163,7 @@ def chkPercpu (pc : Nat) (ins : Instr) : Bool :=
 def chkQueue (pc : Nat) (ins : Instr) : Bool :=
   match ins.wref? with
   | some r => !(r.name == "qhead" || r.name == "qtail") ||
-      (insB pc && r.idx == some (.var "ei")) || (pc == 300 && r.idx == some (.var "pi"))
+      (insB pc && r.idx == some (.var "ei")) || (pc == 339 && r.idx == some (.var "pi"))
   | none => true
 
 /-- A write to a word of a thread is the work's, of `self`, or the
@@ -177,7 +178,7 @@ def chkPT (pc : Nat) (ins : Instr) : Bool :=
 sections. -/
 def chkCfree (pc : Nat) (ins : Instr) : Bool :=
   match ins.wref? with
-  | some r => !(r.name == "cfree") || pc == 54 || pc == 82
+  | some r => !(r.name == "cfree") || pc == 54 || pc == 107
   | none => true
 
 /-- A non-draining instruction of a window that can step into an
@@ -193,26 +194,26 @@ def chkCs (pc : Nat) (ins : Instr) : Bool :=
     (csB pc && ins.def? != some "next" && ins.def? != some "cur")
 
 /-- None steps to the prepared context's instruction. -/
-def chk189 (pc : Nat) (ins : Instr) : Bool :=
-  !Wb pc || ins.drains || isSw ins || !((ins.nextPcs pc).any (· == 189))
+def chk228 (pc : Nat) (ins : Instr) : Bool :=
+  !Wb pc || ins.drains || isSw ins || !((ins.nextPcs pc).any (· == 228))
 
-/-- The one switch is at 343, from `cur` to `next`, and the one
-prepared context at 189, of `t`. -/
+/-- The one switch is at 382, from `cur` to `next`, and the one
+prepared context at 228, of `t`. -/
 def chkCtx (pc : Nat) : Instr → Bool
-  | .switch a b => pc == 343 && a == .var "cur" && b == .var "next"
-  | .ctxinit t _ => pc == 189 && t == .var "t"
+  | .switch a b => pc == 382 && a == .var "cur" && b == .var "next"
+  | .ctxinit t _ => pc == 228 && t == .var "t"
   | _ => true
 
 /-- One that can step into `selfB` is in it, and keeps `self`, or is
 the read of `current` at 7 or the fresh context's naming of itself at
-345. -/
+384. -/
 def chkSelf (pc : Nat) (ins : Instr) : Bool :=
   !Wb pc || ins.drains || isSw ins || !((ins.nextPcs pc).any selfB) ||
-    (selfB pc && (ins.def? != some "self" || pc == 7 || pc == 345))
+    (selfB pc && (ins.def? != some "self" || pc == 7 || pc == 384))
 
-/-- Only the switch lands at 344, and only 344 steps to 345. -/
+/-- Only the switch lands at 383, and only 383 steps to 384. -/
 def chkLand (pc : Nat) (ins : Instr) : Bool :=
-  isSw ins || pc == 344 || !((ins.nextPcs pc).any (fun q => q == 344 || q == 345))
+  isSw ins || pc == 383 || !((ins.nextPcs pc).any (fun q => q == 383 || q == 384))
 
 /-- One that can step into a section's stores is in them. -/
 def chkCache (pc : Nat) (ins : Instr) : Bool :=
@@ -221,7 +222,7 @@ def chkCache (pc : Nat) (ins : Instr) : Bool :=
 /-- The per-instruction facts. -/
 def insCheck (pc : Nat) (ins : Instr) : Bool :=
   chkLoad pc ins && chkPercpu pc ins && chkQueue pc ins && chkPT pc ins && chkCfree pc ins &&
-  chkIns pc ins && chkCs pc ins && chk189 pc ins && chkCtx pc ins && chkSelf pc ins &&
+  chkIns pc ins && chkCs pc ins && chk228 pc ins && chkCtx pc ins && chkSelf pc ins &&
   chkLand pc ins && chkCache pc ins
 
 def progCheck : Bool :=
@@ -242,7 +243,7 @@ theorem windows : Switch.Windows prog (fun pc => Wb pc = true) :=
 theorem key (pc : Nat) (ins : Instr) (hins : prog[pc]? = some ins) :
     chkLoad pc ins = true ∧ chkPercpu pc ins = true ∧ chkQueue pc ins = true ∧
     chkPT pc ins = true ∧ chkCfree pc ins = true ∧ chkIns pc ins = true ∧ chkCs pc ins = true ∧
-    chk189 pc ins = true ∧ chkCtx pc ins = true ∧ chkSelf pc ins = true ∧
+    chk228 pc ins = true ∧ chkCtx pc ins = true ∧ chkSelf pc ins = true ∧
     chkLand pc ins = true ∧ chkCache pc ins = true := by
   have hlt : pc < prog.length := (List.getElem?_eq_some_iff.1 hins).1
   have := List.all_eq_true.1 prog_check pc (List.mem_range.2 hlt)
@@ -251,16 +252,16 @@ theorem key (pc : Nat) (ins : Instr) (hins : prog[pc]? = some ins) :
     this
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
 
-/-- The one switch: at 343, from `cur` to `next`. -/
+/-- The one switch: at 382, from `cur` to `next`. -/
 theorem switch_where {pc : Nat} {a b : Expr} (hins : prog[pc]? = some (Instr.switch a b)) :
-    pc = 343 ∧ a = .var "cur" ∧ b = .var "next" := by
+    pc = 382 ∧ a = .var "cur" ∧ b = .var "next" := by
   have h := (key pc _ hins).2.2.2.2.2.2.2.2.1
   simp only [chkCtx, Bool.and_eq_true, beq_iff_eq] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
 
-/-- The one prepared context: at 189, of `t`. -/
+/-- The one prepared context: at 228, of `t`. -/
 theorem ctxinit_where {pc : Nat} {t : Expr} {p : Nat} (hins : prog[pc]? = some (Instr.ctxinit t p)) :
-    pc = 189 ∧ t = .var "t" := by
+    pc = 228 ∧ t = .var "t" := by
   have h := (key pc _ hins).2.2.2.2.2.2.2.2.1
   simp only [chkCtx, Bool.and_eq_true, beq_iff_eq] at h
   exact h
@@ -293,7 +294,7 @@ theorem write_percpu {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some
 `pi`. -/
 theorem write_queue {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some ins)
     (hrf : ins.wref? = some r) (hn : r.name = "qhead" ∨ r.name = "qtail") :
-    (insB pc = true ∧ r.idx = some (.var "ei")) ∨ (pc = 300 ∧ r.idx = some (.var "pi")) := by
+    (insB pc = true ∧ r.idx = some (.var "ei")) ∨ (pc = 339 ∧ r.idx = some (.var "pi")) := by
   have h := (key pc ins hins).2.2.1
   have hq : (r.name == "qhead" || r.name == "qtail") = true := by
     rcases hn with hn | hn <;> simp [hn]
@@ -314,7 +315,7 @@ theorem write_pt {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some ins
 
 /-- A write to the cache's count is inside a section. -/
 theorem write_cfree {pc : Nat} {ins : Instr} {r : Ref} (hins : prog[pc]? = some ins)
-    (hrf : ins.wref? = some r) (hn : r.name = "cfree") : pc = 54 ∨ pc = 82 := by
+    (hrf : ins.wref? = some r) (hn : r.name = "cfree") : pc = 54 ∨ pc = 107 := by
   have h := (key pc ins hins).2.2.2.2.1
   simp only [chkCfree, hrf, hn, beq_self_eq_true, Bool.not_true, Bool.false_or, Bool.or_eq_true,
     beq_iff_eq] at h
@@ -345,29 +346,29 @@ theorem into_cs {pc pc' : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hW :
   exact ⟨h.1.1, h.1.2, h.2⟩
 
 /-- None steps to the prepared context's instruction. -/
-theorem into_189 {pc : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hW : Wb pc = true)
-    (hdr : ins.drains = false) (hns : ∀ a b, ins ≠ Instr.switch a b) : 189 ∉ ins.nextPcs pc := by
+theorem into_228 {pc : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hW : Wb pc = true)
+    (hdr : ins.drains = false) (hns : ∀ a b, ins ≠ Instr.switch a b) : 228 ∉ ins.nextPcs pc := by
   have h := (key pc ins hins).2.2.2.2.2.2.2.1
   intro hm
-  have hany : (ins.nextPcs pc).any (· == 189) = true := List.any_eq_true.2 ⟨189, hm, by simp⟩
-  simp [chk189, hW, hdr, isSw_false hns, hany] at h
+  have hany : (ins.nextPcs pc).any (· == 228) = true := List.any_eq_true.2 ⟨228, hm, by simp⟩
+  simp [chk228, hW, hdr, isSw_false hns, hany] at h
 
 /-- One whose step lands in `selfB` is in it, and keeps `self` or is
 one of the two that set it to what it is. -/
 theorem into_self {pc pc' : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (hW : Wb pc = true)
     (hdr : ins.drains = false) (hns : ∀ a b, ins ≠ Instr.switch a b)
     (hmem : pc' ∈ ins.nextPcs pc) (hin : selfB pc' = true) :
-    selfB pc = true ∧ (ins.def? ≠ some "self" ∨ pc = 7 ∨ pc = 345) := by
+    selfB pc = true ∧ (ins.def? ≠ some "self" ∨ pc = 7 ∨ pc = 384) := by
   have h := (key pc ins hins).2.2.2.2.2.2.2.2.2.1
   have hany : (ins.nextPcs pc).any selfB = true := List.any_eq_true.2 ⟨pc', hmem, hin⟩
   simp only [chkSelf, hW, hdr, isSw_false hns, hany, Bool.not_true, Bool.false_or,
     Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
   exact ⟨h.1, by rcases h.2 with (h | h) | h <;> simp [h]⟩
 
-/-- Where a step that is no switch and not from 344 lands. -/
+/-- Where a step that is no switch and not from 383 lands. -/
 theorem land {pc pc' : Nat} {ins : Instr} (hins : prog[pc]? = some ins)
-    (hns : ∀ a b, ins ≠ Instr.switch a b) (hp : pc ≠ 344) (hmem : pc' ∈ ins.nextPcs pc) :
-    pc' ≠ 344 ∧ pc' ≠ 345 := by
+    (hns : ∀ a b, ins ≠ Instr.switch a b) (hp : pc ≠ 383) (hmem : pc' ∈ ins.nextPcs pc) :
+    pc' ≠ 383 ∧ pc' ≠ 384 := by
   have h := (key pc ins hins).2.2.2.2.2.2.2.2.2.2.1
   simp only [chkLand, isSw_false hns, Bool.false_or, Bool.or_eq_true, beq_iff_eq, hp, false_or,
     Bool.not_eq_true', List.any_eq_false, Bool.or_eq_true, beq_iff_eq, not_or] at h
@@ -386,9 +387,9 @@ theorem into_cache {pc pc' : Nat} {ins : Instr} (hins : prog[pc]? = some ins) (h
 
 set_option maxRecDepth 100000 in
 /-- Where scheduler/loop.lean's program is, by this program's pc. -/
-theorem lpc_c : ∀ p, p < 400 →
-    ((344 ≤ p ∧ p ≤ 351) → 91 ≤ lpc p ∧ lpc p ≤ 117) ∧
-    (p = 343 → lpc p = 90) ∧
+theorem lpc_c : ∀ p, p < 439 →
+    ((383 ≤ p ∧ p ≤ 390) → 91 ≤ lpc p ∧ lpc p ≤ 117) ∧
+    (p = 382 → lpc p = 90) ∧
     (csB p = true → 41 ≤ lpc p ∧ lpc p ≤ 90 ∧ ¬ Scheduler.Whole2.inScan (phi p)) ∧
     (csB p = true → Scheduler.Whole2.csB (phi p) = true) ∧
     (insB p = true → Scheduler.Whole2.insB (phi p) = true) := by
@@ -424,7 +425,7 @@ theorem ownRef_eval (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
 /-- Where a switch lands. -/
 theorem switch_pc (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
     (v : Nat) {sa ld : Expr} (hins : prog[(c.cpu k).pc]? = some (Instr.switch sa ld)) :
-    ((step prog c k v).cpu k).pc = 344 := by
+    ((step prog c k v).cpu k).pc = 383 := by
   obtain ⟨hp, rfl, rfl⟩ := switch_where hins
   rw [step_switch c k v hins]
   simp only [upd_same, swTo, upd_apply, Expr.eval]
@@ -516,7 +517,7 @@ theorem run_ne_next (hn : n ≤ NCPU) (h : Reach prog (init n) c) (i j : Fin n)
 /-- After the switch, until `sched_finish` has read the slot, the
 thread a CPU runs is the `next` its control block records. -/
 theorem run_next (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : 344 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 351) :
+    (hp : 383 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 390) :
     run2 (c.cpu k) = c.g "next" k.val := by
   obtain ⟨a, b, -, -, hB, hI⟩ := loop_of hn h
   have hlt := (sch2 hn h).pcLt k
@@ -528,7 +529,7 @@ theorem run_next (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
 
 /-- At the switch the slot is the local. -/
 theorem next_slot (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : (c.cpu k).pc = 343) : c.g "next" k.val = (c.cpu k).l "next" := by
+    (hp : (c.cpu k).pc = 382) : c.g "next" k.val = (c.cpu k).l "next" := by
   obtain ⟨a, b, -, -, hB, hI⟩ := loop_of hn h
   have hlt := (sch2 hn h).pcLt k
   have hpb : (b.cpu k).pc = 90 := by rw [hB.pc k]; exact (lpc_c _ hlt).2.1 hp
@@ -537,7 +538,7 @@ theorem next_slot (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
   rw [hI.ids k, hB.word "next" _ (by decide) (by decide), hB.nxt k h3] at this
   exact this
 
-theorem run2_self {c : Cpu} (h : c.pc ≠ 344 ∧ c.pc ≠ 345) : run2 c = c.l "self" := by
+theorem run2_self {c : Cpu} (h : c.pc ≠ 383 ∧ c.pc ≠ 384) : run2 c = c.l "self" := by
   unfold run2; split
   · rename_i hh; exact absurd hh.1 (by omega)
   · rfl
@@ -551,31 +552,31 @@ theorem run2_step (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
     run2 ((step prog c k v).cpu k) = run2 (c.cpu k) := by
   have hmem := step_pc_mem (prog := prog) c k v hins hs
   obtain ⟨hpc, hdef⟩ := into_self hins hW hdr hs hmem hsb
-  by_cases h344 : (c.cpu k).pc = 344
+  by_cases h383 : (c.cpu k).pc = 383
   · -- the test of `fresh`: the slot names the thread on both sides
-    have hi : ins = .br (.eq (.var "fresh") (.lit 1)) 348 := by
-      have : prog[(c.cpu k).pc]? = some (.br (.eq (.var "fresh") (.lit 1)) 348) := by
-        rw [h344, at_same (by omega) (by omega) (by omega)]; exact Life2.at_344
+    have hi : ins = .br (.eq (.var "fresh") (.lit 1)) 387 := by
+      have : prog[(c.cpu k).pc]? = some (.br (.eq (.var "fresh") (.lit 1)) 387) := by
+        rw [h383, at_same (by omega) (by omega) (by omega)]; exact Life2.at_383
       rw [this] at hins; exact (Option.some.inj hins).symm
     subst hi
-    have hp' : 344 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 351 := by
+    have hp' : 383 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 390 := by
       simp [Instr.nextPcs] at hmem
       omega
     rw [run_next hn (Reach.next k v h) k hp', run_next hn h k (by omega)]
     exact step_g_frame prog c k v hins (fun r hr => by simp [Instr.wref?] at hr)
-  by_cases h345 : (c.cpu k).pc = 345
+  by_cases h384 : (c.cpu k).pc = 384
   · have hi : ins = .assign "self" (.var "t") := by
       have : prog[(c.cpu k).pc]? = some (.assign "self" (.var "t")) := by
-        rw [h345, at_same (by omega) (by omega) (by omega)]; exact Life2.at_345
+        rw [h384, at_same (by omega) (by omega) (by omega)]; exact Life2.at_384
       rw [this] at hins; exact (Option.some.inj hins).symm
     subst hi
-    have hp' : 344 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 351 := by
+    have hp' : 383 ≤ ((step prog c k v).cpu k).pc ∧ ((step prog c k v).cpu k).pc ≤ 390 := by
       simp [Instr.nextPcs] at hmem
       omega
     rw [run_next hn (Reach.next k v h) k hp', run_next hn h k (by omega)]
     exact step_g_frame prog c k v hins (fun r hr => by simp [Instr.wref?] at hr)
-  have hl := land hins hs h344 hmem
-  rw [run2_self hl, run2_self ⟨h344, h345⟩]
+  have hl := land hins hs h383 hmem
+  rw [run2_self hl, run2_self ⟨h383, h384⟩]
   rcases hdef with hdef | h7 | h
   · exact step_keeps_local prog c k v hins hs hdef
   · -- the read of `current`: it is `self` already
@@ -584,7 +585,7 @@ theorem run2_step (hn : n ≤ NCPU) (h : Reach prog (init n) c) (k : Fin n)
     rw [step_same (by omega) (by omega) (by omega)]
     sstep h7 7
     simp [hid, hcur]
-  · exact absurd h h345
+  · exact absurd h h384
 
 end sc
 
@@ -819,10 +820,10 @@ theorem life_mem (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) :
 /-- A CPU at the switch is not about to resume a thread whose save is
 still in another CPU's buffer. -/
 theorem resume_saved (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (i j : Fin n)
-    (hij : i ≠ j) (hp : (F.cpu j).pc = 343) (cx : Ctxt) :
+    (hij : i ≠ j) (hp : (F.cpu j).pc = 382) (cx : Ctxt) :
     Ent.sv ((F.cpu j).l "next") cx ∉ F.buf i := by
   have hins : prog[(F.cpu j).pc]? = some (Instr.switch (.var "cur") (.var "next")) := by
-    rw [hp, at_same (by omega) (by omega) (by omega)]; exact Life2.at_343
+    rw [hp, at_same (by omega) (by omega) (by omega)]; exact Life2.at_382
   exact no_stale_load windows (stable hn) (excl hn) h i j hij hins cx
 
 end tso

@@ -19,8 +19,8 @@ comparison program reaches under sequential consistency.
 sequentially consistent. Its instructions are life2.lean's but three,
 none of which touches a word or a pc the invariant names: at 30 and
 37 the step is life2.lean's own (threads/life2_tso_prog.lean's
-`step_30`, `step_37`), and the read of any value at 154 keeps the
-invariant as any quiet instruction does (`step154`). The facts the
+`step_30`, `step_37`), and the read of any value at 193 keeps the
+invariant as any quiet instruction does (`step193`). The facts the
 invariant takes from the lifetime proofs (`facts`) are those proofs'
 of this program (threads/life2_tso_thm.lean). The theorems that
 follow are fpu_life.lean's, statement and proof, of this program.
@@ -88,12 +88,12 @@ theorem facts (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n} (h : Reach prog (init
   · exact Threads.Life2.P2.hand_exclusive hn h (hcw k hk) (Or.inl (he ▸ hcf j hj))
       (Or.inl (hcf k hk))
 
-/-- The read of any value at 154 keeps the invariant: it writes no
-word, and 154 and 155 are pcs no clause names. -/
-theorem step154 {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat) (hp : (c.cpu k).pc = 154) :
+/-- The read of any value at 193 keeps the invariant: it writes no
+word, and 193 and 194 are pcs no clause names. -/
+theorem step193 {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat) (hp : (c.cpu k).pc = 193) :
     FInv (step prog c k v) := by
   have hins : prog[(c.cpu k).pc]? = some (.choose "xold" (.lit 13)) := by
-    rw [hp]; exact Threads.Life2.P2.at_154
+    rw [hp]; exact Threads.Life2.P2.at_193
   have hs : ∀ a b, Instr.choose "xold" (.lit 13) ≠ Instr.switch a b := fun a b e => by cases e
   have hci : ∀ t p, Instr.choose "xold" (.lit 13) ≠ Instr.ctxinit t p := fun t p e => by cases e
   have h1 := step_pc_mem (prog := prog) c k v hins hs
@@ -120,10 +120,10 @@ theorem FInv_step {c : Sys n} (hL : Threads.Life2.L2 c) (hT : Threads.Life2.T c)
   · rw [show step prog c k v = step Threads.Life2.prog c k v from
       Threads.Life2.P2.step_37 h37 (Threads.Life2.P2.fact_37 hL h37)]
     exact Arch.FpuLife.FInv_step hX hF k v
-  by_cases h154 : (c.cpu k).pc = 154
-  · exact step154 hF k v h154
+  by_cases h193 : (c.cpu k).pc = 193
+  · exact step193 hF k v h193
   rw [show step prog c k v = step Threads.Life2.prog c k v from
-    Threads.Life2.P2.step_same h30 h37 h154]
+    Threads.Life2.P2.step_same h30 h37 h193]
   exact Arch.FpuLife.FInv_step hX hF k v
 
 /-- The facts, and the invariant, of every state the comparison
@@ -183,7 +183,7 @@ theorem off_cpu_saved_life (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (ini
 
 /-- The skipped load is sound. -/
 theorem skip_sound_life (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c)
-    (k : Fin n) (hp : 135 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 137) :
+    (k : Fin n) (hp : 174 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 176) :
     c.g "reg" k.val = c.g "val" (c.g "current" k.val) := by
   obtain ⟨hX, hF⟩ := finv hn h
   have hw : inWork (c.cpu k).pc := by unfold inWork; omega
@@ -206,10 +206,10 @@ theorem fork_state (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) 
 
 /-- What the maker stores as `want` is its own register file. -/
 theorem fork_ghost (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : (c.cpu k).pc = 105) : (c.cpu k).l "gv" = c.g "val" (c.g "current" k.val) := by
+    (hp : (c.cpu k).pc = 144) : (c.cpu k).l "gv" = c.g "val" (c.g "current" k.val) := by
   obtain ⟨hX, hF⟩ := finv hn h
   rw [hX.sch.cur k (by unfold inWork; omega)]
-  exact (hF.cpu k).c105 hp
+  exact (hF.cpu k).c144 hp
 
 /-- **A start block holds its maker's state**: a record whose start
 flag is set has in its start block the image of its maker's state at
@@ -217,7 +217,7 @@ the fork, but while its maker is between the two stores. -/
 theorem start_block (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (τ : Nat)
     (hs : c.g "start" τ = 1) :
     c.g "sblk" τ = c.g "want" τ ∨
-      ∃ k : Fin n, ((c.cpu k).pc = 104 ∨ (c.cpu k).pc = 105) ∧ (c.cpu k).l "ct" = τ :=
+      ∃ k : Fin n, ((c.cpu k).pc = 143 ∨ (c.cpu k).pc = 144) ∧ (c.cpu k).l "ct" = τ :=
   (finv hn h).2.fork τ hs
 
 end theorems
@@ -270,7 +270,7 @@ theorem off_cpu_saved_life_tso (hn : n ≤ Scheduler.Loop.NCPU)
 /-- The skipped load is sound under x86-TSO. -/
 theorem skip_sound_life_tso (hn : n ≤ Scheduler.Loop.NCPU)
     (h : ReachF Threads.Life2.prog (initF n) F)
-    (k : Fin n) (hp : 135 ≤ (F.cpu k).pc ∧ (F.cpu k).pc ≤ 137) :
+    (k : Fin n) (hp : 174 ≤ (F.cpu k).pc ∧ (F.cpu k).pc ≤ 176) :
     F.view.g "reg" k.val = F.view.g "val" (F.view.g "current" k.val) :=
   P2.skip_sound_life hn (life_tso hn h) k hp
 
@@ -284,7 +284,7 @@ theorem fork_state_tso (hn : n ≤ Scheduler.Loop.NCPU)
 /-- What the maker stores as `want` is its own register file. -/
 theorem fork_ghost_tso (hn : n ≤ Scheduler.Loop.NCPU)
     (h : ReachF Threads.Life2.prog (initF n) F) (k : Fin n)
-    (hp : (F.cpu k).pc = 105) :
+    (hp : (F.cpu k).pc = 144) :
     (F.cpu k).l "gv" = F.view.g "val" (F.view.g "current" k.val) :=
   P2.fork_ghost hn (life_tso hn h) k hp
 
@@ -294,7 +294,7 @@ theorem start_block_tso (hn : n ≤ Scheduler.Loop.NCPU)
     (h : ReachF Threads.Life2.prog (initF n) F) (τ : Nat)
     (hs : F.view.g "start" τ = 1) :
     F.view.g "sblk" τ = F.view.g "want" τ ∨
-      ∃ k : Fin n, ((F.cpu k).pc = 104 ∨ (F.cpu k).pc = 105) ∧ (F.cpu k).l "ct" = τ :=
+      ∃ k : Fin n, ((F.cpu k).pc = 143 ∨ (F.cpu k).pc = 144) ∧ (F.cpu k).l "ct" = τ :=
   P2.start_block hn (life_tso hn h) τ hs
 
 /-- info: 'Arch.FpuLife.finv_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/

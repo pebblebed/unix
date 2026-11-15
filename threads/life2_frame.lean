@@ -143,7 +143,7 @@ theorem allAtG_mem {f : Nat → Instr → Bool} {ps : List Nat} (h : allAtG f ps
 
 /-- The pcs whose instruction fails a check, by evaluation. -/
 def leftG (f : Nat → Instr → Bool) : List Nat :=
-  (List.range 400).filter fun p => match progL[p]? with
+  (List.range 439).filter fun p => match progL[p]? with
     | some i => !f p i
     | none => true
 

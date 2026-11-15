@@ -132,7 +132,12 @@ What builds what
                                 thread_life.c (thread_exit, thread_reap);
                                 proves the proof-only life2.lean (a
                                 thread's making and its end in
-                                scheduler/whole2.lean's program) with
+                                scheduler/whole2.lean's program, over
+                                thread_alloc.lean's allocCap and
+                                freeCap; its listing, life2_at and
+                                the map from the 400-instruction
+                                program before the cap are written
+                                by life2_renum.py) with
                                 life2_inv, _sched, _at, _frame, _cache,
                                 _tok (with _tok_tac, _tok_w1, _tok_w2,
                                 _tok_step), _step (with _step_tac,
@@ -545,17 +550,17 @@ their lines here say: "Slow step theorems", below):
     threads/thread_life_step     ~75  (195 instructions by a table of
                                        what they write; 76 a theorem
                                        each, by a dozen macros)
-    threads/life2_tok_w1, _w2  ~25, ~40 (the token's step theorem: 89
-                                       of 400 pcs a theorem each, by a
+    threads/life2_tok_w1, _w2  ~25, ~40 (the token's step theorem: 90
+                                       of 439 pcs a theorem each, by a
                                        frame lemma per kind of step;
-                                       the other 311 a check of the
+                                       the other 349 a check of the
                                        text; cloud seconds ~75, ~110)
     threads/life2_step_w1, _w2 ~10, ~15 (thread_life_step's macros on
                                        this program's key; 68 pcs)
     threads/life2_at, _frame, _sched,
       _cache, _tok, _tok_step,
       _step, _thm, _queue       <10 each (life2_at: the program by pc,
-                                       400 lemmas, so a step looks its
+                                       439 lemmas, so a step looks its
                                        instruction up without walking
                                        the listing)
     model/Lag, threads/thread_tso,

@@ -136,14 +136,14 @@ macro "l_others_reaping " hp:ident : tactic =>
 
 /-! ## The key's classes, read backwards -/
 
-theorem rp2_exit {p : Nat} (h : 44 ≤ rp2 p ∧ rp2 p ≤ 54) : 151 ≤ p ∧ p ≤ 161 := by
+theorem rp2_exit {p : Nat} (h : 44 ≤ rp2 p ∧ rp2 p ≤ 54) : 190 ≤ p ∧ p ≤ 200 := by
   unfold rp2 at h
   repeat' split at h
   all_goals omega
 
 set_option maxRecDepth 100000 in
 /-- Where an arrival's choice is still to be made. -/
-theorem aim_pcs : ∀ p, p < 400 → ((pcc p).a24 = true → p = 185) ∧ ((pcc p).a25 = true → p = 186) := by
+theorem aim_pcs : ∀ p, p < 439 → ((pcc p).a24 = true → p = 224) ∧ ((pcc p).a25 = true → p = 225) := by
   decide +kernel
 
 /-! ## From the scheduler and the token -/
@@ -186,7 +186,7 @@ theorem aim_firm (hF : Sch2 s) (hT : T s) (c : Fin n) :
       s.g "dead" ((s.cpu c).l "t") = 0) := by
   obtain ⟨Lc, hTT⟩ := hT.glob
   have hlt := hF.pcLt c
-  have key : ∀ x, (184 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 186) → (s.cpu c).l "tg" = x →
+  have key : ∀ x, (223 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 225) → (s.cpu c).l "tg" = x →
       s.g "state" x = 0 ∧ s.g "dead" x = 0 := by
     intro x hpc hx
     have hv := (hT.cpu c).hv1 (by simp [keyG, tcls]; omega)
@@ -200,13 +200,13 @@ theorem aim_firm (hF : Sch2 s) (hT : T s) (c : Fin n) :
     exact ⟨this.1, this.2.1⟩
   constructor
   · intro ha
-    have hp : (s.cpu c).pc = 185 := (aim_pcs _ hlt).1 (by simpa [key2, kpc2] using ha)
-    have ht := (hT.cpu c).t185 (by simp [keyG, tcls, hp])
+    have hp : (s.cpu c).pc = 224 := (aim_pcs _ hlt).1 (by simpa [key2, kpc2] using ha)
+    have ht := (hT.cpu c).t224 (by simp [keyG, tcls, hp])
     simp [keyG, tL] at ht
     exact key _ (by omega) ht.symm
   · intro ha
-    have hp : (s.cpu c).pc = 186 := (aim_pcs _ hlt).2 (by simpa [key2, kpc2] using ha)
-    have ht := (hT.cpu c).t186 (by simp [keyG, tcls, hp])
+    have hp : (s.cpu c).pc = 225 := (aim_pcs _ hlt).2 (by simpa [key2, kpc2] using ha)
+    have ht := (hT.cpu c).t225 (by simp [keyG, tcls, hp])
     simp [keyG, tL] at ht
     exact key _ (by omega) ht.symm
 

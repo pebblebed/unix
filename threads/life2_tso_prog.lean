@@ -19,10 +19,10 @@ program are not:
 * 34, the reaper's read of a zombie's state. The reaper has just
   stored the list it took as `reaping` (30), a plain store, and that
   store may be pending; the zombie's last CPU publishes it BLOCKED by
-  a plain store of its own (390) meanwhile. The store of `reaping` is
+  a plain store of its own (429) meanwhile. The store of `reaping` is
   read by nobody but the holder of `reap_busy`, so nothing is lost by
   taking it as made at once; the bridge has no such store.
-* 154, thread_exit's first read of `zombies`. The exiting thread's
+* 193, thread_exit's first read of `zombies`. The exiting thread's
   CPU may have sched_finish's stores pending (the thread it switched
   from, published BLOCKED) and a reaper's exchange or another exit's
   compare-and-swap changes `zombies` before they drain. With a
@@ -41,7 +41,7 @@ what x86-TSO runs of life2.lean's program are runs of
 * 30 and 37, the two stores of `reaping`, are exchanges, into a local
   that already holds what the exchange returns (`hv`, zero there as
   `reaping` is; `rz`, the head of `reaping`): a store made at once;
-* 154 is a read of any value below 13 (`choose`).
+* 193 is a read of any value below 13 (`choose`).
 
 ## What is proved
 
@@ -51,8 +51,8 @@ whole2.lean's program reaches (`rel_reach`), so the scheduler's facts
 hold (`sch2`, `sched`); and the lifetime invariant, the token and the
 cache's lock hold (`inv_reach`). At 30 and 37 the step is life2.lean's
 own (`step_30`, `step_37`: the exchange returns what the local
-holds, by the invariants); at 154 each invariant is kept whatever
-is read (`s154`, and the token's and the lock's tables); everywhere
+holds, by the invariants); at 193 each invariant is kept whatever
+is read (`s193`, and the token's and the lock's tables); everywhere
 else the instruction is the same (`step_same`).
 
 threads/life2_tso_thm.lean has life2_thm.lean's and life2_queue.lean's
@@ -77,36 +77,36 @@ def i30 : Instr := .xchg "hv" (Ref.scalar "reaping") (.var "rz")
 /-- The store of `reaping` at 37, made at once. -/
 def i37 : Instr := .xchg "rz" (Ref.scalar "reaping") (.var "rn")
 /-- thread_exit's first read of `zombies`, of any value. -/
-def i154 : Instr := .choose "xold" (.lit 13)
+def i193 : Instr := .choose "xold" (.lit 13)
 
 /-- threads/life2.lean's program with the two stores of `reaping`
 made at once and thread_exit's first read of `zombies` a read of any
 value below 13. -/
-def prog : List Instr := ((Life2.progL.set 30 i30).set 37 i37).set 154 i154
+def prog : List Instr := ((Life2.progL.set 30 i30).set 37 i37).set 193 i193
 
-theorem prog_length : prog.length = 400 := by
+theorem prog_length : prog.length = 439 := by
   simp only [prog, List.length_set]; exact Life2.prog_eq ▸ Life2.prog_length
 
-theorem prog_none {p : Nat} (h : 400 ≤ p) : prog[p]? = none := by
+theorem prog_none {p : Nat} (h : 439 ≤ p) : prog[p]? = none := by
   apply List.getElem?_eq_none; rw [prog_length]; exact h
 
 /-- Everywhere else the instruction is life2.lean's. -/
-theorem at_same {p : Nat} (h30 : p ≠ 30) (h37 : p ≠ 37) (h154 : p ≠ 154) :
+theorem at_same {p : Nat} (h30 : p ≠ 30) (h37 : p ≠ 37) (h193 : p ≠ 193) :
     prog[p]? = Life2.prog[p]? := by
   rw [Life2.prog_eq]; unfold prog
-  rw [List.getElem?_set_ne (Ne.symm h154), List.getElem?_set_ne (Ne.symm h37),
+  rw [List.getElem?_set_ne (Ne.symm h193), List.getElem?_set_ne (Ne.symm h37),
     List.getElem?_set_ne (Ne.symm h30)]
 
 theorem at_30 : prog[30]? = some i30 := by unfold prog; rfl
 theorem at_37 : prog[37]? = some i37 := by unfold prog; rfl
-theorem at_154 : prog[154]? = some i154 := by unfold prog; rfl
+theorem at_193 : prog[193]? = some i193 := by unfold prog; rfl
 
 /-! ## Its steps against life2.lean's -/
 
 /-- Away from the three instructions a step is life2.lean's. -/
 theorem step_same (h30 : (s.cpu k).pc ≠ 30) (h37 : (s.cpu k).pc ≠ 37)
-    (h154 : (s.cpu k).pc ≠ 154) : step prog s k v = step Life2.prog s k v := by
-  unfold step; rw [at_same h30 h37 h154]
+    (h193 : (s.cpu k).pc ≠ 193) : step prog s k v = step Life2.prog s k v := by
+  unfold step; rw [at_same h30 h37 h193]
 
 /-- An exchange into a local that holds the word's value is the
 store. -/
@@ -138,22 +138,22 @@ theorem step_37 (hp : (s.cpu k).pc = 37) (h : s.g "reaping" 0 = (s.cpu k).l "rz"
   unfold i37
   rw [exec_xchg_store _ _ _ _ _ _ (by simpa using h)]
 
-/-- At 154 the step reads any value. -/
-theorem step_154 (hp : (s.cpu k).pc = 154) :
+/-- At 193 the step reads any value. -/
+theorem step_193 (hp : (s.cpu k).pc = 193) :
     step prog s k v =
       { s with cpu := upd s.cpu k
-                 { s.cpu k with pc := 155,
+                 { s.cpu k with pc := 194,
                                 l := upd (s.cpu k).l "xold" (if v < 13 then v else 0) } } := by
-  have h1 : prog[(s.cpu k).pc]? = some i154 := by rw [hp]; exact at_154
+  have h1 : prog[(s.cpu k).pc]? = some i193 := by rw [hp]; exact at_193
   rw [step_plain h1 rfl]
-  simp only [i154, execInstr, Expr.eval, hp]
+  simp only [i193, execInstr, Expr.eval, hp]
   rfl
 
 /-! ## The scheduler beneath -/
 
 /-- The three instructions are no step of the loop's program. -/
 theorem stutter3 : stutterOK rm 30 i30 = true ∧ stutterOK rm 37 i37 = true ∧
-    stutterOK rm 154 i154 = true := by decide
+    stutterOK rm 193 i193 = true := by decide
 
 /-- Every step is a step of the loop's program at the mapped pc, or
 none (threads/life2.lean's `sim`, of this program). -/
@@ -167,10 +167,10 @@ theorem sim {c a : Sys n} (k : Fin n) (v : Nat) (he : rm.absS c = rm.projS a)
   by_cases h37 : (c.cpu k).pc = 37
   · left
     exact stutter_rel rm he (by rw [h37]; exact at_37) (by rw [h37]; exact stutter3.2.1)
-  by_cases h154 : (c.cpu k).pc = 154
+  by_cases h193 : (c.cpu k).pc = 193
   · left
-    exact stutter_rel rm he (by rw [h154]; exact at_154) (by rw [h154]; exact stutter3.2.2)
-  rw [step_same h30 h37 h154]
+    exact stutter_rel rm he (by rw [h193]; exact at_193) (by rw [h193]; exact stutter3.2.2)
+  rw [step_same h30 h37 h193]
   exact Life2.sim k v he hcur
 
 /-- **The scheduler beneath this program.** Every state it reaches
@@ -199,7 +199,7 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
   obtain ⟨b, hb, hE, -, Q, L, hJ, hW, hS, -, -⟩ := Scheduler.Whole2.rel_reach hn ha
   have hI := (Scheduler.Loop.bound_reach hn hb).1
   have hB : Br c b := br_of he hE hS
-  have hlt : ∀ k, (c.cpu k).pc < 400 := fun k => by
+  have hlt : ∀ k, (c.cpu k).pc < 439 := fun k => by
     apply Classical.byContradiction
     intro hge
     have h1 := lpc_big (p := (c.cpu k).pc) (by omega)
@@ -210,7 +210,7 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
   have hid : ∀ k : Fin n, (c.cpu k).id = k.val := fun k => by rw [← hB.id k]; exact hI.ids k
   have hpa : ∀ k, (a.cpu k).pc = phi (c.cpu k).pc := fun k => rel_pc rm he k
   -- the thread switched from, at sched_finish's stores
-  have hpLoc : ∀ k, (350 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 398) →
+  have hpLoc : ∀ k, (389 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 437) →
       (c.cpu k).l "p" = c.g "prev" (c.cpu k).id := fun k hp => by
     have := (hI.cpu k).pLoc (by rw [hB.pc k]; exact (lpc_b _ (hlt k)).1 hp)
     rwa [hB.loc k "p" (by decide) (by decide) (by decide), hB.id k,
@@ -223,7 +223,7 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
       idleSlot := fun k hp => ?_, prevSlot := fun k hp => ?_, curLocal := fun k hp => ?_,
       idlA := fun k hp => ?_, pLoc := hpLoc, pstLoc := fun k hp => ?_, idlB := fun k hp => ?_,
       prevWorker := fun k hp => ?_, ownS := hownS, ownU := fun k k' τ hw h1 h2 => ?_,
-      st220 := fun k hp => ?_, st264 := fun k hp => ?_, st385 := fun k hp => ?_,
+      st259 := fun k hp => ?_, st303 := fun k hp => ?_, st424 := fun k hp => ?_,
       swEntry := fun k hp => ?_ }
   · have := (hI.cpu k).me (by rw [hB.pc k]; exact (lpc_a _ (hlt k)).2.2.2.2.1 hp)
     rwa [hB.loc k "me" (by decide) (by decide) (by decide), hB.id k] at this
@@ -331,9 +331,9 @@ theorem fact_37 (hL : L2 s) (hp : (s.cpu k).pc = 37) :
   have h := (hL.priv k).rzHead (by simp [key2, kpc2, pcc, rp2, hp])
   simpa [key2, readL, gR, readW] using h.symm
 
-/-- The lifetime invariant is kept at 154 whatever is read. -/
-theorem s154 (h : L2 s) (hp : (s.cpu k).pc = 154) : L2 (step prog s k v) := by
-  rw [step_154 hp]
+/-- The lifetime invariant is kept at 193 whatever is read. -/
+theorem s193 (h : L2 s) (hp : (s.cpu k).pc = 193) : L2 (step prog s k v) := by
+  rw [step_193 hp]
   unfold L2 at h ⊢
   simp only [key2_upd]
   refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
@@ -346,18 +346,18 @@ theorem L2_step (hF : Sch2 s) (hT : T s) (h : L2 s) : L2 (step prog s k v) := by
   · rw [step_30 h30 (fact_30 h hT h30)]; exact Life2.L2_step hF hT h
   by_cases h37 : (s.cpu k).pc = 37
   · rw [step_37 h37 (fact_37 h h37)]; exact Life2.L2_step hF hT h
-  by_cases h154 : (s.cpu k).pc = 154
-  · exact s154 h h154
-  rw [step_same h30 h37 h154]; exact Life2.L2_step hF hT h
+  by_cases h193 : (s.cpu k).pc = 193
+  · exact s193 h h193
+  rw [step_same h30 h37 h193]; exact Life2.L2_step hF hT h
 
 /-- threads/life2_frame.lean's `neutralG_frame`, of this program at
-154: the read of any value changes nothing an invariant reads whose
+193: the read of any value changes nothing an invariant reads whose
 key does not read `xold`. -/
-theorem frame154 {α : Type} [DecidableEq α] {cls : Nat → α} {rw rl : String → Bool}
-    (hp : (s.cpu k).pc = 154) (hn : neutralG cls rw rl 154 i154 = true) :
+theorem frame193 {α : Type} [DecidableEq α] {cls : Nat → α} {rw rl : String → Bool}
+    (hp : (s.cpu k).pc = 193) (hn : neutralG cls rw rl 193 i193 = true) :
     gM rw (step prog s k v).g = gM rw s.g ∧
       ∀ c, keyG cls rl ((step prog s k v).cpu c) = keyG cls rl (s.cpu c) := by
-  have hins : prog[(s.cpu k).pc]? = some i154 := by rw [hp]; exact at_154
+  have hins : prog[(s.cpu k).pc]? = some i193 := by rw [hp]; exact at_193
   rw [← hp] at hn
   simp only [neutralG, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hn
   obtain ⟨⟨⟨hpl, hw⟩, hl⟩, hs⟩ := hn
@@ -375,7 +375,7 @@ theorem frame154 {α : Type} [DecidableEq α] {cls : Nat → α} {rw rl : String
 
 /-- The read of any value is neutral for the token and for the
 cache's lock. -/
-theorem neutral154 : neutralG tcls tW tL 154 i154 = true ∧ neutralG lkc lkW lkL 154 i154 = true := by
+theorem neutral193 : neutralG tcls tW tL 193 i193 = true ∧ neutralG lkc lkW lkL 193 i193 = true := by
   decide
 
 /-- **The token's invariant is kept by every step.** -/
@@ -384,11 +384,11 @@ theorem T_step (hF : Sch2 s) (hL : L2 s) (hC : CL s) (h : T s) : T (step prog s 
   · rw [step_30 h30 (fact_30 hL h h30)]; exact Life2.T_step hF hL hC h
   by_cases h37 : (s.cpu k).pc = 37
   · rw [step_37 h37 (fact_37 hL h37)]; exact Life2.T_step hF hL hC h
-  by_cases h154 : (s.cpu k).pc = 154
-  · obtain ⟨hg, hk⟩ := frame154 (s := s) (k := k) (v := v) h154 neutral154.1
+  by_cases h193 : (s.cpu k).pc = 193
+  · obtain ⟨hg, hk⟩ := frame193 (s := s) (k := k) (v := v) h193 neutral193.1
     unfold T at h ⊢
     rw [hg, funext hk]; exact h
-  rw [step_same h30 h37 h154]; exact Life2.T_step hF hL hC h
+  rw [step_same h30 h37 h193]; exact Life2.T_step hF hL hC h
 
 /-- **The cache's lock is kept by every step.** -/
 theorem CL_step (hF : Sch2 s) (hL : L2 s) (hT : T s) (h : CL s) : CL (step prog s k v) := by
@@ -396,11 +396,11 @@ theorem CL_step (hF : Sch2 s) (hL : L2 s) (hT : T s) (h : CL s) : CL (step prog 
   · rw [step_30 h30 (fact_30 hL hT h30)]; exact Life2.CL_step hF h
   by_cases h37 : (s.cpu k).pc = 37
   · rw [step_37 h37 (fact_37 hL h37)]; exact Life2.CL_step hF h
-  by_cases h154 : (s.cpu k).pc = 154
-  · obtain ⟨hg, hk⟩ := frame154 (s := s) (k := k) (v := v) h154 neutral154.2
+  by_cases h193 : (s.cpu k).pc = 193
+  · obtain ⟨hg, hk⟩ := frame193 (s := s) (k := k) (v := v) h193 neutral193.2
     unfold CL at h ⊢
     rw [hg, funext hk]; exact h
-  rw [step_same h30 h37 h154]; exact Life2.CL_step hF h
+  rw [step_same h30 h37 h193]; exact Life2.CL_step hF h
 
 /-- **The lifetime invariant, the token and the cache's lock hold of
 every state this program reaches.** -/

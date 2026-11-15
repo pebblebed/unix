@@ -30,8 +30,14 @@
 #     enrolled or tentatively held has not exited and is BLOCKED, or
 #     its CPU is armed for a SCHED_BLOCK switch, or it is switched
 #     from and being published; an exiting thread's CPU is so armed;
+#   - the live count (threads/thread_alloc.lean's allocCap and
+#     freeCap, in the program since 2026-11-15): never above
+#     THREADS_MAX, and a drop is of a count of at least one. THREADS_MAX
+#     is 2 in one run of four (`run_cap`), so thread_alloc meets the
+#     cap; threads/threads_max.lean's in the others.
 # Counted: threads made, of them on a recycled record, exits, frees,
-# wakes, returns to ring 3 and those that skip the load.
+# wakes, returns to ring 3 and those that skip the load, thread_alloc's
+# answers at the cap (`capped`) and with no unit (`nounit`).
 # `mut` runs a wrong program, which must fail:
 #   noblocked  the reaper frees a zombie without reading its state (caught by the
 #              token's `firm` alone: the other checks let it by in 200 runs)
@@ -84,13 +90,18 @@ def load_prog():
     return prog
 
 PROG = load_prog()
+# THREADS_MAX for the run: threads/threads_max.lean's, or a small one
+# chosen by `main` so that thread_alloc meets the cap (the program has
+# eight workers).
+CAP = [int(re.search(r'def THREADS_MAX : Nat := (\d+)',
+                     open(os.path.join(os.path.dirname(SRC), 'threads_max.lean')).read()).group(1))]
 N = len(PROG)
-LEN = 161
+LEN = 200
 W0, WEND = 7, 7 + LEN
 def W2(p): return p + LEN                    # whole2.lean's pc p, here
 SWITCH = [i for i, x in enumerate(PROG) if x[0] == '.switch'][0]
 ENTRY = SWITCH + 1
-assert N == 400 and SWITCH == W2(182), (N, SWITCH)
+assert N == 439 and SWITCH == W2(182), (N, SWITCH)
 def find(pred): return [i for i, x in enumerate(PROG) if pred(x)]
 def one(pred):
     r = find(pred); assert len(r) == 1, r; return r[0]
@@ -114,6 +125,12 @@ CREATE_SB = one(is_store('sblk', 'ct'))
 TGSET = find(lambda x: x == ('.assign', 'tg', ('.var', 'ct')))[0]
 EXIT_DEAD = one(lambda x: x[0] == '.store' and x[1][1] == 'dead' and x[2] == ('.lit', 1))
 UNEW = one(lambda x: x[0] == '.cas' and x[2][1] == 'born')
+# The live count (threads/thread_alloc.lean's allocCap and freeCap):
+# its take's test, the capped answer, and its two drops' stores.
+TAKE_BR = [i for i in find(lambda x: x[0] == '.br' and x[1][0] == '.lt' and x[1][1] == ('.var', 'nl'))]
+CAPPED = one(lambda x: x == ('.assign', 'ct', ('.sym', 'THREAD_NONE', 0)))
+DROPS = find(lambda x: x[0] == '.store' and x[1] == ('Ref.scalar', 'clive') and x[2][0] == '.sub')
+assert len(TAKE_BR) == 2 and PROG[TAKE_BR[1]][2] == CAPPED and len(DROPS) == 2, (TAKE_BR, DROPS)
 
 TSO = len(sys.argv) > 1 and sys.argv[1] == 'tso'
 if TSO: del sys.argv[1]
@@ -143,7 +160,7 @@ def ev(c, e):
     if h == '.add': return ev(c, e[1]) + ev(c, e[2])
     if h == '.mul': return ev(c, e[1]) * ev(c, e[2])
     if h == '.cpu': return c['id']
-    if h == '.sym': return e[2]
+    if h == '.sym': return CAP[0] if e[1] == 'THREADS_MAX' else e[2]
     if h == '.mod':
         b = ev(c, e[2]); return ev(c, e[1]) % b if b else ev(c, e[1])
     if h == '.sub': return max(0, ev(c, e[1]) - ev(c, e[2]))
@@ -293,39 +310,39 @@ def check(s, n):
 # moment, made of the program's own words. Each clause below is a
 # field of that module's `TC` (one CPU's locals) or `TT` (the system),
 # under the same name.
-PUB = set(range(344, 354)) | {356, 389, 390}
+PUB = set(range(383, 393)) | {395, 428, 429}
 def wk(t): return t > NCPU
 def firm(c, t):
     """`t` is in this CPU's hand and nobody else can move it."""
     pc = c['pc']; l = lambda x: L_(c, x)
-    return ((43 <= pc <= 52 and l('ct') == t) or (80 <= pc <= 108 and l('ct') == t)
-            or (((pc == 93 and l('ub') == 0) or pc == 94) and l('u') == t)
-            or ((109 <= pc <= 182 or (pc == 183 and l('more') == 1) or 184 <= pc <= 186)
+    return ((43 <= pc <= 52 and l('ct') == t) or ((105 <= pc <= 136 or 138 <= pc <= 147) and l('ct') == t)
+            or (((pc == 118 and l('ub') == 0) or pc == 119) and l('u') == t)
+            or ((148 <= pc <= 221 or (pc == 222 and l('more') == 1) or 223 <= pc <= 225)
                 and l('hv') == 1 and l('tg') == t)
-            or (((pc == 117 and l('ws') == 0) or pc in (118, 119)) and l('wx') == t))
+            or (((pc == 156 and l('ws') == 0) or pc in (157, 158)) and l('wx') == t))
 def tent(c, t):
     """The taker has `t`'s enrolment and has not yet read it BLOCKED."""
     pc = c['pc']; l = lambda x: L_(c, x)
-    return ((pc == 115 and l('wo') == 1) or pc == 116 or (pc == 117 and l('ws') != 0)
-            or pc == 121) and l('wx') == t
+    return ((pc == 154 and l('wo') == 1) or pc == 155 or (pc == 156 and l('ws') != 0)
+            or pc == 160) and l('wx') == t
 def armed(g, c):
     """On the way to a switch with SCHED_BLOCK recorded, by pc."""
     pc = c['pc']; l = lambda x: L_(c, x)
-    if pc == 168: return l('xop') == 1
-    if pc in (169, 170): return l('op') == 1
-    if pc == 171: return True
-    if pc == 172: return l('idl') == c['id'] + 1
-    if pc == 174: return True
-    if 175 <= pc <= 339:
+    if pc == 207: return l('xop') == 1
+    if pc in (208, 209): return l('op') == 1
+    if pc == 210: return True
+    if pc == 211: return l('idl') == c['id'] + 1
+    if pc == 213: return True
+    if 214 <= pc <= 378:
         if l('st') != 2: return False
-        if pc in (322, 323, 325, 326) or 328 <= pc <= 332: return False
-        if pc in (321, 324, 327): return l('keep') == 0
-        if pc in (335, 337): return l('dosw') == 1
+        if pc in (361, 362, 364, 365) or 367 <= pc <= 371: return False
+        if pc in (360, 363, 366): return l('keep') == 0
+        if pc in (374, 376): return l('dosw') == 1
         return True
-    if 340 <= pc <= 343: return g.get(('prevst', c['id']), 0) == 2
+    if 379 <= pc <= 382: return g.get(('prevst', c['id']), 0) == 2
     return False
 def way(g, c, t):
-    return L_(c, 'self') == t and (c['pc'] == 167 or (168 <= c['pc'] <= 343 and armed(g, c)))
+    return L_(c, 'self') == t and (c['pc'] == 206 or (207 <= c['pc'] <= 382 and armed(g, c)))
 def pubw(g, c, t):
     return c['pc'] in PUB and g.get(('prev', c['id']), 0) == t and g.get(('prevst', c['id']), 0) == 2
 def exiting(c): return L_(c, 'role') == 6 and L_(c, 'self') != c['id'] + 1
@@ -341,37 +358,37 @@ def token(s, n):
         c = cpus[k]; pc = c['pc']; l = lambda x: L_(c, x)
         def need(name, ok):
             if not ok: raise Bad(f'tok {name}: cpu {k} at {pc} locals {c["l"]}')
-        if 10 <= pc <= 108: need('hv0', l('hv') == 0)
-        if 109 <= pc <= 182: need('hv01', l('hv') <= 1)
-        if pc == 183 and l('more') == 1: need('m183', l('hv') == 1)
-        if pc == 230: need('m230', l('more') == 0)
-        if 184 <= pc <= 186: need('hv1', l('hv') == 1)
-        if pc == 185: need('t185', l('t') + 5 == l('tg'))
-        if pc == 186: need('t186', l('t') == l('tg'))
-        if pc == 108: need('c108', l('tg') == l('ct'))
-        if pc == 119: need('w119', l('tg') == l('wx'))
+        if 10 <= pc <= 147: need('hv0', l('hv') == 0)
+        if 148 <= pc <= 221: need('hv01', l('hv') <= 1)
+        if pc == 222 and l('more') == 1: need('m222', l('hv') == 1)
+        if pc == 269: need('m269', l('more') == 0)
+        if 223 <= pc <= 225: need('hv1', l('hv') == 1)
+        if pc == 224: need('t224', l('t') + 5 == l('tg'))
+        if pc == 225: need('t225', l('t') == l('tg'))
+        if pc == 147: need('c147', l('tg') == l('ct'))
+        if pc == 158: need('w158', l('tg') == l('wx'))
         if 39 <= pc <= 42: need('ctrz', l('ct') == l('rz'))
-        if 151 <= pc <= 164: need('xex', exiting(c))
-        if pc in (163, 164): need('x163', l('xop') == 1)
-        if pc in (165, 166, 167): need('x165', not exiting(c))
-        if pc in (166, 167): need('x166', l('xop') == 1 and l('self') != k + 1)
-        if 168 <= pc <= 343 and exiting(c): need('arm', armed(g, c))
+        if 190 <= pc <= 203: need('xex', exiting(c))
+        if pc in (202, 203): need('x202', l('xop') == 1)
+        if pc in (204, 205, 206): need('x204', not exiting(c))
+        if pc in (205, 206): need('x205', l('xop') == 1 and l('self') != k + 1)
+        if 207 <= pc <= 382 and exiting(c): need('arm', armed(g, c))
         if 43 <= pc <= 52: need('rctW', 5 <= l('ct') <= 12)
-        if 80 <= pc <= 108: need('ctW', l('ct') == 0 or 5 <= l('ct') <= 12)
-        if 102 <= pc <= 108: need('ctN', l('ct') != 0)
-        if pc == 78: need('nz78', l('ct') != 0)
-        if pc == 91: need('u91', l('u') < 8)
-        if 92 <= pc <= 94: need('uW', 5 <= l('u') <= 12)
-        if pc == 113: need('wx113', l('wx') < 8)
-        if 114 <= pc <= 121: need('wxW', 5 <= l('wx') <= 12)
-        if (109 <= pc <= 182 or (pc == 183 and l('more') == 1) or 184 <= pc <= 186) and l('hv') == 1:
+        if 105 <= pc <= 136 or 138 <= pc <= 147: need('ctW', l('ct') == 0 or 5 <= l('ct') <= 12)
+        if 141 <= pc <= 147: need('ctN', l('ct') != 0)
+        if pc == 103: need('nz103', l('ct') != 0)
+        if pc == 116: need('u116', l('u') < 8)
+        if 117 <= pc <= 119: need('uW', 5 <= l('u') <= 12)
+        if pc == 152: need('wx152', l('wx') < 8)
+        if 153 <= pc <= 160: need('wxW', 5 <= l('wx') <= 12)
+        if (148 <= pc <= 221 or (pc == 222 and l('more') == 1) or 223 <= pc <= 225) and l('hv') == 1:
             need('tgW', 5 <= l('tg') <= 12)
-        if pc == 115 and l('wo') == 1 and l('hv') == 1: need('tgwx5', l('tg') != l('wx'))
-        if pc in (116, 117, 121) and l('hv') == 1: need('tgwx', l('tg') != l('wx'))
+        if pc == 154 and l('wo') == 1 and l('hv') == 1: need('tgwx5', l('tg') != l('wx'))
+        if pc in (155, 156, 160) and l('hv') == 1: need('tgwx', l('tg') != l('wx'))
         if pc in (51, 52): need('hHead', l('h') == G('chead', 0))
         if pc == 52: need('lnk52', G('reap_next', l('ct')) == l('h'))
-        if pc in (77, 78, 79): need('ctHead', l('ct') == G('chead', 0))
-        if pc == 79: need('h79', l('ct') != 0 and l('h') == G('reap_next', l('ct')))
+        if pc in (102, 103, 104): need('ctHead', l('ct') == G('chead', 0))
+        if pc == 104: need('h104', l('ct') != 0 and l('h') == G('reap_next', l('ct')))
     for t in Lc:
         if not wk(t): raise Bad(f'tok mem: {t} on the cache {Lc}')
     for t in range(0, 20):
@@ -396,7 +413,8 @@ def token(s, n):
             parked = G('state', t) == BLOCKED or any(way(g, cpus[k], t) or pubw(g, cpus[k], t) for k in range(n))
             need('park', G('born', t) != 0 and G('dead', t) == 0 and t not in Lc and parked)
 
-COUNT = {'made': 0, 'recycled': 0, 'exit': 0, 'free': 0, 'wake': 0, 'ring3': 0, 'skip': 0, 'switch': 0}
+COUNT = {'made': 0, 'recycled': 0, 'exit': 0, 'free': 0, 'wake': 0, 'ring3': 0, 'skip': 0, 'switch': 0,
+         'capped': 0, 'nounit': 0}
 
 def pre_check(s, n, k):
     """What must hold of the instruction CPU k is about to execute."""
@@ -407,6 +425,8 @@ def pre_check(s, n, k):
         if t != L_(c, 'tg'): raise Bad(f'arrival aimed at {t}, target {L_(c, "tg")}')
         if G('dead', t): raise Bad(f'wake_not_zombie: arrival at exited {t}')
         if G('state', t) != BLOCKED: raise Bad(f'arrival at {t} in state {G("state", t)}')
+    if pc in DROPS and L_(c, 'nl') < 1:
+        raise Bad(f'drop_real: a drop of the live count from {L_(c, "nl")}')
     if pc == RST and not MUT:
         t = L_(c, 'ct')
         if t not in WORKERS: raise Bad(f'free of {t}')
@@ -455,7 +475,11 @@ def one_run(seed, n, steps):
             if pc == 31 + FD: COUNT['ring3'] += 1
             if pc == 22 + FD: COUNT['skip'] += 1
             if pc == SWITCH: COUNT['switch'] += 1
+            if pc == CAPPED: COUNT['capped'] += 1
+            if pc == DROPS[1]: COUNT['nounit'] += 1
             exec1(s, k, rng.randrange(1 << 16))
+            if s['g'].get(('clive', 0), 0) > CAP[0]:
+                raise Bad(f'live_capped: {s["g"][("clive", 0)]} live, THREADS_MAX {CAP[0]}')
             check(s, n)
         except Bad as e:
             raise Bad(f'seed {seed} n {n} step {i} (cpu {k} from pc {pc}, running {self0}): {e}')
@@ -493,12 +517,14 @@ def one_run(seed, n, steps):
 #     flag) must count none. Two loads are not in it and are counted:
 #     34, the reaper's read of a zombie's state with its own store of
 #     `reaping` pending (the zombie's last CPU publishes it BLOCKED
-#     meanwhile), and 154, thread_exit's first read of `zombies` (a
+#     meanwhile), and 193, thread_exit's first read of `zombies` (a
 #     reaper's exchange or another exit's compare-and-swap changes it
-#     before the reader's buffer drains);
+#     before the reader's buffer drains). Both are rare: a run of 400
+#     must see each (in the program over the capped allocation, 400
+#     runs saw 34 twice and 193 three times; 200 saw 34 in none);
 #   - the comparison program `PROG2` (threads/life2_tso_prog.lean):
 #     `PROG` with the two stores of `reaping` (30, 37) made exchanges
-#     that return what the local already holds, and the read at 154
+#     that return what the local already holds, and the read at 193
 #     a read of any value below 13. Its machine is run beside the
 #     first, the flush of a leading store of `reaping` being no step
 #     of it. After every step the CPUs are equal, its buffers are the
@@ -526,10 +552,10 @@ def _least_windows(prog):
 PROG2 = list(PROG)
 assert PROG[30] == ('.store', ('Ref.scalar', 'reaping'), ('.var', 'rz'))
 assert PROG[37] == ('.store', ('Ref.scalar', 'reaping'), ('.var', 'rn'))
-assert PROG[154] == ('.load', 'xold', ('Ref.scalar', 'zombies'))
+assert PROG[193] == ('.load', 'xold', ('Ref.scalar', 'zombies'))
 PROG2[30] = ('.xchg', 'hv', ('Ref.scalar', 'reaping'), ('.var', 'rz'))
 PROG2[37] = ('.xchg', 'rz', ('Ref.scalar', 'reaping'), ('.var', 'rn'))
-PROG2[154] = ('.choose', 'xold', ('.lit', 13))
+PROG2[193] = ('.choose', 'xold', ('.lit', 13))
 WIN = _least_windows(PROG)
 WIN2 = _least_windows(PROG2)
 EARLY = ('reaping', 0)
@@ -553,11 +579,11 @@ def stab_class(prog, pc):
 STAB = {p: stab_class(PROG, p) for p in sorted(WIN) if p < N and PROG[p][0] == '.load'}
 STAB2 = {p: stab_class(PROG2, p) for p in sorted(WIN2) if p < N and PROG2[p][0] == '.load'}
 if not MUT:
-    assert [p for p in STAB if STAB[p] is None] == [34, 154], STAB
+    assert [p for p in STAB if STAB[p] is None] == [34, 193], STAB
     assert all(STAB2.values()) and 34 not in STAB2 and 36 not in STAB2, STAB2
 UNSTABLE, UNSTABLE2, LOADS = {}, {}, {}
 NOREL = False                                # set by a script that changes PROG after this point
-TSTALL = (34, 35, 116, 117, 154, 155, 156, 390, 391)
+TSTALL = (34, 35, 155, 156, 193, 194, 195, 429, 430)
 
 class Mach:
     """model/Switch.lean's machine on one program."""
@@ -737,19 +763,33 @@ def one_run_tso(seed, n, steps):
             if pc == 31 + FD: COUNT['ring3'] += 1
             if pc == 22 + FD: COUNT['skip'] += 1
             if pc == SWITCH: COUNT['switch'] += 1
+            if pc == CAPPED: COUNT['capped'] += 1
+            if pc == DROPS[1]: COUNT['nounit'] += 1
             v = rng.randrange(1 << 16)
             got = m.step(k, v)
-            if m2 is not None: m2.step(k, v, given=got if pc == 154 else None)
+            if m2 is not None: m2.step(k, v, given=got if pc == 193 else None)
             tso_checks(m, m2)
         except Bad as e:
             raise Bad(f'seed {seed} n {n} step {i} (cpu {k} from pc {pc}): {e}')
+
+REAL_CAP = CAP[0]
+# Steps a run: 40000 for the 400 instructions before the cap, scaled
+# with the program, so a run goes round the loop as often.
+STEPS = 40000 * N // 400
+def run_cap(seed):
+    """THREADS_MAX for a run: 2 in one run of four (every CPU count
+    in turn), so that thread_alloc meets the cap; the real one in the
+    others, where a recycled record and the reaper's stale read need
+    the threads to come and go freely."""
+    return 2 if (seed // 4) % 4 == 3 else REAL_CAP
 
 def main_tso(runs):
     bad = 0
     for seed in range(runs):
         n = 1 + seed % 4
+        CAP[0] = run_cap(seed)
         try:
-            one_run_tso(seed, n, 40000)
+            one_run_tso(seed, n, STEPS)
         except Bad as e:
             bad += 1
             print('FAIL', e)
@@ -761,11 +801,11 @@ def main_tso(runs):
         print(f'  windowed loads made with entries pending, by pc: {inwin}')
         print(f'  unstable, by pc: {dict(sorted(UNSTABLE.items()))}; of the comparison program: '
               f'{dict(sorted(UNSTABLE2.items()))}')
-        ok = set(UNSTABLE) <= {34, 154} and not UNSTABLE2
+        ok = set(UNSTABLE) <= {34, 193} and not UNSTABLE2
         if not ok: print('FAIL the stable set'); bad += 1
-        if runs >= 100 and not (UNSTABLE.get(34) and UNSTABLE.get(154)):
+        if runs >= 400 and not (UNSTABLE.get(34) and UNSTABLE.get(193)):
             print('FAIL the two unstable loads were not seen: the runs do not reach them'); bad += 1
-        for key in ('made', 'exit', 'free', 'wake', 'switch'):
+        for key in ('made', 'exit', 'free', 'wake', 'switch', 'capped', 'nounit'):
             if runs >= 20 and COUNT[key] == 0: print(f'FAIL no {key}'); bad += 1
     if MUT == 'nomark1': sys.exit(1 if bad else 0)
     if MUT or MACH: sys.exit(0 if bad else 1)
@@ -778,13 +818,17 @@ def main():
     bad = 0
     for seed in range(runs):
         n = 1 + seed % 4
+        CAP[0] = run_cap(seed)
         try:
-            one_run(seed, n, 40000)
+            one_run(seed, n, STEPS)
         except Bad as e:
             bad += 1
             print('FAIL', e)
             if bad >= 3: break
     print(f'{runs} runs{" of mutation " + MUT if MUT else ""}: {bad} failed; counts {COUNT}')
+    if not MUT:
+        for key in ('made', 'exit', 'free', 'wake', 'switch', 'capped', 'nounit'):
+            if runs >= 20 and COUNT[key] == 0: print(f'FAIL no {key}'); bad += 1
     if MUT == 'nomark1': sys.exit(1 if bad else 0)
     if MUT: sys.exit(0 if bad else 1)
     sys.exit(1 if bad else 0)

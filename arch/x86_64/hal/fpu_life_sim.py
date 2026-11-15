@@ -5,9 +5,9 @@
 # progL, read from the file, and model/Sem.lean's step); this script
 # checks, after every step, every clause of fpu_life.lean's `CpuF`
 # and `FInv`: hal/fpu_loop.lean's clauses at their pcs in this
-# program (fpu_loop.lean's pc p is p + 113 here) and the windows this
+# program (fpu_loop.lean's pc p is p + 152 here) and the windows this
 # program adds, a new thread's first act (12..18), thread_free's
-# reset of `ct` (39..41) and the fork's start block (102..106).
+# reset of `ct` (39..41) and the fork's start block (141..145).
 # `area` is windowed by the CPUs whose `self` or `ct` is the thread,
 # the start block by the creator between its two stores. Also
 # checked, and not a clause: the start block unwindowed (as
@@ -40,18 +40,18 @@ L = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(L)
 P = L.PROG
 
-FD = 113                                     # fpu_loop.lean's pc p is p + FD
+FD = 152                                     # fpu_loop.lean's pc p is p + FD
 assert P[18 + FD] == ('.label', 'cli')
 assert P[14] == ('.store', ('Ref.at', 'fcpu', ('.var', 'self')), ('.lit', 0))
 assert P[39] == ('.store', ('Ref.at', 'fcpu', ('.var', 'ct')), ('.lit', 0))
-assert P[103][1][1] == 'sblk' and P[105][1][1] == 'want' and P[106][1][1] == 'start'
+assert P[142][1][1] == 'sblk' and P[144][1][1] == 'want' and P[145][1][1] == 'start'
 
 if MUT == 'nocopy':
     P[16] = ('.label', 'mut')
 elif MUT == 'noreset':
     P[39] = ('.label', 'mut')
 elif MUT == 'nosblk':
-    P[103] = ('.label', 'mut')
+    P[142] = ('.label', 'mut')
 elif MUT:
     raise SystemExit('unknown mutation ' + MUT)
 
@@ -78,10 +78,10 @@ def check_f(s, n):
         if pc == 17: need('fa17', G('area', sf) == l('im'))
         if pc == 40: need('rclr', G('fcpu', ct) == 0)
         if pc == 41: need('r41', G('area', ct) == 0)
-        if pc == 103: need('c103', l('im') == G('val', sf))
-        if pc in (104, 105): need('c104', G('sblk', ct) == G('val', sf))
-        if pc == 105: need('c105', l('gv') == G('val', sf))
-        if pc == 106: need('c106', G('sblk', ct) == G('want', ct))
+        if pc == 142: need('c142', l('im') == G('val', sf))
+        if pc in (143, 144): need('c143', G('sblk', ct) == G('val', sf))
+        if pc == 144: need('c144', l('gv') == G('val', sf))
+        if pc == 145: need('c145', G('sblk', ct) == G('want', ct))
         if F(29) <= pc <= F(31) or F(33) <= pc <= F(35):
             need('r3', G('reg', k) == G('val', sf))
         if pc == F(32): need('r32', G('reg', k) == l('v'))
@@ -100,7 +100,7 @@ def check_f(s, n):
         if G('area', t) != G('val', t) and not (at(BDIRTY, 'self', t) or at({41}, 'ct', t)):
             raise Bad(f'FInv.area: thread {t}')
         if G('start', t) == 1 and G('sblk', t) != G('want', t):
-            if not at({104, 105}, 'ct', t): raise Bad(f'FInv.fork: thread {t}')
+            if not at({143, 144}, 'ct', t): raise Bad(f'FInv.fork: thread {t}')
             COUNT['unwindowed_start_fail'] += 1
     for k in range(n):
         t = G('owner', k)
@@ -113,7 +113,7 @@ def check_f(s, n):
         pc = cpus[k]['pc']
         if pc == 18: COUNT['first'] += 1
         if pc == 41: COUNT['reset'] += 1
-        if pc == 106: COUNT['fork'] += 1
+        if pc == 145: COUNT['fork'] += 1
 
 orig = L.check
 def check(s, n):
@@ -126,6 +126,7 @@ def main():
     L.NOREL = bool(MUT)
     for seed in range(RUNS):
         n = 1 + seed % 4
+        L.CAP[0] = L.run_cap(seed)
         try:
             (L.one_run_tso if TSO else L.one_run)(seed, n, 40000)
         except Bad as e:

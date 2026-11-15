@@ -7,15 +7,26 @@ import threads.life2_sched
 
 The thread cache's lock in threads/life2.lean's program: the ticket
 lock `tc_next`, `tc_owner` that threads/thread_alloc.lean's
-`thread_free` and `thread_alloc` take, inlined here at 43..56 (the
-reaper's push) and 69..85 (the creation's pop). The two sections,
-50..55 and 76..84, exclude each other and themselves (`CL.mutex`).
+`thread_free` and `thread_alloc` take, inlined here five times: at
+43..56 (the reaper's push), 57..67 (thread_free's drop of the live
+count), 80..92 (thread_alloc's take of a place), 94..110 (the
+creation's pop) and 124..134 (the drop of a place no unit was found
+for). The five sections, 50..55, 64..66, 87..91, 101..109 and
+131..133, exclude each other and themselves (`CL.mutex`).
+
+The live count `clive` is read and written only inside the three
+sections that are new with the cap (64, 65; 87, 89; 131, 132), and
+nothing in this family reads its value: the cap is proved of the
+count by threads/thread_alloc_cap.lean, of thread_alloc.lean's own
+program. Here the count's instructions are cases of the lock alone:
+each take and drop is the lock's acquire, its section and its
+release, by the same lemmas as the push's and the pop's.
 
 This is threads/thread_alloc_step.lean's `LockInv` of this program's
-pcs, proved by pc: ten instructions touch the lock's words or its
-two locals or move a CPU between its classes, the switch and the
-prepared context are not plain instructions, and the other 388 are a
-check of the program's text (`lkTbl`). The cache's chain, which
+pcs, proved by pc: twenty-five instructions touch the lock's words
+or its two locals or move a CPU between its classes, the switch and
+the prepared context are not plain instructions, and the other 412
+are a check of the program's text (`lkTbl`). The cache's chain, which
 thread_alloc_inv.lean proves with the lock by running each section,
 is here a clause of the token (threads/life2_tok.lean, `TT.chain`,
 `TT.cached`): its members are the token's cached threads, so it is
@@ -43,9 +54,12 @@ structure LkC where
   deriving DecidableEq
 
 def lkc (p : Nat) : LkC :=
-  { hold := decide ((45 ≤ p ∧ p ≤ 55) ∨ (71 ≤ p ∧ p ≤ 84)),
-    fresh := decide (p = 46 ∨ p = 49 ∨ p = 72 ∨ p = 75),
-    crit := decide ((50 ≤ p ∧ p ≤ 55) ∨ (76 ≤ p ∧ p ≤ 84)) }
+  { hold := decide ((45 ≤ p ∧ p ≤ 55) ∨ (59 ≤ p ∧ p ≤ 66) ∨ (82 ≤ p ∧ p ≤ 91) ∨
+      (96 ≤ p ∧ p ≤ 109) ∨ (126 ≤ p ∧ p ≤ 133)),
+    fresh := decide (p = 46 ∨ p = 49 ∨ p = 60 ∨ p = 63 ∨ p = 83 ∨ p = 86 ∨ p = 97 ∨
+      p = 100 ∨ p = 127 ∨ p = 130),
+    crit := decide ((50 ≤ p ∧ p ≤ 55) ∨ (64 ≤ p ∧ p ≤ 66) ∨ (87 ≤ p ∧ p ≤ 91) ∨
+      (101 ≤ p ∧ p ≤ 109) ∨ (131 ≤ p ∧ p ≤ 133)) }
 
 def lkW (w : String) : Bool := w == "tc_next" || w == "tc_owner"
 def lkL (x : String) : Bool := x == "tk" || x == "sv"
@@ -68,8 +82,10 @@ structure LKI (G : Store) (κ : Fin n → LKey) : Prop where
 /-- The lock's invariant. -/
 def CL (s : Sys n) : Prop := LKI (gM lkW s.g) (fun c => lkey (s.cpu c))
 
-/-- Inside one of the cache's two sections. -/
-def inCache (pc : Nat) : Prop := (50 ≤ pc ∧ pc ≤ 55) ∨ (76 ≤ pc ∧ pc ≤ 84)
+/-- Inside one of the cache's five sections. -/
+def inCache (pc : Nat) : Prop :=
+  (50 ≤ pc ∧ pc ≤ 55) ∨ (64 ≤ pc ∧ pc ≤ 66) ∨ (87 ≤ pc ∧ pc ≤ 91) ∨
+    (101 ≤ pc ∧ pc ≤ 109) ∨ (131 ≤ pc ∧ pc ≤ 133)
 
 /-- **The cache's sections exclude each other.** -/
 theorem CL.mutex {s : Sys n} (h : CL s) {i j : Fin n} (hi : inCache (s.cpu i).pc)
@@ -164,13 +180,15 @@ end frames
 
 /-! ## The table -/
 
-/-- The pcs argued by name: the two fetch-adds of a ticket, the loads
-of the owner word, the tests that enter a section, the two releases;
-and the two instructions that are not plain, the prepared context and
-the switch. -/
-def lkX : List Nat := [44, 45, 46, 48, 55, 70, 71, 72, 74, 84, 189, 343]
+/-- The pcs argued by name: the five fetch-adds of a ticket, the
+loads of the owner word, the tests that enter a section, the five
+releases; and the two instructions that are not plain, the prepared
+context and the switch. -/
+def lkX : List Nat :=
+  [44, 45, 46, 48, 55, 58, 59, 60, 62, 66, 81, 82, 83, 85, 91, 95, 96, 97, 99, 109, 125, 126,
+   127, 129, 133, 228, 382]
 
-def lkN : List Nat := (List.range 400).filter (fun p => !lkX.contains p)
+def lkN : List Nat := (List.range 439).filter (fun p => !lkX.contains p)
 
 set_option maxRecDepth 100000 in
 theorem lk_left : leftG (neutralG lkc lkW lkL) = lkX := by decide +kernel
@@ -179,7 +197,7 @@ set_option maxRecDepth 100000 in
 theorem lkTbl : allAtG (neutralG lkc lkW lkL) lkN = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
-theorem lkCover : ∀ p, p < 400 → p ∈ lkN ∨ p ∈ lkX := by decide +kernel
+theorem lkCover : ∀ p, p < 439 → p ∈ lkN ∨ p ∈ lkX := by decide +kernel
 
 /-! ## The step theorem -/
 
@@ -225,20 +243,35 @@ macro "lk_serve " hp:ident n:num : tactic =>
              refine LKI.serve h ?_ ?_ ?_ <;> simp [keyG, lkc, lkL, lkW, gM, upd_apply, $hp:ident]))
 
 theorem c44 (h : CL s) (hp : (s.cpu k).pc = 44) : CL (step prog s k v) := by lk_take hp 44
-theorem c70 (h : CL s) (hp : (s.cpu k).pc = 70) : CL (step prog s k v) := by lk_take hp 70
+theorem c58 (h : CL s) (hp : (s.cpu k).pc = 58) : CL (step prog s k v) := by lk_take hp 58
+theorem c81 (h : CL s) (hp : (s.cpu k).pc = 81) : CL (step prog s k v) := by lk_take hp 81
+theorem c95 (h : CL s) (hp : (s.cpu k).pc = 95) : CL (step prog s k v) := by lk_take hp 95
+theorem c125 (h : CL s) (hp : (s.cpu k).pc = 125) : CL (step prog s k v) := by lk_take hp 125
 theorem c55 (h : CL s) (hp : (s.cpu k).pc = 55) : CL (step prog s k v) := by lk_serve hp 55
-theorem c84 (h : CL s) (hp : (s.cpu k).pc = 84) : CL (step prog s k v) := by lk_serve hp 84
+theorem c66 (h : CL s) (hp : (s.cpu k).pc = 66) : CL (step prog s k v) := by lk_serve hp 66
+theorem c91 (h : CL s) (hp : (s.cpu k).pc = 91) : CL (step prog s k v) := by lk_serve hp 91
+theorem c109 (h : CL s) (hp : (s.cpu k).pc = 109) : CL (step prog s k v) := by lk_serve hp 109
+theorem c133 (h : CL s) (hp : (s.cpu k).pc = 133) : CL (step prog s k v) := by lk_serve hp 133
 theorem c45 (h : CL s) (hp : (s.cpu k).pc = 45) : CL (step prog s k v) := by lk_local hp 45
 theorem c48 (h : CL s) (hp : (s.cpu k).pc = 48) : CL (step prog s k v) := by lk_local hp 48
-theorem c71 (h : CL s) (hp : (s.cpu k).pc = 71) : CL (step prog s k v) := by lk_local hp 71
-theorem c74 (h : CL s) (hp : (s.cpu k).pc = 74) : CL (step prog s k v) := by lk_local hp 74
-theorem c189 (h : CL s) (hp : (s.cpu k).pc = 189) : CL (step prog s k v) := by lk_local hp 189
+theorem c59 (h : CL s) (hp : (s.cpu k).pc = 59) : CL (step prog s k v) := by lk_local hp 59
+theorem c62 (h : CL s) (hp : (s.cpu k).pc = 62) : CL (step prog s k v) := by lk_local hp 62
+theorem c82 (h : CL s) (hp : (s.cpu k).pc = 82) : CL (step prog s k v) := by lk_local hp 82
+theorem c85 (h : CL s) (hp : (s.cpu k).pc = 85) : CL (step prog s k v) := by lk_local hp 85
+theorem c96 (h : CL s) (hp : (s.cpu k).pc = 96) : CL (step prog s k v) := by lk_local hp 96
+theorem c99 (h : CL s) (hp : (s.cpu k).pc = 99) : CL (step prog s k v) := by lk_local hp 99
+theorem c126 (h : CL s) (hp : (s.cpu k).pc = 126) : CL (step prog s k v) := by lk_local hp 126
+theorem c129 (h : CL s) (hp : (s.cpu k).pc = 129) : CL (step prog s k v) := by lk_local hp 129
+theorem c228 (h : CL s) (hp : (s.cpu k).pc = 228) : CL (step prog s k v) := by lk_local hp 228
 theorem c46 (h : CL s) (hp : (s.cpu k).pc = 46) : CL (step prog s k v) := by lk_br hp 46
-theorem c72 (h : CL s) (hp : (s.cpu k).pc = 72) : CL (step prog s k v) := by lk_br hp 72
+theorem c60 (h : CL s) (hp : (s.cpu k).pc = 60) : CL (step prog s k v) := by lk_br hp 60
+theorem c83 (h : CL s) (hp : (s.cpu k).pc = 83) : CL (step prog s k v) := by lk_br hp 83
+theorem c97 (h : CL s) (hp : (s.cpu k).pc = 97) : CL (step prog s k v) := by lk_br hp 97
+theorem c127 (h : CL s) (hp : (s.cpu k).pc = 127) : CL (step prog s k v) := by lk_br hp 127
 
-theorem c343 (hF : Sch2 s) (h : CL s) (hp : (s.cpu k).pc = 343) : CL (step prog s k v) := by
+theorem c382 (hF : Sch2 s) (h : CL s) (hp : (s.cpu k).pc = 382) : CL (step prog s k v) := by
   obtain ⟨hne, hent⟩ := hF.swEntry k hp
-  sstep hp 343
+  sstep hp 382
   simp only [upd_ne _ _ _ _ hne, hent]
   unfold CL at h ⊢
   simp only [keyG_upd]
@@ -246,26 +279,43 @@ theorem c343 (hF : Sch2 s) (h : CL s) (hp : (s.cpu k).pc = 343) : CL (step prog 
 
 /-- **The lock's invariant is kept by every step.** -/
 theorem CL_step (hF : Sch2 s) (h : CL s) : CL (step prog s k v) := by
-  by_cases hlt : (s.cpu k).pc < 400
+  by_cases hlt : (s.cpu k).pc < 439
   · rcases lkCover _ hlt with hN | hX
     · obtain ⟨ins, hins, hn⟩ := allAtG_mem lkTbl hN
       obtain ⟨hg, hk⟩ := neutralG_frame (s := s) (k := k) (v := v) hins hn
       unfold CL at h ⊢
       rw [hg, funext hk]; exact h
     simp only [lkX, List.mem_cons, List.mem_nil_iff, or_false] at hX
-    rcases hX with hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
+    rcases hX with
+      hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp | hp
+      | hp | hp | hp | hp | hp | hp | hp | hp
     · exact c44 h hp
     · exact c45 h hp
     · exact c46 h hp
     · exact c48 h hp
     · exact c55 h hp
-    · exact c70 h hp
-    · exact c71 h hp
-    · exact c72 h hp
-    · exact c74 h hp
-    · exact c84 h hp
-    · exact c189 h hp
-    · exact c343 hF h hp
+    · exact c58 h hp
+    · exact c59 h hp
+    · exact c60 h hp
+    · exact c62 h hp
+    · exact c66 h hp
+    · exact c81 h hp
+    · exact c82 h hp
+    · exact c83 h hp
+    · exact c85 h hp
+    · exact c91 h hp
+    · exact c95 h hp
+    · exact c96 h hp
+    · exact c97 h hp
+    · exact c99 h hp
+    · exact c109 h hp
+    · exact c125 h hp
+    · exact c126 h hp
+    · exact c127 h hp
+    · exact c129 h hp
+    · exact c133 h hp
+    · exact c228 h hp
+    · exact c382 hF h hp
   · have hnone : prog[(s.cpu k).pc]? = none := prog_none (by omega)
     rw [step_none hnone]; exact h
 
@@ -283,7 +333,9 @@ theorem CL_reach (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n} (h : Reach prog (i
 
 /-- **The cache's lock, of the program with creation and exit.** No
 two CPUs are inside the thread cache's sections (the reaper's push,
-50..55, and the creation's pop, 76..84) at once. -/
+50..55, thread_free's drop of the live count, 64..66, thread_alloc's
+take of a place, 87..91, the creation's pop, 101..109, and the drop
+of a place no unit was found for, 131..133) at once. -/
 theorem cache_exclusive (hn : n ≤ Scheduler.Loop.NCPU) {s : Sys n}
     (h : Reach prog (init n) s) {i j : Fin n} (hi : inCache (s.cpu i).pc)
     (hj : inCache (s.cpu j).pc) : i = j :=

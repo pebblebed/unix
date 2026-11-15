@@ -15,13 +15,13 @@ model/Switch.lean's bridge does not apply to life2.lean's program:
 two of its plain loads are made with stores pending of words another
 CPU writes meanwhile (threads/life2_tso_prog.lean's header: the
 reaper's read of a zombie's state at 34, behind its own store of
-`reaping`; thread_exit's first read of `zombies` at 154). So the
+`reaping`; thread_exit's first read of `zombies` at 193). So the
 theorems are carried in two steps.
 
 1. `tso_sim`: every state `F` the machine reaches on life2.lean's
    program is matched by a state `F2` it reaches on
    threads/life2_tso_prog.lean's (the two stores of `reaping` made at
-   once, the read at 154 a read of any value): the CPUs and the
+   once, the read at 193 a read of any value): the CPUs and the
    context table are the same, `F2`'s buffers are `F`'s without their
    leading stores of `reaping`, and `F2`'s memory is `F`'s with those
    applied (`Rel`).
@@ -32,7 +32,7 @@ theorems are carried in two steps.
 And the two views are one (`view_eq`), so `life_tso`: **the drained
 view of `F` is a state threads/life2_tso_prog.lean's program reaches
 under sequential consistency.** It is not claimed to be a state
-life2.lean's own program reaches: by the read at 154 it need not be
+life2.lean's own program reaches: by the read at 193 it need not be
 (two reads that each miss the other CPU's write, which no
 interleaving gives).
 
@@ -72,7 +72,7 @@ has the store that gives the flag back behind it in its buffer, and
 either way holds the flag in the lagging state (`Run.replay_back`).
 The exchange at 30 or 37 returns what its local already holds, by the
 lifetime invariant and the token of that state (`fact_30`, `fact_37`).
-The read at 154 returns a value below 13 because `zombies` is never
+The read at 193 returns a value below 13 because `zombies` is never
 stored plainly, so the read is of memory, which is an SC state's,
 whose zombie list is of workers.
 
@@ -269,16 +269,16 @@ theorem rmw_frame {ins : Instr} (hd : ins.drains = true)
 /-- Where a store of `reaping` may be pending behind the flag: from
 the first to the store that gives the flag back, and to the push's
 lock. -/
-def zoneB (pc : Nat) : Bool := decide ((31 ≤ pc ∧ pc ≤ 44) ∨ (60 ≤ pc ∧ pc ≤ 66))
+def zoneB (pc : Nat) : Bool := decide ((31 ≤ pc ∧ pc ≤ 44) ∨ (71 ≤ pc ∧ pc ≤ 77))
 
 /-- The store that gives the flag back. -/
 def rbStore : Instr := .store (Ref.scalar "reap_busy") (.lit 0)
 
 /-- No store of `reaping` or `zombies`, and of `reap_busy` only at
-66; `reaping` is loaded at 27 only and exchanged at 30 and 37 only. -/
+77; `reaping` is loaded at 27 only and exchanged at 30 and 37 only. -/
 def chkNames (pc : Nat) (ins : Instr) : Bool :=
   (match ins with
-   | .store r _ => r.name != "reaping" && r.name != "zombies" && (r.name != "reap_busy" || pc == 66)
+   | .store r _ => r.name != "reaping" && r.name != "zombies" && (r.name != "reap_busy" || pc == 77)
    | .load _ r => r.name != "reaping" || pc == 27
    | _ => true) &&
   (match ins.wref? with
@@ -288,13 +288,13 @@ def chkNames (pc : Nat) (ins : Instr) : Bool :=
 /-- From the zone a step drains, gives the flag back, or stays. -/
 def chkZone (pc : Nat) (ins : Instr) : Bool :=
   !zoneB pc || (!isSw ins &&
-    (ins.drains || (pc == 66 && ins == rbStore) || (ins.nextPcs pc).all zoneB))
+    (ins.drains || (pc == 77 && ins == rbStore) || (ins.nextPcs pc).all zoneB))
 
 /-- A non-draining instruction of a window that can step to where the
 flag is held is where it is held. -/
 def chkHold (pc : Nat) (ins : Instr) : Bool :=
   !Wb pc || ins.drains || isSw ins ||
-    !((ins.nextPcs pc).any fun q => decide (23 ≤ q ∧ q ≤ 66)) || decide (27 ≤ pc ∧ pc ≤ 66)
+    !((ins.nextPcs pc).any fun q => decide (23 ≤ q ∧ q ≤ 77)) || decide (27 ≤ pc ∧ pc ≤ 77)
 
 set_option maxRecDepth 100000 in
 theorem text_check : ((List.range prog.length).all fun pc =>
@@ -312,15 +312,15 @@ theorem text (pc : Nat) (ins : Instr) (hins : prog[pc]? = some ins) :
 
 set_option maxRecDepth 100000 in
 /-- Where the flag is held, by the lifetime invariant's key. -/
-theorem hold_tbl : ∀ p, p < 400 →
-    ((27 ≤ p ∧ p ≤ 66) → 14 ≤ rp2 p ∧ rp2 p ≤ 34) ∧
-    (¬ (23 ≤ p ∧ p ≤ 66) → ¬ (rp2 p = 10 ∨ rp2 p = 11 ∨ (14 ≤ rp2 p ∧ rp2 p ≤ 34))) := by
+theorem hold_tbl : ∀ p, p < 439 →
+    ((27 ≤ p ∧ p ≤ 77) → 14 ≤ rp2 p ∧ rp2 p ≤ 34) ∧
+    (¬ (23 ≤ p ∧ p ≤ 77) → ¬ (rp2 p = 10 ∨ rp2 p = 11 ∨ (14 ≤ rp2 p ∧ rp2 p ≤ 34))) := by
   decide +kernel
 
-theorem held_pc {c : Cpu} (hlt : c.pc < 400) (h : 27 ≤ c.pc ∧ c.pc ≤ 66) : holdK (key2 c) :=
+theorem held_pc {c : Cpu} (hlt : c.pc < 439) (h : 27 ≤ c.pc ∧ c.pc ≤ 77) : holdK (key2 c) :=
   Or.inr (by simpa [key2, kpc2, pcc] using (hold_tbl _ hlt).1 h)
 
-theorem held_zone {c : Cpu} (hlt : c.pc < 400) (h : holdK (key2 c)) : 23 ≤ c.pc ∧ c.pc ≤ 66 := by
+theorem held_zone {c : Cpu} (hlt : c.pc < 439) (h : holdK (key2 c)) : 23 ≤ c.pc ∧ c.pc ≤ 77 := by
   apply Classical.byContradiction
   intro hn
   refine (hold_tbl _ hlt).2 hn ?_
@@ -375,7 +375,7 @@ theorem held_back (hn : n ≤ NCPU) (s : Sys n) (hr : Reach prog (init n) s) (k 
   · have hs : ∀ a b, ins ≠ Instr.switch a b := fun a b hh => hsw ⟨a, b, hh⟩
     have hmem := step_pc_mem s k v hins hs
     have h := (text _ ins hins).2.2
-    have hany : ((ins.nextPcs (s.cpu k).pc).any fun q => decide (23 ≤ q ∧ q ≤ 66)) = true :=
+    have hany : ((ins.nextPcs (s.cpu k).pc).any fun q => decide (23 ≤ q ∧ q ≤ 77)) = true :=
       List.any_eq_true.2 ⟨_, hmem, by simpa using hz⟩
     simp only [chkHold, hW, hdr, isSw_false hs, hany, Bool.not_true, Bool.false_or,
       decide_eq_true_eq] at h
@@ -392,7 +392,7 @@ theorem lag_held (hn : n ≤ NCPU) {F2 : SysF n} {s : Sys n}
       prog[(s.cpu k).pc]? = some ins → Wb (s.cpu k).pc = true → ins.drains = false →
       holdK (key2 ((step prog s k v).cpu k)) → holdK (key2 (s.cpu k)) :=
     fun s hr k v ins hins hW hdr hq => held_back hn s hr k v ins hins hW hdr hq
-  have hzone : ∀ c : Cpu, c.pc < 400 → zoneB c.pc = true → holdK (key2 c) := fun c hlt hz => by
+  have hzone : ∀ c : Cpu, c.pc < 439 → zoneB c.pc = true → holdK (key2 c) := fun c hlt hz => by
     simp only [zoneB, decide_eq_true_eq] at hz
     exact held_pc hlt (by omega)
   rcases hs.cpu k with ⟨hb, hck⟩ | ⟨-, hrun, -, -⟩
@@ -413,10 +413,10 @@ theorem lag_held (hn : n ≤ NCPU) {F2 : SysF n} {s : Sys n}
       refine hq ?_
       show holdK (key2 (s'.cpu k))
       rw [hc']
-      have hlt : cm.pc < 400 := by rw [← hc']; exact (sch2 hn hr').pcLt k
+      have hlt : cm.pc < 439 := by rw [← hc']; exact (sch2 hn hr').pcLt k
       have h := (text _ _ hi).1
       simp only [chkNames, hrn, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, beq_iff_eq] at h
-      have h66 : cm.pc = 66 := by
+      have h77 : cm.pc = 77 := by
         rcases h.1.2 with h | h
         · exact absurd rfl h
         · exact h
@@ -593,7 +593,7 @@ end rel
 one that can have a store of `reaping` pending. -/
 theorem excl_hold (hn : n ≤ NCPU) {F F2 : SysF n} {E : Fin n → List Nat}
     (h2 : ReachF prog (initF n) F2) (hR : Rel F F2 E) (i j : Fin n) (hEi : E i ≠ [])
-    (hb : F2.buf j = []) (hp : 27 ≤ (F2.cpu j).pc ∧ (F2.cpu j).pc ≤ 66) : i = j := by
+    (hb : F2.buf j = []) (hp : 27 ≤ (F2.cpu j).pc ∧ (F2.cpu j).pc ≤ 77) : i = j := by
   obtain ⟨s, hs⟩ := switch_tso windows (stable hn) h2
   have hi := lag_held hn hs i (hR.cnd i hEi)
   have hcj : s.cpu j = F2.cpu j := by
@@ -763,11 +763,11 @@ theorem sim_exec (hn : n ≤ NCPU) (h2 : ReachF prog (initF n) F2) (hR : Rel F F
   · refine hearly "rz" "rn" (Or.inr h37) (by rw [h37]; exact Life2.at_37)
       (by rw [h37]; exact at_37) (fun hsc => ?_)
     exact fact_37 hL (by rw [hsc, hcj]; exact h37)
-  by_cases h154 : (F.cpu j).pc = 154
+  by_cases h193 : (F.cpu j).pc = 193
   · -- thread_exit's read of `zombies`: memory's value, which is an SC state's
     have h1 : Life2.prog[(F.cpu j).pc]? = some (.load "xold" (Ref.scalar "zombies")) := by
-      rw [h154]; exact Life2.at_154
-    have h2' : prog[(F2.cpu j).pc]? = some i154 := by rw [hcj, h154]; exact at_154
+      rw [h193]; exact Life2.at_193
+    have h2' : prog[(F2.cpu j).pc]? = some i193 := by rw [hcj, h193]; exact at_193
     have hzk : (drain (F.g, F.ctx) (F.buf j)).1 "zombies" 0 = F.g "zombies" 0 := by
       refine drain_keep _ _ _ _ _ (fun w i v hm => ?_)
       rw [hR.buf j] at hm
@@ -782,17 +782,17 @@ theorem sim_exec (hn : n ≤ NCPU) (h2 : ReachF prog (initF n) F2) (hR : Rel F F
       ReachF.exec j _ h2, ?_⟩
     rw [stepF_local v h1 rfl, stepF_local _ h2' rfl]
     have hc : (execInstr (drain (F2.g, F2.ctx) (F2.buf j)).1 (F2.cpu j)
-        ((drain (F.g, F.ctx) (F.buf j)).1 "zombies" 0) i154).2 =
+        ((drain (F.g, F.ctx) (F.buf j)).1 "zombies" 0) i193).2 =
         (execInstr (drain (F.g, F.ctx) (F.buf j)).1 (F.cpu j) v
           (.load "xold" (Ref.scalar "zombies"))).2 := by
-      simp only [i154, execInstr, Expr.eval, hlt, ite_true, hcj]
+      simp only [i193, execInstr, Expr.eval, hlt, ite_true, hcj]
       rfl
     rw [hc]
     refine hR.loc j _ (fun hz => ?_)
-    rw [hcj, h154] at hz
+    rw [hcj, h193] at hz
     exact absurd hz (by decide)
   -- everywhere else the instruction is the same
-  have hsame : prog[(F.cpu j).pc]? = Life2.prog[(F.cpu j).pc]? := at_same h30 h37 h154
+  have hsame : prog[(F.cpu j).pc]? = Life2.prog[(F.cpu j).pc]? := at_same h30 h37 h193
   cases hins : Life2.prog[(F.cpu j).pc]? with
   | none =>
     refine ⟨F2, E, h2, ?_⟩
@@ -1136,7 +1136,7 @@ theorem inv_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) :
 /-- No CPU is at the switch about to resume a thread whose save is
 still in another CPU's buffer. -/
 theorem resume_saved_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (i j : Fin n)
-    (hij : i ≠ j) (hp : (F.cpu j).pc = 343) (cx : Ctxt) :
+    (hij : i ≠ j) (hp : (F.cpu j).pc = 382) (cx : Ctxt) :
     Ent.sv ((F.cpu j).l "next") cx ∉ F.buf i := by
   obtain ⟨F2, E, h2, hR⟩ := P2.tso_sim hn h
   intro hm
@@ -1198,14 +1198,14 @@ theorem zombie_states_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (τ : 
 /-- The thread thread_exit marks and pushes is the thread running on
 the CPU. -/
 theorem exit_marks_running_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k : Fin n)
-    (hp : 153 ≤ (F.view.cpu k).pc ∧ (F.view.cpu k).pc ≤ 161) :
+    (hp : 192 ≤ (F.view.cpu k).pc ∧ (F.view.cpu k).pc ≤ 200) :
     (F.view.cpu k).l "xt" = run2 (F.view.cpu k) :=
   P2.exit_marks_running hn (life_tso hn h) k hp
 
 /-- The arrival's target is the one the work named, BLOCKED, not exited
 and not enrolled. -/
 theorem arrival_holds_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k : Fin n)
-    (hp : (F.view.cpu k).pc = 186) :
+    (hp : (F.view.cpu k).pc = 225) :
     (F.view.cpu k).l "t" = (F.view.cpu k).l "tg" ∧ isWorker ((F.view.cpu k).l "t") ∧
       F.view.g "state" ((F.view.cpu k).l "t") = BLOCKED ∧ F.view.g "dead" ((F.view.cpu k).l "t") = 0 ∧
       F.view.g "enr" ((F.view.cpu k).l "t") = 0 :=
@@ -1213,7 +1213,7 @@ theorem arrival_holds_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k : F
 
 /-- No arrival is aimed at an exited thread. -/
 theorem wake_not_zombie_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k : Fin n)
-    (hp : (F.view.cpu k).pc = 186) : F.view.g "dead" ((F.view.cpu k).l "t") = 0 :=
+    (hp : (F.view.cpu k).pc = 225) : F.view.g "dead" ((F.view.cpu k).l "t") = 0 :=
   P2.wake_not_zombie hn (life_tso hn h) k hp
 
 /-- A worker is in at most one CPU's hand. -/
@@ -1256,14 +1256,14 @@ theorem enrolled_parked_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) {τ 
 
 /-- The thread that begins its exit is in no hand. -/
 theorem exit_in_no_hand_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k : Fin n)
-    (hp : (F.view.cpu k).pc = 153) (c : Fin n) :
+    (hp : (F.view.cpu k).pc = 192) (c : Fin n) :
     ¬ firm (F.view.cpu c) ((F.view.cpu k).l "xt") ∧ ¬ tent (F.view.cpu c) ((F.view.cpu k).l "xt") :=
   P2.exit_in_no_hand hn (life_tso hn h) k hp c
 
 /-- An exiting thread's CPU is armed for a switch with SCHED_BLOCK
 recorded. -/
 theorem exit_armed_tso (hn : n ≤ NCPU) (h : ReachF prog (initF n) F) (k : Fin n)
-    (hp : 168 ≤ (F.view.cpu k).pc ∧ (F.view.cpu k).pc ≤ 343) (hr : (F.view.cpu k).l "role" = 6)
+    (hp : 207 ≤ (F.view.cpu k).pc ∧ (F.view.cpu k).pc ≤ 382) (hr : (F.view.cpu k).l "role" = 6)
     (hs : (F.view.cpu k).l "self" ≠ (F.view.cpu k).id + 1) : armed F.view.g (F.view.cpu k) :=
   P2.exit_armed hn (life_tso hn h) k hp hr hs
 

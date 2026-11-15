@@ -188,33 +188,12 @@ def drop : Stmt := seqs
     .store liveR (.sub (.var "nl") (.lit 1)),
     .call "corelock_release(&thread_cache_lock)" release ]
 
-/-- `thread_alloc()` as it was before the cap (to 2026-11-15): a
-unit from the cache; when the cache is empty, a new one if the
-caller may block; with none, a bad path. Not the C's any more and
-not in this module's program: kept, under its old name, because
-threads/life2.lean's program is built from it and proves the
-lifetime theorem of the records, which the live count does not
-touch. Owed: that program over `allocCap` and `freeCap`. -/
-def alloc : Stmt := seqs
-  [ .call "t = thread_cache_pop()" pop,
-    .ite (.eq (.var "t") cNONE) (seqs
-      [ .call "mb = thread_may_block()" (.choose "mb" (.lit 2)),
-        .ite (.ne (.var "mb") (.lit 0))
-          (seqs [ .label "refill", .call "t = thread_unit_new()" unitNew ]) .skip ]) .skip,
-    .ite (.eq (.var "t") cNONE) (.prim "thread_cache_empty") .skip,
-    .call "thread_unit_name(t)" .skip ]
-
-/-- `thread_free(t)` as it was before the cap, kept for the same
-reason. -/
-def free : Stmt := seqs
-  [ .call "thread_unit_reset(t)" .skip,
-    .call "thread_cache_push(t)" push,
-    .fetchAdd "_" reapedR (.lit 1) ]
-
 /-- `thread_alloc()`: a place among the live threads first, or
 THREAD_NONE at the cap; then a unit from the cache; when the cache
 is empty, a new one if the caller may block. With no unit the place
-is given back and the answer is THREAD_NONE. -/
+is given back and the answer is THREAD_NONE. threads/life2.lean's
+program is built from this and `freeCap` (as it was, until
+2026-11-15, from the allocation before the cap, which then went). -/
 def allocCap : Stmt := seqs
   [ .call "nl = thread_live_take()" take,
     .ite (.lt (.var "nl") cMAX) (seqs

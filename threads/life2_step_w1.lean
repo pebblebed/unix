@@ -6,11 +6,11 @@ import threads.life2_step_tac
 
 The lifetime invariant's step theorem on threads/life2.lean's
 program, first window: the pcs threads/life2_inv.lean leaves
-(`Xpcs2`) up to the cache (1 to 80). thread_reap is threads/
+(`Xpcs2`) up to the cache (1 to 105). thread_reap is threads/
 thread_life_step.lean's, case for case, at this program's pcs;
 thread_free's store of the mark (42) names the record `ct`, which is
 the reaper's `rz` by the token's `ctrz`; and the cache's two stores
-of a link (51, 80) are new: they are to a record the token says has
+of a link (51, 105) are new: they are to a record the token says has
 not exited, so to no thread on a zombie list (`Lists.md`).
 -/
 
@@ -45,15 +45,15 @@ theorem s33 (h : L2 s) (hp : (s.cpu k).pc = 33) : L2 (step prog s k v) := by l_b
 theorem s34 (h : L2 s) (hp : (s.cpu k).pc = 34) : L2 (step prog s k v) := by l_local hp 34
 theorem s35 (h : L2 s) (hp : (s.cpu k).pc = 35) : L2 (step prog s k v) := by l_br hp 35
 theorem s36 (h : L2 s) (hp : (s.cpu k).pc = 36) : L2 (step prog s k v) := by l_local hp 36
-theorem s58 (h : L2 s) (hp : (s.cpu k).pc = 58) : L2 (step prog s k v) := by l_local hp 58
-theorem s59 (h : L2 s) (hp : (s.cpu k).pc = 59) : L2 (step prog s k v) := by l_local hp 59
-theorem s60 (h : L2 s) (hp : (s.cpu k).pc = 60) : L2 (step prog s k v) := by l_local hp 60
-theorem s61 (h : L2 s) (hp : (s.cpu k).pc = 61) : L2 (step prog s k v) := by l_local hp 61
-theorem s62 (h : L2 s) (hp : (s.cpu k).pc = 62) : L2 (step prog s k v) := by l_local hp 62
-theorem s63 (h : L2 s) (hp : (s.cpu k).pc = 63) : L2 (step prog s k v) := by l_br hp 63
-theorem s64 (h : L2 s) (hp : (s.cpu k).pc = 64) : L2 (step prog s k v) := by l_local hp 64
-theorem s65 (h : L2 s) (hp : (s.cpu k).pc = 65) : L2 (step prog s k v) := by l_local hp 65
-theorem s67 (h : L2 s) (hp : (s.cpu k).pc = 67) : L2 (step prog s k v) := by l_local hp 67
+theorem s69 (h : L2 s) (hp : (s.cpu k).pc = 69) : L2 (step prog s k v) := by l_local hp 69
+theorem s70 (h : L2 s) (hp : (s.cpu k).pc = 70) : L2 (step prog s k v) := by l_local hp 70
+theorem s71 (h : L2 s) (hp : (s.cpu k).pc = 71) : L2 (step prog s k v) := by l_local hp 71
+theorem s72 (h : L2 s) (hp : (s.cpu k).pc = 72) : L2 (step prog s k v) := by l_local hp 72
+theorem s73 (h : L2 s) (hp : (s.cpu k).pc = 73) : L2 (step prog s k v) := by l_local hp 73
+theorem s74 (h : L2 s) (hp : (s.cpu k).pc = 74) : L2 (step prog s k v) := by l_br hp 74
+theorem s75 (h : L2 s) (hp : (s.cpu k).pc = 75) : L2 (step prog s k v) := by l_local hp 75
+theorem s76 (h : L2 s) (hp : (s.cpu k).pc = 76) : L2 (step prog s k v) := by l_local hp 76
+theorem s78 (h : L2 s) (hp : (s.cpu k).pc = 78) : L2 (step prog s k v) := by l_local hp 78
 
 /-! ### The state word at init -/
 
@@ -82,8 +82,8 @@ theorem s22 (h : L2 s) (hp : (s.cpu k).pc = 22) : L2 (step prog s k v) := by
   · l_dead_keep hp
   · l_aim_keep hp
 
-theorem s66 (h : L2 s) (hp : (s.cpu k).pc = 66) : L2 (step prog s k v) := by
-  l_open hp 66
+theorem s77 (h : L2 s) (hp : (s.cpu k).pc = 77) : L2 (step prog s k v) := by
+  l_open hp 77
   rw [gR_set (w := "reap_busy") rfl]
   refine ⟨privs ?_ ?_, Or.inl (by simp [Store.set_def]), (busy_release h ?_ ?_).1,
     (busy_release h ?_ ?_).2, ?_, ?_, ?_⟩
@@ -264,8 +264,8 @@ theorem s51 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 51) : L2 (step prog s k v
   have hnd := ct_alive (k := k) hT h (by simp [keyG, tcls, hp])
   l_clink hp 51
 
-theorem s80 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 80) : L2 (step prog s k v) := by
+theorem s105 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 105) : L2 (step prog s k v) := by
   have hnd := ct_alive (k := k) hT h (by simp [keyG, tcls, hp])
-  l_clink hp 80
+  l_clink hp 105
 
 end Threads.Life2

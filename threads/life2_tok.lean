@@ -20,15 +20,17 @@ A worker is
 * cached: on the chain from `chead` through `reap_next`;
 * firmly in a CPU's hand (`firm`): the reaper's `ct` from thread_free's
   reset to the push's store of the head (43..52); thread_alloc's `ct`
-  from the pop's store of the head to the target's naming (80..108),
-  and `u` once its `born` exchange has won (93 with `ub` 0, 94); the
+  from the pop's store of the head to the target's naming (105..136,
+  138..147: not at 137, the capped answer, where `ct` is a stale
+  value about to be cleared), and `u` once its `born` exchange has
+  won (118 with `ub` 0, 119); the
   arrival's target `tg` with `hv` 1 from there to the arrival's
-  compare-and-swap (109..182, 183 with `more` 1, 184..186); the
-  waker's `wx` once it has read it BLOCKED (117 with `ws` 0, 118,
-  119);
+  compare-and-swap (148..221, 222 with `more` 1, 223..225); the
+  waker's `wx` once it has read it BLOCKED (156 with `ws` 0, 157,
+  158);
 * tentatively in a waker's hand (`tent`): `wx` from the enrolment's
   exchange to that read or to the store that gives the enrolment back
-  (115 with `wo` 1, 116, 117 with `ws` not 0, 121);
+  (154 with `wo` 1, 155, 156 with `ws` not 0, 160);
 * enrolled: `enr` 1;
 * exited: `dead` 1;
 * or its own.
@@ -45,18 +47,18 @@ switch with SCHED_BLOCK recorded, or switched from with SCHED_BLOCK
 recorded and being published (`park`).
 
 "Armed" (`armed`) is a predicate of one CPU by pc, from the
-assignment of the loop's choice to the switch: `xop` 1 at 168, `op`
-1 at 169 and 170, the idle thread loaded at 172, `st` 2 from 175
+assignment of the loop's choice to the switch: `xop` 1 at 207, `op`
+1 at 208 and 209, the idle thread loaded at 211, `st` 2 from 214
 with the decision's `keep` 0 and `dosw` 1 where it reads them, the
-recorded `prevst` 2 at 340..343; no armed CPU is at the idle arm
-(173) or on the decision's keep-running path. `TC`, one CPU's
+recorded `prevst` 2 at 379..382; no armed CPU is at the idle arm
+(212) or on the decision's keep-running path. `TC`, one CPU's
 clauses, has that an exiting thread's CPU is armed (`arm`), which is
 what the lifetime invariant's step theorem needs at the three
 branches that could send an exited thread back to work, and that the
 arrival's compare-and-swap is aimed at the target in hand (`hv1`,
-`t185`, `t186`).
+`t224`, `t225`).
 
-So only the holder's compare-and-swap at 186 moves a BLOCKED thread
+So only the holder's compare-and-swap at 225 moves a BLOCKED thread
 that is unborn, cached, held or enrolled, a thread that begins its
 exit is in no hand, and a thread in a hand has not exited: threads/
 thread_life.lean's `Allowed`, of every run.
@@ -88,95 +90,95 @@ its store; 6 the idle arm; 7 in `schedule` with nothing more to say;
 `keep`; 10 where it reads `dosw`; 11 from the recorded state to the
 switch. -/
 def awOf (p : Nat) : Nat :=
-  if p = 168 then 1 else if p = 169 ∨ p = 170 then 2 else if p = 171 then 3
-  else if p = 172 then 4 else if p = 174 then 5 else if p = 173 then 6
-  else if 175 ≤ p ∧ p ≤ 339 then
-    (if p = 322 ∨ p = 323 ∨ p = 325 ∨ p = 326 ∨ (328 ≤ p ∧ p ≤ 332) then 8
-     else if p = 321 ∨ p = 324 ∨ p = 327 then 9
-     else if p = 335 ∨ p = 337 then 10 else 7)
-  else if 340 ≤ p ∧ p ≤ 343 then 11 else 0
+  if p = 207 then 1 else if p = 208 ∨ p = 209 then 2 else if p = 210 then 3
+  else if p = 211 then 4 else if p = 213 then 5 else if p = 212 then 6
+  else if 214 ≤ p ∧ p ≤ 378 then
+    (if p = 361 ∨ p = 362 ∨ p = 364 ∨ p = 365 ∨ (367 ≤ p ∧ p ≤ 371) then 8
+     else if p = 360 ∨ p = 363 ∨ p = 366 then 9
+     else if p = 374 ∨ p = 376 then 10 else 7)
+  else if 379 ≤ p ∧ p ≤ 382 then 11 else 0
 
 /-- The classes of a pc the token reads. -/
 structure PcT where
   hv0 : Bool
   hvR : Bool
-  a183 : Bool
+  a222 : Bool
   hv1 : Bool
-  a230 : Bool
-  a185 : Bool
-  a186 : Bool
-  a108 : Bool
-  a119 : Bool
+  a269 : Bool
+  a224 : Bool
+  a225 : Bool
+  a147 : Bool
+  a158 : Bool
   ctrz : Bool
   xE : Bool
-  x163 : Bool
-  x165 : Bool
-  x166 : Bool
-  a167 : Bool
+  x202 : Bool
+  x204 : Bool
+  x205 : Bool
+  a206 : Bool
   aw : Nat
   fct : Bool
   rW : Bool
   ctW : Bool
   cN : Bool
-  a78 : Bool
-  a91 : Bool
-  uW : Bool
-  a93 : Bool
-  a94 : Bool
-  a113 : Bool
-  wxW : Bool
-  a115 : Bool
+  a103 : Bool
   a116 : Bool
-  a117 : Bool
-  f118 : Bool
-  a121 : Bool
+  uW : Bool
+  a118 : Bool
+  a119 : Bool
+  a152 : Bool
+  wxW : Bool
+  a154 : Bool
+  a155 : Bool
+  a156 : Bool
+  f157 : Bool
+  a160 : Bool
   tx : Bool
   hH : Bool
   a52 : Bool
   cH : Bool
-  a79 : Bool
+  a104 : Bool
   pub : Bool
   deriving DecidableEq
 
 def tcls (p : Nat) : PcT :=
-  { hv0 := decide (10 ≤ p ∧ p ≤ 108),
-    hvR := decide (109 ≤ p ∧ p ≤ 182),
-    a183 := decide (p = 183),
-    hv1 := decide (184 ≤ p ∧ p ≤ 186),
-    a230 := decide (p = 230),
-    a185 := decide (p = 185),
-    a186 := decide (p = 186),
-    a108 := decide (p = 108),
-    a119 := decide (p = 119),
+  { hv0 := decide (10 ≤ p ∧ p ≤ 147),
+    hvR := decide (148 ≤ p ∧ p ≤ 221),
+    a222 := decide (p = 222),
+    hv1 := decide (223 ≤ p ∧ p ≤ 225),
+    a269 := decide (p = 269),
+    a224 := decide (p = 224),
+    a225 := decide (p = 225),
+    a147 := decide (p = 147),
+    a158 := decide (p = 158),
     ctrz := decide (39 ≤ p ∧ p ≤ 42),
-    xE := decide (151 ≤ p ∧ p ≤ 164),
-    x163 := decide (p = 163 ∨ p = 164),
-    x165 := decide (165 ≤ p ∧ p ≤ 167),
-    x166 := decide (p = 166 ∨ p = 167),
-    a167 := decide (p = 167),
+    xE := decide (190 ≤ p ∧ p ≤ 203),
+    x202 := decide (p = 202 ∨ p = 203),
+    x204 := decide (204 ≤ p ∧ p ≤ 206),
+    x205 := decide (p = 205 ∨ p = 206),
+    a206 := decide (p = 206),
     aw := awOf p,
-    fct := decide ((43 ≤ p ∧ p ≤ 52) ∨ (80 ≤ p ∧ p ≤ 108)),
+    fct := decide ((43 ≤ p ∧ p ≤ 52) ∨ (105 ≤ p ∧ p ≤ 136) ∨ (138 ≤ p ∧ p ≤ 147)),
     rW := decide (43 ≤ p ∧ p ≤ 52),
-    ctW := decide (80 ≤ p ∧ p ≤ 108),
-    cN := decide (102 ≤ p ∧ p ≤ 108),
-    a78 := decide (p = 78),
-    a91 := decide (p = 91),
-    uW := decide (92 ≤ p ∧ p ≤ 94),
-    a93 := decide (p = 93),
-    a94 := decide (p = 94),
-    a113 := decide (p = 113),
-    wxW := decide (114 ≤ p ∧ p ≤ 121),
-    a115 := decide (p = 115),
+    ctW := decide ((105 ≤ p ∧ p ≤ 136) ∨ (138 ≤ p ∧ p ≤ 147)),
+    cN := decide (141 ≤ p ∧ p ≤ 147),
+    a103 := decide (p = 103),
     a116 := decide (p = 116),
-    a117 := decide (p = 117),
-    f118 := decide (p = 118 ∨ p = 119),
-    a121 := decide (p = 121),
-    tx := decide (p = 116 ∨ p = 117 ∨ p = 121),
+    uW := decide (117 ≤ p ∧ p ≤ 119),
+    a118 := decide (p = 118),
+    a119 := decide (p = 119),
+    a152 := decide (p = 152),
+    wxW := decide (153 ≤ p ∧ p ≤ 160),
+    a154 := decide (p = 154),
+    a155 := decide (p = 155),
+    a156 := decide (p = 156),
+    f157 := decide (p = 157 ∨ p = 158),
+    a160 := decide (p = 160),
+    tx := decide (p = 155 ∨ p = 156 ∨ p = 160),
     hH := decide (p = 51 ∨ p = 52),
     a52 := decide (p = 52),
-    cH := decide (77 ≤ p ∧ p ≤ 79),
-    a79 := decide (p = 79),
-    pub := decide ((344 ≤ p ∧ p ≤ 353) ∨ p = 356 ∨ p = 389 ∨ p = 390) }
+    cH := decide (102 ≤ p ∧ p ≤ 104),
+    a104 := decide (p = 104),
+    pub := decide ((383 ≤ p ∧ p ≤ 392) ∨ p = 395 ∨ p = 428 ∨ p = 429) }
 
 def tW (w : String) : Bool :=
   w == "state" || w == "born" || w == "dead" || w == "enr" || w == "chead" ||
@@ -195,15 +197,15 @@ abbrev tkey (c : Cpu) : TKey := keyG tcls tL c
 /-- `τ` is firmly in the CPU's hand. -/
 def firmK (κ : TKey) (τ : Nat) : Prop :=
   (κ.k.fct = true ∧ κ.l "ct" = τ) ∨
-  (((κ.k.a93 = true ∧ κ.l "ub" = 0) ∨ κ.k.a94 = true) ∧ κ.l "u" = τ) ∨
-  ((κ.k.hvR = true ∨ (κ.k.a183 = true ∧ κ.l "more" = 1) ∨ κ.k.hv1 = true) ∧
+  (((κ.k.a118 = true ∧ κ.l "ub" = 0) ∨ κ.k.a119 = true) ∧ κ.l "u" = τ) ∨
+  ((κ.k.hvR = true ∨ (κ.k.a222 = true ∧ κ.l "more" = 1) ∨ κ.k.hv1 = true) ∧
     κ.l "hv" = 1 ∧ κ.l "tg" = τ) ∨
-  (((κ.k.a117 = true ∧ κ.l "ws" = 0) ∨ κ.k.f118 = true) ∧ κ.l "wx" = τ)
+  (((κ.k.a156 = true ∧ κ.l "ws" = 0) ∨ κ.k.f157 = true) ∧ κ.l "wx" = τ)
 
 /-- The waker has `τ`'s enrolment and has not read it BLOCKED. -/
 def tentK (κ : TKey) (τ : Nat) : Prop :=
-  ((κ.k.a115 = true ∧ κ.l "wo" = 1) ∨ κ.k.a116 = true ∨ (κ.k.a117 = true ∧ κ.l "ws" ≠ 0) ∨
-    κ.k.a121 = true) ∧ κ.l "wx" = τ
+  ((κ.k.a154 = true ∧ κ.l "wo" = 1) ∨ κ.k.a155 = true ∨ (κ.k.a156 = true ∧ κ.l "ws" ≠ 0) ∨
+    κ.k.a160 = true) ∧ κ.l "wx" = τ
 
 def heldK (κ : TKey) (τ : Nat) : Prop := firmK κ τ ∨ tentK κ τ
 
@@ -217,7 +219,7 @@ def armedK (G : Store) (κ : TKey) : Prop :=
 
 /-- The CPU runs `τ` and is past its enrolment, armed. -/
 def wayK (G : Store) (κ : TKey) (τ : Nat) : Prop :=
-  κ.l "self" = τ ∧ (κ.k.a167 = true ∨ armedK G κ)
+  κ.l "self" = τ ∧ (κ.k.a206 = true ∨ armedK G κ)
 
 /-- The CPU switched from `τ` with SCHED_BLOCK recorded and has not
 yet published it. -/
@@ -233,36 +235,36 @@ def exitingK (κ : TKey) : Prop := κ.l "role" = 6 ∧ κ.l "self" ≠ κ.id + 1
 structure TC (G : Store) (κ : TKey) : Prop where
   hv0 : κ.k.hv0 = true → κ.l "hv" = 0
   hv01 : κ.k.hvR = true → κ.l "hv" ≤ 1
-  m183 : κ.k.a183 = true → κ.l "more" = 1 → κ.l "hv" = 1
-  m230 : κ.k.a230 = true → κ.l "more" = 0
+  m222 : κ.k.a222 = true → κ.l "more" = 1 → κ.l "hv" = 1
+  m269 : κ.k.a269 = true → κ.l "more" = 0
   hv1 : κ.k.hv1 = true → κ.l "hv" = 1
-  t185 : κ.k.a185 = true → κ.l "t" + 5 = κ.l "tg"
-  t186 : κ.k.a186 = true → κ.l "t" = κ.l "tg"
-  c108 : κ.k.a108 = true → κ.l "tg" = κ.l "ct"
-  w119 : κ.k.a119 = true → κ.l "tg" = κ.l "wx"
+  t224 : κ.k.a224 = true → κ.l "t" + 5 = κ.l "tg"
+  t225 : κ.k.a225 = true → κ.l "t" = κ.l "tg"
+  c147 : κ.k.a147 = true → κ.l "tg" = κ.l "ct"
+  w158 : κ.k.a158 = true → κ.l "tg" = κ.l "wx"
   ctrz : κ.k.ctrz = true → κ.l "ct" = κ.l "rz"
   /-- In thread_exit the thread is exiting, by its role. -/
   xex : κ.k.xE = true → exitingK κ
-  x163 : κ.k.x163 = true → κ.l "xop" = 1
-  x165 : κ.k.x165 = true → ¬ exitingK κ
-  x166 : κ.k.x166 = true → κ.l "xop" = 1 ∧ κ.l "self" ≠ κ.id + 1
+  x202 : κ.k.x202 = true → κ.l "xop" = 1
+  x204 : κ.k.x204 = true → ¬ exitingK κ
+  x205 : κ.k.x205 = true → κ.l "xop" = 1 ∧ κ.l "self" ≠ κ.id + 1
   arm : κ.k.aw ≠ 0 → exitingK κ → armedK G κ
   hHead : κ.k.hH = true → κ.l "h" = G "chead" 0
   lnk52 : κ.k.a52 = true → G "reap_next" (κ.l "ct") = κ.l "h"
   ctHead : κ.k.cH = true → κ.l "ct" = G "chead" 0
-  h79 : κ.k.a79 = true → κ.l "ct" ≠ 0 ∧ κ.l "h" = G "reap_next" (κ.l "ct")
+  h104 : κ.k.a104 = true → κ.l "ct" ≠ 0 ∧ κ.l "h" = G "reap_next" (κ.l "ct")
   rctW : κ.k.rW = true → 5 ≤ κ.l "ct" ∧ κ.l "ct" ≤ 12
   ctW : κ.k.ctW = true → κ.l "ct" = 0 ∨ (5 ≤ κ.l "ct" ∧ κ.l "ct" ≤ 12)
   ctN : κ.k.cN = true → κ.l "ct" ≠ 0
-  nz78 : κ.k.a78 = true → κ.l "ct" ≠ 0
-  u91 : κ.k.a91 = true → κ.l "u" < 8
+  nz103 : κ.k.a103 = true → κ.l "ct" ≠ 0
+  u116 : κ.k.a116 = true → κ.l "u" < 8
   uW : κ.k.uW = true → 5 ≤ κ.l "u" ∧ κ.l "u" ≤ 12
-  wx113 : κ.k.a113 = true → κ.l "wx" < 8
+  wx152 : κ.k.a152 = true → κ.l "wx" < 8
   wxW : κ.k.wxW = true → 5 ≤ κ.l "wx" ∧ κ.l "wx" ≤ 12
-  tgW : (κ.k.hvR = true ∨ (κ.k.a183 = true ∧ κ.l "more" = 1) ∨ κ.k.hv1 = true) →
+  tgW : (κ.k.hvR = true ∨ (κ.k.a222 = true ∧ κ.l "more" = 1) ∨ κ.k.hv1 = true) →
     κ.l "hv" = 1 → 5 ≤ κ.l "tg" ∧ κ.l "tg" ≤ 12
   /-- A waker's tentative hand is not also its arrival's target. -/
-  tgwx5 : κ.k.a115 = true → κ.l "wo" = 1 → κ.l "hv" = 1 → κ.l "tg" ≠ κ.l "wx"
+  tgwx5 : κ.k.a154 = true → κ.l "wo" = 1 → κ.l "hv" = 1 → κ.l "tg" ≠ κ.l "wx"
   tgwx : κ.k.tx = true → κ.l "hv" = 1 → κ.l "tg" ≠ κ.l "wx"
 
 /-- BLOCKED, not exited, not enrolled, off the cache. -/
@@ -309,7 +311,7 @@ theorem armedK_congr {G G' : Store} {κ : TKey}
 
 theorem TC.congr {G G' : Store} {κ : TKey} (h : TC G κ)
     (h1 : (κ.k.hH = true ∨ κ.k.cH = true) → G' "chead" 0 = G "chead" 0)
-    (h2 : (κ.k.a52 = true ∨ κ.k.a79 = true) →
+    (h2 : (κ.k.a52 = true ∨ κ.k.a104 = true) →
       G' "reap_next" (κ.l "ct") = G "reap_next" (κ.l "ct"))
     (h3 : κ.k.aw = 11 → G' "prevst" κ.id = G "prevst" κ.id) : TC G' κ :=
   { h with
@@ -317,7 +319,7 @@ theorem TC.congr {G G' : Store} {κ : TKey} (h : TC G κ)
     hHead := fun a => by rw [h1 (Or.inl a)]; exact h.hHead a
     lnk52 := fun a => by rw [h2 (Or.inl a)]; exact h.lnk52 a
     ctHead := fun a => by rw [h1 (Or.inr a)]; exact h.ctHead a
-    h79 := fun a => by rw [h2 (Or.inr a)]; exact h.h79 a }
+    h104 := fun a => by rw [h2 (Or.inr a)]; exact h.h104 a }
 
 /-! ## One worker's clauses across a step -/
 

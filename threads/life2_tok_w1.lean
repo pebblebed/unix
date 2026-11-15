@@ -6,9 +6,9 @@ import threads.life2_tok_tac
 
 The token's step theorem (threads/life2_tok.lean), first window: the
 instructions of the work up to the waker that the token's frame does
-not cover (pcs 1 to 121; `tLeft`). The reaper's reset at 42 takes an
+not cover (pcs 1 to 160; `tLeft`). The reaper's reset at 42 takes an
 exited thread published BLOCKED from the lifetime invariant; the
-cache's push and pop (51, 52, 79, 80) take the lock's exclusion.
+cache's push and pop (51, 52, 104, 105) take the lock's exclusion.
 -/
 
 set_option warningAsError true
@@ -33,27 +33,28 @@ theorem t20 (h : T s) (hp : (s.cpu k).pc = 20) : T (step prog s k v) := by t_loc
 theorem t27 (h : T s) (hp : (s.cpu k).pc = 27) : T (step prog s k v) := by t_local hp 27
 theorem t38 (h : T s) (hp : (s.cpu k).pc = 38) : T (step prog s k v) := by t_local hp 38
 theorem t50 (h : T s) (hp : (s.cpu k).pc = 50) : T (step prog s k v) := by t_local hp 50
-theorem t58 (h : T s) (hp : (s.cpu k).pc = 58) : T (step prog s k v) := by t_local hp 58
-theorem t76 (h : T s) (hp : (s.cpu k).pc = 76) : T (step prog s k v) := by t_local hp 76
-theorem t78 (h : T s) (hp : (s.cpu k).pc = 78) : T (step prog s k v) := by t_local hp 78
-theorem t90 (h : T s) (hp : (s.cpu k).pc = 90) : T (step prog s k v) := by t_local hp 90
-theorem t91 (h : T s) (hp : (s.cpu k).pc = 91) : T (step prog s k v) := by t_local hp 91
-theorem t94 (h : T s) (hp : (s.cpu k).pc = 94) : T (step prog s k v) := by t_local hp 94
-theorem t107 (h : T s) (hp : (s.cpu k).pc = 107) : T (step prog s k v) := by t_local hp 107
-theorem t108 (h : T s) (hp : (s.cpu k).pc = 108) : T (step prog s k v) := by t_local hp 108
-theorem t112 (h : T s) (hp : (s.cpu k).pc = 112) : T (step prog s k v) := by t_local hp 112
-theorem t113 (h : T s) (hp : (s.cpu k).pc = 113) : T (step prog s k v) := by t_local hp 113
+theorem t69 (h : T s) (hp : (s.cpu k).pc = 69) : T (step prog s k v) := by t_local hp 69
+theorem t101 (h : T s) (hp : (s.cpu k).pc = 101) : T (step prog s k v) := by t_local hp 101
+theorem t103 (h : T s) (hp : (s.cpu k).pc = 103) : T (step prog s k v) := by t_local hp 103
+theorem t115 (h : T s) (hp : (s.cpu k).pc = 115) : T (step prog s k v) := by t_local hp 115
 theorem t116 (h : T s) (hp : (s.cpu k).pc = 116) : T (step prog s k v) := by t_local hp 116
-theorem t118 (h : T s) (hp : (s.cpu k).pc = 118) : T (step prog s k v) := by t_local hp 118
 theorem t119 (h : T s) (hp : (s.cpu k).pc = 119) : T (step prog s k v) := by t_local hp 119
-theorem t120 (h : T s) (hp : (s.cpu k).pc = 120) : T (step prog s k v) := by t_local hp 120
+theorem t137 (h : T s) (hp : (s.cpu k).pc = 137) : T (step prog s k v) := by t_local hp 137
+theorem t146 (h : T s) (hp : (s.cpu k).pc = 146) : T (step prog s k v) := by t_local hp 146
+theorem t147 (h : T s) (hp : (s.cpu k).pc = 147) : T (step prog s k v) := by t_local hp 147
+theorem t151 (h : T s) (hp : (s.cpu k).pc = 151) : T (step prog s k v) := by t_local hp 151
+theorem t152 (h : T s) (hp : (s.cpu k).pc = 152) : T (step prog s k v) := by t_local hp 152
+theorem t155 (h : T s) (hp : (s.cpu k).pc = 155) : T (step prog s k v) := by t_local hp 155
+theorem t157 (h : T s) (hp : (s.cpu k).pc = 157) : T (step prog s k v) := by t_local hp 157
+theorem t158 (h : T s) (hp : (s.cpu k).pc = 158) : T (step prog s k v) := by t_local hp 158
+theorem t159 (h : T s) (hp : (s.cpu k).pc = 159) : T (step prog s k v) := by t_local hp 159
 
-theorem t68 (h : T s) (hp : (s.cpu k).pc = 68) : T (step prog s k v) := by t_br hp 68
-theorem t77 (h : T s) (hp : (s.cpu k).pc = 77) : T (step prog s k v) := by t_br hp 77
-theorem t93 (h : T s) (hp : (s.cpu k).pc = 93) : T (step prog s k v) := by t_br hp 93
-theorem t101 (h : T s) (hp : (s.cpu k).pc = 101) : T (step prog s k v) := by t_br hp 101
-theorem t115 (h : T s) (hp : (s.cpu k).pc = 115) : T (step prog s k v) := by t_br hp 115
-theorem t117 (h : T s) (hp : (s.cpu k).pc = 117) : T (step prog s k v) := by t_br hp 117
+theorem t79 (h : T s) (hp : (s.cpu k).pc = 79) : T (step prog s k v) := by t_br hp 79
+theorem t102 (h : T s) (hp : (s.cpu k).pc = 102) : T (step prog s k v) := by t_br hp 102
+theorem t118 (h : T s) (hp : (s.cpu k).pc = 118) : T (step prog s k v) := by t_br hp 118
+theorem t140 (h : T s) (hp : (s.cpu k).pc = 140) : T (step prog s k v) := by t_br hp 140
+theorem t154 (h : T s) (hp : (s.cpu k).pc = 154) : T (step prog s k v) := by t_br hp 154
+theorem t156 (h : T s) (hp : (s.cpu k).pc = 156) : T (step prog s k v) := by t_br hp 156
 
 /-- The reaper's exchange of the zombie list: no word of the token's. -/
 theorem t29 (h : T s) (hp : (s.cpu k).pc = 29) : T (step prog s k v) := by
@@ -152,35 +153,35 @@ theorem t52 (hC : CL s) (h : T s) (hp : (s.cpu k).pc = 52) : T (step prog s k v)
   case hwp => t_hands hp
 
 /-- The pop's store of the head: the first record is in hand. -/
-theorem t79 (hC : CL s) (h : T s) (hp : (s.cpu k).pc = 79) : T (step prog s k v) := by
+theorem t104 (hC : CL s) (h : T s) (hp : (s.cpu k).pc = 104) : T (step prog s k v) := by
   have hch := (h.cpu k).ctHead
-  have h79 := (h.cpu k).h79
-  simp [keyG, tcls, tL, hp] at hch h79
+  have h104 := (h.cpu k).h104
+  simp [keyG, tcls, tL, hp] at hch h104
   obtain ⟨Lc0, hT0⟩ := h.glob
   have hm0 : (s.cpu k).l "ct" ∈ Lc0 := by
-    have := hT0.chain.head_mem (by rw [← hch]; exact h79.1)
+    have := hT0.chain.head_mem (by rw [← hch]; exact h104.1)
     rwa [← hch] at this
   have hwk := hT0.mem _ hm0
   have hbd := hT0.bornR _ ((hT0.th _ hwk).cached hm0).1
   t_old hp
-  t_open hp 79
+  t_open hp 104
   rw [gM_set (w := "chead") rfl]
   refine TI.pop h ((s.cpu k).l "ct") _ ?hK ?hO ?hx ?hx0 ?hv ?hfirm ?htent ?hwp
   case hK => t_tc
   case hO => t_oth_cache hp
   case hx => exact hch.symm
-  case hx0 => exact h79.1
-  case hv => exact h79.2
+  case hx0 => exact h104.1
+  case hv => exact h104.2
   case hfirm => t_hands' hp
   case htent => t_hands' hp
   case hwp => t_hands hp
 
 /-- The pop's clear of the link: of the record in hand, or of none. -/
-theorem t80 (hC : CL s) (h : T s) (hp : (s.cpu k).pc = 80) : T (step prog s k v) := by
+theorem t105 (hC : CL s) (h : T s) (hp : (s.cpu k).pc = 105) : T (step prog s k v) := by
   have hct := (h.cpu k).ctW
   simp [keyG, tcls, tL, hp] at hct
   have hfm : firmK (tkey (s.cpu k)) ((s.cpu k).l "ct") := by simp [firmK, keyG, tcls, tL, hp]
-  t_keep hp 80 "reap_next"
+  t_keep hp 105 "reap_next"
   case hO => t_oth_cache hp
   case hst => t_hst
   case hpv => t_hpv
@@ -196,12 +197,12 @@ theorem t80 (hC : CL s) (h : T s) (hp : (s.cpu k).pc = 80) : T (step prog s k v)
     simp [Store.set_def, hne]
 
 /-- thread_unit_new's exchange of `born`. -/
-theorem t92 (h : T s) (hp : (s.cpu k).pc = 92) : T (step prog s k v) := by
+theorem t117 (h : T s) (hp : (s.cpu k).pc = 117) : T (step prog s k v) := by
   have hu := (h.cpu k).uW
   simp [keyG, tcls, tL, hp] at hu
   obtain ⟨Lc0, hT0⟩ := h.glob
   t_old hp
-  t_open hp 92
+  t_open hp 117
   by_cases hc : s.g "born" ((s.cpu k).l "u") = 0 <;> simp only [hc, ↓reduceIte]
   · rw [gM_set (w := "born") rfl]
     t_one hp ((s.cpu k).l "u")
@@ -224,10 +225,10 @@ theorem t92 (h : T s) (hp : (s.cpu k).pc = 92) : T (step prog s k v) := by
     · t_hands hp
 
 /-- The waker's exchange of the enrolment. -/
-theorem t114 (h : T s) (hp : (s.cpu k).pc = 114) : T (step prog s k v) := by
+theorem t153 (h : T s) (hp : (s.cpu k).pc = 153) : T (step prog s k v) := by
   obtain ⟨Lc0, hT0⟩ := h.glob
   t_old hp
-  t_open hp 114
+  t_open hp 153
   by_cases hc : s.g "enr" ((s.cpu k).l "wx") = 1 <;> simp only [hc, ↓reduceIte]
   · -- a thread whose enrolment is there to take is not the arrival's target already
     have hntg : (s.cpu k).l "hv" = 1 → (s.cpu k).l "tg" ≠ (s.cpu k).l "wx" := by
@@ -262,10 +263,10 @@ theorem t114 (h : T s) (hp : (s.cpu k).pc = 114) : T (step prog s k v) := by
     · t_hands hp
 
 /-- The waker gives the enrolment back. -/
-theorem t121 (h : T s) (hp : (s.cpu k).pc = 121) : T (step prog s k v) := by
+theorem t160 (h : T s) (hp : (s.cpu k).pc = 160) : T (step prog s k v) := by
   obtain ⟨Lc0, hT0⟩ := h.glob
   t_old hp
-  t_open hp 121
+  t_open hp 160
   rw [gM_set (w := "enr") rfl]
   t_one hp ((s.cpu k).l "wx")
   case hbR => intro hb; left; simpa [Store.set_def] using hb

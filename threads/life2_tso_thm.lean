@@ -119,11 +119,11 @@ theorem enrolled_parked (hn : n ≤ NCPU) (h : Reach prog (init n) s) {τ : Nat}
 /-- **An exiting thread's CPU is armed**, from the loop's choice to
 the switch: it takes the block arm and it switches. -/
 theorem exit_armed (hn : n ≤ NCPU) (h : Reach prog (init n) s) (k : Fin n)
-    (hp : 168 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 343) (hr : (s.cpu k).l "role" = 6)
+    (hp : 207 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 382) (hr : (s.cpu k).l "role" = 6)
     (hs : (s.cpu k).l "self" ≠ (s.cpu k).id + 1) : armed s.g (s.cpu k) := by
   obtain ⟨-, hT, -⟩ := inv_reach hn h
   refine (hT.cpu k).arm ?_ ⟨by simpa [keyG, tL] using hr, by simpa [keyG, tL] using hs⟩
-  have hlt : (s.cpu k).pc < 400 := by omega
+  have hlt : (s.cpu k).pc < 439 := by omega
   show awOf (s.cpu k).pc ≠ 0
   unfold awOf
   repeat' split
@@ -219,13 +219,13 @@ theorem zombie_states (hn : n ≤ NCPU) (h : Reach prog (init n) s) (τ : Nat)
   obtain ⟨hw, hcase⟩ := hL.dead τ (by simpa [gR, readW] using hd)
   refine ⟨hw, ?_⟩
   rcases hcase with ⟨c, hc, hs⟩ | ⟨c, hc, hp, -⟩ | hst
-  · have hpc : 154 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 343 := by
+  · have hpc : 193 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382 := by
       simp [key2, kpc2, pcc] at hc
       omega
     have hs' : (s.cpu c).l "self" = τ := by simpa [key2, readL] using hs
     have ho : own2 s.g (s.cpu c) τ := by
       refine Or.inl ?_
-      have hne : ¬ (((s.cpu c).pc = 344 ∨ (s.cpu c).pc = 345) ∧ (s.cpu c).l "fresh" = 1) := by
+      have hne : ¬ (((s.cpu c).pc = 383 ∨ (s.cpu c).pc = 384) ∧ (s.cpu c).l "fresh" = 1) := by
         omega
       simp only [run2, hne, ite_false]
       exact hs'
@@ -240,13 +240,13 @@ theorem zombie_states (hn : n ≤ NCPU) (h : Reach prog (init n) s) (τ : Nat)
 load of `current` to the end of the push, `xt` is the thread whose
 context this CPU runs. -/
 theorem exit_marks_running (hn : n ≤ NCPU) (h : Reach prog (init n) s) (k : Fin n)
-    (hp : 153 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 161) : (s.cpu k).l "xt" = run2 (s.cpu k) := by
+    (hp : 192 ≤ (s.cpu k).pc ∧ (s.cpu k).pc ≤ 200) : (s.cpu k).l "xt" = run2 (s.cpu k) := by
   obtain ⟨hL, -, -⟩ := inv_reach hn h
   unfold L2 at hL
-  have hrp : rp2 (s.cpu k).pc = (s.cpu k).pc - 107 := rp2_push (by omega)
+  have hrp : rp2 (s.cpu k).pc = (s.cpu k).pc - 146 := rp2_push (by omega)
   have hx := (hL.priv k).xtSelf (by simp only [key2, kpc2, pcc, hrp]; omega)
   simp [key2, readL] at hx
-  have hne : ¬ (((s.cpu k).pc = 344 ∨ (s.cpu k).pc = 345) ∧ (s.cpu k).l "fresh" = 1) := by omega
+  have hne : ¬ (((s.cpu k).pc = 383 ∨ (s.cpu k).pc = 384) ∧ (s.cpu k).l "fresh" = 1) := by omega
   simp only [run2, hne, ite_false]
   exact hx
 
@@ -255,12 +255,12 @@ compare-and-swap the thread is the target the work named, BLOCKED,
 not exited and not enrolled: the compare-and-swap does not fail, and
 no other instruction moves the thread before it. -/
 theorem arrival_holds (hn : n ≤ NCPU) (h : Reach prog (init n) s) (k : Fin n)
-    (hp : (s.cpu k).pc = 186) :
+    (hp : (s.cpu k).pc = 225) :
     (s.cpu k).l "t" = (s.cpu k).l "tg" ∧ isWorker ((s.cpu k).l "t") ∧
       s.g "state" ((s.cpu k).l "t") = BLOCKED ∧ s.g "dead" ((s.cpu k).l "t") = 0 ∧
       s.g "enr" ((s.cpu k).l "t") = 0 := by
   obtain ⟨-, hT, -⟩ := inv_reach hn h
-  have ht := (hT.cpu k).t186 (by simp [keyG, tcls, hp])
+  have ht := (hT.cpu k).t225 (by simp [keyG, tcls, hp])
   have hv := (hT.cpu k).hv1 (by simp [keyG, tcls, hp])
   have hw := (hT.cpu k).tgW (Or.inr (Or.inr (by simp [keyG, tcls, hp]))) hv
   simp [keyG, tL] at ht hv hw
@@ -272,13 +272,13 @@ theorem arrival_holds (hn : n ≤ NCPU) (h : Reach prog (init n) s) (k : Fin n)
 
 /-- No arrival's compare-and-swap is aimed at an exited thread. -/
 theorem wake_not_zombie (hn : n ≤ NCPU) (h : Reach prog (init n) s) (k : Fin n)
-    (hp : (s.cpu k).pc = 186) : s.g "dead" ((s.cpu k).l "t") = 0 :=
+    (hp : (s.cpu k).pc = 225) : s.g "dead" ((s.cpu k).l "t") = 0 :=
   (arrival_holds hn h k hp).2.2.2.1
 
 /-- **The thread that begins its exit is in no hand**: no arrival is
 aimed at it, no waker has it. -/
 theorem exit_in_no_hand (hn : n ≤ NCPU) (h : Reach prog (init n) s) (k : Fin n)
-    (hp : (s.cpu k).pc = 153) (c : Fin n) :
+    (hp : (s.cpu k).pc = 192) (c : Fin n) :
     ¬ firm (s.cpu c) ((s.cpu k).l "xt") ∧ ¬ tent (s.cpu c) ((s.cpu k).l "xt") := by
   obtain ⟨hL, hT, -⟩ := inv_reach hn h
   have hF := sch2 hn h

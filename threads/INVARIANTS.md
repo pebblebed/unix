@@ -207,7 +207,16 @@ of life2.lean's program: scheduler/whole2.lean's loop, the real run
 queues and wake lists, with thread_alloc from the cache, a new
 thread's first act, thread_exit, the reaper's pass with thread_free
 and a waker; every theorem of `Reach prog (init n)`, n ≤ 4 CPUs, 8
-workers, sequential consistency). At thread_free's reset the record
+workers, sequential consistency). thread_alloc and thread_free there
+are the capped ones the C is emitted from (thread_alloc.lean's
+`allocCap`, `freeCap`: the live count taken and given back under the
+cache's lock), so the theorems are of the allocation as it is. A
+thread_alloc that answers THREAD_NONE, at the cap or with no unit,
+makes no thread: no record is in its hand from the answer on (the
+token's hand `ct` is not held at the capped answer, where the local
+is stale, and is THREAD_NONE after it), it names no target, and the
+lifetime invariant has nothing of that path but the scheduler's own
+facts. At thread_free's reset the record
 has exited, is published BLOCKED, is enrolled nowhere, is owned by no
 CPU and in no CPU's hand, and one CPU is there (`recycle_published`);
 it is on neither zombie list nor on the cache (`recycle_unlisted`)
@@ -222,8 +231,9 @@ CPU's hand (`hand_exclusive`); firmly held, never made or cached it
 is BLOCKED, not exited and not enrolled (`firm_blocked`,
 `unborn_blocked`, `cache_ok`: the cache's chain has no repeat and
 none of its records is in a hand); enrolled, it has not exited and
-is BLOCKED or on its way to be (`enrolled_parked`). The cache's two
-sections exclude each other (life2_cache.lean, `cache_exclusive`).
+is BLOCKED or on its way to be (`enrolled_parked`). The cache's five
+sections (the push, the pop, the live count's take and its two drops)
+exclude each other (life2_cache.lean, `cache_exclusive`).
 Not in that program: the queues a waker pops (one word, `enr`, stands
 for them) and sched_requeue.
 
@@ -283,9 +293,10 @@ idle threads is made from a record thread_alloc returned
 (scheduler/sched.c, thread_new and thread_create_user_frame_in) and
 that thread_free is called once a record, by the reaper for an
 exited thread and by clone for a record it took and did not use
-(proc/proc.c). Not in the lifetime program: life2.lean's
-thread_alloc is the one before the count (its theorems are of the
-records, which the count does not touch). What the cap bounds
+(proc/proc.c). The lifetime program, life2.lean's, has the capped
+thread_alloc and thread_free (since 2026-11-15); its theorems are of
+the records, and the count is in them only as words of the cache's
+lock's sections. What the cap bounds
 elsewhere is each module's own statement: the wake lists
 (scheduler/INVARIANTS.md), the callouts (time/INVARIANTS.md), the
 sleep queues, and not the exit's push (below, "The exit's push").

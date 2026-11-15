@@ -1038,7 +1038,7 @@ open Model Threads Threads.Life2 in
 compare-and-swap is aimed at is the target the work named, a worker,
 BLOCKED, not exited and not enrolled. -/
 theorem life2_arrival_holds {n : Nat} {s : Sys n} (hn : n ≤ Scheduler.Loop.NCPU)
-    (h : Reach Threads.Life2.prog (init n) s) (k : Fin n) (hp : (s.cpu k).pc = 186) :
+    (h : Reach Threads.Life2.prog (init n) s) (k : Fin n) (hp : (s.cpu k).pc = 225) :
     (s.cpu k).l "t" = (s.cpu k).l "tg" ∧ Scheduler.Loop.isWorker ((s.cpu k).l "t") ∧
       s.g "state" ((s.cpu k).l "t") = BLOCKED ∧ s.g "dead" ((s.cpu k).l "t") = 0 ∧
       s.g "enr" ((s.cpu k).l "t") = 0 :=
@@ -1102,7 +1102,7 @@ def threadsAreConserved : Row where
     ``Threads.Life2.cache_ok_tso]
   «instance» := [
     "whole2: whole2.lean's prog (the scheduler loop with the run queue's and the wake list's bodies, 239 instructions), n ≤ NCPU := 4 CPUs, NTHREADS := 12 (NWORK := 8 workers), NPRIO := 4, NSQ := 3, SC, no sched_requeue in the program",
-    "life2: threads/life2.lean's prog (whole2's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; 400 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
+    "life2: threads/life2.lean's prog (whole2's program with the work at the head of the loop's body: thread_alloc from the thread cache and the first enqueue, a new thread's first act, thread_exit, the reaper's pass with thread_free, a waker that takes an enrolled thread by compare-and-swap; thread_alloc and thread_free the capped ones the C is emitted from, allocCap and freeCap; 439 instructions), n ≤ NCPU := 4 CPUs, 8 workers, SC, no discipline assumed of the run",
     "life2 under x86-TSO (the _tso theorems): model/Switch.lean's store-buffer machine on life2.lean's prog, a switch's save in the buffer, n ≤ NCPU := 4 CPUs; each theorem is of the drained view, which life_tso proves a state threads/life2_tso_prog.lean's comparison program reaches under SC (life2's prog with thread_reap's two stores of `reaping` made at once and thread_exit's first read of `zombies` a read of any value)",
     "runqueue2: runqueue2.lean's own prog (enqueue, pick, requeue), any n CPUs, NTHREADS := 64, NQUEUES := 16, NPRIO := 4"]
   trusted := [

@@ -6,14 +6,14 @@ import threads.life2_step_tac
 
 The lifetime invariant's step theorem on threads/life2.lean's
 program, second window: the exit, and `schedule` and sched_finish
-(`Xpcs2` from 150). The cases are threads/thread_life_step.lean's at
+(`Xpcs2` from 189). The cases are threads/thread_life_step.lean's at
 this program's pcs, but four that are of this program: there is one
 copy of `schedule`, so an exiting thread must be shown to take the
-block arm and to switch (164, 170, 173, 337: the token's `xex` and
+block arm and to switch (203, 209, 212, 376: the token's `xex` and
 `arm`); and where thread_life_step.lean took `Allowed` from its
-schedules, the token gives it: the exit's mark (153) is of a running
+schedules, the token gives it: the exit's mark (192) is of a running
 thread and an arrival's target is BLOCKED in its CPU's hand
-(`aim_firm`), and the arrival's choice (184) is of that target.
+(`aim_firm`), and the arrival's choice (223) is of that target.
 -/
 
 set_option warningAsError true
@@ -30,29 +30,29 @@ open Threads.Life (Key PcK LL Priv Lists readW readL gR holdK takeK detK preK se
 
 variable {n : Nat} {s : Sys n} {k : Fin n} {v : Nat}
 
-theorem s150 (h : L2 s) (hp : (s.cpu k).pc = 150) : L2 (step prog s k v) := by l_br hp 150
-theorem s151 (h : L2 s) (hp : (s.cpu k).pc = 151) : L2 (step prog s k v) := by l_local hp 151
-theorem s154 (h : L2 s) (hp : (s.cpu k).pc = 154) : L2 (step prog s k v) := by l_local hp 154
-theorem s157 (h : L2 s) (hp : (s.cpu k).pc = 157) : L2 (step prog s k v) := by l_br hp 157
-theorem s158 (h : L2 s) (hp : (s.cpu k).pc = 158) : L2 (step prog s k v) := by l_local hp 158
-theorem s161 (h : L2 s) (hp : (s.cpu k).pc = 161) : L2 (step prog s k v) := by l_local hp 161
-theorem s165 (h : L2 s) (hp : (s.cpu k).pc = 165) : L2 (step prog s k v) := by l_br hp 165
-theorem s167 (h : L2 s) (hp : (s.cpu k).pc = 167) : L2 (step prog s k v) := by l_local hp 167
-theorem s169 (h : L2 s) (hp : (s.cpu k).pc = 169) : L2 (step prog s k v) := by l_local hp 169
-theorem s174 (h : L2 s) (hp : (s.cpu k).pc = 174) : L2 (step prog s k v) := by l_local hp 174
-theorem s185 (h : L2 s) (hp : (s.cpu k).pc = 185) : L2 (step prog s k v) := by l_local hp 185
-theorem s189 (h : L2 s) (hp : (s.cpu k).pc = 189) : L2 (step prog s k v) := by l_local hp 189
-theorem s345 (h : L2 s) (hp : (s.cpu k).pc = 345) : L2 (step prog s k v) := by l_local hp 345
+theorem s189 (h : L2 s) (hp : (s.cpu k).pc = 189) : L2 (step prog s k v) := by l_br hp 189
+theorem s190 (h : L2 s) (hp : (s.cpu k).pc = 190) : L2 (step prog s k v) := by l_local hp 190
+theorem s193 (h : L2 s) (hp : (s.cpu k).pc = 193) : L2 (step prog s k v) := by l_local hp 193
+theorem s196 (h : L2 s) (hp : (s.cpu k).pc = 196) : L2 (step prog s k v) := by l_br hp 196
+theorem s197 (h : L2 s) (hp : (s.cpu k).pc = 197) : L2 (step prog s k v) := by l_local hp 197
+theorem s200 (h : L2 s) (hp : (s.cpu k).pc = 200) : L2 (step prog s k v) := by l_local hp 200
+theorem s204 (h : L2 s) (hp : (s.cpu k).pc = 204) : L2 (step prog s k v) := by l_br hp 204
+theorem s206 (h : L2 s) (hp : (s.cpu k).pc = 206) : L2 (step prog s k v) := by l_local hp 206
+theorem s208 (h : L2 s) (hp : (s.cpu k).pc = 208) : L2 (step prog s k v) := by l_local hp 208
+theorem s213 (h : L2 s) (hp : (s.cpu k).pc = 213) : L2 (step prog s k v) := by l_local hp 213
+theorem s224 (h : L2 s) (hp : (s.cpu k).pc = 224) : L2 (step prog s k v) := by l_local hp 224
+theorem s228 (h : L2 s) (hp : (s.cpu k).pc = 228) : L2 (step prog s k v) := by l_local hp 228
+theorem s384 (h : L2 s) (hp : (s.cpu k).pc = 384) : L2 (step prog s k v) := by l_local hp 384
 
 /-! ### The exit -/
 
-theorem s152 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 152) : L2 (step prog s k v) := by
+theorem s191 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 191) : L2 (step prog s k v) := by
   have hcur := hF.curRun k (by omega)
   simp [run2, hp] at hcur
-  l_local hp 152
+  l_local hp 191
 
 /-- thread_exit's mark: no arrival is aimed at the running thread. -/
-theorem s153 (hF : Sch2 s) (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 153) :
+theorem s192 (hF : Sch2 s) (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 192) :
     L2 (step prog s k v) := by
   have hk := h.priv k
   have hni := hk.xNotIdle
@@ -67,7 +67,7 @@ theorem s153 (hF : Sch2 s) (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 153) :
     · simp [kpc2, pcc, hp] at he
     · have := pub_pcs _ (hF.pcLt k) hpb
       omega
-  l_open hp 153
+  l_open hp 192
   rw [gR_set (w := "dead") rfl]
   obtain ⟨Lz, Lp, Lq, hl⟩ := h.lists
   refine ⟨privs ?_ ?_, by simpa [Store.set_def] using h.busy01,
@@ -145,10 +145,10 @@ macro "l_link " hp:ident n:num : tactic =>
              · l_dead_keep $hp
              · l_aim_keep $hp))
 
-theorem s155 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 155) : L2 (step prog s k v) := by
-  l_link hp 155
-theorem s159 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 159) : L2 (step prog s k v) := by
-  l_link hp 159
+theorem s194 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 194) : L2 (step prog s k v) := by
+  l_link hp 194
+theorem s198 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 198) : L2 (step prog s k v) := by
+  l_link hp 198
 
 set_option hygiene false in
 /-- The push's compare-and-swap. -/
@@ -189,19 +189,19 @@ macro "l_push " hp:ident n:num : tactic =>
                · l_priv $hp
                l_roles $hp))
 
-theorem s156 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 156) : L2 (step prog s k v) := by
-  l_push hp 156
-theorem s160 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 160) : L2 (step prog s k v) := by
-  l_push hp 160
+theorem s195 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 195) : L2 (step prog s k v) := by
+  l_push hp 195
+theorem s199 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 199) : L2 (step prog s k v) := by
+  l_push hp 199
 
 /-! ### An exiting thread takes the block arm and switches -/
 
 /-- thread_exit's jump to `schedule`: the thread is exiting, by its
 role. -/
-theorem s164 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 164) : L2 (step prog s k v) := by
+theorem s203 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 203) : L2 (step prog s k v) := by
   have hx := (hT.cpu k).xex (by simp [keyG, tcls, hp])
   simp [exitingK, keyG, tL] at hx
-  l_local hp 164
+  l_local hp 203
 
 set_option hygiene false in
 /-- What the token says of an exiting thread's CPU at this pc. -/
@@ -209,23 +209,23 @@ macro "l_arm " hp:ident : tactic =>
   `(tactic| (have ha := (hT.cpu k).arm (by simp [keyG, tcls, awOf, $hp:ident])
              simp [exitingK, armedK, keyG, tcls, awOf, tL, $hp:ident] at ha))
 
-theorem s170 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 170) : L2 (step prog s k v) := by
+theorem s209 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 209) : L2 (step prog s k v) := by
   l_arm hp
-  l_br hp 170
+  l_br hp 209
 
-theorem s173 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 173) : L2 (step prog s k v) := by
+theorem s212 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 212) : L2 (step prog s k v) := by
   l_arm hp
-  l_local hp 173
+  l_local hp 212
 
-theorem s337 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 337) : L2 (step prog s k v) := by
+theorem s376 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 376) : L2 (step prog s k v) := by
   l_arm hp
-  l_br hp 337
+  l_br hp 376
 
 /-! ### The arrival -/
 
 /-- The arrival's choice: of the target in the CPU's hand, which has
 not exited. -/
-theorem s184 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 184) : L2 (step prog s k v) := by
+theorem s223 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 223) : L2 (step prog s k v) := by
   have hv := (hT.cpu k).hv1 (by simp [keyG, tcls, hp])
   have hw := (hT.cpu k).tgW (Or.inr (Or.inr (by simp [keyG, tcls, hp]))) hv
   simp [keyG, tL] at hv hw
@@ -236,7 +236,7 @@ theorem s184 (hT : T s) (h : L2 s) (hp : (s.cpu k).pc = 184) : L2 (step prog s k
   have hdn := ((hTT.th _ (by rw [isWorker_iff]; omega)).firmQ k hf).2.2.1
   simp [gM, tW] at hdn
   have e : ((s.cpu k).l "tg" - 5) % 8 + 5 = (s.cpu k).l "tg" := by omega
-  l_open hp 184
+  l_open hp 223
   refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?ha ?_
   case ha =>
     intro _
@@ -260,7 +260,7 @@ macro "l_wake " hp:ident n:num : tactic =>
                · l_priv $hp
                l_roles $hp))
 
-theorem s186 (h : L2 s) (hp : (s.cpu k).pc = 186) : L2 (step prog s k v) := by l_wake hp 186
+theorem s225 (h : L2 s) (hp : (s.cpu k).pc = 225) : L2 (step prog s k v) := by l_wake hp 225
 
 /-! ### The state word -/
 
@@ -275,19 +275,19 @@ macro "l_runnable " hp:ident n:num : tactic =>
                rw [e] at hs; simp [gR, readW] at hs; exact hne0 hs
              simpa [Store.set_def, hne] using hs))
 
-theorem s220 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 220) : L2 (step prog s k v) := by
-  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st220 k hp]; decide
-  l_runnable hp 220
-theorem s264 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 264) : L2 (step prog s k v) := by
-  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st264 k hp]; decide
-  l_runnable hp 264
-theorem s385 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 385) : L2 (step prog s k v) := by
-  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st385 k hp]; decide
-  l_runnable hp 385
+theorem s259 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 259) : L2 (step prog s k v) := by
+  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st259 k hp]; decide
+  l_runnable hp 259
+theorem s303 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 303) : L2 (step prog s k v) := by
+  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st303 k hp]; decide
+  l_runnable hp 303
+theorem s424 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 424) : L2 (step prog s k v) := by
+  have hne0 : s.g "state" ((s.cpu k).l "et") ≠ 0 := by rw [hF.st424 k hp]; decide
+  l_runnable hp 424
 
 /-- The pick's claim: its thread is RUNNABLE. -/
-theorem s307 (h : L2 s) (hp : (s.cpu k).pc = 307) : L2 (step prog s k v) := by
-  l_open hp 307
+theorem s346 (h : L2 s) (hp : (s.cpu k).pc = 346) : L2 (step prog s k v) := by
+  l_open hp 346
   by_cases hc : s.g "state" ((s.cpu k).l "next") = 2 <;> simp only [hc, ↓reduceIte]
   · rw [gR_set (w := "state") rfl]
     l_sched hp
@@ -300,9 +300,9 @@ theorem s307 (h : L2 s) (hp : (s.cpu k).pc = 307) : L2 (step prog s k v) := by
     l_roles hp
 
 /-- The publication: the thread switched from becomes BLOCKED. -/
-theorem s390 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 390) : L2 (step prog s k v) := by
+theorem s429 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 429) : L2 (step prog s k v) := by
   have hpl := hF.pLoc k (by omega)
-  l_open hp 390
+  l_open hp 429
   rw [gR_set (w := "state") rfl]
   refine LL.sched h k _ rfl ?hsame ?hst ?hpv ?hpriv ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_
   case hsame => intro w _ h1 h2 h3; funext i; simp [Store.set_def, h1, h2, h3]
@@ -333,20 +333,20 @@ macro "l_slot " hp:ident n:num w:str : tactic =>
              case hpriv => l_priv $hp
              l_roles $hp))
 
-theorem s338 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 338) : L2 (step prog s k v) := by
-  l_slot hp 338 "prev"
-theorem s339 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 339) : L2 (step prog s k v) := by
-  l_slot hp 339 "prevst"
+theorem s377 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 377) : L2 (step prog s k v) := by
+  l_slot hp 377 "prev"
+theorem s378 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 378) : L2 (step prog s k v) := by
+  l_slot hp 378 "prevst"
 
 /-! ### The switch -/
 
-theorem s343 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 343) : L2 (step prog s k v) := by
+theorem s382 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 382) : L2 (step prog s k v) := by
   obtain ⟨hne, hent⟩ := hF.swEntry k hp
   have hps := hF.prevSlot k (by omega)
   have hcl := self_cur hF (k := k) (by omega) (by omega)
   have hxp := (h.priv k).xPst
   simp [key2, kpc2, pcc, exiting, gR, readW, hp] at hxp
-  sstep hp 343
+  sstep hp 382
   simp only [upd_ne _ _ _ _ hne, hent]
   unfold L2 at h ⊢
   simp only [key2_upd]
@@ -368,11 +368,11 @@ theorem s343 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 343) : L2 (step prog 
 
 /-- Its test for the idle thread: a thread being published that has
 exited is a worker, so the test fails. -/
-theorem s353 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 353) : L2 (step prog s k v) := by
+theorem s392 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 392) : L2 (step prog s k v) := by
   have hpl := hF.pLoc k (by omega)
   have hidl := idl_b hF (k := k) (by omega) (by omega)
   have hsm := id_small hF k
-  l_open hp 353
+  l_open hp 392
   split <;> rename_i hc <;>
     (try simp only [beq_iff_eq] at hc) <;>
   · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_
@@ -389,9 +389,9 @@ theorem s353 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 353) : L2 (step prog 
 
 /-- Its test for a yield: an exited thread recorded SCHED_BLOCK, so
 the test fails. -/
-theorem s356 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 356) : L2 (step prog s k v) := by
+theorem s395 (hF : Sch2 s) (h : L2 s) (hp : (s.cpu k).pc = 395) : L2 (step prog s k v) := by
   have hps := hF.pstLoc k (by omega)
-  l_open hp 356
+  l_open hp 395
   split <;> rename_i hc <;>
     (try simp only [beq_iff_eq] at hc) <;>
   · refine LL.local h k _ rfl ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?hpub ?_ ?_

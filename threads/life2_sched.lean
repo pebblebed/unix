@@ -18,8 +18,8 @@ the roles (`run2`, `pk2`, `sw2`, `own2`) written at this program's
 pcs, and `sch2` reads them of every reachable state. Three clauses
 are of whole2.lean's own invariants and not loop.lean's: the thread
 an enqueue is about to store RUNNABLE is WAKING at the arrival's and
-the drain's store (`st220`, `st264`: the drain's thread is on its
-drainer's chain) and RUNNING at the yield's (`st385`: it is the
+the drain's store (`st259`, `st303`: the drain's thread is on its
+drainer's chain) and RUNNING at the yield's (`st424`: it is the
 thread switched from), so none of the three stores is to a BLOCKED
 thread.
 -/
@@ -38,15 +38,15 @@ variable {n : Nat}
 
 /-- The thread whose context a CPU runs (loop.lean's `run`). -/
 def run2 (c : Cpu) : Nat :=
-  if (c.pc = 344 ∨ c.pc = 345) ∧ c.l "fresh" = 1 then c.l "t" else c.l "self"
+  if (c.pc = 383 ∨ c.pc = 384) ∧ c.l "fresh" = 1 then c.l "t" else c.l "self"
 
 /-- loop.lean's `picked`: chose `τ` and has not yet switched to it. -/
 def pk2 (c : Cpu) (τ : Nat) : Prop :=
-  c.l "next" = τ ∧ ((275 ≤ c.pc ∧ c.pc ≤ 288) ∨ (308 ≤ c.pc ∧ c.pc ≤ 343))
+  c.l "next" = τ ∧ ((314 ≤ c.pc ∧ c.pc ≤ 327) ∨ (347 ≤ c.pc ∧ c.pc ≤ 382))
 
 /-- loop.lean's `switched`: switched from `τ`, not yet published. -/
 def sw2 (g : Store) (c : Cpu) (τ : Nat) : Prop :=
-  g "prev" c.id = τ ∧ 344 ≤ c.pc ∧ c.pc ≤ 390 ∧ ¬ (386 ≤ c.pc ∧ c.pc ≤ 388)
+  g "prev" c.id = τ ∧ 383 ≤ c.pc ∧ c.pc ≤ 429 ∧ ¬ (425 ≤ c.pc ∧ c.pc ≤ 427)
 
 /-- loop.lean's `owns`. -/
 def own2 (g : Store) (c : Cpu) (τ : Nat) : Prop := run2 c = τ ∨ pk2 c τ ∨ sw2 g c τ
@@ -55,70 +55,70 @@ def own2 (g : Store) (c : Cpu) (τ : Nat) : Prop := run2 c = τ ∨ pk2 c τ ∨
 structure Sch2 (s : Sys n) : Prop where
   ids : ∀ c, (s.cpu c).id = c.val
   small : n ≤ NCPU
-  pcLt : ∀ c, (s.cpu c).pc < 400
-  me : ∀ c, ((1 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 343) ∨ 349 ≤ (s.cpu c).pc) →
+  pcLt : ∀ c, (s.cpu c).pc < 439
+  me : ∀ c, ((1 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382) ∨ 388 ≤ (s.cpu c).pc) →
     (s.cpu c).l "me" = (s.cpu c).id
   initSelf : ∀ c, (2 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 5) → (s.cpu c).l "self" = (s.cpu c).id + 1
   runState : ∀ c, 4 ≤ (s.cpu c).pc → s.g "state" (run2 (s.cpu c)) = RUNNING
   runKind : ∀ c, 2 ≤ (s.cpu c).pc →
     (run2 (s.cpu c) = (s.cpu c).id + 1 ∨ isWorker (run2 (s.cpu c)))
-  curRun : ∀ c, (5 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 343) →
+  curRun : ∀ c, (5 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382) →
     s.g "current" (s.cpu c).id = run2 (s.cpu c)
   idleSlot : ∀ c, 6 ≤ (s.cpu c).pc → s.g "idle" (s.cpu c).id = (s.cpu c).id + 1
-  prevSlot : ∀ c, (339 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 343) →
+  prevSlot : ∀ c, (378 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382) →
     s.g "prev" (s.cpu c).id = (s.cpu c).l "cur"
-  curLocal : ∀ c, (181 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 343) →
+  curLocal : ∀ c, (220 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382) →
     (s.cpu c).l "cur" = run2 (s.cpu c)
-  idlA : ∀ c, (182 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 343) →
+  idlA : ∀ c, (221 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 382) →
     (s.cpu c).l "idl" = s.g "idle" (s.cpu c).id
-  pLoc : ∀ c, (350 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 398) →
+  pLoc : ∀ c, (389 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 437) →
     (s.cpu c).l "p" = s.g "prev" (s.cpu c).id
-  pstLoc : ∀ c, (351 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 398) →
+  pstLoc : ∀ c, (390 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 437) →
     (s.cpu c).l "pst" = s.g "prevst" (s.cpu c).id
-  idlB : ∀ c, (353 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 398) →
+  idlB : ∀ c, (392 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 437) →
     (s.cpu c).l "idl" = s.g "idle" (s.cpu c).id
-  prevWorker : ∀ c, (356 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 396) →
+  prevWorker : ∀ c, (395 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 435) →
     isWorker (s.g "prev" (s.cpu c).id)
   ownS : ∀ c τ, isWorker τ → own2 s.g (s.cpu c) τ → s.g "state" τ = RUNNING
   ownU : ∀ c c' τ, isWorker τ → own2 s.g (s.cpu c) τ → own2 s.g (s.cpu c') τ → c = c'
   /-- The arrival's RUNNABLE store is to a WAKING thread. -/
-  st220 : ∀ c, (s.cpu c).pc = 220 → s.g "state" ((s.cpu c).l "et") = WAKING
+  st259 : ∀ c, (s.cpu c).pc = 259 → s.g "state" ((s.cpu c).l "et") = WAKING
   /-- The drain's, too: its thread is on the drainer's chain. -/
-  st264 : ∀ c, (s.cpu c).pc = 264 → s.g "state" ((s.cpu c).l "et") = WAKING
+  st303 : ∀ c, (s.cpu c).pc = 303 → s.g "state" ((s.cpu c).l "et") = WAKING
   /-- The yield's is to the thread switched from, RUNNING. -/
-  st385 : ∀ c, (s.cpu c).pc = 385 → s.g "state" ((s.cpu c).l "et") = RUNNING
+  st424 : ∀ c, (s.cpu c).pc = 424 → s.g "state" ((s.cpu c).l "et") = RUNNING
   /-- The context a switch resumes begins at the entry. -/
-  swEntry : ∀ c, (s.cpu c).pc = 343 →
-    (s.cpu c).l "next" ≠ (s.cpu c).l "cur" ∧ (s.ctx ((s.cpu c).l "next")).pc = 344
+  swEntry : ∀ c, (s.cpu c).pc = 382 →
+    (s.cpu c).l "next" ≠ (s.cpu c).l "cur" ∧ (s.ctx ((s.cpu c).l "next")).pc = 383
 
 /-! ## The pc map, by evaluation -/
 
 set_option maxRecDepth 100000 in
 set_option synthInstance.maxSize 2048 in
-theorem lpc_a : ∀ p, p < 400 →
+theorem lpc_a : ∀ p, p < 439 →
     (2 ≤ p → 2 ≤ lpc p) ∧ (4 ≤ p → 4 ≤ lpc p) ∧ (6 ≤ p → 6 ≤ lpc p) ∧
-    ((lpc p = 91 ∨ lpc p = 92) ↔ (p = 344 ∨ p = 345)) ∧
-    (((1 ≤ p ∧ p ≤ 343) ∨ 349 ≤ p) → (1 ≤ lpc p ∧ lpc p ≤ 90) ∨ 96 ≤ lpc p) ∧
+    ((lpc p = 91 ∨ lpc p = 92) ↔ (p = 383 ∨ p = 384)) ∧
+    (((1 ≤ p ∧ p ≤ 382) ∨ 388 ≤ p) → (1 ≤ lpc p ∧ lpc p ≤ 90) ∨ 96 ≤ lpc p) ∧
     ((2 ≤ p ∧ p ≤ 5) → 2 ≤ lpc p ∧ lpc p ≤ 5) ∧
-    ((5 ≤ p ∧ p ≤ 343) → 5 ≤ lpc p ∧ lpc p ≤ 90) ∧
-    ((181 ≤ p ∧ p ≤ 343) → 20 ≤ lpc p ∧ lpc p ≤ 90) ∧
-    ((182 ≤ p ∧ p ≤ 343) → 21 ≤ lpc p ∧ lpc p ≤ 90) ∧
-    ((339 ≤ p ∧ p ≤ 343) → 86 ≤ lpc p ∧ lpc p ≤ 90) := by decide +kernel
+    ((5 ≤ p ∧ p ≤ 382) → 5 ≤ lpc p ∧ lpc p ≤ 90) ∧
+    ((220 ≤ p ∧ p ≤ 382) → 20 ≤ lpc p ∧ lpc p ≤ 90) ∧
+    ((221 ≤ p ∧ p ≤ 382) → 21 ≤ lpc p ∧ lpc p ≤ 90) ∧
+    ((378 ≤ p ∧ p ≤ 382) → 86 ≤ lpc p ∧ lpc p ≤ 90) := by decide +kernel
 
 set_option maxRecDepth 100000 in
 set_option synthInstance.maxSize 2048 in
-theorem lpc_b : ∀ p, p < 400 →
-    ((350 ≤ p ∧ p ≤ 398) → 97 ≤ lpc p ∧ lpc p ≤ 117) ∧
-    ((351 ≤ p ∧ p ≤ 398) → 98 ≤ lpc p ∧ lpc p ≤ 117) ∧
-    ((353 ≤ p ∧ p ≤ 398) → 100 ≤ lpc p ∧ lpc p ≤ 117) ∧
-    ((356 ≤ p ∧ p ≤ 396) → 103 ≤ lpc p ∧ lpc p ≤ 115) ∧
-    (((275 ≤ p ∧ p ≤ 288) ∨ (308 ≤ p ∧ p ≤ 343)) →
+theorem lpc_b : ∀ p, p < 439 →
+    ((389 ≤ p ∧ p ≤ 437) → 97 ≤ lpc p ∧ lpc p ≤ 117) ∧
+    ((390 ≤ p ∧ p ≤ 437) → 98 ≤ lpc p ∧ lpc p ≤ 117) ∧
+    ((392 ≤ p ∧ p ≤ 437) → 100 ≤ lpc p ∧ lpc p ≤ 117) ∧
+    ((395 ≤ p ∧ p ≤ 435) → 103 ≤ lpc p ∧ lpc p ≤ 115) ∧
+    (((314 ≤ p ∧ p ≤ 327) ∨ (347 ≤ p ∧ p ≤ 382)) →
       41 ≤ lpc p ∧ lpc p ≤ 90 ∧ ¬ Scheduler.Whole2.inScan (phi p)) ∧
-    ((344 ≤ p ∧ p ≤ 390 ∧ ¬ (386 ≤ p ∧ p ≤ 388)) → 91 ≤ lpc p ∧ lpc p ≤ 109 ∧ lpc p ≠ 107) ∧
-    (p = 220 → lpc p = 31) ∧ (p = 343 → lpc p = 90) := by decide +kernel
+    ((383 ≤ p ∧ p ≤ 429 ∧ ¬ (425 ≤ p ∧ p ≤ 427)) → 91 ≤ lpc p ∧ lpc p ≤ 109 ∧ lpc p ≠ 107) ∧
+    (p = 259 → lpc p = 31) ∧ (p = 382 → lpc p = 90) := by decide +kernel
 
-theorem lpc_big {p : Nat} (h : 400 ≤ p) : 118 < lpc p := by
-  have h1 : phi p = p - 161 := by
+theorem lpc_big {p : Nat} (h : 439 ≤ p) : 118 < lpc p := by
+  have h1 : phi p = p - 200 := by
     unfold phi; split
     · omega
     · split <;> omega
@@ -153,7 +153,7 @@ theorem br_of {c a b : Sys n} {L : Scheduler.Whole2.Lists n} (he : rm.absS c = r
     rw [← rel_word rm he (w := "state") (by decide) τ]
     exact Scheduler.Whole2.state_of_abs hS h hx
 
-theorem run2_br {c b : Sys n} (hB : Br c b) (k : Fin n) (hlt : (c.cpu k).pc < 400) :
+theorem run2_br {c b : Sys n} (hB : Br c b) (k : Fin n) (hlt : (c.cpu k).pc < 439) :
     Scheduler.Loop.run (b.cpu k) = run2 (c.cpu k) := by
   have hpc := (lpc_a _ hlt).2.2.2.1
   rw [← hB.pc k] at hpc
@@ -162,7 +162,7 @@ theorem run2_br {c b : Sys n} (hB : Br c b) (k : Fin n) (hlt : (c.cpu k).pc < 40
     hB.loc k "t" (by decide) (by decide) (by decide),
     hB.loc k "self" (by decide) (by decide) (by decide)]
 
-theorem own2_br {c b : Sys n} (hB : Br c b) (k : Fin n) (hlt : (c.cpu k).pc < 400) {τ : Nat}
+theorem own2_br {c b : Sys n} (hB : Br c b) (k : Fin n) (hlt : (c.cpu k).pc < 439) {τ : Nat}
     (h : own2 c.g (c.cpu k) τ) : Scheduler.Loop.owns b.g (b.cpu k) τ := by
   rcases h with h | ⟨hn, hp⟩ | ⟨hv, hp⟩
   · exact Or.inl ((run2_br hB k hlt).trans h)
@@ -182,7 +182,7 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
   obtain ⟨b, hb, hE, -, Q, L, hJ, hW, hS, -, -⟩ := Scheduler.Whole2.rel_reach hn ha
   have hI := (Scheduler.Loop.bound_reach hn hb).1
   have hB : Br c b := br_of he hE hS
-  have hlt : ∀ k, (c.cpu k).pc < 400 := fun k => by
+  have hlt : ∀ k, (c.cpu k).pc < 439 := fun k => by
     apply Classical.byContradiction
     intro hge
     have h1 := lpc_big (p := (c.cpu k).pc) (by omega)
@@ -193,7 +193,7 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
   have hid : ∀ k : Fin n, (c.cpu k).id = k.val := fun k => by rw [← hB.id k]; exact hI.ids k
   have hpa : ∀ k, (a.cpu k).pc = phi (c.cpu k).pc := fun k => rel_pc rm he k
   -- the thread switched from, at sched_finish's stores
-  have hpLoc : ∀ k, (350 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 398) →
+  have hpLoc : ∀ k, (389 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 437) →
       (c.cpu k).l "p" = c.g "prev" (c.cpu k).id := fun k hp => by
     have := (hI.cpu k).pLoc (by rw [hB.pc k]; exact (lpc_b _ (hlt k)).1 hp)
     rwa [hB.loc k "p" (by decide) (by decide) (by decide), hB.id k,
@@ -206,7 +206,7 @@ theorem sch2 (hn : n ≤ NCPU) {c : Sys n} (h : Reach prog (init n) c) : Sch2 c 
       idleSlot := fun k hp => ?_, prevSlot := fun k hp => ?_, curLocal := fun k hp => ?_,
       idlA := fun k hp => ?_, pLoc := hpLoc, pstLoc := fun k hp => ?_, idlB := fun k hp => ?_,
       prevWorker := fun k hp => ?_, ownS := hownS, ownU := fun k k' τ hw h1 h2 => ?_,
-      st220 := fun k hp => ?_, st264 := fun k hp => ?_, st385 := fun k hp => ?_,
+      st259 := fun k hp => ?_, st303 := fun k hp => ?_, st424 := fun k hp => ?_,
       swEntry := fun k hp => ?_ }
   · have := (hI.cpu k).me (by rw [hB.pc k]; exact (lpc_a _ (hlt k)).2.2.2.2.1 hp)
     rwa [hB.loc k "me" (by decide) (by decide) (by decide), hB.id k] at this

@@ -16,11 +16,11 @@ discipline assumed of the run.
 ## The program's floating-point code
 
 life2.lean's `work` has fpu_loop.lean's statements at fpu_loop.lean's
-pc + 113: exec's write of the thread's own area at 125..128 (the
+pc + 152: exec's write of the thread's own area at 164..167 (the
 choice, the mark cleared, the area, the ghost), the return to ring 3
-at 131..142 (the test of the owner and the mark at 132..134, the skip
-at 135..137, the load at 138..141), ring 3 at 142..146 and the save at
-147, 148. And three windows fpu_loop.lean's program does not have:
+at 170..181 (the test of the owner and the mark at 171..173, the skip
+at 174..176, the load at 177..180), ring 3 at 181..185 and the save at
+186, 187. And three windows fpu_loop.lean's program does not have:
 
 * a new thread's first act (user_thread_start), 12..18: the start
   flag read (12, 13), the mark cleared (14), the start block's image
@@ -28,9 +28,9 @@ at 135..137, the load at 138..141), ring 3 at 142..146 and the save at
   the flag cleared (18);
 * thread_free's reset of the record `ct` (thread_unit_reset), 39..41:
   its mark (39), its area (40) and its ghost (41) zeroed;
-* the fork, in thread_create: the maker's area read (102) into the
-  new record's start block (103), the ghost `want` of the maker's
-  state (104, 105), the start flag set (106).
+* the fork, in thread_create: the maker's area read (141) into the
+  new record's start block (142), the ghost `want` of the maker's
+  state (143, 144), the start flag set (145).
 
 ## What is proved
 
@@ -69,8 +69,8 @@ The theorems, with the thread named by the CPU's control block:
 * `skip_sound_life`: where the return loads nothing the registers
   are the thread's state already.
 * `val_step_life`: a step changes `val[t]` only if it is the ghost of
-  the running thread's own write (exec's or the first act's, 128 and
-  17), of its ring 3 (145), or of thread_free's reset of a record no
+  the running thread's own write (exec's or the first act's, 167 and
+  17), of its ring 3 (184), or of thread_free's reset of a record no
   CPU runs (41).
 * `fork_state`: a new thread's state after its first act (18) is the
   state its maker had at the fork; `start_block`: a start block whose
@@ -81,7 +81,7 @@ The theorems, with the thread named by the CPU's control block:
 PLAN.md's item states the fork's clause as `start[t] = 1 → sblk[t] =
 want[t]`, with no window. It holds on every execution
 hal/fpu_life_sim.py runs, and it is not what is proved: between the
-creator's store of the image (103) and of the ghost (105) the clause
+creator's store of the image (142) and of the ghost (144) the clause
 holds of the record only if its flag is clear, which is true (the
 record's last thread ran its first act before it exited, or the
 record was never made) and is not a clause of any invariant here or
@@ -129,7 +129,7 @@ variable {n : Nat}
 /-- The pcs of thread_free's reset with `ct` in hand. -/
 def inReset (pc : Nat) : Prop := 39 ≤ pc ∧ pc ≤ 41
 /-- The pcs of thread_create's start block with `ct` in hand. -/
-def inFork (pc : Nat) : Prop := 102 ≤ pc ∧ pc ≤ 106
+def inFork (pc : Nat) : Prop := 141 ≤ pc ∧ pc ≤ 145
 
 structure Facts (s : Sys n) : Prop where
   sch : Sched s
@@ -185,9 +185,9 @@ theorem run_ne_blk {s : Sys n} {a b : Nat} (ha : s.g "state" a = RUNNING)
 
 /-- Where a thread's area is not its state, by the thread the CPU
 runs: between the kernel's write of the area and the ghost's (the
-first act, 17; exec, 128), and from ring 3's first write of the
-registers to the save (146..148). -/
-abbrev bdirty (pc : Nat) : Prop := pc = 17 ∨ pc = 128 ∨ (146 ≤ pc ∧ pc ≤ 148)
+first act, 17; exec, 167), and from ring 3's first write of the
+registers to the save (185..187). -/
+abbrev bdirty (pc : Nat) : Prop := pc = 17 ∨ pc = 167 ∨ (185 ≤ pc ∧ pc ≤ 187)
 /-- The thread whose area a CPU has made not its state: its own in
 `bdirty`, and the record thread_free zeroes between the area and the
 ghost (41). -/
@@ -195,10 +195,10 @@ abbrev dirty (c : Cpu) (τ : Nat) : Prop := (bdirty c.pc ∧ c.l "self" = τ) �
 /-- Where a CPU's registers are not the area of the thread its owner
 and that thread's mark name: inside the load, and from ring 3's write
 to the save. -/
-abbrev vdirty (pc : Nat) : Prop := pc = 139 ∨ pc = 140 ∨ (145 ≤ pc ∧ pc ≤ 148)
+abbrev vdirty (pc : Nat) : Prop := pc = 178 ∨ pc = 179 ∨ (184 ≤ pc ∧ pc ≤ 187)
 abbrev vd (c : Cpu) (τ : Nat) : Prop := vdirty c.pc ∧ c.l "self" = τ
 /-- The creator between the start block's image and its ghost. -/
-abbrev forking (c : Cpu) (τ : Nat) : Prop := (c.pc = 104 ∨ c.pc = 105) ∧ c.l "ct" = τ
+abbrev forking (c : Cpu) (τ : Nat) : Prop := (c.pc = 143 ∨ c.pc = 144) ∧ c.l "ct" = τ
 
 /-- The per-CPU clauses. -/
 structure CpuF (g : Store) (c : Cpu) : Prop where
@@ -213,24 +213,24 @@ structure CpuF (g : Store) (c : Cpu) : Prop where
   rclr : c.pc = 40 → g "fcpu" (c.l "ct") = 0
   r41 : c.pc = 41 → g "area" (c.l "ct") = 0
   /-- The fork: the maker's state into the start block and the ghost. -/
-  c103 : c.pc = 103 → c.l "im" = g "val" (c.l "self")
-  c104 : (c.pc = 104 ∨ c.pc = 105) → g "sblk" (c.l "ct") = g "val" (c.l "self")
-  c105 : c.pc = 105 → c.l "gv" = g "val" (c.l "self")
-  c106 : c.pc = 106 → g "sblk" (c.l "ct") = g "want" (c.l "ct")
-  /-- hal/fpu_loop.lean's, 113 on. -/
-  r3 : ((142 ≤ c.pc ∧ c.pc ≤ 144) ∨ (146 ≤ c.pc ∧ c.pc ≤ 148)) →
+  c142 : c.pc = 142 → c.l "im" = g "val" (c.l "self")
+  c143 : (c.pc = 143 ∨ c.pc = 144) → g "sblk" (c.l "ct") = g "val" (c.l "self")
+  c144 : c.pc = 144 → c.l "gv" = g "val" (c.l "self")
+  c145 : c.pc = 145 → g "sblk" (c.l "ct") = g "want" (c.l "ct")
+  /-- hal/fpu_loop.lean's, 152 on. -/
+  r3 : ((181 ≤ c.pc ∧ c.pc ≤ 183) ∨ (185 ≤ c.pc ∧ c.pc ≤ 187)) →
     g "reg" c.id = g "val" (c.l "self")
-  r32 : c.pc = 145 → g "reg" c.id = c.l "v"
-  r35 : c.pc = 148 → c.l "r" = g "reg" c.id
-  marked : ((135 ≤ c.pc ∧ c.pc ≤ 137) ∨ (142 ≤ c.pc ∧ c.pc ≤ 148)) →
+  r32 : c.pc = 184 → g "reg" c.id = c.l "v"
+  r35 : c.pc = 187 → c.l "r" = g "reg" c.id
+  marked : ((174 ≤ c.pc ∧ c.pc ≤ 176) ∨ (181 ≤ c.pc ∧ c.pc ≤ 187)) →
     g "owner" c.id = c.l "self" ∧ g "fcpu" (c.l "self") = c.id + 1
-  clr : (c.pc = 127 ∨ c.pc = 128) → g "fcpu" (c.l "self") = 0
-  a15 : c.pc = 128 → g "area" (c.l "self") = c.l "v"
-  oLoc : (c.pc = 133 ∨ c.pc = 134) → c.l "o" = g "owner" c.id
-  fLoc : c.pc = 134 → c.l "f" = g "fcpu" (c.l "self")
-  own : (139 ≤ c.pc ∧ c.pc ≤ 141) → g "owner" c.id = c.l "self"
-  a27 : c.pc = 140 → c.l "a" = g "area" (c.l "self")
-  r28 : c.pc = 141 → g "reg" c.id = g "area" (c.l "self")
+  clr : (c.pc = 166 ∨ c.pc = 167) → g "fcpu" (c.l "self") = 0
+  a15 : c.pc = 167 → g "area" (c.l "self") = c.l "v"
+  oLoc : (c.pc = 172 ∨ c.pc = 173) → c.l "o" = g "owner" c.id
+  fLoc : c.pc = 173 → c.l "f" = g "fcpu" (c.l "self")
+  own : (178 ≤ c.pc ∧ c.pc ≤ 180) → g "owner" c.id = c.l "self"
+  a27 : c.pc = 179 → c.l "a" = g "area" (c.l "self")
+  r28 : c.pc = 180 → g "reg" c.id = g "area" (c.l "self")
 
 structure FInv (s : Sys n) : Prop where
   cpu : ∀ k, CpuF s.g (s.cpu k)
@@ -244,15 +244,15 @@ structure FInv (s : Sys n) : Prop where
   fork : ∀ τ, s.g "start" τ = 1 → s.g "sblk" τ = s.g "want" τ ∨ ∃ k : Fin n, forking (s.cpu k) τ
   /-- A saved context resumes after the switch (or is the unused
   initial one). -/
-  ctx : ∀ τ, (s.ctx τ).pc = 344 ∨ (s.ctx τ).pc = 0
+  ctx : ∀ τ, (s.ctx τ).pc = 383 ∨ (s.ctx τ).pc = 0
 
 /-- The words the clauses read of a thread. -/
 def fw (w : String) : Bool :=
   w == "val" || w == "area" || w == "fcpu" || w == "start" || w == "sblk" || w == "want"
 
 /-- The pcs at which the clauses read the CPU's `self`, and its `ct`. -/
-def selfR (pc : Nat) : Prop := 13 ≤ pc ∧ pc ≤ 148
-def ctR (pc : Nat) : Prop := pc = 40 ∨ pc = 41 ∨ (104 ≤ pc ∧ pc ≤ 106)
+def selfR (pc : Nat) : Prop := 13 ≤ pc ∧ pc ≤ 187
+def ctR (pc : Nat) : Prop := pc = 40 ∨ pc = 41 ∨ (143 ≤ pc ∧ pc ≤ 145)
 
 theorem CpuF.congr {g g' : Store} {c : Cpu} (h : CpuF g c)
     (hr : g' "reg" c.id = g "reg" c.id) (ho : g' "owner" c.id = g "owner" c.id)
@@ -271,14 +271,14 @@ theorem CpuF.congr {g g' : Store} {c : Cpu} (h : CpuF g c)
     exact h.fv hp
   rclr := fun hp => by rw [hc (by unfold ctR; omega) "fcpu" rfl]; exact h.rclr hp
   r41 := fun hp => by rw [hc (by unfold ctR; omega) "area" rfl]; exact h.r41 hp
-  c103 := fun hp => by rw [hs (by unfold selfR; omega) "val" rfl]; exact h.c103 hp
-  c104 := fun hp => by
+  c142 := fun hp => by rw [hs (by unfold selfR; omega) "val" rfl]; exact h.c142 hp
+  c143 := fun hp => by
     rw [hc (by unfold ctR; omega) "sblk" rfl, hs (by unfold selfR; omega) "val" rfl]
-    exact h.c104 hp
-  c105 := fun hp => by rw [hs (by unfold selfR; omega) "val" rfl]; exact h.c105 hp
-  c106 := fun hp => by
+    exact h.c143 hp
+  c144 := fun hp => by rw [hs (by unfold selfR; omega) "val" rfl]; exact h.c144 hp
+  c145 := fun hp => by
     rw [hc (by unfold ctR; omega) "sblk" rfl, hc (by unfold ctR; omega) "want" rfl]
-    exact h.c106 hp
+    exact h.c145 hp
   r3 := fun hp => by rw [hr, hs (by unfold selfR; omega) "val" rfl]; exact h.r3 hp
   r32 := fun hp => by rw [hr]; exact h.r32 hp
   r35 := fun hp => by rw [hr]; exact h.r35 hp
@@ -294,12 +294,12 @@ theorem CpuF.congr {g g' : Store} {c : Cpu} (h : CpuF g c)
 
 /-- The pcs at which no clause speaks of the CPU. -/
 def quiet (pc : Nat) : Prop :=
-  pc ≤ 12 ∨ (19 ≤ pc ∧ pc ≤ 39) ∨ (42 ≤ pc ∧ pc ≤ 102) ∨ (107 ≤ pc ∧ pc ≤ 126) ∨
-    (129 ≤ pc ∧ pc ≤ 132) ∨ pc = 138 ∨ 149 ≤ pc
+  pc ≤ 12 ∨ (19 ≤ pc ∧ pc ≤ 39) ∨ (42 ≤ pc ∧ pc ≤ 141) ∨ (146 ≤ pc ∧ pc ≤ 165) ∨
+    (168 ≤ pc ∧ pc ≤ 171) ∨ pc = 177 ∨ 188 ≤ pc
 
 instance : DecidablePred quiet := fun pc =>
-  inferInstanceAs (Decidable (pc ≤ 12 ∨ (19 ≤ pc ∧ pc ≤ 39) ∨ (42 ≤ pc ∧ pc ≤ 102) ∨
-    (107 ≤ pc ∧ pc ≤ 126) ∨ (129 ≤ pc ∧ pc ≤ 132) ∨ pc = 138 ∨ 149 ≤ pc))
+  inferInstanceAs (Decidable (pc ≤ 12 ∨ (19 ≤ pc ∧ pc ≤ 39) ∨ (42 ≤ pc ∧ pc ≤ 141) ∨
+    (146 ≤ pc ∧ pc ≤ 165) ∨ (168 ≤ pc ∧ pc ≤ 171) ∨ pc = 177 ∨ 188 ≤ pc))
 
 theorem CpuF.quiet {g : Store} {c : Cpu} (hq : quiet c.pc) : CpuF g c := by
   unfold FpuLife.quiet at hq
@@ -317,7 +317,7 @@ theorem FInv.quiet {s s' : Sys n} (hF : FInv s) (k : Fin n)
     (hg : ∀ w, fpuW w = true → ∀ i, s'.g w i = s.g w i)
     (ho : ∀ j, j ≠ k → s'.cpu j = s.cpu j)
     (hq : quiet (s.cpu k).pc) (hq' : quiet (s'.cpu k).pc)
-    (hctx : ∀ τ, (s'.ctx τ).pc = 344 ∨ (s'.ctx τ).pc = 0) : FInv s' where
+    (hctx : ∀ τ, (s'.ctx τ).pc = 383 ∨ (s'.ctx τ).pc = 0) : FInv s' where
   cpu := fun j => by
     by_cases hjk : j = k
     · subst hjk; exact CpuF.quiet hq'
@@ -358,7 +358,7 @@ theorem FInv.next {s : Sys n} (k : Fin n) (g' : Store) (c' : Cpu)
       g' "reg" j.val = g' "area" τ ∨ (j = k ∧ vd c' τ) ∨ (j ≠ k ∧ vd (s.cpu j) τ))
     (hfork : ∀ τ, g' "start" τ = 1 →
       g' "sblk" τ = g' "want" τ ∨ forking c' τ ∨ ∃ j, j ≠ k ∧ forking (s.cpu j) τ)
-    (hctx : ∀ τ, (s.ctx τ).pc = 344 ∨ (s.ctx τ).pc = 0) :
+    (hctx : ∀ τ, (s.ctx τ).pc = 383 ∨ (s.ctx τ).pc = 0) :
     FInv { g := g', cpu := upd s.cpu k c', ctx := s.ctx } where
   cpu := fun j => by
     show CpuF g' (upd s.cpu k c' j)
@@ -570,17 +570,17 @@ def genOK (p : Nat) : Bool :=
 
 /-- The instructions argued one by one. -/
 def handPc (p : Nat) : Prop :=
-  (12 ≤ p ∧ p ≤ 18) ∨ (39 ≤ p ∧ p ≤ 41) ∨ (102 ≤ p ∧ p ≤ 106) ∨ (126 ≤ p ∧ p ≤ 128) ∨
-    (132 ≤ p ∧ p ≤ 148)
+  (12 ≤ p ∧ p ≤ 18) ∨ (39 ≤ p ∧ p ≤ 41) ∨ (141 ≤ p ∧ p ≤ 145) ∨ (165 ≤ p ∧ p ≤ 167) ∨
+    (171 ≤ p ∧ p ≤ 187)
 
 instance : DecidablePred handPc := fun p =>
-  inferInstanceAs (Decidable ((12 ≤ p ∧ p ≤ 18) ∨ (39 ≤ p ∧ p ≤ 41) ∨ (102 ≤ p ∧ p ≤ 106) ∨
-    (126 ≤ p ∧ p ≤ 128) ∨ (132 ≤ p ∧ p ≤ 148)))
+  inferInstanceAs (Decidable ((12 ≤ p ∧ p ≤ 18) ∨ (39 ≤ p ∧ p ≤ 41) ∨ (141 ≤ p ∧ p ≤ 145) ∨
+    (165 ≤ p ∧ p ≤ 167) ∨ (171 ≤ p ∧ p ≤ 187)))
 
 set_option maxRecDepth 100000 in
 /-- Every instruction is one of those, or argued by hand, or the
 prepared context, or the switch. -/
-theorem gen_tbl : ∀ p, p < 400 → (genOK p || decide (handPc p) || p == 189 || p == 343) = true := by
+theorem gen_tbl : ∀ p, p < 439 → (genOK p || decide (handPc p) || p == 228 || p == 382) = true := by
   decide +kernel
 
 theorem step_gen {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
@@ -614,14 +614,14 @@ theorem step_gen {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
 /-- The switch: the saved context resumes after it, and the resumed
 one does. -/
 theorem step_sw {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
-    (hp : (c.cpu k).pc = 343) : FInv (step prog c k v) := by
+    (hp : (c.cpu k).pc = 382) : FInv (step prog c k v) := by
   have hins : prog[(c.cpu k).pc]? = some (.switch (.var "cur") (.var "next")) := by
-    rw [hp]; exact Threads.Life2.at_343
-  have hctx : ∀ τ, (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 344 ∨
+    rw [hp]; exact Threads.Life2.at_382
+  have hctx : ∀ τ, (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 383 ∨
       (upd c.ctx ((c.cpu k).l "cur") ⟨(c.cpu k).pc + 1, (c.cpu k).l⟩ τ).pc = 0 := by
     intro τ
     by_cases e : τ = (c.cpu k).l "cur"
-    · subst e; rw [upd_same]; left; show (c.cpu k).pc + 1 = 344; omega
+    · subst e; rw [upd_same]; left; show (c.cpu k).pc + 1 = 383; omega
     · rw [upd_ne _ _ _ _ e]; exact hF.ctx τ
   rw [Model.Switch.step_switch c k v hins]
   refine hF.quiet k (fun _ _ _ => rfl) (fun j hjk => upd_ne _ _ _ _ hjk)
@@ -635,17 +635,17 @@ theorem step_sw {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
 
 /-- The prepared context begins after the switch. -/
 theorem step_ci {c : Sys n} (hF : FInv c) (k : Fin n) (v : Nat)
-    (hp : (c.cpu k).pc = 189) : FInv (step prog c k v) := by
-  have hins : prog[(c.cpu k).pc]? = some (.ctxinit (.var "t") 344) := by
-    rw [hp]; exact Threads.Life2.at_189
+    (hp : (c.cpu k).pc = 228) : FInv (step prog c k v) := by
+  have hins : prog[(c.cpu k).pc]? = some (.ctxinit (.var "t") 383) := by
+    rw [hp]; exact Threads.Life2.at_228
   rw [Model.Switch.step_ctxinit c k v hins]
   refine hF.quiet k (fun _ _ _ => rfl) (fun j hjk => upd_ne _ _ _ _ hjk)
     (by unfold FpuLife.quiet; omega) ?_ ?_
   · show FpuLife.quiet (upd c.cpu k { c.cpu k with pc := (c.cpu k).pc + 1 } k).pc
     rw [upd_same]; unfold FpuLife.quiet; show _ ≤ 12 ∨ _; simp only []; omega
   · intro τ
-    show (upd c.ctx ((c.cpu k).l "t") ⟨344, (c.cpu k).l⟩ τ).pc = 344 ∨
-      (upd c.ctx ((c.cpu k).l "t") ⟨344, (c.cpu k).l⟩ τ).pc = 0
+    show (upd c.ctx ((c.cpu k).l "t") ⟨383, (c.cpu k).l⟩ τ).pc = 383 ∨
+      (upd c.ctx ((c.cpu k).l "t") ⟨383, (c.cpu k).l⟩ τ).pc = 0
     by_cases e : τ = (c.cpu k).l "t"
     · subst e; rw [upd_same]; exact Or.inl rfl
     · rw [upd_ne _ _ _ _ e]; exact hF.ctx τ
@@ -861,20 +861,20 @@ theorem step_reset {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat
 
 /-- The start block: the maker's state, and its ghost. -/
 theorem step_fork {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
-    (hh : 102 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 106) : FInv (step prog c k v) := by
+    (hh : 141 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 145) : FInv (step prog c k v) := by
   have hc := hF.cpu k
   have hw : inWork (c.cpu k).pc := by unfold inWork; omega
   have hf : inFork (c.cpu k).pc := hh
-  pc_cases (c.cpu k).pc : 102 .. 107 with hp
+  pc_cases (c.cpu k).pc : 141 .. 146 with hp
   · omega
-  · have ha := hF.area_self hX k hw (by unfold bdirty; omega)   -- 102 the maker's area
-    fstep hp 102
+  · have ha := hF.area_self hX k hw (by unfold bdirty; omega)   -- 141 the maker's area
+    fstep hp 141
     lstep
     constructor
     cf_vac
     · intro _; simpa [upd_apply] using ha
-  · have him := hc.c103 hp                                    -- 103 into the start block
-    fstep hp 103
+  · have him := hc.c142 hp                                    -- 142 into the start block
+    fstep hp 142
     refine FInv.next k _ _ (others_ct hX hF k (Or.inr hf) "sblk" rfl _) ?_ (by akeep) (by vkeep) ?_
       hF.ctx
     · constructor
@@ -890,8 +890,8 @@ theorem step_fork {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact Or.inl h
         · exact absurd h.1 (by omega)
         · exact Or.inr (Or.inr h)
-  · have hsb := hc.c104 (Or.inl hp)                           -- 104 the maker's ghost
-    fstep hp 104
+  · have hsb := hc.c143 (Or.inl hp)                           -- 143 the maker's ghost
+    fstep hp 143
     refine FInv.next k _ _ (by exact fun j _ => hF.cpu j) ?_ (by akeep) (by vkeep)
       (by exact hF.fork_keep k (by kept) (by kept) (by kept)
             (fun τ h => ⟨Or.inr rfl, by simpa [upd_apply] using h.2⟩)) hF.ctx
@@ -899,9 +899,9 @@ theorem step_fork {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
     cf_vac
     · intro _; simpa [upd_apply] using hsb
     · intro _; simp [upd_apply]
-  · have hsb := hc.c104 (Or.inr hp)                           -- 105 into `want`
-    have hgv := hc.c105 hp
-    fstep hp 105
+  · have hsb := hc.c143 (Or.inr hp)                           -- 144 into `want`
+    have hgv := hc.c144 hp
+    fstep hp 144
     refine FInv.next k _ _ (others_ct hX hF k (Or.inr hf) "want" rfl _) ?_ (by akeep) (by vkeep) ?_
       hF.ctx
     · constructor
@@ -917,8 +917,8 @@ theorem step_fork {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact Or.inl h
         · exact absurd h.2.symm e
         · exact Or.inr (Or.inr h)
-  · have h6 := hc.c106 hp                                     -- 106 the flag set
-    fstep hp 106
+  · have h6 := hc.c145 hp                                     -- 145 the flag set
+    fstep hp 145
     refine FInv.next k _ _ (others_ct hX hF k (Or.inr hf) "start" rfl _)
       (CpuF.quiet (by unfold FpuLife.quiet; (try dsimp only); omega)) (by akeep) (by vkeep) ?_ hF.ctx
     intro τ h1
@@ -935,12 +935,12 @@ theorem step_fork {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
 /-- exec's write of the thread's own area: hal/fpu_loop.lean's
 13..15. -/
 theorem step_exec {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
-    (hh : 126 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 128) : FInv (step prog c k v) := by
+    (hh : 165 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 167) : FInv (step prog c k v) := by
   have hc := hF.cpu k
   have hw : inWork (c.cpu k).pc := by unfold inWork; omega
-  pc_cases (c.cpu k).pc : 126 .. 129 with hp
+  pc_cases (c.cpu k).pc : 165 .. 168 with hp
   · omega
-  · fstep hp 126                                              -- 126 the writer clears its mark
+  · fstep hp 165                                              -- 165 the writer clears its mark
     refine FInv.next k _ _ (others_self hX hF k hw "fcpu" rfl _) ?_ (by akeep) ?_ (by fkeep) hF.ctx
     · constructor
       cf_vac
@@ -955,8 +955,8 @@ theorem step_exec {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact Or.inl h
         · exact absurd hv.1 (by unfold vdirty; omega)
         · exact Or.inr (Or.inr h)
-  · have hclr := hc.clr (Or.inl hp)                           -- 127 the image into the area
-    fstep hp 127
+  · have hclr := hc.clr (Or.inl hp)                           -- 166 the image into the area
+    fstep hp 166
     refine FInv.next k _ _ (others_self hX hF k hw "area" rfl _) ?_ ?_ ?_ (by fkeep) hF.ctx
     · constructor
       cf_vac
@@ -980,8 +980,8 @@ theorem step_exec {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact Or.inl h
         · exact absurd hv.1 (by unfold vdirty; omega)
         · exact Or.inr (Or.inr h)
-  · have ha := hc.a15 hp                                      -- 128 the ghost follows
-    fstep hp 128
+  · have ha := hc.a15 hp                                      -- 167 the ghost follows
+    fstep hp 167
     refine FInv.next k _ _ (others_self hX hF k hw "val" rfl _)
       (CpuF.quiet (by unfold FpuLife.quiet; (try dsimp only); omega)) ?_ (by vkeep) (by fkeep) hF.ctx
     intro τ
@@ -997,32 +997,32 @@ theorem step_exec {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
 /-- The return to ring 3, ring 3 and the save: hal/fpu_loop.lean's
 19..35. -/
 theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
-    (hh : 132 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 148) : FInv (step prog c k v) := by
+    (hh : 171 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 187) : FInv (step prog c k v) := by
   have hS := hX.sch
   have hid := hS.ids k
   have hc := hF.cpu k
   have hw : inWork (c.cpu k).pc := by unfold inWork; omega
   have hme := hS.me k hw
-  pc_cases (c.cpu k).pc : 132 .. 149 with hp
+  pc_cases (c.cpu k).pc : 171 .. 188 with hp
   · omega
-  · fstep hp 132                                              -- 132 the owner read
+  · fstep hp 171                                              -- 171 the owner read
     lstep
     constructor
     cf_vac
     · intro _; simp [upd_apply]
-  · have ho := hc.oLoc (Or.inl hp)                            -- 133 the mark read
-    fstep hp 133
+  · have ho := hc.oLoc (Or.inl hp)                            -- 172 the mark read
+    fstep hp 172
     lstep
     constructor
     cf_vac
     · intro _; simpa [upd_apply] using ho
     · intro _; simp [upd_apply]
-  · have ho := hc.oLoc (Or.inr hp)                            -- 134 the test
+  · have ho := hc.oLoc (Or.inr hp)                            -- 173 the test
     have hf := hc.fLoc hp
     by_cases hcnd : (c.cpu k).l "o" = (c.cpu k).l "self" ∧ (c.cpu k).l "f" = (c.cpu k).id + 1
     · have hcb : ((c.cpu k).l "o" == (c.cpu k).l "self" &&
           (c.cpu k).l "f" == (c.cpu k).id + 1) = true := by simpa using hcnd
-      fstep hp 134; simp only [hcb, ↓reduceIte]
+      fstep hp 173; simp only [hcb, ↓reduceIte]
       lstep
       constructor
       cf_vac
@@ -1031,35 +1031,35 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
     · have hcb : ((c.cpu k).l "o" == (c.cpu k).l "self" &&
           (c.cpu k).l "f" == (c.cpu k).id + 1) = false :=
         Bool.eq_false_iff.2 (fun h => hcnd (by simpa using h))
-      fstep hp 134; simp only [hcb, Bool.false_eq_true, ↓reduceIte]
+      fstep hp 173; simp only [hcb, Bool.false_eq_true, ↓reduceIte]
       lstep
       exact CpuF.quiet (by unfold FpuLife.quiet; (try dsimp only); omega)
-  · have hm := hc.marked (Or.inl ⟨by omega, by omega⟩)        -- 135 the skip
-    fstep hp 135
+  · have hm := hc.marked (Or.inl ⟨by omega, by omega⟩)        -- 174 the skip
+    fstep hp 174
     lstep
     constructor
     cf_vac
     · intro _; exact hm
-  · have hm := hc.marked (Or.inl ⟨by omega, by omega⟩)        -- 136
-    fstep hp 136
+  · have hm := hc.marked (Or.inl ⟨by omega, by omega⟩)        -- 175
+    fstep hp 175
     lstep
     constructor
     cf_vac
     · intro _; simpa [upd_apply] using hm
-  · have hm := hc.marked (Or.inl ⟨by omega, by omega⟩)        -- 137 skipped: the registers are the thread's
+  · have hm := hc.marked (Or.inl ⟨by omega, by omega⟩)        -- 176 skipped: the registers are the thread's
     have hreg : c.g "reg" (c.cpu k).id = c.g "val" ((c.cpu k).l "self") := by
       have h1 := hm.1; have h2 := hm.2
       rw [hid] at h1 h2 ⊢
       rcases hF.V k _ h1 h2 with h | ⟨hv, _⟩
       · exact h.trans (hF.area_self hX k hw (by unfold bdirty; omega))
       · exact absurd hv (by unfold vdirty; omega)
-    fstep hp 137
+    fstep hp 176
     lstep
     constructor
     cf_vac
     · intro _; exact hreg
     · intro _; exact hm
-  · fstep hp 138                                              -- 138 the owner set
+  · fstep hp 177                                              -- 177 the owner set
     simp only [hid]
     refine FInv.next k _ _ (others_me hX hF k "owner" (Or.inr rfl) _) ?_ (by akeep) ?_ (by fkeep)
       hF.ctx
@@ -1079,8 +1079,8 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact Or.inl h
         · exact absurd hjk e
         · exact Or.inr (Or.inr h)
-  · have ho := hc.own ⟨by omega, by omega⟩                    -- 139 the area read
-    fstep hp 139
+  · have ho := hc.own ⟨by omega, by omega⟩                    -- 178 the area read
+    fstep hp 178
     refine FInv.next k _ _ (by exact fun j _ => hF.cpu j) ?_ (by akeep)
       (by exact hF.V_keep k (by kept) (by kept) (by kept) (by kept)
             (fun τ h => ⟨Or.inr (Or.inl rfl), by simpa [upd_apply] using h.2⟩))
@@ -1089,10 +1089,10 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
     cf_vac
     · intro _; simpa [upd_apply] using ho
     · intro _; simp [upd_apply]
-  · have ho := hc.own ⟨by omega, by omega⟩                    -- 140 the registers loaded
+  · have ho := hc.own ⟨by omega, by omega⟩                    -- 179 the registers loaded
     have ha := hc.a27 hp
     rw [hid] at ho
-    fstep hp 140
+    fstep hp 179
     simp only [hid, hme]
     refine FInv.next k _ _ (others_me hX hF k "reg" (Or.inl rfl) _) ?_ (by akeep) ?_ (by fkeep)
       hF.ctx
@@ -1113,10 +1113,10 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact Or.inl h
         · exact absurd hjk e
         · exact Or.inr (Or.inr h)
-  · have ho := hc.own ⟨by omega, by omega⟩                    -- 141 the mark set
+  · have ho := hc.own ⟨by omega, by omega⟩                    -- 180 the mark set
     have hr := hc.r28 hp
     have hav := hF.area_self hX k hw (by unfold bdirty; omega)
-    fstep hp 141
+    fstep hp 180
     refine FInv.next k _ _ (others_self hX hF k hw "fcpu" rfl _) ?_ (by akeep) ?_ (by fkeep) hF.ctx
     · constructor
       cf_vac
@@ -1139,25 +1139,25 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact Or.inl h
         · exact absurd hv.1 (by unfold vdirty; omega)
         · exact Or.inr (Or.inr h)
-  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 142 SYSRETQ, IRETQ
+  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 181 SYSRETQ, IRETQ
     have hr := hc.r3 (Or.inl ⟨by omega, by omega⟩)
-    fstep hp 142
+    fstep hp 181
     lstep
     constructor
     cf_vac
     · intro _; exact hr
     · intro _; exact hm
-  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 143 ring 3 computes
+  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 182 ring 3 computes
     have hr := hc.r3 (Or.inl ⟨by omega, by omega⟩)
-    fstep hp 143
+    fstep hp 182
     lstep
     constructor
     cf_vac
     · intro _; simpa [upd_apply] using hr
     · intro _; simpa [upd_apply] using hm
-  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 144 and writes its registers
+  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 183 and writes its registers
     rw [hid] at hm
-    fstep hp 144
+    fstep hp 183
     simp only [hid, hme]
     refine FInv.next k _ _ (others_me hX hF k "reg" (Or.inl rfl) _) ?_ (by akeep) ?_ (by fkeep)
       hF.ctx
@@ -1180,9 +1180,9 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
         · exact Or.inl h
         · exact absurd hjk e
         · exact Or.inr (Or.inr h)
-  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 145 the ghost follows
+  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 184 the ghost follows
     have hr := hc.r32 hp
-    fstep hp 145
+    fstep hp 184
     refine FInv.next k _ _ (others_self hX hF k hw "val" rfl _) ?_ ?_ ?_ (by fkeep) hF.ctx
     · constructor
       cf_vac
@@ -1206,9 +1206,9 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
       · exact Or.inl h
       · exact Or.inr (Or.inl ⟨hjk, Or.inr (Or.inr ⟨by simp, by simp⟩), hs⟩)
       · exact Or.inr (Or.inr h)
-  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 146 SYSCALL, an interrupt
+  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 185 SYSCALL, an interrupt
     have hr := hc.r3 (Or.inr ⟨by omega, by omega⟩)
-    fstep hp 146
+    fstep hp 185
     refine FInv.next k _ _ (by exact fun j _ => hF.cpu j) ?_
       (by exact hF.area_keep k (by kept) (by kept)
             (fun τ h => Or.inl ⟨Or.inr (Or.inr ⟨by simp, by simp⟩), by
@@ -1222,9 +1222,9 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
     cf_vac
     · intro _; exact hr
     · intro _; exact hm
-  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 147 the registers read
+  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 186 the registers read
     have hr := hc.r3 (Or.inr ⟨by omega, by omega⟩)
-    fstep hp 147
+    fstep hp 186
     refine FInv.next k _ _ (by exact fun j _ => hF.cpu j) ?_
       (by exact hF.area_keep k (by kept) (by kept)
             (fun τ h => Or.inl ⟨Or.inr (Or.inr ⟨by simp, by simp⟩), by
@@ -1240,11 +1240,11 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
     · intro _; simpa [upd_apply] using hr
     · intro _; simp [upd_apply, hme, hid]
     · intro _; simpa [upd_apply] using hm
-  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 148 saved
+  · have hm := hc.marked (Or.inr ⟨by omega, by omega⟩)        -- 187 saved
     have hr := hc.r3 (Or.inr ⟨by omega, by omega⟩)
     have hr35 := hc.r35 hp
     rw [hid] at hm hr hr35
-    fstep hp 148
+    fstep hp 187
     refine FInv.next k _ _ (others_self hX hF k hw "area" rfl _)
       (CpuF.quiet (by unfold FpuLife.quiet; (try dsimp only); omega)) ?_ ?_ (by fkeep) hF.ctx
     · intro τ
@@ -1274,7 +1274,7 @@ theorem step_load {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat)
 /-- The invariant is kept by every step, given the facts. -/
 theorem FInv_step {c : Sys n} (hX : Facts c) (hF : FInv c) (k : Fin n) (v : Nat) :
     FInv (step prog c k v) := by
-  by_cases hlt : (c.cpu k).pc < 400
+  by_cases hlt : (c.cpu k).pc < 439
   · have htbl := gen_tbl _ hlt
     simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at htbl
     rcases htbl with ((hgen | hhand) | hp) | hp
@@ -1319,9 +1319,9 @@ block names. -/
 section theorems
 variable {c : Sys n}
 
-/-- Ring 3: from the return (142) through the computation (143, 144)
-and the crossing (146) to the save (147, 148). -/
-def ring3 (pc : Nat) : Prop := (142 ≤ pc ∧ pc ≤ 144) ∨ (146 ≤ pc ∧ pc ≤ 148)
+/-- Ring 3: from the return (181) through the computation (182, 183)
+and the crossing (185) to the save (186, 187). -/
+def ring3 (pc : Nat) : Prop := (181 ≤ pc ∧ pc ≤ 183) ∨ (185 ≤ pc ∧ pc ≤ 187)
 
 /-- **In ring 3 a thread has its own registers**, in the program
 where threads are made from recycled records: the record's last
@@ -1365,7 +1365,7 @@ theorem off_cpu_saved_life (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (ini
 
 /-- The skipped load is sound. -/
 theorem skip_sound_life (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c)
-    (k : Fin n) (hp : 135 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 137) :
+    (k : Fin n) (hp : 174 ≤ (c.cpu k).pc ∧ (c.cpu k).pc ≤ 176) :
     c.g "reg" k.val = c.g "val" (c.g "current" k.val) := by
   obtain ⟨hX, hF⟩ := finv hn h
   have hw : inWork (c.cpu k).pc := by unfold inWork; omega
@@ -1388,10 +1388,10 @@ theorem fork_state (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) 
 
 /-- What the maker stores as `want` is its own register file. -/
 theorem fork_ghost (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (k : Fin n)
-    (hp : (c.cpu k).pc = 105) : (c.cpu k).l "gv" = c.g "val" (c.g "current" k.val) := by
+    (hp : (c.cpu k).pc = 144) : (c.cpu k).l "gv" = c.g "val" (c.g "current" k.val) := by
   obtain ⟨hX, hF⟩ := finv hn h
   rw [hX.sch.cur k (by unfold inWork; omega)]
-  exact (hF.cpu k).c105 hp
+  exact (hF.cpu k).c144 hp
 
 /-- **A start block holds its maker's state**: a record whose start
 flag is set has in its start block the image of its maker's state at
@@ -1399,7 +1399,7 @@ the fork, but while its maker is between the two stores. -/
 theorem start_block (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c) (τ : Nat)
     (hs : c.g "start" τ = 1) :
     c.g "sblk" τ = c.g "want" τ ∨
-      ∃ k : Fin n, ((c.cpu k).pc = 104 ∨ (c.cpu k).pc = 105) ∧ (c.cpu k).l "ct" = τ :=
+      ∃ k : Fin n, ((c.cpu k).pc = 143 ∨ (c.cpu k).pc = 144) ∧ (c.cpu k).l "ct" = τ :=
   (finv hn h).2.fork τ hs
 
 /-- No instruction but the four ghost stores writes `val`. -/
@@ -1409,24 +1409,24 @@ def valFree (p : Nat) : Bool :=
   | none => true
 
 set_option maxRecDepth 100000 in
-theorem val_tbl : ∀ p, p < 400 → (valFree p || p == 17 || p == 41 || p == 128 || p == 145) = true := by
+theorem val_tbl : ∀ p, p < 439 → (valFree p || p == 17 || p == 41 || p == 167 || p == 184) = true := by
   decide +kernel
 
 /-- **A thread's register file is its own.** A step changes `val[τ]`
 only if it is the ghost of the running thread's own write of its area
 (its first act, 17; exec's reset, the reset at a signal's delivery,
-rt_sigreturn's image, 128) or of ring 3's write of its registers
-(145), by the CPU whose control block names `τ`; or the ghost of
+rt_sigreturn's image, 167) or of ring 3's write of its registers
+(184), by the CPU whose control block names `τ`; or the ghost of
 thread_free's reset (41) of a record that is BLOCKED and that no CPU
 runs. -/
 theorem val_step_life (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) c)
     (k : Fin n) (v : Nat) (τ : Nat) :
     (step prog c k v).g "val" τ = c.g "val" τ ∨
-      (((c.cpu k).pc = 17 ∨ (c.cpu k).pc = 128 ∨ (c.cpu k).pc = 145) ∧
+      (((c.cpu k).pc = 17 ∨ (c.cpu k).pc = 167 ∨ (c.cpu k).pc = 184) ∧
         c.g "current" k.val = τ) ∨
       ((c.cpu k).pc = 41 ∧ (c.cpu k).l "ct" = τ ∧ c.g "state" τ = BLOCKED) := by
   have hX := facts hn h
-  by_cases hlt : (c.cpu k).pc < 400
+  by_cases hlt : (c.cpu k).pc < 439
   · have ht := val_tbl _ hlt
     simp only [Bool.or_eq_true, beq_iff_eq] at ht
     rcases ht with (((hfree | hp) | hp) | hp) | hp
@@ -1453,11 +1453,11 @@ theorem val_step_life (hn : n ≤ Scheduler.Loop.NCPU) (h : Reach prog (init n) 
     · by_cases e : τ = (c.cpu k).l "self"
       · exact Or.inr (Or.inl ⟨Or.inr (Or.inl hp),
           by rw [hX.sch.cur k (by unfold inWork; omega)]; exact e.symm⟩)
-      · left; fstep hp 128; exact set_ne _ _ e _
+      · left; fstep hp 167; exact set_ne _ _ e _
     · by_cases e : τ = (c.cpu k).l "self"
       · exact Or.inr (Or.inl ⟨Or.inr (Or.inr hp),
           by rw [hX.sch.cur k (by unfold inWork; omega)]; exact e.symm⟩)
-      · left; fstep hp 145; exact set_ne _ _ e _
+      · left; fstep hp 184; exact set_ne _ _ e _
   · left
     have hnone := prog_none (p := (c.cpu k).pc) (by omega)
     simp only [step, hnone]

@@ -1805,7 +1805,8 @@ establishes is taken as an axiom by everything that runs after it.
     Of the save at the entry they are also proved in the real loop,
     with no discipline assumed of the run: hal/fpu_life.lean, of
     threads/life2.lean's program (a thread's making from the cache,
-    its first act, thread_exit, thread_free's reset of the record),
+    the capped thread_alloc the C has, its first act, thread_exit,
+    thread_free's reset of the record),
     keeps fpu_loop.lean's FInv with three windows more (the first
     act, the reset of a record no CPU runs, the start block), and
     proves user_registers_life, off_cpu_saved_life (but of the
