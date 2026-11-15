@@ -5769,6 +5769,68 @@ releaser is clearing: its invariant is written in w5's paragraph
 and checked by the simulator's `check_unlent`), a sixth invariant
 by the same method, the witness the clearing releaser. Each lands
 on its own.
+What landed, (1), E1 (2026-11-15). A FINDING first, the owner's to
+rule on: E1 as w9 to w12 state it is FALSE of the walk, with the
+count too. The cause is the walk's waive, not the hop. A walker
+reads the owner of the lock it stands at (60) and, when the
+turnstile lends to another thread, takes that loan away (109) and
+lends to the owner it read. The owner word changes without the chain
+lock (183, 11). Between the walker's 60 and its 109 the owner may
+release and the inheritor, a thread in transit, take the lock, block
+on a second lock, read its counts, find the loan standing and queue
+at its level; the waive then removes the loan, and the thread stays
+queued at a level nothing lends it, no lender counting for it and no
+walker hopping for it, until it is popped. Found on paper while
+proving `Exact`'s clause at the waive; no random batch reaches it
+(the walker must stand between two instructions while three other
+threads make some forty moves). The simulator's lines, a schedule
+each (four threads, two locks, 907 and 908 steps, every other check
+holding at every step; the comment above waive_schedule):
+  python3 concurrency/lend_walk2_sim.py waive
+  python3 concurrency/lend_walk2_sim.py waive=owed
+(the second: the waive made before the thread enrols, its count, pc
+110, after the thread has read `back`: the thread reads the loan as
+standing). What the unwarranted level is: one the lock did lend, to
+the thread that now owns it, while the thread at that level (the
+waiving walker's own, or a sleeper's) waits for the lock still; the
+walker then lends to the owner it read, which has released, and the
+real owner is lent again only when a thread next walks at the lock.
+Options, none taken here (the walk's text is the owner's): (a) leave
+it, E1 being true but for a waived thread and the excess bounded by
+the next walk at the lock; (b) the walker re-reads the owner word
+after the refusal and lends to the inheritor if it is now the owner
+(narrows the window to the instructions between that read and 109,
+does not close it: the owner word is taken by a compare-and-swap
+outside the chain); (c) a thread in transit takes the lock only
+under its chain lock, so that a walk at the lock sees the owner it
+will have (closes it; costs the fast path of a woken thread's
+retry). Recommended: (a) for the release, (c) considered with G8.
+Proved, the strongest statement the waive leaves, under SC and
+x86-TSO, axioms pinned, no warning (lend_walk2_exact.lean):
+`e1_run`, E1 holds of every thread no waive has taken a loan from
+since it enrolled; `e1_unwaived`, so E1 at the end of a run that
+leaves no thread so marked. A run carries its marks (`Run s W`,
+`waived`: 109 marks the thread the turnstile lent to; a thread's own
+33 clears its mark, unless a walker stands at 110 owing the count of
+a waive to it). So the waive is the only way a queued level outruns
+its warrants. The proof is a seventh invariant, `Ex`: w12's `Exact`
+with each clause under "not waived", and what `Exact` lacked: that
+the loan of a walker on its way to raise stands at the lock it lent
+at while the thread stays enrolled and the count is as the walker
+read it (`Stands`: this is where the count does its work for E1),
+that a waive's owed count is to a waived thread (`owed`), two facts
+of the count (`E0Le`, `Passed`), and the hop's invariant with a
+narrower witness (lend_walk2_hopn.lean, made from lend_walk2_hop's
+text: a walker at 95 to 98 has not lent and is no witness). New
+modules lend_walk2_hopn.lean, lend_walk2_warr.lean (the invariant of
+`prog0` with three parameters, and one frame lemma) and
+lend_walk2_warr_step.lean (220 of 259 instructions by a table of the
+text, 39 cases); lend_walk2_exact.lean is the instance for `prog`.
+The simulator checks every clause, of the threads not waived
+(`X.<clause>`): held in 26.8 million states of `150 n=4 stall=0.01`
+and 27.4 million of `200 n=4 stall=0.01 deep hold=1 exact=count
+transit` (174032 and 1955036 standing loans checked; no thread
+waived in either: `e1_waived` 0).
 w14 (smaller model, by imitation; cut the same day; done,
 2026-11-15, dacb467). The scan's run
 theorems of `prog`: lend_walk2_scan.lean's `scan_bounds` and
