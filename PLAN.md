@@ -5369,6 +5369,83 @@ the terminal's, a descriptor that reads and writes one frame and
 polls), each with its files, what would be proved and what trusted,
 and its size. The grains cut; questions for the owner with a
 recommendation.
+DONE, 2026-11-15: doc/net-survey.md holds the tables; the probes'
+sources and the script that builds and traces them are user/go
+(not in the gate). Measured with go1.27.4 from the module proxy
+(Nebula v1.12.0 asks for Go 1.27), static, cgo off: (a) hello, (b)
+timers, (c) two gVisor netstacks over fdbased endpoints on a
+SEQPACKET socketpair, (d) two Nebula `service` nodes in one process,
+(e) Nebula as shipped with TUN. All ran on the reference kernel
+(e on this machine only). 28 calls absent here in all: (a) 2
+(sched_getaffinity, pread64 of the cgroup files), (b) 6 (adds
+epoll_create1, epoll_ctl, epoll_pwait, eventfd2), (c) 10, (d) 17
+(the UDP and netlink socket calls), (e) 27. Present but differing,
+and fatal: mmap's PROT_NONE reservations counted in USER_MMAP_MAX
+(the runtime reserves about 1.2 GB of addresses it never touches),
+MAP_FIXED EINVAL (every heap commit is MAP_FIXED inside a
+reservation), and exec's 16 MB image limit (EXEC_MAX_PAGES) against
+the 32 MB .bss array crypto/internal/fips140/drbg.memory that every
+program importing crypto/rand carries. Harmless: sched_getaffinity
+ENOSYS is one CPU; hints ignored are survived; MADV_NOHUGEPAGE and
+PR_SET_VMA answers are ignored; no vDSO means clock_gettime and
+getrandom as system calls; AVX is used only with OSXSAVE, so the
+SSE paths run. The stops on this kernel, nothing mended: (a) after
+"syscall: 204 is not implemented", "fatal error: failed to reserve
+page summary memory" in mallocinit (the 512 MB reservation, ENOMEM),
+exit 2; (b) "panic: init: exec of /bin/timers failed: 12" (ENOMEM,
+the 32 MB .bss), before an instruction runs; past those, the first
+MAP_FIXED, then epoll_create1 at the first pipe ("runtime:
+netpollinit failed"). Nebula as shipped wants the kernel's UDP for
+its outside, TUN, interface ioctls and netlink for its inside, and
+the kernel's TCP for every application. The `service` package
+replaces the inside and the applications' sockets (in-process), not
+the outside: nebula.Main calls udp.NewListener, a kernel socket,
+with no factory. With the kernel giving only frames, the Go to write
+is an outer netstack on the frame device (static address first),
+a udp.Conn over gonet.UDPConn and a listener factory in nebula.Main
+(a patch, about 220 lines), local addresses from that stack instead
+of netlink, DNS by net.Resolver's Dial (stdlib), DHCP (none in
+gVisor). Other programs reach it by (A) linking the stack in, Go
+only, one owner of the device; (B) a kernel socket layer forwarding
+each call to the stack's process; (C) a musl client library over
+AF_UNIX with descriptor passing; (D) the kernel's own stack.
+The frame device: PCI by ports 0xCF8/0xCFC, virtio-net (rings
+proved, its transport and DMA trusted), an interrupt thread as the
+serial port's, /dev/net0 reading and writing one frame (gVisor's
+fdbased on a non-socket fd: readv, writev, ppoll, an eventfd stop,
+fstat S_IFCHR). getrandom's xorshift on the TSC is not fit for
+keys; QEMU -cpu max offers RDRAND and RDSEED (measured). Nebula
+refuses certificates with a 1970 clock: s2a's epoch is enough.
+The grains, in order (each its differential lines first, failing):
+n1b (smaller) mmap for the Go runtime: MAP_FIXED inside the
+caller's own PROT_NONE reservation (no address is reused), and
+reservations bounded by addresses, not by USER_MMAP_MAX. n1c
+(smaller) exec: .bss beyond the file mapped as zero pages outside
+EXEC_MAX_PAGES (or the limit raised). n1d (larger) epoll_create1,
+epoll_ctl, epoll_pwait and eventfd2 over the poll wait queue,
+edge-triggered as the runtime asks. n1e (smaller)
+sched_getaffinity, the online CPUs. n1f (smaller) (a) and (b) in
+test/diff, so the Go runtime is in the gate. n1g (smaller) getrandom
+from RDSEED through a ChaCha20 DRBG emitted from Lean (owner's Q4).
+n1h (smaller) PCI configuration by ports and a bus-0 scan, one
+trusted line. n1i (larger) virtio-net: the rings proved, the
+transport and the interrupt thread (level INTx or MSI). n1j
+(smaller) /dev/net0, the frame descriptor. n1k (smaller, Go in
+user/) the daemon: (d) on an outer netstack over /dev/net0, Nebula's
+outside patched onto it, static configuration. Then the owner's Q1.
+Questions for the owner, each with a recommendation. Q1: how other
+programs reach the network; recommended (A) now, the daemon alone,
+then (C) when busybox or C programs need it, since its kernel part
+(AF_UNIX, SCM_RIGHTS) serves more than the network and is smaller
+than (B); (B) only if unmodified binaries must. Q2: virtio-net or
+e1000; recommended virtio-net (the smaller trusted surface, the
+rings provable, virtio-rng after it on the same transport). Q3:
+carry a patch to Nebula (the listener factory) in user/ and offer it
+upstream, or fork; recommended the patch. Q4: a new trusted line,
+RDSEED's output unpredictable, for getrandom; recommended, with
+virtio-rng mixed in once n1i lands. Q5: MAP_FIXED, a divergence of
+syscall/ABI.md today: recommended only inside the caller's own
+reservations, so "addresses are never reused" stands.
 (X12a, larger model; the owner's ruling (1) of 2026-11-15; taken,
 2026-11-15) The first
 cut of X12, three changes and then the bound. (i) A callout's

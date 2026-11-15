@@ -31,6 +31,19 @@ tests (test/diff, syscall/ABI.md), once:
 user/bin/busybox is the one binary still checked in: it is rebuilt
 only by its script, never by make.
 
+Go programs (PLAN.md, n1a; doc/net-survey.md). The release tarballs'
+hosts (go.dev, dl.google.com) are refused by the cloud environment's
+network policy; the module proxy is not, and any installed go fetches
+a pinned toolchain from it: `GOTOOLCHAIN=go1.27.4 go version`.
+user/go/survey.sh OUTDIR builds the probes there static (cgo off),
+traces each under strace on the host and writes OUTDIR/go.cpio, an
+initramfs of them; boot it with `-initrd OUTDIR/go.cpio -append
+init=/bin/NAME` (see the script's head). None of it is in the gate.
+To boot a kernel while the gate's `make` proves, build one in a
+separate worktree with `make NOCHECK=1` (no Lean runs, so the two
+do not compete). A Go binary that imports crypto/rand carries a 32 MB
+.bss (the FIPS DRBG's buffer) and this kernel's exec takes 16 MB.
+
 mk/flags.mk finds every tool by full path (Homebrew's llvm is keg-only
 and macOS make 3.81 ignores an exported PATH for simple recipe lines),
 so nothing needs to be on PATH. The first `lake build` compiles the
