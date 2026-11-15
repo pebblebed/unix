@@ -4337,7 +4337,8 @@ requeue runs over; the exits that can win against thread_exit's
 push. Each as a statement the masked loops' bounds can cite, with
 the instance's fixed sizes (twelve threads, NTHREADS) said to be
 the cap's stand-ins or made the cap.
-X11d (larger model; after X11a, X11b and X11c; taken, 2026-11-15).
+X11d (larger model; after X11a, X11b and X11c; taken, 2026-11-15;
+done the same day, cfb2774: "X11d done", above).
 The bound. (1) The four masked loops bounded in the cap: the pass
 (schedule_bounded with the drain's twelve a parameter, X10's row
 15), the callout's sections (row 20), the sleep queue's requeue and
@@ -4354,6 +4355,78 @@ arch/x86_64/INVARIANTS.md's "Constants" gives the expression; the
 rows with no model (X10's item 3) each have an axiom line with a
 count by reading; Guarantees.lean's rows cite the theorems and
 list what stays trusted (X10's item 4).
+X11d done, 2026-11-15 (cfb2774, the checkpoint 3a86ffe; one landing and one whole gate on
+its tree: make with no warning and every "matches" line, the boot
+and differential tests PASS; the steps were not gated one by one, a
+clean `make` here being over an hour, as X11c found). No emitted
+byte changed; no sorry, no axiom.
+What landed. (1) The pass in the cap: whole2_live.lean's SCHED_MAX n
+and DRAIN_MAX n are THREADS_MAX * TB n where they were 12 * TB n
+(SCHED_MAX n = THREADS_MAX * (40 + 53 n) + 419 + 318 n); the one
+place the list's length is read is the drain's exchange (`own_66`),
+by `LH_len`, now "a wake list is within the cap" by whole2_cap's
+`twelve_capped`. Edited: scheduler/whole2_live.lean (it now imports
+whole2_cap), a comment in whole2_ql.lean and whole2_cap.lean's
+header; rebuilt: whole2_live and what imports it (whole2_live_tso,
+loop_irq2, root_live2, loop_ipi2, whole2_ql, _qt, _qv, the
+scheduler's and the root's Guarantees), minutes in all.
+scheduler/whole2.lean is not edited: threads/life2* rebuilds
+nothing. The two simulators' ranking has the cap too
+(whole2_sim.py, whole2_rq_sim.py; both rerun, every check held).
+(2) The callout's sections (row 20), time/callout_bound.lean, new:
+from its ticket's service to past its unmask a CPU takes at most
+CALLOUT_SET_MAX = 22 + 6 * CALLOUTS_MAX of its own steps in
+callout_set, CALLOUT_CANCEL_MAX = 21 + 5 * CALLOUTS_MAX in
+callout_cancel, CALLOUT_RUN_MAX = 19 in a round of the pass
+(`set_bounded`, `cancel_bounded`, `run_bounded`), for any number of
+CPUs and on every schedule: a ranking (`seg_ranked`) that is the
+list from the cursor on, which no other CPU's step changes while
+the lock is held (`list_other`). (3) The ends around a pass (row
+16), arch/x86_64/hal/masked_ends.lean, new: nine programs written
+from the trusted C's text, the pass a prim, each ending within its
+longest path (`ends_bounded`, ENDS_MAX = 13, preempt_enable's;
+`exit_bounded`, EXIT_ONCE_MAX = 17). (4) The definition and the
+chain's theorem, arch/x86_64/hal/intr_off_max.lean, new: as the
+checkpoint below has them, unchanged. (5) The documents: the root
+INVARIANTS.md's "Interrupt latency" (the scope, the unit, the
+chain) and "Stubs are bounded" (STUB_MAX, XCALL_STUB_MAX n);
+arch/x86_64/INVARIANTS.md's "Constants" (the expression, each term
+marked proved, read or owed) and "Masked stretches with no model"
+(a line a stretch, and the chains' line); Guarantees.lean's
+"Interrupt latency" row (backed in part; the theorems restated; the
+trusted list; the two exceptions; the stale sentence about the
+other stubs gone) and two sentences of "Stubs are bounded";
+scheduler/, time/ INVARIANTS.md.
+The row-19 finding. The requeue does not run masked: the
+sleep-queue lock is taken unmasked (sleepq.c), so there is no
+masked requeue to bound. Its section is in INTR_OFF_MAX as what a
+masked kick waits behind (SLEEPQ_SECTION_MAX, read off sleepq.lean:
+no theorem).
+What the chain's theorem is of, exactly: `chain_bounded` says the
+sum of the links' constants along every shape is at most
+INTR_OFF_MAX n. It is arithmetic. It is not a theorem that a CPU of
+any program is unmasked within INTR_OFF_MAX n: each link's bound is
+a theorem of its own program (or read, or owed), and the chaining
+is the trusted link, stated as such in the module, the index and
+arch/x86_64/INVARIANTS.md. No composed program was built.
+OWED, in the order they cost the bound: (a) the two exceptions'
+grains (the kick's rounds, the exit's push); (b) the sleep queue's
+sections as a theorem (a ranking over sleepq.lean; the requeue's
+trips and scans), which is the largest term's factor; (c) the
+callout lock's wait as a theorem (whole2_live's tenure argument
+over callout.lean, about four hundred lines), with (d) the notice
+before a section; (e) a composed program with a gate, a stub, a
+pass and a tail, which would make the chaining a theorem.
+The largest term, for X12: n * KICK_ROUNDS_MAX * (n - 1) *
+SLEEPQ_TENURE_MAX n, the callout lock's wait behind kicks waiting
+behind the sleep-queue lock (16.1 of 16.3 million model steps at n
+= 4). What makes it large is structure, not the cap alone: the
+callouts' pass runs a callout's function under the callout lock,
+masked, and the function takes the sleep-queue lock, whose tenure
+is a requeue's section or a blocking thread's whole pass. Batching
+the drain alone leaves it; X12's first cut is the function out
+from under the callout lock (or a kick that gives up), then the
+requeue's scan, then the drain.
 X11d's checkpoint (2026-11-15; the definition and the statement,
 written before the gate; the modules compile and are not yet landed:
 arch/x86_64/hal/intr_off_max.lean, masked_ends.lean,
