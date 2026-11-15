@@ -1988,7 +1988,8 @@ model (a size word and a pointer the program loads) and a grain of
 c13's size. (3) The tables' runs share the region allocator's pool
 of KVA_EXTENTS records with the stacks; a bound on live processes
 that keeps it from the panic is nobody's yet.
-(c20, DONE 2026-11-15, below; larger model; cut by the coordinating
+(c20, larger model; done, 2026-11-15, at 17747dd; the panic was
+reachable; cut by the coordinating
 session 2026-11-15 from c19's owed (3); FIRST, because it may be a
 panic a user program can
 reach) FINDING, 2026-11-15, before any mend: the panic IS reachable
@@ -2044,7 +2045,7 @@ KVAREGION_MAX = 30 + 7 * KVA_EXTENTS is the section's bound and
 grows with it: say what it becomes and which bounds cite it
 (CORE_MAX); if that is too long a section the remedy is a
 different structure and the owner's to rule on.
-DONE, 2026-11-15, at COMMIT (one commit: the pool's size, the
+DONE, 2026-11-15, at 17747dd (one commit: the pool's size, the
 theorem, the test, the documents); the gate was whole on it (make
 with no warning and every "matches" line, the boot test, test/diff:
 t_region 6 lines agree, and the others as they were).
