@@ -56,7 +56,9 @@ corelock.c: $(GEN)
 adaptive.c: $(AGEN)
 	$(AGEN) > $@.tmp && mv $@.tmp $@
 
-$(TGEN): lendlock.lean lend.lean turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
+$(TGEN): lendlock.lean lendlock_inv.lean lendlock_data.lean lendlock_step.lean lendlock_regen.py \
+         $(ROOT)/model/Clause.lean \
+         lend.lean turnstile.lean turnstile_step.lean turnstile_fifo.lean turnstile_wakers.lean turnstile_gen.lean \
          turnstile2.lean turnstile2_inv.lean turnstile2_lem.lean turnstile2_fr.lean \
          turnstile2_step.lean turnstile2_step2.lean turnstile2_lock.lean turnstile2_w1.lean turnstile2_w3.lean \
          turnstile2_w3d.lean turnstile2_w4.lean turnstile2_w5.lean turnstile2_w5s.lean \
@@ -70,7 +72,7 @@ $(TGEN): lendlock.lean lend.lean turnstile.lean turnstile_step.lean turnstile_fi
 	  concurrency.turnstile2_w4 concurrency.turnstile2_w5s concurrency.turnstile2_w5h \
 	  concurrency.turnstile2_w5u concurrency.turnstile2_w6l concurrency.turnstile2_thm \
 	  concurrency.turnstile2_named concurrency.turnstile2_wakers concurrency.turnstile2_tso concurrency.turnstile2_fifo \
-	  concurrency.turnstile2_export concurrency.turnstile_tso
+	  concurrency.turnstile2_export concurrency.turnstile_tso concurrency.lendlock_step
 
 turnstile.c: $(TGEN)
 	$(TGEN) > $@.tmp && mv $@.tmp $@
@@ -125,6 +127,7 @@ check: $(GEN) $(AGEN) $(TGEN) $(LGEN) $(XGEN)
 	@echo "adaptive.c matches adaptive.lean"
 	$(TGEN) | diff -u turnstile.c -
 	@echo "turnstile.c matches lendlock.lean"
+	cd $(ROOT) && python3 concurrency/lendlock_regen.py check
 	$(LGEN) | diff -u lend.c -
 	@echo "lend.c matches lend.lean"
 	$(XGEN) | diff -u xcall.c -

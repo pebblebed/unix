@@ -99,7 +99,20 @@ concurrency/lendlock.lean (PLAN.md, "G8"), whose block, wake and
 move are concurrency/turnstile2.lean's bodies with the lending calls
 in them; turnstile2*.lean prove the queue of that family's own
 program, in which the lending calls are primitives, and the join is
-owed ("Priority is lent", below). What follows in this paragraph is
+owed ("Priority is lent", below). Proved of the emitted listing
+itself so far (concurrency/lendlock_inv.lean and lendlock_step.lean,
+under SC; PLAN.md, "G8a"): mutual_exclusion (no two threads have one
+lock in hand, from a winning compare-and-swap to the release's
+exchange), release_by_owner, owner_on_stack (an owner word names a
+thread only while the lock is on that thread's stack of held locks,
+or just won), chain_exclusive (one holder to a chain lock, the
+walk's hops included), two_chains (a CPU holds two chain locks at
+most, one of them its own lock's) and no_self_wait (a CPU that
+waits for a chain it holds is not served). Not yet proved of it, and
+checked on executions only (concurrency/lendlock_sim.py): the
+queue's lists, that the two chains ascend, a wake finds its thread
+BLOCKED, waiters_flagged, and the walk's statements. What follows in
+this paragraph is
 the first family's, of the FIFO turnstile.c had until then, proof
 only now. The lock's chain, chosen by its class and within the
 class by its address, names the sleepq lock that guards its
@@ -330,7 +343,10 @@ lock_exclusive), which is how a proved module composes with the
 lock it takes; the
 adaptive lock does the same for the chain locks (adaptive.lean,
 chain_exclusive) and proves its own exclusion over the owner word
-(mutual_exclusion), under SC and under x86-TSO.
+(mutual_exclusion), under SC and under x86-TSO. adaptive.lean's
+turnstile is abstract; of the emitted lock with the lending
+turnstile's real bodies (concurrency/lendlock.lean) both are
+lendlock_step.lean's mutual_exclusion and chain_exclusive, under SC.
 
 The agent is a CPU in the models and a thread in the C. The models
 here name the agent by its CPU (`self` is `current[me]`), and the

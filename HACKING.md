@@ -1666,6 +1666,40 @@ module written by a script (scheduler/sleepq_mkstep.py) can have
 drifted from its script by hand edits: run it first and diff.
 
 
+A hand-written structure, its table and its cases (concurrency/
+lendlock_inv.lean, lendlock_regen.py, lendlock_step.lean; PLAN.md,
+G8a). A new invariant written as recipe 5's structure, every clause
+`range of the pc → fact` or a fact alone, needs no reader of
+model/clause_gen.py's size: a hundred lines of script split each
+field at its first `→`, take the locals and words the fact names by
+two regular expressions, and write the `Cl`s, the `ob_` lemmas, `all`
+and `of_all`. The roles the global clauses read (who holds which
+chain) are one `Fm` by hand, with `rfl` tying it to the definition.
+Then one Bool of an instruction and its pc (`okN`: it writes none of
+the words the invariant reads, and each step it can make passes
+`carryOK` with nothing excepted and gains its CPU no role), one
+lemma (`neutral_step`) and one `decide +kernel` over the listing
+(`tbl`): 301 of 351 instructions. The other 50 are a case each, a
+dozen lines at most: the script writes the check of each such step
+with the excepted clauses listed by name in its docstring, which is
+the list of what the case must prove, and `Inv.wr` takes the check
+and leaves those as the goal. 26 clauses, 351 instructions, 1300
+lines of which 270 are the chain lock's four lemmas; 14 s to build.
+The same script hands the clauses to the simulator
+(`lendlock_sim.py inv`), each fact a Python lambda beside the Lean
+one, so a clause is run before it is proved and the two readings
+are of one text. Traps. A clause with no range is `True → fact` in
+its `ob_` lemma: the case's `fun` takes one binder more. A role
+written as an `abbrev` of the pc must be named in the `simp` that
+decides it at a numeral. `if_pos` and `ite_cond_eq_true` are
+deprecated names: `simp only [eq_true h, ↓reduceIte]`. `simp only
+[h]` with `h : ¬ (a ∧ b)` rewrites nothing under an `if` (the
+hypothesis is taken apart first): give it `eq_false h`. A branch on
+`<` leaves `decide (..) = true`, which `simpa` does not open here:
+`of_decide_eq_true`. `step_simp` over 351 instructions needs
+`maxRecDepth 100000` (the walk to the pc); at fifty cases that is
+the whole module's time and not worth a window.
+
 A check the kernel runs, without the walk (model/Trie.lean).
 
 A check of a program's text by `decide +kernel` in chunks (`simOK`

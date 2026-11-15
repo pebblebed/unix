@@ -60,10 +60,15 @@
 #       are a permutation.
 #   C=  the counts are exact: lent - back is the number of records
 #       lending the thread that level.
+# With `inv`, at every step, by pc: every clause of the first
+# invariant (concurrency/lendlock_inv.lean's `CpuOK` and `Chains`,
+# read by concurrency/lendlock_regen.py), under its name there
+# (`I:`). The clauses were run here before lendlock_step.lean proved
+# them: `60 n=4 inv` and `60 n=4 deep inv` pass (2026-11-15).
 # From the repository root:
 #   python3 concurrency/lendlock_sim.py [runs] [n=4] [steps=N]
-#       [seed=N] [stall=P] [deep] [countmore | noreturn | nocount |
-#       nowaive | fifo]
+#       [seed=N] [stall=P] [deep] [inv] [countmore | noreturn |
+#       nocount | nowaive | fifo]
 # The variants edit the program after it is read; each line is with
 # `60 n=4` (2026-11-15):
 #   countmore  the wake's last instruction (more = 1 while the record
@@ -145,6 +150,14 @@ for o in OPTS:
     if o.startswith('stall='): STALL = float(o[6:])
     if o.startswith('n='): NFIX = int(o[2:])
 DEEP = 'deep' in OPTS
+INVCL = None
+if 'inv' in OPTS:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.dont_write_bytecode = True
+    import lendlock_regen
+    lendlock_regen.roles_text()
+    INVCL = lendlock_regen.load_clauses()
+    assert [d['name'] for d in INVCL] == list(lendlock_regen.PY)
 
 V = lambda x: ('.var', x)
 def find(pred, what):
@@ -282,6 +295,9 @@ def epri(g, t):
 
 def check(s, n, stats):
     g = s['g']; cpus = s['cpu']
+    if INVCL is not None:
+        bad = lendlock_regen.check_inv(s, n, INVCL)
+        if bad: raise Bad('I: ' + bad)
     busy = set()
     for c in cpus: busy.update(c['held'])
     rel = set(c['clearing'] for c in cpus if c['clearing'])

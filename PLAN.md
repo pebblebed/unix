@@ -869,9 +869,10 @@ lent"), not a bound. (g) Stale by this, outside the grain's files:
 PLAN.md's and README.md's sentences that say nothing emitted carries
 the walk, and scheduler/whole2.lean's header on sched_requeue's
 callers.
-(G8a, larger model; taken, 2026-11-15; cut 2026-11-15 as the first of what G8 left,
-its (a)) The invariants of concurrency/lendlock.lean's listing, the
-program turnstile.c is now printed from: lend_walk2_inv.lean's `Inv`
+(G8a, larger model; taken, 2026-11-15; first landing below; cut
+2026-11-15 as the first of what G8 left, its (a)) The invariants of
+concurrency/lendlock.lean's listing, the program turnstile.c is now
+printed from: lend_walk2_inv.lean's `Inv`
 again over the 351 pcs with the lock's flag and its spin, by a table
 of the text and the cases by name (model/Frame.lean, Clause.lean,
 Trie.lean), with the two clauses that family has no need of (the
@@ -882,6 +883,113 @@ order, a wake finds BLOCKED, waiters_flagged, every blocked thread
 woken. Then the walk's: the hop bound, level_covers, pop_takes_best,
 cover_whole, lent_queued, e1_unwaived. lendlock_sim.py's checks are
 the clauses to start from. Land what is whole; say what is left.
+G8a, FIRST LANDING (2026-11-15). The first layer of the invariant
+is a theorem of the emitted text; the queue's lists and everything
+that reads them are still a simulator's, and are what is left.
+What is proved of lendlock.lean's 351 instructions (concurrency/
+lendlock_inv.lean, the statement; lendlock_step.lean, `inv_step`
+and `inv_reach`; every reachable state, any number of CPUs, SC; no
+sorry, no axiom, no warning): the part of lend_walk2_inv.lean's
+`Inv` that reads the owner words, the stacks of held locks and the
+chain locks' two words, at this program's pcs. 26 per-CPU clauses
+and `Chains`. From it: `mutual_exclusion` (no two threads have one
+lock in hand, from the winning compare-and-swap, at 14 or at 31, to
+the release's exchange at 235), `release_by_owner`,
+`owner_on_stack` (an owner word names a thread only while the lock
+is on that thread's stack or just won; the stack descends by
+`below` through locks it owns), `chain_exclusive` (one holder to a
+chain: the lock's own two sections, the block path, the walk's hop
+before and after it moves), `two_chains` (two at most, one of them
+the CPU's own lock's, held by the block path) and `no_self_wait` (a
+CPU that waits for a chain it holds is not served). One clause is
+not the family's: `hopNe`, a hop's chain is not the walker's own
+lock's. The family has it from the order (`l2Above`); here the order
+is owed, and the clause is proved from the tickets (`Chains.tkNot`
+of the CPU against itself, at the hop's serve, 172).
+The method, which is what the rest should reuse (HACKING.md, "A
+hand-written structure, its table and its cases"): the clauses are
+data (concurrency/lendlock_data.lean, written from lendlock_inv.
+lean's text by concurrency/lendlock_regen.py, each datum proved to
+be the definition it was read from); `okN` and `tbl` take 301 of
+the 351 instructions by one `decide +kernel`; the other 50 are a
+case each over the kernel's check of what the step carries. The
+module builds in 14 s. A clause added to `CpuOK` is run on
+executions by the same script (`lendlock_sim.py inv`: `60 n=4 inv`
+and `60 n=4 deep inv`, 9 million steps each, pass) and then costs
+the cases of the pcs where it comes into force or reads what is
+written, which the script lists.
+What is still only checked (lendlock_sim.py, as G8 left it): the
+lock order (that the two chains ascend), the hop bound, a wake
+finds BLOCKED, waiters_flagged, the flag while the record lends,
+the counts, the queue's structure, quiet_lends, level_covers,
+cover_whole, lent_queued, E1 of unwaived threads.
+What is left, in the order it has to go, and why in that order.
+(i) The queue's lists: turnstile2_inv.lean's `ListsOK` (the
+witness `W` and what lags it) and its per-CPU clauses, at this
+program's pcs: the block's enqueue (63 to 80), the pop (259 to
+299), the two scans of the heads (95 to 107, 302 to 314) and the
+move (189 to 212); 28 plain stores. EVERYTHING ELSE WAITS ON THIS,
+which the grain's statement did not foresee: in lend_walk2.lean a
+release finds the thread it pops by scanning the `on` words, so
+`Popped`, `wkOn` and `sleepSt` need no queue there; here it reads
+the head of a level's list, and that the thread at a head is
+enrolled on the lock and asleep is the lists' invariant. And in
+lend_walk2.lean a release always takes the chain lock; here it
+returns by the fast path when the flag reads 0, so a walker's
+candidate (`Cand`, `relWin`) stays one only if the flag is set
+while a thread is enrolled (waiters_flagged), and the release's
+clear of the flag (341) is justified by the queue's count. So lock
+order, which needs `ownerPinned`, needs the lists too. It is not a
+map of pcs onto turnstile2.lean's program: the walk's move is made
+by a CPU that is itself linked and not yet asleep (`appended`), two
+roles no CPU of that program has at once, so `ListsOK` is restated
+with this program's roles and proved again. By turnstile2_fr.lean's
+pattern (`ListsOK.congr`: the words and the roles) for the
+instructions that write no word the lists read, which the table
+here takes for nothing once the roles are a formula, and
+turnstile2_w3.lean to
+_w6l.lean's for the stores, a lemma a store. Several sessions.
+(ii) On (i), the rest of the family's `Inv`: `asleepAbove`,
+`sleepSt`, `stOn`, `woke` and `Popped` (wake_finds_blocked);
+waiters_flagged and the flag while the record lends (the clause at
+341 reads the count and the record; `flagOuter`, the flag from 31
+to 218 under the lock's own chain, needs no queue and is the place
+to start); `Cand` with the fast path excluded, `ownerPinned`, and
+lends-to-a-candidate with it (lend_walk2_cover.lean's pattern, the
+two proved together); then `xAbove` and `l2Above`, which are
+lock_order, the ascending half of two_chains and hop_bound. By
+lend_walk2_step.lean's lemmas (`Cand.keep`, `ownerPinned.keep`,
+`.own`, `Popped.keep`, `.wake`), the cases by this module's.
+(iii) The walk's statements, each by its module of the family over
+(ii): level_covers and pop_takes_best (lend_walk2_level, _hop,
+_hopn), cover_whole (lend_walk2_cover, _count), lent_queued
+(lend_walk2_lends), e1_unwaived (lend_walk2_warr, _warr_step,
+_exact). level_covers and pop_takes_best read the lists directly
+here (the scan of the heads against `tpri`:
+turnstile2_export.lean's best_is_min and pop_best_rest, restated).
+(iv) "Every blocked thread is woken". Not proved, and the first
+family's form is false of this program: turnstile_fifo.lean's
+wake_order (a sleeper at position p is taken within p + 1 pops of
+its lock) fails for a queue by level, where a sleeper is overtaken
+by every later arrival at a better level. The form to state, once
+(i) stands: a sleeper at level q with p sleepers ahead of it in
+its level is taken within p + 1 pops that find no sleeper at a
+level better than q; and it leaves the lists in no other way but
+the move, which puts it at the back of a level no worse. What it
+assumes, to be said in the theorem: that the lock is released
+again (adaptive_progress.lean's hypothesis), and nothing about
+arrivals at better levels, which can starve it as they can a
+RUNNABLE thread.
+The gate, 2026-11-15: `make` with no warning and every "matches"
+line (and lendlock_data.lean matches lendlock_inv.lean);
+test/diff PASS; test/boot every check ok but "sleeper wakes on
+time", X12a's intermittent failure on main, not this grain's (no
+emitted byte and no C changed here).
+(v) x86-TSO: nothing of this landing is carried. The words this
+layer reads are written by read-modify-writes only (`owner`,
+`below`, `current`, `lk_owner`, `lk_next` are not in lendlock.lean's
+`plainWords`), but the program has plain stores, so
+`ReachT_storeFree` does not apply; owed with G8's (e).
 FOR THE OWNER, 2026-11-15, by the coordinating session: G8 put
 lending into the emitted lock ahead of its proofs, which the
 grain's brief allowed ("land what stands on its own") and should
