@@ -43,7 +43,7 @@ thread by the `on` word, under the chain lock, and clears it
 
 set_option warningAsError true
 
-namespace Concurrency.LendWalk2
+namespace Concurrency.LendWalk2.Base
 open Model
 
 /-! ## Roles by pc -/
@@ -236,4 +236,4 @@ def WakeFindsBlocked {n : Nat} (s : Sys n) : Prop :=
   ∀ c : Fin n, (s.cpu c).pc = 253 → (s.cpu c).l "wk" ≠ 0 →
     s.g "state" ((s.cpu c).l "wk") = 0
 
-end Concurrency.LendWalk2
+end Concurrency.LendWalk2.Base

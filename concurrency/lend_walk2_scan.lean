@@ -57,7 +57,7 @@ outstanding.
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
 
-namespace Concurrency.LendWalk2
+namespace Concurrency.LendWalk2.Base
 open Model
 
 variable {n : Nat} {s : Sys n}
@@ -81,7 +81,7 @@ def countsAdd (ins : Instr) : Bool :=
     | none => true
 
 set_option maxRecDepth 16000 in
-theorem prog_countsAdd : prog.all countsAdd = true := by decide
+theorem prog_countsAdd : prog0.all countsAdd = true := by decide
 
 /-- Control enters pcs 44 to 56 only from pcs 36 to 55, by an
 instruction that assigns neither `t` nor `self`. -/
@@ -108,13 +108,13 @@ theorem tsAll_get : ∀ (l : List Instr) (p i : Nat) {ins : Instr}, tsAll l p = 
     rw [show p + (i + 1) = p + 1 + i by omega]; exact this
 
 set_option maxRecDepth 16000 in
-theorem prog_tsOK : tsAll prog 0 = true := by decide
+theorem prog_tsOK : tsAll prog0 0 = true := by decide
 
-theorem countsAdd_of {p : Nat} {ins : Instr} (h : prog[p]? = some ins) : countsAdd ins = true :=
+theorem countsAdd_of {p : Nat} {ins : Instr} (h : prog0[p]? = some ins) : countsAdd ins = true :=
   List.all_eq_true.1 prog_countsAdd ins (List.mem_of_getElem? h)
 
-theorem tsOK_of {p : Nat} {ins : Instr} (h : prog[p]? = some ins) : tsOK p ins = true := by
-  simpa using tsAll_get prog 0 p prog_tsOK h
+theorem tsOK_of {p : Nat} {ins : Instr} (h : prog0[p]? = some ins) : tsOK p ins = true := by
+  simpa using tsAll_get prog0 0 p prog_tsOK h
 
 /-- A fetch-add lowers no word. -/
 theorem set_add_ge (g : Store) (w : String) (j a : Nat) (w' : String) (i : Nat) :
@@ -128,11 +128,11 @@ theorem set_add_ge (g : Store) (w : String) (j a : Nat) (w' : String) (i : Nat) 
 
 /-- A step lowers no count, and moves `back` or `lent`, not both. -/
 theorem words_step (s : Sys n) (k : Fin n) (v : Nat) :
-    (∀ i, s.g "back" i ≤ (step prog s k v).g "back" i) ∧
-    (∀ i, s.g "lent" i ≤ (step prog s k v).g "lent" i) ∧
-    ((∀ i, (step prog s k v).g "back" i = s.g "back" i) ∨
-     (∀ i, (step prog s k v).g "lent" i = s.g "lent" i)) := by
-  cases hins : prog[(s.cpu k).pc]? with
+    (∀ i, s.g "back" i ≤ (step prog0 s k v).g "back" i) ∧
+    (∀ i, s.g "lent" i ≤ (step prog0 s k v).g "lent" i) ∧
+    ((∀ i, (step prog0 s k v).g "back" i = s.g "back" i) ∨
+     (∀ i, (step prog0 s k v).g "lent" i = s.g "lent" i)) := by
+  cases hins : prog0[(s.cpu k).pc]? with
   | none =>
     rw [step_none hins]
     exact ⟨fun _ => Nat.le_refl _, fun _ => Nat.le_refl _, Or.inl fun _ => rfl⟩
@@ -170,14 +170,14 @@ theorem words_step (s : Sys n) (k : Fin n) (v : Nat) :
         | _ => simp [isAdd] at hadd
 
 theorem words_run (σ : Trace n) : ∀ s : Sys n,
-    (∀ i, s.g "back" i ≤ (runTrace prog s σ).g "back" i) ∧
-    (∀ i, s.g "lent" i ≤ (runTrace prog s σ).g "lent" i) := by
+    (∀ i, s.g "back" i ≤ (runTrace prog0 s σ).g "back" i) ∧
+    (∀ i, s.g "lent" i ≤ (runTrace prog0 s σ).g "lent" i) := by
   induction σ with
   | nil => intro s; exact ⟨fun _ => Nat.le_refl _, fun _ => Nat.le_refl _⟩
   | cons x σ ih =>
     intro s
     obtain ⟨a, b, -⟩ := words_step s x.1 x.2
-    obtain ⟨c, d⟩ := ih (step prog s x.1 x.2)
+    obtain ⟨c, d⟩ := ih (step prog0 s x.1 x.2)
     exact ⟨fun i => Nat.le_trans (a i) (c i), fun i => Nat.le_trans (b i) (d i)⟩
 
 /-- What is given back was lent. -/
@@ -189,9 +189,9 @@ theorem back_le_lent (h : Cnt s) {t p : Nat} (ht : t ≠ 0) (hp : p < NPRIO) :
 lent.** If `lent[t][p]` at the end of a run is above `back[t][p]` at
 its start, then at some instant of the run `t` is lent `p`. -/
 theorem lent_between (hn : n ≤ NTHREADS) {t p : Nat} (ht : t ≠ 0) (hp : p < NPRIO)
-    (σ : Trace n) : ∀ s : Sys n, Reach prog (init n) s →
-      s.g "back" (t * NPRIO + p) < (runTrace prog s σ).g "lent" (t * NPRIO + p) →
-      ∃ τ, τ <+: σ ∧ Lent (runTrace prog s τ).g t p := by
+    (σ : Trace n) : ∀ s : Sys n, Reach prog0 (init n) s →
+      s.g "back" (t * NPRIO + p) < (runTrace prog0 s σ).g "lent" (t * NPRIO + p) →
+      ∃ τ, τ <+: σ ∧ Lent (runTrace prog0 s τ).g t p := by
   induction σ with
   | nil => intro s _ h; exact ⟨[], List.prefix_refl _, h⟩
   | cons x σ ih =>
@@ -201,12 +201,12 @@ theorem lent_between (hn : n ≤ NTHREADS) {t p : Nat} (ht : t ≠ 0) (hp : p < 
     · have h1 := back_le_lent (cnt_reach hn hr) ht hp
       have h2 := back_le_lent (cnt_reach hn (hr.next x.1 x.2)) ht hp
       obtain ⟨a, b, hone⟩ := words_step s x.1 x.2
-      have hb : (step prog s x.1 x.2).g "back" (t * NPRIO + p) = s.g "back" (t * NPRIO + p) := by
+      have hb : (step prog0 s x.1 x.2).g "back" (t * NPRIO + p) = s.g "back" (t * NPRIO + p) := by
         rcases hone with e | e
         · exact e _
         · have := e (t * NPRIO + p); have := a (t * NPRIO + p)
           unfold Lent at hl; omega
-      obtain ⟨τ, hτ, hL⟩ := ih (step prog s x.1 x.2) (hr.next x.1 x.2) (by rw [hb]; exact h)
+      obtain ⟨τ, hτ, hL⟩ := ih (step prog0 s x.1 x.2) (hr.next x.1 x.2) (by rw [hb]; exact h)
       exact ⟨x :: τ, List.cons_prefix_cons.2 ⟨rfl, hτ⟩, hL⟩
 
 /-! ## The scan's thread is the blocker's own -/
@@ -215,11 +215,11 @@ theorem lent_between (hn : n ≤ NTHREADS) {t p : Nat} (ht : t ≠ 0) (hp : p < 
 def TS (s : Sys n) : Prop :=
   ∀ c, 44 ≤ (s.cpu c).pc → (s.cpu c).pc ≤ 56 → (s.cpu c).l "t" = (s.cpu c).l "self"
 
-theorem ts_step (hC : Cov s) (h : TS s) (k : Fin n) (v : Nat) : TS (step prog s k v) := by
+theorem ts_step (hC : Cov s) (h : TS s) (k : Fin n) (v : Nat) : TS (step prog0 s k v) := by
   intro c
   by_cases e : c = k
   · subst e
-    cases hins : prog[(s.cpu c).pc]? with
+    cases hins : prog0[(s.cpu c).pc]? with
     | none => rw [step_none hins]; exact h c
     | some ins =>
       have hc := countsAdd_of hins
@@ -234,9 +234,9 @@ theorem ts_step (hC : Cov s) (h : TS s) (k : Fin n) (v : Nat) : TS (step prog s 
       by_cases h44 : 44 ≤ (s.cpu c).pc
       · exact h c h44 (by omega)
       · exact (hC.cpu c).tSelf (Or.inl ⟨h36, by omega⟩)
-  · rw [step_cpu_other prog s k c v e]; exact h c
+  · rw [step_cpu_other prog0 s k c v e]; exact h c
 
-theorem ts_reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : TS s :=
+theorem ts_reach (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : TS s :=
   (Reach.inv (P := fun s => (Inv s ∧ Cov s) ∧ TS s)
     ⟨⟨inv_init hn, cov_init⟩, fun c h1 _ => by simp [init] at h1⟩
     (fun _ i v hP => ⟨⟨inv_step hP.1.1 hP.1.2.lo i v, cov_step hP.1.1 hP.1.2 i v⟩,
@@ -246,10 +246,10 @@ theorem ts_reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : TS s :=
 
 /-- At some instant of the run `σ` from `s0`, `t` is lent `p`. -/
 def LentAt (s0 : Sys n) (σ : Trace n) (t p : Nat) : Prop :=
-  ∃ τ, τ <+: σ ∧ Lent (runTrace prog s0 τ).g t p
+  ∃ τ, τ <+: σ ∧ Lent (runTrace prog0 s0 τ).g t p
 /-- At some instant of the run, `t` is not lent `p`. -/
 def FreeAt (s0 : Sys n) (σ : Trace n) (t p : Nat) : Prop :=
-  ∃ τ, τ <+: σ ∧ ¬ Lent (runTrace prog s0 τ).g t p
+  ∃ τ, τ <+: σ ∧ ¬ Lent (runTrace prog0 s0 τ).g t p
 
 theorem LentAt.mono {s0 : Sys n} {σ : Trace n} {t p : Nat} (h : LentAt s0 σ t p) (ρ : Trace n) :
     LentAt s0 (σ ++ ρ) t p := by
@@ -269,7 +269,7 @@ structure SJ (s0 : Sys n) (t b : Nat) (σ : Trace n) (c : Cpu) : Prop where
   qLe : (c.pc = 46 ∨ c.pc = 54) → c.l "q" ≤ b
   q55 : c.pc = 55 → c.l "q" = b
   passed : (46 ≤ c.pc ∧ c.pc ≤ 55) → ∀ q', q' < c.l "q" → FreeAt s0 σ t q'
-  rd1 : c.pc = 48 → ∃ τ, τ <+: σ ∧ c.l "bk" = (runTrace prog s0 τ).g "back" (t * NPRIO + c.l "q")
+  rd1 : c.pc = 48 → ∃ τ, τ <+: σ ∧ c.l "bk" = (runTrace prog0 s0 τ).g "back" (t * NPRIO + c.l "q")
   rd2 : c.pc = 49 → (c.l "bk" ≠ c.l "ln" → LentAt s0 σ t (c.l "q")) ∧
                     (c.l "bk" = c.l "ln" → FreeAt s0 σ t (c.l "q"))
   hit : c.pc = 50 → LentAt s0 σ t (c.l "q")
@@ -312,11 +312,11 @@ set_option maxRecDepth 100000 in
 set_option maxHeartbeats 4000000 in
 /-- A step of the scanning CPU keeps what the scan knows. -/
 theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
-    (hr0 : Reach prog (init n) s0) (k : Fin n) (v : Nat) (ht : t ≠ 0)
-    (h : SJ s0 t b σ ((runTrace prog s0 σ).cpu k))
-    (hlt : ((runTrace prog s0 σ).cpu k).pc ≤ 55) :
-    SJ s0 t b (σ ++ [(k, v)]) ((runTrace prog s0 (σ ++ [(k, v)])).cpu k) := by
-  have hrs : Reach prog (init n) (runTrace prog s0 σ) := hr0.runTrace σ
+    (hr0 : Reach prog0 (init n) s0) (k : Fin n) (v : Nat) (ht : t ≠ 0)
+    (h : SJ s0 t b σ ((runTrace prog0 s0 σ).cpu k))
+    (hlt : ((runTrace prog0 s0 σ).cpu k).pc ≤ 55) :
+    SJ s0 t b (σ ++ [(k, v)]) ((runTrace prog0 s0 (σ ++ [(k, v)])).cpu k) := by
+  have hrs : Reach prog0 (init n) (runTrace prog0 s0 σ) := hr0.runTrace σ
   have hI := inv_reach hn hrs
   have hC := cnt_reach hn hrs
   have hpre : σ <+: σ ++ [(k, v)] := List.prefix_append _ _
@@ -324,13 +324,13 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
   have hrd1' := h.rd1
   rw [runTrace_append]
   simp only [runTrace_cons, runTrace_nil]
-  generalize hs : runTrace prog s0 σ = s at *
+  generalize hs : runTrace prog0 s0 σ = s at *
   pc_cases (s.cpu k).pc : 45 .. 56 with hp
   · omega
-  · step_simp hp prog_eq   -- 45: q := 0
+  · step_simp hp prog0_eq   -- 45: q := 0
     simp only [upd_same]
     constructor <;> j_auto
-  · step_simp hp prog_eq   -- 46: the loop's test
+  · step_simp hp prog0_eq   -- 46: the loop's test
     have hq := hqLe (Or.inl hp)
     have hp' := hpas (by omega)
     split <;> rename_i hc <;> (try simp at hc) <;> simp only [upd_same]
@@ -344,7 +344,7 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
         have hc' : ¬ (s.cpu k).l "q" < (s.cpu k).l "b" := of_decide_eq_false hc
         show (s.cpu k).l "q" = b; omega
       all_goals j_auto
-  · step_simp hp prog_eq   -- 47: the read of `back`
+  · step_simp hp prog0_eq   -- 47: the read of `back`
     have hq := hqB (by omega)
     have hp' := hpas (by omega)
     simp only [upd_same]
@@ -365,16 +365,16 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
     have hqn : (s.cpu k).l "q" < NPRIO := by
       have := (hC.cpu k).bB ⟨by omega, by omega⟩
       simp only [NPRIO, Concurrency.Lend.NPRIO]; omega
-    have hr1 : Reach prog (init n) (runTrace prog s0 τ1) := hr0.runTrace τ1
-    have hsρ : runTrace prog (runTrace prog s0 τ1) ρ = s := by
+    have hr1 : Reach prog0 (init n) (runTrace prog0 s0 τ1) := hr0.runTrace τ1
+    have hsρ : runTrace prog0 (runTrace prog0 s0 τ1) ρ = s := by
       rw [← runTrace_append, hρ]; exact hs
-    have hmono := words_run ρ (runTrace prog s0 τ1)
+    have hmono := words_run ρ (runTrace prog0 s0 τ1)
     rw [hsρ] at hmono
     have hle := back_le_lent hC ht hqn
     have h1 := hmono.1 (t * NPRIO + (s.cpu k).l "q")
     have h2 := hmono.2 (t * NPRIO + (s.cpu k).l "q")
     have hle1 := back_le_lent (cnt_reach hn hr1) ht hqn
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     simp only [upd_same]
     constructor
     case qB => intro _; simpa [upd_apply] using hq
@@ -385,14 +385,14 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
           s.g "lent" (t * NPRIO + (s.cpu k).l "q") := by
         simp [upd_apply, htE, NPRIO, Concurrency.Lend.NPRIO]
       have ebk : (upd (s.cpu k).l "ln" (s.g "lent" ((s.cpu k).l "t" * 4 + (s.cpu k).l "q"))) "bk" =
-          (runTrace prog s0 τ1).g "back" (t * NPRIO + (s.cpu k).l "q") := by
+          (runTrace prog0 s0 τ1).g "back" (t * NPRIO + (s.cpu k).l "q") := by
         simp [upd_apply, hbk]
       have eq' : (upd (s.cpu k).l "ln" (s.g "lent" ((s.cpu k).l "t" * 4 + (s.cpu k).l "q"))) "q" =
           (s.cpu k).l "q" := by simp [upd_apply]
       dsimp only
       rw [eln, ebk, eq']
       refine ⟨fun hne => ?_, fun he => ?_⟩
-      · obtain ⟨τ', hτ', hL⟩ := lent_between hn ht hqn ρ (runTrace prog s0 τ1) hr1
+      · obtain ⟨τ', hτ', hL⟩ := lent_between hn ht hqn ρ (runTrace prog0 s0 τ1) hr1
           (by rw [hsρ]; omega)
         refine ⟨τ1 ++ τ', ?_, by rw [runTrace_append]; exact hL⟩
         rw [← hρ, List.append_assoc]
@@ -401,7 +401,7 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
       · refine ⟨τ1, List.IsPrefix.trans ⟨ρ, hρ⟩ hpre, ?_⟩
         unfold Lent; omega
     all_goals j_auto
-  · step_simp hp prog_eq   -- 49: the test of the pair
+  · step_simp hp prog0_eq   -- 49: the test of the pair
     have hq := hqB (by omega)
     have hp' := hpas (by omega)
     have h2 := hrd2 hp
@@ -416,7 +416,7 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
       case passed => intro _; exact hp'
       case free => intro _; exact h2.2 hc
       all_goals j_auto
-  · step_simp hp prog_eq   -- 50: r := q
+  · step_simp hp prog0_eq   -- 50: r := q
     have hq := hqB (by omega)
     have hp' := hpas (by omega)
     have h1 := hhit hp
@@ -427,14 +427,14 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
       refine ⟨by simp [upd_apply]; omega, fun _ => by simpa [upd_apply] using h1, ?_⟩
       intro q' hq'; exact hp' q' (by simpa [upd_apply] using hq')
     all_goals j_auto
-  · step_simp hp prog_eq   -- 51: the return, a jump to the scan's end
+  · step_simp hp prog0_eq   -- 51: the return, a jump to the scan's end
     have h1 := hres (Or.inl hp)
     simp only [upd_same]
     constructor
     case res => intro _; exact h1
     all_goals j_auto
   · exact absurd hp (hI.cpu k).dead.2.2.2.1   -- 52
-  · step_simp hp prog_eq   -- 53: q := q + 1
+  · step_simp hp prog0_eq   -- 53: q := q + 1
     have hq := hqB (by omega)
     have hp' := hpas (by omega)
     have h1 := hfree hp
@@ -448,7 +448,7 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
       · rw [e]; exact h1
       · exact hp' q' (by omega)
     all_goals j_auto
-  · step_simp hp prog_eq   -- 54: back to the test
+  · step_simp hp prog0_eq   -- 54: back to the test
     have hq := hqLe (Or.inr hp)
     have hp' := hpas (by omega)
     simp only [upd_same]
@@ -456,7 +456,7 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
     case qLe => intro _; exact hq
     case passed => intro _; exact hp'
     all_goals j_auto
-  · step_simp hp prog_eq   -- 55: r := b
+  · step_simp hp prog0_eq   -- 55: r := b
     have hq := hq55 hp
     have hp' := hpas (by omega)
     simp only [upd_same]
@@ -471,27 +471,27 @@ theorem SJ.own (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} {σ : Trace n}
 
 /-- The scan, from its first instruction, for as long as its CPU has
 not reached its end. -/
-theorem scan_J (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} (hr0 : Reach prog (init n) s0)
-    (k : Fin n) (ht : t ≠ 0) : ∀ (ρ σ : Trace n), SJ s0 t b σ ((runTrace prog s0 σ).cpu k) →
-      (∀ τ, τ <+: ρ → τ ≠ ρ → ((runTrace prog s0 (σ ++ τ)).cpu k).pc ≤ 55) →
-      SJ s0 t b (σ ++ ρ) ((runTrace prog s0 (σ ++ ρ)).cpu k) := by
+theorem scan_J (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} (hr0 : Reach prog0 (init n) s0)
+    (k : Fin n) (ht : t ≠ 0) : ∀ (ρ σ : Trace n), SJ s0 t b σ ((runTrace prog0 s0 σ).cpu k) →
+      (∀ τ, τ <+: ρ → τ ≠ ρ → ((runTrace prog0 s0 (σ ++ τ)).cpu k).pc ≤ 55) →
+      SJ s0 t b (σ ++ ρ) ((runTrace prog0 s0 (σ ++ ρ)).cpu k) := by
   intro ρ
   induction ρ with
   | nil => intro σ h _; simpa using h
   | cons x ρ ih =>
     intro σ h hin
-    have hlt : ((runTrace prog s0 σ).cpu k).pc ≤ 55 := by
+    have hlt : ((runTrace prog0 s0 σ).cpu k).pc ≤ 55 := by
       have := hin [] List.nil_prefix (by simp)
       simpa using this
-    have h1 : SJ s0 t b (σ ++ [x]) ((runTrace prog s0 (σ ++ [x])).cpu k) := by
+    have h1 : SJ s0 t b (σ ++ [x]) ((runTrace prog0 s0 (σ ++ [x])).cpu k) := by
       by_cases e : x.1 = k
       · obtain ⟨x1, x2⟩ := x
         simp only at e; subst e
         exact h.own hn hr0 x1 x2 ht hlt
-      · have ec : (runTrace prog s0 (σ ++ [x])).cpu k = (runTrace prog s0 σ).cpu k := by
+      · have ec : (runTrace prog0 s0 (σ ++ [x])).cpu k = (runTrace prog0 s0 σ).cpu k := by
           rw [runTrace_append]
           simp only [runTrace_cons, runTrace_nil]
-          exact step_cpu_other prog _ x.1 k x.2 (fun e' => e e'.symm)
+          exact step_cpu_other prog0 _ x.1 k x.2 (fun e' => e e'.symm)
         rw [ec]; exact h.mono [x]
     have := ih (σ ++ [x]) h1 (fun τ hτ hne => by
       have := hin (x :: τ) (List.cons_prefix_cons.2 ⟨rfl, hτ⟩) (by simpa using hne)
@@ -502,7 +502,7 @@ theorem scan_J (hn : n ≤ NTHREADS) {s0 : Sys n} {t b : Nat} (hr0 : Reach prog 
 
 /-- The scan's thread is its CPU's own: at its first instruction `t`
 is `self`, CPU `k`'s thread `k + 1`. -/
-theorem scan_self (hn : n ≤ NTHREADS) {s0 : Sys n} (hr0 : Reach prog (init n) s0) (k : Fin n)
+theorem scan_self (hn : n ≤ NTHREADS) {s0 : Sys n} (hr0 : Reach prog0 (init n) s0) (k : Fin n)
     (hp0 : (s0.cpu k).pc = 45) : (s0.cpu k).l "t" = k.val + 1 := by
   have hI := inv_reach hn hr0
   rw [ts_reach hn hr0 k (by omega) (by omega), (hI.cpu k).self (by omega), hI.ids k]
@@ -513,16 +513,16 @@ at the end of the run `σ`, `k` not having reached pc 56 before. Its
 result `r` is at most `b`; if it is a level (`r < b`), `t` was lent
 `r` at some instant of the run (`upper`); and every level above it
 (`q < r`) was not lent to `t` at some instant of the run (`lower`). -/
-theorem scan_bounds (hn : n ≤ NTHREADS) {s0 : Sys n} (hr0 : Reach prog (init n) s0) (k : Fin n)
+theorem scan_bounds (hn : n ≤ NTHREADS) {s0 : Sys n} (hr0 : Reach prog0 (init n) s0) (k : Fin n)
     (hp0 : (s0.cpu k).pc = 45) (σ : Trace n)
-    (hin : ∀ τ, τ <+: σ → τ ≠ σ → ((runTrace prog s0 τ).cpu k).pc ≤ 55)
-    (hend : ((runTrace prog s0 σ).cpu k).pc = 56) :
-    ((runTrace prog s0 σ).cpu k).l "r" ≤ (s0.cpu k).l "b" ∧
-    (((runTrace prog s0 σ).cpu k).l "r" < (s0.cpu k).l "b" →
-      LentAt s0 σ ((s0.cpu k).l "t") (((runTrace prog s0 σ).cpu k).l "r")) ∧
-    ∀ q, q < ((runTrace prog s0 σ).cpu k).l "r" → FreeAt s0 σ ((s0.cpu k).l "t") q := by
+    (hin : ∀ τ, τ <+: σ → τ ≠ σ → ((runTrace prog0 s0 τ).cpu k).pc ≤ 55)
+    (hend : ((runTrace prog0 s0 σ).cpu k).pc = 56) :
+    ((runTrace prog0 s0 σ).cpu k).l "r" ≤ (s0.cpu k).l "b" ∧
+    (((runTrace prog0 s0 σ).cpu k).l "r" < (s0.cpu k).l "b" →
+      LentAt s0 σ ((s0.cpu k).l "t") (((runTrace prog0 s0 σ).cpu k).l "r")) ∧
+    ∀ q, q < ((runTrace prog0 s0 σ).cpu k).l "r" → FreeAt s0 σ ((s0.cpu k).l "t") q := by
   have ht : (s0.cpu k).l "t" ≠ 0 := by rw [scan_self hn hr0 k hp0]; omega
-  have h0 : SJ s0 ((s0.cpu k).l "t") ((s0.cpu k).l "b") [] ((runTrace prog s0 []).cpu k) := by
+  have h0 : SJ s0 ((s0.cpu k).l "t") ((s0.cpu k).l "b") [] ((runTrace prog0 s0 []).cpu k) := by
     constructor <;> simp [hp0]
   have hJ := scan_J hn hr0 k ht σ [] h0 (by simpa using hin)
   simp only [List.nil_append] at hJ
@@ -531,12 +531,12 @@ theorem scan_bounds (hn : n ≤ NTHREADS) {s0 : Sys n} (hr0 : Reach prog (init n
 /-- **A level lent throughout the scan is at or below its result**:
 the result is never worse than what held from the scan's first
 instruction to its last. -/
-theorem scan_covers (hn : n ≤ NTHREADS) {s0 : Sys n} (hr0 : Reach prog (init n) s0) (k : Fin n)
+theorem scan_covers (hn : n ≤ NTHREADS) {s0 : Sys n} (hr0 : Reach prog0 (init n) s0) (k : Fin n)
     (hp0 : (s0.cpu k).pc = 45) (σ : Trace n)
-    (hin : ∀ τ, τ <+: σ → τ ≠ σ → ((runTrace prog s0 τ).cpu k).pc ≤ 55)
-    (hend : ((runTrace prog s0 σ).cpu k).pc = 56) (q : Nat)
-    (hq : ∀ τ, τ <+: σ → Lent (runTrace prog s0 τ).g ((s0.cpu k).l "t") q) :
-    ((runTrace prog s0 σ).cpu k).l "r" ≤ q := by
+    (hin : ∀ τ, τ <+: σ → τ ≠ σ → ((runTrace prog0 s0 τ).cpu k).pc ≤ 55)
+    (hend : ((runTrace prog0 s0 σ).cpu k).pc = 56) (q : Nat)
+    (hq : ∀ τ, τ <+: σ → Lent (runTrace prog0 s0 τ).g ((s0.cpu k).l "t") q) :
+    ((runTrace prog0 s0 σ).cpu k).l "r" ≤ q := by
   refine Nat.le_of_not_lt fun hlt => ?_
   obtain ⟨τ, hτ, hn'⟩ := (scan_bounds hn hr0 k hp0 σ hin hend).2.2 q hlt
   exact hn' (hq τ hτ)
@@ -544,30 +544,30 @@ theorem scan_covers (hn : n ≤ NTHREADS) {s0 : Sys n} (hr0 : Reach prog (init n
 /-- The same under x86-TSO: a TSO run from a reached state is the SC
 run of its instructions, nothing being buffered, so the scan's bounds
 are of the instants of that run. -/
-theorem scan_bounds_tso (hn : n ≤ NTHREADS) {T0 : SysT n} (hr0 : ReachT prog (initT n) T0)
+theorem scan_bounds_tso (hn : n ≤ NTHREADS) {T0 : SysT n} (hr0 : ReachT prog0 (initT n) T0)
     (k : Fin n) (hp0 : (T0.cpu k).pc = 45) (ρ : TraceT n)
-    (hin : ∀ τ, τ <+: instrs ρ → τ ≠ instrs ρ → ((runTrace prog T0.toSC τ).cpu k).pc ≤ 55)
-    (hend : ((runT prog T0 ρ).cpu k).pc = 56) :
-    ((runT prog T0 ρ).cpu k).l "r" ≤ (T0.cpu k).l "b" ∧
-    (((runT prog T0 ρ).cpu k).l "r" < (T0.cpu k).l "b" →
-      LentAt T0.toSC (instrs ρ) ((T0.cpu k).l "t") (((runT prog T0 ρ).cpu k).l "r")) ∧
-    ∀ q, q < ((runT prog T0 ρ).cpu k).l "r" → FreeAt T0.toSC (instrs ρ) ((T0.cpu k).l "t") q := by
-  obtain ⟨hsc, hbuf⟩ := ReachT_storeFree prog_storeFree hr0
-  have e := (runT_sc prog_storeFree T0 ρ hbuf).1
-  have ec : (runT prog T0 ρ).cpu k = (runTrace prog T0.toSC (instrs ρ)).cpu k :=
+    (hin : ∀ τ, τ <+: instrs ρ → τ ≠ instrs ρ → ((runTrace prog0 T0.toSC τ).cpu k).pc ≤ 55)
+    (hend : ((runT prog0 T0 ρ).cpu k).pc = 56) :
+    ((runT prog0 T0 ρ).cpu k).l "r" ≤ (T0.cpu k).l "b" ∧
+    (((runT prog0 T0 ρ).cpu k).l "r" < (T0.cpu k).l "b" →
+      LentAt T0.toSC (instrs ρ) ((T0.cpu k).l "t") (((runT prog0 T0 ρ).cpu k).l "r")) ∧
+    ∀ q, q < ((runT prog0 T0 ρ).cpu k).l "r" → FreeAt T0.toSC (instrs ρ) ((T0.cpu k).l "t") q := by
+  obtain ⟨hsc, hbuf⟩ := ReachT_storeFree prog0_storeFree hr0
+  have e := (runT_sc prog0_storeFree T0 ρ hbuf).1
+  have ec : (runT prog0 T0 ρ).cpu k = (runTrace prog0 T0.toSC (instrs ρ)).cpu k :=
     congrArg (fun s => s.cpu k) e
   rw [ec] at hend ⊢
   exact scan_bounds hn hsc k hp0 (instrs ρ) hin hend
 
-/-- info: 'Concurrency.LendWalk2.lent_between' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.lent_between' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lent_between
-/-- info: 'Concurrency.LendWalk2.scan_self' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.scan_self' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms scan_self
-/-- info: 'Concurrency.LendWalk2.scan_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.scan_bounds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms scan_bounds
-/-- info: 'Concurrency.LendWalk2.scan_covers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.scan_covers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms scan_covers
-/-- info: 'Concurrency.LendWalk2.scan_bounds_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.scan_bounds_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms scan_bounds_tso
 
-end Concurrency.LendWalk2
+end Concurrency.LendWalk2.Base

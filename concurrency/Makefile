@@ -75,8 +75,10 @@ turnstile.c: $(TGEN)
 $(LGEN): lend.lean lend_scan.lean lend_gen.lean $(MODEL) $(ROOT)/model/Count.lean $(ROOT)/model/TSORun.lean \
          $(ROOT)/model/Progress.lean $(ROOT)/model/Sim.lean \
          lend_walk2.lean lend_walk2_inv.lean lend_walk2_step.lean lend_walk2_cover.lean \
-         lend_walk2_count.lean lend_walk2_scan.lean lend_walk2_level.lean lend_walk2_hop.lean
-	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan concurrency.lend_walk2_hop
+         lend_walk2_count.lean lend_walk2_scan.lean lend_walk2_level.lean lend_walk2_hop.lean \
+         lend_walk2_view.lean $(ROOT)/model/Refine.lean $(ROOT)/model/Frame.lean
+	cd $(ROOT) && $(LAKE) build lend_gen concurrency.lend_scan concurrency.lend_walk2_hop \
+	  concurrency.lend_walk2_view
 
 lend.c: $(LGEN)
 	$(LGEN) > $@.tmp && mv $@.tmp $@

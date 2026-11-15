@@ -42,7 +42,7 @@ steps that write an owner word are assembled by `Inv.mk'`.
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
 
-namespace Concurrency.LendWalk2
+namespace Concurrency.LendWalk2.Base
 open Model
 
 variable {n : Nat} {s : Sys n}
@@ -836,13 +836,13 @@ macro "lc_fin " hp:ident : tactic => `(tactic| (
 set_option hygiene false in
 macro "lc_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   lc_fin $hp))
 
 set_option hygiene false in
 macro "lb_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   split <;> rename_i hc))
 
 set_option hygiene false in
@@ -860,7 +860,7 @@ macro "enter_k " hp:ident : tactic => `(tactic| (
 set_option hygiene false in
 macro "draw_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   refine h.step' k _ _ rfl
     (fun nm b hn => by rcases hn with e | e | e | e <;> subst e <;> simp [Store.set_def])
     (h.chains.draw k _ _ ((s.cpu k).l "ch") (fun x => by simp [Store.set_def])
@@ -873,7 +873,7 @@ macro "draw_k " hp:ident : tactic => `(tactic| (
 set_option hygiene false in
 macro "serve_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   refine h.step' k _ _ rfl
     (fun nm b hn => by rcases hn with e | e | e | e <;> subst e <;> simp [Store.set_def])
     (h.chains.serve k _ _ ((s.cpu k).l "ch")
@@ -895,7 +895,7 @@ macro "serve_k " hp:ident : tactic => `(tactic| (
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
-    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 33) : Inv (step prog s k v) := by
+    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 33) : Inv (step prog0 s k v) := by
   pc_cases (s.cpu k).pc : 0 .. 33 with hp
   · omega
   · lc_k hp   -- 0
@@ -905,7 +905,7 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     have hself := hk.self (by omega)
     have hidk := h.ids k
     have hkn := k.isLt
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     have hne : ∀ c : Fin n, c ≠ k → (s.cpu c).id + 1 ≠ (s.cpu k).l "self" := fun c hck => by
       rw [hself, h.ids c, hidk]; intro e; exact hck (Fin.ext (by omega))
     refine h.wr k _ _ rfl (fun y => by simp [Store.set_def]) ?_
@@ -948,7 +948,7 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     have hkn := k.isLt
     have hla := hk.lAbove (by omega)
     by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0
-    · step_simp hp prog_eq
+    · step_simp hp prog0_eq
       simp only [h0, ↓reduceIte]
       refine h.mk' k _ _ rfl ?_ (fun c hck => (h.cpu c).frame (fun y => ?_)
           (fun y _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
@@ -998,7 +998,7 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
       · by_cases e : y = (s.cpu k).l "l"
         · simp [Store.set_def, e, hself]; omega
         · simpa [Store.set_def, e] using h.ownerRange y
-    · step_simp hp prog_eq
+    · step_simp hp prog0_eq
       simp only [h0, ↓reduceIte]
       lc_fin hp
       intro y hy
@@ -1026,7 +1026,7 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     have hw := hk.won (by unfold pushing; omega)
     have hla := hk.lAbove (by omega)
     have hidk := h.ids k
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.wr k _ _ rfl (fun y => by simp [Store.set_def]) ?_
       (fun c hck => (h.cpu c).frame (fun y => by simp [Store.set_def]) (fun y hy => ?_)
         (fun _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
@@ -1087,7 +1087,7 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     have hkn := k.isLt
     have hla := hk.lAbove (by omega)
     by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0
-    · step_simp hp prog_eq
+    · step_simp hp prog0_eq
       simp only [h0, ↓reduceIte]
       refine h.mk' k _ _ rfl ?_ (fun c hck => (h.cpu c).frame (fun y => ?_)
           (fun y _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
@@ -1137,7 +1137,7 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
       · by_cases e : y = (s.cpu k).l "l"
         · simp [Store.set_def, e, hself]; omega
         · simpa [Store.set_def, e] using h.ownerRange y
-    · step_simp hp prog_eq
+    · step_simp hp prog0_eq
       simp only [h0, ↓reduceIte]
       lc_fin hp
       intro y hy
@@ -1167,7 +1167,7 @@ theorem inv_step_0_33 (h : Inv s) (k : Fin n) (v : Nat)
     have hw := hk.won (by unfold pushing; omega)
     have hla := hk.lAbove (by omega)
     have hidk := h.ids k
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.wr k _ _ rfl (fun y => by simp [Store.set_def]) ?_
       (fun c hck => (h.cpu c).frame (fun y => by simp [Store.set_def]) (fun y hy => ?_)
         (fun _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
@@ -1218,7 +1218,7 @@ set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_33_66 (h : Inv s) (hLO : ∀ b, s.g "inh" b ≠ 0 → Cand s (s.g "inh" b) b)
     (k : Fin n) (v : Nat)
-    (hlo : 33 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 66) : Inv (step prog s k v) := by
+    (hlo : 33 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 66) : Inv (step prog0 s k v) := by
   pc_cases (s.cpu k).pc : 33 .. 66 with hp
   · omega
   · have hk := h.cpu k   -- 33
@@ -1229,7 +1229,7 @@ theorem inv_step_33_66 (h : Inv s) (hLO : ∀ b, s.g "inh" b ≠ 0 → Cand s (s
       rw [hself]
       exact Classical.byContradiction fun hne => by
         have := (hk.asleepAbove hne).1; unfold blocking at this; omega
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     have hne : ∀ c : Fin n, c ≠ k → (s.cpu c).id + 1 ≠ (s.cpu k).l "self" := fun c hck => by
       rw [hself, h.ids c, hidk]; intro e; exact hck (Fin.ext (by omega))
     refine h.wr k _ _ rfl (fun y => by simp [Store.set_def]) ?_
@@ -1288,7 +1288,7 @@ theorem inv_step_33_66 (h : Inv s) (hLO : ∀ b, s.g "inh" b ≠ 0 → Cand s (s
     · lc_fin hp
     · lc_fin hp
   · have hk := h.cpu k   -- 60
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lc_p hp
     · intro _ _; exact Or.inr (Or.inl rfl)
     cpu_close hp
@@ -1296,7 +1296,7 @@ theorem inv_step_33_66 (h : Inv s) (hLO : ∀ b, s.g "inh" b ≠ 0 → Cand s (s
     · lc_fin hp
     · lc_fin hp
   · have hk := h.cpu k   -- 62
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lc_p hp
     · intro _ hne
       have hne' : s.g "inh" ((s.cpu k).l "x") ≠ 0 := by simpa [upd_apply] using hne
@@ -1318,7 +1318,7 @@ theorem inv_step_33_66 (h : Inv s) (hLO : ∀ b, s.g "inh" b ≠ 0 → Cand s (s
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_66_99 (h : Inv s) (k : Fin n) (v : Nat)
-    (hlo : 66 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) : Inv (step prog s k v) := by
+    (hlo : 66 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) : Inv (step prog0 s k v) := by
   pc_cases (s.cpu k).pc : 66 .. 99 with hp
   · omega
   · lc_k hp   -- 66
@@ -1371,7 +1371,7 @@ theorem inv_step_66_99 (h : Inv s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_99_132 (h : Inv s) (k : Fin n) (v : Nat)
-    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 132) : Inv (step prog s k v) := by
+    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 132) : Inv (step prog0 s k v) := by
   pc_cases (s.cpu k).pc : 99 .. 132 with hp
   · omega
   · lc_k hp   -- 99
@@ -1422,7 +1422,7 @@ theorem inv_step_99_132 (h : Inv s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_132_165 (h : Inv s) (k : Fin n) (v : Nat)
-    (hlo : 132 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 165) : Inv (step prog s k v) := by
+    (hlo : 132 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 165) : Inv (step prog0 s k v) := by
   pc_cases (s.cpu k).pc : 132 .. 165 with hp
   · omega
   · lc_k hp   -- 132
@@ -1519,14 +1519,14 @@ theorem inv_step_132_165 (h : Inv s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_165_198 (h : Inv s) (k : Fin n) (v : Nat)
-    (hlo : 165 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 198) : Inv (step prog s k v) := by
+    (hlo : 165 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 198) : Inv (step prog0 s k v) := by
   pc_cases (s.cpu k).pc : 165 .. 198 with hp
   · omega
   · have hk := h.cpu k   -- 165
     have hself := hk.self (by omega)
     have hidk := h.ids k
     have hkn := k.isLt
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     have hne : ∀ c : Fin n, c ≠ k → (s.cpu c).id + 1 ≠ (s.cpu k).l "self" := fun c hck => by
       rw [hself, h.ids c, hidk]; intro e; exact hck (Fin.ext (by omega))
     refine h.wr k _ _ rfl (fun y => by simp [Store.set_def]) ?_
@@ -1574,7 +1574,7 @@ theorem inv_step_165_198 (h : Inv s) (k : Fin n) (v : Nat)
     have hon0k : s.g "on" ((s.cpu k).l "self") = 0 := by
       rw [hself]
       exact hk.woke (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     have hne : ∀ c : Fin n, c ≠ k → (s.cpu c).id + 1 ≠ (s.cpu k).l "self" := fun c hck => by
       rw [hself, h.ids c, hidk]; intro e; exact hck (Fin.ext (by omega))
     refine h.wr k _ _ rfl (fun y => by simp [Store.set_def]) ?_
@@ -1601,7 +1601,7 @@ theorem inv_step_165_198 (h : Inv s) (k : Fin n) (v : Nat)
     have hself := hk.self (by omega)
     have hidk := h.ids k
     have hkn := k.isLt
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     have hne : ∀ c : Fin n, c ≠ k → (s.cpu c).id + 1 ≠ (s.cpu k).l "self" := fun c hck => by
       rw [hself, h.ids c, hidk]; intro e; exact hck (Fin.ext (by omega))
     refine h.wr k _ _ rfl (fun y => by simp [Store.set_def]) ?_
@@ -1640,7 +1640,7 @@ theorem inv_step_165_198 (h : Inv s) (k : Fin n) (v : Nat)
     have hr := hk.relL (by omega)
     have hto := hk.topOwned (by rw [← hr.1]; exact hr.2) (by omega)
     have hnb := hk.nbOK (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.mk' k _ _ rfl ?_ (fun c hck => (h.cpu c).frame (fun y => ?_)
         (fun y _ => by simp [Store.set_def]) (fun _ => by simp [Store.set_def])
         (fun _ => by simp [Store.set_def]) (fun a => by simpa [Store.set_def] using a)
@@ -1721,7 +1721,7 @@ theorem inv_step_165_198 (h : Inv s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_198_231 (h : Inv s) (k : Fin n) (v : Nat)
-    (hlo : 198 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 231) : Inv (step prog s k v) := by
+    (hlo : 198 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 231) : Inv (step prog0 s k v) := by
   pc_cases (s.cpu k).pc : 198 .. 231 with hp
   · omega
   · lc_k hp   -- 198
@@ -1758,7 +1758,7 @@ theorem inv_step_198_231 (h : Inv s) (k : Fin n) (v : Nat)
     have hkn := k.isLt
     have hr := hk.relL (by omega)
     have hwo := hk.wkOn (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.wr k _ _ rfl (fun y => by simp [Store.set_def]) ?_
       (fun c hck => (h.cpu c).frame (fun y => by simp [Store.set_def])
         (fun y _ => by simp [Store.set_def])
@@ -1838,7 +1838,7 @@ theorem inv_step_198_231 (h : Inv s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem inv_step_231_259 (h : Inv s) (k : Fin n) (v : Nat)
-    (hlo : 231 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) : Inv (step prog s k v) := by
+    (hlo : 231 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) : Inv (step prog0 s k v) := by
   pc_cases (s.cpu k).pc : 231 .. 259 with hp
   · omega
   · lc_k hp   -- 231
@@ -1873,7 +1873,7 @@ theorem inv_step_231_259 (h : Inv s) (k : Fin n) (v : Nat)
   · lc_k hp   -- 252
   · have hk := h.cpu k   -- 253
     have hpop := h.popped k (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     by_cases hb : s.g "state" ((s.cpu k).l "wk") = 0
     · simp only [hb, ↓reduceIte]
       refine h.mk' k _ _ rfl ?_
@@ -1926,7 +1926,7 @@ theorem inv_step_231_259 (h : Inv s) (k : Fin n) (v : Nat)
 only to a candidate of its lock (the cover's clause, read by the walk
 at one instruction, where it takes the inheritor of a free lock). -/
 theorem inv_step (h : Inv s) (hLO : ∀ b, s.g "inh" b ≠ 0 → Cand s (s.g "inh" b) b)
-    (k : Fin n) (v : Nat) : Inv (step prog s k v) := by
+    (k : Fin n) (v : Nat) : Inv (step prog0 s k v) := by
   have hmax := (h.cpu k).pcMax
   by_cases h1 : (s.cpu k).pc < 33
   · exact inv_step_0_33 h k v (by omega) h1
@@ -1944,4 +1944,4 @@ theorem inv_step (h : Inv s) (hLO : ∀ b, s.g "inh" b ≠ 0 → Cand s (s.g "in
   · exact inv_step_198_231 h k v (by omega) h7
   · exact inv_step_231_259 h k v (by omega) (by omega)
 
-end Concurrency.LendWalk2
+end Concurrency.LendWalk2.Base

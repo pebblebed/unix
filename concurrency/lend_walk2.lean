@@ -9,18 +9,60 @@ import concurrency.lend
 /-!
 # concurrency/lend_walk2.lean
 
-Lending's walk with the release that wakes one: the second family of
-lend_walk.lean, beside the first until its proofs are whole (expand
-and contract). The release is CONFIRMED by the owner, 2026-11-12
-(PLAN.md, "Lending").
+Lending's walk with the release that wakes one and the enrolment
+count. The release is CONFIRMED by the owner, 2026-11-12, and the
+count DECIDED, 2026-11-15 (PLAN.md, "Lending").
 
-This file states the program, its listing (`prog_eq`) and that it
-has no plain store (`prog_storeFree`). Its invariant is
-lend_walk2_inv.lean, proved in lend_walk2_step.lean and
-lend_walk2_cover.lean, where the theorems are.
-concurrency/lend_walk2_sim.py runs the program on random schedules.
-The counts are lend_walk2_count.lean's. Owed: the cover with no
-chain lock held.
+The walk counts enrolments (DECIDED by the owner, 2026-11-15,
+"Enrollment count it is"; PLAN.md, B1's w9 to w12). A walker lets go of one
+lock's chain before it holds the next (136 to 144), and when it
+holds it re-reads only that the thread `o` it lent to is still
+enrolled on the same lock; `o` may have left and enrolled again
+meanwhile, and the walker then raised it on a loan that no longer
+stood (lend_walk2_sim.py, `noepoch`: seed 2125, step 32162). So a
+word per thread, `ep[t]`, counts t's enrolments; the walker reads
+`ep[o]` before the gap and again after it, and goes on to raise `o`
+only if the count is as it was. No third chain lock.
+
+This file states two listings. `prog0` is the statement compiled,
+the walk without the count (`prog0_eq`). `prog` is the walk
+(`prog_eq`): `prog0` with three instructions made jumps to nine
+appended at 259 to 267 (`withCount`), so that no pc of `prog0` moves
+and the family's per-pc proofs, which are of `prog0`, carry
+(lend_walk2_view.lean). What `prog` is not is a compiled statement:
+the count's instructions belong after 33, before 133 and after 150,
+and a statement with them there moves every later pc. Whoever emits
+C that carries the walk (PLAN.md, "G8") writes that statement; its
+listing is this one up to where the nine instructions stand.
+
+How the count is written, and why that is right:
+
+    259  `en = fetch_add(ep[self], 1)`, right after `on[self] = l`
+         at 33 and under l's chain. A fetch-and-add, not a load and
+         a store: the program still has no plain store
+         (`prog_storeFree`), so its x86-TSO runs are its SC runs and
+         nothing of the count is ever in a store buffer. Its place
+         is what the walker needs: under the chain of the lock `o`
+         sleeps on, with `on[o]` naming that lock, `o` is past its
+         259, so `ep[o]` does not change while the walker compares.
+         `en` takes the old value and is never read (the simulator's
+         variant wrote it to `_`; a local of its own lets
+         lend_walk2_view.lean drop it with the count's other state).
+    262  `e0 = ep[o]`, on both ways to the read of `on[o]` at 133.
+    264  `e1 = ep[o]`, after the re-read of `on[o]` at 150; 265
+         ends the walk at 152 if `e1` is not `e0`; 266 is 151's own
+         branch.
+
+One instruction of `prog0` reads differently in `prog` without
+having been changed: the test of the test's `while (true)` at 4 has
+the end of `prog0`, 259, as the target it never takes, and 259 is
+now the first appended pc.
+
+Both listings have no plain store (`prog0_storeFree`,
+`prog_storeFree`). The invariant is lend_walk2_inv.lean's, proved of
+`prog0` in lend_walk2_step.lean to lend_walk2_hop.lean (namespace
+`Base`). concurrency/lend_walk2_sim.py runs `prog` on random
+schedules, and `prog0` with `noepoch`.
 
 What differs from lend_walk.lean, each forced, the last three found
 or confirmed by the simulator:
@@ -232,13 +274,17 @@ def test : Stmt :=
                .ite (.lt (.var "top") (.var "l")) take .skip])
         (.ite (.eq (.var "top") (.lit 0)) .skip release)])]
 
-def prog : List Instr := compile test 0
+/-- The walk without the count: the statement compiled. Its listing
+is `prog0_eq`; the family's per-pc proofs (lend_walk2_inv.lean to
+lend_walk2_hop.lean, namespace `Base`) are of this text, and
+lend_walk2_view.lean carries them to `prog`. -/
+def prog0 : List Instr := compile test 0
 
 set_option maxRecDepth 20000 in
-theorem prog_length : prog.length = 259 := by decide
+theorem prog0_length : prog0.length = 259 := by decide
 
 set_option maxRecDepth 20000 in
-theorem prog_eq : prog =
+theorem prog0_eq : prog0 =
     [
       .assign "self" (.add .cpu (.lit 1)),   -- 0
       .choose "p" (.lit 4),   -- 1
@@ -503,6 +549,325 @@ theorem prog_eq : prog =
   decide
 
 set_option maxRecDepth 20000 in
+theorem prog0_storeFree : storeFree prog0 = true := by decide
+
+/-- A thread's count of its enrolments. -/
+def epOf (t : Expr) : Ref := Ref.at "ep" t
+
+/-- The count, put into a listing of the walk: three instructions
+become jumps to nine appended ones, each of which stands for a pc of
+the listing (`at`, lend_walk2_view.lean), and no pc moves.
+
+    34   `ts = l` becomes a jump to 259: count the enrolment
+         (`ep[self]` one more, its old value to `en`, which nothing
+         reads), then 34's own `ts = l`, and back to 35.
+    103, 132  the two ways to 133 go to 262: `e0 = ep[o]`, then 133.
+    151  becomes a jump to 264: `e1 = ep[o]`; if it is not `e0`, to
+         152, the serve that ends the walk; then 151's own branch. -/
+def withCount (P : List Instr) : List Instr :=
+  ((((P.set 34 (.jmp 259)).set 103 (.br (.eq (.var "ok") (.lit 0)) 262)).set 132 (.jmp 262)).set 151
+    (.jmp 264)) ++
+  [ .fetchAdd "en" (epOf (.var "self")) (.lit 1),   -- 259
+    .assign "ts" (.var "l"),                        -- 260
+    .jmp 35,                                        -- 261
+    .load "e0" (epOf (.var "o")),                   -- 262
+    .jmp 133,                                       -- 263
+    .load "e1" (epOf (.var "o")),                   -- 264
+    .br (.eq (.var "e1") (.var "e0")) 152,          -- 265
+    .br (.ne (.var "m") (.var "l2")) 156,           -- 266
+    .jmp 152 ]                                      -- 267
+
+/-- The walk: the statement compiled, with the count. -/
+def prog : List Instr := withCount prog0
+
+set_option maxRecDepth 20000 in
+theorem prog_length : prog.length = 268 := by decide
+
+set_option maxRecDepth 20000 in
+theorem prog_eq : prog =
+    [
+      .assign "self" (.add .cpu (.lit 1)),   -- 0
+      .choose "p" (.lit 4),   -- 1
+      .xchg "_" (Ref.at "base" (.var "self")) (.var "p"),   -- 2
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 3
+      .br .tt 259,   -- 4
+      .choose "op" (.lit 2),   -- 5
+      .br (.eq (.var "op") (.lit 0)) 179,   -- 6
+      .choose "l" (.lit 3),   -- 7
+      .assign "l" (.add (.var "l") (.lit 1)),   -- 8
+      .br (.lt (.var "top") (.var "l")) 178,   -- 9
+      .br .tt 177,   -- 10
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 11
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 17,   -- 12
+      .xchg "_" (Ref.at "below" (.var "l")) (.var "top"),   -- 13
+      .assign "top" (.var "l"),   -- 14
+      .jmp 177,   -- 15
+      .jmp 17,   -- 16
+      .assign "ch" (.var "l"),   -- 17
+      .prim "preempt_disable",   -- 18
+      .fetchAdd "tk" (Ref.at "lk_next" (.var "ch")) (.lit 1),   -- 19
+      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 20
+      .br (.ne (.var "sv") (.var "tk")) 25,   -- 21
+      .prim "pause",   -- 22
+      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 23
+      .jmp 21,   -- 24
+      .cas "old" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0) (.var "self"),   -- 25
+      .br (.eq (.var "old") (.sym "THREAD_NONE" 0)) 33,   -- 26
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 27
+      .prim "preempt_enable",   -- 28
+      .xchg "_" (Ref.at "below" (.var "l")) (.var "top"),   -- 29
+      .assign "top" (.var "l"),   -- 30
+      .jmp 177,   -- 31
+      .jmp 33,   -- 32
+      .xchg "_" (Ref.at "on" (.var "self")) (.var "l"),   -- 33
+      .jmp 259,   -- 34
+      .assign "t" (.var "self"),   -- 35
+      .load "i" (Ref.at "inh" (.var "ts")),   -- 36
+      .br (.ne (.var "i") (.var "t")) 40,   -- 37
+      .jmp 44,   -- 38
+      .jmp 40,   -- 39
+      .load "e" (Ref.at "tepri" (.var "ts")),   -- 40
+      .xchg "_" (Ref.at "inh" (.var "ts")) (.sym "THREAD_NONE" 0),   -- 41
+      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "e"))) (.lit 1),   -- 42
+      .prim "lend_changed",   -- 43
+      .load "b" (Ref.at "base" (.var "self")),   -- 44
+      .assign "q" (.lit 0),   -- 45
+      .br (.lt (.var "q") (.var "b")) 55,   -- 46
+      .load "bk" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "q"))),   -- 47
+      .load "ln" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "q"))),   -- 48
+      .br (.ne (.var "bk") (.var "ln")) 53,   -- 49
+      .assign "r" (.var "q"),   -- 50
+      .jmp 56,   -- 51
+      .jmp 53,   -- 52
+      .assign "q" (.add (.var "q") (.lit 1)),   -- 53
+      .jmp 46,   -- 54
+      .assign "r" (.var "b"),   -- 55
+      .assign "p" (.var "r"),   -- 56
+      .xchg "_" (Ref.at "tpri" (.var "self")) (.var "p"),   -- 57
+      .assign "x" (.var "l"),   -- 58
+      .br .tt 165,   -- 59
+      .load "o" (Ref.at "owner" (.var "x")),   -- 60
+      .br (.eq (.var "o") (.sym "THREAD_NONE" 0)) 64,   -- 61
+      .load "o" (Ref.at "inh" (.var "x")),   -- 62
+      .jmp 64,   -- 63
+      .br (.eq (.var "o") (.sym "THREAD_NONE" 0)) 72,   -- 64
+      .br (.ne (.var "x") (.var "l")) 70,   -- 65
+      .assign "ch" (.var "x"),   -- 66
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 67
+      .prim "preempt_enable",   -- 68
+      .jmp 70,   -- 69
+      .jmp 165,   -- 70
+      .jmp 72,   -- 71
+      .assign "w" (.lit 1),   -- 72
+      .br (.lt (.var "w") (.lit 5)) 83,   -- 73
+      .load "m" (Ref.at "on" (.var "w")),   -- 74
+      .br (.eq (.var "m") (.var "x")) 81,   -- 75
+      .load "q" (Ref.at "tpri" (.var "w")),   -- 76
+      .br (.lt (.var "q") (.var "p")) 80,   -- 77
+      .assign "p" (.var "q"),   -- 78
+      .jmp 80,   -- 79
+      .jmp 81,   -- 80
+      .assign "w" (.add (.var "w") (.lit 1)),   -- 81
+      .jmp 73,   -- 82
+      .assign "ts" (.var "x"),   -- 83
+      .assign "t" (.var "o"),   -- 84
+      .load "i" (Ref.at "inh" (.var "ts")),   -- 85
+      .br (.and (.ne (.var "i") (.sym "THREAD_NONE" 0)) (.ne (.var "i") (.var "t"))) 90,   -- 86
+      .assign "ok" (.lit 0),   -- 87
+      .jmp 103,   -- 88
+      .jmp 90,   -- 89
+      .br (.eq (.var "i") (.sym "THREAD_NONE" 0)) 95,   -- 90
+      .fetchAdd "_" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "p"))) (.lit 1),   -- 91
+      .xchg "_" (Ref.at "tepri" (.var "ts")) (.var "p"),   -- 92
+      .xchg "_" (Ref.at "inh" (.var "ts")) (.var "t"),   -- 93
+      .jmp 101,   -- 94
+      .load "e" (Ref.at "tepri" (.var "ts")),   -- 95
+      .br (.lt (.var "p") (.var "e")) 101,   -- 96
+      .fetchAdd "_" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "p"))) (.lit 1),   -- 97
+      .xchg "_" (Ref.at "tepri" (.var "ts")) (.var "p"),   -- 98
+      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "e"))) (.lit 1),   -- 99
+      .jmp 101,   -- 100
+      .prim "lend_changed",   -- 101
+      .assign "ok" (.lit 1),   -- 102
+      .br (.eq (.var "ok") (.lit 0)) 262,   -- 103
+      .load "i" (Ref.at "inh" (.var "ts")),   -- 104
+      .br (.eq (.var "i") (.sym "THREAD_NONE" 0)) 108,   -- 105
+      .jmp 113,   -- 106
+      .jmp 108,   -- 107
+      .load "e" (Ref.at "tepri" (.var "ts")),   -- 108
+      .xchg "_" (Ref.at "inh" (.var "ts")) (.sym "THREAD_NONE" 0),   -- 109
+      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "i") (.lit 4)) (.var "e"))) (.lit 1),   -- 110
+      .assign "t" (.var "i"),   -- 111
+      .prim "lend_changed",   -- 112
+      .assign "t" (.var "o"),   -- 113
+      .load "i" (Ref.at "inh" (.var "ts")),   -- 114
+      .br (.and (.ne (.var "i") (.sym "THREAD_NONE" 0)) (.ne (.var "i") (.var "t"))) 119,   -- 115
+      .assign "ok" (.lit 0),   -- 116
+      .jmp 132,   -- 117
+      .jmp 119,   -- 118
+      .br (.eq (.var "i") (.sym "THREAD_NONE" 0)) 124,   -- 119
+      .fetchAdd "_" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "p"))) (.lit 1),   -- 120
+      .xchg "_" (Ref.at "tepri" (.var "ts")) (.var "p"),   -- 121
+      .xchg "_" (Ref.at "inh" (.var "ts")) (.var "t"),   -- 122
+      .jmp 130,   -- 123
+      .load "e" (Ref.at "tepri" (.var "ts")),   -- 124
+      .br (.lt (.var "p") (.var "e")) 130,   -- 125
+      .fetchAdd "_" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "p"))) (.lit 1),   -- 126
+      .xchg "_" (Ref.at "tepri" (.var "ts")) (.var "p"),   -- 127
+      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "e"))) (.lit 1),   -- 128
+      .jmp 130,   -- 129
+      .prim "lend_changed",   -- 130
+      .assign "ok" (.lit 1),   -- 131
+      .jmp 262,   -- 132
+      .load "l2" (Ref.at "on" (.var "o")),   -- 133
+      .br (.ne (.var "x") (.var "l")) 139,   -- 134
+      .assign "ch" (.var "x"),   -- 135
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 136
+      .prim "preempt_enable",   -- 137
+      .jmp 139,   -- 138
+      .br (.eq (.var "l2") (.lit 0)) 142,   -- 139
+      .jmp 165,   -- 140
+      .jmp 142,   -- 141
+      .assign "ch" (.var "l2"),   -- 142
+      .prim "preempt_disable",   -- 143
+      .fetchAdd "tk" (Ref.at "lk_next" (.var "ch")) (.lit 1),   -- 144
+      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 145
+      .br (.ne (.var "sv") (.var "tk")) 150,   -- 146
+      .prim "pause",   -- 147
+      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 148
+      .jmp 146,   -- 149
+      .load "m" (Ref.at "on" (.var "o")),   -- 150
+      .jmp 264,   -- 151
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 152
+      .prim "preempt_enable",   -- 153
+      .jmp 165,   -- 154
+      .jmp 156,   -- 155
+      .load "q" (Ref.at "tpri" (.var "o")),   -- 156
+      .br (.lt (.var "p") (.var "q")) 159,   -- 157
+      .jmp 162,   -- 158
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 159
+      .prim "preempt_enable",   -- 160
+      .jmp 165,   -- 161
+      .xchg "_" (Ref.at "tpri" (.var "o")) (.var "p"),   -- 162
+      .assign "x" (.var "l2"),   -- 163
+      .jmp 59,   -- 164
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 0),   -- 165
+      .assign "ch" (.var "l"),   -- 166
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 167
+      .prim "preempt_enable",   -- 168
+      .load "st" (Ref.at "state" (.var "self")),   -- 169
+      .br (.eq (.var "st") (.lit 0)) 174,   -- 170
+      .prim "pause",   -- 171
+      .load "st" (Ref.at "state" (.var "self")),   -- 172
+      .jmp 170,   -- 173
+      .xchg "_" (Ref.at "on" (.var "self")) (.lit 0),   -- 174
+      .xchg "_" (Ref.at "state" (.var "self")) (.lit 1),   -- 175
+      .jmp 10,   -- 176
+      .jmp 178,   -- 177
+      .jmp 258,   -- 178
+      .br (.eq (.var "top") (.lit 0)) 181,   -- 179
+      .jmp 258,   -- 180
+      .assign "l" (.var "top"),   -- 181
+      .load "nb" (Ref.at "below" (.var "l")),   -- 182
+      .xchg "_" (Ref.at "owner" (.var "l")) (.sym "THREAD_NONE" 0),   -- 183
+      .assign "ch" (.var "l"),   -- 184
+      .prim "preempt_disable",   -- 185
+      .fetchAdd "tk" (Ref.at "lk_next" (.var "ch")) (.lit 1),   -- 186
+      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 187
+      .br (.ne (.var "sv") (.var "tk")) 192,   -- 188
+      .prim "pause",   -- 189
+      .load "sv" (Ref.at "lk_owner" (.var "ch")),   -- 190
+      .jmp 188,   -- 191
+      .assign "ts" (.var "l"),   -- 192
+      .assign "t" (.var "self"),   -- 193
+      .load "i" (Ref.at "inh" (.var "ts")),   -- 194
+      .br (.ne (.var "i") (.var "t")) 198,   -- 195
+      .jmp 202,   -- 196
+      .jmp 198,   -- 197
+      .load "e" (Ref.at "tepri" (.var "ts")),   -- 198
+      .xchg "_" (Ref.at "inh" (.var "ts")) (.sym "THREAD_NONE" 0),   -- 199
+      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "e"))) (.lit 1),   -- 200
+      .prim "lend_changed",   -- 201
+      .assign "wk" (.lit 0),   -- 202
+      .assign "bq" (.lit 4),   -- 203
+      .assign "w" (.lit 1),   -- 204
+      .br (.lt (.var "w") (.lit 5)) 216,   -- 205
+      .load "m" (Ref.at "on" (.var "w")),   -- 206
+      .br (.eq (.var "m") (.var "l")) 214,   -- 207
+      .load "q" (Ref.at "tpri" (.var "w")),   -- 208
+      .br (.lt (.var "q") (.var "bq")) 213,   -- 209
+      .assign "bq" (.var "q"),   -- 210
+      .assign "wk" (.var "w"),   -- 211
+      .jmp 213,   -- 212
+      .jmp 214,   -- 213
+      .assign "w" (.add (.var "w") (.lit 1)),   -- 214
+      .jmp 205,   -- 215
+      .br (.ne (.var "wk") (.lit 0)) 219,   -- 216
+      .xchg "_" (Ref.at "on" (.var "wk")) (.lit 0),   -- 217
+      .jmp 219,   -- 218
+      .br (.ne (.var "wk") (.lit 0)) 255,   -- 219
+      .assign "p" (.lit 4),   -- 220
+      .assign "w" (.lit 1),   -- 221
+      .br (.lt (.var "w") (.lit 5)) 232,   -- 222
+      .load "m" (Ref.at "on" (.var "w")),   -- 223
+      .br (.eq (.var "m") (.var "l")) 230,   -- 224
+      .load "q" (Ref.at "tpri" (.var "w")),   -- 225
+      .br (.lt (.var "q") (.var "p")) 229,   -- 226
+      .assign "p" (.var "q"),   -- 227
+      .jmp 229,   -- 228
+      .jmp 230,   -- 229
+      .assign "w" (.add (.var "w") (.lit 1)),   -- 230
+      .jmp 222,   -- 231
+      .br (.lt (.var "p") (.lit 4)) 253,   -- 232
+      .assign "t" (.var "wk"),   -- 233
+      .load "i" (Ref.at "inh" (.var "ts")),   -- 234
+      .br (.and (.ne (.var "i") (.sym "THREAD_NONE" 0)) (.ne (.var "i") (.var "t"))) 239,   -- 235
+      .assign "ok" (.lit 0),   -- 236
+      .jmp 252,   -- 237
+      .jmp 239,   -- 238
+      .br (.eq (.var "i") (.sym "THREAD_NONE" 0)) 244,   -- 239
+      .fetchAdd "_" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "p"))) (.lit 1),   -- 240
+      .xchg "_" (Ref.at "tepri" (.var "ts")) (.var "p"),   -- 241
+      .xchg "_" (Ref.at "inh" (.var "ts")) (.var "t"),   -- 242
+      .jmp 250,   -- 243
+      .load "e" (Ref.at "tepri" (.var "ts")),   -- 244
+      .br (.lt (.var "p") (.var "e")) 250,   -- 245
+      .fetchAdd "_" (Ref.at "lent" (.add (.mul (.var "t") (.lit 4)) (.var "p"))) (.lit 1),   -- 246
+      .xchg "_" (Ref.at "tepri" (.var "ts")) (.var "p"),   -- 247
+      .fetchAdd "_" (Ref.at "back" (.add (.mul (.var "t") (.lit 4)) (.var "e"))) (.lit 1),   -- 248
+      .jmp 250,   -- 249
+      .prim "lend_changed",   -- 250
+      .assign "ok" (.lit 1),   -- 251
+      .jmp 253,   -- 252
+      .cas "wo" (Ref.at "state" (.var "wk")) (.lit 0) (.lit 3),   -- 253
+      .jmp 255,   -- 254
+      .fetchAdd "_" (Ref.at "lk_owner" (.var "ch")) (.lit 1),   -- 255
+      .prim "preempt_enable",   -- 256
+      .assign "top" (.var "nb"),   -- 257
+      .jmp 4,   -- 258
+      .fetchAdd "en" (Ref.at "ep" (.var "self")) (.lit 1),   -- 259
+      .assign "ts" (.var "l"),   -- 260
+      .jmp 35,   -- 261
+      .load "e0" (Ref.at "ep" (.var "o")),   -- 262
+      .jmp 133,   -- 263
+      .load "e1" (Ref.at "ep" (.var "o")),   -- 264
+      .br (.eq (.var "e1") (.var "e0")) 152,   -- 265
+      .br (.ne (.var "m") (.var "l2")) 156,   -- 266
+      .jmp 152   -- 267
+    ] := by
+  decide
+
+set_option maxRecDepth 20000 in
+/-- The count is a fetch-and-add, so the program still has no plain
+store and its x86-TSO runs are its SC runs (`ReachT_storeFree`). -/
 theorem prog_storeFree : storeFree prog = true := by decide
+
+/-- A walker at 151 put at 152, nothing else changed: the walk ended
+though `m` may be `l2`. It is the one step of `prog` that `prog0`
+does not make (265, the count found changed, seen through
+lend_walk2_view.lean's `seenPc`); each invariant of `prog0` is proved
+across it by itself. -/
+def leave {n : Nat} (t : Sys n) (k : Fin n) : Sys n :=
+  { g := t.g, cpu := upd t.cpu k { t.cpu k with pc := 152 }, ctx := t.ctx }
 
 end Concurrency.LendWalk2

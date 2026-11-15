@@ -66,7 +66,7 @@ turnstile that lends at all (PLAN.md, B1's w5).
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
 
-namespace Concurrency.LendWalk2
+namespace Concurrency.LendWalk2.Base
 open Model
 
 variable {n : Nat} {s : Sys n}
@@ -404,13 +404,13 @@ macro "lv_fin " hp:ident : tactic => `(tactic| (
 set_option hygiene false in
 macro "lv_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   lv_fin $hp))
 
 set_option hygiene false in
 macro "lb_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   split <;> rename_i hc))
 
 /-- The frame hypothesis of `Lvl.wr` for a step that writes none of
@@ -425,7 +425,7 @@ theorem fr_none {g g' : Store} (hon : g' "on" = g "on") (htp : g' "tpri" = g "tp
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem lvl_step_0_59 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat)
-    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 59) : Lvl (step prog s k v) := by
+    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 59) : Lvl (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   pc_cases (s.cpu k).pc : 0 .. 59 with hp
@@ -448,7 +448,7 @@ theorem lvl_step_0_59 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat
   · lb_k hp   -- 10
     all_goals first | (exfalso; simp at hc; done) | lv_fin hp
   · have hk := h.cpu k   -- 11
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     by_cases hb : s.g "owner" ((s.cpu k).l "l") = 0 <;> simp only [hb, ↓reduceIte] <;> lv_fin hp
   · lb_k hp   -- 12
     · lv_fin hp
@@ -468,7 +468,7 @@ theorem lvl_step_0_59 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat
   · lv_k hp   -- 23
   · lv_k hp   -- 24
   · have hk := h.cpu k   -- 25
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     by_cases hb : s.g "owner" ((s.cpu k).l "l") = 0 <;> simp only [hb, ↓reduceIte] <;> lv_fin hp
   · lb_k hp   -- 26
     · lv_fin hp
@@ -485,7 +485,7 @@ theorem lvl_step_0_59 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat
     have hon0 : s.g "on" (k.val + 1) = 0 := Classical.byContradiction fun hne => by
       have := (hik.asleepAbove (by rw [hid]; exact hne)).1
       unfold blocking at this; omega
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hyl : (s.cpu k).l "l" ≠ y := fun e => hny (e ▸ holds_l (by omega))
@@ -512,7 +512,7 @@ theorem lvl_step_0_59 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat
   · lv_k hp   -- 40
   · have hk := h.cpu k   -- 41
     have hts := hck.tsL (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hyl : y ≠ (s.cpu k).l "l" := fun e => hny (e ▸ holds_l (by omega))
@@ -547,7 +547,7 @@ theorem lvl_step_0_59 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat
       by_cases e : s.g "on" (k.val + 1) = 0
       · exact Or.inl e
       · exact Or.inr (ha e).2
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hyl : (s.cpu k).l "l" ≠ y := fun e => hny (e ▸ holds_l (by omega))
@@ -572,7 +572,7 @@ theorem lvl_step_0_59 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem lvl_step_59_99 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat)
-    (hlo : 59 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) : Lvl (step prog s k v) := by
+    (hlo : 59 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) : Lvl (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   pc_cases (s.cpu k).pc : 59 .. 99 with hp
@@ -601,7 +601,7 @@ theorem lvl_step_59_99 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Na
   · lv_k hp   -- 66
   · have hk := h.cpu k   -- 67
     have h0 := hk.inhNone (Or.inr (Or.inl ⟨by omega, by omega⟩))
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y _ _ => fr_none (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) y) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
       · intro _; simpa [upd_apply] using hik.xNe (Or.inl ⟨by omega, by omega⟩)
@@ -610,10 +610,10 @@ theorem lvl_step_59_99 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Na
   · lv_k hp   -- 68
   · have hk := h.cpu k   -- 69
     have hne := hk.xNe2 (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lv_fin hp
   · have hk := h.cpu k   -- 70
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y _ _ => fr_none rfl rfl rfl y) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · by_cases hxl : (s.cpu k).l "x" = (s.cpu k).l "l"
@@ -623,7 +623,7 @@ theorem lvl_step_59_99 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Na
       · exact ⟨rfl, rfl, by simp [Win, lendingWin, raisedWin, hp] <;> omega, fun w ew => lev_w (by simp [hp]) ew rfl⟩
   · exact absurd hp (by have := hik.dead; omega)   -- 71
   · have hk := h.cpu k   -- 72
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lv_fin hp
     · intro _ w h1 h2; simp [upd_apply] at h2; omega
   · lb_k hp   -- 73
@@ -657,7 +657,7 @@ theorem lvl_step_59_99 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Na
         · exact hk.scanW (Or.inl ⟨by omega, by omega⟩) w h1 (by omega) e
   · have hk := h.cpu k   -- 78
     have hlt := hck.qLt hp
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lv_fin hp
     · intro _ w h1 h2 e
       have h2' : w < (s.cpu k).l "w" + 1 := by simpa [upd_apply] using h2
@@ -688,14 +688,14 @@ theorem lvl_step_59_99 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Na
   · lv_k hp   -- 91
   · have hk := h.cpu k   -- 92
     have hts := hck.tsX (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y _ _ => fr_none (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) y) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hbl : b ≠ (s.cpu k).l "x" := fun e => hnw (by simp [Win, lendingWin, raisedWin, hp, upd_apply, e])
       exact ⟨by simp [Store.set_def], by simp [Store.set_def, hts, hbl], by simp [Win, lendingWin, raisedWin, hp] <;> omega, fun w ew => lev_w (by simp [hp]) (by simpa [Store.set_def] using ew) (by simp [Store.set_def])⟩
   · have hk := h.cpu k   -- 93
     have hts := hck.tsX (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hyl : y ≠ (s.cpu k).l "x" := fun e => hny (e ▸ holds_x (by omega))
@@ -710,7 +710,7 @@ theorem lvl_step_59_99 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Na
   · lv_k hp   -- 97
   · have hk := h.cpu k   -- 98
     have hts := hck.tsX (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y _ _ => fr_none (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) y) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hbl : b ≠ (s.cpu k).l "x" := fun e => hnw (by simp [Win, lendingWin, raisedWin, hp, upd_apply, e])
@@ -720,7 +720,7 @@ theorem lvl_step_59_99 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Na
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem lvl_step_99_140 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat)
-    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 140) : Lvl (step prog s k v) := by
+    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 140) : Lvl (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   pc_cases (s.cpu k).pc : 99 .. 140 with hp
@@ -746,7 +746,7 @@ theorem lvl_step_99_140 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : N
     · lv_fin hp
   · have hk := h.cpu k   -- 106
     have h0 := hck.none (Or.inr (Or.inl hp))
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y _ _ => fr_none rfl rfl rfl y) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hbl : b ≠ (s.cpu k).l "x" := fun e => hinh (by rw [e]; exact h0)
@@ -755,7 +755,7 @@ theorem lvl_step_99_140 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : N
   · lv_k hp   -- 108
   · have hk := h.cpu k   -- 109
     have hts := hck.tsX (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hyl : y ≠ (s.cpu k).l "x" := fun e => hny (e ▸ holds_x (by omega))
@@ -779,7 +779,7 @@ theorem lvl_step_99_140 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : N
   · lv_k hp   -- 120
   · have hk := h.cpu k   -- 121
     have hts := hck.tsX (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y _ _ => fr_none (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) y) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hbl : b ≠ (s.cpu k).l "x" := fun e => hinh (by have := hck.none (by omega); simpa [Store.set_def, e] using this)
@@ -788,7 +788,7 @@ theorem lvl_step_99_140 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : N
     have hts := hck.tsX (by omega)
     have hsc := hk.scanned (by omega)
     have hte := hck.tepEq (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => ?_)
     · lv_close hp
     · have hyl : y ≠ (s.cpu k).l "x" := fun e => hny (e ▸ holds_x (by omega))
@@ -826,7 +826,7 @@ theorem lvl_step_99_140 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : N
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem lvl_step_140_200 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat)
-    (hlo : 140 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 200) : Lvl (step prog s k v) := by
+    (hlo : 140 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 200) : Lvl (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   pc_cases (s.cpu k).pc : 140 .. 200 with hp
@@ -864,7 +864,7 @@ theorem lvl_step_140_200 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · lv_k hp   -- 161
   · have hk := h.cpu k   -- 162
     have hoo := hk.oOn (Or.inr (Or.inr hp))
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hyl : (s.cpu k).l "l2" ≠ y := fun e => hny (e ▸ holds_l2 (by omega))
@@ -880,7 +880,7 @@ theorem lvl_step_140_200 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · lv_k hp   -- 163
   · have hk := h.cpu k   -- 164
     have hx2 := hk.xL2 hp
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.keep hI h k _ _ rfl rfl rfl rfl ?_ (fun b hw => ?_) (by simp [hp, upd_apply])
     · lv_close hp
     · simp [Win, lendingWin, raisedWin, hp, upd_apply] at hw ⊢ <;> omega
@@ -899,7 +899,7 @@ theorem lvl_step_140_200 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
     have hself := hik.self (by omega)
     have hid := hI.ids k
     have hw0 : s.g "on" (k.val + 1) = 0 := by have := hik.woke (by omega); rwa [hid] at this
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.keep hI h k _ _ ?_ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (by win_c hp) (by simp [hp, upd_apply])
     · funext w
@@ -937,7 +937,7 @@ theorem lvl_step_140_200 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · lv_k hp   -- 198
   · have hk := h.cpu k   -- 199
     have hts := hck.tsL (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hyl : y ≠ (s.cpu k).l "l" := fun e => hny (e ▸ holds_rel (by omega))
@@ -949,7 +949,7 @@ theorem lvl_step_140_200 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat)
-    (hlo : 200 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) : Lvl (step prog s k v) := by
+    (hlo : 200 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) : Lvl (step prog0 s k v) := by
   have hik := hI.cpu k
   have hck := hC.cpu k
   pc_cases (s.cpu k).pc : 200 .. 259 with hp
@@ -959,7 +959,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · lv_k hp   -- 202
   · lv_k hp   -- 203
   · have hk := h.cpu k   -- 204
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lv_fin hp
     · intro _ w h1 h2; simp [upd_apply] at h2; omega
     · intro _ hwk; exact absurd (hk.wk0 ⟨by omega, by omega⟩) (by simpa [upd_apply] using hwk)
@@ -995,7 +995,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
         · exact hk.popW (Or.inl ⟨by omega, by omega⟩) w h1 (by omega) e
   · have hk := h.cpu k   -- 210
     have hlt := hk.qLtP hp
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lv_fin hp
     · intro _ w h1 h2 e
       have h2' : w < (s.cpu k).l "w" + 1 := by simpa [upd_apply] using h2
@@ -1010,7 +1010,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · have hk := h.cpu k   -- 211
     have hq := hk.qP (by omega)
     have hbq := hk.bqQ hp
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lv_fin hp
   · lv_k hp   -- 212
   · lv_k hp   -- 213
@@ -1020,7 +1020,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
     · lv_fin hp
     · lv_fin hp
   · have hk := h.cpu k   -- 217
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     by_cases hw0 : (s.cpu k).l "wk" = 0
     · refine Lvl.keep hI h k _ _ ?_ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
         (by funext y; simp [Store.set_def]) ?_ (by win_c hp) (by simp [hp, upd_apply])
@@ -1047,7 +1047,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
     · lv_fin hp
   · lv_k hp   -- 220
   · have hk := h.cpu k   -- 221
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lv_fin hp
     · intro _ w h1 h2; simp [upd_apply] at h2; omega
   · lb_k hp   -- 222
@@ -1082,7 +1082,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
         · exact hk.scanR (Or.inl ⟨by omega, by omega⟩) w h1 (by omega) e
   · have hk := h.cpu k   -- 227
     have hlt := hk.qLtR hp
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     lv_fin hp
     · intro _ w h1 h2 e
       have h2' : w < (s.cpu k).l "w" + 1 := by simpa [upd_apply] using h2
@@ -1115,7 +1115,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · lv_k hp   -- 240
   · have hk := h.cpu k   -- 241
     have hts := hck.tsL (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y _ _ => fr_none (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) y) (fun b hb hnw hinh => Or.inl ?_)
     · lv_close hp
     · have hbl : b ≠ (s.cpu k).l "l" := fun e => hinh (by have := hck.noneR (by omega); simpa [Store.set_def, e] using this)
@@ -1124,7 +1124,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
     have hts := hck.tsL (by omega)
     have hsc := hk.scannedR (by omega)
     have hte := hck.tepEqR (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y hy0 hny => ?_) (fun b hb hnw hinh => ?_)
     · lv_close hp
     · have hyl : y ≠ (s.cpu k).l "l" := fun e => hny (e ▸ holds_rel (by omega))
@@ -1143,7 +1143,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · have hk := h.cpu k   -- 247
     have hts := hck.tsL (by omega)
     have hsc := hk.scannedR (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Lvl.wr hI h k _ _ ?_ (fun y _ _ => fr_none (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) (Store.set_other _ _ _ _ _ (by decide)) y) (fun b hb hnw hinh => ?_)
     · lv_close hp
     · by_cases hbl : b = (s.cpu k).l "l"
@@ -1157,7 +1157,7 @@ theorem lvl_step_200_259 (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : 
   · lv_k hp   -- 251
   · lv_k hp   -- 252
   · have hk := h.cpu k   -- 253
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     by_cases hb : s.g "state" ((s.cpu k).l "wk") = 0 <;> simp only [hb, ↓reduceIte] <;> lv_fin hp
   · lv_k hp   -- 254
   · lv_k hp   -- 255
@@ -1173,7 +1173,7 @@ theorem lvl_init : Lvl (init n) :=
   ⟨fun c => by constructor <;> simp [init], fun _ _ _ hb => absurd rfl hb⟩
 
 theorem lvl_step (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat) :
-    Lvl (step prog s k v) := by
+    Lvl (step prog0 s k v) := by
   have hmax := (hI.cpu k).pcMax
   by_cases h1 : (s.cpu k).pc < 59
   · exact lvl_step_0_59 hI hC h k v (by omega) h1
@@ -1186,12 +1186,12 @@ theorem lvl_step (hI : Inv s) (hC : Cov s) (h : Lvl s) (k : Fin n) (v : Nat) :
   · exact lvl_step_200_259 hI hC h k v (by omega) (by omega)
 
 /-- The three invariants, of every reachable state. -/
-theorem reach3 (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Inv s ∧ Cov s ∧ Lvl s :=
+theorem reach3 (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : Inv s ∧ Cov s ∧ Lvl s :=
   Reach.inv (P := fun s => Inv s ∧ Cov s ∧ Lvl s) ⟨inv_init hn, cov_init, lvl_init⟩
     (fun _ i v hP => ⟨inv_step hP.1 hP.2.1.lo i v, cov_step hP.1 hP.2.1 i v,
       lvl_step hP.1 hP.2.1 hP.2.2 i v⟩) h
 
-theorem lvl_reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Lvl s := (reach3 hn h).2.2
+theorem lvl_reach (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : Lvl s := (reach3 hn h).2.2
 
 /-! ## The theorems -/
 
@@ -1201,7 +1201,7 @@ reachable state and every lock `b`: with neither window open on `b`
 walker that has raised a sleeper of `b` and not yet lent there), if
 b's turnstile lends, the level it lends is at least as good as the
 level at which each thread asleep on `b` is queued. -/
-theorem level_covers (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (b : Nat) (hb : b ≠ 0)
+theorem level_covers (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (b : Nat) (hb : b ≠ 0)
     (hw : ∀ c : Fin n, ¬ lendingWin (s.cpu c) b ∧ ¬ raisedWin (s.cpu c) b)
     (hl : s.g "inh" b ≠ 0) (k : Fin n) (hon : s.g "on" (k.val + 1) = b)
     (hlo : 58 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 174) :
@@ -1221,7 +1221,7 @@ theorem win_holds (hC : Cov s) (hL : Lvl s) (c : Fin n) (b : Nat)
 
 /-- **With no chain lock held on `b`**, a turnstile of `b` that lends,
 lends at least every sleeper's level. -/
-theorem level_quiet (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (b : Nat) (hb : b ≠ 0)
+theorem level_quiet (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (b : Nat) (hb : b ≠ 0)
     (hq : ∀ c : Fin n, ¬ Holds (s.cpu c) b)
     (hl : s.g "inh" b ≠ 0) (k : Fin n) (hon : s.g "on" (k.val + 1) = b)
     (hlo : 58 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc ≤ 174) :
@@ -1234,7 +1234,7 @@ theorem level_quiet (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (b : Nat) 
 /-- **A release pops the best sleeper.** When the pop's scan is done
 (pcs 216 and 217) and has found a thread, that thread is enrolled on
 the lock and queued at least as well as every thread enrolled on it. -/
-theorem pop_takes_best (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
+theorem pop_takes_best (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (c : Fin n)
     (hp : 216 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 217) (hwk : (s.cpu c).l "wk" ≠ 0) :
     s.g "on" ((s.cpu c).l "wk") = (s.cpu c).l "l" ∧
     ∀ j : Fin n, s.g "on" (j.val + 1) = (s.cpu c).l "l" →
@@ -1250,40 +1250,40 @@ theorem pop_takes_best (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fi
 
 /-! ## Under x86-TSO -/
 
-theorem level_covers_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T)
+theorem level_covers_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T)
     (b : Nat) (hb : b ≠ 0)
     (hw : ∀ c : Fin n, ¬ lendingWin (T.toSC.cpu c) b ∧ ¬ raisedWin (T.toSC.cpu c) b)
     (hl : T.toSC.g "inh" b ≠ 0) (k : Fin n) (hon : T.toSC.g "on" (k.val + 1) = b)
     (hlo : 58 ≤ (T.toSC.cpu k).pc) (hhi : (T.toSC.cpu k).pc ≤ 174) :
     T.toSC.g "tepri" b ≤ T.toSC.g "tpri" (k.val + 1) :=
-  level_covers hn (ReachT_storeFree prog_storeFree h).1 b hb hw hl k hon hlo hhi
+  level_covers hn (ReachT_storeFree prog0_storeFree h).1 b hb hw hl k hon hlo hhi
 
-theorem level_quiet_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T)
+theorem level_quiet_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T)
     (b : Nat) (hb : b ≠ 0) (hq : ∀ c : Fin n, ¬ Holds (T.toSC.cpu c) b)
     (hl : T.toSC.g "inh" b ≠ 0) (k : Fin n) (hon : T.toSC.g "on" (k.val + 1) = b)
     (hlo : 58 ≤ (T.toSC.cpu k).pc) (hhi : (T.toSC.cpu k).pc ≤ 174) :
     T.toSC.g "tepri" b ≤ T.toSC.g "tpri" (k.val + 1) :=
-  level_quiet hn (ReachT_storeFree prog_storeFree h).1 b hb hq hl k hon hlo hhi
+  level_quiet hn (ReachT_storeFree prog0_storeFree h).1 b hb hq hl k hon hlo hhi
 
-theorem pop_takes_best_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T)
+theorem pop_takes_best_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T)
     (c : Fin n) (hp : 216 ≤ (T.toSC.cpu c).pc ∧ (T.toSC.cpu c).pc ≤ 217)
     (hwk : (T.toSC.cpu c).l "wk" ≠ 0) :
     T.toSC.g "on" ((T.toSC.cpu c).l "wk") = (T.toSC.cpu c).l "l" ∧
     ∀ j : Fin n, T.toSC.g "on" (j.val + 1) = (T.toSC.cpu c).l "l" →
       T.toSC.g "tpri" ((T.toSC.cpu c).l "wk") ≤ T.toSC.g "tpri" (j.val + 1) :=
-  pop_takes_best hn (ReachT_storeFree prog_storeFree h).1 c hp hwk
+  pop_takes_best hn (ReachT_storeFree prog0_storeFree h).1 c hp hwk
 
-/-- info: 'Concurrency.LendWalk2.level_covers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.level_covers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms level_covers
-/-- info: 'Concurrency.LendWalk2.level_quiet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.level_quiet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms level_quiet
-/-- info: 'Concurrency.LendWalk2.pop_takes_best' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.pop_takes_best' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms pop_takes_best
-/-- info: 'Concurrency.LendWalk2.level_covers_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.level_covers_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms level_covers_tso
-/-- info: 'Concurrency.LendWalk2.level_quiet_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.level_quiet_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms level_quiet_tso
-/-- info: 'Concurrency.LendWalk2.pop_takes_best_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.pop_takes_best_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms pop_takes_best_tso
 
-end Concurrency.LendWalk2
+end Concurrency.LendWalk2.Base

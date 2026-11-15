@@ -43,7 +43,7 @@ chain lock held.
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
 
-namespace Concurrency.LendWalk2
+namespace Concurrency.LendWalk2.Base
 open Model
 
 variable {n : Nat} {s : Sys n}
@@ -224,13 +224,13 @@ macro "ct_fin " hp:ident : tactic => `(tactic| (
 set_option hygiene false in
 macro "ct_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   ct_fin $hp))
 
 set_option hygiene false in
 macro "cn_b " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   split <;> rename_i hc))
 
 
@@ -336,13 +336,13 @@ def cnX : List Nat :=
 set_option maxRecDepth 100000 in
 /-- Every other instruction passes: the program's text, read by the
 kernel. -/
-theorem cnt_tbl : allPcs prog 259 (fun p => cnX.contains p) cnOK = true := by
-  rw [prog_eq]; decide +kernel
+theorem cnt_tbl : allPcs prog0 259 (fun p => cnX.contains p) cnOK = true := by
+  rw [prog0_eq]; decide +kernel
 
 /-- **The count's frame.** A step at a pc outside `cnX` keeps the
 invariant. -/
 theorem Cnt.table (h : Cnt s) (k : Fin n) (v : Nat) (hlt : (s.cpu k).pc < 259)
-    (hx : cnX.contains (s.cpu k).pc = false) : Cnt (step prog s k v) := by
+    (hx : cnX.contains (s.cpu k).pc = false) : Cnt (step prog0 s k v) := by
   obtain ⟨ins, hi, hk⟩ := allPcs_get cnt_tbl hlt hx
   obtain ⟨hc, hJ⟩ := cn_of_ok (g := s.g) (v := v) (h.cpu k) hk
   simp only [cnOK, Bool.and_eq_true] at hk
@@ -354,7 +354,7 @@ theorem Cnt.table (h : Cnt s) (k : Fin n) (v : Nat) (hlt : (s.cpu k).pc < 259)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat)
-    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 59) : Cnt (step prog s k v) := by
+    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 59) : Cnt (step prog0 s k v) := by
   have hik := hI.cpu k
   have hcv := hC.cpu k
   pc_cases (s.cpu k).pc : 0 .. 59 with hp
@@ -363,7 +363,7 @@ theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat
   · ct_k hp   -- 1
     · intro _; simp only [upd_same]; by_cases e : v < 4 <;> simp [e]
   · have hk := h.cpu k   -- 2
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.keep k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y => ?_) ?_ (fun t p => by simp [J, hp, upd_apply])
@@ -416,7 +416,7 @@ theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat
     have hi := hcv.iG (by omega)
     have hit := hcv.iMine (by omega)
     have he := hcv.eG (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -433,7 +433,7 @@ theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat
       all_goals omega
   · have hk := h.cpu k   -- 42
     have heB := hk.eB (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -473,7 +473,7 @@ theorem cnt_step_0_59 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat)
-    (hlo : 59 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) : Cnt (step prog s k v) := by
+    (hlo : 59 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) : Cnt (step prog0 s k v) := by
   have hik := hI.cpu k
   have hcv := hC.cpu k
   pc_cases (s.cpu k).pc : 59 .. 99 with hp
@@ -512,7 +512,7 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
   · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 90
   · have hk := h.cpu k   -- 91
     have hpB : (s.cpu k).l "p" < 4 := by have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -527,7 +527,7 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
     have hxr : 1 ≤ (s.cpu k).l "x" ∧ (s.cpu k).l "x" ≤ NLOCKS := by
       have a := hik.xAbove (by omega); have b := hik.lRange (by omega) (by omega); omega
     have z := hcv.none (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -546,7 +546,7 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
     have z := hcv.none (by omega)
     have tq := hcv.tepEq (by omega)
     have htO := hcv.tO (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -561,7 +561,7 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
   · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 96
   · have hk := h.cpu k   -- 97
     have hpB : (s.cpu k).l "p" < 4 := by have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -578,7 +578,7 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
     have hm := hcv.mine (by omega)
     have he := hcv.eRd (by omega)
     have htO := hcv.tO (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -600,14 +600,14 @@ theorem cnt_step_59_99 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Na
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat)
-    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 140) : Cnt (step prog s k v) := by
+    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 140) : Cnt (step prog0 s k v) := by
   have hik := hI.cpu k
   have hcv := hC.cpu k
   pc_cases (s.cpu k).pc : 99 .. 140 with hp
   · omega
   · have hk := h.cpu k   -- 99
     have heB := hk.eB (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -632,7 +632,7 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
       have a := hik.xAbove (by omega); have b := hik.lRange (by omega) (by omega); omega
     have hi := hcv.iRd (by omega)
     have he := hcv.eW hp
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -649,7 +649,7 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
       all_goals omega
   · have hk := h.cpu k   -- 110
     have heB := hk.eB (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -670,7 +670,7 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
   · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 119
   · have hk := h.cpu k   -- 120
     have hpB : (s.cpu k).l "p" < 4 := by have a := hcv.pLe (by omega); have b := hk.rB (by omega); omega
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -685,7 +685,7 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
     have hxr : 1 ≤ (s.cpu k).l "x" ∧ (s.cpu k).l "x" ≤ NLOCKS := by
       have a := hik.xAbove (by omega); have b := hik.lRange (by omega) (by omega); omega
     have z := hcv.none (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -704,7 +704,7 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
     have z := hcv.none (by omega)
     have tq := hcv.tepEq (by omega)
     have htO := hcv.tO (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "x") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -736,7 +736,7 @@ theorem cnt_step_99_140 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : N
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cnt_step_140_200 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat)
-    (hlo : 140 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 200) : Cnt (step prog s k v) := by
+    (hlo : 140 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 200) : Cnt (step prog0 s k v) := by
   have hik := hI.cpu k
   have hcv := hC.cpu k
   pc_cases (s.cpu k).pc : 140 .. 200 with hp
@@ -807,7 +807,7 @@ theorem cnt_step_140_200 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
     have hi := hcv.iG (by omega)
     have hit := hcv.iMine (by omega)
     have he := hcv.eG (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -827,14 +827,14 @@ theorem cnt_step_140_200 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat)
-    (hlo : 200 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) : Cnt (step prog s k v) := by
+    (hlo : 200 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) : Cnt (step prog0 s k v) := by
   have hik := hI.cpu k
   have hcv := hC.cpu k
   pc_cases (s.cpu k).pc : 200 .. 259 with hp
   · omega
   · have hk := h.cpu k   -- 200
     have heB := hk.eB (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -888,7 +888,7 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
   · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 239
   · have hk := h.cpu k   -- 240
     have hpB : (s.cpu k).l "p" < 4 := hk.pB (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -903,7 +903,7 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
     have hxr : 1 ≤ (s.cpu k).l "l" ∧ (s.cpu k).l "l" ≤ NLOCKS := by
       have a := hik.relL (by omega); have b := hik.topB; omega
     have z := hcv.noneR (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -920,7 +920,7 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
     have z := hcv.noneR (by omega)
     have tq := hcv.tepEqR (by omega)
     have htw := hcv.tWk (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -935,7 +935,7 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
   · exact h.table k v (by omega) (by rw [hp]; rfl)   -- 245
   · have hk := h.cpu k   -- 246
     have hpB : (s.cpu k).l "p" < 4 := hk.pB (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -952,7 +952,7 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
     have hm := hcv.mineR (by omega)
     have he := hcv.eRdR (by omega)
     have htw := hcv.tWk (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.words k _ _ ((s.cpu k).l "l") (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun b hb => by simp [Store.set_def, hts, hb]) hxr ?_ ?_ (fun t' p' ht' _ => ?_)
@@ -969,7 +969,7 @@ theorem cnt_step_200_259 (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : 
       all_goals omega
   · have hk := h.cpu k   -- 248
     have heB := hk.eB (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.count k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (by funext y; simp [Store.set_def]) ?_ (fun t' p' _ hp' => ?_)
     · ct_close hp
@@ -1009,7 +1009,7 @@ theorem cnt_init : Cnt (init n) where
     rw [h1, h2]; rfl
 
 theorem cnt_step (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat) :
-    Cnt (step prog s k v) := by
+    Cnt (step prog0 s k v) := by
   have hmax := (hI.cpu k).pcMax
   by_cases h1 : (s.cpu k).pc < 59
   · exact cnt_step_0_59 hI hC h k v (by omega) h1
@@ -1021,7 +1021,7 @@ theorem cnt_step (hI : Inv s) (hC : Cov s) (h : Cnt s) (k : Fin n) (v : Nat) :
   · exact cnt_step_140_200 hI hC h k v (by omega) h4
   · exact cnt_step_200_259 hI hC h k v (by omega) (by omega)
 
-theorem cnt_reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Cnt s :=
+theorem cnt_reach (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : Cnt s :=
   (Reach.inv (P := fun s => (Inv s ∧ Cov s) ∧ Cnt s) ⟨⟨inv_init hn, cov_init⟩, cnt_init⟩
     (fun _ i v hP => ⟨⟨inv_step hP.1.1 hP.1.2.lo i v, cov_step hP.1.1 hP.1.2 i v⟩,
       cnt_step hP.1.1 hP.1.2 hP.2 i v⟩) h).2
@@ -1031,7 +1031,7 @@ theorem cnt_reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Cnt s :=
 /-- **A count is its lenders.** What thread `t` has been lent at level
 `p` and not given back is the turnstiles that lend it `p`, and the
 CPUs between a count and the words (`J`). -/
-theorem walk_counts (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (t p : Nat) (ht : t ≠ 0)
+theorem walk_counts (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (t p : Nat) (ht : t ≠ 0)
     (hp : p < NPRIO) :
     s.g "lent" (t * NPRIO + p) =
       s.g "back" (t * NPRIO + p) + lockSum s.g t p NLOCKS + cpuSum s.cpu (J t p) :=
@@ -1040,7 +1040,7 @@ theorem walk_counts (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (t p : Nat
 /-- **Never less than is lent.** At every instant a turnstile that
 lends is counted: the count of its thread at its level stands above
 what has been given back. -/
-theorem lends_counted (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (b : Nat)
+theorem lends_counted (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (b : Nat)
     (hb : s.g "inh" b ≠ 0) :
     s.g "back" (s.g "inh" b * NPRIO + s.g "tepri" b) <
       s.g "lent" (s.g "inh" b * NPRIO + s.g "tepri" b) := by
@@ -1055,7 +1055,7 @@ theorem lends_counted (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (b : Nat
 /-- **Effective priority.** Computed from a base `b` and the counts
 (lend.lean's `best`, what lend_epri returns of a quiet thread), it
 is at least the level of every turnstile that lends to the thread. -/
-theorem epri_covers (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (u : Nat)
+theorem epri_covers (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (u : Nat)
     (hu : s.g "inh" u ≠ 0) (b : Nat) :
     Concurrency.Lend.best s.g (s.g "inh" u) b ≤ s.g "tepri" u := by
   by_cases e : s.g "tepri" u < b
@@ -1066,7 +1066,7 @@ theorem epri_covers (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (u : Nat)
 lend_inherit at a lock, and while it holds that lock's chain, the
 effective priority of the owner it read, computed from the counts
 and any base, is at least as good as the walker's level. -/
-theorem hop_covers (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
+theorem hop_covers (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (c : Fin n)
     (hp : (s.cpu c).pc = 133 ∨
       (134 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 136 ∧ (s.cpu c).l "x" ≠ (s.cpu c).l "l"))
     (b : Nat) :
@@ -1079,7 +1079,7 @@ theorem hop_covers (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
 /-- **Nothing is counted that nobody lends.** A count that stands
 above what was given back has a turnstile behind it, or a CPU in the
 few instructions between a count and its words. -/
-theorem counted_attained (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (t p : Nat)
+theorem counted_attained (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (t p : Nat)
     (ht : t ≠ 0) (hp : p < NPRIO)
     (hlt : s.g "back" (t * NPRIO + p) < s.g "lent" (t * NPRIO + p)) :
     0 < lockSum s.g t p NLOCKS ∨ ∃ c, 0 < J t p (s.cpu c) := by
@@ -1097,33 +1097,33 @@ theorem counted_attained (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (t p 
 
 /-! ## Under x86-TSO -/
 
-theorem lends_counted_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T)
+theorem lends_counted_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T)
     (b : Nat) (hb : T.toSC.g "inh" b ≠ 0) :
     T.toSC.g "back" (T.toSC.g "inh" b * NPRIO + T.toSC.g "tepri" b) <
       T.toSC.g "lent" (T.toSC.g "inh" b * NPRIO + T.toSC.g "tepri" b) :=
-  lends_counted hn (ReachT_storeFree prog_storeFree h).1 b hb
+  lends_counted hn (ReachT_storeFree prog0_storeFree h).1 b hb
 
-theorem hop_covers_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T) (c : Fin n)
+theorem hop_covers_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T) (c : Fin n)
     (hp : (T.toSC.cpu c).pc = 133 ∨
       (134 ≤ (T.toSC.cpu c).pc ∧ (T.toSC.cpu c).pc ≤ 136 ∧
         (T.toSC.cpu c).l "x" ≠ (T.toSC.cpu c).l "l"))
     (b : Nat) :
     Concurrency.Lend.best T.toSC.g ((T.toSC.cpu c).l "o") b ≤ (T.toSC.cpu c).l "p" :=
-  hop_covers hn (ReachT_storeFree prog_storeFree h).1 c hp b
+  hop_covers hn (ReachT_storeFree prog0_storeFree h).1 c hp b
 
-/-- info: 'Concurrency.LendWalk2.walk_counts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.walk_counts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms walk_counts
-/-- info: 'Concurrency.LendWalk2.lends_counted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.lends_counted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lends_counted
-/-- info: 'Concurrency.LendWalk2.epri_covers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.epri_covers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms epri_covers
-/-- info: 'Concurrency.LendWalk2.hop_covers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.hop_covers' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hop_covers
-/-- info: 'Concurrency.LendWalk2.counted_attained' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.counted_attained' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms counted_attained
-/-- info: 'Concurrency.LendWalk2.lends_counted_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.lends_counted_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lends_counted_tso
-/-- info: 'Concurrency.LendWalk2.hop_covers_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.hop_covers_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hop_covers_tso
 
-end Concurrency.LendWalk2
+end Concurrency.LendWalk2.Base

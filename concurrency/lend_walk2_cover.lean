@@ -50,7 +50,7 @@ least every sleeper's (lend_walk2_sim.py checks it at quiescence).
 set_option warningAsError true
 set_option linter.unusedSimpArgs false
 
-namespace Concurrency.LendWalk2
+namespace Concurrency.LendWalk2.Base
 open Model
 
 variable {n : Nat} {s : Sys n}
@@ -328,13 +328,13 @@ macro "cv_fin " hp:ident : tactic => `(tactic| (
 set_option hygiene false in
 macro "cv_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   cv_fin $hp))
 
 set_option hygiene false in
 macro "cb_k " hp:ident : tactic => `(tactic| (
   have hk := h.cpu k
-  step_simp $hp prog_eq
+  step_simp $hp prog0_eq
   split <;> rename_i hc))
 
 set_option hygiene false in
@@ -349,7 +349,7 @@ macro "own_w " hp:ident : tactic => `(tactic| (
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
-    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 59) : Cov (step prog s k v) := by
+    (hlo : 0 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 59) : Cov (step prog0 s k v) := by
   have hik := hI.cpu k
   pc_cases (s.cpu k).pc : 0 .. 59 with hp
   · omega
@@ -374,7 +374,7 @@ theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
     · simp at hc
   · have hk := h.cpu k   -- 11
     by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0
-    · step_simp hp prog_eq
+    · step_simp hp prog0_eq
       simp only [h0, ↓reduceIte]
       refine h.owner k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
         (fun u => by simp [Store.set_def]) ?_
@@ -383,7 +383,7 @@ theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
           simp [Store.set_def, this, hb]))
         (fun _ => ⟨Or.inr (by simp [tranWin]), by simp [upd_apply]⟩)
       cv_close hp
-    · step_simp hp prog_eq
+    · step_simp hp prog0_eq
       simp only [h0, ↓reduceIte]
       cv_fin hp
   · cb_k hp   -- 12
@@ -406,7 +406,7 @@ theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · cv_k hp   -- 24
   · have hk := h.cpu k   -- 25
     by_cases h0 : s.g "owner" ((s.cpu k).l "l") = 0
-    · step_simp hp prog_eq
+    · step_simp hp prog0_eq
       simp only [h0, ↓reduceIte]
       refine h.owner k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
         (fun u => by simp [Store.set_def]) ?_
@@ -415,7 +415,7 @@ theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
           simp [Store.set_def, this, hb]))
         (fun _ => ⟨Or.inr (by simp [tranWin]), by simp [upd_apply]⟩)
       cv_close hp
-    · step_simp hp prog_eq
+    · step_simp hp prog0_eq
       simp only [h0, ↓reduceIte]
       cv_fin hp
   · cb_k hp   -- 26
@@ -429,7 +429,7 @@ theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · cv_k hp   -- 31
   · exact absurd hp (by have := hik.dead; omega)   -- 32
   · have hk := h.cpu k   -- 33
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.keep hI h k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y => by simp [Store.set_def]) (fun u a hu => by
         have : u ≠ (s.cpu k).l "self" := by rw [hik.self (by omega), hI.ids k]; exact hu
@@ -452,7 +452,7 @@ theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 38
     have hnot : ¬ s.g "inh" ((s.cpu k).l "l") = k.val + 1 := by
       have := hk.gNot (Or.inl hp); rw [hik.self (by omega), hI.ids k] at this; exact this
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     cv_fin hp
   · exact absurd hp (by have := hik.dead; omega)   -- 39
   · cv_k hp   -- 40
@@ -460,7 +460,7 @@ theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 41
     have hts := hk.tsL (by omega)
     have hid := hI.ids k
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "l") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -493,7 +493,7 @@ theorem cov_step_0_59 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cov_step_59_99 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
-    (hlo : 59 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) : Cov (step prog s k v) := by
+    (hlo : 59 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 99) : Cov (step prog0 s k v) := by
   have hik := hI.cpu k
   pc_cases (s.cpu k).pc : 59 .. 99 with hp
   · omega
@@ -582,7 +582,7 @@ theorem cov_step_59_99 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 92
     have hts := hk.tsX (by omega)
     have z := hk.none (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "x") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -594,7 +594,7 @@ theorem cov_step_59_99 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
     have hts := hk.tsX (by omega)
     have htO := hk.tO (by omega)
     have hpin := hI.pinned k (Or.inr ⟨by omega, by omega⟩) (hk.oPos (by omega))
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "x") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -625,7 +625,7 @@ theorem cov_step_59_99 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 98
     have hts := hk.tsX (by omega)
     have hm := hk.mine (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "x") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -642,7 +642,7 @@ theorem cov_step_59_99 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cov_step_99_140 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
-    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 140) : Cov (step prog s k v) := by
+    (hlo : 99 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 140) : Cov (step prog0 s k v) := by
   have hik := hI.cpu k
   pc_cases (s.cpu k).pc : 99 .. 140 with hp
   · omega
@@ -674,7 +674,7 @@ theorem cov_step_99_140 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 109
     have hts := hk.tsX (by omega)
     have hid := hI.ids k
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "x") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -709,7 +709,7 @@ theorem cov_step_99_140 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 121
     have hts := hk.tsX (by omega)
     have z := hk.none (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "x") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -721,7 +721,7 @@ theorem cov_step_99_140 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
     have hts := hk.tsX (by omega)
     have htO := hk.tO (by omega)
     have hpin := hI.pinned k (Or.inr ⟨by omega, by omega⟩) (hk.oPos (by omega))
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "x") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -775,7 +775,7 @@ theorem cov_step_99_140 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cov_step_140_200 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
-    (hlo : 140 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 200) : Cov (step prog s k v) := by
+    (hlo : 140 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 200) : Cov (step prog0 s k v) := by
   have hik := hI.cpu k
   pc_cases (s.cpu k).pc : 140 .. 200 with hp
   · omega
@@ -836,7 +836,7 @@ theorem cov_step_140_200 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · cv_k hp   -- 172
   · cv_k hp   -- 173
   · have hk := h.cpu k   -- 174
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.keep hI h k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y => by simp [Store.set_def]) (fun u a _ => by by_cases e : u = (s.cpu k).l "self" <;> simp [Store.set_def, e, a]) ?_ (by cw_c hp)
     cv_close hp
@@ -854,7 +854,7 @@ theorem cov_step_140_200 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
     have hr := hik.relL (by omega)
     have hto := hik.topOwned (by rw [← hr.1]; exact hr.2) (by omega)
     have hidk := hI.ids k
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine h.owner k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun u => by simp [Store.set_def]) ?_
       (fun t b ht hb => by
@@ -892,7 +892,7 @@ theorem cov_step_140_200 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 196
     have hnot : ¬ s.g "inh" ((s.cpu k).l "l") = k.val + 1 := by
       have := hk.gNot (Or.inr hp); rw [hik.self (by omega), hI.ids k] at this; exact this
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     cv_fin hp
   · exact absurd hp (by have := hik.dead; omega)   -- 197
   · cv_k hp   -- 198
@@ -900,7 +900,7 @@ theorem cov_step_140_200 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 199
     have hts := hk.tsL (by omega)
     have hid := hI.ids k
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "l") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -912,7 +912,7 @@ theorem cov_step_140_200 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 theorem cov_step_200_259 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
-    (hlo : 200 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) : Cov (step prog s k v) := by
+    (hlo : 200 ≤ (s.cpu k).pc) (hhi : (s.cpu k).pc < 259) : Cov (step prog0 s k v) := by
   have hik := hI.cpu k
   pc_cases (s.cpu k).pc : 200 .. 259 with hp
   · omega
@@ -942,7 +942,7 @@ theorem cov_step_200_259 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
     · cv_fin hp
     · cv_fin hp
   · have hk := h.cpu k   -- 217
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.keep hI h k _ _ (by funext y; simp [Store.set_def]) (by funext y; simp [Store.set_def])
       (fun y => by simp [Store.set_def]) (fun u a _ => by by_cases e : u = (s.cpu k).l "wk" <;> simp [Store.set_def, e, a]) ?_ (by cw_c hp)
     cv_close hp
@@ -1005,7 +1005,7 @@ theorem cov_step_200_259 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 241
     have hts := hk.tsL (by omega)
     have z := hk.noneR (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "l") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -1016,7 +1016,7 @@ theorem cov_step_200_259 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
     have hts := hk.tsL (by omega)
     have htw := hk.tWk (by omega)
     have hpop := hI.popped k (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "l") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -1040,7 +1040,7 @@ theorem cov_step_200_259 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · have hk := h.cpu k   -- 247
     have hts := hk.tsL (by omega)
     have hm := hk.mineR (by omega)
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     refine Cov.write hI h k _ _ ((s.cpu k).l "l") (fun y => by simp [Store.set_def])
       (fun u => by simp [Store.set_def])
       (fun y hy => by simp [Store.set_def, hts, hy]) (fun y hy => by simp [Store.set_def, hts, hy])
@@ -1057,7 +1057,7 @@ theorem cov_step_200_259 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
   · cv_k hp   -- 251
   · cv_k hp   -- 252
   · have hk := h.cpu k   -- 253
-    step_simp hp prog_eq
+    step_simp hp prog0_eq
     by_cases hb : s.g "state" ((s.cpu k).l "wk") = 0 <;> simp only [hb, ↓reduceIte] <;> cv_fin hp
   · cv_k hp   -- 254
   · cv_k hp   -- 255
@@ -1071,7 +1071,7 @@ theorem cov_step_200_259 (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat)
 theorem cov_init : Cov (init n) :=
   ⟨fun c => by constructor <;> simp [init], fun b hb => absurd rfl hb⟩
 
-theorem cov_step (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat) : Cov (step prog s k v) := by
+theorem cov_step (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat) : Cov (step prog0 s k v) := by
   have hmax := (hI.cpu k).pcMax
   by_cases h1 : (s.cpu k).pc < 59
   · exact cov_step_0_59 hI h k v (by omega) h1
@@ -1085,18 +1085,18 @@ theorem cov_step (hI : Inv s) (h : Cov s) (k : Fin n) (v : Nat) : Cov (step prog
 
 /-- The two invariants, of every reachable state: each step of one
 uses the other's state before the step. -/
-theorem reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Inv s ∧ Cov s :=
+theorem reach (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : Inv s ∧ Cov s :=
   Reach.inv (P := fun s => Inv s ∧ Cov s) ⟨inv_init hn, cov_init⟩
     (fun _ i v hP => ⟨inv_step hP.1 hP.2.lo i v, cov_step hP.1 hP.2 i v⟩) h
 
-theorem inv_reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Inv s := (reach hn h).1
-theorem cov_reach (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : Cov s := (reach hn h).2
+theorem inv_reach (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : Inv s := (reach hn h).1
+theorem cov_reach (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : Cov s := (reach hn h).2
 
 /-! ## The theorems -/
 
 /-- **No deadlock by the ranks.** A CPU waits for a chain lock only
 while every chain lock it holds has a lower index. -/
-theorem lock_order (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : LockOrder s := by
+theorem lock_order (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : LockOrder s := by
   intro c hw b hb
   have hc := (inv_reach hn h).cpu c
   unfold waiting at hw
@@ -1112,7 +1112,7 @@ theorem lock_order (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : LockOrder
 
 /-- **Two chains at most.** A CPU holding two chain locks holds its
 own lock's as the lower. -/
-theorem two_chains (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : TwoChains s := by
+theorem two_chains (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : TwoChains s := by
   intro c b b' hb hb' hlt
   have hc := (inv_reach hn h).cpu c
   unfold Holds outer rel hopNew hopOld at hb hb'
@@ -1130,17 +1130,17 @@ theorem two_chains (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : TwoChains
 
 /-- **The walk ends.** A walk stands at a lock at or above its own
 and at most the last, and each hop moves it strictly up. -/
-theorem hop_bound (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : HopBound s :=
+theorem hop_bound (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : HopBound s :=
   fun c hc => ((inv_reach hn h).cpu c).xAbove hc
 
 /-- **One holder to a chain.** -/
-theorem chain_exclusive (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c c' : Fin n) (b : Nat)
+theorem chain_exclusive (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (c c' : Fin n) (b : Nat)
     (hb : Holds (s.cpu c) b) (hb' : Holds (s.cpu c') b) : c = c' :=
   (inv_reach hn h).chains.one c c' b hb hb'
 
 /-- **A wake finds its thread asleep.** The thread a release wakes
 is in its sleep loop on the releaser's lock, and BLOCKED. -/
-theorem wake_finds_blocked (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) :
+theorem wake_finds_blocked (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) :
     WakeFindsBlocked s := fun c hp hwk => by
   obtain ⟨_, _, _, _, _, _, est⟩ := (inv_reach hn h).popped c (by omega) hwk
   exact est
@@ -1150,7 +1150,7 @@ the lock `x` it stands at, and for as long as it holds that lock's
 chain, the lock's turnstile lends to the thread `o` the walk read
 (the owner, or at a free lock the inheritor), at a level at least as
 good as the level `p` the walk carries. -/
-theorem hop_lends (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
+theorem hop_lends (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (c : Fin n)
     (hp : (s.cpu c).pc = 133 ∨
       (134 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 136 ∧ (s.cpu c).l "x" ≠ (s.cpu c).l "l")) :
     s.g "inh" ((s.cpu c).l "x") = (s.cpu c).l "o" ∧ (s.cpu c).l "o" ≠ 0 ∧
@@ -1161,7 +1161,7 @@ theorem hop_lends (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
 
 /-- **One refusal to a hop.** After lend_waive the turnstile lends to
 nobody, so the second lend_inherit is never refused. -/
-theorem second_inherit_accepts (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n) :
+theorem second_inherit_accepts (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (c : Fin n) :
     ¬ ((116 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 118) ∨ (124 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 129)) :=
   ((cov_reach hn h).cpu c).never
 
@@ -1170,7 +1170,7 @@ lend_inherit to the caller's serve of its chain lock before it
 sleeps, its own lock's turnstile lends to some thread at a level at
 least as good as the caller's own (`r`, what lend_epri returned);
 but for a walk that found its lock free and lent to nobody. -/
-theorem own_lent (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
+theorem own_lent (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) (c : Fin n)
     (hp : (134 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 164) ∨
       (59 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 133 ∧ (s.cpu c).l "x" ≠ (s.cpu c).l "l") ∨
       (165 ≤ (s.cpu c).pc ∧ (s.cpu c).pc ≤ 167 ∧
@@ -1182,52 +1182,52 @@ theorem own_lent (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) (c : Fin n)
 releaser that has cleared the owner word and not yet given the loan
 back, or a thread in transit, popped by a release and not yet owner
 nor enrolled again and through its own lend_return. -/
-theorem lends_to_cand (hn : n ≤ NTHREADS) (h : Reach prog (init n) s) : LendsCand s :=
+theorem lends_to_cand (hn : n ≤ NTHREADS) (h : Reach prog0 (init n) s) : LendsCand s :=
   (cov_reach hn h).lo
 
 /-! ## Under x86-TSO -/
 
-theorem lock_order_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T) :
+theorem lock_order_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T) :
     LockOrder T.toSC :=
-  lock_order hn (ReachT_storeFree prog_storeFree h).1
+  lock_order hn (ReachT_storeFree prog0_storeFree h).1
 
-theorem hop_bound_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T) :
+theorem hop_bound_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T) :
     HopBound T.toSC :=
-  hop_bound hn (ReachT_storeFree prog_storeFree h).1
+  hop_bound hn (ReachT_storeFree prog0_storeFree h).1
 
-theorem wake_finds_blocked_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T) :
+theorem wake_finds_blocked_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T) :
     WakeFindsBlocked T.toSC :=
-  wake_finds_blocked hn (ReachT_storeFree prog_storeFree h).1
+  wake_finds_blocked hn (ReachT_storeFree prog0_storeFree h).1
 
-theorem lends_to_cand_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog (initT n) T) :
+theorem lends_to_cand_tso {T : SysT n} (hn : n ≤ NTHREADS) (h : ReachT prog0 (initT n) T) :
     LendsCand T.toSC :=
-  lends_to_cand hn (ReachT_storeFree prog_storeFree h).1
+  lends_to_cand hn (ReachT_storeFree prog0_storeFree h).1
 
-/-- info: 'Concurrency.LendWalk2.lock_order' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.lock_order' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lock_order
-/-- info: 'Concurrency.LendWalk2.two_chains' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.two_chains' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms two_chains
-/-- info: 'Concurrency.LendWalk2.hop_bound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.hop_bound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hop_bound
-/-- info: 'Concurrency.LendWalk2.chain_exclusive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.chain_exclusive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms chain_exclusive
-/-- info: 'Concurrency.LendWalk2.wake_finds_blocked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.wake_finds_blocked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms wake_finds_blocked
-/-- info: 'Concurrency.LendWalk2.hop_lends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.hop_lends' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hop_lends
-/-- info: 'Concurrency.LendWalk2.second_inherit_accepts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.second_inherit_accepts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms second_inherit_accepts
-/-- info: 'Concurrency.LendWalk2.own_lent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.own_lent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms own_lent
-/-- info: 'Concurrency.LendWalk2.lends_to_cand' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.lends_to_cand' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lends_to_cand
-/-- info: 'Concurrency.LendWalk2.lock_order_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.lock_order_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lock_order_tso
-/-- info: 'Concurrency.LendWalk2.hop_bound_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.hop_bound_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms hop_bound_tso
-/-- info: 'Concurrency.LendWalk2.wake_finds_blocked_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.wake_finds_blocked_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms wake_finds_blocked_tso
-/-- info: 'Concurrency.LendWalk2.lends_to_cand_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Concurrency.LendWalk2.Base.lends_to_cand_tso' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms lends_to_cand_tso
 
-end Concurrency.LendWalk2
+end Concurrency.LendWalk2.Base

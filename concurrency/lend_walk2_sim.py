@@ -189,9 +189,9 @@ def parse_term(toks, i):
     if t.isdigit(): return int(t), i + 1
     return (t,), i + 1
 
-def load_prog():
+def load_prog(name):
     text = open(SRC).read()
-    text = text[text.index('theorem prog_eq'):text.index('theorem prog_storeFree')]
+    text = text[text.index(f'theorem {name}_eq'):text.index(f'theorem {name}_storeFree')]
     prog = []
     for line in text.splitlines():
         m = re.match(r'\s*(\.\w+.*?),?\s*-- (\d+)\s*$', line)
@@ -203,10 +203,13 @@ def load_prog():
         prog.append((head,) + tuple(args))
     return prog
 
-PROG = load_prog(); N = len(PROG)
 ARGS = sys.argv[1:]
 RUNS = int(ARGS[0]) if ARGS and ARGS[0].isdigit() else 16
 OPTS = set(a for a in ARGS if not a.isdigit())
+# The walk is `prog`, the listing with the count (`prog_eq`). `noepoch`
+# is the walk without it, `prog0` (`prog0_eq`), which `keep` edits.
+EPOCH = not (OPTS & {'noepoch', 'keep'})
+PROG = load_prog('prog' if EPOCH else 'prog0'); N = len(PROG)
 
 # The must-fail variants: each edits the program after load_prog, so
 # that a check above is seen to bite on the line it is about.
@@ -244,48 +247,43 @@ if 'keep' in OPTS:
     PROG += drop_x([('.jmp', 165)])
     assert len(PROG) == 268
     N = len(PROG)
-# epoch (PLAN.md, B1's w11): a word ep[t] counts t's enrolments, one
-# more right after its on[t] = l at 33, under l's chain. The walker
-# reads ep[o] into e0 just before its read of on[o] at 133, again into
-# e1 after its re-read at 150, and goes on to raise o only if
-# e1 = e0 and m = l2; otherwise it lets l2's chain go and ends its
-# walk at 152, as it does when m != l2. Nine instructions appended
-# at 259 to 267, each standing for a pc of the original (EPOCH_AT);
-# no pc of the original moves:
+# The count (PLAN.md, B1's w11, `epoch` there; the walk since w12): a
+# word ep[t] counts t's enrolments, one more right after its
+# on[t] = l at 33, under l's chain. The walker reads ep[o] into e0
+# just before its read of on[o] at 133, again into e1 after its
+# re-read at 150, and goes on to raise o only if e1 = e0 and m = l2;
+# otherwise it lets l2's chain go and ends its walk at 152, as it does
+# when m != l2. Nine instructions at 259 to 267, each standing for a
+# pc of the listing without the count (EPOCH_AT; lend_walk2_view.lean's
+# `at`), no pc of which moved:
 #   34 (ts := l) jumps to 259: ep[self] += 1; ts := l; jmp 35.
-#   103's target and 132's jump, 133, become 262: e0 := ep[o]; jmp 133.
+#   103's target and 132's jump, 133, are 262: e0 := ep[o]; jmp 133.
 #   151 (m = l2 goes on to 156) jumps to 264: e1 := ep[o];
 #     if e1 != e0 to 152; then 151's own branch; jmp 152.
 # No third chain lock: the walk holds what it held.
 EPOCH_AT = {}
-if 'epoch' in OPTS:
-    assert 'keep' not in OPTS and len(PROG) == 259
-    assert PROG[33] == ('.xchg', '_', ('Ref.at', 'on', ('.var', 'self')), ('.var', 'l'))
-    assert PROG[34] == ('.assign', 'ts', ('.var', 'l'))
-    assert PROG[103] == ('.br', ('.eq', ('.var', 'ok'), ('.lit', 0)), 133) and PROG[132] == ('.jmp', 133)
-    assert PROG[133] == ('.load', 'l2', ('Ref.at', 'on', ('.var', 'o')))
-    assert PROG[151] == ('.br', ('.ne', ('.var', 'm'), ('.var', 'l2')), 156) and PROG[152][0] == '.fetchAdd'
-    EP = lambda v: ('Ref.at', 'ep', ('.var', v))
-    PROG[34] = ('.jmp', 259)
-    PROG += [('.fetchAdd', '_', EP('self'), ('.lit', 1)),          # 259
-             ('.assign', 'ts', ('.var', 'l')),                      # 260
-             ('.jmp', 35)]                                          # 261
-    PROG[103] = ('.br', ('.eq', ('.var', 'ok'), ('.lit', 0)), 262); PROG[132] = ('.jmp', 262)
-    PROG += [('.load', 'e0', EP('o')),                              # 262
-             ('.jmp', 133)]                                         # 263
-    PROG_151 = ('.br', ('.ne', ('.var', 'm'), ('.var', 'l2')), 156)
-    PROG[151] = ('.jmp', 264)
-    PROG += [('.load', 'e1', EP('o')),                              # 264
-             ('.br', ('.eq', ('.var', 'e1'), ('.var', 'e0')), 152), # 265
-             PROG_151,                                              # 266
-             ('.jmp', 152)]                                         # 267
+if EPOCH:
     assert len(PROG) == 268
-    N = len(PROG)
-    # The pc of the original each appended one stands for, by the
-    # state it leaves: 259 has on[self] written and ts not (34), 261
-    # has ts written (35); 262 to 263 have not read on[o] (133); 264
-    # to 267 have read m and hold l2's chain (151).
-    EPOCH_AT = {259: 34, 260: 34, 261: 35, 262: 133, 263: 133, 264: 151, 265: 151, 266: 151, 267: 151}
+    EP = lambda v: ('Ref.at', 'ep', ('.var', v))
+    assert PROG[33] == ('.xchg', '_', ('Ref.at', 'on', ('.var', 'self')), ('.var', 'l'))
+    assert PROG[34] == ('.jmp', 259) and PROG[132] == ('.jmp', 262) and PROG[151] == ('.jmp', 264)
+    assert PROG[103] == ('.br', ('.eq', ('.var', 'ok'), ('.lit', 0)), 262)
+    assert PROG[133] == ('.load', 'l2', ('Ref.at', 'on', ('.var', 'o'))) and PROG[152][0] == '.fetchAdd'
+    assert PROG[259:] == [('.fetchAdd', 'en', EP('self'), ('.lit', 1)),
+                          ('.assign', 'ts', ('.var', 'l')),
+                          ('.jmp', 35),
+                          ('.load', 'e0', EP('o')),
+                          ('.jmp', 133),
+                          ('.load', 'e1', EP('o')),
+                          ('.br', ('.eq', ('.var', 'e1'), ('.var', 'e0')), 152),
+                          ('.br', ('.ne', ('.var', 'm'), ('.var', 'l2')), 156),
+                          ('.jmp', 152)]
+    # The pc of the listing without the count each one stands for, by
+    # the state it leaves: 259 and 260 have on[self] written and ts
+    # not (34), 261 has ts written (35); 262 to 263 have not read
+    # on[o] (133); 264 to 266 have read m and hold l2's chain (151);
+    # 267 has found m not l2 and is on its way out (152).
+    EPOCH_AT = {259: 34, 260: 34, 261: 35, 262: 133, 263: 133, 264: 151, 265: 151, 266: 151, 267: 152}
 SEED0 = 2000
 STALL = 0.003
 HOLD = 0
@@ -577,9 +575,14 @@ def hop_direct(s, o, b):
     return True
 
 def hop_wit(s, c, b, o):
-    g = s['g']; pc = c['pc']
-    return L(c, 'x') == b and L(c, 'o') == o and L(c, 'p') <= g.get(('tepri', b), 0) and \
-        (94 <= pc <= 133 or (134 <= pc <= 162 and L(c, 'l2') == g.get(('on', o), 0)))
+    g = s['g']; pc = c['pc']; rp = c.get('rpc', pc)
+    if not (L(c, 'x') == b and L(c, 'o') == o and L(c, 'p') <= g.get(('tepri', b), 0)): return False
+    if EPOCH_AT and (rp == 263 or 133 <= rp <= 151 or 264 <= rp <= 266 or 156 <= rp <= 158 or rp == 162) \
+            and L(c, 'e0') != g.get(('ep', o), 0): return False      # Fresh
+    on_o = g.get(('on', o), 0)
+    if 94 <= pc <= 133: return True
+    if (134 <= pc <= 139 or 142 <= pc <= 150 or 156 <= pc <= 158 or pc == 162) and L(c, 'l2') == on_o: return True
+    return pc == 151 and L(c, 'l2') == on_o and L(c, 'm') == L(c, 'l2')
 
 def check_hop(s, n, stats):
     g = s['g']
@@ -591,7 +594,8 @@ def check_hop(s, n, stats):
                       f'pcs {[c["pc"] for c in s["cpu"]]}')
         if not 58 <= s['cpu'][o - 1]['pc'] <= 174: continue
         if 'hopquiet' in OPTS: open_ = any(b in holds(c) for c in s['cpu'])
-        else: open_ = any(94 <= c['pc'] <= 162 and L(c, 'x') == b for c in s['cpu'])
+        elif 'hoppc' in OPTS: open_ = any(94 <= c['pc'] <= 162 and L(c, 'x') == b for c in s['cpu'])
+        else: open_ = any(hop_wit(s, c, b, o) for c in s['cpu'])
         if open_: continue
         stats['hop_checked'] += 1
         if g.get(('tpri', o), 0) > g.get(('tepri', b), 0):
@@ -673,6 +677,7 @@ def check_unlent(s, n, stats):
 # in transit for b is at that level (E2), the pc that began it, and
 # whether a walker stood between 136 and 144 (x != l) as it began.
 EXACT = 'exact' in OPTS or 'exact=count' in OPTS
+E1INV = (EPOCH or 'e1inv' in OPTS) and 'noinv' not in OPTS and not (OPTS & {'noreturn', 'noinherit', 'ownlevel', 'keep'})
 TRANSIT = EXACT and 'transit' in OPTS
 WIN = bool(DEEP) or 'win' in OPTS
 NEW = WIN or TRANSIT                    # w10's options: report more
@@ -777,6 +782,64 @@ def check_exact(s, n, stats, st, k, pc, open_, seed):
         if 'exact' in OPTS and key[0] != ('E2' if TRANSIT else ''): raise Bad(msg)
 EXCESS, FIRST, FIRST_KEY, FIRST_END = [], {}, {}, {}
 
+# E1's invariant (PLAN.md, B1's w12; lend_walk2_exact.lean's `Exact`;
+# not proved: checked here at every step, failure `X.<clause>`). The
+# level a thread w is queued at, or is about to queue at, is
+# warranted: `warr(w, q)` is
+#   q = base[w]; or a turnstile lends w the level q; or
+#   counting  a lender with t = w and p = q stands between its count
+#             and its turnstile's words (92, 93, 98, 121, 122, 241,
+#             242, 247); or
+#   hopping   a turnstile b lends w a level better than q, and a
+#             walker that lent it is on its way to raise w and will
+#             (`hop_wit`, lend_walk2_epoch.lean's `hopWit`, from 99
+#             on: the count as the walker read it, once it has).
+# By the pc of w's CPU, with on[w] set:
+#   bk     48: bk is back[w][q] still, or hopping (a walker lowered a
+#          loan of level q meanwhile and counted it back);
+#   ln     49: if bk != ln, warr(w, q);
+#   lvl    50: warr(w, q); 51 and 56: warr(w, r); 57: warr(w, p);
+#   bs     45 to 55: b is base[w];
+#   queued 58 to 174: warr(w, tpri[w]).
+# E1 is `queued` read with the two windows: a warrant is the base, a
+# turnstile's level, `counting`, or `hopping` with a turnstile that
+# lends w better than it is queued. `X1:` checks that reading.
+def e1_hopping(s, w, q):
+    g = s['g']
+    return any(g.get(('inh', b), 0) == w and g.get(('tepri', b), 0) < q and c['pc'] >= 99 and hop_wit(s, c, b, w)
+               for b in range(1, NLOCKS + 1) for c in s['cpu'])
+
+def e1_counting(s, w, q):
+    return any(c['pc'] in (92, 93, 98, 121, 122, 241, 242, 247) and L(c, 't') == w and L(c, 'p') == q
+               for c in s['cpu'])
+
+def e1_warr(s, w, q):
+    g = s['g']
+    return q == g.get(('base', w), 0) or any(g.get(('tepri', b), 0) == q for b in lends_to(g, w)) \
+        or e1_counting(s, w, q) or e1_hopping(s, w, q)
+
+def check_e1inv(s, n, stats):
+    g = s['g']
+    for w in range(1, n + 1):
+        if not g.get(('on', w), 0): continue
+        c = s['cpu'][w - 1]; pc = c['pc']; q = L(c, 'q')
+        def need(name, ok):
+            if not ok: raise Bad(f'X.{name}: thread {w} at pc {c.get("rpc", pc)}, '
+                                 f'pcs {[k.get("rpc", k["pc"]) for k in s["cpu"]]}')
+        if 45 <= pc <= 55: need('bs', L(c, 'b') == g.get(('base', w), 0))
+        if pc == 48: need('bk', L(c, 'bk') == back(g, w, q) or e1_hopping(s, w, q))
+        if pc == 49 and L(c, 'bk') != L(c, 'ln'): need('ln', e1_warr(s, w, q))
+        if pc == 50: need('lvl50', e1_warr(s, w, q))
+        if pc in (51, 56): need('lvl', e1_warr(s, w, L(c, 'r')))
+        if pc == 57: need('lvl57', e1_warr(s, w, L(c, 'p')))
+        if 58 <= pc <= 174:
+            t = g.get(('tpri', w), 0)
+            need('queued', e1_warr(s, w, t))
+            stats['e1_checked'] += 1
+            # E1 as `exact` states it, from the invariant's reading
+            if ('E1', w) in exact_failing(s, n) and not exact_windows(s, ('E1', w)):
+                raise Bad(f'X1: {exact_desc(s, ("E1", w), t)}')
+
 def check(s, n, stats):
     if EPOCH_AT: s = epoch_view(s)
     g = s['g']
@@ -825,7 +888,7 @@ def check(s, n, stats):
 # epoch: every check stated by pc reads the state with each CPU at an
 # appended pc put at the pc of the original it stands for (EPOCH_AT).
 def epoch_view(s):
-    return dict(s, cpu=[dict(c, pc=EPOCH_AT.get(c['pc'], c['pc'])) for c in s['cpu']])
+    return dict(s, cpu=[dict(c, pc=EPOCH_AT.get(c['pc'], c['pc']), rpc=c['pc']) for c in s['cpu']])
 
 def run(seed, n, steps, stats):
     rnd = random.Random(seed)
@@ -852,6 +915,7 @@ def run(seed, n, steps, stats):
             exec1(s, k, v, stats)
             if WIN: win_after(s, c, ins, on_r, onv, stats)
             check(s, n, stats)
+            if E1INV: check_e1inv(epoch_view(s) if EPOCH_AT else s, n, stats)
             if EXACT: check_exact(epoch_view(s) if EPOCH_AT else s, n, stats, st, k, pc, open_, seed)
             if HOLD and c['pc'] == 142 and L(c, 'x') != L(c, 'l') and rnd.random() < HOLD:
                 stall[k] = rnd.randrange(500, 5000); stats['held'] += 1
@@ -951,6 +1015,7 @@ if __name__ == '__main__':
     if WIN: stats.update({'win_' + k: 0 for k in ('entered', 'next', 'reenrolled', 'reenrolled_rematched',
                                                     'held_reenrolled', 'held_reenrolled_rematched')})
     if EPOCH_AT: stats.update(epoch_differs=0, epoch_ended=0)
+    if E1INV: stats['e1_checked'] = 0
     if EPOCH_AT and WIN: stats.update(win_epoch_ended=0, win_held_epoch_ended=0)
     for r in range(runs):
         run(SEED0 + r, NFIX or 2 + r % 3, 80000, stats)

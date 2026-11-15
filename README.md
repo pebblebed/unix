@@ -342,10 +342,15 @@ Map of the source tree:
                          no FIFO, in no other waker's hand
       turnstile.c        generated; turnstile.h, turnstile_prims.h
       lend_walk2.lean    the walk under the release that wakes one
-                         (CONFIRMED by the owner, 2026-11-12);
+                         (CONFIRMED by the owner, 2026-11-12), with
+                         the enrolment count (DECIDED, 2026-11-15):
+                         `prog`, and `prog0` without the count;
                          lend_walk2_sim.py checks it on executions
+      lend_walk2_view.lean a step of `prog` seen as a step of
+                         `prog0`, a pause, or the walk's end at the
+                         count's comparison
       lend_walk2_inv.lean, lend_walk2_step.lean
-                         its invariant, and across a step
+                         prog0's invariant, and across a step
       lend_walk2_cover.lean the invariant and what a hop leaves lent
                          of every reachable state: lock order, hop
                          bound, a wake finds its thread BLOCKED, a
