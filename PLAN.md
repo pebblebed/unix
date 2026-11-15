@@ -1873,6 +1873,68 @@ judge: user/t_file.c gains the lines (F_DUPFD and dup2 at 128, 500
 and 1023, the EMFILE or EINVAL edge at 1024, prlimit64's answer),
 failing first against the reference kernel; then they pass, and
 c11's line comes off syscall/ABI.md.
+STEP 2, the allocation, chosen 2026-11-15 before anything is built
+on it: struct fdtable stays one object with the fields it has, and
+its storage is a run of the kernel virtual area: fd_alloc.c takes
+FDT_PAGES pages from the region allocator (kva_alloc), a frame for
+each (frame_alloc, owner FRAME_OWNER_FDT) mapped by kva_map, zeroed;
+fdtable_free unmaps the run as one batch (kva_unmap_run, one
+shootdown), gives each frame back zeroed and frees the run. This is
+vm/kstack.c's shape without the guard page and without the cache.
+What was found. The slab's largest class is KMALLOC_MAX, 2048 bytes
+(an object lies whole inside one frame, so no class can pass
+FRAME_SIZE); the table at 1024 slots is 8192 bytes of slots alone.
+The frame allocator deals in single base pages and has no run of
+contiguous frames to give. The region allocator gives a run of
+pages of the kernel virtual area, any length, which its holder maps
+from frames it owns: the one interface in the tree that yields more
+than a frame of contiguous storage. A table in parts (a header from
+the slab naming frames of slots) fits the allocators too, but each
+access then loads a pointer the model does not have: fd.lean's
+program would gain a load at every slot access, 806 instructions
+renumbered and every window proved again, or the indirection would
+sit in trusted C between the proved text and the memory it is
+about, which the grain forbids.
+Against the criteria. The allocators' guarantees are used as their
+headers state them (the run's holder alone maps its pages, unmaps
+every one before freeing the run and returns exactly what it was
+handed; a frame is zeroed before it goes back) and none changes. No
+lock class is added and no order changes: fdtable_new and
+fdtable_free are called with no lock held (clone before proc_lock,
+exit after its release, init, the boot thread; fdtable_copy calls
+fdtable_new before it takes the source's lock, fdtable_put calls
+fdtable_free after the teardown, which takes none), and what they
+take is kvaregion, kva with frame under it, and frame, all of
+layers below files, where today they take slab with frame under
+it. An allocation may sleep on an adaptive lock and fail (NULL,
+ENOMEM to clone) where kmalloc could; the free may sleep where
+kfree could, now also across the shootdown's cross-call under
+kva_lock, which is how every stack is freed. fork's copy and the
+teardown are the loops they were, FD_MAX turns; the storage adds
+FDT_PAGES frame_allocs and kva_maps to the one and one batch of
+FDT_PAGES to the other. fdtable_free's first act is to take
+kva_lock, a locked instruction, so it still drains the closer's
+stores before the memory can be handed on (what fd_tso.lean asks of
+it). The proved boundary is where it was: the struct's fields and
+fd.c's text do not change but for the constant, and the model's
+contract of the allocator (a table no one names, zeroed, lock free,
+one share; freed with its slots empty) is the same contract.
+What it costs, said so it is not found later: a table is FDT_PAGES
+whole frames (three, 12 KiB, where a 128-slot table was a 2048-byte
+object); each table freed is a shootdown; and the tables' runs lie
+among the stacks' in the area, whose free extents come from a pool
+of KVA_EXTENTS records, a free beyond which panics (kva_region.h:
+"the bound on fragmentation the MVP accepts"), so that bound is
+reached at fewer live processes than with stacks alone.
+Files outside the grain's list that the choice needs, each the
+smallest edit: memory_management/page_alloc/frame.h and
+memory_management/INVARIANTS.md (the tag FRAME_OWNER_FDT, a line
+each); files/calls.c, three lines: select's sets are 16 bytes each
+in the chunk buffer and syscall/dispatch.lean proves its copies
+against that length, so select's cut of n is its own constant
+(SEL_FDS, 128) and no longer FD_MAX, with its body as it was (the
+coordinating session's): a descriptor from 128 up is not seen by
+select, which syscall/ABI.md says.
 poll's and select's bodies stay last, through the coordinating
 session.
 Not F1b's, seen on the way: test/diff's reference side sometimes
