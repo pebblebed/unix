@@ -701,7 +701,8 @@ nothing here needed. HACKING.md's line on whole2_rq_sim.py (its run
 time and last line) is edited beside the build table, the simulator
 having changed.
 G8 (the owner has confirmed the wake-one release, 2026-11-12,
-b93a2f2; taken, 2026-11-15; it waited only on B2's step theorem).
+b93a2f2; taken, 2026-11-15; the calls emitted and checked on
+executions and at boot, 701c6c2; the join's theorems OWED, below).
 The lending calls in
 concurrency/adaptive.lean: lend_return(ts, self) at release and in
 the block path after enrolment (row B1's finding,
@@ -710,6 +711,164 @@ where the walk changes a RUNNABLE thread's level; and the
 simulation from adaptive.lean's abstract turnstile to turnstile2's
 bodies. concurrency/lend_release_sim.py and lend_walk2_sim.py are
 the checks. Larger model.
+What landed (2026-11-15; 701c6c2). The emitted lock lends, on the
+simulator's word and a boot test's; the join's theorems are owed. In
+one sentence each.
+How the calls enter, and the count that chose it. adaptive.lean's
+real bodies are inlined in four families' programs (files/calls_fd,
+files/fd and files/vcount, devices/tty, the pipe), and an edit to
+adaptive.lean, a comment included, rebuilds them and the lock's own
+five proof modules. So the calls are not in adaptive.lean at all:
+adaptive.c already calls turnstile_block(l, b) and
+turnstile_wakeone(l), adaptive.lean has both as `call`s over abstract
+bodies, and the lending is in those two functions' real bodies.
+adaptive.lean, adaptive.c and every program that embeds the lock are
+unchanged by a byte: no pc moved, nothing re-proved. The price is
+that adaptive.lean's abstraction of the two calls is now further from
+their bodies ((2) below).
+What the emitted lock does. concurrency/lendlock.lean is the lock,
+the queue by level, the record and the walk as one program (351
+instructions, `prog_eq`), and turnstile.c is printed from it
+(turnstile_gen.lean): turnstile_block names the lock in the thread's
+`ts_on`, adds one to `ts_enrols` (the enrolment count, w12's (4): a
+locked add right after `ts_on`, under the same chain lock, before
+the turnstile is read), gives back what the lock lends the caller
+(lend_return), reads its effective priority (lend_epri), queues at
+that level (turnstile2.lean's block), walks (lend_walk) and blocks;
+turnstile_wakeone gives back (lend_return), pops the head of the best
+level (turnstile2.lean's wake), lends it the best level left if
+sleepers remain (turnstile_best, lend_inherit) and wakes it;
+lend_walk is lend_walk2.lean's `walk` with the count's three
+instructions in place (`e0` read before the read of where the
+thread sleeps, `e1` after the re-read under the next chain, the
+raise only if both agree), `turnstile_best` a scan of the level
+heads and the raise turnstile2.lean's turnstile_change_pri. The
+thread has four new words in the padding of its first line (tsprev,
+tspri, ts_on, ts_enrols: no offset moves). lend_changed, a no-op
+until now, requeues: sched_requeue(t, lend_epri(t, t->prio)), under
+the lending chain lock; and sched_enqueue_home enters the run queue
+by lend_epri, not by t->epri, which nothing wrote.
+Three things are in no family, each forced (lendlock.lean's header
+has each at length). (1) The record is the lock's: two words of
+struct adaptive, not of the turnstile, because lend_walk2.lean's
+turnstile is its lock and lends after its last sleeper is gone,
+while the kernel's turnstile leaves the lock with that sleeper.
+lend.lean's text is unchanged; lend.c's `ts` is a struct adaptive *.
+(2) A FINDING, and what was done. With the release as adaptive.lean
+has it (the fast path when the flag reads 0; `more` the count of
+sleepers) the walk's release loses a loan: a thread popped and lent
+the best level left is overtaken, another releaser pops the last
+sleeper and clears the flag, the thread takes the lock, releases by
+the fast path and is lent for ever, or until the lock is next
+contended. lend_walk2.lean cannot show it: its release has no flag
+and always takes the chain lock. concurrency/lendlock_sim.py
+`countmore` is that program and fails at once (`L:`, seed 3000, step
+10726). Done: turnstile_wakeone answers 1 also while the record
+lends, so the flag stays set and the lent thread's own release takes
+the slow path and gives back; kept by it, and checked at every step
+(`F:`): a lock's record lends only while its flag is set. Not done,
+considered: a release that always takes the chain lock (the walk's
+shape; costs every release its fast path and edits adaptive.lean);
+a waive when the last sleeper is popped (changes `prog`'s release,
+and its cases). OWED BY IT: adaptive.lean's abstract wake computes
+`more` from the count, so its theorems are of a flag cleared one
+release sooner than the emitted one. Its safety theorems do not turn
+on that (a flag set with nobody enrolled is a state its invariant
+admits already) and the bounds may; the edit is tsWake's last
+assignment made a choice, pcs 76 to 81 one or two up, the five proof
+modules and the four families' rebuild. For the owner or the
+coordinating session to schedule: nothing else needs adaptive.lean.
+(3) The chain is the lock's own index in lendlock.lean, as in
+lend_walk2.lean (adaptive.lean's `l % NCHAIN + 1` does not ascend,
+and the walk's order needs it to); the C's adaptive_chain ascends
+with the class.
+Why the walk's theorems are not carried by a simulation, which the
+grain's statement supposed. The emitted program is not simulated by
+lend_walk2.lean's `prog`: a spinner's failed compare-and-swap is
+followed by another with no chain lock taken between, and a release
+whose flag reads 0 takes none, and `prog` has neither step (its
+`take` goes from a failed compare-and-swap to the chain lock, its
+release always to the chain lock); the abstract steps a forward
+simulation would owe at those instants need a chain lock another
+CPU may hold. So lock order, the hop bound, level_covers,
+pop_takes_best, cover_whole, lent_queued, the scan's run theorems,
+e1_run and e1_unwaived are OWED OF lendlock.lean's listing itself:
+the seven invariants again over 351 pcs, by the family's method (a
+table of the text, the cases by name), with two clauses the family
+has no need of (the flag set while the record lends; the queue's
+lists against the walk's `on` and `tpri`, which
+turnstile2_export.lean's best_is_min, pop_best_rest and move_lands
+were written to give). Likewise the simulation from adaptive.lean's
+abstract turnstile to turnstile2's bodies: owed, and not as stated,
+since (2) is in the way; its route is model/Sim.lean's, the walk's
+raise of a sleeper on another lock being turnstile2.lean's third
+operation by a CPU that holds a second chain, which that family's
+test does not do.
+What is proved of the emitted text: lendlock.lean's `prog_eq` (the
+listing), `prog_storeKinds` (the ten words stored plainly, the
+queue's and the CPU's `blk`; every other write a read-modify-write)
+and `acquire_text`, `release_text` (the lock in this program and
+adaptive.lean's differ only inside the bodies of their calls, so
+adaptive.c is this program's lock as printed). No sorry, no axiom,
+no warning. What is proved only of a model: everything else (each
+family's theorems of its own program). What is checked, not proved
+(concurrency/lendlock_sim.py, which keeps roles beside the run and
+names no pc; `150 n=4` and `150 n=4 deep`, 22.5 million steps
+each, 28120 blocks and 708 hops between them, the cover held at 25
+million quiet locks with sleepers, no failure): mutual exclusion, the lock order and two
+chains, the hop bound and one refusal a hop, a wake finds BLOCKED,
+waiters_flagged, the flag while the record lends, the counts
+(lent_covers; exact at quiescence), the queue's structure at a lock
+whose chain is free, and at such a lock with no releaser: the
+record lends to the owner or a thread in transit, quiet_lends,
+level_covers, cover_whole, lent_queued with its walker's window, and
+at full quiescence E1 of unwaived threads and the turnstiles one to
+a thread. Its must-fail lines: `countmore` (above), `noreturn` (`O:`,
+seed 3000, step 23670: the walk asks for the chain it holds),
+`nowaive` (`H:`, step 14073), `fifo` (`E:`, step 6017).
+The judge. arch/x86_64/boot/start.c: a thread of base level 3 takes
+a lock and sleeps; awake, it is RUNNABLE behind six busy threads at
+level 2 on four CPUs, which never yield; a thread at level 1 blocks
+on the lock. The holder is requeued at level 1, runs, and releases;
+the waiter checks the level the holder's counts gave, the level of
+the run queue it was last taken from, that it is at its base after
+the release and that the lock lends to nobody, and prints `lend: a
+holder of base level 3 ran at its waiter's level 1 and is at its
+base again after the release` (test/boot/run.sh expects the line in
+every boot; without the requeue the holder does not run and the
+line does not come). The exercise's lock is of the outermost class:
+the run-time lock order refuses a sleep under the demo class.
+What is trusted (arch/x86_64/INVARIANTS.md, the lending record's and
+the turnstile's glue): lend_changed's requeue and its caller's locks;
+sched_enqueue_home's scan; the per-level words as tq->head[p]; the
+initialisers.
+What is left, in the order it should go. (a) The seven invariants of
+lendlock.lean's listing, and through them the statements above:
+larger model, several sessions; the first is lend_walk2_inv.lean's
+`Inv` with the lock's flag and spin, by a table. (b) adaptive.lean's
+abstract wake with the wider `more` ((2)), then the simulation to
+the real bodies. (c) The scheduler's side of (d) in "Lending": the
+level is read before the run queue's lock is taken, at a requeue
+and at an enqueue, so two lenders on different chains, or a lender
+and an enqueue, can leave a RUNNABLE thread at the staler answer
+until its next enqueue; the mend is the read under the queue's lock,
+which is sched_requeue's and sched_enqueue's text
+(scheduler/runqueue2.lean), not this grain's. A releaser whose level
+falls is not made to reschedule. (d) Bounds: a chain lock's section
+now holds the walk, and SLEEPQ_SECTION_MAX, read off the sleep
+queue's requeue, does not count it though the locks are one table;
+LEND_SECTION_MAX and sched_enqueue_home's LEND_SCAN are named in
+arch/x86_64/INVARIANTS.md and owed to INTR_OFF_MAX's expression;
+adaptive_progress.lean's CHAIN = 19 is of the abstract turnstile.
+(e) x86-TSO for lendlock.lean's program: its plain stores are the
+queue's, under the chain lock (turnstile2_tso.lean's footprint), and
+`blk`; the walk reads `tpri` and the heads only under the chain
+they are written under; owed with (a). (f) The enrolment count's
+no-wrap is an assumption (concurrency/INVARIANTS.md, "Priority is
+lent"), not a bound. (g) Stale by this, outside the grain's files:
+PLAN.md's and README.md's sentences that say nothing emitted carries
+the walk, and scheduler/whole2.lean's header on sched_requeue's
+callers.
 G1, G2 and G3 can run side by side with anything. (3) IN (G7,
 2026-11-13, f8bfb95: scheduler/whole2_qf.lean, peers_bounded and
 peers_fair of the joined system on paced schedules): what
